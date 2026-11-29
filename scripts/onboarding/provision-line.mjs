@@ -167,6 +167,7 @@ for (const n of cfg.nodes ?? []) {
 
 // ---------- 3. 配方(参数 node 名字解析;同名单线复用) ----------
 let recipeId
+let productId
 if (cfg.recipe) {
   const recipes = agg.data?.recipes ?? []
   const found = recipes.find(r => r.name === cfg.recipe.name && (r.lineId ?? lineId) === lineId)
@@ -177,6 +178,7 @@ if (cfg.recipe) {
   })
   if (found) {
     recipeId = found.id
+    productId = found.productId
     ok('配方复用', true, `${recipeId} v${found.version}`)
     // 配置为权威:复用配方时对齐参数(节点/值/窗口/stepLimit);不因同名就静默保留旧基线
     const brief = arr => JSON.stringify([...arr].map(p => ({
@@ -189,7 +191,7 @@ if (cfg.recipe) {
   }
   else {
     // 产品:配方必须归属产品;缺省自动建一个"线名+默认产品"
-    let productId = cfg.productId
+    productId = cfg.productId
     if (!productId) {
       const pj = await api('POST', '/api/workshop/dcw/products', {
         name: cfg.product?.name ?? `${cfg.line.name}·默认产品`, lineId,
@@ -224,5 +226,5 @@ if ((cfg.nodes ?? []).some(n => n.kind === 'daq')) {
     running ? `running=true interval=${j.data?.controller?.defaultIntervalMs ?? '?'}ms` : String(j.message ?? j.code ?? '').slice(0, 120))
 }
 
-console.log('\n' + JSON.stringify({ lineId, dcw: dcwMap, daq: daqMap, recipeId, reused }))
+console.log('\n' + JSON.stringify({ lineId, dcw: dcwMap, daq: daqMap, recipeId, productId, reused }))
 summary('产线供给')

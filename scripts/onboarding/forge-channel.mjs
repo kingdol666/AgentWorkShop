@@ -22,7 +22,7 @@
  *   tuning   → chtpl-generic-optimize-default + 全部绑定强制 manual(小步长微调)
  * 用法:node scripts/onboarding/forge-channel.mjs <config.json|->
  */
-import { api, login, ok, summary, readConfig, fingerprint, assertNotProtected, assertOnboardingOwnership } from './lib.mjs'
+import { api, login, ok, summary, readConfig, fingerprint, assertNotProtected, assertOnboardingOwnership, bindChannelProduct } from './lib.mjs'
 
 const DEFAULT_TEMPLATE = {
   optimize: 'chtpl-generic-optimize-default',
@@ -96,6 +96,23 @@ if (contextBlock) {
     ok('工况上下文写入频道(复用补齐)', p.code === 0 || !!p.data, p.message ?? `${contextLines.length} 项`)
   }
   else ok('工况上下文已存在(复用)', true, contextMarker)
+}
+
+// ---------- 1c. 集成频道产品绑定(2026-11-29 修复:集成会话强制要求已绑定产品) ----------
+if (desiredMode === 'production_line_integrated' && cfg.lineId) {
+  let productId = String(cfg.provision?.productId ?? cfg.productId ?? '').trim()
+  if (!productId && cfg.provision?.recipeId) {
+    const rl = await api('GET', '/api/workshop/dcw/recipes', undefined, tok)
+    const recipe = (rl.data?.recipes ?? []).find(r => r.id === cfg.provision.recipeId)
+    productId = String(recipe?.productId ?? '').trim()
+  }
+  if (!productId) {
+    ok('频道产品绑定', false, '集成产线频道缺少 productId:先跑 provision-line(现会输出 productId)或显式给 productId')
+  }
+  else {
+    const b = await bindChannelProduct(api, tok, channelId, productId)
+    ok('频道产品绑定', b.ok, b.changed ? `bound ${productId} rev=${b.revision ?? '?'}` : `already bound ${productId}`)
+  }
 }
 
 // ---------- 2. 团队级插件开关(全量替换:未在配置中启用的已注册插件必须显式关闭) ----------
