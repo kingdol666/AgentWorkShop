@@ -213,7 +213,11 @@ export interface RecipeView {
   daqWindows: RecipeDaqWindow[]
   /** 参数版本(活动批次外的 params 修改自增;回退/审计定位用) */
   version?: number
-  /** 参数版本历史(cap 20:每次活动批次外的 params 修改存旧版;by/actorName/actor/description 为变更归因) */
+  /**
+   * 参数版本账本(cap 20)。
+   * 2026-11-29 修复:ledger=true 的行是「该版本创建时」的参数+归因+时间;
+   * 旧数据(无 ledger 标记)是旧口径的「旧参数+下一次变更描述」,读取时标 legacy。
+   */
   paramsHistory?: Array<{
     version: number
     params: RecipeParam[]
@@ -224,8 +228,12 @@ export interface RecipeView {
     actorName?: string
     /** 原始 id(userId/agentId/'system') */
     actor?: string
-    /** 变更描述/原因 */
+    /** 变更描述/原因(账本行=该版本的创建原因) */
     description?: string
+    /** true=新账本行(描述属于本版本);缺省=旧口径历史行 */
+    ledger?: boolean
+    /** 读取时标注:旧口径行(描述可能对应下一版),不伪造归因 */
+    legacy?: boolean
   }>
   /** 已知良好批次(判定 keep / 手动标记;基准恢复的目标) */
   lastGoodRunId?: string | null
