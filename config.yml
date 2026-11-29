@@ -153,7 +153,7 @@ workshop:
   max_active_descendants_per_root: 4
   max_canceled_descendants_per_root: 3
   max_task_depth: 1
-  root_timeout_ms: 900000
+  root_timeout_ms: 3600000
   max_lead_created_workers: 8
 
 # 数据备份(env BACKUP_*)
