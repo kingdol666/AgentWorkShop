@@ -67,6 +67,16 @@ delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限�
 开发态同目录可用，打包后主进程在开窗前崩溃。修复：两处清单补 `recovery.mjs`，并加
 `tests/desktop-packaging-recovery.test.ts` 防回归；重建安装包后重新做故障注入。
 
+### 桌面打包故障注入（PASS）
+
+修复 `recovery.mjs` 缺失后重打 win-unpacked（0.23.1）并实机注入：
+
+- renderer `Page.crash` → 主进程重建 WebContentsView，4s 后回到「仪表盘 · AgentWorkShop」；
+- CDP `Network.emulateNetworkConditions offline` 30s → 恢复在线后 reload 成功；
+- kill sidecar node 子进程 → `desktop-status.json` `service=offline`，原生弹窗默认「重启本地服务」→ Enter 后同端口 `54583` 恢复 `status=ok`。
+
+证据：`D:/tmp/aw-real-20261129/desktop-fault/result.json` 与截图 `after-renderer-crash.png`、`after-offline-30s.png`。
+
 ### 测试隔离
 
 `managed-mcp-client` 显式关闭 transport/McpServer 并销毁 keep-alive socket；`http-drivers` 登记 socket、after 先 destroy 再 close 并加 2s 兜底。不再依赖 `--test-force-exit` 的 libuv 卸载窗口。
@@ -113,7 +123,7 @@ delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限�
 ## 5. 未完成 / 边界
 
 - **新构建实机复验（PASS）**：0.23.1 构建（`.output` 版本 0.23.1）已完成健康检查、P2-12 未知键 400/正例 200、真实浏览器 UI 三项检查（ACK 徽标 / DAQ metricRules / 任务预算）。1min 直派任务入场 deadline 保住（00:22:20→00:23:20）；首次续期暴露“根自身进度被排除”后由 PR #326 修复，重建后再跑 1min 任务 `549c3590`：00:32:22 创建、00:33:22 到期时按进度续期到 00:48:23（+15min，日志 `按进度续期 15min`），00:34:23 COMPLETED，文件两行齐全。**入场预算保真 + 真实续期 + 任务完成三段均实机确认。**
-- **桌面故障注入**：打包 Electron 的 sidecar kill / renderer crash / 30s 断网注入在发布包上执行；结果补记于本节（若发布前未完成，明确标 NOT_RUN）。
+- **桌面故障注入（PASS）**：win-unpacked 0.23.1 上 renderer crash / 30s 断网 / sidecar kill 三注入全部恢复（见 §2「桌面打包故障注入」）；安装包缺 `recovery.mjs` 的启动崩溃由 PR #328 修复后重打。
 - **Mimosa**：仍为 `scanner_enobufs` incomplete，本轮不宣称安全通过。
 - **供应商配额**：USTC $30/3h 是外部配额；平台只原样展示报错，不绕过、不做全局封禁。
 - **审批时延**：本轮两次批准由验收脚本代批，不作为人类审批时延/人在环体验的证据。
