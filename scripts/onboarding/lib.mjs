@@ -52,6 +52,34 @@ export function findByTag(items, tag) {
   return (items ?? []).find(x => String(x.description ?? '').includes(tag))
 }
 
+/**
+ * 把产品绑定到 Channel(幂等;2026-11-29 修复)。
+ * 集成产线频道建会话强制要求 productId ∈ Channel 绑定产品;forge 旧实现从不绑定,
+ * 导致「频道可建但建会话必 400/403」。
+ *
+ * @param apiFn 与 lib.api 同签名的函数(单测注入)
+ * @returns { ok, changed, revision, productIds, message? }
+ */
+export async function bindChannelProduct(apiFn, tok, channelId, productId) {
+  const current = await apiFn('GET', `/api/workshop/channels/${channelId}/products`, undefined, tok)
+  const data = current?.data ?? {}
+  const existing = Array.isArray(data.productIds) ? data.productIds.map(String) : []
+  if (existing.includes(String(productId))) {
+    return { ok: true, changed: false, revision: Number(data.revision ?? 0), productIds: existing }
+  }
+  const put = await apiFn('PUT', `/api/workshop/channels/${channelId}/products`, {
+    expectedRevision: Number(data.revision ?? 0),
+    productIds: [...new Set([...existing, String(productId)])],
+  }, tok)
+  return {
+    ok: put?.code === 0 || !!put?.data,
+    changed: true,
+    revision: put?.data?.revision,
+    productIds: put?.data?.productIds ?? existing,
+    message: put?.message,
+  }
+}
+
 /** 读 JSON 配置文件(process.argv[2]),带 --stdin 支持 */
 export async function readConfig() {
   const arg = process.argv[2]
