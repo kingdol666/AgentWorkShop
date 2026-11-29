@@ -7,7 +7,7 @@
  * 数据由页面传入(REST 快照 + WS 实时帧合并后的同一数组)。
  */
 import { computed, ref } from 'vue'
-import { classifyOpsRow, CATEGORY_ICONS, diffOf, type OperationCategory } from '@/app/pages/operations/composables/useOperationsFeed'
+import { ackOf, classifyOpsRow, CATEGORY_ICONS, diffOf, type OperationCategory } from '@/app/pages/operations/composables/useOperationsFeed'
 import type { OpsLogRow } from '@/app/composables/workshop/useOpsLog'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
 
@@ -130,6 +130,12 @@ function onStatClick(key: OperationCategory): void {
             <span class="op-top">
               <span class="op-cat">{{ $t(`operations.cat.${catOf(row)}`) }}</span>
               <span
+                v-if="ackOf(row)"
+                class="op-ack"
+                :class="ackOf(row)"
+                :title="$t('operations.ackTitle')"
+              >{{ $t(`operations.ack.${ackOf(row)}`) }}</span>
+              <span
                 class="op-summary"
                 :title="row.summary"
               >{{ row.summary || row.action }}</span>
@@ -233,6 +239,15 @@ function onStatClick(key: OperationCategory): void {
 .op-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .op-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .op-cat { flex: none; padding: 1px 7px; font: 11px var(--font-mono); letter-spacing: .06em; color: var(--ink-soft); background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: var(--radius-chip); }
+.op-ack {
+  flex: none; padding: 1px 7px; font: 11px var(--font-mono); letter-spacing: .04em;
+  color: var(--ink-soft); background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border: 1px solid var(--line); border-radius: var(--radius-chip);
+}
+.op-ack.readback-verified { color: var(--tone-success-dot); border-color: color-mix(in srgb, var(--tone-success-dot) 45%, var(--line)); }
+.op-ack.echo-ack { color: var(--tone-warning-dot); border-color: color-mix(in srgb, var(--tone-warning-dot) 45%, var(--line)); }
+.op-ack.transport-ack { color: var(--tone-info-dot); border-color: color-mix(in srgb, var(--tone-info-dot) 45%, var(--line)); }
+.op-ack.unverified { color: var(--tone-danger-dot); border-color: color-mix(in srgb, var(--tone-danger-dot) 45%, var(--line)); }
 .op-summary { overflow: hidden; font-size: 12.5px; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .op-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-faint); }
 .op-actor.agent { color: var(--tone-info-dot); }

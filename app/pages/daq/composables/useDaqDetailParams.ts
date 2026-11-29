@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch, type ComputedRef } from 'vue'
 import { useDaqStream, type DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
-import { DAQ_DRIVERS, type DaqDriverCatalogEntry, type DaqDriverKind, type DriverConfigField, type DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
+import { DAQ_DRIVERS, type DaqDriverCatalogEntry, type DaqDriverKind, type DaqMetricRule, type DaqMetricRuleOverride, type DriverConfigField, type DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
 
 /** 参数表单(server 单点控制的唯一副本;node.changed 帧回灌到本对象) */
 export interface DaqDetailParamForm {
@@ -21,6 +21,8 @@ export interface DaqDetailParamForm {
   max: number
   warnLow: number | null
   warnHigh: number | null
+  /** 派生指标阈值覆盖（键必须在模板 metrics 内；空字段=继承模板） */
+  metricRules: Record<string, DaqMetricRuleOverride>
 }
 
 /**
@@ -49,6 +51,7 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
     max: 100,
     warnLow: null,
     warnHigh: null,
+    metricRules: {},
   })
   watch(node, (n) => {
     if (!n) return
@@ -67,7 +70,24 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
     form.max = n.max
     form.warnLow = n.warnLow
     form.warnHigh = n.warnHigh
+    form.metricRules = Object.fromEntries(
+      Object.entries(n.metricRules ?? {}).map(([key, value]) => [key, { ...value }]),
+    )
   }, { immediate: true })
+
+  /** 模板派生指标（阈值编辑器只允许覆盖模板已声明的键） */
+  const templateMetrics = computed<DaqMetricRule[]>(() => {
+    const ref = node.value?.templateRef
+    if (!ref) return []
+    const found = daq.templates.find(t => t.key === ref || `daq-${t.key}` === ref)
+    return found?.metrics ?? []
+  })
+  // 为每个模板指标准备一行（空对象=全继承；避免 v-model 写入 undefined 行）
+  watch(templateMetrics, (metrics) => {
+    for (const metric of metrics) {
+      if (!form.metricRules[metric.key]) form.metricRules[metric.key] = {}
+    }
+  }, { immediate: true, deep: true })
 
   // 驱动连接参数编辑(真实协议:host/register/endpoint...;schema 驱动渲染)
   // 驱动目录:server 权威(内置 + 协议插件自描述;REST 未返回时回落静态目录)
@@ -106,6 +126,20 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
     }
   }
 
+  /** 只提交有限数值字段；空行/空值 = 继承模板，不写入覆盖。 */
+  function effectiveMetricRules(): Record<string, DaqMetricRuleOverride> {
+    const out: Record<string, DaqMetricRuleOverride> = {}
+    for (const [key, rule] of Object.entries(form.metricRules)) {
+      const clean: DaqMetricRuleOverride = {}
+      for (const field of ['warnLow', 'warnHigh', 'alarmLow', 'alarmHigh'] as const) {
+        const value = rule[field]
+        if (value !== null && value !== undefined && Number.isFinite(Number(value))) clean[field] = Number(value)
+      }
+      if (Object.keys(clean).length > 0) out[key] = clean
+    }
+    return out
+  }
+
   const saving = ref(false)
   async function saveParams(): Promise<void> {
     const n = node.value
@@ -127,6 +161,7 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
         max: form.max,
         warnLow: form.warnLow,
         warnHigh: form.warnHigh,
+        metricRules: effectiveMetricRules(),
       })
     }
     finally {
@@ -134,5 +169,5 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
     }
   }
 
-  return { form, driverCatalog, driverCfg, driverFields, testing, testResult, saving, doTest, saveParams }
+  return { form, driverCatalog, driverCfg, driverFields, templateMetrics, testing, testResult, saving, doTest, saveParams }
 }

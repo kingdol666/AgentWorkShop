@@ -28,6 +28,7 @@ const toAgentId = defineModel<string>('toAgentId', { required: true })
 const taskMode = defineModel<'goal' | 'loop' | 'pipeline'>('taskMode', { required: true })
 const loopIntervalModel = defineModel<number | undefined>('loopIntervalModel', { required: true })
 const loopMaxIterationsModel = defineModel<number | undefined>('loopMaxIterationsModel', { required: true })
+const budgetMinutesModel = defineModel<number | undefined>('budgetMinutesModel', { required: true })
 const priority = defineModel<'task' | 'immediate'>('priority', { required: true })
 const requireReply = defineModel<boolean>('requireReply', { required: true })
 </script>
@@ -92,6 +93,18 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
             {{ m }}
           </button>
         </div>
+        <a-input-number
+          v-model:value="budgetMinutesModel"
+          size="small"
+          :min="1"
+          :max="360"
+          :step="5"
+          :precision="0"
+          :title="$t('composer.budgetTitle')"
+          :placeholder="$t('composer.budget')"
+          :addon-after="$t('composer.budgetUnit')"
+          class="budget-number"
+        />
         <template v-if="taskMode === 'loop'">
           <a-input-number
             v-model:value="loopIntervalModel"
@@ -256,6 +269,7 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
 
 .loop-number { width: 104px; }
 .loop-number.iterations { width: 104px; }
+.budget-number { width: 132px; }
 .target { width: 138px; }
 
 /* 窄屏覆盖(≤1023.98px):原 Composer.vue 同段规则按选择器归属拆分到此 */

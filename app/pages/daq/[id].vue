@@ -18,7 +18,7 @@ import { useDaqDetailParams } from './composables/useDaqDetailParams'
 definePageMeta({ layout: 'default' })
 
 const { daq, dcw, nodeId, node, tpl, signalKind, isFrameNode, stateLabel, effectiveState, driverPlanned } = useDaqDetailNode()
-const { form, driverCatalog, driverCfg, driverFields, testing, testResult, saving, doTest, saveParams } = useDaqDetailParams(nodeId, node)
+const { form, driverCatalog, driverCfg, driverFields, templateMetrics, testing, testResult, saving, doTest, saveParams } = useDaqDetailParams(nodeId, node)
 const { bindDeviceId, boundDeviceName, onBindToggle, availableDevices } = useDaqDetailBinding(nodeId, node)
 const { historyPoints, bucketMs, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs } = useDaqDetailHistory(nodeId, node)
 const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
@@ -75,6 +75,7 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
         :lines="dcw.lines"
         :driver-catalog="driverCatalog"
         :driver-fields="driverFields"
+        :template-metrics="templateMetrics"
         :saving="saving"
         :testing="testing"
         :test-result="testResult"

@@ -6,13 +6,15 @@
  * 本组件只负责呈现;绑定下拉是纯 UI 态(同样经 v-model)。
  */
 import type { LineView } from '#shared/dcw-protocol'
-import type { DaqDriverCatalogEntry, DriverConfigField, DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
+import type { DaqDriverCatalogEntry, DaqMetricRule, DriverConfigField, DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
 import type { DaqDetailParamForm } from '../../pages/daq/composables/useDaqDetailParams'
 
-defineProps<{
+const props = defineProps<{
   lines: LineView[]
   driverCatalog: DaqDriverCatalogEntry[]
   driverFields: DriverConfigField[]
+  /** 模板已声明的派生指标（只允许覆盖这些键；空值=继承模板） */
+  templateMetrics: DaqMetricRule[]
   saving: boolean
   testing: boolean
   testResult: DaqDriverTestResult | null
@@ -32,6 +34,25 @@ const form = defineModel<DaqDetailParamForm>('form', { required: true })
 const driverCfg = defineModel<Record<string, string | number>>('driverCfg', { required: true })
 /** 换绑下拉选择(纯 UI 态;换绑/解绑动作回抛页面) */
 const bindDeviceId = defineModel<string>('bindDeviceId', { required: true })
+
+/** 四个阈值字段（与 DaqMetricRuleOverride 对齐） */
+const METRIC_FIELDS = [
+  { key: 'warnLow', label: 'metricWarnLow' },
+  { key: 'warnHigh', label: 'metricWarnHigh' },
+  { key: 'alarmLow', label: 'metricAlarmLow' },
+  { key: 'alarmHigh', label: 'metricAlarmHigh' },
+] as const
+
+/** 保证每个模板指标都有一行可编辑对象（空对象 = 全继承模板） */
+const metricRows = computed(() => props.templateMetrics.map((metric) => {
+  if (!form.value.metricRules[metric.key]) form.value.metricRules[metric.key] = {}
+  return { ...metric, rule: form.value.metricRules[metric.key]! }
+}))
+
+function metricPlaceholder(metric: DaqMetricRule, field: typeof METRIC_FIELDS[number]['key']): string {
+  const value = metric[field]
+  return value == null ? '模板默认' : String(value)
+}
 </script>
 
 <template>
@@ -273,6 +294,42 @@ const bindDeviceId = defineModel<string>('bindDeviceId', { required: true })
       </div>
     </template>
 
+    <!-- 派生指标阈值覆盖(P5:模板阈值不匹配时按节点实测带修正,空值=继承模板) -->
+    <template v-if="metricRows.length">
+      <h3 class="sec mt">
+        {{ $t('daqDetail.metricRules') }}
+      </h3>
+      <p class="metric-hint">
+        {{ $t('daqDetail.metricRulesHint') }}
+      </p>
+      <div class="metric-grid">
+        <div
+          v-for="metric in metricRows"
+          :key="metric.key"
+          class="metric-card"
+        >
+          <div class="metric-head">
+            <b>{{ metric.label || metric.key }}</b>
+            <small v-if="metric.unit">{{ metric.unit }}</small>
+          </div>
+          <div class="metric-fields">
+            <label
+              v-for="field in METRIC_FIELDS"
+              :key="field.key"
+              class="metric-field"
+            >
+              <span>{{ $t(`daqDetail.${field.label}`) }}</span>
+              <a-input-number
+                v-model:value="metric.rule[field.key]"
+                size="small"
+                :placeholder="metricPlaceholder(metric, field.key)"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+    </template>
+
     <h3 class="sec mt">
       {{ $t('daqDetail.k1ie6qju020') }}
     </h3>
@@ -359,6 +416,14 @@ const bindDeviceId = defineModel<string>('bindDeviceId', { required: true })
 .toggle.slim { padding: 6px 10px; font-size: 11.5px; }
 .bind-row { display: flex; gap: 8px; }
 .driver-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.metric-hint { margin: -4px 0 8px; font-size: 11.5px; line-height: 1.45; color: var(--ink-faint); }
+.metric-grid { display: flex; flex-direction: column; gap: 8px; }
+.metric-card { padding: 9px 10px; background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.metric-head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 6px; font-size: 12px; color: var(--ink); }
+.metric-head small { font-size: 11px; color: var(--ink-faint); }
+.metric-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.metric-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--ink-faint); }
+.metric-field :deep(.ant-input-number) { width: 100%; }
 .field em { margin-left: 2px; font-style: normal; color: var(--tone-danger-dot); }
 .test-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
 .test-out { font-size: 11px; }
