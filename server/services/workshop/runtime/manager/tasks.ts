@@ -14,6 +14,7 @@ import { assertProjectRootCancelAllowed } from '../../projects/root-cancel-guard
 
 import { assertHarnessUsable } from '../../agents/harness-availability'
 import { buildMessage, rowToTask } from './helpers'
+import { assertRootBudgetActive } from '../task-engine/root-budget'
 import { encodeTaskMode, isGoalSummaryArtifact } from '../execution-mode'
 import { parseJson } from '../../db/database'
 import { randomUUID } from 'node:crypto'
@@ -44,6 +45,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     assigneeId?: string
     /** 人类发送者显示名(时间线归属) */
     fromLabel?: string
+    /** 根任务执行预算(分钟;缺省沿用 workshop.root_timeout_ms;上限 6h) */
+    budgetMinutes?: number
   }): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel || !channel.leadAgentId) {
@@ -76,9 +79,16 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const description = input.mode
       ? encodeTaskMode(input.mode, input.modeConfig ?? {}, input.description ?? '')
       : input.description
+    // 预算:人类入口可显式声明 budget_minutes —— 多阶段/HITL 工业链路在 15min
+    // 默认预算下会被处决(2026-11-29 实测:90min 种子任务因 zod strip 仍按默认执行)。
+    // 未声明沿用 root_timeout_ms;上限 6h 防滥用。
+    const declaredMinutes = Number(input.budgetMinutes)
+    const budgetMs = Number.isFinite(declaredMinutes) && declaredMinutes > 0
+      ? Math.min(declaredMinutes * 60_000, 6 * 3_600_000)
+      : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? 900_000))
     const deadlineAt = input.mode
       ? undefined
-      : new Date(Date.now() + Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? 900_000))).toISOString()
+      : new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()
     // 活动根判重(2026-10-04 场景C实录:同一工作包被重复派成多个根,靠 prompt「减噪约定」
     // 收口 —— 机制缺位)。规则:同频道+同收件人存在**非终态**根且归一化标题一致 → 复用该根,
     // 不再造重复行(终态任务不参与判重,保留「同标题并排重跑」的既有语义)。
@@ -265,6 +275,13 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       if (!parent) throw new AppError(404, 'NOT_FOUND', `父任务不存在: ${input.parentTaskId}`)
       if (parent.channelId !== channelId) {
         throw new AppError(403, 'SCOPE_VIOLATION', '父任务不在本 channel')
+      }
+      // 预算租约:过期根不得再派发新子任务(2026-11-29 实测:到期 52s 后仍派子任务)
+      try {
+        assertRootBudgetActive(id => this.getTaskEngine().get(id), parent.id)
+      }
+      catch (err) {
+        throw new AppError(409, 'ROOT_BUDGET_EXHAUSTED', err instanceof Error ? err.message : String(err))
       }
       // 防重复派发守卫(确定性,不依赖 LLM 纪律):同父任务下同标题子任务
       //  - 在途(非终态)→ 拒绝,告知等待现有执行(省 token 不重跑)
