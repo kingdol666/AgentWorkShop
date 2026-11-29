@@ -40,6 +40,8 @@ export default defineApiHandler(async (event) => {
   const acting = { id: user.id, name: user.name, role: user.role }
   const row = manager.groupChat.hitl.findById(id)
   const pending = getToolApprovals().listPending().find(a => a.id === id)
+  // 批准后给该任务所在根预算一个宽限窗（P0-1 剩余）；必须在 decide() 消费前取。
+  const approvalTaskId = getToolApprovals().taskIdOf(id)
   const agentId = row?.agentId || pending?.agentId || ''
 
   if (agentId) {
@@ -139,6 +141,14 @@ export default defineApiHandler(async (event) => {
     })
   }
   catch { /* 持久化失败不影响已生效的审批(内存态已 resolve) */ }
+
+  // 批准后的根预算宽限：批完如果 deadline 已过/临近，动作还需执行时间。
+  if (normalized.approved && approvalTaskId) {
+    try {
+      manager.grantRootBudgetGrace(approvalTaskId)
+    }
+    catch { /* 宽限失败不影响已生效的审批；过期仍由租约闸门 fail-closed */ }
+  }
 
   // R1:HITL 裁决审计(闭环中的人为决策留痕;choice 与 fail-closed 收敛随行落审计)
   audit({

@@ -355,6 +355,14 @@ class ToolApprovalService {
       .filter(a => !agentId || a.agentId === agentId)
   }
 
+  /**
+   * 待批单对应的任务 id（创建审批时冻结的 ExecutionScope）。
+   * 审批落定后用于给该任务所在根预算一个批后宽限；找不到/非任务审批返回 null。
+   */
+  taskIdOf(id: string): string | null {
+    return this.pending.get(id)?.executionScope?.taskId ?? null
+  }
+
   /** 解绑/换线时取消挂起审批:该 Agent 对某节点的全部 pending 按拒绝收敛(备注说明原因) */
   cancelPendingFor(agentId: string, nodeId: string): number {
     let n = 0

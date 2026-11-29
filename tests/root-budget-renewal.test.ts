@@ -1,0 +1,112 @@
+/**
+ * P0-1 剩余：根预算的审批宽限 / 按进度续期 / 独立收尸 / 孤儿写对账。
+ *
+ * 语义（2026-11-29 第二轮）：
+ * - 待批/刚批准：给审批宽限窗，避免“刚批完就超时”；
+ * - 树内近期有真实更新：自动续期一小段，健康长任务不被默认预算误杀；
+ * - 续期有硬上限（createdAt + 6h），不会无限续命；
+ * - 收尸定时器独立于 lead 监督回合，超时树的最近写锚发 orphan_write 审计。
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import type { WorkspaceTask } from '../server/services/workshop/types/task'
+import {
+  rootBudgetRenewal,
+  ROOT_APPROVAL_GRACE_MS,
+  ROOT_PROGRESS_RENEW_MS,
+  ROOT_PROGRESS_STALE_MS,
+  ROOT_BUDGET_MAX_MS,
+} from '../server/services/workshop/runtime/task-engine/root-budget'
+
+const now = 1_800_000_000_000
+const iso = (ms: number) => new Date(ms).toISOString()
+
+function task(id: string, patch: Partial<WorkspaceTask> = {}): WorkspaceTask {
+  return {
+    id,
+    channelId: 'ch-1',
+    assigneeId: 'agent-1',
+    creatorId: '',
+    title: id,
+    state: 'WORKING',
+    progress: 0,
+    retryCount: 0,
+    artifacts: [],
+    history: [],
+    createdAt: iso(now - 30 * 60_000),
+    updatedAt: iso(now - 30 * 60_000),
+    ...patch,
+  } as WorkspaceTask
+}
+
+test('树内近期有更新 → 按进度续期', () => {
+  const root = task('root', { deadlineAt: iso(now - 1_000) })
+  const child = task('child', { parentId: 'root', state: 'WORKING', updatedAt: iso(now - 60_000) })
+  const renewal = rootBudgetRenewal({ root, tasks: [root, child], now })
+  assert.equal(renewal?.reason, 'progress')
+  assert.equal(renewal?.deadlineAt, iso(now + ROOT_PROGRESS_RENEW_MS))
+})
+
+test('树内过期无更新 → 不续期（照常收口）', () => {
+  const root = task('root', { deadlineAt: iso(now - 1_000) })
+  const child = task('child', { parentId: 'root', updatedAt: iso(now - ROOT_PROGRESS_STALE_MS - 1) })
+  assert.equal(rootBudgetRenewal({ root, tasks: [root, child], now }), null)
+})
+
+test('同频道其他根的更新不续命（只认同树进度）', () => {
+  const root = task('root', { deadlineAt: iso(now - 1_000) })
+  const otherRoot = task('other-root', { updatedAt: iso(now - 60_000) })
+  const otherChild = task('other-child', { parentId: 'other-root', updatedAt: iso(now - 60_000) })
+  assert.equal(rootBudgetRenewal({ root, tasks: [root, otherRoot, otherChild], now }), null)
+})
+
+test('待批审批 → 审批宽限（即使没有进度）', () => {
+  const root = task('root', { deadlineAt: iso(now - 1_000) })
+  const renewal = rootBudgetRenewal({ root, tasks: [root], now, hasPendingApproval: true })
+  assert.equal(renewal?.reason, 'approval')
+  assert.equal(renewal?.deadlineAt, iso(now + ROOT_APPROVAL_GRACE_MS))
+})
+
+test('deadline 仍远于宽限窗 → 不重复续期', () => {
+  const root = task('root', { deadlineAt: iso(now + 60 * 60_000) })
+  const child = task('child', { parentId: 'root', updatedAt: iso(now - 60_000) })
+  assert.equal(rootBudgetRenewal({ root, tasks: [root, child], now }), null)
+})
+
+test('无 deadline / 非有限时间 → 不续期', () => {
+  assert.equal(rootBudgetRenewal({ root: task('root'), tasks: [task('root')], now }), null)
+  assert.equal(rootBudgetRenewal({ root: task('root', { deadlineAt: 'not-a-date' }), tasks: [], now }), null)
+})
+
+test('硬上限 createdAt + 6h：到顶后不再续命', () => {
+  const root = task('root', {
+    createdAt: iso(now - ROOT_BUDGET_MAX_MS - 60_000),
+    updatedAt: iso(now - ROOT_BUDGET_MAX_MS - 60_000),
+    deadlineAt: iso(now - 1_000),
+  })
+  const child = task('child', { parentId: 'root', updatedAt: iso(now - 60_000) })
+  assert.equal(rootBudgetRenewal({ root, tasks: [root, child], now }), null)
+})
+
+test('审批落定入口给根预算宽限；收尸定时器独立接线', () => {
+  const endpoint = readFileSync(new URL('../server/api/workshop/agent-tools/approvals/[id]/decide.post.ts', import.meta.url), 'utf8')
+  assert.match(endpoint, /taskIdOf\(id\)/)
+  assert.match(endpoint, /grantRootBudgetGrace\(approvalTaskId\)/)
+  const manager = readFileSync(new URL('../server/services/workshop/runtime/manager/tasks.ts', import.meta.url), 'utf8')
+  assert.match(manager, /grantRootBudgetGrace\(/)
+  const wiring = readFileSync(new URL('../server/services/workshop/runtime/manager/runtime-wiring.ts', import.meta.url), 'utf8')
+  assert.match(wiring, /reapExpiredRoots/)
+  assert.match(wiring, /task\.orphan_write/)
+  assert.match(wiring, /rootBudgetRenewal/)
+  const tick = readFileSync(new URL('../server/services/workshop/runtime/scheduler-loop/tick.ts', import.meta.url), 'utf8')
+  assert.match(tick, /rootBudgetRenewal/)
+})
+
+test('孤儿写对账只读账本且按 task_id 查最近写尝试', () => {
+  const src = readFileSync(new URL('../server/services/workshop/dcw/write-attempt-ledger.ts', import.meta.url), 'utf8')
+  assert.match(src, /recentWriteAttemptsForTasks/)
+  assert.match(src, /task_id IN/)
+  assert.match(src, /ORDER BY created_at DESC/)
+  assert.doesNotMatch(src, /UPDATE dcw_write_attempts[\s\S]{0,200}orphan/i)
+})

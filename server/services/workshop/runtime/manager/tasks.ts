@@ -14,11 +14,13 @@ import { assertProjectRootCancelAllowed } from '../../projects/root-cancel-guard
 
 import { assertHarnessUsable } from '../../agents/harness-availability'
 import { buildMessage, rowToTask } from './helpers'
-import { assertRootBudgetActive } from '../task-engine/root-budget'
+import { assertRootBudgetActive, resolveRootTask, ROOT_APPROVAL_GRACE_MS, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
+import { audit } from '../../ops/ops'
 import { encodeTaskMode, isGoalSummaryArtifact } from '../execution-mode'
 import { parseJson } from '../../db/database'
 import { randomUUID } from 'node:crypto'
 import { workshopSettings } from '../../settings'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { assertDispatchAllowed } from '../task-engine/policy'
 import { fenceToMetadata } from '../task-engine/lease'
 import { assertNotLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
@@ -85,7 +87,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const declaredMinutes = Number(input.budgetMinutes)
     const budgetMs = Number.isFinite(declaredMinutes) && declaredMinutes > 0
       ? Math.min(declaredMinutes * 60_000, 6 * 3_600_000)
-      : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? 900_000))
+      : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
     const deadlineAt = input.mode
       ? undefined
       : new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()
@@ -476,6 +478,43 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const updated = this.deps.repos.tasks.update(input.taskId, patch)
     const next = rowToTask(updated!)
     this.notifyTask(task.channelId, { taskId: task.id, progress: next.progress, agentId: callerAgentId })
+    return next
+  }
+
+  /**
+   * 审批落定后的根预算宽限（P0-1 剩余）：批准动作还没执行完时 deadline 已到，
+   * 给一个短窗避免“刚批完就超时”。只延长已有 deadline，不复活终态根；
+   * 仍受根预算硬上限（createdAt + ROOT_BUDGET_MAX_MS）约束。
+   */
+  grantRootBudgetGrace(taskId: string, graceMs = ROOT_APPROVAL_GRACE_MS): WorkspaceTask | null {
+    if (!taskId) return null
+    const engine = this.getTaskEngine()
+    const task = engine.get(taskId)
+    if (!task) return null
+    const root = resolveRootTask(id => engine.get(id), taskId)
+    if (!root || TERMINAL_TASK_STATES[root.state] || !root.deadlineAt) return null
+    const deadline = Date.parse(root.deadlineAt)
+    if (!Number.isFinite(deadline)) return null
+    const now = Date.now()
+    const target = now + Math.max(60_000, graceMs)
+    if (deadline >= target) return root
+    const created = Date.parse(root.createdAt)
+    const cap = Number.isFinite(created) ? Math.max(created + ROOT_BUDGET_MAX_MS, deadline) : Number.POSITIVE_INFINITY
+    if (cap <= now) return root
+    const next = engine.refreshDeadline
+      ? engine.refreshDeadline(root.id, new Date(Math.min(target, cap)).toISOString())
+      : root
+    audit({
+      actor: 'system',
+      actorName: 'budget',
+      actorKind: 'system',
+      action: 'task.budget_grace',
+      kind: 'system',
+      targetKind: 'workspace-task',
+      targetId: root.id,
+      summary: `审批落定后的预算宽限：根任务 ${root.id.slice(0, 8)} 延至 ${next.deadlineAt}`,
+      detail: { taskId, reason: 'approval', from: root.deadlineAt, to: next.deadlineAt },
+    })
     return next
   }
 

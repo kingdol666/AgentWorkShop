@@ -68,6 +68,41 @@ export function settleWriteAttempt(db: DatabaseSync, attemptId: string, outcome:
     .run(outcome, detail.slice(0, 400), new Date().toISOString(), attemptId)
 }
 
+export interface RecentWriteAttempt {
+  id: string
+  nodeId: string
+  lineId: string
+  taskId: string
+  state: WriteAttemptState
+  createdAt: string
+  detail: string
+}
+
+/**
+ * 超时树最近的写尝试（孤儿写对账，P0-1 剩余）。
+ *
+ * 只读：返回该树 task_id 在 since 之后登记的写尝试，供运维审计事件/页面提示。
+ * 不改变账本状态、不重发；是否“已生效”仍需看 state/detail 与设备侧证据。
+ */
+export function recentWriteAttemptsForTasks(
+  db: DatabaseSync,
+  taskIds: readonly string[],
+  sinceIso: string,
+  limit = 20,
+): RecentWriteAttempt[] {
+  const ids = [...new Set(taskIds.map(id => String(id ?? '').trim()).filter(Boolean))]
+  if (ids.length === 0) return []
+  const placeholders = ids.map(() => '?').join(',')
+  const rows = db.prepare(
+    `SELECT id, node_id AS nodeId, line_id AS lineId, task_id AS taskId, state, created_at AS createdAt, detail
+       FROM dcw_write_attempts
+      WHERE task_id IN (${placeholders}) AND created_at >= ?
+      ORDER BY created_at DESC
+      LIMIT ?`,
+  ).all(...ids, sinceIso, Math.max(1, Math.min(100, limit))) as unknown as RecentWriteAttempt[]
+  return rows
+}
+
 export interface WriteReconcileReport {
   notSent: string[]
   unknown: string[]
