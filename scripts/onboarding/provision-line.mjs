@@ -132,6 +132,8 @@ for (const n of cfg.nodes ?? []) {
     else if (n.intervalMs !== undefined && found.intervalMs !== n.intervalMs) {
       patch.intervalMs = n.intervalMs
     }
+    // 节点级 metric 阈值覆盖以配置为权威(2026-11-29:模板阈值可能不适用于本工艺)
+    if (n.kind === 'daq' && n.metricRules !== undefined) patch.metricRules = n.metricRules
     // driverConfig 以配置为权威;节点视图的 secretRef 可能是掩码,这里写回配置中的引用名(非 token)
     if (n.driverConfig) patch.driverConfig = driverConfig
     if (Object.keys(patch).length > 0) {
@@ -146,6 +148,7 @@ for (const n of cfg.nodes ?? []) {
         templateRef: n.templateRef,
         unit: n.unit ?? '', decimals: n.decimals ?? 1, min: n.min, max: n.max,
         warnLow: n.warnLow, warnHigh: n.warnHigh, intervalMs: n.intervalMs,
+        metricRules: n.metricRules,
         semantics: n.semantics,
       }
     : {

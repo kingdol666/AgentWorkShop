@@ -10,6 +10,7 @@ import { daqKeyFromRef, normalizeDataTransform, stripMaskedSecrets } from '../..
 import { findDaqTemplate } from '../daq-templates'
 import { validateSinkOverrides } from '../frames'
 import { validateNodeMetadata } from '../node-metadata'
+import { normalizeMetricRuleOverrides } from '../daq-metric-rules'
 import { getDaqHostPorts } from '../host-ports'
 import { requireDriverKind } from '../drivers'
 import { getObjectStore } from '../objectstore'
@@ -69,6 +70,13 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     if (metaErrors.length > 0) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `节点元数据非法: ${metaErrors.join('; ')}`)
     }
+    // 节点级 metric 阈值覆盖:键必须在模板 metrics 内、值必须在节点量程内
+    const metricRules = normalizeMetricRuleOverrides(input.metricRules, {
+      min: node.min,
+      max: node.max,
+      templateMetrics: tpl.metrics,
+    })
+    if (metricRules) node.metricRules = metricRules
     this.repo.insert(node)
     this.syncRuntimes() // 新节点即刻入网关注册表(边缘运行时实例化)
     this.emitNodeChanged('added', node)
@@ -117,6 +125,13 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     if (patch.max !== undefined) node.max = patch.max
     if (patch.warnLow !== undefined) node.warnLow = patch.warnLow
     if (patch.warnHigh !== undefined) node.warnHigh = patch.warnHigh
+    if (patch.metricRules !== undefined) {
+      node.metricRules = normalizeMetricRuleOverrides(patch.metricRules, {
+        min: node.min,
+        max: node.max,
+        templateMetrics: findDaqTemplate(node.templateKey)?.metrics,
+      })
+    }
     let rearm = false
     if (patch.intervalMs !== undefined) {
       node.intervalMs = patch.intervalMs == null ? null : Math.max(this.minIntervalMs, Math.min(60_000, Math.round(patch.intervalMs)))

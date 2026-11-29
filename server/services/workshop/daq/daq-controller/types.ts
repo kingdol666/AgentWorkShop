@@ -1,7 +1,7 @@
 /**
  * DaqController 的依赖类型与对外 DTO(原 server/services/workshop/daq/daq-controller.ts 顶部模块级类型声明)。纯类型。
  */
-import type { DaqDriverKind, DataTransform } from '../../../../../shared/daq-protocol'
+import type { DaqDriverKind, DaqMetricRuleOverride, DataTransform } from '../../../../../shared/daq-protocol'
 
 export interface DaqCreateInput {
   templateRef?: string
@@ -16,6 +16,8 @@ export interface DaqCreateInput {
   max?: number
   warnLow?: number | null
   warnHigh?: number | null
+  /** 节点级派生指标阈值覆盖（键必须在模板 metrics 内、值必须在节点量程内） */
+  metricRules?: Record<string, DaqMetricRuleOverride>
   intervalMs?: number | null
   /** WS 实时下发间隔(null=跟随全局;0=每帧) */
   publishIntervalMs?: number | null
@@ -46,6 +48,8 @@ export interface DaqPatchInput {
   max?: number
   warnLow?: number | null
   warnHigh?: number | null
+  /** 节点级派生指标阈值覆盖（键必须在模板 metrics 内、值必须在节点量程内） */
+  metricRules?: Record<string, DaqMetricRuleOverride>
   intervalMs?: number | null
   /** WS 实时下发间隔(null=跟随全局;0=每帧) */
   publishIntervalMs?: number | null

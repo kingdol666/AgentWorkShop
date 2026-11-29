@@ -7,7 +7,7 @@
  * 采样历史仅驻内存(环形缓冲),不进磁盘快照 —— 磁盘只存"配置 + 最近一次读数"。
  */
 
-import { daqKeyFromRef, maskDriverConfigSecrets, type DaqDriverKind, type DaqNodeState, type DaqNodeView, type DataTransform, type DaqQuality } from '../../../../shared/daq-protocol'
+import { daqKeyFromRef, maskDriverConfigSecrets, type DaqDriverKind, type DaqMetricRuleOverride, type DaqNodeState, type DaqNodeView, type DataTransform, type DaqQuality } from '../../../../shared/daq-protocol'
 import { qualityFromReading } from './quality'
 import { findDaqTemplate } from './daq-templates'
 
@@ -29,6 +29,8 @@ interface DaqNodeOptions {
   max?: number
   warnLow?: number | null
   warnHigh?: number | null
+  /** 节点级派生指标阈值覆盖（模板 metrics 为缺省；键必须在模板 metrics 内） */
+  metricRules?: Record<string, DaqMetricRuleOverride>
   deviceBindingId?: string | null
   /** 多对多绑定(权威):deviceIds 去重列表;deviceBindingId 为兼容别名(首个) */
   deviceIds?: string[]
@@ -65,6 +67,8 @@ export class DaqNode {
   max: number
   warnLow: number | null
   warnHigh: number | null
+  /** 节点级派生指标阈值覆盖（模板 metrics 为缺省） */
+  metricRules?: Record<string, DaqMetricRuleOverride>
   deviceBindingId: string | null
   /** 多对多设备绑定(权威字段;去重有序) */
   deviceIds: string[]
@@ -118,6 +122,7 @@ export class DaqNode {
     if (o.posZ !== undefined) this.posZ = o.posZ
     this.lineId = o.lineId ?? ''
     this.semantics = o.semantics
+    if (o.metricRules) this.metricRules = o.metricRules
     if (o.chamber !== undefined) this.chamber = o.chamber
     if (o.unitPath !== undefined) this.unitPath = o.unitPath
     this.value = null
@@ -203,6 +208,7 @@ export class DaqNode {
       max: this.max,
       warnLow: this.warnLow,
       warnHigh: this.warnHigh,
+      metricRules: this.metricRules,
       deviceBindingId: this.deviceBindingId,
       deviceIds: this.deviceIds,
       driverConfig: this.driverConfig,
@@ -239,6 +245,7 @@ export class DaqNode {
       max: row.max != null ? Number(row.max) : undefined,
       warnLow: row.warnLow === undefined ? undefined : (row.warnLow == null ? null : Number(row.warnLow)),
       warnHigh: row.warnHigh === undefined ? undefined : (row.warnHigh == null ? null : Number(row.warnHigh)),
+      metricRules: (row.metricRules as Record<string, DaqMetricRuleOverride> | undefined) ?? undefined,
       deviceBindingId: row.deviceBindingId === undefined ? undefined : (row.deviceBindingId == null ? null : String(row.deviceBindingId)),
       deviceIds: Array.isArray(row.deviceIds) ? row.deviceIds.map(String).filter(Boolean) : undefined,
       driverConfig: (row.driverConfig as Record<string, string | number | boolean>) ?? {},
@@ -279,6 +286,7 @@ export class DaqNode {
       max: this.max,
       warnLow: this.warnLow,
       warnHigh: this.warnHigh,
+      metricRules: this.metricRules,
       deviceBindingId: this.deviceBindingId,
       deviceIds: this.deviceIds,
       // 凭据脱敏(2026-10-04 评审):REST/AEP 投影不回显 password/secret/token 类字段;
