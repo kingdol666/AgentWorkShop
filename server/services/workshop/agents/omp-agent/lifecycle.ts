@@ -7,7 +7,8 @@ import { hostToolsForAgent } from '../host-tool-bridge'
 import { killHarnessProcess, markHarnessProcessExit } from '../harness-process'
 import { liveAgents } from './helpers'
 import { markTerminalSessionExit } from '../harness-terminal'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
+import { hostToolAlias, hostToolDescription } from './tool-alias'
 import type { OmpRpcClient } from '../adapters/omp-rpc-client'
 import type { ExecutionScope } from '../execution-scope'
 
@@ -47,13 +48,11 @@ export abstract class OmpRpcAgentImplLifecycle extends OmpRpcAgentImplContextGov
       const nextByAlias = new Map<string, string>()
       const nextByName = new Map<string, string>()
       const aliased = tools.map((tool) => {
-        const digest = createHash('sha256').update(tool.name).digest('hex').slice(0, 16)
-        const prefix = tool.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 11) || 'tool'
-        const alias = `aw_${nonce}_${digest}_${prefix}`
+        const alias = hostToolAlias(nonce, tool.name)
         if (nextByAlias.has(alias)) throw new Error(`OMP host tool alias collision: ${tool.name}`)
         nextByAlias.set(alias, tool.name)
         nextByName.set(tool.name, alias)
-        return { ...tool, name: alias, description: `Canonical tool: ${tool.name}. ${tool.description}` }
+        return { ...tool, name: alias, description: hostToolDescription(tool.name, tool.description) }
       })
       // Revoke the old snapshot while registration is in flight; a failed or
       // ambiguous update must never leave any alias dispatchable.
