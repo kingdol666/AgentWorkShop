@@ -24,6 +24,14 @@
 - **孤儿写对账**：超时树按 `task_id` 查 `dcw_write_attempts` 最近写尝试（只读），发 `task.orphan_write` 审计事件，带节点/状态/时间与最多 10 条尝试；不自动重发、不改账本状态。
 - **过期仍 fail-closed**：`assertRootBudgetActive` 不因续期逻辑放宽；无进度/无待批的过期根照常 `ROOT_TIMEOUT`。
 
+### 实机新发现：入场刷新覆盖 per-task 预算（PR #324）
+
+新构建上提交 1 分钟预算的直派 worker 任务，任务创建时 deadline 正确为 1 分钟，但入场时
+`message.ts` 对非 project root 用全局 `root_timeout_ms` 刷新 deadline → 实际变成 60 分钟，
+`budget_minutes` 形同虚设。修复：新增 `rootEntryBudgetMs()`，所有 root 有 deadline 时按
+`deadline - createdAt` 保留创建预算（6h 上限），无 deadline 才回落默认；message /
+scheduler execute / runtime-wiring rescue 三处统一。单测覆盖 1min / 无 deadline / 超上限。
+
 ### P3-13 剩余
 
 7 处 `root_timeout_ms ?? 900_000` / `|| 900_000` 全部替换为 `DEFAULT_ROOT_TIMEOUT_MS`（60 分钟）。
