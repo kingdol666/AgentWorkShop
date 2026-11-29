@@ -223,6 +223,8 @@ export abstract class ManagerContracts {
     assigneeId?: string
     /** 人类发送者显示名(时间线归属) */
     fromLabel?: string
+    /** 根任务执行预算(分钟;缺省沿用 workshop.root_timeout_ms;上限 6h) */
+    budgetMinutes?: number
   }): Promise<WorkspaceTask>
   abstract subscribe(channelId: string, callerAgentId: string, input: { agentIds?: string[] }): Promise<void>
   abstract updateTask(

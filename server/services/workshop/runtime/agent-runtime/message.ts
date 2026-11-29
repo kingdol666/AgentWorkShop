@@ -11,6 +11,7 @@ import { log, partsToText } from './helpers'
 import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
+import { assertRootBudgetActive } from '../task-engine/root-budget'
 import { randomUUID } from 'node:crypto'
 import type { ExecutionScope } from '../../agents/execution-scope'
 
@@ -178,6 +179,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
                 || current.executionLeaseRevokedAt) {
                 throw new Error('stale task execution lease')
               }
+              // 根预算租约:过期后任何派发/写入都必须 fail-closed(2026-11-29 实测修复)
+              assertRootBudgetActive(id => this.deps.taskEngine.get(id), taskId)
             },
           }
         : undefined

@@ -10,6 +10,7 @@ import { AppError } from '../../../../utils/errors'
 import { LoopController, extractTaskMode, isGoalSummaryArtifact } from '../execution-mode'
 import { log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
+import { assertRootBudgetActive } from '../task-engine/root-budget'
 import { randomUUID } from 'node:crypto'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { rootQueueEnabled, workshopSettings } from '../../settings'
@@ -78,6 +79,14 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
         if (activeRoot && root?.rootQueueSeq != null && root.id !== activeRoot.id) break
         // 快照后的陈旧派发决策不得重新打开已收口/超时的父任务。
         if (!parent || TERMINAL_TASK_STATES[parent.state] || parent.closeReason === 'ROOT_TIMEOUT') break
+        // 预算租约:过期根不得再派发新子任务(异步收尸可能晚到;2026-11-29 实测)
+        try {
+          assertRootBudgetActive(id => this.lead.taskEngine.get(id), parent.id)
+        }
+        catch (err) {
+          log.warn(`[SchedulerLoop:${this.lead.agentId}] 根预算已耗尽,跳过派发: ${err instanceof Error ? err.message : String(err)}`)
+          break
+        }
         // lead 自动接取:SUBMITTED → WORKING(§2.2 状态机,dispatch 需父任务处于 WORKING/WAITING)
         if (parent.state === 'SUBMITTED') {
           this.lead.taskEngine.transition(parent.id, 'WORKING', this.lead.agentId)

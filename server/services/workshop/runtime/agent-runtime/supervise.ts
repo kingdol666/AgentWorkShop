@@ -11,6 +11,7 @@ import { MESSAGE_WATCHDOG_TICK_MS, shouldFireMessageWatchdog } from './message-w
 import { superviseWatchdogOnly, workshopSettings } from '../../settings'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import type { ExecutionScope } from '../../agents/execution-scope'
+import { assertRootBudgetActive } from '../task-engine/root-budget'
 
 export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
   /** 当前消息看门狗的活动上报句柄(processMessage 事件循环逐事件调用;回合外为 null) */
@@ -209,6 +210,8 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
           signal: controller.signal,
           assertActive: () => {
             if (controller.signal.aborted || !validRoot()) throw new Error('supervision task execution lease is stale')
+            // 根预算租约:过期后监督回合也不得再派发/写入
+            assertRootBudgetActive(id => this.deps.taskEngine.get(id), rootId)
           },
         }
       : undefined
