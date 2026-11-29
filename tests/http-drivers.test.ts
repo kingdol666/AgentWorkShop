@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import { mkdtempSync } from 'node:fs'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -24,6 +24,8 @@ const { clampTimeoutMs } = await import('../server/services/workshop/net/secret-
 
 let server: Server
 let base = ''
+/** keep-alive socket 显式登记：after 里先 destroy 再 close，避免 force-exit 竞态 */
+const sockets = new Set<Socket>()
 const seen: Array<{ method: string, url: string, headers: Record<string, string | string[] | undefined>, body: string }> = []
 const SECRET_REF = 'http-driver-test'
 const SECRET_VALUE = randomUUID()
@@ -55,6 +57,10 @@ before(async () => {
       res.writeHead(404).end('nope')
     })
   })
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
@@ -63,9 +69,15 @@ after(async () => {
   // Windows + --test-force-exit 下的 libuv 卸载断言(UV_HANDLE_CLOSING)防护:
   // fetch(undici) 的 keep-alive socket 会让 server.close 的句柄在 force-exit
   // 竞态窗口内仍挂起——先断开全部/空闲连接再关闭。
+  for (const socket of sockets) socket.destroy()
+  sockets.clear()
   server.closeAllConnections?.()
   server.closeIdleConnections?.()
-  await new Promise<void>(resolve => server.close(() => resolve()))
+  // close 回调在极端并发下可能等不到：2s 兜底，避免 after 挂死把整文件判超时。
+  await Promise.race([
+    new Promise<void>(resolve => server.close(() => resolve())),
+    new Promise<void>(resolve => setTimeout(resolve, 2_000)),
+  ])
   getMesSecretsRepo().deleteSecret(SECRET_REF)
 })
 
