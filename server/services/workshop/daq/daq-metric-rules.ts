@@ -58,6 +58,13 @@ export function normalizeMetricRuleOverrides(
     if (rule.alarmLow != null && rule.alarmHigh != null && rule.alarmLow > rule.alarmHigh) {
       throw bad(`metricRules.${key}.alarmLow(${rule.alarmLow}) 不能大于 alarmHigh(${rule.alarmHigh})`)
     }
+    // 预警带必须落在告警带内侧(2026-11-30 评审:warnHigh 2.9 > alarmHigh 2.1 曾被接受)
+    if (rule.warnHigh != null && rule.alarmHigh != null && rule.warnHigh > rule.alarmHigh) {
+      throw bad(`metricRules.${key}.warnHigh(${rule.warnHigh}) 不能大于 alarmHigh(${rule.alarmHigh})；预警阈值必须先于告警触发`)
+    }
+    if (rule.warnLow != null && rule.alarmLow != null && rule.warnLow < rule.alarmLow) {
+      throw bad(`metricRules.${key}.warnLow(${rule.warnLow}) 不能小于 alarmLow(${rule.alarmLow})；预警阈值必须先于告警触发`)
+    }
     out[key] = rule
   }
   return Object.keys(out).length ? out : undefined

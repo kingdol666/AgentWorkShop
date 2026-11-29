@@ -1,4 +1,5 @@
 import { computed, reactive, ref, watch, type ComputedRef } from 'vue'
+import { message } from 'ant-design-vue'
 import { useDaqStream, type DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
 import { DAQ_DRIVERS, type DaqDriverCatalogEntry, type DaqDriverKind, type DaqMetricRule, type DaqMetricRuleOverride, type DriverConfigField, type DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
 
@@ -146,11 +147,15 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
     if (!n || saving.value) return
     saving.value = true
     try {
+      // driver/driverConfig 是管理面字段(PATCH 路由仅 admin 可改):未实际改动不下发,
+      // 否则非管理员保存量程/阈值也必 403(2026-11-30 评审)。
+      const driverChanged = form.driver !== n.driver
+      const configChanged = JSON.stringify(driverCfg.value) !== JSON.stringify((n.driverConfig as Record<string, unknown> | null | undefined) ?? {})
       await daq.patchNode(n.id, {
         enabled: form.enabled,
-        driver: form.driver,
         lineId: form.lineId,
-        driverConfig: { ...driverCfg.value },
+        ...(driverChanged ? { driver: form.driver } : {}),
+        ...(configChanged ? { driverConfig: { ...driverCfg.value } } : {}),
         intervalMs: form.followGlobal ? null : Math.max(1000, Math.min(60_000, Math.round(form.intervalMs))),
         publishIntervalMs: form.publishFollow
           ? null
@@ -163,6 +168,10 @@ export function useDaqDetailParams(nodeId: ComputedRef<string>, node: ComputedRe
         warnHigh: form.warnHigh,
         metricRules: effectiveMetricRules(),
       })
+    }
+    catch (err) {
+      // 400(量程/阈值/driverConfig 校验)/403(管理面字段)必须可见 —— 此前静默失败
+      message.error(apiErrorMessage(err))
     }
     finally {
       saving.value = false
