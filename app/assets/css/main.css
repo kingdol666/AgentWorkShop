@@ -30,48 +30,48 @@ html.dark {
 
 :root {
   /* 唯一主动作:墨色药丸(ink pill) */
-  --accent: #292524;
-  --accent-strong: #0c0a09;
-  --accent-soft: rgb(41 37 36 / 8%);
+  --accent: #1f1d1a;
+  --accent-strong: #0b0b0a;
+  --accent-soft: rgb(31 29 26 / 6%);
   --on-accent: #ffffff;
 
-  /* 油墨与纸张(亮:冷钢灰 —— industrial light;与暗阶同一冷灰蓝族,禁暖灰混入) */
-  --ink: #0e1520;
-  --ink-soft: #475569;
+  /* 油墨与纸张(亮:暖石墨纸 —— 与 AI 对话台同一族中性色,不再混入冷钢灰) */
+  --ink: #171614;
+  --ink-soft: #55524b;
   /* 文字最淡一档(≥4.5:1 @画布与卡片,达 AA) */
-  --ink-faint: #5d6b80;
+  --ink-faint: #6f6b62;
   /* ⚠️ --ink-fainter 是**纯装饰**令牌(分隔发丝线/刻度点/装饰底),
    * **不得用作 color** —— 对比度不达 WCAG AA 的 4.5:1。
    * 全站文字用法已收敛到 --ink-faint;此处保留令牌是因为"装饰线就该淡",
    * 把发丝线拉到 4.5:1 会让界面布满抢眼的线条(装饰变噪音)。 */
-  --ink-fainter: #93a0b1;
-  --paper: #f2f5f9;
+  --ink-fainter: #9c978d;
+  --paper: #f7f6f3;
   /* 键盘焦点环:工业蓝,画布/卡片上均 ≥ 3:1 */
-  --focus-ring: #2563eb;
+  --focus-ring: #2f6feb;
   --paper-raised: #ffffff;
-  --paper-deep: #f4f6f9;
-  --paper-tint: #e5eaf1;
-  --line: #d8e1ea;
-  /* 蓝图纸网格:亮色收敛到 2.5%,避免画布被网格抢走层级;暗色单独覆盖 */
-  --grid-ink: color-mix(in srgb, var(--ink) 2.5%, transparent);
-  --line-strong: #c3ccda;
-  --divider-hair: rgb(14 21 32 / 8%);
-  --hover-tint: rgb(14 21 32 / 4%);
+  --paper-deep: #f1efeb;
+  --paper-tint: #eae7e1;
+  --line: #e6e2da;
+  /* 纸面网格:默认关闭 —— 现代 harness 用留白与发丝线分层,不再用蓝图网格做装饰 */
+  --grid-ink: transparent;
+  --line-strong: #d3cec4;
+  --divider-hair: rgb(23 22 20 / 7%);
+  --hover-tint: rgb(23 22 20 / 4.5%);
   /* 仪表台量规(刻度尺 / 注册角标 / 内缘折光 —— 控制室仪器语言) */
-  --tick-c: color-mix(in srgb, var(--ink) 30%, transparent);
-  --tick-c-fine: color-mix(in srgb, var(--ink) 13%, transparent);
+  --tick-c: color-mix(in srgb, var(--ink) 26%, transparent);
+  --tick-c-fine: color-mix(in srgb, var(--ink) 11%, transparent);
   --bench-edge: inset 0 1px 0 color-mix(in srgb, white 55%, transparent);
-  --bench-top-rule: linear-gradient(90deg, var(--accent) 0 34px, color-mix(in srgb, var(--ink) 16%, transparent) 34px, transparent 100%);
+  --bench-top-rule: linear-gradient(90deg, var(--accent) 0 34px, color-mix(in srgb, var(--ink) 14%, transparent) 34px, transparent 100%);
 
   /* 氛围粉彩光斑(签名令牌:仅作 radial 渐变装饰,永不作前景色) */
-  --g-mint: #a7e5d3;
-  --g-peach: #f4c5a8;
-  --g-lav: #c8b8e0;
-  --g-sky: #a8c8e8;
-  /* 高亮底(mark/选中):蜜桃纸;暗色换深蜜桃并翻转前景 */
-  --mention: #fdf2d6;
+  --g-mint: #cfe4da;
+  --g-peach: #ecd9c9;
+  --g-lav: #ddd5e4;
+  --g-sky: #cfdde8;
+  /* 高亮底(mark/选中):纸黄;暗色换深黄并翻转前景 */
+  --mention: #f5e9cb;
   --mention-ink: var(--ink);
-  --scrim: rgb(12 10 9 / 40%);
+  --scrim: rgb(12 11 10 / 38%);
 
   /* 兼容别名:旧变量名统一收敛到 accent / tone 系统 */
   --color-primary: var(--accent);
@@ -82,59 +82,53 @@ html.dark {
   --accent-violet: var(--tone-retry-dot);
 
   /* tone 语义状态系统(仅表真实状态,不做装饰;open-tag 状态声部) */
-  /* #a8a29e 在浅灰底上只有 2.3:1 —— "停用/离线/未运行"这类**状态标签的文字**
-     用的就是它,是不可读的实测来源。压深到与 --ink-faint 同族。 */
-  --tone-neutral-dot: #526173;
-  --tone-neutral-bg: #eef1f5;
-  /* 亮色档记号色按**最深承载面**(--paper-deep #efebe5, L≈0.826)反推:
-   * 要求 (0.876)/(L+0.05) ≥ 4.5 → L ≤ 0.145。原 #4c8f63 / #b9770e / #c25a4e
-   * 在白底上尚可,一落到 paper-deep(表格斑马行、面板底)就掉到 3.7–4.3 —— 实测审计在
-   * 亮色档稳定报出 60+ 处不达标,全部来自这三个记号色被当**文字色**用。 */
-  --tone-success-bg: #eaf7ef;
-  --tone-success-dot: #367048;
-  --tone-info-bg: #eef3fb;
-  --tone-info-dot: #3f6094;
-  --tone-warning-bg: #faf1df;
-  --tone-warning-dot: #8f5c07;
-  --tone-danger-bg: #fdecea;
-  --tone-danger-dot: #a83f34;
-  --tone-retry-bg: #f1eef9;
-  --tone-retry-dot: #6b5aa0;
+  --tone-neutral-dot: #5d5a53;
+  --tone-neutral-bg: #efede8;
+  --tone-success-bg: #edf5ef;
+  --tone-success-dot: #3f6b4f;
+  --tone-info-bg: #f0f4f9;
+  --tone-info-dot: #3e5c7e;
+  --tone-warning-bg: #fbf3e4;
+  --tone-warning-dot: #8a5b12;
+  --tone-danger-bg: #fbedeb;
+  --tone-danger-dot: #a94438;
+  --tone-retry-bg: #f3f0f9;
+  --tone-retry-dot: #6b5a8e;
   /* 运行中信号(busy 呼吸点/运行指示;比 warning-dot 更亮的琥珀,仅作指示点) */
-  --tone-live-dot: hsl(46 66% 50%);
+  --tone-live-dot: hsl(40 62% 46%);
 
   /* 聊天气泡(Slack 声部:灰画布上的白卡片 + 发丝线;暗色换 raised surface) */
   --bubble-bg: #ffffff;
   --bubble-line: var(--line);
   --bubble-shadow: 0 1px 2px rgb(12 10 9 / 4%);
 
-  /* AI 对话画布(仅 workspace 控制台 + project 页消费;工业仪表台其余页面不受影响)
-   * 方向 2026-11-07「ChatGPT 化」:纯白画布 + 近白暖侧栏 + 石墨正文 + 唯一暖橙强调
-   * (截图实测 #EE7C37/#FBE8DB,见 docs/plans/2026-11-07-chatgpt-console-design.md)。
-   * --chat-* 只在控制台声部使用。 */
-  --chat-canvas: #ffffff;
+  /* AI 对话画布(控制台/项目页消费)
+   * 方向 2026-11-29「Quiet Harness」:暖纸画布 + 纯白内容卡 + 石墨正文,
+   * 主动作=墨色(唯一强调),橙色只留给运行/关注信号 —— 对齐 Claude Desktop/Codex
+   * 这类 harness 的"安静外壳"语言,不再用大面积暖橙做品牌色。 */
+  --chat-canvas: #fbfaf7;
   --chat-surface: #ffffff;
-  --chat-surface-raised: #f9f7f4;
-  --chat-ink: #0d0d0d;
-  --chat-ink-soft: #5d5b55;
-  --chat-ink-faint: #6b665d;
-  --chat-line: #ececea;
-  --chat-line-strong: #dbd9d4;
-  --chat-accent: #e06a35;
-  --chat-accent-strong: #b9541f;
-  --chat-accent-soft: #fbeee4;
-  --chat-user-bubble: #f3f1ec;
-  --chat-user-ink: #1a1a18;
-  --chat-shadow: 0 18px 50px rgb(12 10 9 / 8%);
+  --chat-surface-raised: #f3f1ec;
+  --chat-ink: #171614;
+  --chat-ink-soft: #5a564f;
+  --chat-ink-faint: #6f6b62;
+  --chat-line: #e8e4dc;
+  --chat-line-strong: #d7d2c8;
+  --chat-accent: #1f1d1a;
+  --chat-accent-strong: #000000;
+  --chat-accent-soft: #ece9e3;
+  --chat-user-bubble: #efece6;
+  --chat-user-ink: #171614;
+  --chat-shadow: 0 18px 50px rgb(12 10 9 / 7%);
   --chat-glow: none;
 
   /* 身份色(agentId 哈希 → 稳定色相;组件以 --av 注入,白字首字母可达 AA) */
-  --av-fallback: #57534e;
+  --av-fallback: #4a463f;
   --on-av: #ffffff;
 
   /* 圆角体系(形状锁:卡片 12 > 消息气泡 12 > 控件 8 > 小件 6;pill 仅状态/计数) */
-  --radius-shell: 14px;
-  --radius-panel: 12px;
+  --radius-shell: 12px;
+  --radius-panel: 10px;
   --radius-bubble: 12px;
   --radius-panel-sm: 8px;
   --radius-control: 8px;
@@ -183,10 +177,10 @@ html.dark {
   --surface-glass-strong: color-mix(in srgb, var(--paper-raised) 98%, transparent);
   --glass-edge: inset 0 1px 0 color-mix(in srgb, white 60%, transparent);
   --aurora-blur: blur(12px) saturate(1.05);
-  /* 极光辉光(品牌色低饱和;只作氛围源,永不作前景) */
-  --aurora-a: rgb(53 224 160 / 3.5%);
-  --aurora-b: rgb(65 200 244 / 3%);
-  --aurora-c: rgb(148 163 184 / 4%);
+  /* 极光辉光(2026-11-29 Quiet Harness:关闭彩色氛围光,只留纸面层次) */
+  --aurora-a: transparent;
+  --aurora-b: transparent;
+  --aurora-c: transparent;
   --aurora-veil: transparent;
 
   /* ── v4 · 材质阶梯(Instrument Glass —— 对齐 macOS NSVisualEffectView 的三档语义)。
@@ -230,84 +224,84 @@ html.dark {
   /* 全局噪点(抵消数字平面的冷感;固定 pointer-events-none 覆盖,不进滚动容器) */
   --noise-opacity: 0.028;
 
-  --sider-bg: #f8fafc;
-  --sider-ink: #475569;
-  --sider-ink-faint: #5d6b80;
+  --sider-bg: #f1efeb;
+  --sider-ink: #55524b;
+  --sider-ink-faint: #6f6b62;
 }
 
 html.dark {
-  /* ── Agent Harness · Digital Twin 控制室暗阶(与 TownView.vue --hud-* 同源)──
-   * 深海军蓝 surface 阶梯 + 绿主交互 + 数据青信息;品牌令牌单一来源,勿混入旧暖石黑阶 */
-  --accent: #3fe4ab;
-  --accent-strong: #63ebbc;
-  --accent-soft: rgb(53, 224, 160 / 12%);
-  --on-accent: #08130d;
+  /* ── Quiet Harness 暗阶(2026-11-29):中性炭黑 surface 阶梯 + 墨白主交互,
+   *    状态色只表真实状态;不再使用深海军蓝 + 荧光绿/数据青的"控制室"配色。 */
+  --accent: #e7e4dc;
+  --accent-strong: #ffffff;
+  --accent-soft: rgb(236 234 229 / 8%);
+  --on-accent: #131312;
 
-  --ink: #e9eff8;
-  --ink-soft: #b6c3d5;
-  --ink-faint: #93a3b8;
+  --ink: #eceae5;
+  --ink-soft: #b9b5ac;
+  --ink-faint: #948f85;
   /* 与亮阶同规约:--ink-fainter 仅作装饰,不得用作 color */
-  --ink-fainter: #5c6c82;
-  /* 键盘焦点环:暗阶背景是深海军蓝,取高亮蓝保证可辨 */
-  --focus-ring: #6fb3ff;
-  --paper: #070c14;
-  --paper-raised: #0d1521;
-  --paper-deep: #0a111b;
-  --paper-tint: #152133;
-  --line: #1d2a3d;
-  /* 暗色网格保留 4%:深底需要稍强的刻度才可见,但仍低于正文层级 */
-  --grid-ink: color-mix(in srgb, var(--ink) 4%, transparent);
-  --line-strong: #2c405b;
+  --ink-fainter: #5f5b53;
+  /* 键盘焦点环:暗阶取高亮蓝保证可辨 */
+  --focus-ring: #7aa7ff;
+  --paper: #121211;
+  --paper-raised: #1b1b19;
+  --paper-deep: #0e0e0d;
+  --paper-tint: #252523;
+  --line: #2d2d2a;
+  /* 暗色纸面网格同样关闭 */
+  --grid-ink: transparent;
+  --line-strong: #3d3d39;
   --divider-hair: rgb(233 239 248 / 7%);
   --hover-tint: rgb(233 239 248 / 4%);
-  --mention: rgb(246 196 83 / 18%);
-  --mention-ink: #f3e2b8;
-  --scrim: rgb(2 5 10 / 62%);
+  --mention: rgb(214 186 120 / 18%);
+  --mention-ink: #f0e6cf;
+  --scrim: rgb(0 0 0 / 58%);
 
-  /* tone 语义状态:绿=运行/成功 · 青=数据/信息 · 琥珀=需关注 · 红=告警 */
-  --tone-neutral-dot: #8fa1b8;
-  --tone-neutral-bg: rgb(143 161 184 / 16%);
-  --tone-success-bg: rgb(53 224 160 / 12%);
-  --tone-success-dot: #45e2a8;
-  --tone-info-bg: rgb(65 200 244 / 12%);
-  --tone-info-dot: #41c8f4;
-  --tone-warning-bg: rgb(246 196 83 / 13%);
-  --tone-warning-dot: #f6c453;
-  --tone-danger-bg: rgb(255 107 107 / 14%);
-  --tone-danger-dot: #ff8080;
-  --tone-retry-bg: rgb(157 140 255 / 15%);
-  --tone-retry-dot: #a795ff;
-  --tone-live-dot: hsl(46 70% 58%);
+  /* tone 语义状态:成功/信息/关注/告警/重试(低饱和,只在载荷里出现) */
+  --tone-neutral-dot: #9a958b;
+  --tone-neutral-bg: rgb(154 149 139 / 14%);
+  --tone-success-bg: rgb(111 191 142 / 12%);
+  --tone-success-dot: #6fbf8e;
+  --tone-info-bg: rgb(127 168 206 / 12%);
+  --tone-info-dot: #7fa8ce;
+  --tone-warning-bg: rgb(217 162 74 / 13%);
+  --tone-warning-dot: #d9a24a;
+  --tone-danger-bg: rgb(232 137 124 / 13%);
+  --tone-danger-dot: #e8897c;
+  --tone-retry-bg: rgb(176 162 216 / 14%);
+  --tone-retry-dot: #b0a2d8;
+  --tone-live-dot: hsl(40 66% 58%);
 
   --bubble-bg: var(--paper-raised);
   --bubble-line: var(--line);
   --bubble-shadow: 0 1px 2px rgb(0 0 0 / 32%);
 
-  /* AI 对话画布暗阶(ChatGPT dark 同构):炭黑画布 + 深黑侧栏 + 雾白正文 + 暖橙强调 */
-  --chat-canvas: #212121;
-  --chat-surface: #2f2f2f;
-  --chat-surface-raised: #171717;
-  --chat-ink: #ececec;
-  --chat-ink-soft: #b4b4b4;
-  --chat-ink-faint: #8f8f8f;
-  --chat-line: #2f2f2f;
-  --chat-line-strong: #3d3d3d;
-  --chat-accent: #f19156;
-  --chat-accent-strong: #ffa976;
-  --chat-accent-soft: rgb(241 145 86 / 14%);
-  --chat-user-bubble: #323232;
-  --chat-user-ink: #ececec;
+  /* AI 对话画布暗阶:中性炭黑画布 + 墨白主动作(与亮阶同一 Quiet Harness 语言) */
+  --chat-canvas: #161615;
+  --chat-surface: #1e1e1c;
+  --chat-surface-raised: #131312;
+  --chat-ink: #eceae5;
+  --chat-ink-soft: #b4b0a7;
+  --chat-ink-faint: #948f85;
+  --chat-line: #2d2d2a;
+  --chat-line-strong: #3d3d39;
+  --chat-accent: #e7e4dc;
+  --chat-accent-strong: #ffffff;
+  --chat-accent-soft: rgb(236 234 229 / 10%);
+  --chat-user-bubble: #262624;
+  --chat-user-ink: #eceae5;
   --chat-shadow: 0 18px 50px rgb(0 0 0 / 40%);
   --chat-glow: none;
 
-  /* 氛围光斑(暗色收敛为低亮度深色 glow:有纵深、无粉彩 AI 味) */
-  --g-mint: #14352c;
-  --g-peach: #38301f;
-  --g-lav: #262b47;
-  --g-sky: #122c40;
+  /* 氛围光斑(暗色同样关闭彩色 glow) */
+  --g-mint: #1c2a24;
+  --g-peach: #2a251c;
+  --g-lav: #24212a;
+  --g-sky: #1a242c;
 
   --glass-bg: color-mix(in srgb, var(--paper-raised) 64%, transparent);
-  --glass-line: rgb(44 69 104 / 55%);
+  --glass-line: rgb(58 58 54 / 55%);
   --glass-highlight: inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
   --frost-bg: color-mix(in srgb, var(--paper-raised) 52%, transparent);
   --noise-opacity: 0.03;
@@ -318,25 +312,25 @@ html.dark {
   --surface-glass: color-mix(in srgb, var(--paper-raised) 90%, transparent);
   --surface-glass-strong: color-mix(in srgb, var(--paper-raised) 96%, transparent);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 7%);
-  --aurora-a: rgb(53 224 160 / 7%);
-  --aurora-b: rgb(65 200 244 / 6%);
-  --aurora-c: rgb(24 46 78 / 42%);
-  --aurora-veil: rgb(2 6 12 / 20%);
+  --aurora-a: transparent;
+  --aurora-b: transparent;
+  --aurora-c: transparent;
+  --aurora-veil: rgb(0 0 0 / 18%);
 
-  --av-fallback: #3d4f68;
-  --on-av: #e8eef8;
+  --av-fallback: #4a463f;
+  --on-av: #f4f2ee;
 
   --shadow-float: 0 12px 32px rgb(0 0 0 / 50%);
 
-  --sider-bg: #0a101a;
-  --sider-ink: #b9c6d8;
-  --sider-ink-faint: #7b8ca3;
+  --sider-bg: #101010;
+  --sider-ink: #b4b0a7;
+  --sider-ink-faint: #8b867d;
 
   /* 控制室量规:刻度在暗阶提亮一档,hairline 更具金属感 */
-  --tick-c: rgb(184 199 216 / 42%);
-  --tick-c-fine: rgb(184 199 216 / 16%);
+  --tick-c: rgb(236 234 229 / 40%);
+  --tick-c-fine: rgb(236 234 229 / 14%);
   --bench-edge: inset 0 1px 0 rgb(255 255 255 / 7%);
-  --bench-top-rule: linear-gradient(90deg, var(--accent) 0 34px, rgb(232 238 248 / 18%) 34px, transparent 100%);
+  --bench-top-rule: linear-gradient(90deg, var(--accent) 0 34px, rgb(236 234 229 / 16%) 34px, transparent 100%);
 
   --mat-chrome-bg: color-mix(in srgb, var(--paper-raised) 88%, transparent);
   --mat-panel-bg: var(--paper-raised);
@@ -359,10 +353,10 @@ html.dark {
   --shadow-lift-3: 0 4px 8px rgb(0 0 0 / 46%), 0 24px 60px rgb(0 0 0 / 46%);
 }
 
-/* 暗色选区:数据青底 + 墨字(替换亮色蜜桃纸;同一控制室语言) */
+/* 暗色选区:中性高亮底 + 墨字 */
 html.dark ::selection {
   color: var(--ink);
-  background: rgb(65 200 244 / 30%);
+  background: rgb(236 234 229 / 26%);
 }
 
 /* 暗色光斑进一步收敛(装饰是负资产:仅留可感知的纵深) */

@@ -55,43 +55,39 @@ function mixBlack(hex: string, ratio: number): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`
 }
 
-/** 当前强调色:设置页本地偏好 > 运行时有效主题色(热重载) > config.yml 构建默认 */
-const accentBase = computed(() => store.accent ?? String(runtimeCfg.effective['theme.primaryColor'] ?? config.primaryColor))
-
 /**
- * Agent Harness · Digital Twin 主题:
- * 暗模式(默认)= 深海军蓝控制室(TownView --hud-* 同源):bg #070b13 / panel #0d1420 /
- *   主操作绿药丸(墨字)/ 数据青信息色 —— 与数字孪生空间同一套视觉语言;
- * 亮模式 = 暖纸白画布 + 品牌绿加深版主 CTA(保对比)。
- * antd 全组件 token 由此驱动,细节覆盖见 main.css。
+ * Agent Harness · Quiet Harness 主题(2026-11-29):
+ *  - 默认不再用高饱和品牌色做全局主交互 —— 主操作 = 墨色(亮)/墨白(暗),
+ *    与 Claude Desktop / Codex 这类 harness 的"安静外壳"一致;
+ *  - 只有用户在设置页显式选择主题色(store.accent)时才回落到品牌色推导;
+ *  - antd token 与 main.css 的暖纸/石墨令牌同源,避免两套灰阶并存。
  */
+const accentBase = computed(() => store.accent ?? String(runtimeCfg.effective['theme.primaryColor'] ?? config.primaryColor))
+/** 是否用户显式选色(否则走中性墨色主交互) */
+const hasCustomAccent = computed(() => Boolean(store.accent))
+
 const themeConfig = computed(() => {
   const dark = store.isDark
-  // 暗:品牌绿保持饱和(仅微提亮);亮:压深保证白字对比
-  // 亮色档主色压深系数 0.36 → 0.46:实测 mixBlack(0.36) 得到的 #228f66
-  // 作为**按钮底色**配白字只有 4.05:1、作为**链接文字**配暖纸底同样 4.02:1,
-  // 都差一点点达不到 AA。0.46 后两处都过 5:1,色相不变(仍是同一支品牌绿)。
-  const accent = dark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46)
-  const paper = dark ? '#070b13' : '#f5f5f5' // colorBgLayout(canvas)
-  const raised = dark ? '#0d1420' : '#ffffff' // colorBgContainer(surface card)
-  const elevated = dark ? '#111a2b' : '#ffffff' // 弹层
-  const inkText = dark ? '#e8eef8' : '#0c0a09'
-  const inkSoft = dark ? 'rgba(184, 199, 216, 0.95)' : '#4e4e4e'
-  const borderLine = dark ? '#2c4568' : '#d6d3d1'
-  const borderSoft = dark ? '#1d2a42' : '#e7e5e4'
-  const fillDeep = dark ? '#0a111d' : '#f0efed'
-  const fillFaint = dark ? 'rgba(232, 238, 248, 0.045)' : 'rgba(12, 10, 9, 0.04)'
+  // 自定义品牌色:亮压深/暗提亮保证对比;默认中性:亮墨色/暗墨白。
+  const accent = hasCustomAccent.value
+    ? (dark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46))
+    : (dark ? '#e7e4dc' : '#1f1d1a')
+  const paper = dark ? '#121211' : '#f7f6f3' // colorBgLayout(canvas)
+  const raised = dark ? '#1b1b19' : '#ffffff' // colorBgContainer(surface card)
+  const elevated = dark ? '#1e1e1c' : '#ffffff' // 弹层
+  const inkText = dark ? '#eceae5' : '#171614'
+  const inkSoft = dark ? '#b9b5ac' : '#55524b'
+  const borderLine = dark ? '#3d3d39' : '#d3cec4'
+  const borderSoft = dark ? '#2d2d2a' : '#e6e2da'
+  const fillDeep = dark ? '#0e0e0d' : '#f1efeb'
+  const fillFaint = dark ? 'rgba(236, 234, 229, 0.045)' : 'rgba(23, 22, 20, 0.04)'
 
   return {
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: {
       colorPrimary: accent,
-      colorInfo: dark ? '#41c8f4' : '#3f6094',
-      // antd 默认 error 色 #ff4d4f 在暖纸底上只有 3.27:1(实测 danger 文字按钮)
-      // —— 亮色档改用同色相的深红,暗色档反相提亮。
-      // 这里直接用产品语义红(--tone-danger-dot):此前是另一支红 #c0261f,
-      // 和 main.css 的朱红并排时"同一件事两种红",danger 按钮的描边最明显。
-      colorError: dark ? '#ff8080' : '#a83f34',
+      colorInfo: dark ? '#7fa8ce' : '#3e5c7e',
+      colorError: dark ? '#e8897c' : '#a83f34',
       colorLink: accent,
       borderRadius: 8,
       // 与 main.css --font-body 同源:Geist Variable(实际加载的字体;中文回退系统栈)
@@ -101,14 +97,14 @@ const themeConfig = computed(() => {
       colorBgElevated: elevated,
       colorText: inkText,
       colorTextSecondary: inkSoft,
-      colorTextPlaceholder: dark ? 'rgba(95, 110, 132, 0.6)' : 'rgba(119, 113, 105, 0.6)',
+      colorTextPlaceholder: dark ? 'rgba(148, 143, 133, 0.7)' : 'rgba(111, 107, 98, 0.7)',
       colorBorder: borderLine,
       colorBorderSecondary: borderSoft,
       colorFillQuaternary: fillFaint,
       colorSplit: borderSoft,
-      // 实心主按钮文字色:暗色 = 品牌绿亮底配墨字;亮色 = 深绿底配白字
-      colorTextLightSolid: dark ? '#08130d' : '#ffffff',
-      controlOutline: dark ? 'rgba(53, 224, 160, 0.24)' : 'rgba(53, 224, 160, 0.16)',
+      // 实心主按钮文字色:亮=墨底白字;暗=墨白底墨字
+      colorTextLightSolid: dark ? '#131312' : '#ffffff',
+      controlOutline: dark ? 'rgba(236, 234, 229, 0.22)' : 'rgba(31, 29, 26, 0.16)',
       lineWidth: 1,
     },
     components: {
@@ -151,10 +147,13 @@ watchEffect(() => {
   }
 })
 
-// 强调色注入为 CSS 变量,供自定义样式消费(实时响应设置页换色);
-// lang 透传 i18n locale(保持 <html lang> 响应式)
+// 强调色注入为 CSS 变量,供自定义样式消费(实时响应设置页换色)。
+// 默认(未显式选色)注入中性墨色,与 main.css 的 --accent/--accent-strong 同值,
+// 不再让 config.yml 的品牌色覆盖全局主交互。
 const accentStrong = computed(() =>
-  store.isDark ? mixWhite(accentBase.value, 0.3) : mixBlack(accentBase.value, 0.58),
+  hasCustomAccent.value
+    ? (store.isDark ? mixWhite(accentBase.value, 0.3) : mixBlack(accentBase.value, 0.58))
+    : (store.isDark ? '#ffffff' : '#0b0b0a'),
 )
 
 useHead({
@@ -162,10 +161,10 @@ useHead({
     lang: locale,
     class: computed(() => store.isDark ? 'dark' : ''),
     style: computed(() => [
-      `--color-primary: ${accentBase.value}`,
-      `--accent: ${store.isDark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46)}`,
+      `--color-primary: ${hasCustomAccent.value ? accentBase.value : (store.isDark ? '#e7e4dc' : '#1f1d1a')}`,
+      `--accent: ${hasCustomAccent.value ? (store.isDark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46)) : (store.isDark ? '#e7e4dc' : '#1f1d1a')}`,
       `--accent-strong: ${accentStrong.value}`,
-      `--on-accent: ${store.isDark ? '#08130d' : '#ffffff'}`,
+      `--on-accent: ${store.isDark ? '#131312' : '#ffffff'}`,
     ]),
   },
 })

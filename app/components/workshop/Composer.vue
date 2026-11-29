@@ -493,21 +493,22 @@ const placeholder = computed(() => {
 .composer-box {
   position: relative;
   z-index: 1;
-  max-width: 800px;
-  padding: 10px 12px 7px 16px;
+  max-width: 820px;
+  padding: 12px 14px 8px 16px;
   margin: 0 auto;
   background: var(--chat-surface);
-  border: 1px solid var(--chat-line-strong);
-  border-radius: 26px;
+  border: 1px solid var(--chat-line);
+  border-radius: 16px;
   box-shadow:
-    0 1px 2px rgb(12 10 9 / 4%),
-    0 16px 44px rgb(12 10 9 / 7%);
+    0 1px 0 rgb(23 22 20 / 3%),
+    0 8px 24px rgb(23 22 20 / 5%);
   transition: border-color var(--transition-slow), box-shadow var(--transition-slow);
 }
 .composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--chat-ink) 26%, var(--chat-line-strong));
+  border-color: color-mix(in srgb, var(--chat-ink) 30%, var(--chat-line));
   box-shadow:
-    0 10px 34px rgb(12 10 9 / 9%);
+    0 0 0 3px color-mix(in srgb, var(--chat-ink) 7%, transparent),
+    0 10px 28px rgb(23 22 20 / 7%);
 }
 
 /* 群聊不可发言时的诚实提示(不渲染必然失败的发送) */

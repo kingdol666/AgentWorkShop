@@ -153,25 +153,40 @@ const goOverview = (): void => {
 
 /* ChatGPT rail 按钮:幽灵圆角方块;active=填充态(不用橙,靠灰阶+油墨表达) */
 .rail-btn {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  font-size: 17px;
+  width: 38px;
+  height: 38px;
+  font-size: 18px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
   border: 0;
   border-radius: 10px;
-  transition: color var(--transition-fast), background var(--transition-fast);
+  transition: color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
 }
 .rail-btn:hover {
   color: var(--chat-ink);
   background: color-mix(in srgb, var(--chat-ink) 6%, transparent);
 }
+.rail-btn:active {
+  transform: scale(0.96);
+}
 .rail-btn.active {
   color: var(--chat-ink);
-  background: color-mix(in srgb, var(--chat-ink) 10%, transparent);
+  background: color-mix(in srgb, var(--chat-ink) 9%, transparent);
+}
+/* 当前视图的左侧 2px 指示条（harness 惯用的"位置感"，不抢内容） */
+.rail-btn.active::before {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -10px;
+  width: 2px;
+  content: '';
+  background: var(--chat-ink);
+  border-radius: 2px;
 }
 .rail-btn.dim,
 .rail-btn:disabled {

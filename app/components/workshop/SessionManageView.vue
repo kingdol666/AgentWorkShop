@@ -1076,7 +1076,7 @@ defineExpose({
                 v-for="m in messages"
                 :key="m.id"
                 class="sm-msg"
-                :class="[kindClass(m), { 'is-outbound': m.fromAgentId != null }]"
+                :class="[kindClass(m), { 'is-outbound': m.fromAgentId != null, 'is-human-row': kindOf(m) === 'human' }]"
                 :data-testid="`session-message-${m.id}`"
               >
                 <header class="sm-msg-meta">
@@ -1357,7 +1357,7 @@ defineExpose({
   border: none;
   border-radius: var(--radius-chip, 8px);
   background: var(--chat-accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 12px;
   cursor: pointer;
   transition: filter var(--transition-fast);
@@ -1674,10 +1674,15 @@ defineExpose({
   background: var(--chat-surface);
   color: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition: background var(--transition-fast), transform var(--transition-fast), border-color var(--transition-fast);
 }
 .sm-member:hover {
   background: var(--hover-tint);
+  border-color: var(--chat-line-strong);
+  transform: translateY(-1px);
+}
+.sm-member:active {
+  transform: scale(0.985);
 }
 .sm-member-name {
   overflow: hidden;
@@ -1735,23 +1740,29 @@ defineExpose({
 }
 .sm-msg {
   max-width: 100%;
-  padding: 8px 12px;
+  padding: 9px 13px;
   border: 1px solid var(--chat-line);
-  border-left-width: 3px;
-  border-radius: var(--radius-chip, 8px);
+  border-radius: 12px;
   background: var(--chat-surface);
 }
 .sm-msg.is-outbound {
-  background: var(--chat-surface-raised, var(--chat-surface));
+  background: var(--chat-surface);
 }
-/* 消息形态色条：人类/任务派发/任务结果/回执/系统 一眼可分 */
-.sm-msg.k-human { border-left-color: color-mix(in srgb, var(--chat-accent) 55%, transparent); }
-.sm-msg.k-task-assign { border-left-color: var(--tone-info-dot); }
-.sm-msg.k-task-result { border-left-color: var(--tone-success-dot); }
-.sm-msg.k-task-system { border-left-color: var(--tone-warning-dot); }
-.sm-msg.k-agent-reply { border-left-color: var(--tone-success-dot); }
-.sm-msg.k-agent { border-left-color: var(--chat-line-strong, var(--chat-line)); }
-.sm-msg.k-system { border-left-color: var(--ink-faint); }
+/* 任务事件行:同一卡片的"纸面凹陷"层级,不再用左侧彩条(那是模板味最重的做法) */
+.sm-msg.k-task-assign,
+.sm-msg.k-task-result,
+.sm-msg.k-task-system {
+  background: var(--chat-surface-raised);
+}
+/* 人类发言:右对齐气泡(与群聊同一声部),其余是全文块 */
+.sm-msg.is-human-row {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: 8px 13px;
+  background: var(--chat-user-bubble);
+  border-color: transparent;
+  border-radius: 14px 14px 4px 14px;
+}
 .sm-msg-meta {
   display: flex;
   align-items: center;
@@ -1891,8 +1902,8 @@ defineExpose({
 }
 .sm-msg-text {
   overflow-wrap: anywhere;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.65;
   color: var(--chat-ink);
   white-space: pre-wrap;
 }

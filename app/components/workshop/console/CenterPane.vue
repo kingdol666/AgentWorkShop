@@ -101,4 +101,24 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
   min-width: 0;
   max-width: 100%;
 }
+
+/* 视图切换的"进入"动效:只在新视图挂载时播放一次（150-200ms，不抢内容）。
+ * 现代 harness 的切换是"内容就位"而不是幻灯片式转场。 */
+@media (prefers-reduced-motion: no-preference) {
+  .center-pane > * {
+    animation: cp-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes cp-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
 </style>

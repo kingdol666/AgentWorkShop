@@ -1,0 +1,130 @@
+{
+  "base": "http://127.0.0.1:3997",
+  "steps": [
+    {
+      "name": "line.resources",
+      "ok": true,
+      "line": {
+        "id": "ln-4ed680cd",
+        "name": "B3吹瓶模拟验收线(2026-11-28)"
+      },
+      "dcw": {
+        "id": "dw-509c5b79",
+        "name": "S1模头温度SP",
+        "min": 150,
+        "max": 260,
+        "value": 186.5
+      },
+      "daq": [
+        "dn-29a6c2ef",
+        "dn-38afad4b"
+      ],
+      "product": {
+        "id": "pd-4e675dd3",
+        "name": "B3-500mL矿泉水瓶"
+      }
+    },
+    {
+      "name": "daq.query-live",
+      "ok": true,
+      "series": [
+        {
+          "nodeId": "dn-29a6c2ef",
+          "name": "P1熔体压力PV",
+          "points": 6,
+          "last": 21.487368
+        },
+        {
+          "nodeId": "dn-38afad4b",
+          "name": "P2瓶坯温度PV",
+          "points": 6,
+          "last": 105.726667
+        }
+      ],
+      "latestAgeMs": 39634
+    },
+    {
+      "name": "dcw.write",
+      "ok": true,
+      "nodeId": "dw-509c5b79",
+      "from": 186.5,
+      "to": 188,
+      "ack": "readback-verified",
+      "readback": null,
+      "outcomeKeys": [
+        "ok",
+        "message",
+        "raw",
+        "readback",
+        "ack",
+        "attemptId",
+        "anchorId"
+      ],
+      "readCapability": "驱动 http 不支持读取(仅观测型通道)"
+    },
+    {
+      "name": "dcw.write-interval-guard",
+      "ok": true,
+      "blocked": "还需 60s"
+    },
+    {
+      "name": "dcw.read-after-write",
+      "ok": false,
+      "value": null,
+      "note": "驱动 http 不支持读取(仅观测型通道)"
+    },
+    {
+      "name": "daq.follow-pv",
+      "ok": true,
+      "before": 105.726667,
+      "after": 105.25,
+      "delta": -0.477
+    },
+    {
+      "name": "dcw.range-guard",
+      "ok": true,
+      "rejected": "POST /workshop/dcw/dw-509c5b79/write → HTTP 400: {\"code\":\"NODE_RANGE_EXCEEDED\",\"message\":\"设定值 310℃ 超出上限 节点工艺安全量程 的 260℃ —— 约束层:节点安全量程(当前有效写入区间 180~210℃;各层限界按安全规约取交集,越界写入已拒绝)\",\"data\":null}"
+    },
+    {
+      "name": "integrated.channel-session",
+      "ok": true,
+      "channelId": "b4f7f849-cc9d-4bc5-bd46-a243c0ab363a",
+      "lineId": "ln-4ed680cd",
+      "productId": "pd-4e675dd3",
+      "sessionId": "cs-72a626f7",
+      "snapshotHash": "d530542a1f86dec327f81348973b46971b94ccf8078a95df7945eae5320ea6f8",
+      "bindingRevision": 1,
+      "members": [
+        "产线调度·session·1",
+        "产线工艺员·session·2"
+      ]
+    },
+    {
+      "name": "integrated.task",
+      "ok": true,
+      "taskId": "96e5f53d-b60b-4df0-ad0b-e609d59e5c85",
+      "state": "COMPLETED",
+      "children": 0,
+      "taskResultId": "2a07d3a1-d804-4047-81b6-f80f34aa4b06"
+    },
+    {
+      "name": "dcw.journal",
+      "ok": true,
+      "found": true,
+      "entry": {
+        "id": "anc-49f99b23",
+        "prevValue": 186.5,
+        "newValue": 188,
+        "source": "manual",
+        "actor": "3404a6bc-cc2a-47f4-9d43-82f0667c0f1b",
+        "at": "2026-11-29T12:54:48.669+08:00"
+      }
+    }
+  ],
+  "failures": [],
+  "channelId": "b4f7f849-cc9d-4bc5-bd46-a243c0ab363a",
+  "sessionId": "cs-72a626f7",
+  "lineId": "ln-4ed680cd",
+  "dcwId": "dw-509c5b79",
+  "workerId": "1536833f-a33b-4262-8f1e-eeb8897ae145"
+}

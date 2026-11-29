@@ -1,0 +1,148 @@
+{
+  "base": "http://127.0.0.1:3996",
+  "steps": [
+    {
+      "name": "channel.created",
+      "ok": true,
+      "channelId": "98d49b1a-3f08-4257-a7e9-12b3372e7ed4",
+      "leadAgentId": "812809bc-ead7-4ac6-ac95-bf2082a089f0"
+    },
+    {
+      "name": "agents.created",
+      "ok": true,
+      "worker1": "81978237-aefc-41f8-87a4-fb0d2296d3f7",
+      "worker2": "70f5fc2e-fd3b-47b3-a6fb-8550705141c5"
+    },
+    {
+      "name": "全功能验收-mx1d4rdd-改名",
+      "ok": true
+    },
+    {
+      "name": "agents.listed",
+      "ok": true,
+      "count": 3,
+      "names": [
+        "调度主管",
+        "工艺工程师",
+        "质量工程师"
+      ]
+    },
+    {
+      "name": "task.simple",
+      "ok": true,
+      "taskId": "77446f6d-4109-41ea-8f64-d099b808ba34",
+      "state": "COMPLETED",
+      "artifacts": [
+        "input",
+        "lead-direct-answer"
+      ]
+    },
+    {
+      "name": "task.complex",
+      "ok": true,
+      "taskId": "ff9aef38-1b5f-488f-8977-a3c84f32be93",
+      "state": "COMPLETED",
+      "children": [
+        {
+          "title": "复杂作业：[mock:complex] 点检清单复核与风险汇总 — 子任务 1/2",
+          "state": "COMPLETED",
+          "assignee": "81978237-aefc-41f8-87a4-fb0d2296d3f7"
+        },
+        {
+          "title": "复杂作业：[mock:complex] 点检清单复核与风险汇总 — 子任务 2/2",
+          "state": "COMPLETED",
+          "assignee": "70f5fc2e-fd3b-47b3-a6fb-8550705141c5"
+        }
+      ],
+      "artifacts": [
+        "input",
+        "lead-acceptance-summary"
+      ]
+    },
+    {
+      "name": "task.pipeline",
+      "ok": true,
+      "taskId": "24b62d41-db2a-4f4d-ba47-0ff7f08e28b3",
+      "state": "COMPLETED",
+      "children": [
+        "Stage 1: 采样",
+        "Stage 2: 分析"
+      ]
+    },
+    {
+      "name": "task.loop",
+      "ok": true,
+      "taskId": "5a3964ed-dd8a-494c-9cee-5c5e6a026a5a",
+      "state": "COMPLETED",
+      "children": 1
+    },
+    {
+      "name": "chat.agent-reply",
+      "ok": true,
+      "messageId": "ade5d51b-8a2a-4d8a-b1df-e061f0511f07",
+      "replyId": "b7b04d64-4681-49df-b50c-6287b7e770ee",
+      "sender": "调度主管",
+      "replyToId": "ade5d51b-8a2a-4d8a-b1df-e061f0511f07"
+    },
+    {
+      "name": "session.created",
+      "ok": true,
+      "sessionId": "cs-c2c80b1e",
+      "members": [
+        "调度主管·session·1",
+        "工艺工程师·session·2",
+        "质量工程师·session·3"
+      ]
+    },
+    {
+      "name": "session.mention-reply",
+      "ok": true,
+      "messageId": "b568b37f-c865-4e43-ad36-953b83be07e9",
+      "replyId": "1dbd0a90-54ed-43e2-9015-21ba2a3128e8",
+      "from": "0333e53f-3306-4209-a07f-186ec1a508a2",
+      "state": "consumed"
+    },
+    {
+      "name": "session.busy-supplement",
+      "ok": true,
+      "taskId": "95659379-e061-42bf-aa2f-1fcd57073169",
+      "taskState": "COMPLETED",
+      "supplementId": "5a3398fe-0199-4405-9992-8ae884b925c9",
+      "supplementState": "consumed",
+      "replyId": "3a32e405-9ce1-47e0-8556-1ade6fdbf75e"
+    },
+    {
+      "name": "runtime.hot-reload",
+      "ok": true,
+      "revisionBefore": 0,
+      "revisionAfter": 1,
+      "replyId": "b7a3a988-f7cd-4e1a-9773-cbbdc2fe7f81"
+    },
+    {
+      "name": "session.isolation",
+      "ok": true,
+      "sessionA": "cs-c2c80b1e",
+      "sessionB": "cs-878961b8",
+      "aItems": 8
+    },
+    {
+      "name": "task.tree.healthy",
+      "ok": true,
+      "roots": 6,
+      "children": 6,
+      "rootStates": [
+        "COMPLETED",
+        "COMPLETED",
+        "COMPLETED",
+        "COMPLETED",
+        "COMPLETED",
+        "COMPLETED"
+      ]
+    }
+  ],
+  "failures": [],
+  "channelId": "98d49b1a-3f08-4257-a7e9-12b3372e7ed4",
+  "sessionId": "cs-c2c80b1e",
+  "worker1": "81978237-aefc-41f8-87a4-fb0d2296d3f7",
+  "worker2": "70f5fc2e-fd3b-47b3-a6fb-8550705141c5"
+}

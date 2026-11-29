@@ -898,7 +898,6 @@ watch(() => props.channelId, async () => {
   margin-top: 6px;
   background: var(--chat-surface-raised);
   border: 1px solid var(--chat-line);
-  border-left: 2px solid var(--chat-accent);
   border-radius: 10px;
 }
 
@@ -1054,8 +1053,8 @@ watch(() => props.channelId, async () => {
   font-size: var(--fs-micro);
   color: var(--chat-ink-faint);
   background: var(--chat-surface);
-  border-left: 2px solid var(--chat-accent);
-  border-radius: 0 6px 6px 0;
+  border: 1px solid var(--chat-line);
+  border-radius: 6px;
 }
 .ct-replyto b { color: var(--chat-ink-soft); }
 .ct-operation-badge {
