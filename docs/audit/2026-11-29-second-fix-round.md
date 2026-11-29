@@ -60,6 +60,13 @@ delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限�
 - 产线操作流写控行新增 ACK 分级徽标：`readback-verified` / `echo-ack` / `transport-ack` / `unverified`；审计 detail 同步落 `ack`/`readback`。
 - DAQ 节点详情新增派生指标阈值覆盖编辑器：只列模板 `metrics` 键，空值=继承模板，保存走 `metricRules` PATCH。
 
+### 打包实机发现：recovery.mjs 缺失（PR #328）
+
+0.23.1 安装包启动报 `ERR_MODULE_NOT_FOUND: ...resources\\recovery.mjs imported from main.mjs`：
+`desktop/build.mjs` 的 `shellModules` 与 npm `files` 清单都漏了本轮新增的 `desktop/recovery.mjs`。
+开发态同目录可用，打包后主进程在开窗前崩溃。修复：两处清单补 `recovery.mjs`，并加
+`tests/desktop-packaging-recovery.test.ts` 防回归；重建安装包后重新做故障注入。
+
 ### 测试隔离
 
 `managed-mcp-client` 显式关闭 transport/McpServer 并销毁 keep-alive socket；`http-drivers` 登记 socket、after 先 destroy 再 close 并加 2s 兜底。不再依赖 `--test-force-exit` 的 libuv 卸载窗口。
@@ -95,7 +102,7 @@ delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限�
 | 门禁 | 结果 |
 | --- | --- |
 | `pnpm typecheck` | 通过 |
-| `pnpm test:unit` | 2,631 tests / 2,629 pass / 0 fail / 2 skipped（PR324/PR325/PR326 分支各跑一次全绿） |
+| `pnpm test:unit` | 2,634 tests / 2,632 pass / 0 fail / 2 skipped（PR324/PR325/PR326/PR328 分支各跑一次全绿） |
 | `pnpm lint` | 通过 |
 | `pnpm docs:check` | 101 / 0 |
 | `pnpm build` | 通过（`.output` 完整） |

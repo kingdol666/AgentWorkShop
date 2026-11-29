@@ -65,6 +65,7 @@
     "desktop/package.json",
     "desktop/main.mjs",
     "desktop/sidecar.mjs",
+    "desktop/recovery.mjs",
     "desktop/update.mjs",
     "desktop/update-network.mjs",
     "desktop/install-update.mjs",
