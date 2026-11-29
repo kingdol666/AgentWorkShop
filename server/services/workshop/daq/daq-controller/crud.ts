@@ -11,6 +11,7 @@ import { findDaqTemplate } from '../daq-templates'
 import { validateSinkOverrides } from '../frames'
 import { validateNodeMetadata } from '../node-metadata'
 import { normalizeMetricRuleOverrides } from '../daq-metric-rules'
+import { driverConfigKeyError, unknownDriverConfigKeys } from '../driver-config-keys'
 import { getDaqHostPorts } from '../host-ports'
 import { requireDriverKind } from '../drivers'
 import { getObjectStore } from '../objectstore'
@@ -57,6 +58,11 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
       lineId: input.lineId,
       semantics: input.semantics,
     })
+    // P2-12：创建时严格拒绝未知 driverConfig 键（拼错 host 不再静默保存）。
+    const unknownConfig = unknownDriverConfigKeys(node.driver, input.driverConfig)
+    if (unknownConfig.length > 0) {
+      throw new AppError(400, ErrorCodes.VALIDATION_ERROR, driverConfigKeyError(node.driver, unknownConfig))
+    }
     const metaErrors = validateNodeMetadata({
       name: node.name,
       unit: node.unit,
@@ -107,6 +113,15 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     // 入口单点剔除,绝不让掩码覆盖真实凭据(新明文照常写入)。
     let driverConfigChanged = false
     if (patch.driverConfig !== undefined) {
+      // P2-12：PATCH 只拒绝“新增的未知键”；节点上已有的历史未知键允许继续携带。
+      const unknownConfig = unknownDriverConfigKeys(
+        patch.driver ?? node.driver,
+        patch.driverConfig,
+        Object.keys(node.driverConfig),
+      )
+      if (unknownConfig.length > 0) {
+        throw new AppError(400, ErrorCodes.VALIDATION_ERROR, driverConfigKeyError(patch.driver ?? node.driver, unknownConfig))
+      }
       const merged = { ...node.driverConfig, ...stripMaskedSecrets(patch.driverConfig) }
       const sinkErr = validateSinkOverrides(merged as Record<string, unknown>)
       if (sinkErr) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, sinkErr)
