@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAppUrl, startSidecar } from './sidecar.mjs'
+import { recoveryDelayMs, shouldRebuildAfterFailures, shouldRecoverLoad } from './recovery.mjs'
 import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpdateConnection, verifyDownloadedUpdate, UPDATE_REPO } from './update.mjs'
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from './update-network.mjs'
 import { INSTALL_CONFIRMATION, launchInstallHelper, readInstallResult, runConfirmedInstall } from './install-update.mjs'
@@ -45,6 +46,10 @@ app.setAppUserModelId('com.agentworkshop.desktop')
 let settings = loadSettings(settingsFile)
 let shell
 let contentView
+let contentOrigin = ''
+let loadFailStreak = 0
+let recoveryTimer
+let unresponsiveTimer
 let splashWindow
 let startup
 let sidecar
@@ -104,6 +109,119 @@ function layout() {
     y: TITLEBAR_HEIGHT,
     width: Math.max(0, width),
     height: Math.max(0, height - TITLEBAR_HEIGHT),
+  })
+}
+
+/**
+ * 内容视图工厂（2026-11-29 桌面黑屏修复）：
+ * - did-fail-load：主 frame、非 ERR_ABORTED、本实例 origin → 退避重载；
+ * - render-process-gone：重建 WebContentsView（不是继续 loadURL）；
+ * - unresponsive：10s 后 reload；
+ * - 连续失败 3 次：直接重建视图，避免卡在 chrome-error://chromewebdata/。
+ */
+function buildContentView(origin) {
+  const view = new WebContentsView({
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      webviewTag: false,
+      spellcheck: true,
+    },
+  })
+  view.setBackgroundColor('#070c14')
+  harden(view.webContents, { origin })
+  view.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+  view.webContents.session.setPermissionCheckHandler(() => false)
+  view.webContents.on('page-title-updated', (event, title) => {
+    event.preventDefault()
+    pageTitle = cleanPageTitle(title)
+    sendToChrome(CHROME_CHANNELS.title, pageTitle)
+  })
+  view.webContents.on('did-finish-load', () => {
+    loadFailStreak = 0
+    void syncThemeFromPage()
+    void syncBrandFromPage()
+  })
+  view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!shouldRecoverLoad({ errorCode, isMainFrame, validatedURL, origin })) return
+    console.error(`[desktop] content load failed code=${errorCode} ${errorDescription} url=${validatedURL}`)
+    scheduleContentLoad(origin, `${errorCode} ${errorDescription}`)
+  })
+  view.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[desktop] renderer process gone: ${details?.reason ?? 'unknown'} (${details?.exitCode ?? '?'})`)
+    if (stopping) return
+    setTimeout(() => rebuildContentView('render-process-gone'), 500).unref?.()
+  })
+  view.webContents.on('unresponsive', () => {
+    console.error('[desktop] renderer unresponsive; reloading in 10s')
+    clearTimeout(unresponsiveTimer)
+    unresponsiveTimer = setTimeout(() => {
+      if (stopping || !contentView || contentView.webContents.isDestroyed()) return
+      contentView.webContents.reload()
+    }, 10_000)
+    unresponsiveTimer.unref?.()
+  })
+  return view
+}
+
+function attachContentView(browser, origin) {
+  const view = buildContentView(origin)
+  contentView = view
+  contentOrigin = origin
+  browser.contentView.addChildView(view)
+  layout()
+  return view
+}
+
+function scheduleContentLoad(origin, reason) {
+  if (stopping) return
+  clearTimeout(recoveryTimer)
+  const attempt = loadFailStreak
+  loadFailStreak += 1
+  const delay = recoveryDelayMs(attempt)
+  console.error(`[desktop] retry content load in ${delay}ms (${reason})`)
+  recoveryTimer = setTimeout(() => {
+    if (stopping) return
+    if (shouldRebuildAfterFailures(loadFailStreak)) {
+      rebuildContentView('repeated load failures')
+      return
+    }
+    if (!contentView || contentView.webContents.isDestroyed()) {
+      rebuildContentView('content view destroyed')
+      return
+    }
+    void contentView.webContents.loadURL(origin).catch((err) => {
+      console.error('[desktop] retry load failed:', err?.message ?? err)
+    })
+  }, delay)
+  recoveryTimer.unref?.()
+}
+
+function rebuildContentView(reason) {
+  if (stopping || !shell || shell.isDestroyed()) return
+  console.error(`[desktop] rebuilding content view: ${reason}`)
+  clearTimeout(recoveryTimer)
+  clearTimeout(unresponsiveTimer)
+  const old = contentView
+  contentView = undefined
+  if (old) {
+    try {
+      shell.contentView.removeChildView(old)
+    }
+    catch { /* view may already be detached */ }
+    try {
+      old.webContents.close()
+    }
+    catch { /* renderer may already be gone */ }
+  }
+  const origin = contentOrigin || sidecar?.origin
+  if (!origin) return
+  const next = attachContentView(shell, origin)
+  loadFailStreak = 0
+  void next.webContents.loadURL(origin).catch((err) => {
+    console.error('[desktop] rebuilt view load failed:', err?.message ?? err)
   })
 }
 
@@ -1208,34 +1326,9 @@ async function createShell(origin) {
   shell = browser
   harden(browser.webContents, { origin, chrome: true })
 
-  contentView = new WebContentsView({
-    webPreferences: {
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      webviewTag: false,
-      spellcheck: true,
-    },
-  })
-  contentView.setBackgroundColor('#070c14')
-  harden(contentView.webContents, { origin })
-  contentView.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
-  contentView.webContents.session.setPermissionCheckHandler(() => false)
+  contentView = attachContentView(browser, origin)
   await contentView.webContents.session.setProxy({ mode: 'direct' })
-
-  contentView.webContents.on('page-title-updated', (event, title) => {
-    event.preventDefault()
-    pageTitle = cleanPageTitle(title)
-    sendToChrome(CHROME_CHANNELS.title, pageTitle)
-  })
-  contentView.webContents.on('did-finish-load', () => {
-    void syncThemeFromPage()
-    void syncBrandFromPage()
-  })
-
-  browser.contentView.addChildView(contentView)
-  layout()
+  loadFailStreak = 0
 
   for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
     browser.on(event, () => {
@@ -1264,16 +1357,25 @@ async function createShell(origin) {
   browser.on('closed', () => {
     clearInterval(themeTimer)
     themeTimer = undefined
+    clearTimeout(recoveryTimer)
+    clearTimeout(unresponsiveTimer)
+    recoveryTimer = undefined
+    unresponsiveTimer = undefined
     stopUpdates()
     shell = undefined
     contentView = undefined
+    contentOrigin = ''
+    loadFailStreak = 0
     webBrandVisible = true
     writeStatus()
     refreshTray()
   })
 
   await browser.loadFile(join(here, 'chrome', 'titlebar.html'))
-  await contentView.webContents.loadURL(origin)
+  await contentView.webContents.loadURL(origin).catch((err) => {
+    console.error('[desktop] initial content load failed:', err?.message ?? err)
+    scheduleContentLoad(origin, 'initial load')
+  })
   await refreshTheme()
   await syncThemeFromPage()
   await syncBrandFromPage()
@@ -1409,7 +1511,16 @@ async function restartBackend({ confirm = true } = {}) {
     }
     sidecar = next
     watchSidecarClosed(sidecarGeneration, next)
-    if (contentView && !contentView.webContents.isDestroyed()) await contentView.webContents.loadURL(next.origin)
+    contentOrigin = next.origin
+    if (!contentView || contentView.webContents.isDestroyed() || contentView.webContents.isCrashed()) {
+      rebuildContentView('backend restart')
+    }
+    else {
+      await contentView.webContents.loadURL(next.origin).catch((err) => {
+        console.error('[desktop] restart reload failed:', err?.message ?? err)
+        scheduleContentLoad(next.origin, 'backend restart')
+      })
+    }
     setServiceState('online')
     statusPhase = shell?.isVisible() ? 'ready' : 'hidden'
     writeStatus()

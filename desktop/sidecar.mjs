@@ -1,10 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 
 const HOST = '127.0.0.1'
+const PORT_FILE = 'desktop-port.json'
 
 async function allocatePort() {
   const server = createServer()
@@ -15,6 +17,77 @@ async function allocatePort() {
   const { port } = server.address()
   await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()))
   return port
+}
+
+/** 端口持久化文件：<home>/.runtime/desktop-port.json。origin 稳定 = 登录态/本地存储不丢。 */
+export function desktopPortFile(home) {
+  return join(home, '.runtime', PORT_FILE)
+}
+
+export function readPersistedDesktopPort(home) {
+  try {
+    const raw = JSON.parse(readFileSync(desktopPortFile(home), 'utf8'))
+    const port = Number(raw?.port)
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null
+  }
+  catch {
+    return null
+  }
+}
+
+export function persistDesktopPort(home, port) {
+  const n = Number(port)
+  if (!Number.isInteger(n) || n <= 0 || n > 65535) return false
+  try {
+    mkdirSync(join(home, '.runtime'), { recursive: true })
+    writeFileSync(desktopPortFile(home), JSON.stringify({ port: n, updatedAt: new Date().toISOString() }, null, 2), 'utf8')
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+async function canListen(port) {
+  const server = createServer()
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, HOST, resolve)
+    })
+    return true
+  }
+  catch {
+    return false
+  }
+  finally {
+    await new Promise((resolve) => {
+      try {
+        server.close(() => resolve(undefined))
+      }
+      catch {
+        resolve(undefined)
+      }
+    })
+  }
+}
+
+/**
+ * sidecar 端口：优先 AW_DESKTOP_PORT，其次上次持久化端口；被占用时 +1 扫描（≤20），
+ * 全占用才回退随机端口。重启后 origin 不变，渲染层/会话/localStorage 才能延续。
+ */
+export async function resolveStablePort(home, env = process.env) {
+  const override = Number(env.AW_DESKTOP_PORT)
+  const preferred = Number.isInteger(override) && override > 0 && override <= 65535
+    ? override
+    : readPersistedDesktopPort(home)
+  if (preferred) {
+    const end = Math.min(65535, preferred + 20)
+    for (let port = preferred; port <= end; port += 1) {
+      if (await canListen(port)) return port
+    }
+  }
+  return allocatePort()
 }
 
 export function isAppUrl(raw, origin) {
@@ -28,7 +101,7 @@ export function isAppUrl(raw, origin) {
 }
 
 export async function startSidecar({ node, backend, home, log, env = process.env, onStage = () => {} }) {
-  const port = await allocatePort()
+  const port = await resolveStablePort(home, env)
   const secret = randomBytes(32).toString('hex')
   const sessionPassword = env.NUXT_SESSION_PASSWORD || randomBytes(32).toString('hex')
   const launcher = join(backend, 'scripts', 'start.mjs')
@@ -72,7 +145,11 @@ export async function startSidecar({ node, backend, home, log, env = process.env
   let binding
   child.on('message', (msg) => {
     if (msg?.type === 'aw.desktop.binding' && Number.isInteger(msg.port) && msg.port > 0 && msg.port <= 65535
-      && /^[a-f0-9]{48}$/.test(msg.stopToken)) binding = msg
+      && /^[a-f0-9]{48}$/.test(msg.stopToken)) {
+      binding = msg
+      // start.mjs 在占用顺延后会回传实际端口；持久化实际值，下次重启直接复用。
+      persistDesktopPort(home, msg.port)
+    }
   })
   const client = (route, options = {}) => fetch(`http://${HOST}:${binding.port}${route}`, {
     ...options, signal: AbortSignal.timeout(1500), redirect: 'error',
