@@ -3,6 +3,7 @@
  * 权限模型 v3:配方归属产线(经 product.lineId),要求对该线 operate;无 productId 的孤儿配方仅 admin。
  */
 import { readBody } from 'h3'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import type { RecipeInput } from '#shared/dcw-protocol'
 import { requireRole, resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
@@ -15,6 +16,7 @@ import { AppError, ErrorCodes } from '@/server/utils/errors'
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const body = await readBody<RecipeInput>(event) ?? { name: '' }
+  assertNotMojibakeFields({ name: body.name, description: body.description }, { sourcePrefix: '配方' })
   let lineId = ''
   if (body.productId) {
     const product = getDcwProductRepo().byId(body.productId)

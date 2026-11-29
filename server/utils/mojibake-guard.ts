@@ -27,3 +27,18 @@ export function assertNotMojibake(text: string, { threshold = 3, source = 'text'
     )
   }
 }
+
+/**
+ * 对一组会进入模型上下文的字段做乱码护栏（名称/描述/理由/标题）。
+ * 空值与纯空白跳过；source 用 `<prefix>.<key>`，便于定位是哪个字段损坏。
+ */
+export function assertNotMojibakeFields(
+  fields: Record<string, string | null | undefined>,
+  { threshold = 3, sourcePrefix = 'text' }: { threshold?: number, sourcePrefix?: string } = {},
+): void {
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value === 'string' && value.trim()) {
+      assertNotMojibake(value, { threshold, source: `${sourcePrefix}.${key}` })
+    }
+  }
+}

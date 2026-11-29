@@ -3,6 +3,7 @@
  * params 变更自动版本化(paramsHistory 入史,归因=当前用户)。
  */
 import { getRouterParam, readBody } from 'h3'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import type { RecipeInput } from '#shared/dcw-protocol'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
@@ -13,6 +14,7 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const id = getRouterParam(event, 'id') ?? ''
   const body = await readBody<Partial<RecipeInput>>(event) ?? {}
+  assertNotMojibakeFields({ name: body.name, description: body.description }, { sourcePrefix: '配方' })
   const ctrl = getDcwController()
   // 配方定义承载四层写的参数/产品限界:编辑须持该线 operate(评审 P0-2)
   const prev = ctrl.listRecipes().find(r => r.id === id)

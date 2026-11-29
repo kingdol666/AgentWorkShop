@@ -4,6 +4,7 @@
  * 权限:channel 属主或 admin。
  */
 import { z } from 'zod'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import { resolveUser } from '../caller'
 import { readValidatedBody } from 'h3'
 import { zValidator } from '../../../utils/validate'
@@ -20,6 +21,7 @@ const captureSchema = z.object({
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(captureSchema))
+  assertNotMojibakeFields({ name: body.name, description: body.description }, { sourcePrefix: '频道模板' })
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(body.channelId, user.id)
   manager.requireWritable(channel.ownerUserId, user, 'channel')
