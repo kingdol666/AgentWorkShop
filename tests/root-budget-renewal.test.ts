@@ -55,6 +55,26 @@ test('树内过期无更新 → 不续期（照常收口）', () => {
   assert.equal(rootBudgetRenewal({ root, tasks: [root, child], now }), null)
 })
 
+test('直派 worker 根：自身 history/progress 算进度（无子任务也续期）', () => {
+  const root = task('root', {
+    deadlineAt: iso(now - 1_000),
+    updatedAt: iso(now - 30_000),
+    history: [{ messageId: 'm1', contextId: 'ch-1', role: 'ROLE_AGENT', parts: [{ text: 'working' }] }],
+  })
+  const renewal = rootBudgetRenewal({ root, tasks: [root], now })
+  assert.equal(renewal?.reason, 'progress')
+})
+
+test('刚创建但完全没动过的根不算进度（避免空转续命）', () => {
+  const created = iso(now - 60_000)
+  const root = task('root', {
+    createdAt: created,
+    updatedAt: created,
+    deadlineAt: iso(now),
+  })
+  assert.equal(rootBudgetRenewal({ root, tasks: [root], now }), null)
+})
+
 test('同频道其他根的更新不续命（只认同树进度）', () => {
   const root = task('root', { deadlineAt: iso(now - 1_000) })
   const otherRoot = task('other-root', { updatedAt: iso(now - 60_000) })
