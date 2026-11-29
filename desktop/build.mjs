@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const desktop = dirname(fileURLToPath(import.meta.url))
-const shellModules = ['main.mjs', 'sidecar.mjs', 'recovery.mjs', 'update.mjs', 'update-network.mjs', 'install-update.mjs']
+const shellModules = ['boot.mjs', 'main.mjs', 'sidecar.mjs', 'recovery.mjs', 'update.mjs', 'update-network.mjs', 'install-update.mjs']
 const help = `Usage: npm run build -- --backend <installed agentworkshop directory> [options]
 
 Run on Windows x64 with Node.js 24 and npm ci in desktop/. Supply a clean npm

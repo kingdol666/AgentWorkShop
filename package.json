@@ -63,6 +63,7 @@
     "docs/multi-harness-architecture.md",
     "tui",
     "desktop/package.json",
+    "desktop/boot.mjs",
     "desktop/main.mjs",
     "desktop/sidecar.mjs",
     "desktop/recovery.mjs",

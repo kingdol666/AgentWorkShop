@@ -184,7 +184,7 @@ let serviceChild = null
 let givingUp = false
 let restartTimes = []
 let healthFailStreak = 0
-let healthFirstFailureAt = 0
+let healthDegradedAt = 0
 let heapHotStreak = 0
 
 /**
@@ -296,21 +296,23 @@ const healthTimer = setInterval(async () => {
   const mem = await probeHealth()
   if (!mem) {
     healthFailStreak++
-    if (healthFailStreak === 1) healthFirstFailureAt = Date.now()
+    // degraded 宽限从「进入 degraded」起算(2026-11-30 评审:从首次失败起算时,
+    // 30s 一拍的第 3 次失败恰好满 60s,宽限窗形同虚设)。
     if (healthFailStreak === HEALTH_FAIL_STREAK_LIMIT) {
+      healthDegradedAt = Date.now()
       console.error(`[start] 健康探针连续 ${HEALTH_FAIL_STREAK_LIMIT} 次失联 —— 进入 degraded,继续观察 ${Math.round(HEALTH_DEGRADED_GRACE_MS / 1000)}s 后再决定是否重启`)
     }
-    if (shouldRestartAfterHealthFailures({ failStreak: healthFailStreak, firstFailureAt: healthFirstFailureAt })) {
+    if (shouldRestartAfterHealthFailures({ failStreak: healthFailStreak, degradedAt: healthDegradedAt })) {
       console.error('[start] degraded 观察窗后仍失联 —— 判定服务僵死,重启子进程')
       healthFailStreak = 0
-      healthFirstFailureAt = 0
+      healthDegradedAt = 0
       heapHotStreak = 0
       killChild('SIGKILL') // Windows = TerminateProcess;启动对账链自愈(crash-safe)
     }
     return
   }
   healthFailStreak = 0
-  healthFirstFailureAt = 0
+  healthDegradedAt = 0
   if (typeof mem?.heapRatio === 'number' && mem.heapRatio >= PROACTIVE_HEAP_RATIO) {
     heapHotStreak++
     if (heapHotStreak >= 3) {

@@ -7,10 +7,10 @@
  * `Cannot find module '...resources\\recovery.mjs' imported from main.mjs`，
  * 开发态（main.mjs 与 recovery.mjs 同目录）正常，打包后缺文件。
  *
- * 实机 2：同一残缺安装包修完 recovery.mjs 后，又先后卡在
+ * 实机 2：同一安装包在解压未完成时启动，先后卡在
  * `Cannot find module '...resources\\backend\\shared\\config\\home.mjs'` 与
- * `resources\\node\\node.exe ENOENT`——payload 被截断（缺 server/scripts/shared
- * 等 7 个目录）而 checkBackend 未覆盖 shared/config/home.mjs，未能拦截。
+ * `resources\\node\\node.exe ENOENT`——boot.mjs 预检（PR D）在打包态先确认
+ * 关键文件齐，缺则弹「安装未完成」而非未捕获异常。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -67,4 +67,17 @@ test('main.mjs/sidecar.mjs 引用的 backend 文件全部在 checkBackend 清单
       `checkBackend 清单缺壳引用的 backend 文件：${ref}`,
     )
   }
+})
+
+test('boot.mjs 启动预检：打包态缺关键文件 → 优雅提示而非未捕获异常', () => {
+  const boot = read('../desktop/boot.mjs')
+  // 预检面 = 壳模块 + sidecar 入口 + 后端 home 契约 + start.mjs + 独立 Node 运行时
+  for (const needle of ['recovery.mjs', 'sidecar.mjs', 'home.mjs', 'start.mjs', 'node.exe']) {
+    assert.match(boot, new RegExp(needle.replace('.', '\\.')), `boot.mjs 预检缺 ${needle}`)
+  }
+  assert.match(boot, /showErrorBox/)
+  assert.match(boot, /安装未完成/)
+  assert.match(boot, /isPackaged/, 'dev 态不得被预检拦截')
+  const pkg = JSON.parse(read('../desktop/package.json')) as { main?: string }
+  assert.equal(pkg.main, 'boot.mjs', '桌面壳入口必须是 boot.mjs(预检)')
 })
