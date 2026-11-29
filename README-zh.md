@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.23.0)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.23.1)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.23.0（已发布，2026-11-29）</b> · 会话消息流按 session 归属查询与 WS 实时增量 · 人类 <code>@</code> 指名成员直达该 clone · root 任务完成落「任务结果」回执 · 运行实例收进成员抽屉（CAS 编辑 + 下一回合热重载） · Quiet Harness 前端重构（暖纸/石墨单强调、明暗统一、克制动效） · 全功能实机验收（Channel 编排/群聊/@worker/多会话/产线集成与因果闭环） · 时序库就绪门 · Timescale 必需 schema 失败即止 · CI 生产启动冒烟 · 引擎子进程宿主密钥清洗 · 桌面更新由用户明确同意 · 系统/手动/直连三种更新线路 · 可恢复且校验的下载 · 全站统一工作台字标 · 一次性通电启动序列 · 脚本生成的桌面图标与随主题切换的托盘 · 重建关闭会话控件并清扫按钮族 · 控制台按工作区建频道 · API 先验身份后查资源 · 产线查询有界时间窗 · 14 个执行引擎 · 6 种现场协议（5 内置 + 串口插件）+ MES REST（镜像与直连双路径）· **项目中心** · **RSI 经验演化** · **受治理产品经验** · **IDD/RAG 插件集成** · **AgentPrefab / Skill / MCP 能力供应链** · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.23.1（已发布，2026-11-29）</b> · 根预算租约续期（审批宽限/按进度续期/6 小时硬上限）· 独立收尸 + 孤儿写对账 · 供应商预算墙原样报错、不做全局封禁 · 数采 driverConfig 未知键白名单（存量 PATCH 兼容）· 写后 ACK 分级徽标 + 任务预算/派生指标编辑器 · MCP/HTTP 回环测试隔离 · B3 实机闭环（配方 v4、ΔP2 +0.751 ℃、opt 判 keep）· 全量单测 2,628/2,626/0/2 · typecheck · lint · docs 101/0 · build · boot smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 
@@ -59,7 +59,7 @@
 
 ## 当前源码 v0.22.0（已发布）
 
-当前源码版本为 **0.23.0**（npm + GitHub Release，2026-11-29）。本版重做对话页的会话消息流：服务端按 `session_id`（并以本会话 clone 的 from/to 兜底）查询、`(createdAt,id)` 游标翻页，前端按 WS `a2a.message` 增量合并；人类消息里的 `@成员` 直达该成员的 clone（不再一律投 lead），平台代投回执落为终态行，root 任务完成即落「任务结果」行——「worker 做完了但时间线没有回复」在真实实例上修复。运行实例不再占据会话正文，收进成员抽屉：runtime 对象 id/harness/模型/prefab/revision/自定义状态/运行提示一览，「编辑运行配置」复用 CAS + 下一回合热切换，「重建运行实例」走真实 rebuild。前端同步完成 Quiet Harness 重构：暖纸画布 + 石墨单强调（不再用高饱和品牌色做全局主交互）、中性炭黑暗阶、统一发丝线/圆角/间距与克制动效，会话人类消息改为右对齐气泡、任务事件去掉左侧彩条。全功能实机验收覆盖：Channel/成员 CRUD、简单/复杂/pipeline/loop 任务编排、群聊 @Agent 回执、会话 @worker、忙碌中补充、runtime 热重载、多会话隔离；产线集成通道（模拟 B3 线）完成数采实时读取、写控回读证实、60s 写间隔与量程/步限护栏、journal 留痕、产品绑定与会话快照，并以 4 步受治理 +8℃ 写入得到 PV 30s 均值 +4.46℃（期望 0.6×8=4.8℃）的因果闭环。保留 0.22.x 的记忆中心、RSI 与全部既有加固。
+当前源码版本为 **0.23.1**（npm + GitHub Release，2026-11-29）。本补丁轮收口 2026-11-29 实机验收留下的执行预算与配置完整性问题：审批落定与树内近期进度可在 6 小时硬上限内续期根预算；独立收尸定时器不依赖 lead 监督回合，超时树发 `task.orphan_write` 审计并列出最近写锚；供应商预算墙只把原始报错写入任务 history，不再触发跨 Agent 全局封禁；数采 `driverConfig` 创建时拒绝未知键（PATCH 只拒绝新增未知键，存量可继续保存）；产线操作流显示写后 ACK 分级，任务输入与 DAQ 详情页提供根预算和派生指标阈值覆盖。B3 实机闭环在 HITL 顺延后完成：配方 v4 为当前版本且带归因，配对窗 ΔP2=+0.751 ℃，`opt-81324c7f` 判 keep，S1 ACK `{verified:0, unverified:1}` 如实记为未证实。保留 0.23.0 的会话时间线、成员抽屉、Quiet Harness 与工业加固。
 
 ## What's new in 0.21.0
 
@@ -558,7 +558,7 @@ curl -X POST http://localhost:3001/api/workshop/projects/instantiate \
 
 **如果这个项目对你有用，点一个 ⭐ 能让更多人找到它。**
 
-当前源码版本：**v0.23.0（已发布 2026-11-29）** —— [v0.23.0 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.23.0) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
+当前源码版本：**v0.23.1（已发布 2026-11-29）** —— [v0.23.1 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.23.1) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

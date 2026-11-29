@@ -1,0 +1,101 @@
+# 2026-11-29 第二轮修复与实机验收
+
+## 1. 范围
+
+上一轮（`6cb12aef`）遗留的 P0-1、P2-12、P3-13、P5 现场配置、UI/桌面与测试 flake 收口。
+本轮四个 PR，全部经 CI 后合并：
+
+| PR | 范围 |
+| --- | --- |
+| #319 | P0-1 剩余（审批宽限/进度续期/独立收尸/孤儿写对账）、P3-13 剩余、供应商预算墙口径简化 |
+| #320 | P2-12 剩余（driverConfig 未知键白名单） |
+| #321 | UI（任务预算输入、写后 ACK 分级徽标、DAQ 派生指标阈值编辑器） |
+| #322 | 测试隔离（MCP/HTTP 回环测试清理） |
+
+合并后 main：`9fa2b30a`。
+
+## 2. 修复内容与验收口径
+
+### P0-1 剩余
+
+- **审批落定宽限**：`ToolApprovals.taskIdOf()` 取审批创建时冻结的任务；批准后 `grantRootBudgetGrace()` 把根 deadline 延到 `now + 10min`（受 6h 硬上限约束）。批准不会复活已终态根。
+- **按进度续期**：`rootBudgetRenewal()` 只认**同一棵树**内近 10 分钟的更新，单次续 15 分钟；`createdAt + 6h` 为硬上限。跨树/跨频道进度不续命。
+- **独立收尸**：manager 的 idle sweeper 每 60s 调 `reapExpiredRoots()`，不依赖 lead 监督回合与频道调度锁；与 scheduler tick 幂等（终态复读后跳过）。
+- **孤儿写对账**：超时树按 `task_id` 查 `dcw_write_attempts` 最近写尝试（只读），发 `task.orphan_write` 审计事件，带节点/状态/时间与最多 10 条尝试；不自动重发、不改账本状态。
+- **过期仍 fail-closed**：`assertRootBudgetActive` 不因续期逻辑放宽；无进度/无待批的过期根照常 `ROOT_TIMEOUT`。
+
+### P3-13 剩余
+
+7 处 `root_timeout_ms ?? 900_000` / `|| 900_000` 全部替换为 `DEFAULT_ROOT_TIMEOUT_MS`（60 分钟）。
+
+### 供应商预算墙（USTC $30/3h）口径修正
+
+按操作者要求，**不做跨 Agent 长冷却/封禁**。上一轮的 provider/model 3h cooldown 已移除；供应商原始报错经 `applyEvent(error)` 写入任务 history，前端 FAILED 原因直接展示。保留通用失败分类与 per-agent 熔断（既有行为），用于识别参数错误/凭据/网络等。
+
+### P2-12 剩余
+
+`driver-config-keys.ts` 按驱动维护允许键（modbus/mqtt/opcua/http/mock + 通用 decoder/sink 键）。创建节点未知键 400；PATCH 只拒绝**新增**未知键，节点上已有的历史未知键允许继续保存；插件/未知驱动跳过平台白名单。
+
+### UI
+
+- 任务 composer（task 模式）新增根预算输入：1–360 分钟，留空=系统默认 60min，随 `budget_minutes` 下发。
+- 产线操作流写控行新增 ACK 分级徽标：`readback-verified` / `echo-ack` / `transport-ack` / `unverified`；审计 detail 同步落 `ack`/`readback`。
+- DAQ 节点详情新增派生指标阈值覆盖编辑器：只列模板 `metrics` 键，空值=继承模板，保存走 `metricRules` PATCH。
+
+### 测试隔离
+
+`managed-mcp-client` 显式关闭 transport/McpServer 并销毁 keep-alive socket；`http-drivers` 登记 socket、after 先 destroy 再 close 并加 2s 兜底。不再依赖 `--test-force-exit` 的 libuv 卸载窗口。
+
+### P5 现场数据
+
+模拟验收线 `ln-5c02bc18` 的 P5 节点 `dn-d59b674f` 已配置：
+
+```json
+{"max":{"alarmHigh":2.824},"avg":{"warnLow":0.976,"warnHigh":2.824}}
+```
+
+配置后节点状态 `ok`（实机读取 2.101–2.114mm），不再因模板阈值不匹配误报 alarm。
+
+## 3. 合并前实机闭环（main `6cb12aef`）
+
+在合并本轮 PR 前的 main 上完成了 B3 模拟验收线完整治理闭环，作为“修复前基线”证据；本轮 PR 的预算续期/收尸另有单测与后续新构建复验。
+
+- 根任务 `46a663dd`：`COMPLETED`，32 分钟；观察窗跨过原 30min deadline，由 HITL 待批顺延到 `2026-11-30 00:51:31`。
+- 审批（owner 经 REST，验收脚本代批，**非人类时延样本**）：
+  - `ap-b38c962f`：v4 配方定义固化（批准=写配方版本，不下发产线）。
+  - `ap-09d92848`：v4 整批下发取可鉴定 ACK（S1=193℃、S2=2.6bar）。
+- 配方：`rc-bdbc8295` v4 为 current，作者/理由完整；v1/v2 标 legacy（旧代码写入，不伪造）；v3 为旧口径补录。
+- 配对窗：PRE 22:33:49–22:53:49 n=222 μ=108.923℃；POST 22:57:49–23:17:49 n=231 μ=109.674℃；ΔP2=+0.751℃；稳态 >111℃ 占比 1.8%，瞬态 43.2% 仅记录。
+- 联锁：P1 21.508→21.502bar（门限 46bar）；P5 帧 max 2.1408mm < 2.824mm；S2 恒 2.600bar。
+- 优化记录：`opt-81324c7f`（S1 191→193）judged-keep；`opt-0f4105ec`（整批下发）judged-keep；`opt-1c5259fb` 等遗留记录 superseded。
+- ACK：S1 http 写控无独立回读，批次 `{verified:0, unverified:1}`，交付物明确写“未证实”，不冒充 PLC 回读。
+
+证据文件（本机验收目录，不随仓库发布）：`D:/tmp/aw-real-20261129/live-line-closedloop.json`、`line-final-evidence.json`。
+
+## 4. 合并后门禁（main `9fa2b30a`）
+
+| 门禁 | 结果 |
+| --- | --- |
+| `pnpm typecheck` | 通过 |
+| `pnpm test:unit`（连续两次） | 2,628 tests / 2,626 pass / 0 fail / 2 skipped（两次均通过） |
+| `pnpm lint` | 通过 |
+| `pnpm docs:check` | 101 / 0 |
+| `pnpm build` | 通过（`.output` 完整） |
+| `pnpm test:boot-smoke` | 6/6 |
+
+新增回归：`tests/root-budget-renewal.test.ts`、`tests/daq-driver-config-whitelist.test.ts`、`tests/ui-fix-round.test.ts`；`tests/provider-budget-cooldown.test.ts` 改为验证“只展示报错”。
+
+## 5. 未完成 / 边界
+
+- **新构建实机复验**：本轮 PR 合并后的新 `.output` 需再做一次非产线与产线真实作业，验证预算续期/收尸在真实会话中生效；结果补记于本节。
+- **桌面故障注入**：打包 Electron 的 sidecar kill / renderer crash / 30s 断网注入尚未在本轮最新包上执行；现有的是策略单测与接线契约。
+- **Mimosa**：仍为 `scanner_enobufs` incomplete，本轮不宣称安全通过。
+- **供应商配额**：USTC $30/3h 是外部配额；平台只原样展示报错，不绕过、不做全局封禁。
+- **审批时延**：本轮两次批准由验收脚本代批，不作为人类审批时延/人在环体验的证据。
+
+## 6. 复跑命令
+
+```bash
+cd D:/codes/ABO/AgentWorkShop
+pnpm typecheck && pnpm test:unit && pnpm build && pnpm test:boot-smoke && pnpm lint && pnpm docs:check
+```
