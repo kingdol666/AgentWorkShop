@@ -185,6 +185,17 @@ export abstract class DcwControllerActuation extends DcwControllerState {
         node.lastError = `写入已受理(broker ACK);节点未配置观测证实(holdObserve.daqId),保写挂起待设备生效证据`
       }
     }
+    else if (reported.ok && outcome.ok && outcome.ack === 'echo-ack') {
+      // echo-ack = 写响应回显一致,仍非独立回读(2026-11-30 评审:此前三分支都不命中,
+      // 保写心跳静默挂起且无任何提示)。口径同 transport-ack:有观测通道走独立 DAQ 跟随;
+      // 无则保写挂起并显式提示。
+      if (node.holdObserve?.daqId) {
+        this.beginHoldObserve(node, eng, Date.parse(at))
+      }
+      else {
+        node.lastError = `写入已受理且写响应回显一致(echo-ack,非独立回读);节点未配置观测证实(holdObserve.daqId),保写挂起待设备生效证据`
+      }
+    }
     else if (!outcome.ok) {
       node.lastError = `${outcome.message};保写已暂停,需重新下发并由设备回读证实`
     }

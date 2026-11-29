@@ -128,8 +128,7 @@ export function deriveActionEvidenceFromLedger(
     ).all(lineId, ...runIds, ...mvNodeIds) as Array<{ ack: string }>
     if (rows.length === 0) return 'unknown'
     const acks = new Set(rows.map(r => r.ack))
-    if (acks.has('unverified')) return 'ack_only'
-    if (acks.has('transport-ack')) return 'ack_only'
+    if (acks.has('unverified') || acks.has('echo-ack') || acks.has('transport-ack')) return 'ack_only'
     return acks.has('readback-verified') ? 'observed' : 'unknown'
   }
   catch {
