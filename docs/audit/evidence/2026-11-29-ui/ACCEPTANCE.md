@@ -53,3 +53,19 @@ Claude Desktop / Codex 这类 harness 的「安静外壳」语言：暖纸画布
 - 14 张截图逐张检查：无横向溢出、无文本裁切、无空白渲染、无左彩条；1440 与 390 布局成立。
 - 视觉回归只覆盖核心页面（仪表盘/控制台/会话/任务板/产线/数采）；其余页面由同一套令牌与
   原语驱动，未逐页重拍（如实记录）。
+
+## 5. 安装版 0.23.0 实机（Computer Use）
+
+- 安装器 `AgentWorkShop-Setup-0.23.0-win-x64.exe`（422,999,170 B，SHA-256
+  `4f520c44a52e6899e4d67aede3484bee60700e5d425729cafa6b21978284f62c`，GitHub Release 资产 digest 一致）。
+- 静默就地升级 `D:\tmp\aw-desktop-install-v0174`：`ProductVersion=0.23.0.0`、`FileVersion=0.23.0`、
+  卸载注册表 `DisplayName=AgentWorkShop 0.23.0`；sidecar `prod:home` 健康 `version=0.23.0`，
+  `desktop-status.json` phase=ready / trayCreated=true。
+- **Computer Use 实际操作链**（非脚本注入）：登录 → 仪表盘（页脚 v0.23.0）→ Agent 工作台 →
+  进入控制台 → 在群聊输入并发送 `@调度主管 请确认：0.23.0 安装版端到端验收进行中，回一句状态。`
+  → 人类气泡「已入信箱」+ 调度主管回执出现 → 切到「会话验收」→ 点击成员 chip 打开成员抽屉
+  （runtime 对象 id / harness mock / revision 2 继承 / 编辑运行配置 / 重建运行实例 / 打开成员流）。
+- 截图：`d5-desktop-dashboard.png`、`d6-desktop-session.png`、`d7-desktop-member-drawer.png`。
+- 观察项（如实记录）：安装版顶栏出现红色「更新失败」徽标——本机网络下更新检查（api.github.com）
+  失败，与应用运行无关；本轮未修改更新逻辑，也未把该状态计为通过。
+
