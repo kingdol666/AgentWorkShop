@@ -35,7 +35,12 @@ scheduler execute / runtime-wiring rescue 三处统一。单测覆盖 1min / 无
 
 第二次实机回归又抓到毫秒边界：`deadlineAt` 先算、`createdAt` 后写，1min 预算实际
 delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限降到 30s（仍钳最少
-60s），并加 59,999ms 回归。修复后因 USTC 配额墙触发，实机 LLM 复测未完成；见 §5。
+60s），并加 59,999ms 回归。
+
+第三次实机回归（PR #326）：直派 worker 的根没有子任务，`rootBudgetRenewal()` 又排除了
+根自身 updatedAt，导致已有 history 的 1min 任务仍在 deadline 00:23:20 被 ROOT_TIMEOUT。
+修复：根自身在 history/progress 存在、或 updatedAt 明显晚于 createdAt（>5s）时也算进度；
+纯创建未动过的根不续命。单测补直派根/空转根两例。
 
 ### P3-13 剩余
 
@@ -90,7 +95,7 @@ delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限�
 | 门禁 | 结果 |
 | --- | --- |
 | `pnpm typecheck` | 通过 |
-| `pnpm test:unit` | 2,629 tests / 2,627 pass / 0 fail / 2 skipped（PR324/PR325 分支各跑一次全绿） |
+| `pnpm test:unit` | 2,631 tests / 2,629 pass / 0 fail / 2 skipped（PR324/PR325/PR326 分支各跑一次全绿） |
 | `pnpm lint` | 通过 |
 | `pnpm docs:check` | 101 / 0 |
 | `pnpm build` | 通过（`.output` 完整） |
@@ -100,7 +105,7 @@ delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限�
 
 ## 5. 未完成 / 边界
 
-- **新构建实机复验**：0.23.1 构建（`.output` 版本 0.23.1）已完成健康检查、P2-12 未知键 400/正例 200、真实浏览器 UI 三项检查（ACK 徽标 / DAQ metricRules / 任务预算）。预算续期/收尸的 LLM 实机复测在提交 1min 任务时被 USTC 配额墙阻断（`Spend=$30.4461, Limit=$30.00`），任务在入场后立即 FAILED，未能观察续期；代码路径由单测 + 接线覆盖，配额恢复后可直接重跑。
+- **新构建实机复验**：0.23.1 构建（`.output` 版本 0.23.1）已完成健康检查、P2-12 未知键 400/正例 200、真实浏览器 UI 三项检查（ACK 徽标 / DAQ metricRules / 任务预算）。1min 直派任务入场 deadline 已保住（00:22:20 创建 → 00:23:20 到期，未再变 60min）；但首次续期验证暴露“根自身进度被排除”，任务在 00:23:20 ROOT_TIMEOUT；PR #326 修复后需重建再跑一次 1min 任务确认续期。USTC 配额墙（`Spend≈$30.44, Limit=$30.00`）使 LLM 回合随时可能提前失败，故该轮只把“入场预算保真”作为实机确认项，续期由单测 + 重建后任务状态验证。
 - **桌面故障注入**：打包 Electron 的 sidecar kill / renderer crash / 30s 断网注入在发布包上执行；结果补记于本节（若发布前未完成，明确标 NOT_RUN）。
 - **Mimosa**：仍为 `scanner_enobufs` incomplete，本轮不宣称安全通过。
 - **供应商配额**：USTC $30/3h 是外部配额；平台只原样展示报错，不绕过、不做全局封禁。
