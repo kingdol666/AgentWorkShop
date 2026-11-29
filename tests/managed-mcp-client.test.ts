@@ -6,6 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import type { Socket } from 'node:net'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -15,6 +16,11 @@ import type { McpServerManifest } from '../server/services/workshop/mcp-client/t
 test('v2 client discovers and calls a legacy Streamable HTTP MCP server', async () => {
   let port = 0
   const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>()
+  // 显式回收:全量并行时 keep-alive socket/未关闭的 MCP server 会让 --test-force-exit
+  // 在 libuv 卸载窗口崩溃(历史 flake)。连接、transport、server、socket 全部登记后销毁。
+  const transports: WebStandardStreamableHTTPServerTransport[] = []
+  const mcpServers: McpServer[] = []
+  const sockets = new Set<Socket>()
 
   const http = createServer(async (req, res) => {
     try {
@@ -37,6 +43,8 @@ test('v2 client discovers and calls a legacy Streamable HTTP MCP server', async 
           inputSchema: { q: z.string() },
         }, async ({ q }) => ({ content: [{ type: 'text', text: `hit:${q}` }] }))
         await server.connect(transport)
+        transports.push(transport)
+        mcpServers.push(server)
         sessions.set(newId, transport)
       }
       const response = await transport.handleRequest(request)
@@ -52,6 +60,10 @@ test('v2 client discovers and calls a legacy Streamable HTTP MCP server', async 
     }
   })
 
+  http.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
   await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
   port = (http.address() as { port: number }).port
   const manifest: McpServerManifest = {
@@ -85,6 +97,11 @@ test('v2 client discovers and calls a legacy Streamable HTTP MCP server', async 
     }
   }
   finally {
+    for (const transport of transports) await transport.close().catch(() => {})
+    for (const server of mcpServers) await server.close().catch(() => {})
+    for (const socket of sockets) socket.destroy()
+    http.closeAllConnections?.()
+    http.closeIdleConnections?.()
     await new Promise<void>(resolve => http.close(() => resolve()))
   }
 })
