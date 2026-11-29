@@ -66,6 +66,8 @@ test('入场刷新保留 per-task 预算（1min 不会被全局 60min 覆盖）'
   const created = iso(now)
   const task = { createdAt: created, deadlineAt: iso(now + 60_000) }
   assert.equal(rootEntryBudgetMs(task, 3_600_000), 60_000)
+  // 实测 1min 预算因两次 Date.now() 落成 59_999ms，仍须识别为 1min
+  assert.equal(rootEntryBudgetMs({ createdAt: iso(now + 1), deadlineAt: iso(now + 60_000) }, 3_600_000), 60_000)
   assert.equal(rootEntryBudgetMs({ createdAt: created, deadlineAt: undefined }, 3_600_000), 3_600_000)
   assert.equal(rootEntryBudgetMs({ createdAt: created, deadlineAt: iso(now + 99 * 3_600_000) }, 3_600_000), ROOT_BUDGET_MAX_MS)
   // 无 deadline 的历史根回落默认；非法 deadline 同理

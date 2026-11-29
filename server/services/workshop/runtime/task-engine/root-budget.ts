@@ -100,7 +100,8 @@ export function rootEntryBudgetMs(
   const created = Date.parse(task.createdAt ?? '')
   if (Number.isFinite(deadline) && Number.isFinite(created)) {
     const declared = deadline - created
-    if (Number.isFinite(declared) && declared >= 60_000) {
+    // 1min 预算的实际 delta 可能因两次 Date.now() 变成 59_999ms —— 阈值不能卡 60_000。
+    if (Number.isFinite(declared) && declared >= 30_000) {
       return Math.max(60_000, Math.min(declared, maxBudgetMs))
     }
   }
