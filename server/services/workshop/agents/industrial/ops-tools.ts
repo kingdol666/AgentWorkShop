@@ -6,6 +6,7 @@ import type { RecipeView } from '../../../../../shared/dcw-protocol'
 import { randomUUID } from 'node:crypto'
 import { agentBadgeLabel } from '../agent-badge'
 import { recipeDefinitionHash } from './recipe-snapshot'
+import { describeDcwReading } from './readout'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { getActiveLineRun } from '../../dcw/line-run'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
@@ -451,10 +452,10 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
         const mine = myDcw.some(n => n!.id === p.nodeId)
         const stale = nodeRefStatus(p.nodeId, recipe.lineId)
         const staleTag = stale ? ` [${stale.label},参数不下发]` : ''
-        const cur = node?.value != null ? node.value : '?'
+        const reading = node ? describeDcwReading(node) : 'PLC 回读不可用（节点不存在）'
         const win = p.min != null || p.max != null ? `(窗口 ${p.min ?? '-∞'}~${p.max ?? '+∞'})` : ''
         const pv = getDcwParamRepo().listViews().find(v => v.nodeId === p.nodeId)
-        parts.push(`    · ${node?.name ?? p.nodeId} = ${p.value}${node?.unit ?? ''}${win} | PLC 当前 ${cur}${node?.unit ?? ''}${mine ? ' [我负责]' : ''}${staleTag}${pv ? ` | 参数键 ${pv.key}` : ''}${pv?.desc ? ` | ${pv.desc.slice(0, 90)}` : ''}`)
+        parts.push(`    · ${node?.name ?? p.nodeId} = ${p.value}${node?.unit ?? ''}${win} | ${reading}${mine ? ' [我负责]' : ''}${staleTag}${pv ? ` | 参数键 ${pv.key}` : ''}${pv?.desc ? ` | ${pv.desc.slice(0, 90)}` : ''}`)
       }
       const good = recipe.lastGoodRunId ? getDcwRecipeRepo().runById(recipe.lastGoodRunId) : undefined
       parts.push(`  已知良好批次:${good ? `${good.id.slice(0, 8)}(${good.startedAt.slice(0, 19).replace('T', ' ')})` : '未标记'};当前参数版本 v${recipe.version ?? 1}`)
@@ -471,10 +472,10 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
           const product = r.productId ? getDcwProductRepo().byId(r.productId) : undefined
           const pp = r.params.map((p) => {
             const node = getDcwController().byId(p.nodeId)
-            const cur = node?.value != null ? node.value : '?'
+            const reading = node ? describeDcwReading(node) : 'PLC 回读不可用（节点不存在）'
             const stale = nodeRefStatus(p.nodeId, r.lineId)
             const tag = stale ? `[${stale.label},参数不下发]` : ''
-            return `${node?.name ?? p.nodeId}=${p.value}${node?.unit ?? ''}(PLC 当前 ${cur})${tag}`
+            return `${node?.name ?? p.nodeId}=${p.value}${node?.unit ?? ''}(${reading})${tag}`
           }).join(', ')
           parts.push(`    · 配方「${r.name}」(${r.id}) v${r.version ?? 1} · 产品「${product?.name ?? r.productId}」: ${pp}${r.lastGoodRunId ? ` [良好批次 ${r.lastGoodRunId.slice(0, 8)}]` : ''}`)
         }
@@ -483,7 +484,7 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     sections.push(parts.join('\n'))
   }
   return {
-    text: `你控制的产线全景(${sections.length} 条):\n\n${sections.join('\n\n')}\n\n说明:配方目标=开跑批次冻结的工艺窗口;PLC 当前值=实时读数;(频道绑定,只读)= 该线来自频道绑定的只读授权,可看日志/配方/状态,参数下发仍需节点授权。把验证过的最佳参数固化到配方用 recipe_update;回退配方到稳定版本用 recipe_rollback;逐节点参数变更史用 dcw_journal;配方版本史用 recipe_versions。`,
+    text: `你控制的产线全景(${sections.length} 条):\n\n${sections.join('\n\n')}\n\n说明:配方目标=开跑批次冻结的工艺窗口;PLC 回读=新鲜的独立设备读数;下发值=平台设定值(不是回读);(频道绑定,只读)= 该线来自频道绑定的只读授权,可看日志/配方/状态,参数下发仍需节点授权。把验证过的最佳参数固化到配方用 recipe_update;回退配方到稳定版本用 recipe_rollback;逐节点参数变更史用 dcw_journal;配方版本史用 recipe_versions。`,
   }
 }
 
@@ -519,7 +520,7 @@ export async function toolRecipeCatalog(agentId: string, args: { line_id?: strin
     const prod = getDcwProductRepo().byId(r.productId)
     const pp = r.params.map((p) => {
       const node = getDcwController().byId(p.nodeId)
-      const cur = node?.value != null ? `→PLC ${node.value}${node.unit ?? ''}` : ''
+      const cur = node ? `→${describeDcwReading(node)}` : ''
       return `${node?.name ?? p.nodeId}=${p.value}${node?.unit ?? ''}${cur}`
     }).join(', ')
     return `- ${r.name}(id=${r.id}) v${r.version ?? 1} | 产线 ${lineLabelOf(r.lineId, maps)} | 产品 ${prod?.name ?? r.productId}(${r.productId}) | ${running ? '**当前执行中**' : '未执行'} | 参数 ${r.params.length} 项: ${pp}${r.lastGoodRunId ? ` | 良好批次 ${r.lastGoodRunId.slice(0, 8)}` : ''}`

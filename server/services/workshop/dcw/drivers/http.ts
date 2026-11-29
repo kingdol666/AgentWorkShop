@@ -6,9 +6,14 @@
  *  - timeoutMs(1s–60s,缺省 6s)/ secretRef + authType/authHeaderName
  *  - headersJSON 值支持 {{SECRET:REF}}(未解析整头省略);SSRF 与 mes-rest 同口径
  *  - 旧配置(url/bodyKey/headersJSON)行为不变
+ *
+ * 2026-11-29 实机修复:
+ *  - POST 响应里的数值是「写响应回显」,不是独立设备读数 → 只标 `echo-ack`;
+ *    `readback-verified` 仅允许由 `read()`(readUrl 独立 GET)产生。
+ *  - 支持 jsonPath/readJsonPath:此前配置 jsonPath 被静默忽略,嵌套响应永远解析不到。
+ *  - 可选 readUrl/readJsonPath 提供独立回读通道;未配置时写后验证只能判 unverified。
  */
 import type { DcwWriteDriver } from './shared'
-import { readbackAck } from './shared'
 import { AppError } from '../../../../utils/errors'
 import { assertSafeHttpUrl } from '../../net/ssrf'
 import { authHeadersOf, clampTimeoutMs, interpolateSecretHeader } from '../../net/secret-auth'
@@ -32,6 +37,28 @@ async function writeHeaders(cfg: Record<string, unknown>): Promise<Record<string
   return headers
 }
 
+/**
+ * 按点路径取数值(支持数组下标;payload 本身是数字时直接返回)。
+ * 不用 Number(object) 兜底 —— 那会把 {value:187} 变成 NaN 而不是 187。
+ */
+function pickNumber(payload: unknown, path: string): number | null {
+  let target: unknown = payload
+  if (typeof target !== 'number') {
+    for (const key of path.split('.').filter(Boolean)) {
+      if (target == null || typeof target !== 'object') return null
+      target = (target as Record<string, unknown>)[key]
+    }
+  }
+  const n = Number(target)
+  return Number.isFinite(n) ? n : null
+}
+
+function echoPath(cfg: Record<string, unknown>): string {
+  if (cfg.jsonPath != null && String(cfg.jsonPath).trim()) return String(cfg.jsonPath)
+  if (cfg.bodyKey != null && String(cfg.bodyKey).trim()) return String(cfg.bodyKey)
+  return 'value'
+}
+
 export const httpDcwDriver: DcwWriteDriver = {
   kind: 'http',
   async available() {
@@ -49,21 +76,27 @@ export const httpDcwDriver: DcwWriteDriver = {
       let readback: number | null = null
       try {
         const j: unknown = await res.json()
-        const target = cfg.bodyKey
-          ? (j as Record<string, unknown>)?.[String(cfg.bodyKey)]
-          : (j as Record<string, unknown>)?.value
-        const n = Number(target)
-        if (Number.isFinite(n)) readback = n
+        readback = pickNumber(j, echoPath(cfg))
       }
-      catch { /* 非 JSON 响应忽略回读 */ }
-      // ACK 鉴定如实上报:2xx+数值回传且与设定一致 = 设备证实;数值不一致 = 回读失败(不得当成功);
-      // 2xx 无数值 = 仅链路受理,交写后验证器补验。
+      catch { /* 非 JSON 响应忽略回显 */ }
+      // 回显与设定不一致 = 失败(不得当成功);一致也只能算 echo-ack,不是独立回读。
       if (readback != null) {
-        const ack = readbackAck(input, readback, { raw: readback })
-        if (ack.ack !== 'readback-verified') {
-          return { ok: false, message: `POST 返回 HTTP ${res.status},但${ack.message}`, raw: input.eng, readback, ack: 'unverified' }
+        if (Math.abs(readback - input.eng) > input.tolerance) {
+          return {
+            ok: false,
+            message: `POST 返回 HTTP ${res.status},但写响应回显 ${readback} 与设定 ${input.eng} 偏差超容差(${input.tolerance});设备侧未证实`,
+            raw: input.eng,
+            readback,
+            ack: 'unverified',
+          }
         }
-        return { ...ack, message: `POST 成功(HTTP ${res.status}),${ack.message}` }
+        return {
+          ok: true,
+          ack: 'echo-ack',
+          message: `POST 成功(HTTP ${res.status}),写响应回显 ${readback} 与设定一致;这不是独立回读,设备侧待验证`,
+          raw: input.eng,
+          readback,
+        }
       }
       return {
         ok: true,
@@ -77,6 +110,35 @@ export const httpDcwDriver: DcwWriteDriver = {
       if (err instanceof AppError) throw err
       return { ok: false, message: `HTTP 写入失败: ${err instanceof Error ? err.message : String(err)}`, raw: null, readback: null, ack: 'unverified' }
     }
+  },
+  /** 独立回读(可选):配置 readUrl 后 GET 读当前值;这是 readback-verified 的唯一来源。 */
+  async read(input) {
+    const cfg = input.driverConfig
+    if (!cfg.readUrl) {
+      return { ok: false, eng: null, raw: null, message: 'HTTP 节点未配置 readUrl:无独立回读通道' }
+    }
+    try {
+      const url = await assertSafeHttpUrl(String(cfg.readUrl), { allowPrivateHost: cfg.allowPrivateHost, legacyAllowPrivateWhenUnset: true, label: '写控回读数据源' })
+      const res = await fetch(url, { method: 'GET', headers: await writeHeaders(cfg), signal: AbortSignal.timeout(clampTimeoutMs(cfg.timeoutMs, 5000)) })
+      if (!res.ok) return { ok: false, eng: null, raw: null, message: `回读接口返回 HTTP ${res.status}` }
+      const text = await res.text()
+      let parsed: unknown = text
+      try {
+        parsed = JSON.parse(text)
+      }
+      catch { /* 纯文本响应保留字符串 */ }
+      const pathRaw = cfg.readJsonPath ?? cfg.jsonPath
+      const path = pathRaw != null && String(pathRaw).trim() ? String(pathRaw) : 'value'
+      const n = pickNumber(parsed, path)
+      if (n == null) return { ok: false, eng: null, raw: null, message: `回读响应无法提取数值(readJsonPath=${path})` }
+      return { ok: true, eng: n, raw: n, message: `独立回读 ${n}` }
+    }
+    catch (err) {
+      return { ok: false, eng: null, raw: null, message: `HTTP 回读失败: ${err instanceof Error ? err.message : String(err)}` }
+    }
+  },
+  canRead(driverConfig) {
+    return Boolean(driverConfig.readUrl)
   },
   async test(driverConfig) {
     try {
