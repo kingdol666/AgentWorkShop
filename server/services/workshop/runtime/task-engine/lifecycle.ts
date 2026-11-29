@@ -7,6 +7,7 @@ import type { A2AArtifact } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { extractTaskMode, isGoalSummaryArtifact, synthesizeGoalSummary } from '../execution-mode'
 import { rowToTask } from './helpers'
 import type { ExecutionFence } from './lease'
@@ -133,7 +134,7 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     // (FAILED 根的预算早已耗尽),重试后下一 tick 立即再进 expiredRoots —— 秒死循环。
     // deadline 语义 = 执行预算:重新指派 = 新一轮执行,预算从现在起算。
     if (isRetry) {
-      const budget = new Date(Date.now() + (Number(workshopSettings().root_timeout_ms) || 900_000)).toISOString()
+      const budget = new Date(Date.now() + (Number(workshopSettings().root_timeout_ms) || DEFAULT_ROOT_TIMEOUT_MS)).toISOString()
       try {
         this.repos.tasks.update(taskId, { deadlineAt: budget })
       }

@@ -169,6 +169,8 @@ export interface TaskEngine {
   cancel(taskId: string, by: string, reason?: string): WorkspaceTask
   cancelTree(taskId: string, by: string, reason?: string): WorkspaceTask[]
   timeoutTree(taskId: string, by: string): WorkspaceTask[]
+  /** 刷新根任务执行预算（入场/审批宽限/按进度续期；只更新 deadline，不改状态） */
+  refreshDeadline?(taskId: string, deadlineAt: string): WorkspaceTask
   onChildCompleted(child: WorkspaceTask): void
   /** 断线重连重投:非终态任务无 pending assign 时向 assignee 重发(restore 用) */
   redeliverAssign(taskId: string): WorkspaceTask

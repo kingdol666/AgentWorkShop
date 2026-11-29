@@ -23,6 +23,23 @@ test('config.yml / schema.json / app schema 的 root_timeout 默认值同步为 
   assert.match(appSchema, /root_timeout_ms: z\.number\(\).*default\(DEFAULT_ROOT_TIMEOUT_MS\)/)
 })
 
+test('7 处 root_timeout 兜底统一为 DEFAULT_ROOT_TIMEOUT_MS（P3-13 剩余）', () => {
+  const files = [
+    '../server/services/workshop/runtime/agent-runtime/message.ts',
+    '../server/services/workshop/runtime/manager/tasks.ts',
+    '../server/services/workshop/runtime/manager/workspace.ts',
+    '../server/services/workshop/runtime/scheduler-loop/execute.ts',
+    '../server/services/workshop/runtime/manager/runtime-wiring.ts',
+    '../server/services/workshop/runtime/scheduler-loop/tick.ts',
+    '../server/services/workshop/runtime/task-engine/lifecycle.ts',
+  ]
+  for (const file of files) {
+    const src = readFileSync(new URL(file, import.meta.url), 'utf8')
+    assert.doesNotMatch(src, /root_timeout_ms\s*(?:\?\?|\|\|)\s*900_000/, `${file} 仍有 900_000 兜底`)
+    assert.match(src, /DEFAULT_ROOT_TIMEOUT_MS/, `${file} 未使用统一默认值`)
+  }
+})
+
 test('per-task budget_minutes 仍可覆盖默认值（PR1 契约不回退）', () => {
   const manager = readFileSync(new URL('../server/services/workshop/runtime/manager/tasks.ts', import.meta.url), 'utf8')
   assert.match(manager, /declaredMinutes/)

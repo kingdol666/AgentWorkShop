@@ -11,6 +11,7 @@ import { LoopController, extractTaskMode, isGoalSummaryArtifact } from '../execu
 import { log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
 import { assertRootBudgetActive } from '../task-engine/root-budget'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { rootQueueEnabled, workshopSettings } from '../../settings'
@@ -97,7 +98,7 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
             const engine = this.lead.taskEngine as { refreshDeadline?: (id: string, iso: string) => unknown }
             const budgetMs = parent.source === 'project' && parent.deadlineAt
               ? Math.max(10_000, new Date(parent.deadlineAt).getTime() - new Date(parent.createdAt).getTime())
-              : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? 900_000))
+              : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
             engine.refreshDeadline?.(parent.id, new Date(Date.now() + budgetMs).toISOString())
           }
         }

@@ -17,7 +17,8 @@ import { buildMessage, instanceToAgentInfo, log, parseChannelLlm, rowToChannelMa
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
 import { harnessContinuityEnabled, rootQueueEnabled, workshopSettings } from '../../settings'
-import { TERMINAL_TASK_STATES, type TaskState } from '../../types/task'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
+import { TERMINAL_TASK_STATES, type TaskState, type WorkspaceTask } from '../../types/task'
 import { composeChannelSystemPrompt } from '../../aml/twin/prompt-composer'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { activeSessionOfMember } from '../../agents/session-clone'
@@ -29,6 +30,8 @@ import { SessionContextService, formatBriefText } from '../../sessions/context'
 import { channelModeForAgent } from '../../channel-mode'
 import { fenceToMetadata } from '../task-engine/lease'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
+import { resolveRootTask, rootBudgetRenewal } from '../task-engine/root-budget'
+import { audit } from '../../ops/ops'
 import { AppError } from '../../../../utils/errors'
 import { prefabPromptText } from '../../agent-prefabs/prompt'
 import { prefabBlockedReason, resolveRuntimeForAgent } from '../../agent-prefabs/runtime'
@@ -803,6 +806,9 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       void this.rescueStaleRoots().catch((err) => {
         log.error(`[AgentChannelManager] D1 兜底扫异常(下轮继续):`, err)
       })
+      void this.reapExpiredRoots().catch((err) => {
+        log.error(`[AgentChannelManager] 独立收尸扫异常(下轮继续):`, err)
+      })
     }, intervalMs)
     return () => {
       if (this.idleSweeperTimer) {
@@ -810,6 +816,113 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
         this.idleSweeperTimer = null
       }
     }
+  }
+
+  /**
+   * 独立收尸定时器（P0-1 剩余）：不依赖任何 lead 监督回合/频道调度循环。
+   *
+   * 旧实现只有 scheduler tick 内收尸；lead 监督回合长时间持锁或被反复取消时，
+   * 过期根可继续存活。这里由 idle sweeper 每 60s 直接扫 DB：
+   *  1) 待批/有近期进度 → 先续期（rootBudgetRenewal），不误杀；
+   *  2) 真正过期 → timeoutTree + abort，并给超时树最近写锚发 orphan_write 审计。
+   * 与 scheduler tick 幂等（终态复读后跳过）。
+   */
+  protected async reapExpiredRoots(now = Date.now()): Promise<number> {
+    const engine = this.getTaskEngine()
+    let reaped = 0
+    for (const channel of this.deps.repos.channels.list()) {
+      if (channel.enabled !== 1 || !channel.leadAgentId) continue
+      let roots
+      try {
+        roots = this.deps.repos.tasks.listRoots(channel.id)
+      }
+      catch { continue }
+      const candidates = roots.filter((row) => {
+        if (TERMINAL_TASK_STATES[row.state as TaskState]) return false
+        if (row.state === 'SUBMITTED' || !row.deadlineAt) return false
+        const deadline = Date.parse(row.deadlineAt)
+        return Number.isFinite(deadline) && deadline <= now
+      })
+      if (candidates.length === 0) continue
+      // 审批宽限只给“待批单所属的树”，不是整频道所有过期根 —— 否则一张待批单
+      // 会把同频道别的死树每 60s 续一次，形成永久僵尸。
+      const pendingRootIds = new Set<string>()
+      try {
+        const { getToolApprovals } = await import('../../agents/tool-approvals')
+        const memberIds = new Set(this.deps.repos.channelAgents.listByChannel(channel.id).map(m => m.id))
+        const approvals = getToolApprovals()
+        for (const approval of approvals.listPending()) {
+          if (!memberIds.has(approval.agentId)) continue
+          const taskId = approvals.taskIdOf(approval.id)
+          if (!taskId) continue
+          const root = resolveRootTask(id => engine.get(id), taskId)
+          if (root) pendingRootIds.add(root.id)
+        }
+      }
+      catch { /* 审批面不可用：按无待批处理，过期仍 fail-closed */ }
+      const tasks = typeof engine.listLite === 'function' ? engine.listLite(channel.id) : []
+      for (const row of candidates) {
+        const current = engine.get(row.id)
+        if (!current || TERMINAL_TASK_STATES[current.state] || current.state === 'SUBMITTED') continue
+        if (!current.deadlineAt) continue
+        const deadline = Date.parse(current.deadlineAt)
+        if (!Number.isFinite(deadline) || deadline > now) continue
+        if (isLegacyRecoveryHeld(current) || engine.isLegacyRecoveryBlocked(current.id)) continue
+        const renewal = rootBudgetRenewal({ root: current, tasks, now, hasPendingApproval: pendingRootIds.has(current.id) })
+        if (renewal) {
+          try {
+            engine.refreshDeadline?.(current.id, renewal.deadlineAt)
+            log.warn(`[AgentChannelManager] 根任务 ${current.id.slice(0, 8)} ${renewal.detail}，deadline → ${renewal.deadlineAt}`)
+          }
+          catch { /* 任务恰好终态：下一轮自然收敛 */ }
+          continue
+        }
+        const closed = engine.timeoutTree(current.id, 'system:root-reaper')
+        for (const task of closed) {
+          this.channels.get(channel.id)?.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
+        }
+        this.recordOrphanWrites(current, closed)
+        reaped += 1
+      }
+    }
+    if (reaped > 0) log.warn(`[AgentChannelManager] 独立收尸：${reaped} 个过期根已 ROOT_TIMEOUT`)
+    return reaped
+  }
+
+  /** 超时树的最近写锚 → orphan_write 审计事件（页面提示；只读账本，不重发）。 */
+  protected recordOrphanWrites(root: WorkspaceTask, closed: WorkspaceTask[]): void {
+    const taskIds = [root.id, ...closed.map(t => t.id)]
+    const deadline = Date.parse(root.deadlineAt ?? '')
+    const since = new Date((Number.isFinite(deadline) ? deadline : Date.now()) - 5 * 60_000).toISOString()
+    void (async () => {
+      try {
+        const { getAmlRuntime } = await import('../../aml/runtime')
+        const { recentWriteAttemptsForTasks } = await import('../../dcw/write-attempt-ledger')
+        const db = getAmlRuntime()?.db
+        if (!db) return
+        const attempts = recentWriteAttemptsForTasks(db, taskIds, since)
+        if (attempts.length === 0) return
+        const latest = attempts[0]
+        audit({
+          actor: 'system',
+          actorName: 'root-reaper',
+          actorKind: 'system',
+          action: 'task.orphan_write',
+          kind: 'write',
+          level: 'warn',
+          targetKind: 'workspace-task',
+          targetId: root.id,
+          lineId: latest?.lineId ?? '',
+          summary: `超时树 ${root.id.slice(0, 8)} 发现 ${attempts.length} 条写尝试（最近 ${latest?.nodeId ?? '-'} ${latest?.state ?? '-'} @ ${latest?.createdAt ?? '-'}），请人工核对设备状态`,
+          detail: {
+            rootId: root.id,
+            taskIds,
+            attempts: attempts.slice(0, 10).map(a => ({ id: a.id, nodeId: a.nodeId, state: a.state, at: a.createdAt })),
+          },
+        })
+      }
+      catch { /* 对账失败不阻断收尸 */ }
+    })()
   }
 
   /**
@@ -918,7 +1031,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
           const engine = this.getTaskEngine() as { refreshDeadline?: (id: string, iso: string) => unknown }
           const budgetMs = head.source === 'project' && head.deadlineAt
             ? Math.max(10_000, new Date(head.deadlineAt).getTime() - new Date(head.createdAt).getTime())
-            : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? 900_000))
+            : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
           engine.refreshDeadline?.(head.id, new Date(Date.now() + budgetMs).toISOString())
         }
         catch { /* 极简引擎替身缺方法:跳过,入场后由既有预算语义接管 */ }

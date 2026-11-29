@@ -6,10 +6,12 @@ import { SchedulerLoopState } from './state'
 import type { SupervisionSnapshot } from '../../agents/agent-interface'
 import { IDLE_TICK_CAP_MS, LEAD_DECISION_RETRY_MS, log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
+import { rootBudgetRenewal } from '../task-engine/root-budget'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { findModeTask } from '../execution-mode'
 import { isOrdinaryRoot } from '../task-engine/policy'
 import { workshopSettings } from '../../settings'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 
 export abstract class SchedulerLoopTick extends SchedulerLoopState {
   /** HITL 等待豁免登记:同一根任务只发一次顺延日志(落定后清理) */
@@ -116,7 +118,7 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
       // 留下悬空审批单(人类随后批准,决议落在已死树上,审批面无任务可归)。
       // 改为逐根分流:可顺延的刷新预算(消耗一次顺延),已达上限的照常收口 ——
       // 与"人类思考期不应处决受审批保护的树"语义逐根对齐。
-      const budget = new Date(Date.now() + (Number(workshopSettings().root_timeout_ms) || 900_000)).toISOString()
+      const budget = new Date(Date.now() + (Number(workshopSettings().root_timeout_ms) || DEFAULT_ROOT_TIMEOUT_MS)).toISOString()
       const deferredIds = new Set(deferrable.map(r => r.id))
       for (const root of deferrable) {
         this.hitlDeferrals.set(root.id, (this.hitlDeferrals.get(root.id) ?? 0) + 1)
@@ -146,8 +148,19 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
     }
     this.hitlDeferred.clear()
     this.hitlDeferrals.clear()
+    const engineForReap = this.lead.taskEngine
     for (const root of expiredRoots) {
-      const closed = this.lead.taskEngine.timeoutTree(root.id, this.lead.agentId)
+      // 按进度续期（P0-1 剩余）：树内近期有真实更新 → 续一小段，不误杀健康长任务。
+      const renewal = rootBudgetRenewal({ root, tasks: snapshot.tasks })
+      if (renewal) {
+        try {
+          engineForReap.refreshDeadline?.(root.id, renewal.deadlineAt)
+          log.warn(`[SchedulerLoop:${this.lead.agentId}] 根任务 ${root.id.slice(0, 8)} ${renewal.detail}，deadline → ${renewal.deadlineAt}`)
+        }
+        catch { /* 任务恰好终态：下一 tick 自然收敛 */ }
+        continue
+      }
+      const closed = engineForReap.timeoutTree(root.id, this.lead.agentId)
       for (const task of closed) {
         this.channelRuntime.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
       }

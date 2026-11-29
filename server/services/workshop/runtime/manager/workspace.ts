@@ -9,6 +9,7 @@ import type { WorkspaceTask } from '../../types/task'
 import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { activeSessionIdOfMember } from '../../agents/session-clone'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 
@@ -135,7 +136,7 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
     const declaredMinutes = Number(input.budgetMinutes)
     const budgetMs = Number.isFinite(declaredMinutes) && declaredMinutes > 0
       ? Math.min(declaredMinutes * 60_000, 6 * 3_600_000)
-      : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? 900_000))
+      : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
     const deadlineAt = /^\[mode:(goal|loop|pipeline)\]/.test(input.description ?? '')
       ? undefined
       : new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()

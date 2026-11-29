@@ -10,9 +10,28 @@
  * - 只有根任务有 deadlineAt；子任务沿 parentId 上溯。
  * - 无 deadline / 非有限时间 / 找不到任务 → 不在此拦截（由 lease/状态守卫负责）。
  * - 环状 parentId 用 visited 防死循环。
+ *
+ * 2026-11-29 补：过期前的续期/宽限（P0-1 剩余）。
+ * - 审批待批/刚批准：给人类思考与批后执行留出宽限窗，避免“刚批完就超时”。
+ * - 健康长任务：树内近期有真实进度 → 自动续期一小段；总时长有硬上限，避免无限续命。
+ * - 续期只放宽 deadline，不改变状态；过期仍由租约闸门 fail-closed。
  */
 
 import type { WorkspaceTask } from '../../types/task'
+
+const envMs = (name: string, fallback: number): number => {
+  const raw = Number(process.env[name])
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback
+}
+
+/** 待批/批后宽限窗（默认 10 分钟；仅覆盖审批的人为等待与批后执行）。 */
+export const ROOT_APPROVAL_GRACE_MS = envMs('AW_ROOT_APPROVAL_GRACE_MS', 10 * 60_000)
+/** 有真实进度时单次续期时长（默认 15 分钟）。 */
+export const ROOT_PROGRESS_RENEW_MS = envMs('AW_ROOT_PROGRESS_RENEW_MS', 15 * 60_000)
+/** “近期有进度”的判定窗（默认 10 分钟）。 */
+export const ROOT_PROGRESS_STALE_MS = envMs('AW_ROOT_PROGRESS_STALE_MS', 10 * 60_000)
+/** 根预算总时长硬上限（默认 6 小时，从 createdAt 起算；防止健康任务无限续命）。 */
+export const ROOT_BUDGET_MAX_MS = envMs('AW_ROOT_BUDGET_MAX_MS', 6 * 3_600_000)
 
 /** 预算耗尽错误：上层可据此区分“租约失效”与“预算到期”，并给出可操作提示。 */
 export class RootBudgetExhaustedError extends Error {
@@ -63,4 +82,80 @@ export function assertRootBudgetActive(
   const reason = rootBudgetError(root, now)
   if (!reason || !root?.deadlineAt) return
   throw new RootBudgetExhaustedError(root.id, root.deadlineAt, reason)
+}
+
+export interface RootBudgetRenewal {
+  deadlineAt: string
+  reason: 'approval' | 'progress'
+  detail: string
+}
+
+/**
+ * 计算一次过期前的续期；null = 不续期（无 deadline/未临近/无进度/已到硬上限）。
+ *
+ * - approval: 本频道有本树相关待批（或刚批准）→ 给审批宽限窗；
+ * - progress: 树内（除根自身）近期有更新 → 按进度续期。
+ *
+ * 只续期一次“当前到期点之后”的窗口：若 deadline 仍远于 now+窗口，不重复续。
+ * 上限 = createdAt + ROOT_BUDGET_MAX_MS（deadline 已超过上限时不续，避免无限续命）。
+ */
+export function rootBudgetRenewal(input: {
+  root: WorkspaceTask
+  tasks: WorkspaceTask[]
+  now?: number
+  hasPendingApproval?: boolean
+  approvalGraceMs?: number
+  progressRenewMs?: number
+  progressStaleMs?: number
+  maxBudgetMs?: number
+}): RootBudgetRenewal | null {
+  const { root } = input
+  if (!root.deadlineAt) return null
+  const now = input.now ?? Date.now()
+  const deadline = Date.parse(root.deadlineAt)
+  if (!Number.isFinite(deadline)) return null
+  const approvalGraceMs = input.approvalGraceMs ?? ROOT_APPROVAL_GRACE_MS
+  const progressRenewMs = input.progressRenewMs ?? ROOT_PROGRESS_RENEW_MS
+  const progressStaleMs = input.progressStaleMs ?? ROOT_PROGRESS_STALE_MS
+  const maxBudgetMs = input.maxBudgetMs ?? ROOT_BUDGET_MAX_MS
+  const created = Date.parse(root.createdAt)
+  const cap = Number.isFinite(created) ? Math.max(created + maxBudgetMs, deadline) : Number.POSITIVE_INFINITY
+  const targetFor = (windowMs: number): string | null => {
+    const target = Math.min(cap, now + windowMs)
+    if (target <= deadline) return null
+    return new Date(target).toISOString()
+  }
+
+  if (input.hasPendingApproval) {
+    const deadlineAt = targetFor(approvalGraceMs)
+    return deadlineAt
+      ? { deadlineAt, reason: 'approval', detail: `审批宽限 ${Math.round(approvalGraceMs / 60_000)}min（待批/刚批准）` }
+      : null
+  }
+
+  const staleAt = now - progressStaleMs
+  const byId = new Map(input.tasks.map(task => [task.id, task]))
+  /** 只认同树的更新：同频道其他根的进度不得给本根续命。 */
+  const belongsToRoot = (taskId: string): boolean => {
+    let current = byId.get(taskId)
+    const visited = new Set<string>()
+    while (current) {
+      if (current.id === root.id) return true
+      if (!current.parentId || visited.has(current.id)) return false
+      visited.add(current.id)
+      current = byId.get(current.parentId)
+    }
+    return false
+  }
+  const recent = input.tasks.some((task) => {
+    if (task.id === root.id) return false
+    // 终态也算“刚发生过真实进度”（子任务刚完成）；根自身排除，避免续期本身刷新 updatedAt。
+    const updated = Date.parse(task.updatedAt ?? '')
+    return Number.isFinite(updated) && updated >= staleAt && belongsToRoot(task.id)
+  })
+  if (!recent) return null
+  const deadlineAt = targetFor(progressRenewMs)
+  return deadlineAt
+    ? { deadlineAt, reason: 'progress', detail: `按进度续期 ${Math.round(progressRenewMs / 60_000)}min（树内近 ${Math.round(progressStaleMs / 60_000)}min 有更新）` }
+    : null
 }
