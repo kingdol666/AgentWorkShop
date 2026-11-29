@@ -15,20 +15,27 @@ import { test } from 'node:test'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (path: string): string => readFileSync(join(root, path), 'utf8')
 
-test('session detail embeds the runtime panel and the panel exposes runtime object ids', () => {
+test('session detail opens the member drawer; the drawer exposes runtime object ids and hot reload actions', () => {
   const detail = read('app/components/workshop/SessionManageView.vue')
-  assert.match(detail, /workshop-session-runtime-panel/)
-  assert.match(detail, /:session-id="activeSession\.id"/)
+  // 运行实例不再占据会话正文：收进成员实例抽屉（点击成员 chip / 消息署名进入）
+  assert.doesNotMatch(detail, /workshop-session-runtime-panel/)
+  assert.match(detail, /workshop-session-member-drawer/)
+  assert.match(detail, /openMemberDrawer\(/)
+  assert.match(detail, /activeSession\?\.id/)
 
-  const panel = read('app/components/workshop/SessionRuntimePanel.vue')
-  assert.match(panel, /data-testid="session-runtime-panel"/)
-  assert.match(panel, /session-runtime-row-/)
-  assert.match(panel, /session-runtime-edit-/)
-  assert.match(panel, /session-runtime-rebuild-/)
-  assert.match(panel, /runtimeObjectId/)
-  assert.match(panel, /customized/)
-  assert.match(panel, /baseHarness/)
-  assert.match(panel, /runtime\.manageable/)
+  const drawer = read('app/components/workshop/SessionMemberDrawer.vue')
+  assert.match(drawer, /runtimeObjectId/)
+  assert.match(drawer, /customized/)
+  assert.match(drawer, /baseHarness/)
+  assert.match(drawer, /runtime\.value\.manageable/)
+  // 编辑 + 热重载（重建运行实例）都在抽屉里，且复用既有弹窗/确认
+  assert.match(drawer, /data-testid="session-member-runtime-edit"/)
+  assert.match(drawer, /data-testid="session-member-runtime-rebuild"/)
+  assert.match(drawer, /workshop-session-runtime-edit-modal/)
+  assert.match(drawer, /rebuildSessionRuntime/)
+  assert.match(drawer, /ConfirmPopover/)
+  assert.match(drawer, /nextTurnHint/)
+  assert.match(drawer, /data-testid="session-member-open-stream"/)
 })
 
 test('runtime editor has harness, native profile, bindings and in-place confirms', () => {

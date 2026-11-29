@@ -1,0 +1,82 @@
+{
+  "base": "http://127.0.0.1:3998",
+  "userName": "时间线验收员",
+  "steps": [
+    {
+      "name": "默认工作区",
+      "channelId": "9254c264-298b-4180-9e2a-3a0753b99c06"
+    },
+    {
+      "name": "工艺工程师",
+      "agentId": "e94148e8-1568-4215-b0d1-a6332c0b6244"
+    },
+    {
+      "name": "session.created",
+      "sessionId": "cs-ae7347e0",
+      "members": [
+        "调度主管·session·1:fc01735b-bf13-43a9-8473-6e26ee096823",
+        "工艺工程师·session·2:eb2c82ca-2170-4ac4-b8ab-3de715265861"
+      ]
+    },
+    {
+      "name": "message.routed-to-mentioned-clone",
+      "messageId": "8afba604-67c1-438e-8e06-e70bd815cf10",
+      "toAgentId": "eb2c82ca-2170-4ac4-b8ab-3de715265861",
+      "toAgentName": "工艺工程师·session·2"
+    },
+    {
+      "name": "agent-reply.persisted",
+      "replyId": "450695d4-9dda-49de-94a9-7e88f615fea7",
+      "from": "eb2c82ca-2170-4ac4-b8ab-3de715265861",
+      "state": "consumed",
+      "sessionId": "cs-ae7347e0",
+      "text": "@owner:7ae8241a-3f1c-4db4-9372-4b15c4dc26bb mock 群聊回复(eb2c82ca-2170-4ac4-b8ab-3de715265861):已处理「@工艺工程师·session·2 你好，你是谁=」;source= <ctx brief=1 recent=1 earlier="
+    },
+    {
+      "name": "task.submitted",
+      "taskId": "79ed6c3b-3e5f-42a9-ba10-53ae57c3b549",
+      "assigneeId": "eb2c82ca-2170-4ac4-b8ab-3de715265861",
+      "state": "ASSIGNED"
+    },
+    {
+      "name": "task.completed",
+      "taskId": "79ed6c3b-3e5f-42a9-ba10-53ae57c3b549",
+      "state": "COMPLETED"
+    },
+    {
+      "name": "task-result.persisted",
+      "messageId": "3a3c8a47-56ba-465e-8cf2-eea3dc630251",
+      "from": "eb2c82ca-2170-4ac4-b8ab-3de715265861",
+      "state": "consumed",
+      "text": "【任务结果】机械交付：时间线结果行自检（COMPLETED）\nmock 成果(eb2c82ca-2170-4ac4-b8ab-3de715265861)"
+    },
+    {
+      "name": "runtime.read-and-rebuild",
+      "revision": 0,
+      "harness": "mock",
+      "manageable": true,
+      "active": true,
+      "rebuildQueued": true
+    },
+    {
+      "name": "session-scope.excludes-other-session",
+      "items": 4
+    },
+    {
+      "name": "history.paging-cursor",
+      "firstPage": 2,
+      "olderPage": 2
+    }
+  ],
+  "channelId": "9254c264-298b-4180-9e2a-3a0753b99c06",
+  "workerBaseId": "e94148e8-1568-4215-b0d1-a6332c0b6244",
+  "sessionId": "cs-ae7347e0",
+  "leadCloneId": "fc01735b-bf13-43a9-8473-6e26ee096823",
+  "workerCloneId": "eb2c82ca-2170-4ac4-b8ab-3de715265861",
+  "taskId": "79ed6c3b-3e5f-42a9-ba10-53ae57c3b549",
+  "replyId": "450695d4-9dda-49de-94a9-7e88f615fea7",
+  "humanMessageId": "8afba604-67c1-438e-8e06-e70bd815cf10",
+  "taskResultId": "3a3c8a47-56ba-465e-8cf2-eea3dc630251",
+  "workerCloneName": "工艺工程师·session·2",
+  "wsId": "07efce4e-6ebd-4b45-ae0a-8d88d2865fde"
+}

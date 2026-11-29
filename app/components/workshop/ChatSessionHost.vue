@@ -14,7 +14,11 @@ import { useWorkshopApi, type ChannelSessionSummaryDto } from '@/app/composables
 
 const props = defineProps<{ channelId: string }>()
 const sessionId = defineModel<string | null>('sessionId', { default: null })
-const emit = defineEmits<{ (e: 'openAgent', id: string): void }>()
+const emit = defineEmits<{
+  (e: 'openAgent', id: string): void
+  /** 会话消息里的任务引用 → 打开任务抽屉（由页面编排层承接） */
+  (e: 'openTask', target: { channelId: string, taskId: string }): void
+}>()
 
 const { t } = useI18n()
 const api = useWorkshopApi()
@@ -203,6 +207,7 @@ watch(sessionListRevision, () => {
       :channel-id="channelId"
       :selected-session-id="sessionId"
       @open-agent="emit('openAgent', $event)"
+      @open-task="emit('openTask', { channelId, taskId: $event })"
       @select-session="onSelected"
       @sessions-changed="onSessionsChanged"
     />

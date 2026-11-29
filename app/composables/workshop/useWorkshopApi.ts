@@ -482,9 +482,12 @@ export function useWorkshopApi() {
     getSessionBlock: (id: string, sid: string) => http.get<{ data: { block: string | null } }>(`/workshop/channels/${id}/sessions/${sid}/brief`, { format: 'block' }),
     /** Session Context 有界历史 */
     getSessionHistory: (id: string, sid: string, limit = 80) => http.get<{ data: SessionHistoryDto[] }>(`/workshop/channels/${id}/sessions/${sid}/history`, { limit }),
-    /** 手工会话发送消息（投给 session clone，requireReply；idempotency key scoped to actor/session） */
+    /** 手工会话发送消息（投给 @ 指名的会话成员 clone，缺省 lead clone；requireReply；idempotency key scoped to actor/session） */
     sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string }) =>
-      http.post<{ data: { messageId: string, toAgentId: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
+      http.post<{ data: { messageId: string, toAgentId: string, toAgentName?: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
+    /** 会话消息流（服务端按会话归属过滤；正序返回；before+beforeId = 更早历史游标） */
+    listSessionMessages: (id: string, sid: string, params: { limit?: number, before?: string, beforeId?: string } = {}) =>
+      http.get<{ data: { sessionId: string, items: ChannelMessageDto[] } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, params),
     /** runtime mailbox 消息清单(limit≤500;parts 已解析) */
     listChannelMessages: (id: string, limit = 200) => http.get<{ data: ChannelMessageDto[] }>(`/workshop/channels/${id}/messages`, { limit }),
     // channel agents

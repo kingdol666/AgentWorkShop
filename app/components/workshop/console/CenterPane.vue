@@ -43,6 +43,7 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
         v-model:session-id="chatSessionId"
         :channel-id="channelId"
         @open-agent="emit('openAgent', $event)"
+        @open-task="emit('openTask', $event)"
       />
       <workshop-agent-lanes-view
         v-else-if="view === 'lanes'"

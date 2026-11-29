@@ -13,6 +13,7 @@ import { buildMessage } from './helpers'
 import { buildMatchQuery, unsegmentCJK } from '../memory'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
+import { pickSessionMentionTarget, sessionMentionCandidates } from './session-target'
 
 export abstract class ManagerA2A extends ManagerTasks {
   async sendA2A(
@@ -164,8 +165,16 @@ export abstract class ManagerA2A extends ManagerTasks {
   }
 
   /**
-   * Channel 手工会话的人类消息入口：投给该 session 的 clone 成员（优先基础 lead 的 clone）。
-   * clone 统一 worker 定位，因此这是 peer 回合（不是任务派发）；requireReply 保证回执。
+   * Channel 手工会话的人类消息入口：投给该 session 的 clone 成员。
+   *
+   * 目标选择（确定性）：
+   *  1. 正文 @ 了某个会话成员（clone 名或基础成员名）→ 投给该成员的 clone：
+   *     人类直呼 worker 时它就是本轮回答者，回执经 requireReply 平台代投落回时间线；
+   *  2. 否则投给基础 lead 的 clone（会话的缺省应答者）。
+   *
+   * 旧实现无条件投 lead，导致「@worker 的提问被 lead 转派成任务、worker 完成后
+   * 时间线没有面向人类的回复」（2026-11-29 实测）。clone 统一 worker 定位，
+   * 因此两条路径都是 peer 回合（不是任务派发）。
    */
   async sendSessionMessage(input: {
     channelId: string
@@ -174,7 +183,7 @@ export abstract class ManagerA2A extends ManagerTasks {
     text: string
     /** 客户端幂等键(同 channel/session/actor 内 durable;缺省保持一次性消息语义) */
     clientMessageId?: string
-  }): Promise<{ messageId: string, toAgentId: string }> {
+  }): Promise<{ messageId: string, toAgentId: string, toAgentName: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     this.requireWritable(channel.ownerUserId, input.actor, 'channel')
@@ -187,7 +196,11 @@ export abstract class ManagerA2A extends ManagerTasks {
     // 直接读表：与 ChannelSessionRepo 同库；避免 manager 依赖注入面额外引入 repo。
     const row = this.deps.db.prepare('SELECT member_map_json AS memberMapJson FROM channel_sessions WHERE id = ?').get(input.sessionId) as { memberMapJson: string } | undefined
     const memberMap = parseJson<Record<string, string>>(row?.memberMapJson ?? '{}', {})
-    const target = (channel.leadAgentId ? memberMap[channel.leadAgentId] : undefined) ?? Object.values(memberMap)[0]
+    const leadClone = (channel.leadAgentId ? memberMap[channel.leadAgentId] : undefined) ?? Object.values(memberMap)[0]
+    // @ 指名成员：候选来自本会话 clone（含基础成员名映射）；未命中回落到 lead clone。
+    const members = this.deps.repos.channelAgents.listByChannel(input.channelId)
+    const mentioned = pickSessionMentionTarget(input.text, sessionMentionCandidates(members, memberMap))
+    const target = mentioned?.agentId ?? leadClone
     if (!target) throw new AppError(409, 'SESSION_NO_MEMBER', '会话没有可投递的成员实例')
     const targetRow = this.deps.repos.channelAgents.findByChannelAgent(input.channelId, target)
     if (!targetRow || targetRow.enabled !== 1) throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '会话成员实例不存在或已停用')
@@ -202,7 +215,110 @@ export abstract class ManagerA2A extends ManagerTasks {
       parts: [{ text: input.text.trim() }],
     })
     session.refresh(input.sessionId)
-    return { messageId: message.messageId, toAgentId: target }
+    return { messageId: message.messageId, toAgentId: target, toAgentName: targetRow.name }
+  }
+
+  /**
+   * 会话时间线（持久化历史，正序）。归属口径与 message.repo.listBySession 一致：
+   * session_id 列 + 本会话 clone 成员的 from/to 兜底。
+   */
+  listSessionMessages(
+    channelId: string,
+    sessionId: string,
+    opts: { limit: number, before?: { createdAt: string, id: string } },
+  ): Array<{
+    id: string
+    channelId: string
+    taskId: string | null
+    sessionId: string | null
+    actorUserId: string | null
+    clientMessageId: string | null
+    fromAgentId: string | null
+    toAgentId: string | null
+    role: string
+    parts: Part[]
+    metadata: Record<string, unknown>
+    state: string
+    createdAt: string
+    consumedAt: string | null
+  }> {
+    const row = this.deps.db.prepare('SELECT member_map_json AS memberMapJson FROM channel_sessions WHERE id = ?').get(sessionId) as { memberMapJson: string } | undefined
+    const memberMap = parseJson<Record<string, string>>(row?.memberMapJson ?? '{}', {})
+    const rows = this.deps.repos.messages.listBySession(
+      channelId,
+      sessionId,
+      Object.values(memberMap),
+      Math.max(1, Math.min(500, opts.limit)),
+      opts.before,
+    )
+    return rows.reverse().map(item => ({
+      id: item.id,
+      channelId: item.channelId,
+      taskId: item.taskId,
+      sessionId: item.sessionId,
+      actorUserId: item.actorUserId,
+      clientMessageId: item.clientMessageId,
+      fromAgentId: item.fromAgentId,
+      toAgentId: item.toAgentId,
+      role: item.role,
+      parts: parseJson<Part[]>(item.partsJson, []),
+      metadata: parseJson<Record<string, unknown>>(item.metadataJson, {}),
+      state: item.state,
+      createdAt: item.createdAt,
+      consumedAt: item.consumedAt,
+    }))
+  }
+
+  /**
+   * 会话内 root 任务完成 → 落一条「任务结果」时间线行（worker/lead → 人类）。
+   *
+   * 动机：人类在群聊/会话里 @worker 下发任务时，worker 的成果只存在于任务 artifact，
+   * 时间线上什么都看不到（"worker 完成了但没回复人类"，2026-11-29 实测）。
+   * 该行是**事件型**（state=consumed，不经信箱、不触发任何回合），
+   * 每个 root 任务幂等一行；子任务不落行（由父任务结果代表）。
+   *
+   * 返回 null = 不属于会话 / 未完成 / 已有结果行。
+   */
+  publishSessionTaskResult(channelId: string, taskId: string): { messageId: string } | null {
+    const task = this.getTaskEngine().get(taskId)
+    if (!task || task.channelId !== channelId || task.state !== 'COMPLETED' || task.parentId) return null
+    if (!task.assigneeId) return null
+    // 会话归属：任务行自己的 session_id 优先；老任务（REST 直派未落列）按成员关系派生。
+    const sessions = createChannelSessionRepo(this.deps.db).listByChannel(channelId)
+    const sessionId = task.sessionId ?? activeSessionOfMember(sessions, task.assigneeId)?.id
+    if (!sessionId) return null
+    const assignee = this.deps.repos.channelAgents.findByChannelAgent(channelId, task.assigneeId)
+    if (!assignee) return null
+    if (this.deps.repos.messages.findTaskResultMessage(channelId, taskId)) return null
+    const deliverable = [...(task.artifacts ?? [])].reverse().find(artifact =>
+      artifact.name !== 'input' && artifact.parts.some(part => ('text' in part ? part.text.trim().length > 0 : false)),
+    )
+    const body = deliverable
+      ? deliverable.parts.map(part => ('text' in part ? part.text : '')).join('').trim().slice(0, 2000)
+      : ''
+    const text = `【任务结果】${task.title}（COMPLETED）\n${body || '已完成，无交付物文本；详见任务详情。'}`
+    const message = buildMessage(channelId, 'ROLE_AGENT', [{ text }], {
+      'x-aw-from-agent': task.assigneeId,
+      'x-aw-task-id': taskId,
+      'x-aw-task-result': 'true',
+      'x-aw-session-id': sessionId,
+      'x-aw-system': 'task-result',
+      ...(task.artifacts?.length ? { 'x-aw-task-artifacts': String(task.artifacts.length) } : {}),
+    })
+    this.deps.repos.messages.create({
+      id: message.messageId,
+      channelId,
+      taskId,
+      sessionId,
+      fromAgentId: task.assigneeId,
+      toAgentId: null,
+      role: message.role,
+      parts: message.parts,
+      metadata: message.metadata,
+      state: 'consumed',
+    })
+    this.buses.get(channelId)?.notifyMessage(message)
+    return { messageId: message.messageId }
   }
 
   /**

@@ -217,6 +217,9 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
           role: message.role,
           parts: message.parts,
           metadata: message.metadata,
+          // 事件型时间线行：不经过信箱，落库即终态。缺省 pending 会让 UI 永久显示
+          // 「待消费」（实测 2026-11-29：Agent 已在时间线回复，徽标却仍是待消费）。
+          state: 'consumed',
         })
         bus.notifyMessage(message)
         // 群聊回复关联:metadata 齐备(或可经 mailbox id 反查)→ 写群聊事实表 + 通知提问者

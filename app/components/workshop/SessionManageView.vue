@@ -2,18 +2,22 @@
 /**
  * 多会话管理视图(S1):Channel 是模板,会话 = 从基础成员克隆的独立实例组。
  *
- * 数据流(自持,不走 WS —— sessions 实体不在推送事件面):
+ * 数据流：
  *   - 会话清单 GET /channels/:id/sessions(memberMap: baseId → cloneId)
  *   - 成员静态面 GET /agents(clone 名含 ·session· 标记;enabled)
  *   - 运行态面  GET /queue(agentId → state/queued/completed;无 lead 频道 400,容忍降级)
- *   - 消息流    GET /messages?limit=500 按 memberMap cloneId 过滤(from/to 任一命中)
+ *   - 消息流    GET /sessions/:sid/messages(服务端按会话归属过滤;before 游标翻页)
+ *     + WS a2a.message 实时增量(同一条连接由页面持有;这里只做按 session/clone 过滤的 upsert)
  *
  * 操作:新建会话(克隆全部基础成员 + 复制绑定面)/ 关闭会话(级联取消在飞任务,
- * 幂等)/ 点击成员实例上抛 openAgent(复用 AgentInspectorDrawer 抽屉)。
- * 选中会话为 active 时 10s 轻轮询消息与运行态(管理视图取向:显式刷新优先)。
+ * 幂等)/ 点击成员实例 → 成员抽屉(运行实例元数据 + 编辑/热重载;可再进成员事件流)。
  */
 import { message } from 'ant-design-vue'
+import { useEventsStore } from '@/app/stores/workshop/events'
+import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 import { useWorkshopApi, type ChannelMode, type ChannelSessionSummaryDto, type ChannelMessageDto, type SessionBriefDto, type SessionHistoryDto } from '@/app/composables/workshop/useWorkshopApi'
+import type { SessionMemberTarget } from './SessionMemberDrawer.vue'
+import type { AepEnvelope } from '#shared/workshop-protocol'
 import type { ProductView } from '#shared/dcw-protocol'
 
 const { t } = useI18n()
@@ -26,12 +30,16 @@ const props = defineProps<{
   selectedSessionId?: string | null
 }>()
 const emit = defineEmits<{
-  (e: 'openAgent', id: string): void
+  (e: 'openAgent' | 'openTask', id: string): void
   (e: 'select-session', id: string | null): void
   (e: 'sessions-changed'): void
 }>()
 
 const api = useWorkshopApi()
+const events = useEventsStore()
+const wsConn = useWsConnectionStore()
+/** 实时通道状态：WS 未连上时如实显示"重连中"，而不是永远挂「实时」绿点 */
+const liveOpen = computed(() => wsConn.state === 'open')
 
 // ===== 数据面 =====
 const sessions = ref<ChannelSessionSummaryDto[]>([])
@@ -42,7 +50,7 @@ function notifySessionsChanged(): void {
   sessionListRevision.value += 1
   emit('sessions-changed')
 }
-const agentById = ref<Record<string, { id: string, name: string, enabled?: number, harness: string }>>({})
+const agentById = ref<Record<string, { id: string, name: string, role: 'lead' | 'worker', enabled?: number, harness: string }>>({})
 const queueByAgent = ref<Record<string, { state: string, queuedCount: number, completedCount: number }>>({})
 const loading = ref(true)
 const loadError = ref('')
@@ -50,6 +58,17 @@ const loadError = ref('')
 const activeSessionId = ref<string | null>(null)
 const messages = ref<ChannelMessageDto[]>([])
 const messagesLoading = ref(false)
+/** 会话消息分页：每页 200；更早历史用 before=当前最旧 createdAt 游标续拉 */
+const SESSION_MESSAGE_PAGE = 200
+const hasMoreMessages = ref(false)
+/** 更早历史已拉空（轮询对账不得把"加载更早"重新点亮） */
+const olderExhausted = ref(false)
+const loadingOlder = ref(false)
+const expandedMessageIds = ref<Set<string>>(new Set())
+/** 消息滚动容器（吸底/翻页保持视口） */
+const msgScroller = ref<HTMLElement | null>(null)
+/** WS 频道流已消费到的 seq（用于只增量扫描新帧，不整 ring 过滤） */
+let seenLiveSeq = 0
 const brief = ref<SessionBriefDto | null>(null)
 /** 注入 v2：prompt 前最终装配文本（分层块），供「注入预览」展示 */
 const briefBlock = ref<string | null>(null)
@@ -184,7 +203,7 @@ async function loadAll(options: { autoSelect?: boolean } = {}): Promise<void> {
   }
 }
 
-// ===== 会话消息流(按 memberMap cloneId 过滤) =====
+// ===== 会话消息流(服务端按会话归属过滤 + WS 实时增量) =====
 /** 登出态保护:401 表示会话身份已失效,轮询必须停(否则每 10s 一次 401 会反复触发全局登录框) */
 function isAuthError(err: unknown): boolean {
   const status = (err as { response?: { status?: number } } | null)?.response?.status
@@ -197,21 +216,45 @@ function stopPoll(): void {
   }
 }
 
+const messageSignature = (list: ChannelMessageDto[]): string => list.map(m => `${m.id}:${m.state}`).join('|')
+function sortMessages(list: ChannelMessageDto[]): ChannelMessageDto[] {
+  return [...list].sort((a, b) => {
+    const byTime = String(a.createdAt).localeCompare(String(b.createdAt))
+    return byTime !== 0 ? byTime : String(a.id).localeCompare(String(b.id))
+  })
+}
+/**
+ * 合并两组消息（按 id 去重，保留服务端行的状态；本地实时行只填空缺）。
+ * 先按 createdAt/id 排序，保证历史翻页与实时追加落到同一顺序。
+ */
+function mergeMessages(base: ChannelMessageDto[], extra: ChannelMessageDto[]): ChannelMessageDto[] {
+  const byId = new Map<string, ChannelMessageDto>()
+  for (const row of base) byId.set(row.id, row)
+  for (const row of extra) {
+    const existing = byId.get(row.id)
+    if (!existing) {
+      byId.set(row.id, row)
+      continue
+    }
+    // 实时帧没有权威 state：保留服务端行的状态与 sessionId 等列。
+    byId.set(row.id, { ...row, ...existing })
+  }
+  return sortMessages([...byId.values()])
+}
+
+/** 最新一页（选中会话 / 轮询对账）：保留本地已到但服务端列表暂未含的新行 */
 async function loadMessages(s: ChannelSessionSummaryDto): Promise<void> {
   const seq = ++messagesSeq
   messagesLoading.value = true
   try {
-    const cloneIds = new Set(sessionClones(s))
-    const res = await api.listChannelMessages(props.channelId, 500)
+    const res = await api.listSessionMessages(props.channelId, s.id, { limit: SESSION_MESSAGE_PAGE })
     if (seq !== messagesSeq || activeSessionId.value !== s.id) return
-    const rows = (res.data ?? []).filter(m =>
-      (m.fromAgentId != null && cloneIds.has(m.fromAgentId)) || (m.toAgentId != null && cloneIds.has(m.toAgentId)),
-    )
-    rows.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-    const next = rows.slice(-300)
-    // 幂等更新:数据没变不重写 ref(轮询每 10s 一次,无差异重渲染会造成整列表 DOM 补丁风暴)
-    const sig = (list: ChannelMessageDto[]) => list.map(m => `${m.id}:${m.state}`).join('|')
-    if (sig(next) !== sig(messages.value)) messages.value = next
+    const rows = res.data?.items ?? []
+    if (!olderExhausted.value) hasMoreMessages.value = rows.length >= SESSION_MESSAGE_PAGE
+    const next = mergeMessages(rows, messages.value)
+    if (messageSignature(next) !== messageSignature(messages.value)) messages.value = next
+    // REST 是权威历史；随后用 ring 里的新帧补齐"查询之后才落库"的消息（幂等 upsert）。
+    ingestLiveMessages()
   }
   catch (err) {
     if (seq === messagesSeq && activeSessionId.value === s.id) messages.value = []
@@ -219,6 +262,37 @@ async function loadMessages(s: ChannelSessionSummaryDto): Promise<void> {
   }
   finally {
     if (seq === messagesSeq) messagesLoading.value = false
+  }
+}
+
+/** 更早历史：before = 当前最旧 createdAt；插入到列表头部并保持视口位置 */
+async function loadOlderMessages(): Promise<void> {
+  const session = activeSession.value
+  if (!session || loadingOlder.value || messages.value.length === 0) return
+  const scroller = msgScroller.value
+  const prevHeight = scroller?.scrollHeight ?? 0
+  const prevTop = scroller?.scrollTop ?? 0
+  loadingOlder.value = true
+  try {
+    const oldest = messages.value[0]
+    const res = await api.listSessionMessages(props.channelId, session.id, {
+      limit: SESSION_MESSAGE_PAGE,
+      before: oldest?.createdAt,
+      beforeId: oldest?.id,
+    })
+    if (activeSessionId.value !== session.id) return
+    const rows = res.data?.items ?? []
+    hasMoreMessages.value = rows.length >= SESSION_MESSAGE_PAGE
+    if (rows.length === 0) olderExhausted.value = true
+    messages.value = mergeMessages(messages.value, rows)
+    await nextTick()
+    if (scroller) scroller.scrollTop = prevTop + (scroller.scrollHeight - prevHeight)
+  }
+  catch (err) {
+    message.error(apiErrorMessage(err))
+  }
+  finally {
+    loadingOlder.value = false
   }
 }
 
@@ -251,9 +325,11 @@ async function sendMessage(): Promise<void> {
       ? pendingSessionSend.value
       : { sessionId: session.id, text, clientMessageId: newClientMessageId() }
     pendingSessionSend.value = pending
-    await api.sendSessionMessage(props.channelId, session.id, { text, clientMessageId: pending.clientMessageId })
+    const res = await api.sendSessionMessage(props.channelId, session.id, { text, clientMessageId: pending.clientMessageId })
     pendingSessionSend.value = null
     composerText.value = ''
+    // 服务端是寻址事实源：@ 命中成员时提示真实投递目标（未命中 = lead clone）
+    if (res.data?.toAgentName) message.success(t('sessionManage.sentTo', { p0: res.data.toAgentName }))
     await Promise.all([loadMessages(session), loadContext(session)])
   }
   catch (err) {
@@ -269,6 +345,12 @@ async function selectSession(s: ChannelSessionSummaryDto): Promise<void> {
   brief.value = null
   briefBlock.value = null
   history.value = []
+  expandedMessageIds.value = new Set()
+  hasMoreMessages.value = false
+  olderExhausted.value = false
+  // 实时游标按会话重置：历史由 REST 首屏负责，ring 内的历史帧在 loadMessages 后扫一次
+  // （幂等 upsert，不会重复）。
+  seenLiveSeq = 0
   await Promise.all([loadMessages(s), loadContext(s)])
 }
 
@@ -315,6 +397,125 @@ async function refreshRuntime(): Promise<void> {
     if (isAuthError(err)) stopPoll()
   }
 }
+
+// ===== 实时增量:WS a2a.message → 会话消息流 =====
+type AepMessagePayload = {
+  messageId?: string
+  contextId?: string
+  taskId?: string
+  role?: string
+  parts?: Array<{ text?: string }>
+  metadata?: Record<string, unknown>
+}
+/** 帧是否属于当前会话（服务端盖章 session-id 优先；旧行按 clone 成员 from/to 兜底） */
+function frameInSession(payload: AepMessagePayload, cloneIds: Set<string>): boolean {
+  const meta = payload.metadata ?? {}
+  if (meta['x-aw-session-id'] === activeSessionId.value) return true
+  const from = typeof meta['x-aw-from-agent'] === 'string' ? meta['x-aw-from-agent'] as string : ''
+  const to = typeof meta['x-aw-target-agent'] === 'string' ? meta['x-aw-target-agent'] as string : ''
+  return (from.length > 0 && cloneIds.has(from)) || (to.length > 0 && cloneIds.has(to))
+}
+/** WS payload → 时间线行（state 由帧语义推断：回执/任务结果落库即终态） */
+function liveRow(payload: AepMessagePayload, envelope: AepEnvelope): ChannelMessageDto | null {
+  const id = payload.messageId
+  if (!id) return null
+  const meta = payload.metadata ?? {}
+  const fromAgentId = typeof meta['x-aw-from-agent'] === 'string' ? meta['x-aw-from-agent'] as string : null
+  const toAgentId = typeof meta['x-aw-target-agent'] === 'string' ? meta['x-aw-target-agent'] as string : null
+  return {
+    id,
+    channelId: envelope.channelId ?? props.channelId,
+    taskId: payload.taskId ?? (typeof meta['x-aw-task-id'] === 'string' ? meta['x-aw-task-id'] as string : null),
+    sessionId: typeof meta['x-aw-session-id'] === 'string' ? meta['x-aw-session-id'] as string : null,
+    fromAgentId,
+    toAgentId,
+    role: payload.role ?? (fromAgentId ? 'ROLE_AGENT' : 'ROLE_USER'),
+    parts: Array.isArray(payload.parts) ? payload.parts : [],
+    metadata: meta,
+    state: (fromAgentId && (meta['x-aw-relayed'] === 'true' || meta['x-aw-task-result'] === 'true')) ? 'consumed' : 'pending',
+    createdAt: envelope.at ?? new Date().toISOString(),
+  }
+}
+/**
+ * 只扫描 ring 的**新增尾巴**（按 seq 单调），避免每帧全量过滤 5000 条。
+ * 快照重建导致 seq 倒退时回到 0 重扫一次（按 id 幂等）。
+ */
+function ingestLiveMessages(): void {
+  const session = activeSession.value
+  if (!session) return
+  const ring = events.rings[props.channelId]
+  if (!ring) return
+  if (ring.lastSeq < seenLiveSeq) seenLiveSeq = 0
+  const cloneIds = new Set(sessionClones(session))
+  const added: ChannelMessageDto[] = []
+  for (let i = ring.items.length - 1; i >= 0; i--) {
+    const envelope = ring.items[i]!
+    if ((envelope.seq ?? 0) <= seenLiveSeq) break
+    if (envelope.type !== 'a2a.message') continue
+    const payload = envelope.payload as AepMessagePayload
+    if (!frameInSession(payload, cloneIds)) continue
+    const row = liveRow(payload, envelope)
+    if (!row) continue
+    // 回执/任务结果 ↔ 触发它的消息：同帧即可把人类消息收敛为"已消费"（无需等轮询）
+    const replyTo = typeof payload.metadata?.['x-aw-in-reply-to'] === 'string' ? payload.metadata['x-aw-in-reply-to'] as string : ''
+    if (replyTo) {
+      const source = messages.value.find(item => item.id === replyTo)
+      if (source && source.state !== 'consumed') source.state = 'consumed'
+    }
+    added.push(row)
+  }
+  seenLiveSeq = Math.max(seenLiveSeq, ring.lastSeq)
+  if (added.length === 0) return
+  const next = mergeMessages(messages.value, added)
+  if (messageSignature(next) !== messageSignature(messages.value)) messages.value = next
+}
+watch(() => events.lastSeq(props.channelId), () => {
+  if (activeSession.value?.status === 'active') ingestLiveMessages()
+})
+
+// ===== 成员实例抽屉（运行实例元数据 + 编辑/热重建） =====
+const memberDrawerOpen = ref(false)
+const activeMember = ref<SessionMemberTarget | null>(null)
+function memberTargetOf(cloneId: string): SessionMemberTarget | null {
+  const session = activeSession.value
+  const info = cloneInfo(cloneId)
+  if (!session || !info) return null
+  const baseEntry = Object.entries(session.memberMap ?? {}).find(([, clone]) => clone === cloneId)
+  const baseAgentId = baseEntry?.[0]
+  const state = cloneState(cloneId)
+  return {
+    agentId: cloneId,
+    name: info.name,
+    role: info.role ?? 'worker',
+    baseAgentId,
+    baseName: baseAgentId ? agentById.value[baseAgentId]?.name : undefined,
+    enabled: info.enabled,
+    state: state?.state,
+    queuedCount: state?.queuedCount,
+    completedCount: state?.completedCount,
+  }
+}
+/** 点击成员 chip / 消息里的成员名 → 打开成员抽屉（不再直接跳事件流抽屉） */
+function openMemberDrawer(cloneId: string): void {
+  const target = memberTargetOf(cloneId)
+  if (!target) {
+    // 成员行已被移除：如实回落为原事件流抽屉（不制造空抽屉）
+    emit('openAgent', cloneId)
+    return
+  }
+  activeMember.value = target
+  memberDrawerOpen.value = true
+}
+function onMemberRuntimeChanged(): void {
+  void refreshRuntime()
+  emit('sessions-changed')
+}
+// 队列/成员静态面回流时同步抽屉里的运行态（保持"看到的就是当前"）
+watch([queueByAgent, agentById], () => {
+  if (!memberDrawerOpen.value || !activeMember.value) return
+  const next = memberTargetOf(activeMember.value.agentId)
+  if (next) activeMember.value = next
+})
 
 // ===== 新建会话 =====
 const createOpen = ref(false)
@@ -414,18 +615,115 @@ async function submitArchive(s: ChannelSessionSummaryDto): Promise<void> {
 }
 
 // ===== 消息行渲染 =====
+/**
+ * 消息形态（时间线上"这一条到底是什么"）：
+ *  - human：人类发言（ROLE_USER + 无 from-agent）
+ *  - task-assign：任务派发（可能是人类直派，也可能是 lead 转派；from-agent 决定署名）
+ *  - task-result：任务结果（root 任务完成时平台落行，worker/lead → 人类）
+ *  - task-system：任务流转（子任务完成/取消等系统事件）
+ *  - agent-reply：Agent 回执（平台代投，in-reply-to 关联人类消息）
+ *  - agent：Agent ↔ Agent / Agent → 会话的消息
+ *  - system：平台系统提示
+ */
+type SessionMessageKind = 'human' | 'task-assign' | 'task-result' | 'task-system' | 'agent-reply' | 'agent' | 'system'
+type MessageMeta = Record<string, unknown>
+
+function msgMeta(m: ChannelMessageDto): MessageMeta {
+  return (m.metadata && typeof m.metadata === 'object') ? m.metadata as MessageMeta : {}
+}
+function metaString(m: ChannelMessageDto, key: string): string {
+  const value = msgMeta(m)[key]
+  return typeof value === 'string' ? value : ''
+}
+function messageTaskId(m: ChannelMessageDto): string {
+  return m.taskId ?? metaString(m, 'x-aw-task-id')
+}
+function kindOf(m: ChannelMessageDto): SessionMessageKind {
+  const meta = msgMeta(m)
+  if (meta['x-aw-task-result'] === 'true') return 'task-result'
+  const taskKind = meta['x-aw-task-kind']
+  if (taskKind === 'assign') return 'task-assign'
+  if (typeof taskKind === 'string' && taskKind) return 'task-system'
+  if (meta['x-aw-system']) return 'system'
+  if (m.fromAgentId) return (meta['x-aw-relayed'] === 'true' || meta['x-aw-in-reply-to']) ? 'agent-reply' : 'agent'
+  return 'human'
+}
+const KIND_LABEL_KEY: Record<SessionMessageKind, string> = {
+  'human': 'sessionManage.kindHuman',
+  'task-assign': 'sessionManage.kindTaskAssign',
+  'task-result': 'sessionManage.kindTaskResult',
+  'task-system': 'sessionManage.kindTaskSystem',
+  'agent-reply': 'sessionManage.kindAgentReply',
+  'agent': 'sessionManage.kindAgent',
+  'system': 'sessionManage.kindSystem',
+}
+function kindLabel(m: ChannelMessageDto): string {
+  return t(KIND_LABEL_KEY[kindOf(m)])
+}
+function kindClass(m: ChannelMessageDto): string {
+  return `k-${kindOf(m)}`
+}
 function msgText(m: ChannelMessageDto): string {
   const parts = Array.isArray(m.parts) ? m.parts : []
-  return parts.map(p => p?.text ?? '').join('').trim()
+  return parts.map(p => p?.text ?? '').filter(text => text.length > 0).join('\n').trim()
 }
 function agentName(id: string | null): string {
   if (!id) return t('sessionManage.fromHuman')
   return agentById.value[id]?.name ?? id.slice(0, 8)
 }
+/** 人类署名：owner:<userId> 是服务端盖章占位，展示为「人类」；否则用显示名 */
+function humanLabelOf(m: ChannelMessageDto): string {
+  const label = metaString(m, 'x-aw-from-label') || metaString(m, 'x-aw-to-label')
+  if (!label || label.startsWith('owner:') || label.startsWith('user:')) return t('sessionManage.fromHuman')
+  return label
+}
+function fromLabelOf(m: ChannelMessageDto): string {
+  const kind = kindOf(m)
+  if (kind === 'system' || kind === 'task-system') {
+    const from = msgMeta(m)['x-aw-from-agent']
+    return typeof from === 'string' && from ? agentName(from) : t('sessionManage.kindSystem')
+  }
+  if (m.fromAgentId) return agentName(m.fromAgentId)
+  // task-assign 且无 from-agent：人类直派（fromLabel 是真人名，不能显示成「系统」）
+  return humanLabelOf(m)
+}
+function toLabelOf(m: ChannelMessageDto): string {
+  const kind = kindOf(m)
+  if (kind === 'task-result' || kind === 'agent-reply') return t('sessionManage.fromHuman')
+  if (m.toAgentId) return agentName(m.toAgentId)
+  const target = metaString(m, 'x-aw-target-agent')
+  if (target) return agentName(target)
+  if (kind === 'human') return t('sessionManage.toSession')
+  return t('sessionManage.fromHuman')
+}
+function isTaskMessage(m: ChannelMessageDto): boolean {
+  const kind = kindOf(m)
+  return kind === 'task-assign' || kind === 'task-result' || kind === 'task-system'
+}
 function msgStateInfo(m: ChannelMessageDto): { label: string, cls: string } {
   if (m.state === 'pending') return { label: t('sessionManage.msgStatePending'), cls: 'is-warn' }
-  if (m.state === 'failed' || m.state === 'FAILED') return { label: t('sessionManage.msgStateFailed'), cls: 'is-danger' }
+  if (m.state === 'consuming') return { label: t('sessionManage.msgStateConsuming'), cls: 'is-info' }
+  if (m.state === 'failed' || m.state === 'FAILED' || m.state === 'dead') return { label: t('sessionManage.msgStateFailed'), cls: 'is-danger' }
+  if (m.state === 'delivered') return { label: t('sessionManage.msgStateDelivered'), cls: 'is-info' }
   return { label: t('sessionManage.msgStateConsumed'), cls: 'is-ok' }
+}
+const LONG_MESSAGE_CHARS = 700
+function msgCollapsed(m: ChannelMessageDto): boolean {
+  return !expandedMessageIds.value.has(m.id) && msgText(m).length > LONG_MESSAGE_CHARS
+}
+function visibleMsgText(m: ChannelMessageDto): string {
+  const text = msgText(m)
+  if (!msgCollapsed(m)) return text
+  return `${text.slice(0, LONG_MESSAGE_CHARS)}…`
+}
+function toggleMessage(id: string): void {
+  const next = new Set(expandedMessageIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedMessageIds.value = next
+}
+function requiresReply(m: ChannelMessageDto): boolean {
+  return metaString(m, 'x-aw-require-reply') === 'true'
 }
 const fmtTime = (iso: string): string => {
   const d = new Date(iso)
@@ -433,7 +731,6 @@ const fmtTime = (iso: string): string => {
 }
 
 // 消息流自动滚底(新消息到达时;用户上翻时不打扰)
-const msgScroller = ref<HTMLElement | null>(null)
 watch(messages, async () => {
   await nextTick()
   const el = msgScroller.value
@@ -687,8 +984,9 @@ defineExpose({
                   v-for="cid in sessionClones(activeSession)"
                   :key="cid"
                   class="sm-member"
-                  :title="`${cloneInfo(cid)?.name ?? cid} · ${t('agentInspectorDrawer.tabStream')}`"
-                  @click="emit('openAgent', cid)"
+                  :title="t('sessionManage.memberDrawer.openHint', { p0: cloneInfo(cid)?.name ?? cid })"
+                  :data-testid="`session-member-chip-${cid}`"
+                  @click="openMemberDrawer(cid)"
                 >
                   <span
                     class="sm-chip-dot"
@@ -714,17 +1012,31 @@ defineExpose({
                 class="sm-member-empty"
               >{{ t('sessionManage.noMembers') }}</span>
             </div>
-
-            <workshop-session-runtime-panel
-              :channel-id="channelId"
-              :session-id="activeSession.id"
-              @changed="emit('sessions-changed')"
-            />
           </div>
 
           <div class="sm-msgs-head">
             <span>{{ t('sessionManage.messages') }}</span>
             <span class="sm-msgs-count">{{ messages.length }}</span>
+            <span class="sm-head-spacer" />
+            <span
+              class="sm-live-dot"
+              :class="{ 'is-offline': !liveOpen }"
+              :title="liveOpen ? t('sessionManage.liveHint') : t('sessionManage.liveReconnecting')"
+            />
+            <span class="sm-live-text">{{ liveOpen ? t('sessionManage.live') : t('sessionManage.liveReconnecting') }}</span>
+            <button
+              type="button"
+              class="sm-refresh"
+              :disabled="messagesLoading"
+              :title="t('sessionManage.refresh')"
+              data-testid="session-messages-refresh"
+              @click="activeSession && loadMessages(activeSession)"
+            >
+              <span
+                class="i-tabler-refresh"
+                :class="{ spin: messagesLoading }"
+              />
+            </button>
           </div>
           <div
             ref="msgScroller"
@@ -746,27 +1058,79 @@ defineExpose({
               </p>
             </div>
             <template v-else>
-              <div
+              <button
+                v-if="hasMoreMessages"
+                type="button"
+                class="sm-load-older"
+                :disabled="loadingOlder"
+                data-testid="session-messages-load-older"
+                @click="loadOlderMessages"
+              >
+                <span
+                  :class="loadingOlder ? 'i-tabler-loader-2 spin' : 'i-tabler-chevrons-up'"
+                  aria-hidden="true"
+                />
+                <span>{{ loadingOlder ? t('sessionManage.loadingOlder') : t('sessionManage.loadOlder') }}</span>
+              </button>
+              <article
                 v-for="m in messages"
                 :key="m.id"
                 class="sm-msg"
-                :class="{ 'is-outbound': m.fromAgentId != null }"
+                :class="[kindClass(m), { 'is-outbound': m.fromAgentId != null }]"
+                :data-testid="`session-message-${m.id}`"
               >
-                <div class="sm-msg-meta">
-                  <span class="sm-msg-dir">{{ agentName(m.fromAgentId) }}</span>
+                <header class="sm-msg-meta">
+                  <span
+                    class="sm-msg-kind"
+                    :class="kindClass(m)"
+                  >{{ kindLabel(m) }}</span>
+                  <button
+                    v-if="m.fromAgentId && cloneInfo(m.fromAgentId)"
+                    type="button"
+                    class="sm-msg-dir sm-msg-agent"
+                    :title="t('sessionManage.memberDrawer.openHint', { p0: fromLabelOf(m) })"
+                    @click="openMemberDrawer(m.fromAgentId)"
+                  >
+                    {{ fromLabelOf(m) }}
+                  </button>
+                  <span
+                    v-else
+                    class="sm-msg-dir"
+                  >{{ fromLabelOf(m) }}</span>
                   <span class="i-tabler-arrow-right sm-msg-arrow" />
-                  <span class="sm-msg-dir">{{ agentName(m.toAgentId) }}</span>
+                  <span class="sm-msg-dir">{{ toLabelOf(m) }}</span>
+                  <span
+                    v-if="requiresReply(m)"
+                    class="sm-msg-tag"
+                  >{{ t('sessionManage.awaitReply') }}</span>
                   <span class="sm-head-spacer" />
+                  <button
+                    v-if="messageTaskId(m) && isTaskMessage(m)"
+                    type="button"
+                    class="sm-msg-task"
+                    :title="messageTaskId(m)"
+                    @click="emit('openTask', messageTaskId(m))"
+                  >
+                    {{ t('sessionManage.taskRef', { p0: messageTaskId(m).slice(0, 8) }) }}
+                  </button>
                   <span
                     class="sm-badge sm-msg-state"
                     :class="msgStateInfo(m).cls"
                   >{{ msgStateInfo(m).label }}</span>
                   <span class="sm-msg-time">{{ fmtTime(m.createdAt) }}</span>
-                </div>
+                </header>
                 <div class="sm-msg-text">
-                  {{ msgText(m) || '—' }}
+                  {{ visibleMsgText(m) || '—' }}
                 </div>
-              </div>
+                <button
+                  v-if="msgText(m).length > LONG_MESSAGE_CHARS"
+                  type="button"
+                  class="sm-msg-more"
+                  @click="toggleMessage(m.id)"
+                >
+                  {{ expandedMessageIds.has(m.id) ? t('sessionManage.collapseMessage') : t('sessionManage.expandMessage', { p0: msgText(m).length }) }}
+                </button>
+              </article>
             </template>
           </div>
           <div
@@ -903,6 +1267,16 @@ defineExpose({
         </div>
       </a-form-item>
     </a-modal>
+
+    <!-- 成员实例抽屉：运行实例元数据 + 编辑/热重建（点击成员 chip 或消息署名进入） -->
+    <workshop-session-member-drawer
+      v-model:open="memberDrawerOpen"
+      :channel-id="channelId"
+      :session-id="activeSession?.id ?? null"
+      :member="activeMember"
+      @open-agent="emit('openAgent', $event)"
+      @changed="onMemberRuntimeChanged"
+    />
   </div>
 </template>
 
@@ -1363,12 +1737,21 @@ defineExpose({
   max-width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--chat-line);
+  border-left-width: 3px;
   border-radius: var(--radius-chip, 8px);
   background: var(--chat-surface);
 }
 .sm-msg.is-outbound {
   background: var(--chat-surface-raised, var(--chat-surface));
 }
+/* 消息形态色条：人类/任务派发/任务结果/回执/系统 一眼可分 */
+.sm-msg.k-human { border-left-color: color-mix(in srgb, var(--chat-accent) 55%, transparent); }
+.sm-msg.k-task-assign { border-left-color: var(--tone-info-dot); }
+.sm-msg.k-task-result { border-left-color: var(--tone-success-dot); }
+.sm-msg.k-task-system { border-left-color: var(--tone-warning-dot); }
+.sm-msg.k-agent-reply { border-left-color: var(--tone-success-dot); }
+.sm-msg.k-agent { border-left-color: var(--chat-line-strong, var(--chat-line)); }
+.sm-msg.k-system { border-left-color: var(--ink-faint); }
 .sm-msg-meta {
   display: flex;
   align-items: center;
@@ -1376,12 +1759,121 @@ defineExpose({
   min-width: 0;
   margin-bottom: 4px;
 }
+.sm-msg-kind {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--chat-ink-soft);
+  background: color-mix(in srgb, var(--chat-ink) 6%, transparent);
+  border-radius: var(--radius-pill);
+}
+.sm-msg-kind.k-task-assign {
+  color: var(--chat-ink);
+  background: color-mix(in srgb, var(--tone-info-dot) 16%, transparent);
+}
+.sm-msg-kind.k-task-result,
+.sm-msg-kind.k-agent-reply {
+  color: var(--chat-ink);
+  background: color-mix(in srgb, var(--tone-success-dot) 16%, transparent);
+}
+.sm-msg-kind.k-task-system {
+  color: var(--chat-ink);
+  background: color-mix(in srgb, var(--tone-warning-dot) 18%, transparent);
+}
 .sm-msg-dir {
   overflow: hidden;
   font-size: var(--fs-micro);
   color: var(--chat-ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.sm-msg-agent {
+  padding: 0;
+  font: inherit;
+  color: var(--chat-ink);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted var(--chat-line-strong, var(--chat-line));
+}
+.sm-msg-agent:hover {
+  color: var(--chat-accent);
+}
+.sm-msg-tag {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--tone-warning-dot);
+  border: 1px solid color-mix(in srgb, var(--tone-warning-dot) 40%, transparent);
+  border-radius: var(--radius-pill);
+}
+.sm-msg-task {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--chat-ink-soft);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--chat-line);
+  border-radius: var(--radius-pill);
+}
+.sm-msg-task:hover {
+  color: var(--chat-ink);
+  border-color: var(--chat-line-strong, var(--chat-line));
+}
+.sm-msg-more {
+  margin-top: 4px;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--chat-accent);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.sm-msg-more:hover {
+  text-decoration: underline;
+}
+.sm-load-older {
+  align-self: center;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 4px 12px;
+  font-size: 11.5px;
+  color: var(--chat-ink-soft);
+  cursor: pointer;
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-line);
+  border-radius: var(--radius-pill);
+}
+.sm-load-older:hover:not(:disabled) {
+  background: var(--hover-tint);
+}
+.sm-live-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone-success-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-success-dot) 18%, transparent);
+}
+.sm-live-dot.is-offline {
+  background: var(--tone-warning-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-warning-dot) 18%, transparent);
+}
+.sm-live-text {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: var(--chat-ink-faint);
+}
+.sm-badge.is-info {
+  color: var(--chat-ink);
+  background: color-mix(in srgb, var(--tone-info-dot) 16%, transparent);
 }
 .sm-msg-arrow {
   flex: 0 0 auto;

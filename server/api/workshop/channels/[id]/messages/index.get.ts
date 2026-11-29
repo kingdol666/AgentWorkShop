@@ -2,13 +2,14 @@
  * GET /api/workshop/channels/:id/messages —— channel 消息历史(倒序,limit 默认 50)。
  * - channel 不存在 → 404 NOT_FOUND
  */
-import { z } from 'zod'
+import { z } from 'zod'
 import { resolveUser } from '../../../caller'
 import { getRouterParam, getQuery } from 'h3'
 import { zValidator } from '../../../../../utils/validate'
 import { defineApiHandler } from '../../../../../utils/response'
 import { AppError } from '../../../../../utils/errors'
-import { getWorkshopManager } from '../../../../../plugins/workshop'
+import { getWorkshopManager } from '../../../../../plugins/workshop'
+
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
 })
@@ -28,6 +29,9 @@ export default defineApiHandler(async (event) => {
       id: string
       channelId: string
       taskId: string | null
+      sessionId: string | null
+      actorUserId: string | null
+      clientMessageId: string | null
       fromAgentId: string | null
       toAgentId: string | null
       role: string
@@ -44,6 +48,11 @@ export default defineApiHandler(async (event) => {
     id: row.id,
     channelId: row.channelId,
     taskId: row.taskId,
+    // 会话归属/幂等键/人类 actor:与 /sessions/:sid/messages 同口径，调用方据此区分
+    // 人类消息、回执与任务结果，不必再解析 metadata。
+    sessionId: row.sessionId,
+    actorUserId: row.actorUserId,
+    clientMessageId: row.clientMessageId,
     fromAgentId: row.fromAgentId,
     toAgentId: row.toAgentId,
     role: row.role,

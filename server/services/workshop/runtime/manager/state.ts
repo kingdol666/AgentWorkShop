@@ -523,6 +523,12 @@ export abstract class ManagerState extends ManagerContracts {
    */
   protected abstract ensureChannelActive(channelId: string): void
 
+  /**
+   * 会话时间线：root 任务完成 → 落一条「任务结果」行。实现位于 ManagerA2A
+   * （消息域）；基类只声明，调用点在任务状态事件的统一钩子里。
+   */
+  protected abstract publishSessionTaskResult(channelId: string, taskId: string): { messageId: string } | null
+
   protected getTaskEngine(): TaskEngine {
     if (!this.taskEngine) {
       const factory = this.deps.taskEngineFactory ?? (r => new TaskEngineImpl(r, {
@@ -545,6 +551,17 @@ export abstract class ManagerState extends ManagerContracts {
               this.projectTaskChangeSink?.({ taskId: e.taskId, channelId: e.channelId, state: e.state })
             }
             catch { /* 项目回调失败不得影响任务状态机 */ }
+          }
+          // 会话时间线：root 任务完成 → 落一条「任务结果」行（worker → 人类）。
+          // 人类 @worker 下发任务时成果只存在 artifact，时间线此前完全看不到回复
+          // （2026-11-29 实测）。事件型行幂等、不经信箱、不触发任何回合。
+          if (e.state === 'COMPLETED') {
+            try {
+              this.publishSessionTaskResult(e.channelId, e.taskId)
+            }
+            catch (err) {
+              log.error('[session] 任务结果落时间线失败(不影响任务状态机):', err)
+            }
           }
           // 失败/取消终态的记忆沉淀兜底：worker 回合被中断（cancel/watchdog abort）时
           // processMessage 的沉淀面整体被跳过，任务树取消 / ROOT_TIMEOUT / 成员裁撤收口

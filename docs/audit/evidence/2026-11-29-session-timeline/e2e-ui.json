@@ -1,0 +1,43 @@
+{
+  "base": "http://127.0.0.1:3998",
+  "steps": [
+    {
+      "name": "ui.loaded",
+      "url": "http://127.0.0.1:3998/workshop/w/07efce4e-6ebd-4b45-ae0a-8d88d2865fde?view=chat&channel=9254c264-298b-4180-9e2a-3a0753b99c06&session=cs-ae7347e0"
+    },
+    {
+      "name": "ui.message-kinds",
+      "kinds": [
+        "人类",
+        "Agent 回执",
+        "任务派发",
+        "任务结果"
+      ]
+    },
+    {
+      "name": "ui.member-drawer",
+      "hasRuntimeCard": true
+    },
+    {
+      "name": "ui.runtime-edit-hot-reload",
+      "revisionBefore": 0,
+      "revisionAfter": 1,
+      "effectiveAt": "next_turn"
+    },
+    {
+      "name": "ui.runtime-rebuild-clicked"
+    },
+    {
+      "name": "ui.runtime-reset"
+    },
+    {
+      "name": "ui.realtime-message",
+      "messageId": "7e746d3d-04aa-4110-a344-ba03ee776e7f",
+      "latencyMs": 39
+    },
+    {
+      "name": "ui.realtime-reply",
+      "replyId": "3837e57c-40d9-4c34-96ad-9e01294e6e92"
+    }
+  ]
+}

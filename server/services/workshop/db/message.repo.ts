@@ -25,6 +25,12 @@ export interface MessageCreateInput {
   role: string
   parts: unknown[]
   metadata?: Record<string, unknown>
+  /**
+   * 行状态。缺省 pending = 投递队列行。
+   * 事件型时间线行（人类可见的回执 / 任务结果）用 'consumed'：它们不经过信箱、
+   * 落库即终态，若仍记 pending 会让时间线永远显示"待消费"（实测 2026-11-29）。
+   */
+  state?: 'pending' | 'consuming' | 'consumed' | 'dead'
 }
 
 export type MessageRepo = ReturnType<typeof createMessageRepo>
@@ -155,9 +161,18 @@ export function createMessageRepo(db: DatabaseSync) {
          AND json_extract(metadata_json, '$."x-aw-task-kind"') = 'assign' ELSE 0 END
      LIMIT 1`,
   )
+  /** 任务结果时间线行(每个 root 任务最多一行;重复 transition 不重复落行) */
+  const findByTaskResultStmt = db.prepare(
+    `SELECT ${COLS} FROM messages
+     WHERE channel_id = ? AND task_id = ? AND role = 'ROLE_AGENT'
+       AND json_valid(metadata_json) AND json_type(metadata_json) = 'object'
+       AND json_extract(metadata_json, '$."x-aw-task-result"') = 'true'
+     LIMIT 1`,
+  )
 
   function buildRow(input: MessageCreateInput): MessageRow {
     const now = new Date().toISOString()
+    const state = input.state ?? 'pending'
     return {
       id: input.id ?? randomUUID(),
       channelId: input.channelId,
@@ -171,10 +186,10 @@ export function createMessageRepo(db: DatabaseSync) {
       role: input.role,
       partsJson: JSON.stringify(input.parts),
       metadataJson: JSON.stringify(input.metadata ?? {}),
-      state: 'pending',
+      state,
       attempts: 0,
       createdAt: now,
-      consumedAt: null,
+      consumedAt: state === 'consumed' ? now : null,
     }
   }
 
@@ -324,6 +339,51 @@ export function createMessageRepo(db: DatabaseSync) {
     /** 按 channel 倒序列出最近消息 */
     listRecentByChannel(channelId: string, limit: number): MessageRow[] {
       return selectRecent.all(channelId, limit) as unknown as MessageRow[]
+    },
+
+    /**
+     * 会话时间线（DESC + rowid 取最近 N 条；调用方反转成正序）。
+     *
+     * 归属判定三选一，全部参数绑定：
+     *  - session_id = ?（平台列；人类消息 / assign / 回执 / 任务结果都盖这个戳）
+     *  - from_agent_id / to_agent_id ∈ 本会话 clone 集合（旧行可能缺 session_id 列，
+     *    但成员关系仍能还原归属）
+     *
+     * 翻页游标用 (createdAt, id) → julianday + rowid 精确定位：
+     * createdAt 文本在历史库里可能混有时区偏移（+08:00）与 Z 两种形态，字符串比较会
+     * 把跨格式的行排错；julianday() 归一化为 UTC 数值，再以 rowid 决胜同一毫秒。
+     */
+    listBySession(
+      channelId: string,
+      sessionId: string,
+      cloneIds: string[],
+      limit: number,
+      before?: { createdAt: string, id: string },
+    ): MessageRow[] {
+      const ids = [...new Set(cloneIds.filter(id => typeof id === 'string' && id.length > 0))]
+      const placeholders = ids.map(() => '?').join(', ')
+      const scope = ids.length
+        ? `(session_id = ? OR from_agent_id IN (${placeholders}) OR to_agent_id IN (${placeholders}))`
+        : 'session_id = ?'
+      const params: Array<string | number | null> = [channelId, sessionId, ...ids, ...ids]
+      let cursor = ''
+      if (before?.createdAt && before.id) {
+        cursor = ` AND (julianday(created_at) < julianday(?)
+          OR (julianday(created_at) = julianday(?) AND rowid < COALESCE((SELECT rowid FROM messages WHERE id = ?), 0)))`
+        params.push(before.createdAt, before.createdAt, before.id)
+      }
+      const stmt = db.prepare(
+        `SELECT ${COLS} FROM messages
+         WHERE channel_id = ? AND ${scope}${cursor}
+         ORDER BY julianday(created_at) DESC, rowid DESC
+         LIMIT ?`,
+      )
+      return stmt.all(...params, limit) as unknown as MessageRow[]
+    },
+
+    /** 读该任务的"任务结果"时间线行（幂等判据；不存在返回 undefined） */
+    findTaskResultMessage(channelId: string, taskId: string): MessageRow | undefined {
+      return (findByTaskResultStmt.get(channelId, taskId) as MessageRow | undefined) ?? undefined
     },
 
     /** 启动恢复:全部未消费消息的目标 agent(供 restore 唤醒,重投的 assign 才能被消费) */
