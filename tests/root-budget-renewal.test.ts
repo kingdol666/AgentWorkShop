@@ -130,10 +130,14 @@ test('审批落定入口给根预算宽限；收尸定时器独立接线', () =>
   assert.match(manager, /grantRootBudgetGrace\(/)
   const wiring = readFileSync(new URL('../server/services/workshop/runtime/manager/runtime-wiring.ts', import.meta.url), 'utf8')
   assert.match(wiring, /reapExpiredRoots/)
-  assert.match(wiring, /task\.orphan_write/)
+  assert.match(wiring, /recordOrphanWriteAudit/)
   assert.match(wiring, /rootBudgetRenewal/)
+  const orphan = readFileSync(new URL('../server/services/workshop/runtime/manager/orphan-write-audit.ts', import.meta.url), 'utf8')
+  assert.match(orphan, /task\.orphan_write/)
   const tick = readFileSync(new URL('../server/services/workshop/runtime/scheduler-loop/tick.ts', import.meta.url), 'utf8')
   assert.match(tick, /rootBudgetRenewal/)
+  // tick 的两处 timeoutTree 也要发孤儿写对账(2026-11-30 评审:此前只有 reaper 发)
+  assert.match(tick, /recordOrphanWriteAudit/)
   // 入场刷新不得再用全局 root_timeout 覆盖 per-task budget_minutes
   for (const file of [
     '../server/services/workshop/runtime/agent-runtime/message.ts',

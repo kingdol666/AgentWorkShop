@@ -113,6 +113,15 @@ export async function defaultDispatch(ctx: HitlNativeDispatchContext): Promise<u
       ctx.user.name ?? '',
       normalized.choice,
     )
+    // 批准后的根预算宽限(2026-11-30 评审):与 agent-tools/decide 同口径 ——
+    // 统一 HITL 收件箱入口此前拿不到宽限,批完即撞过期闸门。
+    if (normalized.approved) {
+      try {
+        const approvalTaskId = getToolApprovals().taskIdOf(ctx.id)
+        if (approvalTaskId) manager?.grantRootBudgetGrace?.(approvalTaskId)
+      }
+      catch { /* 宽限失败不影响已生效的审批 */ }
+    }
     return { via: 'tool-approvals', approval }
   }
   if (!manager) throw new AppError(409, 'NOT_RESPONDABLE', 'Workshop 运行时未装配,无法应答该 harness 请求')
