@@ -84,6 +84,29 @@ export function assertRootBudgetActive(
   throw new RootBudgetExhaustedError(root.id, root.deadlineAt, reason)
 }
 
+/**
+ * 入场刷新用的根预算：优先保留创建时声明的预算（deadline - createdAt）。
+ *
+ * 2026-11-29 实机抓到：直接派给 worker 的 1min 预算根，入场时被 message.ts 按
+ * 全局 root_timeout_ms 重置为 60min，`budget_minutes` 形同虚设。所有 root
+ * （不只 project）只要有 deadline，就按创建时 delta 续；缺 deadline 才回落默认。
+ */
+export function rootEntryBudgetMs(
+  task: Pick<WorkspaceTask, 'deadlineAt' | 'createdAt'>,
+  fallbackMs: number,
+  maxBudgetMs = ROOT_BUDGET_MAX_MS,
+): number {
+  const deadline = Date.parse(task.deadlineAt ?? '')
+  const created = Date.parse(task.createdAt ?? '')
+  if (Number.isFinite(deadline) && Number.isFinite(created)) {
+    const declared = deadline - created
+    if (Number.isFinite(declared) && declared >= 60_000) {
+      return Math.max(60_000, Math.min(declared, maxBudgetMs))
+    }
+  }
+  return Math.max(10_000, fallbackMs)
+}
+
 export interface RootBudgetRenewal {
   deadlineAt: string
   reason: 'approval' | 'progress'

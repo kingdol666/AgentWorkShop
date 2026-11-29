@@ -11,7 +11,7 @@ import { log, partsToText } from './helpers'
 import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
-import { assertRootBudgetActive } from '../task-engine/root-budget'
+import { assertRootBudgetActive, rootEntryBudgetMs } from '../task-engine/root-budget'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
 import type { ExecutionScope } from '../../agents/execution-scope'
@@ -109,9 +109,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             const { workshopSettings } = await import('../../settings')
             // 项目 root 用创建时的显式预算（deadline-createdAt），队列等待不倒扣；
             // 普通 root 沿用 root_timeout_ms。
-            const budgetMs = task.source === 'project' && task.deadlineAt
-              ? Math.max(10_000, new Date(task.deadlineAt).getTime() - new Date(task.createdAt).getTime())
-              : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
+            const budgetMs = rootEntryBudgetMs(
+              task,
+              Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS)),
+            )
             engine.refreshDeadline?.(taskId, new Date(Date.now() + budgetMs).toISOString())
           }
         }

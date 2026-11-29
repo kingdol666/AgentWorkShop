@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import type { WorkspaceTask } from '../server/services/workshop/types/task'
 import {
   rootBudgetRenewal,
+  rootEntryBudgetMs,
   ROOT_APPROVAL_GRACE_MS,
   ROOT_PROGRESS_RENEW_MS,
   ROOT_PROGRESS_STALE_MS,
@@ -61,6 +62,16 @@ test('同频道其他根的更新不续命（只认同树进度）', () => {
   assert.equal(rootBudgetRenewal({ root, tasks: [root, otherRoot, otherChild], now }), null)
 })
 
+test('入场刷新保留 per-task 预算（1min 不会被全局 60min 覆盖）', () => {
+  const created = iso(now)
+  const task = { createdAt: created, deadlineAt: iso(now + 60_000) }
+  assert.equal(rootEntryBudgetMs(task, 3_600_000), 60_000)
+  assert.equal(rootEntryBudgetMs({ createdAt: created, deadlineAt: undefined }, 3_600_000), 3_600_000)
+  assert.equal(rootEntryBudgetMs({ createdAt: created, deadlineAt: iso(now + 99 * 3_600_000) }, 3_600_000), ROOT_BUDGET_MAX_MS)
+  // 无 deadline 的历史根回落默认；非法 deadline 同理
+  assert.equal(rootEntryBudgetMs({ createdAt: created, deadlineAt: 'bad' }, 3_600_000), 3_600_000)
+})
+
 test('待批审批 → 审批宽限（即使没有进度）', () => {
   const root = task('root', { deadlineAt: iso(now - 1_000) })
   const renewal = rootBudgetRenewal({ root, tasks: [root], now, hasPendingApproval: true })
@@ -101,6 +112,15 @@ test('审批落定入口给根预算宽限；收尸定时器独立接线', () =>
   assert.match(wiring, /rootBudgetRenewal/)
   const tick = readFileSync(new URL('../server/services/workshop/runtime/scheduler-loop/tick.ts', import.meta.url), 'utf8')
   assert.match(tick, /rootBudgetRenewal/)
+  // 入场刷新不得再用全局 root_timeout 覆盖 per-task budget_minutes
+  for (const file of [
+    '../server/services/workshop/runtime/agent-runtime/message.ts',
+    '../server/services/workshop/runtime/scheduler-loop/execute.ts',
+    '../server/services/workshop/runtime/manager/runtime-wiring.ts',
+  ]) {
+    const src = readFileSync(new URL(file, import.meta.url), 'utf8')
+    assert.match(src, /rootEntryBudgetMs/, `${file} 未使用 per-task 入场预算`)
+  }
 })
 
 test('孤儿写对账只读账本且按 task_id 查最近写尝试', () => {
