@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "main.mjs",
+  "main": "boot.mjs",
   "description": "AgentWorkShop desktop shell for Windows",
   "author": "AgentWorkShop",
   "license": "Apache-2.0",

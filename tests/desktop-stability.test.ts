@@ -67,12 +67,13 @@ test('恢复退避与重建阈值', () => {
   assert.equal(shouldRebuildAfterFailures(3), true)
 })
 
-test('健康探针：3 次失败先进 degraded，60s 后仍失败才重启', () => {
+test('健康探针：3 次失败进入 degraded，从进入 degraded 起算 60s 后仍失败才重启', () => {
   const t0 = 1_700_000_000_000
-  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 2, firstFailureAt: t0, now: t0 + 120_000 }), false)
-  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 3, firstFailureAt: t0, now: t0 + 30_000 }), false)
-  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 3, firstFailureAt: t0, now: t0 + 60_000 }), true)
-  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 0, firstFailureAt: 0, now: t0 }), false)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 2, degradedAt: t0, now: t0 + 120_000 }), false)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 3, degradedAt: 0, now: t0 + 120_000 }), false)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 3, degradedAt: t0, now: t0 + 59_999 }), false)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 4, degradedAt: t0, now: t0 + 60_000 }), true)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 0, degradedAt: 0, now: t0 }), false)
 })
 
 test('桌面接线：sidecar 用稳定端口，main 注册失败/崩溃/无响应恢复', () => {
