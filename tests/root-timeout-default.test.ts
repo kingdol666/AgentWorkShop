@@ -42,6 +42,6 @@ test('7 处 root_timeout 兜底统一为 DEFAULT_ROOT_TIMEOUT_MS（P3-13 剩余�
 
 test('per-task budget_minutes 仍可覆盖默认值（PR1 契约不回退）', () => {
   const manager = readFileSync(new URL('../server/services/workshop/runtime/manager/tasks.ts', import.meta.url), 'utf8')
-  assert.match(manager, /declaredMinutes/)
+  assert.match(manager, /declaredRootBudgetMs/)
   assert.match(manager, /budgetMinutes/)
 })

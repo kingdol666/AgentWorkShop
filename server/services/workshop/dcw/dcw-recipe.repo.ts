@@ -409,7 +409,9 @@ class DcwRecipeRepo {
       actorName: h.actorName,
       description: h.description,
       params: h.params,
+      // 非账本行=旧口径,标 legacy;补录行 ledger 与 legacy 同时为 true(归因是重建的)
       ...(h.ledger ? { ledger: true } : { legacy: true }),
+      ...(h.legacy ? { legacy: true } : {}),
     }))
     const last = rows[rows.length - 1]
     if (last && last.version === (r.version ?? 1) && last.ledger) {

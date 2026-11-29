@@ -108,6 +108,18 @@ export function rootEntryBudgetMs(
   return Math.max(10_000, fallbackMs)
 }
 
+/**
+ * 创建期声明的根预算(ms)：budget_minutes > 0 才有效,统一封顶 ROOT_BUDGET_MAX_MS。
+ * 返回 null = 未声明(调用方按 mode 语义决定给不给 deadline/用全局默认)。
+ *
+ * 2026-11-30 评审:mode 根(goal/loop/pipeline)此前创建时无条件不给 deadline,
+ * 界面 composer 永远带 mode → budget_minutes 算完即丢,输入形同虚设。
+ */
+export function declaredRootBudgetMs(budgetMinutes: unknown, maxBudgetMs = ROOT_BUDGET_MAX_MS): number | null {
+  if (typeof budgetMinutes !== 'number' || !Number.isFinite(budgetMinutes) || budgetMinutes <= 0) return null
+  return Math.max(10_000, Math.min(budgetMinutes * 60_000, maxBudgetMs))
+}
+
 export interface RootBudgetRenewal {
   deadlineAt: string
   reason: 'approval' | 'progress'

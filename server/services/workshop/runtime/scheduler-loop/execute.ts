@@ -71,7 +71,7 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
           log.warn(`[SchedulerLoop:${this.lead.agentId}] dispatch 目标成员已不存在/禁用,跳过: ${decision.assigneeId}`)
           break
         }
-        const parent = this.lead.taskEngine.get(decision.parentTaskId)
+        let parent = this.lead.taskEngine.get(decision.parentTaskId)
         // FIFO root admission: a stale Lead decision for a queued root is ignored
         // silently. Do not turn a normal queue handoff into an execution error.
         // §11 root_queue_enabled=false 时退回多根并发(不做队列准入)。
@@ -80,6 +80,21 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
         if (activeRoot && root?.rootQueueSeq != null && root.id !== activeRoot.id) break
         // 快照后的陈旧派发决策不得重新打开已收口/超时的父任务。
         if (!parent || TERMINAL_TASK_STATES[parent.state] || parent.closeReason === 'ROOT_TIMEOUT') break
+        // 排队根入场预算先于租约闸门(2026-11-30 评审):从未入场的 SUBMITTED 根在 FIFO
+        // 等待中耗尽创建 deadline 后,闸门先行会让它永远"跳过派发",且独立收尸也跳过
+        // SUBMITTED —— 死锁。按 rootEntryBudgetMs 重新武装后再过闸门。
+        if (!parent.parentId && parent.state === 'SUBMITTED' && parent.deadlineAt) {
+          const engineRef = this.lead.taskEngine as { refreshDeadline?: (id: string, iso: string) => unknown, get?: (id: string) => unknown }
+          const entryMs = rootEntryBudgetMs(
+            parent,
+            Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS)),
+          )
+          try {
+            engineRef.refreshDeadline?.(parent.id, new Date(Date.now() + entryMs).toISOString())
+            parent = (engineRef.get?.(parent.id) as typeof parent) ?? parent
+          }
+          catch { /* 任务恰好终态:下一轮自然收敛 */ }
+        }
         // 预算租约:过期根不得再派发新子任务(异步收尸可能晚到;2026-11-29 实测)
         try {
           assertRootBudgetActive(id => this.lead.taskEngine.get(id), parent.id)

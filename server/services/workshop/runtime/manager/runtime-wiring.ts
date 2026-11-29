@@ -31,7 +31,8 @@ import { channelModeForAgent } from '../../channel-mode'
 import { fenceToMetadata } from '../task-engine/lease'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
 import { resolveRootTask, rootBudgetRenewal, rootEntryBudgetMs } from '../task-engine/root-budget'
-import { audit } from '../../ops/ops'
+import { isOrdinaryRoot } from '../task-engine/policy'
+import { recordOrphanWriteAudit } from './orphan-write-audit'
 import { AppError } from '../../../../utils/errors'
 import { prefabPromptText } from '../../agent-prefabs/prompt'
 import { prefabBlockedReason, resolveRuntimeForAgent } from '../../agent-prefabs/runtime'
@@ -840,6 +841,9 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       const candidates = roots.filter((row) => {
         if (TERMINAL_TASK_STATES[row.state as TaskState]) return false
         if (row.state === 'SUBMITTED' || !row.deadlineAt) return false
+        // mode 根(goal/loop/pipeline)由 scheduler tick 豁免过期收口,独立收尸同口径
+        // (2026-11-30 评审:reaper 缺此过滤会处决 mode 根,tick 反而放行)。
+        if (!isOrdinaryRoot(row as unknown as Parameters<typeof isOrdinaryRoot>[0])) return false
         const deadline = Date.parse(row.deadlineAt)
         return Number.isFinite(deadline) && deadline <= now
       })
@@ -891,38 +895,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
 
   /** 超时树的最近写锚 → orphan_write 审计事件（页面提示；只读账本，不重发）。 */
   protected recordOrphanWrites(root: WorkspaceTask, closed: WorkspaceTask[]): void {
-    const taskIds = [root.id, ...closed.map(t => t.id)]
-    const deadline = Date.parse(root.deadlineAt ?? '')
-    const since = new Date((Number.isFinite(deadline) ? deadline : Date.now()) - 5 * 60_000).toISOString()
-    void (async () => {
-      try {
-        const { getAmlRuntime } = await import('../../aml/runtime')
-        const { recentWriteAttemptsForTasks } = await import('../../dcw/write-attempt-ledger')
-        const db = getAmlRuntime()?.db
-        if (!db) return
-        const attempts = recentWriteAttemptsForTasks(db, taskIds, since)
-        if (attempts.length === 0) return
-        const latest = attempts[0]
-        audit({
-          actor: 'system',
-          actorName: 'root-reaper',
-          actorKind: 'system',
-          action: 'task.orphan_write',
-          kind: 'write',
-          level: 'warn',
-          targetKind: 'workspace-task',
-          targetId: root.id,
-          lineId: latest?.lineId ?? '',
-          summary: `超时树 ${root.id.slice(0, 8)} 发现 ${attempts.length} 条写尝试（最近 ${latest?.nodeId ?? '-'} ${latest?.state ?? '-'} @ ${latest?.createdAt ?? '-'}），请人工核对设备状态`,
-          detail: {
-            rootId: root.id,
-            taskIds,
-            attempts: attempts.slice(0, 10).map(a => ({ id: a.id, nodeId: a.nodeId, state: a.state, at: a.createdAt })),
-          },
-        })
-      }
-      catch { /* 对账失败不阻断收尸 */ }
-    })()
+    recordOrphanWriteAudit(root, closed)
   }
 
   /**

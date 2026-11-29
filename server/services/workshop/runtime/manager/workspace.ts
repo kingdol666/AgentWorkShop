@@ -10,6 +10,7 @@ import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
+import { declaredRootBudgetMs } from '../task-engine/root-budget'
 import { activeSessionIdOfMember } from '../../agents/session-clone'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 
@@ -133,13 +134,14 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
     }
     // 预算:lead 可显式声明 budgetMinutes —— 长工业链路(如 8 步巡检)在 15min 默认预算下
     // 会被预算处决(实测 2026-10-06);未声明沿用 root_timeout_ms。上限 6h 防滥用。
-    const declaredMinutes = Number(input.budgetMinutes)
-    const budgetMs = Number.isFinite(declaredMinutes) && declaredMinutes > 0
-      ? Math.min(declaredMinutes * 60_000, 6 * 3_600_000)
-      : Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
-    const deadlineAt = /^\[mode:(goal|loop|pipeline)\]/.test(input.description ?? '')
-      ? undefined
-      : new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()
+    // 2026-11-30 评审:mode 根([mode:*] 描述)此前无条件不给 deadline → 显式声明的
+    // 预算被丢弃;改为「声明了预算就给 deadline」,未声明保持原语义。
+    const budgetMs = declaredRootBudgetMs(input.budgetMinutes)
+      ?? Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
+    const isModeDescription = /^\[mode:(goal|loop|pipeline)\]/.test(input.description ?? '')
+    const deadlineAt = !isModeDescription || input.budgetMinutes != null
+      ? new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()
+      : undefined
 
     // sourceChatMessageId 是 canonical root identity。createOrGetRoot 在 repo 层以
     // partial unique index 做最终并发闸门；即使 Lead 改标题或重复 submit，仍返回原 root。

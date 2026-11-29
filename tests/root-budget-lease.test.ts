@@ -104,5 +104,5 @@ test('运行时接线：message/supervise/execute/manager 都调用了预算闸�
   const route = readFileSync(new URL('../server/api/workshop/channels/[id]/tasks/index.post.ts', import.meta.url), 'utf8')
   assert.match(route, /budgetMinutes: body\.budget_minutes/)
   const manager = readFileSync(new URL('../server/services/workshop/runtime/manager/tasks.ts', import.meta.url), 'utf8')
-  assert.match(manager, /declaredMinutes/)
+  assert.match(manager, /declaredRootBudgetMs/)
 })

@@ -49,6 +49,10 @@ function pickNumber(payload: unknown, path: string): number | null {
       target = (target as Record<string, unknown>)[key]
     }
   }
+  // null/''/false/[] 会被 Number() 变成 0 —— 目标值为 0 时会造成假 readback-verified
+  // (2026-11-30 评审)。只接受有限数字与非空数字串。
+  if (target == null || typeof target === 'boolean' || Array.isArray(target)) return null
+  if (typeof target === 'string' && target.trim() === '') return null
   const n = Number(target)
   return Number.isFinite(n) ? n : null
 }

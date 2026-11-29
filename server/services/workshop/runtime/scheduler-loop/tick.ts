@@ -6,7 +6,8 @@ import { SchedulerLoopState } from './state'
 import type { SupervisionSnapshot } from '../../agents/agent-interface'
 import { IDLE_TICK_CAP_MS, LEAD_DECISION_RETRY_MS, log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
-import { rootBudgetRenewal } from '../task-engine/root-budget'
+import { rootBudgetRenewal, rootEntryBudgetMs, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
+import { recordOrphanWriteAudit } from '../manager/orphan-write-audit'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { findModeTask } from '../execution-mode'
 import { isOrdinaryRoot } from '../task-engine/policy'
@@ -118,10 +119,18 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
       // 留下悬空审批单(人类随后批准,决议落在已死树上,审批面无任务可归)。
       // 改为逐根分流:可顺延的刷新预算(消耗一次顺延),已达上限的照常收口 ——
       // 与"人类思考期不应处决受审批保护的树"语义逐根对齐。
-      const budget = new Date(Date.now() + (Number(workshopSettings().root_timeout_ms) || DEFAULT_ROOT_TIMEOUT_MS)).toISOString()
+      // 2026-11-30 评审:顺延此前用全局默认且不封顶 —— 改为按创建预算(rootEntryBudgetMs)
+      // 并受 createdAt+6h 硬上限约束。
       const deferredIds = new Set(deferrable.map(r => r.id))
       for (const root of deferrable) {
         this.hitlDeferrals.set(root.id, (this.hitlDeferrals.get(root.id) ?? 0) + 1)
+        const entryBudget = rootEntryBudgetMs(
+          root,
+          Math.max(10_000, Number(workshopSettings().root_timeout_ms) || DEFAULT_ROOT_TIMEOUT_MS),
+        )
+        const createdMs = Date.parse(root.createdAt ?? '')
+        const capMs = Number.isFinite(createdMs) ? createdMs + ROOT_BUDGET_MAX_MS : Number.POSITIVE_INFINITY
+        const budget = new Date(Math.min(Date.now() + entryBudget, capMs)).toISOString()
         if (!this.hitlDeferred.has(root.id)) {
           this.hitlDeferred.add(root.id)
           log.warn(`[SchedulerLoop:${this.lead.agentId}] 根任务 ${root.id.slice(0, 8)} 预算耗尽,但本频道有 HITL 待批 —— 执行预算顺延至 ${budget}(第 ${this.hitlDeferrals.get(root.id)}/${MAX_HITL_DEFERRALS} 次)`)
@@ -139,6 +148,7 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
         for (const task of closed) {
           this.channelRuntime.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
         }
+        recordOrphanWriteAudit(root, closed)
         // 已收口的根清掉顺延记账(与下方全清语义一致,只是范围收窄到本轮处决的根)
         this.hitlDeferrals.delete(root.id)
         this.hitlDeferred.delete(root.id)
@@ -164,6 +174,7 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
       for (const task of closed) {
         this.channelRuntime.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
       }
+      recordOrphanWriteAudit(root, closed)
     }
     this.lead.refreshStatus()
     return true
