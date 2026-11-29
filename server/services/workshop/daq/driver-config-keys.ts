@@ -35,13 +35,18 @@ const COMMON_KEYS = [
   'imageMaxBytes',
   'width',
   'height',
+  // 图像载荷格式(mqtt 图像模板的目录默认值 imageFormat='json';payloadFormat/mime 为
+  // mqtt-decode 的兼容别名 —— 2026-11-30 评审:漏掉会让界面建 MQTT 节点必 400)
+  'imageFormat',
+  'payloadFormat',
+  'mime',
 ] as const
 
 const MODBUS_KEYS = ['host', 'port', 'unitId', 'register', 'registerType', 'dataType', 'byteOrder', 'scale'] as const
 const MQTT_KEYS = ['host', 'port', 'topic', 'qos', 'username', 'password', 'secure', 'tls', 'caFile', 'rejectUnauthorized'] as const
 const OPCUA_KEYS = ['endpoint', 'nodeId', 'username', 'password', 'securityMode', 'certificateFile', 'privateKeyFile'] as const
 const HTTP_KEYS = ['url', 'method', 'headersJSON', 'bodyTemplate', 'timeoutMs', 'allowPrivateHost', 'authType', 'authHeaderName', 'secretRef'] as const
-const MOCK_KEYS = ['key'] as const
+const MOCK_KEYS = ['key', 'base', 'amp', 'min', 'max'] as const
 
 const DRIVER_KEYS: Record<string, readonly string[]> = {
   'modbus-tcp': [...COMMON_KEYS, ...MODBUS_KEYS],

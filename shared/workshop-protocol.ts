@@ -430,6 +430,8 @@ export interface AepOpsLog {
   /** 显式域标识:line(产线日志)/ system(全局审计) */
   scope?: 'line' | 'system'
   level?: 'info' | 'warn' | 'error'
+  /** 写控 ACK 分级(readback-verified/echo-ack/transport-ack/unverified;仅 dcw.write.* 携带) */
+  ack?: string
 }
 
 /** AEP 下行信封 */

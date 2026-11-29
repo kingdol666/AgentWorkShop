@@ -61,7 +61,6 @@ function ingestFrame(p: AepOpsLog): OpsLogRow {
     action: p.action,
     targetKind: p.targetKind,
     targetId: p.targetId,
-    detailJson: '',
     at: p.at,
     lineId: p.lineId,
     productId: p.productId,
@@ -70,6 +69,8 @@ function ingestFrame(p: AepOpsLog): OpsLogRow {
     summary: p.summary,
     scope: p.scope ?? (p.lineId ? 'line' : 'system'),
     level: p.level,
+    // ACK 分级随帧到达:实时行也能直接渲染徽标(此前 detailJson 为空,要刷新才出现)
+    detailJson: p.ack ? JSON.stringify({ ack: p.ack }) : '',
   }
 }
 

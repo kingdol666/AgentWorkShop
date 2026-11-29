@@ -52,6 +52,8 @@ export interface OpsLogFrame {
   scope: 'line' | 'system'
   /** 严重级(2026-10-08 ACK 鉴定):error 红 / warn 黄 / info 缺省 */
   level?: 'info' | 'warn' | 'error'
+  /** 写控 ACK 分级(随帧下发;2026-11-30 评审:实时行此前无 detail,徽标要刷新才出现) */
+  ack?: string
 }
 
 /**
@@ -86,6 +88,9 @@ export function recordOps(entry: Parameters<ReturnType<typeof createAuditRepo>['
       recipeId: normalized.recipeId ?? '',
       scope,
       ...(normalized.level && normalized.level !== 'info' ? { level: normalized.level } : {}),
+      ...((normalized.detail as { ack?: unknown } | undefined)?.ack
+        ? { ack: String((normalized.detail as { ack?: unknown }).ack) }
+        : {}),
     } satisfies OpsLogFrame)
   }
   catch {

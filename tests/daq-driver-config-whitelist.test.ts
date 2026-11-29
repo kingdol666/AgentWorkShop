@@ -13,6 +13,7 @@ import {
   driverConfigKeyError,
   unknownDriverConfigKeys,
 } from '../server/services/workshop/daq/driver-config-keys'
+import { DAQ_DRIVERS } from '../shared/daq-protocol'
 
 test('modbus：host/port/unitId/register 合法，拼写错误被识别', () => {
   assert.deepEqual(unknownDriverConfigKeys('modbus-tcp', { host: '10.0.0.1', port: 502, unitId: 1, register: 100 }), [])
@@ -52,4 +53,20 @@ test('CRUD 接线：创建与 PATCH 都校验', () => {
   const src = readFileSync(new URL('../server/services/workshop/daq/daq-controller/crud.ts', import.meta.url), 'utf8')
   assert.match(src, /unknownDriverConfigKeys\(node\.driver, input\.driverConfig\)/)
   assert.match(src, /unknownDriverConfigKeys\(\s*patch\.driver \?\? node\.driver,\s*patch\.driverConfig,\s*Object\.keys\(node\.driverConfig\)/)
+})
+
+test('白名单与驱动目录对齐（2026-11-30 评审：imageFormat 曾漏 → 界面建 MQTT 节点必 400）', () => {
+  // 平台内置驱动目录里声明的每个 configField 键,都必须在白名单内 ——
+  // 界面向导会把 schema 默认值全部塞进 driverConfig,漏一个键创建即 400。
+  for (const driver of DAQ_DRIVERS) {
+    const allowed = allowedDriverConfigKeys(driver.kind)
+    if (!allowed) continue // 插件/未知驱动不做白名单
+    const declared = (driver.configFields ?? []).map(f => f.key)
+    const missing = declared.filter(k => !allowed.includes(k))
+    assert.deepEqual(missing, [], `驱动 ${driver.kind} 目录键未入白名单: ${missing.join(', ')}`)
+  }
+  // 驱动实现读取的图像载荷别名(mqtt-decode)也要放行
+  assert.deepEqual(unknownDriverConfigKeys('mqtt', { imageFormat: 'json', payloadFormat: 'json', mime: 'image/png' }), [])
+  // mock 波形参数(mock.ts 实际读取)
+  assert.deepEqual(unknownDriverConfigKeys('mock', { base: 2, amp: 0.5, min: 1, max: 3 }), [])
 })
