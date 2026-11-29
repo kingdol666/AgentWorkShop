@@ -176,7 +176,9 @@ export abstract class DaqControllerIngest extends DaqControllerPush {
 
   /** 模板 metrics 规则评估:alarm 硬限沿 → handleAlarm/handleAlarmRecover;warn 只置节点态 */
   protected evaluateMetricAlarms(node: DaqNode, tpl: ReturnType<typeof findDaqTemplate>, metrics: Record<string, number>): void {
-    for (const rule of tpl?.metrics ?? []) {
+    for (const base of tpl?.metrics ?? []) {
+      // 节点级覆盖优先(2026-11-29):模板阈值可能是别的工艺语义,节点量程/规格不同必须能改
+      const rule = { ...base, ...(node.metricRules?.[base.key] ?? {}) }
       const v = metrics[rule.key]
       if (v == null || !Number.isFinite(v)) continue
       const key = `${node.id}::${rule.key}`

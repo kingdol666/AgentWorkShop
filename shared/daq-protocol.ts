@@ -81,6 +81,9 @@ export interface DaqMetricRule {
   alarmHigh?: number
 }
 
+/** 节点级 metric 阈值覆盖(只覆盖给出的键;模板规则是缺省值)。 */
+export type DaqMetricRuleOverride = Partial<Pick<DaqMetricRule, 'warnLow' | 'warnHigh' | 'alarmLow' | 'alarmHigh'>>
+
 /** 模板 signalKind 归一(undefined/非法 → scalar) */
 export const normalizeSignalKind = (k?: string): DaqSignalKind =>
   k === 'vector' || k === 'image' ? k : 'scalar'
@@ -464,6 +467,8 @@ export interface DaqNodeView {
   /** 预警带(越带 = warn;null = 不预警) */
   warnLow: number | null
   warnHigh: number | null
+  /** 节点级派生指标阈值覆盖（模板 metrics 为缺省） */
+  metricRules?: Record<string, DaqMetricRuleOverride>
   /** 绑定的设备孪生 id(null = 未绑定) */
   deviceBindingId: string | null
   /** 多对多设备绑定(权威;去重有序;deviceBindingId=首个,兼容别名) */
