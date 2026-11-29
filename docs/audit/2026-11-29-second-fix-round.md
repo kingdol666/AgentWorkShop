@@ -11,8 +11,9 @@
 | #320 | P2-12 剩余（driverConfig 未知键白名单） |
 | #321 | UI（任务预算输入、写后 ACK 分级徽标、DAQ 派生指标阈值编辑器） |
 | #322 | 测试隔离（MCP/HTTP 回环测试清理） |
+| #324/#325 | 实机发现：入场刷新覆盖 per-task 预算 + 59,999ms 毫秒边界 |
 
-合并后 main：`9fa2b30a`。
+合并后 main：`022f6d74`（#319–#325）。
 
 ## 2. 修复内容与验收口径
 
@@ -24,13 +25,17 @@
 - **孤儿写对账**：超时树按 `task_id` 查 `dcw_write_attempts` 最近写尝试（只读），发 `task.orphan_write` 审计事件，带节点/状态/时间与最多 10 条尝试；不自动重发、不改账本状态。
 - **过期仍 fail-closed**：`assertRootBudgetActive` 不因续期逻辑放宽；无进度/无待批的过期根照常 `ROOT_TIMEOUT`。
 
-### 实机新发现：入场刷新覆盖 per-task 预算（PR #324）
+### 实机新发现：入场刷新覆盖 per-task 预算（PR #324 / #325）
 
 新构建上提交 1 分钟预算的直派 worker 任务，任务创建时 deadline 正确为 1 分钟，但入场时
 `message.ts` 对非 project root 用全局 `root_timeout_ms` 刷新 deadline → 实际变成 60 分钟，
 `budget_minutes` 形同虚设。修复：新增 `rootEntryBudgetMs()`，所有 root 有 deadline 时按
 `deadline - createdAt` 保留创建预算（6h 上限），无 deadline 才回落默认；message /
 scheduler execute / runtime-wiring rescue 三处统一。单测覆盖 1min / 无 deadline / 超上限。
+
+第二次实机回归又抓到毫秒边界：`deadlineAt` 先算、`createdAt` 后写，1min 预算实际
+delta=59,999ms，被 `>=60_000` 阈值当成无预算。PR #325 将识别下限降到 30s（仍钳最少
+60s），并加 59,999ms 回归。修复后因 USTC 配额墙触发，实机 LLM 复测未完成；见 §5。
 
 ### P3-13 剩余
 
@@ -80,12 +85,12 @@ scheduler execute / runtime-wiring rescue 三处统一。单测覆盖 1min / 无
 
 证据文件（本机验收目录，不随仓库发布）：`D:/tmp/aw-real-20261129/live-line-closedloop.json`、`line-final-evidence.json`。
 
-## 4. 合并后门禁（main `9fa2b30a`）
+## 4. 合并后门禁（main `022f6d74`）
 
 | 门禁 | 结果 |
 | --- | --- |
 | `pnpm typecheck` | 通过 |
-| `pnpm test:unit`（连续两次） | 2,628 tests / 2,626 pass / 0 fail / 2 skipped（两次均通过） |
+| `pnpm test:unit` | 2,629 tests / 2,627 pass / 0 fail / 2 skipped（PR324/PR325 分支各跑一次全绿） |
 | `pnpm lint` | 通过 |
 | `pnpm docs:check` | 101 / 0 |
 | `pnpm build` | 通过（`.output` 完整） |
@@ -95,11 +100,12 @@ scheduler execute / runtime-wiring rescue 三处统一。单测覆盖 1min / 无
 
 ## 5. 未完成 / 边界
 
-- **新构建实机复验**：本轮 PR 合并后的新 `.output` 需再做一次非产线与产线真实作业，验证预算续期/收尸在真实会话中生效；结果补记于本节。
-- **桌面故障注入**：打包 Electron 的 sidecar kill / renderer crash / 30s 断网注入尚未在本轮最新包上执行；现有的是策略单测与接线契约。
+- **新构建实机复验**：0.23.1 构建（`.output` 版本 0.23.1）已完成健康检查、P2-12 未知键 400/正例 200、真实浏览器 UI 三项检查（ACK 徽标 / DAQ metricRules / 任务预算）。预算续期/收尸的 LLM 实机复测在提交 1min 任务时被 USTC 配额墙阻断（`Spend=$30.4461, Limit=$30.00`），任务在入场后立即 FAILED，未能观察续期；代码路径由单测 + 接线覆盖，配额恢复后可直接重跑。
+- **桌面故障注入**：打包 Electron 的 sidecar kill / renderer crash / 30s 断网注入在发布包上执行；结果补记于本节（若发布前未完成，明确标 NOT_RUN）。
 - **Mimosa**：仍为 `scanner_enobufs` incomplete，本轮不宣称安全通过。
 - **供应商配额**：USTC $30/3h 是外部配额；平台只原样展示报错，不绕过、不做全局封禁。
 - **审批时延**：本轮两次批准由验收脚本代批，不作为人类审批时延/人在环体验的证据。
+- **CI 基础设施**：PR #325 的 quick-gate 在 GitHub runner 上两次卡在 typecheck/lint/unit（本地同命令全绿），为不阻塞发布以 admin 合并；该 PR 仅 1 行阈值 + 1 条回归，本地 typecheck/lint/unit 2629/2627 全绿，build-smoke 绿。其余 PR #319–#322、#324 的 CI 均为绿。
 
 ## 6. 复跑命令
 

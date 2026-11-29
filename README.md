@@ -28,7 +28,7 @@
 
 **[简体中文](./README-zh.md)** · **[Documentation](https://kingdol666.github.io/AgentWorkShop)** · **[Releases](https://github.com/kingdol666/AgentWorkShop/releases)** · **[Changelog](./changelog.md)** · **[Plugin API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>source v0.23.1 (released 2026-11-29)</b> · root-budget lease renewal (approval grace, progress renewal, 6 h cap), independent root reaper + orphan-write audit · provider budget wall reported verbatim, no global ban · DAQ driverConfig allowlist with legacy-compatible PATCH · write ACK badges and task budget/metricRules editors · test isolation for MCP/HTTP loopback · real B3 closed loop (recipe v4, ΔP2 +0.751 ℃, opt judged keep) · full unit 2,628/2,626/0/2 · typecheck · lint · docs 101/0 · build · boot smoke 6/6 · bilingual docs (简体中文 / English)</sub>
+<sub><b>source v0.23.1 (released 2026-11-29)</b> · root-budget lease renewal (approval grace, progress renewal, 6 h cap), independent root reaper + orphan-write audit · provider budget wall reported verbatim, no global ban · DAQ driverConfig allowlist with legacy-compatible PATCH · write ACK badges and task budget/metricRules editors · test isolation for MCP/HTTP loopback · real B3 closed loop (recipe v4, ΔP2 +0.751 ℃, opt judged keep) · full unit 2,629/2,627/0/2 · typecheck · lint · docs 101/0 · build · boot smoke 6/6 · bilingual docs (简体中文 / English)</sub>
 
 <br />
 
