@@ -122,6 +122,7 @@ async function checkBackend(root) {
   // Check the sidecar entry points, built UI, and the required Windows SQLite extension.
   for (const file of [
     '.output/server/index.mjs', 'scripts/start.mjs', 'scripts/home-bootstrap.mjs',
+    'shared/config/home.mjs',
     '.output/.AgentWorkShop/aml-python/requirements.txt', '.output/.AgentWorkShop/optimizer-python/worker.py',
     'node_modules/sqlite-vec-windows-x64/vec0.dll',
   ]) await requireFile(join(root, file))
