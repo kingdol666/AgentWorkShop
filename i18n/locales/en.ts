@@ -2678,7 +2678,7 @@ export default {
     seconds: 's',
     budget: 'Budget',
     budgetUnit: 'min',
-    budgetTitle: 'Root task budget (1–360 min; blank uses the system default of 60 min)',
+    budgetTitle: 'Root task budget (1–360 min; blank uses the system default)',
     budgetRange: 'Budget must be an integer between 1 and 360 minutes',
     sendTitle: 'Send (⌘/Ctrl+Enter)',
     kl3604i033: 'Direct to {\'@\'}{p0}',

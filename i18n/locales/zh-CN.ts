@@ -2678,7 +2678,7 @@ export default {
     seconds: '秒',
     budget: '预算',
     budgetUnit: '分钟',
-    budgetTitle: '根任务执行预算（1–360 分钟；留空沿用系统默认 60 分钟）',
+    budgetTitle: '根任务执行预算（1–360 分钟；留空沿用系统默认）',
     budgetRange: '预算需为 1 到 360 分钟的整数',
     sendTitle: '发送(⌘/Ctrl+Enter)',
     kl3604i033: '直发 {\'@\'}{p0}',
