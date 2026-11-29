@@ -137,12 +137,15 @@ export interface AepDcwWritten {
 }
 
 /**
- * 写 ACK 鉴定三级(生产化:区分「链路受理」与「设备证实」,堵 mqtt/http 假成功):
- *  - readback-verified:写入后经**独立回读**且容差比对通过(modbus/opcua 驱动内回读,或写后验证器补验);
- *  - transport-ack:仅链路/网关受理(mqtt QoS puback、http 2xx 无回传数值)——设备侧未证实;
+ * 写 ACK 鉴定四级(生产化:区分「链路受理」「写响应回显」与「设备独立证实」):
+ *  - readback-verified:写入后经**独立回读**且容差比对通过(寄存器/OPC UA 驱动内回读,
+ *    或写后验证器经 readNow/readUrl 补验);
+ *  - echo-ack:写请求的响应回显与设定一致,但**不是独立读数**(同一 POST 事务);
+ *    需要写后验证器补验,补验不到只能计 unverified;
+ *  - transport-ack:仅链路/网关受理(mqtt QoS puback、http 2xx 无数值回传)——设备侧未证实;
  *  - unverified:命令未成功发出或驱动不支持任何确认 —— 一律不得计为生效。
  */
-export type WriteAckLevel = 'readback-verified' | 'transport-ack' | 'unverified'
+export type WriteAckLevel = 'readback-verified' | 'echo-ack' | 'transport-ack' | 'unverified'
 
 /** 写后验证结论(verify 层产出;ack 的升级依据) */
 export interface WriteVerifyOutcome {

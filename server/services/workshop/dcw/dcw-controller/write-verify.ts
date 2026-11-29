@@ -62,9 +62,11 @@ export async function verifyRecipeWrite(
       r = { ok: false, value: null, message: err instanceof Error ? err.message : String(err) }
     }
     if (!r.ok) {
-      // 不支持读取的驱动(如 mqtt)无补验通道:如实判 unverified,不空转重试
+      // 不支持读取的驱动(如 mqtt/未配置 readUrl 的 http)无补验通道:如实判 unverified,不空转重试
       lastMsg = r.message
-      if (r.message.includes('不支持读取') || r.message.includes('不支持读')) break
+      if (r.message.includes('不支持读取') || r.message.includes('不支持读')
+        || r.message.includes('无独立回读通道') || r.message.includes('未配置 readUrl')
+        || r.message.includes('未配置回读通道')) break
       continue
     }
     if (r.value != null && Math.abs(r.value - eng) <= opts.tolerance) {

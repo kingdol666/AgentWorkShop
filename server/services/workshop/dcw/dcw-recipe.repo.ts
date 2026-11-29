@@ -7,7 +7,7 @@
 
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { RecipeDaqWindow, RecipeInput, RecipeParam, RecipeRunView, RecipeView } from '../../../../shared/dcw-protocol'
+import type { RecipeDaqWindow, RecipeInput, RecipeParam, RecipeRunView, RecipeView, WriteAckLevel } from '../../../../shared/dcw-protocol'
 import { dcwKeyFromRef } from '../../../../shared/dcw-protocol'
 import { ensureDataDir } from '@/shared/config/home.mjs'
 import { AppError, ErrorCodes } from '../../../utils/errors'
@@ -51,7 +51,7 @@ export interface DcwWriteHistoryEntry {
   raw: number | null
   ok: boolean
   /** 写 ACK 鉴定等级(2026-10-08;历史行缺省=旧口径未分级) */
-  ack?: 'readback-verified' | 'transport-ack' | 'unverified'
+  ack?: WriteAckLevel
   message: string
   recipeRunId: string | null
   at: string

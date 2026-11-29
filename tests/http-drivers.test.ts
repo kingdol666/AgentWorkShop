@@ -133,7 +133,7 @@ test('DAQ 协议白名单:ftp:// 拒绝', async () => {
   )
 })
 
-test('DCW 写入:bodyKey + secret 头 + 回读书面值', async () => {
+test('DCW 写入:bodyKey + secret 头 + 写响应回显（非独立回读）', async () => {
   seen.length = 0
   const r = await httpDcwDriver.write({
     eng: 12.5,
@@ -146,13 +146,14 @@ test('DCW 写入:bodyKey + secret 头 + 回读书面值', async () => {
     },
   })
   assert.equal(r.ok, true)
-  assert.equal(r.ack, 'readback-verified')
+  assert.equal(r.ack, 'echo-ack')
+  assert.match(r.message, /写响应回显|不是独立回读/)
   assert.equal(r.readback, 12.5)
   assert.equal(seen[0]!.headers['x-api-token'], SECRET_VALUE)
   assert.deepEqual(JSON.parse(seen[0]!.body), { setpoint: 12.5 })
 })
 
-test('DCW 回读不一致 → 不得报设备证实(ok=false)', async () => {
+test('DCW 写响应回显不一致 → 不得报设备证实(ok=false)', async () => {
   const r = await httpDcwDriver.write({
     eng: 42,
     tolerance: 0.5,
@@ -160,7 +161,7 @@ test('DCW 回读不一致 → 不得报设备证实(ok=false)', async () => {
   })
   assert.equal(r.ok, false)
   assert.equal(r.ack, 'unverified')
-  assert.match(r.message, /回读不一致|回读偏差/)
+  assert.match(r.message, /写响应回显.*偏差超容差|回读不一致|回读偏差/)
 })
 
 test('DCW test 仅 GET 探测,不触发 POST 写入', async () => {
