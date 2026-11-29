@@ -91,7 +91,7 @@ export interface DcwWriteResult {
   message: string
   raw: number | null
   readback: number | null
-  ack?: 'readback-verified' | 'transport-ack' | 'unverified'
+  ack?: 'readback-verified' | 'echo-ack' | 'transport-ack' | 'unverified'
 }
 
 export interface DcwWriteDriver {
@@ -105,15 +105,16 @@ export interface DcwWriteDriver {
 }
 ```
 
-### ack 三档
+### ack 四档
 
 | ack | 含义 | 何时用 |
 | --- | --- | --- |
 | `readback-verified` | 独立回读,且 \|回读-设定\| ≤ 容差 | 寄存器/OPC UA 驱动内回读 |
+| `echo-ack` | 写响应回显与设定一致(非独立回读) | HTTP 驱动带数值响应 |
 | `transport-ack` | 仅链路受理(MQTT puback / HTTP 2xx),无设备数值确认 | 无回读通道 |
 | `unverified` | 发送失败或无任何确认 | 失败/未知 |
 
-网关按 ack 分级;`ok:true` + `ack:'transport-ack'` 不等于设备已证实。批量/配方写由 `write-verify` 的 `readNow` 提升为 `readback-verified`。
+网关按 ack 分级;`ok:true` + `ack:'echo-ack'/'transport-ack'` 不等于设备已证实。批量/配方写由 `write-verify` 的 `readNow` 提升为 `readback-verified`。
 
 ### 回读与历史
 

@@ -287,9 +287,11 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
       // 不许对无回读驱动(mqtt/http-no-echo)虚报"回读一致"。
       const ackTxt = outcome.ack === 'readback-verified'
         ? `回读 ${outcome.readback != null ? `${outcome.readback}${node.unit}` : '-'}一致 [设备证实✓]`
-        : outcome.ack === 'transport-ack'
-          ? '设备侧未回读证实,仅链路受理 [未证实⚠,建议 daq_query 复测]'
-          : '无确认通道 [未证实⚠]'
+        : outcome.ack === 'echo-ack'
+          ? '写响应回显一致,非独立回读 [未证实⚠,建议 daq_query 复测]'
+          : outcome.ack === 'transport-ack'
+            ? '设备侧未回读证实,仅链路受理 [未证实⚠,建议 daq_query 复测]'
+            : '无确认通道 [未证实⚠]'
       return {
         text: `下发受理:${node.name}(${tpl?.ch ?? node.templateKey})设定 ${value}${node.unit} → PLC 原始值 ${outcome.raw ?? '-'};${ackTxt}。${winTxt}。${outcome.message}\n[调控闭环] ${loopTxt}${manualFeedback ? `\n[人工反馈] ${manualFeedback}` : ''}`,
       }

@@ -91,7 +91,7 @@ export function collectAdvisories(db: DatabaseSync, channelId: string, now = new
   try {
     const acks = db.prepare(
       `SELECT node_name AS nodeName, ack FROM intervention_events
-        WHERE channel_id = ? AND ack IN ('unverified', 'transport-ack') AND ts >= ?
+        WHERE channel_id = ? AND ack IN ('unverified', 'transport-ack', 'echo-ack') AND ts >= ?
         ORDER BY ts DESC LIMIT 10`,
     ).all(channelId, since) as Array<{ nodeName: string, ack: string }>
     for (const a of acks) {

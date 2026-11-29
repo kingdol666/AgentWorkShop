@@ -96,7 +96,7 @@ interface DcwWriteDriver {
 }
 ```
 
-- `write` 必须返回 `ack`:`readback-verified` / `transport-ack` / `unverified`;网关据此分级,不要冒充。
+- `write` 必须返回 `ack`:`readback-verified` / `echo-ack` / `transport-ack` / `unverified`;网关据此分级,不要冒充。
 - 有回读通道就实现 `read` + `canRead`;没有就如实返回“不支持读取”,避免每 5s 一条噪音。
 - `fetchHistory` 用于 MES/历史 API:行格式 `scalar/vector/image/table/event`,分页游标 `nextCursorPath` 必须配。
 - 工程量↔原始值换算用 `shared.ts` 的 `engToRaw/rawToEng/readbackAck`,不要自己重写。
