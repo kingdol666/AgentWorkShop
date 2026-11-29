@@ -102,7 +102,8 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     const canonical = this.hostToolAliases?.byAlias.get(event.toolName)
     if (canonical) return { ...event, toolName: canonical }
     // Stale host frames are rejected and must not enter a new turn's audit.
-    if (/^aw_[0-9a-f]{32}_[0-9a-f]{16}_/.test(event.toolName)) return null
+    // Accept both legacy (32+16 hex) and shortened (8+8 hex) alias shapes.
+    if (/^aw_([0-9a-f]{32}_[0-9a-f]{16}|[0-9a-f]{8}_[0-9a-f]{8})_/.test(event.toolName)) return null
     return event
   }
 
