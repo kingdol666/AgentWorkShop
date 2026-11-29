@@ -8,6 +8,7 @@ import type { WorkspaceTask } from '../../types/task'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
+import { rootEntryBudgetMs } from './root-budget'
 import { extractTaskMode, isGoalSummaryArtifact, synthesizeGoalSummary } from '../execution-mode'
 import { rowToTask } from './helpers'
 import type { ExecutionFence } from './lease'
@@ -134,7 +135,13 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     // (FAILED 根的预算早已耗尽),重试后下一 tick 立即再进 expiredRoots —— 秒死循环。
     // deadline 语义 = 执行预算:重新指派 = 新一轮执行,预算从现在起算。
     if (isRetry) {
-      const budget = new Date(Date.now() + (Number(workshopSettings().root_timeout_ms) || DEFAULT_ROOT_TIMEOUT_MS)).toISOString()
+      // 重试保留声明预算(2026-11-30 评审):此前一律用全局默认,1min 声明预算的重试
+      // 会变成 60min。按 rootEntryBudgetMs 取「创建预算」重新起算;无声明才回落默认。
+      const entryBudget = rootEntryBudgetMs(
+        task,
+        Math.max(10_000, Number(workshopSettings().root_timeout_ms) || DEFAULT_ROOT_TIMEOUT_MS),
+      )
+      const budget = new Date(Date.now() + entryBudget).toISOString()
       try {
         this.repos.tasks.update(taskId, { deadlineAt: budget })
       }

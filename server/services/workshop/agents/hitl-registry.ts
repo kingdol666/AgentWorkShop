@@ -152,6 +152,8 @@ export interface HitlRuntimePort {
     response?: string
     comment?: string
   }): Promise<void>
+  /** 批准后的根预算宽限(P0-1;真实 manager 满足;极简替身可缺省 → 调用方需可选调用) */
+  grantRootBudgetGrace?(taskId: string, graceMs?: number): unknown
 }
 
 /** kind → harness 推定(omp-dialog 由 harness-terminal 登记,不回传 harness 时的兜底) */
