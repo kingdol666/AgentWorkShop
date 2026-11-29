@@ -50,6 +50,18 @@ export interface OperationDiff {
   message: string
 }
 
+/** 写控 ACK 分级（detailJson.ack；仅四档合法值，其余忽略） */
+export function ackOf(row: OpsLogRow): string | null {
+  if (!row.detailJson) return null
+  try {
+    const ack = String((JSON.parse(row.detailJson) as Record<string, unknown>).ack ?? '')
+    return ['readback-verified', 'echo-ack', 'transport-ack', 'unverified'].includes(ack) ? ack : null
+  }
+  catch {
+    return null
+  }
+}
+
 /** 写控行的结构化变更(detailJson.eng/prevValue;其余动作无 diff) */
 export function diffOf(row: OpsLogRow): OperationDiff | null {
   if (!row.detailJson) return null

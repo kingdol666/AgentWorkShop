@@ -107,6 +107,12 @@ const loopMaxIterationsModel = computed<number | undefined>({
   get: () => loopMaxIterations.value ?? undefined,
   set: (v) => { loopMaxIterations.value = v ?? null },
 })
+/** 根任务执行预算（分钟；留空沿用系统默认 60min） */
+const budgetMinutes = ref<number | null>(null)
+const budgetMinutesModel = computed<number | undefined>({
+  get: () => budgetMinutes.value ?? undefined,
+  set: (v) => { budgetMinutes.value = v ?? null },
+})
 const sendLoading = ref(false)
 
 const agents = computed(() => entities.agents[props.channelId] ?? [])
@@ -244,6 +250,12 @@ const send = async (): Promise<void> => {
         message.warning(t('composer.kqdhdlq014'))
         return
       }
+      // 根任务预算：留空=系统默认；填了必须是 1..360 的整数（服务端同口径校验）
+      if (budgetMinutes.value !== null
+        && (!Number.isInteger(budgetMinutes.value) || budgetMinutes.value < 1 || budgetMinutes.value > 360)) {
+        message.warning(t('composer.budgetRange'))
+        return
+      }
       // loop 参数(先校验后使用;校验通过后下方 modeConfig 才可能引用)
       const intervalSeconds = loopIntervalSeconds.value
       const maxIterations = loopMaxIterations.value
@@ -275,6 +287,8 @@ const send = async (): Promise<void> => {
         assigneeId: toAgentId.value || undefined,
         // 人类发送者登录名:assign 消息以此盖章,时间线渲染"用户章"
         fromLabel: userStore.user?.name ?? undefined,
+        // 根任务执行预算（分钟；缺省沿用 workshop.root_timeout_ms）
+        budget_minutes: budgetMinutes.value ?? undefined,
         // 任务全文随 assign 消息进时间线(人类提交内容在聊天界面可见)
         parts: [{ text: input.value.trim() }],
       })
@@ -460,6 +474,7 @@ const placeholder = computed(() => {
         v-model:task-mode="taskMode"
         v-model:loop-interval-model="loopIntervalModel"
         v-model:loop-max-iterations-model="loopMaxIterationsModel"
+        v-model:budget-minutes-model="budgetMinutesModel"
         v-model:priority="priority"
         v-model:require-reply="requireReply"
         :can-post="canPost"
