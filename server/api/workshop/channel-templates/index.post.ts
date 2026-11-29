@@ -3,6 +3,7 @@
  * 成员引用的 Agent 模板须操作者可读(属主/public/内置);visibility 缺省 private。
  */
 import { z } from 'zod'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import { resolveUser } from '../caller'
 import { readValidatedBody } from 'h3'
 import { zValidator } from '../../../utils/validate'
@@ -40,6 +41,7 @@ const createSchema = z.object({
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(createSchema))
+  assertNotMojibakeFields({ name: body.name, description: body.description, scenarioPrompt: body.scenarioPrompt }, { sourcePrefix: '频道模板' })
   const manager = getWorkshopManager()
   // 启动面收权(2026-10-28):模板内联成员同样不得由非 admin 指定 command/args/cwd/env
   if (body.lead) assertSpawnConfigAllowed(body.lead.harness, body.lead.config, user)

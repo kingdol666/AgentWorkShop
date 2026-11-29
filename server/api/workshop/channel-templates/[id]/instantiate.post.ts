@@ -4,6 +4,7 @@
  * body.name 可选(缺省用模板名)。
  */
 import { z } from 'zod'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import { getRouterParam, readValidatedBody } from 'h3'
 import { zValidator } from '../../../../utils/validate'
 import { defineApiHandler } from '../../../../utils/response'
@@ -35,6 +36,7 @@ export default defineApiHandler(async (event) => {
   const templateId = getRouterParam(event, 'id')!
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(instantiateSchema))
+  assertNotMojibakeFields({ name: body.name, scenarioPrompt: body.scenarioPrompt }, { sourcePrefix: '频道' })
   const manager = getWorkshopManager()
   const result = await manager.instantiateChannelTemplate(templateId, user, body.name, { channelMode: body.channelMode ?? (body.bindLineId ? 'production_line_integrated' : undefined), scenarioPrompt: body.scenarioPrompt, scene: body.scene, promptVariables: body.promptVariables, objective: body.objective, toolProfile: body.toolProfile, controlPolicy: body.controlPolicy, providerId: body.providerId, providerVersion: body.providerVersion, providerHash: body.providerHash, scenePackId: body.scenePackId, optimizationMode: body.optimizationMode, boundModelId: body.boundModelId, enableKnowledgeBase: body.enableKnowledgeBase })
   // 模板含 lead 时直接启动调度循环(可提交任务)

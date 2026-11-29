@@ -3,6 +3,7 @@
  * body: { productId, title?, memoryPolicy? }；返回 { sessionId, members, productId, lineId, bindingSnapshotHash, bindingSnapshotRevision }。
  */
 import { z } from 'zod'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import { getRouterParam, readValidatedBody } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { zValidator } from '@/server/utils/validate'
@@ -28,6 +29,7 @@ export default defineApiHandler(async (event) => {
   // 旧写法 .catch(() => ({ title: undefined })) 会把 title>120 一并吞成"无标题",
   // 用户提交的超长标题被静默改名为随机默认标题。
   const body = await readValidatedBody(event, zValidator(schema))
+  assertNotMojibakeFields({ title: body.title }, { sourcePrefix: '会话' })
   return getWorkshopManager().createChannelSession({
     channelId,
     actor: { id: user.id, role: user.role },

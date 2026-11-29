@@ -10,6 +10,7 @@
  * 依旧被 requireWritable 拦下(FORBIDDEN_LEGACY),不会因成员模型变成可写公开群聊。
  */
 import { z } from 'zod'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import { getRouterParam, readValidatedBody } from 'h3'
 import { resolveUser } from '../../caller'
 import { zValidator } from '../../../../utils/validate'
@@ -49,6 +50,7 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(patchChannelSchema))
+  assertNotMojibakeFields({ name: body.name, description: body.description, scenarioPrompt: body.scenarioPrompt }, { sourcePrefix: '频道' })
   const manager = getWorkshopManager()
   // v17:管理守卫显式化 —— owner / admin / 遗留 403 语义与旧 getChannelForUser + requireWritable 一致
   const channel = manager.requireChannelOwner(channelId, user, 'channel')

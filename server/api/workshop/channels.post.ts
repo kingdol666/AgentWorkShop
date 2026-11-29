@@ -4,6 +4,7 @@
  * - 创建 lead 后同步启动其 SchedulerLoop(与 plugin 启动恢复同路径)
  */
 import { z } from 'zod'
+import { assertNotMojibakeFields } from '@/server/utils/mojibake-guard'
 import { resolveUser } from './caller'
 import { readValidatedBody } from 'h3'
 import { zValidator } from '../../utils/validate'
@@ -45,6 +46,8 @@ const createChannelSchema = z.object({
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(createChannelSchema))
+  assertNotMojibakeFields({ name: body.name, description: body.description, scenarioPrompt: body.scenarioPrompt }, { sourcePrefix: '频道' })
+  assertNotMojibakeFields({ 'leadAgent.name': body.leadAgent?.name }, { sourcePrefix: '频道' })
   // 启动面收权(2026-10-28):lead harness 的 command/args/cwd/env 只有 admin 能指定
   if (body.leadAgent) assertSpawnConfigAllowed(body.leadAgent.harness, body.leadAgent.config, user)
   const manager = getWorkshopManager()
