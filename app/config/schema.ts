@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DEFAULT_ROOT_TIMEOUT_MS } from '../../shared/config/workshop-defaults'
 
 /**
  * config.yml 的 Zod 校验模式。
@@ -136,7 +137,7 @@ export const appConfigSchema = z.object({
     max_active_descendants_per_root: z.number().min(1).max(100).default(4),
     max_canceled_descendants_per_root: z.number().min(1).max(100).default(3),
     max_task_depth: z.number().min(0).max(10).default(1),
-    root_timeout_ms: z.number().min(1000).max(86400000).default(900_000),
+    root_timeout_ms: z.number().min(1000).max(86400000).default(DEFAULT_ROOT_TIMEOUT_MS),
     max_lead_created_workers: z.number().min(1).max(100).default(8),
     stall_ms: z.number().min(10000).max(7200000).default(300_000),
     supervise_watchdog_ms: z.number().min(1000).max(3600000).default(90_000),
