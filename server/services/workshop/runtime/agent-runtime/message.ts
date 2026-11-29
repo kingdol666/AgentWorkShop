@@ -8,7 +8,7 @@ import type { AgentContextStats, AgentStatusView } from '../../types/task'
 import type { AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
-import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
+import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT, providerBudgetCooldown, providerKeyOf, recordProviderBudgetBlock } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
 import { assertRootBudgetActive } from '../task-engine/root-budget'
@@ -76,6 +76,23 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         this.deps.mailbox.markConsumed(msg.messageId, claimToken)
         return
       }
+    }
+    // 供应商预算墙:跨 Agent 全局冷却(2026-11-29 修复)。预算窗口 3h,
+    // per-agent 5min 半开会让所有成员反复打死供应商;命中直接收口本回合。
+    const providerKey = providerKeyOf(this.agentConfig.provider, this.agentConfig.model)
+    const budgetBlock = providerBudgetCooldown(providerKey)
+    if (budgetBlock) {
+      const until = new Date(budgetBlock.until).toLocaleString('zh-CN', { hour12: false })
+      const text = `供应商预算墙(${providerKey}):预计 ${until} 恢复;本回合未执行。Spend=${budgetBlock.spend ?? '?'} Limit=${budgetBlock.limit ?? '?'}`
+      log.warn(`[AgentRuntime:${this.agentId}] ${text}`)
+      if (taskId) {
+        const task = this.deps.taskEngine.get(taskId)
+        if (task && !TERMINAL_TASK_STATES[task.state]) {
+          this.deps.taskEngine.applyEvent(taskId, { kind: 'error', error: { code: 'PROVIDER_BUDGET_BLOCKED', message: text } }, fence)
+        }
+      }
+      this.deps.mailbox.markConsumed(msg.messageId, claimToken)
+      return
     }
     this.state = 'busy'
     this.currentTaskId = taskId ?? null
@@ -507,6 +524,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         const cls = classifyHarnessFailure(runErrorCode, runErrorMessage)
         const streak = recordHarnessFailure(this.harnessFailStreak, cls)
         this.harnessFailStreak = streak
+        if (cls === 'budget') recordProviderBudgetBlock(providerKey, String(runErrorMessage ?? ''))
         if (harnessBreakerActive(streak)) {
           stopRetry = true
           if (taskNow && taskNow.state === 'WORKING' && taskId) {

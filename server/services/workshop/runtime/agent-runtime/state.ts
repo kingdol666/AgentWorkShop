@@ -28,6 +28,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   protected harnessFailStreak: import('./harness-failure').HarnessFailStreak | null = null
   /** 正在执行的任务 id(run 期间;空闲时 null) */
   protected currentTaskId: string | null = null
+  /** 成员实例配置快照(provider/model 用于供应商预算冷却键;不参与治理判定) */
+  protected agentConfig: Record<string, unknown> = {}
   /** poll_messages 阻塞等待数(waitPending 活动计数;>0 = 有轮询在等,实时消息留信箱由其取走) */
   protected pollWaiters = 0
   /** run 与 supervise 互斥锁(promise 链) */
@@ -168,6 +170,7 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
     this.agentKind = agent.agentKind ?? 'channel_agent'
     this.channelId = agent.channelId
     this.name = agent.name
+    this.agentConfig = agent.config ?? {}
     this.continuity.agentId = agent.id
     this.continuity.channelId = agent.channelId
     this.continuity.harness = agent.harness

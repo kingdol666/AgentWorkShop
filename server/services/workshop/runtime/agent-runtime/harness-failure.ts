@@ -22,10 +22,69 @@ export const HARNESS_FAIL_STREAK_LIMIT = 3
 /** 熔断后半开冷却:距最后一次失败超过该时长,放行探测回合(成功复位/再失败立即重新熔断) */
 export const HARNESS_FAIL_COOLDOWN_MS = 5 * 60_000
 
+/**
+ * 供应商预算墙的跨 Agent 冷却(2026-11-29 修复)。
+ * 预算窗口通常是小时级(USTC $30/3h);per-agent 5min 半开只会让 4 个 agent
+ * 每 5 分钟各打死一次供应商,形成日志/请求风暴。默认 3h,可用
+ * AW_PROVIDER_BUDGET_COOLDOWN_MS 覆盖。
+ */
+export const PROVIDER_BUDGET_COOLDOWN_MS = (() => {
+  const raw = Number(process.env.AW_PROVIDER_BUDGET_COOLDOWN_MS)
+  return Number.isFinite(raw) && raw > 0 ? raw : 3 * 3_600_000
+})()
+
+export interface ProviderBudgetCooldown {
+  until: number
+  reason: string
+  spend?: string
+  limit?: string
+}
+
+const providerCooldowns = new Map<string, ProviderBudgetCooldown>()
+
+/** 供应商冷却键:provider/model(缺省 unknown;同 key 的所有 Agent 共享冷却)。 */
+export function providerKeyOf(provider?: unknown, model?: unknown): string {
+  const p = String(provider ?? '').trim() || 'unknown'
+  const m = String(model ?? '').trim() || 'unknown'
+  return `${p}/${m}`
+}
+
+/** 记录一次预算墙:所有同 provider/model 的 Agent 在此窗口内不再发回合。 */
+export function recordProviderBudgetBlock(key: string, message: string, now = Date.now()): ProviderBudgetCooldown {
+  const spend = message.match(/spend=\$?([\d.]+)/i)?.[1]
+  const limit = message.match(/limit=\$?([\d.]+)/i)?.[1]
+  const entry: ProviderBudgetCooldown = {
+    until: now + PROVIDER_BUDGET_COOLDOWN_MS,
+    reason: message.slice(0, 300),
+    ...(spend ? { spend } : {}),
+    ...(limit ? { limit } : {}),
+  }
+  providerCooldowns.set(key, entry)
+  return entry
+}
+
+/** 当前生效的冷却;过期自动清除。 */
+export function providerBudgetCooldown(key: string, now = Date.now()): ProviderBudgetCooldown | null {
+  const entry = providerCooldowns.get(key)
+  if (!entry) return null
+  if (entry.until <= now) {
+    providerCooldowns.delete(key)
+    return null
+  }
+  return entry
+}
+
+/** 测试/运维复位:不传 key = 清空全部。 */
+export function clearProviderBudgetCooldown(key?: string): void {
+  if (key) providerCooldowns.delete(key)
+  else providerCooldowns.clear()
+}
+
 /** 回合失败分类:code+message 合并小写后按特征归类(network 允许重试,不参与熔断) */
 export function classifyHarnessFailure(code: string, message: string): HarnessFailureClass {
   const m = `${code} ${message}`.toLowerCase()
-  if (/422|budget/.test(m)) return 'budget'
+  // 422 也可能是参数错误;只有同时出现预算/配额特征才归 budget(2026-11-29 修复)
+  if (/422/.test(m) && /budget|quota|exceeded|spend=|limit=/.test(m)) return 'budget'
   if (/401|403|unauthorized|forbidden|invalid[ _-]?api[ _-]?key|api[ _-]?key/.test(m)) return 'auth'
   if (/404|model not found|no such model|not_found/.test(m)) return 'model'
   if (/econn|etimedout|timeout|rpc_broken|spawn|fetch failed|network/.test(m)) return 'network'
