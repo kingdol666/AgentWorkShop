@@ -110,6 +110,8 @@ export interface OptimizationRecord {
   recipeId: string | null
   agentId?: string
   taskId?: string
+  /** 触发写入的 Channel（同频道新试验可合法接管旧 open 记录；旧数据无此字段） */
+  channelId?: string
   hypothesis: string
   params: Array<{ nodeId: string, templateRef: string, from: number | null, to: number }>
   setAt: string

@@ -35,15 +35,24 @@ export function requireDcwBinding(agentId: string, nodeId: string, action: strin
   }
 }
 
+/** 配方/产线配方绑定 = 该配方族的判定权（频道 lead 通常持 recipe 绑定）。 */
+export function canJudgeByRecipeBinding(agentId: string, record: { recipeId?: string | null, lineId?: string }): boolean {
+  const bindings = getAgentNodeBindingRepo().byAgent(agentId)
+  return bindings.some(b =>
+    (b.kind === 'recipe' && record.recipeId != null && b.nodeId === record.recipeId)
+    || (b.kind === 'line-recipe' && b.nodeId === record.lineId),
+  )
+}
+
 /** 工具:dcw_judge —— 对自己的优化记录落判定(keep/rollback/uncertain)。
  *  判定与执行分离:rollback 判定只入册,执行必须再调 dcw_rollback。
- *  鉴权:记录所属节点必须仍在你的 dcw 绑定内 —— 接管孤儿记录同样受此约束。 */
+ *  鉴权:属主、同配方/产线配方绑定的 lead、或超时接管;跨配方仍拒绝。 */
 export async function toolDcwJudge(agentId: string, args: { record_id?: string, verdict?: string, reason?: string }): Promise<{ text: string, isError?: boolean }> {
   const recordId = String(args.record_id ?? '').trim()
   const verdict = String(args.verdict ?? '').trim() as 'keep' | 'rollback' | 'uncertain'
   const reason = String(args.reason ?? '').trim()
   if (!recordId)
-    return { text: 'record_id 必填(优化记录 id,opt-*,仅限既有 open 优化记录)。注意:配方面链路(recipe_trial/recipe_apply/recipe_propose,批次 rr-*)不产生优化记录 —— 那条链路的判定直接用复测数据对照假设陈述:达标用 recipe_update 固化,劣化用 recipe_rollback,不要走 dcw_judge。', isError: true }
+    return { text: 'record_id 必填(优化记录 id,opt-*,仅限既有 open 优化记录)。注意:配方试验(recipe_trial/recipe_apply)会产生观察型优化记录(opt-*),未判定会阻塞同节点下一次写入;可让属主或同配方/产线配方绑定的 lead 用 dcw_judge 判定,或由同频道新试验自动 supersede。', isError: true }
   if (!['keep', 'rollback', 'uncertain'].includes(verdict))
     return { text: 'verdict 必须为 keep / rollback / uncertain。', isError: true }
   if (!reason)
@@ -51,15 +60,19 @@ export async function toolDcwJudge(agentId: string, args: { record_id?: string, 
   const rb = getRecipeRollBackManager()
   const record = rb.recordById(recordId)
   if (!record)
-    return { text: `优化记录 ${recordId} 不存在。若你拿到的是批次号(rr-*)或审批单号(ap-*):配方面链路不产生优化记录,判定直接用复测数据陈述(达标 recipe_update 固化 / 劣化 recipe_rollback),不走 dcw_judge。`, isError: true }
-  const takeover = record.agentId !== agentId && rb.isStale(record)
+    return { text: `优化记录 ${recordId} 不存在。若你拿到的是批次号(rr-*)或审批单号(ap-*):配方试验的判定用复测数据陈述(达标 recipe_update 固化 / 劣化 recipe_rollback),但试验产生的 opt-* 观察记录仍需 dcw_judge 关闭。`, isError: true }
+  const recipeJudge = record.agentId !== agentId && canJudgeByRecipeBinding(agentId, record)
+  const staleTakeover = record.agentId !== agentId && rb.isStale(record)
+  const takeover = staleTakeover || recipeJudge
   if (record.agentId !== agentId && !takeover)
-    return { text: `记录 ${recordId} 不是你发起的优化(发起者:${record.agentId ?? '用户'}),Agent 仅可判定自己的记录;他人记录请请用户在界面判定。`, isError: true }
-  // 接管是「时间」判定,不是「权限」判定 —— 权限必须单独查绑定(早先漏了这一步)
+    return { text: `记录 ${recordId} 不是你发起的优化(发起者:${record.agentId ?? '用户'})。可执行:属主自行 dcw_judge;同配方/产线配方绑定的 lead 接管;等待超时接管;或由同频道新试验 supersede。`, isError: true }
+  // 接管是「时间/配方归属」判定,不是「点位」权限 —— 仍要求 dcw 绑定或配方级绑定
   const auth = requireDcwBinding(agentId, record.nodeId, '判定该记录')
-  if ('error' in auth) return auth.error
+  if ('error' in auth && !recipeJudge) return auth.error
   try {
-    const finalReason = takeover ? `[接管孤儿记录,原属主 ${record.agentId ?? '?'} 超时未判定] ${reason}` : reason
+    const finalReason = takeover
+      ? `[${staleTakeover ? '接管孤儿记录,原属主超时未判定' : '同配方绑定接管'}:原属主 ${record.agentId ?? '?'}] ${reason}`
+      : reason
     const updated = rb.judge(recordId, verdict, finalReason, 'agent', agentId, { takeover, actorName: agentBadgeLabel(agentId) })
     const next = verdict === 'rollback'
       ? '判定已入册;请立即用 dcw_rollback(record_id) 执行回退(判定不自动改 PLC)。'

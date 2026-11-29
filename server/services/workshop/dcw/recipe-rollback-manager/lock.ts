@@ -17,14 +17,27 @@ export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerSta
       return
     const open = this.repo.openRecordOf(node.id)
     if (open && open.agentId && open.agentId !== meta.actor) {
-      if (this.isStale(open)) {
+      const sameChannel = Boolean(open.channelId && meta.channelId && open.channelId === meta.channelId)
+      if (sameChannel) {
+        // 同频道/同配方的新试验是正常迭代:旧记录未判定不应把整条调优链锁死。
+        // 关闭旧记录并留审计,跨频道仍走 409 互斥。
+        this.closeRecord(open, 'superseded', {
+          by: 'system',
+          actor: 'system',
+          verdict: 'uncertain',
+          reason: `同频道新试验接管:${meta.actor} 顶替 ${open.agentId}(旧记录未判定)`,
+          at: new Date().toISOString(),
+        })
+        this.emit('closed', open)
+      }
+      else if (this.isStale(open)) {
         this.closeRecord(open, 'superseded')
         open.judge = { by: 'system', actor: 'system', verdict: 'uncertain', reason: `孤儿记录接管:${meta.actor} 于超时后顶替(原属主 ${open.agentId} 未判定)`, at: new Date().toISOString() }
         this.repo.updateRecord(open.id, { judge: open.judge })
         this.emit('closed', open)
       }
       else {
-        throw new AppError(409, ErrorCodes.CONFLICT, `节点「${node.name}」正在优化试验中(${open.id},由 ${open.agentId} 发起):请先 dcw_judge 判定该记录或等待其关闭`)
+        throw new AppError(409, ErrorCodes.CONFLICT, `节点「${node.name}」正在优化试验中(${open.id},由 ${open.agentId} 发起,未判定):可让属主/同配方绑定的 lead 用 dcw_judge 判定,或由同频道新试验自动 supersede,或等待超时接管;跨频道写入仍互斥`)
       }
     }
     const rb = this.repo.lastRollbackAnchor(node.id)
@@ -87,6 +100,7 @@ export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerSta
           recipeId: run?.recipeId ?? null,
           agentId: meta.source === 'agent' ? meta.actor : undefined,
           taskId: meta.taskId,
+          channelId: meta.channelId,
           hypothesis: meta.hypothesis ?? '',
           params: [{ nodeId: node.id, templateRef: node.templateRef, from: prevValue, to: eng }],
           setAt: anchor.at,
