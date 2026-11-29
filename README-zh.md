@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.23.1（已发布，2026-11-29）</b> · 根预算租约续期（审批宽限/按进度续期/6 小时硬上限）· 独立收尸 + 孤儿写对账 · 供应商预算墙原样报错、不做全局封禁 · 数采 driverConfig 未知键白名单（存量 PATCH 兼容）· 写后 ACK 分级徽标 + 任务预算/派生指标编辑器 · MCP/HTTP 回环测试隔离 · B3 实机闭环（配方 v4、ΔP2 +0.751 ℃、opt 判 keep）· 全量单测 2,629/2,627/0/2 · typecheck · lint · docs 101/0 · build · boot smoke 6/6 · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.23.1（已发布，2026-11-29）</b> · 根预算租约续期（审批宽限/按进度续期/6 小时硬上限）· 独立收尸 + 孤儿写对账 · 供应商预算墙原样报错、不做全局封禁 · 数采 driverConfig 未知键白名单（存量 PATCH 兼容）· 写后 ACK 分级徽标 + 任务预算/派生指标编辑器 · MCP/HTTP 回环测试隔离 · B3 实机闭环（配方 v4、ΔP2 +0.751 ℃、opt 判 keep）· 全量单测 2,631/2,629/0/2 · typecheck · lint · docs 101/0 · build · boot smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 

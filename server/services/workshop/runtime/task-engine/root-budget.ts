@@ -172,10 +172,18 @@ export function rootBudgetRenewal(input: {
     return false
   }
   const recent = input.tasks.some((task) => {
-    if (task.id === root.id) return false
-    // 终态也算“刚发生过真实进度”（子任务刚完成）；根自身排除，避免续期本身刷新 updatedAt。
     const updated = Date.parse(task.updatedAt ?? '')
-    return Number.isFinite(updated) && updated >= staleAt && belongsToRoot(task.id)
+    if (!Number.isFinite(updated) || updated < staleAt) return false
+    if (task.id !== root.id) {
+      // 子任务/后代更新：只要属于本树就算真实进度（终态也算“刚完成”）。
+      return belongsToRoot(task.id)
+    }
+    // 直派 worker 的根没有子任务，进度就在根自身。排除“仅创建/仅 deadline 刷新”
+    // 的假进度：必须有 history / progress，或 updatedAt 明显晚于 createdAt。
+    const created = Date.parse(task.createdAt ?? '')
+    return task.progress > 0
+      || (task.history?.length ?? 0) > 0
+      || (Number.isFinite(created) && updated - created >= 5_000)
   })
   if (!recent) return null
   const deadlineAt = targetFor(progressRenewMs)
