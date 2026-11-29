@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { resolveRunMode } from '../shared/config/home.mjs'
 import { clearStopIntent, isIntentionalStop } from '../shared/config/stop-intent.mjs'
 import { setConfiguredTimeZone, installLocalIso, DEFAULT_TIME_ZONE } from '../shared/local-time.mjs'
+import { HEALTH_DEGRADED_GRACE_MS, HEALTH_FAIL_STREAK_LIMIT, HEALTH_PROBE_TIMEOUT_MS, shouldRestartAfterHealthFailures } from './health-policy.mjs'
 
 // 生产进程时间输出统一本地时区(先于 .env 预载与 worker 启动)
 installLocalIso()
@@ -183,6 +184,7 @@ let serviceChild = null
 let givingUp = false
 let restartTimes = []
 let healthFailStreak = 0
+let healthFirstFailureAt = 0
 let heapHotStreak = 0
 
 /**
@@ -253,12 +255,12 @@ function spawnServiceChild() {
 async function probeHealth() {
   // A busy but alive service can miss a short fetch window while a batch query
   // or dataset build occupies the DB pool. Use a fresh socket per probe (no
-  // keep-alive reuse) and a 10s budget so only a real hang reaches the streak.
+  // keep-alive reuse) and a 30s budget so only a real hang reaches the streak.
   return new Promise((resolve) => {
     const req = request(HEALTH_URL, {
       method: 'GET',
       agent: false,
-      timeout: 10_000,
+      timeout: HEALTH_PROBE_TIMEOUT_MS,
       headers: { connection: 'close' },
     }, (res) => {
       if (res.statusCode !== 200) {
@@ -294,15 +296,21 @@ const healthTimer = setInterval(async () => {
   const mem = await probeHealth()
   if (!mem) {
     healthFailStreak++
-    if (healthFailStreak >= 3) {
-      console.error('[start] 健康探针连续 3 次失联 —— 判定服务僵死,重启子进程')
+    if (healthFailStreak === 1) healthFirstFailureAt = Date.now()
+    if (healthFailStreak === HEALTH_FAIL_STREAK_LIMIT) {
+      console.error(`[start] 健康探针连续 ${HEALTH_FAIL_STREAK_LIMIT} 次失联 —— 进入 degraded,继续观察 ${Math.round(HEALTH_DEGRADED_GRACE_MS / 1000)}s 后再决定是否重启`)
+    }
+    if (shouldRestartAfterHealthFailures({ failStreak: healthFailStreak, firstFailureAt: healthFirstFailureAt })) {
+      console.error('[start] degraded 观察窗后仍失联 —— 判定服务僵死,重启子进程')
       healthFailStreak = 0
+      healthFirstFailureAt = 0
       heapHotStreak = 0
       killChild('SIGKILL') // Windows = TerminateProcess;启动对账链自愈(crash-safe)
     }
     return
   }
   healthFailStreak = 0
+  healthFirstFailureAt = 0
   if (typeof mem?.heapRatio === 'number' && mem.heapRatio >= PROACTIVE_HEAP_RATIO) {
     heapHotStreak++
     if (heapHotStreak >= 3) {
