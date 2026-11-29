@@ -189,16 +189,27 @@ class DcwRecipeRepo {
     const product = getDcwProductRepo().byId(productId)
     if (!product) throw new AppError(404, ErrorCodes.NOT_FOUND, `产品不存在: ${productId}`)
     const now = new Date().toISOString()
+    const params = normParams(input.params, product.lineId)
     const recipe: RecipeView = {
       id: `rc-${randomUUID().slice(0, 8)}`,
       productId,
       lineId: product.lineId,
       name,
       description: String(input.description ?? '').trim(),
-      params: normParams(input.params, product.lineId),
+      params,
       daqWindows: normDaqWindows(input.daqWindows, product.lineId),
       version: 1,
-      paramsHistory: [],
+      // 账本从 v1 开始:每行是「该版本创建时」的参数+归因+时间(2026-11-29 修复)
+      paramsHistory: [{
+        version: 1,
+        params: params.map(p => ({ ...p })),
+        at: now,
+        by: 'system',
+        actorName: 'system',
+        actor: 'system',
+        description: '初始版本',
+        ledger: true,
+      }],
       lastGoodRunId: null,
       ...(input.access !== undefined
         ? {
@@ -275,18 +286,38 @@ class DcwRecipeRepo {
       const changed = JSON.stringify(fresh) !== JSON.stringify(r.params)
       if (changed) {
         r.paramsHistory ??= []
+        const now = new Date().toISOString()
+        const currentVersion = r.version ?? 1
+        // 旧数据/历史空账本:先补录当前版本快照,避免版本号跳档;标 legacy 表示归因是重建的
+        const hasCurrent = r.paramsHistory.some(h => h.ledger === true && h.version === currentVersion)
+        if (!hasCurrent) {
+          r.paramsHistory.push({
+            version: currentVersion,
+            params: r.params.map(p => ({ ...p })),
+            at: r.updatedAt ?? now,
+            by: 'system',
+            actorName: 'system',
+            actor: 'system',
+            description: '历史当前版本（旧口径补录）',
+            ledger: true,
+            legacy: true,
+          })
+        }
+        // 新版本行 = 本次变更后的参数 + 本次归因 + 当前时间(描述属于本版本,不再错位)
+        const nextVersion = currentVersion + 1
         r.paramsHistory.push({
-          version: r.version ?? 1,
-          params: r.params,
-          at: new Date().toISOString(),
+          version: nextVersion,
+          params: fresh.map(p => ({ ...p })),
+          at: now,
           by: meta?.by ?? 'user',
           actorName: meta?.actorName ?? meta?.actor ?? 'user',
           actor: meta?.actor ?? '',
           description: meta?.description ?? '',
+          ledger: true,
         })
         if (r.paramsHistory.length > 20)
           r.paramsHistory.splice(0, r.paramsHistory.length - 20)
-        r.version = (r.version ?? 1) + 1
+        r.version = nextVersion
       }
       r.params = fresh
     }
@@ -367,27 +398,35 @@ class DcwRecipeRepo {
     }, { ...meta, description: fullDesc })
   }
 
-  /** 参数版本历史(旧→新;含当前版尾部) */
-  versions(id: string): Array<{ version: number, at: string, by?: string, actorName?: string, description?: string, params: RecipeParam[], current?: boolean }> {
+  /** 参数版本账本(旧→新;当前版带 current 标记) */
+  versions(id: string): Array<{ version: number, at: string, by?: string, actorName?: string, description?: string, params: RecipeParam[], ledger?: boolean, legacy?: boolean, current?: boolean }> {
     const r = this.byId(id)
     if (!r) throw new AppError(404, ErrorCodes.NOT_FOUND, `Recipe 不存在: ${id}`)
-    const rows: Array<{ version: number, at: string, by?: string, actorName?: string, description?: string, params: RecipeParam[], current?: boolean }> = (r.paramsHistory ?? []).map(h => ({
+    const rows: Array<{ version: number, at: string, by?: string, actorName?: string, description?: string, params: RecipeParam[], ledger?: boolean, legacy?: boolean, current?: boolean }> = (r.paramsHistory ?? []).map(h => ({
       version: h.version,
       at: h.at,
       by: h.by,
       actorName: h.actorName,
       description: h.description,
       params: h.params,
+      ...(h.ledger ? { ledger: true } : { legacy: true }),
     }))
-    rows.push({
-      version: r.version ?? 1,
-      at: r.updatedAt,
-      by: undefined,
-      actorName: undefined,
-      description: '当前版本',
-      params: r.params,
-      current: true,
-    })
+    const last = rows[rows.length - 1]
+    if (last && last.version === (r.version ?? 1) && last.ledger) {
+      last.current = true
+    }
+    else {
+      // 旧数据没有当前版账本行:如实合成一条,不伪造 by/actorName
+      rows.push({
+        version: r.version ?? 1,
+        at: r.updatedAt,
+        by: undefined,
+        actorName: undefined,
+        description: '当前版本',
+        params: r.params,
+        current: true,
+      })
+    }
     return rows
   }
 

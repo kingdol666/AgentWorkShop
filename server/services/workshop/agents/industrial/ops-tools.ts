@@ -748,7 +748,8 @@ export async function toolRecipeVersions(agentId: string, args: { recipe_id?: st
       diff = all.length > 0 ? `变更:${all.join(';')}` : '参数未变'
     }
     const src = v.by ? (srcLabel[v.by] ?? v.by) : '—'
-    return `- v${v.version} [${v.at.slice(0, 19).replace('T', ' ')}] 来源=${src} 操作者=${v.actorName ?? '—'}${v.description ? ` | ${v.description}` : ''}\n    ${diff}`
+    const legacy = v.legacy ? ' [旧口径记录:描述可能对应下一版,归因仅供参考]' : ''
+    return `- v${v.version} [${v.at.slice(0, 19).replace('T', ' ')}] 来源=${src} 操作者=${v.actorName ?? '—'}${v.description ? ` | ${v.description}` : ''}${legacy}\n    ${diff}`
   })
   return {
     text: `配方「${recipe.name}」版本史(当前 v${recipe.version ?? 1},共 ${rows.length} 条,旧→新):\n${lines.join('\n')}\n\n回退用 recipe_rollback(recipe_id + version 或 to_last_good=true);保存新参数用 recipe_update。`,
