@@ -580,6 +580,9 @@ export function useWorkshopApi() {
     updateChannelTemplate: (id: string, body: { name?: string, description?: string, scenarioPrompt?: string, workspace?: string, visibility?: 'private' | 'public' }) =>
       http.request<{ data: ChannelTemplateDto }>({ method: 'PATCH', url: `/workshop/channel-templates/${id}`, data: body }),
     deleteChannelTemplate: (id: string) => http.delete<{ data: unknown }>(`/workshop/channel-templates/${id}`),
+    /** 复制 Channel 模板 → 新私有副本(场景/工作目录/lead/成员含 Prefab 绑定全量照搬;属主=操作者) */
+    cloneChannelTemplate: (id: string, name?: string) =>
+      http.post<{ data: ChannelTemplateDto }>(`/workshop/channel-templates/${id}/clone`, { name }),
     instantiateChannelTemplate: (id: string, name?: string, options?: { enableKnowledgeBase?: boolean, channelMode?: ChannelMode }) =>
       http.post<{ data: { channelId: string, workspace: string, agentCount: number, leadAgentId?: string } }>(`/workshop/channel-templates/${id}/instantiate`, { name, ...options }),
     /** 从 Channel 模板实例化并挂载到 workspace(替代"挂载已有 Channel") */
