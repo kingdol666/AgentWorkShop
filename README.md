@@ -53,7 +53,7 @@ A real 0.20.1 desktop instance — not a UI mockup — querying DAQ history, com
 A configuration-driven platform where **AI agent teams** and industrial systems share one runtime. Agents can query telemetry and propose supervisory changes through policy-governed paths; whether a write requires HITL depends on the effective line, Channel and binding modes. Simulation evidence is not physical HIL or production approval.
 
 - **Supervisory layer** (SCADA-adjacent, second-level soft real-time): DAQ, write control, line/recipe/batch, permissions and audit in one place;
-- **Agents are not chat decoration**: 14 executable engines, mixable per channel (omp / codex / opencode / claude / gemini / …), a 7-state task machine + root queue + HITL approvals, and a **Channel → Session → Agent** object model that keeps teams isolated;
+- **Agents are not chat decoration**: 15 executable engines (incl. the in-process `aw-pi` kernel), mixable per channel (omp / codex / opencode / claude / gemini / …), a 7-state task machine + root queue + HITL approvals, and a **Channel → Session → Agent** object model that keeps teams isolated;
 - **Delivery is a first-class concept**: **Project mode** turns a blueprint into a plan, a WBS with dependencies, L1 technical review, L2 owner acceptance and real deliverables — the project closes only when the deliverables pass;
 - **The loop is implemented in governed stages**: read → analyze → propose → policy-controlled approval where required → write → readback/audit; the scope of each test and whether it used a simulator or physical equipment are stated with its evidence.
 
@@ -370,8 +370,8 @@ flowchart TB
             BR["Queue — inproc / MQTT"]
             TSDB["Time-series — SQLite / Timescale"]
         end
-        subgraph HB["Harness adapters — 14 engines"]
-            MOCK["mock · claude — in-process"]
+        subgraph HB["Harness adapters — 15 engines"]
+            MOCK["mock · claude · aw-pi — in-process"]
             OMP["omp — RPC subprocess"]
             CDX["codex — app-server"]
             DSH["dsh · qwen · hermes — ACP"]

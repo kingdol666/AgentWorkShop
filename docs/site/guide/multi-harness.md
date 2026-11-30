@@ -1,11 +1,11 @@
 # 多 Harness Agent 团队
 
-一个 `AgentInterface` 契约之下,**十四个执行引擎**可互换 —— 平台不关心 Agent 由谁驱动,
+一个 `AgentInterface` 契约之下,**十五个执行引擎**可互换 —— 平台不关心 Agent 由谁驱动,
 只按接入形态分三类:
 
 | 接入形态 | 引擎 | 形态说明 |
 |---|---|---|
-| 进程内 | `mock` / `claude` | 无外部 CLI:`mock` 是进程内剧本引擎,`claude` 是 Agent SDK 常驻会话(SDK 依赖动态 import,缺失时报 `HARNESS_NOT_CONFIGURED`) |
+| 进程内 | `mock` / `claude` / `aw-pi` | 无外部 CLI:`mock` 是进程内剧本引擎,`claude` 是 Agent SDK 常驻会话,`aw-pi` 是平台自研内核(pi SDK 进程内运行,平台工具直调、会话可恢复;原生写/执行工具未开放) |
 | 常驻会话(协议) | `omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode` | 每 Agent 一个长活子进程:`omp` = stdio RPC、`codex` = app-server JSON-RPC、`dsh` / `qwen` / `hermes` = ACP、`opencode` = serve + HTTP/SSE |
 | 无头 CLI(结构化事件流) | `gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi` | 每回合 spawn 一个一次性进程,靠引擎自身 session id 续接:`gemini` / `cursor` = stream-json、`copilot` = JSONL、`crush` = `run -q`、`goose` = stream-json、`pi` = `-p --mode json` |
 

@@ -150,7 +150,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     id: 'omp',
     label: 'omp(真实 LLM)',
     description: 'omp 子进程(RPC 模式),默认推荐引擎',
-    homepage: 'https://github.com/acidsugarx/oh-my-pi',
+    homepage: 'https://github.com/can1357/oh-my-pi',
     capabilities: ompCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || 'omp' },

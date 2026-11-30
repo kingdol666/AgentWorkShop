@@ -1,11 +1,11 @@
 # Multi-harness agent teams
 
-Fourteen execution engines are interchangeable behind one `AgentInterface` contract — the
+Fifteen execution engines are interchangeable behind one `AgentInterface` contract — the
 platform never knows which one drives an agent. They fall into three transport classes:
 
 | Transport class | Engines | Shape |
 |---|---|---|
-| In-process | `mock` / `claude` | No external CLI: `mock` is a scripted in-process engine, `claude` is a persistent Agent SDK session (the SDK is imported dynamically; a missing dependency reports `HARNESS_NOT_CONFIGURED`) |
+| In-process | `mock` / `claude` / `aw-pi` | No external CLI: `mock` is a scripted in-process engine, `claude` is a persistent Agent SDK session, `aw-pi` is the platform's own kernel (pi SDK in-process, host tools dispatched directly, resumable session; native write/exec tools disabled) |
 | Persistent session over a protocol | `omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode` | One long-lived child process per agent: `omp` = stdio RPC, `codex` = app-server JSON-RPC, `dsh` / `qwen` / `hermes` = ACP, `opencode` = serve + HTTP/SSE |
 | Headless one-shot CLI with a structured event stream | `gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi` | One process spawned per turn, resumed through the engine's own session id: `gemini` / `cursor` = stream-json, `copilot` = JSONL, `crush` = `run -q`, `goose` = stream-json, `pi` = `-p --mode json` |
 

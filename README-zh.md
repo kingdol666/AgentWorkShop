@@ -53,7 +53,7 @@
 一个配置驱动的平台：**AI Agent 团队**与工业系统共享同一运行时。Agent 可以查询遥测数据，并通过受治理路径提出监督参数变更；写入是否需要 HITL 由有效的产线、Channel 与绑定模式共同决定。模拟证据不等于物理 HIL 或生产投用批准。
 
 - **监督层定位**（SCADA 同位，秒级软实时）：数采、写控、产线/配方/批次、权限、审计一体；
-- **Agent 不是聊天装饰**：14 个执行引擎可混编（omp / codex / opencode / claude / gemini / …），7 态任务机 + 根任务队列 + HITL 审批，并用 **Channel → Session → Agent** 三层对象模型保证团队隔离；
+- **Agent 不是聊天装饰**：15 个执行引擎可混编（含进程内 `aw-pi` 内核；omp / codex / opencode / claude / gemini / …），7 态任务机 + 根任务队列 + HITL 审批，并用 **Channel → Session → Agent** 三层对象模型保证团队隔离；
 - **交付是一等概念**：**Project 模式**把蓝图变成计划、带依赖的 WBS、L1 技术复核、L2 Owner 验收与真实交付物——交付物不通过，项目不算完成；
 - **作业链按治理阶段实现**：读取 → 分析 → 提案 → 按有效策略审批（如适用）→ 下发 → 回读/审计；每份验收证据应注明实际覆盖范围及使用模拟器还是物理设备。
 
@@ -368,8 +368,8 @@ flowchart TB
             BR["队列 — inproc / MQTT"]
             TSDB["时序库 — SQLite / Timescale"]
         end
-        subgraph HB["Harness 适配器 — 14 个引擎"]
-            MOCK["mock · claude — 进程内"]
+        subgraph HB["Harness 适配器 — 15 个引擎"]
+            MOCK["mock · claude · aw-pi — 进程内"]
             OMP["omp — RPC 子进程"]
             CDX["codex — app-server"]
             DSH["dsh · qwen · hermes — ACP"]

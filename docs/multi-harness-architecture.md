@@ -67,12 +67,12 @@
 
 ---
 
-## 2. 十四个引擎一览
+## 2. 十五个引擎一览
 
 | id | 引擎 | 官方文档 | 集成面 | 进程模型 | 库依赖 |
 |---|---|---|---|---|---|
 | mock | 进程内模拟引擎 | —（内部） | 剧本驱动，无 LLM，联调/CI 用 | 进程内 | 无 |
-| omp | oh-my-pi | https://github.com/acidsugarx/oh-my-pi | `omp --mode rpc` 自定义 RPC 协议 | 常驻子进程 | 全局 CLI `omp` |
+| omp | oh-my-pi | https://github.com/can1357/oh-my-pi | `omp --mode rpc` 自定义 RPC 协议 | 常驻子进程 | 全局 CLI `omp` |
 | opencode | OpenCode | https://opencode.ai （server：https://opencode.ai/docs/server ） | `opencode serve --port` + HTTP API + 全局 SSE `/event` | 常驻子进程 | 全局 CLI `opencode` |
 | codex | OpenAI Codex CLI | https://github.com/openai/codex （app-server 协议：`codex-rs/app-server/README.md`） | `codex app-server` NDJSON JSON-RPC v2（thread/start + turn/start） | 常驻子进程 | 全局 CLI `codex` |
 | dsh | DeepSeek Harness | https://github.com/deepseek-ai/DeepSeek-Harness （ACP：`packages/acp/acp/README.md`） | `dsh --profile acp` 标准 ACP v1（session/new + session/prompt 单飞） | 常驻子进程 | 全局 CLI `dsh` |
@@ -85,6 +85,7 @@
 | qwen | Qwen Code | https://github.com/QwenLM/qwen-code （docs：https://qwenlm-qwen-code.mintlify.app/cli/overview ） | `qwen --experimental-acp`（**旧版 Zed ACP**：camelCase 方法、无 sessionId、单隐式会话） | 常驻子进程 | 全局 CLI `qwen` |
 | pi | pi coding agent | https://github.com/badlogic/pi-mono | `pi -p --mode json`（JSONL：session/message_end/message_update/turn_end）；prompt 经 **@临时文件** 投递（绕 Windows ~8K 命令行上限） | 一次性回合 | CLI `pi`（@mariozechner/pi-coding-agent） |
 | hermes | Hermes Agent | https://github.com/NousResearch/hermes-agent | `hermes acp` 标准 ACP v1（与 dsh 同型，方法名集中一处便于版本漂移修改） | 常驻子进程 | CLI `hermes` |
+| aw-pi | AgentWorkShop 原生内核 | https://github.com/earendil-works/pi | **进程内 SDK**：`createAgentSession()` + 事件订阅；平台工具直调（不走 MCP 桥）；原生写/执行工具未开放 | **进程内**（会话可持久化恢复） | **npm：`@earendil-works/pi-coding-agent`**（精确锁版 1.7.0；缺失时报 `HARNESS_NOT_CONFIGURED`） |
 
 通用协议参考：**MCP** https://modelcontextprotocol.io · **ACP（Agent Client Protocol）** https://agentclientprotocol.com
 
