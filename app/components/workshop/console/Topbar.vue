@@ -45,6 +45,13 @@ const channelLabel = computed(() => {
 const toggleRight = (): void => {
   rightOpen.value = !rightOpen.value
 }
+
+/** 窄屏抽屉关闭后焦点回到触发钮(键盘闭环的另一半,状态在页面层 watch) */
+const drawerTrigger = ref<HTMLButtonElement | null>(null)
+function focusDrawerTrigger(): void {
+  drawerTrigger.value?.focus({ preventScroll: true })
+}
+defineExpose({ focusDrawerTrigger })
 </script>
 
 <template>
@@ -75,10 +82,13 @@ const toggleRight = (): void => {
       </ClientOnly>
       <!-- 窄屏:频道会话列表入口(覆盖式抽屉;该页一次只看一区) -->
       <button
+        ref="drawerTrigger"
         class="pane-toggle im toggle-left-narrow"
         :class="{ off: !leftOpen }"
         :aria-label="$t('wsView.channelListTitle')"
-        :aria-pressed="leftOpen"
+        :aria-expanded="leftOpen"
+        :aria-controls="leftOpen ? 'workspace-channel-drawer' : undefined"
+        aria-haspopup="dialog"
         :title="$t('wsView.channelListTitle')"
         @click="leftOpen = !leftOpen"
       >
