@@ -22,6 +22,19 @@ subprocess is retired and a later turn needs a new process. After normal complet
 per-turn provenance for late frames on a reused process remains unresolved; this is not a
 claim that the problem is solved. See the [MCP reference](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/mcp.en.md).
 
+## aw-pi kernel distribution & offline install
+
+The `aw-pi` kernel depends on `@earendil-works/pi-coding-agent` (pinned at 1.7.0),
+which ships inside the npm package's own dependency tree: both the npm distribution and
+the desktop installer carry it nested under the app's `node_modules` as an integral part
+of the payload (the desktop assembler verifies every dependency explicitly). At runtime
+it is resolved from that payload; no extra install step is required. The kernel specifier
+is computed at runtime, so the build artifact `.output` contains no pi code (guarded by a
+regression test). Offline or controlled environments can pre-seed a managed copy: install
+the package so it lands under `<configRoot>/harness/aw-pi/vendor/node_modules`, and the
+kernel automatically falls back to that copy when normal resolution fails; if both paths
+fail, the error message includes exact repair instructions.
+
 ## Per-channel engine & model selection
 
 - Each channel sets a **harness → provider → model (+effort)** triple from the engine's

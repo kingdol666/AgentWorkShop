@@ -279,5 +279,6 @@ prompt 结构保持与 omp 同形是刻意的：先证明“只换传输层不�
 6. **构建期外置（保留）**：pi 的说明符在 `kernel/load.ts` 里运行时求值（环境变量旁路 + 拼接兜底），Rollup 看不到它，`.output` 里不含 pi 及其 AWS/quickjs 传递依赖。
    冷构建内存：本机默认 4GB 堆下 Nuxt/Nitro 冷构建会 OOM；**`main` 对照同样 OOM**（2026-12-01 实测），因此不是本特性引入。冷构建请用 `NODE_OPTIONS=--max-old-space-size=8192 pnpm build`；热构建默认堆可过。
 7. **模型目录**来自受管 `<configRoot>/harness/aw-pi/models.json`；`aw-pi` 已加入 `PROVIDER_HARNESSES` 与 `EFFORT_SETTINGS`（别名 `thinkingLevel`），前端 effort 别名同步。
-8. **验收证据**：`tests/aw-pi-*.test.ts` 共 8 个文件（含真实内核 `AW_PI_LIVE=1` 用例）；实机 `scripts/_audit/aw-pi-live-acceptance.mjs` 在隔离 home + 生产构建 + `ustc/deepseek-flash` 下 10/10 通过（群聊 @ → 模型调用 `list_team_agents` → 正确列出成员）。
+8. **验收证据**：`tests/aw-pi-*.test.ts` 共 9 个文件（含真实内核 `AW_PI_LIVE=1` 用例）；实机 `scripts/_audit/aw-pi-live-acceptance.mjs` 在隔离 home + 生产构建 + `ustc/deepseek-flash` 下 10/10 通过（群聊 @ → 模型调用 `list_team_agents` → 正确列出成员）。
+9. **打包分发验收（2026-12-01）**：一体化成立，零打包代码改动。`npm pack` → `npm install -g --omit=dev --prefix <scratch>` 后依赖树整体嵌套在 `node_modules/agentworkshop/node_modules/`（pi 全树在 `@earendil-works/` 下，零符号链接，载荷 1.6GB）；从该安装跑实机 10/10。桌面 `desktop/build.mjs --stage-only` 的 `checkBackend`（逐依赖强制校验）通过，staged 载荷启动后实机 10/10。加载器新增 vendored 回退（`<configRoot>/harness/aw-pi/vendor/node_modules`，支持 exports 字符串/数组/映射三种形态；真包经 junction 实测可加载），`tests/aw-pi-packaging.test.ts` 固化契约（含 `.output` 不含 pi 的回归守卫）。坑：在安装目录内跑验收会留下 `data/` 目录，会让桌面 staging 拒绝（真实构建用全新安装，不受影响）。
 - 各文件的进一步拆分与命名。
