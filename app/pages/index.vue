@@ -159,17 +159,33 @@ const onAckAlarm = (id: string): void => {
 </template>
 
 <style scoped>
-.home { padding: 4px; }
+.home { min-width: 0; }
+.home > .status-band {
+  gap: 12px 20px;
+  padding: 12px 16px;
+  background: var(--paper-raised);
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+}
+.status-band :deep(.sb-sub) { display: block; overflow-wrap: anywhere; }
+.status-band :deep(.sb-live),
+.aw-gauge-band { font-variant-numeric: tabular-nums; }
+.status-band :deep(.sb-acts) { flex-wrap: wrap; }
+.status-band :deep(.sb-acts .aw-pill) { white-space: normal; text-align: center; }
 
-/* ---------- 大屏图阵 ---------- */
 .grid {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--gap-block);
   margin-bottom: var(--gap-block);
 }
-/* 列宽(.span8 / .span4)与面板专属样式随各自的 <section> 搬进 components/dashboard/*:
-   scoped 样式编译成 .x[data-v-<scopeId>],无法外移成公共 css,只能由拥有该元素的组件持有。 */
-/* Harness 探测失联:与图阵同框的独立错误条(区别于"没有引擎") */
+.grid > .aw-bench { min-width: 0; }
 .home-harness-error { margin-bottom: var(--gap-block); }
+
+@media (max-width: 640px) {
+  .home > .status-band { padding: 10px 12px; }
+  .status-band :deep(.sb-right) { padding-top: 8px; border-top: 1px solid var(--line); }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .grid > .aw-bench { grid-column: 1 / -1; }
+}
 </style>

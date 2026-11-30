@@ -127,127 +127,76 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* 页头这一族的规则从 app/pages/workshop/index.vue 逐字搬来,包括
-   @media 块排在 .lib-links 基础规则**之前**这个顺序 —— 两者同特异度(0,1,0),
-   顺序决定了窄屏覆盖是生是死,不要"顺手"重排。
-   .sub 在 AuthGate.vue 另有一份同样的拷贝给登录门描述用 —— 有意重复,不要合并成公共 css。 */
-.sub { margin: 0 0 14px; font-size: 12.5px; color: var(--ink-faint); }
+.aw-page-head {
+  align-items: end;
+  gap: 18px 24px;
+  padding-block: 10px 20px;
+  margin-bottom: 24px;
+}
+
+.aw-page-head h1 { font-size: clamp(25px, 3vw, 36px); }
+.sub { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 
 .head-acts {
   display: flex;
   flex-direction: column;
   gap: 10px;
   align-items: flex-end;
+  min-width: 0;
+  max-width: 100%;
 }
 
-/* 主 CTA 行：项目中心（outline）+ 新建工作区（实心）并排，窄屏平分整行 */
-.head-cta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.head-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.head-cta .aw-pill { justify-content: center; min-height: 36px; }
 
-@media (max-width: 900px) {
-  .head-cta {
-    width: 100%;
-  }
-
-  .head-cta .aw-pill {
-    flex: 1 1 0;
-  }
-}
-
-/* 窄屏:页头已经纵向堆叠(见 main.css v5),这一组也必须改成"左对齐 + 按钮满行"。
- * 否则会出现"文字链居中、主按钮靠右"的错位 —— 两行不同对齐轴,读起来像两组东西(实测 /workshop)。 */
-@media (max-width: 900px) {
-  .head-acts {
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  /* 提高一级特异度:本块排在基础规则之前,若同特异度会被后面的基础规则反覆盖 */
-  .head-acts .lib-links {
-    width: 100%;
-    justify-content: flex-start;
-  }
-}
-
-/* 库工具条:一处有边界的操作面(图标 + 文字 chip),与主 CTA 明确分层 */
 .lib-links {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 4px;
   align-items: center;
-  justify-content: flex-end;
-  padding: 3px;
-  background: var(--surface-card, var(--paper-raised));
+  padding: 4px;
+  background: var(--surface-sunken);
   border: 1px solid var(--line);
-  border-radius: 11px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  border-radius: var(--radius-panel);
 }
 
 .lib-link {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  min-height: 30px;
-  padding: 0 9px;
-  font-family: var(--font-body);
-  font-size: 12.5px;
-  font-weight: 550;
-  line-height: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 9px;
+  font: 550 12.5px/1.3 var(--font-body);
   color: var(--ink-soft);
-  white-space: nowrap;
+  text-align: start;
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: 8px;
-  transition:
-    color var(--transition-fast),
-    background-color var(--transition-fast),
-    transform var(--transition-fast);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
 }
 
-.lib-icon {
-  font-size: 14px;
-  color: var(--ink-faint);
-  transition: color var(--transition-fast);
-}
-
-.lib-link:hover {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-
-.lib-link:hover .lib-icon { color: var(--accent); }
-
-.lib-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.lib-link:active { transform: scale(0.98); }
-
+.lib-icon { flex: none; font-size: 15px; color: currentColor; }
+.lib-link:hover { color: var(--ink); background: var(--paper-raised); border-color: var(--line); }
+.lib-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .lib-link.is-danger { color: var(--tone-danger-dot); }
-.lib-link.is-danger .lib-icon { color: currentColor; opacity: 0.75; }
-.lib-link.is-danger:hover {
-  color: var(--tone-danger-dot);
-  background: var(--tone-danger-bg);
+.lib-link.is-danger:hover { background: var(--tone-danger-bg); border-color: transparent; }
+.lib-sep { width: 1px; height: 18px; margin: 0 2px; background: var(--line); }
+
+@media (max-width: 900px) {
+  .aw-page-head { align-items: stretch; }
+  .head-acts { align-items: stretch; }
+  .head-cta .aw-pill { flex: 1 1 120px; }
 }
 
-.lib-sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 2px;
-  background: var(--line);
+@media (max-width: 640px) {
+  .aw-page-head { padding-block: 4px 14px; margin-bottom: 16px; }
+  .lib-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lib-link { min-height: 40px; overflow-wrap: anywhere; }
+  .lib-sep { display: none; }
 }
 
-/* 手持命中区:chip 本身已 ≥30px 高,窄屏再补足 40px 触控高度 */
 @media (pointer: coarse) {
-  .lib-link {
-    min-width: 40px;
-    min-height: 40px;
-    justify-content: center;
-  }
+  .lib-link, .head-cta .aw-pill { min-height: 44px; }
 }
 </style>

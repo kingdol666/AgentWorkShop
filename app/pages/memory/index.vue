@@ -1328,37 +1328,60 @@ async function loadProviderHint(): Promise<void> {
 </template>
 
 <style scoped>
-.aw-memory-page { padding: 20px 24px 40px; }
-.head h1 { margin: 0; font-size: 20px; }
-.view-switch { margin: 0 0 14px; }
-.view-switch :deep(.ant-segmented-group) { flex-wrap: wrap; }
+.aw-memory-page { max-width: 1240px; min-width: 0; margin: 0 auto; }
+.head { padding-block: 8px 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.head h1 { margin: 0; font-size: clamp(23px, 3vw, 30px); font-weight: 600; line-height: 1.2; }
+.head .hint { margin: 8px 0 0; }
+.hint { margin: 4px 0 12px; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
+.view-switch { margin-bottom: 16px; }
+.view-switch :deep(.ant-segmented) { max-width: 100%; padding: 4px; background: var(--paper-deep); border: 1px solid var(--line); }
+.view-switch :deep(.ant-segmented-group) { flex-wrap: wrap; gap: 4px; }
 .view-switch :deep(.ant-segmented-item) { display: inline-flex; align-items: center; min-height: 36px; }
+/* Independent selected surfaces also work when translated labels wrap. */
+.view-switch :deep(.ant-segmented-thumb) { display: none; }
+.view-switch :deep(.ant-segmented-item-selected) { background: var(--paper-raised); box-shadow: var(--bubble-shadow); }
+.provider-hint { margin-bottom: 14px; }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.toolbar > :deep(.ant-input-affix-wrapper) { flex: 1 1 200px; min-width: 0; }
+.toolbar :deep(.ant-select) { max-width: 100%; }
+.aw-memory-page > :deep(.ant-table-wrapper) { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.aw-memory-page > :deep(.ant-table-wrapper .ant-table-content > table) { min-width: 780px; }
+.aw-memory-page > :deep(.ant-table-wrapper .ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.aw-memory-page > :deep(.ant-table-wrapper .ant-table-tbody > tr > td) { padding-block: 11px; }
+.aw-memory-page > :deep(.ant-table-wrapper .ant-table-placeholder .ant-table-cell) { padding-block: 28px; }
+.aw-memory-page > :deep(.ant-table-wrapper .ant-table-pagination) { margin-inline: 12px; }
+.link { font-weight: 550; cursor: pointer; }
+.mono { margin-inline-start: 6px; font: 11.5px/1.5 var(--font-mono); color: var(--ink-faint); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.block { margin-top: 14px; }
+.content { padding: 12px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.mt { margin-top: 8px; }
+.notes { display: grid; gap: 8px; padding: 0; margin: 0 0 10px; font-size: 13px; list-style: none; }
+.notes li { padding-bottom: 8px; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+.industry { margin-bottom: 12px; }
+.industry-body { min-width: 0; padding: 12px; margin-top: 10px; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.industry-body :deep(.ant-table-content > table) { min-width: 650px; }
+.handbook { max-width: 100%; max-height: 320px; padding: 10px; overflow: auto; font: 12px/1.55 var(--font-mono); color: var(--ink-soft); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--surface-sunken); border-radius: var(--radius-control); }
+
+@media (max-width: 640px) {
+  .view-switch :deep(.ant-segmented) { width: 100%; }
+  .view-switch :deep(.ant-segmented-item) { flex: 1 1 calc(50% - 4px); justify-content: center; }
+  .toolbar > :deep(.ant-input-affix-wrapper) { flex-basis: 100%; max-width: 100% !important; }
+  .toolbar :deep(.ant-select) { flex: 1 1 112px; min-width: 0; }
+  .industry-body :deep(.ant-space) { display: flex; flex-wrap: wrap; max-width: 100%; }
+  .industry-body :deep(.ant-space-item) { min-width: 0; max-width: 100%; }
+  .industry-body :deep(.ant-select), .industry-body :deep(.ant-input) { max-width: 100%; }
+}
 @media (pointer: coarse) {
   .view-switch :deep(.ant-segmented-item) { min-height: 44px; }
 }
-@media (max-width: 640px) {
-  .view-switch :deep(.ant-segmented) { padding: 4px; }
-  .view-switch :deep(.ant-segmented-group) { gap: 4px; }
-  .view-switch :deep(.ant-segmented-item) { flex: 1 1 calc(50% - 4px); justify-content: center; }
-  /* 换行后 Ant 的单个绝对定位 thumb 会跨行形成大块白底；窄屏改为逐项选中底色。 */
-  .view-switch :deep(.ant-segmented-thumb) { display: none; }
-  .view-switch :deep(.ant-segmented-item-selected) {
-    background: var(--paper-raised);
-    border-radius: 6px;
-    box-shadow: 0 1px 2px rgb(12 10 9 / 8%);
-  }
-}
-.hint { margin: 4px 0 16px; color: var(--ink-faint); font-size: 13px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-.link { cursor: pointer; }
-.mono { font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); margin-left: 6px; }
-.block { margin-top: 14px; }
-.content { white-space: pre-wrap; line-height: 1.6; }
-.mt { margin-top: 8px; }
-.notes { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; font-size: 13px; }
-.industry { margin: 8px 0 12px; }
-.industry-body { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
-.handbook { max-height: 320px; overflow: auto; background: var(--paper-deep); padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
-.notes li { border-bottom: 1px dashed var(--line); padding-bottom: 6px; }
-@media (max-width: 760px) { .aw-memory-page { padding: 12px; } }
 </style>

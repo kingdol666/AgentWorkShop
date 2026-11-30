@@ -777,45 +777,52 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px }
-.aw-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px }
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; padding-bottom: 24px; }
+.aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.aw-page-head::after { content: none; }
+.aw-page-head h1 { overflow-wrap: anywhere; }
 .sub { color: var(--ink-soft); font-size: 12px; margin-top: 4px }
-.cardBlock { background: var(--surface-card); border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 12px; padding: 14px 16px }
+.cardBlock { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 14px 16px }
 .cardBlock h2 { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 10px }
-.stepNo { width: 20px; height: 20px; border-radius: 6px; background: var(--accent, #35e0a0); color: #06121c; font-size: 12px; display: inline-flex; align-items: center; justify-content: center }
+.stepNo { width: 20px; height: 20px; border-radius: 6px; flex: none; background: var(--paper-tint); color: var(--ink); font-family: var(--font-mono); font-size: 12px; display: inline-flex; align-items: center; justify-content: center }
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0 }
 .row.wrap { flex-wrap: wrap }
-.field { background: var(--paper-deep); border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 8px; color: inherit; padding: 6px 10px; font-size: 12px; min-width: 170px }
+.field { background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); min-height: 34px; max-width: 100%; padding: 6px 10px; font-size: 12px; min-width: 170px }
 .field.narrow { min-width: 110px }
 .field.tiny { min-width: 84px }
 .lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft) }
-.chip { border: 1px solid var(--line, rgba(255,255,255,.12)); background: transparent; color: inherit; border-radius: 999px; padding: 3px 12px; font-size: 12px; cursor: pointer }
-.chip.on { border-color: var(--accent, #35e0a0); color: var(--accent, #35e0a0) }
-.chip.tpl .unit { opacity: .6 }
+.chip { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 3px 12px; font-size: 12px; cursor: pointer }
+.chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink) }
 .chip.tpl .del { margin-left: 6px; opacity: .5 }
-.chip.tpl .del:hover { opacity: 1; color: #e57373 }
-.unit { opacity: .65; font-size: 11px }
-.tableWrap { overflow: auto; max-height: 240px; border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 8px }
+.chip.tpl .del:hover { opacity: 1; color: var(--tone-danger-dot) }
+.unit { color: var(--ink-soft); font: 12px var(--font-mono); }
+.tableWrap { overflow: auto; max-height: 240px; border: 1px solid var(--line); border-radius: 8px }
 .grid { border-collapse: collapse; width: 100%; font-size: 12px }
-.grid th { text-align: left; position: sticky; top: 0; background: var(--paper-deep); padding: 6px 10px; border-bottom: 1px solid var(--line, rgba(255,255,255,.1)) }
-.grid td { padding: 4px 10px; border-bottom: 1px solid var(--line, rgba(255,255,255,.05)); white-space: nowrap }
+.grid th { text-align: left; position: sticky; top: 0; background: var(--paper-deep); color: var(--ink-soft); padding: 6px 10px; border-bottom: 1px solid var(--line) }
+.grid td { padding: 5px 10px; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); white-space: nowrap }
 .hint { color: var(--ink-soft); font-size: 12px }
 .err { color: #e57373; font-size: 12px }
 .codeRow { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px }
 .importRow { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px }
 .importRow .import { flex: 1; max-width: 640px }
-.code { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--paper-deep); border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 8px; color: inherit; padding: 8px 10px; resize: vertical }
+.code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; background: var(--paper-deep); border: 1px solid var(--line); border-radius: 8px; color: inherit; padding: 8px 10px; resize: vertical }
 .codeSide { display: flex; flex-direction: column; gap: 8px; max-width: 220px }
-.chartHost { margin-top: 10px; border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 10px; padding: 8px }
-.viewer { position: fixed; inset: 0; z-index: 90; background: rgba(4,8,12,.78); display: flex; align-items: center; justify-content: center; padding: 4vh 4vw }
-.viewerBody { width: 100%; max-width: 1100px; background: var(--surface-card); border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 14px; overflow: hidden }
-.viewerBar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)) }
+.chartHost { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px }
+.viewer { position: fixed; inset: 0; z-index: 90; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 4vh 4vw }
+.viewerBody { width: 100%; max-width: 1100px; max-height: 92dvh; overflow: auto; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-panel) }
+.viewerBar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line) }
 .viewerBar b { font-size: 13px }
 .viewerBar .unit { flex: 1 }
 .viewerChart { padding: 8px 12px 12px }
 
+:is(.field, .chip, .code):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.tableWrap { overscroll-behavior-x: contain; }
+.chartHost { min-width: 0; }
 @media (max-width: 640px) {
-  .aw-page-head { align-items: flex-start }
+  .page { gap: 10px; }
+  .aw-page-head { align-items: flex-start; }
+  .cardBlock { padding: 10px; }
+  .field { min-height: 40px; }
   .field { min-width: min(170px, 100%); max-width: 100% }
   .field.narrow { min-width: min(110px, 100%) }
   .field.tiny { min-width: min(84px, 100%) }

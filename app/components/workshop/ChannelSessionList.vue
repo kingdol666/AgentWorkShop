@@ -572,4 +572,56 @@ const goTemplates = (): void => {
   font-size: 10px;
   color: var(--chat-ink-faint);
 }
+
+/* v6 sidebar polish: group hierarchy and selection state stay legible at a glance. */
+.channel-list {
+  padding: 16px 12px 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--chat-surface-raised) 94%, var(--chat-accent-soft)), var(--chat-surface-raised) 28%);
+}
+
+.side-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--chat-line) 72%, transparent);
+}
+
+.new-channel {
+  min-height: 40px;
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--chat-accent) 6%, transparent);
+}
+
+.side-section + .side-section {
+  margin-top: 14px;
+}
+
+.side-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 9px;
+  padding-left: 9px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.channel-item {
+  position: relative;
+  padding: 8px 9px 8px 11px;
+}
+
+.channel-item.active {
+  background: color-mix(in srgb, var(--chat-accent) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--chat-accent);
+}
+
+.channel-item.active .dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chat-accent) 14%, transparent);
+}
+
+@media (max-width: 1023.98px) {
+  .channel-list { padding-top: 18px; }
+  .new-channel { min-height: 44px; }
+  .channel-item { min-height: 48px; }
+}
 </style>

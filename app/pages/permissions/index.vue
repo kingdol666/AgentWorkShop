@@ -343,52 +343,49 @@ onMounted(load)
 </template>
 
 <style scoped lang="css">
-.perm-page { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
-.pg-sub { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-faint); }
-.table-card { margin-bottom: 16px; }
-.dim { opacity: .45; }
-.sec { margin: 20px 0 8px; font-size: 13px; font-weight: 700; }
-.detail dt { margin-top: 8px; font-size: 11px; opacity: .5; }
-.detail dd { margin: 2px 0 0; font-family: ui-monospace, monospace; font-size: 12px; }
-.ch-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.ch-list code { padding: 2px 8px; border: 1px solid rgba(128, 152, 199, .3); border-radius: 6px; font-size: 11px; }
-.hint { font-size: 11px; opacity: .55; margin: 4px 0 10px; }
-.matrix { display: flex; flex-direction: column; gap: 8px; }
-.matrix .row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.line-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-page { max-width: 1180px; min-width: 0; margin: 0 auto; }
+.pg-sub { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 
-/* ══ 窄屏(v9):页面收边 / 搜索框占满行 / 矩阵表横向卷轴 + 首列可读 ═══════ */
-@media (max-width: 900px) {
-  .perm-page {
-    max-width: 100%;
-    padding: 16px 12px 40px;
-  }
+.table-card { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.table-card :deep(.ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.table-card :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
+.table-card :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
 
-  .aw-page-head :deep(.ant-input-search) {
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-
-  .perm-page :deep(.ant-table-content) table { min-width: 820px; }
-
-  .perm-page :deep(.ant-table-thead > tr > th:first-child),
-  .perm-page :deep(.ant-table-tbody > tr > td:first-child) { min-width: 120px; }
-
-  /* 抽屉里的授权矩阵:窄屏"线名 — 三态"必须上下堆叠,否则线名被压成竖排 */
-  .matrix .row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .line-name { white-space: normal; }
-  .detail dd { overflow-wrap: anywhere; }
+.table-card :deep(.ant-table-content > table) { min-width: 820px; }
+.dim, .hint { color: var(--ink-faint); }
+.sec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 8px;
+  margin: 20px 0 10px;
+  font-size: 14px;
+  font-weight: 650;
+  border-bottom: 1px solid var(--line);
 }
+.detail { padding: 12px; background: var(--surface-sunken); border-radius: var(--radius-control); }
+.detail dt { margin-top: 8px; font-size: 12px; color: var(--ink-faint); }
+.detail dt:first-child { margin-top: 0; }
+.detail dd { margin: 2px 0 0; font: 12px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.ch-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-list code { padding: 3px 8px; font: 12px/1.4 var(--font-mono); overflow-wrap: anywhere; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-chip); }
+.hint { margin: 4px 0 12px; font-size: 12px; line-height: 1.55; }
+.matrix { display: grid; gap: 8px; }
+.matrix .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.matrix .row:focus-within { border-color: var(--line-strong); }
+.line-name { min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.matrix :deep(.ant-radio-group) { display: flex; flex-wrap: wrap; gap: 4px; }
+.matrix :deep(.ant-radio-button-wrapper) { border: 1px solid var(--line-strong); border-radius: var(--radius-chip); }
+.matrix :deep(.ant-radio-button-wrapper::before) { display: none; }
+.matrix :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) { color: var(--ink); background: var(--paper-deep); border-color: var(--ink-faint); }
 
-@media (max-width: 640px) {
-  .perm-page { padding: 12px 8px 40px; }
-  .pg-sub { font-size: 11.5px; line-height: 1.5; }
-  .hint { font-size: 11.5px; }
+@media (max-width: 900px) {
+  /* Search has an inline desktop max-width. */
+  .aw-page-head :deep(.ant-input-search) { width: 100%; max-width: 100% !important; }
+  .matrix .row { flex-direction: column; align-items: stretch; }
+}
+@media (pointer: coarse) {
+  .matrix :deep(.ant-radio-button-wrapper) { display: inline-flex; align-items: center; height: auto; min-height: 36px; }
 }
 </style>

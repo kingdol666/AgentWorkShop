@@ -393,4 +393,31 @@ const open = (a: LiveAgent) => {
     max-height: 46dvh;
   }
 }
+
+/* v6 activity polish: a small live instrument at the bottom of the sidebar. */
+.live-bar {
+  min-height: 56px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--chat-surface-raised) 78%, var(--chat-accent-soft)), var(--chat-surface-raised));
+  border-top-color: color-mix(in srgb, var(--chat-line) 78%, transparent);
+}
+
+.live-main {
+  min-height: 38px;
+  border: 1px solid transparent;
+}
+
+.live-main:hover {
+  border-color: color-mix(in srgb, var(--chat-line-strong) 68%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--chat-ink) 5%, transparent);
+}
+
+.live-pop {
+  padding: 8px;
+  border-color: color-mix(in srgb, var(--chat-line-strong) 80%, transparent);
+}
+
+@media (max-width: 1023.98px) {
+  .live-bar { min-height: 62px; }
+}
 </style>

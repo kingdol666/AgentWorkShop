@@ -193,3 +193,26 @@ const tplOpen = ref(false)
     </p>
   </div>
 </template>
+
+<style scoped>
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.aw-page-head .badges { max-width: 100%; flex-wrap: wrap; }
+.fleet-filter { gap: 8px; padding: 10px 12px; background: var(--paper-raised); border-radius: var(--radius-panel); }
+.fleet-filter .aw-seg { max-width: 100%; }
+.fleet-filter .aw-seg button, .badges { font-variant-numeric: tabular-nums; }
+.fleet-search { max-width: 100%; min-height: 34px; background: var(--paper); }
+.fleet-search:focus-visible, .tpl-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.line-grid > .line-card { min-width: 0; }
+.line-grid :deep(.lc-name) { overflow-wrap: anywhere; }
+.line-grid :deep(.lc-stats) { font-variant-numeric: tabular-nums; }
+.line-grid > .new-card { background: var(--paper-raised); border-color: var(--line-strong); }
+@media (max-width: 640px) {
+  .page, .line-grid { gap: 10px; }
+  .fleet-filter { padding: 10px; }
+  .fleet-filter .aw-seg { flex-wrap: wrap; }
+  .fleet-search { flex-basis: 100%; min-height: 40px; }
+  .line-grid { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

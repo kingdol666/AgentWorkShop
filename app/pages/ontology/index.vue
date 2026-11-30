@@ -1077,16 +1077,18 @@ function diffLabel(part: { added: string[], removed: string[], changed: string[]
 </template>
 
 <style scoped>
-.ontology-page { padding: 20px 24px 48px; display: flex; flex-direction: column; gap: 16px; }
-.aw-page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-.aw-page-head h1 { margin: 2px 0 6px; font-size: 22px; }
+.ontology-page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; padding-bottom: 24px; }
+.aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.aw-page-head::after { content: none; }
+.aw-page-head h1 { overflow-wrap: anywhere; }
 .sub { margin: 0; color: var(--ink-soft); max-width: 72ch; }
-.model-desc { margin: 8px 0 0; color: var(--ink-soft); max-width: 84ch; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
-.model-desc-tag { flex: none; border: 1px solid var(--line, #2a3542); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--ink-faint); }
+.model-desc { margin: 8px 0 0; color: var(--ink-soft); max-width: 84ch; font-size: 13px; display: flex; flex-wrap: wrap; overflow-wrap: anywhere; gap: 8px; align-items: baseline; }
+.model-desc-tag { max-width: 100%; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--ink-faint); }
 .autofix-log { margin-top: 14px; border-top: 1px dashed var(--line, #2a3542); padding-top: 10px; }
 .autofix-log h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink-soft); }
-.head-actions { display: flex; gap: 8px; }
-.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolbar, .graph-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toolbar { padding: 10px 12px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .draft-select { min-width: min(320px, 100%); max-width: 100%; }
 /* The confirmation is teleported, so both publish buttons share a unique global class. */
 :global(.ant-btn.ant-btn-primary.ontology-publish:not(:disabled)) {
@@ -1102,38 +1104,44 @@ function diffLabel(part: { added: string[], removed: string[], changed: string[]
 }
 .hint { color: var(--ink-faint); font-size: 12px; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.panel { display: flex; flex-direction: column; gap: 14px; }
+.panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px 16px; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .panel h2 { font-size: 14px; margin: 8px 0 0; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
 .stats { display: flex; gap: 10px; flex-wrap: wrap; }
 .stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 120px; display: flex; flex-direction: column; gap: 4px; }
 .stat span { font-size: 12px; color: var(--ink-faint); }
-.stat strong { font-size: 20px; }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.stat strong { font: 600 20px var(--font-mono); font-variant-numeric: tabular-nums; }
+.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .plain li { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .plain li span { color: var(--ink-soft); font-size: 12px; }
 .plain li em { color: var(--ink-faint); font-size: 12px; font-style: normal; }
 .muted { color: var(--ink-faint); }
 .failures { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-.artifacts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.artifacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .artifacts h3 { margin: 0 0 6px; font-size: 12px; color: var(--ink-faint); }
-.artifacts pre { margin: 0; background: var(--paper-deep); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 11px; max-height: 260px; overflow: auto; }
+.artifacts pre { margin: 0; background: var(--paper-deep); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.55 var(--font-mono); color: var(--ink); max-height: 260px; overflow: auto; }
 .compare { display: flex; gap: 8px; align-items: center; }
 .version-select { width: 140px; }
 .diff { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .chip { margin-right: 6px; }
 .retire { margin-left: 8px; }
-.graph-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .node-search { min-width: min(300px, 100%); max-width: 100%; }
-.node-detail { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; margin: 0 0 14px; }
+.node-detail { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; margin: 0 0 14px; }
 .node-detail dt { color: var(--ink-faint); font-size: 12px; }
-.node-detail dd { margin: 0; font-size: 13px; }
+.node-detail dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .panel h4 { margin: 16px 0 8px; font-size: 13px; color: var(--ink-soft); }
 .plain.edges li { border-color: var(--line); background: transparent; }
 /* 新建草稿表单(a-modal 内) */
 .draft-form { display: grid; gap: 10px; }
 .draft-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-soft); }
 
+.panel :deep(.ant-table-thead > tr > th) { background: var(--paper-deep); color: var(--ink-soft); }
+@media (max-width: 640px) {
+  .ontology-page { gap: 10px; }
+  .toolbar, .panel { padding: 10px; }
+  .two-col, .artifacts { grid-template-columns: minmax(0, 1fr); }
+  .stat { flex: 1 1 120px; }
+}
 @media (max-width: 420px) {
   .compare {
     display: grid;

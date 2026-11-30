@@ -308,4 +308,44 @@ const stateDot: Record<string, string> = {
     font-size: 13px;
   }
 }
+
+/* v6 inspector polish: this is a context surface, so keep it quieter than the transcript. */
+.inspector {
+  padding: 0 10px 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--chat-surface) 78%, transparent), transparent 32%);
+}
+
+.tabs :deep(.ant-tabs-nav) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: 4px;
+  margin-bottom: 10px;
+  background: var(--chat-canvas);
+}
+
+.tabs :deep(.ant-tabs-tab) {
+  min-height: 36px;
+  padding: 8px 6px;
+  font-size: 12px;
+}
+
+.member,
+.task {
+  border-radius: 10px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--chat-ink) 3%, transparent);
+  transition: transform var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.member:hover,
+.task:hover {
+  background: color-mix(in srgb, var(--chat-surface) 84%, var(--chat-accent-soft));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--chat-ink) 5%, transparent);
+  transform: translateY(-1px);
+}
+
+.empty {
+  padding: 28px 10px;
+  text-align: center;
+}
 </style>

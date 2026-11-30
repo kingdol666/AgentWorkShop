@@ -170,49 +170,36 @@ const hasChannels = computed(() => allChannelIds.value.length > 0)
 
 <style scoped>
 .town-page {
-  /* 独立全屏布局(town.vue):占据整个视口,无侧栏/顶栏/页脚的穿插 */
+  /* The 2D/3D scene owns the viewport; only the entry states are restyled here. */
   position: relative;
-  width: 100vw;
+  width: 100%;
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  /* 赛博小镇背景贴图(3D 场景地面同源;低对比,不影响前景) */
   background: var(--paper) url('/scene/background/cyber-town-background.svg') center / cover no-repeat fixed;
 }
-/* 空态/加载态下的返回入口:位于全屏面板之上;3D 场景态由 TownTopNav 承担 */
 .town-state-back {
   position: absolute;
-  top: 16px;
-  left: 16px;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
   z-index: 30;
   color: var(--ink);
 }
-.pane-empty {
+.pane-empty, .pane-loading {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  align-items: center;
-  justify-content: center;
   height: 100%;
-  color: var(--ink-faint);
-  background: var(--frost-bg);
-  backdrop-filter: var(--frost-blur);
-  border: 1px solid var(--glass-line);
-  border-radius: var(--radius-panel);
+  padding: 64px 16px 24px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  color: var(--ink-soft);
 }
-.pe-icon { font-size: 30px; opacity: 0.6; }
-.pe-title { font-size: 14px; font-weight: 600; color: var(--ink-soft); }
-.pe-sub { font-size: 12px; color: var(--ink-faint); }
-.pane-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  font-size: 12px;
-  color: var(--ink-faint);
-  background: var(--frost-bg);
-  backdrop-filter: var(--frost-blur);
-  border: 1px solid var(--glass-line);
-  border-radius: var(--radius-panel);
-}
+.pe-icon { font-size: 26px; color: var(--ink-faint); }
+.pe-title { font-size: clamp(21px, 2.3vw, 28px); font-weight: 600; line-height: 1.2; color: var(--ink); }
+.pe-sub { max-width: 54ch; font-size: 13px; line-height: 1.5; }
+.pane-loading { font-size: 13px; }
 </style>

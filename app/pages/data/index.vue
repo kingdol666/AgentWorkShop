@@ -56,11 +56,59 @@ const tab = ref<'mirror' | 'mes' | 'ledger'>('mirror')
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
-.head { display: flex; justify-content: space-between; align-items: flex-end; }
-.title { font-size: 18px; font-weight: 700; margin: 0; }
-.sub { font-size: 12px; color: var(--ink-faint, #888); margin: 2px 0 0; }
-.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
-.tab { border: none; background: transparent; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--ink-soft, #666); border-bottom: 2px solid transparent; }
-.tab.on { color: var(--ink, #222); font-weight: 600; border-bottom-color: #4a6b57; }
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.title {
+  margin: 0;
+  font-size: clamp(21px, 2.3vw, 28px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+}
+.sub { margin: 4px 0 0; color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px 8px; border-bottom: 1px solid var(--line); }
+.tab {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+.tab:hover { background: var(--hover-tint); }
+.tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* Keep these overrides within the data views, outside their dialogs. */
+.page > :is(.mirror, .mesp, .ledger) { min-width: 0; }
+:is(.mirror, .mesp, .ledger) > :deep(.card) { border-radius: var(--radius-panel); }
+.mirror > :deep(.qbar) { background: var(--paper-raised); }
+:is(.mirror, .ledger) :deep(.tblWrap) { max-width: 100%; overscroll-behavior-x: contain; }
+:is(.mirror, .ledger) :deep(.tbl th) { background: var(--paper-deep); color: var(--ink-soft); }
+:is(.mirror, .ledger) :deep(.tbl .mono),
+.mirror :deep(.unit), .mesp :deep(.ptMeta) { font-variant-numeric: tabular-nums; }
+.mirror :deep(.unit) { color: var(--ink-soft); }
+.mesp :deep(.ptCard.on) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mesp :deep(.ptCap), .ledger :deep(.ready) { color: var(--tone-success-dot); }
+.mesp :deep(.ptCap.off), .ledger :deep(.running) { color: var(--tone-warning-dot); }
+.mesp :deep(.err), .ledger :deep(.failed) { color: var(--tone-danger-dot); }
+
+@media (max-width: 640px) {
+  .page { gap: 10px; }
+  .tab { min-height: 40px; }
+  :is(.mirror, .mesp, .ledger) > :deep(.card) { padding: 10px; }
+  .mirror :deep(.qbar .input), .mesp :deep(.card .input) { max-width: 100%; min-height: 40px; }
+  .mirror :deep(.node-chip) { max-width: 100%; overflow-wrap: anywhere; }
+}
 </style>

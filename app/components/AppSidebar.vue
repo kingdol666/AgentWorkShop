@@ -592,4 +592,48 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .nav-scrim { animation: none; }
 }
+
+/* v6 navigation polish: a quiet rail with a clearly readable current route. */
+.app-sider {
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--ink) 3%, transparent), 8px 0 28px color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.logo {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper-raised) 72%, transparent), transparent);
+}
+
+.menu-group {
+  position: relative;
+}
+
+.menu-item {
+  min-height: 38px;
+  border: 1px solid transparent;
+}
+
+.menu-item.active {
+  border-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent), 0 4px 14px color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.menu-item.active::after {
+  position: absolute;
+  right: 9px;
+  width: 4px;
+  height: 4px;
+  content: '';
+  background: currentColor;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+@media (max-width: 899px) {
+  .app-sider {
+    box-shadow: 12px 0 36px color-mix(in srgb, var(--ink) 18%, transparent);
+  }
+
+  .menu-item {
+    min-height: 44px;
+  }
+}
 </style>

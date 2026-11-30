@@ -79,130 +79,76 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* 卡片的规则从 app/pages/workshop/index.vue 逐字搬来(卡片标记现在归本组件所有,
-   scoped 编译成 .x[data-v-<scopeId>],样式必须与标记同址)。
-   .card / .grid 的网格外壳留在页面(.grid 是页面自己的元素);
-   .card.placeholder / .big / .op 拆分前就已无标记引用,按"逐条在场"原样携带,不新增也不删除。 */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 196px;
+  padding: clamp(14px, 2vw, 18px);
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-shell);
+}
 
-/* 卡片头:软方块 mark + serif 名称 */
+.card:hover, .card:focus-within { border-color: var(--line-strong); }
+.card-head { display: flex; gap: 10px; align-items: center; }
+
 .card-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
   flex: none;
-  width: 30px;
-  height: 30px;
-  font-size: 15px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  font-size: 18px;
   color: var(--ink-soft);
   background: var(--paper-deep);
-  border-radius: var(--radius-panel-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
 
-.card-head .name {
-  font-family: var(--font-body);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--ink);
+.name { min-width: 0; font-size: 16px; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.card-body { flex: 1 1 auto; min-height: 44px; }
+
+.ch-row {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: var(--radius-control);
 }
+
+.ch-row + .ch-row { border-top: 1px solid var(--line); }
+.ch-row:hover { background: var(--hover-tint); }
+.dot { width: 7px; height: 7px; background: var(--line-strong); border-radius: 50%; }
+.dot.live { background: var(--tone-success-dot); }
+.ch-name { font-weight: 600; overflow-wrap: anywhere; }
+.ch-meta { font: 11px/1.5 var(--font-mono); color: var(--ink-faint); overflow-wrap: anywhere; }
+.empty { padding: 12px; font-size: 12px; color: var(--ink-faint); background: var(--surface-sunken); border-radius: var(--radius-control); }
 
 .card-foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
-/* 工作台卡片:图纸面板 + 硬边投影,悬停时"浮起" */
-.card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  background: var(--paper-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-card);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+.card-foot .aw-ghost { color: var(--tone-danger-dot); }
+.card-foot .aw-ghost:hover, .card-foot .aw-ghost:focus-visible { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
+
+@media (max-width: 640px) {
+  .ch-row { grid-template-columns: 7px minmax(0, 1fr); }
+  .ch-meta { grid-column: 2; }
 }
 
-.card:hover {
-  border-color: var(--line-strong);
-  transform: translateY(-1px);
+@media (pointer: coarse) {
+  .card-foot .aw-ghost, .card-foot .aw-pill { min-width: 44px; min-height: 44px; }
 }
-
-.card.placeholder {
-  align-items: center;
-  justify-content: center;
-  min-height: 160px;
-  font-size: 13px;
-  opacity: 0.55;
-  cursor: pointer;
-  border-style: dashed;
-}
-
-.big { font-size: 28px; }
-
-.card-head {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 15px;
-}
-
-.card-head > :first-child { color: var(--accent-cobalt); }
-
-.name {
-  flex: 1 1 auto;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.op { cursor: pointer; opacity: 0.4; }
-.op:hover { opacity: 1; }
-
-.card-body { flex: 1 1 auto; min-height: 40px; }
-
-.ch-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 5px 7px;
-  margin: 2px 0;
-  font-size: 12px;
-  cursor: pointer;
-  border-radius: var(--radius-panel);
-  transition: background 0.15s ease, transform 0.15s ease;
-}
-
-.ch-row:hover {
-  background: color-mix(in srgb, var(--accent-cobalt) 7%, transparent);
-  transform: translateX(2px);
-}
-
-.dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  background: var(--line-strong);
-  border-radius: 50%;
-}
-
-.dot.live { background: var(--accent-moss); box-shadow: 0 0 6px var(--accent-moss); }
-
-.ch-name { flex: 0 0 auto; font-weight: 600; }
-.ch-meta {
-  flex: 1 1 auto;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  opacity: 0.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.empty { padding: 12px 6px; font-size: 12px; opacity: 0.4; }
 </style>

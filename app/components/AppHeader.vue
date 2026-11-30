@@ -295,4 +295,46 @@ onBeforeUnmount(() => {
     opacity: 0;
   }
 }
+
+/* v6 shell polish: the chrome reads as one calm instrument, while the
+   content remains the visual priority. */
+.app-header::before {
+  position: absolute;
+  right: 14px;
+  bottom: 0;
+  left: 14px;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 24%, transparent), transparent);
+  opacity: 0.7;
+}
+
+.collapse-btn,
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+}
+
+.collapse-btn:hover,
+.icon-btn:hover {
+  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.header-right {
+  padding: 3px 4px 3px 8px;
+  background: color-mix(in srgb, var(--paper-raised) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+@media (max-width: 639px) {
+  .header-right {
+    padding-left: 2px;
+    background: transparent;
+    border-color: transparent;
+  }
+}
 </style>

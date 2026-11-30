@@ -107,5 +107,13 @@ useHead({ title: () => tt('titles.tokens') })
 </template>
 
 <style scoped>
-.page { padding: 4px; }
+.page { max-width: 1180px; min-width: 0; margin: 0 auto; }
+.page > :deep(.table-card) { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.page > :deep(.table-card .ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.page > :deep(.table-card .ant-table-tbody > tr > td) { padding-block: 11px; }
+.page > :deep(.table-card .ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
+.page :deep(.tok-revoke:not(:disabled):is(:hover, :focus-visible)) {
+  color: var(--tone-danger-dot);
+  background: var(--tone-danger-bg);
+}
 </style>

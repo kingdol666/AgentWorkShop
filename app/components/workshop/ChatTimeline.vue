@@ -1224,4 +1224,60 @@ watch(() => props.channelId, async () => {
   }
   .ct-scroll { scroll-behavior: auto; }
 }
+
+/* v6 reading polish: the transcript is a reading surface, not a card grid. */
+.ct-thread {
+  width: min(860px, calc(100% - 72px));
+  padding-top: 32px;
+}
+
+.ct-row {
+  position: relative;
+  padding: 20px 12px;
+  border-radius: 14px;
+  transition: background-color var(--transition-fast);
+}
+
+.ct-row.agent:hover {
+  background: color-mix(in srgb, var(--chat-ink) 2.5%, transparent);
+}
+
+.ct-row + .ct-row {
+  border-top: 1px solid color-mix(in srgb, var(--chat-line) 42%, transparent);
+}
+
+.ct-row.ct-grouped {
+  border-top-color: transparent;
+}
+
+.ct-text {
+  max-width: 78ch;
+  font-size: 15px;
+  line-height: 1.78;
+}
+
+.ct-user-bubble {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--chat-ink) 6%, transparent);
+}
+
+.ct-suggestion {
+  border-radius: 14px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--chat-ink) 4%, transparent);
+}
+
+.ct-scroll-fab {
+  border-color: color-mix(in srgb, var(--chat-accent) 18%, var(--chat-line));
+}
+
+@media (max-width: 1023.98px) {
+  .ct-thread {
+    width: calc(100% - 24px);
+    padding-top: 20px;
+  }
+
+  .ct-row {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+}
 </style>
