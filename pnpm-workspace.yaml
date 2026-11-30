@@ -8,6 +8,7 @@ allowBuilds:
   esbuild: true
   # onnxruntime-node 自带预编译二进制,postinstall 跳过即可用(AML 预测服务可选依赖)
   onnxruntime-node: false
+  protobufjs: true
   unrs-resolver: true
   vue-demi: true
 minimumReleaseAgeExclude:
