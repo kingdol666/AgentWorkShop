@@ -276,7 +276,8 @@ prompt 结构保持与 omp 同形是刻意的：先证明“只换传输层不�
 3. **技能来源 = 空集合。** 与 omp 现状对齐（平台工具 `activate_skill` 仍可用）。受管技能映射到 pi 原生 skills 留待阶段 2；不做“随包 9 个技能自动注入”，避免改变成员行为。
 4. **监督回合共用同一内核会话**（与 omp 一致），不自建独立会话；工具事件写入活动根任务历史。
 5. **会话档位仍为 `full`**（与 omp 同形起步）。是否改为 `brief` 需要在对照实验里单独验证。
-6. **构建期外置方式（重要，勿回退）**：pi 的说明符在 `kernel/load.ts` 里运行时拼接，Rollup 因此看不到它；若改用静态字面量或把 `@earendil-works/pi-*` 加进 `nitro.externals`/rollup external，Nitro 构建阶段会需要 >4GB 堆并 OOM（实测 8GB 才通过）。
+6. **构建期外置（保留）**：pi 的说明符在 `kernel/load.ts` 里运行时求值（环境变量旁路 + 拼接兜底），Rollup 看不到它，`.output` 里不含 pi 及其 AWS/quickjs 传递依赖。
+   冷构建内存：本机默认 4GB 堆下 Nuxt/Nitro 冷构建会 OOM；**`main` 对照同样 OOM**（2026-12-01 实测），因此不是本特性引入。冷构建请用 `NODE_OPTIONS=--max-old-space-size=8192 pnpm build`；热构建默认堆可过。
 7. **模型目录**来自受管 `<configRoot>/harness/aw-pi/models.json`；`aw-pi` 已加入 `PROVIDER_HARNESSES` 与 `EFFORT_SETTINGS`（别名 `thinkingLevel`），前端 effort 别名同步。
 8. **验收证据**：`tests/aw-pi-*.test.ts` 共 8 个文件（含真实内核 `AW_PI_LIVE=1` 用例）；实机 `scripts/_audit/aw-pi-live-acceptance.mjs` 在隔离 home + 生产构建 + `ustc/deepseek-flash` 下 10/10 通过（群聊 @ → 模型调用 `list_team_agents` → 正确列出成员）。
 - 各文件的进一步拆分与命名。
