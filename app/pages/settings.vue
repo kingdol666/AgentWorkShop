@@ -136,110 +136,57 @@ function resetTabFocus(event: FocusEvent) {
 </template>
 
 <style scoped>
-.settings-page {
-  max-width: 1180px;
-  padding: 4px;
-  margin: 0 auto;
-}
-
-.settings-card {
-  overflow: hidden;
-}
-
-.settings-layout {
-  display: flex;
-  min-height: 420px;
-}
-
-/* 左侧导航:8px 圆角条目(active = surface-strong 墨字) */
+.settings-page { max-width: 1180px; min-width: 0; margin: 0 auto; }
+.settings-card { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.settings-card :deep(.ant-card-body) { padding: 0; }
+.settings-layout { display: flex; min-height: 420px; }
 .settings-nav {
   display: flex;
-  flex: 0 0 180px;
+  flex: 0 0 190px;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding: 14px;
-  border-right: 1px solid var(--line);
+  background: var(--surface-sunken);
+  border-inline-end: 1px solid var(--line);
+  border-start-start-radius: var(--radius-shell);
+  border-end-start-radius: var(--radius-shell);
 }
-
 .nav-item {
   display: flex;
   gap: 9px;
   align-items: center;
-  width: 100%;
+  min-height: 38px;
   padding: 8px 10px;
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-faint);
-  text-align: left;
+  font: 500 13px/1.35 var(--font-body);
+  color: var(--ink-soft);
+  text-align: start;
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: var(--radius-panel-sm);
-  transition: background var(--transition-fast), color var(--transition-fast);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
 }
+.nav-item:hover { color: var(--ink); background: var(--hover-tint); }
+.nav-item.active { font-weight: 650; color: var(--ink); background: var(--paper-raised); border-color: var(--line-strong); }
+.nav-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.settings-body { flex: 1; min-width: 0; padding: clamp(16px, 2.5vw, 28px); }
+.settings-body :deep(.ant-form-item-label > label) { font-weight: 550; color: var(--ink); }
+.settings-body :deep(.ant-form-item-extra) { margin-top: 4px; color: var(--ink-faint); }
 
-.nav-item:hover {
-  color: var(--ink);
-  background: var(--paper-deep);
-}
-
-.nav-item.active {
-  font-weight: 600;
-  color: var(--ink);
-  background: var(--paper-deep);
-}
-
-.settings-body {
-  flex: 1;
-  min-width: 0;
-  padding: 22px 26px;
-}
-
-/* ══ 窄屏(≤899px,对齐 useResponsive 的 drawer 档)═══════════════════════
-   桌面是"左栏菜单 180px + 右栏内容"的双栏仪表台。窄屏若仍并排,
-   内容区只剩 ~170px,描述文字被压成"一次一个字"的竖排长条(375px 实测)。
-   窄屏改为:菜单在上,收成一条可横扫的标签带;内容在下,占满整宽。
-   注:原先把这段堆叠规则误写在 prefers-reduced-motion 里 ——
-   那样只有"减少动效"的用户才看到正确布局,是反的,已移到宽度断点。 */
+/* Matches the orientation breakpoint used by the tab keyboard handler. */
 @media (max-width: 899px) {
-  .settings-layout {
-    flex-direction: column;
-    min-height: 0;
-  }
-
+  .settings-layout { flex-direction: column; min-height: 0; }
   .settings-nav {
     flex: none;
     flex-direction: row;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 10px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+    border-start-end-radius: var(--radius-shell);
+    border-end-start-radius: 0;
   }
-
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .nav-item {
-    flex: none;
-    width: auto;
-    min-height: 40px;
-    padding: 8px 14px;
-    white-space: nowrap;
-  }
-
-  .settings-body {
-    padding: 16px 12px;
-  }
-
-  /* 卡片内边距在窄屏收边,把宽度让给内容 */
-  .settings-card :deep(.ant-card-body) {
-    padding: 12px;
-  }
+  .nav-item { flex: none; min-height: 40px; padding-inline: 12px; white-space: nowrap; }
 }
 </style>

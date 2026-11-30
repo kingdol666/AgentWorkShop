@@ -383,35 +383,53 @@ watch(windowPreset, () => {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; }
-.head { display: flex; justify-content: space-between; align-items: baseline; }
-.title { font-size: 18px; font-weight: 700; margin: 0; }
-.back {
-  display: inline-flex;
-  min-height: 40px;
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
-  font-size: 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control, 8px);
+  gap: 8px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
+.title {
+  margin: 0;
+  font-size: clamp(21px, 2.3vw, 28px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+}
+.back { display: inline-flex; min-height: 40px; align-items: center; padding: 6px 10px; font-size: 13px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.page > .row:first-of-type, .card, .cell { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 10px 12px; }
 .row.end { justify-content: flex-end; }
 .grow { flex: 1; }
-.card { background: var(--surface-card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.sec { font-size: 12px; font-weight: 700; margin: 0 0 8px; }
-.lbl { font-size: 12px; color: var(--ink-soft, #666); }
-.input { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 8px; background: transparent; color: var(--ink, #222); font-size: 12px; }
-.input.w { min-width: 240px; }
-.sel { max-width: 160px; }
-.chk { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
-.grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: minmax(220px, auto); gap: 8px; }
-.cell { background: var(--surface-card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 200px; display: flex; flex-direction: column; }
-.cellChart { flex: 1; min-height: 120px; }
-.cellHead { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
-.cTitle { font-size: 12px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini { border: 1px solid var(--line-strong); background: transparent; border-radius: 4px; font-size: 10px; padding: 0 5px; cursor: pointer; }
-.empty { color: var(--ink-faint, #999); font-size: 12px; }
-.hint { font-size: 12px; color: var(--ink-faint, #888); }
-.err { font-size: 12px; color: #b3403a; white-space: pre-wrap; }
+.sec { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.lbl { font-size: 12px; color: var(--ink-soft); }
+.input { min-height: 34px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 4px 8px; background: var(--paper); color: var(--ink); font-size: 13px; }
+.input.w { min-width: min(240px, 100%); }
+.sel { width: min(160px, 100%); }
+.chk { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; border: 1px solid var(--line); border-radius: var(--radius-chip); padding: 4px 8px; cursor: pointer; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: minmax(220px, auto); gap: 10px; }
+.cell { min-width: 0; min-height: 200px; display: flex; flex-direction: column; }
+.cellChart { flex: 1; min-width: 0; min-height: 120px; }
+.cellHead { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.cTitle { flex: 1 1 100%; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.mini { min-width: 28px; min-height: 28px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); border-radius: var(--radius-chip); font-size: 12px; cursor: pointer; }
+.mini:hover { background: var(--hover-tint); }
+:is(.input, .back, .mini):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.empty, .hint { color: var(--ink-faint); font-size: 12px; }
+.err { font-size: 12px; color: var(--tone-danger-dot); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .page { gap: 10px; }
+  .grid { grid-auto-rows: minmax(180px, auto); }
+  .cell { padding: 8px; }
+  .input { min-height: 40px; }
+  /* Keep saved grid positions and move/resize controls on narrow screens. */
+  .grid { grid-template-columns: repeat(12, minmax(64px, 1fr)); overflow-x: auto; overscroll-behavior-x: contain; }
+  .mini { min-width: 36px; min-height: 36px; }
+}
 </style>

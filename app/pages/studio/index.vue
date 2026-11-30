@@ -829,32 +829,32 @@ watch(lineId, (v) => {
 </script>
 
 <style scoped>
-.studio { display: grid; grid-template-columns: 250px minmax(0, 1fr) 300px; gap: 12px; padding: 16px 20px; height: calc(100vh - 56px); }
-.col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.card { background: var(--surface-card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.studio { display: grid; grid-template-columns: minmax(180px, 0.72fr) minmax(340px, 2.2fr) minmax(210px, 0.85fr); gap: var(--gap-block); min-width: 0; min-height: min(680px, calc(100dvh - 96px)); }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.card { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 10px 12px; }
 .card.grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.sec { font-size: 12px; font-weight: 700; margin: 2px 0 8px; }
+.sec { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
-.lbl { font-size: 12px; color: var(--ink-soft, #666); }
-.input { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 8px; background: transparent; color: var(--ink, #222); font-size: 12px; }
+.lbl { font-size: 12px; color: var(--ink-soft); }
+.input { min-height: 34px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 4px 8px; background: var(--paper); color: var(--ink); font-size: 12px; }
 .input.w { width: 100%; margin-bottom: 6px; }
 .sel { max-width: 140px; }
 .numIn { width: 90px; }
-.nodeList { overflow: auto; flex: 1; min-height: 0; }
+.nodeList { overflow: auto; flex: 1; min-height: 0; max-height: 48dvh; }
 .nodeRow, .chartRow, .chartOpen { display: flex; gap: 6px; align-items: center; }
 .nodeRow, .chartRow { width: 100%; border-radius: var(--radius-chip); }
 .nodeRow { padding: 4px; cursor: grab; }
 .chartRow { padding-inline-end: 4px; }
 .chartOpen { flex: 1; min-width: 0; align-self: stretch; border: 0; border-radius: inherit; background: transparent; padding: 4px 0 4px 4px; cursor: pointer; text-align: left; }
 .nodeRow:hover, .chartRow:hover { background: var(--hover-tint); }
-.nName { font-size: 12px; color: var(--ink, #222); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.unit { font-size: 11px; color: var(--ink-faint, #999); }
+.nName { font-size: 12px; color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit { font: 12px var(--font-mono); color: var(--ink-soft); }
 .nodeRow .unit { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chartOpen .unit { flex-shrink: 0; }
 .miniAdd { flex: 0 0 auto; border: 1px solid var(--line-strong); background: transparent; border-radius: var(--radius-chip); font-size: 11px; padding: 0 6px; cursor: pointer; }
 .miniAdd.danger { color: var(--tone-danger-dot); border-color: color-mix(in srgb, var(--tone-danger-dot) 45%, transparent); }
 .gallery { display: flex; gap: 4px; flex-wrap: wrap; }
-.vizBtn { border: 1px solid var(--line-strong); background: transparent; border-radius: var(--radius-pill); padding: 3px 12px; font-size: 12px; cursor: pointer; color: var(--ink-soft); touch-action: manipulation; }
+.vizBtn { border: 1px solid var(--line-strong); background: transparent; border-radius: var(--radius-control); min-height: 30px; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--ink-soft); touch-action: manipulation; }
 .vizBtn.dim:not(.on) { color: var(--ink-faint); }
 .vizBtn.on { border-color: var(--ink); background: var(--paper-tint); color: var(--ink); font-weight: 600; }
 .vizBtn:disabled { cursor: not-allowed; }
@@ -865,31 +865,47 @@ watch(lineId, (v) => {
   .gallery { gap: 8px; }
   .vizBtn { min-width: 44px; min-height: 44px; }
 }
-.canvasCard { position: relative; }
-.canvasCard > div:first-child { flex: 1; min-height: 220px; }
-.snapBadge { position: absolute; top: 10px; right: 14px; z-index: 2; font-size: 11px; color: var(--ink-soft, #666); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: rgba(255,255,255,.86); }
+.canvasCard { position: relative; min-height: 300px; }
+.canvasCard > div:first-child { flex: 1; min-width: 0; min-height: 260px; }
+.snapBadge { position: absolute; top: 10px; right: 14px; z-index: 2; font-size: 11px; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: var(--paper-raised); }
 .well { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; min-height: 26px; }
 .chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
-.axis { color: #4a6b57; font-weight: 700; }
+.axis { color: var(--ink); font: 600 12px var(--font-mono); }
 .axisBtn { border: none; background: transparent; cursor: pointer; font-size: 11px; color: var(--ink-faint, #777); }
 .empty { color: var(--ink-faint, #999); font-size: 12px; }
 .empty.big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.err { font-size: 12px; color: #b3403a; white-space: pre-wrap; }
+.err { font-size: 12px; color: var(--tone-danger-dot); white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { font-size: 11px; color: var(--ink-faint, #888); margin: 2px 0; }
 .goldenRow { gap: 4px; }
-.kpiRow { display: flex; gap: 18px; flex-wrap: wrap; padding: 30px; }
-.kpi { display: flex; flex-direction: column; }
-.kName { font-size: 12px; color: var(--ink-soft, #666); }
-.kVal { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tblWrap { max-height: 100%; overflow: auto; }
+.kpiRow { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 0; }
+.kpi { display: flex; flex-direction: column; flex: 1 1 135px; gap: 4px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.kName { font-size: 12px; color: var(--ink-soft); }
+.kVal { font: 600 clamp(24px, 2.8vw, 34px) var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kName { overflow-wrap: anywhere; }
+.kVal .unit { margin-inline-start: 0.4em; }
+.tblWrap { max-height: 55dvh; overflow: auto; overscroll-behavior-x: contain; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
-.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 3px 8px; text-align: left; }
-.mono { font-variant-numeric: tabular-nums; }
+.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+.tbl th { position: sticky; top: 0; background: var(--paper-deep); color: var(--ink-soft); }
+.tbl td { white-space: nowrap; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 @media (max-width: 1100px) {
-  .studio { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .studio { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 }
 .boardLink { text-decoration: none; display: inline-flex; align-items: center; }
 .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 60; }
-.modal { background: var(--surface-card); color: var(--ink, #222); border-radius: 12px; padding: 16px 18px; width: min(640px, 92vw); }
-.promptBox { width: 100%; height: 160px; font-size: 12px; font-family: monospace; border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px; background: transparent; color: var(--ink, #222); }
+.modal { background: var(--surface-card); color: var(--ink); border-radius: 12px; padding: 16px 18px; width: min(640px, 92vw); }
+.promptBox { width: 100%; height: 160px; font-size: 12px; font-family: monospace; border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px; background: transparent; color: var(--ink); }
+
+:is(.input, .vizBtn, .miniAdd, .axisBtn, .chartOpen, .promptBox):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (max-width: 640px) {
+  .studio { gap: 10px; }
+  .card { padding: 10px; }
+  .input, .miniAdd { min-height: 40px; }
+  .nodeList { max-height: 32dvh; }
+  .snapBadge { position: static; align-self: flex-start; margin-top: 6px; }
+}
 </style>

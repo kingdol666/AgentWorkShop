@@ -87,44 +87,44 @@ useHead({ title: () => tt('titles.agents') })
 </template>
 
 <style scoped>
-.page { padding: 4px; }
+.page { max-width: 1240px; min-width: 0; margin: 0 auto; }
 .head {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: flex-end;
   justify-content: space-between;
-  margin-bottom: 12px;
+  padding-block: 8px 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
-h2 { margin: 0 0 4px; }
-.sub { margin: 0; font-size: 12px; opacity: 0.55; }
+.head > div { min-width: 0; }
+.head h2 { margin: 0 0 6px; font-size: clamp(23px, 3vw, 30px); font-weight: 600; line-height: 1.2; }
+.sub { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
+.head :deep(.ant-space) { flex-wrap: wrap; }
 
-/* ══ 窄屏(v9):页头纵向堆叠 ═══════════════════════════════════════════════
-   同一条窄屏规则的另外两半随各自的标记走:筛选条换行在 AgentTemplateToolbar.vue,
-   表格横向卷轴 + 首列可读在 AgentTemplateTable.vue。 */
-@media (max-width: 900px) {
-  .head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .head > div { min-width: 0; }
-  .head h2 { font-size: 21px; line-height: 1.25; }
-
-  .head :deep(.ant-space) {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: stretch;
-    width: 100%;
-  }
-
-  .head :deep(.ant-space-item) { width: 100%; }
-  .head :deep(.ant-btn) { width: 100%; min-height: 40px; }
+.page :deep(.toolbar) {
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
+.page :deep(.toolbar .ant-segmented) { max-width: 100%; overflow-x: auto; }
+.page :deep(.ant-table-wrapper) {
+  min-width: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-shell);
+}
+.page :deep(.ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.page :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
+.page :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; }
 
 @media (max-width: 640px) {
-  .page { padding: 0; }
-  .head h2 { font-size: 19px; }
-  .sub { font-size: 11.5px; line-height: 1.5; }
+  .head { flex-direction: column; align-items: stretch; padding-block: 4px 12px; }
+  .head :deep(.ant-space) { display: flex; }
+  .head :deep(.ant-space-item) { flex: 1 1 120px; }
+  .head :deep(.ant-btn) { width: 100%; min-height: 40px; }
 }
 </style>

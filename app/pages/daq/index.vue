@@ -278,3 +278,28 @@ const opt = useDaqOptimizations()
     </p>
   </div>
 </template>
+
+<style scoped>
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.aw-page-head h1, .aw-page-head .badge { overflow-wrap: anywhere; }
+.aw-page-head .badges { max-width: 100%; flex-wrap: wrap; }
+.page > :is(.infra-banner, .ctrl-card, .table-card) { min-width: 0; }
+.page > .infra-banner {
+  margin: 0;
+  border-radius: var(--radius-panel);
+  border-inline-start-width: 3px;
+}
+.infra-banner :deep(.txt) { min-width: 0; overflow-wrap: anywhere; }
+.infra-banner :deep(small) { font-variant-numeric: tabular-nums; }
+.page > .table-card { border-radius: var(--radius-panel); }
+.table-card :deep(.tbl-toolbar) { flex-wrap: wrap; gap: 8px; }
+
+/* Keep the virtual node table's row height and scroll container unchanged. */
+@media (max-width: 640px) {
+  .page { gap: 10px; }
+  .page > .infra-banner { flex-wrap: wrap; padding: 10px; }
+  .infra-banner :deep(.txt) { flex-basis: calc(100% - 32px); }
+}
+</style>

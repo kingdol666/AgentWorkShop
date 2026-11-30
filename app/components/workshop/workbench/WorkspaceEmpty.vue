@@ -25,43 +25,43 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* 空态的规则从 app/pages/workshop/index.vue 逐字搬来(scoped 编译成 .x[data-v-<scopeId>],
-   样式必须与拥有这些元素的标记同址)。.pill-btn 是 main.css 的全局类,不在此重复声明。 */
-
-/* 空态:整幅居中构图(跨全部网格列,代替左上角一张小幽灵卡) */
 .ws-empty {
   box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  grid-column: 1 / -1;
   display: flex;
+  grid-column: 1 / -1;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   justify-content: center;
-  min-height: min(480px, calc(100vh - 320px));
-  padding: 40px 24px;
+  width: 100%;
+  min-width: 0;
+  min-height: clamp(260px, 45vh, 400px);
+  padding: clamp(24px, 6vw, 56px) 20px;
+  font-family: var(--font-body);
   text-align: center;
   cursor: pointer;
-  background: transparent;
+  background: var(--surface-card);
   border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-panel);
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  border-radius: var(--radius-shell);
 }
-.ws-empty:hover {
-  background: var(--hover-tint);
-  border-color: var(--ink-fainter);
+
+.ws-empty:hover { background: var(--paper-deep); border-color: var(--ink-faint); }
+.ws-empty:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+.ws-empty-ico {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+  place-items: center;
+  font-size: 25px;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-shell);
 }
-.ws-empty-ico { font-size: 34px; color: var(--ink-faint); }
-.aw-empty-title { font-size: 16px; font-weight: 600; color: var(--ink); }
-.aw-empty-sub {
-  width: 100%;
-  max-width: 420px;
-  overflow-wrap: anywhere;
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--ink-faint);
-}
-.ws-empty-cta { margin-top: 6px; pointer-events: none; }
+
+.aw-empty-title { font: 600 clamp(22px, 3vw, 30px)/1.2 var(--font-display); color: var(--ink); }
+.aw-empty-sub { max-width: 42ch; font-size: 13px; line-height: 1.65; color: var(--ink-faint); overflow-wrap: anywhere; }
+.ws-empty-cta { min-height: 36px; margin-top: 8px; pointer-events: none; }
 </style>

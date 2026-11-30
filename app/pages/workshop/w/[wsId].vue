@@ -192,63 +192,72 @@ useHead({ title: () => `${workspace.value?.name ?? 'Workspace'} · AgentWorkShop
 
 <style scoped>
 .harness {
+  /* Local surface hierarchy: quiet navigation, clear reading canvas, cool selection accents. */
+  --ws-nav: var(--chat-surface-raised);
+  --ws-panel: color-mix(in srgb, var(--chat-surface-raised) 55%, var(--chat-canvas));
+  --ws-chrome: color-mix(in srgb, var(--chat-ink) 4%, var(--chat-surface-raised));
+  --ws-line: color-mix(in srgb, var(--chat-line) 76%, var(--chat-ink) 24%);
+  --ws-accent: var(--tone-info-dot);
+  --ws-hover: color-mix(in srgb, var(--chat-ink) 6%, transparent);
+  --ws-selected: color-mix(in srgb, var(--ws-accent) 13%, transparent);
+  --ws-focus: var(--focus-ring);
+  --ws-motion: var(--transition-fast);
+  --ws-content-width: 820px;
+  --ws-gutter: clamp(16px, 2.25vw, 32px);
+
   display: flex;
   flex-direction: column;
+  height: 100vh;
   height: 100dvh;
   min-height: 0;
   margin: 0;
   overflow: hidden;
+  color: var(--chat-ink);
   background: var(--chat-canvas);
 }
 .main {
   display: flex;
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
 }
-/* 中央列:标题条/画布/Composer 纵向主轴(与 ChatGPT 会话列同构) */
 .center-col {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
+.main > .pane-splitter::before {
+  background: var(--ws-line);
+}
+.main > .pane-splitter:is(:hover, :focus-visible, .dragging)::before {
+  background: var(--ws-focus);
+}
+.main > .pane-splitter:focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: -2px;
+}
 
-/* ══════════════════════════════════════════════════════════════════════════
-   窄屏形态 · 单通道示波器(≤1023px) —— 一次只看一路信号
-   ──────────────────────────────────────────────────────────────────────────
-   桌面是「三区应用框」:图标轨 + 会话侧栏 + 中央列(标题条/画布/Composer)
-   + 可折叠右上下文。到了 ≤1023,画布只剩 ~460px,硬塞的结果是各区互相压扁。
-   所以窄屏换一台仪器,而不是把应用框缩小:
+@media (min-width: 1024px) {
+  /* Stored splitter widths still lead; only yield when their sum would squeeze the reader. */
+  .center-col { min-width: 360px; }
+}
 
-     · 中部视图(时间线 / lanes / 任务板 / 检查器)→ 由顶栏切换条承载,
-       一次只挂载一区,顶部切换条独占一行、可横扫;
-     · 频道会话列表 → 覆盖式抽屉(点遮罩/Esc/选中频道收起),不再占位;
-     · 图标轨不渲染(视图切换并入顶栏);拖拽分隔条隐藏;
-     · 触摸目标 ≥40px、标签 ≥11.5px。
-
-   本页只留「壳」这一份:整壳高度、定位上下文(.main)、遮罩、分隔条隐藏;
-   顶栏 / 左栏 / 右栏各自的窄屏规则随标记在对应子组件的 scoped 块里
-   (components/workshop/console/)。
-
-   ⚠️ 断点数值与 main.css v5 / useResponsive.ts 一致(1024 = 三区应用框下限),
-      此处不再引入新魔数。桌面(≥1024)样式完全不受影响。
-   ══════════════════════════════════════════════════════════════════════════ */
+/* Keep the same breakpoint as useResponsive; the left pane is out of flow on narrow screens. */
 @media (max-width: 1023.98px) {
-  .main {
-    position: relative;
-  }
-
+  .harness { --ws-gutter: clamp(12px, 3vw, 24px); }
+  .main { position: relative; }
+  .main > .pane-splitter { display: none; }
   .drawer-scrim {
     position: absolute;
     inset: 0;
     z-index: 25;
-    background: color-mix(in srgb, var(--ink) 34%, transparent);
+    background: rgb(15 20 27 / 50%);
   }
+}
 
-  /* 窄屏没有第二栏可分宽度,拖拽条只会白占 9px */
-  .pane-splitter {
-    display: none;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .harness { --ws-motion: 0s; }
 }
 </style>

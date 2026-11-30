@@ -129,15 +129,20 @@ watch(
 </template>
 
 <style scoped>
-.monitor {
-  padding: 4px;
+.monitor { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.monitor > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.monitor > .aw-page-head::after { content: none; }
+.monitor > .aw-panel { min-width: 0; border-radius: var(--radius-panel); }
+.monitor > .aw-panel :deep(.ant-table-thead > tr > th) {
+  background: var(--paper-deep);
+  color: var(--ink-soft);
 }
-
-/* 三张表卡片各自是子组件的根元素(.aw-panel),但它们"相邻"这层关系只存在于本页模板
-   —— Vue 会把本页 scopeId 打在子组件根元素上,所以 agent / process 两张表之间的
-   16px 间距必须留在页面。概要卡之间的同名规则在 MonitorStatGrid 的 scoped 块里:
-   有意重复,改一处同步所有副本(样式随标记走,不抽公共 css)。 */
-.aw-panel + .aw-panel {
-  margin-top: 16px;
+.monitor > .aw-panel :deep(.aw-mono) { font-variant-numeric: tabular-nums; }
+.monitor > .stat-grid { gap: 10px; min-width: 0; }
+.stat-grid :deep(.stat-value), .stat-grid :deep(.stat-updated) { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .monitor { gap: 10px; }
+  .monitor > .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat-grid :deep(.stat .ant-card-body) { padding: 10px; }
 }
 </style>

@@ -383,25 +383,30 @@ const { items: rdItems, comments: rdComments, decidingId: rdDecidingId, decideEr
 </template>
 
 <style scoped>
-/* 共享工具类随标记搬入本组件:scoped 的 data-v 归属不跨组件,
-   凡在多组件出现的规则(.mono/.dim/.inp/.mini-btn/.modal-mask/.banner/.nodes-table/.sec-label/.st-pill 等)
-   在此各持一份逐字相同的副本,以保证每个元素命中的声明集与拆分前一致,同时不引入任何全局选择器。 */
-
-.page { padding: 4px; }
-
-.banner { padding: 9px 14px; margin: 0 0 12px; font-size: 12.5px; border-radius: var(--radius-chip); }
-.banner.bad { color: var(--tone-danger-dot); background: var(--tone-danger-bg); border: 1px solid color-mix(in srgb, var(--tone-danger-dot) 40%, transparent); }
-.banner.good { color: var(--tone-success-dot); background: var(--tone-success-bg); border: 1px solid color-mix(in srgb, var(--tone-success-dot) 40%, transparent); }
-
-.err { margin-top: 14px; font-size: 13px; color: var(--tone-danger-dot); }
-
-@media (max-width: 900px) {
-/* ══ 窄屏自适应层(≤900 手持/平板竖,≤640 单列)════════════════════════════
-   375px 下本页的三类实测缺陷:网关总控条右侧三件套不换行(整块顶出画布)、
-   运行控制行的两个 150px 选择器 + 按钮并排超宽、微标签 9~10.5px。 */
-  /* 触摸目标:手持命中区 ≥40px(main.css 只在 pointer:coarse 下兜底) */
-  .pill-btn {
-    min-height: 40px;
-  }
+.page { min-width: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.page > .aw-page-head { margin-bottom: var(--gap-block); }
+.aw-page-head :deep(h1) { overflow-wrap: anywhere; }
+.page > .ctrl-card { min-width: 0; border-radius: var(--radius-panel); }
+.ctrl-card :deep(.ctrl-metrics) { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ctrl-card :deep(.ctrl-right) { flex-wrap: wrap; min-width: 0; }
+.page > .banner {
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  border-radius: var(--radius-panel);
+  overflow-wrap: anywhere;
+}
+.banner.bad {
+  color: var(--tone-danger-dot);
+  background: var(--tone-danger-bg);
+  border: 1px solid color-mix(in srgb, var(--tone-danger-dot) 32%, transparent);
+  border-inline-start-width: 3px;
+}
+@media (max-width: 900px) { .page > .pill-btn { min-height: 40px; } }
+@media (max-width: 640px) {
+  .page > .aw-page-head { margin-bottom: 10px; }
+  .ctrl-card :deep(.ctrl-metrics) { flex-basis: 100%; white-space: normal; }
 }
 </style>

@@ -121,15 +121,15 @@ useHead({ title: () => t('titles.workshop') })
 </template>
 
 <style scoped>
-.page { width: 100%; max-width: 1240px; padding: 4px; margin: 0 auto; }
+.page { width: 100%; max-width: 1240px; min-width: 0; margin: 0 auto; }
 
 /* 卡片/空态/页头/登录门的规则都随各自的标记搬进了 components/workshop/workbench/*
    (scoped 编译成 .x[data-v-<scopeId>],样式必须与拥有该元素的标记同址);
    这里只剩页面自己的外壳类。 */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(336px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: clamp(12px, 2vw, 20px);
 }
 
 @media (max-width: 640px) {
@@ -148,9 +148,9 @@ useHead({ title: () => t('titles.workshop') })
   font-family: var(--font-body);
   color: var(--ink-faint);
   cursor: pointer;
-  background: transparent;
+  background: var(--surface-sunken);
   border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-shell);
   transition:
     color var(--transition-fast),
     border-color var(--transition-fast),
@@ -163,18 +163,30 @@ useHead({ title: () => t('titles.workshop') })
   border-color: color-mix(in srgb, var(--line-strong) 55%, var(--accent) 45%);
 }
 
+.ws-add:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
 .ws-add-plus {
-  font-size: 22px;
-  color: var(--accent);
+  display: grid;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 4px;
+  place-items: center;
+  font-size: 19px;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
 
 .ws-add-title {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--ink);
 }
 
 .ws-add-sub {
   font-size: 12px;
   color: var(--ink-faint);
+  overflow-wrap: anywhere;
 }
 </style>

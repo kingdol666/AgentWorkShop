@@ -113,34 +113,39 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
 </template>
 
 <style scoped>
-.page { padding: 4px; }
-.back { color: var(--ink-faint); text-decoration: none; }
-.back:hover { color: var(--accent); }
-.aw-page-head h1 { margin: 2px 0 4px; font-size: 28px; font-weight: 600; letter-spacing: -0.022em; }
-.err { margin-top: 14px; font-size: 13px; color: var(--tone-danger-dot); }
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.page > .aw-kicker { margin: 0; }
+.aw-page-head h1 { overflow-wrap: anywhere; }
+.back { color: var(--ink-soft); text-underline-offset: 3px; }
+.back:hover { color: var(--ink); }
+.err { margin: 0; padding: 10px 12px; color: var(--tone-danger-dot); background: var(--tone-danger-bg); overflow-wrap: anywhere; }
 .grid {
   display: grid;
-  gap: 14px;
+  gap: var(--gap-block);
   align-items: start;
-  grid-template-columns: minmax(260px, 340px) minmax(320px, 1fr) minmax(300px, 400px);
+  grid-template-columns: minmax(240px, 0.85fr) minmax(300px, 1.3fr) minmax(235px, 1fr);
 }
-
-.grid > * {
-  min-width: 0;
-}
-@media (max-width: 1100px) {
-  .grid { grid-template-columns: 1fr; }
-}
+.grid > * { min-width: 0; }
+.grid :deep(.big-val) { font-size: clamp(25px, 3vw, 40px); line-height: 1.15; overflow-wrap: anywhere; }
+.grid :deep(.live-canvas), .grid :deep(.hist-canvas) { display: block; max-width: 100%; }
+.grid :deep(.raw-table th) { color: var(--ink-soft); background: var(--paper-deep); }
+.grid :deep(.raw-table tbody td:nth-child(2)) { color: var(--ink); font-weight: 600; }
 .st-pill {
-  display: inline-block;
-  padding: 3px 11px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  border-radius: var(--radius-chip);
+  align-self: flex-start;
+  padding: 3px 10px;
+  font: 600 12px/1.5 var(--font-body);
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: var(--radius-pill);
 }
 .st-pill.ok { color: var(--tone-success-dot); background: var(--tone-success-bg); }
 .st-pill.warn { color: var(--tone-warning-dot); background: var(--tone-warning-bg); }
 .st-pill.alarm { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
 .st-pill.offline { color: var(--tone-neutral-dot); background: var(--tone-neutral-bg); }
+@media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .page, .grid { gap: 10px; }
+  .grid > .col-hist, .grid :deep(.value-card) { padding: 10px 12px; }
+}
 </style>

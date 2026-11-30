@@ -617,4 +617,36 @@ const placeholder = computed(() => {
 
   .composer-hint { display: none; }
 }
+
+/* v6 composer polish: make the input feel like the active work surface. */
+.composer {
+  padding-top: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--chat-canvas) 76%, transparent), var(--chat-canvas) 28%);
+  border-top: 1px solid color-mix(in srgb, var(--chat-line) 70%, transparent);
+}
+
+.composer-box {
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--chat-ink) 4%, transparent), 0 14px 34px color-mix(in srgb, var(--chat-ink) 8%, transparent);
+}
+
+.composer-box::before {
+  position: absolute;
+  top: -1px;
+  right: 22px;
+  left: 22px;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--chat-accent) 35%, transparent), transparent);
+}
+
+.composer-input {
+  min-height: 44px;
+  padding-top: 6px;
+}
+
+@media (max-width: 1023.98px) {
+  .composer { padding-top: 8px; }
+  .composer-box::before { right: 28px; left: 28px; }
+}
 </style>

@@ -134,103 +134,99 @@ const goOverview = (): void => {
   align-items: center;
   min-height: 0;
   padding: 10px 0 12px;
-  background: var(--chat-surface-raised);
-  border-right: 1px solid var(--chat-line);
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  background: var(--ws-chrome);
+  border-inline-end: 1px solid var(--ws-line);
 }
 .rail-group {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   align-items: center;
 }
-.rail-views { margin-top: 2px; }
 .rail-rule {
-  width: 28px;
-  height: 1px;
-  margin: 8px 0;
-  background: var(--chat-line);
+  flex: 0 0 1px;
+  width: 25px;
+  margin: 9px 0;
+  background: var(--ws-line);
 }
-
-/* ChatGPT rail 按钮:幽灵圆角方块;active=填充态(不用橙,靠灰阶+油墨表达) */
-.rail-btn {
+.rail-btn,
+.rail-avatar {
   position: relative;
   display: grid;
   place-items: center;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: color var(--ws-motion), background-color var(--ws-motion), transform var(--ws-motion);
+}
+.rail-btn {
   width: 38px;
   height: 38px;
   font-size: 18px;
   color: var(--chat-ink-soft);
-  cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: 10px;
-  transition: color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+  border-radius: 9px;
 }
-.rail-btn:hover {
-  color: var(--chat-ink);
-  background: color-mix(in srgb, var(--chat-ink) 6%, transparent);
+.rail-btn.active:not(:disabled),
+.rail-btn[aria-pressed='true'] {
+  color: var(--ws-accent);
+  background: var(--ws-selected);
+  border-color: color-mix(in srgb, var(--ws-accent) 26%, transparent);
 }
-.rail-btn:active {
-  transform: scale(0.96);
-}
-.rail-btn.active {
-  color: var(--chat-ink);
-  background: color-mix(in srgb, var(--chat-ink) 9%, transparent);
-}
-/* 当前视图的左侧 2px 指示条（harness 惯用的"位置感"，不抢内容） */
-.rail-btn.active::before {
+.rail-btn.active:not(:disabled)::before {
   position: absolute;
-  top: 9px;
-  bottom: 9px;
-  left: -10px;
-  width: 2px;
+  inset-block: 8px;
+  inset-inline-start: -8px;
+  width: 3px;
   content: '';
-  background: var(--chat-ink);
+  background: var(--ws-accent);
   border-radius: 2px;
 }
-.rail-btn.dim,
 .rail-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.38;
   cursor: not-allowed;
 }
-.rail-btn.dim:hover,
-.rail-btn:disabled:hover {
-  color: var(--chat-ink-soft);
-  background: transparent;
+.rail-btn.rail-brand {
+  font-size: 19px;
+  color: var(--ws-accent);
+  background: var(--chat-surface);
+  border-color: var(--ws-line);
 }
-.rail-brand { color: var(--chat-ink); }
-.rail-brand .im-pop { font-size: 19px; }
-.rail-btn.off { opacity: 0.5; }
-.rail-btn.off:hover { opacity: 1; }
-.rail-btn:focus-visible {
-  outline: 2px solid var(--chat-accent);
-  outline-offset: 1px;
+.rail-btn:focus-visible,
+.rail-avatar:focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 2px;
 }
-
 .rail-foot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-top: 10px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding-top: 12px;
   margin-top: auto;
 }
-/* 头像:油墨圆片(白字首字母,与全站 --av 语义一致) */
 .rail-avatar {
-  display: grid;
-  place-items: center;
   width: 32px;
   height: 32px;
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--on-av, #fff);
-  cursor: pointer;
-  background: var(--av-fallback, #57534e);
-  border: 0;
+  font: 650 12px var(--font-mono);
+  color: var(--chat-ink);
+  background: var(--chat-surface);
+  border-color: var(--ws-line);
   border-radius: 50%;
-  transition: filter var(--transition-fast);
 }
-.rail-avatar:hover { filter: brightness(1.12); }
-
+@media (hover: hover) {
+  .rail-btn:hover:not(:disabled):not(.active),
+  .rail-avatar:hover { color: var(--chat-ink); background-color: var(--ws-hover); }
+}
+.rail-btn:active:not(:disabled),
+.rail-avatar:active { background-color: var(--ws-selected); }
+@media (prefers-reduced-motion: no-preference) {
+  .rail-btn:active:not(:disabled),
+  .rail-avatar:active { transform: scale(0.96); }
+}
 @media (max-width: 1023.98px) {
   .rail { display: none; }
 }

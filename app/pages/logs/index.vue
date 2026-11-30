@@ -126,5 +126,47 @@ export default { name: 'OpsLogsPage' }
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 12px; }
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.aw-page-head :deep(h1), .aw-page-head :deep(.sub) { overflow-wrap: anywhere; }
+
+.page > .filter-card {
+  padding: 10px 12px;
+  background: var(--paper-raised);
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  backdrop-filter: none;
+}
+.filter-card :deep(.inp-sel) {
+  min-height: 34px;
+  max-width: 100%;
+  background: var(--paper);
+  border-color: var(--line-strong);
+}
+.filter-card :deep(.inp-sel:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+@media (max-width: 640px) {
+  .page { gap: 10px; }
+  .page > .filter-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+  }
+  .page > .filter-card :deep(.flt-grow) { grid-column: 1 / -1; }
+  .page > .filter-card :deep(button) { grid-column: auto; }
+  .filter-card :deep(.inp-sel) { min-height: 40px; }
+}
+
+.page > .table-card { min-width: 0; border-radius: var(--radius-panel); }
+.table-card :deep(.log-table th) { color: var(--ink-soft); }
+.table-card :deep(.log-table .summary) { color: var(--ink); overflow-wrap: anywhere; }
+.table-card :deep(.scope-chip) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.table-card :deep(.table-foot) { flex-wrap: wrap; }
+.table-card :deep(.detail-box) { color: var(--ink); }
+@media (max-width: 640px) {
+  .page > .filter-card :deep(.flt:has(.inp-time)) { grid-column: 1 / -1; }
+  .table-card :deep(.log-table tr), .table-card :deep(.table-foot) { padding-inline: 10px; }
+}
 </style>

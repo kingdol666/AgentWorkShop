@@ -94,31 +94,74 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
   min-height: 0;
   max-width: 100%;
   overflow: hidden;
-  /* ChatGPT 化:全部视图共用白色画布(--chat-canvas),分层靠发丝线与卡片投影 */
   background: var(--chat-canvas);
 }
 .center-pane > * {
   min-width: 0;
   max-width: 100%;
 }
+.pane-empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 24px var(--ws-gutter);
+  background: radial-gradient(ellipse at 50% 35%, var(--ws-selected), transparent 64%);
+}
+.pane-empty .pe-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  box-sizing: border-box;
+  color: var(--ws-accent);
+  background: var(--chat-surface);
+  border: 1px solid var(--ws-line);
+  border-radius: 15px;
+}
+.pane-empty .pe-title {
+  font-size: clamp(20px, 2vw, 26px);
+  color: var(--chat-ink);
+}
 
-/* 视图切换的"进入"动效:只在新视图挂载时播放一次（150-200ms，不抢内容）。
- * 现代 harness 的切换是"内容就位"而不是幻灯片式转场。 */
-@media (prefers-reduced-motion: no-preference) {
-  .center-pane > * {
-    animation: cp-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  @keyframes cp-enter {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
+/* Session strip and thread share the dock's inline reading measure; scroll ownership stays with each view. */
+.is-chat :deep(.csh-bar) {
+  gap: 6px 10px;
+  padding-block: 8px;
+  padding-inline: max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2));
+  background: var(--ws-panel);
+}
+.is-chat :deep(.csh-eyebrow) { color: var(--chat-ink-soft); }
+.is-chat :deep(.csh-select) {
+  flex: 0 1 340px;
+  min-width: 0;
+}
+.is-chat :deep(.ct-thread) {
+  width: min(var(--ws-content-width), calc(100% - 2 * var(--ws-gutter)));
+  padding-block-start: clamp(18px, 3vh, 30px);
+}
+.is-chat :deep(.ct-text) { overflow-wrap: anywhere; }
+.is-chat :deep(.sm-wrap.is-embedded .sm-compose) {
+  margin: 4px var(--ws-gutter) 12px;
+  background: var(--chat-surface);
+  border: 1px solid var(--ws-line);
+  border-radius: 12px;
+}
+.is-chat :deep(.sm-wrap.is-embedded .sm-compose:focus-within) { border-color: var(--ws-focus); }
+.is-chat :deep(:is(.csh-bar .ant-btn, .ct-scroll-fab, .ct-earlier, .sm-compose .ant-btn, .sm-compose textarea):focus-visible),
+.center-pane :deep(.inspector :is(.ant-tabs-tab-btn, .ant-tabs-nav-more):focus-visible) {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: -2px;
+}
+@media (max-width: 1023.98px) {
+  .center-pane :deep(.inspector .ant-tabs-tab-active .ant-tabs-tab-btn) { color: var(--ws-accent); }
+  .center-pane :deep(.inspector .ant-tabs-ink-bar) { background: var(--ws-accent); }
+}
+@media (max-width: 640px) {
+  .is-chat :deep(.csh-select) { flex: 1 1 10rem; }
+}
+@media (pointer: coarse) {
+  .is-chat :deep(.sm-compose textarea) { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-chat :deep(.ct-scroll) { scroll-behavior: auto; }
 }
 </style>

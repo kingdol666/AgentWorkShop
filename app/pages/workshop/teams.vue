@@ -133,105 +133,63 @@ useHead({ title: () => t('titles.teams') })
 </template>
 
 <style scoped>
-.page { padding: 4px; }
+.page { max-width: 1240px; min-width: 0; margin: 0 auto; }
 .head {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: flex-end;
   justify-content: space-between;
-  margin-bottom: 12px;
+  padding-block: 8px 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
-h2 { margin: 0 0 4px; }
-.sub { margin: 0; font-size: 12px; opacity: 0.55; }
+.head > div { min-width: 0; }
+.head h2 { margin: 0 0 6px; font-size: clamp(23px, 3vw, 30px); font-weight: 600; line-height: 1.2; }
+.sub { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
+.head :deep(.ant-space) { flex-wrap: wrap; }
+
 .toolbar {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   align-items: center;
-  margin-bottom: 12px;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
-.admin-note {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  font-size: 11px;
-  color: var(--ink-faint);
-}
-.grid {
-  display: grid;
-  /* auto-fit:已装配的组不足一行时铺满可用列,不在右侧留一整列空白
-     (实测 1600 视口 3 个编组 + auto-fill = 3 卡 + 1 列空)。 */
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 12px;
-}
-/* 卡片本体的规则现在归 TeamCard.vue;这里只为同一网格里的占位卡留一份逐字拷贝 ——
-   有意重复(scoped 样式不能外移成公共 css),改卡片外观时两处要一起改。 */
-.card {
+.toolbar :deep(.ant-segmented) { max-width: 100%; overflow-x: auto; }
+.admin-note { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--ink-faint); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.grid :deep(.card:not(.placeholder)) { min-width: 0; border-radius: var(--radius-shell); }
+
+.card.placeholder {
   display: flex;
+  grid-column: 1 / -1;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
-  background: var(--paper-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  transition: border-color var(--transition-fast);
-}
-.card:hover { border-color: var(--line-strong); }
-.card.placeholder {
   align-items: center;
   justify-content: center;
-  min-height: 140px;
+  min-height: 180px;
+  padding: 22px;
   font-size: 13px;
-  opacity: 0.55;
+  color: var(--ink-soft);
+  text-align: center;
   cursor: pointer;
-  border-style: dashed;
+  background: var(--surface-sunken);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-shell);
 }
-.big { font-size: 28px; }
-
-/* ══ 窄屏(v9):页头纵向堆叠 / 筛选条换行 / 卡片单列 ══════════════════════
-   卡片内部的换行规则在 TeamCard.vue(同一断点,逐字复制)。 */
-@media (max-width: 900px) {
-  .head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .head > div { min-width: 0; }
-  .head h2 { font-size: 21px; line-height: 1.25; }
-
-  .head :deep(.ant-space) {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: stretch;
-    width: 100%;
-  }
-
-  .head :deep(.ant-space-item) { width: 100%; }
-  .head :deep(.ant-btn) { width: 100%; min-height: 40px; }
-
-  .toolbar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .toolbar :deep(.ant-segmented) {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-
-  .admin-note {
-    flex: 1 1 100%;
-    min-width: 0;
-    font-size: 11.5px;
-    line-height: 1.5;
-  }
-
-  .grid { grid-template-columns: 1fr; }
-}
+.card.placeholder:hover { background: var(--hover-tint); border-color: var(--ink-faint); }
+.big { font-size: 24px; }
 
 @media (max-width: 640px) {
-  .page { padding: 0; }
-  .head h2 { font-size: 19px; }
-  .sub { font-size: 11.5px; line-height: 1.5; }
+  .head { flex-direction: column; align-items: stretch; padding-block: 4px 12px; }
+  .head :deep(.ant-space) { display: flex; }
+  .head :deep(.ant-space-item) { flex: 1 1 120px; }
+  .head :deep(.ant-btn) { width: 100%; min-height: 40px; }
 }
 </style>

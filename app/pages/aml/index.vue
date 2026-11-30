@@ -234,3 +234,24 @@ watch(() => aml.lastDataset.value, () => {
 </template>
 
 <style scoped src="./styles.css"></style>
+
+<style scoped>
+.page { min-width: 0; padding: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.page > .aw-page-head { margin-bottom: var(--gap-block); }
+.page > :is(.infra-banner, .ov-card, .zone) { min-width: 0; border-radius: var(--radius-panel); }
+.page > .infra-banner { border-inline-start-width: 3px; }
+.infra-banner :deep(.txt) { min-width: 0; overflow-wrap: anywhere; }
+.ov-card :deep(.ov-row) { gap: 6px 12px; font-variant-numeric: tabular-nums; }
+.ov-card :deep(.ov-item) { max-width: 100%; flex-wrap: wrap; }
+.page > .zone :deep(.tbl-scroll) { max-width: 100%; overscroll-behavior-x: contain; }
+.page > .zone :deep(.tbl-scroll th) { background: var(--paper-deep); color: var(--ink-soft); }
+@media (max-width: 640px) {
+  .page > :is(.aw-page-head, .infra-banner, .ov-card, .zone) { margin-bottom: 10px; }
+  .page > :is(.infra-banner, .ov-card, .zone) { padding: 10px 12px; }
+  .page > .zone :deep(.env-grid) { grid-template-columns: minmax(0, 1fr); }
+  .page > .zone :deep(.zone-actions) { flex-wrap: wrap; }
+  .ov-card :deep(.ov-row .reload) { margin-inline-start: 0; min-height: 40px; }
+}
+</style>

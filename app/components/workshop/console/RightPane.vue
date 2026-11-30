@@ -63,44 +63,70 @@ const emit = defineEmits<{
 
 <style scoped>
 .right-pane {
-  display: flex; /* 上下两区:检查器(可滚动)+ 群成员面板(定高) */
-  flex: 0 0 auto; /* 宽度由拖拽分隔条驱动(inline flexBasis) */
+  display: flex;
+  flex: 0 1 auto; /* Inline flex-basis still follows the splitter. */
   flex-direction: column;
+  min-width: 240px;
   min-height: 0;
   overflow: hidden;
-  background: var(--chat-canvas);
+  background: var(--ws-panel);
 }
 .right-main {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* 群成员面板只占右栏下部一段:检查器(Agent/Task 详情)仍是主信息面。
-   面板内允许纵向滚动:群聊设置(可见性/入群/审批/开关/保存)比 46% 更高,
-   不给滚动时"保存设置"会被裁掉且不可达。 */
-.right-chat {
-  flex: 0 0 auto;
-  max-height: 46%;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  border-top: 1px solid var(--line);
+.right-main :deep(.inspector) { padding-inline: 10px; }
+.right-main :deep(.inspector .ant-tabs-nav) {
+  padding: 5px 3px 0;
+  background: var(--ws-panel);
 }
-.right-pane.empty { opacity: 0.35; }
-/* workspace 列表加载中的诚实降级态(不算"空",不淡化整栏) */
-.pane-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  font-size: 12px;
-  color: var(--ink-faint);
+.right-main :deep(.inspector .ant-tabs-tab-active .ant-tabs-tab-btn) { color: var(--ws-accent); }
+.right-main :deep(.inspector .ant-tabs-ink-bar) { background: var(--ws-accent); }
+.right-main :deep(.inspector .ant-tabs-content-holder) { padding-inline: 2px; }
+.right-main :deep(.inspector .aw-tile) { border-radius: 9px; }
+@media (hover: hover) {
+  .right-main :deep(.inspector .aw-tile:hover) {
+    background: color-mix(in srgb, var(--ws-accent) 4%, var(--chat-surface));
+    border-color: var(--ws-line);
+  }
+}
+.right-pane :deep(:is(.ant-tabs-tab-btn, .ant-tabs-nav-more, .mp-refresh):focus-visible) {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 0;
+  border-radius: 4px;
 }
 
-/* 窄屏形态 · 右栏部分(≤1023px):整栏不出现,只剩降级态跟随全局字号档;
-   完整设计说明见页面 app/pages/workshop/w/[wsId].vue 的「窄屏形态 · 单通道示波器」样式块 */
-@media (max-width: 1023.98px) {
-  .pane-loading {
-    font-size: 13px;
-  }
+/* Keep every section reachable with the optional operations panel or a short viewport. */
+.right-pane > .line-ops-panel {
+  max-height: 42%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.right-chat {
+  flex: 0 0 auto;
+  max-height: 40%;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--ws-line);
+}
+.right-chat :deep(.member-panel) { background: var(--ws-panel); }
+.right-chat :deep(.mp-head) {
+  padding: 9px 12px;
+  background: var(--ws-chrome);
+  border-color: var(--chat-line);
+}
+.right-chat :deep(.mp-count) { background: var(--chat-surface); }
+.right-pane.empty { background: var(--chat-canvas); }
+.pane-loading {
+  display: grid;
+  flex: 1 1 auto;
+  place-content: center;
+  padding: 16px;
+  font-size: 13px;
+  color: var(--chat-ink-soft);
+  text-align: center;
 }
 </style>

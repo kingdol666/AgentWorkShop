@@ -74,4 +74,50 @@ const focusComposer = (): void => {
 
 <style scoped>
 .composer-pane { flex: 0 0 auto; }
+
+/* Style only the composer child, not the overlay siblings or the empty dock in session mode. */
+.composer-pane > .composer {
+  padding: 8px var(--ws-gutter) 12px;
+  background: linear-gradient(180deg, var(--chat-canvas), var(--ws-panel));
+}
+.composer-pane :deep(.composer-box) {
+  max-width: var(--ws-content-width);
+  background: var(--chat-surface);
+  border-color: var(--ws-line);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 7%);
+  transition: border-color var(--ws-motion), box-shadow var(--ws-motion);
+}
+.composer-pane :deep(.composer-box:focus-within) {
+  border-color: var(--ws-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-focus) 13%, transparent), 0 4px 18px rgb(0 0 0 / 7%);
+}
+.composer-pane :deep(.composer-hint) {
+  max-width: var(--ws-content-width);
+  gap: 4px 12px;
+  padding-inline: 2px;
+}
+.composer-pane :deep(.composer-bar .aw-seg button.on) {
+  color: var(--ws-accent);
+  background: var(--ws-selected);
+}
+.composer-pane :deep(.composer-bar .send-btn) { border-radius: 10px; }
+.composer-pane :deep(.composer-bar .send-btn:not(:disabled)) {
+  color: var(--chat-canvas);
+  background: var(--ws-accent);
+}
+.composer-pane :deep(.composer-box :is(.composer-input, .send-btn, .chip-toggle, .aw-seg button):focus-visible) {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 2px;
+}
+.composer-pane :deep(.composer-box .composer-input:focus-visible) { outline-offset: -2px; }
+
+@media (max-width: 1023.98px) {
+  .composer-pane > .composer { padding-block-end: calc(8px + env(safe-area-inset-bottom)); }
+  .composer-pane :deep(.composer-bar .cb-left) { flex: 1 1 12rem; min-width: 0; }
+  .composer-pane :deep(.composer-bar .cb-right) { flex: 0 0 auto; margin-inline-start: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-pane :deep(.composer-box .send-btn) { transition: none; transform: none; }
+}
 </style>

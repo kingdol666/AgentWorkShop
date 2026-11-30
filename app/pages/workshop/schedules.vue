@@ -530,25 +530,42 @@ useHead({ title: () => t('titles.schedules') })
 </template>
 
 <style scoped>
-.page-wrap {
-  max-width: 1120px;
-  margin: 0 auto;
-}
-.sub { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-faint); }
+.page-wrap { max-width: 1240px; min-width: 0; margin: 0 auto; }
+.sub { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 .head-ico { margin-right: 4px; vertical-align: -2px; }
 .cell-name { font-weight: 600; }
-.cell-plan { font-family: var(--font-mono); font-size: 12px; }
-.cell-sub { margin-top: 2px; font-size: 11px; color: var(--ink-faint); }
-.ws-hint { margin-left: 10px; font-size: 11px; color: var(--ink-faint); }
-.history-empty { padding: 40px 0; text-align: center; font-size: 12.5px; color: var(--ink-faint); }
-.run-row {
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel-sm, 8px);
+.cell-plan { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cell-sub, .ws-hint { font-size: 11.5px; color: var(--ink-faint); }
+.cell-sub { margin-top: 4px; }
+.ws-hint { margin-inline-start: 8px; }
+.history-empty {
+  padding: 36px 16px;
+  font-size: 13px;
+  color: var(--ink-faint);
+  text-align: center;
+  background: var(--surface-sunken);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-panel);
 }
-.run-head { display: flex; gap: 6px; align-items: center; }
-.run-time { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); }
-.run-task { margin-top: 6px; font-size: 11.5px; color: var(--ink-soft); }
-.run-error { margin-top: 6px; font-size: 11.5px; color: var(--tone-danger-dot); word-break: break-all; }
+.run-row { padding: 12px; margin-bottom: 8px; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.run-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.run-time { margin-inline-start: auto; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); overflow-wrap: anywhere; }
+.run-task { margin-top: 6px; font-size: 12px; color: var(--ink-soft); }
+.run-error { margin-top: 8px; padding: 6px 8px; font-size: 12px; color: var(--tone-danger-dot); overflow-wrap: anywhere; background: var(--tone-danger-bg); border-radius: var(--radius-chip); }
+
+.table-card {
+  min-width: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-shell);
+}
+.table-card :deep(.ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.table-card :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
+.table-card :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
+
+.table-card :deep(.ant-table-content > table) { min-width: 790px; }
+@media (max-width: 640px) {
+  .aw-page-head > .aw-pill { justify-content: center; width: 100%; min-height: 40px; }
+  .run-time { width: 100%; margin-inline-start: 0; }
+}
 </style>

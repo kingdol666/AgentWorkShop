@@ -895,16 +895,20 @@ onMounted(() => {
 
 <style scoped>
 /* 全令牌样式:此前 GitHub-Dark 硬编码(#0d1117/#e6edf3 等)在亮色下不可读,已全部清除 */
-.optimizer-page { padding: 24px 32px 64px; color: var(--ink); }
-.sub { color: var(--ink-soft); margin: 4px 0 8px; }
-.flow-steps { margin: 18px 0 6px; }
+.optimizer-page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; padding-bottom: 24px; color: var(--ink); }
+.optimizer-page > .aw-page-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+.aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.aw-page-head::after { content: none; }
+.aw-page-head h1 { overflow-wrap: anywhere; }
+.sub { margin: 0 0 4px; color: var(--ink-soft); font-size: 13px; }
+.flow-steps { min-width: 0; padding: 10px 12px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .banner { padding: 10px 14px; border-radius: 8px; margin: 12px 0; font-size: 13px; }
 .banner.error { background: var(--tone-danger-bg); border: 1px solid color-mix(in srgb, var(--tone-danger-dot) 40%, transparent); color: var(--tone-danger-dot); }
 .banner.ok { background: var(--tone-success-bg); border: 1px solid color-mix(in srgb, var(--tone-success-dot) 40%, transparent); color: var(--tone-success-dot); }
-.panel { padding: 18px 20px; margin-bottom: 18px; }
+.panel { min-width: 0; padding: 14px 16px; border-radius: var(--radius-panel); }
 .panel h2 { font-size: 15px; letter-spacing: .04em; margin: 0 0 14px; text-transform: uppercase; color: var(--ink-soft); }
 .panel h3 { font-size: 13px; color: var(--ink-soft); margin: 18px 0 10px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; margin-bottom: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px 14px; margin-bottom: 12px; }
 .grid label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-soft); }
 label.block { margin-top: 10px; }
 .w-full { width: 100%; }
@@ -917,26 +921,35 @@ label.block { margin-top: 10px; }
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 12.5px;
+  min-width: 0;
   resize: vertical;
 }
-.json-input:focus { outline: none; border-color: var(--accent); }
+.json-input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .json-input.invalid { border-color: var(--tone-danger-dot); }
 .field-error { color: var(--tone-danger-dot); font-size: 12px; margin: 6px 0 0; }
 .actions { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
 .tbl-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 .tbl { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .tbl th, .tbl td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.tbl th { color: var(--ink-faint); font-weight: 500; }
+.tbl th { color: var(--ink-soft); background: var(--paper-deep); font-weight: 600; }
+.tbl td { font-variant-numeric: tabular-nums; }
 .list { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
 .list .gap { color: var(--accent-amber); }
 .hint { color: var(--ink-faint); font-size: 12.5px; }
 .warn-hint { color: var(--accent-amber); }
 .ok-text { color: var(--tone-success-dot); }
 .dim { color: var(--ink-faint); }
-pre.json { background: var(--paper-deep); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 12px; overflow: auto; color: var(--ink); }
+pre.json { background: var(--paper-deep); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 12px; overflow: auto; color: var(--ink); line-height: 1.55; }
 textarea, pre, code, .mono { font-family: var(--font-mono); }
 .unverified { color: var(--accent-amber); font-weight: 600; }
 /* a-steps 在暗阶下的令牌适配 */
 .flow-steps :deep(.ant-steps-item-title) { color: var(--ink-soft) !important; font-size: 13px !important; }
 .flow-steps :deep(.ant-steps-item-wait .ant-steps-item-title) { color: var(--ink-faint) !important; }
+
+.panel :deep(.ant-table-thead > tr > th) { color: var(--ink-soft); background: var(--paper-deep); }
+@media (max-width: 640px) {
+  .optimizer-page { gap: 10px; }
+  .panel, .flow-steps { padding: 10px; }
+  .flow-steps:deep(.ant-steps-horizontal) { flex-wrap: wrap; }
+}
 </style>

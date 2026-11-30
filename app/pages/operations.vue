@@ -65,5 +65,47 @@ export default { name: 'OperationsPage' }
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 12px; }
+.page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head::after { content: none; }
+.aw-page-head :deep(h1), .aw-page-head :deep(.sub) { overflow-wrap: anywhere; }
+
+.page > .filter-card {
+  padding: 10px 12px;
+  background: var(--paper-raised);
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  backdrop-filter: none;
+}
+.filter-card :deep(.inp-sel) {
+  min-height: 34px;
+  max-width: 100%;
+  background: var(--paper);
+  border-color: var(--line-strong);
+}
+.filter-card :deep(.inp-sel:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+@media (max-width: 640px) {
+  .page { gap: 10px; }
+  .page > .filter-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+  }
+  .page > .filter-card :deep(.flt-grow) { grid-column: 1 / -1; }
+  .page > .filter-card :deep(button) { grid-column: auto; }
+  .filter-card :deep(.inp-sel) { min-height: 40px; }
+}
+
+.page > .ops-stream { min-width: 0; border-color: var(--line); border-radius: var(--radius-panel); }
+.ops-stream :deep(.op-top) { flex-wrap: wrap; gap: 3px 8px; }
+.ops-stream :deep(.op-summary) { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+.ops-stream :deep(.op-ack) { font-weight: 600; }
+.ops-stream :deep(.op-time) { font-variant-numeric: tabular-nums; }
+.ops-stream :deep(.op-detail) { color: var(--ink); }
+@media (max-width: 640px) {
+  .ops-stream :deep(.op-main) { column-gap: 6px; }
+  .ops-stream :deep(.op-detail) { margin-inline-start: 10px; }
+}
 </style>

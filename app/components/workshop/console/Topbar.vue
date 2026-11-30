@@ -141,11 +141,12 @@ const toggleRight = (): void => {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: 8px 12px;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 20px;
-  background: var(--chat-canvas);
+  min-height: 58px;
+  padding: 8px var(--ws-gutter);
+  background: var(--chat-surface);
   border-bottom: 1px solid var(--chat-line);
 }
 .left,
@@ -155,140 +156,168 @@ const toggleRight = (): void => {
   align-items: center;
   min-width: 0;
 }
-/* 频道名 = 会话标题(ChatGPT 顶栏语义):15px/600 油墨,mono # 前缀弱化为记号 */
+.left { flex: 1 1 7rem; }
+.right {
+  flex: 0 0 auto;
+  gap: 6px;
+  margin-inline-start: auto;
+}
 .chan-title {
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   color: var(--chat-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chan-title.placeholder {
-  font-weight: 500;
-  color: var(--chat-ink-soft);
-}
+.chan-title.placeholder { color: var(--chat-ink-soft); }
 .chan-hash {
-  margin-right: 5px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--chat-ink-faint);
+  display: inline-grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  margin-inline-end: 6px;
+  font: 600 13px var(--font-mono);
+  vertical-align: 1px;
+  color: var(--ws-accent);
+  background: var(--ws-selected);
+  border-radius: 7px;
 }
 
-.dot { width: 8px; height: 8px; border-radius: 50%; }
-.ws-state {
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--chat-ink-faint);
+/* Status stays textual; the dot and tint are redundant cues. */
+.dot {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline: 8px -20px;
+  border-radius: 50%;
+  pointer-events: none;
 }
-.ws-state[data-state='open'] { color: var(--tone-success-dot); }
-.ws-state[data-state='connecting'] { color: var(--tone-warning-dot); }
-.ws-state[data-state='closed'] { color: var(--tone-danger-dot); }
+.ws-state {
+  --state-ink: var(--chat-ink-soft);
+  padding: 4px 8px 4px 20px;
+  font: 600 11px/1.25 var(--font-mono);
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: var(--state-ink);
+  background: color-mix(in srgb, var(--state-ink) 9%, var(--chat-surface));
+  border: 1px solid color-mix(in srgb, var(--state-ink) 24%, var(--chat-line));
+  border-radius: var(--radius-pill);
+}
+.ws-state[data-state='open'] { --state-ink: var(--tone-success-dot); }
+.ws-state[data-state='connecting'] { --state-ink: var(--tone-warning-dot); }
+.ws-state[data-state='closed'] { --state-ink: var(--tone-danger-dot); }
 .seq {
-  font-family: var(--font-mono);
+  font: 11px/1.25 var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: var(--fs-micro);
   color: var(--chat-ink-faint);
-  opacity: 0.8;
+  white-space: nowrap;
 }
 .right-rule {
   width: 1px;
-  height: 16px;
+  height: 18px;
   margin: 0 2px;
-  background: var(--chat-line);
+  background: var(--ws-line);
 }
-
-/* 幽灵图标钮(ChatGPT 标题条右侧语义) */
 .pane-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  font-size: 15px;
-  color: var(--chat-ink-faint);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 17px;
+  color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: 8px;
-  transition: color var(--transition-fast), background var(--transition-fast), opacity var(--transition-fast);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: color var(--ws-motion), background-color var(--ws-motion), transform var(--ws-motion);
 }
-.pane-toggle:hover {
-  color: var(--chat-ink);
-  background: color-mix(in srgb, var(--chat-ink) 6%, transparent);
+.pane-toggle[aria-pressed='true'] {
+  color: var(--ws-accent);
+  background: var(--ws-selected);
+  border-color: color-mix(in srgb, var(--ws-accent) 26%, transparent);
 }
-.pane-toggle.off { opacity: 0.4; }
-.pane-toggle.off:hover { opacity: 1; }
-.pane-toggle:focus-visible {
-  outline: 2px solid var(--chat-accent);
-  outline-offset: 1px;
+@media (hover: hover) {
+  .pane-toggle:hover {
+    color: var(--chat-ink);
+    background-color: var(--ws-hover);
+  }
+}
+.pane-toggle:active { background-color: var(--ws-selected); }
+@media (prefers-reduced-motion: no-preference) {
+  .pane-toggle:active { transform: scale(0.96); }
+}
+.pane-toggle:focus-visible,
+.right :deep(.hitl-bell:focus-visible) {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 2px;
 }
 
-/* 窄屏专属入口在桌面不出现(响应式形态差异不用 JS 表达,避免水合抖动) */
 .toggle-palette-narrow,
 .toggle-left-narrow { display: none; }
 .view-switch {
   flex: 1 1 100%;
+  min-width: 0;
+  padding: 3px;
   overflow: visible;
+  color: var(--chat-ink-soft);
+  background: var(--ws-panel);
+  border: 1px solid var(--chat-line);
+  border-radius: 11px;
 }
-
-/* 窄屏视图条:宁可换行也不把最后一个区藏进横向卷轴。
-   触摸档每项 ≥40px(与 shell 的命中区地板一致)。 */
 .view-switch :deep(.ant-segmented-group) {
   flex-wrap: wrap;
+  gap: 3px;
 }
-
+/* Ant's animated thumb only moves on the x-axis; paint the selected item instead on a wrapped row. */
+.view-switch :deep(.ant-segmented-thumb) { display: none; }
 .view-switch :deep(.ant-segmented-item) {
   display: inline-flex;
+  flex: 1 0 auto;
   align-items: center;
-  min-height: 36px;
+  justify-content: center;
+  min-height: 34px;
+  font-size: 12px;
+  color: var(--chat-ink-soft);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  transition: background-color var(--ws-motion), color var(--ws-motion);
+}
+.view-switch :deep(.ant-segmented-item-selected),
+.view-switch :deep(.ant-segmented-item:has(.ant-segmented-item-input:checked)) {
+  font-weight: 600;
+  color: var(--ws-accent);
+  background: var(--ws-selected);
+  border-color: color-mix(in srgb, var(--ws-accent) 26%, transparent);
+  box-shadow: none;
+}
+.view-switch :deep(.ant-segmented-item:has(.ant-segmented-item-input:focus-visible)) {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: -2px;
 }
 
-@media (pointer: coarse) {
-  .view-switch :deep(.ant-segmented-item) {
-    min-height: 44px;
-  }
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   窄屏形态 · 顶栏部分(≤1023px) —— 完整设计说明见页面
-   app/pages/workshop/w/[wsId].vue 的「窄屏形态 · 单通道示波器」样式块:
-   切换条独占一行承载全部区、触摸目标 ≥40px。断点数值与 main.css v5 /
-   useResponsive.ts 一致(1024 = 三区应用框下限),此处不引入新魔数。
-   ══════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 1023.98px) {
-  .topbar {
-    padding: 8px 10px;
-  }
-
-  .chan-title { max-width: 52vw; }
-
-  .ws-state,
-  .seq { font-size: 11.5px; }
-
-  /* 触摸目标:30px 的幽灵图标钮在手持设备上点不中 */
-  .pane-toggle {
-    width: 40px;
-    height: 40px;
-    font-size: 18px;
-  }
-
+  .topbar { gap: 6px 8px; }
+  .left,
+  .right { gap: 4px; }
   .toggle-right-desk { display: none; }
-
   .toggle-palette-narrow,
-  .toggle-left-narrow { display: inline-flex; }
+  .toggle-left-narrow { display: inline-grid; }
 }
-
-/* 手机(≤640):seq 让位(标题优先)。连接态仍可见。 */
 @media (max-width: 640px) {
-  .seq { display: none; }
-
-  .view-switch {
-    -webkit-mask-image: linear-gradient(90deg, #000 0 90%, transparent 100%);
-    mask-image: linear-gradient(90deg, #000 0 90%, transparent 100%);
-  }
+  .seq,
+  .right-rule { display: none; }
+  .chan-hash { margin-inline-end: 4px; }
+}
+@media (pointer: coarse) {
+  .pane-toggle,
+  .right :deep(.hitl-bell) { width: 44px; height: 44px; }
+  .left :deep(.app-back-to-main) { min-width: 44px; min-height: 44px; justify-content: center; }
+  .view-switch :deep(.ant-segmented-item) { min-height: 44px; }
 }
 </style>

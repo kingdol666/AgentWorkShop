@@ -257,46 +257,42 @@ useHead({ title: () => t('titles.users') })
 </template>
 
 <style scoped>
-.page-wrap {
-  max-width: 1080px;
-  margin: 0 auto;
-}
-.admin-tag {
-  transform: translateY(-3px);
-}
-.sub { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-faint); }
+.page-wrap { max-width: 1180px; min-width: 0; margin: 0 auto; }
+.admin-tag { vertical-align: middle; }
+.sub { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 .gate-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-  padding: 56px 24px;
+  padding: 44px 14px;
   text-align: center;
+  background: var(--surface-card);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-shell);
 }
-.gate-icon { font-size: 32px; color: var(--ink-faint); }
-.gate-title { margin: 0; font-size: 15px; font-weight: 600; }
-.gate-hint { margin: 0; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); }
+.gate-icon {
+  display: inline-grid;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 12px;
+  place-items: center;
+  font-size: 22px;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  border-radius: var(--radius-panel);
+}
+.gate-title { margin: 0; font-size: 16px; font-weight: 600; }
+.gate-hint { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 
-/* ══ 窄屏(v9):页头搜索框占满行 / 表格横向卷轴 + 首列可读 ═════════════════ */
+.table-card { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.table-card :deep(.ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.table-card :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
+.table-card :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
+
 @media (max-width: 900px) {
-  .page-wrap { max-width: 100%; }
-
-  /* 模板里写死了 width:240px 的内联样式,窄屏必须让位给整行 */
-  .aw-page-head :deep(.ant-input-search) {
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-
-  .page-wrap :deep(.ant-table-content) table { min-width: 780px; }
-
-  .page-wrap :deep(.ant-table-thead > tr > th:first-child),
-  .page-wrap :deep(.ant-table-tbody > tr > td:first-child) { min-width: 128px; }
+  /* Search has an inline desktop width. */
+  .aw-page-head :deep(.ant-input-search) { width: 100% !important; }
+  .table-card :deep(.ant-table-thead > tr > th:first-child),
+  .table-card :deep(.ant-table-tbody > tr > td:first-child) { min-width: 128px; }
 }
-
 @media (max-width: 640px) {
-  .admin-tag { transform: none; }
-  .sub { font-size: 11.5px; line-height: 1.5; }
-  .page-wrap :deep(.ant-table) .ant-btn-sm { min-height: 34px; }
-  .page-wrap :deep(.ant-table) .ant-select-single { min-width: 84px; }
+  .table-card :deep(.ant-table .ant-btn-sm) { min-height: 34px; }
 }
 </style>

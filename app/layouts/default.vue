@@ -236,6 +236,34 @@ const { t } = useI18n()
   }
 }
 
+/* v6 page frame: keep every business page on the same readable canvas. */
+.app-content {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-content::before {
+  position: absolute;
+  top: -16px;
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--line) 78%, transparent), transparent);
+}
+
+.guest-banner {
+  min-height: 40px;
+  background: color-mix(in srgb, var(--paper-raised) 72%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+@media (max-width: 639px) {
+  .app-content::before { top: -10px; }
+}
+
 /* 手机(≤640):页脚只留中央品牌铭牌。右侧版本/GitHub/Docs 与中央铭牌
    在 390px 下会相互叠字(实测),这些入口在设置页与侧栏仍可达。 */
 @media (max-width: 640px) {

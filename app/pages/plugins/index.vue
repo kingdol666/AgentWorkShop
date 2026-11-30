@@ -301,74 +301,43 @@ onMounted(load)
 </template>
 
 <style scoped lang="css">
-.plugins-page { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
-.pg-sub { margin: 8px 0 0; opacity: .6; font-size: 12.5px; }
-.pg-stats { display: flex; align-items: center; gap: 14px; font-size: 12px; opacity: .85; }
-.pg-stats b { font-size: 15px; }
+.plugins-page { max-width: 1240px; min-width: 0; margin: 0 auto; }
+.pg-sub { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
+.pg-stats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.pg-stats .stat { display: inline-flex; gap: 6px; align-items: baseline; padding: 4px 8px; font-size: 12px; color: var(--ink-faint); background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-chip); }
+.pg-stats b { font: 650 14px/1.3 var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 .pg-failures { margin-bottom: 16px; }
-.fail-line { font-family: ui-monospace, monospace; font-size: 11px; }
-.pg-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 24px;
-  text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-panel);
-  background: var(--paper-deep); }
-.pg-empty-ico { font-size: 30px; color: var(--ink-faint); }
-.pg-empty-t { margin: 0; font-size: 12.5px; color: var(--ink-faint); }
-.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-.pg-card { position: relative; padding: 14px 16px; border: 1px solid var(--line);
-  border-radius: 12px; background: var(--surface-card); cursor: pointer;
-  transition: border-color .2s, transform .2s; }
-.pg-card:hover { border-color: var(--accent); transform: translateY(-1px); }
-.pg-card.is-off { opacity: .55; }
-.card-head { display: flex; align-items: center; gap: 10px; }
-.card-name { font-weight: 700; font-size: 15px; }
-.card-ver { color: inherit; opacity: .5; font-family: ui-monospace, monospace; font-size: 11px; }
-.card-head .a-switch { margin-left: auto; }
-.card-desc { margin: 8px 0; font-size: 12px; opacity: .75; min-height: 18px; }
-.card-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.tag { padding: 2px 8px; border-radius: var(--radius-chip); font-size: 11px; border: 1px solid var(--line-strong); }
-/* 标签文字色用 color-mix 向 --ink 收:品牌绿/青/红是**亮色画布上的浅色**,
-   直接当文字色在亮色档只有 1.5–2.5:1(实测)。向墨色混合后暗色档几乎不变
-   (墨色本身就是浅色),亮色档自动压深到 AA —— 一处改动同时服务两套主题。 */
-.tag.project { border-color: rgba(53, 224, 160, .5); color: color-mix(in srgb, #35e0a0 42%, var(--ink)); }
-.tag.user { border-color: rgba(65, 200, 244, .5); color: color-mix(in srgb, #41c8f4 46%, var(--ink)); }
-.tag.on { border-color: rgba(53, 224, 160, .5); color: color-mix(in srgb, #35e0a0 42%, var(--ink)); }
-.tag.off { border-color: rgba(255, 107, 107, .4); color: color-mix(in srgb, #ff6b6b 55%, var(--ink)); }
-.tag.client { border-color: color-mix(in srgb, var(--ink) 24%, transparent); color: var(--ink-soft); }
-.card-routes { display: flex; flex-direction: column; gap: 2px; }
-.card-routes code { font-size: 11px; color: var(--ink-faint); }
-.detail dt { margin-top: 10px; font-size: 11px; color: var(--ink-faint); }
-.detail dd { margin: 2px 0 0; font-family: ui-monospace, monospace; font-size: 12px; }
-.detail .scope-hint { font-family: inherit; font-size: 11px; opacity: .6; margin-bottom: 6px; }
-.detail-route { display: block; font-size: 11px; opacity: .8; margin-bottom: 4px; }
-h4 { margin: 16px 0 6px; }
-.dim { opacity: .45; }
-
-/* ══ 窄屏(v9):页面收边 / 统计带换行 / 卡片单列(去掉 320px 硬下限) ══════ */
-@media (max-width: 900px) {
-  .plugins-page {
-    max-width: 100%;
-    padding: 16px 12px 40px;
-  }
-
-  .pg-stats {
-    flex-wrap: wrap;
-    gap: 10px 14px;
-    width: 100%;
-    font-size: 11.5px;
-  }
-
-  .pg-grid { grid-template-columns: 1fr; }
-  .card-head { flex-wrap: wrap; }
-  .card-routes code { overflow-wrap: anywhere; }
-  .detail-route { overflow-wrap: anywhere; }
+.fail-line { font: 12px/1.55 var(--font-mono); overflow-wrap: anywhere; }
+.pg-empty { display: grid; justify-items: center; gap: 12px; padding: 54px 20px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-shell); background: var(--surface-sunken); }
+.pg-empty-ico { font-size: 30px; color: var(--ink-soft); }
+.pg-empty-t { margin: 0; font-size: 13px; color: var(--ink-faint); }
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 14px; }
+.pg-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; cursor: pointer; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.pg-card:hover, .pg-card:focus-within { border-color: var(--line-strong); }
+.pg-card.is-off { background: var(--surface-sunken); }
+.card-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.card-name { flex: 1 1 100px; min-width: 0; font-size: 15px; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.card-ver { font: 11.5px/1.4 var(--font-mono); color: var(--ink-faint); overflow-wrap: anywhere; }
+.card-head :deep(.ant-switch) { flex: none; }
+.card-desc { flex: 1; min-height: 18px; margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-soft); overflow-wrap: anywhere; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { padding: 2px 7px; font-size: 11.5px; color: var(--ink-soft); background: var(--tone-neutral-bg); border-radius: var(--radius-chip); }
+.tag.user, .tag.client { color: var(--tone-info-dot); background: var(--tone-info-bg); }
+.tag.on { color: var(--tone-success-dot); background: var(--tone-success-bg); }
+.card-routes { display: grid; gap: 4px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.card-routes code, .detail-route { font: 11.5px/1.5 var(--font-mono); color: var(--ink-faint); overflow-wrap: anywhere; }
+.detail { padding: 12px; background: var(--surface-sunken); border-radius: var(--radius-control); }
+.detail dt { margin-top: 8px; font-size: 12px; color: var(--ink-faint); }
+.detail dt:first-child { margin-top: 0; }
+.detail dd { margin: 2px 0 0; font: 12px/1.55 var(--font-mono); overflow-wrap: anywhere; }
+.detail .scope-hint { font-family: var(--font-body); color: var(--ink-faint); }
+.detail-route { display: block; margin-bottom: 4px; }
+h4 { margin: 16px 0 8px; font-size: 14px; }
+.dim { color: var(--ink-faint); }
 .pg-tool-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.pg-tool-list code { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--paper-deep); }
-}
+.pg-tool-list code { padding: 3px 6px; font: 11.5px/1.4 var(--font-mono); overflow-wrap: anywhere; background: var(--paper-deep); border-radius: var(--radius-chip); }
 
 @media (max-width: 640px) {
-  .plugins-page { padding: 12px 8px 40px; }
-  .pg-sub { font-size: 11.5px; line-height: 1.5; }
-  .tag { font-size: 11.5px; }
-  .card-desc { font-size: 12.5px; }
-  .pg-stats :deep(.ant-btn) { min-height: 40px; }
+  .pg-stats :deep(.ant-btn) { min-height: 36px; }
 }
 </style>

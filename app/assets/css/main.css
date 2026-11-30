@@ -3245,3 +3245,216 @@ body.nav-drawer .app-sider .app-menu {
     min-height: 40px;
   }
 }
+
+/* ============================================================
+ * v6 polish · Quiet Harness / 仪表校准
+ * 只补表面、排版与窄屏密度；沿用控件状态、断点及焦点和动效规约。
+ * ============================================================ */
+
+:root {
+  --aw-v6-panel-edge: 0 1px 2px rgb(12 10 9 / 5%);
+  --aw-v6-table-head: color-mix(in srgb, var(--paper-raised) 54%, var(--paper-deep));
+  --aw-v6-table-hover: color-mix(in srgb, var(--ink) 5%, var(--paper-raised));
+  --aw-v6-float: var(--paper-raised);
+}
+
+html.dark {
+  --aw-v6-panel-edge: 0 1px 2px rgb(0 0 0 / 24%);
+  --aw-v6-table-head: color-mix(in srgb, var(--ink) 4%, var(--paper-raised));
+  --aw-v6-float: color-mix(in srgb, var(--ink) 4%, var(--paper-raised));
+}
+
+/* 画布回到 Quiet Harness 的炭黑；深度由中性表面阶梯承担。 */
+html.dark body {
+  background-image: none;
+}
+
+/* 01 · 信息层级：量程线留作仪表签名，标题和读数优先。 */
+.aw-page-head h1 {
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.aw-page-head :where(.pg-sub) {
+  max-inline-size: 68ch;
+  line-height: 1.6;
+}
+
+.aw-bench-title {
+  min-inline-size: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.aw-tile,
+.ant-card {
+  box-shadow: var(--aw-v6-panel-edge);
+}
+
+.ant-card .ant-card-head-title {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+/* 02 · 账页：保持列、横滚和首列定位；仅调整常规表格的阅读密度。 */
+.ant-table .ant-table-thead > tr > th {
+  font-size: 12px;
+  letter-spacing: 0.025em;
+  color: var(--ink-soft);
+  text-transform: none;
+  background-color: var(--aw-v6-table-head) !important;
+}
+
+.ant-table .ant-table-tbody > tr > td {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ant-table .ant-table-tbody > .ant-table-row:focus-within:where(:not(.ant-table-row-selected)) > td:where(:not(.ant-table-cell-fix-left, .ant-table-cell-fix-right, .ant-table-column-sort)) {
+  background-color: var(--aw-v6-table-hover);
+}
+
+/* 03 · 表单：识别标签、占位和帮助文本；不覆盖校验与禁用配色。 */
+.ant-form .ant-form-item-label > label {
+  font-weight: 500;
+}
+
+.ant-form .ant-form-item-extra {
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.ant-input:enabled::placeholder,
+.ant-input-number-input:enabled::placeholder,
+.ant-picker-input > input:enabled::placeholder,
+.ant-select:not(.ant-select-disabled) .ant-select-selection-placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+
+select:not(.ant-select):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 组合控件把键盘焦点画到外框，不改 antd 自身的聚焦边框（含错误/警告）。 */
+.ant-input-affix-wrapper:has(> input:focus-visible),
+.ant-input-number:has(.ant-input-number-input:focus-visible),
+.ant-select:not(.ant-select-borderless):has(.ant-select-selection-search-input:focus-visible) > .ant-select-selector,
+.ant-picker:has(.ant-picker-input > input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 04 · 浮层：不透明读数面；保留遮罩、挂载位置和层叠顺序。
+ * 这里覆盖 v4 的材质声明，继续复用其投影和描边。 */
+.ant-modal-content,
+.ant-drawer-content,
+.ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-picker-dropdown,
+.ant-popover-inner,
+.ant-tooltip-inner,
+.ant-message-notice-content,
+.ant-notification-notice {
+  background-color: var(--aw-v6-float) !important;
+  backdrop-filter: none;
+}
+
+.ant-modal-header,
+.ant-drawer-header,
+.ant-drawer-footer {
+  background-color: transparent;
+  border-color: var(--line);
+}
+
+.ant-modal-title,
+.ant-drawer .ant-drawer-title {
+  min-inline-size: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Ant 默认提示文字按反色底设计；箭头和正文统一跟随浮层纸面。 */
+.ant-tooltip .ant-tooltip-inner {
+  color: var(--ink);
+}
+
+.ant-tooltip .ant-tooltip-arrow,
+.ant-popover .ant-popover-arrow {
+  --antd-arrow-background-color: var(--aw-v6-float);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  html.dark {
+    --aw-v6-float: var(--paper-raised);
+  }
+}
+
+/* 05 · 工具目录：读数、筛选、结果三个层次，继续使用现有 DOM。 */
+.tools-page > .tp-stats > .tp-stat {
+  background-color: var(--surface-card);
+  box-shadow: var(--aw-v6-panel-edge);
+}
+
+.tools-page > .tp-stats > .tp-stat b {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tools-page > .tp-filters {
+  padding: 10px 12px;
+  background-color: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel-sm);
+}
+
+.tools-page > .tp-filters > :is(.ant-input-search, .ant-select) {
+  max-inline-size: 100%;
+}
+
+@media (max-width: 899px) {
+  .aw-bench-meta {
+    min-inline-size: 0;
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* 首列需用实底，否则横滚时其他列的文字会透出来。 */
+  .ant-table-wrapper .ant-table-tbody > .ant-table-row:nth-child(even):where(:not(.ant-table-row-selected)) > td:first-child {
+    background-color: color-mix(in srgb, var(--paper-deep) 46%, var(--paper-raised));
+  }
+
+  .ant-table-wrapper .ant-table-tbody > .ant-table-row:is(:hover, :focus-within):where(:not(.ant-table-row-selected)) > td:first-child {
+    background-color: var(--aw-v6-table-hover) !important;
+  }
+}
+
+@media (max-width: 639px) {
+  /* 与 v1 的 important 内距同权，令 v5 定义的横向收边实际生效。 */
+  .ant-table .ant-table-thead > tr > th,
+  .ant-table .ant-table-tbody > tr > td {
+    padding-inline: 8px !important;
+  }
+
+  .ant-drawer .ant-drawer-header,
+  .ant-drawer .ant-drawer-body,
+  .ant-drawer .ant-drawer-footer,
+  .ant-modal .ant-modal-content {
+    padding-inline: 16px;
+  }
+
+  .app-content .tools-page:has(> .tp-filters) {
+    padding-inline: 4px;
+  }
+
+  .tools-page > .tp-filters > .ant-input-search {
+    flex: 1 1 100%;
+  }
+
+  .tools-page > .tp-filters > .ant-select {
+    flex: 1 1 8rem;
+  }
+}
