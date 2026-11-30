@@ -27,16 +27,6 @@ export function createTurnRunState(): TurnRunState {
   return { streaming: false, text: '', sentByIndex: new Map(), aborted: false }
 }
 
-function statusEvent(channelId: string, text: string): AgentEvent {  return {
-    kind: 'status',
-    status: {
-      state: 'WORKING',
-      message: { messageId: randomUUID(), contextId: channelId, role: 'ROLE_AGENT', parts: [{ text }] },
-      timestamp: new Date().toISOString(),
-    },
-  }
-}
-
 /** 参数预览：toolArgsPreview 产出 "(a, b)" 包裹形，块里去掉成对括号（与文本归一口径一致） */
 function argsPreviewOf(argsText: string): string | null {
   if (!argsText) return null
@@ -127,8 +117,12 @@ export function mapPiEvent(
       let raw: string
       if (typeof rawResult === 'string') raw = rawResult
       else {
-        try { raw = JSON.stringify(rawResult) ?? '' }
-        catch { raw = '(不可序列化结果)' }
+        try {
+          raw = JSON.stringify(rawResult) ?? ''
+        }
+        catch {
+          raw = '(不可序列化结果)'
+        }
       }
       const summary = raw.slice(0, 300)
       const endLine = `🔧 ${toolName} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`

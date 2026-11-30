@@ -42,7 +42,10 @@ test('awPiCatalog：按 provider 分组，reasoning 模型带 effort 档位', as
 })
 
 test('awPiCatalog：目录读取失败返回空目录而不是抛出', async () => {
-  const catalog = await awPiCatalog(async () => { throw new Error('no models.json') })
+  const failingLoader = async (): Promise<Array<{ provider: string, id: string, reasoning: boolean }>> => {
+    throw new Error('no models.json')
+  }
+  const catalog = await awPiCatalog(failingLoader)
   assert.deepEqual(catalog.providers, [])
   assert.match(String(catalog.note), /models\.json/)
 })

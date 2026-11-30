@@ -54,7 +54,12 @@ function makeImpl() {
   let factoryCalls = 0
   const impl = new AwPiAgentImpl(
     { agentId: AGENT, name: 'aw', role: 'worker', channelId: CH },
-    { kernelFactory: async (input) => { factoryCalls += 1; return fakeKernelFactory(kernel)(input) } },
+    {
+      kernelFactory: async (input) => {
+        factoryCalls += 1
+        return fakeKernelFactory(kernel)(input)
+      },
+    },
   )
   return { impl, kernel, calls: () => factoryCalls }
 }
@@ -84,7 +89,13 @@ test('peer 回合：delta → status → output 工件 → done', async () => {
 test('依赖缺失：工厂抛 PI_NOT_INSTALLED → error HARNESS_NOT_CONFIGURED，不抛出', async () => {
   const impl = new AwPiAgentImpl(
     { agentId: AGENT, name: 'aw', role: 'worker', channelId: CH },
-    { kernelFactory: async () => { const e = new Error('missing'); (e as Error & { code?: string }).code = 'PI_NOT_INSTALLED'; throw e } },
+    {
+      kernelFactory: async () => {
+        const e = new Error('missing')
+        ;(e as Error & { code?: string }).code = 'PI_NOT_INSTALLED'
+        throw e
+      },
+    },
   )
   const events = await collect(impl, peerRequest(), ctxOf())
   assert.equal(events.length, 1)
@@ -152,7 +163,9 @@ test('中止：调用 kernel.abort() 并以 done 收口', async () => {
   const { impl, kernel } = makeImpl()
   const ctrl = new AbortController()
   let release: (() => void) | null = null
-  kernel.prompt = (() => new Promise<void>((resolve) => { release = resolve })) as never
+  kernel.prompt = (() => new Promise<void>((resolve) => {
+    release = resolve
+  })) as never
   const run = collect(impl, peerRequest(), ctxOf(ctrl.signal))
   await new Promise(r => setTimeout(r, 20))
   ctrl.abort()

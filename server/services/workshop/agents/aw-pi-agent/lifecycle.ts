@@ -96,7 +96,10 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
     this.kernel = null
     if (!kernel) return
     void kernel.abort().catch(() => {})
-    try { kernel.dispose() } catch { /* 同上 */ }
+    try {
+      kernel.dispose()
+    }
+    catch { /* 同上 */ }
   }
 
   /** 插件工具热更：Task 5 接入工具层后覆盖 */

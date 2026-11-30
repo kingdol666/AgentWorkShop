@@ -69,8 +69,14 @@ export function createFakePiKernel(opts: {
       state.prompts.push(text)
       streaming = true
       return new Promise<void>((resolve, reject) => {
-        resolvePrompt = () => { streaming = false; resolve() }
-        rejectPrompt = (err) => { streaming = false; reject(err) }
+        resolvePrompt = () => {
+          streaming = false
+          resolve()
+        }
+        rejectPrompt = (err) => {
+          streaming = false
+          reject(err)
+        }
       })
     },
 

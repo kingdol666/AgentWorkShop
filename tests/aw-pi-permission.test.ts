@@ -75,7 +75,12 @@ test('权限门接入回合：内核工具面不含写/执行类', async () => {
     fromAgentId: 'human-1',
     toAgentId: AGENT,
   }
-  const p = (async () => { const out: AgentEvent[] = []; for await (const e of impl.run(request, ctx)) out.push(e) })()
+  const drain = async (): Promise<AgentEvent[]> => {
+    const out: AgentEvent[] = []
+    for await (const e of impl.run(request, ctx)) out.push(e)
+    return out
+  }
+  const p = drain()
   await new Promise(r => setTimeout(r, 20))
   const tools = kernel.getActiveToolNames()
   assert.ok(!tools.includes('bash') && !tools.includes('write') && !tools.includes('edit'))

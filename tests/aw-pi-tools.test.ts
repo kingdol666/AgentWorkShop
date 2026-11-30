@@ -140,7 +140,10 @@ test('插件工具变更触发工具面重建', async () => {
   const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
   let setCalls = 0
   const original = kernel.setActiveTools.bind(kernel)
-  kernel.setActiveTools = (names: string[]) => { setCalls += 1; original(names) }
+  kernel.setActiveTools = (names: string[]) => {
+    setCalls += 1
+    original(names)
+  }
   const p = collect(impl, peerRequest(), ctxOf())
   await new Promise(r => setTimeout(r, 20))
   const before = setCalls

@@ -141,7 +141,9 @@ test('真内核：无 apiKey 时不回落环境变量（鉴权失败而非静默
     let kernel: Awaited<ReturnType<typeof createPiKernel>> | null = null
     try {
       kernel = await createPiKernel(makeInput(dir))
-      const timer = setTimeout(() => { void kernel?.abort() }, 30_000)
+      const timer = setTimeout(() => {
+        void kernel?.abort()
+      }, 30_000)
       try {
         await kernel.prompt('只回复 OK')
       }

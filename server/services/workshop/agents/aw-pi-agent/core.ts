@@ -5,7 +5,7 @@
  * init() 不是运行时必经路径。内核在首个回合惰性创建（构造期零副作用）。
  */
 import { BaseAgentImpl, type BaseAgentConfigView, type BaseAgentIdentity } from '../base-agent'
-import type { AgentInfo, AgentRunContext } from '../agent-interface'
+import type { AgentInfo } from '../agent-interface'
 import { createRosterCache } from '../prompt-builder'
 import type { AwPiAgentConfig, AwPiAgentDeps, PiKernelPort, PiKernelUsage } from './types'
 

@@ -27,8 +27,8 @@ type Pi = Awaited<ReturnType<typeof loadPi>>
 function credentialStore(apiKey: string | undefined): unknown {
   // 只回放 per-agent 密钥；其余一律 undefined（阻止 auth.json / 环境变量回落）
   return {
-    get: (provider: string) => apiKey ?? undefined,
-    getApiKey: (provider: string) => apiKey ?? undefined,
+    get: () => apiKey ?? undefined,
+    getApiKey: () => apiKey ?? undefined,
     list: () => (apiKey ? ['runtime'] : []),
     set: async () => {},
     delete: async () => {},

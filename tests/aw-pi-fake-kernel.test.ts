@@ -26,7 +26,9 @@ const baseInput = (): PiKernelCreateInput => ({
 test('prompt 在 settle 前保持挂起，settle 后 resolve', async () => {
   const kernel = createFakePiKernel()
   let done = false
-  const p = kernel.prompt('hello').then(() => { done = true })
+  const p = kernel.prompt('hello').then(() => {
+    done = true
+  })
   await new Promise(r => setTimeout(r, 10))
   assert.equal(done, false)
   assert.deepEqual(kernel.prompts, ['hello'])
@@ -57,7 +59,9 @@ test('emit 送达全部订阅者，退订后不再收到', () => {
 test('fakeKernelFactory 记录适配器提交的内核输入并返回同一实例', async () => {
   const kernel = createFakePiKernel()
   let captured: PiKernelCreateInput | null = null
-  const factory = fakeKernelFactory(kernel, (input) => { captured = input })
+  const factory = fakeKernelFactory(kernel, (input) => {
+    captured = input
+  })
   const input = baseInput()
   const out = await factory(input)
   assert.equal(out, kernel)

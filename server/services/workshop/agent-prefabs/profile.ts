@@ -9,6 +9,7 @@
  */
 import { AppError } from '../../../utils/errors'
 import type { PrefabRuntimeProfile } from './types'
+import { AWPI_EFFORT_LEVELS } from '../agents/aw-pi-agent/types'
 
 // Only adapters that consume these model selectors may receive them from a Prefab.
 const PROVIDER_HARNESSES = new Set(['omp', 'opencode', 'dsh', 'goose', 'pi', 'hermes', 'aw-pi'])
@@ -18,7 +19,6 @@ const EFFORT_HARNESSES = new Set([...EFFORT_SETTINGS.keys(), 'codex'])
 const SETTING_ID = /^[a-z0-9][a-z0-9_.-]*$/i
 const MODEL_ID = /^[a-z0-9_@][a-z0-9_.:@+/-]*$/i
 const OMP_EFFORT_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'])
-import { AWPI_EFFORT_LEVELS } from '../agents/aw-pi-agent/types'
 
 export interface ProfileErrorCodes {
   /** 字段/值不受 harness 支持时使用的 409 业务码 */

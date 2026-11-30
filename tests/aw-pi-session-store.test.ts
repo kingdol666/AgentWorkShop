@@ -54,7 +54,12 @@ test('恢复文件损坏：清指针并以新会话重试（假工厂注入时�
   let created = 0
   const impl = new AwPiAgentImpl(
     { agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() },
-    { kernelFactory: async (input) => { created += 1; return fakeKernelFactory(kernel)(input) } },
+    {
+      kernelFactory: async (input) => {
+        created += 1
+        return fakeKernelFactory(kernel)(input)
+      },
+    },
   )
   const ctx: AgentRunContext = {
     agentId: AGENT,
@@ -69,13 +74,21 @@ test('恢复文件损坏：清指针并以新会话重试（假工厂注入时�
     fromAgentId: 'human-1',
     toAgentId: AGENT,
   }
-  const first = (async () => { for await (const _ of impl.run(req, ctx)) { /* drain */ } })()
+  const first = (async () => {
+    for await (const _ of impl.run(req, ctx)) {
+      // drain
+    }
+  })()
   await new Promise(r => setTimeout(r, 20))
   kernel.settle()
   await first
   await impl.dispose()
   // 第二次回合应重新创建内核
-  const second = (async () => { for await (const _ of impl.run(req, ctx)) { /* drain */ } })()
+  const second = (async () => {
+    for await (const _ of impl.run(req, ctx)) {
+      // drain
+    }
+  })()
   await new Promise(r => setTimeout(r, 20))
   kernel.settle()
   await second
