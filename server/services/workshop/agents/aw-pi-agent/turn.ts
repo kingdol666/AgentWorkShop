@@ -10,12 +10,12 @@ import { parseSteerBanner, peerPrompt, supervisePrompt, systemManual, workerProm
 import { workshopSettings } from '../../settings'
 import { recordOmpAgentTeamToolEvent } from '../omp-agent/agentteam-audit'
 import { createTurnRunState, finalizeTurn, mapPiEvent } from './event-mapping'
-import { AwPiAgentImplLifecycle } from './lifecycle'
+import { AwPiAgentImplTools } from './tools'
 import type { PiKernelEvent } from './types'
 
 const AWPI_AUDIT_SOURCE = 'aw-pi-agent-adapter'
 
-export abstract class AwPiAgentImplTurn extends AwPiAgentImplLifecycle {
+export abstract class AwPiAgentImplTurn extends AwPiAgentImplTools {
   /** 实时注入：仅在内核正在流式输出时同轮排队；否则由信箱延迟处理 */
   async steer(text: string): Promise<'steer' | 'deferred'> {
     const banner = parseSteerBanner(text)
@@ -148,6 +148,7 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplLifecycle {
     }
 
     const idleMs = this.stallTimeoutMs(timeoutMs)
+    this.prepareTurnTools()
     const state = createTurnRunState()
     const queue: AgentEvent[] = []
     const deltas: string[] = []
@@ -296,6 +297,7 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplLifecycle {
       if (abortGuard) clearTimeout(abortGuard)
       signal?.removeEventListener('abort', onAbort)
       unsub()
+      this.clearTurnTools()
       this.turnActive = false
       this.streaming = false
     }

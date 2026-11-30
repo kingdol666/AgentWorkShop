@@ -1,0 +1,136 @@
+/**
+ * Task 5：工具桥（作用域守卫、lead 限制、路径约束、原生工具白名单、插件热更）。
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { AwPiAgentImpl } from '../server/services/workshop/agents/aw-pi-agent'
+import {
+  NATIVE_READ_TOOLS,
+  isPathInside,
+  isWriteOrExecTool,
+  resolveNativeToolNames,
+} from '../server/services/workshop/agents/aw-pi-agent/tools'
+import { notifyToolChange } from '../server/services/workshop/agents/plugin-tools'
+import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../server/services/workshop/agents/agent-interface'
+import { createFakePiKernel, fakeKernelFactory } from './helpers/fake-pi-kernel'
+
+const CH = 'ch-1'
+const AGENT = 'a-1'
+
+class TestAgent extends AwPiAgentImpl {
+  defs = [{ name: 'list_agents', description: 'list', parameters: { type: 'object', properties: {} } }]
+
+  protected override hostToolDefs() {
+    return this.defs
+  }
+}
+
+function ctxOf(signal = new AbortController().signal): AgentRunContext {
+  return { agentId: AGENT, channelId: CH, role: 'worker', workspace: new Proxy({}, { get: () => async () => [] }) as never, signal }
+}
+
+function peerRequest(): AgentRunRequest {
+  return {
+    message: { messageId: 'm-1', contextId: CH, role: 'ROLE_USER', parts: [{ text: 'hi' }] },
+    contextId: CH,
+    fromAgentId: 'human-1',
+    toAgentId: AGENT,
+  }
+}
+
+async function collect(impl: AwPiAgentImpl, request: AgentRunRequest, ctx: AgentRunContext): Promise<AgentEvent[]> {
+  const out: AgentEvent[] = []
+  for await (const e of impl.run(request, ctx)) out.push(e)
+  return out
+}
+
+test('原生工具白名单：缺省只读四件，写/执行类一律剔除', () => {
+  assert.deepEqual(resolveNativeToolNames({ cwd: 'x' }), [...NATIVE_READ_TOOLS])
+  assert.deepEqual(resolveNativeToolNames({ cwd: 'x', nativeTools: ['read', 'bash', 'write', 'evil'] }), ['read'])
+  assert.deepEqual(resolveNativeToolNames({ cwd: '' }), [])
+  assert.equal(isWriteOrExecTool('bash'), true)
+  assert.equal(isWriteOrExecTool('read'), false)
+})
+
+test('isPathInside：根内放行、越界与回溯拒绝', () => {
+  const root = join(process.cwd(), 'workspace')
+  assert.equal(isPathInside([root], join(root, 'a', 'b.txt')), true)
+  assert.equal(isPathInside([root], root), true)
+  assert.equal(isPathInside([root], join(root, '..', 'secret.txt')), false)
+  assert.equal(isPathInside([root], process.cwd()), false)
+  assert.equal(isPathInside([], root), false)
+})
+
+test('回合结束后调用 host 工具被拒绝', async () => {
+  const kernel = createFakePiKernel()
+  const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  const host = kernel.submittedInputs!.host
+  kernel.settle()
+  await p
+  const result = await host.callTool('list_agents', {})
+  assert.equal(result.isError, true)
+  assert.match(result.text, /拒绝迟到的工具调用/)
+})
+
+test('回合内：worker 调 dispatch_task 被拒；未知工具不抛出而是 isError', async () => {
+  const kernel = createFakePiKernel()
+  const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  const host = kernel.submittedInputs!.host
+
+  const denied = await host.callTool('dispatch_task', { assigneeId: 'x', title: 't' })
+  assert.equal(denied.isError, true)
+  assert.match(denied.text, /仅对 lead 开放/)
+
+  const unknown = await host.callTool('no_such_tool_xyz', {})
+  assert.equal(unknown.isError, true)
+
+  kernel.settle()
+  await p
+})
+
+test('lead 无活动根任务时 dispatch_task 被拒', async () => {
+  const kernel = createFakePiKernel()
+  const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'lead', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  const host = kernel.submittedInputs!.host
+  const denied = await host.callTool('dispatch_task', { assigneeId: 'x', title: 't' })
+  assert.equal(denied.isError, true)
+  assert.match(denied.text, /活动根任务/)
+  kernel.settle()
+  await p
+})
+
+test('回合开始装配工具面：host 工具 + 只读原生工具，无写/执行类', async () => {
+  const kernel = createFakePiKernel()
+  const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  const tools = kernel.getActiveToolNames()
+  assert.ok(tools.includes('list_agents'))
+  for (const t of NATIVE_READ_TOOLS) assert.ok(tools.includes(t), `missing ${t}`)
+  for (const t of ['bash', 'write', 'edit', 'powershell']) assert.ok(!tools.includes(t), `must not include ${t}`)
+  kernel.settle()
+  await p
+})
+
+test('插件工具变更触发工具面重建', async () => {
+  const kernel = createFakePiKernel()
+  const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  let setCalls = 0
+  const original = kernel.setActiveTools.bind(kernel)
+  kernel.setActiveTools = (names: string[]) => { setCalls += 1; original(names) }
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  const before = setCalls
+  notifyToolChange()
+  await new Promise(r => setTimeout(r, 10))
+  assert.ok(setCalls > before, '插件变更后应重新 setActiveTools')
+  kernel.settle()
+  await p
+})
