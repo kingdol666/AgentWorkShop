@@ -9,6 +9,7 @@ import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../agent-inte
 import { parseSteerBanner, peerPrompt, supervisePrompt, systemManual, workerPrompt } from '../prompt-builder'
 import { workshopSettings } from '../../settings'
 import { recordOmpAgentTeamToolEvent } from '../omp-agent/agentteam-audit'
+import { recordSupervisionToolHistory } from '../omp-agent/supervision-history'
 import { createTurnRunState, finalizeTurn, mapPiEvent } from './event-mapping'
 import { AwPiAgentImplContext } from './context-governance'
 import type { PiKernelEvent } from './types'
@@ -122,6 +123,10 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
       channelId: this.channelId,
       taskId,
     }, AWPI_AUDIT_SOURCE)
+    // 监督回合没有 workerTurn 的事件映射通道：工具调用直接写入活动根任务历史
+    if (this.activeRootTaskId && this.workspace) {
+      void recordSupervisionToolHistory(this.workspace, this.activeRootTaskId, event).catch(() => {})
+    }
   }
 
   private stallTimeoutMs(override?: number): number {
