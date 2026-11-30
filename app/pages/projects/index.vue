@@ -1001,7 +1001,8 @@ async function instantiate(): Promise<void> {
   flex: 0 0 auto;
   font-family: var(--font-mono, monospace);
   font-size: 11px;
-  color: var(--ink-faint);
+  /* 亮色 --paper-tint 底上 --ink-faint 只有 4.3:1;序号是 11px 小字,用 --ink-soft 保住 4.5:1 */
+  color: var(--ink-soft);
   padding: 3px 5px;
   letter-spacing: 0.06em;
   background: var(--paper-tint);
