@@ -13,11 +13,13 @@ export const PI_NOT_INSTALLED = 'PI_NOT_INSTALLED'
 type PiModule = typeof import('@earendil-works/pi-coding-agent')
 
 /**
- * 说明符在运行时拼接：Rollup/Nitro 无法静态解析动态 import，因此 pi 及其
- * 传递依赖（pi-ai 的 AWS/Bedrock、quickjs-wasm）不会进入构建期依赖图
- * （否则 Nitro 构建需要 >4GB 堆）。运行期由 Node 从 node_modules 正常解析。
+ * 说明符在运行时读取（环境变量旁路 + 拼接兜底）：Rollup/Nitro 无法静态求值，
+ * 因此 pi 及其传递依赖（pi-ai 的 AWS/Bedrock、quickjs-wasm）不会进入构建期依赖图。
+ * 静态字面量或被折叠的常量拼接都会触发 Nitro 冷构建 OOM（>4GB 堆）。
+ * 运行期由 Node 从 node_modules 正常解析。
  */
-const PI_SPECIFIER = ['@earendil-works', 'pi-coding-agent'].join('/')
+const PI_SPECIFIER = process.env.AW_PI_KERNEL_MODULE
+  || ['@earendil-works', 'pi-coding-agent'].join('/')
 
 let cached: Promise<PiModule> | null = null
 
