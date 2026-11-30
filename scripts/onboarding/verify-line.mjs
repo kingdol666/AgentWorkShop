@@ -118,9 +118,28 @@ async function main() {
     const lower = Math.max(n.min, rp?.min ?? n.min)
     const step = Math.max(0.1, Number(n.stepLimit) || 1)
     if (typeof cur === 'number') {
-      const up = Math.round((cur + step) * 10) / 10
-      const down = Math.round((cur - step) * 10) / 10
-      probe = up < upper && up >= lower ? up : (down >= lower && down < upper ? down : Math.min(upper, Math.max(lower, cur)))
+      // 步长留 10% 余量:恰好 =stepLimit 的写会被平台步限(≥)拒(实测 1550+50=1600 被拒)。
+      const margin = step * 0.9
+      const up = Math.round((cur + margin) * 10) / 10
+      const down = Math.round((cur - margin) * 10) / 10
+      if (up <= upper && up >= lower) {
+        probe = up
+      }
+      else if (down >= lower && down <= upper) {
+        probe = down
+      }
+      else if (cur >= lower && cur <= upper) {
+        probe = cur
+      }
+      else {
+        probe = Math.min(upper, Math.max(lower, cur))
+      }
+      // 工艺模型会把 SP 驱动到窗外(实测排泥量被驱到 150<min300):从现值到窗口任一边缘
+      // 都超单步限制时,不存在合法探针 —— 如实 SKIP,不做假红也不做假绿。
+      if (Math.abs(probe - cur) > step + 1e-9) {
+        ok(`V3 合法写回环[${n.name}]`, true, `SKIP:现值 ${cur} 到可写窗口边缘 ${probe} 变化 ${Math.round(Math.abs(probe - cur) * 10) / 10} 超单步 ${step}(工艺模型已驱动 SP,无合法探针)`)
+        continue
+      }
     }
     else if (probe < lower || probe > upper) {
       probe = Math.min(upper, Math.max(lower, probe))
