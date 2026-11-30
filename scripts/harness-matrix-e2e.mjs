@@ -28,7 +28,7 @@ const TOKEN = process.env.AW_E2E_TOKEN ?? process.env.AW_TOKEN ?? ''
 const TIMEOUT = Number(argOf('--timeout', '180000'))
 const CONCURRENCY = Math.max(1, Number(argOf('--concurrency', '4')))
 const OUT = argOf('--out', '')
-const ALL = ['mock', 'omp', 'opencode', 'codex', 'dsh', 'claude', 'gemini', 'copilot', 'cursor', 'crush', 'goose', 'qwen', 'pi', 'hermes']
+const ALL = ['mock', 'omp', 'opencode', 'codex', 'dsh', 'claude', 'gemini', 'copilot', 'cursor', 'crush', 'goose', 'qwen', 'pi', 'hermes', 'aw-pi']
 const HARNESSES = (argOf('--harnesses', '') || ALL.join(',')).split(',').map(s => s.trim()).filter(Boolean)
 /** 本机已验证可用的 provider/model(与 scripts/_dbg-multiharness-live-e2e.mjs 同源);
  *  `--configs '<json>'` 可按 harness 覆盖。空 config 的引擎走各自 CLI 本地鉴权。 */

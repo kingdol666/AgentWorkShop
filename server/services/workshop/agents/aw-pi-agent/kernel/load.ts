@@ -12,10 +12,17 @@ export const PI_NOT_INSTALLED = 'PI_NOT_INSTALLED'
 
 type PiModule = typeof import('@earendil-works/pi-coding-agent')
 
+/**
+ * 说明符在运行时拼接：Rollup/Nitro 无法静态解析动态 import，因此 pi 及其
+ * 传递依赖（pi-ai 的 AWS/Bedrock、quickjs-wasm）不会进入构建期依赖图
+ * （否则 Nitro 构建需要 >4GB 堆）。运行期由 Node 从 node_modules 正常解析。
+ */
+const PI_SPECIFIER = ['@earendil-works', 'pi-coding-agent'].join('/')
+
 let cached: Promise<PiModule> | null = null
 
 export function loadPi(): Promise<PiModule> {
-  cached ??= import('@earendil-works/pi-coding-agent').catch((err: unknown) => {
+  cached ??= (import(/* @vite-ignore */ PI_SPECIFIER) as Promise<PiModule>).catch((err: unknown) => {
     cached = null
     const message = err instanceof Error ? err.message : String(err)
     const failure = new Error(`@earendil-works/pi-coding-agent 未安装或加载失败: ${message}`, { cause: err })

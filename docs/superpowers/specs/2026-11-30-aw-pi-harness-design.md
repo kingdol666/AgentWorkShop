@@ -266,4 +266,17 @@ prompt 结构保持与 omp 同形是刻意的：先证明“只换传输层不�
 
 - 会话目录与受管 `models.json` 的具体路径，须通过运行模式解析并在隔离实例下验证。
 - 假模型服务的夹具写法，参照仓库里现有的假 CLI 与 HTTP 夹具惯例（如 `tests/omp-host-tool-audit.test.ts` 的替身注入方式）。
+
+## 11. 实施记录（2026-12-01）
+
+阶段 1 已按计划落地为 `feat/aw-pi-harness`（15 个提交，未合并）。以下偏离在实施中决定，均以“能力如实、最小权限”为准：
+
+1. **`hitl` 声明为 false，不新增 HITL kind。** v1 不开放写/执行类原生工具，因此不存在原生审批请求；虚报 `hitl:true` 会与实现不符。`permission.ts` 保留 `respondHitl` 的显式报错；阶段 2 开放写类时再接审批与 kind。
+2. **原生写/执行工具一律阻断，任何配置都打不开。** v1 只提供 `read / grep / find / ls` 四个只读工具（且限定在工作区根内）；`bash` 的 `spawnHook` 环境净化已实现并有单测，留待阶段 2。
+3. **技能来源 = 空集合。** 与 omp 现状对齐（平台工具 `activate_skill` 仍可用）。受管技能映射到 pi 原生 skills 留待阶段 2；不做“随包 9 个技能自动注入”，避免改变成员行为。
+4. **监督回合共用同一内核会话**（与 omp 一致），不自建独立会话；工具事件写入活动根任务历史。
+5. **会话档位仍为 `full`**（与 omp 同形起步）。是否改为 `brief` 需要在对照实验里单独验证。
+6. **构建期外置方式（重要，勿回退）**：pi 的说明符在 `kernel/load.ts` 里运行时拼接，Rollup 因此看不到它；若改用静态字面量或把 `@earendil-works/pi-*` 加进 `nitro.externals`/rollup external，Nitro 构建阶段会需要 >4GB 堆并 OOM（实测 8GB 才通过）。
+7. **模型目录**来自受管 `<configRoot>/harness/aw-pi/models.json`；`aw-pi` 已加入 `PROVIDER_HARNESSES` 与 `EFFORT_SETTINGS`（别名 `thinkingLevel`），前端 effort 别名同步。
+8. **验收证据**：`tests/aw-pi-*.test.ts` 共 8 个文件（含真实内核 `AW_PI_LIVE=1` 用例）；实机 `scripts/_audit/aw-pi-live-acceptance.mjs` 在隔离 home + 生产构建 + `ustc/deepseek-flash` 下 10/10 通过（群聊 @ → 模型调用 `list_team_agents` → 正确列出成员）。
 - 各文件的进一步拆分与命名。
