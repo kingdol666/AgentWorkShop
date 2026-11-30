@@ -25,6 +25,8 @@ export interface AwPiAgentConfig {
   /** 仅当显式允许时才登记 HITL 审批；v1 恒按 'never' 处理（保留键，不做行为） */
   nativeApproval?: 'never' | 'writes' | 'always'
   promptTimeoutMs?: number
+  /** 受管配置目录（<configRoot>/harness/aw-pi）；缺省由 kernel/paths 解析 */
+  agentDir?: string
   superviseTimeoutMs?: number
   superviseWatchdogMs?: number
   superviseHardTimeoutMs?: number
@@ -99,6 +101,8 @@ export interface PiKernelCreateInput {
   thinkingLevel: string | null
   apiKey?: string
   resumeFile?: string
+  /** 持久化时的会话目录（Task 12 由 paths 解析；缺省随 agentDir） */
+  sessionDir?: string
   persist: boolean
   host: PiKernelHost
 }
