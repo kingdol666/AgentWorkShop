@@ -71,7 +71,8 @@ function makeHarness(opts: HarnessOpts = {}) {
         }
         if (url.includes('/api/kb/document?')) {
           const u = new URL(url)
-          const docPath = String(u.searchParams.get('docPath') ?? '')
+          // 真实 web 路由只认 snake_case(kb_id/doc_path);camelCase 会 400
+          const docPath = String(u.searchParams.get('doc_path') ?? '')
           return json({ success: true, path: docPath, content: 'CNC-850 主轴热漂移治理:受治小步探索闭环(正文样例)', totalLines: 3, truncated: u.searchParams.has('max_chars') })
         }
         if (url.includes('/api/kb/search?')) return json({ success: true, query: 'q', count: 1, hits: [{ path: 'aw-docs/CNC-850 样例.md', docName: 'CNC-850 样例.md', description: '热漂移治理', score: 10, kbName: 'aw-docs' }] })
@@ -208,7 +209,9 @@ test('kb_doc_read:doc_path 前缀库名自动归属 + 截断标记', async () =>
   assert.match(r.text.split('\n')[0]!, /^status=ok doc_path=aw-docs\/CNC-850 样例\.md kb=aw-docs chars=\d+ total_lines=3 truncated=yes/)
   assert.match(r.text, /CNC-850 主轴热漂移治理/)
   const readCall = h.calls.find(c => c.url.includes('/api/kb/document?'))!
-  assert.match(readCall.url, /kbId=kb-docs/, '应解析到 aw-docs 的 kbId 而非经验库')
+  assert.match(readCall.url, /kb_id=kb-docs/, '应解析到 aw-docs 的 kbId 而非经验库')
+  assert.match(readCall.url, /doc_path=/, 'web 路由只认 snake_case 的 doc_path')
+  assert.doesNotMatch(readCall.url, /kbId=|docPath=/, '不得再发送 camelCase 查询参数(真实路由会 400)')
 })
 
 test('kb_catalog:列库与文档数', async () => {

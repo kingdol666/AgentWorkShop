@@ -434,7 +434,7 @@ export default {
 
     /** 文档列表({success,kbId,count,documents:[{id,name,path,...}]}) */
     async function docList(kbIdValue) {
-      return await ragCall('GET', `${web()}/api/kb/documents?kbId=${encodeURIComponent(kbIdValue)}`, null, { timeoutMs: READ_TIMEOUT_MS })
+      return await ragCall('GET', `${web()}/api/kb/documents?kb_id=${encodeURIComponent(kbIdValue)}`, null, { timeoutMs: READ_TIMEOUT_MS })
     }
 
     const normSlashes = p => String(p ?? '').replace(/\\/g, '/').replace(/^\/+/, '')
@@ -843,7 +843,8 @@ export default {
           // 路径自带库名前缀(如 aw-docs/xxx.md)→ 按前缀解析归属,避免跨库读取时被拼错库根
           const byPath = await kbOfDocPath(docPath)
           if (byPath) kbSel = { ok: true, kbId: byPath.kbId, name: byPath.name }
-          const r = await ragCall('GET', `${web()}/api/kb/document?kbId=${encodeURIComponent(kbSel.kbId)}&docPath=${encodeURIComponent(docPath)}&max_chars=${maxChars}`, null, { timeoutMs: READ_TIMEOUT_MS })
+          // web 路由用 snake_case 查询参数(kb_id/doc_path);camelCase 会被 400 拒绝
+          const r = await ragCall('GET', `${web()}/api/kb/document?kb_id=${encodeURIComponent(kbSel.kbId)}&doc_path=${encodeURIComponent(docPath)}&max_chars=${maxChars}`, null, { timeoutMs: READ_TIMEOUT_MS })
           if (!r.ok) {
             bump('kb_doc_read', false)
             const detail = r.status === 400

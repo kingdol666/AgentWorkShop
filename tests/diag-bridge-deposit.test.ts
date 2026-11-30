@@ -77,6 +77,9 @@ test('v1 完成 → 建文档/index/tags/两段自查命中;首行所需字段�
   assert.equal(r.searchMode, 'two-stage')
   assert.equal(r.hits, 1)
   assert.ok(h.calls.some(c => c.url.includes('/api/kb/documents/create')))
+  const listCall = h.calls.find(c => c.method === 'GET' && c.url.includes('/api/kb/documents?'))!
+  assert.match(listCall.url, /kb_id=/, '幂等预查必须用 web 路由认的 snake_case 参数')
+  assert.doesNotMatch(listCall.url, /kbId=/, 'camelCase 会被真实路由 400 拒绝,导致幂等预查永远落空')
   assert.ok(h.calls.some(c => c.url.includes('/api/v1/search/index-document')))
   assert.ok(h.calls.some(c => c.method === 'PATCH' && c.url.includes('/api/kb/documents/tags')))
   const tagBody = h.calls.find(c => c.method === 'PATCH')!.body as { tags: string[] }
