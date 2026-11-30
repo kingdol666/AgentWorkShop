@@ -10,7 +10,7 @@
  */
 import { join } from 'node:path'
 import { loadPi } from './load'
-import { scrubPlatformSecrets } from '../../adapters/line-spawn'
+import { scrubSpawnContext } from './scrub'
 import type {
   PiKernelAssistant,
   PiKernelCompaction,
@@ -111,7 +111,7 @@ function createNativeTools(pi: Pi, input: PiKernelCreateInput) {
   if (allowed.has('bash')) {
     tools.push(pi.createBashTool(cwd, {
       // 子进程环境净化：平台密钥不进入模型可驱动的 shell
-      spawnHook: ctx => ({ ...ctx, env: scrubPlatformSecrets(ctx.env) }),
+      spawnHook: ctx => scrubSpawnContext(ctx as never) as never,
     }) as never)
   }
   if (allowed.has('write')) tools.push(pi.createWriteTool(cwd) as never)
