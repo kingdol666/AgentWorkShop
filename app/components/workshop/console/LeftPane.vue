@@ -17,16 +17,78 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'openAgent', target: { channelId: string, agentId: string }): void
-  (e: 'openPalette'): void
+  (e: 'openPalette' | 'close'): void
   (e: 'openSession', sessionId: string | null): void
 }>()
+
+const pane = ref<HTMLElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
+
+/** 窄屏抽屉打开时把焦点移进来(键盘用户不被留在遮罩后的背景里) */
+function focusDrawer(): void {
+  closeButton.value?.focus({ preventScroll: true })
+}
+
+function onDrawerKey(ev: KeyboardEvent): void {
+  const el = pane.value
+  if (!el || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return
+  const target = ev.target
+  // 传送门弹层(模态/下拉)自带键盘语义,即便从本栏打开也不劫持
+  if (target instanceof Node && target !== document.body && !el.contains(target)) return
+  if (ev.key === 'Escape') {
+    if (target instanceof Element && target.closest('[role="combobox"][aria-expanded="true"]')) return
+    ev.preventDefault()
+    emit('close')
+  }
+  else if (ev.key === 'Tab') {
+    // 焦点圈闭:Tab 在抽屉内循环,不漏到遮罩后的页面
+    const stops = [...el.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]')]
+      .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert], [aria-hidden="true"]')
+        && node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible')
+    const active = document.activeElement
+    const edge = ev.shiftKey ? stops[stops.length - 1] : stops[0]
+    if (!stops.some(node => node === active) || active === (ev.shiftKey ? stops[0] : stops[stops.length - 1])) {
+      ev.preventDefault()
+      ;(edge ?? el).focus()
+    }
+  }
+}
+
+defineExpose({ focusDrawer, onDrawerKey })
 </script>
 
 <template>
   <div
+    id="workspace-channel-drawer"
+    ref="pane"
     class="left-pane"
     :style="{ flexBasis: narrow ? 'auto' : `${leftWidth}px` }"
+    :role="narrow ? 'dialog' : undefined"
+    :aria-modal="narrow ? 'true' : undefined"
+    :aria-labelledby="narrow ? 'workspace-channel-drawer-title' : undefined"
+    :tabindex="narrow ? -1 : undefined"
+    @keydown="onDrawerKey"
   >
+    <div
+      v-if="narrow"
+      class="drawer-head"
+    >
+      <h2 id="workspace-channel-drawer-title">
+        {{ $t('wsView.channelListTitle') }}
+      </h2>
+      <button
+        ref="closeButton"
+        class="drawer-close"
+        type="button"
+        :aria-label="$t('common.close')"
+        @click="emit('close')"
+      >
+        <span
+          class="i-tabler-x"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
     <div class="left-scroll">
       <workshop-channel-session-list
         :ws-id="wsId"
@@ -53,6 +115,36 @@ const emit = defineEmits<{
   overflow: hidden;
   background: var(--ws-nav);
 }
+.drawer-head {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 5px 16px;
+  border-bottom: 1px solid var(--chat-line);
+}
+.drawer-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--chat-ink);
+}
+.drawer-close {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: 19px;
+  color: var(--chat-ink);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+}
+.drawer-close:hover { background: var(--chat-surface); }
+.drawer-close:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px; }
 .left-scroll {
   flex: 1 1 auto;
   min-height: 0;

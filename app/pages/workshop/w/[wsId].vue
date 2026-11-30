@@ -84,6 +84,17 @@ const {
 } = useWorkspacePanels(wsId)
 
 useHead({ title: () => `${workspace.value?.name ?? 'Workspace'} · AgentWorkShop` })
+
+// 窄屏抽屉的键盘焦点闭环:开→焦点进抽屉(关闭钮);关→焦点还给触发钮。
+// Escape/遮罩/关闭钮三条关闭路径都汇聚到 leftOpen,这里只需 watch 一处。
+const topbarRef = ref<InstanceType<typeof ConsoleTopbar> | null>(null)
+const leftPaneRef = ref<InstanceType<typeof ConsoleLeftPane> | null>(null)
+watch(leftOpen, (open) => {
+  if (!narrowUI.value) return
+  // flush:'post' —— 等抽屉 DOM 挂载后再移焦点,否则 closeButton 还是 null
+  if (open) leftPaneRef.value?.focusDrawer()
+  else topbarRef.value?.focusDrawerTrigger()
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -114,11 +125,13 @@ useHead({ title: () => `${workspace.value?.name ?? 'Workspace'} · AgentWorkShop
       />
       <ConsoleLeftPane
         v-if="leftOpen"
+        ref="leftPaneRef"
         :ws-id="wsId"
         :channel-id="channelId"
         :active-session-id="chatSessionId"
         :left-width="leftWidth"
         :narrow="narrowUI"
+        @close="leftOpen = false"
         @open-agent="openAgentInChannel"
         @open-palette="paletteOpen = true"
         @open-session="openChatSession"
@@ -133,6 +146,7 @@ useHead({ title: () => `${workspace.value?.name ?? 'Workspace'} · AgentWorkShop
       <!-- 中央列:标题条 + 中部视图 + Composer(对话语义的主轴,ChatGPT 同构) -->
       <section class="center-col">
         <ConsoleTopbar
+          ref="topbarRef"
           v-model:view="view"
           v-model:left-open="leftOpen"
           v-model:right-open="rightOpen"

@@ -269,6 +269,9 @@ const createStore = () => {
   }
 
   async function load(): Promise<void> {
+    // 快照属于已登录的浏览器,不属于 SSR 进程(store 是 globalThis 单例,
+    // SSR 期间未认证的 load 会把 error 分支污染给后续请求)
+    if (import.meta.server) return
     try {
       const data = await api<{ controller: DaqControllerState, nodes: DaqNodeView[], meta: DaqBackendMeta, driverAvailable?: Record<string, boolean>, drivers?: DaqDriverCatalogEntry[], infra?: DaqInfraState, templates?: DaqTemplateDef[] }>('')
       // 快照合并:hist 是客户端读数流资产,轮询重载不得清零;
