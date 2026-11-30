@@ -50,6 +50,9 @@ const FIXTURES: Array<{ harness: string, line: string, expect: Record<string, un
   { harness: 'gemini', line: '🔧 web_fetch(url)', expect: { tool: 'web_fetch', phase: 'start' } },
   { harness: 'goose', line: '🔧 fs_write(path)', expect: { tool: 'fs_write', phase: 'start' } },
   { harness: 'qwen', line: '🔧 acp_tool(input)', expect: { tool: 'acp_tool', phase: 'start' } },
+  // aw-pi:与 omp 同模板发射(原生块优先,此处验证文本兜底归一)
+  { harness: 'aw-pi', line: '🔧 report_task(T-1)', expect: { tool: 'report_task', phase: 'start', argsPreview: 'T-1' } },
+  { harness: 'aw-pi', line: '🔧 report_task ✅ 完成: {"ok":true}', expect: { tool: 'report_task', phase: 'end', status: 'ok' } },
 ]
 
 /** 解析器兼容矩阵:非发射引擎(如 pi)的文本形态若出现仍可归一(容错,不代表该引擎在发射) */

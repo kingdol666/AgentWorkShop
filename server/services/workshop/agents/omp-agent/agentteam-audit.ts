@@ -98,6 +98,8 @@ if (bootPath) {
 export function recordOmpAgentTeamToolEvent(
   event: AgentSessionEvent,
   identity: OmpAgentTeamAuditIdentity,
+  /** 事件来源标识（默认 omp 适配器；aw-pi 等新适配器传入自己的来源） */
+  source = 'aw-omp-agent-adapter',
 ): boolean {
   const path = process.env.AW_AGENTTEAM_EVENT_LOG?.trim()
   if (!path) return true
@@ -121,7 +123,7 @@ export function recordOmpAgentTeamToolEvent(
     schema_version: 1,
     run_id: runId,
     event_id: `${process.pid}:${seq}:${randomUUID()}`,
-    source: 'aw-omp-agent-adapter',
+    source,
     source_seq: seq,
     at_utc: new Date().toISOString(),
     monotonic_ns: process.hrtime.bigint().toString(),
