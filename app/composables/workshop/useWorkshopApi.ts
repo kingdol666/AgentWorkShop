@@ -60,8 +60,8 @@ export interface HarnessMetaDto {
   available?: boolean
   /** 该 harness 原生支持的运行 profile 控件 */
   profile?: { provider: boolean, model: boolean, effort: boolean }
-  /** 工具面接入方式:bridge=平台自动挂;manual=需仓库外手工配置;none=无工具 */
-  toolSurface?: 'bridge' | 'manual' | 'none'
+  /** 工具面接入方式:bridge=平台自动挂;native=进程内直连;manual=需仓库外手工配置;none=无工具 */
+  toolSurface?: 'bridge' | 'native' | 'manual' | 'none'
   /** manual 模式是否检测到已接入;null=无法机器判定 */
   toolSurfaceReady?: boolean | null
   /** manual 模式的配置指引/告警 */

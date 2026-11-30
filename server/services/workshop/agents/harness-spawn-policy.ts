@@ -35,6 +35,7 @@ const ALLOWED_COMMANDS: Record<string, string[]> = {
   pi: ['pi'],
   hermes: ['hermes'],
   mock: [],
+  'aw-pi': [],
 }
 
 /** 允许被 config 覆盖的启动键（出现即需要 admin） */

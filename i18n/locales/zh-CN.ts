@@ -677,6 +677,7 @@ export default {
   agents: {
     hMock: 'mock(测试)',
     hOmp: 'omp(真实 LLM)',
+    hAwPi: 'aw-pi(平台内核)',
     badConfigJson: 'config 不是合法 JSON',
     toPrivate: '点击转为私有',
     toPublic: '点击公开(全员可读可用)',

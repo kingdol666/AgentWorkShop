@@ -221,7 +221,7 @@ function viewOne(
   const integrated = session.channelMode === 'production_line_integrated'
     && Boolean(resolveTrustedSessionBinding(db, session, { recipeLookup: id => getDcwRecipeRepo().byId(id) }))
   const warnings: Array<{ code: string, message: string }> = []
-  if (integrated && opts.toolSurface && opts.toolSurface(harness) !== 'bridge') {
+  if (integrated && opts.toolSurface && opts.toolSurface(harness) !== 'bridge' && opts.toolSurface(harness) !== 'native') {
     warnings.push({
       code: 'HARNESS_TOOL_SURFACE_WEAK',
       message: `harness ${harness} 不是自动桥接工具面；集成产线会话可能拿不到平台/工业工具（需人工确认接入）。`,

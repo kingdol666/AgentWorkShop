@@ -18,6 +18,7 @@ const { t } = useI18n()
 const harnessLabel = (h: HarnessMetaDto): string => {
   if (h.id === 'mock') return t('agents.hMock')
   if (h.id === 'omp') return t('agents.hOmp')
+  if (h.id === 'aw-pi') return t('agents.hAwPi')
   return h.label
 }
 /**

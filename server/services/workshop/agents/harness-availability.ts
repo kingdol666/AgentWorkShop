@@ -46,6 +46,7 @@ export interface HarnessAvailability {
 function toolSurfaceState(harnessId: string): Pick<HarnessAvailability, 'toolSurface' | 'toolSurfaceReady' | 'toolSurfaceHint'> {
   const toolSurface = harnessToolSurface(harnessId)
   if (toolSurface === 'none') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
+  if (toolSurface === 'native') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'bridge') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (harnessId === 'hermes') {
     return { toolSurface, toolSurfaceReady: null, toolSurfaceHint: 'hermes 需由用户执行一次 `hermes mcp add aw ...`(用户级配置);平台无法自动校验' }

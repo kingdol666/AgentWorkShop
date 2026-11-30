@@ -22,6 +22,7 @@ import { GooseAgentImpl } from './goose-agent'
 import { QwenAgentImpl } from './qwen-agent'
 import { PiAgentImpl } from './pi-agent'
 import { HermesAgentImpl } from './hermes-agent'
+import { AwPiAgentImpl } from './aw-pi-agent'
 
 /** 引擎能力面(如实声明;前端徽标与上层降级依据) */
 export interface HarnessCapabilities {
@@ -124,6 +125,10 @@ const piCaps: HarnessCapabilities = {
 }
 const hermesCaps: HarnessCapabilities = {
   steer: false, supervise: true, hitl: true, terminal: false, contextStats: true, compact: false,
+}
+// v1 未开放原生写/执行工具，也就没有原生审批请求：hitl 如实声明 false（接线见 permission.ts）
+const awPiCaps: HarnessCapabilities = {
+  steer: true, supervise: true, hitl: false, terminal: false, contextStats: true, compact: true,
 }
 
 /** 实例 config.command 覆盖提取(与各 impl 的 `config.command ?? 缺省` 同规则;空串回缺省) */
@@ -271,6 +276,16 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().hermes_command },
     create: (config, agent) => new HermesAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
+  'aw-pi': {
+    id: 'aw-pi',
+    label: 'aw-pi(进程内内核)',
+    description: 'AgentWorkShop 原生内核:pi SDK 进程内运行,平台工具直调,session 可恢复;原生写/执行工具未开放',
+    homepage: 'https://github.com/earendil-works/pi',
+    capabilities: awPiCaps,
+    continuityMode: 'persistent',
+    probe: { inprocess: true },
+    create: (config, agent) => new AwPiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+  },
 }
 
 export function knownHarnesses(): string[] {
@@ -289,12 +304,13 @@ export function isKnownHarness(harness: string): boolean {
  *     `hermes mcp add aw`),平台不做校验时 Agent 会"没有工具也不知情";
  *   - none:进程内测试引擎(无工具面)。
  */
-export type HarnessToolSurface = 'bridge' | 'manual' | 'none'
+export type HarnessToolSurface = 'bridge' | 'manual' | 'none' | 'native'
 
 const TOOL_SURFACE: Record<string, HarnessToolSurface> = {
   mock: 'none',
   dsh: 'manual',
   hermes: 'manual',
+  'aw-pi': 'native',
 }
 
 export function harnessToolSurface(harness: string): HarnessToolSurface {
@@ -315,7 +331,7 @@ export function harnessMetas(): Array<{ id: string, label: string, description: 
  * 其余持久会话走 MCP bridge 的 list_changed(客户端支持时重列举)。
  */
 export function toolRefreshOf(harness: string): 'native' | 'list_changed' | 'per_turn' {
-  if (harness === 'omp' || harness === 'mock') return 'native'
+  if (harness === 'omp' || harness === 'mock' || harness === 'aw-pi') return 'native'
   if (harness === 'pi') return 'per_turn'
   return 'list_changed'
 }
