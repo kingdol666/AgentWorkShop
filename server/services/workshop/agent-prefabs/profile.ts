@@ -11,13 +11,14 @@ import { AppError } from '../../../utils/errors'
 import type { PrefabRuntimeProfile } from './types'
 
 // Only adapters that consume these model selectors may receive them from a Prefab.
-const PROVIDER_HARNESSES = new Set(['omp', 'opencode', 'dsh', 'goose', 'pi', 'hermes'])
+const PROVIDER_HARNESSES = new Set(['omp', 'opencode', 'dsh', 'goose', 'pi', 'hermes', 'aw-pi'])
 const MODEL_HARNESSES = new Set([...PROVIDER_HARNESSES, 'codex', 'claude', 'gemini', 'copilot', 'cursor', 'crush', 'qwen'])
-const EFFORT_SETTINGS = new Map([['omp', 'thinkingLevel'], ['opencode', 'variant'], ['pi', 'thinking']])
+const EFFORT_SETTINGS = new Map([['omp', 'thinkingLevel'], ['opencode', 'variant'], ['pi', 'thinking'], ['aw-pi', 'thinkingLevel']])
 const EFFORT_HARNESSES = new Set([...EFFORT_SETTINGS.keys(), 'codex'])
 const SETTING_ID = /^[a-z0-9][a-z0-9_.-]*$/i
 const MODEL_ID = /^[a-z0-9_@][a-z0-9_.:@+/-]*$/i
 const OMP_EFFORT_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'])
+import { AWPI_EFFORT_LEVELS } from '../agents/aw-pi-agent/types'
 
 export interface ProfileErrorCodes {
   /** 字段/值不受 harness 支持时使用的 409 业务码 */
@@ -99,7 +100,11 @@ export function applyPrefabProfile(
   const subject = codes.subject ?? 'AgentPrefab'
   const unsupported = (field: string) => new AppError(409, unsupportedCode, `${subject} profile.${field} 不受 ${harness} 支持或值无效`)
   const validEffort = (value: unknown): value is string => typeof value === 'string'
-    && (harness === 'omp' ? OMP_EFFORT_LEVELS.has(value) : SETTING_ID.test(value))
+    && (harness === 'omp'
+      ? OMP_EFFORT_LEVELS.has(value)
+      : harness === 'aw-pi'
+        ? (AWPI_EFFORT_LEVELS as readonly string[]).includes(value)
+        : SETTING_ID.test(value))
   for (const [key, value] of Object.entries(profile.settings ?? {})) {
     if (key !== effortSetting || !validEffort(value)) throw unsupported(`settings.${key}`)
   }

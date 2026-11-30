@@ -257,6 +257,38 @@ function staticZhipuCatalog(models: string[], note?: string): HarnessCatalog {
   }
 }
 
+// ── aw-pi:进程内内核,目录来自受管 models.json 的 ModelRuntime ──
+export async function awPiCatalog(
+  load: () => Promise<Array<{ provider: string, id: string, reasoning: boolean }>> = defaultPiModelLoader,
+): Promise<HarnessCatalog> {
+  let entries: Array<{ provider: string, id: string, reasoning: boolean }>
+  try {
+    entries = await load()
+  }
+  catch {
+    return { providers: [], effortMode: 'levels', note: 'aw-pi 目录读取失败(检查受管 models.json)' }
+  }
+  const grouped = new Map<string, CatalogModel[]>()
+  for (const entry of entries) {
+    const list = grouped.get(entry.provider) ?? []
+    list.push({
+      id: entry.id,
+      efforts: entry.reasoning ? ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] : [],
+    })
+    grouped.set(entry.provider, list)
+  }
+  return {
+    providers: [...grouped.entries()].map(([id, models]) => ({ id, models })),
+    effortMode: 'levels',
+    note: '目录来自受管 harness/aw-pi/models.json；自定义网关由管理员登记',
+  }
+}
+
+async function defaultPiModelLoader(): Promise<Array<{ provider: string, id: string, reasoning: boolean }>> {
+  const mod = await import('./aw-pi-agent/kernel/model-catalog')
+  return mod.listPiModels()
+}
+
 /** 目录发现入口(5 分钟缓存;未知 harness 返回空目录) */
 export async function harnessModelCatalog(id: string): Promise<HarnessCatalog> {
   const hit = getCached(id)
@@ -265,6 +297,9 @@ export async function harnessModelCatalog(id: string): Promise<HarnessCatalog> {
   switch (id) {
     case 'omp':
       catalog = await ompCatalog()
+      break
+    case 'aw-pi':
+      catalog = await awPiCatalog()
       break
     case 'codex':
       catalog = await codexCatalog()

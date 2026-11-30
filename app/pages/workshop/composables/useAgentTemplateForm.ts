@@ -44,7 +44,7 @@ export function useAgentTemplateForm(options: AgentTemplateFormOptions) {
   function fillProfile(config: Record<string, unknown>): void {
     form.provider = typeof config.provider === 'string' ? config.provider : ''
     form.model = typeof config.model === 'string' ? config.model : ''
-    const alias = form.harness === 'omp' ? 'thinkingLevel' : form.harness === 'opencode' ? 'variant' : form.harness === 'pi' ? 'thinking' : ''
+    const alias = form.harness === 'omp' ? 'thinkingLevel' : form.harness === 'opencode' ? 'variant' : form.harness === 'pi' ? 'thinking' : form.harness === 'aw-pi' ? 'thinkingLevel' : ''
     form.effort = typeof config.effort === 'string'
       ? config.effort
       : alias && typeof config[alias] === 'string' ? config[alias] as string : ''

@@ -46,7 +46,7 @@ watch(open, (v) => {
   editForm.systemPrompt = typeof config.systemPromptPrefix === 'string' ? config.systemPromptPrefix : ''
   editForm.provider = typeof config.provider === 'string' ? config.provider : ''
   editForm.model = typeof config.model === 'string' ? config.model : ''
-  const alias = a.harness === 'omp' ? 'thinkingLevel' : a.harness === 'opencode' ? 'variant' : a.harness === 'pi' ? 'thinking' : ''
+  const alias = a.harness === 'omp' ? 'thinkingLevel' : a.harness === 'opencode' ? 'variant' : a.harness === 'pi' ? 'thinking' : a.harness === 'aw-pi' ? 'thinkingLevel' : ''
   editForm.effort = typeof config.effort === 'string'
     ? config.effort
     : alias && typeof config[alias] === 'string' ? config[alias] as string : ''
