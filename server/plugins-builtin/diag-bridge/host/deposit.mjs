@@ -159,7 +159,8 @@ export async function depositRunToRag(ctx, { runId, meta, kb, title }) {
   const description = `诊断报告自动入库:产线=${meta?.line ?? '?'},意图=${intent},run=${runId},评分=${normalized?.score ?? '-'},结论=${normalized?.verdict ?? '-'}`
 
   // ④ 幂等预查(服务端 create 对重名是自动改名,不是 409)
-  const list = await ragReq(ctx, 'GET', `${web}/api/kb/documents?kbId=${encodeURIComponent(kbId)}`, undefined, token, 15000)
+  // web 路由用 snake_case 查询参数(kb_id);camelCase 会被 400 拒绝 → 幂等预查永远落空
+  const list = await ragReq(ctx, 'GET', `${web}/api/kb/documents?kb_id=${encodeURIComponent(kbId)}`, undefined, token, 15000)
   const findSame = body => (Array.isArray(body?.documents) ? body.documents : [])
     .find(d => String(d?.name ?? '').toLowerCase() === fileName.toLowerCase())
   let docPath
