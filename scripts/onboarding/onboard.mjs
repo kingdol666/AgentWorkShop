@@ -187,9 +187,11 @@ const verifyCfg = {
     // 命令通道无读能力的协议(mqtt commandTopic 等):透传 ACK 口径与独立 DAQ 观测节点,
     // verify-line 据此按 transport-ack + 物理量跟随判定(回读证实走 recipe 路径的补验器)。
     const observeDaqId = n.observeDaq ? prov.daq[n.observeDaq] : undefined
+    // mqtt 命令主题写 = transport-ack 口径(无读通道;技能文档钉死的分级),未显式配置时按驱动推导
+    const ackMode = n.ackMode ?? (n.driver === 'mqtt' && !n.driverConfig?.readTopic ? 'transport-ack' : undefined)
     return {
       id, name: n.name, min: n.min, max: n.max, stepLimit: step, probeValue: probe,
-      ...(n.ackMode ? { ackMode: n.ackMode } : {}),
+      ...(ackMode ? { ackMode } : {}),
       ...(observeDaqId ? { observeDaqId } : {}),
       ...(n.observeTolerance != null ? { observeTolerance: n.observeTolerance } : {}),
     }
