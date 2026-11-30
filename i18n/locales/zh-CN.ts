@@ -756,6 +756,9 @@ export default {
     kkziya3026: '已公开:全员可实例化',
     k1xxabaf027: '已转为私有',
     k1oxfuqj028: '已删除模板',
+    cloneBtn: '复制',
+    cloneTitle: '复制为私有副本(场景/工作目录/lead/成员含 Prefab 绑定全量照搬;复制后可实例化并改绑其他产线的节点/配方/产品)',
+    cloneOk: '已复制模板「{p0}」为新私有副本,可修改后实例化',
   },
   daq: {
     unitPh: '如 %RH',

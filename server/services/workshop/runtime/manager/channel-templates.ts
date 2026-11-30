@@ -141,6 +141,35 @@ export abstract class ManagerChannelTemplates extends ManagerTeams {
     return this.channelTemplateDetailOf(row)
   }
 
+  /**
+   * 复制 Channel 模板 → 新私有副本(属主 = 操作者)。
+   * 场景 prompt/工作目录/lead/成员(含 AgentPrefab 绑定快照)全量照搬;可见性强制 private。
+   * 用途:同一套编排按产线分化——复制后各自实例化并绑不同产线/节点/配方/产品。
+   * 权限:模板可读即可复制(requireTemplateReadable);Prefab 绑定按「私有副本 + 新属主」重验归属。
+   */
+  cloneChannelTemplate(templateId: string, user: ActingUser, name: string): ChannelTemplateDetail {
+    const tpl = this.deps.repos.channelTemplates.findById(templateId)
+    if (!tpl) throw new AppError(404, 'NOT_FOUND', `Channel 模板不存在: ${templateId}`)
+    this.requireTemplateReadable(tpl, user, 'Channel 模板')
+    const lead = tpl.leadJson
+      ? parseJson<{ name: string, harness: string, config?: Record<string, unknown>, prefabBindingJson?: string } | null>(tpl.leadJson, null)
+      : null
+    const members = parseJson<ChannelTemplateMember[]>(tpl.membersJson, [])
+    this.assertHarness(lead?.harness)
+    this.validateTemplatePrefabBindings(lead, members, 'private', user)
+    const row = this.deps.repos.channelTemplates.create({
+      name,
+      description: tpl.description,
+      scenarioPrompt: tpl.scenarioPrompt,
+      workspace: tpl.workspace,
+      lead,
+      members,
+      visibility: 'private',
+      ownerUserId: user.id,
+    })
+    return this.channelTemplateDetailOf(row)
+  }
+
   /** 更新 Channel 模板(属主/admin;内置拒绝) */
   updateChannelTemplate(templateId: string, patch: Parameters<ChannelTemplateRepo['update']>[1]): ChannelTemplateDetail {
     const current = this.deps.repos.channelTemplates.findById(templateId)

@@ -756,6 +756,9 @@ export default {
     kkziya3026: 'Published: instantiable by everyone',
     k1xxabaf027: 'Switched to private',
     k1oxfuqj028: 'Template deleted',
+    cloneBtn: 'Clone',
+    cloneTitle: 'Clone as a private copy (scenario/workspace/lead/members incl. Prefab bindings copied verbatim; instantiate the copy and rebind it to another line\'s nodes/recipes/products)',
+    cloneOk: 'Template "{p0}" cloned as a new private copy; edit and instantiate it',
   },
   daq: {
     unitPh: 'e.g. %RH',

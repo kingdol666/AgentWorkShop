@@ -165,6 +165,23 @@ const remove = async (t: ChannelTemplateDto): Promise<void> => {
   void load()
 }
 
+/** 复制模板 → 新私有副本(场景/工作目录/lead/成员含 Prefab 绑定全量照搬;属主=操作者) */
+const cloning = ref<string | null>(null)
+const cloneTpl = async (t: ChannelTemplateDto): Promise<void> => {
+  cloning.value = t.id
+  try {
+    await api.cloneChannelTemplate(t.id)
+    message.success(tt('ctpl.cloneOk', { p0: t.name }))
+    void load()
+  }
+  catch (e) {
+    message.error(apiErrorMessage(e))
+  }
+  finally {
+    cloning.value = null
+  }
+}
+
 useHead({ title: () => tt('titles.ctpl') })
 </script>
 
@@ -277,6 +294,15 @@ useHead({ title: () => tt('titles.ctpl') })
               :title="t.workspace"
             ><span class="i-tabler-folder" /> {{ t.workspace }}</span>
             <span class="spacer" />
+            <a-button
+              size="small"
+              type="text"
+              :loading="cloning === t.id"
+              :title="$t('ctpl.cloneTitle')"
+              @click="cloneTpl(t)"
+            >
+              {{ $t('ctpl.cloneBtn') }}
+            </a-button>
             <a-popconfirm
               v-if="canWrite(t)"
               :title="$t('ctpl.k117jag9001')"
