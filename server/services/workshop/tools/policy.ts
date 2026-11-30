@@ -147,6 +147,15 @@ export function channelToolGate(channelId: string, toolName: string): ToolGateRe
     }
   }
   const policy = getPolicySnapshot(channelId)
+  // WP7 补口:DB 不可读时用的是「最近已知快照」,读面可继续,但写族不能凭旧快照放行
+  // (旧快照里 write 工具是 enabled 就照写,违背"策略不可判定即拒绝物理/知识库写")。
+  if (policy.stale && isPolicyWriteTool(toolName)) {
+    return {
+      blocked: true,
+      reason: 'POLICY_UNAVAILABLE',
+      message: `工具「${toolName}」属写族,当前策略数据库不可读(仅能使用最近快照),已按安全默认拒绝。请稍后重试;若持续出现请联系管理员。`,
+    }
+  }
   if (!isChannelToolEnabled(policy, toolName)) {
     return {
       blocked: true,

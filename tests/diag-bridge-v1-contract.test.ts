@@ -462,3 +462,29 @@ test('health:contract + toolCounters(WS-4 S3)', async () => {
   assert.equal(health.contract, 'auto')
   assert.ok(health.toolCounters.diag_status.ok >= 1, '工具计数应可见')
 })
+
+test('diag_status:跨产线不可见(列表过滤 + 单查拒绝)', async () => {
+  const h = makePluginHarness()
+  await plugin.setup(h.ctx)
+  h.kv.set('run:run-a', { status: 'running', contract: 'v1', line: 'ln-1', lineScope: 'ln-1', createdAt: 1, intent: 'quick-screen', agentId: 'ag-1' })
+  h.kv.set('run:run-b', { status: 'running', contract: 'v1', line: 'ln-2', lineScope: 'ln-2', createdAt: 2, intent: 'quick-screen', agentId: 'ag-2' })
+  const agent = { agentId: 'ag-1', channelId: 'ch-1', role: 'lead', name: 'lead' }
+  const list = await h.tools.get('diag_status')!.handler({}, agent)
+  assert.ok(!list.isError, list.text)
+  assert.match(list.text, /run-a/)
+  assert.ok(!list.text.includes('run-b'), '不得列出其他产线的 run')
+  const foreign = await h.tools.get('diag_status')!.handler({ run_id: 'run-b' }, agent)
+  assert.equal(foreign.isError, true)
+  assert.match(foreign.text, /可读范围/)
+  const own = await h.tools.get('diag_status')!.handler({ run_id: 'run-a' }, agent)
+  assert.ok(!own.isError, own.text)
+  assert.match(own.text, /run_id=run-a/)
+})
+
+test('diag 工具计数覆盖拒绝路径(health err 不再少报)', async () => {
+  const h = makePluginHarness()
+  await plugin.setup(h.ctx)
+  const denied = await h.tools.get('diag_run')!.handler({}, {})
+  assert.equal(denied.isError, true)
+  assert.equal(h.kv.get('usage.diag_run.err'), 1)
+})

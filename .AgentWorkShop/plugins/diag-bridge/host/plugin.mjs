@@ -18,21 +18,35 @@ function registerDiagnosticTool(ctx, tool) {
   ctx.omp.registerTool({
     ...tool,
     handler: async (args, agent) => {
+      // WS-4 S3:所有返回路径(含拒绝/异常)都计数,否则 health 的 err 会系统性少报
+      const bump = (ok) => {
+        try {
+          const key = `usage.${tool.name}.${ok ? 'ok' : 'err'}`
+          ctx.kv.set(key, Number(ctx.kv.get(key) ?? 0) + 1)
+        }
+        catch { /* 计数失败不影响调用 */ }
+      }
       try {
-        const scope = await ctx.services.get('agentScope')
-        if (!agent?.agentId || !scope.productionEnabled?.(agent.agentId)) return { text: '通用频道不开放产线诊断工具。', isError: true }
+        let scope
+        try {
+          scope = await ctx.services.get('agentScope')
+        }
+        catch {
+          bump(false)
+          return { text: '无法确认频道模式，拒绝产线诊断工具。', isError: true }
+        }
+        if (!agent?.agentId || !scope.productionEnabled?.(agent.agentId)) {
+          bump(false)
+          return { text: '通用频道不开放产线诊断工具。', isError: true }
+        }
+        const out = await handler(args, agent)
+        bump(!out?.isError)
+        return out
       }
-      catch {
-        return { text: '无法确认频道模式，拒绝产线诊断工具。', isError: true }
+      catch (err) {
+        bump(false)
+        throw err
       }
-      const out = await handler(args, agent)
-      // WS-4 S3:工具调用计数(health 可见;失败分类由 isError 记 err)
-      try {
-        const key = `usage.${tool.name}.${out?.isError ? 'err' : 'ok'}`
-        ctx.kv.set(key, Number(ctx.kv.get(key) ?? 0) + 1)
-      }
-      catch { /* 计数失败不影响调用 */ }
-      return out
     },
   })
 }
@@ -330,19 +344,39 @@ export default {
         },
       },
       roles: ['lead', 'worker'],
-      handler: async (args) => {
+      handler: async (args, agent) => {
         try {
           const id = String(args.run_id ?? '').trim()
+          // 产线可读面:台账里的 run 带 lineScope/line;无授权时不得列/查(防跨线读取状态与报告 URL),
+          // 也不得在他人 run 上 claim 回执(会吞掉原发起者的结果通知)。
+          const allowRun = async (meta) => {
+            const line = String(meta?.lineScope ?? meta?.line ?? '').trim()
+            if (!line || !agent?.agentId) return true
+            try {
+              const scope = await ctx.services.get('agentScope')
+              const readable = scope.readableLines(agent.agentId)
+              return Array.isArray(readable) && readable.includes(line)
+            }
+            catch {
+              return false // fail-closed:无法确认授权时不读取
+            }
+          }
           if (!id) {
-            const runs = kvRuns(ctx)
-              .sort((a, b) => (b.meta?.createdAt ?? 0) - (a.meta?.createdAt ?? 0))
-              .slice(0, 5)
-            if (!runs.length) return { text: '暂无诊断记录。用 diag_run 发起一次深度诊断。' }
-            const lines = runs.map(({ id: rid, meta }) =>
+            const all = kvRuns(ctx).sort((a, b) => (b.meta?.createdAt ?? 0) - (a.meta?.createdAt ?? 0))
+            const visible = []
+            for (const r of all) {
+              if (await allowRun(r.meta)) visible.push(r)
+              if (visible.length >= 5) break
+            }
+            if (!visible.length) return { text: '暂无诊断记录。用 diag_run 发起一次深度诊断。' }
+            const lines = visible.map(({ id: rid, meta }) =>
               `- ${rid} | ${meta.line} | [${intentLabel(meta.intent ?? 'deep-diagnosis')}] ${meta.status}${meta.stored ? '(已入库)' : ''} | ${meta.source ?? 'agent'} | ${meta.createdAt ? new Date(meta.createdAt).toISOString() : '?'} | ${meta.question ?? ''}`)
-            return { text: `最近 ${runs.length} 条诊断:\n${lines.join('\n')}` }
+            return { text: `最近 ${visible.length} 条诊断:\n${lines.join('\n')}` }
           }
           const meta = ctx.kv.get(runKey(id))
+          if (agent?.agentId && (!meta || !(await allowRun(meta)))) {
+            return { text: `run ${id} 不在你的可读范围(或不在本插件台账):只能查询本频道产线发起的分析。`, isError: true }
+          }
           const base = baseOf(ctx)
           const contract = String(meta?.contract ?? contractModeOf(ctx))
           let st = null
@@ -748,6 +782,9 @@ export default {
       },
       required: ['result_id'],
       roles: ['lead'],
+      // 写类(PATCH 结果元数据):纳入插件写族 fail-closed 判定
+      riskClass: 'write',
+      noRefs: true,
       handler: async (args) => {
         try {
           if (!resultsEnabledOf(ctx)) {
