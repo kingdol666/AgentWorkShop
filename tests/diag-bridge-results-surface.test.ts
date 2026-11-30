@@ -40,6 +40,7 @@ test('A1.3 角色:读工具注册 lead+worker(handler 内热判 worker 开关);a
   assert.ok(reads >= 2, `两个读工具都应注册 lead+worker(实际 ${reads})`)
   const annotateBlock = pluginSrc.slice(pluginSrc.indexOf('name: \'diag_result_annotate\''), pluginSrc.indexOf('name: \'diag_result_annotate\'') + 1000)
   assert.ok(annotateBlock.includes('roles: [\'lead\']'), 'annotate 必须 lead-only')
+  assert.ok(annotateBlock.includes('riskClass: \'write\''), 'annotate 是写类,必须纳入插件写族 fail-closed')
   assert.ok(pluginSrc.includes('denyWorkerIfDisabled'), 'worker 开关需在 handler 内热判')
   assert.ok(pluginSrc.includes('resultsAllowWorkerOf(ctx)'), 'handler 需实时读取 worker 开关')
 })
