@@ -10,12 +10,12 @@ import { parseSteerBanner, peerPrompt, supervisePrompt, systemManual, workerProm
 import { workshopSettings } from '../../settings'
 import { recordOmpAgentTeamToolEvent } from '../omp-agent/agentteam-audit'
 import { createTurnRunState, finalizeTurn, mapPiEvent } from './event-mapping'
-import { AwPiAgentImplTools } from './tools'
+import { AwPiAgentImplPermission } from './permission'
 import type { PiKernelEvent } from './types'
 
 const AWPI_AUDIT_SOURCE = 'aw-pi-agent-adapter'
 
-export abstract class AwPiAgentImplTurn extends AwPiAgentImplTools {
+export abstract class AwPiAgentImplTurn extends AwPiAgentImplPermission {
   /** 实时注入：仅在内核正在流式输出时同轮排队；否则由信箱延迟处理 */
   async steer(text: string): Promise<'steer' | 'deferred'> {
     const banner = parseSteerBanner(text)
