@@ -85,11 +85,25 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     return buildHostToolDefs(this.selfAgentId, this.agentRole, this.channelId)
   }
 
-  protected buildKernelInput(ctx: AgentRunContext): PiKernelCreateInput {
+  /**
+   * 装配失败降级：hostToolsForAgent 可能抛业务错（如 AML_NOT_READY/DB 未就绪）。
+   * 回合不应因此失败 —— 工具面降级为空，模型仍可对话，工具调用会在 dispatch 层 fail-closed。
+   */
+  protected safeHostToolDefs(): PiKernelHostToolDef[] {
+    try {
+      return this.hostToolDefs()
+    }
+    catch (err) {
+      console.warn(`[aw-pi/${this.selfAgentId}] 工具面装配失败，本回合降级为空工具面: ${err instanceof Error ? err.message : String(err)}`)
+      return []
+    }
+  }
+
+  protected override buildKernelInput(ctx: AgentRunContext): PiKernelCreateInput {
     const base = super.buildKernelInput(ctx)
     return {
       ...base,
-      hostTools: this.hostToolDefs(),
+      hostTools: this.safeHostToolDefs(),
       nativeToolNames: resolveNativeToolNames(this.config),
       host: this.kernelHost(),
       agentDir: typeof this.config.agentDir === 'string' && this.config.agentDir ? this.config.agentDir : awPiAgentDir(),
@@ -97,7 +111,7 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     }
   }
 
-  protected kernelHost(): PiKernelHost {
+  protected override kernelHost(): PiKernelHost {
     return {
       callTool: (name, args) => this.callHostTool(name, args),
       authorizeToolCall: (call: PiKernelToolCall) => this.authorizeToolCall(call),
@@ -138,7 +152,7 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
   protected prepareTurnTools(): void {
     const kernel = this.kernel
     if (!kernel) return
-    const defs = this.hostToolDefs()
+    const defs = this.safeHostToolDefs()
     const names = [...defs.map(def => def.name), ...resolveNativeToolNames(this.config)]
     kernel.setActiveTools(names)
   }

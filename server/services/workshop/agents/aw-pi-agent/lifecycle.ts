@@ -48,7 +48,24 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   private async startKernel(ctx: AgentRunContext): Promise<void> {
     const factory = this.deps.kernelFactory
       ?? (await import('./kernel/session')).createPiKernel
-    this.kernel = await factory(this.buildKernelInput(ctx))
+    const input = this.buildKernelInput(ctx)
+    if (!this.deps.kernelFactory) {
+      // 真内核：恢复上次会话；文件丢失/损坏时清指针并以新会话重试一次
+      const store = await import('./kernel/session-store')
+      input.resumeFile = store.currentSessionFileOf(this.selfAgentId)
+      try {
+        this.kernel = await factory(input)
+      }
+      catch (err) {
+        if (!input.resumeFile) throw err
+        store.clearCurrentSessionFile(this.selfAgentId)
+        input.resumeFile = undefined
+        this.kernel = await factory(input)
+      }
+      if (this.kernel.sessionFile) store.recordCurrentSessionFile(this.selfAgentId, this.kernel.sessionFile)
+      return
+    }
+    this.kernel = await factory(input)
   }
 
   /** 内核创建失败 → 显式 error（依赖缺失时 HARNESS_NOT_CONFIGURED，与 claude 同口径） */

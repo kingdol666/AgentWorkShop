@@ -119,6 +119,22 @@ test('回合开始装配工具面：host 工具 + 只读原生工具，无写/�
   await p
 })
 
+test('工具面装配失败时回合降级而不是抛出', async () => {
+  class BrokenAgent extends AwPiAgentImpl {
+    protected override hostToolDefs(): never { throw new Error('AML_NOT_READY') }
+  }
+  const kernel = createFakePiKernel()
+  const impl = new BrokenAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(kernel.submittedInputs!.hostTools, [])
+  kernel.setAssistant({ text: '降级可用', stopReason: 'stop' })
+  kernel.settle()
+  const events = await p
+  assert.ok(events.some(e => e.kind === 'artifact'))
+  assert.equal(events.at(-1)?.kind, 'done')
+})
+
 test('插件工具变更触发工具面重建', async () => {
   const kernel = createFakePiKernel()
   const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })

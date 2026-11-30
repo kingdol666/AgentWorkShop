@@ -21,11 +21,11 @@ function pathOf(input: Record<string, unknown>): string | null {
 }
 
 export abstract class AwPiAgentImplPermission extends AwPiAgentImplTools {
-  protected async authorizeToolCall(call: PiKernelToolCall): Promise<{ block: true, reason: string } | undefined> {
+  protected override async authorizeToolCall(call: PiKernelToolCall): Promise<{ block: true, reason: string } | undefined> {
     const name = call.toolName
 
     // AW host tool：由 dispatchHostTool 的角色/授权/HITL 体系负责
-    if (this.hostToolDefs().some(def => def.name === name)) return undefined
+    if (this.safeHostToolDefs().some(def => def.name === name)) return undefined
 
     if (isWriteOrExecTool(name)) {
       return {
@@ -48,7 +48,7 @@ export abstract class AwPiAgentImplPermission extends AwPiAgentImplTools {
   }
 
   /** 原生审批通道：v1 未开放需要审批的原生工具（capabilities.hitl=false） */
-  async respondHitl(kind: string, _id: string, _outcome: {
+  override async respondHitl(kind: string, _id: string, _outcome: {
     confirmed?: boolean
     cancelled?: boolean
     value?: string

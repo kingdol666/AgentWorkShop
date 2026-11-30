@@ -868,6 +868,15 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       log.warn(`[workshop] 清理已删除会话 ${input.sessionId.slice(0, 8)} 的节点绑定失败:`, err)
     }
 
+    // 进程内内核的会话文件同样不参与 SQLite 事务：DB 提交后清理，失败只留孤儿目录。
+    try {
+      const { removeAwPiKernelSessions } = await import('../../agents/aw-pi-agent/kernel/session-store')
+      removeAwPiKernelSessions(clones)
+    }
+    catch (err) {
+      log.warn(`[workshop] 清理已删除会话 ${input.sessionId.slice(0, 8)} 的内核会话失败:`, err)
+    }
+
     const { recordOps } = await import('../../ops/ops')
     recordOps({
       actor: input.actor.id,
