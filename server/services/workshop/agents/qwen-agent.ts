@@ -330,7 +330,10 @@ export class QwenAgentImpl extends BaseAgentImpl {
     let lastActivity = Date.now()
     let agentText = ''
 
+    let abortTimer: ReturnType<typeof setTimeout> | null = null
     const enqueue = (e: AgentEvent): void => {
+      // 终止事件只允许入队一次:abort 兜底与 session/prompt 响应可能先后到达。
+      if ((e.kind === 'done' || e.kind === 'error') && isDone) return
       if (e.kind === 'done' && !isDone) {
         if (agentText.trim()) {
           queue.push({
@@ -391,7 +394,7 @@ export class QwenAgentImpl extends BaseAgentImpl {
       log.warn(`[QwenAgent:${this.selfAgentId}] run 被 abort → 取消回合,taskId=${taskId ?? '-'}`)
       if (this.acpV1 && this.acpSessionId) client.notify(QWEN_ACP_METHODS.sessionCancel, { sessionId: this.acpSessionId })
       else client.notify(QWEN_ACP_METHODS.cancelSendMessage, {})
-      setTimeout(() => {
+      abortTimer = setTimeout(() => {
         if (!isDone) enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
       }, 5000)
     }
@@ -493,6 +496,7 @@ export class QwenAgentImpl extends BaseAgentImpl {
     finally {
       unsub()
       unsubV1?.()
+      if (abortTimer) clearTimeout(abortTimer)
       signal?.removeEventListener('abort', onAbort)
       this.turnActive = false
     }
