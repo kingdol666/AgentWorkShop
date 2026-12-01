@@ -39,6 +39,7 @@ const log = createLogger('workshop.qwen')
 /** qwen ACP(旧版 zed)方法名集中地 */
 export const QWEN_ACP_METHODS = {
   initialize: 'initialize',
+  authenticate: 'authenticate',
   sendUserMessage: 'sendUserMessage',
   cancelSendMessage: 'cancelSendMessage',
   streamChunk: 'streamAssistantMessageChunk',
@@ -507,7 +508,21 @@ export class QwenAgentImpl extends BaseAgentImpl {
       protocolVersion: 1,
       clientCapabilities: {},
     }, 30_000) as Record<string, unknown>
-    if (initResult?.isAuthenticated !== true) {
+    // qwen ≥0.29 的 ACP initialize 不再回 isAuthenticated,而是列 authMethods 要求客户端
+    // 发 authenticate(methodId='openai',凭据取 OPENAI_API_KEY/OPENI_BASE_URL env)。旧版
+    // (≤0.28)仍是 isAuthenticated=true,两者都接受;显式 false 才判失败(fail-closed)。
+    if (initResult?.isAuthenticated !== true && Array.isArray(initResult?.authMethods) && initResult.authMethods.length > 0) {
+      const methods = initResult.authMethods as Array<Record<string, unknown>>
+      const openai = methods.find(m => m?.id === 'openai') ?? methods[0]
+      const authResult = await client.request(QWEN_ACP_METHODS.authenticate, {
+        methodId: String(openai?.id ?? 'openai'),
+      }, 30_000) as Record<string, unknown>
+      if (authResult?.isAuthenticated === false || authResult?.error) {
+        await client.dispose().catch(() => {})
+        throw new Error('qwen 鉴权被拒(authenticate methodId=openai;检查 OPENAI_API_KEY/OPENAI_BASE_URL)')
+      }
+    }
+    else if (initResult?.isAuthenticated !== true) {
       await client.dispose().catch(() => {})
       throw new Error('qwen 未完成鉴权(selectedAuthType=openai + OPENAI_API_KEY/OPENAI_BASE_URL)')
     }
