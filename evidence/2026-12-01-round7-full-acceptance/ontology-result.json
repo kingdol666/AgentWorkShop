@@ -1,0 +1,16 @@
+{
+ "ontologyId": "r7-ont-mx4pv4fw",
+ "draftId": "ontd-mx4pv4go-gcj5vw",
+ "pubVersion": {
+  "id": "r7-ont-mx4pv4fw",
+  "version": 1,
+  "status": "published",
+  "contentHash": "ab84cb9703709426444664a750878d50f967f450df66ceea74190e26cea8dee7",
+  "parentVersion": null,
+  "lineId": "ln-4feeb21e",
+  "productId": "",
+  "createdAt": "2026-12-01T21:12:14.662+08:00"
+ },
+ "passed": 5,
+ "failed": 0
+}
