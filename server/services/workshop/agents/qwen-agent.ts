@@ -352,6 +352,7 @@ export class QwenAgentImpl extends BaseAgentImpl {
     }
 
     // agent→client 请求/通知(旧版 ACP:增量与工具调用都走请求面)
+    let unsubV1: (() => void) | null = null
     const unsub = client.onRequest((req: JsonRpcRequestIncoming) => {
       if (req.method === QWEN_ACP_METHODS.streamChunk) {
         lastActivity = Date.now()
@@ -399,8 +400,9 @@ export class QwenAgentImpl extends BaseAgentImpl {
 
     if (this.acpV1 && this.acpSessionId) {
       // 标准 ACP v1:流式经 session/update 通知(agent_message_chunk / tool_call),
-      // 回合终点由 session/prompt 的响应收口(stopReason)。
-      const unsubV1 = client.onNotification((method, params) => {
+      // 回合终点由 session/prompt 的响应收口(stopReason)。事件统一进 queue,
+      // 复用下方共享 drain 循环(yield 全部 delta/status/done),不在此处提前 return。
+      unsubV1 = client.onNotification((method, params) => {
         if (method !== 'session/update') return
         lastActivity = Date.now()
         const p = (params ?? {}) as Record<string, unknown>
@@ -426,52 +428,49 @@ export class QwenAgentImpl extends BaseAgentImpl {
           })
         }
       })
-      try {
-        await client.request(QWEN_ACP_METHODS.sessionPrompt, {
-          sessionId: this.acpSessionId,
-          prompt: [{ type: 'text', text: prompt }],
-        }, timeoutMs + 30_000)
-        enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
-      }
-      catch (err: unknown) {
-        enqueue({
-          kind: 'error',
-          error: {
-            code: 'QWEN_PROMPT_FAILED',
-            message: `qwen session/prompt 失败: ${err instanceof Error ? err.message : String(err)}`,
-          },
+      void client.request(QWEN_ACP_METHODS.sessionPrompt, {
+        sessionId: this.acpSessionId,
+        prompt: [{ type: 'text', text: prompt }],
+      }, timeoutMs + 30_000)
+        .then(() => {
+          enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
         })
-      }
-      finally {
-        unsubV1()
-        signal?.removeEventListener('abort', onAbort)
-        this.turnActive = false
-      }
-      return
+        .catch((err: unknown) => {
+          log.warn(`[QwenAgent:${this.selfAgentId}] session/prompt 失败: ${err instanceof Error ? err.message : String(err)}`)
+          enqueue({
+            kind: 'error',
+            error: {
+              code: 'QWEN_PROMPT_FAILED',
+              message: `qwen session/prompt 失败: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          })
+        })
     }
-
-    void client.request(QWEN_ACP_METHODS.sendUserMessage, {
-      chunks: [{ text: prompt }],
-    }, timeoutMs + 30_000)
-      .then(() => {
-        enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
-      })
-      .catch((err: unknown) => {
-        enqueue({
-          kind: 'error',
-          error: {
-            code: 'QWEN_PROMPT_FAILED',
-            message: `qwen sendUserMessage 失败: ${err instanceof Error ? err.message : String(err)}`,
-          },
+    else {
+      void client.request(QWEN_ACP_METHODS.sendUserMessage, {
+        chunks: [{ text: prompt }],
+      }, timeoutMs + 30_000)
+        .then(() => {
+          enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
         })
-      })
+        .catch((err: unknown) => {
+          enqueue({
+            kind: 'error',
+            error: {
+              code: 'QWEN_PROMPT_FAILED',
+              message: `qwen sendUserMessage 失败: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          })
+        })
+    }
 
     try {
       while (!isDone || queue.length > 0) {
         if (queue.length === 0 && !isDone) {
           const remaining = timeoutMs - (Date.now() - lastActivity)
           if (remaining <= 0) {
-            client.notify(QWEN_ACP_METHODS.cancelSendMessage, {})
+            if (this.acpV1 && this.acpSessionId) client.notify(QWEN_ACP_METHODS.sessionCancel, { sessionId: this.acpSessionId })
+            else client.notify(QWEN_ACP_METHODS.cancelSendMessage, {})
             enqueue({
               kind: 'error',
               error: { code: 'QWEN_TURN_STALLED', message: `回合停滞 ${Math.round(timeoutMs / 1000)}s 无事件,已取消` },
@@ -493,6 +492,7 @@ export class QwenAgentImpl extends BaseAgentImpl {
     }
     finally {
       unsub()
+      unsubV1?.()
       signal?.removeEventListener('abort', onAbort)
       this.turnActive = false
     }
@@ -516,9 +516,14 @@ export class QwenAgentImpl extends BaseAgentImpl {
       this.client = null
       this.sessionStarted = false
     }
-    this.clientStarting ??= this.startClient().finally(() => {
-      this.clientStarting = null
-    })
+    this.clientStarting ??= this.startClient()
+      .catch((err: unknown) => {
+        log.warn(`[QwenAgent:${this.selfAgentId}] startClient 失败: ${err instanceof Error ? err.message : String(err)}`)
+        throw err
+      })
+      .finally(() => {
+        this.clientStarting = null
+      })
     await this.clientStarting
   }
 
@@ -587,7 +592,10 @@ export class QwenAgentImpl extends BaseAgentImpl {
       const sessionResult = await client.request(QWEN_ACP_METHODS.sessionNew, {
         cwd: typeof this.config.cwd === 'string' && this.config.cwd ? this.config.cwd : process.cwd(),
         mcpServers: [],
-      }, 30_000) as Record<string, unknown>
+      }, 30_000).catch((err: unknown) => {
+        log.warn(`[QwenAgent:${this.selfAgentId}] session/new 失败: ${err instanceof Error ? err.message : String(err)}`)
+        throw err
+      }) as Record<string, unknown>
       this.acpSessionId = String(sessionResult?.sessionId ?? '')
       if (!this.acpSessionId) {
         await client.dispose().catch(() => {})
