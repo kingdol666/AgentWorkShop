@@ -99,7 +99,7 @@ export interface SessionRuntimeServiceOptions {
   /** 测试注入；默认动态加载 assertHarnessUsable（避免 registry 静态环） */
   harnessUsable?: (harness: string, config: Record<string, unknown>) => void | Promise<void>
   /** 工业会话的工具面告警（manager 注入 registry 的 harnessToolSurface） */
-  toolSurface?: (harness: string) => 'bridge' | 'manual' | 'none'
+  toolSurface?: (harness: string) => 'bridge' | 'native' | 'manual' | 'none'
 }
 
 const EDITABLE_FIELDS = ['harness', 'provider', 'model', 'effort', 'runtimePrompt', 'prefab']
@@ -221,7 +221,7 @@ function viewOne(
   const integrated = session.channelMode === 'production_line_integrated'
     && Boolean(resolveTrustedSessionBinding(db, session, { recipeLookup: id => getDcwRecipeRepo().byId(id) }))
   const warnings: Array<{ code: string, message: string }> = []
-  if (integrated && opts.toolSurface && opts.toolSurface(harness) !== 'bridge') {
+  if (integrated && opts.toolSurface && opts.toolSurface(harness) !== 'bridge' && opts.toolSurface(harness) !== 'native') {
     warnings.push({
       code: 'HARNESS_TOOL_SURFACE_WEAK',
       message: `harness ${harness} 不是自动桥接工具面；集成产线会话可能拿不到平台/工业工具（需人工确认接入）。`,

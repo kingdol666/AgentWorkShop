@@ -22,6 +22,7 @@ import { GooseAgentImpl } from './goose-agent'
 import { QwenAgentImpl } from './qwen-agent'
 import { PiAgentImpl } from './pi-agent'
 import { HermesAgentImpl } from './hermes-agent'
+import { AwPiAgentImpl } from './aw-pi-agent'
 
 /** 引擎能力面(如实声明;前端徽标与上层降级依据) */
 export interface HarnessCapabilities {
@@ -125,13 +126,17 @@ const piCaps: HarnessCapabilities = {
 const hermesCaps: HarnessCapabilities = {
   steer: false, supervise: true, hitl: true, terminal: false, contextStats: true, compact: false,
 }
+// v1 未开放原生写/执行工具，也就没有原生审批请求：hitl 如实声明 false（接线见 permission.ts）
+const awPiCaps: HarnessCapabilities = {
+  steer: true, supervise: true, hitl: false, terminal: false, contextStats: true, compact: true,
+}
 
 /** 实例 config.command 覆盖提取(与各 impl 的 `config.command ?? 缺省` 同规则;空串回缺省) */
 const cmdFrom = (config: Record<string, unknown> | undefined): string =>
   typeof config?.command === 'string' && config.command.trim() !== '' ? config.command.trim() : ''
 
 export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
-  mock: {
+  'mock': {
     id: 'mock',
     label: 'mock(测试)',
     description: '进程内模拟引擎:联调/测试,无 LLM 调用',
@@ -141,17 +146,17 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { inprocess: true },
     create: (config, agent) => new MockAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  omp: {
+  'omp': {
     id: 'omp',
     label: 'omp(真实 LLM)',
     description: 'omp 子进程(RPC 模式),默认推荐引擎',
-    homepage: 'https://github.com/acidsugarx/oh-my-pi',
+    homepage: 'https://github.com/can1357/oh-my-pi',
     capabilities: ompCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || 'omp' },
     create: (config, agent) => new OmpRpcAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  opencode: {
+  'opencode': {
     id: 'opencode',
     label: 'opencode',
     description: 'OpenCode 引擎(serve 进程 + HTTP/SSE),权限审批走 HITL',
@@ -161,7 +166,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().opencode_command },
     create: (config, agent) => new OpenCodeAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  codex: {
+  'codex': {
     id: 'codex',
     label: 'codex',
     description: 'OpenAI Codex CLI(app-server JSON-RPC),命令审批走 HITL',
@@ -171,7 +176,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().codex_command },
     create: (config, agent) => new CodexAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  dsh: {
+  'dsh': {
     id: 'dsh',
     label: 'dsh(DeepSeek)',
     description: 'DeepSeek Harness(ACP 协议);无同轮 steer,审批走 HITL',
@@ -181,7 +186,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().dsh_command },
     create: (config, agent) => new DshAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  claude: {
+  'claude': {
     id: 'claude',
     label: 'claude',
     description: 'Claude Agent SDK(进程内常驻会话),canUseTool 审批走 HITL,支持同轮 steer',
@@ -191,7 +196,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { inprocess: true },
     create: (config, agent) => new ClaudeSdkAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  gemini: {
+  'gemini': {
     id: 'gemini',
     label: 'gemini',
     description: 'Google Gemini CLI(stream-json 无头);无同轮 steer/程序化审批,AW 工具走 MCP 白名单',
@@ -201,7 +206,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().gemini_command },
     create: (config, agent) => new GeminiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  copilot: {
+  'copilot': {
     id: 'copilot',
     label: 'copilot',
     description: 'GitHub Copilot CLI(JSONL 无头);--allow-tool 白名单制(默认仅 AW 桥)',
@@ -211,7 +216,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().copilot_command },
     create: (config, agent) => new CopilotAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  cursor: {
+  'cursor': {
     id: 'cursor',
     label: 'cursor',
     description: 'Cursor CLI(stream-json 无头);默认无 --force(文件变更只提案)',
@@ -221,7 +226,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().cursor_command },
     create: (config, agent) => new CursorAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  crush: {
+  'crush': {
     id: 'crush',
     label: 'crush',
     description: 'Charm Crush(run 非交互模式);provider 走 crushrc(智谱 openai-compat)',
@@ -231,7 +236,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().crush_command },
     create: (config, agent) => new CrushAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  goose: {
+  'goose': {
     id: 'goose',
     label: 'goose',
     description: 'Block Goose(run stream-json 无头);per-agent 命名会话可 --resume',
@@ -241,7 +246,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().goose_command },
     create: (config, agent) => new GooseAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  qwen: {
+  'qwen': {
     id: 'qwen',
     label: 'qwen',
     description: 'Qwen Code(experimental-acp);工具确认走 HITL,OpenAI 兼容网关鉴权',
@@ -251,7 +256,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().qwen_command },
     create: (config, agent) => new QwenAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  pi: {
+  'pi': {
     id: 'pi',
     label: 'pi',
     description: 'pi coding agent(-p --mode json);AW 工具经扩展注册,自定义 provider 走 models.json',
@@ -261,7 +266,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     probe: { command: c => cmdFrom(c) || harnessSettings().pi_command },
     create: (config, agent) => new PiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
-  hermes: {
+  'hermes': {
     id: 'hermes',
     label: 'hermes',
     description: 'Hermes Agent(NousResearch,acp 模式);权限确认走 HITL,zai provider 接 GLM',
@@ -270,6 +275,16 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || harnessSettings().hermes_command },
     create: (config, agent) => new HermesAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+  },
+  'aw-pi': {
+    id: 'aw-pi',
+    label: 'aw-pi(进程内内核)',
+    description: 'AgentWorkShop 原生内核:pi SDK 进程内运行,平台工具直调,session 可恢复;原生写/执行工具未开放',
+    homepage: 'https://github.com/earendil-works/pi',
+    capabilities: awPiCaps,
+    continuityMode: 'persistent',
+    probe: { inprocess: true },
+    create: (config, agent) => new AwPiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
   },
 }
 
@@ -289,12 +304,13 @@ export function isKnownHarness(harness: string): boolean {
  *     `hermes mcp add aw`),平台不做校验时 Agent 会"没有工具也不知情";
  *   - none:进程内测试引擎(无工具面)。
  */
-export type HarnessToolSurface = 'bridge' | 'manual' | 'none'
+export type HarnessToolSurface = 'bridge' | 'manual' | 'none' | 'native'
 
 const TOOL_SURFACE: Record<string, HarnessToolSurface> = {
-  mock: 'none',
-  dsh: 'manual',
-  hermes: 'manual',
+  'mock': 'none',
+  'dsh': 'manual',
+  'hermes': 'manual',
+  'aw-pi': 'native',
 }
 
 export function harnessToolSurface(harness: string): HarnessToolSurface {
@@ -315,7 +331,7 @@ export function harnessMetas(): Array<{ id: string, label: string, description: 
  * 其余持久会话走 MCP bridge 的 list_changed(客户端支持时重列举)。
  */
 export function toolRefreshOf(harness: string): 'native' | 'list_changed' | 'per_turn' {
-  if (harness === 'omp' || harness === 'mock') return 'native'
+  if (harness === 'omp' || harness === 'mock' || harness === 'aw-pi') return 'native'
   if (harness === 'pi') return 'per_turn'
   return 'list_changed'
 }

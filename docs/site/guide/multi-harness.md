@@ -1,11 +1,11 @@
 # 多 Harness Agent 团队
 
-一个 `AgentInterface` 契约之下,**十四个执行引擎**可互换 —— 平台不关心 Agent 由谁驱动,
+一个 `AgentInterface` 契约之下,**十五个执行引擎**可互换 —— 平台不关心 Agent 由谁驱动,
 只按接入形态分三类:
 
 | 接入形态 | 引擎 | 形态说明 |
 |---|---|---|
-| 进程内 | `mock` / `claude` | 无外部 CLI:`mock` 是进程内剧本引擎,`claude` 是 Agent SDK 常驻会话(SDK 依赖动态 import,缺失时报 `HARNESS_NOT_CONFIGURED`) |
+| 进程内 | `mock` / `claude` / `aw-pi` | 无外部 CLI:`mock` 是进程内剧本引擎,`claude` 是 Agent SDK 常驻会话,`aw-pi` 是平台自研内核(pi SDK 进程内运行,平台工具直调、会话可恢复;原生写/执行工具未开放) |
 | 常驻会话(协议) | `omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode` | 每 Agent 一个长活子进程:`omp` = stdio RPC、`codex` = app-server JSON-RPC、`dsh` / `qwen` / `hermes` = ACP、`opencode` = serve + HTTP/SSE |
 | 无头 CLI(结构化事件流) | `gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi` | 每回合 spawn 一个一次性进程,靠引擎自身 session id 续接:`gemini` / `cursor` = stream-json、`copilot` = JSONL、`crush` = `run -q`、`goose` = stream-json、`pi` = `-p --mode json` |
 
@@ -14,6 +14,16 @@
 `session/request_permission` / `requestToolCallConfirmation`。
 
 当前未发布、未合并且待审查源码的兼容性边界：agent-token MCP 回程桥无法证明可信回合来源，危险工具及授权/派发等操作会被过滤并拒绝；插件工具须显式声明 `riskClass: 'read'` 才可通过这一层，其他治理检查仍适用。原生 omp 的工作或监督回合中止时会退役对应子进程，后续需要新进程。正常完成回合后，同一长活进程的迟到帧仍缺少可靠的逐回合来源，不能声称此问题已解决。详见 [MCP 参考](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/mcp.md)。
+
+## aw-pi 内核的分发与离线安装
+
+`aw-pi` 的内核依赖 `@earendil-works/pi-coding-agent`（精确锁版 1.7.0）随 npm 包的
+依赖树分发：npm 发行包与桌面安装器都把它嵌套在应用自身的 `node_modules` 内一体化
+携带（桌面组装器的后端校验会逐依赖强制核对），运行期从载荷内解析，不需要额外安装
+步骤。内核说明符在运行期求值，因此构建产物 `.output` 中不含 pi（有回归守卫测试）。
+离线或受控环境可预置受管副本：把它安装到 `<configRoot>/harness/aw-pi/vendor` 的
+上级目录（即 `vendor/node_modules` 内），常规解析失败时内核会自动回退到该副本加载；
+两路都失败时错误信息会给出精确的修复指引。
 
 ## 每频道选择引擎与模型
 

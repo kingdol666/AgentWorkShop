@@ -677,6 +677,7 @@ export default {
   agents: {
     hMock: 'mock (testing)',
     hOmp: 'omp (real LLM)',
+    hAwPi: 'aw-pi (platform kernel)',
     badConfigJson: 'config is not valid JSON',
     toPrivate: 'Click to make private',
     toPublic: 'Click to make public (readable and usable by everyone)',

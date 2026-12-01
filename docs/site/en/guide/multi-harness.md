@@ -1,11 +1,11 @@
 # Multi-harness agent teams
 
-Fourteen execution engines are interchangeable behind one `AgentInterface` contract — the
+Fifteen execution engines are interchangeable behind one `AgentInterface` contract — the
 platform never knows which one drives an agent. They fall into three transport classes:
 
 | Transport class | Engines | Shape |
 |---|---|---|
-| In-process | `mock` / `claude` | No external CLI: `mock` is a scripted in-process engine, `claude` is a persistent Agent SDK session (the SDK is imported dynamically; a missing dependency reports `HARNESS_NOT_CONFIGURED`) |
+| In-process | `mock` / `claude` / `aw-pi` | No external CLI: `mock` is a scripted in-process engine, `claude` is a persistent Agent SDK session, `aw-pi` is the platform's own kernel (pi SDK in-process, host tools dispatched directly, resumable session; native write/exec tools disabled) |
 | Persistent session over a protocol | `omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode` | One long-lived child process per agent: `omp` = stdio RPC, `codex` = app-server JSON-RPC, `dsh` / `qwen` / `hermes` = ACP, `opencode` = serve + HTTP/SSE |
 | Headless one-shot CLI with a structured event stream | `gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi` | One process spawned per turn, resumed through the engine's own session id: `gemini` / `cursor` = stream-json, `copilot` = JSONL, `crush` = `run -q`, `goose` = stream-json, `pi` = `-p --mode json` |
 
@@ -21,6 +21,19 @@ governance checks still apply. When a native omp work or supervision turn is abo
 subprocess is retired and a later turn needs a new process. After normal completion, reliable
 per-turn provenance for late frames on a reused process remains unresolved; this is not a
 claim that the problem is solved. See the [MCP reference](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/mcp.en.md).
+
+## aw-pi kernel distribution & offline install
+
+The `aw-pi` kernel depends on `@earendil-works/pi-coding-agent` (pinned at 1.7.0),
+which ships inside the npm package's own dependency tree: both the npm distribution and
+the desktop installer carry it nested under the app's `node_modules` as an integral part
+of the payload (the desktop assembler verifies every dependency explicitly). At runtime
+it is resolved from that payload; no extra install step is required. The kernel specifier
+is computed at runtime, so the build artifact `.output` contains no pi code (guarded by a
+regression test). Offline or controlled environments can pre-seed a managed copy: install
+the package so it lands under `<configRoot>/harness/aw-pi/vendor/node_modules`, and the
+kernel automatically falls back to that copy when normal resolution fails; if both paths
+fail, the error message includes exact repair instructions.
 
 ## Per-channel engine & model selection
 

@@ -31,8 +31,8 @@ const baseConfig = (harness: string) => ({
 })
 
 describe('引擎构造契约 · registry 全集', () => {
-  it('registry 至少 14 个引擎(回归护栏:删/漏注册即红)', () => {
-    assert.ok(ALL.length >= 14, `registry 仅 ${ALL.length} 个: ${ALL.join(',')}`)
+  it('registry 至少 15 个引擎(回归护栏:删/漏注册即红)', () => {
+    assert.ok(ALL.length >= 15, `registry 仅 ${ALL.length} 个: ${ALL.join(',')}`)
   })
 
   for (const harness of ALL) {

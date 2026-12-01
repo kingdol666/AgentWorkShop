@@ -32,6 +32,7 @@ export function useAgentHarnessOptions() {
           { id: 'mock', label: tt('agents.hMock'), description: '', capabilities: { steer: false, supervise: false, hitl: false, terminal: false, contextStats: false, compact: false }, toolSurface: 'none' },
           { id: 'omp', label: tt('agents.hOmp'), description: '', capabilities: { steer: true, supervise: true, hitl: true, terminal: true, contextStats: true, compact: true }, toolSurface: 'bridge' },
           { id: 'claude', label: 'claude', description: '', capabilities: { steer: true, supervise: true, hitl: true, terminal: false, contextStats: true, compact: false }, toolSurface: 'bridge' },
+          { id: 'aw-pi', label: tt('agents.hAwPi'), description: '', capabilities: { steer: true, supervise: true, hitl: false, terminal: false, contextStats: true, compact: true }, toolSurface: 'native' },
         ] as HarnessMetaDto[]).map((h) => {
       const unavailable = h.available === false
       return { value: h.id, label: unavailable ? `${h.label}(${tt('agents.notInstalled')})` : h.label, disabled: unavailable }
