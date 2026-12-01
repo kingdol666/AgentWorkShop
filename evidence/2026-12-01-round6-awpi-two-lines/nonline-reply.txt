@@ -1,0 +1,5 @@
+Same request a third time. I'll re-read the file to confirm it hasn't changed, rather than blindly repeating the cached numbers.行数=6,均值=234.15,最大偏差=1.10
+
+说明：本次为同一请求的第三次到达，我重新读取了 data.csv（内容与上次完全一致，6 行数据未变），三个数字为重新核对后的结果，不是直接复述旧答案。结论已在 2 分钟前以 dedup_key=r6-nonlinear-baseline 写入共享记忆，内容一致，故未重复写入（避免无意义的版本churn）。
+
+**结论**：答案稳定为 行数=6、均值=234.15、最大偏差=1.10，数据源每次均经工具实读校验；同一问题已被重复投递三次，若需不同口径（如剔除 HS2、改用分组均值或扩大样本）请明确指令。

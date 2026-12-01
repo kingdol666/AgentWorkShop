@@ -1,0 +1,46 @@
+{
+  "lineName": "DHS-1 城市热网换热站",
+  "doc": "evidence/2026-12-01-awpi-live-round-dhs1/dhs1-scenario.md",
+  "devices": [
+    {
+      "id": "DHS-PLC",
+      "name": "换热机组一体化PLC",
+      "protocol": "modbus-tcp",
+      "port": 4140,
+      "unitId": 10,
+      "signals": [
+        { "id": "TV101_POS_SP", "name": "阀开度SP", "unit": "%", "min": 0, "max": 100, "decimals": 1, "kind": "sp", "initial": 45 },
+        { "id": "TV101_POS_FB", "name": "阀开度反馈", "unit": "%", "min": 0, "max": 100, "decimals": 1, "kind": "pv", "initial": 45,
+          "dynamics": { "base": 45, "tau": 3, "noise": 0.3, "follows": [{ "sp": "阀开度SP", "gain": 1.0 }] } },
+        { "id": "TV101_TRQ_ALM", "name": "阀位转矩报警", "unit": "", "min": 0, "max": 1, "decimals": 0, "kind": "pv",
+          "dynamics": { "base": 0, "tau": 1, "noise": 0 } },
+        { "id": "P301_HZ_SP", "name": "泵频率SP", "unit": "Hz", "min": 20, "max": 50, "decimals": 1, "kind": "sp", "initial": 35 },
+        { "id": "P301_HZ_FB", "name": "泵频率反馈", "unit": "Hz", "min": 20, "max": 50, "decimals": 1, "kind": "pv", "initial": 35,
+          "dynamics": { "base": 35, "tau": 4, "noise": 0.2, "follows": [{ "sp": "泵频率SP", "gain": 1.0 }] } },
+        { "id": "P301_MTR_A", "name": "电机电流", "unit": "A", "min": 0, "max": 120, "decimals": 1, "kind": "pv",
+          "dynamics": { "base": 10, "tau": 5, "noise": 1.0, "follows": [{ "sp": "泵频率SP", "gain": 1.8 }] } },
+        { "id": "P301_RUN", "name": "泵运行状态", "unit": "", "min": 0, "max": 1, "decimals": 0, "kind": "pv",
+          "dynamics": { "base": 1, "tau": 1, "noise": 0 } },
+        { "id": "HX201_P_SUP_T", "name": "一次网供水温度", "unit": "°C", "min": 80, "max": 125, "decimals": 1, "kind": "pv",
+          "dynamics": { "base": 108, "tau": 30, "noise": 0.8 } },
+        { "id": "HX201_P_RET_T", "name": "一次网回水温度", "unit": "°C", "min": 40, "max": 80, "decimals": 1, "kind": "pv",
+          "dynamics": { "base": 48, "tau": 18, "noise": 0.5, "follows": [{ "sp": "阀开度SP", "gain": 0.18 }] } },
+        { "id": "HX201_S_SUP_T", "name": "二次网供水温度", "unit": "°C", "min": 35, "max": 75, "decimals": 1, "kind": "pv", "initial": 52,
+          "dynamics": { "base": 52, "tau": 22, "noise": 0.35,
+            "follows": [{ "sp": "阀开度SP", "gain": 0.36 }, { "sp": "泵频率SP", "gain": -0.28 }] } },
+        { "id": "HX201_S_RET_T", "name": "二次网回水温度", "unit": "°C", "min": 30, "max": 60, "decimals": 1, "kind": "pv",
+          "dynamics": { "base": 43, "tau": 28, "noise": 0.4, "follows": [{ "sp": "阀开度SP", "gain": 0.2 }] } },
+        { "id": "HX201_P_FLOW", "name": "一次网流量", "unit": "t/h", "min": 0, "max": 200, "decimals": 1, "kind": "pv",
+          "dynamics": { "base": 120, "tau": 8, "noise": 1.5, "follows": [{ "sp": "阀开度SP", "gain": 1.6 }] } },
+        { "id": "HX201_HEAT_Q", "name": "换热功率", "unit": "kW", "min": 0, "max": 6000, "decimals": 0, "kind": "pv",
+          "dynamics": { "base": 1800, "tau": 15, "noise": 50, "follows": [{ "sp": "阀开度SP", "gain": 40 }] } },
+        { "id": "P302_SYS_P", "name": "系统压力", "unit": "MPa", "min": 0.3, "max": 0.6, "decimals": 2, "kind": "pv",
+          "dynamics": { "base": 0.45, "tau": 10, "noise": 0.008 } },
+        { "id": "P302_TNK_L", "name": "定压罐液位", "unit": "%", "min": 0, "max": 100, "decimals": 1, "kind": "pv",
+          "dynamics": { "base": 78, "tau": 20, "noise": 0.6 } },
+        { "id": "P302_MKP_RUN", "name": "补水泵运行", "unit": "", "min": 0, "max": 1, "decimals": 0, "kind": "pv",
+          "dynamics": { "base": 1, "tau": 1, "noise": 0 } }
+      ]
+    }
+  ]
+}
