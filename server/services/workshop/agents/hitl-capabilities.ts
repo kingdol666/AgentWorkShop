@@ -151,8 +151,8 @@ export const DECLARATIONS: Record<string, HitlDeclaration> = {
     providerKind: 'qwen-permission',
     facets: { approval: true, question: false, multiQuestion: false, structuredResponse: false, cancel: true },
     evidence: [
-      'server/services/workshop/agents/qwen-agent.ts:523 getHitlRegistry',
-      'server/services/workshop/agents/qwen-agent.ts:182 respondHitl',
+      'server/services/workshop/agents/qwen-agent.ts:618 getHitlRegistry',
+      'server/services/workshop/agents/qwen-agent.ts:189 respondHitl',
     ],
     unsupportedReason: 'ACP 只有工具确认,无提问通道(question=false)',
   },
