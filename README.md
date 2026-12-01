@@ -59,7 +59,7 @@ A configuration-driven platform where **AI agent teams** and industrial systems 
 
 ## Current source: v0.24.3 (released)
 
-The source version is **0.24.3** (GitHub Release published 2026-12-01; npm publish subject to account-level 2FA). This round is documentation plus one hot-path optimisation, with a fresh security-scan triage:
+The source version is **0.24.3** (GitHub Release published 2026-12-01; npm publish is not available on this machine this round — `npm whoami` reports no credentials, and account-level 2FA has blocked 0.24.1–0.24.2). This round is documentation plus one hot-path optimisation, with a fresh security-scan triage:
 
 - **Memory lifecycle is documented end to end** ([guide](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle)): when memory is stored (turn settlement → working memory; task terminal → `task:<id>` result or lesson; `save_memory` scopes; peer/dialog rows), when it is curated (45 s post-task handbook, 30-min Curator and graph sweeps, 6-h maintenance), and when it is injected (L0 brief → L0.4 blocks → L0.5 handbook + graph digest → L2 shared → L1 primer, one 500-token hard cap; RRF fusion with vector weight 1.6, MMR, scope boosts; explicit `search_memory` for full text). The README capability table and the VitePress sidebar link to it.
 - **Recall hot path no longer re-queries the access policy per row**: `inScope` used to call `memoryAccessMode` for every candidate row, and each call prepared and executed two SELECTs — a single recall with FTS, vector and graph candidates could issue hundreds of queries. The mode is now resolved once per retrieval and reused; behaviour is unchanged (`disabled` short-circuits to an empty hit set).

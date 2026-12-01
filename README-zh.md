@@ -59,7 +59,7 @@
 
 ## 当前源码 v0.24.3（已发布）
 
-当前源码版本为 **0.24.3**（GitHub Release 已发，2026-12-01；npm 发布因账号级 2FA 待补发）。本轮是文档更新 + 一处热路径优化 + 一次安全扫描处置：
+当前源码版本为 **0.24.3**（GitHub Release 已发，2026-12-01；本轮本机无 npm 凭据且账号级 2FA 此前已阻塞 0.24.1–0.24.2，npm 发布未完成）。本轮是文档更新 + 一处热路径优化 + 一次安全扫描处置：
 
 - **记忆生命周期端到端成文**（[指南](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle)）：何时存储（回合落定 → 工作记忆；任务终态 → `task:<id>` 成果/教训；`save_memory` 三档作用域；peer/dialog 行）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱摘要 → L2 共享区 → L1 引子，统一 500 token 硬顶；RRF 融合向量权重 1.6、MMR、作用域加分；全文走显式 `search_memory`）。README 能力表与 VitePress 侧栏已挂接。
 - **召回热路径不再逐行查访问策略**：`inScope` 原先对每个候选行调用 `memoryAccessMode`，每次 prepare+执行两条 SELECT——一次 recall 叠加 FTS/向量/图谱候选可达数百次查询。现在每次检索只解析一次并复用；行为不变（`disabled` 直接短路为空命中）。
