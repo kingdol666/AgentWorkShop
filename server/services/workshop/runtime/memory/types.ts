@@ -3,6 +3,9 @@
  */
 import type { EmbeddingProvider } from '../embedding-provider'
 
+/** 记忆访问策略（channel + session 合并后的生效档） */
+export type MemoryAccessMode = 'inherit' | 'isolated' | 'disabled' | 'readonly'
+
 export interface AgentMemoryOptions {
   channelId: string
   agentId: string

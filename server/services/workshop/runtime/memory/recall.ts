@@ -103,11 +103,15 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
    */
   protected async collectHits(query: string, scope: MemoryScope, sessionId?: string | null, scopeContext?: ScopeContext, automatic = false, signal?: AbortSignal, asOf?: string | null): Promise<Map<string, { row: MemoryRow, relevance: number }>> {
     signal?.throwIfAborted()
+    // 访问策略在一次检索内是常量：循环外解析一次，逐行复用（旧实现在 inScope 里
+    // 每个候选行都查库，向量/图榜各 10–40 条时一次 recall 会放大到数百次 SELECT）。
+    const accessMode = this.repo.memoryAccessMode(this.opts.channelId, sessionId ?? this.opts.sessionId)
+    if (accessMode === 'disabled') return new Map()
     const rrf = new Map<string, { row: MemoryRow, score: number }>()
     const addRank = (row: MemoryRow, rank: number, weight = 1): void => {
       // 人类对话摘要只供显式检索，不进自动注入（批次 B / M4）
       if (automatic && row.kind === 'episodic-dialog') return
-      if (!this.inScope(row, scope, sessionId, scopeContext, automatic, asOf)) return
+      if (!this.inScope(row, scope, sessionId, scopeContext, automatic, asOf, accessMode)) return
       const inc = weight / (RRF_K + rank + 1)
       const cur = rrf.get(row.id)
       if (cur) cur.score += inc
@@ -219,7 +223,7 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
     }
     if (scope !== 'shared' && scope !== 'session') {
       for (const row of this.repo.listRecent(this.opts.agentId, RECENT_FALLBACK, { channelId: this.opts.channelId })) {
-        if (!this.inScope(row, scope, sessionId, scopeContext, automatic, asOf)) continue
+        if (!this.inScope(row, scope, sessionId, scopeContext, automatic, asOf, accessMode)) continue
         if (row.deletedAt) continue
         if (CURATED_KINDS.has(row.kind)) continue
         if (row.kind === 'episodic-dialog') continue
