@@ -1,0 +1,39 @@
+{
+ "members": {
+  "生产主管": {
+   "id": "794ecc23-6e3c-41b3-aaa2-eba3d81d1ce2",
+   "harness": "aw-pi",
+   "role": "lead"
+  },
+  "分析师": {
+   "id": "73930b18-ee86-42eb-b49c-5c4197e31739",
+   "harness": "omp",
+   "role": "worker"
+  },
+  "工程师": {
+   "id": "18e84dc6-6dc0-4f97-a13b-5c50f0eb6774",
+   "harness": "dsh",
+   "role": "worker"
+  },
+  "记录员": {
+   "id": "ee71faea-ec49-4a0e-b380-d4e9a465308a",
+   "harness": "goose",
+   "role": "worker"
+  }
+ },
+ "membersB": {
+  "观察员": {
+   "id": "55d9a1e2-5302-48cb-b441-21440467c089",
+   "harness": "aw-pi"
+  }
+ },
+ "channelA": "82a23456-8394-4977-b203-1e2d026c5ffc",
+ "channelB": "481c07b0-793e-4641-b141-0701b964ce03",
+ "baseCount": {
+  "18e84dc6-6dc0-4f97-a13b-5c50f0eb6774": 4,
+  "73930b18-ee86-42eb-b49c-5c4197e31739": 4,
+  "ee71faea-ec49-4a0e-b380-d4e9a465308a": 1,
+  "794ecc23-6e3c-41b3-aaa2-eba3d81d1ce2": 3
+ },
+ "baseB": 0
+}
