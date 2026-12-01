@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.1)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.2)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.24.1（已发布，2026-12-01）</b> · 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理、逐 agent 模型面）· npm/桌面载荷一体化携带 pi + vendored 离线回退 · 实机验收：纯 aw-pi 团队 ustc/deepseek-flash 52→58°C 入带 PASS×2、5 张治理写卡全批准 · 实时信息块探针 13/13 · 单测 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · 双轴评审收口 · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.24.2（已发布，2026-12-01）</b> · 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理）· qwen 0.29+ ACP v1 回合加固 · 实机：两条仅凭文档接入的模拟 PLC 产线（DHS-1 换热站、BOPET-1 薄膜线）上跑真实模型作业、HITL 治理写 + 设备回读、步长/量程拒绝；会话中 harness 热切换 aw-pi→omp 仍能读取历史与共享记忆 · 单测 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 
@@ -57,9 +57,9 @@
 - **交付是一等概念**：**Project 模式**把蓝图变成计划、带依赖的 WBS、L1 技术复核、L2 Owner 验收与真实交付物——交付物不通过，项目不算完成；
 - **作业链按治理阶段实现**：读取 → 分析 → 提案 → 按有效策略审批（如适用）→ 下发 → 回读/审计；每份验收证据应注明实际覆盖范围及使用模拟器还是物理设备。
 
-## 当前源码 v0.24.1（已发布）
+## 当前源码 v0.24.2（已发布）
 
-当前源码版本为 **0.24.1**（npm + GitHub Release，2026-12-01）。本轮为补丁版本，修复 qwen-code **0.29+ 兼容**：ACP `initialize` 不再返回 `isAuthenticated`（改为返回 `authMethods` 并要求 `authenticate` 握手），回合面也从旧版 `sendUserMessage` 单飞改为标准 ACP v1（`session/new` → `session/prompt` → `session/update` 流式 → `session/cancel`）。适配器按运行时探测双协议兼容；同时修掉了 v1 分支漏掉事件 drain 循环导致的「回合零事件静默、频道无回复」缺陷。实机验证：qwen CLI 独立对话，再走五引擎平台矩阵（aw-pi 4s / omp 8s / dsh 56s / goose 8s / qwen 24s，答案全部正确），全部真实 ustc/deepseek-flash。完整保留 0.24.0 的 aw-pi 特性：平台自研进程内 harness（第 15 引擎，pi 1.7.0 底座） `aw-pi`（第 15 个引擎，上游 pi 1.7.0 底座的进程内内核）——平台 host tools 走与 omp 全同源的治理管线（角色/授权/HITL/频控/审计），原生只读四件（read/grep/find/ls）限定工作区，原生写/执行 v1 恒阻断；内核会话落盘可恢复，上下文治理复用 omp `compact_*` 阈值，模型面（provider/model/effort/apiKey）逐 agent 配置；npm 发行包与桌面安装器在自身 `node_modules` 内一体化携带 pi 依赖树（桌面组装器逐依赖强制校验），离线/受控环境可预置 vendored 副本（`<configRoot>/harness/aw-pi/vendor/node_modules`）。实机验收走完全链：隔离实例 onboard 4 阶段（连通 16/16 → 锻造 28/28 → V1-V5 绿）→ 纯 aw-pi 团队（4/4 成员）以真实 `ustc/deepseek-flash` 完成 lead 监督编排 + 3 个子任务 → 5 张治理写审批卡全部批准下发且回读证实 → 二次网供水温度 52→58°C 进入 57.5–58.5°C 目标带、连续两轮三窗均值 PASS；实时信息块探针 13/13。质量门：单测 2728/0（aw-pi 12 个测试文件 + 打包契约 7/7）、typecheck、eslint 0 错误（RSI 红线 PASS）、docs 101/0、boot-smoke 6/6、双轴代码评审收口（内核目录收权、路径解析基准修正；详见设计文档 §11）。保留 0.23.x 的 RAG 读取幂等修复、diag 产线范围守卫、全站视觉刷新、预算租约、写后 ACK 与 driverConfig 加固。
+当前源码版本为 **0.24.2**（npm + GitHub Release，2026-12-01）。本轮为补丁版本，在 0.24.1 的 qwen-code **0.29+ 兼容**（`initialize` 改返回 `authMethods` 并要求 `authenticate` 握手；回合面迁移到标准 ACP v1：`session/new` → `session/prompt` → `session/update` 流式 → `session/cancel`；以及漏掉事件 drain 导致的「回合零事件静默」修复）之上，继续加固 v1 回合路径：终止事件去重（abort 兜底与迟到的 `session/prompt` 响应不会各自收口一次回合），abort 定时器在回合结束时清理。aw-pi 受管网关文件 `<configRoot>/harness/aw-pi/models.json` 已在文档中明确为自定义 provider/model 的来源。实机验收在全新隔离 home 上进行，两条模拟 PLC 产线**仅凭交付文档接入**：DHS-1 换热站（Modbus TCP；连通 16/16、供给 22/0、频道锻造 28/0、接入验收 25/0、冒烟 7/7）与 BOPET-1 薄膜线（8 节点 / 5 协议；连通 241/241、V1–V6 293/0、锻造 11/0、冒烟写 HS2 235.2→236°C 被产线接受并回读）。随后在两条产线上跑真实 `ustc/deepseek-flash` 的 aw-pi 作业：实时样本数采取证；聊天发起的工业写被 §13.3 高危作用域拒绝（fail-closed）；越界直写分别被 `NODE_RANGE_EXCEEDED`（DHS 阀 120%）与 `STEP_LIMIT_EXCEEDED`（BOPET 线速 400 m/min，Δ98 > 单步 2）拒绝；DHS 自主调优任务把二次网供水温度带进 57.5–58.5°C 目标带。手工会话在对话中途把运行实例从 aw-pi 热切换到 omp，omp 回合同时召回了会话历史与共享 `dedup_key` 记忆（暗号与算术续作）。质量门：单测 2732（2728 通过 / 0 失败 / 4 跳过）、typecheck、eslint 0 错误（RSI 红线 PASS）、docs 101/0。
 
 ## What's new in 0.21.0
 
@@ -558,7 +558,7 @@ curl -X POST http://localhost:3001/api/workshop/projects/instantiate \
 
 **如果这个项目对你有用，点一个 ⭐ 能让更多人找到它。**
 
-当前源码版本：**v0.24.1（已发布 2026-12-01）** —— [v0.24.1 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.1) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
+当前源码版本：**v0.24.2（已发布 2026-12-01）** —— [v0.24.2 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.2) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

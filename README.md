@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.1)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.2)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[简体中文](./README-zh.md)** · **[Documentation](https://kingdol666.github.io/AgentWorkShop)** · **[Releases](https://github.com/kingdol666/AgentWorkShop/releases)** · **[Changelog](./changelog.md)** · **[Plugin API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>source v0.24.1 (released 2026-12-01)</b> · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel: platform-tool governance, resumable sessions, context governance, per-agent model surface) · npm/desktop payload ships the pi tree with vendored offline fallback · live acceptance: pure aw-pi team on ustc/deepseek-flash drives 52→58 °C into band, PASS×2, five governed writes approved · realtime-blocks probe 13/13 · unit 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · dual-axis review landed · bilingual docs (简体中文 / English)</sub>
+<sub><b>source v0.24.2 (released 2026-12-01)</b> · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel: platform-tool governance, resumable sessions, context governance) · qwen 0.29+ ACP v1 turn hardening · live: two simulated PLC lines onboarded from documents alone (DHS-1 heat station, BOPET-1 film line), real-model aw-pi line jobs, governed writes with HITL + device readback, step-limit/range rejections; session harness hot-switch aw-pi→omp retains history and shared memory · unit 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · bilingual docs (简体中文 / English)</sub>
 
 <br />
 
@@ -57,9 +57,9 @@ A configuration-driven platform where **AI agent teams** and industrial systems 
 - **Delivery is a first-class concept**: **Project mode** turns a blueprint into a plan, a WBS with dependencies, L1 technical review, L2 owner acceptance and real deliverables — the project closes only when the deliverables pass;
 - **The loop is implemented in governed stages**: read → analyze → propose → policy-controlled approval where required → write → readback/audit; the scope of each test and whether it used a simulator or physical equipment are stated with its evidence.
 
-## Current source: v0.24.1 (released)
+## Current source: v0.24.2 (released)
 
-The source version is **0.24.1** (npm + GitHub Release, 2026-12-01). This patch release fixes qwen-code **0.29+ compatibility**: the ACP `initialize` response no longer carries `isAuthenticated` (it now lists `authMethods` and expects an `authenticate` handshake), and turns switched from the legacy `sendUserMessage` single-flight to standard ACP v1 (`session/new` → `session/prompt` → `session/update` streaming → `session/cancel`). The adapter detects the protocol at runtime and supports both; a drain-loop bug that dropped all v1 turn events (silent zero-event turns, no channel reply) was found and fixed on the way. Verified live: a standalone qwen CLI conversation, then a five-engine matrix through the platform (aw-pi 4s / omp 8s / dsh 56s / goose 8s / qwen 24s, all answers correct) on real `ustc/deepseek-flash`. It retains the 0.24.0 aw-pi release in full: the platform's own in-process harness (15th engine, pi 1.7.0 kernel) with host-tool governance identical to omp, workspace-bound read-only native tools, blocked native write/exec in v1, resumable kernel sessions, omp `compact_*` context governance, per-agent model surface, and the pi dependency tree carried inside the npm/desktop payload with a vendored offline fallback. Gates: unit 2728/0 (12 aw-pi test files + 7 packaging-contract tests), typecheck, eslint 0 errors with the RSI red-line PASS, docs 101/0, boot-smoke 6/6. It retains all 0.23.x fixes (RAG read idempotency, diag line-scope guard, visual refresh, budget lease, write-ACK, driverConfig hardening).
+The source version is **0.24.2** (npm + GitHub Release, 2026-12-01). This patch hardens the qwen-code **0.29+ ACP v1** turn path (terminal events are deduplicated so an abort fallback and a late `session/prompt` response cannot both complete a turn, and the abort timer is cleared on settle) on top of 0.24.1's protocol work (authMethods/authenticate handshake, `session/new` → `session/prompt` → `session/update` streaming → `session/cancel`, plus the drain-loop fix for silent zero-event turns). The aw-pi managed gateway file (`<configRoot>/harness/aw-pi/models.json`) is now documented as the provider/model source for custom gateways. Live acceptance ran on a fresh isolated home against two simulated PLC lines onboarded from their documents alone: DHS-1 heat-exchange station (Modbus TCP; connectivity 16/16, provisioning 22/0, channel forge 28/0, acceptance 25/0, smoke 7/7) and BOPET-1 film line (8 nodes / 5 protocols; connectivity 241/241, V1–V6 293/0, forge 11/0, smoke write HS2 235.2→236 °C accepted and read back). Real `ustc/deepseek-flash` aw-pi jobs then ran on both lines: acquisition answers over live samples, chat-initiated industrial writes denied by the §13.3 high-risk scope (fail-closed), direct out-of-range writes rejected by `NODE_RANGE_EXCEEDED` (DHS valve 120%) and `STEP_LIMIT_EXCEEDED` (BOPET line speed 400 m/min, Δ98 > 2), and DHS's autonomous tuning task walked the secondary supply temperature into the 57.5–58.5 °C band. A manual session switched its runtime from aw-pi to omp mid-conversation and the omp turn recalled both the session history and the shared `dedup_key` memory (code word and arithmetic continuation). Gates: unit 2732 (2728 pass / 0 fail / 4 skip), typecheck, eslint 0 errors with the RSI red-line PASS, docs 101/0.
 
 ## What's new in 0.22.0
 
@@ -558,7 +558,7 @@ Please **do not** open public issues for vulnerabilities — report privately vi
 
 **If this project is useful to you, a ⭐ helps others find it.**
 
-Current source version: **v0.24.1 (released 2026-12-01)** — [Release v0.24.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.1) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
+Current source version: **v0.24.2 (released 2026-12-01)** — [Release v0.24.2](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.2) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />
