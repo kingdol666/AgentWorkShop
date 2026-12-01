@@ -40,6 +40,9 @@ const log = createLogger('workshop.qwen')
 export const QWEN_ACP_METHODS = {
   initialize: 'initialize',
   authenticate: 'authenticate',
+  sessionNew: 'session/new',
+  sessionPrompt: 'session/prompt',
+  sessionCancel: 'session/cancel',
   sendUserMessage: 'sendUserMessage',
   cancelSendMessage: 'cancelSendMessage',
   streamChunk: 'streamAssistantMessageChunk',
@@ -119,6 +122,9 @@ export class QwenAgentImpl extends BaseAgentImpl {
   private clientStarting: Promise<void> | null = null
   private turnActive = false
   private sessionStarted = false
+  /** qwen ≥0.29:标准 ACP v1 回合面(session/new + session/prompt);旧版 false(单飞 sendUserMessage) */
+  private acpV1 = false
+  private acpSessionId = ''
   private pendingConfirmations = new Map<string, { rpcId: string | number, timer: ReturnType<typeof setTimeout> | null }>()
   private toolCallCounter = 0
 
@@ -381,14 +387,68 @@ export class QwenAgentImpl extends BaseAgentImpl {
     })
 
     const onAbort = (): void => {
-      log.warn(`[QwenAgent:${this.selfAgentId}] run 被 abort → cancelSendMessage,taskId=${taskId ?? '-'}`)
-      client.notify(QWEN_ACP_METHODS.cancelSendMessage, {})
+      log.warn(`[QwenAgent:${this.selfAgentId}] run 被 abort → 取消回合,taskId=${taskId ?? '-'}`)
+      if (this.acpV1 && this.acpSessionId) client.notify(QWEN_ACP_METHODS.sessionCancel, { sessionId: this.acpSessionId })
+      else client.notify(QWEN_ACP_METHODS.cancelSendMessage, {})
       setTimeout(() => {
         if (!isDone) enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
       }, 5000)
     }
     if (signal?.aborted) onAbort()
     else signal?.addEventListener('abort', onAbort, { once: true })
+
+    if (this.acpV1 && this.acpSessionId) {
+      // 标准 ACP v1:流式经 session/update 通知(agent_message_chunk / tool_call),
+      // 回合终点由 session/prompt 的响应收口(stopReason)。
+      const unsubV1 = client.onNotification((method, params) => {
+        if (method !== 'session/update') return
+        lastActivity = Date.now()
+        const p = (params ?? {}) as Record<string, unknown>
+        if (String(p.sessionId ?? '') !== this.acpSessionId) return
+        const update = (p.update ?? {}) as Record<string, unknown>
+        const kind = String(update.sessionUpdate ?? '')
+        if (kind === 'agent_message_chunk') {
+          const content = update.content as Record<string, unknown> | undefined
+          const text = typeof content?.text === 'string' ? content.text : ''
+          if (text) {
+            agentText += text
+            enqueue({ kind: 'delta', delta: { text } })
+          }
+        }
+        else if (kind === 'tool_call') {
+          enqueue({
+            kind: 'status',
+            status: {
+              state: 'WORKING',
+              message: { messageId: randomUUID(), contextId: this.channelId, role: 'ROLE_AGENT', parts: [{ text: `🔧 ${String(update.title ?? update.kind ?? 'tool')}` }] },
+              timestamp: new Date().toISOString(),
+            },
+          })
+        }
+      })
+      try {
+        await client.request(QWEN_ACP_METHODS.sessionPrompt, {
+          sessionId: this.acpSessionId,
+          prompt: [{ type: 'text', text: prompt }],
+        }, timeoutMs + 30_000)
+        enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
+      }
+      catch (err: unknown) {
+        enqueue({
+          kind: 'error',
+          error: {
+            code: 'QWEN_PROMPT_FAILED',
+            message: `qwen session/prompt 失败: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        })
+      }
+      finally {
+        unsubV1()
+        signal?.removeEventListener('abort', onAbort)
+        this.turnActive = false
+      }
+      return
+    }
 
     void client.request(QWEN_ACP_METHODS.sendUserMessage, {
       chunks: [{ text: prompt }],
@@ -520,6 +580,18 @@ export class QwenAgentImpl extends BaseAgentImpl {
       if (authResult?.isAuthenticated === false || authResult?.error) {
         await client.dispose().catch(() => {})
         throw new Error('qwen 鉴权被拒(authenticate methodId=openai;检查 OPENAI_API_KEY/OPENAI_BASE_URL)')
+      }
+      // qwen ≥0.29 走标准 ACP v1 回合面(session/new + session/prompt + session/cancel,
+      // 流式经 session/update 通知);旧版(≤0.28)继续 sendUserMessage 单飞协议。
+      this.acpV1 = true
+      const sessionResult = await client.request(QWEN_ACP_METHODS.sessionNew, {
+        cwd: typeof this.config.cwd === 'string' && this.config.cwd ? this.config.cwd : process.cwd(),
+        mcpServers: [],
+      }, 30_000) as Record<string, unknown>
+      this.acpSessionId = String(sessionResult?.sessionId ?? '')
+      if (!this.acpSessionId) {
+        await client.dispose().catch(() => {})
+        throw new Error('qwen session/new 未返回 sessionId')
       }
     }
     else if (initResult?.isAuthenticated !== true) {
