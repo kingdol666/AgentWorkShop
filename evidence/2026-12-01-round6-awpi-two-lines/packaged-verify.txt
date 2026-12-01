@@ -1,0 +1,5 @@
+packaged 0.24.2 verify
+health.version=0.24.2
+harnesses=15 available=15
+ids=mock,omp,opencode,codex,dsh,claude,gemini,copilot,cursor,crush,goose,qwen,pi,hermes,aw-pi
+tgz size=47335240 bytes
