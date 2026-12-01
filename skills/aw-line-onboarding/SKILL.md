@@ -35,6 +35,11 @@ description: AgentWorkShop 产线接入与作业频道锻造 skill。当用户�
 
 ## 一键接入(onboard.mjs,首选执行方式)
 
+> 环回/内网端点（如 `127.0.0.1` 上的模拟孪生或内网 MES）需实例带
+> `AW_TEST_DRIVER_ALLOW_PRIVATE=1` 启动：`POST /api/workshop/daq/test-driver` 按
+> 2026-10-28 安全修复恒写 `allowPrivateHost='false'`，只有该服务端运维开关能放行，
+> 调用方在 driverConfig 里自填无效；未开启时 HTTP 类连通预检会被 SSRF 防护拒绝。
+
 ```bash
 node scripts/onboarding/onboard.mjs <统一配置.json> [--skip-connectivity] [--smoke]
 ```

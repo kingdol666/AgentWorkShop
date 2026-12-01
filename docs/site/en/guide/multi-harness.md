@@ -35,6 +35,12 @@ the package so it lands under `<configRoot>/harness/aw-pi/vendor/node_modules`, 
 kernel automatically falls back to that copy when normal resolution fails; if both paths
 fail, the error message includes exact repair instructions.
 
+Custom model gateways are registered in `<configRoot>/harness/aw-pi/models.json` (same file
+format as pi: `providers.<id>` with `baseUrl`, `api`, `models[]`). This file is also the
+source of the aw-pi provider/model choices shown in channel and member configuration; when
+the requested provider/model is absent the turn fails closed with `AWPI_MODEL_NOT_FOUND`
+and the error points at this file.
+
 ## Per-channel engine & model selection
 
 - Each channel sets a **harness → provider → model (+effort)** triple from the engine's

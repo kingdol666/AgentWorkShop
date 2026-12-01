@@ -25,6 +25,11 @@
 上级目录（即 `vendor/node_modules` 内），常规解析失败时内核会自动回退到该副本加载；
 两路都失败时错误信息会给出精确的修复指引。
 
+自定义模型网关登记在 `<configRoot>/harness/aw-pi/models.json`（与 pi 的文件格式一致：
+`providers.<id>` 下含 `baseUrl`、`api`、`models[]`）。该文件同时是频道/成员配置里
+aw-pi 的 provider/model 候选来源；未登记所需 provider/model 时回合以
+`AWPI_MODEL_NOT_FOUND` fail-closed，错误信息会提示检查该文件。
+
 ## 每频道选择引擎与模型
 
 - 频道级设定 **harness → provider → model(+effort)** 三元组,从引擎官方目录实时选择
