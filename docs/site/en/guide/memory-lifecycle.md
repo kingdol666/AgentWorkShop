@@ -46,11 +46,11 @@ A successful settlement schedules an immediate consolidation: 45-second debounce
 
 The Curator sweeps every 30 minutes (`AW_MEMORY_CURATOR_INTERVAL_MS`, floor 5 minutes; `AW_MEMORY_CURATOR_DISABLED=1` turns it off), at most 2 channels per sweep (`AW_MEMORY_CURATOR_SWEEP_LIMIT`), with a 60-second first-run delay, single-flight, and stale `running` runs older than 30 minutes marked `stale_run`. The knowledge graph has its own 30-minute scheduler (`AW_MEMORY_GRAPH_*`) with the same single-flight, 60-second first run and stale-run recovery.
 
-Curator sources are admitted, not scraped: `semantic` (team domain), `episodic-task`, `episodic-peer`, `episodic-team-task` without a session, and deployed `experience` rows. The output is a `kind='curated'` five-section handbook (findings / evidence / procedure / risks / source ids); with an LLM endpoint it writes prose, otherwise it falls back to the deterministic template and records `fallback_reason`.
+Curator sources are admitted, not scraped: `semantic` (team domain), `episodic-task`, `episodic-peer`, `episodic-team-task` without a session, and deployed `experience` rows. The output is a `kind='curated'` five-section handbook (current findings / procedure and conventions / validated experience and conditions / disputes and open items / sources); with an LLM endpoint it writes prose, otherwise it falls back to the deterministic template and records `fallback_reason`.
 
 ### The 6-hour maintenance pass
 
-The maintenance timer (6 hours by default) does four things: expiry/capacity eviction (`retired`, never hard-deleted), idle reflection (skipped entirely while any runtime is busy), intervention backfill plus independent readback verification, and 90-day injection-log cleanup. A human-restored experience is exempt from automatic retirement for 30 days.
+The maintenance timer (6 hours by default) covers: expiry/capacity eviction (`retired`, never hard-deleted), idle reflection (skipped entirely while any runtime is busy), intervention backfill plus independent readback verification, 90-day injection-log cleanup, and operation-evidence backfill plus group-chat ledger maintenance. A human-restored experience is exempt from automatic retirement for 30 days.
 
 ## When to inject
 

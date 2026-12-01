@@ -97,33 +97,33 @@ footer:
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      当前为 v0.22.0（2026-11-28）。这一版补齐记忆中心的检索模型与治理面：本地 ONNX 检索模型（BGE Small 中文 / MiniLM）可在界面下载、启用、回填，语义检索无字面重叠也能命中；图谱派生面加 agent 视角隔离；参数经验作用域白名单 fail-closed，跨租户读取关闭；人工会话消息修复对话沉淀；注入分层去重与任务后 45s 即时汇整。产线与非产线 Channel 的真实模型实机验收（ustc/deepseek-flash）全流程通过，Runtime 实例元数据热重载生效。
+      当前为 v0.24.3（2026-12-01）。本轮把记忆生命周期端到端成文：何时存储（回合落定 / 任务终态 / save_memory）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱 → L2 共享区 → L1 引子，统一 500 token 硬顶），并新增中英双语指南。召回热路径把访问策略解析从逐候选行降为候选收集阶段一次。0.24.x 还带来第 15 个引擎 aw-pi（进程内 pi 1.7.0 内核）与 qwen 0.29+ ACP v1 回合加固。
       参数下发等写操作仍在节点授权与配方审批之后执行；模拟证据不是物理 HIL，见
-      <a href="/AgentWorkShop/guide/line-governance">产线治理指南</a>。
+      <a href="/AgentWorkShop/guide/line-permissions">产线权限指南</a>。
     </p>
     <div class="hw-feats">
       <div class="hw-f">
-        <span class="tag">LIFECYCLE</span>
-        <h3>会话可治理</h3>
-        <p>只有手工会话可改名/归档/恢复；归档会话一律先关闭，关闭在途最多 150 ms（第二次归档返回 <code>SESSION_CLOSING</code>）；直派、项目与目录会话被频道生命周期拒绝。归档列表只经可见频道与属主范围。</p>
-        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-26-chat-sessions/REPORT.md">审查报告 →</a></p>
+        <span class="tag">MEMORY</span>
+        <h3>记忆生命周期成文</h3>
+        <p>存储 / 整理 / 注入三分离：工作记忆 24h、任务终态幂等沉淀、45s 手册与 10 分钟陈旧门、30 分钟单飞巡检、注入分层预算与注入留痕；完整正文按需 <code>search_memory</code>。</p>
+        <p><a href="/AgentWorkShop/guide/memory-lifecycle">记忆生命周期 →</a></p>
       </div>
       <div class="hw-f">
-        <span class="tag">FAIL-CLOSED</span>
-        <h3>删除就地确认</h3>
-        <p>移出频道、删除工作区、移除团队/成员、解绑数采、按 X 删除归档会话，全部用标准 <code>a-popconfirm</code>：取消不发请求，确认才执行，危险按钮为红色。AML 删除不再因弹窗加载失败而放行删除。</p>
-        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/docs/engineering/line-governance.md">治理与审计 →</a></p>
+        <span class="tag">HARNESS</span>
+        <h3>第 15 引擎 aw-pi</h3>
+        <p>进程内 pi 1.7.0 内核：平台工具同源治理、会话可恢复、上下文治理；受管网关 <code>models.json</code> 提供自定义 provider/model，可与 omp/codex/qwen 等同频道混编，会话中热切换仍读历史与共享记忆。</p>
+        <p><a href="/AgentWorkShop/guide/multi-harness">多 Harness →</a></p>
       </div>
       <div class="hw-f">
-        <span class="tag">ONE SURFACE</span>
-        <h3>对话页承载会话</h3>
-        <p>对话页顶部会话条 + 同页会话详情；侧栏可回群聊，归档当前会话自动选下一个或回群聊；旧 <code>?view=sessions</code> 落到 <code>chat</code>，项目深链只选中目标一次。</p>
-        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/changelog.md">更新日志 →</a></p>
+        <span class="tag">GOVERNED</span>
+        <h3>密封扫描逐条处置</h3>
+        <p>两轮 Mimosa：deep 轮 inconclusive（62 条，0 业务逻辑候选）、normal 轮 completed（35 条，<code>server/</code> 无 high）；15 条 <code>server/**</code> deep 记录逐行核实为误报。覆盖缺口仍在，<b>不宣称完整安全通过</b>。</p>
+        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md">处置表 →</a></p>
       </div>
     </div>
     <div class="hw-note">
       <span class="t">验证</span>
-      <p>v0.22.0（2026-11-28）：记忆中心完成轮。隔离生产构建实机验收——记忆/知识/经验全链（隔离矩阵 53、检索模型 19、时机 8）、真实模型场景（ustc/deepseek-flash：非产线 15、产线 15、Runtime 元数据热重载 10）全部通过；全量单测 <b>2,542 项 / 2,540 通过 / 0 失败 / 2 跳过</b>、eslint 0、typecheck、i18n 4,008/4,008、docs 101/0、build、boot-smoke 6/6 全绿。Mimosa 深扫三轮有 seal，46 项发现逐一甄别为误报 / gitignored 本地产物（生产面 0 真实漏洞）；扫描器 coverage 结论在本机为 inconclusive，<b>不宣称完整安全通过</b>。详见 <a href="https://github.com/kingdol666/AgentWorkShop/pull/306">PR #306</a>。</p>
+      <p>v0.24.3（2026-12-01）：记忆生命周期指南 + 召回热路径优化。全量单测 <b>2,728 通过 / 1 失败 / 4 跳过</b>（失败项为 <code>managed-mcp-client</code> 的 libuv teardown 抖动，单跑 1/1 通过）、typecheck、eslint、docs <b>102/0</b>、生产构建、boot-smoke <b>6/6</b>。桌面端 0.24.2→0.24.3 就地升级并完成实操验收。Mimosa 两轮密封：deep inconclusive（62 条）、normal completed（35 条，server 0 high）；deep 覆盖缺口仍在，<b>不宣称完整安全通过</b>。</p>
     </div>
   </section>
 

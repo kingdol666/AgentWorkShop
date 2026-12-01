@@ -68,9 +68,12 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
     scopeKinds: MemoryScopeKind[]
     scopeKeys: string[]
   } | null {
-    const mode = this.repo.memoryAccessMode(this.opts.channelId, sessionId)
+    // 与会话回退口径对齐 inScope/collectHits（2026-12-01 评审）：runtime 实例带 opts.sessionId
+    // 时，调用方未显式传 sessionId 仍应把当前会话分区纳入图检索，否则同一轮里两处策略解析不一致。
+    const sid = sessionId ?? this.opts.sessionId
+    const mode = this.repo.memoryAccessMode(this.opts.channelId, sid)
     if (mode === 'disabled') return null
-    const sessionKey = sessionId ?? ''
+    const sessionKey = sid ?? ''
     if (scope === 'session') {
       return sessionKey ? { scopeKinds: ['session'], scopeKeys: [sessionKey] } : null
     }

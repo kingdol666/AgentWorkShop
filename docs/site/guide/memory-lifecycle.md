@@ -46,11 +46,11 @@ Agent 在作业中判断"这条结论可复用"时调用 `save_memory`：
 
 Curator 每 30 分钟扫一轮（`AW_MEMORY_CURATOR_INTERVAL_MS`，最小 5 分钟；`AW_MEMORY_CURATOR_DISABLED=1` 关闭），每轮最多处理 2 个频道（`AW_MEMORY_CURATOR_SWEEP_LIMIT`），启动后 60 秒跑首轮，单飞不叠加，并把超过 30 分钟仍 `running` 的运行标记为 `stale_run`。知识图谱有独立的 30 分钟调度（`AW_MEMORY_GRAPH_*`），同样单飞、60 秒首轮、启动回收 stale run。
 
-Curator 的来源是受控的：只吸收 `semantic`（团队域）、`episodic-task`、`episodic-peer`、`episodic-team-task`（无会话归属）与已部署的 `experience`；输出是一份 `kind='curated'` 的五段式手册（结论/证据/流程/风险/来源 id），有 LLM 端点时用 LLM 写作，失败回退确定性模板并记录 `fallback_reason`。
+Curator 的来源是受控的：只吸收 `semantic`（团队域）、`episodic-task`、`episodic-peer`、`episodic-team-task`（无会话归属）与已部署的 `experience`；输出是一份 `kind='curated'` 的五段式手册（当前结论 / 流程与约定 / 已验证经验与有效条件 / 争议与未决 / 来源），有 LLM 端点时用 LLM 写作，失败回退确定性模板并记录 `fallback_reason`。
 
 ### 6 小时维护
 
-维护定时器（默认 6 小时）做四件事：过期/容量驱逐（`retired` 不物理删除）、空闲反思（有 busy runtime 就整轮跳过）、干预经验补扫与独立回读验证、注入日志 90 天清理。人工恢复的经验 30 天内不再被自动退役。
+维护定时器（默认 6 小时）覆盖：过期/容量驱逐（`retired` 不物理删除）、空闲反思（有 busy runtime 就整轮跳过）、干预经验补扫与独立回读验证、注入日志 90 天清理，以及操作证据补采与群聊层台账维护。人工恢复的经验 30 天内不再被自动退役。
 
 ## 何时注入
 

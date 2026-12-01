@@ -101,33 +101,33 @@ footer:
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      v0.22.0 (2026-11-28) completes the memory center: local ONNX retrieval models (BGE Small Chinese / MiniLM) download, activate and backfill from the UI, and semantic retrieval hits with near-zero lexical overlap; the graph derivation face gains agent-viewer isolation; parameter-experience scope whitelists fail closed and the cross-tenant read is closed; human session messages sediment dialogs again; injection layers de-duplicate and the curator handbook lands 45 s after a task. Real-model acceptance (ustc/deepseek-flash) passed end to end on production-line and normal Channels, and Runtime instance metadata hot-reload takes effect.
+      v0.24.3 (2026-12-01) documents the memory lifecycle end to end: when memory is stored (turn settlement / task terminal / save_memory), when it is curated (45 s post-task handbook, 30-min Curator and graph sweeps, 6-h maintenance), and when it is injected (L0 brief → L0.4 blocks → L0.5 handbook + graph → L2 shared → L1 primer under one 500-token cap), in a new bilingual guide. The recall hot path now resolves the access policy once in the candidate-collection pass instead of per candidate row. The 0.24.x line also added the 15th engine `aw-pi` (in-process pi 1.7.0 kernel) and qwen 0.29+ ACP v1 turn hardening.
       Parameter dispatch and other writes still run after node authorization and recipe approval; simulation evidence is not physical HIL. See
-      <a href="/AgentWorkShop/guide/line-governance">line governance</a>.
+      <a href="/AgentWorkShop/en/guide/line-permissions">line permissions</a>.
     </p>
     <div class="hw-feats">
       <div class="hw-f">
-        <span class="tag">LIFECYCLE</span>
-        <h3>A session you can govern</h3>
-        <p>Only manual sessions can be renamed, archived or restored; an archived session must be closed first, a busy close is bounded to 150 ms (a second archive returns <code>SESSION_CLOSING</code>); task, project and catalog sessions are refused by their channel lifecycle. Archived rows come only from visible channels and the owner scope.</p>
-        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-26-chat-sessions/REPORT.md">Acceptance report →</a></p>
+        <span class="tag">MEMORY</span>
+        <h3>Memory lifecycle documented</h3>
+        <p>Store / curate / inject are separated: 24 h working memory, idempotent terminal-task sedimentation, a 45 s handbook with a 10-minute staleness gate, 30-min single-flight sweeps, layered injection budgets and injection traces; full text is fetched on demand with <code>search_memory</code>.</p>
+        <p><a href="/AgentWorkShop/en/guide/memory-lifecycle">Memory lifecycle →</a></p>
       </div>
       <div class="hw-f">
-        <span class="tag">FAIL-CLOSED</span>
-        <h3>Delete where you trigger it</h3>
-        <p>Unmount channel, delete workspace, remove team/member, unbind DAQ, purge an archived session — all confirm in a standard <code>a-popconfirm</code>: cancelling sends no request, only confirm acts, and dangerous buttons are red. The AML delete no longer falls back to deleting when its dialog fails to load.</p>
-        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/docs/engineering/line-governance.md">Governance and audit →</a></p>
+        <span class="tag">HARNESS</span>
+        <h3>The 15th engine, aw-pi</h3>
+        <p>An in-process pi 1.7.0 kernel with platform-tool governance, resumable sessions and context governance; the managed <code>models.json</code> gateway supplies custom providers/models, and it mixes with omp/codex/qwen in one channel — a mid-session hot switch still reads history and shared memory.</p>
+        <p><a href="/AgentWorkShop/en/guide/multi-harness">Multi-harness →</a></p>
       </div>
       <div class="hw-f">
-        <span class="tag">ONE SURFACE</span>
-        <h3>Sessions live in the chat page</h3>
-        <p>A session bar and the session detail sit on the same page; the sidebar returns to group chat, archiving the active session selects the next or group chat; old <code>?view=sessions</code> resolves to <code>chat</code>, and a project deep link selects its target once.</p>
-        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/changelog.md">Changelog →</a></p>
+        <span class="tag">GOVERNED</span>
+        <h3>Sealed scans, triaged honestly</h3>
+        <p>Two Mimosa runs: the deep run is inconclusive (62 findings, 0 business-logic candidates) and the normal run completed (35 findings, no high-severity row in <code>server/</code>); all 15 <code>server/**</code> deep rows were read and judged false positives. The coverage gap remains — <b>no full security pass is claimed</b>.</p>
+        <p><a href="https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md">Triage table →</a></p>
       </div>
     </div>
     <div class="hw-note">
       <span class="t">Verification</span>
-      <p>v0.22.0 (2026-11-28): memory-center completion round. Isolated production-build acceptance — memory/knowledge/experience full chain (isolation matrix 53, retrieval models 19, timing 8), real-model scenarios (ustc/deepseek-flash: normal 15, production line 15, runtime metadata hot-reload 10) all green; full unit suite <b>2,542 tests / 2,540 pass / 0 fail / 2 skip</b>, eslint 0, typecheck, i18n 4,008/4,008, docs 101/0, build, boot-smoke 6/6. Mimosa deep scans (three) sealed; all 46 findings triaged to false positives / gitignored local artifacts (0 true positives on the production surface); the scanner coverage verdict stays inconclusive on this machine — <b>not</b> claimed as a full security pass. See <a href="https://github.com/kingdol666/AgentWorkShop/pull/306">PR #306</a>.</p>
+      <p>v0.24.3 (2026-12-01): memory-lifecycle guide plus the recall hot-path optimisation. Full unit suite <b>2,728 pass / 1 fail / 4 skip</b> (the failure is the <code>managed-mcp-client</code> libuv teardown flake; it passes 1/1 alone), typecheck, eslint, docs <b>102/0</b>, production build, boot-smoke <b>6/6</b>. The desktop app was upgraded in place from 0.24.2 to 0.24.3 and exercised live. Mimosa: deep inconclusive (62) / normal completed (35, server 0 high); the deep coverage gap remains — <b>no full security pass is claimed</b>.</p>
     </div>
   </section>
 

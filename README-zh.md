@@ -36,7 +36,7 @@
 
 </div>
 
-[快速开始](#快速开始) · [看 90 秒系统片](#看-90-秒系统片) · [当前源码](#当前源码-v0-22-1) · [0.22.0 发布说明](#whats-new-in-0220) · [Agent 团队模型](#agent-团队模型) · [核心能力](#核心能力) · [设计架构](#设计架构) · [验证与验收](#验证与验收) · [文档站](https://kingdol666.github.io/AgentWorkShop)
+[快速开始](#快速开始) · [看 90 秒系统片](#看-90-秒系统片) · [当前源码](#当前源码-v0243已发布) · [0.24.2 更新内容](#0242-更新内容) · [Agent 团队模型](#agent-团队模型) · [核心能力](#核心能力) · [设计架构](#设计架构) · [验证与验收](#验证与验收) · [文档站](https://kingdol666.github.io/AgentWorkShop)
 
 ---
 
@@ -62,7 +62,7 @@
 当前源码版本为 **0.24.3**（GitHub Release 已发，2026-12-01；本轮本机无 npm 凭据且账号级 2FA 此前已阻塞 0.24.1–0.24.2，npm 发布未完成）。本轮是文档更新 + 一处热路径优化 + 一次安全扫描处置：
 
 - **记忆生命周期端到端成文**（[指南](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle)）：何时存储（回合落定 → 工作记忆；任务终态 → `task:<id>` 成果/教训；`save_memory` 三档作用域；peer/dialog 行）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱摘要 → L2 共享区 → L1 引子，统一 500 token 硬顶；RRF 融合向量权重 1.6、MMR、作用域加分；全文走显式 `search_memory`）。README 能力表与 VitePress 侧栏已挂接。
-- **召回热路径不再逐行查访问策略**：`inScope` 原先对每个候选行调用 `memoryAccessMode`，每次 prepare+执行两条 SELECT——一次 recall 叠加 FTS/向量/图谱候选可达数百次查询。现在每次检索只解析一次并复用；行为不变（`disabled` 直接短路为空命中）。
+- **召回热路径不再逐行查访问策略**：`inScope` 原先对每个候选行调用 `memoryAccessMode`，每次 prepare+执行两条 SELECT——一次 recall 叠加 FTS/向量/图谱候选可达数百次查询。现在候选收集阶段只解析一次并逐行复用（注入装配阶段保留自己的单次查询）；行为不变（`disabled` 直接短路为空命中）。
 - **Mimosa 两轮密封扫描，如实分级**：deep 轮密封为 **inconclusive**（62 条静态 finding，0 条业务逻辑候选），normal 轮 **completed**（35 条静态 finding，`server/` 无 high）。15 条 `server/**` deep 记录逐行核实为误报（argv 数组 + `shell:false`、`safeFetch` 即 SSRF 防护本身、zod 参数解析、数值钳制、预编译语句）。其余 47 条位于 gitignore 的运行时数据、未跟踪论文材料、开发脚本、UI 文案与 bench 脚本。处置表见 [`evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md`](./evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md)。deep 轮仍为 inconclusive，因此本轮**不宣称完整安全通过**。
 - **质量门**：单测 2728 通过 / 1 失败（`managed-mcp-client` libuv teardown 断言，单跑 1/1 通过）/ 4 跳过；typecheck；eslint；docs 102/0；生产构建与 boot smoke。
 
