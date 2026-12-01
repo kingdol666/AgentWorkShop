@@ -1,0 +1,3 @@
+$ node scripts/check-rsi-redline.mjs && eslint .
+PASS RSI 红线：35 个学习环文件 0 处设备写调用
+LINT_EXIT=0

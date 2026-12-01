@@ -1,0 +1,90 @@
+{
+ "dhsValveReadBefore": {
+  "status": 200,
+  "body": {
+   "code": 0,
+   "message": "ok",
+   "data": {
+    "read": {
+     "ok": true,
+     "value": 62.599998474121094,
+     "raw": 62.599998474121094,
+     "message": "读回 raw 62.6 → eng 62.6",
+     "at": "2026-12-01T20:23:47.731+08:00",
+     "param": {
+      "id": "pp-72c163cd",
+      "key": "cw-54760099",
+      "name": "阀开度SP",
+      "templateRef": "cw-54760099",
+      "unit": "%",
+      "decimals": 1,
+      "min": null,
+      "max": null,
+      "stepLimit": 5,
+      "nodeId": "dw-27819e78",
+      "desc": "DHS 阀位SP:一次网电动调节阀开度设定:主调节量(升→二次网供水温度升)(执行点:阀开度SP)",
+      "lineId": "ln-4feeb21e",
+      "driver": "modbus-tcp",
+      "enabled": true,
+      "value": 62.6,
+      "readValue": 62.6,
+      "state": "ok",
+      "createdAt": "2026-12-01T18:40:26.575+08:00"
+     }
+    }
+   }
+  }
+ },
+ "dhsValveOor": {
+  "status": 400,
+  "body": {
+   "code": "NODE_RANGE_EXCEEDED",
+   "message": "设定值 120% 超出上限 节点工艺安全量程 的 100% —— 约束层:节点安全量程(当前有效写入区间 0~100%;各层限界按安全规约取交集,越界写入已拒绝)",
+   "data": null
+  }
+ },
+ "dhsValveReadAfter": {
+  "status": 200,
+  "body": {
+   "code": 0,
+   "message": "ok",
+   "data": {
+    "read": {
+     "ok": true,
+     "value": 62.599998474121094,
+     "raw": 62.599998474121094,
+     "message": "读回 raw 62.6 → eng 62.6",
+     "at": "2026-12-01T20:23:47.779+08:00",
+     "param": {
+      "id": "pp-72c163cd",
+      "key": "cw-54760099",
+      "name": "阀开度SP",
+      "templateRef": "cw-54760099",
+      "unit": "%",
+      "decimals": 1,
+      "min": null,
+      "max": null,
+      "stepLimit": 5,
+      "nodeId": "dw-27819e78",
+      "desc": "DHS 阀位SP:一次网电动调节阀开度设定:主调节量(升→二次网供水温度升)(执行点:阀开度SP)",
+      "lineId": "ln-4feeb21e",
+      "driver": "modbus-tcp",
+      "enabled": true,
+      "value": 62.6,
+      "readValue": 62.6,
+      "state": "ok",
+      "createdAt": "2026-12-01T18:40:26.575+08:00"
+     }
+    }
+   }
+  }
+ },
+ "bopetLineOor": {
+  "status": 409,
+  "body": {
+   "code": "STEP_LIMIT_EXCEEDED",
+   "message": "节点「LCS08·线速主令设定」本次变化 98m/min 超过单步限制 2m/min（来源:recipe）",
+   "data": null
+  }
+ }
+}

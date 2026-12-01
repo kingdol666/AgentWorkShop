@@ -1,0 +1,47 @@
+{
+ "sessionId": "cs-25675e4e",
+ "items": [
+  {
+   "runtimeObjectId": "86452ca2-c21b-4bd0-97b9-008a44a065c9",
+   "sessionId": "cs-25675e4e",
+   "baseAgentId": "ad1ec450-e378-401f-bf2b-1acf36d44340",
+   "agentId": "86452ca2-c21b-4bd0-97b9-008a44a065c9",
+   "name": "r6-session-lead·session·2",
+   "role": "worker",
+   "harness": "omp",
+   "baseHarness": "aw-pi",
+   "enabled": 1,
+   "revision": 1,
+   "customized": true,
+   "effective": {
+    "provider": "ustc",
+    "model": "deepseek-flash",
+    "prefab": null
+   },
+   "overrides": {
+    "harness": "omp",
+    "provider": "ustc",
+    "model": "deepseek-flash"
+   },
+   "profileSupport": {
+    "provider": true,
+    "model": true,
+    "effort": true
+   },
+   "channelMode": "generic",
+   "warnings": [],
+   "updatedAt": "2026-12-01T19:03:53.218+08:00",
+   "updatedBy": "15589979-b433-48f6-9bc7-de31cba1d278",
+   "manageable": true,
+   "active": true,
+   "editableFields": [
+    "harness",
+    "provider",
+    "model",
+    "effort",
+    "runtimePrompt",
+    "prefab"
+   ]
+  }
+ ]
+}

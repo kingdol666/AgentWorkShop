@@ -1,0 +1,13 @@
+$ node scripts/ci-boot-smoke.mjs
+
+━━━ B1. 正常启动:健康门 + SSR + 鉴权 ━━━
+  PASS  GET /api/health 可达 — version=0.24.2
+  PASS  health status=ok 且 workshop=ready — status=ok workshop=ready
+  PASS  GET / SSR 200 且返回 HTML — status=200 bytes=32788
+  PASS  未鉴权 /api/workshop/aml → 401 — status=401
+
+━━━ B2. 缺会话密钥:安全插件必须拒绝启动 ━━━
+  PASS  缺 NUXT_SESSION_PASSWORD 不在 90s 内提供健康服务 — exit=1
+  PASS  拒绝原因写入日志 — [security] 拒绝启动:production 模式下 sessionPassword 为空或仍是仓库默认值。请在 .env 设置 NUXT_SESSION_PASSWORD=<≥32 位随机串> 后重启(推荐);或在 config.yml 的 security.sessionPassword 改完后**重新 a
+
+RESULT PASS 6/6

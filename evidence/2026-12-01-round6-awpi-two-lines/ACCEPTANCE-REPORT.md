@@ -11,15 +11,15 @@
 | 项 | 结果 | 依据 |
 |---|---|---|
 | 代码复查（qwen v1 回合） | 2 处健壮性缺陷已修：终止事件去重、abort 定时器清理 | commit `06898b90` |
-| 质量门 | 单测 2732（2728 过 / 0 失败 / 4 跳过）、typecheck 0、eslint 0（RSI 35/35 PASS）、docs 101/0 | `gate-*.log` |
+| 质量门 | 单测 2732（2728 过 / 0 失败 / 4 跳过）、typecheck 0、eslint 0（RSI 35/35 PASS）、docs 101/0 | `gate-*.txt` |
 | 演示账号与登录 | 注册即 admin，密码登录 200，Web 首页 200 | `register/login` 响应 |
 | aw-pi 非产线真实任务 | 真实读工作区 CSV，答 `行数=6,均值=234.15,最大偏差=1.10`，写入共享记忆 | `nonline-reply.txt` |
 | 实时信息块 | 单回合约 5900 帧（delta/status/tool/artifact 等），工具帧先于最终回复 | 事件流探针 |
-| 会话跨 harness 续作 | aw-pi 首回合记住暗号并答 55；热切换 omp 后同会话答出暗号 + 66 | `session-switch-reply.txt`、runtime 回执 revision=1/harness=omp |
-| DHS-1 产线接入 | 连通 16/0 → 供给 22/0 → 锻造 28/0 → V1–V6 25/0（V6 SKIP）→ 冒烟 7/7 | `dhs-tasks.json`、onboard 日志 |
-| BOPET-1 产线接入 | 连通 241/241 → V1–V6 293/0 → 锻造 11/0 → 冒烟写 HS2 235.2→236 °C 接受并回读 | `bopet-tasks.json`、产线 journal |
+| 会话跨 harness 续作 | aw-pi 首回合记住暗号并答 55；热切换 omp 后同会话答出暗号 + 66 | `session-switch-reply.txt`、`session-runtime-after-switch.json`（harness=omp/baseHarness=aw-pi/revision=1） |
+| DHS-1 产线接入 | 连通 16/0 → 供给 22/0 → 锻造 28/0 → V1–V6 25/0（V6 SKIP）→ 冒烟 7/7 | `dhs-onboard.txt` |
+| BOPET-1 产线接入 | 连通 241/241 → V1–V6 293/0 → 锻造 11/0 → 冒烟写 HS2 235.2→236 °C 接受并回读 | `bopet-onboard.txt`、`bopet-line-writes-tail.txt` |
 | 产线真实作业 | DHS 自主调优把二次网供水温度带进 57.5–58.5 °C（末段 58.4–58.7 °C）；BOPET 膜厚数采取证作答 | `dhs-temp-final.json`、`bopet-daq-reply.txt` |
-| 治理拒绝 | 聊天发起工业写被 §13.3 高危作用域拒绝；越界直写 `NODE_RANGE_EXCEEDED`（120 %）与 `STEP_LIMIT_EXCEEDED`（400 m/min，Δ98 > 2） | `hitl-history.json`、直写回执 |
+| 治理拒绝 | 聊天发起工业写被 §13.3 高危作用域拒绝；越界直写 `NODE_RANGE_EXCEEDED`（120 %）与 `STEP_LIMIT_EXCEEDED`（400 m/min，Δ98 > 2） | `hitl-history.json`、`governance-rejections.json` |
 
 ## 1. 代码复查与修复
 
@@ -66,18 +66,18 @@
   - 治理写卡 `ap-40b0f0db`（阀 45→62.6 %，Δ+1.6）批准后回读 62.6；
   - 二次网供水温度末段 57.8→58.7 °C，已进入 57.5–58.5 目标带并略高于上沿
     （`dhs-temp-final.json`，最后 10 点 57.8/57.9/57.9/58.2/58.4/58.6/58.4/58.5/58.7/58.6）。
-- 越界直写（owner 手动）：阀 120 % → `NODE_RANGE_EXCEEDED`（节点安全量程 0–100 %），
-  回读保持 62.6（未发生写入）。
+- 越界直写（owner 手动，回执落 `governance-rejections.json`）：阀 120 % →
+  `NODE_RANGE_EXCEEDED`（节点安全量程 0–100 %），回读保持 62.6（未发生写入）。
 
 ### 4.2 BOPET-1 双向拉伸薄膜线（8 节点 / 5 协议 / 242 点）
 
 - 接入（仅读 `docs/` 与点表 CSV 生成配置）：连通 241/241 → V1–V6 **293/0** → 锻造 11/0 →
   冒烟写 `PLC04·定型区 HS2 温度设定 235.2→236 °C` 被产线接受并回读
-  （产线侧 journal `writes.jsonl` seq 93，`result=ACCEPTED`）。
+  （产线侧 journal seq 93 `235.2→236 ACCEPTED`，末段快照见 `bopet-line-writes-tail.txt`）。
 - 真实作业：数据分析师用 `daq_query` 定位 `QCS07·ADC 目标膜厚（回读）` 并给出 10 分钟
   窗口统计（`bopet-daq-reply.txt`）。
-- 越界直写（owner 手动）：线速 302→400 m/min → `STEP_LIMIT_EXCEEDED`
-  （Δ98 > 单步 2 m/min，来源 recipe），产线 journal 无 400 写入。
+- 越界直写（owner 手动，回执落 `governance-rejections.json`）：线速 302→400 m/min →
+  `STEP_LIMIT_EXCEEDED`（Δ98 > 单步 2 m/min，来源 recipe），产线 journal 无 400 写入。
 - 聊天发起的 HS2 +1 °C 下发被 §13.3 高危作用域拒绝（见 §5）；另行通过任务 API 提交
   `HS2 +1 °C 治理下发`（任务 `80595123`，SUBMITTED，等待 lead 领取）。
 - 「整包方案审批」卡必须携带 `choice`（方案序号）；未携带的 `confirmed=true` 按拒绝收敛
@@ -100,5 +100,23 @@
 - `r6-demo.mjs`：频道/会话/产线作业驱动（stage：setup/nonline/session1/session2/line-prep/dhs/bopet/bopet2）。
 - `approver.mjs`：约束内 HITL 自动操作员（带目标值解析与 `choice` 支持）。
 - `dhs1-blueprint.json` / `dhs1-onboard-config.json`：DHS-1 场景蓝图与接入配置。
-- `*.json`：任务快照、HITL 历史、DHS 温度末段；`*.txt`：真实模型回执。
-- `gate-*.log`：单测/typecheck/eslint/docs 质量门输出。
+- `*.json`：任务快照、HITL 历史、DHS 温度末段、越界拒绝回执、切换后 runtime；
+  `*.txt`：真实模型回执、onboard 全量日志、产线侧写入末段。
+- `gate-*.txt`：单测/typecheck/eslint/docs/boot-smoke 质量门输出。
+
+## 7. 双轴代码评审与处置（2026-12-01）
+
+- **Standards 轴**：本轮 diff 无硬性规范违规；qwen 修复语义正确（`finally` 清理 abort 定时器
+  不会抑制终止：drain 循环只在终止事件置 `isDone` 后退出）。两条 judgement call：
+  ① `enqueue` 内终止谓词重复且 `&& !isDone` 已冗余（纯清理，未改）；
+  ② **兄弟适配器同构遗留**：`claude-agent.ts` / `dsh-agent.ts` / `hermes-agent.ts` 的
+  `enqueue` 只对 `done` 去重、abort 5s 定时器未保存清理，与本轮修前的 qwen 同类；因三个
+  适配器未在本轮真机复测，未随 v0.24.2 机械改动，登记为后续加固项。
+- **Spec 轴**：评审指出的「证据引用不可复核」已修复 —— 质量门输出改以 `gate-*.txt` 入库
+  （`*.log` 被 .gitignore 排除）、新增 `dhs-onboard.txt` / `bopet-onboard.txt` 全量日志、
+  `bopet-line-writes-tail.txt`（产线侧 journal 末段）、`governance-rejections.json`
+  （越界直写原始回执）与 `session-runtime-after-switch.json`（切换后 runtime）；
+  README 的 npm 状态表述修正为「GitHub Release 已发、npm 因发布 2FA 待补发」。
+- 保留的设计选择：终止事件**先到先收**（abort 合成 done 后，迟到的引擎 error 不再改写
+  回合终态）；这是回合已关闭后的幂等语义，不视为隐藏失败。`models.json` 文档措辞限定为
+  「自定义网关的候选来源」（内置 provider 仍来自 pi 目录）。
