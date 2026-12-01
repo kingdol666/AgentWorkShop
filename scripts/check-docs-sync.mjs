@@ -66,6 +66,7 @@ const LANG_PAIRS = [
   ['docs/site/guide/dcw-read-write.md', 'docs/site/en/guide/dcw-read-write.md'],
   ['docs/site/guide/hitl.md', 'docs/site/en/guide/hitl.md'],
   ['docs/site/guide/recipe-versions.md', 'docs/site/en/guide/recipe-versions.md'],
+  ['docs/site/guide/memory-lifecycle.md', 'docs/site/en/guide/memory-lifecycle.md'],
   ['docs/site/guide/multi-harness.md', 'docs/site/en/guide/multi-harness.md'],
   ['docs/site/guide/aml.md', 'docs/site/en/guide/aml.md'],
   ['docs/site/guide/line-permissions.md', 'docs/site/en/guide/line-permissions.md'],

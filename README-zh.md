@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.2)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.3)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.24.2（已发布，2026-12-01）</b> · 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理）· qwen 0.29+ ACP v1 回合加固 · 实机：两条仅凭文档接入的模拟 PLC 产线（DHS-1 换热站、BOPET-1 薄膜线）上跑真实模型作业、HITL 治理写 + 设备回读、步长/量程拒绝；会话中 harness 热切换 aw-pi→omp 仍能读取历史与共享记忆 · 单测 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.24.3（已发布，2026-12-01）</b> · 记忆生命周期指南（存储 / 整理 / 注入三分离，分层预算 ≤500 tok，任务后 45s 汇整、30 分钟 Curator/图谱巡检）· 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理）· qwen 0.29+ ACP v1 回合加固 · 实机：两条仅凭文档接入的模拟 PLC 产线（DHS-1 换热站、BOPET-1 薄膜线）上跑真实模型作业、HITL 治理写 + 设备回读、步长/量程拒绝；会话中 harness 热切换 aw-pi→omp 仍能读取历史与共享记忆 · 单测 2728 通过/0 失败（复跑；1 项 libuv teardown 抖动单跑通过）· typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 
@@ -57,7 +57,16 @@
 - **交付是一等概念**：**Project 模式**把蓝图变成计划、带依赖的 WBS、L1 技术复核、L2 Owner 验收与真实交付物——交付物不通过，项目不算完成；
 - **作业链按治理阶段实现**：读取 → 分析 → 提案 → 按有效策略审批（如适用）→ 下发 → 回读/审计；每份验收证据应注明实际覆盖范围及使用模拟器还是物理设备。
 
-## 当前源码 v0.24.2（已发布）
+## 当前源码 v0.24.3（已发布）
+
+当前源码版本为 **0.24.3**（GitHub Release 已发，2026-12-01；npm 发布因账号级 2FA 待补发）。本轮是文档更新 + 一处热路径优化 + 一次安全扫描处置：
+
+- **记忆生命周期端到端成文**（[指南](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle)）：何时存储（回合落定 → 工作记忆；任务终态 → `task:<id>` 成果/教训；`save_memory` 三档作用域；peer/dialog 行）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱摘要 → L2 共享区 → L1 引子，统一 500 token 硬顶；RRF 融合向量权重 1.6、MMR、作用域加分；全文走显式 `search_memory`）。README 能力表与 VitePress 侧栏已挂接。
+- **召回热路径不再逐行查访问策略**：`inScope` 原先对每个候选行调用 `memoryAccessMode`，每次 prepare+执行两条 SELECT——一次 recall 叠加 FTS/向量/图谱候选可达数百次查询。现在每次检索只解析一次并复用；行为不变（`disabled` 直接短路为空命中）。
+- **Mimosa 两轮密封扫描，如实分级**：deep 轮密封为 **inconclusive**（62 条静态 finding，0 条业务逻辑候选），normal 轮 **completed**（35 条静态 finding，`server/` 无 high）。15 条 `server/**` deep 记录逐行核实为误报（argv 数组 + `shell:false`、`safeFetch` 即 SSRF 防护本身、zod 参数解析、数值钳制、预编译语句）。其余 47 条位于 gitignore 的运行时数据、未跟踪论文材料、开发脚本、UI 文案与 bench 脚本。处置表见 [`evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md`](./evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md)。deep 轮仍为 inconclusive，因此本轮**不宣称完整安全通过**。
+- **质量门**：单测 2728 通过 / 1 失败（`managed-mcp-client` libuv teardown 断言，单跑 1/1 通过）/ 4 跳过；typecheck；eslint；docs 102/0；生产构建与 boot smoke。
+
+## 0.24.2 更新内容
 
 当前源码版本为 **0.24.2**（GitHub Release 已发，2026-12-01；npm 发布因账号级 2FA 待补发）。本轮为补丁版本，在 0.24.1 的 qwen-code **0.29+ 兼容**（`initialize` 改返回 `authMethods` 并要求 `authenticate` 握手；回合面迁移到标准 ACP v1：`session/new` → `session/prompt` → `session/update` 流式 → `session/cancel`；以及漏掉事件 drain 导致的「回合零事件静默」修复）之上，继续加固 v1 回合路径：终止事件去重（abort 兜底与迟到的 `session/prompt` 响应不会各自收口一次回合），abort 定时器在回合结束时清理。aw-pi 受管网关文件 `<configRoot>/harness/aw-pi/models.json` 已在文档中明确为自定义网关的 provider/model 候选来源（内置 provider 目录仍来自 pi）。实机验收在全新隔离 home 上进行，两条模拟 PLC 产线**仅凭交付文档接入**：DHS-1 换热站（Modbus TCP；连通 16/16、供给 22/0、频道锻造 28/0、接入验收 25/0、冒烟 7/7）与 BOPET-1 薄膜线（8 节点 / 5 协议；连通 241/241、V1–V6 293/0、锻造 11/0、冒烟写 HS2 235.2→236°C 被产线接受并回读）。随后在两条产线上跑真实 `ustc/deepseek-flash` 的 aw-pi 作业：实时样本数采取证；聊天发起的工业写被 §13.3 高危作用域拒绝（fail-closed）；越界直写分别被 `NODE_RANGE_EXCEEDED`（DHS 阀 120%）与 `STEP_LIMIT_EXCEEDED`（BOPET 线速 400 m/min，Δ98 > 单步 2）拒绝；DHS 自主调优任务把二次网供水温度带进 57.5–58.5°C 目标带。手工会话在对话中途把运行实例从 aw-pi 热切换到 omp，omp 回合同时召回了会话历史与共享 `dedup_key` 记忆（暗号与算术续作）。质量门：单测 2732（2728 通过 / 0 失败 / 4 跳过）、typecheck、eslint 0 错误（RSI 红线 PASS）、docs 101/0。
 
@@ -321,6 +330,7 @@ Project 把**带 Project Leader 的办公室频道**与一个或多个**成员�
 | **Channel 多会话** | 模板 → 频道 → 会话；克隆基础成员并给独立 runtime / mailbox / 执行锁 / 记忆；关一个，其余照常作业 | [Channel 多会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions) |
 | **Project 交付** | 蓝图 → 计划审批 → 带依赖 WBS → 技术 L1 → Owner L2 → 交付物；observe / supervised / auto；**项目中心**提供入口、进度与执行看板 | [Project 模式](https://kingdol666.github.io/AgentWorkShop/guide/projects) |
 | **RSI 经验演化** | 任务/评审证据沉淀 → fail-closed 晋升门 → 同产线经验共享 → 配对评测 Harness Profile（pin → shadow → active）→ 回读验证的 L1 门 + 回滚 | [RSI 指南](https://kingdol666.github.io/AgentWorkShop/guide/rsi) |
+| **记忆生命周期** | 存储 / 整理 / 注入三分离，分层预算（L0 简报 → L0.4 核心块 → L0.5 手册+图谱 → L2 共享区 → L1 引子，≤500 tok），任务后 45s 汇整、30 分钟 Curator/图谱巡检、注入留痕与效果归因 | [记忆生命周期](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle) |
 | **工业栈** | 五族现场协议（Modbus TCP/RTU · OPC UA · MQTT · HTTP）+ 串口插件 + MES REST（镜像/直连双路径）；数采三节拍、写控四层限界、逐参数 ACK | [协议指南](https://kingdol666.github.io/AgentWorkShop/guide/daq-protocols) |
 | **Agent × 设备绑定** | 节点级授权三轨（dcw 点位收窄 / recipe 单配方 / line-recipe 产线管理权），语义卡注入提示词，直写恒拒；是否要求 HITL 取决于有效产线、Channel 与绑定策略 | [HITL 指南](https://kingdol666.github.io/AgentWorkShop/guide/hitl) · [产线集成](https://kingdol666.github.io/AgentWorkShop/guide/line-integration) |
 | **模型闭环** | AML 自动建模（物理先验+残差+conformal UQ）→ 晋级门禁 → HITL 采纳 → production 投用 → 模型驱动试验 | [AML 手册](./docs/aml.md) |
@@ -558,7 +568,7 @@ curl -X POST http://localhost:3001/api/workshop/projects/instantiate \
 
 **如果这个项目对你有用，点一个 ⭐ 能让更多人找到它。**
 
-当前源码版本：**v0.24.2（已发布 2026-12-01）** —— [v0.24.2 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.2) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
+当前源码版本：**v0.24.3（已发布 2026-12-01）** —— [v0.24.3 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.3) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

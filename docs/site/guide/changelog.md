@@ -1,3 +1,10 @@
+## v0.24.3 — 记忆生命周期成文、召回热路径优化与密封扫描处置（2026-12-01）
+
+- **记忆生命周期中英双语成文**（新页 `guide/memory-lifecycle`）：存储（回合落定 → 24 小时工作记忆；任务终态 → 幂等 `task:<id>` 成果/教训；`save_memory` 三档作用域与共享近邻/证据门；peer/dialog 行）、整理（任务后 45s 手册 + 10 分钟陈旧门；30 分钟 Curator 单飞巡检，每轮 2 频道、回收 stale run；独立 30 分钟图谱巡检；6 小时维护）、注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱摘要 → L2 共享区 → L1 引子，统一 500 token 硬顶；RRF 向量权重 1.6、team k=40、MMR λ=0.7、作用域加分；全文走显式 `search_memory`）。README 能力表与侧栏已挂接。
+- **召回热路径不再逐行查访问策略**：`inScope` 原先对 FTS/向量/图谱的每个候选行调用 `memoryAccessMode`（每次 prepare+执行两条 SELECT）；现在每次检索只解析一次并复用，`disabled` 直接短路为空命中，行为不变。
+- **两轮 Mimosa 密封扫描如实分级**：deep 轮 `inconclusive`（62 条静态 finding，0 条业务逻辑候选）；normal 轮 `completed`（35 条，`server/` 无 high）。15 条 `server/**` deep 记录逐行核实为误报（argv 数组 + `shell:false`、`safeFetch` 即 SSRF 防护、zod 参数解析、数值钳制、预编译语句）。处置表：`evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md`。deep 轮覆盖缺口仍在，本轮不宣称完整安全通过。
+- **质量门**：单测 2728 通过 / 1 失败（`managed-mcp-client` libuv teardown 断言，单跑通过）/ 4 跳过；typecheck；eslint；docs 102/0；生产构建与 boot smoke。
+
 ## v0.14.0 — 受治理产品经验：不可变版本、统一解析器、围栏写入（2026-11-20）
 
 - **不可变经验版本**：`experience_versions` 只插不改（内容/证据快照哈希）、CAS 指针（`EXPERIENCE_VERSION_CONFLICT`）；事务化幂等回填，旧行 → `legacy-unverified`（不自动注入）；跨 kind 同键隔离（`EXPERIENCE_KEY_CONFLICT`）。

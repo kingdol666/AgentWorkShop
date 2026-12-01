@@ -2,6 +2,8 @@
 
 The Memory Center turns scattered memory rows into a traceable, editable, retrievable knowledge network. Each memory is an episode node; entities and fact edges form the mesh; community summaries provide topic-level views.
 
+Triggers, budgets and scopes for store / curate / inject are on [Memory lifecycle](./memory-lifecycle).
+
 ## Capabilities
 
 - **Background consolidation Agent**: every 30 minutes (configurable) it consolidates channel semantic memories, validated experiences, structured claims and published ontology into entities/relations/communities. Manual "Consolidate" / "Full rebuild" is available in the Memory Center.
