@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.24.3（已发布，2026-12-01）</b> · 记忆生命周期指南（存储 / 整理 / 注入三分离，分层预算 ≤500 tok，任务后 45s 汇整、30 分钟 Curator/图谱巡检）· 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理）· qwen 0.29+ ACP v1 回合加固 · 实机：两条仅凭文档接入的模拟 PLC 产线（DHS-1 换热站、BOPET-1 薄膜线）上跑真实模型作业、HITL 治理写 + 设备回读、步长/量程拒绝；会话中 harness 热切换 aw-pi→omp 仍能读取历史与共享记忆 · 单测 2728 通过/0 失败（复跑；1 项 libuv teardown 抖动单跑通过）· typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.24.3（已发布，2026-12-01）</b> · 记忆生命周期指南（存储 / 整理 / 注入三分离，分层预算 ≤500 tok，任务后 45s 汇整、30 分钟 Curator/图谱巡检）· 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理）· qwen 0.29+ ACP v1 回合加固 · 实机：两条仅凭文档接入的模拟 PLC 产线（DHS-1 换热站、BOPET-1 薄膜线）上跑真实模型作业、HITL 治理写 + 设备回读、步长/量程拒绝；会话中 harness 热切换 aw-pi→omp 仍能读取历史与共享记忆 · 单测 2,732 项 / 2,728 通过 / 0 失败 / 4 跳过（首轮 1 项 libuv teardown 抖动，复跑清零）· typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 
@@ -64,7 +64,7 @@
 - **记忆生命周期端到端成文**（[指南](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle)）：何时存储（回合落定 → 工作记忆；任务终态 → `task:<id>` 成果/教训；`save_memory` 三档作用域；peer/dialog 行）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱摘要 → L2 共享区 → L1 引子，统一 500 token 硬顶；RRF 融合向量权重 1.6、MMR、作用域加分；全文走显式 `search_memory`）。README 能力表与 VitePress 侧栏已挂接。
 - **召回热路径不再逐行查访问策略**：`inScope` 原先对每个候选行调用 `memoryAccessMode`，每次 prepare+执行两条 SELECT——一次 recall 叠加 FTS/向量/图谱候选可达数百次查询。现在候选收集阶段只解析一次并逐行复用（注入装配阶段保留自己的单次查询）；行为不变（`disabled` 直接短路为空命中）。
 - **Mimosa 两轮密封扫描，如实分级**：deep 轮密封为 **inconclusive**（62 条静态 finding，0 条业务逻辑候选），normal 轮 **completed**（35 条静态 finding，`server/` 无 high）。15 条 `server/**` deep 记录逐行核实为误报（argv 数组 + `shell:false`、`safeFetch` 即 SSRF 防护本身、zod 参数解析、数值钳制、预编译语句）。其余 47 条位于 gitignore 的运行时数据、未跟踪论文材料、开发脚本、UI 文案与 bench 脚本。处置表见 [`evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md`](./evidence/2026-12-01-round8-security-docs-release/mimosa-triage.md)。deep 轮仍为 inconclusive，因此本轮**不宣称完整安全通过**。
-- **质量门**：单测 2728 通过 / 1 失败（`managed-mcp-client` libuv teardown 断言，单跑 1/1 通过）/ 4 跳过；typecheck；eslint；docs 102/0；生产构建与 boot smoke。
+- **质量门**：单测 **2,732 项 / 2,728 通过 / 0 失败 / 4 跳过**（最终复跑；首轮 1 项 `managed-mcp-client` libuv teardown 抖动，单跑 1/1 通过）；typecheck；eslint；docs 102/0；生产构建与 boot smoke 6/6。
 
 ## 0.24.2 更新内容
 

@@ -1,0 +1,226 @@
+{
+  "at": "2026-12-01T16:17:38.854Z",
+  "channelId": "16aef889-24e7-47af-9981-b68312273c92",
+  "counts": {
+    "total": 8
+  },
+  "byKind": [
+    {
+      "kind": "episodic-team-task",
+      "c": 3
+    },
+    {
+      "kind": "experience",
+      "c": 1
+    },
+    {
+      "kind": "episodic-task",
+      "c": 1
+    },
+    {
+      "kind": "curated",
+      "c": 1
+    },
+    {
+      "kind": "chronicle",
+      "c": 1
+    },
+    {
+      "kind": "brief",
+      "c": 1
+    }
+  ],
+  "rows": [
+    {
+      "id": "47e77eef-a636-4718-a4da-251f20a2c3b3",
+      "agent_id": "curator",
+      "kind": "curated",
+      "title": "知识手册 · R8 记忆生命周期实操 06433",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "curated:knowledge:16aef889-24e7-47af-9981-b68312273c92",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": "#  频 道 知 识 手 册  · R8  记 忆 生 命 周 期 实 操  06433  >  汇 整  4  条 来 源 ； 频 道  16aef889-24e7-47af-9981-b68312273c92； 生 成 时 间  2026-12-02T00:16:56.359+08:00  ## 1.  当 前 结 论  -  暂 无 可 汇 整 的 语",
+      "created_at": "2026-12-02T00:16:56.359+08:00",
+      "updated_at": "2026-12-02T00:16:56.359+08:00"
+    },
+    {
+      "id": "53c76caa-e4b1-42bf-9631-e6ec59313e24",
+      "agent_id": "cc4eb39f-4954-4b80-8c46-a1c24acf0ee2",
+      "kind": "brief",
+      "title": "会话简报",
+      "importance": 0.6,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "brief:cc4eb39f-4954-4b80-8c46-a1c24acf0ee2:channel",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": " 最 近 完 成 : 1) R8  记 忆 生 命 周 期 验 收 任 务  — Lead  直 接 处 理 简 单 任 务 ：「R8  记 忆 生 命 周 期 验 收 任 务  」",
+      "created_at": "2026-12-02T00:16:11.347+08:00",
+      "updated_at": "2026-12-02T00:16:11.348+08:00"
+    },
+    {
+      "id": "32366e3d-cdd0-44bf-8197-e690f180a776",
+      "agent_id": "cc4eb39f-4954-4b80-8c46-a1c24acf0ee2",
+      "kind": "episodic-task",
+      "title": "R8 记忆生命周期验收任务",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": "b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "dedup_key": "task:b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": "Lead  直 接 处 理 简 单 任 务 ：「R8  记 忆 生 命 周 期 验 收 任 务 」。 验 证 任 务 终 态 沉 淀 、 工 作 记 忆 、 注 入 留 痕 与 任 务 后  45s  汇 整 。 完 成 后 输 出 一 句 可 复 用 结 论 。",
+      "created_at": "2026-12-02T00:16:11.345+08:00",
+      "updated_at": "2026-12-02T00:16:11.345+08:00"
+    },
+    {
+      "id": "0ac1d85f-0ab7-4777-8388-c14555d48868",
+      "agent_id": "__team__",
+      "kind": "chronicle",
+      "title": "团队编年史",
+      "importance": 0.9,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "chronicle:16aef889-24e7-47af-9981-b68312273c92",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": "12-02 00:16 [ 完 成 ] R8  记 忆 生 命 周 期 验 收 任 务  — cc4eb39f(Lead  直 接 处 理 简 单 任 务 ：「R8  记 忆 生 命 周 期 验 收 任 务 」。 验 证 任 务 终 态 沉 淀 、 工 作 记 忆 、 注 入 留 痕 与 任 务 后  45s  汇 整 。)",
+      "created_at": "2026-12-02T00:16:11.334+08:00",
+      "updated_at": "2026-12-02T00:16:11.334+08:00"
+    },
+    {
+      "id": "84d6f22c-cbb1-4890-baf6-c722b14b0789",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "R8 记忆生命周期验收任务",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": "b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "dedup_key": "team-task:b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": "Lead  直 接 处 理 简 单 任 务 ：「R8  记 忆 生 命 周 期 验 收 任 务 」。 验 证 任 务 终 态 沉 淀 、 工 作 记 忆 、 注 入 留 痕 与 任 务 后  45s  汇 整 。 完 成 后 输 出 一 句 可 复 用 结 论 。",
+      "created_at": "2026-12-02T00:16:11.330+08:00",
+      "updated_at": "2026-12-02T00:16:11.330+08:00"
+    },
+    {
+      "id": "361f1d41-f612-4bf2-92c0-cb7fac662feb",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "根任务完成 · R8 记忆生命周期验收任务",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": "b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "dedup_key": "team-task-event:b5cb3bdd-0b50-442f-9f2c-2d2b50039751:terminal",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": " 任 务 ：R8  记 忆 生 命 周 期 验 收 任 务 ； 根 任 务 ：R8  记 忆 生 命 周 期 验 收 任 务 (b5cb3bdd)； 层 级 ： 根 任 务 ； 事 件 ： 根 任 务 完 成 (root.completed)； 状 态 ：COMPLETED； 执 行 者 ：cc4eb39f； 进 度 ：100%； 结 论 ：Lead  直 ",
+      "created_at": "2026-12-02T00:16:11.328+08:00",
+      "updated_at": "2026-12-02T00:16:11.329+08:00"
+    },
+    {
+      "id": "0da45ddc-d37a-4042-ad04-5bfc061867ad",
+      "agent_id": "cc4eb39f-4954-4b80-8c46-a1c24acf0ee2",
+      "kind": "experience",
+      "title": "完成：R8 记忆生命周期验收任务",
+      "importance": 0.8,
+      "status": "candidate",
+      "session_id": "",
+      "task_id": "b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "dedup_key": "exp:task:b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": "[anecdotal]  任 务 「R8  记 忆 生 命 周 期 验 收 任 务 」 终 态  COMPLETED； 结 论 ：Lead  直 接 处 理 简 单 任 务 ：「R8  记 忆 生 命 周 期 验 收 任 务 」。 验 证 任 务 终 态 沉 淀 、 工 作 记 忆 、 注 入 留 痕 与 任 务 后  45s  汇 整 。 完 成 后 输 ",
+      "created_at": "2026-12-02T00:16:11.325+08:00",
+      "updated_at": "2026-12-02T00:16:11.325+08:00"
+    },
+    {
+      "id": "121e85c2-6d65-44f2-bea4-0d7a4e717ada",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "根任务创建 · R8 记忆生命周期验收任务",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "dedup_key": "team-task-event:b5cb3bdd-0b50-442f-9f2c-2d2b50039751:root.created:0",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "preview": " 任 务 ：R8  记 忆 生 命 周 期 验 收 任 务 ； 根 任 务 ：R8  记 忆 生 命 周 期 验 收 任 务 (b5cb3bdd)； 层 级 ： 根 任 务 ； 事 件 ： 根 任 务 创 建 (root.created)； 状 态 ：SUBMITTED； 执 行 者 ：cc4eb39f； 进 度 ：0%； 下 一 步 ： 等 待  Lead",
+      "created_at": "2026-12-02T00:16:11.306+08:00",
+      "updated_at": "2026-12-02T00:16:11.306+08:00"
+    }
+  ],
+  "working": [],
+  "injections": [
+    {
+      "id": "inj-699e73dc-5aa",
+      "agent_id": "cc4eb39f-4954-4b80-8c46-a1c24acf0ee2",
+      "session_id": "",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"53c76caa-e4b1-42bf-9631-e6ec59313e24\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"32366e3d-cdd0-44bf-8197-e690f180a776\",\"kind\":\"episodic-task\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:16:11.354+08:00"
+    }
+  ],
+  "curationRuns": [
+    {
+      "id": "cur-2d080ffc-85d",
+      "channel_id": "16aef889-24e7-47af-9981-b68312273c92",
+      "status": "ok",
+      "source_count": 4,
+      "error": "",
+      "started_at": "2026-12-02T00:16:56.357+08:00",
+      "finished_at": "2026-12-02T00:16:56.360+08:00"
+    }
+  ],
+  "graphRuns": [
+    {
+      "id": "mgr-e1373653-7b1",
+      "channel_id": "16aef889-24e7-47af-9981-b68312273c92",
+      "status": "ok",
+      "scope_kind": "global",
+      "scope_key": "6f25579e-2fef-4210-8c3f-50b5ac1a3baf",
+      "error": "",
+      "started_at": "2026-12-02T00:15:18.666+08:00",
+      "finished_at": "2026-12-02T00:15:18.668+08:00"
+    },
+    {
+      "id": "mgr-2761b960-cc0",
+      "channel_id": "16aef889-24e7-47af-9981-b68312273c92",
+      "status": "ok",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "error": "",
+      "started_at": "2026-12-02T00:15:18.665+08:00",
+      "finished_at": "2026-12-02T00:15:18.666+08:00"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "b5cb3bdd-0b50-442f-9f2c-2d2b50039751",
+      "title": "R8 记忆生命周期验收任务",
+      "state": "COMPLETED",
+      "assignee_id": "cc4eb39f-4954-4b80-8c46-a1c24acf0ee2",
+      "created_at": "2026-12-02T00:16:11.304+08:00",
+      "updated_at": "2026-12-02T00:16:11.323+08:00"
+    }
+  ],
+  "attributions": [],
+  "briefs": [
+    {
+      "id": "53c76caa-e4b1-42bf-9631-e6ec59313e24",
+      "title": "会话简报",
+      "content": " 最 近 完 成 : | 1) R8  记 忆 生 命 周 期 验 收 任 务  — Lead  直 接 处 理 简 单 任 务 ：「R8  记 忆 生 命 周 期 验 收 任 务  」",
+      "updated_at": "2026-12-02T00:16:11.348+08:00"
+    }
+  ]
+}

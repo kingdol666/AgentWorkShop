@@ -127,7 +127,7 @@ footer:
     </div>
     <div class="hw-note">
       <span class="t">Verification</span>
-      <p>v0.24.3 (2026-12-01): memory-lifecycle guide plus the recall hot-path optimisation. Full unit suite <b>2,728 pass / 1 fail / 4 skip</b> (the failure is the <code>managed-mcp-client</code> libuv teardown flake; it passes 1/1 alone), typecheck, eslint, docs <b>102/0</b>, production build, boot-smoke <b>6/6</b>. The desktop app was upgraded in place from 0.24.2 to 0.24.3 and exercised live. Mimosa: deep inconclusive (62) / normal completed (35, server 0 high); the deep coverage gap remains — <b>no full security pass is claimed</b>.</p>
+      <p>v0.24.3 (2026-12-01): memory-lifecycle guide plus the recall hot-path optimisation. Full unit suite <b>2,732 tests / 2,728 pass / 0 fail / 4 skip</b> on the final re-run (the first run's libuv teardown flake cleared), typecheck, eslint, docs <b>102/0</b>, production build, boot-smoke <b>6/6</b>. The desktop app was upgraded in place from 0.24.2 to 0.24.3 and exercised live: the first task injected brief + primer, the handbook landed 45 s later, and the next task injected the curated handbook. Mimosa: deep inconclusive (62) / normal completed (35, server 0 high); the deep coverage gap remains — <b>no full security pass is claimed</b>.</p>
     </div>
   </section>
 

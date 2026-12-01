@@ -123,7 +123,7 @@ footer:
     </div>
     <div class="hw-note">
       <span class="t">验证</span>
-      <p>v0.24.3（2026-12-01）：记忆生命周期指南 + 召回热路径优化。全量单测 <b>2,728 通过 / 1 失败 / 4 跳过</b>（失败项为 <code>managed-mcp-client</code> 的 libuv teardown 抖动，单跑 1/1 通过）、typecheck、eslint、docs <b>102/0</b>、生产构建、boot-smoke <b>6/6</b>。桌面端 0.24.2→0.24.3 就地升级并完成实操验收。Mimosa 两轮密封：deep inconclusive（62 条）、normal completed（35 条，server 0 high）；deep 覆盖缺口仍在，<b>不宣称完整安全通过</b>。</p>
+      <p>v0.24.3（2026-12-01）：记忆生命周期指南 + 召回热路径优化。全量单测 <b>2,732 项 / 2,728 通过 / 0 失败 / 4 跳过</b>（最终复跑；首轮 1 项 libuv teardown 抖动已清零）、typecheck、eslint、docs <b>102/0</b>、生产构建、boot-smoke <b>6/6</b>。桌面端 0.24.2→0.24.3 就地升级并完成实操验收：首任务注入 brief+primer → 45s 后生成知识手册 → 次任务注入 curated。Mimosa 两轮密封：deep inconclusive（62 条）、normal completed（35 条，server 0 high）；deep 覆盖缺口仍在，<b>不宣称完整安全通过</b>。</p>
     </div>
   </section>
 

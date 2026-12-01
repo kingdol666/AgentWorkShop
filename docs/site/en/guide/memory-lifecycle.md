@@ -14,7 +14,7 @@ Memory is not a chat transcript; it is a **governed knowledge asset for work**. 
 
 ### At turn settlement: working memory
 
-When a turn settles (and was not interrupted), the runtime writes one `runtime_working_memory` row (`key=last_turn`, body truncated to 1200 chars, TTL 24 hours). It only serves cross-turn continuity for the current task and never participates in long-term ranking; injection takes at most 4 rows of 160 chars each.
+When a worker/message turn settles (and was not interrupted), the runtime writes one `runtime_working_memory` row (`key=last_turn`, body truncated to 1200 chars, TTL 24 hours). It only serves cross-turn continuity for the current task and never participates in long-term ranking; injection takes at most 4 rows of 160 chars each. Note: a lead supervision turn does not write working memory (that path only harvests terminal tasks).
 
 ### At task terminal: results and lessons
 
