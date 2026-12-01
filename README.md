@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.0)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.1)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[简体中文](./README-zh.md)** · **[Documentation](https://kingdol666.github.io/AgentWorkShop)** · **[Releases](https://github.com/kingdol666/AgentWorkShop/releases)** · **[Changelog](./changelog.md)** · **[Plugin API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>source v0.24.0 (released 2026-12-01)</b> · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel: platform-tool governance, resumable sessions, context governance, per-agent model surface) · npm/desktop payload ships the pi tree with vendored offline fallback · live acceptance: pure aw-pi team on ustc/deepseek-flash drives 52→58 °C into band, PASS×2, five governed writes approved · realtime-blocks probe 13/13 · unit 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · dual-axis review landed · bilingual docs (简体中文 / English)</sub>
+<sub><b>source v0.24.1 (released 2026-12-01)</b> · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel: platform-tool governance, resumable sessions, context governance, per-agent model surface) · npm/desktop payload ships the pi tree with vendored offline fallback · live acceptance: pure aw-pi team on ustc/deepseek-flash drives 52→58 °C into band, PASS×2, five governed writes approved · realtime-blocks probe 13/13 · unit 2728/0 · typecheck · lint · docs 101/0 · boot-smoke 6/6 · dual-axis review landed · bilingual docs (简体中文 / English)</sub>
 
 <br />
 
@@ -57,9 +57,9 @@ A configuration-driven platform where **AI agent teams** and industrial systems 
 - **Delivery is a first-class concept**: **Project mode** turns a blueprint into a plan, a WBS with dependencies, L1 technical review, L2 owner acceptance and real deliverables — the project closes only when the deliverables pass;
 - **The loop is implemented in governed stages**: read → analyze → propose → policy-controlled approval where required → write → readback/audit; the scope of each test and whether it used a simulator or physical equipment are stated with its evidence.
 
-## Current source: v0.24.0 (released)
+## Current source: v0.24.1 (released)
 
-The source version is **0.24.0** (npm + GitHub Release, 2026-12-01). This minor release ships the platform's own agent harness `aw-pi` — the 15th engine, an in-process kernel built on upstream pi 1.7.0: platform host tools are dispatched through the same governance pipeline as omp (role/authorization/HITL/frequency-control/audit), native read-only tools (read/grep/find/ls) are confined to workspace roots, native write/exec tools stay hard-blocked in v1, kernel sessions persist and resume, context governance reuses the omp `compact_*` thresholds, and the model surface (provider/model/effort/apiKey) is per agent. The npm distribution and the desktop installer carry the pi dependency tree inside their own `node_modules` (the desktop assembler verifies every dependency); offline environments can pre-seed a vendored copy under `<configRoot>/harness/aw-pi/vendor/node_modules`. Live acceptance on an isolated instance ran the full chain: onboarding (connectivity 16/16 → forging 28/28 → V1–V5 green), a pure aw-pi team (4/4 members) on the real `ustc/deepseek-flash` model orchestrating three sub-tasks through the lead's supervision rounds, five governed write proposals all approved and written with readback-verified setpoints, and the secondary supply temperature driven from 52 °C into the 57.5–58.5 °C target band with two consecutive three-window PASS verdicts; the realtime-blocks probe passed 13/13. Gates: unit 2728/0 (12 aw-pi test files + 7 packaging-contract tests), typecheck, eslint 0 errors with the RSI red-line PASS, docs 101/0, boot-smoke 6/6, dual-axis code review landed (kernel-dir lockdown, path-resolution base fix; see the design doc §11). It retains all 0.23.x fixes (RAG read idempotency, diag line-scope guard, visual refresh, budget lease, write-ACK, driverConfig hardening).
+The source version is **0.24.1** (npm + GitHub Release, 2026-12-01). This patch release fixes qwen-code **0.29+ compatibility**: the ACP `initialize` response no longer carries `isAuthenticated` (it now lists `authMethods` and expects an `authenticate` handshake), and turns switched from the legacy `sendUserMessage` single-flight to standard ACP v1 (`session/new` → `session/prompt` → `session/update` streaming → `session/cancel`). The adapter detects the protocol at runtime and supports both; a drain-loop bug that dropped all v1 turn events (silent zero-event turns, no channel reply) was found and fixed on the way. Verified live: a standalone qwen CLI conversation, then a five-engine matrix through the platform (aw-pi 4s / omp 8s / dsh 56s / goose 8s / qwen 24s, all answers correct) on real `ustc/deepseek-flash`. It retains the 0.24.0 aw-pi release in full: the platform's own in-process harness (15th engine, pi 1.7.0 kernel) with host-tool governance identical to omp, workspace-bound read-only native tools, blocked native write/exec in v1, resumable kernel sessions, omp `compact_*` context governance, per-agent model surface, and the pi dependency tree carried inside the npm/desktop payload with a vendored offline fallback. Gates: unit 2728/0 (12 aw-pi test files + 7 packaging-contract tests), typecheck, eslint 0 errors with the RSI red-line PASS, docs 101/0, boot-smoke 6/6. It retains all 0.23.x fixes (RAG read idempotency, diag line-scope guard, visual refresh, budget lease, write-ACK, driverConfig hardening).
 
 ## What's new in 0.22.0
 
@@ -558,7 +558,7 @@ Please **do not** open public issues for vulnerabilities — report privately vi
 
 **If this project is useful to you, a ⭐ helps others find it.**
 
-Current source version: **v0.24.0 (released 2026-12-01)** — [Release v0.24.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.0) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
+Current source version: **v0.24.1 (released 2026-12-01)** — [Release v0.24.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.1) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />
