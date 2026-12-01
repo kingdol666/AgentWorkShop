@@ -1,0 +1,1141 @@
+{
+  "at": "2026-12-01T17:09:04.283Z",
+  "channelId": "874d5f0a-1b11-46c3-ad54-5340f83d80b5",
+  "counts": {
+    "total": 49
+  },
+  "byKind": [
+    {
+      "kind": "episodic-team-task",
+      "c": 21
+    },
+    {
+      "kind": "episodic-peer",
+      "c": 10
+    },
+    {
+      "kind": "semantic",
+      "c": 7
+    },
+    {
+      "kind": "experience",
+      "c": 3
+    },
+    {
+      "kind": "episodic-task",
+      "c": 3
+    },
+    {
+      "kind": "brief",
+      "c": 3
+    },
+    {
+      "kind": "curated",
+      "c": 1
+    },
+    {
+      "kind": "chronicle",
+      "c": 1
+    }
+  ],
+  "rows": [
+    {
+      "id": "5fe98d6b-078c-4614-a5e2-15f4c71e2681",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务开始执行 · 升温期数据监测(5min节拍)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "0d9b4ffe-c615-4f59-93af-26c2a0cd0601",
+      "dedup_key": "team-task-event:0d9b4ffe-c615-4f59-93af-26c2a0cd0601:child.started:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 升 温 期 数 据 监 测 (5min 节 拍 )； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 开 始 执 行 (child.started)； 状 态 ：WORKING； 执 行 者 ：f1460a19； 进 度 ：0%； 结 论 ： 数 据 分 析 师 上 一 基 线 任",
+      "created_at": "2026-12-02T01:05:26.358+08:00",
+      "updated_at": "2026-12-02T01:05:26.358+08:00"
+    },
+    {
+      "id": "8decd545-ab79-4876-b500-9b06395308f0",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "kind": "episodic-peer",
+      "title": "来自 0f044047-d50a-42bf-a0fa-e1de9ce91e7d 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:0e4a3805-1b65-4898-b8d3-a724f8734268",
+      "scope_kind": "channel",
+      "preview": " 问 : 收 到 实 测 增 益 , 但 两 处 方 法 学 问 题 会 误 导 步 幅 决 策 , 请 复 核 ( 我 只 读 取 证 , 未 写 入 )。  1) τ≈1min  与 曲 线 不 符  -  若  τ=1min,24.5%  阶 跃 (00:44:49) 应 在  00:46  前 后 到 位 ; 实 际  TT  从  45.23(00:43:43-00:44:47  均 值",
+      "created_at": "2026-12-02T01:05:26.347+08:00",
+      "updated_at": "2026-12-02T01:05:26.347+08:00"
+    },
+    {
+      "id": "3ebd65a0-2c78-4915-b7d3-f7f64d8b567b",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "kind": "brief",
+      "title": "会话简报",
+      "importance": 0.6,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "brief:f1460a19-bfff-4b9f-bf31-22206c1dcf35:channel",
+      "scope_kind": "channel",
+      "preview": " 最 近 完 成 : 1)  基 线 取 证 与 升 温 响 应 监 测  — #   基 线 取 证 与 升 温 响 应 监 测   ·   数 据 分 析 报 告 产 线  R9  团 队 共 享 约 定 :R9  罐 温 线 实 测 增 益 / 滞 后 标 定 (2026-12-02, 口 径 修 正 版 );R9 TT-101  判 读 边 界 : 噪 声 / 周 期 / 入 带 口 径 ",
+      "created_at": "2026-12-02T01:05:13.798+08:00",
+      "updated_at": "2026-12-02T01:05:13.798+08:00"
+    },
+    {
+      "id": "070b3fa0-9ca3-43a7-839a-3caf26d56956",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 罐温线实测增益/滞后标定(2026-12-02,口径修正版)",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:f1460a19-bfff-4b9f-bf31-22206c1dcf35:r9-ln3e7bb633-step-response-calibration",
+      "scope_kind": "channel",
+      "preview": "R9- 恒 温 搅 拌 罐 站  ln-3e7bb633  阶 跃 实 测  +  判 读 口 径 (2026-12-02, 原 始  2s,daqexp-20261202010242-77c36e,00:43:43-01:02:40): 【 增 益 】 唯 一 相 位 稳 健 算 法 : 分 子 =27%  全 段 均 值  46.61, 分 母 = 总 阀 位 变 化  7%(20→24.5 ",
+      "created_at": "2026-12-02T01:05:13.796+08:00",
+      "updated_at": "2026-12-02T01:05:13.797+08:00"
+    },
+    {
+      "id": "3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3",
+      "agent_id": "curator",
+      "kind": "curated",
+      "title": "知识手册 · R9 罐温闭环优化",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "curated:knowledge:874d5f0a-1b11-46c3-ad54-5340f83d80b5",
+      "scope_kind": "channel",
+      "preview": "#  频 道 知 识 手 册  · R9  罐 温 闭 环 优 化   >  汇 整  39  条 来 源 ； 频 道  874d5f0a-1b11-46c3-ad54-5340f83d80b5； 产 线  ln-3e7bb633； 生 成 时 间  2026-12-02T01:03:37.412+08:00  ## 1.  当 前 结 论  - R9 TT-101  判 读 边 界 : 噪 声 ",
+      "created_at": "2026-12-02T01:03:37.413+08:00",
+      "updated_at": "2026-12-02T01:03:37.413+08:00"
+    },
+    {
+      "id": "ad52ef9b-e5c2-49a8-80f2-cd4b3eb9c6f5",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "episodic-peer",
+      "title": "来自 e0254ea9-445f-4863-8265-c06b2e38cb22 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:18847121-d717-4a42-9d15-5c2f3ce41ee5",
+      "scope_kind": "channel",
+      "preview": " 问 : 方 案 正 文 前 半 已 收 到 (KB 不 可 用 、 三 档 开 度 、 计 划 表 到 78%)。 请 把 被 截 断 的 后 半 段 ( 四 、 停 止 / 微 调 / 回 退 判 据 ; 五 、 建 议  recipe_propose  候 选 包 ; 六 、 风 险 ) 用 一 条  send_message_to_agent  发 给  e0254ea9-445f-486",
+      "created_at": "2026-12-02T01:02:32.027+08:00",
+      "updated_at": "2026-12-02T01:02:32.045+08:00"
+    },
+    {
+      "id": "e58bcc51-91b2-4f7c-bd65-b87e9b03039e",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "kind": "episodic-peer",
+      "title": "来自 e0254ea9-445f-4863-8265-c06b2e38cb22 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:82a54f22-7893-4dbb-9c81-854299248781",
+      "scope_kind": "channel",
+      "preview": " 问 : 基 线 关 键 结 论 我 已 收 到 (45.23→45.90, 增 益 0.149;27% 后 46.8; 噪 声 σ0.15)。 请 不 要 再 扩 展 分 析 : 立 即 把 当 前 结 论 整 理 成 简 洁  artifact  并 在 任 务  33cf346f-cc84-417f-af16-0a146e482fa3  上  complete_task( 进 度 100%)",
+      "created_at": "2026-12-02T01:02:17.061+08:00",
+      "updated_at": "2026-12-02T01:02:17.062+08:00"
+    },
+    {
+      "id": "1ad7a880-327b-45a5-9211-9ecc416cfb1c",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "episodic-peer",
+      "title": "来自 f1460a19-bfff-4b9f-bf31-22206c1dcf35 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:a4594b35-f14b-41ca-8b7c-c505a65d6e58",
+      "scope_kind": "channel",
+      "preview": " 问 :【 数 据 分 析 师 → 知 识 调 优 】 实 测 增 益 数 据 , 请 据 此 校 正 调 优 方 案 (as-of 00:50:04, 批 次  rr-bc14ca98)  -  阀 门  +4.5%(20→24.5%,00:44:49) →  罐 温  45.23±0.15 → 45.90±0.15°C,Δ=+0.67°C, 有 效 增 益  0.149°C/% , 仅 标  ",
+      "created_at": "2026-12-02T01:02:04.352+08:00",
+      "updated_at": "2026-12-02T01:02:04.352+08:00"
+    },
+    {
+      "id": "5a7c2bcd-23a1-49a5-a119-e0b4b902d301",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "kind": "episodic-peer",
+      "title": "来自 e0254ea9-445f-4863-8265-c06b2e38cb22 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:a4d6abb2-476d-4df9-b3d2-0dc9a17b938c",
+      "scope_kind": "channel",
+      "preview": " 问 : 基 线 任 务 进 度 仍 是  0%, 但 现 场 已 变 化 :00:50:03  阀 门  SP  已 到  27%,TT-101  在  00:53:30  约  46.75°C。 请 优 先 用 一 条  send_message_to_agent(to_agent_id=e0254ea9-445f-4863-8265-c06b2e38cb22)  回 复   答 :🔧 daq",
+      "created_at": "2026-12-02T01:01:02.469+08:00",
+      "updated_at": "2026-12-02T01:01:02.470+08:00"
+    },
+    {
+      "id": "e752ed4f-851c-415c-8d82-17a2381b63be",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务已指派 · 升温期数据监测(5min节拍)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "0d9b4ffe-c615-4f59-93af-26c2a0cd0601",
+      "dedup_key": "team-task-event:0d9b4ffe-c615-4f59-93af-26c2a0cd0601:child.assigned:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 升 温 期 数 据 监 测 (5min 节 拍 )； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 已 指 派 (child.assigned)； 状 态 ：ASSIGNED； 执 行 者 ：f1460a19； 进 度 ：0%； 结 论 ： 数 据 分 析 师 上 一 基 线 任",
+      "created_at": "2026-12-02T01:00:58.213+08:00",
+      "updated_at": "2026-12-02T01:00:58.214+08:00"
+    },
+    {
+      "id": "54f74bd7-dd21-4da2-8d07-74d36c6ebc9c",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 TT-101 判读边界:噪声/周期/入带口径",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:f1460a19-bfff-4b9f-bf31-22206c1dcf35:r9-tt101-reading-boundaries-noise-period-band",
+      "scope_kind": "channel",
+      "preview": "R9- 恒 温 搅 拌 罐 站  ln-3e7bb633 TT-101  判 读 边 界 (2026-12-02  实 测 ): -  噪 声 : 原 始 单 点  sd 0.15°C、p-p 0.7°C、 量 化 步 长  0.1°C;15s  桶  sd≈0.14;60s  桶  sd≈0.07。±0.5°C  以 内 单 点 变 化 不 可 信 , 判 读 统 一 用  60s  桶 均 值",
+      "created_at": "2026-12-02T01:00:55.902+08:00",
+      "updated_at": "2026-12-02T01:00:55.902+08:00"
+    },
+    {
+      "id": "9b39400f-83a2-444c-9b7e-24a6b6328b72",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "episodic-peer",
+      "title": "来自 0f044047-d50a-42bf-a0fa-e1de9ce91e7d 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:6f6d394b-2348-4f79-ae8a-68a486f518fa",
+      "scope_kind": "channel",
+      "preview": " 问 : 收 到 方 案 , 但 首 包 基 准 已 过 期 , 需 按 实 际 阀 位 修 正 ( 只 读 核 对 , 我 未 做 任 何 写 入 )。   状 态 更 新 (2026-12-02 00:52:55): - 00:50:01  提 交 「SM- 冒 烟 步 (3)」 审 批 ,00:50:03  已 批 准 并 下 发 : 夹 套 水 阀 开 度 SP 24.5%→27%(+2.",
+      "created_at": "2026-12-02T01:00:14.606+08:00",
+      "updated_at": "2026-12-02T01:00:14.606+08:00"
+    },
+    {
+      "id": "35a96d39-48aa-4e8f-a08a-0aa7237a6fb4",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "监督 watchdog · 把罐温调进 58.0-60.0°C 目标带",
+      "importance": 0.55,
+      "status": "active",
+      "session_id": "",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "dedup_key": "supervise-watchdog:874d5f0a-1b11-46c3-ad54-5340f83d80b5:e0254ea9-445f-4863-8265-c06b2e38cb22:1212aa3a-65b8-45c1-8b4f-9e31a36be6df:1",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 根 任 务 ； 事 件 ： 监 督  watchdog(supervise.watchdog)； 状 态 ：WAITING； 执 行 者 ：e0254ea9； 结 论 ：Lead  监 督 回 合 超 过 观 ",
+      "created_at": "2026-12-02T01:00:14.214+08:00",
+      "updated_at": "2026-12-02T01:00:14.214+08:00"
+    },
+    {
+      "id": "e77fb048-3855-4c0c-9cde-53f71efaee2e",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "brief",
+      "title": "会话简报",
+      "importance": 0.6,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "brief:2030f6d8-f72e-4db1-8a98-21dd3aeca158:channel",
+      "scope_kind": "channel",
+      "preview": " 最 近 完 成 : 1)  知 识 检 索 与 升 温 调 优 方 案  — # R9  罐 温  TT-101  升 温 调 优 方 案  (  知 识 调 优 工 程   团 队 共 享 约 定 :R9  阶 梯 必 须 以 当 前  SP  为 基 准 重 算  + 5min  窗 不 可 判 ;R9 TT-101  存 在 约 5.5min 周 期 波 动 , 短 窗 增 益 不 可 信",
+      "created_at": "2026-12-02T01:00:10.169+08:00",
+      "updated_at": "2026-12-02T01:00:10.170+08:00"
+    },
+    {
+      "id": "04806896-deb6-4a79-bc51-5750066eb1e3",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 阶梯必须以当前 SP 为基准重算 + 5min 窗不可判",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:2030f6d8-f72e-4db1-8a98-21dd3aeca158:agent-save:e273e15d",
+      "scope_kind": "channel",
+      "preview": "R9 ln-3e7bb633:  每 次  recipe_trial  后 基 准 变 化 , 阶 梯 须 从 最 新  PLC  回 读 重 推 ( 例 : 00:50:03  已 到 27%,  下 一 包 上 限 32.0,  不 是 29.5)。 热 惯 性  τ=12min,  单 步  ΔTss=1.0°C, 5min  只 涨 0.34°C  且 实 测 扰 动 可 达 1.0°C ",
+      "created_at": "2026-12-02T01:00:10.158+08:00",
+      "updated_at": "2026-12-02T01:00:10.159+08:00"
+    },
+    {
+      "id": "7eee7215-24ef-460c-bb50-d715ac85f4e1",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "Harness 重建 · Harness 重建(omp)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "harness:f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "dedup_key": "harness-restart:874d5f0a-1b11-46c3-ad54-5340f83d80b5:f1460a19-bfff-4b9f-bf31-22206c1dcf35:2026-12-02T00:59:05.484+08:00",
+      "scope_kind": "channel",
+      "preview": " 任 务 ：Harness  重 建 (omp)； 事 件 ：Harness  重 建 (harness.restarted)； 状 态 ：WORKING； 执 行 者 ：f1460a19； 结 论 ：Harness  会 话 / 进 程 已 重 建 , 原 因  PROCESS_EXIT。 队 列 与 任 务 状 态 不 变 , 后 续 回 合 在 新 会 话 中 继 续 。； 下 一 步 ： ",
+      "created_at": "2026-12-02T00:59:05.485+08:00",
+      "updated_at": "2026-12-02T00:59:05.486+08:00"
+    },
+    {
+      "id": "935fe08a-2b90-41d0-8763-4964ceb0b013",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "kind": "episodic-task",
+      "title": "基线取证与升温响应监测",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "dedup_key": "task:33cf346f-cc84-417f-af16-0a146e482fa3",
+      "scope_kind": "channel",
+      "preview": "#  基 线 取 证 与 升 温 响 应 监 测  ·  数 据 分 析 报 告   产 线  R9- 恒 温 搅 拌 罐 站  ln-3e7bb633 |  批 次  rr-bc14ca98 |  配 方  rc-c3b034ce v1 |  基 准 时 刻  2026-12-02 00:56:45( 数 值 全 部 来 自 本 次  daq_query/daq_export)  ## A.  ",
+      "created_at": "2026-12-02T00:59:05.472+08:00",
+      "updated_at": "2026-12-02T00:59:05.472+08:00"
+    },
+    {
+      "id": "3bdf2598-5da2-4cc7-967a-1801dbe94a77",
+      "agent_id": "__team__",
+      "kind": "chronicle",
+      "title": "团队编年史",
+      "importance": 0.9,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "chronicle:874d5f0a-1b11-46c3-ad54-5340f83d80b5",
+      "scope_kind": "channel",
+      "preview": "12-02 00:58 [ 完 成 ]  基 线 取 证 与 升 温 响 应 监 测  — f1460a19(#  基 线 取 证 与 升 温 响 应 监 测  ·  数 据 分 析 报 告   产 线  R9- 恒 温 搅 拌 罐 站  ln-3e7bb633 |  批 次  rr-bc14) 12-02 00:53 [ 完 成 ]  知 识 检 索 与 升 温 调 优 方 案  — 2030f",
+      "created_at": "2026-12-02T00:58:57.130+08:00",
+      "updated_at": "2026-12-02T00:58:57.130+08:00"
+    },
+    {
+      "id": "2db69a6b-2b1f-497e-accf-0822476dc0d8",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务完成 · 基线取证与升温响应监测",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "dedup_key": "team-task-event:33cf346f-cc84-417f-af16-0a146e482fa3:terminal",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 基 线 取 证 与 升 温 响 应 监 测 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 完 成 (child.completed)； 状 态 ：COMPLETED； 执 行 者 ：f1460a19； 进 度 ：100%； 结 论 ：#  基 线 取 证 与 升 温 响 应 ",
+      "created_at": "2026-12-02T00:58:57.126+08:00",
+      "updated_at": "2026-12-02T00:58:57.126+08:00"
+    },
+    {
+      "id": "907ed561-074d-468b-a92d-200b8bef3220",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "kind": "experience",
+      "title": "完成：基线取证与升温响应监测",
+      "importance": 0.8,
+      "status": "candidate",
+      "session_id": "",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "dedup_key": "exp:task:33cf346f-cc84-417f-af16-0a146e482fa3",
+      "scope_kind": "line",
+      "preview": "[anecdotal]  任 务 「 基 线 取 证 与 升 温 响 应 监 测 」 终 态  COMPLETED； 结 论 ：#  基 线 取 证 与 升 温 响 应 监 测  ·  数 据 分 析 报 告   产 线  R9- 恒 温 搅 拌 罐 站  ln-3e7bb633 |  批 次  rr-bc14ca98 |  配 方  rc-c3b034ce v1 |  基 准 时 刻  2026",
+      "created_at": "2026-12-02T00:58:57.124+08:00",
+      "updated_at": "2026-12-02T00:58:57.124+08:00"
+    },
+    {
+      "id": "d5a11c61-3ea2-4911-ae88-67d078ea7e84",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务开始执行 · 升温执行:27%→58-60°C(逐步+HITL)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "5f074538-397d-410d-aafa-31f4a1878c09",
+      "dedup_key": "team-task-event:5f074538-397d-410d-aafa-31f4a1878c09:child.started:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 升 温 执 行 :27%→58-60°C( 逐 步 +HITL)； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 开 始 执 行 (child.started)； 状 态 ：WORKING； 执 行 者 ：0f044047； 进 度 ：0%； 结 论 ： 工 艺 工 程 师 持 ",
+      "created_at": "2026-12-02T00:57:01.940+08:00",
+      "updated_at": "2026-12-02T00:57:01.940+08:00"
+    },
+    {
+      "id": "e723e936-a8b0-4f1d-8f00-b539c95686c2",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "kind": "episodic-peer",
+      "title": "来自 f1460a19-bfff-4b9f-bf31-22206c1dcf35 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:28179b1c-8096-441a-908e-dcce5342080b",
+      "scope_kind": "channel",
+      "preview": " 问 :【 数 据 分 析 师 → 工 艺 工 程 师 】R9  阀 位 阶 跃 实 测 增 益 , 直 接 影 响 步 幅 规 划 (as-of 00:50:04)  -  阶 跃 1(20→24.5%,00:44:49)+4.5%: 罐 温  45.23±0.15(00:43:43-00:44:47) → 45.90±0.15(00:47:19-00:50:03),Δ=+0  答 : 数 据 ",
+      "created_at": "2026-12-02T00:57:01.927+08:00",
+      "updated_at": "2026-12-02T00:57:01.928+08:00"
+    },
+    {
+      "id": "046736b5-aa47-4445-8a6a-877bd28d128a",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "kind": "brief",
+      "title": "会话简报",
+      "importance": 0.6,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "brief:0f044047-d50a-42bf-a0fa-e1de9ce91e7d:channel",
+      "scope_kind": "channel",
+      "preview": " 最 近 完 成 : 1)  执 行 前 预 检 : 节 点 授 权 与 写 入 门  — A. 授 权 轨 道 结 论   -   配 方 绑 定 :rc-c3b034ce「  团 队 共 享 约 定 :R9 TT-101  存 在 约 5.5min 周 期 波 动 , 短 窗 增 益 不 可 信 ;R9  阀 位 进 度 与 下 一 包 口 径 (00:52)",
+      "created_at": "2026-12-02T00:56:58.139+08:00",
+      "updated_at": "2026-12-02T00:56:58.140+08:00"
+    },
+    {
+      "id": "cbd25e77-09bd-42c3-9dc8-91e9d6a77bc6",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 TT-101 存在约5.5min周期波动,短窗增益不可信",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:0f044047-d50a-42bf-a0fa-e1de9ce91e7d:r9-tt-oscillation-2026-12-02",
+      "scope_kind": "channel",
+      "preview": "R9  线  dn-7fd150a8  实 测 :27%  阶 跃 (00:50:03) 后  TT 46.09(00:50:00)→46.94(00:52:30)→45.90(00:55:15), 峰 谷  1.04°C、 半 周 期 约  2.75min( 周 期 ≈5.5min)。24.5%  阶 跃 (00:44:49) 后 连 续 爬 升  8min, 与 语 义 卡  τ≈12min ",
+      "created_at": "2026-12-02T00:56:58.138+08:00",
+      "updated_at": "2026-12-02T00:56:58.138+08:00"
+    },
+    {
+      "id": "d98fa764-c279-4d4f-b42b-ed0cbfad1bba",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务已指派 · 升温执行:27%→58-60°C(逐步+HITL)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "5f074538-397d-410d-aafa-31f4a1878c09",
+      "dedup_key": "team-task-event:5f074538-397d-410d-aafa-31f4a1878c09:child.assigned:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 升 温 执 行 :27%→58-60°C( 逐 步 +HITL)； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 已 指 派 (child.assigned)； 状 态 ：ASSIGNED； 执 行 者 ：0f044047； 进 度 ：0%； 结 论 ： 工 艺 工 程 师 持 ",
+      "created_at": "2026-12-02T00:55:52.863+08:00",
+      "updated_at": "2026-12-02T00:55:52.863+08:00"
+    },
+    {
+      "id": "f158e618-7ee1-47df-96fc-ed86a5e593d8",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "episodic-peer",
+      "title": "来自 e0254ea9-445f-4863-8265-c06b2e38cb22 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:a19790fa-81c0-42ff-956d-751446514698",
+      "scope_kind": "channel",
+      "preview": " 问 : 任 务 已  COMPLETED, 但 平 台 只 给  artifact  预 览 ( 截 断 在 “ 目 标 带  5…”), 我 拿 不 到 完 整 方 案 。 请 立 即 用  send_message_to_agent(to_agent_id=e0254ea9-445f-4863-8265-c06b2e38cb22)  把 方 案 全 文 直 接 发 回 ( 纯 文 本 ), ",
+      "created_at": "2026-12-02T00:55:20.258+08:00",
+      "updated_at": "2026-12-02T00:55:20.258+08:00"
+    },
+    {
+      "id": "cd59e992-cd67-45bd-bab5-ab94a8f4427f",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "kind": "episodic-peer",
+      "title": "来自 2030f6d8-f72e-4db1-8a98-21dd3aeca158 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:89cd672e-1d3c-4d58-9dde-b3a4bd319cce",
+      "scope_kind": "channel",
+      "preview": " 问 :【 调 优 方 案 · 首 包 可 直 接 转  recipe_propose】R9  罐 温  TT-101 → 58-60°C(ln-3e7bb633 / rc-c3b034ce /  批 次  rr-bc14ca98)   一 、 数 据 与 机 理 依 据 ( 时 间 窗  2026-12-02 00:44:30–00:47:45) - TT-101:   答 : 收 到 方 案 ",
+      "created_at": "2026-12-02T00:54:49.973+08:00",
+      "updated_at": "2026-12-02T00:54:49.974+08:00"
+    },
+    {
+      "id": "ac5d8cee-a1ff-474f-a79c-15d96c90cffd",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 阀位进度与下一包口径(00:52)",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:0f044047-d50a-42bf-a0fa-e1de9ce91e7d:r9-valve-step-state-2026-12-02",
+      "scope_kind": "channel",
+      "preview": " 截 至  2026-12-02 00:52:55: 夹 套 阀  dw-4c504371  已  24.5%→27%(00:50:03,SM- 冒 烟 步 (3),ACK 1/1, 批 次  rr-8af30,ap-f8e9c413),PLC  回 读  27%; 搅 拌  31.8Hz  未 动 。optimization.open  未 判 定 。 下 一 包 基 准 =27%, 满 步 上",
+      "created_at": "2026-12-02T00:54:46.049+08:00",
+      "updated_at": "2026-12-02T00:54:46.049+08:00"
+    },
+    {
+      "id": "06ba4aac-b8d5-45f1-8db1-131effea69c1",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "Harness 重建 · Harness 重建(omp)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "harness:2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "dedup_key": "harness-restart:874d5f0a-1b11-46c3-ad54-5340f83d80b5:2030f6d8-f72e-4db1-8a98-21dd3aeca158:2026-12-02T00:54:17.243+08:00",
+      "scope_kind": "channel",
+      "preview": " 任 务 ：Harness  重 建 (omp)； 事 件 ：Harness  重 建 (harness.restarted)； 状 态 ：WORKING； 执 行 者 ：2030f6d8； 结 论 ：Harness  会 话 / 进 程 已 重 建 , 原 因  PROCESS_EXIT。 队 列 与 任 务 状 态 不 变 , 后 续 回 合 在 新 会 话 中 继 续 。； 下 一 步 ： ",
+      "created_at": "2026-12-02T00:54:17.243+08:00",
+      "updated_at": "2026-12-02T00:54:17.244+08:00"
+    },
+    {
+      "id": "cce3c821-e7ee-4d2a-a448-dbc91b032dd9",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "episodic-task",
+      "title": "知识检索与升温调优方案",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "dedup_key": "task:72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "scope_kind": "channel",
+      "preview": "# R9  罐 温  TT-101  升 温 调 优 方 案 ( 知 识 调 优 工 程 师 )  产 线  ln-3e7bb633「R9- 恒 温 搅 拌 罐 站 」·  批 次  rr-bc14ca98 ·  配 方  rc-c3b034ce v1 ·  目 标 带  58.0-60.0°C  本 方 案 只 做 检 索 / 计 算 / 建 议 , 未 执 行 任 何 写 操 作 ( 不 含 ",
+      "created_at": "2026-12-02T00:53:28.517+08:00",
+      "updated_at": "2026-12-02T00:53:28.518+08:00"
+    },
+    {
+      "id": "b45e25de-f388-4d91-bd04-c0699a3e8cf3",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务完成 · 知识检索与升温调优方案",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "dedup_key": "team-task-event:72c8c662-3b9a-43ad-8b84-df7ba7832502:terminal",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 知 识 检 索 与 升 温 调 优 方 案 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 完 成 (child.completed)； 状 态 ：COMPLETED； 执 行 者 ：2030f6d8； 进 度 ：100%； 结 论 ：# R9  罐 温  TT-101  升 ",
+      "created_at": "2026-12-02T00:53:19.388+08:00",
+      "updated_at": "2026-12-02T00:53:19.388+08:00"
+    },
+    {
+      "id": "4c594ac3-0be7-4dac-b36f-df7ba679efc5",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "kind": "experience",
+      "title": "完成：知识检索与升温调优方案",
+      "importance": 0.8,
+      "status": "candidate",
+      "session_id": "",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "dedup_key": "exp:task:72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "scope_kind": "line",
+      "preview": "[anecdotal]  任 务 「 知 识 检 索 与 升 温 调 优 方 案 」 终 态  COMPLETED； 结 论 ：# R9  罐 温  TT-101  升 温 调 优 方 案 ( 知 识 调 优 工 程 师 )  产 线  ln-3e7bb633「R9- 恒 温 搅 拌 罐 站 」·  批 次  rr-bc14ca98 ·  配 方  rc-c3b034ce v1 ·  目 标 带 ",
+      "created_at": "2026-12-02T00:53:19.385+08:00",
+      "updated_at": "2026-12-02T00:53:19.385+08:00"
+    },
+    {
+      "id": "7583ffb8-969d-498c-a587-0f68dbe14407",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 罐温升温阶梯口径(5%/5min, 中性目标78%)",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:2030f6d8-f72e-4db1-8a98-21dd3aeca158:agent-save:b5f3fcf8",
+      "scope_kind": "channel",
+      "preview": " 产 线  ln-3e7bb633:  阀 稳 态 增 益  k≈0.2°C/% ( 语 义 卡  cw-9d713120), τ≈12min。 在 线 辨 识 : Tss_est=T+12·(5min 斜 率 ); 2026-12-02 00:44:30-00:47:45  斜 率 0.216±0.029°C/min → Tss(24.5%)=48.4±0.4( 系 统 ±1.5), 0% 截 ",
+      "created_at": "2026-12-02T00:52:18.791+08:00",
+      "updated_at": "2026-12-02T00:52:18.791+08:00"
+    },
+    {
+      "id": "ba8efbf3-c11e-453c-99a1-64284c3e03f7",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "kind": "episodic-peer",
+      "title": "来自 e0254ea9-445f-4863-8265-c06b2e38cb22 的消息",
+      "importance": 0.4,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "peer:6c354ce6-c0e4-44fa-af7a-483c6cc5cf63",
+      "scope_kind": "channel",
+      "preview": " 问 : 预 检 任 务 已  COMPLETED, 但 平 台 只 回 传 了  artifact  预 览 ( 截 断 在 “ 绑 定 模 式 =manual → propose/trial/update/”), 我 拿 不 到 完 整 节 点 表 与 限 幅 。 请 立 即 用  send_message_to_agent(to_agent_id=e0254ea9-445f-4863-8  ",
+      "created_at": "2026-12-02T00:50:13.736+08:00",
+      "updated_at": "2026-12-02T00:50:13.737+08:00"
+    },
+    {
+      "id": "7f47ee69-630e-4c90-b7f8-15e8888b2362",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "Harness 重建 · Harness 重建(omp)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "harness:0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "dedup_key": "harness-restart:874d5f0a-1b11-46c3-ad54-5340f83d80b5:0f044047-d50a-42bf-a0fa-e1de9ce91e7d:2026-12-02T00:49:38.801+08:00",
+      "scope_kind": "channel",
+      "preview": " 任 务 ：Harness  重 建 (omp)； 事 件 ：Harness  重 建 (harness.restarted)； 状 态 ：WORKING； 执 行 者 ：0f044047； 结 论 ：Harness  会 话 / 进 程 已 重 建 , 原 因  PROCESS_EXIT。 队 列 与 任 务 状 态 不 变 , 后 续 回 合 在 新 会 话 中 继 续 。； 下 一 步 ： ",
+      "created_at": "2026-12-02T00:49:38.803+08:00",
+      "updated_at": "2026-12-02T00:49:38.803+08:00"
+    },
+    {
+      "id": "c9c95426-8c25-4966-93eb-4d7d3bee0b73",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "kind": "episodic-task",
+      "title": "执行前预检:节点授权与写入门",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "dedup_key": "task:2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "scope_kind": "channel",
+      "preview": "A.  授 权 轨 道 结 论  -  配 方 绑 定 :rc-c3b034ce「R9  保 温 基 线 配 方 」v1, 状 态 = 执 行 中 ( 批 次  rr-bc14ca98), 绑 定 模 式 =manual → propose/trial/update/apply/rollback  均 可 用 , 但 每 个 写 入 动 作 挂 起 等 人 工  HITL  批 准 (reason",
+      "created_at": "2026-12-02T00:48:57.495+08:00",
+      "updated_at": "2026-12-02T00:48:57.495+08:00"
+    },
+    {
+      "id": "2986fbde-9f77-469a-a4e9-17723dbb7654",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务完成 · 执行前预检:节点授权与写入门",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "dedup_key": "team-task-event:2e02b586-896b-4db9-af0d-4bfc8eb161cc:terminal",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 执 行 前 预 检 : 节 点 授 权 与 写 入 门 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 完 成 (child.completed)； 状 态 ：COMPLETED； 执 行 者 ：0f044047； 进 度 ：100%； 结 论 ：A.  授 权 轨 道 结 论",
+      "created_at": "2026-12-02T00:48:33.539+08:00",
+      "updated_at": "2026-12-02T00:48:33.539+08:00"
+    },
+    {
+      "id": "0d23ced1-679b-4daa-9d5e-47a9a8a4ab09",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "kind": "experience",
+      "title": "完成：执行前预检:节点授权与写入门",
+      "importance": 0.8,
+      "status": "candidate",
+      "session_id": "",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "dedup_key": "exp:task:2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "scope_kind": "line",
+      "preview": "[anecdotal]  任 务 「 执 行 前 预 检 : 节 点 授 权 与 写 入 门 」 终 态  COMPLETED； 结 论 ：A.  授 权 轨 道 结 论  -  配 方 绑 定 :rc-c3b034ce「R9  保 温 基 线 配 方 」v1, 状 态 = 执 行 中 ( 批 次  rr-bc14ca98), 绑 定 模 式 =manual → propose/trial/upd",
+      "created_at": "2026-12-02T00:48:33.537+08:00",
+      "updated_at": "2026-12-02T00:48:33.537+08:00"
+    },
+    {
+      "id": "0332e6c8-a874-41a6-bc80-c136c8cfae0f",
+      "agent_id": "__team__",
+      "kind": "semantic",
+      "title": "R9 升温预检结论(授权/限幅/写入门)",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "agent:0f044047-d50a-42bf-a0fa-e1de9ce91e7d:r9-precheck-auth-limits-2026-12-02",
+      "scope_kind": "channel",
+      "preview": "R9  线  ln-3e7bb633: 夹 套 阀  dw-4c504371( 键  cw-9d713120,0-100%, 单 步 ≤5%,SP 24.5%)、 搅 拌  dw-fa46c464( 键  cw-9b1a5b66,0-50Hz, 单 步 ≤2Hz,SP 31.8Hz); 均 为  manual  配 方 绑 定 (rc-c3b034ce v1  执 行 中 ), 无 直 接 数 控",
+      "created_at": "2026-12-02T00:48:22.640+08:00",
+      "updated_at": "2026-12-02T00:48:22.640+08:00"
+    },
+    {
+      "id": "b86cec66-6f9d-42f0-92ac-c496a744aac8",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务开始执行 · 执行前预检:节点授权与写入门",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "dedup_key": "team-task-event:2e02b586-896b-4db9-af0d-4bfc8eb161cc:child.started:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 执 行 前 预 检 : 节 点 授 权 与 写 入 门 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 开 始 执 行 (child.started)； 状 态 ：WORKING； 执 行 者 ：0f044047； 进 度 ：0%； 结 论 ： 工 艺 工 程 师 持 有 数 ",
+      "created_at": "2026-12-02T00:47:11.722+08:00",
+      "updated_at": "2026-12-02T00:47:11.722+08:00"
+    },
+    {
+      "id": "f4ff6c6b-0ea0-4f5b-8299-e0ec600856f0",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务已指派 · 执行前预检:节点授权与写入门",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "dedup_key": "team-task-event:2e02b586-896b-4db9-af0d-4bfc8eb161cc:child.assigned:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 执 行 前 预 检 : 节 点 授 权 与 写 入 门 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 已 指 派 (child.assigned)； 状 态 ：ASSIGNED； 执 行 者 ：0f044047； 进 度 ：0%； 结 论 ： 工 艺 工 程 师 持 有 数 ",
+      "created_at": "2026-12-02T00:47:11.714+08:00",
+      "updated_at": "2026-12-02T00:47:11.715+08:00"
+    },
+    {
+      "id": "ed4a494c-175f-4f98-8035-a7d0688fa023",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务开始执行 · 基线取证与升温响应监测",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "dedup_key": "team-task-event:33cf346f-cc84-417f-af16-0a146e482fa3:child.started:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 基 线 取 证 与 升 温 响 应 监 测 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 开 始 执 行 (child.started)； 状 态 ：WORKING； 执 行 者 ：f1460a19； 进 度 ：0%； 结 论 ： 数 据 分 析 师 专 长 : 持 续 读 ",
+      "created_at": "2026-12-02T00:46:55.884+08:00",
+      "updated_at": "2026-12-02T00:46:55.885+08:00"
+    },
+    {
+      "id": "b3961c8f-2023-4d08-8cc0-7641f754911e",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务开始执行 · 知识检索与升温调优方案",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "dedup_key": "team-task-event:72c8c662-3b9a-43ad-8b84-df7ba7832502:child.started:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 知 识 检 索 与 升 温 调 优 方 案 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 开 始 执 行 (child.started)； 状 态 ：WORKING； 执 行 者 ：2030f6d8； 进 度 ：0%； 结 论 ： 知 识 调 优 工 程 师 专 长 : 知 ",
+      "created_at": "2026-12-02T00:46:55.881+08:00",
+      "updated_at": "2026-12-02T00:46:55.882+08:00"
+    },
+    {
+      "id": "13b67a9b-c10b-4264-9ce6-380f6296c7e1",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务已指派 · 基线取证与升温响应监测",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "dedup_key": "team-task-event:33cf346f-cc84-417f-af16-0a146e482fa3:child.assigned:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 基 线 取 证 与 升 温 响 应 监 测 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 已 指 派 (child.assigned)； 状 态 ：ASSIGNED； 执 行 者 ：f1460a19； 进 度 ：0%； 结 论 ： 数 据 分 析 师 专 长 : 持 续 读 ",
+      "created_at": "2026-12-02T00:46:55.872+08:00",
+      "updated_at": "2026-12-02T00:46:55.872+08:00"
+    },
+    {
+      "id": "7786c97e-375d-44be-812b-5c3a3c449227",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务已指派 · 知识检索与升温调优方案",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "dedup_key": "team-task-event:72c8c662-3b9a-43ad-8b84-df7ba7832502:child.assigned:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 知 识 检 索 与 升 温 调 优 方 案 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 子 任 务 ； 事 件 ： 子 任 务 已 指 派 (child.assigned)； 状 态 ：ASSIGNED； 执 行 者 ：2030f6d8； 进 度 ：0%； 结 论 ： 知 识 调 优 工 程 师 专 长 : 知 ",
+      "created_at": "2026-12-02T00:46:55.863+08:00",
+      "updated_at": "2026-12-02T00:46:55.863+08:00"
+    },
+    {
+      "id": "7b3188d8-c8f3-4c44-834e-1c5e118d7c09",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "子任务完成 · 把罐温调进 58.0-60.0°C 目标带",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "dedup_key": "team-task-event:d2be3460-b39d-458f-8cfe-c3abd4725bbc:child.completed:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 根 任 务 ； 事 件 ： 子 任 务 完 成 (child.completed)； 状 态 ：WAITING； 执 行 者 ：e0254ea9； 进 度 ：0%； 时 间 ：2026-12-02T00:46:",
+      "created_at": "2026-12-02T00:46:55.861+08:00",
+      "updated_at": "2026-12-02T00:46:55.861+08:00"
+    },
+    {
+      "id": "6ec3e12b-83ca-4093-9069-47705c7f8cb4",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "根任务激活执行 · 把罐温调进 58.0-60.0°C 目标带",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "dedup_key": "team-task-event:d2be3460-b39d-458f-8cfe-c3abd4725bbc:root.activated:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 根 任 务 ； 事 件 ： 根 任 务 激 活 执 行 (root.activated)； 状 态 ：WORKING； 执 行 者 ：e0254ea9； 进 度 ：0%； 下 一 步 ：Lead  派 发 / ",
+      "created_at": "2026-12-02T00:46:55.847+08:00",
+      "updated_at": "2026-12-02T00:46:55.847+08:00"
+    },
+    {
+      "id": "34e8be68-49de-4563-a652-2ae3f2f384af",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "监督 watchdog · 把罐温调进 58.0-60.0°C 目标带",
+      "importance": 0.55,
+      "status": "active",
+      "session_id": "",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "dedup_key": "supervise-watchdog:874d5f0a-1b11-46c3-ad54-5340f83d80b5:e0254ea9-445f-4863-8265-c06b2e38cb22:8930227b-3a6e-4f16-bb7f-d68a0c554fde:1",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 根 任 务 ； 事 件 ： 监 督  watchdog(supervise.watchdog)； 状 态 ：SUBMITTED； 执 行 者 ：e0254ea9； 结 论 ：Lead  监 督 回 合 超 过 ",
+      "created_at": "2026-12-02T00:45:14.048+08:00",
+      "updated_at": "2026-12-02T00:45:14.048+08:00"
+    },
+    {
+      "id": "24b91d2a-5a24-4afd-b5a1-e925278270fc",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "根任务创建 · 把罐温调进 58.0-60.0°C 目标带",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "dedup_key": "team-task-event:d2be3460-b39d-458f-8cfe-c3abd4725bbc:root.created:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 ； 根 任 务 ： 把 罐 温 调 进  58.0-60.0°C  目 标 带 (d2be3460)； 层 级 ： 根 任 务 ； 事 件 ： 根 任 务 创 建 (root.created)； 状 态 ：SUBMITTED； 执 行 者 ：e0254ea9； 进 度 ：0%； 下 一 步 ： 等 待  Lead  规 划 ",
+      "created_at": "2026-12-02T00:43:44.018+08:00",
+      "updated_at": "2026-12-02T00:43:44.020+08:00"
+    }
+  ],
+  "injections": [
+    {
+      "id": "inj-fb1b73d9-3b2",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "task_id": "0d9b4ffe-c615-4f59-93af-26c2a0cd0601",
+      "refs_json": "[{\"id\":\"3ebd65a0-2c78-4915-b7d3-f7f64d8b567b\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"meg-d8d05b93-840\",\"kind\":\"graph-edge\",\"scopeKind\":\"line\",\"scopeKey\":\"ln-3e7bb633\",\"source\":\"graph\"},{\"id\":\"935fe08a-2b90-41d0-8763-4964ceb0b013\",\"kind\":\"episodic-task\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:05:26.391+08:00"
+    },
+    {
+      "id": "inj-8d126958-d07",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"e77fb048-3855-4c0c-9cde-53f71efaee2e\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"1ad7a880-327b-45a5-9211-9ecc416cfb1c\",\"kind\":\"episodic-peer\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:02:32.063+08:00"
+    },
+    {
+      "id": "inj-2cc686c0-80b",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"3ebd65a0-2c78-4915-b7d3-f7f64d8b567b\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"070b3fa0-9ca3-43a7-839a-3caf26d56956\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:02:17.076+08:00"
+    },
+    {
+      "id": "inj-0b64723c-f07",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"e77fb048-3855-4c0c-9cde-53f71efaee2e\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"7583ffb8-969d-498c-a587-0f68dbe14407\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:02:04.367+08:00"
+    },
+    {
+      "id": "inj-8fba9c08-5d3",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"3ebd65a0-2c78-4915-b7d3-f7f64d8b567b\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"935fe08a-2b90-41d0-8763-4964ceb0b013\",\"kind\":\"episodic-task\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:01:02.482+08:00"
+    },
+    {
+      "id": "inj-3bc4ded4-5bf",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"4c594ac3-0be7-4dac-b36f-df7ba679efc5\",\"kind\":\"experience\",\"source\":\"search\",\"scopeKind\":\"line\",\"scopeKey\":\"ln-3e7bb633\"},{\"id\":\"cbd25e77-09bd-42c3-9dc8-91e9d6a77bc6\",\"kind\":\"semantic\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"070b3fa0-9ca3-43a7-839a-3caf26d56956\",\"kind\":\"semantic\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"7583ffb8-969d-498c-a587-0f68dbe14407\",\"kind\":\"semantic\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"04806896-deb6-4a79-bc51-5750066eb1e3\",\"kind\":\"semantic\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:00:32.917+08:00"
+    },
+    {
+      "id": "inj-a4ba7691-33b",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"e77fb048-3855-4c0c-9cde-53f71efaee2e\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T01:00:14.630+08:00"
+    },
+    {
+      "id": "inj-a0848f78-b04",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"3ebd65a0-2c78-4915-b7d3-f7f64d8b567b\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"935fe08a-2b90-41d0-8763-4964ceb0b013\",\"kind\":\"episodic-task\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:59:05.495+08:00"
+    },
+    {
+      "id": "inj-dd3c64b9-7aa",
+      "agent_id": "e0254ea9-445f-4863-8265-c06b2e38cb22",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "refs_json": "[{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"070b3fa0-9ca3-43a7-839a-3caf26d56956\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:58:44.204+08:00"
+    },
+    {
+      "id": "inj-098e1991-630",
+      "agent_id": "e0254ea9-445f-4863-8265-c06b2e38cb22",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "refs_json": "[{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"0332e6c8-a874-41a6-bc80-c136c8cfae0f\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:58:44.180+08:00"
+    },
+    {
+      "id": "inj-20b90514-4e5",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "task_id": "5f074538-397d-410d-aafa-31f4a1878c09",
+      "refs_json": "[{\"id\":\"046736b5-aa47-4445-8a6a-877bd28d128a\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"c9c95426-8c25-4966-93eb-4d7d3bee0b73\",\"kind\":\"episodic-task\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:57:01.951+08:00"
+    },
+    {
+      "id": "inj-fc106b22-672",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"e77fb048-3855-4c0c-9cde-53f71efaee2e\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"0332e6c8-a874-41a6-bc80-c136c8cfae0f\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:55:20.274+08:00"
+    },
+    {
+      "id": "inj-14395277-1ba",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"046736b5-aa47-4445-8a6a-877bd28d128a\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:54:50.037+08:00"
+    },
+    {
+      "id": "inj-3d8ccc0a-5de",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"e77fb048-3855-4c0c-9cde-53f71efaee2e\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"0332e6c8-a874-41a6-bc80-c136c8cfae0f\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:54:17.257+08:00"
+    },
+    {
+      "id": "inj-afc1dfd4-1b5",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"046736b5-aa47-4445-8a6a-877bd28d128a\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"0332e6c8-a874-41a6-bc80-c136c8cfae0f\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:52:36.239+08:00"
+    },
+    {
+      "id": "inj-9bef1f6b-8bf",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "task_id": "",
+      "refs_json": "[{\"id\":\"046736b5-aa47-4445-8a6a-877bd28d128a\",\"kind\":\"brief\",\"source\":\"brief\"},{\"id\":\"3b73bfa5-ba55-4ce1-890c-1ab3e0abc8b3\",\"kind\":\"curated\",\"source\":\"curated\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"0332e6c8-a874-41a6-bc80-c136c8cfae0f\",\"kind\":\"semantic\",\"source\":\"primer\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:49:38.811+08:00"
+    },
+    {
+      "id": "inj-8ad0220d-3d6",
+      "agent_id": "0f044047-d50a-42bf-a0fa-e1de9ce91e7d",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "refs_json": "[{\"id\":\"f4ff6c6b-0ea0-4f5b-8299-e0ec600856f0\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"b86cec66-6f9d-42f0-92ac-c496a744aac8\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"7786c97e-375d-44be-812b-5c3a3c449227\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"34e8be68-49de-4563-a652-2ae3f2f384af\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"24b91d2a-5a24-4afd-b5a1-e925278270fc\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"b3961c8f-2023-4d08-8cc0-7641f754911e\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"7b3188d8-c8f3-4c44-834e-1c5e118d7c09\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"13b67a9b-c10b-4264-9ce6-380f6296c7e1\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:47:18.420+08:00"
+    },
+    {
+      "id": "inj-6dd26d41-48f",
+      "agent_id": "2030f6d8-f72e-4db1-8a98-21dd3aeca158",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "refs_json": "[{\"id\":\"7786c97e-375d-44be-812b-5c3a3c449227\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"7b3188d8-c8f3-4c44-834e-1c5e118d7c09\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"13b67a9b-c10b-4264-9ce6-380f6296c7e1\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"34e8be68-49de-4563-a652-2ae3f2f384af\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"24b91d2a-5a24-4afd-b5a1-e925278270fc\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:47:17.035+08:00"
+    },
+    {
+      "id": "inj-05426227-16c",
+      "agent_id": "f1460a19-bfff-4b9f-bf31-22206c1dcf35",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "refs_json": "[{\"id\":\"13b67a9b-c10b-4264-9ce6-380f6296c7e1\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"ed4a494c-175f-4f98-8035-a7d0688fa023\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"b3961c8f-2023-4d08-8cc0-7641f754911e\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"7786c97e-375d-44be-812b-5c3a3c449227\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"},{\"id\":\"34e8be68-49de-4563-a652-2ae3f2f384af\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:46:58.644+08:00"
+    },
+    {
+      "id": "inj-90858ddc-410",
+      "agent_id": "e0254ea9-445f-4863-8265-c06b2e38cb22",
+      "task_id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "refs_json": "[{\"id\":\"24b91d2a-5a24-4afd-b5a1-e925278270fc\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T00:44:03.864+08:00"
+    }
+  ],
+  "curationRuns": [
+    {
+      "id": "cur-a74ae7b6-022",
+      "status": "ok",
+      "source_count": 39,
+      "error": "",
+      "started_at": "2026-12-02T01:03:37.408+08:00",
+      "finished_at": "2026-12-02T01:03:37.430+08:00"
+    },
+    {
+      "id": "cur-6598cb0f-8a4",
+      "status": "ok",
+      "source_count": 13,
+      "error": "",
+      "started_at": "2026-12-02T00:49:18.562+08:00",
+      "finished_at": "2026-12-02T00:49:18.579+08:00"
+    }
+  ],
+  "graphEntities": {
+    "c": 78
+  },
+  "graphEdges": {
+    "c": 210
+  },
+  "experiences": [
+    {
+      "id": "907ed561-074d-468b-a92d-200b8bef3220",
+      "title": "完成：基线取证与升温响应监测",
+      "status": "candidate",
+      "outcome": "positive",
+      "scope_kind": "line",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "dedup_key": "exp:task:33cf346f-cc84-417f-af16-0a146e482fa3",
+      "preview": "[anecdotal]  任 务 「 基 线 取 证 与 升 温 响 应 监 测 」 终 态  COMPLETED； 结 论 ：#  基 线 取 证 与 升 温 响 应 监 测  ·  数 据 分 析 报 告   产 线  R9- 恒 温 搅 拌 罐 站  ln-3e7bb633 |  批 次  rr-bc14ca98"
+    },
+    {
+      "id": "4c594ac3-0be7-4dac-b36f-df7ba679efc5",
+      "title": "完成：知识检索与升温调优方案",
+      "status": "candidate",
+      "outcome": "positive",
+      "scope_kind": "line",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "dedup_key": "exp:task:72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "preview": "[anecdotal]  任 务 「 知 识 检 索 与 升 温 调 优 方 案 」 终 态  COMPLETED； 结 论 ：# R9  罐 温  TT-101  升 温 调 优 方 案 ( 知 识 调 优 工 程 师 )  产 线  ln-3e7bb633「R9- 恒 温 搅 拌 罐 站 」·  批 次  rr-b"
+    },
+    {
+      "id": "0d23ced1-679b-4daa-9d5e-47a9a8a4ab09",
+      "title": "完成：执行前预检:节点授权与写入门",
+      "status": "candidate",
+      "outcome": "positive",
+      "scope_kind": "line",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "dedup_key": "exp:task:2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "preview": "[anecdotal]  任 务 「 执 行 前 预 检 : 节 点 授 权 与 写 入 门 」 终 态  COMPLETED； 结 论 ：A.  授 权 轨 道 结 论  -  配 方 绑 定 :rc-c3b034ce「R9  保 温 基 线 配 方 」v1, 状 态 = 执 行 中 ( 批 次  rr-bc14ca"
+    }
+  ],
+  "interventions": [
+    {
+      "error": "no such column: ack"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "d2be3460-b39d-458f-8cfe-c3abd4725bbc",
+      "title": "把罐温调进 58.0-60.0°C 目标带",
+      "state": "WAITING",
+      "progress": 30,
+      "created_at": "2026-12-02T00:43:44.014+08:00",
+      "updated_at": "2026-12-02T01:08:18.850+08:00"
+    },
+    {
+      "id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "title": "知识检索与升温调优方案",
+      "state": "COMPLETED",
+      "progress": 100,
+      "created_at": "2026-12-02T00:46:55.850+08:00",
+      "updated_at": "2026-12-02T00:53:19.373+08:00"
+    },
+    {
+      "id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "title": "基线取证与升温响应监测",
+      "state": "COMPLETED",
+      "progress": 100,
+      "created_at": "2026-12-02T00:46:55.871+08:00",
+      "updated_at": "2026-12-02T00:58:57.119+08:00"
+    },
+    {
+      "id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "title": "执行前预检:节点授权与写入门",
+      "state": "COMPLETED",
+      "progress": 100,
+      "created_at": "2026-12-02T00:47:11.713+08:00",
+      "updated_at": "2026-12-02T00:48:33.534+08:00"
+    },
+    {
+      "id": "5f074538-397d-410d-aafa-31f4a1878c09",
+      "title": "升温执行:27%→58-60°C(逐步+HITL)",
+      "state": "WORKING",
+      "progress": 15,
+      "created_at": "2026-12-02T00:55:52.862+08:00",
+      "updated_at": "2026-12-02T01:08:13.287+08:00"
+    },
+    {
+      "id": "0d9b4ffe-c615-4f59-93af-26c2a0cd0601",
+      "title": "升温期数据监测(5min节拍)",
+      "state": "WORKING",
+      "progress": 0,
+      "created_at": "2026-12-02T01:00:58.211+08:00",
+      "updated_at": "2026-12-02T01:08:55.757+08:00"
+    }
+  ],
+  "attributions": [
+    {
+      "memory_id": "34e8be68-49de-4563-a652-2ae3f2f384af",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:58:57.122+08:00"
+    },
+    {
+      "memory_id": "7786c97e-375d-44be-812b-5c3a3c449227",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:58:57.122+08:00"
+    },
+    {
+      "memory_id": "13b67a9b-c10b-4264-9ce6-380f6296c7e1",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:58:57.122+08:00"
+    },
+    {
+      "memory_id": "b3961c8f-2023-4d08-8cc0-7641f754911e",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:58:57.122+08:00"
+    },
+    {
+      "memory_id": "ed4a494c-175f-4f98-8035-a7d0688fa023",
+      "task_id": "33cf346f-cc84-417f-af16-0a146e482fa3",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:58:57.122+08:00"
+    },
+    {
+      "memory_id": "24b91d2a-5a24-4afd-b5a1-e925278270fc",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:53:19.374+08:00"
+    },
+    {
+      "memory_id": "34e8be68-49de-4563-a652-2ae3f2f384af",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:53:19.374+08:00"
+    },
+    {
+      "memory_id": "7b3188d8-c8f3-4c44-834e-1c5e118d7c09",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:53:19.374+08:00"
+    },
+    {
+      "memory_id": "7786c97e-375d-44be-812b-5c3a3c449227",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:53:19.374+08:00"
+    },
+    {
+      "memory_id": "13b67a9b-c10b-4264-9ce6-380f6296c7e1",
+      "task_id": "72c8c662-3b9a-43ad-8b84-df7ba7832502",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:53:19.374+08:00"
+    },
+    {
+      "memory_id": "24b91d2a-5a24-4afd-b5a1-e925278270fc",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "34e8be68-49de-4563-a652-2ae3f2f384af",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "7b3188d8-c8f3-4c44-834e-1c5e118d7c09",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "7786c97e-375d-44be-812b-5c3a3c449227",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "13b67a9b-c10b-4264-9ce6-380f6296c7e1",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "b3961c8f-2023-4d08-8cc0-7641f754911e",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "f4ff6c6b-0ea0-4f5b-8299-e0ec600856f0",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    },
+    {
+      "memory_id": "b86cec66-6f9d-42f0-92ac-c496a744aac8",
+      "task_id": "2e02b586-896b-4db9-af0d-4bfc8eb161cc",
+      "outcome": "success",
+      "created_at": "2026-12-02T00:48:33.535+08:00"
+    }
+  ]
+}
