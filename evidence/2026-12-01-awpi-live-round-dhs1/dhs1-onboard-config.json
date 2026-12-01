@@ -1,0 +1,730 @@
+{
+ "line": {
+  "name": "DHS-1 城市热网换热站",
+  "description": "DHS-1 换热机组(模拟孪生,标准连接协议见 dhs1-scenario.md)",
+  "simulated": true
+ },
+ "nodes": [
+  {
+   "kind": "dcw",
+   "name": "阀开度SP",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40001,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "cw-fef1f724",
+   "unit": "%",
+   "min": 0,
+   "max": 100,
+   "decimals": 1,
+   "stepLimit": 5,
+   "holdIntervalMs": 120000,
+   "description": "DHS-1 阀开度SP(SP,可写)"
+  },
+  {
+   "kind": "daq",
+   "name": "阀开度反馈",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40003,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-f52fe9b3",
+   "unit": "%",
+   "min": 0,
+   "max": 100,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 阀开度反馈(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "阀位转矩报警",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40005,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-6d1c17ae",
+   "unit": "-",
+   "min": 0,
+   "max": 1,
+   "decimals": 0,
+   "intervalMs": 2000,
+   "description": "DHS-1 阀位转矩报警(PV,只读)"
+  },
+  {
+   "kind": "dcw",
+   "name": "泵频率SP",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40007,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "cw-b03411d0",
+   "unit": "Hz",
+   "min": 20,
+   "max": 50,
+   "decimals": 1,
+   "stepLimit": 2,
+   "holdIntervalMs": 120000,
+   "description": "DHS-1 泵频率SP(SP,可写)"
+  },
+  {
+   "kind": "daq",
+   "name": "泵频率反馈",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40009,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-bf6eff02",
+   "unit": "Hz",
+   "min": 20,
+   "max": 50,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 泵频率反馈(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "电机电流",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40011,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-e36916cc",
+   "unit": "A",
+   "min": 0,
+   "max": 120,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 电机电流(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "泵运行状态",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40013,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-6d1c17ae",
+   "unit": "-",
+   "min": 0,
+   "max": 1,
+   "decimals": 0,
+   "intervalMs": 2000,
+   "description": "DHS-1 泵运行状态(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "一次网供水温度",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40015,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-5de624d4",
+   "unit": "°C",
+   "min": 80,
+   "max": 125,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 一次网供水温度(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "一次网回水温度",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40017,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-5de624d4",
+   "unit": "°C",
+   "min": 40,
+   "max": 80,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 一次网回水温度(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "二次网供水温度",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40019,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-5de624d4",
+   "unit": "°C",
+   "min": 35,
+   "max": 75,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 二次网供水温度(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "二次网回水温度",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40021,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-5de624d4",
+   "unit": "°C",
+   "min": 30,
+   "max": 60,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 二次网回水温度(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "一次网流量",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40023,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-4232f0ea",
+   "unit": "t/h",
+   "min": 0,
+   "max": 200,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 一次网流量(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "换热功率",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40025,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-cb7dd315",
+   "unit": "kW",
+   "min": 0,
+   "max": 6000,
+   "decimals": 0,
+   "intervalMs": 2000,
+   "description": "DHS-1 换热功率(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "系统压力",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40027,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-45ea7012",
+   "unit": "MPa",
+   "min": 0.3,
+   "max": 0.6,
+   "decimals": 2,
+   "intervalMs": 2000,
+   "description": "DHS-1 系统压力(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "定压罐液位",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40029,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-f52fe9b3",
+   "unit": "%",
+   "min": 0,
+   "max": 100,
+   "decimals": 1,
+   "intervalMs": 2000,
+   "description": "DHS-1 定压罐液位(PV,只读)"
+  },
+  {
+   "kind": "daq",
+   "name": "补水泵运行",
+   "driver": "modbus-tcp",
+   "driverConfig": {
+    "host": "127.0.0.1",
+    "port": 4140,
+    "unitId": 10,
+    "register": 40031,
+    "registerType": "holding",
+    "dataType": "float32",
+    "byteOrder": "big"
+   },
+   "templateRef": "daq-ct-6d1c17ae",
+   "unit": "-",
+   "min": 0,
+   "max": 1,
+   "decimals": 0,
+   "intervalMs": 2000,
+   "description": "DHS-1 补水泵运行(PV,只读)"
+  }
+ ],
+ "recipe": {
+  "name": "DHS-1 供热基线配方",
+  "params": [
+   {
+    "node": "阀开度SP",
+    "value": 45
+   },
+   {
+    "node": "泵频率SP",
+    "value": 35
+   }
+  ],
+  "opIntervalMs": 60000
+ },
+ "startLine": true,
+ "connectivity": {
+  "tests": [
+   {
+    "label": "阀开度SP(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40001,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "阀开度反馈(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40003,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "阀位转矩报警(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40005,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "泵频率SP(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40007,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "泵频率反馈(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40009,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "电机电流(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40011,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "泵运行状态(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40013,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "一次网供水温度(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40015,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "一次网回水温度(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40017,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "二次网供水温度(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40019,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "二次网回水温度(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40021,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "一次网流量(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40023,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "换热功率(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40025,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "系统压力(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40027,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "定压罐液位(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40029,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   },
+   {
+    "label": "补水泵运行(modbus-tcp)",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+     "host": "127.0.0.1",
+     "port": 4140,
+     "unitId": 10,
+     "register": 40031,
+     "registerType": "holding",
+     "dataType": "float32",
+     "byteOrder": "big"
+    }
+   }
+  ]
+ },
+ "channel": {
+  "scenario": "optimize",
+  "name": "DHS-1 供热闭环优化频道",
+  "plugins": {
+   "idd-closedloop-bridge": true,
+   "rag-bridge": true
+  },
+  "bindings": [
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:阀开度反馈",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:阀位转矩报警",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:泵频率反馈",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:电机电流",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:泵运行状态",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:一次网供水温度",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:一次网回水温度",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:二次网供水温度",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:二次网回水温度",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:一次网流量",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:换热功率",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:系统压力",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:定压罐液位",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:0",
+    "kind": "daq",
+    "nodeId": "$DAQ:补水泵运行",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "recipe",
+    "nodeId": "$RECIPE",
+    "mode": "manual"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "daq",
+    "nodeId": "$DAQ:二次网供水温度",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "daq",
+    "nodeId": "$DAQ:二次网回水温度",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "daq",
+    "nodeId": "$DAQ:阀开度反馈",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "daq",
+    "nodeId": "$DAQ:泵频率反馈",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "daq",
+    "nodeId": "$DAQ:电机电流",
+    "mode": "auto"
+   },
+   {
+    "agentRole": "worker:2",
+    "kind": "daq",
+    "nodeId": "$DAQ:换热功率",
+    "mode": "auto"
+   }
+  ],
+  "scene": {
+   "工况": "DHS-1 城市热网换热站:一次网(≈108°C)经板换 HX-201 加热二次网;二次网供水温度由一次网电动调节阀开度(正向)与二次网循环泵频率(负向)联合决定。",
+   "被控变量": "二次网供水温度(daq 节点,°C)",
+   "调节手段": "阀开度SP(dcw,0-100%,单步≤5)与泵频率SP(dcw,20-50Hz,单步≤2)",
+   "控制目标": "二次网供水温度从初值≈52°C 调节至 58°C 目标带并稳定保持",
+   "达标判据": "连续 3 个评估窗(每窗≥3 个样本、窗间隔≥30s)均值全部落在 57.5-58.5°C",
+   "运行约束": "阀开度SP≤85%;泵频率SP∈[25,45]Hz;单步写入≤stepLimit;每步调整后等待≥90s 再评估;越限立即回退并报告",
+   "治理要求": "所有 SP 写入走配方治理(manual 档,HITL 审批 + 回读证实);观察量只读;配方下发频控 60s(审批时刻起算)"
+  },
+  "seedTask": {
+   "title": "DHS-1 供热调优:二次网供水温度 52→58°C 治理达标作业",
+   "description": "作业目标:把 DHS-1 换热站的二次网供水温度(读 daq「二次网供水温度」)从当前≈52°C 提升至 58°C 目标带并稳定保持。\n达标判据:连续 3 个评估窗(每窗≥3 个样本、窗间隔≥30s)均值全部落在 57.5-58.5°C。\n调节手段:工艺工程师经配方治理链写「阀开度SP」(0-100%,单步≤5)与「泵频率SP」(20-50Hz,单步≤2);物理因果:阀开度 +0.36°C/%、泵频率 −0.28°C/Hz(τ≈22s)。\n运行约束:阀开度SP≤85%(防饱和);泵频率SP∈[25,45]Hz;每步调整后等待≥90s(热惯性)再读数评估;任何越限立即回退并在频道说明。\n治理要求:写入一律走配方 manual 档 → HITL 审批卡 → 人工批准 → 回读证实;观察量只读;频控 60s。\n作业流程建议:先 daq 读基线(所有 PV)→ 建模估算所需步数(如阀开度 45→62)→ 逐步 propose 并等审批与回读 → 每 90s 评估窗核达标 → 全程在频道记录每步读数。",
+   "budget_minutes": 90
+  }
+ },
+ "verify": {
+  "plugins": [
+   "idd-closedloop-bridge",
+   "rag-bridge"
+  ]
+ }
+}

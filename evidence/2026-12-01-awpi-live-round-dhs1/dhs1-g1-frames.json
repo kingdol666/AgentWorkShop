@@ -1,0 +1,126 @@
+{
+ "channelId": "ba9b53f8-128e-45c3-b978-1f6267af956c",
+ "memberId": "2c6103c3-8a86-4c7c-9042-ae7d20db5c14",
+ "frames": [
+  {
+   "seq": 1,
+   "kind": "chat.settings",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"chat.settings\",\"seq\":1,\"at\":\"2026-12-01T01:43:50.607+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"payload\":{\"id\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\""
+  },
+  {
+   "seq": 2,
+   "kind": "agent.member",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"agent.member\",\"seq\":2,\"at\":\"2026-12-01T01:43:50.623+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 3,
+   "kind": "chat.message",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"chat.message\",\"seq\":3,\"at\":\"2026-12-01T01:43:50.646+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"payload\":{\"id\":\"cc376ecb-e4ea-4b46-a82b-008b4532ba3a\","
+  },
+  {
+   "seq": 4,
+   "kind": "a2a.message",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"a2a.message\",\"seq\":4,\"at\":\"2026-12-01T01:43:50.650+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"payload\":{\"messageId\":\"9f8bf33e-72fc-4b56-8bc1-c647fb97"
+  },
+  {
+   "seq": 5,
+   "kind": "chat.delivery.status",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"chat.delivery.status\",\"seq\":5,\"at\":\"2026-12-01T01:43:50.659+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"payload\":{\"deliveryId\":\"138207a0-dec5-484b-a2e"
+  },
+  {
+   "seq": 6,
+   "kind": "agent.status",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"agent.status\",\"seq\":6,\"at\":\"2026-12-01T01:43:50.664+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 7,
+   "kind": "agent.status.message",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"agent.status.message\",\"seq\":7,\"at\":\"2026-12-01T01:43:50.724+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14"
+  },
+  {
+   "seq": 8,
+   "kind": "agent.status",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"agent.status\",\"seq\":8,\"at\":\"2026-12-01T01:43:50.726+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"aa7f1dea-8f84-408a-9816-c0ca49c988a7\",\"paylo"
+  },
+  {
+   "seq": 9,
+   "kind": "agent.status",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"agent.status\",\"seq\":9,\"at\":\"2026-12-01T01:43:50.730+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"aa7f1dea-8f84-408a-9816-c0ca49c988a7\",\"paylo"
+  },
+  {
+   "seq": 10,
+   "kind": "agent.status",
+   "at": 1796060631087,
+   "row": "{\"v\":1,\"type\":\"agent.status\",\"seq\":10,\"at\":\"2026-12-01T01:43:50.731+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"aa7f1dea-8f84-408a-9816-c0ca49c988a7\",\"payl"
+  },
+  {
+   "seq": 11,
+   "kind": "agent.block",
+   "at": 1796060633273,
+   "row": "{\"v\":1,\"type\":\"agent.block\",\"seq\":11,\"at\":\"2026-12-01T01:43:52.677+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 12,
+   "kind": "agent.status.message",
+   "at": 1796060633273,
+   "row": "{\"v\":1,\"type\":\"agent.status.message\",\"seq\":12,\"at\":\"2026-12-01T01:43:52.677+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c1"
+  },
+  {
+   "seq": 13,
+   "kind": "agent.block",
+   "at": 1796060633273,
+   "row": "{\"v\":1,\"type\":\"agent.block\",\"seq\":13,\"at\":\"2026-12-01T01:43:52.679+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 14,
+   "kind": "agent.status.message",
+   "at": 1796060633273,
+   "row": "{\"v\":1,\"type\":\"agent.status.message\",\"seq\":14,\"at\":\"2026-12-01T01:43:52.679+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c1"
+  },
+  {
+   "seq": 15,
+   "kind": "agent.status.message",
+   "at": 1796060633273,
+   "row": "{\"v\":1,\"type\":\"agent.status.message\",\"seq\":15,\"at\":\"2026-12-01T01:43:52.681+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c1"
+  },
+  {
+   "seq": 16,
+   "kind": "agent.delta",
+   "at": 1796060634142,
+   "row": "{\"v\":1,\"type\":\"agent.delta\",\"seq\":16,\"at\":\"2026-12-01T01:43:53.730+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 17,
+   "kind": "agent.delta",
+   "at": 1796060634142,
+   "row": "{\"v\":1,\"type\":\"agent.delta\",\"seq\":17,\"at\":\"2026-12-01T01:43:53.813+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 18,
+   "kind": "agent.delta",
+   "at": 1796060634142,
+   "row": "{\"v\":1,\"type\":\"agent.delta\",\"seq\":18,\"at\":\"2026-12-01T01:43:53.907+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 19,
+   "kind": "agent.delta",
+   "at": 1796060634142,
+   "row": "{\"v\":1,\"type\":\"agent.delta\",\"seq\":19,\"at\":\"2026-12-01T01:43:53.963+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  },
+  {
+   "seq": 20,
+   "kind": "agent.delta",
+   "at": 1796060634142,
+   "row": "{\"v\":1,\"type\":\"agent.delta\",\"seq\":20,\"at\":\"2026-12-01T01:43:54.089+08:00\",\"channelId\":\"ba9b53f8-128e-45c3-b978-1f6267af956c\",\"agentId\":\"2c6103c3-8a86-4c7c-9042-ae7d20db5c14\",\"paylo"
+  }
+ ]
+}
