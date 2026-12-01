@@ -9,7 +9,6 @@
  * 复用即可，无需为 aw-pi 另造一套。
  */
 import type { AgentSessionEvent } from '../adapters/omp-rpc-client/types'
-import type { AgentInfo } from '../agent-interface'
 
 /** 配置面：只被 aw-pi 读取；写/执行类原生工具在 v1 不可由配置开启（见 spec §5.14） */
 export interface AwPiAgentConfig {
@@ -25,8 +24,6 @@ export interface AwPiAgentConfig {
   /** 仅当显式允许时才登记 HITL 审批；v1 恒按 'never' 处理（保留键，不做行为） */
   nativeApproval?: 'never' | 'writes' | 'always'
   promptTimeoutMs?: number
-  /** 受管配置目录（<configRoot>/harness/aw-pi）；缺省由 kernel/paths 解析 */
-  agentDir?: string
   superviseTimeoutMs?: number
   superviseWatchdogMs?: number
   superviseHardTimeoutMs?: number
@@ -133,5 +130,3 @@ export interface AwPiAgentDeps {
 
 /** pi 的 thinking 档位，作为 aw-pi 的 effort 取值 */
 export const AWPI_EFFORT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const
-
-export type AwPiIdentity = Pick<AgentInfo, 'id' | 'name' | 'role' | 'channelId'>

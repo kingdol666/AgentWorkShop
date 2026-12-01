@@ -6,7 +6,7 @@
  * fail-closed、dispatch_task 仅 lead + 活动根任务。工具失败一律转成 {isError}，
  * 不让异常穿透到内核（dispatchHostTool 的门控与部分处理器会原样上抛）。
  */
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { hostToolsForAgent } from '../host-tool-bridge/per-agent'
 import { onPluginToolsChange } from '../plugin-tools'
 import { ompAgentTeamAuditFailure } from '../omp-agent/agentteam-audit'
@@ -44,14 +44,17 @@ export function buildHostToolDefs(agentId: string, role: 'lead' | 'worker', chan
   }))
 }
 
-/** 目标路径是否位于任一允许根内（Windows 大小写不敏感；符号链接按解析后路径判断） */
+/** 目标路径是否位于任一允许根内（Windows 大小写不敏感；符号链接按解析后路径判断）。
+ * 相对目标按首个允许根解析 —— 与内核原生工具以 cwd=input.cwd 解析的语义一致，
+ * 不能落到进程 cwd（config.cwd ≠ 进程 cwd 时会算错基准）。 */
 export function isPathInside(roots: string[], target: string): boolean {
   if (!target) return false
   const norm = (p: string): string => {
     const r = resolve(p)
     return process.platform === 'win32' ? r.toLowerCase() : r
   }
-  const t = norm(target)
+  const base = roots[0] ? resolve(roots[0]) : process.cwd()
+  const t = norm(isAbsolute(target) ? target : resolve(base, target))
   return roots.some((root) => {
     const r = norm(root)
     if (!r) return false
@@ -106,7 +109,9 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
       hostTools: this.safeHostToolDefs(),
       nativeToolNames: resolveNativeToolNames(this.config),
       host: this.kernelHost(),
-      agentDir: typeof this.config.agentDir === 'string' && this.config.agentDir ? this.config.agentDir : awPiAgentDir(),
+      // agentDir 恒为受管目录（§5.6 隔离）：不开放 config.agentDir 覆盖，
+      // 成员配置不能把内核重定向到受管布局之外。
+      agentDir: awPiAgentDir(),
       sessionDir: awPiSessionDirFor(this.selfAgentId),
     }
   }

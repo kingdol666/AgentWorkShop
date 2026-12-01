@@ -5,6 +5,7 @@
  * 与 `harness-construction-contract` 的约束一致。测试注入 `deps.kernelFactory`。
  */
 import type { AgentEvent, AgentRunContext } from '../agent-interface'
+import { awPiAgentDir } from './kernel/paths'
 import { AwPiAgentImplCore } from './core'
 import type { PiKernelCreateInput, PiKernelHost } from './types'
 
@@ -20,7 +21,7 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
 
   protected buildKernelInput(_ctx: AgentRunContext): PiKernelCreateInput {
     return {
-      agentDir: this.config.agentDir ?? '',
+      agentDir: awPiAgentDir(),
       cwd: this.config.cwd ?? process.cwd(),
       systemPrompt: '',
       hostTools: [],

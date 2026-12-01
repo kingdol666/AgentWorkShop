@@ -10,7 +10,3 @@ export function awPiSessionDirFor(agentId: string): string {
   const run = resolveRunMode()
   return join(run.dataDir, 'harness', 'aw-pi', 'sessions', agentId || 'unknown')
 }
-
-export function awPiModelsPath(): string {
-  return join(awPiAgentDir(), 'models.json')
-}

@@ -187,7 +187,7 @@ prompt 结构保持与 omp 同形是刻意的：先证明“只换传输层不�
 
 ### 5.13 配置面
 
-`AwPiAgentConfig` 是新增类型，键全部可选、只被 `aw-pi` 读取：`provider / model / effort / thinkingLevel`、`apiKey`、`nativeTools`、`nativeApproval`、`allowPathsOutsideWorkspace`、`promptTimeoutMs`，以及基类已有的 `cwd / systemPromptPrefix / scenarioPrompt / supervise*`。现有引擎不读取这些键。自定义网关不设配置键，统一登记在受管目录的 `models.json`。
+`AwPiAgentConfig` 是新增类型，键全部可选、只被 `aw-pi` 读取：`provider / model / effort / thinkingLevel`、`apiKey`、`nativeTools`、`nativeApproval`、`promptTimeoutMs`，以及基类已有的 `cwd / systemPromptPrefix / scenarioPrompt / supervise*`。现有引擎不读取这些键。自定义网关不设配置键，统一登记在受管目录的 `models.json`。实现期评审裁掉两个纸面键：`allowPathsOutsideWorkspace`（v1 只读且限工作区，恒 fail-closed，不提供放开开关）与 `agentDir`（内核目录恒由 `kernel/paths` 解析为受管目录，成员配置不可重定向；见 §11 偏离 10）。
 
 ### 5.14 安全
 
@@ -281,4 +281,11 @@ prompt 结构保持与 omp 同形是刻意的：先证明“只换传输层不�
 7. **模型目录**来自受管 `<configRoot>/harness/aw-pi/models.json`；`aw-pi` 已加入 `PROVIDER_HARNESSES` 与 `EFFORT_SETTINGS`（别名 `thinkingLevel`），前端 effort 别名同步。
 8. **验收证据**：`tests/aw-pi-*.test.ts` 共 9 个文件（含真实内核 `AW_PI_LIVE=1` 用例）；实机 `scripts/_audit/aw-pi-live-acceptance.mjs` 在隔离 home + 生产构建 + `ustc/deepseek-flash` 下 10/10 通过（群聊 @ → 模型调用 `list_team_agents` → 正确列出成员）。
 9. **打包分发验收（2026-12-01）**：一体化成立，零打包代码改动。`npm pack` → `npm install -g --omit=dev --prefix <scratch>` 后依赖树整体嵌套在 `node_modules/agentworkshop/node_modules/`（pi 全树在 `@earendil-works/` 下，零符号链接，载荷 1.6GB）；从该安装跑实机 10/10。桌面 `desktop/build.mjs --stage-only` 的 `checkBackend`（逐依赖强制校验）通过，staged 载荷启动后实机 10/10。加载器新增 vendored 回退（`<configRoot>/harness/aw-pi/vendor/node_modules`，支持 exports 字符串/数组/映射三种形态；真包经 junction 实测可加载），`tests/aw-pi-packaging.test.ts` 固化契约（含 `.output` 不含 pi 的回归守卫）。坑：在安装目录内跑验收会留下 `data/` 目录，会让桌面 staging 拒绝（真实构建用全新安装，不受影响）。
-- 各文件的进一步拆分与命名。
+10. **发布前评审轮（2026-12-01）的收口项**：
+   - `config.agentDir` 与纸面键 `allowPathsOutsideWorkspace` 从配置面移除：内核目录恒为受管目录（`kernel/paths` 解析），成员配置不可把内核重定向到受管布局之外（§5.6 隔离的落实）。
+   - `isPathInside` 的相对目标改按首个允许根解析（与内核以 `cwd=input.cwd` 解析原生工具一致；原先落进程 cwd，`config.cwd ≠ 进程 cwd` 时基准会错）。
+   - 事件命名：暂停看门狗发 `AWPI_TURN_STALLED`（§5.12 写作 `TURN_STALLED`；失败分类按正则归类 harness 失败，行为不受影响，命名保留 AWPI_ 前缀与 §5.10 错误码族一致）。
+   - `registry.ts` 对 omp `homepage` 的修正（acidsugarx → can1357）是数据勘误（维护者仓库已迁移），不属于新引擎面变化，特此记录。
+   - 阶段 7 对照实验（同 bench 场景 omp vs aw-pi 并跑）与 `scripts/e2e-multi-harness.ts` 的 aw-pi 条目：进程内引擎按 `mock`/`claude` 先例走专属实机验收脚本（`scripts/_audit/aw-pi-live-acceptance.mjs` 10/10 + DHS-1 全链验收），不强行塞进无头 CLI 矩阵；对照实验保留在阶段 2。
+   - 已知性能小账：`authorizeToolCall` 每次原生工具调用重建 host 工具面（DB 查询）；因插件热更要保持每调用新鲜视图，v1 保留该行为，阶段 2 可做回合内缓存。
+- 阶段 2 备忘：各文件的进一步拆分与命名。

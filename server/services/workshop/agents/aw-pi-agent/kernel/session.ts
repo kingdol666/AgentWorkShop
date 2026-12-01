@@ -68,13 +68,9 @@ function gated<T extends { name: string, execute: (...args: never[]) => Promise<
   return {
     ...tool,
     execute: async (...args: never[]) => {
-      const toolCallId = String(args[0] ?? '')
       const params = (args[1] ?? {}) as Record<string, unknown>
       const verdict = await input.host.authorizeToolCall({ toolName: tool.name, input: params })
       if (verdict?.block) throw new Error(verdict.reason)
-      if (params && typeof params === 'object' && toolCallId) {
-        // 保留原始调用形状
-      }
       return original(...args)
     },
   } as T
