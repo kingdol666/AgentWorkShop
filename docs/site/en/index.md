@@ -80,7 +80,7 @@ footer:
         14 harnesses (<code>agents/registry.ts</code>) / 144 settings in 19 groups (<code>aw config list</code>) / 7 task states.
       </p>
       <div class="aw-statusbar">
-        <span>Version <i>v0.24.5 · released</i></span>
+        <span>Version <i>v0.24.6 · released</i></span>
         <span>License <i>Apache License 2.0</i></span>
         <span>Runtime <i>Node ≥ 23.4.0 · Nuxt 4 · Vue 3.5 · TypeScript 5.7</i></span>
         <span>Docs <i>简体中文 / English</i></span>
@@ -97,11 +97,11 @@ footer:
     <div class="hw-sec-head">
       <span class="hw-sec-no">00</span>
       <h2 class="hw-sec-title">New this month</h2>
-      <span class="hw-sec-en">CURRENT SOURCE · v0.24.5 (RELEASED 2026-12-02)</span>
+      <span class="hw-sec-en">CURRENT SOURCE · v0.24.6 (RELEASED 2026-12-02)</span>
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      v0.24.5 (2026-12-02) fixes the desktop update center: it decides from the release tag before validating assets, so a latest install never reports "update failed"; it accepts both `SHA256SUMS` and `SHA256SUMS.txt`, classifies failures and stages accurately, retries metadata checks with exponential backoff/jitter and `Retry-After`, and re-downloads once from scratch when a checksum fails while resuming interrupted transfers. The 0.24.4 aw-pi/USTC and omp settle fixes and the 0.24.3 memory-lifecycle guide remain in the changelog.
+      v0.24.6 (2026-12-02) fixes the runtime defects found by the R9B live acceptance: aw-pi rebuilds its kernel when plugin host tools arrive late (no more "Tool not found" after a restart), interrupted tool calls no longer poison the next turn with "No result provided", approved HITL cards enqueue a persisted resume message, and the watchdog defers restart for up to 10 minutes while tasks or approvals are active. It keeps the 0.24.5 desktop-updater hardening and the 0.24.4 aw-pi/USTC and omp settle fixes.
       Parameter dispatch and other writes still run after node authorization and recipe approval; simulation evidence is not physical HIL. See
       <a href="/AgentWorkShop/en/guide/line-permissions">line permissions</a>.
     </p>

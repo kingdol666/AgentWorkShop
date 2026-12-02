@@ -76,7 +76,7 @@ footer:
         15 个 harness（<code>agents/registry.ts</code>）/ 145 个设置项（<code>aw config list</code>）/ 7 态任务机。
       </p>
       <div class="aw-statusbar">
-        <span>版本 <i>v0.24.5 · 已发布</i></span>
+        <span>版本 <i>v0.24.6 · 已发布</i></span>
         <span>许可 <i>Apache License 2.0</i></span>
         <span>运行时 <i>Node ≥ 23.4.0 · Nuxt 4 · Vue 3.5 · TypeScript 5.7</i></span>
         <span>文档 <i>简体中文 / English</i></span>
@@ -93,11 +93,11 @@ footer:
     <div class="hw-sec-head">
       <span class="hw-sec-no">00</span>
       <h2 class="hw-sec-title">本月新增</h2>
-      <span class="hw-sec-en">CURRENT SOURCE · v0.24.5 (RELEASED 2026-12-02)</span>
+      <span class="hw-sec-en">CURRENT SOURCE · v0.24.6 (RELEASED 2026-12-02)</span>
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      当前为 v0.24.5（2026-12-02）。本轮修复桌面更新中心：先判断发布版本再校验资产，最新版不再误报“更新失败”；兼容 `SHA256SUMS` 与 `SHA256SUMS.txt`；失败原因与阶段可读；元数据检查带指数退避/抖动与 `Retry-After` 自动重试；下载校验失败会自动丢弃并从零重下一次，中断后可续传。0.24.4 的 aw-pi/USTC 与 omp 监督收口修复、0.24.3 的记忆生命周期指南仍保留在更新日志。
+      当前为 v0.24.6（2026-12-02）。本轮修复 R9B 实机验收发现的运行时缺陷：aw-pi 在插件工具晚到时重建内核（重启后不再 “Tool not found”）、工具调用被强杀后清理断尾会话（不再伪造 “No result provided”）、HITL 批准后写入一条持久化续作消息、看门狗在有任务/待审批时把重启宽限延长到 10 分钟；同时保留 0.24.5 的更新器加固（先判版本/重试/干净重下）与 0.24.4 的 aw-pi/USTC、omp 监督修复。
       参数下发等写操作仍在节点授权与配方审批之后执行；模拟证据不是物理 HIL，见
       <a href="/AgentWorkShop/guide/line-permissions">产线权限指南</a>。
     </p>
