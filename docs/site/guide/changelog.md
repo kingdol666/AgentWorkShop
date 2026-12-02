@@ -1,8 +1,15 @@
+## v0.24.8 — Bounded runtime shutdown: a stuck compaction can no longer freeze an agent（2026-12-02）
+
+- **Idle unload can no longer strand a member for minutes**: `stopAndDetach()` waited for `runtime.stop()` without a bound. aw-pi's `stop()` awaits its post-settle hook, which may start a compaction LLM call; when that call hung, the promise did not settle, the `stoppingAgents` tombstone stayed, and later tasks assigned to that member remained in `ASSIGNED` with no consumer (reproduced: task `60a2298d` was created at 19:17:27 and only completed at 19:29:37 after `runtime.stop()` had been called at 19:14:41). The stop is now bounded (30 s, `AW_RUNTIME_STOP_TIMEOUT_MS` override); on timeout it logs, force-kills the harness when supported, and releases the tombstone so the next turn can re-wire the member. 修复空闲卸载挂起导致成员后续任务长时间停在 ASSIGNED。
+- **aw-pi compaction has a hard deadline**: the post-settle compaction call is now raced against a 90 s deadline (`AW_PI_COMPACT_TIMEOUT_MS` override). Timeout is treated as "compaction skipped" and released, so the lifecycle barrier cannot block on a hung upstream gateway. 压缩调用不再无界阻塞运行时收尾。
+- **Regression test**: `multiexpert-p1-runtime.test.ts` adds a never-settling `runtime.stop()` case and asserts the tombstone is released and `killProcess()` is invoked.
+- **Verification**: targeted runtime test 16/16; full gates rerun before release.
+
 ## v0.24.7 — HITL resume through the persisted platform mailbox（2026-12-02）
 
 - **Approval resume works with Channel chat disabled**: v0.24.6 appended a chat/mailbox resume message, but `sendChatMessage` requires `chatEnabled`; line Channels often disable chat, so the approval was decided and the agent was never resumed. The decide route now calls the platform's `sendHitlNote()` path (persisted mailbox + idle wake), which is independent of chat and survives restarts. 修复 chatEnabled=false 频道里“已批准但无续作”。
 - **No duplicate notification path**: the resume is delivered once through the mailbox; the v0.24.6 chat message is removed to avoid two turns racing to apply the same approved package.
-- **Verification**: unit 2,739 / 2,735 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6; live: existing aw-pi member calls `kb_catalog` after restart (64 KBs), HITL approval resumes via mailbox across a desktop restart.
+- **Verification**: unit 2,739 / 2,735 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6; live: existing aw-pi member calls `kb_catalog` after restart (64 KBs). The live mailbox-resume attempt was blocked by the runtime stop stall fixed in 0.24.8, so mailbox resume is covered by code/type checks here and is not claimed as live-verified in 0.24.7.
 
 ## v0.24.6 — Runtime robustness: plugin tools survive restarts, interrupted turns stay clean, HITL approvals resume（2026-12-02）
 

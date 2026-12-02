@@ -502,6 +502,38 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     loop.start()
   }
 
+  /**
+   * 有界等待 runtime.stop()。
+   *
+   * stop() 会 await consumeLoop / postSettle（aw-pi 的 post-settle 可能是一次无界的
+   * 压缩 LLM 调用）。上游挂起时 stop 永不落定，stopAndDetach 的 finally 不执行，
+   * stoppingAgents 墓碑长期残留 —— 该成员之后的新任务全部停在 ASSIGNED、无人消费。
+   * 超过上限即释放墓碑，并强制终止 harness 进程（若引擎支持），让新回合重新装配。
+   */
+  private async stopRuntimeBounded(runtime: AgentRuntime, key: string): Promise<void> {
+    const configured = Number(process.env.AW_RUNTIME_STOP_TIMEOUT_MS)
+    const timeoutMs = Number.isFinite(configured) && configured > 0 ? configured : 30_000
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), timeoutMs)
+      timer.unref?.()
+    })
+    const stopping = runtime.stop().then(() => 'stopped' as const)
+    // 超时后 stop 仍可能在后台拒绝；先挂处理器，避免 unhandledRejection。
+    void stopping.catch(err => log.error(`[AgentChannelManager] runtime.stop 后台收尾失败 ${key}:`, err))
+    const outcome = await Promise.race([stopping, timeout])
+    if (timer) clearTimeout(timer)
+    if (outcome === 'timeout') {
+      log.error(`[AgentChannelManager] runtime.stop 超过 ${timeoutMs}ms 未完成，释放停止墓碑 ${key}（旧实例后台收尾，新回合重新装配）`)
+      try {
+        runtime.killProcess?.()
+      }
+      catch (err) {
+        log.warn(`[AgentChannelManager] 超时后强制终止 harness 失败 ${key}:`, err)
+      }
+    }
+  }
+
   /** 停止并卸载某实例运行时(强制;删除实例/channel 时用) */
   protected stopAndDetach(channelId: string, agentId: string): Promise<void> {
     const removal = this.channelRemovals.get(channelId)
@@ -529,7 +561,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
         if (runtime.role === 'lead' && cr) {
           releaseSchedulerStarts = await cr.stopSchedulersAndWait()
         }
-        await runtime.stop()
+        await this.stopRuntimeBounded(runtime, key)
       }
       finally {
         releaseSchedulerStarts?.()

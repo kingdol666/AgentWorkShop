@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises'
+import { copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +21,29 @@ folder, not the checkout, a tarball, or a local npm install with hoisted modules
   --stage-only           Copy and validate resources without producing an installer
   --help                 Show this help
 `
+
+/**
+ * Windows AV/indexers can briefly lock a freshly written 1.6 GB tree and deny
+ * directory renames. Retry briefly, then fall back to a recursive copy so a
+ * transient lock cannot fail the whole release build.
+ */
+async function moveTree(from, to, attempts = 6) {
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      await rename(from, to)
+      return
+    }
+    catch (err) {
+      if (i === attempts - 1) {
+        console.warn(`Staged tree rename failed (${err.code ?? err.message}); copying instead`)
+        await cp(from, to, { recursive: true })
+        await rm(from, { recursive: true, force: true, maxRetries: 5 })
+        return
+      }
+      await new Promise(resolve => setTimeout(resolve, 500 * (i + 1)))
+    }
+  }
+}
 
 function within(parent, child) {
   const rel = relative(parent, child)
@@ -231,8 +254,8 @@ async function run() {
         // moving the validated tree as a unit preserves the exact installed npm payload.
         async afterPack({ appOutDir }) {
           const resources = join(appOutDir, 'resources')
-          await rename(stagedBackend, join(resources, 'backend'))
-          await rename(nodeDir, join(resources, 'node'))
+          await moveTree(stagedBackend, join(resources, 'backend'))
+          await moveTree(nodeDir, join(resources, 'node'))
         },
       },
     })

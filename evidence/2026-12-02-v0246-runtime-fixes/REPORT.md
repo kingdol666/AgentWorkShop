@@ -1,4 +1,4 @@
-# v0.24.6 运行时缺陷修复轮 —— 复现、根因与回归（2026-12-02）
+# v0.24.7 运行时缺陷修复轮 —— 复现、根因与回归（2026-12-02）
 
 本轮的输入是 `evidence/2026-12-02-r9b-live` 的真实作业结果。所有问题先用运行时日志/任务历史/审批记录复现，再改代码；没有把测试脚本假设当缺陷。
 
@@ -26,33 +26,41 @@
 - 日志：16:20、16:34 等多次 `健康探针连续 3 次失联 → degraded → 观察窗后仍失联 → 重启子进程`；期间 aw-pi 重回合、插件热重载（59s）、图谱整理。
 - 代码根因（直接触发数据丢失的部分）：`scripts/start.mjs` 只要 3 次健康失败 + 60s 就 SIGKILL，不知道是否有在跑任务/待审批；重启会丢掉工具结果、HITL 卡与回合续作。
 
+### 1.5 空闲卸载挂起导致成员后续任务永久 ASSIGNED（0.24.7 安装版复验中新发现）
+
+- 19:14:41 后端对空闲成员 `R9B-集成核验(aw-pi)`（`a77d3508`）执行 `runtime.stop()`；此后没有 dispose/收尾完成日志。
+- 19:17:27 向该成员直派任务 `60a2298d`，任务创建后长时间停在 `ASSIGNED`：3 分钟轮询没有产生 HITL 卡、没有 worker 回合日志；直到 **19:29:37** 才变为 `COMPLETED`（创建后约 12 分钟，`stop()` 发起后约 15 分钟），说明收尾最终落定后任务才被消费。
+- 代码根因：`stopAndDetach()` 无界 `await runtime.stop()`；`stop()` 又会等待 `postSettlePromise`，而 aw-pi 的 post-settle 压缩是一次真实 LLM 调用。上游挂起时 stop 迟迟不落定，`finally` 不执行，`stoppingAgents` 墓碑长期残留；期间 `ensureAgentRuntime()` 因墓碑直接返回 `undefined`，route 无法重新装配成员，任务只能等 stop 落定后才被消费。
+- 这是与 1.4 不同的“卸载路径”故障：看门狗宽限只能防重启，防不了进程内墓碑。
+
 ## 2. 修复
 
 | 缺陷 | 修复 | 单测 |
 |---|---|---|
 | 插件工具面晚到 | `ensureSession` 每回合调用 `afterSessionEnsured`；`AwPiAgentImplTools` 比较期望 hostTools 与内核实际集合，不一致则 dispose 后重建内核（会话文件保留）；`prepareTurnTools` 只激活内核已知工具，避免 not found。 | `aw-pi-tools.test.ts`「插件工具晚于内核创建…」 |
 | 断尾工具调用 | `core.toolCallsInFlight` 在 tool_execution_start/end 计数；`dispose/killProcess` 在计数>0 时调用 `clearInterruptedSession()` 清当前会话指针，下一回合干净重建。 | 「工具调用执行中被强杀…」 |
-| HITL 批准后续作 | `decide.post.ts` 在批准后向成员追加幂等群聊消息（`clientMessageId=hitl-resume-<id>`），消息与 mailbox 投递落库；文本要求继续或基于最新状态重执行、不要重复提案。 | 类型/路由检查；实机见 §4 |
+| HITL 批准后续作 | `decide.post.ts` 批准后调用平台 `sendHitlNote()`：持久化 mailbox + 空闲唤醒，不依赖 Channel 群聊开关（chatEnabled=false 的产线频道也可达），跨重启可消费；文本要求继续或基于最新状态重执行、不要重复提案。 | 类型/路由检查；实机见 §4 |
 | 看门狗忙时重启 | `start.mjs` 用 `node:sqlite` 只读 `tasks`/`hitl_requests`（独立于 HTTP），有活跃任务/待审批时把 degraded 宽限从 60s 延长到 10min；`health-policy.mjs` 纯函数 + 单测。 | 「有在跑任务/待审批时…」 |
 | 接入编排吞配置 | `onboard.mjs` 转发 `allowSharedSignals`。 | 已在 R9B 接入实机验证 |
+| 卸载收尾无界挂起 | `stopAndDetach()` 用 30s 有界等待 `runtime.stop()`；超时记录错误、强制终止 harness（引擎支持时）并释放 `stoppingAgents` 墓碑，下一回合重新装配。aw-pi `contextGate` 的压缩 LLM 调用另加 90s 上限，超时按“跳过压缩”放行。 | `multiexpert-p1-runtime.test.ts`「runtime.stop 无界挂起时停止墓碑仍会超时释放」 |
 
 ## 3. 回归门禁
 
 - 全量单测：**2,739 / 2,735 通过 / 0 失败 / 4 跳过**（新增 5 个回归测试）
 - typecheck 通过；eslint 通过；docs 102/0
 - 生产构建通过；boot smoke 6/6
-- 版本 `0.24.6`；tag `v0.24.6`（`8d938117`）；Release 资产：`agentworkshop-0.24.6.tgz` 47,350,198 B（sha256 `6c39b3e2…`）、`AgentWorkShop-Setup-0.24.6-win-x64.exe` 429,032,568 B（sha256 `7a1b3587…`）、`SHA256SUMS` + `SHA256SUMS.txt`
+- 版本 `0.24.7`；tag `v0.24.7`（`654646d3`）；Release 资产：`agentworkshop-0.24.7.tgz` 47,350,095 B（sha256 `d32e3e22…`）、`AgentWorkShop-Setup-0.24.7-win-x64.exe` 429,038,871 B（sha256 `d5235e78…`）、`SHA256SUMS` + `SHA256SUMS.txt`
 
-## 4. 安装后实机复验（0.24.6）
+## 4. 安装后实机复验（0.24.7）
 
-- 安装：ProductVersion `0.24.6.0`；健康 `0.24.6 / ok / ready`。
-- 工具面（B）：重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` 通过（详见 `toolsurface-verification.jsonl`）。
-- HITL 续作（C）：批准后 `hitl-resume-<id>` 消息落库；跨重启仍可见（详见 `hitl-resume-verification.jsonl`）。
-- computer use：UI 下发只读任务并收到回复（截图 `computer-use-task.png`）。
+- 安装：ProductVersion `0.24.7.0`；健康 `0.24.7 / ok / ready`。
+- 工具面（B）：重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。
+- HITL 续作（C）：代码修复为 `decide.post.ts` 调用 `sendHitlNote()`，单测/类型检查通过；0.24.7 安装版上的跨重启实机复验正在进行（任务 `60a2298d`），结果以 `hitl-resume-verification.jsonl` 为准，未完成前不宣称实机通过。
+- computer use：CUA 在桌面 UI 中向 R9B Channel 下发只读任务，任务 `c0bffd0b` 创建并进入 `SUBMITTED`（截图 `computer-use-task.png`）；随后为阻止此前观察到的 CPU 饱和影响验收而主动取消，**未取得该任务的完整回复**。
 - 持久化：会话/消息/记忆/经验/任务仍可查（沿用 R9B 数据）。
 
 ## 5. 边界
 
 - **IDD**：当前 IDD 构建已退役 `/api/sentinel`、`/api/experience` 旧 HTTP 契约（源码注释明示），`idd-closedloop-bridge` 仍按旧契约调用 → 404；这是外部上游契约变更，不在本仓库运行时代码内。新 IDD `/api/diagnosis/list` 带 token 200，桥插件需另做适配。
-- 事件循环阻塞的**根因**（哪个同步操作阻塞）本轮未完成 profiling；已通过“忙时延长重启宽限”防止由此导致的数据丢失，但未宣称阻塞本身消失。
+- 事件循环/CPU 阻塞的**根因**本轮未完成 profiling。实机复现：R9 与 R9B 两条线同时开跑（共用同一隔离模拟点位）时，后端 server 子进程 5s 采样 CPU≈5.06s（单核 100%），`/api/health` 10s 超时；停掉两条线后 CPU 降到≈0.5s/5s（10%）。已通过“忙时延长重启宽限”防止数据丢失，但未宣称 CPU 饱和本身消失；共享点位的双线并发采集应作为开放性能项继续定位。
 - 模拟 PLC 证据，不是物理 HIL；不宣称安全扫描通过。

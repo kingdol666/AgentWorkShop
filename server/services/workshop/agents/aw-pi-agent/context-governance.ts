@@ -11,6 +11,12 @@ import { ompSettings } from '../../settings'
 import { AwPiAgentImplPermission } from './permission'
 import type { PiKernelUsage } from './types'
 
+/** 压缩 LLM 调用的硬上限（毫秒）；测试可用 AW_PI_COMPACT_TIMEOUT_MS 缩短。 */
+function compactTimeoutMs(): number {
+  const v = Number(process.env.AW_PI_COMPACT_TIMEOUT_MS)
+  return Number.isFinite(v) && v > 0 ? v : 90_000
+}
+
 interface CompactOverride {
   enabled?: boolean
   threshold?: number
@@ -78,8 +84,18 @@ export abstract class AwPiAgentImplContext extends AwPiAgentImplPermission {
 
     this.compacting = true
     const tokensBefore = usage?.tokens ?? undefined
+    let compactTimer: ReturnType<typeof setTimeout> | undefined
     try {
-      const result = await kernel.compact(this.compactionHints())
+      // 压缩摘要是一次真实 LLM 调用:上游网关挂起/预算异常时可能长时间不返回。
+      // post-settle 压缩被 AgentRuntime.stop() 作为生命周期屏障等待,一旦无界等待,
+      // 卸载会长时间卡住并留下 stoppingAgents 墓碑,该成员之后的新任务一直停在 ASSIGNED。
+      // 因此这里给压缩一个硬上限;超时放行(压缩失败不阻塞回合)。
+      const timeoutMs = compactTimeoutMs()
+      const timeout = new Promise<never>((_, reject) => {
+        compactTimer = setTimeout(() => reject(new Error(`compact 超过 ${timeoutMs}ms 未返回`)), timeoutMs)
+        compactTimer.unref?.()
+      })
+      const result = await Promise.race([kernel.compact(this.compactionHints()), timeout])
       if (result?.summary) {
         await this.harvestCompaction(result.summary, result.tokensBefore ?? tokensBefore, result.tokensAfter, reason)
       }
@@ -88,6 +104,7 @@ export abstract class AwPiAgentImplContext extends AwPiAgentImplPermission {
       console.warn(`[aw-pi/${this.selfAgentId}] 上下文压缩失败(放行): ${err instanceof Error ? err.message : String(err)}`)
     }
     finally {
+      if (compactTimer) clearTimeout(compactTimer)
       this.compacting = false
       this.lastCompactAt = Date.now()
       this.lastUsage = kernel.getContextUsage() ?? this.lastUsage

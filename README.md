@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.7)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.8)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[简体中文](./README-zh.md)** · **[Documentation](https://kingdol666.github.io/AgentWorkShop)** · **[Releases](https://github.com/kingdol666/AgentWorkShop/releases)** · **[Changelog](./changelog.md)** · **[Plugin API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>source v0.24.7 (released 2026-12-02)</b> · runtime robustness: aw-pi rebuilds its kernel when plugin host tools arrive late (no more "Tool not found" after a restart), interrupted tool calls no longer poison the next turn with "No result provided", approved HITL cards deliver a persisted mailbox resume that works even when Channel chat is disabled, and the desktop watchdog defers restart while tasks/approvals are active · desktop updater hardening from 0.24.5 (version-first check, retries, clean re-download) · aw-pi on the operator's USTC gateway · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel) · unit 2,739 / 2,735 pass / 0 fail / 4 skip · typecheck · lint · docs 102/0 · boot-smoke 6/6 · bilingual docs</sub>
+<sub><b>source v0.24.8 (released 2026-12-02)</b> · runtime robustness: aw-pi rebuilds its kernel when plugin host tools arrive late (no more "Tool not found" after a restart), interrupted tool calls no longer poison the next turn with "No result provided", approved HITL cards deliver a persisted mailbox resume that works even when Channel chat is disabled, and the desktop watchdog defers restart while tasks/approvals are active · desktop updater hardening from 0.24.5 (version-first check, retries, clean re-download) · aw-pi on the operator's USTC gateway · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel) · unit 2,739 / 2,735 pass / 0 fail / 4 skip · typecheck · lint · docs 102/0 · boot-smoke 6/6 · bilingual docs</sub>
 
 <br />
 
@@ -57,16 +57,17 @@ A configuration-driven platform where **AI agent teams** and industrial systems 
 - **Delivery is a first-class concept**: **Project mode** turns a blueprint into a plan, a WBS with dependencies, L1 technical review, L2 owner acceptance and real deliverables — the project closes only when the deliverables pass;
 - **The loop is implemented in governed stages**: read → analyze → propose → policy-controlled approval where required → write → readback/audit; the scope of each test and whether it used a simulator or physical equipment are stated with its evidence.
 
-## Current source: v0.24.7 (released)
+## Current source: v0.24.8 (released)
 
-The source version is **0.24.7** (GitHub Release published 2026-12-02; npm publish is not available on this machine — `npm whoami` reports no credentials). This patch fixes the runtime defects found by the R9B live acceptance round:
+The source version is **0.24.8** (GitHub Release published 2026-12-02; npm publish is not available on this machine — `npm whoami` reports no credentials). This patch fixes the runtime defects found by the R9B live acceptance round:
 
 - **Plugin tools survive backend restarts**: an aw-pi agent keeps the `hostTools` array captured when its kernel was created. Plugin tools that registered after that moment were only added to `activeTools`, so the model saw `Tool ... not found`. The agent now compares the desired tool surface with the kernel's actual surface and rebuilds the kernel (session file preserved) before the next turn.
 - **Interrupted tool calls no longer poison the next turn**: pi synthesizes `No result provided` for a tool call that has no result in the resumed session. When a turn is killed while a tool call is in flight, the adapter now clears the current session pointer, so the next turn starts clean and the model re-reads state instead of assuming failure.
 - **Approved HITL cards can resume after restart**: approval decisions only resolved an in-memory promise; a sidecar restart killed the waiting turn and the approved action never ran. On approval the route now delivers a persisted platform mailbox notice (`sendHitlNote`) instructing the agent to continue or re-execute from the latest device state. The notice does not depend on Channel chat being enabled and survives restarts.
 - **The watchdog no longer kills the backend during active work**: `start.mjs` reads the local SQLite task/HITL tables (independent of the blocked event loop) and extends the pre-restart grace from 60 s to 10 minutes while tasks or approvals are active. Truly dead backends still restart after the cap.
 - **Onboarding shared-signal forwarding**: the orchestrator now forwards `allowSharedSignals` to provisioning, so two lines that intentionally share one simulated physical point can be provisioned with an explicit exemption.
-- **Gates**: unit 2,739 / 2,735 pass / 0 fail / 4 skip (5 new regression tests); typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
+- **A hung shutdown can no longer freeze a member**: idle unload waited for `runtime.stop()` without a bound. aw-pi's post-settle compaction is an LLM call; when it hung, the stop promise did not settle, the member's `stoppingAgents` tombstone stayed, and a later task remained in `ASSIGNED` for 12 minutes with no consumer. Shutdown is now bounded (30 s) and releases the tombstone; aw-pi compaction itself now has a 90 s deadline and is skipped on timeout.
+- **Gates**: unit 2,740 / 2,736 pass / 0 fail / 4 skip (6 new regression tests); typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
 
 The 0.24.5 desktop-updater hardening, the 0.24.4 aw-pi/USTC and omp supervision fixes, and the 0.24.3 memory-lifecycle guide remain documented in the changelog.
 
@@ -581,7 +582,7 @@ Please **do not** open public issues for vulnerabilities — report privately vi
 
 **If this project is useful to you, a ⭐ helps others find it.**
 
-Current source version: **v0.24.7 (released 2026-12-02)** — [Release v0.24.7](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.7) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
+Current source version: **v0.24.8 (released 2026-12-02)** — [Release v0.24.8](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.8) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

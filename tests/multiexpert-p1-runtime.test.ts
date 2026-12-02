@@ -131,6 +131,41 @@ test('channel teardown fences routing before scheduler or agents finish stopping
   assert.equal(manager.channels.has('ch-1'), false)
 })
 
+test('runtime.stop 无界挂起时停止墓碑仍会超时释放（新任务可重新装配）', async () => {
+  const cr = new ChannelRuntime('ch-1', {
+    taskEngine: { get: () => undefined } as never,
+    subscriptionRepo: {} as never,
+    channelAgents: { findByChannelAgent: () => ({ enabled: 1 }) } as never,
+  } as never)
+  let killed = false
+  const agent = {
+    agentId: 'ag-1', role: 'worker', channelId: 'ch-1', name: 'worker',
+    enqueue: () => true, getState: () => 'stopped', wakeMailbox() {}, injectSteer() {},
+    stop: () => new Promise<void>(() => {}),
+    killProcess: () => { killed = true },
+  }
+  cr.addAgent(agent as never)
+  const manager = Object.create(ManagerRuntimeWiring.prototype) as RuntimeTestManager
+  Object.assign(manager, {
+    channelUnloads: new Map(), channelRemovals: new Map(), channelAgentStops: new Map(), stoppingAgents: new Set(),
+    channels: new Map([['ch-1', cr]]), buses: new Map([['ch-1', {}]]),
+    agentIndex: new Map([[runtimeKey('ch-1', 'ag-1'), agent]]),
+    clearInvocationScope() {},
+    deps: { repos: { channelAgents: { findByChannelAgent: () => { throw new Error('must not rewire') } } } },
+  })
+  process.env.AW_RUNTIME_STOP_TIMEOUT_MS = '25'
+  try {
+    const started = Date.now()
+    await manager.stopAndDetach('ch-1', 'ag-1')
+    assert.ok(Date.now() - started < 2_000, 'stopAndDetach 不能等待无界挂起的 stop')
+  }
+  finally {
+    delete process.env.AW_RUNTIME_STOP_TIMEOUT_MS
+  }
+  assert.equal(manager.stoppingAgents.size, 0, '超时后必须释放 stoppingAgents 墓碑')
+  assert.equal(killed, true, '超时后应强制终止无法收尾的 harness')
+})
+
 test('channel removal stays fenced across an overlapping unload and cascades only after all stops', async () => {
   const cr = new ChannelRuntime('ch-1', {
     taskEngine: { get: () => undefined } as never,
