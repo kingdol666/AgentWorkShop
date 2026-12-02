@@ -5,7 +5,7 @@
 - **Accurate error classes**: missing assets, invalid checksum lists, local cache corruption, network/proxy errors and real SHA-256 mismatches now carry distinct codes and messages; the update center localizes the failure stage (检查更新 / 下载更新 / 校验更新包 / 安装更新) and shows the last successful check time. 错误与阶段不再混为一谈。
 - **Persistent retries**: metadata checks use exponential backoff with full jitter (up to 5 attempts) and honour `Retry-After` on GitHub rate limits; the desktop keeps an automatic retry schedule (15 s → 5 min, reset on success) without overwriting a known release state. 网络抖动/限流下保持远端状态新鲜。
 - **Complete downloads**: a SHA-256 mismatch discards the corrupt file and retries once from scratch; interrupted transfers resume from a verified ETag/range state; a local cache that fails verification is ignored and re-downloaded instead of blocking the check. 确保更新包完整落盘并安装。
-- **Verification**: updater unit tests 19/19; live GitHub check resolves 0.24.4 → `current`, 0.24.3 → `available` (`SHA256SUMS.txt`); full gates: unit 2,732 / 2,728 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
+- **Verification**: updater unit tests 21/21; live GitHub check resolves 0.24.4 → `current`, 0.24.3 → `available` (`SHA256SUMS.txt`); full gates: unit 2,734 / 2,730 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
 
 ## v0.24.4 — aw-pi on the operator's USTC gateway, omp settle race fix and defect triage（2026-12-02）
 

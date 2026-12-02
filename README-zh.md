@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.24.5（已发布，2026-12-02）</b> · 桌面更新器加固：先判版本（非新版本不再因资产缺失报错）、兼容旧 SHA256SUMS、失败阶段可读、带抖动/Retry-After 的自动重试、校验失败自动干净重下、跨重启续传 · aw-pi 接入操作员 USTC 网关 · omp 监督收口竞态修复 · 自研 harness aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测 2,732 项 / 2,728 通过 / 0 失败 / 4 跳过 · typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.24.5（已发布，2026-12-02）</b> · 桌面更新器加固：先判版本（非新版本不再因资产缺失报错）、兼容旧 SHA256SUMS、失败阶段可读、带抖动/Retry-After 的自动重试、校验失败自动干净重下、跨重启续传 · aw-pi 接入操作员 USTC 网关 · omp 监督收口竞态修复 · 自研 harness aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测 2,734 项 / 2,730 通过 / 0 失败 / 4 跳过 · typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 
@@ -67,7 +67,7 @@
 - **持续重试**：元数据检查采用指数退避 + 抖动（最多 5 次），限流时遵循 `Retry-After`；桌面端自动重查（15s → 5min，成功后清零），同时保留最近一次已知发布状态，不把旧状态刷没。
 - **下载完整性**：校验失败会丢弃损坏文件并从零重下一次；中断下载依据已验证的 ETag/Range 续传；本地缓存校验不通过时忽略并重下，而不是直接报错。
 - **实测**：真实 GitHub 发布在 0.24.4 上解析为 `current`、0.24.3 上为 `available`（校验资产 `SHA256SUMS.txt`）；更新器单测 19/19。
-- **质量门**：单测 2,732 / 2,728 通过 / 0 失败 / 4 跳过；typecheck；eslint；docs 102/0；生产构建；boot smoke 6/6。
+- **质量门**：单测 2,734 / 2,730 通过 / 0 失败 / 4 跳过；typecheck；eslint；docs 102/0；生产构建；boot smoke 6/6。
 
 0.24.4 的 aw-pi/USTC 与 omp 监督修复、0.24.3 的记忆生命周期指南，仍保留在更新日志中。
 
