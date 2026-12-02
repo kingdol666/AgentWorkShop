@@ -46,16 +46,18 @@
 
 ## 3. 回归门禁
 
-- 全量单测：**2,739 / 2,735 通过 / 0 失败 / 4 跳过**（新增 5 个回归测试）
+- 全量单测：**2,740 / 2,736 通过 / 0 失败 / 4 跳过**（新增 6 个回归测试；最终一轮默认并发）
 - typecheck 通过；eslint 通过；docs 102/0
 - 生产构建通过；boot smoke 6/6
-- 版本 `0.24.7`；tag `v0.24.7`（`654646d3`）；Release 资产：`agentworkshop-0.24.7.tgz` 47,350,095 B（sha256 `d32e3e22…`）、`AgentWorkShop-Setup-0.24.7-win-x64.exe` 429,038,871 B（sha256 `d5235e78…`）、`SHA256SUMS` + `SHA256SUMS.txt`
+- 版本 `0.24.8`；tag `v0.24.8`（`c4b0d956`）；Release 资产：`agentworkshop-0.24.8.tgz` 47,351,426 B（sha256 `f5e8f028…`）、`AgentWorkShop-Setup-0.24.8-win-x64.exe` 429,022,762 B（sha256 `2fd98bcf…`）、`SHA256SUMS` + `SHA256SUMS.txt`
+- 说明：`v0.24.7` 的 installer 上传时 GitHub assets 端点返回 404（发布命令清理了草稿），该 release 只有 tgz/sums；`v0.24.8` 为完整 latest 发布并取代它。
 
-## 4. 安装后实机复验（0.24.7）
+## 4. 安装后实机复验（0.24.8）
 
-- 安装：ProductVersion `0.24.7.0`；健康 `0.24.7 / ok / ready`。
-- 工具面（B）：重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。
-- HITL 续作（C）：代码修复为 `decide.post.ts` 调用 `sendHitlNote()`，单测/类型检查通过；0.24.7 安装版上的跨重启实机复验正在进行（任务 `60a2298d`），结果以 `hitl-resume-verification.jsonl` 为准，未完成前不宣称实机通过。
+- 安装：ProductVersion `0.24.8.0`；安装目录 `resources/backend/package.json` 为 `0.24.8`。
+- 工具面（B）：0.24.6 安装版已验证重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。0.24.8 保留该实现。
+- HITL 续作（C）：代码修复为 `decide.post.ts` 调用 `sendHitlNote()`，单测/类型检查通过。0.24.7 安装版上的实机复验任务 `60a2298d` 因运行时收尾挂起等待约 12 分钟；恢复后 Agent 执行 `recipe_propose`，但产线处于停线状态，平台以“配方未在执行”运行门拒绝（零写入、零挂起卡），因此**未产生可批准的 HITL 卡，mailbox 续作路径未被实机触发**。如实记录：C 仅代码/类型检查，不宣称实机通过。
+- 收尾挂起（0.24.8 修复）：同一任务暴露的 `runtime.stop()` 长挂起已由 30s 有界等待 + 90s 压缩上限修复；回归测试通过。
 - computer use：CUA 在桌面 UI 中向 R9B Channel 下发只读任务，任务 `c0bffd0b` 创建并进入 `SUBMITTED`（截图 `computer-use-task.png`）；随后为阻止此前观察到的 CPU 饱和影响验收而主动取消，**未取得该任务的完整回复**。
 - 持久化：会话/消息/记忆/经验/任务仍可查（沿用 R9B 数据）。
 
@@ -64,3 +66,4 @@
 - **IDD**：当前 IDD 构建已退役 `/api/sentinel`、`/api/experience` 旧 HTTP 契约（源码注释明示），`idd-closedloop-bridge` 仍按旧契约调用 → 404；这是外部上游契约变更，不在本仓库运行时代码内。新 IDD `/api/diagnosis/list` 带 token 200，桥插件需另做适配。
 - 事件循环/CPU 阻塞的**根因**本轮未完成 profiling。实机复现：R9 与 R9B 两条线同时开跑（共用同一隔离模拟点位）时，后端 server 子进程 5s 采样 CPU≈5.06s（单核 100%），`/api/health` 10s 超时；停掉两条线后 CPU 降到≈0.5s/5s（10%）。已通过“忙时延长重启宽限”防止数据丢失，但未宣称 CPU 饱和本身消失；共享点位的双线并发采集应作为开放性能项继续定位。
 - 模拟 PLC 证据，不是物理 HIL；不宣称安全扫描通过。
+- `v0.24.7` release 缺 installer（上传 404），已由完整发布的 `v0.24.8` 取代；未删除该历史 release。
