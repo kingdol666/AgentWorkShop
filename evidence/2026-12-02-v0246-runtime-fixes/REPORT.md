@@ -1,4 +1,4 @@
-# v0.24.7 运行时缺陷修复轮 —— 复现、根因与回归（2026-12-02）
+# v0.24.6→0.24.8 运行时缺陷修复轮 —— 复现、根因与回归（2026-12-02）
 
 本轮的输入是 `evidence/2026-12-02-r9b-live` 的真实作业结果。所有问题先用运行时日志/任务历史/审批记录复现，再改代码；没有把测试脚本假设当缺陷。
 
@@ -26,7 +26,7 @@
 - 日志：16:20、16:34 等多次 `健康探针连续 3 次失联 → degraded → 观察窗后仍失联 → 重启子进程`；期间 aw-pi 重回合、插件热重载（59s）、图谱整理。
 - 代码根因（直接触发数据丢失的部分）：`scripts/start.mjs` 只要 3 次健康失败 + 60s 就 SIGKILL，不知道是否有在跑任务/待审批；重启会丢掉工具结果、HITL 卡与回合续作。
 
-### 1.5 空闲卸载挂起导致成员后续任务永久 ASSIGNED（0.24.7 安装版复验中新发现）
+### 1.5 空闲卸载挂起导致成员后续任务长时间 ASSIGNED（0.24.7 安装版复验中新发现）
 
 - 19:14:41 后端对空闲成员 `R9B-集成核验(aw-pi)`（`a77d3508`）执行 `runtime.stop()`；此后没有 dispose/收尾完成日志。
 - 19:17:27 向该成员直派任务 `60a2298d`，任务创建后长时间停在 `ASSIGNED`：3 分钟轮询没有产生 HITL 卡、没有 worker 回合日志；直到 **19:29:37** 才变为 `COMPLETED`（创建后约 12 分钟，`stop()` 发起后约 15 分钟），说明收尾最终落定后任务才被消费。
@@ -39,7 +39,7 @@
 |---|---|---|
 | 插件工具面晚到 | `ensureSession` 每回合调用 `afterSessionEnsured`；`AwPiAgentImplTools` 比较期望 hostTools 与内核实际集合，不一致则 dispose 后重建内核（会话文件保留）；`prepareTurnTools` 只激活内核已知工具，避免 not found。 | `aw-pi-tools.test.ts`「插件工具晚于内核创建…」 |
 | 断尾工具调用 | `core.toolCallsInFlight` 在 tool_execution_start/end 计数；`dispose/killProcess` 在计数>0 时调用 `clearInterruptedSession()` 清当前会话指针，下一回合干净重建。 | 「工具调用执行中被强杀…」 |
-| HITL 批准后续作 | `decide.post.ts` 批准后调用平台 `sendHitlNote()`：持久化 mailbox + 空闲唤醒，不依赖 Channel 群聊开关（chatEnabled=false 的产线频道也可达），跨重启可消费；文本要求继续或基于最新状态重执行、不要重复提案。 | 类型/路由检查 + `platform-notice.test.ts`；0.24.8 实机未产生可批准卡（见 §4），不宣称实机通过 |
+| HITL 批准后续作 | `decide.post.ts` 批准后调用平台 `sendHitlNote()`：持久化 mailbox + 空闲唤醒，不依赖 Channel 群聊开关（chatEnabled=false 的产线频道也可达），跨重启可消费；文本要求继续或基于最新状态重执行、不要重复提案。 | 类型/路由检查 + `platform-notice.test.ts`；0.24.8 实机：批准后 mailbox 通告落库、产线 active、20% readback-verified 写入；跨重启仅凭通告恢复未单独验证（见 §4） |
 | 看门狗忙时重启 | `start.mjs` 用 `node:sqlite` 只读 `tasks`/`hitl_requests`（独立于 HTTP），有活跃任务/待审批时把 degraded 宽限从 60s 延长到 10min；`health-policy.mjs` 纯函数 + 单测。 | 「有在跑任务/待审批时…」 |
 | 接入编排吞配置 | `onboard.mjs` 转发 `allowSharedSignals`。 | 已在 R9B 接入实机验证 |
 | 卸载收尾无界挂起 | `stopAndDetach()` 用 30s 有界等待 `runtime.stop()`；超时记录错误、强制终止 harness（引擎支持时）并释放 `stoppingAgents` 墓碑，下一回合重新装配。aw-pi `contextGate` 的压缩 LLM 调用另加 90s 上限，超时按“跳过压缩”放行。 | `multiexpert-p1-runtime.test.ts`「runtime.stop 无界挂起时停止墓碑仍会超时释放」 |
@@ -58,7 +58,11 @@
 - 安装方式说明：NSIS 静默安装在本机资源释放阶段长时间停留（安装目录文件写入在 20:04 后停滞，进程仍存活），因此改用同一构建产物的完整 `win-unpacked` payload 同步到安装目录；`AgentWorkShop.exe`、backend 版本、`.output`、`scripts/start.mjs`、sqlite-vec 与健康检查均验证为 0.24.8。NSIS 的卸载注册项可能未完整写入，作为本机安装边界记录；发布用 installer 本身由 `desktop/build.mjs` 正常产出并通过 SHA-256 校验。
 - 更新器口径：在 `v0.24.8` 的 installer 尚未上传完成的窗口内，`checkForUpdate({currentVersion:'0.24.8'})` 返回 `status=current / error=null`——版本优先，不因缺失资产误报“更新失败”。
 - 工具面（B）：0.24.6 安装版已验证重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。0.24.8 保留该实现。
-- HITL 续作（C）：代码修复为 `decide.post.ts` 调用 `sendHitlNote()`，单测/类型检查通过。0.24.7 安装版上的实机复验任务 `60a2298d` 因运行时收尾挂起等待约 12 分钟；恢复后 Agent 执行 `recipe_propose`，但产线处于停线状态，平台以“配方未在执行”运行门拒绝（零写入、零挂起卡），因此**未产生可批准的 HITL 卡，mailbox 续作路径未被实机触发**。如实记录：C 仅代码/类型检查，不宣称实机通过。
+- HITL 续作（C）：0.24.8 安装版实机验证了“批准 → 持久化 mailbox 通告 + 动作执行”，但**未做批准前重启**，不能据此宣称跨重启 mailbox 续作通过。任务 `f92a3deb` 申请开线，产生审批卡 `ap-3ff0dddd`；`decide` 返回 200/code 0 后：
+  - 持久化 mailbox 出现平台通告 `pn-e0399cde-f0d7-4d91-8fd8-5dade92b48c0`，正文为「[平台通告] HITL 审批 ap-3ff0dddd 已通过…请继续原定动作并回读验证」（DB 行可查，不依赖 chatEnabled）；
+  - 产线 `ln-45168e1a` 于 20:43:13 进入 active（配方 `rc-4f94e70a`），20:45:14 出现 `R9B-夹套水阀开度SP 20` 的 `readback-verified` 写入；
+  - 本场景中批准时原等待回合仍存活，动作可能由内存 Promise 直接续作，mailbox 通告是并行证据；“重启后仅凭通告恢复执行”仍需单独验收。
+  - 0.24.7 上的旧复验任务 `60a2298d` 曾因运行时收尾挂起等待约 12 分钟；0.24.8 的有界收尾修复后不再复现该等待。
 - 收尾挂起（0.24.8 修复）：同一任务暴露的 `runtime.stop()` 长挂起已由 30s 有界等待 + 90s 压缩上限修复；回归测试通过。
 - computer use：0.24.8 安装版上，CUA 在桌面 UI 打开 R9B Channel，向 `@机制验证员(mock)` 下发“请回复 computer use 0.24.8 实操完成”；任务 `164b6317` 于 20:28:15 `COMPLETED`，交付物记录 mock 原文回复（`mock 回复(87d3e2fd…): 已处理「computer use 0.24.8 实操完成」`，零设备写）。截图 `computer-use-task-0248.png` / `computer-use-task-0248-done.png`。此前 0.24.7 上的任务 `c0bffd0b` 因 CPU 饱和主动取消，未取得回复（`computer-use-task.png`）。
 - 持久化：会话/消息/记忆/经验/任务仍可查（沿用 R9B 数据）。
