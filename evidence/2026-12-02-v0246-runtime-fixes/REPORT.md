@@ -54,7 +54,8 @@
 
 ## 4. 安装后实机复验（0.24.8）
 
-- 安装：ProductVersion `0.24.8.0`；安装目录 `resources/backend/package.json` 为 `0.24.8`。
+- 安装：ProductVersion `0.24.8.0`；安装目录 `resources/backend/package.json` 为 `0.24.8`；健康 `0.24.8 / ok / ready`（端口 60607）。
+- 更新器口径：在 `v0.24.8` 的 installer 尚未上传完成的窗口内，`checkForUpdate({currentVersion:'0.24.8'})` 返回 `status=current / error=null`——版本优先，不因缺失资产误报“更新失败”。
 - 工具面（B）：0.24.6 安装版已验证重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。0.24.8 保留该实现。
 - HITL 续作（C）：代码修复为 `decide.post.ts` 调用 `sendHitlNote()`，单测/类型检查通过。0.24.7 安装版上的实机复验任务 `60a2298d` 因运行时收尾挂起等待约 12 分钟；恢复后 Agent 执行 `recipe_propose`，但产线处于停线状态，平台以“配方未在执行”运行门拒绝（零写入、零挂起卡），因此**未产生可批准的 HITL 卡，mailbox 续作路径未被实机触发**。如实记录：C 仅代码/类型检查，不宣称实机通过。
 - 收尾挂起（0.24.8 修复）：同一任务暴露的 `runtime.stop()` 长挂起已由 30s 有界等待 + 90s 压缩上限修复；回归测试通过。
