@@ -15,6 +15,11 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const manager = getWorkshopManager()
   const row = manager.approveMember(channelId, user, userId)
+  // 批准即把频道挂到该成员的默认 workspace（否则其 console 看不到已加入频道）
+  try {
+    manager.ensureChannelWorkspaceMount(userId, channelId)
+  }
+  catch { /* 挂载失败不影响批准事实 */ }
   manager.publishChatMember(channelId, row, 'approved', user.id)
   return { ok: true, member: { userId: row.userId, role: row.role, status: row.status, generation: row.generation } }
 })

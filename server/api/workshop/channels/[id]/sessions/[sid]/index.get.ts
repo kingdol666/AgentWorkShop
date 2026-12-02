@@ -3,7 +3,6 @@
  * 只读面：可见性同会话清单；sid 不存在或不属于该频道 → 404 NOT_FOUND。
  */
 import { getRouterParam } from 'h3'
-import { AppError } from '@/server/utils/errors'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { getWorkshopManager } from '@/server/plugins/workshop'
@@ -23,11 +22,8 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const sessionId = getRouterParam(event, 'sid')!
   const manager = getWorkshopManager()
-  manager.getChannelForUser(channelId, user.id)
-  const s = manager.getChannelSession(sessionId)
-  if (!s || s.channelId !== channelId) {
-    throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
-  }
+  const access = manager.requireSessionRead(channelId, sessionId, user)
+  const s = access.session
   return {
     id: s.id,
     channelId: s.channelId,

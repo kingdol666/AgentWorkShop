@@ -15,7 +15,7 @@
 import { message } from 'ant-design-vue'
 import { useEventsStore } from '@/app/stores/workshop/events'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
-import { useWorkshopApi, type ChannelMode, type ChannelSessionSummaryDto, type ChannelMessageDto, type SessionBriefDto, type SessionHistoryDto } from '@/app/composables/workshop/useWorkshopApi'
+import { useWorkshopApi, type ChannelMode, type ChannelSessionSummaryDto, type ChannelMessageDto, type SessionBriefDto, type SessionHistoryDto, type TaskDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { SessionMemberTarget } from './SessionMemberDrawer.vue'
 import type { AepEnvelope } from '#shared/workshop-protocol'
 import type { ProductView } from '#shared/dcw-protocol'
@@ -73,8 +73,26 @@ const brief = ref<SessionBriefDto | null>(null)
 /** 注入 v2：prompt 前最终装配文本（分层块），供「注入预览」展示 */
 const briefBlock = ref<string | null>(null)
 const history = ref<SessionHistoryDto[]>([])
+/**
+ * 会话任务线（2026-12-02 会话驱动）：服务端按 session_id / 本会话 clone 过滤，
+ * 返回 root + 子任务整棵树；界面只渲染 root，点开进任务抽屉。
+ * 与消息流同源刷新：选中即拉、轮询对账、WS task.* 帧触发增量重拉。
+ */
+const tasks = ref<TaskDto[]>([])
+const tasksLoading = ref(false)
+let tasksSeq = 0
+let taskRefreshTimer: ReturnType<typeof setTimeout> | null = null
 const composerText = ref('')
+/**
+ * 会话 composer 的两种提交语义：
+ *  - message：人类消息投给会话 clone（缺省 lead clone），走后端会话消息入口；
+ *  - task：首行=标题，其余=描述，落成带 session_id 的根任务（任务线立即可见）。
+ * 任务与消息都必须在当前选中会话下发生（会话驱动）。
+ */
+const composerKind = ref<'message' | 'task'>('message')
 const sending = ref(false)
+/** 会话 composer 的 textarea 实例：提交/切会话后把焦点交还输入面，避免 body 吃掉数字快捷键 */
+const composerTa = ref<{ focus: () => void } | null>(null)
 let messagesSeq = 0
 let contextSeq = 0
 let loadAllSeq = 0
@@ -189,6 +207,7 @@ async function loadAll(options: { autoSelect?: boolean } = {}): Promise<void> {
     else if (activeSessionId.value) {
       activeSessionId.value = null
       messages.value = []
+      tasks.value = []
       brief.value = null
       briefBlock.value = null
       history.value = []
@@ -310,9 +329,76 @@ async function loadContext(s: ChannelSessionSummaryDto): Promise<void> {
   briefBlock.value = blk.status === 'fulfilled' ? (blk.value.data?.block ?? null) : null
 }
 
+/** 会话任务线：服务端按会话归属过滤（root + 子任务整棵树，正序）。 */
+async function loadTasks(s: ChannelSessionSummaryDto): Promise<void> {
+  const seq = ++tasksSeq
+  tasksLoading.value = true
+  try {
+    const res = await api.listSessionTasks(props.channelId, s.id)
+    if (seq !== tasksSeq || activeSessionId.value !== s.id) return
+    const rows = res.data ?? []
+    // 状态/进度变化才替换，避免轮询每 10s 让任务列表重渲染
+    const signature = (list: TaskDto[]): string => list.map(t => `${t.id}:${t.state}:${t.progress}:${t.parentId ?? ''}`).join('|')
+    if (signature(rows) !== signature(tasks.value)) tasks.value = rows
+  }
+  catch (err) {
+    if (seq === tasksSeq && activeSessionId.value === s.id) tasks.value = []
+    if (isAuthError(err)) stopPoll()
+  }
+  finally {
+    if (seq === tasksSeq) tasksLoading.value = false
+  }
+}
+
+/** WS task.* 帧 → 防抖重拉会话任务线（任务状态是服务端权威，不在前端拼装） */
+function scheduleTaskRefresh(): void {
+  if (taskRefreshTimer) return
+  taskRefreshTimer = setTimeout(() => {
+    taskRefreshTimer = null
+    const current = activeSession.value
+    if (current?.status === 'active') void loadTasks(current)
+  }, 250)
+}
+
+/** 任务线只展示 root；子任务数作为摘要 */
+const rootTasks = computed(() => tasks.value.filter(task => !task.parentId))
+function childCountOf(taskId: string): number {
+  return tasks.value.filter(task => task.parentId === taskId).length
+}
+const TASK_STATE_LABEL: Record<string, string> = {
+  SUBMITTED: 'queued',
+  ASSIGNED: 'assigned',
+  WORKING: 'working',
+  WAITING: 'waiting',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+  CANCELED: 'canceled',
+}
+function taskStateLabel(state: string): string {
+  const key = TASK_STATE_LABEL[state]
+  return key ? t(`sessionManage.taskState.${key}`) : state
+}
+function taskStateClass(state: string): string {
+  if (state === 'COMPLETED') return 'is-ok'
+  if (state === 'FAILED') return 'is-danger'
+  if (state === 'CANCELED') return 'is-muted'
+  if (state === 'WORKING') return 'is-active'
+  return 'is-warn'
+}
+
 const isManualSession = computed(() => {
   const kind = activeSession.value?.instanceKind
   return !kind || kind === 'manual'
+})
+
+/** composer 占位/提示随「消息 / 任务」模式切换（任务模式首行=标题） */
+const composerPlaceholder = computed(() => {
+  if (!isManualSession.value) return t('sessionManage.composePhReadonly')
+  return composerKind.value === 'task' ? t('sessionManage.composePhTask') : t('sessionManage.composePhManual')
+})
+const composerHint = computed(() => {
+  if (!isManualSession.value) return t('sessionManage.composeHintReadonly')
+  return composerKind.value === 'task' ? t('sessionManage.composeHintTask') : t('sessionManage.composeHintManual')
 })
 
 async function sendMessage(): Promise<void> {
@@ -321,6 +407,27 @@ async function sendMessage(): Promise<void> {
   if (!text || !session || sending.value) return
   sending.value = true
   try {
+    if (composerKind.value === 'task') {
+      // 会话任务：首行=标题，其余=描述；任务行/assign/子任务都继承 session_id
+      const [first, ...rest] = text.split('\n')
+      const title = (first ?? '').trim().slice(0, 120)
+      if (!title) {
+        message.warning(t('composer.kqdhdlq014'))
+        return
+      }
+      await api.submitSessionTask(props.channelId, session.id, {
+        title,
+        description: rest.join('\n').trim() || undefined,
+        parts: [{ text }],
+        mode: 'goal',
+      })
+      composerText.value = ''
+      message.success(t('sessionManage.taskSent', { p0: title }))
+      await Promise.all([loadMessages(session), loadContext(session), loadTasks(session)])
+      await nextTick()
+      composerTa.value?.focus()
+      return
+    }
     const pending = pendingSessionSend.value?.sessionId === session.id && pendingSessionSend.value.text === text
       ? pendingSessionSend.value
       : { sessionId: session.id, text, clientMessageId: newClientMessageId() }
@@ -330,7 +437,9 @@ async function sendMessage(): Promise<void> {
     composerText.value = ''
     // 服务端是寻址事实源：@ 命中成员时提示真实投递目标（未命中 = lead clone）
     if (res.data?.toAgentName) message.success(t('sessionManage.sentTo', { p0: res.data.toAgentName }))
-    await Promise.all([loadMessages(session), loadContext(session)])
+    await Promise.all([loadMessages(session), loadContext(session), loadTasks(session)])
+    await nextTick()
+    composerTa.value?.focus()
   }
   catch (err) {
     message.error(apiErrorMessage(err))
@@ -342,6 +451,7 @@ async function selectSession(s: ChannelSessionSummaryDto): Promise<void> {
   activeSessionId.value = s.id
   // 切换即清空旧内容：旧请求返回后会按 sessionId/seq 丢弃，不会落到新标题下。
   messages.value = []
+  tasks.value = []
   brief.value = null
   briefBlock.value = null
   history.value = []
@@ -351,14 +461,23 @@ async function selectSession(s: ChannelSessionSummaryDto): Promise<void> {
   // 实时游标按会话重置：历史由 REST 首屏负责，ring 内的历史帧在 loadMessages 后扫一次
   // （幂等 upsert，不会重复）。
   seenLiveSeq = 0
-  await Promise.all([loadMessages(s), loadContext(s)])
+  await Promise.all([loadMessages(s), loadContext(s), loadTasks(s)])
+  // 切到活跃手工会话后把焦点交还输入面：避免用户开始输入时焦点仍在 body，
+  // 数字被全局视图快捷键（1=时间线）吃掉。
+  await nextTick()
+  if (s.status === 'active' && isManualSession.value) composerTa.value?.focus()
 }
 
 /** 嵌入模式：父层切换会话时跟随；选中 id 失效（归档/删除）则清空详情等父层回落群聊。 */
-watch(() => props.selectedSessionId, (id) => {
+watch(() => props.selectedSessionId, async (id) => {
   if (!props.embedded) return
   const target = id ? sessions.value.find(s => s.id === id) : undefined
   if (target) void selectSession(target)
+  else if (id) {
+    // 外部新建的会话（群聊首条消息 → 服务端建会话）不在本地清单：
+    // 先刷新一次清单；loadAll 的 embedded 分支会按 selectedSessionId 选中。
+    await loadAll({ autoSelect: false })
+  }
   else {
     messagesSeq += 1
     contextSeq += 1
@@ -367,6 +486,7 @@ watch(() => props.selectedSessionId, (id) => {
     brief.value = null
     briefBlock.value = null
     history.value = []
+    tasks.value = []
   }
 })
 
@@ -381,11 +501,18 @@ watch(activeSessionId, (sid) => {
       if (cur?.status !== 'active') return
       void loadMessages(cur)
       void loadContext(cur)
+      void loadTasks(cur)
       void refreshRuntime()
     }, 10_000)
   }
 })
-onBeforeUnmount(stopPoll)
+onBeforeUnmount(() => {
+  stopPoll()
+  if (taskRefreshTimer) {
+    clearTimeout(taskRefreshTimer)
+    taskRefreshTimer = null
+  }
+})
 
 async function refreshRuntime(): Promise<void> {
   try {
@@ -470,7 +597,14 @@ function ingestLiveMessages(): void {
   if (messageSignature(next) !== messageSignature(messages.value)) messages.value = next
 }
 watch(() => events.lastSeq(props.channelId), () => {
-  if (activeSession.value?.status === 'active') ingestLiveMessages()
+  if (activeSession.value?.status !== 'active') return
+  ingestLiveMessages()
+  // 任务线实时性：本 tick 尾部若有 task.* 帧，防抖重拉服务端权威任务清单。
+  // 只看尾部若干帧而不是全量扫描 —— 消息流已经有自己的增量路径。
+  const ring = events.rings[props.channelId]
+  if (!ring) return
+  const tail = ring.items.slice(-5)
+  if (tail.some(frame => frame.type === 'task.status' || frame.type === 'task.progress')) scheduleTaskRefresh()
 })
 
 // ===== 成员实例抽屉（运行实例元数据 + 编辑/热重建） =====
@@ -1014,6 +1148,52 @@ defineExpose({
             </div>
           </div>
 
+          <!-- 任务线：按当前会话过滤（服务端 session_id / 本会话 clone），WS 实时收敛 -->
+          <div
+            v-if="rootTasks.length || tasksLoading"
+            class="sm-task-line"
+            data-testid="session-task-line"
+          >
+            <div class="sm-task-line-head">
+              <span class="sm-task-line-label">{{ t('sessionManage.taskLine') }}</span>
+              <span class="sm-task-line-count">{{ rootTasks.length }}</span>
+              <span class="sm-head-spacer" />
+              <button
+                type="button"
+                class="sm-refresh"
+                :disabled="tasksLoading"
+                :title="t('sessionManage.taskLineRefresh')"
+                data-testid="session-task-line-refresh"
+                @click="activeSession && loadTasks(activeSession)"
+              >
+                <span
+                  class="i-tabler-refresh"
+                  :class="{ spin: tasksLoading }"
+                />
+              </button>
+            </div>
+            <div class="sm-task-line-list">
+              <button
+                v-for="task in rootTasks"
+                :key="task.id"
+                type="button"
+                class="sm-task-row"
+                :data-testid="`session-task-${task.id}`"
+                @click="emit('openTask', task.id)"
+              >
+                <span
+                  class="sm-task-state"
+                  :class="taskStateClass(task.state)"
+                >{{ taskStateLabel(task.state) }}</span>
+                <span class="sm-task-title">{{ task.title }}</span>
+                <span class="sm-task-meta">
+                  {{ task.progress }}%
+                  <template v-if="childCountOf(task.id)"> · {{ t('sessionManage.taskChildCount', { p0: childCountOf(task.id) }) }}</template>
+                </span>
+              </button>
+            </div>
+          </div>
+
           <div class="sm-msgs-head">
             <span>{{ t('sessionManage.messages') }}</span>
             <span class="sm-msgs-count">{{ messages.length }}</span>
@@ -1162,22 +1342,44 @@ defineExpose({
             </details>
           </div>
           <div class="sm-compose">
+            <div class="sm-compose-kind">
+              <div class="aw-seg">
+                <button
+                  type="button"
+                  :class="{ on: composerKind === 'message' }"
+                  data-testid="session-compose-message"
+                  @click="composerKind = 'message'"
+                >
+                  {{ t('sessionManage.composeMessage') }}
+                </button>
+                <button
+                  type="button"
+                  :class="{ on: composerKind === 'task' }"
+                  data-testid="session-compose-task"
+                  @click="composerKind = 'task'"
+                >
+                  {{ t('sessionManage.composeTask') }}
+                </button>
+              </div>
+            </div>
             <a-textarea
+              ref="composerTa"
               v-model:value="composerText"
               :rows="2"
               :maxlength="8000"
               :disabled="!isManualSession || activeSession.status !== 'active'"
-              :placeholder="t(isManualSession ? 'sessionManage.composePhManual' : 'sessionManage.composePhReadonly')"
+              :placeholder="composerPlaceholder"
               @keydown.ctrl.enter.prevent="sendMessage"
               @keydown.meta.enter.prevent="sendMessage"
             />
             <div class="sm-compose-actions">
-              <span class="muted">{{ t(isManualSession ? 'sessionManage.composeHintManual' : 'sessionManage.composeHintReadonly') }}</span>
+              <span class="muted">{{ composerHint }}</span>
               <a-button
                 type="primary"
                 size="small"
                 :loading="sending"
                 :disabled="!composerText.trim() || !isManualSession || activeSession.status !== 'active'"
+                data-testid="session-compose-send"
                 @click="sendMessage"
               >
                 {{ t('sessionManage.send') }}
@@ -1718,6 +1920,83 @@ defineExpose({
   font-size: var(--fs-micro);
   color: var(--chat-ink-soft);
 }
+
+/* 任务线：会话内的 root 任务摘要（点击进任务抽屉） */
+.sm-task-line {
+  flex: 0 0 auto;
+  padding: 8px 16px 9px;
+  border-bottom: 1px solid var(--chat-line);
+  background: color-mix(in srgb, var(--chat-surface) 55%, transparent);
+}
+.sm-task-line-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: var(--fs-micro);
+  color: var(--chat-ink-soft);
+}
+.sm-task-line-label {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.sm-task-line-count {
+  font-family: var(--font-mono);
+}
+.sm-task-line-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+.sm-task-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--chat-ink);
+  text-align: start;
+  cursor: pointer;
+  background: var(--chat-canvas);
+  border: 1px solid var(--chat-line);
+  border-radius: 8px;
+}
+.sm-task-row:hover { border-color: var(--chat-line-strong); }
+.sm-task-row:focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 1px;
+}
+.sm-task-state {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  border-radius: 5px;
+}
+.sm-task-state.is-ok { color: var(--tone-success-dot); background: color-mix(in srgb, var(--tone-success-dot) 12%, transparent); }
+.sm-task-state.is-danger { color: var(--tone-danger-dot); background: color-mix(in srgb, var(--tone-danger-dot) 12%, transparent); }
+.sm-task-state.is-warn { color: var(--tone-warning-dot); background: color-mix(in srgb, var(--tone-warning-dot) 12%, transparent); }
+.sm-task-state.is-active { color: var(--ws-accent); background: color-mix(in srgb, var(--ws-accent) 12%, transparent); }
+.sm-task-state.is-muted { color: var(--chat-ink-faint); background: color-mix(in srgb, var(--chat-ink-faint) 12%, transparent); }
+.sm-task-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sm-task-meta {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--chat-ink-faint);
+}
 .sm-msgs-count {
   font-family: var(--font-mono);
 }
@@ -1996,6 +2275,14 @@ defineExpose({
   flex-direction: column;
   gap: 6px;
   padding: 8px 12px 12px;
+}
+.sm-compose-kind {
+  display: flex;
+  justify-content: flex-start;
+}
+.sm-compose-kind .aw-seg button {
+  padding: 3px 10px;
+  font-size: 11px;
 }
 .sm-compose-actions {
   display: flex;

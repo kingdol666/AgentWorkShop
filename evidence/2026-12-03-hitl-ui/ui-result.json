@@ -1,0 +1,22 @@
+{
+  "sessionId": "cs-a4bcbfbf",
+  "taskId": "5ca49c97-797a-4046-9c70-33ffcc62e67d",
+  "taskState": "COMPLETED",
+  "modalText": "codex 审批\n审批\n·\n来自 HITL Codex\n第 1 / 1 条\ncodex 命令审批:\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'echo HITL-UI-ACCEPTANCE'\n\n批准后 HITL Codex 将继续执行该操作。\n\n仅 owner 可决策\n在运行时查看\n取消请求\n拒绝\n批准",
+  "liveAfterFinal": "",
+  "fixtureText": "opencode 权限\n提问\n·\n来自 HITL Codex\n第 1 / 1 条\n请选择发布策略\n\n回答会直接回传给 HITL Codex 的当前回合。\n\n请求详情\n前端形状验收：多问题 + 单选 + 多选 + 自由文本（不提交后端）。\n1\n发布窗口\n选择发布窗口\n今晚 22:00\n低峰期\n明早 09:00\n2\n回滚方案\n回滚方案有哪些？\n可多选\n保留旧版本\n快照\n在运行时查看\n取消请求\n提交答案",
+  "fixtureShape": {
+    "optionCount": 4,
+    "textareaCount": 1,
+    "chosen": [
+      "今晚 22:00 低峰期",
+      "保留旧版本",
+      "快照"
+    ]
+  },
+  "nativeText": "opencode 权限\n审批\n·\n来自 HITL Codex\n第 1 / 1 条\nopencode 权限请求: bash\n\n批准后 HITL Codex 将继续执行该操作。\n\n请求详情\n引擎将执行 bash(rm -rf build);批准放行(once/always),拒绝(reject)则引擎收到 reject。\n仅 owner 可决策\n仅本次允许\nonce\n始终允许\nalways\n拒绝\nreject\n\n选择后立即提交给 HITL Codex，不可撤回。\n\n在运行时查看\n取消请求",
+  "nativeOptions": 3,
+  "cardText": "codex 命令审批:\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'echo HITL-UI-ACCEPTANCE'\n审批\nHITL Codex\n需要你处理\n处理",
+  "rejectTaskId": "dbc9f881-8e57-43ef-a958-52d8e3e9aa55",
+  "rejectState": "COMPLETED"
+}

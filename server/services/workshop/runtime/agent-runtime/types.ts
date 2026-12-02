@@ -25,6 +25,8 @@ export interface TaskEventTask {
   deadlineAt?: string
   retryCount?: number
   createdAt: string
+  /** 会话归属（会话驱动任务线；频道级历史任务为 null/缺省） */
+  sessionId?: string | null
   artifacts?: unknown[]
 }
 

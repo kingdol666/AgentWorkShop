@@ -90,13 +90,15 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   actorId: string
   title?: string
   memoryPolicy?: 'session' | 'shared'
+  /** 会话共享可见性（2026-12-02；缺省 private） */
+  visibility?: 'private' | 'channel'
   channelMode?: ChannelMode
   productId?: string
   lineId?: string
   bindingSnapshot?: ChannelSessionBindingSnapshot
   /** Captured binding rows; clone creation must not re-read mutable JSON after snapshot. */
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
-  sessionRepo: { create(input: { channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, channelMode?: ChannelMode, productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
+  sessionRepo: { create(input: { channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, visibility?: 'private' | 'channel', channelMode?: ChannelMode, productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
 }): { sessionId: string, title: string, productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> } {
   const bases = baseMembersOf(deps, input.channelId)
   if (bases.length === 0) {
@@ -162,6 +164,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
       memberMap,
       createdBy: input.actorId,
       memoryPolicy: input.memoryPolicy,
+      visibility: input.visibility,
       channelMode: input.channelMode,
       productId: input.bindingSnapshot?.productId ?? input.productId ?? null,
       lineId: input.bindingSnapshot?.lineId ?? input.lineId ?? null,

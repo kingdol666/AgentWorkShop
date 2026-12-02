@@ -48,14 +48,16 @@ export interface ChannelSessionRow {
   prefabSnapshotHash: string
   /** 归档时间（非空 = 从会话清单隐藏，仅在设置页归档对话中可见） */
   archivedAt: string | null
+  /** 会话共享可见性（2026-12-02）：private=仅成员/创建者/owner-admin；channel=频道公开 */
+  visibility: 'private' | 'channel'
 }
 
-const SESSION_COLS = 'id, channel_id AS channelId, title, status, memory_policy AS memoryPolicy, member_map_json AS memberMapJson, created_by AS createdBy, created_at AS createdAt, closed_at AS closedAt, project_id AS projectId, project_work_item_id AS projectWorkItemId, created_by_kind AS createdByKind, instance_kind AS instanceKind, summary, brief_json AS briefJson, last_active_at AS lastActiveAt, generation, channel_mode AS channelMode, product_id AS productId, line_id AS lineId, binding_snapshot_json AS bindingSnapshotJson, binding_snapshot_hash AS bindingSnapshotHash, binding_snapshot_revision AS bindingSnapshotRevision, prefab_snapshot_json AS prefabSnapshotJson, prefab_snapshot_hash AS prefabSnapshotHash, archived_at AS archivedAt'
+const SESSION_COLS = 'id, channel_id AS channelId, title, status, memory_policy AS memoryPolicy, member_map_json AS memberMapJson, created_by AS createdBy, created_at AS createdAt, closed_at AS closedAt, project_id AS projectId, project_work_item_id AS projectWorkItemId, created_by_kind AS createdByKind, instance_kind AS instanceKind, summary, brief_json AS briefJson, last_active_at AS lastActiveAt, generation, channel_mode AS channelMode, product_id AS productId, line_id AS lineId, binding_snapshot_json AS bindingSnapshotJson, binding_snapshot_hash AS bindingSnapshotHash, binding_snapshot_revision AS bindingSnapshotRevision, prefab_snapshot_json AS prefabSnapshotJson, prefab_snapshot_hash AS prefabSnapshotHash, archived_at AS archivedAt, visibility'
 
 export function createChannelSessionRepo(db: DatabaseSync) {
   const insertStmt = db.prepare(
-    `INSERT INTO channel_sessions (id, channel_id, title, status, memory_policy, member_map_json, created_by, created_at, project_id, project_work_item_id, created_by_kind, instance_kind, summary, brief_json, last_active_at, generation, channel_mode, product_id, line_id, binding_snapshot_json, binding_snapshot_hash, binding_snapshot_revision, prefab_snapshot_json, prefab_snapshot_hash)
-     VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, '', '{}', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO channel_sessions (id, channel_id, title, status, memory_policy, member_map_json, created_by, created_at, project_id, project_work_item_id, created_by_kind, instance_kind, summary, brief_json, last_active_at, generation, channel_mode, product_id, line_id, binding_snapshot_json, binding_snapshot_hash, binding_snapshot_revision, prefab_snapshot_json, prefab_snapshot_hash, visibility)
+     VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, '', '{}', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const byIdStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE id = ?`)
   // 归档会话从常规清单隐藏(历史仍可读:findById / listArchivedByChannel)。
@@ -67,6 +69,7 @@ export function createChannelSessionRepo(db: DatabaseSync) {
   const beginClosingStmt = db.prepare(`UPDATE channel_sessions SET status = 'closing' WHERE id = ? AND status IN ('active', 'closing')`)
   const byStatusStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE status = ? ORDER BY created_at ASC`)
   const renameStmt = db.prepare(`UPDATE channel_sessions SET title = ? WHERE id = ?`)
+  const setVisibilityStmt = db.prepare(`UPDATE channel_sessions SET visibility = ? WHERE id = ?`)
   const setArchivedStmt = db.prepare(`UPDATE channel_sessions SET archived_at = ? WHERE id = ?`)
   const removeStmt = db.prepare(`DELETE FROM channel_sessions WHERE id = ?`)
 
@@ -89,6 +92,7 @@ export function createChannelSessionRepo(db: DatabaseSync) {
       bindingSnapshotRevision?: number
       prefabSnapshotJson?: string
       prefabSnapshotHash?: string
+      visibility?: 'private' | 'channel'
     }): ChannelSessionRow {
       const id = `cs-${randomUUID().slice(0, 8)}`
       const now = new Date().toISOString()
@@ -113,6 +117,7 @@ export function createChannelSessionRepo(db: DatabaseSync) {
         input.bindingSnapshotRevision ?? 0,
         input.prefabSnapshotJson ?? '',
         input.prefabSnapshotHash ?? '',
+        input.visibility ?? 'private',
       )
       return this.findById(id)!
     },
@@ -133,6 +138,11 @@ export function createChannelSessionRepo(db: DatabaseSync) {
     /** 改名（仅改展示标题；返回是否命中会话行）。 */
     rename(id: string, title: string): boolean {
       return Number(renameStmt.run(title, id).changes ?? 0) > 0
+    },
+
+    /** 会话可见性（private|channel）；返回是否命中会话行。 */
+    setVisibility(id: string, visibility: 'private' | 'channel'): boolean {
+      return Number(setVisibilityStmt.run(visibility, id).changes ?? 0) > 0
     },
 
     /** 归档（at=ISO 时间）或恢复（at=null）；返回是否命中会话行。 */

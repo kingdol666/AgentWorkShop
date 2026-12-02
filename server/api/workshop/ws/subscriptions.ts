@@ -38,11 +38,17 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
         deadlineAt: task?.deadlineAt,
         retryCount: task?.retryCount,
         createdAt: task?.createdAt,
+        sessionId: task?.sessionId ?? undefined,
         artifacts: task?.artifacts?.length,
       }, { taskId: e.taskId, agentId: e.agentId ?? assigneeId })
     }
     if (e.progress !== undefined) {
-      publish(manager, stream, 'task.progress', { taskId: e.taskId, progress: e.progress, agentId: e.agentId }, { taskId: e.taskId })
+      publish(manager, stream, 'task.progress', {
+        taskId: e.taskId,
+        progress: e.progress,
+        agentId: e.agentId,
+        sessionId: internalsOf(manager).getTaskEngine().get(e.taskId)?.sessionId ?? undefined,
+      }, { taskId: e.taskId })
     }
     // §3.4-3 广播 root queue 变化:root 进入/离开队列(含终态晋升下一 root)必须
     // 让前端拿到权威排队视图,而不是自己按数组顺序猜 active root。

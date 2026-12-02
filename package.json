@@ -1,6 +1,6 @@
 {
   "name": "agentworkshop",
-  "version": "0.24.8",
+  "version": "0.25.0",
   "type": "module",
   "description": "AgentWorkShop — a configuration-driven industrial agent runtime: agent teams, Channel sessions, Project delivery and governed plant writes",
   "license": "Apache-2.0",
@@ -154,7 +154,8 @@
     "game:build-wuwa": "node scripts/build-wuwa-assets.mjs",
     "game:build-models": "node scripts/build-character-models.mjs",
     "game:build-world": "node scripts/build-world-map.mjs",
-    "game:build-model3d": "node scripts/build-model-3d.mjs"
+    "game:build-model3d": "node scripts/build-model-3d.mjs",
+    "migrate:sessions": "node scripts/migrate-sessionless-conversations.mjs"
   },
   "lint-staged": {
     "*.{js,mjs,cjs,ts,vue}": "eslint --fix"

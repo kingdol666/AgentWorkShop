@@ -59,14 +59,38 @@ const {
   onViewKey,
 } = useWorkspaceShell(isDesktop, channelId)
 
-/** 对话页会话作用域（null=群聊）：侧栏/顶部会话条/内嵌详情共用一份。 */
+/** 对话页会话作用域（null=新对话）：侧栏/顶部会话条/详情共用一份。 */
 const chatSessionId = ref<string | null>(null)
+const route = useRoute()
+const router = useRouter()
 function openChatSession(sessionId: string | null): void {
   chatSessionId.value = sessionId
   view.value = 'chat'
 }
-// 切频道 = 切会话上下文：回到群聊，避免把 A 频道的会话选中带到 B 频道。
-watch(channelId, () => {
+/**
+ * 无会话时发给 Agent：服务端已建会话 + 落首条，页面立刻选中新会话。
+ * 会话清单的选中权仍归本页（与侧栏/顶部会话条同一份状态）。
+ */
+const sessionListRevision = useState<number>('aw-session-list-revision', () => 0)
+function onSessionStarted(payload: { sessionId: string }): void {
+  chatSessionId.value = payload.sessionId
+  view.value = 'chat'
+  sessionListRevision.value += 1
+}
+// 选中会话与 URL ?session= 同步：刷新/分享/前进后退都定位同一会话，切换即整页重挂载。
+watch(chatSessionId, (id) => {
+  const current = typeof route.query.session === 'string' ? route.query.session : ''
+  if ((id ?? '') === current) return
+  const query = { ...route.query }
+  if (id) query.session = id
+  else delete query.session
+  void router.replace({ path: route.path, query })
+})
+// 切频道 = 切会话上下文：回到新对话，避免把 A 频道的会话选中带到 B 频道。
+// 只在“切到另一个有效频道”时清空：workspace 重载/快照可能让 channelId 短暂
+// undefined 再回来，清空会把已选中的会话打回新对话（实测缺陷）。
+watch(channelId, (next, prev) => {
+  if (!next || next === prev) return
   chatSessionId.value = null
 })
 
@@ -182,6 +206,7 @@ watch(leftOpen, (open) => {
           :ws-id="wsId"
           :channel-id="channelId"
           :session-active="view === 'chat' && !!chatSessionId"
+          @session-started="onSessionStarted"
         />
       </section>
 

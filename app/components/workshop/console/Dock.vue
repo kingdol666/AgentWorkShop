@@ -27,6 +27,11 @@ const taskId = defineModel<string | null>('taskId', { required: true })
 const paletteOpen = defineModel<boolean>('paletteOpen', { required: true })
 const a2aOpen = defineModel<boolean>('a2aOpen', { required: true })
 
+const emit = defineEmits<{
+  /** 无会话时发给 Agent → 服务端已建会话；页面据此选中并切到会话视图 */
+  (e: 'sessionStarted', payload: { sessionId: string, kind: 'chat' | 'message' | 'task', toAgentName?: string }): void
+}>()
+
 /** 底部区根节点:⌘K「写消息」按 DOM 顺序取其中第一个 textarea 聚焦 */
 const composerBox = ref<HTMLElement | null>(null)
 const focusComposer = (): void => {
@@ -43,6 +48,7 @@ const focusComposer = (): void => {
     <workshop-composer
       v-if="!sessionActive"
       :channel-id="channelId"
+      @session-started="emit('sessionStarted', $event)"
     />
 
     <!-- 抽屉 -->

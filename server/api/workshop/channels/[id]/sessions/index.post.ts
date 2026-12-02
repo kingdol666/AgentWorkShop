@@ -20,6 +20,8 @@ const schema = z.object({
    * 跨频道经验写入整条链路不可达。
    */
   memoryPolicy: z.enum(['session', 'shared']).optional(),
+  /** 会话共享可见性（缺省 private；channel=频道公开） */
+  visibility: z.enum(['private', 'channel']).optional(),
 })
 
 export default defineApiHandler(async (event) => {
@@ -36,5 +38,6 @@ export default defineApiHandler(async (event) => {
     title: body.title,
     productId: body.productId,
     memoryPolicy: body.memoryPolicy,
+    visibility: body.visibility,
   })
 })

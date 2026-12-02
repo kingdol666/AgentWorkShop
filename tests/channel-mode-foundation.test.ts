@@ -141,6 +141,7 @@ test('manager generic creation skips product requirement; integrated mode requir
     const manager = Object.create(ManagerAdminAgents.prototype) as unknown as ManagerHarness
     manager.deps = { db, repos: { channels, channelAgents: agents } }
     manager.requireWritable = () => undefined
+    manager.requireChannelMember = () => undefined
     manager.getTaskEngine = () => ({ list: () => [], cancelTree: () => [] })
     manager.getSessionContextService = () => ({ refresh: () => undefined })
     manager.notifyMember = () => undefined

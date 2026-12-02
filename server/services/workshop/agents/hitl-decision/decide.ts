@@ -130,6 +130,7 @@ export async function decideHitlRequest(input: HitlDecisionInput): Promise<HitlD
           cancelled: decision.cancelled,
           response: decision.response,
           value: decision.value,
+          choice: decision.choice,
           answers: resolveAnswers(questions, decision),
           comment: decision.comment,
         },

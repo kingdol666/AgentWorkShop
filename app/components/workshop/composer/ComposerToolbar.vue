@@ -8,7 +8,7 @@ import type { ChatPermissions } from '@/app/stores/workshop/chat'
 import type { AgentView } from '@/app/stores/workshop/entities'
 import type { ComposerMode } from '@/app/composables/workshop/useComposerMentions'
 
-defineProps<{
+const props = defineProps<{
   canPost: boolean
   canManage: boolean
   /** null = 能力未知(尚未加载);界面对未知与无权限的渲染不同 */
@@ -17,6 +17,10 @@ defineProps<{
   sendLoading: boolean
   input: string
 }>()
+
+/** 会话驱动：频道成员即可建会话/发言（不依赖群聊开关 canPost） */
+const memberAccess = computed(() =>
+  !props.perms || props.perms.isMember || props.perms.isOwner || props.perms.isAdmin)
 
 const emit = defineEmits<{
   (e: 'pick', mode: ComposerMode): void
@@ -42,7 +46,7 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
       >
         <!-- 群聊入口只在真的能发言时提供(否则是死按钮) -->
         <button
-          v-if="canPost || !perms"
+          v-if="memberAccess"
           type="button"
           :class="{ on: mode === 'chat' }"
           :aria-pressed="mode === 'chat'"
@@ -52,7 +56,7 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
           {{ $t('chat.title') }}
         </button>
         <button
-          v-if="canManage || !perms || !canPost"
+          v-if="memberAccess"
           type="button"
           :class="{ on: mode === 'task' }"
           :aria-pressed="mode === 'task'"
@@ -61,7 +65,7 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
           {{ $t('composer.k3wcox005') }}
         </button>
         <button
-          v-if="canManage || !perms || !canPost"
+          v-if="memberAccess"
           type="button"
           :class="{ on: mode === 'message' }"
           :aria-pressed="mode === 'message'"
@@ -164,7 +168,7 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
       <button
         type="button"
         class="send-btn im"
-        :disabled="sendLoading || !input.trim() || (mode === 'chat' && !canPost)"
+        :disabled="sendLoading || !input.trim() || ((mode === 'chat' || mode === 'task' || mode === 'message') && !memberAccess)"
         :aria-label="$t('composer.sendTitle')"
         :title="$t('composer.sendTitle')"
         @click="emit('send')"

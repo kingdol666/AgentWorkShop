@@ -32,7 +32,11 @@ import type { AepChatMention } from '#shared/workshop-protocol'
 const { t } = useI18n()
 
 const props = defineProps<{ channelId: string }>()
-const emit = defineEmits<{ (e: 'submitted'): void }>()
+const emit = defineEmits<{
+  (e: 'submitted'): void
+  /** 未选中会话时发给 Agent：服务端已建会话并落首条，页面据此选中新会话 */
+  (e: 'session-started', payload: { sessionId: string, kind: 'chat' | 'message' | 'task', toAgentName?: string }): void
+}>()
 const api = useWorkshopApi()
 const entities = useEntitiesStore()
 const userStore = useUserStore()
@@ -58,15 +62,14 @@ watch(() => props.channelId, (cid) => {
 }, { immediate: true })
 
 /**
- * 默认模式:群聊已开启且我有发言权 → chat;否则回落 task(遗留 Channel 行为完全不变,
- * 不会因为升级把旧界面的默认下发对象改掉)。
+ * 默认模式：会话驱动下「对话」永远是主入口（会话独立于频道群聊开关）；
+ * 非频道成员默认 task 由服务端明确拒绝，避免给出必然失败的死入口。
  */
-watch(canPost, (ok) => {
+watch(isMember, (member) => {
   if (userPickedMode.value) return
-  // 输入框已有草稿时不抢模式:权限晚到时静默改写 placeholder 与发送语义,
-  // 用户正在打的字会被"换频道"(2026-11-06 补;userPickedMode 只覆盖手动选择)
+  // 输入框已有草稿时不抢模式：权限晚到时静默改写 placeholder 与发送语义
   if (input.value.trim().length > 0) return
-  mode.value = ok ? 'chat' : 'task'
+  mode.value = member ? 'chat' : 'task'
 }, { immediate: true })
 
 /** 工具行模式按钮:切换模式并锁定(不再被 canPost 自动改写) */
@@ -197,7 +200,7 @@ const fingerprintOf = (text: string, replyToId: string | null, mentions: AepChat
 watch(() => props.channelId, () => {
   pendingSend.value = null
   userPickedMode.value = false
-  mode.value = canPost.value ? 'chat' : 'task'
+  mode.value = isMember.value ? 'chat' : 'task'
 })
 
 /** 任务模式:首行=标题,其余=描述(与聊天输入习惯兼容) */
@@ -206,32 +209,8 @@ const parseTitleDesc = (): { title: string, description?: string } => {
   return { title: (first ?? '').slice(0, 120), description: rest.join('\n').trim() || undefined }
 }
 
-/** 群聊发送(唯一入站口;deliveries = 实际投递到几个 Agent) */
-const sendChat = async (text: string): Promise<void> => {
-  const mentions = parseMentions(text)
-  const replyToId = replyTarget.value?.messageId ?? null
-  const fp = fingerprintOf(text, replyToId, mentions)
-  if (!pendingSend.value || pendingSend.value.fingerprint !== fp) {
-    pendingSend.value = { clientMessageId: newClientMessageId(), fingerprint: fp }
-  }
-  const res = await chat.send({
-    channelId: props.channelId,
-    text,
-    mentions,
-    replyToId,
-    clientMessageId: pendingSend.value.clientMessageId,
-  })
-  // 成功才换 key;重试同一份内容仍用同一个 clientMessageId(服务端据此不重复投递)
-  pendingSend.value = null
-  chat.clearReplyTarget()
-  if (res.unresolvedMentions?.length) {
-    // 服务端逐目标校验归属:名单外的 @ 不会被投递,必须让人看见
-    message.warning(t('chat.unresolvedMentions', { p0: res.unresolvedMentions.join('、') }))
-  }
-  const n = res.deliveries?.length ?? 0
-  if (n > 0) message.success(t('chat.sentToChat', { p0: n }))
-  else message.success(t('chat.sentToChatNoAgent'))
-}
+/** 会话标题候选：首行截断（服务端还会再截 60 字） */
+const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 60)
 
 const send = async (): Promise<void> => {
   const text = input.value.trim()
@@ -240,9 +219,34 @@ const send = async (): Promise<void> => {
   // 两次并发 POST 携带同一个 clientMessageId → 服务端去重不掉行,但用户会看到两条成功提示
   if (sendLoading.value) return
   sendLoading.value = true
+  let startedSession: { sessionId: string, kind: 'chat' | 'message' | 'task', toAgentName?: string } | null = null
   try {
     if (mode.value === 'chat') {
-      await sendChat(text)
+      // 会话驱动（2026-12-02）：无选中会话时，任何发给 Agent 的消息都会建会话并选中；
+      // 没有 @Agent 时是人类闲聊（落会话、不触发回合），有 @Agent 才执行。
+      const agentMentions = draftAgentMentions.value
+      const mentions = parseMentions(text)
+      const fp = fingerprintOf(text, null, mentions)
+      if (!pendingSend.value || pendingSend.value.fingerprint !== fp) {
+        pendingSend.value = { clientMessageId: newClientMessageId(), fingerprint: fp }
+      }
+      const res = await api.startSession(props.channelId, {
+        kind: 'chat',
+        text,
+        title: firstLine(text),
+        toAgentId: agentMentions[0]?.id,
+        clientMessageId: pendingSend.value.clientMessageId,
+      })
+      pendingSend.value = null
+      const data = res.data!
+      if (agentMentions.length > 0) {
+        const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agentMentions[0]!.id)?.name
+        message.success(t('chat.sessionStarted', { p0: data.toAgentName || mentionedName || agentMentions[0]!.id.slice(0, 8) }))
+      }
+      else {
+        message.success(t('chat.sessionStartedHuman'))
+      }
+      startedSession = { sessionId: data.sessionId, kind: 'chat', toAgentName: data.toAgentName }
     }
     else if (mode.value === 'task') {
       const { title, description } = parseTitleDesc()
@@ -269,31 +273,36 @@ const send = async (): Promise<void> => {
           return
         }
       }
-      await api.submitTask(props.channelId, {
+      // 任务一律会话驱动：服务端建会话 + 根任务（任务行/assign/子任务继承 session_id）。
+      const res = await api.startSession(props.channelId, {
+        kind: 'task',
         title,
-        description,
-        mode: taskMode.value,
-        ...(taskMode.value === 'loop'
-          ? {
-              modeConfig: {
-                intervalMs: Math.round(intervalSeconds! * 1000),
-                ...(maxIterations !== null
-                  ? { maxIterations: Math.floor(maxIterations) }
-                  : {}),
-              },
-            }
-          : {}),
-        // HITL:@ 指定成员 → 任务直发(人类此刻即调度者);缺省 lead 自动调度
-        assigneeId: toAgentId.value || undefined,
-        // 人类发送者登录名:assign 消息以此盖章,时间线渲染"用户章"
-        fromLabel: userStore.user?.name ?? undefined,
-        // 根任务执行预算（分钟；缺省沿用 workshop.root_timeout_ms）
-        budget_minutes: budgetMinutes.value ?? undefined,
-        // 任务全文随 assign 消息进时间线(人类提交内容在聊天界面可见)
-        parts: [{ text: input.value.trim() }],
+        task: {
+          title,
+          description,
+          mode: taskMode.value,
+          ...(taskMode.value === 'loop'
+            ? {
+                modeConfig: {
+                  intervalMs: Math.round(intervalSeconds! * 1000),
+                  ...(maxIterations !== null
+                    ? { maxIterations: Math.floor(maxIterations) }
+                    : {}),
+                },
+              }
+            : {}),
+          // HITL:@ 指定成员 → 任务直发(服务端映射到本会话 clone);缺省 lead clone
+          assigneeId: toAgentId.value || undefined,
+          // 根任务执行预算（分钟；缺省沿用 workshop.root_timeout_ms）
+          budget_minutes: budgetMinutes.value ?? undefined,
+          // 任务全文随 assign 消息进时间线(人类提交内容在聊天界面可见)
+          parts: [{ text: input.value.trim() }],
+        },
       })
+      const data = res.data!
       const routedTo = targetName.value || 'lead'
-      message.success(t('composer.k1d2idgj035', { p0: routedTo, p1: taskMode.value }))
+      message.success(t('composer.sessionTaskStarted', { p0: routedTo, p1: taskMode.value }))
+      startedSession = { sessionId: data.sessionId, kind: 'task', toAgentName: data.toAgentName }
       resetTarget()
     }
     else {
@@ -301,19 +310,24 @@ const send = async (): Promise<void> => {
         message.warning(t('composer.k1bw65is016'))
         return
       }
-      await api.injectMessage(props.channelId, {
-        toAgentId: toAgentId.value,
+      // 消息模式同样是 Agent 作业：服务端建会话并把首条投进该会话。
+      const res = await api.startSession(props.channelId, {
+        kind: 'message',
         text,
-        priority: priority.value,
-        requireReply: requireReply.value,
-        // 人类发送者名:时间线 a2a.message 以"@你 → @目标"聊天行呈现
-        fromLabel: userStore.user?.name ?? undefined,
+        title: firstLine(text),
+        toAgentId: toAgentId.value,
       })
-      message.success(t('composer.k1wk4bf036', { p0: targetName.value, p1: priority.value === 'immediate' ? t('composer.k1cxjc4m034') : t('composer.k40g8m009') }))
+      const data = res.data!
+      message.success(t('composer.sessionMessageStarted', { p0: targetName.value || data.toAgentName || 'Agent' }))
+      startedSession = { sessionId: data.sessionId, kind: 'message', toAgentName: data.toAgentName }
       resetTarget()
     }
     input.value = ''
+    await nextTick()
+    // 提交后把焦点留在输入面（会话模式会切换组件；群聊模式继续输入）
+    taEl.value?.focus()
     emit('submitted')
+    if (startedSession) emit('session-started', startedSession)
   }
   catch (e) {
     const code = chatErrorCode(e)
@@ -322,6 +336,13 @@ const send = async (): Promise<void> => {
     }
     else if (mode.value === 'chat' && (code === 'NOT_CHANNEL_MEMBER' || code === 'FORBIDDEN_LEGACY')) {
       message.warning(t('chat.composerNotMember'))
+    }
+    else if (code === 'SESSION_PRODUCT_REQUIRED') {
+      // 集成产线多产品：必须先选定产品（新建会话弹窗），不静默猜一个
+      message.warning(t('chat.sessionProductRequired'))
+    }
+    else if (code === 'SESSION_CLOSED') {
+      message.warning(t('chat.sessionClosed'))
     }
     else {
       message.error(chatErrorMessage(e))
@@ -447,13 +468,13 @@ const placeholder = computed(() => {
         :priority="priority"
       />
 
-      <!-- 未开启群聊 / 未加入的诚实提示(不提供必然失败的按钮) -->
+      <!-- 非频道成员：会话创建需要频道成员资格，给出诚实提示 -->
       <div
-        v-if="mode === 'chat' && perms && !canPost"
+        v-if="mode === 'chat' && perms && !isMember"
         class="composer-block-hint"
       >
         <span class="i-tabler-lock" />
-        {{ isMember ? $t('chat.blockChatDisabled') : $t('chat.blockNotMember') }}
+        {{ $t('chat.blockNotMember') }}
       </div>
 
       <textarea

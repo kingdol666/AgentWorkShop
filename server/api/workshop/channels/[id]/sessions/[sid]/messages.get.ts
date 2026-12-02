@@ -30,11 +30,7 @@ export default defineApiHandler(async (event) => {
     throw new AppError(400, 'BAD_REQUEST', 'before 必须是可解析的时间戳')
   }
   const manager = getWorkshopManager()
-  manager.getChannelForUser(channelId, user.id)
-  const session = manager.getChannelSession(sessionId)
-  if (!session || session.channelId !== channelId) {
-    throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
-  }
+  manager.requireSessionRead(channelId, sessionId, user)
   return {
     sessionId,
     items: manager.listSessionMessages(channelId, sessionId, {

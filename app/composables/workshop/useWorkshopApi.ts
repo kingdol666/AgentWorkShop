@@ -91,6 +91,8 @@ export interface TaskDto {
   routeReason?: string
   sourceChatMessageId?: string
   sourceChatDeliveryId?: string
+  /** 会话归属（会话驱动；缺省 = 频道级历史任务） */
+  sessionId?: string | null
   closeReason?: string
   deadlineAt?: string
   history?: Array<{ messageId?: string, parts?: Array<{ text?: string }> }>
@@ -267,6 +269,19 @@ export interface ChannelSessionDto extends ChannelSessionProductSnapshotDto {
   kind?: 'manual' | 'task' | 'project'
   /** 归档时间（非空 = 不在常规清单显示，仅在设置页归档对话可见） */
   archivedAt?: string | null
+  /** 会话共享（2026-12-02） */
+  visibility?: 'private' | 'channel'
+  ownerUserId?: string | null
+  ownerName?: string
+  humanMemberCount?: number
+  agentCount?: number
+  myRole?: 'owner' | 'member' | 'admin' | 'public' | 'invited' | null
+  isMember?: boolean
+  invited?: boolean
+  canRead?: boolean
+  canPost?: boolean
+  canManage?: boolean
+  canJoin?: boolean
   brief?: SessionBriefDto | null
 }
 
@@ -277,6 +292,83 @@ export interface ChannelSessionDto extends ChannelSessionProductSnapshotDto {
  */
 export interface ChannelSessionSummaryDto extends Omit<ChannelSessionDto, 'brief'> {
   brief?: Pick<SessionBriefDto, 'currentTask' | 'nextStep' | 'openQuestions' | 'deliverables'> | null
+}
+
+/** POST /sessions/start：建会话 + 首条消息/任务（会话驱动的唯一入口） */
+export interface StartSessionInput {
+  kind: 'chat' | 'message' | 'task'
+  text?: string
+  title?: string
+  productId?: string
+  memoryPolicy?: 'session' | 'shared'
+  visibility?: 'private' | 'channel'
+  toAgentId?: string
+  clientMessageId?: string
+  task?: {
+    title: string
+    description?: string
+    parts?: Array<{ text: string }>
+    mode?: 'goal' | 'loop' | 'pipeline'
+    modeConfig?: Record<string, unknown>
+    assigneeId?: string
+    budget_minutes?: number
+  }
+}
+
+export interface StartSessionResult {
+  sessionId: string
+  title: string
+  members: SessionCloneMemberDto[]
+  messageId?: string
+  toAgentId?: string
+  toAgentName?: string
+  task?: TaskDto
+}
+
+/** 会话人工成员（GET /sessions/:sid/members） */
+export interface SessionHumanMemberDto {
+  sessionId: string
+  userId: string
+  name: string
+  role: 'owner' | 'member'
+  status: 'invited' | 'active' | 'declined' | 'left'
+  invitedBy: string | null
+  createdAt: string
+  joinedAt: string | null
+}
+
+/** 会话 Agent 成员（clone 投影） */
+export interface SessionAgentMemberDto {
+  agentId: string
+  name: string
+  role: string
+  enabled: number
+}
+
+export interface SessionMembersView {
+  sessionId: string
+  visibility: 'private' | 'channel'
+  role: 'owner' | 'member' | 'admin' | 'public' | 'invited' | null
+  isMember: boolean
+  canRead: boolean
+  canPost: boolean
+  canManage: boolean
+  canJoin: boolean
+  invited: boolean
+  humans: SessionHumanMemberDto[]
+  agents: SessionAgentMemberDto[]
+}
+
+/** 待接受会话邀请（GET /workshop/sessions/invites） */
+export interface SessionInviteDto {
+  sessionId: string
+  channelId: string
+  channelName: string
+  sessionTitle: string
+  visibility: 'private' | 'channel'
+  invitedBy: string | null
+  invitedByName: string
+  createdAt: string
 }
 
 /** 归档对话管理行（GET /workshop/sessions/archived） */
@@ -457,8 +549,29 @@ export function useWorkshopApi() {
       http.patch<{ data: { binding: { id: string, mode: string } } }>(`/workshop/agent-tools/bindings/${bindingId}`, body),
     removeAgentBinding: (bindingId: string) =>
       http.delete<{ data: unknown }>(`/workshop/agent-tools/bindings/${bindingId}`),
-    createChannelSession: (id: string, body: { title?: string, productId?: string }) =>
-      http.post<{ data: { sessionId: string, title: string, members: SessionCloneMemberDto[] } }>(`/workshop/channels/${id}/sessions`, body),
+    createChannelSession: (id: string, body: { title?: string, productId?: string, visibility?: 'private' | 'channel' }) =>
+      http.post<{ data: { sessionId: string, title: string, visibility?: 'private' | 'channel', members: SessionCloneMemberDto[] } }>(`/workshop/channels/${id}/sessions`, body),
+    /** 会话人工成员 + clone 名册（读权限） */
+    listSessionMembers: (id: string, sid: string) =>
+      http.get<{ data: SessionMembersView }>(`/workshop/channels/${id}/sessions/${sid}/members`),
+    /** 邀请频道成员加入会话（创建者/owner 可邀请） */
+    inviteSessionMembers: (id: string, sid: string, body: { userIds: string[] }) =>
+      http.post<{ data: { invited: string[], skipped: Array<{ userId: string, reason: string }> } }>(`/workshop/channels/${id}/sessions/${sid}/members/invite`, body),
+    /** 加入公开会话 */
+    joinChannelSession: (id: string, sid: string) =>
+      http.post<{ data: { sessionId: string, title: string, visibility: 'private' | 'channel', role: string } }>(`/workshop/channels/${id}/sessions/${sid}/members/join`, {}),
+    /** 离开会话（创建者不可离开） */
+    leaveChannelSession: (id: string, sid: string) =>
+      http.post<{ data: { left: boolean } }>(`/workshop/channels/${id}/sessions/${sid}/members/leave`, {}),
+    /** 切换会话公开/私有 */
+    setChannelSessionVisibility: (id: string, sid: string, body: { visibility: 'private' | 'channel' }) =>
+      http.patch<{ data: { sessionId: string, visibility: 'private' | 'channel', canManage: boolean } }>(`/workshop/channels/${id}/sessions/${sid}/visibility`, body),
+    /** 我的待接受会话邀请（跨频道） */
+    listSessionInvites: () => http.get<{ data: { invites: SessionInviteDto[] } }>('/workshop/sessions/invites'),
+    acceptSessionInvite: (sid: string) =>
+      http.post<{ data: { sessionId: string, channelId: string, title: string, visibility: 'private' | 'channel', role: string, isMember: boolean, canPost: boolean } }>(`/workshop/sessions/invites/${sid}/accept`, {}),
+    declineSessionInvite: (sid: string) =>
+      http.post<{ data: { declined: boolean } }>(`/workshop/sessions/invites/${sid}/decline`, {}),
     /** 关闭会话(级联:在飞任务按树取消 + clone 实例停用;幂等) */
     closeChannelSession: (id: string, sid: string, body?: { reason?: string }) =>
       http.post<{ data: { canceledTasks: number, clones: string[] } }>(`/workshop/channels/${id}/sessions/${sid}/close`, body ?? {}),
@@ -483,8 +596,17 @@ export function useWorkshopApi() {
     /** Session Context 有界历史 */
     getSessionHistory: (id: string, sid: string, limit = 80) => http.get<{ data: SessionHistoryDto[] }>(`/workshop/channels/${id}/sessions/${sid}/history`, { limit }),
     /** 手工会话发送消息（投给 @ 指名的会话成员 clone，缺省 lead clone；requireReply；idempotency key scoped to actor/session） */
-    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string }) =>
-      http.post<{ data: { messageId: string, toAgentId: string, toAgentName?: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
+    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string }) =>
+      http.post<{ data: { messageId: string, toAgentId?: string, toAgentName?: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
+    /** 开启对话：建会话 + 首条消息/任务（ChatGPT 式；失败自动回收空会话） */
+    startSession: (id: string, body: StartSessionInput) =>
+      http.post<{ data: StartSessionResult }>(`/workshop/channels/${id}/sessions/start`, body),
+    /** 会话任务提交（任务行/assign 消息/子任务继承 session_id） */
+    submitSessionTask: (id: string, sid: string, body: { title: string, description?: string, parts?: Array<{ text: string }>, mode?: 'goal' | 'loop' | 'pipeline', modeConfig?: Record<string, unknown>, assigneeId?: string, fromLabel?: string, budget_minutes?: number }) =>
+      http.post<{ data: TaskDto }>(`/workshop/channels/${id}/sessions/${sid}/tasks`, body),
+    /** 会话任务线（服务端按会话归属过滤；root + 子任务整棵树，正序） */
+    listSessionTasks: (id: string, sid: string) =>
+      http.get<{ data: TaskDto[] }>(`/workshop/channels/${id}/sessions/${sid}/tasks`),
     /** 会话消息流（服务端按会话归属过滤；正序返回；before+beforeId = 更早历史游标） */
     listSessionMessages: (id: string, sid: string, params: { limit?: number, before?: string, beforeId?: string } = {}) =>
       http.get<{ data: { sessionId: string, items: ChannelMessageDto[] } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, params),
