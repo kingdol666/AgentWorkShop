@@ -24,6 +24,9 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     scope?: ExecutionScope
   } | null = null
 
+  /** 当前挂起 supervise 的收口回调；根结束/租约失效时主动 settle，避免等 900s。 */
+  private activeSupervisionFinish: (() => void) | null = null
+
   protected retireSupervisionClient(client: OmpRpcClient): void {
     if (this.client === client) this.client = null
     if (this.hostToolAliases?.client === client) this.hostToolAliases = null
@@ -32,19 +35,31 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     client.kill()
   }
 
+  /**
+   * 由“根已结束/租约失效”触发的退役：retire 之后必须把挂起的 supervise promise 收口，
+   * 否则只能等子进程 __process_exit__（可能错过，最长拖到 900s hard timeout，表现为
+   * lead 长期 busy）。abortTurn 自行 finish，不得走这里以免丢失 cancel 决策。
+   */
+  private settleRetiredSupervision(client: OmpRpcClient): void {
+    this.retireSupervisionClient(client)
+    const finish = this.activeSupervisionFinish
+    this.activeSupervisionFinish = null
+    finish?.()
+  }
+
   protected async retireEndedSupervisionClient(nextRootId?: string | null): Promise<void> {
     const lease = this.activeSupervisionToolLease
     if (!lease?.rootId || lease.client !== this.client) return
     if (lease.signal?.aborted) {
-      this.retireSupervisionClient(lease.client)
+      this.settleRetiredSupervision(lease.client)
       return
     }
     if (nextRootId !== undefined && lease.rootId !== nextRootId) {
-      this.retireSupervisionClient(lease.client)
+      this.settleRetiredSupervision(lease.client)
       return
     }
     const rootTask = await this.workspace?.getTask(lease.rootId).catch(() => null)
-    if (!rootTask || TERMINAL_TASK_STATES[rootTask.state]) this.retireSupervisionClient(lease.client)
+    if (!rootTask || TERMINAL_TASK_STATES[rootTask.state]) this.settleRetiredSupervision(lease.client)
   }
 
   /** 引擎无关工具面:REST/MCP 桥直调与 omp 内部 host_tool_call 共用同一实现 */
@@ -63,7 +78,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     const lease = this.activeSupervisionToolLease
     if (lease?.client === sourceClient && lease.rootId) {
       if ((lease.scope && lease.scope !== scope) || !lease.rootActive || lease.signal?.aborted) {
-        this.retireSupervisionClient(sourceClient)
+        this.settleRetiredSupervision(sourceClient)
         return { text: '监督根任务已取消或结束，拒绝后续工具调用。', isError: true }
       }
       const rootTask = await this.workspace?.getTask(lease.rootId).catch(() => null)
@@ -71,7 +86,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
         || this.activeSupervisionToolLease !== lease
         || lease.signal?.aborted
         || sourceClient !== this.client) {
-        if (!rootTask || TERMINAL_TASK_STATES[rootTask.state]) this.retireSupervisionClient(sourceClient)
+        if (!rootTask || TERMINAL_TASK_STATES[rootTask.state]) this.settleRetiredSupervision(sourceClient)
         return { text: '监督根任务已取消或结束，拒绝后续工具调用。', isError: true }
       }
     }
@@ -246,10 +261,19 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
         this.streaming = false
         unsub()
         if (this.activeSupervisionToolLease?.client === client) this.activeSupervisionToolLease = null
+        this.activeSupervisionFinish = null
         if (hardTimer) clearTimeout(hardTimer)
         signalUnsub?.()
-        void taskHistoryWrites.then(() => resolve(decisions), () => resolve(decisions))
+        // 收口必须等历史写队列落盘，但 DB 忙/自定义 workspace 卡住时不得无限挂起：
+        // 最多等 2s，超时后仍然 resolve（历史由队列继续尽力写）。
+        const flushDeadline = new Promise<void>((r) => {
+          const t = setTimeout(r, 2000)
+          t.unref?.()
+        })
+        void Promise.race([taskHistoryWrites.catch(() => {}), flushDeadline]).then(() => resolve(decisions))
       }
+      // 根结束/租约失效等外部退役路径通过该回调主动 settle（abortTurn 自己 finish）。
+      this.activeSupervisionFinish = () => finish([])
 
       const abortTurn = (reason: string): void => {
         // 只有显式取消、Runtime stop 或 hard timeout 才 abort；watchdog 本身不 abort。
@@ -285,7 +309,6 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
           // pass through promptAndStream's task event mapper. Persist them on the
           // active root while it is open, preserving tool-call/result chronology.
           taskHistoryWrites = taskHistoryWrites.then(async () => {
-            if (resolved) return
             await recordSupervisionToolHistory(ctx.workspace, activeRootTask.id, event)
           }).catch((err) => {
             log.error(`[OmpRpcAgent:${this.selfAgentId}] supervise task-history write failed:`, err)

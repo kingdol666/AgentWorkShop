@@ -8,6 +8,7 @@
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../agent-interface'
 import { parseSteerBanner, peerPrompt, supervisePrompt, systemManual, workerPrompt } from '../prompt-builder'
 import { workshopSettings } from '../../settings'
+import { createLogger } from '../../logger'
 import { recordOmpAgentTeamToolEvent } from '../omp-agent/agentteam-audit'
 import { recordSupervisionToolHistory } from '../omp-agent/supervision-history'
 import { createTurnRunState, finalizeTurn, mapPiEvent } from './event-mapping'
@@ -15,6 +16,7 @@ import { AwPiAgentImplContext } from './context-governance'
 import type { PiKernelEvent } from './types'
 
 const AWPI_AUDIT_SOURCE = 'aw-pi-agent-adapter'
+const log = createLogger('workshop.aw-pi')
 
 export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
   /** 实时注入：仅在内核正在流式输出时同轮排队；否则由信箱延迟处理 */
@@ -125,7 +127,10 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
     }, AWPI_AUDIT_SOURCE)
     // 监督回合没有 workerTurn 的事件映射通道：工具调用直接写入活动根任务历史
     if (this.activeRootTaskId && this.workspace) {
-      void recordSupervisionToolHistory(this.workspace, this.activeRootTaskId, event).catch(() => {})
+      void recordSupervisionToolHistory(this.workspace, this.activeRootTaskId, event).catch((err) => {
+        // 与 omp 路径同口径：历史写入失败可见（DB 忙/收口竞态不应静默吞掉）。
+        log.warn(`[aw-pi/${this.selfAgentId}] supervise task-history write failed:`, err instanceof Error ? err.message : err)
+      })
     }
   }
 
