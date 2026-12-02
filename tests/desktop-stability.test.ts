@@ -76,6 +76,15 @@ test('健康探针：3 次失败进入 degraded，从进入 degraded 起算 60s 
   assert.equal(shouldRestartAfterHealthFailures({ failStreak: 0, degradedAt: 0, now: t0 }), false)
 })
 
+test('健康探针：有在跑任务/待审批时，重启宽限延长到 10 分钟', () => {
+  const t0 = 1_700_000_000_000
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 4, degradedAt: t0, now: t0 + 60_000, busyWork: true }), false)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 4, degradedAt: t0, now: t0 + 10 * 60_000 - 1, busyWork: true }), false)
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 4, degradedAt: t0, now: t0 + 10 * 60_000, busyWork: true }), true)
+  // 无敌对证据时仍按 60s，不能被 busyWork=false 意外延长
+  assert.equal(shouldRestartAfterHealthFailures({ failStreak: 4, degradedAt: t0, now: t0 + 60_000, busyWork: false }), true)
+})
+
 test('桌面接线：sidecar 用稳定端口，main 注册失败/崩溃/无响应恢复', () => {
   const sidecar = readFileSync(new URL('../desktop/sidecar.mjs', import.meta.url), 'utf8')
   assert.match(sidecar, /resolveStablePort/)

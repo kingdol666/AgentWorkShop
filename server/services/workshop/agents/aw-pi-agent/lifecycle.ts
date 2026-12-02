@@ -10,6 +10,10 @@ import { AwPiAgentImplCore } from './core'
 import type { PiKernelCreateInput, PiKernelHost } from './types'
 
 export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
+  /** 内核创建时实际下发的 host tool 名字集合（用于检测插件工具面变化后重建内核） */
+  protected kernelHostToolNames: Set<string> = new Set()
+  protected syncingKernelTools = false
+
   /** 内核宿主回调：Task 5 起由工具层覆盖；这里给出可失败的最小实现 */
   protected kernelHost(): PiKernelHost {
     return {
@@ -39,12 +43,19 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   /** 首回合惰性创建；并发安全（同一实例只建一次） */
   protected async ensureSession(ctx: AgentRunContext): Promise<void> {
     if (!this.workspace) this.workspace = ctx.workspace
-    if (this.kernel) return
-    this.kernelStarting ??= this.startKernel(ctx).finally(() => {
-      this.kernelStarting = null
-    })
-    await this.kernelStarting
+    if (!this.kernel) {
+      this.kernelStarting ??= this.startKernel(ctx).finally(() => {
+        this.kernelStarting = null
+      })
+      await this.kernelStarting
+    }
+    // 插件工具在宿主机重启后可能晚于内核就绪；工具层在此处检测并重建内核，
+    // 否则模型只能看到创建瞬间的 hostTools，插件工具会以 "not found" 失败。
+    if (!this.syncingKernelTools) await this.afterSessionEnsured(ctx)
   }
+
+  /** 工具层覆盖：内核已就绪后同步 host tool 面（缺省无操作） */
+  protected async afterSessionEnsured(_ctx: AgentRunContext): Promise<void> {}
 
   private async startKernel(ctx: AgentRunContext): Promise<void> {
     const factory = this.deps.kernelFactory
@@ -63,10 +74,12 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
         input.resumeFile = undefined
         this.kernel = await factory(input)
       }
+      this.kernelHostToolNames = new Set(input.hostTools.map(def => def.name))
       if (this.kernel.sessionFile) store.recordCurrentSessionFile(this.selfAgentId, this.kernel.sessionFile)
       return
     }
     this.kernel = await factory(input)
+    this.kernelHostToolNames = new Set(input.hostTools.map(def => def.name))
   }
 
   /** 内核创建失败 → 显式 error（依赖缺失时 HARNESS_NOT_CONFIGURED，与 claude 同口径） */
@@ -81,10 +94,13 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   }
 
   async dispose(): Promise<void> {
+    const interrupted = this.toolCallsInFlight > 0
     const kernel = this.kernel
     this.kernel = null
     this.turnActive = false
     this.streaming = false
+    this.toolCallsInFlight = 0
+    if (interrupted) this.clearInterruptedSession()
     if (!kernel) return
     try {
       kernel.dispose()
@@ -93,14 +109,29 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   }
 
   killProcess(): void {
+    const interrupted = this.toolCallsInFlight > 0
     const kernel = this.kernel
     this.kernel = null
+    this.toolCallsInFlight = 0
     if (!kernel) return
     void kernel.abort().catch(() => {})
     try {
       kernel.dispose()
     }
     catch { /* 同上 */ }
+    if (interrupted) this.clearInterruptedSession()
+  }
+
+  /**
+   * 回合在工具调用执行中被强杀（stall/进程重建）时，会话文件里会留下没有
+   * toolResult 的 toolCall；pi 下一次恢复会伪造 "No result provided" 给模型，
+   * 让模型误判工具失败。清掉当前会话指针，让下一回合以干净上下文重建
+   * （工具可能已部分执行，模型应重新读状态而不是假设成功/失败）。
+   */
+  protected clearInterruptedSession(): void {
+    void import('./kernel/session-store')
+      .then(store => store.clearCurrentSessionFile(this.selfAgentId))
+      .catch(() => {})
   }
 
   /** 插件工具热更：Task 5 接入工具层后覆盖 */

@@ -13,6 +13,7 @@ import {
 } from '../server/services/workshop/agents/aw-pi-agent/tools'
 import { notifyToolChange } from '../server/services/workshop/agents/plugin-tools'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../server/services/workshop/agents/agent-interface'
+import type { PiKernelFactory } from '../server/services/workshop/agents/aw-pi-agent/types'
 import { createFakePiKernel, fakeKernelFactory } from './helpers/fake-pi-kernel'
 
 const CH = 'ch-1'
@@ -150,6 +151,60 @@ test('插件工具变更触发工具面重建', async () => {
   notifyToolChange()
   await new Promise(r => setTimeout(r, 10))
   assert.ok(setCalls > before, '插件变更后应重新 setActiveTools')
+  kernel.settle()
+  await p
+})
+
+test('插件工具晚于内核创建：下一回合重建内核并带上新 hostTools（不是只改 activeTools）', async () => {
+  const kernel = createFakePiKernel()
+  let factoryCalls = 0
+  const factory: PiKernelFactory = async (input) => {
+    factoryCalls += 1
+    kernel.recordInput(input)
+    return kernel
+  }
+  const impl = new TestAgent(
+    { agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() },
+    { kernelFactory: factory },
+  )
+  impl.defs = [{ name: 'list_agents', description: 'list', parameters: { type: 'object', properties: {} } }]
+  const p1 = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  kernel.settle()
+  await p1
+
+  impl.defs = [
+    { name: 'list_agents', description: 'list', parameters: { type: 'object', properties: {} } },
+    { name: 'kb_catalog', description: 'kb', parameters: { type: 'object', properties: {} } },
+  ]
+  const p2 = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 40))
+  assert.equal(factoryCalls, 2, '工具面变化后应重建内核')
+  assert.deepEqual(kernel.submittedInputs!.hostTools.map(def => def.name), ['list_agents', 'kb_catalog'])
+  assert.ok(kernel.getActiveToolNames().includes('kb_catalog'))
+  kernel.settle()
+  await p2
+})
+
+class InterruptAgent extends TestAgent {
+  cleared = 0
+  protected override clearInterruptedSession(): void {
+    this.cleared += 1
+  }
+}
+
+test('工具调用执行中被强杀：清理断尾会话，避免下一回合伪造 No result provided', async () => {
+  const kernel = createFakePiKernel()
+  const impl = new InterruptAgent(
+    { agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() },
+    { kernelFactory: fakeKernelFactory(kernel) },
+  )
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  kernel.emit({ type: 'tool_execution_start', toolCallId: 't-1', toolName: 'kb_catalog', args: {} } as never)
+  await new Promise(r => setTimeout(r, 10))
+  impl.killProcess()
+  assert.equal(impl.cleared, 1, '有在飞工具调用时必须清理会话指针')
   kernel.settle()
   await p
 })

@@ -10,10 +10,13 @@
 export const HEALTH_PROBE_TIMEOUT_MS = 30_000
 export const HEALTH_FAIL_STREAK_LIMIT = 3
 export const HEALTH_DEGRADED_GRACE_MS = 60_000
+/** 有在跑任务/待审批时延长观察窗：重启会丢掉工具结果、HITL 卡片与回合续作。 */
+export const HEALTH_BUSY_GRACE_MS = 10 * 60_000
 
 export function shouldRestartAfterHealthFailures(input) {
   if (!Number.isFinite(input.failStreak) || input.failStreak < HEALTH_FAIL_STREAK_LIMIT) return false
   if (!Number.isFinite(input.degradedAt) || input.degradedAt <= 0) return false
   const now = input.now ?? Date.now()
-  return now - input.degradedAt >= HEALTH_DEGRADED_GRACE_MS
+  const grace = input.busyWork === true ? HEALTH_BUSY_GRACE_MS : HEALTH_DEGRADED_GRACE_MS
+  return now - input.degradedAt >= grace
 }

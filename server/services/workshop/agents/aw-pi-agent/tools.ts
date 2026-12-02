@@ -102,6 +102,34 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     }
   }
 
+  /**
+   * 宿主重启后插件工具可能晚于内核创建：比较期望工具面与内核实际持有的
+   * hostTools，发现新增/移除就重建内核（会话文件保留，下一回合继续）。
+   * 只改 setActiveTools 不会把新工具定义送进内核，模型侧会得到 "not found"。
+   */
+  protected override async afterSessionEnsured(ctx: AgentRunContext): Promise<void> {
+    if (!this.kernel) return
+    const desired = new Set(this.safeHostToolDefs().map(def => def.name))
+    const actual = this.kernelHostToolNames
+    const same = desired.size === actual.size && [...desired].every(name => actual.has(name))
+    if (same) return
+    console.warn(`[aw-pi/${this.selfAgentId}] host 工具面变化，重建内核（${actual.size} → ${desired.size}）`)
+    const kernel = this.kernel
+    this.kernel = null
+    this.kernelHostToolNames = new Set()
+    this.syncingKernelTools = true
+    try {
+      kernel.dispose()
+    }
+    catch { /* 已释放的内核不影响重建 */ }
+    try {
+      await this.ensureSession(ctx)
+    }
+    finally {
+      this.syncingKernelTools = false
+    }
+  }
+
   protected override buildKernelInput(ctx: AgentRunContext): PiKernelCreateInput {
     const base = super.buildKernelInput(ctx)
     return {
@@ -158,7 +186,11 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     const kernel = this.kernel
     if (!kernel) return
     const defs = this.safeHostToolDefs()
-    const names = [...defs.map(def => def.name), ...resolveNativeToolNames(this.config)]
+    // 内核只认识创建时下发的 hostTools；插件工具晚到时应由 afterSessionEnsured
+    // 重建内核。重建前不要把未知工具名塞进 activeTools，否则模型会看到
+    // "Tool ... not found" 而不是等下一回合拿到完整工具面。
+    const known = this.kernelHostToolNames
+    const names = [...defs.map(def => def.name).filter(name => known.has(name)), ...resolveNativeToolNames(this.config)]
     kernel.setActiveTools(names)
   }
 

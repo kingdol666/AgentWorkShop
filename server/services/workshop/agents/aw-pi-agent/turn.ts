@@ -243,7 +243,12 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
 
     const unsub = kernel.subscribe((event: PiKernelEvent) => {
       armIdle()
-      if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
+      if (event.type === 'tool_execution_start') {
+        this.toolCallsInFlight += 1
+        this.noteToolEvent(event, taskId)
+      }
+      else if (event.type === 'tool_execution_end') {
+        this.toolCallsInFlight = Math.max(0, this.toolCallsInFlight - 1)
         this.noteToolEvent(event, taskId)
       }
       const mapped = mapPiEvent(event, { state, channelId: this.channelId, taskId })
@@ -311,6 +316,7 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
       this.clearTurnTools()
       this.turnActive = false
       this.streaming = false
+      this.toolCallsInFlight = 0
     }
   }
 }

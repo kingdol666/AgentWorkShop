@@ -11,12 +11,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { request } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveRunMode } from '../shared/config/home.mjs'
 import { clearStopIntent, isIntentionalStop } from '../shared/config/stop-intent.mjs'
 import { setConfiguredTimeZone, installLocalIso, DEFAULT_TIME_ZONE } from '../shared/local-time.mjs'
-import { HEALTH_DEGRADED_GRACE_MS, HEALTH_FAIL_STREAK_LIMIT, HEALTH_PROBE_TIMEOUT_MS, shouldRestartAfterHealthFailures } from './health-policy.mjs'
+import { HEALTH_BUSY_GRACE_MS, HEALTH_DEGRADED_GRACE_MS, HEALTH_FAIL_STREAK_LIMIT, HEALTH_PROBE_TIMEOUT_MS, shouldRestartAfterHealthFailures } from './health-policy.mjs'
 
 // 生产进程时间输出统一本地时区(先于 .env 预载与 worker 启动)
 installLocalIso()
@@ -289,6 +290,37 @@ async function probeHealth() {
   })
 }
 
+/**
+ * 事件循环被长任务阻塞时，健康探针会失联；此时若还有在跑任务/待审批，
+ * 直接 SIGKILL 会丢工具结果、HITL 卡片和回合续作。读同目录 SQLite（只读）
+ * 作为独立于 HTTP 的“有活”信号；读不到就按无活处理，绝不阻塞启动器。
+ */
+function hasBusyWork() {
+  const dbPath = resolve(process.cwd(), 'data', 'workshop.sqlite')
+  if (!existsSync(dbPath)) return false
+  let db
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true })
+    const recent = Date.now() - 15 * 60_000
+    const task = db.prepare(
+      `SELECT COUNT(*) AS c FROM tasks WHERE state IN ('SUBMITTED','ASSIGNED','WORKING','WAITING') AND COALESCE(updated_at, created_at, 0) >= ?`,
+    ).get(recent)
+    const hitl = db.prepare(
+      `SELECT COUNT(*) AS c FROM hitl_requests WHERE status = 'pending' AND COALESCE(created_at, 0) >= ?`,
+    ).get(recent)
+    return Number(task?.c ?? 0) + Number(hitl?.c ?? 0) > 0
+  }
+  catch {
+    return false
+  }
+  finally {
+    try {
+      db?.close()
+    }
+    catch { /* 只读句柄关闭失败不影响探针 */ }
+  }
+}
+
 const healthTimer = setInterval(async () => {
   const c = serviceChild
   if (!c || c.exitCode !== null || givingUp) return
@@ -298,11 +330,13 @@ const healthTimer = setInterval(async () => {
     healthFailStreak++
     // degraded 宽限从「进入 degraded」起算(2026-11-30 评审:从首次失败起算时,
     // 30s 一拍的第 3 次失败恰好满 60s,宽限窗形同虚设)。
+    const busyWork = hasBusyWork()
     if (healthFailStreak === HEALTH_FAIL_STREAK_LIMIT) {
       healthDegradedAt = Date.now()
-      console.error(`[start] 健康探针连续 ${HEALTH_FAIL_STREAK_LIMIT} 次失联 —— 进入 degraded,继续观察 ${Math.round(HEALTH_DEGRADED_GRACE_MS / 1000)}s 后再决定是否重启`)
+      const grace = busyWork ? HEALTH_BUSY_GRACE_MS : HEALTH_DEGRADED_GRACE_MS
+      console.error(`[start] 健康探针连续 ${HEALTH_FAIL_STREAK_LIMIT} 次失联 —— 进入 degraded,继续观察 ${Math.round(grace / 1000)}s 后再决定是否重启${busyWork ? '(检测到在跑任务/待审批)' : ''}`)
     }
-    if (shouldRestartAfterHealthFailures({ failStreak: healthFailStreak, degradedAt: healthDegradedAt })) {
+    if (shouldRestartAfterHealthFailures({ failStreak: healthFailStreak, degradedAt: healthDegradedAt, busyWork })) {
       console.error('[start] degraded 观察窗后仍失联 —— 判定服务僵死,重启子进程')
       healthFailStreak = 0
       healthDegradedAt = 0

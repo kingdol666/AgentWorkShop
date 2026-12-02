@@ -27,6 +27,8 @@ export abstract class AwPiAgentImplCore extends BaseAgentImpl {
   protected kernelStarting: Promise<void> | null = null
   protected turnActive = false
   protected streaming = false
+  /** 当前回合中尚未收到 tool_execution_end 的工具调用数（异常重建时用于清理断尾调用） */
+  protected toolCallsInFlight = 0
   protected harnessRestartReason: string | null = null
   protected lastUsage: PiKernelUsage | null = null
   protected compacting = false
