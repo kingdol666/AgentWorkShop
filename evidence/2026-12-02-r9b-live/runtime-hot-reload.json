@@ -1,0 +1,101 @@
+{
+ "sessionId": "cs-907890b0",
+ "agentId": "1dc86e67-f97b-434d-8843-6e096b893182",
+ "stamp": "R9B-HOT-mx5v9j62",
+ "rev0": 0,
+ "rev1": 1,
+ "patch1": {
+  "runtime": {
+   "runtimeObjectId": "1dc86e67-f97b-434d-8843-6e096b893182",
+   "sessionId": "cs-907890b0",
+   "baseAgentId": "3b7b9a6d-de2d-47af-b8f8-381f667e3f1d",
+   "agentId": "1dc86e67-f97b-434d-8843-6e096b893182",
+   "name": "生产主管·session·1",
+   "role": "worker",
+   "harness": "aw-pi",
+   "baseHarness": "omp",
+   "enabled": 1,
+   "revision": 1,
+   "customized": true,
+   "effective": {
+    "provider": "ustc",
+    "model": "deepseek-flash",
+    "prefab": null
+   },
+   "overrides": {
+    "harness": "aw-pi",
+    "provider": "ustc",
+    "model": "deepseek-flash"
+   },
+   "profileSupport": {
+    "provider": true,
+    "model": true,
+    "effort": true
+   },
+   "channelMode": "production_line_integrated",
+   "warnings": [],
+   "updatedAt": "2026-12-02T16:31:17.824+08:00",
+   "updatedBy": "74fccd22-3fd6-4549-9065-39ca1fce5f86",
+   "manageable": true,
+   "active": true,
+   "editableFields": [
+    "harness",
+    "provider",
+    "model",
+    "effort",
+    "runtimePrompt",
+    "prefab"
+   ]
+  },
+  "effectiveAt": "next_turn"
+ },
+ "patch2": {
+  "runtime": {
+   "runtimeObjectId": "1dc86e67-f97b-434d-8843-6e096b893182",
+   "sessionId": "cs-907890b0",
+   "baseAgentId": "3b7b9a6d-de2d-47af-b8f8-381f667e3f1d",
+   "agentId": "1dc86e67-f97b-434d-8843-6e096b893182",
+   "name": "生产主管·session·1",
+   "role": "worker",
+   "harness": "omp",
+   "baseHarness": "omp",
+   "enabled": 1,
+   "revision": 2,
+   "customized": true,
+   "effective": {
+    "prefab": null
+   },
+   "overrides": {
+    "provider": "",
+    "model": ""
+   },
+   "profileSupport": {
+    "provider": true,
+    "model": true,
+    "effort": true
+   },
+   "channelMode": "production_line_integrated",
+   "warnings": [],
+   "updatedAt": "2026-12-02T16:31:32.662+08:00",
+   "updatedBy": "74fccd22-3fd6-4549-9065-39ca1fce5f86",
+   "manageable": true,
+   "active": true,
+   "editableFields": [
+    "harness",
+    "provider",
+    "model",
+    "effort",
+    "runtimePrompt",
+    "prefab"
+   ]
+  },
+  "effectiveAt": "next_turn"
+ },
+ "reply1": "已记住 R9B-HOT-mx5v9j62。",
+ "reply2": "R9B-HOT-mx5v9j62",
+ "recalled": true,
+ "count": {
+  "first": 1,
+  "second": 2
+ }
+}

@@ -1,0 +1,11 @@
+[
+ {
+  "key": "awpi-read-memory",
+  "assignee": "25d20c55-2b2e-4446-a25d-d29e2e753bae",
+  "title": "R9B aw-pi 只读取数+记忆",
+  "description": "只读任务,禁止任何设备写入。用 daq_query 读取 R9B-罐内温度PV 最近 10 分钟数据,给出最新值与均值;随后调用 save_memory 把一句结论(含最新值)保存为频道共享记忆。完成后一句话汇报。",
+  "taskId": "b5140ace-fbae-49cc-9742-d454246ae667",
+  "state": "COMPLETED",
+  "tail": "R9B-罐内温度PV 10 分钟窗口:最新 46.7°C,均值 46.75°C,最小 45.07°C,最大 50.61°C;序列 15:56 峰值 50.61 → 15:57:30 46.25 → 16:02 45.07 → 16:04:30 46.7,距目标带 58.0-60.0°C 低约 11~13°C。共享记忆已写入(dedupKey=r9b-tt101-latest-snapshot)。"
+ }
+]

@@ -1,0 +1,110 @@
+{
+ "label": "before-restart2",
+ "base": "http://127.0.0.1:64810",
+ "at": "2026-12-02T08:43:12.069Z",
+ "sessions": [
+  {
+   "id": "cs-907890b0",
+   "title": "R9B Runtime 热重载验收",
+   "status": "active"
+  }
+ ],
+ "sessionFound": true,
+ "sessionMessages": 4,
+ "passphraseSeen": true,
+ "memoryCount": 50,
+ "memoryTitles": [
+  "子任务开始执行 · R9B 升温分步收口方案（知识库检索+数据）",
+  "子任务开始执行 · R9B TT-101 步进响应判读与目标开度估算",
+  "子任务已指派 · R9B 升温分步收口方案（知识库检索+数据）",
+  "子任务已指派 · R9B TT-101 步进响应判读与目标开度估算",
+  "子任务完成 · R9B TT-101 升温至 58.0-60.0°C（HITL 分步调阀闭环）"
+ ],
+ "experienceTotal": 13,
+ "ontologyCount": 0,
+ "graphStats": {
+  "entityTotal": 5,
+  "edgeTotal": 0,
+  "communityTotal": 0,
+  "truncated": true,
+  "asOf": null,
+  "revision": 2
+ },
+ "tasks": [
+  {
+   "id": "7c8a0702-6085-4778-847b-d5887b9a3734",
+   "state": "CANCELED",
+   "title": "把罐温调进 58.0-60.0°C 目标带"
+  },
+  {
+   "id": "b5140ace-fbae-49cc-9742-d454246ae667",
+   "state": "COMPLETED",
+   "title": "R9B aw-pi 只读取数+记忆"
+  },
+  {
+   "id": "49586a02-aac7-4859-8879-c1808c223b3f",
+   "state": "COMPLETED",
+   "title": "R9B omp 只读取数"
+  },
+  {
+   "id": "22b2ceb9-bfba-420e-88b5-2b811442783a",
+   "state": "COMPLETED",
+   "title": "R9B mock 机制冒烟"
+  },
+  {
+   "id": "197ce39a-60bb-4b90-83bc-1efec0e51a9d",
+   "state": "COMPLETED",
+   "title": "R9B RAG 知识库目录"
+  },
+  {
+   "id": "f0a72d3a-6930-4ac2-b585-df2553893512",
+   "state": "COMPLETED",
+   "title": "R9B IDD 经验检索"
+  },
+  {
+   "id": "ca082425-89e5-49a7-b6e7-d02d5dedd38d",
+   "state": "COMPLETED",
+   "title": "R9B RAG 目录（已配置 token）"
+  },
+  {
+   "id": "6db108ca-93e7-4ba8-83d9-8b9da61017ba",
+   "state": "COMPLETED",
+   "title": "R9B RAG 文档写入+检索"
+  },
+  {
+   "id": "6f5f1e8e-a357-40b7-8fa5-4f27266390b6",
+   "state": "COMPLETED",
+   "title": "R9B IDD 经验检索（token 已配置）"
+  },
+  {
+   "id": "807a3505-4bea-4afe-9f67-5c07f5a8c4c6",
+   "state": "COMPLETED",
+   "title": "R9B RAG 目录（新 aw-pi 成员）"
+  },
+  {
+   "id": "f74203f4-4cbe-44c2-b14f-4220038d8669",
+   "state": "COMPLETED",
+   "title": "R9B aw-pi 治理写:+5% 阀位（HITL）"
+  },
+  {
+   "id": "84d8987d-8948-43da-b208-a80f1a6afabe",
+   "state": "WAITING",
+   "title": "R9B TT-101 升温至 58.0-60.0°C（HITL 分步调阀闭环）"
+  },
+  {
+   "id": "cd0ec1db-b339-41bb-be5c-48a94d1708e1",
+   "state": "CANCELED",
+   "title": "R9B aw-pi 治理写:+5% 阀位（HITL）"
+  },
+  {
+   "id": "3a36dae5-650f-4353-98b1-10888fad68e5",
+   "state": "WORKING",
+   "title": "R9B TT-101 步进响应判读与目标开度估算"
+  },
+  {
+   "id": "5759343c-d781-40bf-9b25-7e45cd0e3841",
+   "state": "WORKING",
+   "title": "R9B 升温分步收口方案（知识库检索+数据）"
+  }
+ ]
+}

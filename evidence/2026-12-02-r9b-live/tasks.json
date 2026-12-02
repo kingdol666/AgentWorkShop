@@ -1,0 +1,38 @@
+[
+ {
+  "key": "omp-read",
+  "assignee": "697f5e9c-481a-4f40-96e6-afd72f383c6f",
+  "title": "R9B omp 只读取数",
+  "description": "只读任务,禁止任何设备写入。用 daq_query 读取 R9B-搅拌电机电流PV 最近 5 分钟数据,给出最新值与均值,一句话结论。",
+  "taskId": "49586a02-aac7-4859-8879-c1808c223b3f",
+  "state": "COMPLETED",
+  "tail": "【R9B 搅拌电机电流 5min 读数】\n节点: R9B-搅拌电机电流PV (dn-29ab33ff), 单位 A, 正常量程 0~20A, 停搅告警阈 >15A 持续10s\n窗口: 2026-12-02T16:04~16:09 (降采样15s, avg), 活动批次 rr-271de5e2 / 配方 R9B 保温基线配方 (rc-4f94e70a)\n样本: 8桶, n=2~6/桶; 库内最新样本 16:08:24 (窗口末桶 16:08:15, 滞后约40s)\n最新值: 3.028 A\n窗口均值: 3.037 A; 最小 2.93 A; 最大 3.102 A; 极差 0.172 A (~5.7% 均值)\n同线数控设定: 夹套水阀开度SP=29%, 搅拌频率SP=33.6Hz (搅拌28~35Hz 带内)\n结论: 电流稳在 3.0A 附近(最大3.10A), 仅约 15A 停搅阈的 20%, 无卡阻/过载迹象; 但 daq_query 报该节点当前状态 offline, 建议关注回传在线性。"
+ },
+ {
+  "key": "mock-smoke",
+  "assignee": "87d3e2fd-23f0-40e9-9965-8b60f27a5b69",
+  "title": "R9B mock 机制冒烟",
+  "description": "请回复:mock 任务完成。",
+  "taskId": "22b2ceb9-bfba-420e-88b5-2b811442783a",
+  "state": "COMPLETED",
+  "tail": "mock 成果(87d3e2fd-23f0-40e9-9965-8b60f27a5b69)\nmock 成果(87d3e2fd-23f0-40e9-9965-8b60f27a5b69)"
+ },
+ {
+  "key": "rag-catalog",
+  "assignee": "25d20c55-2b2e-4446-a25d-d29e2e753bae",
+  "title": "R9B RAG 知识库目录",
+  "description": "只读任务。调用 kb_catalog(无参数)列出当前知识库,报告知识库数量与名称;不要写入。完成后一句话汇报。",
+  "taskId": "197ce39a-60bb-4b90-83bc-1efec0e51a9d",
+  "state": "COMPLETED",
+  "tail": "kb_catalog 调用结果:知识库目录**不可用**,返回 rag-knowledge Token 被拒绝(HTTP 401,可能过期或权限不足);因此无法列出知识库数量与名称(0 个条目可见 ≠ 知识库为空)。修复路径:设置页「rag-knowledge 鉴权」轮换 plugins.rag-bridge.token(POST /api/auth/tokens,name=aw-bridge,scopes=[read,write]),原登录会话不失效。该故障已写入频道共享记忆(dedupKey=r9b-rag-kb-token-401),提示知识调优工程师检索时会同样 401,应先把方案退化为纯数据驱动并标注原因。全程未做任何写入。"
+ },
+ {
+  "key": "idd-recommend",
+  "assignee": "25d20c55-2b2e-4446-a25d-d29e2e753bae",
+  "title": "R9B IDD 经验检索",
+  "description": "只读任务。调用 experience_recommend,anomalous_params=[{\"parameter\":\"TT-101\",\"direction\":\"high\"}],报告是否有 playbook 命中或降级链;不要写入。完成后一句话汇报。",
+  "taskId": "f0a72d3a-6930-4ac2-b585-df2553893512",
+  "state": "COMPLETED",
+  "tail": "experience_recommend(anomalous_params=[{\"parameter\":\"TT-101\",\"direction\":\"high\"}]) 调用结果:**无 playbook 命中,也未进入降级链**——服务直接以鉴权错误拒绝:「缺少认证凭据:请在 Authorization 头携带 Bearer <token>(登录会话或 API Token)」。即 IDD 经验检索当前不可用(需管理员补 API Token),无法取得 E0-E3 证据分级记录或四级降级提示;因此对 TT-101 偏高的处置建议只能来自纯数据驱动+机理推断,任何方案都不得声称有经验库/playbook 支撑。该结论已写入频道共享记忆(dedupKey=r9b-idd-auth-missing),全程未做写入。"
+ }
+]

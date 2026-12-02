@@ -1,0 +1,22 @@
+{
+ "checkedAt": "2026-12-02T16:54:47+08:00",
+ "idd": {
+  "base": "http://127.0.0.1:3210",
+  "health": 200,
+  "diagnosisListWithBearer": 200,
+  "legacyContract": "GET/POST /api/sentinel/* and /api/experience/* retired in this IDD build; bridge experience_recommend returned 404",
+  "sourceNote": "app/backend/src/index.mjs: '旧的固定脚本 HTTP 集成（/api/sentinel 等）已整体退役'"
+ },
+ "rag": {
+  "backend": "http://127.0.0.1:8770",
+  "web": "http://127.0.0.1:6789",
+  "health": 200,
+  "kbCatalogViaAgent": { "status": "ok", "knowledgeBases": 64, "awIndustrialDocs": 83 },
+  "directProbe": {
+   "create": 200,
+   "index": 200,
+   "twoStageSearch": { "status": 200, "hits": 3, "docPath": "aw-docs/R9B-TOK-DIRECT-*.md" }
+  },
+  "agentWriteNote": "kb_doc_create returned 'No result provided' but the document landed and is searchable (tool reply defect, not data loss)"
+ }
+}

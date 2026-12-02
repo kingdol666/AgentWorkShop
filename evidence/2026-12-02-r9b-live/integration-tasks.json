@@ -1,0 +1,11 @@
+[
+ {
+  "key": "rag-catalog-ok",
+  "title": "R9B RAG 目录（已配置 token）",
+  "description": "调用 kb_catalog(无参数)列出当前知识库,报告知识库数量与名称;不要写入。一句话汇报。",
+  "taskId": "ca082425-89e5-49a7-b6e7-d02d5dedd38d",
+  "state": "COMPLETED",
+  "tail": "kb_catalog 恢复正常(status=ok):**知识库总数 64 个**,本次列出前 60 个(另有 4 个未列出,可按名称用 kb 参数直接指定)。\n与本场景相关的重点库:\n- aw-industrial | 3aea5973-1d8a-4db6-b415-6d4432f514bb | 83 篇 —— 工业经验库(调优首选)\n- aw-docs(默认文档库) | ebfdf37e-974f-4694-8d66-3f0367afeabc | 篇数未标记\n- 工程与能源 | 8fa4db59-adde-4d6d-9fdb-2c375400e631 | 39 篇\n- 计算机与人工智能 | b1199132-e4d4-4305-8c2e-82dc1753b0ba | 137 篇;自然科学与地球科学 | 1e6199ea-f380-44e2-94fc-d431f0f9bb6b | 75 篇;生命科学与医学 | b28f0a25-1e1d-40ad-96b8-61bd2b093a28 | 53 篇;经济与社会 | f5770687-6b05-4a8d-8645-af31686ca87e | 24 篇\n其余为 E2E/演示/语料类库(e2e-*、soul-*、MD语料-*、A3无描述-*、演示-*、实机演示-* 等),与 R9B 罐温调优无关。\n此前\"rag-knowledge token 401 不可用\"的结论已失效,已用同一 dedupKey 覆盖更新为\"已恢复\";全程未做任何知识库写入。",
+  "tag": "R9B-TOK-mx5ujodf"
+ }
+]
