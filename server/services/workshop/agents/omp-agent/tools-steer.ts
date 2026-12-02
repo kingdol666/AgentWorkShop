@@ -266,6 +266,10 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
       }
 
       const unsub = client.onEvent((rawEvent) => {
+        // 回合已收口（正常 agent_end / hard timeout / 外部 abort）后，stdio 侧仍可能
+        // 投递排队事件；此时再写任务历史会命中 assertActive → "agent turn is no longer
+        // active" 并刷错误日志（2026-12-02 实测：hard timeout 后连续多条）。收口后一律忽略。
+        if (resolved) return
         const event = this.canonicalToolEvent(rawEvent)
         if (!event) return
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
@@ -281,6 +285,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
           // pass through promptAndStream's task event mapper. Persist them on the
           // active root while it is open, preserving tool-call/result chronology.
           taskHistoryWrites = taskHistoryWrites.then(async () => {
+            if (resolved) return
             await recordSupervisionToolHistory(ctx.workspace, activeRootTask.id, event)
           }).catch((err) => {
             log.error(`[OmpRpcAgent:${this.selfAgentId}] supervise task-history write failed:`, err)
