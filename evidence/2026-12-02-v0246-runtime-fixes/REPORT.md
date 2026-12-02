@@ -39,7 +39,7 @@
 |---|---|---|
 | 插件工具面晚到 | `ensureSession` 每回合调用 `afterSessionEnsured`；`AwPiAgentImplTools` 比较期望 hostTools 与内核实际集合，不一致则 dispose 后重建内核（会话文件保留）；`prepareTurnTools` 只激活内核已知工具，避免 not found。 | `aw-pi-tools.test.ts`「插件工具晚于内核创建…」 |
 | 断尾工具调用 | `core.toolCallsInFlight` 在 tool_execution_start/end 计数；`dispose/killProcess` 在计数>0 时调用 `clearInterruptedSession()` 清当前会话指针，下一回合干净重建。 | 「工具调用执行中被强杀…」 |
-| HITL 批准后续作 | `decide.post.ts` 批准后调用平台 `sendHitlNote()`：持久化 mailbox + 空闲唤醒，不依赖 Channel 群聊开关（chatEnabled=false 的产线频道也可达），跨重启可消费；文本要求继续或基于最新状态重执行、不要重复提案。 | 类型/路由检查；实机见 §4 |
+| HITL 批准后续作 | `decide.post.ts` 批准后调用平台 `sendHitlNote()`：持久化 mailbox + 空闲唤醒，不依赖 Channel 群聊开关（chatEnabled=false 的产线频道也可达），跨重启可消费；文本要求继续或基于最新状态重执行、不要重复提案。 | 类型/路由检查 + `platform-notice.test.ts`；0.24.8 实机未产生可批准卡（见 §4），不宣称实机通过 |
 | 看门狗忙时重启 | `start.mjs` 用 `node:sqlite` 只读 `tasks`/`hitl_requests`（独立于 HTTP），有活跃任务/待审批时把 degraded 宽限从 60s 延长到 10min；`health-policy.mjs` 纯函数 + 单测。 | 「有在跑任务/待审批时…」 |
 | 接入编排吞配置 | `onboard.mjs` 转发 `allowSharedSignals`。 | 已在 R9B 接入实机验证 |
 | 卸载收尾无界挂起 | `stopAndDetach()` 用 30s 有界等待 `runtime.stop()`；超时记录错误、强制终止 harness（引擎支持时）并释放 `stoppingAgents` 墓碑，下一回合重新装配。aw-pi `contextGate` 的压缩 LLM 调用另加 90s 上限，超时按“跳过压缩”放行。 | `multiexpert-p1-runtime.test.ts`「runtime.stop 无界挂起时停止墓碑仍会超时释放」 |
