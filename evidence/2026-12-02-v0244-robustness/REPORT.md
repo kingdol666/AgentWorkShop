@@ -34,13 +34,18 @@
 
 ## 5. 全量门禁
 
-- 单测 **2,732 / 2,728 通过 / 0 失败 / 4 跳过**
+- 单测 **2,732 / 2,728 通过 / 0 失败 / 4 跳过**（修复后最终复跑）
 - typecheck 通过；eslint 通过（RSI 红线 PASS）；docs 102/0
-- 生产构建（8GB heap）；boot smoke（见 §6）
+- 生产构建（8GB heap，修复后重跑）；boot smoke 6/6
+- npm publish：**ENEEDAUTH**（本机未登录 registry，无法发布；如实记录，不冒充已发）
 
 ## 6. 发布与桌面
 
-（build / boot-smoke / tag / release / npm / installer / 本地安装结果，收口后补）
+- 生产构建（8GB heap）完成；boot smoke **6/6**
+- tag `v0.24.4` → `ae41c7f2`；GitHub Release 已创建（`v0.24.4`）
+- Release 资产：`agentworkshop-0.24.4.tgz`（47,343,986 B）+ `SHA256SUMS`；Windows 安装包构建中，完成后补传
+- **npm publish 失败**：`npm publish --ignore-scripts` → `ENEEDAUTH`（registry.npmmirror.com 未登录）；未冒充已发布
+- 本地桌面：安装 0.24.4 后核验版本与健康（收口补）
 
 ## 7. 独立评审结论与处置
 
@@ -51,4 +56,6 @@
 3. 可选：aw-pi 监督历史写失败改为 warn 日志（不再静默吞）。
 4. 未改：审计事件在迟到帧上的处理、aw-pi 队列无界、event-loop 阻塞候选（评审给出 7 类具体位置，需 profiling/后续单独立项）。
 
-验证：focused 监督测试 16/16；typecheck/lint；全量单测见 §5（修复后重跑结果以提交为准）。
+验证：focused 监督测试 16/16；typecheck/lint；全量单测 2,728/0/4。
+
+**复审结论：APPROVE**（无新增 Critical/Required）。残余可选加固（下轮）：flush 超时后队列应取消而非仅分离；flush 定时器未清理；`activeSupervisionFinish` 未绑定 client/turn 身份；aw-pi warn 未节流；缺少同批 `tool_end+agent_end` 与三条退役路径的回归测试。
