@@ -1,0 +1,6 @@
+t_wall_s,iso,phase,side,route,node,tag,name,from,to,ok,code,ack,readback,card_id,message
+13.073,2026-11-29T06:11:28.702Z,disturbance,plant-hmi,local HMI write (plant side),LCS08,LCS_SP_LineSpeed,,300,320,True,,,,,已生效
+48.120,2026-11-29T06:12:03.749Z,correction,agentworkshop-recipe,recipe_propose → approval card → batch dispatch,dw-45b69165,,PLC02·熔体泵转速设定,245,261,True,,readback-verified,261,ap-d4243e7a,
+77.625,2026-11-29T06:12:33.254Z,band,agentworkshop-operator,operator governed write (platform console API),dw-81bdc688,,QCS07·ADC 控制带设定,0.8,0.7,True,0,transport-ack,,,ok
+139.174,2026-11-29T06:13:34.803Z,band,agentworkshop-operator,operator governed write (platform console API),dw-81bdc688,,QCS07·ADC 控制带设定,0.7,0.6,True,0,transport-ack,,,ok
+200.713,2026-11-29T06:14:36.342Z,band,agentworkshop-operator,operator governed write (platform console API),dw-81bdc688,,QCS07·ADC 控制带设定,0.6,0.5,True,0,transport-ack,,,ok

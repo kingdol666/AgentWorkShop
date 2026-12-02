@@ -1,0 +1,1907 @@
+{
+  "run": "2026-11-29T06-11-15-360Z",
+  "started_at": "2026-11-29T06:11:15.629Z",
+  "ended_at": "2026-11-29T06:15:06.678Z",
+  "samples": 439,
+  "sample_interval_s": 0.5,
+  "time_scale": 20,
+  "marks_s": {
+    "baseline_event": 0.643,
+    "hmi_line_speed_step": 13.073,
+    "disturbance_settled": 42.056,
+    "approval_card_created": 43.108,
+    "pump_dispatch_recorded": 48.12,
+    "pump_settled": 77.596,
+    "band_steps": [
+      77.625,
+      139.174,
+      200.713
+    ],
+    "final": 231.25
+  },
+  "windows_s": {
+    "baseline": [
+      1.643,
+      12.573
+    ],
+    "disturbed": [
+      37.056,
+      42.056
+    ],
+    "recovered": [
+      72.596,
+      77.596
+    ],
+    "final": [
+      223.25,
+      231.25
+    ]
+  },
+  "stats": {
+    "baseline": {
+      "thickness_um": {
+        "n": 20,
+        "mean": 25.000001013270563,
+        "sd": 1.728475111202118e-06,
+        "min": 24.999997757830034,
+        "max": 25.000006102247166
+      },
+      "sigma2_pct": {
+        "n": 20,
+        "mean": 1.31999998908212,
+        "sd": 1.7147729434373764e-08,
+        "min": 1.3199999353034113,
+        "max": 1.3199999999113996
+      },
+      "throughput_kg_h": {
+        "n": 20,
+        "mean": 4163.630734883721,
+        "sd": 0.0,
+        "min": 4163.630734883721,
+        "max": 4163.630734883721
+      },
+      "specific_kwh_t": {
+        "n": 20,
+        "mean": 761.031081582627,
+        "sd": 0.3706526118856939,
+        "min": 760.5023873502782,
+        "max": 761.6548186704551
+      },
+      "power_kw": {
+        "n": 20,
+        "mean": 3168.652401479226,
+        "sd": 1.543260606812155,
+        "min": 3166.451113924063,
+        "max": 3171.249412388594
+      },
+      "pump_rpm": {
+        "n": 20,
+        "mean": 244.90634479667878,
+        "sd": 0.2725121150502937,
+        "min": 244.3720795239586,
+        "max": 245.60304077885348
+      },
+      "line_m_min": {
+        "n": 20,
+        "mean": 299.9757879718303,
+        "sd": 0.08881632733100703,
+        "min": 299.8100570965891,
+        "max": 300.1458536647883
+      },
+      "active_alarms_max": {
+        "n": 20,
+        "mean": 0.0,
+        "sd": 0.0,
+        "min": 0,
+        "max": 0
+      },
+      "aw_thickness_um": {
+        "n": 20,
+        "mean": 24.990000000000002,
+        "sd": 0.01449137674618962,
+        "min": 24.97,
+        "max": 25.02
+      }
+    },
+    "disturbed": {
+      "thickness_um": {
+        "n": 9,
+        "mean": 24.408795518887366,
+        "sd": 1.7051271581710143e-06,
+        "min": 24.40879258392337,
+        "max": 24.40879776335159
+      },
+      "sigma2_pct": {
+        "n": 9,
+        "mean": 1.3199999999999668,
+        "sd": 0.0,
+        "min": 1.3199999999999668,
+        "max": 1.3199999999999668
+      },
+      "throughput_kg_h": {
+        "n": 9,
+        "mean": 4163.630734883721,
+        "sd": 0.0,
+        "min": 4163.630734883721,
+        "max": 4163.630734883721
+      },
+      "specific_kwh_t": {
+        "n": 9,
+        "mean": 765.3232387335314,
+        "sd": 0.4916267316718682,
+        "min": 764.4039447494675,
+        "max": 766.0082113880467
+      },
+      "power_kw": {
+        "n": 9,
+        "mean": 3186.523358911682,
+        "sd": 2.0469521700793742,
+        "min": 3182.6957582252403,
+        "max": 3189.375332108577
+      },
+      "pump_rpm": {
+        "n": 9,
+        "mean": 245.05957944387313,
+        "sd": 0.20945519194298606,
+        "min": 244.59044180714886,
+        "max": 245.31139366274843
+      },
+      "line_m_min": {
+        "n": 9,
+        "mean": 320.0182307901812,
+        "sd": 0.06906227368505084,
+        "min": 319.94064419198213,
+        "max": 320.162494214712
+      },
+      "active_alarms_max": {
+        "n": 9,
+        "mean": 0.8888888888888888,
+        "sd": 0.31426968052735443,
+        "min": 0,
+        "max": 1
+      },
+      "aw_thickness_um": {
+        "n": 9,
+        "mean": 24.41,
+        "sd": 0.006666666666667709,
+        "min": 24.4,
+        "max": 24.42
+      }
+    },
+    "recovered": {
+      "thickness_um": {
+        "n": 9,
+        "mean": 25.00507543023545,
+        "sd": 0.001462857879164817,
+        "min": 25.003122921311448,
+        "max": 25.007616382097456
+      },
+      "sigma2_pct": {
+        "n": 9,
+        "mean": 1.3199999999999668,
+        "sd": 0.0,
+        "min": 1.3199999999999668,
+        "max": 1.3199999999999668
+      },
+      "throughput_kg_h": {
+        "n": 9,
+        "mean": 4435.541313488365,
+        "sd": 0.0,
+        "min": 4435.541313488365,
+        "max": 4435.541313488365
+      },
+      "specific_kwh_t": {
+        "n": 9,
+        "mean": 734.4686590837841,
+        "sd": 0.9493143652718334,
+        "min": 732.4469705607443,
+        "max": 735.7670092988268
+      },
+      "power_kw": {
+        "n": 9,
+        "mean": 3257.7660808285254,
+        "sd": 4.210723086651165,
+        "min": 3248.7987978615774,
+        "max": 3263.524966846724
+      },
+      "pump_rpm": {
+        "n": 9,
+        "mean": 261.13348831011524,
+        "sd": 0.33085211884755983,
+        "min": 260.552234012673,
+        "max": 261.6564512491769
+      },
+      "line_m_min": {
+        "n": 9,
+        "mean": 320.0387610942931,
+        "sd": 0.0811012629143139,
+        "min": 319.9493165593272,
+        "max": 320.21695288869927
+      },
+      "active_alarms_max": {
+        "n": 9,
+        "mean": 0.0,
+        "sd": 0.0,
+        "min": 0,
+        "max": 0
+      },
+      "aw_thickness_um": {
+        "n": 9,
+        "mean": 25.003333333333334,
+        "sd": 0.014907119849998809,
+        "min": 24.98,
+        "max": 25.02
+      }
+    },
+    "final": {
+      "thickness_um": {
+        "n": 15,
+        "mean": 24.999975907112322,
+        "sd": 1.381347233237798e-06,
+        "min": 24.999973981774655,
+        "max": 24.999978206343595
+      },
+      "sigma2_pct": {
+        "n": 15,
+        "mean": 1.100000004821545,
+        "sd": 6.167117960044362e-09,
+        "min": 1.100000000170424,
+        "max": 1.1000000216974013
+      },
+      "throughput_kg_h": {
+        "n": 15,
+        "mean": 4435.541313488365,
+        "sd": 0.0,
+        "min": 4435.541313488365,
+        "max": 4435.541313488365
+      },
+      "specific_kwh_t": {
+        "n": 15,
+        "mean": 734.3262303099076,
+        "sd": 0.4145200472581136,
+        "min": 733.6913807568018,
+        "max": 735.2703030597729
+      },
+      "power_kw": {
+        "n": 15,
+        "mean": 3257.1343321177674,
+        "sd": 1.8386207948825095,
+        "min": 3254.3184306971166,
+        "max": 3261.3218058027333
+      },
+      "pump_rpm": {
+        "n": 15,
+        "mean": 261.07985743440895,
+        "sd": 0.2631323357508931,
+        "min": 260.6843618338385,
+        "max": 261.4989612432987
+      },
+      "line_m_min": {
+        "n": 15,
+        "mean": 320.0525278978482,
+        "sd": 0.08336030709655949,
+        "min": 319.89872883829884,
+        "max": 320.20469127330256
+      },
+      "active_alarms_max": {
+        "n": 15,
+        "mean": 0.0,
+        "sd": 0.0,
+        "min": 0,
+        "max": 0
+      },
+      "aw_thickness_um": {
+        "n": 15,
+        "mean": 25.002,
+        "sd": 0.013266499161421603,
+        "min": 24.98,
+        "max": 25.02
+      }
+    }
+  },
+  "limits": {
+    "usl_um": 25.5,
+    "lsl_um": 24.5,
+    "target_um": 25,
+    "band_baseline_um": 0.8,
+    "band_final_um": 0.5
+  },
+  "transients": {
+    "disturbance_min": {
+      "um": 23.63279127558846,
+      "t_s": 15.246,
+      "alarms": [
+        "QCS07.QCS_PV_MeanThickness.lo",
+        "QCS07.QCS_PV_MeanThickness.lolo"
+      ]
+    },
+    "first_alarm": {
+      "t_s": 14.723,
+      "ids": [
+        "QCS07.QCS_PV_MeanThickness.lo"
+      ],
+      "um": 23.822898816474485
+    },
+    "recovery_max": {
+      "um": 25.875503355728117,
+      "t_s": 50.498
+    },
+    "back_in_spec": {
+      "t_s": 68.846,
+      "after_dispatch_s": 20.726000000000006
+    }
+  },
+  "writes": [
+    {
+      "phase": "disturbance",
+      "side": "plant-hmi",
+      "node": "LCS08",
+      "nodeId": null,
+      "name": null,
+      "tag": "LCS_SP_LineSpeed",
+      "from": 300,
+      "to": 320,
+      "ok": true,
+      "code": null,
+      "ack": null,
+      "readback": null,
+      "cardId": null
+    },
+    {
+      "phase": "correction",
+      "side": "agentworkshop-recipe",
+      "node": null,
+      "nodeId": "dw-45b69165",
+      "name": "PLC02·熔体泵转速设定",
+      "tag": null,
+      "from": 245,
+      "to": 261,
+      "ok": null,
+      "code": null,
+      "ack": null,
+      "readback": null,
+      "cardId": "ap-d4243e7a"
+    },
+    {
+      "phase": "band",
+      "side": "agentworkshop-operator",
+      "node": null,
+      "nodeId": "dw-81bdc688",
+      "name": "QCS07·ADC 控制带设定",
+      "tag": null,
+      "from": 0.8,
+      "to": 0.7,
+      "ok": null,
+      "code": 0,
+      "ack": "transport-ack",
+      "readback": null,
+      "cardId": null
+    },
+    {
+      "phase": "band",
+      "side": "agentworkshop-operator",
+      "node": null,
+      "nodeId": "dw-81bdc688",
+      "name": "QCS07·ADC 控制带设定",
+      "tag": null,
+      "from": 0.7,
+      "to": 0.6,
+      "ok": null,
+      "code": 0,
+      "ack": "transport-ack",
+      "readback": null,
+      "cardId": null
+    },
+    {
+      "phase": "band",
+      "side": "agentworkshop-operator",
+      "node": null,
+      "nodeId": "dw-81bdc688",
+      "name": "QCS07·ADC 控制带设定",
+      "tag": null,
+      "from": 0.6,
+      "to": 0.5,
+      "ok": null,
+      "code": 0,
+      "ack": "transport-ack",
+      "readback": null,
+      "cardId": null
+    }
+  ],
+  "card": {
+    "kind": "dcw-approval",
+    "id": "ap-d4243e7a",
+    "channelId": "64c0c8b3-ed9c-4bf1-98de-be1ebb97b898",
+    "agentId": "a4b24a1d-2add-44ee-bf0c-f63c338fd316",
+    "agentName": "工艺工程师",
+    "title": "整包方案审批:BOPET-1 25 µm 基准配方",
+    "detail": "整包方案审批:配方「BOPET-1 25 µm 基准配方」v4(产线 BOPET-1 双向拉伸聚酯薄膜生产线),1 套候选方案。请在产线页结构化审批卡选择方案批准(或拒绝并附指导);未携带方案序号的批准按拒绝收敛。\n方案「RG-提产纠正(061115)」:线速 300→320 m/min 后平均膜厚 24.41 µm 低于下限 24.5；按质量守恒把熔体泵同比例上调\n  · PLC02·熔体泵转速设定 245→261rpm | 依据:质量守恒：泵速按线速同比例上调（320/300≈1.067），恢复 25 µm | 引用:drill/experiment 2026-11-28 运行：泵 261 rpm 时膜厚回 25.00 µm",
+    "createdAt": "2026-11-29T14:11:57.723+08:00",
+    "expiresAt": "2026-11-29T14:41:57.723+08:00",
+    "requestType": "approval",
+    "harness": "dcw",
+    "nodeId": "recipe-propose:rc-6d439338",
+    "status": "pending",
+    "policy": "owner_only",
+    "approvalPolicyVersion": 1,
+    "channelVersion": 1
+  },
+  "pump_result_text": "方案「RG-提产纠正(061115)」已获批准并整批下发,全部参数设备证实(1/1,批次 rr-6a3db)。runId:rr-6a3dba24(后续轮次按此回访效果并回写经验)\n\n## 配方证据链（按批次；成效结论由 verdict 聚合，非 Agent 自述）\n- 批次 rr-6a3dba24（2026-11-29 14:12）成效=inconclusive · ACK verified=1 unverified=0 failed=0 total=1\n  · PLC02·熔体泵转速设定 245→261 回读=261 ACK=readback-verified 判定=unassessed\n- 批次 rr-1c17e498（2026-11-29 14:05）成效=inconclusive · ACK verified=1 unverified=0 failed=0 total=1\n  · PLC02·熔体泵转速设定 245→261 回读=261 ACK=readback-verified 判定=unassessed\n- 批次 rr-41e8a0b9（2026-11-29 12:26）成效=inconclusive · ACK verified=1 unverified=0 failed=0 total=1\n  · PLC02·熔体泵转速设定 245→261 回读=261 ACK=readback-verified 判定=unassessed\n[人工反馈] 实验脚本代批（代理裁决，非人工审阅）\n- PLC02·熔体泵转速设定 245→261rpm [设备证实✓]\n请等待工艺惯性后 daq_query 复测判读:有进步 → 效果回访时回写经验到知识库;劣化 → 立即 recipe_rollback(recipe_id, dispatch=true) 统一回退并通报。",
+  "reconciliation": {
+    "plant_writes": 5,
+    "matched": 4,
+    "plant_only": 1,
+    "unmatched_platform_anchors": 0,
+    "lag_ms": {
+      "min": -10.0,
+      "median": -4.0,
+      "max": -3.0
+    },
+    "sources": [
+      "127.0.0.1:49218",
+      "127.0.0.1:51919",
+      "127.0.0.1:57164",
+      "127.0.0.1:64618",
+      "HMI"
+    ],
+    "ledger_sources": [
+      "agent",
+      "manual"
+    ]
+  },
+  "captures": [
+    {
+      "name": "B-overview",
+      "phase": "baseline",
+      "at": "2026-11-29T06:11:18.586Z",
+      "error": null
+    },
+    {
+      "name": "B-overview-en",
+      "phase": "baseline",
+      "at": "2026-11-29T06:11:20.811Z",
+      "error": null
+    },
+    {
+      "name": "B-s2",
+      "phase": "baseline",
+      "at": "2026-11-29T06:11:22.711Z",
+      "error": null
+    },
+    {
+      "name": "B-s2-en",
+      "phase": "baseline",
+      "at": "2026-11-29T06:11:24.805Z",
+      "error": null
+    },
+    {
+      "name": "B-s5",
+      "phase": "baseline",
+      "at": "2026-11-29T06:11:26.638Z",
+      "error": null
+    },
+    {
+      "name": "B-s5-en",
+      "phase": "baseline",
+      "at": "2026-11-29T06:11:28.691Z",
+      "error": null
+    },
+    {
+      "name": "D-s2",
+      "phase": "disturbance",
+      "at": "2026-11-29T06:11:47.525Z",
+      "error": null
+    },
+    {
+      "name": "D-s2-en",
+      "phase": "disturbance",
+      "at": "2026-11-29T06:11:49.562Z",
+      "error": null
+    },
+    {
+      "name": "D-s5",
+      "phase": "disturbance",
+      "at": "2026-11-29T06:11:51.373Z",
+      "error": null
+    },
+    {
+      "name": "D-s5-en",
+      "phase": "disturbance",
+      "at": "2026-11-29T06:11:53.448Z",
+      "error": null
+    },
+    {
+      "name": "D-overview",
+      "phase": "disturbance",
+      "at": "2026-11-29T06:11:55.462Z",
+      "error": null
+    },
+    {
+      "name": "D-overview-en",
+      "phase": "disturbance",
+      "at": "2026-11-29T06:11:57.668Z",
+      "error": null
+    },
+    {
+      "name": "C1-aw-approval-pending",
+      "phase": "correction",
+      "at": "2026-11-29T06:12:03.688Z",
+      "error": null
+    },
+    {
+      "name": "P-s2",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:05.799Z",
+      "error": null
+    },
+    {
+      "name": "P-s2-en",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:07.856Z",
+      "error": null
+    },
+    {
+      "name": "C2-aw-pump-card",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:11.586Z",
+      "error": null
+    },
+    {
+      "name": "C3-aw-operations",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:14.513Z",
+      "error": null
+    },
+    {
+      "name": "P-s5",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:26.824Z",
+      "error": null
+    },
+    {
+      "name": "P-s5-en",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:28.876Z",
+      "error": null
+    },
+    {
+      "name": "P-overview",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:30.971Z",
+      "error": null
+    },
+    {
+      "name": "P-overview-en",
+      "phase": "recovery",
+      "at": "2026-11-29T06:12:33.206Z",
+      "error": null
+    },
+    {
+      "name": "T1-aw-band-card",
+      "phase": "final",
+      "at": "2026-11-29T06:14:55.792Z",
+      "error": null
+    },
+    {
+      "name": "T2-aw-operations",
+      "phase": "final",
+      "at": "2026-11-29T06:14:58.554Z",
+      "error": null
+    },
+    {
+      "name": "T-s5",
+      "phase": "final",
+      "at": "2026-11-29T06:15:00.617Z",
+      "error": null
+    },
+    {
+      "name": "T-s5-en",
+      "phase": "final",
+      "at": "2026-11-29T06:15:02.652Z",
+      "error": null
+    },
+    {
+      "name": "T-overview",
+      "phase": "final",
+      "at": "2026-11-29T06:15:04.597Z",
+      "error": null
+    },
+    {
+      "name": "T-overview-en",
+      "phase": "final",
+      "at": "2026-11-29T06:15:06.862Z",
+      "error": null
+    }
+  ],
+  "prepare_before_run": {
+    "steps": [
+      {
+        "at": "2026-11-29T06:08:52.344Z",
+        "id": "dw-45b69165",
+        "name": "pump",
+        "value": 245,
+        "code": 0,
+        "ack": "readback-verified",
+        "plant": {
+          "state": 3,
+          "lineSpeedSp": 300,
+          "pumpSp": 245,
+          "band": 0.8,
+          "thickness": 24.99997093933548,
+          "sigma2": 1.32,
+          "alarms": 0
+        }
+      },
+      {
+        "at": "2026-11-29T06:08:52.390Z",
+        "id": "dw-81bdc688",
+        "name": "band",
+        "value": 0.6,
+        "code": 0,
+        "ack": "transport-ack",
+        "plant": {
+          "state": 3,
+          "lineSpeedSp": 300,
+          "pumpSp": 245,
+          "band": 0.6,
+          "thickness": 24.999970732392693,
+          "sigma2": 1.3151916947373605,
+          "alarms": 0
+        }
+      },
+      {
+        "at": "2026-11-29T06:09:54.457Z",
+        "id": "dw-81bdc688",
+        "name": "band",
+        "value": 0.7,
+        "code": 0,
+        "ack": "transport-ack",
+        "plant": {
+          "state": 3,
+          "lineSpeedSp": 300,
+          "pumpSp": 245,
+          "band": 0.7,
+          "thickness": 25.000006836092197,
+          "sigma2": 1.1733333333333666,
+          "alarms": 0
+        }
+      },
+      {
+        "at": "2026-11-29T06:10:56.524Z",
+        "id": "dw-81bdc688",
+        "name": "band",
+        "value": 0.8,
+        "code": 0,
+        "ack": "transport-ack",
+        "plant": {
+          "state": 3,
+          "lineSpeedSp": 300,
+          "pumpSp": 245,
+          "band": 0.8,
+          "thickness": 25.00000696019829,
+          "sigma2": 1.2571428571428238,
+          "alarms": 0
+        }
+      }
+    ]
+  },
+  "aw_nodes_after": [
+    {
+      "id": "dw-45b69165",
+      "templateRef": "cw-a0f81e3f",
+      "name": "PLC02·熔体泵转速设定",
+      "driver": "modbus-tcp",
+      "enabled": true,
+      "holdIntervalMs": 0,
+      "holdBlocked": false,
+      "holdObserve": null,
+      "unit": "rpm",
+      "decimals": 0,
+      "min": 0,
+      "max": 400,
+      "deviceBindingId": null,
+      "deviceIds": [],
+      "driverConfig": {
+        "host": "127.0.0.1",
+        "port": 4763,
+        "unitId": 1,
+        "register": 40103,
+        "registerType": "holding",
+        "dataType": "uint16",
+        "byteOrder": "big"
+      },
+      "lineId": "ln-f6cbf6fc",
+      "value": 261,
+      "readValue": 261,
+      "lastReadAt": "2026-11-29T14:15:03.694+08:00",
+      "lastReadError": null,
+      "readIntervalMs": null,
+      "writeLockSeconds": 60,
+      "stepLimit": 20,
+      "lastAckAt": "2026-11-29T14:12:03.709+08:00",
+      "lastWriteAt": "2026-11-29T14:12:03.709+08:00",
+      "lastChangeAt": "2026-11-29T14:12:03.709+08:00",
+      "lastAttemptAt": "2026-11-29T14:12:03.709+08:00",
+      "state": "ok",
+      "lastError": null,
+      "createdAt": "2026-11-29T00:44:46.971+08:00"
+    },
+    {
+      "id": "dw-81bdc688",
+      "templateRef": "cw-6254b049",
+      "name": "QCS07·ADC 控制带设定",
+      "driver": "mqtt",
+      "enabled": true,
+      "holdIntervalMs": 0,
+      "holdBlocked": true,
+      "holdObserve": null,
+      "unit": "µm",
+      "decimals": 2,
+      "min": 0.3,
+      "max": 3,
+      "deviceBindingId": null,
+      "deviceIds": [],
+      "driverConfig": {
+        "host": "127.0.0.1",
+        "port": 4761,
+        "topic": "bopet/l1/qcs/adc/cmd",
+        "qos": 1,
+        "jsonKey": "controlBand",
+        "readTopic": "bopet/l1/qcs/adc/status",
+        "readJsonPath": "setpoint.controlBand"
+      },
+      "lineId": "ln-f6cbf6fc",
+      "value": 0.5,
+      "readValue": 0.5,
+      "lastReadAt": "2026-11-29T14:15:03.183+08:00",
+      "lastReadError": null,
+      "readIntervalMs": null,
+      "writeLockSeconds": 60,
+      "stepLimit": 0.1,
+      "lastAckAt": "2026-11-29T14:14:36.325+08:00",
+      "lastWriteAt": "2026-11-29T14:14:36.325+08:00",
+      "lastChangeAt": "2026-11-29T14:14:36.325+08:00",
+      "lastAttemptAt": "2026-11-29T14:14:36.325+08:00",
+      "state": "ok",
+      "lastError": "写入已受理(broker ACK);节点未配置观测证实(holdObserve.daqId),保写挂起待设备生效证据",
+      "createdAt": "2026-11-29T00:44:49.708+08:00"
+    }
+  ],
+  "aw_runs": [
+    {
+      "id": "rr-bf2259cb",
+      "recipeId": "rc-6d439338",
+      "recipeName": "BOPET-1 25 µm 基准配方",
+      "productId": "pd-8b6897b4",
+      "lineId": "ln-f6cbf6fc",
+      "recipeVersion": 1,
+      "startedAt": "2026-11-29T00:44:49.993+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-bfbfc030",
+          "ok": true,
+          "message": "写入并回读一致:170,回读 170(标定后物理值 170)",
+          "value": 170,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-e8154e31",
+          "nodeId": "dw-27de1ab7",
+          "ok": true,
+          "message": "写入并回读一致:1200,回读 1200(标定后物理值 1200)",
+          "value": 1200,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-4af74bd3",
+          "ok": true,
+          "message": "写入并回读一致:265 → raw 2650,回读 265(标定后物理值 265)",
+          "value": 265,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-0dd015ff",
+          "ok": true,
+          "message": "写入并回读一致:275 → raw 2750,回读 275(标定后物理值 275)",
+          "value": 275,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-d2ceeca9",
+          "ok": true,
+          "message": "写入并回读一致:282 → raw 2820,回读 282(标定后物理值 282)",
+          "value": 282,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-786b7484",
+          "ok": true,
+          "message": "写入并回读一致:286 → raw 2860,回读 286(标定后物理值 286)",
+          "value": 286,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-8ef6d4f1",
+          "ok": true,
+          "message": "写入并回读一致:288 → raw 2880,回读 288(标定后物理值 288)",
+          "value": 288,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-3f8d4c29",
+          "ok": true,
+          "message": "写入并回读一致:289 → raw 2890,回读 289(标定后物理值 289)",
+          "value": 289,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-5b9e3691",
+          "ok": true,
+          "message": "写入并回读一致:290 → raw 2900,回读 290(标定后物理值 290)",
+          "value": 290,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-a0f81e3f",
+          "nodeId": "dw-7db1d8d7",
+          "ok": true,
+          "message": "写入并回读一致:92 → raw 92,回读 92(标定后物理值 92)",
+          "value": 92,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-a0f81e3f",
+          "nodeId": "dw-45b69165",
+          "ok": true,
+          "message": "写入并回读一致:245 → raw 245,回读 245(标定后物理值 245)",
+          "value": 245,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-5b976134",
+          "ok": true,
+          "message": "写入并回读一致:285 → raw 2850,回读 285(标定后物理值 285)",
+          "value": 285,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "pressure-sp",
+          "nodeId": "dw-4a98e049",
+          "ok": true,
+          "message": "写入并回读一致:118 → raw 118,回读 118(标定后物理值 118)",
+          "value": 118,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-b0471d4b",
+          "nodeId": "dw-787ab52a",
+          "ok": true,
+          "message": "写入并回读一致:3.5 → raw 35,回读 3.5(标定后物理值 3.5)",
+          "value": 3.5,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-2b23970b",
+          "ok": true,
+          "message": "写入并回读一致:100,回读 100(标定后物理值 100)",
+          "value": 100,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-f1ed1d5a",
+          "ok": true,
+          "message": "写入并回读一致:115,回读 115(标定后物理值 115)",
+          "value": 115,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-30f02d93",
+          "ok": true,
+          "message": "写入并回读一致:118,回读 118(标定后物理值 118)",
+          "value": 118,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-148a0376",
+          "ok": true,
+          "message": "写入并回读一致:122,回读 122(标定后物理值 122)",
+          "value": 122,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-f1d0a6e4",
+          "ok": true,
+          "message": "写入并回读一致:225,回读 225(标定后物理值 225)",
+          "value": 225,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-a6369921",
+          "ok": true,
+          "message": "写入并回读一致:232,回读 232(标定后物理值 232)",
+          "value": 232,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-e1550c76",
+          "ok": true,
+          "message": "写入并回读一致:235,回读 235(标定后物理值 235)",
+          "value": 235,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-4a5fe689",
+          "ok": true,
+          "message": "写入并回读一致:232,回读 232(标定后物理值 232)",
+          "value": 232,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-63cd65e1",
+          "ok": true,
+          "message": "写入并回读一致:120,回读 120(标定后物理值 120)",
+          "value": 120,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-72b7fdc6",
+          "ok": true,
+          "message": "写入并回读一致:70,回读 70(标定后物理值 70)",
+          "value": 70,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-66b3ea8f",
+          "ok": true,
+          "message": "写入并回读一致:-3,回读 -3(标定后物理值 -3)",
+          "value": -3,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-464ad1b2",
+          "ok": true,
+          "message": "写入并回读一致:85,回读 85(标定后物理值 85)",
+          "value": 85,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-50e38fdf",
+          "ok": true,
+          "message": "写入并回读一致:80,回读 80(标定后物理值 80)",
+          "value": 80,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-6a784fd4",
+          "ok": true,
+          "message": "写入并回读一致:70,回读 70(标定后物理值 70)",
+          "value": 70,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-3f3333f4",
+          "ok": true,
+          "message": "写入并回读一致:75,回读 75(标定后物理值 75)",
+          "value": 75,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-c56697e0",
+          "ok": true,
+          "message": "写入并回读一致:45,回读 45(标定后物理值 45)",
+          "value": 45,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "tension-sp",
+          "nodeId": "dw-3f6086c2",
+          "ok": true,
+          "message": "写入并回读一致:88 → raw 880,回读 88(标定后物理值 88)",
+          "value": 88,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-11f68ad8",
+          "ok": true,
+          "message": "写入并回读一致:28 → raw 28,回读 28(标定后物理值 28)",
+          "value": 28,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "pressure-sp",
+          "nodeId": "dw-dbedccfb",
+          "ok": true,
+          "message": "写入并回读一致:1.6 → raw 160,回读 1.6(标定后物理值 1.6)",
+          "value": 1.6,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-46eb39f8",
+          "nodeId": "dw-84676d20",
+          "ok": true,
+          "message": "写入并回读一致:0.3 → raw 30,回读 0.3(标定后物理值 0.3)",
+          "value": 0.3,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-b0471d4b",
+          "nodeId": "dw-499362d7",
+          "ok": true,
+          "message": "写入并回读一致:12 → raw 120,回读 12(标定后物理值 12)",
+          "value": 12,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-547ae39e",
+          "nodeId": "dw-1cf18606",
+          "ok": true,
+          "message": "写入并回读一致:24000 → raw 24000,回读 24000(标定后物理值 24000)",
+          "value": 24000,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-c03497af",
+          "ok": true,
+          "message": "写入并回读一致:85 → raw 850,回读 85(标定后物理值 85)",
+          "value": 85,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-ff511e77",
+          "ok": true,
+          "message": "写入并回读一致:98 → raw 980,回读 98(标定后物理值 98)",
+          "value": 98,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-c740d824",
+          "ok": true,
+          "message": "写入并回读一致:150 → raw 1500,回读 150(标定后物理值 150)",
+          "value": 150,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-4dbb1ce5",
+          "ok": true,
+          "message": "写入并回读一致:25 → raw 250,回读 25(标定后物理值 25)",
+          "value": 25,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-860191f8",
+          "ok": true,
+          "message": "写入并回读一致:50 → raw 500,回读 50(标定后物理值 50)",
+          "value": 50,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-06c4afc1",
+          "ok": true,
+          "message": "写入并回读一致:220 → raw 2200,回读 220(标定后物理值 220)",
+          "value": 220,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-6254b049",
+          "nodeId": "dw-f99c8eea",
+          "ok": true,
+          "message": "已发布 25 → bopet/l1/qcs/adc/cmd(QoS 1;broker 已受理,设备侧待验证)(标定后物理值 25)",
+          "value": 25,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 2
+          }
+        },
+        {
+          "templateRef": "cw-6254b049",
+          "nodeId": "dw-81bdc688",
+          "ok": true,
+          "message": "已发布 0.8 → bopet/l1/qcs/adc/cmd(QoS 1;broker 已受理,设备侧待验证)(标定后物理值 0.8)",
+          "value": 0.8,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 1
+          }
+        },
+        {
+          "templateRef": "speed-sp",
+          "nodeId": "dw-69b729ca",
+          "ok": true,
+          "message": "POST 成功(HTTP 200),写入并回读一致:300,回读 300(标定后物理值 300)",
+          "value": 300,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        },
+        {
+          "templateRef": "cw-547ae39e",
+          "nodeId": "dw-93492187",
+          "ok": true,
+          "message": "POST 成功(HTTP 200),写入并回读一致:24000,回读 24000(标定后物理值 24000)",
+          "value": 24000,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-bfbfc030",
+          "templateRef": "temp-sp",
+          "value": 170,
+          "min": 120,
+          "max": 200,
+          "stepLimit": 4
+        },
+        {
+          "nodeId": "dw-27de1ab7",
+          "templateRef": "cw-e8154e31",
+          "value": 1200,
+          "min": 600,
+          "max": 1800,
+          "stepLimit": 60
+        },
+        {
+          "nodeId": "dw-4af74bd3",
+          "templateRef": "temp-sp",
+          "value": 265,
+          "min": 230,
+          "max": 290,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-0dd015ff",
+          "templateRef": "temp-sp",
+          "value": 275,
+          "min": 250,
+          "max": 300,
+          "stepLimit": 2.5
+        },
+        {
+          "nodeId": "dw-d2ceeca9",
+          "templateRef": "temp-sp",
+          "value": 282,
+          "min": 250,
+          "max": 300,
+          "stepLimit": 2.5
+        },
+        {
+          "nodeId": "dw-786b7484",
+          "templateRef": "temp-sp",
+          "value": 286,
+          "min": 250,
+          "max": 300,
+          "stepLimit": 2.5
+        },
+        {
+          "nodeId": "dw-8ef6d4f1",
+          "templateRef": "temp-sp",
+          "value": 288,
+          "min": 250,
+          "max": 300,
+          "stepLimit": 2.5
+        },
+        {
+          "nodeId": "dw-3f8d4c29",
+          "templateRef": "temp-sp",
+          "value": 289,
+          "min": 250,
+          "max": 300,
+          "stepLimit": 2.5
+        },
+        {
+          "nodeId": "dw-5b9e3691",
+          "templateRef": "temp-sp",
+          "value": 290,
+          "min": 250,
+          "max": 300,
+          "stepLimit": 2.5
+        },
+        {
+          "nodeId": "dw-7db1d8d7",
+          "templateRef": "cw-a0f81e3f",
+          "value": 92,
+          "min": 30,
+          "max": 120,
+          "stepLimit": 4.5
+        },
+        {
+          "nodeId": "dw-45b69165",
+          "templateRef": "cw-a0f81e3f",
+          "value": 245,
+          "min": 0,
+          "max": 400,
+          "stepLimit": 20
+        },
+        {
+          "nodeId": "dw-5b976134",
+          "templateRef": "temp-sp",
+          "value": 285,
+          "min": 265,
+          "max": 300,
+          "stepLimit": 1.75
+        },
+        {
+          "nodeId": "dw-4a98e049",
+          "templateRef": "pressure-sp",
+          "value": 118,
+          "min": 40,
+          "max": 200,
+          "stepLimit": 8
+        },
+        {
+          "nodeId": "dw-787ab52a",
+          "templateRef": "cw-b0471d4b",
+          "value": 3.5,
+          "min": 0,
+          "max": 8,
+          "stepLimit": 0.4
+        },
+        {
+          "nodeId": "dw-2b23970b",
+          "templateRef": "temp-sp",
+          "value": 100,
+          "min": 70,
+          "max": 140,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-f1ed1d5a",
+          "templateRef": "temp-sp",
+          "value": 115,
+          "min": 70,
+          "max": 140,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-30f02d93",
+          "templateRef": "temp-sp",
+          "value": 118,
+          "min": 80,
+          "max": 150,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-148a0376",
+          "templateRef": "temp-sp",
+          "value": 122,
+          "min": 80,
+          "max": 150,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-f1d0a6e4",
+          "templateRef": "temp-sp",
+          "value": 225,
+          "min": 180,
+          "max": 250,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-a6369921",
+          "templateRef": "temp-sp",
+          "value": 232,
+          "min": 180,
+          "max": 250,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-e1550c76",
+          "templateRef": "temp-sp",
+          "value": 235,
+          "min": 180,
+          "max": 250,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-4a5fe689",
+          "templateRef": "temp-sp",
+          "value": 232,
+          "min": 180,
+          "max": 250,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-63cd65e1",
+          "templateRef": "temp-sp",
+          "value": 120,
+          "min": 30,
+          "max": 180,
+          "stepLimit": 7.5
+        },
+        {
+          "nodeId": "dw-72b7fdc6",
+          "templateRef": "temp-sp",
+          "value": 70,
+          "min": 30,
+          "max": 180,
+          "stepLimit": 7.5
+        },
+        {
+          "nodeId": "dw-66b3ea8f",
+          "templateRef": "temp-sp",
+          "value": -3,
+          "min": -15,
+          "max": 15,
+          "stepLimit": 1.5
+        },
+        {
+          "nodeId": "dw-464ad1b2",
+          "templateRef": "cw-46eb39f8",
+          "value": 85,
+          "min": 40,
+          "max": 100,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-50e38fdf",
+          "templateRef": "cw-46eb39f8",
+          "value": 80,
+          "min": 40,
+          "max": 100,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-6a784fd4",
+          "templateRef": "cw-46eb39f8",
+          "value": 70,
+          "min": 40,
+          "max": 100,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-3f3333f4",
+          "templateRef": "cw-46eb39f8",
+          "value": 75,
+          "min": 40,
+          "max": 100,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-c56697e0",
+          "templateRef": "cw-46eb39f8",
+          "value": 45,
+          "min": 20,
+          "max": 80,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-3f6086c2",
+          "templateRef": "tension-sp",
+          "value": 88,
+          "min": 20,
+          "max": 250,
+          "stepLimit": 11.5
+        },
+        {
+          "nodeId": "dw-11f68ad8",
+          "templateRef": "cw-46eb39f8",
+          "value": 28,
+          "min": 0,
+          "max": 60,
+          "stepLimit": 3
+        },
+        {
+          "nodeId": "dw-dbedccfb",
+          "templateRef": "pressure-sp",
+          "value": 1.6,
+          "min": 0.5,
+          "max": 3,
+          "stepLimit": 0.13
+        },
+        {
+          "nodeId": "dw-84676d20",
+          "templateRef": "cw-46eb39f8",
+          "value": 0.3,
+          "min": -2,
+          "max": 2,
+          "stepLimit": 0.2
+        },
+        {
+          "nodeId": "dw-499362d7",
+          "templateRef": "cw-b0471d4b",
+          "value": 12,
+          "min": 0,
+          "max": 30,
+          "stepLimit": 1.5
+        },
+        {
+          "nodeId": "dw-1cf18606",
+          "templateRef": "cw-547ae39e",
+          "value": 24000,
+          "min": 6000,
+          "max": 60000,
+          "stepLimit": 2700
+        },
+        {
+          "nodeId": "dw-c03497af",
+          "templateRef": "temp-sp",
+          "value": 85,
+          "min": 40,
+          "max": 110,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-ff511e77",
+          "templateRef": "temp-sp",
+          "value": 98,
+          "min": 60,
+          "max": 130,
+          "stepLimit": 3.5
+        },
+        {
+          "nodeId": "dw-c740d824",
+          "templateRef": "temp-sp",
+          "value": 150,
+          "min": 80,
+          "max": 200,
+          "stepLimit": 6
+        },
+        {
+          "nodeId": "dw-4dbb1ce5",
+          "templateRef": "temp-sp",
+          "value": 25,
+          "min": 15,
+          "max": 45,
+          "stepLimit": 1.5
+        },
+        {
+          "nodeId": "dw-860191f8",
+          "templateRef": "temp-sp",
+          "value": 50,
+          "min": 15,
+          "max": 70,
+          "stepLimit": 2.75
+        },
+        {
+          "nodeId": "dw-06c4afc1",
+          "templateRef": "temp-sp",
+          "value": 220,
+          "min": 100,
+          "max": 300,
+          "stepLimit": 10
+        },
+        {
+          "nodeId": "dw-f99c8eea",
+          "templateRef": "cw-6254b049",
+          "value": 25,
+          "min": 24,
+          "max": 26,
+          "stepLimit": 0.2
+        },
+        {
+          "nodeId": "dw-81bdc688",
+          "templateRef": "cw-6254b049",
+          "value": 0.8,
+          "min": 0.3,
+          "max": 3,
+          "stepLimit": 0.05
+        },
+        {
+          "nodeId": "dw-69b729ca",
+          "templateRef": "speed-sp",
+          "value": 300,
+          "min": 40,
+          "max": 450,
+          "stepLimit": 20.5
+        },
+        {
+          "nodeId": "dw-93492187",
+          "templateRef": "cw-547ae39e",
+          "value": 24000,
+          "min": 6000,
+          "max": 60000,
+          "stepLimit": 2700
+        }
+      ],
+      "ackSummary": {
+        "verified": 46,
+        "unverified": 0,
+        "failed": 0,
+        "total": 46
+      }
+    },
+    {
+      "id": "rr-7512b1eb",
+      "recipeId": "rc-6d439338",
+      "recipeName": "BOPET-1 25 µm 基准配方",
+      "productId": "pd-8b6897b4",
+      "lineId": "ln-f6cbf6fc",
+      "recipeVersion": 3,
+      "startedAt": "2026-11-29T01:12:08.279+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-a6369921",
+          "ok": false,
+          "message": "DCW 节点「PLC04·定型区 HS2 温度设定」两次在线写入间隔必须至少 60s，当前还需 54s",
+          "value": 237
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-a6369921",
+          "templateRef": "temp-sp",
+          "value": 237,
+          "min": 180,
+          "max": 250,
+          "stepLimit": 3.5
+        }
+      ],
+      "ackSummary": {
+        "verified": 0,
+        "unverified": 0,
+        "failed": 1,
+        "total": 1
+      }
+    },
+    {
+      "id": "rr-6edc1b27",
+      "recipeId": "rc-6d439338",
+      "recipeName": "BOPET-1 25 µm 基准配方",
+      "productId": "pd-8b6897b4",
+      "lineId": "ln-f6cbf6fc",
+      "recipeVersion": 3,
+      "startedAt": "2026-11-29T01:17:20.398+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "temp-sp",
+          "nodeId": "dw-a6369921",
+          "ok": true,
+          "message": "写入并回读一致:237,回读 237(标定后物理值 237)",
+          "value": 237,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-a6369921",
+          "templateRef": "temp-sp",
+          "value": 237,
+          "min": 180,
+          "max": 250,
+          "stepLimit": 3.5
+        }
+      ],
+      "ackSummary": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1
+      }
+    },
+    {
+      "id": "rr-1ecfe709",
+      "recipeId": "rc-6d439338",
+      "recipeName": "BOPET-1 25 µm 基准配方",
+      "productId": "pd-8b6897b4",
+      "lineId": "ln-f6cbf6fc",
+      "recipeVersion": 4,
+      "startedAt": "2026-11-29T11:58:14.802+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "cw-a0f81e3f",
+          "nodeId": "dw-45b69165",
+          "ok": false,
+          "message": "Modbus 写入失败: PLC 响应超时——网络抖动或从站负载高,稍后自动重连(TCP Connection Timed Out)",
+          "value": 261,
+          "ack": "unverified",
+          "verify": {
+            "verdict": "failed",
+            "attempts": 0
+          }
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-45b69165",
+          "templateRef": "cw-a0f81e3f",
+          "value": 261,
+          "min": 0,
+          "max": 400,
+          "stepLimit": 20
+        }
+      ],
+      "ackSummary": {
+        "verified": 0,
+        "unverified": 0,
+        "failed": 1,
+        "total": 1
+      }
+    },
+    {
+      "id": "rr-41e8a0b9",
+      "recipeId": "rc-6d439338",
+      "recipeName": "BOPET-1 25 µm 基准配方",
+      "productId": "pd-8b6897b4",
+      "lineId": "ln-f6cbf6fc",
+      "recipeVersion": 4,
+      "startedAt": "2026-11-29T12:26:51.124+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "cw-a0f81e3f",
+          "nodeId": "dw-45b69165",
+          "ok": true,
+          "message": "写入并回读一致:261 → raw 261,回读 261(标定后物理值 261)",
+          "value": 261,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-45b69165",
+          "templateRef": "cw-a0f81e3f",
+          "value": 261,
+          "min": 0,
+          "max": 400,
+          "stepLimit": 20
+        }
+      ],
+      "ackSummary": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1
+      }
+    },
+    {
+      "id": "rr-1c17e498",
+      "recipeId": "rc-6d439338",
+      "recipeName": "BOPET-1 25 µm 基准配方",
+      "productId": "pd-8b6897b4",
+      "lineId": "ln-f6cbf6fc",
+      "recipeVersion": 4,
+      "startedAt": "2026-11-29T14:05:50.907+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "cw-a0f81e3f",
+          "nodeId": "dw-45b69165",
+          "ok": true,
+          "message": "写入并回读一致:261 → raw 261,回读 261(标定后物理值 261)",
+          "value": 261,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-45b69165",
+          "templateRef": "cw-a0f81e3f",
+          "value": 261,
+          "min": 0,
+          "max": 400,
+          "stepLimit": 20
+        }
+      ],
+      "ackSummary": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1
+      }
+    }
+  ]
+}

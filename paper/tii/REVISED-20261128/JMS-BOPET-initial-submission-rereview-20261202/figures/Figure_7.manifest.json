@@ -1,0 +1,242 @@
+{
+  "variant": "drawio-author-print",
+  "run": "2026-11-29T06-11-15-360Z",
+  "page_pt": [
+    523.61,
+    254.0
+  ],
+  "values": {
+    "hmi": "300 → 320 m/min",
+    "hmi_t": "13.1 s",
+    "proposal": "245 → 261 rpm",
+    "dispatch": "48.1 s",
+    "readback": "261 rpm",
+    "recovery": "+20.7 s",
+    "adc": "0.8 → 0.7 → 0.6 → 0.5 µm",
+    "adc_times": "77.6–200.7 s",
+    "lsl": 24.5,
+    "usl": 25.5
+  },
+  "steps": [
+    {
+      "title": "Propose",
+      "value": "245 → 261 rpm",
+      "detail": ""
+    },
+    {
+      "title": "Approve",
+      "value": "Scripted proxy",
+      "detail": ""
+    },
+    {
+      "title": "Dispatch",
+      "value": "Modbus TCP · 48.1 s",
+      "detail": ""
+    },
+    {
+      "title": "Read back",
+      "value": "261 rpm",
+      "detail": ""
+    },
+    {
+      "title": "Recovery",
+      "value": "+20.7 s",
+      "detail": ""
+    }
+  ],
+  "arrows": [
+    {
+      "id": "orbit-1-2",
+      "from_pt": [
+        196.6,
+        144.02
+      ],
+      "to_pt": [
+        209.41,
+        113.11
+      ]
+    },
+    {
+      "id": "orbit-2-3",
+      "from_pt": [
+        222.1,
+        100.42
+      ],
+      "to_pt": [
+        253.01,
+        87.61
+      ]
+    },
+    {
+      "id": "orbit-3-4",
+      "from_pt": [
+        270.97,
+        87.61
+      ],
+      "to_pt": [
+        301.88,
+        100.42
+      ]
+    },
+    {
+      "id": "orbit-4-5",
+      "from_pt": [
+        314.57,
+        113.11
+      ],
+      "to_pt": [
+        327.38,
+        144.02
+      ]
+    },
+    {
+      "id": "orbit-5-1",
+      "from_pt": [
+        327.38,
+        161.98
+      ],
+      "to_pt": [
+        196.6,
+        161.98
+      ]
+    },
+    {
+      "id": "disturbed-to-proposal",
+      "from_pt": [
+        150.75,
+        153.0
+      ],
+      "to_pt": [
+        188.09,
+        153.0
+      ]
+    },
+    {
+      "id": "recovery-to-gauge",
+      "from_pt": [
+        335.89,
+        153.0
+      ],
+      "to_pt": [
+        374.03,
+        153.0
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "file": "fig7_parts/s2-before.png",
+      "sha256": "08391326a3efd1b1e2e7bab82bb0664eccb72e2bbede72bd48e32faa921c66f8",
+      "pixels": [
+        2392,
+        1600
+      ],
+      "rect_pt": [
+        16.75,
+        25.0,
+        128.0,
+        85.62
+      ],
+      "ppi": 1345.5,
+      "frame": "before",
+      "segment": "s2",
+      "sample_t_s": 37.911
+    },
+    {
+      "file": "fig7_parts/s5-before.png",
+      "sha256": "182f1eeff777c282512416fddb79632f3c1f02378e731f581c02f4281970661d",
+      "pixels": [
+        1124,
+        1176
+      ],
+      "rect_pt": [
+        16.75,
+        138.0,
+        76.46,
+        80.0
+      ],
+      "ppi": 1058.4,
+      "frame": "before",
+      "segment": "s5",
+      "sample_t_s": 37.911
+    },
+    {
+      "file": "fig7_parts/s2-after.png",
+      "sha256": "ed842b2e1389b25c901af079930ba05d09463bdf6be31d327bac30b8c51040f6",
+      "pixels": [
+        2392,
+        1600
+      ],
+      "rect_pt": [
+        376.75,
+        24.01,
+        132.48,
+        88.61
+      ],
+      "ppi": 1300.0,
+      "frame": "after",
+      "segment": "s2",
+      "sample_t_s": 73.05
+    },
+    {
+      "file": "fig7_parts/s5-after.png",
+      "sha256": "49290e71eed91e8e19a8f45b9648b94a3c5f4a31ea103acb83342157209cb1a2",
+      "pixels": [
+        1124,
+        1176
+      ],
+      "rect_pt": [
+        381.23,
+        138.0,
+        76.46,
+        80.0
+      ],
+      "ppi": 1058.4,
+      "frame": "after",
+      "segment": "s5",
+      "sample_t_s": 73.05
+    }
+  ],
+  "fixtures": {
+    "before": {
+      "file": "fig7_parts/frames/fig7-before.json",
+      "sha256": "100528d0208f4d9087be90102f4a422adeb7f5b6c16d8c0e78daabdb846ad6f6",
+      "anchor_capture": "D-s5-en",
+      "sample_t_s": 37.911,
+      "pump_sp": 245,
+      "pump_pv": 245.06135947324256,
+      "mean_um": 24.40879599388077,
+      "line_speed_sp": 320
+    },
+    "after": {
+      "file": "fig7_parts/frames/fig7-after.json",
+      "sha256": "d39290d85365efab7a0f14bb95c84e09acd66a81494561cd6f29fa486f72256b",
+      "anchor_capture": "P-s5-en",
+      "sample_t_s": 73.05,
+      "pump_sp": 261,
+      "pump_pv": 261.23993785835717,
+      "mean_um": 25.007616382097456,
+      "line_speed_sp": 320
+    }
+  },
+  "fit": {
+    "reference": "fig7_parts/s2-before.png",
+    "reference_px": [
+      16.75,
+      25.0,
+      128.0,
+      85.62
+    ]
+  },
+  "objects": 63,
+  "files_sha256": {
+    "Figure_7.drawio": "6b91dd30666315711a9a11309fcbebf88ac4e48025046ed46d54d6af0b5d6da9",
+    "Figure_7-print.drawio": "7448340e937a701f52f347a388a05af675034cb60103e2967b46c4fa0ee0f7bf"
+  },
+  "notes": [
+    "Author master is preserved byte for byte. The print copy omits a stray diagonal and restores the title rule and top border.",
+    "Four equipment crops use two composite replay snapshots. Selected channels reflect retained samples; other channels are inherited from the base snapshots.",
+    "The dashed return arc is conceptual. Later ADC writes had transport acknowledgment only."
+  ],
+  "print_master": "Figure_7-print.drawio"
+}

@@ -1,0 +1,334 @@
+{
+ "startedAt": "2026-11-29T04:00:34.661Z",
+ "probes": [
+  {
+   "label": "health-before",
+   "ok": true,
+   "status": 200,
+   "ms": 12,
+   "bytes": 371,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.22.1\",\"mode\":\"dev\",\"uptimeMs\":36511,\"timestamp\":\"2026-11-29T12:00:34.673+08:00"
+  },
+  {
+   "label": "health-while-pending",
+   "ok": true,
+   "status": 200,
+   "ms": 3,
+   "bytes": 371,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.22.1\",\"mode\":\"dev\",\"uptimeMs\":37552,\"timestamp\":\"2026-11-29T12:00:35.715+08:00"
+  },
+  {
+   "label": "hitl-pending (bearer)",
+   "ok": true,
+   "status": 200,
+   "ms": 12,
+   "bytes": 700,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"items\":[{\"kind\":\"dcw-approval\",\"id\":\"ap-a0d79b9c\",\"channelId\":\"64c0c8b3-ed9c-4bf1-98de-be1ebb97b898\",\"agentId\":\"a4b24a1d-2add-"
+  },
+  {
+   "label": "agent-tools/approvals?scope=pending (bearer)",
+   "ok": true,
+   "status": 200,
+   "ms": 18,
+   "bytes": 2582,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"approvals\":[{\"id\":\"ap-a0d79b9c\",\"agentId\":\"a4b24a1d-2add-44ee-bf0c-f63c338fd316\",\"nodeId\":\"recipe-propose:rc-6d439338\",\"kind\":"
+  },
+  {
+   "label": "agent-tools/approvals?scope=pending (cookie)",
+   "ok": true,
+   "status": 200,
+   "ms": 14,
+   "bytes": 2582,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"approvals\":[{\"id\":\"ap-a0d79b9c\",\"agentId\":\"a4b24a1d-2add-44ee-bf0c-f63c338fd316\",\"nodeId\":\"recipe-propose:rc-6d439338\",\"kind\":"
+  },
+  {
+   "label": "dcw aggregate (cookie)",
+   "ok": true,
+   "status": 200,
+   "ms": 28,
+   "bytes": 122516,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"controller\":{\"running\":true,\"nodesTotal\":46,\"nodesOnline\":46,\"writesTotal\":0,\"writesFailed\":0},\"nodes\":[{\"id\":\"dw-bfbfc030\",\"t"
+  },
+  {
+   "label": "da qs list (cookie)",
+   "ok": true,
+   "status": 200,
+   "ms": 32,
+   "bytes": 145404,
+   "head": "{\"code\":0,\"message\":\"ok\",\"data\":{\"controller\":{\"running\":true,\"defaultIntervalMs\":5000,\"minIntervalMs\":1000,\"defaultPublishIntervalMs\":1000,\"minPublishIntervalM"
+  },
+  {
+   "label": "SSR page /dcw/<line> (cookie)",
+   "ok": true,
+   "status": 200,
+   "ms": 602,
+   "bytes": 27632,
+   "head": "<!DOCTYPE html><html lang=\"zh-CN\" class=\"\" style=\"--color-primary:#35e0a0;--accent:#1d7956;--accent-strong:#165e43;--on-accent:#ffffff\"><head><meta charset=\"ut"
+  },
+  {
+   "label": "SSR page / (cookie)",
+   "ok": true,
+   "status": 200,
+   "ms": 57,
+   "bytes": 32632,
+   "head": "<!DOCTYPE html><html lang=\"zh-CN\" class=\"\" style=\"--color-primary:#35e0a0;--accent:#1d7956;--accent-strong:#165e43;--on-accent:#ffffff\"><head><meta charset=\"ut"
+  }
+ ],
+ "card": {
+  "id": "ap-a0d79b9c",
+  "nodeId": "recipe-propose:rc-6d439338",
+  "kind": "dcw-approval",
+  "title": "整包方案审批:BOPET-1 25 µm 基准配方",
+  "detailHead": "整包方案审批:配方「BOPET-1 25 µm 基准配方」v4(产线 BOPET-1 双向拉伸聚酯薄膜生产线),1 套候选方案。请在产线页结构化审批卡选择方案批准(或拒绝并附指导);未携带方案序号的批准按拒绝收敛。\n方案「RG-hang-repro(mx1b9z81)」\n  · PLC02·熔体泵转速设定 245→261rpm | 依据:受控复现，不会下发 | 引用:repro"
+ },
+ "decline": {
+  "code": 0,
+  "message": "ok",
+  "data": {
+   "ok": true,
+   "kind": "dcw-approval",
+   "id": "ap-a0d79b9c",
+   "status": "rejected",
+   "nativeConfirmed": true,
+   "decisionId": "f7b58e7b-f62c-47ff-8319-59caa69f3b05",
+   "approval": {
+    "id": "ap-a0d79b9c",
+    "agentId": "a4b24a1d-2add-44ee-bf0c-f63c338fd316",
+    "nodeId": "recipe-propose:rc-6d439338",
+    "kind": "dcw",
+    "detail": "整包方案审批:配方「BOPET-1 25 µm 基准配方」v4(产线 BOPET-1 双向拉伸聚酯薄膜生产线),1 套候选方案。请在产线页结构化审批卡选择方案批准(或拒绝并附指导);未携带方案序号的批准按拒绝收敛。\n方案「RG-hang-repro(mx1b9z81)」\n  · PLC02·熔体泵转速设定 245→261rpm | 依据:受控复现，不会下发 | 引用:repro",
+    "payload": {
+     "schemaVersion": 1,
+     "recipeId": "rc-6d439338",
+     "lineId": "ln-f6cbf6fc",
+     "recipeVersion": 4,
+     "recipeParams": [
+      {
+       "nodeId": "dw-bfbfc030",
+       "value": 170
+      },
+      {
+       "nodeId": "dw-27de1ab7",
+       "value": 1200
+      },
+      {
+       "nodeId": "dw-4af74bd3",
+       "value": 265
+      },
+      {
+       "nodeId": "dw-0dd015ff",
+       "value": 275
+      },
+      {
+       "nodeId": "dw-d2ceeca9",
+       "value": 282
+      },
+      {
+       "nodeId": "dw-786b7484",
+       "value": 286
+      },
+      {
+       "nodeId": "dw-8ef6d4f1",
+       "value": 288
+      },
+      {
+       "nodeId": "dw-3f8d4c29",
+       "value": 289
+      },
+      {
+       "nodeId": "dw-5b9e3691",
+       "value": 290
+      },
+      {
+       "nodeId": "dw-7db1d8d7",
+       "value": 92
+      },
+      {
+       "nodeId": "dw-45b69165",
+       "value": 245
+      },
+      {
+       "nodeId": "dw-5b976134",
+       "value": 285
+      },
+      {
+       "nodeId": "dw-4a98e049",
+       "value": 118
+      },
+      {
+       "nodeId": "dw-787ab52a",
+       "value": 3.5
+      },
+      {
+       "nodeId": "dw-2b23970b",
+       "value": 100
+      },
+      {
+       "nodeId": "dw-f1ed1d5a",
+       "value": 115
+      },
+      {
+       "nodeId": "dw-30f02d93",
+       "value": 118
+      },
+      {
+       "nodeId": "dw-148a0376",
+       "value": 122
+      },
+      {
+       "nodeId": "dw-f1d0a6e4",
+       "value": 225
+      },
+      {
+       "nodeId": "dw-a6369921",
+       "value": 232
+      },
+      {
+       "nodeId": "dw-e1550c76",
+       "value": 235
+      },
+      {
+       "nodeId": "dw-4a5fe689",
+       "value": 232
+      },
+      {
+       "nodeId": "dw-63cd65e1",
+       "value": 120
+      },
+      {
+       "nodeId": "dw-72b7fdc6",
+       "value": 70
+      },
+      {
+       "nodeId": "dw-66b3ea8f",
+       "value": -3
+      },
+      {
+       "nodeId": "dw-464ad1b2",
+       "value": 85
+      },
+      {
+       "nodeId": "dw-50e38fdf",
+       "value": 80
+      },
+      {
+       "nodeId": "dw-6a784fd4",
+       "value": 70
+      },
+      {
+       "nodeId": "dw-3f3333f4",
+       "value": 75
+      },
+      {
+       "nodeId": "dw-c56697e0",
+       "value": 45
+      },
+      {
+       "nodeId": "dw-3f6086c2",
+       "value": 88
+      },
+      {
+       "nodeId": "dw-11f68ad8",
+       "value": 28
+      },
+      {
+       "nodeId": "dw-dbedccfb",
+       "value": 1.6
+      },
+      {
+       "nodeId": "dw-84676d20",
+       "value": 0.3
+      },
+      {
+       "nodeId": "dw-499362d7",
+       "value": 12
+      },
+      {
+       "nodeId": "dw-1cf18606",
+       "value": 24000
+      },
+      {
+       "nodeId": "dw-c03497af",
+       "value": 85
+      },
+      {
+       "nodeId": "dw-ff511e77",
+       "value": 98
+      },
+      {
+       "nodeId": "dw-c740d824",
+       "value": 150
+      },
+      {
+       "nodeId": "dw-4dbb1ce5",
+       "value": 25
+      },
+      {
+       "nodeId": "dw-860191f8",
+       "value": 50
+      },
+      {
+       "nodeId": "dw-06c4afc1",
+       "value": 220
+      },
+      {
+       "nodeId": "dw-f99c8eea",
+       "value": 25
+      },
+      {
+       "nodeId": "dw-81bdc688",
+       "value": 0.8
+      },
+      {
+       "nodeId": "dw-69b729ca",
+       "value": 300
+      },
+      {
+       "nodeId": "dw-93492187",
+       "value": 24000
+      }
+     ],
+     "packages": [
+      {
+       "name": "RG-hang-repro(mx1b9z81)",
+       "rationale": "",
+       "params": [
+        {
+         "nodeId": "dw-45b69165",
+         "paramName": "PLC02·熔体泵转速设定",
+         "from": 245,
+         "to": 261,
+         "unit": "rpm",
+         "basis": "受控复现，不会下发",
+         "exp_ref": "repro",
+         "preflight": {
+          "ok": true
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "createdAt": "2026-11-29T12:00:34.737+08:00",
+    "expiresAt": "2026-11-29T12:30:34.737+08:00",
+    "status": "denied",
+    "comment": "受控复现：拒绝，不下发",
+    "choice": null,
+    "decidedAt": "2026-11-29T12:00:36.491+08:00",
+    "decidedBy": "70a3c291-89c5-4ef5-b4a1-7c92c9fb277b",
+    "decidedName": "演练管理员"
+   }
+  }
+ },
+ "invokeResult": {
+  "code": 0,
+  "message": "ok",
+  "data": {
+   "result": {
+    "text": "方案未获批准(超时未批或人工拒绝),未做任何下发。人工意见:受控复现：拒绝，不下发\n请逐字吸收人工意见修订方案(每参数仍须带 basis 与 exp_ref;人类拒绝过的方案不得原样重提),然后重新提交 recipe_propose。"
+   }
+  }
+ },
+ "verdict": "all probes responded; card declined",
+ "endedAt": "2026-11-29T04:00:36.493Z"
+}
