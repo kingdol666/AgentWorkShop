@@ -57,6 +57,7 @@
 - 安装：ProductVersion `0.24.8.0`；安装目录 `resources/backend/package.json` 为 `0.24.8`；健康 `0.24.8 / ok / ready`（端口 60607）。
 - 安装方式说明：NSIS 静默安装在本机资源释放阶段长时间停留（安装目录文件写入在 20:04 后停滞，进程仍存活），因此改用同一构建产物的完整 `win-unpacked` payload 同步到安装目录；`AgentWorkShop.exe`、backend 版本、`.output`、`scripts/start.mjs`、sqlite-vec 与健康检查均验证为 0.24.8。NSIS 的卸载注册项可能未完整写入，作为本机安装边界记录；发布用 installer 本身由 `desktop/build.mjs` 正常产出并通过 SHA-256 校验。
 - 更新器口径：在 `v0.24.8` 的 installer 尚未上传完成的窗口内，`checkForUpdate({currentVersion:'0.24.8'})` 返回 `status=current / error=null`——版本优先，不因缺失资产误报“更新失败”。
+- 更新中心 UI：桌面窗口显示「已是最新版本 / 当前 v0.24.8 / 检查于 20:23」，无“更新失败”阶段（截图 `update-center-0248.png`）。
 - 工具面（B）：0.24.6 安装版已验证重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。0.24.8 保留该实现。
 - HITL 续作（C）：0.24.8 安装版实机验证了“批准 → 持久化 mailbox 通告 + 动作执行”，但**未做批准前重启**，不能据此宣称跨重启 mailbox 续作通过。任务 `f92a3deb` 申请开线，产生审批卡 `ap-3ff0dddd`；`decide` 返回 200/code 0 后：
   - 持久化 mailbox 出现平台通告 `pn-e0399cde-f0d7-4d91-8fd8-5dade92b48c0`，正文为「[平台通告] HITL 审批 ap-3ff0dddd 已通过…请继续原定动作并回读验证」（DB 行可查，不依赖 chatEnabled）；
