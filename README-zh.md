@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.6)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.7)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.24.6（已发布，2026-12-02）</b> · 运行时鲁棒性：aw-pi 在插件工具晚到后重建内核（重启后不再 “Tool not found”）、工具调用被强杀后清理断尾会话（下一回合不再伪造 “No result provided”）、HITL 批准后落一条持久化续作消息、桌面看门狗在有任务/待审批时把重启宽限延长到 10 分钟 · 0.24.5 桌面更新器加固（先判版本/重试/干净重下） · aw-pi 接入操作员 USTC 网关 · 自研 harness aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测全量 · typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档</sub>
+<sub><b>源码 v0.24.7（已发布，2026-12-02）</b> · 运行时鲁棒性：aw-pi 在插件工具晚到后重建内核（重启后不再 “Tool not found”）、工具调用被强杀后清理断尾会话（下一回合不再伪造 “No result provided”）、HITL 批准后经持久化 mailbox 补送续作消息（Channel 关闭群聊也可达）、桌面看门狗在有任务/待审批时把重启宽限延长到 10 分钟 · 0.24.5 桌面更新器加固（先判版本/重试/干净重下） · aw-pi 接入操作员 USTC 网关 · 自研 harness aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测 2,739 / 2,735 通过 / 0 失败 / 4 跳过 · typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档</sub>
 
 <br />
 
@@ -57,13 +57,13 @@
 - **交付是一等概念**：**Project 模式**把蓝图变成计划、带依赖的 WBS、L1 技术复核、L2 Owner 验收与真实交付物——交付物不通过，项目不算完成；
 - **作业链按治理阶段实现**：读取 → 分析 → 提案 → 按有效策略审批（如适用）→ 下发 → 回读/审计；每份验收证据应注明实际覆盖范围及使用模拟器还是物理设备。
 
-## 当前源码 v0.24.6（已发布）
+## 当前源码 v0.24.7（已发布）
 
-当前源码版本为 **0.24.6**（GitHub Release 已发，2026-12-02；本机无 npm 凭据，npm 发布未完成）。本轮修复 R9B 实机验收发现的运行时缺陷：
+当前源码版本为 **0.24.7**（GitHub Release 已发，2026-12-02；本机无 npm 凭据，npm 发布未完成）。本轮修复 R9B 实机验收发现的运行时缺陷：
 
 - **插件工具跨重启保留**：aw-pi 内核创建时固定了 `hostTools`；晚注册的插件工具只进了 activeTools，模型侧报 “Tool not found”。现在每回合先比较期望工具面与内核实际工具面，若不一致则重建内核（会话文件保留）再执行。
 - **工具调用被强杀不再污染下一回合**：pi 对没有 toolResult 的 toolCall 会伪造 “No result provided”。回合在工具执行中被强杀时，适配器清理当前会话指针，下一回合以干净上下文重读状态，避免模型误判工具失败。
-- **HITL 批准后可续作**：审批决定此前只 resolve 内存 Promise，sidecar 重启会杀掉等待回合，导致“已批准但未执行”。现在批准后追加一条幂等的、落库的群聊/mailbox 续作消息，要求 Agent 继续或基于最新设备状态重执行；消息跨重启可消费。
+- **HITL 批准后可续作**：审批决定此前只 resolve 内存 Promise，sidecar 重启会杀掉等待回合，导致“已批准但未执行”。现在批准后经平台持久化 mailbox 补送 `sendHitlNote`，要求 Agent 继续或基于最新设备状态重执行；不依赖 Channel 群聊开关（chatEnabled=false 的产线频道也可达），且跨重启可消费。
 - **看门狗不再在干活时杀后端**：`start.mjs` 直接读本地 SQLite 的 tasks/hitl_requests（不依赖被阻塞的事件循环），有在跑任务或待审批时把重启宽限从 60s 延长到 10 分钟；真正僵死仍在 10 分钟后重启。
 - **接入编排共享点位豁免**：`onboard.mjs` 把 `allowSharedSignals` 原样转发给供给脚本，两条线共用同一模拟物理点时可按显式豁免接入。
 - **质量门**：单测 2,739 / 2,735 通过 / 0 失败 / 4 跳过（新增 5 个回归测试）；typecheck；eslint；docs 102/0；生产构建；boot smoke 6/6。
@@ -583,7 +583,7 @@ curl -X POST http://localhost:3001/api/workshop/projects/instantiate \
 
 **如果这个项目对你有用，点一个 ⭐ 能让更多人找到它。**
 
-当前源码版本：**v0.24.6（已发布 2026-12-02）** —— [v0.24.6 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.6) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
+当前源码版本：**v0.24.7（已发布 2026-12-02）** —— [v0.24.7 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.7) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

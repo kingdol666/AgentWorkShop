@@ -20,6 +20,7 @@ import { assertCanDecideHitlChannel, snapshotOfRow } from '@/server/services/wor
 import { audit } from '@/server/services/workshop/ops/ops'
 import { decideOptimizerDispatch, isOptimizerDispatchCard } from '@/server/services/workshop/optimization/dispatch.service'
 import { isProfileAdoptCard, decideProfileAdoption } from '@/server/services/workshop/optimization/profile-adopt.service'
+import { sendHitlNote } from '@/server/services/workshop/runtime/platform-notice'
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
@@ -169,24 +170,18 @@ export default defineApiHandler(async (event) => {
   })
 
   // 批准后的持久化续作:内存里的等待 Promise 会随 sidecar 重启消失(原回合被杀),
-  // 只 resolve 内存会让「已批准但没执行」永久卡住。这里追加一条幂等的群聊续作消息:
-  // 消息与 mailbox 投递都落库,重启后仍可被 Agent 消费;文本要求先核对已执行状态,
-  // 避免与原回合的继续执行重复下发。clientMessageId 保证重复 decide 不重复触发。
+  // 只 resolve 内存会让「已批准但没执行」永久卡住。平台通告走持久化 mailbox
+  // (不依赖群聊开关;chatEnabled=false 的产线频道同样可达),空闲 Agent 会被唤醒
+  // 起新回合;文本要求先核对已执行状态,避免与原回合的继续执行重复下发。
   if (normalized.approved && agentId) {
     const member = manager.findChannelAgentById(agentId)
-    const info = member ? manager.getChannelAgent(agentId) : undefined
-    if (member && info) {
-      try {
-        manager.sendChatMessage(member.channelId, acting, {
-          text: `@${info.name} HITL 审批 ${id} 已通过${normalized.choice != null ? `(方案 #${normalized.choice})` : ''}。请继续原定动作并回读验证；若你之前的回合已中断，请基于最新设备/系统状态重新执行一次，不要重复提交相同提案。`,
-          mentions: [{ type: 'agent', id: agentId, label: info.name }],
-          clientMessageId: `hitl-resume-${id}`,
-        })
-      }
-      catch {
-        // 频道聊天被关闭/成员刚被移除时续作消息不可达；审批本身已生效,不回滚。
-      }
-    }
+    const summary = `HITL 审批 ${id} 已通过${normalized.choice != null ? `(方案 #${normalized.choice})` : ''}。请继续原定动作并回读验证；若你之前的回合已中断，请基于最新设备/系统状态重新执行一次，不要重复提交相同提案。`
+    sendHitlNote({
+      agentId,
+      ...(member?.channelId ? { channelId: member.channelId } : {}),
+      title: `HITL 审批 ${id} 已通过`,
+      summary,
+    })
   }
   return { approval }
 })

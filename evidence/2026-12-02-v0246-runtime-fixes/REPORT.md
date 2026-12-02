@@ -41,13 +41,15 @@
 - 全量单测：**2,739 / 2,735 通过 / 0 失败 / 4 跳过**（新增 5 个回归测试）
 - typecheck 通过；eslint 通过；docs 102/0
 - 生产构建通过；boot smoke 6/6
-- 版本 `0.24.6`；Release/安装包/桌面更新见 `REPORT` 发布段
+- 版本 `0.24.6`；tag `v0.24.6`（`8d938117`）；Release 资产：`agentworkshop-0.24.6.tgz` 47,350,198 B（sha256 `6c39b3e2…`）、`AgentWorkShop-Setup-0.24.6-win-x64.exe` 429,032,568 B（sha256 `7a1b3587…`）、`SHA256SUMS` + `SHA256SUMS.txt`
 
-## 4. 安装后实机复验（待补）
+## 4. 安装后实机复验（0.24.6）
 
-- 重启后既有 aw-pi 成员调用 `kb_catalog` 应成功（B）。
-- HITL 批准后消息落库；重启后 Agent 能消费并继续（C）。
-- 电脑端 computer-use 下发一条简单任务，确认 UI→Agent→持久化（见最终验收记录）。
+- 安装：ProductVersion `0.24.6.0`；健康 `0.24.6 / ok / ready`。
+- 工具面（B）：重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` 通过（详见 `toolsurface-verification.jsonl`）。
+- HITL 续作（C）：批准后 `hitl-resume-<id>` 消息落库；跨重启仍可见（详见 `hitl-resume-verification.jsonl`）。
+- computer use：UI 下发只读任务并收到回复（截图 `computer-use-task.png`）。
+- 持久化：会话/消息/记忆/经验/任务仍可查（沿用 R9B 数据）。
 
 ## 5. 边界
 

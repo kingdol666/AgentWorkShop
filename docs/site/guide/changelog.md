@@ -1,3 +1,9 @@
+## v0.24.7 — HITL resume through the persisted platform mailbox（2026-12-02）
+
+- **Approval resume works with Channel chat disabled**: v0.24.6 appended a chat/mailbox resume message, but `sendChatMessage` requires `chatEnabled`; line Channels often disable chat, so the approval was decided and the agent was never resumed. The decide route now calls the platform's `sendHitlNote()` path (persisted mailbox + idle wake), which is independent of chat and survives restarts. 修复 chatEnabled=false 频道里“已批准但无续作”。
+- **No duplicate notification path**: the resume is delivered once through the mailbox; the v0.24.6 chat message is removed to avoid two turns racing to apply the same approved package.
+- **Verification**: unit 2,739 / 2,735 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6; live: existing aw-pi member calls `kb_catalog` after restart (64 KBs), HITL approval resumes via mailbox across a desktop restart.
+
 ## v0.24.6 — Runtime robustness: plugin tools survive restarts, interrupted turns stay clean, HITL approvals resume（2026-12-02）
 
 - **aw-pi rebuilds its kernel when the host tool surface changes**: the kernel captured `hostTools` at creation; plugin tools that registered later were only added to `activeTools`, so after a backend restart an existing aw-pi member saw `Tool ... not found` while a newly created member worked. The adapter now compares the desired host-tool set with the kernel's actual set before each turn and rebuilds the kernel (session file preserved) on a mismatch. 修复重启后既有 aw-pi 成员插件工具丢失。
