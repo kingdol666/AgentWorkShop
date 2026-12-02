@@ -1,0 +1,214 @@
+{
+  "at": "2026-12-02T04:18:18.217Z",
+  "channelId": "c48f763d-2c4a-438a-8c27-dc1f538189fc",
+  "counts": {
+    "total": 8
+  },
+  "byKind": [
+    {
+      "kind": "episodic-team-task",
+      "c": 5
+    },
+    {
+      "kind": "experience",
+      "c": 1
+    },
+    {
+      "kind": "curated",
+      "c": 1
+    },
+    {
+      "kind": "chronicle",
+      "c": 1
+    }
+  ],
+  "rows": [
+    {
+      "id": "2a76de8f-9509-47c0-af13-b33846635c24",
+      "agent_id": "curator",
+      "kind": "curated",
+      "title": "知识手册 · R9 非产线作业·值班交接摘要",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "curated:knowledge:c48f763d-2c4a-438a-8c27-dc1f538189fc",
+      "scope_kind": "channel",
+      "preview": "#  频 道 知 识 手 册  · R9  非 产 线 作 业 · 值 班 交 接 摘 要   >  汇 整  5  条 来 源 ； 频 道  c48f763d-2c4a-438a-8c27-dc1f538189fc； 生 成 时 间  2026-12-02T12:17:47.716+08:00  ## 1.  当 前 结 论  -  暂 无 可 汇 整 的 语 义 结 论 。  ## 2.  流",
+      "created_at": "2026-12-02T12:17:47.716+08:00",
+      "updated_at": "2026-12-02T12:17:47.716+08:00"
+    },
+    {
+      "id": "669dc1f1-ffa2-4d21-975f-2b164a1aff1f",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "Harness 重建 · Harness 重建(omp)",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "harness:80e06413-4ded-4281-96f4-1919bb2004e9",
+      "dedup_key": "harness-restart:c48f763d-2c4a-438a-8c27-dc1f538189fc:80e06413-4ded-4281-96f4-1919bb2004e9:2026-12-02T12:17:14.682+08:00",
+      "scope_kind": "channel",
+      "preview": " 任 务 ：Harness  重 建 (omp)； 事 件 ：Harness  重 建 (harness.restarted)； 状 态 ：WORKING； 执 行 者 ：80e06413； 结 论 ：Harness  会 话 / 进 程 已 重 建 , 原 因  PROCESS_EXIT。 队 列 与 任 务 状 态 不 变 , 后 续 回 合 在 新 会 话 中 继 续 。； 下 一 步 ： ",
+      "created_at": "2026-12-02T12:17:14.683+08:00",
+      "updated_at": "2026-12-02T12:17:14.684+08:00"
+    },
+    {
+      "id": "e80c5d6e-b244-48e2-8c9e-cec8d33e9e22",
+      "agent_id": "__team__",
+      "kind": "chronicle",
+      "title": "团队编年史",
+      "importance": 0.9,
+      "status": "active",
+      "session_id": "",
+      "task_id": null,
+      "dedup_key": "chronicle:c48f763d-2c4a-438a-8c27-dc1f538189fc",
+      "scope_kind": "channel",
+      "preview": "12-02 12:17 [ 完 成 ]  编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要  — 80e06413(R9  罐 温 交 接 摘 要  A  工 况 ： 罐 温 47.8°C， 低 于 58.0–60.0°C 目 标 带 10.2°C， 升 温 中 ； 夹 套 阀 37%，PL)",
+      "created_at": "2026-12-02T12:17:02.710+08:00",
+      "updated_at": "2026-12-02T12:17:02.710+08:00"
+    },
+    {
+      "id": "56b71268-fea1-4464-b76a-a634dd99c558",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "编写 R9 罐温作业的运行交接摘要",
+      "importance": 0.8,
+      "status": "active",
+      "session_id": "",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "dedup_key": "team-task:31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "scope_kind": "channel",
+      "preview": "R9  罐 温 交 接 摘 要   A  工 况 ： 罐 温 47.8°C， 低 于 58.0–60.0°C 目 标 带 10.2°C， 升 温 中 ； 夹 套 阀 37%，PLC 回 读 37% 一 致 ； 远 低 于 75°C 升 阀 禁 限 ； 搅 拌 频 率 未 给 。  B  已 执 行 ： 阀 位 37%，PLC 回 读 37% 一 致 ； 两 台 阶 增 益 0.149、0.28°C",
+      "created_at": "2026-12-02T12:17:02.707+08:00",
+      "updated_at": "2026-12-02T12:17:02.708+08:00"
+    },
+    {
+      "id": "2dd01d41-5859-4efd-af42-68930516a962",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "根任务完成 · 编写 R9 罐温作业的运行交接摘要",
+      "importance": 0.85,
+      "status": "active",
+      "session_id": "",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "dedup_key": "team-task-event:31223cda-74dd-44d5-8058-d7ecfd074fcc:terminal",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 ； 根 任 务 ： 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 (31223cda)； 层 级 ： 根 任 务 ； 事 件 ： 根 任 务 完 成 (root.completed)； 状 态 ：COMPLETED； 执 行 者 ：80e06413； 进 度 ：100%； 结 论 ：R9  罐 温 交 接 ",
+      "created_at": "2026-12-02T12:17:02.706+08:00",
+      "updated_at": "2026-12-02T12:17:02.706+08:00"
+    },
+    {
+      "id": "2134db33-065f-4cb6-8f77-995227b65c68",
+      "agent_id": "80e06413-4ded-4281-96f4-1919bb2004e9",
+      "kind": "experience",
+      "title": "完成：编写 R9 罐温作业的运行交接摘要",
+      "importance": 0.8,
+      "status": "candidate",
+      "session_id": "",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "dedup_key": "exp:task:31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "scope_kind": "channel",
+      "preview": "[anecdotal]  任 务 「 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 」 终 态  COMPLETED； 结 论 ：R9  罐 温 交 接 摘 要   A  工 况 ： 罐 温 47.8°C， 低 于 58.0–60.0°C 目 标 带 10.2°C， 升 温 中 ； 夹 套 阀 37%，PLC 回 读 37% 一 致 ； 远 低 于 75°C 升 阀 禁 限 ； 搅",
+      "created_at": "2026-12-02T12:17:02.705+08:00",
+      "updated_at": "2026-12-02T12:17:02.705+08:00"
+    },
+    {
+      "id": "b91cd834-726a-4441-bf9e-8f3d9a9e92bc",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "监督 watchdog · 编写 R9 罐温作业的运行交接摘要",
+      "importance": 0.55,
+      "status": "active",
+      "session_id": "",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "dedup_key": "supervise-watchdog:c48f763d-2c4a-438a-8c27-dc1f538189fc:80e06413-4ded-4281-96f4-1919bb2004e9:d4ebaeeb-b21a-4b24-8240-625ac0f83892:1",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 ； 根 任 务 ： 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 (31223cda)； 层 级 ： 根 任 务 ； 事 件 ： 监 督  watchdog(supervise.watchdog)； 状 态 ：SUBMITTED； 执 行 者 ：80e06413； 结 论 ：Lead  监 督 回 合 超 ",
+      "created_at": "2026-12-02T12:14:28.134+08:00",
+      "updated_at": "2026-12-02T12:14:28.135+08:00"
+    },
+    {
+      "id": "12e02f8e-ec71-461c-b8cc-0e9c37755ae2",
+      "agent_id": "__team__",
+      "kind": "episodic-team-task",
+      "title": "根任务创建 · 编写 R9 罐温作业的运行交接摘要",
+      "importance": 0.5,
+      "status": "active",
+      "session_id": "",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "dedup_key": "team-task-event:31223cda-74dd-44d5-8058-d7ecfd074fcc:root.created:0",
+      "scope_kind": "channel",
+      "preview": " 任 务 ： 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 ； 根 任 务 ： 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 (31223cda)； 层 级 ： 根 任 务 ； 事 件 ： 根 任 务 创 建 (root.created)； 状 态 ：SUBMITTED； 执 行 者 ：80e06413； 进 度 ：0%； 下 一 步 ： 等 待  Lead  规 ",
+      "created_at": "2026-12-02T12:12:58.040+08:00",
+      "updated_at": "2026-12-02T12:12:58.041+08:00"
+    }
+  ],
+  "injections": [
+    {
+      "id": "inj-490a2a4b-cd8",
+      "agent_id": "80e06413-4ded-4281-96f4-1919bb2004e9",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "refs_json": "[{\"id\":\"12e02f8e-ec71-461c-b8cc-0e9c37755ae2\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T12:13:52.052+08:00"
+    },
+    {
+      "id": "inj-0791a870-1d4",
+      "agent_id": "80e06413-4ded-4281-96f4-1919bb2004e9",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "refs_json": "[{\"id\":\"12e02f8e-ec71-461c-b8cc-0e9c37755ae2\",\"kind\":\"episodic-team-task\",\"source\":\"search\",\"scopeKind\":\"channel\",\"scopeKey\":\"\"}]",
+      "created_at": "2026-12-02T12:13:08.516+08:00"
+    }
+  ],
+  "curationRuns": [
+    {
+      "id": "cur-6e5c1f53-304",
+      "status": "ok",
+      "source_count": 5,
+      "error": "",
+      "started_at": "2026-12-02T12:17:47.713+08:00",
+      "finished_at": "2026-12-02T12:17:47.718+08:00"
+    }
+  ],
+  "graphEntities": {
+    "c": 0
+  },
+  "graphEdges": {
+    "c": 0
+  },
+  "experiences": [
+    {
+      "id": "2134db33-065f-4cb6-8f77-995227b65c68",
+      "title": "完成：编写 R9 罐温作业的运行交接摘要",
+      "status": "candidate",
+      "outcome": "positive",
+      "scope_kind": "channel",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "dedup_key": "exp:task:31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "preview": "[anecdotal]  任 务 「 编 写  R9  罐 温 作 业 的 运 行 交 接 摘 要 」 终 态  COMPLETED； 结 论 ：R9  罐 温 交 接 摘 要   A  工 况 ： 罐 温 47.8°C， 低 于 58.0–60.0°C 目 标 带 10.2°C， 升 温 中 ； 夹 套 阀 37%，"
+    }
+  ],
+  "interventions": [
+    {
+      "error": "no such column: ack"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "title": "编写 R9 罐温作业的运行交接摘要",
+      "state": "COMPLETED",
+      "progress": 100,
+      "created_at": "2026-12-02T12:12:58.039+08:00",
+      "updated_at": "2026-12-02T12:17:02.703+08:00"
+    }
+  ],
+  "attributions": [
+    {
+      "memory_id": "12e02f8e-ec71-461c-b8cc-0e9c37755ae2",
+      "task_id": "31223cda-74dd-44d5-8058-d7ecfd074fcc",
+      "outcome": "success",
+      "created_at": "2026-12-02T12:17:02.703+08:00"
+    }
+  ]
+}
