@@ -300,7 +300,7 @@
 - **Channel 多会话**:模板 → 频道 → 会话;每个会话克隆基础成员,拥有独立 runtime / mailbox / 执行锁 / 引擎进程 / 记忆域;会话内串行、会话间并行;关闭一个会话会取消其在飞任务树并卸载 clone,基础成员与其他会话不受影响。
 - **Project 交付模式**:蓝图一键实例化、计划审批、带 `dependsOn` 的 WBS、技术 L1 复核、Owner L2 验收、交付物与成果台账;`observe / supervised / auto` 三模式;completed 项目可持续开发(plan vN+1)。
 - **产线实证**:CAL-3 四期递进(只读分析 → HITL 写入 → 训练数据集 → 有界自主优化)在真实产线 **78/78**;Channel 多会话 **20/20**;多 harness 隔离 **24/24**;Project 交付 **58/58**;UI 交互 **12/12**;unit **1253 pass / 0 fail / 2 skip**;typecheck ✔ / lint 0。
-- **文档**:README(中/英)与 VitePress 全面重写;新增 [Harness 控制台](./docs/site/guide/harness-ui.md)、[Channel 多会话](./docs/site/guide/channels-sessions.md)、[Project 模式](./docs/site/guide/projects.md) 三篇双语指南;新增 README 设计画布 `docs/design/2026-11-09-readme/canvas/`。
+- **文档**:README(中/英)与 VitePress 全面重写;新增 [Harness 控制台](https://kingdol666.github.io/AgentWorkShop/guide/harness-ui)、[Channel 多会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions)、[Project 模式](https://kingdol666.github.io/AgentWorkShop/guide/projects) 三篇双语指南;新增 README 设计画布 `docs/design/2026-11-09-readme/canvas/`。
 - **打包**:npm tarball 含预构建 `.output/`;`npm i -g` 全局安装链路实测。
 
 ## v0.9.x — Project 层与生产化(2026-11 上旬)
