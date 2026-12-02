@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.4)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.5)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.24.4（已发布，2026-12-02）</b> · 记忆生命周期指南（存储 / 整理 / 注入三分离，分层预算 ≤500 tok，任务后 45s 汇整、30 分钟 Curator/图谱巡检）· 自研 harness aw-pi（第 15 引擎，pi 1.7.0 进程内内核：平台工具同源治理、会话可恢复、上下文治理）· qwen 0.29+ ACP v1 回合加固 · 实机：两条仅凭文档接入的模拟 PLC 产线（DHS-1 换热站、BOPET-1 薄膜线）上跑真实模型作业、HITL 治理写 + 设备回读、步长/量程拒绝；会话中 harness 热切换 aw-pi→omp 仍能读取历史与共享记忆 · 单测 2,732 项 / 2,728 通过 / 0 失败 / 4 跳过（首轮 1 项 libuv teardown 抖动，复跑清零）· typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
+<sub><b>源码 v0.24.5（已发布，2026-12-02）</b> · 桌面更新器加固：先判版本（非新版本不再因资产缺失报错）、兼容旧 SHA256SUMS、失败阶段可读、带抖动/Retry-After 的自动重试、校验失败自动干净重下、跨重启续传 · aw-pi 接入操作员 USTC 网关 · omp 监督收口竞态修复 · 自研 harness aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测 2,732 项 / 2,728 通过 / 0 失败 / 4 跳过 · typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档（简体中文 / English）</sub>
 
 <br />
 
@@ -57,15 +57,19 @@
 - **交付是一等概念**：**Project 模式**把蓝图变成计划、带依赖的 WBS、L1 技术复核、L2 Owner 验收与真实交付物——交付物不通过，项目不算完成；
 - **作业链按治理阶段实现**：读取 → 分析 → 提案 → 按有效策略审批（如适用）→ 下发 → 回读/审计；每份验收证据应注明实际覆盖范围及使用模拟器还是物理设备。
 
-## 当前源码 v0.24.4（已发布）
+## 当前源码 v0.24.5（已发布）
 
-当前源码版本为 **0.24.4**（GitHub Release 已发，2026-12-02；本机无 npm 凭据，npm 发布未完成）。本轮是产线实机验收驱动的鲁棒性补丁：
+当前源码版本为 **0.24.5**（GitHub Release 已发，2026-12-02；本机无 npm 凭据，npm 发布未完成）。本轮修复桌面更新中心与更新投递链路：
 
-- **aw-pi 接入操作员现有的 USTC 网关**：凭据从既有 omp/cc-switch 配置读取并写入受管 `<configRoot>/harness/aw-pi/auth.json`（`ustc` / `deepseek-flash` / 1M 上下文）。实机验证：数据分析师产出 `daq_query` 真实简报（12:36–12:46、每节点 36×15s 桶、TT 最新 49.12°C、sd≈0.17°C）；生产主管产出监督决策（60s 桶均值 49.354°C、37→42% 实测 +0.91°C、反解 72–84% 阀位、47→77% 阶梯）；治理写完整闭环——`recipe_propose` → 审批 `ap-10552806` → 批次 `rr-a0f5a` **ACK 证实 1/1** → 阀位 47.0% 且 PLC 回读 47.0%。
-- **omp 监督迟到事件守卫**：监督回合收口（agent_end / 硬超时 / 外部中止）后，stdio 排队事件不再继续写任务历史、不再刷 `agent turn is no longer active`（`tools-steer.ts`）。
-- **历史缺陷归因**（`evidence/2026-12-02-round9-line-acceptance/DEFECT-CLASSIFICATION.md`）：omp 900s 超时是上游 fail-closed（日志风暴是我方竞态，已修）；aw-pi 本地 provider 缺 key 是配置问题（受管 auth.json 即正确路径）；模拟器冷启清设备/SP 漂移是外部行为，已用 `tools/r9-prepare-line.mjs` 脚本化恢复（重建孪生 + 写回读对账）；根任务 SUBMITTED 受 5min/30min 救援阈值约束，非缺陷；本地 gpt-oss-20b 提示词回显是模型能力限制（以 USTC 替代）。
-- **已知未修（系统侧性能项）**：aw-pi 持续重回合下进程内内核可能饿死事件循环，桌面 sidecar 看门狗本轮触发 3 次重启（数据一致、自动恢复）；需 CPU profiling 后再修，不冒充已修复。
+- **最新版不再误报“更新失败”**：更新器先比较发布 tag，再校验发布资产；非新版本不会因为安装包/校验清单缺失而失败，最新安装会显示“已是最新版本”。
+- **兼容旧校验资产名**：发布方使用 `SHA256SUMS`（无 `.txt`）时也可识别；两者同时存在时优先 `SHA256SUMS.txt`，重复且无法消歧时 fail-closed。
+- **错误与阶段可读**：发布资产缺失、校验清单无效、网络错误、真实 SHA-256 不匹配分别归类；更新中心显示“检查更新 / 下载更新 / 校验更新包 / 安装更新”等可读阶段，并显示上次成功检查时间。
+- **持续重试**：元数据检查采用指数退避 + 抖动（最多 5 次），限流时遵循 `Retry-After`；桌面端自动重查（15s → 5min，成功后清零），同时保留最近一次已知发布状态，不把旧状态刷没。
+- **下载完整性**：校验失败会丢弃损坏文件并从零重下一次；中断下载依据已验证的 ETag/Range 续传；本地缓存校验不通过时忽略并重下，而不是直接报错。
+- **实测**：真实 GitHub 发布在 0.24.4 上解析为 `current`、0.24.3 上为 `available`（校验资产 `SHA256SUMS.txt`）；更新器单测 19/19。
 - **质量门**：单测 2,732 / 2,728 通过 / 0 失败 / 4 跳过；typecheck；eslint；docs 102/0；生产构建；boot smoke 6/6。
+
+0.24.4 的 aw-pi/USTC 与 omp 监督修复、0.24.3 的记忆生命周期指南，仍保留在更新日志中。
 
 ## 0.24.3 更新内容
 
@@ -578,7 +582,7 @@ curl -X POST http://localhost:3001/api/workshop/projects/instantiate \
 
 **如果这个项目对你有用，点一个 ⭐ 能让更多人找到它。**
 
-当前源码版本：**v0.24.4（已发布 2026-12-02）** —— [v0.24.4 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.4) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
+当前源码版本：**v0.24.5（已发布 2026-12-02）** —— [v0.24.5 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.5) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

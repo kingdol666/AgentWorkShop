@@ -43,9 +43,10 @@
 
 - 生产构建（8GB heap）完成；boot smoke **6/6**
 - tag `v0.24.4` → `ae41c7f2`；GitHub Release 已创建（`v0.24.4`）
-- Release 资产：`agentworkshop-0.24.4.tgz`（47,343,986 B）+ `SHA256SUMS`；Windows 安装包构建中，完成后补传
+- Release 资产：`agentworkshop-0.24.4.tgz`（47,343,986 B）+ `AgentWorkShop-Setup-0.24.4-win-x64.exe`（429,335,846 B，sha256 `a4bad0d4…`）+ `SHA256SUMS`
 - **npm publish 失败**：`npm publish --ignore-scripts` → `ENEEDAUTH`（registry.npmmirror.com 未登录）；未冒充已发布
-- 本地桌面：安装 0.24.4 后核验版本与健康（收口补）
+- 本地桌面：安装 0.24.4 后 `AgentWorkShop.exe` ProductVersion `0.24.4.0`、后端 `package.json` 0.24.4；首次启动被陈旧 `.runtime/aw.lock`（pid 46280）与 `data.lock`（pid 39772）挡住，确认 PID 均不存在后清理并重启，进程 3412 起。
+- 安装后冒烟 **13/13**（登录既有账号、232 条历史消息、产线 `ln-3e7bb633` 在册、双通道 10 个真实样本、ChannelAgent 建频道/加成员/派发/COMPLETED/停用/移除）；只读产线任务 `ec1589de`（aw-pi/ustc，汇总最近 30 分钟趋势）在 sidecar 重启后仍被救援至 **COMPLETED**，但重启本身属于第 3 节记录的开放稳定性问题。
 
 ## 7. 独立评审结论与处置
 

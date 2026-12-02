@@ -15,8 +15,11 @@ export const UPDATE_HOSTS = Object.freeze([
 const MAX_INSTALLER = 1_200 * 1024 * 1024
 const MAX_JSON = 1_000_000
 const MAX_SUMS = 64 * 1024
-const MAX_ATTEMPTS = 4
+const MAX_ATTEMPTS = 5
 const MAX_REDIRECTS = 6
+// The release pipeline has shipped both names. Accept either, but never guess when a
+// release carries more than one usable checksum asset.
+const SUMS_NAMES = Object.freeze(['SHA256SUMS.txt', 'SHA256SUMS'])
 const ASSET_HEADERS = { 'accept': 'application/octet-stream', 'accept-encoding': 'identity' }
 const redirects = new Set([301, 302, 303, 307, 308])
 const digestPattern = /^[a-f0-9]{64}$/
@@ -110,29 +113,54 @@ function assetUrl(raw, repo, name, tag) {
   throw new Error('update asset is outside the release repository')
 }
 
-export function parseRelease(json, { repo = UPDATE_REPO } = {}) {
+function updateError(message, code) {
+  return Object.assign(new Error(message), { code })
+}
+
+/** Release identity only: enough to decide whether this release is newer than the app. */
+export function parseReleaseHead(json, { repo = UPDATE_REPO } = {}) {
   checkedRepo(repo)
   const tag = String(json?.tag_name ?? '')
   if (!/^v?\d+\.\d+\.\d+(?:[-+][a-z\d.+-]+)?$/i.test(tag)) throw new Error('unsupported release tag')
   const version = normalizeVersion(tag)
-  const exact = `AgentWorkShop-Setup-${version}-win-x64.exe`
-  const assets = Array.isArray(json.assets) ? json.assets : []
-  const select = (name, limit) => {
-    const matches = assets.filter(asset => asset?.name === name)
-    if (matches.length !== 1) throw new Error('release is missing the exact installer or SHA256SUMS.txt')
-    const asset = matches[0]
-    const size = asset.size ?? 0
-    if (!Number.isSafeInteger(size) || size < 0 || size > limit) throw new Error('invalid release asset size')
-    return { name, url: assetUrl(asset.url || asset.browser_download_url, repo, name, tag).href, size }
-  }
   const releasePage = `https://github.com/${repo}/releases`
   const supplied = json.html_url ? validateUpdateUrl(json.html_url, { allowQuery: false }).href : releasePage
   if (supplied !== releasePage && supplied !== `${releasePage}/tag/${tag}` && supplied !== `${releasePage}/tag/${encodeURIComponent(tag)}`) {
     throw new Error('update release page is outside the repository')
   }
+  return { repo, version, tag, notes: String(json.body ?? '').trim().slice(0, 2_000), htmlUrl: supplied }
+}
+
+export function parseRelease(json, { repo = UPDATE_REPO } = {}) {
+  const head = parseReleaseHead(json, { repo })
+  const { version, tag } = head
+  const exact = `AgentWorkShop-Setup-${version}-win-x64.exe`
+  const assets = Array.isArray(json.assets) ? json.assets : []
+  const select = (name, limit) => {
+    const matches = assets.filter(asset => asset?.name === name)
+    if (matches.length !== 1) {
+      throw updateError('release is missing the exact installer or checksum list', 'UPDATE_RELEASE_INCOMPLETE')
+    }
+    const asset = matches[0]
+    const size = asset.size ?? 0
+    if (!Number.isSafeInteger(size) || size < 0 || size > limit) {
+      throw updateError('invalid release asset size', 'UPDATE_RELEASE_INCOMPLETE')
+    }
+    return { name, url: assetUrl(asset.url || asset.browser_download_url, repo, name, tag).href, size }
+  }
+  // Prefer the canonical name; accept the legacy one when it is the only checksum asset.
+  const sumsMatches = assets.filter(asset => SUMS_NAMES.includes(asset?.name))
+  const canonical = sumsMatches.filter(asset => asset.name === 'SHA256SUMS.txt')
+  const sumsAsset = canonical.length === 1
+    ? canonical[0]
+    : canonical.length === 0 && sumsMatches.length === 1 ? sumsMatches[0] : null
+  if (!sumsAsset) {
+    throw updateError('release is missing the exact installer or checksum list', 'UPDATE_RELEASE_INCOMPLETE')
+  }
   return {
-    repo, version, tag, notes: String(json.body ?? '').trim().slice(0, 2_000), htmlUrl: supplied,
-    installer: select(exact, MAX_INSTALLER), sums: select('SHA256SUMS.txt', MAX_SUMS),
+    ...head,
+    installer: select(exact, MAX_INSTALLER),
+    sums: select(sumsAsset.name, MAX_SUMS),
   }
 }
 
@@ -181,9 +209,21 @@ async function retry(run, signal, maxAttempts = MAX_ATTEMPTS) {
     catch (error) {
       signal.throwIfAborted()
       if (attempt >= maxAttempts || !retryable(error)) throw error
-      await wait(250 * 2 ** (attempt - 1), undefined, { signal })
+      // Exponential backoff with full jitter so parallel clients and the periodic
+      // checker do not synchronise retries on a flaky network or a rate-limited API.
+      const ceiling = Math.min(8_000, 500 * 2 ** (attempt - 1))
+      await wait(ceiling / 2 + Math.random() * (ceiling / 2), undefined, { signal })
     }
   }
+}
+
+function retryAfterMs(headers) {
+  const raw = headers?.get?.('retry-after')
+  if (!raw) return null
+  const seconds = Number(raw)
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(24 * 60 * 60_000, Math.round(seconds * 1000))
+  const at = Date.parse(raw)
+  return Number.isFinite(at) ? Math.min(24 * 60 * 60_000, Math.max(0, at - Date.now())) : null
 }
 
 function httpError(status, { asset = false } = {}) {
@@ -290,7 +330,7 @@ async function readText(response, maxBytes, idleTimeoutMs) {
   }
 }
 
-async function latest(repo, options) {
+async function latestJson(repo, options) {
   const url = new URL(`https://api.github.com${apiPath(repo)}latest`)
   return retry(async () => {
     const response = await request(url, options, {
@@ -304,17 +344,30 @@ async function latest(repo, options) {
       return null
     }
     if (response.res.status === 429 || (response.res.status === 403 && response.res.headers.get('x-ratelimit-remaining') === '0')) {
+      const waitMs = retryAfterMs(response.res.headers)
       closeBody(response.res)
-      throw Object.assign(new Error('GitHub update API rate limit reached'), { code: 'UPDATE_RATE_LIMITED' })
+      throw Object.assign(new Error('GitHub update API rate limit reached'), { code: 'UPDATE_RATE_LIMITED', retryAfterMs: waitMs })
     }
-    return parseRelease(JSON.parse(await readText(response, MAX_JSON, options.idleTimeoutMs)), { repo })
+    return JSON.parse(await readText(response, MAX_JSON, options.idleTimeoutMs))
   }, options.signal)
 }
 
-export async function checkForUpdate({ currentVersion, repo = UPDATE_REPO, timeoutMs = 20_000, signal, ...options } = {}) {
+async function latest(repo, options) {
+  const json = await latestJson(repo, options)
+  return json ? parseRelease(json, { repo }) : null
+}
+
+export async function checkForUpdate({ currentVersion, repo = UPDATE_REPO, timeoutMs = 45_000, signal, ...options } = {}) {
   if (!parseVersion(currentVersion)) throw new Error('invalid current version')
-  const release = await latest(repo, { ...options, signal: deadline(signal, timeoutMs) })
-  return { status: release && compareVersions(release.version, currentVersion) > 0 ? 'available' : 'current', currentVersion, release }
+  const json = await latestJson(repo, { ...options, signal: deadline(signal, timeoutMs) })
+  if (!json) return { status: 'current', currentVersion, release: null }
+  // Decide from the tag alone. A release that is not newer must never fail the check
+  // because an older/partial release is missing installer assets.
+  const head = parseReleaseHead(json, { repo })
+  if (compareVersions(head.version, currentVersion) <= 0) {
+    return { status: 'current', currentVersion, release: head }
+  }
+  return { status: 'available', currentVersion, release: parseRelease(json, { repo }) }
 }
 
 function requestAsset(release, asset, options, headers) {
@@ -341,7 +394,9 @@ async function expectedDigest(release, options) {
   return retry(async () => {
     const response = await requestAsset(release, release.sums, options)
     const digest = parseSums(await readText(response, MAX_SUMS, options.idleTimeoutMs), release.installer.name)
-    if (!digest) throw new Error('SHA256SUMS.txt does not list a unique digest for the exact installer')
+    if (!digest) {
+      throw updateError('release checksum list does not list a unique digest for the exact installer', 'UPDATE_SUMS_INVALID')
+    }
     return digest
   }, options.signal)
 }
@@ -359,7 +414,7 @@ export async function probeUpdateConnection({ repo = UPDATE_REPO, route = 'direc
 function cachePaths(release, dir) {
   const version = normalizeVersion(release?.version)
   const name = `AgentWorkShop-Setup-${version}-win-x64.exe`
-  if (release.installer?.name !== name || release.sums?.name !== 'SHA256SUMS.txt') throw new Error('invalid release filenames')
+  if (release.installer?.name !== name || !SUMS_NAMES.includes(release.sums?.name)) throw new Error('invalid release filenames')
   if (!dir) throw new Error('download directory is required')
   const final = join(resolve(dir), name)
   return { name, final, part: `${final}.part`, state: `${final}.update-state.json` }
@@ -438,17 +493,19 @@ async function pruneCache(paths) {
 
 async function hashFile(path, signal) {
   const before = await fileInfo(path)
-  if (!before || before.size === 0 || before.size > MAX_INSTALLER) throw new Error('invalid installer size')
+  if (!before || before.size === 0 || before.size > MAX_INSTALLER) {
+    throw updateError('invalid installer size', 'UPDATE_CACHE_INVALID')
+  }
   const hash = createHash('sha256')
   let bytes = 0
   for await (const chunk of createReadStream(path, { signal })) {
     bytes += chunk.length
-    if (bytes > MAX_INSTALLER) throw new Error('installer exceeded the size limit')
+    if (bytes > MAX_INSTALLER) throw updateError('installer exceeded the size limit', 'UPDATE_CACHE_INVALID')
     hash.update(chunk)
   }
   const after = await fileInfo(path)
   if (!after || before.size !== bytes || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) {
-    throw new Error('installer changed during verification')
+    throw updateError('installer changed during verification', 'UPDATE_CACHE_INVALID')
   }
   return { path, bytes, sha256: hash.digest('hex') }
 }
@@ -489,7 +546,7 @@ export async function verifyDownloadedUpdate(release, installer, { signal } = {}
   if (resolve(path) !== cachePaths(release, dirname(path)).final) throw new Error('invalid verified installer path')
   const result = await hashFile(path, signal)
   if (!installerMatches(release, result, installer.sha256) || (installer.bytes != null && installer.bytes !== result.bytes)) {
-    throw new Error('installer SHA-256 mismatch')
+    throw updateError('installer SHA-256 mismatch', 'UPDATE_DIGEST_MISMATCH')
   }
   return result
 }
@@ -611,18 +668,32 @@ export async function downloadUpdate(release, { dir, signal, timeoutMs = 12 * 60
       }
       await remove(paths.final)
     }
-    await retry(() => transfer(release, paths, digest, network), budget)
-    await onVerify?.()
-    const result = await hashFile(paths.part, budget)
-    if (!installerMatches(release, result, digest)) {
-      await remove(paths.part)
-      await remove(paths.state)
-      throw new Error('installer SHA-256 mismatch')
+    // A proxy or a flaky CDN can corrupt a complete-looking download. Retry once from a
+    // clean slate before surfacing an integrity error; resume state is discarded first.
+    let result
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (attempt > 1) {
+        await remove(paths.final)
+        await remove(paths.part)
+        await remove(paths.state)
+      }
+      await retry(() => transfer(release, paths, digest, network), budget)
+      await onVerify?.()
+      result = await hashFile(paths.part, budget)
+      if (installerMatches(release, result, digest)) {
+        budget.throwIfAborted()
+        await rename(paths.part, paths.final)
+        await writeState(release, paths, { status: 'ready', digest, total: result.bytes })
+        return { ...result, path: paths.final }
+      }
+      if (attempt === 2) {
+        await remove(paths.part)
+        await remove(paths.state)
+        throw updateError('installer SHA-256 mismatch', 'UPDATE_DIGEST_MISMATCH')
+      }
     }
-    budget.throwIfAborted()
-    await rename(paths.part, paths.final)
-    await writeState(release, paths, { status: 'ready', digest, total: result.bytes })
-    return { ...result, path: paths.final }
+    // The loop either returns a verified installer or throws on the second attempt.
+    throw updateError('installer SHA-256 mismatch', 'UPDATE_DIGEST_MISMATCH')
   }
   finally {
     busy.delete(root)

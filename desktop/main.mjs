@@ -71,9 +71,14 @@ let splashState = null
 let themeTimer
 const startedAt = new Date().toISOString()
 const UPDATE_INTERVAL_MS = 30 * 60 * 1000
+// A transient check failure keeps a light retry loop alive; the interval check stays the
+// long-term source of truth. Delays are capped and reset after a successful check.
+const UPDATE_CHECK_RETRY_MS = [15_000, 30_000, 60_000, 120_000, 300_000]
 const MIN_SPLASH_MS = 2_000
 let updateTimer
 let updateStartTimer
+let updateCheckRetryTimer
+let updateCheckFailures = 0
 let updateRelease = null
 let updateInstaller = null
 let updateJob = null
@@ -82,7 +87,7 @@ let systemUpdateTransport
 let proxySettingError = null
 let updateProbe = { status: 'idle', route: 'unknown' }
 let installNotice = null
-let updateState = { status: 'idle', version: null, progress: null, received: 0, total: null, speed: null, eta: null, error: null, errorStage: null, notice: null, notes: '' }
+let updateState = { status: 'idle', version: null, progress: null, received: 0, total: null, speed: null, eta: null, error: null, errorStage: null, notice: null, notes: '', lastCheckedAt: null }
 
 function sendToChrome(channel, payload) {
   if (!shell || shell.webContents.isDestroyed()) return
@@ -421,12 +426,20 @@ async function updateNetwork(signal) {
 
 function updateError(err, fallback) {
   const code = String(err?.code ?? err?.cause?.code ?? '')
-  if (code === 'UPDATE_RATE_LIMITED') return 'GitHub 更新接口暂时限流，请稍后再试。系统代理线路未被切换。'
+  if (code === 'UPDATE_RATE_LIMITED') {
+    const wait = Number(err?.retryAfterMs)
+    return Number.isFinite(wait) && wait > 0
+      ? `GitHub 更新接口暂时限流，约 ${Math.ceil(wait / 1000)} 秒后自动重试。`
+      : 'GitHub 更新接口暂时限流，请稍后再试。系统代理线路未被切换。'
+  }
+  if (code === 'UPDATE_RELEASE_INCOMPLETE') return '更新发布缺少安装包或校验清单，已保留当前版本；请稍后重试。'
+  if (code === 'UPDATE_SUMS_INVALID') return '更新校验清单无效，已保留当前版本；请稍后重试。'
+  if (code === 'UPDATE_DIGEST_MISMATCH') return '更新包完整性校验失败，已丢弃损坏文件；重试将重新下载。'
+  if (code === 'UPDATE_CACHE_INVALID') return '本地更新缓存不可用，已清理；重试将重新下载。'
   if (/PROXY.*AUTH|407/.test(code)) return '系统代理需要认证，请检查 Windows 代理设置。'
   if (/PROXY|TUNNEL/.test(code)) return '无法通过代理访问更新服务，请检查代理设置。'
-  if (err?.name === 'TimeoutError' || /TIMED?OUT|TIMEOUT/.test(code)) return '更新连接超时，可以重试或检查代理。'
+  if (err?.name === 'TimeoutError' || /TIMED?OUT|TIMEOUT/.test(code)) return '更新连接超时，系统会自动重试，也可以现在重试或测试连接。'
   if (/ENOSPC/.test(code)) return '磁盘空间不足，请清理空间后重试。'
-  if (/SHA[- ]?256|checksum/i.test(String(err?.message))) return '更新包完整性校验失败，未执行安装。'
   return fallback
 }
 
@@ -444,36 +457,77 @@ function restoredTransfer(saved) {
   return { status: 'available' }
 }
 
+function clearCheckRetry() {
+  if (updateCheckRetryTimer) {
+    clearTimeout(updateCheckRetryTimer)
+    updateCheckRetryTimer = null
+  }
+}
+
+/** Keep the remote state fresh after a transient failure without racing a running job. */
+function scheduleCheckRetry() {
+  if (stopping || updateCheckRetryTimer) return 0
+  const index = Math.min(Math.max(0, updateCheckFailures - 1), UPDATE_CHECK_RETRY_MS.length - 1)
+  const delay = UPDATE_CHECK_RETRY_MS[index]
+  updateCheckRetryTimer = setTimeout(() => {
+    updateCheckRetryTimer = null
+    if (!updateJob && !stopping) void checkUpdate()
+  }, delay)
+  updateCheckRetryTimer.unref?.()
+  return delay
+}
+
 async function checkUpdate({ manual = false } = {}) {
   if (!manual && ['available', 'paused', 'ready', 'error'].includes(updateState.status) && updateRelease) return
   const job = startUpdateJob('check')
   if (!job) return
+  clearCheckRetry()
   const previous = updateState
-  setUpdateState({ status: 'checking', error: null, errorStage: null, notice: null })
+  setUpdateState({ status: 'checking', error: null, errorStage: null, notice: manual && previous.notice ? previous.notice : null })
   try {
     const network = await updateNetwork(job.controller.signal)
     const result = await checkForUpdate({ currentVersion: currentVersion(), repo: updateRepo(), ...network })
     job.controller.signal.throwIfAborted()
+    updateCheckFailures = 0
+    clearCheckRetry()
     if (result.status === 'available') {
-      const saved = await inspectUpdate(result.release, { dir: updatesDir, ...network })
+      // A corrupt local cache is not an update failure: drop it and offer a fresh download.
+      let saved
+      let cacheNotice = null
+      try {
+        saved = await inspectUpdate(result.release, { dir: updatesDir, ...network })
+      }
+      catch {
+        saved = { status: 'none' }
+        cacheNotice = '本地更新缓存无法校验，已忽略；下载时会重新校验并补齐。'
+      }
       job.controller.signal.throwIfAborted()
       const newlyAvailable = updateRelease?.version !== result.release.version
       updateRelease = result.release
       updateInstaller = null
-      setUpdateState({ ...emptyTransfer, version: result.release.version, notes: result.release.notes, ...restoredTransfer(saved) })
+      setUpdateState({ ...emptyTransfer, version: result.release.version, notes: result.release.notes,
+        lastCheckedAt: new Date().toISOString(), notice: cacheNotice, ...restoredTransfer(saved) })
       if (!manual && newlyAvailable && saved.status !== 'ready') notify('发现新版本', `AgentWorkShop v${result.release.version} 可在桌面更新中心下载。`)
     }
     else {
       updateRelease = null
       updateInstaller = null
-      setUpdateState({ ...emptyTransfer, status: 'current', version: null, notes: '' })
+      setUpdateState({ ...emptyTransfer, status: 'current', version: null, notes: '', lastCheckedAt: new Date().toISOString() })
     }
   }
   catch (err) {
     if (!stopping) {
+      updateCheckFailures += 1
+      const delay = scheduleCheckRetry()
+      const message = updateError(err, '无法检查更新，请测试连接后重试。')
+      const retryNotice = delay > 0 ? `${message}（${Math.round(delay / 1000)} 秒后自动重试）` : message
       // A failed metadata check must not hide a previously verified installer.
-      setUpdateState({ ...previous, status: updateRelease ? previous.status : 'error', errorStage: 'check',
-        error: updateError(err, '无法检查更新，请测试连接后重试。') })
+      if (updateRelease) {
+        setUpdateState({ ...previous, error: null, errorStage: null, notice: retryNotice })
+      }
+      else {
+        setUpdateState({ ...previous, status: 'error', errorStage: 'check', error: message, notice: delay > 0 ? retryNotice : null })
+      }
     }
   }
   finally {
@@ -683,6 +737,7 @@ function scheduleUpdates() {
 function stopUpdates() {
   clearTimeout(updateStartTimer)
   clearInterval(updateTimer)
+  clearCheckRetry()
   updateStartTimer = undefined
   updateTimer = undefined
 }

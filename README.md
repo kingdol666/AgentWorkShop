@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.4)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.5)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[简体中文](./README-zh.md)** · **[Documentation](https://kingdol666.github.io/AgentWorkShop)** · **[Releases](https://github.com/kingdol666/AgentWorkShop/releases)** · **[Changelog](./changelog.md)** · **[Plugin API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>source v0.24.4 (released 2026-12-02)</b> · aw-pi joined the operator's USTC gateway (managed auth.json, real worker/lead jobs and a governed 47% write with device readback) · omp supervision no longer writes history after a turn settles (late-event guard) · historical defect triage (external vs system) + scripted line preflight · memory lifecycle guide · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel) · unit 2,732 / 2,728 pass / 0 fail / 4 skip · typecheck · lint · docs 102/0 · boot-smoke 6/6 · bilingual docs</sub>
+<sub><b>source v0.24.5 (released 2026-12-02)</b> · desktop updater hardening: version-first check (a non-newer release never fails on assets), legacy SHA256SUMS support, readable failure stages, automatic retries with jitter/Retry-After, one clean re-download on checksum mismatch, resume across restarts · aw-pi on the operator's USTC gateway · omp supervision settle race fix · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel) · unit 2,732 / 2,728 pass / 0 fail / 4 skip · typecheck · lint · docs 102/0 · boot-smoke 6/6 · bilingual docs</sub>
 
 <br />
 
@@ -57,15 +57,19 @@ A configuration-driven platform where **AI agent teams** and industrial systems 
 - **Delivery is a first-class concept**: **Project mode** turns a blueprint into a plan, a WBS with dependencies, L1 technical review, L2 owner acceptance and real deliverables — the project closes only when the deliverables pass;
 - **The loop is implemented in governed stages**: read → analyze → propose → policy-controlled approval where required → write → readback/audit; the scope of each test and whether it used a simulator or physical equipment are stated with its evidence.
 
-## Current source: v0.24.4 (released)
+## Current source: v0.24.5 (released)
 
-The source version is **0.24.4** (GitHub Release published 2026-12-02; npm publish is not available on this machine — `npm whoami` reports no credentials). This patch is a robustness round driven by live line acceptance:
+The source version is **0.24.5** (GitHub Release published 2026-12-02; npm publish is not available on this machine — `npm whoami` reports no credentials). This patch fixes the desktop update center and makes update delivery resilient:
 
-- **aw-pi now runs on the operator's USTC gateway**: credentials were read from the existing omp/cc-switch configuration and written to the managed `<configRoot>/harness/aw-pi/auth.json` (`ustc` provider, `deepseek-flash`, 1M context). Live verification: a data-analyst worker produced a `daq_query`-grounded report (12:36–12:46, 36×15 s buckets per node, TT-101 49.12 °C latest, sd≈0.17 °C); a lead produced a supervision decision (60 s-bucket mean 49.354 °C, +0.91 °C over 37→42 %, back-solved 72–84 % valve, 47→77 % staged plan); and a governed write completed end-to-end — `recipe_propose` → approval `ap-10552806` → batch `rr-a0f5a` **ACK verified 1/1** → valve 47.0 % with PLC readback 47.0 %.
-- **omp supervision late-event guard**: after a supervision turn settles (agent_end, hard timeout or external abort), queued stdio events could still trigger task-history writes and spam `agent turn is no longer active`. The event callback now returns early once the turn is resolved, queued history writes still flush (2 s bound), and root-ended/lease-invalid retirement paths settle the pending supervision explicitly instead of waiting for the child exit event (which could hang until the 900 s hard timeout) (`tools-steer.ts`).
-- **Historical defect triage** (`evidence/2026-12-02-round9-line-acceptance/DEFECT-CLASSIFICATION.md`): omp 900 s timeout is upstream fail-closed (the log-spam race was ours, fixed); aw-pi missing local key was configuration (managed auth.json is the documented path); simulator cold-boot device reset and SP drift are external and now repaired by `tools/r9-prepare-line.mjs` (respawn twin + write-back with readback); the SUBMITTED root queue is governed by the 5-min rescue / 30-min busy-stuck thresholds, not a defect; local gpt-oss-20b prompt echo is a model limitation (USTC replaces it).
-- **Known open issue (system-side, not claimed fixed)**: under sustained aw-pi heavy turns the in-process kernel can starve the event loop; the desktop sidecar watchdog restarted the backend 3 times during the round, recovering with consistent data. This needs CPU profiling before a fix.
+- **No false "update failed" on the latest version**: the updater compares the release tag *before* validating assets, so a non-newer release can never fail because of an installer or checksum asset problem. A latest install now shows "已是最新版本 / up to date".
+- **Legacy checksum assets accepted**: releases that publish `SHA256SUMS` (without `.txt`) are accepted; the canonical `SHA256SUMS.txt` wins when both exist, and ambiguous duplicates fail closed.
+- **Accurate failures and stages**: missing assets, invalid checksum lists, network errors and genuine SHA-256 mismatches are classified separately. The update center shows a readable failure stage (检查更新 / 下载更新 / 校验更新包 / 安装更新) instead of a raw `check`, plus the last successful check time.
+- **Persistent retries**: metadata checks retry with exponential backoff and jitter (5 attempts), honour `Retry-After` on rate limits, and the desktop schedules automatic re-checks (15 s → 5 min, reset on success) while keeping the last known release state visible.
+- **Complete downloads**: a checksum mismatch discards the corrupt file and retries once from scratch; interrupted downloads resume from a verified ETag/range state; a local cache that fails verification is ignored and re-downloaded instead of surfacing an error.
+- **Live verification**: the real GitHub release resolves as `current` for 0.24.4 and `available` for 0.24.3 (checksum asset `SHA256SUMS.txt`); updater unit tests 19/19.
 - **Gates**: unit 2,732 / 2,728 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
+
+The 0.24.4 aw-pi/USTC and omp supervision fixes, and the 0.24.3 memory-lifecycle guide, remain documented in the changelog.
 
 ## What's new in 0.24.3
 
@@ -578,7 +582,7 @@ Please **do not** open public issues for vulnerabilities — report privately vi
 
 **If this project is useful to you, a ⭐ helps others find it.**
 
-Current source version: **v0.24.4 (released 2026-12-02)** — [Release v0.24.4](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.4) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
+Current source version: **v0.24.5 (released 2026-12-02)** — [Release v0.24.5](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.24.5) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

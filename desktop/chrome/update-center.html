@@ -634,6 +634,12 @@
         probeMeta.textContent = meta.join(' · ')
       }
 
+      function formatTime(value) {
+        const stamp = Date.parse(text(value))
+        if (!Number.isFinite(stamp)) return ''
+        return new Date(stamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+      }
+
       function apply(next) {
         if (!next || typeof next !== 'object') return
         state = { ...state, ...next, probe: next.probe && typeof next.probe === 'object' ? next.probe : state.probe }
@@ -645,7 +651,12 @@
         statusBadge.textContent = labels[status]
         statusKicker.textContent = status === 'error' ? 'UPDATE ERROR' : status === 'installing' ? 'INSTALLING' : 'DESKTOP UPDATE'
         pageTitle.textContent = message[0]
-        statusDetail.textContent = state.error ? text(state.error, message[1]) : message[1]
+        const checkedAt = formatTime(state.lastCheckedAt)
+        statusDetail.textContent = state.error
+          ? text(state.error, message[1])
+          : status === 'current' && checkedAt
+            ? `${message[1].replace(/。$/, '')}，检查于 ${checkedAt}。`
+            : message[1]
         const version = text(state.version)
         const current = text(state.currentVersion)
         headVersion.textContent = current ? `当前 v${current}` : ''
@@ -658,7 +669,8 @@
         notes.classList.toggle('empty', !state.notes)
         setActions({ ...state, status })
         setProbe(state.probe)
-        if (status === 'error' && state.errorStage) footerStatus.textContent = `失败阶段：${text(state.errorStage)}`
+        const stageLabels = { check: '检查更新', download: '下载更新', verify: '校验更新包', install: '安装更新', probe: '连接测试' }
+        if (status === 'error' && state.errorStage) footerStatus.textContent = `失败阶段：${stageLabels[text(state.errorStage)] || text(state.errorStage)}`
         else if (status === 'installing') footerStatus.textContent = '安装程序正在接管更新流程。'
         else footerStatus.textContent = '仅支持 AgentWorkShop Windows 桌面安装版。'
         setManualProxy(state)

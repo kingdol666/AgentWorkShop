@@ -104,6 +104,34 @@ test('release assets select the exact installer and checksum file', () => {
   assert.throws(() => parseRelease(releaseFixture({ assets: [] })), /missing/)
 })
 
+test('legacy SHA256SUMS releases are accepted without ambiguity', () => {
+  const legacy = releaseFixture()
+  legacy.assets[1]!.name = 'SHA256SUMS'
+  legacy.assets[1]!.browser_download_url = 'https://github.com/kingdol666/AgentWorkShop/releases/download/v9.9.9/SHA256SUMS'
+  const release = parseRelease(legacy)
+  assert.equal(release.sums.name, 'SHA256SUMS')
+  // Both names present: the canonical file wins.
+  const both = releaseFixture()
+  both.assets.push({ ...both.assets[1]!, name: 'SHA256SUMS' })
+  assert.equal(parseRelease(both).sums.name, 'SHA256SUMS.txt')
+  // Two non-canonical candidates are ambiguous and must fail closed.
+  const ambiguous = releaseFixture()
+  ambiguous.assets[1]!.name = 'SHA256SUMS'
+  ambiguous.assets.push({ ...ambiguous.assets[1]! })
+  assert.throws(() => parseRelease(ambiguous), /missing/)
+})
+
+test('a release that is not newer never requires installer assets', async () => {
+  const fetchImpl = async () => Response.json(releaseFixture({ assets: [] }))
+  const same = await checkForUpdate({ currentVersion: '9.9.9', fetchImpl, lookupImpl: publicLookup })
+  assert.equal(same.status, 'current')
+  assert.equal(same.release?.version, '9.9.9')
+  await assert.rejects(
+    checkForUpdate({ currentVersion: '9.9.8', fetchImpl, lookupImpl: publicLookup }),
+    (err: { code?: string }) => err.code === 'UPDATE_RELEASE_INCOMPLETE',
+  )
+})
+
 test('SHA256SUMS parsing requires the exact filename', () => {
   const text = `${installerSha}  ${installerName}\n${'a'.repeat(64)}  other.exe\n`
   assert.equal(parseSums(text, installerName), installerSha)
@@ -152,17 +180,23 @@ test('downloadUpdate verifies SHA-256 and streams progress', async () => {
   }
 })
 
-test('downloadUpdate deletes a hash-mismatched installer', async () => {
+test('downloadUpdate deletes a hash-mismatched installer after one clean retry', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'aw-update-test-'))
   try {
+    let downloads = 0
     const fetchImpl = async (url) => {
       if (String(url).endsWith('/101')) {
         return new Response(`${'0'.repeat(64)}  ${installerName}\n`, { status: 200 })
       }
+      downloads += 1
       return new Response(installerBytes, { status: 200 })
     }
     const release = parseRelease(releaseFixture())
-    await assert.rejects(downloadUpdate(release, { dir, fetchImpl, lookupImpl: publicLookup }), /SHA-256 mismatch/)
+    await assert.rejects(
+      downloadUpdate(release, { dir, fetchImpl, lookupImpl: publicLookup }),
+      (err: { code?: string }) => err.code === 'UPDATE_DIGEST_MISMATCH',
+    )
+    assert.equal(downloads, 2)
     assert.equal(existsSync(join(dir, installerName)), false)
   }
   finally {
@@ -417,4 +451,28 @@ test('GitHub rate limiting is surfaced without retrying the exhausted route', as
     },
   }), { code: 'UPDATE_RATE_LIMITED' })
   assert.equal(calls, 1)
+})
+
+test('rate limits carry Retry-After back to the caller', async () => {
+  await assert.rejects(checkForUpdate({
+    currentVersion: '0.19.0',
+    lookupImpl: publicLookup,
+    fetchImpl: async () => new Response(null, { status: 429, headers: { 'retry-after': '30' } }),
+  }), (err: { code?: string, retryAfterMs?: number }) =>
+    err.code === 'UPDATE_RATE_LIMITED' && err.retryAfterMs === 30_000)
+})
+
+test('transient metadata failures retry with backoff and then succeed', async () => {
+  let calls = 0
+  const result = await checkForUpdate({
+    currentVersion: '9.9.8',
+    lookupImpl: publicLookup,
+    fetchImpl: async () => {
+      calls += 1
+      if (calls < 3) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+      return Response.json(releaseFixture())
+    },
+  })
+  assert.equal(result.status, 'available')
+  assert.equal(calls, 3)
 })
