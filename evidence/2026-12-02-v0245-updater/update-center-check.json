@@ -1,0 +1,12 @@
+{
+  "opened": "clicked",
+  "state": {
+    "status": "已是最新",
+    "title": "已是最新版本",
+    "detail": "当前桌面版本已经是最新版本，检查于 15:45。",
+    "footer": "仅支持 AgentWorkShop Windows 桌面安装版。",
+    "checkVisible": true,
+    "error": "current"
+  },
+  "ok": true
+}

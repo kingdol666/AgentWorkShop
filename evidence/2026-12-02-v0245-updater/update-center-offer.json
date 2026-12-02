@@ -1,0 +1,12 @@
+{
+  "status": "有新版本",
+  "title": "发现新版本",
+  "detail": "新版本已准备好下载。",
+  "notice": "",
+  "version": "v0.24.5",
+  "progress": "总量未知",
+  "progressDetail": "0 B / 未知大小",
+  "downloadVisible": true,
+  "checkVisible": false,
+  "statusKind": "available"
+}
