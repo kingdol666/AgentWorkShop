@@ -3,7 +3,7 @@
 - **Idle unload can no longer strand a member for minutes**: `stopAndDetach()` waited for `runtime.stop()` without a bound. aw-pi's `stop()` awaits its post-settle hook, which may start a compaction LLM call; when that call hung, the promise did not settle, the `stoppingAgents` tombstone stayed, and later tasks assigned to that member remained in `ASSIGNED` with no consumer (reproduced: task `60a2298d` was created at 19:17:27 and only completed at 19:29:37 after `runtime.stop()` had been called at 19:14:41). The stop is now bounded (30 s, `AW_RUNTIME_STOP_TIMEOUT_MS` override); on timeout it logs, force-kills the harness when supported, and releases the tombstone so the next turn can re-wire the member. 修复空闲卸载挂起导致成员后续任务长时间停在 ASSIGNED。
 - **aw-pi compaction has a hard deadline**: the post-settle compaction call is now raced against a 90 s deadline (`AW_PI_COMPACT_TIMEOUT_MS` override). Timeout is treated as "compaction skipped" and released, so the lifecycle barrier cannot block on a hung upstream gateway. 压缩调用不再无界阻塞运行时收尾。
 - **Regression test**: `multiexpert-p1-runtime.test.ts` adds a never-settling `runtime.stop()` case and asserts the tombstone is released and `killProcess()` is invoked.
-- **Verification**: targeted runtime test 16/16; full gates rerun before release.
+- **Verification**: unit 2,740 / 2,736 pass / 0 fail / 4 skip (6 new regression tests); targeted runtime test 16/16; typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
 
 ## v0.24.7 — HITL resume through the persisted platform mailbox（2026-12-02）
 
