@@ -46,3 +46,12 @@
 5. **凭据隔离**：per-agent key 或受管 auth.json，不回落操作员环境变量。
 
 **推荐默认**：`aw-pi + ustc/deepseek-flash`；`thinkingLevel` 用 `low`/`medium`（监督回合），需要深推理的 worker 用 `high`；本地 LM Studio 仅作断网兜底（gpt-oss-20b 在 97 工具产线上下文会回显提示词，不宜作产线主力）。
+
+## 6. 实机治理写闭环（aw-pi + ustc）
+
+- 任务：`aw-pi+ustc 治理写:47% 升温步（脚本审批）`；
+- 工艺工程师（aw-pi + ustc/deepseek-flash）调用 `recipe_propose` 提交「R9-升温步04-47.0」整包方案；
+- 脚本在 HITL TTL 内审批（`ap-10552806`，choice=0）→ `rr-a0f5a` **ACK 证实 1/1** → `dcw.write.agent 47%`；
+- 桌面终态：阀位设定 47.0% / PLC 读回 47.0%，搅拌 31.8/31.8，节点 2/2 控制中（截图 `26-line-awpi-47.png`，台账 `ops-log-awpi-47.json`）。
+
+结论：aw-pi + ustc 不只是"能对话"，而是能走完整的「提议 → 人工审批 → 批量下发 → 设备回读」治理链。
