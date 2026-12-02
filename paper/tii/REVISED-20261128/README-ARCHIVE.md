@@ -12,6 +12,12 @@
 | `JMS-BOPET-initial-submission-author-confirmed-20261201/` | **作者确认的最终投稿包**（source/source-files/figures/upload/evidence/tools） | ~99 MB |
 | `jms-bopet-evidence-20261129/` | 证据与复现材料（JSON/PDF/PNG/MD/CSV/log） | ~8.5 MB |
 
+## 已纳入的根级材料
+
+`README.md`、`REVISION-NOTES.md`、`SUBMISSION-MATERIALS.md`、`JOURNAL-OPTIONS.md`、
+`HIGHLIGHTS.txt`、`Data_S1_*`、两封 Cover Letter、`manuscript-revised.pdf`、
+`overleaf-source.zip`、`computers-in-industry/`。
+
 ## 未纳入 git 的本地快照
 
 以下按日期命名的历史整包快照**保留在本机**，未提交（与上述权威包内容高度重复，

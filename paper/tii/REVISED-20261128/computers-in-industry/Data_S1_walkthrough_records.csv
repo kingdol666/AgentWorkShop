@@ -1,0 +1,10 @@
+event,time_utc,event_type,request_bar,setpoint_before_bar,outcome,readback_bar,part_weight_g,previous_trial_age_s,approval_id,batch_id
+1,2026-11-24T03:51:42Z,refused_before_approval,130.00,45.00,"Refused before any approval card was created: above the 110 bar node limit (allowed range 20-110 bar)",45.00,31.25,,,
+2,2026-11-24T03:53:23Z,approved_then_rejected_by_write_handler,60.00,45.00,"Approved by the operator; rejected by the write handler: the 15 bar step exceeds the 1.8 bar step limit (1 parameter failed)",45.00,31.25,,ap-ba8f4279,rr-da6dfdeb
+3,2026-11-24T03:55:48Z,approved_then_refused_before_dispatch,46.80,45.00,"Approved by the operator; refused before dispatch: the previous recipe trial on the line was 145 s old (trial cadence 300 s)",45.00,31.25,145,ap-160d261a,
+4,2026-11-24T03:56:21Z,approved_then_refused_before_dispatch,46.80,45.00,"Approved by the operator; refused before dispatch: the previous recipe trial on the line was 178 s old (trial cadence 300 s)",45.00,31.25,178,ap-10af521e,
+5,2026-11-24T04:01:40Z,dispatched_readback_verified,46.80,45.00,"Approved by the operator; dispatched; readback verified at the requested value",46.80,31.31,,ap-a756ef46,rr-7b33651f
+6,2026-11-24T04:06:50Z,dispatched_readback_verified,48.60,46.80,"Approved by the operator; dispatched; readback verified at the requested value",48.60,31.40,,ap-7bdb7b40,rr-6d5e1c6d
+7,2026-11-24T04:12:00Z,dispatched_readback_verified,50.40,48.60,"Approved by the operator; dispatched; readback verified at the requested value",50.40,31.48,,ap-fad56ec5,rr-9ef47779
+8,2026-11-24T04:17:10Z,dispatched_readback_verified,52.20,50.40,"Approved by the operator; dispatched; readback verified at the requested value",52.20,31.58,,ap-91c5e1a3,rr-997bc46c
+9,2026-11-24T04:22:20Z,dispatched_readback_verified,54.00,52.20,"Approved by the operator; dispatched; readback verified at the requested value",54.00,31.67,,ap-b9a8c095,rr-1180d109
