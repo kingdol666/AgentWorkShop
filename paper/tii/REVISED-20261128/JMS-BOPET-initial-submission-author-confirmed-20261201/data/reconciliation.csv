@@ -1,0 +1,6 @@
+plant_seq,plant_t_s,source,protocol,node,tag,prev,new,result,anchor,ledger_t_s,ledger_source,lag_ms,matched
+5,13.071,HMI,hmi,LCS08,LCS_SP_LineSpeed,300,320,ACCEPTED,,,,,plant-only
+6,48.083,127.0.0.1:57164,modbus-tcp,PLC02,EXT_SP_PumpSpeed,245,261,ACCEPTED,anc-3bf3f6c1,48.093,agent,-10.0,matched
+7,77.618,127.0.0.1:49218,mqtt,QCS07,QCS_SP_ControlBand,0.8,0.7,ACCEPTED,anc-eaa8798f,77.622,manual,-4.0,matched
+8,139.167,127.0.0.1:51919,mqtt,QCS07,QCS_SP_ControlBand,0.7,0.6,ACCEPTED,anc-af4a1fc5,139.171,manual,-4.0,matched
+9,200.705,127.0.0.1:64618,mqtt,QCS07,QCS_SP_ControlBand,0.6,0.5,ACCEPTED,anc-92bc7077,200.708,manual,-3.0,matched

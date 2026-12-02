@@ -1,0 +1,65 @@
+\section{Related Work}
+\label{sec:related}
+Table~\ref{tab:related-comparison} summarizes the selected systems discussed below. Their different tasks, interfaces, and evaluation settings allow a qualitative comparison, not a ranking or head-to-head benchmark.
+
+\begin{table*}[!t]
+\centering
+\caption{Representative related work and the governance each study reports, following the studies' own descriptions. A dash marks a study whose governance is outside the comparison drawn here. The studies address different tasks and are not a common benchmark. OPC UA: Open Platform Communications Unified Architecture; PLC: programmable logic controller; MES: manufacturing execution system; ERP: enterprise resource planning.}
+\label{tab:related-comparison}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}X@{}}
+\toprule
+Study & Focus & Governance the study reports & Reported evaluation \\
+\midrule
+Biskupovic et al.~\cite{biskupovic2025supervision} & Agent-based service selection and reselection in industrial cyber--physical systems & -- & Service adaptability and performance in an industrial cyber--physical system \\
+K\"{o}hle et al.~\cite{koehle2026llmdriven} & Module-specific agents and skill-based manufacturing & -- & Nine simulated production challenges \\
+Graul et al.~\cite{graul2026aas} & Plans grounded in the Asset Administration Shell & Agent actions constrained by PLC-validated limits through OPC UA Methods; cryptographic approval gate with documented human authorization & Two proof-of-concept laboratory case studies \\
+Schall~\cite{schall2026safe} & Proposals verified against piping and instrumentation diagrams and operating procedures & Deterministic verification and execution agents; no human approval described & Five industrial scenarios, 43 crafted proposals, and 50 language-model runs \\
+Hofmann et al.~\cite{hofmann2025nlc} & Natural-language machine control through an LLM with three predefined OPC UA tools & None mentioned & A demonstrator with an S7-1500 PLC and 50 synthetic commands on five models; transfer to a deployed spray-coating machine \\
+Vyas et al.~\cite{vyas2026detection} & Multi-agent fault-recovery planning with a process-plant twin & -- & Simulated mixing and stirred-tank reactor studies \\
+Lin and Chen~\cite{lin2026agentic} & Policy-governed closed-loop control with sensor, MES, and ERP data & Gating by procedure, risk, and capability; digital-twin validation; human review; auditable control actions & 25{,}275 real-world manufacturing records \\
+PLCBench~\cite{zhou2026plcbench} & Agents as an attack path to PLCs & Not applicable: the agents are evaluated as attackers & Four commercial PLCs with hardware-in-the-loop process simulation; 240 episodes \\
+This work & Scene-bound mappings, shared dispatch, and route-specific governance & Operator approval; limits resolved from the live product and recipe; checks repeated after approval; graded outcome records & Protocol-level probes on a PLC simulator, guard comparison, live-runtime walk-through, scripted simulator runs, and three LLM-driven pilot episodes \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Industrial Agents and Plant Integration}
+Biskupovic et al. study online service selection and reselection in industrial cyber--physical systems~\cite{biskupovic2025supervision}. Xia et al. present a digital-twin-connected automation architecture and control generation~\cite{xia2025architecture,xia2025control}; other work generates PLC programs~\cite{liu2026agents4plc}. In related control research, human instructions have also been incorporated into model-predictive control~\cite{wu2025instructmpc}.
+
+Li et al. use structured instructions, retrieval, and iterative verification to generate and check finite-element scripts for Abaqus; that study evaluates engineering-artifact generation rather than runtime authority over process writes~\cite{li2026modsolagent}. Other studies examine large language model (LLM) agents, manufacturing skills, and natural-language machine interaction~\cite{koehle2026llmdriven,lim2025llmenabled,zhao2026shopfloor,hofmann2025nlc}. Vyas et al. combine multi-agent fault-recovery planning and plant-knowledge retrieval with Digital Process Plant Twin models of mixing and continuous stirred-tank reactors (CSTRs)~\cite{vyas2026detection}.
+
+These studies concentrate on agent organization, generated actions, or task execution; the contract that decides whether an agent's proposal becomes a plant write, and what evidence the agent receives in return, is not their subject. The present study addresses that contract.
+
+\subsection{Industrial Interfaces and Semantic Commissioning}
+Agent-facing interface work includes Model Context Protocol (MCP) access to manufacturing resources~\cite{silva2025mcpmanufacturing}, semantic recipes built from Open Platform Communications Unified Architecture (OPC UA) skills~\cite{koehle2025semanticrecipes}, industrial-protocol adapters~\cite{xavier2026industriConnect}, and tools for binding manufacturing data to a cognitive digital twin~\cite{liu2026semanticcommissioning}. These systems address capability discovery, protocol access, or commissioning. Here, configuration binds known protocol drivers to scene-specific read and write nodes, and a named operation resolves those bindings through a runtime path that checks authority and write limits; neither MCP nor a semantic node name is an authorization mechanism.
+
+\subsection{Governed Operations and Verification}
+Prior work also examines plant-facing verification. Graul et al. propose grounding plans in the Asset Administration Shell, with documented human authorization and PLC-side validation of OPC UA Methods~\cite{graul2026aas}. Schall confines the language model to an observation-only monitor and verifies proposals against piping and instrumentation diagrams, supervisory control and data acquisition (SCADA) data, and standard operating procedures with deterministic agents; Lin and Chen describe a policy-governed framework for closed-loop control with sensor--manufacturing execution system (MES)--enterprise resource planning (ERP) data, which adds human review and auditable control actions~\cite{schall2026safe,lin2026agentic}. PLCBench evaluates autonomous agents as an attack path against commercial PLCs with hardware-in-the-loop process simulation~\cite{zhou2026plcbench}. These systems include approval gates, deterministic verification and execution layers, and audit trails. The present study does not replace them; it examines what happens between an approved or verified proposal and the device write when the limits depend on the live product and recipe context, and what evidence the write returns. The studies use different settings and are not compared on a common benchmark.
+
+\subsection{Production Context and Outcome Evidence}
+MCP standardizes tool discovery and invocation~\cite{mcp2026}; for industrial operations, application-layer services must still enforce operation-specific authority and process constraints. ISA-88 and ISA-95 define recipe and production-operation concepts~\cite{isa88_2010,isa95_2025}. Run-to-run control relates process observations to subsequent decisions, while human--automation research examines allocation of responsibilities between people and automation~\cite{moyne2001r2r,parasuraman2000model}. Together, these works motivate an explicit operation contract for industrial agents. The unresolved issue addressed here is how one runtime carries production context and direction-specific acquisition and control bindings through authorization and route checks while keeping command, readback, and process evidence distinct across both entry paths.
+
+\subsection{Relation to Established Industrial Practice}
+\label{sec:practice}
+The properties of Section~\ref{sec:principles} resemble mechanisms that industrial systems already provide (Table~\ref{tab:practice}). Access to plant data is restricted by user authentication and access control, as in OPC UA~\cite{mahnke2009opc}, and requirements for identification, authentication, and use control are standardized for industrial automation and control systems~\cite{iec62443}. OPC UA also marks the access level of each node, so that a client may read a variable without being permitted to write it~\cite{mahnke2009opc}. Setpoint limits and interlocks are enforced on controllers, and SCADA protocols offer select-before-operate, in which a control point must be selected before an operate command is accepted and its status reported~\cite{iec61850}. Checking a command against a trusted component before it reaches the plant also underlies architectural simplicity~\cite{sha2001simplicity}. These mechanisms decide who may call which service or write which node. They do not by themselves express limits that change with the active product and recipe, and they are not defined for a caller whose requests are formed by a language model; because such requests can follow misleading observations or instructions, enforcement outside the agent has been proposed for tool-using agents~\cite{hou2025mcp,shi2025progent,xiang2024guardagent}. The runtime adds four things: an admissible interval resolved from the active product and recipe at dispatch, a repeated check after an approval wait, outcome records graded by what the device returned, and one admission path across several protocols. It binds only callers that pass through it, so controller limits and gateway access control remain necessary.
+
+\begin{table}[!t]
+\centering
+\caption{Required properties, the established mechanisms they resemble, and what the runtime adds. The mechanisms are complementary: the runtime does not replace them.}
+\label{tab:practice}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.07\columnwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Established mechanism & What the runtime adds \\
+\midrule
+P1 & User authentication and access control & Authority decided per operation from channel policy, grant, and binding, independently of what the agent has observed \\
+P2 & Node access levels & Observation and control mappings bound separately; the write goes to the control node and is admitted against its limits \\
+P3 & Controller limits and interlocks; select-before-operate & Interval resolved from the active product and recipe at dispatch and checked again after an approval wait \\
+P4 & Command and status reporting & Three separately stored records with a verification grade for each write \\
+P5 & Enforcement by servers and gateways for all clients & One admission path across several protocols for callers routed through the runtime \\
+\bottomrule
+\end{tabularx}
+\end{table}

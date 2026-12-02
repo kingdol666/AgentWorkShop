@@ -1,0 +1,186 @@
+{
+ "startedAt": "2026-11-29T06:02:20.301Z",
+ "steps": [
+  {
+   "at": "2026-11-29T06:02:20.383Z",
+   "route": "hmi",
+   "id": "LCS08",
+   "name": "line speed",
+   "value": 300,
+   "why": "plant-side restore to the experiment baseline",
+   "platformValueBefore": null,
+   "readValueBefore": null,
+   "ok": true,
+   "code": null,
+   "message": "已生效",
+   "ack": null,
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "lineSpeedPv": 320.0029347261602,
+    "pumpSp": 261,
+    "band": 0.5,
+    "thickness": 25.000003736794834,
+    "sigma2": 1.1000000000000334,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:02:20.415Z",
+   "route": "aw",
+   "id": "dw-45b69165",
+   "name": "pump",
+   "value": 245,
+   "why": "restore melt-pump set-point via the platform write",
+   "platformValueBefore": 261,
+   "readValueBefore": 261,
+   "ok": true,
+   "code": 0,
+   "message": "ok",
+   "ack": "readback-verified",
+   "readback": 245,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "lineSpeedPv": 316.076406177205,
+    "pumpSp": 245,
+    "band": 0.5,
+    "thickness": 25.000003631089402,
+    "sigma2": 1.1000000000000334,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:02:20.484Z",
+   "route": "aw",
+   "id": "dw-81bdc688",
+   "name": "band",
+   "value": 0.6,
+   "why": "restore ADC band via the platform write (0.1 steps)",
+   "platformValueBefore": 0.5,
+   "readValueBefore": 0.5,
+   "ok": true,
+   "code": 0,
+   "message": "ok",
+   "ack": "transport-ack",
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "lineSpeedPv": 302.1572750645277,
+    "pumpSp": 245,
+    "band": 0.6,
+    "thickness": 25.000003186234398,
+    "sigma2": 1.1028754411288617,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:03:22.566Z",
+   "route": "aw",
+   "id": "dw-81bdc688",
+   "name": "band",
+   "value": 0.7,
+   "why": "restore ADC band via the platform write (0.1 steps)",
+   "platformValueBefore": 0.6,
+   "readValueBefore": 0.6,
+   "ok": true,
+   "code": 0,
+   "message": "ok",
+   "ack": "transport-ack",
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "lineSpeedPv": 300.0061344312945,
+    "pumpSp": 245,
+    "band": 0.7,
+    "thickness": 25.000062667789265,
+    "sigma2": 1.1733333333333,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:04:24.618Z",
+   "route": "aw",
+   "id": "dw-81bdc688",
+   "name": "band",
+   "value": 0.8,
+   "why": "restore ADC band via the platform write (0.1 steps)",
+   "platformValueBefore": 0.7,
+   "readValueBefore": 0.7,
+   "ok": true,
+   "code": 0,
+   "message": "ok",
+   "ack": "transport-ack",
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "lineSpeedPv": 299.950211135965,
+    "pumpSp": 245,
+    "band": 0.8,
+    "thickness": 25.0000191489081,
+    "sigma2": 1.2571428571428238,
+    "alarms": 0
+   }
+  }
+ ],
+ "settled": {
+  "at": "2026-11-29T06:04:35.138Z",
+  "streak": 10,
+  "last": [
+   {
+    "at": "2026-11-29T06:04:32.035Z",
+    "value": 24.99,
+    "status": null,
+    "plant": 25.000023985135545
+   },
+   {
+    "at": "2026-11-29T06:04:33.083Z",
+    "value": 25,
+    "status": null,
+    "plant": 25.00001882026149
+   },
+   {
+    "at": "2026-11-29T06:04:34.117Z",
+    "value": 25.01,
+    "status": null,
+    "plant": 25.000018481669198
+   }
+  ],
+  "plant": {
+   "state": 3,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 300.02976170456424,
+   "pumpSp": 245,
+   "band": 0.8,
+   "thickness": 25.00001705447301,
+   "sigma2": 1.3199313775420287,
+   "alarms": 0
+  },
+  "nodes": [
+   {
+    "id": "dw-45b69165",
+    "value": 245,
+    "readValue": 245
+   },
+   {
+    "id": "dw-81bdc688",
+    "value": 0.8,
+    "readValue": 0.8
+   }
+  ]
+ },
+ "twinAtStart": {
+  "state": 3,
+  "lineSpeedSp": 320,
+  "lineSpeedPv": 320.0029347261602,
+  "pumpSp": 261,
+  "band": 0.5,
+  "thickness": 25.000003736794834,
+  "sigma2": 1.1000000000000334,
+  "alarms": 0
+ }
+}

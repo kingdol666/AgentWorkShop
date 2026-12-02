@@ -1,0 +1,27 @@
+# 图件编辑说明
+
+## 图 1
+
+投稿用 `source-files/Figure_1.pdf` 与本目录的 `Figure_1.pdf` 相同。统一设备示意上标出全线速度、熔体泵调节、加工与测厚；纵向和横向拉伸工段用省略标记表示。底图沿用 Garden 模型 `gpt-image-2.6` 的输出 `Figure_1-equipment-image.png`，生成提示词见 `Figure_1-image-prompt.txt`。标注的设定值、回读与测厚均值来自本包的同次 BOPET 孪生运行。
+
+在 Inkscape 中打开 `Figure_1.svg`，可编辑文字、引线、流程框和设备底图对象。运行 `python -I tools/make_fig1_jms.py` 可复算均值并生成自包含 SVG、PDF 和 PNG 预览。设备底图只裁边，未重采样。`Figure_1.tex` 是历史流延膜版本的归档。
+
+## 图 2
+
+source-files/Figure_2.pdf 无损封装 replaced-from-tii-final/fig2.png，与作者选用的旧稿图 2 逐像素一致。Figure_2-original.drawio 从 paper/tii/TII-SUBMISSION-PACKAGE-20261112/overleaf-agent-control-20261116/resources/fig2.png 的 diagrams.net 元数据中提取。该编辑档与正文使用的 PNG 的可见像素一致。Figure_2-original-native-export.pdf 是 Draw.io 32.4.1 的直接导出供比较，Runtime 框的背板在该导出中缺失，正文采用无损封装版。
+
+## 图 3
+
+当前投稿图是 source-files/Figure_3.pdf。2026-11-30 在 PDF 的原有可选文本层中调整四处标签，其中 “Wait before DAQ” 指等待后续采集。Codex 辅助编辑标签，原图的几何图元、图标和嵌入位图保持原样。检查原尺寸渲染，像素变化仅在处理的文字区域。
+
+## 图 7
+
+用 LibreOffice Draw 打开 Figure_7.odg。文字、圆环、箭头和图例使用原生对象。四个设备截图是独立图像对象，可以移动、缩放和更换，保留各自的原像素。导出 PDF 后，将最终文件同步到 source-files/Figure_7.pdf，并重建审稿 PDF 和源文件 ZIP。
+
+Figure_7.manifest.json 记录四个裁切的来源、捕获时刻、校验值及成稿尺寸。fig7_parts 保存裁切素材。make_figure_7.py 的再生依赖同级的原图重建目录，具体方式见脚本开头。母版可直接打开编辑。
+
+## 图 8
+
+Figure_8.opju 是用户选择的四面板 Origin 2024 项目。Figure_8.pdf 与指定的 Figure_8_final.origin.pdf 字节一致。校验值、输入表、事件线和轴范围见 Figure_8.manifest.json。可在 Origin 中编辑轴和图例、更新数据并重新导出。用户指定的 PDF 及配套生成脚本仍位于原图重建目录的 Figure_8_final 子目录。
+
+时间序列和横向厚度剖面见初投附件中的补充数据 S2。图 8 标线使用实验脚本记录时刻，表 11 分别使用孪生台账和平台台账时刻。

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "nonce": "1776a37b5badc42d2e2300a68bf0498952bbf42b31a5eec0120286cfcec98e74",
+  "simBase": "http://127.0.0.1:4760",
+  "simPort": 4760,
+  "brokerPort": 4761,
+  "pid": 74468,
+  "shadowDir": "D:\\codes\\ABO\\bopet-line-twin",
+  "endpoints": [
+    {
+      "kind": "api",
+      "port": 4760
+    },
+    {
+      "kind": "mqtt-broker",
+      "port": 4761
+    },
+    {
+      "kind": "opcua",
+      "port": 4762
+    },
+    {
+      "kind": "modbus-tcp",
+      "port": 4763
+    },
+    {
+      "kind": "modbus-tcp",
+      "port": 4764
+    },
+    {
+      "kind": "opcua",
+      "port": 4765
+    },
+    {
+      "kind": "modbus-tcp",
+      "port": 4766
+    },
+    {
+      "kind": "modbus-rtu",
+      "port": 4767
+    },
+    {
+      "kind": "http",
+      "port": 4768
+    }
+  ],
+  "createdAt": "2026-11-28T18:51:20.912Z"
+}

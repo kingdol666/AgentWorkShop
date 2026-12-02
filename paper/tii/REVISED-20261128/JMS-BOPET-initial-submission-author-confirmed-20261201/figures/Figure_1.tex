@@ -1,0 +1,38 @@
+% Native vector schematic of the configured cast-film example. No image assets.
+\documentclass[tikz,border=2bp]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta}
+\definecolor{ink}{HTML}{172B3A}
+\definecolor{muted}{HTML}{516270}
+\definecolor{readedge}{HTML}{236858}
+\definecolor{readfill}{HTML}{EEF7F3}
+\definecolor{writeedge}{HTML}{315F84}
+\definecolor{writefill}{HTML}{EFF5FA}
+\begin{document}
+\begin{tikzpicture}[x=1bp,y=1bp,font=\sffamily\fontsize{8.5}{10.4}\selectfont,text=ink,
+  stage/.style={draw=muted!65,fill=muted!5,rounded corners=2bp,line width=.55bp,
+    minimum width=69bp,minimum height=29bp,inner sep=3bp,align=center},
+  read/.style={stage,draw=readedge,fill=readfill},
+  write/.style={stage,draw=writeedge,fill=writefill},
+  flow/.style={-{Stealth[length=3.7bp,width=3.7bp]},draw=muted,line width=.65bp},
+  binding/.style={draw,rounded corners=2bp,line width=.55bp,minimum width=109bp,
+    minimum height=31bp,inner sep=4bp,align=center}]
+  \node[anchor=west,font=\sffamily\bfseries\fontsize{9.3}{11}\selectfont] at (2,144) {Cast-film process sequence};
+  \node[stage] (ex) at (38,119) {1. Extrusion};
+  \node[stage] (die) at (120,119) {2. Cast die};
+  \node[stage] (cast) at (202,119) {3. Chill-roll\\casting};
+  \node[write] (draw) at (202,79) {4. Line-speed\\draw};
+  \node[read] (gauge) at (120,79) {5. Thickness\\gauging};
+  \node[stage] (wind) at (38,79) {6. Winding};
+  \draw[flow] (ex) -- (die);
+  \draw[flow] (die) -- (cast);
+  \draw[flow] (cast) -- (draw);
+  \draw[flow] (draw) -- (gauge);
+  \draw[flow] (gauge) -- (wind);
+  \node[binding,draw=readedge,fill=readfill] (acq) at (56,21) {\bfseries Read mapping (MQTT)\\film-thickness ($\mu$m)};
+  \node[binding,draw=writeedge,fill=writefill] (cmd) at (184,21) {\bfseries Write mapping (MQTT)\\linespeed-sp (m/min)};
+  \draw[readedge,line width=.65bp,densely dashed] (gauge.south) -- (120,52) -| (acq.north);
+  \draw[writeedge,line width=.65bp,densely dashed] (draw.south) -- (202,52) -| (cmd.north);
+\end{tikzpicture}
+\end{document}

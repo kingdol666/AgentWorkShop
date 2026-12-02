@@ -1,0 +1,158 @@
+\section{Evaluation}
+\label{sec:eval}
+The evaluation asks four questions. \textbf{RQ1 (admission):} do the configured mappings and write guards return the specified responses to admissible requests and to structural and window violations? \textbf{RQ2 (attribution):} which check produces a rejection? \textbf{RQ3 (evidence):} how are faults and approvals reflected in the records returned to the caller? \textbf{RQ4 (agent execution):} can a language-model-driven agent complete a governed task through the task-mediated path? Table~\ref{tab:coverage} maps the properties of Section~\ref{sec:principles} to the evidence.
+
+\emph{Testbed.} The experiments used PLC simulators on loopback, which serve Modbus Transmission Control Protocol (TCP), Modbus remote terminal unit (RTU) carried over TCP, OPC UA, MQTT, and Hypertext Transfer Protocol (HTTP) endpoints; the runtime connected with its production protocol drivers, and no physical device was involved. Injection, wastewater, annealing, and biaxial-line scenes were provisioned from a scenario library, and the integrated checks used the cast-film preset of Fig.~\ref{fig:control-path} with a process model. Most checks ran in benchmark mode, which suspends the step, interval, and hold-window guards so that repeated writes complete quickly; these guards were exercised in separate production-mode checks and in the live walk-through of Section~\ref{sec:eval-live}. The guard ablation used a mock driver. Table~\ref{tab:provenance} lists, for each experiment, the build, mode, plant, entry path, and retained records.
+
+\begin{table}[!t]
+\centering
+\caption{Coverage of the required properties. References point to the subsections that report the evidence.}
+\label{tab:coverage}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.27\columnwidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Property & Evidence and result \\
+\midrule
+P1 access $\not\Rightarrow$ authority & Unbound and cross-node requests rejected, a bound write accepted (Section~\ref{sec:eval-ablation}) \\
+P2 direction-specific mappings & Acquisition and control mappings on five protocols (Section~\ref{sec:eval-mapping}); expected responses for all tested write mappings \\
+P3 admission, revalidation & Structural and window layers (Sections~\ref{sec:eval-mapping} and~\ref{sec:eval-ablation}); step and cadence guards applied after approval (Section~\ref{sec:eval-live}); binding revalidation not exercised \\
+P4 separated, graded records & One readback mismatch graded \texttt{unverified} (Section~\ref{sec:eval-ablation}); readback-verified writes with separate later observations (Section~\ref{sec:eval-live}) \\
+P5 one dispatcher & Direct calls (Sections~\ref{sec:eval-mapping} and~\ref{sec:eval-ablation}) and harness-mediated episodes (Section~\ref{sec:eval-agent}) tested; no matched comparison of the two entries \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[!t]
+\centering
+\caption{Provenance of the evidence. The November build is the service build in use during the November experiments; the walk-through used a later build. A dash marks a cell that the retained record does not state or that does not apply.}
+\label{tab:provenance}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.11\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}X@{}}
+\toprule
+Evidence (section) & Build & Mode & Plant & Entry path & Retained records \\
+\midrule
+Integrated checks (Section~\ref{sec:eval-mapping}) & November build & Benchmark & PLC simulator & Scripted tool-level calls & Run summaries and a combined hash \\
+Scene--protocol probes (Section~\ref{sec:eval-mapping}) & November build & Benchmark & PLC simulator & Direct HTTP calls & One record per probe \\
+Simulator contrast (Section~\ref{sec:eval-optimization}) & November build & Not recorded & Simulated process & Scripted recipe trials & Samples and metrics \\
+Guard comparison (Section~\ref{sec:eval-ablation}) & November build & Ablation flags; hard range active & Mock driver & Direct requests & One record per request \\
+Walk-through (Section~\ref{sec:eval-live}) & Version 0.18.0 & Production & PLC simulator & Tool bridge with a mock harness; operator approvals & Platform records and Data~S1 \\
+Twin demonstration (Section~\ref{sec:eval-twin-pilot}) & November build & -- & Simulated twin & Acceptance script & Report values \\
+LLM-driven episodes (Section~\ref{sec:eval-agent}) & November build & Automatic approval & -- & Task-mediated path, OMP harness & Worker traces \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Configured Mapping and Integration Checks}
+\label{sec:eval-mapping}
+Two integrated executions, both seed~42, each passed 77 assertions across 17 phases; they are same-seed repetitions, not independent replications. They ran the cast-film preset on five lines, one per protocol, and covered provisioning, acquisition with governed write and read on every line, a scripted tool-level loop on four lines, an approval step followed by a write and readback, recipe and rollback records, and portability to a second preset; neither was driven by a language model. A preset check configured five endpoint types and rejected nine selected negative probes. We report these executions as an integration check of the acquisition and control mappings behind the agent-facing boundary, not as an independent deployment replication.
+
+The scene--protocol probes covered 55 configured write-capable endpoints in four simulated scenes over five protocols: Modbus TCP, Modbus RTU, OPC UA, MQTT, and HTTP. Table~\ref{tab:scene-probe-results} gives the scene-level counts. The probe plan specified three requests for interior values, one for the upper boundary, and four for values outside the structural range (the hard engineering range $\mathcal{H}_n$) at each endpoint. Each probe prespecified an expected verdict. It counted as returning the expected response when the returned verdict, HTTP status, and platform response code all matched: acceptance with HTTP~200, or rejection with HTTP~400 and the code of the violated limit. All 220 requests with prespecified admissible values received the expected acceptance response; all 219 collected structural-violation requests received the expected rejection, and all 216 available simulator readbacks matched the requested values. One nominal out-of-range candidate lay inside its endpoint's hard range and was filtered before dispatch, so the structural denominator is the 219 collected requests; the single HTTP endpoint provided no readback for its four admissible requests. Because the tested values, the guards, and the expected responses derive from the same configured limits, and the readbacks come from the same simulated stack, these counts show response consistency of the tested mappings, not independent verification. Not every protocol was tested in every scene, so the matrix characterizes selected mappings rather than general protocol interoperability.
+
+\begin{table*}[!t]
+\centering
+\caption{Configured scene--protocol probes. Counts show prespecified admissible requests receiving the expected acceptance response, collected structural-violation requests receiving the expected rejection, and matching simulator readbacks where the endpoint supports them. The structural denominator counts collected requests; one nominal candidate was filtered before dispatch.}
+\label{tab:scene-probe-results}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.55cm}r X r r r@{}}
+\toprule
+Scene & Configured endpoints & Protocols represented & Accepted probes & Structural rejects & Simulator readbacks \\
+\midrule
+Injection & 11 & TCP 5; RTU 2; OPC UA 3; MQTT 1 & 44/44 & 44/44 & 44/44 \\
+Wastewater & 7 & TCP 1; RTU 3; OPC UA 2; MQTT 1 & 28/28 & 28/28 & 28/28 \\
+Annealing & 7 & TCP 3; RTU 2; OPC UA 1; MQTT 1 & 28/28 & 28/28 & 28/28 \\
+Biaxial line & 30 & TCP 20; RTU 1; OPC UA 8; HTTP 1 & 120/120 & 119/119 & 116/116 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Exploratory Fixed-Horizon Simulator Contrast}
+\label{sec:eval-optimization}
+We compared a deterministic bounded setpoint policy with a no-write condition in injection, wastewater, and annealing simulations, using the \texttt{recipe\_trial} route. Candidate adjustments include injection holding pressure (given in bar; 1~bar $=$ 100~kPa) and time, wastewater blower and dosing settings, and annealing-zone temperatures and line speed, selected by scene-specific conditions. The target bands were $32.5\pm0.35$~g for part weight, $3.4\pm0.6$~mg/L for dissolved oxygen, and $95\pm6$~HV for hardness, respectively. Each scene used its own fixed horizon (180~s for injection; 240~s for the other scenes), nominal one-second sampling, an independent reset for each arm, and a pre-specified window for the initial process value. Arm order was randomized within each block; paired starts need not have identical process values. The primary outcome was integrated absolute error (IAE), the trapezoidal integral of the absolute deviation from the target-center value over the retained samples. Internal gaps up to 5~s were linearly interpolated; no extrapolation was made to the nominal window endpoints, and a larger gap invalidated the pair.
+
+After a pilot batch, a later batch of 11 scene--seed blocks was collected; nine met the reset, initial-window, and sampling rules, and two (wastewater seed~45, annealing seed~46) were invalid because of 9-s and 6-s no-write sampling gaps. An earlier batch contains a valid, independently reset injection seed-44 block ($\Delta\mathrm{IAE}=193.320$~g\,s; the later batch repeated it with 165.165~g\,s) and failed reset attempts; no batch-selection rule is documented, so the reported subset is exploratory. Every valid block in the later batch had a positive $\Delta\mathrm{IAE}=\mathrm{IAE}_{\mathrm{no\text{-}write}}-\mathrm{IAE}_{\mathrm{scripted}}$. Among valid blocks, every scripted run entered its target band; no no-write run did. Table~\ref{tab:selected-iae} reports per-scene medians and ranges for those nine blocks.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{resources/fig5.pdf}
+\caption{Selected exploratory simulator observations. (a) Recorded part-mass samples for the three valid injection scene--seed blocks over the nominal 180~s window; the shaded band is 32.15--32.85~g. Color distinguishes no-write (C0) from the scripted policy (C1), and line style identifies the seed. Sampling gaps beyond 1.5~s appear as breaks and isolated samples as dots; no smoothing is applied. (b) Recorded starting and requested setpoints: P and T denote hold pressure and hold time, and subscripts give request order, not timestamps. These are script records, not independent simulator-device readbacks. (c)--(e) Retained-window IAE for the nine selected scene--seed blocks; markers identify seeds. Each line connects one contrast, and small horizontal offsets only separate overlapping markers. Each scene uses its own scale and reports its native unit multiplied by seconds, so magnitudes are not comparable across scenes. The two blocks invalidated by sampling gaps and the earlier repeated injection block are excluded.}
+\label{fig:optimization-trajectory}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Exploratory fixed-horizon simulator contrasts; see text for selection and inference limits. IAE is integrated absolute error to the target-center value. Positive $\Delta$IAE means lower retained-window error under the scripted policy. Valid is the number of valid blocks among those collected in the later batch.}
+\label{tab:selected-iae}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Scene (unit of $\Delta$IAE) & Valid & Median (range) \\
+\midrule
+Injection (g\,s) & 3/3 & 165.165 (162.535--195.169) \\
+Wastewater ((mg/L)\,s) & 3/4 & 615.605 (611.670--630.980) \\
+Annealing (HV\,s) & 3/4 & 8000.450 (7930.200--8084.150) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The unresolved batch-selection rule limits inference: the sample is small, seeds do not represent independent plants, and no proportional--integral--derivative or model-predictive-control baseline was tested. The run record's combined SHA-256 matches local copies of the paired-run and scene-policy scripts, but this self-reported hash does not establish the executed process image; with no complete service and simulator snapshot, the archive does not support end-to-end reproduction. Accordingly, we make no claim of statistical significance or broad efficacy. The contrast is not a test of any research question: it checks that writes admitted through the recipe-trial route reached the simulated process. The recorded requests, for example 45 to 58.31~bar for seed~44, exceed the 1.8-bar step limit that the later build applied in production mode (Section~\ref{sec:eval-live}); the timing and step guards in force during the November runs were not recorded.
+
+Fig.~\ref{fig:optimization-trajectory}(a) shows the mass traces of the three valid injection blocks, and (b) tabulates their recorded setpoint requests. Each scripted trace entered the band within 15~s and fluctuated near its lower boundary; no-write traces stayed near their initial values. The task logs report baseline part masses of 31.242, 31.2225, and 31.274~g, respectively; none is necessarily the first sample in the plotted horizon. Seeds~44 and~45 each recorded a pressure then a hold-time request; seed~46 added a further pressure request ($58\rightarrow61.88$~bar) after its hold-time request. The task script's final post-settling means were 32.163, 32.190, and 32.383~g, respectively, within the 32.15--32.85~g band. The starting and requested values in Fig.~\ref{fig:optimization-trajectory}(b) are script records, not independent device readbacks. For seed~46, a prior request to 57.97~bar precedes the later recorded starting value of 58~bar. The archive neither aligns requests with acquisition timestamps nor preserves a per-request server ledger. Fig.~\ref{fig:optimization-trajectory}(c)--(e) compare IAE for the nine selected blocks by scene; Table~\ref{tab:selected-iae} reports the contrasts.
+
+\subsection{Write-Guard and Route Behavior}
+\label{sec:eval-ablation}
+The guard comparison used direct requests (control intents at the shared operation boundary, not complete agent episodes) in a simulated injection scene (barrel-temperature setpoints) with a mock driver. Four configurations retained or removed the process-window check (the configured limit window of Eq.~(\ref{eq:admission})) and the readback check; Fig.~\ref{fig:guard-approval-results}(a) labels them full guard, no window, no readback, and neither. Hard structural limits remained active. Each configuration ran three repetitions of four structural violations, two window violations, three legal values, and three boundary values; the specific values differed across configurations, and additional timed writes were excluded. Each configuration rejected all 12 structural violations and blocked none of its nine legal requests. Each configuration retaining the window check rejected all six window violations (HTTP~400); each without it accepted all six (HTTP~200). Each configuration satisfied its own 9/9 defined boundary expectations (outside-window values were expected accepted once the window check was removed). The inputs differed across configurations and the expectations derive from the same configured windows, so the comparison attributes the window rejections to the window check without estimating a matched-input effect. These repeated fixture responses are not independent trials, HTTP responses do not establish driver dispatch, and this comparison produced no readback mismatch, so it does not assess the readback check.
+
+In the same scene--protocol matrix run, all 110 tested values (two per endpoint, outside the configured recipe window but within structural limits, across the same 55 endpoints) were rejected. In a readback-fault probe, a 230-unit command returned 251 and was graded \texttt{unverified} under a 0.7-unit tolerance; one baseline and one recovery call were \texttt{readback-verified}. Production-mode branch checks rejected one case each for interval, step, node range, recipe window, and hold window, and accepted a legal baseline; separate authorization checks rejected an unbound and a cross-node request and accepted a bound write. These fixtures characterize the selected branches and inputs, not physical-device safety.
+
+The four approval-route calls used scripted decisions and did not follow the full task-mediated sequence of Section~\ref{sec:closed-loop-operation}; each invoked \texttt{optimization\_explore} directly. The approved call changed the simulated setpoint from 202 to 204.8; the rejected call left 216 unchanged; two separate calls that bypassed approval changed 202 to 204.8 and 216 to 218.8 (Fig.~\ref{fig:guard-approval-results}(b)). The calls illustrate routing and are neither a matched ablation nor a test of operator decisions. The route fixtures in this subsection did not exercise binding revalidation after approval, approval expiry, \texttt{recipe\_apply} or rollback, in-flight exclusion, or the baseline and product limits of Eq.~(\ref{eq:admission}) in isolation.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{resources/fig6.pdf}
+\caption{Guard-path comparison and scripted approval-route results. (a) Counts of HTTP~400 and HTTP~200 responses for four guard configurations and four request classes, with three repetitions per configuration. Each cell lists rejected/accepted counts, and their sum is the class total; shading represents the proportion of HTTP~400 responses. The specific violation values and boundary expectations differed across configurations. The comparison did not stimulate a readback mismatch. (b) Recorded before and after simulated setpoints for four separate calls; open circles mark before and filled squares after. A scripted proxy supplied the approval decisions, and the bypass calls required no approval. The calls are not matched pairs. HTTP~200 does not establish driver dispatch.}
+\label{fig:guard-approval-results}
+\end{figure*}
+
+\subsection{Walk-Through on the Live Runtime}
+\label{sec:eval-live}
+To trace the governed write path outside benchmark mode, a disposable instance of a later build of the runtime (version 0.18.0) was driven through its production console; \emph{live} refers to the deployed software, while the plant was the PLC simulator. The PLC simulator ran the injection preset with one line, eleven writable endpoints, fourteen acquisition nodes, and one recipe; all five protocols used the production driver stacks. Requests were submitted through the platform's tool bridge by an agent identity whose declared harness is a deterministic mock, and approval decisions were entered by the operator on the console approval card. No language model ran and no physical device was connected.
+
+Nine events were recorded (Table~\ref{tab:live}). A request for 130~bar on the holding-pressure endpoint was refused before any approval card was created, because it exceeded the 20--110~bar node range; the line was unchanged. A proposal for 45 to 60~bar passed the preflight check and was approved, but the write handler then rejected the batch because a 15-bar change exceeds the 1.8-bar step limit: the batch recorded one failed parameter and the readback stayed at 45~bar. The step limit was a fixed setting of the preset; the preflight check did not apply it, so the operator was asked to approve a request that was inadmissible when made. Two further approvals were refused before dispatch because the previous recipe-trial request on the line, the rejected batch above, had been made 145~s and 178~s earlier against a required 300~s between trials. Five bounded steps of 1.8~bar were then dispatched, one per approval; each was read back at the requested value and acknowledged as readback-verified. The part-weight channel mean, sampled 25~s after each step, moved from 31.25~g to 31.31, 31.40, 31.48, 31.58, and 31.67~g without reaching the target band.
+
+The walk-through used a later source tree than the November experiments and a warm-started plant, and it adds no process-effect sample. It documents implemented behavior, including that approval alone does not admit a write and that the checks after approval catch a violation the preflight missed; it does not show a condition that changed during an approval wait. Its approval history, per-parameter results, write history, and sampled series were retained. Supplementary Data~S1 lists the nine events with timestamps and record identifiers.
+
+\begin{table}[!t]
+\centering
+\caption{Live runtime walk-through; events are numbered as in Supplementary Data~S1. Requests and readbacks are holding-pressure setpoints in bar; part weight is the channel mean over four 15-s buckets sampled 25~s after the outcome.}
+\label{tab:live}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}r >{\raggedright\arraybackslash}p{0.14\columnwidth} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{0.17\columnwidth} r@{}}
+\toprule
+No. & Request & Outcome & Readback & Mass (g) \\
+\midrule
+1 & 130.0 & Refused before approval: above the 110-bar node limit & 45.0 & 31.25 \\
+2 & 60.0 & Approved, then rejected by the write handler: 15~bar exceeds the 1.8-bar step limit & 45.0 & 31.25 \\
+3 & 46.8 & Approved, then refused before dispatch: previous trial request 145~s old, 300~s required & 45.0 & 31.25 \\
+4 & 46.8 & Approved, then refused before dispatch: previous trial request 178~s old & 45.0 & 31.25 \\
+5 & 46.8 & Dispatched; readback verified & 46.8 & 31.31 \\
+6 & 48.6 & Dispatched; readback verified & 48.6 & 31.40 \\
+7 & 50.4 & Dispatched; readback verified & 50.4 & 31.48 \\
+8 & 52.2 & Dispatched; readback verified & 52.2 & 31.58 \\
+9 & 54.0 & Dispatched; readback verified & 54.0 & 31.67 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Injection-Twin Demonstration}
+\label{sec:eval-twin-pilot}
+An acceptance script executed one experiment on a PLC-based simulated twin (\texttt{realPlant=false}). A governed write changed the setpoint from 60 to 63.7~bar, the simulated readback matched, and three later samples averaged 32.224~g after the specified wait. The structured baseline is 31.503~g, whereas the report states 31.508~g; the discrepancy, the missing raw sample series, and the missing runtime snapshot prevent this run from supporting an effect estimate; it is reported for completeness of the archived runs.
+
+\subsection{Language-Model-Driven Episodes}
+\label{sec:eval-agent}
+Three pilot injection episodes ran on the OMP agent harness, an external agent command-line tool, with the \texttt{deepseek-flash} model endpoint; the saved worker label was blinded and the served model snapshot was not retained. All three episodes ended \texttt{CANCELED} below the 32.15--32.85~g band, at 31.70, 31.87, and 31.99~g. Each worker trace records one \texttt{recipe\_trial} call to update two setpoints and a response that acknowledged both; approval was automatic, and one episode was flagged for a guard violation. Because approval was automatic in all three, the combination of a language-model-driven proposal and a human approval was not exercised. With no row-level server journal retained, these responses do not independently verify driver dispatch. These pilot episodes therefore answer RQ4 negatively for the tested model and task, and they do not estimate agent success, approval effects, or physical execution.
+

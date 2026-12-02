@@ -1,0 +1,6 @@
+t_wall_s,iso,phase,side,node,tag,from,to,ok,code,ack,readback,message
+10.004,2026-11-28T18:51:56.309Z,disturbance,plant-hmi,LCS08,LCS_SP_LineSpeed,300,320,True,,,,已生效
+35.237,2026-11-28T18:52:21.542Z,correction,agentworkshop,PLC02·熔体泵转速设定,,245,261,True,0,readback-verified,261,ok
+55.645,2026-11-28T18:52:41.950Z,band,agentworkshop,QCS07·ADC 控制带设定,,0.8,0.7,True,0,transport-ack,,ok
+117.43,2026-11-28T18:53:43.735Z,band,agentworkshop,QCS07·ADC 控制带设定,,0.7,0.6,True,0,transport-ack,,ok
+179.374,2026-11-28T18:54:45.679Z,band,agentworkshop,QCS07·ADC 控制带设定,,0.6,0.5,True,0,transport-ack,,ok

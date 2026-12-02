@@ -1,0 +1,67 @@
+{
+  "style": "Equipment strip with a recorded-operation sequence bar, step cards and interface legend",
+  "canvas_px": [
+    1000,
+    762.1
+  ],
+  "print_width_pt": 237.4,
+  "equipment_crop_px": [
+    10,
+    205,
+    1977,
+    535
+  ],
+  "equipment_native_px": [
+    1967,
+    330
+  ],
+  "printed_bitmap_ppi": 606.3,
+  "body_font_pt_at_print": 5.52,
+  "numbers": [
+    {
+      "text": "step 1 time",
+      "value": "13.1 s",
+      "source": "reconciliation.csv plant_t_s (HMI write)"
+    },
+    {
+      "text": "step 2 window",
+      "value": "37.1–42.1 s",
+      "source": "summary.json windows_s.disturbed"
+    },
+    {
+      "text": "step 3 time",
+      "value": "48.1 s",
+      "source": "reconciliation.csv plant_t_s (pump write)"
+    },
+    {
+      "text": "step 4 window",
+      "value": "72.6–77.6 s",
+      "source": "summary.json windows_s.recovered"
+    },
+    {
+      "text": "step 1 setpoint",
+      "value": "300 → 320 m/min",
+      "source": "writes.csv (plant-hmi)"
+    },
+    {
+      "text": "step 3 setpoint",
+      "value": "245 → 261 rpm",
+      "source": "writes.csv (recipe)"
+    },
+    {
+      "text": "step 3 readback",
+      "value": "Readback: 261 rpm",
+      "source": "writes.csv readback"
+    },
+    {
+      "text": "step 2 mean",
+      "value": "Mean 24.41 µm",
+      "source": "experiment.csv thickness_pv, 9 samples"
+    },
+    {
+      "text": "step 4 mean",
+      "value": "Mean 25.01 µm",
+      "source": "experiment.csv thickness_pv, 9 samples"
+    }
+  ]
+}

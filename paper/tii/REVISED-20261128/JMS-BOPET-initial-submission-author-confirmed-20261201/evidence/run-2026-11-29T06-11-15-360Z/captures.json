@@ -1,0 +1,4317 @@
+[
+ {
+  "name": "B-overview",
+  "phase": "baseline",
+  "file": "shots/B-overview.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:16.273Z",
+  "at": "2026-11-29T06:11:18.586Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 573.421875,
+    "height": 42,
+    "text": "线速 m/min 300.0 设定 300.0 平均膜厚 µm 25.00 目标 25.00 断面 2σ % 1.32 产量 kg/h 4,164 总功率 kW 3,167 活动报警 条 0",
+    "cjk": true
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 116.625,
+     "height": 42,
+     "text": "线速 m/min 300.0 设定 300.0",
+     "cjk": true
+    },
+    {
+     "x": 130.625,
+     "y": 46,
+     "width": 128.625,
+     "height": 42,
+     "text": "平均膜厚 µm 25.00 目标 25.00",
+     "cjk": true
+    },
+    {
+     "x": 259.25,
+     "y": 46,
+     "width": 79.484375,
+     "height": 42,
+     "text": "断面 2σ % 1.32",
+     "cjk": true
+    },
+    {
+     "x": 338.734375,
+     "y": 46,
+     "width": 77.5,
+     "height": 42,
+     "text": "产量 kg/h 4,164",
+     "cjk": true
+    },
+    {
+     "x": 416.234375,
+     "y": 46,
+     "width": 82.1875,
+     "height": 42,
+     "text": "总功率 kW 3,167",
+     "cjk": true
+    },
+    {
+     "x": 498.421875,
+     "y": 46,
+     "width": 89,
+     "height": 42,
+     "text": "活动报警 条 0",
+     "cjk": true
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 干燥上料 PLC01 料仓 A 料仓 B 56.8 % 加热器 干燥塔 170.0 °C 工艺风机 干燥塔温度 170.0 °C / 170.0 工艺风露点 -40.0 °C 干料含水率 28 ppm 工艺风量 1201 m³/h /",
+    "cjk": true
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 挤出铸片 PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 料斗 熔体泵 模头 铸片辊 机筒各区温度 °C Z1 265.2 / 265.0 Z2 275.2 / 275.0 Z3 282.1 / 282.0 Z4 286.1 /",
+    "cjk": true
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 4236.3999999978805,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 299.9379839681884,
+   "pumpSp": 245,
+   "pumpPv": 244.9027762289807,
+   "thickness": 25.000005221105553,
+   "sigma2": 1.3199999446851283,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 760.7464368516685,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "B-overview-en",
+  "phase": "baseline",
+  "file": "shots/B-overview-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:11:18.587Z",
+  "at": "2026-11-29T06:11:20.811Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 300.2 SP 300.0 Mean thickness µm 25.00 Target 25.00 Profile 2σ % 1.32 Output kg/h 4,164 Power kW 3,171 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 300.2 SP 300.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 25.00 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.32",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,164",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,171",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 0",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 56.7 % Heater Dryer 170.1 °C Process fan Dryer temp. 170.1 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 265.2 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 4281.399999998044,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 300.0712478631551,
+   "pumpSp": 245,
+   "pumpPv": 244.8472627350697,
+   "thickness": 24.99999925499728,
+   "sigma2": 1.319999987657585,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 761.5989683180102,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "B-s2",
+  "phase": "baseline",
+  "file": "shots/B-s2.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:20.812Z",
+  "at": "2026-11-29T06:11:22.711Z",
+  "url": "http://127.0.0.1:4760/#/segment/S2",
+  "dpr": 3,
+  "boxes": {
+   "eqWrap": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.9 / 265.0 Z2 275.1 / 275.0 Z3 282.0 / 28",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 331.515625,
+    "y": 196,
+    "width": 598,
+    "height": 505.65625,
+    "text": "Z1Z2Z3Z4Z5Z6Z7HopperMelt pumpDieCast roll",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 335.53900985354966,
+    "y": 286.3297535450562,
+    "width": 596.1718345517697,
+    "height": 387.54740274056144,
+    "text": "",
+    "cjk": false
+   },
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.9 / 265.0 Z2 275.1 / 275.0 Z3 282.0 / 28",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 766.671875,
+     "width": 72.234375,
+     "height": 36,
+     "text": "Melt pressure 177.5 bar",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 766.671875,
+     "width": 57.65625,
+     "height": 36,
+     "text": "Melt temp. 287.0 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 811.671875,
+     "width": 83.21875,
+     "height": 36,
+     "text": "Extruder output 4260 kg/h",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 811.671875,
+     "width": 70.640625,
+     "height": 36,
+     "text": "Screw speed 92 rpm / 92",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 856.671875,
+     "width": 95.109375,
+     "height": 36,
+     "text": "Melt-pump speed 245 rpm / 245",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 856.671875,
+     "width": 105.359375,
+     "height": 36,
+     "text": "Pump inlet pressure 118.1 bar / 118.0",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 901.671875,
+     "width": 98.796875,
+     "height": 36,
+     "text": "Die body temp. 285.3 °C / 285.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 901.671875,
+     "width": 117.640625,
+     "height": 36,
+     "text": "Cast roll surface temp. 28.0 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 946.671875,
+     "width": 78.046875,
+     "height": 36,
+     "text": "Cast roll speed 89.6 m/min",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 946.671875,
+     "width": 74.515625,
+     "height": 36,
+     "text": "Cast thickness 220.6 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 991.671875,
+     "width": 76.46875,
+     "height": 36,
+     "text": "Pinning power 3.5 kW / 3.5",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 991.671875,
+     "width": 101.265625,
+     "height": 36,
+     "text": "Barrel heating total 115 kW",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": {
+    "x": 27,
+    "y": 703.65625,
+    "width": 1207.03125,
+    "height": 57.015625,
+    "text": "Barrel zone temps °C Z1 264.9 / 265.0 Z2 275.1 / 275.0 Z3 282.0 / 282.0 Z4 285.9 / 286.0 Z5 288.1 / 288.0 Z6 289.3 / 289",
+    "cjk": false
+   },
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 438.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:31 Melt-pump speed SP 245.0 → 245.0 tcp unit 1 Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 348.359375,
+    "text": "Segment info Node PLC02 Extrusion & casting PLC Modbus TCP Online modbus-tcp://127.0.0.1:4763 (unit 1) · scan 100 ms · 4",
+    "cjk": false
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 4321.5999999981905,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 299.9728087237174,
+   "pumpSp": 245,
+   "pumpPv": 245.3386490798633,
+   "thickness": 25.000001913636297,
+   "sigma2": 1.319999996768191,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 761.4239487817559,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "B-s2-en",
+  "phase": "baseline",
+  "file": "shots/B-s2-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:11:22.712Z",
+  "at": "2026-11-29T06:11:24.805Z",
+  "url": "http://127.0.0.1:4760/#/segment/S2",
+  "dpr": 3,
+  "boxes": {
+   "eqWrap": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.9 / 265.0 Z2 275.1 / 275.0 Z3 282.0 / 28",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 331.515625,
+    "y": 196,
+    "width": 598,
+    "height": 505.65625,
+    "text": "Z1Z2Z3Z4Z5Z6Z7HopperMelt pumpDieCast roll",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 334.13139113615387,
+    "y": 286.3297535450562,
+    "width": 597.579446979191,
+    "height": 387.54740274056144,
+    "text": "",
+    "cjk": false
+   },
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.9 / 265.0 Z2 275.1 / 275.0 Z3 282.0 / 28",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 766.671875,
+     "width": 72.234375,
+     "height": 36,
+     "text": "Melt pressure 177.8 bar",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 766.671875,
+     "width": 57.65625,
+     "height": 36,
+     "text": "Melt temp. 286.7 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 811.671875,
+     "width": 83.21875,
+     "height": 36,
+     "text": "Extruder output 4263 kg/h",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 811.671875,
+     "width": 70.640625,
+     "height": 36,
+     "text": "Screw speed 92 rpm / 92",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 856.671875,
+     "width": 95.109375,
+     "height": 36,
+     "text": "Melt-pump speed 245 rpm / 245",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 856.671875,
+     "width": 105.359375,
+     "height": 36,
+     "text": "Pump inlet pressure 118.2 bar / 118.0",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 901.671875,
+     "width": 98.796875,
+     "height": 36,
+     "text": "Die body temp. 285.0 °C / 285.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 901.671875,
+     "width": 117.640625,
+     "height": 36,
+     "text": "Cast roll surface temp. 28.1 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 946.671875,
+     "width": 78.046875,
+     "height": 36,
+     "text": "Cast roll speed 89.7 m/min",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 946.671875,
+     "width": 74.515625,
+     "height": 36,
+     "text": "Cast thickness 220.6 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 991.671875,
+     "width": 76.46875,
+     "height": 36,
+     "text": "Pinning power 3.4 kW / 3.5",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 991.671875,
+     "width": 101.265625,
+     "height": 36,
+     "text": "Barrel heating total 115 kW",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": {
+    "x": 27,
+    "y": 703.65625,
+    "width": 1207.03125,
+    "height": 57.015625,
+    "text": "Barrel zone temps °C Z1 264.9 / 265.0 Z2 275.1 / 275.0 Z3 282.0 / 282.0 Z4 286.1 / 286.0 Z5 288.0 / 288.0 Z6 288.8 / 289",
+    "cjk": false
+   },
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 438.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:31 Melt-pump speed SP 245.0 → 245.0 tcp unit 1 Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 348.359375,
+    "text": "Segment info Node PLC02 Extrusion & casting PLC Modbus TCP Online modbus-tcp://127.0.0.1:4763 (unit 1) · scan 100 ms · 4",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 4362.69999999834,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 299.9057746434446,
+   "pumpSp": 245,
+   "pumpPv": 245.34065543464982,
+   "thickness": 25.000001630135827,
+   "sigma2": 1.3199999991787736,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 760.8053081565405,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "B-s5",
+  "phase": "baseline",
+  "file": "shots/B-s5.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:24.806Z",
+  "at": "2026-11-29T06:11:26.638Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "Operator side Drive side Gauge head 25.00 µm 2σ 1.31 % Mean thickness 25.00 µm / 25.01 Profile 2σ 1.31 % Profile min thi",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "Operator sideDrive sideGauge head25.00µm2σ1.31 %",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "Mean thickness 25.00 µm / 25.01",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 50.421875,
+     "height": 36,
+     "text": "Profile 2σ 1.31 %",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 108.90625,
+     "height": 36,
+     "text": "Profile min thickness 24.68 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 110.8125,
+     "height": 36,
+     "text": "Profile max thickness 25.50 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 169.25,
+     "height": 36,
+     "text": "ADC target thickness (readback) 25.01 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 126.828125,
+     "height": 36,
+     "text": "ADC target thickness SP 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 70.28125,
+     "height": 36,
+     "text": "ADC band SP 0.80 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 57.515625,
+     "height": 36,
+     "text": "ADC active 1",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "Corona power 12.1 kW / 12.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 102.59375,
+     "height": 36,
+     "text": "Surface tension est. 45 dyn/cm",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 83.03125,
+     "height": 36,
+     "text": "Electrode temp. 38.1 °C",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 300.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.625,
+     "height": 36,
+     "text": "Roll dia. 507 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Winder speed 301.1 m/min",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 86.984375,
+     "height": 36,
+     "text": "Winding tension 76.7 N / 88.0",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 83.46875,
+     "height": 36,
+     "text": "Dancer position 0.5 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 89.25,
+     "height": 36,
+     "text": "Contact pressure 1.59 bar / 1.60",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 300.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 55.21875,
+     "height": 36,
+     "text": "Rolls done 0 Roll",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 64.78125,
+     "height": 36,
+     "text": "Tension trim -0.4 %",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 73.25,
+     "height": 36,
+     "text": "Roll length SP 24000 m",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC band SP 0.7 → 0.8 mqtt:mqttjs_64ca2b5a Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC band SP 0.6 → 0.7 mqtt:mqttjs_6691a339 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC band SP 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 476.921875,
+    "text": "Segment info Node QCS07 Quality gateway MQTT Online mqtt://127.0.0.1:4761 · scan 500 ms · 16 tags / 0 loops PLC05 Haul-o",
+    "cjk": false
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 4400.099999998476,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 300.0203827910784,
+   "pumpSp": 245,
+   "pumpPv": 245.1120574779761,
+   "thickness": 25.00000146671352,
+   "sigma2": 1.3199999997639298,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 760.4481510842038,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "B-s5-en",
+  "phase": "baseline",
+  "file": "shots/B-s5-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:11:26.638Z",
+  "at": "2026-11-29T06:11:28.691Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "Operator side Drive side Gauge head 24.98 µm 2σ 1.37 % Mean thickness 24.98 µm / 24.99 Profile 2σ 1.37 % Profile min thi",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "Operator sideDrive sideGauge head24.98µm2σ1.37 %",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "Mean thickness 24.98 µm / 24.99",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 50.421875,
+     "height": 36,
+     "text": "Profile 2σ 1.37 %",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 108.90625,
+     "height": 36,
+     "text": "Profile min thickness 24.67 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 110.8125,
+     "height": 36,
+     "text": "Profile max thickness 25.56 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 169.25,
+     "height": 36,
+     "text": "ADC target thickness (readback) 24.99 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 126.828125,
+     "height": 36,
+     "text": "ADC target thickness SP 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 70.28125,
+     "height": 36,
+     "text": "ADC band SP 0.80 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 57.515625,
+     "height": 36,
+     "text": "ADC active 1",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "Corona power 12.1 kW / 12.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 102.59375,
+     "height": 36,
+     "text": "Surface tension est. 45 dyn/cm",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 83.03125,
+     "height": 36,
+     "text": "Electrode temp. 38.2 °C",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 300.8 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.921875,
+     "height": 36,
+     "text": "Roll dia. 513 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Winder speed 300.5 m/min",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 86.984375,
+     "height": 36,
+     "text": "Winding tension 76.4 N / 88.0",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 83.46875,
+     "height": 36,
+     "text": "Dancer position -0.1 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 89.25,
+     "height": 36,
+     "text": "Contact pressure 1.59 bar / 1.60",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 300.8 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 55.21875,
+     "height": 36,
+     "text": "Rolls done 0 Roll",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 64.78125,
+     "height": 36,
+     "text": "Tension trim 0.0 %",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 73.25,
+     "height": 36,
+     "text": "Roll length SP 24000 m",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC band SP 0.7 → 0.8 mqtt:mqttjs_64ca2b5a Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC band SP 0.6 → 0.7 mqtt:mqttjs_6691a339 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC band SP 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 476.921875,
+    "text": "Segment info Node QCS07 Quality gateway MQTT Online mqtt://127.0.0.1:4761 · scan 500 ms · 16 tags / 0 loops PLC05 Haul-o",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 4440.199999998622,
+   "lineSpeedSp": 300,
+   "lineSpeedPv": 299.9112530881018,
+   "pumpSp": 245,
+   "pumpPv": 244.76119689206982,
+   "thickness": 25.000007100507343,
+   "sigma2": 1.3199999999379803,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 760.6556733707006,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "D-s2",
+  "phase": "disturbance",
+  "file": "shots/D-s2.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:45.718Z",
+  "at": "2026-11-29T06:11:47.525Z",
+  "url": "http://127.0.0.1:4760/#/segment/S2",
+  "dpr": 3,
+  "boxes": {
+   "eqWrap": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.7 / 265.0 Z2 275.0 / 275.0 Z3 281.8 / 28",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 331.515625,
+    "y": 196,
+    "width": 598,
+    "height": 505.65625,
+    "text": "Z1Z2Z3Z4Z5Z6Z7HopperMelt pumpDieCast roll",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 330.14172661578203,
+    "y": 286.3297535450562,
+    "width": 601.569135873214,
+    "height": 387.54740274056144,
+    "text": "",
+    "cjk": false
+   },
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.7 / 265.0 Z2 275.0 / 275.0 Z3 281.8 / 28",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 766.671875,
+     "width": 72.234375,
+     "height": 36,
+     "text": "Melt pressure 176.9 bar",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 766.671875,
+     "width": 57.65625,
+     "height": 36,
+     "text": "Melt temp. 286.4 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 811.671875,
+     "width": 83.21875,
+     "height": 36,
+     "text": "Extruder output 4262 kg/h",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 811.671875,
+     "width": 70.640625,
+     "height": 36,
+     "text": "Screw speed 92 rpm / 92",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 856.671875,
+     "width": 95.109375,
+     "height": 36,
+     "text": "Melt-pump speed 245 rpm / 245",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 856.671875,
+     "width": 105.359375,
+     "height": 36,
+     "text": "Pump inlet pressure 118.0 bar / 118.0",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 901.671875,
+     "width": 98.796875,
+     "height": 36,
+     "text": "Die body temp. 285.0 °C / 285.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 901.671875,
+     "width": 117.640625,
+     "height": 36,
+     "text": "Cast roll surface temp. 27.7 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 946.671875,
+     "width": 78.046875,
+     "height": 36,
+     "text": "Cast roll speed 95.7 m/min",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 946.671875,
+     "width": 74.515625,
+     "height": 36,
+     "text": "Cast thickness 206.9 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 991.671875,
+     "width": 76.46875,
+     "height": 36,
+     "text": "Pinning power 3.4 kW / 3.5",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 991.671875,
+     "width": 101.265625,
+     "height": 36,
+     "text": "Barrel heating total 117 kW",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": {
+    "x": 27,
+    "y": 703.65625,
+    "width": 1207.03125,
+    "height": 57.015625,
+    "text": "Barrel zone temps °C Z1 264.7 / 265.0 Z2 275.0 / 275.0 Z3 281.8 / 282.0 Z4 285.7 / 286.0 Z5 287.9 / 288.0 Z6 289.1 / 289",
+    "cjk": false
+   },
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 438.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:31 Melt-pump speed SP 245.0 → 245.0 tcp unit 1 Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 348.359375,
+    "text": "Segment info Node PLC02 Extrusion & casting PLC Modbus TCP Online modbus-tcp://127.0.0.1:4763 (unit 1) · scan 100 ms · 4",
+    "cjk": false
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 4811.099999999971,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.07163796724234,
+   "pumpSp": 245,
+   "pumpPv": 245.0059907150329,
+   "thickness": 24.40878891089487,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 765.3212089941678,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.389750645188684,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "D-s2-en",
+  "phase": "disturbance",
+  "file": "shots/D-s2-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:11:47.526Z",
+  "at": "2026-11-29T06:11:49.562Z",
+  "url": "http://127.0.0.1:4760/#/segment/S2",
+  "dpr": 3,
+  "boxes": {
+   "eqWrap": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 265.1 / 265.0 Z2 274.7 / 275.0 Z3 281.8 / 28",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 331.515625,
+    "y": 196,
+    "width": 598,
+    "height": 505.65625,
+    "text": "Z1Z2Z3Z4Z5Z6Z7HopperMelt pumpDieCast roll",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 334.57069501122055,
+    "y": 286.3297535450562,
+    "width": 597.1401887064394,
+    "height": 387.54740274056144,
+    "text": "",
+    "cjk": false
+   },
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 265.1 / 265.0 Z2 274.7 / 275.0 Z3 281.8 / 28",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 766.671875,
+     "width": 72.234375,
+     "height": 36,
+     "text": "Melt pressure 177.1 bar",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 766.671875,
+     "width": 57.65625,
+     "height": 36,
+     "text": "Melt temp. 286.4 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 811.671875,
+     "width": 83.21875,
+     "height": 36,
+     "text": "Extruder output 4260 kg/h",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 811.671875,
+     "width": 70.640625,
+     "height": 36,
+     "text": "Screw speed 92 rpm / 92",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 856.671875,
+     "width": 95.109375,
+     "height": 36,
+     "text": "Melt-pump speed 245 rpm / 245",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 856.671875,
+     "width": 105.359375,
+     "height": 36,
+     "text": "Pump inlet pressure 118.1 bar / 118.0",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 901.671875,
+     "width": 98.796875,
+     "height": 36,
+     "text": "Die body temp. 284.9 °C / 285.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 901.671875,
+     "width": 117.640625,
+     "height": 36,
+     "text": "Cast roll surface temp. 27.6 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 946.671875,
+     "width": 78.046875,
+     "height": 36,
+     "text": "Cast roll speed 95.7 m/min",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 946.671875,
+     "width": 74.515625,
+     "height": 36,
+     "text": "Cast thickness 206.8 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 991.671875,
+     "width": 76.46875,
+     "height": 36,
+     "text": "Pinning power 3.6 kW / 3.5",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 991.671875,
+     "width": 101.265625,
+     "height": 36,
+     "text": "Barrel heating total 117 kW",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": {
+    "x": 27,
+    "y": 703.65625,
+    "width": 1207.03125,
+    "height": 57.015625,
+    "text": "Barrel zone temps °C Z1 265.1 / 265.0 Z2 274.7 / 275.0 Z3 281.8 / 282.0 Z4 285.9 / 286.0 Z5 288.0 / 288.0 Z6 289.1 / 289",
+    "cjk": false
+   },
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 438.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:31 Melt-pump speed SP 245.0 → 245.0 tcp unit 1 Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 348.359375,
+    "text": "Segment info Node PLC02 Extrusion & casting PLC Modbus TCP Online modbus-tcp://127.0.0.1:4763 (unit 1) · scan 100 ms · 4",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [
+   [
+    "Active alarms (最多显示 8 条)— Time · 级别 · Tag与文字; 点击进入AlarmRecords",
+    1
+   ],
+   [
+    "警告",
+    1
+   ],
+   [
+    "Mean thickness低于 24.4 µm",
+    1
+   ]
+  ],
+  "plant": {
+   "simS": 4850.900000000116,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.1485787007567,
+   "pumpSp": 245,
+   "pumpPv": 244.80558352434613,
+   "thickness": 24.40879231958805,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 765.2242319475673,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.419028022605943,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "D-s5",
+  "phase": "disturbance",
+  "file": "shots/D-s5.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:49.563Z",
+  "at": "2026-11-29T06:11:51.373Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "Operator side Drive side Gauge head 24.43 µm 2σ 1.34 % Mean thickness 24.43 µm / 25.00 Profile 2σ 1.34 % Profile min thi",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "Operator sideDrive sideGauge head24.43µm2σ1.34 %",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "Mean thickness 24.43 µm / 25.00",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 50.421875,
+     "height": 36,
+     "text": "Profile 2σ 1.34 %",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 108.90625,
+     "height": 36,
+     "text": "Profile min thickness 24.05 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 110.8125,
+     "height": 36,
+     "text": "Profile max thickness 24.91 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 169.25,
+     "height": 36,
+     "text": "ADC target thickness (readback) 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 126.828125,
+     "height": 36,
+     "text": "ADC target thickness SP 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 70.28125,
+     "height": 36,
+     "text": "ADC band SP 0.80 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 57.515625,
+     "height": 36,
+     "text": "ADC active 1",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "Corona power 11.9 kW / 12.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 102.59375,
+     "height": 36,
+     "text": "Surface tension est. 45 dyn/cm",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 83.03125,
+     "height": 36,
+     "text": "Electrode temp. 38.1 °C",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.625,
+     "height": 36,
+     "text": "Roll dia. 576 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Winder speed 321.0 m/min",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 86.984375,
+     "height": 36,
+     "text": "Winding tension 74.3 N / 88.0",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 83.46875,
+     "height": 36,
+     "text": "Dancer position -0.9 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 89.25,
+     "height": 36,
+     "text": "Contact pressure 1.60 bar / 1.60",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 55.21875,
+     "height": 36,
+     "text": "Rolls done 0 Roll",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 64.78125,
+     "height": 36,
+     "text": "Tension trim 0.0 %",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 73.25,
+     "height": 36,
+     "text": "Roll length SP 24000 m",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC band SP 0.7 → 0.8 mqtt:mqttjs_64ca2b5a Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC band SP 0.6 → 0.7 mqtt:mqttjs_6691a339 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC band SP 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 476.921875,
+    "text": "Segment info Node QCS07 Quality gateway MQTT Online mqtt://127.0.0.1:4761 · scan 500 ms · 16 tags / 0 loops PLC05 Haul-o",
+    "cjk": false
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 4886.800000000247,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 319.97579439467387,
+   "pumpSp": 245,
+   "pumpPv": 245.19988018510105,
+   "thickness": 24.408790108727796,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 764.8838309235108,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.399620946762106,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "D-s5-en",
+  "phase": "disturbance",
+  "file": "shots/D-s5-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:11:51.374Z",
+  "at": "2026-11-29T06:11:53.448Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "Operator side Drive side Gauge head 24.41 µm 2σ 1.33 % Mean thickness 24.41 µm / 24.99 Profile 2σ 1.33 % Profile min thi",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "Operator sideDrive sideGauge head24.41µm2σ1.33 %",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "Mean thickness 24.41 µm / 24.99",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 50.421875,
+     "height": 36,
+     "text": "Profile 2σ 1.33 %",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 108.90625,
+     "height": 36,
+     "text": "Profile min thickness 24.03 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 110.8125,
+     "height": 36,
+     "text": "Profile max thickness 24.90 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 169.25,
+     "height": 36,
+     "text": "ADC target thickness (readback) 24.99 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 126.828125,
+     "height": 36,
+     "text": "ADC target thickness SP 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 70.28125,
+     "height": 36,
+     "text": "ADC band SP 0.80 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 57.515625,
+     "height": 36,
+     "text": "ADC active 1",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "Corona power 11.9 kW / 12.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 102.59375,
+     "height": 36,
+     "text": "Surface tension est. 45 dyn/cm",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 83.03125,
+     "height": 36,
+     "text": "Electrode temp. 38.4 °C",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.921875,
+     "height": 36,
+     "text": "Roll dia. 581 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Winder speed 321.2 m/min",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 86.984375,
+     "height": 36,
+     "text": "Winding tension 73.3 N / 88.0",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 83.46875,
+     "height": 36,
+     "text": "Dancer position 0.1 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 89.25,
+     "height": 36,
+     "text": "Contact pressure 1.61 bar / 1.60",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 55.21875,
+     "height": 36,
+     "text": "Rolls done 0 Roll",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 64.78125,
+     "height": 36,
+     "text": "Tension trim 0.0 %",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 73.25,
+     "height": 36,
+     "text": "Roll length SP 24000 m",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 472.125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC band SP 0.7 → 0.8 mqtt:mqttjs_64ca2b5a Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 523.90625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC band SP 0.6 → 0.7 mqtt:mqttjs_6691a339 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 575.6875,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC band SP 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 485.46875,
+    "text": "Segment info Node QCS07 Quality gateway MQTT Online mqtt://127.0.0.1:4761 · scan 500 ms · 16 tags / 0 loops PLC05 Haul-o",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [
+   [
+    "警告",
+    2
+   ],
+   [
+    "Mean thickness低于 24.4 µm",
+    2
+   ],
+   [
+    "Active alarms (最多显示 8 条)— Time · 级别 · Tag与文字; 点击进入AlarmRecords",
+    1
+   ]
+  ],
+  "plant": {
+   "simS": 4927.200000000394,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 319.9990349015515,
+   "pumpSp": 245,
+   "pumpPv": 244.91214588146886,
+   "thickness": 24.408796413153983,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 764.8870462567096,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.388115063716445,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "D-overview",
+  "phase": "disturbance",
+  "file": "shots/D-overview.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:53.448Z",
+  "at": "2026-11-29T06:11:55.462Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 320.1 SP 320.0 Mean thickness µm 24.41 Target 25.00 Profile 2σ % 1.32 Output kg/h 4,164 Power kW 3,186 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 320.1 SP 320.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 24.41 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.32",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,164",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,186",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 1",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 54.2 % Heater Dryer 170.2 °C Process fan Dryer temp. 170.2 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.8 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 4963.500000000526,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 319.94214828091503,
+   "pumpSp": 245,
+   "pumpPv": 244.80518471977803,
+   "thickness": 24.40879328247674,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 765.53191905854,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.395876828161185,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "D-overview-en",
+  "phase": "disturbance",
+  "file": "shots/D-overview-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:11:55.462Z",
+  "at": "2026-11-29T06:11:57.668Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 320.0 SP 320.0 Mean thickness µm 24.41 Target 25.00 Profile 2σ % 1.32 Output kg/h 4,164 Power kW 3,189 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 320.0 SP 320.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 24.41 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.32",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,164",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,189",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 0",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 54.1 % Heater Dryer 170.0 °C Process fan Dryer temp. 170.0 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.7 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": [
+   [
+    "Active alarms (最多显示 8 条)— Time · 级别 · Tag与文字; 点击进入AlarmRecords",
+    1
+   ],
+   [
+    "警告",
+    1
+   ],
+   [
+    "Mean thickness低于 24.4 µm",
+    1
+   ]
+  ],
+  "plant": {
+   "simS": 5006.500000000682,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0430629527832,
+   "pumpSp": 245,
+   "pumpPv": 245.04801230350722,
+   "thickness": 24.408795242031886,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 765.920746078969,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.398323932098798,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "C1-aw-approval-pending",
+  "phase": "correction",
+  "file": "shots/C1-aw-approval-pending.png",
+  "en": false,
+  "atStart": "2026-11-29T06:11:58.738Z",
+  "at": "2026-11-29T06:12:03.688Z",
+  "url": "http://127.0.0.1:3991/dcw/ln-f6cbf6fc",
+  "dpr": 3,
+  "boxes": {
+   "card": {
+    "x": 256,
+    "y": 367.71875,
+    "width": 1636,
+    "height": 261,
+    "text": "配方整包方案审批 1 选择一套方案批准后整包原子下发;拒绝=Agent 按原值继续;超时=默认不同意 rc-6d439338 1 套候选方案 · 共 1 项参数调整 方案 1 RG-提产纠正(061115) 1 线速 300→320 m/m",
+    "cjk": true
+   },
+   "head": {
+    "x": 256,
+    "y": 285.21875,
+    "width": 1636,
+    "height": 69.5,
+    "text": "产线运行中 25 µm 通用包装膜 · BOPET-1 25 µm 基准配方 · 批次 rr-bf2259cb · 开跑 00:44:49 · 已打标 2062895 样本 ■ 停止数采",
+    "cjk": true
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 5113.8000000010725,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0693229167264,
+   "pumpSp": 245,
+   "pumpPv": 245.26712832968644,
+   "thickness": 24.40879410338535,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4163.630734883721,
+   "specific": 765.1828570555604,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.lo",
+     "text": "平均膜厚低于 24.4 µm",
+     "severity": "WARN",
+     "value": 24.381204523999237,
+     "limit": 24.4
+    }
+   ]
+  }
+ },
+ {
+  "name": "P-s2",
+  "phase": "recovery",
+  "file": "shots/P-s2.png",
+  "en": false,
+  "atStart": "2026-11-29T06:12:03.750Z",
+  "at": "2026-11-29T06:12:05.799Z",
+  "url": "http://127.0.0.1:4760/#/segment/S2",
+  "dpr": 3,
+  "boxes": {
+   "eqWrap": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 料斗 熔体泵 模头 铸片辊 机筒各区温度 °C Z1 264.9 / 265.0 Z2 275.0 / 275.0 Z3 282.2 / 282.0 Z4 286.5 / 286.0 Z5 288.",
+    "cjk": true
+   },
+   "eqSvg": {
+    "x": 331.515625,
+    "y": 196,
+    "width": 598,
+    "height": 505.65625,
+    "text": "Z1Z2Z3Z4Z5Z6Z7料斗熔体泵模头铸片辊",
+    "cjk": true
+   },
+   "eqTight": {
+    "x": 334.40064764719295,
+    "y": 286.3297535450562,
+    "width": 597.3102025239364,
+    "height": 387.54740274056144,
+    "text": "",
+    "cjk": false
+   },
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 料斗 熔体泵 模头 铸片辊 机筒各区温度 °C Z1 264.9 / 265.0 Z2 275.0 / 275.0 Z3 282.2 / 282.0 Z4 286.5 / 286.0 Z5 288.",
+    "cjk": true
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 766.671875,
+     "width": 61.4375,
+     "height": 36,
+     "text": "熔体压力 179.2 bar",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 766.671875,
+     "width": 56.34375,
+     "height": 36,
+     "text": "熔体温度 286.8 °C",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 811.671875,
+     "width": 64.84375,
+     "height": 36,
+     "text": "挤出产量 4538 kg/h",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 811.671875,
+     "width": 70.640625,
+     "height": 36,
+     "text": "螺杆转速 99 rpm / 92",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 856.671875,
+     "width": 86.1875,
+     "height": 36,
+     "text": "熔体泵转速 261 rpm / 261",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 856.671875,
+     "width": 104.1875,
+     "height": 36,
+     "text": "熔体泵入口压力 116.3 bar / 118.0",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 901.671875,
+     "width": 98.796875,
+     "height": 36,
+     "text": "模头体温度 285.0 °C / 285.0",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 901.671875,
+     "width": 84,
+     "height": 36,
+     "text": "铸片辊表面温度 28.1 °C",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 946.671875,
+     "width": 70.0625,
+     "height": 36,
+     "text": "铸片辊线速 95.7 m/min",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 946.671875,
+     "width": 61.65625,
+     "height": 36,
+     "text": "铸片厚度 220.3 µm",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 991.671875,
+     "width": 72.9375,
+     "height": 36,
+     "text": "静电吸附功率 3.4 kW / 3.5",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 991.671875,
+     "width": 84,
+     "height": 36,
+     "text": "机筒加热总功率 118 kW",
+     "cjk": true
+    }
+   ],
+   "zoneStrip": {
+    "x": 27,
+    "y": 703.65625,
+    "width": 1207.03125,
+    "height": 57.015625,
+    "text": "机筒各区温度 °C Z1 264.9 / 265.0 Z2 275.0 / 275.0 Z3 282.2 / 282.0 Z4 286.5 / 286.0 Z5 288.1 / 288.0 Z6 289.2 / 289.0 Z7 289.6",
+    "cjk": true
+   },
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 412.1875,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:33:19 熔体泵转速设定 245.0 → 261.0 tcp unit 1 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 463.96875,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:31 熔体泵转速设定 245.0 → 245.0 tcp unit 1 已接受",
+     "cjk": true
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 373.75,
+    "text": "工段信息 节点 PLC02 挤出铸片控制 PLC Modbus TCP 在线 modbus-tcp://127.0.0.1:4763（从站 1） · 扫描 100 ms · 48 点 / 9 回路 主要设备 Φ200/33L 挤出机（机筒 ",
+    "cjk": true
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 5168.900000001273,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0179627937194,
+   "pumpSp": 261,
+   "pumpPv": 260.88187287389394,
+   "thickness": 25.58858971907527,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313252786,
+   "specific": 730.8995880941354,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "P-s2-en",
+  "phase": "recovery",
+  "file": "shots/P-s2-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:12:05.799Z",
+  "at": "2026-11-29T06:12:07.856Z",
+  "url": "http://127.0.0.1:4760/#/segment/S2",
+  "dpr": 3,
+  "boxes": {
+   "eqWrap": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.8 / 265.0 Z2 275.2 / 275.0 Z3 282.7 / 28",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 331.515625,
+    "y": 196,
+    "width": 598,
+    "height": 505.65625,
+    "text": "Z1Z2Z3Z4Z5Z6Z7HopperMelt pumpDieCast roll",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 335.53900985354966,
+    "y": 286.3297535450562,
+    "width": 596.1718345517697,
+    "height": 387.54740274056144,
+    "text": "",
+    "cjk": false
+   },
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 1207.03125,
+    "height": 835.671875,
+    "text": "Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.8 / 265.0 Z2 275.2 / 275.0 Z3 282.7 / 28",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 766.671875,
+     "width": 72.234375,
+     "height": 36,
+     "text": "Melt pressure 181.1 bar",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 766.671875,
+     "width": 57.65625,
+     "height": 36,
+     "text": "Melt temp. 287.4 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 811.671875,
+     "width": 83.21875,
+     "height": 36,
+     "text": "Extruder output 4532 kg/h",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 811.671875,
+     "width": 70.640625,
+     "height": 36,
+     "text": "Screw speed 98 rpm / 92",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 856.671875,
+     "width": 95.109375,
+     "height": 36,
+     "text": "Melt-pump speed 261 rpm / 261",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 856.671875,
+     "width": 105.359375,
+     "height": 36,
+     "text": "Pump inlet pressure 118.3 bar / 118.0",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 901.671875,
+     "width": 98.796875,
+     "height": 36,
+     "text": "Die body temp. 284.9 °C / 285.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 901.671875,
+     "width": 117.640625,
+     "height": 36,
+     "text": "Cast roll surface temp. 28.5 °C",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 946.671875,
+     "width": 78.046875,
+     "height": 36,
+     "text": "Cast roll speed 95.8 m/min",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 946.671875,
+     "width": 74.515625,
+     "height": 36,
+     "text": "Cast thickness 220.4 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 991.671875,
+     "width": 76.46875,
+     "height": 36,
+     "text": "Pinning power 3.6 kW / 3.5",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 991.671875,
+     "width": 101.265625,
+     "height": 36,
+     "text": "Barrel heating total 110 kW",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": {
+    "x": 27,
+    "y": 703.65625,
+    "width": 1207.03125,
+    "height": 57.015625,
+    "text": "Barrel zone temps °C Z1 264.8 / 265.0 Z2 275.2 / 275.0 Z3 282.7 / 282.0 Z4 286.8 / 286.0 Z5 288.4 / 288.0 Z6 289.3 / 289",
+    "cjk": false
+   },
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 438.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:33:19 Melt-pump speed SP 245.0 → 261.0 tcp unit 1 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 490.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:31 Melt-pump speed SP 245.0 → 245.0 tcp unit 1 Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 400.140625,
+    "text": "Segment info Node PLC02 Extrusion & casting PLC Modbus TCP Online modbus-tcp://127.0.0.1:4763 (unit 1) · scan 100 ms · 4",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [
+   [
+    "Active alarms (最多显示 8 条)— Time · 级别 · Tag与文字; 点击进入AlarmRecords",
+    1
+   ],
+   [
+    "警告",
+    1
+   ],
+   [
+    "Mean thickness高于 25.6 µm",
+    1
+   ]
+  ],
+  "plant": {
+   "simS": 5210.600000001425,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 319.9750752670206,
+   "pumpSp": 261,
+   "pumpPv": 260.70770832022606,
+   "thickness": 25.6939767604629,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 730.0062786013266,
+   "activeAlarms": 1,
+   "alarms": [
+    {
+     "id": "QCS07.QCS_PV_MeanThickness.hi",
+     "text": "平均膜厚高于 25.6 µm",
+     "severity": "WARN",
+     "value": 25.687480905799816,
+     "limit": 25.6
+    }
+   ]
+  }
+ },
+ {
+  "name": "C2-aw-pump-card",
+  "phase": "recovery",
+  "file": "shots/C2-aw-pump-card.png",
+  "en": false,
+  "atStart": "2026-11-29T06:12:07.856Z",
+  "at": "2026-11-29T06:12:11.586Z",
+  "url": "http://127.0.0.1:3991/dcw/ln-f6cbf6fc",
+  "dpr": 3,
+  "boxes": {
+   "pumpCard": {
+    "x": 811,
+    "y": 426.875,
+    "width": 526,
+    "height": 225.71875,
+    "text": "控制中 PLC02·熔体泵转速设定 BOPET·转速设定器 当前设定 261 rpm 14:12:03 PLC 读数 261 rpm 读取 14:12:05 探索步长 保存 当前 Δ≤20 rpm 设定下发 下发 工艺量程 0 ~ 400 ",
+    "cjk": true
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 5265.200000001623,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 319.9768278422137,
+   "pumpSp": 261,
+   "pumpPv": 261.33869328900204,
+   "thickness": 25.38567954403593,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 732.8645535885308,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "C3-aw-operations",
+  "phase": "recovery",
+  "file": "shots/C3-aw-operations.png",
+  "en": false,
+  "atStart": "2026-11-29T06:12:11.586Z",
+  "at": "2026-11-29T06:12:14.513Z",
+  "url": "http://127.0.0.1:3991/operations",
+  "dpr": 3,
+  "boxes": {},
+  "cjkLeft": null,
+  "plant": {
+   "simS": 5325.000000001841,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.05243277995265,
+   "pumpSp": 261,
+   "pumpPv": 260.6841246267767,
+   "thickness": 25.20241636876203,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 733.0552416364778,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "P-s5",
+  "phase": "recovery",
+  "file": "shots/P-s5.png",
+  "en": false,
+  "atStart": "2026-11-29T06:12:24.763Z",
+  "at": "2026-11-29T06:12:26.824Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "操作侧 传动侧 测量头 24.99 µm 2σ 1.25 % 平均膜厚 24.99 µm / 24.97 断面 2σ 1.25 % 断面最小膜厚 24.76 µm 断面最大膜厚 25.57 µm ADC 目标膜厚（回读） 24.97 µm ",
+    "cjk": true
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "操作侧传动侧测量头24.99µm2σ1.25 %",
+    "cjk": true
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "平均膜厚 24.99 µm / 24.97",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 45.140625,
+     "height": 36,
+     "text": "断面 2σ 1.25 %",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 72,
+     "height": 36,
+     "text": "断面最小膜厚 24.76 µm",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 72,
+     "height": 36,
+     "text": "断面最大膜厚 25.57 µm",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 122.875,
+     "height": 36,
+     "text": "ADC 目标膜厚（回读） 24.97 µm",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 98.875,
+     "height": 36,
+     "text": "ADC 目标膜厚设定 25.00 µm",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 86.875,
+     "height": 36,
+     "text": "ADC 控制带设定 0.80 µm",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 50.875,
+     "height": 36,
+     "text": "ADC 投用 1",
+     "cjk": true
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "电晕功率 12.4 kW / 12.0",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 72,
+     "height": 36,
+     "text": "表面张力估计 45 dyn/cm",
+     "cjk": true
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 72,
+     "height": 36,
+     "text": "电晕电极温度 38.2 °C",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "牵引线速 320.9 m/min",
+     "cjk": true
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.625,
+     "height": 36,
+     "text": "卷径 675 mm",
+     "cjk": true
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "收卷线速 320.9 m/min",
+     "cjk": true
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 79.984375,
+     "height": 36,
+     "text": "收卷张力 70.5 N / 88.0",
+     "cjk": true
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 53.53125,
+     "height": 36,
+     "text": "舞辊位置 -0.6 mm",
+     "cjk": true
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 88.640625,
+     "height": 36,
+     "text": "接触压力 1.60 bar / 1.60",
+     "cjk": true
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "牵引线速 320.9 m/min",
+     "cjk": true
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 48,
+     "height": 36,
+     "text": "完成卷数 0 卷",
+     "cjk": true
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 72,
+     "height": 36,
+     "text": "张力修正输出 -0.1 %",
+     "cjk": true
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 72,
+     "height": 36,
+     "text": "单卷长度设定 24000 m",
+     "cjk": true
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC 控制带设定 0.7 → 0.8 mqtt:mqttjs_64ca2b5a 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC 控制带设定 0.6 → 0.7 mqtt:mqttjs_6691a339 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC 控制带设定 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e 已接受",
+     "cjk": true
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 476.921875,
+    "text": "工段信息 节点 QCS07 质量系统网关 MQTT 在线 mqtt://127.0.0.1:4761 · 扫描 500 ms · 16 点 / 0 回路 PLC05 牵引收卷控制 PLC Modbus TCP 在线 modbus-tcp:/",
+    "cjk": true
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 5582.000000002776,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0651245448905,
+   "pumpSp": 261,
+   "pumpPv": 260.9971857021723,
+   "thickness": 25.0126002293455,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 734.7736342222831,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "P-s5-en",
+  "phase": "recovery",
+  "file": "shots/P-s5-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:12:26.824Z",
+  "at": "2026-11-29T06:12:28.876Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "Operator side Drive side Gauge head 24.98 µm 2σ 1.38 % Mean thickness 24.98 µm / 25.01 Profile 2σ 1.38 % Profile min thi",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "Operator sideDrive sideGauge head24.98µm2σ1.38 %",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "Mean thickness 24.98 µm / 25.01",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 50.421875,
+     "height": 36,
+     "text": "Profile 2σ 1.38 %",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 108.90625,
+     "height": 36,
+     "text": "Profile min thickness 24.72 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 110.8125,
+     "height": 36,
+     "text": "Profile max thickness 25.67 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 169.25,
+     "height": 36,
+     "text": "ADC target thickness (readback) 25.01 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 126.828125,
+     "height": 36,
+     "text": "ADC target thickness SP 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 70.28125,
+     "height": 36,
+     "text": "ADC band SP 0.80 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 57.515625,
+     "height": 36,
+     "text": "ADC active 1",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "Corona power 12.0 kW / 12.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 102.59375,
+     "height": 36,
+     "text": "Surface tension est. 45 dyn/cm",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 83.03125,
+     "height": 36,
+     "text": "Electrode temp. 38.0 °C",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.921875,
+     "height": 36,
+     "text": "Roll dia. 681 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Winder speed 321.0 m/min",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 86.984375,
+     "height": 36,
+     "text": "Winding tension 70.4 N / 88.0",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 83.46875,
+     "height": 36,
+     "text": "Dancer position -0.4 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 89.25,
+     "height": 36,
+     "text": "Contact pressure 1.61 bar / 1.60",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 55.21875,
+     "height": 36,
+     "text": "Rolls done 0 Roll",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 64.78125,
+     "height": 36,
+     "text": "Tension trim 0.0 %",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 73.25,
+     "height": 36,
+     "text": "Roll length SP 24000 m",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC band SP 0.7 → 0.8 mqtt:mqttjs_64ca2b5a Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC band SP 0.6 → 0.7 mqtt:mqttjs_6691a339 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC band SP 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 476.921875,
+    "text": "Segment info Node QCS07 Quality gateway MQTT Online mqtt://127.0.0.1:4761 · scan 500 ms · 16 tags / 0 loops PLC05 Haul-o",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 5623.200000002926,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0154087490714,
+   "pumpSp": 261,
+   "pumpPv": 261.17862426838116,
+   "thickness": 25.008025314636107,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 734.684845283179,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "P-overview",
+  "phase": "recovery",
+  "file": "shots/P-overview.png",
+  "en": false,
+  "atStart": "2026-11-29T06:12:28.877Z",
+  "at": "2026-11-29T06:12:30.971Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 319.9 SP 320.0 Mean thickness µm 25.01 Target 25.00 Profile 2σ % 1.32 Output kg/h 4,436 Power kW 3,258 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 319.9 SP 320.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 25.01 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.32",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,436",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,258",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 0",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 51.7 % Heater Dryer 170.0 °C Process fan Dryer temp. 170.0 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 265.0 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 5659.500000003058,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.06807963596304,
+   "pumpSp": 261,
+   "pumpPv": 261.1022742422705,
+   "thickness": 25.005403093090656,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 733.9679744867191,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "P-overview-en",
+  "phase": "recovery",
+  "file": "shots/P-overview-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:12:30.971Z",
+  "at": "2026-11-29T06:12:33.206Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 320.1 SP 320.0 Mean thickness µm 25.00 Target 25.00 Profile 2σ % 1.32 Output kg/h 4,436 Power kW 3,262 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 320.1 SP 320.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 25.00 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.32",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,436",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,262",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 0",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 51.4 % Heater Dryer 170.0 °C Process fan Dryer temp. 170.0 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.9 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 5705.000000003223,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.02112126493967,
+   "pumpSp": 261,
+   "pumpPv": 260.9119489671746,
+   "thickness": 25.003320857416615,
+   "sigma2": 1.3199999999999668,
+   "band": 0.8,
+   "throughput": 4435.541313488365,
+   "specific": 735.449798962561,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "T1-aw-band-card",
+  "phase": "final",
+  "file": "shots/T1-aw-band-card.png",
+  "en": false,
+  "atStart": "2026-11-29T06:14:52.344Z",
+  "at": "2026-11-29T06:14:55.792Z",
+  "url": "http://127.0.0.1:3991/dcw/ln-f6cbf6fc",
+  "dpr": 3,
+  "boxes": {
+   "bandCard": {
+    "x": 811,
+    "y": 395.78125,
+    "width": 526,
+    "height": 287.71875,
+    "text": "控制中 QCS07·ADC 控制带设定 BOPET·厚度设定器 当前设定 0.50 µm 14:14:36 PLC 读数 0.50 µm 读取 14:14:47 探索步长 保存 当前 Δ≤0.1 µm 自动保写已暂停 · 设备状态需核实。只",
+    "cjk": true
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 8502.000000013399,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0861897620826,
+   "pumpSp": 261,
+   "pumpPv": 261.077458171496,
+   "thickness": 24.999965302782297,
+   "sigma2": 1.1000004475817255,
+   "band": 0.5,
+   "throughput": 4435.541313488365,
+   "specific": 734.2891712135486,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "T2-aw-operations",
+  "phase": "final",
+  "file": "shots/T2-aw-operations.png",
+  "en": false,
+  "atStart": "2026-11-29T06:14:55.792Z",
+  "at": "2026-11-29T06:14:58.554Z",
+  "url": "http://127.0.0.1:3991/operations",
+  "dpr": 3,
+  "boxes": {},
+  "cjkLeft": null,
+  "plant": {
+   "simS": 8553.200000013585,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 319.9630744498657,
+   "pumpSp": 261,
+   "pumpPv": 260.9731022446031,
+   "thickness": 24.99997318735147,
+   "sigma2": 1.1000000812225152,
+   "band": 0.5,
+   "throughput": 4435.541313488365,
+   "specific": 734.3658450806666,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "T-s5",
+  "phase": "final",
+  "file": "shots/T-s5.png",
+  "en": false,
+  "atStart": "2026-11-29T06:14:58.554Z",
+  "at": "2026-11-29T06:15:00.617Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "操作侧 传动侧 测量头 25.00 µm 2σ 1.10 % 平均膜厚 25.00 µm / 25.01 断面 2σ 1.10 % 断面最小膜厚 24.69 µm 断面最大膜厚 25.38 µm ADC 目标膜厚（回读） 25.01 µm ",
+    "cjk": true
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "操作侧传动侧测量头25.00µm2σ1.10 %",
+    "cjk": true
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "平均膜厚 25.00 µm / 25.01",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 45.140625,
+     "height": 36,
+     "text": "断面 2σ 1.10 %",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 72,
+     "height": 36,
+     "text": "断面最小膜厚 24.69 µm",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 72,
+     "height": 36,
+     "text": "断面最大膜厚 25.38 µm",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 122.875,
+     "height": 36,
+     "text": "ADC 目标膜厚（回读） 25.01 µm",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 98.875,
+     "height": 36,
+     "text": "ADC 目标膜厚设定 25.00 µm",
+     "cjk": true
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 86.875,
+     "height": 36,
+     "text": "ADC 控制带设定 0.50 µm",
+     "cjk": true
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 50.875,
+     "height": 36,
+     "text": "ADC 投用 1",
+     "cjk": true
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "电晕功率 12.1 kW / 12.0",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 72,
+     "height": 36,
+     "text": "表面张力估计 45 dyn/cm",
+     "cjk": true
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 72,
+     "height": 36,
+     "text": "电晕电极温度 38.4 °C",
+     "cjk": true
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "牵引线速 321.0 m/min",
+     "cjk": true
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.921875,
+     "height": 36,
+     "text": "卷径 455 mm",
+     "cjk": true
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "收卷线速 320.9 m/min",
+     "cjk": true
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 79.984375,
+     "height": 36,
+     "text": "收卷张力 78.0 N / 88.0",
+     "cjk": true
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 48,
+     "height": 36,
+     "text": "舞辊位置 0.2 mm",
+     "cjk": true
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 88.640625,
+     "height": 36,
+     "text": "接触压力 1.62 bar / 1.60",
+     "cjk": true
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "牵引线速 321.0 m/min",
+     "cjk": true
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 48,
+     "height": 36,
+     "text": "完成卷数 0 卷",
+     "cjk": true
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 72,
+     "height": 36,
+     "text": "张力修正输出 0.1 %",
+     "cjk": true
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 72,
+     "height": 36,
+     "text": "单卷长度设定 24000 m",
+     "cjk": true
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "16:23:23 ADC 控制带设定 0.6 → 0.5 mqtt:mqttjs_5f2794fd 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "16:03:12 ADC 控制带设定 0.7 → 0.6 mqtt:mqttjs_0d009e59 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:42:59 ADC 控制带设定 0.8 → 0.7 mqtt:mqttjs_2b63cba1 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 618.921875,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC 控制带设定 0.7 → 0.8 mqtt:mqttjs_64ca2b5a 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 670.703125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC 控制带设定 0.6 → 0.7 mqtt:mqttjs_6691a339 已接受",
+     "cjk": true
+    },
+    {
+     "x": 1270.03125,
+     "y": 722.484375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC 控制带设定 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e 已接受",
+     "cjk": true
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 632.265625,
+    "text": "工段信息 节点 QCS07 质量系统网关 MQTT 在线 mqtt://127.0.0.1:4761 · 扫描 500 ms · 16 点 / 0 回路 PLC05 牵引收卷控制 PLC Modbus TCP 在线 modbus-tcp:/",
+    "cjk": true
+   }
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 8610.700000013794,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.142058569921,
+   "pumpSp": 261,
+   "pumpPv": 260.85258883966094,
+   "thickness": 24.999975900826904,
+   "sigma2": 1.1000000119475457,
+   "band": 0.5,
+   "throughput": 4435.541313488365,
+   "specific": 734.0778016872532,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "T-s5-en",
+  "phase": "final",
+  "file": "shots/T-s5-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:15:00.618Z",
+  "at": "2026-11-29T06:15:02.652Z",
+  "url": "http://127.0.0.1:4760/#/segment/S5",
+  "dpr": 3,
+  "boxes": {
+   "eqItem": {
+    "x": 27,
+    "y": 196,
+    "width": 383.671875,
+    "height": 569.6875,
+    "text": "Operator side Drive side Gauge head 25.00 µm 2σ 1.09 % Mean thickness 25.00 µm / 25.01 Profile 2σ 1.09 % Profile min thi",
+    "cjk": false
+   },
+   "eqSvg": {
+    "x": 78.328125,
+    "y": 196,
+    "width": 281,
+    "height": 391.6875,
+    "text": "Operator sideDrive sideGauge head25.00µm2σ1.09 %",
+    "cjk": false
+   },
+   "eqTight": {
+    "x": 78.33152173913044,
+    "y": 285.1793478841367,
+    "width": 280.9932065217391,
+    "height": 307.6171195071676,
+    "text": "",
+    "cjk": false
+   },
+   "stats": [
+    {
+     "x": 34,
+     "y": 590.6875,
+     "width": 104.109375,
+     "height": 36,
+     "text": "Mean thickness 25.00 µm / 25.01",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 590.6875,
+     "width": 50.421875,
+     "height": 36,
+     "text": "Profile 2σ 1.09 %",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 635.6875,
+     "width": 108.90625,
+     "height": 36,
+     "text": "Profile min thickness 24.74 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 635.6875,
+     "width": 110.8125,
+     "height": 36,
+     "text": "Profile max thickness 25.55 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 680.6875,
+     "width": 169.25,
+     "height": 36,
+     "text": "ADC target thickness (readback) 25.01 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 680.6875,
+     "width": 126.828125,
+     "height": 36,
+     "text": "ADC target thickness SP 25.00 µm",
+     "cjk": false
+    },
+    {
+     "x": 34,
+     "y": 725.6875,
+     "width": 70.28125,
+     "height": 36,
+     "text": "ADC band SP 0.50 µm",
+     "cjk": false
+    },
+    {
+     "x": 227.828125,
+     "y": 725.6875,
+     "width": 57.515625,
+     "height": 36,
+     "text": "ADC active 1",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 589.65625,
+     "width": 88.484375,
+     "height": 36,
+     "text": "Corona power 12.0 kW / 12.0",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 589.65625,
+     "width": 102.59375,
+     "height": 36,
+     "text": "Surface tension est. 45 dyn/cm",
+     "cjk": false
+    },
+    {
+     "x": 445.671875,
+     "y": 634.65625,
+     "width": 83.03125,
+     "height": 36,
+     "text": "Electrode temp. 38.1 °C",
+     "cjk": false
+    },
+    {
+     "x": 639.515625,
+     "y": 634.65625,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 615.703125,
+     "width": 51.921875,
+     "height": 36,
+     "text": "Roll dia. 463 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 615.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Winder speed 321.0 m/min",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 615.703125,
+     "width": 86.984375,
+     "height": 36,
+     "text": "Winding tension 78.2 N / 88.0",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 660.703125,
+     "width": 83.46875,
+     "height": 36,
+     "text": "Dancer position -0.4 mm",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 660.703125,
+     "width": 89.25,
+     "height": 36,
+     "text": "Contact pressure 1.60 bar / 1.60",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 660.703125,
+     "width": 79.4375,
+     "height": 36,
+     "text": "Haul-off speed 320.9 m/min",
+     "cjk": false
+    },
+    {
+     "x": 857.359375,
+     "y": 705.703125,
+     "width": 55.21875,
+     "height": 36,
+     "text": "Rolls done 0 Roll",
+     "cjk": false
+    },
+    {
+     "x": 986.578125,
+     "y": 705.703125,
+     "width": 64.78125,
+     "height": 36,
+     "text": "Tension trim 0.0 %",
+     "cjk": false
+    },
+    {
+     "x": 1115.796875,
+     "y": 705.703125,
+     "width": 73.25,
+     "height": 36,
+     "text": "Roll length SP 24000 m",
+     "cjk": false
+    }
+   ],
+   "zoneStrip": null,
+   "writes": [
+    {
+     "x": 1270.03125,
+     "y": 463.578125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "16:23:23 ADC band SP 0.6 → 0.5 mqtt:mqttjs_5f2794fd Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 515.359375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "16:03:12 ADC band SP 0.7 → 0.6 mqtt:mqttjs_0d009e59 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 567.140625,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:42:59 ADC band SP 0.8 → 0.7 mqtt:mqttjs_2b63cba1 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 618.921875,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "15:11:20 ADC band SP 0.7 → 0.8 mqtt:mqttjs_64ca2b5a Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 670.703125,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:51:00 ADC band SP 0.6 → 0.7 mqtt:mqttjs_6691a339 Accepted",
+     "cjk": false
+    },
+    {
+     "x": 1270.03125,
+     "y": 722.484375,
+     "width": 622.953125,
+     "height": 49.78125,
+     "text": "14:30:33 ADC band SP 0.8 → 0.6 mqtt:mqttjs_c2f0bb1e Accepted",
+     "cjk": false
+    }
+   ],
+   "info": {
+    "x": 1257.03125,
+    "y": 151,
+    "width": 648.953125,
+    "height": 632.265625,
+    "text": "Segment info Node QCS07 Quality gateway MQTT Online mqtt://127.0.0.1:4761 · scan 500 ms · 16 tags / 0 loops PLC05 Haul-o",
+    "cjk": false
+   }
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 8650.400000013939,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.1223494329216,
+   "pumpSp": 261,
+   "pumpPv": 261.3467550690039,
+   "thickness": 24.9999754083543,
+   "sigma2": 1.1000000031809913,
+   "band": 0.5,
+   "throughput": 4435.541313488365,
+   "specific": 734.0877789002733,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "T-overview",
+  "phase": "final",
+  "file": "shots/T-overview.png",
+  "en": false,
+  "atStart": "2026-11-29T06:15:02.652Z",
+  "at": "2026-11-29T06:15:04.597Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 320.1 SP 320.0 Mean thickness µm 25.00 Target 25.00 Profile 2σ % 1.10 Output kg/h 4,436 Power kW 3,258 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 320.1 SP 320.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 25.00 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.10",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,436",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,258",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 0",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 87.0 % Heater Dryer 170.0 °C Process fan Dryer temp. 170.0 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 264.9 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": null,
+  "plant": {
+   "simS": 8686.900000014071,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.0586677383974,
+   "pumpSp": 261,
+   "pumpPv": 260.83832697223914,
+   "thickness": 24.999974239872493,
+   "sigma2": 1.1000000009422592,
+   "band": 0.5,
+   "throughput": 4435.541313488365,
+   "specific": 734.2920117794706,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ },
+ {
+  "name": "T-overview-en",
+  "phase": "final",
+  "file": "shots/T-overview-en.png",
+  "en": true,
+  "atStart": "2026-11-29T06:15:04.597Z",
+  "at": "2026-11-29T06:15:06.862Z",
+  "url": "http://127.0.0.1:4760/#/overview",
+  "dpr": 3,
+  "boxes": {
+   "kpis": {
+    "x": 14,
+    "y": 46,
+    "width": 604.46875,
+    "height": 42,
+    "text": "Line speed m/min 320.1 SP 320.0 Mean thickness µm 25.00 Target 25.00 Profile 2σ % 1.10 Output kg/h 4,436 Power kW 3,259 ",
+    "cjk": false
+   },
+   "tiles": [
+    {
+     "x": 14,
+     "y": 46,
+     "width": 108.71875,
+     "height": 42,
+     "text": "Line speed m/min 320.1 SP 320.0",
+     "cjk": false
+    },
+    {
+     "x": 122.71875,
+     "y": 46,
+     "width": 137.25,
+     "height": 42,
+     "text": "Mean thickness µm 25.00 Target 25.00",
+     "cjk": false
+    },
+    {
+     "x": 259.96875,
+     "y": 46,
+     "width": 89.25,
+     "height": 42,
+     "text": "Profile 2σ % 1.10",
+     "cjk": false
+    },
+    {
+     "x": 349.21875,
+     "y": 46,
+     "width": 91.328125,
+     "height": 42,
+     "text": "Output kg/h 4,436",
+     "cjk": false
+    },
+    {
+     "x": 440.546875,
+     "y": 46,
+     "width": 78.625,
+     "height": 42,
+     "text": "Power kW 3,259",
+     "cjk": false
+    },
+    {
+     "x": 519.171875,
+     "y": 46,
+     "width": 99.296875,
+     "height": 42,
+     "text": "Active alarms 0",
+     "cjk": false
+    }
+   ],
+   "flow": {
+    "x": 14,
+    "y": 145,
+    "width": 1892,
+    "height": 566.453125,
+    "text": "S1 Drying & feeding PLC01 Hopper A Hopper B 86.9 % Heater Dryer 170.0 °C Process fan Dryer temp. 170.0 °C / 170.0 Air de",
+    "cjk": false
+   },
+   "s2": {
+    "x": 227.890625,
+    "y": 145,
+    "width": 298.640625,
+    "height": 566.453125,
+    "text": "S2 Extrusion & casting PLC02 Z1 Z2 Z3 Z4 Z5 Z6 Z7 Hopper Melt pump Die Cast roll Barrel zone temps °C Z1 265.0 / 265.0 Z",
+    "cjk": false
+   },
+   "s5": null,
+   "s7": null
+  },
+  "cjkLeft": [],
+  "plant": {
+   "simS": 8728.500000014223,
+   "lineSpeedSp": 320,
+   "lineSpeedPv": 320.02070607007175,
+   "pumpSp": 261,
+   "pumpPv": 261.0161771461252,
+   "thickness": 24.999975822885556,
+   "sigma2": 1.1000000002354788,
+   "band": 0.5,
+   "throughput": 4435.541313488365,
+   "specific": 734.8956070554403,
+   "activeAlarms": 0,
+   "alarms": []
+  }
+ }
+]

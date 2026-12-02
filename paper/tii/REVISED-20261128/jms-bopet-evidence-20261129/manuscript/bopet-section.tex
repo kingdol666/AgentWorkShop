@@ -1,0 +1,66 @@
+% Insert-ready subsection for the JMS manuscript.
+% Place after Section 6.6 (Language-Model-Driven Episodes) and before Section 7 (Discussion).
+% Figure files Figure_7.pdf ... Figure_10.pdf and this file should sit next to Manuscript.tex.
+\subsection{Process-effect demonstration on an independently built BOPET digital twin}
+\label{sec:eval-bopet}
+
+Section~\ref{sec:eval} evaluated the boundary on PLC simulators provisioned from a scenario library. To test whether the same boundary operates when the plant is an independently implemented system with its own process dynamics and protocol stack, we built a second plant-side system: a digital twin of a sequential biaxial polyethylene terephthalate (BOPET) film line. The twin is a separate codebase with its own process model, PLC scan layer, protocol servers, and write journal; it does not import the runtime. The runtime received only the twin's interface documentation, six documents and eight point tables, and connected through its production drivers. The plant remains simulated: the twin is a gray-box process model, not a physical line, so this subsection tests external validity of the integration and the write path, not control performance on equipment.
+
+The line has seven sections: drying and feeding, extrusion and casting, machine-direction stretching (MDO), transverse-direction stretching in a tenter (TDO), 64-point thickness gauging with automatic die control (ADC), corona treatment, and haul-off and winding; six auxiliary temperature units serve the MDO and TDO. Eight PLC and gateway nodes expose 252 points, 51 of them writable, and 39 control loops over five protocol stacks: OPC UA (PLC01 and PLC04), Modbus TCP (PLC02, PLC03, and PLC05), Modbus RTU (GW06 with six slaves), MQTT (QCS07), and HTTP (LCS08). The process model includes thermal lags, a mass-conserving thickness chain, transport delays, and a Poisson film-break hazard. Onboarding from the documentation alone produced 242 nodes (196 acquisition and 46 control), a 46-parameter recipe, and 241 connectivity checks, with 490 provisioning steps and no failure; the conformance suite then passed 293 checks with no failure (196 acquisition, 46 range, 46 readback, and 5 route checks; the protected-line check was skipped because the isolated instance had no pre-existing protected line). In the onboarding smoke step of the same testbed, before the run reported here, three approval cards were approved and the agent's write changed the HS2 setpoint from 235.5 to 237~$^\circ$C; the platform ledger records that write with source \texttt{agent}, and the plant-side journal records the matching OPC UA write.
+
+\begin{figure*}[pos=t]
+\centering
+\includegraphics[width=\textwidth]{Figure_7.pdf}
+\caption{BOPET-1 testbed. The plant side is an independently implemented digital twin with eight PLC and gateway nodes over five protocol stacks; the numbers on each node card are configured points and writable points. The runtime connected from the delivered interface documentation only. The bottom strip summarizes the testbed acceptance results and the two independent records used in the run: the plant-side write journal and the platform ledger. Drawn in draw.io; the final figure was refined and verified by the authors.}
+\label{fig:bopet-testbed}
+\end{figure*}
+
+The regulation run used product P25 (25~$\mu$m). At baseline the line ran at 300~m/min, the melt pump at 245~rpm, the ADC target at 25.0~$\mu$m, and the control band at 0.8~$\mu$m. A local HMI write then raised the line-speed setpoint to 320~m/min, the product's qualified maximum; this is a plant-side action and does not appear in the platform ledger. At constant pump flow the mass flow is fixed, so the higher line speed thins the film. The gauge response moved the mean from 25.00 to 24.41~$\mu$m, below the 24.5~$\mu$m lower specification limit and the 24.4~$\mu$m alarm limit; the ADC trim saturated at its $+3\%$ limit and could not recover the target alone. The platform's acquisition channel observed the deviation. Through its governed write endpoint, it then changed the melt-pump setpoint from 245 to 261~rpm, a 16~rpm step inside the documented 20~rpm limit. The write was read back as 261~rpm. After the ADC integral had unwound, the mean settled at 25.00~$\mu$m; throughput rose from 4164 to 4436~kg/h ($+6.5\%$) and specific energy fell from 761.9 to 734.4~kWh/t ($-3.6\%$). The platform then tightened the control band in three 0.1~$\mu$m steps from 0.8 to 0.5~$\mu$m; the cross-direction $2\sigma$ fell from 1.32\% to 1.10\% ($-16.7\%$), and the final 64-point profile lay between 24.77 and 25.42~$\mu$m. The pump correction produced a transient overshoot to 25.87~$\mu$m before the integral unwound; the run is reported with that transient rather than trimmed.
+
+\begin{figure*}[pos=t]
+\centering
+\includegraphics[width=\textwidth]{Figure_8.pdf}
+\caption{Regulation sequence. A local HMI step raises line speed from 300 to 320~m/min; the platform observes the resulting thickness deviation through DAQ, writes the melt-pump setpoint (245 to 261~rpm), and then tightens the ADC control band (0.8 to 0.5~$\mu$m). Times are wall-clock at the 20$\times$ simulation rate; process values are plant-side records. Four platform writes produced four ledger anchors; the local HMI write appears only in the plant journal. Drawn in draw.io; the final figure was refined and verified by the authors.}
+\label{fig:bopet-sequence}
+\end{figure*}
+
+Table~\ref{tab:bopet-phases} summarizes the four phases, and Fig.~\ref{fig:bopet-response} shows the corresponding response. All values in the table are plant-side records. The platform's acquired mean thickness is overlaid in Fig.~\ref{fig:bopet-response}(b) and tracks the plant trace to the displayed resolution; the platform's own $2\sigma$ acquisition independently confirms the band effect after the MQTT writes, with its samples noisy around the plant value (about 1.0--1.2\% at the final state).
+
+\begin{table*}[pos=t]
+\centering
+\caption{Phases of the BOPET regulation run. Line and pump speeds are setpoints; mean thickness, $2\sigma$, throughput, and specific energy are plant-side records at the end of each phase. One low-thickness alarm was active after the speed step and cleared after the pump write; zero alarms were active at the end. The pump write is one 16~rpm step, inside the documented 20~rpm limit; the band writes are three 0.1~$\mu$m steps.}
+\label{tab:bopet-phases}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Phase & Line / pump & Mean & $2\sigma$ & Throughput & Specific \\
+ & (m/min / rpm) & ($\mu$m) & (\%) & (kg/h) & (kWh/t) \\
+\midrule
+Baseline & 300 / 245 & 25.00 & 1.32 & 4164 & 761.9 \\
+After speed step & 320 / 245 & 24.41 & 1.32 & 4164 & 765.8 \\
+After pump write & 320 / 261 & 25.02 & 1.32 & 4436 & 734.1 \\
+After band step & 320 / 261 & 25.00 & 1.10 & 4436 & 734.4 \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\begin{figure*}[pos=t]
+\centering
+\includegraphics[width=\textwidth]{Figure_9.pdf}
+\caption{Process response. (a) Line and pump speeds; (b) mean thickness with the 24.5--25.5~$\mu$m specification interval and the same values acquired by the platform; (c) cross-direction $2\sigma$ and ADC control band; (d) throughput and specific energy. Shaded phases in (b) follow the sequence in Fig.~\ref{fig:bopet-sequence}. The overshoot after the pump write is the ADC integral term unwinding; the final state is 25.00~$\mu$m with $2\sigma=1.10\%$. Plotted from the retained plant-side records and platform samples; the vector figure and the underlying CSV data are provided with the submission.}
+\label{fig:bopet-response}
+\end{figure*}
+
+The plant journal contains exactly five writes: the local HMI line-speed step and four platform writes, one Modbus TCP pump write and three MQTT band writes. All five were accepted. The platform ledger contains four anchors, one per platform write, with matching previous and new values: \texttt{anc-07f6a94c} (pump 245$\rightarrow$261), \texttt{anc-eb1e68eb} (band 0.8$\rightarrow$0.7), \texttt{anc-7684992e} (0.7$\rightarrow$0.6), and \texttt{anc-975472ca} (0.6$\rightarrow$0.5). Matching the two records on tag, value, and a time bracket pairs 4/4 platform writes; the plant received each write 1--3~ms before the ledger row was written. The local HMI write is correctly plant-only. The pump write is graded readback-verified; the three MQTT writes are graded transport-acknowledged because the command topic does not return a readback. For the band writes, the later DAQ observation of $2\sigma$ provides the effect evidence, consistent with the separation of command outcome, readback, and later observation in Section~\ref{sec:mech}. The run therefore exercises the same governed path as the earlier walk-through in Section~\ref{sec:eval-live}, but on a second plant with a different process and a different protocol mix.
+
+\begin{figure*}[pos=t]
+\centering
+\includegraphics[width=\textwidth]{Figure_10.pdf}
+\caption{Quality outcome. (a) 64-point cross-direction thickness profiles at baseline, after the line-speed step, and at the final state; (b) changes from baseline for $2\sigma$, specific energy, and throughput. The post-step profile is below the 24.5~$\mu$m lower specification limit; the final profile is inside the interval with a tighter distribution. Mean, minimum, and maximum thickness remain within 0.5~$\mu$m of baseline, and no alarms were active at the end. Plotted from the retained plant-side records; the vector figure and the underlying CSV data are provided with the submission.}
+\label{fig:bopet-quality}
+\end{figure*}
+
+Three limits bound what this demonstration shows. First, the plant is a digital twin; the process model is a gray-box representation with literature-scale parameters, not a calibrated replica of a specific line, and no physical device was connected. The measured process effect is therefore a model response, not a plant trial. Second, the run is a single execution without replication, randomization, or a controller baseline; it does not estimate control performance or statistical significance. Third, the correction was issued through the platform's operator write endpoint, not by a language model. The agent-plus-approval path is evidenced separately by the HS2 smoke write; this run shows that a write admitted by the same boundary reaches a second, independently implemented plant and produces a measurable effect. The protected-line check remains skipped. These limits do not turn the demonstration into a physical validation; they extend the conformance evidence to a second plant implementation and connect a governed write to a product-quality outcome.
+
+Within these limits, the run provides an end-to-end, cross-side record of a governed setpoint operation on an independently built plant: the platform observed the deviation, admitted and dispatched the correction, the plant applied and recorded it, and the product returned to target with higher throughput and tighter uniformity.

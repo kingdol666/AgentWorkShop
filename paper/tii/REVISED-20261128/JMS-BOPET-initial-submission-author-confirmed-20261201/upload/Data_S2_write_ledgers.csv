@@ -1,0 +1,6 @@
+wall_s,iso,event_id,signal,node_tag,protocol,route,old_value,new_value,platform_ack,platform_readback,approval_card,platform_ledger_anchor,platform_ledger_source,plant_journal_source,plant_result,lag_ms_plant_minus_platform,twin_journal_wall_s,platform_ledger_wall_s
+13.073,2026-11-29T06:11:28.702Z,W1,Line speed (m/min),LCS08.LCS_SP_LineSpeed,hmi,local HMI write (plant side),300,320,,,,,,HMI,ACCEPTED,,13.071,
+48.120,2026-11-29T06:12:03.749Z,W2,Melt-pump speed (rpm),PLC02.EXT_SP_PumpSpeed,modbus-tcp,recipe_propose -> approval card -> batch dispatch,245,261,readback-verified,261,ap-d4243e7a,anc-3bf3f6c1,agent,127.0.0.1:57164,ACCEPTED,-10.0,48.083,48.093
+77.625,2026-11-29T06:12:33.254Z,W3,ADC control band (um),QCS07.QCS_SP_ControlBand,mqtt,operator governed write (platform console API),0.8,0.7,transport-ack,,,anc-eaa8798f,manual,127.0.0.1:49218,ACCEPTED,-4.0,77.618,77.622
+139.174,2026-11-29T06:13:34.803Z,W4,ADC control band (um),QCS07.QCS_SP_ControlBand,mqtt,operator governed write (platform console API),0.7,0.6,transport-ack,,,anc-af4a1fc5,manual,127.0.0.1:51919,ACCEPTED,-4.0,139.167,139.171
+200.713,2026-11-29T06:14:36.342Z,W5,ADC control band (um),QCS07.QCS_SP_ControlBand,mqtt,operator governed write (platform console API),0.6,0.5,transport-ack,,,anc-92bc7077,manual,127.0.0.1:64618,ACCEPTED,-3.0,200.705,200.708

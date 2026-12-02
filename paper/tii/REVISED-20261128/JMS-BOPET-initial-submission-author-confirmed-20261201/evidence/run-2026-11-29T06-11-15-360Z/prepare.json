@@ -1,0 +1,146 @@
+{
+ "startedAt": "2026-11-29T06:08:52.244Z",
+ "steps": [
+  {
+   "at": "2026-11-29T06:08:52.344Z",
+   "id": "dw-45b69165",
+   "name": "pump",
+   "value": 245,
+   "why": "sync platform cache to plant value (same-value write)",
+   "platformValueBefore": 261,
+   "readValueBefore": 245,
+   "code": 0,
+   "message": "ok",
+   "ack": "readback-verified",
+   "readback": 245,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "pumpSp": 245,
+    "band": 0.8,
+    "thickness": 24.99997093933548,
+    "sigma2": 1.32,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:08:52.390Z",
+   "id": "dw-81bdc688",
+   "name": "band",
+   "value": 0.6,
+   "why": "sync platform cache to plant value (0.1 steps)",
+   "platformValueBefore": 0.7,
+   "readValueBefore": 0.8,
+   "code": 0,
+   "message": "ok",
+   "ack": "transport-ack",
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "pumpSp": 245,
+    "band": 0.6,
+    "thickness": 24.999970732392693,
+    "sigma2": 1.3151916947373605,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:09:54.457Z",
+   "id": "dw-81bdc688",
+   "name": "band",
+   "value": 0.7,
+   "why": "sync platform cache to plant value (0.1 steps)",
+   "platformValueBefore": 0.6,
+   "readValueBefore": 0.6,
+   "code": 0,
+   "message": "ok",
+   "ack": "transport-ack",
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "pumpSp": 245,
+    "band": 0.7,
+    "thickness": 25.000006836092197,
+    "sigma2": 1.1733333333333666,
+    "alarms": 0
+   }
+  },
+  {
+   "at": "2026-11-29T06:10:56.524Z",
+   "id": "dw-81bdc688",
+   "name": "band",
+   "value": 0.8,
+   "why": "sync platform cache to plant value (0.1 steps)",
+   "platformValueBefore": 0.7,
+   "readValueBefore": 0.7,
+   "code": 0,
+   "message": "ok",
+   "ack": "transport-ack",
+   "readback": null,
+   "plant": {
+    "state": 3,
+    "lineSpeedSp": 300,
+    "pumpSp": 245,
+    "band": 0.8,
+    "thickness": 25.00000696019829,
+    "sigma2": 1.2571428571428238,
+    "alarms": 0
+   }
+  }
+ ],
+ "settled": {
+  "at": "2026-11-29T06:11:06.805Z",
+  "streak": 10,
+  "last": [
+   {
+    "at": "2026-11-29T06:11:03.753Z",
+    "value": 25.03,
+    "status": null
+   },
+   {
+    "at": "2026-11-29T06:11:04.776Z",
+    "value": 25.01,
+    "status": null
+   },
+   {
+    "at": "2026-11-29T06:11:05.800Z",
+    "value": 25.01,
+    "status": null
+   }
+  ],
+  "plant": {
+   "state": 3,
+   "lineSpeedSp": 300,
+   "pumpSp": 245,
+   "band": 0.8,
+   "thickness": 25.000003517282924,
+   "sigma2": 1.3199236531690826,
+   "alarms": 0
+  },
+  "nodes": [
+   {
+    "id": "dw-45b69165",
+    "value": 245,
+    "readValue": 245,
+    "stepLimit": 20
+   },
+   {
+    "id": "dw-81bdc688",
+    "value": 0.8,
+    "readValue": 0.8,
+    "stepLimit": 0.1
+   }
+  ]
+ },
+ "twinAtStart": {
+  "state": 3,
+  "lineSpeedSp": 300,
+  "pumpSp": 245,
+  "band": 0.8,
+  "thickness": 24.999971129896153,
+  "sigma2": 1.32,
+  "alarms": 0
+ }
+}

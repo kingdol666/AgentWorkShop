@@ -1,0 +1,12 @@
+{
+  "plant_writes": 5,
+  "platform_writes": 4,
+  "plant_only": 1,
+  "matched": 4,
+  "unmatched_platform": 0,
+  "lag_ms": {
+    "min": -3.0,
+    "median": -2.0,
+    "max": -1.0
+  }
+}

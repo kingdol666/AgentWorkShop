@@ -1,0 +1,6 @@
+plant_seq,plant_wall,protocol,node,tag,prev,new,anchor,ledger_at,lag_ms,matched
+1,2026-11-28T18:51:56.308Z,hmi,LCS08,LCS_SP_LineSpeed,300,320,,,,plant-only
+2,2026-11-28T18:52:21.539Z,modbus-tcp,PLC02,EXT_SP_PumpSpeed,245,261,anc-07f6a94c,2026-11-29T02:52:21.541+08:00,-2.0,matched
+3,2026-11-28T18:52:41.946Z,mqtt,QCS07,QCS_SP_ControlBand,0.8,0.7,anc-eb1e68eb,2026-11-29T02:52:41.949+08:00,-3.0,matched
+4,2026-11-28T18:53:43.732Z,mqtt,QCS07,QCS_SP_ControlBand,0.7,0.6,anc-7684992e,2026-11-29T02:53:43.733+08:00,-1.0,matched
+5,2026-11-28T18:54:45.675Z,mqtt,QCS07,QCS_SP_ControlBand,0.6,0.5,anc-975472ca,2026-11-29T02:54:45.677+08:00,-2.0,matched

@@ -1,0 +1,34 @@
+\section{Introduction}
+\IEEEPARstart{I}{ndustrial} agent integration couples online data acquisition with governed control. The agent gathers process observations and production context, weighs them against an objective, and proposes a typed setpoint or recipe adjustment. Before any write, the runtime resolves which line, process variable, and control signal the request concerns, then applies authority and limits. We use a cast-film line as the running example (Fig.~\ref{fig:control-path}): a line-speed setpoint may affect measured film thickness, yet the control and acquisition nodes remain distinct even when both use Message Queuing Telemetry Transport (MQTT), and acquired observations, command acceptance, device readback, and later process measurements are separate kinds of evidence. The same preset, with a process model, is exercised in Section~\ref{sec:eval}.
+
+Prior work on industrial agents addresses service supervision and skill-based manufacturing~\cite{biskupovic2025supervision,koehle2026llmdriven}, semantic grounding and verification for plant-facing operations including programmable logic controller (PLC) interfaces~\cite{graul2026aas,schall2026safe}, and multi-agent fault-recovery planning~\cite{vyas2026detection}. These lines of work establish what an agent can propose, and several of the systems include deterministic checks, approval gates, or execution layers. The contract that decides whether an approved proposal becomes a plant write under the production context in force, and what evidence the write returns, is the step examined here.
+
+Turning a proposal into a write raises four technical challenges:
+\begin{enumerate}
+  \item \emph{Authority versus access.} The interface that lets an agent read process data can often also write. Authority must therefore be decided per operation from the caller's identity, channel policy, grant, and resource bindings, never from what the agent has observed.
+  \item \emph{Context- and route-dependent admission.} The admissible interval of a setpoint is the intersection of engineering, product, and recipe limits that change with the active production context and with the write route. A human approval opens a gap between check and use, so the request must be checked again at dispatch; a device write that fails midway leaves the plant state uncertain.
+  \item \emph{Evidence separation.} A command receipt, a setpoint readback, and a later process measurement are different kinds of evidence. An agent that treats acceptance as actuation, or a later measurement as the effect of its write, draws invalid conclusions.
+  \item \emph{Entry-path consistency.} Task-mediated and direct calls must meet the same checks; otherwise tests issued through one path say nothing about the other.
+\end{enumerate}
+
+We call this problem the \emph{governed setpoint operation problem} and address it with a configuration-driven runtime. A production scene binds line, product, recipe, and run context to direction-specific acquisition and control mappings, registered protocol drivers, and write limits; this settles who may write where (Challenge~1), and one dispatcher serves both entry paths (Challenge~4). A dispatch condition, a layered admission interval, and a governed write procedure that conditionally requests approval and revalidates the request decide whether a candidate becomes a write (Challenge~2). Command outcomes, readbacks, and later observations are recorded separately with verification grades (Challenge~3).
+
+A boundary defect, such as an unauthorized or out-of-limit write being admitted, is a correctness failure that closed-loop error does not reveal. We therefore state five properties that the boundary must satisfy and evaluate the runtime by conformance rather than by control performance.
+
+The contributions are:
+\begin{enumerate}
+  \item A formulation of the governed setpoint operation problem for industrial agents: four technical challenges and five required properties. (Section~III-A.)
+  \item A configuration-driven runtime that realizes these properties through a scene-bound operation contract, a formal dispatch condition (Eq.~(\ref{eq:dispatch-contract})), a layered admission interval (Eq.~(\ref{eq:admission})) with a governed write procedure (Algorithm~1), and verification-graded records. (Sections~III--V.)
+  \item A conformance evaluation and its results: protocol-level probes of 55 writable endpoints in four simulated scenes, a guard ablation, fault and authorization probes, and a walk-through on the live runtime with operator approvals. (Section~VI.)
+  \item An analysis of what this evidence establishes and what it leaves open, including negative results from three language-model-driven episodes. (Sections~VI and~VII.)
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related work and relates the properties to established industrial practice. Sections~\ref{sec:design}--\ref{sec:modules} present the runtime: the problem formulation, required properties, and scope, the layered architecture, the task-mediated operation, and the governed write paths. Section~\ref{sec:eval} reports the evaluation, Section~\ref{sec:discussion} discusses the findings and their limits, and Section~\ref{sec:conclusion} concludes.
+
+\begin{figure}[!b]
+\centering
+\includegraphics[width=0.98\columnwidth]{resources/fig1-vectorized-20261109.pdf}
+\caption{Cast-film flow: extrusion (1), cast die (2), chill-roll casting (3), line-speed draw (4), thickness gauging (5), winding (6). The \texttt{linespeed-sp} control and \texttt{film-thickness} acquisition nodes stay distinct despite sharing MQTT; leaders mark draw rolls and gauge. Writes yield command receipts and optional readbacks; later thickness values are separate data-acquisition (DAQ) observations.}
+\label{fig:control-path}
+\end{figure}
+

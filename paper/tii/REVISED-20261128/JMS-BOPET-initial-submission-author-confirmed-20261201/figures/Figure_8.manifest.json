@@ -1,0 +1,475 @@
+{
+  "figure": 8,
+  "refinement": "final style pass",
+  "count": {
+    "samples": 439,
+    "profiles": 512,
+    "writes": 5
+  },
+  "data_sha256": {
+    "experiment.csv": "d443f1c36c6bee5094259d9ab287d5ab371a926349115f2f0355f860bfd924d1",
+    "profiles.csv": "d4c91c187afc6239e16ef74954f322430e3f348d939216345569a0c4e479b02a",
+    "writes.csv": "3956e98d7b78831f49c2a53414b1d1c925d2d1246089810643d60ff5b574da52",
+    "summary.json": "ef7d1eea882784ba28a6ef96274dcd4c885f3f4fc3a70f7ac8ce923f7a307283"
+  },
+  "output_sha256": {
+    "Figure_8_final.origin.pdf": "e741d00587ef8f9066657c23f63d9fdeec618b1b0588dd1220d20ca60590ea1c",
+    "Figure_8_final.opju": "dd93f4d7489d5fc474c54157ceaa6791d13eea69a90aacbadbf46be5d00b0024",
+    "Figure_8_final.preview.png": "04b02f9b442c268821b9bd9554891bdd83546a367444b417fe1bf920c746e119"
+  },
+  "frames_pt_top_left": {
+    "a": [
+      32.0,
+      72.0,
+      190.0,
+      93.0
+    ],
+    "b": [
+      314.4,
+      72.0,
+      190.0,
+      93.0
+    ],
+    "c": [
+      32.0,
+      232.0,
+      190.0,
+      93.0
+    ],
+    "d": [
+      314.4,
+      232.0,
+      190.0,
+      93.0
+    ]
+  },
+  "requested_page_in": [
+    7.45,
+    4.95
+  ],
+  "measured_page_pt": [
+    537.0,
+    357.0
+  ],
+  "page_rounding_delta_pt": [
+    0.6,
+    0.6
+  ],
+  "page_rounding_tolerance_pt": 1.0,
+  "effective_min_text_pt_at_492_48": 8.254,
+  "origin": {
+    "version": 10.100178,
+    "graph": "Graph1",
+    "workbook": "Book1",
+    "layers": {
+      "a": {
+        "layer": 1,
+        "x": [
+          0.0,
+          240.0,
+          60.0
+        ],
+        "y": [
+          290.0,
+          330.0,
+          20.0
+        ],
+        "units": 2.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          0.445,
+          1.0,
+          2.638,
+          1.292
+        ],
+        "show_axes_y": 1,
+        "parent": 0
+      },
+      "ar": {
+        "layer": 2,
+        "x": [
+          0.0,
+          240.0,
+          60.0
+        ],
+        "y": [
+          240.0,
+          280.0,
+          10.0
+        ],
+        "units": 7.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          0.0,
+          0.0,
+          100.0,
+          100.0
+        ],
+        "show_axes_y": 2,
+        "parent": 1
+      },
+      "b": {
+        "layer": 3,
+        "x": [
+          0.0,
+          240.0,
+          60.0
+        ],
+        "y": [
+          23.0,
+          27.0,
+          1.0
+        ],
+        "units": 2.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          4.367,
+          1.0,
+          2.638,
+          1.292
+        ],
+        "show_axes_y": 1,
+        "parent": 1
+      },
+      "br": {
+        "layer": 4,
+        "x": [
+          0.0,
+          240.0,
+          60.0
+        ],
+        "y": [
+          1.0,
+          1.4,
+          0.1
+        ],
+        "units": 7.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          0.0,
+          0.0,
+          100.0,
+          100.0
+        ],
+        "show_axes_y": 2,
+        "parent": 3
+      },
+      "c": {
+        "layer": 5,
+        "x": [
+          0.0,
+          240.0,
+          60.0
+        ],
+        "y": [
+          4000.0,
+          4600.0,
+          200.0
+        ],
+        "units": 2.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          0.445,
+          3.222,
+          2.638,
+          1.292
+        ],
+        "show_axes_y": 1,
+        "parent": 1
+      },
+      "cr": {
+        "layer": 6,
+        "x": [
+          0.0,
+          240.0,
+          60.0
+        ],
+        "y": [
+          700.0,
+          800.0,
+          50.0
+        ],
+        "units": 7.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          0.0,
+          0.0,
+          100.0,
+          100.0
+        ],
+        "show_axes_y": 2,
+        "parent": 5
+      },
+      "d": {
+        "layer": 7,
+        "x": [
+          0.0,
+          65.0,
+          16.0
+        ],
+        "y": [
+          24.0,
+          26.0,
+          0.5
+        ],
+        "units": 2.0,
+        "element_scale_factor": 1.0,
+        "geometry_origin_native": [
+          4.367,
+          3.222,
+          2.638,
+          1.292
+        ],
+        "show_axes_y": 3,
+        "parent": 0
+      }
+    },
+    "link_probe": {
+      "time_x_responds_to_panel_a": {
+        "ar": true,
+        "b": true,
+        "br": true,
+        "c": true,
+        "cr": true
+      },
+      "right_y_independent_of_left": {
+        "a": true,
+        "b": true,
+        "c": true
+      }
+    },
+    "plots": {
+      "a": [
+        {
+          "column": "line_pv",
+          "rgb": [
+            28,
+            72,
+            103
+          ],
+          "style": "solid",
+          "width_pt": 0.83,
+          "origin_dataset": "Book1_F"
+        },
+        {
+          "column": "line_sp",
+          "rgb": [
+            98,
+            145,
+            171
+          ],
+          "style": "dash",
+          "width_pt": 0.88,
+          "origin_dataset": "Book1_E"
+        }
+      ],
+      "ar": [
+        {
+          "column": "pump_pv",
+          "rgb": [
+            145,
+            67,
+            32
+          ],
+          "style": "solid",
+          "width_pt": 0.83,
+          "origin_dataset": "Book1_H"
+        },
+        {
+          "column": "pump_sp",
+          "rgb": [
+            185,
+            119,
+            84
+          ],
+          "style": "dash",
+          "width_pt": 0.88,
+          "origin_dataset": "Book1_G"
+        }
+      ],
+      "b": [
+        {
+          "column": "usl_um",
+          "rgb": [
+            99,
+            105,
+            113
+          ],
+          "style": "dot",
+          "width_pt": 0.64,
+          "origin_dataset": "Book1_N"
+        },
+        {
+          "column": "lsl_um",
+          "rgb": [
+            99,
+            105,
+            113
+          ],
+          "style": "dot",
+          "width_pt": 0.64,
+          "origin_dataset": "Book1_O"
+        },
+        {
+          "column": "thickness_sp",
+          "rgb": [
+            28,
+            72,
+            103
+          ],
+          "style": "dash-dot",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_I"
+        },
+        {
+          "column": "thickness_pv",
+          "rgb": [
+            28,
+            72,
+            103
+          ],
+          "style": "solid",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_J"
+        }
+      ],
+      "br": [
+        {
+          "column": "sigma2_pct",
+          "rgb": [
+            145,
+            67,
+            32
+          ],
+          "style": "dash",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_K"
+        }
+      ],
+      "c": [
+        {
+          "column": "throughput_kg_h",
+          "rgb": [
+            28,
+            72,
+            103
+          ],
+          "style": "solid",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_Q"
+        }
+      ],
+      "cr": [
+        {
+          "column": "specific_kwh_t",
+          "rgb": [
+            145,
+            67,
+            32
+          ],
+          "style": "dash",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_S"
+        }
+      ],
+      "d": [
+        {
+          "column": "Upper spec.",
+          "rgb": [
+            99,
+            105,
+            113
+          ],
+          "style": "dot",
+          "width_pt": 0.64,
+          "origin_dataset": "Book1_E@4"
+        },
+        {
+          "column": "Lower spec.",
+          "rgb": [
+            99,
+            105,
+            113
+          ],
+          "style": "dot",
+          "width_pt": 0.64,
+          "origin_dataset": "Book1_F@4"
+        },
+        {
+          "column": "baseline",
+          "rgb": [
+            82,
+            89,
+            98
+          ],
+          "style": "dash",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_B@4"
+        },
+        {
+          "column": "disturbed",
+          "rgb": [
+            145,
+            67,
+            32
+          ],
+          "style": "dash-dot",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_C@4"
+        },
+        {
+          "column": "recovered",
+          "rgb": [
+            28,
+            72,
+            103
+          ],
+          "style": "solid",
+          "width_pt": 0.8,
+          "origin_dataset": "Book1_D@4"
+        }
+      ]
+    }
+  },
+  "origin_reopen_verified": true,
+  "write_markers_s": [
+    13.073,
+    48.12,
+    77.625,
+    139.174,
+    200.713
+  ],
+  "design_notes": [
+    "Four equal 190 x 93 pt plotting frames on a 2 x 2 grid.",
+    "Aligned headings, with explicit Left and Right axis titles in panels (a)–(c).",
+    "Panel (a) uses a single neutral solid/dashed Measured/Setpoint key for both traces.",
+    "Panel (c) uses concise axis titles without unlabeled swatches.",
+    "Right Y layers retain independent raw-unit scales and native X links.",
+    "The event key remains a separate top strip for Draw composition."
+  ],
+  "verification": {
+    "page_pt": [
+      537.0,
+      357.0
+    ],
+    "fonts": [
+      {
+        "name": "ArialMT",
+        "kind": "TrueType",
+        "embedded": true
+      },
+      {
+        "name": "Arial-BoldMT",
+        "kind": "TrueType",
+        "embedded": true
+      }
+    ],
+    "minimum_text_pt": 9.0,
+    "text_inside_axes": [],
+    "clipped_text": [],
+    "missing_labels": [],
+    "origin_export_text_rules_removed": 26,
+    "text_rules_remaining": 0,
+    "raster_images_in_pdf": 0
+  }
+}
