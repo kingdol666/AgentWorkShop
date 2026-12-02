@@ -49,14 +49,14 @@
 - 全量单测：**2,740 / 2,736 通过 / 0 失败 / 4 跳过**（新增 6 个回归测试；最终一轮默认并发）
 - typecheck 通过；eslint 通过；docs 102/0
 - 生产构建通过；boot smoke 6/6
-- 版本 `0.24.8`；tag `v0.24.8`（`c4b0d956`）；Release 资产：`agentworkshop-0.24.8.tgz` 47,351,426 B（sha256 `f5e8f028…`）、`AgentWorkShop-Setup-0.24.8-win-x64.exe` 429,022,762 B（sha256 `2fd98bcf…`）、`SHA256SUMS` + `SHA256SUMS.txt`
+- 版本 `0.24.8`；tag `v0.24.8`（`c4b0d956`）；Release 资产（均已 `uploaded`，installer Range 请求 206）：`agentworkshop-0.24.8.tgz` 47,351,426 B（sha256 `f5e8f028…`）、`AgentWorkShop-Setup-0.24.8-win-x64.exe` 429,022,762 B（sha256 `2fd98bcf…`）、`SHA256SUMS` + `SHA256SUMS.txt`
 - 说明：`v0.24.7` 的 installer 上传时 GitHub assets 端点返回 404（发布命令清理了草稿），该 release 只有 tgz/sums；`v0.24.8` 为完整 latest 发布并取代它。
 
 ## 4. 安装后实机复验（0.24.8）
 
 - 安装：ProductVersion `0.24.8.0`；安装目录 `resources/backend/package.json` 为 `0.24.8`；健康 `0.24.8 / ok / ready`（端口 60607）。
 - 安装方式说明：NSIS 静默安装在本机资源释放阶段长时间停留（安装目录文件写入在 20:04 后停滞，进程仍存活），因此改用同一构建产物的完整 `win-unpacked` payload 同步到安装目录；`AgentWorkShop.exe`、backend 版本、`.output`、`scripts/start.mjs`、sqlite-vec 与健康检查均验证为 0.24.8。NSIS 的卸载注册项可能未完整写入，作为本机安装边界记录；发布用 installer 本身由 `desktop/build.mjs` 正常产出并通过 SHA-256 校验。
-- 更新器口径：在 `v0.24.8` 的 installer 尚未上传完成的窗口内，`checkForUpdate({currentVersion:'0.24.8'})` 返回 `status=current / error=null`——版本优先，不因缺失资产误报“更新失败”。
+- 更新器口径：installer 上传完成后，`checkForUpdate` 对 `0.24.8` 返回 `status=current / error=null`，对 `0.24.7` 返回 `status=available / error=null`；在 installer 尚未上传完成的窗口内，`0.24.8` 同样返回 `current`——版本优先，不因缺失资产误报“更新失败”。
 - 更新中心 UI：桌面窗口显示「已是最新版本 / 当前 v0.24.8 / 检查于 20:55」，无“更新失败”阶段（截图 `update-center-0248.png`）。
 - 工具面（B）：0.24.6 安装版已验证重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。0.24.8 保留该实现。
 - HITL 续作（C）：0.24.8 安装版实机验证了“批准 → 持久化 mailbox 通告 + 动作执行”，但**未做批准前重启**，不能据此宣称跨重启 mailbox 续作通过。任务 `f92a3deb` 申请开线，产生审批卡 `ap-3ff0dddd`；`decide` 返回 200/code 0 后：
