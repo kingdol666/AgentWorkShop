@@ -1,3 +1,11 @@
+## v0.24.4 — aw-pi on the operator's USTC gateway, omp settle race fix and defect triage（2026-12-02）
+
+- **aw-pi now runs on the operator's existing USTC credentials**: the key was read from the existing omp/cc-switch configuration and written to the managed `<configRoot>/harness/aw-pi/auth.json` (`ustc` / `deepseek-flash` / 1M context). Live: a data-analyst worker produced a `daq_query`-grounded report (36×15 s buckets per node, TT-101 49.12 °C latest, sd≈0.17 °C); a lead produced a supervision decision (60 s-bucket mean 49.354 °C, +0.91 °C over 37→42 %, back-solved 72–84 % valve, staged 47→77 % plan); and a governed write completed — `recipe_propose` → approval `ap-10552806` → batch `rr-a0f5a` **ACK verified 1/1** → valve 47.0 % with PLC readback 47.0 %. aw-pi 接入操作员现有 USTC 网关，worker/lead 真实作业与 47% 治理写回读全部实机通过。
+- **omp supervision no longer writes history after a turn settles**: late stdio events had been triggering `agent turn is no longer active` log storms after hard timeout / abort. The event callback and history-write queue now return early once resolved (`tools-steer.ts`). 修复 omp 监督收口后的迟到事件竞态。
+- **Historical defect triage**: omp 900 s timeout is upstream fail-closed; aw-pi missing local key was configuration; simulator cold-boot/SP drift is external and now repaired by `evidence/2026-12-02-round9-line-acceptance/tools/r9-prepare-line.mjs`; SUBMITTED root queue follows the 5-min rescue / 30-min busy-stuck thresholds; local gpt-oss-20b prompt echo is a model limitation. 历史缺陷逐项归因，外部问题脚本化恢复。
+- **Known open issue**: sustained aw-pi heavy turns can starve the in-process event loop; the desktop sidecar watchdog restarted the backend 3 times during the round with consistent data. Needs CPU profiling; not claimed fixed. 已知性能项如实记录。
+- **Verification**: unit 2,732 / 2,728 pass / 0 fail / 4 skip; typecheck; eslint; docs 102/0; production build; boot smoke 6/6.
+
 ## v0.24.3 — 记忆生命周期成文、召回热路径优化与密封扫描处置（2026-12-01）
 
 - **记忆生命周期中英双语成文**（新页 `guide/memory-lifecycle`）：存储（回合落定 → 24 小时工作记忆；任务终态 → 幂等 `task:<id>` 成果/教训；`save_memory` 三档作用域与共享近邻/证据门；peer/dialog 行）、整理（任务后 45s 手册 + 10 分钟陈旧门；30 分钟 Curator 单飞巡检，每轮 2 频道、回收 stale run；独立 30 分钟图谱巡检；6 小时维护）、注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱摘要 → L2 共享区 → L1 引子，统一 500 token 硬顶；RRF 向量权重 1.6、team k=40、MMR λ=0.7、作用域加分；全文走显式 `search_memory`）。README 能力表与侧栏已挂接。

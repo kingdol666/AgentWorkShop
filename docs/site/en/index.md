@@ -80,7 +80,7 @@ footer:
         14 harnesses (<code>agents/registry.ts</code>) / 144 settings in 19 groups (<code>aw config list</code>) / 7 task states.
       </p>
       <div class="aw-statusbar">
-        <span>Version <i>v0.24.3 · released</i></span>
+        <span>Version <i>v0.24.4 · released</i></span>
         <span>License <i>Apache License 2.0</i></span>
         <span>Runtime <i>Node ≥ 23.4.0 · Nuxt 4 · Vue 3.5 · TypeScript 5.7</i></span>
         <span>Docs <i>简体中文 / English</i></span>
@@ -97,11 +97,11 @@ footer:
     <div class="hw-sec-head">
       <span class="hw-sec-no">00</span>
       <h2 class="hw-sec-title">New this month</h2>
-      <span class="hw-sec-en">CURRENT SOURCE · v0.24.3 (RELEASED 2026-12-01)</span>
+      <span class="hw-sec-en">CURRENT SOURCE · v0.24.4 (RELEASED 2026-12-02)</span>
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      v0.24.3 (2026-12-01) documents the memory lifecycle end to end: when memory is stored (turn settlement / task terminal / save_memory), when it is curated (45 s post-task handbook, 30-min Curator and graph sweeps, 6-h maintenance), and when it is injected (L0 brief → L0.4 blocks → L0.5 handbook + graph → L2 shared → L1 primer under one 500-token cap), in a new bilingual guide. The recall hot path now resolves the access policy once in the candidate-collection pass instead of per candidate row. The 0.24.x line also added the 15th engine `aw-pi` (in-process pi 1.7.0 kernel) and qwen 0.29+ ACP v1 turn hardening.
+      v0.24.4 (2026-12-02) connects aw-pi to the operator's existing USTC gateway (managed auth.json), verifies real worker/lead jobs and a governed 47% write with device readback, and fixes the omp late-supervision-event settle race; it keeps the 0.24.3 memory-lifecycle documentation: when memory is stored (turn settlement / task terminal / save_memory), when it is curated (45 s post-task handbook, 30-min Curator and graph sweeps, 6-h maintenance), and when it is injected (L0 brief → L0.4 blocks → L0.5 handbook + graph → L2 shared → L1 primer under one 500-token cap), in a new bilingual guide. The recall hot path now resolves the access policy once in the candidate-collection pass instead of per candidate row. The 0.24.x line also added the 15th engine `aw-pi` (in-process pi 1.7.0 kernel) and qwen 0.29+ ACP v1 turn hardening.
       Parameter dispatch and other writes still run after node authorization and recipe approval; simulation evidence is not physical HIL. See
       <a href="/AgentWorkShop/en/guide/line-permissions">line permissions</a>.
     </p>

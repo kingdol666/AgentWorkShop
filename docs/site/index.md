@@ -76,7 +76,7 @@ footer:
         15 个 harness（<code>agents/registry.ts</code>）/ 145 个设置项（<code>aw config list</code>）/ 7 态任务机。
       </p>
       <div class="aw-statusbar">
-        <span>版本 <i>v0.24.3 · 已发布</i></span>
+        <span>版本 <i>v0.24.4 · 已发布</i></span>
         <span>许可 <i>Apache License 2.0</i></span>
         <span>运行时 <i>Node ≥ 23.4.0 · Nuxt 4 · Vue 3.5 · TypeScript 5.7</i></span>
         <span>文档 <i>简体中文 / English</i></span>
@@ -93,11 +93,11 @@ footer:
     <div class="hw-sec-head">
       <span class="hw-sec-no">00</span>
       <h2 class="hw-sec-title">本月新增</h2>
-      <span class="hw-sec-en">CURRENT SOURCE · v0.24.3 (RELEASED 2026-12-01)</span>
+      <span class="hw-sec-en">CURRENT SOURCE · v0.24.4 (RELEASED 2026-12-02)</span>
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      当前为 v0.24.3（2026-12-01）。本轮把记忆生命周期端到端成文：何时存储（回合落定 / 任务终态 / save_memory）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱 → L2 共享区 → L1 引子，统一 500 token 硬顶），并新增中英双语指南。召回热路径把访问策略解析从逐候选行降为候选收集阶段一次。0.24.x 还带来第 15 个引擎 aw-pi（进程内 pi 1.7.0 内核）与 qwen 0.29+ ACP v1 回合加固。
+      当前为 v0.24.4（2026-12-02）。本轮把 aw-pi 接入操作员现有的 USTC 网关（受管 auth.json），实机跑通 worker/lead 真实作业与 47% 治理写回读，并修复 omp 监督迟到事件的收口竞态；同时保留 0.24.3 的记忆生命周期成文：何时存储（回合落定 / 任务终态 / save_memory）、何时整理（任务后 45s 手册、30 分钟 Curator 与图谱巡检、6 小时维护）、何时注入（L0 简报 → L0.4 核心块 → L0.5 手册+图谱 → L2 共享区 → L1 引子，统一 500 token 硬顶），并新增中英双语指南。召回热路径把访问策略解析从逐候选行降为候选收集阶段一次。0.24.x 还带来第 15 个引擎 aw-pi（进程内 pi 1.7.0 内核）与 qwen 0.29+ ACP v1 回合加固。
       参数下发等写操作仍在节点授权与配方审批之后执行；模拟证据不是物理 HIL，见
       <a href="/AgentWorkShop/guide/line-permissions">产线权限指南</a>。
     </p>
