@@ -58,7 +58,7 @@
 - 工具面（B）：0.24.6 安装版已验证重启后既有 aw-pi 成员 `25d20c55` 调用 `kb_catalog` **COMPLETED**：返回 64 个知识库（`aw-industrial` 83 篇）；任务 `d070e6b9`（详见 `toolsurface-verification.jsonl`）。0.24.8 保留该实现。
 - HITL 续作（C）：代码修复为 `decide.post.ts` 调用 `sendHitlNote()`，单测/类型检查通过。0.24.7 安装版上的实机复验任务 `60a2298d` 因运行时收尾挂起等待约 12 分钟；恢复后 Agent 执行 `recipe_propose`，但产线处于停线状态，平台以“配方未在执行”运行门拒绝（零写入、零挂起卡），因此**未产生可批准的 HITL 卡，mailbox 续作路径未被实机触发**。如实记录：C 仅代码/类型检查，不宣称实机通过。
 - 收尾挂起（0.24.8 修复）：同一任务暴露的 `runtime.stop()` 长挂起已由 30s 有界等待 + 90s 压缩上限修复；回归测试通过。
-- computer use：CUA 在桌面 UI 中向 R9B Channel 下发只读任务，任务 `c0bffd0b` 创建并进入 `SUBMITTED`（截图 `computer-use-task.png`）；随后为阻止此前观察到的 CPU 饱和影响验收而主动取消，**未取得该任务的完整回复**。
+- computer use：0.24.8 安装版上，CUA 在桌面 UI 打开 R9B Channel，向 `@机制验证员(mock)` 下发“请回复 computer use 0.24.8 实操完成”；任务 `164b6317` 于 20:28:15 `COMPLETED`，交付物记录 mock 原文回复（`mock 回复(87d3e2fd…): 已处理「computer use 0.24.8 实操完成」`，零设备写）。截图 `computer-use-task-0248.png` / `computer-use-task-0248-done.png`。此前 0.24.7 上的任务 `c0bffd0b` 因 CPU 饱和主动取消，未取得回复（`computer-use-task.png`）。
 - 持久化：会话/消息/记忆/经验/任务仍可查（沿用 R9B 数据）。
 
 ## 5. 边界
