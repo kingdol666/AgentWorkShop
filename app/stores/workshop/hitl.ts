@@ -46,6 +46,11 @@ export interface HitlAnswerPayload {
   cancelled?: boolean
   /** 引擎原生选项(opencode permission:once|always|reject;hermes/dsh 选项名) */
   response?: string
+  /**
+   * 结构化审批卡的方案序号(0 基)。`recipe-propose:*` 等整包审批必须携带；
+   * 缺省时服务端按 fail-closed 把“批准”归一成拒绝。
+   */
+  choice?: number
   comment?: string
   /**
    * question 型答案(结构化;按问题 id 对齐)。
@@ -121,10 +126,11 @@ export const useHitlStore = defineStore('workshop.hitl', {
     async loadSnapshot(): Promise<void> {
       if (typeof window === 'undefined') return
       const token = useUserStore().token
-      if (!token) return
       try {
+        // 浏览器登录是 HttpOnly 会话(cookie)，没有 bearer token 也必须能拉快照；
+        // 旧实现 `if (!token) return` 会让刷新后的待办永远消失，只剩实时 WS 帧可见。
         const res = await narrowFetch<HitlPendingRes>('/api/workshop/hitl/pending', {
-          headers: { authorization: `Bearer ${token}` },
+          headers: token ? { authorization: `Bearer ${token}` } : {},
         })
         if (res.code === 0 && res.data) {
           this.items = res.data.items

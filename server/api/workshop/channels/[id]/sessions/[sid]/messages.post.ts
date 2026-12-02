@@ -13,6 +13,8 @@ import { getWorkshopManager } from '@/server/plugins/workshop'
 const schema = z.object({
   text: z.string().trim().min(1).max(8000),
   clientMessageId: z.string().min(1).max(200).optional(),
+  /** 显式目标（基础成员或会话 clone）；缺省按正文 @ 解析，未命中投 lead clone */
+  toAgentId: z.string().trim().min(1).optional(),
 })
 
 export default defineApiHandler(async (event) => {
@@ -26,5 +28,7 @@ export default defineApiHandler(async (event) => {
     actor: { id: user.id, role: user.role },
     text: body.text,
     clientMessageId: body.clientMessageId,
+    toAgentId: body.toAgentId,
+    fromLabel: user.name,
   })
 })

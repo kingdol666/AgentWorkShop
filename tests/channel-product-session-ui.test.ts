@@ -14,7 +14,7 @@ const sessions = read('app/components/workshop/SessionManageView.vue')
 test('channel product API uses revisioned bindings and optional generic-session product', () => {
   assert.match(api, /getChannelProducts:\s*\(id: string\).*?\/products/s)
   assert.match(api, /putChannelProducts:\s*\(id: string, body: \{ expectedRevision: number, productIds: string\[\] \}\).*?\/products/s)
-  assert.match(api, /createChannelSession:\s*\(id: string, body: \{ title\?: string, productId\?: string \}\)/)
+  assert.match(api, /createChannelSession:\s*\(id: string, body: \{ title\?: string, productId\?: string, visibility\?: 'private' \| 'channel' \}\)/)
   assert.match(api, /bindingSnapshotHash:\s*string/)
 })
 

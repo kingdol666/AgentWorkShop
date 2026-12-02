@@ -1,16 +1,15 @@
 <script setup lang="ts">
 /**
- * 对话页 · 会话宿主（2026-11-26 多会话并入对话页）。
+ * 对话页 · 会话宿主（2026-12-02 会话共享/会话页重构）。
  *
- * - 群聊：默认 ChatTimeline（频道群聊，人类 + Agent 同场）。
- * - 会话：同页内嵌 SessionManageView（隐藏其页头/卡栏），展示选中会话的成员、消息流、
- *   Session Context 与会话 composer；不再存在独立「多会话」页面。
- * - 顶部会话条负责切换（含群聊）、新建会话；会话详情内的改名/归档/关闭仍复用原实现。
- *
- * 选中权归父层（页面 chatSessionId）：侧栏会话列表、顶部会话条、归档后的自动回落
- * 都写同一份状态，避免两份选中副本。
+ * - 没有「群聊」对话面：未选中会话 = 新对话欢迎态；发送第一条消息由全局 Composer
+ *   创建会话并选中（服务端 /sessions/start）。
+ * - 选中会话 → SessionChatView（时间线/任务线/成员/共享/composer/实时执行块）。
+ * - 顶部会话条负责切换/新对话；选中权仍归父层 chatSessionId（侧栏、深链共用）。
  */
 import { useWorkshopApi, type ChannelSessionSummaryDto } from '@/app/composables/workshop/useWorkshopApi'
+import SessionWelcome from './session-chat/SessionWelcome.vue'
+import SessionChatView from './session-chat/SessionChatView.vue'
 
 const props = defineProps<{ channelId: string }>()
 const sessionId = defineModel<string | null>('sessionId', { default: null })
@@ -18,6 +17,8 @@ const emit = defineEmits<{
   (e: 'openAgent', id: string): void
   /** 会话消息里的任务引用 → 打开任务抽屉（由页面编排层承接） */
   (e: 'openTask', target: { channelId: string, taskId: string }): void
+  /** 会话创建/关闭/改名/可见性变化 → 页面刷新侧栏与 URL */
+  (e: 'sessionsChanged'): void
 }>()
 
 const { t } = useI18n()
@@ -31,14 +32,13 @@ const loaded = ref(false)
 const route = useRoute()
 let listSeq = 0
 let consumedDeepLink = ''
-const sessionViewRef = ref<{ openCreate: () => void, refresh: () => Promise<void> } | null>(null)
 
-/** a-select 用稳定哨兵值表示「群聊」，避免 null 与空字符串在组件间反复转换。 */
-const GROUP_VALUE = '__channel_chat__'
+/** a-select 哨兵：新对话（未选中会话） */
+const NEW_VALUE = '__new_conversation__'
 const scopeValue = computed<string>({
-  get: () => sessionId.value ?? GROUP_VALUE,
+  get: () => sessionId.value ?? NEW_VALUE,
   set: (value) => {
-    sessionId.value = value === GROUP_VALUE ? null : value
+    sessionId.value = value === NEW_VALUE ? null : value
   },
 })
 
@@ -47,7 +47,7 @@ const selectedSession = computed(() =>
 )
 const activeCount = computed(() => sessions.value.filter(s => s.status === 'active').length)
 
-/** 项目页/通知深链：?session=<id> 在清单到达后选中一次，不覆盖用户后续手动切换。 */
+/** 项目页/通知深链：?session=<id> 在清单到达后选中一次。 */
 function applyDeepLink(): void {
   const wanted = typeof route.query.session === 'string' ? route.query.session : ''
   if (!wanted || consumedDeepLink === wanted) return
@@ -56,17 +56,17 @@ function applyDeepLink(): void {
   consumedDeepLink = wanted
 }
 
-async function loadSessions(): Promise<void> {
+async function loadSessions(silent = false): Promise<void> {
   const seq = ++listSeq
   const channelId = props.channelId
-  loading.value = true
+  if (!silent) loading.value = true
   loadError.value = ''
   try {
     const res = await api.listChannelSessions(channelId)
     if (seq !== listSeq || channelId !== props.channelId) return
     sessions.value = res.data ?? []
     loaded.value = true
-    // 选中会话已归档/删除 → 回群聊（只由宿主裁决，详情组件不抢选）。
+    // 选中会话已归档/删除/无权限 → 回到新对话（只由宿主裁决）
     if (sessionId.value && !sessions.value.some(s => s.id === sessionId.value)) sessionId.value = null
     applyDeepLink()
   }
@@ -82,11 +82,23 @@ async function loadSessions(): Promise<void> {
   }
 }
 
+// 公开会话/其他成员新建会话没有本端 revision 事件：轻轮询保持侧栏与下拉可见。
+let pollTimer: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  pollTimer = setInterval(() => {
+    void loadSessions(true)
+  }, 15_000)
+})
+onBeforeUnmount(() => {
+  if (pollTimer) clearInterval(pollTimer)
+  pollTimer = null
+})
+
 const scopeOptions = computed(() => [
-  { value: GROUP_VALUE, label: t('chatSessions.groupChat') },
+  { value: NEW_VALUE, label: `＋ ${t('chatSessions.newChat')}` },
   ...sessions.value.map(s => ({
     value: s.id,
-    label: `${s.title}${s.status === 'closed' ? ` · ${t('sessionManage.closed')}` : ''}`,
+    label: `${s.title}${s.visibility === 'channel' ? ` · ${t('chatSessions.public')}` : ''}${s.status === 'closed' ? ` · ${t('sessionManage.closed')}` : ''}`,
   })),
 ])
 
@@ -96,24 +108,29 @@ const statusLabel = computed(() => {
   return status === 'active' ? t('sessionManage.active') : t('sessionManage.closed')
 })
 
-function openCreate(): void {
-  sessionViewRef.value?.openCreate()
+function newChat(): void {
+  sessionId.value = null
+  void navigateTo({ path: route.path, query: { ...route.query, session: undefined } }, { replace: true })
 }
 
 async function retry(): Promise<void> {
-  await Promise.all([loadSessions(), sessionViewRef.value?.refresh()])
-}
-
-async function onSessionsChanged(): Promise<void> {
   await loadSessions()
 }
 
-function onSelected(id: string | null): void {
-  sessionId.value = id
+async function onSessionsChanged(): Promise<void> {
+  sessionListRevision.value += 1
+  await loadSessions()
 }
 
-watch(() => props.channelId, () => {
+function onSessionClosed(): void {
   sessionId.value = null
+  sessionListRevision.value += 1
+  void loadSessions()
+}
+
+watch(() => props.channelId, (_next, prev) => {
+  // 初次挂载不清父层选中：自动建会话后宿主会被挂载/重挂载。
+  if (prev !== undefined) sessionId.value = null
   loaded.value = false
   consumedDeepLink = ''
   void loadSessions()
@@ -136,7 +153,7 @@ watch(sessionListRevision, () => {
       <div class="csh-main">
         <span class="csh-eyebrow">
           <span
-            class="i-tabler-messages"
+            class="i-tabler-message-chatbot"
             aria-hidden="true"
           />
           {{ t('chatSessions.title') }}
@@ -158,6 +175,13 @@ watch(sessionListRevision, () => {
         >
           {{ statusLabel }}
         </a-tag>
+        <span
+          v-if="selectedSession?.visibility === 'channel'"
+          class="csh-public"
+        >
+          <span class="i-tabler-world" />
+          {{ t('chatSessions.public') }}
+        </span>
         <span
           v-if="sessions.length"
           class="csh-count"
@@ -185,7 +209,7 @@ watch(sessionListRevision, () => {
         size="small"
         :disabled="loading || (loaded && !!loadError)"
         data-testid="chat-session-create"
-        @click="openCreate"
+        @click="newChat"
       >
         <span
           class="i-tabler-plus"
@@ -195,21 +219,17 @@ watch(sessionListRevision, () => {
       </a-button>
     </div>
 
-    <workshop-chat-timeline
-      v-if="!sessionId"
+    <SessionWelcome v-if="!sessionId" />
+    <SessionChatView
+      v-else
+      :key="sessionId"
       :channel-id="channelId"
-    />
-    <!-- 会话详情常驻挂载（隐藏时也可通过 openCreate 打开其创建弹窗） -->
-    <workshop-session-manage-view
-      v-show="!!sessionId"
-      ref="sessionViewRef"
-      embedded
-      :channel-id="channelId"
-      :selected-session-id="sessionId"
-      @open-agent="emit('openAgent', $event)"
+      :session-id="sessionId"
       @open-task="emit('openTask', { channelId, taskId: $event })"
-      @select-session="onSelected"
-      @sessions-changed="onSessionsChanged"
+      @open-agent="emit('openAgent', $event)"
+      @sessions-changed="onSessionsChanged(); emit('sessionsChanged')"
+      @session-closed="onSessionClosed"
+      @session-left="onSessionClosed"
     />
   </div>
 </template>
@@ -256,6 +276,14 @@ watch(sessionListRevision, () => {
   height: 13px;
 }
 .csh-select { width: min(360px, 42vw); }
+.csh-public {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  align-items: center;
+  font-size: 10px;
+  color: var(--ws-accent);
+}
 .csh-count {
   flex: 0 0 auto;
   font-family: var(--font-mono);

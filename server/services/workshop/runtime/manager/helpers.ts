@@ -69,6 +69,8 @@ export function rowToTask(row: TaskRow): WorkspaceTask {
     projectId: row.projectId ?? undefined,
     projectWorkItemId: row.projectWorkItemId ?? undefined,
     projectAttemptNo: row.projectAttemptNo ?? undefined,
+    /** 会话归属（会话驱动任务线/时间线；频道级历史任务为 undefined） */
+    sessionId: row.sessionId ?? undefined,
     traceId: row.traceId || undefined,
     // 显式替代关系(整改计划阶段1):host 工具面 precheck 依赖此字段豁免已处置分支
     supersededByTaskId: row.supersededByTaskId || undefined,

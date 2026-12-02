@@ -27,6 +27,14 @@ export default defineApiHandler(async (event) => {
   const channel = manager.deps.repos.channels.findById(channelId)
   if (channel?.lineId) requireLineMode(user, channel.lineId, 'readonly')
   const result = manager.joinChannel(channelId, user)
+  // active 成员自动挂到自己的默认 workspace：console 按 workspace 读取频道，
+  // 不挂载则加入成功但侧栏看不到（多用户共享的断点）。
+  if (result.status === 'active') {
+    try {
+      manager.ensureChannelWorkspaceMount(user.id, channelId)
+    }
+    catch { /* workspace 挂载失败不否定已加入事实；下次可手动挂载 */ }
+  }
   const row = manager.groupChat.members.findOne(channelId, user.id)
   if (row) {
     manager.publishChatMember(channelId, row, result.status === 'pending' ? 'joined' : 'approved', user.id)

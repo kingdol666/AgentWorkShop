@@ -17,6 +17,9 @@ export function migrateSessionContextColumns(db: DatabaseSync): void {
   migrateAddColumn(db, 'channel_sessions', 'brief_json', 'TEXT NOT NULL DEFAULT \'{}\'')
   migrateAddColumn(db, 'channel_sessions', 'last_active_at', 'TEXT')
   migrateAddColumn(db, 'channel_sessions', 'generation', 'INTEGER NOT NULL DEFAULT 0')
+  // 会话共享（2026-12-02）：visibility=private|channel；session_members 记录人工成员/邀请。
+  // 首次引入列时回填：创建者成为 owner 成员；迁移出的历史会话改为频道公开（只读历史）。
+  migrateSessionSharing(db)
   // 归档会话(2026-11-25):archived_at 非空 = 从所有会话清单隐藏,仅「设置 → 归档对话」可见。
   // 只加列不改 SCHEMA_SQL 契约(冻结版本哈希),旧库启动路径与本迁移一致。
   migrateAddColumn(db, 'channel_sessions', 'archived_at', 'TEXT')
@@ -59,4 +62,25 @@ export function migrateSessionChannelModeColumn(db: DatabaseSync): void {
   if (cols.some(c => c.name === 'channel_mode')) return
   db.exec('ALTER TABLE channel_sessions ADD COLUMN channel_mode TEXT NOT NULL DEFAULT \'generic\' CHECK (channel_mode IN (\'generic\', \'production_line_integrated\'))')
   db.exec('UPDATE channel_sessions SET channel_mode = COALESCE((SELECT channel_mode FROM channels WHERE channels.id = channel_sessions.channel_id), \'generic\')')
+}
+
+/**
+ * 会话共享（2026-12-02）增量迁移。
+ *
+ * - visibility: private（默认）| channel（频道公开，成员可读可加入）
+ * - session_members: 人工成员/邀请（owner|member × invited|active|declined|left）
+ *
+ * 首次引入列时回填创建者为 owner/active；migration 生成的历史会话改为频道公开。
+ * 二次启动不再回填，避免覆盖用户后来改回的 private。
+ */
+export function migrateSessionSharing(db: DatabaseSync): void {
+  const cols = db.prepare('PRAGMA table_info(channel_sessions)').all() as Array<{ name: string }>
+  const introduced = !cols.some(c => c.name === 'visibility')
+  migrateAddColumn(db, 'channel_sessions', 'visibility', 'TEXT NOT NULL DEFAULT \'private\' CHECK (visibility IN (\'private\', \'channel\'))')
+  db.exec('CREATE TABLE IF NOT EXISTS session_members (session_id TEXT NOT NULL REFERENCES channel_sessions(id) ON DELETE CASCADE, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT \'member\' CHECK (role IN (\'owner\', \'member\')), status TEXT NOT NULL DEFAULT \'invited\' CHECK (status IN (\'invited\', \'active\', \'declined\', \'left\')), invited_by TEXT, created_at TEXT NOT NULL, joined_at TEXT, PRIMARY KEY (session_id, user_id))')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_session_members_user ON session_members(user_id, status)')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_session_members_session ON session_members(session_id, status)')
+  if (!introduced) return
+  db.exec('INSERT OR IGNORE INTO session_members (session_id, user_id, role, status, invited_by, created_at, joined_at) SELECT id, created_by, \'owner\', \'active\', NULL, created_at, created_at FROM channel_sessions WHERE created_by_kind = \'user\' AND created_by IS NOT NULL AND length(created_by) = 36 AND substr(created_by, 9, 1) = \'-\' AND substr(created_by, 14, 1) = \'-\' AND substr(created_by, 19, 1) = \'-\' AND substr(created_by, 24, 1) = \'-\'')
+  db.exec('UPDATE channel_sessions SET visibility = \'channel\' WHERE created_by = \'migration\'')
 }

@@ -30,9 +30,9 @@ export function useHitlAnswer() {
       case 'codex-approval': return t('appHeader.hitlKindCodex')
       case 'opencode-permission': return t('appHeader.hitlKindOpencode')
       case 'dsh-permission': return t('appHeader.hitlKindDsh')
-      case 'claude-permission': return 'claude 权限'
-      case 'qwen-permission': return 'qwen 权限'
-      case 'hermes-permission': return 'hermes 权限'
+      case 'claude-permission': return t('appHeader.hitlKindClaude')
+      case 'qwen-permission': return t('appHeader.hitlKindQwen')
+      case 'hermes-permission': return t('appHeader.hitlKindHermes')
       default: return kind
     }
   }
@@ -120,36 +120,37 @@ export function useHitlAnswer() {
    * 引擎原生信封;此前把多问题手拼成 JSON 字符串塞进 `value` 是错的 —— 服务端只认
    * `answers`,拼 JSON 会被当作"单答案文本",逐题结果全空(答案静默丢失、接口仍返回 ok)。
    */
-  const answer = async (item: AepHitlItem, payload: HitlAnswerPayload): Promise<void> => {
+  const answer = async (item: AepHitlItem, payload: HitlAnswerPayload): Promise<boolean> => {
     const out = await hitl.answer(item, payload)
     if (out.ok) {
       message.success('已提交')
-      return
+      return true
     }
     if (out.code === 'ALREADY_RESOLVED') message.warning('已被他人处理')
     else if (out.code === 'APPROVAL_FORBIDDEN') message.warning(out.message || '无审批权限(该 Channel 策略不允许你决策)')
     else message.error(out.message)
+    return false
   }
 
-  const submitQuestion = async (item: AepHitlItem): Promise<void> => {
+  const submitQuestion = async (item: AepHitlItem): Promise<boolean> => {
     const qs = questionsOf(item)
     // 逐题校验:任一题空白即拒绝提交 —— 服务端无法区分"用户留空"与"没问题",
     // 空答案会以"已提交"落地,属静默数据丢失
     const blank = qs.findIndex(q => !answerOf(item, q).trim())
     if (blank >= 0) {
       message.warning(`请先填写第 ${blank + 1} 题(${qs[blank]!.question || '未命名问题'})的答案`)
-      return
+      return false
     }
-    await answer(item, { answers: qs.map((q, i) => ({ id: q.id || String(i), answer: answerOf(item, q) })) })
+    return await answer(item, { answers: qs.map((q, i) => ({ id: q.id || String(i), answer: answerOf(item, q) })) })
   }
-  const submitApproval = async (item: AepHitlItem, confirmed: boolean): Promise<void> => {
-    await answer(item, { confirmed })
+  const submitApproval = async (item: AepHitlItem, confirmed: boolean, choice?: number): Promise<boolean> => {
+    return await answer(item, { confirmed, ...(Number.isInteger(choice) ? { choice } : {}) })
   }
-  const submitNativeOption = async (item: AepHitlItem, response: string): Promise<void> => {
-    await answer(item, { response })
+  const submitNativeOption = async (item: AepHitlItem, response: string): Promise<boolean> => {
+    return await answer(item, { response })
   }
-  const submitCancel = async (item: AepHitlItem): Promise<void> => {
-    await answer(item, { cancelled: true })
+  const submitCancel = async (item: AepHitlItem): Promise<boolean> => {
+    return await answer(item, { cancelled: true })
   }
   /** 审批策略人话(policy 由服务端冻结在条目上;缺省 = owner_only 语义) */
   const policyLabel = (item: AepHitlItem): string =>

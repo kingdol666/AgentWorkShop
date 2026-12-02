@@ -14,10 +14,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useNotificationsStore } from '@/app/stores/workshop/notifications'
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useWorkshopWs } from '@/app/composables/workshop/useWorkshopWs'
+import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
 import type { AepNotification, AepNotificationType } from '#shared/workshop-protocol'
 
 const notifications = useNotificationsStore()
+const api = useWorkshopApi()
 const wsStore = useWorkspacesStore()
 const { hostNotifications } = useWorkshopWs()
 const { t } = useI18n()
@@ -76,6 +78,17 @@ async function openNotification(n: AepNotification): Promise<void> {
     }
     catch { /* 已读失败不阻塞跳转 */ }
   }
+  // 会话邀请：点击 = 接受并直达该会话（私有没有成员行时无法打开）
+  const inviteSessionId = n.payload?.kind === 'session_invite' ? String(n.payload?.sessionId ?? '') : ''
+  if (inviteSessionId) {
+    try {
+      await api.acceptSessionInvite(inviteSessionId)
+      message.success('已加入会话')
+    }
+    catch (err) {
+      message.error(err instanceof Error ? err.message : '接受会话邀请失败')
+    }
+  }
   if (n.hitlKind || n.hitlId || n.type === 'hitl_request') {
     // 与页头 HITL 铃标同一落点:运行时监控(带 agent/channel 定位)
     await navigateTo({ path: '/monitor', query: { agentId: String(n.payload?.agentId ?? ''), channelId: n.channelId ?? '' } })
@@ -93,9 +106,12 @@ async function openNotification(n: AepNotification): Promise<void> {
     await navigateTo('/workshop')
     return
   }
-  // 聚焦该频道 + 直达群聊视图(view 深链与 [wsId].vue 的 VIEW_VALUES 一致)
+  // 聚焦该频道 + 直达对话视图；会话邀请额外带 session 深链
   wsStore.setActiveChannel(ws.id, n.channelId)
-  await navigateTo({ path: `/workshop/w/${ws.id}`, query: { view: 'chat' } })
+  await navigateTo({
+    path: `/workshop/w/${ws.id}`,
+    query: { view: 'chat', ...(inviteSessionId ? { session: inviteSessionId } : {}) },
+  })
 }
 
 /** 全部已读(重入闸:PATCH 是幂等的,但连点会打出多条请求与多条提示) */

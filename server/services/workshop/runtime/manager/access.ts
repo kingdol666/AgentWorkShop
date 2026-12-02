@@ -409,6 +409,8 @@ export abstract class ManagerAccess extends ManagerWorkspace {
       throw new AppError(409, 'OWNER_CANNOT_LEAVE', 'owner 不能退出群聊;请先转移 owner 或删除 Channel')
     }
     const ok = this.channelMemberRepo.setStatus(channelId, user.id, 'left')
+    // 退出后从本人的 workspace 卸载频道（否则 console 仍显示入口但读写会 403）
+    for (const ws of this.deps.repos.users.listWorkspaces(user.id)) this.deps.repos.users.unmountChannel(ws.id, channelId)
     this.revokeMemberAccess(channelId, user.id, 'left')
     this.auditMemberChange('member.leave', channelId, user.id, {})
     return { ok, status: 'left' }
@@ -421,6 +423,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
       throw new AppError(409, 'OWNER_CANNOT_REMOVE', '不能移除 owner;请先转移 owner')
     }
     const ok = this.channelMemberRepo.setStatus(channelId, userId, 'removed')
+    for (const ws of this.deps.repos.users.listWorkspaces(userId)) this.deps.repos.users.unmountChannel(ws.id, channelId)
     this.revokeMemberAccess(channelId, userId, 'removed')
     this.auditMemberChange('member.remove', channelId, userId, { by: owner.id })
     return { ok, status: 'removed' }

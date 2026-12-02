@@ -26,6 +26,7 @@ import type { TaskInstanceDeps, TaskInstancePrefabOptions } from '../../agents/t
 import { getAgentNodeBindingRepo } from '../../agents/node-bindings.repo'
 import { assertSessionPurgeable, cloneIdsOf, purgeArchivedSessionData, type SessionPurgeCounts } from '../../agents/session-purge'
 import { createChannelSessionRepo, type ChannelSessionRow } from '../../db/channel-session.repo'
+import { createSessionMemberRepo } from '../../db/session-member.repo'
 import type { SessionCloneDeps } from '../../agents/session-clone'
 import { parseJson } from '../../db/database'
 import { createImprovementActionRepo } from '../../db/improvement-action.repo'
@@ -63,6 +64,43 @@ type AddChannelAgentInput = Partial<ChannelAgentCreationSource> & {
 }
 
 export abstract class ManagerAdminAgents extends ManagerAdminChannel {
+  /** 会话读权限（admin-agents 层自足：不依赖子类 ManagerSessionSharing） */
+  protected requireSessionReadable(channelId: string, sessionId: string, actor: { id: string, role?: string }): ChannelSessionRow {
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) {
+      throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
+    }
+    const channel = this.requireChannelRow(channelId)
+    const isOwner = channel.ownerUserId === actor.id
+    const isAdmin = actor.role === 'admin'
+    const channelMember = this.channelMemberRepo.findOne(channelId, actor.id)
+    if (!isOwner && !isAdmin && channelMember?.status !== 'active') {
+      throw new AppError(403, 'NOT_CHANNEL_MEMBER', '不是当前 Channel 的 active 成员')
+    }
+    const member = createSessionMemberRepo(this.deps.db).find(sessionId, actor.id)
+    if (isOwner || isAdmin || session.createdBy === actor.id || member?.status === 'active' || session.visibility === 'channel') return session
+    throw new AppError(403, 'SESSION_FORBIDDEN', '无权读取该会话（未加入或未公开）')
+  }
+
+  /** 会话管理权（创建者 / 会话 owner / 频道 owner-admin） */
+  protected requireSessionManageable(channelId: string, sessionId: string, actor: { id: string, role?: string }): ChannelSessionRow {
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) {
+      throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
+    }
+    const channel = this.requireChannelRow(channelId)
+    const isOwner = channel.ownerUserId === actor.id
+    const isAdmin = actor.role === 'admin'
+    const channelMember = this.channelMemberRepo.findOne(channelId, actor.id)
+    if (!isOwner && !isAdmin && channelMember?.status !== 'active') {
+      throw new AppError(403, 'NOT_CHANNEL_MEMBER', '不是当前 Channel 的 active 成员')
+    }
+    const member = createSessionMemberRepo(this.deps.db).find(sessionId, actor.id)
+    if (isAdmin || isOwner || session.createdBy === actor.id
+      || (member?.role === 'owner' && member.status === 'active')) return session
+    throw new AppError(403, 'SESSION_FORBIDDEN', '只有会话创建者或频道 owner 可以管理该会话')
+  }
+
   /** 把 Agent 模板放入 channel → 克隆出独立身份 id 的新实例(复制 name/harness/config) */
   async addAgentToChannel(input: AddChannelAgentInput): Promise<AgentInfo> {
     const inst = this.insertChannelAgent(input)
@@ -548,10 +586,13 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     productId?: string
     /** 会话记忆策略(缺省 session):shared 允许写 line/global 经验 */
     memoryPolicy?: 'session' | 'shared'
-  }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
+    /** 会话共享可见性（2026-12-02；缺省 private） */
+    visibility?: 'private' | 'channel'
+  }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, visibility: 'private' | 'channel', productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
+    // 会话创建是频道成员能力（不必是频道 owner）：多用户共享会话的前提。
+    this.requireChannelMember(input.channelId, input.actor)
     const channelMode = this.channelModeOf(input.channelId)
     const bases = this.deps.repos.channelAgents.listByChannel(input.channelId).filter((agent) => {
       if (agent.enabled !== 1 || agent.agentKind === 'project_leader' || String(agent.name ?? '').includes('·session·')) return false
@@ -624,9 +665,15 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
         bindingSnapshot: snapshot,
         bindingsSnapshot: bindingRowsByAgent,
         memoryPolicy: input.memoryPolicy,
+        visibility: input.visibility ?? 'private',
         sessionRepo: createChannelSessionRepo(this.deps.db),
       },
     )
+    // 创建者 = 会话 owner/active 成员（共享/邀请的起点；system/leader 非真实用户不落成员行）
+    const actorId = String(input.actor.id ?? '')
+    if (actorId && !['system', 'project', 'leader'].includes(actorId)) {
+      createSessionMemberRepo(this.deps.db).ensureOwner(result.sessionId, actorId)
+    }
     this.getSessionContextService().refresh(result.sessionId)
     const { recordOps } = await import('../../ops/ops')
     recordOps({
@@ -643,6 +690,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     return {
       ...result,
       channelMode,
+      visibility: input.visibility ?? 'private',
       ...(snapshot ? { productId: snapshot.productId, lineId: snapshot.lineId, bindingSnapshotHash: snapshot.hash, bindingSnapshotRevision: snapshot.revision } : {}),
     }
   }
@@ -656,7 +704,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }): Promise<{ canceledTasks: number, clones: string[] }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
+    this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
     const result = await closeChannelSession(
       {
         channelAgents: this.deps.repos.channelAgents as unknown as SessionCloneDeps['channelAgents'],
@@ -717,7 +765,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }): Promise<{ sessionId: string, title: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
+    this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
     const session = this.requireSessionOfChannel(input.channelId, input.sessionId)
     if (session.instanceKind !== 'manual') {
       throw new AppError(409, 'SESSION_MANAGED', '项目/任务会话由项目生命周期管理，不能改名')
@@ -754,7 +802,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }): Promise<{ archived: true, archivedAt: string, canceledTasks: number, clones: string[] }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
+    this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
     const session = this.requireSessionOfChannel(input.channelId, input.sessionId)
     if (session.instanceKind !== 'manual') {
       throw new AppError(409, 'SESSION_MANAGED', '项目/任务会话由项目生命周期管理，不能归档')
@@ -812,7 +860,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }): Promise<{ restored: true, already: boolean }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
+    this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
     const session = this.requireSessionOfChannel(input.channelId, input.sessionId)
     if (session.instanceKind !== 'manual') {
       throw new AppError(409, 'SESSION_MANAGED', '项目/任务会话由项目生命周期管理，不能恢复归档')
@@ -847,7 +895,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }): Promise<SessionPurgeCounts & { clones: number }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
+    this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
     const session = this.requireSessionOfChannel(input.channelId, input.sessionId)
     // 先验闸门再停摘：未归档/未关闭/项目会话的 409 必须是纯拒绝，不能顺手停掉在跑运行时。
     assertSessionPurgeable(session)
@@ -945,12 +993,12 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
 
   /** 会话 runtime 对象列表（manual/task 均可读；task/project 只读由 service 返回 manageable=false）。 */
   listSessionRuntime(channelId: string, sessionId: string, user: ActingUser): SessionRuntimeView[] {
-    this.getChannelForUser(channelId, user.id)
+    this.requireSessionReadable(channelId, sessionId, user)
     return createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).list(channelId, sessionId)
   }
 
   getSessionRuntime(channelId: string, sessionId: string, agentId: string, user: ActingUser): SessionRuntimeView {
-    this.getChannelForUser(channelId, user.id)
+    this.requireSessionReadable(channelId, sessionId, user)
     return createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).get(channelId, sessionId, agentId)
   }
 
@@ -965,8 +1013,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     input: { expectedRevision: number, reset?: boolean, overrides?: unknown },
     user: ActingUser & { name?: string },
   ): Promise<SessionRuntimeView> {
-    const channel = this.getChannelForUser(channelId, user.id)
-    this.requireWritable(channel.ownerUserId, user, 'channel')
+    this.requireSessionManageable(channelId, sessionId, user)
     const runtimeService = createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface })
     const before = runtimeService.get(channelId, sessionId, agentId)
     const view = await runtimeService.update({
@@ -1038,8 +1085,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     agentId: string,
     user: ActingUser,
   ): { queued: boolean, effectiveAt: 'next_turn' } {
-    const channel = this.getChannelForUser(channelId, user.id)
-    this.requireWritable(channel.ownerUserId, user, 'channel')
+    this.requireSessionManageable(channelId, sessionId, user)
     const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
     if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
     if (session.instanceKind !== 'manual') throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可重建运行实例')
@@ -1060,7 +1106,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
    * 写入后在下一回合由 manager 的 scope fingerprint 检测并热切换。
    */
   getSessionBinding(channelId: string, sessionId: string, user: ActingUser): SessionBindingView {
-    this.getChannelForUser(channelId, user.id)
+    this.requireSessionReadable(channelId, sessionId, user)
     return createSessionBindingService(this.deps.db).get(channelId, sessionId)
   }
 
@@ -1070,8 +1116,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     input: { expectedRevision: number, reset?: boolean, productId?: string, recipeIds?: string[] },
     user: ActingUser & { name?: string },
   ): Promise<SessionBindingView> {
-    const channel = this.getChannelForUser(channelId, user.id)
-    this.requireWritable(channel.ownerUserId, user, 'channel')
+    this.requireSessionManageable(channelId, sessionId, user)
     return createSessionBindingService(this.deps.db).update({
       channelId,
       sessionId,

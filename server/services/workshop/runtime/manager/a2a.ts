@@ -1,21 +1,25 @@
 /**
  * ManagerA2A —— Agent 间消息与跨 Channel 协作
- * (拆分层,承 ManagerTasks)
+ * (拆分层,承 ManagerSessionSharing：会话访问控制/共享 → 消息与协作)
  */
-import { ManagerTasks } from './tasks'
+import { ManagerSessionSharing } from './session-sharing'
 import type { A2AMessage, Part } from '../../types/a2a'
+import type { WorkspaceTask } from '../../types/task'
 import type { ChannelRow } from '../../db/database'
 import { parseJson } from '../../db/database'
 import { formatBriefText, type SessionBrief, type SessionCatalogItem, type SessionHistoryItem } from '../../sessions/context'
 import { AppError } from '../../../../utils/errors'
 import { WORKSHOP_PERMISSION_SCOPE_HEADER, intersectWorkshopPermissionScope, parseWorkshopPermissionScope } from '../../../../../shared/workshop-protocol'
-import { buildMessage } from './helpers'
+import { buildMessage, rowToTask } from './helpers'
 import { buildMatchQuery, unsegmentCJK } from '../memory'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
+import { createChannelProductBindingRepo } from '../../db/channel-product-binding.repo'
 import { activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
 import { pickSessionMentionTarget, sessionMentionCandidates } from './session-target'
+import type { ExecutionMode } from '../../agents/agent-interface'
+import type { ModeConfig } from '../execution-mode'
 
-export abstract class ManagerA2A extends ManagerTasks {
+export abstract class ManagerA2A extends ManagerSessionSharing {
   async sendA2A(
     channelId: string,
     callerAgentId: string,
@@ -183,39 +187,112 @@ export abstract class ManagerA2A extends ManagerTasks {
     text: string
     /** 客户端幂等键(同 channel/session/actor 内 durable;缺省保持一次性消息语义) */
     clientMessageId?: string
-  }): Promise<{ messageId: string, toAgentId: string, toAgentName: string }> {
+    /**
+     * 显式目标（可选）：基础成员 / 会话 clone 的 id、名字或唯一前缀。
+     * 缺省按正文 @ 解析；**没有任何 Agent 目标时是人类闲聊**（落会话、不触发回合）。
+     * 会话驱动改造后，群聊 @Agent / 消息模式首条也走这里，需显式携带目标。
+     */
+    toAgentId?: string
+    /** 人类发送者显示名（时间线署名；缺省回落到用户展示名） */
+    fromLabel?: string
+  }): Promise<{ messageId: string, toAgentId?: string, toAgentName?: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
-    this.requireWritable(channel.ownerUserId, input.actor, 'channel')
-    const session = this.getSessionContextService()
-    const brief = session.briefOf(input.sessionId)
-    if (!brief || brief.channelId !== input.channelId) {
-      throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${input.sessionId}`)
-    }
-    if (brief.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续发送消息')
+    // 会话成员才能发言；公开会话需先加入（requireSessionPost 给出 SESSION_JOIN_REQUIRED）
+    this.requireSessionPost(input.channelId, input.sessionId, input.actor)
     // 直接读表：与 ChannelSessionRepo 同库；避免 manager 依赖注入面额外引入 repo。
     const row = this.deps.db.prepare('SELECT member_map_json AS memberMapJson FROM channel_sessions WHERE id = ?').get(input.sessionId) as { memberMapJson: string } | undefined
     const memberMap = parseJson<Record<string, string>>(row?.memberMapJson ?? '{}', {})
-    const leadClone = (channel.leadAgentId ? memberMap[channel.leadAgentId] : undefined) ?? Object.values(memberMap)[0]
-    // @ 指名成员：候选来自本会话 clone（含基础成员名映射）；未命中回落到 lead clone。
+    const cloneIds = new Set(Object.values(memberMap))
+    // @ 指名成员：候选来自本会话 clone（含基础成员名映射）。
     const members = this.deps.repos.channelAgents.listByChannel(input.channelId)
     const mentioned = pickSessionMentionTarget(input.text, sessionMentionCandidates(members, memberMap))
-    const target = mentioned?.agentId ?? leadClone
-    if (!target) throw new AppError(409, 'SESSION_NO_MEMBER', '会话没有可投递的成员实例')
+    let target: string | undefined = mentioned?.agentId
+    if (input.toAgentId) {
+      // 显式目标必须属于本会话：基础成员映射到 clone，clone 直用，其余拒绝（防跨会话串线）。
+      const resolved = this.resolveMemberRef(input.channelId, input.toAgentId).id
+      if (cloneIds.has(resolved)) target = resolved
+      else if (memberMap[resolved] && cloneIds.has(memberMap[resolved])) target = memberMap[resolved]
+      else throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '目标成员不属于该会话的成员实例')
+    }
+    const fromLabel = input.fromLabel ?? this.displayNameOf(input.actor.id)
+    // 无 Agent 目标 = 人类闲聊：落会话时间线（state=consumed），不触发任何回合。
+    if (!target) {
+      const human = this.appendSessionHumanMessage({
+        channelId: input.channelId,
+        sessionId: input.sessionId,
+        actor: input.actor,
+        text: input.text,
+        clientMessageId: input.clientMessageId,
+        fromLabel,
+      })
+      return { messageId: human.messageId }
+    }
     const targetRow = this.deps.repos.channelAgents.findByChannelAgent(input.channelId, target)
     if (!targetRow || targetRow.enabled !== 1) throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '会话成员实例不存在或已停用')
     const message = await this.sendImmediateMessage({
       channelId: input.channelId,
       toAgentId: target,
-      fromLabel: `owner:${input.actor.id}`,
+      fromLabel,
       requireReply: true,
       sessionId: input.sessionId,
       clientMessageId: input.clientMessageId,
       actorUserId: input.actor.id,
       parts: [{ text: input.text.trim() }],
     })
-    session.refresh(input.sessionId)
+    this.getSessionContextService().refresh(input.sessionId)
     return { messageId: message.messageId, toAgentId: target, toAgentName: targetRow.name }
+  }
+
+  /**
+   * 人类闲聊消息：写一条 session 归属的 mailbox 行（无投递、不触发回合），
+   * 再经频道总线实时推给所有订阅者（断线后由会话消息 REST 补齐）。
+   */
+  protected appendSessionHumanMessage(input: {
+    channelId: string
+    sessionId: string
+    actor: { id: string, role: string }
+    text: string
+    clientMessageId?: string
+    fromLabel: string
+  }): { messageId: string } {
+    const text = input.text.trim()
+    if (!text) throw new AppError(400, 'BAD_REQUEST', '消息文本不能为空')
+    const message = buildMessage(input.channelId, 'ROLE_USER', [{ text }], {
+      'x-aw-session-id': input.sessionId,
+      'x-aw-from-user-id': input.actor.id,
+      'x-aw-from-label': input.fromLabel,
+    })
+    const row = {
+      id: message.messageId,
+      channelId: input.channelId,
+      taskId: null,
+      sessionId: input.sessionId,
+      actorUserId: input.actor.id,
+      clientMessageId: input.clientMessageId ?? null,
+      fromAgentId: null,
+      toAgentId: null,
+      role: 'ROLE_USER' as const,
+      parts: message.parts,
+      metadata: message.metadata,
+      state: 'consumed' as const,
+    }
+    if (input.clientMessageId) {
+      const result = this.deps.repos.messages.createSessionIdempotent(row)
+      if (!result.inserted) {
+        if (!this.deps.repos.messages.sameSessionPayload(result.row, row)) {
+          throw new AppError(409, 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT', 'clientMessageId 已被同一 actor 用于不同 payload')
+        }
+        message.messageId = result.row.id
+        return { messageId: message.messageId }
+      }
+    }
+    else {
+      this.deps.repos.messages.create(row)
+    }
+    this.ensureChannelBus(input.channelId).notifyMessage(message)
+    this.getSessionContextService().refresh(input.sessionId)
+    return { messageId: message.messageId }
   }
 
   /**
@@ -267,6 +344,181 @@ export abstract class ManagerA2A extends ManagerTasks {
       createdAt: item.createdAt,
       consumedAt: item.consumedAt,
     }))
+  }
+
+  /**
+   * 会话任务：把任务发进指定会话（clone 成员）。
+   *
+   * 与信道级 submitChannelTask 的差别只在归属校验：任务行、assign 消息、后续子任务
+   * 都必须继承 session_id，时间线/任务线才能按会话稳定回放（2026-12-02 会话驱动）。
+   */
+  async submitSessionTask(input: {
+    channelId: string
+    sessionId: string
+    actor: { id: string, role: string }
+    title: string
+    description?: string
+    parts?: Part[]
+    mode?: ExecutionMode
+    modeConfig?: ModeConfig
+    /** 基础成员或本会话 clone；缺省 = 会话 lead clone */
+    assigneeId?: string
+    fromLabel?: string
+    budgetMinutes?: number
+  }): Promise<WorkspaceTask> {
+    const channel = this.deps.repos.channels.findById(input.channelId)
+    if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
+    // 会话成员才能下发任务；公开会话需先加入（SESSION_JOIN_REQUIRED）
+    this.requireSessionPost(input.channelId, input.sessionId, input.actor)
+    const session = this.getChannelSession(input.sessionId)
+    if (!session || session.channelId !== input.channelId) {
+      throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${input.sessionId}`)
+    }
+    if (session.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续下发任务')
+    return this.submitChannelTask({
+      channelId: input.channelId,
+      title: input.title,
+      description: input.description,
+      parts: input.parts,
+      mode: input.mode,
+      modeConfig: input.modeConfig,
+      assigneeId: input.assigneeId,
+      fromLabel: input.fromLabel,
+      budgetMinutes: input.budgetMinutes,
+      sessionId: input.sessionId,
+    })
+  }
+
+  /**
+   * 会话任务线（服务端按会话归属过滤）。
+   *
+   * 归属口径：任务行 session_id 命中，或 assignee 属于本会话 clone 集合（旧任务兜底）。
+   * 返回整棵树（root + 子任务），由前端按 parentId 组树/只展示 root。
+   */
+  listSessionTasks(channelId: string, sessionId: string): WorkspaceTask[] {
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) {
+      throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
+    }
+    const clones = new Set(Object.values(parseJson<Record<string, string>>(session.memberMapJson, {})))
+    return this.deps.repos.tasks.listByChannel(channelId)
+      .filter(row => row.sessionId === sessionId || (!!row.assigneeId && clones.has(row.assigneeId)))
+      .map(rowToTask)
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+  }
+
+  /**
+   * 开启对话（ChatGPT 式「首条消息即建会话」）：
+   *  1. 创建会话（克隆基础成员 + 复制绑定面）；
+   *  2. 首条消息/任务投进该会话（任务行/消息均带 session_id）；
+   *  3. 首条失败则尽力回收会话，避免留下空 active 会话。
+   *
+   * 客户端因此只需一次请求即可完成「建会话 + 选中 + 首条落库」，
+   * 不会出现「会话建了但消息没发出去」的半成品状态。
+   */
+  async startSessionConversation(input: {
+    channelId: string
+    actor: { id: string, role: string }
+    kind: 'chat' | 'message' | 'task'
+    /** chat/message 的正文 */
+    text?: string
+    /** 会话标题；缺省取首行/任务标题 */
+    title?: string
+    productId?: string
+    memoryPolicy?: 'session' | 'shared'
+    /** 会话可见性（缺省 private；channel=频道公开） */
+    visibility?: 'private' | 'channel'
+    /** chat/message 显式目标（基础成员或 clone） */
+    toAgentId?: string
+    clientMessageId?: string
+    /** 人类发送者显示名（任务 assign 行署名） */
+    fromLabel?: string
+    task?: {
+      title: string
+      description?: string
+      parts?: Part[]
+      mode?: ExecutionMode
+      modeConfig?: ModeConfig
+      assigneeId?: string
+      budgetMinutes?: number
+    }
+  }): Promise<{
+    sessionId: string
+    title: string
+    members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }>
+    messageId?: string
+    toAgentId?: string
+    toAgentName?: string
+    task?: WorkspaceTask
+  }> {
+    const text = input.text?.trim() ?? ''
+    if (input.kind === 'task') {
+      if (!input.task?.title?.trim()) throw new AppError(400, 'BAD_REQUEST', '任务缺少标题')
+    }
+    else if (!text) {
+      throw new AppError(400, 'BAD_REQUEST', '消息文本不能为空')
+    }
+    // 集成产线：未显式给产品时，频道仅绑定一个产品则自动沿用；
+    // 0/多产品仍由 createChannelSession 给出 SESSION_PRODUCT_REQUIRED，前端引导选择。
+    let productId = input.productId
+    if (this.channelModeOf(input.channelId) === 'production_line_integrated' && !productId) {
+      const bound = createChannelProductBindingRepo(this.deps.db).listByChannel(input.channelId).map(row => row.productId)
+      if (bound.length === 1) productId = bound[0]
+    }
+    const derivedTitle = (input.title?.trim()
+      || (input.kind === 'task' ? input.task?.title : text.split('\n')[0])
+      || '新会话').slice(0, 60)
+    const created = await this.createChannelSession({
+      channelId: input.channelId,
+      actor: input.actor,
+      title: derivedTitle,
+      productId,
+      memoryPolicy: input.memoryPolicy,
+      visibility: input.visibility ?? 'private',
+    })
+    try {
+      if (input.kind === 'task' && input.task) {
+        const task = await this.submitSessionTask({
+          channelId: input.channelId,
+          sessionId: created.sessionId,
+          actor: input.actor,
+          title: input.task.title,
+          description: input.task.description,
+          parts: input.task.parts,
+          mode: input.task.mode,
+          modeConfig: input.task.modeConfig,
+          assigneeId: input.task.assigneeId,
+          fromLabel: input.fromLabel,
+          budgetMinutes: input.task.budgetMinutes,
+        })
+        return { sessionId: created.sessionId, title: created.title, members: created.members, task }
+      }
+      const sent = await this.sendSessionMessage({
+        channelId: input.channelId,
+        sessionId: created.sessionId,
+        actor: input.actor,
+        text,
+        clientMessageId: input.clientMessageId,
+        toAgentId: input.toAgentId,
+        fromLabel: input.fromLabel,
+      })
+      return { sessionId: created.sessionId, title: created.title, members: created.members, ...sent }
+    }
+    catch (err) {
+      // 首条失败：回收空会话（尽力而为；回收失败不掩盖原始错误）
+      try {
+        await this.closeChannelSession({
+          channelId: input.channelId,
+          sessionId: created.sessionId,
+          actor: input.actor,
+          reason: '首条消息发送失败，自动回收空会话',
+        })
+      }
+      catch {
+        // 保留原始错误
+      }
+      throw err
+    }
   }
 
   /**

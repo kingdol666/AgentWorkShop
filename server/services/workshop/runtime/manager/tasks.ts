@@ -49,6 +49,13 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     fromLabel?: string
     /** 根任务执行预算(分钟;缺省沿用 workshop.root_timeout_ms;上限 6h) */
     budgetMinutes?: number
+    /**
+     * 会话归属（2026-12-02 会话驱动）：
+     *  - 显式传入时任务行、assign 消息、后续子任务统一继承该 session；
+     *  - 缺省时若 assignee 是会话 clone，按持久化成员关系自动派生（任务行不再丢 session_id）；
+     *  - 传入 session 时 assignee 可为该会话的 clone 或基础成员（基础成员自动映射到 clone）。
+     */
+    sessionId?: string
   }): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel || !channel.leadAgentId) {
@@ -66,6 +73,29 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     let assigneeId = channel.leadAgentId
     if (input.assigneeId && input.assigneeId !== channel.leadAgentId) {
       assigneeId = this.resolveMemberRef(input.channelId, input.assigneeId).id
+    }
+    // 会话作用域：显式 session 优先；否则按 assignee 的 clone 关系派生。
+    // 任务行必须落 session_id —— 否则会话任务线只能靠 assignee 反推，
+    // 历史任务与成员变更后会出现归属丢失（2026-12-02 会话驱动改造）。
+    const sessionRows = createChannelSessionRepo(this.deps.db).listByChannel(input.channelId)
+    let sessionId = input.sessionId ?? null
+    if (sessionId) {
+      const sessionRow = sessionRows.find(row => row.id === sessionId)
+      if (!sessionRow) throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
+      if (sessionRow.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续下发任务')
+      const memberMap = parseJson<Record<string, string>>(sessionRow.memberMapJson, {})
+      const cloneIds = new Set(Object.values(memberMap))
+      // 基础成员 → 本会话 clone；clone 原样保留；其余成员拒绝（防止跨会话串线）
+      if (!cloneIds.has(assigneeId)) {
+        const mapped = memberMap[assigneeId]
+        if (!mapped || !cloneIds.has(mapped)) {
+          throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '任务目标不属于该会话的成员实例')
+        }
+        assigneeId = mapped
+      }
+    }
+    else {
+      sessionId = activeSessionOfMember(sessionRows, assigneeId)?.id ?? null
     }
     // 任务执行前强校验:收件引擎不可用直接 409(不留「已创建即失败」的幽灵任务)
     const assigneeRow = this.deps.repos.channelAgents.findByChannelAgent(input.channelId, assigneeId)
@@ -113,6 +143,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       // 与调度器 activeRoot 守卫同时失效,而前端仍把它当 active 显示。
       rootQueueSeq: undefined,
       deadlineAt,
+      sessionId,
     })
     // 直发 worker:补 ASSIGNED 迁移(与 dispatchTask 独立任务同构,worker 消费循环按 assign 起回合)
     if (assigneeId !== channel.leadAgentId) {
@@ -135,13 +166,10 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       ...fenceToMetadata(task),
     }
     if (input.fromLabel) messageMetadata['x-aw-from-label'] = input.fromLabel
-    // 会话归属:直派目标是会话 clone 时按持久化成员关系盖章(服务端事实,与 sendA2A 同源;
-    // 消息行/回合记忆据此落 session,REST 直派不再产生无会话戳的对话痕迹)。
-    const assigneeSession = activeSessionOfMember(
-      createChannelSessionRepo(this.deps.db).listByChannel(input.channelId),
-      assigneeId,
-    )
-    if (assigneeSession) messageMetadata['x-aw-session-id'] = assigneeSession.id
+    // 会话归属:显式 session 优先；缺省时直派目标是会话 clone 按持久化成员关系盖章
+    // (服务端事实,与 sendA2A 同源;消息行/回合记忆据此落 session,REST 直派不再产生
+    // 无会话戳的对话痕迹)。
+    if (sessionId) messageMetadata['x-aw-session-id'] = sessionId
     // 简报兜底:人类直派常只填 title/description(不带 parts)——assign 消息若只有空
     // parts,worker 的回合提示词里任务正文为空,LLM worker 只能对着任务名瞎猜
     // (实测 codex worker 完成任务却答"未提供任务目标")。

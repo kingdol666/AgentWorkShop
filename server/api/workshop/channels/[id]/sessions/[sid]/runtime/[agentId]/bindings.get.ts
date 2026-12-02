@@ -20,7 +20,7 @@ export default defineApiHandler(async (event) => {
   const sessionId = getRouterParam(event, 'sid')!
   const agentId = getRouterParam(event, 'agentId')!
   const manager = getWorkshopManager()
-  manager.getChannelForUser(channelId, user.id)
+  manager.requireSessionRead(channelId, sessionId, user)
 
   const summary = createSessionRuntimeBindingService(manager.deps.db, {
     listDaqNodes: () => getDaqController().listViews().map(n => ({

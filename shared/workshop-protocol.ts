@@ -379,8 +379,8 @@ export type AepEvent
     | { type: 'agent.delta', payload: { delta: string } }
     | { type: 'agent.status.message', payload: { text: string } }
     | { type: 'agent.block', payload: { block: AgentToolBlock } }
-    | { type: 'task.status', payload: { taskId: string, state: string, assigneeId?: string, agentId?: string, title?: string, parentId?: string, rootQueueSeq?: number, progress?: number, routeReason?: string, closeReason?: string, deadlineAt?: string, retryCount?: number, createdAt?: string, artifacts?: number } }
-    | { type: 'task.progress', payload: { taskId: string, progress: number, agentId?: string } }
+    | { type: 'task.status', payload: { taskId: string, state: string, assigneeId?: string, agentId?: string, title?: string, parentId?: string, rootQueueSeq?: number, progress?: number, routeReason?: string, closeReason?: string, deadlineAt?: string, retryCount?: number, createdAt?: string, sessionId?: string, artifacts?: number } }
+    | { type: 'task.progress', payload: { taskId: string, progress: number, agentId?: string, sessionId?: string } }
     | { type: 'root.queue', payload: RootQueueView }
     | { type: 'a2a.artifact', payload: { taskId?: string, artifact: A2AArtifact } }
     | { type: 'a2a.message', payload: A2AMessage }

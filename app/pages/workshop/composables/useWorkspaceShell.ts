@@ -113,8 +113,15 @@ export function useWorkspaceShell(
       return
     }
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return
+    // IME 组合中的按键不是视图切换意图
+    if (ev.isComposing) return
     const t = ev.target as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+    // 焦点仍在输入面时也不要切视图：提交后焦点短暂落在 body、或 IME 把 keydown
+    // 派发到 body 时，数字会被误当快捷键（会话内提交任务后按 "1" 跳时间线的实测缺陷）。
+    const active = document.activeElement as HTMLElement | null
+    if (active && active !== document.body
+      && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return
     const next = VIEW_KEYS[ev.key]
     if (!next || !channelId.value) return
     ev.preventDefault()

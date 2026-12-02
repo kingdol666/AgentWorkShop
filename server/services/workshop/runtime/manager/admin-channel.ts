@@ -56,7 +56,11 @@ export abstract class ManagerAdminChannel extends ManagerNotifications {
     if (!ws) throw new AppError(404, 'NOT_FOUND', `workspace 不存在: ${workspaceId}`)
     this.requireOwned(ws.ownerUserId, userId, 'workspace')
     const channel = this.requireChannelRow(channelId)
-    this.requireOwned(channel.ownerUserId, userId, 'channel')
+    // 共享频道：active 成员可把频道挂到自己的 workspace（owner 仍天然允许）
+    const isOwner = channel.ownerUserId === userId
+    if (!isOwner && !this.channelMemberRepo.isActiveMember(channelId, userId)) {
+      throw new AppError(403, 'SCOPE_VIOLATION', 'channel 不属于当前用户且不是其 active 成员')
+    }
     this.deps.repos.users.mountChannel(workspaceId, channelId)
   }
 
@@ -80,7 +84,10 @@ export abstract class ManagerAdminChannel extends ManagerNotifications {
    */
   ensureChannelWorkspaceMount(userId: string, channelId: string, workspaceId?: string): WorkspaceRow {
     const channel = this.requireChannelRow(channelId)
-    this.requireOwned(channel.ownerUserId, userId, 'channel')
+    const isOwner = channel.ownerUserId === userId
+    if (!isOwner && !this.channelMemberRepo.isActiveMember(channelId, userId)) {
+      throw new AppError(403, 'SCOPE_VIOLATION', 'channel 不属于当前用户且不是其 active 成员')
+    }
     let workspace: WorkspaceRow
     if (workspaceId) {
       const requested = this.deps.repos.users.getWorkspace(workspaceId)

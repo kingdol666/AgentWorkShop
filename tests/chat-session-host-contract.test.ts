@@ -39,15 +39,20 @@ test('session switches discard stale responses and deep links select once', () =
   assert.match(project, /session=\$\{encodeURIComponent\(sessionId\)\}/)
 })
 
-test('chat view hosts group chat and embedded session management on one page', () => {
+test('chat view is session-driven: welcome or SessionChatView, no group-chat timeline', () => {
   const host = read('app/components/workshop/ChatSessionHost.vue')
-  assert.match(host, /workshop-session-manage-view/)
-  assert.match(host, /\bembedded\b/)
-  assert.match(host, /:selected-session-id="sessionId"/)
-  assert.match(host, /openCreate/)
-  assert.match(host, /workshop-chat-timeline/)
+  assert.match(host, /SessionWelcome/)
+  assert.match(host, /SessionChatView/)
+  assert.match(host, /:key="sessionId"/)
+  assert.doesNotMatch(host, /workshop-session-manage-view/)
+  assert.doesNotMatch(host, /workshop-chat-timeline/)
   assert.match(host, /chat-session-select/)
   assert.match(host, /chat-session-create/)
+  assert.match(host, /chatSessions\.newChat/)
+
+  const welcome = read('app/components/workshop/session-chat/SessionWelcome.vue')
+  assert.match(welcome, /发送第一条消息/)
+  assert.match(welcome, /useComposerBus/)
 
   const center = read('app/components/workshop/console/CenterPane.vue')
   assert.match(center, /workshop-chat-session-host/)
