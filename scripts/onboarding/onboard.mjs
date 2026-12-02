@@ -103,6 +103,9 @@ else ok('阶段1 连通性预检', true, skipConnectivity ? '显式跳过' : '�
 const provRun = runScript('provision-line.mjs', {
   line: cfg.line, nodes: cfg.nodes, recipe: cfg.recipe, product: cfg.product,
   productId: cfg.productId, startLine: cfg.startLine !== false,
+  // 多线共用同一物理点位时的显式安全豁免：统一配置必须原样转发，否则 provisioning
+  // 会以跨线冲突拒绝，而调用方以为配置已生效。
+  ...(cfg.allowSharedSignals === true ? { allowSharedSignals: true } : {}),
 }, '阶段2 产线供给')
 if (provRun.code !== 0) process.exit(1)
 const prov = provRun.summary
