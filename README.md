@@ -1,69 +1,226 @@
-<img src="./desktop/build/icon.png" width="56" height="56" alt="AgentWorkShop" />
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/design/readme-hero-dark.svg">
+    <img src="./docs/design/readme-hero-light.svg" alt="AgentWorkShop — agent teams, sessions and industrial I/O" width="100%">
+  </picture>
+</p>
 
-# AgentWorkShop
+<h1 align="center">AgentWorkShop</h1>
 
-**A self-hosted workbench for AI agent teams, from everyday tasks to industrial supervision.** Chat with a team, track its work, and connect it to line telemetry when needed.
+<p align="center"><b>Run AI agent teams with traceable work — from a chat task to a governed production line.</b><br>
+Self-hosted · session-scoped · evidence before conclusions · plant-side control keeps the final veto.</p>
 
-[简体中文](./README-zh.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop/en/) · [Demo](https://kingdol666.github.io/AgentWorkShop/en/demo.html) · [Releases](https://github.com/kingdol666/AgentWorkShop/releases)
+<p align="center">
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2023.4-465c32" alt="Node.js >= 23.4">
+  <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
+  <a href="https://kingdol666.github.io/AgentWorkShop/en/"><img src="https://img.shields.io/badge/docs-English%20%C2%B7%20%E4%B8%AD%E6%96%87-465c32" alt="Documentation"></a>
+</p>
 
-## Quick start
+<p align="center">
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Quick_start-2_commands-465c32?style=for-the-badge" alt="Quick start"></a>
+  <a href="https://kingdol666.github.io/AgentWorkShop/en/"><img src="https://img.shields.io/badge/Read_the_docs-kingdol666.github.io-465c32?style=for-the-badge" alt="Documentation site"></a>
+  <a href="https://kingdol666.github.io/AgentWorkShop/en/demo.html"><img src="https://img.shields.io/badge/Watch-90_second_demo-465c32?style=for-the-badge" alt="Demo"></a>
+</p>
 
-With **Node.js ≥ 23.4.0**, download the [v0.26.0 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz), verify it against [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt), then run:
+<p align="center"><sub><b>English</b> · <a href="./README-zh.md">简体中文</a></p>
 
-```sh
-npm install -g ./agentworkshop-0.26.1.tgz
-aw start --host 127.0.0.1 --skip-infra
+<p align="center">
+  <img src="./docs/site/public/workbench/session-console.webp" alt="The AgentWorkShop Workbench: channel and session rail, conversation timeline, and task result block" width="92%">
+</p>
+<p align="center"><sub>A real acceptance capture (v0.25.0-era): sessions on the left, the conversation timeline, and a completed task result. <a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">Evidence</a></sub></p>
+
+## Contents
+
+[What is AgentWorkShop](#what-is-agentworkshop) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Quick start](#quick-start) · [The agent team model](#the-agent-team-model) · [Verification](#verification) · [Repository layout](#repository-layout) · [Documentation](#documentation) · [Contributing](#contributing) · [License](#license)
+
+## What is AgentWorkShop?
+
+AgentWorkShop is a **configuration-driven supervisory layer for AI agent teams**, adjacent to SCADA and built for second-level soft real-time work. In one runtime, agent teams query telemetry, analyze evidence and propose changes; the plant-side controller retains final authority. Human-in-the-loop (HITL) approval depends on the effective line, Channel and binding policy. The governed path is:
+
+```text
+read → analyze → propose → approve when required → dispatch → verify readback and audit
 ```
 
-Open **[localhost:3001](http://localhost:3001)**. Register the first account, then create a generic Channel with a `mock` Leader and send a message: a plain message gets a reply, and Task mode tracks work. No model key or equipment is needed for this trial.
+A **Channel** defines team membership and authority. **Sessions** isolate execution and private memory inside that team. **Project mode** coordinates Channels around a plan, a work breakdown with dependencies, L1 technical review, L2 owner acceptance and evidence-backed deliverables.
 
-[Install guide: checksums, isolated home, source and Windows](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html) · [Connect a real model](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html)
-
-<a name="the-agent-team-model"></a>
-<a name="capabilities"></a>
+It is not a prompt wrapper. The Workbench is where the team works: sessions with isolated mailboxes and memory, tracked tasks, live events, approvals, deliverables and a full audit surface. The same runtime can drive a generic engineering conversation and a governed industrial line without changing the control plane.
 
 ## Architecture
 
-![Workbench connects to the Channel runtime. Projects coordinate Channels. Sessions use harnesses, scoped memory and optional line I/O.](./docs/design/readme-architecture-en.svg)
+<p align="center"><img src="./docs/design/readme-architecture-en.svg" alt="Workbench connects to the Channel runtime; Projects coordinate Channels; sessions use harnesses, scoped memory and optional line I/O" width="600"></p>
 
-- **[Channels and sessions](https://kingdol666.github.io/AgentWorkShop/en/guide/channels-sessions.html)** — A Channel defines the team and permissions. Each session runs its own agent instances with private memory; team knowledge can be shared explicitly.
-- **[Projects](https://kingdol666.github.io/AgentWorkShop/en/guide/projects.html)** — Coordinate tasks across Channels and track deliverables through technical review and owner acceptance.
-- **[Industrial I/O](https://kingdol666.github.io/AgentWorkShop/en/guide/line-integration.html)** — Read telemetry through DAQ; send writes through DCW, with human approval when policy requires it. A transport ACK is not device readback. The plant controller retains final authority.
+The Nuxt/Vue Workbench connects to the agent and project runtimes through Nitro. REST, WebSocket (AEP), MCP and A2A share the platform contracts; the DAQ and DCW gateways handle field I/O, with SQLite or Timescale for telemetry.
 
-[Memory and experience](https://kingdol666.github.io/AgentWorkShop/en/guide/memory-lifecycle.html) · [Plugins](./docs/plugins.en.md) · [SDK](./docs/sdk.en.md) · [CLI](./docs/cli.en.md)
+<a name="the-agent-team-model"></a>
 
-<a name="watch-the-90-second-film"></a>
+### The agent team model
 
-## See the Workbench
+| Layer | What it is | What it gives you |
+|---|---|---|
+| **Channel** | The collaboration unit: lead + workers, harness/provider/model, tools, node bindings, task machine, HITL | A team with a stable identity and authority surface |
+| **Session** | An isolated execution environment cloned from the Channel's base members | Parallel work with separate mailboxes, execution locks and private memory |
+| **Agent** | A clonable object with a unique `agentId`, its own lifecycle and memory scope | Create / activate / disable / delete without touching other Channels |
+| **Project** | A delivery contract: office Channel + Leader + member Channels + plan + deliverables | WBS, technical review, owner acceptance, auditable completion |
+| **Attempt** | One execution of a work item against a Channel task | Retries, rework and supersession without losing history |
+| **Deliverable** | The accepted result of one or more attempts | Completion is defined by evidence, not by a chat message |
 
-[![Real Workbench capture: session sidebar, conversation timeline and runtime details](./docs/site/public/workbench/session-console.webp)](https://kingdol666.github.io/AgentWorkShop/en/demo.html)
+A Project Leader cannot widen a Channel's write authority. Closing a Session leaves the base team and other sessions running. Private session memory stays separate from shared Channel team memory.
 
-*Historical v0.25.0 interface capture.* [Watch the 90-second simulator demo](https://kingdol666.github.io/AgentWorkShop/en/demo.html) · [Isolated simulated-line walkthrough](https://kingdol666.github.io/AgentWorkShop/en/guide/first-session.html) — documentation only while onboarding supply is limited.
+### The agent × machine bridge
 
-<a name="current-source"></a>
-<a name="current-source-v0260-released"></a>
-<a name="current-source-v0243-released"></a>
-<a name="whats-new-in-0242"></a>
-
-## Verification
-
-Current source version: **v0.26.1 (released 2026-12-03)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) ships the tarball, checksums and the Windows x64 installer.
-
-The [v0.26.0 acceptance report](./evidence/2026-12-03-session-flatness-release/REPORT.md) covers message/task routing, memory isolation and read-only simulator inspection. It does not establish physical PLC/HIL acceptance or control-write validation.
+```text
+agent ──binding──▶ node (DAQ read / governed write)
+  │                    │
+  │  my_industrial_nodes  ◀── semantic card: meaning · unit · safe range · recipe window
+  │  daq_query             ◀── scalar history, statistics + semantics
+  │  daq_frames            ◀── vector/image frames
+  │  recipe_propose        ──▶ structured candidate + proposal approval card
+  │  recipe_trial/apply    ──▶ effective policy gates (including optional dispatch approval)
+  │  line_start/stop       ──▶ HITL approval
+  │                           ──▶ device write → readback → ACK + write journal
+  ◀── result text with numeric values the agent can cite
+```
 
 <details>
-<summary>Earlier evidence and research</summary>
+<summary><b>Runtime details: configuration · auth · permissions · execution modes · task state machine</b></summary>
 
-2026-11-08 to 2026-11-12 historical acceptance evidence (each report identifies its build/commit): [audit archive](./docs/audit/evidence/).
+**One runtime, one source of truth:** `config.yml` (defaults) < `runtime-settings.json` (runtime overrides) < environment variables / CLI flags. Every key is declared once in `shared/config/schema.json`; the settings UI and CLI consume the same descriptors.
 
-[Changelog](./changelog.md) · [Research manuscript package](./paper/tii/REVISED-20261128/JMS-BOPET-submission-checked-20261203/) · [Benchmark data](./bench/result/)
+**Auth:** email + password issues a bearer token (multiple tokens, individually revocable); `POST /api/users/register` then `Authorization: Bearer <token>` on `/api/workshop/**`.
+
+**Line tri-state permissions:** none (default — backend returns no data) / view-only / operate (read + write). Agent write authority tracks: `dcw` point bindings (write scope + dispatch narrowing), `recipe` (single-recipe operations), `line-recipe` (all recipes on a line). Direct writes are refused; all writes retain range, recipe, step, run and ACK gates. `manual` waits for HITL according to policy; `auto` does not bypass interlocks or audit.
+
+**Execution modes:** `goal` (lead decomposes → judges → re-dispatches until satisfied) · `loop` (fixed-interval replay) · `pipeline` (ordered stages).
+
+**Task state machine:** `SUBMITTED → ASSIGNED → WORKING → WAITING → COMPLETED` (any state may go `CANCELED / FAILED`; a FAILED task can be reassigned with a fresh execution budget).
+
+**Four entry points:** WebSocket (AEP v1, sequence resume) · MCP (in-process server) · A2A (JSON-RPC 2.0 + AgentCard) · REST (full management surface).
 
 </details>
 
+<a name="capabilities"></a>
+
+## Capabilities
+
+| Area | In one sentence | Deep dive |
+|---|---|---|
+| **Agent team runtime** | Lead orchestration + worker delivery; 7-state task machine, FIFO root queue, lease fencing, process memory (FTS5 + vectors), sessions and scheduled jobs | [Execution engines](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html) |
+| **Channel sessions** | Template → Channel → Session; clone base members with their own runtime, mailbox, execution lock and memory; close one and the others keep working | [Channel sessions](https://kingdol666.github.io/AgentWorkShop/en/guide/channels-sessions.html) |
+| **Project delivery** | Blueprint → plan approval → dependency-aware WBS → technical L1 → owner L2 → deliverables; observe / supervised / auto; a project center for entry, progress and the execution board | [Project mode](https://kingdol666.github.io/AgentWorkShop/en/guide/projects.html) |
+| **RSI experience evolution** | Capture task/review evidence → fail-closed promotion gate → line-scoped sharing → paired-eval Harness Profile (`pin → shadow → active`) → readback-verified L1 gate and rollback | [RSI guide](https://kingdol666.github.io/AgentWorkShop/en/guide/rsi.html) |
+| **Memory lifecycle** | Store / curate / inject with layered budgets (L0 brief → L0.4 blocks → L0.5 handbook + graph → L2 shared → L1 primer), 45 s post-task handbook, curation and graph sweeps, injection trace and effect attribution | [Memory lifecycle](https://kingdol666.github.io/AgentWorkShop/en/guide/memory-lifecycle.html) |
+| **Industrial stack** | Five field protocols (Modbus TCP/RTU · OPC UA · MQTT · HTTP) + serial plugin + MES REST (mirror and live); DAQ cadences, four-layer write limits and per-parameter acknowledgements | [Protocol guide](https://kingdol666.github.io/AgentWorkShop/en/guide/daq-protocols.html) |
+| **Agent × device binding** | Three-track node authority (dcw point scoping / recipe / line-recipe), semantic cards injected into prompts, direct writes refused; HITL when the effective policy requires approval | [HITL](https://kingdol666.github.io/AgentWorkShop/en/guide/hitl.html) · [Line integration](https://kingdol666.github.io/AgentWorkShop/en/guide/line-integration.html) |
+| **Model loop** | AML auto-ML (physics priors + residual ensemble + conformal UQ) → promotion gates → policy-governed adoption → model-driven trials | [AML manual](./docs/aml.md) |
+| **Optimizer** | Process model → OSQP solve → `recipe_trial` → promote only on improvement → unified rollback (PLC batch restore) | [Recipe versions](https://kingdol666.github.io/AgentWorkShop/en/guide/recipe-versions.html) |
+| **Governance & observability** | Line-scoped tri-state permissions, structured audit and error ledger, `/operations` timeline and system monitor | [Line permissions](https://kingdol666.github.io/AgentWorkShop/en/guide/line-permissions.html) |
+| **Plugin ecosystem** | Hot-reloadable plugins: custom drivers / processors / node templates / agent tools / HTTP routes / browser panels / Twin Providers, `aw plugin` CLI + MCP `list_changed` | [Plugins](./docs/plugins.en.md) · [SDK](./docs/sdk.en.md) |
+
+<a name="quick-start"></a>
+
+## Quick start
+
+Current source version: **v0.26.1 (released 2026-12-03)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1).
+
+**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.1.tgz`, or `Get-FileHash .\agentworkshop-0.26.1.tgz -Algorithm SHA256` in PowerShell).
+
+```bash
+npm install -g ./agentworkshop-0.26.1.tgz
+aw start
+```
+
+Open **[http://localhost:3001](http://localhost:3001)**. The package contains a production build and initializes `~/.AgentWorkShop` by default; set a fresh `AW_HOME` before installing and starting if you want a separate test instance. The first account registered on a fresh instance becomes an administrator.
+
+**First run.** Create a generic Channel, choose the scripted `mock` engine for its Leader, and send a message: a plain message goes to the session Leader and gets a reply, while Task mode or `/task` creates tracked work. No model credentials or equipment are needed for this trial. For real models and engines, see [engine setup](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html).
+
+**Windows desktop.** Install `AgentWorkShop-Setup-0.26.1-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
+
+**Distribution status.** v0.26.1 is not on the npm registry. Registry installs (`npm install -g agentworkshop`, `npx agentworkshop start`) and `aw update` do not install this version. Use the release tarball, the Windows installer, or run from source.
+
+<details>
+<summary><b>Run from source and try an isolated simulated line</b></summary>
+
+Install the pnpm version declared in [`package.json`](./package.json), then:
+
+```bash
+git clone --depth 1 --branch v0.26.1 https://github.com/kingdol666/AgentWorkShop.git
+cd AgentWorkShop
+pnpm install
+pnpm dev
+```
+
+The dev server listens at [http://localhost:3000](http://localhost:3000) by default. See the [installation guide](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html) for production settings and [desktop notes](./docs/desktop.md#更新通道) for the desktop update channel.
+
+The [simulated-line walkthrough](https://kingdol666.github.io/AgentWorkShop/en/guide/first-session.html) describes an isolated setup with a fresh `AW_HOME`, separate platform and simulator ports, and a `simulated=true` line. It is documentation only while onboarding supply is limited. The [five-protocol PLC simulator](./plc-node-simulator/) ships in source checkouts, not the npm tarball, and is [licensed separately](#license).
+
+</details>
+
+<a name="watch-the-90-second-film"></a>
+
+## See it working
+
+The November 2026 film follows a real v0.20.1 desktop task on a simulated line: DAQ history, two statistical calculations and a reviewable deliverable. It has Chinese captions, no voice-over, and is an archival demo — not a v0.26.1 walkthrough or physical HIL evidence.
+
+[Watch with the scene index](https://kingdol666.github.io/AgentWorkShop/en/demo.html) · [Direct MP4](https://kingdol666.github.io/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4)
+
+<a name="current-source"></a>
+<a name="current-source-v0243-released"></a>
+<a name="whats-new-in-0242"></a>
+<a name="verification"></a>
+
+## Verification
+
+Acceptance follows the **aw-system-acceptance six-layer flow**: T0 static gates → T1 unit and contract → T2 live core loops → T3 regression → T4 plugin/tool surface → T5 release-artifact smoke.
+
+**v0.26.1 release acceptance (2026-12-03).** Docs consistency **102/0**, VitePress build, and bilingual pages at 320–1440 px without horizontal overflow. The release gates (unit, typecheck, ESLint, boot smoke) follow the CI result for the release commit.
+
+**v0.26.0 product acceptance.** The [release report](./evidence/2026-12-03-session-flatness-release/REPORT.md) records **2,788 unit tests: 2,784 passed, 0 failed, 4 skipped**, plus typecheck, ESLint, i18n, docs, production build and boot smoke. Isolated desktop and Web runs with local `aw-pi / Gemma-4-12B` verified message/task separation, private-session memory isolation and shared team summaries. A read-only inspection collected 120 samples at 48.7 °C and matched the simulator's 37% valve readback against an independent Modbus read. The line experience stayed a `candidate`.
+
+**Limits.** Simulator evidence only: no physical PLC/HIL acceptance and no control write. USTC turns stopped by external quota (`OMP_LLM_422`) were not counted as passes. No live HITL approval ran in the v0.26.0 round (persistence is covered by a deterministic test), and no complete Mimosa scan conclusion was obtained, so no security pass is claimed.
+
+<details>
+<summary><b>Historical acceptance evidence</b></summary>
+
+**2026-11-08 to 2026-11-12 historical acceptance evidence (each report identifies its build/commit):** [audit archive](./docs/audit/evidence/). Earlier rounds remain reproducible from the same archive, including the real-device integration matrix, security hardening, adversarial error handling and the frozen-baseline reproduction.
+
+</details>
+
+## Repository layout
+
+```text
+app/         Nuxt/Vue Workbench
+server/      API and services: agents, DAQ, DCW, AML, projects, sessions, plugins
+shared/      Cross-boundary contracts: config schema, protocol catalogs
+scripts/     Acceptance, onboarding and tooling
+bench/       Industrial benchmark pipeline
+docs/        Guides, design notes and acceptance evidence
+evidence/    Dated acceptance reports and captures
+desktop/     Electron shell and installer build
+```
+
+## Documentation
+
+| Start | Build | Operate |
+|---|---|---|
+| [Getting started](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html) · [First session](https://kingdol666.github.io/AgentWorkShop/en/guide/first-session.html) | [Plugin API](./docs/plugins.en.md) · [SDK](./docs/sdk.en.md) · [CLI](./docs/cli.en.md) | [Configuration](https://kingdol666.github.io/AgentWorkShop/en/guide/configuration.html) · [HITL](https://kingdol666.github.io/AgentWorkShop/en/guide/hitl.html) · [Permissions](https://kingdol666.github.io/AgentWorkShop/en/guide/line-permissions.html) |
+| [Harness UI](https://kingdol666.github.io/AgentWorkShop/en/guide/harness-ui.html) · [Channel sessions](https://kingdol666.github.io/AgentWorkShop/en/guide/channels-sessions.html) · [Project mode](https://kingdol666.github.io/AgentWorkShop/en/guide/projects.html) | [DAQ protocols](https://kingdol666.github.io/AgentWorkShop/en/guide/daq-protocols.html) · [DCW read/write](https://kingdol666.github.io/AgentWorkShop/en/guide/dcw-read-write.html) · [Recipes](https://kingdol666.github.io/AgentWorkShop/en/guide/recipe-versions.html) | [AML](./docs/aml.md) · [Ontology](https://kingdol666.github.io/AgentWorkShop/en/guide/ontology.html) · [AgentPrefabs / Skills / MCP](https://kingdol666.github.io/AgentWorkShop/en/guide/agent-prefabs.html) |
+
+The full bilingual site lives at **[kingdol666.github.io/AgentWorkShop](https://kingdol666.github.io/AgentWorkShop/en/)**. Release notes: [changelog](./changelog.md).
+
 ## Contributing
 
-[Open an issue](https://github.com/kingdol666/AgentWorkShop/issues) · [Report a security issue privately](https://github.com/kingdol666/AgentWorkShop/security/advisories/new) · [Desktop update notes](./docs/desktop.md#更新通道)
+[Issues](https://github.com/kingdol666/AgentWorkShop/issues) and [pull requests](https://github.com/kingdol666/AgentWorkShop/pulls) are welcome. Before a PR: read the contract you are changing ([plugins](./docs/plugins.en.md) / [SDK](./docs/sdk.en.md) / [CLI](./docs/cli.en.md)); run the gates locally (`pnpm typecheck && pnpm lint`, plus a real E2E for behavior changes); use conventional commits; and run `aw doctor` before filing a bug.
+
+## Security
+
+Please **do not** open public issues for vulnerabilities — report privately via [GitHub Security Advisories](https://github.com/kingdol666/AgentWorkShop/security/advisories/new). Before pointing AgentWorkShop at real devices, review the interlocks, safe ranges and HITL settings in `config.yml`; the default posture is advisory, and plant-side logic always holds the final veto.
 
 ## License
 
-[Apache 2.0](./LICENSE) for AgentWorkShop. The [PLC simulator](./plc-node-simulator/) is separately licensed under the [PolyForm Noncommercial License 1.0.0](./plc-node-simulator/LICENSE) and is not included in the release tarball.
+[Apache 2.0](./LICENSE) (permissive; commercial and production use allowed).
+
+**Bundled simulator exception:** `plc-node-simulator/` is licensed separately under the PolyForm Noncommercial License 1.0.0 (see [`plc-node-simulator/LICENSE`](./plc-node-simulator/LICENSE)); it is not covered by Apache-2.0, its required notice must be preserved, and commercial use requires a license from its copyright holder.
+
+<p align="center"><sub>English · <a href="./README-zh.md">简体中文</a> · <a href="https://kingdol666.github.io/AgentWorkShop/en/">Documentation</a> · <a href="https://github.com/kingdol666/AgentWorkShop/releases">Releases</a></sub></p>

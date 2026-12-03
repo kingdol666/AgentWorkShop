@@ -1,71 +1,228 @@
-<img src="./desktop/build/icon.png" width="56" height="56" alt="AgentWorkShop" />
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/design/readme-hero-dark.svg">
+    <img src="./docs/design/readme-hero-light.svg" alt="AgentWorkShop — Agent 团队、会话与产线 I/O" width="100%">
+  </picture>
+</p>
 
-# AgentWorkShop
+<h1 align="center">AgentWorkShop</h1>
 
-**可自建的 AI Agent 团队工作台，从日常任务到工业监督。** 在一个工作台与团队对话、跟踪任务；需要时接入产线遥测。
+<p align="center"><b>可自建的 AI Agent 团队工作台：从一条聊天任务，到一条受治理的产线。</b><br>
+会话隔离 · 证据先于结论 · 现场控制器保留最终否决权</p>
 
-[English](./README.md) · [中文文档](https://kingdol666.github.io/AgentWorkShop/) · [产品演示](https://kingdol666.github.io/AgentWorkShop/demo.html) · [版本发布](https://github.com/kingdol666/AgentWorkShop/releases)
+<p align="center">
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="版本"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="许可证：Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2023.4-465c32" alt="Node.js >= 23.4">
+  <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
+  <a href="https://kingdol666.github.io/AgentWorkShop/"><img src="https://img.shields.io/badge/docs-%E4%B8%AD%E6%96%87%20%C2%B7%20English-465c32" alt="文档"></a>
+</p>
 
-## 快速开始
+<p align="center">
+  <a href="#快速开始"><img src="https://img.shields.io/badge/%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B-2_%E6%9D%A1%E5%91%BD%E4%BB%A4-465c32?style=for-the-badge" alt="快速开始"></a>
+  <a href="https://kingdol666.github.io/AgentWorkShop/"><img src="https://img.shields.io/badge/%E9%98%85%E8%AF%BB%E6%96%87%E6%A1%A3-kingdol666.github.io-465c32?style=for-the-badge" alt="文档站"></a>
+  <a href="https://kingdol666.github.io/AgentWorkShop/demo.html"><img src="https://img.shields.io/badge/%E8%A7%82%E7%9C%8B-90_%E7%A7%92%E6%BC%94%E7%A4%BA-465c32?style=for-the-badge" alt="演示"></a>
+</p>
 
-准备 **Node.js ≥ 23.4.0**，下载 [v0.26.0 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz)，按 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt) 校验后运行：
+<p align="center"><sub><b>简体中文</b> · <a href="./README.md">English</a></p>
 
-```sh
-npm install -g ./agentworkshop-0.26.1.tgz
-aw start --host 127.0.0.1 --skip-infra
+<p align="center">
+  <img src="./docs/site/public/workbench/session-console.webp" alt="AgentWorkShop 工作台：频道与会话侧栏、对话时间线、任务结果块" width="92%">
+</p>
+<p align="center"><sub>真实验收截图（v0.25.0 阶段）：左侧为频道与会话，中间是对话时间线与已完成的任务结果。<a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">证据</a></sub></p>
+
+## 目录
+
+[这是什么](#这是什么) · [设计架构](#设计架构) · [核心能力](#核心能力) · [快速开始](#快速开始) · [Agent 团队模型](#agent-团队模型) · [验证与验收](#验证与验收) · [项目结构](#项目结构) · [文档导航](#文档导航) · [参与贡献](#参与贡献) · [许可证](#许可证)
+
+## 这是什么？
+
+AgentWorkShop 是**配置驱动的 AI Agent 团队监督层**，与 SCADA 同层，面向秒级软实时。Agent 团队在同一运行时里读取遥测、分析证据并提出变更，产线侧控制器保留最终否决权。是否需要人工审批（HITL）取决于有效的产线、Channel 与绑定策略。治理路径是：
+
+```text
+读取 → 分析 → 提案 → 按需审批 → 下发 → 回读验证与审计
 ```
 
-打开 **[localhost:3001](http://localhost:3001)**。注册首个账号，新建普通 Channel，把 Leader 的引擎设为 `mock`，直接发消息即可得到回复；切到**任务**模式可跟踪执行。这个试用不需要模型密钥或设备。
+**Channel** 定义团队成员与权限，**Session** 隔离团队内的执行与私有记忆，**Project 模式**用同一份计划协调多个 Channel：带依赖的工作分解（WBS）、L1 技术复核、L2 业主验收，以及有证据的交付物。
 
-[安装指南：校验、隔离数据目录、源码和 Windows](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html) · [接入真实模型](https://kingdol666.github.io/AgentWorkShop/guide/multi-harness.html)
-
-<a name="agent-团队模型"></a>
-<a name="核心能力"></a>
+它不是提示词包装器。工作台本身就是团队工作的地方：隔离信箱与记忆的会话、可跟踪的任务、实时事件、审批、交付物和完整的审计面。同一套运行时既能处理普通工程对话，也能驱动受治理的产线，而控制面不变。
 
 ## 设计架构
 
-![工作台连接 Channel 运行时。项目协调多个频道；会话使用执行引擎、分域记忆和可选的产线 I/O。](./docs/design/readme-architecture-zh.svg)
+<p align="center"><img src="./docs/design/readme-architecture-zh.svg" alt="工作台连接 Channel 运行时；项目协调多个频道；会话使用执行引擎、分域记忆和可选的产线 I/O" width="600"></p>
 
-- **[频道与会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions.html)**：频道定义团队和权限；各会话独立运行 Agent，私有记忆隔离，团队知识可显式共享。
-- **[项目交付](https://kingdol666.github.io/AgentWorkShop/guide/projects.html)**：跨频道派发工作项，用技术复核和业主验收跟踪交付物。
-- **[产线 I/O](https://kingdol666.github.io/AgentWorkShop/guide/line-integration.html)**：DAQ 读取遥测，DCW 按策略下发，必要时人工审批。传输确认不等于设备回读，现场控制器保留最终控制权。
+Nuxt/Vue 工作台通过 Nitro 连接 Agent 与项目运行时。REST、WebSocket（AEP）、MCP 和 A2A 共用平台契约；DAQ 与 DCW 网关负责现场 I/O，遥测存入 SQLite 或 Timescale。
 
-[记忆与经验](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle.html) · [插件](./docs/plugins.md) · [SDK](./docs/sdk.md) · [CLI](./docs/cli.md)
+<a name="agent-团队模型"></a>
 
-<a name="看-90-秒系统片"></a>
+### Agent 团队模型
 
-## 工作台实录
+| 层 | 是什么 | 带来什么 |
+|---|---|---|
+| **Channel** | 协作单元：lead + workers、harness/provider/model、工具、节点绑定、任务机、HITL | 一支身份稳定、授权面清晰的团队 |
+| **Session** | 从频道基础成员克隆出的隔离执行环境 | 并行作业，信箱、执行锁和私有记忆隔离 |
+| **Agent** | 可克隆对象，拥有唯一 `agentId`、独立生命周期与记忆域 | 创建 / 激活 / 停用 / 删除，不波及其他频道 |
+| **Project** | 交付契约：办公室频道 + Leader + 成员频道 + 计划 + 交付物 | WBS、技术复核、Owner 验收、可审计的完成 |
+| **Attempt** | 工作项针对频道任务的一次执行 | 重试、返工、替代，历史不丢 |
+| **Deliverable** | 一个或多个 attempt 的已验收结果 | 完成由证据定义，不由一条聊天消息定义 |
 
-[![真实工作台截图：会话侧栏、对话时间线和运行详情](./docs/site/public/workbench/session-console.webp)](https://kingdol666.github.io/AgentWorkShop/demo.html)
+Project Leader 不能扩大 Channel 的写权限；关闭一个 Session 不影响基础团队或其他会话；会话私有记忆与频道共享记忆分开。
 
-*历史界面截图，取自 v0.25.0 阶段。* [看 90 秒模拟线演示](https://kingdol666.github.io/AgentWorkShop/demo.html) · [隔离模拟产线说明](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html)——当前接入供给受限，仅供了解。
+### Agent × 机器之桥
 
-<a name="current-source"></a>
-<a name="当前源码-v0260已发布"></a>
-<a name="当前源码-v0243已发布"></a>
-<a name="0242-更新内容"></a>
-
-## 验证与验收
-
-当前源码版本：**v0.26.1（已发布 2026-12-03）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) 提供 tarball、校验清单与 Windows x64 安装器。
-
-[v0.26.0 验收报告](./evidence/2026-12-03-session-flatness-release/REPORT.md)覆盖消息与任务分流、记忆隔离与模拟器只读巡检，不代表物理 PLC/HIL 验收或控制写入验证。
+```text
+agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
+  │                    │
+  │  my_industrial_nodes  ◀── 语义卡：物理含义 · 单位 · 安全量程 · 配方窗口
+  │  daq_query             ◀── 标量历史、统计 + 语义
+  │  daq_frames            ◀── 向量/图像帧
+  │  recipe_propose        ──▶ 结构化候选 + 提案审批卡
+  │  recipe_trial/apply    ──▶ 有效策略闸门（含可选下发审批）
+  │  line_start/stop       ──▶ HITL 审批
+  │                           ──▶ 设备写入 → 回读 → ACK + 写 journal
+  ◀── Agent 可引用数值的结果文本
+```
 
 <details>
-<summary>历史证据与研究资料</summary>
+<summary><b>运行时细节：配置 · 认证 · 产线权限 · 执行模式 · 任务状态机</b></summary>
 
-#### 历史验收矩阵（2026-11-08 至 2026-11-12）
+**一个运行时，一个事实来源：**`config.yml`（默认）< `runtime-settings.json`（运行时覆盖）< 环境变量 / CLI。每个键在 `shared/config/schema.json` 声明一次；前端设置页与 CLI 消费同一份描述符。
 
-[验收归档](./docs/audit/evidence/)内注明各轮的构建与提交。
+**认证：**邮箱 + 密码签发 bearer token（多 token、可单独吊销）；`POST /api/users/register` 后以 `Authorization: Bearer <token>` 调用 `/api/workshop/**`。
 
-[更新日志](./changelog.md) · [研究稿件包](./paper/tii/REVISED-20261128/JMS-BOPET-submission-checked-20261203/) · [基准数据](./bench/result/)
+**产线三态权限：**无权（默认，后端不返回数据）/ 仅查看 / 可操控（读 + 写）。Agent 写授权三轨：`dcw` 点位绑定（写授权兼下发收窄）、`recipe`（单配方操作权）、`line-recipe`（产线全部配方管理权）。直写恒拒；所有写入经过量程、配方、步长、运行门与 ACK。`manual` 按策略等待 HITL，`auto` 不等同于绕过联锁或审计。
+
+**执行模式：**`goal`（lead 分解 → 判定 → 补发至满意）/ `loop`（固定间隔重放）/ `pipeline`（有序阶段）。
+
+**任务状态机：**`SUBMITTED → ASSIGNED → WORKING → WAITING → COMPLETED`（任一态可转 `CANCELED / FAILED`；FAILED 可改派并重置执行预算）。
+
+**四个入口：**WebSocket（AEP v1，seq 续传）· MCP（进程内服务）· A2A（JSON-RPC 2.0 + AgentCard）· REST（完整管理面）。
 
 </details>
 
+<a name="核心能力"></a>
+
+## 核心能力
+
+| 能力域 | 一句话 | 深入 |
+|---|---|---|
+| **Agent 团队运行时** | lead 编排 + worker 交付；7 态任务机、根任务 FIFO 队列、执行租约、过程记忆（FTS5 + 向量）、会话与定时任务 | [执行引擎](https://kingdol666.github.io/AgentWorkShop/guide/multi-harness.html) |
+| **Channel 多会话** | 模板 → 频道 → 会话；克隆基础成员并给独立 runtime / mailbox / 执行锁 / 记忆；关一个，其余照常作业 | [Channel 多会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions.html) |
+| **Project 交付** | 蓝图 → 计划审批 → 带依赖 WBS → 技术 L1 → Owner L2 → 交付物；observe / supervised / auto；项目中心提供入口、进度与执行看板 | [Project 模式](https://kingdol666.github.io/AgentWorkShop/guide/projects.html) |
+| **RSI 经验演化** | 任务/评审证据沉淀 → fail-closed 晋升门 → 同产线经验共享 → 配对评测 Harness Profile（`pin → shadow → active`）→ 回读验证的 L1 门与回滚 | [RSI 指南](https://kingdol666.github.io/AgentWorkShop/guide/rsi.html) |
+| **记忆生命周期** | 存储 / 整理 / 注入三分离，分层预算（L0 简报 → L0.4 核心块 → L0.5 手册+图谱 → L2 共享区 → L1 引子），任务后 45 秒汇整、Curator/图谱巡检、注入留痕与效果归因 | [记忆生命周期](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle.html) |
+| **工业栈** | 五族现场协议（Modbus TCP/RTU · OPC UA · MQTT · HTTP）+ 串口插件 + MES REST（镜像/直连双路径）；数采三节拍、写控四层限界、逐参数 ACK | [协议指南](https://kingdol666.github.io/AgentWorkShop/guide/daq-protocols.html) |
+| **Agent × 设备绑定** | 节点级授权三轨（dcw 点位收窄 / recipe 单配方 / line-recipe 产线管理权），语义卡注入提示词，直写恒拒；是否要求 HITL 取决于有效产线、Channel 与绑定策略 | [HITL 指南](https://kingdol666.github.io/AgentWorkShop/guide/hitl.html) · [产线集成](https://kingdol666.github.io/AgentWorkShop/guide/line-integration.html) |
+| **模型闭环** | AML 自动建模（物理先验 + 残差 + conformal UQ）→ 晋级门禁 → 按策略采纳 → 模型驱动试验 | [AML 手册](./docs/aml.md) |
+| **优化器** | 过程模型 → OSQP 求解 → `recipe_trial` 试验 → 进步才固化 → 统一回退（PLC 整批恢复） | [配方版本](https://kingdol666.github.io/AgentWorkShop/guide/recipe-versions.html) |
+| **治理与可观测** | 产线三态权限、结构化审计与错误台账、`/operations` 操作流水与系统监控 | [产线权限](https://kingdol666.github.io/AgentWorkShop/guide/line-permissions.html) |
+| **插件生态** | 热重载插件：自定义驱动 / 处理器 / 节点模板 / Agent 工具 / HTTP 路由 / 浏览器面板 / Twin Provider，`aw plugin` CLI + MCP `list_changed` | [插件](./docs/plugins.md) · [SDK](./docs/sdk.md) |
+
+<a name="快速开始"></a>
+
+## 快速开始
+
+当前源码版本：**v0.26.1（已发布 2026-12-03）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1)。
+
+**需要 Node.js ≥ 23.4.0**（内置 `node:sqlite`）。下载 [v0.26.1 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.26.1.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.26.1.tgz -Algorithm SHA256`）。
+
+```bash
+npm install -g ./agentworkshop-0.26.1.tgz
+aw start
+```
+
+打开 **[http://localhost:3001](http://localhost:3001)**。发布包已包含生产构建，默认初始化 `~/.AgentWorkShop`；如需独立试用，请在安装和启动前指定全新的 `AW_HOME`。新实例上首个注册账号成为管理员。
+
+**首次作业。**新建普通 Channel，把 Leader 的引擎设为脚本引擎 `mock`，直接发消息：不带 `@` 的普通消息交给会话 Leader 并得到回复；切到任务模式或输入 `/task` 才会创建可跟踪任务。这个试用不需要模型凭据或设备。接入真实模型与引擎见[执行引擎指南](https://kingdol666.github.io/AgentWorkShop/guide/multi-harness.html)。
+
+**Windows 桌面端。**从同一个 Release 安装 `AgentWorkShop-Setup-0.26.1-win-x64.exe`。安装器为单用户一键安装并内置运行时；应用从 GitHub Releases 检查更新，校验 SHA-256，并由用户显式确认安装。
+
+**分发状态。**v0.26.1 未发布到 npm。通过 registry 安装（`npm install -g agentworkshop`、`npx agentworkshop start`）或执行 `aw update` 都不会装到这个版本。请使用 Release 的 tarball、Windows 安装器，或从源码运行。
+
+<details>
+<summary><b>从源码运行 / 试用隔离模拟产线</b></summary>
+
+安装 [`package.json`](./package.json) 声明的 pnpm 版本，再运行：
+
+```bash
+git clone --depth 1 --branch v0.26.1 https://github.com/kingdol666/AgentWorkShop.git
+cd AgentWorkShop
+pnpm install
+pnpm dev
+```
+
+开发服务默认在 [http://localhost:3000](http://localhost:3000)。生产配置见[安装指南](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html)；桌面端使用独立的[更新通道](./docs/desktop.md#更新通道)。
+
+[模拟产线流程](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html)描述了使用全新 `AW_HOME`、独立平台与模拟器端口、以及 `simulated=true` 测试线的隔离做法。当前接入供给受限，该文档仅供了解。[五协议 PLC 模拟器](./plc-node-simulator/)随源码检出，不在 npm tarball 中，[采用独立许可](#许可证)。
+
+</details>
+
+<a name="看-90-秒系统片"></a>
+
+## 实际运行
+
+2026 年 11 月的系统片取自真实 v0.20.1 桌面实例的模拟线任务：查询数采历史、做双口径统计并生成可复核交付物。中文字幕、无配音，是历史演示，不是 v0.26.1 操作指南，也不是物理 HIL 的证据。
+
+[观看并查看分镜](https://kingdol666.github.io/AgentWorkShop/demo.html) · [直接播放 MP4](https://kingdol666.github.io/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4)
+
+<a name="current-source"></a>
+<a name="当前源码-v0243已发布"></a>
+<a name="0242-更新内容"></a>
+<a name="验证与验收"></a>
+
+## 验证与验收
+
+验收按 **aw-system-acceptance 六层流程**执行：T0 静态门禁 → T1 单元与契约 → T2 实机核心闭环 → T3 回归面 → T4 插件/工具面 → T5 发布产物冒烟。
+
+**v0.26.1 发布验收（2026-12-03）。**文档一致性 **102/0**、VitePress 构建、双语页面在 320–1440 px 无横向溢出。发布门禁（单测、typecheck、ESLint、启动冒烟）以发布提交的 CI 结果为准。
+
+**v0.26.0 产品验收。**[发布验收报告](./evidence/2026-12-03-session-flatness-release/REPORT.md)记录 **2,788 项单测：2,784 通过、0 失败、4 跳过**，以及 typecheck、ESLint、i18n、文档检查、生产构建和启动冒烟。桌面与 Web 在隔离数据目录中用本机 `aw-pi / Gemma-4-12B` 验证了消息与任务分离、会话私有记忆隔离和团队摘要共享。只读巡检取得 120 个样本（48.7 °C），模拟阀位回读 37%，与独立 Modbus 读取一致；产线经验仍处于 `candidate`。
+
+**边界。**仅模拟器证据：未做物理 PLC/HIL 验收，未做控制写入。USTC 外部配额失败（`OMP_LLM_422`）不计入通过。v0.26.0 本轮未做真实 HITL 审批（落库由确定性测试覆盖），也未取得完整 Mimosa 扫描结论，因此不宣称安全通过。
+
+<details>
+<summary><b>历史验收证据</b></summary>
+
+#### 历史验收矩阵（2026-11-08 至 2026-11-12）
+
+各报告注明对应构建与 commit，汇总见[验收归档](./docs/audit/evidence/)。更早轮次（真实设备联动矩阵、安全加固、对抗性错误处理、冻结基线复现）也可从同一归档复跑。
+
+</details>
+
+## 项目结构
+
+```text
+app/         Nuxt/Vue 工作台
+server/      API 与服务：agents、DAQ、DCW、AML、projects、sessions、plugins
+shared/      前后端共享契约：配置 schema、协议目录
+scripts/     验收、接入与工具脚本
+bench/       工业基准管线
+docs/        指南、设计说明与验收证据
+evidence/    按日期归档的验收报告与截图
+desktop/     Electron 外壳与安装器构建
+```
+
+## 文档导航
+
+| 上手 | 开发 | 运维 |
+|---|---|---|
+| [快速开始](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html) · [第一次会话](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html) | [插件 API](./docs/plugins.md) · [SDK](./docs/sdk.md) · [CLI](./docs/cli.md) | [配置系统](https://kingdol666.github.io/AgentWorkShop/guide/configuration.html) · [HITL](https://kingdol666.github.io/AgentWorkShop/guide/hitl.html) · [产线权限](https://kingdol666.github.io/AgentWorkShop/guide/line-permissions.html) |
+| [Harness UI](https://kingdol666.github.io/AgentWorkShop/guide/harness-ui.html) · [Channel 多会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions.html) · [Project 模式](https://kingdol666.github.io/AgentWorkShop/guide/projects.html) | [DAQ 协议](https://kingdol666.github.io/AgentWorkShop/guide/daq-protocols.html) · [DCW 读写](https://kingdol666.github.io/AgentWorkShop/guide/dcw-read-write.html) · [配方版本](https://kingdol666.github.io/AgentWorkShop/guide/recipe-versions.html) | [AML](./docs/aml.md) · [本体](https://kingdol666.github.io/AgentWorkShop/guide/ontology.html) · [AgentPrefab / Skill / MCP](https://kingdol666.github.io/AgentWorkShop/guide/agent-prefabs.html) |
+
+完整双语站点：**[kingdol666.github.io/AgentWorkShop](https://kingdol666.github.io/AgentWorkShop/)**。版本变更见[更新日志](./changelog.md)。
+
 ## 参与贡献
 
-[提交问题](https://github.com/kingdol666/AgentWorkShop/issues) · [私下报告安全问题](https://github.com/kingdol666/AgentWorkShop/security/advisories/new) · [桌面端更新说明](./docs/desktop.md#更新通道)
+欢迎提交 [Issue](https://github.com/kingdol666/AgentWorkShop/issues) 与 [PR](https://github.com/kingdol666/AgentWorkShop/pulls)。提 PR 前：先读要改的契约（[插件](./docs/plugins.md) / [SDK](./docs/sdk.md) / [CLI](./docs/cli.md)）；本地过门禁（`pnpm typecheck && pnpm lint`，行为改动补真实 E2E）；提交信息走约定式；报 bug 前先跑 `aw doctor`。
+
+## 安全
+
+发现漏洞请**不要**开公开 Issue，通过 [GitHub Security Advisories](https://github.com/kingdol666/AgentWorkShop/security/advisories/new) 私下报告。把系统指向真实设备前，先复核 `config.yml` 的联锁、安全量程与 HITL 设置——默认姿态是建议性的，产线侧逻辑始终拥有最终否决权。
 
 ## 许可证
 
-AgentWorkShop 采用 [Apache 2.0](./LICENSE)。[PLC 模拟器](./plc-node-simulator/)单独使用 [PolyForm Noncommercial License 1.0.0](./plc-node-simulator/LICENSE)，不包含在发布 tarball 中。
+[Apache 2.0](./LICENSE)（宽松许可，允许商用与生产部署）。
+
+**内置模拟器例外：**`plc-node-simulator/` 单独采用 PolyForm Noncommercial License 1.0.0（见 [`plc-node-simulator/LICENSE`](./plc-node-simulator/LICENSE)），不适用 Apache-2.0，必须保留其 Required Notice，商业用途须先取得版权人的商业授权。
+
+<p align="center"><sub>简体中文 · <a href="./README.md">English</a> · <a href="https://kingdol666.github.io/AgentWorkShop/">文档站</a> · <a href="https://github.com/kingdol666/AgentWorkShop/releases">版本发布</a></sub></p>
