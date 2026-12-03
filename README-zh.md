@@ -8,10 +8,10 @@
 
 ## 快速开始
 
-准备 **Node.js ≥ 23.4.0**，下载 [v0.26.0 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.0/agentworkshop-0.26.0.tgz)，按 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.0/SHA256SUMS.txt) 校验后运行：
+准备 **Node.js ≥ 23.4.0**，下载 [v0.26.0 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz)，按 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt) 校验后运行：
 
 ```sh
-npm install -g ./agentworkshop-0.26.0.tgz
+npm install -g ./agentworkshop-0.26.1.tgz
 aw start --host 127.0.0.1 --skip-infra
 ```
 
@@ -47,7 +47,7 @@ aw start --host 127.0.0.1 --skip-infra
 
 ## 验证与验收
 
-当前源码版本：**v0.26.0（已发布 2026-12-03）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) 提供 tarball，未发布同版本 npm 包或 Windows 安装器。
+当前源码版本：**v0.26.1（已发布 2026-12-03）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) 提供 tarball、校验清单与 Windows x64 安装器。
 
 [v0.26.0 验收报告](./evidence/2026-12-03-session-flatness-release/REPORT.md)覆盖消息与任务分流、记忆隔离与模拟器只读巡检，不代表物理 PLC/HIL 验收或控制写入验证。
 

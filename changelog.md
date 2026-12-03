@@ -1,3 +1,11 @@
+## v0.26.1 — Documentation site and README refresh / 文档站与 README 改版（2026-12-03）
+
+- **Documentation site**: both home pages now present the session workbench and a read-only simulator replay with a unified light/dark theme, search and grouped navigation; session, recovery and HITL boundaries are stated explicitly. 双语官网改为会话工作台与只读回放，统一主题、搜索和导航，并明确会话/恢复/HITL 边界。
+- **README**: both READMEs were cut from roughly 590 lines to about 70 — install and first run first, a core architecture diagram, then verification boundaries; release history moved to the changelog and evidence links. 双语 README 精简到约 70 行：安装与首次作业前置、新增架构图、历史说明移入更新日志。
+- **Test fixture fix**: the G006-R1 session-recovery test now shares a fake clock, removing CI flakiness from `TaskRepo` real time versus the service's fake clock; product runtime behaviour is unchanged. 会话恢复 G006-R1 改用共享假时钟，消除 CI 抖动；运行时无行为变更。
+- **Verification**: docs checks 102/0, VitePress build, bilingual pages with no horizontal overflow at 320–1440 px, and the release gates follow CI. 文档检查 102/0、官网构建、双语页面 320–1440 px 无溢出，发布门禁以 CI 为准。
+- **npm**: publication did not complete (account-level OTP requirement; the non-interactive publish timed out). Install this release from the GitHub assets. npm 发布未完成（账号级 OTP 阻塞，非交互发布超时），请从 Release 资产安装。
+
 ## v0.26.0 — Session-scoped workbench, pausable tasks and 30 s recovery（2026-12-03）
 
 - **The selected session scopes every Workbench view**: timeline, lanes, task board, split view, Town, inspector, live bar, drawers and notifications query and render only the selected session. The server enforces the same boundary for REST, WS snapshots, ring replay and live frames, so a private session is not leaked to other channel members. 全工作台按选中会话查询、渲染与实时消费；服务端对 REST/WS 快照/重放/实时帧做同样的会话鉴权。
