@@ -1,3 +1,11 @@
+## v0.26.1 — Documentation site and README refresh (2026-12-03)
+
+- **Release assets**: [GitHub Release v0.26.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) has `agentworkshop-0.26.1.tgz`, `SHA256SUMS.txt` and the Windows installer `AgentWorkShop-Setup-0.26.1-win-x64.exe`. npm publication did not complete (account-level OTP requirement; the non-interactive publish timed out); the release page is authoritative for uploaded assets.
+- **Documentation site**: both home pages now present the session workbench and a read-only replay, with a unified light/dark theme, search and grouped navigation. Session, recovery and HITL boundaries are stated explicitly.
+- **README**: both READMEs went from roughly 590 lines to about 70: install and first run first, a core architecture diagram, and release history moved to the changelog and evidence links.
+- **Test fixture fix**: the G006-R1 session-recovery test now shares a fake clock, removing CI flakiness from `TaskRepo` real time versus the service's fake clock. No product runtime behaviour changed.
+- **Verification**: docs checks 102/0, documentation build, and bilingual pages with no horizontal overflow at 320–1440 px; unit tests and release gates follow CI.
+
 ## v0.26.0 — Session-scoped Workbench, pausable tasks and 30-second recovery (2026-12-03)
 
 - **Release assets**: [GitHub Release v0.26.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) has `agentworkshop-0.26.0.tgz` and `SHA256SUMS.txt`. No Windows `.exe` is uploaded to this release. npm publication was blocked by `EOTP`; `agentworkshop@0.26.0` returns `E404` from the public registry. To install this version, use the [verified release tarball](./getting-started.md), not the versioned registry install.

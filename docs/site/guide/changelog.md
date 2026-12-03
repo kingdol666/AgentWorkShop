@@ -1,3 +1,11 @@
+## v0.26.1 — 文档站与 README 改版（2026-12-03）
+
+- **发布产物**：[GitHub Release v0.26.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) 提供 `agentworkshop-0.26.1.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.1-win-x64.exe`。npm 发布未完成（账号级 OTP 阻塞，本机非交互发布超时）；以发布页资产为准。
+- **文档站改版**：双语首页改为会话工作台与只读回放，统一浅色/暗色主题、搜索与导航分组；补充会话、恢复和 HITL 边界说明。
+- **README 精简**：双语 README 从约 590 行压到约 70 行，安装与首次作业前置，新增核心架构图；历史说明留在更新日志与证据链接。
+- **测试夹具修复**：会话恢复 G006-R1 改用共享假时钟，消除 `TaskRepo` 真实时间与服务假时钟造成的 CI 抖动；产品运行时无行为变更。
+- **验证**：文档一致性 102/0、官网构建、双语页面在 320–1440 px 无横向溢出；单测与发布门禁以 CI 结果为准。
+
 ## v0.26.0 — 会话工作台、任务暂停与 30 秒恢复（2026-12-03）
 
 - **发布产物**：[GitHub Release v0.26.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) 提供 `agentworkshop-0.26.0.tgz` 和 `SHA256SUMS.txt`，没有上传 Windows `.exe`。npm 发布遇到 `EOTP`，公共 registry 查询 `agentworkshop@0.26.0` 返回 `E404`。安装此版本请使用[校验后的发布包](./getting-started.md)，不要从 registry 按此版本号安装。

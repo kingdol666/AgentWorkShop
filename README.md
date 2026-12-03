@@ -8,10 +8,10 @@
 
 ## Quick start
 
-With **Node.js ≥ 23.4.0**, download the [v0.26.0 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.0/agentworkshop-0.26.0.tgz), verify it against [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.0/SHA256SUMS.txt), then run:
+With **Node.js ≥ 23.4.0**, download the [v0.26.0 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz), verify it against [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt), then run:
 
 ```sh
-npm install -g ./agentworkshop-0.26.0.tgz
+npm install -g ./agentworkshop-0.26.1.tgz
 aw start --host 127.0.0.1 --skip-infra
 ```
 
@@ -47,7 +47,7 @@ Open **[localhost:3001](http://localhost:3001)**. Register the first account, th
 
 ## Verification
 
-Current source version: **v0.26.0 (released 2026-12-03)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) ships the tarball, not an npm publication or a Windows installer.
+Current source version: **v0.26.1 (released 2026-12-03)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) ships the tarball, checksums and the Windows x64 installer.
 
 The [v0.26.0 acceptance report](./evidence/2026-12-03-session-flatness-release/REPORT.md) covers message/task routing, memory isolation and read-only simulator inspection. It does not establish physical PLC/HIL acceptance or control-write validation.
 
