@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-labelledby="t">
+  <title id="t">AgentWorkShop — agent teams, sessions and industrial I/O</title>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#2b3426" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="300" fill="#171b16"/>
+  <rect width="1280" height="300" fill="url(#grid)"/>
+  <rect x="64" y="90" width="112" height="112" rx="22" fill="#d0e7a9"/>
+  <text x="120" y="172" font-family="Georgia, 'Times New Roman', serif" font-size="74" font-weight="700" fill="#1e3014" text-anchor="middle">A</text>
+  <text x="208" y="150" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="60" font-weight="750" fill="#f0f0e5" letter-spacing="-1.5">AgentWorkShop</text>
+  <text x="210" y="192" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#c6cabb">Agent teams · Sessions · Industrial I/O</text>
+  <line x1="210" y1="214" x2="560" y2="214" stroke="#d0e7a9" stroke-width="3"/>
+  <g fill="none" stroke="#d0e7a9" stroke-width="2.5" stroke-linecap="round">
+    <path d="M820 150h70l18-34 22 68 20-52 16 30h60"/>
+    <path d="M1080 150h60l14-24 18 48 16-34h50" stroke-opacity=".4"/>
+  </g>
+  <g fill="#d0e7a9">
+    <circle cx="820" cy="150" r="5"/><circle cx="1080" cy="150" r="5"/>
+  </g>
+  <g font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#a9b19f" letter-spacing="2">
+    <text x="820" y="196">TELEMETRY</text>
+    <text x="960" y="196">SESSION</text>
+    <text x="1080" y="196">EVIDENCE</text>
+  </g>
+  <text x="1216" y="270" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#a9b19f" text-anchor="end">APACHE-2.0 · SELF-HOSTED</text>
+</svg>
