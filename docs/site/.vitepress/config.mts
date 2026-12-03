@@ -87,7 +87,7 @@ function groupGuide(language: 'zh' | 'en', entries: typeof zhGuide) {
   return guideSections.map(section => ({
     text: section[language],
     collapsed: false,
-    items: section.pages.map(page => {
+    items: section.pages.map((page) => {
       const link = `${language === 'en' ? '/en/' : '/'}guide/${page}`
       const entry = entries.find(item => item.link === link)
       if (!entry) throw new Error(`Missing guide sidebar entry: ${link}`)
