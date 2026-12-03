@@ -41,6 +41,8 @@ const showIncompleteError = (missing, extra = '') => dialog.showErrorBox(
 )
 
 const showInstallingNotice = async () => {
+  // dialog 在 app ready 前不可用（0.26.3 教训）：先等 ready 再弹提示。
+  await app.whenReady()
   await dialog.showMessageBox({
     type: 'info',
     title: '正在安装更新',
