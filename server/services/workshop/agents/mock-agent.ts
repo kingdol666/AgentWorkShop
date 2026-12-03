@@ -52,6 +52,9 @@ export class MockAgentImpl implements AgentInterface {
   /** 流式演示开关:worker 剧本分片 yield delta(验证 AEP agent.delta 打字机链路) */
   private readonly streamDemo: boolean
 
+  /** 对话剧本延时（人工中断验收需要可观测窗口；缺省 50ms 保持旧行为） */
+  private readonly chatDelayMs: number
+
   /** lead 首个 supervise tick 要发出的成员管理决策(测 SchedulerLoop 决策路径) */
   private readonly teamOps: MemberOp[]
 
@@ -67,6 +70,7 @@ export class MockAgentImpl implements AgentInterface {
   constructor(config: Record<string, unknown> = {}) {
     this.delayMs = typeof config.delayMs === 'number' ? config.delayMs : 300
     this.streamDemo = config.streamDemo === true
+    this.chatDelayMs = typeof config.chatDelayMs === 'number' && config.chatDelayMs >= 0 ? config.chatDelayMs : 50
     this.teamOps = Array.isArray(config.teamOps) ? config.teamOps as MemberOp[] : []
     this.goalRejectRounds = typeof config.goalRejectRounds === 'number' && config.goalRejectRounds >= 0
       ? Math.floor(config.goalRejectRounds)
@@ -127,7 +131,7 @@ export class MockAgentImpl implements AgentInterface {
       .map(p => ('text' in p ? p.text : 'data' in p ? JSON.stringify(p.data) : ''))
       .join('\n')
     yield { kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString() } }
-    await sleep(Math.min(this.delayMs, 50), ctx.signal)
+    await sleep(this.chatDelayMs, ctx.signal)
     if (ctx.signal?.aborted) return
     // 点对点触发器([mock:peer:<agentId>]):群聊回合内向同 channel 成员发起
     // require-reply 点对点消息 —— 端到端验证 agent↔agent 协作链路(确定性测试替身)

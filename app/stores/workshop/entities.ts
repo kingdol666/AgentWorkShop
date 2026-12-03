@@ -32,6 +32,8 @@ export interface AgentView {
   supervision?: SupervisionAttemptView
   /** Harness 连续性租约(§2.4;continuity mode / pid / session / reuse / 重启原因) */
   continuity?: HarnessContinuityView
+  /** 平台会话归属（session clone 非空；频道基础成员为空） */
+  sessionId?: string | null
 }
 
 export interface TaskView {
@@ -50,6 +52,12 @@ export interface TaskView {
   sourceChatDeliveryId?: string
   closeReason?: string
   deadlineAt?: string
+  /** 平台会话归属（频道级历史任务为空） */
+  sessionId?: string | null
+  /** 可恢复暂停：非空 = 暂停中（不改变 state） */
+  pausedAt?: string
+  pauseReason?: string
+  resumeCount?: number
   createdAt?: string
   updatedAt?: string
 }
@@ -128,6 +136,23 @@ getters: {
     return (channelId: string): TaskView[] =>
       (state.tasks[channelId] ?? []).filter(t => !t.parentId)
   },
+  /** 该平台 session 的 clone 成员（无 session 返回空，不回落频道基础成员） */
+  sessionAgents(state) {
+    return (channelId: string, sessionId?: string | null): AgentView[] => {
+      if (!sessionId) return []
+      return (state.agents[channelId] ?? []).filter(a => a.sessionId === sessionId)
+    }
+  },
+  /** 该平台 session 的任务：session_id 命中；旧任务按 assignee 属于本会话 clone 兜底 */
+  sessionTasks(state) {
+    return (channelId: string, sessionId?: string | null): TaskView[] => {
+      if (!sessionId) return []
+      const cloneIds = new Set((state.agents[channelId] ?? [])
+        .filter(a => a.sessionId === sessionId)
+        .map(a => a.agentId))
+      return (state.tasks[channelId] ?? []).filter(t => t.sessionId === sessionId || cloneIds.has(t.assigneeId))
+    }
+  },
   taskById(state) {
     return (channelId: string, taskId: string): TaskView | undefined =>
       state.tasks[channelId]?.find(t => t.id === taskId)
@@ -183,6 +208,7 @@ actions: {
           context?: AgentContextStats | null
           supervision?: SupervisionAttemptView
           continuity?: HarnessContinuityView
+          sessionId?: string | null
         }
         const p: Partial<AgentView> & { agentId: string, state: AgentView['state'], queued: number, completed: number } = {
           agentId: raw.agentId,
@@ -196,6 +222,7 @@ actions: {
           ...(raw.context !== undefined ? { context: raw.context } : {}),
           ...(raw.supervision ? { supervision: raw.supervision } : {}),
           ...(raw.continuity ? { continuity: raw.continuity } : {}),
+          ...(raw.sessionId !== undefined ? { sessionId: raw.sessionId } : (e.sessionId ? { sessionId: e.sessionId } : {})),
         }
         const idx = list.findIndex(a => a.agentId === p.agentId)
         if (idx >= 0) {
@@ -234,6 +261,7 @@ actions: {
           config?: Record<string, unknown>
           by: string
           reason?: string
+          sessionId?: string | null
         }
         const list = this.agents[cid] ?? []
         const idx = list.findIndex(a => a.agentId === p.agentId)
@@ -251,6 +279,7 @@ actions: {
               currentTaskId: null,
               queued: 0,
               completed: 0,
+              sessionId: p.sessionId ?? null,
             })
           }
         }
@@ -291,6 +320,7 @@ actions: {
           retryCount?: number
           createdAt?: string
           artifacts?: number
+          sessionId?: string | null
         }
         const list = this.tasks[cid] ?? []
         const idx = list.findIndex(t => t.id === p.taskId)
@@ -310,6 +340,7 @@ actions: {
             retryCount: p.retryCount ?? prev.retryCount,
             createdAt: p.createdAt ?? prev.createdAt,
             artifacts: Math.max(prev.artifacts, p.artifacts ?? 0),
+            ...(p.sessionId !== undefined ? { sessionId: p.sessionId } : {}),
           }
         }
         else {
@@ -330,6 +361,7 @@ actions: {
           if (p.deadlineAt) fresh.deadlineAt = p.deadlineAt
           if (p.retryCount != null) fresh.retryCount = p.retryCount
           if (p.createdAt) fresh.createdAt = p.createdAt
+          if (p.sessionId !== undefined) fresh.sessionId = p.sessionId
           list.push(fresh)
           // 旧服务端帧不含正文(title 缺失)→ 兜底节流 REST 补全(新帧已自足,此路径不再触发)
           if (p.title === undefined) this.refreshTasks(cid)
@@ -344,6 +376,37 @@ actions: {
         const prev = idx >= 0 ? list[idx] : undefined
         if (prev) list[idx] = { ...prev, progress: p.progress }
         this.tasks[cid] = [...list]
+        break
+      }
+      case 'task.paused': {
+        const p = e.payload as { taskId: string, pausedAt?: string, reason?: string }
+        const list = this.tasks[cid] ?? []
+        const idx = list.findIndex(t => t.id === p.taskId)
+        if (idx >= 0) {
+          const prev = list[idx]!
+          list[idx] = {
+            ...prev,
+            pausedAt: p.pausedAt ?? new Date().toISOString(),
+            ...(p.reason ? { pauseReason: p.reason } : {}),
+          }
+          this.tasks[cid] = [...list]
+        }
+        break
+      }
+      case 'task.resumed': {
+        const p = e.payload as { taskId: string, resumeCount?: number }
+        const list = this.tasks[cid] ?? []
+        const idx = list.findIndex(t => t.id === p.taskId)
+        if (idx >= 0) {
+          const prev = list[idx]!
+          list[idx] = {
+            ...prev,
+            resumeCount: p.resumeCount ?? (prev.resumeCount ?? 0) + 1,
+          }
+          delete list[idx]!.pausedAt
+          delete list[idx]!.pauseReason
+          this.tasks[cid] = [...list]
+        }
         break
       }
       case 'root.queue': {
@@ -379,6 +442,7 @@ actions: {
       retryCount: (t as { retryCount?: number }).retryCount,
       closeReason: (t as { closeReason?: string }).closeReason,
       deadlineAt: (t as { deadlineAt?: string }).deadlineAt,
+      sessionId: (t as { sessionId?: string | null }).sessionId ?? null,
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
     }

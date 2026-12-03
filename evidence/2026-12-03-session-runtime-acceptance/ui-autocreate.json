@@ -1,0 +1,111 @@
+{
+  "sessions": [
+    {
+      "id": "cs-892b0af7",
+      "title": "UI 作业：请确认收到未选会话自动建会话任务",
+      "status": "active"
+    },
+    {
+      "id": "cs-314558ba",
+      "title": "ChannelAgent 验收任务",
+      "status": "closed"
+    }
+  ],
+  "sid": "cs-892b0af7",
+  "runtime": [
+    {
+      "runtimeObjectId": "14af068d-73cc-4e53-933c-a877040655a2",
+      "sessionId": "cs-892b0af7",
+      "baseAgentId": "432d0b0b-0379-44c5-9f8b-e95d5bdc9bd3",
+      "agentId": "14af068d-73cc-4e53-933c-a877040655a2",
+      "name": "ca-lead·session·1",
+      "role": "worker",
+      "harness": "mock",
+      "baseHarness": "mock",
+      "enabled": 1,
+      "revision": 0,
+      "customized": false,
+      "effective": {
+        "prefab": null
+      },
+      "overrides": {},
+      "profileSupport": {
+        "provider": false,
+        "model": false,
+        "effort": false
+      },
+      "channelMode": "generic",
+      "warnings": [],
+      "updatedAt": null,
+      "updatedBy": null,
+      "manageable": true,
+      "active": true,
+      "editableFields": [
+        "harness",
+        "provider",
+        "model",
+        "effort",
+        "runtimePrompt",
+        "prefab"
+      ]
+    },
+    {
+      "runtimeObjectId": "df7d6e59-a932-4039-a2d9-cae43eff60b5",
+      "sessionId": "cs-892b0af7",
+      "baseAgentId": "bb190e14-eb38-4721-a035-ca24010e8521",
+      "agentId": "df7d6e59-a932-4039-a2d9-cae43eff60b5",
+      "name": "ca-worker-renamed·session·2",
+      "role": "worker",
+      "harness": "mock",
+      "baseHarness": "mock",
+      "enabled": 1,
+      "revision": 0,
+      "customized": false,
+      "effective": {
+        "prefab": null
+      },
+      "overrides": {},
+      "profileSupport": {
+        "provider": false,
+        "model": false,
+        "effort": false
+      },
+      "channelMode": "generic",
+      "warnings": [],
+      "updatedAt": null,
+      "updatedBy": null,
+      "manageable": true,
+      "active": true,
+      "editableFields": [
+        "harness",
+        "provider",
+        "model",
+        "effort",
+        "runtimePrompt",
+        "prefab"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "51fe980b-dd07-40c8-9bc4-efe630f68772",
+      "state": "COMPLETED",
+      "progress": 100,
+      "assignee": "14af068d-73cc-4e53-933c-a877040655a2"
+    }
+  ],
+  "messages": [
+    {
+      "role": "ROLE_USER",
+      "from": null,
+      "to": "14af068d-73cc-4e53-933c-a877040655a2",
+      "text": "UI 作业：请确认收到未选会话自动建会话任务"
+    },
+    {
+      "role": "ROLE_AGENT",
+      "from": "14af068d-73cc-4e53-933c-a877040655a2",
+      "to": null,
+      "text": "【任务结果】UI 作业：请确认收到未选会话自动建会话任务（COMPLETED）\n【目标完成总结】\n目标: UI 作业：请确认收到未选会话自动建会话任务\n判定标准: 任务描述中的需求已全部完成\n完成过程: (单任务达成) 全部完成\n最终成果: (交付物见任务 artifacts)\n结论: 目标已达成,全部任务完成。标准:任务描述中的需求已全部完成子任务:UI 作业：请确认收到未选会话自动建会话任务"
+    }
+  ]
+}

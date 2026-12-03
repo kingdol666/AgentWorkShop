@@ -14,13 +14,16 @@ export function mapAgentEvent(manager: AgentChannelManager, stream: ChannelStrea
     ?? (source.metadata?.['x-aw-from-agent'] as string | undefined)
     ?? undefined
   const taskId = source.taskId ?? (source.metadata?.['x-aw-task-id'] as string | undefined) ?? undefined
+  const sessionId = (source.metadata?.['x-aw-session-id'] as string | undefined)
+    ?? manager.sessionIdOfAgent(stream.channelId, agentId)
+    ?? null
   switch (event.kind) {
     case 'message':
-      publish(manager, stream, 'agent.message', event.message, { agentId, taskId: event.message.taskId ?? taskId })
+      publish(manager, stream, 'agent.message', event.message, { agentId, taskId: event.message.taskId ?? taskId, sessionId })
       break
     case 'delta':
       // 空增量不下发(reasoning 流的空白差额帧):客户端会聚出空白流块
-      if (event.delta.text) publish(manager, stream, 'agent.delta', { delta: event.delta.text }, { agentId, taskId })
+      if (event.delta.text) publish(manager, stream, 'agent.delta', { delta: event.delta.text }, { agentId, taskId, sessionId })
       break
     case 'status':
       if (event.status.message) {
@@ -30,20 +33,31 @@ export function mapAgentEvent(manager: AgentChannelManager, stream: ChannelStrea
         const harness = harnessOfAgent(manager, agentId)
         const { blocks, derived, text } = selectStatusFrame(event.status.message.parts, harness)
         for (const block of blocks) {
-          publish(manager, stream, 'agent.block', { block }, { agentId, taskId })
+          publish(manager, stream, 'agent.block', { block }, { agentId, taskId, sessionId })
         }
         // 纯空白文本(换行/空格拼接)同样不下发:聚合出"思考/中间输出 (空)"空白块
         if (text.trim()) {
-          publish(manager, stream, 'agent.status.message', { text }, { agentId, taskId })
-          if (derived) publish(manager, stream, 'agent.block', { block: derived }, { agentId, taskId })
+          publish(manager, stream, 'agent.status.message', { text }, { agentId, taskId, sessionId })
+          if (derived) publish(manager, stream, 'agent.block', { block: derived }, { agentId, taskId, sessionId })
         }
       }
       break
     case 'artifact':
-      publish(manager, stream, 'a2a.artifact', { taskId, artifact: event.artifact }, { agentId, taskId })
+      publish(manager, stream, 'a2a.artifact', { taskId, artifact: event.artifact }, { agentId, taskId, sessionId })
       break
     case 'error':
-      publish(manager, stream, 'error', { code: event.error.code, message: event.error.message }, { agentId, taskId })
+      publish(manager, stream, 'error', { code: event.error.code, message: event.error.message }, { agentId, taskId, sessionId })
+      break
+    case 'interrupted':
+      publish(manager, stream, 'agent.interrupted', {
+        agentId,
+        messageId: event.interrupted.messageId,
+        reason: event.interrupted.reason,
+        partialText: event.interrupted.partialText,
+        resumeOfMessageId: event.interrupted.resumeOfMessageId ?? null,
+        taskId: event.interrupted.taskId ?? taskId ?? null,
+        sessionId,
+      }, { agentId, taskId: event.interrupted.taskId ?? taskId, sessionId })
       break
     case 'done':
       // 终态由 notifyAgent/notifyTask 驱动,done 不单独成帧

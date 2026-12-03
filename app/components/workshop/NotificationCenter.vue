@@ -80,37 +80,45 @@ async function openNotification(n: AepNotification): Promise<void> {
   }
   // 会话邀请：点击 = 接受并直达该会话（私有没有成员行时无法打开）
   const inviteSessionId = n.payload?.kind === 'session_invite' ? String(n.payload?.sessionId ?? '') : ''
+  let acceptedChannelId = n.channelId
+  let acceptedWorkspaceId: string | null = null
   if (inviteSessionId) {
     try {
-      await api.acceptSessionInvite(inviteSessionId)
+      const res = await api.acceptSessionInvite(inviteSessionId)
+      acceptedChannelId = res.data?.channelId ?? acceptedChannelId
+      acceptedWorkspaceId = res.data?.workspaceId ?? null
+      // 外部受邀者接受后会自动挂载频道；必须刷新 workspace 才能跳转。
+      await wsStore.load()
       message.success('已加入会话')
     }
     catch (err) {
-      message.error(err instanceof Error ? err.message : '接受会话邀请失败')
+      const e = err as { data?: { message?: string }, message?: string }
+      message.error(e.data?.message ?? e.message ?? '接受会话邀请失败')
     }
   }
   if (n.hitlKind || n.hitlId || n.type === 'hitl_request') {
     // 与页头 HITL 铃标同一落点:运行时监控(带 agent/channel 定位)
-    await navigateTo({ path: '/monitor', query: { agentId: String(n.payload?.agentId ?? ''), channelId: n.channelId ?? '' } })
+    await navigateTo({ path: '/monitor', query: { agentId: String(n.payload?.agentId ?? ''), channelId: acceptedChannelId ?? '' } })
     return
   }
-  if (!n.channelId) return
+  if (!acceptedChannelId) return
   if (!wsStore.loaded) {
     try {
       await wsStore.load()
     }
     catch { /* workspace 列表失败:退回工作台总览 */ }
   }
-  const ws = wsStore.workspaces.find(w => w.channelIds.includes(n.channelId as string))
+  const ws = (acceptedWorkspaceId ? wsStore.workspaces.find(w => w.id === acceptedWorkspaceId) : undefined)
+    ?? wsStore.workspaces.find(w => w.channelIds.includes(acceptedChannelId as string))
   if (!ws) {
     await navigateTo('/workshop')
     return
   }
   // 聚焦该频道 + 直达对话视图；会话邀请额外带 session 深链
-  wsStore.setActiveChannel(ws.id, n.channelId)
+  wsStore.setActiveChannel(ws.id, acceptedChannelId)
   await navigateTo({
     path: `/workshop/w/${ws.id}`,
-    query: { view: 'chat', ...(inviteSessionId ? { session: inviteSessionId } : {}) },
+    query: { view: 'chat', channel: acceptedChannelId, ...(inviteSessionId ? { session: inviteSessionId } : {}) },
   })
 }
 

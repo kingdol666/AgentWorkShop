@@ -6,9 +6,11 @@
  * canManage/canJoin）、可见性、人类成员数与 Agent clone 数，前端据此渲染
  * 「我的会话 / 公开会话 / 加入会话 / 邀请」而不再猜权限。
  */
-import { getRouterParam } from 'h3'
+import { getRouterParam, getQuery } from 'h3'
+import { z } from 'zod'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
+import { zValidator } from '@/server/utils/validate'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 
 /** memberMapJson → { baseId: cloneId }（容错：坏 JSON 视为空映射） */
@@ -21,12 +23,21 @@ function parseMemberMap(raw: string | undefined): Record<string, string> {
   }
 }
 
+const querySchema = z.object({
+  /** paged=1：返回 {items,total,active,closed,nextCursor,hasMore}；旧客户端不传仍返回数组 */
+  paged: z.enum(['0', '1']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  status: z.enum(['active', 'closed', 'all']).default('all'),
+  cursor: z.string().min(1).optional(),
+})
+
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const channelId = getRouterParam(event, 'id')!
   const manager = getWorkshopManager()
-  const rows = manager.listVisibleChannelSessions(channelId, user)
-  return rows.map((access) => {
+  const q = await zValidator(querySchema)(getQuery(event))
+
+  const toDto = (access: ReturnType<typeof manager.listVisibleChannelSessions>[number]) => {
     const s = access.session
     const summary = manager.sessionSummaryOf(channelId, access)
     const brief = manager.getSessionBrief(s.id)
@@ -72,5 +83,30 @@ export default defineApiHandler(async (event) => {
           }
         : null,
     }
+  }
+
+  if (q.paged !== '1') {
+    return manager.listVisibleChannelSessions(channelId, user).map(toDto)
+  }
+
+  let before: { createdAt: string, id: string } | null = null
+  if (q.cursor) {
+    const [createdAt, id] = q.cursor.split('|')
+    if (createdAt && id) before = { createdAt, id }
+  }
+  const page = manager.listVisibleChannelSessionsPaged(channelId, user, {
+    limit: q.limit,
+    status: q.status,
+    before,
   })
+  const items = page.items.map(toDto)
+  const last = items[items.length - 1]
+  return {
+    items,
+    total: page.total,
+    active: page.active,
+    closed: page.closed,
+    hasMore: page.hasMore,
+    nextCursor: page.hasMore && last ? `${last.createdAt}|${last.id}` : null,
+  }
 })

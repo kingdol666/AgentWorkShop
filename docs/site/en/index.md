@@ -80,7 +80,7 @@ footer:
         14 harnesses (<code>agents/registry.ts</code>) / 144 settings in 19 groups (<code>aw config list</code>) / 7 task states.
       </p>
       <div class="aw-statusbar">
-        <span>Version <i>v0.25.0 · released</i></span>
+        <span>Version <i>v0.26.0 · released</i></span>
         <span>License <i>Apache License 2.0</i></span>
         <span>Runtime <i>Node ≥ 23.4.0 · Nuxt 4 · Vue 3.5 · TypeScript 5.7</i></span>
         <span>Docs <i>简体中文 / English</i></span>
@@ -97,11 +97,11 @@ footer:
     <div class="hw-sec-head">
       <span class="hw-sec-no">00</span>
       <h2 class="hw-sec-title">New this month</h2>
-      <span class="hw-sec-en">CURRENT SOURCE · v0.25.0 (RELEASED 2026-12-02)</span>
+      <span class="hw-sec-en">CURRENT SOURCE · v0.26.0 (RELEASED 2026-12-03)</span>
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      v0.25.0 (2026-12-02) fixes the runtime defects found by the R9B live acceptance: aw-pi rebuilds its kernel when plugin host tools arrive late (no more "Tool not found" after a restart), interrupted tool calls no longer poison the next turn with "No result provided", approved HITL cards deliver a persisted mailbox resume that works even when Channel chat is disabled, the watchdog defers restart for up to 10 minutes while tasks or approvals are active, and runtime shutdown plus aw-pi compaction are bounded (a hung compaction can no longer strand a member in `ASSIGNED`). It keeps the 0.24.5 desktop-updater hardening and the 0.24.4 aw-pi/USTC and omp settle fixes.
+      v0.26.0 (2026-12-03) makes the selected session the scope of the whole Workbench: timeline, lanes, task board, split view, Town, inspector and live bar query and render by session, while REST, WS snapshots, replay and live frames enforce the same session authorization; session lists become cursor-paged with totals, and an invited non-member joins the same Channel and mounts it after accepting; a message without @ goes to the session Leader and only /task or task mode creates a task; turns can be stopped and continued, tasks paused and resumed with a paused_at overlay, lease rotation and a resume brief, and a hard deadline pauses instead of failing; a 30-second SessionRecoveryService pauses dead-assign tasks, reissues stuck session tasks a bounded number of times and exposes GET /sessions/:sid/recovery, and a paused root no longer holds the channel active-root slot; HITL rows persist the platform session; switching to an empty channel no longer keeps a stale session that 404s, and a channel+session deep link no longer blocks sidebar channel switching.
       Parameter dispatch and other writes still run after node authorization and recipe approval; simulation evidence is not physical HIL. See
       <a href="/AgentWorkShop/en/guide/line-permissions">line permissions</a>.
     </p>

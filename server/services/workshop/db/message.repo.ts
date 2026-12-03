@@ -400,5 +400,10 @@ export function createMessageRepo(db: DatabaseSync) {
     hasPendingAssign(taskId: string): boolean {
       return existsPendingAssignStmt.get(taskId) !== undefined
     },
+
+    /** 任务是否已有进入死信（dead）的投递：恢复对账据此暂停，不复活 poison task。 */
+    hasDeadByTask(taskId: string): boolean {
+      return db.prepare('SELECT 1 AS hit FROM messages WHERE task_id = ? AND state = \'dead\' LIMIT 1').get(taskId) !== undefined
+    },
   }
 }

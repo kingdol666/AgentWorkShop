@@ -1,0 +1,138 @@
+{
+  "agents": [
+    {
+      "agentId": "0c050dd7-2468-4915-b6ca-65df3c0d95b1",
+      "name": "USTC 通用助手·session·3",
+      "role": "worker",
+      "enabled": 1
+    },
+    {
+      "agentId": "58ea842c-2a88-4705-95bf-52711b29f00a",
+      "name": "Session Extra Worker·session·1",
+      "role": "worker",
+      "enabled": 1
+    }
+  ],
+  "runtime": [
+    {
+      "runtimeObjectId": "58ea842c-2a88-4705-95bf-52711b29f00a",
+      "sessionId": "cs-17febc41",
+      "baseAgentId": "dba0052d-a98b-4699-8b9c-5356bcc3ea80",
+      "agentId": "58ea842c-2a88-4705-95bf-52711b29f00a",
+      "name": "Session Extra Worker·session·1",
+      "role": "worker",
+      "harness": "mock",
+      "baseHarness": "mock",
+      "enabled": 1,
+      "revision": 0,
+      "customized": false,
+      "effective": {
+        "provider": "ustc",
+        "model": "deepseek-flash",
+        "effort": "max",
+        "prefab": null
+      },
+      "overrides": {},
+      "profileSupport": {
+        "provider": false,
+        "model": false,
+        "effort": false
+      },
+      "channelMode": "generic",
+      "warnings": [],
+      "updatedAt": null,
+      "updatedBy": null,
+      "manageable": true,
+      "active": true,
+      "editableFields": [
+        "harness",
+        "provider",
+        "model",
+        "effort",
+        "runtimePrompt",
+        "prefab"
+      ]
+    },
+    {
+      "runtimeObjectId": "0c050dd7-2468-4915-b6ca-65df3c0d95b1",
+      "sessionId": "cs-17febc41",
+      "baseAgentId": "64e5170f-7da6-46fb-9b30-8c80c386ab1e",
+      "agentId": "0c050dd7-2468-4915-b6ca-65df3c0d95b1",
+      "name": "USTC 通用助手·session·3",
+      "role": "worker",
+      "harness": "omp",
+      "baseHarness": "omp",
+      "enabled": 1,
+      "revision": 0,
+      "customized": false,
+      "effective": {
+        "provider": "ustc",
+        "model": "deepseek-flash",
+        "effort": "max",
+        "prefab": null
+      },
+      "overrides": {},
+      "profileSupport": {
+        "provider": true,
+        "model": true,
+        "effort": true
+      },
+      "channelMode": "generic",
+      "warnings": [],
+      "updatedAt": null,
+      "updatedBy": null,
+      "manageable": true,
+      "active": true,
+      "editableFields": [
+        "harness",
+        "provider",
+        "model",
+        "effort",
+        "runtimePrompt",
+        "prefab"
+      ]
+    }
+  ],
+  "session": {
+    "id": "cs-17febc41",
+    "title": "USTC 非产线对话（干净）",
+    "status": "active",
+    "memberMap": {
+      "64e5170f-7da6-46fb-9b30-8c80c386ab1e": "0c050dd7-2468-4915-b6ca-65df3c0d95b1",
+      "dba0052d-a98b-4699-8b9c-5356bcc3ea80": "58ea842c-2a88-4705-95bf-52711b29f00a"
+    },
+    "createdAt": "2026-12-03T02:06:32.734+08:00",
+    "closedAt": null,
+    "archivedAt": null,
+    "channelMode": "generic",
+    "productId": null,
+    "lineId": null,
+    "bindingSnapshotHash": "",
+    "bindingSnapshotRevision": 0,
+    "projectId": null,
+    "projectWorkItemId": null,
+    "createdByKind": "user",
+    "instanceKind": "manual",
+    "summary": "manual session cs-17febc41（active）；下一步：会话进行中（2 条消息）；等待成员回复或下一指令",
+    "lastActiveAt": "2026-12-03T02:06:40.664+08:00",
+    "kind": "manual",
+    "visibility": "private",
+    "ownerUserId": "3e4a88ad-9ace-4687-b5cb-8f99f230bd4b",
+    "ownerName": "会话验收员",
+    "humanMemberCount": 1,
+    "agentCount": 2,
+    "myRole": "admin",
+    "isMember": true,
+    "invited": false,
+    "canRead": true,
+    "canPost": true,
+    "canManage": true,
+    "canJoin": false,
+    "brief": {
+      "currentTask": null,
+      "nextStep": "会话进行中（2 条消息）；等待成员回复或下一指令",
+      "openQuestions": [],
+      "deliverables": []
+    }
+  }
+}

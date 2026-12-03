@@ -10,6 +10,8 @@ defineProps<{
   channelId?: string
   /** 对话页当前选中会话(null=群聊)，侧栏会话高亮 */
   activeSessionId?: string | null
+  /** 全工作台选中的平台 session（底部 LiveAgentBar 按此过滤） */
+  sessionId?: string | null
   leftWidth: number
   /** 窄屏档(≤1023):宽度不再由拖拽决定,改为抽屉定宽 */
   narrow: boolean
@@ -19,6 +21,7 @@ const emit = defineEmits<{
   (e: 'openAgent', target: { channelId: string, agentId: string }): void
   (e: 'openPalette' | 'close'): void
   (e: 'openSession', sessionId: string | null): void
+  (e: 'selectChannel', channelId: string): void
 }>()
 
 const pane = ref<HTMLElement | null>(null)
@@ -95,11 +98,14 @@ defineExpose({ focusDrawer, onDrawerKey })
         :channel-id="channelId"
         :active-session-id="activeSessionId"
         @open-session="emit('openSession', $event)"
+        @select-channel="emit('selectChannel', $event)"
         @open-palette="emit('openPalette')"
       />
     </div>
     <workshop-live-agent-bar
       :ws-id="wsId"
+      :channel-id="channelId"
+      :session-id="sessionId"
       @open-agent="emit('openAgent', $event)"
     />
   </div>

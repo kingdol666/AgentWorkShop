@@ -23,12 +23,17 @@ import TaskBoardList from '@/app/components/workshop/task-board/List.vue'
 import TaskBoardStatusMenu from '@/app/components/workshop/task-board/StatusMenu.vue'
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{
+  channelId: string
+  /** 平台会话作用域（null = 未选择；看板不展示频道混合任务） */
+  sessionId?: string | null
+}>()
 const emit = defineEmits<{ (e: 'openTask', taskId: string): void }>()
 
 const channelId = toRef(props, 'channelId')
+const sessionId = toRef(props, 'sessionId')
 
-const { synced, mergedTasks, taskById, applyMove } = useTaskBoardTasks(channelId)
+const { synced, mergedTasks, taskById, applyMove } = useTaskBoardTasks(channelId, sessionId)
 const entities = useEntitiesStore()
 const { columns, agentName, childCount, stateOf } = useTaskBoardColumns(channelId, mergedTasks)
 const { dragId, onDragStart, onDragLeave, onDragOverCol, onDragEnd, colClasses, onDrop }
@@ -42,10 +47,12 @@ const rootQueue = computed(() => mergedTasks.value
   .filter(t => !t.parentId && !['COMPLETED', 'FAILED', 'CANCELED'].includes(t.state))
   .sort((a, b) => (a.rootQueueSeq ?? Number.MAX_SAFE_INTEGER) - (b.rootQueueSeq ?? Number.MAX_SAFE_INTEGER)))
 /**
- * §2.2/§8:active root 与排队位次以后端权威投影为准(rootQueues store)。
- * 本地派生的 rootQueue 只在后端投影尚未到达时兜底 —— 前后端对「谁在跑」必须同源。
+ * 会话视图不使用频道级 rootQueue：channel active root 可能属于其他 session，
+ * 直接展示会把别的会话任务当成本会话“执行中”。本地 rootQueue 只来自本会话过滤后的任务。
  */
-const authoritativeQueue = computed(() => entities.rootQueue(props.channelId))
+const authoritativeQueue = computed(() => props.sessionId
+  ? { activeRootId: null, queuedRoots: [], completedRoots: 0, activeRootCount: 0, queuedRootCount: 0 }
+  : entities.rootQueue(props.channelId))
 const activeRootId = computed(() => authoritativeQueue.value.activeRootId ?? rootQueue.value[0]?.id ?? null)
 const activeRoot = computed(() => mergedTasks.value.find(t => t.id === activeRootId.value) ?? null)
 const queuedRoots = computed(() => {
@@ -115,7 +122,19 @@ const setLayout = (l: 'board' | 'list') => {
 
     <!-- 空态(快照未到 → 同步中,不误判为空) -->
     <div
-      v-if="mergedTasks.length === 0"
+      v-if="!sessionId"
+      class="pane-empty"
+    >
+      <span class="pe-icon i-tabler-messages" />
+      <div class="pe-title">
+        选择会话后查看该会话任务
+      </div>
+      <div class="pe-sub">
+        任务板只显示当前选中会话的任务树；频道根队列不混入其他会话。
+      </div>
+    </div>
+    <div
+      v-else-if="mergedTasks.length === 0"
       class="pane-empty"
     >
       <span :class="synced ? 'pe-icon i-tabler-list-check' : 'pe-icon i-tabler-refresh'" />

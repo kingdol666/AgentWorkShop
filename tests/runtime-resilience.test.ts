@@ -64,7 +64,10 @@ test('C8:shutdown 必须清 chat 投递定时器;restore 必须 catch', () => {
   assert.match(observe, /clearInterval\(this\.chatDeliveryTimer\)/, 'shutdown 漏清 chatDeliveryTimer 会让停服后继续跑恢复循环')
 
   const plugin = readFileSync(join(ROOT, 'server/plugins/workshop.ts'), 'utf-8')
-  assert.match(plugin, /manager\.restore\(\)\.catch/, 'restore 是 async:裸调会把异常变成 unhandledRejection,可致启动崩溃循环')
+  // restore 后可链式启动恢复对账，但异常必须仍被 catch（不能变成 unhandledRejection）。
+  assert.match(plugin, /void manager\.restore\(\)/, 'restore 必须被显式调用')
+  assert.match(plugin, /\.catch\(err => console\.error\('\[workshop\] restore 失败/, 'restore 是 async:裸调会把异常变成 unhandledRejection,可致启动崩溃循环')
+  assert.match(plugin, /manager\.startSessionRecovery\(\)/, 'restore 完成后必须启动 30s 会话恢复对账')
 })
 
 test('D3:DCW 未知驱动保留原名并显式失败,绝不降级 mock', async () => {

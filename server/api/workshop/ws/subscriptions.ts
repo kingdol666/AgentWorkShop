@@ -5,6 +5,7 @@
 import type { AgentChannelManager } from '../../../services/workshop/runtime/manager'
 import type { ChannelStream } from './shared'
 import { hitlAudience, adminUserIds } from './audience'
+import { peerUsers, peerSessionScopes } from './shared'
 
 import { lineOfHitlItem } from '../../../services/workshop/agents/hitl-decision/line-of'
 import { lineMode } from '../../../services/workshop/permissions'
@@ -17,6 +18,19 @@ import { subscribeHitlEvents } from '../../../services/workshop/agents/hitl-regi
 
 export function bindStreamSubscriptions(manager: AgentChannelManager, stream: ChannelStream): void {
   const channelId = stream.channelId
+  const refreshPeerSessionScopes = (): void => {
+    const ownerId = manager.deps.repos.channels.findById(channelId)?.ownerUserId
+    for (const peer of stream.peers) {
+      const user = peerUsers.get(peer)
+      if (!user) continue
+      const all = user.role === 'admin' || ownerId === user.id
+      peerSessionScopes.set(peer, {
+        channelId,
+        all,
+        sessions: all ? new Set() : manager.readableSessionIdsOf(channelId, user),
+      })
+    }
+  }
   // 任务事件:状态迁移(assignee + 标题/父级/进度/交付数正文随事件直推——
   // 客户端事件即实体,免 REST 补全;协议字段见 shared/workshop-protocol)。
   // 任务全量视图由事件源头携带(TaskEngine → bus → 此处),仅旧事件缺 task 时回查兜底。
@@ -24,6 +38,7 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
     if (e.state !== undefined) {
       const task = e.task ?? internalsOf(manager).getTaskEngine().get(e.taskId)
       const assigneeId = task?.assigneeId
+      const sessionId = task?.sessionId ?? manager.sessionIdOfAgent(channelId, assigneeId) ?? null
       publish(manager, stream, 'task.status', {
         taskId: e.taskId,
         state: e.state,
@@ -38,17 +53,40 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
         deadlineAt: task?.deadlineAt,
         retryCount: task?.retryCount,
         createdAt: task?.createdAt,
-        sessionId: task?.sessionId ?? undefined,
+        sessionId: sessionId ?? undefined,
         artifacts: task?.artifacts?.length,
-      }, { taskId: e.taskId, agentId: e.agentId ?? assigneeId })
+      }, { taskId: e.taskId, agentId: e.agentId ?? assigneeId, sessionId })
+    }
+    if (e.reason === 'TASK_PAUSED' && e.task) {
+      const pausedTask = e.task
+      const pausedSessionId = pausedTask.sessionId ?? manager.sessionIdOfAgent(channelId, pausedTask.assigneeId) ?? null
+      publish(manager, stream, 'task.paused', {
+        taskId: e.taskId,
+        pausedAt: pausedTask.pausedAt ?? new Date().toISOString(),
+        reason: pausedTask.pauseReason,
+        agentId: pausedTask.assigneeId,
+        sessionId: pausedSessionId ?? undefined,
+      }, { taskId: e.taskId, agentId: pausedTask.assigneeId, sessionId: pausedSessionId })
+    }
+    if (e.reason === 'TASK_RESUMED' && e.task) {
+      const resumedTask = e.task
+      const resumedSessionId = resumedTask.sessionId ?? manager.sessionIdOfAgent(channelId, resumedTask.assigneeId) ?? null
+      publish(manager, stream, 'task.resumed', {
+        taskId: e.taskId,
+        resumeCount: resumedTask.resumeCount,
+        agentId: resumedTask.assigneeId,
+        sessionId: resumedSessionId ?? undefined,
+      }, { taskId: e.taskId, agentId: resumedTask.assigneeId, sessionId: resumedSessionId })
     }
     if (e.progress !== undefined) {
+      const progressTask = internalsOf(manager).getTaskEngine().get(e.taskId)
+      const progressSessionId = progressTask?.sessionId ?? manager.sessionIdOfAgent(channelId, progressTask?.assigneeId) ?? null
       publish(manager, stream, 'task.progress', {
         taskId: e.taskId,
         progress: e.progress,
         agentId: e.agentId,
-        sessionId: internalsOf(manager).getTaskEngine().get(e.taskId)?.sessionId ?? undefined,
-      }, { taskId: e.taskId })
+        sessionId: progressSessionId ?? undefined,
+      }, { taskId: e.taskId, sessionId: progressSessionId })
     }
     // §3.4-3 广播 root queue 变化:root 进入/离开队列(含终态晋升下一 root)必须
     // 让前端拿到权威排队视图,而不是自己按数组顺序猜 active root。
@@ -64,18 +102,22 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
   }))
   // 成员状态(idle/busy/stopped + 队列上下文):总线载荷为 queuedCount/completedCount,
   // 归一化为 AEP 协议字段 queued/completed(与 channel.snapshot agents 同构,客户端单键消费)
-  stream.unsubs.push(manager.subscribeAgentStatus(channelId, e => publish(manager, stream, 'agent.status', {
-    agentId: e.agentId,
-    state: e.state,
-    currentTaskId: e.currentTaskId ?? null,
-    currentTaskTitle: e.currentTaskTitle ?? null,
-    currentTaskProgress: e.currentTaskProgress ?? null,
-    queued: e.queuedCount ?? 0,
-    completed: e.completedCount ?? 0,
-    context: e.context ?? null,
-    supervision: e.supervision ?? null,
-    continuity: e.continuity ?? null,
-  }, { agentId: e.agentId })))
+  stream.unsubs.push(manager.subscribeAgentStatus(channelId, (e) => {
+    const sessionId = manager.sessionIdOfAgent(channelId, e.agentId) ?? null
+    publish(manager, stream, 'agent.status', {
+      agentId: e.agentId,
+      state: e.state,
+      currentTaskId: e.currentTaskId ?? null,
+      currentTaskTitle: e.currentTaskTitle ?? null,
+      currentTaskProgress: e.currentTaskProgress ?? null,
+      queued: e.queuedCount ?? 0,
+      completed: e.completedCount ?? 0,
+      context: e.context ?? null,
+      supervision: e.supervision ?? null,
+      continuity: e.continuity ?? null,
+      sessionId,
+    }, { agentId: e.agentId, sessionId })
+  }))
   // harness 事件流(message/artifact/status.message/error)
   stream.unsubs.push(manager.subscribeChannelEvents(channelId, (event, source) => mapAgentEvent(manager, stream, event, source)))
   // 消息投递(route 汇流点)。信封 agentId = 时间线归属 = 发送方(from-agent);
@@ -83,13 +125,22 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
   // 不再把人类消息错误归属到收件 Agent(收件方信息在 payload.metadata 的 target 字段)。
   stream.unsubs.push(manager.subscribeChannelMessages(channelId, (message) => {
     const agentId = (message.metadata?.['x-aw-from-agent'] as string | undefined) ?? undefined
-    publish(manager, stream, 'a2a.message', message, { agentId, taskId: message.taskId ?? undefined })
+    const sessionId = (message.metadata?.['x-aw-session-id'] as string | undefined) ?? null
+    publish(manager, stream, 'a2a.message', message, { agentId, taskId: message.taskId ?? undefined, sessionId })
+    // 加入/离开/公开/成员变更后，重算 peer 可读 session（新加入的会话立即可见）。
+    if (message.metadata?.['x-aw-system'] === 'session') refreshPeerSessionScopes()
   }))
-  // 记忆写入
-  stream.unsubs.push(manager.subscribeMemoryEvents(channelId, e => publish(manager, stream, 'memory.saved', e, { agentId: e.agentId })))
+  // 记忆写入（shared/team 记忆为 Channel 级，不盖 clone 的会话）
+  stream.unsubs.push(manager.subscribeMemoryEvents(channelId, (e) => {
+    const sessionId = e.scope === 'shared' ? null : (e.sessionId ?? manager.sessionIdOfAgent(channelId, e.agentId))
+    publish(manager, stream, 'memory.saved', e, { agentId: e.agentId, sessionId })
+  }))
   // 团队成员增/改/删(lead 自主管理或用户 REST;agent.member)
   stream.unsubs.push(manager.subscribeMemberEvents(channelId, (e) => {
-    publish(manager, stream, 'agent.member', e, { agentId: e.agentId })
+    const sessionId = e.sessionId ?? manager.sessionIdOfAgent(channelId, e.agentId)
+    publish(manager, stream, 'agent.member', e, { agentId: e.agentId, sessionId })
+    // 新会话 clone 加入/移除后，peer 的可读集合可能变化。
+    refreshPeerSessionScopes()
   }))
   // v17 群聊事件(chat.message / chat.delivery.status / chat.member / chat.settings)。
   // 走 channel 流:publish 计入 seq/环形缓冲/落库 → channel 历史与 WS 重连复用既有机制。
@@ -123,7 +174,12 @@ export function bindHitlSubscription(manager: AgentChannelManager, stream: Chann
     //    审批动作本身另受两道闸门约束:REST pending 快照按可裁决性过滤、
     //    respond 走决策服务(requireCanApprove + claimPending),所以频道成员"看得到轨迹"
     //    不等于"能审批"。此处不下发敏感字段(载荷即 AepHitlItem 协议面,不含凭据)。
-    publish(manager, stream, e.type, e.payload, { agentId: e.agentId })
+    //    平台 session 由 agent clone 行推导；payload.sessionId 仍是 harness 引擎会话，不能混用。
+    const platformSessionId = manager.sessionIdOfAgent(stream.channelId, e.agentId) ?? null
+    const payload = platformSessionId && e.payload && typeof e.payload === 'object'
+      ? { ...(e.payload as unknown as Record<string, unknown>), platformSessionId }
+      : e.payload
+    publish(manager, stream, e.type, payload, { agentId: e.agentId, sessionId: platformSessionId })
     // ② 定向通知(用户级 hub):**按审批资格**扇出,而不是按频道成员资格 ——
     //    owner_only 频道里普通成员不该收到"需要你处理"的定向提示。
     //    权限模型 v3:再按条目产线锚点过滤 —— 对该产线无 grant 的用户不推送
@@ -134,7 +190,7 @@ export function bindHitlSubscription(manager: AgentChannelManager, stream: Chann
         const u = userRepository.findById(userId)
         if (!u || lineMode(u, itemLine) === 'none') continue
       }
-      publishToUser(userId, e.type, e.payload, { eventId: `${e.type}:${(e.payload as { kind?: string, id?: string }).kind}:${(e.payload as { id?: string }).id}` })
+      publishToUser(userId, e.type, payload, { eventId: `${e.type}:${(e.payload as { kind?: string, id?: string }).kind}:${(e.payload as { id?: string }).id}` })
     }
   })
 }

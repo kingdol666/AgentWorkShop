@@ -47,6 +47,10 @@ export function useChannelList(wsId: Ref<string>) {
         workspace: meta?.workspace ?? '',
         /** v16 定时标志:该 channel 启用的定时计划数(>0 显示「定时」标签) */
         scheduled: meta?.scheduledCount ?? 0,
+        /** 下属可见会话数（服务端聚合；null = 无权限/未知，不显示误导性 0） */
+        sessions: meta?.sessionCount ?? null,
+        activeSessions: meta?.activeSessionCount ?? null,
+        canViewSessions: meta?.canViewSessions ?? false,
       })),
   )
 

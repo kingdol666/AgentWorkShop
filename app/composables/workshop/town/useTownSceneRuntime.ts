@@ -23,7 +23,7 @@ import { mapEnvelopeToIntent } from '#shared/town-protocol'
 import type { QualityMode } from './useTownSceneControl'
 
 export function useTownSceneRuntime(params: {
-  props: { channelId: string, allChannels?: boolean }
+  props: { channelId: string, allChannels?: boolean, sessionId?: string | null }
   entities: ReturnType<typeof useEntitiesStore>
   sceneLayouts: ReturnType<typeof useSceneLayouts>
   characterAssets: ReturnType<typeof useCharacterAssets>
@@ -262,6 +262,9 @@ export function useTownSceneRuntime(params: {
     // 事件总线 → 场景(channel.snapshot 重建;其它实时事件驱动)
     const off = townBus.subscribe((e) => {
       try {
+        // 会话隔离：选中会话时，属于其它会话的事件（带 sessionId）不进城市：
+        // 不入气泡/不发共鸣/不改状态。无 sessionId 的频道级事件（daq/dcw/device/ops/chat）照常。
+        if (props.sessionId && e.sessionId && e.sessionId !== props.sessionId) return
         if (e.type === 'channel.snapshot') {
           scene.rebuild(buildTownInput())
           // rebuild 内部 resetAll 清掉全部设备/数采节点,必须立即按全量池恢复

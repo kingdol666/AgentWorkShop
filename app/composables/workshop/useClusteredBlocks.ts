@@ -63,6 +63,8 @@ export function useClusteredBlocks(
      * 与 predicate 互斥:给了 agentId 就不再跑 predicate(索引语义等价于该谓词)。
      */
     agentId?: MaybeRefOrGetter<string | null | undefined>
+    /** 平台会话过滤：有值时只消费该 session 的事件（时间线/会话泳道） */
+    sessionId?: MaybeRefOrGetter<string | null | undefined>
   } = {},
 ) {
   const events = useEventsStore()
@@ -75,15 +77,17 @@ export function useClusteredBlocks(
   const resetKeyVal = computed(() => toValue(opts.resetKey))
   const predRaw = computed(() => opts.predicate ?? null)
   const laneAgentId = computed(() => toValue(opts.agentId) ?? '')
+  const sessionVal = computed(() => toValue(opts.sessionId) ?? '')
 
   const list = computed(() => {
     if (opts.raw) {
       if (!cid.value) return EMPTY
       // lane 快路径:索引已按 agentId 分桶,无需再过滤
       if (opts.agentId) return events.agentEvents(cid.value, laneAgentId.value)
+      if (sessionVal.value) return events.sessionEvents(cid.value, sessionVal.value)
       return events.ring(cid.value).items
     }
-    return cid.value ? events.timeline(cid.value) : EMPTY
+    return cid.value ? events.timeline(cid.value, sessionVal.value || null) : EMPTY
   })
   const source = computed(() => {
     // resetKey(外部捕获上下文)列入依赖:变化时 source 重算,配合下方重置重建
@@ -140,14 +144,14 @@ export function useClusteredBlocks(
 
   if (opts.raw) {
     // raw 模式:filter/focus 不影响源,重置仅由 cid / predicate / 上下文驱动
-    watch([cid, predRaw, resetKeyVal, laneAgentId], () => {
+    watch([cid, predRaw, resetKeyVal, laneAgentId, sessionVal], () => {
       clusterer.reset()
       rebuildPending = true
     }, { immediate: true })
   }
   else {
     // 过滤/聚焦/predicate/上下文变化 → 全量重建(先注册先执行,重置先于同步)
-    watch([cid, filterVal, focusVal, predRaw, resetKeyVal], () => {
+    watch([cid, filterVal, focusVal, predRaw, resetKeyVal, sessionVal], () => {
       clusterer.reset()
       rebuildPending = true
     }, { immediate: true })

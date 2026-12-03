@@ -34,6 +34,7 @@ const emit = defineEmits<{
   (e: 'openAgent', target: { channelId: string, agentId: string }): void
   (e: 'openPalette'): void
   (e: 'openSession', sessionId: string | null): void
+  (e: 'selectChannel', channelId: string): void
 }>()
 
 const wsStore = useWorkspacesStore()
@@ -108,9 +109,12 @@ const onSaveTemplate = (name: string): void => {
   saveTplOpen.value = true
 }
 
-/** 频道行副标题:只展示有信息量的计数(全 0 时仅成员数) */
-const channelMeta = (ch: { agents: number, busy: number, activeTasks: number }): string => {
+/** 频道行副标题:成员数 + 下属会话数 + 仅在非 0 时的忙/任务 */
+const channelMeta = (ch: { agents: number, busy: number, activeTasks: number, sessions?: number | null, activeSessions?: number | null }): string => {
   const parts = [`${ch.agents} 成员`]
+  if (ch.sessions != null) {
+    parts.push(ch.activeSessions ? `${ch.sessions} 会话（${ch.activeSessions} 进行中）` : `${ch.sessions} 会话`)
+  }
   if (ch.busy > 0) parts.push(`忙 ${ch.busy}`)
   if (ch.activeTasks > 0) parts.push(`任务 ${ch.activeTasks}`)
   return parts.join(' · ')
@@ -171,11 +175,8 @@ const goTemplates = (): void => {
          相邻 antd Select 的 DOM 上(行内 .row1 布局丢失、按钮错位)。
          ClientOnly 隔离:SSR 输出空壳,客户端一次性渲染,无水合配对。 -->
     <ClientOnly>
-      <!-- 会话分组优先(ChatGPT「历史会话」同位)：聚焦频道后先看到当前对话，频道列表在后 -->
-      <div
-        v-if="channelId"
-        class="side-section"
-      >
+      <!-- 会话分组优先(ChatGPT「历史会话」同位)：同一频道内扁平列表；邀请全局可见 -->
+      <div class="side-section">
         <div class="side-label">
           {{ $t('sessionManage.title') }}
         </div>
@@ -203,7 +204,7 @@ const goTemplates = (): void => {
           class="channel-item"
           :class="{ active: workspace?.activeChannelId === ch.id }"
           :aria-current="workspace?.activeChannelId === ch.id ? 'true' : undefined"
-          @click="select(ch.id)"
+          @click="emit('selectChannel', ch.id); select(ch.id)"
         >
           <div class="row1">
             <span

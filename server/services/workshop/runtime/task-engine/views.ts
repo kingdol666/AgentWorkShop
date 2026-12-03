@@ -115,12 +115,21 @@ export abstract class TaskEngineViews extends TaskEngineContracts {
     }
   }
 
-  /** FIFO root queue: only the oldest non-terminal root is active. */
+  /**
+   * FIFO root queue: only the oldest **runnable** non-terminal root is active.
+   * 暂停叠加层的 root 不占执行位（plan §0.1：否则会饿死其他 session 的根）；
+   * 恢复时 resumeTask 会把 root 序号重排到队尾。
+   */
   rootQueue(channelId: string): { activeRoot: WorkspaceTask | null, queuedRoots: WorkspaceTask[], completedRoots: WorkspaceTask[] } {
     const roots = this.repos.tasks.listRoots(channelId).map(rowToTask)
     const terminal = (t: WorkspaceTask) => t.state === 'COMPLETED' || t.state === 'FAILED' || t.state === 'CANCELED'
     const open = roots.filter(t => !terminal(t))
-    return { activeRoot: open[0] ?? null, queuedRoots: open.slice(1), completedRoots: roots.filter(terminal) }
+    const activeRoot = open.find(t => !t.pausedAt) ?? null
+    return {
+      activeRoot,
+      queuedRoots: open.filter(t => t.id !== activeRoot?.id),
+      completedRoots: roots.filter(terminal),
+    }
   }
 
   activeRootOf(channelId: string): WorkspaceTask | null {

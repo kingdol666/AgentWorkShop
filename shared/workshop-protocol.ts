@@ -72,6 +72,8 @@ export interface AepSnapshot {
     supervision?: SupervisionAttemptView
     /** Harness 连续性租约(§2.4/§8;只读观测面) */
     continuity?: HarnessContinuityView
+    /** 平台会话归属（session clone 非空；频道基础成员为空） */
+    sessionId?: string | null
   }>
   tasks: WorkspaceTask[]
   /** FIFO root coordination projection(§2.2 RootQueueView;后端统一派生,前端不得自行推导) */
@@ -84,6 +86,8 @@ export interface AepSnapshot {
     currentTaskId: string | null
     queuedCount: number
     completedCount: number
+    /** 平台会话归属（session clone 非空） */
+    sessionId?: string | null
   }>
   messages: A2AMessage[]
 }
@@ -112,6 +116,8 @@ export interface AepMemberEvent {
   /** 操作发起方:'lead:<agentId>'(agent 自主)或 'user'(REST 用户操作) */
   by: string
   reason?: string
+  /** 平台会话归属（session clone 变更非空；频道基础成员为空） */
+  sessionId?: string | null
 }
 
 /** device.* 事件 payload:数字孪生设备场景实例(3D 小镇同步) */
@@ -218,6 +224,8 @@ export interface AepHitlItem {
   nativeRequestId?: string
   /** 引擎会话 id(重启恢复对账用) */
   sessionId?: string
+  /** 平台会话归属（cs-…；与上面的引擎 sessionId 区分；旧条目可为空） */
+  platformSessionId?: string
   /** harness 标识(mock/omp/codex/opencode/dsh/claude/qwen/hermes) */
   harness?: string
   /** 结构化多问题(question 型;单选/多选/自由文本) */
@@ -374,18 +382,21 @@ export interface AepChatSnapshot {
 
 export type AepEvent
   = | { type: 'channel.snapshot', payload: AepSnapshot }
-    | { type: 'agent.status', payload: { agentId: string, state: 'idle' | 'busy' | 'stopped', currentTaskId?: string | null, currentTaskTitle?: string | null, currentTaskProgress?: number | null, queued?: number, completed?: number, context?: unknown, supervision?: SupervisionAttemptView, continuity?: HarnessContinuityView } }
+    | { type: 'agent.status', payload: { agentId: string, state: 'idle' | 'busy' | 'stopped', currentTaskId?: string | null, currentTaskTitle?: string | null, currentTaskProgress?: number | null, queued?: number, completed?: number, context?: unknown, supervision?: SupervisionAttemptView, continuity?: HarnessContinuityView, sessionId?: string | null } }
     | { type: 'agent.message', payload: A2AMessage }
     | { type: 'agent.delta', payload: { delta: string } }
     | { type: 'agent.status.message', payload: { text: string } }
+    | { type: 'agent.interrupted', payload: { agentId?: string, messageId: string, reason: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null, sessionId?: string | null } }
     | { type: 'agent.block', payload: { block: AgentToolBlock } }
     | { type: 'task.status', payload: { taskId: string, state: string, assigneeId?: string, agentId?: string, title?: string, parentId?: string, rootQueueSeq?: number, progress?: number, routeReason?: string, closeReason?: string, deadlineAt?: string, retryCount?: number, createdAt?: string, sessionId?: string, artifacts?: number } }
     | { type: 'task.progress', payload: { taskId: string, progress: number, agentId?: string, sessionId?: string } }
+    | { type: 'task.paused', payload: { taskId: string, pausedAt: string, reason?: string, agentId?: string, sessionId?: string } }
+    | { type: 'task.resumed', payload: { taskId: string, resumeCount?: number, agentId?: string, sessionId?: string } }
     | { type: 'root.queue', payload: RootQueueView }
     | { type: 'a2a.artifact', payload: { taskId?: string, artifact: A2AArtifact } }
     | { type: 'a2a.message', payload: A2AMessage }
     | { type: 'agent.member', payload: AepMemberEvent }
-    | { type: 'memory.saved', payload: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string } }
+    | { type: 'memory.saved', payload: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string, sessionId?: string | null } }
     | { type: 'device.created', payload: AepDeviceEvent }
     | { type: 'device.updated', payload: AepDeviceEvent }
     | { type: 'device.deleted', payload: { id: string, name: string } }
@@ -443,6 +454,10 @@ export interface AepEnvelope<T = AepEvent['payload']> {
   channelId: string
   agentId?: string
   taskId?: string
+  /** 平台会话归属（cs-…）；缺失 = Channel 级事件（chat/daq/dcw/device/ops） */
+  sessionId?: string
+  /** 显式作用域：有 sessionId 恒为 session，否则 channel */
+  scope?: 'channel' | 'session'
   payload: T
 }
 
@@ -459,10 +474,10 @@ export type AepUplink
 /** 事件类型的展示分组(前端过滤条用) */
 export const AEP_GROUPS: Record<string, string[]> = {
   all: [],
-  messages: ['agent.message', 'agent.status.message', 'agent.block', 'a2a.message'],
+  messages: ['agent.message', 'agent.status.message', 'agent.block', 'agent.interrupted', 'a2a.message'],
   chat: ['chat.message', 'chat.member', 'chat.settings', 'chat.delivery.status'],
   tools: ['agent.status.message', 'agent.block'],
-  tasks: ['task.status', 'task.progress', 'a2a.artifact', 'root.queue'],
+  tasks: ['task.status', 'task.progress', 'task.paused', 'task.resumed', 'a2a.artifact', 'root.queue'],
   team: ['agent.member'],
   devices: ['device.created', 'device.updated', 'device.deleted'],
   scene: ['scene.layout.saved', 'scene.layout.removed'],

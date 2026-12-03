@@ -8,7 +8,7 @@ import type { TaskRow } from './database'
 import { projectHasLegacyRecoveryHold } from '../projects/legacy-recovery'
 
 const COLS
-  = 'id, channel_id AS channelId, parent_id AS parentId, root_queue_seq AS rootQueueSeq, assignee_id AS assigneeId, creator_id AS creatorId, title, description, state, progress, retry_count AS retryCount, artifacts_json AS artifactsJson, history_json AS historyJson, route_reason AS routeReason, source_chat_message_id AS sourceChatMessageId, source_chat_delivery_id AS sourceChatDeliveryId, close_reason AS closeReason, deadline_at AS deadlineAt, source, project_id AS projectId, project_work_item_id AS projectWorkItemId, project_attempt_no AS projectAttemptNo, session_id AS sessionId, trace_id AS traceId, superseded_by_task_id AS supersededByTaskId, assignment_generation AS assignmentGeneration, execution_lease_id AS executionLeaseId, execution_lease_agent_id AS executionLeaseAgentId, execution_lease_started_at AS executionLeaseStartedAt, execution_lease_revoked_at AS executionLeaseRevokedAt, created_at AS createdAt, updated_at AS updatedAt'
+  = 'id, channel_id AS channelId, parent_id AS parentId, root_queue_seq AS rootQueueSeq, assignee_id AS assigneeId, creator_id AS creatorId, title, description, state, progress, retry_count AS retryCount, artifacts_json AS artifactsJson, history_json AS historyJson, route_reason AS routeReason, source_chat_message_id AS sourceChatMessageId, source_chat_delivery_id AS sourceChatDeliveryId, close_reason AS closeReason, deadline_at AS deadlineAt, paused_at AS pausedAt, pause_reason AS pauseReason, resume_count AS resumeCount, hard_deadline_at AS hardDeadlineAt, client_task_id AS clientTaskId, source, project_id AS projectId, project_work_item_id AS projectWorkItemId, project_attempt_no AS projectAttemptNo, session_id AS sessionId, trace_id AS traceId, superseded_by_task_id AS supersededByTaskId, assignment_generation AS assignmentGeneration, execution_lease_id AS executionLeaseId, execution_lease_agent_id AS executionLeaseAgentId, execution_lease_started_at AS executionLeaseStartedAt, execution_lease_revoked_at AS executionLeaseRevokedAt, created_at AS createdAt, updated_at AS updatedAt'
 
 const NON_TERMINAL_STATES = `'SUBMITTED', 'ASSIGNED', 'WORKING', 'WAITING'`
 
@@ -30,6 +30,11 @@ export interface TaskCreateInput {
   sourceChatDeliveryId?: string | null
   closeReason?: string | null
   deadlineAt?: string | null
+  pausedAt?: string | null
+  pauseReason?: string | null
+  resumeCount?: number
+  hardDeadlineAt?: string | null
+  clientTaskId?: string | null
   source?: string | null
   projectId?: string | null
   projectWorkItemId?: string | null
@@ -46,6 +51,8 @@ export interface TaskCreateInput {
 
 export interface TaskPatch {
   parentId?: string | null
+  /** 根任务队列序号（暂停恢复重新排队时更新） */
+  rootQueueSeq?: number | null
   assigneeId?: string
   creatorId?: string | null
   title?: string
@@ -59,6 +66,11 @@ export interface TaskPatch {
   sourceChatDeliveryId?: string | null
   closeReason?: string | null
   deadlineAt?: string | null
+  pausedAt?: string | null
+  pauseReason?: string | null
+  resumeCount?: number
+  hardDeadlineAt?: string | null
+  clientTaskId?: string | null
   source?: string | null
   projectId?: string | null
   projectWorkItemId?: string | null
@@ -91,6 +103,11 @@ export interface TaskMetaRow {
   sourceChatDeliveryId: string | null
   closeReason: string | null
   deadlineAt: string | null
+  pausedAt: string | null
+  pauseReason: string | null
+  resumeCount: number
+  hardDeadlineAt: string | null
+  clientTaskId: string | null
   source: string
   projectId: string | null
   projectWorkItemId: string | null
@@ -111,8 +128,8 @@ export type TaskRepo = ReturnType<typeof createTaskRepo>
 
 export function createTaskRepo(db: DatabaseSync) {
   const insert = db.prepare(
-    `INSERT INTO tasks (id, channel_id, parent_id, root_queue_seq, assignee_id, creator_id, title, description, state, progress, retry_count, artifacts_json, history_json, route_reason, source_chat_message_id, source_chat_delivery_id, close_reason, deadline_at, source, project_id, project_work_item_id, project_attempt_no, session_id, trace_id, assignment_generation, execution_lease_id, execution_lease_agent_id, execution_lease_started_at, execution_lease_revoked_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tasks (id, channel_id, parent_id, root_queue_seq, assignee_id, creator_id, title, description, state, progress, retry_count, artifacts_json, history_json, route_reason, source_chat_message_id, source_chat_delivery_id, close_reason, deadline_at, paused_at, pause_reason, resume_count, hard_deadline_at, client_task_id, source, project_id, project_work_item_id, project_attempt_no, session_id, trace_id, assignment_generation, execution_lease_id, execution_lease_agent_id, execution_lease_started_at, execution_lease_revoked_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const selectById = db.prepare(`SELECT ${COLS} FROM tasks WHERE id = ?`)
   const recoveryProjectIds = db.prepare(`WITH RECURSIVE related(id, channel_id, parent_id, project_id, project_work_item_id, source_chat_message_id) AS (
@@ -202,12 +219,12 @@ export function createTaskRepo(db: DatabaseSync) {
     `SELECT ${COLS} FROM tasks WHERE state IN (${NON_TERMINAL_STATES}) ORDER BY createdAt ASC, rowid ASC`,
   )
   const META_COLS
-    = 'id, channel_id AS channelId, parent_id AS parentId, root_queue_seq AS rootQueueSeq, assignee_id AS assigneeId, creator_id AS creatorId, title, description, state, progress, retry_count AS retryCount, route_reason AS routeReason, source_chat_message_id AS sourceChatMessageId, source_chat_delivery_id AS sourceChatDeliveryId, close_reason AS closeReason, deadline_at AS deadlineAt, source, project_id AS projectId, project_work_item_id AS projectWorkItemId, project_attempt_no AS projectAttemptNo, session_id AS sessionId, trace_id AS traceId, superseded_by_task_id AS supersededByTaskId, assignment_generation AS assignmentGeneration, execution_lease_id AS executionLeaseId, execution_lease_agent_id AS executionLeaseAgentId, execution_lease_started_at AS executionLeaseStartedAt, execution_lease_revoked_at AS executionLeaseRevokedAt, created_at AS createdAt, updated_at AS updatedAt'
+    = 'id, channel_id AS channelId, parent_id AS parentId, root_queue_seq AS rootQueueSeq, assignee_id AS assigneeId, creator_id AS creatorId, title, description, state, progress, retry_count AS retryCount, route_reason AS routeReason, source_chat_message_id AS sourceChatMessageId, source_chat_delivery_id AS sourceChatDeliveryId, close_reason AS closeReason, deadline_at AS deadlineAt, paused_at AS pausedAt, pause_reason AS pauseReason, resume_count AS resumeCount, hard_deadline_at AS hardDeadlineAt, client_task_id AS clientTaskId, source, project_id AS projectId, project_work_item_id AS projectWorkItemId, project_attempt_no AS projectAttemptNo, session_id AS sessionId, trace_id AS traceId, superseded_by_task_id AS supersededByTaskId, assignment_generation AS assignmentGeneration, execution_lease_id AS executionLeaseId, execution_lease_agent_id AS executionLeaseAgentId, execution_lease_started_at AS executionLeaseStartedAt, execution_lease_revoked_at AS executionLeaseRevokedAt, created_at AS createdAt, updated_at AS updatedAt'
   const selectByChannelMeta = db.prepare(`SELECT ${META_COLS} FROM tasks WHERE channel_id = ? ORDER BY COALESCE(root_queue_seq, 2147483647) ASC, created_at ASC, rowid ASC`)
   const selectByChannelAssigneeMeta = db.prepare(`SELECT ${META_COLS} FROM tasks WHERE channel_id = ? AND assignee_id = ? ORDER BY created_at ASC, rowid ASC`)
   const selectChildrenMeta = db.prepare(`SELECT ${META_COLS} FROM tasks WHERE channel_id = ? AND parent_id = ? ORDER BY created_at ASC, rowid ASC`)
   const updateStmt = db.prepare(
-    `UPDATE tasks SET parent_id = ?, assignee_id = ?, creator_id = ?, title = ?, description = ?, state = ?, progress = ?, retry_count = ?, artifacts_json = ?, history_json = ?, source_chat_message_id = ?, source_chat_delivery_id = ?, close_reason = ?, deadline_at = ?, source = ?, project_id = ?, project_work_item_id = ?, project_attempt_no = ?, session_id = ?, trace_id = ?, superseded_by_task_id = ?, assignment_generation = ?, execution_lease_id = ?, execution_lease_agent_id = ?, execution_lease_started_at = ?, execution_lease_revoked_at = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE tasks SET parent_id = ?, assignee_id = ?, creator_id = ?, title = ?, description = ?, state = ?, progress = ?, retry_count = ?, artifacts_json = ?, history_json = ?, source_chat_message_id = ?, source_chat_delivery_id = ?, close_reason = ?, deadline_at = ?, paused_at = ?, pause_reason = ?, resume_count = ?, hard_deadline_at = ?, client_task_id = ?, source = ?, project_id = ?, project_work_item_id = ?, project_attempt_no = ?, session_id = ?, root_queue_seq = ?, trace_id = ?, superseded_by_task_id = ?, assignment_generation = ?, execution_lease_id = ?, execution_lease_agent_id = ?, execution_lease_started_at = ?, execution_lease_revoked_at = ?, updated_at = ? WHERE id = ?`,
   )
 
   const buildRow = (input: TaskCreateInput, rootQueueSeq: number | null): TaskRow => {
@@ -231,6 +248,11 @@ export function createTaskRepo(db: DatabaseSync) {
       sourceChatDeliveryId: input.sourceChatDeliveryId ?? null,
       closeReason: input.closeReason ?? null,
       deadlineAt: input.deadlineAt ?? null,
+      pausedAt: input.pausedAt ?? null,
+      pauseReason: input.pauseReason ?? null,
+      resumeCount: input.resumeCount ?? 0,
+      hardDeadlineAt: input.hardDeadlineAt ?? null,
+      clientTaskId: input.clientTaskId ?? null,
       source: input.source ?? 'channel',
       projectId: input.projectId ?? null,
       projectWorkItemId: input.projectWorkItemId ?? null,
@@ -252,6 +274,7 @@ export function createTaskRepo(db: DatabaseSync) {
       row.id, row.channelId, row.parentId, row.rootQueueSeq, row.assigneeId, row.creatorId, row.title, row.description,
       row.state, row.progress, row.retryCount, row.artifactsJson, row.historyJson, row.routeReason,
       row.sourceChatMessageId, row.sourceChatDeliveryId, row.closeReason, row.deadlineAt,
+      row.pausedAt ?? null, row.pauseReason ?? null, row.resumeCount ?? 0, row.hardDeadlineAt ?? null, row.clientTaskId ?? null,
       row.source, row.projectId, row.projectWorkItemId, row.projectAttemptNo, row.sessionId, row.traceId,
       row.assignmentGeneration, row.executionLeaseId, row.executionLeaseAgentId, row.executionLeaseStartedAt, row.executionLeaseRevokedAt,
       row.createdAt, row.updatedAt,
@@ -325,6 +348,11 @@ export function createTaskRepo(db: DatabaseSync) {
     },
     listNonTerminal(): TaskRow[] {
       return selectNonTerminal.all() as unknown as TaskRow[]
+    },
+    /** 下一个根任务队列序号（暂停恢复时重新排到队尾，避免抢回正在执行的 root）。 */
+    nextRootQueueSeq(channelId: string): number {
+      const row = nextRootSeqStmt.get(channelId) as { nextSeq?: number } | undefined
+      return Number(row?.nextSeq ?? 1)
     },
     listByChannelMeta(channelId: string): TaskMetaRow[] {
       return selectByChannelMeta.all(channelId) as unknown as TaskMetaRow[]
@@ -401,10 +429,17 @@ export function createTaskRepo(db: DatabaseSync) {
         sourceChatDeliveryId: patch.sourceChatDeliveryId !== undefined ? patch.sourceChatDeliveryId : current.sourceChatDeliveryId,
         closeReason: patch.closeReason !== undefined ? patch.closeReason : current.closeReason,
         deadlineAt: patch.deadlineAt !== undefined ? patch.deadlineAt : current.deadlineAt,
+        pausedAt: patch.pausedAt !== undefined ? patch.pausedAt : (current.pausedAt ?? null),
+        pauseReason: patch.pauseReason !== undefined ? patch.pauseReason : (current.pauseReason ?? null),
+        resumeCount: patch.resumeCount ?? current.resumeCount ?? 0,
+        hardDeadlineAt: patch.hardDeadlineAt !== undefined ? patch.hardDeadlineAt : (current.hardDeadlineAt ?? null),
+        clientTaskId: patch.clientTaskId !== undefined ? patch.clientTaskId : (current.clientTaskId ?? null),
         source: patch.source !== undefined ? (patch.source ?? 'channel') : current.source,
         projectId: patch.projectId !== undefined ? patch.projectId : current.projectId,
         projectWorkItemId: patch.projectWorkItemId !== undefined ? patch.projectWorkItemId : current.projectWorkItemId,
         projectAttemptNo: patch.projectAttemptNo !== undefined ? patch.projectAttemptNo : current.projectAttemptNo,
+        sessionId: patch.sessionId !== undefined ? patch.sessionId : (current.sessionId ?? null),
+        rootQueueSeq: patch.rootQueueSeq !== undefined ? patch.rootQueueSeq : current.rootQueueSeq,
         traceId: patch.traceId !== undefined ? (patch.traceId ?? '') : current.traceId,
         supersededByTaskId: patch.supersededByTaskId !== undefined ? patch.supersededByTaskId : current.supersededByTaskId,
         assignmentGeneration: patch.assignmentGeneration ?? current.assignmentGeneration,
@@ -417,7 +452,8 @@ export function createTaskRepo(db: DatabaseSync) {
       updateStmt.run(
         next.parentId, next.assigneeId, next.creatorId, next.title, next.description, next.state, next.progress, next.retryCount,
         next.artifactsJson, next.historyJson, next.sourceChatMessageId, next.sourceChatDeliveryId, next.closeReason, next.deadlineAt,
-        next.source, next.projectId, next.projectWorkItemId, next.projectAttemptNo, next.sessionId, next.traceId,
+        next.pausedAt ?? null, next.pauseReason ?? null, next.resumeCount ?? 0, next.hardDeadlineAt ?? null, next.clientTaskId ?? null,
+        next.source, next.projectId, next.projectWorkItemId, next.projectAttemptNo, next.sessionId, next.rootQueueSeq, next.traceId,
         next.supersededByTaskId ?? null,
         next.assignmentGeneration, next.executionLeaseId, next.executionLeaseAgentId, next.executionLeaseStartedAt, next.executionLeaseRevokedAt,
         next.updatedAt, id,

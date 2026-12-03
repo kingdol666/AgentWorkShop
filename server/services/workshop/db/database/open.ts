@@ -9,6 +9,8 @@ import { createRequire } from 'node:module'
 import { migrateAddColumn, ensureChatDeliveryRetryIndex, migrateAgentTeamExecutionLeaseColumns, migrateAgentTeamTaskGuardrailColumns, migrateAgentTeamTaskGuardrails, migrateAgentTeamTaskQueueColumns, migrateAmlChannelOptimizationColumns, migrateAmlModelIdentityColumns, migrateAnalysisEditColumns, migrateApprovalPayloadColumns, migrateAuditQueryIndexes, migrateAuditScopeColumn, migrateChannelExecutionModeColumn, migrateChannelModeColumn, migrateDropOwnerFks, migrateDualDriveColumns, migrateGroupChatV17, migrateLegacySchema, migrateMissingForeignKeys, migrateAmlTwinProviderColumns, migrateOptimizerFoundationColumns, migrateAgentTokenGraceColumns } from './migrations'
 import { migrateProjectColumns, ensureProjectIndexes, migrateApprovedSlotScope } from './migrations-project'
 import { migrateSessionContextColumns, migrateSessionChannelModeColumn, ensureSessionIndexes } from './migrations-session'
+import { migrateSessionScopeColumns } from './migrations-session-scope'
+import { migrateTaskRecoveryColumns } from './migrations-task-recovery'
 import { migrateExperienceColumns, ensureExperienceIndexes } from './migrations-experience'
 import { migratePrefabColumns } from './migrations-prefab'
 import { migrateSessionRuntimeOverrides } from './migrations-session-runtime'
@@ -26,6 +28,7 @@ import { migrateOntologyProductScope } from './migrations-ontology-product'
 import { migrateOntologyEvidenceVocabulary } from './migrations-ontology-evidence'
 import { migrateOperationProvenance } from './migrations-provenance'
 import { migrateHitlExecutionRefColumns } from './migrations-hitl-ref'
+import { migrateHitlPlatformSession } from './migrations-hitl-session'
 import { migrateImprovementProposals } from './migrations-improvement'
 import { migrateHarnessProfiles } from './migrations-harness-profile'
 import { migrateHarnessBenchRuns } from './migrations-harness-bench'
@@ -89,6 +92,8 @@ export function initWorkshopDb(db: DatabaseSync): void {
   migrateApprovedSlotScope(db)
   // Session Context：同样必须先于 tasks legacy rebuild 补列；rebuild 列清单已带 session_id。
   migrateSessionContextColumns(db)
+  // 全工作台 session 作用域（2026-12-03）：channel_agents/channel_events 的平台 session 维度
+  migrateSessionScopeColumns(db)
   // 会话级 runtime 覆盖（additive 新表；不改 SCHEMA_SQL 契约，无行 = 继承成员配置）
   migrateSessionRuntimeOverrides(db)
   // 会话绑定范围覆盖（product/line/recipes 运行期可改；无行 = 创建快照）
@@ -126,7 +131,11 @@ export function initWorkshopDb(db: DatabaseSync): void {
   migrateExperienceChannelStatus(db)
   // Task 8:HITL 执行关联(task/代次/lease/载荷)补列;旧批准对不上当前上下文即拒绝复用。
   migrateHitlExecutionRefColumns(db)
+  // 平台会话列（cs-…）：HITL 按 session 过滤的必要存储（与引擎 session_id 分开）
+  migrateHitlPlatformSession(db)
   migrateLegacySchema(db)
+  // 任务暂停/恢复/硬超时/客户端幂等键必须晚于 tasks legacy rebuild（否则重建列清单会丢列）。
+  migrateTaskRecoveryColumns(db)
   migrateAddColumn(db, 'channels', 'scenario_prompt', 'TEXT NOT NULL DEFAULT \'\'')
   // v11:channel 级默认 LLM(四引擎统一注入面;成员 config 显式指定时优先)
   migrateAddColumn(db, 'channels', 'llm_json', 'TEXT NOT NULL DEFAULT \'\'')

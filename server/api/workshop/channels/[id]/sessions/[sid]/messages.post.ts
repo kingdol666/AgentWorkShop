@@ -15,6 +15,8 @@ const schema = z.object({
   clientMessageId: z.string().min(1).max(200).optional(),
   /** 显式目标（基础成员或会话 clone）；缺省按正文 @ 解析，未命中投 lead clone */
   toAgentId: z.string().trim().min(1).optional(),
+  /** 续跑：被中断回合的部分输出消息 id */
+  resumeOf: z.string().trim().min(1).max(200).optional(),
 })
 
 export default defineApiHandler(async (event) => {
@@ -29,6 +31,7 @@ export default defineApiHandler(async (event) => {
     text: body.text,
     clientMessageId: body.clientMessageId,
     toAgentId: body.toAgentId,
+    resumeOf: body.resumeOf,
     fromLabel: user.name,
   })
 })

@@ -26,6 +26,15 @@ export default defineApiHandler(async (event) => {
       memberCount: manager.listChannelMembersProjected(ch.id).filter(m => m.status === 'active').length,
       /** v17:调用者能力(canManage=false 时前端只渲染群聊视图) */
       permissions,
+      /** 频道行“下属会话”计数：与 session 列表同访问谓词；不可见时为 null */
+      ...((): { sessionCount: number | null, activeSessionCount: number | null, canViewSessions: boolean } => {
+        const counts = manager.channelSessionCounts(ch.id, user)
+        return {
+          sessionCount: counts?.total ?? null,
+          activeSessionCount: counts?.active ?? null,
+          canViewSessions: !!counts,
+        }
+      })(),
     }
   })
 })

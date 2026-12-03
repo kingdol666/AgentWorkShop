@@ -79,6 +79,8 @@ function computeTimeline(
 interface ChannelRing {
   lastSeq: number
   items: AepEnvelope[]
+  /** 平台 session → 该会话的事件子序列（与 items 同生命周期，增量维护） */
+  bySession: Map<string, AepEnvelope[]>
   /**
    * 已消费过的全部 seq(含被 delta 合并吃掉的中间 seq)——loadHistory 的
    * 去重依据:按 item.seq 精确匹配会漏掉合并帧,导致同段 delta 重复插入。
@@ -143,38 +145,56 @@ interface ChannelRing {
   byAgent: Map<string, AepEnvelope[]>
 }
 
-const EMPTY_RING = (): ChannelRing => ({ lastSeq: 0, items: [], consumed: new Set(), byAgent: new Map() })
+const EMPTY_RING = (): ChannelRing => ({ lastSeq: 0, items: [], consumed: new Set(), byAgent: new Map(), bySession: new Map() })
 
 /** 尾部追加建档(与 items.push 配对) */
 function indexAppend(ring: ChannelRing, e: AepEnvelope): void {
   const key = e.agentId
-  if (!key) return
-  const bucket = ring.byAgent.get(key)
-  if (bucket) bucket.push(e)
-  else ring.byAgent.set(key, [e])
+  if (key) {
+    const bucket = ring.byAgent.get(key)
+    if (bucket) bucket.push(e)
+    else ring.byAgent.set(key, [e])
+  }
+  const sid = e.sessionId
+  if (sid) {
+    const bucket = ring.bySession.get(sid)
+    if (bucket) bucket.push(e)
+    else ring.bySession.set(sid, [e])
+  }
 }
 
 /** 头部淘汰出档(与 items.splice(0, n) 配对);按引用查找,防同 seq 重放误删 */
 function indexEvict(ring: ChannelRing, dropped: AepEnvelope[]): void {
   for (const e of dropped) {
     const bucket = ring.byAgent.get(e.agentId ?? '')
-    if (!bucket) continue
-    const idx = bucket.indexOf(e)
-    if (idx >= 0) bucket.splice(idx, 1)
-    if (bucket.length === 0) ring.byAgent.delete(e.agentId ?? '')
+    if (bucket) {
+      const idx = bucket.indexOf(e)
+      if (idx >= 0) bucket.splice(idx, 1)
+      if (bucket.length === 0) ring.byAgent.delete(e.agentId ?? '')
+    }
+    const sid = e.sessionId
+    if (sid) {
+      const sb = ring.bySession.get(sid)
+      if (sb) {
+        const idx = sb.indexOf(e)
+        if (idx >= 0) sb.splice(idx, 1)
+        if (sb.length === 0) ring.bySession.delete(sid)
+      }
+    }
   }
 }
 
 /** 全量重建索引(排序/批量合并后调用;这类路径每次频道/成员只走一次,成本可接受) */
 function reindex(ring: ChannelRing): void {
   ring.byAgent.clear()
+  ring.bySession.clear()
   for (const e of ring.items) indexAppend(ring, e)
 }
 
 /** 历史接口响应壳(全局/lane 同构) */
 interface EventsHistoryRes {
   code: number | string
-  data?: { items: AepEnvelope[], total?: number }
+  data?: { items: AepEnvelope[], total?: number, hasMore?: boolean }
 }
 
 /**
@@ -214,17 +234,18 @@ export const useEventsStore = defineStore('workshop.events', {
       return (channelId: string): ChannelRing =>
         state.rings[channelId] ?? EMPTY_RING()
     },
-    /** 应用过滤 + agent 聚焦后的时间线(虚拟滚动/自动吸底消费;per-channel 增量缓存) */
+    /** 应用过滤 + agent 聚焦后的时间线(虚拟滚动/自动吸底消费;per-channel/session 增量缓存) */
     timeline(state) {
-      return (channelId: string): AepEnvelope[] => {
+      return (channelId: string, sessionId?: string | null): AepEnvelope[] => {
         const ring = state.rings[channelId]
         if (!ring) return EMPTY_ITEMS
         const filter = state.filters[channelId] ?? 'all'
         const focus = state.focusAgents[channelId] ?? null
-        const items = ring.items
+        const items = sessionId ? (ring.bySession.get(sessionId) ?? EMPTY_ITEMS) : ring.items
+        const cacheKey = `${channelId}\u0000${sessionId ?? ''}`
         const allow = FILTER_TYPES[filter]
         const maxSeq = items.length > 0 ? (items[items.length - 1]?.seq ?? 0) : -1
-        const prev = timelineCache.get(channelId)
+        const prev = timelineCache.get(cacheKey)
 
         // 需要全量重算的三种情况:
         //  ① 首次 / 过滤态变化 —— 增量无从谈起
@@ -237,7 +258,7 @@ export const useEventsStore = defineStore('workshop.events', {
           || prev.lastSeq > maxSeq
         if (needRebuild) {
           const result = computeTimeline(items, filter, allow, focus)
-          timelineCache.set(channelId, { filter, focus, lastSeq: maxSeq, result })
+          timelineCache.set(cacheKey, { filter, focus, lastSeq: maxSeq, result })
           return result
         }
 
@@ -274,6 +295,13 @@ export const useEventsStore = defineStore('workshop.events', {
         return state.rings[channelId]?.byAgent.get(agentId) ?? EMPTY_ITEMS
       }
     },
+    /** 某平台 session 的事件子序列（增量索引，O(1) 取用） */
+    sessionEvents(state) {
+      return (channelId: string, sessionId: string): AepEnvelope[] => {
+        if (!sessionId) return EMPTY_ITEMS
+        return state.rings[channelId]?.bySession.get(sessionId) ?? EMPTY_ITEMS
+      }
+    },
     lastSeq(state) {
       return (channelId: string): number => state.rings[channelId]?.lastSeq ?? 0
     },
@@ -285,7 +313,7 @@ export const useEventsStore = defineStore('workshop.events', {
       const ring = this.rings[e.channelId] ?? EMPTY_RING()
       if (e.type === 'channel.snapshot') {
         // 全量对齐:清空 ring,游标对齐快照 seq
-        this.rings[e.channelId] = { lastSeq: e.seq, items: [], consumed: new Set([e.seq]), byAgent: new Map() }
+        this.rings[e.channelId] = { lastSeq: e.seq, items: [], consumed: new Set([e.seq]), byAgent: new Map(), bySession: new Map() }
         return
       }
       if (typeof e.seq === 'number' && e.seq > ring.lastSeq) {
@@ -297,6 +325,7 @@ export const useEventsStore = defineStore('workshop.events', {
             && last.type === 'agent.delta'
             && last.agentId === e.agentId
             && (last.taskId ?? null) === (e.taskId ?? null)
+            && (last.sessionId ?? null) === (e.sessionId ?? null)
           if (sameOrigin && last) {
             const prev = (last.payload as { delta: string }).delta
             ;(last.payload as { delta: string }).delta = prev + (e.payload as { delta: string }).delta
@@ -327,13 +356,13 @@ export const useEventsStore = defineStore('workshop.events', {
      * 剔除 agent.delta 过程帧:落定 agent.message 携带全文,历史窗口
      * 不被单 agent 的打字机帧淹没(其他 agent 的消息才能进窗口)。
      */
-    async loadHistory(channelId: string, limit = 200): Promise<void> {
+    async loadHistory(channelId: string, limit = 200, sessionId?: string | null): Promise<void> {
       if (typeof window === 'undefined') return
       const ring = this.rings[channelId] ?? EMPTY_RING()
       try {
         const res = await narrowFetch<EventsHistoryRes>(
           `/api/workshop/channels/${channelId}/events`,
-          { params: { limit, excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
+          { params: { limit, ...(sessionId ? { sessionId } : {}), excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
         )
         if (res.code !== 0 || !res.data?.items?.length) return
         mergeHistory(ring, res.data.items, ring.lastSeq)
@@ -346,22 +375,23 @@ export const useEventsStore = defineStore('workshop.events', {
      * 仅接受 seq < 当前 ring 最小 seq 的帧,插入头部;consumed 去重防御。
      * 返回 false 表示已无更早历史(按钮隐藏)。
      */
-    async loadEarlier(channelId: string, limit = 200): Promise<boolean> {
+    async loadEarlier(channelId: string, limit = 200, sessionId?: string | null): Promise<boolean> {
       if (typeof window === 'undefined') return false
       const ring = this.rings[channelId]
       if (!ring) return false
-      const minSeq = ring.items.length > 0 ? (ring.items[0]?.seq ?? 0) : ring.lastSeq
+      const scoped = sessionId ? (ring.bySession.get(sessionId) ?? EMPTY_ITEMS) : ring.items
+      const minSeq = scoped.length > 0 ? (scoped[0]?.seq ?? 0) : ring.lastSeq
       if (minSeq <= 1) return false
       try {
         const res = await narrowFetch<EventsHistoryRes>(
           `/api/workshop/channels/${channelId}/events`,
-          { params: { limit, beforeSeq: Math.max(1, minSeq - 1), excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
+          { params: { limit, beforeSeq: Math.max(1, minSeq - 1), ...(sessionId ? { sessionId } : {}), excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
         )
         if (res.code !== 0 || !res.data?.items?.length) return false
         const added = mergeHistory(ring, res.data.items, ring.lastSeq)
         if (added > 0) this.rings[channelId] = ring
-        // 返回是否可能还有更早(拉满一页视为有;由下次点击自然探底)
-        return added > 0 && res.data.items.length >= limit
+        // 服务端 hasMore 基于 limit+1 lookahead；旧服务端回落到“拉满一页”。
+        return res.data.hasMore ?? (added > 0 && res.data.items.length >= limit)
       }
       catch {
         return false

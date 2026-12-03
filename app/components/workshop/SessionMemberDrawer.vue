@@ -112,6 +112,26 @@ function onSaved(next: SessionRuntimeDto): void {
   emit('changed')
 }
 
+const removing = ref(false)
+async function removeClone(): Promise<void> {
+  const sid = props.sessionId
+  const member = props.member
+  if (!sid || !member || removing.value) return
+  removing.value = true
+  try {
+    await api.removeSessionAgent(props.channelId, sid, member.agentId)
+    message.success('已从会话移除该 Agent')
+    open.value = false
+    emit('changed')
+  }
+  catch (err) {
+    message.error(apiErrorMessage(err))
+  }
+  finally {
+    removing.value = false
+  }
+}
+
 async function rebuild(): Promise<void> {
   const sid = props.sessionId
   const agentId = props.member?.agentId
@@ -322,6 +342,22 @@ async function rebuild(): Promise<void> {
                 data-testid="session-member-runtime-rebuild"
               >
                 {{ t('sessionManage.runtime.rebuild') }}
+              </a-button>
+            </ConfirmPopover>
+            <ConfirmPopover
+              v-if="member.role !== 'lead'"
+              title="从会话移除 Agent"
+              description="将停止该 clone 的独立 runtime 并移除其会话绑定；有未终态任务时会拒绝。"
+              ok-text="移除"
+              @confirm="removeClone"
+            >
+              <a-button
+                size="small"
+                danger
+                :loading="removing"
+                :disabled="!editable"
+              >
+                移除
               </a-button>
             </ConfirmPopover>
             <span class="md-spacer" />

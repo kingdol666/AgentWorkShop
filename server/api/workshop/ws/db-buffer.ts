@@ -34,7 +34,8 @@ export function flushDbBuffer(manager: AgentChannelManager, stream: ChannelStrea
   stream.dbBuffer = []
   try {
     internalsOf(manager).deps.repos.channelEvents.insertMany(stream.channelId, buffered.map(e => ({
-      seq: e.seq, type: e.type, at: e.at, agentId: e.agentId ?? null, taskId: e.taskId ?? null, payload: e.payload,
+      seq: e.seq, type: e.type, at: e.at, agentId: e.agentId ?? null, taskId: e.taskId ?? null,
+      sessionId: e.sessionId ?? null, payload: e.payload,
     })))
   }
   catch (err) {

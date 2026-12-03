@@ -15,6 +15,8 @@ export interface StoredAepEvent {
   at: string
   agentId: string | null
   taskId: string | null
+  /** 平台会话归属（cs-…；null = Channel 级事件） */
+  sessionId?: string | null
   payload: unknown
 }
 
@@ -22,18 +24,20 @@ export interface StoredAepEvent {
 export interface EventQueryOpts {
   /** 仅该 agent 的事件(a2a.message 归发送方,与 WS 信封 agentId 同口径) */
   agentId?: string
+  /** 仅该平台 session 的事件（时间线/泳道/任务板按选中会话隔离） */
+  sessionId?: string
   /** 排除的事件类型(如 ['agent.delta']) */
   excludeTypes?: readonly string[]
 }
 
 export type ChannelEventRepo = ReturnType<typeof createChannelEventRepo>
 
-const COLS = `id, channel_id AS channelId, seq, type, at, agent_id AS agentId, task_id AS taskId, payload_json AS payloadJson`
+const COLS = `id, channel_id AS channelId, seq, type, at, agent_id AS agentId, task_id AS taskId, session_id AS sessionId, payload_json AS payloadJson`
 
 export function createChannelEventRepo(db: DatabaseSync) {
   const insertStmt = db.prepare(
-    `INSERT OR IGNORE INTO channel_events (channel_id, seq, type, at, agent_id, task_id, payload_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO channel_events (channel_id, seq, type, at, agent_id, task_id, session_id, payload_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   /** 动态条件语句缓存(opts 变体有限,按 SQL 文本缓存命中稳定) */
   const stmtCache = new Map<string, ReturnType<DatabaseSync['prepare']>>()
@@ -45,6 +49,10 @@ export function createChannelEventRepo(db: DatabaseSync) {
     if (opts?.agentId !== undefined) {
       sql += ' AND agent_id = ?'
       params.push(opts.agentId)
+    }
+    if (opts?.sessionId !== undefined) {
+      sql += ' AND session_id = ?'
+      params.push(opts.sessionId)
     }
     if (opts?.excludeTypes && opts.excludeTypes.length > 0) {
       sql += ` AND type NOT IN (${opts.excludeTypes.map(() => '?').join(', ')})`
@@ -67,7 +75,7 @@ export function createChannelEventRepo(db: DatabaseSync) {
 
   /** hub publish 同步写库(INSERT OR IGNORE:hub 内存 seq 与库重放幂等) */
   function insert(channelId: string, e: StoredAepEvent): void {
-    insertStmt.run(channelId, e.seq, e.type, e.at, e.agentId, e.taskId, JSON.stringify(e.payload))
+    insertStmt.run(channelId, e.seq, e.type, e.at, e.agentId, e.taskId, e.sessionId ?? null, JSON.stringify(e.payload))
   }
 
   /** 批量写(单事务一次 fsync;hub 400ms 聚合缓冲的刷盘出口) */
@@ -76,7 +84,7 @@ export function createChannelEventRepo(db: DatabaseSync) {
     db.exec('BEGIN')
     try {
       for (const e of events) {
-        insertStmt.run(channelId, e.seq, e.type, e.at, e.agentId, e.taskId, JSON.stringify(e.payload))
+        insertStmt.run(channelId, e.seq, e.type, e.at, e.agentId, e.taskId, e.sessionId ?? null, JSON.stringify(e.payload))
       }
       db.exec('COMMIT')
     }
@@ -168,6 +176,7 @@ function rowToEvent(row: ChannelEventRow): StoredAepEvent {
     at: row.at,
     agentId: row.agentId,
     taskId: row.taskId,
+    sessionId: (row as { sessionId?: string | null }).sessionId ?? null,
     payload,
   }
 }

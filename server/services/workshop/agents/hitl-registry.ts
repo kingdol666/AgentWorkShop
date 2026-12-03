@@ -154,6 +154,8 @@ export interface HitlRuntimePort {
   }): Promise<void>
   /** 批准后的根预算宽限(P0-1;真实 manager 满足;极简替身可缺省 → 调用方需可选调用) */
   grantRootBudgetGrace?(taskId: string, graceMs?: number): unknown
+  /** 平台会话反查（clone 行 session_id；极简替身可缺省） */
+  sessionIdOfAgent?(channelId: string, agentId: string): string | null
 }
 
 /** kind → harness 推定(omp-dialog 由 harness-terminal 登记,不回传 harness 时的兜底) */
@@ -170,6 +172,17 @@ const KIND_HARNESS: Record<string, string> = {
 
 export function harnessOfKind(kind: string): string {
   return KIND_HARNESS[kind] ?? kind
+}
+
+/** 平台会话反查（容错：manager 未就绪或极简替身时返回 undefined） */
+function resolvePlatformSessionId(channelId: string, agentId: string): string | undefined {
+  try {
+    const manager = resolveHitlRuntime()
+    return manager?.sessionIdOfAgent?.(channelId, agentId) ?? undefined
+  }
+  catch {
+    return undefined
+  }
 }
 
 /**
@@ -390,6 +403,8 @@ class HitlRegistryService {
       requestType,
       nativeRequestId: input.nativeRequestId,
       sessionId: input.sessionId,
+      // 平台会话：供前端按 selectedSessionId 过滤 HITL 弹窗；引擎 sessionId 保持原样
+      platformSessionId: resolvePlatformSessionId(channelId, input.agentId),
       harness: input.harness ?? harnessOfKind(input.kind),
       questions: input.questions,
       schema: input.schema,
@@ -534,6 +549,8 @@ class HitlRegistryService {
           agentId: item.agentId,
           agentName: item.agentName,
           sessionId: item.sessionId,
+          // 复用登记时从持有者实例反查的可信会话；未知 → NULL，不使用引擎 sessionId。
+          platformSessionId: item.platformSessionId ?? null,
           harness: item.harness,
           mode: item.requestType,
           title: item.title,

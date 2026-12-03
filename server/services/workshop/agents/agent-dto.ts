@@ -26,6 +26,9 @@ export interface ChannelAgentSummary {
   agentKind?: string
   enabled: number
   templateId: string | null
+  /** 平台会话归属（session clone 非空） */
+  sessionId?: string | null
+  cloneOfAgentId?: string | null
   prefabBinding: Pick<AgentPrefabBinding, 'prefabId' | 'revision' | 'contentHash'> | null
   prefabBindingVersion: string | null
   /** 成员属于未关闭的会话/项目任务实例：绑定在实例创建时固定，只读面据此提示 */
@@ -50,6 +53,8 @@ export function channelAgentSummary(agent: AgentInfo, opts: { includeConfig?: bo
     agentKind: agent.agentKind,
     enabled: agent.enabled ?? 1,
     templateId: agent.templateId ?? null,
+    sessionId: agent.sessionId ?? null,
+    cloneOfAgentId: agent.cloneOfAgentId ?? null,
     prefabBinding: agent.prefabBinding
       ? { prefabId: agent.prefabBinding.prefabId, revision: agent.prefabBinding.revision, contentHash: agent.prefabBinding.contentHash }
       : null,

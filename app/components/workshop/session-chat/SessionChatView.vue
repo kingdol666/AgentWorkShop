@@ -21,7 +21,11 @@ import SessionComposer from './SessionComposer.vue'
 import SessionInviteModal from './SessionInviteModal.vue'
 import SessionContextDrawer from './SessionContextDrawer.vue'
 import SessionHitlDialog from './SessionHitlDialog.vue'
+import SessionAgentAddModal from './SessionAgentAddModal.vue'
+import SessionMemberDrawer from '@/app/components/workshop/SessionMemberDrawer.vue'
+import type { SessionMemberTarget } from '@/app/components/workshop/SessionMemberDrawer.vue'
 import type { AepHitlItem } from '#shared/workshop-protocol'
+import type { AgentInfoDto } from '@/app/composables/workshop/useWorkshopApi'
 
 const props = defineProps<{
   channelId: string
@@ -47,6 +51,11 @@ const composerRef = ref<InstanceType<typeof SessionComposer> | null>(null)
 const hitlDialogRef = ref<InstanceType<typeof SessionHitlDialog> | null>(null)
 const inviteOpen = ref(false)
 const inviteLoading = ref(false)
+const agentAddOpen = ref(false)
+const agentAddLoading = ref(false)
+const baseAgents = ref<AgentInfoDto[]>([])
+const memberDrawerOpen = ref(false)
+const memberTarget = ref<SessionMemberTarget | null>(null)
 const contextOpen = ref(false)
 
 const liveOpen = computed(() => wsConn.state === 'open')
@@ -61,10 +70,23 @@ const inviteCandidates = computed(() => {
       role: m.role === 'owner' ? 'owner' as const : 'member' as const,
     }))
 })
+/** 有被中断回合的目标 agent（优先显示「继续」） */
+const interruptedTarget = computed(() => Object.keys(sc.interruptedTurns.value)[0] ?? '')
+/** 当前正在执行的 agent（停止按钮目标） */
+const busyTarget = computed(() => Object.keys(sc.busyAgents.value)[0] ?? sc.liveAgents.value[0]?.agentId ?? '')
+const agentCandidates = computed(() => {
+  const inSession = new Set(Object.keys(sc.session.value?.memberMap ?? {}))
+  return baseAgents.value
+    .filter(a => a.enabled !== 0 && !a.sessionId && !inSession.has(a.id))
+    .map(a => ({ id: a.id, name: a.name, harness: a.harness, role: a.role }))
+})
 
 onMounted(async () => {
   await sc.loadAll()
   await chat.loadMembers(props.channelId).catch(() => {})
+  await api.listChannelAgents(props.channelId).then((res) => {
+    baseAgents.value = res.data ?? []
+  }).catch(() => {})
   // HITL 应答资格以服务端能力视图为准：会话页也要先把 permissions 拉齐，
   // 否则弹窗会停在“读取审批权限…”。
   await chat.loadPermissions(props.channelId).catch(() => {})
@@ -72,7 +94,7 @@ onMounted(async () => {
   if (sc.canPost.value) composerRef.value?.focus()
 })
 
-async function onSend(payload: { kind: 'message' | 'task', text: string }): Promise<void> {
+async function onSend(payload: { kind: 'message' | 'task', text: string, targetAgentId?: string }): Promise<void> {
   try {
     if (payload.kind === 'task') {
       const [first, ...rest] = payload.text.split('\n')
@@ -85,16 +107,39 @@ async function onSend(payload: { kind: 'message' | 'task', text: string }): Prom
         title,
         description: rest.join('\n').trim() || undefined,
         parts: [{ text: payload.text }],
+        assigneeId: payload.targetAgentId,
       })
       toast.success('任务已下发到当前会话')
     }
     else {
-      const result = await sc.sendMessage(payload.text)
+      const result = await sc.sendMessage(payload.text, payload.targetAgentId)
       toast.success(result.human ? '已发送到会话' : '已发送给 Agent')
     }
     composerRef.value?.clear()
     await nextTick()
     threadRef.value?.toBottom(true)
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+}
+
+async function onInterrupt(): Promise<void> {
+  try {
+    const ok = await sc.interruptTurn(busyTarget.value || undefined)
+    if (ok) toast.success('已中断当前回合，部分输出已保留')
+    else toast.info('当前没有可中断的回合')
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+}
+
+async function onResumeTurn(): Promise<void> {
+  try {
+    const ok = await sc.resumeInterrupted(interruptedTarget.value || undefined)
+    if (ok) toast.success('已从上次中断处继续执行')
+    else toast.info('没有需要继续的回合')
   }
   catch (err) {
     toast.error(chatErrorMessage(err))
@@ -128,6 +173,76 @@ async function onInvite(userIds: string[]): Promise<void> {
   finally {
     inviteLoading.value = false
   }
+}
+
+async function onAddAgent(baseAgentId: string): Promise<void> {
+  agentAddLoading.value = true
+  try {
+    const res = await api.addSessionAgent(props.channelId, props.sessionId, { baseAgentId })
+    agentAddOpen.value = false
+    toast.success(`已追加 ${res.data?.member.name ?? 'Agent'}（独立 runtime）`)
+    await sc.loadAll()
+    emit('sessionsChanged')
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+  finally {
+    agentAddLoading.value = false
+  }
+}
+
+async function onPauseTask(payload: { taskId: string, note?: string }): Promise<void> {
+  try {
+    await api.pauseSessionTask(props.channelId, props.sessionId, payload.taskId, payload.note ? { note: payload.note } : {})
+    toast.success('任务已暂停，可随时继续')
+    await sc.loadTasks()
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+}
+
+async function onResumeTask(payload: { taskId: string }): Promise<void> {
+  try {
+    await api.resumeSessionTask(props.channelId, props.sessionId, payload.taskId)
+    toast.success('已恢复任务执行')
+    await sc.loadTasks()
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+}
+
+async function onResolveTask(payload: { taskId: string, action: 'complete' | 'terminate', note: string }): Promise<void> {
+  try {
+    await api.resolveSessionTask(props.channelId, props.sessionId, payload.taskId, {
+      action: payload.action,
+      note: payload.note,
+    })
+    toast.success(payload.action === 'complete' ? '已标记完成' : '已终止任务')
+    await sc.loadTasks()
+    emit('sessionsChanged')
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+}
+
+function openAgentMember(agentId: string): void {
+  const agent = sc.members.value?.agents.find(item => item.agentId === agentId)
+  if (!agent) return
+  memberTarget.value = {
+    agentId: agent.agentId,
+    name: agent.name,
+    role: agent.role,
+    enabled: agent.enabled,
+  }
+  memberDrawerOpen.value = true
+}
+
+async function onMemberChanged(): Promise<void> {
+  await sc.loadMembers()
 }
 
 async function onToggleVisibility(): Promise<void> {
@@ -211,6 +326,8 @@ function retry(): void {
       :can-leave="sc.members.value?.isMember === true && sc.members.value?.role !== 'owner' && sc.members.value?.role !== 'admin'"
       :live-open="liveOpen"
       @invite="inviteOpen = true"
+      @add-agent="agentAddOpen = true"
+      @open-agent="openAgentMember"
       @toggle-visibility="onToggleVisibility"
       @rename="onRename"
       @close="onClose"
@@ -219,13 +336,54 @@ function retry(): void {
       @open-context="contextOpen = true"
     />
 
+    <div
+      v-if="wsConn.state !== 'open'"
+      class="scv-offline"
+      role="status"
+    >
+      <span class="i-tabler-plug-off" />
+      <span>实时连接{{ wsConn.state === 'connecting' ? '恢复中' : '已中断' }}；任务仍在服务端执行，重连后按会话补齐消息与任务状态。</span>
+    </div>
+
     <SessionTaskPanel
       :tasks="sc.tasks.value"
       :agents="sc.members.value?.agents ?? []"
       :loading="sc.loading.value"
       @open-task="emit('openTask', $event)"
       @refresh="sc.loadTasks()"
+      @resolve="onResolveTask"
+      @pause="onPauseTask"
+      @resume="onResumeTask"
     />
+
+    <div
+      v-if="busyTarget || interruptedTarget"
+      class="scv-turn-actions"
+    >
+      <button
+        v-if="busyTarget"
+        type="button"
+        class="scv-turn-btn is-stop"
+        :disabled="sc.interrupting.value"
+        @click="onInterrupt"
+      >
+        <span class="i-tabler-player-stop-filled" />
+        停止
+      </button>
+      <button
+        v-else
+        type="button"
+        class="scv-turn-btn"
+        @click="onResumeTurn"
+      >
+        <span class="i-tabler-refresh" />
+        继续
+      </button>
+      <span
+        v-if="!busyTarget && interruptedTarget"
+        class="scv-turn-hint"
+      >上次回合已中断，部分输出已保留</span>
+    </div>
 
     <div
       v-if="sc.error.value"
@@ -294,6 +452,22 @@ function retry(): void {
       @invite="onInvite"
     />
 
+    <SessionAgentAddModal
+      v-model:open="agentAddOpen"
+      :candidates="agentCandidates"
+      :loading="agentAddLoading"
+      @add="onAddAgent"
+    />
+
+    <SessionMemberDrawer
+      v-model:open="memberDrawerOpen"
+      :channel-id="channelId"
+      :session-id="sessionId"
+      :member="memberTarget"
+      @changed="onMemberChanged"
+      @open-agent="emit('openAgent', $event)"
+    />
+
     <SessionContextDrawer
       v-model:open="contextOpen"
       :brief="sc.brief.value"
@@ -322,9 +496,40 @@ function retry(): void {
   border-radius: 12px;
 }
 .scv-error-icon { color: var(--tone-danger-dot); font-size: 18px; }
-.scv-error-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.scv-offline {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 6px max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2));
+  font-size: 11px;
+  color: var(--tone-warning-dot);
+  background: color-mix(in srgb, var(--tone-warning-dot) 8%, var(--chat-canvas));
+  border-bottom: 1px solid color-mix(in srgb, var(--tone-warning-dot) 25%, var(--chat-line));
+}.scv-error-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .scv-error-main strong { font-size: 12.5px; color: var(--chat-ink); }
 .scv-error-main span { overflow: hidden; font-size: 11.5px; color: var(--chat-ink-soft); text-overflow: ellipsis; white-space: nowrap; }
+.scv-turn-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2));
+}
+.scv-turn-btn {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 12px;
+  font-size: 11.5px;
+  color: var(--chat-ink);
+  cursor: pointer;
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-line);
+  border-radius: 999px;
+}
+.scv-turn-btn:hover { border-color: var(--ws-accent); color: var(--ws-accent); }
+.scv-turn-btn.is-stop { color: var(--tone-danger-dot); border-color: color-mix(in srgb, var(--tone-danger-dot) 40%, var(--chat-line)); }
+.scv-turn-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.scv-turn-hint { font-size: 11px; color: var(--chat-ink-soft); }
 .scv-retry {
   flex: 0 0 auto;
   padding: 4px 11px;

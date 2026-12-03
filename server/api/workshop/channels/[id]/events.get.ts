@@ -18,6 +18,8 @@ const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(200),
   beforeSeq: z.coerce.number().int().min(0).optional(),
   agentId: z.string().min(1).optional(),
+  /** 平台会话隔离：非 owner/admin 必须携带，且通过 requireSessionRead */
+  sessionId: z.string().min(1).optional(),
   excludeTypes: z.string().min(1).optional(),
 })
 
@@ -25,23 +27,32 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const user = resolveUser(event)
   const manager = getWorkshopManager()
-  manager.getChannelForUser(channelId, user.id)
   const q = await zValidator(querySchema)(getQuery(event))
+  // 有 session 时按会话读权限；无 session 的频道级历史仍保持 owner/admin 口径，
+  // 避免普通成员借“不带 sessionId”读取其他会话事件。
+  if (q.sessionId) manager.requireSessionRead(channelId, q.sessionId, user)
+  else manager.getChannelForUser(channelId, user.id)
   const repo: ChannelEventRepo = (manager as unknown as { deps: { repos: { channelEvents: ChannelEventRepo } } }).deps.repos.channelEvents
   const opts = {
     agentId: q.agentId,
+    sessionId: q.sessionId,
     excludeTypes: q.excludeTypes?.split(',').map(s => s.trim()).filter(Boolean),
   }
   const before = q.beforeSeq
   const limit = q.limit ?? 200
-  const items = before !== undefined && before > 0
-    ? repo.listBefore(channelId, before, limit, opts)
-    : repo.listRecent(channelId, limit, opts)
+  // limit+1 lookahead：session 过滤后稀疏页也能正确判断“还有更早”。
+  const fetched = before !== undefined && before > 0
+    ? repo.listBefore(channelId, before, limit + 1, opts)
+    : repo.listRecent(channelId, limit + 1, opts)
+  const hasMore = fetched.length > limit
+  const items = hasMore ? fetched.slice(1) : fetched
   return {
     channelId,
+    sessionId: q.sessionId,
+    hasMore,
     total: repo.count(channelId, opts),
     maxSeq: repo.maxSeq(channelId),
-    items: items.map((e: { seq: number, type: string, at: string, agentId: string | null, taskId: string | null, payload: unknown }) => ({
+    items: items.map((e: { seq: number, type: string, at: string, agentId: string | null, taskId: string | null, sessionId?: string | null, payload: unknown }) => ({
       v: 1,
       type: e.type,
       seq: e.seq,
@@ -49,6 +60,7 @@ export default defineApiHandler(async (event) => {
       channelId,
       ...(e.agentId ? { agentId: e.agentId } : {}),
       ...(e.taskId ? { taskId: e.taskId } : {}),
+      ...(e.sessionId ? { sessionId: e.sessionId, scope: 'session' as const } : { scope: 'channel' as const }),
       payload: e.payload,
     })),
   }

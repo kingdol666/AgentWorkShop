@@ -63,6 +63,8 @@ export type CommonTownScene = TownScene | TownScene3D
 
 const props = defineProps<{
   channelId: string
+  /** 平台会话作用域（工作台小镇只显示选中 session 的 clone；/town 总览可空） */
+  sessionId?: string | null
   /** 独立页 /town:是否汇聚全部挂载频道到同一小镇(默认 false=仅当前频道) */
   allChannels?: boolean
 }>()

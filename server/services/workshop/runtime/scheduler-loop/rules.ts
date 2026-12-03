@@ -80,6 +80,8 @@ export abstract class SchedulerLoopRules extends SchedulerLoopSnapshot {
     for (const task of tasks) {
       if (this.legacyBlocked(task.id)) continue
       if (task.state !== 'WORKING') continue
+      // 暂停是 paused_at 叠加层：暂停任务不得被停滞规则催办或自动收口（plan §7.2）。
+      if (task.pausedAt) continue
       // 工具调用即活性:最近 stallMs 内有工具invoke的任务视为健康推进,刷新基线并跳过看门狗。
       // 真实 LLM worker 的长工具链(真实 PLC 写+等待回读)不更新 progress 数字,且回合间隙
       // runtime 会短暂 idle——仅凭 progress 停滞会把健康任务误回收(实测 live-line 闭环任务

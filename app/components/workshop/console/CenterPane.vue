@@ -13,6 +13,8 @@ defineProps<{
   wsId: string
   /** 聚焦 channel;undefined = 无挂载频道(空态) */
   channelId?: string
+  /** 全工作台选中的平台 session（时间线/泳道/任务板/同屏/小镇共用） */
+  sessionId?: string | null
   view: CenterView
   /** 窄屏档(≤1023):检查器不占右侧栏,作为中部独立一区出现 */
   narrow: boolean
@@ -36,6 +38,7 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
       <workshop-transcript-timeline
         v-if="view === 'timeline'"
         :channel-id="channelId"
+        :session-id="sessionId"
       />
       <!-- 对话页统一入口：群聊 ↔ 会话在同一页切换（多会话不再单开页面） -->
       <workshop-chat-session-host
@@ -48,25 +51,31 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
       <workshop-agent-lanes-view
         v-else-if="view === 'lanes'"
         :channel-id="channelId"
+        :session-id="sessionId"
       />
       <workshop-task-board-view
         v-else-if="view === 'board'"
         :channel-id="channelId"
+        :session-id="sessionId"
         @open-task="emit('openTask', { channelId, taskId: $event })"
       />
       <workshop-multi-channel-view
         v-else-if="view === 'split'"
         :ws-id="wsId"
+        :session-id="sessionId"
+        :active-channel-id="channelId"
         @open-task="emit('openTask', $event)"
       />
       <workshop-town-view
         v-else-if="view === 'town'"
         :channel-id="channelId"
+        :session-id="sessionId"
       />
       <!-- 窄屏第 4 区:检查器并入切换条(桌面仍是右侧常驻栏) -->
       <workshop-inspector-panel
         v-else-if="view === 'inspector' && narrow"
         :channel-id="channelId"
+        :session-id="sessionId"
         @open-agent="emit('openAgent', $event)"
         @open-task="emit('openTask', { channelId, taskId: $event })"
       />

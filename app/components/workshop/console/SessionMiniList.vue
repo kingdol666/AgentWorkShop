@@ -8,6 +8,7 @@
  */
 import { message } from 'ant-design-vue'
 import { useWorkshopApi, type ChannelSessionSummaryDto, type SessionInviteDto } from '@/app/composables/workshop/useWorkshopApi'
+import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 
 const props = defineProps<{
   channelId?: string
@@ -20,39 +21,59 @@ const emit = defineEmits<{
 }>()
 
 const api = useWorkshopApi()
+const wsStore = useWorkspacesStore()
 const { t } = useI18n()
 const sessions = ref<ChannelSessionSummaryDto[]>([])
 const invites = ref<SessionInviteDto[]>([])
 const loading = ref(false)
+const loadingMore = ref(false)
+const total = ref(0)
+const activeTotal = ref(0)
+const nextCursor = ref<string | null>(null)
+const hasMore = ref(false)
 const listRevision = useState<number>('aw-session-list-revision', () => 0)
 let loadSeq = 0
 
-const mine = computed(() => sessions.value.filter(s => s.isMember || s.myRole === 'admin' || s.myRole === 'owner'))
-const publicOnes = computed(() => sessions.value.filter(s => !s.isMember && s.visibility === 'channel'))
-
+/** 扁平会话列表：不再拆“我的/公开”两段；每行 badge 表达可见性与状态。 */
 const load = async (): Promise<void> => {
   const seq = ++loadSeq
   const id = props.channelId
+  // 邀请是跨频道的全局收件箱：没有选中频道时也要能看见/接受。
+  const invitePromise = api.listSessionInvites().catch(() => ({ data: { invites: [] } }))
   if (!id) {
     sessions.value = []
-    invites.value = []
+    total.value = 0
+    activeTotal.value = 0
+    nextCursor.value = null
+    hasMore.value = false
     loading.value = false
+    invites.value = (await invitePromise).data?.invites ?? []
     return
   }
   loading.value = true
   try {
     const [sessionRes, inviteRes] = await Promise.all([
-      api.listChannelSessions(id),
-      api.listSessionInvites().catch(() => ({ data: { invites: [] } })),
+      api.listChannelSessionsPaged(id, { limit: 30, status: 'all' }),
+      invitePromise,
     ])
     if (seq !== loadSeq || id !== props.channelId) return
-    sessions.value = sessionRes.data ?? []
-    invites.value = (inviteRes.data?.invites ?? []).filter(invite => invite.channelId === id)
+    const page = sessionRes.data
+    sessions.value = page?.items ?? []
+    total.value = page?.total ?? sessions.value.length
+    activeTotal.value = page?.active ?? 0
+    nextCursor.value = page?.nextCursor ?? null
+    hasMore.value = page?.hasMore ?? false
+    // 全局邀请不再按当前频道过滤；行内展示 channelName。
+    invites.value = inviteRes.data?.invites ?? []
   }
   catch {
     if (seq === loadSeq && id === props.channelId) {
       sessions.value = []
       invites.value = []
+      total.value = 0
+      activeTotal.value = 0
+      nextCursor.value = null
+      hasMore.value = false
     }
   }
   finally {
@@ -60,13 +81,46 @@ const load = async (): Promise<void> => {
   }
 }
 
+const loadMore = async (): Promise<void> => {
+  const id = props.channelId
+  if (!id || !nextCursor.value || loadingMore.value) return
+  loadingMore.value = true
+  const seq = loadSeq
+  try {
+    const res = await api.listChannelSessionsPaged(id, { limit: 30, status: 'all', cursor: nextCursor.value })
+    if (seq !== loadSeq || id !== props.channelId) return
+    const page = res.data
+    if (!page) return
+    const seen = new Set(sessions.value.map(s => s.id))
+    sessions.value = [...sessions.value, ...page.items.filter(s => !seen.has(s.id))]
+    nextCursor.value = page.nextCursor
+    hasMore.value = page.hasMore
+    total.value = page.total
+    activeTotal.value = page.active
+  }
+  finally {
+    loadingMore.value = false
+  }
+}
+
+const refreshStats = async (): Promise<void> => {
+  const id = props.channelId
+  if (!id) return
+  try {
+    const res = await api.getChannelSessionStats(id)
+    total.value = res.data?.total ?? total.value
+    activeTotal.value = res.data?.active ?? activeTotal.value
+  }
+  catch { /* 统计失败不影响已渲染列表 */ }
+}
+
 watch([() => props.channelId, listRevision], load, { immediate: true })
-// 其他成员新建/公开的会话没有本端 revision 事件：15s 轻轮询保持可见。
+// 会话明细只在频道切换/revision 时拉；轮询只取 stats，避免 15s 全量清单。
 let pollTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   pollTimer = setInterval(() => {
-    void load()
-  }, 15_000)
+    void refreshStats()
+  }, 30_000)
 })
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer)
@@ -80,13 +134,19 @@ function onPick(s: ChannelSessionSummaryDto): void {
 
 async function accept(invite: SessionInviteDto): Promise<void> {
   try {
-    await api.acceptSessionInvite(invite.sessionId)
+    const res = await api.acceptSessionInvite(invite.sessionId)
+    const channelId = res.data?.channelId ?? invite.channelId
+    // 外部受邀者接受后频道已自动挂载；必须 reload workspace，否则侧栏仍看不到。
+    await wsStore.load()
+    const ws = wsStore.workspaces.find(w => w.channelIds.includes(channelId))
+    if (ws) wsStore.setActiveChannel(ws.id, channelId)
     message.success(t('chatSessions.inviteAccepted'))
     listRevision.value += 1
     emit('open', invite.sessionId)
   }
   catch (err) {
-    message.error(err instanceof Error ? err.message : t('chatSessions.inviteFailed'))
+    const e = err as { data?: { message?: string }, message?: string }
+    message.error(e.data?.message ?? e.message ?? t('chatSessions.inviteFailed'))
   }
 }
 
@@ -145,7 +205,7 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
       >
         <div class="mini-invite-main">
           <span class="mini-invite-title">{{ invite.sessionTitle }}</span>
-          <span class="mini-invite-sub">{{ invite.invitedByName }} 邀请你加入</span>
+          <span class="mini-invite-sub">{{ invite.channelName }} · {{ invite.invitedByName }} 邀请你加入</span>
         </div>
         <div class="mini-invite-actions">
           <button
@@ -166,18 +226,18 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
       </div>
     </template>
 
-    <template v-if="mine.length">
+    <template v-if="sessions.length">
       <div class="mini-label">
         <span class="i-tabler-messages" />
-        {{ t('chatSessions.mine') }}
-        <span class="mini-label-count">{{ mine.length }}</span>
+        {{ t('chatSessions.title') }}
+        <span class="mini-label-count">{{ total || sessions.length }}{{ activeTotal ? ` · ${activeTotal} 进行中` : '' }}</span>
       </div>
       <button
-        v-for="s in mine"
+        v-for="s in sessions"
         :key="s.id"
         type="button"
         class="mini-row"
-        :class="{ closed: s.status === 'closed', active: activeSessionId === s.id }"
+        :class="{ 'closed': s.status === 'closed', 'active': activeSessionId === s.id, 'is-public': !s.isMember && s.visibility === 'channel' }"
         :title="s.title"
         :data-testid="`session-mini-${s.id}`"
         @click="onPick(s)"
@@ -189,35 +249,22 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
         <span class="mini-name">{{ s.title }}</span>
         <span class="mini-meta">{{ sessionMeta(s) }}</span>
       </button>
-    </template>
-
-    <template v-if="publicOnes.length">
-      <div class="mini-label">
-        <span class="i-tabler-world" />
-        {{ t('chatSessions.publicSessions') }}
-        <span class="mini-label-count">{{ publicOnes.length }}</span>
-      </div>
       <button
-        v-for="s in publicOnes"
-        :key="s.id"
+        v-if="hasMore"
         type="button"
-        class="mini-row is-public"
-        :class="{ closed: s.status === 'closed', active: activeSessionId === s.id }"
-        :title="s.title"
-        :data-testid="`session-mini-${s.id}`"
-        @click="onPick(s)"
+        class="mini-more"
+        :disabled="loadingMore"
+        @click="loadMore"
       >
-        <span class="i-tabler-world mini-public-icon" />
-        <span class="mini-name">{{ s.title }}</span>
-        <span class="mini-meta">{{ sessionMeta(s) }}</span>
+        {{ loadingMore ? t('common.stateLoading') : '加载更多' }}
       </button>
     </template>
 
     <div
-      v-if="!loading && !mine.length && !publicOnes.length && !invites.length"
+      v-if="!loading && !sessions.length && !invites.length"
       class="mini-empty"
     >
-      {{ t('chatSessions.empty') }}
+      {{ channelId ? t('chatSessions.empty') : '选择频道后查看该频道的会话；邀请会显示在这里' }}
     </div>
   </div>
 </template>
@@ -328,4 +375,14 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
 }
 .mini-ia.is-primary { color: var(--chat-canvas); background: var(--ws-accent); border-color: var(--ws-accent); }
 .mini-empty { padding: 8px 10px; font-size: 10.5px; color: var(--chat-ink-faint); }
+.mini-more {
+  padding: 5px 10px;
+  font-size: 10.5px;
+  color: var(--ws-accent);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+.mini-more:disabled { opacity: 0.5; cursor: default; }
 </style>

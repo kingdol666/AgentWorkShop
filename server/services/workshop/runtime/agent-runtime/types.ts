@@ -13,7 +13,7 @@ export interface RuntimeSessionContext {
   turnCount: number
 }
 
-export interface TaskEventTask {
+export interface TaskEventTask extends Pick<WorkspaceTask, 'pausedAt' | 'pauseReason' | 'resumeCount'> {
   id: string
   title?: string
   parentId?: string
@@ -56,6 +56,8 @@ export interface ChannelBus {
     supervision?: SupervisionAttemptView
     /** Harness 连续性租约(§2.4/§8) */
     continuity?: HarnessContinuityView
+    /** 平台会话归属（session clone 非空） */
+    sessionId?: string | null
   }): void
   onAgentStatus(fn: (e: {
     agentId: string
@@ -68,6 +70,7 @@ export interface ChannelBus {
     context?: AgentContextStats | null
     supervision?: SupervisionAttemptView
     continuity?: HarnessContinuityView
+    sessionId?: string | null
   }) => void): () => void
   /** channel 内消息投递通知(route 汇流点触发;AEP a2a.message 事件源) */
   notifyMessage(message: A2AMessage): void
@@ -83,8 +86,8 @@ export interface ChannelBus {
   notifyChat?(e: { type: string, payload: unknown }): void
   onChatEvent?(fn: (e: { type: string, payload: unknown }) => void): () => void
   /** 记忆写入通知(策展/主动沉淀;AEP memory.saved 事件源) */
-  notifyMemory(e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string }): void
-  onMemoryEvent(fn: (e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string }) => void): () => void
+  notifyMemory(e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string, sessionId?: string | null }): void
+  onMemoryEvent(fn: (e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string, sessionId?: string | null }) => void): () => void
   wakeScheduler(): void
 }
 
@@ -101,6 +104,8 @@ export interface MemberChangeEvent {
   /** 操作发起方:'lead:<agentId>' 或 'user' */
   by: string
   reason?: string
+  /** 平台会话归属（session clone 变更非空） */
+  sessionId?: string | null
 }
 
 /** Parts → 纯文本(text 片段拼接;记忆召回查询与回复收集共用) */
@@ -170,12 +175,16 @@ export interface TaskEngine {
   updateTask(taskId: string, patch: { title?: string, description?: string }, by: string): WorkspaceTask
   cancel(taskId: string, by: string, reason?: string): WorkspaceTask
   cancelTree(taskId: string, by: string, reason?: string): WorkspaceTask[]
-  timeoutTree(taskId: string, by: string): WorkspaceTask[]
+  pauseTaskTree(taskId: string, by: string, reason?: string): WorkspaceTask[]
+  resumeTask(taskId: string, by: string): WorkspaceTask
+  timeoutTree(taskId: string, by: string, reason?: string): WorkspaceTask[]
   /** 刷新根任务执行预算（入场/审批宽限/按进度续期；只更新 deadline，不改状态） */
   refreshDeadline?(taskId: string, deadlineAt: string): WorkspaceTask
   onChildCompleted(child: WorkspaceTask): void
   /** 断线重连重投:非终态任务无 pending assign 时向 assignee 重发(restore 用) */
   redeliverAssign(taskId: string): WorkspaceTask
+  /** 周期对账自动恢复：换 generation/lease 后重投（不计人工 resume_count） */
+  autoReissueAssign(taskId: string, by: string, reason?: string): WorkspaceTask
   /** 单 agent 任务队列视图(待执行 FIFO / 执行中 / 已完成) */
   queueViewOf(channelId: string, agentId: string): AgentTaskQueueView
   /** 批量队列视图(一次查询聚合全 channel;调度快照热路径) */

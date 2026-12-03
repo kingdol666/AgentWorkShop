@@ -49,6 +49,11 @@ export function rowToTask(row: TaskRow): WorkspaceTask {
     sourceChatDeliveryId: row.sourceChatDeliveryId || undefined,
     closeReason: row.closeReason || undefined,
     deadlineAt: row.deadlineAt || undefined,
+    pausedAt: row.pausedAt || undefined,
+    pauseReason: row.pauseReason || undefined,
+    resumeCount: row.resumeCount ?? 0,
+    hardDeadlineAt: row.hardDeadlineAt || undefined,
+    clientTaskId: row.clientTaskId || undefined,
     source: row.source,
     projectId: row.projectId || undefined,
     projectWorkItemId: row.projectWorkItemId || undefined,
@@ -87,6 +92,11 @@ export function rowToTaskLite(row: TaskMetaRow): WorkspaceTask {
     sourceChatDeliveryId: row.sourceChatDeliveryId || undefined,
     closeReason: row.closeReason || undefined,
     deadlineAt: row.deadlineAt || undefined,
+    pausedAt: row.pausedAt || undefined,
+    pauseReason: row.pauseReason || undefined,
+    resumeCount: row.resumeCount ?? 0,
+    hardDeadlineAt: row.hardDeadlineAt || undefined,
+    clientTaskId: row.clientTaskId || undefined,
     source: row.source,
     projectId: row.projectId || undefined,
     projectWorkItemId: row.projectWorkItemId || undefined,
@@ -106,3 +116,6 @@ export function rowToTaskLite(row: TaskMetaRow): WorkspaceTask {
 
 /** 任务执行历史上限(applyEvent 整列重写模型下的写放大有界化) */
 export const TASK_HISTORY_CAP = 200
+
+/** 人工 resume 上限(超过则只允许完成/终止/新建，防无限恢复) */
+export const MAX_TASK_RESUME = 3

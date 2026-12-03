@@ -106,18 +106,18 @@ test('session message is delivered to the mentioned clone and listed with sessio
   assert.equal(toWorker.toAgentId, workerClone, '@worker 必须投给 worker 的 clone')
   assert.equal(toWorker.toAgentName, workerName)
 
-  const humanOnly = await f.manager.sendSessionMessage({
+  const noMention = await f.manager.sendSessionMessage({
     channelId: f.channel.id,
     sessionId: session.sessionId,
     actor: { id: 'user-1', role: 'user' },
-    text: '没有点名，这是人类闲聊',
+    text: '没有点名，默认找 Leader',
     clientMessageId: 'mention-none-1',
   })
-  assert.equal(humanOnly.toAgentId, undefined, '未点名 → 人类闲聊，不触发 Agent')
+  assert.equal(noMention.toAgentId, leadClone, '未点名 → 默认投会话 Leader clone')
   const humanRow = f.repos.messages.listBySession(f.channel.id, session.sessionId, [leadClone, workerClone], 50)
-    .find(row => row.id === humanOnly.messageId)
+    .find(row => row.id === noMention.messageId)
   assert.ok(humanRow)
-  assert.equal(humanRow!.toAgentId, null)
+  assert.equal(humanRow!.toAgentId, leadClone)
   assert.equal(humanRow!.role, 'ROLE_USER')
 
   // 显式目标：基础 lead 映射到会话 lead clone（消息模式首条同链路）

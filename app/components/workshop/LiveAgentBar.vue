@@ -14,7 +14,13 @@ import { agentHueColor } from '@/app/composables/workshop/useEventBlocks'
 
 const { t } = useI18n()
 
-const props = defineProps<{ wsId: string }>()
+const props = defineProps<{
+  wsId: string
+  /** 当前频道（session 视图下只汇聚该频道的 clone） */
+  channelId?: string
+  /** 当前选中的平台 session；有值时只显示该 session 的成员 */
+  sessionId?: string | null
+}>()
 const emit = defineEmits<{ (e: 'openAgent', target: { channelId: string, agentId: string }): void }>()
 
 const wsStore = useWorkspacesStore()
@@ -27,11 +33,15 @@ interface LiveAgent extends AgentView {
 
 const workspace = computed(() => wsStore.workspaces.find(w => w.id === props.wsId))
 
-/** live = busy 态成员(排队计数>0 也算轻度活跃,排后) */
+/** live = busy 态成员(排队计数>0 也算轻度活跃,排后)；选中 session 时只聚合本会话 clone */
 const live = computed<LiveAgent[]>(() => {
   const out: LiveAgent[] = []
-  for (const cid of workspace.value?.channelIds ?? []) {
+  const channels = props.sessionId && props.channelId
+    ? [props.channelId]
+    : workspace.value?.channelIds ?? []
+  for (const cid of channels) {
     for (const a of entities.agents[cid] ?? []) {
+      if (props.sessionId && a.sessionId !== props.sessionId) continue
       if (a.state !== 'busy') continue
       out.push({
         ...a,

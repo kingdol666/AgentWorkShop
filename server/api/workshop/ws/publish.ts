@@ -6,7 +6,7 @@ import type { AepEnvelope, RootQueueView } from '../../../../shared/workshop-pro
 import type { AgentChannelManager } from '../../../services/workshop/runtime/manager'
 import type { WorkspaceTask } from '../../../services/workshop/types/task'
 import type { ChannelStream } from './shared'
-import { AEP_VERSION, DB_BUFFER_CAP, RING_BYTES_CAP, RING_CAP } from './shared'
+import { AEP_VERSION, DB_BUFFER_CAP, RING_BYTES_CAP, RING_CAP, peerCanReceiveSession } from './shared'
 import { DB_FLUSH_MS, internalsOf, sendFrame } from './hub'
 import { flushDbBuffer } from './db-buffer'
 import { parseJson } from '../../../services/workshop/db/database'
@@ -17,16 +17,19 @@ export function publish(
   stream: ChannelStream,
   type: string,
   payload: unknown,
-  ids: { agentId?: string, taskId?: string } = {},
+  ids: { agentId?: string, taskId?: string, sessionId?: string | null } = {},
 ): AepEnvelope {
   stream.seq += 1
+  const sessionId = ids.sessionId ?? undefined
+  const restIds = { ...(ids.agentId ? { agentId: ids.agentId } : {}), ...(ids.taskId ? { taskId: ids.taskId } : {}) }
   const e: AepEnvelope = {
     v: AEP_VERSION,
     type,
     seq: stream.seq,
     at: new Date().toISOString(),
     channelId: stream.channelId,
-    ...ids,
+    ...restIds,
+    ...(sessionId ? { sessionId, scope: 'session' as const } : { scope: 'channel' as const }),
     payload: payload as AepEnvelope['payload'],
   }
   // 环形缓冲:条数 + 字节双封顶(帧串行化一次,字节数直接可得)
@@ -53,7 +56,10 @@ export function publish(
     }, DB_FLUSH_MS)
     stream.dbFlushTimer.unref?.()
   }
-  for (const peer of stream.peers) sendFrame(stream, peer, frame)
+  for (const peer of stream.peers) {
+    if (!peerCanReceiveSession(peer, stream.channelId, sessionId)) continue
+    sendFrame(stream, peer, frame)
+  }
   return e
 }
 
@@ -81,6 +87,7 @@ export function buildSnapshot(manager: AgentChannelManager, channelId: string): 
       completed: view.completed.length,
       supervision: rt?.getSupervisionStatus?.(),
       continuity: rt?.getContinuity?.(),
+      sessionId: m.sessionId ?? null,
     }
   })
   const tasks = internal.getTaskEngine().list(channelId)
@@ -97,6 +104,7 @@ export function buildSnapshot(manager: AgentChannelManager, channelId: string): 
     currentTaskProgress: a.currentTaskProgress ?? null,
     queuedCount: a.queued ?? 0,
     completedCount: a.completed ?? 0,
+    sessionId: a.sessionId ?? null,
   }))
   return { channelId, channel, agents, tasks, rootQueue, queue, messages: recentMessages }
 }

@@ -11,6 +11,7 @@ const { openWorkshopDb } = await import('../server/services/workshop/db/database
 const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
 const { createAgentRepo } = await import('../server/services/workshop/db/agent.repo')
 const { createChannelAgentRepo } = await import('../server/services/workshop/db/channel-agent.repo')
+const { createChannelSessionRepo } = await import('../server/services/workshop/db/channel-session.repo')
 const { createTaskRepo } = await import('../server/services/workshop/db/task.repo')
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
 const { createChannelEventRepo } = await import('../server/services/workshop/db/channel-event.repo')
@@ -83,16 +84,16 @@ test('公开会话：频道成员可发现/加入；加入前发言被 409 拒�
     assert.equal(joined.canPost, true)
     assert.equal(joined.role, 'member')
 
-    // 无 @ 的人类消息：落会话、无收件 Agent
+    // 无 @ 的普通消息：默认投给会话 Leader clone（不再是静默人类闲聊）
     const sent = await f.manager.sendSessionMessage({
-      channelId: ch.channelId, sessionId: created.sessionId, actor: member, text: '大家好，这是人类闲聊', fromLabel: '成员甲',
+      channelId: ch.channelId, sessionId: created.sessionId, actor: member, text: '大家好，这是会话消息', fromLabel: '成员甲',
     })
-    assert.equal(sent.toAgentId, undefined)
+    assert.ok(sent.toAgentId, '无 @ 默认投 Leader clone')
     const rows = f.messages.listRecentByChannel(ch.channelId, 20).filter(row => row.sessionId === created.sessionId)
     const human = rows.find(row => row.id === sent.messageId)
     assert.ok(human)
     assert.equal(human!.role, 'ROLE_USER')
-    assert.equal(human!.toAgentId, null)
+    assert.equal(human!.toAgentId, sent.toAgentId)
     assert.equal(JSON.parse(human!.metadataJson)['x-aw-from-label'], '成员甲')
 
     // 可见清单：owner 和 member 都能看到
@@ -165,6 +166,78 @@ test('可见性切换：creator 可公开/收回；成员数随加入/离开变�
     // 创建者不能离开
     assert.throws(() => f.manager.leaveSession(ch.channelId, created.sessionId, owner),
       (err: { code?: string }) => err.code === 'SESSION_OWNER_CANNOT_LEAVE')
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+test('活动手工会话可追加 worker clone，session.memberMap 与 runtime 元数据同步', async () => {
+  const f = fixture()
+  try {
+    const ch = await f.manager.createChannel({ name: '会话扩员频道', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const created = await f.manager.createChannelSession({ channelId: ch.channelId, actor: owner, title: '扩员会话' })
+    const tpl = await f.manager.createAgent({ name: 'ExtraWorker', harness: 'mock', ownerUserId: owner.id })
+    const base = await f.manager.addAgentToChannel({ channelId: ch.channelId, agentId: tpl.id, role: 'worker', actor: owner })
+
+    const added = await f.manager.addSessionAgent(ch.channelId, created.sessionId, { baseAgentId: base.id }, owner)
+    assert.equal(added.member.baseAgentId, base.id)
+    assert.equal(added.member.role, 'worker')
+
+    const session = createChannelSessionRepo(f.db).findById(created.sessionId)!
+    const memberMap = JSON.parse(session.memberMapJson) as Record<string, string>
+    assert.equal(memberMap[base.id], added.member.cloneId)
+
+    const runtime = f.manager.listSessionRuntime(ch.channelId, created.sessionId, owner)
+      .find(item => item.runtimeObjectId === added.member.cloneId)
+    assert.ok(runtime)
+    assert.equal(runtime!.sessionId, created.sessionId)
+    assert.equal(runtime!.baseAgentId, base.id)
+    assert.equal(runtime!.harness, 'mock')
+
+    await assert.rejects(
+      () => f.manager.addSessionAgent(ch.channelId, created.sessionId, { baseAgentId: base.id }, owner),
+      (err: { code?: string }) => err.code === 'SESSION_AGENT_EXISTS',
+    )
+    await assert.rejects(
+      () => f.manager.addSessionAgent(ch.channelId, created.sessionId, { baseAgentId: added.member.cloneId }, owner),
+      (err: { code?: string }) => err.code === 'SESSION_AGENT_INVALID',
+    )
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+test('频道会话分页/计数与 clone 平台 session 元数据', async () => {
+  const f = fixture()
+  try {
+    const ch = await f.manager.createChannel({ name: '分页频道', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const a = await f.manager.createChannelSession({ channelId: ch.channelId, actor: owner, title: 'A' })
+    await f.manager.createChannelSession({ channelId: ch.channelId, actor: owner, title: 'B' })
+    await f.manager.createChannelSession({ channelId: ch.channelId, actor: owner, title: 'C' })
+
+    const page1 = f.manager.listVisibleChannelSessionsPaged(ch.channelId, owner, { limit: 2, status: 'all' })
+    assert.equal(page1.items.length, 2)
+    assert.equal(page1.total, 3)
+    assert.equal(page1.active, 3)
+    assert.equal(page1.hasMore, true)
+    const page2 = f.manager.listVisibleChannelSessionsPaged(ch.channelId, owner, {
+      limit: 2,
+      status: 'all',
+      before: { createdAt: page1.items[1]!.session.createdAt, id: page1.items[1]!.session.id },
+    })
+    assert.equal(page2.items.length, 1)
+    assert.equal(page2.hasMore, false)
+
+    const counts = f.manager.channelSessionCounts(ch.channelId, owner)
+    assert.deepEqual(counts, { total: 3, active: 3, closed: 0 })
+
+    const cloneId = Object.values(JSON.parse(createChannelSessionRepo(f.db).findById(a.sessionId)!.memberMapJson))[0] as string
+    assert.equal(f.manager.sessionIdOfAgent(ch.channelId, cloneId), a.sessionId)
+    assert.equal(f.manager.sessionIdOfAgent(ch.channelId, 'missing'), null)
   }
   finally {
     await f.manager.shutdown()

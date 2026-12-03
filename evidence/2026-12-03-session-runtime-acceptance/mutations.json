@@ -1,0 +1,289 @@
+{
+  "bindingsBefore": {
+    "bindings": [],
+    "filtered": false
+  },
+  "bind1": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "binding": {
+        "id": "nb-9d3f8e4c",
+        "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "nodeId": "dn-7522e4ea",
+        "kind": "daq",
+        "mode": "auto",
+        "createdAt": "2026-12-03T03:47:33.742+08:00"
+      }
+    }
+  },
+  "bind2": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "binding": {
+        "id": "nb-89368409",
+        "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "nodeId": "dn-29ab33ff",
+        "kind": "daq",
+        "mode": "auto",
+        "createdAt": "2026-12-03T03:47:33.746+08:00"
+      }
+    }
+  },
+  "bindingsMid": {
+    "bindings": [
+      {
+        "id": "nb-9d3f8e4c",
+        "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "nodeId": "dn-7522e4ea",
+        "kind": "daq",
+        "mode": "auto",
+        "createdAt": "2026-12-03T03:47:33.742+08:00"
+      },
+      {
+        "id": "nb-89368409",
+        "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "nodeId": "dn-29ab33ff",
+        "kind": "daq",
+        "mode": "auto",
+        "createdAt": "2026-12-03T03:47:33.746+08:00"
+      }
+    ],
+    "filtered": false
+  },
+  "deletedFirst": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "ok": true
+    }
+  },
+  "bindingsAfter": {
+    "bindings": [
+      {
+        "id": "nb-89368409",
+        "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "nodeId": "dn-29ab33ff",
+        "kind": "daq",
+        "mode": "auto",
+        "createdAt": "2026-12-03T03:47:33.746+08:00"
+      }
+    ],
+    "filtered": false
+  },
+  "prefabCreated": {
+    "id": "prefab-5079d7b6",
+    "name": "会话换绑验收 Prefab",
+    "headRevision": 0,
+    "updatedAt": "2026-12-03T03:47:33.785+08:00"
+  },
+  "prefabPublished": {
+    "prefabId": "prefab-5079d7b6",
+    "revision": 1,
+    "contentHash": "51a4ef9c704170a253717bedc957a3033431676b42a2132ca5026beff3ae560e",
+    "createdAt": "2026-12-03T03:47:33.800+08:00",
+    "createdBy": "74fccd22-3fd6-4549-9065-39ca1fce5f86"
+  },
+  "runtimeBefore": {
+    "runtime": {
+      "runtimeObjectId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+      "sessionId": "cs-907890b0",
+      "baseAgentId": "87d3e2fd-23f0-40e9-9965-8b60f27a5b69",
+      "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+      "name": "机制验证员(mock)·session·6",
+      "role": "worker",
+      "harness": "mock",
+      "baseHarness": "mock",
+      "enabled": 1,
+      "revision": 0,
+      "customized": false,
+      "effective": {
+        "prefab": null
+      },
+      "overrides": {},
+      "profileSupport": {
+        "provider": false,
+        "model": false,
+        "effort": false
+      },
+      "channelMode": "production_line_integrated",
+      "warnings": [
+        {
+          "code": "HARNESS_TOOL_SURFACE_WEAK",
+          "message": "harness mock 不是自动桥接工具面；集成产线会话可能拿不到平台/工业工具（需人工确认接入）。"
+        }
+      ],
+      "updatedAt": null,
+      "updatedBy": null,
+      "manageable": true,
+      "active": true,
+      "editableFields": [
+        "harness",
+        "provider",
+        "model",
+        "effort",
+        "runtimePrompt",
+        "prefab"
+      ]
+    }
+  },
+  "runtimePatched": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "runtime": {
+        "runtimeObjectId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "sessionId": "cs-907890b0",
+        "baseAgentId": "87d3e2fd-23f0-40e9-9965-8b60f27a5b69",
+        "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+        "name": "机制验证员(mock)·session·6",
+        "role": "worker",
+        "harness": "mock",
+        "baseHarness": "mock",
+        "enabled": 1,
+        "revision": 1,
+        "customized": true,
+        "effective": {
+          "prefab": {
+            "prefabId": "prefab-5079d7b6",
+            "revision": 1,
+            "slotValues": {},
+            "bindingVersion": "fbdbcd45f29b68166bdfb2cc30b4838191812bf3b8c55eeeddbc90645837cd62",
+            "contentHash": "51a4ef9c704170a253717bedc957a3033431676b42a2132ca5026beff3ae560e",
+            "name": "会话换绑验收 Prefab"
+          }
+        },
+        "overrides": {
+          "prefabBinding": {
+            "prefabId": "prefab-5079d7b6",
+            "revision": 1
+          }
+        },
+        "profileSupport": {
+          "provider": false,
+          "model": false,
+          "effort": false
+        },
+        "channelMode": "production_line_integrated",
+        "warnings": [
+          {
+            "code": "HARNESS_TOOL_SURFACE_WEAK",
+            "message": "harness mock 不是自动桥接工具面；集成产线会话可能拿不到平台/工业工具（需人工确认接入）。"
+          }
+        ],
+        "updatedAt": "2026-12-03T03:47:33.838+08:00",
+        "updatedBy": "74fccd22-3fd6-4549-9065-39ca1fce5f86",
+        "manageable": true,
+        "active": true,
+        "editableFields": [
+          "harness",
+          "provider",
+          "model",
+          "effort",
+          "runtimePrompt",
+          "prefab"
+        ]
+      },
+      "effectiveAt": "next_turn"
+    }
+  },
+  "runtimeAfter": {
+    "runtime": {
+      "runtimeObjectId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+      "sessionId": "cs-907890b0",
+      "baseAgentId": "87d3e2fd-23f0-40e9-9965-8b60f27a5b69",
+      "agentId": "1bf771dc-6094-48a3-b5f8-796d57354f09",
+      "name": "机制验证员(mock)·session·6",
+      "role": "worker",
+      "harness": "mock",
+      "baseHarness": "mock",
+      "enabled": 1,
+      "revision": 1,
+      "customized": true,
+      "effective": {
+        "prefab": {
+          "prefabId": "prefab-5079d7b6",
+          "revision": 1,
+          "slotValues": {},
+          "bindingVersion": "fbdbcd45f29b68166bdfb2cc30b4838191812bf3b8c55eeeddbc90645837cd62",
+          "contentHash": "51a4ef9c704170a253717bedc957a3033431676b42a2132ca5026beff3ae560e",
+          "name": "会话换绑验收 Prefab"
+        }
+      },
+      "overrides": {
+        "prefabBinding": {
+          "prefabId": "prefab-5079d7b6",
+          "revision": 1
+        }
+      },
+      "profileSupport": {
+        "provider": false,
+        "model": false,
+        "effort": false
+      },
+      "channelMode": "production_line_integrated",
+      "warnings": [
+        {
+          "code": "HARNESS_TOOL_SURFACE_WEAK",
+          "message": "harness mock 不是自动桥接工具面；集成产线会话可能拿不到平台/工业工具（需人工确认接入）。"
+        }
+      ],
+      "updatedAt": "2026-12-03T03:47:33.838+08:00",
+      "updatedBy": "74fccd22-3fd6-4549-9065-39ca1fce5f86",
+      "manageable": true,
+      "active": true,
+      "editableFields": [
+        "harness",
+        "provider",
+        "model",
+        "effort",
+        "runtimePrompt",
+        "prefab"
+      ]
+    }
+  },
+  "scopeBefore": {
+    "channelId": "d252519e-e748-4074-ac4e-1a27eb25ad69",
+    "sessionId": "cs-907890b0",
+    "channelMode": "production_line_integrated",
+    "productId": "pd-6ea728f8",
+    "lineId": "ln-45168e1a",
+    "revision": 1,
+    "overrideRevision": 0,
+    "source": "snapshot",
+    "mutable": false,
+    "recipes": [
+      {
+        "id": "rc-4f94e70a",
+        "name": "R9B 保温基线配方",
+        "version": 1
+      }
+    ],
+    "products": [
+      {
+        "id": "pd-6ea728f8",
+        "name": "R9B-恒温搅拌罐站（文档复验）·默认产品",
+        "lineId": "ln-45168e1a"
+      }
+    ],
+    "recipesByProduct": {
+      "pd-6ea728f8": [
+        {
+          "id": "rc-4f94e70a",
+          "name": "R9B 保温基线配方",
+          "version": 1
+        }
+      ]
+    },
+    "effectiveAt": "next_turn"
+  },
+  "crossLine": {
+    "status": 403,
+    "body": {
+      "code": "SESSION_PRODUCT_NOT_BOUND",
+      "message": "产品 pd-f07343a2 未绑定到当前 Channel",
+      "data": null
+    }
+  }
+}

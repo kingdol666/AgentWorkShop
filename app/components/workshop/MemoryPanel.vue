@@ -12,7 +12,7 @@ import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 
 const { t } = useI18n()
 
-const props = defineProps<{ channelId: string, agentId?: string }>()
+const props = defineProps<{ channelId: string, agentId?: string, sessionId?: string | null }>()
 const entities = useEntitiesStore()
 const api = useWorkshopApi()
 
@@ -59,7 +59,9 @@ const authHeaders = computed<Record<string, string>>(() => {
   return h
 })
 
-const agents = computed(() => entities.agents[props.channelId] ?? [])
+const agents = computed(() => props.sessionId
+  ? entities.sessionAgents(props.channelId, props.sessionId)
+  : entities.agents[props.channelId] ?? [])
 
 const rows = ref<Array<{
   id: string

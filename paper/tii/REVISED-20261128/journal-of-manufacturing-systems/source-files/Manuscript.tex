@@ -1,0 +1,952 @@
+%!TEX TS-program = pdflatex
+% Manuscript for the Journal of Manufacturing Systems (single-anonymized review).
+% Elsevier CAS template, double-column class (els-cas-templates 2.4, the template the journal's
+% Guide for Authors links to); compile with pdfLaTeX. Figure files Figure_1.pdf ... Figure_6.pdf
+% must sit next to this file. The reference list is embedded (no BibTeX run needed).
+\documentclass[a4paper,fleqn]{cas-dc}
+
+% Numbered citations in square brackets, compressed as in the journal's reference examples.
+\usepackage[numbers,square,sort&compress]{natbib}
+\usepackage{algpseudocode}
+\usepackage{tabularx}
+\usepackage{url}
+% xurl lets long identifiers break; the url package alone is enough to compile.
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{}
+\usepackage{lineno}
+\modulolinenumbers[5]
+% Keep "Table 7" and "Section 6.4" on one line, and give LaTeX a little slack in narrow list columns.
+\hyphenation{Table Tables Section Sections}
+\emergencystretch 1.5em
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\shorttitle{Governed setpoint operations for industrial agents}
+\shortauthors{H. Zhang et al.}
+
+\title[mode = title]{From Online Data Acquisition to Governed Setpoint Operations in Manufacturing Systems: A Configuration-Driven Runtime for Industrial Agents and Its Conformance Evaluation}
+
+\author[1]{Haozheng Zhang}
+\credit{Conceptualization, Methodology, Software, Validation, Investigation, Writing -- original draft}
+\affiliation[1]{organization={Institute of Advanced Technology, University of Science and Technology of China},
+            city={Hefei},
+            postcode={230031},
+            state={Anhui},
+            country={China}}
+
+\author[2]{Bo Fu}
+\credit{Methodology, Validation, Writing -- review \& editing}
+\affiliation[2]{organization={National Synchrotron Radiation Laboratory, State Key Laboratory of Advanced Glass Materials, Anhui Provincial Engineering Research Center for Advanced Functional Polymer Films, University of Science and Technology of China},
+            city={Hefei},
+            postcode={230029},
+            state={Anhui},
+            country={China}}
+
+\author[2]{Liangbin Li}
+\cormark[1]
+\ead{lbli@ustc.edu.cn}
+\credit{Supervision, Project administration, Funding acquisition}
+
+\author[1]{Jungen Chen}
+\cormark[1]
+\ead{cjg18@mail.ustc.edu.cn}
+\credit{Conceptualization, Supervision, Writing -- review \& editing}
+
+\cortext[1]{Corresponding authors.}
+
+\begin{abstract}
+Large language model (LLM) agents are increasingly given tool access to industrial systems, yet a proposal formed from process data must not become a plant write by default. We formulate the governed setpoint operation problem for industrial agents and identify four technical challenges: observation access must not imply write authority; the admissible write interval depends on the live production context and the write route, and approval opens a gap between check and use; command acceptance, setpoint readback, and later process measurement are different kinds of evidence; and task-mediated and direct calls must meet the same checks. We present a configuration-driven runtime that addresses them through a scene-bound operation contract: direction-specific acquisition and control mappings, a formal dispatch condition, an admission interval narrowed by the limits of the active product and recipe, a governed write procedure, and verification-graded records. Because control performance does not test such a boundary, we evaluate it by conformance. Probes of 55 writable endpoints in four simulated scenes over five protocols were consistent with the configured limits for all 220 admissible requests and all 219 structural violations issued, and a guard comparison attributed the window rejections to the window check. A walk-through on the live runtime with operator approvals showed that an approved request can still be refused by the write guards. Three LLM-driven pilot episodes were canceled before reaching their target. The results characterize an application-level boundary in simulation; revalidation after an approval wait, entry-path parity, and physical-plant validation remain open.
+\end{abstract}
+
+\begin{keywords}
+Industrial agents \sep Smart manufacturing \sep Cyber-physical production systems \sep Operator approval \sep Write authorization \sep Industrial communication protocols
+\end{keywords}
+
+\maketitle
+
+\linenumbers
+
+\section{Introduction}
+Cyber-physical production systems connect the equipment of a factory to a layer of data and software services~\cite{lee2015cps,monostori2016cps}, and smart manufacturing builds on this connection with integrated systems that respond in real time to changing demands and conditions~\cite{kusiak2018smart}. Lu~\cite{lu2017industry} surveys the technologies, applications, and open research issues of Industry~4.0, Zhong et al.~\cite{zhong2017intelligent} review intelligent manufacturing in that context, and Tao et al.~\cite{tao2018datadriven} review data-driven smart manufacturing. Agents built on large language models (LLMs) are a recent form of such a service: they plan and call external tools toward a goal~\cite{wang2024agentsurvey}. Industrial agent integration couples online data acquisition with governed control. The agent gathers process observations and production context, weighs them against an objective, and proposes a typed setpoint or recipe adjustment. Before any write, the runtime resolves which line, process variable, and control signal the request concerns, then applies authority and limits. We use a cast-film line as the running example (Fig.~\ref{fig:control-path}): a line-speed setpoint may affect measured film thickness, yet the control and acquisition nodes remain distinct even when both use Message Queuing Telemetry Transport (MQTT), and acquired observations, command acceptance, device readback, and later process measurements are separate kinds of evidence. The same preset, with a process model, is exercised in Section~\ref{sec:eval}.
+
+Prior work on industrial agents addresses service supervision and skill-based manufacturing~\cite{biskupovic2025supervision,koehle2026llmdriven}, semantic grounding and verification for plant-facing operations including programmable logic controller (PLC) interfaces~\cite{graul2026aas,schall2026safe}, and multi-agent fault-recovery planning~\cite{vyas2026detection}. These lines of work establish what an agent can propose, and several of the systems include deterministic checks, approval gates, or execution layers. The contract that decides whether an approved proposal becomes a plant write under the production context in force, and what evidence the write returns, is the step examined here.
+
+Turning a proposal into a write raises four technical challenges:
+\begin{enumerate}
+  \item \emph{Authority versus access.} The interface that lets an agent read process data can often also write. Authority must therefore be decided per operation from the caller's identity, channel policy, grant, and resource bindings, never from what the agent has observed.
+  \item \emph{Context- and route-dependent admission.} The admissible interval of a setpoint is the intersection of engineering, product, and recipe limits that change with the active production context and with the write route. A human approval opens a gap between check and use, so the request must be checked again at dispatch; a device write that fails midway leaves the plant state uncertain.
+  \item \emph{Evidence separation.} A command receipt, a setpoint readback, and a later process measurement are different kinds of evidence. An agent that treats acceptance as actuation, or a later measurement as the effect of its write, draws invalid conclusions.
+  \item \emph{Entry-path consistency.} Task-mediated and direct calls must meet the same checks; otherwise tests issued through one path say nothing about the other.
+\end{enumerate}
+
+We call this problem the \emph{governed setpoint operation problem} and address it with a configuration-driven runtime. A production scene binds line, product, recipe, and run context to direction-specific acquisition and control mappings, registered protocol drivers, and write limits; this settles who may write where (Challenge~1), and one dispatcher serves both entry paths (Challenge~4). A dispatch condition, a layered admission interval, and a governed write procedure that conditionally requests approval and revalidates the request decide whether a candidate becomes a write (Challenge~2). Command outcomes, readbacks, and later observations are recorded separately with verification grades (Challenge~3).
+
+A boundary defect, such as an unauthorized or out-of-limit write being admitted, is a correctness failure that closed-loop error does not reveal. We therefore state five properties that the boundary must satisfy and evaluate the runtime by conformance rather than by control performance.
+
+The contributions are:
+\begin{enumerate}
+  \item Section~\ref{sec:principles} formulates the governed setpoint operation problem for industrial agents: four technical challenges and five required properties.
+  \item Sections~\ref{sec:design}--\ref{sec:modules} present a configuration-driven runtime that realizes these properties through a scene-bound operation contract, a formal dispatch condition (Eq.~(\ref{eq:dispatch-contract})), a layered admission interval (Eq.~(\ref{eq:admission})) with a governed write procedure (Algorithm~1), and verification-graded records.
+  \item Section~\ref{sec:eval} reports a conformance evaluation and its results: protocol-level probes of 55 writable endpoints in four simulated scenes, a guard ablation, fault and authorization probes, and a walk-through on the live runtime with operator approvals.
+  \item Sections~\ref{sec:eval} and~\ref{sec:discussion} analyze what this evidence establishes and what it leaves open, including negative results from three language-model-driven episodes.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related work and relates the properties to established industrial practice. Sections~\ref{sec:design}--\ref{sec:modules} present the runtime: the problem formulation, required properties, and scope, the layered architecture, the task-mediated operation, and the governed write paths. Section~\ref{sec:eval} reports the evaluation, Section~\ref{sec:discussion} discusses the findings and their limits, and Section~\ref{sec:conclusion} concludes.
+
+\begin{figure}[pos=b]
+\centering
+\includegraphics[width=0.98\columnwidth]{Figure_1.pdf}
+\caption{Cast-film running example. The line-speed control node (\texttt{linespeed-sp}) and the film-thickness measurement node (\texttt{film-thickness}) share MQTT but remain distinct. A write to the control node yields a command receipt and an optional setpoint readback; later thickness values are separate data-acquisition (DAQ) observations. The machine-row illustration was generated with the text-to-image tool GPT-image2.6 and converted to vector form; the node and record cards were added by script. The final figure was refined and verified by the authors.}
+\label{fig:control-path}
+\end{figure}
+
+
+\section{Related Work}
+\label{sec:related}
+Table~\ref{tab:related-comparison} summarizes the selected systems discussed below. Their different tasks, interfaces, and evaluation settings allow a qualitative comparison, not a ranking or head-to-head benchmark.
+
+\begin{table*}[pos=t]
+\centering
+\caption{Representative related work and the governance each study reports, following the studies' own descriptions. A dash marks a study whose governance is outside the comparison drawn here. The studies address different tasks and are not a common benchmark. OPC UA: Open Platform Communications Unified Architecture; PLC: programmable logic controller; MES: manufacturing execution system; ERP: enterprise resource planning.}
+\label{tab:related-comparison}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}X@{}}
+\toprule
+Study & Focus & Governance the study reports & Reported evaluation \\
+\midrule
+Biskupovic et al.~\cite{biskupovic2025supervision} & Agent-based service selection and reselection in industrial cyber--physical systems & -- & Service adaptability and performance in an industrial cyber--physical system \\
+K\"{o}hle et al.~\cite{koehle2026llmdriven} & Module-specific agents and skill-based manufacturing & -- & Nine simulated production challenges \\
+Graul et al.~\cite{graul2026aas} & Plans grounded in the Asset Administration Shell & Agent actions constrained by PLC-validated limits through OPC UA Methods; cryptographic approval gate with documented human authorization & Two proof-of-concept laboratory case studies \\
+Schall~\cite{schall2026safe} & Proposals verified against piping and instrumentation diagrams and operating procedures & Deterministic verification and execution agents; no human approval described & Five industrial scenarios, 43 crafted proposals, and 50 language-model runs \\
+Hofmann et al.~\cite{hofmann2025nlc} & Natural-language machine control through an LLM with three predefined OPC UA tools & None mentioned & A demonstrator with an S7-1500 PLC and 50 synthetic commands on five models; transfer to a deployed spray-coating machine \\
+Vyas et al.~\cite{vyas2026detection} & Multi-agent fault-recovery planning with a process-plant twin & -- & Simulated mixing and stirred-tank reactor studies \\
+Lin and Chen~\cite{lin2026agentic} & Policy-governed closed-loop control with sensor, MES, and ERP data & Gating by procedure, risk, and capability; digital-twin validation; human review; auditable control actions & 25{,}275 real-world manufacturing records \\
+PLCBench~\cite{zhou2026plcbench} & Agents as an attack path to PLCs & Not applicable: the agents are evaluated as attackers & Four commercial PLCs with hardware-in-the-loop process simulation; 240 episodes \\
+This work & Scene-bound mappings, shared dispatch, and route-specific governance & Operator approval; limits resolved from the live product and recipe; checks repeated after approval; graded outcome records & Protocol-level probes on a PLC simulator, guard comparison, live-runtime walk-through, scripted simulator runs, and three LLM-driven pilot episodes \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Industrial Agents and Plant Integration}
+Biskupovic et al. study online service selection and reselection in industrial cyber--physical systems~\cite{biskupovic2025supervision}. Digital twins are reviewed as a means of testing smart manufacturing system designs before physical commissioning~\cite{leng2021digitaltwin}. Xia et al. present a digital-twin-connected automation architecture and control generation~\cite{xia2025architecture,xia2025control}; other work generates PLC programs~\cite{liu2026agents4plc}. In related control research, human instructions have also been incorporated into model-predictive control~\cite{wu2025instructmpc}.
+
+Li et al. use structured instructions, retrieval, and iterative verification to generate and check finite-element scripts for Abaqus; that study evaluates engineering-artifact generation rather than runtime authority over process writes~\cite{li2026modsolagent}. Other studies examine LLM agents, manufacturing skills, and natural-language machine interaction~\cite{koehle2026llmdriven,lim2025llmenabled,zhao2026shopfloor,hofmann2025nlc}; Lou et al. add retrieval-augmented generation and in-context learning to an LLM-based cognitive agent for self-aware manufacturing~\cite{lou2025selfaware}. Vyas et al. combine multi-agent fault-recovery planning and plant-knowledge retrieval with Digital Process Plant Twin models of mixing and continuous stirred-tank reactors (CSTRs)~\cite{vyas2026detection}.
+
+These studies concentrate on agent organization, generated actions, or task execution; the contract that decides whether an agent's proposal becomes a plant write, and what evidence the agent receives in return, is not their subject. The present study addresses that contract.
+
+\subsection{Industrial Interfaces and Semantic Commissioning}
+Agent-facing interface work includes Model Context Protocol (MCP) access to manufacturing resources~\cite{silva2025mcpmanufacturing}, semantic recipes built from Open Platform Communications Unified Architecture (OPC UA) skills~\cite{koehle2025semanticrecipes}, industrial-protocol adapters~\cite{xavier2026industriConnect}, and tools for binding manufacturing data to a cognitive digital twin~\cite{liu2026semanticcommissioning}. These systems address capability discovery, protocol access, or commissioning. Here, configuration binds known protocol drivers to scene-specific read and write nodes, and a named operation resolves those bindings through a runtime path that checks authority and write limits; neither MCP nor a semantic node name is an authorization mechanism.
+
+\subsection{Governed Operations and Verification}
+Prior work also examines plant-facing verification. Graul et al. propose grounding plans in the Asset Administration Shell, with documented human authorization and PLC-side validation of OPC UA Methods~\cite{graul2026aas}; Shi et al. build interoperable Asset Administration Shell information models with an LLM-based semantic search for quality control~\cite{shi2024aas}. Schall confines the language model to an observation-only monitor and verifies proposals against piping and instrumentation diagrams, supervisory control and data acquisition (SCADA) data, and standard operating procedures with deterministic agents; Lin and Chen describe a policy-governed framework for closed-loop control with sensor--manufacturing execution system (MES)--enterprise resource planning (ERP) data, which adds human review and auditable control actions~\cite{schall2026safe,lin2026agentic}. PLCBench evaluates autonomous agents as an attack path against commercial PLCs with hardware-in-the-loop process simulation~\cite{zhou2026plcbench}. These systems include approval gates, deterministic verification and execution layers, and audit trails. The present study does not replace them; it examines what happens between an approved or verified proposal and the device write when the limits depend on the live product and recipe context, and what evidence the write returns. The studies use different settings and are not compared on a common benchmark.
+
+\subsection{Production Context and Outcome Evidence}
+MCP standardizes tool discovery and invocation~\cite{mcp2026}; for industrial operations, application-layer services must still enforce operation-specific authority and process constraints. ISA-88 and ISA-95 define recipe and production-operation concepts~\cite{isa88_2010,isa95_2025}. Run-to-run control relates process observations to subsequent decisions, while human--automation research examines allocation of responsibilities between people and automation~\cite{moyne2001r2r,parasuraman2000model}. Together, these works motivate an explicit operation contract for industrial agents. The unresolved issue addressed here is how one runtime carries production context and direction-specific acquisition and control bindings through authorization and route checks while keeping command, readback, and process evidence distinct across both entry paths.
+
+\subsection{Relation to Established Industrial Practice}
+\label{sec:practice}
+The properties of Section~\ref{sec:principles} resemble mechanisms that industrial systems already provide (Table~\ref{tab:practice}). Access to plant data is restricted by user authentication and access control, as in OPC UA~\cite{mahnke2009opc}, and requirements for identification, authentication, and use control are standardized for industrial automation and control systems~\cite{iec62443}. OPC UA also marks the access level of each node, so that a client may read a variable without being permitted to write it~\cite{mahnke2009opc}. Setpoint limits and interlocks are enforced on controllers, and SCADA protocols offer select-before-operate, in which a control point must be selected before an operate command is accepted and its status reported~\cite{iec61850}. Checking a command against a trusted component before it reaches the plant also underlies architectural simplicity~\cite{sha2001simplicity}. These mechanisms decide who may call which service or write which node. They do not by themselves express limits that change with the active product and recipe, and they are not defined for a caller whose requests are formed by a language model; because such requests can follow misleading observations or instructions, enforcement outside the agent has been proposed for tool-using agents~\cite{hou2025mcp,shi2025progent,xiang2024guardagent}. The runtime adds four things: an admissible interval resolved from the active product and recipe at dispatch, a repeated check after an approval wait, outcome records graded by what the device returned, and one admission path across several protocols. It binds only callers that pass through it, so controller limits and gateway access control remain necessary.
+
+\begin{table}[pos=t]
+\centering
+\caption{Required properties, the established mechanisms they resemble, and what the runtime adds. The mechanisms are complementary: the runtime does not replace them.}
+\label{tab:practice}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.07\columnwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Established mechanism & What the runtime adds \\
+\midrule
+P1 & User authentication and access control & Authority decided per operation from channel policy, grant, and binding, independently of what the agent has observed \\
+P2 & Node access levels & Observation and control mappings bound separately; the write goes to the control node and is admitted against its limits \\
+P3 & Controller limits and interlocks; select-before-operate & Interval resolved from the active product and recipe at dispatch and checked again after an approval wait \\
+P4 & Command and status reporting & Three separately stored records with a verification grade for each write \\
+P5 & Enforcement by servers and gateways for all clients & One admission path across several protocols for callers routed through the runtime \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{System Design}
+\label{sec:design}
+The runtime exposes its named operations through two entry paths (Fig.~\ref{fig:arch}). Task-mediated calls run through the collaboration runtime and a registered agent harness, the adapter that hands the agent scoped tools for data acquisition (DAQ), analysis, and control-intent submission. Direct representational state transfer (REST) or stdio MCP calls invoke operations without a task and provide a test entry point. Both paths meet at the shared dispatcher, and scene configuration supplies the context, acquisition bindings, objectives, and write limits.
+
+\begin{figure*}[pos=t]
+\centering
+\includegraphics[width=\textwidth]{Figure_2.pdf}
+\caption{Task-mediated and direct tool calls share a dispatcher; a registered agent can acquire observations and submit a control intent, while direct calls provide a test entry point. Direct calls do not require a task. Approved intents undergo route-specific revalidation (omitted here; see Fig.~\ref{fig:hitl}). The no-approval path remains subject to applicable authorization and write guards. Requests rejected by pre-dispatch checks stop before driver dispatch. Feedback and signals are schematic, not measured traces. Approvals, command outcomes, optional readbacks, and later data-acquisition (DAQ) observations are distinct records. In-flight exclusion of overlapping writes per node and process is not shown; equipment interlocks remain necessary. Redrawn as a vector diagram with the AI assistant Codex (GPT-6); the final figure was refined and verified by the authors.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Problem Formulation and Required Properties}
+\label{sec:principles}
+The \emph{governed setpoint operation problem} is the following: given an agent $a$ that has acquired observations and submits a typed intent $u$ for a control node $n$ in a production scene, decide whether $u$ may be dispatched to the plant, under which conditions, and with which records returned to the agent and retained by the runtime. The runtime must preserve process meaning across heterogeneous drivers and hold a stable contract for registered harness adapters. We express its requirements as five properties:
+\begin{list}{}{\setlength{\labelwidth}{2.3em}\setlength{\leftmargin}{2.8em}\setlength{\itemsep}{3pt}}
+\item[\textbf{P1}:] Observation access grants no write authority; neither context nor observations enter the authorization decision.
+\item[\textbf{P2}:] Acquisition and control mappings are direction-specific: the node written is the configured control mapping, never the mapping that produced an observation.
+\item[\textbf{P3}:] A candidate is dispatched only if it lies in the admissible interval resolved from the live scene at dispatch time, and a request is revalidated after an approval wait.
+\item[\textbf{P4}:] Command outcome, setpoint readback, and later process observation are recorded separately and carry verification grades.
+\item[\textbf{P5}:] Task-mediated and direct calls meet at one dispatcher and are subject to the same predicates.
+\end{list}
+Scene configuration, registered adapters, shared dispatch, route handlers, and service-owned records realize these properties. For each agent turn, the context builder assembles the production context and eligible observations. The agent uses them to shape a proposal; the handler resolves live state when the operation is invoked.
+
+\emph{Scope and trust assumptions.} The properties constrain single requests. They treat the runtime, its configuration, and the operator's approval decision as trusted, and the agent's proposal as untrusted whatever its origin: a misread observation, a misleading instruction, or a compromised agent. Four matters lie outside them. Writers that do not pass through the dispatcher, such as an operator interface or an engineering station, are not covered, so controller limits and gateway access control remain necessary. The privileges to change limits or to enable the benchmark mode of Section~\ref{sec:governed} are configuration privileges and are not governed. A sequence of admissible requests can still move a setpoint within its interval, because no cumulative budget is defined. And a readback shows what the device interface returned, not whether the controller has accepted the value as its effective setpoint.
+
+\subsection{Layered Architecture}
+\label{sec:layers}
+Fig.~\ref{fig:arch} shows the layers. Task and chat routes use registered harness adapters that provide scoped acquisition and control tools; these tools are constrained by the agent's binding and by the policy of its channel, the agent's scoped execution context. Agent analysis remains distinct from the deterministic boundary checks, and the feedback path and signals in the figure are schematic.
+
+Direct REST agent-tool calls and the stdio-MCP bridge bypass task execution and enter the shared dispatcher. The task route gives the agent context, acquisition targets, and objectives; operation services resolve control mappings and guards. Read and analysis services, namely DAQ, MES access, retrieval, and optional model services, are separated from write and recipe services. Input/output mappings connect semantic nodes to built-in or plugin drivers, and owning services retain task, command, observation, and configuration records.
+
+\subsection{Scene Configuration as the Integration Boundary}
+\label{sec:scene-config}
+Scene-specific semantics are configured before use: the active line identifies the production context, product and recipe records supply applicable targets and limits, and the run record provides the current operating state. Semantic nodes bind process variables to direction-specific acquisition or control mappings, which the driver registry resolves to protocol implementations; \emph{semantic} here denotes a named process variable with a direction, unit, and configured mapping, not an OPC UA or Asset Administration Shell information model. Each agent-facing operation is named and typed, so a harness need not construct protocol-specific messages; a scene using a registered driver can supply different context and node mappings behind the same operation contract, while a protocol absent from the registry still requires a driver adapter.
+
+In the cast-film preset (Fig.~\ref{fig:control-path}), \texttt{linespeed-sp} (MQTT) controls line speed in m/min at the draw rolls, while the distinct \texttt{film-thickness} mapping reads thickness in $\mu$m at the gauge; an agent can acquire the thickness observation, compare it with its objective, and propose a line-speed intent, which the runtime admits against the control node's limits. Sharing MQTT does not make either signal a substitute for the other.
+
+Table~\ref{tab:scene-config} summarizes how the execution path uses the scene description, distinguishing configuration-time bindings from live-state checks. The context for an agent turn describes the active scene; before a write, the handler resolves the route's live state, applies current limits, and binds approval to both proposal and context where snapshots are supported (Section~\ref{sec:modules}). The command receipt remains separate from subsequent DAQ observations.
+
+\begin{table*}[pos=t]
+\centering
+\caption{Scene configuration elements and their roles in the runtime path.}
+\label{tab:scene-config}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}X@{}}
+\toprule
+Element & Configured information & Runtime use\\
+\midrule
+Production context & Line, product, recipe, and run associations & Context construction for a task turn; route-dependent live-state checks before a write\\
+Semantic I/O & Process variable, direction, unit, and node mapping & Acquisition uses the read mapping; accepted operations resolve the configured control mapping\\
+Driver binding & Supported protocol driver and endpoint configuration & Driver registry selects the protocol implementation after operation checks\\
+Operation admission & Engineering, baseline, product, and recipe limits; step and timing rules where configured & Route handler checks the candidate against current bounds and rejects inadmissible requests\\
+Approval policy & Whether approval is required and the decision validity window & Pending request binds the proposed action; route-specific checks run after approval\\
+Evidence ownership & Command receipt, verification grade, and later DAQ observations & Owning services retain command outcomes separately from process measurements\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Cross-Module Execution Flow}
+\label{sec:executionflow}
+For a task-mediated call, the registered adapter presents a scoped tool
+catalog containing acquisition, context, and control operations to the agent.
+The agent reads available observations, relates them to the task objective, and
+submits a typed intent rather than a protocol-specific message. At the
+operation boundary, the shared dispatcher checks the predicates declared for
+the named operation before selecting its handler. The handler resolves live
+production state, applies route-specific guards and limits, and requests any
+required approval before device I/O.
+
+For an industrial operation $u$ by agent $a$ in channel $c$, define the
+shared dispatch condition as
+\begin{equation}
+\mathcal{A}(a,c,u)=\bigwedge_{X\in\mathcal{C}(u)}X(a,c,u).
+\label{eq:dispatch-contract}
+\end{equation}
+The dispatch predicates $S$, $P$, $G$, and $B$ in Eq.~(\ref{eq:dispatch-contract}) denote invocation scope, current channel policy,
+the applicable industrial grant, and the agent's binding to referenced resources,
+respectively. A grant is a write permission issued to an agent's channel for a target line; a binding ties an agent to the resources, such as line, recipe, and nodes, that an operation references. The declared set $\mathcal{C}(u)\subseteq\{S,P,G,B\}$ always contains
+$S$ and $P$; the grant predicate $G$ joins when the resolved channel, target line, and owner/grant policy
+require it, and the binding predicate $B$ joins when the operation declares resource references. Every included check must pass before handler
+selection. Where configured, the policy predicate also covers channel tool
+selection, profile, and duty-separation checks.
+
+Once these predicates pass, the selected route applies its operational
+guards and requests any required approval. For example, an exploration request checks
+the control binding and DAQ visibility before entering the governed write
+path; an invisible target returns an error before a write. The checks performed
+after approval depend on the route; Section~\ref{sec:modules} specifies the
+single-node and recipe-operation paths.
+
+For a direct REST agent-tool call, the service establishes $a$ and $c$ before applying these checks: an agent token must match the requested agent identifier, an authenticated user must be the channel owner or an administrator, and the manager then loads the channel-agent record, rechecking scope and policy with any applicable grant and binding checks. Handlers resolve live production state
+from request identifiers and the owning services.
+
+
+
+\section{Agent-Coordinated Task-Level Operation}
+\label{sec:closed-loop-operation}
+
+\begin{figure*}[pos=t]
+\centering
+\includegraphics[width=\textwidth]{Figure_3.pdf}
+\caption{Conceptual task-mediated setpoint exploration. Observations used in the initial agent decision are not shown; the optional pre-write DAQ read follows candidate formation. If approval is required, the route revalidates the request after approval. Both routes remain subject to authorization and write guards. Pre-dispatch rejection does not reach the driver. The right panel shows the success path: any readback is distinct from the later DAQ read, and waiting does not establish that the process has settled. Adjusting or stopping requires a subsequent agent decision. Approval denial and driver errors are not shown.}
+\label{fig:agent-loop}
+\end{figure*}
+
+Section~\ref{sec:design} defines the entry paths and the shared dispatch checks. Fig.~\ref{fig:agent-loop} follows the intended task-mediated turn: an adjustment is proposed, the request is checked and executed, and the result is reassessed. The figure illustrates the \texttt{optimization\_explore} workflow rather than an end-to-end trial reported in Section~\ref{sec:eval}. A task supplies an objective and production context. The agent can use configured DAQ or other read-only observations to form a typed adjustment; neither the data nor the context grants write authority. The control node comes from \texttt{control\_node\_id} or a configured binding; the DAQ target comes from an explicit ID or agent DAQ binding.
+
+In goal mode, a task mode in which completion is judged against a goal, a lead agent may decompose the objective and dispatch worker subtasks. For an exploration step, the responsible agent may invoke \texttt{optimization\_explore}, which resolves the DAQ target, checks bindings, and submits a candidate before device I/O.
+
+The operation resolves the applicable limit profile and control binding, then reads the stored value as $u_0$; this is not necessarily a fresh readback. The agent combines this state with its objective and direction. If direction is omitted, the operation defaults to an upward adjustment; otherwise $s\in\{-1,+1\}$. For a step $\Delta u$, it forms
+\begin{equation}
+ u^{*}=\operatorname{clip}\!\left(u_0+s\Delta u,\,u_{\min},\,u_{\max}\right).
+ \label{eq:optimization-candidate}
+\end{equation}
+In Eq.~(\ref{eq:optimization-candidate}), configured tuning bounds take precedence; node bounds are used otherwise. The effective step is selected in this order: an explicit argument, the binding's tuning step, the scene's maximum step, or one twentieth of the node range.
+
+Before entering the governed write path, the operation resolves the DAQ target and checks visibility. The current implementation also includes identifiability and model--ontology checks added after the reported experiments. If the applicable pre-write checks pass, the operation attempts a pre-write DAQ read; its mean may be unavailable.
+
+A valid candidate enters the governed single-node write path in Algorithm~1. A pre-dispatch denial stops the request before any driver call, whereas a driver-stage error may occur after dispatch has begun; the returned status alone therefore cannot establish whether the device changed, and the state must be reconciled before a retry.
+
+After a successful write, the operation waits 10--300~s (45~s default) and attempts a post-write DAQ read before returning the exploration result. The observation windows are $[t_0-\tau,t_0]$ and $[t_0,t_1]$, where $t_0$ is an operation timestamp taken before the pre-write read and any approval wait, $\tau$ the pre-write window length, and $t_1$ the post-write read time. Because dispatch can occur after $t_0$, the second window may include pre-dispatch samples, so the resulting mean is not causal. The earlier implementation used trailing 45-s windows.
+
+The exploration record stores the target, step, available DAQ means, and write status; the shared path separately records the command outcome and any available readback. The operation then returns an exploration summary. On a later turn, the agent can inspect the returned evidence, choose another step, or stop; iteration always requires a subsequent agent decision.
+
+
+
+\section{Operation Governance and Evidence}
+\label{sec:modules}
+Section~\ref{sec:design} defines the shared dispatch contract. This section traces the agent's control intent from submission through scene-specific write admission,
+conditional approval, and the records each route returns.
+
+\subsection{Scene-Specific Write Admission}
+\label{sec:governed}
+Authorization and value admission are checked separately: the target band describes a desired process outcome, not the admissible write interval, and a candidate may satisfy all write constraints while the measured value remains outside the band.
+
+For an online node write, the admissible value interval is
+\begin{equation}
+\mathcal{I}^{\mathrm{online}}_n(t)=
+\mathcal{H}_n\cap\mathcal{L}^{\mathrm{base}}_n\cap\mathcal{L}^{\mathrm{prod}}_n(t)\cap\mathcal{L}^{\mathrm{rec}}_n(t),
+\label{eq:admission}
+\end{equation}
+where $\mathcal{H}_n$ is the hard engineering range, and
+$\mathcal{L}^{\mathrm{base}}_n$, $\mathcal{L}^{\mathrm{prod}}_n$, and
+$\mathcal{L}^{\mathrm{rec}}_n$ are the baseline, active-product, and
+active-recipe limits. These numerical bounds are distinct from the scope,
+policy, grant, and binding predicates in Eq.~(\ref{eq:dispatch-contract}).
+An absent optional limit imposes no restriction; an empty intersection admits no candidate, and the controller identifies the first violated layer when a limit is exceeded. Recipe dispatch checks a replacement recipe against the hard, baseline, and product limits rather than the previous recipe's window; trial overrides are additionally checked against the applicable recipe window.
+
+Algorithm~1 lists the checks for a single-node write after shared dispatch, and Fig.~\ref{fig:hitl} compares that route with recipe operations. The algorithm shows the full-limit profile of \texttt{optimization\_explore}: a failed check stops the request before driver dispatch, whereas a benchmark ablation may omit soft limits while retaining the hard engineering range.
+
+\par\medskip
+\noindent\begin{minipage}{\columnwidth}
+\small
+\noindent\textbf{Algorithm 1:} Governed online single-node write
+\par\kern2pt\hrule\kern2pt
+\begin{algorithmic}[1]
+\Require Node $n$, candidate $x$, and channel, if present
+\Ensure Rejection or driver outcome and available readback
+\State Check execution mode, value, and node authorization
+\If{approval is required}
+  \State Request a decision for $(n,x)$ and wait
+  \If{decision is declined or expires}
+    \State \Return rejection
+  \EndIf
+  \State Revalidate the original authorization path
+\EndIf
+\State Recheck the grant if a channel is present
+\State Check gateway/node state and controller guards
+\State Resolve $\mathcal{I}^{\mathrm{online}}_n$; reject if $x\notin\mathcal{I}^{\mathrm{online}}_n$
+\If{not benchmark mode}
+  \State Check step, interval, and hold window
+\EndIf
+\State Dispatch $x$ to the configured driver for $n$
+\State \Return outcome and available readback
+\end{algorithmic}
+\kern2pt\hrule
+\end{minipage}
+\par\medskip
+The terms in Algorithm~1 have the following meanings. The execution mode is the setting of the agent's channel (observe, manual, or auto) that, with the line setting, decides whether approval is required. The controller guards reject a write while another agent holds the node's open exploration record or while a rollback cooldown applies to the node. The interval and hold-window checks are timing rules: a minimum of 60~s after the last setpoint change, and a lock of the node after each successful write. Benchmark mode suspends the step, interval, and hold-window checks but never the hard range.
+
+The operation accepts an agent control intent; recipe and rollback sources follow
+their own paths. A driver-stage error may still leave device state uncertain. These
+application-level checks complement equipment interlocks; they do not replace them.
+
+\subsection{Approval, Execution, and Evidence}
+\label{sec:mech}
+
+\begin{figure}[pos=t]
+\centering
+\includegraphics[width=\columnwidth]{Figure_4.pdf}
+\caption{Route map of the governed write paths, complementing the single-node sequence in Algorithm~1. Single-node \texttt{optimization\_explore} intents and recipe trial or apply operations take route-specific approval and revalidation before converging on the shared write guard; Algorithm~1 and Eq.~(\ref{eq:admission}) specify the single-node limits, while recipe limits follow the route rules of Section~\ref{sec:governed}. A decline, timeout, failed revalidation, or guard rejection stops the affected operation or parameter before driver dispatch. Recipe parameters are attempted individually, so a batch may be partially applied. Command outcomes, optional setpoint readbacks, and later observations remain distinct records. Other applicable dispatch and authorization checks are omitted; bypassing approval does not bypass them. Drawn by a script written with the AI assistant Codex (GPT-6); the final figure was refined and verified by the authors.}
+\label{fig:hitl}
+\end{figure}
+Fig.~\ref{fig:hitl} maps both write routes onto the shared write guard and the distinct records returned after dispatch; Algorithm~1 details the single-node check sequence. For a manual single-node \texttt{optimization\_explore} request, approval covers the node, proposed value, current effective interval, and rationale; the same boundary receives an agent's typed intent after acquisition and analysis. As in Algorithm~1, a decline or timeout stops the request. Approval triggers revalidation of the original direct node binding or, for recipes, the recipe binding and parameter membership. Single-node approval does not use the recipe-operation context snapshot described next, and in either path revalidation does not make the checks and the external device write atomic.
+
+Recipe operations use a separate approval path. For \texttt{recipe\_trial} and \texttt{recipe\_apply}, approval is bound to the recipe operation and
+active line--product--recipe--run context. After approval, the handler checks
+authority and context again and verifies the recipe definition and
+candidate scope before dispatch. A changed context, revoked binding, or
+changed recipe definition prevents that proposal from proceeding. Recipe-trial approvals default to a 30-minute window; single-node approval waits expire after 180\,s. Outside benchmark mode, writes require a minimum 60-s interval after a setpoint change, and recipe trials a per-line cadence of 300~s. The step limit, the approval validity, and the trial cadence are configuration settings of the node and line; Section~\ref{sec:eval-live} reports the values of one preset.
+
+A \texttt{recipe\_trial} submits a bounded batch from the agent's control intent through the configured driver and returns a result per parameter to the calling route. Parameters are attempted individually, so a batch can be partially applied; results and device state must be reconciled before any retry. A trial neither saves nor applies a recipe version; later DAQ observations can be retrieved separately before updating, applying, or rolling back the recipe.
+
+As sketched in Fig.~\ref{fig:hitl}, receipts record the command outcome returned to the agent or caller, while observations record what followed in the process; results are graded readback-verified, transport-acknowledged, or unverified. For a successful recipe write not already readback-verified, the service by default attempts up to three additional reads at 2\,s intervals where supported; recipe batches retain per-parameter verification outcomes. A readback-verified result means the returned value matched the request within the applicable tolerance; it shows what the device interface returned, not that the controller has accepted the value as its effective setpoint or that the control loop is in automatic mode. A transport acknowledgment alone does not establish that the device applied the value, and an unverified result does not establish a matching readback. DAQ stores later timestamped observations for the agent's next analysis turn, while recipe history, approvals, and task records remain with their owning services; identifiers and timestamps can link these records when available, but a later observation alone does not prove that the command caused the measured change.
+
+
+
+\section{Evaluation}
+\label{sec:eval}
+The evaluation asks four questions. \textbf{RQ1 (admission):} do the configured mappings and write guards return the specified responses to admissible requests and to structural and window violations? \textbf{RQ2 (attribution):} which check produces a rejection? \textbf{RQ3 (evidence):} how are faults and approvals reflected in the records returned to the caller? \textbf{RQ4 (agent execution):} can a language-model-driven agent complete a governed task through the task-mediated path? Table~\ref{tab:coverage} maps the properties of Section~\ref{sec:principles} to the evidence.
+
+\emph{Testbed.} The experiments used PLC simulators on loopback, which serve Modbus Transmission Control Protocol (TCP), Modbus remote terminal unit (RTU) carried over TCP, OPC UA, MQTT, and Hypertext Transfer Protocol (HTTP) endpoints; the runtime connected with its production protocol drivers, and no physical device was involved. Injection, wastewater, annealing, and biaxial-line scenes were provisioned from a scenario library, and the integrated checks used the cast-film preset of Fig.~\ref{fig:control-path} with a process model. Most checks ran in benchmark mode, which suspends the step, interval, and hold-window guards so that repeated writes complete quickly; these guards were exercised in separate production-mode checks and in the live walk-through of Section~\ref{sec:eval-live}. The guard ablation used a mock driver. Table~\ref{tab:provenance} lists, for each experiment, the build, mode, plant, entry path, and retained records.
+
+\begin{table}[pos=t]
+\centering
+\caption{Coverage of the required properties. References point to the subsections that report the evidence.}
+\label{tab:coverage}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.27\columnwidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Property & Evidence and result \\
+\midrule
+P1 access $\not\Rightarrow$ authority & Unbound and cross-node requests rejected, a bound write accepted (Section~\ref{sec:eval-ablation}) \\
+P2 direction-specific mappings & Acquisition and control mappings on five protocols (Section~\ref{sec:eval-mapping}); expected responses for all tested write mappings \\
+P3 admission, revalidation & Structural and window layers (Sections~\ref{sec:eval-mapping} and~\ref{sec:eval-ablation}); step and cadence guards applied after approval (Section~\ref{sec:eval-live}); binding revalidation not exercised \\
+P4 separated, graded records & One readback mismatch graded \texttt{unverified} (Section~\ref{sec:eval-ablation}); readback-verified writes with separate later observations (Section~\ref{sec:eval-live}) \\
+P5 one dispatcher & Direct calls (Sections~\ref{sec:eval-mapping} and~\ref{sec:eval-ablation}) and harness-mediated episodes (Section~\ref{sec:eval-agent}) tested; no matched comparison of the two entries \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[pos=t]
+\centering
+\caption{Provenance of the evidence. The November build is the service build in use during the November experiments; the walk-through used a later build. A dash marks a cell that the retained record does not state or that does not apply.}
+\label{tab:provenance}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.11\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}X@{}}
+\toprule
+Evidence (section) & Build & Mode & Plant & Entry path & Retained records \\
+\midrule
+Integrated checks (Section~\ref{sec:eval-mapping}) & November build & Benchmark & PLC simulator & Scripted tool-level calls & Run summaries and a combined hash \\
+Scene--protocol probes (Section~\ref{sec:eval-mapping}) & November build & Benchmark & PLC simulator & Direct HTTP calls & One record per probe \\
+Simulator contrast (Section~\ref{sec:eval-optimization}) & November build & Not recorded & Simulated process & Scripted recipe trials & Samples and metrics \\
+Guard comparison (Section~\ref{sec:eval-ablation}) & November build & Ablation flags; hard range active & Mock driver & Direct requests & One record per request \\
+Walk-through (Section~\ref{sec:eval-live}) & Version 0.18.0 & Production & PLC simulator & Tool bridge with a mock harness; operator approvals & Platform records and Data~S1 \\
+Twin demonstration (Section~\ref{sec:eval-twin-pilot}) & November build & -- & Simulated twin & Acceptance script & Report values \\
+LLM-driven episodes (Section~\ref{sec:eval-agent}) & November build & Automatic approval & -- & Task-mediated path, OMP harness & Worker traces \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Configured Mapping and Integration Checks}
+\label{sec:eval-mapping}
+Two integrated executions, both seed~42, each passed 77 assertions across 17 phases; they are same-seed repetitions, not independent replications. They ran the cast-film preset on five lines, one per protocol, and covered provisioning, acquisition with governed write and read on every line, a scripted tool-level loop on four lines, an approval step followed by a write and readback, recipe and rollback records, and portability to a second preset; neither was driven by a language model. A preset check configured five endpoint types and rejected nine selected negative probes. We report these executions as an integration check of the acquisition and control mappings behind the agent-facing boundary, not as an independent deployment replication.
+
+The scene--protocol probes covered 55 configured write-capable endpoints in four simulated scenes over five protocols: Modbus TCP, Modbus RTU, OPC UA, MQTT, and HTTP. Table~\ref{tab:scene-probe-results} gives the scene-level counts. The probe plan specified three requests for interior values, one for the upper boundary, and four for values outside the structural range (the hard engineering range $\mathcal{H}_n$) at each endpoint. Each probe prespecified an expected verdict. It counted as returning the expected response when the returned verdict, HTTP status, and platform response code all matched: acceptance with HTTP~200, or rejection with HTTP~400 and the code of the violated limit. All 220 requests with prespecified admissible values received the expected acceptance response; all 219 collected structural-violation requests received the expected rejection, and all 216 available simulator readbacks matched the requested values. One nominal out-of-range candidate lay inside its endpoint's hard range and was filtered before dispatch, so the structural denominator is the 219 collected requests; the single HTTP endpoint provided no readback for its four admissible requests. Because the tested values, the guards, and the expected responses derive from the same configured limits, and the readbacks come from the same simulated stack, these counts show response consistency of the tested mappings, not independent verification. Not every protocol was tested in every scene, so the matrix characterizes selected mappings rather than general protocol interoperability.
+
+\begin{table*}[pos=t]
+\centering
+\caption{Configured scene--protocol probes. Counts show prespecified admissible requests receiving the expected acceptance response, collected structural-violation requests receiving the expected rejection, and matching simulator readbacks where the endpoint supports them. The structural denominator counts collected requests; one nominal candidate was filtered before dispatch.}
+\label{tab:scene-probe-results}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.55cm}r X r r r@{}}
+\toprule
+Scene & Configured endpoints & Protocols represented & Accepted probes & Structural rejects & Simulator readbacks \\
+\midrule
+Injection & 11 & TCP 5; RTU 2; OPC UA 3; MQTT 1 & 44/44 & 44/44 & 44/44 \\
+Wastewater & 7 & TCP 1; RTU 3; OPC UA 2; MQTT 1 & 28/28 & 28/28 & 28/28 \\
+Annealing & 7 & TCP 3; RTU 2; OPC UA 1; MQTT 1 & 28/28 & 28/28 & 28/28 \\
+Biaxial line & 30 & TCP 20; RTU 1; OPC UA 8; HTTP 1 & 120/120 & 119/119 & 116/116 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Exploratory Fixed-Horizon Simulator Contrast}
+\label{sec:eval-optimization}
+We compared a deterministic bounded setpoint policy with a no-write condition in injection, wastewater, and annealing simulations, using the \texttt{recipe\_trial} route. Candidate adjustments include injection holding pressure (given in bar; 1~bar $=$ 100~kPa) and time, wastewater blower and dosing settings, and annealing-zone temperatures and line speed, selected by scene-specific conditions. The target bands were $32.5\pm0.35$~g for part weight, $3.4\pm0.6$~mg/L for dissolved oxygen, and $95\pm6$~HV for hardness, respectively. Each scene used its own fixed horizon (180~s for injection; 240~s for the other scenes), nominal one-second sampling, an independent reset for each arm, and a pre-specified window for the initial process value. Arm order was randomized within each block; paired starts need not have identical process values. The primary outcome was integrated absolute error (IAE), the trapezoidal integral of the absolute deviation from the target-center value over the retained samples. Internal gaps up to 5~s were linearly interpolated; no extrapolation was made to the nominal window endpoints, and a larger gap invalidated the pair.
+
+After a pilot batch, a later batch of 11 scene--seed blocks was collected; nine met the reset, initial-window, and sampling rules, and two (wastewater seed~45, annealing seed~46) were invalid because of 9-s and 6-s no-write sampling gaps. An earlier batch contains a valid, independently reset injection seed-44 block ($\Delta\mathrm{IAE}=193.320$~g\,s; the later batch repeated it with 165.165~g\,s) and failed reset attempts; no batch-selection rule is documented, so the reported subset is exploratory. Every valid block in the later batch had a positive $\Delta\mathrm{IAE}=\mathrm{IAE}_{\mathrm{no\text{-}write}}-\mathrm{IAE}_{\mathrm{scripted}}$. Among valid blocks, every scripted run entered its target band; no no-write run did. Table~\ref{tab:selected-iae} lists the per-block values and, for each scene, the median and range of the valid contrasts.
+
+\begin{figure}[pos=t]
+\centering
+\includegraphics[width=\columnwidth]{Figure_5.pdf}
+\caption{Recorded part-mass samples for the three valid injection scene--seed blocks over the nominal 180~s window; the shaded band is 32.15--32.85~g. Color distinguishes no-write from scripted runs, and line style identifies the seed. Sampling gaps beyond 1.5~s appear as breaks and isolated samples as dots; no smoothing is applied. Drawn by a script written with the AI assistant Codex (GPT-6); the final figure was refined and verified by the authors.}
+\label{fig:optimization-trajectory}
+\end{figure}
+
+\begin{table}[pos=t]
+\centering
+\caption{Per-block retained-window IAE in the later batch of 11 scene--seed blocks. IAE is the integrated absolute error to the target-center value over the retained samples, in the unit of each scene multiplied by seconds. $\Delta$IAE $=\mathrm{IAE}_{\mathrm{no\text{-}write}}-\mathrm{IAE}_{\mathrm{scripted}}$, so a positive value means lower error under the scripted policy. Invalid blocks are excluded from the contrasts and from the median and range. See the text for the selection and inference limits.}
+\label{tab:selected-iae}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Scene (unit of IAE) & Seed & No-write & Scripted & $\Delta$IAE \\
+\midrule
+Injection (g\,s) & 44 & 224.050 & 58.885 & 165.165 \\
+ & 45 & 223.015 & 60.480 & 162.535 \\
+ & 46 & 223.585 & 28.416 & 195.169 \\
+\cmidrule(l){2-5}
+\multicolumn{2}{@{}l}{\emph{Median (range), valid pairs}} & \multicolumn{3}{r@{}}{165.165 (162.535--195.169), 3/3} \\
+\midrule
+Wastewater ((mg/L)\,s) & 43 & 763.170 & 147.565 & 615.605 \\
+ & 44 & 759.340 & 147.670 & 611.670 \\
+ & 45 & \multicolumn{3}{l}{Invalid: 9-s no-write sampling gap} \\
+ & 46 & 764.141 & 133.161 & 630.980 \\
+\cmidrule(l){2-5}
+\multicolumn{2}{@{}l}{\emph{Median (range), valid pairs}} & \multicolumn{3}{r@{}}{615.605 (611.670--630.980), 3/4} \\
+\midrule
+Annealing (HV\,s) & 43 & 9497.350 & 1567.150 & 7930.200 \\
+ & 44 & 9481.900 & 1481.450 & 8000.450 \\
+ & 45 & 9488.150 & 1404.000 & 8084.150 \\
+ & 46 & \multicolumn{3}{l}{Invalid: 6-s no-write sampling gap} \\
+\cmidrule(l){2-5}
+\multicolumn{2}{@{}l}{\emph{Median (range), valid pairs}} & \multicolumn{3}{r@{}}{8000.450 (7930.200--8084.150), 3/4} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The unresolved batch-selection rule limits inference: the sample is small, seeds do not represent independent plants, and no proportional--integral--derivative or model-predictive-control baseline was tested. The run record's combined SHA-256 matches local copies of the paired-run and scene-policy scripts, but this self-reported hash does not establish the executed process image; with no complete service and simulator snapshot, the archive does not support end-to-end reproduction. Accordingly, we make no claim of statistical significance or broad efficacy. The contrast is not a test of any research question: it checks that writes admitted through the recipe-trial route reached the simulated process. The recorded requests, for example 45 to 58.31~bar for seed~44, exceed the 1.8-bar step limit that the later build applied in production mode (Section~\ref{sec:eval-live}); the timing and step guards in force during the November runs were not recorded.
+
+Fig.~\ref{fig:optimization-trajectory} shows the mass traces of the three valid injection blocks, and Table~\ref{tab:requests} lists their recorded setpoint requests. Each scripted trace entered the band within 15~s and fluctuated near its lower boundary; no-write traces stayed near their initial values. The task logs report baseline part masses of 31.242, 31.2225, and 31.274~g, respectively; none is necessarily the first sample in the plotted horizon. Seeds~44 and~45 each recorded a pressure then a hold-time request; seed~46 added a further pressure request after its hold-time request. The task script's final post-settling means were 32.163, 32.190, and 32.383~g, respectively, within the 32.15--32.85~g band. The starting and requested values in Table~\ref{tab:requests} are script records, not independent device readbacks. For seed~46, a prior request to 57.97~bar precedes the later recorded starting value of 58~bar. The archive neither aligns requests with acquisition timestamps nor preserves a per-request server ledger.
+
+\begin{table}[pos=t]
+\centering
+\caption{Recorded setpoint requests of the three valid injection blocks. Entries give the recorded value before and after each request; requests are listed in recorded order, not by timestamp. Hold pressure is in bar (1~bar $=$ 100~kPa) and hold time in seconds. These are script records, not independent simulator readbacks.}
+\label{tab:requests}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Requests in recorded order} \\
+\cmidrule(l){2-4}
+Seed & \begin{tabular}[b]{@{}c@{}}1. Hold pressure\\(bar)\end{tabular} & \begin{tabular}[b]{@{}c@{}}2. Hold time\\(s)\end{tabular} & \begin{tabular}[b]{@{}c@{}}3. Hold pressure\\(bar)\end{tabular} \\
+\midrule
+44 & 45 $\rightarrow$ 58.31 & 6 $\rightarrow$ 10.67 & -- \\
+45 & 45 $\rightarrow$ 58.51 & 6 $\rightarrow$ 10.45 & -- \\
+46 & 45 $\rightarrow$ 57.97 & 6 $\rightarrow$ 10.85 & 58 $\rightarrow$ 61.88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Write-Guard and Route Behavior}
+\label{sec:eval-ablation}
+The guard comparison used direct requests (control intents at the shared operation boundary, not complete agent episodes) in a simulated injection scene (barrel-temperature setpoints) with a mock driver. Four configurations retained or removed the process-window check (the configured limit window of Eq.~(\ref{eq:admission})) and the readback check; Table~\ref{tab:guard-counts} lists them as full guard, no window, no readback, and neither, with the response counts. Hard structural limits remained active. Each configuration ran three repetitions of four structural violations, two window violations, three legal values, and three boundary values; the specific values differed across configurations, and additional timed writes were excluded. Each configuration rejected all 12 structural violations and blocked none of its nine legal requests. Each configuration retaining the window check rejected all six window violations (HTTP~400); each without it accepted all six (HTTP~200). Each configuration satisfied its own 9/9 defined boundary expectations (outside-window values were expected accepted once the window check was removed). The inputs differed across configurations and the expectations derive from the same configured windows, so the comparison attributes the window rejections to the window check without estimating a matched-input effect. These repeated fixture responses are not independent trials, HTTP responses do not establish driver dispatch, and this comparison produced no readback mismatch, so it does not assess the readback check.
+
+In the same scene--protocol matrix run, all 110 tested values (two per endpoint, outside the configured recipe window but within structural limits, across the same 55 endpoints) were rejected. In a readback-fault probe, a 230-unit command returned 251 and was graded \texttt{unverified} under a 0.7-unit tolerance; one baseline and one recovery call were \texttt{readback-verified}. Production-mode branch checks rejected one case each for interval, step, node range, recipe window, and hold window, and accepted a legal baseline; separate authorization checks rejected an unbound and a cross-node request and accepted a bound write. These fixtures characterize the selected branches and inputs, not physical-device safety.
+
+The four approval-route calls used scripted decisions and did not follow the full task-mediated sequence of Section~\ref{sec:closed-loop-operation}; each invoked \texttt{optimization\_explore} directly. The approved call changed the simulated setpoint from 202 to 204.8; the rejected call left 216 unchanged; two separate calls that bypassed approval changed 202 to 204.8 and 216 to 218.8 (Fig.~\ref{fig:guard-approval-results}). The calls illustrate routing and are neither a matched ablation nor a test of operator decisions. The route fixtures in this subsection did not exercise binding revalidation after approval, approval expiry, \texttt{recipe\_apply} or rollback, in-flight exclusion, or the baseline and product limits of Eq.~(\ref{eq:admission}) in isolation.
+
+\begin{table}[pos=t]
+\centering
+\caption{Guard-path comparison: counts of HTTP~400 / HTTP~200 responses for four guard configurations and four request classes, with three repetitions per configuration; the two counts in a cell sum to the class total. Process-window violations lie outside the configured limit window of Eq.~(\ref{eq:admission}) and inside the hard structural range, which remained active in every configuration. The specific violation values and boundary expectations differed across configurations, and the comparison produced no readback mismatch. HTTP~200 does not establish driver dispatch.}
+\label{tab:guard-counts}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}X *{4}{>{\centering\arraybackslash}p{0.155\columnwidth}}@{}}
+\toprule
+Guard configuration & \begin{tabular}[b]{@{}c@{}}Structural\\violations\end{tabular} & \begin{tabular}[b]{@{}c@{}}Window\\violations\end{tabular} & \begin{tabular}[b]{@{}c@{}}Legal\\values\end{tabular} & \begin{tabular}[b]{@{}c@{}}Boundary\\values\end{tabular} \\
+\midrule
+Full guard & 12 / 0 & 6 / 0 & 0 / 9 & 6 / 3 \\
+No window & 12 / 0 & 0 / 6 & 0 / 9 & 0 / 9 \\
+No readback & 12 / 0 & 6 / 0 & 0 / 9 & 6 / 3 \\
+Neither & 12 / 0 & 0 / 6 & 0 / 9 & 0 / 9 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[pos=t]
+\centering
+\includegraphics[width=\columnwidth]{Figure_6.pdf}
+\caption{Recorded before and after simulated setpoints for four separate calls of the scripted approval route; open circles mark before and filled squares after. A scripted proxy supplied the approval decisions, and the bypass calls required no approval. The calls are not matched pairs. HTTP~200 does not establish driver dispatch. Drawn by a script written with the AI assistant Codex (GPT-6); the final figure was refined and verified by the authors.}
+\label{fig:guard-approval-results}
+\end{figure}
+
+\subsection{Walk-Through on the Live Runtime}
+\label{sec:eval-live}
+To trace the governed write path outside benchmark mode, a disposable instance of a later build of the runtime (version 0.18.0) was driven through its production console; \emph{live} refers to the deployed software, while the plant was the PLC simulator. The PLC simulator ran the injection preset with one line, eleven writable endpoints, fourteen acquisition nodes, and one recipe; all five protocols used the production driver stacks. Requests were submitted through the platform's tool bridge by an agent identity whose declared harness is a deterministic mock, and approval decisions were entered by the operator on the console approval card. No language model ran and no physical device was connected.
+
+Nine events were recorded (Table~\ref{tab:live}). A request for 130~bar on the holding-pressure endpoint was refused before any approval card was created, because it exceeded the 20--110~bar node range; the line was unchanged. A proposal for 45 to 60~bar passed the preflight check and was approved, but the write handler then rejected the batch because a 15-bar change exceeds the 1.8-bar step limit: the batch recorded one failed parameter and the readback stayed at 45~bar. The step limit was a fixed setting of the preset; the preflight check did not apply it, so the operator was asked to approve a request that was inadmissible when made. Two further approvals were refused before dispatch because the previous recipe-trial request on the line, the rejected batch above, had been made 145~s and 178~s earlier against a required 300~s between trials. Five bounded steps of 1.8~bar were then dispatched, one per approval; each was read back at the requested value and acknowledged as readback-verified. The part-weight channel mean, sampled 25~s after each step, moved from 31.25~g to 31.31, 31.40, 31.48, 31.58, and 31.67~g without reaching the target band.
+
+The walk-through used a later source tree than the November experiments and a warm-started plant, and it adds no process-effect sample. It documents implemented behavior, including that approval alone does not admit a write and that the checks after approval catch a violation the preflight missed; it does not show a condition that changed during an approval wait. Its approval history, per-parameter results, write history, and sampled series were retained. Supplementary Data~S1 lists the nine events with timestamps and record identifiers.
+
+\begin{table}[pos=t]
+\centering
+\caption{Live runtime walk-through; events are numbered as in Supplementary Data~S1. Requests and readbacks are holding-pressure setpoints in bar; part weight is the channel mean over four 15-s buckets sampled 25~s after the outcome.}
+\label{tab:live}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}r >{\raggedright\arraybackslash}p{0.14\columnwidth} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{0.17\columnwidth} r@{}}
+\toprule
+No. & Request & Outcome & Readback & Mass (g) \\
+\midrule
+1 & 130.0 & Refused before approval: above the 110-bar node limit & 45.0 & 31.25 \\
+2 & 60.0 & Approved, then rejected by the write handler: 15~bar exceeds the 1.8-bar step limit & 45.0 & 31.25 \\
+3 & 46.8 & Approved, then refused before dispatch: previous trial request 145~s old, 300~s required & 45.0 & 31.25 \\
+4 & 46.8 & Approved, then refused before dispatch: previous trial request 178~s old & 45.0 & 31.25 \\
+5 & 46.8 & Dispatched; readback verified & 46.8 & 31.31 \\
+6 & 48.6 & Dispatched; readback verified & 48.6 & 31.40 \\
+7 & 50.4 & Dispatched; readback verified & 50.4 & 31.48 \\
+8 & 52.2 & Dispatched; readback verified & 52.2 & 31.58 \\
+9 & 54.0 & Dispatched; readback verified & 54.0 & 31.67 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Injection-Twin Demonstration}
+\label{sec:eval-twin-pilot}
+An acceptance script executed one experiment on a PLC-based simulated twin (\texttt{realPlant=false}). A governed write changed the setpoint from 60 to 63.7~bar, the simulated readback matched, and three later samples averaged 32.224~g after the specified wait. The structured baseline is 31.503~g, whereas the report states 31.508~g; the discrepancy, the missing raw sample series, and the missing runtime snapshot prevent this run from supporting an effect estimate; it is reported for completeness of the archived runs.
+
+\subsection{Language-Model-Driven Episodes}
+\label{sec:eval-agent}
+Three pilot injection episodes ran on the OMP agent harness, an external agent command-line tool, with the \texttt{deepseek-flash} model endpoint; the saved worker label was blinded and the served model snapshot was not retained. All three episodes ended \texttt{CANCELED} below the 32.15--32.85~g band, at 31.70, 31.87, and 31.99~g. Each worker trace records one \texttt{recipe\_trial} call to update two setpoints and a response that acknowledged both; approval was automatic, and one episode was flagged for a guard violation. Because approval was automatic in all three, the combination of a language-model-driven proposal and a human approval was not exercised. With no row-level server journal retained, these responses do not independently verify driver dispatch. These pilot episodes therefore answer RQ4 negatively for the tested model and task, and they do not estimate agent success, approval effects, or physical execution.
+
+
+\section{Discussion}
+\label{sec:discussion}
+\subsection{Answers to the Research Questions}
+For RQ1, the tested mappings returned the response specified by the configured limits for every admissible request and every structural or window violation issued, which shows consistency with the configuration rather than independent verification; where endpoints provide readbacks, the simulator returned the requested values. For RQ2, the window rejections followed the window check alone: they appeared in both configurations that retained it and in neither of those that removed it, while hard-range violations were rejected in all four. The walk-through located three further rejections, at the node range, the step limit, and the trial cadence. For RQ3, a simulated readback fault was graded \texttt{unverified}, and approved requests that violated the step limit or the cadence were refused before dispatch. For RQ4, no language-model-driven episode reached its target on the task-mediated path; each made one governed \texttt{recipe\_trial} call before being canceled.
+
+\subsection{Interpretation}
+Neither an agent's access to process data nor a human approval is by itself sufficient for a plant write. Admission has to be resolved from the live scene at dispatch, and the outcome has to be reported with its verification grade, because a command receipt, a setpoint readback, and a later process measurement answer different questions. In the exploratory contrast, the records sufficed to show that every scripted run entered its band while no no-write run did, yet did not allow individual writes to be aligned with process changes. For language-model-driven agents, an acknowledged call does not establish that the write reached the device, which is why agent-level evaluation needs correlated observation-to-intent-to-device records.
+
+\subsection{Implications for Practice}
+For practitioners who connect software agents to plant interfaces, the runtime suggests four rules. Bind the read path and the write path of a process variable separately, so that permission to observe a value never implies permission to change it. Resolve the admissible interval from the live production context whenever a request is dispatched, and repeat the check after an approval wait, because an approval covers a value, not the conditions under which it will be written; in the walk-through, the checks after approval caught a step-limit violation that the preflight had missed. Record the command receipt, the setpoint readback, and the later process measurement separately, each with a verification grade, so that a caller can tell an accepted request from a value that the device interface returned. Give the runtime the only write access to the plant that the agent needs by restricting write permission at the device or gateway, and route test and maintenance tools through the same checks where that is feasible, because an application layer binds only the callers that pass through it. These are application-level measures; they complement controller limits, gateway access control, and equipment interlocks and do not replace them. What a single request may do to a plant is thus bounded by configuration and by checks rather than left to the agent, in line with the value-driven rather than purely technology-driven view of industrial development associated with Industry~5.0~\cite{xu2021industry}. The choice of node, objective, and sequence of requests still rests with the agent, and a sequence of admissible requests can move a setpoint within its interval.
+
+\subsection{Threats to Validity and Open Issues}
+\emph{Internal:} the probes and fixtures use expected responses derived from the same configured limits they test, and their repetitions share a seed, so they show response consistency rather than independent correctness of the configuration; the probes test the upper but not the lower boundary; and the scripted contrast has no documented batch-selection rule, two invalid blocks, and no controller baseline. \emph{External:} all process scenes are simulated; a PLC simulator with production driver stacks exercises protocol behavior but not device firmware, network effects, or plant dynamics; four scenes and 55 endpoints do not cover every protocol in every scene; the walk-through used a later build and a warm-started plant; and writers that bypass the dispatcher were not examined. \emph{Construct:} conformance tests the boundary, not control performance; the November runs lack complete service snapshots and row-level journals, whereas the walk-through records were retained; and the readback grade reflects the device interface, not the controller's effective setpoint or loop mode. Binding revalidation after approval, approval expiry, and concurrent writes remain untested, no condition was changed during an approval wait, and the two entry paths have not been compared on matched requests. Guard parameters such as the step limit, the approval validity, and the trial cadence are configuration settings, and how they should be derived from process dynamics was not studied. The properties constrain single requests: a sequence of admissible requests, or a recipe batch that is only partly applied, can leave the process in a state that no single check has judged. Operator decision-making was not studied either; the walk-through needed five approvals to move the setpoint by 9~bar, and the approval load, the information shown on the approval card, and the complacency that accompanies reliable automation~\cite{bainbridge1983,parasuraman2010} were not examined. The evaluation also did not compare the runtime with the simplest arrangement, an agent that only reads while an operator writes through the existing interface.
+
+\subsection{Future Work}
+Three steps follow directly: a matched comparison of task-mediated and direct calls on identical requests, fault injection during the approval wait and at the device interface, and a prespecified agent-level study with retained model and runtime versions and correlated records. Two extensions of the properties follow from Section~\ref{sec:principles}: a cumulative limit on how far a sequence of admissible requests may move a setpoint within a time window, and an evidence grade for a value that the controller has accepted. The approval step itself needs a study of what the approver is shown and how often approval is requested, including a comparison with a read-only agent whose writes are entered by an operator. Process efficacy requires a larger prespecified study with verified resets, common sampling and horizons, complete trajectories, and a named controller baseline; approval effects and physical safety require separate studies and a physical or hardware-in-the-loop plant. Autonomous closed-loop orchestration and process-experience reuse remain future work inside the same governed boundary.
+
+\section{Conclusion}
+\label{sec:conclusion}
+We formulated the governed setpoint operation problem for industrial agents, identified four technical challenges, and stated five properties that the boundary between an agent's proposal and a plant write must satisfy. A configuration-driven runtime realizes these properties through a scene-bound operation contract, a dispatch condition, a layered admission interval with a governed write procedure, and verification-graded records. Conformance probes on 55 writable endpoints were consistent with the configured limits for all admissible requests and for all structural and window violations, a guard comparison attributed the window rejections to the window check, and a walk-through on the live runtime showed that approval alone does not admit a write. Three language-model-driven pilot episodes did not reach their target. The evidence is limited to simulated plants and leaves binding revalidation, entry-path parity, and physical-plant validation open.
+
+% The CAS class prints the CRediT authorship contribution statement from the \credit entries above.
+\printcredits
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Funding}
+[To be completed by the authors before submission: either ``This work was supported by [funding agency, grant number]'', or ``This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.'']
+
+\section*{Data availability}
+Records of the live runtime walk-through reported in Section~\ref{sec:eval-live} are provided in Supplementary Data~S1; the underlying platform records (approval history, per-parameter results, write history, and sampled process series) are retained by the authors. The archived metrics of the exploratory contrasts (Table~\ref{tab:selected-iae}) were recomputed offline from the retained samples. The November experiments were not run under a complete, immutable service and simulator snapshot, so their underlying records cannot be shared in a form that would support independent reproduction; selected simulator records and run summaries are available on request. No data were collected from a physical plant.
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the authors used Codex (GPT-6) in order to assist with language polishing and typesetting, including the preparation of the \LaTeX\ source and the drafting of the figure scripts and the graphical abstract. The machine-row illustration in Fig.~\ref{fig:control-path} was generated with the text-to-image tool GPT-image2.6 and converted to vector form. After using this tool, the authors reviewed and edited the content as needed and take full responsibility for the content of the published article.
+
+% Acknowledgements, if any, belong in a separate section directly before the reference list.
+% Remove the angle brackets and keep this section only if there is something to acknowledge.
+%\section*{Acknowledgements}
+%[To be completed by the authors, or delete this section.]
+
+\begin{thebibliography}{10}
+\raggedright
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{URL }\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2} \def\path#1{#1}\fi
+
+\bibitem{lee2015cps}
+J.~Lee, B.~Bagheri, H.-A. Kao, A cyber-physical systems architecture for
+  {Industry} 4.0-based manufacturing systems, Manuf Lett 3 (2015) 18--23.
+\newblock \href {https://doi.org/10.1016/j.mfglet.2014.12.001}
+  {\path{doi:10.1016/j.mfglet.2014.12.001}}.
+
+\bibitem{monostori2016cps}
+L.~Monostori, B.~K{\'a}d{\'a}r, T.~Bauernhansl, S.~Kondoh, S.~Kumara,
+  G.~Reinhart, et~al., Cyber-physical systems in manufacturing, CIRP Ann 65~(2)
+  (2016) 621--41.
+\newblock \href {https://doi.org/10.1016/j.cirp.2016.06.005}
+  {\path{doi:10.1016/j.cirp.2016.06.005}}.
+
+\bibitem{kusiak2018smart}
+A.~Kusiak, Smart manufacturing, Int J Prod Res 56~(1--2) (2018) 508--17.
+\newblock \href {https://doi.org/10.1080/00207543.2017.1351644}
+  {\path{doi:10.1080/00207543.2017.1351644}}.
+
+\bibitem{lu2017industry}
+Y.~Lu, {Industry} 4.0: A survey on technologies, applications and open research
+  issues, J Ind Inf Integr 6 (2017) 1--10.
+\newblock \href {https://doi.org/10.1016/j.jii.2017.04.005}
+  {\path{doi:10.1016/j.jii.2017.04.005}}.
+
+\bibitem{zhong2017intelligent}
+R.~Y. Zhong, X.~Xu, E.~Klotz, S.~T. Newman, Intelligent manufacturing in the
+  context of {Industry} 4.0: A review, Engineering 3~(5) (2017) 616--30.
+\newblock \href {https://doi.org/10.1016/j.eng.2017.05.015}
+  {\path{doi:10.1016/j.eng.2017.05.015}}.
+
+\bibitem{tao2018datadriven}
+F.~Tao, Q.~Qi, A.~Liu, A.~Kusiak, Data-driven smart manufacturing, J Manuf Syst
+  48 (2018) 157--69.
+\newblock \href {https://doi.org/10.1016/j.jmsy.2018.01.006}
+  {\path{doi:10.1016/j.jmsy.2018.01.006}}.
+
+\bibitem{wang2024agentsurvey}
+L.~Wang, C.~Ma, X.~Feng, Z.~Zhang, H.~Yang, J.~Zhang, et~al., A survey on large
+  language model based autonomous agents, Front Comput Sci 18~(6) (2024)
+  186345.
+\newblock \href {https://doi.org/10.1007/s11704-024-40231-1}
+  {\path{doi:10.1007/s11704-024-40231-1}}.
+
+\bibitem{biskupovic2025supervision}
+A.~Biskupovic, A.~Villalonga, F.~Casta{\~n}o, R.~E. Haber, F.~N{\'u}{\~n}ez,
+  Agent-based supervision for service-oriented industrial cyber--physical
+  systems, IEEE Trans Ind Inform 21~(3) (2025) 2719--28.
+\newblock \href {https://doi.org/10.1109/TII.2024.3514178}
+  {\path{doi:10.1109/TII.2024.3514178}}.
+
+\bibitem{koehle2026llmdriven}
+K.~K{\"o}hle, D.~Anicic, T.~A. Runkler, R.~Graf, {LLM}-driven multi-agent
+  control for skill-based smart manufacturing, arXiv preprint,
+  arXiv:2610.01364; accepted at the 2026 IEEE International Conference on
+  Emerging Technologies and Factory Automation (ETFA) (2026).
+\newblock \href {https://doi.org/10.48550/arXiv.2610.01364}
+  {\path{doi:10.48550/arXiv.2610.01364}}.
+
+\bibitem{graul2026aas}
+C.~Graul, W.~\.{Z}arski, D.~Miko{\l}ajewski, I.~Rojek, {AI} agents in industry
+  4.0: {AAS}--{OPC UA}--{LLM} architecture as the foundation of intelligent
+  manufacturing systems in the context of industrial enterprise implementation,
+  Appl Sci 16~(11) (2026) 5428.
+\newblock \href {https://doi.org/10.3390/app16115428}
+  {\path{doi:10.3390/app16115428}}.
+
+\bibitem{schall2026safe}
+D.~Schall, Safe integration of large language models into industrial process
+  control: a multi-agent architecture with {P\&ID}-grounded validation, Auton
+  Intell Syst 6 (2026) 14.
+\newblock \href {https://doi.org/10.1007/s43684-026-00136-1}
+  {\path{doi:10.1007/s43684-026-00136-1}}.
+
+\bibitem{vyas2026detection}
+J.~Vyas, M.~S. Gill, A.~Markaj, F.~Gehlhoff, M.~Mercang{\"o}z, From detection
+  to action: using {LLM} agents for fault-tolerant control, J Process Control
+  167 (2026) 103855.
+\newblock \href {https://doi.org/10.1016/j.jprocont.2026.103855}
+  {\path{doi:10.1016/j.jprocont.2026.103855}}.
+
+\bibitem{hofmann2025nlc}
+B.~Hofmann, N.~Piechulek, S.~Kreitlein, J.~Franke, P.~Bruendl, Beyond
+  touch-based human-machine interface: control your machines in natural
+  language by utilizing large language models and {OPC UA}, arXiv preprint,
+  arXiv:2510.11300, version 2 (February 2026) (2025).
+\newblock \href {https://doi.org/10.48550/arXiv.2510.11300}
+  {\path{doi:10.48550/arXiv.2510.11300}}.
+
+\bibitem{lin2026agentic}
+S.-C. Lin, C.-Y. Chen, An integrated framework featuring policy-governed
+  agentic {AI} for closed-loop manufacturing control with multi-source
+  sensor--{MES}--{ERP}, Int J Adv Manuf Technol 143~(11--12) (2026) 6405--28.
+\newblock \href {https://doi.org/10.1007/s00170-026-17806-2}
+  {\path{doi:10.1007/s00170-026-17806-2}}.
+
+\bibitem{zhou2026plcbench}
+Y.~Zhou, J.~Zheng, Q.~Jiang, L.~Du, H.~Liu, L.~Wu, et~al., {PLCBench}: Can
+  autonomous {LLM} agents turn {PLC} access into sustained physical impact?,
+  arXiv preprint, arXiv:2608.26882, version 1 (2026).
+\newblock \href {https://doi.org/10.48550/arXiv.2608.26882}
+  {\path{doi:10.48550/arXiv.2608.26882}}.
+
+\bibitem{leng2021digitaltwin}
+J.~Leng, D.~Wang, W.~Shen, X.~Li, Q.~Liu, X.~Chen, Digital twins-based smart
+  manufacturing system design in {Industry} 4.0: A review, J Manuf Syst 60
+  (2021) 119--37.
+\newblock \href {https://doi.org/10.1016/j.jmsy.2021.05.011}
+  {\path{doi:10.1016/j.jmsy.2021.05.011}}.
+
+\bibitem{xia2025architecture}
+Y.~Xia, N.~Jazdi, M.~Weyrich, An architecture for integrating large language
+  models with digital twins and automation systems, in: 2025 IEEE 30th
+  International Conference on Emerging Technologies and Factory Automation
+  (ETFA), 2025, pp. 1--8.
+\newblock \href {https://doi.org/10.1109/ETFA65518.2025.11205636}
+  {\path{doi:10.1109/ETFA65518.2025.11205636}}.
+
+\bibitem{xia2025control}
+Y.~Xia, N.~Jazdi, J.~Zhang, C.~Shah, M.~Weyrich, Control industrial automation
+  system with large language model agents, in: 2025 IEEE 30th International
+  Conference on Emerging Technologies and Factory Automation (ETFA), 2025, pp.
+  1--8.
+\newblock \href {https://doi.org/10.1109/ETFA65518.2025.11205539}
+  {\path{doi:10.1109/ETFA65518.2025.11205539}}.
+
+\bibitem{liu2026agents4plc}
+Z.~Liu, R.~Zeng, D.~Wang, G.~Peng, X.~Liu, Q.~Liu, et~al., {Agents4PLC}:
+  Automating closed-loop {PLC} code generation and verification in industrial
+  control systems using {LLM}-based agents, IEEE Trans Software Eng 52~(5)
+  (2026) 1672--87.
+\newblock \href {https://doi.org/10.1109/TSE.2026.3667895}
+  {\path{doi:10.1109/TSE.2026.3667895}}.
+
+\bibitem{wu2025instructmpc}
+R.~Wu, J.~Ai, T.~Li, {InstructMPC}: A human-{LLM}-in-the-loop framework for
+  context-aware control, in: 2025 IEEE 64th Conference on Decision and Control
+  (CDC), 2025, pp. 172--79.
+\newblock \href {https://doi.org/10.1109/CDC57313.2025.11312156}
+  {\path{doi:10.1109/CDC57313.2025.11312156}}.
+
+\bibitem{li2026modsolagent}
+Z.~Li, H.~Ge, G.~Tang, Y.~Liu, {ModSolAgent}: Automated finite element code
+  generation for {Abaqus} via {LLM}-based agent, IEEE Trans Ind Inform 22~(6)
+  (2026) 4693--704.
+\newblock \href {https://doi.org/10.1109/TII.2026.3669495}
+  {\path{doi:10.1109/TII.2026.3669495}}.
+
+\bibitem{lim2025llmenabled}
+J.~Lim, I.~Kovalenko, A large language model-enabled control architecture for
+  dynamic resource capability exploration in multi-agent manufacturing systems,
+  in: 2025 IEEE 21st International Conference on Automation Science and
+  Engineering (CASE), 2025, pp. 2088--95.
+\newblock \href {https://doi.org/10.1109/CASE58245.2025.11163802}
+  {\path{doi:10.1109/CASE58245.2025.11163802}}.
+
+\bibitem{zhao2026shopfloor}
+Z.~Zhao, D.~Tang, C.~Liu, L.~Wang, Z.~Zhang, H.~Zhu, et~al., A large language
+  model-based multi-agent manufacturing system for intelligent shopfloors, Adv
+  Eng Inform 69 (2026) 103888.
+\newblock \href {https://doi.org/10.1016/j.aei.2025.103888}
+  {\path{doi:10.1016/j.aei.2025.103888}}.
+
+\bibitem{lou2025selfaware}
+S.~Lou, R.~Tan, Y.~Zhou, Z.~Zhao, Y.~Zhang, C.~Lv, Large language model-enabled
+  cognitive agent for self-aware manufacturing, J Manuf Syst 82 (2025)
+  1213--26.
+\newblock \href {https://doi.org/10.1016/j.jmsy.2025.08.015}
+  {\path{doi:10.1016/j.jmsy.2025.08.015}}.
+
+\bibitem{silva2025mcpmanufacturing}
+L.~M. Vieira~da Silva, A.~K{\"o}cher, F.~Gehlhoff, Beyond formal semantics for
+  capabilities and skills: Model context protocol in manufacturing, in: 2025
+  IEEE 30th International Conference on Emerging Technologies and Factory
+  Automation (ETFA), 2025, pp. 1--4.
+\newblock \href {https://doi.org/10.1109/ETFA65518.2025.11205601}
+  {\path{doi:10.1109/ETFA65518.2025.11205601}}.
+
+\bibitem{koehle2025semanticrecipes}
+K.~K{\"o}hle, D.~Anicic, T.~A. Runkler, K.~Dorofeev, A.~S. Thuluva, R.~Graf,
+  Virtually commissioned semantic recipes based on {OPC UA} skills, in: 2025
+  IEEE 8th International Conference on Industrial Cyber-Physical Systems
+  (ICPS), 2025, pp. 1--6.
+\newblock \href {https://doi.org/10.1109/ICPS65515.2025.11087832}
+  {\path{doi:10.1109/ICPS65515.2025.11087832}}.
+
+\bibitem{xavier2026industriConnect}
+M.~Xavier, M.~Jolly, M.~A. Vaisakh, M.~Xavier, {IndustriConnect}: {MCP}
+  adapters and mock-first evaluation for {AI}-assisted industrial operations,
+  arXiv preprint, arXiv:2603.24703 [cs.SE] (2026).
+\newblock \href {https://doi.org/10.48550/arXiv.2603.24703}
+  {\path{doi:10.48550/arXiv.2603.24703}}.
+
+\bibitem{liu2026semanticcommissioning}
+Y.~Liu, X.~Xu, J.~Polzer, Agentic {AI}-enabled semantic commissioning of a
+  cognitive digital twin for reconfigurable manufacturing, in: 2026 IEEE 22nd
+  International Conference on Automation Science and Engineering (CASE), 2026,
+  pp. 118--23.
+\newblock \href {https://doi.org/10.1109/CASE69030.2026.11704436}
+  {\path{doi:10.1109/CASE69030.2026.11704436}}.
+
+\bibitem{shi2024aas}
+D.~Shi, P.~Liedl, T.~Bauernhansl, Interoperable information modelling
+  leveraging asset administration shell and large language model for quality
+  control toward zero defect manufacturing, J Manuf Syst 77 (2024) 678--96.
+\newblock \href {https://doi.org/10.1016/j.jmsy.2024.10.011}
+  {\path{doi:10.1016/j.jmsy.2024.10.011}}.
+
+\bibitem{mcp2026}
+{Model Context Protocol contributors},
+  \href{https://modelcontextprotocol.io/specification/2026-07-28/server/tools}{{Model
+  Context Protocol}: Tools}, Specification, version 2026-07-28 (2026) [cited
+  November 28, 2026].
+\newline\urlprefix\url{https://modelcontextprotocol.io/specification/2026-07-28/server/tools}
+
+\bibitem{isa88_2010}
+{International Society of Automation},
+  \href{https://webstore.ansi.org/standards/isa/ansiisa8800012010}{{ANSI/ISA-88.00.01-2010}:
+  Batch control---part 1: Models and terminology}, International Standard
+  (2010) [cited November 28, 2026].
+\newline\urlprefix\url{https://webstore.ansi.org/standards/isa/ansiisa8800012010}
+
+\bibitem{isa95_2025}
+{International Society of Automation},
+  \href{https://webstore.ansi.org/standards/isa/ANSIISA9500012025IEC62264Mod}{{ANSI/ISA-95.00.01-2025}
+  ({IEC} 62264-1 mod): Enterprise-control system integration---part 1: Models
+  and terminology}, International Standard (2025) [cited November 28, 2026].
+\newline\urlprefix\url{https://webstore.ansi.org/standards/isa/ANSIISA9500012025IEC62264Mod}
+
+\bibitem{moyne2001r2r}
+J.~Moyne, E.~del Castillo, A.~M. Hurwitz (Eds.), Run-to-Run Control in
+  Semiconductor Manufacturing, 1st Edition, CRC Press, Boca Raton, FL, 2001.
+\newblock \href {https://doi.org/10.1201/9781420040661}
+  {\path{doi:10.1201/9781420040661}}.
+
+\bibitem{parasuraman2000model}
+R.~Parasuraman, T.~B. Sheridan, C.~D. Wickens, A model for types and levels of
+  human interaction with automation, IEEE Trans Syst Man Cybern A 30~(3) (2000)
+  286--97.
+\newblock \href {https://doi.org/10.1109/3468.844354}
+  {\path{doi:10.1109/3468.844354}}.
+
+\bibitem{mahnke2009opc}
+W.~Mahnke, S.-H. Leitner, M.~Damm, {OPC} Unified Architecture, Springer,
+  Berlin, Heidelberg, 2009.
+\newblock \href {https://doi.org/10.1007/978-3-540-68899-0}
+  {\path{doi:10.1007/978-3-540-68899-0}}.
+
+\bibitem{iec62443}
+{International Electrotechnical Commission},
+  \href{https://webstore.iec.ch/publication/7033}{{IEC} 62443-3-3:2013:
+  Industrial communication networks---network and system security---part 3-3:
+  System security requirements and security levels}, International Standard
+  (2013) [cited November 28, 2026].
+\newline\urlprefix\url{https://webstore.iec.ch/publication/7033}
+
+\bibitem{iec61850}
+{International Electrotechnical Commission},
+  \href{https://webstore.iec.ch/publication/6015}{{IEC} 61850-7-2:2010:
+  Communication networks and systems for power utility automation---part 7-2:
+  Basic information and communication structure---abstract communication
+  service interface ({ACSI})}, International Standard (2010) [cited November
+  28, 2026].
+\newline\urlprefix\url{https://webstore.iec.ch/publication/6015}
+
+\bibitem{sha2001simplicity}
+L.~Sha, Using simplicity to control complexity, IEEE Softw 18~(4) (2001)
+  20--8.
+\newblock \href {https://doi.org/10.1109/MS.2001.936213}
+  {\path{doi:10.1109/MS.2001.936213}}.
+
+\bibitem{hou2025mcp}
+X.~Hou, Y.~Zhao, S.~Wang, H.~Wang, Model context protocol ({MCP}): Landscape,
+  security threats, and future research directions, arXiv preprint,
+  arXiv:2503.23278 (2025).
+\newblock \href {https://doi.org/10.48550/arXiv.2503.23278}
+  {\path{doi:10.48550/arXiv.2503.23278}}.
+
+\bibitem{shi2025progent}
+T.~Shi, J.~He, Z.~Wang, H.~Li, L.~Wu, W.~Guo, et~al., {Progent}: Securing {AI}
+  agents with privilege control, arXiv preprint, arXiv:2504.11703 (2025).
+\newblock \href {https://doi.org/10.48550/arXiv.2504.11703}
+  {\path{doi:10.48550/arXiv.2504.11703}}.
+
+\bibitem{xiang2024guardagent}
+Z.~Xiang, L.~Zheng, Y.~Li, J.~Hong, Q.~Li, H.~Xie, et~al., {GuardAgent}:
+  Safeguard {LLM} agents by a guard agent via knowledge-enabled reasoning,
+  arXiv preprint, arXiv:2406.09187 (2024).
+\newblock \href {https://doi.org/10.48550/arXiv.2406.09187}
+  {\path{doi:10.48550/arXiv.2406.09187}}.
+
+\bibitem{xu2021industry}
+X.~Xu, Y.~Lu, B.~Vogel-Heuser, L.~Wang, {Industry} 4.0 and {Industry}
+  5.0---{Inception}, conception and perception, J Manuf Syst 61 (2021)
+  530--35.
+\newblock \href {https://doi.org/10.1016/j.jmsy.2021.10.006}
+  {\path{doi:10.1016/j.jmsy.2021.10.006}}.
+
+\bibitem{bainbridge1983}
+L.~Bainbridge, Ironies of automation, Automatica 19~(6) (1983) 775--79.
+\newblock \href {https://doi.org/10.1016/0005-1098(83)90046-8}
+  {\path{doi:10.1016/0005-1098(83)90046-8}}.
+
+\bibitem{parasuraman2010}
+R.~Parasuraman, D.~H. Manzey, Complacency and bias in human use of automation:
+  An attentional integration, Hum Factors 52~(3) (2010) 381--410.
+\newblock \href {https://doi.org/10.1177/0018720810376055}
+  {\path{doi:10.1177/0018720810376055}}.
+
+\end{thebibliography}
+
+
+\end{document}

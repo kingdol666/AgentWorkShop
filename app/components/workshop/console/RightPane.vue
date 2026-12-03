@@ -11,6 +11,8 @@ type TaskTarget = { channelId: string, taskId: string }
 defineProps<{
   /** 聚焦 channel;undefined = 无挂载频道 */
   channelId?: string
+  /** 全工作台选中的平台 session */
+  sessionId?: string | null
   rightWidth: number
   /** workspace 列表是否已从服务端返回 */
   loaded: boolean
@@ -40,6 +42,7 @@ const emit = defineEmits<{
     >
       <workshop-inspector-panel
         :channel-id="channelId"
+        :session-id="sessionId"
         @open-agent="emit('openAgent', $event)"
         @open-task="emit('openTask', { channelId, taskId: $event })"
       />

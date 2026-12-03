@@ -20,7 +20,7 @@ export abstract class ManagerBus extends ManagerState {
     const taskListeners = new Set<(e: { taskId: string, state?: TaskState, progress?: number }) => void>()
     const agentListeners = new Set<(e: { agentId: string, state: 'idle' | 'busy' | 'stopped' }) => void>()
     const messageListeners = new Set<(message: A2AMessage) => void>()
-    const memoryListeners = new Set<(e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string }) => void>()
+    const memoryListeners = new Set<(e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string, sessionId?: string | null }) => void>()
     const memberListeners = new Set<(e: MemberChangeEvent) => void>()
     /** v17 群聊事件订阅者(ws hub 建流时挂接;chat.message / chat.delivery.status / chat.member / chat.settings) */
     const chatListeners = new Set<(e: { type: string, payload: unknown }) => void>()
@@ -162,7 +162,7 @@ export abstract class ManagerBus extends ManagerState {
     return this.buses.get(channelId)?.onEvent(fn) ?? (() => {})
   }
 
-  subscribeTaskEvents(channelId: string, fn: (e: { taskId: string, state?: TaskState, progress?: number, agentId?: string, task?: TaskEventTask }) => void): () => void {
+  subscribeTaskEvents(channelId: string, fn: Parameters<ChannelBus['onTaskEvent']>[0]): () => void {
     // 真实退订(同上:防 stream 重绑泄漏导致 task.status 双发落库)
     this.ensureChannelBus(channelId)
     return this.buses.get(channelId)?.onTaskEvent(fn) ?? (() => {})
@@ -175,7 +175,7 @@ export abstract class ManagerBus extends ManagerState {
   }
 
   /** 订阅 channel 内记忆写入(AEP memory.saved 事件源) */
-  subscribeMemoryEvents(channelId: string, fn: (e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string }) => void): () => void {
+  subscribeMemoryEvents(channelId: string, fn: (e: { agentId: string, scope: 'private' | 'shared', title: string, dedupKey: string, sessionId?: string | null }) => void): () => void {
     this.ensureChannelBus(channelId)
     return this.buses.get(channelId)?.onMemoryEvent(fn) ?? (() => {})
   }

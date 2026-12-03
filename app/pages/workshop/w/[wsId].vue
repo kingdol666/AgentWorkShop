@@ -19,6 +19,7 @@
  * pages 下任何 .vue 当路由。scoped 样式随标记进各组件自己的 <style scoped>。
  */
 import { useResponsive } from '@/app/composables/useResponsive'
+import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 import ConsoleRail from '@/app/components/workshop/console/Rail.vue'
 import ConsoleTopbar from '@/app/components/workshop/console/Topbar.vue'
 import ConsoleLeftPane from '@/app/components/workshop/console/LeftPane.vue'
@@ -59,40 +60,86 @@ const {
   onViewKey,
 } = useWorkspaceShell(isDesktop, channelId)
 
-/** 对话页会话作用域（null=新对话）：侧栏/顶部会话条/详情共用一份。 */
-const chatSessionId = ref<string | null>(null)
+/**
+ * 全工作台会话选中态（2026-12-03）：侧栏/时间线/泳道/任务板/同屏/小镇/检查器共用。
+ * 点击会话只切换选中，不强制跳回对话页；用户在哪个视图就按新 session 重渲染。
+ */
 const route = useRoute()
 const router = useRouter()
-function openChatSession(sessionId: string | null): void {
-  chatSessionId.value = sessionId
-  view.value = 'chat'
+const api = useWorkshopApi()
+const selection = shallowRef<{ channelId: string, id: string | null }>()
+const chatSessionId = computed({
+  get: () => selection.value?.channelId === channelId.value ? selection.value?.id ?? null : null,
+  set: openChatSession,
+})
+
+function replaceSessionQuery(id: string | null): void {
+  const query = { ...route.query }
+  if (id) query.session = id
+  else delete query.session
+  void router.replace({ path: route.path, query, hash: route.hash })
 }
+
+function openChatSession(id: string | null): void {
+  if (!channelId.value) return
+  selection.value = { channelId: channelId.value, id }
+  replaceSessionQuery(id)
+}
+
+// 深链指定了频道时，侧栏选择要更新 URL；没有深链时继续由工作区状态驱动。
+function selectWorkspaceChannel(id: string): void {
+  if (id === channelId.value || typeof route.query.channel !== 'string') return
+  const query = { ...route.query }
+  query.channel = id
+  delete query.session
+  void router.replace({ path: route.path, query, hash: route.hash })
+}
+
+// Only new URL input can select a deep link. A store-driven channel switch can
+// render before router.replace settles, so the unchanged query still belongs to the old channel.
+watch([channelId, () => route.query.channel, () => route.query.session], async ([channel, queryChannel, querySession], [, prevQueryChannel, prevQuerySession], onCleanup) => {
+  if (!channel) return
+  const previous = selection.value
+  const sameQuery = queryChannel === prevQueryChannel && querySession === prevQuerySession
+  if (previous && previous.channelId !== channel && sameQuery) {
+    selection.value = { channelId: channel, id: null }
+    if (querySession !== undefined || previous.id !== null) replaceSessionQuery(null)
+    return
+  }
+
+  const wanted = typeof querySession === 'string' ? querySession : null
+  if (previous?.channelId === channel && (previous.id === wanted || (sameQuery && previous.id))) return
+  const pending = { channelId: channel, id: null }
+  selection.value = pending
+  if (!wanted) return
+
+  // Valid sessions need not appear on the first page of the selector.
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  const isCurrent = () => current && selection.value === pending && channelId.value === channel
+    && route.query.channel === queryChannel && route.query.session === querySession
+  try {
+    const { data } = await api.getChannelSession(channel, wanted)
+    if (isCurrent() && data?.channelId === channel && data.id === wanted) selection.value = { channelId: channel, id: wanted }
+  }
+  catch (err) {
+    const status = (err as { response?: { status?: number } })?.response?.status
+    if (isCurrent() && (status === 403 || status === 404)) replaceSessionQuery(null)
+  }
+}, { immediate: true })
+
 /**
  * 无会话时发给 Agent：服务端已建会话 + 落首条，页面立刻选中新会话。
  * 会话清单的选中权仍归本页（与侧栏/顶部会话条同一份状态）。
  */
 const sessionListRevision = useState<number>('aw-session-list-revision', () => 0)
 function onSessionStarted(payload: { sessionId: string }): void {
-  chatSessionId.value = payload.sessionId
+  openChatSession(payload.sessionId)
   view.value = 'chat'
   sessionListRevision.value += 1
 }
-// 选中会话与 URL ?session= 同步：刷新/分享/前进后退都定位同一会话，切换即整页重挂载。
-watch(chatSessionId, (id) => {
-  const current = typeof route.query.session === 'string' ? route.query.session : ''
-  if ((id ?? '') === current) return
-  const query = { ...route.query }
-  if (id) query.session = id
-  else delete query.session
-  void router.replace({ path: route.path, query })
-})
-// 切频道 = 切会话上下文：回到新对话，避免把 A 频道的会话选中带到 B 频道。
-// 只在“切到另一个有效频道”时清空：workspace 重载/快照可能让 channelId 短暂
-// undefined 再回来，清空会把已选中的会话打回新对话（实测缺陷）。
-watch(channelId, (next, prev) => {
-  if (!next || next === prev) return
-  chatSessionId.value = null
-})
 
 // 覆盖层(抽屉 / ⌘K / A2A):活动条、中部画布、右栏三处入口在此汇聚成一份状态
 const {
@@ -152,6 +199,7 @@ watch(leftOpen, (open) => {
         ref="leftPaneRef"
         :ws-id="wsId"
         :channel-id="channelId"
+        :session-id="chatSessionId"
         :active-session-id="chatSessionId"
         :left-width="leftWidth"
         :narrow="narrowUI"
@@ -159,6 +207,7 @@ watch(leftOpen, (open) => {
         @open-agent="openAgentInChannel"
         @open-palette="paletteOpen = true"
         @open-session="openChatSession"
+        @select-channel="selectWorkspaceChannel"
       />
       <workshop-pane-splitter
         v-if="leftOpen && !narrowUI"
@@ -187,6 +236,7 @@ watch(leftOpen, (open) => {
         />
         <ConsoleCenterPane
           v-model:chat-session-id="chatSessionId"
+          :session-id="chatSessionId"
           :ws-id="wsId"
           :channel-id="channelId"
           :view="view"
@@ -205,7 +255,7 @@ watch(leftOpen, (open) => {
           v-model:a2a-open="a2aDebugOpen"
           :ws-id="wsId"
           :channel-id="channelId"
-          :session-active="view === 'chat' && !!chatSessionId"
+          :session-active="!!chatSessionId"
           @session-started="onSessionStarted"
         />
       </section>
@@ -219,6 +269,7 @@ watch(leftOpen, (open) => {
       <ConsoleRightPane
         v-if="rightOpen && !narrowUI"
         :channel-id="channelId"
+        :session-id="chatSessionId"
         :right-width="rightWidth"
         :loaded="loaded"
         :view="view"

@@ -13,7 +13,7 @@
  *   project_id / project_work_item_id 提供任务溯源，供项目观测与前端展示使用。
  */
 import { randomUUID } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { ChannelMode } from './database/rows'
 
 export interface ChannelSessionRow {
@@ -69,12 +69,15 @@ export function createChannelSessionRepo(db: DatabaseSync) {
   const beginClosingStmt = db.prepare(`UPDATE channel_sessions SET status = 'closing' WHERE id = ? AND status IN ('active', 'closing')`)
   const byStatusStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE status = ? ORDER BY created_at ASC`)
   const renameStmt = db.prepare(`UPDATE channel_sessions SET title = ? WHERE id = ?`)
+  const setMemberMapStmt = db.prepare(`UPDATE channel_sessions SET member_map_json = ? WHERE id = ?`)
   const setVisibilityStmt = db.prepare(`UPDATE channel_sessions SET visibility = ? WHERE id = ?`)
   const setArchivedStmt = db.prepare(`UPDATE channel_sessions SET archived_at = ? WHERE id = ?`)
   const removeStmt = db.prepare(`DELETE FROM channel_sessions WHERE id = ?`)
 
   return {
     create(input: {
+      /** 可选：调用方预生成 id（session-clone 需在 clone 落库前知道 sessionId） */
+      id?: string
       channelId: string
       title?: string
       memoryPolicy?: string
@@ -94,7 +97,7 @@ export function createChannelSessionRepo(db: DatabaseSync) {
       prefabSnapshotHash?: string
       visibility?: 'private' | 'channel'
     }): ChannelSessionRow {
-      const id = `cs-${randomUUID().slice(0, 8)}`
+      const id = input.id ?? `cs-${randomUUID().slice(0, 8)}`
       const now = new Date().toISOString()
       insertStmt.run(
         id,
@@ -130,6 +133,57 @@ export function createChannelSessionRepo(db: DatabaseSync) {
       return byChannelStmt.all(channelId) as unknown as ChannelSessionRow[]
     },
 
+    /**
+     * 频道内可见会话分页（created_at DESC, id DESC 游标）。
+     * - seeAll=true：admin/频道 owner，不做 session 成员过滤；
+     * - 普通成员：visibility=channel 或本人创建或 session_members active。
+     * status=active 视为 active+closing（closing 仍在收口，不应从列表消失）。
+     */
+    listVisiblePaged(channelId: string, input: {
+      userId: string
+      seeAll: boolean
+      limit: number
+      status?: 'active' | 'closed' | 'all'
+      before?: { createdAt: string, id: string } | null
+    }): ChannelSessionRow[] {
+      const params: SQLInputValue[] = [channelId]
+      let sql = `SELECT ${SESSION_COLS} FROM channel_sessions WHERE channel_id = ? AND archived_at IS NULL`
+      if (input.status === 'active') sql += ` AND status IN ('active','closing')`
+      else if (input.status === 'closed') sql += ` AND status = 'closed'`
+      if (!input.seeAll) {
+        sql += ` AND (visibility = 'channel' OR created_by = ? OR EXISTS (
+          SELECT 1 FROM session_members sm
+          WHERE sm.session_id = channel_sessions.id AND sm.user_id = ? AND sm.status = 'active'
+        ))`
+        params.push(input.userId, input.userId)
+      }
+      if (input.before) {
+        sql += ` AND (created_at < ? OR (created_at = ? AND id < ?))`
+        params.push(input.before.createdAt, input.before.createdAt, input.before.id)
+      }
+      sql += ' ORDER BY created_at DESC, id DESC LIMIT ?'
+      params.push(Math.max(1, Math.min(200, input.limit)))
+      return db.prepare(sql).all(...params) as unknown as ChannelSessionRow[]
+    },
+
+    /** 与 listVisiblePaged 同谓词的计数（total/active/closed 一次查回）。 */
+    countVisible(channelId: string, input: { userId: string, seeAll: boolean }): { total: number, active: number, closed: number } {
+      const params: SQLInputValue[] = [channelId]
+      let sql = `SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status IN ('active','closing') THEN 1 ELSE 0 END) AS active,
+        SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS closed
+        FROM channel_sessions WHERE channel_id = ? AND archived_at IS NULL`
+      if (!input.seeAll) {
+        sql += ` AND (visibility = 'channel' OR created_by = ? OR EXISTS (
+          SELECT 1 FROM session_members sm
+          WHERE sm.session_id = channel_sessions.id AND sm.user_id = ? AND sm.status = 'active'
+        ))`
+        params.push(input.userId, input.userId)
+      }
+      const row = db.prepare(sql).get(...params) as { total: number | null, active: number | null, closed: number | null } | undefined
+      return { total: Number(row?.total ?? 0), active: Number(row?.active ?? 0), closed: Number(row?.closed ?? 0) }
+    },
+
     /** 已归档会话（仅归档对话管理面使用；常规清单不含）。 */
     listArchivedByChannel(channelId: string): ChannelSessionRow[] {
       return archivedByChannelStmt.all(channelId) as unknown as ChannelSessionRow[]
@@ -138,6 +192,14 @@ export function createChannelSessionRepo(db: DatabaseSync) {
     /** 改名（仅改展示标题；返回是否命中会话行）。 */
     rename(id: string, title: string): boolean {
       return Number(renameStmt.run(title, id).changes ?? 0) > 0
+    },
+
+    /**
+     * 运行期成员映射（baseMemberId → cloneId）。只允许会话生命周期内增删 clone；
+     * 调用方负责 clone 行/运行时/绑定的原子性与补偿。
+     */
+    setMemberMap(id: string, memberMap: Record<string, string>): boolean {
+      return Number(setMemberMapStmt.run(JSON.stringify(memberMap), id).changes ?? 0) > 0
     },
 
     /** 会话可见性（private|channel）；返回是否命中会话行。 */

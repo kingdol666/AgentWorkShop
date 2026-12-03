@@ -126,6 +126,8 @@ export interface HitlRequestRow {
   agentId: string
   agentName: string
   sessionId: string
+  /** 平台会话（cs-…；NULL = 未知/旧行） —— 与上方引擎会话分开 */
+  platformSessionId?: string | null
   harness: string
   mode: string
   title: string
@@ -169,6 +171,8 @@ export interface ChannelEventRow {
   at: string
   agentId: string | null
   taskId: string | null
+  /** 平台会话归属（null = Channel 级事件） */
+  sessionId?: string | null
   payloadJson: string
 }
 
@@ -335,6 +339,12 @@ export interface ChannelAgentRow extends ChannelAgentCreationSource {
   role: string
   /** 'channel_agent' | 'project_leader'（Project 层角色标识；role 仍为 lead/worker） */
   agentKind: string
+  /** 平台会话归属（session clone 非空；频道基础成员为空） */
+  sessionId?: string | null
+  /** clone 对应的基础成员 id（base 成员为空） */
+  cloneOfAgentId?: string | null
+  /** session 内角色（lead/worker；base 成员为空） */
+  sessionRole?: 'lead' | 'worker' | null
   token: string
   enabled: number
   createdAt: string
@@ -390,6 +400,14 @@ export interface TaskRow {
   sourceChatDeliveryId: string | null
   closeReason: string | null
   deadlineAt: string | null
+  /** 可恢复暂停（非空 = 暂停；不新增 TaskState） */
+  pausedAt?: string | null
+  pauseReason?: string | null
+  resumeCount?: number
+  /** 不可续期硬上限（所有 root，含 mode） */
+  hardDeadlineAt?: string | null
+  /** 客户端任务幂等键 */
+  clientTaskId?: string | null
   /** Project 层溯源：channel|project|chat|schedule */
   source: string
   projectId: string | null
