@@ -48,6 +48,12 @@ export interface TaskInstanceDeps {
   channelAgents: {
     listByChannel(channelId: string): TaskInstanceMemberRow[]
     create(input: ChannelAgentCreateInput): { id: string, name: string, role: string }
+    /** 会话行创建后回填 clone 归属（task instance 的 clone 先于 session 落库）。 */
+    setSessionScope?: (
+      channelId: string,
+      members: Array<{ cloneId: string, baseAgentId: string, role: 'lead' | 'worker' }>,
+      sessionId: string,
+    ) => void
   }
   sessions: {
     create(input: {
@@ -226,6 +232,16 @@ export async function createTaskInstanceChannel(deps: TaskInstanceDeps, input: P
     channelMode: taskChannelMode,
     ...snapshot,
   })
+  // clone 先于 session 行创建：会话 id 确定后回填平台归属（事件/视图隔离依赖）。
+  deps.channelAgents.setSessionScope?.(
+    created.channelId,
+    members.map(m => ({
+      cloneId: m.instanceId,
+      baseAgentId: m.templateAgentId,
+      role: m.role === 'lead' ? 'lead' as const : 'worker' as const,
+    })),
+    session.id,
+  )
   // 5) RSI WP-D5:继承母频道 AML profile（降档 + 不继承模型绑定；legacy 不写）
   inheritChannelProfile(input.templateChannelId, created.channelId)
   return { sessionId: session.id, channelId: created.channelId, leadAgentId: created.leadAgentId, members, ...snapshot }

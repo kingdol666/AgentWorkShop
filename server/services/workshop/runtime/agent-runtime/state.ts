@@ -85,6 +85,11 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   /** 上一次回合结束时留下的失败原因(用于给 Harness 重建归因) */
   protected pendingHarnessFailure: string | null = null
 
+  /** 当前正在执行的回合消息 id（interrupt 关联 / resume-of） */
+  protected currentTurnMessageId: string | null = null
+  /** 用户主动中断标记（与运行时停机/任务 abort 区分） */
+  protected turnInterruptReason: string | null = null
+
   /** Session Context：每个 session 一个 runtime 侧上下文对象（clone agent 1 个；共享 agent 可多个） */
   protected readonly sessionContexts = new Map<string, import('./types').RuntimeSessionContext>()
 
@@ -128,6 +133,11 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
        * platformReply,旧实现让 scope 永久驻留并封锁该 Agent 的管理面/写面。
        */
       onInvocationSettled?: (e: { agentId: string, deliveryId: string | null, replied: boolean }) => void
+      /**
+       * 人工中断回合的部分输出持久化（plan §7.1）：落 ROLE_AGENT 消息 +
+       * x-aw-interrupted/x-aw-resume-of 元数据；返回新消息 id（供 resume 关联）。
+       */
+      persistInterruptedTurn?: (input: { agentId: string, channelId: string, sessionId?: string | null, taskId?: string | null, messageId: string, partialText: string, reason: string }) => string | null
       /**
        * 监督信号回调(§7.1 supervise.watchdog):watchdog 触发时把结构化信号交给
        * manager 落 Channel 共享记忆。平台侧回调,不改变 watchdog 的非破坏语义。
@@ -211,6 +221,7 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
       ...(context ? { context } : {}),
       supervision: this.supervisionAttempt,
       continuity: this.getContinuity(),
+      sessionId: this.deps.trustedSessionId ?? null,
     }
   }
 
@@ -334,6 +345,24 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
     this.superviseController?.abort(why)
   }
 
+  /**
+   * 中断当前人类/同事回合（plan §7.1）：abort 当前回合但不停 runtime。
+   * 与 abortCurrent 的区别：不会被当作运行时停机处理；settle 路径会保存部分输出并写 resume-of。
+   * 返回 false = 当前无可中断回合（幂等）。
+   */
+  interruptCurrentTurn(reason = 'user interrupt'): boolean {
+    if (!this.abortController || !this.currentTurnMessageId) return false
+    this.turnInterruptReason = reason
+    log.warn(`[AgentRuntime:${this.agentId}] 人工中断回合 message=${this.currentTurnMessageId.slice(0, 8)}`)
+    this.abortController.abort(new Error(reason))
+    return true
+  }
+
+  /** 当前回合观测（前端 Stop 按钮/幂等判定） */
+  getCurrentTurn(): { messageId: string | null, taskId: string | null } {
+    return { messageId: this.currentTurnMessageId, taskId: this.currentTaskId }
+  }
+
   /** 仅中止仍在执行指定任务的当前 run;不影响其它任务或 supervise 回合 */
   abortTask(taskId: string): boolean {
     const abortingRun = this.currentTaskId === taskId
@@ -351,13 +380,16 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   }
 
   emitExternal(event: AgentEvent, fromAgentId?: string): void {
-    // 合成 source(monitor 依 metadata 归属 agent);平台侧产出与 harness 事件同流
+    // 合成 source(monitor 依 metadata 归属 agent);平台侧产出与 harness 事件同流。
+    // trustedSessionId 在会话 clone 装配时固定，保证流式/工具/中断事件可按平台会话隔离。
+    const metadata: Record<string, unknown> = { 'x-aw-from-agent': fromAgentId ?? this.agentId }
+    if (this.deps.trustedSessionId) metadata['x-aw-session-id'] = this.deps.trustedSessionId
     const source: A2AMessage = {
       messageId: randomUUID(),
       contextId: this.channelId,
       role: 'ROLE_AGENT',
       parts: [],
-      metadata: { 'x-aw-from-agent': fromAgentId ?? this.agentId },
+      metadata,
     }
     this.deps.bus.emit(event, source)
   }

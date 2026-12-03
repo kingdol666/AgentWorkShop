@@ -59,7 +59,7 @@ export interface SessionCloneDeps {
   abortTask?: (channelId: string, instanceId: string, taskId: string) => void
   /** 停用 clone 成员行（enabled=0）：关闭的会话不得再被寻址/惰性重装配。 */
   disableAgent?: (channelId: string, instanceId: string) => void
-  notify?: (channelId: string, payload: { op: 'added' | 'updated' | 'removed', agentId: string, name: string, role: 'lead' | 'worker', harness: string }) => void
+  notify?: (channelId: string, payload: { op: 'added' | 'updated' | 'removed', agentId: string, name: string, role: 'lead' | 'worker', harness: string, sessionId?: string | null }) => void
   /**
    * 事务包装(clone 行 + session 行原子落库)。缺省直通 —— 测试替身/无 DB 场景保持可用。
    * 生产由 manager 注入 `withTransaction(this.deps.db, fn)`(可重入,嵌套走 SAVEPOINT)。
@@ -98,7 +98,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   bindingSnapshot?: ChannelSessionBindingSnapshot
   /** Captured binding rows; clone creation must not re-read mutable JSON after snapshot. */
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
-  sessionRepo: { create(input: { channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, visibility?: 'private' | 'channel', channelMode?: ChannelMode, productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
+  sessionRepo: { create(input: { id?: string, channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, visibility?: 'private' | 'channel', channelMode?: ChannelMode, productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
 }): { sessionId: string, title: string, productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> } {
   const bases = baseMembersOf(deps, input.channelId)
   if (bases.length === 0) {
@@ -131,6 +131,8 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   // Session 创建时固定每个基础成员的 prefab binding（克隆不追最新版）
   const prefabSnapshotJson = JSON.stringify(Object.fromEntries(bases.map(b => [b.id, b.prefabBindingJson ?? ''])))
   const prefabSnapshotHash = createHash('sha256').update(prefabSnapshotJson, 'utf8').digest('hex')
+  // session 行 id 必须先于 clone 落库确定：clone 的 session_id 是后续事件/视图隔离的主键。
+  const sessionId = `cs-${randomUUID().slice(0, 8)}`
   const created = withTx(() => {
     deps.beforeCreate?.()
     const rows: Array<{ base: typeof bases[number], cloneId: string, name: string }> = []
@@ -153,12 +155,16 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
         createdReason: input.createdReason,
         // clone 统一 worker 定位：会话=执行单元；基础 lead 保持频道协调者身份不变
         role: 'worker',
+        sessionId,
+        cloneOfAgentId: base.id,
+        sessionRole: base.role === 'lead' ? 'lead' : 'worker',
       })
       memberMap[base.id] = row.id
       members.push({ baseAgentId: base.id, cloneId: row.id, name: cloneName, role: 'worker' })
       rows.push({ base, cloneId: row.id, name: cloneName })
     }
     const session = input.sessionRepo.create({
+      id: sessionId,
       channelId: input.channelId,
       title,
       memberMap,
@@ -201,7 +207,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   }
   // 事务外:广播成员变更(notify 可能触发懒装配/落库,出事务更稳)。
   for (const r of created.rows) {
-    deps.notify?.(input.channelId, { op: 'added', agentId: r.cloneId, name: r.name, role: 'worker', harness: r.base.harness })
+    deps.notify?.(input.channelId, { op: 'added', agentId: r.cloneId, name: r.name, role: 'worker', harness: r.base.harness, sessionId: created.sessionId })
   }
 
   return {

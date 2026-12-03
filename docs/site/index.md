@@ -76,7 +76,7 @@ footer:
         15 个 harness（<code>agents/registry.ts</code>）/ 145 个设置项（<code>aw config list</code>）/ 7 态任务机。
       </p>
       <div class="aw-statusbar">
-        <span>版本 <i>v0.25.0 · 已发布</i></span>
+        <span>版本 <i>v0.26.0 · 已发布</i></span>
         <span>许可 <i>Apache License 2.0</i></span>
         <span>运行时 <i>Node ≥ 23.4.0 · Nuxt 4 · Vue 3.5 · TypeScript 5.7</i></span>
         <span>文档 <i>简体中文 / English</i></span>
@@ -93,11 +93,11 @@ footer:
     <div class="hw-sec-head">
       <span class="hw-sec-no">00</span>
       <h2 class="hw-sec-title">本月新增</h2>
-      <span class="hw-sec-en">CURRENT SOURCE · v0.25.0 (RELEASED 2026-12-02)</span>
+      <span class="hw-sec-en">CURRENT SOURCE · v0.26.0 (RELEASED 2026-12-03)</span>
     </div>
     <div class="hw-sec-rule"></div>
     <p class="hw-lead">
-      当前为 v0.25.0（2026-12-02）。本轮修复 R9B 实机验收发现的运行时缺陷：aw-pi 在插件工具晚到时重建内核（重启后不再 “Tool not found”）、工具调用被强杀后清理断尾会话（不再伪造 “No result provided”）、HITL 批准后经持久化 mailbox 补送续作（Channel 关闭群聊也可达）、看门狗在有任务/待审批时把重启宽限延长到 10 分钟、运行时收尾与 aw-pi 压缩都有硬上限（卡死的压缩不再把成员永久留在 ASSIGNED）；同时保留 0.24.5 的更新器加固与 0.24.4 的 aw-pi/USTC、omp 监督修复。
+      当前为 v0.26.0（2026-12-03）。本轮把选中的 session 变成整个工作台的作用域：时间线/泳道/任务板/同屏/小镇/检查器按会话查询与实时渲染，服务端对 REST、WS 快照、重放与实时帧做同样的会话鉴权；会话列表改为游标分页 + 计数，受邀的非成员接受后自动加入并挂载同一个 Channel；无 @ 消息默认发给会话 Leader，只有 /task 或任务模式创建任务；新增回合停止/继续与任务暂停/恢复（paused_at 叠加层、lease 轮换、恢复摘要），硬上限到期转暂停；新增 30 秒 SessionRecoveryService 对账（死信暂停、卡住任务有界重投、GET /sessions/:sid/recovery），暂停 root 不再占频道执行位；HITL 落库平台 session；修复切空频道残留旧会话 404 与深链压住侧栏换频道。
       参数下发等写操作仍在节点授权与配方审批之后执行；模拟证据不是物理 HIL，见
       <a href="/AgentWorkShop/guide/line-permissions">产线权限指南</a>。
     </p>

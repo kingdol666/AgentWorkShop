@@ -20,7 +20,9 @@ function interruptedWithoutSettlement(signal: AbortSignal | null): boolean {
   if (!signal?.aborted) return false
   const reason = signal.reason
   const text = reason instanceof Error ? reason.message : String(reason ?? '')
-  return /message watchdog|runtime stop|task abort/i.test(text)
+  // user interrupt：人工中断同样属于「未落定中断」——settle 路径需要保存部分输出，
+  // 而不是当作普通回合落定后静默丢弃。
+  return /message watchdog|runtime stop|task abort|user interrupt/i.test(text)
 }
 
 export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
@@ -78,8 +80,20 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         return
       }
     }
+    // 暂停叠加层门禁：任何与暂停任务相关的投递不得开工（消费掉，
+    // 恢复时由 resume 重投新 assign）。
+    if (taskId) {
+      const pausedTask = this.deps.taskEngine.get(taskId)
+      if (pausedTask?.pausedAt) {
+        this.deps.mailbox.markConsumed(msg.messageId, claimToken)
+        log.warn(`[AgentRuntime:${this.agentId}] 任务 ${taskId.slice(0, 8)} 已暂停，跳过回合开工`)
+        return
+      }
+    }
     this.state = 'busy'
     this.currentTaskId = taskId ?? null
+    this.currentTurnMessageId = msg.messageId
+    this.turnInterruptReason = null
     this.deps.bus.notifyAgent({ agentId: this.agentId, state: 'busy', ...this.queueContext() })
     // 回合失败标记(须在 try 外声明,finally 依据它决定重投还是消费)
     let sawRunError = false
@@ -91,6 +105,9 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     const controller = new AbortController()
     this.abortController = controller
     const runSignal = controller.signal
+    // 回复文本收集（在 try 外声明：finally 中断路径需要保存部分输出）
+    let replyText = ''
+    let deltaText = ''
     try {
       // 任务消息联动:assign → WORKING(自动接取;状态事件由 TaskEngine transition hooks 广播)
       // 仅 SUBMITTED/ASSIGNED 自动接取:WAITING(已有子任务)的任务由 SchedulerLoop/子任务汇总推进,
@@ -209,9 +226,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 补入产出者 agentId(monitor 据此归属事件;不改原 msg,用浅拷贝)
       const enrichedSource = { ...msg, metadata: { ...msg.metadata, 'x-aw-producing-agent': this.agentId } }
       // 回复文本收集(V9:omp 不产 message 事件,聚合三类源——message 事件 / status.message / 终态 artifact 'output')
-      let replyText = ''
       // 纯文本回合留底:模型以最终输出作答时只有 delta 事件,回执代投从这里取
-      let deltaText = ''
       const cap = (text: string): void => {
         // peerPrompt 整段回显不是回复(status/message 事件会携带),以签名开头即忽略
         if (text.startsWith('You are "')) return
@@ -535,7 +550,43 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       }
       else if (interrupted) {
         const reason = runSignal.reason instanceof Error ? runSignal.reason.message : String(runSignal.reason ?? '')
-        if (reason === 'message watchdog') {
+        if (this.turnInterruptReason) {
+          // 人工中断：保存部分输出 + 写 resume-of 关联 + 发 agent.interrupted。
+          // 原消息照常消费（不重投）；续跑必须由用户点「继续」发新消息。
+          const partial = (deltaText || replyText).trim()
+          const turnSessionId = this.deps.trustedSessionId
+            ?? (msg.metadata?.['x-aw-session-id'] as string | undefined)
+            ?? (taskId ? this.deps.taskEngine.get(taskId)?.sessionId : undefined)
+            ?? null
+          let resumeOfMessageId: string | null = null
+          try {
+            resumeOfMessageId = this.deps.persistInterruptedTurn?.({
+              agentId: this.agentId,
+              channelId: this.channelId,
+              sessionId: turnSessionId,
+              taskId: taskId ?? null,
+              messageId: msg.messageId,
+              partialText: partial,
+              reason: this.turnInterruptReason,
+            }) ?? null
+          }
+          catch (err) {
+            log.error(`[AgentRuntime:${this.agentId}] 中断部分输出持久化失败:`, err)
+          }
+          this.emitExternal({
+            kind: 'interrupted',
+            interrupted: {
+              messageId: msg.messageId,
+              reason: this.turnInterruptReason,
+              partialText: partial || undefined,
+              resumeOfMessageId,
+              taskId: taskId ?? null,
+            },
+          })
+          this.deps.mailbox.markConsumed(msg.messageId, claimToken)
+          this.turnInterruptReason = null
+        }
+        else if (reason === 'message watchdog') {
           if (this.deps.mailbox.requeue(msg.messageId, claimToken)) this.deps.mailbox.wake()
         }
         else if (reason === 'runtime stop' && !taskDone) {
@@ -567,6 +618,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         this.runErrorRetries.delete(msg.messageId)
         this.deps.mailbox.markConsumed(msg.messageId, claimToken)
       }
+      this.currentTurnMessageId = null
+      this.turnInterruptReason = null
       // 回合落定:信箱空 → 后台压缩检查(post-settle 路径;impl 自守卫不阻塞)
       this.maybePostSettle()
     }
@@ -586,7 +639,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
   }
 
   /** 状态通知的队列上下文(实时:当前任务/待执行数/已完成数/harness 上下文用量/监督/连续性) */
-  protected queueContext(): Pick<AgentStatusView, 'currentTaskId' | 'currentTaskTitle' | 'currentTaskProgress' | 'queuedCount' | 'completedCount' | 'supervision' | 'continuity'> & { context?: AgentContextStats | null } {
+  protected queueContext(): Pick<AgentStatusView, 'currentTaskId' | 'currentTaskTitle' | 'currentTaskProgress' | 'queuedCount' | 'completedCount' | 'supervision' | 'continuity' | 'sessionId'> & { context?: AgentContextStats | null } {
     const status = this.getStatus()
     return {
       currentTaskId: status.currentTaskId,
@@ -597,6 +650,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       context: status.context ?? null,
       supervision: status.supervision,
       continuity: status.continuity,
+      sessionId: status.sessionId ?? null,
     }
   }
 

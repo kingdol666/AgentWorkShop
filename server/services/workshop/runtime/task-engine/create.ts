@@ -134,6 +134,10 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
     if (this.isLegacyRecoveryBlocked(parent.id)) {
       throw new AppError(409, 'LEGACY_EXECUTION_RECOVERY_REQUIRED', `Task ${parent.id} is blocked by an earlier recovery hold`)
     }
+    // 暂停叠加层：暂停树内不得继续拆解派发。
+    if (this.requireTask(parent.id).pausedAt) {
+      throw new AppError(409, 'TASK_PAUSED', `父任务 ${parent.id.slice(0, 8)} 已暂停，不能派发子任务`)
+    }
     // TaskEngine 是所有派发入口的最终预算闸门；Manager/host tool 的提示不能替代它。
     assertDispatchAllowed(this.repos.tasks, parent)
     // 2026-10-30 修复(引擎直调路径的状态前置):manager.dispatchTask 有「终态先拒 +

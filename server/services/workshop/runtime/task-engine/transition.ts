@@ -26,6 +26,11 @@ export abstract class TaskEngineTransition extends TaskEngineCreate {
     // 作为 no-op 返回当前任务：不广播、不刷新租约；终态自迁移（如重复 COMPLETED）
     // 仍按非法迁移拒绝，收口不可重入的语义不变。
     if (current === state && state === 'WORKING') return rowToTask(row)
+    // 暂停叠加层门禁：暂停期间任何开工迁移都必须拒绝（保留进入队列的其它迁移）。
+    // 终态迁移（COMPLETED/FAILED/CANCELED）不受影响：人工完成/终止始终可用。
+    if (row.pausedAt && (state === 'WORKING' || state === 'ASSIGNED')) {
+      throw new AppError(409, 'TASK_PAUSED', `任务 ${taskId.slice(0, 8)} 已暂停，不能开工；请先恢复或终止`)
+    }
     const allowed = TRANSITIONS[current] ?? []
     if (!allowed.includes(state)) {
       throw new AppError(400, 'INVALID_TRANSITION', `非法状态迁移: ${current} → ${state}`)
@@ -72,6 +77,9 @@ export abstract class TaskEngineTransition extends TaskEngineCreate {
       log.warn(`[TaskEngine] 丢弃迟到事件:task=${taskId.slice(0, 8)} kind=${event.kind} fence=${fence?.leaseId?.slice(0, 8) ?? '-'} current=${task.executionLeaseId?.slice(0, 8) ?? '-'}`)
       return
     }
+    // 暂停叠加层：暂停期间不得写入产出/进度/失败（abort 触发的 error 也不得把任务转 FAILED）。
+    // status 历史同样丢弃（暂停不是执行过程）。终态任务已有下列独立设防。
+    if (task.pausedAt && event.kind !== 'done') return
     // 终态设防(数据状态驱动不变量):COMPLETED/FAILED/CANCELED 是封闭终态,
     // 迟到事件(cancel→abort 后队列里已映射的 delta/artifact 仍会吐尽)不得
     // 再写入 —— 否则 CANCELED 任务长出"新交付物",状态数据被污染

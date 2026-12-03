@@ -22,6 +22,7 @@ import { lineMode } from '@/server/services/workshop/permissions'
 
 const querySchema = z.object({
   channelId: z.string().trim().optional(),
+  sessionId: z.string().trim().optional(),
   limit: z.string().optional().refine(
     v => v === undefined || v.trim() === '' || Number.isFinite(Number(v)),
     { message: '必须是数值' },
@@ -31,7 +32,7 @@ const querySchema = z.object({
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const q = getQuery(event) as Record<string, string | undefined>
-  const { channelId, limit } = zValidator(querySchema)(q)
+  const { channelId, limit, sessionId } = zValidator(querySchema)(q)
   const take = Math.min(500, Math.max(1, Number(limit ?? 100) || 100))
   const manager = getWorkshopManager()
   const repo = manager.groupChat.hitl
@@ -44,6 +45,7 @@ export default defineApiHandler(async (event) => {
   // 频道可见性(与 pending 同源):不可见按 404 处理,不泄露存在性
   manager.getChannelForUser(channelId, user.id)
   const rows = repo.listByChannel(channelId, take)
+    .filter(row => !sessionId || row.platformSessionId === sessionId)
   // 产线 grant:频道绑线且用户对该线无授权 → 隐藏(admin 恒可见)
   const line = manager.deps.repos.channels.findById(channelId)?.lineId
   const visible = user.role === 'admin' || !line || lineMode(user, line) !== 'none'

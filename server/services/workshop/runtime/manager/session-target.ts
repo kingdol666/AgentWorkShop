@@ -45,6 +45,36 @@ export function pickSessionMentionTarget(
   return best?.candidate ?? null
 }
 
+/** 文本里全部命中的会话成员（按出现位置排序、去重；任务模式用于多目标 fail-closed）。 */
+export function pickSessionMentionTargets(
+  text: string,
+  candidates: SessionMentionCandidate[],
+): SessionMentionCandidate[] {
+  const body = String(text ?? '')
+  if (!body.includes('@')) return []
+  const hits: Array<{ index: number, candidate: SessionMentionCandidate }> = []
+  const seen = new Set<string>()
+  for (const candidate of candidates) {
+    const name = String(candidate.name ?? '').trim()
+    if (!name) continue
+    const index = body.indexOf(`@${name}`)
+    if (index < 0 || seen.has(candidate.agentId)) continue
+    seen.add(candidate.agentId)
+    hits.push({ index, candidate })
+  }
+  return hits.sort((a, b) => a.index - b.index).map(hit => hit.candidate)
+}
+
+/** 文本是否 @ 了某个会话人类成员（用于区分“人类闲聊”与“默认发给 Leader”）。 */
+export function mentionsSessionHuman(text: string, humanNames: readonly string[]): boolean {
+  const body = String(text ?? '')
+  if (!body.includes('@')) return false
+  return humanNames.some((name) => {
+    const trimmed = String(name ?? '').trim()
+    return trimmed.length > 0 && body.includes(`@${trimmed}`)
+  })
+}
+
 /**
  * memberMap（baseAgentId → cloneId）+ 成员行 → 候选名册。
  * 只收录启用中的 clone；基础成员名也映射到其 clone（人类常按基础名直呼）。

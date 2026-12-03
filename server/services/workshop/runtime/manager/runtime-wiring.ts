@@ -30,7 +30,7 @@ import { SessionContextService, formatBriefText } from '../../sessions/context'
 import { channelModeForAgent } from '../../channel-mode'
 import { fenceToMetadata } from '../task-engine/lease'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
-import { resolveRootTask, rootBudgetRenewal, rootEntryBudgetMs } from '../task-engine/root-budget'
+import { resolveRootTask, rootBudgetRenewal, rootEntryBudgetMs, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
 import { isOrdinaryRoot } from '../task-engine/policy'
 import { recordOrphanWriteAudit } from './orphan-write-audit'
 import { AppError } from '../../../../utils/errors'
@@ -87,7 +87,12 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     const bus = this.buses.get(m.channelId)!
     const mailbox = new Mailbox(this.deps.repos.messages, m.channelId, agent.id, () => cr.wakeScheduler(),
       row => isRecoveryBlockedMessage(row, id => this.getTaskEngine().isLegacyRecoveryBlocked(id)))
-    const sessionRow = activeSessionOfMember(createChannelSessionRepo(this.deps.db).listByChannel(m.channelId), agent.id)
+    const sessionRepo = createChannelSessionRepo(this.deps.db)
+    const directSession = m.sessionId ? sessionRepo.findById(m.sessionId) : undefined
+    // project 会话是身份映射，不作为 clone 的 trusted session。
+    const sessionRow = directSession && directSession.instanceKind !== 'project'
+      ? directSession
+      : activeSessionOfMember(sessionRepo.listByChannel(m.channelId), agent.id)
     const trustedSession = sessionRow
       ? resolveTrustedSessionBinding(this.deps.db, sessionRow, { recipeLookup: id => getDcwRecipeRepo().byId(id) })
       : null
@@ -251,6 +256,33 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       // 无回执的回合(模型只调工具/报错/被停)不会再触发 platformReply,旧实现在这条
       // 失败路径上让 scope 永久驻留 → lead 管理面/worker 写面被陈旧限制封锁。
       onInvocationSettled: e => this.clearInvocationScope(e.agentId, e.deliveryId ?? null),
+      // 人工中断回合：落部分输出（x-aw-interrupted）+ resume-of 关联，供续跑消息引用。
+      persistInterruptedTurn: (input) => {
+        const metadata: Record<string, unknown> = {
+          'x-aw-from-agent': input.agentId,
+          'x-aw-interrupted': 'true',
+          'x-aw-resume-of': input.messageId,
+          'x-aw-interrupt-reason': input.reason,
+        }
+        if (input.sessionId) metadata['x-aw-session-id'] = input.sessionId
+        if (input.taskId) metadata['x-aw-task-id'] = input.taskId
+        const message = buildMessage(m.channelId, 'ROLE_AGENT', [{ text: input.partialText || '（回合已被中断，无部分输出）' }], metadata)
+        this.deps.repos.messages.create({
+          id: message.messageId,
+          channelId: m.channelId,
+          taskId: input.taskId ?? null,
+          sessionId: input.sessionId ?? null,
+          fromAgentId: input.agentId,
+          toAgentId: null,
+          role: message.role,
+          parts: message.parts,
+          metadata: message.metadata,
+          state: 'consumed',
+        })
+        bus.notifyMessage(message)
+        if (input.sessionId) createChannelSessionRepo(this.deps.db).touch(input.sessionId)
+        return message.messageId
+      },
       // 监督信号(§7.1 supervise.watchdog)与 Harness 重建(§7.1 harness.restarted)
       // 必须落 Channel 共享记忆 —— watchdog 只在内存态可见等于"零观测"。
       onSupervisionSignal: e => this.recordSupervisionSignal(e),
@@ -872,9 +904,16 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       catch { continue }
       const candidates = roots.filter((row) => {
         if (TERMINAL_TASK_STATES[row.state as TaskState]) return false
+        // 暂停叠加层：暂停根不参与过期处决
+        if (row.pausedAt) return false
+        // 硬上限：hard_deadline_at 优先（可运维收紧），缺省 createdAt+MAX；
+        // 任何 root（含 goal/loop/pipeline、SUBMITTED）都不可续期。
+        const created = Date.parse(row.createdAt)
+        const declaredHard = Date.parse(row.hardDeadlineAt ?? '')
+        const hardExpired = (Number.isFinite(declaredHard) ? declaredHard : (Number.isFinite(created) ? created + ROOT_BUDGET_MAX_MS : Number.POSITIVE_INFINITY)) <= now
+        if (hardExpired) return true
         if (row.state === 'SUBMITTED' || !row.deadlineAt) return false
-        // mode 根(goal/loop/pipeline)由 scheduler tick 豁免过期收口,独立收尸同口径
-        // (2026-11-30 评审:reaper 缺此过滤会处决 mode 根,tick 反而放行)。
+        // 软 deadline 仍只对 ordinary root 生效；mode 根靠上面的硬上限兜底。
         if (!isOrdinaryRoot(row as unknown as Parameters<typeof isOrdinaryRoot>[0])) return false
         const deadline = Date.parse(row.deadlineAt)
         return Number.isFinite(deadline) && deadline <= now
@@ -899,21 +938,39 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       const tasks = typeof engine.listLite === 'function' ? engine.listLite(channel.id) : []
       for (const row of candidates) {
         const current = engine.get(row.id)
-        if (!current || TERMINAL_TASK_STATES[current.state] || current.state === 'SUBMITTED') continue
-        if (!current.deadlineAt) continue
-        const deadline = Date.parse(current.deadlineAt)
-        if (!Number.isFinite(deadline) || deadline > now) continue
+        if (!current || TERMINAL_TASK_STATES[current.state]) continue
+        const createdAt = Date.parse(current.createdAt)
+        const declaredHard = Date.parse(current.hardDeadlineAt ?? '')
+        const hardExpired = (Number.isFinite(declaredHard) ? declaredHard : (Number.isFinite(createdAt) ? createdAt + ROOT_BUDGET_MAX_MS : Number.POSITIVE_INFINITY)) <= now
+        if (!hardExpired) {
+          if (current.state === 'SUBMITTED' || !current.deadlineAt) continue
+          const deadline = Date.parse(current.deadlineAt)
+          if (!Number.isFinite(deadline) || deadline > now) continue
+        }
+        if (current.pausedAt) continue
         if (isLegacyRecoveryHeld(current) || engine.isLegacyRecoveryBlocked(current.id)) continue
-        const renewal = rootBudgetRenewal({ root: current, tasks, now, hasPendingApproval: pendingRootIds.has(current.id) })
-        if (renewal) {
-          try {
-            engine.refreshDeadline?.(current.id, renewal.deadlineAt)
-            log.warn(`[AgentChannelManager] 根任务 ${current.id.slice(0, 8)} ${renewal.detail}，deadline → ${renewal.deadlineAt}`)
+        // 硬上限不续期；只有软 deadline 才走审批/进度宽限。
+        if (!hardExpired) {
+          const renewal = rootBudgetRenewal({ root: current, tasks, now, hasPendingApproval: pendingRootIds.has(current.id) })
+          if (renewal) {
+            try {
+              engine.refreshDeadline?.(current.id, renewal.deadlineAt)
+              log.warn(`[AgentChannelManager] 根任务 ${current.id.slice(0, 8)} ${renewal.detail}，deadline → ${renewal.deadlineAt}`)
+            }
+            catch { /* 任务恰好终态：下一轮自然收敛 */ }
+            continue
           }
-          catch { /* 任务恰好终态：下一轮自然收敛 */ }
+        }
+        if (hardExpired) {
+          // 硬上限到期不直接处决：转为可恢复暂停，由人工决定继续/终止/完成。
+          const paused = engine.pauseTaskTree(current.id, 'system:root-reaper', 'HARD_DEADLINE')
+          for (const task of paused) {
+            this.channels.get(channel.id)?.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
+          }
+          reaped += 1
           continue
         }
-        const closed = engine.timeoutTree(current.id, 'system:root-reaper')
+        const closed = engine.timeoutTree(current.id, 'system:root-reaper', 'ROOT_TIMEOUT')
         for (const task of closed) {
           this.channels.get(channel.id)?.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
         }
@@ -921,7 +978,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
         reaped += 1
       }
     }
-    if (reaped > 0) log.warn(`[AgentChannelManager] 独立收尸：${reaped} 个过期根已 ROOT_TIMEOUT`)
+    if (reaped > 0) log.warn(`[AgentChannelManager] 独立收尸：${reaped} 个过期根已处理（软 ROOT_TIMEOUT / 硬 HARD_DEADLINE 转暂停）`)
     return reaped
   }
 
@@ -976,6 +1033,8 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       // 必须先滤掉终态根(FAILED 旧根占着 seq=1 会挡住重开的 seq=2 根,实测)。
       const head = roots.find(r => !TERMINAL_TASK_STATES[r.state as TaskState])
       if (!head || head.assigneeId !== channel.leadAgentId) continue
+      // 暂停根不救援：人工恢复前不应推进执行
+      if (head.pausedAt) continue
       if (isLegacyRecoveryHeld(head)) continue
       try {
         if (this.getTaskEngine().isLegacyRecoveryBlocked(head.id)) continue

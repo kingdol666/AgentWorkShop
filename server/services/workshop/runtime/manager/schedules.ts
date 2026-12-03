@@ -11,8 +11,55 @@ import { ScheduleRuntime, validatePlanAndComputeFirstRun } from '../schedule-run
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
+import { createSessionRecoveryService, type RecoveryRunSummary, type SessionRecoveryService, type SessionRecoveryStatus } from './session-recovery'
 
 export abstract class ManagerSchedules extends ManagerHostTools {
+  private sessionRecovery?: SessionRecoveryService
+
+  /** 会话恢复对账服务（懒装配；timer 只在插件 restore 完成后启动） */
+  protected sessionRecoveryService(): SessionRecoveryService {
+    if (!this.sessionRecovery) {
+      this.sessionRecovery = createSessionRecoveryService({
+        db: this.deps.db,
+        tasks: this.deps.repos.tasks,
+        messages: this.deps.repos.messages,
+        engine: this.getTaskEngine(),
+        isAgentBusy: (channelId, agentId) => {
+          try {
+            return this.runtimeOf(channelId, agentId)?.getState() === 'busy'
+          }
+          catch {
+            return false
+          }
+        },
+        hasPendingHitl: taskId => Boolean(
+          this.deps.db.prepare(`SELECT 1 FROM hitl_requests WHERE task_id = ? AND status = 'pending' LIMIT 1`).get(taskId),
+        ),
+        appendSystemMessage: (channelId, sessionId, text) => this.appendSessionSystemMessage(channelId, sessionId, text),
+      })
+    }
+    return this.sessionRecovery
+  }
+
+  /** 启动 30s 会话恢复对账（幂等；周期 timer unref） */
+  startSessionRecovery(intervalMs?: number): void {
+    this.sessionRecoveryService().start(intervalMs)
+  }
+
+  stopSessionRecovery(): void {
+    this.sessionRecovery?.stop()
+  }
+
+  /** 手动触发一次对账（测试/运维观察面） */
+  reconcileSessionRecovery(): RecoveryRunSummary {
+    return this.sessionRecoveryService().reconcile('manual')
+  }
+
+  /** 单会话恢复状态（GET /sessions/:sid/recovery） */
+  sessionRecoveryStatus(channelId: string, sessionId: string): SessionRecoveryStatus {
+    return this.sessionRecoveryService().statusForSession(channelId, sessionId)
+  }
+
   async restore(): Promise<void> {
     this.deps.repos.messages.resetConsuming()
     // §6.4 服务重启:先跑一次 outbox 补偿,把重启窗口内滞留的 pending 记忆/群聊事件
@@ -64,6 +111,8 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     }
     for (const task of nonTerminal) {
       if (isLegacyRecoveryHeld(task) || this.getTaskEngine().isLegacyRecoveryBlocked(task.id)) continue
+      // 暂停叠加层：暂停任务不自动重投，等人工 resume（plan §7.3）
+      if ((task as { pausedAt?: string | null }).pausedAt) continue
       if (task.state !== 'ASSIGNED' && task.state !== 'WORKING') continue
       if (parentIds.has(task.id)) continue
       if (this.deps.repos.messages.hasPendingAssign(task.id)) continue

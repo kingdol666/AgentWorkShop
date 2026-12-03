@@ -57,6 +57,10 @@ export interface AgentInfo {
   prefabBinding?: AgentPrefabBinding | null
   /** Opaque binding-only generation for stale-safe clear; never contains slot values. */
   prefabBindingVersion?: string | null
+  /** 平台会话归属（session clone 非空；频道基础成员为空） */
+  sessionId?: string | null
+  /** clone 对应的基础成员 id（base 成员为空） */
+  cloneOfAgentId?: string | null
 }
 
 /** 运行请求:平台向 Agent 投递的一次消息输入 */
@@ -303,6 +307,8 @@ export type AgentEvent
     | { kind: 'done', final?: { taskId?: string } }
     /** LLM 流式增量(P2:omp text_delta 透出;AEP agent.delta 事件源;不进 taskEngine) */
     | { kind: 'delta', delta: { text: string } }
+    /** 用户中断回合（保留部分输出，写 resume_of 供续跑） */
+    | { kind: 'interrupted', interrupted: { messageId: string, reason: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null } }
 
 /** 调度快照:SchedulerLoop 每次 tick 喂给 lead 的团队观察 */
 export interface SupervisionSnapshot {

@@ -17,7 +17,7 @@ import type { TownEntityInput } from '@/app/components/workshop/town/TownScene'
 import { channelColorCss } from '#shared/town-scene-math'
 
 export function useTownChannels(params: {
-  props: { channelId: string, allChannels?: boolean }
+  props: { channelId: string, allChannels?: boolean, sessionId?: string | null }
   entities: ReturnType<typeof useEntitiesStore>
   wsStore: ReturnType<typeof useWorkspacesStore>
   sceneLayouts: ReturnType<typeof useSceneLayouts>
@@ -93,7 +93,8 @@ export function useTownChannels(params: {
     if (!s) return false
     const seed = buildTownInput().find(c => c.channelId === channelId)
     const name = seed?.channelName ?? entities.channels[channelId]?.name ?? channelId.slice(0, 8)
-    const agentCount = seed?.agents.length ?? (entities.agents[channelId]?.length ?? 0)
+    const agentCount = seed?.agents.length
+      ?? (entities.agents[channelId] ?? []).filter(a => !props.sessionId || a.sessionId === props.sessionId).length
     const existing = s.getChannelLayout(channelId)
     if (existing) {
       // 已放置 → 聚焦到现有位置,不重复落点
@@ -153,7 +154,7 @@ export function useTownChannels(params: {
       return {
         channelId: cid,
         name: ch?.name ?? cid.slice(0, 8),
-        agentCount: (entities.agents[cid] ?? []).length,
+        agentCount: (entities.agents[cid] ?? []).filter(a => !props.sessionId || a.sessionId === props.sessionId).length,
         placed: scene3dRef.value?.hasChannel(cid) ?? false,
         color: hashColor(cid),
       }
@@ -189,28 +190,30 @@ export function useTownChannels(params: {
   function buildTownInput(): TownEntityInput[] {
     const out: TownEntityInput[] = []
     for (const [cid, ch] of Object.entries(entities.channels)) {
-      const agents = (entities.agents[cid] ?? []).map((a) => {
+      const agents = (entities.agents[cid] ?? [])
+        .filter(a => !props.sessionId || a.sessionId === props.sessionId)
+        .map((a) => {
         // 当前任务标题/进度:优先取 entities.tasks 里匹配 currentTaskId 的任务
-        const curTask = a.currentTaskId
-          ? (entities.tasks[cid] ?? []).find(t => t.id === a.currentTaskId)
-          : undefined
-        return {
-          agentId: a.agentId,
-          name: a.name,
-          role: a.role,
-          harness: a.harness,
-          state: a.state,
-          currentTaskId: a.currentTaskId ?? null,
-          currentTaskTitle: curTask?.title ?? null,
-          currentTaskProgress: a.currentTaskProgress ?? curTask?.progress ?? null,
-          modelRef: a.modelRef ?? null,
-          // 管理员布局落点(来自 config.homeX/homeZ;缺省 = 领地环形排布)
-          homeX: (a.config as { homeX?: number } | undefined)?.homeX ?? null,
-          homeZ: (a.config as { homeZ?: number } | undefined)?.homeZ ?? null,
-          // 管理员布局活动范围(来自 config.range;缺省 = 沿用频道边界)
-          range: (a.config as { range?: AgentRangeLayout | null } | undefined)?.range ?? null,
-        }
-      })
+          const curTask = a.currentTaskId
+            ? (entities.tasks[cid] ?? []).find(t => t.id === a.currentTaskId)
+            : undefined
+          return {
+            agentId: a.agentId,
+            name: a.name,
+            role: a.role,
+            harness: a.harness,
+            state: a.state,
+            currentTaskId: a.currentTaskId ?? null,
+            currentTaskTitle: curTask?.title ?? null,
+            currentTaskProgress: a.currentTaskProgress ?? curTask?.progress ?? null,
+            modelRef: a.modelRef ?? null,
+            // 管理员布局落点(来自 config.homeX/homeZ;缺省 = 领地环形排布)
+            homeX: (a.config as { homeX?: number } | undefined)?.homeX ?? null,
+            homeZ: (a.config as { homeZ?: number } | undefined)?.homeZ ?? null,
+            // 管理员布局活动范围(来自 config.range;缺省 = 沿用频道边界)
+            range: (a.config as { range?: AgentRangeLayout | null } | undefined)?.range ?? null,
+          }
+        })
       out.push({ channelId: cid, channelName: ch.name, agents })
     }
     return out

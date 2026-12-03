@@ -3,6 +3,10 @@
  * 邀请频道成员加入当前会话：可搜索、多选、显示已选人数。
  */
 import { computed, ref, watch } from 'vue'
+import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
+import { useUserStore } from '@/app/stores/workshop/user'
+
+type Candidate = { userId: string, name: string, role: 'owner' | 'member', external?: boolean }
 
 const props = defineProps<{
   open: boolean
@@ -16,19 +20,53 @@ const emit = defineEmits<{
   (e: 'invite', userIds: string[]): void
 }>()
 
+const api = useWorkshopApi()
+const userStore = useUserStore()
 const query = ref('')
 const selected = ref<string[]>([])
+const remote = ref<Array<{ id: string, name: string }>>([])
+const searching = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(() => props.open, (open) => {
   if (open) {
     query.value = ''
     selected.value = []
+    remote.value = []
   }
+})
+
+watch(query, (value) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  const q = value.trim()
+  if (q.length < 2) {
+    remote.value = []
+    searching.value = false
+    return
+  }
+  searching.value = true
+  searchTimer = setTimeout(() => {
+    void api.searchUserDirectory(q).then((res) => {
+      remote.value = res.data ?? []
+    }).catch(() => {
+      remote.value = []
+    }).finally(() => {
+      searching.value = false
+    })
+  }, 250)
+})
+
+const allCandidates = computed<Candidate[]>(() => {
+  const known = new Set(props.candidates.map(c => c.userId))
+  const extra = remote.value
+    .filter(user => !known.has(user.id) && user.id !== userStore.user?.id)
+    .map(user => ({ userId: user.id, name: user.name, role: 'member' as const, external: true }))
+  return [...props.candidates, ...extra]
 })
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return q ? props.candidates.filter(c => c.name.toLowerCase().includes(q)) : props.candidates
+  return q ? allCandidates.value.filter(c => c.name.toLowerCase().includes(q)) : allCandidates.value
 })
 const allSelected = computed(() => filtered.value.length > 0 && filtered.value.every(c => selected.value.includes(c.userId)))
 
@@ -64,16 +102,20 @@ function submit(): void {
     @cancel="emit('update:open', false)"
   >
     <p class="si-sub">
-      邀请 <strong>{{ sessionTitle }}</strong> 的协作成员。被邀请人会在通知中收到邀请，接受后即可查看完整时间线并参与。
+      邀请 <strong>{{ sessionTitle }}</strong> 的协作成员。可搜索频道成员或频道外用户；频道外用户接受后会先加入频道（公开频道）或等待 owner 批准。
     </p>
     <div class="si-search">
       <span class="i-tabler-search" />
       <input
         v-model="query"
         type="text"
-        placeholder="搜索频道成员"
-        aria-label="搜索频道成员"
+        placeholder="搜索频道成员或用户"
+        aria-label="搜索频道成员或用户"
       >
+      <span
+        v-if="searching"
+        class="i-tabler-loader-2 spin"
+      />
     </div>
     <div class="si-toolbar">
       <button
@@ -103,13 +145,13 @@ function submit(): void {
         </span>
         <span class="si-avatar">{{ candidate.name.charAt(0) }}</span>
         <span class="si-name">{{ candidate.name }}</span>
-        <span class="si-role">{{ candidate.role === 'owner' ? '频道 owner' : '成员' }}</span>
+        <span class="si-role">{{ candidate.external ? '频道外 · 接受后加入' : (candidate.role === 'owner' ? '频道 owner' : '成员') }}</span>
       </button>
       <div
         v-if="!filtered.length"
         class="si-empty"
       >
-        {{ candidates.length ? '没有匹配的成员' : '频道里没有可邀请的其他成员' }}
+        {{ allCandidates.length ? '没有匹配的成员' : '没有可邀请的成员；输入至少 2 个字符搜索用户' }}
       </div>
     </div>
     <div class="si-actions">

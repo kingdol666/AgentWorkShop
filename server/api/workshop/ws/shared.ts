@@ -52,6 +52,45 @@ export interface WsIdentity {
 
 export const peerIdentities = new WeakMap<WsPeer, WsIdentity>()
 export const peerUsers = new WeakMap<WsPeer, { id: string, name: string, role: string, createdAt: string }>()
+export interface PeerSessionScope {
+  channelId: string
+  /** admin/owner：可看全部会话 */
+  all: boolean
+  /** 普通成员可读的 sessionId 集合（含公开会话） */
+  sessions: Set<string>
+}
+/** WS 传输层会话鉴权：私有 session 的帧/快照不能发给未授权 peer。 */
+export const peerSessionScopes = new WeakMap<WsPeer, PeerSessionScope>()
+
+/** 当前 peer 是否可接收某 session 的帧（Channel 级帧 sessionId 缺省 → 恒可接收）。 */
+export function peerCanReceiveSession(peer: WsPeer, channelId: string, sessionId?: string | null): boolean {
+  if (!sessionId) return true
+  const scope = peerSessionScopes.get(peer)
+  if (!scope || scope.channelId !== channelId) return false
+  return scope.all || scope.sessions.has(sessionId)
+}
+
+/** 成员快照按可读 session 过滤：私有会话的 agents/tasks/queue 不进入快照。导出供隔离测试直接验证。 */
+export function filterSnapshotBySessions(snapshot: Record<string, unknown>, sessions: Set<string>): Record<string, unknown> {
+  const allowed = (sid: unknown): boolean => !sid || sessions.has(String(sid))
+  const agents = Array.isArray(snapshot.agents) ? snapshot.agents as Array<Record<string, unknown>> : []
+  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks as Array<Record<string, unknown>> : []
+  const queue = Array.isArray(snapshot.queue) ? snapshot.queue as Array<Record<string, unknown>> : []
+  const messages = Array.isArray(snapshot.messages) ? snapshot.messages as Array<Record<string, unknown>> : []
+  const filteredTasks = tasks.filter(t => allowed(t.sessionId))
+  return {
+    ...snapshot,
+    agents: agents.filter(a => allowed(a.sessionId)),
+    tasks: filteredTasks,
+    queue: queue.filter(q => allowed(q.sessionId)),
+    messages: messages.filter((m) => {
+      const meta = m.metadata as Record<string, unknown> | undefined
+      return allowed(meta?.['x-aw-session-id'])
+    }),
+    // 频道 rootQueue 混合了其他 session；成员视图交给前端从过滤后的 tasks 派生。
+    rootQueue: undefined,
+  }
+}
 
 export interface WsIdentity {
   userId: string

@@ -48,6 +48,18 @@ export interface WorkspaceTask {
   /** 终态/关闭原因与持久化 deadline */
   closeReason?: string
   deadlineAt?: string
+  /**
+   * 可恢复暂停（叠加层，不新增 TaskState）：非空 = 暂停，所有开工/写入路径必须拒绝。
+   * 暂停不改 state（WORKING 仍为 WORKING），root queue 继续占位以避免自动推进。
+   */
+  pausedAt?: string
+  pauseReason?: string
+  /** 人工恢复次数（不含自动重投；自动恢复另计 auto_resume_count） */
+  resumeCount?: number
+  /** 不可续期硬上限（所有 root，含 mode）；到期转暂停而非直接 FAILED */
+  hardDeadlineAt?: string
+  /** 客户端任务幂等键（同 session 内唯一） */
+  clientTaskId?: string
   /** Project 层溯源（root 与子任务继承） */
   source?: string
   projectId?: string
@@ -210,4 +222,6 @@ export interface AgentStatusView {
   supervision?: SupervisionAttemptView
   /** Harness 连续性租约(§2.4/§8;只读观测面) */
   continuity?: HarnessContinuityView
+  /** 平台会话归属（session clone 非空；频道基础成员为空） */
+  sessionId?: string | null
 }

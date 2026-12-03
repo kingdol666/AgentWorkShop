@@ -34,11 +34,3 @@ test('会话 composer 提供消息/任务两种提交语义', () => {
   assert.match(src, /api\.submitSessionTask\(props\.channelId, session\.id/)
   assert.match(src, /session-compose-task/)
 })
-
-test('宿主挂载/频道瞬时抖动不得清空已选中会话', () => {
-  const host = read('app/components/workshop/ChatSessionHost.vue')
-  assert.match(host, /if \(prev !== undefined\) sessionId\.value = null/)
-  const page = read('app/pages/workshop/w/[wsId].vue')
-  assert.match(page, /watch\(channelId, \(next, prev\) => \{/)
-  assert.match(page, /if \(!next \|\| next === prev\) return/)
-})

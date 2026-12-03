@@ -15,7 +15,7 @@ import { buildMatchQuery, unsegmentCJK } from '../memory'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { createChannelProductBindingRepo } from '../../db/channel-product-binding.repo'
 import { activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
-import { pickSessionMentionTarget, sessionMentionCandidates } from './session-target'
+import { mentionsSessionHuman, pickSessionMentionTarget, pickSessionMentionTargets, sessionMentionCandidates } from './session-target'
 import type { ExecutionMode } from '../../agents/agent-interface'
 import type { ModeConfig } from '../execution-mode'
 
@@ -195,6 +195,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     toAgentId?: string
     /** 人类发送者显示名（时间线署名；缺省回落到用户展示名） */
     fromLabel?: string
+    /** 续跑：被中断回合的部分输出消息 id（plan §7.1 resume-of） */
+    resumeOf?: string
   }): Promise<{ messageId: string, toAgentId?: string, toAgentName?: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
@@ -216,20 +218,47 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       else throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '目标成员不属于该会话的成员实例')
     }
     const fromLabel = input.fromLabel ?? this.displayNameOf(input.actor.id)
-    // 无 Agent 目标 = 人类闲聊：落会话时间线（state=consumed），不触发任何回合。
+    // /task 是任务语法：消息 API fail-closed，避免把任务当聊天发出去。
+    if (/^\/task(?:\s|$)/i.test(input.text.trim())) {
+      throw new AppError(400, 'TASK_ENDPOINT_REQUIRED', '/task 请走会话任务接口（任务模式或任务 API），不能作为普通消息发送')
+    }
+    // 无 Agent 目标：
+    //  - 仅 @人类 → 人类群聊（保留多人会话闲聊）；
+    //  - 其余（无 @ / 未知 @）→ 默认发给该会话的 Leader clone，而不是静默落成人类消息。
     if (!target) {
-      const human = this.appendSessionHumanMessage({
-        channelId: input.channelId,
-        sessionId: input.sessionId,
-        actor: input.actor,
-        text: input.text,
-        clientMessageId: input.clientMessageId,
-        fromLabel,
-      })
-      return { messageId: human.messageId }
+      const humanNames = this.sessionMemberRepo().listBySession(input.sessionId)
+        .filter(member => member.status === 'active')
+        .map(member => this.displayNameOf(member.userId))
+        .filter(Boolean)
+      const humanChat = mentionsSessionHuman(input.text, humanNames)
+      if (humanChat) {
+        const human = this.appendSessionHumanMessage({
+          channelId: input.channelId,
+          sessionId: input.sessionId,
+          actor: input.actor,
+          text: input.text,
+          clientMessageId: input.clientMessageId,
+          fromLabel,
+        })
+        return { messageId: human.messageId }
+      }
+      const leadBaseId = channel.leadAgentId
+      const leadCloneId = leadBaseId ? memberMap[leadBaseId] : undefined
+      if (!leadBaseId || !leadCloneId || !cloneIds.has(leadCloneId)) {
+        throw new AppError(409, 'SESSION_LEAD_UNAVAILABLE', '会话没有可用的 Leader clone，无法路由默认消息')
+      }
+      target = leadCloneId
     }
     const targetRow = this.deps.repos.channelAgents.findByChannelAgent(input.channelId, target)
     if (!targetRow || targetRow.enabled !== 1) throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '会话成员实例不存在或已停用')
+    const resumeOf = input.resumeOf?.trim() || undefined
+    const parts: Part[] = []
+    if (resumeOf) {
+      parts.push({
+        text: `【继续未完成的回合】你上一次回合被中断（resume_of=${resumeOf}）。请先核对已有部分输出，从中断处继续，不要重复已完成的步骤。`,
+      })
+    }
+    parts.push({ text: input.text.trim() })
     const message = await this.sendImmediateMessage({
       channelId: input.channelId,
       toAgentId: target,
@@ -238,7 +267,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       sessionId: input.sessionId,
       clientMessageId: input.clientMessageId,
       actorUserId: input.actor.id,
-      parts: [{ text: input.text.trim() }],
+      ...(resumeOf ? { metadata: { 'x-aw-resume-of': resumeOf } } : {}),
+      parts,
     })
     this.getSessionContextService().refresh(input.sessionId)
     return { messageId: message.messageId, toAgentId: target, toAgentName: targetRow.name }
@@ -375,14 +405,30 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${input.sessionId}`)
     }
     if (session.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续下发任务')
+    const stripTask = (value: string | undefined): string => String(value ?? '').replace(/^\/task(?:\s+|$)/i, '').trim()
+    const title = stripTask(input.title)
+    if (!title) throw new AppError(400, 'BAD_REQUEST', '任务标题不能为空（/task 后需要标题）')
+    const description = stripTask(input.description)
+    const memberMap = parseJson<Record<string, string>>(session.memberMapJson, {})
+    const candidates = sessionMentionCandidates(this.deps.repos.channelAgents.listByChannel(input.channelId), memberMap)
+    const mentionText = [
+      title,
+      description,
+      ...(input.parts ?? []).map(part => String((part as { text?: string }).text ?? '')),
+    ].join('\n')
+    const mentions = pickSessionMentionTargets(mentionText, candidates)
+    if (mentions.length > 1) {
+      throw new AppError(400, 'TASK_ASSIGNEE_AMBIGUOUS', `任务只能指定一个 Agent，当前命中 ${mentions.length} 个：${mentions.map(m => m.name).join('、')}`)
+    }
+    const assigneeId = input.assigneeId ?? mentions[0]?.agentId
     return this.submitChannelTask({
       channelId: input.channelId,
-      title: input.title,
-      description: input.description,
+      title,
+      description: description || undefined,
       parts: input.parts,
       mode: input.mode,
       modeConfig: input.modeConfig,
-      assigneeId: input.assigneeId,
+      assigneeId,
       fromLabel: input.fromLabel,
       budgetMinutes: input.budgetMinutes,
       sessionId: input.sessionId,
@@ -405,6 +451,47 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       .filter(row => row.sessionId === sessionId || (!!row.assigneeId && clones.has(row.assigneeId)))
       .map(rowToTask)
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+  }
+
+  /**
+   * 会话 root 队列权威投影（plan §7.3 / API 契约）：
+   * Channel root queue 是 Channel 级事实；session 视图必须由后端派生，避免前端把
+   * 别的会话的 active root 误当作本会话的排队原因。
+   *
+   * - roots = 本会话 root 任务（sessionId 或 assignee 属于会话 clone），按 rootQueueSeq/创建时间排序；
+   * - paused root 仍占位（plan：暂停不自动推进队列）；
+   * - blockedByRootId = Channel active root 且不属于本会话时给出阻塞来源；
+   * - queuePosition 从 2 起（与 Channel rootQueue 同口径）。
+   */
+  sessionRootQueue(channelId: string, sessionId: string, user: { id: string, role: string }): {
+    sessionId: string
+    activeRootId: string | null
+    activeRoot: WorkspaceTask | null
+    queuedRoots: Array<{ task: WorkspaceTask, position: number }>
+    completedRoots: number
+    channelActiveRootId: string | null
+    blockedByRootId: string | null
+  } {
+    this.requireSessionReadable(channelId, sessionId, user)
+    const tasks = this.listSessionTasks(channelId, sessionId)
+    const roots = tasks
+      .filter(t => !t.parentId)
+      .sort((a, b) => (a.rootQueueSeq ?? Number.MAX_SAFE_INTEGER) - (b.rootQueueSeq ?? Number.MAX_SAFE_INTEGER)
+        || String(a.createdAt).localeCompare(String(b.createdAt)))
+    const terminal = (t: WorkspaceTask): boolean => t.state === 'COMPLETED' || t.state === 'FAILED' || t.state === 'CANCELED'
+    const open = roots.filter(t => !terminal(t))
+    const completed = roots.filter(terminal).length
+    const channelActiveRootId = this.getTaskEngine().activeRootOf(channelId)?.id ?? null
+    const sessionRootIds = new Set(roots.map(t => t.id))
+    return {
+      sessionId,
+      activeRootId: open[0]?.id ?? null,
+      activeRoot: open[0] ?? null,
+      queuedRoots: open.slice(1).map((task, i) => ({ task, position: i + 2 })),
+      completedRoots: completed,
+      channelActiveRootId,
+      blockedByRootId: channelActiveRootId && !sessionRootIds.has(channelActiveRootId) ? channelActiveRootId : null,
+    }
   }
 
   /**

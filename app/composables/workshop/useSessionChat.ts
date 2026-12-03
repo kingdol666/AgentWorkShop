@@ -14,6 +14,7 @@ import { useWorkshopApi, type ChannelMessageDto, type ChannelSessionSummaryDto, 
 import { useEventsStore } from '@/app/stores/workshop/events'
 import { useHitlStore } from '@/app/stores/workshop/hitl'
 import { useChatStore } from '@/app/stores/workshop/chat'
+import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 import { useUserStore } from '@/app/stores/workshop/user'
 import { BlockClusterer, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 
@@ -83,6 +84,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const hitl = useHitlStore()
   const chat = useChatStore()
   const userStore = useUserStore()
+  const wsConn = useWsConnectionStore()
 
   const session = ref<ChannelSessionSummaryDto | null>(null)
   const members = ref<SessionMembersView | null>(null)
@@ -100,6 +102,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const liveBlocks = ref<EventBlock[]>([])
   const liveAgents = ref<LiveAgentView[]>([])
   const liveVersion = ref(0)
+  /** 被人工中断的回合（agentId → 部分输出消息 id），供「继续」按钮续跑 */
+  const interruptedTurns = ref<Record<string, { messageId: string, resumeOf: string | null, partialText?: string }>>({})
+  /** 正在执行的会话 clone（agent.status busy/idle；静默回合也要有停止入口） */
+  const busyAgents = ref<Record<string, true>>({})
+  const interrupting = ref(false)
 
   let seenSeq = 0
   let liveEnvelopes: AepEnvelope[] = []
@@ -109,7 +116,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let taskTimer: ReturnType<typeof setTimeout> | null = null
   let memberTimer: ReturnType<typeof setTimeout> | null = null
-  let pendingSend: { text: string, clientMessageId: string } | null = null
+  let pendingSend: { text: string, clientMessageId: string, resumeOf?: string } | null = null
 
   const cloneIds = computed(() => new Set(Object.values(session.value?.memberMap ?? {})))
   const canPost = computed(() => members.value?.canPost === true && session.value?.status === 'active')
@@ -207,8 +214,9 @@ export function useSessionChat(channelId: string, sessionId: string) {
   }
 
   async function loadSessionSummary(): Promise<void> {
-    const res = await api.listChannelSessions(channelId)
-    session.value = (res.data ?? []).find(item => item.id === sessionId) ?? null
+    // 单会话详情化：不再为拿一条选中会话拉整张频道清单。
+    const res = await api.getChannelSession(channelId, sessionId)
+    session.value = res.data ? (res.data as ChannelSessionSummaryDto) : null
   }
 
   async function loadMessages(): Promise<void> {
@@ -236,7 +244,9 @@ export function useSessionChat(channelId: string, sessionId: string) {
   async function loadTasks(): Promise<void> {
     const res = await api.listSessionTasks(channelId, sessionId)
     const rows = res.data ?? []
-    const sig = (list: TaskDto[]): string => list.map(t => `${t.id}:${t.state}:${t.progress}:${t.parentId ?? ''}`).join('|')
+    // 签名必须包含暂停叠加层：只改 pausedAt/resumeCount（state 不变）也要触发重渲染，
+    // 否则点暂停/继续后任务卡仍显示旧状态（实测 2026-12-03）。
+    const sig = (list: TaskDto[]): string => list.map(t => `${t.id}:${t.state}:${t.progress}:${t.parentId ?? ''}:${t.pausedAt ?? ''}:${t.resumeCount ?? 0}`).join('|')
     if (sig(rows) !== sig(tasks.value)) tasks.value = rows
   }
 
@@ -256,14 +266,14 @@ export function useSessionChat(channelId: string, sessionId: string) {
     error.value = ''
     try {
       const [sess, mem, msgs, tks, br, blk] = await Promise.all([
-        api.listChannelSessions(channelId),
+        api.getChannelSession(channelId, sessionId),
         api.listSessionMembers(channelId, sessionId),
         api.listSessionMessages(channelId, sessionId, { limit: PAGE }),
         api.listSessionTasks(channelId, sessionId),
         api.getSessionBrief(channelId, sessionId).catch(() => ({ data: null })),
         api.getSessionBlock(channelId, sessionId).catch(() => ({ data: { block: null } })),
       ])
-      session.value = (sess.data ?? []).find(item => item.id === sessionId) ?? null
+      session.value = sess.data ? (sess.data as ChannelSessionSummaryDto) : null
       members.value = mem.data ?? null
       messages.value = msgs.data?.items ?? []
       hasMore.value = messages.value.length >= PAGE
@@ -314,8 +324,25 @@ export function useSessionChat(channelId: string, sessionId: string) {
         if (row) {
           messages.value = mergeMessages(messages.value, [row])
           // 最终回复/任务结果到达：清掉该 agent 的实时过程，让位给落定消息
-          if (row.fromAgentId) clearLive(row.fromAgentId)
+          if (row.fromAgentId) {
+            clearLive(row.fromAgentId)
+            if (busyAgents.value[row.fromAgentId]) {
+              const { [row.fromAgentId]: _done, ...rest } = busyAgents.value
+              busyAgents.value = rest
+            }
+          }
           if (row.metadata?.['x-aw-system'] === 'session') scheduleMembersReload()
+        }
+      }
+      else if (env.type === 'agent.status') {
+        // busy/idle 必须进入本会话状态：静默回合（无 delta/工具帧）也要有「停止」入口。
+        const payload = env.payload as { state?: string }
+        if (env.agentId && cloneIds.value.has(env.agentId)) {
+          if (payload.state === 'busy') busyAgents.value = { ...busyAgents.value, [env.agentId]: true }
+          else if (payload.state) {
+            const { [env.agentId]: _done, ...rest } = busyAgents.value
+            busyAgents.value = rest
+          }
         }
       }
       else if (env.type === 'agent.delta' || env.type === 'agent.status.message' || env.type === 'agent.block' || env.type === 'agent.message' || env.type === 'error') {
@@ -337,7 +364,30 @@ export function useSessionChat(channelId: string, sessionId: string) {
         }
         scheduleTaskReload()
       }
-      else if (env.type === 'task.progress') {
+      else if (env.type === 'agent.interrupted') {
+        const payload = env.payload as { agentId?: string, messageId?: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null }
+        const agentId = payload.agentId ?? env.agentId
+        if (agentId) {
+          clearLive(agentId)
+          markSettled(agentId)
+          if (busyAgents.value[agentId]) {
+            const { [agentId]: _done, ...rest } = busyAgents.value
+            busyAgents.value = rest
+          }
+          interruptedTurns.value = {
+            ...interruptedTurns.value,
+            [agentId]: {
+              messageId: payload.messageId ?? '',
+              resumeOf: payload.resumeOfMessageId ?? null,
+              partialText: payload.partialText,
+            },
+          }
+        }
+        // 部分输出已落库：重拉消息/任务（任务回合会转暂停）
+        void loadMessages().catch(() => {})
+        scheduleTaskReload()
+      }
+      else if (env.type === 'task.progress' || env.type === 'task.paused' || env.type === 'task.resumed') {
         scheduleTaskReload()
       }
       else if (env.type === 'hitl.request' || env.type === 'hitl.resolved') {
@@ -366,17 +416,19 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendMessage(text: string): Promise<{ human: boolean }> {
+  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string): Promise<{ human: boolean }> {
     const trimmed = text.trim()
     if (!trimmed || sending.value) return { human: false }
     sending.value = true
     try {
-      if (!pendingSend || pendingSend.text !== trimmed) {
-        pendingSend = { text: trimmed, clientMessageId: newClientId() }
+      if (!pendingSend || pendingSend.text !== trimmed || pendingSend.resumeOf !== resumeOf) {
+        pendingSend = { text: trimmed, clientMessageId: newClientId(), resumeOf }
       }
       const res = await api.sendSessionMessage(channelId, sessionId, {
         text: trimmed,
         clientMessageId: pendingSend.clientMessageId,
+        ...(toAgentId ? { toAgentId } : {}),
+        ...(resumeOf ? { resumeOf } : {}),
       })
       pendingSend = null
       clearLive()
@@ -388,7 +440,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendTask(input: { title: string, description?: string, parts?: Array<{ text: string }> }): Promise<void> {
+  async function sendTask(input: { title: string, description?: string, parts?: Array<{ text: string }>, assigneeId?: string }): Promise<void> {
     if (taskSending.value) return
     taskSending.value = true
     try {
@@ -397,6 +449,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
         description: input.description,
         parts: input.parts,
         mode: 'goal',
+        ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
       })
       clearLive()
       await Promise.all([loadMessages(), loadTasks()])
@@ -405,6 +458,66 @@ export function useSessionChat(channelId: string, sessionId: string) {
       taskSending.value = false
     }
   }
+
+  /** 人工中断当前回合（不停 runtime；部分输出保留；任务回合转暂停） */
+  async function interruptTurn(agentId?: string): Promise<boolean> {
+    if (interrupting.value) return false
+    interrupting.value = true
+    try {
+      const res = await api.interruptSessionTurn(channelId, sessionId, agentId ? { agentId } : {})
+      const ok = res.data?.interrupted === true
+      if (ok) {
+        const target = res.data?.agentId ?? agentId
+        if (target) {
+          clearLive(target)
+          markSettled(target)
+          interruptedTurns.value = {
+            ...interruptedTurns.value,
+            [target]: {
+              messageId: res.data?.messageId ?? '',
+              resumeOf: res.data?.messageId ?? null,
+            },
+          }
+        }
+        await Promise.all([loadMessages().catch(() => {}), loadTasks().catch(() => {})])
+      }
+      return ok
+    }
+    finally {
+      interrupting.value = false
+    }
+  }
+
+  /** 从被中断处继续：向同一 clone 发带 resume-of 的消息 */
+  async function resumeInterrupted(agentId?: string): Promise<boolean> {
+    const entries = Object.entries(interruptedTurns.value)
+    const picked = agentId
+      ? ([agentId, interruptedTurns.value[agentId]] as const)
+      : entries[entries.length - 1]
+    if (!picked || !picked[1]) return false
+    const [target, info] = picked
+    await sendMessage('继续未完成的部分，从上次中断处接续，不要重复已完成的步骤。', target, info.resumeOf ?? undefined)
+    const next = { ...interruptedTurns.value }
+    const { [target]: _omit, ...rest } = next
+    interruptedTurns.value = rest
+    return true
+  }
+
+  /** 断线重连：REST 是事实源，按会话重新对齐消息/任务/成员/HITL；实时块清空避免半截流。 */
+  async function resync(): Promise<void> {
+    clearLive()
+    await Promise.all([
+      loadMessages().catch(() => {}),
+      loadTasks().catch(() => {}),
+      loadMembers().catch(() => {}),
+      loadSessionSummary().catch(() => {}),
+      hitl.loadSnapshot().catch(() => {}),
+    ])
+  }
+
+  watch(() => wsConn.state, (state, prev) => {
+    if (state === 'open' && prev !== 'open') void resync()
+  })
 
   async function join(): Promise<void> {
     if (joining.value) return
@@ -460,6 +573,9 @@ export function useSessionChat(channelId: string, sessionId: string) {
     sending,
     taskSending,
     joining,
+    interrupting,
+    interruptedTurns,
+    busyAgents,
     live,
     liveAgents,
     sessionHitl,
@@ -478,6 +594,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
     ingest,
     sendMessage,
     sendTask,
+    interruptTurn,
+    resumeInterrupted,
     join,
     leave,
     invite,

@@ -14,6 +14,14 @@ import { isOrdinaryRoot } from '../task-engine/policy'
 import { workshopSettings } from '../../settings'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 
+/** 根硬上限判定：hard_deadline_at 优先，缺省 createdAt+ROOT_BUDGET_MAX_MS。 */
+function rootHardExpired(root: { hardDeadlineAt?: string, createdAt?: string }, now: number): boolean {
+  const declared = Date.parse(root.hardDeadlineAt ?? '')
+  if (Number.isFinite(declared)) return declared <= now
+  const created = Date.parse(root.createdAt ?? '')
+  return Number.isFinite(created) && created + ROOT_BUDGET_MAX_MS <= now
+}
+
 export abstract class SchedulerLoopTick extends SchedulerLoopState {
   /** HITL 等待豁免登记:同一根任务只发一次顺延日志(落定后清理) */
   protected hitlDeferred = new Set<string>()
@@ -71,6 +79,8 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
       !isLegacyRecoveryHeld(task) && !this.legacyBlocked(task.id)
       && isOrdinaryRoot(task)
       && !TERMINAL_TASK_STATES[task.state]
+      // 暂停叠加层：暂停根不参与过期处决（人工决定继续/终止/完成）
+      && !task.pausedAt
       && task.deadlineAt
       && Date.parse(task.deadlineAt) <= Date.now()
       // SUBMITTED = 从未入场(入场即 WORKING),deadline 语义是执行预算而非提交后总时长,
@@ -144,6 +154,16 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
       }
       for (const root of expiredRoots) {
         if (deferredIds.has(root.id)) continue
+        // 硬上限优先：到期转可恢复暂停，不直接 FAILED（人工决定继续/终止/完成）
+        if (rootHardExpired(root, Date.now()) && typeof this.lead.taskEngine.pauseTaskTree === 'function') {
+          const paused = this.lead.taskEngine.pauseTaskTree(root.id, this.lead.agentId, 'HARD_DEADLINE')
+          for (const task of paused) {
+            this.channelRuntime.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
+          }
+          this.hitlDeferrals.delete(root.id)
+          this.hitlDeferred.delete(root.id)
+          continue
+        }
         const closed = this.lead.taskEngine.timeoutTree(root.id, this.lead.agentId)
         for (const task of closed) {
           this.channelRuntime.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
@@ -168,6 +188,13 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
           log.warn(`[SchedulerLoop:${this.lead.agentId}] 根任务 ${root.id.slice(0, 8)} ${renewal.detail}，deadline → ${renewal.deadlineAt}`)
         }
         catch { /* 任务恰好终态：下一 tick 自然收敛 */ }
+        continue
+      }
+      if (rootHardExpired(root, Date.now()) && typeof engineForReap.pauseTaskTree === 'function') {
+        const paused = engineForReap.pauseTaskTree(root.id, this.lead.agentId, 'HARD_DEADLINE')
+        for (const task of paused) {
+          this.channelRuntime.getAgents().find(a => a.agentId === task.assigneeId)?.abortTask?.(task.id)
+        }
         continue
       }
       const closed = engineForReap.timeoutTree(root.id, this.lead.agentId)

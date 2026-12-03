@@ -92,7 +92,7 @@ test('startSessionConversation(task): 建会话 + 根任务带 session_id + assi
   }
 })
 
-test('startSessionConversation(chat): 无 @ 的人类消息落会话且不触发 Agent', async () => {
+test('startSessionConversation(chat): 无 @ 默认投给会话 Leader clone', async () => {
   const f = fixture()
   try {
     const ch = await f.manager.createChannel({
@@ -110,14 +110,14 @@ test('startSessionConversation(chat): 无 @ 的人类消息落会话且不触发
     })
     assert.ok(res.sessionId)
     assert.ok(res.messageId)
-    assert.equal(res.toAgentId, undefined, '无 @ 不投 Agent（人类闲聊）')
+    assert.ok(res.toAgentId, '无 @ 默认投给会话 Leader clone')
 
     const messages = f.manager.listSessionMessages(ch.channelId, res.sessionId, { limit: 50 })
-    assert.equal(messages.length, 1)
-    assert.equal(messages[0]!.id, res.messageId)
-    assert.equal(messages[0]!.sessionId, res.sessionId)
-    assert.equal(messages[0]!.role, 'ROLE_USER')
-    assert.equal(messages[0]!.toAgentId, null, '人类闲聊行没有收件 Agent')
+    const userRow = messages.find(row => row.id === res.messageId)
+    assert.ok(userRow)
+    assert.equal(userRow!.sessionId, res.sessionId)
+    assert.equal(userRow!.role, 'ROLE_USER')
+    assert.equal(userRow!.toAgentId, res.toAgentId, '消息收件人 = Leader clone')
   }
   finally {
     await f.manager.shutdown()

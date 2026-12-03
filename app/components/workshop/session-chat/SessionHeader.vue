@@ -22,6 +22,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   invite: []
+  addAgent: []
+  openAgent: [agentId: string]
   toggleVisibility: []
   rename: [title: string]
   close: []
@@ -177,18 +179,20 @@ function toggleVisibility(): void {
             <div class="sh-pop-label">
               Agent
             </div>
-            <div
+            <button
               v-for="agent in agents"
               :key="agent.agentId"
-              class="sh-pop-row"
+              type="button"
+              class="sh-pop-row is-button"
+              @click="emit('openAgent', agent.agentId)"
             >
               <span
                 class="sh-pop-avatar is-agent"
                 :style="{ background: agentHueColor(agent.agentId) }"
               >{{ agent.name.replace(/·session·\d+$/, '').charAt(0) }}</span>
               <span class="sh-pop-name">{{ agent.name.replace(/·session·\d+$/, '') }}</span>
-              <span class="sh-pop-role">Agent</span>
-            </div>
+              <span class="sh-pop-role">运行配置</span>
+            </button>
           </div>
         </template>
       </a-popover>
@@ -245,6 +249,15 @@ function toggleVisibility(): void {
           >
             <span class="i-tabler-pencil" />
             改名
+          </button>
+          <button
+            v-if="canManage && session?.status === 'active'"
+            type="button"
+            class="sh-menu-item"
+            @click="menuOpen = false; emit('addAgent')"
+          >
+            <span class="i-tabler-user-plus" />
+            添加 Agent 到会话
           </button>
           <button
             type="button"
@@ -471,6 +484,16 @@ function toggleVisibility(): void {
   text-transform: uppercase;
 }
 .sh-pop-row { display: flex; gap: 8px; align-items: center; padding: 4px; }
+.sh-pop-row.is-button {
+  width: 100%;
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+.sh-pop-row.is-button:hover { background: var(--hover-tint); }
 .sh-pop-avatar {
   display: grid;
   place-items: center;

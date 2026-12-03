@@ -223,6 +223,7 @@ export function projectManagementSnapshotForMember(snapshot: Record<string, unkn
       currentTaskProgress: a.currentTaskProgress ?? null,
       queued: a.queued ?? 0,
       completed: a.completed ?? 0,
+      sessionId: a.sessionId ?? null,
       // config 被剔除(可能含 credentials / tool 配置)
     })),
     // 内部 mailbox 载荷整体不出现在成员视图
@@ -237,6 +238,7 @@ export function projectManagementSnapshotForMember(snapshot: Record<string, unkn
         progress: task.progress,
         assigneeId: task.assigneeId,
         parentId: task.parentId ?? null,
+        sessionId: task.sessionId ?? null,
         createdAt: task.createdAt,
         updatedAt: task.updatedAt,
       }

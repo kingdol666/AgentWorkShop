@@ -9,7 +9,7 @@ import { AppError } from '../../../../utils/errors'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { randomUUID } from 'node:crypto'
 import { rowToTask } from './helpers'
-import { fenceToMetadata } from './lease'
+import { fenceToMetadata, issueLeaseFields } from './lease'
 import { assertNotLegacyRecoveryHeld } from './legacy-recovery'
 
 export abstract class TaskEngineUpdate extends TaskEngineViews {
@@ -74,6 +74,9 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
     if (TERMINAL_TASK_STATES[task.state]) {
       throw new AppError(400, 'INVALID_STATE', `终态任务不可重投(${task.state})`)
     }
+    if (task.pausedAt) {
+      throw new AppError(409, 'TASK_PAUSED', `任务 ${taskId.slice(0, 8)} 已暂停，不能重投；请先恢复`)
+    }
     this.repos.messages.consumePendingByTask(taskId)
     this.deliverTaskMessage({
       channelId: task.channelId,
@@ -83,6 +86,39 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
       title: task.title,
       description: task.description ?? undefined,
       kind: 'assign',
+    })
+    return this.requireTask(taskId)
+  }
+
+  /**
+   * 周期对账自动恢复（SessionRecoveryService 专用）：
+   * 换 generation + 新 lease 后重投 assign，旧 worker 迟到事件因 fence 不匹配被丢弃。
+   * 不计入人工 resume_count（自动恢复有独立台账与上限）。
+   */
+  autoReissueAssign(taskId: string, by: string, reason = 'stuck-turn'): WorkspaceTask {
+    const task = this.requireTask(taskId)
+    assertNotLegacyRecoveryHeld(task)
+    this.assertLegacyRecoveryAdmission(taskId)
+    if (TERMINAL_TASK_STATES[task.state]) {
+      throw new AppError(400, 'INVALID_STATE', `终态任务不可自动恢复(${task.state})`)
+    }
+    if (task.pausedAt) {
+      throw new AppError(409, 'TASK_PAUSED', `任务 ${taskId.slice(0, 8)} 已暂停，不能自动恢复`)
+    }
+    const updated = this.repos.tasks.update(taskId, {
+      ...issueLeaseFields((task.assignmentGeneration ?? 0) + 1, task.assigneeId),
+    })
+    if (!updated) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
+    this.repos.messages.consumePendingByTask(taskId)
+    this.deliverTaskMessage({
+      channelId: task.channelId,
+      taskId,
+      fromAgentId: by || null,
+      toAgentId: task.assigneeId,
+      title: task.title,
+      description: task.description ?? undefined,
+      kind: 'assign',
+      extraParts: [{ text: `【自动恢复】检测到执行中断（${reason}）。lease 已轮换，请从当前任务状态继续；重复执行前先核对已有副作用。` }],
     })
     return this.requireTask(taskId)
   }
@@ -104,6 +140,8 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
     description?: string
     kind: 'assign' | 'cancel' | 'child-completed'
     childTaskId?: string
+    /** 追加 parts（如 resume brief），置于 title/description 之后 */
+    extraParts?: Part[]
   }): void {
     const metadata: Record<string, unknown> = {
       'x-aw-task-kind': input.kind,
@@ -122,7 +160,7 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
       fromAgentId: input.fromAgentId,
       toAgentId: input.toAgentId,
       role: 'ROLE_USER',
-      parts: this.taskParts(input.title, input.description),
+      parts: [...this.taskParts(input.title, input.description), ...(input.extraParts ?? [])],
       metadata,
     })
   }

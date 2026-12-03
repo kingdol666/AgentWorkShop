@@ -5,12 +5,13 @@
 import { TaskEngineTransition } from './transition'
 import type { A2AArtifact } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
+import { TERMINAL_TASK_STATES } from '../../types/task'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { rootEntryBudgetMs } from './root-budget'
 import { extractTaskMode, isGoalSummaryArtifact, synthesizeGoalSummary } from '../execution-mode'
-import { rowToTask } from './helpers'
+import { MAX_TASK_RESUME, rowToTask } from './helpers'
 import type { ExecutionFence } from './lease'
 import { fenceMatches, issueLeaseFields } from './lease'
 import type { TaskPatch } from '../../db/task.repo'
@@ -30,6 +31,10 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     const task = this.requireTask(taskId)
     assertNotLegacyRecoveryHeld(task)
     this.assertLegacyRecoveryAdmission(taskId)
+    // 暂停叠加层：暂停期间不得自动/代理收口；人工收口走 clearPause 后再 complete。
+    if (task.pausedAt) {
+      throw new AppError(409, 'TASK_PAUSED', `任务 ${taskId.slice(0, 8)} 已暂停，不能自动完成；请先恢复或由人工收口`)
+    }
     if (task.state === 'COMPLETED') return task
     if (task.state === 'CANCELED' || task.state === 'FAILED') {
       throw new AppError(409, 'TASK_TERMINAL', `任务 ${taskId.slice(0, 8)} 已处于终态 ${task.state},不能再完成`)
@@ -305,8 +310,167 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     return view
   }
 
+  /**
+   * 暂停任务子树（叠加层，不新增 TaskState）。
+   *
+   * 语义（plan §7.2）：
+   *  - 只允许非终态；已暂停的节点幂等跳过；
+   *  - 每个节点换发新 lease（generation+1，revokedAt=null）→ 旧 worker 迟到事件全部失效；
+   *  - 作废队列中残留 assign 投递（不再被消费）；
+   *  - 写 paused_at/pause_reason，**不改变 state**；root 继续占位避免队列自动推进；
+   *  - 运行时 abort 与 HITL 失效由 manager 层（pauseTaskTree 包装）负责。
+   */
+  pauseTaskTree(taskId: string, by: string, reason = 'USER_PAUSE'): WorkspaceTask[] {
+    const root = this.requireTask(taskId)
+    assertNotLegacyRecoveryHeld(root)
+    const pausedAt = new Date().toISOString()
+    const ordered: string[] = []
+    const visit = (id: string): void => {
+      for (const child of this.repos.tasks.listChildrenMeta(root.channelId, id)) visit(child.id)
+      ordered.push(id)
+    }
+    visit(root.id)
+    const paused: WorkspaceTask[] = []
+    for (const id of ordered) {
+      const row = this.repos.tasks.findById(id)
+      if (!row) continue
+      if (TERMINAL_TASK_STATES[row.state as keyof typeof TERMINAL_TASK_STATES]) continue
+      if (row.pausedAt) {
+        paused.push(rowToTask(row))
+        continue
+      }
+      // 换 lease + 撤销旧租约：旧 worker 的迟到事件因 generation/lease 不匹配被丢弃。
+      const updated = this.repos.tasks.update(id, {
+        ...issueLeaseFields((row.assignmentGeneration ?? 0) + 1, row.assigneeId),
+        pausedAt,
+        pauseReason: reason,
+      })
+      // 队列中残留的 assign 作废（否则暂停期间仍会被消费一次）。
+      this.repos.messages.consumePendingByTask(id)
+      if (!updated) continue
+      const view = rowToTask(updated)
+      this.hooks?.onTaskChange?.({
+        taskId: id,
+        channelId: row.channelId,
+        state: view.state,
+        agentId: row.assigneeId,
+        task: view,
+        reason: 'TASK_PAUSED',
+      })
+      void by
+      paused.push(view)
+    }
+    return paused
+  }
+
+  /**
+   * 恢复暂停的任务子树（plan §7.2）。
+   *
+   *  - 只允许 paused_at != null；清 paused + generation+1 + 新 lease + resume_count+1；
+   *  - 叶子（无未终态子任务）重投 assign，附 resume brief（已完成 artifacts/子任务状态/最近 history）；
+   *  - 非叶子只清暂停，由子任务完成回调 / 调度器推进父任务，避免重复派发；
+   *  - resume_count 超上限或硬上限已过 → 拒绝，要求人工完成/终止/新建。
+   */
+  resumeTask(taskId: string, by: string): WorkspaceTask {
+    const root = this.requireTask(taskId)
+    assertNotLegacyRecoveryHeld(root)
+    if (TERMINAL_TASK_STATES[root.state]) {
+      throw new AppError(409, 'TASK_TERMINAL', `任务 ${taskId.slice(0, 8)} 已处于终态 ${root.state}`)
+    }
+    if (!root.pausedAt) {
+      throw new AppError(409, 'TASK_NOT_PAUSED', `任务 ${taskId.slice(0, 8)} 未处于暂停状态`)
+    }
+    if ((root.resumeCount ?? 0) >= MAX_TASK_RESUME) {
+      throw new AppError(409, 'TASK_RESUME_EXHAUSTED', `任务已人工恢复 ${root.resumeCount} 次，超过上限；请完成/终止或新建任务`)
+    }
+    if (root.hardDeadlineAt && Date.parse(root.hardDeadlineAt) <= Date.now()) {
+      throw new AppError(409, 'TASK_HARD_DEADLINE', '任务硬上限已过，不能继续恢复；请完成/终止或新建任务')
+    }
+    const ordered: string[] = []
+    const visit = (id: string): void => {
+      for (const child of this.repos.tasks.listChildrenMeta(root.channelId, id)) visit(child.id)
+      ordered.push(id)
+    }
+    visit(root.id)
+    // 先恢复叶子（自底向上），父任务最后清暂停：子任务 assign 先进入队列。
+    for (const id of ordered) {
+      const row = this.repos.tasks.findById(id)
+      if (!row || !row.pausedAt) continue
+      if (TERMINAL_TASK_STATES[row.state as keyof typeof TERMINAL_TASK_STATES]) continue
+      const updated = this.repos.tasks.update(id, {
+        ...issueLeaseFields((row.assignmentGeneration ?? 0) + 1, row.assigneeId),
+        pausedAt: null,
+        pauseReason: null,
+        resumeCount: (row.resumeCount ?? 0) + 1,
+        // 恢复的 root 重新排到队尾：暂停期间其他 root 可能已占用执行位，不能抢回（plan §0.1）。
+        ...(row.parentId === null ? { rootQueueSeq: this.repos.tasks.nextRootQueueSeq(row.channelId) } : {}),
+      })
+      if (!updated) continue
+      const view = rowToTask(updated)
+      const openChildren = this.repos.tasks.listChildrenMeta(row.channelId, id)
+        .filter(child => !TERMINAL_TASK_STATES[child.state as keyof typeof TERMINAL_TASK_STATES])
+      this.hooks?.onTaskChange?.({
+        taskId: id,
+        channelId: row.channelId,
+        state: view.state,
+        agentId: row.assigneeId,
+        task: view,
+        reason: 'TASK_RESUMED',
+      })
+      // 有未终态子任务的父任务不重投：等子任务完成回调把父任务推回 WORKING。
+      if (openChildren.length > 0) continue
+      this.repos.messages.consumePendingByTask(id)
+      this.deliverTaskMessage({
+        channelId: row.channelId,
+        taskId: id,
+        fromAgentId: by || null,
+        toAgentId: row.assigneeId,
+        title: view.title,
+        description: view.description,
+        kind: 'assign',
+        extraParts: [{ text: this.buildResumeBrief(view) }],
+      })
+    }
+    return this.requireTask(taskId)
+  }
+
+  /** 人工收口前置：清除暂停叠加层（不重投、不换 lease）。 */
+  clearPause(taskId: string): WorkspaceTask {
+    const task = this.requireTask(taskId)
+    if (!task.pausedAt) return task
+    const updated = this.repos.tasks.update(taskId, { pausedAt: null, pauseReason: null })
+    return updated ? rowToTask(updated) : task
+  }
+
+  /** 恢复简报：现场还原 + 防重复副作用提示（plan §7.2 resume brief） */
+  protected buildResumeBrief(task: WorkspaceTask): string {
+    const children = this.repos.tasks.listChildrenMeta(task.channelId, task.id)
+    const artifacts = (task.artifacts ?? [])
+      .filter(a => a.name !== 'input')
+      .slice(-8)
+      .map((a) => {
+        const text = a.parts.map(p => ('text' in p ? p.text : '')).join(' ').trim()
+        return `- ${a.name ?? a.artifactId}: ${text.slice(0, 300) || '(无文本)'}`
+      })
+    const history = (task.history ?? []).slice(-5).map((m) => {
+      const text = m.parts.map(p => ('text' in p ? p.text : '')).join(' ').trim()
+      return `- ${text.slice(0, 200)}`
+    })
+    return [
+      '【恢复执行】本任务此前被中断/暂停，现在继续。',
+      `任务：${task.title}`,
+      task.description ? `描述：${task.description}` : '',
+      artifacts.length > 0 ? `已完成产出：\n${artifacts.join('\n')}` : '已完成产出：无',
+      children.length > 0
+        ? `子任务状态：\n${children.map(c => `- ${c.title} (${c.state})`).join('\n')}`
+        : '',
+      history.length > 0 ? `最近执行记录：\n${history.join('\n')}` : '',
+      '请先核对现场与已有产出，不要重复已完成的步骤；有副作用的外部操作（写设备/下发配方/写文件）必须重新确认后再执行。',
+    ].filter(Boolean).join('\n')
+  }
+
   /** 普通根任务超时:活动后代取消,根任务以 FAILED 保留明确超时语义。 */
-  timeoutTree(taskId: string, by: string): WorkspaceTask[] {
+  timeoutTree(taskId: string, by: string, reason = 'ROOT_TIMEOUT'): WorkspaceTask[] {
     const root = this.requireTask(taskId)
     if (this.isLegacyRecoveryBlocked(taskId)) return []
     const descendants = this.repos.tasks.listByChannel(root.channelId)
@@ -321,10 +485,10 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
         current = parents.get(current)
       }
     }
-    const children = this.cancelTreeChildren(root.id, root.channelId, by, 'ROOT_TIMEOUT')
+    const children = this.cancelTreeChildren(root.id, root.channelId, by, reason)
     const latest = this.get(root.id)
     if (latest && latest.state !== 'COMPLETED' && latest.state !== 'FAILED' && latest.state !== 'CANCELED') {
-      this.repos.tasks.update(root.id, { closeReason: 'ROOT_TIMEOUT' })
+      this.repos.tasks.update(root.id, { closeReason: reason })
       if (latest.state === 'SUBMITTED' || latest.state === 'ASSIGNED' || latest.state === 'WAITING') {
         this.transition(root.id, 'WORKING', by)
       }
@@ -385,6 +549,7 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     const parent = this.get(parentId)
     if (!parent || parent.state === 'COMPLETED' || parent.state === 'FAILED' || parent.state === 'CANCELED') return
     if (isLegacyRecoveryHeld(parent)) return
+    if (parent.pausedAt) return
     this.deliverTaskMessage({
       channelId: child.channelId,
       taskId: parent.id,
@@ -409,7 +574,7 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
   protected onChildResolved(parentId: string, channelId: string, by: string): void {
     const parent = this.get(parentId)
     if (!parent || parent.state !== 'WAITING') return
-    if (isLegacyRecoveryHeld(parent)) return
+    if (isLegacyRecoveryHeld(parent) || parent.pausedAt) return
     const siblings = this.repos.tasks.listChildrenMeta(channelId, parentId)
     const incomplete = siblings.filter(t => t.state !== 'COMPLETED' && t.state !== 'FAILED' && t.state !== 'CANCELED' && !t.supersededByTaskId)
     if (incomplete.length === 0) this.transition(parentId, 'WORKING', by)

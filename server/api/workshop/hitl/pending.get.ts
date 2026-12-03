@@ -27,6 +27,8 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const q = getQuery(event)
   const channelId = typeof q.channelId === 'string' ? q.channelId : ''
+  // 平台会话过滤：前端选中 session 时只拿该 session 的待批（无参数 = 保持全量）
+  const sessionId = typeof q.sessionId === 'string' ? q.sessionId.trim() : ''
 
   // 重启后第一次触碰 HITL 面:先把上一进程遗留的非终态待办收敛为 failed(绝不自动批准),
   // 避免"死待办"在快照里复活(惰性对账,幂等;插件显式调用等价)。
@@ -41,6 +43,7 @@ export default defineApiHandler(async (event) => {
     .snapshot(channelId || undefined)
     .filter((i: AepHitlItem) => {
       if (!i.channelId) return false
+      if (sessionId && i.platformSessionId !== sessionId) return false
       // 权限模型 v3:按条目产线锚点过滤 —— 对该产线无 grant 的用户不在快照中
       // (admin 恒全量;锚点缺失 = 纯协作频道的通用待办,不过滤)
       const chLine = manager.deps.repos.channels.findById(i.channelId)?.lineId

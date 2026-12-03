@@ -16,6 +16,8 @@ import { createSessionMemberRepo, type SessionMemberRow } from '../../db/session
 import { AppError } from '../../../../utils/errors'
 import { buildMessage } from './helpers'
 import { parseJson } from '../../db/database'
+import { userRepository } from '../../../../repositories/user.repository'
+import { lineMode } from '../../permissions'
 
 export type SessionVisibility = 'private' | 'channel'
 export type SessionActorRole = 'owner' | 'member' | 'admin' | 'public' | 'invited' | null
@@ -37,6 +39,8 @@ export interface SessionSummaryView extends SessionAccess {
   ownerName: string
   humanMemberCount: number
   agentCount: number
+  /** 接受邀请后自动挂载的 workspace（无挂载时缺省） */
+  workspaceId?: string
 }
 
 const isRealUser = (id: string | null | undefined): id is string =>
@@ -126,6 +130,71 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       .filter(access => access.canRead)
   }
 
+  /**
+   * 该 peer 在频道内可读的 session 集合（WS 传输层按此过滤私有会话）。
+   * admin/owner 返回全部；普通成员按 sessionAccessOf.canRead。
+   */
+  readableSessionIdsOf(channelId: string, actor: { id: string, role: string }): Set<string> {
+    const sessions = this.sessionRepo().listByChannel(channelId)
+    this.requireChannelMember(channelId, actor)
+    if (actor.role === 'admin' || this.deps.repos.channels.findById(channelId)?.ownerUserId === actor.id) {
+      return new Set(sessions.map(session => session.id))
+    }
+    const ids = new Set<string>()
+    for (const session of sessions) {
+      try {
+        if (this.sessionAccessOf(channelId, session.id, actor).canRead) ids.add(session.id)
+      }
+      catch { /* 单条异常不影响其他会话的可读性判定 */ }
+    }
+    return ids
+  }
+
+  /** 频道会话分页（访问谓词在 SQL 内完成；返回行 + 同口径计数）。 */
+  listVisibleChannelSessionsPaged(
+    channelId: string,
+    actor: { id: string, role: string },
+    opts: { limit: number, status?: 'active' | 'closed' | 'all', before?: { createdAt: string, id: string } | null } = { limit: 30 },
+  ): { items: SessionAccess[], total: number, active: number, closed: number, hasMore: boolean } {
+    this.requireChannelMember(channelId, actor)
+    const channel = this.requireChannelRow(channelId)
+    const seeAll = actor.role === 'admin' || channel.ownerUserId === actor.id
+    const limit = Math.max(1, Math.min(100, opts.limit))
+    const rows = this.sessionRepo().listVisiblePaged(channelId, {
+      userId: actor.id,
+      seeAll,
+      limit: limit + 1,
+      status: opts.status ?? 'all',
+      before: opts.before ?? null,
+    })
+    const hasMore = rows.length > limit
+    const page = hasMore ? rows.slice(0, limit) : rows
+    const counts = this.sessionRepo().countVisible(channelId, { userId: actor.id, seeAll })
+    return {
+      items: page.map(row => this.sessionAccessOf(channelId, row.id, actor)),
+      total: counts.total,
+      active: counts.active,
+      closed: counts.closed,
+      hasMore,
+    }
+  }
+
+  /** 频道行上的会话计数；不可见/非成员返回 null（前端不展示误导性 0）。 */
+  channelSessionCounts(
+    channelId: string,
+    actor: { id: string, role: string },
+  ): { total: number, active: number, closed: number } | null {
+    try {
+      this.requireChannelMember(channelId, actor)
+      const channel = this.requireChannelRow(channelId)
+      const seeAll = actor.role === 'admin' || channel.ownerUserId === actor.id
+      return this.sessionRepo().countVisible(channelId, { userId: actor.id, seeAll })
+    }
+    catch {
+      return null
+    }
+  }
+
   sessionSummaryOf(channelId: string, access: SessionAccess): SessionSummaryView {
     const session = access.session
     const humanMemberCount = this.sessionMemberRepo().countActive(session.id)
@@ -190,8 +259,34 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       const membership = this.channelMemberRepo.findOne(input.channelId, userId)
       const isChannelOwner = channel.ownerUserId === userId
       if (!isChannelOwner && membership?.status !== 'active') {
-        skipped.push({ userId, reason: '不是当前 Channel 的 active 成员' })
-        continue
+        // 外部受邀者：public+chat_enabled 走 channel joinPolicy；private 仅频道 owner/admin 可直接加。
+        const invitee = userRepository.findById(userId)
+        if (!invitee || (invitee as { status?: string }).status === 'disabled') {
+          skipped.push({ userId, reason: '用户不存在或已停用' })
+          continue
+        }
+        if (channel.lineId && lineMode(invitee, channel.lineId) === 'none') {
+          skipped.push({ userId, reason: '没有该产线的访问授权' })
+          continue
+        }
+        if (channel.visibility === 'public' && channel.chatEnabled === 1) {
+          try {
+            const joined = this.joinChannel(input.channelId, { id: userId, role: 'user' })
+            if (joined.status === 'active') this.ensureChannelWorkspaceMount(userId, input.channelId)
+          }
+          catch (err) {
+            skipped.push({ userId, reason: err instanceof Error ? err.message : '无法加入频道' })
+            continue
+          }
+        }
+        else if (input.actor.role === 'admin' || channel.ownerUserId === input.actor.id) {
+          this.channelMemberRepo.upsert({ channelId: input.channelId, userId, role: 'member', status: 'active' })
+          this.ensureChannelWorkspaceMount(userId, input.channelId)
+        }
+        else {
+          skipped.push({ userId, reason: '私有频道需要频道 owner 邀请' })
+          continue
+        }
       }
       const existing = this.sessionMemberRepo().find(input.sessionId, userId)
       if (existing?.status === 'active') {
@@ -221,10 +316,35 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     return { invited, skipped }
   }
 
-  /** 接受邀请（幂等：已 active 直接返回） */
+  /** 接受邀请（幂等：已 active 直接返回；外部受邀者按频道策略自动加入/挂载） */
   acceptSessionInvite(sessionId: string, actor: { id: string, role: string }): SessionSummaryView {
     const session = this.getChannelSession(sessionId)
     if (!session) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    if (session.status !== 'active' || session.archivedAt) {
+      throw new AppError(409, 'SESSION_CLOSED', '会话已关闭或已归档，不能接受邀请')
+    }
+    const channel = this.requireChannelRow(session.channelId)
+    let workspaceId: string | undefined
+    const membership = this.channelMemberRepo.findOne(session.channelId, actor.id)
+    const isChannelOwner = channel.ownerUserId === actor.id
+    if (!isChannelOwner && membership?.status !== 'active') {
+      if (actor.role === 'admin') {
+        this.channelMemberRepo.upsert({ channelId: session.channelId, userId: actor.id, role: 'member', status: 'active' })
+      }
+      else if (channel.visibility === 'public' && channel.chatEnabled === 1) {
+        const joined = this.joinChannel(session.channelId, { id: actor.id, role: 'user' })
+        if (joined.status === 'pending') {
+          throw new AppError(409, 'CHANNEL_JOIN_PENDING', '频道加入申请待 owner 批准，批准后再接受会话邀请')
+        }
+      }
+      else {
+        throw new AppError(403, 'CHANNEL_PRIVATE', '该频道未公开，无法自行接受邀请；请联系频道 owner')
+      }
+      workspaceId = this.ensureChannelWorkspaceMount(actor.id, session.channelId).id
+    }
+    else if (isChannelOwner) {
+      workspaceId = this.ensureChannelWorkspaceMount(actor.id, session.channelId).id
+    }
     this.requireChannelMember(session.channelId, actor)
     const member = this.sessionMemberRepo().find(sessionId, actor.id)
     if (!member || (member.status !== 'invited' && member.status !== 'active')) {
@@ -235,13 +355,16 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       this.appendSessionSystemMessage(session.channelId, sessionId, `${this.displayNameOf(actor.id)} 加入了会话`)
       this.getSessionContextService().refresh(sessionId)
     }
-    return this.sessionSummaryOf(session.channelId, this.sessionAccessOf(session.channelId, sessionId, actor))
+    return {
+      ...this.sessionSummaryOf(session.channelId, this.sessionAccessOf(session.channelId, sessionId, actor)),
+      ...(workspaceId ? { workspaceId } : {}),
+    }
   }
 
   declineSessionInvite(sessionId: string, actor: { id: string, role: string }): { declined: boolean } {
     const session = this.getChannelSession(sessionId)
     if (!session) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
-    this.requireChannelMember(session.channelId, actor)
+    // 只校验“本人确有邀请行”，不要求已是频道成员：外部受邀者必须能拒绝。
     const member = this.sessionMemberRepo().find(sessionId, actor.id)
     if (!member || member.status !== 'invited') return { declined: false }
     this.sessionMemberRepo().setStatus(sessionId, actor.id, 'declined')

@@ -28,7 +28,11 @@ import TranscriptFilterBar from '@/app/components/workshop/transcript/Transcript
 
 const { t } = useI18n()
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{
+  channelId: string
+  /** 平台会话作用域（null = 未选择；显示选择提示，不消费频道混合数据） */
+  sessionId?: string | null
+}>()
 const events = useEventsStore()
 const { conn } = useWorkshopWs()
 // 代码块复制事件委托(文档级单例;时间线内所有 .code-copy 通用)
@@ -43,7 +47,14 @@ const filter = computed({
   set: (v: EventFilter) => events.setFilter(props.channelId, v),
 })
 
-const { blocks, totalEvents } = useClusteredBlocks(() => props.channelId)
+const { blocks, totalEvents } = useClusteredBlocks(() => props.channelId, {
+  sessionId: () => props.sessionId ?? null,
+})
+
+// 切换会话时补拉该会话第一页历史（全局 channel history 只覆盖最近 200 帧，旧会话可能不在其中）。
+watch(() => [props.channelId, props.sessionId], () => {
+  if (props.sessionId) void events.loadHistory(props.channelId, 200, props.sessionId)
+}, { immediate: true })
 
 // ===== 新块进场编排(open-tag motion charter 移植) =====
 const { staged } = useTranscriptEnterStage(blocks)
@@ -56,7 +67,7 @@ const { scroller, columnEl, stickBottom, scrollingDown, onScroll, jumpToLatest }
 
 // ===== 向上翻页历史 =====
 const { loadingEarlier, earlierExhausted, loadedCount, maybeMore, loadEarlier }
-  = useTranscriptHistory(() => props.channelId, scroller)
+  = useTranscriptHistory(() => props.channelId, scroller, () => props.sessionId ?? null)
 
 /** 断线待对齐(诚实连接态:open-tag 规范——不假装在线,提示同步中) */
 const syncing = computed(() => conn.pendingReplay || conn.state === 'connecting')
@@ -84,55 +95,65 @@ const filterLabel = computed(() => filterOptions.find(o => o.value === filter.va
 
 <template>
   <div class="transcript">
-    <TranscriptFilterBar
-      v-model:filter="filter"
-      :options="filterOptions"
-      :total-events="totalEvents"
-      :block-count="blocks.length"
-      :syncing="syncing"
-      :conn-state="conn.state"
-      :last-data-ago="lastDataAgo"
-    />
     <div
-      ref="scroller"
-      class="scroller"
-      @scroll="onScroll"
+      v-if="!sessionId"
+      class="session-required"
     >
-      <!-- 离底时的跳转最新悬浮按钮(流式新内容到达不强制跟随,点击回底;动画期抑制闪烁) -->
-      <button
-        v-if="!stickBottom && !scrollingDown"
-        class="jump-latest"
-        :title="$t('transcriptTimeline.kqu93z8001')"
-        @click="jumpToLatest"
-      >
-        <span class="i-tabler-arrow-down" />
-        {{ $t('transcriptTimeline.k40t11002') }}
-      </button>
-      <div
-        ref="columnEl"
-        class="column"
-      >
-        <TranscriptEarlierPager
-          :visible="maybeMore"
-          :loading="loadingEarlier"
-          :exhausted="earlierExhausted"
-          :loaded-count="loadedCount"
-          @load="loadEarlier"
-        />
-        <TranscriptEmptyState
-          :connecting="connecting"
-          :block-count="blocks.length"
-          :total-events="totalEvents"
-          :syncing="syncing"
-          :conn-state="conn.state"
-          :filter-label="filterLabel"
-        />
-        <TranscriptBlockList
-          :blocks="blocks"
-          :staged="staged"
-        />
-      </div>
+      <span class="i-tabler-messages" />
+      <p>选择会话后查看该会话的时间线</p>
+      <small>时间线、泳道、任务板、同屏都按当前选中会话隔离。</small>
     </div>
+    <template v-else>
+      <TranscriptFilterBar
+        v-model:filter="filter"
+        :options="filterOptions"
+        :total-events="totalEvents"
+        :block-count="blocks.length"
+        :syncing="syncing"
+        :conn-state="conn.state"
+        :last-data-ago="lastDataAgo"
+      />
+      <div
+        ref="scroller"
+        class="scroller"
+        @scroll="onScroll"
+      >
+        <!-- 离底时的跳转最新悬浮按钮(流式新内容到达不强制跟随,点击回底;动画期抑制闪烁) -->
+        <button
+          v-if="!stickBottom && !scrollingDown"
+          class="jump-latest"
+          :title="$t('transcriptTimeline.kqu93z8001')"
+          @click="jumpToLatest"
+        >
+          <span class="i-tabler-arrow-down" />
+          {{ $t('transcriptTimeline.k40t11002') }}
+        </button>
+        <div
+          ref="columnEl"
+          class="column"
+        >
+          <TranscriptEarlierPager
+            :visible="maybeMore"
+            :loading="loadingEarlier"
+            :exhausted="earlierExhausted"
+            :loaded-count="loadedCount"
+            @load="loadEarlier"
+          />
+          <TranscriptEmptyState
+            :connecting="connecting"
+            :block-count="blocks.length"
+            :total-events="totalEvents"
+            :syncing="syncing"
+            :conn-state="conn.state"
+            :filter-label="filterLabel"
+          />
+          <TranscriptBlockList
+            :blocks="blocks"
+            :staged="staged"
+          />
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -144,6 +165,20 @@ const filterLabel = computed(() => filterOptions.find(o => o.value === filter.va
   min-height: 0;
   background: var(--paper); /* 灰画布:消息气泡白卡在此浮出(Slack 声部) */
 }
+.session-required {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--chat-ink-faint);
+  text-align: center;
+}
+.session-required .i-tabler-messages { font-size: 32px; color: var(--ws-accent); }
+.session-required p { margin: 0; font-size: 14px; color: var(--chat-ink); }
+.session-required small { font-size: 12px; }
 .jump-latest {
   position: sticky;
   bottom: 12px;

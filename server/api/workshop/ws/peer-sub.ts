@@ -4,7 +4,7 @@
  */
 import type { AgentChannelManager } from '../../../services/workshop/runtime/manager'
 import type { WsPeer } from './shared'
-import { AEP_VERSION, peerChannels, streams, peerUsers } from './shared'
+import { AEP_VERSION, peerChannels, streams, peerUsers, peerSessionScopes, peerCanReceiveSession, filterSnapshotBySessions } from './shared'
 import { attachScenePeer, sendControl, sendFrame } from './hub'
 import { bindUserPeer } from '../../../services/workshop/runtime/user-notification-hub'
 import { buildSnapshot } from './publish'
@@ -34,6 +34,13 @@ export function subscribePeer(manager: AgentChannelManager, peer: WsPeer, channe
       throw Object.assign(new Error(`无产线「${ch.lineId}」授权,频道事件不可订阅`), { code: 'LINE_FORBIDDEN' })
     }
     canManage = manager.channelPermissionsOf(channelId, user).canManage
+    const allSessions = user.role === 'admin'
+      || manager.deps.repos.channels.findById(channelId)?.ownerUserId === user.id
+    peerSessionScopes.set(peer, {
+      channelId,
+      all: allSessions,
+      sessions: allSessions ? new Set() : manager.readableSessionIdsOf(channelId, user),
+    })
   }
   catch (err) {
     const e = err as { code?: string, message?: string }
@@ -67,7 +74,12 @@ export function subscribePeer(manager: AgentChannelManager, peer: WsPeer, channe
       // 同时附带群聊侧基线(成员/群聊历史/能力/通知游标),成员无需额外 REST 即可渲染群聊。
       const payload = canManage
         ? { ...snapshot, chat: safeChatSnapshot(manager, channelId, user), permissions: safePermissions(manager, channelId, user) }
-        : { ...projectManagementSnapshotForMember(snapshot), chat: safeChatSnapshot(manager, channelId, user), permissions: safePermissions(manager, channelId, user) }
+        : (() => {
+            const scope = peerSessionScopes.get(peer)
+            const projected = projectManagementSnapshotForMember(snapshot) as Record<string, unknown>
+            const scoped = scope && !scope.all ? filterSnapshotBySessions(projected, scope.sessions) : projected
+            return { ...scoped, chat: safeChatSnapshot(manager, channelId, user), permissions: safePermissions(manager, channelId, user) }
+          })()
       sendControl(peer, {
         v: AEP_VERSION,
         type: 'channel.snapshot',
@@ -81,7 +93,9 @@ export function subscribePeer(manager: AgentChannelManager, peer: WsPeer, channe
   else {
     // 已建立游标且缺口在缓冲窗内 → 重放缺失段(快照无需重发)
     for (const { e } of stream.ring) {
-      if (e.seq > cursor) sendFrame(stream, peer, JSON.stringify(e))
+      if (e.seq > cursor && peerCanReceiveSession(peer, channelId, e.sessionId)) {
+        sendFrame(stream, peer, JSON.stringify(e))
+      }
     }
   }
 }

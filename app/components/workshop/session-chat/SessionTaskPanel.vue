@@ -14,12 +14,34 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'openTask', taskId: string): void
   (e: 'refresh'): void
+  (e: 'resolve', payload: { taskId: string, action: 'complete' | 'terminate', note: string }): void
+  (e: 'pause', payload: { taskId: string, note?: string }): void
+  (e: 'resume', payload: { taskId: string }): void
 }>()
 
 const open = ref(true)
+const resolveOpen = ref(false)
+const resolveTask = ref<TaskDto | null>(null)
+const resolveAction = ref<'complete' | 'terminate'>('complete')
+const resolveNote = ref('')
 const roots = computed(() => props.tasks.filter(task => !task.parentId))
 const agentName = (id: string): string => (props.agents.find(a => a.agentId === id)?.name ?? id.slice(0, 8)).replace(/·session·\d+$/, '')
 const childCount = (id: string): number => props.tasks.filter(task => task.parentId === id).length
+
+function openResolve(task: TaskDto, action: 'complete' | 'terminate'): void {
+  resolveTask.value = task
+  resolveAction.value = action
+  resolveNote.value = ''
+  resolveOpen.value = true
+}
+
+function submitResolve(): void {
+  const task = resolveTask.value
+  const note = resolveNote.value.trim()
+  if (!task || !note) return
+  emit('resolve', { taskId: task.id, action: resolveAction.value, note })
+  resolveOpen.value = false
+}
 
 const STATE: Record<string, { label: string, tone: string }> = {
   SUBMITTED: { label: '排队', tone: 'queued' },
@@ -31,8 +53,11 @@ const STATE: Record<string, { label: string, tone: string }> = {
   CANCELED: { label: '已取消', tone: 'muted' },
 }
 function stateOf(task: TaskDto): { label: string, tone: string } {
+  if (task.pausedAt && !['COMPLETED', 'FAILED', 'CANCELED'].includes(task.state)) return { label: '已暂停', tone: 'paused' }
   return STATE[task.state] ?? { label: task.state, tone: 'muted' }
 }
+const isOpenTask = (task: TaskDto): boolean => !['COMPLETED', 'FAILED', 'CANCELED'].includes(task.state)
+const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
 </script>
 
 <template>
@@ -63,13 +88,15 @@ function stateOf(task: TaskDto): { label: string, tone: string } {
       v-if="open"
       class="tp-list"
     >
-      <button
+      <div
         v-for="task in roots"
         :key="task.id"
-        type="button"
         class="tp-row"
         :class="`is-${stateOf(task).tone}`"
+        role="button"
+        tabindex="0"
         @click="emit('openTask', task.id)"
+        @keydown.enter="emit('openTask', task.id)"
       >
         <span class="tp-state">{{ stateOf(task).label }}</span>
         <span class="tp-name">{{ task.title }}</span>
@@ -78,12 +105,80 @@ function stateOf(task: TaskDto): { label: string, tone: string } {
           class="tp-child"
         >{{ childCount(task.id) }} 子任务</span>
         <span class="tp-agent">{{ agentName(task.assigneeId) }}</span>
+        <span
+          v-if="!['COMPLETED', 'CANCELED'].includes(task.state)"
+          class="tp-actions"
+        >
+          <button
+            v-if="!isPaused(task)"
+            type="button"
+            class="tp-act"
+            title="暂停执行（保留进度，可恢复）"
+            @click.stop="emit('pause', { taskId: task.id })"
+          >
+            暂停
+          </button>
+          <button
+            v-else
+            type="button"
+            class="tp-act is-resume"
+            :title="`恢复执行（已恢复 ${task.resumeCount ?? 0} 次）`"
+            @click.stop="emit('resume', { taskId: task.id })"
+          >
+            继续
+          </button>
+          <button
+            v-if="task.state !== 'FAILED'"
+            type="button"
+            class="tp-act"
+            title="人工标记完成（可级联取消未终态子任务）"
+            @click.stop="openResolve(task, 'complete')"
+          >
+            完成
+          </button>
+          <button
+            type="button"
+            class="tp-act is-danger"
+            title="终止任务树并中断运行"
+            @click.stop="openResolve(task, 'terminate')"
+          >
+            终止
+          </button>
+        </span>
         <span class="tp-progress">
           <span class="tp-bar"><span :style="{ width: `${Math.max(0, Math.min(100, task.progress))}%` }" /></span>
           <span class="tp-pct">{{ task.progress }}%</span>
         </span>
-      </button>
+      </div>
     </div>
+
+    <a-modal
+      :open="resolveOpen"
+      :title="resolveAction === 'complete' ? '人工标记完成' : '终止任务'"
+      :width="420"
+      :ok-text="resolveAction === 'complete' ? '标记完成' : '终止'"
+      :ok-button-props="{ danger: resolveAction === 'terminate', disabled: !resolveNote.trim() }"
+      @ok="submitResolve"
+      @cancel="resolveOpen = false"
+    >
+      <p
+        v-if="resolveAction === 'complete'"
+        class="tp-modal-hint"
+      >
+        将先取消该任务下所有未终态子任务，再把根任务标记为完成；说明会写入任务审计与时间线。
+      </p>
+      <p
+        v-else
+        class="tp-modal-hint"
+      >
+        将取消整棵任务树、中断运行中的回合，并让待批 HITL 失效。
+      </p>
+      <a-textarea
+        v-model:value="resolveNote"
+        :rows="3"
+        placeholder="填写人工收口说明（必填）"
+      />
+    </a-modal>
   </section>
 </template>
 
@@ -143,9 +238,24 @@ function stateOf(task: TaskDto): { label: string, tone: string } {
 .tp-row.is-waiting .tp-state { color: var(--chat-ink-soft); background: color-mix(in srgb, var(--chat-ink) 6%, transparent); }
 .tp-row.is-done .tp-state { color: var(--tone-success-dot); background: color-mix(in srgb, var(--tone-success-dot) 10%, transparent); }
 .tp-row.is-failed .tp-state { color: var(--tone-danger-dot); background: color-mix(in srgb, var(--tone-danger-dot) 10%, transparent); }
+.tp-row.is-paused .tp-state { color: var(--tone-warning-dot); background: color-mix(in srgb, var(--tone-warning-dot) 14%, transparent); }
 .tp-row.is-muted .tp-state { color: var(--chat-ink-faint); background: color-mix(in srgb, var(--chat-ink) 5%, transparent); }
 .tp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tp-child { flex: 0 0 auto; font-family: var(--font-mono); font-size: 9px; color: var(--chat-ink-faint); }
+.tp-actions { display: inline-flex; flex: 0 0 auto; gap: 3px; }
+.tp-act {
+  padding: 1px 5px;
+  font-size: 9.5px;
+  color: var(--chat-ink-soft);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--chat-line);
+  border-radius: 4px;
+}
+.tp-act.is-danger { color: var(--tone-danger-dot); border-color: color-mix(in srgb, var(--tone-danger-dot) 35%, var(--chat-line)); }
+.tp-act.is-resume { color: var(--ws-accent); border-color: color-mix(in srgb, var(--ws-accent) 35%, var(--chat-line)); }
+.tp-act:hover { background: var(--hover-tint); }
+.tp-modal-hint { margin: 0 0 10px; font-size: 12px; line-height: 1.6; color: var(--chat-ink-soft); }
 .tp-agent { flex: 0 0 auto; max-width: 120px; overflow: hidden; font-size: 10px; color: var(--chat-ink-faint); text-overflow: ellipsis; white-space: nowrap; }
 .tp-progress { display: flex; flex: 0 0 auto; gap: 5px; align-items: center; width: 76px; }
 .tp-bar { flex: 1 1 auto; height: 3px; overflow: hidden; background: color-mix(in srgb, var(--chat-ink) 8%, transparent); border-radius: 999px; }

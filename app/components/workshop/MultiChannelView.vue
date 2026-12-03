@@ -8,11 +8,60 @@ import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import { useEventsStore } from '@/app/stores/workshop/events'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
+import { useWorkshopApi, type ChannelSessionSummaryDto } from '@/app/composables/workshop/useWorkshopApi'
 
 const { t } = useI18n()
 
-const props = defineProps<{ wsId: string }>()
+const props = defineProps<{
+  wsId: string
+  /** 当前频道选中的平台 session（首列默认跟随） */
+  sessionId?: string | null
+  /** 当前活跃频道（只用于把页面选中态带入对应列） */
+  activeChannelId?: string
+}>()
 const emit = defineEmits<{ (e: 'openTask', target: { channelId: string, taskId: string }): void }>()
+
+const api = useWorkshopApi()
+const wsStore = useWorkspacesStore()
+const entities = useEntitiesStore()
+const events = useEventsStore()
+/** 每列自己的 session 选择；URL 只保存当前频道，其余列本地保存 */
+const selected = ref<Record<string, string | null>>({})
+const sessionLists = ref<Record<string, ChannelSessionSummaryDto[]>>({})
+const sessionLoading = ref<Record<string, boolean>>({})
+const workspaceIds = computed(() => wsStore.workspaces.find(w => w.id === props.wsId)?.channelIds ?? [])
+
+async function loadSessions(): Promise<void> {
+  await Promise.all(workspaceIds.value.map(async (id) => {
+    if (sessionLists.value[id] || sessionLoading.value[id]) return
+    sessionLoading.value[id] = true
+    try {
+      const res = await api.listChannelSessions(id)
+      sessionLists.value = { ...sessionLists.value, [id]: res.data ?? [] }
+    }
+    catch { /* 单列失败不影响其他列 */ }
+    finally {
+      sessionLoading.value[id] = false
+    }
+  }))
+}
+
+function sessionOf(id: string): string | null {
+  return selected.value[id] ?? (id === props.activeChannelId ? props.sessionId ?? null : null)
+}
+
+function onPickSession(id: string, event: Event): void {
+  const value = (event.target as HTMLSelectElement).value
+  selected.value = { ...selected.value, [id]: value || null }
+}
+
+watch(() => [props.sessionId, props.activeChannelId], () => {
+  const active = props.activeChannelId
+  if (active) selected.value = { ...selected.value, [active]: props.sessionId ?? null }
+}, { immediate: true })
+watch(workspaceIds, () => {
+  void loadSessions()
+}, { immediate: true })
 
 // 每列宽度拖拽调节(PaneSplitter;按 channelId 持久化,双击复位默认宽)
 const COL_W_DEFAULT = 360
@@ -27,24 +76,26 @@ const resetCol = (id: string): void => {
   colWidths.value = next
 }
 
-const wsStore = useWorkspacesStore()
-const entities = useEntitiesStore()
-const events = useEventsStore()
-
 const columns = computed(() =>
   (wsStore.workspaces.find(w => w.id === props.wsId)?.channelIds ?? []).map((id) => {
-    const agents = entities.agents[id] ?? []
-    const tasks = entities.tasks[id] ?? []
+    const sid = sessionOf(id)
+    const agents = sid ? entities.sessionAgents(id, sid) : []
+    const tasks = sid ? entities.sessionTasks(id, sid) : []
+    const options = sessionLists.value[id] ?? []
+    const selectedSession = options.find(s => s.id === sid)
     return {
       id,
+      sid,
       name: entities.channels[id]?.name ?? id.slice(0, 8),
+      sessionTitle: selectedSession?.title ?? '',
+      options,
       /** 实体基线(WS 快照)是否已到达:未到时计数不可信 */
       synced: entities.channels[id] !== undefined,
       busy: agents.filter(a => a.state === 'busy').length,
       agents: agents.length,
       activeTasks: tasks.filter(t => !['COMPLETED', 'CANCELED', 'FAILED'].includes(t.state)).length,
       seq: events.lastSeq(id),
-      items: events.ring(id).items.slice(-120), // 每列最近 120 帧(轻量)
+      items: sid ? events.sessionEvents(id, sid).slice(-120) : [], // 每列最近 120 帧(轻量,按 session)
     }
   }))
 
@@ -84,18 +135,38 @@ const summaryOf = (e: { type: string, at: string, agentId?: string, payload: unk
         :style="{ flexBasis: `${colWidth(col.id)}px` }"
       >
         <div class="col-head">
-          <span class="col-name">{{ col.name }}</span>
-          <span class="col-meta">
-            <template v-if="col.synced">{{ col.agents }}a / {{ $t('multiChannelView.k4by6003') }}{{ col.busy }} / {{ $t('multiChannelView.k3wcox005') }}{{ col.activeTasks }} / seq{{ col.seq }}</template>
-            <template v-else>{{ $t('multiChannelView.k1bst7s9002') }}</template>
-          </span>
+          <div class="col-title">
+            <span class="col-name">{{ col.name }}</span>
+            <span class="col-meta">
+              <template v-if="col.sid">{{ col.sessionTitle || '会话' }} · {{ col.agents }}a / {{ $t('multiChannelView.k4by6003') }}{{ col.busy }} / {{ $t('multiChannelView.k3wcox005') }}{{ col.activeTasks }}</template>
+              <template v-else-if="col.synced">未选择会话</template>
+              <template v-else>{{ $t('multiChannelView.k1bst7s9002') }}</template>
+            </span>
+          </div>
+          <select
+            class="col-session"
+            :value="col.sid ?? ''"
+            :aria-label="`${col.name} 会话`"
+            @change="onPickSession(col.id, $event)"
+          >
+            <option value="">
+              选择会话
+            </option>
+            <option
+              v-for="s in col.options"
+              :key="s.id"
+              :value="s.id"
+            >
+              {{ s.title || s.id.slice(0, 8) }}
+            </option>
+          </select>
         </div>
         <div class="col-body">
           <div
             v-if="col.items.length === 0"
             class="col-empty"
           >
-            {{ col.synced ? $t('multiChannelView.k1el0s5k004') : $t('multiChannelView.k1bst7s9002') }}
+            {{ !col.sid ? '选择会话后显示该会话事件' : (col.synced ? $t('multiChannelView.k1el0s5k004') : $t('multiChannelView.k1bst7s9002')) }}
           </div>
           <div
             v-for="e in col.items"
@@ -144,16 +215,29 @@ const summaryOf = (e: { type: string, at: string, agentId?: string, payload: unk
   display: flex;
   gap: 8px;
   align-items: center;
+  justify-content: space-between;
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
 }
+.col-title { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .col-name { font-size: 13px; font-weight: 700; }
 .col-meta {
-  flex: 1 1 auto;
+  overflow: hidden;
   font-size: 11px;
   font-family: var(--font-mono);
   color: var(--ink-faint);
-  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.col-session {
+  flex: 0 1 130px;
+  min-width: 80px;
+  padding: 2px 4px;
+  font-size: 11px;
+  color: var(--chat-ink-soft);
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-line);
+  border-radius: 5px;
 }
 .col-body {
   overscroll-behavior: contain;

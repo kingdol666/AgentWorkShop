@@ -26,12 +26,13 @@ const api = useWorkshopApi()
 const sessionListRevision = useState<number>('aw-session-list-revision', () => 0)
 
 const sessions = ref<ChannelSessionSummaryDto[]>([])
+const selectedDetail = ref<ChannelSessionSummaryDto | null>(null)
+const totalSessions = ref(0)
+const activeSessions = ref(0)
 const loading = ref(false)
 const loadError = ref('')
 const loaded = ref(false)
-const route = useRoute()
 let listSeq = 0
-let consumedDeepLink = ''
 
 /** a-select 哨兵：新对话（未选中会话） */
 const NEW_VALUE = '__new_conversation__'
@@ -42,19 +43,25 @@ const scopeValue = computed<string>({
   },
 })
 
-const selectedSession = computed(() =>
-  sessionId.value ? sessions.value.find(s => s.id === sessionId.value) ?? null : null,
-)
-const activeCount = computed(() => sessions.value.filter(s => s.status === 'active').length)
+const selectedSession = computed(() => {
+  if (!sessionId.value) return null
+  return sessions.value.find(s => s.id === sessionId.value)
+    ?? (selectedDetail.value?.id === sessionId.value ? selectedDetail.value : null)
+})
+const activeCount = computed(() => activeSessions.value)
 
-/** 项目页/通知深链：?session=<id> 在清单到达后选中一次。 */
-function applyDeepLink(): void {
-  const wanted = typeof route.query.session === 'string' ? route.query.session : ''
-  if (!wanted || consumedDeepLink === wanted) return
-  if (!sessions.value.some(s => s.id === wanted)) return
-  sessionId.value = wanted
-  consumedDeepLink = wanted
+async function loadSelectedDetail(channel: string, id: string): Promise<void> {
+  try {
+    const res = await api.getChannelSession(channel, id)
+    if (props.channelId === channel && sessionId.value === id && res.data) selectedDetail.value = res.data as ChannelSessionSummaryDto
+  }
+  catch { /* The page validates deep links before selecting them. */ }
 }
+
+watch([sessionId, sessions], ([id, items]) => {
+  selectedDetail.value = null
+  if (loaded.value && id && !items.some(s => s.id === id)) void loadSelectedDetail(props.channelId, id)
+})
 
 async function loadSessions(silent = false): Promise<void> {
   const seq = ++listSeq
@@ -62,45 +69,57 @@ async function loadSessions(silent = false): Promise<void> {
   if (!silent) loading.value = true
   loadError.value = ''
   try {
-    const res = await api.listChannelSessions(channelId)
+    const [res, stats] = await Promise.all([
+      api.listChannelSessionsPaged(channelId, { limit: 30, status: 'all' }),
+      api.getChannelSessionStats(channelId).catch(() => null),
+    ])
     if (seq !== listSeq || channelId !== props.channelId) return
-    sessions.value = res.data ?? []
+    const page = res.data
+    sessions.value = page?.items ?? []
+    totalSessions.value = page?.total ?? sessions.value.length
+    activeSessions.value = page?.active ?? stats?.data?.active ?? 0
     loaded.value = true
-    // 选中会话已归档/删除/无权限 → 回到新对话（只由宿主裁决）
-    if (sessionId.value && !sessions.value.some(s => s.id === sessionId.value)) sessionId.value = null
-    applyDeepLink()
   }
   catch (err) {
     if (seq !== listSeq || channelId !== props.channelId) return
     loadError.value = apiErrorMessage(err)
     sessions.value = []
     loaded.value = true
-    sessionId.value = null
   }
   finally {
     if (seq === listSeq) loading.value = false
   }
 }
 
-// 公开会话/其他成员新建会话没有本端 revision 事件：轻轮询保持侧栏与下拉可见。
+// 会话明细不在 15s 轮询里全量拉取；只刷新 stats，列表由 revision/切频道触发。
 let pollTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   pollTimer = setInterval(() => {
-    void loadSessions(true)
-  }, 15_000)
+    void api.getChannelSessionStats(props.channelId).then((res) => {
+      if (res.data) {
+        totalSessions.value = res.data.total
+        activeSessions.value = res.data.active
+      }
+    }).catch(() => {})
+  }, 30_000)
 })
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer)
   pollTimer = null
 })
 
-const scopeOptions = computed(() => [
-  { value: NEW_VALUE, label: `＋ ${t('chatSessions.newChat')}` },
-  ...sessions.value.map(s => ({
-    value: s.id,
-    label: `${s.title}${s.visibility === 'channel' ? ` · ${t('chatSessions.public')}` : ''}${s.status === 'closed' ? ` · ${t('sessionManage.closed')}` : ''}`,
-  })),
-])
+const scopeOptions = computed(() => {
+  const list = [...sessions.value]
+  const fallback = selectedDetail.value
+  if (fallback && !list.some(s => s.id === fallback.id)) list.unshift(fallback)
+  return [
+    { value: NEW_VALUE, label: `＋ ${t('chatSessions.newChat')}` },
+    ...list.map(s => ({
+      value: s.id,
+      label: `${s.title}${s.visibility === 'channel' ? ` · ${t('chatSessions.public')}` : ''}${s.status === 'closed' ? ` · ${t('sessionManage.closed')}` : ''}`,
+    })),
+  ]
+})
 
 const statusLabel = computed(() => {
   const status = selectedSession.value?.status
@@ -110,7 +129,6 @@ const statusLabel = computed(() => {
 
 function newChat(): void {
   sessionId.value = null
-  void navigateTo({ path: route.path, query: { ...route.query, session: undefined } }, { replace: true })
 }
 
 async function retry(): Promise<void> {
@@ -128,17 +146,14 @@ function onSessionClosed(): void {
   void loadSessions()
 }
 
-watch(() => props.channelId, (_next, prev) => {
-  // 初次挂载不清父层选中：自动建会话后宿主会被挂载/重挂载。
-  if (prev !== undefined) sessionId.value = null
+watch(() => props.channelId, () => {
   loaded.value = false
-  consumedDeepLink = ''
+  sessions.value = []
+  selectedDetail.value = null
+  totalSessions.value = 0
+  activeSessions.value = 0
   void loadSessions()
 }, { immediate: true })
-watch(() => route.query.session, () => {
-  consumedDeepLink = ''
-  applyDeepLink()
-})
 watch(sessionListRevision, () => {
   void loadSessions()
 })
@@ -183,10 +198,10 @@ watch(sessionListRevision, () => {
           {{ t('chatSessions.public') }}
         </span>
         <span
-          v-if="sessions.length"
+          v-if="totalSessions"
           class="csh-count"
-          :title="t('chatSessions.activeCount', { p0: activeCount, p1: sessions.length })"
-        >{{ t('chatSessions.activeCount', { p0: activeCount, p1: sessions.length }) }}</span>
+          :title="t('chatSessions.activeCount', { p0: activeCount, p1: totalSessions })"
+        >{{ t('chatSessions.activeCount', { p0: activeCount, p1: totalSessions }) }}</span>
         <span
           v-if="loadError"
           class="csh-error"

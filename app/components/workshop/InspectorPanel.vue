@@ -8,7 +8,11 @@ import { useEntitiesStore } from '@/app/stores/workshop/entities'
 
 const { t } = useI18n()
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{
+  channelId: string
+  /** 平台会话作用域（null = 未选择；成员/任务不展示频道混合数据） */
+  sessionId?: string | null
+}>()
 const emit = defineEmits<{
   (e: 'openAgent' | 'openTask', id: string): void
 }>()
@@ -16,8 +20,12 @@ const entities = useEntitiesStore()
 
 const tab = ref<'members' | 'tasks' | 'memory' | 'stats'>('members')
 
-const agents = computed(() => entities.agents[props.channelId] ?? [])
-const tasks = computed(() => entities.tasks[props.channelId] ?? [])
+const agents = computed(() => props.sessionId
+  ? entities.sessionAgents(props.channelId, props.sessionId)
+  : [])
+const tasks = computed(() => props.sessionId
+  ? entities.sessionTasks(props.channelId, props.sessionId)
+  : [])
 const rootTasks = computed(() => tasks.value.filter(t => !t.parentId))
 /** 实体基线(WS 快照)是否已到达:未到时列表为空 ≠ 真的没有,展示同步提示 */
 const synced = computed(() => entities.channels[props.channelId] !== undefined)
@@ -162,7 +170,10 @@ const stateDot: Record<string, string> = {
         key="memory"
         :tab="$t('inspectorPanel.tabMemory')"
       >
-        <workshop-memory-panel :channel-id="channelId" />
+        <workshop-memory-panel
+          :channel-id="channelId"
+          :session-id="sessionId"
+        />
       </a-tab-pane>
 
       <a-tab-pane

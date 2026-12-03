@@ -16,7 +16,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { HitlRequestRow } from './database'
 
 const COLS = `id, kind, request_type AS requestType, native_request_id AS nativeRequestId, channel_id AS channelId,
-  agent_id AS agentId, agent_name AS agentName, session_id AS sessionId, harness, mode, title, detail,
+  agent_id AS agentId, agent_name AS agentName, session_id AS sessionId, platform_session_id AS platformSessionId, harness, mode, title, detail,
   options_json AS optionsJson, questions_json AS questionsJson, schema_json AS schemaJson, status, policy,
   policy_snapshot_json AS policySnapshotJson, policy_version AS policyVersion, decision_id AS decisionId,
   responder_user_id AS responderUserId, decision_json AS decisionJson, native_confirmed AS nativeConfirmed,
@@ -64,6 +64,8 @@ export interface HitlRequestCreateInput {
   agentId: string
   agentName?: string
   sessionId?: string
+  /** 平台会话 id（cs-…）；与引擎 sessionId 分开存储 */
+  platformSessionId?: string | null
   harness?: string
   mode?: string
   title?: string
@@ -80,8 +82,8 @@ export type HitlRequestRepo = ReturnType<typeof createHitlRequestRepo>
 
 export function createHitlRequestRepo(db: DatabaseSync) {
   const insert = db.prepare(
-    `INSERT INTO hitl_requests (id, kind, request_type, native_request_id, channel_id, agent_id, agent_name, session_id, harness, mode, title, detail, options_json, questions_json, schema_json, status, policy, policy_snapshot_json, policy_version, decision_id, responder_user_id, decision_json, native_confirmed, error, created_at, updated_at, resolved_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, NULL, NULL, '{}', 0, '', ?, ?, NULL, ?)`,
+    `INSERT INTO hitl_requests (id, kind, request_type, native_request_id, channel_id, agent_id, agent_name, session_id, platform_session_id, harness, mode, title, detail, options_json, questions_json, schema_json, status, policy, policy_snapshot_json, policy_version, decision_id, responder_user_id, decision_json, native_confirmed, error, created_at, updated_at, resolved_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, NULL, NULL, '{}', 0, '', ?, ?, NULL, ?)`,
   )
   const selectById = db.prepare(`SELECT ${COLS} FROM hitl_requests WHERE id = ?`)
   const selectByKindId = db.prepare(`SELECT ${COLS} FROM hitl_requests WHERE kind = ? AND id = ?`)
@@ -119,7 +121,7 @@ export function createHitlRequestRepo(db: DatabaseSync) {
       const now = new Date().toISOString()
       insert.run(
         id, input.kind, input.requestType, input.nativeRequestId ?? '', input.channelId, input.agentId,
-        input.agentName ?? '', input.sessionId ?? '', input.harness ?? '', input.mode ?? input.requestType,
+        input.agentName ?? '', input.sessionId ?? '', input.platformSessionId ?? null, input.harness ?? '', input.mode ?? input.requestType,
         input.title ?? '', input.detail ?? '',
         JSON.stringify(input.options ?? []), JSON.stringify(input.questions ?? []), JSON.stringify(input.schema ?? {}),
         input.policy, JSON.stringify(input.policySnapshot), input.policySnapshot.policyVersion ?? 0,

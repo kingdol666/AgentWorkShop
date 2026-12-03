@@ -318,7 +318,17 @@ export default function workshopPlugin(nitroApp: {
   // 懒加载恢复:仅激活有待办任务的 channel(装配 lead + 调度循环);其余纯持久化
   // 方法体全同步,但 async 函数的异常仍会变成 rejected promise;本插件是同步函数、
   // 裸调即 unhandledRejection → dev-stability-guard 可判 fatal 退出(启动崩溃循环)。
-  void manager.restore().catch(err => console.error('[workshop] restore 失败(不阻断启动):', err))
+  void manager.restore()
+    .then(() => {
+      // 恢复完成后启动 30s 会话恢复对账（dead assign/卡住回合有界自动恢复）
+      try {
+        manager.startSessionRecovery()
+      }
+      catch (err) {
+        console.warn('[workshop] 会话恢复对账启动失败(不阻断):', err instanceof Error ? err.message : String(err))
+      }
+    })
+    .catch(err => console.error('[workshop] restore 失败(不阻断启动):', err))
 
   // DAQ 采集恢复(时序竞态补挂):daq 插件按 nitro 装配序先于本插件执行,其 boot
   // startAll 时节点运行时多半尚未从 repo 重建(空集,startAll 空转);本插件此处节点
@@ -394,6 +404,7 @@ export default function workshopPlugin(nitroApp: {
     stopAmlRetentionTimer()
     shutdownOrchestrator()
     stopSweeper()
+    manager.stopSessionRecovery()
     projectReconciler.stop()
     projectKernel.stop()
     // shutdown 失败也必须继续刷流并关库:否则最后 400ms 的缓冲事件与 SQLite 句柄一起泄漏。

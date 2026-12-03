@@ -12,13 +12,18 @@ import { apiErrorMessage } from '@/app/utils/api-error'
 import { useEntitiesStore, type TaskView } from '@/app/stores/workshop/entities'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 
-export function useTaskBoardTasks(channelId: Ref<string>) {
+export function useTaskBoardTasks(channelId: Ref<string>, sessionId?: Ref<string | null | undefined>) {
   const { t } = useI18n()
 
   const entities = useEntitiesStore()
   const api = useWorkshopApi()
 
-  const tasks = computed(() => entities.tasks[channelId.value] ?? [])
+  const tasks = computed(() => {
+    const sid = sessionId?.value
+    return sid
+      ? entities.sessionTasks(channelId.value, sid)
+      : []
+  })
   /** 实体快照是否已到达(未到时空态显示同步中,不误判"没有任务") */
   const synced = computed(() => entities.channels[channelId.value] !== undefined
     || entities.tasks[channelId.value] !== undefined)

@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.25.0)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[简体中文](./README-zh.md)** · **[Documentation](https://kingdol666.github.io/AgentWorkShop)** · **[Releases](https://github.com/kingdol666/AgentWorkShop/releases)** · **[Changelog](./changelog.md)** · **[Plugin API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>source v0.25.0 (released 2026-12-02)</b> · runtime robustness: aw-pi rebuilds its kernel when plugin host tools arrive late (no more "Tool not found" after a restart), interrupted tool calls no longer poison the next turn with "No result provided", approved HITL cards deliver a persisted mailbox resume that works even when Channel chat is disabled, and the desktop watchdog defers restart while tasks/approvals are active · desktop updater hardening from 0.24.5 (version-first check, retries, clean re-download) · aw-pi on the operator's USTC gateway · self-built harness aw-pi (15th engine, in-process pi 1.7.0 kernel) · unit 2,739 / 2,735 pass / 0 fail / 4 skip · typecheck · lint · docs 102/0 · boot-smoke 6/6 · bilingual docs</sub>
+<sub><b>source v0.26.0 (released 2026-12-03)</b> · session-scoped Workbench (timeline/lanes/board/split/Town/inspector/live bar) with server-side REST + WS session authorization · paged session lists and counts · invitee joins the same Channel · no-@ → Leader, `/task` → task · turn stop/continue with persisted partial output · task pause/resume with rotated lease · hard deadline pauses · 30 s SessionRecoveryService (dead assign → pause, bounded reissue, `GET /sessions/:sid/recovery`) · paused root no longer holds the queue · HITL platform-session persistence · aw-pi (15th engine, in-process pi 1.7.0 kernel) · unit 2,788 / 2,784 pass / 0 fail / 4 skip · typecheck · lint · docs 102/0 · bilingual docs</sub>
 
 <br />
 
@@ -57,18 +57,19 @@ A configuration-driven platform where **AI agent teams** and industrial systems 
 - **Delivery is a first-class concept**: **Project mode** turns a blueprint into a plan, a WBS with dependencies, L1 technical review, L2 owner acceptance and real deliverables — the project closes only when the deliverables pass;
 - **The loop is implemented in governed stages**: read → analyze → propose → policy-controlled approval where required → write → readback/audit; the scope of each test and whether it used a simulator or physical equipment are stated with its evidence.
 
-## Current source: v0.25.0 (released)
+## Current source: v0.26.0 (released)
 
-The source version is **0.25.0**. This release makes a session the unit of every conversation and gives every harness one human-in-the-loop surface:
+The source version is **0.26.0**. This release makes the selected session the scope of every Workbench view, adds resumable pause/interrupt for turns and tasks, and puts a 30-second recovery reconciler behind session tasks:
 
-- **Every conversation is session-backed**: no session selected? The first message/task creates one through `POST /channels/:id/sessions/start` and selects it. Tasks, child tasks, agent replies and task results all carry `session_id`; the timeline and task line load from the selected session.
-- **Shareable sessions**: `channel_sessions.visibility` (`private|channel`) plus `session_members` (`owner|member` × `invited|active|declined|left`). Invite channel members, accept/decline, join public sessions and leave; active members can mount the channel into their own workspace.
-- **One HITL modal for all harnesses**: omp, dcw, codex, opencode, dsh, claude, qwen and hermes requests render in the same ChatGPT-style dialog (approval, native `once|always|reject`, single/multi-question, free text, policy, expiry, queue). Timeline cards stay as summaries and reopen the modal.
-- **Structured recipe approvals**: `recipe-propose` cards now render the candidate packages and send the required 0-based `choice` with approval. Without a choice the backend fail-closes to “rejected”; the UI no longer loses that decision.
-- **Session UI and live blocks**: ChatGPT/Claude-style reading rhythm, human/agent/task/system/live forms, `?session=` deep links and keyed remounts; `BlockClusterer` renders streaming text/tool/status blocks and clears them when the task reaches a terminal state (including late “implicit close” frames).
-- **Reliability fixes**: HITL snapshots load with the browser HttpOnly session (no bearer token required), the composer regains focus after HITL/commit, and the modal’s primary action uses teleported-safe colour tokens.
-- **Verification**: unit **2,760 / 2,756 pass / 0 fail / 4 skip**; typecheck; eslint; i18n 4,123/4,123; docs 102/0; production build. R9C simulated line: connectivity 2/2, provisioning 9/0, forge 9/0, V1–V6 11/0 (V6 SKIP: protected fixture absent), smoke HITL write 25→27 with PLC readback. Real `ustc/deepseek-flash` runs produced the 10-minute DAQ analysis (TT mean 49.56 °C), a governed recipe proposal (`ap-740704b5`) and a verified 27→32 % write/readback; the USTC key then hit its 3 h / $30 budget (`OMP_LLM_422`, spend $30.0342), so later USTC turns are recorded as external-quota failures, not platform passes. A deterministic `recipe_propose` regression test exercised the new package selector and wrote 32→37 % with PLC readback 37 %.
-- **Boundary**: this is simulated-line and real-model evidence, not physical HIL or production approval. The USTC quota failure is external; IDD/RAG services were health-checked but not wired into this round.
+- **Every view follows the selected session**: timeline, lanes, task board, split view, Town, inspector and live bar query and render only the selected session; the server enforces the same boundary for REST, WS snapshots, replay and live frames, so a private session is not leaked to other channel members.
+- **Paged, counted session lists**: `GET /sessions?paged=1` uses a `created_at` cursor with `total/active` stats; opening a conversation fetches the detail instead of the whole list.
+- **Invitees join the same Channel**: a non-member can be invited and, after accepting, is auto-joined with the existing Channel mounted into their workspace — never a duplicate Channel or session.
+- **Dual drive**: a message without `@` goes to the session Leader clone; `@Agent` is an immediate mailbox message; only `/task` or task mode creates a task, and an explicit `@` selects the assignee.
+- **Pause / interrupt / resume**: stopping a turn keeps the streamed partial output as a real message; pausing a task writes a `paused_at` overlay (no eighth state), rotates generation/lease, voids stale assigns and resumes with a brief of completed work. A hard deadline pauses instead of failing, so a human decides complete/terminate.
+- **30 s recovery reconcile**: `SessionRecoveryService` pauses tasks whose assign is dead (`RECOVERY_EXHAUSTED`), reissues stuck session tasks with a rotated lease at most twice, writes one timeline system message per recovery, and exposes `GET /sessions/:sid/recovery`. Paused roots no longer hold the channel active-root slot; resuming requeues them at the tail.
+- **Navigation fixes**: switching to an empty channel no longer keeps the previous session and 404s; a channel+session deep link no longer blocks switching channels from the sidebar.
+- **Verification**: unit **2,788 / 2,784 pass / 0 fail / 4 skip**; typecheck; eslint; docs; production build. Live desktop + Web runs on an isolated home with local `aw-pi / Gemma-4-12B`: a normal handover task completed while a plain message created no task, and a simulated-line inspection read 120 samples at 48.7 °C with a valve readback of 37 % that matched an independent Modbus read (no control write). Private session memory was recallable only inside its own session; team summaries were shared without the private marker; the line task produced a task-anchored `line` experience that stayed `candidate`.
+- **Boundary**: the line was a loopback Modbus simulator, not physical HIL; the USTC key hit its external budget (`OMP_LLM_422`), so those turns are recorded as external-quota failures; a live HITL approval was not exercised this round (registry→row persistence is covered by a deterministic test); no Mimosa scan was run, so no security pass is claimed.
 
 The 0.24.8 runtime hardening, the 0.24.5 desktop-updater work, the 0.24.4 aw-pi/USTC and omp supervision fixes, and the 0.24.3 memory-lifecycle guide remain documented in the changelog.
 
@@ -583,7 +584,7 @@ Please **do not** open public issues for vulnerabilities — report privately vi
 
 **If this project is useful to you, a ⭐ helps others find it.**
 
-Current source version: **v0.25.0 (released 2026-12-02)** — [Release v0.25.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.25.0) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
+Current source version: **v0.26.0 (released 2026-12-03)** — [Release v0.26.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) · [Desktop update notes](./docs/desktop.md#更新通道) · [Changelog](./changelog.md) · [Documentation](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

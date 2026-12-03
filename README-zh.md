@@ -10,7 +10,7 @@
 
 [![npm version](https://img.shields.io/npm/v/agentworkshop?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
 [![npm downloads](https://img.shields.io/npm/dm/agentworkshop?logo=npm&logoColor=white&label=downloads&color=CB3837)](https://www.npmjs.com/package/agentworkshop)
-[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.25.0)
+[![GitHub release](https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?logo=github&label=release&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0)
 [![Stars](https://img.shields.io/github/stars/kingdol666/AgentWorkShop?logo=github&label=stars&color=35e0a0)](https://github.com/kingdol666/AgentWorkShop/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/kingdol666/AgentWorkShop?logo=git&logoColor=white&label=last%20commit)](https://github.com/kingdol666/AgentWorkShop/commits)
 [![Issues](https://img.shields.io/github/issues/kingdol666/AgentWorkShop?logo=github&label=issues)](https://github.com/kingdol666/AgentWorkShop/issues)
@@ -28,7 +28,7 @@
 
 **[English](./README.md)** · **[在线文档](https://kingdol666.github.io/AgentWorkShop)** · **[版本发布](https://github.com/kingdol666/AgentWorkShop/releases)** · **[更新日志](./changelog.md)** · **[插件 API](./docs/plugins.md)** · **[SDK](./docs/sdk.md)**
 
-<sub><b>源码 v0.25.0（已发布，2026-12-02）</b> · 运行时鲁棒性：aw-pi 在插件工具晚到后重建内核（重启后不再 “Tool not found”）、工具调用被强杀后清理断尾会话（下一回合不再伪造 “No result provided”）、HITL 批准后经持久化 mailbox 补送续作消息（Channel 关闭群聊也可达）、桌面看门狗在有任务/待审批时把重启宽限延长到 10 分钟 · 0.24.5 桌面更新器加固（先判版本/重试/干净重下） · aw-pi 接入操作员 USTC 网关 · 自研 harness aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测 2,739 / 2,735 通过 / 0 失败 / 4 跳过 · typecheck · lint · docs 102/0 · boot-smoke 6/6 · 双语文档</sub>
+<sub><b>源码 v0.26.0（已发布，2026-12-03）</b> · 全工作台按选中 session 作用域（时间线/泳道/任务板/同屏/小镇/检查器/活动条），服务端 REST + WS 会话鉴权 · 会话列表分页与计数 · 受邀者加入同一个 Channel · 无 @ 发给 Leader、`/task` 才建任务 · 回合停止/继续并保留部分输出 · 任务暂停/恢复轮换 lease · 硬上限转暂停 · 30 秒 SessionRecoveryService（死信暂停、有界重投、`GET /sessions/:sid/recovery`） · 暂停 root 不再占队列 · HITL 平台会话持久化 · aw-pi（第 15 引擎，进程内 pi 1.7.0 内核） · 单测 2,788 / 2,784 通过 / 0 失败 / 4 跳过 · typecheck · lint · docs 102/0 · 双语文档</sub>
 
 <br />
 
@@ -57,18 +57,19 @@
 - **交付是一等概念**：**Project 模式**把蓝图变成计划、带依赖的 WBS、L1 技术复核、L2 Owner 验收与真实交付物——交付物不通过，项目不算完成；
 - **作业链按治理阶段实现**：读取 → 分析 → 提案 → 按有效策略审批（如适用）→ 下发 → 回读/审计；每份验收证据应注明实际覆盖范围及使用模拟器还是物理设备。
 
-## 当前源码 v0.25.0（已发布）
+## 当前源码 v0.26.0（已发布）
 
-当前源码版本为 **0.25.0**。本轮把 session 变成每一段对话的唯一依托，并给所有 harness 一个统一的人类在环交互面：
+当前源码版本为 **0.26.0**。本轮把选中的 session 变成整个工作台的统一作用域，补上回合/任务级可恢复暂停与中断，并为会话任务加了 30 秒恢复对账：
 
-- **每段对话都有 session**：未选中会话时，首条消息/任务经 `POST /channels/:id/sessions/start` 自动建会话并选中；任务、子任务、Agent 回复与任务结果全部带 `session_id`，时间线和任务线按选中会话拉取。
-- **会话可共享**：`channel_sessions.visibility`（private|channel）+ `session_members`（owner|member × invited|active|declined|left）。邀请频道成员、接受/拒绝、公开会话加入/离开；active 成员可把频道挂到自己的 workspace。
-- **所有 harness 共用一个 HITL 弹窗**：omp / dcw / codex / opencode / dsh / claude / qwen / hermes 的审批、原生 `once|always|reject`、单/多问题、多选/自由文本、策略、超时与队列，统一渲染成 ChatGPT 式弹窗；时间线只保留摘要卡并可重新打开。
-- **结构化配方审批**：`recipe-propose` 卡现在会渲染候选方案包，批准时必须携带 0 基 `choice`。没有 choice 时后端按 fail-closed 归一为拒绝；前端不再丢失这个裁决。
-- **会话 UI 与实时块**：ChatGPT/Claude 式阅读节奏、人类/Agent/任务/系统/实时五类形态、`?session=` 深链与按会话重挂载；`BlockClusterer` 渲染流式文本/工具/状态块，任务终态后清空（包括迟到的“隐式收口”帧）。
-- **可靠性修复**：HITL 快照在浏览器 HttpOnly 会话下也能加载（不再要求 bearer token）；HITL/提交后 composer 回焦；弹窗主按钮使用传送安全的颜色令牌。
-- **质量门**：单测 **2,760 / 2,756 通过 / 0 失败 / 4 跳过**；typecheck；eslint；i18n 4,123/4,123；docs 102/0；生产构建。R9C 模拟产线：连通 2/2、供给 9/0、锻造 9/0、V1–V6 11/0（V6 因受保护线夹具缺失 SKIP）、冒烟 HITL 写入 25→27 并 PLC 回读；真实 `ustc/deepseek-flash` 完成 10 分钟 DAQ 分析（TT 均值 49.56°C）、受治理配方提案（`ap-740704b5`）与 27→32% 下发/回读；随后 USTC key 触达 3h/$30 额度（`OMP_LLM_422`，spend $30.0342），后续 USTC 回合如实记为外部配额失败，不计平台通过。确定性 `recipe_propose` 回归卡验证了新的方案选择器，并完成 32→37% 下发、PLC 回读 37%。
-- **边界**：以上是模拟产线 + 真实模型证据，不是物理 HIL 或投产批准；USTC 配额失败是外部问题；IDD/RAG 只做了健康检查，本轮未接入作业。
+- **所有视图跟随选中 session**：时间线、泳道、任务板、同屏、小镇、检查器与活动条只查询和渲染选中会话；服务端对 REST、WS 快照、重放与实时帧执行同一隔离，私有会话不会泄漏给其他频道成员。
+- **会话列表分页与计数**：`GET /sessions?paged=1` 以 `created_at` 游标分页并返回 `total/active`；打开会话只取详情，不再拉整张清单。
+- **受邀者进入同一个 Channel**：非成员可被邀请，接受后自动加入并把现有 Channel 挂到自己的 workspace——不会新建重复频道或会话。
+- **消息/任务双驱动**：无 `@` 的消息发给会话 Leader 克隆；`@Agent` 是即时信箱消息；只有 `/task` 或任务模式创建任务，显式 `@` 决定执行者。
+- **暂停/中断/恢复**：停止回合把已流出的部分输出落成真实消息；暂停任务写 `paused_at` 叠加层（不新增第八个状态），轮换 generation/lease、作废旧投递，恢复时附已完成工作摘要。硬上限到期转暂停，由人决定完成或终止。
+- **30 秒恢复对账**：`SessionRecoveryService` 对死信投递直接暂停（`RECOVERY_EXHAUSTED`），对卡住的会话任务最多自动换 lease 重投两次，每次恢复只写一条会话系统消息，并提供 `GET /sessions/:sid/recovery`。暂停 root 不再占频道执行位，恢复时重新排到队尾。
+- **导航修复**：切到空频道不再残留旧会话并 404；带 `channel+session` 的深链不再压住侧栏的换频道动作。
+- **质量门**：单测 **2,788 / 2,784 通过 / 0 失败 / 4 跳过**；typecheck；eslint；docs；生产构建。实机在隔离 home 上用本机 `aw-pi / Gemma-4-12B` 跑桌面与 Web：普通交接任务完成且普通消息未建任务；模拟产线巡检读取 120 个样本、48.7°C，阀位回读 37% 与独立 Modbus 读数一致（未做控制写入）。A 的私有会话记忆只在 A 内可召回，团队摘要共享但不含私有标记；产线任务生成带任务证据的 `line` 候选经验，保持 `candidate`。
+- **边界**：产线是回环 Modbus 模拟器，不是物理 HIL；USTC key 触达外部额度（`OMP_LLM_422`），相关回合记为外部配额失败；本轮未做真实 HITL 审批（注册→落库路径有确定性测试）；未跑 Mimosa，因此不宣称安全通过。
 
 0.24.8 的运行时加固、0.24.5 的桌面更新器、0.24.4 的 aw-pi/USTC 与 omp 监督修复、0.24.3 的记忆生命周期指南仍保留在更新日志中。
 
@@ -585,7 +586,7 @@ curl -X POST http://localhost:3001/api/workshop/projects/instantiate \
 
 **如果这个项目对你有用，点一个 ⭐ 能让更多人找到它。**
 
-当前源码版本：**v0.25.0（已发布 2026-12-02）** —— [v0.25.0 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.25.0) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
+当前源码版本：**v0.26.0（已发布 2026-12-03）** —— [v0.26.0 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) · [桌面更新说明](./docs/desktop.md#更新通道) · [更新日志](./changelog.md) · [在线文档](https://kingdol666.github.io/AgentWorkShop)
 
 <a href="https://star-history.com/#kingdol666/AgentWorkShop&Date">
   <img src="https://api.star-history.com/svg?repos=kingdol666/AgentWorkShop&type=Date" alt="Star history" width="70%" />

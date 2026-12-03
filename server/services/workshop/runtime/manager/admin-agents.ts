@@ -4,6 +4,7 @@
  */
 import { ManagerAdminChannel } from './admin-channel'
 import type { AgentInfo } from '../../agents/agent-interface'
+import type { WorkspaceTask } from '../../types/task'
 import type { MaintenanceResult, MemorySnippet } from '../memory'
 import type { ChannelAgentCreationSource, ChannelAgentRow, MemoryRow } from '../../db/database/rows'
 import { AgentMemory, runMemoryMaintenance, segmentCJK, unsegmentCJK, vectorizeMemory } from '../memory'
@@ -1076,6 +1077,371 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }
 
   /**
+   * 给活动手工会话追加一个 worker clone：复用频道基础成员的 harness/config/prefab 与
+   * 同线绑定，写入 memberMap 后该 clone 立即出现在 session runtime 清单里，下一条消息
+   * 按 clone 懒装配独立 AgentRuntime。只允许 manual session；task/project 实例由编排器管理。
+   */
+  async addSessionAgent(
+    channelId: string,
+    sessionId: string,
+    input: { baseAgentId: string },
+    user: ActingUser & { name?: string },
+  ): Promise<{ member: { baseAgentId: string, cloneId: string, name: string, role: 'worker' }, runtime: SessionRuntimeView }> {
+    this.requireSessionManageable(channelId, sessionId, user)
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    if (session.instanceKind !== 'manual') throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可追加 worker')
+    if (session.status !== 'active') throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话已关闭，不能追加 worker')
+    const base = this.deps.repos.channelAgents.findById(input.baseAgentId)
+    if (!base || base.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `基础成员不存在: ${input.baseAgentId}`)
+    if (base.enabled !== 1) throw new AppError(409, 'AGENT_DISABLED', '基础成员已停用，不能追加到会话')
+    if (base.agentKind === 'project_leader' || String(base.name ?? '').includes(SESSION_MARKER)) {
+      throw new AppError(409, 'SESSION_AGENT_INVALID', '只能追加频道基础 lead/worker，不能追加项目 leader 或既有 session clone')
+    }
+    if (base.role !== 'lead' && base.role !== 'worker') throw new AppError(409, 'SESSION_AGENT_INVALID', '基础成员角色不支持')
+    const map = parseJson<Record<string, string>>(session.memberMapJson, {})
+    if (Object.prototype.hasOwnProperty.call(map, base.id)) {
+      throw new AppError(409, 'SESSION_AGENT_EXISTS', `基础成员「${base.name}」已在当前会话中`)
+    }
+    const members = this.deps.repos.channelAgents.listByChannel(channelId)
+    const prefix = `${base.name}${SESSION_MARKER}`
+    let seq = 1
+    for (const member of members) {
+      const name = String(member.name ?? '')
+      if (!name.startsWith(prefix)) continue
+      const used = Number(name.slice(prefix.length))
+      if (Number.isInteger(used) && used >= seq) seq = used + 1
+    }
+    assertPrefabBindingActiveAtWrite(this.deps.db, base.prefabBindingJson ?? '')
+    const sessionRepo = createChannelSessionRepo(this.deps.db)
+    let clone!: ChannelAgentRow
+    // clone 行 + memberMap 必须原子：中途失败不能留下 session_id 指向不存在会话的孤儿。
+    withTransaction(this.deps.db, () => {
+      clone = this.deps.repos.channelAgents.create({
+        channelId,
+        templateId: null,
+        name: `${base.name}${SESSION_MARKER}${seq}`,
+        harness: base.harness,
+        config: parseJson<Record<string, unknown>>(base.configJson ?? '{}', {}),
+        prefabBindingJson: base.prefabBindingJson ?? '',
+        role: 'worker',
+        sessionId,
+        cloneOfAgentId: base.id,
+        sessionRole: base.role === 'lead' ? 'lead' : 'worker',
+        createdByKind: 'user',
+        createdById: user.id,
+        createdVia: 'session-agent-add',
+        createdReason: `session ${sessionId}`,
+      })
+      if (!sessionRepo.setMemberMap(sessionId, { ...map, [base.id]: clone.id })) {
+        throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+      }
+    })
+    const bindingRepo = getAgentNodeBindingRepo()
+    try {
+      if (session.channelMode !== 'generic') {
+        for (const binding of bindingRepo.byAgent(base.id)) bindingRepo.bind(clone.id, binding.nodeId, binding.kind, binding.mode, binding.tuning)
+      }
+    }
+    catch (err) {
+      try {
+        bindingRepo.removeAgent(clone.id)
+      }
+      catch { /* best-effort */ }
+      sessionRepo.setMemberMap(sessionId, map)
+      this.deps.repos.channelAgents.remove(channelId, clone.id)
+      throw err
+    }
+    this.notifyMember(channelId, {
+      op: 'added',
+      agentId: clone.id,
+      name: clone.name,
+      role: 'worker',
+      harness: clone.harness,
+      enabled: 1,
+      config: parseJson<Record<string, unknown>>(clone.configJson ?? '{}', {}),
+      by: user.id,
+      reason: `session ${sessionId} add worker`,
+      sessionId,
+    })
+    const runtime = createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface })
+      .get(channelId, sessionId, clone.id)
+    return { member: { baseAgentId: base.id, cloneId: clone.id, name: clone.name, role: 'worker' }, runtime }
+  }
+
+  /** 从活动手工会话移除一个 worker clone（lead 不可移除；有未终态任务时拒绝）。 */
+  async removeSessionAgent(
+    channelId: string,
+    sessionId: string,
+    cloneId: string,
+    user: ActingUser,
+  ): Promise<{ removed: boolean, cloneId: string }> {
+    this.requireSessionManageable(channelId, sessionId, user)
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    if (session.instanceKind !== 'manual') throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可移除 worker')
+    const map = parseJson<Record<string, string>>(session.memberMapJson, {})
+    const baseId = Object.keys(map).find(key => map[key] === cloneId)
+    if (!baseId) throw new AppError(404, 'NOT_FOUND', 'clone 不属于该会话')
+    const channel = this.requireChannelRow(channelId)
+    if (channel.leadAgentId === baseId) throw new AppError(409, 'SESSION_LEAD_UNDELETABLE', '会话 Lead 不可移除')
+    const openTask = this.getTaskEngine().list(channelId)
+      .find(task => task.assigneeId === cloneId && !['COMPLETED', 'FAILED', 'CANCELED'].includes(task.state))
+    if (openTask) throw new AppError(409, 'SESSION_AGENT_BUSY', `clone 仍有未终态任务：${openTask.title}`)
+    const row = this.deps.repos.channelAgents.findByChannelAgent(channelId, cloneId)
+    await this.stopAndDetach(channelId, cloneId)
+    const sessionRepo = createChannelSessionRepo(this.deps.db)
+    withTransaction(this.deps.db, () => {
+      const next = { ...map }
+      Reflect.deleteProperty(next, baseId)
+      if (!sessionRepo.setMemberMap(sessionId, next)) throw new AppError(404, 'NOT_FOUND', '会话不存在')
+      this.deps.repos.channelAgents.remove(channelId, cloneId)
+    })
+    try {
+      getAgentNodeBindingRepo().removeAgent(cloneId)
+    }
+    catch { /* 绑定清理失败不否定成员移除；读侧按 agentId 过滤 */ }
+    this.notifyMember(channelId, {
+      op: 'removed',
+      agentId: cloneId,
+      name: row?.name ?? cloneId.slice(0, 8),
+      role: 'worker',
+      harness: row?.harness ?? 'unknown',
+      enabled: 0,
+      by: user.id,
+      reason: `session ${sessionId} remove worker`,
+      sessionId,
+    })
+    this.getSessionContextService().refresh(sessionId)
+    return { removed: true, cloneId }
+  }
+
+  /**
+   * 人类在会话内收口任务：
+   * - complete：先取消未终态子树（人工完成语义），再直接 transition COMPLETED（绕过 agent 证据门）；
+   * - terminate：取消整棵任务树（含 root），中断运行时并让 HITL 失效。
+   * 权限走会话 manage（session owner/频道 owner/admin），不是频道 owner 独占。
+   */
+  async resolveSessionTask(
+    channelId: string,
+    sessionId: string,
+    taskId: string,
+    input: { action: 'complete' | 'terminate', note: string },
+    user: ActingUser & { name?: string },
+  ): Promise<WorkspaceTask> {
+    this.requireSessionManageable(channelId, sessionId, user)
+    // ManagerAdminAgents 在继承链上位于 ManagerTasks/SessionSharing 之上；运行时 this 具备这些方法，
+    // 但 TypeScript 的单继承视角看不到派生层，显式窄化调用面。
+    const ops = this as unknown as {
+      cancelTaskTreeInternal: (taskId: string, by: string, reason: string) => WorkspaceTask[]
+      appendSessionSystemMessage: (channelId: string, sessionId: string, text: string) => void
+    }
+    const engine = this.getTaskEngine()
+    const task = engine.get(taskId)
+    if (!task || task.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    const cloneIds = new Set(Object.values(parseJson<Record<string, string>>(session.memberMapJson, {})))
+    if (task.sessionId !== sessionId && !cloneIds.has(task.assigneeId)) {
+      throw new AppError(404, 'NOT_FOUND', '任务不属于该会话')
+    }
+    const note = String(input.note ?? '').trim()
+    if (!note) throw new AppError(400, 'BAD_REQUEST', '人工收口必须填写说明')
+    if (task.state === 'COMPLETED' || task.state === 'CANCELED') {
+      if (input.action === 'terminate' && task.state === 'CANCELED') return task
+      throw new AppError(409, 'TASK_TERMINAL', `任务已处于终态 ${task.state}`)
+    }
+    if (input.action === 'complete' && task.state === 'FAILED') {
+      throw new AppError(409, 'TASK_TERMINAL', 'FAILED 任务只能重试或终止，不能标记完成')
+    }
+
+    const settle = async (canceled: WorkspaceTask[], reason: string): Promise<void> => {
+      for (const item of canceled) {
+        this.runtimeOf(channelId, item.assigneeId)?.abortTask(item.id)
+        this.wakeAgent(channelId, item.assigneeId)
+        try {
+          const { getToolApprovals } = await import('../../agents/tool-approvals')
+          getToolApprovals().cancelPendingForTask(item.id, reason, {
+            agentId: item.assigneeId,
+            ...(item.assignmentGeneration != null ? { assignmentGeneration: item.assignmentGeneration } : {}),
+            ...(item.executionLeaseId ? { executionLeaseId: item.executionLeaseId } : {}),
+          })
+        }
+        catch { /* 审批面未装配时保留任务收口语义 */ }
+      }
+    }
+
+    if (input.action === 'terminate') {
+      const canceled = ops.cancelTaskTreeInternal(taskId, user.id, 'HUMAN_TERMINATE')
+      await settle(canceled, '任务已被人工终止，审批失效，指令未执行')
+      ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 终止了任务「${task.title}」：${note}`)
+      this.getSessionContextService().refresh(sessionId)
+      return engine.get(taskId) ?? task
+    }
+
+    // complete：取消未终态子树（逐层找直接子任务，cancelTree 处理各自后代）
+    const all = engine.list(channelId)
+    const childRoots = all.filter(t => t.parentId === taskId && !['COMPLETED', 'FAILED', 'CANCELED'].includes(t.state))
+    const canceled: WorkspaceTask[] = []
+    for (const child of childRoots) {
+      canceled.push(...engine.cancelTree(child.id, user.id, 'HUMAN_COMPLETE_CASCADE'))
+    }
+    await settle(canceled, '父任务已被人工完成，子任务取消，审批失效')
+    this.runtimeOf(channelId, task.assigneeId)?.abortTask(taskId)
+
+    const artifacts = [
+      ...(task.artifacts ?? []),
+      {
+        artifactId: randomUUID(),
+        name: 'human-completion',
+        description: note,
+        parts: [{ text: note }],
+        metadata: { by: user.id, at: new Date().toISOString(), action: 'HUMAN_COMPLETE' },
+      },
+    ]
+    const history = [
+      ...(task.history ?? []),
+      {
+        messageId: randomUUID(),
+        contextId: channelId,
+        role: 'ROLE_AGENT' as const,
+        parts: [{ text: `[human] ${this.displayNameOf(user.id)} 标记完成：${note}` }],
+        metadata: { 'x-aw-human-resolution': 'complete' },
+      },
+    ]
+    this.deps.repos.tasks.update(taskId, {
+      artifacts,
+      history,
+      closeReason: 'HUMAN_COMPLETE',
+      progress: 100,
+    })
+    const completed = engine.transition(taskId, 'COMPLETED', user.id)
+    await settle([completed], '任务已被人工完成，审批失效')
+    ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 标记任务「${task.title}」完成：${note}`)
+    this.getSessionContextService().refresh(sessionId)
+    return engine.get(taskId) ?? completed
+  }
+
+  /**
+   * 人工中断当前回合（plan §7.1）：不停 runtime，保留部分输出。
+   * 回合属于某个任务 → 同时转任务暂停（保留进度），防止 WORKING 任务悬空。
+   */
+  interruptSessionTurn(
+    channelId: string,
+    sessionId: string,
+    input: { agentId?: string, reason?: string },
+    user: ActingUser,
+  ): { interrupted: boolean, agentId: string | null, messageId: string | null, taskId: string | null } {
+    const session = this.requireSessionReadable(channelId, sessionId, user)
+    const clones = Object.values(parseJson<Record<string, string>>(session.memberMapJson, {}))
+    const targets = input.agentId ? [input.agentId] : clones
+    const reason = input.reason?.trim() || 'user interrupt'
+    for (const agentId of targets) {
+      const rt = this.runtimeOf(channelId, agentId) as unknown as {
+        interruptCurrentTurn?: (reason?: string) => boolean
+        getCurrentTurn?: () => { messageId: string | null, taskId: string | null }
+      } | undefined
+      if (!rt?.interruptCurrentTurn) continue
+      const before = rt.getCurrentTurn?.() ?? { messageId: null, taskId: null }
+      if (!rt.interruptCurrentTurn(reason)) continue
+      if (before.taskId) {
+        try {
+          const paused = this.getTaskEngine().pauseTaskTree(before.taskId, user.id, 'USER_INTERRUPT')
+          for (const item of paused) {
+            this.runtimeOf(channelId, item.assigneeId)?.abortTask(item.id)
+          }
+        }
+        catch { /* 任务恰好终态：保留中断语义 */ }
+      }
+      const ops = this as unknown as {
+        appendSessionSystemMessage: (channelId: string, sessionId: string, text: string) => void
+      }
+      ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 中断了当前回合${before.taskId ? '（任务已暂停，可恢复）' : ''}`)
+      return { interrupted: true, agentId, messageId: before.messageId, taskId: before.taskId }
+    }
+    return { interrupted: false, agentId: null, messageId: null, taskId: null }
+  }
+
+  /**
+   * 人工暂停会话任务（可恢复叠加层）。
+   * 检查管理权限 → 任务属于该会话 → 暂停子树（换 lease/作废 assign）
+   * → abort 当前回合 → HITL 失效 → 系统消息。不改变 TaskState。
+   */
+  async pauseSessionTask(
+    channelId: string,
+    sessionId: string,
+    taskId: string,
+    input: { note?: string },
+    user: ActingUser,
+  ): Promise<WorkspaceTask> {
+    this.requireSessionManageable(channelId, sessionId, user)
+    const engine = this.getTaskEngine()
+    const task = engine.get(taskId)
+    if (!task || task.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    const cloneIds = new Set(Object.values(parseJson<Record<string, string>>(session.memberMapJson, {})))
+    if (task.sessionId !== sessionId && !cloneIds.has(task.assigneeId)) {
+      throw new AppError(404, 'NOT_FOUND', '任务不属于该会话')
+    }
+    if (task.state === 'COMPLETED' || task.state === 'FAILED' || task.state === 'CANCELED') {
+      throw new AppError(409, 'TASK_TERMINAL', `任务已处于终态 ${task.state}`)
+    }
+    if (task.pausedAt) return task
+    const note = String(input.note ?? '').trim()
+    const paused = engine.pauseTaskTree(taskId, user.id, note ? `USER_PAUSE:${note}` : 'USER_PAUSE')
+    for (const item of paused) {
+      this.runtimeOf(channelId, item.assigneeId)?.abortTask(item.id)
+      this.wakeAgent(channelId, item.assigneeId)
+      try {
+        const { getToolApprovals } = await import('../../agents/tool-approvals')
+        getToolApprovals().cancelPendingForTask(item.id, '任务已暂停，审批失效，指令未执行', {
+          agentId: item.assigneeId,
+          ...(item.assignmentGeneration != null ? { assignmentGeneration: item.assignmentGeneration } : {}),
+          ...(item.executionLeaseId ? { executionLeaseId: item.executionLeaseId } : {}),
+        })
+      }
+      catch { /* 审批面未装配时保留暂停语义 */ }
+    }
+    const ops = this as unknown as {
+      appendSessionSystemMessage: (channelId: string, sessionId: string, text: string) => void
+    }
+    ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 暂停了任务「${task.title}」${note ? `：${note}` : ''}`)
+    this.getSessionContextService().refresh(sessionId)
+    return engine.get(taskId) ?? task
+  }
+
+  /**
+   * 人工恢复已暂停任务：清除暂停 + 换新 lease + 重投 assign（带 resume brief）。
+   * 超过恢复上限或硬上限已过时拒绝，只能完成/终止/新建。
+   */
+  async resumeSessionTask(
+    channelId: string,
+    sessionId: string,
+    taskId: string,
+    user: ActingUser,
+  ): Promise<WorkspaceTask> {
+    this.requireSessionManageable(channelId, sessionId, user)
+    const engine = this.getTaskEngine()
+    const task = engine.get(taskId)
+    if (!task || task.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
+    const session = this.getChannelSession(sessionId)
+    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    const cloneIds = new Set(Object.values(parseJson<Record<string, string>>(session.memberMapJson, {})))
+    if (task.sessionId !== sessionId && !cloneIds.has(task.assigneeId)) {
+      throw new AppError(404, 'NOT_FOUND', '任务不属于该会话')
+    }
+    const resumed = engine.resumeTask(taskId, user.id)
+    for (const assigneeId of new Set([task.assigneeId, resumed.assigneeId])) this.wakeAgent(channelId, assigneeId)
+    const ops = this as unknown as {
+      appendSessionSystemMessage: (channelId: string, sessionId: string, text: string) => void
+    }
+    ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 恢复了任务「${task.title}」，已重新派发执行`)
+    this.getSessionContextService().refresh(sessionId)
+    return resumed
+  }
+
+  /**
    * 显式“重建运行实例”：只入队，真正的重建在下一回合消息入口执行（不打断当前回合）。
    * 未装配的 runtime 无需重建（下一条消息会按最新 DB 装配）。
    */
@@ -1174,7 +1540,15 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
    * (activeSessionOfMember 唯一命中才返回,歧义/legacy fail-closed),只暴露会话 id —— 不含
    * productId/lineId/recipes,不构成任何工业授权。
    */
-  sessionIdOfAgent(channelId: string, agentId: string): string | null {
+  sessionIdOfAgent(channelId: string, agentId: string | null | undefined): string | null {
+    if (!agentId) return null
+    // 新列优先（创建 clone 时写入，覆盖 closed/closing 会话的事件归属）；
+    // 旧库/旧 clone 回落到 activeSessionOfMember（排除 project 身份映射）。
+    const direct = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)?.sessionId ?? null
+    if (direct) {
+      const session = createChannelSessionRepo(this.deps.db).findById(direct)
+      if (session && session.instanceKind !== 'project') return direct
+    }
     return activeSessionOfMember(createChannelSessionRepo(this.deps.db).listByChannel(channelId), agentId)?.id ?? null
   }
 

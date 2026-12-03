@@ -25,11 +25,19 @@ import OmpTerminalPanel from '@/app/components/workshop/terminal/OmpTerminalPane
 
 const { t } = useI18n()
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{
+  channelId: string
+  /** 平台会话作用域（null = 未选择；只显示选择提示，不展示频道基础成员） */
+  sessionId?: string | null
+}>()
 const entities = useEntitiesStore()
 const api = useWorkshopApi()
 
-const agents = computed(() => entities.agents[props.channelId] ?? [])
+// 会话泳道只显示该 session 的 clone；基础成员/其他 session clone 不进入当前视图。
+const agents = computed(() => props.sessionId
+  ? entities.sessionAgents(props.channelId, props.sessionId) ?? []
+  : [])
+const hasSession = computed(() => Boolean(props.sessionId))
 
 // ===== 泳道列宽拖拽调节(PaneSplitter;按 agentId 持久化,双击复位默认宽) =====
 const { laneWidth, resizeLane, resetLane } = useLaneWidths()
@@ -105,8 +113,18 @@ const openTerminal = (a: { agentId: string, name: string, role: string }): void 
         v-if="agents.length === 0"
         class="empty"
       >
+        <!-- 会话泳道：未选择会话时不展示频道基础成员 -->
+        <template v-if="!hasSession">
+          <span class="i-tabler-messages empty-icon" />
+          <p class="empty-title">
+            选择会话后查看该会话的成员泳道
+          </p>
+          <p class="empty-hint">
+            泳道只显示当前会话的 Agent clone，实时输出也按会话过滤。
+          </p>
+        </template>
         <!-- 快照未到 → 同步中;真无成员 → 空态指引(诚实区分,不永挂"等待") -->
-        <template v-if="!entities.channels[channelId]">
+        <template v-else-if="!entities.channels[channelId]">
           <span class="i-tabler-refresh empty-icon" />
           <p class="empty-title">
             {{ $t('agentLanesView.k1woev5v019') }}

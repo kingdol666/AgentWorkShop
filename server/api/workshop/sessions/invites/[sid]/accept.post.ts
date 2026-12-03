@@ -15,6 +15,7 @@ export default defineApiHandler(async (event) => {
   return {
     sessionId: summary.session.id,
     channelId: summary.session.channelId,
+    workspaceId: summary.workspaceId ?? null,
     title: summary.session.title,
     visibility: summary.session.visibility ?? 'private',
     role: summary.role,

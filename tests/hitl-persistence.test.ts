@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import type { HitlRuntimePort } from '../server/services/workshop/agents/hitl-registry'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -21,12 +22,45 @@ process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-hitl-persist-'))
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
+const { createChannelMemberRepo } = await import('../server/services/workshop/db/channel-member.repo')
 const { createHitlRequestRepo } = await import('../server/services/workshop/db/hitl-request.repo')
+const { configureHitlRuntime, getHitlRegistry } = await import('../server/services/workshop/agents/hitl-registry')
 
 const db = openWorkshopDb(join(process.env.AW_HOME!, 'hitl.sqlite'))
 const repo = createHitlRequestRepo(db)
+const members = createChannelMemberRepo(db)
 
 const snapshot = { policy: 'owner_only', policyVersion: 1 } as never
+
+const sessionLookups: { name: string, lookup?: HitlRuntimePort['sessionIdOfAgent'], expected: string | null }[] = [
+  { name: 'missing', expected: null },
+  { name: 'unavailable', lookup: () => { throw new Error('lookup unavailable') }, expected: null },
+  { name: 'trusted', lookup: (channelId, agentId) => channelId === 'ch-1' && agentId === 'ag-1' ? 'cs-platform' : null, expected: 'cs-platform' },
+]
+
+for (const { name, lookup, expected } of sessionLookups) {
+  test(`registry persists the platform session separately (lookup: ${name})`, (t) => {
+    const manager = {
+      groupChat: { hitl: repo, members },
+      listChannelsVisibleTo: () => [],
+      ...(lookup && { sessionIdOfAgent: lookup }),
+    } as HitlRuntimePort
+    configureHitlRuntime(() => manager)
+    const registry = getHitlRegistry()
+    const id = `h-platform-${name}`
+    t.after(() => {
+      registry.resolve('omp-dialog', id, 'cancelled')
+      configureHitlRuntime(null)
+    })
+    registry.register({ kind: 'omp-dialog', id, channelId: 'ch-1', agentId: 'ag-1', agentName: 'Agent', title: 'Confirm', sessionId: 'harness-session' })
+
+    const row = repo.findById(id)
+    assert.ok(row, 'registration must persist even when the optional session lookup is unavailable')
+    assert.equal(row.sessionId, 'harness-session')
+    assert.equal(row.platformSessionId, expected)
+    assert.equal(registry.find('omp-dialog', id)?.platformSessionId, expected ?? undefined)
+  })
+}
 
 test('终态留行:finalize 后行仍在,状态与决策载荷可查', () => {
   repo.create({

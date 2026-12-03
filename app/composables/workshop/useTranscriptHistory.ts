@@ -9,7 +9,7 @@
  * 从 TranscriptTimeline 拆出时逻辑逐行未动;滚动容器由容器组件经参数传入
  * (锚定用,未挂载时为 null)。
  */
-import { computed, nextTick, ref, toValue } from 'vue'
+import { computed, nextTick, ref, toValue, watch } from 'vue'
 import type { MaybeRefOrGetter, Ref } from 'vue'
 import { useEventsStore } from '@/app/stores/workshop/events'
 
@@ -17,6 +17,8 @@ export function useTranscriptHistory(
   channelId: MaybeRefOrGetter<string>,
   /** 滚动容器(视口锚定用) */
   scroller: Ref<HTMLElement | null>,
+  /** 平台会话作用域（null = 频道级） */
+  sessionId?: MaybeRefOrGetter<string | null | undefined>,
 ) {
   const events = useEventsStore()
 
@@ -24,8 +26,16 @@ export function useTranscriptHistory(
   const loadingEarlier = ref(false)
   const earlierExhausted = ref(false)
   /** 已加载事件数 vs 持久化总量 → 是否可能还有更早(粗判,点击时由 loadEarlier 探底) */
-  const loadedCount = computed(() => events.ring(toValue(channelId)).items.length)
+  const loadedCount = computed(() => {
+    const sid = toValue(sessionId)
+    const ring = events.ring(toValue(channelId))
+    return sid ? (ring.bySession.get(sid)?.length ?? 0) : ring.items.length
+  })
   const maybeMore = computed(() => !earlierExhausted.value && loadedCount.value > 0)
+  // 切换 session 后“没有更早”的结论不能沿用。
+  watch(() => [toValue(channelId), toValue(sessionId)], () => {
+    earlierExhausted.value = false
+  })
   const loadEarlier = async (): Promise<void> => {
     if (loadingEarlier.value || earlierExhausted.value) return
     loadingEarlier.value = true
@@ -33,7 +43,7 @@ export function useTranscriptHistory(
     const el = scroller.value
     const anchor = el ? { top: el.scrollTop, height: el.scrollHeight } : null
     try {
-      const hasMore = await events.loadEarlier(toValue(channelId))
+      const hasMore = await events.loadEarlier(toValue(channelId), 200, toValue(sessionId))
       if (!hasMore) earlierExhausted.value = true
       if (el && anchor) {
         await nextTick()

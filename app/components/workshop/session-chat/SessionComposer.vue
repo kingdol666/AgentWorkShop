@@ -20,12 +20,14 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'send', payload: { kind: 'message' | 'task', text: string }): void
+  (e: 'send', payload: { kind: 'message' | 'task', text: string, targetAgentId?: string }): void
   (e: 'join'): void
 }>()
 
 const mode = ref<'message' | 'task'>('message')
 const text = ref('')
+/** 用户在 @ 补全里选中的 Agent id（不是只把名字插进正文，避免同名/改名歧义）。 */
+const targetAgentId = ref('')
 const ta = ref<HTMLTextAreaElement | null>(null)
 const mentionOpen = ref(false)
 const mentionQuery = ref('')
@@ -50,16 +52,16 @@ const placeholder = computed(() => {
   if (props.canJoin) return '加入会话后即可发言'
   if (!props.canPost) return '你没有该会话的发言权限'
   return mode.value === 'task'
-    ? '首行 = 任务标题，其余 = 任务描述（Ctrl/⌘+Enter 下发）'
-    : '发消息，输入 @ 提及 Agent 或成员（Enter 发送）'
+    ? '首行 = 任务标题，其余 = 任务描述；@Agent 指定执行者，缺省 Leader（Ctrl/⌘+Enter 下发）'
+    : '默认发给 Leader；@Agent 只发即时消息；/task 开头则下发任务（Enter 发送）'
 })
 const hint = computed(() => {
   if (props.closed) return '只读历史：会话已关闭，新建会话后继续'
   if (props.canJoin) return '公开会话：加入后可查看完整上下文并发言'
   if (!props.canPost) return '仅会话成员可发言'
   return mode.value === 'task'
-    ? '任务落在当前会话；根任务/派发/结果都会进入时间线'
-    : '直接发送是人类闲聊；@Agent 才会触发执行'
+    ? '任务落在当前会话；任务模式/@task 才会创建任务，普通消息不进任务引擎'
+    : '无 @ = 发给 Leader；@人类 = 人类群聊；普通消息不会创建任务'
 })
 
 function autoGrow(): void {
@@ -97,6 +99,7 @@ function pick(candidate: Candidate): void {
   const before = text.value.slice(0, mentionStart)
   const after = text.value.slice(pos)
   text.value = `${before}@${candidate.name} ${after}`
+  targetAgentId.value = candidate.kind === 'agent' ? candidate.key.slice(2) : ''
   mentionOpen.value = false
   nextTick(() => {
     el?.focus()
@@ -147,9 +150,20 @@ function onKeydown(ev: KeyboardEvent): void {
 }
 
 function submit(): void {
-  const value = text.value.trim()
+  let value = text.value.trim()
   if (!value || !canSend.value) return
-  emit('send', { kind: mode.value, text: value })
+  let kind = mode.value
+  // `/task` 是显式任务语法：即使在消息模式也切成任务并剥离前缀。
+  if (/^\/task(?:\s|$)/i.test(value)) {
+    kind = 'task'
+    value = value.replace(/^\/task(?:\s+|$)/i, '').trim()
+  }
+  if (!value) return
+  emit('send', {
+    kind,
+    text: value,
+    ...(targetAgentId.value ? { targetAgentId: targetAgentId.value } : {}),
+  })
 }
 
 function setMode(next: 'message' | 'task'): void {
@@ -159,6 +173,7 @@ function setMode(next: 'message' | 'task'): void {
 
 function clear(): void {
   text.value = ''
+  targetAgentId.value = ''
   mentionOpen.value = false
   nextTick(() => {
     autoGrow()
@@ -202,7 +217,7 @@ defineExpose({ clear, focus })
             任务
           </button>
         </div>
-        <span class="sc-mode-hint">{{ mode === 'task' ? '首行 = 标题' : '直接发送 = 人类闲聊' }}</span>
+        <span class="sc-mode-hint">{{ mode === 'task' ? '首行 = 标题 · 缺省 Leader' : '无 @ = Leader · /task = 任务' }}</span>
         <span class="sc-spacer" />
         <button
           v-if="canJoin"

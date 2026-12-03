@@ -42,6 +42,8 @@ export function instanceToAgentInfo(m: ChannelAgentRow): AgentInfo {
       }
     })(),
     prefabBindingVersion: prefabBindingVersionOf(m.prefabBindingJson),
+    sessionId: m.sessionId ?? null,
+    cloneOfAgentId: m.cloneOfAgentId ?? null,
   }
 }
 
@@ -65,6 +67,11 @@ export function rowToTask(row: TaskRow): WorkspaceTask {
     sourceChatDeliveryId: row.sourceChatDeliveryId ?? undefined,
     closeReason: row.closeReason ?? undefined,
     deadlineAt: row.deadlineAt ?? undefined,
+    pausedAt: row.pausedAt ?? undefined,
+    pauseReason: row.pauseReason ?? undefined,
+    resumeCount: row.resumeCount ?? 0,
+    hardDeadlineAt: row.hardDeadlineAt ?? undefined,
+    clientTaskId: row.clientTaskId ?? undefined,
     source: row.source,
     projectId: row.projectId ?? undefined,
     projectWorkItemId: row.projectWorkItemId ?? undefined,
