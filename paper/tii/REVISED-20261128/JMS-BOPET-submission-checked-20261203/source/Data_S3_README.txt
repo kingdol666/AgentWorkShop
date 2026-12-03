@@ -5,7 +5,7 @@ They preserve the selected numeric observations and outcomes. The records cover 
 processes and mock fixtures. Complete service and simulator snapshots are unavailable.
 
 probe_records.csv (549 requests)
-  2026-11-01: the 439 requests in the four-scene matrix in Table 6. The archived 60 restoration
+  2026-11-01: the 439 requests in the four-scene matrix in Table 3. The archived 60 restoration
   requests and 48 cast-film test requests were excluded.
   2026-11-05: the 110 recipe-window probes discussed in Section 6.3. The rest of that follow-up
   matrix is outside this extract. Counts from the two batches were not pooled in the manuscript.
@@ -17,7 +17,7 @@ probe_records.csv (549 requests)
   an empty field means the archive does not supply that value. Readback is a simulator result.
 
 guard_fixtures.csv (144 requests)
-  Table 9, four configurations and three repetitions. arm identifies the configuration.
+  Table 5, four configurations and three repetitions. arm identifies the configuration.
   rep numbers the repetition within an arm, case is the archived request category, and kind
   identifies the fixture within that category. The 240 additional timed legal requests are
   outside the comparison. Below/above-global, extreme, and negative are structural fixtures;
@@ -29,14 +29,14 @@ approval_route_calls.csv (4 requests)
   setpoints in degrees Celsius. The calls used separate inputs and are not paired.
 
 authorization_binding_checks.csv (3 requests)
-  Table 4 and Section 6.3. The cases exercise the agent's resource binding.
+  The binding fixtures in Section 6.3. The cases exercise the agent's resource binding.
   U and V are fixture agents, and A and B are aliases for the requested control nodes.
   expect and got are tool-level verdicts. HTTP 200 denotes the transport response,
   which can carry a tool-level refusal. This check does not isolate all scope, grant,
   or channel-policy conditions.
 
 paired_arm_metrics.csv and paired_samples.csv
-  Table 7 and Figure 5. The later batch contains 22 arms across 11 scene-seed blocks.
+  Table 4 and Figure 5. The later batch contains 22 arms across 11 scene-seed blocks.
   The earlier-batch rows contain the separately reported injection seed-44 block (2 arms).
   C0 is no-write and C1 is scripted. Use batch, block, scene, seed, and arm to join the files.
   valid is the archived arm status. Invalid rows retain diagnostic metrics. A block
@@ -52,7 +52,7 @@ paired_arm_metrics.csv and paired_samples.csv
   The archived in-band test uses binary floating point: abs(value - target) <= tolerance.
   On a decimal boundary this can differ from decimal-inclusive classification. For example,
   in wastewater seed 43 C1, the archived test excludes 2.8 mg/L at 76.945 s and reports
-  t2bandS = 77.945 s. This convention does not affect integrated absolute error in Table 7.
+  t2bandS = 77.945 s. This convention does not affect integrated absolute error in Table 4.
   It is blank if there is no qualifying streak. initPv is the reset process value.
   Horizons are 180 s for injection and 240 s for the other scenes. Sort the observations
   in [-2, horizon+2]. For adjacent observations at times a and b with b-a <= 5 s, add linearly
@@ -62,7 +62,7 @@ paired_arm_metrics.csv and paired_samples.csv
   Figure 5 uses the observed injection samples in the nominal window without interpolation.
 
 injection_request_records.csv (10 records)
-  Table 8, three reported baselines and seven subsequent setpoint requests. Rows for each
+  Section 6.2, three reported baselines and seven subsequent setpoint requests. Rows for each
   seed follow the saved script order. The from and to columns are in bar for hold pressure
   and seconds for hold time. part_mass_g is the process value reported after that step.
   The last value for each seed is the final post-settling mass reported in the manuscript.

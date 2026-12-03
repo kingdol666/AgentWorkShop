@@ -10,7 +10,7 @@ Yulei Liu 为第三作者，署单位 a，*Institute of Advanced Technology, Uni
 
 ## 仓库 官网与已公开旧稿
 
-- 主稿 **Data availability** 提供一个 GitHub 链接，指向实验复算入口。原始分析输入位于 bench/result/data/，S1–S3 同时随稿上传。结果报告标明上游运行记录位置。PLC 走查和 BOPET 案例的平台版本见正文表 5。[代码、数据和复算入口](https://github.com/kingdol666/AgentWorkShop/tree/main/bench/result) · [Vitale 等](https://doi.org/10.1016/j.jmsy.2025.12.005) · [Farooq 和 Cooper](https://doi.org/10.1016/j.jmsy.2026.06.005)
+- 主稿 **Data availability** 集中列出代码和数据复算入口、PLC 走查与 BOPET 案例的软件版本，以及早期实验缺少的运行快照。实验方法仍保留各试验的运行模式、入口和证据来源。原始分析输入位于 `bench/result/data/`，S1–S3 同时随稿上传。结果报告标明上游运行记录位置。[代码、数据和复算入口](https://github.com/kingdol666/AgentWorkShop/tree/main/bench/result) · [Vitale 等](https://doi.org/10.1016/j.jmsy.2025.12.005) · [Farooq 和 Cooper](https://doi.org/10.1016/j.jmsy.2026.06.005)
 - 投稿信用独立链接说明项目官网、当前公开作者稿和公开旧稿。旧稿的固定提交可直接读取同题作者稿的完整 LaTeX 源件，故在门户遇到已有公开版本或预印本问项时据实填报。作者已确认五人同意投稿、无同稿在审、无利益冲突。Elsevier 共享政策允许发布预印本。[项目官网](https://kingdol666.github.io/AgentWorkShop/) · [同题旧作者稿](https://github.com/kingdol666/AgentWorkShop/blob/d6f507bb75920153c7dad28eb7eceeeeac13cf16/paper/tii/REVISED-20261128/JMS-BOPET-caption-only-review-20261202/source-files/Manuscript.tex) · [Elsevier 文章共享政策](https://www.elsevier.com/about/policies-and-standards/sharing)
 
 ## 上传文件
@@ -40,6 +40,8 @@ Yulei Liu 为第三作者，署单位 a，*Institute of Advanced Technology, Uni
 
 ## 本地验证结果
 
-- 审稿 PDF 为 16 页。独立从平铺源码 ZIP 重新编译，逐页文字与渲染比对一致。核对了 8 幅图、11 张表、3 个编号公式、算法 1 与 47 条参考文献。编译无未定义引用，CAS 首页仍有基线自带的空盒与空锚点警告，对应区域渲染完整。
-- 摘要 164 词，6 个关键词，5 条 Highlights，最长 80 字符。门户文案与主稿摘要一致。已渲染检查 Word 附件。
-- 8 个补充材料文件沿用作者选定的审阅版。复算 S1 的 9 个请求和 5 个匹配回读、S2 的 439 个样本及窗口均值、S3 的协议探针、固定窗口积分与守卫记录。过程结果来自仿真。审批等待期间生产上下文变化及实机效果仍待验证。
+- 审稿 PDF 为 15 页、8 幅图、7 张表、3 个编号公式、算法 1 和 47 条参考文献。首页三条贡献完整留在右栏，未压入页脚；末页在参考文献处正常收束。字号、页边距和图件尺寸未改。编译无未定义引用；CAS 首页仍有模板空盒与空锚点警告，图文没有裁切。15 页是本稿的排版目标，不是期刊页数上限。已逐页查看渲染版面；从平铺源码 ZIP 独立重编，15 页的提取文字和渲染图均与上传版一致。
+- 在正文交代了平台自动采集和 Agent 查询的分工，区分图 3 单点探索与 BOPET 配方提议。正文、正文表格和图注不指向附件；四个 BOPET 测厚窗口的边界及样本数在方法段给出。数据入口、项目发行号和仓库链接集中在 Data availability。五张结果表的数值和八幅源图不变。
+- 摘要 176 词（按空格计），6 个关键词，5 条 Highlights。门户摘要与主稿一致；8 条图注与 Word、Markdown 和 TXT 同步。稿件中已有的图件来源和 AI 辅助披露未移除。
+- 离线复算通过：8 个补充文件、9 个结果章节和两份报告；移出正文的七次注塑请求按原始任务记录校验。记录支持对报告数值进行复算，不等于重新执行了早期实验。审批等待期间生产上下文变化的重验证、物理设备效果和相对基准控制器的收益仍未经验证。
+- 本次优化稿与当前公开作者稿不是同一份文件。以本地上传包为准，提交前由通讯作者复核本次修订稿，并取得 Elsevier 利益声明工具生成的官方 Word。
