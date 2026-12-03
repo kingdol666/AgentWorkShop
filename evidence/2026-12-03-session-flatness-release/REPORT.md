@@ -79,7 +79,15 @@
 - 旧数据副本（24 会话 / 26k 事件）冷启动出现过健康接口超时，根因未定位；新隔离 home 冷启动正常。
 - Windows 上 `managed-mcp-client` 套件在并行全量下出现过 libuv teardown 断言（单跑通过），属于测试进程退出竞态，见门禁记录。
 
-## 6. 复现
+## 6. 发布
+
+- 提交：`f7805fa5`（代码/测试/文档/证据）、`f8b9ca9e`（论文子集与基准数据）；PR #347 合并到 `main`，合并提交 `d5bae181`。
+- 标签：`v0.26.0`；GitHub Release：https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0 （`agentworkshop-0.26.0.tgz` + `SHA256SUMS.txt`；`AgentWorkShop-Setup-0.26.0-win-x64.exe` 由同一 tarball 安装后端构建后上传）。
+- npm：`npm publish` 返回 **EOTP**（账号级一次性密码），0.26.0 **未发布到 npm**；Release 内 tarball 仅用于离线安装/校验，需账号持有人完成 2FA 后重发。
+- 本机 `main` 工作树已快进到 `d5bae181`（版本 0.26.0）。
+- 论文入库范围：`journal-of-manufacturing-systems`、`JMS-BOPET-submission-checked-20261203`、`jms-bopet-evidence-20261129`、`overleaf-source`（73 个文件，约 36 MB）；`bench/result` 全部实验数据。其余按日期命名的 1.3 GB 迭代快照未入库（仓库 `.git` 已 2.9 GB，超出合理推送体积），需要时可按需补充。
+
+## 7. 复现
 
 - 安装与启动：`pnpm install` → `NODE_OPTIONS=--max-old-space-size=8192 pnpm run build` → `AW_MODE=home AW_HOME=<dir> BACKUP_DISABLED=1 NUXT_SESSION_PASSWORD=<env> node .output/server/index.mjs`。
 - 门禁：`pnpm run test:unit`、`pnpm typecheck`、`pnpm run lint`、`pnpm run i18n:check`、`pnpm run docs:check`、`pnpm run test:boot-smoke`。
