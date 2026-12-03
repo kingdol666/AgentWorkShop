@@ -30,7 +30,7 @@ export const UPDATE_CENTER_CHANNELS = Object.freeze({
 
 export const MANUAL_PROXY_PROTOCOLS = Object.freeze(['http', 'https', 'socks5'])
 
-const UPDATE_ACTIONS = new Set(['check', 'download', 'pause', 'cancel', 'install', 'test-connection'])
+const UPDATE_ACTIONS = new Set(['check', 'download', 'pause', 'cancel', 'restart-apply', 'test-connection'])
 
 function normalizeProxyHost(value) {
   if (typeof value !== 'string' || !value || value.length > 253) return ''

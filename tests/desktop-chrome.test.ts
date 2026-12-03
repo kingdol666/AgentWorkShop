@@ -76,10 +76,11 @@ test('update center is a strict local, accessible document with fixed controls',
   assert.match(html, /Content-Security-Policy[^>]+default-src 'none'/)
   assert.match(html, /window\.awUpdateCenter/)
   assert.match(html, /data-action="check"/)
-  for (const action of ['download', 'pause', 'cancel', 'install', 'test-connection']) {
+  for (const action of ['download', 'pause', 'cancel', 'restart-apply', 'test-connection']) {
     assert.match(html, new RegExp(`data-action="${action}"`))
   }
-  for (const status of ['idle', 'checking', 'current', 'available', 'downloading', 'paused', 'verifying', 'ready', 'installing', 'error']) {
+  assert.doesNotMatch(html, /data-action="install"/)
+  for (const status of ['idle', 'checking', 'current', 'available', 'downloading', 'paused', 'verifying', 'ready', 'staging', 'staged', 'error']) {
     assert.match(html, new RegExp(status))
   }
   assert.match(html, /textContent/)

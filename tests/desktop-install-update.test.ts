@@ -1,39 +1,58 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { INSTALL_CONFIRMATION, INSTALL_HELPER_SCRIPT, runConfirmedInstall } from '../desktop/install-update.mjs'
+import { APPLY_HELPER_SCRIPT, STAGE_HELPER_SCRIPT, readApplyResult, readStageResult } from '../desktop/install-update.mjs'
 import { isDesktopPageSender, isUpdateCenterAction, normalizeManualProxy, normalizeSettings } from '../desktop/chrome/contract.mjs'
 
 const main = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
 
-test('closing or deferring the native confirmation cannot verify, stop or launch', async () => {
-  assert.equal(INSTALL_CONFIRMATION.defaultId, INSTALL_CONFIRMATION.cancelId)
-  for (const choice of [undefined, { response: 1 }, { response: -1 }]) {
-    const unexpected = () => assert.fail('no post-consent action may run')
-    assert.equal(await runConfirmedInstall({ confirm: () => choice, verify: unexpected, stop: unexpected, launch: unexpected }), false)
+test('the privileged in-place install path is fully retired', () => {
+  // 旧「安装并重启」consent 流程已被分阶段更新取代：主进程不再引用其任何入口。
+  for (const marker of ['installUpdate()', 'runConfirmedInstall', 'INSTALL_CONFIRMATION', 'launchInstallHelper', 'verifyDownloadedUpdate']) {
+    assert.doesNotMatch(main, new RegExp(marker.replace(/[()]/g, m => `\\${m}`)))
   }
-  assert.doesNotMatch(main, /AW_UPDATE_AUTOINSTALL/)
+  assert.match(main, /async function startStaging\(\)/)
+  assert.match(main, /function restartToApply\(\)/)
 })
 
-test('confirmed install verifies and stops in order; a failed step prevents execution', async () => {
-  for (const failure of ['verify', 'stop', 'none']) {
-    const calls: string[] = []
-    const step = (name: string) => () => {
-      calls.push(name)
-      if (name === failure) throw new Error(name)
-    }
-    const run = runConfirmedInstall({ confirm: () => ({ response: 0 }), verify: step('verify'), stop: step('stop'), launch: step('launch') })
-    if (failure === 'none') assert.equal(await run, true)
-    else await assert.rejects(run, new RegExp(failure))
-    assert.deepEqual(calls, failure === 'verify' ? ['verify'] : failure === 'stop' ? ['verify', 'stop'] : ['verify', 'stop', 'launch'])
-  }
+test('download completion auto-starts background staging; restart requires an explicit staged action', () => {
+  // 下载校验完成 → 自动后台暂存（无需第二次确认）
+  assert.match(main, /setUpdateState\(\{ status: 'ready'[\s\S]*?void startStaging\(\)/)
+  // 重启动作仅由用户点击（ipc action restart-apply）触发，且只在 staged 后生效
+  assert.match(main, /case 'restart-apply':\r?\n\s+void restartToApply\(\)/)
+  assert.match(main, /if \(!stage \|\| stage\.stage !== 'staged'\) return/)
+  assert.match(main, /const verdict = verifyStagedInstall\(stage\.stagingDir, stage\.version\)\r?\n\s+if \(!verdict\.ok\) \{/)
 })
 
-test('WSH waits for the owned parent process and fails closed before NSIS or restarting', () => {
-  assert.match(INSTALL_HELPER_SCRIPT, /For attempt = 1 To 120/)
-  assert.match(INSTALL_HELPER_SCRIPT, /Win32_Process WHERE ProcessId=/)
-  assert.match(INSTALL_HELPER_SCRIPT, /If ownerCount <> 0 Then Finish "wait-failed", 1[\s\S]+exitCode = sh.Run/)
-  assert.match(INSTALL_HELPER_SCRIPT, /If exitCode <> 0 Then Finish "installer-failed", 1[\s\S]+sh.Run.*AW_UPDATE_EXE/)
+test('staging helper: NSIS /D staging, old-uninstaller suppression, registry restore, exit marker', () => {
+  assert.match(STAGE_HELPER_SCRIPT, /sh\.Run\("""" & env\("AW_STAGE_INSTALLER"\) & """ \/S \/D=" & env\("AW_STAGE_DIR"\), 0, True\)/)
+  assert.match(STAGE_HELPER_SCRIPT, /If uninstallString <> "" Then sh\.RegDelete env\("AW_REG_UNINSTALL"\) & "\\UninstallString"/)
+  assert.match(STAGE_HELPER_SCRIPT, /If installLocation <> "" Then sh\.RegWrite/)
+  assert.match(STAGE_HELPER_SCRIPT, /output\.WriteLine "stage-exit=" & exitCode/)
+})
+
+test('apply helper: PID-wait, staged verification before rename, rollback, registry and shortcut repair', () => {
+  assert.match(APPLY_HELPER_SCRIPT, /Win32_Process WHERE ProcessId=/)
+  assert.match(APPLY_HELPER_SCRIPT, /If InStr\(pkg, expected\) = 0 Then Finish "staged-version-mismatch", 1/)
+  assert.match(APPLY_HELPER_SCRIPT, /If Not fs\.FileExists\(env\("AW_STAGE_DIR"\) & "\\AgentWorkShop\.exe"\) Then Finish "staged-incomplete", 1/)
+  assert.match(APPLY_HELPER_SCRIPT, /fs\.MoveFolder env\("AW_MAIN_DIR"\), env\("AW_PREV_DIR"\)/)
+  assert.match(APPLY_HELPER_SCRIPT, /fs\.MoveFolder env\("AW_PREV_DIR"\), env\("AW_MAIN_DIR"\)/)
+  assert.match(APPLY_HELPER_SCRIPT, /Finish "staged-rename-failed", 1/)
+  assert.match(APPLY_HELPER_SCRIPT, /FixShortcuts sh\.SpecialFolders\("Desktop"\)/)
+  assert.match(APPLY_HELPER_SCRIPT, /sh\.Run """" & env\("AW_MAIN_DIR"\) & "\\AgentWorkShop\.exe""", 1, False/)
+})
+
+test('update IPC allows only the exact local top-level document', () => {
+  const url = 'file:///app/chrome/update-center.html'
+  const mainFrame = { url }
+  const contents = { mainFrame }
+  assert.equal(isDesktopPageSender({ sender: contents, senderFrame: mainFrame }, contents, url), true)
+  assert.equal(isDesktopPageSender({ sender: contents, senderFrame: { url } }, contents, url), false)
+  assert.equal(isDesktopPageSender({ sender: {}, senderFrame: mainFrame }, contents, url), false)
+  mainFrame.url = 'https://example.invalid/'
+  assert.equal(isDesktopPageSender({ sender: contents, senderFrame: mainFrame }, contents, url), false)
 })
 
 test('desktop settings preserve the old flags and only accept fixed system or direct mode', () => {
@@ -41,11 +60,10 @@ test('desktop settings preserve the old flags and only accept fixed system or di
   assert.equal(normalizeSettings({}).updateProxyMode, 'system')
   assert.equal(normalizeSettings({ updateProxyMode: 'direct' }).updateProxyMode, 'direct')
   assert.equal(normalizeSettings({ updateProxyMode: 'https://example.invalid' }).updateProxyMode, 'system')
-  assert.equal(isUpdateCenterAction('set-proxy', 'direct'), true)
-  assert.equal(isUpdateCenterAction('set-proxy', { endpoint: 'http://example.invalid' }), false)
+  assert.equal(isUpdateCenterAction('restart-apply', undefined), true)
+  assert.equal(isUpdateCenterAction('install', undefined), false, 'in-place install action is retired')
   assert.equal(isUpdateCenterAction('download', '/fake/file'), false)
   assert.equal(isUpdateCenterAction('set-auto-check', 'true'), false)
-  assert.equal(isUpdateCenterAction('install', undefined), true)
 })
 
 test('desktop settings accept a bounded manual proxy without credentials or arbitrary paths', () => {
@@ -73,13 +91,18 @@ test('desktop settings accept a bounded manual proxy without credentials or arbi
   assert.match(main, /code: 'ERR_UPDATE_PROXY_ROUTE'/)
 })
 
-test('update IPC allows only the exact local top-level document', () => {
-  const url = 'file:///app/chrome/update-center.html'
-  const mainFrame = { url }
-  const contents = { mainFrame }
-  assert.equal(isDesktopPageSender({ sender: contents, senderFrame: mainFrame }, contents, url), true)
-  assert.equal(isDesktopPageSender({ sender: contents, senderFrame: { url } }, contents, url), false)
-  assert.equal(isDesktopPageSender({ sender: {}, senderFrame: mainFrame }, contents, url), false)
-  mainFrame.url = 'https://example.invalid/'
-  assert.equal(isDesktopPageSender({ sender: contents, senderFrame: mainFrame }, contents, url), false)
+test('helper result files stay within the known vocabulary', async () => {
+  assert.equal(await readStageResult(makeResultProfile('staged-exit')), 'staged-exit')
+  assert.equal(await readStageResult(makeResultProfile('pending')), 'pending')
+  assert.equal(await readStageResult(makeResultProfile('garbage')), null)
+  assert.equal(await readApplyResult(makeResultProfile('applied')), 'applied')
+  assert.equal(await readApplyResult(makeResultProfile('staged-incomplete')), 'staged-incomplete')
+  assert.equal(await readApplyResult(makeResultProfile('nope')), null)
 })
+
+function makeResultProfile(content: string) {
+  const profile = mkdtempSync(join(tmpdir(), 'aw-result-'))
+  writeFileSync(join(profile, 'update-stage-result.txt'), `${content}\n`, 'ascii')
+  writeFileSync(join(profile, 'update-apply-result.txt'), `${content}\n`, 'ascii')
+  return profile
+}
