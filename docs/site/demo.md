@@ -11,8 +11,8 @@ description: AgentWorkShop 0.20.1 的 90 秒系统片与 3 分钟核心演示，
   <source :src="'/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4'" type="video/mp4">
 </video>
 
-**外链与下载**：[直接下载 MP4](/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4) ·
-[静态海报](/AgentWorkShop/demo/agentworkshop-0.20.1-promo-poster.jpg) ·
+**外链与下载**：[直接下载 MP4](/demo/agentworkshop-0.20.1-promo.mp4) ·
+[静态海报](/demo/agentworkshop-0.20.1-promo-poster.jpg) ·
 [README 入口](https://github.com/kingdol666/AgentWorkShop#watch-the-90-second-film)
 
 **成片规格**：87.70 秒 · 1920×1080 @30fps · H.264 High@4.1 + AAC 48k · 约 15.7 MB（faststart）·
@@ -50,9 +50,9 @@ description: AgentWorkShop 0.20.1 的 90 秒系统片与 3 分钟核心演示，
 
 [独立播放页](https://kingdol666.github.io/AgentWorkShop/demo/player.html) ·
 [直接下载 MP4](https://kingdol666.github.io/AgentWorkShop/demo/agentworkshop-core-demo.mp4) ·
-[英文字幕 VTT](/AgentWorkShop/demo/agentworkshop-core-demo.en.vtt) ·
-[中文字幕 VTT](/AgentWorkShop/demo/agentworkshop-core-demo.zh-Hans.vtt) ·
-[独立配音 MP3](/AgentWorkShop/demo/agentworkshop-core-demo-voiceover.mp3)
+[英文字幕 VTT](/demo/agentworkshop-core-demo.en.vtt) ·
+[中文字幕 VTT](/demo/agentworkshop-core-demo.zh-Hans.vtt) ·
+[独立配音 MP3](/demo/agentworkshop-core-demo-voiceover.mp3)
 
 **成片规格**:3 分 00 秒 · 1920×1080 @30fps · H.264 + AAC(约 13 MB,faststart) ·
 英文旁白(Edge 神经语音 `en-US-AndrewNeural`,−4% 语速) · 英/中双字幕 · 11 幕 0.5 s 叠化转场。
@@ -87,5 +87,5 @@ description: AgentWorkShop 0.20.1 的 90 秒系统片与 3 分钟核心演示，
 
 ## 历史版本
 
-- [agentworkshop-demo.mp4(2026-09 版,约 2 分钟)](/AgentWorkShop/demo/agentworkshop-demo.mp4) ——
+- [agentworkshop-demo.mp4(2026-09 版,约 2 分钟)](/demo/agentworkshop-demo.mp4) ——
   早期章节化运镜版本,已被上面的 3 分钟英文界面版取代,仅作归档保留。

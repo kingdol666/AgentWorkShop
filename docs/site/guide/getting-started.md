@@ -6,14 +6,21 @@
 node -v   # ≥ 23.4.0(需要内置 node:sqlite)
 ```
 
-> 真实 Agent 作业需要一个执行引擎。内置 **14 个引擎**,按接入形态分三类:
-> 进程内(`mock` / `claude`)、常驻会话(`omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode`)、
-> 无头 CLI(`gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi`)。
-> `mock` 开箱即用;其余需在 PATH 中安装对应 CLI(或 `claude` 的 SDK 依赖),
-> 选择与凭据见[多 Harness Agent 团队](/guide/multi-harness)。
-> 可选数采基础设施(MQTT broker + TimescaleDB)在 Docker 可达时自动拉起(`docker compose up -d`)。
+> 工作台可用 `mock` 引擎熟悉流程；运行真实 Agent 作业时，请选择实际执行引擎并配置模型。平台支持进程内（含 `aw-pi`）、常驻会话和无头 CLI 三类引擎。具体安装方式、模型与凭据要求见[多 Harness Agent 团队](/guide/multi-harness)。
+> 如果 Docker 可用，平台可启动可选的 MQTT broker 和 TimescaleDB。
 
-## 方式 A —— 从 npm 安装(推荐)
+## 选择安装方式
+
+**要运行 v0.26.0：** 从 [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0) 下载 `agentworkshop-0.26.0.tgz` 与 `SHA256SUMS.txt`，核对该 tarball 的 SHA-256 后运行：
+
+```bash
+npm install -g ./agentworkshop-0.26.0.tgz
+aw start
+```
+
+v0.26.0 未发布到 npm，Release 也没有该版本的 Windows 安装器；从 npm 安装或运行 `aw update` 不会拿到这个版本。
+
+## 方式 A —— 安装 npm 上已有的版本
 
 ```bash
 npm install -g agentworkshop     # → `aw` / `agentworkshop` 进入 PATH
