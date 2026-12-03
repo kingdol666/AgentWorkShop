@@ -82,7 +82,7 @@
 ## 6. 发布
 
 - 提交：`f7805fa5`（代码/测试/文档/证据）、`f8b9ca9e`（论文子集与基准数据）；PR #347 合并到 `main`，合并提交 `d5bae181`。
-- 标签：`v0.26.0`；GitHub Release：https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0 （`agentworkshop-0.26.0.tgz` + `SHA256SUMS.txt`；`AgentWorkShop-Setup-0.26.0-win-x64.exe` 由同一 tarball 安装后端构建后上传）。
+- 标签：`v0.26.0`；GitHub Release：https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0 （`agentworkshop-0.26.0.tgz` + `SHA256SUMS.txt` 已上传；`AgentWorkShop-Setup-0.26.0-win-x64.exe` 已由同一 tarball 安装后在本机成功构建，因 GitHub `uploads.github.com` 多次 TLS/连接重置，**未上传到 Release**）。
 - npm：`npm publish` 返回 **EOTP**（账号级一次性密码），0.26.0 **未发布到 npm**；Release 内 tarball 仅用于离线安装/校验，需账号持有人完成 2FA 后重发。
 - 本机 `main` 工作树已快进到 `d5bae181`（版本 0.26.0）。
 - 论文入库范围：`journal-of-manufacturing-systems`、`JMS-BOPET-submission-checked-20261203`、`jms-bopet-evidence-20261129`、`overleaf-source`（73 个文件，约 36 MB）；`bench/result` 全部实验数据。其余按日期命名的 1.3 GB 迭代快照未入库（仓库 `.git` 已 2.9 GB，超出合理推送体积），需要时可按需补充。
