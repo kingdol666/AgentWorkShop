@@ -1,3 +1,10 @@
+## v0.26.3 — 暂存心跳：助手中断就地自动续跑（2026-12-04）
+
+- **暂存心跳**：后台安装期间每 ≥60 秒探测一次安装器进程；若分离助手意外死亡且暂存树不完整，运行中的应用**就地续跑**（最多 3 次，带 30 秒启动宽限），不再依赖重启应用才能恢复。
+- **失败口径**：续跑预算耗尽后如实降级为「后台安装中断」，旧版本不受影响，可手动重试。
+- **发布资产**：[GitHub Release v0.26.3](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.3) 提供 `agentworkshop-0.26.3.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.3-win-x64.exe`。
+- **验证**：全量单测 0 失败、lint 与 docs 102/0；退出续装与重启切换由 Computer Use 实机验收。
+
 ## v0.26.2 — 桌面分阶段更新：后台安装 + 明确重启按钮（2026-12-04）
 
 - **发布产物**：[GitHub Release v0.26.2](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.2) 提供 `agentworkshop-0.26.2.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.2-win-x64.exe`。npm 发布仍受账号级 `EOTP` 阻塞；以发布页资产为准。
