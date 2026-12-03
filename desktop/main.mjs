@@ -1,5 +1,5 @@
 import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
-import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -736,7 +736,39 @@ async function pollStage() {
   if (!stage) return
   if (stage.stage === 'staging') {
     const exit = readStageExitCode(profile)
-    if (exit !== null) promoteStageExit(exit)
+    if (exit !== null) {
+      promoteStageExit(exit)
+      return
+    }
+    // 心跳（≥60s 一次）：助手死亡且安装器也不在 → 就地续跑，不等重启；
+    // 刚拉起的 30s 内不探测（安装器进程尚未出现属正常）。
+    const startedAge = Date.now() - Date.parse(stage.startedAt ?? 0)
+    const checkedAge = Date.now() - Date.parse(stage.checkedAt ?? 0)
+    if (startedAge > 30_000 && (!Number.isFinite(checkedAge) || checkedAge > 60_000)) {
+      writeStageState(profile, { checkedAt: new Date().toISOString() })
+      const running = await detectRunningInstaller()
+      if (!running) {
+        const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
+        if (verdict.ok) {
+          promoteStageExit(0)
+          return
+        }
+        if ((stage.respawnCount ?? 0) < 3 && stage.installerPath && existsSync(stage.installerPath)) {
+          stageState = writeStageState(profile, { respawnCount: (stage.respawnCount ?? 0) + 1 })
+          await launchStageHelper({
+            profile,
+            installerPath: stage.installerPath,
+            stagingDir: stage.stagingDir,
+            mainDir: mainInstallDir(process.execPath),
+            registryInstallKey: INSTALL_REGISTRY_KEY,
+            registryUninstallKey: UNINSTALL_REGISTRY_KEY,
+          })
+          return
+        }
+        stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })
+        setUpdateState({ status: 'error', errorStage: 'staging', error: `后台安装中断：${verdict.reason}。当前版本未受影响，可重试。` })
+      }
+    }
     return
   }
   if (stage.stage === 'staged' && updateState.status !== 'staged') {
