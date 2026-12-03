@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import {
   INSTALL_REGISTRY_KEY,
@@ -57,13 +57,13 @@ test('verifyStagedInstall demands the real exe and the exact backend version', (
   }
 })
 
-test('staging directory sits beside the main install for a same-volume atomic rename', () => {
-  const execPath = 'C:\\Users\\u\\AppData\\Local\\Programs\\agentworkshop\\AgentWorkShop.exe'
-  const parent = dirname(dirname(execPath))
-  assert.equal(dirname(execPath), join(parent, 'agentworkshop'))
-  assert.equal(basename(join(parent, STAGED_DIR_NAME)), STAGED_DIR_NAME)
-  assert.equal(basename(join(parent, PREV_DIR_NAME)), PREV_DIR_NAME)
-  assert.equal(parent, 'C:\\Users\\u\\AppData\\Local\\Programs')
+test('staging and prev dirs are documented siblings of the main install (win32 flow only)', () => {
+  // 分阶段更新是 win32-only（main.mjs 里平台守卫）；此处只断言目录命名词契约，
+  // 不经 node:path（Linux CI 上 win32 路径语义不成立，运行时无此问题）。
+  const parent = 'C:\\Users\\u\\AppData\\Local\\Programs'
+  assert.equal(`${parent}\\agentworkshop-staged`.split('\\').at(-1), STAGED_DIR_NAME)
+  assert.equal(`${parent}\\agentworkshop.prev`.split('\\').at(-1), PREV_DIR_NAME)
+  assert.notEqual(STAGED_DIR_NAME, PREV_DIR_NAME)
 })
 
 test('stage helper script installs into /D staging and never runs the old uninstaller', () => {
