@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="310" viewBox="0 0 560 310" role="img" aria-labelledby="title desc">
+  <title id="title">AgentWorkShop 核心架构</title>
+  <desc id="desc">工作台连接频道运行时，项目可以协调多个频道。每个会话有独立的 Agent 实例，可以使用执行引擎、按作用域划分的记忆与可选的产线 I/O。</desc>
+  <style>
+    svg { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+    .bg { fill: #f5f6ef; stroke: #d1d7c6; }
+    .node { fill: #fff; stroke: #c9d2bd; }
+    .runtime { fill: #e5ecd8; stroke: #879d6b; }
+    .wire { fill: none; stroke: #62784c; stroke-width: 2; }
+    .label { fill: #263320; font-size: 23px; font-weight: 650; }
+    .hint { fill: #495940; font-size: 16px; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #1a2018; stroke: #404c39; }
+      .node { fill: #242d21; stroke: #58674e; }
+      .runtime { fill: #303e28; stroke: #9ab780; }
+      .wire { stroke: #a6bf8a; }
+      .label { fill: #edf4e6; }
+      .hint { fill: #c1cfb7; }
+    }
+  </style>
+  <rect class="bg" x="1" y="1" width="558" height="308" rx="13"/>
+  <path class="wire" d="M176 80v28m-5-6 5 6 5-6M371 150h-35m6-5-6 5 6 5M176 190v25m-76 19v-19h360v19m-180-19v19"/>
+  <rect class="node" x="20" y="20" width="312" height="60" rx="7"/>
+  <text class="label" x="38" y="47">会话工作台</text>
+  <text class="hint" x="38" y="68">Web / 桌面</text>
+  <rect class="runtime" x="20" y="110" width="312" height="80" rx="7"/>
+  <text class="label" x="38" y="145">Channel 运行时</text>
+  <text class="hint" x="38" y="170">会话内运行独立的 Agent 实例</text>
+  <rect class="node" x="372" y="110" width="168" height="80" rx="7"/>
+  <text class="label" x="387" y="145">项目</text>
+  <text class="hint" x="387" y="170">协调多个频道</text>
+  <rect class="node" x="20" y="234" width="160" height="56" rx="7"/>
+  <rect class="node" x="200" y="234" width="160" height="56" rx="7"/>
+  <rect class="node" x="380" y="234" width="160" height="56" rx="7"/>
+  <g class="label" text-anchor="middle">
+    <text x="100" y="270">执行引擎</text>
+    <text x="280" y="270">分域记忆</text>
+    <text x="460" y="270">产线 I/O</text>
+  </g>
+</svg>
