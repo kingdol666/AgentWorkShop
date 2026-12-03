@@ -9,7 +9,7 @@
  *  - 暂停/项目/父任务不参与自动恢复；
  *  - 对账写入尝试台账，会话恢复状态可查。
  */
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { openWorkshopDb } from '../server/services/workshop/db/database'
 import { createTaskRepo } from '../server/services/workshop/db/task.repo'
@@ -20,7 +20,9 @@ import { createSessionRecoveryService } from '../server/services/workshop/runtim
 const STUCK_MS = 10 * 60_000
 const SESSION = 'cs-recovery'
 
-function setup(options: { maxAutoAttempts?: number } = {}) {
+function setup(t: TestContext, options: { maxAutoAttempts?: number } = {}) {
+  // TaskRepo stamps updatedAt with new Date(); recovery must read that same clock.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-03T00:00:00.000Z') })
   const db = openWorkshopDb(':memory:')
   const now = new Date().toISOString()
   db.prepare('INSERT INTO channels (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
@@ -28,7 +30,6 @@ function setup(options: { maxAutoAttempts?: number } = {}) {
   const tasks = createTaskRepo(db)
   const messages = createMessageRepo(db)
   const engine = new TaskEngine({ tasks, messages }, {})
-  let clock = Date.now()
   const busy = new Set<string>()
   const systemMessages: string[] = []
   const service = createSessionRecoveryService({
@@ -43,7 +44,6 @@ function setup(options: { maxAutoAttempts?: number } = {}) {
     appendSystemMessage: (_channelId, _sessionId, text) => {
       systemMessages.push(text)
     },
-    now: () => clock,
     stuckMs: STUCK_MS,
     maxAutoAttempts: options.maxAutoAttempts ?? 2,
   })
@@ -55,21 +55,19 @@ function setup(options: { maxAutoAttempts?: number } = {}) {
     service,
     busy,
     systemMessages,
-    advance: (ms: number) => {
-      clock += ms
-    },
+    advance: (ms: number) => t.mock.timers.tick(ms),
   }
 }
 
-function workingSessionTask(engine: InstanceType<typeof TaskEngine>, title = '会话任务') {
+function workingSessionTask(engine: InstanceType<typeof TaskEngine>, title = '会话任务', assigneeId = 'worker-1') {
   const task = engine.create({
     channelId: 'ch-r',
     creatorId: 'user-1',
-    assigneeId: 'worker-1',
+    assigneeId,
     title,
     sessionId: SESSION,
   })
-  engine.transition(task.id, 'WORKING', 'worker-1')
+  engine.transition(task.id, 'WORKING', assigneeId)
   return task
 }
 
@@ -80,15 +78,21 @@ function assignMessages(messages: ReturnType<typeof createMessageRepo>, taskId: 
     .filter(({ row, meta }) => meta['x-aw-task-kind'] === 'assign' && row.state !== 'dead')
 }
 
-test('G006-R1 卡住的 session 任务自动换 lease 重投并记台账', () => {
-  const { engine, messages, service, systemMessages, advance } = setup()
+test('G006-R1 卡住的 session 任务自动换 lease 重投并记台账', (t) => {
+  const { engine, messages, service, systemMessages, advance } = setup(t)
+  // 即使夹具初始化与写入 WORKING 不在同一毫秒，也应从任务更新时间计龄。
+  advance(2)
   const task = workingSessionTask(engine)
-  advance(STUCK_MS + 1)
+  advance(STUCK_MS - 1)
+  assert.equal(service.reconcile('before-threshold').reissued, 0)
+  advance(1)
   const before = engine.get(task.id)!
-  const summary = service.reconcile('test')
+  const summary = service.reconcile('at-threshold')
   assert.equal(summary.reissued, 1)
   const after = engine.get(task.id)!
   assert.ok((after.assignmentGeneration ?? 0) > (before.assignmentGeneration ?? 0), '自动恢复必须换 generation')
+  assert.ok(after.executionLeaseId, '必须签发新 lease')
+  assert.notEqual(after.executionLeaseId, before.executionLeaseId, '不得沿用旧 lease')
   const assigns = assignMessages(messages, task.id)
   assert.equal(assigns.length, 1, '必须重投一条 assign')
   assert.match(String(assigns[0].row.partsJson), /自动恢复/, '重投必须带恢复说明')
@@ -96,8 +100,8 @@ test('G006-R1 卡住的 session 任务自动换 lease 重投并记台账', () =>
   assert.match(systemMessages.join(' '), /自动恢复/)
 })
 
-test('G006-R2 dead assign 直接暂停，不复活 poison task', () => {
-  const { engine, messages, service } = setup()
+test('G006-R2 dead assign 直接暂停，不复活 poison task', (t) => {
+  const { engine, messages, service } = setup(t)
   const task = workingSessionTask(engine)
   messages.create({
     channelId: 'ch-r',
@@ -115,8 +119,8 @@ test('G006-R2 dead assign 直接暂停，不复活 poison task', () => {
   assert.equal(assignMessages(messages, task.id).length, 0, 'dead 任务不得自动重投')
 })
 
-test('G006-R3 自动重试次数用尽后暂停，不无限重投', () => {
-  const { engine, messages, service, advance } = setup({ maxAutoAttempts: 1 })
+test('G006-R3 自动重试次数用尽后暂停，不无限重投', (t) => {
+  const { engine, messages, service, advance } = setup(t, { maxAutoAttempts: 1 })
   const task = workingSessionTask(engine)
   advance(STUCK_MS + 1)
   service.reconcile('test')
@@ -131,9 +135,10 @@ test('G006-R3 自动重试次数用尽后暂停，不无限重投', () => {
   assert.equal(assignMessages(messages, task.id).length, 1, '不得再次自动重投')
 })
 
-test('G006-R4 有 pending assign 或运行时忙时不插手', () => {
-  const { engine, messages, service, busy } = setup()
+test('G006-R4 有 pending assign 或运行时忙时不插手', (t) => {
+  const { engine, messages, service, busy, advance } = setup(t)
   const task = workingSessionTask(engine)
+  advance(STUCK_MS + 1)
   messages.create({
     channelId: 'ch-r',
     taskId: task.id,
@@ -146,14 +151,20 @@ test('G006-R4 有 pending assign 或运行时忙时不插手', () => {
   service.reconcile('test')
   assert.equal(service.attemptsOf(task.id), 0)
 
-  const other = workingSessionTask(engine, '忙任务')
-  busy.add('worker-1')
+  const other = workingSessionTask(engine, '忙任务', 'worker-2')
+  advance(STUCK_MS + 1)
+  busy.add('worker-2')
   service.reconcile('test')
   assert.equal(service.attemptsOf(other.id), 0)
+
+  busy.delete('worker-2')
+  assert.equal(service.reconcile('idle').reissued, 1)
+  assert.equal(service.attemptsOf(other.id), 1)
+  assert.equal(service.attemptsOf(task.id), 0)
 })
 
-test('G006-R5 暂停任务、项目任务、channel 级任务不参与自动恢复', () => {
-  const { engine, service, advance } = setup()
+test('G006-R5 暂停任务、项目任务、channel 级任务不参与自动恢复', (t) => {
+  const { engine, service, advance } = setup(t)
   const paused = workingSessionTask(engine, '暂停任务')
   engine.pauseTaskTree(paused.id, 'user-1')
   const channelTask = engine.create({
@@ -167,8 +178,8 @@ test('G006-R5 暂停任务、项目任务、channel 级任务不参与自动恢�
   assert.ok(engine.get(paused.id)!.pausedAt)
 })
 
-test('G006-R6 会话恢复状态可查（任务 + 尝试台账）', () => {
-  const { engine, service, advance } = setup()
+test('G006-R6 会话恢复状态可查（任务 + 尝试台账）', (t) => {
+  const { engine, service, advance } = setup(t)
   const task = workingSessionTask(engine)
   advance(STUCK_MS + 1)
   service.reconcile('test')
