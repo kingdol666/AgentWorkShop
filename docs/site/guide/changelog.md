@@ -1,3 +1,11 @@
+## v0.26.2 — 桌面分阶段更新：后台安装 + 明确重启按钮（2026-12-04）
+
+- **发布产物**：[GitHub Release v0.26.2](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.2) 提供 `agentworkshop-0.26.2.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.2-win-x64.exe`。npm 发布仍受账号级 `EOTP` 阻塞；以发布页资产为准。
+- **分阶段更新**：下载校验完成后自动在后台把新版本安装到独立暂存目录，正在运行的旧版本完全不受影响；应用中途退出由分离助手续装，重开仍是旧版照常服务。
+- **重启按钮门控**：只有暂存树复检通过（真实 exe + 后端版本一致）才出现「重启并更新」；点击后等进程完全退出、原子目录换名（带回滚）、修正注册表与快捷方式，然后重启进新版——解压未完成绝不重启。
+- **安装体验修复**：安装期间启动应用不再出现「安装未完成」错误，而是提示后台安装进行中并自动恢复启动（boot 等待兜底，PR #355）。
+- **验证**：单测 2797/0、lint/docs 102/0；真实更新链路（下载→暂存→退出续装→重启切换）在发布后以 Computer Use 实机验收。
+
 ## v0.26.1 — 文档站与 README 改版（2026-12-03）
 
 - **发布产物**：[GitHub Release v0.26.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1) 提供 `agentworkshop-0.26.1.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.1-win-x64.exe`。npm 发布未完成（账号级 OTP 阻塞，本机非交互发布超时）；以发布页资产为准。
