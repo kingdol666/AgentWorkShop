@@ -5,9 +5,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAppUrl, startSidecar } from './sidecar.mjs'
 import { recoveryDelayMs, shouldRebuildAfterFailures, shouldRecoverLoad } from './recovery.mjs'
-import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpdateConnection, verifyDownloadedUpdate, UPDATE_REPO } from './update.mjs'
+import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpdateConnection, UPDATE_REPO } from './update.mjs'
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from './update-network.mjs'
-import { INSTALL_CONFIRMATION, launchInstallHelper, readInstallResult, runConfirmedInstall } from './install-update.mjs'
+import { launchApplyHelper, launchStageHelper, readApplyResult, readStageResult } from './install-update.mjs'
+import { detectRunningInstaller } from './install-wait.mjs'
+import { clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
 import {
   CHROME_CHANNELS,
   UPDATE_CENTER_CHANNELS,
@@ -86,7 +88,8 @@ let updateCenter
 let systemUpdateTransport
 let proxySettingError = null
 let updateProbe = { status: 'idle', route: 'unknown' }
-let installNotice = null
+let stageState = null
+let stageTimer
 let updateState = { status: 'idle', version: null, progress: null, received: 0, total: null, speed: null, eta: null, error: null, errorStage: null, notice: null, notes: '', lastCheckedAt: null }
 
 function sendToChrome(channel, payload) {
@@ -345,7 +348,9 @@ function setServiceState(next) {
 function updatePayload() {
   return {
     ...updateState,
-    notice: updateState.notice ?? installNotice,
+    notice: updateState.notice,
+    stage: stageState?.stage ?? null,
+    stagedVersion: stageState?.version ?? null,
     currentVersion: currentVersion(),
     proxyMode: settings.updateProxyMode,
     manualProxy: settings.updateProxy,
@@ -507,6 +512,8 @@ async function checkUpdate({ manual = false } = {}) {
       updateInstaller = null
       setUpdateState({ ...emptyTransfer, version: result.release.version, notes: result.release.notes,
         lastCheckedAt: new Date().toISOString(), notice: cacheNotice, ...restoredTransfer(saved) })
+      // 恢复出的已校验缓存同样自动进入后台暂存；startStaging 对 staging/staged 幂等。
+      if (updateState.status === 'ready') void startStaging()
       if (!manual && newlyAvailable && saved.status !== 'ready') notify('发现新版本', `AgentWorkShop v${result.release.version} 可在桌面更新中心下载。`)
     }
     else {
@@ -570,6 +577,8 @@ async function beginDownload() {
     job.controller.signal.throwIfAborted()
     updateInstaller = result
     setUpdateState({ status: 'ready', received: result.bytes, total: result.bytes, progress: 100, speed: null, eta: null, notice: null })
+    // 下载校验完成即自动转入后台暂存安装；staged 后更新中心才出现「重启并更新」。
+    void startStaging()
   }
   catch (err) {
     if (job.interruption === 'cancel') {
@@ -653,77 +662,165 @@ async function testUpdateConnection() {
   }
 }
 
-async function installUpdate() {
-  if (!app.isPackaged || process.platform !== 'win32' || updateState.status !== 'ready' || !updateInstaller || !updateRelease || restarting) return
-  const job = startUpdateJob('install')
-  if (!job) return
-  sendUpdateState()
-  let stage = 'confirm'
-  let stopped = false
+/**
+ * 分阶段更新（2026-12-04 重设计）：
+ *   ready(下载校验完成) → 自动 startStaging()：分离助手把新版静默装进暂存目录，
+ *   期间应用继续可用、可随时退出（助手续跑），重开后旧版照常服务；
+ *   暂存树复检通过 → status 'staged'，更新中心出现「重启并更新」按钮；
+ *   点击 restartToApply() → 分离助手等本进程退出后原子换名并修正注册表/快捷方式
+ *   → 重启进新版。安装期间绝不触碰主目录，重启动作只在 staged 后可能出现。
+ */
+async function startStaging() {
+  if (!app.isPackaged || process.platform !== 'win32' || !updateInstaller || !updateRelease || stopping || restarting) return
+  const existing = readStageState(profile)
+  const version = updateRelease.version
+  if (existing && ['staging', 'staged'].includes(existing.stage) && existing.version === version) {
+    stageState = existing
+    if (existing.stage === 'staged') setUpdateState({ status: 'staged', stagedVersion: existing.version })
+    else setUpdateState({ status: 'staging', notice: '后台安装进行中，完成后可重启切换。' })
+    return
+  }
+  const stagingDir = stagingDirFor(process.execPath)
+  const mainDir = mainInstallDir(process.execPath)
   try {
-    const consent = {
-      type: 'question',
-      title: '安装更新',
-      message: `安装 AgentWorkShop v${updateRelease.version} 并重启？`,
-      detail: '安装会停止本机服务，可能中断正在执行的作业。请保存工作；也可以稍后再安装。',
-      ...INSTALL_CONFIRMATION,
-    }
-    await runConfirmedInstall({
-      confirm: () => updateCenter && !updateCenter.isDestroyed()
-        ? dialog.showMessageBox(updateCenter, consent)
-        : showMessageBox(consent),
-      verify: async () => {
-        stage = 'verify'
-        if (stopping || restarting) throw new Error('Desktop is not ready for update')
-        installNotice = null
-        setUpdateState({ status: 'installing', error: null, errorStage: null, notice: null })
-        await verifyDownloadedUpdate(updateRelease, updateInstaller, { signal: job.controller.signal })
-      },
-      stop: async () => {
-        stage = 'stop'
-        if (stopping || restarting) throw new Error('Desktop is not ready for update')
-        const instance = sidecar
-        if (instance) {
-          sidecarGeneration++
-          try {
-            await instance.stop({ gracefulOnly: true })
-          }
-          catch (err) {
-            watchSidecarClosed(sidecarGeneration, instance)
-            throw err
-          }
-          sidecar = undefined
-          stopped = true
-        }
-        setServiceState('offline')
-        job.controller.signal.throwIfAborted()
-      },
-      launch: async () => {
-        stage = 'launch'
-        await launchInstallHelper({ profile, installer: updateInstaller.path, executable: process.execPath })
-        quit()
-      },
+    stageState = writeStageState(profile, {
+      stage: 'staging',
+      version,
+      stagingDir,
+      installerPath: updateInstaller.path,
+      startedAt: new Date().toISOString(),
+      exitCode: null,
+      error: null,
     })
+    await launchStageHelper({
+      profile,
+      installerPath: updateInstaller.path,
+      stagingDir,
+      mainDir,
+      registryInstallKey: INSTALL_REGISTRY_KEY,
+      registryUninstallKey: UNINSTALL_REGISTRY_KEY,
+    })
+    setUpdateState({
+      status: 'staging', error: null, errorStage: null, notice: null,
+      ...emptyTransfer, progress: 100, received: updateState.received, total: updateState.total,
+    })
+    notify('正在后台安装更新', `AgentWorkShop v${version} 下载校验完成，正在后台安装。完成后会提示重启切换，期间可正常使用或关闭应用。`)
   }
-  catch {
-    const error = stage === 'verify'
-      ? '无法确认更新包的完整性，请重新下载。'
-      : stage === 'stop'
-        ? '本机服务未确认停止，更新包已保留，请稍后重试。'
-        : '未能启动更新安装，请稍后重试。'
-    if (stage === 'verify' && !stopping) {
-      updateInstaller = null
-      await discardUpdate(updateRelease, { dir: updatesDir }).catch(() => {})
-      setUpdateState({ ...emptyTransfer, status: 'error', errorStage: 'download', error })
+  catch (err) {
+    stageState = writeStageState(profile, { stage: 'staging-failed', error: err.message })
+    setUpdateState({ status: 'error', errorStage: 'staging', error: '无法启动后台安装，当前版本未受影响，可稍后重试。' })
+  }
+}
+
+function promoteStageExit(exitCode) {
+  const stage = readStageState(profile)
+  if (!stage || stage.stage !== 'staging') return
+  const verdict = exitCode === 0
+    ? verifyStagedInstall(stage.stagingDir, stage.version)
+    : { ok: false, reason: `安装器退出码 ${exitCode}` }
+  if (verdict.ok) {
+    stageState = writeStageState(profile, { stage: 'staged', exitCode, verifiedAt: new Date().toISOString() })
+    setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null, notice: null })
+    notify('更新已就绪', `AgentWorkShop v${stage.version} 已在后台安装完成，可在更新中心重启切换。`)
+  }
+  else {
+    stageState = writeStageState(profile, { stage: 'staging-failed', exitCode, error: verdict.reason })
+    setUpdateState({ status: 'error', errorStage: 'staging', error: `后台安装未完成：${verdict.reason}。当前版本未受影响，可重试。` })
+  }
+}
+
+async function pollStage() {
+  if (!app.isPackaged || process.platform !== 'win32' || stopping) return
+  const stage = readStageState(profile)
+  stageState = stage
+  if (!stage) return
+  if (stage.stage === 'staging') {
+    const exit = readStageExitCode(profile)
+    if (exit !== null) promoteStageExit(exit)
+    return
+  }
+  if (stage.stage === 'staged' && updateState.status !== 'staged') {
+    const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
+    if (verdict.ok) setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null })
+    return
+  }
+  if (stage.stage === 'applied' && !['idle', 'current'].includes(updateState.status)) {
+    clearStageState(profile)
+    stageState = null
+    setUpdateState({ ...emptyTransfer, status: 'idle', notice: `已更新到 v${currentVersion()}。` })
+  }
+}
+
+function startStageWatcher() {
+  if (stageTimer || !app.isPackaged || process.platform !== 'win32') return
+  stageTimer = setInterval(() => void pollStage(), 5_000)
+  stageTimer.unref()
+}
+
+/** 启动恢复：暂存完成但未晋升→复检；助手死亡→续跑；staged→直接出重启按钮；applied→清状态。 */
+async function resumeStageAtBoot() {
+  if (!app.isPackaged || process.platform !== 'win32') return
+  const stage = readStageState(profile)
+  stageState = stage
+  if (!stage) {
+    if (await readApplyResult(profile) === 'applied') {
+      setUpdateState({ ...emptyTransfer, notice: `已更新到 v${currentVersion()}。` })
     }
-    else if (!stopping) {
-      setUpdateState({ status: 'ready', errorStage: 'install', error })
+    return
+  }
+  if (stage.stage === 'staging') {
+    const exit = readStageExitCode(profile)
+    if (exit !== null) {
+      promoteStageExit(exit)
+      return
     }
+    const installerRunning = await detectRunningInstaller()
+    if (installerRunning) {
+      setUpdateState({ status: 'staging', notice: '后台安装进行中，完成后可重启切换。' })
+      return
+    }
+    const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
+    if (verdict.ok) {
+      stageState = writeStageState(profile, { stage: 'staged', verifiedAt: new Date().toISOString() })
+      setUpdateState({ status: 'staged', stagedVersion: stage.version })
+      return
+    }
+    // 助手与安装器都不在了且树不完整：重新拉起续跑（下载缓存仍在，不重新下载）。
+    updateInstaller = updateInstaller ?? { path: stage.installerPath }
+    await startStaging()
+    return
   }
-  finally {
-    finishUpdateJob(job)
-    if (stopped && !stopping) void restartBackend({ confirm: false })
+  if (stage.stage === 'staged') {
+    const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
+    if (verdict.ok) setUpdateState({ status: 'staged', stagedVersion: stage.version })
+    else stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })
   }
+}
+
+function restartToApply() {
+  if (!app.isPackaged || process.platform !== 'win32' || restarting || stopping) return
+  const stage = readStageState(profile)
+  if (!stage || stage.stage !== 'staged') return
+  const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
+  if (!verdict.ok) {
+    stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })
+    setUpdateState({ status: 'error', errorStage: 'staging', error: `暂存更新校验失败：${verdict.reason}。当前版本未受影响。` })
+    return
+  }
+  writeStageState(profile, { stage: 'apply-requested', requestedAt: new Date().toISOString() })
+  launchApplyHelper({
+    profile,
+    stagingDir: stage.stagingDir,
+    mainDir: mainInstallDir(process.execPath),
+    prevDir: prevDirFor(process.execPath),
+    version: stage.version,
+    parentPid: process.pid,
+    registryInstallKey: INSTALL_REGISTRY_KEY,
+    registryUninstallKey: UNINSTALL_REGISTRY_KEY,
+  }).then(() => quit()).catch(() => {
+    stageState = writeStageState(profile, { stage: 'staged' })
+    setUpdateState({ status: 'staged', error: '无法启动切换助手，请重试。', errorStage: 'apply' })
+  })
 }
 
 function scheduleUpdates() {
@@ -1040,8 +1137,8 @@ function handleUpdateCenterAction(action, value) {
     case 'cancel':
       void interruptDownload('cancel')
       break
-    case 'install':
-      void installUpdate()
+    case 'restart-apply':
+      void restartToApply()
       break
     case 'test-connection':
       void testUpdateConnection()
@@ -1327,12 +1424,13 @@ async function revealMain() {
     writeStatus()
     refreshTray()
   }
-  void readInstallResult(profile).then((result) => {
-    if (result && result !== 'installed' && !stopping) {
-      installNotice = '上次更新未报告成功。请检查当前版本，必要时重新下载或安装。'
-      sendUpdateState()
+  void readStageResult(profile).then((result) => {
+    if (result && result !== 'staged-exit' && !stopping) {
+      setUpdateState({ notice: '上次后台安装未报告成功。当前版本未受影响，可在更新中心重试。' })
     }
   })
+  void resumeStageAtBoot()
+  startStageWatcher()
   scheduleUpdates()
   scheduleTestAutoquit()
   scheduleTestTrayMenu()
@@ -1537,7 +1635,7 @@ async function retryStartup() {
 }
 
 async function restartBackend({ confirm = true } = {}) {
-  if (restarting || stopping || updateJob?.kind === 'install') return
+  if (restarting || stopping) return
   if (confirm) {
     const choice = await showMessageBox({
       type: 'question',
@@ -1550,7 +1648,7 @@ async function restartBackend({ confirm = true } = {}) {
     })
     if (choice.response !== 0) return
   }
-  if (restarting || stopping || updateJob?.kind === 'install') return
+  if (restarting || stopping) return
   restarting = true
   const previous = sidecar
   sidecarGeneration += 1

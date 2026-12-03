@@ -216,9 +216,10 @@
     .status-card[data-status='checking'] .lamp,
     .status-card[data-status='downloading'] .lamp,
     .status-card[data-status='verifying'] .lamp,
-    .status-card[data-status='installing'] .lamp { color: var(--warning); }
+    .status-card[data-status='staging'] .lamp { color: var(--warning); }
     .status-card[data-status='available'] .lamp,
-    .status-card[data-status='ready'] .lamp { color: var(--accent); }
+    .status-card[data-status='ready'] .lamp,
+    .status-card[data-status='staged'] .lamp { color: var(--accent); }
 
     .progress-wrap { margin-top: 25px; }
     .progress-meta { margin-bottom: 7px; color: var(--dim); font: 10px/1.4 var(--mono); }
@@ -356,7 +357,7 @@
             <button class="primary" id="download-button" type="button" data-action="download" hidden>下载更新</button>
             <button id="pause-button" type="button" data-action="pause" hidden>暂停下载</button>
             <button id="cancel-button" type="button" data-action="cancel" hidden>取消</button>
-            <button class="primary" id="install-button" type="button" data-action="install" hidden>安装并重启</button>
+            <button class="primary" id="install-button" type="button" data-action="restart-apply" hidden>重启并更新</button>
             <button id="retry-button" type="button" data-action="check" hidden>重试</button>
           </div>
           <p class="notice" id="notice" hidden role="status" aria-live="polite"></p>
@@ -475,6 +476,8 @@
         paused: '已暂停',
         verifying: '校验中',
         ready: '已就绪',
+        staging: '后台安装中',
+        staged: '已就绪待重启',
         installing: '安装中',
         error: '错误',
       }
@@ -483,10 +486,12 @@
         checking: ['正在检查更新', '正在连接更新服务，请稍候。'],
         current: ['已是最新版本', '当前桌面版本已经是最新版本。'],
         available: ['发现新版本', '新版本已准备好下载。'],
-        downloading: ['正在下载更新', '更新包正在下载，请保持应用运行。'],
+        downloading: ['正在下载更新', '更新包正在下载，完成后会自动在后台安装。'],
         paused: ['下载已暂停', '可以继续下载，或取消本次更新。'],
         verifying: ['正在校验更新', '正在验证下载包的完整性。'],
-        ready: ['更新已准备就绪', '更新包已验证，可以安装并重启 AgentWorkShop。'],
+        ready: ['更新已准备就绪', '下载校验完成，即将转入后台安装。'],
+        staging: ['正在后台安装更新', '新版本正在后台解压安装，期间可以正常使用或关闭应用；完成后会提示重启切换，重启前仍是当前版本。'],
+        staged: ['更新安装完成', '新版本已在本机就绪并校验通过。点击「重启并更新」完成切换；切换前继续使用当前版本。'],
         installing: ['正在安装更新', '应用即将退出并由安装程序完成更新。'],
         error: ['更新失败', '更新操作未完成，可以检查连接后重试。'],
       }
@@ -549,7 +554,7 @@
 
       function setProgress(next) {
         const status = next.status
-        const visible = ['downloading', 'paused', 'verifying', 'ready', 'installing'].includes(status)
+        const visible = ['downloading', 'paused', 'verifying', 'ready', 'staging', 'staged', 'installing'].includes(status)
         setVisible(progressWrap, visible)
         const progress = clampProgress(next.progress)
         progressBar.style.width = `${progress ?? 0}%`
@@ -601,21 +606,22 @@
       function setActions(next) {
         const status = next.status
         const busy = next.busy === true || ['checking', 'downloading', 'verifying', 'installing'].includes(status)
-        const canCheck = !busy && ['idle', 'current', 'error'].includes(status)
-        const retryDownload = status === 'error' && next.errorStage === 'download' && Boolean(next.version)
+        const canCheck = !busy && !['staged'].includes(status)
+        const retryDownload = status === 'error' && ['download', 'staging'].includes(next.errorStage) && Boolean(next.version)
         const canDownload = !busy && ['available', 'paused'].includes(status)
         const canPause = status === 'downloading'
         const canCancel = ['downloading', 'verifying'].includes(status) || (!busy && (status === 'paused' || retryDownload))
-        const canInstall = !busy && status === 'ready' && next.canInstall === true
+        // 重启按钮只出现在 staged（后台安装完成且校验通过）之后——解压未完绝不出现。
+        const canRestart = !busy && status === 'staged' && next.canInstall === true
         setButton(checkButton, canCheck && !retryDownload, canCheck)
         setButton(downloadButton, canDownload, canDownload, status === 'paused' ? '继续下载' : '下载更新')
         setButton(pauseButton, canPause, canPause, '暂停下载')
         setButton(cancelButton, canCancel, canCancel)
-        setButton(installButton, status === 'ready', canInstall)
+        setButton(installButton, status === 'staged', canRestart)
         retryButton.dataset.action = retryDownload ? 'download' : 'check'
         setButton(retryButton, status === 'error', canCheck, retryDownload ? '重试下载' : '重试检查')
         settingsControls.forEach(control => { control.disabled = busy })
-        if (status === 'ready' && next.canInstall !== true) installButton.title = '当前环境不支持自动安装'
+        if (status === 'staged' && next.canInstall !== true) installButton.title = '当前环境不支持自动切换'
         else installButton.removeAttribute('title')
       }
 
@@ -649,7 +655,10 @@
         if (state.theme === 'light' || state.theme === 'dark') root.dataset.theme = state.theme
         statusCard.dataset.status = status
         statusBadge.textContent = labels[status]
-        statusKicker.textContent = status === 'error' ? 'UPDATE ERROR' : status === 'installing' ? 'INSTALLING' : 'DESKTOP UPDATE'
+        statusKicker.textContent = status === 'error' ? 'UPDATE ERROR'
+          : status === 'staging' ? 'STAGING IN BACKGROUND'
+          : status === 'staged' ? 'READY TO RESTART'
+          : status === 'installing' ? 'INSTALLING' : 'DESKTOP UPDATE'
         pageTitle.textContent = message[0]
         const checkedAt = formatTime(state.lastCheckedAt)
         statusDetail.textContent = state.error
@@ -669,8 +678,10 @@
         notes.classList.toggle('empty', !state.notes)
         setActions({ ...state, status })
         setProbe(state.probe)
-        const stageLabels = { check: '检查更新', download: '下载更新', verify: '校验更新包', install: '安装更新', probe: '连接测试' }
+        const stageLabels = { check: '检查更新', download: '下载更新', verify: '校验更新包', staging: '后台安装', staging_retry: '后台安装', apply: '切换重启', probe: '连接测试' }
         if (status === 'error' && state.errorStage) footerStatus.textContent = `失败阶段：${stageLabels[text(state.errorStage)] || text(state.errorStage)}`
+        else if (status === 'staging') footerStatus.textContent = '后台安装进行中；期间可正常使用或关闭应用，安装不会中断。'
+        else if (status === 'staged') footerStatus.textContent = '新版本已就绪，重启后生效；重启前继续使用当前版本。'
         else if (status === 'installing') footerStatus.textContent = '安装程序正在接管更新流程。'
         else footerStatus.textContent = '仅支持 AgentWorkShop Windows 桌面安装版。'
         setManualProxy(state)
