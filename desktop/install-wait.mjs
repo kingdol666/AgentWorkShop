@@ -1,0 +1,52 @@
+/**
+ * 安装等待辅助（2026-12-04 安装中启动的自动恢复）。
+ *
+ * NSIS 静默安装需 5–15 分钟（442MB 解压），期间 boot 预检必然缺文件。
+ * 旧行为直接弹「安装未完成」并退出，用户只能反复手动重启。此模块让 boot
+ * 在确认"安装器仍在运行"后转入等待：安装器退出→复检文件→继续启动 main，
+ * 只有真损坏（无安装器且缺文件/等待超时）才维持 fail-closed 错误弹窗。
+ * 不改变更新 consent 契约：这里等待的安装一定已经过用户明确同意。
+ */
+import { execFile } from 'node:child_process'
+
+/** electron-builder NSIS 安装包固定前缀（desktop/build.mjs artifactName）。 */
+export const INSTALLER_PROCESS_PREFIX = 'AgentWorkShop-Setup'
+export const INSTALL_WAIT_POLL_MS = 3_000
+export const INSTALL_WAIT_TIMEOUT_MS = 45 * 60_000
+
+/** 依赖系统 PowerShell 探测；仅安装在 boot 失败路径上调用，开销可接受。 */
+export function installerProbeArgs(prefix = INSTALLER_PROCESS_PREFIX) {
+  const safe = String(prefix).replace(/['`]/, '')
+  return [
+    'powershell.exe',
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `Get-Process -Name '${safe}*' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Id`,
+  ]
+}
+
+/** 轮询直到安装器进程消失；仅在超过整体上限后超时，避免无限等待。 */
+export async function waitForInstallerExit({
+  hasInstaller,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  pollMs = INSTALL_WAIT_POLL_MS,
+  timeoutMs = INSTALL_WAIT_TIMEOUT_MS,
+}) {
+  const deadline = Date.now() + timeoutMs
+  while (await hasInstaller()) {
+    if (Date.now() >= deadline) return 'timeout'
+    await sleep(pollMs)
+  }
+  return 'exited'
+}
+
+/** 探测失败按"未见安装器"处理，回到 fail-closed 的旧错误路径。 */
+export function detectRunningInstaller({ execFileImpl = execFile } = {}) {
+  const [file, ...args] = installerProbeArgs()
+  return new Promise((resolve) => {
+    execFileImpl(file, args, { windowsHide: true, timeout: 15_000 }, (err, stdout) => {
+      resolve(!err && /\d+/.test(String(stdout ?? '').trim()))
+    })
+  })
+}
