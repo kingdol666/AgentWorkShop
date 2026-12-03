@@ -1,0 +1,2 @@
+# Preserve the exact bytes of the journal supplements on every checkout.
+Data_S* -text
