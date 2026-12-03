@@ -340,6 +340,8 @@ for (const [file, re] of [
 // (实际发生过:plugins/guide.md 曾导致 `vitepress build` 报 Element is missing end tag)。
 // 行内代码/围栏代码里的尖括号会被 markdown-it 转义,是安全的 —— 先剥掉再扫。
 const SAFE_TAGS = new Set(['div', 'img', 'br', 'b', 'i', 'strong', 'em', 'a', 'span', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'sub', 'sup', 'p', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'kbd', 'details', 'summary', 'picture', 'source', 'video', 'audio', 'track', 'hr', 'small', 'figure', 'figcaption', 'section', 'input', 'blockquote', 'del', 'ins', 'mark'])
+const HOME_MARKUP = new Set(['<script setup>', '<DocsHome>', '<template #release-label>', '<template #evidence-boundary>'])
+const HOME_PAGES = new Set(['docs/site/index.md', 'docs/site/en/index.md'])
 const stripCode = md => md
   .replace(/^```[\s\S]*?^```/gm, '')
   .replace(/<!--[\s\S]*?-->/g, '')
@@ -369,6 +371,8 @@ walkTemplate('docs/site/en/index.md')
         const tag = m[1]
         // 连字符标签(Vue 自定义元素)与已知 HTML 标签是安全的
         if (SAFE_TAGS.has(tag) || tag.includes('-')) continue
+        // 只允许首页显式使用的 Vue 壳和插槽，不放开正文里的通用自定义标签。
+        if (HOME_PAGES.has(file) && HOME_MARKUP.has(m[0])) continue
         offenders.push(`${file}:${i + 1}  <${tag}>  ← ${line.trim().slice(0, 70)}`)
       }
     })

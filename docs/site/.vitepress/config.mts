@@ -2,26 +2,24 @@ import { defineConfig } from 'vitepress'
 
 // 中文根站点 + /en/ 英文镜像(右上角语言切换);主题/搜索/页脚按 locale 各自声明
 const zhNav = [
-  { text: '指南', link: '/guide/getting-started' },
-  { text: 'Project', link: '/guide/projects' },
-  { text: 'RSI', link: '/guide/rsi' },
+  { text: '开始', link: '/guide/getting-started', activeMatch: '/guide/(getting-started|first-session|configuration)' },
+  { text: '工作台', link: '/guide/harness-ui', activeMatch: '/guide/(harness-ui|channels-sessions|projects|memory-|multi-harness|agent-prefabs|rsi|governed-learning)' },
+  { text: '产线', link: '/guide/line-integration', activeMatch: '/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-)' },
+  { text: '开发', items: [
+    { text: 'CLI', link: '/cli/' }, { text: 'SDK', link: '/sdk/' }, { text: '插件', link: '/plugins/' },
+    { text: '配置参考', link: '/guide/configuration' },
+  ] },
   { text: '演示', link: '/demo' },
-  { text: 'SDK', link: '/sdk/' },
-  { text: '插件', link: '/plugins/' },
-  { text: 'CLI', link: '/cli/' },
-  { text: '许可协议', link: '/guide/license' },
-  { text: 'GitHub', link: 'https://github.com/kingdol666/AgentWorkShop' },
 ]
 const enNav = [
-  { text: 'Guide', link: '/en/guide/getting-started' },
-  { text: 'Project', link: '/en/guide/projects' },
-  { text: 'RSI', link: '/en/guide/rsi' },
+  { text: 'Start', link: '/en/guide/getting-started', activeMatch: '/en/guide/(getting-started|first-session|configuration)' },
+  { text: 'Workbench', link: '/en/guide/harness-ui', activeMatch: '/en/guide/(harness-ui|channels-sessions|projects|memory-|multi-harness|agent-prefabs|rsi|governed-learning)' },
+  { text: 'Industrial', link: '/en/guide/line-integration', activeMatch: '/en/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-)' },
+  { text: 'Developers', items: [
+    { text: 'CLI', link: '/en/cli/' }, { text: 'SDK', link: '/en/sdk/' }, { text: 'Plugins', link: '/en/plugins/' },
+    { text: 'Configuration', link: '/en/guide/configuration' },
+  ] },
   { text: 'Demo', link: '/en/demo' },
-  { text: 'SDK', link: '/en/sdk/' },
-  { text: 'Plugins', link: '/en/plugins/' },
-  { text: 'CLI', link: '/en/cli/' },
-  { text: 'License', link: '/en/guide/license' },
-  { text: 'GitHub', link: 'https://github.com/kingdol666/AgentWorkShop' },
 ]
 const zhGuide = [
   { text: '快速开始', link: '/guide/getting-started' },
@@ -77,6 +75,27 @@ const enGuide = [
   { text: 'Version history', link: '/en/guide/changelog' },
   { text: 'License', link: '/en/guide/license' },
 ]
+const guideSections = [
+  { zh: '快速开始', en: 'Get started', pages: ['getting-started', 'first-session', 'configuration'] },
+  { zh: 'Agent 工作台', en: 'Agent Workbench', pages: ['harness-ui', 'channels-sessions', 'multi-harness', 'projects', 'agent-prefabs', 'memory-lifecycle', 'memory-graph', 'rsi', 'governed-learning', 'idd-rag-plugins'] },
+  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'line-permissions', 'hitl', 'recipe-versions'] },
+  { zh: '数据与建模', en: 'Data and modeling', pages: ['eda', 'analysis-reports', 'aml', 'ontology'] },
+  { zh: '版本与许可', en: 'Releases and license', pages: ['changelog', 'license'] },
+]
+
+function groupGuide(language: 'zh' | 'en', entries: typeof zhGuide) {
+  return guideSections.map(section => ({
+    text: section[language],
+    collapsed: false,
+    items: section.pages.map(page => {
+      const link = `${language === 'en' ? '/en/' : '/'}guide/${page}`
+      const entry = entries.find(item => item.link === link)
+      if (!entry) throw new Error(`Missing guide sidebar entry: ${link}`)
+      return entry
+    }),
+  }))
+}
+
 const zhSdk = [
   { text: '总览与获取', link: '/sdk/' },
   { text: '平台 REST 客户端', link: '/sdk/api-client' },
@@ -108,19 +127,12 @@ const enPlugins = [
 
 export default defineConfig({
   title: 'AgentWorkShop',
-  description: 'Agent 团队 × 产线 × 数字孪生 —— 配置驱动 · SDK 集成 · 插件增强',
+  description: '开源多智能体工作台：从会话和任务到受治理的产线作业',
   // GitHub Pages 项目页路径(https://kingdol666.github.io/AgentWorkShop/)
   base: '/AgentWorkShop/',
-  // 显式声明站点图标:否则浏览器会额外请求根路径 /favicon.ico(项目页下 404)
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/AgentWorkShop/favicon.svg' }]],
-  // 单一控制室色板,不提供明暗切换(theme/custom.css 以 --hud-* 令牌承载)
-  appearance: false,
-  // ⚠️ 必须显式声明 markdown 语法高亮主题:VitePress 默认按明暗切换注入两套 Shiki 主题,
-  // 而本站 appearance:false 只保留暗色 —— 不声明时它注入的是 **浅色** 调色板,
-  // 结果在 #0a111d 的代码底上出现 1.49:1 的字符串色(#032f62),正文级不可读。
-  // 选 github-dark-default 而非 github-dark:后者的注释色 #6A737D 只有 3.93:1,
-  // 前者为 #8B949E(实测 ≥6:1),整块代码无低于 AA 的 token。
-  markdown: { theme: 'github-dark-default' },
+  appearance: true,
+  markdown: { theme: { light: 'github-light-default', dark: 'github-dark-default' } },
   lastUpdated: true,
   // 死链在构建期直接失败:双 base 前缀、错锚点不允许静默上线(2026-10-18 起)
   ignoreDeadLinks: false,
@@ -131,7 +143,7 @@ export default defineConfig({
       themeConfig: {
         nav: zhNav,
         sidebar: {
-          '/guide/': [{ text: '上手指南', items: zhGuide }],
+          '/guide/': groupGuide('zh', zhGuide),
           '/sdk/': [{ text: 'SDK(客户端与扩展基座)', items: zhSdk }],
           '/plugins/': [{ text: '插件开发', items: zhPlugins }],
           '/cli/': [{ text: 'CLI', items: [{ text: 'aw 指令手册', link: '/cli/' }] }],
@@ -155,7 +167,7 @@ export default defineConfig({
       themeConfig: {
         nav: enNav,
         sidebar: {
-          '/en/guide/': [{ text: 'Guide', items: enGuide }],
+          '/en/guide/': groupGuide('en', enGuide),
           '/en/sdk/': [{ text: 'SDK (client & extension base)', items: enSdk }],
           '/en/plugins/': [{ text: 'Plugin development', items: enPlugins }],
           '/en/cli/': [{ text: 'CLI', items: [{ text: 'aw command manual', link: '/en/cli/' }] }],
@@ -175,6 +187,7 @@ export default defineConfig({
   themeConfig: {
     siteTitle: 'AgentWorkShop',
     logo: '/favicon.svg',
+    search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/kingdol666/AgentWorkShop' }],
   },
 })

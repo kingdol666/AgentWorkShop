@@ -1,42 +1,33 @@
 # Harness console & Project detail
 
-> Since November 2026 the Channel console, Project detail and entry pages follow a **ChatGPT-style harness**
-> layout. The point is not a reskin: reading, identity and controls are separated — **content owns the main
-> column, identity lives in metadata, controls recede to hover and edges**.
-
-## Three principles
-
-1. **Reading first**: the thread is `min(800px, 100% - 64px)` wide, line-height 1.74, message gap 18px.
-   Agent replies are full-width reading blocks, not bubbles.
-2. **Identity visible**: every agent message shows its **harness chip** (omp / dsh / codex / mock …) next to the
-   name, sourced from the same agent row as AgentBlock. The role badge is neutral grey.
-3. **Controls recede**: the composer went from "three layers of chrome + a large accent" to "one weak status
-   readout + a 26px input card". The send button is black/white; orange is reserved for live / pending approval.
+> In v0.26.0 the Channel Workbench is **session-first**: open a session to talk to agents, track tasks, or review requests that need human input (HITL). A Channel is still the team; there is no separate group-chat view.
 
 ## Channel console
 
-| Region | Content | Design notes |
-|---|---|---|
-| Icon rail | Overview, chat, task board, sessions, timeline | 56px rail; active view marked by a 2px warm-orange tick |
-| Channel sidebar | Channel sessions, member counts, template mount | Counts move into the group label; zero busy/task counts are omitted; ops reveal on hover |
-| Thread | Messages + composer | 800px reading column, full-width agent blocks, user bubbles on the right |
+1. **Open a conversation.** From the workspace, select a Channel, then pick a session in the sidebar or choose **New conversation**. Sending the first message or task creates and selects the new session. A session link (`?session=…`) opens that conversation if you have access, even if it is not on the first page of the list.
+2. **Choose message or task.** In message mode, no `@` sends to the session’s Leader; `@Agent` sends an immediate message to that session’s agent instance. Neither submits a task. A message mentioning only a recognized human member stays on the session timeline and does not start an agent turn. To submit a tracked task, switch to task mode or start the message with `/task`. The first line is the title, the rest is the description. Mention one agent to assign it, or omit the mention to use the Leader. Multiple agent mentions are rejected as ambiguous.
+3. **Follow the selected session.** The timeline, lanes, task board, Town, live bar and drawers follow the session you selected. Each split pane has its own selection. The server checks access to session data for REST and WebSocket snapshots, replays and live events.
+4. **Bring others into the same session.** Channel-visible sessions are discoverable by Channel members; they join before posting. For a private conversation, use **Invite** in the session header. A non-member who accepts is added to the existing Channel, which is mounted in their workspace. No duplicate Channel or session is created.
 
-**Message metadata**:
+In the session composer, **Enter** sends a message and **Shift+Enter** adds a line. In task mode, use **Ctrl/⌘+Enter** or the submit button.
 
-- Agent: avatar + name + **harness chip** + role + time; user: right bubble + time, no avatar column.
-- Empty-state title uses `clamp(26px, 4vw, 34px)`.
-- The status line is a 10.5px weak readout (e.g. "群聊 · only group chat · 0 agent executions"), not a colored chip.
+### Interrupt a reply, pause a task or handle an approval
 
-**Composer**:
+- **Stop / Continue** applies to an agent turn. Stopping saves the partial reply in the timeline; continuing picks up from the original request rather than creating a task.
+- **Pause / Resume** on the task line applies to a tracked task. Pausing releases the root task’s execution slot and cancels pending approvals for the paused work. Resuming invalidates old assignments and puts a root task at the back of the queue. A hard deadline pauses the task for human review instead of marking it failed; an authorized operator can mark it complete or terminate it with a note.
+- **Handle a request** from its timeline card to open the unified HITL dialog. Closing the dialog without answering leaves the request pending. For a recipe package request, select a package before approving; approval alone does not prove a device write or readback.
 
-- 26px radius, padding `10px 12px 7px 16px`, min-height 40px;
-- mode segment (group / task / message) uses a neutral fill for the selected state;
-- 34px send button in black/white;
-- `Enter` sends, `Shift + Enter` inserts a newline — unchanged.
+### Recovery and diagnostics
 
-**Views**: chat / task board / sessions / timeline all preserved; switching keeps the channel and draft.
+The default 30-second reconciliation loop retries eligible stalled session tasks at most twice. Dead-lettered or exhausted tasks are paused for review rather than replayed. `GET /api/workshop/channels/:id/sessions/:sid/recovery` requires session read access and reports the last reconciliation summary and attempts for open tasks; the read does not trigger recovery or return a full event or approval history. The sibling `root-queue` endpoint reports the session’s root queue and whether another root blocks it.
 
-![Channel console — 800px reading column, full-width agent blocks, right-aligned user bubbles, harness chips](/harness-ui/01-channel.png)
+`GET /api/health` is public and reports liveness plus basic Workshop readiness and DAQ indicators; HTTP 200 does not mean all components are healthy. `GET /api/metrics` requires a valid user session or user Bearer token and returns selected process and operational aggregates as plain text, not end-to-end traces or per-session metrics.
+
+The [v0.26.0 release notes](./changelog.md) distinguish live desktop/Web checks on a simulated line from physical hardware-in-the-loop (HIL) and live harness approval, neither of which was verified in that round.
+
+The screenshot below and the Project/entry-page notes that follow document the November 2026 redesign, not a current Workbench walkthrough.
+
+![Historical Channel console — reading column, full-width agent blocks, right-aligned user bubbles and harness chips](/harness-ui/01-channel.png)
 
 ## Project detail
 

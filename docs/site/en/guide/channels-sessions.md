@@ -12,8 +12,17 @@
 | **Session** | Isolated execution environment | Clones the base members into an independent agent group; serial within a session, parallel across sessions |
 | **Agent** | Clonable object | Unique `agentId`; create / activate / disable / delete; memory is scoped by agentId |
 
-A Session does not replace a Channel: the channel remains the source of team identity and authority; a session is
-only an execution surface.
+A Session does not replace a Channel. The Channel remains the source of team identity and authority, with one `ChannelRuntime` per Channel. The session scopes execution context and the Workbench views. The server checks session access for REST reads and WebSocket snapshots, replays, and live frames.
+
+## Message mode and task mode
+
+| Action | Result |
+|---|---|
+| Send an ordinary message without `@` | Routes to the session's Leader clone without creating a task. |
+| Use `@member` in message mode | Sends the message to that member's immediate inbox without creating a task. |
+| Use task mode or `/task` | Creates a tracked task. A single explicit `@` selects the assignee; ambiguous multiple assignees are rejected. |
+
+Stopping a turn preserves its partial output so you can continue. Pausing does not add a task lifecycle state. Resuming rotates the execution lease to invalidate stale deliveries and puts root tasks at the back of the queue. The reconciler runs every 30 seconds by default: it retries eligible stalled session tasks within a limit and does not replay dead-letter deliveries. The session recovery endpoint reports task and reconciliation status; it is not a complete history or approval snapshot.
 
 ## Integrated Sessions and product scope
 
@@ -94,7 +103,7 @@ POST   /api/workshop/channels/:id/sessions/:sid/close     close (idempotent)
 
 - Every agent gets a unique `agentId` at creation; IDs never collide across channels;
 - channel A's member list does not contain channel B's members; A deleting B's member returns a non-2xx;
-- a group message without `@` triggers **zero agent executions** (no fallback to the default lead);
+- Accepting an invitation joins the existing Channel and mounts it in the invitee's workspace; it does not clone the Channel or session;
 - disabling a member makes invoke fail; deleting a member removes it from the list;
 - closing channel A leaves channel B members `enabled=1`.
 

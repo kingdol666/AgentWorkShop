@@ -6,16 +6,21 @@
 node -v   # ≥ 23.4.0 (built-in node:sqlite required)
 ```
 
-> Real agent work needs an execution engine. **14 engines** ship with the platform, in three
-> transport classes: in-process (`mock` / `claude`), persistent session
-> (`omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode`) and headless CLI (`gemini` /
-> `copilot` / `cursor` / `crush` / `goose` / `pi`). `mock` works out of the box; the rest
-> need their CLI on PATH (or, for `claude`, the SDK dependency) — see
-> [multi-harness agent teams](/en/guide/multi-harness) for selection and credentials.
-> Optional DAQ infrastructure (MQTT broker + TimescaleDB) is started automatically via
-> `docker compose up -d` when reachable.
+> Use `mock` to get familiar with the Workbench. For real agent work, choose an execution engine and configure a model. AgentWorkShop supports in-process engines (including `aw-pi`), persistent sessions, and headless CLIs. See [multi-harness agent teams](/en/guide/multi-harness) for setup and credential requirements.
+> When Docker is available, the platform can start the optional MQTT broker and TimescaleDB.
 
-## Option A — install from npm (recommended)
+## Choose an installation path
+
+**To run v0.26.0:** Download `agentworkshop-0.26.0.tgz` and `SHA256SUMS.txt` from the [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.0). Verify the tarball's SHA-256 before installing it:
+
+```bash
+npm install -g ./agentworkshop-0.26.0.tgz
+aw start
+```
+
+v0.26.0 is not on npm, and its GitHub Release does not include a Windows installer. Neither npm nor `aw update` will install this version from the registry.
+
+## Option A — install a version published to npm
 
 ```bash
 npm install -g agentworkshop     # → `aw` / `agentworkshop` on PATH

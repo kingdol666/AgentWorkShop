@@ -11,8 +11,8 @@ description: The AgentWorkShop 0.20.1 90-second system film and the 3-minute cor
   <source :src="'/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4'" type="video/mp4">
 </video>
 
-**Standalone links**: [direct MP4](/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4) ·
-[poster](/AgentWorkShop/demo/agentworkshop-0.20.1-promo-poster.jpg) ·
+**Standalone links**: [direct MP4](/demo/agentworkshop-0.20.1-promo.mp4) ·
+[poster](/demo/agentworkshop-0.20.1-promo-poster.jpg) ·
 [README entry](https://github.com/kingdol666/AgentWorkShop#watch-the-90-second-film)
 
 **Specs**: 87.70 s · 1920×1080 @30fps · H.264 High@4.1 + AAC 48k · ~15.7 MB (faststart) ·
@@ -54,9 +54,9 @@ SHA-256 is not a publisher signature.
 
 [Standalone player](https://kingdol666.github.io/AgentWorkShop/demo/player.html) ·
 [Direct MP4 download](https://kingdol666.github.io/AgentWorkShop/demo/agentworkshop-core-demo.mp4) ·
-[English captions (VTT)](/AgentWorkShop/demo/agentworkshop-core-demo.en.vtt) ·
-[Chinese captions (VTT)](/AgentWorkShop/demo/agentworkshop-core-demo.zh-Hans.vtt) ·
-[Narration audio (MP3)](/AgentWorkShop/demo/agentworkshop-core-demo-voiceover.mp3)
+[English captions (VTT)](/demo/agentworkshop-core-demo.en.vtt) ·
+[Chinese captions (VTT)](/demo/agentworkshop-core-demo.zh-Hans.vtt) ·
+[Narration audio (MP3)](/demo/agentworkshop-core-demo-voiceover.mp3)
 
 **Specs**: 3 min 00 s · 1920×1080 @30fps · H.264 + AAC (~13 MB, faststart) ·
 English narration (Edge neural voice `en-US-AndrewNeural`, −4% rate) · EN / 简体中文 captions ·
@@ -93,5 +93,5 @@ The production log and per-scene evidence live in `docs/audit/evidence/2026-10-2
 
 ## Archive
 
-- [agentworkshop-demo.mp4 (2026-09 cut, ~2 min)](/AgentWorkShop/demo/agentworkshop-demo.mp4) —
+- [agentworkshop-demo.mp4 (2026-09 cut, ~2 min)](/demo/agentworkshop-demo.mp4) —
   the earlier chaptered-cut version, superseded by the 3-minute English-UI cut above and kept for reference only.

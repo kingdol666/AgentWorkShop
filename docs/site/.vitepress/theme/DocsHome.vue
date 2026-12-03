@@ -1,0 +1,311 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useData, withBase } from 'vitepress'
+import { homeCopy } from './home-copy'
+import './home.css'
+
+const { lang } = useData()
+const isEnglish = computed(() => lang.value.startsWith('en'))
+const copy = computed(() => isEnglish.value ? homeCopy.en : homeCopy.zh)
+const mode = ref<'task' | 'message'>('task')
+const record = computed(() => copy.value.cases[mode.value])
+const repo = 'https://github.com/kingdol666/AgentWorkShop'
+const evidence = `${repo}/blob/d5bae1814e58b94438f59b3ee46985c6501eabed/evidence/2026-12-03-session-flatness-release/REPORT.md`
+const release = `${repo}/releases/tag/v0.26.0`
+const local = (path: string) => withBase(`${isEnglish.value ? '/en' : ''}${path}${path.endsWith('/') ? '' : '.html'}`)
+const media = (file: string) => withBase(`/demo/${file}`)
+</script>
+
+<template>
+  <div class="aw-home">
+    <!-- The replay is derived from the dated acceptance report; it never connects to a device. -->
+    <section
+      class="aw-hero"
+      data-enter
+      aria-labelledby="aw-hero-title"
+    >
+      <div class="aw-wrap aw-hero-grid">
+        <div class="aw-hero-copy">
+          <a
+            class="aw-version-link"
+            href="#release"
+          ><span
+            class="aw-version-dot"
+            aria-hidden="true"
+          />{{ copy.versionLink }}<span aria-hidden="true">↘</span></a>
+          <p class="aw-category">
+            {{ copy.category }}
+          </p>
+          <h1 id="aw-hero-title">
+            <span
+              v-for="line in copy.title"
+              :key="line"
+            >{{ line }}</span>
+          </h1>
+          <p class="aw-hero-intro">
+            {{ copy.intro }}
+          </p>
+          <div class="aw-actions">
+            <a
+              class="aw-button aw-button-primary"
+              :href="local('/guide/getting-started')"
+            >{{ copy.start }} <span aria-hidden="true">↗</span></a>
+            <a
+              class="aw-button aw-button-secondary"
+              href="#film"
+            >{{ copy.watch }}</a>
+          </div>
+        </div>
+        <div
+          class="aw-instrument"
+          data-visual
+        >
+          <div class="aw-board-heading">
+            <div><span class="aw-board-meta">{{ copy.replay }}</span><h2>{{ copy.example }}</h2></div>
+            <span
+              class="aw-board-symbol"
+              aria-hidden="true"
+            >
+              <svg
+                viewBox="0 0 52 34"
+                width="52"
+                height="34"
+                fill="none"
+              >
+                <path
+                  d="M2 17h11l6-10 8 20 7-14 4 4h12"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                />
+                <circle
+                  cx="2"
+                  cy="17"
+                  r="1.5"
+                  fill="currentColor"
+                /><circle
+                  cx="50"
+                  cy="17"
+                  r="1.5"
+                  fill="currentColor"
+                />
+              </svg>
+            </span>
+          </div>
+          <ol
+            class="aw-board-flow"
+            :aria-label="copy.flowLabel"
+          >
+            <li
+              v-for="step in copy.flow"
+              :key="step"
+            >
+              <span aria-hidden="true" />{{ step }}
+            </li>
+          </ol>
+          <div class="aw-replay">
+            <div class="aw-replay-bar">
+              <span
+                class="aw-replay-icon"
+                aria-hidden="true"
+              >▤</span><strong>{{ copy.console }}</strong><span class="aw-replay-badge">{{ copy.readOnly }}</span>
+            </div>
+            <div class="aw-replay-body">
+              <div
+                class="aw-mode"
+                role="group"
+                :aria-label="copy.console"
+              >
+                <button
+                  type="button"
+                  :aria-pressed="mode === 'task'"
+                  aria-controls="aw-replay-result"
+                  @click="mode = 'task'"
+                >
+                  {{ copy.task }}
+                </button>
+                <button
+                  type="button"
+                  :aria-pressed="mode === 'message'"
+                  aria-controls="aw-replay-result"
+                  @click="mode = 'message'"
+                >
+                  {{ copy.message }}
+                </button>
+              </div>
+              <div
+                id="aw-replay-result"
+                class="aw-result"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                <p class="aw-request">
+                  {{ record.request }}
+                </p>
+                <div class="aw-measure">
+                  <div><p>{{ record.label }}</p><strong>{{ record.value }}<small>{{ record.unit }}</small></strong></div>
+                  <div class="aw-measure-status">
+                    <span>{{ record.result }}</span><p>{{ record.source }}</p>
+                  </div>
+                </div>
+                <p class="aw-record-note">
+                  <span aria-hidden="true" />{{ record.boundary }}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="aw-workflow"
+      aria-labelledby="aw-workflow-title"
+    >
+      <div class="aw-wrap">
+        <div class="aw-section-head">
+          <h2 id="aw-workflow-title">
+            {{ copy.workflows }}
+          </h2><p>{{ copy.workflowIntro }}</p>
+        </div>
+        <div class="aw-workflow-grid">
+          <ol class="aw-workflow-list">
+            <li
+              v-for="item in copy.routes"
+              :key="item.link"
+            >
+              <span
+                class="aw-step"
+                aria-hidden="true"
+              >{{ item.mark }}</span>
+              <div><h3>{{ item.title }}</h3><p>{{ item.detail }}</p><a :href="local(item.link)">{{ item.action }} <span aria-hidden="true">↗</span></a></div>
+            </li>
+          </ol>
+          <div class="aw-product-visual">
+            <a
+              class="aw-capture"
+              :href="local('/guide/harness-ui')"
+              :aria-label="copy.captureLink"
+            >
+              <img
+                :src="withBase('/workbench/session-console.webp')"
+                :alt="copy.captureAlt"
+                width="1280"
+                height="720"
+                loading="lazy"
+                decoding="async"
+              >
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="docs"
+      class="aw-directory"
+      aria-labelledby="aw-docs-title"
+    >
+      <div class="aw-wrap aw-directory-grid">
+        <div class="aw-section-head">
+          <h2 id="aw-docs-title">
+            {{ copy.docTitle }}
+          </h2><p>{{ copy.docIntro }}</p>
+          <nav
+            class="aw-reference"
+            :aria-label="copy.reference"
+          >
+            <span>{{ copy.reference }}</span><a
+              v-for="item in copy.references"
+              :key="item.link"
+              :href="local(item.link)"
+            >{{ item.title }}</a>
+          </nav>
+        </div>
+        <ul class="aw-doc-list">
+          <li
+            v-for="item in copy.docs"
+            :key="item.link"
+          >
+            <a :href="local(item.link)"><span><strong>{{ item.title }}</strong><small>{{ item.detail }}</small></span><span
+              class="aw-route-arrow"
+              aria-hidden="true"
+            >↗</span></a>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section
+      id="release"
+      class="aw-release"
+      aria-labelledby="aw-release-title"
+    >
+      <div class="aw-wrap aw-release-grid">
+        <div class="aw-section-head">
+          <slot name="release-label" />
+          <h2 id="aw-release-title">
+            {{ copy.releaseTitle }}
+          </h2>
+          <p
+            v-for="statement in copy.distribution"
+            :key="statement"
+          >
+            {{ statement }}
+          </p>
+          <div class="aw-actions">
+            <a
+              class="aw-button aw-button-primary"
+              :href="release"
+            >{{ copy.releaseAssets }} <span aria-hidden="true">↗</span></a><a
+              class="aw-button aw-button-secondary"
+              :href="local('/guide/changelog')"
+            >{{ copy.releaseNotes }}</a>
+          </div>
+        </div>
+        <div class="aw-release-details">
+          <ul>
+            <li
+              v-for="point in copy.releasePoints"
+              :key="point"
+            >
+              {{ point }}
+            </li>
+          </ul>
+          <div class="aw-evidence">
+            <slot name="evidence-boundary" /><p>{{ copy.evidenceContext }}</p><a :href="evidence">{{ copy.evidence }} <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="film"
+      class="aw-film"
+      aria-labelledby="aw-film-title"
+    >
+      <div class="aw-wrap aw-film-grid">
+        <div class="aw-section-head">
+          <h2 id="aw-film-title">
+            {{ copy.filmTitle }}
+          </h2><p>{{ copy.filmIntro }}</p><a :href="local('/demo')">{{ copy.filmIndex }} <span aria-hidden="true">↗</span></a>
+        </div>
+        <video
+          controls
+          playsinline
+          preload="none"
+          width="1920"
+          height="1080"
+          :poster="media('agentworkshop-0.20.1-promo-poster.jpg')"
+          :aria-label="copy.filmLabel"
+        >
+          <source
+            :src="media('agentworkshop-0.20.1-promo.mp4')"
+            type="video/mp4"
+          >
+          <a :href="media('agentworkshop-0.20.1-promo.mp4')">{{ copy.watch }}</a>
+        </video>
+      </div>
+    </section>
+  </div>
+</template>
