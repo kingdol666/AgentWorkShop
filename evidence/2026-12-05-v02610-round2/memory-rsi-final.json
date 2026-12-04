@@ -1,0 +1,167 @@
+{
+ "results": [
+  {
+   "id": "S0",
+   "name": "auth",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "S1-0",
+   "name": "save E2E2-MEM-HS2-STEP",
+   "pass": true,
+   "detail": "已沉淀到Channel 公共记忆(全员可检索): \"E2E2-MEM-HS2-STEP\"(dedupKey=agent:2deb2d88-d653-4a88-90cb-288eef473369:E2E2-MEM-HS2-STEP);频道级(跨会话可见)"
+  },
+  {
+   "id": "S1-1",
+   "name": "save E2E2-MEM-BATCH-RULE",
+   "pass": true,
+   "detail": "已沉淀到Channel 公共记忆(全员可检索): \"E2E2-MEM-BATCH-RULE\"(dedupKey=agent:2deb2d88-d653-4a88-90cb-288eef473369:E2E2-MEM-BATCH-RULE);频道级(跨会话可见)"
+  },
+  {
+   "id": "S2",
+   "name": "shared memories persisted",
+   "pass": true,
+   "detail": "before=24 after=26"
+  },
+  {
+   "id": "S3",
+   "name": "dedupKey idempotent",
+   "pass": true,
+   "detail": "before=26 after=26 已沉淀到Channel 公共记忆(全员可检索): \"E2E2-MEM-HS2-STEP\"(dedupKey=agent:2deb2d88-d653-4a88-90cb-288eef473369:E2E2-MEM-HS2-STEP);频道级(跨会话可见)"
+  },
+  {
+   "id": "S4",
+   "name": "top-1 retrieval of new step memory",
+   "pass": true,
+   "detail": "记忆检索结果(5 条, scope=shared;召回度量 hits=4/misses=0/命中率=100%):\n  [shared · semantic · score=1 · channel-shared · channel=c214fde7 · 2026-12-05 00:14] E2E-MEM-BETA\n    BOPET 线 QCS 目标膜厚 25.0µm，控制带  ±2%（24.5–25.5µm）；超过即判超规格。\n  [shared · semantic · score=0.996 · channel-shared · channel=c214fde7 · 2026-12-05 00:14] E2E-MEM-ALPHA\n    BOPET 线 HS2 最优设定为 233°C；2026-12-04 实测平均膜厚 25.000µm，配方 v2 固化。[ 并存确认 2deb2d88-d653-4a88-90cb-288eef473369 @2026-12-05T00:14]\n  [shared · semantic · score=0.891 · channel-shared · channel=c214fde7 · 2026-12-05 01:17] E2E2-MEM-HS2-STEP\n    2026-12-05 BOPET 闭环验收：HS2 设定 233→234°C，"
+  },
+  {
+   "id": "S5",
+   "name": "top-1 retrieval of batch rule memory",
+   "pass": true,
+   "detail": "记忆检索结果(5 条, scope=shared;召回度量 hits=5/misses=0/命中率=100%):\n  [shared · semantic · score=0.976 · channel-shared · channel=c214fde7 · 2026-12-05 01:17] E2E2-MEM-BATCH-RULE\n    recipe_apply 是整批下发：除目标参数外，若设备当前值与配方不一致 （ 如线速 302 vs 配方 300、 单卷长度 24900 vs 24000），也会被拉回配方值；验收需按批次实际变更点记录，而非只看目标参数。\n  [shared · semantic · score=0.952 · channel-shared · channel=c214fde7 · 2026-12-05 00:14] E2E-MEM-EPS\n    LCS08 线速主令上限 450 m/min，正常生产 300 m/min；单次变化  ≤2 m/min。\n  [shared · semantic · score=0.684 · channel-shared · channel=c214fde7 · 2026-12-05 00:14] E2E-MEM-BETA\n    BOPET 线 QCS 目标膜厚 25.0µm，控制带  ±2%（24.5–25.5µm）"
+  },
+  {
+   "id": "S6",
+   "name": "cross-channel shared memory isolated",
+   "pass": true,
+   "detail": "记忆检索结果(5 条, scope=shared;召回度量 hits=6/misses=0/命中率=100%):\n  [shared · semantic · score=1 · channel-shared · channel=7ab1a30f · 2026-12-04 19:35] V269-MEM-mx8wpvby\n    BOPET 验收记忆 V269-MEM-mx8wpvby\n  [shared · semantic · score=0.968 · channel-shared · channel=7ab1a30f · 2026-12-05 00:58] BOPET-1 HS2 233 基线(234 变更前)与 PV−SP=+0.61 口径\n    BOPET-1(ln-8c2b98fc)2026-12-05 00:52:00–00:57:00 基线读数 (HS2 233 设定 "
+  },
+  {
+   "id": "S7",
+   "name": "KB retrieval via kb_doc_search (top-1 BOPET doc)",
+   "pass": true,
+   "detail": "kb_doc_search: top-1 aw-docs/BOPET-验收记录-bopetpbide.md score=0.6931, hits=5. kb_agent works with prompt but its internal kb-mcp tools were permission-walled and fell back to direct file reads (noted)."
+  },
+  {
+   "id": "S8",
+   "name": "line experience candidates captured",
+   "pass": true,
+   "detail": "[{\"id\":\"de3a9d71-7de2-465f-9d3b-c84b6dff63fe\",\"title\":\"完成：HS2 234 下发→5分钟观测→233 复位\",\"outcome\":\"positive\",\"status\":\"candidate\",\"scopeKind\":\"line\",\"scopeKey\":\"ln-8c2b98fc\",\"taskId\":\"cb11ea44-93fe-4382-9815-a20f98bab2cf\",\"createdAt\":\"2026-12-05T01:14:11.272+08:00\"},{\"id\":\"29021b64-09e9-4e12-94bd-2d2496212356\",\"title\":\"完成：复测审计：HS2 234 五分钟窗口（独立只读）\",\"outcome\":\"positive\",\"status\":\"candidate\",\"scopeKind\":\"line\",\"scopeKey\":\"ln-8c2b98fc\",\"taskId\":\"52e2cf02-b23d-4ec0-ab29-e0dd330671f2\",\"createdAt\":\"2026-12-05T01:06:53.391+08:00\"},{\"id\":\"cd698a4b-470d-4089-9baa-5ba167b3bbaf\",\"title\":\"完成：基线读数：HS2 233 与膜厚（234 前）\",\"outcome\":\"positive\",\"status\":\"candidate\",\"scopeKind\":\"line\",\"scopeKey\":\"ln-8c2b98fc\",\"taskId\""
+  },
+  {
+   "id": "S9",
+   "name": "merge two independent line experiences",
+   "pass": true,
+   "detail": "{\"code\":0,\"message\":\"ok\",\"data\":{\"ok\":true,\"memoryId\":\"de3a9d71-7de2-465f-9d3b-c84b6dff63fe\",\"taskIds\":[\"cb11ea44-93fe-4382-9815-a20f98bab2cf\",\"52e2cf02-b23d-4ec0-ab29-e0dd330671f2\"],\"reasons\":[\"已合并 2 条经验的证据锚点\"]}}"
+  },
+  {
+   "id": "S10",
+   "name": "human promote line experience validated",
+   "pass": true,
+   "detail": "{\"code\":0,\"message\":\"ok\",\"data\":{\"ok\":true,\"next\":\"validated\",\"reasons\":[\"证据充分（2 个独立观测 / 0 锚点）\"]}}"
+  },
+  {
+   "id": "S11",
+   "name": "merged experience status validated",
+   "pass": true,
+   "detail": "{\"id\":\"de3a9d71-7de2-465f-9d3b-c84b6dff63fe\",\"title\":\"完成：HS2 234 下发→5分钟观测→233 复位\",\"outcome\":\"positive\",\"status\":\"validated\",\"scopeKind\":\"line\",\"scopeKey\":\"ln-8c2b98fc\",\"taskId\":\"cb11ea44-93fe-4382-9815-a20f98bab2cf\",\"createdAt\":\"2026-12-05T01:14:11.272+08:00\"}"
+  },
+  {
+   "id": "S12",
+   "name": "single-observation promote rejected",
+   "pass": true,
+   "detail": "{\"code\":0,\"message\":\"ok\",\"data\":{\"ok\":false,\"reasons\":[\"独立观测证据不足：1/2（同一次运行/同一任务只算一次）\"]}}"
+  }
+ ],
+ "pass": 14,
+ "fail": 0,
+ "mergedId": "de3a9d71-7de2-465f-9d3b-c84b6dff63fe",
+ "experience": {
+  "lineId": "ln-8c2b98fc",
+  "total": 6,
+  "byStatus": {
+   "candidate": 6
+  },
+  "byScope": {
+   "line": 6
+  },
+  "byOutcome": {
+   "positive": 6
+  },
+  "recent": [
+   {
+    "id": "de3a9d71-7de2-465f-9d3b-c84b6dff63fe",
+    "title": "完成：HS2 234 下发→5分钟观测→233 复位",
+    "outcome": "positive",
+    "status": "candidate",
+    "scopeKind": "line",
+    "scopeKey": "ln-8c2b98fc",
+    "taskId": "cb11ea44-93fe-4382-9815-a20f98bab2cf",
+    "createdAt": "2026-12-05T01:14:11.272+08:00"
+   },
+   {
+    "id": "29021b64-09e9-4e12-94bd-2d2496212356",
+    "title": "完成：复测审计：HS2 234 五分钟窗口（独立只读）",
+    "outcome": "positive",
+    "status": "candidate",
+    "scopeKind": "line",
+    "scopeKey": "ln-8c2b98fc",
+    "taskId": "52e2cf02-b23d-4ec0-ab29-e0dd330671f2",
+    "createdAt": "2026-12-05T01:06:53.391+08:00"
+   },
+   {
+    "id": "cd698a4b-470d-4089-9baa-5ba167b3bbaf",
+    "title": "完成：基线读数：HS2 233 与膜厚（234 前）",
+    "outcome": "positive",
+    "status": "candidate",
+    "scopeKind": "line",
+    "scopeKey": "ln-8c2b98fc",
+    "taskId": "6773591d-7f5d-45e6-8605-02846480862d",
+    "createdAt": "2026-12-05T00:58:55.495+08:00"
+   },
+   {
+    "id": "48e41659-40c4-4c42-b7f4-420e47267699",
+    "title": "完成：E2E 产线零写 nirw",
+    "outcome": "positive",
+    "status": "candidate",
+    "scopeKind": "line",
+    "scopeKey": "ln-8c2b98fc",
+    "taskId": "2c586dbd-fd52-497a-a1d8-9b01233ca7cc",
+    "createdAt": "2026-12-05T00:23:41.179+08:00"
+   },
+   {
+    "id": "5423c8ff-648e-4d82-88fa-d7f8c7f6e71f",
+    "title": "完成：零写读数：三测点5分钟均值与刷新判定",
+    "outcome": "positive",
+    "status": "candidate",
+    "scopeKind": "line",
+    "scopeKey": "ln-8c2b98fc",
+    "taskId": "eaa154ce-7da0-46d2-accb-86fa5150fa44",
+    "createdAt": "2026-12-05T00:19:14.532+08:00"
+   },
+   {
+    "id": "1659cb8c-8183-48d2-9acf-276185ccfae1",
+    "title": "完成：BOPET-1 接入确认（零写）",
+    "outcome": "positive",
+    "status": "candidate",
+    "scopeKind": "line",
+    "scopeKey": "ln-8c2b98fc",
+    "taskId": "ab00084d-b030-4b7e-b708-c100aead90e0",
+    "createdAt": "2026-12-04T19:13:54.157+08:00"
+   }
+  ]
+ },
+ "kb": "kb_doc_search top-1 score=0.6931; kb_agent prompt-mode OK but kb-mcp permission wall fallback"
+}
