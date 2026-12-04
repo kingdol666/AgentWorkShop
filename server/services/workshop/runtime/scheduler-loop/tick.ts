@@ -39,7 +39,26 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
       const snapshot = this.collectSnapshot()
       if (await this.enforceRootDeadlines(snapshot)) return
       if (generation !== this.lifecycleGeneration) return
-      await this.lead.withExecLock(() => generation === this.lifecycleGeneration ? this.tickRound() : Promise.resolve())
+      // P1(2026-12-05 实机复现):上面的过期判定只在「回合开始」执行；一旦 lead 监督
+      // 回合长时间持有 execLock（真实 LLM/HITL 等待），本轮 runRound 会一直 await，
+      // 期间没有任何 enforce —— deadline 过期后 complete_task 被预算闸拒绝、续期不落库。
+      // 在持锁等待期间挂一个独立的 deadline 巡检（不依赖 lead 锁），保证长回合中
+      // 仍能按进度/审批续期或收口；回合结束后立刻清除。
+      let deadlineCheckBusy = false
+      const deadlineWatch = setInterval(() => {
+        if (deadlineCheckBusy || !this.started || generation !== this.lifecycleGeneration) return
+        deadlineCheckBusy = true
+        void this.enforceRootDeadlines(this.collectSnapshot())
+          .catch(err => log.error(`[SchedulerLoop:${this.lead.agentId}] 长回合 deadline 巡检失败:`, err))
+          .finally(() => { deadlineCheckBusy = false })
+      }, 15_000)
+      deadlineWatch.unref?.()
+      try {
+        await this.lead.withExecLock(() => generation === this.lifecycleGeneration ? this.tickRound() : Promise.resolve())
+      }
+      finally {
+        clearInterval(deadlineWatch)
+      }
     }
     catch (err) {
       log.error(`[SchedulerLoop:${this.lead.agentId}] 一轮调度失败:`, err)

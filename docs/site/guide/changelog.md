@@ -1,3 +1,13 @@
+## v0.26.11 — 内部问题修复：经验作用域/取消样本/任务审计/预算收口/配方 diff/KB 降级（2026-12-05）
+
+- **经验作用域检索**：`scope=line/product/global` 知识池纳入当前频道自身的 validated/active 经验，修复单频道产线（如仅一个 BOPET 频道）整档零命中、与 auto/channel 结果矛盾的问题。
+- **经验治理**：CANCELED 任务不再蒸馏负经验候选（外部配额/人工取消不污染经验池）；FAILED 经验保留 `close_reason` 收口原因。
+- **任务审计**：worker 以长回合直接 `complete_task` 时，若任务 `history_json` 为空，自动补一条 `task-completed` 审计条目（已有过程历史不追加）。
+- **预算与收口**：lead 长回合持锁期间，调度器每 15s 独立巡检 root deadline，避免过期判定被长监督回合饿死；`complete_task` 不再被过期预算阻断（租约有效性仍校验，派发/设备写仍 fail-closed）。
+- **配方审批 diff**：`recipe_apply` / `recipe_trial` 的 HITL 卡与 payload 改用设备当前值展示真实 `from→to`，并列出整批下发会变更的漂移项，避免“只改一个参数”被整批副作用掩盖。
+- **知识库韧性**：`kb_agent` 检测到内部 `kb-mcp` 权限墙时自动降级为平台 `two-stage` 直连检索，返回可用的文档命中与 `doc_path`，不再只回传权限失败。
+- **验证**：新增/更新经验作用域、取消样本、任务 history、KB 降级用例；typecheck、lint 与全量单测结果随发布记录。
+
 ## v0.26.10 — 数采通知风暴与验收漂移修复（2026-12-04）
 
 - **WS 通知风暴（P1）**：`onDataRecovered` 曾在每个非 pong 帧触发，前端因此在每个 DAQ 读数上重发 `subNotifications` + backfill。196 节点 1 Hz 下后端每秒重放通知数百次，CPU 打满、`/api/health` 超时。现在每次连接只在首帧触发一次。

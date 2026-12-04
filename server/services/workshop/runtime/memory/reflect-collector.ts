@@ -20,6 +20,7 @@ interface TaskRowLite {
   state: string
   session_id: string | null
   artifacts_json: string | null
+  close_reason: string | null
 }
 
 /** project_results 关键投影（criteria/有效性域/血缘） */
@@ -89,7 +90,7 @@ export function collectTaskFact(
   input: { channelId: string, taskId: string, agentId: string },
 ): TaskFact | null {
   const task = db.prepare(
-    `SELECT id, channel_id, title, description, state, session_id, artifacts_json FROM tasks WHERE id = ?`,
+    `SELECT id, channel_id, title, description, state, session_id, artifacts_json, close_reason FROM tasks WHERE id = ?`,
   ).get(input.taskId) as TaskRowLite | undefined
   if (!task) return null
 
@@ -128,6 +129,7 @@ export function collectTaskFact(
     deliverable: artifactsText(task.artifacts_json) || (task.description ?? ''),
     criteria,
     failureClass: attempt?.failure_class || undefined,
+    closeReason: task.close_reason || undefined,
     lineId: channelLineId(db, input.channelId) || undefined,
   }
 }

@@ -540,6 +540,36 @@ export default {
           return { text: '知识库 Agent 调用失败(本次调用即终态,失败结果已如实返回):' + describeKbFailure(r) + fallback, isError: true }
         }
         const reply = String(r.body?.reply ?? '').trim()
+        // 知识库内部 Agent 的 kb-mcp 工具在部分部署里被权限墙拦截（外部边界）：
+        // 平台侧自动降级到 two-stage 直连检索，保证只读问答仍可用（不冒充 Agent 回合）。
+        const permissionWalled = /权限墙|haven't granted|requested permissions|permission.*(denied|not granted)|kb-mcp.*(拦截|拒绝)|工具.*权限.*(拦截|拒绝)/i.test(reply)
+        if (action !== 'ingest' && permissionWalled) {
+          try {
+            const kbsel = await resolveKb(args.kb)
+            if (kbsel.ok) {
+              const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query: prompt, kb_id: kbsel.kbId, stage2_top_k: 5 }, { timeoutMs: READ_TIMEOUT_MS })
+              const results = ts.ok && Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, 5) : []
+              if (results.length > 0) {
+                const lines = results.map((x, i) => {
+                  const snippet = String(x?.content ?? '').replace(/\s+/g, ' ').slice(0, 220)
+                  return `${i + 1}. doc_path=${x?.doc_path ?? ''} score=${Number(x?.score ?? 0).toFixed(4)}${x?.chunk_index != null ? ` chunk=${x.chunk_index}` : ''}\n   ${snippet}${snippet.length >= 220 ? '…' : ''}`
+                })
+                bump('kb_agent', true)
+                return {
+                  text: [
+                    `✅ 知识库 Agent 内部 kb-mcp 工具被权限墙拦截，已自动降级为平台直连 two-stage 检索（kb=${kbsel.name}，非 Agent 回合）：`,
+                    `status=ok mode=two-stage hits=${results.length}`,
+                    ...lines,
+                    '',
+                    '读全文 → kb_doc_read(doc_path=<上面任一条>)。',
+                    '原始 Agent 回复（权限墙说明）：' + reply.slice(0, 300),
+                  ].join('\n'),
+                }
+              }
+            }
+          }
+          catch { /* 降级失败时回落到原始回复 */ }
+        }
         bump('kb_agent', true)
         return { text: '✅ 知识库任务完成(等待到终态)。\n\n' + (reply || '(知识库 Agent 返回空回复)') }
       },

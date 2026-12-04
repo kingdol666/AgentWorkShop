@@ -108,6 +108,14 @@ test('任务蒸馏：同频道有 identifiable_effect 判定 → 去掉 anecdota
   assert.equal(d.evidence.metrics?.effect, 0.42)
 })
 
+test('任务蒸馏：取消任务不产经验（外部/人工取消不污染负样本）', () => {
+  const d = distillTaskFact({
+    source: 'task', channelId: 'ch-1', agentId: 'agent-a', taskId: 't-cancel', title: '外部配额取消',
+    state: 'CANCELED', deliverable: '模型配额耗尽，任务取消', closeReason: 'external budget exhausted',
+  })
+  assert.equal(d, null, 'CANCELED 不是学习单元；取消原因由 episodic memory 保留')
+})
+
 test('任务蒸馏：line 绑定 → scopeKind=line + candidate（ADR-7 先验证再晋级）', () => {
   const d = distillTaskFact({
     source: 'task', channelId: 'ch-1', agentId: 'agent-a', taskId: 't-6', title: '产线经验', state: 'COMPLETED',

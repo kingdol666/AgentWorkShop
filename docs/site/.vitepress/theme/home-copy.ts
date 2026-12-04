@@ -58,7 +58,7 @@ const zh = {
   ],
   releaseTitle: '本版变化',
   releasePoints: ['选中的会话统一决定时间线、任务板等视图；REST 与 WebSocket 同样按会话鉴权。', '支持回合停止后继续、任务暂停后恢复，以及对符合条件的停滞任务做有限重投；默认每 30 秒对账。', 'HITL 记录单独保存平台会话归属。恢复接口提供任务与对账状态，不是历史及待批审批的完整快照。'],
-  distribution: ['GitHub Release 提供离线包及校验清单。', '本版本未发布到 npm；Release 暂无 Windows 安装器。'],
+  distribution: ['npm 与 GitHub Release 双通道发布，Release 附校验清单与 Windows 安装器。', '当前版本 v0.26.11 已发布到 npm（`npm install -g agentworkshop@0.26.11`）。'],
   releaseNotes: '阅读更新日志',
   releaseAssets: '获取离线包',
   evidence: '查看本轮验收证据',

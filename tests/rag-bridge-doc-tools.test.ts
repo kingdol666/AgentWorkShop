@@ -28,6 +28,8 @@ interface HarnessOpts {
   createStatus?: number
   twoStageFail?: boolean
   verifyBody?: Record<string, unknown>
+  /** /api/kb/agent/chat 的 reply 覆盖（用于权限墙降级测试） */
+  agentReply?: string
 }
 
 function makeHarness(opts: HarnessOpts = {}) {
@@ -104,7 +106,7 @@ function makeHarness(opts: HarnessOpts = {}) {
         if (url.includes('/api/kb/create')) return json({ success: true, knowledgeBase: { id: 'kb-new', name: 'aw-docs' } })
         if (url.includes('/api/auth/verify')) return json(opts.verifyBody ?? { valid: true })
         if (url.includes('/api/kb/agent/chat')) {
-          return json({ success: true, reply: '同步答复', mode: (body as { mode?: string })?.mode })
+          return json({ success: true, reply: opts.agentReply ?? '同步答复', mode: (body as { mode?: string })?.mode })
         }
         return json({ success: true })
       },
@@ -240,6 +242,17 @@ test('kb_agent:只读 prompt 追加有界执行约束;ingest 不改写正文;syn
   assert.ok(!ing.isError, ing.text)
   const ibody = h.calls.filter(c => c.method === 'POST' && c.url.includes('/api/kb/agent/chat')).at(-1)!.body as { prompt: string }
   assert.equal(ibody.prompt, '把《测试》正文入库:hello', 'ingest 不得改写业务正文')
+})
+
+test('kb_agent:内部 kb-mcp 权限墙 → 自动降级 two-stage 直连检索', async () => {
+  const h = makeHarness({ agentReply: '本会话 kb-mcp 只读工具全部被权限墙拦截（haven\'t granted it yet），改按直读文件兜底。' })
+  await plugin.setup(h.ctx)
+  const r = await h.tools.get('kb_agent')!.handler({ prompt: '查一下 CNC-850 热漂移治理经验', action: 'query' })
+  assert.ok(!r.isError, r.text)
+  assert.match(r.text, /自动降级为平台直连 two-stage/)
+  assert.match(r.text, /doc_path=aw-docs\/CNC-850/)
+  const ts = h.calls.filter(c => c.method === 'POST' && c.url.includes('/api/search/two-stage')).at(-1)
+  assert.ok(ts, '必须发起平台 two-stage 检索')
 })
 
 test('health:token verify 三态(有效)与工具计数暴露', async () => {

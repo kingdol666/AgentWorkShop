@@ -1342,8 +1342,8 @@ export async function toolRecipeTrial(agentId: string, args: {
         recipe.id,
         `${emergency ? '【应急豁免频控】' : ''}配方试验候选(整批 ${list.length} 参数):${list.map((p) => {
           const node = getDcwController().byId(p.nodeId)
-          const old = recipe.params.find(x => x.nodeId === p.nodeId)?.value
-          return `${node?.name ?? p.nodeId} ${old ?? '?'}→${p.value}${node?.unit ?? ''}`
+          const current = node?.value ?? null
+          return `${node?.name ?? p.nodeId} ${current ?? '?'}→${p.value}${node?.unit ?? ''}`
         }).join(';')} | 假设:${hypothesis} | 批准=整批下发试验(不写版本);拒绝可附指导`,
         `${emergency ? '【应急】' : ''}配方试验(整批候选)下发审批`,
         {
@@ -1357,8 +1357,9 @@ export async function toolRecipeTrial(agentId: string, args: {
               reason: hypothesis,
               params: list.map((p) => {
                 const node = getDcwController().byId(p.nodeId)
-                const old = recipe.params.find(x => x.nodeId === p.nodeId)?.value
-                return { nodeId: p.nodeId, name: node?.name ?? p.nodeId, from: old ?? null, to: p.value, unit: node?.unit }
+                // from 必须是设备当前值（不是配方存档值）：HITL 卡要让审批人看到真实 diff
+                const current = node?.value ?? null
+                return { nodeId: p.nodeId, name: node?.name ?? p.nodeId, from: current, to: p.value, unit: node?.unit, changed: current !== p.value }
               }),
               context: gate.activeContext,
             }),
@@ -1513,6 +1514,16 @@ export async function toolRecipeApply(agentId: string, args: {
   // 审批展示与执行共用值副本;仓库会原地更新 recipe,不能把其引用当作已批准快照。
   const approvedDefinition = JSON.stringify(recipe)
   const dispatch = { name: recipe.name, version: recipe.version ?? 1, params: recipe.params.map(p => ({ ...p })) }
+  // 设备当前值与配方目标的差异：整批下发会把「漂移项」一并拉回，审批卡必须显式展示
+  const deviceDiffs = dispatch.params.map((p) => {
+    const node = getDcwController().byId(p.nodeId)
+    const current = node?.value ?? null
+    return { nodeId: p.nodeId, name: node?.name ?? p.nodeId, from: current, to: p.value, unit: node?.unit, changed: current !== p.value }
+  })
+  const changedDiffs = deviceDiffs.filter(d => d.changed)
+  const changeNote = changedDiffs.length > 0
+    ? ` | 设备当前值与配方不一致 ${changedDiffs.length} 项:${changedDiffs.map(d => `${d.name} ${d.from ?? '?'}→${d.to}`).join(';')}`
+    : ' | 设备当前值均与配方一致'
   try {
     // HITL 门:manual 绑定(或全局开关)时,正式下发前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
     let hitlNote = ''
@@ -1521,17 +1532,11 @@ export async function toolRecipeApply(agentId: string, args: {
       const gateDecision = await hitlDispatchGate(
         agentId,
         recipe.id,
-        `${emergency ? '【应急豁免频控】' : ''}配方正式下发:「${dispatch.name}」v${dispatch.version} 全参数整批(${dispatch.params.length} 项):${dispatch.params.map((p) => {
-          const node = getDcwController().byId(p.nodeId)
-          return `${node?.name ?? p.nodeId}=${p.value}${node?.unit ?? ''}`
-        }).join(';')} | 理由:${reason} | 批准=整批下发;拒绝可附指导`,
+        `${emergency ? '【应急豁免频控】' : ''}配方正式下发:「${dispatch.name}」v${dispatch.version} 全参数整批(${dispatch.params.length} 项):${deviceDiffs.map(d => `${d.name} ${d.from ?? '?'}→${d.to}${d.unit ?? ''}`).join(';')}${changeNote} | 理由:${reason} | 批准=整批下发;拒绝可附指导`,
         `${emergency ? '【应急】' : ''}配方下发审批`,
         { payload: { ...recipeApprovalPayload('dispatch', recipe.id, recipe.name, {
           reason,
-          params: dispatch.params.map((p) => {
-            const node = getDcwController().byId(p.nodeId)
-            return { nodeId: p.nodeId, name: node?.name ?? p.nodeId, from: null, to: p.value, unit: node?.unit }
-          }),
+          params: deviceDiffs,
           context: gate.activeContext,
         }), recipeVersion: dispatch.version, ...(emergency ? { emergency: true } : {}) } },
       )
