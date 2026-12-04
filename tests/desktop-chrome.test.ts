@@ -102,6 +102,9 @@ test('update center preload exposes only validated local actions and state', () 
   assert.match(preload, /aw-update-center:state/)
   assert.match(preload, /ipcRenderer\.send\(CHANNELS\.action, action, value\)/)
   assert.match(preload, /onState:/)
+  // 0.26.3 教训：preload 动作白名单必须与按钮 data-action 同步（restart-apply）。
+  assert.match(preload, /'restart-apply'/)
+  assert.doesNotMatch(preload, /'install'/)
   assert.doesNotMatch(preload, /exposeInMainWorld\('electron'/)
 })
 

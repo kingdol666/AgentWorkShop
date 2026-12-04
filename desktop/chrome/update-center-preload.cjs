@@ -13,7 +13,7 @@ const ACTIONS = new Set([
   'download',
   'pause',
   'cancel',
-  'install',
+  'restart-apply',
   'test-connection',
 ])
 
