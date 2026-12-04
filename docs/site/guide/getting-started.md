@@ -11,14 +11,14 @@ node -v   # ≥ 23.4.0(需要内置 node:sqlite)
 
 ## 选择安装方式
 
-**要运行 v0.26.4：** 从 [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.4) 下载 `agentworkshop-0.26.4.tgz` 与 `SHA256SUMS.txt`，核对该 tarball 的 SHA-256 后运行：
+**要运行 v0.26.5：** 从 [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.5) 下载 `agentworkshop-0.26.5.tgz` 与 `SHA256SUMS.txt`，核对该 tarball 的 SHA-256 后运行：
 
 ```bash
-npm install -g ./agentworkshop-0.26.4.tgz
+npm install -g ./agentworkshop-0.26.5.tgz
 aw start
 ```
 
-v0.26.4 未发布到 npm。Windows 用户可下载 Release 中的 `AgentWorkShop-Setup-0.26.4-win-x64.exe` 安装；其他平台与源码场景使用上面的 tarball。从 npm 安装或运行 `aw update` 不会拿到这个版本。
+v0.26.5 未发布到 npm。Windows 用户可下载 Release 中的 `AgentWorkShop-Setup-0.26.5-win-x64.exe` 安装；其他平台与源码场景使用上面的 tarball。从 npm 安装或运行 `aw update` 不会拿到这个版本。
 
 ## 方式 A —— 安装 npm 上已有的版本
 

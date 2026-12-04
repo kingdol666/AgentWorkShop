@@ -11,14 +11,14 @@ node -v   # ≥ 23.4.0 (built-in node:sqlite required)
 
 ## Choose an installation path
 
-**To run v0.26.4:** Download `agentworkshop-0.26.4.tgz` and `SHA256SUMS.txt` from the [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.4). Verify the tarball's SHA-256 before installing it:
+**To run v0.26.5:** Download `agentworkshop-0.26.5.tgz` and `SHA256SUMS.txt` from the [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.5). Verify the tarball's SHA-256 before installing it:
 
 ```bash
-npm install -g ./agentworkshop-0.26.4.tgz
+npm install -g ./agentworkshop-0.26.5.tgz
 aw start
 ```
 
-v0.26.4 is not on npm. On Windows, install `AgentWorkShop-Setup-0.26.4-win-x64.exe` from the Release; other platforms and source checkouts use the tarball above. Neither npm nor `aw update` will install this version from the registry.
+v0.26.5 is not on npm. On Windows, install `AgentWorkShop-Setup-0.26.5-win-x64.exe` from the Release; other platforms and source checkouts use the tarball above. Neither npm nor `aw update` will install this version from the registry.
 
 ## Option A — install a version published to npm
 
