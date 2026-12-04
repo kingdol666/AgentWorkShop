@@ -1,0 +1,119 @@
+{
+ "sessionId": "cs-2954e633",
+ "agentId": "6d3470af-aeb9-40bc-add9-60a2733a61fc",
+ "marker": "[RT-HOT-7t8h]",
+ "results": [
+  {
+   "id": "F0",
+   "name": "auth",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "F1",
+   "name": "agent reply persisted in session",
+   "pass": true,
+   "detail": "[RT-HOT-7t8h]\nREADY"
+  },
+  {
+   "id": "F2",
+   "name": "runtimePrompt marker effective on next turn",
+   "pass": true,
+   "detail": "[RT-HOT-7t8h]\nREADY"
+  },
+  {
+   "id": "F3",
+   "name": "revision bumped, customized, prompt in effective",
+   "pass": true,
+   "detail": "{\"runtimeObjectId\":\"6d3470af-aeb9-40bc-add9-60a2733a61fc\",\"sessionId\":\"cs-2954e633\",\"baseAgentId\":\"4c3f7537-1fcd-4c41-b3f1-c756cc30145c\",\"agentId\":\"6d3470af-aeb9-40bc-add9-60a2733a61fc\",\"name\":\"工艺工程师·session·4\",\"role\":\"worker\",\"harness\":\"omp\",\"baseHarness\":\"omp\",\"enabled\":1,\"revision\":1,\"customized\":true,\"effective\":{\"runtimePrompt\":\"每次回复的第一行必须原样输出标记 [RT-HOT-7t8h] 再回答。\",\"prefab\":null},\"overrides\":{\"runtimePrompt\":\"每次回复的第一行必须原样输出标记 [RT-HOT-7t8h] 再回答。\"},\"profileSupport\":{\"provider\":true,\"model\":true,\"effort\":true},\"channelMode\":\"production_line_integrated\",\"warnings\":[],\"updatedAt\":\"2026-12-05T00:57:04.208+08:00\",\"updatedBy\":\"5c219c60-ef9f-4897-beb3-a64a5989b355\",\"manageable\":true,\"active\":tru"
+  },
+  {
+   "id": "F4",
+   "name": "harness binding retained through override",
+   "pass": true,
+   "detail": "{\"harness\":\"omp\",\"baseHarness\":\"omp\",\"role\":\"worker\"}"
+  },
+  {
+   "id": "F5",
+   "name": "reset returns to inherited metadata",
+   "pass": true,
+   "detail": "reset=200 {\"runtimeObjectId\":\"6d3470af-aeb9-40bc-add9-60a2733a61fc\",\"sessionId\":\"cs-2954e633\",\"baseAgentId\":\"4c3f7537-1fcd-4c41-b3f1-c756cc30145c\",\"agentId\":\"6d3470af-aeb9-40bc-add9-60a2733a61fc\",\"name\":\"工艺工程师·session·4\",\"role\":\"worker\",\"harness\":\"omp\",\"baseHarness\":\"omp\",\"enabled\":1,\"revision\":2,\"customized\":false,\"effective\":{\"prefab\":null},\"overrides\":{},\"profileSupport\":{\"provider\":true,\"model\":true,\"effort\":true},\"channelMode\":\"production_line_integrated\",\"warnings\":[],\"updatedAt\":\"2026-12-05T00:58:4"
+  }
+ ],
+ "reply": "[RT-HOT-7t8h]\nREADY",
+ "runtimeBeforeReset": {
+  "runtimeObjectId": "6d3470af-aeb9-40bc-add9-60a2733a61fc",
+  "sessionId": "cs-2954e633",
+  "baseAgentId": "4c3f7537-1fcd-4c41-b3f1-c756cc30145c",
+  "agentId": "6d3470af-aeb9-40bc-add9-60a2733a61fc",
+  "name": "工艺工程师·session·4",
+  "role": "worker",
+  "harness": "omp",
+  "baseHarness": "omp",
+  "enabled": 1,
+  "revision": 1,
+  "customized": true,
+  "effective": {
+   "runtimePrompt": "每次回复的第一行必须原样输出标记 [RT-HOT-7t8h] 再回答。",
+   "prefab": null
+  },
+  "overrides": {
+   "runtimePrompt": "每次回复的第一行必须原样输出标记 [RT-HOT-7t8h] 再回答。"
+  },
+  "profileSupport": {
+   "provider": true,
+   "model": true,
+   "effort": true
+  },
+  "channelMode": "production_line_integrated",
+  "warnings": [],
+  "updatedAt": "2026-12-05T00:57:04.208+08:00",
+  "updatedBy": "5c219c60-ef9f-4897-beb3-a64a5989b355",
+  "manageable": true,
+  "active": true,
+  "editableFields": [
+   "harness",
+   "provider",
+   "model",
+   "effort",
+   "runtimePrompt",
+   "prefab"
+  ]
+ },
+ "runtimeAfterReset": {
+  "runtimeObjectId": "6d3470af-aeb9-40bc-add9-60a2733a61fc",
+  "sessionId": "cs-2954e633",
+  "baseAgentId": "4c3f7537-1fcd-4c41-b3f1-c756cc30145c",
+  "agentId": "6d3470af-aeb9-40bc-add9-60a2733a61fc",
+  "name": "工艺工程师·session·4",
+  "role": "worker",
+  "harness": "omp",
+  "baseHarness": "omp",
+  "enabled": 1,
+  "revision": 2,
+  "customized": false,
+  "effective": {
+   "prefab": null
+  },
+  "overrides": {},
+  "profileSupport": {
+   "provider": true,
+   "model": true,
+   "effort": true
+  },
+  "channelMode": "production_line_integrated",
+  "warnings": [],
+  "updatedAt": "2026-12-05T00:58:45.906+08:00",
+  "updatedBy": "5c219c60-ef9f-4897-beb3-a64a5989b355",
+  "manageable": true,
+  "active": true,
+  "editableFields": [
+   "harness",
+   "provider",
+   "model",
+   "effort",
+   "runtimePrompt",
+   "prefab"
+  ]
+ }
+}

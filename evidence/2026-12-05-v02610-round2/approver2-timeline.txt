@@ -1,0 +1,6 @@
+17:12:10 login 200 true
+17:12:10 APPROVED ap-c075f45a 配方参数写入审批 status 200
+17:12:16 APPROVED ap-48ec6a46 配方下发审批 status 200
+17:20:35 APPROVED ap-d35e5114 配方试验(整批候选)下发审批 status 200
+17:24:13 ROOT COMPLETED
+17:24:13 poller2 done

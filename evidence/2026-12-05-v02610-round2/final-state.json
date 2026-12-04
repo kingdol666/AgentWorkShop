@@ -1,0 +1,397 @@
+{
+ "at": "2026-12-04T17:25:02.985Z",
+ "health": {
+  "status": "ok",
+  "app": "AgentWorkShop",
+  "version": "0.26.10",
+  "mode": "dev",
+  "uptimeMs": 3282124,
+  "timestamp": "2026-12-05T01:25:02.866+08:00",
+  "workshop": "ready",
+  "wiredAgents": 4,
+  "activeChannels": 1,
+  "daq": {
+   "degraded": false,
+   "mqttOnline": true,
+   "tsdbOnline": true
+  },
+  "memory": {
+   "heapUsedMb": 316,
+   "heapLimitMb": 4288,
+   "rssMb": 564,
+   "externalMb": 20,
+   "heapRatio": 0.0738
+  }
+ },
+ "line": {
+  "line": {
+   "controlMode": "manual",
+   "id": "ln-8c2b98fc",
+   "name": "BOPET-1 双向拉伸聚酯薄膜生产线",
+   "color": "#3aa0ff",
+   "description": "AW-LINE:0llvn6oXsc 按《BOPET-1 线对外接口文档包 v1.0.0》接入；孪生仿真产线；五协议",
+   "simulated": true,
+   "createdAt": "2026-12-04T19:13:05.391+08:00"
+  },
+  "state": {
+   "lineId": "ln-8c2b98fc",
+   "active": true,
+   "runId": "rr-ae50ed47",
+   "recipeId": "rc-d0941eb4",
+   "recipeName": "BOPET-1 25 µm 基准配方",
+   "productId": "pd-c40e2b97",
+   "productName": "25 µm 通用包装膜",
+   "startedAt": "2026-12-04T19:13:09.610+08:00",
+   "taggedSamples": 194903
+  }
+ },
+ "protocolDistribution": {
+  "opcua": 75,
+  "modbus-tcp": 72,
+  "modbus-rtu": 24,
+  "mqtt": 14,
+  "http": 11
+ },
+ "daq": {
+  "running": true,
+  "defaultIntervalMs": 5000,
+  "minIntervalMs": 1000,
+  "defaultPublishIntervalMs": 1000,
+  "minPublishIntervalMs": 0,
+  "queryDisplayIntervalMs": 5000,
+  "minQueryDisplayIntervalMs": 500,
+  "nodesTotal": 196,
+  "nodesOnline": 196,
+  "produced": 144961,
+  "consumed": 298686,
+  "dropped": 0,
+  "samplesStored": 143341,
+  "tsdbDropped": 0,
+  "alarmsRaised": 2,
+  "framesStored": 1618
+ },
+ "daqInfra": {
+  "mqttOnline": true,
+  "tsdbOnline": true,
+  "objectStoreOnline": true,
+  "degraded": false,
+  "warning": "",
+  "startedBy": "direct",
+  "lastCheckAt": "2026-12-05T00:30:21.251+08:00"
+ },
+ "dcw": {
+  "count": 46,
+  "hs2": {
+   "id": "pp-6edfc8d6",
+   "key": "temp-sp-15",
+   "name": "PLC04·定型区 HS2 温度设定",
+   "templateRef": "temp-sp",
+   "unit": "°C",
+   "decimals": 2,
+   "min": null,
+   "max": null,
+   "stepLimit": 3.5,
+   "nodeId": "dw-97583b57",
+   "desc": "烘箱温度设定:烘箱/熔体温度设定:升高使热塑温度上升(成膜更均匀但能耗高、过热降解风险),降低则偏冷易厚度不均(执行点:PLC04·定型区 HS2 温度设定)",
+   "lineId": "ln-8c2b98fc",
+   "driver": "opcua",
+   "enabled": true,
+   "value": 233,
+   "readValue": 233,
+   "state": "ok",
+   "createdAt": "2026-12-04T19:13:07.242+08:00"
+  },
+  "speed": {
+   "id": "pp-e58eeb6d",
+   "key": "speed-sp",
+   "name": "LCS08·线速主令设定",
+   "templateRef": "speed-sp",
+   "unit": "m/min",
+   "decimals": 2,
+   "min": null,
+   "max": null,
+   "stepLimit": 2,
+   "nodeId": "dw-3ba61d82",
+   "desc": "产线速度设定:产线速度设定:升速提高产能但缩短物料受热时间(温度补偿需联动),降速利于精细工艺(执行点:LCS08·线速主令设定)",
+   "lineId": "ln-8c2b98fc",
+   "driver": "http",
+   "enabled": true,
+   "value": 302,
+   "readValue": null,
+   "state": "ok",
+   "createdAt": "2026-12-04T19:13:09.219+08:00"
+  },
+  "length": {
+   "id": "pp-63b0d352",
+   "key": "cw-8e08bfcb-2",
+   "name": "LCS08·单卷长度设定",
+   "templateRef": "cw-8e08bfcb",
+   "unit": "m",
+   "decimals": 2,
+   "min": null,
+   "max": null,
+   "stepLimit": 2700,
+   "nodeId": "dw-4299dd21",
+   "desc": "BOPET·长度设定器:BOPET-1 线接入：长度设定器（m）(执行点:LCS08·单卷长度设定)",
+   "lineId": "ln-8c2b98fc",
+   "driver": "http",
+   "enabled": true,
+   "value": 24900,
+   "readValue": null,
+   "state": "ok",
+   "createdAt": "2026-12-04T19:13:09.252+08:00"
+  }
+ },
+ "recipe": {
+  "id": "rc-d0941eb4",
+  "version": 4,
+  "hs2": 233,
+  "params": 46
+ },
+ "optimizations": [
+  {
+   "id": "opt-02fabb74",
+   "status": "open",
+   "nodeId": "dw-4299dd21",
+   "params": [
+    {
+     "nodeId": "dw-4299dd21",
+     "templateRef": "cw-8e08bfcb",
+     "from": 24000,
+     "to": 24900
+    }
+   ],
+   "verdict": "uncertain",
+   "reason": "恢复性写入,无独立回读,按人工批准执行。01:20:35 trial rr-59917(审批 ap-d35e5114):LCS08 单卷长度 24000→24900 m,ACK=echo-ack(0/2 证实,驱动 http 无 readTopic);line_context 下发值 24900。非实验性调参,不适用 keep/rollback。"
+  },
+  {
+   "id": "opt-19a098b5",
+   "status": "judged-keep",
+   "nodeId": "dw-3ba61d82",
+   "params": [
+    {
+     "nodeId": "dw-3ba61d82",
+     "templateRef": "speed-sp",
+     "from": 300,
+     "to": 302
+    }
+   ],
+   "verdict": "keep",
+   "reason": "补偿实际落地(独立 DAQ 回读 dn-8a44acc5,60s 桶,scope=all):01:01–01:19 稳定 300.00±0.03 m/min;01:20 桶 300.86(过渡);01:21=302.00、01:22=301.99、01:23=301.99、01:24=302.01,与 01:20:35 trial rr-59917 的 302 目标一致;01:00 前为 302.00–302.02。302→300→302 链闭环,恢复 01:00 前运行值。单卷长度仍仅下发值,无独立回读。"
+  },
+  {
+   "id": "opt-612f221f",
+   "status": "judged-keep",
+   "nodeId": "dw-97583b57",
+   "params": [
+    {
+     "nodeId": "dw-97583b57",
+     "templateRef": "temp-sp",
+     "from": 234,
+     "to": 233
+    }
+   ],
+   "verdict": "keep",
+   "reason": "01:12:30–01:17:00(30s 桶,10 桶)HS2 上部 dn-cb887b07 均值 233.521°C(范围 233.398–233.618),回到基线 233.612 的 ±0.3 内;平均膜厚 dn-c7ce995d 25.000µm(24.9973–25.003)在 24.5–25.5 带内;234 窗 01:01–01:05 均值 234.682°C → 复位后回落,无残留。v4 配方 SP=233、PLC 回读 233。"
+  },
+  {
+   "id": "opt-34354b10",
+   "status": "superseded",
+   "nodeId": "dw-4299dd21",
+   "params": [
+    {
+     "nodeId": "dw-4299dd21",
+     "templateRef": "cw-8e08bfcb",
+     "from": 24900,
+     "to": 24000
+    }
+   ],
+   "verdict": null,
+   "reason": ""
+  },
+  {
+   "id": "opt-882ae8a2",
+   "status": "superseded",
+   "nodeId": "dw-3ba61d82",
+   "params": [
+    {
+     "nodeId": "dw-3ba61d82",
+     "templateRef": "speed-sp",
+     "from": 302,
+     "to": 300
+    }
+   ],
+   "verdict": null,
+   "reason": ""
+  },
+  {
+   "id": "opt-cd688b21",
+   "status": "superseded",
+   "nodeId": "dw-97583b57",
+   "params": [
+    {
+     "nodeId": "dw-97583b57",
+     "templateRef": "temp-sp",
+     "from": 233,
+     "to": 234
+    }
+   ],
+   "verdict": null,
+   "reason": ""
+  }
+ ],
+ "tasks": [
+  {
+   "id": "e5467289-cbe5-4ed5-9f15-85868d313982",
+   "state": "COMPLETED",
+   "assignee": "a436f7c8-8ea8-4746-916f-0be2fc179302",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1",
+   "historyBytes": 2,
+   "historyEntries": 0,
+   "artifactBytes": 2263
+  },
+  {
+   "id": "52e2cf02-b23d-4ec0-ab29-e0dd330671f2",
+   "state": "COMPLETED",
+   "assignee": "a436f7c8-8ea8-4746-916f-0be2fc179302",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1",
+   "historyBytes": 2,
+   "historyEntries": 0,
+   "artifactBytes": 1923
+  },
+  {
+   "id": "cb11ea44-93fe-4382-9815-a20f98bab2cf",
+   "state": "COMPLETED",
+   "assignee": "4c3f7537-1fcd-4c41-b3f1-c756cc30145c",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1",
+   "historyBytes": 2,
+   "historyEntries": 0,
+   "artifactBytes": 4361
+  },
+  {
+   "id": "6773591d-7f5d-45e6-8605-02846480862d",
+   "state": "COMPLETED",
+   "assignee": "a436f7c8-8ea8-4746-916f-0be2fc179302",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1",
+   "historyBytes": 141787,
+   "historyEntries": 167,
+   "artifactBytes": 1756
+  },
+  {
+   "id": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1",
+   "state": "COMPLETED",
+   "assignee": "86bae50a-20a9-4106-bb59-653df4109eba",
+   "parent": "",
+   "historyBytes": 64433,
+   "historyEntries": 200,
+   "artifactBytes": 1202
+  },
+  {
+   "id": "eaa154ce-7da0-46d2-accb-86fa5150fa44",
+   "state": "COMPLETED",
+   "assignee": "a436f7c8-8ea8-4746-916f-0be2fc179302",
+   "parent": "2c586dbd-fd52-497a-a1d8-9b01233ca7cc",
+   "historyBytes": 169532,
+   "historyEntries": 198,
+   "artifactBytes": 3150
+  },
+  {
+   "id": "2c586dbd-fd52-497a-a1d8-9b01233ca7cc",
+   "state": "COMPLETED",
+   "assignee": "86bae50a-20a9-4106-bb59-653df4109eba",
+   "parent": "",
+   "historyBytes": 43108,
+   "historyEntries": 136,
+   "artifactBytes": 1173
+  },
+  {
+   "id": "ab00084d-b030-4b7e-b708-c100aead90e0",
+   "state": "COMPLETED",
+   "assignee": "86bae50a-20a9-4106-bb59-653df4109eba",
+   "parent": "",
+   "historyBytes": 20679,
+   "historyEntries": 64,
+   "artifactBytes": 1078
+  }
+ ],
+ "queue": [
+  {
+   "name": "生产主管",
+   "role": "lead",
+   "state": "busy",
+   "queued": 0,
+   "completed": 3,
+   "supervision": "RUNNING",
+   "ctxTokens": 93
+  },
+  {
+   "name": "数据分析师",
+   "role": "worker",
+   "state": "busy",
+   "queued": 0,
+   "completed": 4,
+   "supervision": "IDLE",
+   "ctxTokens": 165
+  },
+  {
+   "name": "知识调优工程师",
+   "role": "worker",
+   "state": "busy",
+   "queued": 0,
+   "completed": 0,
+   "supervision": "IDLE",
+   "ctxTokens": 1000
+  },
+  {
+   "name": "工艺工程师",
+   "role": "worker",
+   "state": "busy",
+   "queued": 0,
+   "completed": 1,
+   "supervision": "IDLE",
+   "ctxTokens": 688
+  }
+ ],
+ "hitl": [
+  {
+   "id": "ap-d35e5114",
+   "status": "approved",
+   "title": "配方试验(整批候选)下发审批",
+   "createdAt": "2026-12-05T01:20:32.904+08:00"
+  },
+  {
+   "id": "ap-48ec6a46",
+   "status": "approved",
+   "title": "配方下发审批",
+   "createdAt": "2026-12-05T01:12:15.758+08:00"
+  },
+  {
+   "id": "ap-c075f45a",
+   "status": "approved",
+   "title": "配方参数写入审批",
+   "createdAt": "2026-12-05T01:04:03.863+08:00"
+  },
+  {
+   "id": "ap-1027fef5",
+   "status": "approved",
+   "title": "配方下发审批",
+   "createdAt": "2026-12-05T01:00:33.695+08:00"
+  },
+  {
+   "id": "ap-ccdc6048",
+   "status": "approved",
+   "title": "配方参数写入审批",
+   "createdAt": "2026-12-05T01:00:23.121+08:00"
+  }
+ ],
+ "experience": {
+  "line": {
+   "candidate": 7,
+   "validated": 1
+  },
+  "nonline": {
+   "candidate": 3,
+   "validated": 1
+  }
+ }
+}

@@ -1,0 +1,245 @@
+{
+ "at": "2026-12-04T17:24:38.157Z",
+ "agents": [
+  {
+   "id": "86bae50a-20a9-4106-bb59-653df4109eba",
+   "name": "生产主管",
+   "role": "lead",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "a436f7c8-8ea8-4746-916f-0be2fc179302",
+   "name": "数据分析师",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "4abb6d21-28ab-4a44-8ded-d300af041e7b",
+   "name": "知识调优工程师",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "4c3f7537-1fcd-4c41-b3f1-c756cc30145c",
+   "name": "工艺工程师",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "daa4111d-4fd0-4f23-84ce-21e28fad92dd",
+   "name": "生产主管·session·1",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "740d7ace-49cd-4467-b3ff-083145308268",
+   "name": "数据分析师·session·2",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "e237969e-5306-43d8-b8e3-ac34681bca23",
+   "name": "知识调优工程师·session·3",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  },
+  {
+   "id": "6d3470af-aeb9-40bc-add9-60a2733a61fc",
+   "name": "工艺工程师·session·4",
+   "role": "worker",
+   "harness": "omp",
+   "enabled": 1
+  }
+ ],
+ "queue": [
+  {
+   "name": "生产主管",
+   "role": "lead",
+   "state": "busy",
+   "queued": 0,
+   "completed": 3,
+   "ctx": {
+    "usedTokens": 93,
+    "contextWindow": 1000000,
+    "percent": 0.000093,
+    "compacting": false
+   },
+   "supervision": {
+    "attemptId": "2e3729ff-9151-47ba-b2cc-7eb9b492cac4",
+    "channelId": "7ab1a30f-2b32-456d-8f2b-5ef3d54624ff",
+    "leadAgentId": "86bae50a-20a9-4106-bb59-653df4109eba",
+    "state": "RUNNING",
+    "startedAt": "2026-12-05T01:24:29.042+08:00",
+    "watchdogAt": null,
+    "completedAt": null,
+    "snapshotRevision": 5,
+    "activeRootId": null,
+    "watchdogCount": 0,
+    "lastSignalAt": null,
+    "lastDecisionKind": null
+   },
+   "continuity": {
+    "leaseId": "7958f1d4-1dd2-4fed-9300-716669bf6e75",
+    "mode": "persistent",
+    "pid": 80572,
+    "activeTaskIds": [],
+    "reuseCount": 5
+   }
+  },
+  {
+   "name": "数据分析师",
+   "role": "worker",
+   "state": "busy",
+   "queued": 0,
+   "completed": 4,
+   "ctx": {
+    "usedTokens": 165,
+    "contextWindow": 1000000,
+    "percent": 0.000165,
+    "compacting": false
+   },
+   "supervision": {
+    "attemptId": null,
+    "state": "IDLE",
+    "startedAt": null,
+    "watchdogAt": null,
+    "activeRootId": null,
+    "watchdogCount": 0,
+    "completedAt": null,
+    "snapshotRevision": null,
+    "lastSignalAt": null,
+    "lastDecisionKind": null
+   },
+   "continuity": {
+    "leaseId": "c40069bb-8164-493a-917f-9fcd0093b0b1",
+    "mode": "persistent",
+    "pid": 98664,
+    "activeTaskIds": [],
+    "reuseCount": 7
+   }
+  },
+  {
+   "name": "知识调优工程师",
+   "role": "worker",
+   "state": "busy",
+   "queued": 0,
+   "completed": 0,
+   "ctx": {
+    "usedTokens": 1000,
+    "contextWindow": 1000000,
+    "percent": 0.001,
+    "compacting": false
+   },
+   "supervision": {
+    "attemptId": null,
+    "state": "IDLE",
+    "startedAt": null,
+    "watchdogAt": null,
+    "activeRootId": null,
+    "watchdogCount": 0,
+    "completedAt": null,
+    "snapshotRevision": null,
+    "lastSignalAt": null,
+    "lastDecisionKind": null
+   },
+   "continuity": {
+    "leaseId": "b25b85f1-9e41-43da-9f8f-0204e3d07611",
+    "mode": "persistent",
+    "pid": 98448,
+    "activeTaskIds": [],
+    "reuseCount": 0
+   }
+  },
+  {
+   "name": "工艺工程师",
+   "role": "worker",
+   "state": "busy",
+   "queued": 0,
+   "completed": 1,
+   "ctx": {
+    "usedTokens": 688,
+    "contextWindow": 1000000,
+    "percent": 0.000688,
+    "compacting": false
+   },
+   "supervision": {
+    "attemptId": null,
+    "state": "IDLE",
+    "startedAt": null,
+    "watchdogAt": null,
+    "activeRootId": null,
+    "watchdogCount": 0,
+    "completedAt": null,
+    "snapshotRevision": null,
+    "lastSignalAt": null,
+    "lastDecisionKind": null
+   },
+   "continuity": {
+    "leaseId": "c84c9591-8e05-4566-af8d-d3a1c25bc634",
+    "mode": "persistent",
+    "pid": 77908,
+    "activeTaskIds": [],
+    "reuseCount": 7
+   }
+  }
+ ],
+ "tasks": [
+  {
+   "id": "ab00084d-b030-4b7e-b708-c100aead90e0",
+   "title": "BOPET-1 接入确认（零写）",
+   "state": "COMPLETED"
+  },
+  {
+   "id": "2c586dbd-fd52-497a-a1d8-9b01233ca7cc",
+   "title": "E2E 产线零写 nirw",
+   "state": "COMPLETED"
+  },
+  {
+   "id": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1",
+   "title": "闭环调控验收 HS2 233→234→233 00:55",
+   "state": "COMPLETED"
+  },
+  {
+   "id": "eaa154ce-7da0-46d2-accb-86fa5150fa44",
+   "title": "零写读数：三测点5分钟均值与刷新判定",
+   "state": "COMPLETED",
+   "parent": "2c586dbd-fd52-497a-a1d8-9b01233ca7cc"
+  },
+  {
+   "id": "6773591d-7f5d-45e6-8605-02846480862d",
+   "title": "基线读数：HS2 233 与膜厚（234 前）",
+   "state": "COMPLETED",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1"
+  },
+  {
+   "id": "cb11ea44-93fe-4382-9815-a20f98bab2cf",
+   "title": "HS2 234 下发→5分钟观测→233 复位",
+   "state": "COMPLETED",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1"
+  },
+  {
+   "id": "52e2cf02-b23d-4ec0-ab29-e0dd330671f2",
+   "title": "复测审计：HS2 234 五分钟窗口（独立只读）",
+   "state": "COMPLETED",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1"
+  },
+  {
+   "id": "e5467289-cbe5-4ed5-9f15-85868d313982",
+   "title": "复位 233 五分钟窗复测（独立只读）",
+   "state": "COMPLETED",
+   "parent": "782a7e75-ae9f-49e9-9cfd-c15e148e5cb1"
+  }
+ ],
+ "comms": {
+  "totalRecent": 0,
+  "agentMessages": 0,
+  "lastAgentText": ""
+ }
+}
