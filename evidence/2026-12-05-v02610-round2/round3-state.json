@@ -1,0 +1,78 @@
+{
+ "at": "2026-12-04T18:13:13.366Z",
+ "recipeB": {
+  "id": "rc-6e54d5fa",
+  "version": 1,
+  "qcs": 25.2,
+  "params": 46
+ },
+ "final": {
+  "hs2": {
+   "value": 233,
+   "read": 233
+  },
+  "speed": {
+   "value": 302,
+   "read": null
+  },
+  "length": {
+   "value": 24900,
+   "read": null
+  },
+  "recipe": {
+   "id": "rc-d0941eb4",
+   "version": 4,
+   "hs2": 233
+  },
+  "daq": {
+   "PLC04·定型区 HS2 上部温度": 233.59,
+   "QCS07·平均膜厚": 25,
+   "LCS08·线速实际值": 302.038
+  }
+ },
+ "optimizations": [
+  {
+   "id": "opt-778fdeba",
+   "status": "judged-keep",
+   "nodeId": "dw-97583b57",
+   "verdict": "keep"
+  },
+  {
+   "id": "opt-7d1b2266",
+   "status": "judged-keep",
+   "nodeId": "dw-97583b57",
+   "verdict": "keep"
+  },
+  {
+   "id": "opt-02fabb74",
+   "status": "open",
+   "nodeId": "dw-4299dd21",
+   "verdict": "uncertain"
+  },
+  {
+   "id": "opt-19a098b5",
+   "status": "judged-keep",
+   "nodeId": "dw-3ba61d82",
+   "verdict": "keep"
+  },
+  {
+   "id": "opt-612f221f",
+   "status": "judged-keep",
+   "nodeId": "dw-97583b57",
+   "verdict": "keep"
+  }
+ ],
+ "experience": {
+  "candidate": 8,
+  "validated": 1
+ },
+ "memoryScopes": {
+  "auto": "记忆检索结果(3 条, scope=auto;召回度量 hits=13/misses=0/命中率=100%):\n  [shared · semantic · score=1 · channel-shared · channel=7ab1a30f · 2026-12-05 01:06] BOPET-1 HS2 233→234 五分钟后响应:1:1、偏置不变、膜厚无损\n    BOPET-1(ln-8c2b98fc) 2026-12-05 01:00:34.166 HS2 233→234 °C 下发 (recipe v3,批次 rr-b90b7) 后 5 分钟实测 (daq_query,30s 桶,窗 01:00:34–01:05:45,n=11 桶 ):\n1) HS2 上部 dn-cb887b07:234.658 °C [234.448, 234.772],末桶 234.627。对基线 Q2(00:55:29–01:00:29,233.612)Δ=+1.046 °C →  增益 ≈1:1。PV−SP=+0.658,基线为  +0.612(SP 233 时 ),偏置漂移  +0.046 →  偏置 ≈ 常量 (+0.61~0.66),可作后续步进预测器:预测 PV ≈ SP + 0.63。无过冲 (max=SP+0.77,±2 °C 判据内 )。\n2)  响应时序:233.45@01:00:30 → 234.02@01:00:35 → 234.32@01:00:40 → 234.45@01:00:45 →  稳定 234.65–234.77;热惯性台阶约 1\n  [shared · semantic · score=0.988 · channel-shared · channel=7ab1a30f · 2026-12-05 01:01] BOPET-1 HS2 234 实际下发时刻 01:00:34 与 ACK 失败面\n    BOPET-1(ln-8c2b98fc) 2026-12-05 01:00:34 工艺工程师执行 recipe.apply v3( 批次 rr-b90b7,配方 rc-d0941eb4 v2→v3):HS2 233→234 °C 入干预台账  [agent]。\n1)  边界:01:00:29 查询的最近 5 分钟 (00:55:29–01:00:29,5s 桶 ) 为变更前基线  —— HS2 233.612 °C[233.35,233.87]、 膜厚 25.000 µm[24.9825,25.012]、 出口膜温 241.588 °C[241.22,241.89];01:00:34 之后的数据不得并入基线。\n2)  响应:HS2 上部 PV 233.45@01:00:30 → 234.02@01:00:35 → 234.32@01:00",
+  "line": "跨频道检索无命中(query=\"HS2 234\", scope=line)。global 档读同 owner 的共享区(人工发布 + 已部署经验，不要求工业模式);line/product 需工业模式且 status=active/validated。",
+  "channel": "记忆检索结果(3 条, scope=channel;召回度量 hits=14/misses=0/命中率=100%):\n  [private · experience · score=1 · private · scope=line:ln-8c2b98fc · outcome=negative · status=candidate · channel=7ab1a30f · task=0b9e74a2 · root=0b9e74a2 · 2026-12-05 01:57] 未完成：E2E2 经验复用调温 233→234→233 01:51\n    [anecdotal]  任务 「E2E2 经验复用调温 233→234→233 01:51」 终态 CANCELED；结论：[mode:goal][criteria:交付物含检索经验数值 、 预测 vs 实际 、 膜厚 、 两次判读 、233 复位回读；最终 HS2=233；仅 HS2 一个节点被写。] 【 经验复用  + RSI 闭环验收 】 目标：先检索本产线已验证经验，预测 HS2 233→234 的响应，再用受治理试验验证预测，判读后复位 233。\n1)  开工前必须用 search_memory(scope=line)  检索本线 HS2 经验；引用检索到的具体数值 （ 上轮实测 HS2 234 窗口约 234.68°C、 较 233 基线  +1.07°C、 膜厚 25.000µm）。\n2)  数据分析师读当前基线：HS2 实际温度 、 平均膜\n  [private · experience · score=1 · private · scope=line:ln-8c2b98fc · outcome=positive · status=candidate · channel=7ab1a30f · task=782a7e75 · root=782a7e75 · 2026-12-05 01:24] 完成：闭环调控验收 HS2 233→234→233 00:55\n    [anecdotal]  任务 「 闭环调控验收 HS2 233→234→233 00:55」 终态 COMPLETED；结论：【 目标完成总结 】\n 目标:闭环调控验收 HS2 233→234→233(00:55 基线起,BOPET-1 ln-8c2b98fc /  配方 rc-d0941eb4)\n 判定标准:交付物包含基线 、234 下发回读 、5 分钟观测 、233 复位回读四组数值;最终配方 HS2=233;仅 HS2 一个节点被写。完成过程:数据分析师 6773591d 基线 (00:52:00–00:57:00,HS2 上部 233.612°C[233.36,233.91]、 平均膜厚 25.001µm、 断面 2σ 1.443%)"
+ },
+ "npm": {
+  "version": "0.26.10",
+  "tar": "dist.tarball = 'https://registry.npmjs.org/agentworkshop/-/agentworkshop-0.26.10.tgz'\ndist.shasum = '1293e753f9ee65a2d3916b270d8a5202639f07d9'"
+ }
+}

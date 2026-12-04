@@ -1,0 +1,22 @@
+{
+ "at": "2026-12-04T18:12:17.419Z",
+ "wait": 218705,
+ "trial": {
+  "status": 200,
+  "text": "试验已整批下发并全部设备证实(1/1,批次 rr-a8b73):PLC04·定型区 HS2 温度设定→233°C [证实✓]。假设:复位到基线 233°C：消除 234 试验影响，恢复验收前设定；上轮同路径已验证 233 回读与膜厚 25.0。。\n人工附言:E2E 人工审批：批准 HS2 复位 233 试验。注意:本次试验**未写入配方版本** —— 等待工艺惯性后 daq_query 复测判读:有进步/达标 → recipe_update 把候选值固化进配方(同 id 版本+1);无进步/劣化 → recipe_rollback(recipe_id, dispatch=true, reason=…) 统一回退(定义回退+PLC 整批恢复)。"
+ },
+ "approved": null,
+ "params": {
+  "value": 233,
+  "read": 233
+ },
+ "daq": {
+  "PLC04·定型区 HS2 上部温度": 234.86,
+  "QCS07·平均膜厚": 25.01
+ },
+ "judged": {
+  "record": "opt-778fdeba",
+  "status": 200,
+  "text": "判定已入册:记录 opt-778fdeba → keep(复位 233 已回读；本次试验收口 keep。)。已定档为已验证经验(配方已标记 lastGood)。"
+ }
+}
