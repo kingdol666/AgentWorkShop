@@ -71,6 +71,18 @@ test('同配方/产线配方绑定的 lead 有判定权', () => {
   assert.equal(canJudgeByRecipeBinding('lead-none', { recipeId: 'rc-bound', lineId: 'ln-bound' }), false)
 })
 
+test('recipe 绑定的属主可判定自己创建的 open 记录(无需 dcw 节点绑定)', async () => {
+  const bindings = getAgentNodeBindingRepo()
+  bindings.bind('owner-recipe', 'rc-owner', 'recipe', 'manual')
+  const id = openRecord('owner-recipe', 'rc-owner', 'ch-1')
+  const res = await toolDcwJudge('owner-recipe', { record_id: id, verdict: 'keep', reason: '属主实测达标:膜厚在带内,固化' })
+  assert.equal(res.isError, undefined, res.text)
+  assert.match(res.text, /判定已入册/)
+  const rec = repo.byId(id)
+  assert.equal(rec?.judge?.verdict, 'keep')
+  assert.equal(rec?.judge?.by, 'agent')
+})
+
 test('recipe 绑定的 lead 可实际判定他人的 open 记录', async () => {
   const bindings = getAgentNodeBindingRepo()
   bindings.bind('lead-judge', 'rc-judge', 'recipe', 'manual')

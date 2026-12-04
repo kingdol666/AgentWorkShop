@@ -66,9 +66,13 @@ export async function toolDcwJudge(agentId: string, args: { record_id?: string, 
   const takeover = staleTakeover || recipeJudge
   if (record.agentId !== agentId && !takeover)
     return { text: `记录 ${recordId} 不是你发起的优化(发起者:${record.agentId ?? '用户'})。可执行:属主自行 dcw_judge;同配方/产线配方绑定的 lead 接管;等待超时接管;或由同频道新试验 supersede。`, isError: true }
-  // 接管是「时间/配方归属」判定,不是「点位」权限 —— 仍要求 dcw 绑定或配方级绑定
+  // 接管是「时间/配方归属」判定,不是「点位」权限 —— 他人记录仍要求 dcw 绑定或配方级绑定。
+  // 属主例外:记录由该 agent 自己通过 recipe 绑定下发产生,判定只入册、不写 PLC;
+  // 不能因为节点绑定随后被收回就让记录永久 open(实测配方绑定 agent 下发后无法自判,
+  // 只能等人类在台账落判,优化锁与经验沉淀都被卡住)。
+  const owner = record.agentId === agentId
   const auth = requireDcwBinding(agentId, record.nodeId, '判定该记录')
-  if ('error' in auth && !recipeJudge) return auth.error
+  if ('error' in auth && !recipeJudge && !owner) return auth.error
   try {
     const finalReason = takeover
       ? `[${staleTakeover ? '接管孤儿记录,原属主超时未判定' : '同配方绑定接管'}:原属主 ${record.agentId ?? '?'}] ${reason}`
