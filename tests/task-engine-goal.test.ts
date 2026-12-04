@@ -78,6 +78,23 @@ test('T-1 重复派发/重复汇总：WORKING→WORKING 幂等 no-op，不抛 IN
   )
 })
 
+test('T-1b 完成时 history 为空 → 补一条 task-completed 审计条目', () => {
+  const { engine } = harness()
+  const task = engine.create({
+    channelId: 'ch-1',
+    creatorId: 'user-1',
+    assigneeId: 'worker-1',
+    title: '长回合直交任务',
+    description: '直接 complete_task，无过程进度消息',
+  })
+  engine.transition(task.id, 'WORKING', 'user-1')
+  const done = engine.complete(task.id, evidence('交付成果 A：温差 ±2℃'))
+  assert.ok(done.history.length >= 1, '完成任务的 history 不得为空')
+  const last = done.history.at(-1) as { parts?: Array<{ text?: string }>, metadata?: Record<string, unknown> }
+  assert.equal(last.metadata?.['x-aw-system'], 'task-completed')
+  assert.match(last.parts?.[0]?.text ?? '', /任务完成/)
+})
+
 const childFailed = (engine: InstanceType<typeof TaskEngine>, parent: { id: string }, title: string) => {
   const c = makeChild(engine, parent, title)
   engine.transition(c.id, 'WORKING', 'system')

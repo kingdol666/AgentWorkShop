@@ -11,7 +11,7 @@
 Self-hosted · session-scoped · evidence before conclusions · plant-side control keeps the final veto.</p>
 
 <p align="center">
-  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.1"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.11"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2023.4-465c32" alt="Node.js >= 23.4">
   <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
@@ -122,12 +122,12 @@ agent ──binding──▶ node (DAQ read / governed write)
 
 ## Quick start
 
-Current source version: **v0.26.10 (released 2026-12-04)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.10).
+Current source version: **v0.26.11 (released 2026-12-04)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.111).
 
-**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.1.tgz`, or `Get-FileHash .\agentworkshop-0.26.1.tgz -Algorithm SHA256` in PowerShell).
+**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.11/agentworkshop-0.26.11.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.11/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.11.tgz`, or `Get-FileHash .\agentworkshop-0.26.11.tgz -Algorithm SHA256` in PowerShell).
 
 ```bash
-npm install -g ./agentworkshop-0.26.1.tgz
+npm install -g ./agentworkshop-0.26.11.tgz
 aw start
 ```
 
@@ -135,9 +135,9 @@ Open **[http://localhost:3001](http://localhost:3001)**. The package contains a 
 
 **First run.** Create a generic Channel, choose the scripted `mock` engine for its Leader, and send a message: a plain message goes to the session Leader and gets a reply, while Task mode or `/task` creates tracked work. No model credentials or equipment are needed for this trial. For real models and engines, see [engine setup](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html).
 
-**Windows desktop.** Install `AgentWorkShop-Setup-0.26.1-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
+**Windows desktop.** Install `AgentWorkShop-Setup-0.26.11-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
 
-**Distribution status.** v0.26.1 is not on the npm registry. Registry installs (`npm install -g agentworkshop`, `npx agentworkshop start`) and `aw update` do not install this version. Use the release tarball, the Windows installer, or run from source.
+**Distribution status.** v0.26.11 is published on the npm registry (`npm install -g agentworkshop@0.26.11`; `aw update` picks it up). The GitHub Release also carries the offline tarball and Windows installer.
 
 <details>
 <summary><b>Run from source and try an isolated simulated line</b></summary>
@@ -145,7 +145,7 @@ Open **[http://localhost:3001](http://localhost:3001)**. The package contains a 
 Install the pnpm version declared in [`package.json`](./package.json), then:
 
 ```bash
-git clone --depth 1 --branch v0.26.1 https://github.com/kingdol666/AgentWorkShop.git
+git clone --depth 1 --branch v0.26.11 https://github.com/kingdol666/AgentWorkShop.git
 cd AgentWorkShop
 pnpm install
 pnpm dev

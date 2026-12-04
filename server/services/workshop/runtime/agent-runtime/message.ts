@@ -186,7 +186,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             assignmentGeneration: generation,
             executionLeaseId: leaseId,
             signal: activeRunSignal,
-            assertActive: () => {
+            assertActive: (opts?: { allowBudgetExhausted?: boolean }) => {
               if (activeRunSignal.aborted) throw new Error('task execution aborted')
               if (this.deps.taskEngine.isLegacyRecoveryBlocked?.(taskId)) throw new Error('task blocked by legacy recovery hold')
               const current = this.deps.taskEngine.get(taskId)
@@ -198,8 +198,9 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
                 || current.executionLeaseRevokedAt) {
                 throw new Error('stale task execution lease')
               }
-              // 根预算租约:过期后任何派发/写入都必须 fail-closed(2026-11-29 实测修复)
-              assertRootBudgetActive(id => this.deps.taskEngine.get(id), taskId)
+              // 根预算租约:过期后任何派发/写入都必须 fail-closed(2026-11-29 实测修复)。
+              // complete_task 传 allowBudgetExhausted=true:完成是收口，不是新的派发/写入。
+              if (!opts?.allowBudgetExhausted) assertRootBudgetActive(id => this.deps.taskEngine.get(id), taskId)
             },
           }
         : undefined

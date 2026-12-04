@@ -221,6 +221,40 @@ test('跨频道读：同产线命中（成员可读，非 lead-only）', () => {
   }
 })
 
+test('跨频道读：单频道产线的自身 line 经验也必须命中（知识池含自身）', () => {
+  const { db, repo } = fixture([
+    { id: 'ch-a', owner: 'u-1', lineId: 'line-1' },
+  ])
+  try {
+    seedExp(repo, { channelId: 'ch-a', scopeKind: 'line', scopeKey: 'line-1' })
+    const mgr = shim(db, repo, { 'ch-a': [{ id: 'worker-1', role: 'worker' }] })
+    const rows = mgr.searchSharedExperience('ch-a', 'worker-1', { query: '均热段 温差 整定', scope: 'line' })
+    assert.equal(rows.length, 1, '没有其它同线频道时，自身 validated line 经验仍应命中')
+    assert.equal(rows[0]!['channelId'], 'ch-a')
+    assert.equal(rows[0]!['scopeKey'], 'line-1')
+  }
+  finally {
+    db.close()
+  }
+})
+
+test('跨频道读：无会话的 base lead 也能用频道 lineId 查本线经验', () => {
+  const { db, repo } = fixture([
+    { id: 'ch-a', owner: 'u-1', lineId: 'line-1' },
+  ])
+  try {
+    seedExp(repo, { channelId: 'ch-a', scopeKind: 'line', scopeKey: 'line-1' })
+    const mgr = shim(db, repo, { 'ch-a': [{ id: 'lead-1', role: 'lead' }] })
+    // base channel agent 没有 session 快照（channel 级任务）——line 档必须回落到频道 lineId
+    ;(mgr as unknown as { channelSessionScopeOfAgent: () => null }).channelSessionScopeOfAgent = () => null
+    const rows = mgr.searchSharedExperience('ch-a', 'lead-1', { query: '均热段 温差 整定', scope: 'line' })
+    assert.equal(rows.length, 1, '无 session 的 base lead 查 line 经验应命中频道自身')
+  }
+  finally {
+    db.close()
+  }
+})
+
 test('跨频道负样本：不同产线 / 不同 owner / 停用频道 一律零命中', () => {
   const { db, repo } = fixture([
     { id: 'ch-a', owner: 'u-1', lineId: 'line-1' },

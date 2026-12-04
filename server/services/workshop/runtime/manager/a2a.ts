@@ -926,27 +926,38 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
 
     // ── 2) 跨频道经验(需工业模式 + 可信产线/产品锚点 + 可读访问模式) ──
     let others: ChannelRow[]
-    let ownScope: ReturnType<typeof this.channelSessionScopeOfAgent> = null
+    let ownScope: ReturnType<typeof this.channelSessionScopeOfAgent>
     try {
       if (!crossChannelReadable) return out
       if (this.channelModeForAgent(agentId) !== 'production_line_integrated') return out
       ownScope = this.channelSessionScopeOfAgent(channelId, agentId)
-      if ((input.scope === 'line' || input.scope === 'product') && !ownScope) return out
+      // line 档允许无会话：频道自身的 lineId 就是可信锚点（base lead/worker 也要能查本线经验）。
+      // product 档仍必须来自服务端可信会话快照（产品选择绝不是调用方可控授权）。
+      const channelLineId = this.deps.repos.channels.findById(channelId)?.lineId ?? ''
+      const selfLineId = ownScope?.lineId || channelLineId
+      if (input.scope === 'product' && !ownScope) return out
+      if (input.scope === 'line' && !selfLineId) return out
       others = this.otherSameOwnerChannels(channelId).filter((c) => {
         if (this.channelModeOf(c.id) !== 'production_line_integrated') return false
         if (input.scope !== 'line') return true
         const bindings = this.deps.repos.memories.channelScope(c.id)
-        return bindings.lineId === ownScope?.lineId
+        return bindings.lineId === selfLineId
       })
     }
     catch { return out }
-    if (others.length === 0) return out
+    // line/product/global 是「知识池」语义，不是「只看别人」：当前频道自身的
+    // validated/active 经验也属于该池。此前只查 otherSameOwnerChannels，单频道
+    // 产线（如 BOPET 唯一频道）会整档零命中，与 auto/channel 结果矛盾（2026-12-05 实机）。
+    // 仅当本频道自身也是工业模式时才纳入（generic 请求方不得借 self 绕过模式闸）。
+    const includeSelf = this.channelModeOf(channelId) === 'production_line_integrated'
+    const searchChannelIds = [...(includeSelf ? [channelId] : []), ...others.map(c => c.id)]
+    if (searchChannelIds.length === 0) return out
     // line 档:未显式给 key 时用本 channel 的产线绑定;product 必须显式给 key;global 不需要 key
     let scopeKey = input.scopeKey?.trim() ?? ''
     if (input.scope === 'line') {
-      const selfSession = this.channelSessionScopeOfAgent(channelId, agentId)
-      if (!selfSession || !selfSession.lineId || (scopeKey && scopeKey !== selfSession.lineId)) return out
-      scopeKey = selfSession.lineId
+      const lineAnchor = ownScope?.lineId || (this.deps.repos.channels.findById(channelId)?.lineId ?? '')
+      if (!lineAnchor || (scopeKey && scopeKey !== lineAnchor)) return out
+      scopeKey = lineAnchor
     }
     // A product selector is never authority: an integrated session can search
     // only the product frozen in its server-verified binding snapshot.
@@ -956,7 +967,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     }
     const rows = this.deps.repos.memories.searchExperienceAcross(
       matchQuery,
-      others.map(c => c.id),
+      searchChannelIds,
       {
         scopeKinds: [input.scope],
         scopeKey: scopeKey || undefined,
@@ -972,7 +983,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       out.push({
         id: r.id,
         channelId: r.channelId,
-        channelName: others.find(c => c.id === r.channelId)?.name ?? r.channelId,
+        channelName: others.find(c => c.id === r.channelId)?.name ?? channelNameOf(r.channelId),
         title: r.title,
         content: unsegmentCJK(r.content).slice(0, 400),
         outcome: r.outcome ?? 'neutral',

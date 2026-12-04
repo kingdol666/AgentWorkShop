@@ -561,7 +561,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     if (task.state === 'CANCELED' || task.state === 'FAILED') {
       throw new AppError(409, 'TASK_TERMINAL', `任务 ${input.taskId.slice(0, 8)} 已被平台${task.state === 'CANCELED' ? '取消' : '判定失败'},不能再标记完成;请继续处理队列下一项`)
     }
-    currentExecutionScope()?.assertActive()
+    // 完成是收口，不是新的派发/写入：预算已耗尽时仍允许提交完成（租约有效性照查）。
+    currentExecutionScope()?.assertActive({ allowBudgetExhausted: true })
     const completed = this.getTaskEngine().complete(input.taskId, input.artifacts)
     // goal 保底合成产物广播(goal 模式父任务且 lead 未自带总结时,taskEngine 追加了
     // 平台合成的 goal-summary;以 goal-summary 语义 + artifactId 差集识别,幂等不重复广播)

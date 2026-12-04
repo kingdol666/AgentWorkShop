@@ -122,7 +122,8 @@ export async function handleCompleteTask(
       parts: [{ text: deliverable ?? summary }],
     })
   }
-  currentExecutionScope()?.assertActive()
+  // 完成是收口，不是新的派发/写入：预算已耗尽时仍允许提交完成（租约有效性照查）。
+  currentExecutionScope()?.assertActive({ allowBudgetExhausted: true })
   await ws.completeTask(taskId, artifacts)
   state.currentTaskId = null
   // 完成即衔接:报告队列余量与下一项(状态同步 + 驱动继续处理)

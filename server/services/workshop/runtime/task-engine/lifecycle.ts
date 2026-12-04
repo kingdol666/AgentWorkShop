@@ -3,6 +3,7 @@
  * (拆分层,承 TaskEngineTransition;方法体与原文件逐行一致)
  */
 import { TaskEngineTransition } from './transition'
+import { randomUUID } from 'node:crypto'
 import type { A2AArtifact } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
 import { TERMINAL_TASK_STATES } from '../../types/task'
@@ -102,6 +103,27 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     }
     else {
       this.repos.tasks.update(taskId, { progress: 100 })
+    }
+    // 审计最小保证：无过程 status 消息的 worker 任务（长回合直接 complete_task）
+    // 此前 history_json 恒为空，事后无法从任务面看到任何执行记录。完成时补一条
+    // task-completed 审计条目；已有过程历史的任务不追加，避免污染既有时间线。
+    const current = this.requireTask(taskId)
+    if (current.history.length === 0) {
+      const summaryText = [...task.artifacts, ...(artifacts ?? [])]
+        .flatMap(a => a.parts)
+        .map(p => ('text' in p ? p.text : ''))
+        .join(' ')
+        .trim()
+        .slice(0, 500)
+      this.repos.tasks.update(taskId, {
+        history: [{
+          messageId: randomUUID(),
+          contextId: task.channelId,
+          role: 'ROLE_AGENT' as const,
+          parts: [{ text: summaryText ? `任务完成：${summaryText}` : `任务完成：${task.title}` }],
+          metadata: { 'x-aw-system': 'task-completed' },
+        }],
+      })
     }
     this.transition(taskId, 'COMPLETED', task.assigneeId)
     return this.requireTask(taskId)

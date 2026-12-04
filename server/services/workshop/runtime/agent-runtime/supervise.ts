@@ -208,10 +208,10 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
           assignmentGeneration: rootGeneration,
           executionLeaseId: rootLeaseId,
           signal: controller.signal,
-          assertActive: () => {
+          assertActive: (opts?: { allowBudgetExhausted?: boolean }) => {
             if (controller.signal.aborted || !validRoot()) throw new Error('supervision task execution lease is stale')
-            // 根预算租约:过期后监督回合也不得再派发/写入
-            assertRootBudgetActive(id => this.deps.taskEngine.get(id), rootId)
+            // 根预算租约:过期后监督回合也不得再派发/写入；complete_task 收口除外
+            if (!opts?.allowBudgetExhausted) assertRootBudgetActive(id => this.deps.taskEngine.get(id), rootId)
           },
         }
       : undefined

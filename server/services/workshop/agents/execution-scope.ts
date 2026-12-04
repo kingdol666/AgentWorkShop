@@ -13,7 +13,8 @@ export interface ExecutionScope {
   readonly assignmentGeneration?: number
   readonly executionLeaseId?: string
   readonly signal: AbortSignal
-  readonly assertActive: () => void
+  /** 租约/预算校验；complete_task 可只校验租约（完成不是新的派发/写入） */
+  readonly assertActive: (opts?: { allowBudgetExhausted?: boolean }) => void
 }
 
 const storage = new AsyncLocalStorage<ExecutionScope | undefined>()

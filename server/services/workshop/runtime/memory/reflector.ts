@@ -40,6 +40,8 @@ export interface TaskFact {
   productId?: string
   /** 失败场合的失败分类（project_work_item_attempts.failure_class） */
   failureClass?: string
+  /** 终态收口原因（取消/失败时来自 tasks.close_reason） */
+  closeReason?: string
 }
 
 /** 项目成果评审终态事实（reviewResult / decideApproval 之后采集） */
@@ -155,6 +157,10 @@ export function distillTaskFact(f: TaskFact): DistilledExperience | null {
     : ''
   const body = (f.deliverable ?? '').trim().slice(0, 300)
   if (!body && !criteriaFailed && !verdictText) return null
+  // 取消不是学习单元：外部/人工取消（模型配额、用户终止、上级作废等）产生的
+  // "未完成"负样本会污染经验池。取消事实由 episodic memory 的 closeReason 保留；
+  // 只有 FAILED 才是业务失败，才沉淀教训（2026-12-05 实机 0b9e74a2 负样本）。
+  if (f.state === 'CANCELED') return null
 
   const outcome = criteriaFailed || !completed
     ? 'negative' as const
@@ -171,6 +177,7 @@ export function distillTaskFact(f: TaskFact): DistilledExperience | null {
     `任务「${f.title}」终态 ${f.state}`,
     criteriaFailed ? `L0 判据未通过（${(f.criteria?.checks ?? []).filter(c => c.ok === false).map(c => c.id ?? c.kind ?? '?').join('、')}）` : '',
     f.failureClass ? `失败分类 ${f.failureClass}` : '',
+    f.closeReason ? `收口原因 ${f.closeReason}` : '',
     verdictText,
     body ? `结论：${body}` : '',
   ].filter(Boolean)
