@@ -1,3 +1,10 @@
+## v0.26.10 — 数采通知风暴与验收漂移修复（2026-12-04）
+
+- **WS 通知风暴（P1）**：`onDataRecovered` 曾在每个非 pong 帧触发，前端因此在每个 DAQ 读数上重发 `subNotifications` + backfill。196 节点 1 Hz 下后端每秒重放通知数百次，CPU 打满、`/api/health` 超时。现在每次连接只在首帧触发一次。
+- **验收 V3 探针复位（P1）**：V3 把每个可写点朝窗口内侧推 0.9×stepLimit 后从不复位，连续 3 次验收把 HS2 从 232 漂到 241.6 °C、QCS 目标从 25.0 漂到 25.6 µm。现在记录写前值并在 V3 后逐点复位（V3R），HTTP 节点接受 `echo-ack`。
+- **优化记录属主判定（P1）**：recipe 绑定 agent 能下发并开 `opt-*`，但 `dcw_judge` 仍要求 dcw 节点绑定，记录只能等人工判定并阻塞下一次写。判定只入册不写 PLC，属主可判自己的记录；rollback 仍要求绑定。
+- **验证**：全量单测 2812（2808 通过 / 4 跳过 / 0 失败）；lint、typecheck、docs 102/0、i18n 全绿；修复后 196 节点 DAQ 页面后端 30 s CPU 增量 0.0 s、health 160–180 ms；BOPET 接入验收 302/0（V3R 44 点复位）。Mimosa 深扫仍为 inconclusive，不构成安全通过结论。
+
 ## v0.26.9 — 会话/接入审计修复（2026-12-04）
 
 - **会话时间线归属修复**：人类消息按 actor / from-label 署名，Agent 消息按成员名显示；默认不投影 Agent→Agent 内部消息，需 `includeInternal=1` 显式查看，避免 lead 内部复核被误当成对人类答复。
