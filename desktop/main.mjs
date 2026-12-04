@@ -1,5 +1,5 @@
 import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -9,7 +9,7 @@ import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpda
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from './update-network.mjs'
 import { launchApplyHelper, launchStageHelper, readApplyResult, readStageResult } from './install-update.mjs'
 import { detectRunningInstaller } from './install-wait.mjs'
-import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
+import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, removeStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
 import {
   CHROME_CHANNELS,
   UPDATE_CENTER_CHANNELS,
@@ -76,6 +76,9 @@ const UPDATE_INTERVAL_MS = 30 * 60 * 1000
 // A transient check failure keeps a light retry loop alive; the interval check stays the
 // long-term source of truth. Delays are capped and reset after a successful check.
 const UPDATE_CHECK_RETRY_MS = [15_000, 30_000, 60_000, 120_000, 300_000]
+// 元数据检查必须有整体上限：网络半开/代理卡住时不能一直占着 updateJob 锁，
+// 否则后续手动检查、下载都会被「已有任务」静默拒绝。
+const UPDATE_CHECK_TIMEOUT_MS = 60_000
 const MIN_SPLASH_MS = 2_000
 let updateTimer
 let updateStartTimer
@@ -487,6 +490,11 @@ async function checkUpdate({ manual = false } = {}) {
   const job = startUpdateJob('check')
   if (!job) return
   clearCheckRetry()
+  const timeout = setTimeout(() => {
+    const error = Object.assign(new Error('update check timed out'), { name: 'TimeoutError', code: 'UPDATE_CHECK_TIMEOUT' })
+    job.controller.abort(error)
+  }, UPDATE_CHECK_TIMEOUT_MS)
+  timeout.unref?.()
   const previous = updateState
   setUpdateState({ status: 'checking', error: null, errorStage: null, notice: manual && previous.notice ? previous.notice : null })
   try {
@@ -510,6 +518,8 @@ async function checkUpdate({ manual = false } = {}) {
       const newlyAvailable = updateRelease?.version !== result.release.version
       updateRelease = result.release
       updateInstaller = null
+      // 有新版本时丢弃指向旧版本的暂存，避免「重启并更新」把用户装回旧版。
+      await discardStaleStage(result.release.version)
       setUpdateState({ ...emptyTransfer, version: result.release.version, notes: result.release.notes,
         lastCheckedAt: new Date().toISOString(), notice: cacheNotice, ...restoredTransfer(saved) })
       // 恢复出的已校验缓存同样自动进入后台暂存；startStaging 对 staging/staged 幂等。
@@ -538,6 +548,7 @@ async function checkUpdate({ manual = false } = {}) {
     }
   }
   finally {
+    clearTimeout(timeout)
     finishUpdateJob(job)
   }
 }
@@ -670,6 +681,27 @@ async function testUpdateConnection() {
  *   点击 restartToApply() → 分离助手等本进程退出后原子换名并修正注册表/快捷方式
  *   → 重启进新版。安装期间绝不触碰主目录，重启动作只在 staged 后可能出现。
  */
+/**
+ * 新版本出现后，指向旧版本的暂存必须作废：否则更新中心会显示旧版的「重启并更新」，
+ * 点下去等于把用户装回旧版。正在解压中的暂存不动（无法安全打断），等它结束后
+ * 下一次检查会再清理并暂存最新版。
+ */
+async function discardStaleStage(latestVersion) {
+  const stage = readStageState(profile)
+  if (!stage || stage.version === latestVersion) return
+  if (stage.stage === 'staging') return
+  if (await detectRunningInstaller()) return
+  removeStageState(profile)
+  stageState = null
+  clearStageMarkers(profile)
+  try {
+    if (existsSync(stage.stagingDir)) rmSync(stage.stagingDir, { recursive: true, force: true })
+  }
+  catch (err) {
+    console.warn('[update] 过期暂存清理失败，不影响当前版本:', err?.message ?? err)
+  }
+}
+
 async function startStaging() {
   if (!app.isPackaged || process.platform !== 'win32' || !updateInstaller || !updateRelease || stopping || restarting) return
   const existing = readStageState(profile)
@@ -680,6 +712,14 @@ async function startStaging() {
     else setUpdateState({ status: 'staging', notice: '后台安装进行中，完成后可重启切换。' })
     return
   }
+  if (existing && existing.stage === 'staging' && existing.version !== version) {
+    // 旧版本正在解压：不能打断也不能叠第二个安装器（单实例互斥）。等它结束后，
+    // 下一次检查会丢弃旧暂存并安装最新版。
+    stageState = existing
+    setUpdateState({ status: 'staging', notice: `正在后台安装 v${existing.version}，完成后请再次检查更新以获取 v${version}。` })
+    return
+  }
+  await discardStaleStage(version)
   const stagingDir = stagingDirFor(process.execPath)
   const mainDir = mainInstallDir(process.execPath)
   try {
