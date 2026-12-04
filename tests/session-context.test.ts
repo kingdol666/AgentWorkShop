@@ -244,6 +244,47 @@ test('history：混合 task/message 按 created_at 排序，同时间按 source 
   }
 })
 
+test('history：人类消息按 actor 署名、Agent 按成员名；默认不投影 A2A 内部消息', () => {
+  const f = fixture()
+  try {
+    const now = '2026-12-04T00:00:00.000Z'
+    f.db.prepare('INSERT INTO users (id, name, token, created_at) VALUES (?, ?, ?, ?)').run('u-owner', '管理员', 't', now)
+    f.db.prepare(`INSERT INTO channel_agents
+      (id, channel_id, name, harness, config_json, role, agent_kind, created_by_kind, created_by_id,
+       created_via, created_reason, token, enabled, created_at, updated_at, prefab_binding_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      'clone-lead', f.channel.id, '生产主管', 'mock', '{}', 'worker', 'channel_agent', 'user', 'u-owner',
+      'test', 'test', 'tok', 1, now, now, '',
+    )
+    const human = f.messages.create({
+      channelId: f.channel.id, sessionId: f.session.id, actorUserId: 'u-owner',
+      toAgentId: 'clone-lead', role: 'ROLE_USER', parts: [{ text: '人类问题' }],
+    })
+    f.messages.create({
+      channelId: f.channel.id, sessionId: f.session.id, fromAgentId: 'clone-lead',
+      toAgentId: 'clone-other', role: 'ROLE_AGENT', parts: [{ text: '内部复核' }],
+    })
+    f.messages.create({
+      channelId: f.channel.id, sessionId: f.session.id, fromAgentId: 'clone-lead',
+      role: 'ROLE_AGENT', parts: [{ text: '对人类答复' }],
+    })
+    f.db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run('2026-12-04T00:00:01.000Z', human.id)
+    const svc = new SessionContextService(f.db, f.sessions)
+    const visible = svc.history(f.session.id, 20)
+    assert.deepEqual(visible.filter(h => h.type === 'message').map(h => [h.role, h.name, h.text]), [
+      ['ROLE_USER', '管理员', '人类问题'],
+      ['ROLE_AGENT', '生产主管', '对人类答复'],
+    ])
+    const all = svc.history(f.session.id, 20, { includeInternal: true })
+    assert.ok(all.some(h => h.text === '内部复核' && h.toName === 'clone-other'), 'includeInternal 应带收件人名')
+    // 人类消息绝不能被署名为 toAgentId（历史缺陷回归）
+    assert.notEqual(visible.find(h => h.text === '人类问题')?.name, 'clone-lead')
+  }
+  finally {
+    f.db.close()
+  }
+})
+
 test('recent/history：300 条消息返回真正最新窗口，rowid DESC 后 reverse', () => {
   const f = fixture()
   try {

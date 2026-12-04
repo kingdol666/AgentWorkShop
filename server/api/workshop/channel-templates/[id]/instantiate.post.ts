@@ -50,5 +50,9 @@ export default defineApiHandler(async (event) => {
   // 常驻事件录制器(与 channels.post 同口径):确保无人 WS 订阅前事件也已持久化
   const { ensureStream } = await import('../../ws')
   ensureStream(manager, result.channelId)
-  return result
+  // 与 POST /channels 同口径:模板实例化出的频道必须能在 console 默认工作区被发现。
+  // 缺这一步时 onboarding/模板频道只存在于 channels 表,workspace_channels 无行,
+  // `/workshop/w/:wsId` 作用域的 console 看不到它(2026-12-04 BOPET 验收复现)。
+  const mounted = manager.ensureChannelWorkspaceMount(user.id, result.channelId)
+  return { ...result, workspaceId: mounted.id, workspaceName: mounted.name }
 })

@@ -24,7 +24,7 @@
   <a href="https://kingdol666.github.io/AgentWorkShop/demo.html"><img src="https://img.shields.io/badge/%E8%A7%82%E7%9C%8B-90_%E7%A7%92%E6%BC%94%E7%A4%BA-465c32?style=for-the-badge" alt="演示"></a>
 </p>
 
-<p align="center"><sub><b>简体中文</b> · <a href="./README.md">English</a></p>
+<p align="center"><sub><b>简体中文</b> · <a href="./README.md">English</a></sub></p>
 
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="AgentWorkShop 工作台：频道与会话侧栏、对话时间线、任务结果块" width="92%">

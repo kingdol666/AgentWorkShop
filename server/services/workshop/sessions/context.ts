@@ -85,6 +85,9 @@ export interface SessionHistoryItem {
   taskId?: string
   state?: string
   progress?: number
+  /** 仅 Agent→Agent 内部消息（includeInternal=true 时出现）的收件人。 */
+  toAgentId?: string
+  toName?: string
 }
 
 function textOfParts(partsJson: string): string {
@@ -361,19 +364,41 @@ export class SessionContextService {
       })
   }
 
-  /** 有界 history：messages(session) + tasks(session) 合并。 */
-  history(sessionId: string, limit = 80): SessionHistoryItem[] {
+  /** 有界 history：messages(session) + tasks(session) 合并。
+   *  默认只投影人类时间线（ROLE_USER + Agent→人类回复）；Agent→Agent 内部消息
+   *  需要 includeInternal=true 才出现，避免 lead 的内部复核被误当成对人类答复。 */
+  history(sessionId: string, limit = 80, opts: { includeInternal?: boolean } = {}): SessionHistoryItem[] {
     const row = this.sessions.findById(sessionId)
     if (!row) return []
     const tasks = this.db.prepare(
       `SELECT id, title, state, progress, created_at AS at, rowid AS sourceSeq FROM tasks
        WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
     ).all(sessionId, limit) as Array<{ id: string, title: string, state: string, progress: number, at: string, sourceSeq: number }>
+    // 多取 4 倍窗口：内部 A2A 行被过滤后仍能填满最近 limit 条人类可见消息。
     const messages = this.db.prepare(
       `SELECT id, role, from_agent_id AS fromAgentId, to_agent_id AS toAgentId,
+              actor_user_id AS actorUserId, metadata_json AS metadataJson,
               parts_json AS partsJson, created_at AS at, rowid AS sourceSeq
        FROM messages WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-    ).all(sessionId, limit) as Array<{ id: string, role: string, fromAgentId: string | null, toAgentId: string | null, partsJson: string, at: string, sourceSeq: number }>
+    ).all(sessionId, Math.max(limit, limit * 4)) as Array<{
+      id: string
+      role: string
+      fromAgentId: string | null
+      toAgentId: string | null
+      actorUserId: string | null
+      metadataJson: string
+      partsJson: string
+      at: string
+      sourceSeq: number
+    }>
+    const visible = messages.filter(m => opts.includeInternal || !(m.role === 'ROLE_AGENT' && m.toAgentId))
+    const namesOf = (table: 'users' | 'channel_agents', ids: string[]): Map<string, string> => {
+      if (ids.length === 0) return new Map()
+      const rows = this.db.prepare(`SELECT id, name FROM ${table} WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Array<{ id: string, name: string }>
+      return new Map(rows.map(r => [r.id, r.name]))
+    }
+    const userNames = namesOf('users', [...new Set(visible.map(m => m.actorUserId).filter((v): v is string => Boolean(v)))])
+    const agentNames = namesOf('channel_agents', [...new Set(visible.flatMap(m => [m.fromAgentId, m.toAgentId]).filter((v): v is string => Boolean(v)))])
     const history: Array<SessionHistoryItem & { source: 0 | 1, sourceSeq: number }> = [
       ...tasks.map(t => ({
         type: 'task' as const,
@@ -386,16 +411,26 @@ export class SessionContextService {
         source: 0 as const,
         sourceSeq: Number(t.sourceSeq),
       })),
-      ...messages.map(m => ({
-        type: 'message' as const,
-        id: m.id,
-        at: m.at,
-        role: m.role,
-        name: m.fromAgentId ?? m.toAgentId ?? 'system',
-        text: textOfParts(m.partsJson),
-        source: 1 as const,
-        sourceSeq: Number(m.sourceSeq),
-      })),
+      ...visible.map((m) => {
+        const meta = parseJson<Record<string, unknown>>(m.metadataJson, {})
+        const fromLabel = typeof meta['x-aw-from-label'] === 'string' ? meta['x-aw-from-label'].trim() : ''
+        const internal = m.role === 'ROLE_AGENT' && Boolean(m.toAgentId)
+        const name = m.role === 'ROLE_USER'
+          // 人类消息绝不能回落到 toAgentId：那会把用户署名成被 @ 的 Agent（历史缺陷）。
+          ? (userNames.get(m.actorUserId ?? '') || fromLabel || '人类')
+          : (agentNames.get(m.fromAgentId ?? '') || m.fromAgentId || '系统')
+        return {
+          type: 'message' as const,
+          id: m.id,
+          at: m.at,
+          role: m.role,
+          name,
+          text: textOfParts(m.partsJson),
+          ...(internal ? { toAgentId: m.toAgentId!, toName: agentNames.get(m.toAgentId!) || m.toAgentId! } : {}),
+          source: 1 as const,
+          sourceSeq: Number(m.sourceSeq),
+        }
+      }),
     ]
     return history
       .filter(h => Boolean(h.text))

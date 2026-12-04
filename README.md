@@ -24,7 +24,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
   <a href="https://kingdol666.github.io/AgentWorkShop/en/demo.html"><img src="https://img.shields.io/badge/Watch-90_second_demo-465c32?style=for-the-badge" alt="Demo"></a>
 </p>
 
-<p align="center"><sub><b>English</b> · <a href="./README-zh.md">简体中文</a></p>
+<p align="center"><sub><b>English</b> · <a href="./README-zh.md">简体中文</a></sub></p>
 
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="The AgentWorkShop Workbench: channel and session rail, conversation timeline, and task result block" width="92%">
