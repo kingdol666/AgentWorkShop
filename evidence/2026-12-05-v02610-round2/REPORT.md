@@ -13,6 +13,7 @@
 - GitHub Release `v0.26.10`：已发布、非草稿、非预发布。
 - npm registry：**`latest` = 0.26.10**；`npm view agentworkshop@0.26.10 version` = 0.26.10，tarball `https://registry.npmjs.org/agentworkshop/-/agentworkshop-0.26.10.tgz` 200 OK，shasum `1293e753f9ee65a2d3916b270d8a5202639f07d9`。
 - 发布：`npm publish /d/tmp/aw-rel-02610/agentworkshop-0.26.10.tgz --ignore-scripts --access public` → `PUT 202`，`+ agentworkshop@0.26.10`；约 8 分钟后 registry 可见并成为 `latest`。
+- 复核：`npm pack agentworkshop@0.26.10` 从 registry 下载 47,490,577 B，SHA1 `1293e753f9ee65a2d3916b270d8a5202639f07d9`，与 registry `dist.shasum` 一致。
 - 凭据：`~/.npmrc` 写入 `//registry.npmjs.org/:_authToken=<token>`，`npm whoami` = `kingdol`；token 未写入仓库/证据文件。
 - 本机桌面 0.26.10：`http://127.0.0.1:59636/api/health` 返回 `version=0.26.10`，窗口正常。
 
