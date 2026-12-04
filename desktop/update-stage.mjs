@@ -10,12 +10,14 @@
  *  - 暂存安装绝不触碰正在运行的旧版本目录（先摘除注册表旧记录，装完恢复）；
  *  - 应用退出不中断暂存（wscript 分离进程），重开后旧版照常服务。
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export const STAGE_STATE_FILE = 'update-stage.json'
 export const STAGE_EXIT_FILE = 'update-stage-helper-exit.txt'
+export const STAGE_RESULT_FILE = 'update-stage-result.txt'
 export const STAGE_REGISTRY_BACKUP_FILE = 'update-stage-registry-backup.txt'
+export const STAGE_HELPER_PREFIX = 'update-stage-helper-'
 export const APP_EXECUTABLE = 'AgentWorkShop.exe'
 export const STAGED_DIR_NAME = 'agentworkshop-staged'
 export const PREV_DIR_NAME = 'agentworkshop.prev'
@@ -111,13 +113,47 @@ export function verifyStagedInstall(stagingDir, expectedVersion) {
   return { ok: true }
 }
 
-export function readStageExitCode(profile) {
+/**
+ * 安装器退出标记。`since`（本次 staging 的 startedAt）用来拒绝上一轮遗留的
+ * 标记文件：NSIS 静默解压 442 MB 需要数分钟，若把旧标记当成本轮结果，
+ * 会在解压刚开始时误判「缺少 AgentWorkShop.exe」。
+ */
+export function readStageExitCode(profile, { since } = {}) {
+  const file = stageExitFilePath(profile)
   try {
-    const raw = readFileSync(stageExitFilePath(profile), 'utf8').trim()
+    if (Number.isFinite(since) && statSync(file).mtimeMs < since) return null
+    const raw = readFileSync(file, 'utf8').trim()
     const match = /^stage-exit=(-?\d+)$/.exec(raw)
     return match ? Number(match[1]) : null
   }
   catch {
     return null
+  }
+}
+
+/** 新一轮 staging 前清掉上一轮的退出/结果/备份标记与旧助手脚本（避免误读陈旧结果）。 */
+export function clearStageMarkers(profile) {
+  for (const name of [STAGE_EXIT_FILE, STAGE_RESULT_FILE, STAGE_REGISTRY_BACKUP_FILE]) {
+    try {
+      rmSync(join(profile, name), { force: true })
+    }
+    catch {
+      // 清理失败不阻塞本轮安装；since 时间戳仍会挡住陈旧标记。
+    }
+  }
+  try {
+    for (const name of readdirSync(profile)) {
+      if (name.startsWith(STAGE_HELPER_PREFIX) && name.endsWith('.vbs')) {
+        try {
+          rmSync(join(profile, name), { force: true })
+        }
+        catch {
+          // 助手脚本可能正被 wscript 占用，忽略即可。
+        }
+      }
+    }
+  }
+  catch {
+    // profile 目录不可读时不影响安装流程。
   }
 }

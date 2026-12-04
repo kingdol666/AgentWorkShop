@@ -26,10 +26,22 @@ test('download completion auto-starts background staging; restart requires an ex
   assert.match(main, /const verdict = verifyStagedInstall\(stage\.stagingDir, stage\.version\)\r?\n\s+if \(!verdict\.ok\) \{/)
 })
 
+test('staging never trusts a stale exit marker and adopts an already-running installer', () => {
+  // 442 MB NSIS 静默解压要数分钟：上一轮遗留的 stage-exit 不能被当成本轮结果
+  assert.match(main, /clearStageMarkers\(profile\)/)
+  assert.equal((main.match(/readStageExitCode\(profile, \{ since: Date\.parse\(stage\.startedAt/g) ?? []).length, 2, 'poll and boot both gate on startedAt')
+  // 已有安装器在跑时接管而不是再拉一个（NSIS 单实例互斥会把新进程立刻打回）
+  assert.match(main, /if \(await detectRunningInstaller\(\)\) \{\r?\n\s+stageState = writeStageState\(profile, \{\r?\n\s+stage: 'staging'/)
+  // 误判失败后的自愈：暂存树已完整→staged；安装器仍在→回到 staging
+  assert.match(main, /stage\.stage === 'staging-failed'[\s\S]{0,400}?verifyStagedInstall\(stage\.stagingDir, stage\.version\)/)
+  assert.match(main, /writeStageState\(profile, \{ stage: 'staging', startedAt: new Date\(\)\.toISOString\(\), exitCode: null, error: null \}\)/)
+})
+
 test('staging helper: NSIS /D staging, old-uninstaller suppression, registry restore, exit marker', () => {
   assert.match(STAGE_HELPER_SCRIPT, /sh\.Run\("""" & env\("AW_STAGE_INSTALLER"\) & """ \/S \/D=" & env\("AW_STAGE_DIR"\), 0, True\)/)
   assert.match(STAGE_HELPER_SCRIPT, /If uninstallString <> "" Then sh\.RegDelete env\("AW_REG_UNINSTALL"\) & "\\UninstallString"/)
   assert.match(STAGE_HELPER_SCRIPT, /If installLocation <> "" Then sh\.RegWrite/)
+  assert.match(STAGE_HELPER_SCRIPT, /RetargetShortcuts sh\.SpecialFolders\("Desktop"\)/)
   assert.match(STAGE_HELPER_SCRIPT, /output\.WriteLine "stage-exit=" & exitCode/)
 })
 

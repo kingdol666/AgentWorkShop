@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
+  clearStageMarkers,
   INSTALL_REGISTRY_KEY,
   PREV_DIR_NAME,
-  STAGED_DIR_NAME,
+  readStageExitCode,
   readStageState,
+  STAGE_EXIT_FILE,
+  STAGE_HELPER_PREFIX,
+  STAGE_RESULT_FILE,
+  STAGED_DIR_NAME,
   stageFilePath,
   verifyStagedInstall,
   writeStageState,
@@ -76,6 +81,11 @@ test('stage helper script installs into /D staging and never runs the old uninst
   // 暂存结束后必须恢复主安装的注册表记录
   assert.match(script, /If installLocation <> "" Then sh\.RegWrite env\("AW_REG_INSTALL"\) & "\\InstallLocation", installLocation, "REG_SZ"/)
   assert.match(script, /If uninstallString <> "" Then sh\.RegWrite env\("AW_REG_UNINSTALL"\) & "\\UninstallString", uninstallString, "REG_SZ"/)
+  // 暂存期间快捷方式/卸载图标必须继续指向主目录（否则从桌面打开的是未验证的新树）
+  assert.match(script, /sh\.RegWrite env\("AW_REG_UNINSTALL"\) & "\\DisplayIcon", installLocation & "\\uninstallerIcon\.ico"/)
+  assert.match(script, /RetargetShortcuts sh\.SpecialFolders\("Desktop"\)/)
+  assert.match(script, /RetargetShortcuts sh\.SpecialFolders\("StartMenu"\) & "\\Programs"/)
+  assert.match(script, /lnk\.TargetPath = env\("AW_MAIN_DIR"\) & Mid\(target, Len\(env\("AW_STAGE_DIR"\)\) \+ 1\)/)
   assert.match(script, /output\.WriteLine "stage-exit=" & exitCode/)
 })
 
@@ -96,6 +106,44 @@ test('apply helper verifies the staged version before any rename, and rolls back
   assert.match(script, /FixShortcuts sh\.SpecialFolders\("Desktop"\)/)
   assert.match(script, /fs\.DeleteFile env\("AW_STAGE_STATE"\), True/)
   assert.match(script, /sh\.Run """" & env\("AW_MAIN_DIR"\) & "\\AgentWorkShop\.exe""", 1, False/)
+})
+
+test('a stale exit marker from a previous staging run is ignored', () => {
+  const profile = tmpProfile()
+  try {
+    const file = join(profile, STAGE_EXIT_FILE)
+    writeFileSync(file, 'stage-exit=0\n', 'ascii')
+    const old = new Date(Date.now() - 60 * 60_000)
+    utimesSync(file, old, old)
+    const startedAt = Date.now() - 1_000
+    assert.equal(readStageExitCode(profile, { since: startedAt }), null, 'old marker must not decide this run')
+    assert.equal(readStageExitCode(profile), 0, 'without a window the marker is still readable')
+    utimesSync(file, new Date(startedAt + 1_000), new Date(startedAt + 1_000))
+    assert.equal(readStageExitCode(profile, { since: startedAt }), 0, 'fresh marker is accepted')
+  }
+  finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
+})
+
+test('clearStageMarkers removes previous exits, results and helper scripts', () => {
+  const profile = tmpProfile()
+  try {
+    writeFileSync(join(profile, STAGE_EXIT_FILE), 'stage-exit=0\n', 'ascii')
+    writeFileSync(join(profile, STAGE_RESULT_FILE), 'staged-exit=0\n', 'ascii')
+    writeFileSync(join(profile, `${STAGE_HELPER_PREFIX}deadbeef.vbs`), 'x', 'ascii')
+    writeFileSync(join(profile, 'update-apply-result.txt'), 'applied\n', 'ascii')
+    clearStageMarkers(profile)
+    assert.equal(readStageExitCode(profile), null)
+    assert.equal(readStageExitCode(profile, { since: 0 }), null)
+    assert.throws(() => readFileSync(join(profile, STAGE_RESULT_FILE)))
+    assert.throws(() => readFileSync(join(profile, `${STAGE_HELPER_PREFIX}deadbeef.vbs`)))
+    // 与分阶段安装无关的结果文件不被清理
+    assert.equal(readFileSync(join(profile, 'update-apply-result.txt'), 'utf8'), 'applied\n')
+  }
+  finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
 })
 
 test('registry keys match the installed electron-builder identity', () => {
