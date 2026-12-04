@@ -9,7 +9,7 @@ import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpda
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from './update-network.mjs'
 import { launchApplyHelper, launchStageHelper, readApplyResult, readStageResult } from './install-update.mjs'
 import { detectRunningInstaller } from './install-wait.mjs'
-import { clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
+import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
 import {
   CHROME_CHANNELS,
   UPDATE_CENTER_CHANNELS,
@@ -683,6 +683,25 @@ async function startStaging() {
   const stagingDir = stagingDirFor(process.execPath)
   const mainDir = mainInstallDir(process.execPath)
   try {
+    // 上一轮可能因旧退出标记误判失败，而安装器其实还在解压：此时直接接管现有
+    // 安装进程，绝不再拉起第二个（NSIS 单实例互斥会让新进程立刻退出）。
+    if (await detectRunningInstaller()) {
+      stageState = writeStageState(profile, {
+        stage: 'staging',
+        version,
+        stagingDir,
+        installerPath: updateInstaller.path,
+        startedAt: new Date().toISOString(),
+        exitCode: null,
+        error: null,
+      })
+      setUpdateState({
+        status: 'staging', error: null, errorStage: null, notice: null,
+        ...emptyTransfer, progress: 100, received: updateState.received, total: updateState.total,
+      })
+      return
+    }
+    clearStageMarkers(profile)
     stageState = writeStageState(profile, {
       stage: 'staging',
       version,
@@ -735,7 +754,7 @@ async function pollStage() {
   stageState = stage
   if (!stage) return
   if (stage.stage === 'staging') {
-    const exit = readStageExitCode(profile)
+    const exit = readStageExitCode(profile, { since: Date.parse(stage.startedAt ?? 0) })
     if (exit !== null) {
       promoteStageExit(exit)
       return
@@ -771,6 +790,24 @@ async function pollStage() {
     }
     return
   }
+  // 误判「失败」自愈：安装器其实还在解压，或解压已悄悄完成 —— 不把用户困在错误页。
+  if (stage.stage === 'staging-failed') {
+    const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
+    if (verdict.ok) {
+      stageState = writeStageState(profile, { stage: 'staged', exitCode: 0, verifiedAt: new Date().toISOString(), error: null })
+      setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null, notice: null })
+      return
+    }
+    const checkedAge = Date.now() - Date.parse(stage.checkedAt ?? 0)
+    if (!Number.isFinite(checkedAge) || checkedAge > 30_000) {
+      writeStageState(profile, { checkedAt: new Date().toISOString() })
+      if (await detectRunningInstaller()) {
+        stageState = writeStageState(profile, { stage: 'staging', startedAt: new Date().toISOString(), exitCode: null, error: null })
+        setUpdateState({ status: 'staging', error: null, errorStage: null, notice: '后台安装进行中，完成后可重启切换。' })
+      }
+    }
+    return
+  }
   if (stage.stage === 'staged' && updateState.status !== 'staged') {
     const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
     if (verdict.ok) setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null })
@@ -801,7 +838,7 @@ async function resumeStageAtBoot() {
     return
   }
   if (stage.stage === 'staging') {
-    const exit = readStageExitCode(profile)
+    const exit = readStageExitCode(profile, { since: Date.parse(stage.startedAt ?? 0) })
     if (exit !== null) {
       promoteStageExit(exit)
       return
