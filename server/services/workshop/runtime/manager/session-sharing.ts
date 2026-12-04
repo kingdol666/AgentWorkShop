@@ -222,7 +222,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
   listSessionMembers(channelId: string, sessionId: string, actor: { id: string, role: string }): {
     access: ReturnType<ManagerSessionSharing['sessionAccessOf']>
     humans: Array<SessionMemberRow & { name: string }>
-    agents: Array<{ agentId: string, name: string, role: string, enabled: number, state?: string }>
+    agents: Array<{ agentId: string, name: string, role: string, sessionRole: string, enabled: number, state?: string }>
   } {
     const access = this.requireSessionRead(channelId, sessionId, actor)
     const humans = this.sessionMemberRepo().listBySession(sessionId)
@@ -231,7 +231,14 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     const agents = cloneIds
       .map(cloneId => this.deps.repos.channelAgents.findByChannelAgent(channelId, cloneId))
       .filter((row): row is NonNullable<typeof row> => !!row)
-      .map(row => ({ agentId: row.id, name: row.name, role: row.role, enabled: row.enabled }))
+      .map(row => ({
+        agentId: row.id,
+        name: row.name,
+        // channel 角色统一 worker（clone 定位为 peer）；会话内身份看 sessionRole。
+        role: row.role,
+        sessionRole: row.sessionRole ?? row.role,
+        enabled: row.enabled,
+      }))
     return { access, humans, agents }
   }
 

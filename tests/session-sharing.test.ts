@@ -65,6 +65,11 @@ test('公开会话：频道成员可发现/加入；加入前发言被 409 拒�
     assert.equal(ownerAccess.canPost, true)
     const ownerMember = f.manager.listSessionMembers(ch.channelId, created.sessionId, owner).humans.find(h => h.userId === owner.id)
     assert.equal(ownerMember?.status, 'active')
+    // 会话内身份必须可从 members API 读出：lead clone 的 channel role 统一 worker，
+    // 但 sessionRole 应为 lead（否则前端/外部只看到一排 worker）。
+    const leadClone = created.members.find(m => m.baseAgentId === ch.leadAgentId)
+    const leadMember = f.manager.listSessionMembers(ch.channelId, created.sessionId, owner).agents.find(a => a.agentId === leadClone?.cloneId)
+    assert.equal(leadMember?.sessionRole, 'lead')
 
     // 普通频道成员：可读可加入，但加入前不能发言
     const access = f.manager.sessionAccessOf(ch.channelId, created.sessionId, member)

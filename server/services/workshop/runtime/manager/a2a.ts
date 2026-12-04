@@ -158,9 +158,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     return this.getSessionContextService().catalog(channelId, limit)
   }
 
-  /** 有界 session history（messages + tasks）。 */
-  getSessionHistory(sessionId: string, limit = 80): SessionHistoryItem[] {
-    return this.getSessionContextService().history(sessionId, limit)
+  /** 有界 session history（messages + tasks）。默认人类时间线；内部 A2A 需显式开启。 */
+  getSessionHistory(sessionId: string, limit = 80, opts: { includeInternal?: boolean } = {}): SessionHistoryItem[] {
+    return this.getSessionContextService().history(sessionId, limit, opts)
   }
 
   /** Project 的 project/task session 目录。 */

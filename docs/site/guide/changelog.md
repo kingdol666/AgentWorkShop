@@ -1,3 +1,11 @@
+## v0.26.9 — 会话/接入审计修复（2026-12-04）
+
+- **会话时间线归属修复**：人类消息按 actor / from-label 署名，Agent 消息按成员名显示；默认不投影 Agent→Agent 内部消息，需 `includeInternal=1` 显式查看，避免 lead 内部复核被误当成对人类答复。
+- **模板实例化频道挂载默认工作区**：模板/onboarding 创建的频道现在与 `POST /channels` 同口径挂到 owner 默认工作区，console 可直接发现。
+- **recipe_propose 窄绑定修复**：整包方案按本次提案覆盖的节点集鉴权，只绑部分 dcw 节点的 Agent 可提交局部方案；未绑定节点仍拒绝。
+- **会话成员角色**：`/sessions/:sid/members` 增加 `sessionRole`，lead clone 不再只显示为 worker。
+- **README 语言切换修复**：闭合 `<sub>` 标签，`readme:lint` 恢复全绿。
+
 ## v0.26.8 — 在线更新加固（2026-12-04）
 
 - **检查更新 60 秒硬上限**：半开连接或代理卡住时中止并退避重试，不再永久占住更新任务锁。

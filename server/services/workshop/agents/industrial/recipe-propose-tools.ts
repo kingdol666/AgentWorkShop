@@ -146,8 +146,12 @@ export async function toolRecipePropose(agentId: string, args: {
   // 但 integrated Session 只能对本 Session 固定的产品/产线/配方快照提请下发。
   const sessionBoundary = sessionRecipeError(sessionScope, recipe)
   if (sessionBoundary) return sessionBoundary
-  // 权限模型 v2:绑定 → 二级认证 → 运行门(整包审批本身即 HITL,门只做准入)
-  const gate = assertRecipeOperation(agentId, recipe, 'dispatch')
+  // 权限模型 v2:绑定 → 二级认证 → 运行门(整包审批本身即 HITL,门只做准入)。
+  // 授权判定必须按**本次提案实际覆盖的节点集**，不能用配方全参数：否则只绑了
+  // 部分 dcw 节点的 Agent 连「只改 1 个已绑节点」的局部提案都会被“其余 44 个
+  // 节点未绑定”误拒(2026-12-04 BOPET 多工况验收复现)。
+  const proposedNodeIds = [...new Set(packages.flatMap(pkg => pkg.params.map(p => p.nodeId)))]
+  const gate = assertRecipeOperation(agentId, recipe, 'dispatch', proposedNodeIds)
   if (!gate.ok) return { text: gate.text, isError: true }
   const scope = agentOpsScope(agentId)
   const readableLineIds = scope ? [...new Set([...scope.lineIds, ...scope.boundLineIds])] : []

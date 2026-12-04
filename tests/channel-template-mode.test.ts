@@ -34,6 +34,8 @@ test('instantiate API validates and forwards mode independently of line binding'
   assert.match(api, /channelMode:\s*z\.enum\(\['generic',\s*'production_line_integrated'\]\)\.optional\(\)/)
   assert.match(api, /instantiateChannelTemplate\(templateId, user, body\.name,\s*\{[^}]*channelMode:\s*body\.channelMode/s)
   assert.match(api, /if \(body\.bindLineId\)\s*\{\s*await manager\.bindChannelLine/)
+  // 模板实例化必须与 POST /channels 同口径挂载默认工作区，否则 console 看不到该频道。
+  assert.match(api, /ensureChannelWorkspaceMount\(user\.id, result\.channelId\)/)
 })
 
 test('every template opens a mode selection and preserves the knowledge base option', () => {

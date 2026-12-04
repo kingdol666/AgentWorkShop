@@ -32,6 +32,7 @@ const { openWorkshopDb } = await import('../server/services/workshop/db/database
 const { configureAmlRuntime, getAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { setHybridChannelProfile } = await import('../server/services/workshop/aml/twin/channel-profile')
 const { getAgentNodeBindingRepo } = await import('../server/services/workshop/agents/node-bindings.repo')
+const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
 const { createAlarmEventRepo, createApprovalHistoryRepo, createApprovalRequestRepo, createAuditRepo } = await import('../server/services/workshop/db/ops.repo')
 const { bindOpsRepos, getOps } = await import('../server/services/workshop/ops/ops')
 
@@ -231,6 +232,51 @@ test('recipe_propose 预检:候选值越过当前配方窗口 → 在挂审批�
   }
   finally {
     clearActiveLineRun('ln-propose-win')
+  }
+})
+
+test('recipe_propose 窄 dcw 绑定:只覆盖已绑节点的局部提案可入审(不被整配方误拒)', async () => {
+  const nodeA = mkNode({ id: 'rp-n-sub-a', lineId: 'ln-sub' })
+  const nodeB = mkNode({ id: 'rp-n-sub-b', lineId: 'ln-sub' })
+  getDcwNodeRepo().insert(nodeA)
+  getDcwNodeRepo().insert(nodeB)
+  const product = getDcwProductRepo().create({ name: '局部提案产品', lineId: 'ln-sub' })
+  const recipe = getDcwRecipeRepo().create({
+    name: '局部提案配方', productId: product.id, opIntervalMs: 0,
+    params: [{ nodeId: nodeA.id, value: 50, min: 0, max: 100 }, { nodeId: nodeB.id, value: 50, min: 0, max: 100 }],
+  })
+  const agentId = 'ag-subset-propose'
+  // 只绑 nodeA（点位写授权面收窄），没有 recipe/line-recipe 级授权。
+  getAgentNodeBindingRepo().bind(agentId, nodeA.id, 'dcw', 'manual')
+  const run = getDcwRecipeRepo().createRun(recipe)
+  setActiveLineRun({
+    lineId: 'ln-sub', runId: run.id, recipeId: recipe.id, recipeName: recipe.name,
+    productId: product.id, productName: product.name, startedAt: new Date().toISOString(), taggedSamples: 0,
+  })
+  try {
+    const pending = toolRecipePropose(agentId, {
+      recipe_id: recipe.id,
+      packages: [{
+        name: '只改已绑节点',
+        params: [{ node_id: nodeA.id, to: 55, basis: '局部提案授权面测试', exp_ref: 'test:subset-binding' }],
+      }],
+    })
+    let card: { id: string, detail: string } | undefined
+    for (let i = 0; i < 60 && !card; i++) {
+      card = getToolApprovals().listPending(agentId)[0] as { id: string, detail: string } | undefined
+      if (!card) await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    assert.ok(card, '子集提案应挂审批单；若被“整配方未绑定”误拒则无卡')
+    assert.match(card.detail, /PLC04|rp-n-sub-a|局部提案/)
+    getToolApprovals().decide(card.id, false, '测试拒绝，避免真实下发', 'local-owner', 'Local owner')
+    const out = await pending
+    assert.match(out.text, /未获批准/)
+    assert.equal(out.isError, undefined, '人工拒绝是软拒绝，不标 isError')
+  }
+  finally {
+    clearActiveLineRun('ln-sub')
+    for (const r of getDcwRecipeRepo().listRuns().filter(r => r.recipeId === recipe.id && !r.endedAt)) getDcwRecipeRepo().closeRun(r.id)
+    getToolApprovals().cancelAllForAgent(agentId, 'Local test completed')
   }
 })
 

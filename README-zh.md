@@ -24,7 +24,7 @@
   <a href="https://kingdol666.github.io/AgentWorkShop/demo.html"><img src="https://img.shields.io/badge/%E8%A7%82%E7%9C%8B-90_%E7%A7%92%E6%BC%94%E7%A4%BA-465c32?style=for-the-badge" alt="演示"></a>
 </p>
 
-<p align="center"><sub><b>简体中文</b> · <a href="./README.md">English</a></p>
+<p align="center"><sub><b>简体中文</b> · <a href="./README.md">English</a></sub></p>
 
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="AgentWorkShop 工作台：频道与会话侧栏、对话时间线、任务结果块" width="92%">
@@ -122,7 +122,7 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 
 ## 快速开始
 
-当前源码版本：**v0.26.8（已发布 2026-12-04）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.8)。
+当前源码版本：**v0.26.9（已发布 2026-12-04）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.9)。
 
 **需要 Node.js ≥ 23.4.0**（内置 `node:sqlite`）。下载 [v0.26.1 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/agentworkshop-0.26.1.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.1/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.26.1.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.26.1.tgz -Algorithm SHA256`）。
 
