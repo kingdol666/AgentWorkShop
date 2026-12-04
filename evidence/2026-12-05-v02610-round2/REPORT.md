@@ -100,7 +100,7 @@ HITL（5 张卡全部由人类批准）：
 
 - 产线任务运行中快照：lead `WAITING_FOR_RESULT`，数据分析师执行子任务，工艺工程师 lease `activeTaskIds=[cb11ea44]`、`continuityMode=persistent`，知识工程师 idle；4 个基础成员 + 4 个 session clone 全部 `harness=omp`、`channelMode=production_line_integrated`。
 - 任务状态机：SUBMITTED→WAITING/WORKING→COMPLETED；子任务完成后父任务再汇总；根任务在子任务与 HITL 全部落定后完成。
-- 信息通信：频道消息、子任务派发/回执、HITL 卡片、独立复测均走同一 Channel；任务完成后团队仍有知识沉淀消息，待队列从 12 条降到 5 条后自然收敛，未见持续自激。
+- 信息通信：频道消息、子任务派发/回执、HITL 卡片、独立复测均走同一 Channel；任务完成后团队仍有知识沉淀消息，队列从 12 条降到 0，17:29 复核四个基础成员全部回到 idle。
 - 观察到的问题见下。
 
 ## 记忆 / 经验 / RSI
@@ -118,7 +118,7 @@ HITL（5 张卡全部由人类批准）：
 3. **P2 recipe_apply 整批副作用**：整批下发会把所有与配方存档值不一致的参数拉回配方值（本轮 LCS08 两项），与“只改一个参数”的作业意图冲突；需在审批卡/工具回包更显著地展示 diff，或单参数优先 `recipe_trial`。
 4. **P2 预算边界**：根任务 20 min deadline 在 01:15:42 到期；01:23:06 `complete_task` 被预算闸拒绝（“请延长预算后重试”），01:24:13 根任务仍 COMPLETED；DB `deadline_at` 仍为 01:15:42，未回写续期。长 HITL 等待（8 min）期间未见 deadline 字段续期，但最终完成说明存在内部续期/放行路径，状态字段不一致。
 5. **P2 kb_agent 内部工具权限墙**：`kb_agent` 的 `kb-mcp` 只读工具被拦截，回退文件直读；`kb_doc_search` 不受影响。
-6. **P3 完成后 agent 仍 busy**：任务完成后因团队互发收口/知识沉淀消息，队列中有 pending/consuming，agent 显示 busy；消息数在下降，未形成自激，但会短暂占用运行时。
+6. **P3 完成后短暂 busy（已收敛）**：任务完成后因团队互发收口/知识沉淀消息，队列中有 pending/consuming，agent 显示 busy；12 条消息处理完后队列归零，17:29 四个 agent 均 idle。未形成自激，仅短暂占用运行时。
 
 ## 未覆盖 / 未宣称
 
