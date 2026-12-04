@@ -29,6 +29,12 @@ export class WorkshopWsSession {
   private lastSeqByChannel = new Map<string, number>()
   private lastFrameAt = 0
   private lastDataAt = 0
+  /**
+   * 每次连接只触发一次 onDataRecovered(首帧确认)。
+   * 消费方会借此发 subNotifications + backfill;若按“每帧”触发,
+   * DAQ 高频帧会把 200 条通知补发/未读数查询打成事件循环热点(实测 196 节点时后端持续 100% CPU)。
+   */
+  private dataRecoveryPending = false
   private ticketProvider: TicketProvider | null = null
 
   constructor(
@@ -83,6 +89,7 @@ export class WorkshopWsSession {
     this.lastDataAt = Date.now()
     ws.onopen = () => {
       this.retry = 0
+      this.dataRecoveryPending = true
       this.onStateChange('open', 0)
       // auth 必须先于 sub；服务端按同一连接的消息顺序绑定 peer 身份。
       ws.send(JSON.stringify({ type: 'auth', ticket }))
@@ -94,7 +101,11 @@ export class WorkshopWsSession {
         const e = JSON.parse(ev.data as string) as AepEnvelope
         if (e.type !== 'pong') {
           this.lastDataAt = Date.now()
-          this.onDataRecovered()
+          // 首帧(通常是 auth.ok)证明服务端已处理 auth;此后每帧不再重复回调。
+          if (this.dataRecoveryPending) {
+            this.dataRecoveryPending = false
+            this.onDataRecovered()
+          }
         }
         this.onEvent(e)
       }
@@ -102,6 +113,7 @@ export class WorkshopWsSession {
     }
     ws.onclose = () => {
       this.ws = null
+      this.dataRecoveryPending = false
       if (this.closedByUser) {
         this.onStateChange('closed', 0)
         return
