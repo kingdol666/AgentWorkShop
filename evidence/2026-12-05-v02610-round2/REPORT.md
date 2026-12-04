@@ -94,7 +94,8 @@ HITL（5 张卡全部由人类批准）：
 - 用过期 revision 重放 → 被拒（CAS 生效）。
 - 下一回合消息回复原文：`[RT-HOT-7t8h]\nREADY`（00:57:07，3 s 内），证明“下一回合生效”不是只改元数据。
 - `reset=true` 后 `customized=false`、标记消失，回到继承元数据。
-- 结果 6/6；`profileSupport` 显示 provider/model/effort 均可覆盖；harness 仍为 omp。
+- 追加 `effort` 覆盖：`overrides={effort:'low'}`（revision 2→3，`effective.effort=low`），下一回合消息回复 `EFFORT-OK`；reset 后 `customized=false`。
+- 结果：prompt 路径 6/6；追加 effort 覆盖后合计 7/7。`profileSupport` 显示 provider/model/effort 均可覆盖；harness 仍为 omp。
 
 ## Runtime loop / 生命周期 / 任务与通信管理
 
@@ -133,6 +134,7 @@ HITL（5 张卡全部由人类批准）：
 - `sampler.json`：48 个 20 s 采样点（v3 234 / v4 233 的温度与膜厚）
 - `child-artifact.json`：工艺工程师完整执行报告
 - `runtime-hot-final.json`：元数据热改 6/6
+- `runtime-effort.json`：effort 覆盖下一回合生效并重置
 - `runtime-snapshot.json`：运行中 Runtime/队列/通信快照
 - `nonline-team-verified.json`：非产线 8/8（含 DB 证认说明）
 - `memory-rsi-final.json`：记忆/经验 14/14
