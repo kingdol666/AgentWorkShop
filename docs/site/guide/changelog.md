@@ -1,3 +1,8 @@
+## v0.26.5 — 更新中心重启按钮 IPC 修复（2026-12-04）
+
+- **preload 白名单修复**：更新中心预加载脚本的动作白名单未随「重启并更新」按钮同步（仍含退役的 install），导致按钮点击被 preload 静默拦截、切换不会开始。已改为 `restart-apply` 并加守卫测试。
+- **发布资产**：[GitHub Release v0.26.5](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.5) 提供 `agentworkshop-0.26.5.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.5-win-x64.exe`。
+
 ## v0.26.4 — boot 提示时机修复（2026-12-04）
 
 - **boot 修复**：安装中途启动应用时，「正在后台安装」提示改为等待 app ready 后弹出，不再崩溃（0.26.3 实测缺陷，PR #361）。
