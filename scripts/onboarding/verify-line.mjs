@@ -92,6 +92,10 @@ async function main() {
   }
 
   // V2/V3 量程联锁 + 合法回环
+  // V3 是**探针**:每轮把可写点朝窗口内侧推 0.9×stepLimit 以验证写回环。
+  // 探针必须在结束时复位到写前值,否则连续验收会把产线设定逐步推离配方基线
+  // (实测 3 轮后 HS2 232→241.6、膜厚目标 25.0→25.6,后续调参基准随之失真)。
+  const restorePlan = new Map()
   for (const n of cfg.dcw ?? []) {
     const span = Math.max(1, (n.max - n.min) / 10)
     const bad = await api('POST', `/api/workshop/dcw/${n.id}/write`, { value: n.max + span }, tok)
@@ -150,11 +154,17 @@ async function main() {
       await new Promise(r => setTimeout(r, 65000))
       good = await api('POST', `/api/workshop/dcw/${n.id}/write`, { value: probe }, tok)
     }
-    // transport-ack 协议(MQTT commandTopic 等无读通道):按平台 ACK 口径断言 broker 受理,
-    // 再用独立 DAQ 观测节点证实物理量真的跟随。不允许把“链路受理”当“设备证实”。
+    // 写前值入复位计划(仅在实际写成功且确实移动后);同一节点多次探针只保留最初值。
+    const wrote = good.code === 0 || !!good.data?.outcome
+    if (wrote && typeof cur === 'number' && Math.abs(probe - cur) > 1e-9 && !restorePlan.has(n.id))
+      restorePlan.set(n.id, { name: n.name, value: cur })
+    // transport-ack 协议(MQTT commandTopic / HTTP echo 等无读通道):按平台 ACK 口径断言
+    // 链路受理,再用独立 DAQ 观测节点证实物理量真的跟随。不允许把“链路受理”当“设备证实”。
     if (n.ackMode === 'transport-ack') {
       const ack = good.data?.outcome?.ack
-      const writeOk = (good.code === 0 || !!good.data?.outcome) && ack === 'transport-ack'
+      // transport-ack=MQTT broker 受理;echo-ack=HTTP 端点回声受理。两者都只是链路级确认,
+      // 设备/工艺是否真跟随由下面的 DAQ 观测独立断言。
+      const writeOk = wrote && (ack === 'transport-ack' || ack === 'echo-ack')
       let followed = null
       if (writeOk && n.observeDaqId) {
         const tol = Number(n.observeTolerance ?? Math.max(0.5, Math.abs(probe) * 0.02))
@@ -179,6 +189,27 @@ async function main() {
     const goodOk = (good.code === 0 || !!good.data?.outcome) && rbOk
     ok(`V3 合法写回环[${n.name}]`, goodOk,
       `cur=${cur ?? '?'} probe=${probe} readback=${rb ?? '缺失'} ${goodOk ? '一致' : String(good.message ?? good.code).slice(0, 80)}`)
+  }
+
+  // V3R 探针复位:把本轮推过的点写回写前值,保证验收不改变产线基线。
+  // 逐点独立(每节点 60s 写间隔),失败如实红;不要用“验收通过”掩盖残留偏移。
+  if (restorePlan.size > 0) {
+    const failed = []
+    for (const [id, r] of [...restorePlan.entries()].reverse()) {
+      let res = await api('POST', `/api/workshop/dcw/${id}/write`, { value: r.value }, tok)
+      for (let i = 0; i < 3 && res.code !== 0 && /间隔|60s|WRITE_INTERVAL|保持窗口|写入频繁/i.test(String(res.message ?? '')); i++) {
+        await new Promise(r2 => setTimeout(r2, 65000))
+        res = await api('POST', `/api/workshop/dcw/${id}/write`, { value: r.value }, tok)
+      }
+      const outcome = res.data?.outcome
+      const rb = outcome?.readback
+      const readbackOk = typeof rb !== 'number' || (Number.isFinite(rb) && Math.abs(rb - r.value) <= Math.max(0.5, Math.abs(r.value) * 0.002))
+      const ackOk = outcome?.ack === 'readback-verified' || outcome?.ack === 'transport-ack' || outcome?.ack === 'echo-ack'
+      if (!(res.code === 0 || outcome) || !readbackOk || !ackOk)
+        failed.push(`${r.name}→${r.value}(${String(res.message ?? rb ?? res.code).slice(0, 40)})`)
+    }
+    ok('V3R 探针复位到写前值', failed.length === 0,
+      failed.length === 0 ? `${restorePlan.size} 点已复位` : `${failed.length}/${restorePlan.size} 点复位失败:${failed.slice(0, 3).join(';')}`)
   }
 
   // V4 配方在册 + 参数逐项映射(不能只看 id 存在)
