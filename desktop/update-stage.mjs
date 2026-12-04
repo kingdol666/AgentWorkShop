@@ -83,6 +83,16 @@ export function writeStageState(profile, patch) {
   return normalizeStageState(next)
 }
 
+/** 清掉阶段文件（丢弃过期暂存时使用；与 apply 完成后的 clearStageState 语义不同）。 */
+export function removeStageState(profile) {
+  try {
+    rmSync(stageFilePath(profile), { force: true })
+  }
+  catch {
+    // 删不掉只影响下一次状态显示，不阻塞更新。
+  }
+}
+
 export function clearStageState(profile) {
   try {
     writeFileSync(stageFilePath(profile), `${JSON.stringify({ stage: 'applied', cleared: true }, null, 2)}\n`, 'utf8')

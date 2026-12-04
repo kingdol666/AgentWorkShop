@@ -9,6 +9,7 @@ import {
   PREV_DIR_NAME,
   readStageExitCode,
   readStageState,
+  removeStageState,
   STAGE_EXIT_FILE,
   STAGE_HELPER_PREFIX,
   STAGE_RESULT_FILE,
@@ -120,6 +121,20 @@ test('a stale exit marker from a previous staging run is ignored', () => {
     assert.equal(readStageExitCode(profile), 0, 'without a window the marker is still readable')
     utimesSync(file, new Date(startedAt + 1_000), new Date(startedAt + 1_000))
     assert.equal(readStageExitCode(profile, { since: startedAt }), 0, 'fresh marker is accepted')
+  }
+  finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
+})
+
+test('removeStageState deletes the state file instead of faking an applied result', () => {
+  const profile = tmpProfile()
+  try {
+    writeStageState(profile, { stage: 'staged', version: '0.26.8', stagingDir: 'D:/x/agentworkshop-staged' })
+    assert.ok(readStageState(profile))
+    removeStageState(profile)
+    assert.equal(readStageState(profile), null)
+    assert.throws(() => readFileSync(stageFilePath(profile)))
   }
   finally {
     rmSync(profile, { recursive: true, force: true })

@@ -37,6 +37,17 @@ test('staging never trusts a stale exit marker and adopts an already-running ins
   assert.match(main, /writeStageState\(profile, \{ stage: 'staging', startedAt: new Date\(\)\.toISOString\(\), exitCode: null, error: null \}\)/)
 })
 
+test('update metadata check has a hard deadline and stale staged versions are discarded', () => {
+  // 半开连接不能永久占住 updateJob 锁，否则后续检查/下载被静默拒绝
+  assert.match(main, /const UPDATE_CHECK_TIMEOUT_MS = 60_000/)
+  assert.match(main, /job\.controller\.abort\(error\)/)
+  assert.match(main, /clearTimeout\(timeout\)/)
+  // 发现更新的版本后，指向旧版本的暂存必须作废，避免「重启并更新」装回旧版
+  assert.match(main, /await discardStaleStage\(result\.release\.version\)/)
+  assert.match(main, /removeStageState\(profile\)/)
+  assert.match(main, /existing\.stage === 'staging' && existing\.version !== version/)
+})
+
 test('staging helper: NSIS /D staging, old-uninstaller suppression, registry restore, exit marker', () => {
   assert.match(STAGE_HELPER_SCRIPT, /sh\.Run\("""" & env\("AW_STAGE_INSTALLER"\) & """ \/S \/D=" & env\("AW_STAGE_DIR"\), 0, True\)/)
   assert.match(STAGE_HELPER_SCRIPT, /If uninstallString <> "" Then sh\.RegDelete env\("AW_REG_UNINSTALL"\) & "\\UninstallString"/)
