@@ -5,17 +5,15 @@
 
 ## 结论
 
-产线闭环调控、非产线团队协作、AgentRuntime 元数据热改、记忆/经验 RSI 均真实跑通并留下数值证据。版本 0.26.10 已发 GitHub Release；**npm 0.26.10 仍未发布**（账号凭据 401/404，非打包问题）。本轮同时暴露 4 个非阻塞产品缺口：长任务子任务 `history_json` 为空、`recipe_apply` 整批下发的非目标参数副作用、根任务预算过期后 `complete_task` 被短时拒绝且 `deadline_at` 未回写、`kb_agent` 内部 MCP 工具被权限墙拦截。
+产线闭环调控、非产线团队协作、AgentRuntime 元数据热改、记忆/经验 RSI 均真实跑通并留下数值证据。版本 0.26.10 已发 GitHub Release 与 **npm（0.26.10 已是 latest）**。本轮同时暴露 4 个非阻塞产品缺口：长任务子任务 `history_json` 为空、`recipe_apply` 整批下发的非目标参数副作用、根任务预算过期后 `complete_task` 被短时拒绝且 `deadline_at` 未回写、`kb_agent` 内部 MCP 工具被权限墙拦截。第三轮补充完成了换产品/配方隔离与确定性受治理试验；LLM 团队复跑因上游模型配额耗尽未能进行（见第三轮补充）。
 
 ## 版本与发布
 
 - 本地 `package.json` = `0.26.10`，`main@104cdb40`；tag `v0.26.10`（annotated `d93ffbc8` → commit `9b3f3dce`）。
 - GitHub Release `v0.26.10`：已发布、非草稿、非预发布。
-- npm registry：`latest` 仍为 **0.26.9**；`npm view agentworkshop version` = `0.26.9`。
-- `npm publish /d/tmp/aw-rel-02610/agentworkshop-0.26.10.tgz`（47,490,577 B，6913 files）重试结果：
-  - `PUT https://registry.npmjs.org/agentworkshop` → **E404**（not found / no permission）
-  - `npm whoami` → **E401**
-  - 环境 `NPM_TOKEN` 长度 40 但已失效；`~/.npmrc` 仅 `//registry.npmjs.org/:_authToken=${NPM_TOKEN}`。需要 `kingdol` 的有效 publish token（或交互式 `npm login` + OTP），不能绕过 2FA/权限。
+- npm registry：**`latest` = 0.26.10**；`npm view agentworkshop@0.26.10 version` = 0.26.10，tarball `https://registry.npmjs.org/agentworkshop/-/agentworkshop-0.26.10.tgz` 200 OK，shasum `1293e753f9ee65a2d3916b270d8a5202639f07d9`。
+- 发布：`npm publish /d/tmp/aw-rel-02610/agentworkshop-0.26.10.tgz --ignore-scripts --access public` → `PUT 202`，`+ agentworkshop@0.26.10`；约 8 分钟后 registry 可见并成为 `latest`。
+- 凭据：`~/.npmrc` 写入 `//registry.npmjs.org/:_authToken=<token>`，`npm whoami` = `kingdol`；token 未写入仓库/证据文件。
 - 本机桌面 0.26.10：`http://127.0.0.1:59636/api/health` 返回 `version=0.26.10`，窗口正常。
 
 ## 环境与产线协议
@@ -87,6 +85,15 @@ HITL（5 张卡全部由人类批准）：
 - 交付物：`123*7=861`、`45²=2025`、`1000-457=543`，并注明“由 E2E-Worker 计算”，交付文件 `deliverables/e595ce1a-三项算术结果.md`。
 - 验收 8/8。原始脚本 N4/N7 两项失败是测试取值口径问题（列表 DTO 不带 assignee、详情 API 不返回 history），已用 SQLite 证认为 8/8，不记产品缺陷。
 
+## 第三轮补充：换产品隔离 + 确定性受治理试验（2026-12-05 02:0x）
+
+- 新产品 `pd-0c4dd8e1`「25.2 µm 厚规格（E2E2）」、新配方 `rc-6e54d5fa`（46 参数，QCS 目标 25.2）已创建并绑定到 BOPET 频道（productIds A+B，revision 2）。
+- 隔离探针：工艺工程师（仅绑定产品 A 配方 `rc-d0941eb4`）调用 `recipe_apply` 产品 B 配方被拒：「本次覆盖的节点中有 46 个不在你的数控节点绑定面内」；未产生写入，证明产品/配方授权隔离生效。
+- 经验检索：`search_memory(scope=auto)` 命中「BOPET-1 HS2 233→234 五分钟后响应」经验，含 234.658°C、Δ+1.046、膜厚 25.0 与预测器「PV ≈ SP + 0.63」的具体数值；`scope=channel` 也可命中。`scope=line` 跨频道检索未命中（见缺口）。
+- 确定性受治理试验（无 LLM，使用与 Agent 相同的工具链）：`recipe_trial` 提交 HS2 233→234，批次 `rr-7cddb` 1/1 设备证实；HITL 批准；DAQ 实测 234.395–234.730°C、膜厚 24.994–24.997µm；`opt-7d1b2266` 判读 keep，工具回执「已定档为已验证经验（配方已标记 lastGood）」。
+- 复位重试成功：等待 300s 试验节拍后 `recipe_trial` 233 批次 `rr-a8b73` 1/1 设备证实；HS2 233/233，DAQ 233.445→233.59°C，膜厚 25.00；`opt-778fdeba` 判读 keep。最终配方 v4=233、设备 233、线速 302.04 m/min、单卷长度 24900，产线回到基线。
+- LLM 团队复跑阻塞（外部）：USTC `422 ExceededBudget`（Spend $30.0114 / Limit $30/3h）；ark `InvalidSubscription`；superapi `ECONNRESET`；本地 LM Studio 27B 可直连但 omp engine protocol 报错。因此本轮没有新的 LLM 团队任务，前一轮的 LLM 团队证据仍有效；未把确定性工具链冒充成 Agent 自主决策。
+
 ## AgentRuntime 元数据在线热改
 
 - 手工会话 `cs-2954e633`（产品 `pd-c40e2b97`，private）；克隆成员 `6d3470af`（工艺工程师·session·4）。
@@ -114,18 +121,21 @@ HITL（5 张卡全部由人类批准）：
 
 ## 发现（按严重度）
 
-1. **P0 发布阻塞（外部凭据）**：npm 0.26.10 未发布；`whoami` E401、`publish` E404。需要 kingdol 的有效 publish token 或交互式登录 + OTP。
+1. **已解决（npm 发布）**：曾因旧 token E401/E404；使用有效 publish token 写入 `~/.npmrc` 后 `PUT 202`，8 分钟后 registry `latest` = 0.26.10，tarball 200 OK。token 未写入仓库/证据。
 2. **P2 子任务 history 缺失**：`cb11ea44`、`52e2cf02`、`e5467289` 三个子任务 COMPLETED 且 artifact 正常，但 `history_json` 仅 `[]`（2 B）；同轮 `6773591d` 有 141,787 B/167 条，根任务有 64,433 B/200 条。审计时子任务级工具轨迹缺失，仅能靠产物与根 history 还原。
 3. **P2 recipe_apply 整批副作用**：整批下发会把所有与配方存档值不一致的参数拉回配方值（本轮 LCS08 两项），与“只改一个参数”的作业意图冲突；需在审批卡/工具回包更显著地展示 diff，或单参数优先 `recipe_trial`。
 4. **P2 预算边界**：根任务 20 min deadline 在 01:15:42 到期；01:23:06 `complete_task` 被预算闸拒绝（“请延长预算后重试”），01:24:13 根任务仍 COMPLETED；DB `deadline_at` 仍为 01:15:42，未回写续期。长 HITL 等待（8 min）期间未见 deadline 字段续期，但最终完成说明存在内部续期/放行路径，状态字段不一致。
 5. **P2 kb_agent 内部工具权限墙**：`kb_agent` 的 `kb-mcp` 只读工具被拦截，回退文件直读；`kb_doc_search` 不受影响。
 6. **P3 完成后短暂 busy（已收敛）**：任务完成后因团队互发收口/知识沉淀消息，队列中有 pending/consuming，agent 显示 busy；12 条消息处理完后队列归零，17:29 四个 agent 均 idle。未形成自激，仅短暂占用运行时。
+7. **P2 线级跨频道经验检索未命中**：同一查询 `scope=auto/channel` 命中 HS2 经验，`scope=line` 返回无命中；line/product 跨频道档要求 active/validated，需核查 scopeKey/状态/向量召回阈值。
+8. **P3 取消任务产生负经验候选**：`0b9e74a2` 因外部模型配额取消，经验收集器落了一条 `outcome=negative` 的 candidate；外部原因与业务失败需在经验治理中区分。
 
 ## 未覆盖 / 未宣称
 
 - 本轮未重跑 V6 受保护线零扰动（无夹具）；不宣称该项通过。
 - BOPET 孪生为仿真产线：协议与点表按《BOPET-1 线对外接口文档包 v1.0.0》落地（242 点 = 46 写控 + 196 数采，五协议），但未做真实 PLC HIL；“一比一”仅指文档化协议/点表映射与 20× 工艺响应，不宣称物理保真。
-- npm 0.26.10 未发布，不宣称“已发 npm”。
+- npm 0.26.10 已发布并验证 `latest`=0.26.10；不宣称其它分发渠道。
+- 本轮未用 LLM 复跑团队任务（上游配额耗尽）；前一轮 LLM 团队证据仍有效，确定性工具链结果不冒充 Agent 自主决策。
 - 未对上述 P2 做源码修复（本轮为验收与证据固化，不改产品代码）。
 
 ## 证据文件
@@ -139,3 +149,7 @@ HITL（5 张卡全部由人类批准）：
 - `nonline-team-verified.json`：非产线 8/8（含 DB 证认说明）
 - `memory-rsi-final.json`：记忆/经验 14/14
 - `approver2-timeline.txt`：5 张 HITL 批准与根任务完成时间线
+- `product-b-setup.json`：25.2µm 产品/配方创建、频道绑定、隔离探针
+- `toolchain-trial.json`：确定性受治理 234 试验、判读、复位节拍
+- `restore-233-retry.json`：233 复位重试与最终回读
+- `round3-state.json`：第三轮最终设备/配方/优化记录/经验/记忆 scope/npm 校验

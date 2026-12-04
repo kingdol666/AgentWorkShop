@@ -1,0 +1,35 @@
+{
+ "at": "2026-12-04T17:51:27.382Z",
+ "productCreated": 200,
+ "product": {
+  "id": "pd-0c4dd8e1",
+  "name": "25.2 µm 厚规格（E2E2）",
+  "lineId": "ln-8c2b98fc"
+ },
+ "recipeCreated": 200,
+ "recipe": {
+  "id": "rc-6e54d5fa",
+  "version": 1,
+  "qcs": 25.2,
+  "params": 46
+ },
+ "bindingBefore": {
+  "ids": [
+   "pd-c40e2b97"
+  ],
+  "revision": 1
+ },
+ "bindingAfter": {
+  "channelId": "7ab1a30f-2b32-456d-8f2b-5ef3d54624ff",
+  "productIds": [
+   "pd-0c4dd8e1",
+   "pd-c40e2b97"
+  ],
+  "revision": 2
+ },
+ "bindingStatus": 200,
+ "isolationProbe": {
+  "status": 200,
+  "text": "无权下发配方「BOPET-1 25.2 µm 厚规格配方（E2E2）」:本次覆盖的节点中有 46 个不在你的数控节点绑定面内 —— PLC01·干燥塔温度设定(dw-f9511cde)、PLC01·工艺风量设定(dw-73f4966d)、PLC02·机筒 Z1 温度设定(dw-083c6efc)、PLC02·机筒 Z2 温度设定(dw-6fd4744e)、PLC02·机筒 Z3 温度设定(dw-d8d3bc6a)、PLC02·机筒 Z4 温度设定(dw-d6dba0e0)、PLC02·机筒 Z5 温度设定(dw-bbc66746)、PLC02·机筒 Z6 温度设定(dw-26139d5f)、PLC02·机筒 Z7 温度设定(dw-f226a9d0)、PLC02·螺杆转速设定(dw-caeb8ed0)、PLC02·熔体泵转速设定(dw-31c263c9)、PLC02·模头体温度设定(dw-b"
+ }
+}
