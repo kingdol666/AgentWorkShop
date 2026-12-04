@@ -5,7 +5,7 @@
 
 ## 结论
 
-产线闭环调控、非产线团队协作、AgentRuntime 元数据热改、记忆/经验 RSI 均真实跑通并留下数值证据。版本 0.26.10 已发 GitHub Release；**npm 0.26.10 仍未发布**（账号凭据 401/404，非打包问题）。本轮同时暴露 3 个非阻塞产品缺口：长任务子任务 `history_json` 为空、`recipe_apply` 整批下发的非目标参数副作用、根任务预算过期后 `complete_task` 被短时拒绝且 `deadline_at` 未回写。
+产线闭环调控、非产线团队协作、AgentRuntime 元数据热改、记忆/经验 RSI 均真实跑通并留下数值证据。版本 0.26.10 已发 GitHub Release；**npm 0.26.10 仍未发布**（账号凭据 401/404，非打包问题）。本轮同时暴露 4 个非阻塞产品缺口：长任务子任务 `history_json` 为空、`recipe_apply` 整批下发的非目标参数副作用、根任务预算过期后 `complete_task` 被短时拒绝且 `deadline_at` 未回写、`kb_agent` 内部 MCP 工具被权限墙拦截。
 
 ## 版本与发布
 
