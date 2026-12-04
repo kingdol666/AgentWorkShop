@@ -1,3 +1,8 @@
+## v0.26.6 — 分阶段更新实机演示目标版本（2026-12-04）
+
+- **说明**：本版本仅同步版本号，作为 0.26.5 桌面「分阶段更新」实机演示的目标版本；代码与 v0.26.5 一致。
+- **发布资产**：[GitHub Release v0.26.6](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.6) 提供 `agentworkshop-0.26.6.tgz`、`SHA256SUMS.txt` 与 Windows 安装器 `AgentWorkShop-Setup-0.26.6-win-x64.exe`。
+
 ## v0.26.5 — 更新中心重启按钮 IPC 修复（2026-12-04）
 
 - **preload 白名单修复**：更新中心预加载脚本的动作白名单未随「重启并更新」按钮同步（仍含退役的 install），导致按钮点击被 preload 静默拦截、切换不会开始。已改为 `restart-apply` 并加守卫测试。
