@@ -97,6 +97,16 @@ status=ok mode=two-stage hits=5
 - 生产构建：0.26.11 `.output` 构建成功；`:4096` 重启后 `version=0.26.11`。
 - 无会话 base lead 的 line 经验检索、取消任务不产经验、完成 history 补审计、KB 降级、recipe diff 卡面均已在 0.26.11 实机复核。
 
+## 发布
+
+- `main@b2f78f9a`（PR #377），annotated tag `v0.26.11`、GitHub Release：https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.11
+- Release 资产：
+  - `agentworkshop-0.26.11.tgz` 47,492,944 B，SHA-256 `5273f0e56c17bb2906de45cec10d6fc1a8b3da4472c30865dfd9503774655e33`
+  - `AgentWorkShop-Setup-0.26.11-win-x64.exe` 521,311,792 B，SHA-256 `14cbd1839674ca46d53df102fac31d4738d48abf7175c761d83f42a424e4052b`
+  - `SHA256SUMS.txt`（两项校验）
+- npm：`latest=0.26.11`，`dist.shasum=84b6939bde9332d85325ab5e41e75edbb2b80f8f`，tarball HTTP 200；用发布 tarball 在干净 prefix 安装后以 `:4097` 启动，`/api/health` 返回 `version=0.26.11`。
+- Windows 安装器由干净 npm prefix 构建（`desktop/build.mjs --backend <prefix>/node_modules/agentworkshop`），未做代码签名。
+
 ## 说明
 
 - 外部模型配额（USTC `422 ExceededBudget`、ark 无订阅、superapi reset）只影响“LLM 团队任务复跑”，与本轮 6 个内部问题无因果关系；修复不依赖外部模型。
