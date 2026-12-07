@@ -53,6 +53,13 @@ import { prefabAllowsTool, resolveRuntimeForMember } from '../../agent-prefabs/r
 import type { ChannelAgentRow } from '../../db/database/rows'
 import { handleActivateSkill } from './tools/skills'
 
+/** Recipe tools may run in a production-line task instance that has no product snapshot.
+ *  The agent's recipe binding + HITL remain the authorization surface; product-bound
+ *  sessions still pass their frozen scope and are checked by sessionRecipeError. */
+const RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT = new Set([
+  'recipe_create', 'recipe_update', 'recipe_apply', 'recipe_trial', 'recipe_rollback', 'recipe_propose',
+])
+
 /** A peer turn has no task lease, so its writes must honor the channel hold. */
 export function peerWriteScope(scope: ExecutionScope, identity: HostToolBridgeContext['identity']): ExecutionScope {
   const assertActive = () => {
@@ -470,8 +477,15 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
     // 调用者的绑定面内;越界拒绝并把「你的绑定面 + 下一步」返回给 Agent)
     const verifyDenied = verifyIndustrialToolCall(identity.agentId, req.toolName, args)
     if (verifyDenied) return verifyDenied
-    if (ctx.state.sessionId && !ctx.channelSessionScope) return { text: '当前 Session 缺少可信产品快照,工业工具拒绝执行。', isError: true }
-    return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, ctx.channelSessionScope ?? undefined)
+    if (ctx.state.sessionId && !ctx.channelSessionScope
+      && !(RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName)
+        && channelModeForAgent(identity.agentId) === 'production_line_integrated')) {
+      return { text: '当前 Session 缺少可信产品快照,工业工具拒绝执行。', isError: true }
+    }
+    const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
+      ? undefined
+      : ctx.channelSessionScope
+    return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined)
   }
 
   const ws = ctx.getWorkspace()
@@ -591,9 +605,17 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
       case 'line_context':
       case 'recipe_versions':
       case 'recipe_update':
-      case 'recipe_rollback':
-        if (ctx.state.sessionId && !ctx.channelSessionScope) return { text: '当前 Session 缺少可信产品快照,工业工具拒绝执行。', isError: true }
-        return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, ctx.channelSessionScope ?? undefined)
+      case 'recipe_rollback': {
+        if (ctx.state.sessionId && !ctx.channelSessionScope
+          && !(RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName)
+            && channelModeForAgent(identity.agentId) === 'production_line_integrated')) {
+          return { text: '当前 Session 缺少可信产品快照,工业工具拒绝执行。', isError: true }
+        }
+        const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
+          ? undefined
+          : ctx.channelSessionScope
+        return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined)
+      }
     }
     return { text: `未知工具: ${req.toolName}`, isError: true }
   }

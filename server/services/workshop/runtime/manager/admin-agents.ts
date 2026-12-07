@@ -1508,7 +1508,15 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       if (matches.length === 1) {
         const session = matches[0]!
         if (session.channelMode !== 'production_line_integrated') return 'generic'
-        return resolveTrustedSessionBinding(this.deps.db, session, { recipeLookup: id => getDcwRecipeRepo().byId(id) })?.channelMode ?? 'generic'
+        const trusted = resolveTrustedSessionBinding(this.deps.db, session, { recipeLookup: id => getDcwRecipeRepo().byId(id) })
+        if (trusted) return trusted.channelMode
+        // Task instances inherit a production channel but have no product/recipe snapshot.
+        // A bound line is a server-side production context, so line-level industrial tools
+        // remain available; product/recipe tools still fail closed on their own bindings.
+        const channel = this.deps.repos.channels.findById(session.channelId)
+        return channel?.channelMode === 'production_line_integrated' && channel.lineId
+          ? 'production_line_integrated'
+          : 'generic'
       }
       if (agent.name.includes(SESSION_MARKER) || agent.name.includes('·任务·')) return 'generic'
       return this.channelModeOf(agent.channelId)
@@ -1523,15 +1531,34 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     const session = activeSessionOfMember(createChannelSessionRepo(this.deps.db).listByChannel(channelId), agentId)
     if (!session) return null
     const trusted = resolveTrustedSessionBinding(this.deps.db, session, { recipeLookup: id => getDcwRecipeRepo().byId(id) })
-    if (!trusted) return null
-    return {
-      sessionId: trusted.sessionId,
-      productId: trusted.productId,
-      lineId: trusted.lineId,
-      bindingSnapshotHash: trusted.bindingSnapshotHash,
-      bindingSnapshotRevision: trusted.bindingSnapshotRevision,
-      recipes: trusted.recipes,
+    if (trusted) {
+      return {
+        sessionId: trusted.sessionId,
+        productId: trusted.productId,
+        lineId: trusted.lineId,
+        bindingSnapshotHash: trusted.bindingSnapshotHash,
+        bindingSnapshotRevision: trusted.bindingSnapshotRevision,
+        recipes: trusted.recipes,
+      }
     }
+    // A task instance has no product/recipe snapshot. If it runs in a production
+    // Channel with a bound line, expose the trusted line scope so line-level tools
+    // (line_start/line_status, dcw_control) work; product/recipe tools still fail
+    // closed on their own empty bindings.
+    if (session.instanceKind === 'task' && session.channelMode === 'production_line_integrated') {
+      const channel = this.deps.repos.channels.findById(channelId)
+      if (channel?.channelMode === 'production_line_integrated' && channel.lineId) {
+        return {
+          sessionId: session.id,
+          productId: '',
+          lineId: channel.lineId,
+          bindingSnapshotHash: '',
+          bindingSnapshotRevision: 0,
+          recipes: [],
+        }
+      }
+    }
+    return null
   }
 
   /**

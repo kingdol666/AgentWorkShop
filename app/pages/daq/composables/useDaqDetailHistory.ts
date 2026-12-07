@@ -180,7 +180,7 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
         drawLive()
         drawChart()
       })
-      if (liveCanvas.value) resizeObs.observe(liveCanvas.value)
+      if (liveCanvas.value) resizeObs.observe(liveCanvas.value as unknown as Element)
     }
     armHistTimer()
   })

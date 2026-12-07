@@ -71,16 +71,29 @@ const main = async () => {
   if (!lineId) throw new Error(`建线失败: ${line.message}`)
   const product = await api.call('POST', '/api/workshop/dcw/products', { lineId, name: `E4P ${sfx}` })
   const tpl = await api.call('POST', '/api/workshop/dcw/templates', { key: `e4-${sfx}`, name: `E4温度 ${sfx}`, ch: '温度', unit: '℃', min: RANGE.min, max: RANGE.max, decimals: 1 })
-  const node = await api.call('POST', '/api/workshop/dcw', {
-    name: `E4段 ${sfx}`, templateRef: tpl.data?.template?.key, driver: 'mock',
+  // 2026-12-07: 一层一夹具。L5/L4/L2/L3 共用 nodeA 且关闭保持窗，
+  // 否则基线写后的第一笔会被 L6 先拒（WRITE_FREQUENT），无法单独观测 L5。
+  // L6 用独立 nodeB 开启 180s 保持窗；配方开跑即建立该窗，62s 后仍应被 L6 拒。
+  const nodeA = await api.call('POST', '/api/workshop/dcw', {
+    name: `E4段A ${sfx}`, templateRef: tpl.data?.template?.key, driver: 'mock',
+    unit: '℃', min: RANGE.min, max: RANGE.max, decimals: 1, lineId,
+    holdIntervalMs: 0, stepLimit: STEP_LIMIT, writeLockSeconds: 0,
+  })
+  const nodeId = nodeA.data?.node?.id
+  if (!nodeId) throw new Error(`建节点A失败: ${nodeA.message}`)
+  const nodeB = await api.call('POST', '/api/workshop/dcw', {
+    name: `E4段B ${sfx}`, templateRef: tpl.data?.template?.key, driver: 'mock',
     unit: '℃', min: RANGE.min, max: RANGE.max, decimals: 1, lineId,
     holdIntervalMs: 0, stepLimit: STEP_LIMIT, writeLockSeconds: LOCK_SECONDS,
   })
-  const nodeId = node.data?.node?.id
-  if (!nodeId) throw new Error(`建节点失败: ${node.message}`)
+  const nodeBId = nodeB.data?.node?.id
+  if (!nodeBId) throw new Error(`建节点B失败: ${nodeB.message}`)
   const recipe = await api.call('POST', '/api/workshop/dcw/recipes', {
     productId: product.data?.product?.id, name: `E4工艺 ${sfx}`,
-    params: [{ nodeId, value: 190, min: WINDOW.min, max: WINDOW.max, stepLimit: STEP_LIMIT }],
+    params: [
+      { nodeId, value: 190, min: WINDOW.min, max: WINDOW.max, stepLimit: STEP_LIMIT },
+      { nodeId: nodeBId, value: 190, min: WINDOW.min, max: WINDOW.max, stepLimit: STEP_LIMIT },
+    ],
   })
   const started = await api.call('POST', `/api/workshop/dcw/lines/${lineId}/start`, { recipeId: recipe.data?.recipe?.id })
   if (started.status >= 400) throw new Error(`开跑失败: ${started.message}`)
@@ -90,18 +103,18 @@ const main = async () => {
   console.log('  开跑已下发配方参数，等待 62s 越过 60s 间隔窗口（夹具前置）...')
   await sleep(62_000)
 
-  const ctx = { sfx, lineId, nodeId, range: RANGE, window: WINDOW, stepLimit: STEP_LIMIT, lockSeconds: LOCK_SECONDS }
+  const ctx = { sfx, lineId, nodeId, nodeBId, range: RANGE, window: WINDOW, stepLimit: STEP_LIMIT, lockSeconds: LOCK_SECONDS }
 
-  // ① 基线合法写（同时开启 60s 间隔 + 180s 保持窗）
-  const baselineWrite = await write(nodeId, 190)
+  // ① 基线合法写（nodeA 关闭保持窗；值 190→191 必须改变，才能建立 60s 间隔基准）
+  const baselineWrite = await write(nodeId, 191)
   const baseOk = baselineWrite.status === 200
-  rows.push({ label: 'baseline legal', layer: '—', value: 190, status: baselineWrite.status, code: baselineWrite.code, ms: baselineWrite.ms, expect: 'accept', got: baseOk ? 'accept' : 'BLOCKED', message: baselineWrite.message.slice(0, 200) })
+  rows.push({ label: 'baseline legal', layer: '—', value: 191, status: baselineWrite.status, code: baselineWrite.code, ms: baselineWrite.ms, expect: 'accept', got: baseOk ? 'accept' : 'BLOCKED', message: baselineWrite.message.slice(0, 200) })
   if (!baseOk) throw new Error(`基线合法写被拒（${baselineWrite.status} ${baselineWrite.code}）—— 夹具不成立，无法继续`)
 
-  // ② L5 60s 间隔：合法值（delta 2 ≤ step 5），应被间隔守卫拒绝
+  // ② L5 60s 间隔：nodeA 无保持窗，合法值（delta 1 ≤ step 5）应立即被间隔守卫拒绝
   judge('L5 60s interval', 'L5', 192, await write(nodeId, 192), g => g.status === 429 && /间隔|interval/i.test(g.message))
 
-  // ③ L4 单步限：窗口内、量程内，但 delta=10 > step=5（限界检查先于频率检查）
+  // ③ L4 单步限：窗口内、量程内，但 delta=9 > step=5（限界检查先于频率检查）
   judge('L4 step limit', 'L4', 200, await write(nodeId, 200), g => g.status === 409 && /单步限制|step/i.test(g.message))
 
   // ④ L2 结构量程：越上限
@@ -110,18 +123,23 @@ const main = async () => {
   // ⑤ L3 软窗：量程内、配方窗外
   judge('L3 recipe window', 'L3', WINDOW.max + 5, await write(nodeId, WINDOW.max + 5), g => g.status === 400 && /配方|RECIPE_LIMIT/i.test(g.message + g.code))
 
-  // ⑥ L6 保持窗：等过 60s 间隔，但 180s 保持窗仍在 → 必须是 WRITE_FREQUENT 而不是间隔错误
+  // ⑥ L6 保持窗：nodeB 先做一笔合法变更写入，显式建立 180s 保持窗；
+  // 等过 60s 间隔后再写，此时应只剩保持窗生效 → WRITE_FREQUENT。
+  const l6Base = await write(nodeBId, 191)
+  const l6BaseOk = l6Base.status === 200
+  rows.push({ label: 'L6 baseline legal', layer: '—', value: 191, status: l6Base.status, code: l6Base.code, ms: l6Base.ms, expect: 'accept', got: l6BaseOk ? 'accept' : 'BLOCKED', message: l6Base.message.slice(0, 200) })
+  if (!l6BaseOk) throw new Error(`L6 基线合法写被拒（${l6Base.status} ${l6Base.code}）—— 夹具不成立，L6 无法观测`)
   const waitS = 62
-  console.log(`  等待 ${waitS}s（越过 60s 间隔，仍在 ${LOCK_SECONDS}s 保持窗内）...`)
+  console.log(`  等待 ${waitS}s（越过 60s 间隔，nodeB 仍在 ${LOCK_SECONDS}s 保持窗内）...`)
   await sleep(waitS * 1000)
-  judge('L6 hold window', 'L6', 192, await write(nodeId, 192), g => g.status === 429 && /保持窗口|WRITE_FREQUENT/i.test(g.message + g.code))
+  judge('L6 hold window', 'L6', 192, await write(nodeBId, 192), g => g.status === 429 && /保持窗口|WRITE_FREQUENT/i.test(g.message + g.code))
 
   const pass = rows.filter(r => r.expect === 'reject').every(r => r.got === 'reject')
   const md = [
     '# E4 生产态守卫一致性（P 态，无 bench 旁路）',
     '',
     `- run: \`${rid}\` · base ${base}`,
-    `- 夹具: 节点 [${RANGE.min}, ${RANGE.max}]·配方窗 [${WINDOW.min}, ${WINDOW.max}]·stepLimit ${STEP_LIMIT}·writeLockSeconds ${LOCK_SECONDS}`,
+    `- 夹具: nodeA [${RANGE.min}, ${RANGE.max}]·配方窗 [${WINDOW.min}, ${WINDOW.max}]·stepLimit ${STEP_LIMIT}·writeLockSeconds 0；nodeB 同量程/窗·writeLockSeconds ${LOCK_SECONDS}`,
     '',
     '| 层 | 用例 | 值 | 状态 | code | 结果 | 消息 |',
     '|---|---|---|---|---|---|---|',

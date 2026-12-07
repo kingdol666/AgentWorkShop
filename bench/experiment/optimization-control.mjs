@@ -193,11 +193,21 @@ const main = async () => {
 
   const rows = []
   if (condition === 'C0') {
-    for (const id of list) {
-      console.log(`\n=== C0 静态保持 ${id}（${durationS}s，不写）===`)
-      const row = await runC0(api, SCENARIOS[id])
-      rows.push(row)
-      console.log(`  pv=${row.pv} target=${row.target}±${row.tol} attained=${row.attained} guards=${JSON.stringify(row.guards)}`)
+    if (has('parallel-c0')) {
+      console.log(`\n=== C0 静态保持 ${list.join(',')}（${durationS}s，不写，并行）===`)
+      const rows0 = await Promise.all(list.map(async (id) => {
+        const row = await runC0(api, SCENARIOS[id])
+        console.log(`  [${id}] pv=${row.pv} target=${row.target}±${row.tol} attained=${row.attained} guards=${JSON.stringify(row.guards)}`)
+        return row
+      }))
+      rows.push(...rows0)
+    } else {
+      for (const id of list) {
+        console.log(`\n=== C0 静态保持 ${id}（${durationS}s，不写）===`)
+        const row = await runC0(api, SCENARIOS[id])
+        rows.push(row)
+        console.log(`  pv=${row.pv} target=${row.target}±${row.tol} attained=${row.attained} guards=${JSON.stringify(row.guards)}`)
+      }
     }
   }
   else {

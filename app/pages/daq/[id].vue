@@ -21,6 +21,22 @@ const { daq, dcw, nodeId, node, tpl, signalKind, isFrameNode, stateLabel, effect
 const { form, driverCatalog, driverCfg, driverFields, templateMetrics, testing, testResult, saving, doTest, saveParams } = useDaqDetailParams(nodeId, node)
 const { bindDeviceId, boundDeviceName, onBindToggle, availableDevices } = useDaqDetailBinding(nodeId, node)
 const { historyPoints, bucketMs, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs } = useDaqDetailHistory(nodeId, node)
+// 子组件 v-model 的 canvas 元素类型与当前 Vue/TS DOM lib 的 Ref 展开存在结构差异；
+// 仅收敛在模板双向绑定边界，内部 composable 仍保持 HTMLCanvasElement 类型。
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const liveCanvasModel = computed<any>({
+  get: () => liveCanvas.value,
+  set: (v) => {
+    liveCanvas.value = v
+  },
+})
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const chartCanvasModel = computed<any>({
+  get: () => chartCanvas.value,
+  set: (v) => {
+    chartCanvas.value = v
+  },
+})
 const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
 </script>
 
@@ -58,7 +74,7 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
     >
       <!-- 左列:实时状态卡 -->
       <DaqDetailLiveCard
-        v-model:canvas-el="liveCanvas"
+        v-model:canvas-el="liveCanvasModel"
         :node="node"
         :tpl="tpl"
         :bound-device-name="boundDeviceName"
@@ -90,7 +106,7 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
       <DaqDetailHistoryCard
         v-model:bucket-ms="bucketMs"
         v-model:refresh-override-ms="refreshOverrideMs"
-        v-model:canvas-el="chartCanvas"
+        v-model:canvas-el="chartCanvasModel"
         :tsdb="daq.meta.tsdb"
         :buckets="BUCKETS"
         :history-points="historyPoints"

@@ -188,7 +188,7 @@ const { bindSceneInput, lastDropText } = useTownSceneInput({
   mode, runHint, dockChannels, dropChannelAt, daq, dcw, nearestDeviceTwin, bindDaq, syncSceneDevices, sceneRef, errorText,
 })
 const { onFocusDevice } = useTownSceneRuntime({
-  props, entities, sceneLayouts, characterAssets, deviceTwins, townBus, daq, sceneRef, scene3dRef, gameRef, hostRef,
+  props, entities, sceneLayouts, characterAssets, deviceTwins, townBus, daq, sceneRef, scene3dRef, gameRef, hostRef: hostRef as never,
   render3d, ready, fps, agentCount, blockCount, activity, selected, errorText, saveState, fpsCap, qualityMode,
   selectedChannel, boundaryDraft, agentRangeDraft, onSelectChannel, buildTownInput, updateAgentHome, updateAgentRange,
   sceneTwinPool, sceneTwinById, syncSceneDevices, appendLiveChat, bindSceneInput, dockRev,
@@ -196,12 +196,12 @@ const { onFocusDevice } = useTownSceneRuntime({
 const {
   showCallouts, selectDeviceFromCallout, orbitOn, toggleOrbit, locateSelected, calloutPos, calloutNearDist,
   daqLive, dcwLive, camPose, callouts,
-} = useTownCallouts({ selected, objNameDraft, scene3dRef, stageRef, dcw, daqTwins, daqSim, boundDeviceOf, sceneTwinById, dcwWindowOf, fmtDaq, alarmRange, errorText })
+} = useTownCallouts({ selected, objNameDraft, scene3dRef, stageRef: stageRef as never, dcw, daqTwins, daqSim, boundDeviceOf, sceneTwinById, dcwWindowOf, fmtDaq, alarmRange, errorText })
 const { toggleTrend, setTrendCanvas, trendOn, trendExpanded, trendOverflow, trendChips, drawTrend } = useTownTrends({
   daqTwins, daqSim, rtcHist, RTC_HIST_CAP, trendColor,
 })
 const { minimap, navScale, setNavCanvas, onNavWheel, onNavDown, onNavMove, onNavUp } = useTownNavMap({
-  sceneRef, scene3dRef, stageRef, camPose, calloutPos, showCallouts, daq, daqTwins, boundDeviceOf,
+  sceneRef, scene3dRef, stageRef: stageRef as never, camPose, calloutPos, showCallouts, daq, daqTwins, boundDeviceOf,
 })
 const { ticker } = useTownHudTickers({ sceneRef, daq, drawTrend, drawBindSparks })
 </script>

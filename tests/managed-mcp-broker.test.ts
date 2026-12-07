@@ -178,7 +178,11 @@ test('stale discovery refreshes before call; timeout is not retried; result is b
     s.advance(120_000)
     s.state.mode = 'hang'
     const beforeCalls = s.state.calls.length
+    // broker 的超时 timer 主动 unref（生产里不阻塞进程退出）；本测试用真实挂起 promise，
+    // 必须保留一个事件循环句柄，否则 node:test 会在 timer 触发前判定 event loop 已空。
+    const keepAlive = setTimeout(() => {}, 1_000)
     const timedOut = await s.broker.call('a1', 'mcp_mes_search', {}, { authorize: () => true })
+    clearTimeout(keepAlive)
     assert.equal(timedOut.isError, true)
     assert.match(timedOut.text, /超时/)
     assert.equal(s.state.calls.length, beforeCalls + 1, 'timeout must not retry')

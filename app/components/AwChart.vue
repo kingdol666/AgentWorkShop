@@ -121,7 +121,7 @@ onMounted(() => {
   const el = chartRef.value?.$el
   if (el && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => resizeChart())
-    resizeObserver.observe(el)
+    resizeObserver.observe(el as unknown as Element)
   }
 })
 onBeforeUnmount(() => {

@@ -79,10 +79,14 @@ async function list(headers: Record<string, string>, url = listUrl) {
   return web(new Request(url, { headers }))
 }
 async function invoke(tool: string, headers: Record<string, string>) {
+  // save_memory 在 HTTP 边界有硬契约（title/content/scope），用合法夹具避免把参数校验 400 当成鉴权失败。
+  const args = tool === 'save_memory'
+    ? { title: 'provenance probe', content: 'provenance probe', scope: 'private' }
+    : {}
   const response = await web(new Request('http://localhost/api/workshop/agent-tools/invoke', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify({ agentId: row.id, tool, args: {} }),
+    body: JSON.stringify({ agentId: row.id, tool, args }),
   }))
   return { response, body: await response.json() as { data?: { result?: { text: string, isError?: boolean } } } }
 }

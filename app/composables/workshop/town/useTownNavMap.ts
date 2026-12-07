@@ -65,7 +65,7 @@ export function useTownNavMap(params: {
     const s3 = scene3dRef.value
     if (!cv) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const P = navProj(cv)
+    const P = navProj(cv as unknown as HTMLCanvasElement)
     if (cv.width !== Math.round(P.w * dpr) || cv.height !== Math.round(P.h * dpr)) {
       cv.width = Math.round(P.w * dpr)
       cv.height = Math.round(P.h * dpr)
@@ -225,7 +225,7 @@ export function useTownNavMap(params: {
     const cv = navCanvas.value
     const s3 = scene3dRef.value
     if (!navDrag || !cv || !s3) return
-    const P = navProj(cv)
+    const P = navProj(cv as unknown as HTMLCanvasElement)
     const dx = e.clientX - navDrag.lx
     const dy = e.clientY - navDrag.ly
     if (Math.abs(dx) + Math.abs(dy) > 3) navDrag.moved = true
@@ -242,7 +242,7 @@ export function useTownNavMap(params: {
     const s3 = scene3dRef.value
     if (navDrag && !navDrag.moved && cv && s3) {
       const rect = cv.getBoundingClientRect()
-      const P = navProj(cv)
+      const P = navProj(cv as unknown as HTMLCanvasElement)
       const pose = s3.getCameraPose()
       const wx = pose.target.x + (e.clientX - rect.left - rect.width / 2) / P.s
       const wz = pose.target.z + (e.clientY - rect.top - rect.height / 2) / P.s

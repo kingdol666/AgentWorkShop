@@ -172,9 +172,13 @@ export async function createTaskInstanceChannel(deps: TaskInstanceDeps, input: P
       return null
     }
   })()
-  // Work items have no trusted product selector; task instances remain generic even
-  // when cloned from an integrated template until a validated product binding exists.
-  const taskChannelMode: ChannelMode = 'generic'
+  // Task instances inherit the template Channel's server-side mode. The template id is
+  // resolved by the project service (not a client-supplied product selector), so a task
+  // launched from a production-line Channel may use production tools; line/node bindings
+  // are still isolated and must be granted explicitly on the instance.
+  const taskChannelMode: ChannelMode = template.channelMode === 'production_line_integrated'
+    ? 'production_line_integrated'
+    : 'generic'
   const creationSource: Partial<ChannelAgentCreationSource> = {
     createdByKind: input.createdByKind,
     createdById: input.createdById,

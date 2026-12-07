@@ -75,7 +75,7 @@ test('TI-A 模板成员筛选：排除办公室 leader / 会话克隆 / 任务�
   finally { f.db.close() }
 })
 
-test('TI-B 任务实例创建：专属 generic Channel + 全成员克隆 + 工业绑定隔离 + 会话溯源', async () => {
+test('TI-B 任务实例创建：继承产线模板 Channel + 全成员克隆 + 工业绑定隔离 + 会话溯源', async () => {
   const f = fixture()
   try {
     const r = await createTaskInstanceChannel(f.deps, {
@@ -90,8 +90,8 @@ test('TI-B 任务实例创建：专属 generic Channel + 全成员克隆 + 工�
     assert.equal(r.leadAgentId, 'inst-lead')
     assert.equal(f.createdChannels.length, 1)
     assert.match(f.createdChannels[0]!.name, /交付执行频道 · 任务 /)
-    assert.equal(f.createdChannels[0]!.channelMode, 'generic', 'project work item has no trusted product selector')
-    assert.equal(f.sessions.findById(r.sessionId)?.channelMode, 'generic')
+    assert.equal(f.createdChannels[0]!.channelMode, 'production_line_integrated', 'task inherits the template channel mode')
+    assert.equal(f.sessions.findById(r.sessionId)?.channelMode, 'production_line_integrated')
     assert.match(f.createdChannels[0]!.leadAgent!.name, new RegExp(TASK_INSTANCE_MARKER))
     // 成员：lead 保持 lead 身份（channel_lead 工具面前提），worker 为 worker
     assert.equal(r.members.length, 2, '克隆 lead + 1 个启用 worker')
@@ -115,6 +115,18 @@ test('TI-B 任务实例创建：专属 generic Channel + 全成员克隆 + 工�
     // 按工作项可查（重试复用 active 实例的依据）
     assert.equal(f.sessions.listByWorkItem('wi-1').length, 1)
     assert.equal(f.sessions.listByProject('p-1').length, 1)
+  }
+  finally { f.db.close() }
+})
+
+test('TI-B2 generic 模板不越权：任务实例保持 generic', async () => {
+  const f = fixture('generic')
+  try {
+    const r = await createTaskInstanceChannel(f.deps, {
+      projectId: 'p-2', workItemId: 'wi-generic', templateChannelId: 'ch-template', title: '普通协作任务', actorId: 'u-1',
+    })
+    assert.equal(f.createdChannels[0]!.channelMode, 'generic')
+    assert.equal(f.sessions.findById(r.sessionId)?.channelMode, 'generic')
   }
   finally { f.db.close() }
 })

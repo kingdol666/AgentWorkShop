@@ -24,9 +24,14 @@ import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const EXTERNAL_BASE = process.env.AW_E2E_BASE ?? ''
 const ROOT = join(tmpdir(), 'aw-line-mgmt-e2e')
-rmSync(ROOT, { recursive: true, force: true })
-mkdirSync(join(ROOT, 'home'), { recursive: true })
+const HOME = process.env.AW_E2E_HOME ?? join(ROOT, 'home')
+if (!EXTERNAL_BASE) {
+  rmSync(ROOT, { recursive: true, force: true })
+  mkdirSync(join(ROOT, 'home'), { recursive: true })
+}
+mkdirSync(HOME, { recursive: true })
 const TAG = `lm${Date.now().toString(36).slice(-4)}`
 const results = []
 const ok = (id, name, cond, detail = '') => {
@@ -36,35 +41,39 @@ const ok = (id, name, cond, detail = '') => {
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 let port = 0
-for (const p of [3997, 3996, 3995, 3994]) {
-  try {
-    const r = await fetch(`http://127.0.0.1:${p}/api/health`, { signal: AbortSignal.timeout(1200) })
-    if (r.ok) continue
+let BASE = EXTERNAL_BASE
+let child = null
+if (!BASE) {
+  for (const p of [3997, 3996, 3995, 3994]) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${p}/api/health`, { signal: AbortSignal.timeout(1200) })
+      if (r.ok) continue
+    }
+    catch { /* 空闲 */ }
+    port = p
+    break
   }
-  catch { /* 空闲 */ }
-  port = p
-  break
+  if (!port) {
+    console.error('无空闲端口')
+    process.exit(1)
+  }
+  BASE = `http://127.0.0.1:${port}`
+  process.env.NO_PROXY = '127.0.0.1,localhost'
+  const logFd = openSync(join(ROOT, 'dev.log'), 'a')
+  child = spawn(process.execPath, [join(REPO, 'bin', 'aw.mjs'), 'dev', '--port', String(port)], {
+    cwd: REPO,
+    env: {
+      ...process.env,
+      AW_MODE: 'home',
+      AW_HOME: join(ROOT, 'home'),
+      AW_RATE_LIMIT_OFF: '1',
+      NUXT_SESSION_PASSWORD: 'LineMgmt#2026-e2e-session-key',
+      NO_PROXY: '127.0.0.1,localhost',
+    },
+    stdio: ['ignore', logFd, logFd],
+    windowsHide: true,
+  })
 }
-if (!port) {
-  console.error('无空闲端口')
-  process.exit(1)
-}
-const BASE = `http://127.0.0.1:${port}`
-process.env.NO_PROXY = '127.0.0.1,localhost'
-const logFd = openSync(join(ROOT, 'dev.log'), 'a')
-const child = spawn(process.execPath, [join(REPO, 'bin', 'aw.mjs'), 'dev', '--port', String(port)], {
-  cwd: REPO,
-  env: {
-    ...process.env,
-    AW_MODE: 'home',
-    AW_HOME: join(ROOT, 'home'),
-    AW_RATE_LIMIT_OFF: '1',
-    NUXT_SESSION_PASSWORD: 'LineMgmt#2026-e2e-session-key',
-    NO_PROXY: '127.0.0.1,localhost',
-  },
-  stdio: ['ignore', logFd, logFd],
-  windowsHide: true,
-})
 
 async function api(method, path, body, token, timeoutMs = 120_000) {
   const res = await fetch(BASE + path, {
@@ -104,7 +113,7 @@ try {
   if (!healthy) throw new Error('实例未就绪')
 
   const email = `lm-${TAG}@awshop.local`
-  const token = (await api('POST', '/api/users/register', { name: `lm-admin-${TAG}`, email, password: 'LmAdmin#2026' })).data?.token
+  const token = process.env.AW_E2E_TOKEN || (await api('POST', '/api/workshop/users/register', { name: `lm-admin-${TAG}`, email, password: 'LmAdmin#2026' })).data?.token
   ok('L1b', 'admin 注册/登录', Boolean(token))
   const H = () => token
 
@@ -276,7 +285,7 @@ try {
 
   // ── L11 Agent token 自证路径:不经 admin user token,由频道成员执行工具 ──
   {
-    const db = new DatabaseSync(join(ROOT, 'home', 'data', 'workshop.sqlite'))
+    const db = new DatabaseSync(join(HOME, 'data', 'workshop.sqlite'))
     const row = db.prepare('SELECT token FROM channel_agents WHERE id = ?').get(lead)
     db.close()
     const agentToken = String(row?.token ?? '')
@@ -341,10 +350,12 @@ catch (err) {
   ok('LX', '执行异常', false, err instanceof Error ? err.stack ?? err.message : String(err))
 }
 finally {
-  try {
-    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+  if (child) {
+    try {
+      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+    }
+    catch { /* 已退出 */ }
   }
-  catch { /* 已退出 */ }
   const passed = results.filter(r => r.pass).length
   const failed = results.filter(r => !r.pass)
   console.log(`\n═══ 结论:${failed.length === 0 ? 'PASS' : 'FAIL'}(${passed}/${results.length})═══`)

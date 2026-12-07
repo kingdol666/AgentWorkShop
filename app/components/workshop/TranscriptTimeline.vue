@@ -67,7 +67,7 @@ const { scroller, columnEl, stickBottom, scrollingDown, onScroll, jumpToLatest }
 
 // ===== 向上翻页历史 =====
 const { loadingEarlier, earlierExhausted, loadedCount, maybeMore, loadEarlier }
-  = useTranscriptHistory(() => props.channelId, scroller, () => props.sessionId ?? null)
+  = useTranscriptHistory(() => props.channelId, scroller as never, () => props.sessionId ?? null)
 
 /** 断线待对齐(诚实连接态:open-tag 规范——不假装在线,提示同步中) */
 const syncing = computed(() => conn.pendingReplay || conn.state === 'connecting')

@@ -154,12 +154,16 @@ test('runtime.stop 无界挂起时停止墓碑仍会超时释放（新任务可�
     deps: { repos: { channelAgents: { findByChannelAgent: () => { throw new Error('must not rewire') } } } },
   })
   process.env.AW_RUNTIME_STOP_TIMEOUT_MS = '25'
+  // 生产实现的停止超时 timer 主动 unref（避免阻止进程退出）；本用例 await 一个无界挂起的 stop，
+  // 必须保留事件循环句柄，否则 node:test 会在 25ms 超时触发前判定事件循环已空。
+  const keepAlive = setTimeout(() => {}, 2_000)
   try {
     const started = Date.now()
     await manager.stopAndDetach('ch-1', 'ag-1')
     assert.ok(Date.now() - started < 2_000, 'stopAndDetach 不能等待无界挂起的 stop')
   }
   finally {
+    clearTimeout(keepAlive)
     delete process.env.AW_RUNTIME_STOP_TIMEOUT_MS
   }
   assert.equal(manager.stoppingAgents.size, 0, '超时后必须释放 stoppingAgents 墓碑')

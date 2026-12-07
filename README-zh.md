@@ -11,7 +11,7 @@
 会话隔离 · 证据先于结论 · 现场控制器保留最终否决权</p>
 
 <p align="center">
-  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.11"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="版本"></a>
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.12"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="版本"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="许可证：Apache-2.0"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2023.4-465c32" alt="Node.js >= 23.4">
   <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
@@ -122,12 +122,12 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 
 ## 快速开始
 
-当前源码版本：**v0.26.11（已发布 2026-12-04）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.111)。
+当前源码版本：**v0.26.12（已发布 2026-12-04）** —— [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.12)。
 
-**需要 Node.js ≥ 23.4.0**（内置 `node:sqlite`）。下载 [v0.26.1 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.11/agentworkshop-0.26.11.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.11/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.26.11.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.26.11.tgz -Algorithm SHA256`）。
+**需要 Node.js ≥ 23.4.0**（内置 `node:sqlite`）。下载 [v0.26.1 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.12/agentworkshop-0.26.12.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.12/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.26.12.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.26.12.tgz -Algorithm SHA256`）。
 
 ```bash
-npm install -g ./agentworkshop-0.26.11.tgz
+npm install -g ./agentworkshop-0.26.12.tgz
 aw start
 ```
 
@@ -135,9 +135,9 @@ aw start
 
 **首次作业。**新建普通 Channel，把 Leader 的引擎设为脚本引擎 `mock`，直接发消息：不带 `@` 的普通消息交给会话 Leader 并得到回复；切到任务模式或输入 `/task` 才会创建可跟踪任务。这个试用不需要模型凭据或设备。接入真实模型与引擎见[执行引擎指南](https://kingdol666.github.io/AgentWorkShop/guide/multi-harness.html)。
 
-**Windows 桌面端。**从同一个 Release 安装 `AgentWorkShop-Setup-0.26.11-win-x64.exe`。安装器为单用户一键安装并内置运行时；应用从 GitHub Releases 检查更新，校验 SHA-256，并由用户显式确认安装。
+**Windows 桌面端。**从同一个 Release 安装 `AgentWorkShop-Setup-0.26.12-win-x64.exe`。安装器为单用户一键安装并内置运行时；应用从 GitHub Releases 检查更新，校验 SHA-256，并由用户显式确认安装。
 
-**分发状态。**v0.26.11 已发布到 npm（`npm install -g agentworkshop@0.26.11`，`aw update` 可获取）。GitHub Release 同时提供离线 tarball 与 Windows 安装器。
+**分发状态。**v0.26.12 尚未发布到 npm；请从 GitHub Release 的 tarball 或 Windows 安装器安装。registry 当前仍是 v0.26.11，因此 `npm install -g agentworkshop` 与 `aw update` 不会装到这个版本。
 
 <details>
 <summary><b>从源码运行 / 试用隔离模拟产线</b></summary>
@@ -145,7 +145,7 @@ aw start
 安装 [`package.json`](./package.json) 声明的 pnpm 版本，再运行：
 
 ```bash
-git clone --depth 1 --branch v0.26.11 https://github.com/kingdol666/AgentWorkShop.git
+git clone --depth 1 --branch v0.26.12 https://github.com/kingdol666/AgentWorkShop.git
 cd AgentWorkShop
 pnpm install
 pnpm dev

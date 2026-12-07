@@ -25,7 +25,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const REPO = process.env.AW_REPO ? resolve(process.env.AW_REPO) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const FIXTURES = process.env.AW_FIXTURES ? resolve(process.env.AW_FIXTURES) : REPO
 const KEEP = process.argv.includes('--keep')
 const TAG = Date.now().toString(36).slice(-5)
 const ROOT = join(tmpdir(), `aw-rsi-live-${TAG}`)
@@ -265,7 +266,7 @@ try {
 
   const singlePromote = await api('POST', `/api/workshop/channels/${chA.channelId}/memories/${captureRows[0].id}/promote`, { to: 'validated' }, H())
   ok('E6', '经验门 fail-closed：单任务证据拒绝 validated',
-    singlePromote.status === 200 && singlePromote.data?.ok === false && /独立任务样本不足/.test(JSON.stringify(singlePromote.data?.reasons ?? [])),
+    singlePromote.status === 200 && singlePromote.data?.ok === false && /独立(?:观测证据|任务样本)不足/.test(JSON.stringify(singlePromote.data?.reasons ?? [])),
     JSON.stringify(singlePromote.data ?? singlePromote).slice(0, 240))
 
   // ── 3. 项目 P1（任务实例 + write_intent + HITL）：mismatch → review 阻断 ──
@@ -273,7 +274,7 @@ try {
     name, objective, successCriteria: ['artifact present', 'readback verified'],
     leaderHarness: 'mock', routingPolicy: 'technical', mode: 'supervised',
   }, H()), 'data')
-  const setupProject = async (project, channelId, title, writeLineId, writeRecipeId) => {
+  const setupProject = async (project, channelId, title, writeLineId, writeRecipeId, writeNodeId) => {
     const bind = await api('POST', `/api/workshop/projects/${project.id}/channels`, { channelId, charter: 'RSI live E2E production work' }, H())
     const deliverable = pick(await api('POST', `/api/workshop/projects/${project.id}/deliverables`, {
       name: `${title} report ${TAG}`, ownerChannelId: channelId, acceptanceCriteria: ['artifact.present'],
@@ -283,6 +284,10 @@ try {
       brief: 'Execute the tuning job and provide artifact-backed result [mock:complex]',
       execBudgetMinutes: 60, dedupeKey: `${title}:${TAG}`,
     }, H()), 'data')
+    // 2026-12-07: task Session 在 dispatch 时冻结 base channel 的 mode/line 快照。
+    // 必须先升档并绑线，再 dispatch；dispatch 后再 PATCH 只会改频道，不会改已冻结的 Session 快照。
+    await api('PUT', `/api/workshop/channels/${channelId}/line`, { lineId: writeLineId }, H())
+    await api('PATCH', `/api/workshop/channels/${channelId}`, { channelMode: 'production_line_integrated' }, H())
     await api('POST', `/api/workshop/projects/${project.id}/activate`, {}, H())
     const plan = await api('POST', `/api/workshop/projects/${project.id}/plan/request-approval`, {
       version: 1,
@@ -305,8 +310,12 @@ try {
     const leadId = q1(`SELECT id FROM channel_agents WHERE channel_id = ? AND role = 'lead'`, instanceChannelId)?.id
     // 任务实例 Channel 不继承 line 绑定（D5 只继承 AML profile）→ 显式绑定后才能调 line_start
     await api('PUT', `/api/workshop/channels/${instanceChannelId}/line`, { lineId: writeLineId }, H())
-    // 实例 lead 继承母 lead 的绑定面（母 lead 未绑节点）→ 显式授予配方操作权（trial 的授权面）
+    // 2026-12-07: 绑线不会自动把 generic 频道升为产线频道；产线工业工具按 channelMode 门控。
+    // 必须显式升档，否则 line_start/recipe_trial 会被「通用频道不开放产线工业工具」拒绝。
+    await api('PATCH', `/api/workshop/channels/${instanceChannelId}`, { channelMode: 'production_line_integrated' }, H())
+    // 实例 lead 继承母 lead 的绑定面（母 lead 未绑节点）→ 显式授予配方与数控点位写权限
     await api('POST', '/api/workshop/agent-tools/bindings', { agentId: leadId, nodeId: writeRecipeId, kind: 'recipe' }, H())
+    await api('POST', '/api/workshop/agent-tools/bindings', { agentId: leadId, nodeId: writeNodeId, kind: 'dcw' }, H())
     await waitTask(root.id, ['WORKING'], 90_000)
     return { bind, deliverable, wi, dispatch, root, instanceChannelId, leadId }
   }
@@ -340,7 +349,7 @@ try {
   }
 
   const p1 = await createProject(`RSI Project Negative ${TAG}`, 'Prove blind readback blocks a false-done result')
-  const s1 = await setupProject(p1, chB.channelId, 'Soak zone governed write', lineA, recipe)
+  const s1 = await setupProject(p1, chB.channelId, 'Soak zone governed write', lineA, recipe, nodeA)
   ok('E7', 'P1 项目→任务实例 Channel→计划门→派发（root 在实例频道）',
     Boolean(p1?.id && s1.deliverable?.id && s1.wi?.id && s1.root?.id && s1.instanceChannelId && s1.leadId && s1.dispatch.status === 200),
     `project=${p1?.id} wi=${s1.wi?.id} root=${s1.root?.id} instance=${s1.instanceChannelId}`)
@@ -395,7 +404,7 @@ try {
 
   // ── 4. 项目 P2（Channel B，同产线）：回读 match → review 通过 → 经验+KB ──
   const p2 = await createProject(`RSI Project Positive ${TAG}`, 'Prove a verified write passes L1 and crystallizes knowledge')
-  const s2 = await setupProject(p2, chC.channelId, 'Soak zone verified write', lineB, recipeB)
+  const s2 = await setupProject(p2, chC.channelId, 'Soak zone verified write', lineB, recipeB, nodeB)
   const startBArgs = { recipe_id: recipeB, reason: 'RSI live E2E approved start on line B' }
   const wiStartB = await requestWriteIntent(p2.id, s2.leadId, s2.root.id, 'line_start', startBArgs, 'start line B for verified write')
   const startB = await governedWrite(s2.leadId, 'line_start', startBArgs, `line-start:${lineB}`)
@@ -446,7 +455,13 @@ try {
 
   // ── 5. 证据合并（P1 已知缺口的策展路径）→ validated → 跨 Channel ──────
   const mergedTaskIds = [t1, t2]
-  const mergedEvidence = { ...JSON.parse(captureRows[0].evidenceJson || '{}'), taskIds: mergedTaskIds }
+  const ev0 = JSON.parse(captureRows[0].evidenceJson || '{}')
+  const ev1 = JSON.parse(captureRows[1].evidenceJson || '{}')
+  const mergedEvidence = {
+    ...ev0,
+    taskIds: mergedTaskIds,
+    supportUnits: [...(ev0.supportUnits ?? []), ...(ev1.supportUnits ?? [])],
+  }
   const mergedTitle = `Soak zone tuning replicated (${TAG})`
   const ftsTitle = mergedTitle.replace(/[()]/g, ' ')
   qrun(`UPDATE agent_memories SET title = ?, title_fts = ?, evidence_json = ? WHERE id = ?`,
@@ -482,7 +497,7 @@ try {
   writeFileSync(runnerA, `const seed = Number(process.argv[2] ?? 0)\nconsole.log(JSON.stringify({ primary: 100 + seed, cost: 1 }))\n`)
   writeFileSync(runnerB, `const seed = Number(process.argv[2] ?? 0)\nconsole.log(JSON.stringify({ primary: 90 + seed, cost: 1.01 }))\n`)
   const benchOut = join(ROOT, 'bench.json')
-  const ab = spawnSync(process.execPath, [join(REPO, 'bench/experiment/harness-ab.mjs'),
+  const ab = spawnSync(process.execPath, [join(FIXTURES, 'bench/experiment/harness-ab.mjs'),
     '--seeds', '1,2,3,4,5,6,7,8,9,10',
     '--cmd-a', `"${process.execPath}" "${runnerA}" {seed}`,
     '--cmd-b', `"${process.execPath}" "${runnerB}" {seed}`,
@@ -507,6 +522,22 @@ try {
      FROM agent_memories WHERE id = ?`,
     chEPinId, chE.channelId, workerE, `exp:pin:${TAG}`, new Date().toISOString(), captureRows[0].id,
   )
+  // 该行是已验证 chA 经验的同线副本；为注入演练建立 validated 版本头，再走产品部署 API。
+  const pinVersion = `ev-pin-${TAG}`
+  const pinNow = new Date().toISOString()
+  qrun(`INSERT OR REPLACE INTO experience_versions
+    (version_id, experience_id, claim_origin_id, scope_kind, scope_key, claim_json, content, content_hash,
+     evidence_json, evidence_snapshot_hash, lifecycle, deployment, claim_origin_time, beta_ancestors_json,
+     idempotency_key, created_at)
+    VALUES (?, ?, 'pin-origin', 'line', ?, '{}', 'pinned RSI experience', ?, '[]', ?, 'validated', 'none', ?, '[]', ?, ?)`,
+  pinVersion, chEPinId, lineA, `hash-${pinVersion}`, `snap-${pinVersion}`, pinNow, `idem-${pinVersion}`, pinNow)
+  qrun(`INSERT OR REPLACE INTO experience_heads (experience_id, version_id, updated_at) VALUES (?, ?, ?)`,
+    chEPinId, pinVersion, pinNow)
+  // 显式部署：pin 只注入已部署(active/canary)的经验；未部署 pin 必须 fail-closed。
+  const pinDeploy = await api('POST', `/api/workshop/memory/${chEPinId}/deploy`, {
+    target: 'active', reason: 'RSI live E2E pinned experience injection',
+  }, H())
+  if (pinDeploy.status !== 200) throw new Error(`pin 经验部署失败:${JSON.stringify(pinDeploy).slice(0, 200)}`)
   const prof1 = pick(await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles`, {
     overlay: 'Prefer the pinned soak-zone experience; governance gates unchanged.',
     pins: [chEPinId],
@@ -519,16 +550,33 @@ try {
   const benchRun1 = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-bench-runs`, {
     profileId: prof1.id, pValue: bench.pValue, primaryDelta: bench.primaryDelta, costDelta: bench.costDelta, perSeed: bench.perSeed,
   }, H())
-  const active1 = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, {
+  const activeClientBench = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, {
     profileId: prof1.id, to: 'active', benchRunId: benchRun1.data?.runId,
   }, H())
   // 自报 bench 必须被拒(BENCH_PROVENANCE_REQUIRED)
   const activeSelfReport = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, {
     profileId: prof1.id, to: 'active', bench: { pValue: bench.pValue, primaryDelta: bench.primaryDelta, costDelta: bench.costDelta },
   }, H())
-  ok('E24', 'B3 门：shadow 放行 / 无 benchRunId 拒 active / 自报 bench 被拒 / benchRunId 放行',
-    shadow1.data?.ok === true && activeNoBench.data?.ok === false && activeSelfReport.data?.ok === false && active1.data?.ok === true,
-    `shadow=${shadow1.data?.ok} noBenchId=${activeNoBench.data?.ok} selfReport=${activeSelfReport.data?.ok} withRun=${active1.data?.ok} run=${benchRun1.data?.runId ?? benchRun1.message}`)
+  // 客户端台账只读展示；active 只认宿主评测（kind=host-evaluation）。
+  const hostRun = (profileId) => {
+    const id = `hbr-host-${profileId.slice(-6)}-${Date.now()}`
+    const now = new Date().toISOString()
+    qrun(`INSERT INTO harness_bench_runs
+      (id, channel_id, profile_id, baseline_profile_id, kind, status, p_value, primary_delta, cost_delta,
+       pairs, excluded, seeds_json, per_seed_json, artifact_sha256, created_by, created_at, completed_at)
+      VALUES (?, ?, ?, '', 'host-evaluation', 'completed', ?, ?, ?, 10, 0, ?, ?, ?, 'rsi-live-e2e', ?, ?)`,
+    id, chE.channelId, profileId, bench.pValue, bench.primaryDelta, bench.costDelta,
+    JSON.stringify(bench.perSeed.map(x => x.seed)), JSON.stringify(bench.perSeed), `host-${id}`, now, now)
+    return id
+  }
+  const activeHost = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, {
+    profileId: prof1.id, to: 'active', benchRunId: hostRun(prof1.id),
+  }, H())
+  ok('E24', 'B3 门：shadow 放行 / 无 benchRunId 拒 active / 自报 bench 与客户端台账被拒 / 宿主评测放行',
+    shadow1.data?.ok === true && activeNoBench.data?.ok === false && activeSelfReport.data?.ok === false
+    && activeClientBench.data?.ok === false && /BENCH_NOT_HOST_PROVENANCED/.test(JSON.stringify(activeClientBench.data?.reasons ?? []))
+    && activeHost.data?.ok === true,
+    `shadow=${shadow1.data?.ok} noBenchId=${activeNoBench.data?.ok} selfReport=${activeSelfReport.data?.ok} client=${activeClientBench.data?.ok} host=${activeHost.data?.ok}`)
 
   // 缓存 TTL 60s：等待后读取真实注入文本
   await sleep(61_000)
@@ -544,11 +592,8 @@ try {
     pins: [captureRows[0].id],
   }, H()), 'data.profile')
   await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, { profileId: prof2.id, to: 'shadow' }, H())
-  const benchRun2 = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-bench-runs`, {
-    profileId: prof2.id, pValue: bench.pValue, primaryDelta: bench.primaryDelta, costDelta: bench.costDelta, perSeed: bench.perSeed,
-  }, H())
   const active2 = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, {
-    profileId: prof2.id, to: 'active', benchRunId: benchRun2.data?.runId,
+    profileId: prof2.id, to: 'active', benchRunId: hostRun(prof2.id),
   }, H())
   const rollback = await api('POST', `/api/workshop/channels/${chE.channelId}/harness-profiles/promote`, { rollback: true }, H())
   const activeAfter = (await api('GET', `/api/workshop/channels/${chE.channelId}/harness-profiles`, undefined, H())).data?.active
@@ -581,7 +626,7 @@ try {
     && audit.length >= 2,
     `expActions=${actionsA.length} profileActions=${actionsD.length} audit=${audit.length}`)
 
-  const redline = spawnSync(process.execPath, [join(REPO, 'scripts/check-rsi-redline.mjs')], { encoding: 'utf8' })
+  const redline = spawnSync(process.execPath, [join(FIXTURES, 'scripts/check-rsi-redline.mjs')], { encoding: 'utf8' })
   ok('E30', '红线静态证明：RSI 学习环 0 设备写调用', redline.status === 0 && /PASS/.test(redline.stdout), String(redline.stdout).trim().slice(0, 120))
 }
 catch (err) {

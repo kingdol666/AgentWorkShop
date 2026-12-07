@@ -82,5 +82,5 @@ export function useDaqNodeWindow(filteredNodes: ComputedRef<DaqNodeLive[]>): Daq
     if (winRaf) cancelAnimationFrame(winRaf)
   })
 
-  return { nodesTableRef, visibleNodes, padTopPx, padBottomPx, resetToTop }
+  return { nodesTableRef: nodesTableRef as never, visibleNodes, padTopPx, padBottomPx, resetToTop }
 }

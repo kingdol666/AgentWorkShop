@@ -104,6 +104,7 @@ try {
   closed = started.closed
   const health = await waitHealthy(port)
   check('GET /api/health 可达', Boolean(health), health ? `version=${health.data?.version}` : 'timeout')
+  if (!health) console.log(`  INFO  child log:\n${started.log().slice(0, 4000)}`)
   if (health) {
     check('health status=ok 且 workshop=ready', health.data?.status === 'ok' && health.data?.workshop === 'ready', `status=${health.data?.status} workshop=${health.data?.workshop}`)
   }
