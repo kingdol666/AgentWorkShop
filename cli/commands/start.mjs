@@ -99,7 +99,10 @@ export async function run(argv, ctx) {
   if (flags['skip-infra'] !== true) {
     try {
       const infra = await daqPreflight({ daq: eff.effective, configRoot: ctx.paths?.configRoot ?? ctx.configRoot ?? cwd })
-      if (infra.ok) {
+      if (infra.embedded) {
+        console.log(`${color.green('✔')} 数采内置后端已启用(SQLite 时序库 + 进程内队列 + 磁盘对象存储),无需 Docker`)
+      }
+      else if (infra.ok) {
         console.log(`${color.green('✔')} 数采依赖就绪(MQTT ${infra.mqtt.host}:${infra.mqtt.port} · Timescale ${infra.timescale.host}:${infra.timescale.port})`)
       }
       else if (infra.pulled) {

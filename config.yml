@@ -59,6 +59,12 @@ theme:
 # startInfrastructure: never=启动探测,不通且有 Docker 则自动 docker compose 拉起;
 #   always=仅 Docker 拉起;never=只直连。连接失败降级并警告,可前端一键重连。
 daq:
+  # 部署模式:
+  #   embedded = 内置后端(SQLite 时序库 + 进程内队列 + 磁盘对象存储),零外部依赖,
+  #              不需要 Docker/MQTT/Timescale,桌面端与单机演示默认;
+  #   external = 必须使用外部 MQTT/Timescale(设置 DAQ_TSDB_URL/DAQ_MQTT_URL 环境变量时强制);
+  #   auto     = 探测外部地址,不通则按 startInfrastructure 尝试 Docker,仍不通 → 降级停采。
+  mode: embedded
   startInfrastructure: auto
   mqtt:
     host: 127.0.0.1

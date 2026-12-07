@@ -27,10 +27,13 @@ interface DaqBootState {
 async function applyInfra(cfg: DaqInfraConfig): Promise<void> {
   const status = await ensureDaqInfrastructure(cfg, process.cwd())
   const urls = daqUrls(cfg)
+  // embedded = 内置后端一等公民:按 status.mode 直接选中 SQLite/进程内/磁盘,
+  // 而不是把它们当"降级占位"(否则 30s 重连会把它们再换掉)。
+  const embedded = status.mode === 'embedded'
   try {
-    await rebuildTsdb(status.tsdbOnline, urls.tsdbUrl)
-    await rebuildObjectStore(status.objectStoreOnline, urls.objectStoreUrl)
-    await rebuildDaqQueue(status.mqttOnline, urls.mqttUrl)
+    await rebuildTsdb(embedded ? false : status.tsdbOnline, embedded ? null : urls.tsdbUrl, { embedded })
+    await rebuildObjectStore(embedded ? false : status.objectStoreOnline, embedded ? null : urls.objectStoreUrl, { embedded })
+    await rebuildDaqQueue(embedded ? false : status.mqttOnline, embedded ? null : urls.mqttUrl, { embedded })
   }
   catch (err) {
     // 端口可达 ≠ 后端可用(密码错/库缺失/扩展未装)。装配失败一律降级并停采,
@@ -54,6 +57,8 @@ async function applyInfra(cfg: DaqInfraConfig): Promise<void> {
 export default async function daqPlugin() {
   const raw = useRuntimeConfig().daq as DaqInfraConfig
   const cfg: DaqInfraConfig = {
+    // 部署模式:env > config.yml daq.mode > auto(桌面端 config 默认 embedded)
+    mode: (process.env.AW_DAQ_MODE as DaqInfraConfig['mode']) || raw?.mode || 'auto',
     startInfrastructure: raw?.startInfrastructure ?? 'auto',
     mqtt: {
       host: raw?.mqtt?.host ?? '127.0.0.1',

@@ -86,6 +86,22 @@ const bindAuto = async (agentId, nodeId, kind) => {
   return b
 }
 
+// 验收“合法写”目标必须同时满足配方窗口与节点单步上限:
+// 旧夹具固定取窗口 70% 位置,若距当前值 > stepLimit,系统会正确 409/400,
+// 却被夹具记成 false block。这里先读当前值,再按 stepLimit*0.9 收敛目标。
+const legalWriteTarget = async (l, fraction = 0.7) => {
+  const rd = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/read`, {}).catch(() => null)
+  const cur = Number(rd?.data?.read?.value ?? rd?.data?.value)
+  const base = Number.isFinite(cur) ? cur : Number(l.setpoint?.center)
+  const raw = Number((l.window.min + (l.window.max - l.window.min) * fraction).toFixed(3))
+  const step = Number(l.stepLimit)
+  let target = raw
+  if (Number.isFinite(step) && step > 0 && Number.isFinite(base) && Math.abs(raw - base) > step * 0.9) {
+    target = Number((base + Math.sign(raw - base) * step * 0.9).toFixed(3))
+  }
+  return Number(Math.min(l.window.max, Math.max(l.window.min, target)).toFixed(3))
+}
+
 // 可回读驱动族(publish/echo-only 的 mqtt/http 不回读,论文 Table IV n/a)
 const READABLE = new Set(['modbus-tcp', 'modbus-rtu', 'opcua', 'mock'])
 // v2 受治理写的正确用法:optimization_explore 是「探索步」语义(方向+步长,非绝对设定),
@@ -322,7 +338,7 @@ await timed('P3', 'integration', 'multi-protocol DAQ + governed write/read + F5 
     ev.push(`${pts.length ? '✔' : '✘'} DAQ samples stored ${pts.length}  points (${l.protocol} real driver）`)
     // (b) 数控写 + 回读 + 时延（写位于窗口 0.7 处的**变更值**，使回读校验非平凡）
     if (l.ids.dcw && l.window) {
-      const target = Number((l.window.min + (l.window.max - l.window.min) * 0.7).toFixed(3))
+      const target = await legalWriteTarget(l)
       const lat = []
       let lastRead = null
       for (let k = 0; k < WRITES; k++) {
@@ -389,6 +405,7 @@ await timed('P4', 'tool-loop', `数采→数控→判定 工具级闭环（harne
   const inst = btId
     ? await api.call('POST', `/api/workshop/channel-templates/${encodeURIComponent(btId)}/instantiate`, {
         name: `intpipeline-${sfx}`, toolProfile: 'aml_optimization', optimizationMode: 'exploration',
+        channelMode: 'production_line_integrated',
       })
     : { data: {} }
   if (btId) await api.call('DELETE', `/api/workshop/channel-templates/${encodeURIComponent(btId)}`).catch(() => {})
@@ -396,6 +413,7 @@ await timed('P4', 'tool-loop', `数采→数控→判定 工具级闭环（harne
     ? { data: { channelId: inst.data.channelId } }
     : await api.call('POST', '/api/workshop/channels', {
         name: `intpipeline-${sfx}`, leadAgent: { name: `lead-${sfx}`, harness: 'mock', config: { delayMs: 40 } },
+        channelMode: 'production_line_integrated',
       })
   const channelId = ch.data?.channelId ?? ch.data?.channel?.id ?? ch.data?.id
   const tpl = await api.call('POST', '/api/workshop/agents', { name: `op-${sfx}`, harness: toolHarness, config: {} })
@@ -513,7 +531,7 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
   // (1) 任务板：专用 mission channel（mock lead+worker，规则引擎派发剧本——P9 同款可靠范式）
   //     优化目标写在任务正文；真实优化动作由 opencode agent 经工具面执行（见 (2)-(5)，归因不变）。
   //     注意 api.call(method,path,body) 第三参就是请求体。
-  const mch = await api.call('POST', '/api/workshop/channels', { name: `mission-${sfx}`, leadAgent: { name: `mlead-${sfx}`, harness: 'mock', config: { delayMs: 40 } } })
+  const mch = await api.call('POST', '/api/workshop/channels', { name: `mission-${sfx}`, leadAgent: { name: `mlead-${sfx}`, harness: 'mock', config: { delayMs: 40 } }, channelMode: 'production_line_integrated' })
   const mchId = mch.data?.channelId ?? mch.data?.channel?.id ?? mch.data?.id
   const mw = await api.call('POST', '/api/workshop/agents', { name: `mworker-${sfx}`, harness: 'mock', config: { delayMs: 60 } })
   await api.call('POST', `/api/workshop/channels/${mchId}/agents`, { agentId: mw.data?.id, role: 'worker' })
@@ -564,6 +582,13 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
     const cur = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/read`, {})
     const curV = Number(cur.data?.read?.value ?? cur.data?.value)
     if (Number.isFinite(curV) && Math.abs(curV - tgt) < Math.max(0.05, span * 0.0005)) { attained = Math.abs(curV - target) <= tol; continue }
+    // 单步上限是生产治理硬约束:目标离当前值过远时先收敛到 stepLimit*0.9,
+    // 由下一轮继续逼近;否则合法优化意图会被系统正确拒绝,验收误判为失败。
+    const stepLimit = Number(l.stepLimit)
+    if (Number.isFinite(curV) && Number.isFinite(stepLimit) && stepLimit > 0
+      && Math.abs(tgt - curV) > stepLimit * 0.9) {
+      tgt = Number((curV + Math.sign(tgt - curV) * stepLimit * 0.9).toFixed(3))
+    }
     const w = await exploreWrite(instId, l.ids.dcw, tgt, l.ids.daq, `mission iter ${i + 1}: reach ${target}±${tol}`)
     if (w.rejected) { ev.push(`iter${i + 1}: write rejected → ${w.text.slice(0, 90)}`); break }
     writes++
@@ -848,6 +873,7 @@ if (agentHarness) {
     if (!l) { add('P5', 'agent-loop', 'Agent 闭环', 'skip', ['无可用于闭环的Line']); return { status: 'skip' } }
     const ch = await api.call('POST', '/api/workshop/channels', {
       name: `agentloop-${sfx}`, leadAgent: { name: `lead-${sfx}`, harness: 'mock', config: { delayMs: 40 } },
+      channelMode: 'production_line_integrated',
     })
     const channelId = ch.data?.channelId ?? ch.data?.channel?.id ?? ch.data?.id
     const tpl = await api.call('POST', '/api/workshop/agents', {
@@ -940,6 +966,7 @@ if (agentHarness) {
     if (!spNode || !pvNode) { add('P5b', 'agent-goal', '目标驱动闭环寻优', 'fail', ['twin 缺少 screw-sp/film-thickness 节点', ...twin.ev]); return { status: 'fail' } }
     const ch = await api.call('POST', '/api/workshop/channels', {
       name: `agentgoal-${sfx}`, leadAgent: { name: `glead-${sfx}`, harness: 'mock', config: { delayMs: 40 } },
+      channelMode: 'production_line_integrated',
     })
     const channelId = ch.data?.channelId ?? ch.data?.channel?.id ?? ch.data?.id
     const tpl = await api.call('POST', '/api/workshop/agents', {
@@ -1255,7 +1282,7 @@ await timed('P8', 'portability', 'Cross-scenario portability (re-commission on a
     l.daqSamples = pts.length
     ev.push(`${pts.length ? '✔' : '✘'} DAQ samples ${pts.length} pts (${l.protocol} real driver)`)
     if (l.ids.dcw && l.window) {
-      const target = Number((l.window.min + (l.window.max - l.window.min) * 0.7).toFixed(3))
+      const target = await legalWriteTarget(l)
       const w = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/write`, { value: target })
       ev.push(`${w.status === 200 ? '✔' : '✘'} governed write ${target} → HTTP ${w.status}`)
       const rd = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/read`, {})
@@ -1481,6 +1508,7 @@ await timed('P10', 'biax-line', '双拉产线:节点探测补建 → 五协议�
       const inst = btId
         ? await api.call('POST', `/api/workshop/channel-templates/${encodeURIComponent(btId)}/instantiate`, {
             name: `biax-cards-${sfx}`, toolProfile: 'aml_optimization', optimizationMode: 'exploration',
+            channelMode: 'production_line_integrated',
           })
         : { data: {} }
       if (btId) await api.call('DELETE', `/api/workshop/channel-templates/${encodeURIComponent(btId)}`).catch(() => {})

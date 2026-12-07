@@ -51,6 +51,8 @@ export const appConfigSchema = z.object({
     hitl_timeout_ms: z.number().int().min(1000).max(86400000).default(180_000),
   }),
   daq: z.object({
+    // 部署模式:embedded=内置后端(SQLite/进程内/磁盘,零外部依赖);external=必须外部;auto=探测+按策略拉起
+    mode: z.enum(['auto', 'embedded', 'external']).default('embedded'),
     startInfrastructure: z.enum(['auto', 'always', 'never']).default('auto'),
     mqtt: z.object({
       host: z.string().default('127.0.0.1'),

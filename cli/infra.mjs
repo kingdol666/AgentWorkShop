@@ -63,6 +63,15 @@ export async function daqPreflight({ daq, configRoot }) {
     online: null,
   }
   const policy = String(daq?.['daq.startInfrastructure'] ?? 'auto')
+  // embedded = 内置后端:不探端口、不查 Docker、不拉 compose(桌面/单机零依赖形态)。
+  // 显式外部 URL 环境变量优先(托管/bench 场景仍走真实探测)。
+  const mode = String(process.env.AW_DAQ_MODE ?? daq?.['daq.mode'] ?? 'auto').toLowerCase()
+  const envExternal = Boolean(process.env.DAQ_TSDB_URL || process.env.DAQ_MQTT_URL)
+  if (!envExternal && mode === 'embedded') {
+    return {
+      ok: true, embedded: true, mqtt: mqtt, timescale: timescale, docker: { ok: false, version: null }, policy, composeDir: null,
+    }
+  }
 
   const docker = detectDocker()
   mqtt.online = (await probeTcp(mqtt.port, mqtt.host)) === 'online'

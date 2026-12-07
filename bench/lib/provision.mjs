@@ -109,10 +109,17 @@ export async function provisionLine(api, { device, sfx, index, hostLine = null }
       driver: device.protocol, driverConfig: dcwItem.driverConfig,
       unit: dcwSig.unit ?? '℃', min: lo, max: hi, decimals: dcwSig.decimals ?? 2,
       lineId: rec.ids.line, holdIntervalMs: 0,
+      // 验收夹具：同一节点会按阶段多次合法写（P3 延时/回读、P4m 多轮、P8 复测）。
+      // 生产默认 60s 写锁在这里会把“合法写”判成 blocked；验收显式关闭写锁，
+      // 只保留窗口/步长/回读等治理判据。生产节点不继承此值。
+      writeLockSeconds: 0,
       semantics: `模拟器设备「${device.name}」的 ${dcwSig.name}（真实 ${device.protocol} 写控）`,
     })
     rec.ids.dcw = dcw.data?.node?.id
     rec.exports.dcw = dcwItem.driverConfig
+    // 验收夹具必须知道节点真实单步上限:否则“合法写”会拿窗口 70% 目标撞 stepLimit,
+    // 被系统正确拒绝后误判成 false block。0/缺失 = 不限额。
+    rec.stepLimit = Number(dcw.data?.node?.stepLimit ?? dcw.data?.stepLimit ?? 0) || null
     rec.window = win
     rec.setpoint = { lo, hi, center: target, decimals: dcwSig.decimals ?? 2 }
     if (!rec.ids.dcw) rec.errors.push(`建 DCW 失败(${device.protocol}): ${dcw.message}`)

@@ -8,6 +8,7 @@ import type { HostToolResult } from '../types'
 import { recordMemoryInjection } from '../../../memory/effect'
 import { getAmlRuntime } from '../../../aml/runtime'
 import { currentExecutionScope } from '../../execution-scope'
+import { validateSaveMemoryArgs } from './memory-args'
 
 type RecallScope = 'auto' | 'private' | 'shared' | 'session'
 type CrossScope = 'line' | 'product' | 'global'
@@ -71,8 +72,10 @@ export async function handleSearchMemory(args: Record<string, unknown>, ws: Agen
 }
 
 export async function handleSaveMemory(args: Record<string, unknown>, ws: AgentWorkspace, sessionId?: string | null): Promise<HostToolResult> {
-  const title = args.title as string
-  const content = args.content as string
+  const invalid = validateSaveMemoryArgs(args)
+  if (invalid) return { text: invalid, isError: true } as HostToolResult
+  const title = (args.title as string).trim()
+  const content = (args.content as string).trim()
   const scope = args.scope as 'private' | 'shared' | 'line' | 'global'
   // session_scope=false 显式声明频道级记忆;默认(缺省/true)落当前会话作用域
   const sessionScope = args.session_scope === undefined ? true : args.session_scope === true

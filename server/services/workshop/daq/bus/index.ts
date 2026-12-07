@@ -21,7 +21,7 @@ export async function getDaqQueue(): Promise<DaqQueuePort> {
 }
 
 /** 重连/初始装配:按 infra 判定结果(重新)构建 MQTT 或进程内队列 */
-export async function rebuildDaqQueue(online: boolean, url?: string | null): Promise<DaqQueuePort> {
+export async function rebuildDaqQueue(online: boolean, url?: string | null, opts: { embedded?: boolean } = {}): Promise<DaqQueuePort> {
   if (!online || !url) {
     // Reuse an in-process adapter without closing it. close() clears consumers and
     // stops its pump; getDaqQueue() will not initialize an existing instance again.
@@ -34,7 +34,8 @@ export async function rebuildDaqQueue(online: boolean, url?: string | null): Pro
     await g.__daqQueue?.close?.()
     g.__daqQueue = new InProcQueueAdapter()
     await g.__daqQueue.init()
-    log.warn('[daq-queue] 降级进程内队列')
+    if (opts.embedded) log.info('[daq-queue] 内置进程内队列就绪(embedded)')
+    else log.warn('[daq-queue] 降级进程内队列')
     return g.__daqQueue
   }
   // Release the previous adapter before a transition to MQTT.

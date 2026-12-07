@@ -72,11 +72,20 @@ export function makeApi(base) {
       throw lastErr
     },
     async login(email, password) {
-      const setup = await this.raw('GET', '/api/users/setup-status')
-      if (setup.data?.needsSetup) {
+      // 2026-12-05: v0.26.11 起 setup-status 需要鉴权（无 token 401）。
+      // 因此不能再用 needsSetup 做分支；改为「先试首次注册，失败再登录」，
+      // 语义等价（全新库 register 成功即 admin；已有库 register 报冲突后走 login）。
+      let needsSetup = null
+      try {
+        const setup = await this.raw('GET', '/api/users/setup-status')
+        if (setup.status === 200) needsSetup = setup.data?.needsSetup ?? null
+      } catch { /* 探测失败按「未知」处理，走注册优先 */ }
+      if (needsSetup !== false) {
         const reg = await this.raw('POST', '/api/users/register', { name: 'awbench', email, password })
-        token = reg.data?.token ?? ''
-        return { ok: Boolean(token), how: 'register-first-admin', role: reg.data?.user?.role ?? '' }
+        if (reg.data?.token) {
+          token = reg.data.token
+          return { ok: true, how: 'register-first-admin', role: reg.data?.user?.role ?? '' }
+        }
       }
       const lg = await this.raw('POST', '/api/users/login', { email, password })
       token = lg.data?.token ?? ''

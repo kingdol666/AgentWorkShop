@@ -132,6 +132,14 @@ export async function startSidecar({ node, backend, home, log, env = process.env
     cwd: home, env: childEnv, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true,
   })
   stage('service')
+  // Keep the tail so a failed boot reports the real reason (e.g. single-writer lock)
+  // in desktop-status.json instead of a generic "exited before ready".
+  let outputTail = ''
+  const capture = (chunk) => {
+    outputTail = (outputTail + String(chunk)).slice(-4000)
+  }
+  child.stdout.on('data', capture)
+  child.stderr.on('data', capture)
   child.stdout.pipe(log, { end: false })
   child.stderr.pipe(log, { end: false })
   let failure
@@ -195,7 +203,10 @@ export async function startSidecar({ node, backend, home, log, env = process.env
   try {
     const until = Date.now() + 90_000
     while (Date.now() < until) {
-      if (failure || child.exitCode !== null || child.signalCode) throw new Error('Desktop server exited before becoming ready', { cause: failure })
+      if (failure || child.exitCode !== null || child.signalCode) {
+        const detail = outputTail.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' | ')
+        throw new Error(`Desktop server exited before becoming ready${detail ? `: ${detail}` : ''}`, { cause: failure })
+      }
       if (await ready()) return { origin: `http://${HOST}:${binding.port}`, port: binding.port, pid: child.pid, ready, stop, closed }
       await wait(250)
     }

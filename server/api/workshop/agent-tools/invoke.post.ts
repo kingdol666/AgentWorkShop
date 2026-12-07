@@ -20,6 +20,7 @@ import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
 import { zValidator } from '@/server/utils/validate'
 import { getWorkshopManager } from '@/server/plugins/workshop'
+import { validateSaveMemoryArgs } from '@/server/services/workshop/agents/host-tool-bridge/tools/memory-args'
 import type { AgentChannelManager } from '@/server/services/workshop/runtime/manager'
 
 /**
@@ -51,6 +52,12 @@ export default defineApiHandler(async (event) => {
   let user = null
   if (!agentToken) user = resolveUser(event)
   const { agentId, tool, args } = await readValidatedBody(event, zValidator(invokeSchema))
+  // 工具级硬契约在 HTTP 边界先拒绝:参数不合法时不能进入运行时再以 200 + isError 返回,
+  // 否则调用方(脚本/外部系统)会把“缺 title”误判为写入成功。
+  if (tool === 'save_memory') {
+    const invalid = validateSaveMemoryArgs(args)
+    if (invalid) throw new AppError(400, 'VALIDATION_ERROR', invalid)
+  }
   const manager = getWorkshopManager()
   if (agentToken) {
     const resolved = manager.resolveAgentByToken(String(agentToken))

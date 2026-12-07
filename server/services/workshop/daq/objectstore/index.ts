@@ -33,10 +33,11 @@ export function parseObjectStoreUrl(url: string): { endPoint: string, port: numb
   }
 }
 
-function makeFallback(reason: string): DaqObjectStore {
+function makeFallback(reason: string, embedded = false): DaqObjectStore {
   const dev = new DiskObjectAdapter()
   void dev.init()
-  log.warn(`[daq-objectstore] ${reason} → 已降级本地磁盘(data/daq-objects/)`)
+  if (embedded) log.info('[daq-objectstore] 内置磁盘对象存储就绪(embedded, data/daq-objects/)')
+  else log.warn(`[daq-objectstore] ${reason} → 已降级本地磁盘(data/daq-objects/)`)
   return dev
 }
 
@@ -53,7 +54,7 @@ export function getObjectStore(): DaqObjectStore {
 }
 
 /** 重连/初始装配:online 且 url 可解析 → MinIO(5×2.5s 重试扛容器初始化窗口);否则磁盘降级 */
-export async function rebuildObjectStore(online: boolean, url?: string | null): Promise<void> {
+export async function rebuildObjectStore(online: boolean, url?: string | null, opts: { embedded?: boolean } = {}): Promise<void> {
   const st: DaqOsState = g.__daqObjectStoreState ??= {}
   const swap = (next: DaqObjectStore): void => {
     const old = st.current
@@ -62,7 +63,7 @@ export async function rebuildObjectStore(online: boolean, url?: string | null): 
   }
   const parsed = url ? parseObjectStoreUrl(url) : null
   if (!online || !parsed) {
-    if (st.current?.backend !== 'disk') swap(makeFallback('infra 判定离线或未配置'))
+    if (st.current?.backend !== 'disk') swap(makeFallback('infra 判定离线或未配置', opts.embedded === true))
     return
   }
   const adapter = new MinioObjectAdapter(parsed)

@@ -24,6 +24,15 @@ const log = createLogger('daq.infra')
 const execFileAsync = promisify(execFile)
 
 export interface DaqInfraConfig {
+  /**
+   * 部署模式:
+   *  - embedded = 内置后端(SQLite 时序库 + 进程内队列 + 磁盘对象存储),零外部依赖,
+   *               不探测端口、不拉起 Docker、不算降级,采集可直接运行(桌面端默认);
+   *  - external = 必须使用外部 MQTT/Timescale(原行为);
+   *  - auto     = 探测外部地址,不通且允许则 Docker 拉起,仍不通 → 降级停采。
+   * 设置了 DAQ_TSDB_URL / DAQ_MQTT_URL 环境变量时强制 external(bench/托管场景)。
+   */
+  mode?: 'auto' | 'embedded' | 'external'
   startInfrastructure: 'auto' | 'always' | 'never'
   mqtt: { host: string, port: number, username?: string, password?: string, secure?: boolean, caFile?: string }
   timescale: { host: string, port: number, user: string, password: string, database: string }
@@ -32,6 +41,8 @@ export interface DaqInfraConfig {
 }
 
 export interface DaqInfraStatus {
+  /** 当前部署模式(embedded 时后端为内置实现) */
+  mode?: 'auto' | 'embedded' | 'external'
   /** 真实 MQTT 是否在线(离线 → 进程内队列降级) */
   mqttOnline: boolean
   /** Timescale 是否在线(离线 → SQLite 时序仿真降级) */
@@ -41,8 +52,8 @@ export interface DaqInfraStatus {
   /** 任一降级 → 在线采集停用,前端横幅警告 */
   degraded: boolean
   warning: string
-  /** 基础设施拉起方式:docker / direct / none */
-  startedBy: 'docker' | 'direct' | 'none'
+  /** 基础设施拉起方式:docker / direct / embedded / none */
+  startedBy: 'docker' | 'direct' | 'embedded' | 'none'
   lastCheckAt: string
   lastError?: string
 }
@@ -209,6 +220,27 @@ export async function ensureDaqInfrastructure(cfg: DaqInfraConfig, projectRoot: 
   const s = st.status
   s.lastCheckAt = new Date().toISOString()
   s.lastError = undefined
+
+  // 0) 部署模式判定(env 最高优先;显式外部 URL = 强制 external,bench/托管不受影响)
+  const envMode = (process.env.AW_DAQ_MODE ?? '').trim().toLowerCase()
+  const declared = (envMode || cfg.mode || 'auto') as 'auto' | 'embedded' | 'external'
+  const envExternal = Boolean(process.env.DAQ_TSDB_URL || process.env.DAQ_MQTT_URL)
+  const mode = envExternal ? 'external' : declared
+  s.mode = mode
+  if (mode === 'embedded') {
+    // 内置后端:不探测、不拉 Docker、不算降级。SQLite/进程内队列/磁盘对象存储由装配层按
+    // status.mode==='embedded' 直接选中(见 plugins/daq.ts applyInfra)。
+    s.mqttOnline = true
+    s.tsdbOnline = true
+    // 内置磁盘对象存储可用 = online。此前为 false 会让面板把“内置后端”误读成对象存储离线,
+    // 与 degraded=false 自相矛盾;实际后端类型由 warning/startedBy=embedded 表达。
+    s.objectStoreOnline = true
+    s.degraded = false
+    s.startedBy = 'embedded'
+    s.warning = '内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)'
+    log.info('[daq-infra] 内置后端模式(embedded):跳过外部 MQTT/Timescale 探测')
+    return daqInfraStatus()
+  }
 
   // 1) 直接探测配置地址
   let probe = await waitPorts(cfg, 3000)

@@ -180,11 +180,16 @@ export async function provisionBiaxLine(api, { sfx }) {
           driver: dev.protocol, driverConfig: item.driverConfig,
           unit: sig.unit ?? '', min: sig.min ?? 0, max: sig.max ?? 100, decimals: sig.decimals ?? 2,
           lineId, holdIntervalMs: 0,
+          // 验收夹具：同一旋钮会在多轮闭环内被再次合法写;生产默认 60s 写锁
+          // 会把后续轮次判成“不可写”,掩盖 stepLimit/闭环本身。仅夹具关闭。
+          writeLockSeconds: 0,
           semantics: `${dev.description ?? dev.name}｜${sig.description ?? sig.name}(可写 SP,真实 ${dev.protocol} 链路)`,
         })
         const id = d.data?.node?.id
         if (id) {
           rec.dcw[sig.id] = id
+          rec.dcwStep ??= {}
+          rec.dcwStep[sig.id] = Number(d.data?.node?.stepLimit ?? 0) || null
           const v = Number(sig.value ?? sig.strategy?.value ?? ((sig.min + sig.max) / 2))
           recipeParams.push({ nodeId: id, value: Number(v.toFixed(sig.decimals ?? 2)), min: sig.min, max: sig.max })
         }
@@ -365,7 +370,13 @@ export async function runBiaxMission(api, { instId, line, simDevices, sfx, maxRo
     }
     if (!Number.isFinite(cur)) { ev.push(`iter${i + 1}: ${knob.sig} 当前值读取失败(重试后)`); continue }
     const dec = sig.decimals ?? 2
-    const next = Number(clamp(cur * (1 + err * knob.share), sig.min, sig.max).toFixed(dec))
+    let next = Number(clamp(cur * (1 + err * knob.share), sig.min, sig.max).toFixed(dec))
+    // 受治理写必须先尊重节点单步上限(stepLimit):否则优化方向正确也会被 409 拒绝,
+    // 这是系统正确行为,不应在验收里当成 Agent 失败。按上限 95% 收敛本次探索步。
+    const stepLimit = Number(line.dcwStep?.[knob.sig])
+    if (Number.isFinite(stepLimit) && stepLimit > 0 && Math.abs(next - cur) > stepLimit * 0.95) {
+      next = Number(clamp(cur + Math.sign(next - cur) * stepLimit * 0.95, sig.min, sig.max).toFixed(dec))
+    }
     if (Math.abs(next - cur) < Math.max(10 ** -dec, (sig.max - sig.min) * 0.002)) { ev.push(`iter${i + 1}: ${knob.sig} 变更量过小(cur=${cur}),换下一旋钮`); continue }
     // v2 写面:guest 频道是 aml_optimization 档位,只认 optimization_explore。
     // 其语义是「探索步」:direction+step(settle_seconds 缺省 45s,压到 10s;

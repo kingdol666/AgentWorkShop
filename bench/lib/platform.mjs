@@ -16,13 +16,17 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO = resolve(HERE, '..', '..')
 
 export const platformUp = async (base) => {
+  // 2026-12-05: v0.26.11 起 /api/users/setup-status 需要鉴权（未带 token 返回 401），
+  // 旧判据会让 cold-start 永远等不到「在线」。改用 /api/health，并以 data.app 做身份判别
+  // （比原来的「200 + JSON」更强：可拒绝冒名占用端口的服务）。
   try {
-    const r = await fetch(`${base}/api/users/setup-status`, {
+    const r = await fetch(`${base}/api/health`, {
       signal: AbortSignal.timeout(6000),
       headers: { 'content-type': 'application/json' },
     })
     const j = await r.json().catch(() => null)
-    return r.status === 200 && j != null
+    if (r.status === 200 && j?.data?.app === 'AgentWorkShop') return true
+    return false
   } catch { return false }
 }
 

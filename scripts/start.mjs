@@ -84,7 +84,9 @@ if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 655
 const desktop = typeof process.send === 'function' && /^[a-f0-9]{64}$/.test(process.env.AW_DESKTOP_INSTANCE ?? '')
 let lock = acquireLock(rm.configRoot, { mode: `prod:${rm.mode}`, port: requestedPort })
 if (!lock.ok && desktop) {
-  console.error('该桌面数据目录已有服务运行，拒绝启动第二个写入者。')
+  const h = lock.holder
+  console.error(`该桌面数据目录已有服务运行(pid=${h?.pid ?? '?'}${h?.port ? `,端口=${h.port}` : ''})，拒绝启动第二个写入者。`)
+  console.error('处理:退出托盘中的旧实例;或 taskkill /PID ' + (h?.pid ?? '<pid>') + ' /T /F;如需并行测试请用独立 AW_HOME。')
   process.exit(2)
 }
 if (!lock.ok) {

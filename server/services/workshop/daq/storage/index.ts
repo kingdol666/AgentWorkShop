@@ -47,9 +47,10 @@ function trackInitialization(st: DaqTsdbState, initialization: Promise<void>): P
   return initialization
 }
 
-function makeFallback(reason: string): SqliteTimeSeriesAdapter {
+function makeFallback(reason: string, embedded = false): SqliteTimeSeriesAdapter {
   const dev = new SqliteTimeSeriesAdapter()
-  log.warn(`[daq-tsdb] ${reason} → 已降级 SQLite 时序仿真`)
+  if (embedded) log.info('[daq-tsdb] 内置 SQLite 时序库就绪(embedded, data/daq-timeseries.sqlite)')
+  else log.warn(`[daq-tsdb] ${reason} → 已降级 SQLite 时序仿真`)
   return dev
 }
 
@@ -111,7 +112,7 @@ export function getTsdb(): TsdbPort {
 }
 
 /** 重连/初始装配:按 infra 判定结果(重新)构建真实或降级实例;旧实例显式释放连接 */
-export async function rebuildTsdb(online: boolean, url?: string | null): Promise<void> {
+export async function rebuildTsdb(online: boolean, url?: string | null, opts: { embedded?: boolean } = {}): Promise<void> {
   const st: DaqTsdbState = g.__daqTsdbState ??= {}
   const swap = (next: TsdbPort): void => {
     const old = st.current
@@ -130,7 +131,7 @@ export async function rebuildTsdb(online: boolean, url?: string | null): Promise
         // Replace a failed placeholder/fallback with a fresh adapter below.
       }
     }
-    const fallback = makeFallback('infra 判定离线')
+    const fallback = makeFallback('infra 判定离线', opts.embedded === true)
     void detachRollupStore().catch((err) => {
       log.error('[daq-tsdb] 历史治理旁路释放失败:', err instanceof Error ? err.message : err)
     })

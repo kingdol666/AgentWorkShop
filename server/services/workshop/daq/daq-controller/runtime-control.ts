@@ -22,8 +22,9 @@ export abstract class DaqControllerRuntimeControl extends DaqControllerFrames {
 
   startAll(): AepDaqControllerState {
     // S10:后端明确降级时禁止开采(手动 resume 也不能绕过启动屏障)
-    const infra = (globalThis as unknown as { __daqInfraStatus?: () => { degraded: boolean, warning?: string } }).__daqInfraStatus?.()
-    if (infra?.degraded) {
+    // embedded 模式的后端是内置实现(SQLite/进程内/磁盘),不是"占位降级",放行。
+    const infra = (globalThis as unknown as { __daqInfraStatus?: () => { degraded: boolean, warning?: string, mode?: string } }).__daqInfraStatus?.()
+    if (infra?.degraded && infra.mode !== 'embedded') {
       throw new AppError(409, 'DAQ_INFRA_DEGRADED', `数采基础设施降级,禁止启动采集:${infra.warning ?? '后端不可用'}。请先修复后端或调用 /api/workshop/daq/infra/reconnect。`)
     }
     this.running = true
