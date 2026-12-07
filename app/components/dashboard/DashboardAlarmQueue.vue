@@ -18,11 +18,15 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'ack', id: string): void }>()
 
 const { t } = useI18n()
-/** 相对时间每 30s 重算,避免“5 分钟前”停住不动 */
+/** 相对时间每 30s 重算,避免“5 分钟前”停住不动。
+ *  定时器只在挂载后启动:setup 顶层调用 setInterval 会走进服务端渲染路径,dev 模式下首页 SSR 直接 500。 */
 const now = ref(Date.now())
-const ageTimer = setInterval(() => {
-  now.value = Date.now()
-}, 30_000)
+let ageTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  ageTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 30_000)
+})
 onBeforeUnmount(() => clearInterval(ageTimer))
 const visible = computed(() => props.alarms.slice(0, 4))
 const overflow = computed(() => Math.max(props.alarms.length - visible.value.length, 0))

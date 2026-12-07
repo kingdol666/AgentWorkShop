@@ -17,9 +17,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-// 相对路径导入:本插件要能被原生 Node 直接加载(tests/security-b1-locks 用 --experimental-strip-types
-// 在独立进程里跑它),那里没有 `@/` 别名。
-import { canonicalPath } from '../../shared/config/home.mjs'
+// `shared/` 的值导入一律走 `@/` 别名:相对路径导入在 dev 构建里会被重定位到错误的基准目录
+// (.nuxt/dev/index.mjs 解析不到模块,整个 dev 实例 500)。独立进程的行为测试由测试侧解析别名
+// (tests/security-b1-locks 经 tsx 加载本插件)。
+import { canonicalPath } from '@/shared/config/home.mjs'
 
 const SKIP = process.env.AW_SKIP_DATA_LOCK === '1'
 // 模块级求值早于 00-canonical-home 插件执行:锁目录路径自行展开为长路径,与规范化后的配置根同址

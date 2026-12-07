@@ -11,6 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,6 +25,8 @@ delete process.env.AW_SKIP_DATA_LOCK
 
 const REPO = join(import.meta.dirname, '..')
 const read = (p: string) => readFileSync(join(REPO, p), 'utf8')
+// tsx 的根导出就是 ESM 加载器
+const tsxLoaderUrl = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href
 
 // ════════════════ P0-3:信号交还 nitro graceful shutdown ════════════════
 
@@ -117,7 +120,12 @@ test('P1-5 行为:活 PID 锁 → 子进程启动失败;死 PID 残留 → 接�
   }
 })
 
-/** 在独立进程里跑 instance-guard 插件(它用 process.exit,不能同进程测) */
+/**
+ * 在独立进程里跑 instance-guard 插件(它用 process.exit,不能同进程测)。
+ * 插件按约定经 `@/` 别名导入 `shared/`(相对路径导入会让 dev 构建把模块重定位到错误目录),
+ * 原生 strip-types 解析不了别名 —— 子进程挂 tsx 加载器并用服务端 tsconfig 的 paths,
+ * 与本套件自身的运行方式(tsx --tsconfig .nuxt/tsconfig.server.json)一致。
+ */
 function runGuard(guardPath: string, home: string, opts: { hold?: boolean } = {}): Promise<{ code: number | null, out: string, childPid?: number, stop: () => void | Promise<void> }> {
   return new Promise((resolvePromise) => {
     const script = `
@@ -127,9 +135,14 @@ function runGuard(guardPath: string, home: string, opts: { hold?: boolean } = {}
       console.log('GUARD_OK pid=' + process.pid)
       ${opts.hold ? 'setTimeout(() => {}, 120000)' : 'process.exit(0)'}
     `
-    const child = spawn(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', script], {
+    const child = spawn(process.execPath, ['--import', tsxLoaderUrl, '--input-type=module', '-e', script], {
       cwd: REPO,
-      env: { ...process.env, AW_HOME: home, AW_MODE: 'home' },
+      env: {
+        ...process.env,
+        AW_HOME: home,
+        AW_MODE: 'home',
+        TSX_TSCONFIG_PATH: join(REPO, '.nuxt', 'tsconfig.server.json'),
+      },
       windowsHide: true,
     })
     let out = ''

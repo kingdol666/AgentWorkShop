@@ -123,6 +123,7 @@
     "test:unit": "tsx --tsconfig .nuxt/tsconfig.server.json --test --test-force-exit tests/*.test.ts",
     "test:unit-mjs": "node --test tests/*.test.mjs",
     "test:boot-smoke": "node scripts/ci-boot-smoke.mjs",
+    "test:dev-smoke": "node scripts/ci-dev-smoke.mjs",
     "test:acceptance-context": "node --test tests/context-learning-acceptance.test.mjs",
     "test:acceptance-context-learning": "node --test tests/context-learning-acceptance.test.mjs",
     "test:onboarding-v6": "node --test tests/onboarding-v6*.test.mjs",

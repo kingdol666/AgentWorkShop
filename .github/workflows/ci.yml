@@ -66,3 +66,6 @@ jobs:
         run: pnpm run build
       - name: Boot smoke (health, SSR, auth gate, missing-secret refusal)
         run: pnpm run test:boot-smoke
+      # dev 走的是另一条模块图:生产冒烟全绿也发现不了「pnpm dev 起不来」(README 的源码运行路径)
+      - name: Dev boot smoke (aw dev: health, SSR, auth gate)
+        run: pnpm run test:dev-smoke
