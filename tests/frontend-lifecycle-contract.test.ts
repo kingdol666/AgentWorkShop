@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { load } from 'js-yaml'
 
 const ROOT = join(fileURLToPath(new URL('..', import.meta.url)))
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
@@ -50,9 +51,14 @@ test('组件不在 setup 顶层启动定时器(dev 下会让 SSR 直接 500)', (
   assert.match(alarmQueue, /onMounted\(\(\) => \{\s*\n\s*ageTimer = setInterval\(/)
 })
 
-test('CI runs every required static and responsive quality gate', () => {
+test('CI workflow parses as YAML and runs every required quality gate', () => {
   const ci = read('.github/workflows/ci.yml')
-  for (const command of ['i18n:check', 'check:cssvars', 'frontend-lifecycle-contract', 'test:boot-smoke', 'test:dev-smoke']) {
-    assert.match(ci, new RegExp(`pnpm run ${command}`), `${command} must be a CI gate`)
+  // 先按 YAML 解析再断言:步骤名里未加引号的「冒号+空格」会让整个工作流启动失败(一条作业都不跑),
+  // 而按文本匹配照样能通过 —— 2026-12-08 发布提交上实测。
+  const workflow = load(ci) as { jobs?: Record<string, { steps?: Array<{ run?: string }> }> }
+  const runs = Object.values(workflow.jobs ?? {}).flatMap(job => (job.steps ?? []).map(step => step.run ?? ''))
+  assert.ok(runs.length > 0, 'CI 工作流应包含至少一个 run 步骤')
+  for (const command of ['i18n:check', 'check:cssvars', 'frontend-lifecycle-contract', 'test:unit', 'test:boot-smoke', 'test:dev-smoke']) {
+    assert.ok(runs.some(run => run.includes(`pnpm run ${command}`)), `${command} must be a CI gate`)
   }
 })

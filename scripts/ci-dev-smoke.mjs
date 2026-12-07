@@ -108,7 +108,7 @@ console.log(`\n━━━ D1. aw dev 启动:健康门 + SSR + 鉴权(port=${port}
 let child
 let output = ''
 try {
-  child = spawn(process.execPath, [join(repo, 'bin', 'aw.mjs'), 'dev', '--port', String(port)], {
+  child = spawn(process.execPath, [join(repo, 'bin', 'aw.mjs'), 'dev', '--port', String(port), '--host', HOST], {
     cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
   })
   child.stdout.on('data', (d) => {
@@ -122,7 +122,9 @@ try {
   if (health.failed) console.log(`  INFO  dev log:\n${headTail(output, 1500, 2500)}`)
   else {
     for (const path of ['/', '/daq']) {
-      const page = await probe(port, path)
+      // dev 的首个页面请求要按需编译整条依赖链(冷缓存或机器繁忙时可能远超一分钟):给足时间,超时再试一次
+      let page = await probe(port, path, 180_000)
+      if (page.status === 0) page = await probe(port, path, 180_000)
       check(`GET ${path} SSR 200 且返回 HTML`, page.status === 200 && /<html/i.test(page.body), page.status ? `status=${page.status} bytes=${page.body.length}` : `服务未监听: ${page.error}`)
     }
     const guarded = await probe(port, '/api/workshop/aml')
