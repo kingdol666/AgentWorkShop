@@ -1,0 +1,20 @@
+{
+  "label": "uninstall",
+  "instExists": true,
+  "exeMtime": null,
+  "uninstallerExists": true,
+  "backendVersion": null,
+  "status": {
+    "phase": "ready",
+    "bootStage": "ready",
+    "service": "online",
+    "port": 3390,
+    "windowVisible": true,
+    "lastError": null
+  },
+  "procsUnderInst": [],
+  "registry": {
+    "uninstall": null,
+    "installKey": null
+  }
+}

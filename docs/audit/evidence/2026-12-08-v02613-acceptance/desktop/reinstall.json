@@ -1,0 +1,26 @@
+{
+  "label": "reinstall",
+  "instExists": true,
+  "exeMtime": "2026-12-07T22:04:54.000Z",
+  "uninstallerExists": true,
+  "backendVersion": "0.26.13",
+  "status": {
+    "phase": "ready",
+    "bootStage": "ready",
+    "service": "online",
+    "port": 3390,
+    "windowVisible": true,
+    "lastError": null
+  },
+  "procsUnderInst": [],
+  "registry": {
+    "uninstall": {
+      "PSChildName": "e353f5ab-56c6-5160-a2fa-745bd3668eaa",
+      "DisplayName": "AgentWorkShop Test r4 0.26.13",
+      "DisplayVersion": "0.26.13",
+      "InstallLocation": null,
+      "UninstallString": "\"C:\\Users\\Administrator\\AppData\\Local\\Programs\\agentworkshop-test-r4\\Uninstall AgentWorkShop-Test-r4.exe\" /currentuser"
+    },
+    "installKey": null
+  }
+}

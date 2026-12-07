@@ -1,0 +1,42 @@
+✔ [T1] 隔离实例启动 + workshop ready
+✔ [T1b] admin 注册
+✔ [T1c] 普通用户创建+登录(无产线授权)
+✔ [T2] 建两条线/三数采节点/数控/产品/配方
+✔ [T3] 频道创建 + 绑 A 线 + 两个 worker
+✔ [T4] 差异化绑定(A1→dnA1+配方;A2→dnA2)
+✔ [T4c] 频道绑 A 线 → 成员绑 B 线节点被拒(403 产线隔离)
+✔ [T4b] 两个 Agent 实例 token 独立
+✔ [T5a] 两 Agent 工具面非空(同一份目录装配)
+✔ [T5b] A1 绑定段含 dnA1、不含 dnA2
+✔ [T5c] A2 绑定段含 dnA2、不含 dnA1
+✔ [T5d] 配方绑定只进 A1 描述(A2 无配方段)
+✔ [T5e] A1 描述不含他线节点 dnB1
+✔ [T5g] Agent token 视图不含写族配方工具(provenance 裁剪)
+✔ [T5h] 用户通道全量面:recipe_update 在且配方绑定段进 A1 描述
+✔ [T5f] 同名工具集 + 不同描述(视图编译,非对象克隆)
+✔ [T6] 工具面 ETag + If-None-Match → 304 空体
+✔ [T7a] A1 查自己绑定节点 → 放行
+✔ [T7b] A1 查他线节点 → 拒绝(引用校验,越线)
+✔ [T7c] A2 查自己绑定节点 → 放行
+✔ [T7d] 频道绑线只读扩权:A2 可读 A 线未绑定节点
+✔ [T8p] 裸 agent token 直调 recipe_trial → provenance 门拒绝(先于绑定/运行门)
+✔ [T8a] A2(未绑配方)recipe_trial → 绑定门拒绝(未进入审批)
+✔ [T8b] A1(已绑配方)通过绑定门、被更深层运行门拒绝(未绑定者到不了该门)
+✔ [T9a] MCP tools/list 返回 per-agent 工具面(≥20)
+✔ [T9b] MCP 描述与原生注入面同源(A1 绑定段含 dnA1)
+✔ [T9c] MCP tools/call 自己节点 → 成功
+✔ [T9d] MCP tools/call 他线节点 → 同链拒绝(与原生一致)
+✔ [T9e] industrial_resources 经 MCP 可用(分页绑定面)
+✔ [T10a] 普通用户(无产线授权)推送 → 403 LINE_FORBIDDEN
+✔ [T10b] admin(operate)推送 → 200 落库
+✔ [T10c] 超回填窗(6h 前)→ 400(默认 ±1h)
+✔ [T11a] rotate-token 返回一次性新 token
+✔ [T11b] 旧 token 宽限窗内仍可用(桥重连过渡)
+✔ [T11c] 新 token 立即生效
+✔ [T11d] 列表接口不回全量 token(只回 tokenTail)
+✔ [T12] rotate 审计落账(agent.token.rotate)
+✔ [T13a] 作业A 闭环(查数+留痕)成功
+✔ [T13b] 作业B 闭环(查数+留痕)成功
+✔ [T13c] 两份作业产物均落分析台账(可读回)
+
+═══ 工具面多 Agent 实机 E2E:40 PASS / 0 FAIL ═══

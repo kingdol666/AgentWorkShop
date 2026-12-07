@@ -1,0 +1,98 @@
+✅ 每个设备都有可导出的 SP/PV 配对 — 设备 5 / 可用 5
+
+── 第 1 步 连通性预检
+✅ 第 1 步 · modbus-tcp test-driver ok
+✅ 第 1 步 · modbus-rtu test-driver ok
+✅ 第 1 步 · opcua test-driver ok
+✅ 第 1 步 · mqtt test-driver ok
+✅ 第 1 步 · http test-driver ok
+✅ 第 1 步 · 连通失败时仍是 HTTP 200 / code 0,看 data.test.ok=false
+
+── 第 2 步 创建产线
+✅ 第 2 步 · 建产线返回 data.line.id 且 simulated=true
+✅ 第 2 步 · 省略 simulated 时为 false
+
+── 第 3 步 创建数采与写控节点
+✅ 第 3 步 · modbus-tcp 建数采节点
+✅ 第 3 步 · modbus-tcp 建写控节点
+✅ 第 3 步 · 省略 stepLimit 取 max(10^-decimals, 量程 2%) = 2
+✅ 第 3 步 · 省略 holdIntervalMs 即不做保写;writeLockSeconds 默认 60
+✅ 第 3 步 · modbus-rtu 建数采节点
+✅ 第 3 步 · modbus-rtu 建写控节点
+✅ 第 3 步 · opcua 建数采节点
+✅ 第 3 步 · opcua 建写控节点
+✅ 第 3 步 · mqtt 建数采节点
+✅ 第 3 步 · mqtt 建写控节点
+✅ 第 3 步 · http 建数采节点
+✅ 第 3 步 · http 建写控节点
+✅ 第 3 步 · 带 lineId 却不写 driver → 400 VALIDATION_ERROR
+✅ 第 3 步 · 数采节点缺 templateRef → 400
+✅ 第 3 步 · 单位为空 → 400
+✅ 第 3 步 · 数采节点带未知 driverConfig 键 → 400 并列出允许键
+
+── 第 4 步 启动采集
+✅ 第 4 步 · 采集总控 running=true
+✅ 第 4 步 · 产线未开跑 → 样本为空(不是驱动故障)
+
+── 第 5 步 产品与配方
+✅ 第 5 步 · 建产品
+✅ 第 5 步 · 建配方(version 从 1 起)
+
+── 第 6 步 开跑与回读
+✅ 第 6 步 · 开跑逐参数回执 total=5
+✅ 第 6 步 · GET /dcw/lines/:id 的 data.state.active=true 且带 runId
+✅ 第 6 步 · modbus-tcp read → ok=true
+✅ 第 6 步 · modbus-rtu read → ok=true
+✅ 第 6 步 · opcua read → ok=true
+✅ 第 6 步 · mqtt read → ok=false
+✅ 第 6 步 · http read → ok=false
+✅ 第 4 步 · 开跑后数采自动出数
+
+── 第 7 步 受治理下发
+✅ 第 7 步 · 越界 → 400 NODE_RANGE_EXCEEDED
+✅ 第 7 步 · 量程内但超过步长 → 409 STEP_LIMIT_EXCEEDED(先于 60s 间隔)
+✅ 第 7 步 · 越界值优先被判为 400(即使同时超步长)
+✅ 第 7 步 · 非数值 → 400 VALIDATION_ERROR
+✅ 第 7 步 · 距配方下发不足 60s → 429 WRITE_INTERVAL_NOT_ELAPSED
+   等待写入间隔过去(59s)…
+✅ 第 7 步 · 间隔过后写入成功(readback-verified)
+✅ 第 7 步 · modbus-tcp 的回执等级符合文档
+
+── 第 8 步 创建并绑定频道
+✅ 第 8 步 · 内置模板清单可读(10 个,含 chtpl-generic-optimize-default)
+✅ 第 8 步 · 模板实例化返回 data.channelId
+✅ 第 8 步 · 实例化频道:channelMode=production_line_integrated 且 lineId 正确
+✅ 第 8 步 · 成员实例 id 可从 GET /channels/:id/agents 取到(lead)
+✅ 第 8 步 · 直接创建返回 channelId / leadAgentId
+✅ 第 8 步 · PUT line {lineId:null} 解绑
+✅ 第 8 步 · PATCH channelMode=generic
+✅ 第 8 步 · 重新绑线并切回 production_line_integrated
+✅ 第 8 步 · 未绑产品的集成频道发起会话 → 400 SESSION_PRODUCT_REQUIRED
+✅ 第 8 步 · 产品绑定初值 productIds=[] / revision=0
+✅ 第 8 步 · PUT products 成功后 revision 递增
+✅ 第 8 步 · 过期 revision → 409 CHANNEL_PRODUCT_BINDING_STALE
+
+── 第 9 步 Agent 绑定
+✅ 第 9 步 · 数采绑定可直接 auto
+✅ 第 9 步 · 写绑定即使请求 auto 也以 manual 创建,并带 modeForced
+✅ 第 9 步 · 切 auto 不带 confirm → 400 MODE_CONFIRM_REQUIRED
+✅ 第 9 步 · 带 confirm:true 切到 auto
+✅ 第 9 步 · 配方绑定 kind=recipe(nodeId 传配方 id)
+✅ 第 9 步 · GET /agent-tools/approvals 返回 {approvals:[…]}
+
+── 第 10 步 产线授权
+✅ 第 10 步 · 自助注册默认关闭 → 403 REGISTRATION_CLOSED
+✅ 第 10 步 · 管理员创建普通用户
+✅ 第 10 步 · 普通用户可登录
+✅ 第 10 步 · 无授权写设定值 → 403 LINE_FORBIDDEN
+✅ 第 10 步 · 普通用户建产线 → 403 FORBIDDEN_ROLE
+✅ 第 10 步 · 普通用户可建不绑线的频道,但绑线要 403 LINE_FORBIDDEN
+✅ 第 10 步 · 授予 operate
+✅ 第 10 步 · 授权后不再被 403 拒绝(越界值由量程层接手 → 400)
+✅ 第 10 步 · mode:null 撤销授权
+
+── 第 11 步 停线与拆除
+✅ 第 11 步 · 停线后 data.line.active=false
+✅ 第 11 步 · 按依赖顺序拆除后:产线/写控/数采节点均已不在列表
+
+=== 协议文档校验(connection-protocol.md 11 步): 73 通过 / 0 失败 ===

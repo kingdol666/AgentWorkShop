@@ -1,0 +1,147 @@
+{
+  "port": 3352,
+  "shim": "E:\\aw-acc-r4\\prefix-final-run\\aw.cmd",
+  "home": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\aw-acc-r4\\t5f-global-home",
+  "cwd": "C:\\Users\\Administrator\\AppData\\Local\\Temp",
+  "checks": [
+    {
+      "name": "全局 shim 在仓库外目录启动并健康",
+      "ok": true,
+      "detail": "3s · version=0.26.13 · mode=dev"
+    },
+    {
+      "name": "GET / 返回 200",
+      "ok": true,
+      "detail": "HTTP 200 · 32859 bytes"
+    },
+    {
+      "name": "未登录访问受保护 API 返回 401",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "环境里没有任何 Docker / Timescale / 外置 MQTT 变量",
+      "ok": true,
+      "detail": "0 个"
+    },
+    {
+      "name": "健康面 daq 未降级",
+      "ok": true,
+      "detail": "{\"degraded\":false,\"mqttOnline\":true,\"tsdbOnline\":true}"
+    },
+    {
+      "name": "DAQ 基础设施为内置实现(非 Docker)",
+      "ok": true,
+      "detail": "mode=embedded degraded=false"
+    },
+    {
+      "name": "数采网关可运行",
+      "ok": true,
+      "detail": "{\"running\":true,\"defaultIntervalMs\":5000,\"minIntervalMs\":1000,\"defaultPublishIntervalMs\":1000,\"minPublishIntervalMs\":0,\"queryDisplayIntervalMs\":5000,\"minQueryDisplayIntervalMs\":500,\"nodesTotal\":0,\"nod"
+    },
+    {
+      "name": "插件全部装载且无失败",
+      "ok": true,
+      "detail": "plugins=5 failures=[]"
+    },
+    {
+      "name": "工具注册表可用(全部装载、零不可用)",
+      "ok": true,
+      "detail": "{\"total\":141,\"builtin\":133,\"plugin\":8,\"available\":141,\"disabledByChannels\":0}"
+    }
+  ],
+  "health": {
+    "status": "ok",
+    "app": "AgentWorkShop",
+    "version": "0.26.13",
+    "mode": "dev",
+    "uptimeMs": 2353,
+    "timestamp": "2026-12-08T05:51:47.756+08:00",
+    "workshop": "ready",
+    "wiredAgents": 0,
+    "activeChannels": 0,
+    "daq": {
+      "degraded": false,
+      "mqttOnline": true,
+      "tsdbOnline": true
+    },
+    "memory": {
+      "heapUsedMb": 40,
+      "heapLimitMb": 4288,
+      "rssMb": 151,
+      "externalMb": 15,
+      "heapRatio": 0.0093
+    }
+  },
+  "token": "<redacted>",
+  "infra": {
+    "infra": {
+      "mqttOnline": true,
+      "tsdbOnline": true,
+      "objectStoreOnline": true,
+      "degraded": false,
+      "warning": "内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)",
+      "startedBy": "embedded",
+      "lastCheckAt": "2026-12-08T05:51:46.058+08:00",
+      "mode": "embedded"
+    }
+  },
+  "infraMode": "embedded",
+  "controller": {
+    "running": true,
+    "defaultIntervalMs": 5000,
+    "minIntervalMs": 1000,
+    "defaultPublishIntervalMs": 1000,
+    "minPublishIntervalMs": 0,
+    "queryDisplayIntervalMs": 5000,
+    "minQueryDisplayIntervalMs": 500,
+    "nodesTotal": 0,
+    "nodesOnline": 0,
+    "produced": 0,
+    "consumed": 0,
+    "dropped": 0,
+    "samplesStored": 0,
+    "tsdbDropped": 0,
+    "alarmsRaised": 0,
+    "framesStored": 0
+  },
+  "plugins": [
+    {
+      "name": "line-sentinel",
+      "enabled": false
+    },
+    {
+      "name": "mes-tool-bridge",
+      "enabled": false
+    },
+    {
+      "name": "ops-notifier",
+      "enabled": false
+    },
+    {
+      "name": "sample-insight",
+      "enabled": false
+    },
+    {
+      "name": "diag-bridge",
+      "enabled": true
+    }
+  ],
+  "tools": {
+    "total": 141,
+    "builtin": 133,
+    "plugin": 8,
+    "available": 141,
+    "disabledByChannels": 0
+  },
+  "drivers": [
+    "mock:builtin",
+    "modbus-tcp:real",
+    "opcua:real",
+    "modbus-rtu:real",
+    "mqtt:real",
+    "http:real",
+    "s7:planned"
+  ],
+  "dockerRequired": false
+}

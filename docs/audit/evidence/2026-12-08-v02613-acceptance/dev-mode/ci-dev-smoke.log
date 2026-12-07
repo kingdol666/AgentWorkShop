@@ -1,0 +1,8 @@
+
+━━━ D1. aw dev 启动:健康门 + SSR + 鉴权(port=54810,home=C:\Users\ADMINI~1\AppData\Local\Temp\aw-ci-dev-LkXNzu) ━━━
+  PASS  GET /api/health 可达且 workshop=ready — version=0.26.13
+  PASS  GET / SSR 200 且返回 HTML — status=200 bytes=27809
+  PASS  GET /daq SSR 200 且返回 HTML — status=200 bytes=29649
+  PASS  未鉴权 /api/workshop/aml → 401 — status=401
+
+RESULT PASS 4/4

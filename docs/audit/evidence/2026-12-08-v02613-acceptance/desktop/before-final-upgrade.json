@@ -1,0 +1,34 @@
+{
+  "label": "before-final-upgrade",
+  "instExists": true,
+  "exeMtime": "2026-12-07T17:20:14.000Z",
+  "uninstallerExists": true,
+  "backendVersion": "0.26.12",
+  "status": {
+    "phase": "ready",
+    "bootStage": "ready",
+    "service": "online",
+    "port": 3390,
+    "windowVisible": true,
+    "lastError": null
+  },
+  "procsUnderInst": [
+    "12296:AgentWorkShop-Test-r4.exe",
+    "75448:AgentWorkShop-Test-r4.exe",
+    "15800:AgentWorkShop-Test-r4.exe",
+    "27944:node.exe",
+    "76456:node.exe",
+    "39008:AgentWorkShop-Test-r4.exe",
+    "74308:AgentWorkShop-Test-r4.exe"
+  ],
+  "registry": {
+    "uninstall": {
+      "PSChildName": "e353f5ab-56c6-5160-a2fa-745bd3668eaa",
+      "DisplayName": "AgentWorkShop Test r4 0.26.12",
+      "DisplayVersion": "0.26.12",
+      "InstallLocation": null,
+      "UninstallString": "\"C:\\Users\\Administrator\\AppData\\Local\\Programs\\agentworkshop-test-r4\\Uninstall AgentWorkShop-Test-r4.exe\" /currentuser"
+    },
+    "installKey": null
+  }
+}

@@ -1,26 +1,26 @@
 {
-  "at": "2026-11-14T07:01:24.759Z",
+  "at": "2026-12-07T21:19:58.433Z",
   "base": "http://127.0.0.1:3997",
   "seed": {
-    "lineId": "ln-e45fb8c8",
-    "productId": "pd-6d0d32c8",
-    "recipeId": "rc-0b91fd2c",
+    "lineId": "ln-d792bf42",
+    "productId": "pd-dbc55ea6",
+    "recipeId": "rc-213b017e",
     "runs": [
-      "rr-b9821e63",
-      "rr-334c0c6c",
-      "rr-9a32076e",
-      "rr-fd0ff7f2",
-      "rr-84da75b0",
-      "rr-6767ebe9"
+      "rr-69ffdc4e",
+      "rr-0d5bc302",
+      "rr-e23f598e",
+      "rr-b0277eee",
+      "rr-2a646f10",
+      "rr-8ffc64fd"
     ],
-    "mv": "dn-opt07ru-mv",
-    "cv": "dn-opt07ru-cv"
+    "mv": "dn-optsw25-mv",
+    "cv": "dn-optsw25-cv"
   },
   "env": {
     "node": "v24.19.0",
     "platform": "win32-x64",
     "venvLinked": true,
-    "home": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-optimizer-live-e2e-1794639472985\\home"
+    "home": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\aw-optimizer-live-e2e-1796678185036\\home"
   },
   "pass": 105,
   "total": 105,
@@ -41,7 +41,7 @@
       "id": "BOOT",
       "name": "首注册用户为 admin",
       "pass": true,
-      "detail": "{\"id\":\"8757b12a-7d2b-422d-bca2-5dfcdd46e07b\",\"name\":\"优化验收-opt07ru\",\"email\":\"opt-opt07ru@awshop.local\",\"role\":\"admin\",\"cr"
+      "detail": "{\"id\":\"1e1da5ae-c11a-40ce-aea3-f0750391232a\",\"name\":\"优化验收-optsw25\",\"email\":\"opt-optsw25@awshop.local\",\"role\":\"admin\",\"cr"
     },
     {
       "id": "R1.1",
@@ -53,7 +53,7 @@
       "id": "R1.2",
       "name": "POST /specs 登记 draft",
       "pass": true,
-      "detail": "{\"id\":\"pms-opt07ru\",\"version\":1,\"lineId\":\"ln-e45fb8c8\",\"productId\":\"pd-6d0d32c8\",\"recipeId\":\"rc-0b91fd2c\",\"recipeVersion\":1,\"contentHash\":\"b6bbf99144cae51d8ae7a"
+      "detail": "{\"id\":\"pms-optsw25\",\"version\":1,\"lineId\":\"ln-d792bf42\",\"productId\":\"pd-dbc55ea6\",\"recipeId\":\"rc-213b017e\",\"recipeVersion\":1,\"contentHash\":\"829d2c2c049dac71c9ee3"
     },
     {
       "id": "R1.3",
@@ -83,19 +83,19 @@
       "id": "R1.5",
       "name": "POST /datasets 构建 manifest v2",
       "pass": true,
-      "detail": "id=ds-mwg20yli-t6njyp rows=786 runs=6 msg=ok"
+      "detail": "id=ds-mxdrtkg7-yhx3ce rows=786 runs=6 msg=ok"
     },
     {
       "id": "R1.6",
       "name": "GET /aml/datasets/:id manifest v2 可读",
       "pass": true,
-      "detail": "v=2 hash=910250d942"
+      "detail": "v=2 hash=3af4350440"
     },
     {
       "id": "R1.7",
       "name": "POST /eligibility 模拟数据具备优化资格",
       "pass": true,
-      "detail": "gaps=none evidence=ds:ds-mwg20yli-t6njyp:910250d942ff"
+      "detail": "gaps=none evidence=ds:ds-mxdrtkg7-yhx3ce:3af43504406c"
     },
     {
       "id": "R1.8",
@@ -113,25 +113,25 @@
       "id": "R1.9",
       "name": "POST /train 提交内置训练作业",
       "pass": true,
-      "detail": "job=job-mwg20ynj-fjcfa2"
+      "detail": "job=job-mxdrtki9-q4obc7"
     },
     {
       "id": "R1.10",
       "name": "训练作业 done + 两阶段登记 model_id",
       "pass": true,
-      "detail": "status=done model=mdl-mwg20ynj-fjcfa2 err="
+      "detail": "status=done model=mdl-mxdrtki9-q4obc7 err="
     },
     {
       "id": "R1.11",
       "name": "模型注册表:linear_state_space@1 + 接口/哈希",
       "pass": true,
-      "detail": "linear_state_space@1/linear_state_space/e496904299"
+      "detail": "linear_state_space@1/linear_state_space/38a72cbd6d"
     },
     {
       "id": "R1.12",
       "name": "创建 workspace/channel(lead 实例)",
       "pass": true,
-      "detail": "ws=db1331d7-a242-4710-bce2-36d993c371e6 ch=21a9ad91-7a8f-46e8-93d4-3e81fadcc282 lead=3ff2778b-008d-42d6-889c-1f66c4c9f710"
+      "detail": "ws=ab30f708-7d93-474e-bab3-065daff88316 ch=5a06b88e-f98d-4813-9cee-c11db8e1cdec lead=a2d40245-5eeb-4c2c-b34e-b58e9ae9f35e"
     },
     {
       "id": "R1.13",
@@ -149,7 +149,7 @@
       "id": "R1.14",
       "name": "POST /profiles draft(工件字段由服务端回填)",
       "pass": true,
-      "detail": "200/draft/linear_state_space@1/e496904299 msg=ok"
+      "detail": "200/draft/linear_state_space@1/38a72cbd6d msg=ok"
     },
     {
       "id": "R1.15",
@@ -161,7 +161,7 @@
       "id": "R1.16",
       "name": "POST /bindings 创建(revision=1)",
       "pass": true,
-      "detail": "id=ob-mwg20zk1-ori8z rev=1"
+      "detail": "id=ob-mxdrtlev-vgpqm rev=1"
     },
     {
       "id": "R1.17",
@@ -179,7 +179,7 @@
       "id": "R1.19",
       "name": "POST /solve optimal + 建议带证据状态(verified|unverified 由 UQ 证据决定)",
       "pass": true,
-      "detail": "status=optimal run=orun-mwg20zlw-jq4a9 rec=verified reason=已验证推荐 http=200"
+      "detail": "status=optimal run=orun-mxdrtlgo-k597b rec=verified reason=已验证推荐 http=200"
     },
     {
       "id": "R1.20",
@@ -191,13 +191,13 @@
       "id": "R1.21",
       "name": "GET /runs 台账:IR hash + 建议 + 载荷",
       "pass": true,
-      "detail": "hash=5c6c7cb28f rec=verified cvOrder=cv1"
+      "detail": "hash=b6698caba5 rec=verified cvOrder=cv1"
     },
     {
       "id": "R3.1",
       "name": "实例化 aml_optimization 频道",
       "pass": true,
-      "detail": "ch=4dbf3ca3-4806-4043-9423-db45dbaf2d1d lead=f88aa927-3b64-4c1c-806b-98ec907a76cb"
+      "detail": "ch=9654eedc-4b07-4f8d-853f-7a6a4f77817f lead=741f76c0-1039-4dbc-b2c2-079f169719ac"
     },
     {
       "id": "R2.5",
@@ -221,25 +221,25 @@
       "id": "R3.4",
       "name": "optimizer_capabilities 返回求解器/环境 JSON",
       "pass": true,
-      "detail": "{\n  \"agentId\": \"f88aa927-3b64-4c1c-806b-98ec907a76cb\",\n  \"bindings\": [\n    {\n      \"bindingId\": \"ob-mwg210xk-07g4w\",\n      \"profile\": \"optp-opt07ru@1\",\n      \"m"
+      "detail": "{\n  \"agentId\": \"741f76c0-1039-4dbc-b2c2-079f169719ac\",\n  \"bindings\": [\n    {\n      \"bindingId\": \"ob-mxdrtoud-efs8c\",\n      \"profile\": \"optp-optsw25@1\",\n      \"m"
     },
     {
       "id": "R3.5",
       "name": "optimizer_solve 真实求解(optimal)",
       "pass": true,
-      "detail": "run=orun-mwg210zd-8rhk2 status=optimal text={\n  \"runId\": \"orun-mwg210zd-8rhk2\",\n  \"bindingId\": \"ob-mwg210xk-07g4w\",\n  \"profileVersion\": \"optp-opt07ru@1\",\n  \"status\""
+      "detail": "run=orun-mxdrtovs-figgc status=optimal text={\n  \"runId\": \"orun-mxdrtovs-figgc\",\n  \"bindingId\": \"ob-mxdrtoud-efs8c\",\n  \"profileVersion\": \"optp-optsw25@1\",\n  \"status\""
     },
     {
       "id": "R3.6",
       "name": "optimizer_plan_get 返回带证据状态的建议(verified|unverified)",
       "pass": true,
-      "detail": "{\n  \"runId\": \"orun-mwg210zd-8rhk2\",\n  \"recommendation\": {\n    \"id\": \"orec-mwg211gk-xjom9\",\n    \"runId\": \"orun-mwg210zd-8rhk2\",\n    \"candidateId\": \"oc-n-mwg210zd"
+      "detail": "{\n  \"runId\": \"orun-mxdrtovs-figgc\",\n  \"recommendation\": {\n    \"id\": \"orec-mxdrtovx-ku5n8\",\n    \"runId\": \"orun-mxdrtovs-figgc\",\n    \"candidateId\": \"oc-n-mxdrtovs"
     },
     {
       "id": "R3.7",
       "name": "optimizer_status 返回终态",
       "pass": true,
-      "detail": "{\n  \"run\": {\n    \"id\": \"orun-mwg210zd-8rhk2\",\n    \"bindingId\": \"ob-mwg210xk-07g4w\",\n    \"bindingRevision\": 1,\n    \"profileId\": \"optp-opt07ru"
+      "detail": "{\n  \"run\": {\n    \"id\": \"orun-mxdrtovs-figgc\",\n    \"bindingId\": \"ob-mxdrtoud-efs8c\",\n    \"bindingRevision\": 1,\n    \"profileId\": \"optp-optsw25"
     },
     {
       "id": "R3.8",
@@ -323,31 +323,31 @@
       "id": "U1.4",
       "name": "UI 登记规格 → 后端 draft 回读",
       "pass": true,
-      "detail": "规格已登记:pms-mwg21lblkm3@1"
+      "detail": "规格已登记:pms-mxdruf0r942@1"
     },
     {
       "id": "U1.5",
       "name": "UI 构建数据集(v2)成功",
       "pass": true,
-      "detail": "数据集已构建:ds-mwg21rb3-bjxb0p(767 窗)"
+      "detail": "数据集已构建:ds-mxdrul31-wu750n(767 窗)"
     },
     {
       "id": "U1.6",
       "name": "UI 资格报告渲染(具备资格 + simulation + 证据)",
       "pass": true,
-      "detail": "优化资格(A2)评估资格具备优化资格 · scope=simulation · ds:ds-mwg21rb3-bjxb0p:7a471f6f0d7c{ \"sampleCount\": 767, \"mvVariation.mv1\": 0.3, \"mvChanges.mv1\": 41, \"maxMvCollinearity\""
+      "detail": "优化资格(A2)评估资格具备优化资格 · scope=simulation · ds:ds-mxdrul31-wu750n:5168abbb4cf1{ \"sampleCount\": 767, \"mvVariation.mv1\": 0.3, \"mvChanges.mv1\": 41, \"maxMvCollinearity\""
     },
     {
       "id": "U1.7",
       "name": "UI 提交训练作业",
       "pass": true,
-      "detail": "训练作业已提交:job-mwg21sz8-7tlf1o"
+      "detail": "训练作业已提交:job-mxdrumr8-g2a2n0"
     },
     {
       "id": "U1.8",
       "name": "UI 训练作业完成并产出模型",
       "pass": true,
-      "detail": "status=done model=mdl-mwg21sz8-7tlf1o"
+      "detail": "status=done model=mdl-mxdrumr8-g2a2n0"
     },
     {
       "id": "U1.9",
@@ -359,19 +359,19 @@
       "id": "U1.10",
       "name": "UI Profile 表格显示 published",
       "pass": true,
-      "detail": "optp-ui-opt07ru@1----publishedosqp_mpc@1optp-opt07ru@1----publishedosqp_mpc@1"
+      "detail": "optp-ui-optsw25@1----publishedosqp_mpc@1optp-optsw25@1----publishedosqp_mpc@1"
     },
     {
       "id": "U1.11",
       "name": "UI 创建绑定并回读行",
       "pass": true,
-      "detail": "ob-mwg21wmu-n0zox21a9ad91-7a8f-46e8-93d4-3e81fadcc2823ff2778b-008d-42d6-889c-1f66c4c9f710optp-ui-opt07ru@1recommendation1撤销ob-mwg210xk-07g4w"
+      "detail": "ob-mxdruq1h-wk6pd5a06b88e-f98d-4813-9cee-c11db8e1cdeca2d40245-5eeb-4c2c-b34e-b58e9ae9f35eoptp-ui-optsw25@1recommendation1撤销ob-mxdrtoud-efs8c"
     },
     {
       "id": "U1.12",
       "name": "UI 求解成功并渲染运行/建议行(状态徽章二态)",
       "pass": true,
-      "detail": "orun-mwg21xii-q3vqhoptimaloptp-ui-opt07ru7a3468bd23未验证(缺 UQ/OOD 证据)2026-11-14T15:14:13.775+08:00orun-mwg210zd-8rhk2optimaloptp-opt07ru5c6c7cb28f已验证推荐2026-11-14T15:13:31.460+08:00orun-mwg20zlw-jq4a9opt"
+      "detail": "orun-mxdruqw0-c878loptimaloptp-ui-optsw25863797da48未验证(缺 UQ/OOD 证据)2026-12-08T05:32:51.656+08:00orun-mxdrtovs-figgcoptimaloptp-optsw25b6698caba5已验证推荐2026-12-08T05:32:02.397+08:00orun-mxdrtlgo-k597bopt"
     },
     {
       "id": "U1.13",
@@ -407,7 +407,7 @@
       "id": "C3",
       "name": "aml_training:不注入新 optimizer_*,保留训练工具",
       "pass": true,
-      "detail": "n=115"
+      "detail": "n=128"
     },
     {
       "id": "C4",
@@ -431,7 +431,7 @@
       "id": "C7",
       "name": "hybrid_twin 真实求解 optimal",
       "pass": true,
-      "detail": "run=orun-mwg220dg-7f1gc status=optimal"
+      "detail": "run=orun-mxdrutwd-vjdwu status=optimal"
     },
     {
       "id": "C8",
@@ -449,13 +449,13 @@
       "id": "C10",
       "name": "worker 用自己的绑定求解 optimal",
       "pass": true,
-      "detail": "run=orun-mwg220xq-jbe3i status=optimal"
+      "detail": "run=orun-mxdrutzc-y9arq status=optimal"
     },
     {
       "id": "C11",
       "name": "worker 读他人 run → BINDING_NOT_OWNED/不属于",
       "pass": true,
-      "detail": "工具调用被拒(引用校验,optimizer_status):run_id = orun-mwg220dg-7f1gc 不属于当前 Agent(BINDING_NOT_OWNED)"
+      "detail": "工具调用被拒(引用校验,optimizer_status):run_id = orun-mxdrutwd-vjdwu 不属于当前 Agent(BINDING_NOT_OWNED)"
     },
     {
       "id": "C12",
@@ -485,19 +485,19 @@
       "id": "S4",
       "name": "静态场景 Agent 求解(SLSQP) optimal 且命中目标",
       "pass": true,
-      "detail": "profile=200 bind=200 status=optimal mv=63.38744651502797 msg={\n  \"runId\": \"orun-mwg222ir-vxxbr\",\n  \"bindingId\": \"ob-mwg222i8-1bu4h\",\n  \"profi"
+      "detail": "profile=200 bind=200 status=optimal mv=63.387446555265925 msg={\n  \"runId\": \"orun-mxdruul4-b97o4\",\n  \"bindingId\": \"ob-mxdruukr-h3nt1\",\n  \"profi"
     },
     {
       "id": "B1",
       "name": "双变量场景:无代码训练完成 + 2MV/2CV 工件",
       "pass": true,
-      "detail": "rows=786 status=done model=mdl-mwg2236t-kgz01y"
+      "detail": "rows=786 status=done model=mdl-mxdruuo8-nzoi7i"
     },
     {
       "id": "B2",
       "name": "双变量场景 Agent 求解 optimal(模型单位 m3/h)",
       "pass": true,
-      "detail": "bind=200 status=optimal first={\"flow_a\":4.246695571705503,\"flow_b\":2.878013021400178} msg={\n  \"runId\": \"orun-mwg22446-qcna8\",\n  \"bindingId\": \"ob-mwg2243n-z36q9\",\n  \"profileVersion\": \"optp-b-opt07ru@1\",\n  \"status\": \"optimal\",\n  \"fi"
+      "detail": "bind=200 status=optimal first={\"flow_a\":4.246695571705503,\"flow_b\":2.878013021400178} msg={\n  \"runId\": \"orun-mxdruv7o-sqkan\",\n  \"bindingId\": \"ob-mxdruv75-l69b0\",\n  \"profileVersion\": \"optp-b-optsw25@1\",\n  \"status\": \"optimal\",\n  \"fi"
     },
     {
       "id": "B3",
@@ -581,7 +581,7 @@
       "id": "W2",
       "name": "互校后 dual=true(verified+pass+fresh)",
       "pass": true,
-      "detail": "{\"id\":\"oxc-mwg23dzz-wzk0x\",\"verdict\":\"pass\",\"stale\":false,\"conditionChanged\":false,\"maxDev\":1.0349707166369881e-8,\"tol\":0.000001,\"rowHash\":\"57902a2ccf55ffda1539"
+      "detail": "{\"id\":\"oxc-mxdrw41b-xe2b1\",\"verdict\":\"pass\",\"stale\":false,\"conditionChanged\":false,\"maxDev\":1.0349707166369881e-8,\"tol\":0.000001,\"rowHash\":\"39ee0e64cee28c5c00f1"
     },
     {
       "id": "W3",
@@ -593,7 +593,7 @@
       "id": "W4",
       "name": "dispatch 建卡成功(optimizer-recipe: 前缀)",
       "pass": true,
-      "detail": "200/optimizer-recipe:rc-0b91fd2c"
+      "detail": "200/optimizer-recipe:rc-213b017e"
     },
     {
       "id": "W5",
@@ -605,7 +605,7 @@
       "id": "W6",
       "name": "审批面精确返回当前下发卡及首步工程值",
       "pass": true,
-      "detail": "id=ap-22f4ecb1 nodeId=optimizer-recipe:rc-0b91fd2c expected=48 card=48"
+      "detail": "id=ap-90a1df74 nodeId=optimizer-recipe:rc-213b017e expected=48 card=48"
     },
     {
       "id": "W6b",
@@ -617,13 +617,13 @@
       "id": "W7",
       "name": "HITL 批准 → 单一咽喉 D13 重验 → 整批下发",
       "pass": true,
-      "detail": "200/{\"dispatch\":{\"approved\":true,\"comment\":\"集成验收批准\",\"execution\":{\"runId\":\"rr-3fe13a53\",\"status\":\"verified\",\"acks\":{\"verified\":1,\"unverified\":0,\"failed\":0,\"total\":1},\"results\":[{\"nodeId\":\"dcw-opt07ru-mv\",\""
+      "detail": "200/{\"dispatch\":{\"approved\":true,\"comment\":\"集成验收批准\",\"execution\":{\"runId\":\"rr-ec2a9a73\",\"status\":\"verified\",\"acks\":{\"verified\":1,\"unverified\":0,\"failed\":0,\"total\":1},\"results\":[{\"nodeId\":\"dcw-optsw25-mv\",\""
     },
     {
       "id": "W8",
       "name": "执行节点回读等于建议首步工程值(写入落设备,按节点分辨率量化)",
       "pass": true,
-      "detail": "node=dcw-opt07ru-mv expected=48 readValue=48 tolerance=0.5"
+      "detail": "node=dcw-optsw25-mv expected=48 readValue=48 tolerance=0.5"
     },
     {
       "id": "W9",
@@ -647,13 +647,13 @@
       "id": "M3",
       "name": "MCP tools/list 含 5 个 optimizer_* 工具",
       "pass": true,
-      "detail": "optimizer_capabilities,optimizer_solve,optimizer_status,optimizer_cancel,optimizer_plan_get,optimizer_profile_propose,optimizer_campaign,optimizer_round,optimizer_state"
+      "detail": "optimizer_capabilities,optimizer_solve,optimizer_status,optimizer_cancel,optimizer_plan_get,optimizer_profile_propose"
     },
     {
       "id": "M4",
       "name": "MCP optimizer_solve 真实求解 optimal",
       "pass": true,
-      "detail": "status=optimal text={\n  \"runId\": \"orun-mwg24qoj-v27zh\",\n  \"bindingId\": \"ob-mwg24qjw-x3v45\",\n  \"profileVersion\": \"optp-opt07ru@1\",\n  \"status\": \"optimal\",\n  \"firs stderr="
+      "detail": "status=optimal text={\n  \"runId\": \"orun-mxdrxgpl-4vdr2\",\n  \"bindingId\": \"ob-mxdrxgl4-09qhz\",\n  \"profileVersion\": \"optp-optsw25@1\",\n  \"status\": \"optimal\",\n  \"firs stderr="
     }
   ],
   "pageErrors": []

@@ -1,0 +1,53 @@
+normalized distinct contents: A=3908 B=3908 shared=3898
+
+only in A (10):
+   public/_nuxt/C4V-GV0n2.js
+   public/_nuxt/DH8vA3_T.js
+   public/_nuxt/pages.gPWQyegZ.css
+   server/chunks/_/nitro.mjs
+   server/chunks/build/pages-DVtLmkHW.mjs
+   server/chunks/build/pages-DVtLmkHW.mjs.map
+   server/chunks/routes/renderer.mjs
+   server/chunks/virtual/entry.mjs
+   server/chunks/virtual/entry.mjs.map
+   server/chunks/virtual/precomputed.mjs
+
+only in B (10):
+   public/_nuxt/BJ-fHIty.js
+   public/_nuxt/D9RSulLM2.js
+   public/_nuxt/pages.B2uhGY6_.css
+   server/chunks/_/nitro.mjs
+   server/chunks/build/pages-B36IJ4Oh.mjs
+   server/chunks/build/pages-B36IJ4Oh.mjs.map
+   server/chunks/routes/renderer.mjs
+   server/chunks/virtual/entry.mjs
+   server/chunks/virtual/entry.mjs.map
+   server/chunks/virtual/precomputed.mjs
+
+DIFF public/_nuxt/pages.gPWQyegZ.css (14642) vs public/_nuxt/pages.B2uhGY6_.css (14642) firstDiff@5202
+  A: ",.lc-meta span[data-v-d58e78f5],.lc-run small[data-v-d58e78f5],.lc-state[data-v-d58e78f5]{font-size:11.5px}}.aq[data-v-6a400704]{margin-bottom:var(--gap-block)}.aq-list[data-v-6a400704]{padding:2px 0}.aq-item[data-v-6a400704]{border-bottom:1px solid var(--divider-hair);grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px 14px;padding:10px 16px;display:g"
+  B: ",.lc-meta span[data-v-d58e78f5],.lc-run small[data-v-d58e78f5],.lc-state[data-v-d58e78f5]{font-size:11.5px}}.aq[data-v-6921937f]{margin-bottom:var(--gap-block)}.aq-list[data-v-6921937f]{padding:2px 0}.aq-item[data-v-6921937f]{border-bottom:1px solid var(--divider-hair);grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px 14px;padding:10px 16px;display:g"
+
+DIFF server/chunks/_/nitro.mjs (5602820) vs server/chunks/_/nitro.mjs (5602814) firstDiff@160754
+  A: "   \"code\": \"zh-CN\",\n          \"name\": \"简体中文\",\n          \"files\": [\n            {\n              \"path\": \"E:/aw-acc-r4/wt-0.26.13/i18n/locales/zh-CN.ts\",\n              \"cache\": \"\"\n            }\n          ]\n        },\n        {\n          \"code\": \"en\",\n          \"name\": \"English\",\n          \"files\": [\n            {\n              \"path\": \"E:/aw-acc-r4/wt-0.26.13/i18n/locales/en.ts\","
+  B: "   \"code\": \"zh-CN\",\n          \"name\": \"简体中文\",\n          \"files\": [\n            {\n              \"path\": \"E:/aw-acc-r4/wt-final/i18n/locales/zh-CN.ts\",\n              \"cache\": \"\"\n            }\n          ]\n        },\n        {\n          \"code\": \"en\",\n          \"name\": \"English\",\n          \"files\": [\n            {\n              \"path\": \"E:/aw-acc-r4/wt-final/i18n/locales/en.ts\",\n   "
+
+DIFF server/chunks/build/pages-DVtLmkHW.mjs (36128) vs server/chunks/build/pages-B36IJ4Oh.mjs (36053) firstDiff@194
+  A: "ead$1, ar as NuxtLink } from '../virtual/entry.mjs';\nimport { C as ClientOnly } from './client-only.HASH.mjs';\nimport { s as setInterval } from './interval.HASH.mjs';\nimport { t as useDashboardCharts } from './useDashboardCharts.HASH.mjs';\nimport { b as alarmRuleView, s as splitAlarmNode, c as alarmAge } from './alarm-presentation.HASH.mjs';\nimport { t as useDashboardData } fro"
+  B: "ead$1, ar as NuxtLink } from '../virtual/entry.mjs';\nimport { C as ClientOnly } from './client-only.HASH.mjs';\nimport { t as useDashboardCharts } from './useDashboardCharts.HASH.mjs';\nimport { b as alarmRuleView, s as splitAlarmNode, c as alarmAge } from './alarm-presentation.HASH.mjs';\nimport { t as useDashboardData } from './useDashboardData.HASH.mjs';\nimport { A as AwStateBl"
+
+DIFF server/chunks/routes/renderer.mjs (15143) vs server/chunks/routes/renderer.mjs (15143) firstDiff@8764
+  A: "return str.replaceAll(\"/\", \"\\\\u002F\");\n}\n\nconst renderSSRHeadOptions = {\"omitLineBreaks\":true};\n\nconst entryFileName = \"DH8vA3_T.js\";\n\n//#region src/runtime/handlers/renderer.ts\nglobalThis.__buildAssetsURL = buildAssetsURL;\nglobalThis.__publicAssetsURL = publicAssetsURL;\nconst HAS_APP_TELEPORTS = !!(appTeleportAttrs.id);\nconst APP_TELEPORT_OPEN_TAG = HAS_APP_TELEPORTS ? `<${app"
+  B: "return str.replaceAll(\"/\", \"\\\\u002F\");\n}\n\nconst renderSSRHeadOptions = {\"omitLineBreaks\":true};\n\nconst entryFileName = \"BJ-fHIty.js\";\n\n//#region src/runtime/handlers/renderer.ts\nglobalThis.__buildAssetsURL = buildAssetsURL;\nglobalThis.__publicAssetsURL = publicAssetsURL;\nconst HAS_APP_TELEPORTS = !!(appTeleportAttrs.id);\nconst APP_TELEPORT_OPEN_TAG = HAS_APP_TELEPORTS ? `<${app"
+
+DIFF server/chunks/virtual/entry.mjs (843206) vs server/chunks/virtual/entry.mjs (843202) firstDiff@758241
+  A: "xt%2Fi18n.options.mjs\nvar localeCodes = [\"zh-CN\", \"en\"];\nvar localeLoaders = {\n\t\"zh-CN\": [{\n\t\tkey: \"locale_zh_45CN_46ts_4b411eed\",\n\t\tload: () => Promise.resolve(zh_CN_default$2),\n\t\tcache: true\n\t}],\n\ten: [{\n\t\tkey: \"locale_en_46ts_6a4bad89\",\n\t\tload: () => Promise.resolve(en_default),\n\t\tcache: true\n\t}]\n};\nvar vueI18nConfigs = [];\nvar normalizedLocales = [{\n\tcode: \"zh-CN\",\n\tname: \""
+  B: "xt%2Fi18n.options.mjs\nvar localeCodes = [\"zh-CN\", \"en\"];\nvar localeLoaders = {\n\t\"zh-CN\": [{\n\t\tkey: \"locale_zh_45CN_46ts_9ae50f45\",\n\t\tload: () => Promise.resolve(zh_CN_default$2),\n\t\tcache: true\n\t}],\n\ten: [{\n\t\tkey: \"locale_en_46ts_d78e0ae0\",\n\t\tload: () => Promise.resolve(en_default),\n\t\tcache: true\n\t}]\n};\nvar vueI18nConfigs = [];\nvar normalizedLocales = [{\n\tcode: \"zh-CN\",\n\tname: \""
+
+DIFF server/chunks/virtual/entry.mjs.map (36307) vs server/chunks/virtual/entry.mjs.map (36307) firstDiff@33564
+  A: "efaultRenderEmpty\",\"LocaleProvider\",\"plugin\",\"validate\",\"locale_45cookie_45global\",\"manifest_45route_45rule\",\"_91wsId_934FoZkVVrWdArL7goOSINNjS_rGgQDnbx4iNkEdjJAiUMeta\",\"agentsOtPmK9PJIf42L4JIDA2NBhWgwYktR4i0unbSlItevEcMeta\",\"channel_45templates3Z0OehEY3DqNiXahoi9yWMsplf_8SNfYPNZMpgXZGyQMeta\",\"schedulescldzUovwV6k1kCQle4NqcGo3W_a_UErj7oaVE8JX_6oMeta\",\"teamssLpEvQKFQBq0viaoazY_r"
+  B: "efaultRenderEmpty\",\"LocaleProvider\",\"plugin\",\"validate\",\"locale_45cookie_45global\",\"manifest_45route_45rule\",\"_91wsId_9396yOoj35sF8HnH_UEJS2McOFvJac850KKy30qMti_nMMeta\",\"agents1DviikV4LqelBa8_okLpZzbtR_PiOVm3mnqEeyyX9uQMeta\",\"channel_45templatesShHgiHxa4MFLjC86jJ8U0vvTenDhhw3lirruqjGx2BgMeta\",\"schedulesZ9FFbgfp_p0i_d0tjVcmcG7Be4ySQveLv3oYX6Avty8Meta\",\"teamsExuqK8nECgFmJ3o933IFO"
+
+DIFF server/chunks/virtual/precomputed.mjs (241926) vs server/chunks/virtual/precomputed.mjs (241926) firstDiff@23825
+  A: "6a2a1216867/node_modules/nuxt/dist/app/entry.js\":hb={resourceType:\"script\",module:true,prefetch:true,preload:true,file:\"DH8vA3_T.js\",name:\"entry\",src:\"../node_modules/.pnpm/nuxt@4.5.2_@babel+plugin-sy_c84e992f70077fd8ff9f36a2a1216867/node_modules/nuxt/dist/app/entry.js\",isEntry:true,imports:[\"_DK3Fl9T5.js\",\"_DfGRkAP0.js\",\"_CavpkQb0.js\",\"_C6lssmvl.js\",\"_ri9UF8rk.js\",\"_rxhDcyfF.j"
+  B: "6a2a1216867/node_modules/nuxt/dist/app/entry.js\":hb={resourceType:\"script\",module:true,prefetch:true,preload:true,file:\"BJ-fHIty.js\",name:\"entry\",src:\"../node_modules/.pnpm/nuxt@4.5.2_@babel+plugin-sy_c84e992f70077fd8ff9f36a2a1216867/node_modules/nuxt/dist/app/entry.js\",isEntry:true,imports:[\"_DK3Fl9T5.js\",\"_DfGRkAP0.js\",\"_CavpkQb0.js\",\"_C6lssmvl.js\",\"_ri9UF8rk.js\",\"_rxhDcyfF.j"

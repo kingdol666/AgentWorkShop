@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-14T07:31:33.400Z",
+  "at": "2026-12-07T17:54:05.551Z",
   "suite": "scientific-fullchain",
   "scope": {
     "deviceLayer": "mock",
@@ -54,7 +54,7 @@
     {
       "id": "F4b",
       "name": "模型已注册(linear_state_space,非 stub)",
-      "detail": "mdl-mwg37hfo-kydst6"
+      "detail": "mdl-mxdkko1n-aa4v35"
     },
     {
       "id": "F4c",
@@ -118,13 +118,13 @@
     }
   ],
   "job": {
-    "id": "job-mwg37hfo-kydst6",
+    "id": "job-mxdkko1n-aa4v35",
     "status": "done",
-    "modelId": "mdl-mwg37hfo-kydst6",
+    "modelId": "mdl-mxdkko1n-aa4v35",
     "trainerRef": "linear_arx@1"
   },
   "model": {
-    "id": "mdl-mwg37hfo-kydst6",
+    "id": "mdl-mxdkko1n-aa4v35",
     "artifactKind": "linear_state_space@1",
     "metrics": {
       "platform": {
@@ -175,7 +175,7 @@
     "trueGain": 1
   },
   "dataset": {
-    "id": "ds-mwg37heo-dgtq5p",
+    "id": "ds-mxdkko15-l41ijg",
     "rows": 633,
     "runs": 3,
     "actionCoverage": {
@@ -211,7 +211,7 @@
     }
   },
   "experiment": {
-    "planId": "pexp-mwg37idi-f87n",
+    "planId": "pexp-mxdkkoyv-uq3l",
     "status": "done",
     "executed": 2,
     "ledgerRows": 2,

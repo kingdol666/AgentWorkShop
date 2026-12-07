@@ -1,0 +1,118 @@
+{
+  "filesA": 4522,
+  "filesB": 4522,
+  "identical": 4287,
+  "onlyInA": {
+    "count": 228,
+    "byGroup": {
+      "public": 4,
+      "server/chunks": 224
+    }
+  },
+  "onlyInB": {
+    "count": 228,
+    "byGroup": {
+      "public": 4,
+      "server/chunks": 224
+    }
+  },
+  "different": {
+    "count": 7,
+    "byGroup": {
+      "other": 1,
+      "public": 1,
+      "server/chunks": 5
+    }
+  }
+}
+
+-- different (first 40):
+   nitro.json
+   public/_nuxt/builds/latest.json
+   server/chunks/_/nitro.mjs
+   server/chunks/routes/renderer.mjs
+   server/chunks/virtual/entry.mjs
+   server/chunks/virtual/entry.mjs.map
+   server/chunks/virtual/precomputed.mjs
+-- only in A (first 40):
+   public/_nuxt/C4V-GV0n2.js
+   public/_nuxt/DH8vA3_T.js
+   public/_nuxt/builds/meta/3be38144-5ba7-4dd1-aac8-ab038bbe24e3.json
+   public/_nuxt/pages.gPWQyegZ.css
+   server/chunks/build/OmpTerminalPanel-Cg9h_5Aq.mjs
+   server/chunks/build/OmpTerminalPanel-Cg9h_5Aq.mjs.map
+   server/chunks/build/RuntimeProfileFields-B6fsPfjj.mjs
+   server/chunks/build/RuntimeProfileFields-B6fsPfjj.mjs.map
+   server/chunks/build/TownView-BV2eaiqm.mjs
+   server/chunks/build/TownView-BV2eaiqm.mjs.map
+   server/chunks/build/_id_-BmlbshIl.mjs
+   server/chunks/build/_id_-BmlbshIl.mjs.map
+   server/chunks/build/_id_-C9aeYZNr.mjs
+   server/chunks/build/_id_-C9aeYZNr.mjs.map
+   server/chunks/build/_id_-DH_vKYYV.mjs
+   server/chunks/build/_id_-DH_vKYYV.mjs.map
+   server/chunks/build/_wsId_-DpTsy1KU.mjs
+   server/chunks/build/_wsId_-DpTsy1KU.mjs.map
+   server/chunks/build/agents-Dl0DEQzW.mjs
+   server/chunks/build/agents-Dl0DEQzW.mjs.map
+   server/chunks/build/aml-Bk2C21Z7.mjs
+   server/chunks/build/aml-Bk2C21Z7.mjs.map
+   server/chunks/build/analysis-CLn8-etW.mjs
+   server/chunks/build/analysis-CLn8-etW.mjs.map
+   server/chunks/build/api-2g0YxTRO.mjs
+   server/chunks/build/api-2g0YxTRO.mjs.map
+   server/chunks/build/api-BykihdiB.mjs
+   server/chunks/build/api-BykihdiB.mjs.map
+   server/chunks/build/api-Cv2KLgz_.mjs
+   server/chunks/build/api-Cv2KLgz_.mjs.map
+   server/chunks/build/api-error-BFi2UnHU.mjs
+   server/chunks/build/api-error-BFi2UnHU.mjs.map
+   server/chunks/build/api-mscNoEXj.mjs
+   server/chunks/build/api-mscNoEXj.mjs.map
+   server/chunks/build/apiClient-DHsYoedO.mjs
+   server/chunks/build/apiClient-DHsYoedO.mjs.map
+   server/chunks/build/board-kpCFyTBP.mjs
+   server/chunks/build/board-kpCFyTBP.mjs.map
+   server/chunks/build/channel-templates-DfVJLMwD.mjs
+   server/chunks/build/channel-templates-DfVJLMwD.mjs.map
+-- only in B (first 40):
+   public/_nuxt/BJ-fHIty.js
+   public/_nuxt/D9RSulLM2.js
+   public/_nuxt/builds/meta/f9a44156-43f9-4662-ae34-d022ad822b3d.json
+   public/_nuxt/pages.B2uhGY6_.css
+   server/chunks/build/OmpTerminalPanel-DZjEkkY8.mjs
+   server/chunks/build/OmpTerminalPanel-DZjEkkY8.mjs.map
+   server/chunks/build/RuntimeProfileFields-CGsYAZQF.mjs
+   server/chunks/build/RuntimeProfileFields-CGsYAZQF.mjs.map
+   server/chunks/build/TownView-Dq-zt_yt.mjs
+   server/chunks/build/TownView-Dq-zt_yt.mjs.map
+   server/chunks/build/_id_-Ctx2ByCS.mjs
+   server/chunks/build/_id_-Ctx2ByCS.mjs.map
+   server/chunks/build/_id_-CuAmQYJ5.mjs
+   server/chunks/build/_id_-CuAmQYJ5.mjs.map
+   server/chunks/build/_id_-qQKsc9ZM.mjs
+   server/chunks/build/_id_-qQKsc9ZM.mjs.map
+   server/chunks/build/_wsId_-CIgTfOEH.mjs
+   server/chunks/build/_wsId_-CIgTfOEH.mjs.map
+   server/chunks/build/agents-DoQgVSRl.mjs
+   server/chunks/build/agents-DoQgVSRl.mjs.map
+   server/chunks/build/aml-BOxP653V.mjs
+   server/chunks/build/aml-BOxP653V.mjs.map
+   server/chunks/build/analysis-PXPfiSr8.mjs
+   server/chunks/build/analysis-PXPfiSr8.mjs.map
+   server/chunks/build/api-9DeA-yy-.mjs
+   server/chunks/build/api-9DeA-yy-.mjs.map
+   server/chunks/build/api-BSjLVIiP.mjs
+   server/chunks/build/api-BSjLVIiP.mjs.map
+   server/chunks/build/api-CZYVr7qr.mjs
+   server/chunks/build/api-CZYVr7qr.mjs.map
+   server/chunks/build/api-F_hWtbHR.mjs
+   server/chunks/build/api-F_hWtbHR.mjs.map
+   server/chunks/build/api-error-2rLL6kja.mjs
+   server/chunks/build/api-error-2rLL6kja.mjs.map
+   server/chunks/build/apiClient-DlP1cRds.mjs
+   server/chunks/build/apiClient-DlP1cRds.mjs.map
+   server/chunks/build/board-C77UPYwQ.mjs
+   server/chunks/build/board-C77UPYwQ.mjs.map
+   server/chunks/build/channel-templates-CFCQRvWR.mjs
+   server/chunks/build/channel-templates-CFCQRvWR.mjs.map

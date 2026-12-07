@@ -1,0 +1,21 @@
+{
+  "run": "20261207215144-12x8",
+  "verdict": {
+    "pass": 77,
+    "warn": 1,
+    "fail": 0
+  },
+  "note": "机器高负载时模拟器 Modbus 3s 响应超时的软警告;重跑 20261207220705-go8 为 78/0/0",
+  "check": {
+    "phase": "P4",
+    "id": "line-1-loop",
+    "title": "Line1 [modbus-tcp] Agent 闭环收敛（1/3 轮）",
+    "status": "warn",
+    "evidence": [
+      "iter1: SP→194.96 ✔ · 回读 195 ✔ · daq ✔",
+      "iter2: SP→197.48 ✘ 探索步未获确认(已记录 failed,可能已下发;请核实设备状态):\n下发失败:Modbus 写入失败: Modbus 响应超时(3s)——连接可能半开,已作废 · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+      "iter3: SP→200 ✔ · 回读 197.5 ✘ · daq ✔",
+      "向窗口中心收敛 ✘ · 耗时 27.458s"
+    ]
+  }
+}
