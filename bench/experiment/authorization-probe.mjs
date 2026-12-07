@@ -47,7 +47,12 @@ async function newChannelAgent(api, harness, tag) {
   const bt = await api.call('POST', '/api/workshop/channel-templates', { name: `auth-blank-${tag}`, description: '', lead: null, members: [], visibility: 'private' })
   const btId = bt.data?.template?.id ?? bt.data?.id
   const inst = btId
-    ? await api.call('POST', `/api/workshop/channel-templates/${encodeURIComponent(btId)}/instantiate`, { name: `auth-${tag}`, toolProfile: 'aml_optimization', optimizationMode: 'exploration' })
+    // harness fix (2026-12-08): 必须显式 channelMode='production_line_integrated'。
+    // 本探针调 optimization_explore(工业工具),而 server .../host-tool-bridge/dispatch.ts:244-246
+    // 只对 production_line_integrated 频道开放工业工具;instantiate.post.ts:41 仅从
+    // body.channelMode / body.bindLineId 推导频道模式,此前夹具两者都不传 → 落成 generic 频道,
+    // 三笔探针全部返回「通用频道不开放产线工业工具。」(同 approval-gate cii-apprgate-r4 实测)。
+    ? await api.call('POST', `/api/workshop/channel-templates/${encodeURIComponent(btId)}/instantiate`, { name: `auth-${tag}`, channelMode: 'production_line_integrated', toolProfile: 'aml_optimization', optimizationMode: 'exploration' })
     : { data: {} }
   if (btId) await api.call('DELETE', `/api/workshop/channel-templates/${encodeURIComponent(btId)}`).catch(() => {})
   const chId = inst?.data?.channelId ?? inst?.data?.channel?.id
@@ -111,6 +116,11 @@ const main = async () => {
   await bind(api, u.instId, a.id, 'dcw', 'auto')
   await bind(api, u.instId, target, 'daq', 'auto')
   await sleep(300)
+  // harness fix (2026-12-08): 函数头注写明「每笔探针前先判定收口」,但此前只在③前清了节点 b;
+  // 节点 a 的遗留 open 优化记录(如同轮 approval-gate 在同场景线/同节点留下的)会让控制项②
+  // 被 Agent 写互斥误拒:「节点正在优化试验中(opt-5977ba6…)」→ 假 FAIL(cii-authz-r4 实测)。
+  // 补上②前对节点 a 的收口,与其自身纪律一致。
+  await closeOpenRecords(api, a.id, 'L1 bound')
   const bound = await explore(api, u.instId, a.id, target, 1)
   rows.push({ case: 'bound write (control)', agent: 'U(bound A)', node: a.id, expect: 'accept', got: bound.isError ? 'REJECTED' : 'accept', status: bound.status, text: bound.text })
 

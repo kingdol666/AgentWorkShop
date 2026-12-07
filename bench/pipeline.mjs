@@ -107,6 +107,16 @@ const READABLE = new Set(['modbus-tcp', 'modbus-rtu', 'opcua', 'mock'])
 // v2 受治理写的正确用法:optimization_explore 是「探索步」语义(方向+步长,非绝对设定),
 // 且必须在参里给 target_node_id(数采观测点)与 settle_seconds(缺省 45s)。
 // 本助手把「目标绝对值」换算为 direction+step(settle 压到 10s 保持确定性节奏)。
+// 回包带两个记录号:探索记录 opt-exploration-*(训练回流,不是判定对象)与本次下发开的优化记录
+// opt-*(dcw_judge 的入参)。这里的 recordId 一律指后者;旧回包没有「优化记录:」行时为 null,
+// 由调用方按节点反查当前 open 记录(P8b 同款)。此前 recordId 给的是探索号,拿去判定必失败。
+const EXPLORATION_ID = /opt-exploration-[a-z0-9-]+/
+const OPT_RECORD_ID = /优化记录[:：]\s*(opt-[a-z0-9]+)/
+const parseExploreReply = (text, rejected) => ({
+  rejected, text,
+  exploreId: (text.match(EXPLORATION_ID) ?? [])[0] ?? null,
+  recordId: (text.match(OPT_RECORD_ID) ?? [])[1] ?? null,
+})
 const exploreWrite = async (agentId, controlNodeId, targetValue, daqNodeId, hypothesis, timeoutMs = 90_000, fallbackCur = null, forceExcitation = false) => {
   // read 是 POST 路由(GET 404);另加 60s 写间隔的等待重试(阶段间共用节点时必然碰撞)。
   // 不可回读驱动(publish/echo-only)read 无值 → 用 fallbackCur(调用方给窗口中值)继续。
@@ -122,7 +132,7 @@ const exploreWrite = async (agentId, controlNodeId, targetValue, daqNodeId, hypo
   // (实测 run 20261030164820 line-3/4:「设定值 20m/min 低于下限」)。激励语义
   // (forceExcitation)下 curEff=0 → delta=带符号步长本身,direction/step 直接派生。
   const delta = Number(targetValue) - curEff
-  if (Math.abs(delta) < 1e-9) return { rejected: false, text: '同值跳过', recordId: null }
+  if (Math.abs(delta) < 1e-9) return { rejected: false, text: '同值跳过', recordId: null, exploreId: null }
   const r = await api.call('POST', '/api/workshop/agent-tools/invoke', {
     agentId,
     tool: 'optimization_explore',
@@ -153,9 +163,9 @@ const exploreWrite = async (agentId, controlNodeId, targetValue, daqNodeId, hypo
     }, timeoutMs)
     const res2 = r2b.data?.result ?? {}
     const text2 = String(res2.text ?? '')
-    return { rejected: res2.isError === true, text: text2, recordId: (text2.match(/opt-exploration-[a-z0-9-]+/) ?? [])[0] ?? null }
+    return parseExploreReply(text2, res2.isError === true)
   }
-  return { rejected: res.isError === true, text, recordId: (text.match(/opt-exploration-[a-z0-9-]+/) ?? [])[0] ?? null }
+  return parseExploreReply(text, res.isError === true)
 }
 const checks = []
 const phases = []
@@ -166,6 +176,9 @@ const csvRows = []
 const add = (phase, id, title, status, evidence = [], extra = {}) => {
   checks.push({ phase, id, title, status, evidence, ...extra })
   console.log(`  ${status === 'pass' ? '✔' : status === 'warn' ? '▲' : status === 'skip' ? '↓' : '✘'} [${phase}] ${id} · ${title}`)
+  // 失败原因随检查即时输出:此前只写进 summary.json 的 evidence,stdout 仅剩一串 "fetch failed",
+  // P0 自举失败(端口冲突/影子目录端口方案不符等)无从定位(2026-12-08 实测)。
+  if (status === 'fail') for (const line of evidence) console.error(`    · ${line}`)
 }
 const timed = async (phase, id, title, fn) => {
   const t0 = Date.now()
@@ -559,50 +572,83 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
   add('P4m', 'mission-timescale-read', '时段数据读取（daq_query from/to/bucket）', qOk ? 'pass' : 'fail',
     [`window ${Math.round((toMs - fromMs) / 1000)}s · isError=${q.data?.result?.isError === true}`, `sample: ${qText.slice(0, 140)}`])
 
-  // (3) 「读数 → 分析 → 下发」闭环：首写直达目标；未达标则按观测偏差计算校正量再写（≤maxWrites 轮）
-  //     每轮写后轮询时段读数等物理随动（有界 30s），再 dcw_judge 收口记录（同节点仅允许一条 open）
-  let writes = 0, attained = false, finalPv = null
-  const settleRead = async (tgt) => {
+  // (3) 「读数 → 分析 → 下发」闭环(≤maxWrites 轮):先回读当前设定值,剩余偏差一步走完,受单步上限
+  //     约束(超限先走 stepLimit*0.9,下一轮继续逼近)。每次受治理写开一条优化记录;写后有界观察
+  //     过程量(留痕),终记录由 Agent 落判定。
+  //     达标判据 = 受治理的设定值回读落在 target±tol —— 任务书要调的就是这个参数,与 P4 各线闭环
+  //     判据(写受理 + daq + 回读)同口径。过程量不作判据:本孪生里一区 SP→熔体温度是三个加热区
+  //     一阶惯性串联(τ≈90s + 20s 纯滞后,plc-node-simulator/src/server/engine/plant-model.ts),
+  //     2/3 区设定不动时稳态增益仅 ≈0.04 —— 任务窗内过程量物理上不会跟到目标。
+  //     2026-12-08 run 1mk4 曾按 |PV−target| 判:设定值已到位却记告警,且校正量按过程量偏差算,
+  //     把设定值一路推到窗顶 —— 是判据错,不是产品缺陷。
+  let writes = 0, attained = false, finalPv = null, lastRecordId = null, opened = 0, lastTgt = null
+  // 过程量取 REST 样本均值(biax 的 readPvMean 同款):daq_query 回包是长人读文本,数值取法不稳。
+  const readPvMean = async (limit = 8) => {
+    if (!l.ids.daq) return null
+    const to = Date.now(), from = to - Math.max(60_000, limit * 5000)
+    const s = await api.call('GET', `/api/workshop/daq/${l.ids.daq}/samples?bucketMs=1000&from=${from}&to=${to}&limit=${limit}`)
+    const pts = [...(s.data?.points ?? [])].sort((a, b) => Number(a.at) - Number(b.at)).slice(-limit)
+    const vs = pts.map(p => Number(p.avg ?? p.value)).filter(Number.isFinite)
+    return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null
+  }
+  // 写后观察过程量:相邻两拍均值差 <0.1 视为回稳,回稳且已观察 ≥12s 即收,至多 30s
+  const observePv = async () => {
     const tW = Date.now()
+    let prev = null
     for (;;) {
       await sleep(2000)
-      const p = await api.call('POST', '/api/workshop/agent-tools/invoke', { agentId: instId, tool: 'daq_query', args: { node_id: l.ids.daq, last_minutes: 1, bucket_ms: 1000, limit: 20 } })
-      const nums = (String(p.data?.result?.text ?? '').match(/[-+]?\d+\.\d+/g) ?? []).map(Number).filter(Number.isFinite)
-      if (nums.length) finalPv = nums[nums.length - 1]
-      if (finalPv != null && Math.abs(finalPv - tgt) <= tol) return true
-      if (Date.now() - tW > 30_000) return false
+      const pv = await readPvMean()
+      if (pv != null) finalPv = pv
+      const settled = finalPv != null && prev != null && Math.abs(finalPv - prev) < 0.1
+      if ((settled && Date.now() - tW > 12_000) || Date.now() - tW > 30_000) return
+      prev = finalPv
     }
   }
+  const spReadable = READABLE.has(l.protocol) // publish/echo-only 驱动不回读(论文 Table IV n/a)
+  const readSp = async () => {
+    const rd = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/read`, {})
+    return Number(rd.data?.read?.value ?? rd.data?.value)
+  }
+  // 本次下发开的优化记录:回包没带「优化记录:」行时,按节点反查当前 open 记录(P8b 同款)
+  const openRecordId = async () => {
+    const r = await api.call('GET', `/api/workshop/dcw/optimizations?nodeId=${l.ids.dcw}&status=open&limit=5`)
+    return [...(r.data?.records ?? [])].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0]?.id ?? null
+  }
+  const pvStart = await readPvMean()
   for (let i = 0; i < maxWrites && !attained; i++) {
+    const curV = spReadable ? await readSp() : Number.NaN
+    if (Number.isFinite(curV) && Math.abs(curV - target) <= tol) { attained = true; break }
+    // 分析:剩余偏差 = 目标 − 回读,一步走完;单步上限是生产治理硬约束,超限先收敛到 stepLimit*0.9
     let tgt = target
-    if (i > 0 && Number.isFinite(finalPv)) {
-      // 分析：按观测偏差计算校正 SP，夹回配方窗内（这就是「根据数据下发控制」的确定性形式）
-      tgt = Number(Math.min(l.window.max, Math.max(l.window.min, target + (target - finalPv))).toFixed(3))
-    }
-    const cur = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/read`, {})
-    const curV = Number(cur.data?.read?.value ?? cur.data?.value)
-    if (Number.isFinite(curV) && Math.abs(curV - tgt) < Math.max(0.05, span * 0.0005)) { attained = Math.abs(curV - target) <= tol; continue }
-    // 单步上限是生产治理硬约束:目标离当前值过远时先收敛到 stepLimit*0.9,
-    // 由下一轮继续逼近;否则合法优化意图会被系统正确拒绝,验收误判为失败。
     const stepLimit = Number(l.stepLimit)
-    if (Number.isFinite(curV) && Number.isFinite(stepLimit) && stepLimit > 0
-      && Math.abs(tgt - curV) > stepLimit * 0.9) {
+    if (Number.isFinite(curV) && Number.isFinite(stepLimit) && stepLimit > 0 && Math.abs(tgt - curV) > stepLimit * 0.9) {
       tgt = Number((curV + Math.sign(tgt - curV) * stepLimit * 0.9).toFixed(3))
     }
     const w = await exploreWrite(instId, l.ids.dcw, tgt, l.ids.daq, `mission iter ${i + 1}: reach ${target}±${tol}`)
     if (w.rejected) { ev.push(`iter${i + 1}: write rejected → ${w.text.slice(0, 90)}`); break }
+    if (!w.exploreId) { ev.push(`iter${i + 1}: 未下发(${w.text.slice(0, 60)})`); break }
     writes++
-    const recordId = w.recordId
-    await settleRead(tgt)
-    if (recordId) {
-      const j = await api.call('POST', '/api/workshop/agent-tools/invoke', { agentId: instId, tool: 'dcw_judge', args: { record_id: recordId, verdict: 'keep', reason: `mission iter ${i + 1}: PV=${finalPv} target=${tgt}±${tol}` } })
-      ev.push(`iter${i + 1}: SP→${tgt} ✔ · record=${recordId ? 'opened+judged' : 'MISSING'} · PV≈${finalPv} ${j.data?.result?.isError !== true ? '✔' : '✘'}`)
-    } else {
-      ev.push(`iter${i + 1}: SP→${tgt} ✔ · record 未开（异常）`)
-    }
-    if (Number.isFinite(finalPv) && Math.abs(finalPv - target) <= tol) attained = true
+    lastTgt = tgt
+    lastRecordId = w.recordId ?? await openRecordId()
+    if (lastRecordId) opened++
+    await observePv()
+    const after = spReadable ? await readSp() : tgt
+    const hit = Number.isFinite(after) && Math.abs(after - target) <= tol
+    ev.push(`iter${i + 1}: SP→${tgt} ✔ · 优化记录 ${lastRecordId ?? '未开(异常)'} · 回读 ${after} ${hit ? '✔' : '…'} · PV≈${finalPv != null ? finalPv.toFixed(3) : '—'}(观察留痕)`)
+    if (hit) attained = true
   }
-  add('P4m', 'mission-governed-write', `受治理参数下发（${writes} 写全开记录+判定）`, writes > 0 && writes <= maxWrites ? 'pass' : 'fail', ev)
+  // 终记录由 Agent 落判定:达标 keep,未达标 rollback(判定与执行分离,入册即完成 Agent 侧职责)。
+  // 判定结果如实断言 —— 此前证据串无条件写「opened+judged」,而判定调用其实全部失败。
+  const finalSp = spReadable ? await readSp() : lastTgt
+  let verdict = null, judgeOk = false
+  if (lastRecordId) {
+    verdict = attained ? 'keep' : 'rollback'
+    const j = await api.call('POST', '/api/workshop/agent-tools/invoke', { agentId: instId, tool: 'dcw_judge', args: { record_id: lastRecordId, verdict, reason: `mission: 设定值回读 ${finalSp}(目标 ${target}±${tol});过程量窗均值 ${finalPv != null ? finalPv.toFixed(3) : '—'}` } })
+    judgeOk = j.data?.result?.isError !== true
+    if (!judgeOk) ev.push(`终记录判定失败(${verdict}) → ${String(j.data?.result?.text ?? j.message ?? '').slice(0, 160)}`)
+  }
+  add('P4m', 'mission-governed-write', `受治理参数下发（${writes} 写 · 开记录 ${opened} · 终记录判定 ${verdict ?? '—'}${judgeOk ? '✔' : '✘'}）`,
+    writes > 0 && writes <= maxWrites && opened === writes && judgeOk ? 'pass' : 'fail', ev)
 
   // (4) 账本归因核验：本轮写入必须出现在参数账本（Agent 归因）
   const jn = await api.call('POST', '/api/workshop/agent-tools/invoke', { agentId: instId, tool: 'dcw_journal', args: { node_id: l.ids.dcw, limit: 10 } })
@@ -611,13 +657,12 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
   add('P4m', 'mission-journal', '参数账本归因（Agent source 可追溯）', journalOk ? 'pass' : 'warn',
     [`journal sample: ${jnText.slice(0, 150)}`])
 
-  // (5) 达标判定：终态 PV 距目标 ≤tol（以回读为准，daq 解析失败时回退回读）
-  const rd = await api.call('POST', `/api/workshop/dcw/${l.ids.dcw}/read`, {})
-  const rbv = Number(rd.data?.read?.value ?? rd.data?.value)
-  const pvFinal = Number.isFinite(rbv) ? rbv : finalPv
-  const reached = Number.isFinite(pvFinal) && Math.abs(pvFinal - target) <= tol
-  add('P4m', 'mission-attained', `优化目标达成（|PV−${target}|≤${tol}）`, reached ? 'pass' : 'warn',
-    [`writes=${writes}/${maxWrites} · finalPV=${pvFinal} · target=${target} · tol=${tol}`])
+  // (5) 达标判定:终态设定值回读距目标 ≤tol(不可回读线以末次受理的目标值计)。过程量窗均值
+  //     一并留痕但不作判据 —— 理由见 (3):一区设定→熔体温度稳态增益≈0.04、τ≈90s,任务窗内不随动。
+  const reached = Number.isFinite(finalSp) && Math.abs(finalSp - target) <= tol
+  add('P4m', 'mission-attained', `优化目标达成（设定值回读 |SP−${target}|≤${tol}）`, reached ? 'pass' : 'fail',
+    [`writes=${writes}/${maxWrites} · 回读 SP=${finalSp} · target=${target} · tol=${tol}`,
+      `过程量窗均值 ${pvStart != null ? pvStart.toFixed(3) : '—'} → ${finalPv != null ? finalPv.toFixed(3) : '—'}(留痕,非判据)`])
   bag.add('loop', 'mission_writes', writes, '', 'AgentTeam 优化任务受治理写次数')
   bag.add('loop', 'mission_attained', reached ? 1 : 0, '', 'AgentTeam 优化任务达标')
 
@@ -634,7 +679,7 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
   }
   add('P4m', 'mission-closed', '任务收口（lead 派发→worker 剧本完成→父任务聚合）', parentState === 'COMPLETED' ? 'pass' : 'warn',
     [`terminalState=${parentState || '(timeout)'} · writes=${writes} · reached=${reached}`])
-  csvRows.push({ phase: 'P4m', line: l.index, protocol: l.protocol, mission_writes: writes, mission_final_pv: pvFinal ?? '', mission_target: target, mission_attained: reached ? 1 : 0 })
+  csvRows.push({ phase: 'P4m', line: l.index, protocol: l.protocol, mission_writes: writes, mission_final_sp: finalSp ?? '', mission_final_pv: finalPv ?? '', mission_target: target, mission_attained: reached ? 1 : 0, mission_judged: judgeOk ? 1 : 0 })
   // 过程日志：AgentTeam 优化任务全步骤（任务板/时段读数/治理写/判定/账本/达标）
   {
     const jnAll = (await api.call('POST', '/api/workshop/agent-tools/invoke', { agentId: instId, tool: 'dcw_journal', args: { node_id: l.ids.dcw, limit: 10 } }))
@@ -642,7 +687,7 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
     M.push(`AW-IndustrialBench · P4m AgentTeam optimization mission — execution trace`)
     M.push(`run: ${rid}  line: L${l.index} (${l.protocol})  dcw: ${l.ids.dcw}  daq: ${l.ids.daq}`)
     M.push(`objective: SP → ${target} ±${tol}  (window [${l.window.min}, ${l.window.max}], ≤${maxWrites} governed writes)`)
-    M.push(`outcome: writes=${writes}  finalPV=${pvFinal}  attained=${reached}  board=${parentTask ? parentTask.slice(0, 8) : '—'} terminal=${parentState}`)
+    M.push(`outcome: writes=${writes}  回读SP=${finalSp}  过程量窗均值=${finalPv != null ? finalPv.toFixed(3) : '—'}(留痕,非判据)  attained=${reached}  终记录判定=${verdict ?? '—'}${judgeOk ? '✔' : '✘'}  board=${parentTask ? parentTask.slice(0, 8) : '—'} terminal=${parentState}`)
     M.push(``)
     M.push(`== step trace ==`)
     M.push(`1. task board: goal filed, lead dispatched -> ${childOfLead?.id ?? '—'}`)
@@ -652,7 +697,7 @@ await timed('P4m', 'team-mission', 'AgentTeam 优化任务：目标下达 → �
     writeText(join(outDir, 'agentteam-mission.log'), M.join('\n') + '\n')
   }
   const coreOk = qOk && writes > 0 && writes <= maxWrites && reached
-  return { status: coreOk ? 'pass' : 'warn', note: `writes=${writes} PV=${pvFinal}/${target}` }
+  return { status: coreOk ? 'pass' : 'warn', note: `writes=${writes} SP=${finalSp}/${target}` }
 })
 
 // ═══════════════ P4b · 回退与优化记录（判定/执行分离 · 参数账本）═══════════════
@@ -1546,6 +1591,9 @@ await timed('P10', 'biax-line', '双拉产线:节点探测补建 → 五协议�
       [`parent task + lead child: ${m.boardOk ? '✔' : '未观察到'}`])
     add('P10', 'biax-mission-multinode', `多节点受治理写(${m.distinctCount} 个执行节点 / ${m.writes} 写)`, m.distinctCount >= 3 && m.writes >= 3 ? 'pass' : m.writes > 0 ? 'warn' : 'fail',
       [...(m.ev ?? []).slice(0, 8)])
+    // 判定必须真的入册:此前夹具拿探索记录号去判,平台回「不存在」,证据串却照写「判定=keep」。
+    add('P10', 'biax-mission-judge', `探索步判定入册(${m.judgedOk ?? 0}/${m.writes} 写)`, m.writes > 0 && (m.judgedOk ?? 0) === m.writes ? 'pass' : 'fail',
+      (m.ev ?? []).filter(e => /判定失败|未开/.test(e)).slice(0, 3))
     add('P10', 'biax-mission-attained', `厚度目标达成(|PV−25.0|≤0.7μm,final=${m.thickness?.toFixed(2) ?? '?'})`, m.attained ? 'pass' : 'warn',
       [`writes=${m.writes}/${6} · distinctKnobs=${m.distinctCount} · final=${m.thickness?.toFixed(2) ?? '?'}μm`, ...(m.ev ?? []).slice(-4)])
     add('P10', 'biax-mission-journal', '参数账本 Agent 归因(铸速节点)', m.journalOk ? 'pass' : 'warn', [])

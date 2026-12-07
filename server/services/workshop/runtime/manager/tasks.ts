@@ -510,6 +510,36 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
   }
 
   /**
+   * Lead 监督回合(supervise)的工具事件只写任务历史,不走进度/交付物。
+   * 不复用 reportTask:那条面的「仅 assignee」限制针对的是进度/成果上报,且对 REST/MCP 开放;
+   * 而监督对象是频道当前的开放根任务 —— 根任务改派给 worker 后 lead 不再是 assignee,
+   * 此前每个工具事件都被 403(2026-12-08 实测:一次工具调用刷两条 error,lead 的工具时序全部丢失)。
+   * 本方法仅频道 lead 可用,不对 Agent 的 REST/MCP 面开放;终态设防与 reportTask 一致。
+   */
+  async recordSupervisionHistory(
+    channelId: string,
+    callerAgentId: string,
+    input: { taskId: string, message: string },
+  ): Promise<WorkspaceTask> {
+    const task = this.requireTaskInScope(channelId, callerAgentId, input.taskId)
+    if (this.getTaskEngine().isLegacyRecoveryBlocked(task.id)) return task
+    if (this.requireMember(channelId, callerAgentId).role !== 'lead') {
+      throw new AppError(403, 'SCOPE_VIOLATION', '仅频道 lead 可记录监督历史')
+    }
+    if (task.state === 'COMPLETED' || task.state === 'FAILED' || task.state === 'CANCELED') return task
+    const text = String(input.message ?? '').trim()
+    if (!text) return task
+    currentExecutionScope()?.assertActive()
+    const updated = this.deps.repos.tasks.update(input.taskId, {
+      history: [
+        ...task.history,
+        { messageId: randomUUID(), contextId: task.channelId, role: 'ROLE_AGENT' as const, parts: [{ text }] },
+      ].slice(-200),
+    })
+    return rowToTask(updated!)
+  }
+
+  /**
    * 审批落定后的根预算宽限（P0-1 剩余）：批准动作还没执行完时 deadline 已到，
    * 给一个短窗避免“刚批完就超时”。只延长已有 deadline，不复活终态根；
    * 仍受根预算硬上限（createdAt + ROOT_BUDGET_MAX_MS）约束。

@@ -97,6 +97,19 @@ export function localBypassEnv(extra = {}) {
 }
 
 /**
+ * 生产构建(nuxt build)子进程的环境。冷缓存的 Nitro 服务端打包峰值堆会超过 Node 的默认
+ * 堆上限(64 GB 内存的机器上约 4.1 GB):2026-12-08 干净检出实测内存溢出、exit 134。
+ * 这里只抬高上限,不预占内存;环境里已显式给出 max-old-space-size 时原样尊重。
+ */
+export function buildChildEnv(extra = {}) {
+  const env = localBypassEnv(extra)
+  if (!/--max-old-space-size/.test(String(env.NODE_OPTIONS ?? ''))) {
+    env.NODE_OPTIONS = [env.NODE_OPTIONS, '--max-old-space-size=8192'].filter(Boolean).join(' ')
+  }
+  return env
+}
+
+/**
  * 创建指令运行上下文。
  * @returns {{
  *   cwd, root, mode: 'repo'|'home', home, packageRoot, homeDir, isProject, json, debug,

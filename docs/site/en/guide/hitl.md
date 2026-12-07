@@ -49,5 +49,4 @@ When this global gate is enabled, the approval card lists each parameter's "node
 ## Relation to the control loop
 
 HITL gates only the "dispatch" step. After a successful write the dispatch enters the
-control loop (optimization record → sample observation → `dcw_judge` verdict →
-`dcw_rollback`), where judging and rollback can also require human confirmation.
+control loop (optimization record → sample observation → `dcw_judge` verdict → rollback execution). Judging and execution are separate: `keep` closes the record and marks the active recipe batch as lastGood; `rollback` is only recorded and does not change the PLC by itself. The node-level `dcw_rollback` is no longer available to Agents (permission model v2): a user executes the rollback from the DAQ center or the DCW node detail page, whole-recipe restore goes through `recipe_rollback`, and when samples leave the recipe monitoring window during the observation window the system judges a rollback (executed automatically in auto mode, proposed for confirmation in manual mode).

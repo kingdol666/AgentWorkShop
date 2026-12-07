@@ -1,6 +1,6 @@
 # Line integration: from blueprint to governed work
 
-> This page describes the line-integration path and historical isolated-simulator results, not physical HIL or production approval. Current unmerged source remains under review; historical results do not verify it. See the onboarding restrictions below.
+> This page describes the line-integration path and isolated-simulator acceptance results, not physical HIL or production approval. The onboarding scripts send no platform request until the simulator ownership proof holds. For the protocols, `driverConfig` fields and request bodies step by step, see [Connection protocol and channel binding](./connection-protocol.md).
 
 ## Scope
 
@@ -93,9 +93,9 @@ If points must align one-to-one with a real device, set the template and `driver
 
 ## Simulation and cutover
 
-**Current unmerged source restriction (under review)**: `onboard.mjs` and `provision-line.mjs` unconditionally refuse provisioning; `verify-line.mjs` rejects V2/V3 for nonempty DCW targets pending trusted attestation that the driver implementation and endpoint belong to this isolated simulator. A `simulated=true` label, driver name or loopback address is not ownership proof. Verification's `GET /api/workshop/dcw` can start global automatic hold writes, so even `dcw: []` has no established guarantee of freedom from side effects. **Do not run any onboarding verification** until isolation and absence of unintended side effects are established; do not bypass the guards. Historical V1–V6 results are not a claim that they can currently be repeated.
+**Ownership proof (attestation)**: `onboard.mjs`, `provision-line.mjs`, `forge-channel.mjs`, `test-connection.mjs`, `verify-line.mjs` and `verify-mirror.mjs` re-verify simulator ownership before sending any platform request. The chain: `sim-attest.mjs` injects a one-time nonce into the isolated simulator it spawns → the simulator presents the same nonce on `/api/attestation` → the spawner writes the nonce, pid, ports and endpoint plan into a bundle → later scripts run with `AW_ONBOARD_ATTESTATION=<bundle>` and re-check it on the spot. The re-check requires the simulator to still present that nonce, the process to be alive, the address to be loopback, and every driver endpoint in the configuration (host/port, `url`, `endpoint`) to fall inside the proven port set. A `simulated=true` label, a driver name or a loopback address is not ownership proof; without a bundle the script refuses and sends no API request at all (a platform `GET /api/workshop/dcw` starts the global hold-write scan and heartbeat writes). If the port is taken the spawn is refused: no reuse of an existing listener, no process killed, and the shared port 4010 is never used; pick a dedicated port in 4011–4056 (device ports are derived from the port offset, and the built-in MQTT broker must stay within 65535).
 
-An isolated simulation acceptance previously required `AW_MODE=home`, a fresh `AW_HOME`, independent platform and simulator ports, an independent simulator shadow, and a `simulated=true` test line. These conditions alone do not remove the above restrictions. V2/V3 include an out-of-range attempt and a valid write; `onboard.mjs --smoke` may auto-decide test HITL.
+An isolated simulation acceptance requires `AW_MODE=home`, a fresh `AW_HOME`, independent platform and simulator ports, an independent simulator shadow, and a `simulated=true` test line. V2/V3 include an out-of-range attempt and a valid write; `onboard.mjs --smoke` may auto-decide test HITL.
 
 A real cutover is not “patch the endpoint and keep writing”:
 

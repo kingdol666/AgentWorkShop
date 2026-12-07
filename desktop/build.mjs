@@ -19,6 +19,10 @@ folder, not the checkout, a tarball, or a local npm install with hoisted modules
   --node-license <path>  Node.js distribution LICENSE (default: sibling of the exe)
   --out <path>           New output directory outside the checkout (default: OS temp)
   --stage-only           Copy and validate resources without producing an installer
+  --test-variant <id>   Isolated installer identity for upgrade/uninstall testing:
+                         own appId, product name, executable name, install folder
+                         and registry keys, so a test install never touches a real
+                         one (id: [a-z0-9-]{1,12})
   --help                 Show this help
 `
 
@@ -175,13 +179,21 @@ async function createOutput(requested, checkout, backend) {
 async function run() {
   const { values: args } = parseArgs({ options: {
     'backend': { type: 'string' }, 'node-bin': { type: 'string' }, 'node-license': { type: 'string' },
-    'out': { type: 'string' }, 'stage-only': { type: 'boolean' }, 'help': { type: 'boolean', short: 'h' },
+    'out': { type: 'string' }, 'stage-only': { type: 'boolean' }, 'test-variant': { type: 'string' }, 'help': { type: 'boolean', short: 'h' },
   } })
   if (args.help) {
     console.log(help)
     return
   }
   if (!args.backend) throw new Error(`--backend is required\n\n${help}`)
+  // 测试变体只改安装器身份(appId/产品名/可执行文件名/安装目录/注册表键),后端载荷与正式包逐字节相同:
+  // 覆盖升级/卸载演练因此可以在"应用运行中"真实复现,而不会触碰机器上的正式安装与用户数据。
+  // 可执行文件名必须独立:electron-builder 的安装器/卸载器按镜像名结束应用进程(taskkill /IM
+  // <exe>),与正式包同名会在测试安装时连带杀掉正在运行的正式应用。
+  const variant = args['test-variant'] ?? ''
+  if (variant && !/^[a-z0-9-]{1,12}$/.test(variant)) throw new Error('--test-variant must match [a-z0-9-]{1,12}')
+  const appId = variant ? `com.agentworkshop.desktop.test-${variant}` : 'com.agentworkshop.desktop'
+  const productName = variant ? `AgentWorkShop Test ${variant}` : 'AgentWorkShop'
   if (process.platform !== 'win32' || process.arch !== 'x64' || process.versions.node.split('.')[0] !== '24') {
     throw new Error('Build on Windows x64 using standalone Node.js 24 x64')
   }
@@ -229,19 +241,19 @@ async function run() {
       publish: 'never',
       config: {
         extends: null,
-        appId: 'com.agentworkshop.desktop',
-        productName: 'AgentWorkShop',
+        appId,
+        productName,
         electronVersion: devDependencies.electron,
         // One-click NSIS uses the package name for the per-user install folder.
-        extraMetadata: { name: 'agentworkshop', version },
+        extraMetadata: { name: variant ? `agentworkshop-test-${variant}` : 'agentworkshop', version },
         directories: { output: out },
         files: [...shellModules, 'chrome/**/*', 'build/*.png'],
         asar: true,
         npmRebuild: false,
         publish: null,
-        win: { executableName: 'AgentWorkShop', icon: 'build/icon.ico', signExecutable: false },
+        win: { executableName: variant ? `AgentWorkShop-Test-${variant}` : 'AgentWorkShop', icon: 'build/icon.ico', signExecutable: false },
         nsis: {
-          artifactName: 'AgentWorkShop-Setup-${version}-win-${arch}.${ext}',
+          artifactName: `AgentWorkShop-Setup-\${version}-win-\${arch}${variant ? `-test-${variant}` : ''}.\${ext}`,
           installerIcon: 'build/icon.ico',
           uninstallerIcon: 'build/icon.ico',
           oneClick: true,

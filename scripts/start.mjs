@@ -14,7 +14,7 @@ import { request } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveRunMode } from '../shared/config/home.mjs'
+import { canonicalHomeEnv, resolveRunMode } from '../shared/config/home.mjs'
 import { clearStopIntent, isIntentionalStop } from '../shared/config/stop-intent.mjs'
 import { setConfiguredTimeZone, installLocalIso, DEFAULT_TIME_ZONE } from '../shared/local-time.mjs'
 import { HEALTH_BUSY_GRACE_MS, HEALTH_DEGRADED_GRACE_MS, HEALTH_FAIL_STREAK_LIMIT, HEALTH_PROBE_TIMEOUT_MS, shouldRestartAfterHealthFailures } from './health-policy.mjs'
@@ -55,6 +55,10 @@ let argPort
   const idx = process.argv.indexOf('--port')
   argPort = eq ? eq.split('=')[1] : (idx >= 0 ? process.argv[idx + 1] : undefined)
 }
+
+// 配置根路径规范化:Windows 8.3 短路径(如 %TEMP%\aw-home)展开为长路径再向下传递 ——
+// 含短名分量的配置根被 fs.watch 监听时 libuv 会在首个事件上 abort 服务进程(见 shared/config/home.mjs)
+canonicalHomeEnv()
 
 const rm = resolveRunMode({ cwd: process.cwd(), packageRoot, env: process.env })
 // 包根锚点(随进程环境传给应用):prompts 播种源 = <包根>/.AgentWorkShop/prompts

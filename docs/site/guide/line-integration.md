@@ -1,6 +1,6 @@
 # 产线集成：从蓝图到受治理作业
 
-> 本页描述产线集成路径及历史隔离模拟结果，不等同于物理 HIL 或生产线投用批准。当前未合并源码仍在审查，历史结果不能证明其已通过验证；接入供给与验证的当前限制见下文。
+> 本页描述产线集成路径及隔离模拟验收结果，不等同于物理 HIL 或生产线投用批准。接入脚本只在模拟器归属证明成立后才发出任何平台请求。协议、`driverConfig` 与请求体的逐条说明见[连接协议与频道绑定](./connection-protocol.md)。
 
 ## 适用边界
 
@@ -93,9 +93,9 @@ Content-Type: application/json
 
 ## 模拟验收与真实割接
 
-**当前未合并源码的阻断状态（待审查）**：`onboard.mjs` 和 `provision-line.mjs` 无条件拒绝供给；`verify-line.mjs` 对非空 DCW 目标拒绝 V2/V3，直到能够可信证明驱动实现和端点属于本次隔离模拟器。`simulated=true`、驱动名或回环地址均不是归属证明。验证中的 `GET /api/workshop/dcw` 可能启动全局保写，即使 `dcw: []` 也未建立无副作用保障；在隔离及无意外副作用得到证明前，**不要运行任何接入验证**，不要绕过守卫。历史 V1–V6 结果不是当前可复跑承诺。
+**归属证明（attestation）**：`onboard.mjs`、`provision-line.mjs`、`forge-channel.mjs`、`test-connection.mjs`、`verify-line.mjs`、`verify-mirror.mjs` 在发出任何平台请求之前先复核模拟器归属。链条是：`sim-attest.mjs` 拉起隔离模拟器时注入一次性 nonce → 模拟器 `/api/attestation` 出示同一 nonce → 拉起方把 nonce、pid、端口与端点计划写成 bundle → 后续脚本以 `AW_ONBOARD_ATTESTATION=<bundle>` 运行并当场复核。复核要求模拟器仍出示该 nonce、进程存活、地址为环回，且配置里每一个驱动端点（host/port、url、endpoint）落在证明的端口集内。`simulated=true` 标签、驱动名或回环地址本身都不是归属证明；没有 bundle 时脚本直接拒绝，一个 API 请求都不发（平台的 `GET /api/workshop/dcw` 会触发全局保写扫描与心跳写）。端口被占时拒绝拉起：不复用既有监听、不杀进程，也不使用共享的 4010；独立端口取 4011–4056（设备端口按端口偏移换算，内置 MQTT broker 必须留在 65535 以内）。
 
-隔离模拟验收原要求 `AW_MODE=home`、全新 `AW_HOME`、独立平台端口、独立 simulator shadow、`simulated=true` 测试线；这些条件本身不足以解除上述阻断。V2/V3 包含越界尝试和合法写入，`onboard.mjs --smoke` 可能自动裁决测试 HITL。
+隔离模拟验收的环境要求：`AW_MODE=home`、全新 `AW_HOME`、独立平台端口、独立 simulator shadow、`simulated=true` 测试线。V2/V3 包含越界尝试和合法写入，`onboard.mjs --smoke` 可能自动裁决测试 HITL。
 
 真实割接不是直接 PATCH 后继续写：
 

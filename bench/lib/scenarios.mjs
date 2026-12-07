@@ -436,7 +436,12 @@ async function settlePv(api, scen, pvId, eps) {
 
 /** 任务板:每场景一个 mission Channel(mock lead+worker 剧本派发)+ 工具执行器绑定 */
 export async function setupMissionChannel(api, scen, { sfx, toolHarness, line }) {
-  const ch = await api.call('POST', '/api/workshop/channels', { name: `scen-${scen.id}-mission-${sfx}`, leadAgent: { name: `scen-${scen.id}-lead-${sfx}`, harness: 'mock', config: { delayMs: 40 } } })
+  // harness fix (2026-12-08): mission 的工具执行器要走工业工具面(recipe_trial/dcw_control),
+  // 而 server .../host-tool-bridge/dispatch.ts:244-246 只对 production_line_integrated 频道开放
+  // 工业工具;channels.post.ts:71 仅从 body.channelMode/body.lineId 推导频道模式。
+  // 不显式传 → 频道落成 generic,每笔受治理写都被拒:「通用频道不开放产线工业工具。」
+  // (cii-e2-c1-r4 实测:三场景全部 zero-writes;pipeline.mjs 同类夹具已带 channelMode,此处补齐。)
+  const ch = await api.call('POST', '/api/workshop/channels', { name: `scen-${scen.id}-mission-${sfx}`, leadAgent: { name: `scen-${scen.id}-lead-${sfx}`, harness: 'mock', config: { delayMs: 40 } }, channelMode: 'production_line_integrated' })
   const chId = ch.data?.channelId ?? ch.data?.channel?.id ?? ch.data?.id
   const mw = await api.call('POST', '/api/workshop/agents', { name: `scen-${scen.id}-worker-${sfx}`, harness: 'mock', config: { delayMs: 60 } })
   await api.call('POST', `/api/workshop/channels/${chId}/agents`, { agentId: mw.data?.id, role: 'worker' })

@@ -46,5 +46,4 @@ curl -X POST $API/api/workshop/agent-tools/approvals/$ID/decide \
 ## 与调控闭环的关系
 
 HITL 审批只作用于「下发」这一步。下发成功后仍进入调控闭环
-(优化记录 → 数采观察 → `dcw_judge` 判定 → `dcw_rollback` 回退),
-判定与回退同样可配置为需要人工确认。
+(优化记录 → 数采观察 → `dcw_judge` 判定 → 回退执行)。判定与执行分离:`keep` 关闭记录,并把当前活动配方批次标记为 lastGood;`rollback` 只入册,不自动改 PLC。节点级回退(`dcw_rollback`)自权限模型 v2 起不再对 Agent 开放 —— 回退由用户在数采中心或数控节点详情页执行,配方整批恢复走 `recipe_rollback`;观察窗内数采越出配方监控窗时,系统兜底判定回退(自动模式直接执行,手动确认模式只提议)。

@@ -14,6 +14,11 @@ export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLo
     return record.status === 'open' && Date.now() - Date.parse(record.setAt) > OPEN_RECORD_STALE_MS()
   }
 
+  /** 节点当前 open 的优化记录(同节点至多一条;dcw_judge 的探索记录号别名解析用) */
+  openRecordOfNode(nodeId: string): OptimizationRecord | undefined {
+    return this.repo.openRecordOf(nodeId)
+  }
+
   judge(recordId: string, verdict: OptimizationVerdict, reason: string, by: 'agent' | 'system' | 'user', actor: string, opts?: { takeover?: boolean, actorName?: string }): OptimizationRecord {
     const record = this.repo.byId(recordId)
     if (!record)

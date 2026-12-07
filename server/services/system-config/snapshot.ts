@@ -8,6 +8,7 @@ import { maskSecretSettings } from './secrets'
 import { errorText } from './helpers'
 import { existsSync, watch } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { canonicalPath } from '@/shared/config/home.mjs'
 
 export abstract class SystemConfigServiceSnapshot extends SystemConfigServiceRecompute {
   protected watchFiles(): void {
@@ -29,13 +30,15 @@ export abstract class SystemConfigServiceSnapshot extends SystemConfigServiceRec
     // 而**生效**的 runtime-settings.json 在配置根(<root>/.AgentWorkShop/ 或 AW_HOME)下 ——
     // 二者都不是非递归 watch(root) 的直子项 → 外部/CLI 写入永不触发热重载(静默失效),
     // CLI 却打印「实时生效」。现补齐:直接监听生效配置文件 + 其所在目录。
+    // 目标一律先展开为长路径:含 8.3 短名分量的目录被监听时,libuv 会在首个事件上 abort 进程
+    // (Node 24;详见 shared/config/home.mjs),这里的配置根监听正是隔离实例短路径 home 的崩溃点。
     const targets = new Set<string>()
     if (this.settingsPath) {
-      targets.add(this.settingsPath)
-      targets.add(dirname(this.settingsPath))
+      targets.add(canonicalPath(this.settingsPath))
+      targets.add(canonicalPath(dirname(this.settingsPath)))
     }
-    if (existsSync(dataDir)) targets.add(dataDir)
-    if (existsSync(this.root)) targets.add(this.root)
+    if (existsSync(dataDir)) targets.add(canonicalPath(dataDir))
+    if (existsSync(this.root)) targets.add(canonicalPath(this.root))
     let bound = 0
     for (const target of targets) {
       try {

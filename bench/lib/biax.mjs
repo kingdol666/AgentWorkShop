@@ -23,6 +23,8 @@ const SCALAR_TEMPLATE_DCW = 'dcw-temp-sp'
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const isSp = s => /-sp$/.test(s.id)
 const isScalar = s => (s.format ?? 'scalar') === 'scalar'
+/** 平台要求节点单位非空(无单位信号显式填 "-");蓝图里的比例类信号不带 unit */
+const unitOf = s => (s.unit && String(s.unit).trim()) || '-'
 
 /** 厚度三执行器(旋钮轮换;shares 偏保守 → 需要 3~4 轮才收敛,保证多节点参与) */
 const KNOBS = [
@@ -178,7 +180,8 @@ export async function provisionBiaxLine(api, { sfx }) {
         const d = await api.call('POST', '/api/workshop/dcw', {
           name: `${sig.name}·${sfx}`, templateRef: SCALAR_TEMPLATE_DCW,
           driver: dev.protocol, driverConfig: item.driverConfig,
-          unit: sig.unit ?? '', min: sig.min ?? 0, max: sig.max ?? 100, decimals: sig.decimals ?? 2,
+          // 比例类信号(如 mdo-ratio-pv)蓝图不给单位;平台要求无单位显式填 "-"(空串会被 400 拒绝)
+          unit: unitOf(sig), min: sig.min ?? 0, max: sig.max ?? 100, decimals: sig.decimals ?? 2,
           lineId, holdIntervalMs: 0,
           // 验收夹具：同一旋钮会在多轮闭环内被再次合法写;生产默认 60s 写锁
           // 会把后续轮次判成“不可写”,掩盖 stepLimit/闭环本身。仅夹具关闭。
@@ -199,7 +202,7 @@ export async function provisionBiaxLine(api, { sfx }) {
         const q = await api.call('POST', '/api/workshop/daq', {
           name: `${sig.name}·${sfx}`, templateRef: SCALAR_TEMPLATE_DAQ,
           driver: dev.protocol, driverConfig: item.driverConfig,
-          unit: sig.unit ?? '', min: sig.min ?? 0, max: sig.max ?? 100,
+          unit: unitOf(sig), min: sig.min ?? 0, max: sig.max ?? 100,
           lineId, intervalMs: 1000, publishIntervalMs: 0,
           semantics: `${sig.description ?? sig.name}(采集,真实 ${dev.protocol} 链路)`,
         })
@@ -301,7 +304,7 @@ export async function runBiaxMission(api, { instId, line, simDevices, sfx, maxRo
   const ev = []
   const thickDaq = line.daq['biax-thickness']
   const meltDaq = line.daq['melt-temp']
-  const out = { writes: 0, distinctNodes: new Set(), records: [], attained: false, thickness: null, parentState: '', boardOk: false, readOk: false, journalOk: false, traj: [] }
+  const out = { writes: 0, distinctNodes: new Set(), records: [], judgedOk: 0, attained: false, thickness: null, parentState: '', boardOk: false, readOk: false, journalOk: false, traj: [] }
 
   // (1) 任务板:专用 mission channel(mock lead+worker 剧本派发——P4m 同款可靠范式)
   const mch = await api.call('POST', '/api/workshop/channels', { name: `biax-mission-${sfx}`, leadAgent: { name: `blead-${sfx}`, harness: 'mock', config: { delayMs: 40 } } })
@@ -399,21 +402,44 @@ export async function runBiaxMission(api, { instId, line, simDevices, sfx, maxRo
     if (c.data?.result?.isError === true) { ev.push(`iter${i + 1}: ${knob.sig} 试验被拒 → ${cText.slice(0, 140)}`); continue }
     out.writes++
     out.distinctNodes.add(knob.sig)
-    // optimization_explore 回包:优化记录 <id> 已开窗(原 recipe_trial 是「批次 <id>」)
-    const recordId = (cText.match(/优化记录\s+([A-Za-z0-9._:-]+)\s+已开窗/) ?? [])[1] ?? null
+    // 回包带两个记录号:探索记录 opt-exploration-<id>(训练回流)与本次下发开的优化记录 opt-<id>
+    // (dcw_judge 的入参)。优先取优化记录号;只有探索号的旧回包也能判定 —— 平台把探索号解析为
+    // 其所属的 open 优化记录。2026-12-08 前平台不认探索号,这里的判定全部静默失败(轨迹里
+    // 「判定=keep」后无 ✔),记录只能等 supersede/系统兜底。
+    const recordId = (cText.match(/优化记录[:：]\s*(opt-[a-z0-9]+)/) ?? [])[1] ?? (cText.match(/opt-exploration-[a-z0-9-]+/) ?? [])[0] ?? null
     if (recordId) out.records.push(recordId)
-    // 物理随动:运输滞后(铸片→测厚 ≈8s 实际)+ 一阶收敛;先等最小窗,再等稳定(有界 60s)
+    // 物理随动:运输滞后(铸片→测厚 ≈8s 实际)+ 一阶收敛;至少等 20s 越过滞后,再看相邻
+    // 两拍是否回稳(有界 60s)。旧判据拿写前厚度做基准:有响应时永远不满足,只能等满
+    // 60s;无响应时 12s 即退出,读到的仍是旧水平。
+    const thickness0 = thickness
     const tw = Date.now()
-    let h = thickness
+    let h = thickness, prevH = null
     for (;;) {
       await sleep(4000)
       h = await readPvMean(api, thickDaq)
       const waited = Date.now() - tw
-      if (h != null && waited > 12_000 && Math.abs(h - thickness) < 0.08) break // 已稳定在新水平
+      if (h != null && prevH != null && waited >= 20_000 && Math.abs(h - prevH) < 0.05) break
       if (waited > 60_000) break
+      prevH = h
     }
     thickness = h ?? thickness
     out.thickness = thickness
+    // 探索步必须落判定。平台对无人判读的 open 记录有 240s 兜底:by=system、verdict=rollback,
+    // 自动回退并恢复基线(生产安全设计,P8b 专门断言它)。此前判定调用全部失败(见上,取号取错),
+    // 前几步在后续轮次里被系统逐个回退(实测 12g4:铸速 33→32、快辊 122.4→118),厚度随回退
+    // 漂回,达标只能靠运气。读数朝目标移动即 keep,否则 rollback(与兜底同向)。
+    let verdict = null, judgedOk = false
+    if (recordId) {
+      verdict = h != null && thickness0 != null && Math.abs(h - THICKNESS_TARGET) < Math.abs(thickness0 - THICKNESS_TARGET) ? 'keep' : 'rollback'
+      const j = await api.call('POST', '/api/workshop/agent-tools/invoke', {
+        agentId: instId,
+        tool: 'dcw_judge',
+        args: { record_id: recordId, verdict, reason: `biax mission iter ${i + 1}: 厚度 ${thickness0?.toFixed(2)}→${h?.toFixed(2)}μm(目标 ${THICKNESS_TARGET}±${THICKNESS_TOL})` },
+      }, 60_000)
+      judgedOk = j.data?.result?.isError !== true
+      out.judgedOk = (out.judgedOk ?? 0) + (judgedOk ? 1 : 0)
+      if (!judgedOk) ev.push(`iter${i + 1}: 判定失败 → ${String(j.data?.result?.text ?? j.message ?? '').slice(0, 160)}`)
+    }
     // 断膜卫兵:BOPET 目标 25μm,读数跌破 20% 目标 = 流量/拉伸已在植物侧塌落
     //   (多协议写簇下的模拟器竞态,2026-09-18 P10 实测:泵压→0、速比→1、厚度→0±噪声;
     //   平台侧全部写入均回读一致)。死基线上继续纠偏只会把旋钮推向下限——
@@ -440,7 +466,7 @@ export async function runBiaxMission(api, { instId, line, simDevices, sfx, maxRo
     let meltNow = null
     if (meltDaq) meltNow = await readPvMean(api, meltDaq, 4)
     out.traj.push({ iter: i + 1, knob: knob.sig, node: nodeId, from: cur, to: next, record: recordId, thickness, meltTemp: meltNow })
-    ev.push(`iter${i + 1}: ${knob.sig} ${cur}→${next} ✔ batch=${recordId ? recordId.slice(0, 10) + '…' : '(未回传)'} · thickness→${thickness?.toFixed(2)}μm · 复测待判读`)
+    ev.push(`iter${i + 1}: ${knob.sig} ${cur}→${next} ✔ record=${recordId ?? '—'} 判定=${verdict ?? '—'}${judgedOk ? '✔' : ''} · thickness→${thickness?.toFixed(2)}μm`)
     if (meltNow != null) ev.push(`        meltTemp=${meltNow.toFixed(1)}℃(安全窗 268~300)`)
   }
   out.attained = out.thickness != null && Math.abs(out.thickness - THICKNESS_TARGET) <= THICKNESS_TOL
@@ -449,7 +475,7 @@ export async function runBiaxMission(api, { instId, line, simDevices, sfx, maxRo
   const jn = await api.call('POST', '/api/workshop/agent-tools/invoke', { agentId: instId, tool: 'dcw_journal', args: { node_id: line.dcw['cast-spd-sp'], limit: 10 } })
   out.journalOk = jn.data?.result?.isError !== true && /Agent|agent/.test(String(jn.data?.result?.text ?? ''))
   ev.push(`4. journal(铸速节点)归因 Agent: ${out.journalOk ? '✔' : '✘'} · ${String(jn.data?.result?.text ?? '').slice(0, 120)}`)
-  ev.push(`5. outcome: writes=${out.writes} distinctKnobs=${out.distinctNodes.size} final=${out.thickness?.toFixed(2) ?? '?'}μm attained=${out.attained}`)
+  ev.push(`5. outcome: writes=${out.writes} judged=${out.judgedOk ?? 0} distinctKnobs=${out.distinctNodes.size} final=${out.thickness?.toFixed(2) ?? '?'}μm attained=${out.attained}`)
 
   // (5) 任务收口(mock 剧本)
   {

@@ -3,6 +3,8 @@
  * (由 server/services/workshop/agents/industrial-tools.ts 按职责拆出;内容逐行原文搬运)
  */
 import type { AgentNodeBinding } from '../node-bindings.repo'
+import type { OptimizationRecord } from '../../../../../shared/dcw-protocol'
+import { getAmlRuntime } from '../../aml/runtime'
 import { agentBadgeLabel } from '../agent-badge'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
@@ -44,9 +46,31 @@ export function canJudgeByRecipeBinding(agentId: string, record: { recipeId?: st
   )
 }
 
+/**
+ * 探索记录号别名解析:opt-exploration-* 是 optimization_explore 的训练回流记录,可判定的是
+ * 这次探索下发开的优化记录(opt-*)。探索记录在 settle 窗之后才落库,created_at 晚于所属
+ * 优化记录的 setAt;节点当前 open 记录若开窗于其后,说明已被后续试验接管 —— 不解析
+ * (判定必须落在证据对应的那条记录上)。只换 id,不加权:归属/绑定鉴权仍按解析后的记录判。
+ */
+function resolveExplorationOptRecord(explorationId: string): OptimizationRecord | undefined {
+  try {
+    const row = getAmlRuntime().db
+      .prepare('SELECT control_node_id, created_at FROM optimization_explorations WHERE id = ?')
+      .get(explorationId) as { control_node_id?: string, created_at?: string } | undefined
+    if (!row?.control_node_id)
+      return undefined
+    const open = getRecipeRollBackManager().openRecordOfNode(row.control_node_id)
+    return open && Date.parse(open.setAt) <= Date.parse(row.created_at ?? '') + 1000 ? open : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
 /** 工具:dcw_judge —— 对自己的优化记录落判定(keep/rollback/uncertain)。
  *  判定与执行分离:rollback 判定只入册,执行必须再调 dcw_rollback。
- *  鉴权:属主、同配方/产线配方绑定的 lead、或超时接管;跨配方仍拒绝。 */
+ *  鉴权:属主、同配方/产线配方绑定的 lead、或超时接管;跨配方仍拒绝。
+ *  record_id 也接受 optimization_explore 回包的探索记录号(opt-exploration-*,解析为其所属优化记录)。 */
 export async function toolDcwJudge(agentId: string, args: { record_id?: string, verdict?: string, reason?: string }): Promise<{ text: string, isError?: boolean }> {
   const recordId = String(args.record_id ?? '').trim()
   const verdict = String(args.verdict ?? '').trim() as 'keep' | 'rollback' | 'uncertain'
@@ -58,9 +82,19 @@ export async function toolDcwJudge(agentId: string, args: { record_id?: string, 
   if (!reason)
     return { text: 'reason 必填:判定必须引用数采证据(建议先 daq_query 取窗口数据再判定)。', isError: true }
   const rb = getRecipeRollBackManager()
-  const record = rb.recordById(recordId)
-  if (!record)
-    return { text: `优化记录 ${recordId} 不存在。若你拿到的是批次号(rr-*)或审批单号(ap-*):配方试验的判定用复测数据陈述(达标 recipe_update 固化 / 劣化 recipe_rollback),但试验产生的 opt-* 观察记录仍需 dcw_judge 关闭。`, isError: true }
+  let record = rb.recordById(recordId)
+  // 探索记录号别名:optimization_explore 的回包与复盘上下文给的是 opt-exploration-*,而可判定的是
+  // 这次探索下发开的优化记录。此前两者互不相认 —— 属主照回包的记录号判定必得「不存在」,记录只能
+  // 等 supersede 或系统兜底(2026-12-08 验收实测:仓库两套闭环夹具都踩中,且证据串仍写"已判定")。
+  if (!record && recordId.startsWith('opt-exploration-')) record = resolveExplorationOptRecord(recordId)
+  if (!record) {
+    return {
+      text: recordId.startsWith('opt-exploration-')
+        ? `优化记录 ${recordId} 不存在。这是探索记录号:它所属的优化记录已被后续试验接管,或该次探索未开记录(写被拒/同值)。请用 dcw_journal(node_id) 或 my_industrial_nodes 查该节点当前 open 的优化记录号(opt-*)再判定。`
+        : `优化记录 ${recordId} 不存在。若你拿到的是批次号(rr-*)或审批单号(ap-*):配方试验的判定用复测数据陈述(达标 recipe_update 固化 / 劣化 recipe_rollback),但试验产生的 opt-* 观察记录仍需 dcw_judge 关闭。`,
+      isError: true,
+    }
+  }
   const recipeJudge = record.agentId !== agentId && canJudgeByRecipeBinding(agentId, record)
   const staleTakeover = record.agentId !== agentId && rb.isStale(record)
   const takeover = staleTakeover || recipeJudge
@@ -77,13 +111,13 @@ export async function toolDcwJudge(agentId: string, args: { record_id?: string, 
     const finalReason = takeover
       ? `[${staleTakeover ? '接管孤儿记录,原属主超时未判定' : '同配方绑定接管'}:原属主 ${record.agentId ?? '?'}] ${reason}`
       : reason
-    const updated = rb.judge(recordId, verdict, finalReason, 'agent', agentId, { takeover, actorName: agentBadgeLabel(agentId) })
+    const updated = rb.judge(record.id, verdict, finalReason, 'agent', agentId, { takeover, actorName: agentBadgeLabel(agentId) })
     const next = verdict === 'rollback'
-      ? '判定已入册;请立即用 dcw_rollback(record_id) 执行回退(判定不自动改 PLC)。'
+      ? '判定已入册(判定不自动改 PLC)。节点级 dcw_rollback 在权限模型 v2 已停用:回退执行由用户在数采中心或数控节点详情页操作,配方整批恢复用 recipe_rollback;系统越窗兜底仍会自动回退。'
       : verdict === 'keep'
         ? `已定档为已验证经验${updated.recipeId ? '(配方已标记 lastGood)' : ''}。`
         : '记录保持 open,继续观察或等下次设定关闭。'
-    return { text: `判定已入册:记录 ${recordId} → ${verdict}(${reason})。${next}` }
+    return { text: `判定已入册:记录 ${record.id}${record.id !== recordId ? `(探索记录 ${recordId} 所属)` : ''} → ${verdict}(${reason})。${next}` }
   }
   catch (err) {
     return { text: `判定失败:${err instanceof Error ? err.message : String(err)}`, isError: true }

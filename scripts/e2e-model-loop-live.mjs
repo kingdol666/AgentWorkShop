@@ -374,8 +374,28 @@ let spec
   if (workspaceIdOuter && channelIdOuter) await api('POST', `/api/workshop/workspaces/${encodeURIComponent(workspaceIdOuter)}/channels/${encodeURIComponent(channelIdOuter)}`, undefined, token)
   check('M0.1', 'hybrid_twin 频道实例化(全功能档位)+workspace', Boolean(workspaceIdOuter && channelIdOuter && leadAgentIdOuter), `inst=${inst.status} ch=${channelIdOuter} lead=${leadAgentIdOuter}`)
 
-  // 工具面断言(进程内同判:scopeHostToolsForRole 与线上装配同一函数)
+  // 工具面断言(进程内同判:scopeHostToolsForRole 与线上装配同一函数)。
+  // 夹具陈旧修正(2026-12-08):85ffbfb6(2026-11-15「generic/production 频道隔离」)起,
+  // scopeHostToolsForRole 经 globalThis.__workshopManager.channelModeOf 解析频道模式
+  // (server/services/workshop/channel-mode.ts:8;装配点 server/plugins/workshop.ts:216)。
+  // 该 manager 只存在于平台进程,tsx 直驱进程内没有 → 恒判 generic → 四族产线工具被
+  // 「通用频道不开放产线工业工具」摘除(catalog.ts isProductionTool),与线上真实面不符:
+  // 本频道由模板带 bindLineId 实例化,DB channel_mode='production_line_integrated',
+  // 且同轮 M2-M5 经 HTTP 真实下发面证明平台注入了全部四族工具。
+  // 这里按 admin-channel.ts channelModeOf 的同一 SQL 语义在进程内补挂只读 stub 复现线上
+  // 装配口径后再断言;断言本体(need 清单/missing===0)未放宽。
   try {
+    if (!globalThis.__workshopManager) {
+      globalThis.__workshopManager = {
+        channelModeOf: (id) => {
+          try {
+            const row = seedDb.prepare('SELECT channel_mode FROM channels WHERE id=?').get(id)
+            return row?.channel_mode === 'production_line_integrated' ? 'production_line_integrated' : 'generic'
+          }
+          catch { return 'generic' }
+        },
+      }
+    }
     const { scopeHostToolsForRole } = await import('../server/services/workshop/agents/host-tool-bridge/catalog')
     const scope = scopeHostToolsForRole('lead', channelIdOuter)
     const names = new Set(scope.tools.map(t => t.name))

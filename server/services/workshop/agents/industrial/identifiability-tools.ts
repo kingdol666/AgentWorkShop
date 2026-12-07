@@ -61,6 +61,11 @@ export interface ExplorationGateResult {
   hint: string
 }
 
+/** 门禁文案用时长:不足一分钟按秒计(建议窗常只有几十秒,按分钟取整会读成"≈0 min 尚未过期,已过 1 min") */
+function gateDuration(ms: number): string {
+  return ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.round(ms / 60000)} min`
+}
+
 /**
  * optimization_explore 前置门(零取数,只查台账):同节点上一次干预未收口(判读窗未满)
  * 或欠功效/混杂建议窗未过期 → 拒绝新激励。周期探测提示在写后从写前序列派生,不在此读数。
@@ -77,10 +82,10 @@ export async function explorationIdentifiabilityPreflight(controlNodeId: string)
   }
   const blockedVerdict = recentBlockedVerdictEvent(controlNodeId)
   if (blockedVerdict) {
-    const elapsedMin = Math.max(0, Math.ceil((Date.now() - Date.parse(blockedVerdict.row.ts)) / 60000))
+    const elapsedMs = Math.max(0, Date.now() - Date.parse(blockedVerdict.row.ts))
     return {
       blocked: true,
-      text: `可辨识性门禁:上一次对 ${controlNodeId} 的干预判定为「${verdictLabel(blockedVerdict.row.verdict)}」,其建议试验窗(≈${Math.round(blockedVerdict.suggestedWindowMs / 60000)} min)尚未过期(已过 ${elapsedMin} min)。继续同幅激励大概率重复欠功效探索 —— 建议改为:① settle_seconds ≥ 3×主导周期;② ≥3 个水平正交阶梯往返(随机化顺序);③ 或换目标量/执行器。如确需立即继续,设 AW_IDENT_GATE=0 停用门禁并自行承担判读风险。`,
+      text: `可辨识性门禁:上一次对 ${controlNodeId} 的干预判定为「${verdictLabel(blockedVerdict.row.verdict)}」,其建议试验窗(≈${gateDuration(blockedVerdict.suggestedWindowMs)})尚未过期(已过 ${gateDuration(elapsedMs)})。继续同幅激励大概率重复欠功效探索 —— 建议改为:① settle_seconds ≥ 3×主导周期;② ≥3 个水平正交阶梯往返(随机化顺序);③ 或换目标量/执行器。如确需立即继续,设 AW_IDENT_GATE=0 停用门禁并自行承担判读风险。`,
       hint: '',
     }
   }

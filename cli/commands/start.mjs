@@ -11,7 +11,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { color } from '../core/logger.mjs'
-import { localBypassEnv, preloadDotEnv } from '../core/context.mjs'
+import { buildChildEnv, localBypassEnv, preloadDotEnv } from '../core/context.mjs'
 import { runChild } from '../core/child-lifecycle.mjs'
 import { runBootstrap } from '../../scripts/home-bootstrap.mjs'
 import { daqPreflight, printInfraGuidance } from '../infra.mjs'
@@ -57,7 +57,7 @@ export async function run(argv, ctx) {
           const buildCode = await runChild(process.execPath, [nuxtBin, 'build'], {
             cwd: appRoot,
             stdio: 'inherit',
-            env: localBypassEnv(envExtra),
+            env: buildChildEnv(envExtra),
           })
           if (buildCode !== 0 || !existsSync(outputEntry)) throw new Error(`构建失败(exit=${buildCode})`)
         }

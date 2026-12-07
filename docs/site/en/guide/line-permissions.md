@@ -9,8 +9,15 @@ DCW write control). Every user is in one of three states per line:
 | **Read-only** | read | ✕ | line visible, live values readable; no write control, no parameter dispatch, no device binding |
 | **Operate** | read | read + write | full capability: setpoint dispatch, parameter dispatch, device binding |
 
-`admin` / `editor` are operator-management roles and are not constrained by grants (full
-access to everything).
+Only `admin` is unconstrained by grants (full access to everything). `editor` is bound by
+line grants exactly like a regular user: ungranted lines are invisible to it and write
+control needs 'Operate'.
+
+Creating lines, DAQ nodes or DCW nodes is `admin`-only (other roles get 403
+`FORBIDDEN_ROLE`), and so is changing how a node is connected or bounded: `driver` and
+`driverConfig` on DAQ nodes; `driver`, `driverConfig`, `transform`, `min`, `max`,
+`decimals`, `stepLimit`, `writeLockSeconds` and `lineId` on DCW nodes. A regular user
+granted 'Operate' can dispatch and operate, but cannot change the connection topology.
 
 ## Management entry
 
@@ -51,7 +58,7 @@ admin-only):
   `team_grant_nodes` require `confirm: true` or are rejected without changes. Delegation
   defaults to `manual`, never inheriting the lead's `auto`; each switch/grant is audited as
   `binding.mode`;
-- **Grant and dispatch are separate (unreleased, unmerged source under review)**: when needed, the lead first explicitly grants nodes
+- **Grant and dispatch are separate**: when needed, the lead first explicitly grants nodes
   already bound to them with `team_grant_nodes`, then calls `dispatch_task` without
   `grant_node_ids`. A non-null `grant_node_ids` or `grantNodeIds` is rejected without
   creating a task. The operations are not atomic: dispatch failure does not undo a prior

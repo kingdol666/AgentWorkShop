@@ -177,16 +177,15 @@ let lineId, productId, dcwNodeId, daqNodeId
   ok('aw_product_create', !product.isError && product.data?.product?.id, product.text.slice(0, 150))
   productId = product.data?.product?.id
 
-  // 回路驱动节点:driverConfig 指向模拟器没有 —— 用 http 回路不行(要真实回读),
-  // 这里用 mock 语义最简单的方式:driver 'modbus-tcp' 指向不存在的设备,
-  // 节点可建、参数映射可查;写入会失败,故回环用 read(被动观测,失败也不影响建链验收)。
-  // 真实写读回环由 scripts/_dbg-param-map-e2e.ts(自带模拟器)覆盖,本脚本验收 API 集成面。
+  // 演示节点显式用 mock 驱动:平台规定绑线节点必须显式 driver(缺省 mock 会造成假数据,被 400 拒绝),
+  // 而 line_start 只有在参数真实写通后才给"逐参数下发回执"。指向不存在设备的 modbus 节点会被
+  // fail-closed 规则拒绝(全部参数未下发 → 409 并自动停线,见本节末尾负例),不能当作正向用例 ——
+  // 2026-12-08 实测:旧脚本用 127.0.0.1:15099 的 modbus 节点断言开跑成功,与 L6 治理规则相悖。
   const dcw = await call('aw_dcw_create', {
     templateRef: 'dcw-temp-sp',
     name: 'E2E 温度设定',
     lineId,
-    driver: 'modbus-tcp',
-    driverConfig: { host: '127.0.0.1', port: 15099, unitId: 1, register: 40001, dataType: 'float32', byteOrder: 'big' },
+    driver: 'mock',
     unit: '℃', min: 150, max: 200, decimals: 1,
   })
   ok('aw_dcw_create(DCW 节点)', !dcw.isError && dcw.data?.node?.id, dcw.text.slice(0, 200))
@@ -196,8 +195,7 @@ let lineId, productId, dcwNodeId, daqNodeId
     templateRef: 'daq-temp-tc',
     name: 'E2E 温度观测',
     lineId,
-    driver: 'modbus-tcp',
-    driverConfig: { host: '127.0.0.1', port: 15099, unitId: 1, register: 30001, dataType: 'float32', byteOrder: 'big' },
+    driver: 'mock',
     unit: '℃', min: 0, max: 300,
     semantics: 'E2E 温度观测(验收用)',
   })
@@ -221,6 +219,33 @@ let lineId, productId, dcwNodeId, daqNodeId
   if (lineId && recipeId) {
     const start = await call('aw_line_start', { lineId, recipeId })
     ok('aw_line_start(逐参数下发回执)', !start.isError, start.text.slice(0, 200))
+  }
+
+  // 负例(治理资产):设备不可达时 line_start 必须 fail-closed —— 全部参数未下发 → 拒绝开跑并自动
+  // 停线收窗,绝不"假开跑"。单独建一条线,避免与上面已开跑的线冲突。
+  {
+    const deadLine = await call('aw_line_create', { name: `MCP-E2E坏设备线-${Date.now() % 100000}` })
+    const deadLineId = deadLine.data?.line?.id
+    const deadProduct = deadLineId ? await call('aw_product_create', { lineId: deadLineId, name: 'E2E 坏设备产品' }) : null
+    const deadProductId = deadProduct?.data?.product?.id
+    const deadDcw = deadProductId
+      ? await call('aw_dcw_create', {
+          templateRef: 'dcw-temp-sp',
+          name: 'E2E 不可达设定',
+          lineId: deadLineId,
+          driver: 'modbus-tcp',
+          driverConfig: { host: '127.0.0.1', port: 15099, unitId: 1, register: 40001, dataType: 'float32', byteOrder: 'big' },
+          unit: '℃', min: 150, max: 200, decimals: 1,
+        })
+      : null
+    const deadNodeId = deadDcw?.data?.node?.id ?? deadDcw?.data?.id
+    const deadRecipe = deadNodeId
+      ? await call('aw_recipe_create', { productId: deadProductId, name: 'E2E 坏设备配方', params: [{ nodeId: deadNodeId, value: 175, min: 160, max: 190 }] })
+      : null
+    const deadRecipeId = deadRecipe?.data?.recipe?.id ?? deadRecipe?.data?.id
+    const deadStart = deadLineId && deadRecipeId ? await call('aw_line_start', { lineId: deadLineId, recipeId: deadRecipeId }) : null
+    ok('aw_line_start 对不可达设备 fail-closed(全部参数未下发 → 拒绝并自动停线)',
+      Boolean(deadStart?.isError) && /未下发成功/.test(deadStart?.text ?? ''), deadStart?.text?.slice(0, 200) ?? '建链失败')
   }
 
   const ctl = await call('aw_daq_controller', { action: 'start' })

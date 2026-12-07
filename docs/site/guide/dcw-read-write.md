@@ -68,7 +68,8 @@ Agent 直调 `dcw_control` 已禁用，调用会被拒绝；`dcw_read` 不是可
 | Modbus TCP / RTU | ✅ | ✅ | 读保持寄存器(数据类型/字节序与写一致),连接池与排队复用 |
 | OPC UA | ✅ | ✅ | 读节点值(会话池复用) |
 | mock | ✅ | ✅ | 模拟 PLC 掉电保持,验收链路用 |
-| MQTT / HTTP | — | ✅ | 单向发布型通道;读请改用同址的数采节点 |
+| MQTT | 可选 | ✅ | 配置 `readTopic` + `readJsonPath` 才有回读(订阅状态主题,命中 5s 内缓存);未配置时无补验通道,批次/配方写如实判 `unverified` |
+| HTTP | 可选 | ✅ | 配置 `readUrl` + `readJsonPath` 才有回读(独立 GET);未配置时无补验通道,批次/配方写如实判 `unverified` |
 
 ### MQTT 下发报文模板(jsonTemplate)
 
@@ -79,7 +80,7 @@ Agent 直调 `dcw_control` 已禁用，调用会被拒绝；`dcw_read` 不是可
   "driver": "mqtt",
   "driverConfig": {
     "host": "127.0.0.1", "port": 1883, "topic": "factory/line1/cmd", "qos": 1,
-    "jsonTemplate": "{"cmd":"set","params":{"temp":{{value}},"hold":8}}",
+    "jsonTemplate": "{\"cmd\":\"set\",\"params\":{\"temp\":{{value}},\"hold\":8}}",
     "readTopic": "factory/line1/state", "readJsonPath": "setpoint"
   }
 }

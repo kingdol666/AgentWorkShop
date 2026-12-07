@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { getPluginHost } from './api.mjs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { canonicalPath } from '@/shared/config/home.mjs'
 
 // ============================================================
 // AgentWorkShop 插件宿主 —— 发现 / 装载 / 启停状态 / 热重载 / 路由表
@@ -82,7 +83,8 @@ export function modePaths(cwd) {
   const packageRoot = g.__awPluginHost?.packageRoot ?? (isRepo ? cwd : null)
   const builtinDir = packageRoot ? join(packageRoot, 'server', 'plugins-builtin') : null
   // home 解析只做一次:此前 userDir 与 homeDir 各写一遍同一表达式,两处漂移会静默分叉
-  const awHome = process.env.AW_HOME && String(process.env.AW_HOME).trim() ? String(process.env.AW_HOME).trim() : defaultHome()
+  // (经 canonicalPath 展开 Windows 8.3 短名:<home> 下的 plugins-state 目录会被 fs.watch 监听)
+  const awHome = process.env.AW_HOME && String(process.env.AW_HOME).trim() ? canonicalPath(String(process.env.AW_HOME).trim()) : defaultHome()
   return {
     builtinDir: builtinDir && existsSync(builtinDir) ? builtinDir : null,
     projectDir: isRepo ? join(cwd, '.AgentWorkShop', 'plugins') : null,

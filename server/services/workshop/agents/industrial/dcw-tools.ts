@@ -117,18 +117,19 @@ export async function toolDcwControl(agentId: string, args: { node_id?: string, 
  * 仍允许**平台内部治理工具**复用:optimization_explore(工艺优化 Channel 的闭环探索,
  * profile 门控)的写入委托它执行 —— Agent 可调用面依然收敛在配方面,此处非 Agent 入口。
  */
-export async function dcwControlGovernedInternal(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId?: string): Promise<{ text: string, isError?: boolean, dispatch: 'not_dispatched' | 'indeterminate' | 'accepted' }> {
+export async function dcwControlGovernedInternal(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId?: string): Promise<{ text: string, isError?: boolean, dispatch: 'not_dispatched' | 'indeterminate' | 'accepted', recordId?: string }> {
   let driverStarted = false
   const result = await dcwControlGovernedLegacy(agentId, args, channelId, () => {
     driverStarted = true
   })
-  return { ...result, dispatch: result.isError ? (driverStarted ? 'indeterminate' : 'not_dispatched') : 'accepted' }
+  // recordId:本次下发开的优化记录号(dcw_judge 的入参);调用方(optimization_explore)需回传给 Agent
+  return { ...result, recordId: result.recordId, dispatch: result.isError ? (driverStarted ? 'indeterminate' : 'not_dispatched') : 'accepted' }
 }
 
 /** v2 前的直写实现(治理链完整:四层限界/HITL/60s 联锁/journal/open 记录)。
  *  非任何 Agent 工具入口 —— 仅由 dcwControlGovernedInternal 承载平台内部治理写
  *  (optimization_explore 闭环探索的写入委托),Agent 可调用面依然收敛在配方面。 */
-async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId?: string, onDriverStart?: () => void): Promise<{ text: string, isError?: boolean }> {
+async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId?: string, onDriverStart?: () => void): Promise<{ text: string, isError?: boolean, recordId?: string }> {
   const twinGuard = guardTwinWrite(agentId, channelId)
   if (!twinGuard.allowed) return { text: `${twinGuard.code}: ${twinGuard.message}`, isError: true }
   // 频道执行模式(2026-10-28 三模式计划 M2/M3):observe 兜底拒写(分发守卫之外的第二道
@@ -294,6 +295,7 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
             : '无确认通道 [未证实⚠]'
       return {
         text: `下发受理:${node.name}(${tpl?.ch ?? node.templateKey})设定 ${value}${node.unit} → PLC 原始值 ${outcome.raw ?? '-'};${ackTxt}。${winTxt}。${outcome.message}\n[调控闭环] ${loopTxt}${manualFeedback ? `\n[人工反馈] ${manualFeedback}` : ''}`,
+        recordId: outcome.recordId,
       }
     }
     // 失败文案带自我纠正线索:区分「确定未写」与「可能已写但未证实」

@@ -11,7 +11,7 @@
 Self-hosted · session-scoped · evidence before conclusions · plant-side control keeps the final veto.</p>
 
 <p align="center">
-  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.12"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2023.4-465c32" alt="Node.js >= 23.4">
   <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
@@ -122,12 +122,12 @@ agent ──binding──▶ node (DAQ read / governed write)
 
 ## Quick start
 
-Current source version: **v0.26.12 (released 2026-12-04)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.12).
+Current source version: **v0.26.13 (unreleased)** — [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13).
 
-**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.12/agentworkshop-0.26.12.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.12/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.12.tgz`, or `Get-FileHash .\agentworkshop-0.26.12.tgz -Algorithm SHA256` in PowerShell).
+**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.13/agentworkshop-0.26.13.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.13/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.13.tgz`, or `Get-FileHash .\agentworkshop-0.26.13.tgz -Algorithm SHA256` in PowerShell).
 
 ```bash
-npm install -g ./agentworkshop-0.26.12.tgz
+npm install -g ./agentworkshop-0.26.13.tgz
 aw start
 ```
 
@@ -135,9 +135,9 @@ Open **[http://localhost:3001](http://localhost:3001)**. The package contains a 
 
 **First run.** Create a generic Channel, choose the scripted `mock` engine for its Leader, and send a message: a plain message goes to the session Leader and gets a reply, while Task mode or `/task` creates tracked work. No model credentials or equipment are needed for this trial. For real models and engines, see [engine setup](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html).
 
-**Windows desktop.** Install `AgentWorkShop-Setup-0.26.12-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
+**Windows desktop.** Install `AgentWorkShop-Setup-0.26.13-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
 
-**Distribution status.** v0.26.12 is not on the npm registry; install it from the GitHub Release tarball or Windows installer. The registry still serves v0.26.11, so `npm install -g agentworkshop` and `aw update` do not install this build.
+**Distribution status.** v0.26.13 is not on the npm registry; install it from the GitHub Release tarball or Windows installer. The registry still serves v0.26.11, so `npm install -g agentworkshop` and `aw update` do not install this build.
 
 <details>
 <summary><b>Run from source and try an isolated simulated line</b></summary>
@@ -145,7 +145,7 @@ Open **[http://localhost:3001](http://localhost:3001)**. The package contains a 
 Install the pnpm version declared in [`package.json`](./package.json), then:
 
 ```bash
-git clone --depth 1 --branch v0.26.12 https://github.com/kingdol666/AgentWorkShop.git
+git clone --depth 1 --branch v0.26.13 https://github.com/kingdol666/AgentWorkShop.git
 cd AgentWorkShop
 pnpm install
 pnpm dev
@@ -205,7 +205,7 @@ desktop/     Electron shell and installer build
 | Start | Build | Operate |
 |---|---|---|
 | [Getting started](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html) · [First session](https://kingdol666.github.io/AgentWorkShop/en/guide/first-session.html) | [Plugin API](./docs/plugins.en.md) · [SDK](./docs/sdk.en.md) · [CLI](./docs/cli.en.md) | [Configuration](https://kingdol666.github.io/AgentWorkShop/en/guide/configuration.html) · [HITL](https://kingdol666.github.io/AgentWorkShop/en/guide/hitl.html) · [Permissions](https://kingdol666.github.io/AgentWorkShop/en/guide/line-permissions.html) |
-| [Harness UI](https://kingdol666.github.io/AgentWorkShop/en/guide/harness-ui.html) · [Channel sessions](https://kingdol666.github.io/AgentWorkShop/en/guide/channels-sessions.html) · [Project mode](https://kingdol666.github.io/AgentWorkShop/en/guide/projects.html) | [DAQ protocols](https://kingdol666.github.io/AgentWorkShop/en/guide/daq-protocols.html) · [DCW read/write](https://kingdol666.github.io/AgentWorkShop/en/guide/dcw-read-write.html) · [Recipes](https://kingdol666.github.io/AgentWorkShop/en/guide/recipe-versions.html) | [AML](./docs/aml.md) · [Ontology](https://kingdol666.github.io/AgentWorkShop/en/guide/ontology.html) · [AgentPrefabs / Skills / MCP](https://kingdol666.github.io/AgentWorkShop/en/guide/agent-prefabs.html) |
+| [Harness UI](https://kingdol666.github.io/AgentWorkShop/en/guide/harness-ui.html) · [Channel sessions](https://kingdol666.github.io/AgentWorkShop/en/guide/channels-sessions.html) · [Project mode](https://kingdol666.github.io/AgentWorkShop/en/guide/projects.html) | [DAQ protocols](https://kingdol666.github.io/AgentWorkShop/en/guide/daq-protocols.html) · [DCW read/write](https://kingdol666.github.io/AgentWorkShop/en/guide/dcw-read-write.html) · [Connection protocol](https://kingdol666.github.io/AgentWorkShop/en/guide/connection-protocol.html) · [Recipes](https://kingdol666.github.io/AgentWorkShop/en/guide/recipe-versions.html) | [AML](./docs/aml.md) · [Ontology](https://kingdol666.github.io/AgentWorkShop/en/guide/ontology.html) · [AgentPrefabs / Skills / MCP](https://kingdol666.github.io/AgentWorkShop/en/guide/agent-prefabs.html) |
 
 The full bilingual site lives at **[kingdol666.github.io/AgentWorkShop](https://kingdol666.github.io/AgentWorkShop/en/)**. Release notes: [changelog](./changelog.md).
 

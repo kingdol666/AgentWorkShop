@@ -25,7 +25,8 @@ function make(config: Record<string, unknown> = {}) {
   const impl = new TestAgent({ agentId: AGENT, name: 'lead', role: 'lead', channelId: CH, ...config }, { kernelFactory: fakeKernelFactory(kernel) })
   impl.attachWorkspace({
     listAgents: async () => [],
-    reportTask: async (input: { taskId: string, message?: string }) => {
+    // 监督回合的工具事件走专用历史面(不走 reportTask 的「仅 assignee」进度上报面)
+    recordSupervisionHistory: async (input: { taskId: string, message?: string }) => {
       impl.reports.push(input)
       return {} as never
     },

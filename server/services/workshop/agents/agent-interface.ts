@@ -108,6 +108,8 @@ export interface AgentWorkspace {
   getTask(taskId: string): Promise<WorkspaceTask>
   /** 上报进度/成果 */
   reportTask(input: { taskId: string, progress?: number, artifact?: A2AArtifact, message?: string }): Promise<WorkspaceTask>
+  /** (lead 内部)监督回合的工具事件落任务历史;不走进度上报面,不对 REST/MCP 开放 */
+  recordSupervisionHistory(input: { taskId: string, message: string }): Promise<WorkspaceTask>
   /** 完成任务 */
   completeTask(taskId: string, artifacts?: A2AArtifact[]): Promise<WorkspaceTask>
   /** (lead)显式替代:把 FAILED/CANCELED 子任务分支标记为被 replacement 覆盖(收口前置处置) */

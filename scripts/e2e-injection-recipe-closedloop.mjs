@@ -101,6 +101,35 @@ const baseTime = Number(recipe.params.find(p => p.nodeId === holdTime.id)?.value
 const pressMax = Number(holdPressure.max)
 await api('POST', '/api/workshop/agent-tools/bindings', { agentId: optimizer.id, nodeId: recipe.id, kind: 'recipe', mode: 'manual' })
 
+// 夹具陈旧修正(2026-12-08):c4697373(2026-10-31)起,Agent 发起的 recipe_trial 下发统一
+// 以 source='agent' 落账(recipes.ts「trial 曾是唯一入口,导致 recipe_apply 的非 trial 写入
+// 被记成 recipe(治理旁路)」),因此 trial 写入与直写一样受写咽喉的节点单步上限卡控
+// (write.ts agent/manual 分支 assertStepLimit;节点缺省 stepLimit=(max-min)*2%,本节点 1.8bar,
+// 见 dcw-node.ts fallbackStep)。本脚本旧版硬编码 +5bar/步、整段回退,均会 409 STEP_LIMIT_EXCEEDED
+// ——这是治理收紧后的正确拒绝,不是缺陷;夹具改为读取节点生效单步上限并在限内分级推进。
+// 治理面(HITL 批准/60s 写间隔/试验节拍/量程)全部原样生效,断言语义未放宽。
+const nodeStepLimit = async (nodeId) => {
+  const r = await api('GET', `/api/workshop/dcw/${encodeURIComponent(nodeId)}`)
+  const lim = Number(r?.data?.node?.stepLimit)
+  return Number.isFinite(lim) && lim > 0 ? lim : null
+}
+const pressLimit = await nodeStepLimit(holdPressure.id)
+const timeLimit = await nodeStepLimit(holdTime.id)
+// 单步推进量:生效上限×0.95 并按节点分辨率取整(与写咽喉同一限值语义);无配置限值时退回旧设计步幅
+const pressStep = pressLimit != null ? Number((pressLimit * 0.95).toFixed(pressureOfDecimals())) : 5
+const timeStep = timeLimit != null ? Number((timeLimit * 0.95).toFixed(1)) : 1
+function pressureOfDecimals() {
+  return Number.isFinite(Number(holdPressure.decimals)) ? Number(holdPressure.decimals) : 1
+}
+// 分级路径:from→to 按 step 拆成多步(每步都过完整 trial+HITL+65s 复测),收尾精确到 to
+const gradedTargets = (from, to, step) => {
+  const out = []
+  if (to > from) for (let v = Number((from + step).toFixed(1)); v < to; v = Number((v + step).toFixed(1))) out.push(Number(v.toFixed(1)))
+  else for (let v = Number((from - step).toFixed(1)); v > to; v = Number((v - step).toFixed(1))) out.push(Number(v.toFixed(1)))
+  out.push(Number(to.toFixed(1)))
+  return out
+}
+
 async function readState() {
   const d = unwrap(await api('GET', '/api/workshop/dcw'))
   const p = Number(d.nodes.find(n => n.id === holdPressure.id)?.value)
@@ -120,25 +149,40 @@ const freshEnough = (q, sinceMs) => !q.offline && q.lastAt >= sinceMs - 5000
 let st = await readState()
 ok('P1', '场景/配方/worker 就绪', Boolean(line.id && recipe.id && optimizer.id) && st.q.weight > 0, `line=${line.id} recipe=${recipe.id} optimizer=${optimizer.id} ${qText(st.q)}`)
 
-// 回到配方基线,保证本次闭环从确定工况开始
+// 回到配方基线,保证本次闭环从确定工况开始(Agent 试验写入受单步上限卡控 → 跨多步恢复分级推进)
 if (st.p !== basePressure || st.t !== baseTime) {
-  const restore = await trial([{ node_id: holdPressure.id, value: basePressure }, { node_id: holdTime.id, value: baseTime }], `真实闭环 P2:恢复配方基线保压 ${basePressure}bar/保压时间 ${baseTime}s,确保本轮从确定工况开始。`, 'restore baseline')
-  st = { p: restore.p, t: restore.t, q: restore.q }
-  ok('P2', '恢复基线并完成 65s 复测', !invErr(restore.r) && st.p === basePressure && Boolean(restore.card) && freshEnough(st.q, restore.startedAt), `${qText(st.q)} p=${st.p} t=${st.t} lastAt=${new Date(st.q.lastAt).toISOString()}`)
+  let okRestore = true
+  let cardSeen = false
+  let startedAt = Date.now()
+  for (const target of gradedTargets(st.p, basePressure, pressStep)) {
+    const r = await trial([{ node_id: holdPressure.id, value: target }, { node_id: holdTime.id, value: st.t }], `真实闭环 P2:恢复配方基线,保压 ${st.p}→${target}bar(分级,单步上限内);65s 后 DAQ 复测。`, 'restore baseline')
+    okRestore = okRestore && !invErr(r.r)
+    cardSeen = cardSeen || Boolean(r.card)
+    startedAt = r.startedAt
+    st = { p: r.p, t: r.t, q: r.q }
+  }
+  for (const target of gradedTargets(st.t, baseTime, timeStep)) {
+    const r = await trial([{ node_id: holdPressure.id, value: st.p }, { node_id: holdTime.id, value: target }], `真实闭环 P2:恢复配方基线,保压时间 ${st.t}→${target}s(分级,单步上限内);65s 后 DAQ 复测。`, 'restore baseline')
+    okRestore = okRestore && !invErr(r.r)
+    cardSeen = cardSeen || Boolean(r.card)
+    startedAt = r.startedAt
+    st = { p: r.p, t: r.t, q: r.q }
+  }
+  ok('P2', '恢复基线并完成 65s 复测', okRestore && st.p === basePressure && st.t === baseTime && cardSeen && freshEnough(st.q, startedAt), `${qText(st.q)} p=${st.p} t=${st.t} lastAt=${new Date(st.q.lastAt).toISOString()}`)
 }
 else {
   ok('P2', '当前已在配方基线', true, `${qText(st.q)} p=${st.p} t=${st.t}`)
 }
 const baseline = { ...st }
 
-// 保压逐级 +5bar,最多 6 轮(每轮 HITL + 65s 复测)
+// 保压按节点单步上限逐级推进,最多 16 轮(每轮 HITL + 65s 复测;入窗即停)
 let best = { p: st.p, q: st.q }
 let final = null
-for (let i = 1; i <= 6; i++) {
-  const target = Number(Math.min(pressMax, baseline.p + 5 * i).toFixed(1))
+for (let i = 1; i <= 16; i++) {
+  const target = Number(Math.min(pressMax, baseline.p + pressStep * i).toFixed(1))
   if (target <= baseline.p) break
   const prevBest = { ...best }
-  const r = await trial([{ node_id: holdPressure.id, value: target }], `真实闭环 P3-${i}:克重 ${st.q.weight}g、缩痕 ${st.q.sink}%,保压 ${st.p}→${target}bar(单变量);65s 后 DAQ 复测。`, `pressure +5 #${i}`)
+  const r = await trial([{ node_id: holdPressure.id, value: target }], `真实闭环 P3-${i}:克重 ${st.q.weight}g、缩痕 ${st.q.sink}%,保压 ${st.p}→${target}bar(单变量,单步上限内);65s 后 DAQ 复测。`, `pressure step #${i}`)
   ok(`P3-${i}`, `保压 ${target}bar 试验经 HITL 并设备证实`, !invErr(r.r) && r.p === target && Boolean(r.card) && freshEnough(r.q, r.startedAt), `${qText(r.q)} p=${r.p} lastAt=${new Date(r.q.lastAt).toISOString()} ${invText(r.r).slice(0, 160)}`)
   if (r.p !== target) break
   st = { p: r.p, t: r.t, q: r.q }
@@ -156,14 +200,22 @@ for (let i = 1; i <= 6; i++) {
   best = { p: r.p, q: r.q }
 }
 
-// 若保压仍不足,补一档保压时间 +1s
+// 若保压仍不足,分级补偿保压时间至基线 +1s(每步在单步上限内,过完整 HITL+复测)
 if (!final || !qualityOk(final.q ?? st.q)) {
   if (!(final?.q && qualityOk(final.q))) {
     const targetT = Number((baseTime + 1).toFixed(1))
-    const r = await trial([{ node_id: holdTime.id, value: targetT }], `真实闭环 P4:保压寻优后 ${qText(st.q)} 仍未全窗,单变量保压时间 ${st.t}→${targetT}s。`, 'hold-time +1')
-    st = { p: r.p, t: r.t, q: r.q }
-    final = r
-    ok('P4', '保压时间补偿试验经 HITL 并复测', !invErr(r.r) && r.t === targetT && Boolean(r.card) && freshEnough(r.q, r.startedAt), `${qText(r.q)} t=${r.t} lastAt=${new Date(r.q.lastAt).toISOString()} ${invText(r.r).slice(0, 160)}`)
+    let okP4 = true
+    let cardP4 = false
+    let startedP4 = Date.now()
+    for (const tt of gradedTargets(st.t, targetT, timeStep)) {
+      const r = await trial([{ node_id: holdPressure.id, value: st.p }, { node_id: holdTime.id, value: tt }], `真实闭环 P4:保压寻优后 ${qText(st.q)} 仍未全窗,分级补偿保压时间 ${st.t}→${tt}s(单步上限内);65s 后 DAQ 复测。`, 'hold-time compensate')
+      okP4 = okP4 && !invErr(r.r)
+      cardP4 = cardP4 || Boolean(r.card)
+      startedP4 = r.startedAt
+      st = { p: r.p, t: r.t, q: r.q }
+    }
+    final = { p: st.p, t: st.t, q: st.q }
+    ok('P4', '保压时间补偿试验经 HITL 并复测', okP4 && st.t === targetT && cardP4 && freshEnough(st.q, startedP4), `${qText(st.q)} t=${st.t} lastAt=${new Date(st.q.lastAt).toISOString()}`)
   }
 }
 
@@ -186,8 +238,25 @@ if (finalOk) {
   ok('P6', '达标配方固化(v2 且参数独立回读)', !invErr(update.r) && Boolean(update.card) && persisted, `v=${rec?.version} p=${rec?.params?.find(p => p.nodeId === holdPressure.id)?.value} t=${rec?.params?.find(p => p.nodeId === holdTime.id)?.value} ${invText(update.r).slice(0, 200)}`)
 }
 else {
-  const back = await trial([{ node_id: holdPressure.id, value: basePressure }, { node_id: holdTime.id, value: baseTime }], `真实闭环 P6:最终 ${qText(finalQ)} 未入窗,恢复基线保压 ${basePressure}bar/时间 ${baseTime}s 保护现场。`, 'corrective restore')
-  ok('P6', '未达标时恢复基线并复测', !invErr(back.r) && back.p === basePressure && Boolean(back.card) && freshEnough(back.q, back.startedAt), `${qText(back.q)} p=${back.p} t=${back.t}`)
+  // 分级恢复基线(单步上限内逐级,每步完整 HITL+复测),保护现场
+  let okBack = true
+  let cardBack = false
+  let startedBack = Date.now()
+  for (const target of gradedTargets(st.p, basePressure, pressStep)) {
+    const back = await trial([{ node_id: holdPressure.id, value: target }, { node_id: holdTime.id, value: st.t }], `真实闭环 P6:最终 ${qText(finalQ)} 未入窗,分级恢复基线保压 ${st.p}→${target}bar(单步上限内)保护现场;65s 后复测。`, 'corrective restore')
+    okBack = okBack && !invErr(back.r)
+    cardBack = cardBack || Boolean(back.card)
+    startedBack = back.startedAt
+    st = { p: back.p, t: back.t, q: back.q }
+  }
+  for (const target of gradedTargets(st.t, baseTime, timeStep)) {
+    const back = await trial([{ node_id: holdPressure.id, value: st.p }, { node_id: holdTime.id, value: target }], `真实闭环 P6:恢复基线保压时间 ${st.t}→${target}s(单步上限内);65s 后复测。`, 'corrective restore')
+    okBack = okBack && !invErr(back.r)
+    cardBack = cardBack || Boolean(back.card)
+    startedBack = back.startedAt
+    st = { p: back.p, t: back.t, q: back.q }
+  }
+  ok('P6', '未达标时恢复基线并复测', okBack && st.p === basePressure && st.t === baseTime && cardBack && freshEnough(st.q, startedBack), `${qText(st.q)} p=${st.p} t=${st.t}`)
 }
 
 const jr = await invoke(optimizer.id, 'dcw_journal', { recipe_id: recipe.id, limit: 30 })

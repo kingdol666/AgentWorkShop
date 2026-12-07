@@ -9,7 +9,8 @@
  * 协议端点必须全部是 127.0.0.1 且归属本进程 PID(ensureSimulator 内建隔离检查)。
  *
  * 输出(末行 JSON):{ simBase, shadowDir, pid, bundlePath, endpoints:[{kind,port}] }
- * 用法:node scripts/onboarding/sim-attest.mjs --sim-port 4058 [--shadow <dir>] [--bundle <path>]
+ * 用法:node scripts/onboarding/sim-attest.mjs --sim-port 4056 [--shadow <dir>] [--bundle <path>]
+ *      (端口范围 4011–4056:设备端口按 +1000/端口偏移,broker 端口必须 ≤ 65535)
  * 之后:AW_ONBOARD_ATTESTATION=<bundlePath> node scripts/onboarding/provision-line.mjs ...
  */
 import { randomBytes } from 'node:crypto'
@@ -25,7 +26,11 @@ const argOf = (k, d = null) => {
 
 // sim.mjs 的 SIM_PORT/SIM_SHADOW 在模块加载时求值:必须先设 env 再动态 import
 // (与 sim-twin 同纪律,静态 import 会拿默认端口)。
-const DEFAULT_PORT = 4058
+// 端口偏移规则(sim.mjs):设备端口 = 基准 + (SIM_PORT-4010)×1000,内置 MQTT broker = 18830 + 偏移。
+// broker 要留在 TCP 合法范围内,偏移 ≤ 46705 → SIM_PORT ≤ 4056;旧默认 4058 会把 broker 算到
+// 66830(越界),拉起后 broker 静默降级、二次守卫失败 —— 默认值与报错文案都曾写错(2026-12-08 实测修正)。
+const DEFAULT_PORT = 4056
+const MAX_PORT = 4056
 const SIM_PORT_ATTEST = Number(argOf('--sim-port', DEFAULT_PORT))
 const SIM_BASE = `http://127.0.0.1:${SIM_PORT_ATTEST}`
 const SHADOW = resolve(argOf('--shadow', join(tmpdir(), `aw-onboard-sim-${SIM_PORT_ATTEST}-${randomBytes(4).toString('hex')}`)))
@@ -36,7 +41,11 @@ if (!Number.isInteger(SIM_PORT_ATTEST) || SIM_PORT_ATTEST < 1024) {
   process.exit(1)
 }
 if (SIM_PORT_ATTEST === 4010) {
-  console.error('拒绝:4010 常是其他会话的共享模拟器,归属证明必须用独立端口(--sim-port ≥ 4058)')
+  console.error(`拒绝:4010 常是其他会话的共享模拟器,归属证明必须用独立端口(4011–${MAX_PORT},且不得与其他实例同端口)`)
+  process.exit(1)
+}
+if (SIM_PORT_ATTEST > MAX_PORT) {
+  console.error(`拒绝:--sim-port ${SIM_PORT_ATTEST} 会让内置 MQTT broker 端口 ${18830 + (SIM_PORT_ATTEST - 4010) * 1000} 越界(>65535);请改用 4011–${MAX_PORT}`)
   process.exit(1)
 }
 

@@ -464,7 +464,13 @@ let lastRecId
 console.log('\n=== 3. optimization REST ===')
 const ws = await api('POST', '/api/workshop/workspaces', { name: `优化验收工作区-${TAG}` }, token)
 workspaceId = data(ws)?.id
-const ch = await api('POST', '/api/workshop/channels', { name: `优化验收频道-${TAG}`, leadAgent: { name: `优化lead-${TAG}`, harness: 'mock' } }, token)
+// 夹具陈旧修正(2026-12-08):85ffbfb6(2026-11-15「generic/production 频道隔离」)起,
+// 频道缺省 channel_mode='generic'(db/channel.repo.ts),generic 频道注入与直调面均剔除
+// 产线工业工具族(catalog.ts isProductionTool + dispatch.ts channelModeForAgent 前置门)。
+// 本套件验证的 optimizer 工具面/求解链是产线面,主频道(含 C1/C2 的 legacy 档负例语义:
+// production 模式 + 无 twin profile = legacy kind → OPTIMIZER_CHANNEL_DISABLED)须显式
+// production_line_integrated;断言本体未放宽。
+const ch = await api('POST', '/api/workshop/channels', { name: `优化验收频道-${TAG}`, channelMode: 'production_line_integrated', leadAgent: { name: `优化lead-${TAG}`, harness: 'mock' } }, token)
 channelId = data(ch)?.channelId
 leadAgentId = data(ch)?.leadAgentId
 check('R1.12', '创建 workspace/channel(lead 实例)', Boolean(workspaceId && channelId && leadAgentId), `ws=${workspaceId} ch=${channelId} lead=${leadAgentId}`)
@@ -523,7 +529,7 @@ const profileBody = {
 console.log('\n=== 4. agent tools ===')
 {
   const tpl = await api('POST', '/api/workshop/channel-templates/chtpl-aml-optimization-default/instantiate', {
-    name: `优化工具频道-${TAG}`, toolProfile: 'aml_optimization', optimizationMode: 'exploration',
+    name: `优化工具频道-${TAG}`, channelMode: 'production_line_integrated', toolProfile: 'aml_optimization', optimizationMode: 'exploration',
   }, token)
   const optCh = data(tpl)
   const optChannelId = optCh?.channelId
@@ -924,7 +930,11 @@ const invText = r => String(data(r)?.result?.text ?? '')
 const invErr = r => Boolean(data(r)?.result?.isError)
 
 async function mkTemplateChannel(templateId, name, extra = {}) {
-  const r = await api('POST', `/api/workshop/channel-templates/${encodeURIComponent(templateId)}/instantiate`, { name, ...extra }, token)
+  // 夹具陈旧修正(2026-12-08):85ffbfb6 起模板实例化缺省 channel_mode='generic'
+  // (runtime/manager/channel-templates.ts:221),generic 频道无产线工业工具面;
+  // 本套件全部模板频道(训练/观察/孪生/优化/治理/MCP)都是产线面语义,显式置
+  // production_line_integrated(extra 可覆盖);断言本体未放宽。
+  const r = await api('POST', `/api/workshop/channel-templates/${encodeURIComponent(templateId)}/instantiate`, { name, channelMode: 'production_line_integrated', ...extra }, token)
   const d = data(r)
   const lead = d?.leadAgentId ?? d?.agents?.find(a => a.role === 'lead')?.id
   const w = await api('POST', '/api/workshop/workspaces', { name: `${name}-ws` }, token)

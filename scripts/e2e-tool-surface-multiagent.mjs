@@ -193,7 +193,11 @@ try {
     JSON.stringify({ lineA, lineB, dnA1, dnA2, dnB1, dcwA, recipeA }).slice(0, 320))
 
   // ── T3 频道(绑 A 线)+ 两个 worker(同角色,仅绑定不同) ──
-  const ch = (await api('POST', '/api/workshop/channels', { name: `工具面频道-${TAG}`, leadAgent: { name: `工具面lead-${TAG}`, harness: 'omp' } }, H())).data
+  // 2026-12 固化:频道档位已显式化(channels.post.ts:channelMode 必须显式或建频道时带 lineId 才推导)。
+  // 旧夹具「先建通用频道再 PUT /line」不再隐含升级档位——bindChannelLine(admin-channel.ts)只写 lineId,
+  // 工具目录与执行期按 effectiveMode==='production_line_integrated' 收窄(catalog.ts/dispatch.ts),
+  // 通用频道一律「通用频道不开放产线工业工具」。与现行 e2e-line-governance.mjs 的建法对齐。
+  const ch = (await api('POST', '/api/workshop/channels', { name: `工具面频道-${TAG}`, channelMode: 'production_line_integrated', leadAgent: { name: `工具面lead-${TAG}`, harness: 'omp' } }, H())).data
   const channelId = ch?.channelId
   await api('PUT', `/api/workshop/channels/${channelId}/line`, { lineId: lineA }, H())
   const wA = (await api('POST', `/api/workshop/channels/${channelId}/agents`, { name: `AgentA1-${TAG}`, harness: 'mock', role: 'worker' }, H())).data
@@ -227,13 +231,27 @@ try {
   const descB = String(toolsB.find(t => t.name === 'daq_query')?.description ?? '')
   const boundSegA = segment(descA, '本 Agent 直接绑定的数采节点(仅这些可查)')
   const boundSegB = segment(descB, '本 Agent 直接绑定的数采节点(仅这些可查)')
-  const recipeSegA = segment(String(toolsA.find(t => t.name === 'recipe_update')?.description ?? ''), '本 Agent 已绑定的配方(仅这些可写/下发)')
-  const recipeSegB = segment(String(toolsB.find(t => t.name === 'recipe_update')?.description ?? ''), '本 Agent 已绑定的配方(仅这些可写/下发)')
+  // 2026-12 固化:带 agent token 的 list 视图按 allowedWithoutTurnProvenance 裁剪
+  // (agents/tool-classes.ts + agent-tools/list.get.ts:59)——写族配方工具(recipe_update/
+  // apply/trial/rollback,见 HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES)不再出现在 Agent token
+  // 视图,旧断言从 recipe_update 取段恒为空。配方绑定段在 Agent 可见的只读 recipe_catalog
+  // 上照常渲染(per-agent.ts RECIPE_TOOLS 后缀,0.26.12 build 与 dev 实测一致)。
+  // T5d 改取 recipe_catalog 段(断言式不变);T5g/T5h 固定新行为两面(负例 + 全量面正例)。
+  const recipeSegA = segment(String(toolsA.find(t => t.name === 'recipe_catalog')?.description ?? ''), '本 Agent 已绑定的配方(仅这些可写/下发)')
+  const recipeSegB = segment(String(toolsB.find(t => t.name === 'recipe_catalog')?.description ?? ''), '本 Agent 已绑定的配方(仅这些可写/下发)')
   ok('T5a', '两 Agent 工具面非空(同一份目录装配)', toolsA.length > 20 && toolsB.length > 20, `A=${toolsA.length} B=${toolsB.length}`)
   ok('T5b', 'A1 绑定段含 dnA1、不含 dnA2', boundSegA.includes(dnA1) && !boundSegA.includes(dnA2), boundSegA.slice(0, 180))
   ok('T5c', 'A2 绑定段含 dnA2、不含 dnA1', boundSegB.includes(dnA2) && !boundSegB.includes(dnA1), boundSegB.slice(0, 180))
   ok('T5d', '配方绑定只进 A1 描述(A2 无配方段)', recipeSegA.includes(recipeA) && !recipeSegB.includes(recipeA), `A=${recipeSegA.slice(0, 90)} B=${recipeSegB.slice(0, 60)}`)
   ok('T5e', 'A1 描述不含他线节点 dnB1', !descA.includes(dnB1), '')
+  ok('T5g', 'Agent token 视图不含写族配方工具(provenance 裁剪)', !toolsA.some(t => ['recipe_update', 'recipe_apply', 'recipe_trial', 'recipe_rollback', 'recipe_create'].includes(t.name)),
+    `workerRecipeTools=${toolsA.filter(t => t.name.startsWith('recipe_')).map(t => t.name).join(',')}`)
+  const listAFull = await api('GET', `/api/workshop/agent-tools/list?agentId=${agentA}`, undefined, H())
+  const toolsAFull = listAFull?.data?.tools ?? []
+  const updFull = String(toolsAFull.find(t => t.name === 'recipe_update')?.description ?? '')
+  ok('T5h', '用户通道全量面:recipe_update 在且配方绑定段进 A1 描述',
+    toolsAFull.some(t => t.name === 'recipe_update') && segment(updFull, '本 Agent 已绑定的配方(仅这些可写/下发)').includes(recipeA),
+    `total=${toolsAFull.length} hasUpdate=${toolsAFull.some(t => t.name === 'recipe_update')}`)
   // T5f(对象模型取证):两 Agent 工具名集合完全一致、同一工具描述不同 ——
   // 证明设计是「单一静态定义 + 按 Agent 即时编译视图」,不是为每个 Agent 克隆一套工具对象
   const namesA = toolsA.map(t => t.name).sort()
@@ -261,9 +279,18 @@ try {
   ok('T7d', '频道绑线只读扩权:A2 可读 A 线未绑定节点', !invErr(sharedB), invText(sharedB).slice(0, 120))
 
   // ── T8 配方写面:未绑定被 recipe 门拒;已绑定进入 HITL(超时拒绝) ──
-  const trialB = await callAs(agentB, tokenB, 'recipe_trial', { recipe_id: recipeA, params: [{ node_id: dcwA, value: 55 }], hypothesis: 'E2E:验证未绑定配方写面被拒' })
+  // 2026-12 固化:产品新增「turn provenance」门(runtime/manager/host-tools.ts invokeHostTool +
+  // agents/tool-classes.ts allowedWithoutTurnProvenance)——裸 agent token 直调非只读工具在
+  // 绑定门/运行门之前即被拒(「缺少可信回合来源」),这是有意的安全加固,不是回归。
+  // 闸门深度断言(T8a/T8b 断言式不变)改走 HTTP 桥文档化的用户通道(authorization Bearer,
+  // 不带 x-aw-agent-token → manager 层按内部调用放行,见 invoke.post.ts 头注释);
+  // 运行门报文未变(industrial/recipe-gate.ts「未在执行…运行门约束」)。T8p 固定覆盖新门。
+  const trialToken = await callAs(agentB, tokenB, 'recipe_trial', { recipe_id: recipeA, params: [{ node_id: dcwA, value: 55 }], hypothesis: 'E2E:验证未绑定配方写面被拒' })
+  ok('T8p', '裸 agent token 直调 recipe_trial → provenance 门拒绝(先于绑定/运行门)',
+    invErr(trialToken) && /可信回合来源|turn provenance/.test(invText(trialToken)), invText(trialToken).slice(0, 220))
+  const trialB = await api('POST', '/api/workshop/agent-tools/invoke', { agentId: agentB, tool: 'recipe_trial', args: { recipe_id: recipeA, params: [{ node_id: dcwA, value: 55 }], hypothesis: 'E2E:验证未绑定配方写面被拒' } }, H())
   ok('T8a', 'A2(未绑配方)recipe_trial → 绑定门拒绝(未进入审批)', invErr(trialB) && /绑定|授权|被拒/.test(invText(trialB)) && !/审批/.test(invText(trialB)), invText(trialB).slice(0, 220))
-  const trialA = await callAs(agentA, tokenA, 'recipe_trial', { recipe_id: recipeA, params: [{ node_id: dcwA, value: 55 }], hypothesis: 'E2E:验证已绑定配方进入 HITL' })
+  const trialA = await api('POST', '/api/workshop/agent-tools/invoke', { agentId: agentA, tool: 'recipe_trial', args: { recipe_id: recipeA, params: [{ node_id: dcwA, value: 55 }], hypothesis: 'E2E:验证已绑定配方进入 HITL' } }, H())
   // 运行门:未开跑的配方不可写入/下发(产品约束)。因此可判定的差异是「闸门深度」:
   // 未绑定者停在①绑定门;已绑定者通过①②,停在③运行门 —— 证明绑定面真的在参与执行期判定。
   ok('T8b', 'A1(已绑配方)通过绑定门、被更深层运行门拒绝(未绑定者到不了该门)',

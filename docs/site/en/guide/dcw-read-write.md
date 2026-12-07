@@ -76,7 +76,8 @@ This is a per-node response to uncertain writes. A channel task recovery hold do
 | Modbus TCP / RTU | ✅ | ✅ | read holding registers (same data type/byte order as the write), pooled and queued connections |
 | OPC UA | ✅ | ✅ | read node values (session pool reuse) |
 | mock | ✅ | ✅ | simulated retentive PLC, used by the acceptance chain |
-| MQTT / HTTP | — | ✅ | publish-only channels; for reading, use a DAQ node on the same address |
+| MQTT | optional | ✅ | read-back exists only with `readTopic` + `readJsonPath` (subscribes to the state topic; a value up to 5 s old may be served from cache); without them there is no verification channel and batch/recipe writes are honestly marked `unverified` |
+| HTTP | optional | ✅ | read-back exists only with `readUrl` + `readJsonPath` (a separate GET); without them there is no verification channel and batch/recipe writes are honestly marked `unverified` |
 
 ### MQTT payload template (jsonTemplate)
 

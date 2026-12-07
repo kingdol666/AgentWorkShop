@@ -198,6 +198,12 @@ export abstract class ManagerContracts {
     callerAgentId: string,
     input: { taskId: string, progress?: number, artifact?: A2AArtifact, message?: string },
   ): Promise<WorkspaceTask>
+  /** Lead 监督回合的工具事件只写任务历史(仅频道 lead;不对 REST/MCP 面开放) */
+  abstract recordSupervisionHistory(
+    channelId: string,
+    callerAgentId: string,
+    input: { taskId: string, message: string },
+  ): Promise<WorkspaceTask>
   protected abstract requireMember(channelId: string, agentId: string): ChannelAgentRow
   protected abstract requireTaskInScope(channelId: string, callerAgentId: string, taskId: string): WorkspaceTask
   protected abstract resolveMemberRef(channelId: string, ref: string): ChannelAgentRow

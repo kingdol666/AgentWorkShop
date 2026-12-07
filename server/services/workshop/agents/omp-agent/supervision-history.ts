@@ -29,10 +29,10 @@ export function supervisionToolHistoryMessage(event: AgentSessionEvent): string 
 
 /** Persist a supervisor host-tool event against the active root task when it is still open. */
 export async function recordSupervisionToolHistory(
-  workspace: Pick<AgentWorkspace, 'reportTask'>,
+  workspace: Pick<AgentWorkspace, 'recordSupervisionHistory'>,
   taskId: string,
   event: AgentSessionEvent,
 ): Promise<void> {
   const message = supervisionToolHistoryMessage(event)
-  if (message) await workspace.reportTask({ taskId, message })
+  if (message) await workspace.recordSupervisionHistory({ taskId, message })
 }

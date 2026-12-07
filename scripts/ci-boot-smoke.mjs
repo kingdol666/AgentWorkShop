@@ -38,6 +38,23 @@ async function freePort() {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+/** 不抛错的 HTTP 探测:连接被拒/超时返回 status=0 与原因,交给调用方判 FAIL */
+async function probe(host, port, path) {
+  try {
+    const res = await fetch(`http://${host}:${port}${path}`, { signal: AbortSignal.timeout(15_000) })
+    return { status: res.status, body: await res.text(), error: '' }
+  }
+  catch (err) {
+    return { status: 0, body: '', error: err?.cause?.code ?? err?.message ?? String(err) }
+  }
+}
+
+/** 日志摘录:保留头部与尾部(崩溃原因在末尾) */
+function headTail(text, headChars, tailChars) {
+  if (text.length <= headChars + tailChars) return text
+  return `${text.slice(0, headChars)}\n  ...(省略 ${text.length - headChars - tailChars} 字符)...\n${text.slice(-tailChars)}`
+}
+
 function startServer({ home, port, withSessionSecret }) {
   const env = {
     ...process.env,
@@ -104,15 +121,16 @@ try {
   closed = started.closed
   const health = await waitHealthy(port)
   check('GET /api/health 可达', Boolean(health), health ? `version=${health.data?.version}` : 'timeout')
-  if (!health) console.log(`  INFO  child log:\n${started.log().slice(0, 4000)}`)
+  // 启动失败时首尾都要看:崩溃原因(如原生断言)在日志末尾,只打头部会把它截掉
+  if (!health) console.log(`  INFO  child log:\n${headTail(started.log(), 1500, 2500)}`)
   if (health) {
     check('health status=ok 且 workshop=ready', health.data?.status === 'ok' && health.data?.workshop === 'ready', `status=${health.data?.status} workshop=${health.data?.workshop}`)
   }
-  const page = await fetch(`http://${HOST}:${port}/`, { signal: AbortSignal.timeout(15_000) })
-  const html = await page.text()
-  check('GET / SSR 200 且返回 HTML', page.status === 200 && /<html/i.test(html), `status=${page.status} bytes=${html.length}`)
-  const guarded = await fetch(`http://${HOST}:${port}/api/workshop/aml`, { signal: AbortSignal.timeout(10_000) })
-  check('未鉴权 /api/workshop/aml → 401', guarded.status === 401, `status=${guarded.status}`)
+  // 服务未起来/中途退出时 fetch 会抛 ECONNREFUSED:必须落成 FAIL 并继续跑完其余断言,不能让冒烟脚本自己崩掉
+  const page = await probe(HOST, port, '/')
+  check('GET / SSR 200 且返回 HTML', page.status === 200 && /<html/i.test(page.body), page.status ? `status=${page.status} bytes=${page.body.length}` : `服务未监听: ${page.error}`)
+  const guarded = await probe(HOST, port, '/api/workshop/aml')
+  check('未鉴权 /api/workshop/aml → 401', guarded.status === 401, guarded.status ? `status=${guarded.status}` : `服务未监听: ${guarded.error}`)
 }
 finally {
   if (child) await stopChild(child, closed)

@@ -97,10 +97,20 @@ async function main() {
   console.log('\n=== ③ 作用域(404/403)===')
   const ghostChannel = await api('GET', '/channels/00000000-0000-0000-0000-000000000000/agents', { token: lead.token })
   check('不存在 channel 列成员 → 404/401(鉴权先于存在性)', ghostChannel.status === 404 || ghostChannel.status === 401, `status=${ghostChannel.status}`)
+  // 2026-12 固化:记忆检索已引入「Agent caller 只能检索自己私有域」所有权门
+  // (runtime/manager/admin-agents.ts searchAgentMemories,commit 85ffbfb6:
+  // agent caller 且 target≠caller → 403 MEMORY_OWNER_REQUIRED,先于 404 存在性门;
+  // owner 用户通道保留 404 存在性语义)。旧夹具用 lead.token(Agent token)断言 404 已过期:
+  // 404 断言改走 owner 用户通道(默认 __userToken,断言式不变),Agent 门由新增负例覆盖。
   const ghostSearch = await api('POST', `/channels/${channelId}/agents/00000000-0000-0000-0000-000000000000/memories/search`, {
-    token: lead.token, body: { query: 'x' },
+    body: { query: 'x' },
   })
   check('不存在 agent 检索 → 404', ghostSearch.status === 404)
+  const ghostSearchAsAgent = await api('POST', `/channels/${channelId}/agents/00000000-0000-0000-0000-000000000000/memories/search`, {
+    token: lead.token, body: { query: 'x' },
+  })
+  check('Agent 检索他者(不存在)目标 → 403 MEMORY_OWNER_REQUIRED(所有权门先于存在性)',
+    ghostSearchAsAgent.status === 403 && ghostSearchAsAgent.code === 'MEMORY_OWNER_REQUIRED', `status=${ghostSearchAsAgent.status} code=${ghostSearchAsAgent.code}`)
   const ghostTask = await api('GET', '/tasks/00000000-0000-0000-0000-000000000000', { token: lead.token })
   check('不存在任务详情 → 404', ghostTask.status === 404)
   const crossSearch = await api('POST', `/channels/${channelId}/agents/${w1.id}/memories/search`, {

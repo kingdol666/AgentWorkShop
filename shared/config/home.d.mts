@@ -2,8 +2,23 @@
 
 export declare const HOME_DIRNAME: string
 
-/** 配置根：AW_HOME 环境变量 > ~/.AgentWorkShop */
+/**
+ * 路径规范化为长路径形式:Windows 展开 8.3 短名(保留给定盘符/UNC 根),其余平台原样返回。
+ * 路径尚不存在时按最近存在的祖先规范化;解析不出则原样返回。本函数不抛错。
+ *
+ * 背景:Node 24 的 libuv 对含短名分量的被监听目录 fs.watch 会在首个事件上 abort 进程,
+ * 配置根/数据根与一切 fs.watch 目标都必须先经此函数展开为长路径。
+ */
+export declare function canonicalPath(input: string): string
+
+/** 就地规范化配置根相关环境变量(AW_HOME / AW_DESKTOP_HOME / AW_DATA_DIR),返回同一 env 对象 */
+export declare function canonicalHomeEnv(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
+
+/** 配置根：AW_HOME 环境变量 > ~/.AgentWorkShop(长路径形式) */
 export declare function awHome(env?: NodeJS.ProcessEnv): string
+
+/** 桌面端数据根(AW_DESKTOP_HOME > AW_HOME > ~/.AgentWorkShop;长路径形式) */
+export declare function desktopHome(env?: NodeJS.ProcessEnv): string
 
 /** 是否为 AgentWorkShop 项目检出（config.yml + nuxt.config.ts 齐备） */
 export declare function isRepoRoot(dir: string | null | undefined): boolean
@@ -63,6 +78,8 @@ export declare function ensureAmlDir(cwd?: string, env?: NodeJS.ProcessEnv): str
 declare const _default: {
   HOME_DIRNAME: string
   awHome: typeof awHome
+  canonicalPath: typeof canonicalPath
+  canonicalHomeEnv: typeof canonicalHomeEnv
   isRepoRoot: typeof isRepoRoot
   findRepoRoot: typeof findRepoRoot
   findLocalConfigRoot: typeof findLocalConfigRoot

@@ -103,5 +103,13 @@ test('v2 client discovers and calls a legacy Streamable HTTP MCP server', async 
     http.closeAllConnections?.()
     http.closeIdleConnections?.()
     await new Promise<void>(resolve => http.close(() => resolve()))
+    // 句柄关闭是异步的:上面的 close/destroy 只是发起关闭,测试体一返回 runner(--test-force-exit)
+    // 就 process.exit,撞上仍在关闭中的 TCP 句柄 → libuv(win) async.c 断言,整个文件记失败
+    // (2026-12-08 隔离复现 6 次中 2 次;清完后立即采样仍有 1 个 TCPServerWrap + 5 个 TCPSocketWrap,
+    // 100ms 后才只剩 runner 自己的管道)。有界等到本测试开的 TCP 句柄确实关闭再结束。
+    const deadline = Date.now() + 2000
+    while (Date.now() < deadline && process.getActiveResourcesInfo().some(kind => kind === 'TCPServerWrap' || kind === 'TCPSocketWrap' || kind === 'ConnectWrap')) {
+      await new Promise<void>(resolve => setTimeout(resolve, 20))
+    }
   }
 })

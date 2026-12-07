@@ -35,13 +35,13 @@ export function lineMode(user: ResolvedUser | { id: string, role: string }, line
   return grant === 'operate' ? 'operate' : grant === 'readonly' ? 'readonly' : 'none'
 }
 
-/** 可见产线集合:null = 不限(admin/editor);否则为授权产线 id 集(普通用户) */
+/** 可见产线集合:null = 不限(admin);否则为授权产线 id 集(editor/user 等普通角色) */
 export function visibleLineIds(user: { id: string, role?: string }): Set<string> | null {
   if (isPrivilegedRole(user)) return null
   return new Set(userRepository.lineAccessMap(user.id).keys())
 }
 
-/** 按 lineId 过滤实体列表(admin/editor 原样返回) */
+/** 按 lineId 过滤实体列表(admin 原样返回) */
 export function filterByLine<T>(user: { id: string, role?: string }, items: T[], lineIdOf: (item: T) => string | null | undefined): T[] {
   const visible = visibleLineIds(user)
   if (!visible) return items

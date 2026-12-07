@@ -156,6 +156,9 @@ export async function toolOptimizationExplore(agentId: string, args: {
 
     let targetAfter: number | null = null
     let verdictText = ''
+    // 本次下发开的优化记录号(dcw_judge 的入参)。不回传的话 Agent 手里只有探索记录号
+    // opt-exploration-*,拿它判定得「不存在」,记录只能等 supersede/系统兜底(2026-12-08 验收实测)。
+    const optRecordId: string | null = writeOk ? (write.recordId ?? null) : null
     if (writeOk) {
       await sleep(settleSec * 1000)
       currentExecutionScope()?.assertActive()
@@ -208,6 +211,7 @@ export async function toolOptimizationExplore(agentId: string, args: {
     const lines = [
       `探索步完成(已真实写入产线并记录):`,
       `  记录: ${record.id}`,
+      optRecordId ? `  优化记录: ${optRecordId}(本次下发开的受治理记录;观察数采后用 dcw_judge 对它落判定)` : null,
       `  控制: ${node.name}(${controlNodeId}) ${record.controlBefore} → ${record.controlAfter}(步长 ${Number(step).toFixed(3)},方向 ${record.direction}${clamped ? ',触调试边界截断' : ''})`,
       `  响应: ${targetNodeId} ${targetBefore != null ? targetBefore.toFixed(3) : 'n/a'} → ${targetAfter != null ? targetAfter.toFixed(3) : 'n/a'}(Δ=${deltaTarget != null ? deltaTarget.toFixed(3) : 'n/a'},窗口 ${settleSec}s)`,
       `  goal: ${goalText}`,
@@ -224,7 +228,7 @@ export async function toolOptimizationExplore(agentId: string, args: {
     ]
     if (gate.hint) lines.push(`  提示: ${gate.hint}`)
     for (const w of crossCheck.warnings) lines.push(`  ⚠ ${w}`)
-    return { text: lines.join('\n') }
+    return { text: lines.filter(Boolean).join('\n') }
   }
   catch (err) {
     return { text: `探索步失败:${err instanceof Error ? err.message : String(err)}`, isError: true }

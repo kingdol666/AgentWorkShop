@@ -70,6 +70,7 @@ const LANG_PAIRS = [
   ['docs/site/guide/multi-harness.md', 'docs/site/en/guide/multi-harness.md'],
   ['docs/site/guide/aml.md', 'docs/site/en/guide/aml.md'],
   ['docs/site/guide/line-permissions.md', 'docs/site/en/guide/line-permissions.md'],
+  ['docs/site/guide/connection-protocol.md', 'docs/site/en/guide/connection-protocol.md'],
   ['docs/site/guide/channels-sessions.md', 'docs/site/en/guide/channels-sessions.md'],
   ['docs/site/guide/projects.md', 'docs/site/en/guide/projects.md'],
   ['docs/site/guide/rsi.md', 'docs/site/en/guide/rsi.md'],
@@ -177,12 +178,12 @@ for (const { re, why } of BANNED) {
 }
 
 section('[3b/6] 站点配置与新增页面存在性')
-for (const f of ['docs/site/guide/aml.md', 'docs/site/en/guide/aml.md', 'docs/site/guide/line-integration.md', 'docs/site/en/guide/line-integration.md']) {
+for (const f of ['docs/site/guide/aml.md', 'docs/site/en/guide/aml.md', 'docs/site/guide/line-integration.md', 'docs/site/en/guide/line-integration.md', 'docs/site/guide/connection-protocol.md', 'docs/site/en/guide/connection-protocol.md']) {
   if (existsSync(join(ROOT, f))) ok(`${f} 存在`)
   else bad(`${f} 缺失(导航已指向它)`)
 }
 const cfg = read('docs/site/.vitepress/config.mts') ?? ''
-for (const [needle, why] of [['/guide/aml', '中文侧栏缺少 AML 条目'], ['/en/guide/aml', '英文侧栏缺少 AML 条目']]) {
+for (const [needle, why] of [['/guide/aml', '中文侧栏缺少 AML 条目'], ['/en/guide/aml', '英文侧栏缺少 AML 条目'], ['/guide/connection-protocol', '中文侧栏缺少连接协议条目'], ['/en/guide/connection-protocol', '英文侧栏缺少连接协议条目']]) {
   if (cfg.includes(needle)) ok(`config.mts 含 ${needle}`)
   else bad(`config.mts 缺 ${needle} —— ${why}`)
 }

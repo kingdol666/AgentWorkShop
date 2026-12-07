@@ -10,23 +10,109 @@
 //   home  模式：npm -g / npx 全局安装后任意目录 → 配置根 = ~/.AgentWorkShop
 //               （AW_HOME 可重定向），应用载荷来自本包
 // ============================================================
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, parse, relative, resolve } from 'node:path'
 
 export const HOME_DIRNAME = '.AgentWorkShop'
+
+// ============================================================
+// 路径规范化(Windows 8.3 短名 → 长路径)
+// ------------------------------------------------------------
+// 背景(2026-12-08 发布冒烟实测):Node 24 内置 libuv 1.52.1 起 uv_fs_event_start 不再把
+// 被监听目录转成长路径,但事件路径仍对变化文件做 GetLongPathNameW 并断言以其为前缀 ——
+// 被监听目录含 8.3 短名分量(如 os.tmpdir() 在部分 Windows 上返回的
+// C:\Users\ADMINI~1\AppData\Local\Temp)时,首个新建子目录/修改事件直接 abort 进程
+// (Assertion failed: !_wcsnicmp(filename, dir, dirlen), src\win\fs-event.c:72),
+// 表现为"监听端口后约 1 秒进程消失、健康门超时"。上游 libuv 已改为优雅降级,当前 Node 未含。
+// 对策:配置根/数据根在入口处统一展开短名,fs.watch 调用点再做一次。
+//
+// 只在 Windows 生效:POSIX 的 realpath 会解析符号链接,改变 ~/.AgentWorkShop 等路径的
+// 文本形态,与 findLocalConfigRoot 的 homedir() 比较口径不一致,故保持原样。
+// ============================================================
+const CANONICAL_WIN = process.platform === 'win32'
+/** 仅缓存规范化成功的输入;失败(权限/网络盘瞬时不可达等)下次重试,绝不让规范化阻断启动 */
+const canonicalCache = new Map()
+/** 缓存上限:输入基本固定(env 值与少量监听目标),设上限只为防御调用方传入海量不同路径 */
+const CANONICAL_CACHE_MAX = 512
+
+/**
+ * 保留调用方给定的盘符/UNC 根:realpath 会把 SUBST 盘、映射网络盘解析成真实位置
+ * (Z:\ → \\server\share\...),而 cmd.exe 等不支持 UNC 作为工作目录 —— 只取长名展开后的
+ * 相对部分接回原根。根一致(绝大多数情况)直接返回真实路径。
+ */
+function keepGivenRoot(real, input) {
+  const inputRoot = parse(input).root
+  const realRoot = parse(real).root
+  if (inputRoot.toLowerCase() === realRoot.toLowerCase()) return real
+  try {
+    const rootReal = realpathSync.native(resolve(inputRoot))
+    const rest = relative(rootReal, real)
+    return rest ? join(inputRoot, rest) : input
+  }
+  catch {
+    return input
+  }
+}
+
+function canonicalWin(p) {
+  try {
+    return keepGivenRoot(realpathSync.native(p), p)
+  }
+  catch {
+    // 尚不存在(全新 home 首次启动即属此类):向上找最近存在的祖先,规范化后接回剩余段
+    const parent = dirname(p)
+    if (parent === p) return null
+    const parentReal = canonicalWin(parent)
+    return parentReal ? join(parentReal, basename(p)) : null
+  }
+}
+
+/**
+ * 路径规范化为长路径形式(Windows 展开 8.3 短名;其余平台原样返回)。
+ * - 路径存在 → 真实长路径(保留给定盘符/UNC 根,见 keepGivenRoot);
+ * - 尚不存在 → 按最近存在的祖先规范化后接回剩余段;
+ * - 解析不出(根都不存在)→ 原样返回;本函数不抛错。
+ */
+export function canonicalPath(input) {
+  if (!CANONICAL_WIN || !input) return input
+  const hit = canonicalCache.get(input)
+  if (hit !== undefined) return hit
+  let out = input
+  try {
+    const real = canonicalWin(input)
+    if (real) {
+      out = real
+      if (canonicalCache.size >= CANONICAL_CACHE_MAX) canonicalCache.clear()
+      canonicalCache.set(input, out)
+    }
+  }
+  catch {
+    out = input
+  }
+  return out
+}
+
+/** 就地规范化配置根相关环境变量(AW_HOME / AW_DESKTOP_HOME / AW_DATA_DIR),返回同一 env 对象 */
+export function canonicalHomeEnv(env = process.env) {
+  for (const key of ['AW_HOME', 'AW_DESKTOP_HOME', 'AW_DATA_DIR']) {
+    const raw = env[key]
+    if (raw && String(raw).trim()) env[key] = canonicalPath(resolve(String(raw).trim()))
+  }
+  return env
+}
 
 /** Desktop shares the Web/CLI home by default so both front ends read the same
  *  config, SQLite, plugins and AML state. AW_DESKTOP_HOME or AW_HOME override it.
  *  Only one backend may write a given home at a time (single-writer lock). */
 export function desktopHome(env = process.env) {
-  return resolve(env.AW_DESKTOP_HOME?.trim() || env.AW_HOME?.trim() || join(homedir(), HOME_DIRNAME))
+  return canonicalPath(resolve(env.AW_DESKTOP_HOME?.trim() || env.AW_HOME?.trim() || join(homedir(), HOME_DIRNAME)))
 }
 
-/** 配置根：AW_HOME 环境变量 > ~/.AgentWorkShop */
+/** 配置根：AW_HOME 环境变量 > ~/.AgentWorkShop(返回长路径形式) */
 export function awHome(env = process.env) {
-  if (env.AW_HOME && String(env.AW_HOME).trim()) return String(env.AW_HOME).trim()
-  return join(homedir(), HOME_DIRNAME)
+  if (env.AW_HOME && String(env.AW_HOME).trim()) return canonicalPath(String(env.AW_HOME).trim())
+  return canonicalPath(join(homedir(), HOME_DIRNAME))
 }
 
 /** 是否为 AgentWorkShop 项目检出（两个标记文件齐备） */
@@ -52,7 +138,7 @@ export function findLocalConfigRoot(startDir = process.cwd()) {
   let dir = resolve(startDir)
   for (;;) {
     const candidate = join(dir, HOME_DIRNAME)
-    if (dir !== home && existsSync(candidate) && statSync(candidate).isDirectory()) return candidate
+    if (dir !== home && existsSync(candidate) && statSync(candidate).isDirectory()) return canonicalPath(candidate)
     const parent = dirname(dir)
     if (parent === dir || dir === home) return null
     dir = parent
@@ -140,7 +226,7 @@ export function resolveRunMode({ cwd, packageRoot, env = process.env } = {}) {
  * ensureDataDir(cwd, env) 的迁移目标(cwd 内)与解析源(process.cwd())不一致。
  */
 export function dataDirFor(cwd = process.cwd(), env = process.env) {
-  if (env.AW_DATA_DIR && String(env.AW_DATA_DIR).trim()) return resolve(String(env.AW_DATA_DIR).trim())
+  if (env.AW_DATA_DIR && String(env.AW_DATA_DIR).trim()) return canonicalPath(resolve(String(env.AW_DATA_DIR).trim()))
   const rm = resolveRunMode({ cwd, env })
   return rm.dataDir
 }
@@ -248,6 +334,8 @@ export function ensureAmlDir(cwd = process.cwd(), env = process.env) {
 export default {
   HOME_DIRNAME,
   awHome,
+  canonicalPath,
+  canonicalHomeEnv,
   isRepoRoot,
   findRepoRoot,
   findLocalConfigRoot,

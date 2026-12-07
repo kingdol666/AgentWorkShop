@@ -22,8 +22,8 @@ test('supervisor history formatter records host-tool starts and compact results'
 test('supervisor host-tool events are appended through the active task workspace', async () => {
   const entries: Array<{ taskId: string, message: string }> = []
   const workspace = {
-    reportTask: async (input: { taskId: string, message?: string }) => {
-      entries.push({ taskId: input.taskId, message: input.message ?? '' })
+    recordSupervisionHistory: async (input: { taskId: string, message: string }) => {
+      entries.push({ taskId: input.taskId, message: input.message })
       return {} as never
     },
   }
@@ -32,4 +32,7 @@ test('supervisor host-tool events are appended through the active task workspace
   await recordSupervisionToolHistory(workspace, 'root-1', event)
 
   assert.deepEqual(entries, [{ taskId: 'root-1', message: '🔧 read_node(node_id=node-1)' }])
+  // 非工具事件不落历史
+  await recordSupervisionToolHistory(workspace, 'root-1', { type: 'agent_end' })
+  assert.equal(entries.length, 1)
 })

@@ -1,7 +1,8 @@
 {
  "line": {
   "name": "锂电池涂布线(测试)",
-  "description": "onboarding-e2e-20261028 全流程测试线:文档接入→模拟孪生→频道锻造"
+  "description": "onboarding-e2e-20261028 全流程测试线:文档接入→模拟孪生→频道锻造",
+  "simulated": true
  },
  "product": {
   "name": "NCM811 正极极片"

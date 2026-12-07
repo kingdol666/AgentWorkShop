@@ -63,7 +63,9 @@ curl -X POST $API/api/workshop/daq/$NODE_ID/test -H "Authorization: Bearer $TOKE
   offline with a readable `lastError`, and resumes automatically when publishing returns.
 - **Line gating**: nodes sample only after being assigned to a line (`lineId`) and the
   line is running (bound to a product/recipe batch). Stopping the line sets them
-  offline. Unassigned nodes do not sample.
+  offline. Unassigned nodes do not sample. With the acquisition controller running but no
+  line started, nodes stay offline with no `lastError` — that is not a driver failure;
+  sampling resumes once the line starts.
 - **Batch tagging**: every sample taken while running is tagged `product/recipe/runId`,
   so data is queried per batch.
 

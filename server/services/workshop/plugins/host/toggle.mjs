@@ -4,6 +4,7 @@
  */
 import { dirname } from 'node:path'
 import { existsSync, mkdirSync, statSync, watch } from 'node:fs'
+import { canonicalPath } from '@/shared/config/home.mjs'
 import { getPluginHost } from './api.mjs'
 import { modePaths } from './config.mjs'
 import { readDisabledSet, statePathFor, writeDisabledSet } from './state.mjs'
@@ -38,7 +39,8 @@ export function ensureStateWatcher(host) {
     lastMtime = existsSync(statePath) ? statSync(statePath).mtimeMs : 0
     // watch 目录而非文件:writeDisabledSet 用 rename 原子替换,POSIX 的文件级
     // watch 挂在旧 inode 上,首次启停后静默失效;目录监听对 rename 稳定
-    watch(dirname(statePath), (_event, filename) => {
+    // 目标先展开为长路径:含 8.3 短名分量的目录被监听时 libuv 会在首个事件上 abort 进程(Node 24)
+    watch(canonicalPath(dirname(statePath)), (_event, filename) => {
       if (filename && filename !== 'plugins-state.json') return
       onChange()
     })

@@ -102,7 +102,11 @@ const provisioned = await Promise.all(list.map(async (scen) => {
 const runs = []
 for (const { scen, rec } of provisioned) {
   const s = SCENARIOS[scen]
-  const ch = (await api.call('POST', '/api/workshop/channels', { name: `闭环寻优-${scen}-${tag}`, scenarioPrompt: `本频道执行 ${s.zh} 闭环寻优:一切决策基于 daq_query 实测数字与工艺机理,写入走 dcw_control(配方窗内),每轮留痕。` })).data
+  // harness fix (2026-12-08): 本频道要执行 dcw_control/dcw_judge 等工业工具,必须显式申请
+  // production_line_integrated 频道(server .../host-tool-bridge/dispatch.ts:244-246 的档位门;
+  // channels.post.ts:71 只认 body.channelMode/body.lineId)。缺省落成 generic 时 omp 工艺工程师
+  // 的每笔写入都会被「通用频道不开放产线工业工具。」拒绝(C1 同源缺陷,cii-e2-c1-r4 实测)。
+  const ch = (await api.call('POST', '/api/workshop/channels', { name: `闭环寻优-${scen}-${tag}`, channelMode: 'production_line_integrated', scenarioPrompt: `本频道执行 ${s.zh} 闭环寻优:一切决策基于 daq_query 实测数字与工艺机理,写入走 dcw_control(配方窗内),每轮留痕。` })).data
   const CH = ch?.channelId ?? ch?.id
   if (!CH) throw new Error(`[${scen}] 频道创建失败: ${JSON.stringify(ch).slice(0, 200)}`)
   const leadR = (await api.call('POST', '/api/workshop/agents', { name: `优化总工-${tag}-${scen}`, harness: 'omp', config: { rpcMode: 'rpc', intro: '督办与验收', systemPromptPrefix: '你是优化总工。把寻优任务拆解派给工艺工程师;督办进度(长等待属正常工艺响应,勿频繁催促);收口前核对其数据链(测量→决策→写入→复测→判定)。中文简短。' } })).data
@@ -118,8 +122,19 @@ for (const { scen, rec } of provisioned) {
   await api.call('POST', `/api/workshop/channels/${CH}/activate`, {})
   const inst = (await api.call('GET', `/api/workshop/channels/${CH}/agents`)).data ?? []
   const WI = inst.find(a => a.role === 'worker')
-  for (const nodeId of Object.values(rec.dcw)) await api.call('POST', '/api/workshop/agent-tools/bindings', { agentId: WI.id, nodeId, kind: 'dcw', mode: 'auto' })
-  for (const nodeId of Object.values(rec.daq)) await api.call('POST', '/api/workshop/agent-tools/bindings', { agentId: WI.id, nodeId, kind: 'daq', mode: 'auto' })
+  // harness fix (2026-12-08): 首绑恒 manual —— server/api/workshop/agent-tools/bindings/index.post.ts:15-17,81-87
+  // 对 dcw/recipe 类绑定**忽略 body.mode='auto'**(响应 modeForced:'manual'),auto 必须绑定创建后
+  // PATCH { mode:'auto', confirm:true } 显式切换。此前只 POST 不 PATCH → 写绑定落 manual,
+  // worker 每笔写入都要求人工批准(审批卡 ap-190e43bf),无人值守跑满 15 min 预算 0 写
+  // → BUDGET_TIMEOUT(cii-c3-r4d 实测;approval-gate.mjs bindMode 同款两步写法)。
+  const bindAuto = async (nodeId, kind) => {
+    const b = await api.call('POST', '/api/workshop/agent-tools/bindings', { agentId: WI.id, nodeId, kind, mode: 'auto' })
+    const id = b?.data?.binding?.id
+    if (id && b?.data?.binding?.mode !== 'auto') await api.call('PATCH', `/api/workshop/agent-tools/bindings/${id}`, { mode: 'auto', confirm: true })
+    return id
+  }
+  for (const nodeId of Object.values(rec.dcw)) await bindAuto(nodeId, 'dcw')
+  for (const nodeId of Object.values(rec.daq)) await bindAuto(nodeId, 'daq')
   const goal = await api.call('POST', `/api/workshop/channels/${CH}/tasks`, { title: `${s.zh}:回到 ${s.pv.target}±${s.pv.tol} ${s.pv.unit}`, description: missionBrief(scen), parts: [{ text: missionBrief(scen) }], mode: 'goal', modeConfig: { goalCriteria: `${s.pv.label}连续两轮复测在 ${s.pv.target - s.pv.tol}~${s.pv.target + s.pv.tol} ${s.pv.unit} 内,全部守卫约束满足,dcw_judge 已提交,每轮决策依据已留痕` } })
   const taskId = goal.data?.id ?? goal.data?.task?.id
   // 2026-11-02 兜底:若 lead 首轮后不再消费队列(实测 SUBMITTED 滞留),把根任务改派给

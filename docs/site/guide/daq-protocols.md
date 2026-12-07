@@ -54,7 +54,8 @@ curl -X POST $API/api/workshop/daq/$NODE_ID/test -H "Authorization: Bearer $TOKE
   队列→入库(时间戳=到达时刻);设备停发时不写任何样本,超过 `staleMs`(默认 300s,
   建议设为设备发布周期的 2–3 倍)置 offline 并在 `lastError` 说明原因;恢复发布自动续采。
 - **产线门控**:节点挂到产线(lineId)且产线开跑(绑定产品/配方批次)后才开始采集;
-  停线即 offline。未分配节点不采集。
+  停线即 offline。未分配节点不采集。采集总控显示运行中但产线未开跑时,节点保持
+  offline 且无 `lastError` —— 这不是驱动故障,开跑后自动恢复采样。
 - **批次打标**:运行中的每个样本自动携带 `product/recipe/runId`,数据按批次隔离查询。
 
 ## MQTT 结构化解析与用户 sink

@@ -27,6 +27,7 @@ const zhGuide = [
   { text: '六协议数采与数控', link: '/guide/daq-protocols' },
   { text: '产线集成与虚拟割接', link: '/guide/line-integration' },
   { text: '数控读写集成', link: '/guide/dcw-read-write' },
+  { text: '连接协议与频道绑定', link: '/guide/connection-protocol' },
   { text: 'HITL 人机协同审批', link: '/guide/hitl' },
   { text: 'Recipe 版本管理', link: '/guide/recipe-versions' },
   { text: '多 Harness Agent 团队', link: '/guide/multi-harness' },
@@ -54,6 +55,7 @@ const enGuide = [
   { text: 'Six-protocol DAQ & control', link: '/en/guide/daq-protocols' },
   { text: 'Line integration & virtual cutover', link: '/en/guide/line-integration' },
   { text: 'Read-write DCW', link: '/en/guide/dcw-read-write' },
+  { text: 'Connection protocol & channel binding', link: '/en/guide/connection-protocol' },
   { text: 'HITL approvals', link: '/en/guide/hitl' },
   { text: 'Recipe versioning', link: '/en/guide/recipe-versions' },
   { text: 'Multi-harness agent teams', link: '/en/guide/multi-harness' },
@@ -78,7 +80,7 @@ const enGuide = [
 const guideSections = [
   { zh: '快速开始', en: 'Get started', pages: ['getting-started', 'first-session', 'configuration'] },
   { zh: 'Agent 工作台', en: 'Agent Workbench', pages: ['harness-ui', 'channels-sessions', 'multi-harness', 'projects', 'agent-prefabs', 'memory-lifecycle', 'memory-graph', 'rsi', 'governed-learning', 'idd-rag-plugins'] },
-  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'line-permissions', 'hitl', 'recipe-versions'] },
+  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'connection-protocol', 'line-permissions', 'hitl', 'recipe-versions'] },
   { zh: '数据与建模', en: 'Data and modeling', pages: ['eda', 'analysis-reports', 'aml', 'ontology'] },
   { zh: '版本与许可', en: 'Releases and license', pages: ['changelog', 'license'] },
 ]

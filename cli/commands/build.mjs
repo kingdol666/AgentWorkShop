@@ -2,7 +2,7 @@
 // 指令:build — 生产构建（nuxt build → .output/）
 // ============================================================
 import { color } from '../core/logger.mjs'
-import { localBypassEnv } from '../core/context.mjs'
+import { buildChildEnv } from '../core/context.mjs'
 import { runChild } from '../core/child-lifecycle.mjs'
 import { postBuildArtifacts } from '../core/post-build.mjs'
 import { withBuildLock } from '../core/build-lock.mjs'
@@ -28,7 +28,8 @@ export async function run(argv, ctx) {
       console.log(`${color.cyan('›')} 构建生产产物 .output/ ...`)
       // 统一生命周期:转发 SIGINT/SIGTERM(子进程不再变孤儿) + 等待退出 + 超时强杀
       // + 退出码传播(被信号杀死 → 128+N,不再 code ?? 0 误报成功)
-      const env = localBypassEnv()
+      // buildChildEnv:回环代理豁免 + 冷缓存构建所需的 Node 堆上限(默认堆在 Nitro 服务端打包阶段会溢出)
+      const env = buildChildEnv()
       env.NODE_OPTIONS = [env.NODE_OPTIONS, '--disable-warning=DEP0155'].filter(Boolean).join(' ')
       const code = await runChild(process.execPath, [nuxtBin, 'build'], {
         cwd: root,

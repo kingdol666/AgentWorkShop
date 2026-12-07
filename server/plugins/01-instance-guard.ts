@@ -17,9 +17,13 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+// 相对路径导入:本插件要能被原生 Node 直接加载(tests/security-b1-locks 用 --experimental-strip-types
+// 在独立进程里跑它),那里没有 `@/` 别名。
+import { canonicalPath } from '../../shared/config/home.mjs'
 
 const SKIP = process.env.AW_SKIP_DATA_LOCK === '1'
-const ROOT = resolve(process.env.AW_HOME ?? process.cwd())
+// 模块级求值早于 00-canonical-home 插件执行:锁目录路径自行展开为长路径,与规范化后的配置根同址
+const ROOT = canonicalPath(resolve(process.env.AW_HOME ?? process.cwd()))
 const DIR = join(ROOT, '.runtime')
 const LOCK = join(DIR, 'data.lock')
 /** 优雅停机兜底:close 链卡死时也不让进程永不退出 */
