@@ -111,7 +111,9 @@ async function api(method, path, body, token, timeoutMs = 180_000) {
   catch { /* 非 JSON */ }
   return { status: res.status, ...(json ?? {}) }
 }
-const H = () => facts.token
+// 管理员 token 只留在进程内:facts 会整份落进证据报告(曾经把 token 一起写了出去)
+let adminToken = ''
+const H = () => adminToken
 const invText = r => String(r?.data?.result?.text ?? r?.data?.text ?? '')
 const invErr = r => Boolean(r?.data?.result?.isError ?? r?.data?.isError)
 const parseToolJson = (r) => {
@@ -182,10 +184,10 @@ try {
   openDb()
   const email = `rsi-live-${TAG}@awshop.local`
   const reg = await api('POST', '/api/users/register', { name: `rsi-live-admin-${TAG}`, email, password: 'RsiLive#2026' })
-  facts.token = reg.data?.token
+  adminToken = reg.data?.token
   facts.userId = reg.data?.user?.id
-  ok('E2', 'admin 注册/登录', Boolean(facts.token), `status=${reg.status}`)
-  if (!facts.token) throw new Error('注册失败')
+  ok('E2', 'admin 注册/登录', Boolean(adminToken), `status=${reg.status}`)
+  if (!adminToken) throw new Error('注册失败')
 
   // ── 1. 真实产线/节点/配方/频道 ─────────────────────────────────────────
   const lineA = pick(await api('POST', '/api/workshop/dcw/lines', { name: `RSI-LineA-${TAG}` }, H()), 'data.line.id', 'data.id')
@@ -652,7 +654,9 @@ finally {
     kind: 'rsi-live-e2e',
     at: new Date().toISOString(),
     base: BASE,
-    main: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).stdout.trim(),
+    // AW_REPO 指向 npm 安装目录时不是 git 检出:受测对象记为包名@版本
+    main: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).stdout.trim()
+      || `npm:agentworkshop@${JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version}`,
     home: KEEP ? HOME : '(removed)',
     pass,
     fail,
