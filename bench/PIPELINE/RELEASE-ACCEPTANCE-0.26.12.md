@@ -20,7 +20,7 @@ SHA-256：
 3cf4c1e0e138d95f8f135a0720a5914116aaf13d28599250c4261e08dabe4c5d  AgentWorkShop-Setup-0.26.12-win-x64.exe
 ```
 
-> 当前环境没有 npm registry / GitHub Release 凭据，本次为**本地发布候选**：包与安装包已生成、校验、安装验证；未执行 `npm publish` 或上传 Release。`npm publish --dry-run` 已验证包元数据（name=`agentworkshop`，version=`0.26.12`，7594 files，47.7 MB），仅因未登录 registry 退出。
+> GitHub Release 已发布：<https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.12>，安装包、npm 包与校验和均已上传。当前环境没有 npm registry 凭据，**未执行 `npm publish`**；npm 包以 Release 资产形式提供，可下载后 `npm install -g <tgz>`。`npm publish --dry-run` 已验证包元数据（name=`agentworkshop`，version=`0.26.12`，7594 files，47.7 MB），仅因未登录 registry 退出。
 
 ## 二、本版修复
 
@@ -121,7 +121,7 @@ SHA-256：
 
 1. **覆盖升级路径未闭环**：0.26.11 的 NSIS 旧卸载器在本机无法卸载旧应用（提示 “Failed to uninstall old application”），本次通过将旧目录改名为 `agentworkshop-0.26.11-backup` 后全新安装绕过。新安装目录可能缺少 `Uninstall AgentWorkShop.exe`，安装注册不完整。后续需单独修 NSIS 升级/卸载链路。
 2. **桌面窗口截图白屏待复核**：状态文件与后端健康均正常，但当前截图中应用窗口内容为空白；需用 Electron DevTools/渲染器日志确认是加载时序、资源 404、GPU 还是前台窗口遮挡。该项未判定为发布阻断。
-3. **正式分发未上传**：npm registry 与 GitHub Release 均无凭据；当前仅本地发布候选。
+3. **npm registry 未发布**：无 npm 凭据；GitHub Release 已发布，包以 Release 资产提供。
 4. **工作区未清理**：大量未跟踪的验收报告、bench results、论文材料不应盲目 `git add -A`；发布提交仅纳入产品修复与必要文档。
 
 ## 七、复现命令
