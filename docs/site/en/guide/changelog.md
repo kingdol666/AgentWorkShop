@@ -1,3 +1,7 @@
+## v0.26.18 — Release-chain exercise version (2026-12-09)
+
+- **No functional changes**: this version exists as the live-exercise target for the 0.26.17 auto-download fix — a desktop install with auto-update enabled should discover this version automatically, **actually start the background download** (the 0.26.17 fix), stage it silently, and switch when the user clicks "Restart and update".
+
 ## v0.26.17 — Fix: the auto-update switch's background download never fired (2026-12-09)
 
 - **Auto-download was silently rejected inside the check job**: the "download on discovery" branch of the `autoUpdate` switch (introduced in 0.26.15) runs inside the check job's body, and `beginDownload()` requests its slot from `startUpdateJob('download')` while that slot is still held by the running check job — the request always returns null, so the automatic download **never actually started**, with no error surfaced (persistence of the switch, version checks, manual downloads and restart switching were unaffected). The release-chain exercise E2E of 0.26.16 exposed exactly this: the check discovered the new version within 3 seconds, then the state sat at `available` while the `updates/` directory never appeared.
