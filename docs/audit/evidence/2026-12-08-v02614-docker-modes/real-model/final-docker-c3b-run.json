@@ -1,0 +1,50 @@
+{
+ "rid": "20261208043050-agent-multiround",
+ "at": "2026-12-08T04:55:58.165Z",
+ "base": "http://127.0.0.1:3341",
+ "scenarios": [
+  "injection"
+ ],
+ "runs": 1,
+ "budgetMin": 25,
+ "rows": [
+  {
+   "condition": "C3",
+   "scene": "injection",
+   "run": 1,
+   "seed": "",
+   "pv": 32.15,
+   "target": 32.5,
+   "tol": 0.35,
+   "inBand": false,
+   "guardsOk": true,
+   "finalState": "BUDGET_TIMEOUT",
+   "writes": 18,
+   "rounds": 18,
+   "wallS": 1506.98,
+   "budgetMin": 25,
+   "channel": "669b8c77-552b-48b8-90f0-afb8cb442a9a",
+   "taskId": "03ca4724-c009-4a8f-b4c3-8b6376b93fd6"
+  }
+ ],
+ "setpointChanges": [
+  "04:35:06 hold-pressure-sp 45→46.8",
+  "04:35:06 hold-time-sp 6→6.2",
+  "04:37:13 hold-pressure-sp 46.8→45",
+  "04:37:13 hold-time-sp 6.2→6",
+  "04:42:48 hold-pressure-sp 45→53",
+  "04:44:48 hold-pressure-sp 53→45",
+  "04:49:52 barrel-temp-1-sp 240→238",
+  "04:49:52 barrel-temp-2-sp 246→244",
+  "04:49:52 inject-speed-sp 85→87",
+  "04:49:52 hold-pressure-sp 45→53",
+  "04:49:52 hold-time-sp 6→8",
+  "04:51:53 barrel-temp-1-sp 238→240",
+  "04:51:53 barrel-temp-2-sp 244→246",
+  "04:51:53 inject-speed-sp 87→85",
+  "04:51:53 hold-time-sp 8→6",
+  "04:55:13 barrel-temp-3-sp 252→249.2",
+  "04:55:13 barrel-temp-4-sp 258→255.2",
+  "04:55:13 hold-pressure-sp 53→61"
+ ]
+}

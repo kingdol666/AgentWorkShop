@@ -1,0 +1,187 @@
+{
+  "scenario": "d",
+  "startedAt": "2026-12-08T05:36:16.975Z",
+  "checks": [
+    {
+      "name": "d:前置 —— 用的是旧版种子(没有插值变量,对象存储仍指向已下架的 minio/minio)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "d:实例启动,健康检查可读",
+      "pass": true,
+      "detail": "version=0.26.14 · 启动用时 3.1s"
+    },
+    {
+      "name": "d:取得管理员令牌",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "d:数采不降级",
+      "pass": true,
+      "detail": "依赖就绪用时 10s · {\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":false,\"degraded\":false,\"warning\":\"对象存储(MinIO)不可达:图像帧已降级本地磁盘(data/daq-objects/),采集不中断。(daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login';恢复后可点「重连」)\",\"startedBy\":\"docker\",\"lastCheckAt\":\"2026-12-08T13:36:18.570+08:00\",\"endpoints\":{\"mqtt\":\"127.0.0.1:1883\",\"timescale\":\"127.0.0.1:5433\",\"objectstore\":\"127.0.0.1:9000\"},\"relocated\":[{\"dependency\":\"timescale\",\"label\":\"Timescale\",\"from\":5432,\"to\":5433,\"reason\":\"5432 已被 timescaledb 占用\"}],\"stack\":\"awshop-54fad7\",\"objectStoreNote\":\"daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login'\",\"mode\":\"auto\"}"
+    },
+    {
+      "name": "d:MQTT / Timescale 在线(对象存储镜像不可用,按设计落本地磁盘)",
+      "pass": true,
+      "detail": "{\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":false,\"degraded\":false,\"warning\":\"对象存储(MinIO)不可达:图像帧已降级本地磁盘(data/daq-objects/),采集不中断。(daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login';恢复后可点「重连」)\",\"startedBy\":\"docker\",\"lastCheckAt\":\"2026-12-08T13:36:18.570+08:00\",\"endpoints\":{\"mqtt\":\"127.0.0.1:1883\",\"timescale\":\"127.0.0.1:5433\",\"objectstore\":\"127.0.0.1:9000\"},\"relocated\":[{\"dependency\":\"timescale\",\"label\":\"Timescale\",\"from\":5432,\"to\":5433,\"reason\":\"5432 已被 timescaledb 占用\"}],\"stack\":\"awshop-54fad7\",\"objectStoreNote\":\"daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login'\",\"mode\":\"auto\"}"
+    },
+    {
+      "name": "d:依赖由 docker 拉起",
+      "pass": true,
+      "detail": "startedBy=docker"
+    },
+    {
+      "name": "d:MQTT 与 Timescale 是真实实现,对象存储落本地磁盘(首读即到位:第 1 次读取)",
+      "pass": true,
+      "detail": "{\"tsdb\":\"timescale\",\"queue\":\"mqtt\",\"objectstore\":\"disk\"}"
+    },
+    {
+      "name": "d:规划文件已落盘",
+      "pass": true,
+      "detail": "data/daq-infra-plan.json"
+    },
+    {
+      "name": "d:容器身份按数据目录派生(没碰默认名字 awshop-daq-*)",
+      "pass": true,
+      "detail": "stack=awshop-54fad7 · 容器名 awshop-daq-mosquitto 已属于其它 compose 项目(agentworkshop)"
+    },
+    {
+      "name": "d:daq-mosquitto 在跑,发布端口 = 规划端口 1883",
+      "pass": true,
+      "detail": "running · 127.0.0.1:1883->1883/tcp"
+    },
+    {
+      "name": "d:daq-mosquitto 属于 compose 项目 awshop-54fad7",
+      "pass": true,
+      "detail": "project=awshop-54fad7"
+    },
+    {
+      "name": "d:daq-timescale 在跑,发布端口 = 规划端口 5433",
+      "pass": true,
+      "detail": "running · 127.0.0.1:5433->5432/tcp"
+    },
+    {
+      "name": "d:daq-timescale 属于 compose 项目 awshop-54fad7",
+      "pass": true,
+      "detail": "project=awshop-54fad7"
+    },
+    {
+      "name": "d:对象存储容器没有被创建(镜像拉不下来就不硬拉)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "d:数据卷 awshop-54fad7_awshop-daq-tsdata 已创建",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "d:旧种子里拉不下来的对象存储没有拖垮必需依赖,原因如实写进状态",
+      "pass": true,
+      "detail": "objectStoreNote=daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login'"
+    },
+    {
+      "name": "d:旧版种子 → 生成覆盖文件:容器名 + !override 端口",
+      "pass": true,
+      "detail": "# AgentWorkShop 自动生成,请勿手改:数采依赖的容器名与宿主机端口规划。\n# 手动复现同一套栈:docker compose --env-file <数据目录>/daq-infra-credentials.env\n#   --env-file <数据目录>/daq-infra-plan.env -f docker-compose.yml -f <本文件> --project-name <项目名> up -d\nservices:\n  daq-mosquitto:\n    container_name: awshop-54fad7-daq-mosquitto\n  daq-timescale:\n    container_name: awshop-54fad7-daq-timescale\n    ports: !override\n      - \"127.0.0.1:5433:5432\"\n  daq-minio:\n    container_name: awshop-54fad7-daq-minio\n"
+    },
+    {
+      "name": "d:compose 命令行带上了覆盖文件与项目名",
+      "pass": true,
+      "detail": "[\"compose\",\"--env-file\",\"E:\\\\aw-acc-r5\\\\dk-d\\\\data\\\\daq-infra-credentials.env\",\"-f\",\"E:\\\\aw-acc-r5\\\\dk-d\\\\docker-compose.yml\",\"-f\",\"E:\\\\aw-acc-r5\\\\dk-d\\\\data\\\\daq-infra.compose-override.yml\",\"--project-name\",\"awshop-54fad7\",\"up\",\"-d\",\"daq-mosquitto\",\"daq-timescale\",\"daq-minio\"]"
+    }
+  ],
+  "facts": {
+    "d·infra": {
+      "mqttOnline": true,
+      "tsdbOnline": true,
+      "objectStoreOnline": false,
+      "degraded": false,
+      "warning": "对象存储(MinIO)不可达:图像帧已降级本地磁盘(data/daq-objects/),采集不中断。(daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login';恢复后可点「重连」)",
+      "startedBy": "docker",
+      "lastCheckAt": "2026-12-08T13:36:18.570+08:00",
+      "endpoints": {
+        "mqtt": "127.0.0.1:1883",
+        "timescale": "127.0.0.1:5433",
+        "objectstore": "127.0.0.1:9000"
+      },
+      "relocated": [
+        {
+          "dependency": "timescale",
+          "label": "Timescale",
+          "from": 5432,
+          "to": 5433,
+          "reason": "5432 已被 timescaledb 占用"
+        }
+      ],
+      "stack": "awshop-54fad7",
+      "objectStoreNote": "daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login'",
+      "mode": "auto"
+    },
+    "d·日志(本次启动新增的 daq-infra 行)": [
+      "{\"t\":\"2026-12-08T13:36:22.702+08:00\",\"level\":\"warn\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 对象存储镜像拉取失败,只拉起 MQTT 与 Timescale;图像帧降级本地磁盘,采集不中断:daq-minio Error pull access denied for minio/minio, repository does not exist or may require 'docker login'\"}",
+      "{\"t\":\"2026-12-08T13:36:23.377+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] docker compose 拉起完成:daq-mosquitto daq-timescale\"}",
+      "{\"t\":\"2026-12-08T13:36:23.377+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 容器身份 awshop-54fad7:容器名 awshop-daq-mosquitto 已属于其它 compose 项目(agentworkshop)\"}",
+      "{\"t\":\"2026-12-08T13:36:23.377+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 默认端口被占用,已改用空闲端口:Timescale 5432→5433(5432 已被 timescaledb 占用);规划见 E:\\\\aw-acc-r5\\\\dk-d\\\\data\\\\daq-infra-plan.json\"}",
+      "{\"t\":\"2026-12-08T13:36:27.911+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 等到 Timescale 可用:4.5s\"}",
+      "{\"t\":\"2026-12-08T13:36:27.911+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 真实链路就绪(mqtt=127.0.0.1:1883, timescale=127.0.0.1:5433, objectstore=disk-degraded, 来源=docker)\"}"
+    ],
+    "d·后端": {
+      "tsdb": "timescale",
+      "queue": "mqtt",
+      "objectstore": "disk",
+      "reads": 1,
+      "settledAfterMs": 1140
+    },
+    "d·规划": {
+      "version": 1,
+      "updatedAt": "2026-12-08T13:36:19.514+08:00",
+      "project": "awshop-54fad7",
+      "stack": "awshop-54fad7",
+      "identityReason": "容器名 awshop-daq-mosquitto 已属于其它 compose 项目(agentworkshop)",
+      "cfgPorts": {
+        "mqtt": 1883,
+        "timescale": 5432,
+        "objectstore": 9000
+      },
+      "ports": {
+        "mqtt": 1883,
+        "timescale": 5433,
+        "objectstore": 9000
+      },
+      "relocated": [
+        {
+          "dependency": "timescale",
+          "label": "Timescale",
+          "from": 5432,
+          "to": 5433,
+          "reason": "5432 已被 timescaledb 占用"
+        }
+      ],
+      "compose": {
+        "project": "awshop-54fad7",
+        "composeFile": "E:\\aw-acc-r5\\dk-d\\docker-compose.yml",
+        "overrideFile": "E:\\aw-acc-r5\\dk-d\\data\\daq-infra.compose-override.yml",
+        "args": [
+          "compose",
+          "--env-file",
+          "E:\\aw-acc-r5\\dk-d\\data\\daq-infra-credentials.env",
+          "-f",
+          "E:\\aw-acc-r5\\dk-d\\docker-compose.yml",
+          "-f",
+          "E:\\aw-acc-r5\\dk-d\\data\\daq-infra.compose-override.yml",
+          "--project-name",
+          "awshop-54fad7",
+          "up",
+          "-d",
+          "daq-mosquitto",
+          "daq-timescale",
+          "daq-minio"
+        ]
+      }
+    },
+    "d·覆盖文件": "# AgentWorkShop 自动生成,请勿手改:数采依赖的容器名与宿主机端口规划。\n# 手动复现同一套栈:docker compose --env-file <数据目录>/daq-infra-credentials.env\n#   --env-file <数据目录>/daq-infra-plan.env -f docker-compose.yml -f <本文件> --project-name <项目名> up -d\nservices:\n  daq-mosquitto:\n    container_name: awshop-54fad7-daq-mosquitto\n  daq-timescale:\n    container_name: awshop-54fad7-daq-timescale\n    ports: !override\n      - \"127.0.0.1:5433:5432\"\n  daq-minio:\n    container_name: awshop-54fad7-daq-minio\n"
+  }
+}

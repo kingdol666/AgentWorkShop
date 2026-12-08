@@ -1,0 +1,53 @@
+{
+  "label": "new-embedded",
+  "base": "http://127.0.0.1:3345",
+  "sim": "http://127.0.0.1:4046",
+  "steps": [
+    {
+      "name": "simulator",
+      "wasUp": false,
+      "nowUp": true
+    },
+    {
+      "name": "login",
+      "ok": true
+    },
+    {
+      "name": "gateway",
+      "ok": true
+    },
+    {
+      "name": "preset",
+      "devices": 5
+    },
+    {
+      "name": "devices",
+      "picked": [
+        "dev-extruder-mbtcp:modbus-tcp",
+        "dev-extruder-opcua:opcua"
+      ]
+    },
+    {
+      "name": "line-1 first",
+      "ms": 1800,
+      "started": true,
+      "errors": [],
+      "driverTest": {
+        "ok": true,
+        "message": "连接成功,读取 40001 = 209.9600067138672"
+      }
+    },
+    {
+      "name": "line-1 samples",
+      "points": 2,
+      "waitedMs": 2049
+    },
+    {
+      "name": "line-2",
+      "ms": 1595,
+      "protocol": "opcua",
+      "started": true,
+      "errors": []
+    }
+  ]
+}

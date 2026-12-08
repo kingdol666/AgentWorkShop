@@ -1,0 +1,7 @@
+❌ 第 1 步 · http test-driver ok — ok
+❌ 第 10 步 · 自助注册默认关闭 → 403 REGISTRATION_CLOSED — 200 0
+❌ 第 10 步 · 管理员创建普通用户 — 邮箱已被注册
+❌ 第 10 步 · 授予 operate — userId: Required
+❌ 第 10 步 · 授权后不再被 403 拒绝(越界值由量程层接手 → 400) — 403 LINE_FORBIDDEN
+❌ 第 10 步 · mode:null 撤销授权
+=== 协议文档校验(connection-protocol.md 11 步): 67 通过 / 6 失败 ===

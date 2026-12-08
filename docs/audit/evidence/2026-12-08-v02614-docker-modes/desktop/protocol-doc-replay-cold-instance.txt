@@ -1,0 +1,6 @@
+❌ 第 6 步 · 开跑逐参数回执 total=5 — 0 ok {"verified":2,"unverified":2,"failed":1,"total":5}
+❌ 第 6 步 · modbus-tcp read → ok=true — 通道「MBT温度SP·e98x0x」读取进行中,请稍后重试
+❌ 第 7 步 · 距配方下发不足 60s → 429 WRITE_INTERVAL_NOT_ELAPSED — 400 NODE_RANGE_EXCEEDED 设定值 2℃ 低于下限 节点工艺安全量程 的 100℃ —— 约束层:节点安全量程(当前有效写入区间 100~200℃;各层限界按安全规约取交集,越界写入已拒绝)
+❌ 第 7 步 · 间隔过后写入成功(undefined) — 400 NODE_RANGE_EXCEEDED 设定值 2℃ 低于下限 节点工艺安全量程 的 100℃ —— 约束层:节点安全量程(当前有效写入区间 100~200℃;各层限界按安全规约取交集,越界写入已拒绝)
+❌ 第 7 步 · modbus-tcp 的回执等级符合文档 — ack=undefined
+=== 协议文档校验(connection-protocol.md 11 步): 68 通过 / 5 失败 ===

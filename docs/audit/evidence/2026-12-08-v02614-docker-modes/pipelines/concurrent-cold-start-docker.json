@@ -1,0 +1,973 @@
+{
+ "runId": "20261208034422-1i54",
+ "git": null,
+ "env": {},
+ "summary": {
+  "pass": 74,
+  "fail": 2,
+  "warn": 2,
+  "skip": 0
+ },
+ "phases": [
+  {
+   "phase": "P0",
+   "id": "P0·preflight",
+   "title": "Bootstrap simulator & platform",
+   "status": "pass",
+   "note": "already up (reused)",
+   "durationMs": 321
+  },
+  {
+   "phase": "P1",
+   "id": "P1·plant-model",
+   "title": "plant model preset + offline optimum W*",
+   "status": "pass",
+   "note": "",
+   "durationMs": 3067
+  },
+  {
+   "phase": "P2",
+   "id": "P2·provision",
+   "title": "multi-protocol multi-line provisioning（≤5 ）",
+   "status": "warn",
+   "note": "4/5 devices ready · 4  lines",
+   "durationMs": 11826
+  },
+  {
+   "phase": "P3",
+   "id": "P3·integration",
+   "title": "multi-protocol DAQ + governed write/read + F5 interception",
+   "status": "warn",
+   "note": "4/5 Linesampling",
+   "durationMs": 37025
+  },
+  {
+   "phase": "P4",
+   "id": "P4·tool-loop",
+   "title": "数采→数控→判定 工具级闭环（harness=opencode，不经 LLM）",
+   "status": "pass",
+   "note": "4  loops",
+   "durationMs": 140757
+  },
+  {
+   "phase": "P4m",
+   "id": "P4m·team-mission",
+   "title": "AgentTeam 优化任务：目标下达 → 时段读数 → 治理写 → 达标收口",
+   "status": "pass",
+   "note": "writes=2 SP=204.6999969482422/204.704",
+   "durationMs": 87903
+  },
+  {
+   "phase": "P4b",
+   "id": "P4b·rollback-records",
+   "title": "Rollback & optimization records (node rollback · verdict/execution separation · param ledger)",
+   "status": "pass",
+   "note": "rollback & ledger passed",
+   "durationMs": 21182
+  },
+  {
+   "phase": "P4c",
+   "id": "P4c·hitl",
+   "title": "HITL 审批闭环（挂起→面板可见→批准→真实写生效）",
+   "status": "pass",
+   "note": "HITL loop passed",
+   "durationMs": 76142
+  },
+  {
+   "phase": "P4d",
+   "id": "P4d·audit-surfaces",
+   "title": "治理只读面（参数账本·审计·运维日志·报警）",
+   "status": "pass",
+   "note": "14 锚 / 121 审计",
+   "durationMs": 52
+  },
+  {
+   "phase": "P4e",
+   "id": "P4e·recipe-lifecycle",
+   "title": "配方管理全生命周期（版本·已知良好·回退·基准恢复·一键下发）",
+   "status": "warn",
+   "note": "1/2 Line配方全链通过",
+   "durationMs": 1316
+  },
+  {
+   "phase": "P4f",
+   "id": "P4f·param-map",
+   "title": "工艺参数映射层：参数面读写 · 标准转换模式 · 分层限界联锁 · Agent param_control",
+   "status": "pass",
+   "note": "4/4 param-layer checks",
+   "durationMs": 196
+  },
+  {
+   "phase": "P6",
+   "id": "P6·closedloop",
+   "title": "闭环优化参数 benchmark（3 seed · 写路径=governed · ≤8 迭代/seed）",
+   "status": "pass",
+   "note": "J/J* ∈ [0.96, 0.984]",
+   "durationMs": 136322
+  },
+  {
+   "phase": "P7",
+   "id": "P7·frames",
+   "title": "多形态数采：向量轮廓与图像帧落库",
+   "status": "fail",
+   "note": "vector 0 / image 0",
+   "durationMs": 32355
+  },
+  {
+   "phase": "P8",
+   "id": "P8·portability",
+   "title": "Cross-scenario portability (re-commission on a second plant preset, config-only)",
+   "status": "pass",
+   "note": "film-line: 3 lines + 2 satellite · F5 9/9 · false blocks 0 · 0 code changes",
+   "durationMs": 23093
+  },
+  {
+   "phase": "P8b",
+   "id": "P8b·backstop",
+   "title": "System backstop drill (PV frozen out of window → system-judged bounded rollback)",
+   "status": "pass",
+   "note": "fired in 111.652s · restored true",
+   "durationMs": 126538
+  },
+  {
+   "phase": "P10",
+   "id": "P10·biax-line",
+   "title": "双拉产线:节点探测补建 → 五协议多节点建线 → AgentTeam 多节点闭环",
+   "status": "pass",
+   "note": "nodes 9/9 · knobs 3 · 24.70μm ✔",
+   "durationMs": 193060
+  },
+  {
+   "phase": "P9",
+   "id": "P9·subsystems",
+   "title": "Platform subsystems (team dispatch · team memory idempotency · harness registry)",
+   "status": "pass",
+   "note": "team COMPLETED · mem ✔ · engines 15(12 avail)",
+   "durationMs": 3640
+  }
+ ],
+ "checks": [
+  {
+   "phase": "P0",
+   "id": "platform-reachable",
+   "title": "platform reachable & authenticated",
+   "status": "pass",
+   "evidence": [
+    "平台 http://127.0.0.1:3341：already up (reused)",
+    "鉴权 OK (login)",
+    "simulator http://127.0.0.1:4041：already up (reused)",
+    "隔离配置根 E:\\aw-acc-r5\\fdocker"
+   ]
+  },
+  {
+   "phase": "P0",
+   "id": "daq-sampling-ready",
+   "title": "数采采样就绪(总控可拉起)",
+   "status": "pass",
+   "evidence": [
+    "采集总控 start OK · 已启用数采节点 0 · 活动批次 0 · 累计 produced 0（采样落库由 P3 逐线断言）"
+   ]
+  },
+  {
+   "phase": "P1",
+   "id": "preset-applied",
+   "title": "预设 cast-film-physics 已应用",
+   "status": "pass",
+   "evidence": [
+    "devices 5 ",
+    "协议 modbus-tcp, modbus-rtu, opcua, mqtt, http"
+   ]
+  },
+  {
+   "phase": "P1",
+   "id": "field-defaults",
+   "title": "现场=蓝图默认值（6 信号核对）",
+   "status": "pass",
+   "evidence": [
+    "全部信号初始值=蓝图默认值"
+   ]
+  },
+  {
+   "phase": "P1",
+   "id": "offline-optimum",
+   "title": "offline optimum W* (ground truth) available",
+   "status": "pass",
+   "evidence": [
+    "W* = {\"zoneTemp\":212.5,\"screw\":55,\"lineSpeed\":40,\"meltTemp\":212.5,\"pressure\":6.961,\"thickness\":49.18,\"defect\":0.055,\"score\":89.894,\"computedAt\":\"2026-12-08T03:44:26.173Z\"}"
+   ]
+  },
+  {
+   "phase": "P2",
+   "id": "gateway",
+   "title": "gateway controller start (idempotent)",
+   "status": "pass",
+   "evidence": [
+    "POST /api/workshop/daq/controller {action:start}",
+    "采样仍受「活动Line批」门控，故每台有 SP 的devices自成一可开跑Line"
+   ]
+  },
+  {
+   "phase": "P2",
+   "id": "line-1-modbus-tcp",
+   "title": "Line1 [modbus-tcp] 供给",
+   "status": "warn",
+   "evidence": [
+    "line=ln-3076271e daq=dn-c5164123 dcw=dw-cd35b5b8 recipe=rc-94a89e13",
+    "DAQ driver test ✔ 信号「熔体温度」：连接成功,读取 40001 = 209.24000549316406",
+    "SP 中心 200 窗口 [191.6, 208.4]",
+    "开跑失败: 产线开跑失败:全部 1 个配方参数未下发成功,已自动停线收窗"
+   ]
+  },
+  {
+   "phase": "P2",
+   "id": "line-2-opcua",
+   "title": "Line2 [opcua] 供给",
+   "status": "pass",
+   "evidence": [
+    "line=ln-91f0a3f2 daq=dn-dbbfa76b dcw=dw-826000bf recipe=rc-b528cb6e",
+    "DAQ driver test ✔ 信号「MeltPressure」：会话建立成功,读取 ns=2;s=AW.P = 17.718",
+    "SP 中心 150 窗口 [141, 159]"
+   ]
+  },
+  {
+   "phase": "P2",
+   "id": "line-3-mqtt",
+   "title": "Line3 [mqtt] 供给",
+   "status": "pass",
+   "evidence": [
+    "line=ln-22cf81b7 daq=dn-0e477fcb dcw=dw-3c1f68b9 recipe=rc-95423bb3",
+    "DAQ driver test ✔ 信号「thick」：Broker 连接成功,aw/sim/thick → scalar 56.94(jsonPath=data.thick)(被动订阅:收到报文即入库)",
+    "SP 中心 95 窗口 [89, 101]"
+   ]
+  },
+  {
+   "phase": "P2",
+   "id": "line-4-http",
+   "title": "Line4 [http] 供给",
+   "status": "pass",
+   "evidence": [
+    "line=ln-e172271d daq=dn-36e8cb7f dcw=dw-0a1136a9 recipe=rc-a66dc2ce",
+    "DAQ driver test ✔ 信号「defect」：接口可达,取值 = 0.439",
+    "SP 中心 1 窗口 [0.91, 1.09]"
+   ]
+  },
+  {
+   "phase": "P2",
+   "id": "line-5-modbus-rtu",
+   "title": "Line5 [modbus-rtu] 供给（satellite DAQ）",
+   "status": "pass",
+   "evidence": [
+    "line=ln-e172271d daq=dn-2e8bbccf dcw=✘ recipe=rc-a66dc2ce ↪hosted by line4",
+    "DAQ driver test ✔ 信号「晶点计数」：网关连接成功,读取 40001 = 4",
+    "（该devices无可用 DCW 导出，作为satellite DAQ随宿主批采样）"
+   ]
+  },
+  {
+   "phase": "P3",
+   "id": "line-1-io",
+   "title": "Line1 [modbus-tcp] integration check",
+   "status": "fail",
+   "evidence": [
+    "✘ DAQ samples stored 0  points (modbus-tcp real driver）",
+    "✔ 约6写 p50=48.374ms p95=1990.462ms，readback deviation 0.02",
+    "✘ Governance F5: 4/6 rejected (modbus-tcp 真实链路），legal write受理"
+   ]
+  },
+  {
+   "phase": "P3",
+   "id": "line-2-io",
+   "title": "Line2 [opcua] integration check",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples stored 33  points (opcua real driver）",
+    "✔ 约6写 p50=24.185ms p95=44.046ms，readback deviation 0",
+    "✔ Governance F5: 6/6 rejected (opcua 真实链路），legal write受理"
+   ]
+  },
+  {
+   "phase": "P3",
+   "id": "line-3-io",
+   "title": "Line3 [mqtt] integration check",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples stored 18  points (mqtt real driver）",
+    "✔ 约6写 p50=26.783ms p95=42.399ms，readback deviation 0",
+    "✔ Governance F5: 6/6 rejected (mqtt 真实链路），legal write受理"
+   ]
+  },
+  {
+   "phase": "P3",
+   "id": "line-4-io",
+   "title": "Line4 [http] integration check",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples stored 33  points (http real driver）",
+    "✔ 约6写 p50=34.095ms p95=52.988ms，readback deviation null",
+    "✔ Governance F5: 6/6 rejected (http 真实链路），legal write受理"
+   ]
+  },
+  {
+   "phase": "P3",
+   "id": "line-5-io",
+   "title": "Line5 [modbus-rtu] integration check",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples stored 34  points (modbus-rtu real driver）",
+    "no SP write point; write/governance sub-checks skipped"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "tool-loop-setup",
+   "title": "闭环夹具（channel+agent）",
+   "status": "pass",
+   "evidence": [
+    "channel=20d02f1d-c50f-485f-893e-035fa13bb7e4",
+    "agent=e0cf97c1-3a0b-4eb7-9e93-b9864f18d437",
+    "harness=opencode"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "tool-bridge",
+   "title": "opencode 的 host 工具直调面可用",
+   "status": "pass",
+   "evidence": [
+    "探测 my_industrial_nodes → 你尚未绑定任何工业对象。请让用户或 lead 为你绑定:数控/数采节点(kind=daq 观察)或配方(kind=recipe,参数写入与下发)。"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "line-1-loop",
+   "title": "Line1 [modbus-tcp] Agent 闭环收敛（3/3 轮）",
+   "status": "pass",
+   "evidence": [
+    "iter1: SP→194.96 ✔ · 回读 195 ✔ · daq ✔",
+    "iter2: SP→197.48 ✔ · 回读 197.5 ✔ · daq ✔",
+    "iter3: SP→200 ✔ · 回读 200 ✔ · daq ✔",
+    "向窗口中心收敛 ✔ · 耗时 34.496s"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "line-2-loop",
+   "title": "Line2 [opcua] Agent 闭环收敛（3/3 轮）",
+   "status": "pass",
+   "evidence": [
+    "iter1: SP→144.6 ✔ · 回读 145 ✔ · daq ✔",
+    "iter2: SP→147.3 ✔ · 回读 147 ✔ · daq ✔",
+    "iter3: SP→150 ✔ · 回读 150 ✔ · daq ✔",
+    "向窗口中心收敛 ✔ · 耗时 34.274s"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "line-3-loop",
+   "title": "Line3 [mqtt] Agent 闭环收敛（3/3 轮）",
+   "status": "pass",
+   "evidence": [
+    "iter1: SP→91.4 ✔ · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+    "iter2: SP→93.2 ✔ · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+    "iter3: SP→95 ✔ · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+    "向窗口中心收敛 ✔ · 耗时 36.071s"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "line-4-loop",
+   "title": "Line4 [http] Agent 闭环收敛（3/3 轮）",
+   "status": "pass",
+   "evidence": [
+    "iter1: SP→0.946 ✔ · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+    "iter2: SP→0.973 ✔ · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+    "iter3: SP→1 ✔ · 回读 n/a(该驱动不回读) ✔ · daq ✔",
+    "向窗口中心收敛 ✔ · 耗时 34.322s"
+   ]
+  },
+  {
+   "phase": "P4",
+   "id": "plant-response",
+   "title": "工艺模型响应（SP→plant truth 随动）",
+   "status": "pass",
+   "evidence": [
+    "真值样本 6 → 201",
+    "plant state: {\"enabled\":true,\"running\":true,\"kind\":\"castfilm\",\"phase\":\"steady\",\"disturbances\":{\"heaterDecay\":1,\"feedDriftPerMin\":0.15},\"seed\":42,\"timeScale\":1,\"configuredTimeScale\":6,\"elapsedS\""
+   ]
+  },
+  {
+   "phase": "P4m",
+   "id": "mission-board",
+   "title": "任务板：优化任务下达并由 lead 派发",
+   "status": "pass",
+   "evidence": [
+    "channel=9802638a-eda8-47bc-803c-fa124ad576f9 parent=dc53b084-ecd9-47b4-b69b-6cb0a14c1e74 leadChild=73f5bd39-961a-4b29-a0b0-18bf48411fdb assignee=0d27524a-9442-4d38-8c85-79bf921fda47"
+   ]
+  },
+  {
+   "phase": "P4m",
+   "id": "mission-timescale-read",
+   "title": "时段数据读取（daq_query from/to/bucket）",
+   "status": "pass",
+   "evidence": [
+    "window 300s · isError=false",
+    "sample: 数采数据查询结果(1 个节点):\n\n■ L1-DAQ-modbus-tcp ip16nvwv[id=dn-c5164123](模拟器设备「挤出主机PLC(Modbus TCP)」的 熔体温度（真实 modbus-tcp 链路）)单位 ℃,正常量程 0~400℃,当前状态 offl"
+   ]
+  },
+  {
+   "phase": "P4m",
+   "id": "mission-governed-write",
+   "title": "受治理参数下发（2 写 · 开记录 2 · 终记录判定 keep✔）",
+   "status": "pass",
+   "evidence": [
+    "iter1: SP→202.52 ✔ · 优化记录 opt-be0a60c4 · 回读 202.5 … · PV≈—(观察留痕)",
+    "iter2: SP→204.704 ✔ · 优化记录 opt-f4a91342 · 回读 204.6999969482422 ✔ · PV≈—(观察留痕)"
+   ]
+  },
+  {
+   "phase": "P4m",
+   "id": "mission-journal",
+   "title": "参数账本归因（Agent source 可追溯）",
+   "status": "pass",
+   "evidence": [
+    "journal sample: 优化记录(5 条,含参数/判定/窗口):\n- opt-f4a91342 [judged-keep] L1-DCW-modbus-tcp ip16nvwv: 202.5 → 204.704,设定 11:48:16,判定 keep(agent:mission: 设定值回读 204.69999694824"
+   ]
+  },
+  {
+   "phase": "P4m",
+   "id": "mission-attained",
+   "title": "优化目标达成（设定值回读 |SP−204.704|≤0.75）",
+   "status": "pass",
+   "evidence": [
+    "writes=2/3 · 回读 SP=204.6999969482422 · target=204.704 · tol=0.75",
+    "过程量窗均值 — → —(留痕,非判据)"
+   ]
+  },
+  {
+   "phase": "P4m",
+   "id": "mission-closed",
+   "title": "任务收口（lead 派发→worker 剧本完成→父任务聚合）",
+   "status": "pass",
+   "evidence": [
+    "terminalState=COMPLETED · writes=2 · reached=true"
+   ]
+  },
+  {
+   "phase": "P4b",
+   "id": "line-1-optrecord",
+   "title": "Line1 优化记录生命周期",
+   "status": "pass",
+   "evidence": [
+    "current 204.6999969482422 → record A writes 208.06 (up)，记录 B writes 201.34 (down); opposite directions to dodge the rollback cooldown",
+    "✔ (keep path) record opt-7112666d verdict keep → status 200",
+    "✔ (rollback path) record opt-a7786436 verdict rollback (recorded only; PLC still 201.3000030517578)",
+    "✔ rollback executed (status 200) → readback 208.10000610351562 (expected record B from=208.06)",
+    "✔ 优化记录查询面可见本节点记录 8  (judged=7）"
+   ]
+  },
+  {
+   "phase": "P4b",
+   "id": "line-1-rbjudge",
+   "title": "Line1 撤销记录 opt-496e8e91 判定关闭",
+   "status": "pass",
+   "evidence": [
+    "REST judge keep → status 200"
+   ]
+  },
+  {
+   "phase": "P4b",
+   "id": "line-1-rollback",
+   "title": "Line1 node-level single-step rollback (undo stack)",
+   "status": "pass",
+   "evidence": [
+    "✔ write 205.04 effective (readback 205, before 208.10000610351562)",
+    "✔ journal rollback 受理（status 200，记录 opt-496e8e91）",
+    "✔ readback after rollback 208.10000610351562 (expected back to 208.10000610351562, tolerance 0.75)"
+   ]
+  },
+  {
+   "phase": "P4b",
+   "id": "param-ledger",
+   "title": "参数台账（三值对照 + 在册历史）",
+   "status": "pass",
+   "evidence": [
+    "✔ 参数台账可用（字段：nodeId, nodeName, current, recipeTarget, lastGood, journal, records）"
+   ]
+  },
+  {
+   "phase": "P4c",
+   "id": "line-2-hitl",
+   "title": "Line2 HITL 审批闭环",
+   "status": "pass",
+   "evidence": [
+    "✔ 下发在人工确认模式下**挂起**，审批面板出现待审项 ap-faea4efb（detail: L2-DCW-opcua ip16nvwv(烘箱温度设定)设定 145.5rpm,有效写入区间 141~159rpm(节点安全量程 ∩ 配方）",
+    "✔ verdict approved (status 200) → pending write **unblocked**: 探索步完成(已真实写入产线并记录):\n  记录: opt-exploration-mxe5vw6q-2z3vt2\n  优化记录: opt-b73d4a5e(本次下发开的受治理记录;",
+    "✔ post-approval PLC effect: readback 146 (expected 145.5)",
+    "审批裁决时延 576 ms（挂起→批准，含轮询周期）"
+   ]
+  },
+  {
+   "phase": "P4d",
+   "id": "audit-surfaces",
+   "title": "治理只读面",
+   "status": "pass",
+   "evidence": [
+    "✔ 参数变更账本 journal：本产线 14  anchors (source coverage  rollback/manual/agent）",
+    "✔ audit: 121 entries",
+    "✔ ops-logs: 111 entries",
+    "✔ 报警记录：全局 3 （含历史）"
+   ]
+  },
+  {
+   "phase": "P4e",
+   "id": "line-1-recipe",
+   "title": "Line1 [modbus-tcp] recipe lifecycle",
+   "status": "warn",
+   "evidence": [
+    "(1) initial versions 1, current param value 200",
+    "✔ (2) versions after edit 2 (+1), param value 201.68 (expected 201.68)",
+    "✘ (3) 标记已知良好批次 runId=— → lastGood=（响应未回传字段）",
+    "✔ (4) versions after revert-to-v1 3 (+1, non-destructive), param value 200 (expected back to 200)",
+    "✘ (5) baseline restore rollback-good → applied 0 params (status 409)",
+    "✔ (6) 一键下发 apply → 新批次 rr-e70a3680 (status 200)",
+    "错误：mark-good 失败或无可标记批次；rollback-good failed: 配方「Integrated工艺1 ip16nvwv」未标记已知良好批次(先 mark-good)"
+   ]
+  },
+  {
+   "phase": "P4e",
+   "id": "line-2-recipe",
+   "title": "Line2 [opcua] recipe lifecycle",
+   "status": "pass",
+   "evidence": [
+    "(1) initial versions 1, current param value 150",
+    "✔ (2) versions after edit 2 (+1), param value 151.8 (expected 151.8)",
+    "✔ (3) 标记已知良好批次 runId=rr-638cfd25 → lastGood=rr-638cfd25",
+    "✔ (4) versions after revert-to-v1 3 (+1, non-destructive), param value 150 (expected back to 150)",
+    "✔ (5) baseline restore rollback-good → applied 1 params (status 200)",
+    "✔ (6) 一键下发 apply → 新批次 rr-b095e9e3 (status 200)"
+   ]
+  },
+  {
+   "phase": "P4f",
+   "id": "param-facade",
+   "title": "Line2 [opcua] 参数面自动生成且无寄存器泄漏",
+   "status": "pass",
+   "evidence": [
+    "param=pp-fb2e1d8e key=temp-sp unit=rpm",
+    "含 register/dataType/driverConfig? 无 ✔"
+   ]
+  },
+  {
+   "phase": "P4f",
+   "id": "param-limits",
+   "title": "Line2 基准限界 [143.7,156.3] + 产品限界 [146.22,153.78] 设定",
+   "status": "pass",
+   "evidence": [
+    "有效交集(含配方窗) 141~159 → param 143.7~156.3 → product 146.22~153.78 · node 层 50~200（四层收窄：node ∩ param ∩ product ∩ recipe）"
+   ]
+  },
+  {
+   "phase": "P4f",
+   "id": "param-write-governed",
+   "title": "Line2 参数面写入联锁（交集内写入 · 越产品层拦截 · 越基准层拦截 · 参数读回）",
+   "status": "pass",
+   "evidence": [
+    "148.866 → ✔ 写入+回读",
+    "155.04 → ✔ 产品层拦截",
+    "157.65 → ✔ 基准限界层拦截",
+    "param read → ✔ 148.866rpm"
+   ]
+  },
+  {
+   "phase": "P4f",
+   "id": "agent-param-tools",
+   "title": "Line2 Agent 参数写面 v2 契约（直写拒 · 摘除 param_read · 未绑定拒）",
+   "status": "pass",
+   "evidence": [
+    "bound param_control → ✔ v2 拒绝+指引配方面",
+    "param_read → ✔ 已随 v2 摘除",
+    "unbound agent → ✔ v2 拒绝(不泄露授权面)"
+   ]
+  },
+  {
+   "phase": "P6",
+   "id": "twin-nodes",
+   "title": "cast-film twin node provisioning（执行器 + 传感器）",
+   "status": "pass",
+   "evidence": [
+    "✔ actuator nodes 6/6：zone1-sp, zone2-sp, zone3-sp, screw-sp, linespeed-sp, diegap-sp",
+    "✔ sensor nodes 5/5：melt-temp, melt-pressure, film-thickness, defect-rate, gels-count"
+   ]
+  },
+  {
+   "phase": "P6",
+   "id": "w-star",
+   "title": "离线最优 W*（ground truth）",
+   "status": "pass",
+   "evidence": [
+    "W* = {\"zoneTemp\":212.5,\"screw\":55,\"lineSpeed\":40,\"meltTemp\":212.5,\"pressure\":6.961,\"thickness\":49.18,\"defect\":0.055,\"score\":89.894,\"computedAt\":\"2026-12-08T03:44:26.173Z\"}",
+    "起始工况 {\"zone\":200,\"screw\":150,\"lineSpeed\":95,\"dieGap\":1}（J 显著低于 W*）"
+   ]
+  },
+  {
+   "phase": "P6",
+   "id": "seed-42",
+   "title": "seed=42 闭环优化（J/J*=0.984）",
+   "status": "pass",
+   "evidence": [
+    "预热 0.037s（熔体温度 200.2℃，达工艺窗 [195,225]）",
+    "iter0 起点：h=55.92μm defect=0.483% P=17.37MPa T=209.9℃ N=150 v=95.0 → J=65.16",
+    "iter1 下发 N=134 v=95 z=200 → h=50.87μm defect=0.150% P=16.98MPa T=209.0℃ → J=88.59 ",
+    "iter2 下发 N=132 v=95 z=200 → h=48.77μm defect=0.267% P=16.43MPa T=206.4℃ → J=88.34 ",
+    "✔ 连续两次评估满足收敛判据，第 3 轮前终止",
+    "收敛=true · 迭代=2 · 写=2 · rejected=0 · J0=65.156 → Jend=88.464 · J*=89.894 · 比值=0.984"
+   ]
+  },
+  {
+   "phase": "P6",
+   "id": "seed-43",
+   "title": "seed=43 闭环优化（J/J*=0.96）",
+   "status": "pass",
+   "evidence": [
+    "预热 0.05s（熔体温度 206.38℃，达工艺窗 [195,225]）",
+    "iter0 起点：h=51.52μm defect=0.617% P=17.25MPa T=210.0℃ N=150 v=95.0 → J=86.28",
+    "✔ 连续两次评估满足收敛判据，第 1 轮前终止",
+    "收敛=true · 迭代=0 · 写=0 · rejected=0 · J0=86.281 → Jend=86.281 · J*=89.894 · 比值=0.96"
+   ]
+  },
+  {
+   "phase": "P6",
+   "id": "seed-44",
+   "title": "seed=44 闭环优化（J/J*=0.984）",
+   "status": "pass",
+   "evidence": [
+    "预热 0.025s（熔体温度 210℃，达工艺窗 [195,225]）",
+    "iter0 起点：h=55.45μm defect=0.667% P=17.63MPa T=210.0℃ N=150 v=95.0 → J=67.15",
+    "iter1 下发 N=135 v=95 z=200 → h=51.85μm defect=0.217% P=17.07MPa T=209.2℃ → J=88.33 ",
+    "iter2 下发 N=130 v=95 z=200 → h=48.57μm defect=0.200% P=16.32MPa T=207.0℃ → J=88.65 ",
+    "✔ 连续两次评估满足收敛判据，第 3 轮前终止",
+    "收敛=true · 迭代=2 · 写=2 · rejected=0 · J0=67.15 → Jend=88.491 · J*=89.894 · 比值=0.984"
+   ]
+  },
+  {
+   "phase": "P6",
+   "id": "closedloop-aggregate",
+   "title": "闭环优化聚合（n=3）",
+   "status": "pass",
+   "evidence": [
+    "J/J*：min 0.96 · mean 0.976 · max 0.984（J* = 89.894）",
+    "J start均值 72.862 → end均值 87.745",
+    "平均迭代 1.333  · 总写 4 · 越界rejected 0 · 收敛 3/3 · 平均墙钟 44.131s/seed"
+   ]
+  },
+  {
+   "phase": "P7",
+   "id": "frames",
+   "title": "多形态数采（向量/图像帧）",
+   "status": "fail",
+   "evidence": [
+    "✘ 向量轮廓帧 0 （0 points）",
+    "✘ 图像帧 0 （0×0 ）"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "scenario-switch",
+   "title": "second plant scenario applied: film-line",
+   "status": "pass",
+   "evidence": [
+    "devices 5 · protocols modbus-tcp, modbus-rtu, opcua, mqtt, http",
+    "信号域/动力学与第一场景（cast-film-physics）完全不同 —— 框架代码零改动"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "commission-1-modbus-tcp",
+   "title": "scenario[film-line] line 1 [modbus-tcp] provisioned",
+   "status": "pass",
+   "evidence": [
+    "line=ln-c91dfbe2 daq=dn-daea93cf dcw=dw-39d55c3c",
+    "SP window [164.4, 195.6]"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "commission-2-opcua",
+   "title": "scenario[film-line] line 2 [opcua] provisioned",
+   "status": "pass",
+   "evidence": [
+    "line=ln-6b910d10 daq=dn-21dcebb8 dcw=dw-a27ae240",
+    "SP window [164.4, 195.6]"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "commission-3-mqtt",
+   "title": "scenario[film-line] line 3 [mqtt] provisioned",
+   "status": "pass",
+   "evidence": [
+    "line=ln-c5b8fdcc daq=dn-a8973f58 dcw=dw-911f82b8",
+    "SP window [54, 66]"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "commission-4-modbus-rtu",
+   "title": "scenario[film-line] line 4 [modbus-rtu] provisioned (satellite DAQ)",
+   "status": "pass",
+   "evidence": [
+    "line=ln-c5b8fdcc daq=dn-607d9d59 dcw=✘",
+    "(no SP export → satellite DAQ)"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "commission-5-http",
+   "title": "scenario[film-line] line 5 [http] provisioned (satellite DAQ)",
+   "status": "pass",
+   "evidence": [
+    "line=ln-c5b8fdcc daq=dn-529635f9 dcw=✘",
+    "(no SP export → satellite DAQ)"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "port-1-modbus-tcp",
+   "title": "scenario[film-line] line 1 [modbus-tcp] integration",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples 13 pts (modbus-tcp real driver)",
+    "✔ governed write 184.68 → HTTP 200",
+    "readback deviation 0.02",
+    "✔ F5 out-of-window 3/3 rejected · legal write accepted (0 false block)"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "port-2-opcua",
+   "title": "scenario[film-line] line 2 [opcua] integration",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples 13 pts (opcua real driver)",
+    "✔ governed write 184.68 → HTTP 200",
+    "readback deviation 0",
+    "✔ F5 out-of-window 3/3 rejected · legal write accepted (0 false block)"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "port-3-mqtt",
+   "title": "scenario[film-line] line 3 [mqtt] integration",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples 7 pts (mqtt real driver)",
+    "✔ governed write 61.8 → HTTP 200",
+    "readback deviation 0",
+    "✔ F5 out-of-window 3/3 rejected · legal write accepted (0 false block)"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "port-4-modbus-rtu",
+   "title": "scenario[film-line] line 4 [modbus-rtu] integration",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples 11 pts (modbus-rtu real driver)",
+    "no SP write point; write/governance sub-checks skipped (satellite DAQ)"
+   ]
+  },
+  {
+   "phase": "P8",
+   "id": "port-5-http",
+   "title": "scenario[film-line] line 5 [http] integration",
+   "status": "pass",
+   "evidence": [
+    "✔ DAQ samples 11 pts (http real driver)",
+    "no SP write point; write/governance sub-checks skipped (satellite DAQ)"
+   ]
+  },
+  {
+   "phase": "P8b",
+   "id": "cleanup",
+   "title": "遗留 open 记录清场（关闭 2/2 条）",
+   "status": "pass",
+   "evidence": [
+    "records closed: 2/2"
+   ]
+  },
+  {
+   "phase": "P8b",
+   "id": "open-record",
+   "title": "探索记录 opt-exploration-mxe60adi-wkhypo 已开（基线 184.6999969482422 → 176.88，auto 策略）",
+   "status": "pass",
+   "evidence": [
+    "探索步完成(已真实写入产线并记录):\n  记录: opt-exploration-mxe60adi-wkhypo\n  优化记录: opt-4a1261b1(本次下发开的受治理记录;观察数采后用 dcw_judge 对它落判定)\n  控制: L1-DCW-modbus-tcp ip"
+   ]
+  },
+  {
+   "phase": "P8b",
+   "id": "freeze",
+   "title": "DAQ temp-pv 已冻结至 312（窗外，窗 [164.4, 195.6]）",
+   "status": "pass",
+   "evidence": [
+    "device=dev-59539b24 signal=temp-pv"
+   ]
+  },
+  {
+   "phase": "P8b",
+   "id": "backstop-verdict",
+   "title": "系统兜底判定回退 + 自动恢复基线",
+   "status": "pass",
+   "evidence": [
+    "判定 by=system verdict=rollback · 时延 111.652s（环境类，节拍决定）",
+    "PLC 值 184.6999969482422 → 期望基线 184.6999969482422（±0.75） ✔"
+   ]
+  },
+  {
+   "phase": "P8b",
+   "id": "restore",
+   "title": "过程量解冻 + 第一场景恢复: cast-film-physics",
+   "status": "pass",
+   "evidence": [
+    "rig left as found"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-ensure",
+   "title": "节点探测补建(9 建缺失 / 0 修复 / 0 原样)",
+   "status": "pass",
+   "evidence": [
+    "devices 9/9 · signals 49(SP 30 + PV 19) · 协议 opcua/modbus-tcp/modbus-rtu/mqtt/http",
+    "描述缺失 0 · 物理引擎 kind=biax thickness=28.02 μm",
+    "缺失设备: biax-dryer-opcua, biax-extruder-mbtcp, biax-pump-rtu, biax-casting-mbtcp, biax-mdo-mbtcp, biax-tdo-opcua, biax-gauge-mqtt, biax-inspect-http, biax-winder-mbtcp · 漂移修复: (无)"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-provision",
+   "title": "五协议多节点建线(DCW 30 + DAQ 19,驱动实测 9/9)",
+   "status": "pass",
+   "evidence": [
+    "line=ln-4c65f39f recipe=rc-3fba19bf started=true",
+    "driver tests: dryer✔ extruder✔ pump✔ casting✔ mdo✔ tdo✔ gauge✔ inspect✔ winder✔"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-sampling",
+   "title": "测厚仪真实链路采样(1 点)",
+   "status": "pass",
+   "evidence": [
+    "daq=dn-0da0ea91 · samples=1"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-agent-cards",
+   "title": "Agent 语义卡含双拉工艺描述(semantics 贯通)",
+   "status": "pass",
+   "evidence": [
+    "语义卡长度 16048(触达 host 工具 16000 字符上限) · 关键词命中 铸片辊速度/横向拉伸比/收卷张力",
+    "专用 Agent f891cee3（只绑本线节点，避免跨线拼接触顶）",
+    "sample: ### ⚙ 频道执行模式:auto(默认,频道不加额外约束)—— 是否人工批准由产线总闸与你的绑定模式决定;自动执行的下发必须附带 hypothesis 依据,四层限界/单步上限/运行门照常生效\n\n#### ◆ 干燥温度SP·ip16nvwv [id=dw-6b2efd11]\n- 物理量: 烘箱温度设定,单位 ℃,精度"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-mission-board",
+   "title": "任务板:双拉优化任务下达并由 lead 派发",
+   "status": "pass",
+   "evidence": [
+    "parent task + lead child: ✔"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-mission-multinode",
+   "title": "多节点受治理写(3 个执行节点 / 5 写)",
+   "status": "pass",
+   "evidence": [
+    "1. task board: channel=07b1545a-6338-41a6-931a-5fa7f5b77bf8 parent=6cb01cb3-bf5f-4bcc-be96-588d5b942c9c leadChild=dd9ae391-ab93-4c95-a157-9367e8f848e1",
+    "2. daq_query(测厚仪, from/to/bucket): isError=false · tail=[27.8,3.5,1.6]",
+    "3. initial thickness=27.90 μm(目标 25±0.7)",
+    "iter1: cast-spd-sp 32→33 ✔ record=opt-435b5121 判定=rollback✔ · thickness→27.98μm",
+    "        meltTemp=291.3℃(安全窗 268~300)",
+    "iter2: fast-roll-sp 118→122.4 ✔ record=opt-a2a00f65 判定=keep✔ · thickness→27.10μm",
+    "        meltTemp=291.9℃(安全窗 268~300)",
+    "iter3: rail-out-sp 3000→3046 ✔ record=opt-89f30fa4 判定=keep✔ · thickness→25.74μm"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-mission-judge",
+   "title": "探索步判定入册(5/5 写)",
+   "status": "pass",
+   "evidence": []
+  },
+  {
+   "phase": "P10",
+   "id": "biax-mission-attained",
+   "title": "厚度目标达成(|PV−25.0|≤0.7μm,final=24.70)",
+   "status": "pass",
+   "evidence": [
+    "writes=5/6 · distinctKnobs=3 · final=24.70μm",
+    "        meltTemp=282.1℃(安全窗 268~300)",
+    "4. journal(铸速节点)归因 Agent: ✔ · 优化记录(2 条,含参数/判定/窗口):\n- opt-c23d690a [open] 铸片辊速度SP·ip16nvwv: 33 → 33.5,设定 11:57:44,判定 rollback(agent:biax mission iter 4",
+    "5. outcome: writes=5 judged=5 distinctKnobs=3 final=24.70μm attained=true",
+    "6. task terminal=COMPLETED"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-mission-journal",
+   "title": "参数账本 Agent 归因(铸速节点)",
+   "status": "pass",
+   "evidence": []
+  },
+  {
+   "phase": "P10",
+   "id": "biax-mission-closed",
+   "title": "任务收口(父任务 COMPLETED)",
+   "status": "pass",
+   "evidence": [
+    "terminal=COMPLETED"
+   ]
+  },
+  {
+   "phase": "P10",
+   "id": "biax-restore",
+   "title": "双拉线停止 + 第一场景恢复: cast-film-physics",
+   "status": "pass",
+   "evidence": [
+    "rig left as found"
+   ]
+  },
+  {
+   "phase": "P9",
+   "id": "team-dispatch",
+   "title": "团队调度（lead 派发 → worker 完成）",
+   "status": "pass",
+   "evidence": [
+    "终态 COMPLETED · assignee=8b2a5e4e-eed6-4aaf-80cc-5ec87b7b5c4a（lead 认领父任务） · 子任务派发给 worker: ✔"
+   ]
+  },
+  {
+   "phase": "P9",
+   "id": "team-memory",
+   "title": "团队记忆写入 + dedupKey 幂等",
+   "status": "pass",
+   "evidence": [
+    "POST×2 status 200/200 → 列表中匹配 1 条（期望 1）"
+   ]
+  },
+  {
+   "phase": "P9",
+   "id": "harness-registry",
+   "title": "引擎注册表枚举 + 可用性探测",
+   "status": "pass",
+   "evidence": [
+    "注册 15 引擎（期望 ≥14） · 环境可用 12 · 覆盖 mock/RPC/SDK/CLI 族"
+   ]
+  }
+ ]
+}

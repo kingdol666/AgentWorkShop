@@ -1,0 +1,1 @@
+=== 协议文档校验(connection-protocol.md 11 步): 73 通过 / 0 失败 ===

@@ -1,0 +1,32 @@
+{
+ "at": "2026-12-08T13:06:38+08:00",
+ "step": "desk-ui-entry-shot.mjs --create (真实渲染器:首运行「创建管理员账号」对话框 → 创建管理员并进入)",
+ "before": {
+  "title": "仪表盘 · AgentWorkShop",
+  "dialog": "create",
+  "version": "v0.26.14",
+  "nodes": 558
+ },
+ "clicked": "创建管理员并进入",
+ "after": {
+  "url": "http://127.0.0.1:3391/",
+  "title": "仪表盘 · AgentWorkShop",
+  "dialog": "",
+  "version": "v0.26.14",
+  "nodes": 485,
+  "alarmQueue": 1,
+  "dashboardHeadings": [
+   "虚实映射的产线 运营中枢",
+   "执行引擎",
+   "告警队列",
+   "实时工况趋势",
+   "产线运行状态",
+   "数采管线吞吐",
+   "写控制成功率",
+   "节点状态分布",
+   "产线清单"
+  ]
+ },
+ "pngBytes": 163263,
+ "screenshotCommitted": false
+}

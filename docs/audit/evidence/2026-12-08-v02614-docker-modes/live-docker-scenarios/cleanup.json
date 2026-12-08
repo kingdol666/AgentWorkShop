@@ -1,0 +1,17 @@
+{
+  "scenario": "cleanup",
+  "startedAt": "2026-12-08T05:36:35.314Z",
+  "checks": [
+    {
+      "name": "cleanup:默认名字的遗留容器一个没少、本轮的独立栈已清空",
+      "pass": true,
+      "detail": "awshop-ts-5434:exited · awshop-daq-mosquitto:exited"
+    },
+    {
+      "name": "cleanup:遗留数据卷还在",
+      "pass": true,
+      "detail": "agentworkshop_awshop-daq-tsdata"
+    }
+  ],
+  "facts": {}
+}

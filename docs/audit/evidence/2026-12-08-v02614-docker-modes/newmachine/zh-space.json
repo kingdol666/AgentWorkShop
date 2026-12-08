@@ -1,0 +1,122 @@
+{
+  "case": "zh-space",
+  "prefix": "E:\\aw-acc-r5\\prefix-nm2",
+  "home": "E:\\aw-acc-r5\\nm\\新机器 数据\\AgentWorkShop 家目录",
+  "cwd": "E:\\aw-acc-r5\\nm\\仓库外 工作目录",
+  "port": 3351,
+  "checks": [
+    {
+      "name": "zh-space:全局 shim 在位",
+      "pass": true,
+      "detail": "E:\\aw-acc-r5\\prefix-nm2\\aw.cmd"
+    },
+    {
+      "name": "zh-space:安装目录从未运行过(没有 data/ 或 .runtime/ 残留)",
+      "pass": true,
+      "detail": "E:\\aw-acc-r5\\prefix-nm2\\node_modules\\agentworkshop"
+    },
+    {
+      "name": "zh-space:场景开始前数据根不存在(模拟全新机器)",
+      "pass": true,
+      "detail": "E:\\aw-acc-r5\\nm\\新机器 数据\\AgentWorkShop 家目录"
+    },
+    {
+      "name": "zh-space:仓库外目录可运行 aw home(home 模式,配置根 = 指定的数据根)",
+      "pass": true,
+      "detail": "[aw-home] E:\\aw-acc-r5\\nm\\新机器 数据\\AgentWorkShop 家目录  （新建 3 项）\n[aw-home] 种子文件: config.yml, runtime-settings.json, .env(含随机 NUXT_SESSION_PASSWORD), docker-compose.yml, plugins/README.md, plugins/line-sentinel(默认停用), plugins/mes-tool-bridge(默认停用), plugins/ops-notifier(默认停用), plugins/sample-insight(默认停用)"
+    },
+    {
+      "name": "zh-space:仓库外目录经全局 shim 启动成功(13.3s)",
+      "pass": true,
+      "detail": "health={\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.26.14\",\"mode\":\"dev\",\"uptimeMs\":12854,\"timestamp\":\"2026-12-08T12:05:20.863+08:00\",\"workshop\":\"ready\",\"wiredAgents\":0,\"activeChannels\":0,\"daq\":{\"degraded\":false,\"mqttOnline\":true,\"tsdbOnline\":true},\"memory\":{\"heapUsedMb\":40,\"heapLimitMb\":4288,\"rssMb\":151,\"externalMb\":15,\"heapRatio\":0.0094}}"
+    },
+    {
+      "name": "zh-space:版本 = 安装包版本 0.26.14",
+      "pass": true,
+      "detail": "health.version=0.26.14"
+    },
+    {
+      "name": "zh-space:工作台就绪、内置数采不降级",
+      "pass": true,
+      "detail": "{\"workshop\":\"ready\",\"daq\":{\"degraded\":false,\"mqttOnline\":true,\"tsdbOnline\":true}}"
+    },
+    {
+      "name": "zh-space:启动输出里数据根就是指定的那个(路径没跑偏)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-space:首注册即管理员",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-space:默认是内置后端(SQLite 时序库)",
+      "pass": true,
+      "detail": "tsdb=sqlite-emulated queue=inproc objectstore=disk"
+    },
+    {
+      "name": "zh-space:数采状态 = embedded",
+      "pass": true,
+      "detail": "{\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":true,\"degraded\":false,\"warning\":\"内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)\",\"startedBy\":\"embedded\",\"lastCheckAt\":\"2026-12-08T12:05:13.693+08:00\",\"mode\":\"embedded\"}"
+    },
+    {
+      "name": "zh-space:aw doctor 报内置后端、不误报端口不可达",
+      "pass": true,
+      "detail": "  ✔ 数采后端                   内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale"
+    }
+  ],
+  "facts": {
+    "homeHasShortName": false,
+    "homeHasNonAsciiOrSpace": true,
+    "awHome": "[aw-home] E:\\aw-acc-r5\\nm\\新机器 数据\\AgentWorkShop 家目录  （新建 3 项） | [aw-home] 种子文件: config.yml, runtime-settings.json, .env(含随机 NUXT_SESSION_PASSWORD), docker-compose.yml, plugins/README.md, plugins/line-sentinel(默认停用), plugins/mes-tool-bridge(默认停用), plugins/ops-notifier(默认停用), plugins/sample-insight(默认停用), prompts/aml-mission-default.md, prompts/aml-playbook.md, prompts/compaction-hints.md, prompts/host-tools.en.json, prompts/host-tools.json, prompts/lead-supervise.md, prompts/mode-goal.md, prompts/",
+    "health": {
+      "status": "ok",
+      "app": "AgentWorkShop",
+      "version": "0.26.14",
+      "mode": "dev",
+      "uptimeMs": 12854,
+      "timestamp": "2026-12-08T12:05:20.863+08:00",
+      "workshop": "ready",
+      "wiredAgents": 0,
+      "activeChannels": 0,
+      "daq": {
+        "degraded": false,
+        "mqttOnline": true,
+        "tsdbOnline": true
+      },
+      "memory": {
+        "heapUsedMb": 40,
+        "heapLimitMb": 4288,
+        "rssMb": 151,
+        "externalMb": 15,
+        "heapRatio": 0.0094
+      }
+    },
+    "bootLogHead": [
+      "✔ 数采内置后端已启用(SQLite 时序库 + 进程内队列 + 磁盘对象存储),无需 Docker",
+      "› 生产服务(home 模式) -> http://0.0.0.0:3351  (端口来源: CLI)",
+      "› 配置: E:\\aw-acc-r5\\nm\\新机器 数据\\AgentWorkShop 家目录\\config.yml · 数据: E:\\aw-acc-r5\\nm\\新机器 数据\\AgentWorkShop 家目录\\data",
+      "[config] 生产服务启动 -> http://0.0.0.0:3351  (模式: home, port source: env)"
+    ],
+    "backendsEmbedded": {
+      "tsdb": "sqlite-emulated",
+      "queue": "inproc",
+      "objectstore": "disk"
+    },
+    "infraEmbedded": {
+      "mqttOnline": true,
+      "tsdbOnline": true,
+      "objectStoreOnline": true,
+      "degraded": false,
+      "warning": "内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)",
+      "startedBy": "embedded",
+      "lastCheckAt": "2026-12-08T12:05:13.693+08:00",
+      "mode": "embedded"
+    },
+    "doctorEmbedded": [
+      "  ✔ Docker                 28.4.0, build d8eb465",
+      "  ✔ 数采后端                   内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale"
+    ]
+  }
+}

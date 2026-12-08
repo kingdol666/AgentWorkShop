@@ -1,0 +1,205 @@
+{
+  "scenario": "e",
+  "startedAt": "2026-12-08T05:35:14.254Z",
+  "checks": [
+    {
+      "name": "e:实例启动,健康检查可读",
+      "pass": true,
+      "detail": "version=0.26.14 · 启动用时 3.0s"
+    },
+    {
+      "name": "e:取得管理员令牌",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "e:数采不降级",
+      "pass": true,
+      "detail": "依赖就绪用时 5s · {\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":true,\"degraded\":false,\"warning\":\"\",\"startedBy\":\"docker\",\"lastCheckAt\":\"2026-12-08T13:35:15.983+08:00\",\"endpoints\":{\"mqtt\":\"127.0.0.1:1886\",\"timescale\":\"127.0.0.1:5436\",\"objectstore\":\"127.0.0.1:9003\"},\"relocated\":[{\"dependency\":\"mqtt\",\"label\":\"MQTT\",\"from\":1883,\"to\":1886,\"reason\":\"1883 已被 awshop-709f84-daq-mosquitto 占用\"},{\"dependency\":\"timescale\",\"label\":\"Timescale\",\"from\":5432,\"to\":5436,\"reason\":\"5432 已被 timescaledb 占用\"},{\"dependency\":\"objectstore\",\"label\":\"MinIO\",\"from\":9000,\"to\":9003,\"reason\":\"9000 已被 awshop-709f84-daq-minio 占用\"}],\"stack\":\"awshop-fa454b\",\"mode\":\"auto\"}"
+    },
+    {
+      "name": "e:MQTT / Timescale / 对象存储在线",
+      "pass": true,
+      "detail": "{\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":true,\"degraded\":false,\"warning\":\"\",\"startedBy\":\"docker\",\"lastCheckAt\":\"2026-12-08T13:35:15.983+08:00\",\"endpoints\":{\"mqtt\":\"127.0.0.1:1886\",\"timescale\":\"127.0.0.1:5436\",\"objectstore\":\"127.0.0.1:9003\"},\"relocated\":[{\"dependency\":\"mqtt\",\"label\":\"MQTT\",\"from\":1883,\"to\":1886,\"reason\":\"1883 已被 awshop-709f84-daq-mosquitto 占用\"},{\"dependency\":\"timescale\",\"label\":\"Timescale\",\"from\":5432,\"to\":5436,\"reason\":\"5432 已被 timescaledb 占用\"},{\"dependency\":\"objectstore\",\"label\":\"MinIO\",\"from\":9000,\"to\":9003,\"reason\":\"9000 已被 awshop-709f84-daq-minio 占用\"}],\"stack\":\"awshop-fa454b\",\"mode\":\"auto\"}"
+    },
+    {
+      "name": "e:依赖由 docker 拉起",
+      "pass": true,
+      "detail": "startedBy=docker"
+    },
+    {
+      "name": "e:三个后端都是真实实现(不是降级占位)(首读即到位:第 1 次读取)",
+      "pass": true,
+      "detail": "{\"tsdb\":\"timescale\",\"queue\":\"mqtt\",\"objectstore\":\"minio\"}"
+    },
+    {
+      "name": "e:规划文件已落盘",
+      "pass": true,
+      "detail": "data/daq-infra-plan.json"
+    },
+    {
+      "name": "e:容器身份按数据目录派生(没碰默认名字 awshop-daq-*)",
+      "pass": true,
+      "detail": "stack=awshop-fa454b · 目录名推不出 compose 项目名"
+    },
+    {
+      "name": "e:daq-mosquitto 在跑,发布端口 = 规划端口 1886",
+      "pass": true,
+      "detail": "running · 127.0.0.1:1886->1883/tcp"
+    },
+    {
+      "name": "e:daq-mosquitto 属于 compose 项目 awshop-fa454b",
+      "pass": true,
+      "detail": "project=awshop-fa454b"
+    },
+    {
+      "name": "e:daq-timescale 在跑,发布端口 = 规划端口 5436",
+      "pass": true,
+      "detail": "running · 127.0.0.1:5436->5432/tcp"
+    },
+    {
+      "name": "e:daq-timescale 属于 compose 项目 awshop-fa454b",
+      "pass": true,
+      "detail": "project=awshop-fa454b"
+    },
+    {
+      "name": "e:daq-minio 在跑,发布端口 = 规划端口 9003",
+      "pass": true,
+      "detail": "running · 127.0.0.1:9003->9000/tcp"
+    },
+    {
+      "name": "e:daq-minio 属于 compose 项目 awshop-fa454b",
+      "pass": true,
+      "detail": "project=awshop-fa454b"
+    },
+    {
+      "name": "e:数据卷 awshop-fa454b_awshop-daq-tsdata 已创建",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "e:数据卷 awshop-fa454b_awshop-daq-objdata 已创建",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "e:中文目录名推不出 compose 项目名 → 按数据目录派生,照常启动",
+      "pass": true,
+      "detail": "目录名推不出 compose 项目名"
+    }
+  ],
+  "facts": {
+    "e·infra": {
+      "mqttOnline": true,
+      "tsdbOnline": true,
+      "objectStoreOnline": true,
+      "degraded": false,
+      "warning": "",
+      "startedBy": "docker",
+      "lastCheckAt": "2026-12-08T13:35:15.983+08:00",
+      "endpoints": {
+        "mqtt": "127.0.0.1:1886",
+        "timescale": "127.0.0.1:5436",
+        "objectstore": "127.0.0.1:9003"
+      },
+      "relocated": [
+        {
+          "dependency": "mqtt",
+          "label": "MQTT",
+          "from": 1883,
+          "to": 1886,
+          "reason": "1883 已被 awshop-709f84-daq-mosquitto 占用"
+        },
+        {
+          "dependency": "timescale",
+          "label": "Timescale",
+          "from": 5432,
+          "to": 5436,
+          "reason": "5432 已被 timescaledb 占用"
+        },
+        {
+          "dependency": "objectstore",
+          "label": "MinIO",
+          "from": 9000,
+          "to": 9003,
+          "reason": "9000 已被 awshop-709f84-daq-minio 占用"
+        }
+      ],
+      "stack": "awshop-fa454b",
+      "mode": "auto"
+    },
+    "e·日志(本次启动新增的 daq-infra 行)": [
+      "{\"t\":\"2026-12-08T13:35:18.235+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] docker compose 拉起完成:daq-mosquitto daq-timescale daq-minio\"}",
+      "{\"t\":\"2026-12-08T13:35:18.235+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 容器身份 awshop-fa454b:目录名推不出 compose 项目名\"}",
+      "{\"t\":\"2026-12-08T13:35:18.235+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 默认端口被占用,已改用空闲端口:MQTT 1883→1886(1883 已被 awshop-709f84-daq-mosquitto 占用);Timescale 5432→5436(5432 已被 timescaledb 占用);MinIO 9000→9003(9000 已被 awshop-709f84-daq-minio 占用);规划见 E:\\\\aw-acc-r5\\\\数采平台\\\\data\\\\daq-infra-plan.json\"}",
+      "{\"t\":\"2026-12-08T13:35:21.270+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 等到 Timescale 可用:3.0s\"}",
+      "{\"t\":\"2026-12-08T13:35:21.273+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 真实链路就绪(mqtt=127.0.0.1:1886, timescale=127.0.0.1:5436, objectstore=127.0.0.1:9003, 来源=docker)\"}"
+    ],
+    "e·后端": {
+      "tsdb": "timescale",
+      "queue": "mqtt",
+      "objectstore": "minio",
+      "reads": 1,
+      "settledAfterMs": 1349
+    },
+    "e·规划": {
+      "version": 1,
+      "updatedAt": "2026-12-08T13:35:17.419+08:00",
+      "project": "awshop-fa454b",
+      "stack": "awshop-fa454b",
+      "identityReason": "目录名推不出 compose 项目名",
+      "cfgPorts": {
+        "mqtt": 1883,
+        "timescale": 5432,
+        "objectstore": 9000
+      },
+      "ports": {
+        "mqtt": 1886,
+        "timescale": 5436,
+        "objectstore": 9003
+      },
+      "relocated": [
+        {
+          "dependency": "mqtt",
+          "label": "MQTT",
+          "from": 1883,
+          "to": 1886,
+          "reason": "1883 已被 awshop-709f84-daq-mosquitto 占用"
+        },
+        {
+          "dependency": "timescale",
+          "label": "Timescale",
+          "from": 5432,
+          "to": 5436,
+          "reason": "5432 已被 timescaledb 占用"
+        },
+        {
+          "dependency": "objectstore",
+          "label": "MinIO",
+          "from": 9000,
+          "to": 9003,
+          "reason": "9000 已被 awshop-709f84-daq-minio 占用"
+        }
+      ],
+      "compose": {
+        "project": "awshop-fa454b",
+        "composeFile": "E:\\aw-acc-r5\\数采平台\\docker-compose.yml",
+        "overrideFile": null,
+        "args": [
+          "compose",
+          "--env-file",
+          "E:\\aw-acc-r5\\数采平台\\data\\daq-infra-credentials.env",
+          "-f",
+          "E:\\aw-acc-r5\\数采平台\\docker-compose.yml",
+          "--project-name",
+          "awshop-fa454b",
+          "up",
+          "-d",
+          "daq-mosquitto",
+          "daq-timescale",
+          "daq-minio"
+        ]
+      }
+    }
+  }
+}

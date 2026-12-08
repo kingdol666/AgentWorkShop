@@ -1,0 +1,278 @@
+{
+  "case": "docker",
+  "prefix": "E:\\aw-acc-r5\\prefix-nm2",
+  "home": "E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录",
+  "cwd": "E:\\aw-acc-r5\\nm\\仓库外 工作目录",
+  "port": 3353,
+  "checks": [
+    {
+      "name": "docker:全局 shim 在位",
+      "pass": true,
+      "detail": "E:\\aw-acc-r5\\prefix-nm2\\aw.cmd"
+    },
+    {
+      "name": "docker:安装目录从未运行过(没有 data/ 或 .runtime/ 残留)",
+      "pass": true,
+      "detail": "E:\\aw-acc-r5\\prefix-nm2\\node_modules\\agentworkshop"
+    },
+    {
+      "name": "docker:场景开始前数据根不存在(模拟全新机器)",
+      "pass": true,
+      "detail": "E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录"
+    },
+    {
+      "name": "docker:仓库外目录可运行 aw home(home 模式,配置根 = 指定的数据根)",
+      "pass": true,
+      "detail": "[aw-home] E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录  （新建 3 项）\n[aw-home] 种子文件: config.yml, runtime-settings.json, .env(含随机 NUXT_SESSION_PASSWORD), docker-compose.yml, plugins/README.md, plugins/line-sentinel(默认停用), plugins/mes-tool-bridge(默认停用), plugins/ops-notifier(默认停用), plugins/sample-insight(默认停用), pro"
+    },
+    {
+      "name": "docker:仓库外目录经全局 shim 启动成功(3.1s)",
+      "pass": true,
+      "detail": "health={\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.26.14\",\"mode\":\"dev\",\"uptimeMs\":2724,\"timestamp\":\"2026-12-08T12:06:16.043+08:00\",\"workshop\":\"ready\",\"wiredAgents\":0,\"activeChannels\":0,\"daq\":{\"degraded\":false,\"mqttOnline\":true,\"tsdbOnline\":true},\"memory\":{\"heapUsedMb\":35,\"heapLimitMb\":4288,\"rssMb\":151,\"externalMb\":15,\"heapRatio\":0.0083}}"
+    },
+    {
+      "name": "docker:版本 = 安装包版本 0.26.14",
+      "pass": true,
+      "detail": "health.version=0.26.14"
+    },
+    {
+      "name": "docker:工作台就绪、内置数采不降级",
+      "pass": true,
+      "detail": "{\"workshop\":\"ready\",\"daq\":{\"degraded\":false,\"mqttOnline\":true,\"tsdbOnline\":true}}"
+    },
+    {
+      "name": "docker:启动输出里数据根就是指定的那个(路径没跑偏)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "docker:首注册即管理员",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "docker:默认是内置后端(SQLite 时序库)",
+      "pass": true,
+      "detail": "tsdb=sqlite-emulated queue=inproc objectstore=disk"
+    },
+    {
+      "name": "docker:数采状态 = embedded",
+      "pass": true,
+      "detail": "{\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":true,\"degraded\":false,\"warning\":\"内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)\",\"startedBy\":\"embedded\",\"lastCheckAt\":\"2026-12-08T12:06:14.006+08:00\",\"mode\":\"embedded\"}"
+    },
+    {
+      "name": "docker:aw doctor 报内置后端、不误报端口不可达",
+      "pass": true,
+      "detail": "  ✔ 数采后端                   内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale"
+    },
+    {
+      "name": "docker:aw config set daq.mode auto 生效(写入运行时覆盖)",
+      "pass": true,
+      "detail": "✔ daq.mode = auto  (原值: embedded, 原 来源: config.yml)\n  › 写入 E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录\\runtime-settings.json  ·  restart 键:重启对应模式后生效\n"
+    },
+    {
+      "name": "docker:切换后重启成功",
+      "pass": true,
+      "detail": "health={\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.26.14\",\"mode\":\"dev\",\"uptimeMs\":1097,\"timestamp\":\"2026-12-08T12:06:20.596+08:00\",\"workshop\":\"ready\",\"wiredAgents\":0,\"activeChannels\":0,\"daq\":{\"degraded\":true,\"mqttOnline\":false,\"tsdbOnline\":false},\"memory\":{\"heapUsedMb\":41,\"heapLimitMb\":4288,\"rssMb\":148,\"externalMb\":15,\"heapRatio\":0.0095}} 1.5s"
+    },
+    {
+      "name": "docker:数采不降级、三依赖在线、由 docker 拉起",
+      "pass": true,
+      "detail": "{\"mqttOnline\":true,\"tsdbOnline\":true,\"objectStoreOnline\":true,\"degraded\":false,\"warning\":\"\",\"startedBy\":\"docker\",\"lastCheckAt\":\"2026-12-08T12:06:19.772+08:00\",\"endpoints\":{\"mqtt\":\"127.0.0.1:1885\",\"timescale\":\"127.0.0.1:5435\",\"objectstore\":\"127.0.0.1:9002\"},\"relocated\":[{\"dependency\":\"mqtt\",\"label\":\"MQTT\",\"from\":1883,\"to\":1885,\"reason\":\"1883 已被 awshop-6204ab-daq-mosquitto 占用\"},{\"dependency\":\"timescale\",\"label\":\"Timescale\",\"from\":5432,\"to\":5435,\"reason\":\"5432 已被 timescaledb 占用\"},{\"dependency\":\"objectstore\",\"label\":\"MinIO\",\"from\":9000,\"to\":9002,\"reason\":\"9000 已被 awshop-6204ab-daq-minio 占用\"}],\"sta"
+    },
+    {
+      "name": "docker:Timescale 因 5432 被外部容器占用而改用空闲端口",
+      "pass": true,
+      "detail": "[{\"dependency\":\"mqtt\",\"label\":\"MQTT\",\"from\":1883,\"to\":1885,\"reason\":\"1883 已被 awshop-6204ab-daq-mosquitto 占用\"},{\"dependency\":\"timescale\",\"label\":\"Timescale\",\"from\":5432,\"to\":5435,\"reason\":\"5432 已被 timescaledb 占用\"},{\"dependency\":\"objectstore\",\"label\":\"MinIO\",\"from\":9000,\"to\":9002,\"reason\":\"9000 已被 awshop-6204ab-daq-minio 占用\"}]"
+    },
+    {
+      "name": "docker:三个后端都是真实实现",
+      "pass": true,
+      "detail": "{\"tsdb\":\"timescale\",\"queue\":\"mqtt\",\"objectstore\":\"minio\"}"
+    },
+    {
+      "name": "docker:aw start 预检如实说明(可连通则\"归属由服务启动时核对\";不通则\"自动规划空闲端口并拉起容器\")",
+      "pass": true,
+      "detail": "› 数采依赖地址可连通(MQTT 127.0.0.1:1883 · Timescale 127.0.0.1:5432);归属由服务启动时核对——别的服务占用的端口会自动改用空闲端口并拉起容器"
+    },
+    {
+      "name": "docker:aw doctor 报规划后的端口",
+      "pass": true,
+      "detail": "  ✔ MQTT 连通                127.0.0.1:1885 |   ✔ TimescaleDB 连通         127.0.0.1:5435 |   ✔ 数采依赖端口规划               默认端口被占用,已改用 MQTT 1883→1885 · Timescale 5432→5435"
+    },
+    {
+      "name": "docker:规划文件落在数据根里(中文 + 空格路径)",
+      "pass": true,
+      "detail": "{\"mqtt\":1885,\"timescale\":5435,\"objectstore\":9002}"
+    }
+  ],
+  "facts": {
+    "homeHasShortName": false,
+    "homeHasNonAsciiOrSpace": true,
+    "awHome": "[aw-home] E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录  （新建 3 项） | [aw-home] 种子文件: config.yml, runtime-settings.json, .env(含随机 NUXT_SESSION_PASSWORD), docker-compose.yml, plugins/README.md, plugins/line-sentinel(默认停用), plugins/mes-tool-bridge(默认停用), plugins/ops-notifier(默认停用), plugins/sample-insight(默认停用), prompts/aml-mission-default.md, prompts/aml-playbook.md, prompts/compaction-hints.md, prompts/host-tools.en.json, prompts/host-tools.json, prompts/lead-supervise.md, prompts/mode-goal.md, prompts/mode-",
+    "health": {
+      "status": "ok",
+      "app": "AgentWorkShop",
+      "version": "0.26.14",
+      "mode": "dev",
+      "uptimeMs": 2724,
+      "timestamp": "2026-12-08T12:06:16.043+08:00",
+      "workshop": "ready",
+      "wiredAgents": 0,
+      "activeChannels": 0,
+      "daq": {
+        "degraded": false,
+        "mqttOnline": true,
+        "tsdbOnline": true
+      },
+      "memory": {
+        "heapUsedMb": 35,
+        "heapLimitMb": 4288,
+        "rssMb": 151,
+        "externalMb": 15,
+        "heapRatio": 0.0083
+      }
+    },
+    "bootLogHead": [
+      "✔ 数采内置后端已启用(SQLite 时序库 + 进程内队列 + 磁盘对象存储),无需 Docker",
+      "› 生产服务(home 模式) -> http://0.0.0.0:3353  (端口来源: CLI)",
+      "› 配置: E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录\\config.yml · 数据: E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录\\data",
+      "[config] 生产服务启动 -> http://0.0.0.0:3353  (模式: home, port source: env)"
+    ],
+    "backendsEmbedded": {
+      "tsdb": "sqlite-emulated",
+      "queue": "inproc",
+      "objectstore": "disk"
+    },
+    "infraEmbedded": {
+      "mqttOnline": true,
+      "tsdbOnline": true,
+      "objectStoreOnline": true,
+      "degraded": false,
+      "warning": "内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)",
+      "startedBy": "embedded",
+      "lastCheckAt": "2026-12-08T12:06:14.006+08:00",
+      "mode": "embedded"
+    },
+    "doctorEmbedded": [
+      "  ✔ Docker                 28.4.0, build d8eb465",
+      "  ✔ 数采后端                   内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale"
+    ],
+    "infraDocker": {
+      "mqttOnline": true,
+      "tsdbOnline": true,
+      "objectStoreOnline": true,
+      "degraded": false,
+      "warning": "",
+      "startedBy": "docker",
+      "lastCheckAt": "2026-12-08T12:06:19.772+08:00",
+      "endpoints": {
+        "mqtt": "127.0.0.1:1885",
+        "timescale": "127.0.0.1:5435",
+        "objectstore": "127.0.0.1:9002"
+      },
+      "relocated": [
+        {
+          "dependency": "mqtt",
+          "label": "MQTT",
+          "from": 1883,
+          "to": 1885,
+          "reason": "1883 已被 awshop-6204ab-daq-mosquitto 占用"
+        },
+        {
+          "dependency": "timescale",
+          "label": "Timescale",
+          "from": 5432,
+          "to": 5435,
+          "reason": "5432 已被 timescaledb 占用"
+        },
+        {
+          "dependency": "objectstore",
+          "label": "MinIO",
+          "from": 9000,
+          "to": 9002,
+          "reason": "9000 已被 awshop-6204ab-daq-minio 占用"
+        }
+      ],
+      "stack": "awshop-8ff3ac",
+      "mode": "auto"
+    },
+    "backendsDocker": {
+      "tsdb": "timescale",
+      "queue": "mqtt",
+      "objectstore": "minio"
+    },
+    "dockerBootLines": [
+      "› 数采依赖地址可连通(MQTT 127.0.0.1:1883 · Timescale 127.0.0.1:5432);归属由服务启动时核对——别的服务占用的端口会自动改用空闲端口并拉起容器",
+      "{\"t\":\"2026-12-08T12:06:20.801+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] docker compose 拉起完成:daq-mosquitto daq-timescale daq-minio\"}",
+      "{\"t\":\"2026-12-08T12:06:20.801+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 容器身份 awshop-8ff3ac:容器名 awshop-daq-mosquitto 已属于其它 compose 项目(agentworkshop)\"}",
+      "{\"t\":\"2026-12-08T12:06:20.801+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 默认端口被占用,已改用空闲端口:MQTT 1883→1885(1883 已被 awshop-6204ab-daq-mosquitto 占用);Timescale 5432→5435(5432 已被 timescaledb 占用);MinIO 9000→9002(9000 已被 awshop-6204ab-daq-minio 占用);规划见 E:\\\\aw-acc-r5\\\\nm\\\\新机器 数据\\\\docker 模式家目录\\\\data\\\\daq-infra-plan.json\"}",
+      "{\"t\":\"2026-12-08T12:06:27.461+08:00\",\"level\":\"info\",\"scope\":\"daq.infra\",\"msg\":\"[daq-infra] 真实链路就绪(mqtt=127.0.0.1:1885, timescale=127.0.0.1:5435, objectstore=127.0.0.1:9002, 来源=docker)\"}"
+    ],
+    "doctorDocker": [
+      "  ✔ Docker                 28.4.0, build d8eb465",
+      "  ✔ MQTT 连通                127.0.0.1:1885",
+      "  ✔ TimescaleDB 连通         127.0.0.1:5435",
+      "  ✔ 数采依赖端口规划               默认端口被占用,已改用 MQTT 1883→1885 · Timescale 5432→5435"
+    ],
+    "plan": {
+      "version": 1,
+      "updatedAt": "2026-12-08T12:06:20.048+08:00",
+      "project": "awshop-8ff3ac",
+      "stack": "awshop-8ff3ac",
+      "identityReason": "容器名 awshop-daq-mosquitto 已属于其它 compose 项目(agentworkshop)",
+      "cfgPorts": {
+        "mqtt": 1883,
+        "timescale": 5432,
+        "objectstore": 9000
+      },
+      "ports": {
+        "mqtt": 1885,
+        "timescale": 5435,
+        "objectstore": 9002
+      },
+      "relocated": [
+        {
+          "dependency": "mqtt",
+          "label": "MQTT",
+          "from": 1883,
+          "to": 1885,
+          "reason": "1883 已被 awshop-6204ab-daq-mosquitto 占用"
+        },
+        {
+          "dependency": "timescale",
+          "label": "Timescale",
+          "from": 5432,
+          "to": 5435,
+          "reason": "5432 已被 timescaledb 占用"
+        },
+        {
+          "dependency": "objectstore",
+          "label": "MinIO",
+          "from": 9000,
+          "to": 9002,
+          "reason": "9000 已被 awshop-6204ab-daq-minio 占用"
+        }
+      ],
+      "compose": {
+        "project": "awshop-8ff3ac",
+        "composeFile": "E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录\\docker-compose.yml",
+        "overrideFile": null,
+        "args": [
+          "compose",
+          "--env-file",
+          "E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录\\data\\daq-infra-credentials.env",
+          "-f",
+          "E:\\aw-acc-r5\\nm\\新机器 数据\\docker 模式家目录\\docker-compose.yml",
+          "--project-name",
+          "awshop-8ff3ac",
+          "up",
+          "-d",
+          "daq-mosquitto",
+          "daq-timescale",
+          "daq-minio"
+        ]
+      }
+    }
+  }
+}

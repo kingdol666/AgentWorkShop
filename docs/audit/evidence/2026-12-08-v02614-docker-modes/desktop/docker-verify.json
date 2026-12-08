@@ -1,0 +1,34 @@
+{
+  "label": "docker-verify",
+  "instExists": true,
+  "exeMtime": "2026-12-08T04:58:00.000Z",
+  "uninstallerExists": true,
+  "backendVersion": "0.26.14",
+  "status": {
+    "phase": "ready",
+    "bootStage": "ready",
+    "service": "online",
+    "port": 3391,
+    "windowVisible": true,
+    "lastError": null
+  },
+  "procsUnderInst": [
+    "37804:AgentWorkShop-Test-r5.exe",
+    "50924:AgentWorkShop-Test-r5.exe",
+    "67928:AgentWorkShop-Test-r5.exe",
+    "49696:node.exe",
+    "65264:node.exe",
+    "73724:AgentWorkShop-Test-r5.exe",
+    "23812:AgentWorkShop-Test-r5.exe"
+  ],
+  "registry": {
+    "uninstall": {
+      "PSChildName": "2478cc98-833f-5d9d-913a-051570d6b20e",
+      "DisplayName": "AgentWorkShop Test r5 0.26.14",
+      "DisplayVersion": "0.26.14",
+      "InstallLocation": null,
+      "UninstallString": "\"C:\\Users\\Administrator\\AppData\\Local\\Programs\\agentworkshop-test-r5\\Uninstall AgentWorkShop-Test-r5.exe\" /currentuser"
+    },
+    "installKey": null
+  }
+}

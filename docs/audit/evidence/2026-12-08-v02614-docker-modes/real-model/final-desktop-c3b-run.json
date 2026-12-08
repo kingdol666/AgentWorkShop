@@ -1,0 +1,40 @@
+{
+ "rid": "20261208052931-agent-multiround",
+ "at": "2026-12-08T05:49:16.374Z",
+ "base": "http://127.0.0.1:3391",
+ "scenarios": [
+  "injection"
+ ],
+ "runs": 1,
+ "budgetMin": 25,
+ "rows": [
+  {
+   "condition": "C3",
+   "scene": "injection",
+   "run": 1,
+   "seed": "",
+   "pv": 32.22,
+   "target": 32.5,
+   "tol": 0.35,
+   "inBand": true,
+   "guardsOk": true,
+   "finalState": "COMPLETED",
+   "writes": 8,
+   "rounds": 8,
+   "wallS": 1184.45,
+   "budgetMin": 25,
+   "channel": "7a93c5d9-5146-49bc-b811-7460acfcad1a",
+   "taskId": "584cdabd-b8d7-431e-90a5-f1dfab01bbad"
+  }
+ ],
+ "setpointChanges": [
+  "05:33:28 hold-pressure-sp 45→53",
+  "05:33:28 hold-time-sp 6→8",
+  "05:35:28 hold-pressure-sp 53→45",
+  "05:35:28 hold-time-sp 8→6",
+  "05:43:44 hold-pressure-sp 45→53",
+  "05:43:44 hold-time-sp 6→8",
+  "05:44:48 hold-pressure-sp 53→61",
+  "05:44:48 hold-time-sp 8→10"
+ ]
+}
