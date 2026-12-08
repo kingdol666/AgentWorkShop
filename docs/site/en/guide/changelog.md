@@ -1,3 +1,8 @@
+## v0.26.16 — Release-chain exercise version (2026-12-09)
+
+- **No functional changes** in this version. It exists to exercise the desktop auto-update switch (introduced in 0.26.15) end to end: a 0.26.15 desktop install with auto-update enabled should discover this release automatically, download the installer in the background, stage it silently, and finally switch to 0.26.16 when the user clicks "Restart and update" — finishing the download or quitting normally still never restarts the app.
+- npm and GitHub Release assets are published in full as usual (tarball + Windows x64 installer + SHA256SUMS.txt); `aw update` and the desktop update center point to this version as latest.
+
 ## v0.26.15 — Desktop auto-update switch and a desktop-only settings tab (2026-12-08)
 
 - **Auto-update switch (desktop only)**: the desktop shell gains an `autoUpdate` setting, off by default. When enabled it checks the remote Release on its own schedule, downloads a new version **in the background** and **installs it silently into the staging directory**; the settings page then reports "staged — restart to switch". **Finishing the download or quitting normally never restarts the app** — switching always needs the user to click "Restart and update", which reuses the existing apply helper (verify staging → atomic directory swap → relaunch).

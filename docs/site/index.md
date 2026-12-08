@@ -11,7 +11,7 @@ import DocsHome from './.vitepress/theme/DocsHome.vue'
 
 <DocsHome>
   <template #release-label>
-    <p class="aw-release-label">版本 <i>v0.26.15 · 已发布</i></p>
+    <p class="aw-release-label">版本 <i>v0.26.16 · 已发布</i></p>
   </template>
   <template #evidence-boundary>
     <p><strong>模拟器设备证据，不是物理 PLC/HIL 验收。</strong></p>
