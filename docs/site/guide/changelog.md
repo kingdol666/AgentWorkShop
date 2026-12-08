@@ -1,4 +1,4 @@
-## v0.26.14 — Docker 模式端口规划、镜像修复与就绪判定（2026-12-08，未发布）
+## v0.26.14 — Docker 模式端口规划、镜像修复与就绪判定（2026-12-08）
 
 - **Docker 模式依赖端口自动规划**：`daq.mode` 为 `auto` / `external` 时，服务启动先逐个检查 MQTT（1883）、Timescale（5432）、MinIO（9000）的宿主机端口——空闲就原端口拉起；被别的服务或容器占用（别的项目的 Timescale、本机装的 PostgreSQL、同机另一套 AgentWorkShop 先启动的栈）则自动改用空闲端口，后端连新端口。规划写入数据目录 `daq-infra-plan.json`（含可手动复现的 compose 命令行），重启沿用；数采页提示改用了哪些端口，`aw doctor` 与 `GET /api/workshop/daq/infra` 的 `endpoints` / `relocated` / `stack` 是同一份信息。此前只做 TCP 探测：端口"通"就连，连到别人的库上必然认证失败并永久降级；拉起时端口冲突则 compose 报错，进入 30 秒重试的死循环。
 - **容器身份冲突自动避让**：容器名 `awshop-daq-*` 已属于别的 compose 项目、同名栈凭据与本数据目录不一致、或同名数据卷口令未知时，按数据目录派生一套独立身份（容器名、项目名、数据卷），不接管、不改动别人的容器与数据。compose 项目名始终显式传入，中文等推不出项目名的目录也能启动（此前 compose 直接报 `project name must not be empty`）。
