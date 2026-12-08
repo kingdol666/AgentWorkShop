@@ -95,6 +95,13 @@ const provisioned = await Promise.all(list.map(async (scen) => {
   await ensureScenarioLine(SCENARIOS[scen])
   const rec = await provisionScenarioLine(api, SCENARIOS[scen], { sfx: `${tag}-${scen}` })
   console.log(`  ✔ [${scen}] 建线 ${rec.lineName}(${rec.reused ? '复用' : '新建'}) dcw=${Object.keys(rec.dcw).length} daq=${Object.keys(rec.daq).length}`)
+  // 线级总闸切 auto(与 runScenario 同款):新线缺省 manual,recipe_trial 会逐笔挂 HITL —— 无人值守的
+  // 基准里 worker 的试验永远等不到批准(2026-12-08 全新数据根实测:lead 已派工、worker 归因正确,
+  // 两笔试验卡在审批,15 分钟预算零下发)。此前能过,靠的是复用已被脚本场景切成 auto 的旧产线。
+  if (rec.ids?.lineId) {
+    const cm = await api.call('PATCH', `/api/workshop/dcw/lines/${rec.ids.lineId}`, { controlMode: 'auto', confirm: true })
+    if (cm.status >= 400) throw new Error(`[${scen}] 线控制模式切 auto 失败: ${cm.message}`)
+  }
   return { scen, rec }
 }))
 
