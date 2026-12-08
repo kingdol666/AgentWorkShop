@@ -1,3 +1,9 @@
+## v0.26.17 — Fix: the auto-update switch's background download never fired (2026-12-09)
+
+- **Auto-download was silently rejected inside the check job**: the "download on discovery" branch of the `autoUpdate` switch (introduced in 0.26.15) runs inside the check job's body, and `beginDownload()` requests its slot from `startUpdateJob('download')` while that slot is still held by the running check job — the request always returns null, so the automatic download **never actually started**, with no error surfaced (persistence of the switch, version checks, manual downloads and restart switching were unaffected). The release-chain exercise E2E of 0.26.16 exposed exactly this: the check discovered the new version within 3 seconds, then the state sat at `available` while the `updates/` directory never appeared.
+- **Fix**: the auto-download inside the check job now sets a `pendingAutoDownload` flag; the check job's `finally` initiates the download after releasing the job slot. Unchanged: the app still never restarts by itself — "Restart and update" always needs the user's click.
+- **Regression test**: the desktop contract suite gains an assertion (no inline `beginDownload` inside the check job; the flag must be flushed after `finishUpdateJob`); desktop suite **94/94** green. The defect was found by the R11 live acceptance round (`D:/tmp/aw-r11-ustc-02615/REPORT.md`).
+
 ## v0.26.16 — Release-chain exercise version (2026-12-09)
 
 - **No functional changes** in this version. It exists to exercise the desktop auto-update switch (introduced in 0.26.15) end to end: a 0.26.15 desktop install with auto-update enabled should discover this release automatically, download the installer in the background, stage it silently, and finally switch to 0.26.16 when the user clicks "Restart and update" — finishing the download or quitting normally still never restarts the app.

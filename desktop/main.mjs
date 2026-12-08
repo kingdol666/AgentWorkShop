@@ -90,6 +90,9 @@ let updateCheckFailures = 0
 let updateRelease = null
 let updateInstaller = null
 let updateJob = null
+// 自动更新开启时发现新版本 → 检查任务收尾后补发起下载。检查任务仍持有 updateJob
+// 槽位时直接 beginDownload 会被 startUpdateJob 静默拒绝（0.26.15 缺陷），必须延迟。
+let pendingAutoDownload = false
 let updateCenter
 let systemUpdateTransport
 let proxySettingError = null
@@ -572,9 +575,10 @@ async function checkUpdate({ manual = false } = {}) {
       if (updateState.status === 'ready') void startStaging()
       // 自动更新（用户显式开启）：发现新版本即后台下载 + 静默暂存安装。
       // 仍然绝不自动重启——「重启并更新」永远由用户点击。
+      // 此刻仍在本检查任务体内，beginDownload 的任务槽申请会被拒绝 → 先挂起，finally 冲刷。
       else if (settings.autoUpdate && ['available', 'paused'].includes(updateState.status)) {
         notify('发现新版本', `AgentWorkShop v${result.release.version}：正在后台下载并准备安装，完成后由你决定何时重启。`)
-        void beginDownload()
+        pendingAutoDownload = true
       }
       else if (!manual && newlyAvailable && saved.status !== 'ready') notify('发现新版本', `AgentWorkShop v${result.release.version} 可在桌面更新中心下载。`)
     }
@@ -602,6 +606,10 @@ async function checkUpdate({ manual = false } = {}) {
   finally {
     clearTimeout(timeout)
     finishUpdateJob(job)
+    if (pendingAutoDownload && !stopping) {
+      pendingAutoDownload = false
+      void beginDownload()
+    }
   }
 }
 

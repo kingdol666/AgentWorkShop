@@ -79,6 +79,17 @@ test('the shell wires the bridge, validates the sender and auto-downloads only w
   assert.match(main, /if \(key === 'autoUpdate' && value === true && updateRelease/)
 })
 
+test('the auto-download deferred from the check job starts only after the job slot frees', () => {
+  const main = read('desktop/main.mjs')
+  // Regression (0.26.15 defect): beginDownload() called inline inside checkUpdate
+  // asked startUpdateJob('download') for a slot the still-running check job held,
+  // so the opt-in auto-download silently never fired. The branch must defer via
+  // the pending flag and the check job must flush it after finishUpdateJob.
+  assert.match(main, /pendingAutoDownload = true/)
+  assert.doesNotMatch(main, /notify\('发现新版本'[^)]*\)[\s\S]{0,120}void beginDownload\(\)/)
+  assert.match(main, /finishUpdateJob\(job\)\s*\n\s*if \(pendingAutoDownload && !stopping\)\s*\{\s*\n\s*pendingAutoDownload = false\s*\n\s*void beginDownload\(\)/)
+})
+
 test('the settings tab is desktop-only and the web build has no desktop pane', () => {
   const page = read('app/pages/settings.vue')
   assert.match(page, /desktopAvailable/)
