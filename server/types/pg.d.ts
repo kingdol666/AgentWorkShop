@@ -46,4 +46,19 @@ declare module 'pg' {
     connect(): Promise<PoolClient>
     end(): Promise<void>
   }
+
+  /** 单连接(数采就绪探测用:真的建一次连接并执行 SELECT 1,带建连与语句超时) */
+  export interface ClientConfig {
+    connectionString?: string
+    connectionTimeoutMillis?: number
+    /** pg 运行期支持,官方类型同样要求收窄后传入 */
+    statement_timeout?: number
+  }
+
+  export class Client {
+    constructor(config?: ClientConfig)
+    connect(): Promise<void>
+    query<R extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<R>>
+    end(): Promise<void>
+  }
 }

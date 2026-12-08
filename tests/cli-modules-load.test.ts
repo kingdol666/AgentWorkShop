@@ -1,0 +1,105 @@
+/**
+ * CLI 模块装载守卫
+ *
+ * 2026-12-08 实测踩到:cli/infra.mjs 里一个 import 路径多写了一级,模块装载失败后指令注册表
+ * 静默跳过它 —— `aw start` 直接变成"未知指令: start",而全部单测照样绿(没有一条测试
+ * 导入过 CLI 模块)。这里把 cli/ 下的每个模块都真实 import 一遍,指令还要有 meta + run。
+ */
+import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { createServer, type Server } from 'node:net'
+import { test } from 'node:test'
+import { daqPreflight } from '../cli/infra.mjs'
+
+const ROOT = process.cwd()
+
+/** 必须在册的核心指令:少一个用户就少一条入口 */
+const CORE_COMMANDS = ['start', 'stop', 'build', 'dev', 'doctor', 'home', 'config', 'status']
+
+function modulesUnder(dir: string): string[] {
+  return readdirSync(join(ROOT, dir), { withFileTypes: true })
+    .filter(e => e.isFile() && e.name.endsWith('.mjs'))
+    .map(e => join(dir, e.name))
+}
+
+const CLI_MODULES = [
+  ...modulesUnder('cli'),
+  ...modulesUnder('cli/core'),
+  ...modulesUnder('cli/commands'),
+  ...modulesUnder('shared/daq'),
+  'scripts/home-bootstrap.mjs',
+  'shared/config/home.mjs',
+]
+
+test('cli/ 与 shared/daq/ 下的模块都能真实装载', async () => {
+  assert.ok(CLI_MODULES.length > 20, `只找到 ${CLI_MODULES.length} 个模块`)
+  const broken: string[] = []
+  for (const rel of CLI_MODULES) {
+    try {
+      await import(new URL(`file://${join(ROOT, rel).replace(/\\/g, '/')}`).href)
+    }
+    catch (err) {
+      broken.push(`${rel}: ${(err as Error).message.split('\n')[0]}`)
+    }
+  }
+  assert.deepEqual(broken, [])
+})
+
+test('每条指令都有 meta 与 run;核心指令一个不少', async () => {
+  const names: string[] = []
+  for (const rel of modulesUnder('cli/commands')) {
+    const mod = await import(new URL(`file://${join(ROOT, rel).replace(/\\/g, '/')}`).href) as { meta?: { name?: string }, run?: unknown }
+    assert.ok(mod.meta?.name, `${rel} 缺 meta.name`)
+    assert.equal(typeof mod.run, 'function', `${rel} 缺 run()`)
+    names.push(mod.meta!.name!)
+  }
+  const missing = CORE_COMMANDS.filter(n => !names.includes(n))
+  assert.deepEqual(missing, [], `核心指令不在册:${missing.join(', ')}`)
+})
+
+// ─── aw start 的数采前置检查(只探测,不拉起) ────────────────────────────────
+
+async function withListener(port: number, fn: (server: Server) => Promise<void>): Promise<void> {
+  const server = createServer()
+  await new Promise<void>(resolve => server.listen(port, '127.0.0.1', () => resolve()))
+  try {
+    await fn(server)
+  }
+  finally {
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+}
+
+test('内置模式:不探端口、不查 Docker,直接通过', async () => {
+  const r = await daqPreflight({ daq: { 'daq.mode': 'embedded' }, configRoot: ROOT, dataDir: null })
+  assert.equal(r.embedded, true)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.docker, { ok: false, version: null })
+})
+
+test('做过端口规划的实例:探的是规划后的端口;未全连通时交给服务端拉起,自己不起 compose', async (t) => {
+  const dataDir = join(ROOT, '.runtime-test-plan-' + process.pid)
+  const { mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+  mkdirSync(dataDir, { recursive: true })
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }))
+  // 规划:MQTT 改到了 18830、Timescale 改到了 15432(配置仍是默认端口)
+  writeFileSync(join(dataDir, 'daq-infra-plan.json'), JSON.stringify({ version: 1, cfgPorts: { mqtt: 1883, timescale: 5432, objectstore: 9000 }, ports: { mqtt: 18830, timescale: 15432, objectstore: 9000 } }))
+  await withListener(18830, async () => {
+    const r = await daqPreflight({ daq: { 'daq.mode': 'auto' }, configRoot: ROOT, dataDir })
+    assert.equal(r.mqtt.port, 18830)
+    assert.equal(r.mqtt.online, true)
+    assert.equal(r.timescale.port, 15432)
+    // 15432 上没人听(除非本机恰好有服务:那就当它在线,不影响下面的断言)
+    assert.equal(r.ok, r.timescale.online)
+    assert.equal(r.planned, true)
+    // 没全连通 + 本机有 Docker + 策略允许 → 标记交棒,不再自己 compose up
+    assert.equal(r.deferred, !r.ok && r.docker.ok)
+  })
+})
+
+test('运维要求只直连(never):未连通也不交给服务端拉起', async () => {
+  const r = await daqPreflight({ daq: { 'daq.mode': 'auto', 'daq.startInfrastructure': 'never' }, configRoot: ROOT, dataDir: null })
+  assert.notEqual(r.deferred, true)
+  assert.notEqual(r.pulled, true)
+})

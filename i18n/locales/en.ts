@@ -778,6 +778,8 @@ export default {
     k69vag8108: '· tagged',
     k1cg78i8109: 'Open Line Management to Start',
     kzg9805110: 'Reconnect Infrastructure',
+    infraRelocated: 'The default ports for the DAQ dependencies were in use, so they now run on free ports:',
+    infraRelocatedItem: '{p0} {p1} (was {p2})',
     knxpdpt111: 'Resume All Acquisition',
     k1fstglk112: 'Test Connection',
     k7pxjxo113: 'Create & Acquire (after test passes)',

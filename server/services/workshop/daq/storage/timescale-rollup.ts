@@ -9,6 +9,7 @@
  * 产线数据在压缩段上物理分离;物理 chunk 级隔离见 deploy/timescale/002。
  */
 import { Pool } from 'pg'
+import { PG_CONNECT_TIMEOUT_MS } from './timescale.adapter'
 import type {
   TsdbHistoryQuery,
   TsdbHistoryResult,
@@ -82,7 +83,12 @@ export class TimescaleRollupStore {
   }
 
   async init(): Promise<void> {
-    this.pool = new Pool({ connectionString: this.url, max: Math.max(1, Math.min(8, Number(this.options.poolMax ?? 4))) })
+    this.pool = new Pool({
+      connectionString: this.url,
+      max: Math.max(1, Math.min(8, Number(this.options.poolMax ?? 4))),
+      // 与主连接池同一口径:数据库未就绪时建连不得无限挂起
+      connectionTimeoutMillis: PG_CONNECT_TIMEOUT_MS,
+    })
     await this.initSchema()
     await this.loadPolicies()
     await this.backfillLines()

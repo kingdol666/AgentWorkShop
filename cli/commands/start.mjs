@@ -95,19 +95,19 @@ export async function run(argv, ctx) {
   // HOST 环境变量被 scripts/start.mjs 以最高优先读取(CLI 显式 --host 等效)
   if (flags.host !== undefined) envExtra.HOST = host
 
-  // ---- 数采基础设施前置检查(Docker 编排/回退引导;失败不阻断,服务内自动重连) ----
+  // ---- 数采基础设施前置检查(只探测;拉起与端口规划在服务进程内,失败不阻断) ----
   if (flags['skip-infra'] !== true) {
     try {
-      const infra = await daqPreflight({ daq: eff.effective, configRoot: ctx.paths?.configRoot ?? ctx.configRoot ?? cwd })
+      const infra = await daqPreflight({ daq: eff.effective, configRoot: ctx.paths?.configRoot ?? ctx.configRoot ?? cwd, dataDir: ctx.dataDir })
       if (infra.embedded) {
         console.log(`${color.green('✔')} 数采内置后端已启用(SQLite 时序库 + 进程内队列 + 磁盘对象存储),无需 Docker`)
       }
       else if (infra.ok) {
         console.log(`${color.green('✔')} 数采依赖就绪(MQTT ${infra.mqtt.host}:${infra.mqtt.port} · Timescale ${infra.timescale.host}:${infra.timescale.port})`)
+        if (infra.planned) console.log(`${color.dim(`  默认端口被占用,依赖在规划后的端口上:${infra.mqtt.configuredPort}→${infra.mqtt.port} · ${infra.timescale.configuredPort}→${infra.timescale.port}(见 ${ctx.dataDir}/daq-infra-plan.json)`)}`)
       }
-      else if (infra.pulled) {
-        console.log(`${color.yellow('⚠')} 依赖容器已拉起但端口尚未全部就绪——服务将继续启动,数采自动重连`)
-        printInfraGuidance(infra)
+      else if (infra.deferred) {
+        console.log(`${color.cyan('›')} 数采依赖未就绪(MQTT ${infra.mqtt.online ? '✓' : '✗'} / Timescale ${infra.timescale.online ? '✓' : '✗'})——服务启动时自动规划空闲端口并拉起容器(首次需下载镜像)`)
       }
       else {
         printInfraGuidance(infra)

@@ -76,11 +76,19 @@ export interface DaqDriverTestResult { ok: boolean, message: string, sampleValue
 export interface DaqInfraState {
   mqttOnline: boolean
   tsdbOnline: boolean
+  /** false = 图像帧降级本地磁盘(采集不中断) */
+  objectStoreOnline?: boolean
   degraded: boolean
   warning: string
-  startedBy: 'docker' | 'direct' | 'none'
+  startedBy: 'docker' | 'direct' | 'embedded' | 'none'
   lastCheckAt: string
   lastError?: string
+  /** 对象存储这次没有拉起的原因(镜像拉取失败等) */
+  objectStoreNote?: string
+  /** 端口规划生效时的实际连接端点(host:port) */
+  endpoints?: { mqtt: string, timescale: string, objectstore: string }
+  /** 默认端口被占用后自动改用的端口 */
+  relocated?: { dependency: string, label: string, from: number | null, to: number, reason: string }[]
 }
 
 export interface DaqTsdbPoint { at: number, value?: number, avg?: number, min?: number, max?: number, cnt?: number, state?: string }

@@ -36,19 +36,23 @@ export async function run(argv, ctx) {
   add('AW Home .env 密钥', existsSync(homeEnv), existsSync(homeEnv) ? '已生成(含随机 session 密钥)' : '未生成(aw home 可初始化)')
 
   // ── Docker 与数采基础设施（MQTT/Timescale 连通性;doctor 只探测不拉起） ──
-  const { detectDocker, probeTcp } = await import('../../cli/infra.mjs')
+  const { detectDocker, daqPreflight } = await import('../../cli/infra.mjs')
   const dockerInfo = detectDocker()
   add('Docker', dockerInfo.ok, dockerInfo.ok ? dockerInfo.version : '未安装(依赖容器编排不可用,可改配外部依赖)')
   try {
     const eff = ctx.config.load().effective ?? {}
-    const mqHost = String(eff['daq.mqtt.host'] ?? '127.0.0.1')
-    const mqPort = Number(eff['daq.mqtt.port'] ?? 1883)
-    const tsHost = String(eff['daq.timescale.host'] ?? '127.0.0.1')
-    const tsPort = Number(eff['daq.timescale.port'] ?? 5432)
-    const mqUp = (await probeTcp(mqPort, mqHost)) === 'online'
-    const tsUp = (await probeTcp(tsPort, tsHost)) === 'online'
-    add('MQTT 连通', mqUp, `${mqHost}:${mqPort}${mqUp ? '' : ' — aw start 可经 Docker 自动拉起'}`)
-    add('TimescaleDB 连通', tsUp, `${tsHost}:${tsPort}${tsUp ? '' : ' — aw start 可经 Docker 自动拉起'}`)
+    // 探的是规划后的端口:默认端口被占用时,依赖实际在别的端口上
+    const infra = await daqPreflight({ daq: eff, configRoot: ctx.configRoot, dataDir: ctx.dataDir })
+    if (infra.embedded) {
+      add('数采后端', true, '内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale')
+    }
+    else {
+      add('MQTT 连通', infra.mqtt.online, `${infra.mqtt.host}:${infra.mqtt.port}${infra.mqtt.online ? '' : ' — aw start 启动时自动规划端口并拉起'}`)
+      add('TimescaleDB 连通', infra.timescale.online, `${infra.timescale.host}:${infra.timescale.port}${infra.timescale.online ? '' : ' — aw start 启动时自动规划端口并拉起'}`)
+      if (infra.planned) {
+        add('数采依赖端口规划', true, `默认端口被占用,已改用 MQTT ${infra.mqtt.configuredPort}→${infra.mqtt.port} · Timescale ${infra.timescale.configuredPort}→${infra.timescale.port}`)
+      }
+    }
   }
   catch { /* 配置不可用(未初始化)时跳过 */ }
 

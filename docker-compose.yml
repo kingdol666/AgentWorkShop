@@ -1,32 +1,40 @@
 # ============================================================
 # AgentWorkShop 数采基础设施(DAQ infrastructure)
 # ------------------------------------------------------------
-# 与 config.yml `daq:` 段默认一致;项目启动时若端口不通且存在 Docker,
-# 服务端自动执行 `docker compose up -d daq-mosquitto daq-timescale daq-minio`。
+# 与 config.yml `daq:` 段默认一致;docker 模式下服务端启动时自动规划并拉起:
+#   1. 逐个检查 1883 / 5432 / 9000 是否空闲 —— 被别的服务或容器占用时自动改用空闲端口;
+#   2. 容器名 awshop-daq-* 已属于别的 compose 项目、或同名栈凭据对不上时,
+#      按数据目录派生一套独立身份(容器名 / 项目名 / 数据卷),不接管别人的;
+#   3. 规划结果写入 <数据目录>/daq-infra-plan.json,后端按规划后的端口连接。
+# 下面的宿主机端口与容器名前缀由服务端经环境变量注入,缺省值即 0.26.13 及之前的写法:
+#   AW_DAQ_MQTT_PORT / AW_DAQ_TIMESCALE_PORT / AW_DAQ_OBJECTSTORE_PORT / AW_DAQ_STACK
+#   AW_DAQ_OBJECTSTORE_IMAGE 可替换对象存储镜像(数据目录约定 /bitnami/minio/data)。
 #   - daq-mosquitto:标准 MQTT 3.1.1/5 broker(数采下沉队列)
 #   - daq-timescale:TimescaleDB(时序数据/帧元数据持久化;named volume 常驻)
 #   - daq-minio:    S3 兼容对象存储(图像帧像素;named volume 常驻)
-# 手动启动(凭据必须显式提供,仓库不再内置口令):
-#   docker compose --env-file <AW_DATA_DIR>/daq-infra-credentials.env up -d
-#   (服务端首次启动会生成该文件;或自行 export AW_DAQ_TIMESCALE_PASSWORD /
-#    AW_DAQ_OBJECTSTORE_ACCESSKEY / AW_DAQ_OBJECTSTORE_SECRETKEY)
+# 手动启动(凭据必须显式提供,仓库不再内置口令;服务端数据目录下有两个 env 文件):
+#   docker compose --env-file <AW_DATA_DIR>/daq-infra-credentials.env \
+#     --env-file <AW_DATA_DIR>/daq-infra-plan.env --project-name <项目名> up -d
+#   (项目名与完整命令行见 <AW_DATA_DIR>/daq-infra-plan.json 的 compose.args)
+#   服务端首次启动会生成凭据文件;或自行 export AW_DAQ_TIMESCALE_PASSWORD /
+#   AW_DAQ_OBJECTSTORE_ACCESSKEY / AW_DAQ_OBJECTSTORE_SECRETKEY
 # 端口只绑 127.0.0.1:跨机部署请显式改绑定并启用 TLS/账号(audit P0-5,2026-10-30)。
 # ============================================================
 services:
   daq-mosquitto:
     image: eclipse-mosquitto:2
-    container_name: awshop-daq-mosquitto
+    container_name: ${AW_DAQ_STACK:-awshop}-daq-mosquitto
     # no-auth 配置:内网/开发态;生产请挂载自定义 mosquitto.conf 启用鉴权/TLS。
     # 2026-10-28(S13):默认只绑 127.0.0.1,避免同网段任意主机向队列注入样本;
     # 跨机部署请显式改回 0.0.0.0 并同时启用 broker 账号/TLS。
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
     ports:
-      - "127.0.0.1:1883:1883"   # 与 config.yml daq.mqtt.port 一致
+      - "127.0.0.1:${AW_DAQ_MQTT_PORT:-1883}:1883"   # 与 config.yml daq.mqtt.port 一致
     restart: unless-stopped
 
   daq-timescale:
     image: timescale/timescaledb:latest-pg16
-    container_name: awshop-daq-timescale
+    container_name: ${AW_DAQ_STACK:-awshop}-daq-timescale
     # TSL license(自托管免费):列存压缩(compression policy)是 Community 特性,
     # 默认 apache license 下 ALTER TABLE ... SET(timescaledb.compress) 直接报错
     # (P0-3;服务端逐条守护只告警不阻断,但要真开压缩必须用本参数启动)。
@@ -42,26 +50,32 @@ services:
       POSTGRES_PASSWORD: ${AW_DAQ_TIMESCALE_PASSWORD:?AW_DAQ_TIMESCALE_PASSWORD 未设置:见服务端数据目录 daq-infra-credentials.env 或自行 export}
       POSTGRES_DB: awshop            # config.yml daq.timescale.database
     ports:
-      - "127.0.0.1:5432:5432"        # 与 config.yml daq.timescale.port 一致;仅本机可连
+      - "127.0.0.1:${AW_DAQ_TIMESCALE_PORT:-5432}:5432"   # 与 config.yml daq.timescale.port 一致;仅本机可连
     volumes:
       - awshop-daq-tsdata:/var/lib/postgresql/data
     restart: unless-stopped
 
   daq-minio:
-    image: minio/minio:latest
-    container_name: awshop-daq-minio
+    # ⚠️ 不要改回 minio/minio:该仓库已从 Docker Hub 下架(2026-12-08 实测接口 404、拉取报
+    # "pull access denied … repository does not exist"),新机器上永远拉不下来。这里用的是仍在
+    # 公开分发的同一服务端构建(MinIO RELEASE.2025-07-23),环境变量名与端口都不变;
+    # 需要换镜像时设 AW_DAQ_OBJECTSTORE_IMAGE(数据目录约定为 /bitnami/minio/data)。
+    # 服务端只会把它当"可选依赖":镜像拉取失败时 MQTT 与 Timescale 照常拉起,
+    # 图像帧降级到本地磁盘(data/daq-objects/),采集不中断。
+    image: ${AW_DAQ_OBJECTSTORE_IMAGE:-bitnamilegacy/minio:2025.7.23-debian-12-r5}
+    container_name: ${AW_DAQ_STACK:-awshop}-daq-minio
     # S3 兼容对象存储:图像帧像素落这里,Timescale 只存元数据(daq_frames.meta.objectKey)
-    command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${AW_DAQ_OBJECTSTORE_ACCESSKEY:?AW_DAQ_OBJECTSTORE_ACCESSKEY 未设置}
       MINIO_ROOT_PASSWORD: ${AW_DAQ_OBJECTSTORE_SECRETKEY:?AW_DAQ_OBJECTSTORE_SECRETKEY 未设置}
     ports:
-      - "127.0.0.1:9000:9000"        # S3 API(与 config.yml daq.objectstore.port 一致;仅本机可连)
+      - "127.0.0.1:${AW_DAQ_OBJECTSTORE_PORT:-9000}:9000"   # S3 API(与 config.yml daq.objectstore.port 一致;仅本机可连)
     # Web 控制台(9001)默认不 publish:需要调试时用
     #   docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
     # 或临时 `docker port awshop-daq-minio 9001` 走容器网络访问。
     volumes:
-      - awshop-daq-objdata:/data
+      # 具名数据卷不变(升级前的数据继续可用),只是按这个镜像的约定挂载
+      - awshop-daq-objdata:/bitnami/minio/data
     restart: unless-stopped
 
 volumes:

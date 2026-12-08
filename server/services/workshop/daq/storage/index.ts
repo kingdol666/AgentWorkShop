@@ -141,7 +141,9 @@ export async function rebuildTsdb(online: boolean, url?: string | null, opts: { 
   }
 
   const adapter = new TimescaleAdapter(url)
-  // PG/Timescale 初始化窗口:接受 TCP 但建连即断(Connection terminated)→ 有限重试
+  // PG/Timescale 初始化窗口:Docker 的端口代理在数据库就绪前就接受 TCP("端口通 ≠ 可用")——
+  // 建连即断(Connection terminated)或建连一直不响应(连接池自带 10s 超时)都走这 5 次有限重试;
+  // 超出窗口才判失败,由调用方降级并交给 30s 自动重连。
   let lastErr: unknown
   for (let i = 0; i < 5; i++) {
     try {

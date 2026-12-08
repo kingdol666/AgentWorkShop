@@ -9,6 +9,9 @@ import type { DaqObjectStore } from './objectstore-port'
 
 const log = createLogger('daq.objectstore')
 
+/** 单次 MinIO 初始化尝试的时限(ms):服务未就绪时请求不得无限挂起,超时按失败进入下一轮重试 */
+const OS_INIT_ATTEMPT_TIMEOUT_MS = 8_000
+
 interface DaqOsState { current?: DaqObjectStore }
 const g = globalThis as typeof globalThis & { __daqObjectStoreState?: DaqOsState }
 
@@ -53,7 +56,9 @@ export function getObjectStore(): DaqObjectStore {
   return cur
 }
 
-/** 重连/初始装配:online 且 url 可解析 → MinIO(5×2.5s 重试扛容器初始化窗口);否则磁盘降级 */
+/**
+ * 重连/初始装配:online 且 url 可解析 → MinIO(5×2.5s 重试扛容器初始化窗口,每次尝试限时);否则磁盘降级
+ */
 export async function rebuildObjectStore(online: boolean, url?: string | null, opts: { embedded?: boolean } = {}): Promise<void> {
   const st: DaqOsState = g.__daqObjectStoreState ??= {}
   const swap = (next: DaqObjectStore): void => {
@@ -70,9 +75,13 @@ export async function rebuildObjectStore(online: boolean, url?: string | null, o
   let lastErr: unknown
   for (let i = 0; i < 5; i++) {
     try {
-      await adapter.init()
-      lastErr = null
-      break
+      // minio 客户端没有请求超时:端口被 Docker 代理接受而服务未就绪时,请求会一直挂着 → 每次尝试限时
+      lastErr = await Promise.race([
+        adapter.init().then(() => null, (err: unknown) => err),
+        new Promise<Error>(resolve => setTimeout(() => resolve(new Error('MinIO 初始化超时(服务未就绪)')), OS_INIT_ATTEMPT_TIMEOUT_MS)),
+      ])
+      if (!lastErr) break
+      await new Promise(r => setTimeout(r, 2500))
     }
     catch (err) {
       lastErr = err

@@ -14,6 +14,9 @@ import { daqRuntimeSettings } from '../../settings'
  * 拒绝 'd:' scheme;用 createRequire 走 CJS require 由 Node 原生解析(生产亦同)。 */
 const requirePg = createRequire(import.meta.url)
 
+/** 建连超时(ms)。没有它,"TCP 通了但数据库没就绪"的连接会永远挂着(见 init 里的说明) */
+export const PG_CONNECT_TIMEOUT_MS = 10_000
+
 export class TimescaleAdapter implements TsdbPort {
   readonly backend = 'timescale'
   private pool: Pool | null = null
@@ -39,6 +42,9 @@ export class TimescaleAdapter implements TsdbPort {
       connectionString: this.url,
       max: Math.max(1, Math.min(32, Number(s.timescale.poolMax))),
       statement_timeout: timeoutMs,
+      // 建连超时:Docker 的端口代理在容器刚起、数据库还没就绪时就会接受 TCP,不设超时的建连
+      // 会永远挂着,整个启动插件跟着卡死(2026-12-08 docker 模式实测:端口"通"比数据库就绪早 4 秒)
+      connectionTimeoutMillis: PG_CONNECT_TIMEOUT_MS,
     } as unknown as import('pg').PoolConfig
     const pool = poolOverride ?? new mod.Pool(poolConfig)
     this.pool = pool

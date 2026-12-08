@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { dataDirFor } from '@/shared/config/home.mjs'
 import { findUp, loadEffective, settingsPathFor } from '@/shared/config/engine.mjs'
+import { deriveStackId, planFilePath, readPlanFile } from '@/shared/daq/infra-plan.mjs'
 
 /** 三个凭据的持有形状(值均为运行时获得) */
 export interface LocalInfraCredentials {
@@ -50,8 +51,6 @@ export function envNameOf(cfgKey: string): string {
 
 const CRED_FILE = 'daq-infra-credentials.json'
 const CRED_ENV_FILE = 'daq-infra-credentials.env'
-const TSDB_CONTAINER = 'awshop-daq-timescale'
-const MINIO_CONTAINER = 'awshop-daq-minio'
 
 /** 容器 env 里的键名(docker 镜像自带的变量名) */
 const CT_KEY = { ts: 'POSTGRES_PASSWORD', osAccess: 'MINIO_ROOT_USER', osSecret: 'MINIO_ROOT_PASSWORD' } as const
@@ -66,7 +65,7 @@ export function credentialsEnvFilePath(): string {
 }
 
 /** 读容器环境变量(不存在/无 docker 返回 null) */
-function containerEnv(name: string): Record<string, string> | null {
+function dockerContainerEnv(name: string): Record<string, string> | null {
   try {
     const out = execFileSync('docker', ['inspect', name, '--format', '{{json .Config.Env}}'], {
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -85,18 +84,46 @@ function containerEnv(name: string): Record<string, string> | null {
   }
 }
 
+/** 容器环境读取器。单测注入假的(不调 docker),测完还原 */
+let containerEnvReader: (name: string) => Record<string, string> | null = dockerContainerEnv
+
+export function setContainerEnvReaderForTests(reader: ((name: string) => Record<string, string> | null) | null): void {
+  containerEnvReader = reader ?? dockerContainerEnv
+}
+
 /**
- * 从存量容器自省现有凭据(升级不断连的关键路径)。
+ * 本数据目录可能属于自己的容器栈(返回容器名前缀):
+ *  - 规划里已定下独立身份 → 只有那一套(默认名字 awshop-daq-* 的栈不是本数据目录的);
+ *  - 还没有规划 → 先看默认名字的栈,再看按数据目录现算的独立身份(规划文件丢了也算得出同一个)。
+ */
+function ownStackPrefixes(): string[] {
+  try {
+    const dataDir = dataDirFor()
+    const planned = readPlanFile(planFilePath(dataDir))?.stack
+    if (planned) return [`${planned}-daq-`]
+    return ['awshop-daq-', `${deriveStackId(dataDir)}-daq-`]
+  }
+  catch {
+    return ['awshop-daq-']
+  }
+}
+
+/**
+ * 从本机已有的栈采纳现有凭据(升级不断连、凭据文件丢失后重连的关键路径)。
  * 三个值必须全部拿到——部分采纳会造成"新值写进库、旧值连不上"的分裂。
  */
 function adoptFromRunningContainers(): { tsSecret: string, osAccessId: string, osSecret: string } | null {
-  const ts = containerEnv(TSDB_CONTAINER)
-  const os = containerEnv(MINIO_CONTAINER)
-  const tsSecret = ts?.[CT_KEY.ts]
-  const osAccessId = os?.[CT_KEY.osAccess]
-  const osSecret = os?.[CT_KEY.osSecret]
-  if (!tsSecret || !osAccessId || !osSecret) return null
-  return { tsSecret, osAccessId, osSecret }
+  for (const prefix of ownStackPrefixes()) {
+    const ts = containerEnvReader(`${prefix}timescale`)
+    if (!ts) continue // 没有这套栈,不必再查它的对象存储
+    const os = containerEnvReader(`${prefix}minio`)
+    const tsSecret = ts[CT_KEY.ts]
+    const osAccessId = os?.[CT_KEY.osAccess]
+    const osSecret = os?.[CT_KEY.osSecret]
+    if (!tsSecret || !osAccessId || !osSecret) continue
+    return { tsSecret, osAccessId, osSecret }
+  }
+  return null
 }
 
 /**
@@ -105,6 +132,11 @@ function adoptFromRunningContainers(): { tsSecret: string, osAccessId: string, o
  */
 function operatorSetKeys(env: NodeJS.ProcessEnv): Set<CredField> {
   const out = new Set<CredField>()
+  // 环境变量里有就是运维给的(本模块的注入发生在调用之后)。不能只看配置引擎的来源:
+  // daq.timescale.password 不是声明过的设置项,引擎不会把它的 env 覆盖算进去
+  for (const [field, cfgKey] of Object.entries(CONFIG_KEY) as [CredField, string][]) {
+    if (env[envNameOf(cfgKey)] !== undefined) out.add(field)
+  }
   try {
     const cwd = process.cwd()
     const configPath = findUp(cwd, 'config.yml')
@@ -128,6 +160,24 @@ function operatorSetKeys(env: NodeJS.ProcessEnv): Set<CredField> {
 function generate(): { tsSecret: string, osAccessId: string, osSecret: string } {
   const rand = () => randomBytes(24).toString('base64url')
   return { tsSecret: rand(), osAccessId: `awshop-${randomBytes(4).toString('hex')}`, osSecret: rand() }
+}
+
+/** 本次进程里的凭据是否为新生成(此前没有凭据文件)。规划容器身份时据此避开口令未知的旧数据卷 */
+let generatedThisProcess = false
+
+export function credentialsWereGenerated(): boolean {
+  return generatedThisProcess
+}
+
+/**
+ * 运维显式配置了凭据的字段。必须在把本机凭据注入环境变量**之前**算好:
+ * 注入之后 env 里也有值,事后从配置来源就分不出"运维给的"和"本机生成的"。
+ */
+let operatorSetMemo: Set<CredField> | null = null
+
+export function operatorSetCredentialKeys(): Set<CredField> {
+  operatorSetMemo ??= operatorSetKeys(process.env)
+  return new Set(operatorSetMemo)
 }
 
 function writeCredentials(creds: LocalInfraCredentials): void {
@@ -167,6 +217,7 @@ export function loadOrCreateCredentials({ adopt = true }: { adopt?: boolean } = 
   const next: LocalInfraCredentials = adopted
     ? { ...adopted, origin: 'adopted' }
     : { ...generate(), origin: 'generated' }
+  generatedThisProcess = next.origin === 'generated'
   try {
     writeCredentials(next)
     if (adopted) {
@@ -185,7 +236,9 @@ export function loadOrCreateCredentials({ adopt = true }: { adopt?: boolean } = 
  * **必须在 system-config 服务 init 之前调用**,否则 env 覆盖不生效。
  */
 export function publishCredentialsToEnv(creds = loadOrCreateCredentials(), env: NodeJS.ProcessEnv = process.env): void {
-  const operatorSet = operatorSetKeys(env)
+  // 只算一次:第二次调用时 env 里已经是注入过的值,再算会把本机生成的也当成"运维给的"
+  operatorSetMemo ??= operatorSetKeys(env)
+  const operatorSet = operatorSetMemo
   for (const field of Object.keys(CONFIG_KEY) as CredField[]) {
     if (operatorSet.has(field)) continue
     const name = envNameOf(CONFIG_KEY[field])

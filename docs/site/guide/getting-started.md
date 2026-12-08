@@ -7,7 +7,7 @@ node -v   # ≥ 23.4.0(需要内置 node:sqlite)
 ```
 
 > 工作台可用 `mock` 引擎熟悉流程；运行真实 Agent 作业时，请选择实际执行引擎并配置模型。平台支持进程内（含 `aw-pi`）、常驻会话和无头 CLI 三类引擎。具体安装方式、模型与凭据要求见[多 Harness Agent 团队](/guide/multi-harness)。
-> 如果 Docker 可用，平台可启动可选的 MQTT broker 和 TimescaleDB。
+> 数采默认用内置后端,不需要 Docker;需要独立的 MQTT / TimescaleDB / MinIO 时切换到 Docker 模式,依赖端口被占用会自动改用空闲端口,见下文「数采后端」一节。
 
 ## 选择安装方式
 
@@ -64,6 +64,33 @@ pnpm start        # 端口取自 config.yml → server.prod.port
 > 前者是 `bench/` 基准管线的消融开关(置 1 会停用 API 限流、豁免在线探索限频,并允许
 > `x-aw-bench-arm` 头旁路软联锁层;硬量程与结构层校验不可旁路),缺省即恒 full 臂;
 > 后者只停用 API 限流。两者都在模块加载时读取——启动前确认不存在,误配时启动日志会告警。
+
+## 数采后端:内置模式与 Docker 模式
+
+数采的数据链路(下沉队列 + 时序库 + 对象存储)有两种后端,由 `daq.mode` 选择:
+
+| 模式 | 后端 | 适用 |
+|---|---|---|
+| `embedded`(默认) | SQLite 时序库 + 进程内队列 + 磁盘对象存储 | 单机、桌面端;零外部依赖,不需要 Docker |
+| `auto` / `external` | MQTT(Mosquitto)+ TimescaleDB + MinIO,经 Docker Compose 拉起 | 需要独立时序库与对象存储的部署 |
+
+切换:`aw config set daq.mode auto`(或改 `config.yml` / 环境变量 `AW_DAQ_MODE`),重启生效。
+
+Docker 模式下,**依赖端口被占用不会导致启动失败**。服务启动时逐个检查三个依赖的宿主机端口(MQTT `1883`、Timescale `5432`、MinIO `9000`):
+
+- 端口空闲 → 就在该端口拉起;
+- 被别的服务或容器占用(别的项目的 Timescale、本机装的 PostgreSQL、同机另一套 AgentWorkShop 先启动的栈)→ 自动改用空闲端口(配置端口 +1 起顺延,用完请系统分配),后端连新端口;
+- 容器名 `awshop-daq-*` 已属于别的 compose 项目、同名栈的凭据与本数据目录不一致、或同名数据卷的口令未知 → 按数据目录派生一套独立身份(容器名 / 项目名 / 数据卷),**不接管、不改动别人的容器与数据**。
+
+规划结果写入 `<数据目录>/daq-infra-plan.json`(连同可手动复现的 `docker compose` 命令行),重启沿用;数采页顶部会提示改用了哪些端口,`aw doctor` 与 `GET /api/workshop/daq/infra` 的 `endpoints` / `relocated` / `stack` 字段是同一份信息。
+
+几点约定:
+
+- 只有「本机回环地址 + 本机生成的凭据」才视为平台自管的依赖。运维在 `config.yml` / 环境变量里显式给了某个依赖的凭据,该依赖按外部服务直连、不换端口;`daq.startInfrastructure: never` 则三个依赖全部只直连。
+- 选端口时会实际试绑一次,Windows 的保留端口段不会被选中。
+- 首次启动需要下载镜像(约 3 GB)。`docker compose` 超过 45 秒未结束时自动转后台继续,服务照常启动;数采先显示「正在拉起」,就绪后自动恢复采集,不需要重启。
+- 对象存储(MinIO)是可选依赖:它的镜像拉不下来时,MQTT 与 Timescale 照常拉起,图像帧降级到本地磁盘,数采页会提示原因;恢复后点「重连」即可。镜像可用 `AW_DAQ_OBJECTSTORE_IMAGE` 环境变量替换。
+- 改了配置里的端口,下次启动以新配置为准(容器重建,数据卷不变)。
 
 ## 更新
 

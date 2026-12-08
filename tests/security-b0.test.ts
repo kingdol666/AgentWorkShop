@@ -119,14 +119,19 @@ test('P0-2 行为:同 socket 地址第 21 次认证面请求 → 429(伪造 XFF 
 
 test('P0-5 docker-compose:三个端口只绑 127.0.0.1,凭据来自环境变量', () => {
   const src = read('docker-compose.yml')
-  for (const port of ['5432', '9000']) {
-    assert.match(src, new RegExp(`"127\\.0\\.0\\.1:${port}:${port}"`), `${port} 必须只绑回环`)
+  for (const port of ['1883', '5432', '9000']) {
+    // 宿主机端口可由服务端的端口规划改写(插值变量,缺省即原端口);容器端口与"只绑回环"不变
+    assert.match(src, new RegExp(`"127\\.0\\.0\\.1:\\$\\{AW_DAQ_[A-Z]+_PORT:-${port}\\}:${port}"`), `${port} 必须只绑回环`)
     assert.ok(!new RegExp(`"${port}:${port}"`).test(src), `${port} 不得裸绑 0.0.0.0`)
+  }
+  // 端口规划只能改宿主机端口号:任何 ports 条目都不许把宿主机地址改出回环
+  for (const m of src.matchAll(/^\s*- "([^"]+)"\s*(?:#.*)?$/gm)) {
+    assert.match(m[1], /^127\.0\.0\.1:(?:\$\{AW_DAQ_[A-Z]+_PORT:-\d+\}|\d+):\d+$/, `ports 条目必须绑回环:${m[1]}`)
   }
   assert.ok(!/"9001:9001"/.test(src), '9001 控制台不得默认 publish(调试用 docker-compose.debug.yml)')
   assert.match(read('docker-compose.debug.yml'), /"127\.0\.0\.1:9001:9001"/, '调试覆盖文件必须也绑回环')
   assert.match(src, /POSTGRES_PASSWORD: \$\{AW_DAQ_TIMESCALE_PASSWORD:\?/, 'Timescale 口令必须由环境变量强注入')
-  assert.match(src, /MINIO_ROOT_PASSWORD: \$\{AW_DAQ_OBJECTSTORE_SECRETKEY:\?/, 'MinIO 密钥必须由环境变量强注入')
+  assert.match(src, /MINIO_ROOT_PASSWORD: \$\{AW_DAQ_OBJECTSTORE_SECRETKEY:\?/, 'MinIO 密码必须由环境变量强注入')
 })
 
 test('P0-5 仓库不再包含基础设施默认凭据字面量', () => {

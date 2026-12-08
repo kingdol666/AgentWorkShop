@@ -10,7 +10,7 @@
  * 后端初始化失败时显式置 degraded 并停采(不再"端口通=健康")。
  */
 import { useRuntimeConfig } from '#imports'
-import { daqInfraStatus, daqUrls, ensureDaqInfrastructure, markDaqInfraFailure, scheduleAutoReconnect, type DaqInfraConfig } from '../services/workshop/daq/infra'
+import { daqInfraConfig, daqInfraSourceConfig, daqInfraStatus, daqUrls, ensureDaqInfrastructure, markDaqInfraFailure, scheduleAutoReconnect, type DaqInfraConfig } from '../services/workshop/daq/infra'
 import { rebuildTsdb, tsdbRunRollup, tsdbSweepAll } from '../services/workshop/daq/storage'
 import { rebuildObjectStore } from '../services/workshop/daq/objectstore'
 import { startDaqObjectGc } from '../services/workshop/daq/objectstore/gc'
@@ -23,10 +23,14 @@ interface DaqBootState {
   __daqInfraStatus?: () => ReturnType<typeof daqInfraStatus>
 }
 
-/** 按最新 infra 状态装配后端 + 控制器(启动/重连共用) */
-async function applyInfra(cfg: DaqInfraConfig): Promise<void> {
-  const status = await ensureDaqInfrastructure(cfg, process.cwd())
-  const urls = daqUrls(cfg)
+/**
+ * 按最新 infra 状态装配后端 + 控制器(启动/重连共用)。
+ * @param bootCfg 仅启动插件首次调用时传入;之后的重连从 daqInfraSourceConfig() 取原始配置
+ */
+async function applyInfra(bootCfg?: DaqInfraConfig): Promise<void> {
+  const status = await ensureDaqInfrastructure(bootCfg ?? daqInfraSourceConfig(), process.cwd())
+  // 连规划后的端点:默认端口被占用时,依赖容器已改到空闲端口
+  const urls = daqUrls(daqInfraConfig())
   // embedded = 内置后端一等公民:按 status.mode 直接选中 SQLite/进程内/磁盘,
   // 而不是把它们当"降级占位"(否则 30s 重连会把它们再换掉)。
   const embedded = status.mode === 'embedded'
@@ -106,9 +110,9 @@ export default async function daqPlugin() {
   finally {
     resolveReady()
   }
-  // 后台自动重连:恢复后重走装配路径
+  // 后台自动重连:恢复后重走装配路径(从原始配置重新规划端口)
   scheduleAutoReconnect(() => {
-    void applyInfra(cfg).catch(markDaqInfraFailure)
+    void applyInfra().catch(markDaqInfraFailure)
   })
   // 分层保留:增量聚合调度(1m/1h;只处理已闭合窗口)。与采集解耦 —— 失败只告警,
   // 不阻断数采;积压会在下一轮继续追平(水位落库)。
@@ -116,7 +120,7 @@ export default async function daqPlugin() {
   // P0-2 对象存储 GC:帧行出清后像素文件孤儿回收(90s 首轮 + 24h 周期;disk 后端)
   startDaqObjectGc()
   // 重连端点复用同一装配函数
-  ;(globalThis as unknown as { __daqApplyInfra?: (c: DaqInfraConfig) => Promise<void> }).__daqApplyInfra = applyInfra
+  ;(globalThis as unknown as { __daqApplyInfra?: () => Promise<void> }).__daqApplyInfra = () => applyInfra()
 }
 
 /** 增量聚合 + 保留期清理调度(幂等:全局各挂一个定时器;配置变更需重启生效) */

@@ -1,5 +1,5 @@
 /**
- * POST /api/workshop/daq/infra/reconnect —— 手动重连(探测→Docker 拉起→重建后端→恢复/停用采集)。
+ * POST /api/workshop/daq/infra/reconnect —— 手动重连(规划→Docker 拉起→重建后端→恢复/停用采集)。
  *
  * 2026-10-28 安全修复:此前仅 resolveUser —— 任意登录用户都能触发 docker compose、
  * 重建后端并全局启停采样;总控 /daq/controller 却要求 admin/editor,口径不一致。
@@ -8,13 +8,13 @@
 import { requireRole } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
-import { daqInfraConfig, daqInfraStatus, type DaqInfraConfig } from '@/server/services/workshop/daq/infra'
+import { daqInfraStatus } from '@/server/services/workshop/daq/infra'
 
 const g = globalThis as unknown as { __daqReconnectInFlight?: boolean }
 
 export default defineApiHandler(async (event) => {
   requireRole(event, ['admin', 'editor'])
-  const apply = (globalThis as unknown as { __daqApplyInfra?: (c: DaqInfraConfig) => Promise<void> }).__daqApplyInfra
+  const apply = (globalThis as unknown as { __daqApplyInfra?: () => Promise<void> }).__daqApplyInfra
   if (!apply) {
     return { infra: { ...daqInfraStatus(), warning: '启动插件未就绪,稍后重试' } }
   }
@@ -23,8 +23,8 @@ export default defineApiHandler(async (event) => {
   }
   g.__daqReconnectInFlight = true
   try {
-    // cfg 由启动插件闭包持有(与运行配置同源);此处触发一次完整装配
-    await apply(daqInfraConfig())
+    // 从启动时的原始配置出发重新规划(规划后的端口不能反过来当配置基线),此处触发一次完整装配
+    await apply()
     return { infra: daqInfraStatus() }
   }
   finally {

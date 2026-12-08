@@ -7,7 +7,7 @@ node -v   # ≥ 23.4.0 (built-in node:sqlite required)
 ```
 
 > Use `mock` to get familiar with the Workbench. For real agent work, choose an execution engine and configure a model. AgentWorkShop supports in-process engines (including `aw-pi`), persistent sessions, and headless CLIs. See [multi-harness agent teams](/en/guide/multi-harness) for setup and credential requirements.
-> When Docker is available, the platform can start the optional MQTT broker and TimescaleDB.
+> DAQ uses the embedded backend by default and needs no Docker. Switch to Docker mode when you need stand-alone MQTT / TimescaleDB / MinIO; occupied dependency ports are moved to free ports automatically — see "DAQ backend" below.
 
 ## Choose an installation path
 
@@ -70,6 +70,33 @@ pnpm start        # port from config.yml → server.prod.port
 > and structural checks cannot be bypassed) — the default is always the full arm. The
 > latter only disables the API rate guard. Both are read at module load: confirm they
 > are absent before the process starts; a misconfiguration warns at boot.
+
+## DAQ backend: embedded mode and Docker mode
+
+The DAQ data path (sink queue + time-series store + object store) has two backends, selected by `daq.mode`:
+
+| Mode | Backend | Use |
+|---|---|---|
+| `embedded` (default) | SQLite time-series store + in-process queue + on-disk object store | Single machine, desktop app; no external dependency, no Docker |
+| `auto` / `external` | MQTT (Mosquitto) + TimescaleDB + MinIO, started through Docker Compose | Deployments that need a stand-alone time-series store and object store |
+
+Switch with `aw config set daq.mode auto` (or edit `config.yml` / the `AW_DAQ_MODE` environment variable), then restart.
+
+In Docker mode, **an occupied dependency port does not break the start-up**. At boot the platform checks the host port of each dependency (MQTT `1883`, Timescale `5432`, MinIO `9000`):
+
+- The port is free → the container is started on that port.
+- The port is taken by another service or container (another project's Timescale, a locally installed PostgreSQL, a second AgentWorkShop instance that started first on the same machine) → the dependency moves to a free port (counting up from the configured port, then system-assigned) and the backend connects there.
+- The container names `awshop-daq-*` already belong to another compose project, the credentials of a same-named stack differ from this data directory, or a same-named data volume was initialized with an unknown password → a separate identity (container names / project name / volumes) is derived from the data directory. **Nothing that belongs to someone else is taken over or modified.**
+
+The plan is written to `<data dir>/daq-infra-plan.json` together with the `docker compose` command line that reproduces it, and it is reused on restart. The DAQ page shows which ports were changed; `aw doctor` and the `endpoints` / `relocated` / `stack` fields of `GET /api/workshop/daq/infra` carry the same information.
+
+A few conventions:
+
+- Only "loopback address + locally generated credentials" counts as a platform-managed dependency. When an operator supplies the credentials of a dependency in `config.yml` or the environment, that dependency is treated as an external service and keeps its port; `daq.startInfrastructure: never` makes all three dependencies connect-only.
+- Port selection performs a real bind test, so Windows reserved port ranges are never chosen.
+- The first start downloads images (about 3 GB). If `docker compose` has not finished after 45 seconds it continues in the background while the server starts normally; DAQ shows "starting up" and resumes automatically once the containers are ready — no restart needed.
+- The object store (MinIO) is optional: when its image cannot be pulled, MQTT and Timescale still start, image frames fall back to the local disk and the DAQ page shows the reason; press "Reconnect" once it is fixed. The image can be replaced with the `AW_DAQ_OBJECTSTORE_IMAGE` environment variable.
+- After the configured port changes, the next start follows the new configuration (the container is recreated, its volume is kept).
 
 ## Updating
 
