@@ -1,0 +1,14 @@
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-d0e5e3ab","name":"scen-injection:daq:melt-temp-pv","value":246.6,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-077654f5","name":"scen-injection:daq:melt-pressure-pv","value":52.4,"unit":"bar","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-5071df2f","name":"scen-injection:daq:mold-temp-pv","value":40.2,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-f8703758","name":"scen-injection:daq:clamp-force-pv","value":1603,"unit":"kN","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-afb466af","name":"scen-injection:daq:inj-pressure-pv","value":51.6,"unit":"bar","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-e894921f","name":"scen-injection:daq:water-temp-pv","value":24.1,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-7f8ce826","name":"scen-injection:daq:cool-flow-pv","value":44.7,"unit":"L/min","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-323ed064","name":"scen-injection:daq:part-weight","value":31.28,"unit":"g","state":"alarm"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-47924af1","name":"scen-injection:daq:flash-rate","value":0,"unit":"%","state":"warn"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-3bbf0ae4","name":"scen-injection:daq:sink-mark","value":2.085,"unit":"%","state":"alarm"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-2e0437f9","name":"scen-injection:daq:dim-dev","value":0.014,"unit":"mm","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-632c7f4e","name":"scen-injection:daq:cycle-time","value":15.3,"unit":"s","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-17838869","name":"scen-injection:daq:wall-profile","value":null,"unit":"mm","state":"offline"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dn-4cc1302a","name":"scen-injection:daq:surface-image","value":null,"unit":"灰度","state":"offline"}
