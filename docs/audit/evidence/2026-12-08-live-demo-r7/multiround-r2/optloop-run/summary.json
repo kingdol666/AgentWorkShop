@@ -1,0 +1,185 @@
+{
+  "runId": "20261208094810-189g-optloop",
+  "at": "2026-12-08T10:13:14.058Z",
+  "budgetMin": 25,
+  "base": "http://127.0.0.1:3456",
+  "scenarios": [
+    "injection"
+  ],
+  "lines": [
+    {
+      "scen": "injection",
+      "zh": "注塑成型质量窗口寻优",
+      "channel": "afd2f932-ef1e-49a3-b6d1-15bd144a911d",
+      "taskId": "86ea938b-dcfc-4a66-ba9b-eb0c0125c4e8",
+      "lineId": "ln-a1c0de27",
+      "finalState": "BUDGET_TIMEOUT",
+      "pvFinal": 31.44,
+      "pvTarget": "32.5±0.35",
+      "inBand": false,
+      "guardsOk": false,
+      "knobs": [
+        {
+          "sig": "barrel-temp-1-sp",
+          "value": 240,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "barrel-temp-2-sp",
+          "value": 246,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "barrel-temp-3-sp",
+          "value": 252,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "barrel-temp-4-sp",
+          "value": 258,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "screw-speed-sp",
+          "value": 120,
+          "unit": "rpm",
+          "state": "ok"
+        },
+        {
+          "sig": "mold-temp-sp",
+          "value": 40,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "clamp-force-sp",
+          "value": 1600,
+          "unit": "kN",
+          "state": "ok"
+        },
+        {
+          "sig": "inject-speed-sp",
+          "value": 85,
+          "unit": "mm/s",
+          "state": "ok"
+        },
+        {
+          "sig": "hold-pressure-sp",
+          "value": 48.6,
+          "unit": "bar",
+          "state": "ok"
+        },
+        {
+          "sig": "hold-time-sp",
+          "value": 6.4,
+          "unit": "s",
+          "state": "ok"
+        },
+        {
+          "sig": "cool-water-sp",
+          "value": 24,
+          "unit": "℃",
+          "state": "ok"
+        }
+      ],
+      "quality": [
+        {
+          "sig": "melt-temp-pv",
+          "value": 246.8,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "melt-pressure-pv",
+          "value": 51.8,
+          "unit": "bar",
+          "state": "ok"
+        },
+        {
+          "sig": "mold-temp-pv",
+          "value": 40,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "clamp-force-pv",
+          "value": 1602,
+          "unit": "kN",
+          "state": "ok"
+        },
+        {
+          "sig": "inj-pressure-pv",
+          "value": 51.7,
+          "unit": "bar",
+          "state": "ok"
+        },
+        {
+          "sig": "water-temp-pv",
+          "value": 23.8,
+          "unit": "℃",
+          "state": "ok"
+        },
+        {
+          "sig": "cool-flow-pv",
+          "value": 44.7,
+          "unit": "L/min",
+          "state": "ok"
+        },
+        {
+          "sig": "part-weight",
+          "value": 31.44,
+          "unit": "g",
+          "state": "alarm"
+        },
+        {
+          "sig": "flash-rate",
+          "value": 0,
+          "unit": "%",
+          "state": "warn"
+        },
+        {
+          "sig": "sink-mark",
+          "value": 1.973,
+          "unit": "%",
+          "state": "ok"
+        },
+        {
+          "sig": "dim-dev",
+          "value": 0.004,
+          "unit": "mm",
+          "state": "ok"
+        },
+        {
+          "sig": "cycle-time",
+          "value": 15.4,
+          "unit": "s",
+          "state": "ok"
+        },
+        {
+          "sig": "wall-profile",
+          "value": null,
+          "unit": "mm",
+          "state": "offline"
+        },
+        {
+          "sig": "surface-image",
+          "value": null,
+          "unit": "灰度",
+          "state": "offline"
+        }
+      ],
+      "recorder": {
+        "timelineRows": 5,
+        "wsFrames": 3660,
+        "setpointSamples": 2057,
+        "qualitySamples": 2618,
+        "tappedPid": 44116
+      }
+    }
+  ],
+  "ok": false
+}

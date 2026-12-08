@@ -1,0 +1,11 @@
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-ae92ecd4","name":"scen-injection:dcw:barrel-temp-1-sp","value":240,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-9302e4f5","name":"scen-injection:dcw:barrel-temp-2-sp","value":246,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-e79ae0b5","name":"scen-injection:dcw:barrel-temp-3-sp","value":252,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-edfd8f7a","name":"scen-injection:dcw:barrel-temp-4-sp","value":258,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-0af3659b","name":"scen-injection:dcw:screw-speed-sp","value":120,"unit":"rpm","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-730e7ad2","name":"scen-injection:dcw:mold-temp-sp","value":40,"unit":"℃","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-644bb906","name":"scen-injection:dcw:clamp-force-sp","value":1600,"unit":"kN","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-1cc8b247","name":"scen-injection:dcw:inject-speed-sp","value":85,"unit":"mm/s","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-d7fc5120","name":"scen-injection:dcw:hold-pressure-sp","value":45,"unit":"bar","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-0f67826c","name":"scen-injection:dcw:hold-time-sp","value":6,"unit":"s","state":"ok"}
+{"at":"2026-12-08T09:39:51.461Z","nodeId":"dw-4ed3707a","name":"scen-injection:dcw:cool-water-sp","value":24,"unit":"℃","state":"ok"}
