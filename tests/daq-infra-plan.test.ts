@@ -92,14 +92,15 @@ async function plan(t: TestContext, extra: Record<string, unknown> = {}) {
 // ─── 纯函数 ────────────────────────────────────────────────────────────────
 
 test('compose 默认项目名规则与 compose 2.39 实测一致;中文/纯符号目录推不出来', () => {
-  assert.equal(composeProjectName('E:\\codes\\AgentWorkShop'), 'agentworkshop')
+  // 路径字面量用 join 拼:basename 的分隔符随平台,断言的是"取末段"而非某个平台的写法
+  assert.equal(composeProjectName(join('E:', 'codes', 'AgentWorkShop')), 'agentworkshop')
   assert.equal(composeProjectName('/home/u/.AgentWorkShop'), 'agentworkshop')
-  assert.equal(composeProjectName('D:\\-lead'), 'lead')
-  assert.equal(composeProjectName('D:\\_x'), 'x')
-  assert.equal(composeProjectName('D:\\A_B-C.d'), 'a_b-cd')
-  assert.equal(composeProjectName('D:\\名字abc'), 'abc')
-  assert.equal(composeProjectName('D:\\数采平台'), '')
-  assert.equal(composeProjectName('D:\\__'), '')
+  assert.equal(composeProjectName(join('D:', '-lead')), 'lead')
+  assert.equal(composeProjectName(join('D:', '_x')), 'x')
+  assert.equal(composeProjectName(join('D:', 'A_B-C.d')), 'a_b-cd')
+  assert.equal(composeProjectName(join('D:', '名字abc')), 'abc')
+  assert.equal(composeProjectName(join('D:', '数采平台')), '')
+  assert.equal(composeProjectName(join('D:', '__')), '')
 })
 
 test('派生身份按数据目录稳定派生,Windows 下大小写不敏感', () => {
