@@ -122,9 +122,9 @@ agent ──binding──▶ node (DAQ read / governed write)
 
 ## Quick start
 
-Current source version: **v0.26.14 (released 2026-12-08)** — latest release: [v0.26.14](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.14).
+Current source version: **v0.26.15 (released 2026-12-08)** — latest release: [v0.26.15](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.15).
 
-**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.14 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.14/agentworkshop-0.26.14.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.14/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.14.tgz`, or `Get-FileHash .\agentworkshop-0.26.14.tgz -Algorithm SHA256` in PowerShell).
+**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.26.15 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.15/agentworkshop-0.26.15.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.14/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.26.15.tgz`, or `Get-FileHash .\agentworkshop-0.26.15.tgz -Algorithm SHA256` in PowerShell).
 
 ```bash
 npm install -g ./agentworkshop-0.26.13.tgz

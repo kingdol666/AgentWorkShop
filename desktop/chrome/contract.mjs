@@ -28,6 +28,32 @@ export const UPDATE_CENTER_CHANNELS = Object.freeze({
   state: 'aw-update-center:state',
 })
 
+/**
+ * 应用界面(本机 web UI)与桌面壳之间的最小桥。
+ * 只有桌面端会注入 `window.awDesktop`;web 部署没有这个桥,前端据此隐藏桌面专属设置。
+ * 通道固定、参数白名单校验,渲染进程拿不到 ipcRenderer。
+ */
+export const APP_CHANNELS = Object.freeze({
+  get: 'aw-app:get',
+  set: 'aw-app:set',
+  action: 'aw-app:action',
+  state: 'aw-app:state',
+})
+
+/** 应用界面可写回的设置键(桌面专属;web 无入口)。 */
+export const APP_SETTING_KEYS = Object.freeze(['autoUpdate'])
+
+/** 应用界面可触发的动作;其余一律忽略。 */
+export const APP_ACTIONS = Object.freeze(['check', 'open-center', 'restart-apply'])
+
+export function isAppSetting(key, value) {
+  return APP_SETTING_KEYS.includes(key) && typeof value === 'boolean'
+}
+
+export function isAppAction(value) {
+  return typeof value === 'string' && APP_ACTIONS.includes(value)
+}
+
 export const MANUAL_PROXY_PROTOCOLS = Object.freeze(['http', 'https', 'socks5'])
 
 const UPDATE_ACTIONS = new Set(['check', 'download', 'pause', 'cancel', 'restart-apply', 'test-connection'])
@@ -137,6 +163,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   startHidden: false,
   trayNotifications: true,
   autoCheckUpdates: true,
+  // 自动更新(默认关):开启后自动检查 + 后台下载 + 静默暂存安装;
+  // 切换动作永远要用户自己点「重启并更新」,下载完成绝不自动重启。
+  autoUpdate: false,
   updateProxyMode: 'system',
   updateProxy: Object.freeze({ protocol: 'http', host: '', port: null }),
 })

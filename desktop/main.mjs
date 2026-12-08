@@ -11,12 +11,15 @@ import { launchApplyHelper, launchStageHelper, readApplyResult, readStageResult 
 import { detectRunningInstaller } from './install-wait.mjs'
 import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, removeStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
 import {
+  APP_CHANNELS,
   CHROME_CHANNELS,
   UPDATE_CENTER_CHANNELS,
   SPLASH_CHANNELS,
   TITLEBAR_HEIGHT,
   bootStage,
   cleanPageTitle,
+  isAppAction,
+  isAppSetting,
   isChromeAction,
   isDesktopPageSender,
   isSplashAction,
@@ -133,6 +136,9 @@ function layout() {
 function buildContentView(origin) {
   const view = new WebContentsView({
     webPreferences: {
+      // 桌面→应用界面的最小桥:只有它会向页面注入 window.awDesktop;
+      // web 部署没有这个 preload,前端据此隐藏桌面专属设置。
+      preload: join(here, 'chrome', 'app-preload.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -348,6 +354,45 @@ function setServiceState(next) {
   writeStatus()
 }
 
+/**
+ * 应用界面(设置页「桌面端」页签)读到的快照。
+ * 只暴露状态与能力位,不暴露路径/代理凭据等本地细节。
+ */
+function appPayload() {
+  const stage = stageState?.stage ?? null
+  return {
+    desktop: true,
+    currentVersion: currentVersion(),
+    autoUpdate: settings.autoUpdate === true,
+    autoCheckUpdates: settings.autoCheckUpdates === true,
+    update: {
+      status: updateState.status,
+      version: updateState.version,
+      progress: updateState.progress,
+      error: updateState.error,
+      fetched: updateState.received,
+      total: updateState.total,
+      speed: updateState.speed,
+      lastCheckedAt: updateState.lastCheckedAt,
+      notice: updateState.notice,
+      stage,
+      stagedVersion: stageState?.version ?? null,
+    },
+    canInstall: app.isPackaged && process.platform === 'win32',
+    busy: Boolean(updateJob),
+  }
+}
+
+function sendToApp() {
+  if (!contentView || contentView.webContents.isDestroyed()) return
+  try {
+    contentView.webContents.send(APP_CHANNELS.state, appPayload())
+  }
+  catch {
+    // The page can be mid-navigation; the next state broadcast catches up.
+  }
+}
+
 function updatePayload() {
   return {
     ...updateState,
@@ -376,6 +421,7 @@ function sendUpdateState() {
   if (updateCenter && !updateCenter.isDestroyed()) {
     updateCenter.webContents.send(UPDATE_CENTER_CHANNELS.state, updatePayload())
   }
+  sendToApp()
 }
 
 function setUpdateState(patch) {
@@ -524,7 +570,13 @@ async function checkUpdate({ manual = false } = {}) {
         lastCheckedAt: new Date().toISOString(), notice: cacheNotice, ...restoredTransfer(saved) })
       // 恢复出的已校验缓存同样自动进入后台暂存；startStaging 对 staging/staged 幂等。
       if (updateState.status === 'ready') void startStaging()
-      if (!manual && newlyAvailable && saved.status !== 'ready') notify('发现新版本', `AgentWorkShop v${result.release.version} 可在桌面更新中心下载。`)
+      // 自动更新（用户显式开启）：发现新版本即后台下载 + 静默暂存安装。
+      // 仍然绝不自动重启——「重启并更新」永远由用户点击。
+      else if (settings.autoUpdate && ['available', 'paused'].includes(updateState.status)) {
+        notify('发现新版本', `AgentWorkShop v${result.release.version}：正在后台下载并准备安装，完成后由你决定何时重启。`)
+        void beginDownload()
+      }
+      else if (!manual && newlyAvailable && saved.status !== 'ready') notify('发现新版本', `AgentWorkShop v${result.release.version} 可在桌面更新中心下载。`)
     }
     else {
       updateRelease = null
@@ -1213,9 +1265,14 @@ function changeUpdateProxy(value) {
 function changeUpdateSetting(key, value) {
   try {
     settings = saveSettings(settingsFile, { ...settings, [key]: value })
-    if (settings.autoCheckUpdates) scheduleUpdates()
+    // autoUpdate 隐含自动检查：开启任一项都要保持轮询，全关才停。
+    if (settings.autoCheckUpdates || settings.autoUpdate) scheduleUpdates()
     else stopUpdates()
     setUpdateState({ notice: null })
+    // 打开自动更新时，若本轮已经发现待装版本，立刻补上后台下载。
+    if (key === 'autoUpdate' && value === true && updateRelease && ['available', 'paused'].includes(updateState.status)) {
+      void beginDownload()
+    }
     writeStatus()
     refreshTray()
   }
@@ -1296,6 +1353,34 @@ function handleTrayAction(id) {
     default:
       break
   }
+}
+
+/**
+ * 桌面→应用界面桥的发送方校验：必须是内容视图主 frame、且仍在本文实例 origin 下。
+ * (应用用 history 路由,路径会变,因此按 origin 前缀校验而不是整串 URL。)
+ */
+function isAppSender(event) {
+  const contents = contentView?.webContents
+  if (!contents || contents.isDestroyed() || event.sender !== contents) return false
+  const frame = event.senderFrame
+  if (!frame || frame !== contents.mainFrame) return false
+  return typeof frame.url === 'string' && Boolean(contentOrigin) && frame.url.startsWith(contentOrigin)
+}
+
+function registerAppIpc() {
+  ipcMain.handle(APP_CHANNELS.get, event => (isAppSender(event) ? appPayload() : null))
+  ipcMain.handle(APP_CHANNELS.set, (event, key, value) => {
+    if (!isAppSender(event) || !isAppSetting(key, value)) return false
+    changeUpdateSetting(key, value)
+    return true
+  })
+  ipcMain.handle(APP_CHANNELS.action, (event, name) => {
+    if (!isAppSender(event) || !isAppAction(name)) return false
+    if (name === 'check') void checkUpdate({ manual: true })
+    else if (name === 'restart-apply') void restartToApply()
+    else if (name === 'open-center') openUpdateCenter()
+    return true
+  })
 }
 
 function registerChromeIpc() {
@@ -1828,6 +1913,7 @@ else {
     Menu.setApplicationMenu(null)
     applyLoginItem()
     registerChromeIpc()
+    registerAppIpc()
     registerSplashIpc()
     watchTheme()
     createTray()
