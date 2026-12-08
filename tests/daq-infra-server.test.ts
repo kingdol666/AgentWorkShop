@@ -342,6 +342,53 @@ test('docker 模式:其它拉起错误如实上报为降级,不重试', async (t
   assert.equal(status.bringingUp, undefined)
 })
 
+test('aw config set 写下的运行时覆盖对服务端生效:命令行与服务端是同一条有效配置链', async (t) => {
+  const HOME = home(t)
+  // 环境变量优先级最高;这个用例验的是没有环境变量时的配置链(afterEach 会还原)
+  delete process.env.AW_DAQ_MODE
+  await occupy(t, [1883, 5432, 9000])
+  useDocker([])
+  const compose = fakeCompose(async (calls, opened) => {
+    const env = calls[calls.length - 1].env
+    await listenOn(opened, [env.AW_DAQ_MQTT_PORT, env.AW_DAQ_TIMESCALE_PORT, env.AW_DAQ_OBJECTSTORE_PORT])
+    return { ok: true }
+  })
+  t.after(() => compose.opened.forEach(s => s.close()))
+  setDaqComposeRunnerForTests(compose.runner, compose.detacher)
+  readyProbes()
+  const settings = (overrides: Record<string, unknown>) =>
+    writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, overrides }))
+
+  // config.yml 还是 embedded;aw config set daq.mode auto 把覆盖写进配置根
+  // (2026-12-08 安装包实测:此前服务端只认环境变量与 config.yml,命令行报 docker、服务端照旧内置)
+  settings({ 'daq.mode': 'auto' })
+  const docker = await ensureDaqInfrastructure({ ...cfg(), mode: 'embedded' }, ROOT)
+  assert.equal(docker.mode, 'auto')
+  assert.equal(docker.startedBy, 'docker')
+  assert.equal(compose.calls.length, 1)
+
+  // 反向:配置是 docker 模式,运行时覆盖切回内置 → 不规划、不再调 compose
+  settings({ 'daq.mode': 'embedded' })
+  const embedded = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(embedded.mode, 'embedded')
+  assert.equal(embedded.startedBy, 'embedded')
+  assert.equal(embedded.degraded, false)
+  assert.equal(compose.calls.length, 1)
+
+  // 端口也能经运行时覆盖改:以覆盖后的端口为"配置端口"基线去规划
+  settings({ 'daq.mode': 'auto', 'daq.timescale.port': 15432 })
+  const moved = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(moved.startedBy, 'docker')
+  assert.equal(compose.calls[compose.calls.length - 1].env.AW_DAQ_TIMESCALE_PORT, '15432')
+  assert.equal(moved.relocated?.some(r => r.dependency === 'timescale'), false)
+
+  // 非法值忽略,不把编排带偏
+  settings({ 'daq.mode': 'yolo', 'daq.timescale.port': 'not-a-port' })
+  const ignored = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(ignored.startedBy, 'docker')
+  assert.notEqual(compose.calls[compose.calls.length - 1].env.AW_DAQ_TIMESCALE_PORT, 'not-a-port')
+})
+
 test('只直连(never)与内置(embedded):不规划、不调 docker', async (t) => {
   home(t)
   const compose = fakeCompose(async () => ({ ok: true }))

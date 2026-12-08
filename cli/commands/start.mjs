@@ -102,9 +102,13 @@ export async function run(argv, ctx) {
       if (infra.embedded) {
         console.log(`${color.green('✔')} 数采内置后端已启用(SQLite 时序库 + 进程内队列 + 磁盘对象存储),无需 Docker`)
       }
-      else if (infra.ok) {
+      else if (infra.ok && infra.persisted) {
         console.log(`${color.green('✔')} 数采依赖就绪(MQTT ${infra.mqtt.host}:${infra.mqtt.port} · Timescale ${infra.timescale.host}:${infra.timescale.port})`)
         if (infra.planned) console.log(`${color.dim(`  默认端口被占用,依赖在规划后的端口上:${infra.mqtt.configuredPort}→${infra.mqtt.port} · ${infra.timescale.configuredPort}→${infra.timescale.port}(见 ${ctx.dataDir}/daq-infra-plan.json)`)}`)
+      }
+      else if (infra.ok) {
+        // 没有落盘的规划:端口通只是 TCP 可达(本机自己的 PostgreSQL、别的项目的容器都算通)
+        console.log(`${color.cyan('›')} 数采依赖地址可连通(MQTT ${infra.mqtt.host}:${infra.mqtt.port} · Timescale ${infra.timescale.host}:${infra.timescale.port});归属由服务启动时核对——别的服务占用的端口会自动改用空闲端口并拉起容器`)
       }
       else if (infra.deferred) {
         console.log(`${color.cyan('›')} 数采依赖未就绪(MQTT ${infra.mqtt.online ? '✓' : '✗'} / Timescale ${infra.timescale.online ? '✓' : '✗'})——服务启动时自动规划空闲端口并拉起容器(首次需下载镜像)`)

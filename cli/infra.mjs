@@ -4,7 +4,8 @@
 // aw start 启动服务前的引导层(只探测、不拉起):
 //   1. 按有效配置的 host/port 探测 MQTT / TimescaleDB 连通;上次做过端口规划的,
 //      探的是规划后的端口(默认端口被占用时依赖实际在别的端口上)
-//   2. 已连通 → 依赖就绪,直接通过
+//   2. 已连通且端口来自落盘的规划 → 依赖就绪;没有规划时只报"地址可连通",
+//      归属留给服务启动时核对(端口通不等于是我方依赖)
 //   3. 未连通且本机 Docker 可用且策略允许 → 交给服务端:它启动时会规划空闲端口、
 //      按本机凭据拉起容器。这里没有凭据也没有规划,抢先 compose up 只会跟服务端打架
 //   4. 无 Docker → 打印回退引导:安装 Docker,或在 config.yml 按需配置外部依赖地址
@@ -61,9 +62,10 @@ export async function daqPreflight({ daq, configRoot, dataDir }) {
     }
   }
 
-  // 上次做过端口规划且配置没变:依赖实际在规划后的端口上
+  // 上次做过端口规划且配置没变:依赖实际在规划后的端口上(那时端口是我方规划出来的,可报"就绪")
   const { cfg: effective, plan } = plannedConfig(cfg, dataDir)
-  const planned = DAQ_DEPENDENCIES.some(d => plan && plan.ports[d.key] !== cfg[d.key].port)
+  const persisted = Boolean(plan)
+  const planned = persisted && DAQ_DEPENDENCIES.some(d => plan.ports[d.key] !== cfg[d.key].port)
 
   const docker = detectDocker()
   const mqtt = { host: effective.mqtt.host, port: effective.mqtt.port, configuredPort: cfg.mqtt.port, online: (await probeTcp(effective.mqtt.port, effective.mqtt.host)) === 'online' }
@@ -71,7 +73,9 @@ export async function daqPreflight({ daq, configRoot, dataDir }) {
   const allOnline = mqtt.online && timescale.online
   const composeDir = existsSync(join(configRoot, 'docker-compose.yml')) ? configRoot : null
 
-  const result = { ok: allOnline, mqtt, timescale, docker, policy, composeDir, planned }
+  // persisted:端口来自落盘的规划;没有规划时端口通只是 TCP 可达(本机自己的 PostgreSQL、别的项目的
+  // 容器都算通),归属由服务启动时核对,预检不据此报"就绪"
+  const result = { ok: allOnline, mqtt, timescale, docker, policy, composeDir, planned, persisted }
   if (allOnline) return result
 
   // 未全连通:本机有 Docker 且策略允许 → 服务端启动时规划空闲端口并拉起

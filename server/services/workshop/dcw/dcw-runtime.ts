@@ -17,6 +17,13 @@ export function writeTolerance(node: DcwNode): number {
   return Math.max(0.5 * 10 ** -node.decimals, (node.max - node.min) * 0.005)
 }
 
+/**
+ * 按需读等待在飞读结束的上限(设备读超时量级):等过这个时长仍有读在飞才 409。
+ */
+export const READ_WAIT_MS = 2_000
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
 export interface DcwWriteOutcome {
   ok: boolean
   message: string
@@ -61,6 +68,8 @@ export class DcwNodeRuntime {
   /** 周期读节拍 + 在飞互斥(读事务不与写事务互斥,但同节点读不重入) */
   private lastReadTick = 0
   private reading = false
+  /** 在飞读结束时唤醒的等待者:按需读等周期读(或另一个按需读)让开 */
+  private readWaiters: Array<() => void> = []
 
   constructor(
     public readonly node: DcwNode,
@@ -71,6 +80,14 @@ export class DcwNodeRuntime {
   rearm(): void {
     this.lastHoldAt = 0
     this.lastReadTick = 0
+  }
+
+  /** 释放在飞读闸门并唤醒等待的按需读(同一时刻只有一个等待者能接上闸门,其余继续等) */
+  private releaseRead(): void {
+    this.reading = false
+    const waiters = this.readWaiters
+    this.readWaiters = []
+    for (const wake of waiters) wake()
   }
 
   /**
@@ -155,8 +172,8 @@ export class DcwNodeRuntime {
       }
     }
     // 周期读:被动观测,不依赖写过、不与写在飞互斥(仅同节点读串行)。
-    // reading 闸门全程持有:与 readNow() 双向互斥(周期读在飞时手动读 409,
-    // 手动读在飞时本拍跳过) —— 早先此处只查不置,闸门形同虚设。
+    // reading 闸门全程持有:与 readNow() 双向互斥(手动读在飞时本拍跳过;
+    // 周期读在飞时手动读先等它结束,等不到才 409) —— 早先此处只查不置,闸门形同虚设。
     if (this.reading || !node.enabled) return
     const readInt = node.readIntervalMs ?? this.host.defaults().readIntervalMs
     if (!readInt || readInt <= 0) return
@@ -166,18 +183,28 @@ export class DcwNodeRuntime {
     void Promise.resolve()
       .then(() => this.host.executeRead(node))
       .catch(() => {})
-      .finally(() => { this.reading = false })
+      .finally(() => this.releaseRead())
   }
 
-  /** 手动读取(on-demand;REST/Agent 工具共用;与周期读同一在飞互斥) */
-  async readNow(): Promise<DcwReadOutcome> {
-    if (this.reading) throw new AppError(409, ErrorCodes.CONFLICT, `通道「${this.node.name}」读取进行中,请稍后重试`)
+  /**
+   * 手动读取(on-demand;REST/Agent 工具共用;与周期读同一在飞互斥)。
+   * 有读在飞时先等它结束(上限 waitMs),等不到才 409。此前立刻 409:真实设备一次读上百毫秒,
+   * 相当比例的按需读(Agent 回读、写后补验、REST 读)会白跑一趟 —— 2026-12-08 集成流水线
+   * 实测撞上一次,优化任务的设定值回读拿不到值,被误判"未达标"。等到之后读的仍是新值。
+   */
+  async readNow(waitMs: number = READ_WAIT_MS): Promise<DcwReadOutcome> {
+    const deadline = Date.now() + waitMs
+    while (this.reading) {
+      const left = deadline - Date.now()
+      if (left <= 0) throw new AppError(409, ErrorCodes.CONFLICT, `通道「${this.node.name}」读取进行中,请稍后重试`)
+      await Promise.race([new Promise<void>(resolve => this.readWaiters.push(resolve)), sleep(left)])
+    }
     this.reading = true
     try {
       return await this.host.executeRead(this.node)
     }
     finally {
-      this.reading = false
+      this.releaseRead()
     }
   }
 }

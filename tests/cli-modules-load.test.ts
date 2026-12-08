@@ -93,6 +93,7 @@ test('做过端口规划的实例:探的是规划后的端口;未全连通时交
     // 15432 上没人听(除非本机恰好有服务:那就当它在线,不影响下面的断言)
     assert.equal(r.ok, r.timescale.online)
     assert.equal(r.planned, true)
+    assert.equal(r.persisted, true)
     // 没全连通 + 本机有 Docker + 策略允许 → 标记交棒,不再自己 compose up
     assert.equal(r.deferred, !r.ok && r.docker.ok)
   })
@@ -102,4 +103,25 @@ test('运维要求只直连(never):未连通也不交给服务端拉起', async 
   const r = await daqPreflight({ daq: { 'daq.mode': 'auto', 'daq.startInfrastructure': 'never' }, configRoot: ROOT, dataDir: null })
   assert.notEqual(r.deferred, true)
   assert.notEqual(r.pulled, true)
+})
+
+test('没有落盘的规划:端口通只算"地址可连通",不据此报依赖就绪(可能是本机自己的数据库或别的项目的容器)', async () => {
+  // 2026-12-08 安装包实测:本机 5432 是别的项目的 Timescale、1883 是另一套 AgentWorkShop 的容器,
+  // 预检照样打 ✔"数采依赖就绪",而服务端随后把它们让开、在别的端口拉起自己的栈
+  const first = createServer()
+  const second = createServer()
+  await new Promise<void>(resolve => first.listen(0, '127.0.0.1', () => resolve()))
+  await new Promise<void>(resolve => second.listen(0, '127.0.0.1', () => resolve()))
+  try {
+    const portOf = (s: Server) => (s.address() as { port: number }).port
+    const daq = { 'daq.mode': 'auto', 'daq.mqtt.port': portOf(first), 'daq.timescale.port': portOf(second) }
+    const r = await daqPreflight({ daq, configRoot: ROOT, dataDir: null })
+    assert.equal(r.ok, true)
+    assert.equal(r.persisted, false)
+    assert.equal(r.planned, false)
+  }
+  finally {
+    await new Promise<void>(resolve => first.close(() => resolve()))
+    await new Promise<void>(resolve => second.close(() => resolve()))
+  }
 })

@@ -61,7 +61,8 @@ async function applyInfra(bootCfg?: DaqInfraConfig): Promise<void> {
 export default async function daqPlugin() {
   const raw = useRuntimeConfig().daq as DaqInfraConfig
   const cfg: DaqInfraConfig = {
-    // 部署模式:env > config.yml daq.mode > auto(桌面端 config 默认 embedded)
+    // 部署模式:env > config.yml daq.mode > auto(桌面端 config 默认 embedded);
+    // aw config set / 设置页的运行时覆盖在 ensureDaqInfrastructure 里叠加(此处取的是启动时的快照)
     mode: (process.env.AW_DAQ_MODE as DaqInfraConfig['mode']) || raw?.mode || 'auto',
     startInfrastructure: raw?.startInfrastructure ?? 'auto',
     mqtt: {

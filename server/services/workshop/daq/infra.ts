@@ -25,7 +25,8 @@ import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Client as PgClient, ClientConfig as PgClientConfig } from 'pg'
-import { dataDirFor } from '@/shared/config/home.mjs'
+import { readSettings } from '@/shared/config/engine.mjs'
+import { dataDirFor, resolveRunMode } from '@/shared/config/home.mjs'
 import {
   DAQ_DEPENDENCIES,
   LEGACY_STACK,
@@ -509,10 +510,59 @@ export function daqUrls(cfg = state().cfg): { mqttUrl: string | null, tsdbUrl: s
 }
 
 /**
+ * `aw config set …` / 设置页写进 <配置根>/runtime-settings.json 的运行时覆盖。
+ * 命令行预检与 aw doctor 走配置引擎,本来就认它;服务端此前只认环境变量和启动时的
+ * runtimeConfig 快照(取自 config.yml),于是出现"aw config set daq.mode auto 之后命令行报
+ * docker 模式、服务端照旧内置"(2026-12-08 安装包实测)。
+ */
+export function daqSettingOverrides(): Record<string, unknown> {
+  try {
+    const rm = resolveRunMode({ cwd: process.cwd(), packageRoot: process.env.AW_PACKAGE_ROOT ?? process.cwd(), env: process.env })
+    return rm.settingsPath ? readSettings(rm.settingsPath) : {}
+  }
+  catch {
+    return {}
+  }
+}
+
+const DAQ_MODES = ['auto', 'embedded', 'external'] as const
+const DAQ_POLICIES = ['auto', 'always', 'never'] as const
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>
+  allowed.find(v => v === String(value ?? '').trim().toLowerCase())
+const hostOf = (value: unknown, fallback: string) => (typeof value === 'string' && value.trim() ? value.trim() : fallback)
+const portOf = (value: unknown, fallback: number) => {
+  const n = Number(value)
+  return Number.isInteger(n) && n > 0 && n < 65536 ? n : fallback
+}
+
+/** 把运行时覆盖叠加到启动时的配置快照上(只认编排相关的键;非法值忽略) */
+export function applyDaqSettingOverrides(cfg: DaqInfraConfig): DaqInfraConfig {
+  const ov = daqSettingOverrides()
+  if (Object.keys(ov).length === 0) return cfg
+  return {
+    ...cfg,
+    mode: oneOf(ov['daq.mode'], DAQ_MODES) ?? cfg.mode,
+    startInfrastructure: oneOf(ov['daq.startInfrastructure'], DAQ_POLICIES) ?? cfg.startInfrastructure,
+    mqtt: { ...cfg.mqtt, host: hostOf(ov['daq.mqtt.host'], cfg.mqtt.host), port: portOf(ov['daq.mqtt.port'], cfg.mqtt.port) },
+    timescale: { ...cfg.timescale, host: hostOf(ov['daq.timescale.host'], cfg.timescale.host), port: portOf(ov['daq.timescale.port'], cfg.timescale.port) },
+    objectstore: cfg.objectstore
+      ? {
+          ...cfg.objectstore,
+          host: hostOf(ov['daq.objectstore.host'], cfg.objectstore.host),
+          port: portOf(ov['daq.objectstore.port'], cfg.objectstore.port),
+          bucket: hostOf(ov['daq.objectstore.bucket'], cfg.objectstore.bucket),
+        }
+      : cfg.objectstore,
+  }
+}
+
+/**
  * 探测/规划/拉起/降级判定主流程(幂等;启动插件与重连端点共用)。
  * 返回最终状态;真实后端在线时由调用方(插件)按 daqInfraConfig() 的端点重建 queue/tsdb 单例并恢复采集。
  */
-export async function ensureDaqInfrastructure(cfg: DaqInfraConfig, projectRoot: string): Promise<DaqInfraStatus> {
+export async function ensureDaqInfrastructure(bootCfg: DaqInfraConfig, projectRoot: string): Promise<DaqInfraStatus> {
+  // 启动时的 runtimeConfig 快照 + 运行时覆盖 = 与命令行/aw doctor 同一条有效配置链
+  const cfg = applyDaqSettingOverrides(bootCfg)
   const st = state()
   st.cfg = cfg
   st.src = cfg
@@ -526,7 +576,7 @@ export async function ensureDaqInfrastructure(cfg: DaqInfraConfig, projectRoot: 
   s.bringingUp = undefined
   s.objectStoreNote = undefined
 
-  // 0) 部署模式判定(env 最高优先;显式外部 URL = 强制 external,bench/托管不受影响)
+  // 0) 部署模式判定(env > 运行时覆盖 > config.yml;显式外部 URL = 强制 external,bench/托管不受影响)
   const envMode = (process.env.AW_DAQ_MODE ?? '').trim().toLowerCase()
   const declared = (envMode || cfg.mode || 'auto') as 'auto' | 'embedded' | 'external'
   const envExternal = Boolean(process.env.DAQ_TSDB_URL || process.env.DAQ_MQTT_URL)

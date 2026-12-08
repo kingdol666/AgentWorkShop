@@ -47,8 +47,10 @@ export async function run(argv, ctx) {
       add('数采后端', true, '内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale')
     }
     else {
-      add('MQTT 连通', infra.mqtt.online, `${infra.mqtt.host}:${infra.mqtt.port}${infra.mqtt.online ? '' : ' — aw start 启动时自动规划端口并拉起'}`)
-      add('TimescaleDB 连通', infra.timescale.online, `${infra.timescale.host}:${infra.timescale.port}${infra.timescale.online ? '' : ' — aw start 启动时自动规划端口并拉起'}`)
+      // 端口来自落盘的规划才算"我方依赖在线";否则只是 TCP 可达,归属由服务启动时核对
+      const note = infra.persisted ? '' : ' — TCP 可达,归属由服务启动时核对(被占用则自动改用空闲端口)'
+      add('MQTT 连通', infra.mqtt.online, `${infra.mqtt.host}:${infra.mqtt.port}${infra.mqtt.online ? note : ' — aw start 启动时自动规划端口并拉起'}`)
+      add('TimescaleDB 连通', infra.timescale.online, `${infra.timescale.host}:${infra.timescale.port}${infra.timescale.online ? note : ' — aw start 启动时自动规划端口并拉起'}`)
       if (infra.planned) {
         add('数采依赖端口规划', true, `默认端口被占用,已改用 MQTT ${infra.mqtt.configuredPort}→${infra.mqtt.port} · Timescale ${infra.timescale.configuredPort}→${infra.timescale.port}`)
       }
