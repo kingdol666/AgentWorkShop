@@ -4,6 +4,8 @@
  * 仍使用 epoch/timestamptz。installLocalIso() 保留旧 API 名称，但读取 globalThis
  * 上的可热更新配置，确保 Nitro bundle 中多个模块副本共享同一时区。
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 export const DEFAULT_TIME_ZONE = 'Asia/Shanghai'
 const TIME_ZONE_KEY = '__awConfiguredTimeZone'
 
@@ -124,6 +126,34 @@ export function configuredTimeZoneOffset(date = new Date(), timeZone = configure
   return dateParts(date, timeZone).offsetMinutes
 }
 
+/**
+ * 机器协议作用域:回调里的 toISOString 恢复原生 UTC 写法(…Z),回调返回什么就返回什么。
+ *
+ * installLocalIso 把全项目的 ISO 输出改成了带本地偏移的写法(如 …T09:32:41.689+08:00)。
+ * S3 签名这类协议代码按"ISO = UTC(…Z)"的契约解析:直接拿 T 后面的数字当 UTC,偏移被
+ * 吃掉后请求时间会超前若干小时,MinIO 回 "The difference between the request time and
+ * the server's time is too large" —— 自该补丁引入起,docker 模式的对象存储就一直落到
+ * 本地磁盘(2026-12-08 实测定位)。作用域按异步上下文生效(跨 await 保持),同时运行的
+ * 其它代码不受影响。
+ */
+const NATIVE_ISO_SCOPE_KEY = '__awNativeIsoScope'
+
+function nativeIsoScope() {
+  const g = globalThis
+  // 与时区配置同理:挂在 globalThis 上,保证 Nitro bundle 里模块的多个副本共用同一个作用域
+  if (!g[NATIVE_ISO_SCOPE_KEY]) g[NATIVE_ISO_SCOPE_KEY] = new AsyncLocalStorage()
+  return g[NATIVE_ISO_SCOPE_KEY]
+}
+
+export function withNativeIso(fn) {
+  return nativeIsoScope().run(true, fn)
+}
+
+/** 当前异步上下文是否处于原生 ISO 作用域 */
+export function isNativeIsoScope() {
+  return nativeIsoScope().getStore() === true
+}
+
 /** 兼容旧入口:重复安装不覆盖原始实现;后续 setter 影响所有新调用。 */
 export function installLocalIso() {
   const proto = Date.prototype
@@ -131,6 +161,7 @@ export function installLocalIso() {
   const orig = proto.toISOString
   proto.__origToISOString = orig
   proto.toISOString = function () {
+    if (isNativeIsoScope()) return orig.call(this)
     return formatIsoInTimeZone(this, configuredTimeZoneValue())
   }
 }
