@@ -25,7 +25,9 @@ const { getAmlRuntime } = await import('../server/services/workshop/aml/runtime'
 
 const rb = getRecipeRollBackManager()
 const repo = (rb as unknown as { repo: { insertRecord: (r: Record<string, unknown>) => { id: string }, byId: (id: string) => { status?: string, judge?: { by?: string, verdict?: string } } | undefined } }).repo
-const t0 = Date.parse('2026-12-08T00:00:00Z')
+// 时间基准取"现在"而不是写死的日期:记录是否陈旧(stale,可被他人超时接管)按当前时间算,
+// 写死日期的用例只在那之后的陈旧窗口内成立 —— 2026-12-08 的这版在当天晚些时候就会假失败
+const t0 = Date.now() - 1000
 const at = (offsetS: number) => new Date(t0 + offsetS * 1000).toISOString()
 
 function openRecord(nodeId: string, agentId: string, setAt: string) {
