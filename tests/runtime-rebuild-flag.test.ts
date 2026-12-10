@@ -59,13 +59,22 @@ test('hot swap clears the pending flag only after the new runtime is wired', () 
   assert.ok(wireAt > 0 && clearAt > wireAt, 'pending flag must be cleared after a successful wire, so a failed wire retries next turn')
   const sourceSupervise = readFileSync(new URL('../server/services/workshop/runtime/agent-runtime/supervise.ts', import.meta.url), 'utf8')
   assert.match(sourceSupervise, /runtimeReloadRequested\?\.\(\)/)
-  // 热切换不是消息执行失败：用 releaseClaim（不计 attempts），不能吃掉重试预算。
+  // 热切换默认不是消息执行失败：用 releaseClaim（不计 attempts），不能吃掉重试预算。
   assert.match(sourceSupervise, /releaseClaim\(msg\.messageId, claimToken\)/)
-  assert.doesNotMatch(sourceSupervise, /requeue\(msg\.messageId, claimToken\)/)
+  // R23 有界升级：连续 wire 失败达到阈值后才允许 requeue（attempts 预算→dead-letter 可见终态），
+  // 防止永久性 wire 失败（如 Prefab 能力被停用）把消息打成永 pending 的静默 livelock。
+  // requeue 在本文件只允许出现在升级守卫之内，且守卫必须由失败计数触发。
+  const requeueUses = sourceSupervise.match(/requeue\(msg\.messageId, claimToken\)/g) ?? []
+  assert.ok(requeueUses.length <= 1, 'requeue must stay a single, bounded escalation path')
+  assert.match(sourceSupervise, /hotReloadFailureStreak \+= 1[\s\S]{0,200}?>= HOT_RELOAD_FAILURE_ESCALATE_AFTER[\s\S]{0,200}?requeue\(msg\.messageId, claimToken\)/)
+  assert.match(sourceSupervise, /HOT_RELOAD_FAILURE_ESCALATE_AFTER = 5/)
+  // 正常消费一拍必须清零失败计数，瞬时失败不得累积误升级。
+  assert.match(sourceSupervise, /hotReloadFailureStreak = 0/)
   // 未安装新 runtime 时旧循环必须继续，不能退出成僵尸。
   assert.match(sourceSupervise, /swapped !== false/)
-  // 热切换失败不得落回旧配置执行（claim 已释放），也不能空转：退避后 continue。
-  assert.match(sourceSupervise, /热切换失败[\s\S]{0,400}?setTimeout\(resolve, 1000\)[\s\S]{0,80}?continue/)
+  // 热切换失败不得落回旧配置执行（claim 已释放），也不能空转：退避后 continue
+  // （R23 有界升级块位于日志与退避之间，窗口放宽到 800 字符）。
+  assert.match(sourceSupervise, /热切换失败[\s\S]{0,800}?setTimeout\(resolve, 1000\)[\s\S]{0,80}?continue/)
 })
 
 test('omp exposes a live tool-surface refresh entry', () => {

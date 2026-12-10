@@ -58,6 +58,9 @@ const loadError = ref('')
 const activeSessionId = ref<string | null>(null)
 const messages = ref<ChannelMessageDto[]>([])
 const messagesLoading = ref(false)
+/** 静默轮询失败保留错误态（成功才清；不把正在阅读的历史清空） */
+const messagesLoadError = ref('')
+const tasksLoadError = ref('')
 /** 会话消息分页：每页 200；更早历史用 before=当前最旧 createdAt 游标续拉 */
 const SESSION_MESSAGE_PAGE = 200
 const hasMoreMessages = ref(false)
@@ -268,6 +271,7 @@ async function loadMessages(s: ChannelSessionSummaryDto): Promise<void> {
   try {
     const res = await api.listSessionMessages(props.channelId, s.id, { limit: SESSION_MESSAGE_PAGE })
     if (seq !== messagesSeq || activeSessionId.value !== s.id) return
+    messagesLoadError.value = ''
     const rows = res.data?.items ?? []
     if (!olderExhausted.value) hasMoreMessages.value = rows.length >= SESSION_MESSAGE_PAGE
     const next = mergeMessages(rows, messages.value)
@@ -276,7 +280,9 @@ async function loadMessages(s: ChannelSessionSummaryDto): Promise<void> {
     ingestLiveMessages()
   }
   catch (err) {
-    if (seq === messagesSeq && activeSessionId.value === s.id) messages.value = []
+    // 静默轮询失败保留当前消息流与错误态，不得把正在阅读的历史清空
+    // （对齐 ChatSessionHost.loadSessions 的「成功才清错」契约）。
+    if (seq === messagesSeq && activeSessionId.value === s.id) messagesLoadError.value = apiErrorMessage(err)
     if (isAuthError(err)) stopPoll()
   }
   finally {
@@ -336,13 +342,15 @@ async function loadTasks(s: ChannelSessionSummaryDto): Promise<void> {
   try {
     const res = await api.listSessionTasks(props.channelId, s.id)
     if (seq !== tasksSeq || activeSessionId.value !== s.id) return
+    tasksLoadError.value = ''
     const rows = res.data ?? []
     // 状态/进度变化才替换，避免轮询每 10s 让任务列表重渲染
     const signature = (list: TaskDto[]): string => list.map(t => `${t.id}:${t.state}:${t.progress}:${t.parentId ?? ''}`).join('|')
     if (signature(rows) !== signature(tasks.value)) tasks.value = rows
   }
   catch (err) {
-    if (seq === tasksSeq && activeSessionId.value === s.id) tasks.value = []
+    // 同上：轮询失败保留任务线并置错误态
+    if (seq === tasksSeq && activeSessionId.value === s.id) tasksLoadError.value = apiErrorMessage(err)
     if (isAuthError(err)) stopPoll()
   }
   finally {
@@ -1157,6 +1165,11 @@ defineExpose({
             <div class="sm-task-line-head">
               <span class="sm-task-line-label">{{ t('sessionManage.taskLine') }}</span>
               <span class="sm-task-line-count">{{ rootTasks.length }}</span>
+              <span
+                v-if="tasksLoadError"
+                class="sm-poll-error"
+                role="alert"
+              >{{ t('sessionManage.pollError', { p0: tasksLoadError }) }}</span>
               <span class="sm-head-spacer" />
               <button
                 type="button"
@@ -1222,6 +1235,13 @@ defineExpose({
             ref="msgScroller"
             class="sm-msgs"
           >
+            <div
+              v-if="messagesLoadError"
+              class="sm-poll-error"
+              role="alert"
+            >
+              {{ t('sessionManage.pollError', { p0: messagesLoadError }) }}
+            </div>
             <div
               v-if="messagesLoading && messages.length === 0"
               class="sm-msgs-empty"
@@ -1935,6 +1955,14 @@ defineExpose({
   margin-bottom: 6px;
   font-size: var(--fs-micro);
   color: var(--chat-ink-soft);
+}
+/* 静默轮询失败保留的错误条(成功自动消失;不清空正在阅读的内容) */
+.sm-poll-error {
+  color: var(--chat-danger, #b42318);
+  font-size: var(--fs-micro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sm-task-line-label {
   font-weight: 600;

@@ -226,7 +226,7 @@ export class OneShotCliAgentImpl extends BaseAgentImpl implements AgentInterface
       : null
     const prompt = peerPrompt({
       agentName: this.agentName,
-      role: this.agentRole,
+      role: this.identityRole(),
       channelId: this.channelId,
       ctxPrefix: await this.contextPrefix(),
       manual: systemManual(),

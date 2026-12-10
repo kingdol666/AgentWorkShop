@@ -250,7 +250,7 @@ export class ClaudeSdkAgentImpl extends BaseAgentImpl implements AgentInterface 
     }).join('\n')
     const prompt = peerPrompt({
       agentName: this.agentName,
-      role: this.agentRole,
+      role: this.identityRole(),
       channelId: this.channelId,
       ctxPrefix: await this.contextPrefix(),
       manual: systemManual(),

@@ -222,6 +222,7 @@ defineExpose({ clear, focus })
         v-model="text"
         class="sc-input"
         rows="1"
+        :maxlength="8000"
         :placeholder="placeholder"
         :disabled="!canPost || closed"
         :aria-label="placeholder"

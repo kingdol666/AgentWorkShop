@@ -129,6 +129,29 @@ test('manager resolves exact active session snapshot and fails closed for unknow
   finally { db.close() }
 })
 
+test('auto (automation anchor) sessions decide the industrial mode like manual/task sessions', async () => {
+  const { ManagerAdminAgents } = await import('../server/services/workshop/runtime/manager/admin-agents')
+  const db = openWorkshopDb(':memory:')
+  try {
+    const channels = createChannelRepo(db)
+    const agents = createChannelAgentRepo(db)
+    const sessions = createChannelSessionRepo(db)
+    const channel = channels.create({ name: 'mode', channelMode: 'production_line_integrated' })
+    const agent = agents.create({ channelId: channel.id, templateId: null, name: 'agent', harness: 'mock', role: 'worker' })
+    const snapshot = validSessionSnapshot(channel.id, 'prod-a', 'line-a')
+    // 自动化锚复用会话(instance_kind='auto')与 manual/task 一样携带 trusted 绑定快照；
+    // channelModeForAgent 漏判 auto 会让同一 clone 出现「记忆层 generic、工具层 integrated」分裂。
+    const session = sessions.create({ channelId: channel.id, memberMap: { base: agent.id }, productId: 'prod-a', lineId: 'line-a', bindingSnapshotJson: snapshot.json, bindingSnapshotHash: snapshot.hash, bindingSnapshotRevision: 1, instanceKind: 'auto' })
+    const manager = Object.create(ManagerAdminAgents.prototype) as unknown as ManagerHarness
+    manager.deps = { db, repos: { channels, channelAgents: agents } }
+    assert.equal(manager.channelModeForAgent(agent.id), 'production_line_integrated')
+    sessions.close(session.id)
+    // 会话关闭后 auto clone 不再命中会话档；基础成员回落频道模式（本频道为 integrated）。
+    assert.equal(manager.channelModeForAgent(agent.id), 'production_line_integrated')
+  }
+  finally { db.close() }
+})
+
 test('manager generic creation skips product requirement; integrated mode requires product', async () => {
   const { ManagerAdminAgents } = await import('../server/services/workshop/runtime/manager/admin-agents')
   const db = openWorkshopDb(':memory:')

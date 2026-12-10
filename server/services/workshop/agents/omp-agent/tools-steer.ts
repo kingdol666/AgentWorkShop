@@ -304,7 +304,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
           recordOmpAgentTeamToolEvent(event, {
             agentId: this.selfAgentId,
-            role: this.agentRole,
+            role: this.identityRole(),
             channelId: this.channelId,
             taskId: rootTask && !TERMINAL_TASK_STATES[rootTask.state] ? rootTask.id : undefined,
           })
@@ -468,7 +468,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
 
     const prompt = peerPrompt({
       agentName: this.agentName,
-      role: this.agentRole,
+      role: this.identityRole(),
       channelId: this.channelId,
       ctxPrefix: await this.contextPrefix(),
       manual: this.systemManual(),

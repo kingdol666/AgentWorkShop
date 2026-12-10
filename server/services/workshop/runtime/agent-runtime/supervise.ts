@@ -13,9 +13,14 @@ import { TERMINAL_TASK_STATES } from '../../types/task'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { assertRootBudgetActive } from '../task-engine/root-budget'
 
+/** 热切换连续失败达到该次数后升级 requeue（attempts 预算→dead-letter），防永久 wire 失败的静默 livelock */
+const HOT_RELOAD_FAILURE_ESCALATE_AFTER = 5
+
 export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
   /** 当前消息看门狗的活动上报句柄(processMessage 事件循环逐事件调用;回合外为 null) */
   protected messageWatchdogBump: (() => void) | null = null
+  /** 本 runtime 实例内连续热切换失败计数；正常消费一拍即清零 */
+  protected hotReloadFailureStreak = 0
 
   /** 事件驱动的活动上报:任何 harness 事件(delta/工具调用/状态)都视为"回合活着" */
   protected bumpMessageActivity(): void {
@@ -334,19 +339,28 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
           log.warn(`[AgentRuntime:${this.agentId}] 热切换前释放 claim 失败，跳过本次重载并重新取队: ${msg.messageId}`)
           continue
         }
+        let swapped: boolean
         try {
-          const swapped = await this.deps.hotReloadRuntime()
+          swapped = await this.deps.hotReloadRuntime()
           if (swapped !== false) return
           log.warn(`[AgentRuntime:${this.agentId}] 热切换未安装新 runtime（成员已停用/删除？），保留旧循环继续重试`)
         }
         catch (err) {
           log.error(`[AgentRuntime:${this.agentId}] 会话 runtime 热切换失败，保留旧 runtime 并在下一拍重试:`, err)
         }
-        // 消息已回到 pending（保留 FIFO 与 attempts）；短暂退避后重试，
-        // 否则 revision 未变会让循环空转。
+        // 瞬时失败按 1s 退避重试；但 wire 永久失败（如 Prefab 能力被停用后 409）不能
+        // 无限 releaseClaim——那会让消息永 pending、无任何面向用户的终态。连续失败
+        // 超过阈值后改走 requeue（attempts+1，≥3→dead），复用标准 dead-letter 可见性。
+        this.hotReloadFailureStreak += 1
+        if (this.hotReloadFailureStreak >= HOT_RELOAD_FAILURE_ESCALATE_AFTER) {
+          log.error(`[AgentRuntime:${this.agentId}] 热切换已连续失败 ${this.hotReloadFailureStreak} 次，升级为 requeue（attempts 预算）以便消息可见地进入 dead-letter`)
+          this.deps.mailbox.requeue(msg.messageId, claimToken)
+        }
+        // 消息已回到 pending；短暂退避后重试，否则 revision 未变会让循环空转。
         await new Promise(resolve => setTimeout(resolve, 1000))
         continue
       }
+      this.hotReloadFailureStreak = 0
       // 单条 run 抛错不阻塞下一条。
       // 看门狗必须在拿到 execLock **之后**才起表(2026-11-16 复现):否则前一条消息的
       // 长回合会吃掉本消息的整个排队窗口,fire 时杀的是别人的回合、重投的是还没开跑的消息。
