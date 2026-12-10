@@ -145,15 +145,13 @@ onBeforeUnmount(() => {
   transition: background 0.3s ease, border-color 0.3s ease;
 }
 
-/* 顶栏玻璃:透出极光画布;下缘发丝线 + 微暗渐变保对比
- * v4:与侧栏同属壳层材质(同一观察窗),底部内阴影替代原先的顶部渐变 —— 玻璃的"厚度"来自遮蔽而非压暗 */
 .app-header-glass {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--mat-chrome-bg);
-  backdrop-filter: var(--vibrancy-chrome);
-  border-bottom: 1px solid var(--line);
+  background: var(--chat-material);
+  border-bottom: 1px solid var(--chat-line);
+  backdrop-filter: var(--ui-material-filter);
 }
 
 .header-left,
@@ -294,20 +292,6 @@ onBeforeUnmount(() => {
     animation: none;
     opacity: 0;
   }
-}
-
-/* v6 shell polish: the chrome reads as one calm instrument, while the
-   content remains the visual priority. */
-.app-header::before {
-  position: absolute;
-  right: 14px;
-  bottom: 0;
-  left: 14px;
-  height: 1px;
-  pointer-events: none;
-  content: '';
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 24%, transparent), transparent);
-  opacity: 0.7;
 }
 
 .collapse-btn,

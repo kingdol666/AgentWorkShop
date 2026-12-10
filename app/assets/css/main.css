@@ -102,25 +102,27 @@ html.dark {
   --bubble-line: var(--line);
   --bubble-shadow: 0 1px 2px rgb(12 10 9 / 4%);
 
-  /* AI 对话画布(控制台/项目页消费)
-   * 方向 2026-11-29「Quiet Harness」:暖纸画布 + 纯白内容卡 + 石墨正文,
-   * 主动作=墨色(唯一强调),橙色只留给运行/关注信号 —— 对齐 Claude Desktop/Codex
-   * 这类 harness 的"安静外壳"语言,不再用大面积暖橙做品牌色。 */
-  --chat-canvas: #fbfaf7;
+  /* 会话阅读区用实色，玻璃材质只用于小面积浮层和操作栏。 */
+  --chat-canvas: #f9fafb;
   --chat-surface: #ffffff;
-  --chat-surface-raised: #f3f1ec;
-  --chat-ink: #171614;
-  --chat-ink-soft: #5a564f;
-  --chat-ink-faint: #6f6b62;
-  --chat-line: #e8e4dc;
-  --chat-line-strong: #d7d2c8;
-  --chat-accent: #1f1d1a;
-  --chat-accent-strong: #000000;
-  --chat-accent-soft: #ece9e3;
-  --chat-user-bubble: #efece6;
-  --chat-user-ink: #171614;
-  --chat-shadow: 0 18px 50px rgb(12 10 9 / 7%);
+  --chat-surface-raised: #f0f3f5;
+  --chat-ink: #202a33;
+  --chat-ink-soft: #46545f;
+  --chat-ink-faint: #5d6b76;
+  --chat-line: #e1e6eb;
+  --chat-line-strong: #c9d2d9;
+  --chat-accent: #087c72;
+  --chat-accent-strong: #07695f;
+  --chat-accent-soft: #edf7f6;
+  --chat-user-bubble: #eaf1f4;
+  --chat-user-ink: #202a33;
+  --chat-shadow: 0 16px 42px rgb(31 49 61 / 12%);
   --chat-glow: none;
+  --chat-column: 784px;
+  --chat-material: var(--chat-surface);
+  --ui-material-filter: none;
+  --ui-chrome: #f4f6f8;
+  --ui-control-edge: inset 0 1px 0 rgb(255 255 255 / 76%), 0 1px 2px rgb(31 49 61 / 6%);
 
   /* 身份色(agentId 哈希 → 稳定色相;组件以 --av 注入,白字首字母可达 AA) */
   --av-fallback: #4a463f;
@@ -277,22 +279,23 @@ html.dark {
   --bubble-line: var(--line);
   --bubble-shadow: 0 1px 2px rgb(0 0 0 / 32%);
 
-  /* AI 对话画布暗阶:中性炭黑画布 + 墨白主动作(与亮阶同一 Quiet Harness 语言) */
-  --chat-canvas: #161615;
-  --chat-surface: #1e1e1c;
-  --chat-surface-raised: #131312;
-  --chat-ink: #eceae5;
-  --chat-ink-soft: #b4b0a7;
-  --chat-ink-faint: #948f85;
-  --chat-line: #2d2d2a;
-  --chat-line-strong: #3d3d39;
-  --chat-accent: #e7e4dc;
-  --chat-accent-strong: #ffffff;
-  --chat-accent-soft: rgb(236 234 229 / 10%);
-  --chat-user-bubble: #262624;
-  --chat-user-ink: #eceae5;
-  --chat-shadow: 0 18px 50px rgb(0 0 0 / 40%);
+  --chat-canvas: #191d23;
+  --chat-surface: #222831;
+  --chat-surface-raised: #20252d;
+  --chat-ink: #eef3f6;
+  --chat-ink-soft: #becbd4;
+  --chat-ink-faint: #a0afba;
+  --chat-line: #333d47;
+  --chat-line-strong: #4b5864;
+  --chat-accent: #6dd8ca;
+  --chat-accent-strong: #a1e9e0;
+  --chat-accent-soft: #243d41;
+  --chat-user-bubble: #283740;
+  --chat-user-ink: #eef3f6;
+  --chat-shadow: 0 16px 42px rgb(0 0 0 / 36%);
   --chat-glow: none;
+  --ui-chrome: #191d23;
+  --ui-control-edge: inset 0 1px 0 rgb(255 255 255 / 8%), 0 1px 3px rgb(0 0 0 / 22%);
 
   /* 氛围光斑(暗色同样关闭彩色 glow) */
   --g-mint: #1c2a24;
@@ -3385,10 +3388,68 @@ select:not(.ant-select):focus-visible {
   --antd-arrow-background-color: var(--aw-v6-float);
 }
 
+/* 短列表可以透出下方页面，长内容浮层沿用实色阅读面。 */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) {
+    :root {
+      --chat-material: color-mix(in srgb, var(--chat-surface) 88%, transparent);
+      --ui-material-filter: blur(16px) saturate(1.15);
+    }
+
+    .ant-select-dropdown,
+    .ant-dropdown-menu {
+      background-color: color-mix(in srgb, var(--aw-v6-float) 92%, transparent) !important;
+      backdrop-filter: var(--ui-material-filter);
+    }
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   :root,
   html.dark {
     --aw-v6-float: var(--paper-raised);
+  }
+}
+
+.ant-select-dropdown .ant-select-item,
+.ant-dropdown .ant-dropdown-menu-item {
+  border-radius: var(--radius-chip);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  color: var(--chat-accent);
+  background: var(--chat-accent-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ant-select-open .ant-select-arrow {
+    transform: rotate(180deg);
+  }
+
+  .ant-select .ant-select-arrow {
+    transition: transform var(--transition-fast);
+  }
+}
+
+.ant-btn-default:not(:disabled):not(.ant-btn-dangerous),
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous) {
+  box-shadow: var(--ui-control-edge);
+}
+
+@supports (appearance: base-select) {
+  select:not(.ant-select)::picker(select) {
+    border-radius: var(--radius-shell);
+    backdrop-filter: var(--ui-material-filter);
+  }
+
+  select:not(.ant-select) option:checked {
+    color: var(--chat-accent);
+    background: var(--chat-accent-soft);
+  }
+
+  select:not(.ant-select) option::checkmark {
+    color: var(--chat-accent);
   }
 }
 

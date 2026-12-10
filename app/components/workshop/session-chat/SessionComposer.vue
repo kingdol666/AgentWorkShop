@@ -24,10 +24,12 @@ const emit = defineEmits<{
   (e: 'join'): void
 }>()
 
+const { t } = useI18n()
+const mentionListId = useId()
 const mode = ref<'message' | 'task'>('message')
 const text = ref('')
-/** 用户在 @ 补全里选中的 Agent id（不是只把名字插进正文，避免同名/改名歧义）。 */
-const targetAgentId = ref('')
+/** 只在正文仍包含选中的提及时使用 ID，避免编辑后投递给旧收件人。 */
+const targetAgent = ref<{ id: string, name: string } | null>(null)
 const ta = ref<HTMLTextAreaElement | null>(null)
 const mentionOpen = ref(false)
 const mentionQuery = ref('')
@@ -48,21 +50,15 @@ const mentionFiltered = computed(() => {
 const busy = computed(() => props.sending || props.taskSending)
 const canSend = computed(() => props.canPost && !props.closed && !busy.value && text.value.trim().length > 0)
 const placeholder = computed(() => {
-  if (props.closed) return '会话已关闭'
-  if (props.canJoin) return '加入会话后即可发言'
-  if (!props.canPost) return '你没有该会话的发言权限'
-  return mode.value === 'task'
-    ? '首行是任务标题，其余是描述'
-    : '输入消息，@Agent 触发执行'
+  if (props.closed) return t('sessionComposer.closed')
+  if (props.canJoin) return t('sessionComposer.joinPrompt')
+  if (!props.canPost) return t('sessionComposer.memberOnly')
+  return t(mode.value === 'task' ? 'sessionComposer.taskPlaceholder' : 'sessionComposer.messagePlaceholder')
 })
-const hint = computed(() => {
-  if (props.closed) return '只读历史：会话已关闭，新建会话后继续'
-  if (props.canJoin) return '公开会话：加入后可查看完整上下文并发言'
-  if (!props.canPost) return '仅会话成员可发言'
-  return mode.value === 'task'
-    ? '任务落在当前会话；Ctrl+Enter 提交，Enter 换行；任务模式才会创建任务'
-    : '无 @ = 发给 Leader；@人类 = 人类群聊；普通消息不会创建任务'
-})
+const hint = computed(() => t(mode.value === 'task' ? 'sessionComposer.taskHint' : 'sessionComposer.messageHint'))
+const activeMentionId = computed(() => mentionOpen.value && mentionFiltered.value[mentionHi.value]
+  ? `${mentionListId}-${mentionHi.value}`
+  : undefined)
 
 function autoGrow(): void {
   const el = ta.value
@@ -99,7 +95,7 @@ function pick(candidate: Candidate): void {
   const before = text.value.slice(0, mentionStart)
   const after = text.value.slice(pos)
   text.value = `${before}@${candidate.name} ${after}`
-  targetAgentId.value = candidate.kind === 'agent' ? candidate.key.slice(2) : ''
+  targetAgent.value = candidate.kind === 'agent' ? { id: candidate.key.slice(2), name: candidate.name } : null
   mentionOpen.value = false
   nextTick(() => {
     el?.focus()
@@ -159,11 +155,13 @@ function submit(): void {
     value = value.replace(/^\/task(?:\s+|$)/i, '').trim()
   }
   if (!value) return
-  emit('send', {
-    kind,
-    text: value,
-    ...(targetAgentId.value ? { targetAgentId: targetAgentId.value } : {}),
-  })
+  const target = targetAgent.value
+  const mention = target ? `@${target.name}` : ''
+  const targetAgentId = target && props.agents.some(agent => agent.agentId === target.id)
+    && (` ${value} `).replace(/\s/g, ' ').includes(` ${mention} `)
+    ? target.id
+    : undefined
+  emit('send', { kind, text: value, targetAgentId })
 }
 
 function setMode(next: 'message' | 'task'): void {
@@ -173,7 +171,7 @@ function setMode(next: 'message' | 'task'): void {
 
 function clear(): void {
   text.value = ''
-  targetAgentId.value = ''
+  targetAgent.value = null
   mentionOpen.value = false
   nextTick(() => {
     autoGrow()
@@ -194,28 +192,35 @@ defineExpose({ clear, focus })
       class="sc-card"
       :class="{ 'is-disabled': !canPost || closed }"
     >
-      <div
-        v-if="mentionOpen && mentionFiltered.length"
-        class="sc-mention"
-        role="listbox"
-      >
-        <button
-          v-for="(candidate, index) in mentionFiltered"
-          :key="candidate.key"
-          type="button"
-          class="sc-mention-item"
-          :class="{ on: index === mentionHi }"
-          @mousedown.prevent="pick(candidate)"
-          @mouseenter="mentionHi = index"
+      <Transition name="sc-pop">
+        <div
+          v-if="activeMentionId"
+          :id="mentionListId"
+          class="sc-mention"
+          role="listbox"
+          :aria-label="$t('sessionComposer.recipients')"
         >
-          <span
-            class="sc-mention-avatar"
-            :class="candidate.kind"
-          >{{ candidate.name.charAt(0) }}</span>
-          <span class="sc-mention-name">{{ candidate.name }}</span>
-          <span class="sc-mention-kind">{{ candidate.kind === 'agent' ? 'Agent' : '成员' }}</span>
-        </button>
-      </div>
+          <div
+            v-for="(candidate, index) in mentionFiltered"
+            :id="`${mentionListId}-${index}`"
+            :key="candidate.key"
+            class="sc-mention-item"
+            role="option"
+            :aria-selected="index === mentionHi"
+            @mousedown.prevent
+            @click="pick(candidate)"
+            @mouseenter="mentionHi = index"
+          >
+            <span
+              class="sc-mention-avatar"
+              :class="candidate.kind"
+              aria-hidden="true"
+            >{{ candidate.name.charAt(0) }}</span>
+            <span class="sc-mention-name">{{ candidate.name }}</span>
+            <span class="sc-mention-kind">{{ candidate.kind === 'agent' ? 'Agent' : $t('sessionComposer.member') }}</span>
+          </div>
+        </div>
+      </Transition>
 
       <textarea
         ref="ta"
@@ -226,6 +231,9 @@ defineExpose({ clear, focus })
         :placeholder="placeholder"
         :disabled="!canPost || closed"
         :aria-label="placeholder"
+        aria-autocomplete="list"
+        :aria-controls="activeMentionId ? mentionListId : undefined"
+        :aria-activedescendant="activeMentionId"
         @input="onInput"
         @keydown="onKeydown"
         @blur="mentionOpen = false"
@@ -233,37 +241,30 @@ defineExpose({ clear, focus })
 
       <div class="sc-bottom">
         <div
+          v-if="canPost && !closed"
           class="sc-seg"
           role="group"
-          aria-label="发送类型"
+          :aria-label="$t('sessionComposer.sendType')"
         >
           <button
             type="button"
-            :class="{ on: mode === 'message' }"
             :aria-pressed="mode === 'message'"
             @click="setMode('message')"
           >
-            消息
+            {{ $t('sessionComposer.message') }}
           </button>
           <button
             type="button"
-            :class="{ on: mode === 'task' }"
             :aria-pressed="mode === 'task'"
             @click="setMode('task')"
           >
-            任务
+            {{ $t('sessionComposer.task') }}
           </button>
         </div>
-        <span class="sc-hint">{{ hint }}</span>
-        <span class="sc-spacer" />
         <span
-          v-if="mode === 'task'"
-          class="sc-kbd"
-        ><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 提交 · <kbd>Enter</kbd> 换行</span>
-        <span
-          v-else
-          class="sc-kbd"
-        ><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
+          v-if="canPost && !closed"
+          class="sc-hint"
+        >{{ hint }}</span>
         <button
           v-if="canJoin"
           type="button"
@@ -271,14 +272,17 @@ defineExpose({ clear, focus })
           @click="emit('join')"
         >
           <span class="i-tabler-user-plus" />
-          加入会话
+          {{ $t('sessionComposer.join') }}
         </button>
         <button
-          v-else
+          v-else-if="canPost && !closed"
           type="button"
           class="sc-send"
           :disabled="!canSend"
-          :aria-label="mode === 'task' ? '下发任务' : '发送消息'"
+          :aria-busy="busy"
+          :aria-label="$t(mode === 'task' ? 'sessionComposer.sendTask' : 'sessionComposer.sendMessage')"
+          :title="$t(mode === 'task' ? 'sessionComposer.sendTask' : 'sessionComposer.sendMessage')"
+          :aria-keyshortcuts="mode === 'task' ? 'Control+Enter Meta+Enter' : 'Enter'"
           @click="submit"
         >
           <span :class="busy ? 'i-tabler-loader-2 spin' : mode === 'task' ? 'i-tabler-arrow-up-right' : 'i-tabler-arrow-up'" />
@@ -291,56 +295,64 @@ defineExpose({ clear, focus })
 <style scoped>
 .sc-wrap {
   flex: 0 0 auto;
-  padding: 6px var(--ws-gutter) 14px;
+  padding: 6px var(--ws-gutter, 16px) max(14px, env(safe-area-inset-bottom));
   background: var(--chat-canvas);
 }
 .sc-card {
   position: relative;
-  width: min(784px, 100%);
-  padding: 10px 12px 8px;
+  width: min(var(--chat-column), 100%);
+  padding: 11px 12px 9px;
   margin: 0 auto;
   background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-radius: 16px;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--chat-ink) 5%, transparent);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  border: 1px solid var(--chat-line-strong);
+  border-radius: 17px;
+  box-shadow: var(--ui-control-edge), 0 5px 16px color-mix(in srgb, var(--chat-ink) 6%, transparent);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .sc-card:focus-within {
-  border-color: color-mix(in srgb, var(--chat-ink) 26%, var(--chat-line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chat-ink) 5%, transparent), 0 2px 10px color-mix(in srgb, var(--chat-ink) 6%, transparent);
+  border-color: var(--chat-accent);
+  box-shadow: 0 0 0 3px var(--chat-accent-soft), var(--ui-control-edge);
 }
-.sc-card.is-disabled { box-shadow: none; opacity: 0.9; }
+.sc-card.is-disabled { box-shadow: none; }
+.sc-card.is-disabled .sc-bottom:empty { display: none; }
 .sc-seg {
   display: inline-flex;
+  flex: none;
   gap: 2px;
   align-items: center;
+  padding: 2px;
+  background: var(--chat-surface-raised);
+  border: 1px solid var(--chat-line);
+  border-radius: 10px;
 }
 .sc-seg button {
-  height: 24px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--chat-ink-faint);
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 6px;
-  transition: color 0.12s ease, background-color 0.12s ease;
+  border-radius: 7px;
+  transition: color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 .sc-seg button:hover { color: var(--chat-ink); background: var(--hover-tint); }
-.sc-seg button.on {
-  font-weight: 500;
-  color: var(--chat-ink);
-  background: var(--chat-surface-raised);
+.sc-seg button[aria-pressed='true'] {
+  color: var(--chat-accent);
+  background: var(--chat-surface);
+  box-shadow: var(--ui-control-edge);
 }
-.sc-spacer { flex: 1 1 auto; }
+.sc-seg button:active { transform: scale(0.96); }
 .sc-join {
   display: inline-flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
-  height: 30px;
+  min-height: 34px;
   padding: 0 11px;
-  font-size: 12px;
-  font-weight: 500;
+  margin-inline-start: auto;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--chat-surface);
   cursor: pointer;
   background: var(--chat-accent);
@@ -356,7 +368,7 @@ defineExpose({ clear, focus })
   padding: 4px 4px 2px;
   overflow-y: auto;
   font-family: var(--font-body);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.7;
   color: var(--chat-ink);
   resize: none;
@@ -373,69 +385,60 @@ defineExpose({ clear, focus })
   padding: 4px 0 0;
 }
 .sc-hint {
+  min-width: 0;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--chat-ink-faint);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.sc-kbd {
-  flex: 0 0 auto;
-  font-size: 11px;
-  color: var(--chat-ink-faint);
-}
-.sc-kbd kbd {
-  padding: 0 4px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  background: var(--chat-canvas);
-  border: 1px solid var(--chat-line);
-  border-radius: 4px;
 }
 .sc-send {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  font-size: 16px;
+  width: 36px;
+  height: 36px;
+  margin-inline-start: auto;
+  font-size: 18px;
   color: var(--chat-surface);
   cursor: pointer;
   background: var(--chat-accent);
   border: 0;
-  border-radius: 50%;
-  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease;
+  border-radius: 11px;
+  transition: transform var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
 }
-.sc-send:hover:not(:disabled) { background: var(--chat-accent-strong); transform: translateY(-1px); }
-.sc-send:active:not(:disabled) { transform: translateY(0); }
-.sc-send:disabled { cursor: default; opacity: 0.3; }
+.sc-send:hover:not(:disabled) { background: var(--chat-accent-strong); }
+.sc-send:active:not(:disabled) { transform: scale(0.94); }
+.sc-send:disabled { color: var(--chat-ink-faint); cursor: default; background: var(--chat-surface-raised); }
 .sc-mention {
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 12px;
+  inset-block-end: calc(100% + 8px);
+  inset-inline-start: 0;
   z-index: 5;
-  width: min(320px, 100%);
+  width: min(340px, 100%);
+  max-height: min(330px, 38dvh);
   padding: 5px;
-  background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--chat-ink) 14%, transparent);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--chat-material);
+  border: 1px solid var(--chat-line-strong);
+  border-radius: var(--radius-shell);
+  box-shadow: var(--chat-shadow);
+  backdrop-filter: var(--ui-material-filter);
 }
 .sc-mention-item {
   display: flex;
   gap: 8px;
   align-items: center;
   width: 100%;
+  min-height: 34px;
   padding: 6px 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--chat-ink);
-  text-align: left;
   cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
 }
-.sc-mention-item.on { background: var(--hover-tint); }
+.sc-mention-item[aria-selected='true'] { color: var(--chat-accent); background: var(--chat-accent-soft); }
 .sc-mention-avatar {
   display: grid;
   place-items: center;
@@ -449,15 +452,26 @@ defineExpose({ clear, focus })
 }
 .sc-mention-avatar.agent { background: var(--chat-ink-soft); }
 .sc-mention-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-mention-kind { font-size: 10.5px; color: var(--chat-ink-faint); }
+.sc-mention-kind { font-size: 12px; color: var(--chat-ink-faint); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
-  .sc-wrap { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
-  .sc-kbd { display: none; }
+  .sc-wrap { padding: 6px var(--ws-gutter, 12px) calc(8px + env(safe-area-inset-bottom)); }
   .sc-input { font-size: 16px; }
 }
+@media (pointer: coarse) {
+  .sc-send { width: 44px; height: 44px; }
+  .sc-seg button, .sc-mention-item, .sc-join { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-pop-enter-active,
+  .sc-pop-leave-active { transition: opacity var(--transition-fast), transform var(--transition-fast); }
+  .sc-pop-enter-from,
+  .sc-pop-leave-to { opacity: 0; transform: translateY(6px); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .sc-send { transition: none; }
+  .sc-card, .sc-send, .sc-seg button { transition: none; }
+  .sc-send:active:not(:disabled), .sc-seg button:active { transform: none; }
+  .spin { animation: none; }
 }
 </style>

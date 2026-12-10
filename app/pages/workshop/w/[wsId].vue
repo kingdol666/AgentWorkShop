@@ -285,14 +285,14 @@ watch(leftOpen, (open) => {
   /* Local surface hierarchy: quiet navigation, clear reading canvas, cool selection accents. */
   --ws-nav: var(--chat-surface-raised);
   --ws-panel: color-mix(in srgb, var(--chat-surface-raised) 55%, var(--chat-canvas));
-  --ws-chrome: color-mix(in srgb, var(--chat-ink) 4%, var(--chat-surface-raised));
-  --ws-line: color-mix(in srgb, var(--chat-line) 76%, var(--chat-ink) 24%);
-  --ws-accent: var(--tone-info-dot);
-  --ws-hover: color-mix(in srgb, var(--chat-ink) 6%, transparent);
-  --ws-selected: color-mix(in srgb, var(--ws-accent) 13%, transparent);
+  --ws-chrome: var(--ui-chrome);
+  --ws-line: var(--chat-line);
+  --ws-accent: var(--chat-accent);
+  --ws-hover: color-mix(in srgb, var(--chat-ink) 7%, transparent);
+  --ws-selected: var(--chat-accent-soft);
   --ws-focus: var(--focus-ring);
   --ws-motion: var(--transition-fast);
-  --ws-content-width: 820px;
+  --ws-content-width: var(--chat-column);
   --ws-gutter: clamp(16px, 2.25vw, 32px);
 
   display: flex;

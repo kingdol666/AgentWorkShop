@@ -319,8 +319,8 @@ function toggleVisibility(): void {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  min-height: 56px;
-  padding: 8px 20px;
+  min-height: 58px;
+  padding: 8px var(--ws-gutter, 16px);
   background: var(--chat-canvas);
   border-bottom: 1px solid var(--chat-line);
 }
@@ -330,9 +330,9 @@ function toggleVisibility(): void {
   max-width: min(46vw, 560px);
   margin: 0;
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
   color: var(--chat-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -347,8 +347,7 @@ function toggleVisibility(): void {
   color: var(--chat-ink);
   background: var(--chat-surface);
   border: 1px solid var(--chat-line-strong);
-  border-radius: 6px;
-  outline: none;
+  border-radius: var(--radius-control);
 }
 .sh-status {
   display: inline-flex;
@@ -470,10 +469,11 @@ function toggleVisibility(): void {
   z-index: 20;
   width: 196px;
   padding: 5px;
-  background: var(--chat-surface);
+  background: var(--chat-material);
   border: 1px solid var(--chat-line);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--chat-ink) 14%, transparent);
+  border-radius: var(--radius-shell);
+  box-shadow: var(--chat-shadow);
+  backdrop-filter: var(--ui-material-filter);
 }
 .sh-menu-item {
   display: flex;
@@ -530,8 +530,12 @@ function toggleVisibility(): void {
   .sh-title { max-width: 34vw; }
 }
 @media (max-width: 760px) {
-  .sh { padding: 8px 12px; }
-  .sh-actions { gap: 2px; }
+  .sh { flex-wrap: wrap; gap: 4px 8px; }
+  .sh-actions { gap: 2px; margin-inline-start: auto; }
   .sh-sub { display: none; }
+}
+@media (pointer: coarse) {
+  .sh-btn, .sh-icon-btn, .sh-menu-item, .sh-members { min-height: 44px; }
+  .sh-icon-btn, .sh-btn { min-width: 44px; justify-content: center; }
 }
 </style>

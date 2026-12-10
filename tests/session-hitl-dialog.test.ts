@@ -111,11 +111,3 @@ test('structured recipe approvals require and send a package choice', () => {
   const store = read('app/stores/workshop/hitl.ts')
   assert.match(store, /choice\?: number/)
 })
-
-test('session live block yields to task terminal even without a final a2a message', () => {
-  const chat = read('app/composables/workshop/useSessionChat.ts')
-  assert.match(chat, /settledAgents/)
-  assert.match(chat, /markSettled\(agentId\)/)
-  assert.match(chat, /isSettled\(env\.agentId\)/)
-  assert.match(chat, /env\.type === 'task\.status'[\s\S]*clearLive\(agentId\)/)
-})

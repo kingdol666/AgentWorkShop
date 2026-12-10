@@ -1958,7 +1958,7 @@ defineExpose({
 }
 /* 静默轮询失败保留的错误条(成功自动消失;不清空正在阅读的内容) */
 .sm-poll-error {
-  color: var(--chat-danger, #b42318);
+  color: var(--tone-danger-dot);
   font-size: var(--fs-micro);
   overflow: hidden;
   text-overflow: ellipsis;
