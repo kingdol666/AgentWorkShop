@@ -9,9 +9,10 @@
  *    最终消息/任务结果到达后由数据层清掉，避免重复；
  *  - HITL：摘要卡（提问/审批）+ 统一弹窗入口；所有裁决收敛到弹窗，避免原生枚举被截断。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { message as toast } from 'ant-design-vue'
 import EventBlock from '@/app/components/workshop/EventBlock.vue'
+import { useCodeCopy } from '@/app/composables/useCodeCopy'
 import { agentHueColor, mdLiteMentions, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import type { ChannelMessageDto, ChannelSessionSummaryDto, SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { AepHitlItem } from '#shared/workshop-protocol'
@@ -38,8 +39,15 @@ const emit = defineEmits<{
   (e: 'openHitl', item: AepHitlItem): void
 }>()
 
+const { t } = useI18n()
+useCodeCopy()
+
 const scroller = ref<HTMLElement | null>(null)
+const thread = ref<HTMLElement | null>(null)
 const stick = ref(true)
+const announcement = ref('')
+const runningNames = computed(() => props.liveAgents.map(a => a.name.replace(/·session·\d+$/, '')).join('、'))
+let sizeObserver: ResizeObserver | undefined
 
 const agentById = computed(() => new Map(props.agents.map(agent => [agent.agentId, agent])))
 const humanById = computed(() => new Map(props.humans.map(human => [human.userId, human])))
@@ -87,6 +95,10 @@ function compact(index: number): boolean {
   const cur = props.messages[index]
   if (!prev || !cur) return false
   if (cur.fromAgentId !== prev.fromAgentId) return false
+  if (!cur.fromAgentId) {
+    const userId = metaString(cur, 'x-aw-from-user-id')
+    if (!userId || userId !== metaString(prev, 'x-aw-from-user-id')) return false
+  }
   if (kind(cur) !== kind(prev)) return false
   if (kind(cur) === 'task-assign' || kind(cur) === 'task-result' || kind(cur) === 'task-system' || kind(cur) === 'system') return false
   const delta = new Date(cur.createdAt).getTime() - new Date(prev.createdAt).getTime()
@@ -106,290 +118,374 @@ function hitlAgentName(item: AepHitlItem): string {
 async function copy(m: ChannelMessageDto): Promise<void> {
   try {
     await navigator.clipboard.writeText(textOf(m))
-    toast.success('已复制')
+    toast.success(t('common.copied'))
   }
   catch {
-    toast.error('复制失败')
+    toast.error(t('sessionThread.copyFailed'))
   }
-}
-
-function nearBottom(): boolean {
-  const el = scroller.value
-  if (!el) return true
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 160
 }
 
 function toBottom(smooth = false): void {
   const el = scroller.value
   if (!el) return
-  el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  const animate = smooth && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+  el.scrollTo({ top: el.scrollHeight, behavior: animate ? 'smooth' : 'instant' })
 }
 
 function onScroll(): void {
-  stick.value = nearBottom()
+  const el = scroller.value
+  if (el) stick.value = el.scrollHeight - el.scrollTop - el.clientHeight < 56
 }
 
-watch(() => [props.messages.length, props.live.length, props.hitlItems.length, props.live.map(b => b.lastAt).join('|')], async () => {
-  if (!stick.value) return
+function jumpToLatest(): void {
+  scroller.value?.focus({ preventScroll: true })
+  toBottom(true)
+}
+
+// Preserve the reader's current row when the server prepends a page of history.
+watch(() => props.messages[0]?.id, async (first, oldFirst) => {
+  const el = scroller.value
+  if (!el || stick.value || !first || !oldFirst || !props.messages.some(m => m.id === oldFirst)) return
+  const viewportTop = el.getBoundingClientRect().top
+  const anchor = Array.from(el.querySelectorAll<HTMLElement>('[data-entry-id]'))
+    .find(row => row.getBoundingClientRect().bottom > viewportTop)
+  if (!anchor) return
+  const before = anchor.getBoundingClientRect().top
   await nextTick()
-  toBottom()
+  if (anchor.isConnected) el.scrollTop += anchor.getBoundingClientRect().top - before
 })
 
-onMounted(async () => {
-  await nextTick()
-  toBottom()
+watch(() => props.messages.at(-1), (latest, previous) => {
+  if (!latest || !previous || latest.id === previous.id || mine(latest)) return
+  if (!props.messages.some(m => m.id === previous.id)) return
+  announcement.value = t('sessionThread.newMessage', { name: senderName(latest) })
 })
+watch(runningNames, (name) => {
+  if (name) announcement.value = t('sessionThread.running', { name })
+})
+watch(() => props.hitlItems.length, (count, previous) => {
+  if (count > previous) announcement.value = t('sessionThread.approvalPending')
+})
+
+onMounted(() => {
+  toBottom()
+  // Deltas can grow an existing block without changing the number of entries.
+  sizeObserver = new ResizeObserver(() => {
+    if (stick.value) toBottom()
+  })
+  if (thread.value) sizeObserver.observe(thread.value)
+  if (scroller.value) sizeObserver.observe(scroller.value)
+})
+onUnmounted(() => sizeObserver?.disconnect())
 
 defineExpose({ toBottom })
 </script>
 
 <template>
-  <div
-    ref="scroller"
-    class="st-scroll"
-    role="log"
-    aria-live="polite"
-    @scroll.passive="onScroll"
-  >
-    <div class="st-thread">
+  <div class="st-viewport">
+    <div
+      ref="scroller"
+      class="st-scroll"
+      role="region"
+      :aria-label="$t('sessionThread.label')"
+      :aria-busy="loading"
+      tabindex="0"
+      @scroll.passive="onScroll"
+    >
       <div
-        v-if="loading"
-        class="st-skeleton"
-        aria-label="加载会话"
-      >
-        <div class="sk-row">
-          <span class="sk-avatar" /><span class="sk-lines"><i /><i class="short" /></span>
-        </div>
-        <div class="sk-row is-agent">
-          <span class="sk-avatar" /><span class="sk-lines"><i /><i /><i class="short" /></span>
-        </div>
-      </div>
-
-      <div
-        v-else-if="messages.length === 0 && live.length === 0"
-        class="st-empty"
-      >
-        <span class="i-tabler-message-chatbot st-empty-icon" />
-        <p class="st-empty-title">
-          会话已就绪
-        </p>
-        <p class="st-empty-sub">
-          发一条消息开始协作；无 @ 默认发给 Leader 并触发执行；@人类成员 进入人类群聊。
-        </p>
-      </div>
-
-      <button
-        v-if="hasMore && !loading"
-        type="button"
-        class="st-older"
-        :disabled="loadingOlder"
-        @click="emit('loadOlder')"
-      >
-        <span :class="loadingOlder ? 'i-tabler-loader-2 spin' : 'i-tabler-chevrons-up'" />
-        {{ loadingOlder ? '加载中…' : '加载更早的消息' }}
-      </button>
-
-      <template
-        v-for="(m, index) in messages"
-        :key="m.id"
+        ref="thread"
+        class="st-thread"
       >
         <div
-          v-if="kind(m) === 'system' || kind(m) === 'task-system'"
-          class="st-system"
+          v-if="loading"
+          class="st-skeleton"
+          aria-label="加载会话"
         >
-          <span class="st-system-line" />
-          <span class="st-system-text">{{ textOf(m) }}</span>
-          <span class="st-system-line" />
+          <div class="sk-row">
+            <span class="sk-avatar" /><span class="sk-lines"><i /><i class="short" /></span>
+          </div>
+          <div class="sk-row is-agent">
+            <span class="sk-avatar" /><span class="sk-lines"><i /><i /><i class="short" /></span>
+          </div>
         </div>
 
-        <article
-          v-else-if="kind(m) === 'task-result'"
-          class="st-task-card is-result"
+        <div
+          v-else-if="messages.length === 0 && live.length === 0"
+          class="st-empty"
         >
-          <div class="st-task-card-head">
-            <span class="i-tabler-circle-check st-task-icon" />
-            <span>任务结果</span>
-            <button
-              v-if="taskIdOf(m)"
-              type="button"
-              class="st-task-ref"
-              @click="emit('openTask', taskIdOf(m))"
-            >
-              任务 {{ taskIdOf(m).slice(0, 8) }}
-            </button>
-            <span class="st-task-time">{{ timeOf(m) }}</span>
-          </div>
-          <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-          <div
-            class="st-task-body"
-            v-html="html(m)"
-          />
-          <!-- eslint-enable vue/no-v-html -->
-        </article>
+          <span class="i-tabler-message-chatbot st-empty-icon" />
+          <p class="st-empty-title">
+            会话已就绪
+          </p>
+          <p class="st-empty-sub">
+            发一条消息开始协作；无 @ 默认发给 Leader 并触发执行；@人类成员 进入人类群聊。
+          </p>
+        </div>
 
-        <article
-          v-else-if="kind(m) === 'task-assign'"
-          class="st-task-card is-assign"
+        <button
+          v-if="hasMore && !loading"
+          type="button"
+          class="st-older"
+          :disabled="loadingOlder"
+          @click="emit('loadOlder')"
         >
-          <div class="st-task-card-head">
-            <span class="i-tabler-route st-task-icon" />
-            <span>任务派发 · {{ senderName(m) }}</span>
-            <button
-              v-if="taskIdOf(m)"
-              type="button"
-              class="st-task-ref"
-              @click="emit('openTask', taskIdOf(m))"
-            >
-              任务 {{ taskIdOf(m).slice(0, 8) }}
-            </button>
-            <span class="st-task-time">{{ timeOf(m) }}</span>
-          </div>
-          <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-          <div
-            class="st-task-body"
-            v-html="html(m)"
-          />
-          <!-- eslint-enable vue/no-v-html -->
-        </article>
+          <span :class="loadingOlder ? 'i-tabler-loader-2 spin' : 'i-tabler-chevrons-up'" />
+          {{ loadingOlder ? '加载中…' : '加载更早的消息' }}
+        </button>
 
-        <article
-          v-else
-          class="st-turn"
-          :class="{
-            'is-mine': mine(m),
-            'is-agent': !!m.fromAgentId,
-            'compact': compact(index),
-          }"
+        <template
+          v-for="(m, index) in messages"
+          :key="m.id"
         >
           <div
-            class="st-avatar"
-            :class="{ 'is-agent': !!m.fromAgentId }"
-            :style="m.fromAgentId ? { background: agentHueColor(m.fromAgentId) } : undefined"
-            :aria-hidden="compact(index)"
+            v-if="kind(m) === 'system' || kind(m) === 'task-system'"
+            class="st-system"
+            :data-entry-id="m.id"
           >
-            <span v-if="!compact(index)">{{ senderInitial(m) }}</span>
+            <span class="st-system-line" />
+            <span class="st-system-text">{{ textOf(m) }}</span>
+            <span class="st-system-line" />
           </div>
-          <div class="st-turn-main">
-            <div
-              v-if="!compact(index)"
-              class="st-turn-head"
-            >
-              <span class="st-name">{{ senderName(m) }}</span>
+
+          <article
+            v-else-if="kind(m) === 'task-result' || kind(m) === 'task-assign'"
+            class="st-task-card"
+            :class="{ 'is-result': kind(m) === 'task-result' }"
+            :data-entry-id="m.id"
+          >
+            <div class="st-task-card-head">
               <span
-                v-if="m.fromAgentId"
-                class="st-role"
-              >Agent</span>
-              <span
-                v-else-if="mine(m)"
-                class="st-role is-me"
-              >你</span>
-              <span class="st-time">{{ timeOf(m) }}</span>
-              <span class="st-head-spacer" />
-              <button
-                type="button"
-                class="st-copy"
-                title="复制"
-                @click="copy(m)"
-              >
-                <span class="i-tabler-copy" />
-              </button>
-            </div>
-            <div
-              class="st-bubble"
-              :class="{
-                'is-human': !m.fromAgentId,
-                'is-agent': !!m.fromAgentId,
-                'is-mine': mine(m),
-                'is-reply': kind(m) === 'agent-reply',
-              }"
-            >
-              <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-              <div
-                class="st-text"
-                v-html="html(m)"
+                class="st-task-icon"
+                :class="kind(m) === 'task-result' ? 'i-tabler-circle-check' : 'i-tabler-route'"
+                aria-hidden="true"
               />
-              <!-- eslint-enable vue/no-v-html -->
-              <span
-                v-if="metaString(m, 'x-aw-require-reply') === 'true' && m.state === 'pending'"
-                class="st-pending"
-              >待回复</span>
+              <span>{{ kind(m) === 'task-result' ? '任务结果' : '任务派发' }} · {{ senderName(m) }}</span>
+              <button
+                v-if="taskIdOf(m)"
+                type="button"
+                class="st-task-ref"
+                @click="emit('openTask', taskIdOf(m))"
+              >
+                任务 {{ taskIdOf(m).slice(0, 8) }}
+              </button>
+              <span class="st-task-time">{{ timeOf(m) }}</span>
             </div>
-          </div>
-        </article>
-      </template>
+            <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
+            <div
+              class="st-task-body st-text"
+              v-html="html(m)"
+            />
+          <!-- eslint-enable vue/no-v-html -->
+          </article>
 
-      <!-- 实时执行过程（流式文本/工具块/状态） -->
-      <section
-        v-if="live.length || liveAgents.length"
-        class="st-live"
-      >
-        <div class="st-live-head">
-          <span class="st-live-dot" />
-          <span class="st-live-agent">{{ liveAgents.map(a => a.name).join('、') || 'Agent' }}</span>
-          <span class="st-live-label">正在执行</span>
-        </div>
-        <EventBlock
-          v-for="block in live"
-          :key="block.id"
-          :block="block"
-        />
-        <div
-          v-if="live.length === 0"
-          class="st-typing"
-          aria-label="Agent 正在输入"
-        >
-          <span /><span /><span />
-        </div>
-      </section>
-
-      <!-- HITL：摘要卡；统一弹窗处理（原生枚举/多问题不在此截断） -->
-      <section
-        v-for="item in hitlItems"
-        :key="`${item.kind}:${item.id}`"
-        class="st-hitl"
-        :class="{ 'is-question': isHitlQuestion(item) }"
-      >
-        <div class="st-hitl-head">
-          <span class="i-tabler-shield-exclamation st-hitl-icon" />
-          <span class="st-hitl-title">{{ item.title || (isHitlQuestion(item) ? '等待回答' : '等待审批') }}</span>
-          <span class="st-hitl-badge">{{ isHitlQuestion(item) ? '提问' : '审批' }}</span>
-          <span class="st-hitl-agent">{{ hitlAgentName(item) }}</span>
-        </div>
-        <p
-          v-if="item.detail || item.message"
-          class="st-hitl-detail"
-        >
-          {{ item.detail || item.message }}
-        </p>
-        <div class="st-hitl-actions">
-          <span class="st-hitl-wait">需要你处理</span>
-          <button
-            type="button"
-            class="st-btn is-primary"
-            @click="emit('openHitl', item)"
+          <article
+            v-else
+            class="st-turn"
+            :data-entry-id="m.id"
+            :class="{
+              'is-mine': mine(m),
+              'is-agent': !!m.fromAgentId,
+              'compact': compact(index),
+            }"
           >
-            处理
-          </button>
-        </div>
-      </section>
+            <div
+              class="st-avatar"
+              :class="{ 'is-agent': !!m.fromAgentId }"
+              :style="m.fromAgentId ? { background: agentHueColor(m.fromAgentId) } : undefined"
+              aria-hidden="true"
+            >
+              <span v-if="!compact(index)">{{ senderInitial(m) }}</span>
+            </div>
+            <div class="st-turn-main">
+              <div
+                v-if="!compact(index)"
+                class="st-turn-head"
+              >
+                <span class="st-name">{{ senderName(m) }}</span>
+                <span
+                  v-if="m.fromAgentId"
+                  class="st-role"
+                >Agent</span>
+                <span
+                  v-else-if="mine(m)"
+                  class="st-role is-me"
+                >你</span>
+                <time
+                  class="st-time"
+                  :datetime="m.createdAt"
+                >{{ timeOf(m) }}</time>
+              </div>
+              <div class="st-content">
+                <div
+                  class="st-bubble"
+                  :class="{
+                    'is-human': !m.fromAgentId,
+                    'is-agent': !!m.fromAgentId,
+                    'is-mine': mine(m),
+                    'is-reply': kind(m) === 'agent-reply',
+                  }"
+                >
+                  <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
+                  <div
+                    class="st-text"
+                    v-html="html(m)"
+                  />
+                  <!-- eslint-enable vue/no-v-html -->
+                  <span
+                    v-if="metaString(m, 'x-aw-require-reply') === 'true' && m.state === 'pending'"
+                    class="st-pending"
+                  >待回复</span>
+                </div>
+                <button
+                  type="button"
+                  class="st-copy"
+                  :aria-label="$t('common.copy')"
+                  :title="$t('common.copy')"
+                  @click="copy(m)"
+                >
+                  <span
+                    class="i-tabler-copy"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+          </article>
+        </template>
 
-      <div class="st-bottom-anchor" />
+        <!-- 实时执行过程（流式文本/工具块/状态） -->
+        <section
+          v-if="live.length || liveAgents.length"
+          class="st-live"
+        >
+          <div class="st-live-head">
+            <span class="st-live-dot" />
+            <span class="st-live-agent">{{ runningNames || 'Agent' }}</span>
+            <span class="st-live-label">正在执行</span>
+          </div>
+          <EventBlock
+            v-for="block in live"
+            :key="block.id"
+            :block="block"
+          />
+          <div
+            v-if="live.length === 0"
+            class="st-typing"
+            aria-label="Agent 正在输入"
+          >
+            <span /><span /><span />
+          </div>
+        </section>
+
+        <!-- HITL：摘要卡；统一弹窗处理（原生枚举/多问题不在此截断） -->
+        <section
+          v-for="item in hitlItems"
+          :key="`${item.kind}:${item.id}`"
+          class="st-hitl"
+          :class="{ 'is-question': isHitlQuestion(item) }"
+        >
+          <div class="st-hitl-head">
+            <span class="i-tabler-shield-exclamation st-hitl-icon" />
+            <span class="st-hitl-title">{{ item.title || (isHitlQuestion(item) ? '等待回答' : '等待审批') }}</span>
+            <span class="st-hitl-badge">{{ isHitlQuestion(item) ? '提问' : '审批' }}</span>
+            <span class="st-hitl-agent">{{ hitlAgentName(item) }}</span>
+          </div>
+          <p
+            v-if="item.detail || item.message"
+            class="st-hitl-detail"
+          >
+            {{ item.detail || item.message }}
+          </p>
+          <div class="st-hitl-actions">
+            <span class="st-hitl-wait">需要你处理</span>
+            <button
+              type="button"
+              class="st-btn is-primary"
+              @click="emit('openHitl', item)"
+            >
+              处理
+            </button>
+          </div>
+        </section>
+      </div>
     </div>
+    <Transition name="st-jump">
+      <button
+        v-if="!stick && !loading"
+        type="button"
+        class="st-latest"
+        @click="jumpToLatest"
+      >
+        <span
+          class="i-tabler-arrow-down"
+          aria-hidden="true"
+        />
+        {{ $t('sessionThread.latest') }}
+      </button>
+    </Transition>
+    <span
+      class="st-announcement"
+      role="status"
+    >{{ announcement }}</span>
   </div>
 </template>
 
 <style scoped>
+.st-viewport {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
 .st-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
   background: var(--chat-canvas);
 }
+.st-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .st-thread {
-  width: min(784px, calc(100% - 2 * var(--ws-gutter)));
-  padding: 26px 0 26px;
+  width: min(var(--chat-column), calc(100% - 2 * var(--ws-gutter, 16px)));
+  padding: clamp(18px, 4vh, 36px) 0 22px;
   margin: 0 auto;
+}
+.st-latest {
+  position: absolute;
+  inset-block-end: 10px;
+  inset-inline-start: 50%;
+  z-index: 1;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 34px;
+  padding-inline: 12px;
+  font: 500 12px var(--font-body);
+  color: var(--chat-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--chat-material);
+  border: 1px solid var(--chat-line-strong);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--chat-shadow);
+  backdrop-filter: var(--ui-material-filter);
+  translate: -50% 0;
+}
+.st-latest:hover { color: var(--chat-accent); }
+.st-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-jump-enter-active,
+  .st-jump-leave-active { transition: opacity var(--transition-fast), transform var(--transition-fast); }
+  .st-jump-enter-from,
+  .st-jump-leave-to { opacity: 0; transform: translateY(5px); }
 }
 .st-empty {
   padding: 54px 12px 36px;
@@ -463,60 +559,55 @@ defineExpose({ toBottom })
   min-height: 20px;
   margin-bottom: 2px;
 }
-.st-name { font-size: 13px; font-weight: 600; color: var(--chat-ink); }
-.st-role {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--chat-ink-faint);
-}
-.st-role.is-me { color: var(--chat-ink-faint); }
-.st-time {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--chat-ink-faint);
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.st-turn:hover .st-time { opacity: 1; }
-.st-head-spacer { flex: 1 1 auto; }
+.st-name { font-size: 14px; font-weight: 650; color: var(--chat-ink); overflow-wrap: anywhere; }
+.st-role,
+.st-time { font-size: 12px; color: var(--chat-ink-faint); }
+.st-time { flex: none; font-variant-numeric: tabular-nums; }
+.st-content { display: flex; align-items: flex-start; gap: 6px; }
 .st-copy {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  font-size: 13px;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
   color: var(--chat-ink-faint);
   cursor: pointer;
-  visibility: hidden;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
-.st-turn:hover .st-copy { visibility: visible; }
-.st-copy:hover { color: var(--chat-ink); background: var(--hover-tint); }
+@media (hover: hover) and (pointer: fine) {
+  .st-copy { opacity: 0; transition: opacity var(--transition-fast); }
+  .st-turn:hover .st-copy, .st-copy:focus-visible { opacity: 1; }
+}
+.st-copy:hover, .st-copy:focus-visible { color: var(--chat-accent); background: var(--chat-accent-soft); }
 .st-bubble {
+  min-width: 0;
   max-width: 100%;
-  font-size: 14.2px;
+  font-size: 15px;
   line-height: 1.72;
   color: var(--chat-ink);
 }
 .st-bubble.is-human {
-  display: inline-block;
-  max-width: min(78%, 620px);
-  padding: 10px 14px;
-  background: var(--chat-user-bubble);
+  width: fit-content;
+  max-width: min(82%, 614px);
+  padding: 9px 14px;
+  background: var(--chat-surface-raised);
+  border: 1px solid var(--chat-line);
   border-radius: 16px;
 }
+.st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
+.st-turn.is-mine .st-avatar { display: none; }
+.st-turn.is-mine .st-turn-head,
+.st-turn.is-mine .st-content { justify-content: flex-end; }
 .st-turn.is-mine .st-bubble.is-human {
-  color: var(--chat-ink);
-  border-top-right-radius: 6px;
+  order: 1;
+  color: var(--chat-user-ink);
+  background: var(--chat-user-bubble);
+  border-end-end-radius: 6px;
 }
-.st-turn.is-mine { direction: rtl; }
-.st-turn.is-mine > * { direction: ltr; }
-.st-turn.is-mine .st-turn-main { text-align: right; }
-.st-turn.is-mine .st-turn-head { justify-content: flex-end; }
-.st-turn.is-mine .st-bubble.is-human { text-align: left; }
-.st-bubble.is-agent { padding-top: 1px; }
+.st-bubble.is-agent { flex: 1 1 auto; padding-top: 1px; }
 .st-text { overflow-wrap: anywhere; }
 
 /* prose（Agent 正文按阅读宽度排版；与 mdLite 输出标签一一对应） */
@@ -645,48 +736,57 @@ defineExpose({ toBottom })
 }
 .st-system-line { flex: 1 1 auto; height: 1px; background: var(--chat-line); opacity: 0.5; }
 .st-system-text {
-  flex: 0 0 auto;
-  font-size: 11px;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
   color: var(--chat-ink-faint);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* task cards */
 .st-task-card {
-  padding: 12px 14px;
-  margin: 12px 0;
+  margin: 16px 0;
+  overflow: hidden;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
-  border-radius: 12px;
+  border-radius: var(--radius-shell);
 }
-.st-task-card.is-result { border-left: 3px solid color-mix(in srgb, var(--tone-success-dot) 55%, var(--chat-line)); }
-.st-task-card.is-assign { border-left: 3px solid var(--chat-line-strong); }
 .st-task-card-head {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 9px;
   align-items: center;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--chat-ink-soft);
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--chat-ink);
+  overflow-wrap: anywhere;
+  background: var(--chat-surface-raised);
+  border-bottom: 1px solid var(--chat-line);
 }
-.st-task-icon { font-size: 14px; color: var(--chat-ink-faint); }
+.st-task-icon {
+  flex: none;
+  font-size: 16px;
+  color: var(--chat-ink-faint);
+}
 .st-task-card.is-result .st-task-icon { color: var(--tone-success-dot); }
 .st-task-ref {
-  padding: 1px 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--chat-ink-soft);
+  min-height: 28px;
+  padding: 2px 8px;
+  font: 500 12px var(--font-body);
+  color: var(--chat-accent);
   cursor: pointer;
-  background: var(--chat-canvas);
+  background: transparent;
   border: 1px solid var(--chat-line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
 }
-.st-task-ref:hover { color: var(--chat-ink); border-color: var(--chat-line-strong); }
-.st-task-time { margin-left: auto; font-size: 11px; color: var(--chat-ink-faint); }
+.st-task-ref:hover { background: var(--chat-accent-soft); border-color: var(--chat-line-strong); }
+.st-task-time { margin-inline-start: auto; font-size: 12px; font-weight: 400; color: var(--chat-ink-faint); }
 .st-task-body {
-  margin-top: 8px;
-  font-size: 13.5px;
-  line-height: 1.68;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.7;
   color: var(--chat-ink);
   overflow-wrap: anywhere;
 }
@@ -800,7 +900,6 @@ defineExpose({ toBottom })
 .st-btn.is-primary:hover { background: var(--chat-accent-strong); border-color: var(--chat-accent-strong); }
 .st-btn.is-danger { color: var(--tone-danger-dot); border-color: color-mix(in srgb, var(--tone-danger-dot) 30%, var(--chat-line)); }
 .st-btn:disabled { opacity: 0.5; cursor: default; }
-.st-bottom-anchor { height: 8px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -808,15 +907,15 @@ defineExpose({ toBottom })
   .st-thread { width: calc(100% - 24px); padding-top: 16px; }
   .st-turn { grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; }
   .st-avatar { width: 26px; height: 26px; font-size: 10.5px; }
-  .st-turn.is-mine { direction: ltr; text-align: right; }
-  .st-turn.is-mine .st-avatar { display: none; }
   .st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
-  .st-bubble.is-human { max-width: 88%; }
-  .st-bubble { font-size: 14px; }
+  .st-bubble.is-human { max-width: 82%; }
+}
+@media (pointer: coarse) {
+  .st-copy { width: 44px; height: 44px; }
+  .st-latest, .st-task-ref, .st-older, .st-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .st-live-dot, .st-typing span { animation: none; }
-  .st-scroll { scroll-behavior: auto; }
-  .st-time, .st-copy { transition: none; }
+  .st-live-dot, .st-typing span, .spin { animation: none; }
+  .st-copy { transition: none; }
 }
 </style>

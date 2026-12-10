@@ -31,21 +31,16 @@ function newClientId(): string {
   return `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-function sortMessages(list: ChannelMessageDto[]): ChannelMessageDto[] {
-  return [...list].sort((a, b) => {
-    const byTime = String(a.createdAt).localeCompare(String(b.createdAt))
-    return byTime !== 0 ? byTime : String(a.id).localeCompare(String(b.id))
-  })
+function messageTime(row: ChannelMessageDto): number {
+  // SQLite timestamps without an explicit offset are UTC as well.
+  const at = row.createdAt.replace(' ', 'T')
+  const ms = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(at) ? at : `${at}Z`)
+  return Number.isNaN(ms) ? 0 : ms
 }
 
-function mergeMessages(base: ChannelMessageDto[], extra: ChannelMessageDto[]): ChannelMessageDto[] {
-  const byId = new Map<string, ChannelMessageDto>()
-  for (const row of base) byId.set(row.id, row)
-  for (const row of extra) {
-    const existing = byId.get(row.id)
-    byId.set(row.id, existing ? { ...row, ...existing } : row)
-  }
-  return sortMessages([...byId.values()])
+function mergeMessages(earlier: ChannelMessageDto[], later: ChannelMessageDto[]): ChannelMessageDto[] {
+  const laterIds = new Set(later.map(row => row.id))
+  return [...earlier.filter(row => !laterIds.has(row.id)), ...later]
 }
 
 type MessagePayload = {
@@ -66,8 +61,8 @@ function liveMessageRow(payload: MessagePayload, env: AepEnvelope, channelId: st
   return {
     id: payload.messageId,
     channelId: env.channelId ?? channelId,
-    taskId: payload.taskId ?? (typeof meta['x-aw-task-id'] === 'string' ? meta['x-aw-task-id'] as string : null),
-    sessionId: typeof meta['x-aw-session-id'] === 'string' ? meta['x-aw-session-id'] as string : null,
+    taskId: payload.taskId ?? env.taskId ?? (typeof meta['x-aw-task-id'] === 'string' ? meta['x-aw-task-id'] : null),
+    sessionId: env.sessionId ?? (typeof meta['x-aw-session-id'] === 'string' ? meta['x-aw-session-id'] : null),
     fromAgentId,
     toAgentId,
     role: payload.role ?? (fromAgentId ? 'ROLE_AGENT' : 'ROLE_USER'),
@@ -108,10 +103,17 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const busyAgents = ref<Record<string, true>>({})
   const interrupting = ref(false)
 
-  let seenSeq = 0
+  let seenSeq = events.lastSeq(channelId)
+  let seenRing = events.rings[channelId]
+  let restMessages: ChannelMessageDto[] = []
+  const restMessageIds = new Set<string>()
+  const wsMessages = new Map<string, ChannelMessageDto>()
+  let oldestRestPage: Pick<ChannelMessageDto, 'createdAt' | 'id'> | null | undefined
+  let recentRequest = 0
+  let appliedRecentRequest = 0
   let liveEnvelopes: AepEnvelope[] = []
-  /** 任务已终态但 harness 仍可能补发 status 帧的短静默窗（agentId → until ms）。 */
-  const settledAgents = new Map<string, number>()
+  const liveTurns = new Map<string, { taskId: string | null, replyTo?: string }>()
+  const settledAgents = new Map<string, Map<string | null, { until: number, suppressUnscoped: boolean }>>()
   const clusterer = new BlockClusterer()
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let taskTimer: ReturnType<typeof setTimeout> | null = null
@@ -138,10 +140,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
   }
 
   function frameInSession(env: AepEnvelope): boolean {
+    if (env.sessionId) return env.sessionId === sessionId
     if (env.type === 'a2a.message') {
       const payload = env.payload as MessagePayload
       const meta = payload.metadata ?? {}
-      if (meta['x-aw-session-id'] === sessionId) return true
+      if (typeof meta['x-aw-session-id'] === 'string') return meta['x-aw-session-id'] === sessionId
       const ids = cloneIds.value
       return (typeof meta['x-aw-from-agent'] === 'string' && ids.has(meta['x-aw-from-agent']))
         || (typeof meta['x-aw-target-agent'] === 'string' && ids.has(meta['x-aw-target-agent']))
@@ -150,7 +153,9 @@ export function useSessionChat(channelId: string, sessionId: string) {
       return !!env.agentId && cloneIds.value.has(env.agentId)
     }
     if (env.type.startsWith('task.')) {
-      const taskId = (env.payload as { taskId?: string })?.taskId
+      const payload = env.payload as { taskId?: string, sessionId?: string }
+      if (payload?.sessionId) return payload.sessionId === sessionId
+      const taskId = env.taskId ?? payload?.taskId
       return !!taskId && taskIds().has(taskId)
     }
     if (env.type === 'hitl.request' || env.type === 'hitl.resolved') {
@@ -169,10 +174,12 @@ export function useSessionChat(channelId: string, sessionId: string) {
     if (agentId) {
       liveEnvelopes = liveEnvelopes.filter(env => env.agentId !== agentId)
       liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+      liveTurns.delete(agentId)
     }
     else {
       liveEnvelopes = []
       liveAgents.value = []
+      liveTurns.clear()
       settledAgents.clear()
     }
     clusterer.reset()
@@ -180,23 +187,67 @@ export function useSessionChat(channelId: string, sessionId: string) {
     flushLive()
   }
 
-  function markSettled(agentId: string): void {
-    settledAgents.set(agentId, Date.now() + 5_000)
+  function clearBusy(agentId: string): void {
+    if (!busyAgents.value[agentId]) return
+    const { [agentId]: _done, ...rest } = busyAgents.value
+    busyAgents.value = rest
   }
 
-  function isSettled(agentId: string): boolean {
-    const until = settledAgents.get(agentId)
-    if (!until) return false
-    if (until <= Date.now()) {
-      settledAgents.delete(agentId)
-      return false
+  function finishTurn(agentId: string): void {
+    clearLive(agentId)
+    clearBusy(agentId)
+  }
+
+  function markSettled(agentId: string, taskId: string | null, suppressUnscoped: boolean): void {
+    const settled = settledAgents.get(agentId) ?? new Map()
+    const now = Date.now()
+    for (const [id, frame] of settled) {
+      if (frame.until <= now) settled.delete(id)
     }
-    return true
+    settled.set(taskId, { until: now + 5_000, suppressUnscoped })
+    settledAgents.set(agentId, settled)
+  }
+
+  function allowUnscoped(agentId: string): void {
+    for (const frame of settledAgents.get(agentId)?.values() ?? []) frame.suppressUnscoped = false
+  }
+
+  function isSettled(agentId: string, env: AepEnvelope): boolean {
+    const settled = settledAgents.get(agentId)
+    if (!settled) return false
+    const now = Date.now()
+    if (env.taskId) return (settled.get(env.taskId)?.until ?? 0) > now
+    // Synthetic task summaries can arrive without a task id after the terminal frame.
+    for (const [taskId, frame] of settled) {
+      if (frame.until > now && frame.suppressUnscoped
+        && (taskId === null || env.type === 'agent.status.message' || env.type === 'agent.block')) return true
+    }
+    return false
+  }
+
+  function settleTask(agentId: string, taskId: string): void {
+    const turn = liveTurns.get(agentId)
+    const matches = turn?.taskId === taskId
+    if (matches) finishTurn(agentId)
+    markSettled(agentId, taskId, matches || !turn)
+  }
+
+  function relayReplyTo(payload: MessagePayload): string | undefined {
+    const meta = payload.metadata
+    const replyTo = meta?.['x-aw-in-reply-to']
+    if (meta?.['x-aw-relayed'] === 'true' && typeof replyTo === 'string') return replyTo
   }
 
   function pushLive(env: AepEnvelope): void {
-    // 任务终态后引擎常补一条「隐式收口」status：不能在清空实时块后又把它加回来。
-    if (env.agentId && isSettled(env.agentId)) return
+    if (env.agentId) {
+      const agentId = env.agentId
+      if (isSettled(agentId, env)) return
+      const turn = liveTurns.get(agentId)
+      const taskId = env.taskId ?? (env.type === 'agent.delta' ? null : turn?.taskId ?? null)
+      if (env.taskId || env.type === 'agent.delta') allowUnscoped(agentId)
+      const replyTo = env.type === 'agent.message' ? relayReplyTo(env.payload as MessagePayload) : undefined
+      if (!turn || turn.taskId !== taskId || replyTo) liveTurns.set(agentId, { taskId, replyTo })
+    }
     liveEnvelopes.push(env)
     if (liveEnvelopes.length > 600) {
       liveEnvelopes = liveEnvelopes.slice(-400)
@@ -219,22 +270,56 @@ export function useSessionChat(channelId: string, sessionId: string) {
     session.value = res.data ? (res.data as ChannelSessionSummaryDto) : null
   }
 
-  async function loadMessages(): Promise<void> {
-    const res = await api.listSessionMessages(channelId, sessionId, { limit: PAGE })
-    const rows = res.data?.items ?? []
+  function publishMessages(): void {
+    // Stable sort keeps REST insertion order and WebSocket arrival order on timestamp ties.
+    messages.value = [...restMessages, ...wsMessages.values()]
+      .map(row => ({ row, time: messageTime(row) }))
+      .sort((a, b) => a.time - b.time)
+      .map(({ row }) => row)
+  }
+
+  function setOlderCursor(rows: ChannelMessageDto[]): void {
+    const oldest = rows[0]
+    oldestRestPage = oldest ? { createdAt: oldest.createdAt, id: oldest.id } : null
     hasMore.value = rows.length >= PAGE
-    messages.value = mergeMessages(rows, messages.value)
+  }
+
+  function applyRestPage(rows: ChannelMessageDto[], prepend = false): void {
+    restMessages = prepend ? mergeMessages(rows, restMessages) : mergeMessages(restMessages, rows)
+    for (const row of rows) {
+      restMessageIds.add(row.id)
+      wsMessages.delete(row.id)
+    }
+    publishMessages()
+  }
+
+  function applyRecentMessages(rows: ChannelMessageDto[], request: number): void {
+    // Seed pagination once; refreshes only reconcile the recent window.
+    if (oldestRestPage === undefined) setOlderCursor(rows)
+    if (request < appliedRecentRequest) {
+      // An older request can still contain history outside the newer window.
+      applyRestPage(rows, true)
+      return
+    }
+    appliedRecentRequest = request
+    applyRestPage(rows)
+  }
+
+  async function loadMessages(): Promise<void> {
+    const request = ++recentRequest
+    const res = await api.listSessionMessages(channelId, sessionId, { limit: PAGE })
+    applyRecentMessages(res.data?.items ?? [], request)
   }
 
   async function loadOlder(): Promise<void> {
-    const oldest = messages.value[0]
-    if (!oldest || loadingOlder.value) return
+    const oldest = oldestRestPage
+    if (!oldest || !hasMore.value || loadingOlder.value) return
     loadingOlder.value = true
     try {
       const res = await api.listSessionMessages(channelId, sessionId, { limit: PAGE, before: oldest.createdAt, beforeId: oldest.id })
       const rows = res.data?.items ?? []
-      hasMore.value = rows.length >= PAGE
-      messages.value = mergeMessages(messages.value, rows)
+      setOlderCursor(rows)
+      applyRestPage(rows, true)
     }
     finally {
       loadingOlder.value = false
@@ -264,6 +349,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   async function loadAll(): Promise<void> {
     loading.value = true
     error.value = ''
+    const request = ++recentRequest
     try {
       const [sess, mem, msgs, tks, br, blk] = await Promise.all([
         api.getChannelSession(channelId, sessionId),
@@ -275,15 +361,13 @@ export function useSessionChat(channelId: string, sessionId: string) {
       ])
       session.value = sess.data ? (sess.data as ChannelSessionSummaryDto) : null
       members.value = mem.data ?? null
-      messages.value = msgs.data?.items ?? []
-      hasMore.value = messages.value.length >= PAGE
+      applyRecentMessages(msgs.data?.items ?? [], request)
       tasks.value = tks.data ?? []
       brief.value = br.data ?? null
       blockPreview.value = blk.data?.block ?? null
       if (!session.value) throw new Error('会话不可见或已被归档')
       await chat.loadMembers(channelId).catch(() => {})
       if (!hitl.snapshotLoaded) void hitl.loadSnapshot()
-      seenSeq = events.lastSeq(channelId)
       startPoll()
     }
     catch (err) {
@@ -291,6 +375,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
     finally {
       loading.value = false
+      ingest()
     }
   }
 
@@ -312,8 +397,13 @@ export function useSessionChat(channelId: string, sessionId: string) {
 
   function ingest(): void {
     const ring = events.rings[channelId]
-    if (!ring) return
-    if (ring.lastSeq < seenSeq) seenSeq = 0
+    if (ring !== seenRing || (ring && ring.lastSeq < seenSeq)) {
+      seenRing = ring
+      seenSeq = 0
+    }
+    // Clone and task membership may be unknown until the session snapshot arrives.
+    if (!ring || loading.value || !session.value) return
+    let messagesChanged = false
     let hitlChanged = false
     for (const env of ring.items) {
       if ((env.seq ?? 0) <= seenSeq) continue
@@ -322,45 +412,47 @@ export function useSessionChat(channelId: string, sessionId: string) {
         const payload = env.payload as MessagePayload
         const row = liveMessageRow(payload, env, channelId)
         if (row) {
-          messages.value = mergeMessages(messages.value, [row])
-          // 最终回复/任务结果到达：清掉该 agent 的实时过程，让位给落定消息
-          if (row.fromAgentId) {
-            clearLive(row.fromAgentId)
-            if (busyAgents.value[row.fromAgentId]) {
-              const { [row.fromAgentId]: _done, ...rest } = busyAgents.value
-              busyAgents.value = rest
-            }
+          if (!wsMessages.has(row.id) && !restMessageIds.has(row.id)) {
+            wsMessages.set(row.id, row)
+            messagesChanged = true
           }
-          if (row.metadata?.['x-aw-system'] === 'session') scheduleMembersReload()
+          const agentId = row.fromAgentId
+          if (agentId && !row.toAgentId) {
+            const replyTo = relayReplyTo(payload)
+            if (row.metadata['x-aw-task-result'] === 'true' && row.taskId) settleTask(agentId, row.taskId)
+            // The runtime emits a matching agent.message just before persisting the relay.
+            else if (replyTo && liveTurns.get(agentId)?.replyTo === replyTo) finishTurn(agentId)
+          }
+          if (row.metadata['x-aw-system'] === 'session') scheduleMembersReload()
         }
       }
       else if (env.type === 'agent.status') {
         // busy/idle 必须进入本会话状态：静默回合（无 delta/工具帧）也要有「停止」入口。
-        const payload = env.payload as { state?: string }
-        if (env.agentId && cloneIds.value.has(env.agentId)) {
-          if (payload.state === 'busy') busyAgents.value = { ...busyAgents.value, [env.agentId]: true }
-          else if (payload.state) {
-            const { [env.agentId]: _done, ...rest } = busyAgents.value
-            busyAgents.value = rest
+        const { state } = env.payload as { state?: string }
+        const agentId = env.agentId
+        if (agentId && state === 'busy') {
+          if (!busyAgents.value[agentId] || !liveTurns.has(agentId)) {
+            // The status payload's currentTaskId can name a queued task.
+            liveTurns.set(agentId, { taskId: env.taskId ?? null })
+            allowUnscoped(agentId)
           }
+          busyAgents.value = { ...busyAgents.value, [agentId]: true }
+        }
+        else if (agentId && state) {
+          clearBusy(agentId)
         }
       }
       else if (env.type === 'agent.delta' || env.type === 'agent.status.message' || env.type === 'agent.block' || env.type === 'agent.message' || env.type === 'error') {
         pushLive(env)
       }
       else if (env.type === 'task.status') {
-        // 任务终态 = 该 assignee 的本回合结束：即使引擎没有补发最终 a2a.message
-        // （codex 隐式收口即常见），也不能把「正在执行」的实时块永久留在时间线上。
-        const payload = env.payload as { state?: string, assigneeId?: string }
+        const payload = env.payload as { state?: string, assigneeId?: string, taskId?: string }
         const terminal = payload.state === 'COMPLETED' || payload.state === 'FAILED' || payload.state === 'CANCELED' || payload.state === 'BLOCKED'
-        const agentId = env.agentId ?? payload.assigneeId
-        if (agentId && terminal) {
-          clearLive(agentId)
-          markSettled(agentId)
-        }
-        else if (agentId) {
-          // 新任务已分配/开始 → 解除终态静默，允许实时块继续显示。
-          settledAgents.delete(agentId)
+        const agentId = payload.assigneeId ?? env.agentId
+        const taskId = env.taskId ?? payload.taskId
+        if (agentId && taskId && terminal) settleTask(agentId, taskId)
+        else if (agentId && taskId && (payload.state === 'WORKING' || payload.state === 'ASSIGNED')) {
+          settledAgents.get(agentId)?.delete(taskId)
         }
         scheduleTaskReload()
       }
@@ -368,11 +460,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
         const payload = env.payload as { agentId?: string, messageId?: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null }
         const agentId = payload.agentId ?? env.agentId
         if (agentId) {
-          clearLive(agentId)
-          markSettled(agentId)
-          if (busyAgents.value[agentId]) {
-            const { [agentId]: _done, ...rest } = busyAgents.value
-            busyAgents.value = rest
+          const taskId = env.taskId ?? payload.taskId ?? null
+          const turn = liveTurns.get(agentId)
+          if (!turn || turn.taskId === taskId) {
+            finishTurn(agentId)
+            markSettled(agentId, taskId, true)
           }
           interruptedTurns.value = {
             ...interruptedTurns.value,
@@ -388,6 +480,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
         scheduleTaskReload()
       }
       else if (env.type === 'task.progress' || env.type === 'task.paused' || env.type === 'task.resumed') {
+        if (env.type === 'task.resumed') {
+          const payload = env.payload as { taskId?: string, agentId?: string }
+          const agentId = env.agentId ?? payload.agentId
+          if (agentId) settledAgents.get(agentId)?.delete(env.taskId ?? payload.taskId ?? null)
+        }
         scheduleTaskReload()
       }
       else if (env.type === 'hitl.request' || env.type === 'hitl.resolved') {
@@ -395,10 +492,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
       }
     }
     seenSeq = Math.max(seenSeq, ring.lastSeq)
+    if (messagesChanged) publishMessages()
     if (hitlChanged && !hitl.snapshotLoaded) void hitl.loadSnapshot()
   }
 
-  watch(() => events.lastSeq(channelId), () => ingest())
+  watch([() => events.rings[channelId], () => events.lastSeq(channelId)], ingest)
 
   function startPoll(): void {
     stopPoll()
@@ -431,7 +529,6 @@ export function useSessionChat(channelId: string, sessionId: string) {
         ...(resumeOf ? { resumeOf } : {}),
       })
       pendingSend = null
-      clearLive()
       await Promise.all([loadMessages(), loadTasks()])
       return { human: !res.data?.toAgentId }
     }
@@ -451,7 +548,6 @@ export function useSessionChat(channelId: string, sessionId: string) {
         mode: 'goal',
         ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
       })
-      clearLive()
       await Promise.all([loadMessages(), loadTasks()])
     }
     finally {
@@ -463,20 +559,24 @@ export function useSessionChat(channelId: string, sessionId: string) {
   async function interruptTurn(agentId?: string): Promise<boolean> {
     if (interrupting.value) return false
     interrupting.value = true
+    const turnsAtRequest = new Map(liveTurns)
     try {
       const res = await api.interruptSessionTurn(channelId, sessionId, agentId ? { agentId } : {})
       const ok = res.data?.interrupted === true
       if (ok) {
+        ingest()
         const target = res.data?.agentId ?? agentId
         if (target) {
-          clearLive(target)
-          markSettled(target)
-          interruptedTurns.value = {
-            ...interruptedTurns.value,
-            [target]: {
-              messageId: res.data?.messageId ?? '',
-              resumeOf: res.data?.messageId ?? null,
-            },
+          if (liveTurns.get(target) === turnsAtRequest.get(target)) {
+            finishTurn(target)
+            markSettled(target, res.data?.taskId ?? null, true)
+          }
+          const messageId = res.data?.messageId ?? ''
+          if (interruptedTurns.value[target]?.messageId !== messageId) {
+            interruptedTurns.value = {
+              ...interruptedTurns.value,
+              [target]: { messageId, resumeOf: messageId || null },
+            }
           }
         }
         await Promise.all([loadMessages().catch(() => {}), loadTasks().catch(() => {})])

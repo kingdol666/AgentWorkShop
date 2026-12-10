@@ -179,9 +179,9 @@ defineExpose({ focusDrawer, onDrawerKey })
 }
 .left-scroll :deep(.side-section) { margin-top: 16px; }
 .left-scroll :deep(.side-label) {
-  font: 600 11px/1.4 var(--font-mono);
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
+  font: 600 12px/1.4 var(--font-body);
+  letter-spacing: normal;
+  text-transform: none;
 }
 .left-scroll :deep(.mini-row),
 .left-scroll :deep(.channel-item) {
@@ -191,8 +191,9 @@ defineExpose({ focusDrawer, onDrawerKey })
 .left-scroll :deep(.mini-row) { min-height: 34px; }
 .left-scroll :deep(.mini-row.active),
 .left-scroll :deep(.channel-item.active) {
+  color: var(--ws-accent);
   background: var(--ws-selected);
-  box-shadow: inset 2px 0 var(--ws-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-accent) 18%, transparent);
 }
 .left-scroll :deep(.channel-item:focus-within:not(.active)) { background: var(--ws-hover); }
 .left-pane :deep(:is(.ws-link, .head-op, .new-channel, .search-btn, .mini-row, .op, .row2.ws, .live-main, .live-more):focus-visible) {
@@ -219,8 +220,12 @@ defineExpose({ focusDrawer, onDrawerKey })
     width: min(86%, 340px);
     min-width: 0;
     padding-block-end: env(safe-area-inset-bottom);
+    background: var(--chat-material);
     border-inline-end: 1px solid var(--ws-line);
-    box-shadow: 12px 0 36px rgb(0 0 0 / 24%);
+    border-start-end-radius: var(--radius-shell);
+    border-end-end-radius: var(--radius-shell);
+    box-shadow: var(--chat-shadow);
+    backdrop-filter: var(--ui-material-filter);
   }
 
   @media (prefers-reduced-motion: no-preference) {

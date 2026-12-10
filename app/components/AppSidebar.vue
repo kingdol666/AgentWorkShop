@@ -331,10 +331,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  /* 壳层 chrome:高不透明 surface,保证导航文字对比 */
-  background: var(--mat-chrome-bg);
-  backdrop-filter: var(--vibrancy-chrome);
-  border-right: 1px solid var(--line);
+  background: var(--ui-chrome);
+  border-inline-end: 1px solid var(--chat-line);
   z-index: 20;
 }
 
@@ -422,7 +420,7 @@ onBeforeUnmount(() => {
   gap: 1px;
 }
 
-/* 分组标:11px 微字 + 右侧收尾刻度线;缩进与条目文字对齐 */
+/* 分组标题与导航条目对齐。 */
 .menu-group-label {
   display: flex;
   gap: 8px;
@@ -434,12 +432,10 @@ onBeforeUnmount(() => {
 
 .menu-group-text {
   flex: none;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--sider-ink-faint);
+  color: var(--chat-ink-faint);
 }
 
 .menu-group-rule {
@@ -461,16 +457,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 10px;
   font-family: var(--font-body);
   font-size: 13px;
   font-weight: 500;
-  color: var(--sider-ink);
+  color: var(--chat-ink-soft);
   text-align: left;
   cursor: pointer;
   background: transparent;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   transition:
     background-color var(--transition-fast),
@@ -489,16 +485,15 @@ onBeforeUnmount(() => {
   transform: scale(0.985);
 }
 
-/* 当前页:信号绿洗 + 3px 左缘导轨(导航定位态) */
 .menu-item.active {
   font-weight: 600;
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--chat-accent);
+  background: var(--chat-accent-soft);
+  border-color: color-mix(in srgb, var(--chat-accent) 18%, transparent);
 }
 
 .menu-item.active:hover {
-  background: var(--accent-soft);
+  background: var(--chat-accent-soft);
 }
 
 .menu-icon {
@@ -515,9 +510,8 @@ onBeforeUnmount(() => {
   color: var(--ink);
 }
 
-/* 当前页图标:品牌绿 */
 .menu-item.active .menu-icon {
-  color: var(--accent-strong);
+  color: currentColor;
 }
 
 .menu-label {
@@ -591,40 +585,6 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .nav-scrim { animation: none; }
-}
-
-/* v6 navigation polish: a quiet rail with a clearly readable current route. */
-.app-sider {
-  box-shadow: 1px 0 0 color-mix(in srgb, var(--ink) 3%, transparent), 8px 0 28px color-mix(in srgb, var(--ink) 4%, transparent);
-}
-
-.logo {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--paper-raised) 72%, transparent), transparent);
-}
-
-.menu-group {
-  position: relative;
-}
-
-.menu-item {
-  min-height: 38px;
-  border: 1px solid transparent;
-}
-
-.menu-item.active {
-  border-color: color-mix(in srgb, var(--accent) 12%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent), 0 4px 14px color-mix(in srgb, var(--accent) 5%, transparent);
-}
-
-.menu-item.active::after {
-  position: absolute;
-  right: 9px;
-  width: 4px;
-  height: 4px;
-  content: '';
-  background: currentColor;
-  border-radius: 50%;
-  opacity: 0.7;
 }
 
 @media (max-width: 899px) {

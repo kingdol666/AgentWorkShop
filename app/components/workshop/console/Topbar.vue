@@ -55,7 +55,7 @@ defineExpose({ focusDrawerTrigger })
 </script>
 
 <template>
-  <div class="topbar">
+  <header class="topbar">
     <div
       class="left"
       tabindex="-1"
@@ -95,15 +95,19 @@ defineExpose({ focusDrawerTrigger })
         <span class="i-tabler-list-details im-pop" />
       </button>
       <span
-        class="dot"
-        :style="{ background: stateColor }"
-      />
-      <span
+        v-if="channelId"
         class="ws-state"
-        :data-state="connState"
-      >{{ connState }}</span>
-      <span class="seq">seq {{ lastSeq }}</span>
-      <span class="right-rule" />
+        :class="{ 'is-live': connState === 'open' }"
+        :title="$t('wsView.eventSequence', { seq: lastSeq })"
+        role="status"
+      >
+        <span
+          class="dot"
+          :style="{ background: stateColor }"
+          aria-hidden="true"
+        />
+        <span class="state-label">{{ $t(`wsView.connection.${connState}`) }}</span>
+      </span>
       <button
         class="pane-toggle im toggle-right-desk"
         :class="{ off: !rightOpen }"
@@ -143,7 +147,7 @@ defineExpose({ focusDrawerTrigger })
       :title="$t('wsView.kqwckjr001')"
       @keydown="emit('viewKey', $event)"
     />
-  </div>
+  </header>
 </template>
 
 <style scoped>
@@ -156,7 +160,7 @@ defineExpose({ focusDrawerTrigger })
   justify-content: space-between;
   min-height: 58px;
   padding: 8px var(--ws-gutter);
-  background: var(--chat-surface);
+  background: var(--ui-chrome);
   border-bottom: 1px solid var(--chat-line);
 }
 .left,
@@ -195,43 +199,21 @@ defineExpose({ focusDrawerTrigger })
   border-radius: 6px;
 }
 
-/* Status stays textual; the dot and tint are redundant cues. */
 .dot {
-  position: relative;
-  z-index: 1;
   flex: none;
   width: 6px;
   height: 6px;
-  margin-inline: 8px -20px;
   border-radius: 50%;
-  pointer-events: none;
 }
 .ws-state {
-  --state-ink: var(--chat-ink-soft);
-  padding: 4px 8px 4px 20px;
-  font: 600 10px/1.25 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--state-ink);
-  background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-radius: var(--radius-pill);
-}
-.ws-state[data-state='open'] { --state-ink: var(--tone-success-dot); }
-.ws-state[data-state='connecting'] { --state-ink: var(--tone-warning-dot); }
-.ws-state[data-state='closed'] { --state-ink: var(--tone-danger-dot); }
-.seq {
-  font: 11px/1.25 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--chat-ink-faint);
-  opacity: 0.75;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 30px;
+  padding-inline: 8px;
+  font-size: 12px;
+  color: var(--chat-ink-soft);
   white-space: nowrap;
-}
-.right-rule {
-  width: 1px;
-  height: 18px;
-  margin: 0 2px;
-  background: var(--ws-line);
 }
 .pane-toggle {
   display: inline-grid;
@@ -321,9 +303,15 @@ defineExpose({ focusDrawerTrigger })
   .toggle-left-narrow { display: inline-grid; }
 }
 @media (max-width: 640px) {
-  .seq,
-  .right-rule { display: none; }
-  .chan-hash { margin-inline-end: 4px; }
+  .ws-state { padding-inline: 4px; }
+  .ws-state.is-live .state-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .chan-hash { display: none; }
 }
 @media (pointer: coarse) {
   .pane-toggle,

@@ -313,8 +313,9 @@ test('chat view is session-driven: welcome or SessionChatView, no group-chat tim
   assert.match(host, /chatSessions\.newChat/)
 
   const welcome = read('app/components/workshop/session-chat/SessionWelcome.vue')
-  assert.match(welcome, /发送第一条消息/)
+  assert.match(welcome, /t\('sessionWelcome\.description'\)/)
   assert.match(welcome, /useComposerBus/)
+  assert.match(read('i18n/locales/zh-CN.ts'), /sessionWelcome: \{[^}]*发送第一条消息/)
 
   const center = read('app/components/workshop/console/CenterPane.vue')
   assert.match(center, /workshop-chat-session-host/)
