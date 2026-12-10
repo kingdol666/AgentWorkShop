@@ -223,7 +223,7 @@ const send = async (): Promise<void> => {
   try {
     if (mode.value === 'chat') {
       // 会话驱动（2026-12-02）：无选中会话时，任何发给 Agent 的消息都会建会话并选中；
-      // 没有 @Agent 时是人类闲聊（落会话、不触发回合），有 @Agent 才执行。
+      // 无 @Agent 时默认投给 Leader clone 并触发回合（requireReply），@ 可指定执行者。
       const agentMentions = draftAgentMentions.value
       const mentions = parseMentions(text)
       const fp = fingerprintOf(text, null, mentions)
@@ -509,8 +509,14 @@ const placeholder = computed(() => {
       />
     </div>
     <div class="composer-hint">
-      <span><kbd>Enter</kbd> {{ $t('chat.enterHint') }}</span>
-      <span><kbd>Shift</kbd><span class="hint-plus">+</span><kbd>Enter</kbd> {{ $t('chat.shiftEnterHint') }}</span>
+      <template v-if="mode === 'task'">
+        <span><kbd>Ctrl</kbd><span class="hint-plus">+</span><kbd>Enter</kbd> {{ $t('composer.submitHint') }}</span>
+        <span><kbd>Enter</kbd> {{ $t('composer.newlineHint') }}</span>
+      </template>
+      <template v-else>
+        <span><kbd>Enter</kbd> {{ $t('chat.enterHint') }}</span>
+        <span><kbd>Shift</kbd><span class="hint-plus">+</span><kbd>Enter</kbd> {{ $t('chat.shiftEnterHint') }}</span>
+      </template>
       <span class="composer-hint-spacer" />
       <span class="composer-disclaimer">{{ $t('chat.disclaimer') }}</span>
     </div>
@@ -522,29 +528,29 @@ const placeholder = computed(() => {
  * 画布来自 chat 视图;本组件只在 workspace dock 内使用,不改全局表单。 */
 .composer {
   position: relative;
-  padding: 8px 24px 12px;
+  padding: 6px 24px 14px;
   background: var(--chat-canvas);
 }
 
 .composer-box {
   position: relative;
   z-index: 1;
-  max-width: 820px;
-  padding: 12px 14px 8px 16px;
+  max-width: 784px;
+  padding: 10px 12px 8px;
   margin: 0 auto;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
   border-radius: 16px;
   box-shadow:
     0 1px 0 rgb(23 22 20 / 3%),
-    0 8px 24px rgb(23 22 20 / 5%);
+    0 2px 10px rgb(23 22 20 / 5%);
   transition: border-color var(--transition-slow), box-shadow var(--transition-slow);
 }
 .composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--chat-ink) 30%, var(--chat-line));
+  border-color: color-mix(in srgb, var(--chat-ink) 26%, var(--chat-line));
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--chat-ink) 7%, transparent),
-    0 10px 28px rgb(23 22 20 / 7%);
+    0 0 0 3px color-mix(in srgb, var(--chat-ink) 5%, transparent),
+    0 2px 10px rgb(23 22 20 / 6%);
 }
 
 /* 群聊不可发言时的诚实提示(不渲染必然失败的发送) */
@@ -561,12 +567,12 @@ const placeholder = computed(() => {
   display: block;
   width: 100%;
   max-height: 200px;
-  min-height: 40px;
-  padding: 3px 2px 5px;
+  min-height: 48px;
+  padding: 4px 4px 2px;
   overflow-y: auto;
   font-family: var(--font-body);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 14.5px;
+  line-height: 1.7;
   color: var(--chat-ink);
   resize: none;
   background: transparent;
@@ -585,7 +591,7 @@ const placeholder = computed(() => {
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
-  max-width: 800px;
+  max-width: 784px;
   padding: 0 10px;
   margin: 7px auto 0;
   font-size: 11px;

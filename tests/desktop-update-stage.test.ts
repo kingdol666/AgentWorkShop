@@ -6,15 +6,18 @@ import { test } from 'node:test'
 import {
   clearStageMarkers,
   INSTALL_REGISTRY_KEY,
+  normalizeStageState,
   PREV_DIR_NAME,
   readStageExitCode,
   readStageState,
   removeStageState,
+  resolveStageRecovery,
   STAGE_EXIT_FILE,
   STAGE_HELPER_PREFIX,
   STAGE_RESULT_FILE,
   STAGED_DIR_NAME,
   stageFilePath,
+  stageIsStale,
   verifyStagedInstall,
   writeStageState,
 } from '../desktop/update-stage.mjs'
@@ -164,4 +167,74 @@ test('clearStageMarkers removes previous exits, results and helper scripts', () 
 test('registry keys match the installed electron-builder identity', () => {
   assert.equal(INSTALL_REGISTRY_KEY, 'HKCU\\Software\\c9d2fe11-1b52-53cd-8d15-620195fcecd9')
   assert.match(verifyStagedInstall('D:/nonexistent-stage', '0.0.0').reason, /缺少 AgentWorkShop\.exe/)
+})
+
+test('stage state preserves recovery fields across the normalize round-trip', () => {
+  const profile = tmpProfile()
+  try {
+    writeStageState(profile, {
+      stage: 'apply-requested',
+      version: '0.27.0',
+      stagingDir: 'D:/x/agentworkshop-staged',
+      requestedAt: '2026-12-10T08:00:00.000Z',
+      checkedAt: '2026-12-10T08:01:00.000Z',
+      respawnCount: 2,
+    })
+    const stage = readStageState(profile)
+    assert.equal(stage?.requestedAt, '2026-12-10T08:00:00.000Z', 'requestedAt survives read-back (apply recovery needs it)')
+    assert.equal(stage?.checkedAt, '2026-12-10T08:01:00.000Z', 'checkedAt survives read-back (heartbeat throttle needs it)')
+    assert.equal(stage?.respawnCount, 2, 'respawnCount survives read-back (bounded respawn needs it)')
+    assert.equal(normalizeStageState({ stage: 'staged', version: '1.0.0', stagingDir: 'x' })?.respawnCount, null)
+  }
+  finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
+})
+
+test('stageIsStale rejects staged trees at or below the running version (fail-closed on unparsable)', () => {
+  const stage = (version: string) => ({ stage: 'staged', version, stagingDir: 'D:/x/agentworkshop-staged' })
+  assert.equal(stageIsStale(stage('0.26.17'), '0.26.18'), true, 'older staged tree is stale')
+  assert.equal(stageIsStale(stage('0.26.18'), '0.26.18'), true, 'same-version reapply is stale')
+  assert.equal(stageIsStale(stage('0.26.19'), '0.26.18'), false, 'newer staged tree is applicable')
+  assert.equal(stageIsStale(stage('v0.26.17'), '0.26.18'), true, 'v-prefix is normalized')
+  assert.equal(stageIsStale(stage('garbage'), '0.26.18'), false, 'unparsable version is left to the verify chain')
+  assert.equal(stageIsStale(null, '0.26.18'), false)
+})
+
+test('resolveStageRecovery never auto-applies: interrupted switches return to a user-clickable state', () => {
+  const verifyOk = () => ({ ok: true as const })
+  const verifyBad = () => ({ ok: false as const, reason: '缺少 AgentWorkShop.exe' })
+  const stage = (patch: Record<string, unknown>) => ({
+    stage: 'staged', version: '0.27.0', stagingDir: 'D:/x/agentworkshop-staged', ...patch,
+  })
+  // staging 在飞：不判陈旧、不打断（调用方续跑逻辑负责）
+  assert.equal(resolveStageRecovery({ stage: stage({ stage: 'staging' }), currentVersion: '9.9.9', verifyStaged: verifyOk }), null)
+  // 陈旧暂存优先于一切（除 staging）
+  assert.equal(resolveStageRecovery({ stage: stage({ version: '0.26.17' }), currentVersion: '0.26.18', verifyStaged: verifyOk })?.action, 'discard-stale')
+  assert.equal(resolveStageRecovery({ stage: stage({ stage: 'apply-requested', requestedAt: '' }), currentVersion: '0.27.0', verifyStaged: verifyOk })?.action, 'discard-stale')
+  // staged：树完整保持可点击，树残缺转失败
+  assert.equal(resolveStageRecovery({ stage: stage({}), currentVersion: '0.26.18', verifyStaged: verifyOk })?.action, 'keep-staged')
+  assert.equal(resolveStageRecovery({ stage: stage({}), currentVersion: '0.26.18', verifyStaged: verifyBad })?.action, 'mark-failed')
+  // apply-requested 中断：完整 → 回到 staged（用户再点一次），绝不自动应用
+  const interrupted = resolveStageRecovery({ stage: stage({ stage: 'apply-requested', requestedAt: '' }), currentVersion: '0.26.18', verifyStaged: verifyOk })
+  assert.equal(interrupted?.action, 'restore-staged')
+  assert.equal(interrupted && 'autoApply' in interrupted, false)
+  const broken = resolveStageRecovery({ stage: stage({ stage: 'apply-requested', requestedAt: '' }), currentVersion: '0.26.18', verifyStaged: verifyBad })
+  assert.equal(broken?.action, 'mark-failed')
+  assert.match(broken?.reason ?? '', /缺少 AgentWorkShop\.exe/)
+})
+
+test('resolveStageRecovery trusts the real staged tree produced by verifyStagedInstall', () => {
+  const staged = mkdtempSync(join(tmpdir(), 'aw-staged-recovery-'))
+  try {
+    mkdirSync(join(staged, 'resources', 'backend'), { recursive: true })
+    writeFileSync(join(staged, 'AgentWorkShop.exe'), Buffer.alloc(33 * 1024 * 1024))
+    writeFileSync(join(staged, 'resources', 'backend', 'package.json'), JSON.stringify({ name: 'agentworkshop', version: '0.27.0' }))
+    const stage = { stage: 'apply-requested', version: '0.27.0', stagingDir: staged, requestedAt: null }
+    assert.equal(resolveStageRecovery({ stage, currentVersion: '0.26.18', verifyStaged: verifyStagedInstall })?.action, 'restore-staged')
+    assert.equal(resolveStageRecovery({ stage, currentVersion: '0.27.0', verifyStaged: verifyStagedInstall })?.action, 'discard-stale')
+  }
+  finally {
+    rmSync(staged, { recursive: true, force: true })
+  }
 })

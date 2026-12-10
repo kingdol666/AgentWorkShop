@@ -61,6 +61,8 @@ export interface AgentInfo {
   sessionId?: string | null
   /** clone 对应的基础成员 id（base 成员为空） */
   cloneOfAgentId?: string | null
+  /** 会话内身份（session clone；base 成员为空）。lead clone 用它在会话内获得 lead 工具/提示，频道角色仍为 worker。 */
+  sessionRole?: 'lead' | 'worker' | null
 }
 
 /** 运行请求:平台向 Agent 投递的一次消息输入 */

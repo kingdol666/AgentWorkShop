@@ -34,9 +34,11 @@ async function mountConsole(t: TestContext, query: Record<string, string> = {}) 
   const older = { ...b, id: 'older-session', title: 'Older session' }
   const detailRequests: string[] = []
   const renderedThreads: string[] = []
+  const externalSessions: typeof b[] = []
+  const document = Object.assign(new EventTarget(), { hidden: false })
   const api = {
     async listChannelSessionsPaged(channel: string) {
-      const items = channel === 'ordinary' ? [b] : []
+      const items = [...externalSessions.filter(session => session.channelId === channel), ...(channel === 'ordinary' ? [b] : [])]
       return { data: { items, total: items.length, active: items.length } }
     },
     async getChannelSessionStats(channel: string) {
@@ -58,6 +60,7 @@ async function mountConsole(t: TestContext, query: Record<string, string> = {}) 
     watch: Vue.watch,
     onMounted: Vue.onMounted,
     onBeforeUnmount: Vue.onBeforeUnmount,
+    document,
     definePageMeta: () => {},
     useRoute,
     useRouter: () => router,
@@ -96,6 +99,14 @@ async function mountConsole(t: TestContext, query: Record<string, string> = {}) 
     const imports: Record<string, unknown> = {
       '@/app/composables/useResponsive': { useResponsive: () => ({ isDesktop: Vue.computed(() => true) }) },
       '@/app/composables/workshop/useWorkshopApi': { useWorkshopApi: () => api },
+      // 与真实 useVisiblePolling 同语义（仅可见性触发；不打真实定时器）：
+      '@/app/composables/workshop/useVisiblePolling': {
+        useVisiblePolling: (refresh: () => void) => {
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) refresh()
+          })
+        },
+      },
       '@/app/composables/workshop/useWorkshopWs': { useWorkshopWs: () => ({ subscribe: empty, unsubscribe: empty, conn: { cursors: {} } }) },
       '@/app/stores/workshop/workspaces': { useWorkspacesStore: () => ({ get workspaces() { return workspaces.value } }) },
       '../composables/useWorkspaceAuth': { useWorkspaceAuth: empty },
@@ -174,8 +185,18 @@ async function mountConsole(t: TestContext, query: Record<string, string> = {}) 
       if (match) return match
     }
   }
-  return { find, router, workspace, workspaces, detailRequests, renderedThreads, settle, path }
+  return { find, router, workspace, workspaces, detailRequests, renderedThreads, settle, path, externalSessions, document }
 }
+
+test('an externally created session appears when the open console becomes visible with no selection', async (t) => {
+  const { find, router, externalSessions, document, settle } = await mountConsole(t, { view: 'chat', channel: 'empty' })
+  assert.ok(!find('a-select')?.props.options?.some(option => option.value === 'script-session'))
+  externalSessions.push({ id: 'script-session', channelId: 'empty', title: 'Created by script', status: 'active', visibility: 'private' })
+  document.dispatchEvent(new Event('visibilitychange'))
+  await settle()
+  assert.ok(find('a-select')?.props.options?.some(option => option.value === 'script-session'))
+  assert.equal(router.currentRoute.value.query.session, undefined)
+})
 
 test('switching to an empty channel while the old session query is still present restores New Chat', async (t) => {
   const { find, router, workspace, detailRequests, renderedThreads, settle } = await mountConsole(t, { view: 'chat' })

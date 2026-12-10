@@ -36,7 +36,7 @@
        "low"
       ]
      },
-     "token": "f66f0232-8e8c-445e-adc2-40df35d2cd47",
+     "token": "<redacted>",
      "enabled": 1,
      "templateId": "3ed7f06b-88a3-4344-a706-509135b29ed2"
     },
@@ -54,7 +54,7 @@
        "low"
       ]
      },
-     "token": "3a93074e-bfc7-452e-bd39-cbdd43b1e71a",
+     "token": "<redacted>",
      "enabled": 1,
      "templateId": "61c30cf7-4d9b-47f4-b654-8343cfe37084"
     },
@@ -72,7 +72,7 @@
        "low"
       ]
      },
-     "token": "f38b0619-f963-49cb-b47d-9337349701b3",
+     "token": "<redacted>",
      "enabled": 1,
      "templateId": "d10a2a75-499e-40c1-987e-3230ad6aca6f"
     },
@@ -90,7 +90,7 @@
        "low"
       ]
      },
-     "token": "528dd721-8dca-4747-9057-d1d5d31e289f",
+     "token": "<redacted>",
      "enabled": 1,
      "templateId": "201c4f62-a146-476d-ad4a-1be5f1a0ecfa"
     }
@@ -116,7 +116,7 @@
       "low"
      ]
     },
-    "token": "f66f0232-8e8c-445e-adc2-40df35d2cd47",
+    "token": "<redacted>",
     "enabled": 1,
     "templateId": "3ed7f06b-88a3-4344-a706-509135b29ed2"
    },
@@ -134,7 +134,7 @@
       "low"
      ]
     },
-    "token": "3a93074e-bfc7-452e-bd39-cbdd43b1e71a",
+    "token": "<redacted>",
     "enabled": 1,
     "templateId": "61c30cf7-4d9b-47f4-b654-8343cfe37084"
    },
@@ -152,7 +152,7 @@
       "low"
      ]
     },
-    "token": "f38b0619-f963-49cb-b47d-9337349701b3",
+    "token": "<redacted>",
     "enabled": 1,
     "templateId": "d10a2a75-499e-40c1-987e-3230ad6aca6f"
    },
@@ -170,7 +170,7 @@
       "low"
      ]
     },
-    "token": "528dd721-8dca-4747-9057-d1d5d31e289f",
+    "token": "<redacted>",
     "enabled": 1,
     "templateId": "201c4f62-a146-476d-ad4a-1be5f1a0ecfa"
    }

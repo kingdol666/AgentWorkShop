@@ -1,13 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { TestContext } from 'node:test'
+import { createApp, createRouter, toWebHandler } from 'h3'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
 process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-approval-optimization-test-'))
 delete process.env.AW_BENCH_MODE
+
+// Nitro normally provides #imports; load the actual grant guard and REST handlers offline.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '#imports') {
+      return { url: 'data:text/javascript,export const useRuntimeConfig = () => ({ public: {} })', shortCircuit: true }
+    }
+    return nextResolve(specifier, context)
+  },
+})
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
@@ -16,6 +29,8 @@ const { getAgentNodeBindingRepo } = await import('../server/services/workshop/ag
 const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
 const { requestManualApproval } = await import('../server/services/workshop/agents/industrial/manual-approval')
 const { toolOptimizationExplore } = await import('../server/services/workshop/agents/industrial/optimization-tools')
+const { dcwControlGovernedInternal } = await import('../server/services/workshop/agents/industrial/dcw-tools')
+const { userRepository } = await import('../server/repositories/user.repository')
 const { DcwNode } = await import('../server/services/workshop/dcw/dcw-node')
 const { getDcwController } = await import('../server/services/workshop/dcw/dcw-controller')
 const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
@@ -193,5 +208,214 @@ for (const failure of ['cancelled', 'driver-failure', 'post-dispatch-exception']
     assert.equal(write.mock.callCount(), 1)
     assert.equal(samples.mock.callCount(), 1)
     assert.equal(row.target_after, null)
+  })
+}
+
+function episodeCFixture(t: TestContext, { armed = true, withPath = true, latchChannel } = {}) {
+  const id = `e17-${t.name.replace(/[^a-z]+/gi, '-').toLowerCase()}`
+  const channelId = `ch-${id}`
+  const lineId = `line-${id}`
+  const owner = userRepository.create({ name: id, email: `${id}@example.invalid`, role: 'user', status: 'active', password: 'local-test-only' })
+  userRepository.setGrant(owner.id, lineId, 'operate', null)
+  const globals = globalThis as { __workshopManager?: unknown }
+  const oldManager = globals.__workshopManager
+  const channels = { findById: (id: string) => id === channelId ? { id, ownerUserId: owner.id, lineId } : undefined }
+  const recheck = t.mock.method(channels, 'findById')
+  globals.__workshopManager = { deps: { repos: { channels } }, listChannelsForUser: () => [] }
+  db.prepare('INSERT INTO channels (id, name, description, enabled, created_at, updated_at) VALUES (?, ?, \'\', 1, ?, ?)').run(channelId, channelId, now, now)
+
+  const dir = realpathSync(mkdtempSync(join(process.env.AW_HOME!, 'episode-c-')))
+  chmodSync(dir, 0o700)
+  const path = join(dir, 'latch.json')
+  const flag = process.env.AW_E17_EPISODE_C_LATCH
+  const file = process.env.AW_E17_EPISODE_C_LATCH_FILE
+  const channelEnv = process.env.AW_E17_EPISODE_C_LATCH_CHANNEL
+  if (armed) process.env.AW_E17_EPISODE_C_LATCH = '1'
+  else delete process.env.AW_E17_EPISODE_C_LATCH
+  if (withPath) process.env.AW_E17_EPISODE_C_LATCH_FILE = path
+  else delete process.env.AW_E17_EPISODE_C_LATCH_FILE
+  // Channel-scoped latch arming (§15.2a): a value here restricts the barrier to that
+  // channelId; undefined restores the any-channel default exercised by other tests.
+  if (latchChannel !== undefined) process.env.AW_E17_EPISODE_C_LATCH_CHANNEL = latchChannel
+  else delete process.env.AW_E17_EPISODE_C_LATCH_CHANNEL
+  t.after(() => {
+    if (flag === undefined) delete process.env.AW_E17_EPISODE_C_LATCH
+    else process.env.AW_E17_EPISODE_C_LATCH = flag
+    if (file === undefined) delete process.env.AW_E17_EPISODE_C_LATCH_FILE
+    else process.env.AW_E17_EPISODE_C_LATCH_FILE = file
+    if (channelEnv === undefined) delete process.env.AW_E17_EPISODE_C_LATCH_CHANNEL
+    else process.env.AW_E17_EPISODE_C_LATCH_CHANNEL = channelEnv
+    globals.__workshopManager = oldManager
+    getToolApprovals().cancelAllForAgent(id, 'Local test completed')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const node = new DcwNode({ id: `node-${id}`, templateRef: 'dcw-temp-sp', driver: 'mock', min: 0, max: 100, unit: 'C', decimals: 1, lineId })
+  node.value = 50
+  getAgentNodeBindingRepo().bind(id, node.id, 'dcw', 'manual')
+  const controller = getDcwController()
+  t.mock.method(controller, 'byId', nodeId => nodeId === node.id ? node : undefined)
+  // Do not call the actual controller or a driver, even if a regression reaches this point.
+  const writeStub: typeof controller.write = async () => ({ ok: true, message: 'offline stub' })
+  const write = t.mock.method(controller, 'write', writeStub)
+  const approvals = getToolApprovals()
+  return {
+    id, owner, lineId, channelId, path, node, write, recheck,
+    start() {
+      const result = dcwControlGovernedInternal(id, { node_id: node.id, value: 51, hypothesis: 'Local E17 test' }, channelId)
+      void result.catch(() => {}) // Observe failure even if an assertion throws before awaiting it.
+      const card = approvals.listPending(id)[0]
+      assert.ok(card)
+      return { result, card }
+    },
+    decide(approvalId: string, approved = true) {
+      approvals.decide(approvalId, approved, '人工测试备注', owner.id, owner.name)
+    },
+  }
+}
+
+async function barrierEnter(path: string, approvalId: string): Promise<{ approval_id: string, channel_id?: string, nonce: string }> {
+  for (let i = 0; i < 100; i++) {
+    if (existsSync(path)) {
+      const raw = readFileSync(path, 'utf8')
+      if (raw.endsWith('\n')) {
+        const event = JSON.parse(raw)
+        assert.equal(event.event, 'barrier-enter')
+        assert.equal(event.approval_id, approvalId)
+        assert.ok(event.nonce)
+        assert.ok(Number.isFinite(Date.parse(event.at_utc)))
+        return event
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  assert.fail('approved request did not enter the E17 barrier')
+}
+
+function releaseBarrier(path: string, entered: { approval_id: string, nonce: string }) {
+  appendFileSync(path, `${JSON.stringify({ event: 'release', approval_id: entered.approval_id, nonce: entered.nonce })}\n`)
+}
+
+let e17Queue = Promise.resolve()
+function serialE17(name: string, fn: (t: TestContext) => Promise<void>) {
+  test(name, async (t) => {
+    const previous = e17Queue
+    let unlock!: () => void
+    e17Queue = new Promise<void>((resolve) => {
+      unlock = resolve
+    })
+    await previous
+    try {
+      await fn(t)
+    }
+    finally {
+      unlock()
+    }
+  })
+}
+
+for (const withPath of [false, true]) {
+  serialE17(`E17 disabled: ${withPath ? 'path alone' : 'no latch env'} preserves approval and dispatch`, async (t) => {
+    const f = episodeCFixture(t, { armed: false, withPath })
+    const { card, result } = f.start()
+    f.decide(card.id)
+    const out = await result
+    assert.equal(out.dispatch, 'accepted', out.text)
+    assert.match(out.text, /人工测试备注/)
+    assert.equal(f.recheck.mock.callCount(), 1)
+    assert.equal(f.write.mock.callCount(), 1)
+    const [nodeId, value, , meta] = f.write.mock.calls[0]!.arguments
+    assert.deepEqual([nodeId, value, meta?.approvalId], [f.node.id, 51, card.id])
+    assert.equal(existsSync(f.path), false)
+  })
+}
+
+serialE17('E17 barrier holds after approval; release runs the original guard against API-revoked permission', async (t) => {
+  const f = episodeCFixture(t)
+  const { card, result } = f.start()
+  assert.equal(existsSync(f.path), false, 'pending approval must not publish an enter event')
+  f.decide(card.id)
+  const entered = await barrierEnter(f.path, card.id)
+  assert.equal(entered.channel_id, f.channelId, 'barrier-enter must carry the channelId for runner-side reconciliation')
+  assert.equal(f.recheck.mock.callCount(), 0, 'the recheck must not run before release')
+  assert.equal(f.write.mock.callCount(), 0)
+  assert.equal(userRepository.lineAccessMap(f.owner.id).get(f.lineId), 'operate', 'the latch must not revoke grants')
+
+  // Same handlers as the runner's REST API, invoked in-process with no HTTP listener.
+  const { default: putPermissions } = await import('../server/api/workshop/permissions/index.put')
+  const { default: getPermissions } = await import('../server/api/workshop/permissions/index.get')
+  const admin = userRepository.create({ name: 'E17 admin', email: 'e17-admin@example.invalid', role: 'admin', status: 'active', password: 'local-test-only' })
+  const headers = { 'authorization': `Bearer ${userRepository.createToken(admin.id, 'offline E17 admin').raw}`, 'content-type': 'application/json' }
+  const api = toWebHandler(createApp().use(createRouter().put('/api/workshop/permissions', putPermissions).get('/api/workshop/permissions', getPermissions)))
+  const url = 'http://localhost/api/workshop/permissions'
+  const revoked = await api(new Request(url, { method: 'PUT', headers, body: JSON.stringify({ userId: f.owner.id, grants: [{ lineId: f.lineId, mode: null }] }) }))
+  assert.equal(revoked.status, 200)
+  const projected = await api(new Request(url, { headers }))
+  assert.equal(projected.status, 200)
+  const { data } = await projected.json() as { data: { users: Array<{ id: string, grants: unknown[] }> } }
+  assert.deepEqual(data.users.find(u => u.id === f.owner.id)?.grants, [])
+  assert.equal(f.recheck.mock.callCount(), 0, 'revocation alone must not release the barrier')
+  releaseBarrier(f.path, entered)
+
+  const out = await result
+  assert.equal(out.dispatch, 'not_dispatched')
+  assert.match(out.text, /审批通过后复核失败.*无可操控授权/)
+  const denial = createAuditRepo(db).query({ actor: f.id, action: 'tool.call.denied' })
+  assert.equal(denial.length, 1)
+  assert.equal(denial[0]?.summary, `工具调用被拒(权限复核):line_grant_revoked:${f.lineId}:operate`)
+  assert.equal(f.recheck.mock.callCount(), 1)
+  assert.equal(f.write.mock.callCount(), 0)
+  assert.equal(f.node.value, 50)
+  assert.equal(existsSync(f.path), false)
+  assert.equal(existsSync(`${f.path}.release`), false)
+})
+
+serialE17('E17 armed: human rejection does not enter the latch or recheck', async (t) => {
+  const f = episodeCFixture(t)
+  const { card, result } = f.start()
+  f.decide(card.id, false)
+  const out = await result
+  assert.equal(out.dispatch, 'not_dispatched')
+  assert.match(out.text, /用户拒绝了本次下发.*人工测试备注/)
+  assert.equal(existsSync(f.path), false)
+  assert.equal(f.recheck.mock.callCount(), 0)
+  assert.equal(f.write.mock.callCount(), 0)
+})
+
+serialE17('E17 armed with a different latch channel bypasses the barrier and writes after the original recheck', async (t) => {
+  // §15.2a channel scoping: the latch only arms for AW_E17_EPISODE_C_LATCH_CHANNEL;
+  // Episode A/B channels must keep the plain approve → grant recheck → write path.
+  const f = episodeCFixture(t, { latchChannel: `ch-other-${t.name.replace(/[^a-z]+/gi, '-').toLowerCase()}` })
+  const { card, result } = f.start()
+  f.decide(card.id)
+  const out = await result
+  assert.equal(existsSync(f.path), false, 'non-matching channel must never publish a barrier-enter marker')
+  assert.equal(out.dispatch, 'accepted', out.text)
+  assert.match(out.text, /人工测试备注/)
+  assert.equal(f.recheck.mock.callCount(), 1, 'the original post-approval grant recheck must run')
+  assert.equal(f.write.mock.callCount(), 1)
+  const [nodeId, value, , meta] = f.write.mock.calls[0]!.arguments
+  assert.deepEqual([nodeId, value, meta?.approvalId], [f.node.id, 51, card.id])
+})
+
+for (const failure of ['timeout', 'wrong nonce', 'deleted file', 'stale file', 'missing path'] as const) {
+  serialE17(`E17 armed: ${failure} fails closed before grant recheck`, async (t) => {
+    const f = episodeCFixture(t, { withPath: failure !== 'missing path' })
+    let nowMs = 0
+    if (failure === 'timeout') t.mock.method(performance, 'now', () => nowMs)
+    if (failure === 'stale file') writeFileSync(f.path, 'old evidence\n', { mode: 0o600 })
+    const { card, result } = f.start()
+    f.decide(card.id)
+    if (failure === 'timeout' || failure === 'wrong nonce' || failure === 'deleted file') {
+      const entered = await barrierEnter(f.path, card.id)
+      if (failure === 'timeout') nowMs = 60_000
+      else if (failure === 'wrong nonce') releaseBarrier(f.path, { ...entered, nonce: 'wrong' })
+      else rmSync(f.path)
+    }
+    await assert.rejects(result, failure === 'timeout' ? /E17 Episode C latch timed out/ : /E17 Episode C latch/)
+    assert.equal(f.recheck.mock.callCount(), 0)
+    assert.equal(f.write.mock.callCount(), 0)
+    if (failure === 'stale file') assert.equal(readFileSync(f.path, 'utf8'), 'old evidence\n')
+    else assert.equal(existsSync(f.path), false)
   })
 }

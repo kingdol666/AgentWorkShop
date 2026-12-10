@@ -589,6 +589,8 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     memoryPolicy?: 'session' | 'shared'
     /** 会话共享可见性（2026-12-02；缺省 private） */
     visibility?: 'private' | 'channel'
+    /** 会话类型：auto = 自动化入口复用会话（schedule/跨频道/A2A） */
+    instanceKind?: 'manual' | 'task' | 'project' | 'auto'
   }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, visibility: 'private' | 'channel', productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
@@ -667,6 +669,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
         bindingsSnapshot: bindingRowsByAgent,
         memoryPolicy: input.memoryPolicy,
         visibility: input.visibility ?? 'private',
+        instanceKind: input.instanceKind,
         sessionRepo: createChannelSessionRepo(this.deps.db),
       },
     )

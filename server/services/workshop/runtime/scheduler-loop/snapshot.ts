@@ -5,6 +5,7 @@
 import { SchedulerLoopTick } from './tick'
 import type { MemberView, SchedulerDecision } from './types'
 import type { SupervisionSnapshot } from '../../agents/agent-interface'
+import { filterDecisionObjects } from '../../agents/supervision-guard'
 import { MAIL_SNAPSHOT_LIMIT, log } from './helpers'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 
@@ -16,27 +17,30 @@ export abstract class SchedulerLoopSnapshot extends SchedulerLoopTick {
    */
   protected async decide(snapshot: SupervisionSnapshot, stillCurrent: () => boolean): Promise<SchedulerDecision[]> {
     let previousAttemptId: string | null | undefined
+    // 模型输出/规则引擎都是决策来源；只放行带 kind 的对象（R21: qwen 输出 [12,14]
+    // 曾让 execute 的 'taskId' in 12 抛错，整轮调度被跳过）。
+    const sane = (list: SchedulerDecision[]): SchedulerDecision[] => filterDecisionObjects<SchedulerDecision>(list)
     const aborted = (): boolean => {
       const attempt = this.lead.getSupervisionStatus?.()
       return Boolean(attempt?.attemptId && attempt.attemptId !== previousAttemptId && attempt.lastDecisionKind === 'aborted')
     }
     try {
       if (!stillCurrent()) return []
-      if (!this.shouldSupervise(snapshot)) return this.ruleEngine(snapshot)
+      if (!this.shouldSupervise(snapshot)) return sane(this.ruleEngine(snapshot))
       this.lastSuperviseAt = Date.now()
       this.lastFingerprint = this.superviseFingerprint(snapshot)
       previousAttemptId = this.lead.getSupervisionStatus?.().attemptId
       const decisions = await this.lead.supervise(snapshot)
       if (!stillCurrent() || aborted() || decisions === null) return []
-      if (decisions.length > 0) return decisions
+      if (decisions.length > 0) return sane(decisions)
       // 空决策表示 Lead 本轮决定不采取行动；只允许非破坏性/故障恢复规则补充，
       // 常规派单和父任务验收永不由兜底猜测。
-      return this.ruleEngine(snapshot)
+      return sane(this.ruleEngine(snapshot))
     }
     catch (err) {
       if (!stillCurrent() || aborted()) return []
       log.error(`[SchedulerLoop:${this.lead.agentId}] lead supervise 抛错,仅运行故障恢复规则(不盲派/验收):`, err)
-      return this.ruleEngine(snapshot)
+      return sane(this.ruleEngine(snapshot))
     }
   }
 

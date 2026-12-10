@@ -227,24 +227,14 @@ export async function toolDaqQuery(agentId: string, args: {
   const rawCutoffMs = Date.now() - rawRetentionH * 3_600_000
   const needHistory = fromMs < rawCutoffMs
   // 各节点库内最新样本(用于「库内滞后」;查询本身走 tail 取窗口末尾,末元素才是最新)
-  let latestMap = new Map<string, { tsMs: number, value: number }>()
+  const latestMap = new Map<string, { tsMs: number, value: number }>()
   try {
-    if (trustedScope) {
-      const scopedLatest = await queryTaggedLatest(tsdb, {
-        lineId: trustedScope.lineId,
-        productId: trustedScope.productId,
-        nodeIds: targets,
-        fromMs: 0,
-        toMs: Date.now(),
-        limit: 1,
-      })
-      for (const [nodeId, points] of scopedLatest) {
-        const point = points[points.length - 1]
-        if (point) latestMap.set(nodeId, { tsMs: point.at, value: point.value ?? point.avg ?? Number.NaN })
-      }
-    }
-    else {
-      latestMap = await tsdb.latest()
+    // 统一走 tsdb.latest()：queryTaggedLatest(fromMs=0, limit=1) 返回的是**最早**一条，
+    // 会话 trustedScope 分支曾因此把首样本当"最新"（R22 实测滞后 ~6000s）。
+    const latestRows = await tsdb.latest()
+    for (const nodeId of targets) {
+      const row = latestRows.get(nodeId)
+      if (row) latestMap.set(nodeId, { tsMs: row.tsMs, value: row.value })
     }
   }
   catch { /* 新鲜度指标可选,读不到不影响查询 */ }

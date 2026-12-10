@@ -185,8 +185,8 @@ const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
 <style scoped>
 .tp {
   flex: 0 0 auto;
-  padding: 6px max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2));
-  background: color-mix(in srgb, var(--ws-panel) 70%, var(--chat-canvas));
+  padding: 4px 20px 8px;
+  background: var(--chat-canvas);
   border-bottom: 1px solid var(--chat-line);
 }
 .tp-head {
@@ -195,18 +195,18 @@ const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
   align-items: center;
   width: 100%;
   padding: 2px 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
   border: 0;
 }
 .tp-icon { color: var(--chat-ink-faint); }
-.tp-title { font-weight: 600; letter-spacing: 0.02em; }
-.tp-count { font-family: var(--font-mono); font-size: 10px; color: var(--chat-ink-faint); }
+.tp-title { font-weight: 500; }
+.tp-count { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--chat-ink-faint); }
 .tp-spacer { flex: 1 1 auto; }
-.tp-active { display: inline-flex; gap: 4px; align-items: center; font-size: 10px; color: var(--ws-accent); }
-.tp-active-dot { width: 5px; height: 5px; background: var(--ws-accent); border-radius: 50%; animation: tp-pulse 1.6s infinite; }
+.tp-active { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--chat-ink-soft); }
+.tp-active-dot { width: 5px; height: 5px; background: var(--tone-live-dot); border-radius: 50%; animation: tp-pulse 1.6s infinite; }
 .tp-caret { transition: transform 0.15s ease; }
 .tp-caret.is-open { transform: rotate(180deg); }
 .tp-list { display: flex; flex-direction: column; gap: 4px; padding: 3px 0 4px; }
@@ -216,8 +216,8 @@ const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
   align-items: center;
   width: 100%;
   min-width: 0;
-  padding: 5px 8px;
-  font-size: 11.5px;
+  padding: 6px 9px;
+  font-size: 12.5px;
   color: var(--chat-ink);
   text-align: left;
   cursor: pointer;
@@ -228,10 +228,9 @@ const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
 .tp-row:hover { border-color: var(--chat-line-strong); }
 .tp-state {
   flex: 0 0 auto;
-  padding: 1px 6px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  border-radius: 4px;
+  padding: 0 7px;
+  font-size: 10px;
+  border-radius: 999px;
 }
 .tp-row.is-queued .tp-state { color: var(--tone-warning-dot); background: color-mix(in srgb, var(--tone-warning-dot) 10%, transparent); }
 .tp-row.is-working .tp-state { color: var(--ws-accent); background: color-mix(in srgb, var(--ws-accent) 10%, transparent); }
@@ -241,11 +240,12 @@ const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
 .tp-row.is-paused .tp-state { color: var(--tone-warning-dot); background: color-mix(in srgb, var(--tone-warning-dot) 14%, transparent); }
 .tp-row.is-muted .tp-state { color: var(--chat-ink-faint); background: color-mix(in srgb, var(--chat-ink) 5%, transparent); }
 .tp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-child { flex: 0 0 auto; font-family: var(--font-mono); font-size: 9px; color: var(--chat-ink-faint); }
+.tp-child { flex: 0 0 auto; font-size: 10.5px; color: var(--chat-ink-faint); }
 .tp-actions { display: inline-flex; flex: 0 0 auto; gap: 3px; }
 .tp-act {
-  padding: 1px 5px;
-  font-size: 9.5px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.5px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
@@ -259,8 +259,8 @@ const isPaused = (task: TaskDto): boolean => !!task.pausedAt && isOpenTask(task)
 .tp-agent { flex: 0 0 auto; max-width: 120px; overflow: hidden; font-size: 10px; color: var(--chat-ink-faint); text-overflow: ellipsis; white-space: nowrap; }
 .tp-progress { display: flex; flex: 0 0 auto; gap: 5px; align-items: center; width: 76px; }
 .tp-bar { flex: 1 1 auto; height: 3px; overflow: hidden; background: color-mix(in srgb, var(--chat-ink) 8%, transparent); border-radius: 999px; }
-.tp-bar > span { display: block; height: 100%; background: var(--ws-accent); border-radius: inherit; transition: width 0.4s ease; }
-.tp-pct { width: 28px; font-family: var(--font-mono); font-size: 8.5px; color: var(--chat-ink-faint); text-align: right; }
+.tp-bar > span { display: block; height: 100%; background: var(--chat-ink-soft); border-radius: inherit; transition: width 0.4s ease; }
+.tp-pct { width: 28px; font-size: 10px; color: var(--chat-ink-faint); text-align: right; }
 @keyframes tp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @media (max-width: 760px) {
   .tp-agent, .tp-child { display: none; }

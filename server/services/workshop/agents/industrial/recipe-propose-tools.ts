@@ -344,6 +344,7 @@ export async function toolRecipePropose(agentId: string, args: {
         hypothesis: chosen.name,
         channelId: invocation?.channelId || channelIdOfAgent(agentId),
         ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+        ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
         executionMode: executionModeOfAgent(agentId),
       },
     })

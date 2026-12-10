@@ -60,6 +60,7 @@ export abstract class OpenCodeAgentImplCore extends BaseAgentImpl {
       agentId: typeof config.agentId === 'string' ? config.agentId : '',
       name: typeof config.name === 'string' ? config.name : undefined,
       role: config.role === 'lead' ? 'lead' : 'worker',
+      sessionRole: config.sessionRole === 'lead' ? 'lead' : config.sessionRole === 'worker' ? 'worker' : null,
       channelId: typeof config.channelId === 'string' ? config.channelId : '',
     })
     this.config = config as OpenCodeAgentConfig

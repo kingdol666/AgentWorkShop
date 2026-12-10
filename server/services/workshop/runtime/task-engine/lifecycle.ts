@@ -149,6 +149,7 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     if (task.state === 'WORKING' || task.state === 'WAITING') {
       throw new AppError(400, 'INVALID_STATE', `任务 ${task.state} 执行/等待中,请走运行中重分配(reassignRunning)`)
     }
+    toAgentId = this.hooks?.resolveSessionAssignee?.(task, toAgentId) ?? toAgentId
     const isRetry = task.state === 'FAILED'
     const previousAssigneeId = task.assigneeId
     // 顺序:先落 assignee/lease,再迁移状态 —— transition 广播的是**迁移后**的整行视图,
@@ -218,6 +219,7 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     if (task.state !== 'WORKING' && task.state !== 'WAITING') {
       throw new AppError(400, 'INVALID_STATE', `仅运行中任务可执行运行中重分配(当前 ${task.state})`)
     }
+    toAgentId = this.hooks?.resolveSessionAssignee?.(task, toAgentId) ?? toAgentId
     if (task.assigneeId === toAgentId) {
       // 幂等:同一目标重复决策不换 lease(否则新 worker 的合法事件会被自己的
       // 第二次决策作废)。

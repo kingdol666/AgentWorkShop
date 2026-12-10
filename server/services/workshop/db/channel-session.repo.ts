@@ -31,7 +31,7 @@ export interface ChannelSessionRow {
   projectId: string | null
   projectWorkItemId: string | null
   createdByKind: 'user' | 'project'
-  instanceKind: 'manual' | 'task' | 'project'
+  instanceKind: 'manual' | 'task' | 'project' | 'auto'
   /** Session Context：确定性摘要 / brief 缓存 / 最近活动 / 纪元 */
   summary: string
   briefJson: string
@@ -86,7 +86,7 @@ export function createChannelSessionRepo(db: DatabaseSync) {
       projectId?: string | null
       projectWorkItemId?: string | null
       createdByKind?: 'user' | 'project'
-      instanceKind?: 'manual' | 'task' | 'project'
+      instanceKind?: 'manual' | 'task' | 'project' | 'auto'
       channelMode?: ChannelMode
       productId?: string | null
       lineId?: string | null

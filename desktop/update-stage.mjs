@@ -63,6 +63,11 @@ export function normalizeStageState(raw) {
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
     verifiedAt: typeof raw.verifiedAt === 'string' ? raw.verifiedAt : null,
+    // apply-requested 的时间戳与 staging 心跳/重拉计数必须跨读写保留，
+    // 否则恢复逻辑（重启后找回中断的切换）与心跳节流都会失真。
+    requestedAt: typeof raw.requestedAt === 'string' ? raw.requestedAt : null,
+    checkedAt: typeof raw.checkedAt === 'string' ? raw.checkedAt : null,
+    respawnCount: Number.isSafeInteger(raw.respawnCount) ? raw.respawnCount : null,
     exitCode: Number.isFinite(raw.exitCode) ? raw.exitCode : null,
     error: typeof raw.error === 'string' ? raw.error : null,
   }
@@ -139,6 +144,59 @@ export function readStageExitCode(profile, { since } = {}) {
   catch {
     return null
   }
+}
+
+/** 本地版本比较（与 update.mjs compareVersions 同规则；本模块保持零依赖）。 */
+function compareStageVersions(a, b) {
+  const parse = (raw) => {
+    const match = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/i.exec(String(raw ?? '').trim())
+    const parts = match?.slice(1).map(Number)
+    return parts?.every(Number.isSafeInteger) ? parts : null
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  if (!pa || !pb) return null
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1
+  }
+  return 0
+}
+
+/**
+ * 陈旧暂存判定：暂存版本 ≤ 当前运行版本 → 该暂存已无意义。
+ * 「重启并更新」绝不允许把用户装回旧版或同版重装（R18 高危缺陷修复）。
+ * 版本不可解析 → fail-closed 视为不陈旧（交给既有校验链兜底）。
+ */
+export function stageIsStale(stage, currentVersion) {
+  const order = compareStageVersions(stage?.version, currentVersion)
+  return order !== null && order <= 0
+}
+
+/**
+ * staged / apply-requested 的启动与轮询恢复决策（纯函数，可单测）。
+ *
+ * 铁律：恢复路径绝不允许自动应用 —— 切换必须回到「用户点击」才发生
+ * （自动下载/暂存可以，自动重启不行）。apply-requested 中断后只能：
+ *  - 暂存树完整 → restore-staged（按钮回归，用户再次点击）；
+ *  - 树不完整 → mark-failed（可见错误，用户可重试下载/暂存）。
+ * staging 在飞不判陈旧（无法安全打断，与 discardStaleStage 同语义），返回 null
+ * 交由调用方既有的续跑逻辑处理；staging-failed / applied 亦由既有流程兜底。
+ */
+export function resolveStageRecovery({ stage, currentVersion, verifyStaged }) {
+  if (!stage) return null
+  if (stage.stage === 'staging') return null
+  if (stageIsStale(stage, currentVersion)) {
+    return { action: 'discard-stale', reason: `暂存 v${stage.version} ≤ 当前 v${currentVersion}` }
+  }
+  if (stage.stage === 'apply-requested') {
+    const verdict = verifyStaged(stage.stagingDir, stage.version)
+    return verdict.ok ? { action: 'restore-staged' } : { action: 'mark-failed', reason: verdict.reason }
+  }
+  if (stage.stage === 'staged') {
+    const verdict = verifyStaged(stage.stagingDir, stage.version)
+    return verdict.ok ? { action: 'keep-staged' } : { action: 'mark-failed', reason: verdict.reason }
+  }
+  return null
 }
 
 /** 新一轮 staging 前清掉上一轮的退出/结果/备份标记与旧助手脚本（避免误读陈旧结果）。 */

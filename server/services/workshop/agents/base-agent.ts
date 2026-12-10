@@ -45,6 +45,8 @@ export interface BaseAgentIdentity {
   name?: string
   role?: 'lead' | 'worker'
   channelId?: string
+  /** 会话内身份（session clone）：覆盖角色门/tool identity，不改频道运行时角色。 */
+  sessionRole?: 'lead' | 'worker' | null
 }
 
 /**
@@ -77,21 +79,29 @@ export abstract class BaseAgentImpl implements AgentInterface {
   protected selfAgentId = ''
   protected agentName = 'agent'
   protected agentRole: 'lead' | 'worker' = 'worker'
+  /** 会话内身份（clone）：仅用于角色门/tool identity/prompt，不改 runtime.role。 */
+  protected sessionRole: 'lead' | 'worker' | null = null
   protected channelId = ''
 
   protected constructor(identity: BaseAgentIdentity) {
     this.selfAgentId = identity.agentId ?? ''
     this.agentName = identity.name ?? 'agent'
     this.agentRole = identity.role ?? 'worker'
+    this.sessionRole = identity.sessionRole ?? null
     this.channelId = identity.channelId ?? ''
     this.bridgeCtx = {
-      identity: { agentId: this.selfAgentId, channelId: this.channelId, role: this.agentRole, name: this.agentName },
+      identity: { agentId: this.selfAgentId, channelId: this.channelId, role: this.identityRole(), name: this.agentName },
       state: this.toolState,
       getWorkspace: () => this.workspace,
       channelSessionScope: null,
       trustedSessionId: null,
     }
     this.refreshIdentity()
+  }
+
+  /** 角色门/tool identity 使用的有效角色：会话内身份优先于频道角色。 */
+  protected identityRole(): 'lead' | 'worker' {
+    return this.sessionRole ?? this.agentRole
   }
 
   /** 引擎标识(日志/登记;如 'dsh'/'pi') */
@@ -120,7 +130,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
     catch {
       harness = ''
     }
-    this.bridgeCtx.identity = { agentId: this.selfAgentId, channelId: this.channelId, role: this.agentRole, name: this.agentName, harness }
+    this.bridgeCtx.identity = { agentId: this.selfAgentId, channelId: this.channelId, role: this.identityRole(), name: this.agentName, harness }
     this.roster = this.makeRoster()
   }
 
@@ -129,6 +139,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
     this.channelId = input.channelId
     this.agentName = input.agent.name
     this.agentRole = input.agent.role
+    this.sessionRole = input.agent.sessionRole ?? null
     this.selfAgentId = input.agent.id
     this.refreshIdentity()
   }
@@ -416,6 +427,11 @@ export abstract class BaseAgentImpl implements AgentInterface {
       roster: await this.roster.roster(),
     })
     return [
+      // 会话 Lead 代表：clone 的频道角色统一 worker，但会话内必须按 lead 编排。
+      // 不注入这条时 clone 会以 worker 自居并等待"外部 lead 授权"（R21 实测空转）。
+      this.sessionRole === 'lead'
+        ? '你是本会话的 Lead 代表（sessionRole=lead）：根任务由你持有；可直接 dispatch_task 给本会话的 worker clone、reassign/cancel，并对根任务收口。不要等待频道基础 Lead 的授权。'
+        : '',
       base,
       typeof cfg.prefabPrompt === 'string' ? cfg.prefabPrompt : '',
       typeof cfg.runtimePrompt === 'string' ? cfg.runtimePrompt : '',

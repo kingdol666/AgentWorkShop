@@ -4,6 +4,7 @@
  * 输出：状态 JSON 写 stdout（供后续脚本读取）。
  */
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, openSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -26,6 +27,8 @@ mkdirSync(LOG, { recursive: true })
 
 const PORT = 4201
 const BASE = `http://127.0.0.1:${PORT}`
+const sessionPassword = process.env.NUXT_SESSION_PASSWORD ?? randomBytes(24).toString('hex')
+const adminPassword = process.env.AW_RSI_DEMO_PASSWORD ?? randomBytes(12).toString('hex')
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function api(method, path, body, token) {
   const r = await fetch(BASE + path, {
@@ -53,7 +56,7 @@ const server = spawn(process.execPath, [join(REPO, '.output/server/index.mjs')],
     AW_HOME: HOME,
     AW_RATE_LIMIT_OFF: '1',
     BACKUP_DISABLED: '1',
-    NUXT_SESSION_PASSWORD: 'RsiDemo#2026-session-key-32chars-ok',
+    NUXT_SESSION_PASSWORD: sessionPassword,
     PORT: String(PORT),
     HOST: '127.0.0.1',
     NO_PROXY: '127.0.0.1,localhost',
@@ -82,10 +85,10 @@ if (!healthy) {
 // ── 3. 管理员注册 ──
 const email = 'rsi-demo@awshop.local'
 let token = null
-const reg = await api('POST', '/api/users/register', { name: 'rsi-demo-admin', email, password: 'RsiDemo#2026' })
+const reg = await api('POST', '/api/users/register', { name: 'rsi-demo-admin', email, password: adminPassword })
 token = reg.data?.token
 if (!token) {
-  const login = await api('POST', '/api/users/login', { email, password: 'RsiDemo#2026' })
+  const login = await api('POST', '/api/users/login', { email, password: adminPassword })
   token = login.data?.token
 }
 console.log(`[admin] token=${token ? 'ok' : 'FAIL'} email=${email}`)

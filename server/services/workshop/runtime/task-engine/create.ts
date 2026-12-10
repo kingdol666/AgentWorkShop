@@ -151,9 +151,7 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
       throw new AppError(409, 'TASK_TERMINAL',
         `父任务 ${parent.id.slice(0, 8)} 已终态(${parent.state}),无法再派发子任务;请另起根任务,或对失败分支用 reassign/supersede 处置`)
     }
-    if (parent.state === 'SUBMITTED' || parent.state === 'ASSIGNED') {
-      this.transition(parent.id, 'WORKING', parent.assigneeId)
-    }
+    const assigneeId = this.hooks?.resolveSessionAssignee?.(parent, input.assigneeId) ?? input.assigneeId
     // 根任务 FIFO：只有当前 active root 可以继续拆解；后续 roots 先排队。
     // §11 回滚开关 root_queue_enabled=false 时退回多根并发(不改变 source 幂等与预算)。
     const activeRoot = rootQueueEnabled() ? this.activeRootOf(parent.channelId) : null
@@ -171,10 +169,13 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
     if (siblingRow) {
       throw new AppError(409, 'DUPLICATE_DISPATCH', `子任务 "${input.title}" 已在执行中(状态 ${siblingRow.state},指派 ${siblingRow.assigneeId?.slice(0, 8) ?? '?'}),不要重复派发`)
     }
+    if (parent.state === 'SUBMITTED' || parent.state === 'ASSIGNED') {
+      this.transition(parent.id, 'WORKING', parent.assigneeId)
+    }
     const child = this.repos.tasks.create({
       channelId: parent.channelId,
       parentId: parent.id,
-      assigneeId: input.assigneeId,
+      assigneeId,
       creatorId: parent.assigneeId,
       title: input.title,
       description: input.description ?? null,
@@ -189,13 +190,13 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
       projectAttemptNo: parent.projectAttemptNo ?? null,
       sessionId: parent.sessionId ?? null,
       traceId: parent.traceId ?? '',
-      ...issueLeaseFields(0, input.assigneeId),
+      ...issueLeaseFields(0, assigneeId),
     })
     this.deliverTaskMessage({
       channelId: parent.channelId,
       taskId: child.id,
       fromAgentId: parent.assigneeId,
-      toAgentId: input.assigneeId,
+      toAgentId: assigneeId,
       title: input.title,
       description: input.description,
       kind: 'assign',
@@ -206,7 +207,7 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
       this.transition(parent.id, 'WAITING', parent.assigneeId)
     }
     const created = rowToTask(child)
-    this.hooks?.onTaskChange?.({ taskId: created.id, channelId: created.channelId, state: 'ASSIGNED', agentId: input.assigneeId, task: created })
+    this.hooks?.onTaskChange?.({ taskId: created.id, channelId: created.channelId, state: 'ASSIGNED', agentId: assigneeId, task: created })
     return created
   }
 }

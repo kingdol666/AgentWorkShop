@@ -319,11 +319,10 @@ function toggleVisibility(): void {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  min-height: 58px;
-  padding: 9px max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2)) 8px;
-  background: color-mix(in srgb, var(--chat-canvas) 92%, transparent);
+  min-height: 56px;
+  padding: 8px 20px;
+  background: var(--chat-canvas);
   border-bottom: 1px solid var(--chat-line);
-  backdrop-filter: blur(10px);
 }
 .sh-main { min-width: 0; }
 .sh-title-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -331,8 +330,8 @@ function toggleVisibility(): void {
   max-width: min(46vw, 560px);
   margin: 0;
   overflow: hidden;
-  font-size: 15.5px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--chat-ink);
   text-overflow: ellipsis;
@@ -343,71 +342,81 @@ function toggleVisibility(): void {
   width: min(46vw, 560px);
   padding: 2px 6px;
   font-family: inherit;
-  font-size: 15.5px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--chat-ink);
   background: var(--chat-surface);
-  border: 1px solid var(--ws-focus);
+  border: 1px solid var(--chat-line-strong);
   border-radius: 6px;
   outline: none;
 }
 .sh-status {
+  display: inline-flex;
   flex: 0 0 auto;
-  padding: 1px 6px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--tone-success-dot);
-  background: color-mix(in srgb, var(--tone-success-dot) 10%, transparent);
-  border-radius: 5px;
+  gap: 5px;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--chat-ink-faint);
 }
-.sh-status.is-closed { color: var(--chat-ink-faint); background: color-mix(in srgb, var(--chat-ink) 6%, transparent); }
+.sh-status::before {
+  width: 5px;
+  height: 5px;
+  content: "";
+  background: var(--tone-success-dot);
+  border-radius: 50%;
+}
+.sh-status.is-closed::before { background: var(--chat-ink-faint); opacity: 0.5; }
 .sh-vis {
   display: inline-flex;
   flex: 0 0 auto;
-  gap: 3px;
+  gap: 4px;
   align-items: center;
-  padding: 1px 6px;
-  font-size: 9.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
   color: var(--chat-ink-faint);
   cursor: pointer;
   background: transparent;
   border: 1px solid var(--chat-line);
-  border-radius: 5px;
+  border-radius: 999px;
 }
-.sh-vis.is-public { color: var(--ws-accent); border-color: color-mix(in srgb, var(--ws-accent) 30%, var(--chat-line)); }
+.sh-vis:hover { color: var(--chat-ink-soft); border-color: var(--chat-line-strong); }
+.sh-vis.is-public { color: var(--chat-ink-soft); }
 .sh-vis.is-static { cursor: default; }
 .sh-sub {
   display: flex;
   gap: 6px;
   align-items: center;
   margin-top: 3px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--chat-ink-faint);
 }
 .sh-owner { color: var(--chat-ink-soft); font-weight: 500; }
-.sh-dot { opacity: 0.6; }
+.sh-dot { display: none; }
 .sh-live { display: inline-flex; gap: 4px; align-items: center; margin-left: 4px; }
 .sh-live-dot { width: 5px; height: 5px; background: var(--tone-success-dot); border-radius: 50%; }
 .sh-live.is-off { color: var(--tone-warning-dot); }
 .sh-live.is-off .sh-live-dot { background: var(--tone-warning-dot); }
 
-.sh-actions { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; }
+.sh-actions { display: flex; flex: 0 0 auto; gap: 4px; align-items: center; }
 .sh-members {
   display: flex;
   align-items: center;
-  padding: 0;
+  padding: 0 6px 0 0;
   cursor: pointer;
   background: transparent;
   border: 0;
+  border-radius: 999px;
 }
+.sh-members:hover { background: var(--hover-tint); }
 .sh-avatar {
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   margin-left: -6px;
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 650;
   color: var(--chat-ink-soft);
   background: color-mix(in srgb, var(--chat-ink) 12%, var(--chat-surface));
   border: 2px solid var(--chat-canvas);
@@ -418,39 +427,48 @@ function toggleVisibility(): void {
 .sh-avatar.is-more { color: var(--chat-ink-faint); background: var(--chat-surface); }
 .sh-btn {
   display: inline-flex;
-  gap: 4px;
+  gap: 5px;
   align-items: center;
-  padding: 4px 9px;
-  font-size: 11.5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--chat-ink-soft);
   cursor: pointer;
-  background: var(--chat-surface);
+  background: transparent;
   border: 1px solid var(--chat-line);
-  border-radius: 7px;
+  border-radius: 8px;
 }
-.sh-btn:hover { color: var(--chat-ink); border-color: var(--chat-line-strong); }
-.sh-btn.is-primary { color: var(--chat-canvas); background: var(--ws-accent); border-color: var(--ws-accent); }
-.sh-btn.is-ghost { background: transparent; }
+.sh-btn:hover { color: var(--chat-ink); background: var(--chat-surface); border-color: var(--chat-line-strong); }
+.sh-btn.is-primary {
+  color: var(--chat-surface);
+  background: var(--chat-accent);
+  border-color: var(--chat-accent);
+}
+.sh-btn.is-primary:hover { background: var(--chat-accent-strong); border-color: var(--chat-accent-strong); }
+.sh-btn.is-ghost { border-color: transparent; }
+.sh-btn.is-ghost:hover { border-color: var(--chat-line); }
 .sh-btn-text { display: inline; }
 .sh-icon-btn {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
+  font-size: 15px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 7px;
 }
-.sh-icon-btn:hover { background: var(--hover-tint); border-color: var(--chat-line); }
+.sh-icon-btn:hover { color: var(--chat-ink); background: var(--hover-tint); }
 .sh-more-wrap { position: relative; }
 .sh-menu {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
   z-index: 20;
-  width: 190px;
+  width: 196px;
   padding: 5px;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
@@ -459,31 +477,30 @@ function toggleVisibility(): void {
 }
 .sh-menu-item {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   align-items: center;
   width: 100%;
-  padding: 6px 8px;
-  font-size: 12px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
   color: var(--chat-ink);
   text-align: left;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 .sh-menu-item:hover { background: var(--hover-tint); }
 .sh-menu-item.is-danger { color: var(--tone-danger-dot); }
 .sh-menu-sep { height: 1px; margin: 4px 6px; background: var(--chat-line); }
-.sh-pop { width: 240px; }
+.sh-pop { width: 248px; }
 .sh-pop-label {
-  padding: 5px 4px 3px;
-  font-size: 9.5px;
-  font-weight: 600;
+  padding: 6px 4px 4px;
+  font-size: 10.5px;
+  font-weight: 500;
   color: var(--chat-ink-faint);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
-.sh-pop-row { display: flex; gap: 8px; align-items: center; padding: 4px; }
+.sh-pop-row { display: flex; gap: 8px; align-items: center; padding: 5px 4px; }
 .sh-pop-row.is-button {
   width: 100%;
   font-family: var(--font-body);
@@ -499,23 +516,22 @@ function toggleVisibility(): void {
   place-items: center;
   width: 22px;
   height: 22px;
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 650;
   color: var(--chat-ink-soft);
   background: color-mix(in srgb, var(--chat-ink) 12%, var(--chat-surface));
   border-radius: 50%;
 }
 .sh-pop-avatar.is-agent { color: #fff; }
-.sh-pop-name { flex: 1 1 auto; overflow: hidden; font-size: 12px; color: var(--chat-ink); text-overflow: ellipsis; white-space: nowrap; }
-.sh-pop-role { font-family: var(--font-mono); font-size: 9px; color: var(--chat-ink-faint); }
+.sh-pop-name { flex: 1 1 auto; overflow: hidden; font-size: 12.5px; color: var(--chat-ink); text-overflow: ellipsis; white-space: nowrap; }
+.sh-pop-role { font-size: 10.5px; color: var(--chat-ink-faint); }
 @media (max-width: 900px) {
   .sh-btn-text { display: none; }
   .sh-title { max-width: 34vw; }
 }
 @media (max-width: 760px) {
   .sh { padding: 8px 12px; }
-  .sh-btn { padding: 4px 7px; }
-  .sh-actions { gap: 4px; }
+  .sh-actions { gap: 2px; }
   .sh-sub { display: none; }
 }
 </style>

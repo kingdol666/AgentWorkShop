@@ -20,7 +20,9 @@ const sendSchema = z.object({
 export default defineApiHandler(async (event) => {
   const caller = resolveCaller(event)
   const body = await readValidatedBody(event, zValidator(sendSchema))
-  return getWorkshopManager().sendA2A(caller.channelId, caller.id, {
+  // 与会话驱动 A2A 同一入口：无 active 会话时创建（base 成员按 memberMap keys 复用），
+  // 不再走 sendA2A 的无 session 旁路。
+  return getWorkshopManager().sendAgentConversationMessage(caller.channelId, caller.id, {
     toAgentId: body.toAgentId,
     parts: body.parts,
     metadata: body.metadata,

@@ -11,7 +11,11 @@ console.warn('[deprecated] real-injection-closed-loop.mjs 使用已禁用的 dcw
 
 const BASE = process.env.AW_BASE ?? 'http://127.0.0.1:3000'
 const SIM = process.env.SIM_BASE ?? 'http://127.0.0.1:4010'
-const TOKEN = process.env.AW_TOKEN ?? 'ut-671bc5fdab1744698b9981a7b13f3967'
+const TOKEN = process.env.AW_TOKEN
+if (!TOKEN) {
+  console.error('[halt] 缺少 AW_TOKEN：请通过环境变量提供用户 token（脚本不再内置凭据）')
+  process.exit(1)
+}
 const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-real-injection-closed-loop`
 const outDir = resolve('bench', 'results', runId)
 mkdirSync(outDir, { recursive: true })

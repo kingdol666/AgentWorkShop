@@ -44,6 +44,7 @@ export function instanceToAgentInfo(m: ChannelAgentRow): AgentInfo {
     prefabBindingVersion: prefabBindingVersionOf(m.prefabBindingJson),
     sessionId: m.sessionId ?? null,
     cloneOfAgentId: m.cloneOfAgentId ?? null,
+    sessionRole: m.sessionRole ?? null,
   }
 }
 
@@ -100,6 +101,11 @@ export function rowToChannelMail(row: MessageRow): ChannelMail {
     createdAt: row.createdAt,
     consumedAt: row.consumedAt,
   }
+}
+
+/** 基础成员 → 会话 clone id；传入的已是 clone id 则原样返回；不在会话内则 undefined。 */
+export function resolveSessionClone(memberMap: Record<string, string>, id: string): string | undefined {
+  return memberMap[id] ?? Object.values(memberMap).find(cloneId => cloneId === id)
 }
 
 /** 构造 A2AMessage(统一入口);id 显式传入时用之(崩溃重投按确定性 id 去重,阶段2) */

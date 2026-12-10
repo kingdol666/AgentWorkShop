@@ -146,7 +146,7 @@ npm run docs:check
 npm run build
 ```
 
-Timescale 分支默认连接 `postgres://postgres:awshop@127.0.0.1:5432/awshop`（可用 `ACCEPT_TSDB_URL` 覆盖）。
+Timescale 分支默认连接 `postgres://postgres:<password>@127.0.0.1:5432/awshop`（口令由环境变量提供，可用 `ACCEPT_TSDB_URL` 覆盖）。
 
 ## 8. 证据
 

@@ -212,3 +212,205 @@ test('会话任务线隔离：另一个会话看不到本会话任务', async ()
     f.db.close()
   }
 })
+
+test('channel task submissions create distinct sessions and explicitly selected sessions are reused', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const { channelId, leadAgentId } = await f.manager.createChannel({
+    name: 'Script task channel', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+  })
+  const input = { channelId, actor: owner, title: 'Same title from independent scripts' }
+  const first = await f.manager.submitChannelConversationTask(input)
+  const second = await f.manager.submitChannelConversationTask(input)
+  assert.ok(first.sessionId && second.sessionId)
+  assert.notEqual(first.sessionId, second.sessionId)
+  assert.notEqual(first.assigneeId, second.assigneeId)
+  assert.notEqual(first.assigneeId, leadAgentId)
+  assert.equal(f.tasks.findById(first.id)?.sessionId, first.sessionId)
+  const followup = await f.manager.submitChannelConversationTask({ ...input, title: 'Follow-up', sessionId: first.sessionId })
+  assert.equal(followup.sessionId, first.sessionId)
+  assert.equal(followup.assigneeId, first.assigneeId)
+  assert.deepEqual(new Set(f.manager.listVisibleChannelSessions(channelId, owner).map(row => row.session.id)),
+    new Set([first.sessionId, second.sessionId]))
+  assert.deepEqual(f.manager.listSessionTasks(channelId, second.sessionId).map(task => task.id), [second.id])
+})
+
+test('channel messages are visible in their own timeline and reject targets from a different session', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const { channelId, leadAgentId } = await f.manager.createChannel({
+    name: 'Script message channel', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+  })
+  const input = { channelId, actor: owner, toAgentId: leadAgentId!, fromLabel: 'Owner', priority: 'task' as const }
+  const first = await f.manager.sendChannelMessage({ ...input, text: 'First script message' })
+  const second = await f.manager.sendChannelMessage({ ...input, text: 'Second script message' })
+  const reply = await f.manager.sendChannelMessage({ ...input, text: 'Same-session follow-up', sessionId: first.sessionId })
+  assert.notEqual(first.sessionId, second.sessionId)
+  assert.equal(reply.sessionId, first.sessionId)
+  const firstRows = f.manager.listSessionMessages(channelId, first.sessionId, { limit: 30 })
+  const secondRows = f.manager.listSessionMessages(channelId, second.sessionId, { limit: 30 })
+  const firstMessage = firstRows.find(row => row.id === first.messageId)
+  const secondMessage = secondRows.find(row => row.id === second.messageId)
+  assert.equal(firstMessage?.sessionId, first.sessionId)
+  assert.equal(secondMessage?.sessionId, second.sessionId)
+  assert.notEqual(firstMessage?.toAgentId, leadAgentId)
+  assert.notEqual(firstMessage?.toAgentId, secondMessage?.toAgentId)
+  assert.equal(firstRows.find(row => row.id === reply.messageId)?.toAgentId, firstMessage?.toAgentId)
+  assert.equal(secondRows.some(row => row.id === first.messageId || row.id === reply.messageId), false)
+  const otherSessionTarget = firstMessage!.toAgentId!
+  await assert.rejects(() => f.manager.sendChannelMessage({ ...input, text: 'Wrong target', toAgentId: otherSessionTarget, sessionId: second.sessionId }),
+    { code: 'SESSION_MEMBER_UNAVAILABLE' })
+})
+
+test('reopen keeps the session lineage and never produces sessionless roots', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const { channelId } = await f.manager.createChannel({
+    name: 'Reopen session channel', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+  })
+  const workerTemplate = await f.manager.createAgent({ name: 'Worker', harness: 'mock', ownerUserId: owner.id })
+  const worker = await f.manager.addAgentToChannel({
+    channelId, agentId: workerTemplate.id, name: 'Worker', harness: 'mock', role: 'worker',
+  })
+  // 场景一：原任务有会话且会话仍 active → reopen 续用原会话
+  const origin = await f.manager.submitChannelConversationTask({
+    channelId, actor: owner, title: 'Origin with session', assigneeId: worker.id,
+  })
+  assert.ok(origin.sessionId)
+  f.tasks.update(origin.id, { state: 'FAILED' })
+  const reopened = await f.manager.reopenTask({ channelId, taskId: origin.id, actor: owner })
+  assert.equal(reopened.sessionId, origin.sessionId, 'active origin session is reused')
+  assert.equal(f.tasks.findById(reopened.id)?.sessionId, origin.sessionId)
+
+  // 场景二：遗留无会话根(历史形状) → reopen 为新根创建会话,不产生新的无会话行
+  const legacy = await f.manager.submitChannelTask({ channelId, title: 'Legacy sessionless origin', assigneeId: worker.id })
+  assert.equal(legacy.sessionId ?? null, null, 'legacy direct submission keeps its historical null-session shape')
+  f.tasks.update(legacy.id, { state: 'FAILED' })
+  const revived = await f.manager.reopenTask({ channelId, taskId: legacy.id, actor: owner })
+  assert.ok(revived.sessionId, 'reopen of a legacy root must land in a session')
+  assert.equal(f.tasks.findById(revived.id)?.sessionId, revived.sessionId)
+  assert.ok(f.manager.listVisibleChannelSessions(channelId, owner).some(row => row.session.id === revived.sessionId),
+    'the reopened session is visible in the channel session list')
+  const revivedClones = new Set(Object.values(JSON.parse(f.manager.getChannelSession(revived.sessionId!)!.memberMapJson) as Record<string, string>))
+  assert.ok(revived.assigneeId && revivedClones.has(revived.assigneeId), 'reopened root is assigned to the new session clone')
+
+  // 场景三：原会话已关闭 → reopen 必须新建会话，且 assignee 从旧 clone 映射回 base
+  // （R21 实机回归：旧 clone 已 enabled=0，直接投递会 404 MEMBER_NOT_FOUND）。
+  const closedOrigin = await f.manager.submitChannelConversationTask({
+    channelId, actor: owner, title: 'Origin with closed session', assigneeId: worker.id,
+  })
+  assert.ok(closedOrigin.sessionId)
+  f.tasks.update(closedOrigin.id, { state: 'CANCELED' })
+  await f.manager.closeChannelSession({
+    channelId, sessionId: closedOrigin.sessionId!, actor: owner, reason: 'test close',
+  })
+  const retried = await f.manager.reopenTask({ channelId, taskId: closedOrigin.id, actor: owner })
+  assert.ok(retried.sessionId, 'reopen after session close must create a new session')
+  assert.notEqual(retried.sessionId, closedOrigin.sessionId, 'closed origin session is not reused')
+  assert.ok(retried.assigneeId, 'reopened root keeps an assignee')
+  const retriedClones = new Set(Object.values(JSON.parse(f.manager.getChannelSession(retried.sessionId!)!.memberMapJson) as Record<string, string>))
+  assert.ok(retriedClones.has(retried.assigneeId!), 'old clone assignee is mapped to the new session clone')
+})
+
+test('session lead clone can dispatch and reassign within its own session', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const { channelId, leadAgentId } = await f.manager.createChannel({
+    name: 'Session lead role channel', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+  })
+  const workerTemplate = await f.manager.createAgent({ name: 'Worker', harness: 'mock', ownerUserId: owner.id })
+  const worker = await f.manager.addAgentToChannel({
+    channelId, agentId: workerTemplate.id, name: 'Worker', harness: 'mock', role: 'worker',
+  })
+  const res = await f.manager.startSessionConversation({
+    channelId, actor: owner, kind: 'task', title: 'Root work',
+    task: { title: 'Root work', description: 'root', mode: 'goal', modeConfig: { completionPolicy: 'no-deliverable' } },
+  })
+  assert.ok(res.task && res.sessionId)
+  const session = f.manager.getChannelSession(res.sessionId)!
+  const map = JSON.parse(session.memberMapJson) as Record<string, string>
+  const leadCloneId = map[leadAgentId!]
+  const workerCloneId = map[worker.id]
+  assert.ok(leadCloneId && workerCloneId, 'session contains lead and worker clones')
+  // 会话 lead clone 的工具面必须是 lead 面（dispatch_task 注入），worker clone 不是。
+  const leadTools = f.manager.hostToolDefsFor(leadCloneId).map(tool => tool.name)
+  const workerTools = f.manager.hostToolDefsFor(workerCloneId).map(tool => tool.name)
+  assert.ok(leadTools.includes('dispatch_task'), 'lead clone gets dispatch_task in its tool surface')
+  assert.ok(!workerTools.includes('dispatch_task'), 'worker clone does not get dispatch_task')
+  // 根任务进入执行态后才能派子任务
+  f.tasks.update(res.task!.id, { state: 'WORKING' })
+  // 会话 lead clone 的频道 role=worker、sessionRole=lead：必须能 dispatch（R21 P1）
+  const child = await f.manager.dispatchTask(channelId, leadCloneId, {
+    parentTaskId: res.task!.id,
+    assigneeId: workerCloneId,
+    title: 'Child work',
+    description: 'child',
+  })
+  assert.equal(child.sessionId, res.sessionId, 'child task inherits the session')
+  assert.equal(child.assigneeId, workerCloneId)
+  assert.equal(f.tasks.findById(child.id)?.sessionId, res.sessionId)
+  // 同一有效身份可重派（requireMember 的有效角色覆盖）
+  const reassigned = await f.manager.reassignTask(channelId, leadCloneId, child.id, workerCloneId)
+  assert.equal(reassigned.assigneeId, workerCloneId)
+})
+
+test('activeSessionOfMember is clone-only; base members use the separate A2A lookup', async () => {
+  const { activeSessionOfMember, activeSessionOfBaseMember } = await import('../server/services/workshop/agents/session-clone')
+  const row = {
+    id: 'cs-test',
+    status: 'active',
+    instanceKind: 'manual',
+    memberMapJson: JSON.stringify({ 'base-lead': 'clone-lead', 'base-worker': 'clone-worker' }),
+  } as unknown as Parameters<typeof activeSessionOfMember>[0][number]
+  assert.equal(activeSessionOfMember([row], 'base-lead'), null, 'base keys must not be treated as clone membership')
+  assert.equal(activeSessionOfMember([row], 'clone-lead')?.id, 'cs-test')
+  assert.equal(activeSessionOfMember([row], 'not-member'), null)
+  assert.equal(activeSessionOfBaseMember([row], 'base-lead')?.id, 'cs-test', 'A2A base lookup resolves memberMap keys')
+  assert.equal(activeSessionOfBaseMember([row], 'clone-lead'), null)
+})
+
+test('group chat via sendChannelConversationChat creates and reuses sessions with clone delivery', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const { channelId, leadAgentId } = await f.manager.createChannel({
+    name: '群聊会话频道', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+  })
+  // 群聊入口要求频道开启 chat（与 UI 开关一致）
+  f.db.prepare('UPDATE channels SET chat_enabled = 1 WHERE id = ?').run(channelId)
+  // 群聊契约:无 @ 不触发 Agent;@Lead 时投给会话 Leader clone(不是基础成员)
+  const first = await f.manager.sendChannelConversationChat(channelId, owner, { text: '群聊第一条 @Lead' })
+  const second = await f.manager.sendChannelConversationChat(channelId, owner, { text: '群聊第二条（无人 @）' })
+  const followup = await f.manager.sendChannelConversationChat(channelId, owner, { text: '续聊 @Lead', sessionId: first.sessionId })
+  assert.ok(first.sessionId && second.sessionId && followup.sessionId)
+  assert.notEqual(first.sessionId, second.sessionId, 'each sessionless group-chat send opens its own session')
+  assert.equal(followup.sessionId, first.sessionId)
+  const rows = f.manager.listSessionMessages(channelId, first.sessionId, { limit: 30 })
+  const firstRow = rows.find(row => row.id === first.message.id)
+  assert.ok(firstRow, 'user chat row lands in the session timeline')
+  const clones = new Set(Object.values(JSON.parse(f.manager.getChannelSession(first.sessionId)!.memberMapJson) as Record<string, string>))
+  const delivered = rows.find(row => row.toAgentId && clones.has(row.toAgentId))
+  assert.ok(delivered, '@Lead produces a clone delivery row inside the session timeline')
+  assert.notEqual(delivered.toAgentId, leadAgentId)
+  const silentRow = f.manager.listSessionMessages(channelId, second.sessionId, { limit: 30 }).find(row => row.id === second.message.id)
+  assert.ok(silentRow, 'sessionless @-less chat still lands in its own session timeline')
+  assert.equal(silentRow!.toAgentId ?? null, null, 'group-chat contract: no @ means no agent delivery')
+  // 幂等键重放：同一 clientMessageId 返回原会话，不新建
+  const created = await f.manager.sendChannelConversationChat(channelId, owner, { text: '群聊第一条', clientMessageId: 'chat-idem-1' })
+  const replayed = await f.manager.sendChannelConversationChat(channelId, owner, { text: '群聊第一条', clientMessageId: 'chat-idem-1' })
+  assert.equal(replayed.sessionId, created.sessionId)
+})

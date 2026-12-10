@@ -4,6 +4,7 @@
  * - channel 无 lead → 400 NO_LEAD_AGENT(manager 校验)
  * 支持 mode 参数:goal / loop / pipeline
  */
+import { z } from 'zod'
 import { resolveUser } from '../../../caller'
 import { getRouterParam, readValidatedBody } from 'h3'
 import { zValidator } from '../../../../../utils/validate'
@@ -12,10 +13,15 @@ import { assertNotMojibake } from '../../../../../utils/mojibake-guard'
 import { submitTaskSchema } from '../../../../../utils/task-submit-schema'
 import { getWorkshopManager } from '../../../../../plugins/workshop'
 
+const channelTaskSchema = submitTaskSchema.extend({
+  sessionId: z.string().min(1).optional(),
+  productId: z.string().min(1).optional(),
+})
+
 export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const user = resolveUser(event)
-  const body = await readValidatedBody(event, zValidator(submitTaskSchema))
+  const body = await readValidatedBody(event, zValidator(channelTaskSchema))
   // 乱码护栏:任务标题/描述/正文直接进入 lead 与 worker 的模型上下文
   assertNotMojibake(body.title, { source: '任务标题' })
   if (body.description) assertNotMojibake(body.description, { source: '任务描述' })
@@ -26,8 +32,11 @@ export default defineApiHandler(async (event) => {
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
   manager.requireOwned(channel.ownerUserId, user.id, 'channel')
-  return manager.submitChannelTask({
+  return manager.submitChannelConversationTask({
     channelId,
+    actor: user,
+    sessionId: body.sessionId,
+    productId: body.productId,
     title: body.title,
     description: body.description,
     parts: body.parts,

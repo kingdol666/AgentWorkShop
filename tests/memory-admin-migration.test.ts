@@ -17,6 +17,7 @@ process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-memory-admin-'))
 delete process.env.AW_BENCH_MODE
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
+const { SCHEMA_CONTRACT_VERSION } = await import('../server/services/workshop/db/database/open')
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
 const { migrateExperienceChannelStatus } = await import('../server/services/workshop/db/database/migrations-memory-admin')
 
@@ -40,8 +41,8 @@ test('迁移：新增列与 memory_revisions/memory_annotations 表', () => {
       const row = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(t)
       assert.ok(row, `缺表 ${t}`)
     }
-    // 契约版本不变（SCHEMA_SQL 未改）
-    const ledger = db.prepare(`SELECT fingerprint FROM aw_migration_ledger WHERE version = 11`).get() as { fingerprint?: string } | undefined
+    // 契约行随 SCHEMA_CONTRACT_VERSION 记录（schema 变更会 +1；不写死版本号）
+    const ledger = db.prepare('SELECT fingerprint FROM aw_migration_ledger WHERE version = ?').get(SCHEMA_CONTRACT_VERSION) as { fingerprint?: string } | undefined
     assert.ok(ledger?.fingerprint, '契约行仍存在')
   }
   finally {

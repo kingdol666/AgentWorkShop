@@ -9,6 +9,7 @@ import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import { useEventsStore } from '@/app/stores/workshop/events'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
 import { useWorkshopApi, type ChannelSessionSummaryDto } from '@/app/composables/workshop/useWorkshopApi'
+import { useVisiblePolling } from '@/app/composables/workshop/useVisiblePolling'
 
 const { t } = useI18n()
 
@@ -31,9 +32,9 @@ const sessionLists = ref<Record<string, ChannelSessionSummaryDto[]>>({})
 const sessionLoading = ref<Record<string, boolean>>({})
 const workspaceIds = computed(() => wsStore.workspaces.find(w => w.id === props.wsId)?.channelIds ?? [])
 
-async function loadSessions(): Promise<void> {
+async function loadSessions(refresh = false): Promise<void> {
   await Promise.all(workspaceIds.value.map(async (id) => {
-    if (sessionLists.value[id] || sessionLoading.value[id]) return
+    if (sessionLoading.value[id] || (!refresh && sessionLists.value[id])) return
     sessionLoading.value[id] = true
     try {
       const res = await api.listChannelSessions(id)
@@ -62,6 +63,12 @@ watch(() => [props.sessionId, props.activeChannelId], () => {
 watch(workspaceIds, () => {
   void loadSessions()
 }, { immediate: true })
+const sessionListRevision = useState<number>('aw-session-list-revision', () => 0)
+function refreshVisibleSessions(): void {
+  void loadSessions(true)
+}
+watch(sessionListRevision, refreshVisibleSessions)
+useVisiblePolling(refreshVisibleSessions)
 
 // 每列宽度拖拽调节(PaneSplitter;按 channelId 持久化,双击复位默认宽)
 const COL_W_DEFAULT = 360
