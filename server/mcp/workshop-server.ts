@@ -282,8 +282,9 @@ export function createWorkshopMcpServer(manager: AgentChannelManager): McpServer
     async (args, extra) => {
       const caller = requireCaller(manager, extra)
       if (args.channelId !== caller.channelId) throw new Error('FORBIDDEN: 只能向自己所在 channel 提交任务')
-      const result = await manager.submitChannelTask({
+      const result = await manager.submitAgentConversationTask({
         channelId: args.channelId,
+        callerAgentId: caller.id,
         title: args.title,
         description: args.description,
         parts: args.parts,

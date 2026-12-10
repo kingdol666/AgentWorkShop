@@ -85,8 +85,14 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     const agent = instanceToAgentInfo(runtimeOverrides.harness ? { ...m, harness: runtimeOverrides.harness } : m)
     const cr = this.ensureChannelRuntime(m.channelId)
     const bus = this.buses.get(m.channelId)!
-    const mailbox = new Mailbox(this.deps.repos.messages, m.channelId, agent.id, () => cr.wakeScheduler(),
-      row => isRecoveryBlockedMessage(row, id => this.getTaskEngine().isLegacyRecoveryBlocked(id)))
+    const mailbox = new Mailbox(this.deps.repos.messages, m.channelId, agent.id, () => cr.wakeScheduler(), (row) => {
+      const engine = this.getTaskEngine()
+      if (isRecoveryBlockedMessage(row, id => engine.isLegacyRecoveryBlocked(id))) return true
+      if (!row.taskId || !row.sessionId || !rootQueueEnabled()) return false
+      const task = engine.get(row.taskId)
+      return !!task && !task.parentId && task.rootQueueSeq != null && !TERMINAL_TASK_STATES[task.state]
+        && engine.activeRootOf(m.channelId)?.id !== task.id
+    })
     const sessionRepo = createChannelSessionRepo(this.deps.db)
     const directSession = m.sessionId ? sessionRepo.findById(m.sessionId) : undefined
     // project 会话是身份映射，不作为 clone 的 trusted session。

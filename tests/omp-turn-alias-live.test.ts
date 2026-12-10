@@ -61,7 +61,14 @@ test('product OMP agent rotates aliases across persistent live turns', { timeout
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(Buffer.from(chunk))
-    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    const raw = Buffer.concat(chunks).toString('utf8')
+    // omp 19.4.9 probes provider metadata (e.g. GET /v1/models) before the
+    // chat handshake; answer non-chat-completions probes instead of crashing.
+    if (req.method !== 'POST' || !String(req.url ?? '').includes('/chat/completions')) {
+      res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not found"}')
+      return
+    }
+    const body = JSON.parse(raw)
     const tools = body.tools as Array<{ function: { name: string, description: string } }>
     const target = tools.find(tool => tool.function.description.includes('Canonical tool: poll_messages.'))
     if (!target) {

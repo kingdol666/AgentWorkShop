@@ -7,6 +7,7 @@
  *      → 建 AgentChannel(omp lead)+ worker(omp)→ worker 绑 DAQ(auto)/DCW(manual)
  * 输出:.omc/live-demo-state.json(演示后续步骤的 id/token 台账;不入库,.omc 已 ignore)
  */
+import { randomBytes } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 
 const BASE = process.env.AW_DEMO_BASE ?? 'http://127.0.0.1:3415'
@@ -52,7 +53,7 @@ if (!h?.workshop || h.workshop !== 'ready') {
 console.log(`实例就绪 version=${h.version}`)
 
 const email = `live-demo-${Date.now()}@awshop.local`
-const password = 'Demo#2026'
+const password = process.env.AW_DEMO_PASSWORD ?? randomBytes(12).toString('hex')
 const reg = await api('POST', '/api/users/register', { name: '实机演示管理员', email, password })
 admin = reg?.data?.token
 if (!admin) {

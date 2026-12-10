@@ -116,7 +116,7 @@ export function validatePlanAndComputeFirstRun(input: SchedulePlanInput, from: D
 export interface ScheduleRuntimeDeps {
   repo: ScheduledTaskRepo
   /** 向 channel 提交任务(= Manager.submitChannelTask;与人类提交同链路) */
-  submitTask: (input: { channelId: string, title: string, description?: string }) => Promise<{ id: string }>
+  submitTask: (input: { channelId: string, ownerUserId: string | null, title: string, description?: string }) => Promise<{ id: string }>
   /** Channel 是否有未收口任务(忙等守卫的事实源) */
   channelHasActiveTasks: (channelId: string) => boolean
   /** 任务状态读取(run 收口对账;任务已不存在返回 undefined) */
@@ -306,6 +306,7 @@ export class ScheduleRuntime {
     try {
       const task = await this.deps.submitTask({
         channelId: schedule.channelId,
+        ownerUserId: schedule.ownerUserId,
         title: schedule.title,
         description: schedule.description,
       })

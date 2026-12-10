@@ -8,6 +8,7 @@
  * - 顶部会话条负责切换/新对话；选中权仍归父层 chatSessionId（侧栏、深链共用）。
  */
 import { useWorkshopApi, type ChannelSessionSummaryDto } from '@/app/composables/workshop/useWorkshopApi'
+import { useVisiblePolling } from '@/app/composables/workshop/useVisiblePolling'
 import SessionWelcome from './session-chat/SessionWelcome.vue'
 import SessionChatView from './session-chat/SessionChatView.vue'
 
@@ -43,11 +44,6 @@ const scopeValue = computed<string>({
   },
 })
 
-const selectedSession = computed(() => {
-  if (!sessionId.value) return null
-  return sessions.value.find(s => s.id === sessionId.value)
-    ?? (selectedDetail.value?.id === sessionId.value ? selectedDetail.value : null)
-})
 const activeCount = computed(() => activeSessions.value)
 
 async function loadSelectedDetail(channel: string, id: string): Promise<void> {
@@ -69,19 +65,16 @@ async function loadSessions(silent = false): Promise<void> {
   if (!silent) loading.value = true
   loadError.value = ''
   try {
-    const [res, stats] = await Promise.all([
-      api.listChannelSessionsPaged(channelId, { limit: 30, status: 'all' }),
-      api.getChannelSessionStats(channelId).catch(() => null),
-    ])
+    const res = await api.listChannelSessionsPaged(channelId, { limit: 30, status: 'all' })
     if (seq !== listSeq || channelId !== props.channelId) return
     const page = res.data
     sessions.value = page?.items ?? []
     totalSessions.value = page?.total ?? sessions.value.length
-    activeSessions.value = page?.active ?? stats?.data?.active ?? 0
+    activeSessions.value = page?.active ?? 0
     loaded.value = true
   }
   catch (err) {
-    if (seq !== listSeq || channelId !== props.channelId) return
+    if (silent || seq !== listSeq || channelId !== props.channelId) return
     loadError.value = apiErrorMessage(err)
     sessions.value = []
     loaded.value = true
@@ -91,40 +84,22 @@ async function loadSessions(silent = false): Promise<void> {
   }
 }
 
-// 会话明细不在 15s 轮询里全量拉取；只刷新 stats，列表由 revision/切频道触发。
-let pollTimer: ReturnType<typeof setInterval> | null = null
-onMounted(() => {
-  pollTimer = setInterval(() => {
-    void api.getChannelSessionStats(props.channelId).then((res) => {
-      if (res.data) {
-        totalSessions.value = res.data.total
-        activeSessions.value = res.data.active
-      }
-    }).catch(() => {})
-  }, 30_000)
-})
-onBeforeUnmount(() => {
-  if (pollTimer) clearInterval(pollTimer)
-  pollTimer = null
-})
+function refreshVisibleSessions(): void {
+  if (!loading.value) void loadSessions(true)
+}
+useVisiblePolling(refreshVisibleSessions)
 
 const scopeOptions = computed(() => {
   const list = [...sessions.value]
   const fallback = selectedDetail.value
   if (fallback && !list.some(s => s.id === fallback.id)) list.unshift(fallback)
   return [
-    { value: NEW_VALUE, label: `＋ ${t('chatSessions.newChat')}` },
+    { value: NEW_VALUE, label: t('chatSessions.newChat') },
     ...list.map(s => ({
       value: s.id,
       label: `${s.title}${s.visibility === 'channel' ? ` · ${t('chatSessions.public')}` : ''}${s.status === 'closed' ? ` · ${t('sessionManage.closed')}` : ''}`,
     })),
   ]
-})
-
-const statusLabel = computed(() => {
-  const status = selectedSession.value?.status
-  if (!status) return ''
-  return status === 'active' ? t('sessionManage.active') : t('sessionManage.closed')
 })
 
 function newChat(): void {
@@ -166,13 +141,7 @@ watch(sessionListRevision, () => {
   >
     <div class="csh-bar">
       <div class="csh-main">
-        <span class="csh-eyebrow">
-          <span
-            class="i-tabler-message-chatbot"
-            aria-hidden="true"
-          />
-          {{ t('chatSessions.title') }}
-        </span>
+        <span class="csh-label">{{ t('chatSessions.title') }}</span>
         <a-select
           v-model:value="scopeValue"
           class="csh-select"
@@ -184,54 +153,45 @@ watch(sessionListRevision, () => {
           :aria-label="t('chatSessions.switchLabel')"
           data-testid="chat-session-select"
         />
-        <a-tag
-          v-if="selectedSession"
-          :color="selectedSession.status === 'active' ? 'green' : 'default'"
-        >
-          {{ statusLabel }}
-        </a-tag>
-        <span
-          v-if="selectedSession?.visibility === 'channel'"
-          class="csh-public"
-        >
-          <span class="i-tabler-world" />
-          {{ t('chatSessions.public') }}
-        </span>
         <span
           v-if="totalSessions"
           class="csh-count"
           :title="t('chatSessions.activeCount', { p0: activeCount, p1: totalSessions })"
-        >{{ t('chatSessions.activeCount', { p0: activeCount, p1: totalSessions }) }}</span>
+        >{{ totalSessions }} 个会话<template v-if="activeCount"> · {{ activeCount }} 进行中</template></span>
         <span
           v-if="loadError"
           class="csh-error"
           role="alert"
         >{{ loadError }}</span>
       </div>
-      <a-button
-        v-if="loadError"
-        size="small"
-        data-testid="chat-session-retry"
-        @click="retry"
-      >
-        <span
-          class="i-tabler-refresh"
-          aria-hidden="true"
-        />
-        <span>{{ t('common.stateRetry') }}</span>
-      </a-button>
-      <a-button
-        size="small"
-        :disabled="loading || (loaded && !!loadError)"
-        data-testid="chat-session-create"
-        @click="newChat"
-      >
-        <span
-          class="i-tabler-plus"
-          aria-hidden="true"
-        />
-        <span>{{ t('chatSessions.new') }}</span>
-      </a-button>
+      <div class="csh-actions">
+        <a-button
+          v-if="loadError"
+          class="csh-retry"
+          size="small"
+          data-testid="chat-session-retry"
+          @click="retry"
+        >
+          <span
+            class="i-tabler-refresh"
+            aria-hidden="true"
+          />
+          <span>{{ t('common.stateRetry') }}</span>
+        </a-button>
+        <a-button
+          class="csh-create"
+          size="small"
+          :disabled="loading || (loaded && !!loadError)"
+          data-testid="chat-session-create"
+          @click="newChat"
+        >
+          <span
+            class="i-tabler-plus"
+            aria-hidden="true"
+          />
+          <span>{{ t('chatSessions.new') }}</span>
+        </a-button>
+      </div>
     </div>
 
     <SessionWelcome v-if="!sessionId" />
@@ -261,64 +221,118 @@ watch(sessionListRevision, () => {
 .csh-bar {
   display: flex;
   flex: 0 0 auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 18px;
+  height: 52px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--chat-line);
   background: var(--chat-canvas);
 }
 .csh-main {
   display: flex;
   flex: 1 1 auto;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   min-width: 0;
 }
-.csh-eyebrow {
-  display: inline-flex;
+/* 行内标签/计数/按钮统一 12–13px 节奏，不再用 uppercase 眉标（曾造成按钮基线偏移） */
+.csh-label {
   flex: 0 0 auto;
-  gap: 5px;
-  align-items: center;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--chat-ink-faint);
-  text-transform: uppercase;
 }
-.csh-eyebrow > span[class*="i-tabler"] {
-  width: 13px;
-  height: 13px;
+.csh-select {
+  flex: 0 1 300px;
+  width: min(300px, 38vw);
 }
-.csh-select { width: min(360px, 42vw); }
-.csh-public {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 3px;
-  align-items: center;
-  font-size: 10px;
-  color: var(--ws-accent);
+.csh-select :deep(.ant-select-selector) {
+  height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 13px;
+  line-height: 30px;
+  background: var(--chat-surface) !important;
+  border-color: var(--chat-line) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+.csh-select :deep(.ant-select-selection-item),
+.csh-select :deep(.ant-select-selection-placeholder) {
+  font-size: 13px;
+  line-height: 28px !important;
+}
+.csh-select :deep(.ant-select-arrow) {
+  font-size: 11px;
+  color: var(--chat-ink-faint);
+}
+.csh-select:hover :deep(.ant-select-selector) { border-color: var(--chat-line-strong) !important; }
+.csh-select.ant-select-focused :deep(.ant-select-selector) {
+  border-color: color-mix(in srgb, var(--chat-ink) 30%, var(--chat-line)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chat-ink) 6%, transparent) !important;
 }
 .csh-count {
   flex: 0 0 auto;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  overflow: hidden;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--chat-ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .csh-error {
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--tone-danger-dot);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.csh-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+}
+/* Antd 小按钮统一为 30px 高、13px 字、8px 圆角：与左侧 select 精确同高同基线 */
+.csh-actions :deep(.ant-btn) {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.csh-actions :deep(.ant-btn > span) { display: inline-flex; align-items: center; gap: 5px; }
+.csh-actions :deep(.ant-btn [class*="i-tabler"]) {
+  width: 15px;
+  height: 15px;
+  font-size: 15px;
+}
+.csh-create {
+  color: var(--chat-ink);
+  background: var(--chat-surface);
+  border-color: var(--chat-line-strong);
+}
+.csh-create:hover:not(:disabled) {
+  color: var(--chat-ink);
+  background: var(--chat-surface-raised);
+  border-color: color-mix(in srgb, var(--chat-ink) 28%, var(--chat-line));
+}
+.csh-retry { color: var(--chat-ink-soft); }
 @media (max-width: 760px) {
   .csh-bar {
     flex-wrap: wrap;
-    padding: 8px 12px;
+    height: auto;
+    padding: 10px 12px;
+    row-gap: 8px;
   }
-  .csh-main { flex-wrap: wrap; }
-  .csh-select { width: 100%; }
-  .csh-count { display: none; }
+  .csh-main { flex-wrap: wrap; row-gap: 6px; }
+  .csh-select { flex: 1 1 100%; width: 100%; }
+  .csh-count, .csh-label { display: none; }
 }
 </style>

@@ -33,5 +33,7 @@ export default defineApiHandler(async (event) => {
     title: body.title,
     description: body.description,
     fromLabel: user.name,
+    // 会话驱动(2026-12-10):reopen 的新根必须落会话(优先续用原会话,否则以用户身份新建)
+    actor: user,
   })
 })

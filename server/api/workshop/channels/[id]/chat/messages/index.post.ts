@@ -33,6 +33,8 @@ const sendChatSchema = z.object({
   replyToId: z.string().min(1).nullable().optional(),
   /** 幂等键(客户端生成,建议 crypto.randomUUID());缺省由服务端生成 */
   clientMessageId: z.string().min(1).max(200).optional(),
+  sessionId: z.string().min(1).optional(),
+  productId: z.string().min(1).optional(),
 })
 
 export default defineApiHandler(async (event) => {
@@ -41,11 +43,5 @@ export default defineApiHandler(async (event) => {
   const body = await readValidatedBody(event, zValidator(sendChatSchema))
   assertNotMojibake(body.text, { source: '群聊文本' })
   const manager = getWorkshopManager()
-  const result = manager.sendChatMessage(channelId, user, {
-    text: body.text,
-    mentions: body.mentions,
-    replyToId: body.replyToId ?? null,
-    clientMessageId: body.clientMessageId,
-  })
-  return result
+  return manager.sendChannelConversationChat(channelId, user, body)
 })

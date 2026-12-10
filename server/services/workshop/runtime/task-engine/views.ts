@@ -31,6 +31,7 @@ export abstract class TaskEngineViews extends TaskEngineContracts {
        * 防止"取消/终止后才被领取"的任务真正执行。未注入时保持既有行为（测试替身）。
        */
       guardProjectTaskStart?(task: WorkspaceTask): boolean
+      resolveSessionAssignee?(task: WorkspaceTask, agentId: string): string
     },
   ) {
     super()

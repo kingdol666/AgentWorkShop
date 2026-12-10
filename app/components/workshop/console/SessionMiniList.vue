@@ -8,6 +8,7 @@
  */
 import { message } from 'ant-design-vue'
 import { useWorkshopApi, type ChannelSessionSummaryDto, type SessionInviteDto } from '@/app/composables/workshop/useWorkshopApi'
+import { useVisiblePolling } from '@/app/composables/workshop/useVisiblePolling'
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 
 const props = defineProps<{
@@ -35,11 +36,11 @@ const listRevision = useState<number>('aw-session-list-revision', () => 0)
 let loadSeq = 0
 
 /** 扁平会话列表：不再拆“我的/公开”两段；每行 badge 表达可见性与状态。 */
-const load = async (): Promise<void> => {
+const load = async (silent = false): Promise<void> => {
   const seq = ++loadSeq
   const id = props.channelId
   // 邀请是跨频道的全局收件箱：没有选中频道时也要能看见/接受。
-  const invitePromise = api.listSessionInvites().catch(() => ({ data: { invites: [] } }))
+  const invitePromise = silent ? undefined : api.listSessionInvites().catch(() => ({ data: { invites: [] } }))
   if (!id) {
     sessions.value = []
     total.value = 0
@@ -47,10 +48,11 @@ const load = async (): Promise<void> => {
     nextCursor.value = null
     hasMore.value = false
     loading.value = false
-    invites.value = (await invitePromise).data?.invites ?? []
+    const response = await invitePromise
+    if (seq === loadSeq) invites.value = response?.data?.invites ?? []
     return
   }
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     const [sessionRes, inviteRes] = await Promise.all([
       api.listChannelSessionsPaged(id, { limit: 30, status: 'all' }),
@@ -58,16 +60,21 @@ const load = async (): Promise<void> => {
     ])
     if (seq !== loadSeq || id !== props.channelId) return
     const page = sessionRes.data
-    sessions.value = page?.items ?? []
-    total.value = page?.total ?? sessions.value.length
-    activeTotal.value = page?.active ?? 0
-    nextCursor.value = page?.nextCursor ?? null
-    hasMore.value = page?.hasMore ?? false
+    if (!page) return
+    const keepTail = silent && total.value === page.total
+      && page.items.every((item, index) => item.id === sessions.value[index]?.id)
+    sessions.value = keepTail ? [...page.items, ...sessions.value.slice(page.items.length)] : page.items
+    total.value = page.total
+    activeTotal.value = page.active
+    if (!keepTail) {
+      nextCursor.value = page.nextCursor
+      hasMore.value = page.hasMore
+    }
     // 全局邀请不再按当前频道过滤；行内展示 channelName。
-    invites.value = inviteRes.data?.invites ?? []
+    if (inviteRes) invites.value = inviteRes.data?.invites ?? []
   }
   catch {
-    if (seq === loadSeq && id === props.channelId) {
+    if (!silent && seq === loadSeq && id === props.channelId) {
       sessions.value = []
       invites.value = []
       total.value = 0
@@ -103,29 +110,13 @@ const loadMore = async (): Promise<void> => {
   }
 }
 
-const refreshStats = async (): Promise<void> => {
-  const id = props.channelId
-  if (!id) return
-  try {
-    const res = await api.getChannelSessionStats(id)
-    total.value = res.data?.total ?? total.value
-    activeTotal.value = res.data?.active ?? activeTotal.value
-  }
-  catch { /* 统计失败不影响已渲染列表 */ }
-}
+watch([() => props.channelId, listRevision], () => void load(), { immediate: true })
 
-watch([() => props.channelId, listRevision], load, { immediate: true })
-// 会话明细只在频道切换/revision 时拉；轮询只取 stats，避免 15s 全量清单。
-let pollTimer: ReturnType<typeof setInterval> | null = null
-onMounted(() => {
-  pollTimer = setInterval(() => {
-    void refreshStats()
-  }, 30_000)
-})
-onBeforeUnmount(() => {
-  if (pollTimer) clearInterval(pollTimer)
-  pollTimer = null
-})
+// API 可以在当前窗口之外建会话，轮询同时同步首屏会话和计数。
+function refreshVisibleList(): void {
+  if (props.channelId && !loading.value && !loadingMore.value) void load(true)
+}
+useVisiblePolling(refreshVisibleList)
 defineExpose({ refresh: load })
 
 function onPick(s: ChannelSessionSummaryDto): void {
@@ -194,7 +185,6 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
 
     <template v-if="invites.length">
       <div class="mini-label">
-        <span class="i-tabler-mail-opened" />
         {{ t('chatSessions.invites') }}
         <span class="mini-label-count">{{ invites.length }}</span>
       </div>
@@ -228,7 +218,6 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
 
     <template v-if="sessions.length">
       <div class="mini-label">
-        <span class="i-tabler-messages" />
         {{ t('chatSessions.title') }}
         <span class="mini-label-count">{{ total || sessions.length }}{{ activeTotal ? ` · ${activeTotal} 进行中` : '' }}</span>
       </div>
@@ -283,53 +272,62 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
 }
 .mini-label {
   display: flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
-  padding: 8px 10px 3px;
-  font-size: 9.5px;
-  font-weight: 650;
+  padding: 12px 9px 4px;
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--chat-ink-faint);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .mini-label-count {
-  font-family: var(--font-mono);
   font-weight: 400;
-  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
 }
 .mini-row {
   display: flex;
   gap: 8px;
   align-items: center;
   width: 100%;
-  padding: 7px 10px;
+  min-height: 32px;
+  padding: 6px 9px;
   overflow: hidden;
   text-align: left;
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
 }
 .mini-row:hover { background: var(--hover-tint); }
-.mini-row.active { background: var(--ws-selected); }
+.mini-row.active {
+  background: var(--chat-surface);
+  box-shadow: inset 0 0 0 1px var(--chat-line);
+}
 .mini-row.closed { opacity: 0.6; }
-.mini-new { margin-bottom: 2px; }
-.mini-group-icon { color: var(--ws-accent); font-size: 14px; }
+.mini-new {
+  margin-bottom: 2px;
+  color: var(--chat-ink-soft);
+  border-color: var(--chat-line);
+}
+.mini-new:hover { color: var(--chat-ink); background: var(--chat-surface); }
+.mini-new.active { background: var(--chat-surface); }
+.mini-group-icon { color: var(--chat-ink-faint); font-size: 14px; }
 .mini-public-icon { color: var(--ws-accent); font-size: 12px; }
 .mini-dot {
   flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   background: var(--chat-ink-faint);
   border-radius: 50%;
-  opacity: 0.5;
+  opacity: 0.4;
 }
 .mini-dot.on { background: var(--tone-success-dot); opacity: 1; }
 .mini-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--chat-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -338,51 +336,50 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
   flex: 0 0 auto;
   max-width: 45%;
   overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--chat-ink-faint);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mini-tag {
   flex: 0 0 auto;
-  padding: 0 4px;
-  font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 10.5px;
   color: var(--chat-ink-faint);
-  border: 1px solid var(--chat-line);
-  border-radius: 4px;
 }
 .mini-invite {
-  padding: 8px 9px;
-  margin: 2px 6px 4px;
-  background: color-mix(in srgb, var(--ws-accent) 5%, var(--chat-surface));
-  border: 1px solid color-mix(in srgb, var(--ws-accent) 22%, var(--chat-line));
-  border-radius: 8px;
+  padding: 9px 10px;
+  margin: 2px 4px 4px;
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-line);
+  border-radius: 9px;
 }
-.mini-invite-main { display: flex; flex-direction: column; gap: 1px; }
-.mini-invite-title { overflow: hidden; font-size: 12px; font-weight: 600; color: var(--chat-ink); text-overflow: ellipsis; white-space: nowrap; }
-.mini-invite-sub { font-size: 10px; color: var(--chat-ink-faint); }
-.mini-invite-actions { display: flex; gap: 5px; justify-content: flex-end; margin-top: 6px; }
+.mini-invite-main { display: flex; flex-direction: column; gap: 2px; }
+.mini-invite-title { overflow: hidden; font-size: 12.5px; font-weight: 600; color: var(--chat-ink); text-overflow: ellipsis; white-space: nowrap; }
+.mini-invite-sub { font-size: 11px; color: var(--chat-ink-faint); }
+.mini-invite-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
 .mini-ia {
-  padding: 2px 8px;
-  font-size: 10.5px;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
-  border-radius: 5px;
+  border-radius: 6px;
 }
-.mini-ia.is-primary { color: var(--chat-canvas); background: var(--ws-accent); border-color: var(--ws-accent); }
-.mini-empty { padding: 8px 10px; font-size: 10.5px; color: var(--chat-ink-faint); }
+.mini-ia:hover { color: var(--chat-ink); border-color: var(--chat-line-strong); }
+.mini-ia.is-primary { color: var(--chat-surface); background: var(--chat-accent); border-color: var(--chat-accent); }
+.mini-empty { padding: 8px 10px; font-size: 11.5px; color: var(--chat-ink-faint); }
 .mini-more {
-  padding: 5px 10px;
-  font-size: 10.5px;
-  color: var(--ws-accent);
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
   border: 0;
   text-align: left;
 }
+.mini-more:hover { color: var(--chat-ink); }
 .mini-more:disabled { opacity: 0.5; cursor: default; }
 </style>

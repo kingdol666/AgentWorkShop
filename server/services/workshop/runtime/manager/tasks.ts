@@ -49,6 +49,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     fromLabel?: string
     /** 根任务执行预算(分钟;缺省沿用 workshop.root_timeout_ms;上限 6h) */
     budgetMinutes?: number
+    /** 可信 Agent 入口的发起者；用户提交保持空值。 */
+    creatorAgentId?: string
     /**
      * 会话归属（2026-12-02 会话驱动）：
      *  - 显式传入时任务行、assign 消息、后续子任务统一继承该 session；
@@ -132,7 +134,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     if (dupRoot) return rowToTask(dupRoot)
     let task = this.getTaskEngine().create({
       channelId: input.channelId,
-      creatorId: '',
+      creatorId: input.creatorAgentId ?? '',
       assigneeId,
       title: input.title,
       description,
@@ -145,8 +147,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       deadlineAt,
       sessionId,
     })
-    // 直发 worker:补 ASSIGNED 迁移(与 dispatchTask 独立任务同构,worker 消费循环按 assign 起回合)
-    if (assigneeId !== channel.leadAgentId) {
+    // 会话根由信箱在 FIFO 入场后转 WORKING；排队期间保持 SUBMITTED，执行预算从入场起算。
+    if (!sessionId && assigneeId !== channel.leadAgentId) {
       task = this.getTaskEngine().transition(task.id, 'ASSIGNED', 'system')
     }
     // Lead-owned root tasks are scheduler inputs, not assign messages. Routing an
@@ -844,10 +846,29 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
   }
 
   /**
+   * 会话化任务提交（实现在 ManagerA2A）：无 sessionId 先建会话再派发。
+   * reopen 等任务域入口经此保证新根必落会话。
+   */
+  protected abstract submitChannelConversationTask(input: {
+    channelId: string
+    actor: { id: string, role: string }
+    sessionId?: string
+    productId?: string
+    title: string
+    description?: string
+    parts?: Part[]
+    mode?: ExecutionMode
+    modeConfig?: ModeConfig
+    assigneeId?: string
+    fromLabel?: string
+    budgetMinutes?: number
+  }): Promise<WorkspaceTask>
+
+  /**
    * 重开终态根任务(2026-10-05 机制补位):创建承接新根,替代"改标题重派"。
    * - 仅根任务、仅 FAILED/CANCELED(COMPLETED 拒绝);description 头部 [reopen:<id8>] 标记溯源;
    * - 同源在途重开单已存在(非终态根描述含同标记)→ 409 防多根再生;
-   * - 走 submitChannelTask:自动获得 lead 校验/判重/FIFO 排队/新预算(reopen≠重试,预算全新)。
+   * - 走会话化提交:自动获得 lead 校验/判重/FIFO 排队/新预算(reopen≠重试,预算全新)。
    */
   async reopenTask(input: {
     channelId: string
@@ -855,6 +876,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     title?: string
     description?: string
     fromLabel?: string
+    /** 会话驱动(2026-12-10):reopen 必须落会话;缺省回退频道 owner */
+    actor?: { id: string, role: string }
   }): Promise<WorkspaceTask> {
     const origin = this.deps.repos.tasks.findById(input.taskId)
     if (!origin || origin.channelId !== input.channelId) {
@@ -872,8 +895,26 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       throw new AppError(409, 'ROOT_REOPEN_IN_FLIGHT', `该任务已有在途重开单(根 ${inFlight.id.slice(0, 8)}),防多根再生;等待其终态后再试`)
     }
     const description = `${marker} ${input.description ?? origin.description ?? ''}`.trim()
-    return this.submitChannelTask({
+    // 会话驱动:优先续用原会话(active);否则为这次重开新建会话(任务行/assign 必带 session_id)。
+    if (origin.sessionId) {
+      const originSession = createChannelSessionRepo(this.deps.db).findById(origin.sessionId)
+      if (originSession?.channelId === input.channelId && originSession.status === 'active') {
+        return this.submitChannelTask({
+          channelId: input.channelId,
+          title: input.title ?? origin.title,
+          description,
+          assigneeId: origin.assigneeId || undefined,
+          fromLabel: input.fromLabel ?? 'reopen',
+          sessionId: origin.sessionId,
+        })
+      }
+    }
+    const channel = this.deps.repos.channels.findById(input.channelId)
+    const actor = input.actor ?? (channel?.ownerUserId ? { id: channel.ownerUserId, role: 'user' } : undefined)
+    if (!actor) throw new AppError(409, 'CHANNEL_OWNER_REQUIRED', '重开任务需要会话所有者')
+    return this.submitChannelConversationTask({
       channelId: input.channelId,
+      actor,
       title: input.title ?? origin.title,
       description,
       assigneeId: origin.assigneeId || undefined,

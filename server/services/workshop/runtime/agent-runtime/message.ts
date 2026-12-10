@@ -58,6 +58,14 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       this.deps.mailbox.markConsumed(msg.messageId, claimToken)
       return
     }
+    const taskSessionId = taskId ? this.deps.taskEngine.get(taskId)?.sessionId : undefined
+    const messageSessionId = msg.metadata?.['x-aw-session-id']
+    const trustedSessionId = this.deps.trustedSessionId
+    if (trustedSessionId && taskSessionId && taskSessionId !== trustedSessionId) {
+      this.deps.mailbox.markConsumed(msg.messageId, claimToken)
+      log.warn(`[AgentRuntime:${this.agentId}] 拒绝与运行会话不一致的投递 task=${taskId ?? '-'}`)
+      return
+    }
     // 过期任务投递检查:任务已终态(cancel/reassign 后残留的旧 assign/child-completed)→ 跳过执行,
     // 否则 worker/lead 会对着已终态任务的旧投递真的再跑一轮 harness。
     if (taskKind === 'assign') {
@@ -139,10 +147,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 回合起点观测租约(复用计数 / 重建归因)。
       this.noteHarnessUse()
       // 克隆身份优先；旧队列里的消息可能没有会话戳。基础实例保留任务与消息的会话语义。
-      const messageSessionId = msg.metadata?.['x-aw-session-id']
-      const sessionId = (this.deps.trustedSessionId || undefined) ?? (typeof messageSessionId === 'string' && messageSessionId
-        ? messageSessionId
-        : (taskId ? this.deps.taskEngine.get(taskId)?.sessionId : undefined))
+      const sessionId = trustedSessionId || (typeof messageSessionId === 'string' && messageSessionId ? messageSessionId : taskSessionId)
       // 记忆召回(异常不阻塞):查询=消息原文(title 首词天然显著)+ 任务关联加权
       // sessionId 透传:当前会话作用域记忆在 auto 档获得排序加分(session 行更相关)
       let memoryBlock: string | undefined

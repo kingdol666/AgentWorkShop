@@ -9,7 +9,7 @@ import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpda
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from './update-network.mjs'
 import { launchApplyHelper, launchStageHelper, readApplyResult, readStageResult } from './install-update.mjs'
 import { detectRunningInstaller } from './install-wait.mjs'
-import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, removeStageState, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
+import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, removeStageState, resolveStageRecovery, stageIsStale, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
 import {
   APP_CHANNELS,
   CHROME_CHANNELS,
@@ -762,6 +762,20 @@ async function discardStaleStage(latestVersion) {
   }
 }
 
+/** 清掉一份陈旧暂存的状态与目录（boot/poll/apply 三处共用；notice 提示语由调用方给出）。 */
+function discardStaleStageRow(stage, notice) {
+  removeStageState(profile)
+  stageState = null
+  clearStageMarkers(profile)
+  try {
+    if (existsSync(stage.stagingDir)) rmSync(stage.stagingDir, { recursive: true, force: true })
+  }
+  catch (err) {
+    console.warn('[update] 旧暂存清理失败，不影响当前版本:', err?.message ?? err)
+  }
+  setUpdateState({ ...emptyTransfer, status: 'idle', notice })
+}
+
 async function startStaging() {
   if (!app.isPackaged || process.platform !== 'win32' || !updateInstaller || !updateRelease || stopping || restarting) return
   const existing = readStageState(profile)
@@ -908,9 +922,34 @@ async function pollStage() {
     }
     return
   }
+  // 陈旧暂存防护（运行版本已 ≥ 暂存版本）+ apply-requested 兜底恢复：切换助手在
+  // 应用仍存活时死亡等场景。铁律同启动恢复 —— 只回到「用户可点击」状态，绝不自动应用。
+  const recovery = resolveStageRecovery({ stage, currentVersion: currentVersion(), verifyStaged: verifyStagedInstall })
+  if (recovery?.action === 'discard-stale' && stage.stage !== 'applied') {
+    discardStaleStageRow(stage, `当前已是 v${currentVersion()}，已忽略指向 v${stage.version} 的旧暂存。`)
+    return
+  }
+  if (stage.stage === 'apply-requested') {
+    // 切换刚发起的 60s 内不打扰（助手等本进程退出是正常流程）；超时仍在 → 助手已死，恢复到可点击。
+    const requestedAge = Date.now() - Date.parse(stage.requestedAt ?? 0)
+    if (Number.isFinite(requestedAge) && requestedAge <= 60_000) return
+    if (recovery?.action === 'restore-staged') {
+      stageState = writeStageState(profile, { stage: 'staged', error: null, exitCode: null })
+      setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null, notice: null })
+      notify('上次切换未完成', `v${stage.version} 已暂存但未完成切换，请在更新中心再次点击重启更新。`)
+    }
+    else if (recovery?.action === 'mark-failed') {
+      stageState = writeStageState(profile, { stage: 'staging-failed', error: recovery.reason })
+      setUpdateState({ status: 'error', errorStage: 'staging', error: `上次更新切换未完成：${recovery.reason}。当前版本未受影响，可重试。` })
+    }
+    return
+  }
   if (stage.stage === 'staged' && updateState.status !== 'staged') {
-    const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
-    if (verdict.ok) setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null })
+    if (recovery?.action === 'keep-staged') setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null })
+    else if (recovery?.action === 'mark-failed') {
+      stageState = writeStageState(profile, { stage: 'staging-failed', error: recovery.reason })
+      setUpdateState({ status: 'error', errorStage: 'staging', error: `暂存更新校验失败：${recovery.reason}。当前版本未受影响。` })
+    }
     return
   }
   if (stage.stage === 'applied' && !['idle', 'current'].includes(updateState.status)) {
@@ -937,6 +976,24 @@ async function resumeStageAtBoot() {
     }
     return
   }
+  // 陈旧暂存防护 + 中断切换恢复（纯决策在 update-stage.mjs，可单测）。
+  // 铁律：恢复只回到「用户可点击」状态，绝不自动应用/自动重启。
+  const recovery = resolveStageRecovery({ stage, currentVersion: currentVersion(), verifyStaged: verifyStagedInstall })
+  if (recovery?.action === 'discard-stale') {
+    discardStaleStageRow(stage, `当前已是 v${currentVersion()}，已忽略指向 v${stage.version} 的旧暂存。`)
+    return
+  }
+  if (recovery?.action === 'restore-staged') {
+    stageState = writeStageState(profile, { stage: 'staged', error: null, exitCode: null })
+    setUpdateState({ status: 'staged', stagedVersion: stage.version, error: null, errorStage: null, notice: null })
+    notify('上次切换未完成', `v${stage.version} 已暂存但未完成切换，请在更新中心再次点击重启更新。`)
+    return
+  }
+  if (recovery?.action === 'mark-failed') {
+    stageState = writeStageState(profile, { stage: 'staging-failed', error: recovery.reason })
+    setUpdateState({ status: 'error', errorStage: 'staging', error: `上次更新切换未完成：${recovery.reason}。当前版本未受影响，可重试。` })
+    return
+  }
   if (stage.stage === 'staging') {
     const exit = readStageExitCode(profile, { since: Date.parse(stage.startedAt ?? 0) })
     if (exit !== null) {
@@ -960,9 +1017,8 @@ async function resumeStageAtBoot() {
     return
   }
   if (stage.stage === 'staged') {
-    const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
-    if (verdict.ok) setUpdateState({ status: 'staged', stagedVersion: stage.version })
-    else stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })
+    // keep-staged：更新中心的「重启并更新」保持可见（与轮询路径同语义）。
+    if (recovery?.action === 'keep-staged') setUpdateState({ status: 'staged', stagedVersion: stage.version })
   }
 }
 
@@ -970,6 +1026,12 @@ function restartToApply() {
   if (!app.isPackaged || process.platform !== 'win32' || restarting || stopping) return
   const stage = readStageState(profile)
   if (!stage || stage.stage !== 'staged') return
+  // 陈旧暂存防护（防御纵深）：当前版本已 ≥ 暂存版本时拒绝把用户装回旧版；
+  // 轮询/启动恢复本应已清理，这里兜底并立即清掉状态。
+  if (stageIsStale(stage, currentVersion())) {
+    discardStaleStageRow(stage, `当前已是 v${currentVersion()}，无需安装旧暂存。`)
+    return
+  }
   const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
   if (!verdict.ok) {
     stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })

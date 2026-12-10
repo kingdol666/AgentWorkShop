@@ -12,7 +12,7 @@ import type { WorkshopPermissionScope } from '../../../../../shared/workshop-pro
 import { AppError } from '../../../../utils/errors'
 import { WORKSHOP_PERMISSION_SCOPE_HEADER, parseWorkshopPermissionScope } from '../../../../../shared/workshop-protocol'
 import { agentMentions, resolveMentions, userMentions } from '../chat-mention'
-import { buildMessage, log, resolveOwnerName } from './helpers'
+import { buildMessage, log, resolveOwnerName, resolveSessionClone } from './helpers'
 import { parseJson } from '../../db/database'
 import { projectChatMessage, projectChatSnapshot } from '../chat-projection'
 import { withTransaction } from '../../db/transaction'
@@ -59,6 +59,13 @@ export abstract class ManagerChat extends ManagerAccess {
   /** 用户展示名解析(60s 缓存;失败回落 id 前缀) */
   protected displayNameOf(userId: string): string {
     return resolveOwnerName(userId) ?? userId.slice(0, 8)
+  }
+
+  protected chatSessionId(channelId: string, messageId: string): string | undefined {
+    const sourceId = this.chatMessageRepo.findById(messageId)?.replyToId ?? messageId
+    const row = this.deps.db.prepare('SELECT session_id AS sessionId FROM messages WHERE id IN (?, ?) AND channel_id = ? AND session_id IS NOT NULL LIMIT 1')
+      .get(messageId, sourceId, channelId) as { sessionId: string } | undefined
+    return row?.sessionId
   }
 
   /** 群聊历史(投影;分页 cursor = beforeId) */
@@ -173,6 +180,7 @@ export abstract class ManagerChat extends ManagerAccess {
     clientMessageId?: string
     agentTargets: ChatMention[]
     userTargets: ChatMention[]
+    sessionId?: string
   }): { message: ChatMessageRow, deliveries: ChatDeliveryRow[] } {
     return this.inTransaction(() => {
       const created = this.chatMessageRepo.create({
@@ -186,6 +194,22 @@ export abstract class ManagerChat extends ManagerAccess {
         requesterUserId: input.user.id,
         clientMessageId: input.clientMessageId,
       })
+      if (input.sessionId) {
+        this.deps.repos.messages.create({
+          id: created.row.id,
+          channelId: input.channelId,
+          sessionId: input.sessionId,
+          actorUserId: input.user.id,
+          role: 'ROLE_USER',
+          parts: [{ text: input.text }],
+          metadata: {
+            'x-aw-session-id': input.sessionId,
+            'x-aw-from-user-id': input.user.id,
+            'x-aw-from-label': created.row.senderName,
+          },
+          state: 'consumed',
+        })
+      }
       const dels = input.agentTargets.map(m => this.chatMessageRepo.createDelivery({
         chatMessageId: created.row.id,
         channelId: input.channelId,
@@ -246,6 +270,7 @@ export abstract class ManagerChat extends ManagerAccess {
     channelId: string,
     user: ActingUser,
     input: { text: string, mentions?: ChatMention[], replyToId?: string | null, clientMessageId?: string },
+    session?: { id: string, members: Record<string, string> },
   ): {
     message: ChatMessageDto
     deliveries: Array<{ deliveryId: string, agentId: string, status: string }>
@@ -269,6 +294,13 @@ export abstract class ManagerChat extends ManagerAccess {
     if (existing) return this.replayChatMessage(existing)
 
     const agentTargets = agentMentions(resolved.mentions)
+    const sessionTargets = session
+      ? [...new Map(agentTargets.map((mention) => {
+          const id = resolveSessionClone(session.members, mention.id)
+          if (!id) throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '提到的 Agent 不属于该会话')
+          return [id, { ...mention, id }]
+        })).values()]
+      : agentTargets
     const userTargets = userMentions(resolved.mentions).filter(m => m.id !== user.id)
 
     // ④ 同事务落库
@@ -280,12 +312,22 @@ export abstract class ManagerChat extends ManagerAccess {
       mentions: resolved.mentions,
       replyToId,
       clientMessageId: input.clientMessageId,
-      agentTargets,
+      agentTargets: sessionTargets,
       userTargets,
+      sessionId: session?.id,
     })
 
     // ⑤ 事务已提交:发布阶段(失败不回滚)
     this.publishChatMessage(channelId, message.id)
+    if (session) {
+      const timelineMessage = buildMessage(channelId, 'ROLE_USER', [{ text }], {
+        'x-aw-session-id': session.id,
+        'x-aw-from-user-id': user.id,
+        'x-aw-from-label': message.senderName,
+      })
+      timelineMessage.messageId = message.id
+      this.ensureChannelBus(channelId).notifyMessage(timelineMessage)
+    }
     for (const m of userTargets) {
       this.publishNotification(`mention:${message.id}:${m.id}`)
     }
@@ -346,8 +388,10 @@ export abstract class ManagerChat extends ManagerAccess {
     // 的重投不会产生第二条 mailbox 消息(整改计划阶段2)
     const mailboxMessageId = `dlv-${deliveryId}`
     try {
+      const sessionId = this.chatSessionId(channelId, chatMessageId)
       const message = buildMessage(channelId, 'ROLE_USER', [{ text: this.chatPromptText(ctx.requesterName, text) }], {
         'x-aw-target-agent': targetAgentId,
+        ...(sessionId ? { 'x-aw-session-id': sessionId } : {}),
         'x-aw-msg-priority': 'immediate',
         // 人类发送者:稳定用户 id(权威)+ 展示名(渲染);禁止仅凭 fromLabel 归属
         'x-aw-from-user-id': ctx.requesterUserId,

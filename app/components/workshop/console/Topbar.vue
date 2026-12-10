@@ -174,9 +174,9 @@ defineExpose({ focusDrawerTrigger })
 }
 .chan-title {
   overflow: hidden;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--chat-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -185,14 +185,14 @@ defineExpose({ focusDrawerTrigger })
 .chan-hash {
   display: inline-grid;
   place-items: center;
-  width: 23px;
-  height: 23px;
-  margin-inline-end: 6px;
-  font: 600 13px var(--font-mono);
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 7px;
+  font: 600 12px var(--font-mono);
   vertical-align: 1px;
-  color: var(--ws-accent);
-  background: var(--ws-selected);
-  border-radius: 7px;
+  color: var(--chat-ink-faint);
+  background: var(--chat-surface-raised);
+  border-radius: 6px;
 }
 
 /* Status stays textual; the dot and tint are redundant cues. */
@@ -209,12 +209,12 @@ defineExpose({ focusDrawerTrigger })
 .ws-state {
   --state-ink: var(--chat-ink-soft);
   padding: 4px 8px 4px 20px;
-  font: 600 11px/1.25 var(--font-mono);
-  letter-spacing: 0.025em;
+  font: 600 10px/1.25 var(--font-mono);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--state-ink);
-  background: color-mix(in srgb, var(--state-ink) 9%, var(--chat-surface));
-  border: 1px solid color-mix(in srgb, var(--state-ink) 24%, var(--chat-line));
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-line);
   border-radius: var(--radius-pill);
 }
 .ws-state[data-state='open'] { --state-ink: var(--tone-success-dot); }
@@ -224,6 +224,7 @@ defineExpose({ focusDrawerTrigger })
   font: 11px/1.25 var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--chat-ink-faint);
+  opacity: 0.75;
   white-space: nowrap;
 }
 .right-rule {

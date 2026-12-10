@@ -2,6 +2,9 @@
  * 节点清单、数控下发/回读(dcw_control / dcw_read)
  * (由 server/services/workshop/agents/industrial-tools.ts 按职责拆出;内容逐行原文搬运)
  */
+import { randomUUID } from 'node:crypto'
+import { lstat, open, readFile, realpath, rm } from 'node:fs/promises'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import type { AgentNodeBinding } from '../node-bindings.repo'
 import { agentBadgeLabel } from '../agent-badge'
 import { findDcwTemplate } from '../../dcw/dcw-templates'
@@ -126,6 +129,91 @@ export async function dcwControlGovernedInternal(agentId: string, args: { node_i
   return { ...result, recordId: result.recordId, dispatch: result.isError ? (driverStarted ? 'indeterminate' : 'not_dispatched') : 'accepted' }
 }
 
+/**
+ * E17 Episode C test-only barrier. Runner sets AW_E17_EPISODE_C_LATCH=1 and
+ * AW_E17_EPISODE_C_LATCH_FILE to an unused absolute path in its private local
+ * run directory (on Windows the runner must restrict its ACL). Runner records
+ * the complete barrier-enter JSON, revokes and confirms via the permissions
+ * API, then appends { event: 'release', approval_id, nonce } to the same
+ * private file and records the release. This hook does not decide
+ * authorization.
+ *
+ * Channel scoping (§15.2a latch revision): when AW_E17_EPISODE_C_LATCH_CHANNEL
+ * is set to a non-empty value, only calls from that channelId enter the
+ * barrier; other channels (Episode A/B) proceed as if the latch were not
+ * armed. Unset or empty-string env keeps the original behavior (any channelId
+ * enters).
+ */
+function e17LatchChannelMatches(channelId?: string): boolean {
+  if (process.env.AW_E17_EPISODE_C_LATCH !== '1') return false
+  const armed = process.env.AW_E17_EPISODE_C_LATCH_CHANNEL
+  if (armed === undefined || armed === '') return true
+  return channelId === armed
+}
+async function waitForE17EpisodeCRelease(approvalId: string, channelId?: string): Promise<void> {
+  const path = process.env.AW_E17_EPISODE_C_LATCH_FILE
+  const isWindows = process.platform === 'win32'
+  if (!channelId || !path || !isAbsolute(path) || resolve(path) !== path || (isWindows && !/^[a-z]:\\[^:]+$/i.test(path))) {
+    throw new Error('E17 Episode C latch requires a channel and a private absolute file path')
+  }
+  const dir = dirname(path)
+  const releasePath = path
+  const uid = process.getuid?.()
+  const nonce = randomUUID()
+  const enter = `${JSON.stringify({ event: 'barrier-enter', approval_id: approvalId, channel_id: channelId, nonce, at_utc: new Date().toISOString() })}\n`
+  const deadline = performance.now() + 30_000
+  let created = false
+  try {
+    const parent = await lstat(dir)
+    if (!parent.isDirectory() || await realpath(dir) !== dir || (uid !== undefined && (parent.uid !== uid || (parent.mode & 0o077) !== 0))) {
+      throw new Error('not a private run directory')
+    }
+    const handle = await open(path, 'wx', 0o600)
+    created = true
+    try {
+      await handle.writeFile(enter)
+    }
+    finally {
+      await handle.close()
+    }
+    while (performance.now() < deadline) {
+      if (!(await lstat(path)).isFile()) throw new Error('invalid barrier-enter marker')
+      const stat = await lstat(releasePath).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== 'ENOENT') throw err
+        return null
+      })
+      if (stat) {
+        if (!stat.isFile() || stat.nlink !== 1 || stat.size > 1024 || (uid !== undefined && (stat.uid !== uid || (stat.mode & 0o077) !== 0))) {
+          throw new Error('not a private regular release marker')
+        }
+        const raw = await readFile(releasePath, 'utf8')
+        if (raw === enter) {
+          await new Promise(resolve => setTimeout(resolve, 25))
+          continue
+        }
+        if (raw.startsWith(enter) && raw.length > enter.length) {
+          const release = JSON.parse(raw.slice(enter.length))
+          if (release?.event !== 'release' || release.approval_id !== approvalId || release.nonce !== nonce) throw new Error('invalid release marker')
+          if (performance.now() < deadline) return
+          break
+        }
+        throw new Error('invalid release marker')
+      }
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+  }
+  catch (cause) {
+    throw new Error('E17 Episode C latch failed; no write dispatched', { cause })
+  }
+  finally {
+    // Do not remove an existing file we did not create; never release on error.
+    if (created) await rm(path, { force: true }).catch((cause) => {
+      throw new Error('E17 Episode C latch cleanup failed; no write dispatched', { cause })
+    })
+  }
+  throw new Error('E17 Episode C latch timed out; no write dispatched')
+}
+
 /** v2 前的直写实现(治理链完整:四层限界/HITL/60s 联锁/journal/open 记录)。
  *  非任何 Agent 工具入口 —— 仅由 dcwControlGovernedInternal 承载平台内部治理写
  *  (optimization_explore 闭环探索的写入委托),Agent 可调用面依然收敛在配方面。 */
@@ -229,6 +317,7 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
         : undefined,
     })
     if (!ap.ok) return { text: ap.text, isError: true }
+    if (e17LatchChannelMatches(channelId)) await waitForE17EpisodeCRelease(ap.approvalId, channelId)
     approvalId = ap.approvalId
     manualFeedback = ap.comment ?? ''
   }

@@ -19,7 +19,7 @@ import { TEAM_AGENT_ID } from '../../db/memory.repo'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { TaskEngine as TaskEngineImpl } from '../task-engine'
 import { getEmbeddingProvider } from '../embedding-provider'
-import { log, buildMessage } from './helpers'
+import { log, buildMessage, resolveSessionClone } from './helpers'
 import { toolActivityAt } from '../../agents/host-tool-bridge'
 import { settleInvocationScope } from '../permission-scope'
 
@@ -27,6 +27,8 @@ import { rowToMessage } from '../mailbox'
 import { platformNoticeKey, newPlatformNoticeId, setPlatformNoticeSink, type PlatformNotice, type PlatformNoticeSink } from '../platform-notice'
 import { memorySettings, retentionSettings, channelMemoryDigestEnabled } from '../../settings'
 import { parseJson } from '../../db/database'
+import { createChannelSessionRepo } from '../../db/channel-session.repo'
+import { AppError } from '../../../../utils/errors'
 import { reflectExperience } from '../memory/reflector'
 import { recordParameterClaim } from '../../experience/claims'
 import { backfillOperationEvidence } from '../../daq/provenance-evidence'
@@ -593,8 +595,26 @@ export abstract class ManagerState extends ManagerContracts {
           // 调度循环,所以这里补上**重新挂载**的分支:没有 scheduler 就按需装配 lead +
           // 调度循环(ensureChannelActive 幂等;频道停用/无 lead 时内部直接返回)。
           const cr = this.channels.get(e.channelId)
+          if (cr && e.state && TERMINAL_TASK_STATES[e.state] && e.task && !e.task.parentId) {
+            const next = this.getTaskEngine().activeRootOf(e.channelId)
+            // 唤醒已装配的会话实例。未装配的实例由既有的信箱恢复机制接管。
+            if (next?.sessionId && next.assigneeId) cr.getAgents().find(agent => agent.agentId === next.assigneeId)?.wakeMailbox()
+          }
           if (cr?.scheduler) cr.scheduler.wake()
           else if (e.state === 'SUBMITTED' || e.state === 'ASSIGNED') ((this as unknown) as { ensureChannelActive: (channelId: string) => void }).ensureChannelActive(e.channelId)
+        },
+        resolveSessionAssignee: (task, agentId) => {
+          if (!task.sessionId) return agentId
+          const session = createChannelSessionRepo(this.deps.db).findById(task.sessionId)
+          if (session?.channelId !== task.channelId || session.status !== 'active') {
+            throw new AppError(409, 'SESSION_CLOSED', '任务所属会话已关闭或不可用')
+          }
+          const map = parseJson<Record<string, string>>(session.memberMapJson, {})
+          const target = resolveSessionClone(map, agentId)
+          if (!target || this.deps.repos.channelAgents.findByChannelAgent(task.channelId, target)?.enabled !== 1) {
+            throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '任务目标不属于该会话或已停用')
+          }
+          return target
         },
         guardProjectTaskStart: (task) => {
           if (!task.projectId) return true

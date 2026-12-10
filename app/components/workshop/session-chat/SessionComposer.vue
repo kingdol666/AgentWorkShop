@@ -52,8 +52,8 @@ const placeholder = computed(() => {
   if (props.canJoin) return '加入会话后即可发言'
   if (!props.canPost) return '你没有该会话的发言权限'
   return mode.value === 'task'
-    ? '首行 = 任务标题，其余 = 任务描述；@Agent 指定执行者，缺省 Leader（Ctrl/⌘+Enter 下发）'
-    : '默认发给 Leader；@Agent 只发即时消息；/task 开头则下发任务（Enter 发送）'
+    ? '首行是任务标题，其余是描述'
+    : '输入消息，@Agent 触发执行'
 })
 const hint = computed(() => {
   if (props.closed) return '只读历史：会话已关闭，新建会话后继续'
@@ -194,42 +194,6 @@ defineExpose({ clear, focus })
       class="sc-card"
       :class="{ 'is-disabled': !canPost || closed }"
     >
-      <div class="sc-top">
-        <div
-          class="sc-seg"
-          role="group"
-          aria-label="发送类型"
-        >
-          <button
-            type="button"
-            :class="{ on: mode === 'message' }"
-            :aria-pressed="mode === 'message'"
-            @click="setMode('message')"
-          >
-            消息
-          </button>
-          <button
-            type="button"
-            :class="{ on: mode === 'task' }"
-            :aria-pressed="mode === 'task'"
-            @click="setMode('task')"
-          >
-            任务
-          </button>
-        </div>
-        <span class="sc-mode-hint">{{ mode === 'task' ? '首行 = 标题 · 缺省 Leader' : '无 @ = Leader · /task = 任务' }}</span>
-        <span class="sc-spacer" />
-        <button
-          v-if="canJoin"
-          type="button"
-          class="sc-join"
-          @click="emit('join')"
-        >
-          <span class="i-tabler-user-plus" />
-          加入会话
-        </button>
-      </div>
-
       <div
         v-if="mentionOpen && mentionFiltered.length"
         class="sc-mention"
@@ -267,10 +231,42 @@ defineExpose({ clear, focus })
       />
 
       <div class="sc-bottom">
+        <div
+          class="sc-seg"
+          role="group"
+          aria-label="发送类型"
+        >
+          <button
+            type="button"
+            :class="{ on: mode === 'message' }"
+            :aria-pressed="mode === 'message'"
+            @click="setMode('message')"
+          >
+            消息
+          </button>
+          <button
+            type="button"
+            :class="{ on: mode === 'task' }"
+            :aria-pressed="mode === 'task'"
+            @click="setMode('task')"
+          >
+            任务
+          </button>
+        </div>
         <span class="sc-hint">{{ hint }}</span>
         <span class="sc-spacer" />
         <span class="sc-kbd"><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
         <button
+          v-if="canJoin"
+          type="button"
+          class="sc-join"
+          @click="emit('join')"
+        >
+          <span class="i-tabler-user-plus" />
+          加入会话
+        </button>
+        <button
+          v-else
           type="button"
           class="sc-send"
           :disabled="!canSend"
@@ -287,78 +283,73 @@ defineExpose({ clear, focus })
 <style scoped>
 .sc-wrap {
   flex: 0 0 auto;
-  padding: 8px var(--ws-gutter) 12px;
-  background: linear-gradient(180deg, transparent, var(--chat-canvas) 34%);
+  padding: 6px var(--ws-gutter) 14px;
+  background: var(--chat-canvas);
 }
 .sc-card {
   position: relative;
-  width: min(820px, 100%);
-  padding: 9px 11px 8px;
+  width: min(784px, 100%);
+  padding: 10px 12px 8px;
   margin: 0 auto;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
   border-radius: 16px;
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--chat-ink) 7%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--chat-ink) 5%, transparent);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .sc-card:focus-within {
-  border-color: color-mix(in srgb, var(--ws-accent) 45%, var(--chat-line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-accent) 10%, transparent), 0 10px 30px color-mix(in srgb, var(--chat-ink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--chat-ink) 26%, var(--chat-line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chat-ink) 5%, transparent), 0 2px 10px color-mix(in srgb, var(--chat-ink) 6%, transparent);
 }
-.sc-card.is-disabled { box-shadow: none; opacity: 0.92; }
-.sc-top {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 1px 2px 6px;
-}
+.sc-card.is-disabled { box-shadow: none; opacity: 0.9; }
 .sc-seg {
   display: inline-flex;
-  padding: 2px;
-  background: color-mix(in srgb, var(--chat-ink) 4%, transparent);
-  border-radius: 8px;
+  gap: 2px;
+  align-items: center;
 }
 .sc-seg button {
-  padding: 3px 10px;
-  font-size: 11.5px;
-  color: var(--chat-ink-soft);
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--chat-ink-faint);
   cursor: pointer;
   background: transparent;
   border: 0;
   border-radius: 6px;
+  transition: color 0.12s ease, background-color 0.12s ease;
 }
+.sc-seg button:hover { color: var(--chat-ink); background: var(--hover-tint); }
 .sc-seg button.on {
+  font-weight: 500;
   color: var(--chat-ink);
-  background: var(--chat-surface);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--chat-ink) 10%, transparent);
-}
-.sc-mode-hint {
-  font-size: 10.5px;
-  color: var(--chat-ink-faint);
+  background: var(--chat-surface-raised);
 }
 .sc-spacer { flex: 1 1 auto; }
 .sc-join {
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  padding: 4px 9px;
-  font-size: 11px;
-  color: var(--ws-accent);
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--chat-surface);
   cursor: pointer;
-  background: color-mix(in srgb, var(--ws-accent) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ws-accent) 25%, var(--chat-line));
-  border-radius: 7px;
+  background: var(--chat-accent);
+  border: 1px solid var(--chat-accent);
+  border-radius: 8px;
 }
+.sc-join:hover { background: var(--chat-accent-strong); }
 .sc-input {
   display: block;
   width: 100%;
   max-height: 180px;
-  min-height: 42px;
-  padding: 5px 4px 4px;
+  min-height: 48px;
+  padding: 4px 4px 2px;
   overflow-y: auto;
   font-family: var(--font-body);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 14.5px;
+  line-height: 1.7;
   color: var(--chat-ink);
   resize: none;
   background: transparent;
@@ -371,43 +362,45 @@ defineExpose({ clear, focus })
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 4px 2px 0;
+  padding: 4px 0 0;
 }
 .sc-hint {
   overflow: hidden;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--chat-ink-faint);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sc-kbd {
   flex: 0 0 auto;
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--chat-ink-faint);
 }
 .sc-kbd kbd {
   padding: 0 4px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 9.5px;
   background: var(--chat-canvas);
   border: 1px solid var(--chat-line);
   border-radius: 4px;
 }
 .sc-send {
   display: grid;
+  flex: 0 0 auto;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  color: var(--chat-canvas);
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+  color: var(--chat-surface);
   cursor: pointer;
-  background: var(--ws-accent);
+  background: var(--chat-accent);
   border: 0;
-  border-radius: 9px;
-  transition: transform 0.12s ease, opacity 0.12s ease;
+  border-radius: 50%;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease;
 }
-.sc-send:hover:not(:disabled) { transform: translateY(-1px); }
+.sc-send:hover:not(:disabled) { background: var(--chat-accent-strong); transform: translateY(-1px); }
 .sc-send:active:not(:disabled) { transform: translateY(0); }
-.sc-send:disabled { cursor: default; opacity: 0.35; }
+.sc-send:disabled { cursor: default; opacity: 0.3; }
 .sc-mention {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -418,37 +411,37 @@ defineExpose({ clear, focus })
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
   border-radius: 10px;
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--chat-ink) 12%, transparent);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--chat-ink) 14%, transparent);
 }
 .sc-mention-item {
   display: flex;
   gap: 8px;
   align-items: center;
   width: 100%;
-  padding: 5px 7px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 12.5px;
   color: var(--chat-ink);
   text-align: left;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
 }
-.sc-mention-item.on { background: color-mix(in srgb, var(--ws-accent) 9%, transparent); }
+.sc-mention-item.on { background: var(--hover-tint); }
 .sc-mention-avatar {
   display: grid;
   place-items: center;
   width: 20px;
   height: 20px;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 650;
   color: var(--chat-surface);
   background: var(--chat-ink-faint);
   border-radius: 50%;
 }
-.sc-mention-avatar.agent { background: var(--ws-accent); }
+.sc-mention-avatar.agent { background: var(--chat-ink-soft); }
 .sc-mention-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-mention-kind { font-family: var(--font-mono); font-size: 9px; color: var(--chat-ink-faint); }
+.sc-mention-kind { font-size: 10.5px; color: var(--chat-ink-faint); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {

@@ -131,16 +131,15 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
   color: var(--chat-ink);
 }
 
-/* Session strip and thread share the dock's inline reading measure; scroll ownership stays with each view. */
+/* Session strip spans the pane (ChatGPT/Claude header line); the thread keeps the reading measure. */
 .is-chat :deep(.csh-bar) {
   gap: 6px 10px;
-  padding-block: 8px;
-  padding-inline: max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2));
-  background: var(--ws-panel);
+  padding-block: 0;
+  padding-inline: 20px;
+  background: var(--chat-canvas);
 }
-.is-chat :deep(.csh-eyebrow) { color: var(--chat-ink-soft); }
 .is-chat :deep(.csh-select) {
-  flex: 0 1 340px;
+  flex: 0 1 300px;
   min-width: 0;
 }
 .is-chat :deep(.ct-thread) {

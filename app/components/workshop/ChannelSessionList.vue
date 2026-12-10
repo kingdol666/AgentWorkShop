@@ -175,11 +175,8 @@ const goTemplates = (): void => {
          相邻 antd Select 的 DOM 上(行内 .row1 布局丢失、按钮错位)。
          ClientOnly 隔离:SSR 输出空壳,客户端一次性渲染,无水合配对。 -->
     <ClientOnly>
-      <!-- 会话分组优先(ChatGPT「历史会话」同位)：同一频道内扁平列表；邀请全局可见 -->
+      <!-- 会话分组优先(ChatGPT「历史会话」同位)：新对话行 + 会话标题由 SessionMiniList 自绘 -->
       <div class="side-section">
-        <div class="side-label">
-          {{ $t('sessionManage.title') }}
-        </div>
         <workshop-console-session-mini-list
           :channel-id="channelId"
           :active-session-id="activeSessionId"
@@ -352,8 +349,8 @@ const goTemplates = (): void => {
 }
 .ws-name {
   overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--chat-ink);
   text-overflow: ellipsis;
@@ -435,10 +432,9 @@ const goTemplates = (): void => {
 /* 分组:小写字距标签(ChatGPT「Chats/Recents」同位) */
 .side-section { margin-top: 10px; }
 .side-label {
-  padding: 0 10px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  padding: 0 9px 6px;
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--chat-ink-faint);
 }
 .empty {
@@ -531,7 +527,14 @@ const goTemplates = (): void => {
   outline: 2px solid var(--chat-accent);
   outline-offset: 1px;
 }
-.row2 { padding-left: 15px; font-size: 10.5px; color: var(--chat-ink-faint); }
+.row2 {
+  padding-left: 15px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--chat-ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .meta.syncing { font-style: italic; opacity: 0.6; }
 .row2.ws {
   display: flex;

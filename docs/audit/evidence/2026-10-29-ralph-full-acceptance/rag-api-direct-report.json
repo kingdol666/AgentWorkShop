@@ -26,7 +26,7 @@
       "id": "R4",
       "name": "tokens 铸造长期 API token",
       "pass": true,
-      "detail": "status=200 body={\"success\":true,\"token\":\"sk-DaTeQPlSKQAvZJkTNXjJVFlw3Th3OgQw5CCiQtO0pEc\",\"record\":{\"id\":\"tok-26f8d7c1a0bb0797\",\"user_id\":\"usr-da4f11dbf846d3f8\",\"name\":\"ralph-ac"
+      "detail": "status=200 body={\"success\":true,\"token\":\"<redacted>\",\"record\":{\"id\":\"tok-26f8d7c1a0bb0797\",\"user_id\":\"usr-da4f11dbf846d3f8\",\"name\":\"ralph-ac"
     },
     {
       "id": "R5",

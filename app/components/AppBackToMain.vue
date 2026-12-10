@@ -36,25 +36,24 @@ withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
   gap: 6px;
   flex: none;
   height: 30px;
-  padding: 0 11px 0 9px;
-  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
-  border-radius: 999px;
+  padding: 0 10px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: inherit;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: transparent;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
-  letter-spacing: 0.02em;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--transition-fast, 120ms ease), border-color var(--transition-fast, 120ms ease);
+  opacity: 0.72;
+  transition: background var(--transition-fast, 120ms ease), opacity var(--transition-fast, 120ms ease);
 }
 
 .app-back-to-main:hover {
-  background: color-mix(in srgb, currentColor 16%, transparent);
-  border-color: color-mix(in srgb, currentColor 38%, transparent);
-  color: inherit;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  opacity: 1;
 }
 
 .app-back-to-main:focus-visible {

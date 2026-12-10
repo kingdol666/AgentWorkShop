@@ -201,24 +201,27 @@ const requireReply = defineModel<boolean>('requireReply', { required: true })
   align-items: center;
 }
 
-/* 模式段控:聊天声部的 pill tabs(不动全局 .aw-seg,避免影响其他表单) */
+/* 模式段控:聊天声部的轻量文字 tabs（与会话内 composer 同语言） */
 .composer-bar .aw-seg {
-  background: var(--chat-surface-raised);
-  border-color: var(--chat-line);
-  border-radius: var(--radius-pill);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 8px;
 }
 .composer-bar .aw-seg button {
-  padding: 4px 11px;
-  font-size: 11.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
   color: var(--chat-ink-faint);
-  border-radius: var(--radius-pill);
+  border-radius: 6px;
+  transition: color 0.12s ease, background-color 0.12s ease;
 }
 .composer-bar .aw-seg button + button { box-shadow: none; }
 .composer-bar .aw-seg button.on {
+  font-weight: 500;
   color: var(--chat-ink);
-  background: color-mix(in srgb, var(--chat-ink) 9%, transparent);
+  background: var(--chat-surface-raised);
 }
-.composer-bar .aw-seg button:not(.on):hover { color: var(--chat-ink); }
+.composer-bar .aw-seg button:not(.on):hover { color: var(--chat-ink); background: var(--hover-tint); }
 
 /* 回执切换 chip */
 .chip-toggle {

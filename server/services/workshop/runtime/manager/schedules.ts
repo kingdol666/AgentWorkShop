@@ -347,8 +347,10 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       repo: this.deps.repos.schedules,
       // 与人类控制台提交同链路:懒装配/信箱/调度循环/HITL 全部复用;
       // fromLabel 盖章使时间线一眼可辨「定时触发」
-      submitTask: async ({ channelId, title, description }) => {
-        const task = await this.submitChannelTask({ channelId, title, description, fromLabel: '定时任务' })
+      submitTask: async ({ channelId, ownerUserId, title, description }) => {
+        const actorId = ownerUserId ?? this.requireChannelRow(channelId).ownerUserId
+        if (!actorId) throw new AppError(409, 'CHANNEL_OWNER_REQUIRED', '定时任务需要会话所有者')
+        const task = await this.submitChannelConversationTask({ channelId, actor: { id: actorId, role: 'user' }, title, description, fromLabel: '定时任务' })
         return { id: task.id }
       },
       channelHasActiveTasks: channelId => this.channelHasActiveTasks(channelId),
