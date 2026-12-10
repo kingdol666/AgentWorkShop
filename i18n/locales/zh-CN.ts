@@ -1907,6 +1907,7 @@ export default {
     noMembers: '无成员',
     messages: '会话消息流',
     noMessages: '该会话暂无消息(向成员发送任务后产生)',
+    pollError: '刷新失败，已保留当前内容：{p0}',
     closeBtn: '关闭会话',
     closeConfirmTitle: '关闭该会话？',
     closeConfirm: '关闭将取消该会话成员的全部在飞任务并停用实例，其它会话不受影响。确定关闭？',

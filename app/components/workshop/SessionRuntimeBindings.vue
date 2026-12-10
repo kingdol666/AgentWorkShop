@@ -139,6 +139,9 @@ async function resetScope(): Promise<void> {
   }
   catch (err) {
     bindingError.value = apiErrorMessage(err)
+    // 与 saveScope 同口径：CAS 冲突后必须重拉服务端最新 binding，
+    // 否则旧 overrideRevision 会让重置持续失败直到重开面板。
+    if (apiErrorCode(err) === 'SESSION_BINDING_REVISION_CONFLICT') await loadBinding()
   }
   finally {
     resettingScope.value = false

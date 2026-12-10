@@ -81,7 +81,7 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
       : null
     const prompt = peerPrompt({
       agentName: this.agentName,
-      role: this.agentRole,
+      role: this.identityRole(),
       channelId: this.channelId,
       ctxPrefix: await this.contextPrefix(),
       manual: systemManual(),

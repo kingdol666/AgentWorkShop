@@ -1503,7 +1503,9 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       if (!agent) return 'generic'
       const sessions = createChannelSessionRepo(this.deps.db).listByChannel(agent.channelId)
       const matches = sessions.filter((session) => {
-        if (session.status !== 'active' || (session.instanceKind !== 'manual' && session.instanceKind !== 'task')) return false
+        // auto(自动化锚复用会话)与 manual/task 一样携带 trusted 绑定快照，工业档判定必须一致；
+        // 漏掉会让同一 auto clone 出现「记忆层 generic、工具层 integrated」的能力分裂。
+        if (session.status !== 'active' || (session.instanceKind !== 'manual' && session.instanceKind !== 'task' && session.instanceKind !== 'auto')) return false
         const memberMap = parseJson<Record<string, string>>(session.memberMapJson, {})
         return memberMap !== null && typeof memberMap === 'object' && !Array.isArray(memberMap) && Object.values(memberMap).includes(agentId)
       })

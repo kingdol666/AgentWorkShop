@@ -1906,6 +1906,7 @@ export default {
     noMembers: 'No members',
     messages: 'Session message stream',
     noMessages: 'No messages yet (produced after tasks are sent to members)',
+    pollError: 'Refresh failed; current content kept: {p0}',
     closeBtn: 'Close session',
     closeConfirmTitle: 'Close this session?',
     closeConfirm: 'Closing cancels all in-flight tasks of this session\'s members and disables the instances; other sessions are unaffected. Close it?',

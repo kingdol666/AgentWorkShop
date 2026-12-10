@@ -144,7 +144,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: mockCaps,
     continuityMode: 'persistent',
     probe: { inprocess: true },
-    create: (config, agent) => new MockAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new MockAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'omp': {
     id: 'omp',
@@ -154,7 +154,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: ompCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || 'omp' },
-    create: (config, agent) => new OmpRpcAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new OmpRpcAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'opencode': {
     id: 'opencode',
@@ -164,7 +164,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: opencodeCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || harnessSettings().opencode_command },
-    create: (config, agent) => new OpenCodeAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new OpenCodeAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'codex': {
     id: 'codex',
@@ -174,7 +174,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: codexCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || harnessSettings().codex_command },
-    create: (config, agent) => new CodexAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new CodexAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'dsh': {
     id: 'dsh',
@@ -184,7 +184,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: dshCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || harnessSettings().dsh_command },
-    create: (config, agent) => new DshAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new DshAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'claude': {
     id: 'claude',
@@ -194,7 +194,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: claudeCaps,
     continuityMode: 'persistent',
     probe: { inprocess: true },
-    create: (config, agent) => new ClaudeSdkAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new ClaudeSdkAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'gemini': {
     id: 'gemini',
@@ -204,7 +204,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: geminiCaps,
     continuityMode: 'per_turn',
     probe: { command: c => cmdFrom(c) || harnessSettings().gemini_command },
-    create: (config, agent) => new GeminiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new GeminiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'copilot': {
     id: 'copilot',
@@ -214,7 +214,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: copilotCaps,
     continuityMode: 'per_turn',
     probe: { command: c => cmdFrom(c) || harnessSettings().copilot_command },
-    create: (config, agent) => new CopilotAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new CopilotAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'cursor': {
     id: 'cursor',
@@ -224,7 +224,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: cursorCaps,
     continuityMode: 'per_turn',
     probe: { command: c => cmdFrom(c) || harnessSettings().cursor_command },
-    create: (config, agent) => new CursorAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new CursorAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'crush': {
     id: 'crush',
@@ -234,7 +234,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: crushCaps,
     continuityMode: 'per_turn',
     probe: { command: c => cmdFrom(c) || harnessSettings().crush_command },
-    create: (config, agent) => new CrushAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new CrushAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'goose': {
     id: 'goose',
@@ -244,7 +244,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: gooseCaps,
     continuityMode: 'per_turn',
     probe: { command: c => cmdFrom(c) || harnessSettings().goose_command },
-    create: (config, agent) => new GooseAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new GooseAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'qwen': {
     id: 'qwen',
@@ -254,7 +254,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: qwenCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || harnessSettings().qwen_command },
-    create: (config, agent) => new QwenAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new QwenAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'pi': {
     id: 'pi',
@@ -264,7 +264,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: piCaps,
     continuityMode: 'per_turn',
     probe: { command: c => cmdFrom(c) || harnessSettings().pi_command },
-    create: (config, agent) => new PiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new PiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'hermes': {
     id: 'hermes',
@@ -274,7 +274,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: hermesCaps,
     continuityMode: 'persistent',
     probe: { command: c => cmdFrom(c) || harnessSettings().hermes_command },
-    create: (config, agent) => new HermesAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new HermesAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
   'aw-pi': {
     id: 'aw-pi',
@@ -284,7 +284,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
     capabilities: awPiCaps,
     continuityMode: 'persistent',
     probe: { inprocess: true },
-    create: (config, agent) => new AwPiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, channelId: agent.channelId, token: agent.token }),
+    create: (config, agent) => new AwPiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
 }
 

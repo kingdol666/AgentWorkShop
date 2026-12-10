@@ -83,6 +83,11 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     // Prefab 能力交集与会话上下文 profile，不能等到 applySessionRuntimeOverrides 之后。
     let runtimeOverrides: import('../../sessions/runtime-overrides').SessionRuntimeOverrides = readSessionRuntimeOverrides(this.deps.db, m.id)
     const agent = instanceToAgentInfo(runtimeOverrides.harness ? { ...m, harness: runtimeOverrides.harness } : m)
+    if (runtimeOverrides.harness && runtimeOverrides.harness !== m.harness) {
+      // 切 harness：旧引擎的 effort 原生别名（thinkingLevel/variant/thinking）不属于新引擎，
+      // 无条件剥除；effort 本体与 provider/model 仍按三态继承/覆盖语义走。
+      for (const alias of ['thinkingLevel', 'variant', 'thinking']) Reflect.deleteProperty(agent.config, alias)
+    }
     const cr = this.ensureChannelRuntime(m.channelId)
     const bus = this.buses.get(m.channelId)!
     const mailbox = new Mailbox(this.deps.repos.messages, m.channelId, agent.id, () => cr.wakeScheduler(), (row) => {
