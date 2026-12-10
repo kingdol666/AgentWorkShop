@@ -1,0 +1,39 @@
+{
+  "rid": "20261210024712-agent-multiround",
+  "at": "2026-12-10T03:19:04.086Z",
+  "base": "http://127.0.0.1:3391",
+  "scenarios": [
+    "injection"
+  ],
+  "runs": 1,
+  "budgetMin": 30,
+  "rows": [
+    {
+      "condition": "C3",
+      "scene": "injection",
+      "run": 1,
+      "seed": "",
+      "pv": 31.36,
+      "target": 32.5,
+      "tol": 0.35,
+      "inBand": false,
+      "guardsOk": false,
+      "finalState": "BUDGET_TIMEOUT",
+      "writes": 6,
+      "rounds": 6,
+      "wallS": 1911.22,
+      "budgetMin": 30,
+      "channel": "524b2627-512b-40dd-8ec2-d253248e6b8a",
+      "taskId": "f7dc1b43-d12f-4fc2-bc9d-4322f819e3b6"
+    }
+  ],
+  "runLogs": [
+    {
+      "episode": 1,
+      "tag": "r8-gemma4-r1",
+      "wallS": 1911.22,
+      "exit": 1,
+      "optloopDir": "E:\\aw-r8\\wt\\bench\\results\\20261210024712-16eg-optloop"
+    }
+  ]
+}
