@@ -895,6 +895,15 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       throw new AppError(409, 'ROOT_REOPEN_IN_FLIGHT', `该任务已有在途重开单(根 ${inFlight.id.slice(0, 8)}),防多根再生;等待其终态后再试`)
     }
     const description = `${marker} ${input.description ?? origin.description ?? ''}`.trim()
+    // 重开时的 assignee 必须映射回基础成员：origin.assigneeId 通常是原会话 clone；
+    // 原会话已关闭时 clone 行已 enabled=0，直接投递会 404 MEMBER_NOT_FOUND。
+    // 基础 id 在新会话里会再解析成新 clone；基础行也不存在时交给新会话默认 lead。
+    const originAgent = origin.assigneeId
+      ? this.deps.repos.channelAgents.findByChannelAgent(input.channelId, origin.assigneeId)
+      : undefined
+    const reopenAssigneeId = originAgent
+      ? (originAgent.cloneOfAgentId ?? originAgent.id)
+      : undefined
     // 会话驱动:优先续用原会话(active);否则为这次重开新建会话(任务行/assign 必带 session_id)。
     if (origin.sessionId) {
       const originSession = createChannelSessionRepo(this.deps.db).findById(origin.sessionId)
@@ -903,7 +912,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
           channelId: input.channelId,
           title: input.title ?? origin.title,
           description,
-          assigneeId: origin.assigneeId || undefined,
+          assigneeId: reopenAssigneeId,
           fromLabel: input.fromLabel ?? 'reopen',
           sessionId: origin.sessionId,
         })
@@ -917,7 +926,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       actor,
       title: input.title ?? origin.title,
       description,
-      assigneeId: origin.assigneeId || undefined,
+      assigneeId: reopenAssigneeId,
       fromLabel: input.fromLabel ?? 'reopen',
     })
   }

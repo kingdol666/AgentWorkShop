@@ -381,10 +381,14 @@ async function dispatch(
       const caller = token ? manager.findByToken(token) : undefined
       if (!caller) fail(-32005, 'Agent not authorized: message/send 需要有效 token 确定发送方')
       if (!findAgent(manager, agentId)) fail(-32001, `Agent not found: ${agentId}`)
+      // tasks/send 已透传 metadata.productId；message/send 走同一会话创建路径时也必须带，
+      // 否则多产品 integrated 频道会 SESSION_PRODUCT_REQUIRED。
+      const productId = typeof p.message.metadata?.productId === 'string' ? p.message.metadata.productId : undefined
       const message = await manager.sendAgentConversationMessage(caller.channelId, caller.id, {
         toAgentId: agentId,
         parts: p.message.parts,
         metadata: p.message.metadata,
+        productId,
       })
       return ok(id, message)
     }

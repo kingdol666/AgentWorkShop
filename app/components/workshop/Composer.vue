@@ -223,7 +223,7 @@ const send = async (): Promise<void> => {
   try {
     if (mode.value === 'chat') {
       // 会话驱动（2026-12-02）：无选中会话时，任何发给 Agent 的消息都会建会话并选中；
-      // 没有 @Agent 时是人类闲聊（落会话、不触发回合），有 @Agent 才执行。
+      // 无 @Agent 时默认投给 Leader clone 并触发回合（requireReply），@ 可指定执行者。
       const agentMentions = draftAgentMentions.value
       const mentions = parseMentions(text)
       const fp = fingerprintOf(text, null, mentions)
@@ -509,8 +509,14 @@ const placeholder = computed(() => {
       />
     </div>
     <div class="composer-hint">
-      <span><kbd>Enter</kbd> {{ $t('chat.enterHint') }}</span>
-      <span><kbd>Shift</kbd><span class="hint-plus">+</span><kbd>Enter</kbd> {{ $t('chat.shiftEnterHint') }}</span>
+      <template v-if="mode === 'task'">
+        <span><kbd>Ctrl</kbd><span class="hint-plus">+</span><kbd>Enter</kbd> {{ $t('composer.submitHint') }}</span>
+        <span><kbd>Enter</kbd> {{ $t('composer.newlineHint') }}</span>
+      </template>
+      <template v-else>
+        <span><kbd>Enter</kbd> {{ $t('chat.enterHint') }}</span>
+        <span><kbd>Shift</kbd><span class="hint-plus">+</span><kbd>Enter</kbd> {{ $t('chat.shiftEnterHint') }}</span>
+      </template>
       <span class="composer-hint-spacer" />
       <span class="composer-disclaimer">{{ $t('chat.disclaimer') }}</span>
     </div>

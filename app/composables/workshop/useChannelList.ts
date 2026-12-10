@@ -52,7 +52,8 @@ export function useChannelList(wsId: Ref<string>) {
         /** 实体基线(WS 快照)是否已到达:未到时计数不可信,展示"同步中"而非误导性的 0 */
         synced: entity !== undefined,
         busy: entities.busyCount(id),
-        agents: entities.agents[id]?.length ?? 0,
+        // 只数基础成员：会话 clone 不是"频道成员"（R21：Header 4 人、侧栏 8 人）。
+        agents: (entities.agents[id] ?? []).filter(a => !a.sessionId).length,
         activeTasks: (entities.tasks[id] ?? []).filter(t => !['COMPLETED', 'CANCELED', 'FAILED'].includes(t.state)).length,
         workspace: meta?.workspace ?? '',
         /** v16 定时标志:该 channel 启用的定时计划数(>0 显示「定时」标签) */

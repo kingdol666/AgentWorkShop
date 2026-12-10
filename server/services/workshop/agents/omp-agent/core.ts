@@ -118,6 +118,8 @@ export abstract class OmpRpcAgentImplCore extends BaseAgentImpl {
       agentId: typeof config.agentId === 'string' ? config.agentId : '',
       name: typeof config.name === 'string' ? config.name : undefined,
       role: config.role === 'lead' ? 'lead' : 'worker',
+      // 会话内身份必须随 factory 注入（clone 的频道 role=worker、sessionRole=lead）
+      sessionRole: config.sessionRole === 'lead' ? 'lead' : config.sessionRole === 'worker' ? 'worker' : null,
       channelId: typeof config.channelId === 'string' ? config.channelId : '',
     })
     this.config = config as OmpAgentConfig

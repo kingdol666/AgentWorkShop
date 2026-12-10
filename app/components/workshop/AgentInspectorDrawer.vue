@@ -115,16 +115,30 @@ const sendText = ref('')
 const priority = ref<'immediate' | 'task'>('immediate')
 const requireReply = ref(false)
 const sending = ref(false)
+/** 目标若是会话 clone，必须走会话消息端点（旧频道端点会 409 / 隐式建私有会话）。 */
+const targetSessionId = computed(() =>
+  props.agentId ? (entities.agentById(props.channelId, props.agentId)?.sessionId ?? null) : null,
+)
 const send = async (): Promise<void> => {
   if (!props.agentId || !sendText.value.trim()) return
   sending.value = true
   try {
-    await api.injectMessage(props.channelId, {
-      toAgentId: props.agentId,
-      text: sendText.value.trim(),
-      priority: priority.value,
-      requireReply: requireReply.value,
-    })
+    const text = sendText.value.trim()
+    if (targetSessionId.value) {
+      await api.sendSessionMessage(props.channelId, targetSessionId.value, {
+        text,
+        clientMessageId: globalThis.crypto.randomUUID(),
+        toAgentId: props.agentId,
+      })
+    }
+    else {
+      await api.injectMessage(props.channelId, {
+        toAgentId: props.agentId,
+        text,
+        priority: priority.value,
+        requireReply: requireReply.value,
+      })
+    }
     message.success(t('agentInspectorDrawer.k1y2jrsr021'))
     sendText.value = ''
   }

@@ -1,3 +1,12 @@
+## v0.26.19 — 会话驱动修复与自动化会话复用（2026-12-10）
+
+- **自动入口复用会话**：schedule 按计划、跨频道按 peer pair、外部 A2A 按 caller→target 复用同一 active 会话；新增 `automation_sessions` 锚表（schema v12），不再每次新建且永不关闭，修复第 9 次 `429 SESSION_LIMIT`。实机 schedule run-now ×9 全部 200 且 1 个会话；跨频道 ×9 source/target 各 1 个会话。
+- **会话 Lead clone 真正成为 Lead**：`sessionRole` 注入全部 harness 构造、工具面、`dispatch_task` 门与任务权限面；lead clone 可 dispatch/reassign，不再以 worker 身份等待“外部 lead 授权”。
+- **reopen / A2A / 调度**：关闭会话后 reopen 把旧 clone 映射回基础成员（200 + 新会话）；A2A `message/send` 透传 `productId`，`/a2a/send` 与 MCP 收口到会话入口；监督决策只接受带 `kind` 的对象（修复 `[12,14]` 触发 `'taskId' in 12`）。
+- **UI/交互**：欢迎/空态统一“无 @ 默认发给 Leader”；任务模式显示 Ctrl+Enter 提交；侧栏成员数排除会话 clone；静默轮询保留错误态；Agent Inspector 发消息走会话端点。
+- **数据/审计**：`daq_query` 的“库内最新样本”改取真实最新（实测滞后 6000s→1s）；干预台账补 session 戳；桌面更新重试重置 respawn/checkedAt。
+- **验证**：unit **2956 / 2946 pass / 0 fail / 9 skip**；typecheck、lint、docs 全绿；实机 schedule/跨频道/reopen + qwen-flash 产线只读多 Agent 会话编排。
+
 ## v0.26.18 — 发布链演练版本（2026-12-09）
 
 - 本版本**无功能性改动**：作为 0.26.17 自动下载修复的实机演练目标版本——开启自动更新的桌面端应自动发现本版本、**真正开始后台下载**（0.26.17 修复项）并静默暂存，最后由用户点「重启并更新」切换。

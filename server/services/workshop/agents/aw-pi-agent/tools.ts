@@ -85,7 +85,7 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
 
   /** 工具面装配（测试可覆盖以避免 DB/插件全局依赖） */
   protected hostToolDefs(): PiKernelHostToolDef[] {
-    return buildHostToolDefs(this.selfAgentId, this.agentRole, this.channelId)
+    return buildHostToolDefs(this.selfAgentId, this.identityRole(), this.channelId)
   }
 
   /**
@@ -167,10 +167,10 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     if (auditFailure) {
       return { text: `AgentTeam 工具事件采集失败，已阻止后续工具分发: ${auditFailure}`, isError: true }
     }
-    if (toolName === 'dispatch_task' && this.agentRole !== 'lead') {
+    if (toolName === 'dispatch_task' && this.identityRole() !== 'lead') {
       return { text: '拒绝:dispatch_task 仅对 lead 开放。', isError: true }
     }
-    if (this.agentRole === 'lead' && toolName === 'dispatch_task' && !this.activeRootTaskId) {
+    if (this.identityRole() === 'lead' && toolName === 'dispatch_task' && !this.activeRootTaskId) {
       return { text: '拒绝:dispatch_task 需要已验证的活动根任务；请在监督回合内派发。', isError: true }
     }
     try {

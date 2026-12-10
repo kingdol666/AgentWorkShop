@@ -261,7 +261,7 @@ CREATE TABLE IF NOT EXISTS channel_sessions (
   project_id           TEXT,
   project_work_item_id TEXT,
   created_by_kind      TEXT NOT NULL DEFAULT 'user',   -- user|project
-  instance_kind        TEXT NOT NULL DEFAULT 'manual', -- manual|task|project
+  instance_kind        TEXT NOT NULL DEFAULT 'manual', -- manual|task|project|auto
   summary              TEXT NOT NULL DEFAULT '',
   brief_json           TEXT NOT NULL DEFAULT '{}',
   last_active_at       TEXT,
@@ -269,6 +269,14 @@ CREATE TABLE IF NOT EXISTS channel_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_channel_sessions_channel
   ON channel_sessions(channel_id, status);
+-- 自动化入口的会话复用锚（2026-12-10）：schedule / 跨频道等无人类 session 的入口
+-- 每个 scope 复用一个 active 会话，避免"每次调用新建会话"打满频道上限（R21 429）。
+CREATE TABLE IF NOT EXISTS automation_sessions (
+  scope_key  TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 -- v11:工具审批历史(S4:HITL 裁决留痕——进程内 pending 之外的持久化,重启可查)
 CREATE TABLE IF NOT EXISTS approval_history (
   id           TEXT PRIMARY KEY,

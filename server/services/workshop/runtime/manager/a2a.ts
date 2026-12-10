@@ -6,6 +6,7 @@ import { ManagerSessionSharing } from './session-sharing'
 import type { A2AMessage, Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
 import type { ChannelRow } from '../../db/database'
+import type { ChannelMode } from '../../db/database/rows'
 import { parseJson } from '../../db/database'
 import { formatBriefText, type SessionBrief, type SessionCatalogItem, type SessionHistoryItem } from '../../sessions/context'
 import { AppError } from '../../../../utils/errors'
@@ -13,11 +14,23 @@ import { WORKSHOP_PERMISSION_SCOPE_HEADER, intersectWorkshopPermissionScope, par
 import { buildMessage, resolveSessionClone, rowToTask } from './helpers'
 import { buildMatchQuery, unsegmentCJK } from '../memory'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
+import { createAutomationSessionRepo } from '../../db/automation-session.repo'
 import { createChannelProductBindingRepo } from '../../db/channel-product-binding.repo'
-import { activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
+import { activeSessionOfBaseMember, activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
 import { mentionsSessionHuman, pickSessionMentionTarget, pickSessionMentionTargets, sessionMentionCandidates } from './session-target'
 import type { ExecutionMode } from '../../agents/agent-interface'
 import type { ModeConfig } from '../execution-mode'
+
+/** 自动化入口复用的会话句柄（base→clone 成员映射 + 会话元数据）。 */
+export interface AutomationSessionHandle {
+  sessionId: string
+  title: string
+  channelMode: ChannelMode
+  visibility: 'private' | 'channel'
+  productId?: string
+  lineId?: string
+  members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }>
+}
 
 export abstract class ManagerA2A extends ManagerSessionSharing {
   async sendA2A(
@@ -34,6 +47,11 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       const map = parseJson<Record<string, string>>(senderSession.memberMapJson, {})
       const cloneId = map[target.id]
       if (cloneId) target = this.resolveMemberRef(channelId, cloneId)
+      // 基础成员在会话克隆之后才加入频道：sender 已有会话，但目标没有对应 clone。
+      // 不得回落投递给基础实例（那会产生无 session 回合），按 fail-closed 拒绝。
+      else if (!target.sessionId) {
+        throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', `目标成员 ${target.name} 不在当前会话，不能投递（请先加入会话或刷新）`)
+      }
     }
     const targetSession = activeSessionOfMember(sessions, target.id)
     const requiresSession = (member: typeof caller) => member.name.includes(SESSION_MARKER) || isUnclosedSessionClone(sessions, member.id)
@@ -78,13 +96,28 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
   async sendAgentConversationMessage(
     channelId: string,
     callerAgentId: string,
-    input: Parameters<ManagerA2A['sendA2A']>[2],
+    input: Parameters<ManagerA2A['sendA2A']>[2] & { productId?: string },
   ): Promise<A2AMessage> {
     const caller = this.requireMember(channelId, callerAgentId)
     const target = this.resolveMemberRef(channelId, input.toAgentId)
     const sessions = this.listChannelSessions(channelId)
-    if (activeSessionOfMember(sessions, caller.id) || activeSessionOfMember(sessions, target.id)) {
+    // clone 调用者：沿用其会话；base 调用者（外部 A2A）复用自己作为 key 的 active 会话，
+    // 但投递必须换成双方 clone —— 基础成员之间的普通消息仍保持频道级邮件语义。
+    if (activeSessionOfMember(sessions, caller.id)) {
       return this.sendA2A(channelId, caller.id, input)
+    }
+    if (activeSessionOfMember(sessions, target.id)) {
+      return this.sendA2A(channelId, caller.id, input)
+    }
+    const baseSession = activeSessionOfBaseMember(sessions, caller.id)
+    if (baseSession) {
+      const map = parseJson<Record<string, string>>(baseSession.memberMapJson, {})
+      const senderCloneId = map[caller.id]
+      const targetCloneId = map[target.id]
+      if (senderCloneId && targetCloneId) {
+        return this.sendA2A(channelId, senderCloneId, { ...input, toAgentId: targetCloneId })
+      }
+      // 目标尚未加入该会话：不硬投基础实例，继续走 pair 级自动化会话锚。
     }
     if (caller.name.includes(SESSION_MARKER) || target.name.includes(SESSION_MARKER)) {
       throw new AppError(409, 'SESSION_CLOSED', 'Agent 所属会话已关闭')
@@ -92,7 +125,21 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const { ownerUserId } = this.requireChannelRow(channelId)
     if (!ownerUserId) throw new AppError(409, 'CHANNEL_OWNER_REQUIRED', '频道需要指定会话所有者')
     const actor = { id: ownerUserId, role: 'user' }
-    return this.withNewConversation({ channelId, actor, title: `${caller.name} → ${target.name}` }, async (created) => {
+    // 每个 (caller,target) 对复用一个 active 会话：外部 A2A 不再每次调用新建会话。
+    const scope = `a2a:${channelId}:${caller.id}:${target.id}`
+    const anchored = this.automationSessionId(scope, channelId)
+    if (anchored) {
+      const anchoredSession = createChannelSessionRepo(this.deps.db).findById(anchored)
+      const map = parseJson<Record<string, string>>(anchoredSession?.memberMapJson ?? '{}', {})
+      const senderCloneId = map[caller.id]
+      const targetCloneId = map[target.id]
+      if (senderCloneId && targetCloneId) {
+        return this.sendA2A(channelId, senderCloneId, { ...input, toAgentId: targetCloneId })
+      }
+    }
+    return this.withAutomationConversation(scope, {
+      channelId, actor, productId: input.productId, title: `${caller.name} → ${target.name}`,
+    }, async (created) => {
       const sender = created.members.find(member => member.baseAgentId === caller.id)
       const recipient = created.members.find(member => member.baseAgentId === target.id)
       if (!sender || !recipient) throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '会话没有可用的发送或接收成员')
@@ -734,6 +781,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     productId?: string
     memoryPolicy?: 'session' | 'shared'
     visibility?: 'private' | 'channel'
+    /** auto = 自动化入口（schedule/跨频道/A2A）；不传 = manual */
+    instanceKind?: 'manual' | 'task' | 'project' | 'auto'
   }, start: (session: Awaited<ReturnType<ManagerA2A['createChannelSession']>>) => Promise<T>): Promise<T> {
     // 未显式选择产品时仅沿用唯一绑定，由会话创建校验其他情况。
     let productId = input.productId
@@ -764,6 +813,71 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       }
       throw err
     }
+  }
+
+  /**
+   * 自动化入口会话复用（2026-12-10 R21 修复）。
+   *
+   * schedule / 跨频道等没有人类 session 的入口按 scope 复用同一个 active 会话：
+   * 首次创建并落锚（instance_kind=auto），后续直接复用；会话被关闭/失效时惰性重建。
+   * 这样自动流量不再每次新建永不关闭的会话，也就不会把频道打满上限。
+   */
+  protected async withAutomationConversation<T>(
+    scopeKey: string,
+    input: {
+      channelId: string
+      actor: { id: string, role: string }
+      title?: string
+      productId?: string
+      memoryPolicy?: 'session' | 'shared'
+      visibility?: 'private' | 'channel'
+      instanceKind?: 'manual' | 'task' | 'project' | 'auto'
+    },
+    start: (session: AutomationSessionHandle) => Promise<T>,
+  ): Promise<T> {
+    const repo = createAutomationSessionRepo(this.deps.db)
+    const anchored = repo.get(scopeKey)
+    if (anchored && anchored.channelId === input.channelId) {
+      const existing = this.sessionHandleOf(input.channelId, anchored.sessionId)
+      if (existing) return start(existing)
+    }
+    return this.withNewConversation({ ...input, instanceKind: 'auto' }, async (created) => {
+      repo.set(scopeKey, input.channelId, created.sessionId)
+      return start(created)
+    })
+  }
+
+  /** 已存在 active 会话 → 自动化入口可复用的会话句柄（成员映射还原为 base→clone）。 */
+  protected sessionHandleOf(channelId: string, sessionId: string): AutomationSessionHandle | null {
+    const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
+    if (!session || session.channelId !== channelId || session.status !== 'active') return null
+    const memberMap = parseJson<Record<string, string>>(session.memberMapJson, {})
+    const agents = this.deps.repos.channelAgents.listByChannel(channelId)
+    const members: AutomationSessionHandle['members'] = []
+    for (const [baseAgentId, cloneId] of Object.entries(memberMap)) {
+      const base = agents.find(agent => agent.id === baseAgentId)
+      const clone = agents.find(agent => agent.id === cloneId)
+      if (!base || !clone || clone.cloneOfAgentId !== baseAgentId) continue
+      members.push({ baseAgentId, cloneId, name: clone.name, role: 'worker' })
+    }
+    if (members.length === 0) return null
+    return {
+      sessionId: session.id,
+      title: session.title,
+      channelMode: session.channelMode,
+      visibility: session.visibility,
+      productId: session.productId ?? undefined,
+      lineId: session.lineId ?? undefined,
+      members,
+    }
+  }
+
+  /** 自动化入口已锚定的 active 会话 id（不存在/已关闭 → null）。 */
+  protected automationSessionId(scopeKey: string, channelId: string): string | null {
+    const anchored = createAutomationSessionRepo(this.deps.db).get(scopeKey)
+    if (!anchored || anchored.channelId !== channelId) return null
+    const session = createChannelSessionRepo(this.deps.db).findById(anchored.sessionId)
+    return session && session.channelId === channelId && session.status === 'active' ? session.id : null
   }
 
   /**
@@ -868,7 +982,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
 
     if (!senderSession && !input.inReplyTo) {
       const actor = { id: target.ownerUserId, role: 'user' }
-      return this.withNewConversation({ channelId: fromChannelId, actor, title: `发给 ${target.name} 的消息` }, async (created) => {
+      return this.withAutomationConversation(`xchannel-src:${fromChannelId}:${fromAgentId}:${target.id}`, {
+        channelId: fromChannelId, actor, title: `发给 ${target.name} 的消息`,
+      }, async (created) => {
         const clone = created.members.find(member => member.baseAgentId === fromAgentId)
         if (!clone) throw new AppError(409, 'SESSION_LEAD_UNAVAILABLE', '发起会话没有可用的 Leader 实例')
         return this.sendCrossChannelMessage(fromChannelId, clone.cloneId, input)
@@ -924,8 +1040,10 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       return { messageId: message.messageId, toChannelId: target.id, toChannelName: target.name, toLeadAgentId: leadId, sessionId }
     }
     if (targetSessionId) return deliver(targetSessionId)
-    return this.withNewConversation({ channelId: target.id, actor, title: `来自 ${sourceChannel.name} 的消息`, productId: input.productId },
-      created => deliver(created.sessionId))
+    // 每对 source→target 复用一个目标会话：跨频道消息不再每次新建会话。
+    return this.withAutomationConversation(`xchannel-dst:${target.id}:${fromChannelId}:${fromAgentId}`, {
+      channelId: target.id, actor, title: `来自 ${sourceChannel.name} 的消息`, productId: input.productId,
+    }, created => deliver(created.sessionId))
   }
 
   /**
@@ -942,10 +1060,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     activeTasks: Array<{ id: string, title: string, state: string }>
     recentCompleted: Array<{ title: string }>
   }> {
-    this.requireMember(channelId, agentId)
-    const sender = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
-    if (!sender || sender.role !== 'lead') {
-      throw new AppError(403, 'ROLE_FORBIDDEN', `团队任务概览仅限 Leader(${sender?.name ?? agentId} 是 ${sender?.role ?? '非成员'})`)
+    const sender = this.requireMember(channelId, agentId)
+    if (sender.role !== 'lead') {
+      throw new AppError(403, 'ROLE_FORBIDDEN', `团队任务概览仅限 Leader(${sender.name} 是 ${sender.role})`)
     }
     const terminal = new Set(['COMPLETED', 'FAILED', 'CANCELED'])
     return this.otherSameOwnerChannels(channelId).map((c) => {

@@ -46,7 +46,7 @@ function pick(prompt: string): void {
         开始新对话
       </h1>
       <p class="sw-sub">
-        {{ channelName ? `在「${channelName}」里` : '在这里' }}发送第一条消息即可，系统会自动创建会话；@ 一个 Agent 才会触发执行。
+        {{ channelName ? `在「${channelName}」里` : '在这里' }}发送第一条消息即可，系统会自动创建会话；无 @ 默认发给 Leader 并触发执行，@ 其他 Agent 可指定执行者。
       </p>
 
       <div class="sw-grid">
@@ -70,7 +70,7 @@ function pick(prompt: string): void {
 
       <p class="sw-foot">
         <span class="i-tabler-lock" />
-        会话默认私有，创建后可在标题栏公开给频道或邀请成员；没有会话的消息不会被执行。
+        会话默认私有，创建后可在标题栏公开给频道或邀请成员；无 @ 默认发给 Leader，@ 成员可指定执行者。
       </p>
     </div>
   </div>

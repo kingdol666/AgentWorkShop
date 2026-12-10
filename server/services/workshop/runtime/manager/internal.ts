@@ -58,7 +58,10 @@ export abstract class ManagerInternal extends ManagerSchedules {
   protected requireMember(channelId: string, agentId: string): ChannelAgentRow {
     const m = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
     if (!m) throw new AppError(403, 'SCOPE_VIOLATION', '调用方 Agent 不在本 channel')
-    return m
+    // 会话内身份优先：lead clone 的频道行统一为 worker（会话=执行单元），但在本会话内
+    // 它必须能 dispatch/reassign/cancel。权限面用 sessionRole；频道名册/运行时仍保持
+    // worker，避免 channel-runtime.lead / 卸载调度器逻辑误认第二个 lead。
+    return m.sessionRole ? { ...m, role: m.sessionRole } : m
   }
 
   protected requireTaskInScope(channelId: string, callerAgentId: string, taskId: string): WorkspaceTask {

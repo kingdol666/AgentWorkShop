@@ -44,7 +44,7 @@ export abstract class OmpRpcAgentImplLifecycle extends OmpRpcAgentImplContextGov
     const nonce = turn.nonce
     const update = this.hostToolRegistration.catch(() => {}).then(async () => {
       if (this.hostToolAliases !== turn || this.client !== client || scope.signal.aborted) throw new Error('OMP turn tool scope expired')
-      const tools = hostToolsForAgent(this.selfAgentId, this.agentRole, this.channelId)
+      const tools = hostToolsForAgent(this.selfAgentId, this.identityRole(), this.channelId)
       const nextByAlias = new Map<string, string>()
       const nextByName = new Map<string, string>()
       const aliased = tools.map((tool) => {

@@ -62,8 +62,11 @@ watch([sessionId, sessions], ([id, items]) => {
 async function loadSessions(silent = false): Promise<void> {
   const seq = ++listSeq
   const channelId = props.channelId
-  if (!silent) loading.value = true
-  loadError.value = ''
+  if (!silent) {
+    loading.value = true
+    // 用户主动加载：清旧错误；静默轮询不得先清错误（失败时要保留 banner/重试）。
+    loadError.value = ''
+  }
   try {
     const res = await api.listChannelSessionsPaged(channelId, { limit: 30, status: 'all' })
     if (seq !== listSeq || channelId !== props.channelId) return
@@ -72,9 +75,13 @@ async function loadSessions(silent = false): Promise<void> {
     totalSessions.value = page?.total ?? sessions.value.length
     activeSessions.value = page?.active ?? 0
     loaded.value = true
+    // 成功后才清错误：静默轮询恢复时错误条自然消失；失败时保留上一次错误。
+    loadError.value = ''
   }
   catch (err) {
-    if (silent || seq !== listSeq || channelId !== props.channelId) return
+    if (seq !== listSeq || channelId !== props.channelId) return
+    // 静默失败保留当前列表与错误态，不把可用界面清空。
+    if (silent) return
     loadError.value = apiErrorMessage(err)
     sessions.value = []
     loaded.value = true

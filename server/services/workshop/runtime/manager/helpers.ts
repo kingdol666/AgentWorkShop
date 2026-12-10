@@ -44,6 +44,7 @@ export function instanceToAgentInfo(m: ChannelAgentRow): AgentInfo {
     prefabBindingVersion: prefabBindingVersionOf(m.prefabBindingJson),
     sessionId: m.sessionId ?? null,
     cloneOfAgentId: m.cloneOfAgentId ?? null,
+    sessionRole: m.sessionRole ?? null,
   }
 }
 

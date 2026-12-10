@@ -347,6 +347,8 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
       taskId: executionScope?.taskId,
       hypothesis: args.hypothesis ? String(args.hypothesis) : '',
       approvalId: approvalId || undefined,
+      // 干预台账/写账的会话归因（R21：dcw_write_attempts 有 session，intervention 缺失）
+      sessionId: executionScope?.sessionId,
       // v34 干预台账归因:写入发生时所在 Channel(台账 path/channel 维度)
       channelId: channelId ?? undefined,
       // 台账口径(三模式):该次写入发生时的频道生效执行模式(事后审计"这条写入当时是什么模式")

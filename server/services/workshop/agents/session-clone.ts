@@ -93,12 +93,14 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   /** 会话共享可见性（2026-12-02；缺省 private） */
   visibility?: 'private' | 'channel'
   channelMode?: ChannelMode
+  /** manual|task|project|auto：auto = 自动化入口（schedule/跨频道/A2A）复用会话 */
+  instanceKind?: 'manual' | 'task' | 'project' | 'auto'
   productId?: string
   lineId?: string
   bindingSnapshot?: ChannelSessionBindingSnapshot
   /** Captured binding rows; clone creation must not re-read mutable JSON after snapshot. */
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
-  sessionRepo: { create(input: { id?: string, channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, visibility?: 'private' | 'channel', channelMode?: ChannelMode, productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
+  sessionRepo: { create(input: { id?: string, channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, visibility?: 'private' | 'channel', channelMode?: ChannelMode, instanceKind?: 'manual' | 'task' | 'project' | 'auto', productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
 }): { sessionId: string, title: string, productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> } {
   const bases = baseMembersOf(deps, input.channelId)
   if (bases.length === 0) {
@@ -172,6 +174,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
       memoryPolicy: input.memoryPolicy,
       visibility: input.visibility,
       channelMode: input.channelMode,
+      instanceKind: input.instanceKind,
       productId: input.bindingSnapshot?.productId ?? input.productId ?? null,
       lineId: input.bindingSnapshot?.lineId ?? input.lineId ?? null,
       bindingSnapshotJson: input.bindingSnapshot?.json ?? '',
@@ -380,6 +383,13 @@ export function frozenBindingMembers(sessions: Array<{ status: string, memberMap
   return frozen
 }
 
+/** base 命中会话成员映射的 keys（仅自动化 A2A 复用用；clone 关系仍只认 values）。 */
+function memberMapHasBase(memberMapJson: string, baseMemberId: string): boolean {
+  const map = parseJson<unknown>(memberMapJson, null)
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return false
+  return Object.keys(map as Record<string, unknown>).includes(baseMemberId)
+}
+
 export function activeSessionOfMember(
   sessions: ChannelSessionRow[],
   memberId: string,
@@ -387,6 +397,23 @@ export function activeSessionOfMember(
   const matches = sessions.filter((session) => {
     if (session.status !== 'active' || session.instanceKind === 'project') return false
     return memberMapContains(session.memberMapJson, memberId)
+  })
+  return matches.length === 1 ? matches[0]! : null
+}
+
+/**
+ * 基础成员当前所在的 active 会话（memberMap 的 key 命中）。
+ *
+ * 只供外部 A2A 复用会话：base 成员本身仍走频道级邮件（不盖 session 戳），
+ * 因此不能改动 activeSessionOfMember 的 clone-only 语义（session-a2a-scope 契约）。
+ */
+export function activeSessionOfBaseMember(
+  sessions: ChannelSessionRow[],
+  baseMemberId: string,
+): ChannelSessionRow | null {
+  const matches = sessions.filter((session) => {
+    if (session.status !== 'active' || session.instanceKind === 'project') return false
+    return memberMapHasBase(session.memberMapJson, baseMemberId)
   })
   return matches.length === 1 ? matches[0]! : null
 }

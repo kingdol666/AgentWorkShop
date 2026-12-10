@@ -8,6 +8,7 @@ import type { HostToolCallRequest, OmpRpcClient } from '../adapters/omp-rpc-clie
 import { extractJsonArray, parseSteerBanner, peerPrompt, supervisePrompt, systemManual, workerPrompt } from '../prompt-builder'
 import { log } from './helpers'
 import { abortToCancelDecision, normalizeSupervisionAbortReason } from './supervision-decision'
+import { filterDecisionObjects } from '../supervision-guard'
 import { recordSupervisionToolHistory } from './supervision-history'
 import { ompAgentTeamAuditFailure, recordOmpAgentTeamToolEvent } from './agentteam-audit'
 import { workshopSettings } from '../../settings'
@@ -94,16 +95,20 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     if (auditFailure) {
       return { text: `AgentTeam 工具事件采集失败，已阻止后续工具分发: ${auditFailure}`, isError: true }
     }
-    if (toolName === 'dispatch_task' && this.agentRole !== 'lead') {
+    // 会话 Lead 代表（clone）同样可 dispatch：会话内身份优先于频道角色。
+    // worker 仍拒绝；lead clone 的派发父任务取当前持有根任务（它没有监督 lease）。
+    const leadTurn = this.identityRole() === 'lead'
+    if (toolName === 'dispatch_task' && !leadTurn) {
       return { text: '拒绝:dispatch_task 仅对 lead 开放。', isError: true }
     }
-    const activeRootTaskId = this.agentRole === 'lead'
-      && lease?.client === sourceClient
-      && lease.rootActive
-      && !lease.signal?.aborted
-      ? lease.rootId ?? undefined
+    const activeRootTaskId = leadTurn
+      ? (lease?.client === sourceClient
+        && lease.rootActive
+        && !lease.signal?.aborted
+          ? lease.rootId ?? undefined
+          : this.toolState.currentTaskId ?? undefined)
       : undefined
-    if (this.agentRole === 'lead' && toolName === 'dispatch_task' && !activeRootTaskId) {
+    if (leadTurn && toolName === 'dispatch_task' && !activeRootTaskId) {
       return { text: '拒绝:dispatch_task 需要已验证的活动根任务；请在监督回合内派发。', isError: true }
     }
     if (scope !== this.currentTurnScope || scope.signal.aborted || this.hostToolAliases !== aliases || aliases?.byAlias.get(req.toolName) !== toolName) {
@@ -319,15 +324,10 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
           assistantText += event.assistantMessageEvent.delta ?? ''
         }
         if (event.type === 'agent_end' && event.isTerminal !== false) {
-          // 尝试从文本解析 JSON 决策(备用:如果 agent 没用 host tools 而是输出 JSON)
+          // 尝试从文本解析 JSON 决策(备用:如果 agent 没用 host tools 而是输出 JSON)。
+          // 只接受带 kind 的对象；[12,14] 之类的模型噪声不得进入调度器（R21 实测）。
           const parsed = extractJsonArray(assistantText)
-          if (parsed && parsed.length > 0) {
-            finish(parsed as SupervisionDecision[])
-          }
-          else {
-            // agent 可能已通过 host tools 直接执行了调度,返回空(已执行)
-            finish([])
-          }
+          finish(parsed ? filterDecisionObjects<SupervisionDecision>(parsed) : [])
         }
         if (event.type === '__process_exit__' || event.type === '__error__') {
           finish([])

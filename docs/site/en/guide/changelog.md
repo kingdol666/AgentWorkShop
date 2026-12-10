@@ -1,3 +1,12 @@
+## v0.26.19 — Session-driven fixes and automation session reuse (2026-12-10)
+
+- **Automated ingress reuses sessions**: schedules reuse one session per plan, cross-channel messages one per peer pair, and external A2A one per caller→target pair. A new `automation_sessions` anchor table (schema v12) ends the create-a-never-closed-session-per-call behaviour and the 9th-call `429 SESSION_LIMIT`. Live: schedule run-now ×9 all 200 with one session; cross-channel ×9 with one source and one target session.
+- **The session Lead clone is a real Lead**: `sessionRole` now reaches every harness constructor, the tool surface, the `dispatch_task` gate and task permissions; the lead clone can dispatch/reassign instead of waiting as a worker for "lead authorization".
+- **reopen / A2A / scheduler**: reopening after a session close maps the old clone back to its base member (200 + new session); A2A `message/send` forwards `productId`, while `/a2a/send` and MCP go through the session entry; supervision accepts only objects with a `kind` (fixes `[12,14]` → `'taskId' in 12`).
+- **UI/interaction**: unified "no @ goes to the Lead" copy; task mode shows Ctrl+Enter; the sidebar member count excludes session clones; silent polling preserves the error state; Agent Inspector sends through the session endpoint.
+- **Data/audit**: `daq_query` reports the real latest sample (live: 6000s lag → 1s); intervention events carry the session id; desktop update retries reset respawn/checkedAt.
+- **Verification**: unit **2956 / 2946 pass / 0 fail / 9 skip**; typecheck, lint and docs all green; live schedule/cross-channel/reopen plus a qwen-flash read-only production multi-agent session orchestration.
+
 ## v0.26.18 — Release-chain exercise version (2026-12-09)
 
 - **No functional changes**: this version exists as the live-exercise target for the 0.26.17 auto-download fix — a desktop install with auto-update enabled should discover this version automatically, **actually start the background download** (the 0.26.17 fix), stage it silently, and switch when the user clicks "Restart and update".

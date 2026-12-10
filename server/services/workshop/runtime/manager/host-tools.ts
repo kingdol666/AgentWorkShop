@@ -281,7 +281,9 @@ export abstract class ManagerHostTools extends ManagerA2A {
   hostToolDefsFor(agentId: string): Array<{ name: string, label?: string, description: string, parameters: Record<string, unknown> }> {
     const row = this.deps.repos.channelAgents.findById(agentId)
     if (!row) throw new AppError(404, 'NOT_FOUND', `agent 不存在: ${agentId}`)
-    return hostToolsForAgent(agentId, row.role === 'lead' ? 'lead' : 'worker', row.channelId)
+    // 会话内身份优先：lead clone 在会话内需要 lead 工具面（dispatch/reassign）。
+    const role = (row.sessionRole ?? row.role) === 'lead' ? 'lead' : 'worker'
+    return hostToolsForAgent(agentId, role, row.channelId)
   }
 
   /**

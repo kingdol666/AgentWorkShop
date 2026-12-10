@@ -174,7 +174,7 @@ defineExpose({ toBottom })
           会话已就绪
         </p>
         <p class="st-empty-sub">
-          发一条消息开始协作；@Agent 才会触发执行，直接发送是人类闲聊。
+          发一条消息开始协作；无 @ 默认发给 Leader 并触发执行；@人类成员 进入人类群聊。
         </p>
       </div>
 

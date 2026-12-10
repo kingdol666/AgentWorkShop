@@ -5,6 +5,7 @@
 import { ManagerHostTools } from './host-tools'
 import type { ActingUser, ScheduleView } from './types'
 import type { ChannelRow, ScheduledTaskRow, ScheduledTaskRunRow } from '../../db/database'
+import type { WorkspaceTask } from '../../types/task'
 import type { FireResult } from '../schedule-runtime'
 import { AppError } from '../../../../utils/errors'
 import { ScheduleRuntime, validatePlanAndComputeFirstRun } from '../schedule-runtime'
@@ -346,11 +347,10 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     this.scheduleRuntime = new ScheduleRuntime({
       repo: this.deps.repos.schedules,
       // 与人类控制台提交同链路:懒装配/信箱/调度循环/HITL 全部复用;
-      // fromLabel 盖章使时间线一眼可辨「定时触发」
-      submitTask: async ({ channelId, ownerUserId, title, description }) => {
-        const actorId = ownerUserId ?? this.requireChannelRow(channelId).ownerUserId
-        if (!actorId) throw new AppError(409, 'CHANNEL_OWNER_REQUIRED', '定时任务需要会话所有者')
-        const task = await this.submitChannelConversationTask({ channelId, actor: { id: actorId, role: 'user' }, title, description, fromLabel: '定时任务' })
+      // fromLabel 盖章使时间线一眼可辨「定时触发」。
+      // 每个计划按 schedule:<id> 复用一个 active 会话（R21 会话上限 429 修复）。
+      submitTask: async (input) => {
+        const task = await this.submitScheduledConversationTask(input)
         return { id: task.id }
       },
       channelHasActiveTasks: channelId => this.channelHasActiveTasks(channelId),
@@ -359,6 +359,37 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       ...(Number.isFinite(envTick) && envTick > 0 ? { tickMs: envTick } : {}),
     })
     this.scheduleRuntime.start()
+  }
+
+  /**
+   * 定时任务 → 会话任务（R21 会话上限修复）。
+   * 同一计划复用 `schedule:<id>` 锚定的 active 会话；会话关闭后惰性重建。
+   * 供 ScheduleRuntime 与回归测试共用。
+   */
+  async submitScheduledConversationTask(input: {
+    scheduleId: string
+    channelId: string
+    ownerUserId: string | null
+    title: string
+    description?: string
+  }): Promise<WorkspaceTask> {
+    const actorId = input.ownerUserId ?? this.requireChannelRow(input.channelId).ownerUserId
+    if (!actorId) throw new AppError(409, 'CHANNEL_OWNER_REQUIRED', '定时任务需要会话所有者')
+    const actor = { id: actorId, role: 'user' }
+    const scope = `schedule:${input.scheduleId}`
+    const existing = this.automationSessionId(scope, input.channelId)
+    if (existing) {
+      return this.submitChannelConversationTask({
+        channelId: input.channelId, actor, sessionId: existing, title: input.title, description: input.description, fromLabel: '定时任务',
+      })
+    }
+    return this.withAutomationConversation(scope, {
+      channelId: input.channelId, actor, title: input.title, instanceKind: 'auto',
+    }, async (created) => {
+      return this.submitChannelConversationTask({
+        channelId: input.channelId, actor, sessionId: created.sessionId, title: input.title, description: input.description, fromLabel: '定时任务',
+      })
+    })
   }
 
   /** 各 channel 启用的定时计划数(channels 列表批量附「定时」标志;一次 GROUP BY) */

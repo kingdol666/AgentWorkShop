@@ -122,9 +122,9 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 
 ## 快速开始
 
-当前源码版本：**v0.26.18（已发布 2026-12-09）** —— 最新发布：[v0.26.18](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.18)。
+当前源码版本：**v0.26.19（已发布 2026-12-10）** —— 最新发布：[v0.26.19](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.19)。
 
-**需要 Node.js ≥ 23.4.0**（内置 `node:sqlite`）。下载 [v0.26.18 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.18/agentworkshop-0.26.18.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.18/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.26.18.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.26.18.tgz -Algorithm SHA256`）。
+**需要 Node.js ≥ 23.4.0**（内置 `node:sqlite`）。下载 [v0.26.19 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.19/agentworkshop-0.26.19.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.26.19/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.26.19.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.26.19.tgz -Algorithm SHA256`）。
 
 ```bash
 npm install -g ./agentworkshop-0.26.13.tgz

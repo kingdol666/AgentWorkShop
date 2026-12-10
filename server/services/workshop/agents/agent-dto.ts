@@ -29,6 +29,8 @@ export interface ChannelAgentSummary {
   /** 平台会话归属（session clone 非空） */
   sessionId?: string | null
   cloneOfAgentId?: string | null
+  /** 会话内身份（lead clone 在会话内是 lead；频道 role 仍 worker） */
+  sessionRole?: 'lead' | 'worker' | null
   prefabBinding: Pick<AgentPrefabBinding, 'prefabId' | 'revision' | 'contentHash'> | null
   prefabBindingVersion: string | null
   /** 成员属于未关闭的会话/项目任务实例：绑定在实例创建时固定，只读面据此提示 */
@@ -55,6 +57,7 @@ export function channelAgentSummary(agent: AgentInfo, opts: { includeConfig?: bo
     templateId: agent.templateId ?? null,
     sessionId: agent.sessionId ?? null,
     cloneOfAgentId: agent.cloneOfAgentId ?? null,
+    sessionRole: agent.sessionRole ?? null,
     prefabBinding: agent.prefabBinding
       ? { prefabId: agent.prefabBinding.prefabId, revision: agent.prefabBinding.revision, contentHash: agent.prefabBinding.contentHash }
       : null,

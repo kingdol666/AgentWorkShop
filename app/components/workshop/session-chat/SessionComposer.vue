@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 会话 composer（ChatGPT 式浮动输入卡）：
- *  - 消息：Enter 发送；无 @ 是人类闲聊，@Agent 才触发执行；
+ *  - 消息：Enter 发送；无 @ 默认发给 Leader 并触发执行，@ 指定 Agent/人类成员；
  *  - 任务：首行=标题，其余=描述；Ctrl/⌘+Enter 下发；
  *  - @ 自动补全：Agent（会话 clone）+ 人类成员；
  *  - 公开未加入：显示加入 CTA；只读：诚实禁用。
@@ -60,7 +60,7 @@ const hint = computed(() => {
   if (props.canJoin) return '公开会话：加入后可查看完整上下文并发言'
   if (!props.canPost) return '仅会话成员可发言'
   return mode.value === 'task'
-    ? '任务落在当前会话；任务模式/@task 才会创建任务，普通消息不进任务引擎'
+    ? '任务落在当前会话；Ctrl+Enter 提交，Enter 换行；任务模式才会创建任务'
     : '无 @ = 发给 Leader；@人类 = 人类群聊；普通消息不会创建任务'
 })
 
@@ -255,7 +255,14 @@ defineExpose({ clear, focus })
         </div>
         <span class="sc-hint">{{ hint }}</span>
         <span class="sc-spacer" />
-        <span class="sc-kbd"><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
+        <span
+          v-if="mode === 'task'"
+          class="sc-kbd"
+        ><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 提交 · <kbd>Enter</kbd> 换行</span>
+        <span
+          v-else
+          class="sc-kbd"
+        ><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
         <button
           v-if="canJoin"
           type="button"

@@ -808,6 +808,10 @@ async function startStaging() {
         startedAt: new Date().toISOString(),
         exitCode: null,
         error: null,
+        // 新一轮暂存必须重置心跳预算/检查时间：同版本 staging-failed 重试时
+        // 继承旧 respawnCount 会让 heartbeat 立即放弃（R21 审查 R4）。
+        respawnCount: 0,
+        checkedAt: null,
       })
       setUpdateState({
         status: 'staging', error: null, errorStage: null, notice: null,
@@ -824,6 +828,8 @@ async function startStaging() {
       startedAt: new Date().toISOString(),
       exitCode: null,
       error: null,
+      respawnCount: 0,
+      checkedAt: null,
     })
     await launchStageHelper({
       profile,

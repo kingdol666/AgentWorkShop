@@ -302,6 +302,83 @@ test('reopen keeps the session lineage and never produces sessionless roots', as
     'the reopened session is visible in the channel session list')
   const revivedClones = new Set(Object.values(JSON.parse(f.manager.getChannelSession(revived.sessionId!)!.memberMapJson) as Record<string, string>))
   assert.ok(revived.assigneeId && revivedClones.has(revived.assigneeId), 'reopened root is assigned to the new session clone')
+
+  // 场景三：原会话已关闭 → reopen 必须新建会话，且 assignee 从旧 clone 映射回 base
+  // （R21 实机回归：旧 clone 已 enabled=0，直接投递会 404 MEMBER_NOT_FOUND）。
+  const closedOrigin = await f.manager.submitChannelConversationTask({
+    channelId, actor: owner, title: 'Origin with closed session', assigneeId: worker.id,
+  })
+  assert.ok(closedOrigin.sessionId)
+  f.tasks.update(closedOrigin.id, { state: 'CANCELED' })
+  await f.manager.closeChannelSession({
+    channelId, sessionId: closedOrigin.sessionId!, actor: owner, reason: 'test close',
+  })
+  const retried = await f.manager.reopenTask({ channelId, taskId: closedOrigin.id, actor: owner })
+  assert.ok(retried.sessionId, 'reopen after session close must create a new session')
+  assert.notEqual(retried.sessionId, closedOrigin.sessionId, 'closed origin session is not reused')
+  assert.ok(retried.assigneeId, 'reopened root keeps an assignee')
+  const retriedClones = new Set(Object.values(JSON.parse(f.manager.getChannelSession(retried.sessionId!)!.memberMapJson) as Record<string, string>))
+  assert.ok(retriedClones.has(retried.assigneeId!), 'old clone assignee is mapped to the new session clone')
+})
+
+test('session lead clone can dispatch and reassign within its own session', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const { channelId, leadAgentId } = await f.manager.createChannel({
+    name: 'Session lead role channel', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+  })
+  const workerTemplate = await f.manager.createAgent({ name: 'Worker', harness: 'mock', ownerUserId: owner.id })
+  const worker = await f.manager.addAgentToChannel({
+    channelId, agentId: workerTemplate.id, name: 'Worker', harness: 'mock', role: 'worker',
+  })
+  const res = await f.manager.startSessionConversation({
+    channelId, actor: owner, kind: 'task', title: 'Root work',
+    task: { title: 'Root work', description: 'root', mode: 'goal', modeConfig: { completionPolicy: 'no-deliverable' } },
+  })
+  assert.ok(res.task && res.sessionId)
+  const session = f.manager.getChannelSession(res.sessionId)!
+  const map = JSON.parse(session.memberMapJson) as Record<string, string>
+  const leadCloneId = map[leadAgentId!]
+  const workerCloneId = map[worker.id]
+  assert.ok(leadCloneId && workerCloneId, 'session contains lead and worker clones')
+  // 会话 lead clone 的工具面必须是 lead 面（dispatch_task 注入），worker clone 不是。
+  const leadTools = f.manager.hostToolDefsFor(leadCloneId).map(tool => tool.name)
+  const workerTools = f.manager.hostToolDefsFor(workerCloneId).map(tool => tool.name)
+  assert.ok(leadTools.includes('dispatch_task'), 'lead clone gets dispatch_task in its tool surface')
+  assert.ok(!workerTools.includes('dispatch_task'), 'worker clone does not get dispatch_task')
+  // 根任务进入执行态后才能派子任务
+  f.tasks.update(res.task!.id, { state: 'WORKING' })
+  // 会话 lead clone 的频道 role=worker、sessionRole=lead：必须能 dispatch（R21 P1）
+  const child = await f.manager.dispatchTask(channelId, leadCloneId, {
+    parentTaskId: res.task!.id,
+    assigneeId: workerCloneId,
+    title: 'Child work',
+    description: 'child',
+  })
+  assert.equal(child.sessionId, res.sessionId, 'child task inherits the session')
+  assert.equal(child.assigneeId, workerCloneId)
+  assert.equal(f.tasks.findById(child.id)?.sessionId, res.sessionId)
+  // 同一有效身份可重派（requireMember 的有效角色覆盖）
+  const reassigned = await f.manager.reassignTask(channelId, leadCloneId, child.id, workerCloneId)
+  assert.equal(reassigned.assigneeId, workerCloneId)
+})
+
+test('activeSessionOfMember is clone-only; base members use the separate A2A lookup', async () => {
+  const { activeSessionOfMember, activeSessionOfBaseMember } = await import('../server/services/workshop/agents/session-clone')
+  const row = {
+    id: 'cs-test',
+    status: 'active',
+    instanceKind: 'manual',
+    memberMapJson: JSON.stringify({ 'base-lead': 'clone-lead', 'base-worker': 'clone-worker' }),
+  } as unknown as Parameters<typeof activeSessionOfMember>[0][number]
+  assert.equal(activeSessionOfMember([row], 'base-lead'), null, 'base keys must not be treated as clone membership')
+  assert.equal(activeSessionOfMember([row], 'clone-lead')?.id, 'cs-test')
+  assert.equal(activeSessionOfMember([row], 'not-member'), null)
+  assert.equal(activeSessionOfBaseMember([row], 'base-lead')?.id, 'cs-test', 'A2A base lookup resolves memberMap keys')
+  assert.equal(activeSessionOfBaseMember([row], 'clone-lead'), null)
 })
 
 test('group chat via sendChannelConversationChat creates and reuses sessions with clone delivery', async (t) => {

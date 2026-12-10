@@ -414,7 +414,8 @@ export function createWorkshopMcpServer(manager: AgentChannelManager): McpServer
     async (args, extra) => {
       // fromAgentId 由 token 决定(caller.id),不接受请求体自报
       const caller = requireCaller(manager, extra)
-      const result = await manager.sendA2A(caller.channelId, caller.id, {
+      // 与 A2A rpc message/send 同语义：无 active 会话时创建/复用，不产生无 session 投递。
+      const result = await manager.sendAgentConversationMessage(caller.channelId, caller.id, {
         toAgentId: args.toAgentId,
         parts: args.parts,
         metadata: args.metadata,
