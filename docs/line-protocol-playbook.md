@@ -114,7 +114,8 @@ node scripts/onboarding/provision-line.mjs <config.json>
    `aw-pi` 的受管模型目录是 `<AW_HOME>/harness/aw-pi/models.json`，`config:{provider,model}` 指向其中条目。
 3. 群聊 / 任务派发：`POST /api/workshop/channels/:id/chat/messages`（`mentions` 用成员实例 id）
    或 `POST /api/workshop/channels/:id/tasks`。`@` 投递会落到**会话 clone**，断言回复时按 `senderName` 前缀匹配，不要拿模板 id 比对。
-4. 线读取工具：`line_context`（实时状态/活动配方/闭环状态）、`ops_log`、`recipe_log`、`dcw_read`。
+4. 线读取工具：`line_context`（实时状态/活动配方/闭环状态）、`ops_log`、`recipe_log`、`dcw_journal`；
+   写/判/回退工具为 `dcw_control`、`dcw_judge`、`dcw_rollback`（受权限模型 v2 与 HITL 约束）。
    先用只读任务验证 Agent 能读到线名/配方，再考虑写权限。
 5. 写操作：`manual` 来源需人工/HITL；自动来源受 stepLimit/保持间隔/权限模型约束。
    任何写失败都必须 fail-closed，不允许把“API 200”当作设备已生效。
