@@ -4,6 +4,7 @@
  */
 import { OmpRpcAgentImplCore } from './core'
 import type { AgentContextStats } from '../../types/task'
+import { AppError } from '../../../../utils/errors'
 import type { CompactionResult, OmpRpcClient } from '../adapters/omp-rpc-client'
 import { log } from './helpers'
 import { ompSettings } from '../../settings'
@@ -84,6 +85,45 @@ export abstract class OmpRpcAgentImplContextGovernance extends OmpRpcAgentImplCo
     return client.getContextUsage()
   }
 
+  canCompactContext(): boolean {
+    return this.compactEnabled() && !this.compactLegacy
+  }
+
+  async compactContext(): Promise<void> {
+    if (!this.canCompactContext()) throw new AppError(409, 'CONTEXT_COMPACT_UNSUPPORTED', '当前引擎不支持或未启用手动压缩')
+    const client = this.client
+    if (!client?.alive) throw new AppError(409, 'CONTEXT_UNAVAILABLE', '引擎尚未建立会话')
+    if (this.compacting) throw new AppError(409, 'CONTEXT_BUSY', '引擎仍在压缩')
+    const state = await client.send({ type: 'get_state' })
+    const data = (state.data ?? {}) as Record<string, unknown>
+    if (data.isStreaming === true || data.isCompacting === true || this.compacting) {
+      throw new AppError(409, 'CONTEXT_BUSY', '引擎仍在执行或压缩')
+    }
+    if (this.client !== client || !client.alive) {
+      throw new AppError(409, 'CONTEXT_UNAVAILABLE', '引擎未连接')
+    }
+    if (typeof data.sessionId === 'string' && data.sessionId) this.sessionId = data.sessionId
+    await this.performCompaction(client, 'manual')
+  }
+
+  private async performCompaction(client: OmpRpcClient, reason: string): Promise<void> {
+    this.compacting = true
+    this.lastCompactAt = Date.now()
+    try {
+      const result = await this.runCompaction(client)
+      if (!result) {
+        if (reason === 'manual') throw new AppError(409, 'CONTEXT_COMPACT_NOOP', '引擎没有生成压缩结果')
+        return
+      }
+      if (result.summary) {
+        await this.harvestCompaction(result.summary, result.tokensBefore, result.tokensAfter ?? result.estimatedTokensAfter, reason)
+      }
+    }
+    finally {
+      this.compacting = false
+    }
+  }
+
   /**
    * 上下文治理门控:三条 prompt 路径(worker/peer/supervise)在回合间隙统一调用;
    * post-settle 经 onTurnSettled 复用同一守卫。任何失败路径都放行——压缩晚一轮
@@ -113,67 +153,56 @@ export abstract class OmpRpcAgentImplContextGovernance extends OmpRpcAgentImplCo
       const s = (st.data ?? {}) as Record<string, unknown>
       if (s.isStreaming === true || s.isCompacting === true) return
       if (typeof s.sessionId === 'string' && s.sessionId) this.sessionId = s.sessionId
-      this.compacting = true
-      this.lastCompactAt = Date.now()
-      try {
-        const result = await this.runCompaction(client)
-        if (result?.summary) {
-          await this.harvestCompaction(
-            result.summary,
-            result.tokensBefore,
-            result.tokensAfter ?? result.estimatedTokensAfter,
-            reason,
-          )
-        }
-      }
-      finally {
-        this.compacting = false
-      }
+      await this.performCompaction(client, reason)
     }
     catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      if (/compact/i.test(msg) && /unknown|unsupported|invalid|无效|未知|不支持/i.test(msg)) this.compactLegacy = true
       log.warn(`[OmpRpcAgent:${this.selfAgentId}] contextGate(${reason}) 失败,放行: ${msg}`)
     }
   }
 
-  /**
-   * 发起 compact 并等待 compaction_end(响应内含 result 则立即收口;
-   * 超时放行——压缩在 harness 内后台继续,isCompacting 防后续双发)。
-   */
+  /** An RPC acknowledgement alone is not proof of compaction; wait for its result. */
   protected runCompaction(client: OmpRpcClient): Promise<CompactionResult | null> {
-    return new Promise<CompactionResult | null>((resolve) => {
+    return new Promise<CompactionResult | null>((resolve, reject) => {
       let settled = false
-      const finish = (r: CompactionResult | null): void => {
+      const finish = (result: CompactionResult | null, error?: AppError): void => {
         if (settled) return
         settled = true
         off()
         clearTimeout(timer)
-        resolve(r)
+        if (error) reject(error)
+        else resolve(result)
       }
       const off = client.onEvent((event) => {
         if (event.type === 'compaction_end') {
           finish((event as { result?: CompactionResult }).result ?? null)
         }
         else if (event.type === '__process_exit__') {
-          finish(null)
+          finish(null, new AppError(502, 'CONTEXT_COMPACT_FAILED', '引擎在压缩期间退出'))
         }
       })
       const timer = setTimeout(() => {
-        log.warn(`[OmpRpcAgent:${this.selfAgentId}] compact 等待超时(${this.compactWaitMs()}ms)→ 放行(压缩后台继续)`)
-        finish(null)
+        finish(null, new AppError(504, 'CONTEXT_COMPACT_TIMEOUT', '等待压缩结果超时，引擎可能仍在压缩'))
       }, this.compactWaitMs())
       void client.send({ type: 'compact', customInstructions: this.compactionHints() })
         .then((resp) => {
           const result = (resp.data as { result?: CompactionResult } | undefined)?.result
-          if (result?.summary) finish(result)
-          // 响应无 result:等 compaction_end 事件(协议权威语义)
+          if (result) finish(result)
         })
         .catch((err) => {
+          if (settled) return
           const msg = err instanceof Error ? err.message : String(err)
-          if (/compact/i.test(msg)) this.compactLegacy = true
-          log.warn(`[OmpRpcAgent:${this.selfAgentId}] compact 发起失败: ${msg}`)
-          finish(null)
+          if (/compact/i.test(msg) && /unknown|unsupported|unrecognized|未知|不支持/i.test(msg)) {
+            this.compactLegacy = true
+            finish(null, new AppError(409, 'CONTEXT_COMPACT_UNSUPPORTED', '当前引擎版本不支持手动压缩'))
+          }
+          else if (/already compacted|nothing to compact/i.test(msg)) {
+            finish(null)
+          }
+          else {
+            log.warn(`[OmpRpcAgent:${this.selfAgentId}] compact 发起失败: ${msg}`)
+            finish(null, new AppError(502, 'CONTEXT_COMPACT_FAILED', '引擎未能完成上下文压缩'))
+          }
         })
     })
   }

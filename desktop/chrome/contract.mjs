@@ -38,7 +38,14 @@ export const APP_CHANNELS = Object.freeze({
   set: 'aw-app:set',
   action: 'aw-app:action',
   state: 'aw-app:state',
+  revealWorkspaceToken: 'aw-app:reveal-workspace-token',
+  chooseDirectory: 'aw-app:choose-directory',
 })
+
+/** 一次性打开凭据：服务端签发的 32 字节 hex token。 */
+export function isRevealToken(value) {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+}
 
 /** 应用界面可写回的设置键(桌面专属;web 无入口)。 */
 export const APP_SETTING_KEYS = Object.freeze(['autoUpdate'])

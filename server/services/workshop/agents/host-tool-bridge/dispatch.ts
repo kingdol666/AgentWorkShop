@@ -21,6 +21,7 @@ import { listPluginTools, pluginOfTool } from '../plugin-tools'
 import { auditPluginToolCall, governPluginToolCall } from '../plugin-governance'
 import type { HostToolBridgeContext, HostToolCall, HostToolResult } from './types'
 import { INDUSTRIAL_TOOL_NAMES, dispatchIndustrialTool } from './tools/industrial'
+import { runWithDeferredIndustrialApproval } from '../industrial/deferred-approval'
 import { guardIndustrialToolGrant } from '../industrial/grant-guard'
 import { verifyIndustrialToolCall } from '../industrial/tool-verify'
 import { executionModeOfChannel, observeWriteRejectedText } from '../execution-mode'
@@ -58,6 +59,10 @@ import { handleActivateSkill } from './tools/skills'
  *  sessions still pass their frozen scope and are checked by sessionRecipeError. */
 const RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT = new Set([
   'recipe_create', 'recipe_update', 'recipe_apply', 'recipe_trial', 'recipe_rollback', 'recipe_propose',
+])
+
+const DEFERRED_INDUSTRIAL_TOOLS = new Set([
+  ...RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT, 'line_start', 'line_stop', 'dcw_judge', 'optimization_explore',
 ])
 
 /** A peer turn has no task lease, so its writes must honor the channel hold. */
@@ -485,7 +490,25 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
     const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
       ? undefined
       : ctx.channelSessionScope
-    return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined)
+    const run = () => dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined)
+    const scope = currentExecutionScope()
+    const manager = globalThis.__workshopManager
+    const sessionId = ctx.channelSessionScope?.sessionId ?? ctx.trustedSessionId
+    if (!scope?.runtimeSignal || !sessionId || !manager || !DEFERRED_INDUSTRIAL_TOOLS.has(req.toolName)) return await run()
+    const assertSession = manager.industrialApprovalGuard(scope, sessionId)
+    return await runWithDeferredIndustrialApproval({
+      tool: req.toolName,
+      sessionId,
+      sourceMessageId: scope.sourceMessageId,
+      assertActive: () => {
+        assertSession()
+        if (executionModeOfChannel(identity.channelId) === 'observe') throw new Error(observeWriteRejectedText(req.toolName))
+        if (HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES.has(req.toolName)) {
+          const guard = twinWriteGuard(identity.channelId, getChannelTwinProfile(identity.channelId))
+          if (!guard.allowed) throw new Error(guard.message)
+        }
+      },
+    }, run)
   }
 
   const ws = ctx.getWorkspace()

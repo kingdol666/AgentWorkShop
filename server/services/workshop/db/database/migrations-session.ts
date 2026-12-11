@@ -23,6 +23,8 @@ export function migrateSessionContextColumns(db: DatabaseSync): void {
   // 归档会话(2026-11-25):archived_at 非空 = 从所有会话清单隐藏,仅「设置 → 归档对话」可见。
   // 只加列不改 SCHEMA_SQL 契约(冻结版本哈希),旧库启动路径与本迁移一致。
   migrateAddColumn(db, 'channel_sessions', 'archived_at', 'TEXT')
+  // Only opted-in new sessions are managed; existing sessions keep their cwd.
+  migrateAddColumn(db, 'channel_sessions', 'work_directory_mode', 'TEXT NOT NULL DEFAULT \'legacy\' CHECK (work_directory_mode IN (\'legacy\', \'managed\'))')
   migrateAddColumn(db, 'channel_sessions', 'product_id', 'TEXT')
   migrateAddColumn(db, 'channel_sessions', 'line_id', 'TEXT')
   migrateAddColumn(db, 'channel_sessions', 'binding_snapshot_json', 'TEXT NOT NULL DEFAULT \'\'')

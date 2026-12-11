@@ -26,10 +26,16 @@ interface HitlPendingRes {
   data?: { items: AepHitlItem[] }
 }
 
+interface HitlDispatchOutcome {
+  approved: boolean
+  comment: string
+  execution?: { status?: string }
+}
+
 interface RespondRes {
   code: number | string
   message?: string
-  data?: { ok: boolean, kind: string, id: string }
+  data?: { ok: boolean, kind: string, id: string, dispatch?: HitlDispatchOutcome }
 }
 
 /**
@@ -67,6 +73,7 @@ export interface HitlAnswerOutcome {
   code: string
   /** 面向用户的文案(服务端人话优先) */
   message: string
+  dispatch?: HitlDispatchOutcome
 }
 
 /** 从 FetchError/Error 中取业务码(信封 code 优先,其次 HTTP 状态映射) */
@@ -162,7 +169,7 @@ export const useHitlStore = defineStore('workshop.hitl', {
         // 应答成功 → 本地先行摘除,再以快照收敛(防止按钮可重复点击)
         this.items = this.items.filter(i => keyOf(i) !== key)
         await this.loadSnapshot()
-        return { ok: true, code: '', message: res.message ?? 'ok' }
+        return { ok: true, code: '', message: res.message ?? 'ok', dispatch: res.data?.dispatch }
       }
       catch (err) {
         const out = outcomeOf(err)

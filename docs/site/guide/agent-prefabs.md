@@ -6,6 +6,8 @@ AgentPrefab 把「角色/场景提示词 + 多维插槽 + 受支持模型配置 
 
 - **发现目录**：内置 `skills/`、平台受管 `<configRoot>/skills`、`~/.agent/skills`（兼容）、`~/.agents/skills`、`$XDG_CONFIG_HOME/agents/skills`，以及 `AW_SKILL_ROOTS` 显式追加目录。
 - 发现只读取 `SKILL.md` 元数据；不执行 `scripts/`，不读取 `references/`/`assets/`。
+- npm 安装器写入 `~/.agent/skills` 或 `~/.agents/skills` 的技能可直接发现。如果技能留在某个全局 npm 包内，把该包的技能目录加入 `AW_SKILL_ROOTS`，再从管理页导入；平台不扫描整个全局 `node_modules`。
+- 会话中可用 `/skill <名称> [参数]`。受管技能需要启用并授权给目标 Agent 的预制件。桌面本机默认允许直接调用全局目录中的技能；Web 部署需显式设置 `AW_ENABLE_GLOBAL_SKILLS=1`。调用会向 Harness 提供 `SKILL.md` 指引，不会自动执行包内脚本或放宽工具权限。
 - 导入会创建不可变受管副本（`<configRoot>/skills/<name>/<hash>/`），**默认未启用**；启用只影响后续 AgentPrefab 选择。
 - `allowed-tools` 是实验性 metadata，不会授予工具权限。
 - 同名 Skill 保留全部来源并提示冲突，不静默覆盖。

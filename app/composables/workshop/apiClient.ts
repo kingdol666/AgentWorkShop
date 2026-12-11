@@ -44,7 +44,7 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
     // 超时防挂起:无 AbortSignal 的 fetch 在连接黑洞时 promise 永不 settle,loading 永卡
     res = await fetch(base + path, {
       ...init,
-      headers: { ...authHeaders(!!init?.body), ...init?.headers },
+      headers: { ...authHeaders(!!init?.body && !(init.body instanceof FormData)), ...init?.headers },
       signal: init?.signal ?? AbortSignal.timeout(init?.method && init.method.toUpperCase() !== 'GET' ? 30_000 : 15_000),
     })
   }

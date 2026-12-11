@@ -69,6 +69,22 @@ async function restore(row: ArchivedSessionDto): Promise<void> {
   }
 }
 
+async function reopen(row: ArchivedSessionDto): Promise<void> {
+  busyId.value = row.id
+  try {
+    await api.reopenChannelSession(row.channelId, row.id)
+    message.success(t('settings.archived.reopenOk', { p0: row.title }))
+    sessionListRevision.value += 1
+    await load()
+  }
+  catch (err) {
+    message.error(apiErrorMessage(err))
+  }
+  finally {
+    busyId.value = null
+  }
+}
+
 async function removeNow(row: ArchivedSessionDto): Promise<void> {
   busyId.value = row.id
   try {
@@ -153,10 +169,19 @@ async function removeNow(row: ArchivedSessionDto): Promise<void> {
       </a-table-column>
       <a-table-column
         :title="t('settings.archived.actions')"
-        width="190px"
+        width="300px"
       >
         <template #default="{ record }">
           <div class="ar-actions">
+            <a-button
+              type="link"
+              size="small"
+              :disabled="busyId === record.id || record.status === 'closing'"
+              :data-testid="`archived-reopen-${record.id}`"
+              @click="reopen(record)"
+            >
+              <span class="i-tabler-player-play" /><span>{{ t('settings.archived.reopen') }}</span>
+            </a-button>
             <a-button
               type="link"
               size="small"

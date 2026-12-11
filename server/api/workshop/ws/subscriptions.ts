@@ -27,6 +27,7 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
       peerSessionScopes.set(peer, {
         channelId,
         all,
+        allowProject: sessionId => manager.canReadWorkProjectSession(channelId, sessionId, user),
         sessions: all ? new Set() : manager.readableSessionIdsOf(channelId, user),
       })
     }
@@ -97,7 +98,8 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
       const isRootEvent = task ? !task.parentId : false
       const terminal = e.state === 'COMPLETED' || e.state === 'FAILED' || e.state === 'CANCELED'
       if (isRootEvent || terminal) {
-        publish(manager, stream, 'root.queue', rootQueueViewOf(engine.rootQueue(channelId)))
+        publish(manager, stream, 'root.queue', rootQueueViewOf(engine.rootQueue(channelId),
+          root => !manager.isWorkProjectSessionId(root.sessionId ?? manager.sessionIdOfAgent(channelId, root.assigneeId))))
       }
     }
   }))
@@ -127,7 +129,10 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
   stream.unsubs.push(manager.subscribeChannelMessages(channelId, (message) => {
     const agentId = (message.metadata?.['x-aw-from-agent'] as string | undefined) ?? undefined
     const sessionId = (message.metadata?.['x-aw-session-id'] as string | undefined) ?? null
-    publish(manager, stream, 'a2a.message', message, { agentId, taskId: message.taskId ?? undefined, sessionId })
+    const senderSessionId = manager.sessionIdOfAgent(channelId, agentId)
+    const targetSessionId = manager.sessionIdOfAgent(channelId, message.metadata?.['x-aw-target-agent'] as string | undefined)
+    const projectSessionId = [senderSessionId, targetSessionId].find(id => manager.isWorkProjectSessionId(id))
+    publish(manager, stream, 'a2a.message', message, { agentId, taskId: message.taskId ?? undefined, sessionId: projectSessionId ?? sessionId })
     // 加入/离开/公开/成员变更后，重算 peer 可读 session（新加入的会话立即可见）。
     if (message.metadata?.['x-aw-system'] === 'session') refreshPeerSessionScopes()
   }))

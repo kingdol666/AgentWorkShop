@@ -22,6 +22,8 @@ const schema = z.object({
   memoryPolicy: z.enum(['session', 'shared']).optional(),
   /** 会话共享可见性（缺省 private；channel=频道公开） */
   visibility: z.enum(['private', 'channel']).optional(),
+  /** 绑定的用户工作目录（session_work_projects.id；缺省=受管目录/频道目录） */
+  workProjectId: z.string().trim().min(1).max(80).optional(),
 })
 
 export default defineApiHandler(async (event) => {
@@ -39,5 +41,6 @@ export default defineApiHandler(async (event) => {
     productId: body.productId,
     memoryPolicy: body.memoryPolicy,
     visibility: body.visibility,
+    workProjectId: body.workProjectId,
   })
 })

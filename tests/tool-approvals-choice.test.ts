@@ -312,7 +312,7 @@ test('hold-mode scope abort clears the reminder interval immediately', async () 
     const approvals = getToolApprovals()
     const controller = new AbortController()
     const scope = makeScope('task-hold', 'ag-hold', 1, controller)
-    const request = approvals.request('ag-hold', 'node', 'dcw', 'hold', { executionScope: scope })
+    const request = approvals.request('ag-hold', 'node', 'daq', 'hold', { executionScope: scope })
     const id = approvals.listPending('ag-hold')[0]!.id
     const entry = (approvals as unknown as { pending: Map<string, { timer?: NodeJS.Timeout, remindTimers: NodeJS.Timeout[] }> }).pending.get(id)!
     assert.equal(entry.timer, undefined)

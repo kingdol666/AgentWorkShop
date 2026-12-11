@@ -123,9 +123,16 @@ test('硬上限 createdAt + 6h：到顶后不再续命', () => {
 })
 
 test('审批落定入口给根预算宽限；收尸定时器独立接线', () => {
-  const endpoint = readFileSync(new URL('../server/api/workshop/agent-tools/approvals/[id]/decide.post.ts', import.meta.url), 'utf8')
-  assert.match(endpoint, /taskIdOf\(id\)/)
-  assert.match(endpoint, /grantRootBudgetGrace\(approvalTaskId\)/)
+  for (const file of [
+    '../server/api/workshop/agent-tools/approvals/[id]/decide.post.ts',
+    '../server/api/workshop/hitl/respond.post.ts',
+  ]) {
+    const endpoint = readFileSync(new URL(file, import.meta.url), 'utf8')
+    assert.match(endpoint, /await decideHitlRequest\(/)
+  }
+  const dispatcher = readFileSync(new URL('../server/services/workshop/agents/hitl-decision/dispatcher.ts', import.meta.url), 'utf8')
+  assert.match(dispatcher, /taskIdOf\(ctx\.id\)/)
+  assert.match(dispatcher, /grantRootBudgetGrace\?\.\(approvalTaskId\)/)
   const manager = readFileSync(new URL('../server/services/workshop/runtime/manager/tasks.ts', import.meta.url), 'utf8')
   assert.match(manager, /grantRootBudgetGrace\(/)
   const wiring = readFileSync(new URL('../server/services/workshop/runtime/manager/runtime-wiring.ts', import.meta.url), 'utf8')

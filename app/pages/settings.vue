@@ -7,76 +7,105 @@ import McpServersPane from '~/components/settings/McpServersPane.vue'
 import RuntimePane from '~/components/settings/RuntimePane.vue'
 import SkillsPane from '~/components/settings/SkillsPane.vue'
 import SystemPane from '~/components/settings/SystemPane.vue'
+import {
+  buildWorkbenchReturn,
+  getSettingsTabFocus,
+  hasDesktopSettingsBridge,
+  matchesSettingsSearch,
+  readWorkbenchReturn,
+  resolveSettingsTab,
+  settingsGroups,
+  type SettingsTab,
+  workbenchReturnFromRoute,
+} from '~/components/settings/settings-navigation'
+
+definePageMeta({
+  middleware(to, from) {
+    const context = workbenchReturnFromRoute(to.query, from)
+    if (context) return navigateTo({ path: to.path, query: { ...to.query, ...context }, hash: to.hash })
+  },
+})
 
 const { t } = useI18n()
+const route = useRoute()
 const site = useSiteConfig()
-
 const { isDrawer } = useResponsive()
 const horizontal = ref(false)
-/**
- * 桌面端页签只在 Electron 注入 `window.awDesktop` 时出现。
- * web 部署不加载 app-preload.cjs,页签与内容都不渲染 —— 桌面专属能力不外溢到 web。
- */
+
+// The sandboxed Electron preload is the only source of desktop capabilities.
 const desktopAvailable = ref(false)
+const desktopChecked = ref(false)
 onMounted(() => {
-  desktopAvailable.value = Boolean((window as unknown as { awDesktop?: { available?: boolean } }).awDesktop?.available)
+  desktopAvailable.value = hasDesktopSettingsBridge((window as Window & { awDesktop?: unknown }).awDesktop)
+  desktopChecked.value = true
   watchEffect(() => {
     horizontal.value = isDrawer.value
   })
 })
 
-type SettingsTab = 'appearance' | 'runtime' | 'skills' | 'mcp' | 'prefabs' | 'archives' | 'desktop' | 'system'
-const activeTab = ref<SettingsTab>('appearance')
-const focusedTab = ref<SettingsTab>('appearance')
-
 const tabs = computed(() => {
   const base = [
-    { key: 'appearance', icon: 'i-tabler-palette', label: t('settings.theme'), pane: AppearancePane },
-    { key: 'runtime', icon: 'i-tabler-settings', label: t('settings.runtimeTab'), pane: RuntimePane },
-    { key: 'skills', icon: 'i-tabler-puzzle', label: t('settings.skillsTab'), pane: SkillsPane },
-    { key: 'mcp', icon: 'i-tabler-plug', label: t('settings.mcpTab'), pane: McpServersPane },
-    { key: 'prefabs', icon: 'i-tabler-box', label: t('settings.prefabsTab'), pane: AgentPrefabsPane },
-    { key: 'archives', icon: 'i-tabler-archive', label: t('settings.archivesTab'), pane: ArchivedSessionsPane },
-    { key: 'system', icon: 'i-tabler-server-2', label: t('settings.systemTab'), pane: SystemPane },
+    { key: 'appearance', icon: 'i-tabler-palette', label: 'settings.theme', pane: AppearancePane },
+    { key: 'runtime', icon: 'i-tabler-settings', label: 'settings.runtimeTab', pane: RuntimePane },
+    { key: 'skills', icon: 'i-tabler-puzzle', label: 'settings.skillsTab', pane: SkillsPane },
+    { key: 'mcp', icon: 'i-tabler-plug', label: 'settings.mcpTab', pane: McpServersPane },
+    { key: 'prefabs', icon: 'i-tabler-box', label: 'settings.prefabsTab', pane: AgentPrefabsPane },
+    { key: 'archives', icon: 'i-tabler-archive', label: 'settings.archivesTab', pane: ArchivedSessionsPane },
+    { key: 'system', icon: 'i-tabler-server-2', label: 'settings.systemTab', pane: SystemPane },
   ] as const
-  // 桌面端(自动更新)只属于 Electron 壳,web 部署不出现。
   if (!desktopAvailable.value) return base
-  return [
-    ...base.slice(0, 6),
-    { key: 'desktop', icon: 'i-tabler-device-desktop', label: t('settings.desktopTab'), pane: DesktopPane },
-    ...base.slice(6),
-  ] as const
+  return [...base, { key: 'desktop', icon: 'i-tabler-device-desktop', label: 'settings.desktopTab', pane: DesktopPane }] as const
 })
 
-/** 懒挂载:首次激活才挂载(键盘预览焦点不触发请求),挂后保留状态。 */
-const mountedPanes = reactive<Record<SettingsTab, boolean>>({ appearance: true, runtime: false, skills: false, mcp: false, prefabs: false, archives: false, desktop: false, system: false })
-function selectTab(key: SettingsTab) {
-  focusedTab.value = key
-  activeTab.value = key
-  mountedPanes[key] = true
+const returnContext = computed(() => readWorkbenchReturn(route.query))
+const returnTo = computed(() => buildWorkbenchReturn(route.query))
+const search = ref('')
+const visibleGroups = computed(() => (Object.keys(settingsGroups) as (keyof typeof settingsGroups)[]).map((group) => {
+  const label = t(`settings.navigationGroups.${group}`)
+  const items = settingsGroups[group].flatMap((key) => {
+    const tab = tabs.value.find(tab => tab.key === key)
+    return tab && matchesSettingsSearch(search.value, group, key, [label, t(tab.label)]) ? [tab] : []
+  })
+  return { key: group, label, items }
+}).filter(group => group.items.length > 0))
+const visibleKeys = computed(() => visibleGroups.value.flatMap(group => group.items.map(tab => tab.key)))
+
+const activeTab = computed(() => {
+  if (route.query.tab === 'desktop' && !desktopChecked.value) return null
+  return resolveSettingsTab(route.query.tab, tabs.value.map(tab => tab.key))
+})
+const focusedTab = ref<SettingsTab | null>(null)
+const tabStop = computed(() => {
+  if (focusedTab.value && visibleKeys.value.includes(focusedTab.value)) return focusedTab.value
+  if (activeTab.value && visibleKeys.value.includes(activeTab.value)) return activeTab.value
+  return visibleKeys.value[0]
+})
+
+// Mount only on activation, then keep the pane alive across navigation and filtering.
+const mountedPanes = reactive(new Set<SettingsTab>())
+watch(activeTab, (key) => {
+  if (key) mountedPanes.add(key)
+}, { immediate: true })
+
+function focusTab(key: SettingsTab) {
+  document.getElementById(`settings-tab-${key}`)?.focus()
 }
 
-function moveTabFocus(event: KeyboardEvent, index: number) {
-  const last = tabs.value.length - 1
-  const previous = horizontal.value ? 'ArrowLeft' : 'ArrowUp'
-  const next = horizontal.value ? 'ArrowRight' : 'ArrowDown'
-  let target: number
-  if (event.key === previous) target = index === 0 ? last : index - 1
-  else if (event.key === next) target = index === last ? 0 : index + 1
-  else if (event.key === 'Home') target = 0
-  else if (event.key === 'End') target = last
-  else return
-
-  const tab = tabs.value[target]
-  if (!tab) return
+function onTabKeydown(event: KeyboardEvent, current: SettingsTab) {
+  if (event.key === ' ') {
+    event.preventDefault()
+    const link = event.currentTarget as HTMLElement
+    link.click()
+    return
+  }
+  const target = getSettingsTabFocus(visibleKeys.value, current, event.key, horizontal.value)
+  if (!target) return
   event.preventDefault()
-  document.getElementById(`settings-tab-${tab.key}`)?.focus()
+  focusTab(target)
 }
 
 function resetTabFocus(event: FocusEvent) {
-  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
-    focusedTab.value = activeTab.value
-  }
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) focusedTab.value = null
 }
 </script>
 
@@ -89,7 +118,19 @@ function resetTabFocus(event: FocusEvent) {
         </p>
         <h1>{{ t('settings.title') }}</h1>
       </div>
-      <span class="aw-stamp">v{{ site.version }}</span>
+      <div class="settings-head-actions">
+        <NuxtLink
+          :to="returnTo"
+          class="settings-return"
+        >
+          <span
+            class="i-tabler-arrow-left"
+            aria-hidden="true"
+          />
+          {{ t('settings.navigationReturn') }}
+        </NuxtLink>
+        <span class="aw-stamp">v{{ site.version }}</span>
+      </div>
     </div>
 
     <a-card
@@ -97,38 +138,74 @@ function resetTabFocus(event: FocusEvent) {
       class="settings-card"
     >
       <div class="settings-layout">
-        <!-- 左侧 Tab 导航 -->
-        <div
-          class="settings-nav"
-          role="tablist"
-          :aria-label="t('settings.title')"
-          :aria-orientation="horizontal ? 'horizontal' : 'vertical'"
-          @focusout="resetTabFocus"
-        >
-          <button
-            v-for="(tab, index) in tabs"
-            :id="`settings-tab-${tab.key}`"
-            :key="tab.key"
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === tab.key"
-            :aria-controls="`settings-panel-${tab.key}`"
-            :tabindex="focusedTab === tab.key ? 0 : -1"
-            class="nav-item"
-            :class="{ active: activeTab === tab.key }"
-            @focus="focusedTab = tab.key"
-            @keydown="moveTabFocus($event, index)"
-            @click="selectTab(tab.key)"
-          >
+        <div class="settings-nav">
+          <label class="settings-search">
             <span
-              :class="tab.icon"
+              class="i-tabler-search"
               aria-hidden="true"
             />
-            <span>{{ tab.label }}</span>
-          </button>
+            <input
+              v-model="search"
+              type="search"
+              :aria-label="t('settings.navigationSearch')"
+              :placeholder="t('settings.navigationSearch')"
+              @keydown.down.prevent="tabStop && focusTab(tabStop)"
+            >
+          </label>
+          <div
+            v-if="visibleGroups.length"
+            class="settings-tabs"
+            role="tablist"
+            :aria-label="t('settings.title')"
+            :aria-orientation="horizontal ? 'horizontal' : 'vertical'"
+            @focusout="resetTabFocus"
+          >
+            <div
+              v-for="group in visibleGroups"
+              :key="group.key"
+              class="settings-group"
+              role="presentation"
+            >
+              <p
+                :id="`settings-group-${group.key}`"
+                class="settings-group-label"
+                aria-hidden="true"
+              >
+                {{ group.label }}
+              </p>
+              <NuxtLink
+                v-for="tab in group.items"
+                :id="`settings-tab-${tab.key}`"
+                :key="tab.key"
+                :to="{ path: route.path, query: { ...returnContext, tab: tab.key } }"
+                :prefetch="false"
+                role="tab"
+                :aria-selected="activeTab === tab.key"
+                :aria-controls="`settings-panel-${tab.key}`"
+                :aria-describedby="`settings-group-${group.key}`"
+                :tabindex="tabStop === tab.key ? 0 : -1"
+                class="nav-item"
+                :class="{ active: activeTab === tab.key }"
+                @focus="focusedTab = tab.key"
+                @keydown="onTabKeydown($event, tab.key)"
+              >
+                <span
+                  :class="tab.icon"
+                  aria-hidden="true"
+                />
+                <span>{{ t(tab.label) }}</span>
+              </NuxtLink>
+            </div>
+          </div>
+          <p
+            v-else
+            class="settings-no-results"
+            role="status"
+          >
+            {{ t('settings.navigationNoResults') }}
+          </p>
         </div>
 
-        <!-- 右侧内容区(保留 ARIA 目标，延迟挂载内容) -->
         <div class="settings-body">
           <div
             v-for="tab in tabs"
@@ -136,13 +213,14 @@ function resetTabFocus(event: FocusEvent) {
             :key="tab.key"
             :hidden="activeTab !== tab.key"
             role="tabpanel"
-            :aria-labelledby="`settings-tab-${tab.key}`"
+            :aria-labelledby="visibleKeys.includes(tab.key) ? `settings-tab-${tab.key}` : undefined"
+            :aria-label="visibleKeys.includes(tab.key) ? undefined : t(tab.label)"
             tabindex="0"
           >
             <component
               :is="tab.pane"
-              v-if="mountedPanes[tab.key]"
-              :active-tab="activeTab"
+              v-if="mountedPanes.has(tab.key)"
+              :active-tab="activeTab ?? ''"
             />
           </div>
         </div>
@@ -153,20 +231,40 @@ function resetTabFocus(event: FocusEvent) {
 
 <style scoped>
 .settings-page { max-width: 1180px; min-width: 0; margin: 0 auto; }
+.settings-head-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.settings-return { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-soft); }
+.settings-return:hover { color: var(--ink); }
 .settings-card { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
 .settings-card :deep(.ant-card-body) { padding: 0; }
 .settings-layout { display: flex; min-height: 420px; }
 .settings-nav {
-  display: flex;
-  flex: 0 0 190px;
-  flex-direction: column;
-  gap: 4px;
+  flex: 0 0 208px;
+  min-width: 0;
   padding: 14px;
   background: var(--surface-sunken);
   border-inline-end: 1px solid var(--line);
   border-start-start-radius: var(--radius-shell);
   border-end-start-radius: var(--radius-shell);
 }
+.settings-search {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 9px;
+  color: var(--ink-soft);
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.settings-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.settings-search input { width: 100%; min-width: 0; padding: 0; font: inherit; color: var(--ink); background: transparent; border: 0; outline: 0; }
+.settings-tabs, .settings-group { display: flex; flex-direction: column; }
+.settings-tabs { gap: 12px; margin-block-start: 12px; }
+.settings-group { gap: 4px; }
+.settings-group-label, .settings-no-results { margin: 0; font: 500 12px/1.35 var(--font-body); color: var(--ink-soft); }
+.settings-group-label { padding-inline: 10px; }
+.settings-no-results { padding: 12px 2px 2px; }
 .nav-item {
   display: flex;
   gap: 9px;
@@ -176,6 +274,7 @@ function resetTabFocus(event: FocusEvent) {
   font: 500 13px/1.35 var(--font-body);
   color: var(--ink-soft);
   text-align: start;
+  text-decoration: none;
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
@@ -192,17 +291,21 @@ function resetTabFocus(event: FocusEvent) {
 @media (max-width: 899px) {
   .settings-layout { flex-direction: column; min-height: 0; }
   .settings-nav {
-    flex: none;
-    flex-direction: row;
-    gap: 6px;
     padding: 10px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
     border-inline-end: 0;
     border-block-end: 1px solid var(--line);
     border-start-end-radius: var(--radius-shell);
     border-end-start-radius: 0;
   }
+  .settings-tabs {
+    flex-direction: row;
+    gap: 8px;
+    padding: 3px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .settings-group { flex: none; flex-flow: row wrap; }
+  .settings-group-label { flex-basis: 100%; }
   .nav-item { flex: none; min-height: 40px; padding-inline: 12px; white-space: nowrap; }
 }
 </style>

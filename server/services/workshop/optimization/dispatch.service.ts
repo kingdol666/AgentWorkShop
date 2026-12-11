@@ -27,17 +27,21 @@ import { buildProblemIR, type ModelArtifact } from './problem-builder'
 import { computeProblemIrHash } from './contracts'
 import { parseProfileRow, getProfileRepo } from './profile.repo'
 import { getRunRepo } from './run.repo'
-import { getBindingRepo } from './binding.repo'
+import { getBindingRepo, type BindingRow } from './binding.repo'
 import { deriveDualState } from './crosscheck.service'
 import { assertRecommendationUsable } from './recommendation.service'
 import { toModel } from '@/shared/units'
+import type { RecipeRunView } from '@/shared/dcw-protocol'
 import { getDcwController } from '../dcw/dcw-controller'
 import { evaluateRecipeParamLimits } from '../dcw/dcw-controller/write'
 import { assertStepLimit } from '../dcw/param-limits'
 import { getDcwLineRepo } from '../dcw/dcw-line.repo'
-import { getActiveLineRun } from '../dcw/line-run'
+import { getActiveLineRun, type ActiveLineRun } from '../dcw/line-run'
 import { assertRecipeOpInterval } from '../dcw/recipe-op-anchor'
-import { getToolApprovals } from '../agents/tool-approvals'
+import { summarizeAck } from '../dcw/dcw-controller/write-verify'
+import { getToolApprovals, type PersistToolApprovalDecision } from '../agents/tool-approvals'
+import type { ExecutionScope } from '../agents/execution-scope'
+import { withTransaction } from '../db/transaction'
 import { agentBadgeLabel } from '../agents/agent-badge'
 import { executionModeOfChannel } from '../agents/execution-mode'
 import { amlActivityForLine } from '../agents/industrial/aml-activity'
@@ -116,13 +120,42 @@ function assertNoDrift(rec: { id: string, problemIrHash: string, modelArtifactHa
   }
 }
 
-export type DispatchGateResult = { ok: true } | { ok: false, code: string, comment: string }
+type DispatchOverride = { nodeId: string, value: number }
+type DispatchTarget = { recipeId: string, recipeVersion: number, lineId: string, productId: string }
+type DispatchSelection = { nodeId: string, agentId: string, recipeId?: string, recipeVersion?: number, lineId?: string }
+export type DispatchGateResult
+  = { ok: true, binding: BindingRow, target: DispatchTarget, activeLine: ActiveLineRun | null }
+    | { ok: false, code: string, comment: string }
 
-/** D13 批准时刻八项重验(fail-closed)。任一失败 → {ok:false,code,comment}。
- *  overrides:建卡时刻预检用 —— 卡尚未挂出,payload 不可读,由调用方传入本地构造值。 */
-export async function assertDispatchApprovable(recId: string, overrides?: { modelFirstMove?: Record<string, number>, packages?: Array<{ params: Array<{ nodeId: string, to: number }> }> }, opts: { requireRunning?: boolean } = {}): Promise<DispatchGateResult> {
+function readFirstMove(spec: ReturnType<typeof parseProcessModelSpec>, controlsJson: string) {
+  const controls: unknown = JSON.parse(controlsJson)
+  const firstMove: unknown = Array.isArray(controls) ? controls[0] : undefined
+  const mvs = spec.variables.filter(v => v.role === 'mv')
+  if (mvs.length === 0 || !Array.isArray(firstMove) || firstMove.length !== mvs.length) {
+    throw new AppError(409, 'DISPATCH_GATE_FIRSTMOVE_MISSING', '建议缺少优化器首步值')
+  }
+  return mvs.map((mv, index) => {
+    const value: unknown = firstMove[index]
+    const engineeringValue = typeof value === 'number' ? (value - mv.offset) / mv.scale : NaN
+    if (typeof value !== 'number' || !Number.isFinite(engineeringValue)) {
+      throw new AppError(409, 'DISPATCH_GATE_FIRSTMOVE_MISSING', `MV ${mv.id} 缺有效的优化器首步值`)
+    }
+    return { mv, value, engineeringValue }
+  })
+}
+
+/** D13 批准时刻八项重验(fail-closed)。预检与审批均传入本次待下发的参数。 */
+export async function assertDispatchApprovable(recId: string, overrides: readonly DispatchOverride[], opts: { requireRunning?: boolean, selection?: DispatchSelection } = {}): Promise<DispatchGateResult> {
   try {
-    const { rec, run, binding, profile, spec, candidate, recipe } = loadRec(recId)
+    const { rec, run, binding, spec, candidate, recipe } = loadRec(recId)
+    const target = { recipeId: recipe.id, recipeVersion: recipe.version ?? 1, lineId: spec.lineId, productId: recipe.productId }
+    const selection = opts.selection
+    if (recipe.lineId !== target.lineId || (selection && (
+      selection.nodeId !== `optimizer-recipe:${target.recipeId}` || selection.agentId !== binding.channelAgentId
+      || selection.recipeId !== target.recipeId || selection.recipeVersion !== target.recipeVersion || selection.lineId !== target.lineId
+    ))) {
+      return { ok: false, code: 'DISPATCH_SCOPE_CHANGED', comment: '下发卡的配方版本、产线或绑定已变更;请重新发起审批' }
+    }
     // ① 建议:未过期(显式持久失效)+ 最新 crosscheck 行 pass 且读时 stale=false
     const fresh = assertRecommendationUsable(rec)
     if (fresh.status !== 'verified') {
@@ -144,7 +177,7 @@ export async function assertDispatchApprovable(recId: string, overrides?: { mode
     assertNoDrift(rec, run.id)
     // ④ controlNodeId:存在/启用/同线/∈配方参数面
     assertSpecControlNodes(spec, { required: true, recipeParams: recipe.params })
-    const controlNodes = spec.variables.filter(v => v.role === 'mv').map(v => ({ mv: v, node: getDcwController().byId(v.controlNodeId!) }))
+    const controlNodes = readFirstMove(spec, candidate.controlsJson).map(move => ({ ...move, node: getDcwController().byId(move.mv.controlNodeId!) }))
     for (const { mv, node } of controlNodes) {
       if (!node) return { ok: false, code: 'DISPATCH_GATE_CONTROL_NODE_GONE', comment: `MV ${mv.id} 的执行节点 ${mv.controlNodeId} 已不存在` }
       if (node.lineId !== spec.lineId) return { ok: false, code: 'DISPATCH_GATE_CONTROL_NODE_LINE', comment: `执行节点 ${node.id} 不在规格产线 ${spec.lineId}` }
@@ -161,35 +194,32 @@ export async function assertDispatchApprovable(recId: string, overrides?: { mode
     // 运行门(2026-10-28):D13 八项重验此前不含"产线在跑" —— 停线检修中的设备仍会收到
     // 首步下发(applyRecipe 自身也无运行门)。批准时刻再查一次(decide 会重跑本函数)。
     // 建卡时刻不做运行门(允许先备好方案,开线后再批准),由调用方传 requireRunning:false。
+    const activeLine = getActiveLineRun(spec.lineId)
     if (opts.requireRunning !== false) {
-      const activeLine = getActiveLineRun(spec.lineId)
       if (!activeLine) {
         return { ok: false, code: 'DISPATCH_GATE_LINE_NOT_RUNNING', comment: '产线当前未运行(无活动批次):真实下发已拒绝。请先开线并确认参数写入完成后再批准。' }
       }
       if (activeLine.recipeId !== recipe.id) {
         return { ok: false, code: 'DISPATCH_GATE_RECIPE_NOT_ACTIVE', comment: `活动批次正在执行配方 ${activeLine.recipeId},与本建议配方 ${recipe.id} 不一致;请重新 solve 或切换产线配方。` }
       }
+      if (activeLine.recipeVersion && activeLine.recipeVersion !== target.recipeVersion) {
+        return { ok: false, code: 'DISPATCH_SCOPE_CHANGED', comment: '活动批次的配方版本与下发目标不一致;请重新发起审批' }
+      }
       if (recipe.productId && activeLine.productId !== recipe.productId) {
         return { ok: false, code: 'DISPATCH_GATE_PRODUCT_MISMATCH', comment: `活动批次产品 ${activeLine.productId} 与配方产品 ${recipe.productId} 不一致;按拒收敛。` }
       }
     }
-    const modelFirstMove = overrides?.modelFirstMove
-      ?? (getToolApprovals().listPending().map(a => a.payload).find(p => (p as { recommendationId?: string } | null)?.recommendationId === recId) as (RecipeProposePayload & { modelFirstMove?: Record<string, number> }) | undefined)?.modelFirstMove
-      ?? {}
-    for (const { mv, node } of controlNodes) {
+    for (const { mv, node, value: modelTo, engineeringValue: targetEng } of controlNodes) {
       if (!node) return { ok: false, code: 'DISPATCH_GATE_CONTROL_NODE_GONE', comment: `MV ${mv.id} 的执行节点已不存在` }
       const currentEng = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
       if (currentEng == null) return { ok: false, code: 'DISPATCH_GATE_CURRENT_MV_UNKNOWN', comment: `执行节点 ${node.id} 无当前实测值;无法做步限复核` }
       const currentModel = toModel(currentEng, { scale: mv.scale, offset: mv.offset }, `MV ${mv.id}`)
-      const modelTo = modelFirstMove[mv.id]
-      if (modelTo == null || !Number.isFinite(modelTo)) return { ok: false, code: 'DISPATCH_GATE_FIRSTMOVE_MISSING', comment: `MV ${mv.id} 缺模型单位首步值` }
       const maxStep = mv.maxStep ?? spec.effectiveDomain.mv[mv.id]?.maxStep
       if (maxStep != null && Math.abs(modelTo - currentModel) > maxStep + 1e-9) {
         return { ok: false, code: 'DISPATCH_STEP_EXCEEDED', comment: `MV ${mv.id} 首步超模型步限(|${modelTo.toFixed(4)}−${currentModel.toFixed(4)}|>${maxStep});请重新 solve` }
       }
       // The model-space gate is necessary but not sufficient: enforce the current
       // physical node/parameter/recipe step limit before approval and again at D13.
-      const targetEng = (modelTo - mv.offset) / mv.scale
       try {
         assertStepLimit(node, targetEng, { includeSoft: true, skipRecipe: false }, currentEng)
       }
@@ -198,20 +228,15 @@ export async function assertDispatchApprovable(recId: string, overrides?: { mode
       }
     }
     // ⑦ preflight 复跑(工程值;配方窗口不豁免)
-    const paramPackages = overrides?.packages
-      ?? (getToolApprovals().listPending().map(a => a.payload).find(p => (p as { recommendationId?: string } | null)?.recommendationId === recId) as (RecipeProposePayload & { modelFirstMove?: Record<string, number> }) | undefined)?.packages
-      ?? []
-    for (const pkg of paramPackages) {
-      for (const p of pkg.params) {
-        const node = getDcwController().byId(p.nodeId)
-        if (!node) return { ok: false, code: 'DISPATCH_GATE_NODE_GONE', comment: `参数节点 ${p.nodeId} 已不存在` }
-        const pf = evaluateRecipeParamLimits(node, p.to, { skipRecipe: false })
-        if (!pf.ok) return { ok: false, code: 'DISPATCH_GATE_PREFLIGHT', comment: `${node.name ?? p.nodeId}:${pf.violations[0] ?? '写入限界校验失败'}` }
+    const expectedMoves = new Map(controlNodes.map(move => [move.mv.controlNodeId!, move]))
+    for (const override of overrides) {
+      const move = expectedMoves.get(override.nodeId)
+      if (!move?.node || override.value !== move.engineeringValue) {
+        return { ok: false, code: 'DISPATCH_OVERRIDE_INVALID', comment: `参数 ${override.nodeId} 与优化器首步不一致` }
       }
+      const pf = evaluateRecipeParamLimits(move.node, override.value, { skipRecipe: false })
+      if (!pf.ok) return { ok: false, code: 'DISPATCH_GATE_PREFLIGHT', comment: `${move.node.name ?? override.nodeId}:${pf.violations[0] ?? '写入限界校验失败'}` }
     }
-    void candidate
-    void profile
-    void recipe
     // ⓪ 发起人复验在 REST 层(assertOptimizationAccess);⑧ recipe 级间隔卡控:
     try {
       assertRecipeOpInterval(recipe, { emergency: false })
@@ -219,7 +244,7 @@ export async function assertDispatchApprovable(recId: string, overrides?: { mode
     catch (err) {
       return { ok: false, code: 'DISPATCH_GATE_OP_INTERVAL', comment: err instanceof Error ? err.message : String(err) }
     }
-    return { ok: true }
+    return { ok: true, binding, target, activeLine }
   }
   catch (err) {
     if (err instanceof AppError && err.status === 409) {
@@ -229,11 +254,45 @@ export async function assertDispatchApprovable(recId: string, overrides?: { mode
   }
 }
 
-/**
- * 单一咽喉(SW5.4):两个裁决入口(hitl/respond 与 approvals/:id/decide)对
- * optimizer-recipe:* 卡一律路由到此。业务拒绝一律 {approved:false, code, comment}
- * 写回 effective decision;仅基础设施故障抛错。
- */
+function approvedDispatchScope(
+  recId: string,
+  approvalId: string,
+  { binding, target, activeLine }: Extract<DispatchGateResult, { ok: true }>,
+  overrides: readonly DispatchOverride[],
+): ExecutionScope {
+  const controller = getDcwController()
+  const abort = new AbortController()
+  const runId = activeLine?.runId
+  const startedAt = activeLine?.startedAt
+  const committed = db().prepare(`SELECT 1 FROM optimizer_recommendations
+    WHERE id = ? AND approval_id = ? AND dispatch_state = 'committed'`)
+  return {
+    agentId: binding.channelAgentId,
+    channelId: binding.channelId,
+    signal: abort.signal,
+    assertActive() {
+      abort.signal.throwIfAborted()
+      const active = getActiveLineRun(target.lineId)
+      const recipe = controller.listRecipes().find(r => r.id === target.recipeId)
+      const liveBinding = getBindingRepo().get(binding.id)
+      if (!committed.get(recId, approvalId) || !active || active.runId !== runId || active.startedAt !== startedAt
+        || active.recipeId !== target.recipeId || (active.recipeVersion && active.recipeVersion !== target.recipeVersion)
+        || (target.productId && active.productId !== target.productId)
+        || !recipe || (recipe.version ?? 1) !== target.recipeVersion || recipe.lineId !== target.lineId || recipe.productId !== target.productId
+        || !liveBinding || liveBinding.revision !== binding.revision || liveBinding.channelId !== binding.channelId || liveBinding.channelAgentId !== binding.channelAgentId
+        || overrides.some(({ nodeId }) => {
+          const node = controller.byId(nodeId)
+          return !node?.enabled || node.lineId !== target.lineId || !recipe.params.some(param => param.nodeId === nodeId)
+        })) {
+        const err = new AppError(409, 'DISPATCH_SCOPE_CHANGED', '批准的批次、配方或参数范围已变更;停止下发')
+        abort.abort(err)
+        throw err
+      }
+    },
+  }
+}
+
+/** optimizer-recipe:* 卡统一在此裁决。提交后保留人工批准，执行结果单独记录。 */
 export async function decideOptimizerDispatch(input: {
   cardId: string
   approved: boolean
@@ -241,14 +300,18 @@ export async function decideOptimizerDispatch(input: {
   choice?: number
   actingUser: { id: string, name: string }
   via: string
+  persistDecision?: PersistToolApprovalDecision
 }): Promise<{ handled: false } | { handled: true, approved: boolean, comment: string, code?: string, execution?: Record<string, unknown> }> {
-  const pending = getToolApprovals().listPending().find(a => a.id === input.cardId)
+  const approvals = getToolApprovals()
+  const pending = approvals.findPending(input.cardId)
   if (!pending || !isOptimizerDispatchCard(pending.nodeId)) return { handled: false }
-  const payload = (pending.payload ?? {}) as { recommendationId?: string }
+  const payload = (pending.payload ?? {}) as Partial<RecipeProposePayload> & { recommendationId?: string }
   const recId = String(payload.recommendationId ?? '')
+  const { id: by, name } = input.actingUser
   const reject = (code: string, comment: string): { handled: true, approved: false, comment: string, code: string } => {
-    transitionDispatchState(recId, 'denied')
-    getToolApprovals().decide(input.cardId, false, `[${code}] ${comment}`, input.actingUser.id, input.actingUser.name)
+    const reason = `[${code}] ${comment}`
+    approvals.decide(input.cardId, false, reason, by, name, undefined, input.persistDecision)
+    db().prepare(`UPDATE optimizer_recommendations SET dispatch_state = 'denied' WHERE id = ? AND dispatch_state = 'dispatched'`).run(recId)
     recordOps({
       actor: input.actingUser.id, actorName: input.actingUser.name, actorKind: 'user',
       action: 'optimizer.dispatch.reject', kind: 'system', level: 'warn',
@@ -259,91 +322,113 @@ export async function decideOptimizerDispatch(input: {
     return { handled: true, approved: false, comment: `[${code}] ${comment}`, code }
   }
 
-  if (!input.approved) {
+  if (input.approved !== true) {
     return reject('DISPATCH_REJECTED', input.comment || '(人工拒绝)')
   }
-  // D13 八项重验(失败不落 approval_id / execute 审计)
-  const gate = await assertDispatchApprovable(recId)
+  const choice = input.choice
+  if (choice === undefined || !Number.isInteger(choice) || choice < 0
+    || (Array.isArray(payload.packages) && choice >= payload.packages.length)) {
+    return reject('DISPATCH_CHOICE_INVALID', '批准下发须明确选定有效的候选包')
+  }
+  const chosen = Array.isArray(payload.packages) ? payload.packages[choice] : undefined
+  if (!chosen || !Array.isArray(chosen.params) || chosen.params.length === 0) {
+    return reject('DISPATCH_PACKAGE_MISSING', '选定候选包没有可下发的参数')
+  }
+  const overrides: DispatchOverride[] = []
+  const selectedIds = new Set<string>()
+  for (const param of chosen.params) {
+    if (!param || typeof param.nodeId !== 'string' || !param.nodeId.trim() || selectedIds.has(param.nodeId) || !Number.isFinite(param.to)) {
+      return reject('DISPATCH_OVERRIDE_INVALID', '选定参数须包含有效且唯一的节点及有限数值')
+    }
+    selectedIds.add(param.nodeId)
+    overrides.push({ nodeId: param.nodeId, value: param.to })
+  }
+  const hypothesis = chosen.name
+  const gate = await assertDispatchApprovable(recId, overrides, {
+    selection: { nodeId: pending.nodeId, agentId: pending.agentId, recipeId: payload.recipeId, recipeVersion: payload.recipeVersion, lineId: payload.lineId },
+  })
   if (!gate.ok) return reject(gate.code, gate.comment)
-  // 原子抢占 = 写提交点(D14);取消先赢 → changes=0
-  const claim = db().prepare(`UPDATE optimizer_recommendations SET dispatch_state = 'committed', approval_id = ?
-    WHERE id = ? AND dispatch_state = 'dispatched' AND dispatched_at IS NOT NULL`).run(input.cardId, recId)
-  if (Number(claim.changes) === 0) {
-    return reject('DISPATCH_ALREADY_CLAIMED', '该建议已被并发裁决/取消;同配方请重新 solve→互校→dispatch')
-  }
-  // 执行:选定包整批下发(单包;choice 由归一链保证)
-  const cardPayload = (pending.payload ?? {}) as RecipeProposePayload & { modelFirstMove?: Record<string, number> }
-  const chosenIdx = Number.isInteger(input.choice) ? (input.choice as number) : 0
-  const chosen = cardPayload.packages[chosenIdx] ?? cardPayload.packages[0]
-  if (!chosen) {
-    transitionDispatchState(recId, 'failed')
-    return reject('DISPATCH_PACKAGE_MISSING', '审批卡缺少候选包;按拒收敛')
-  }
-  const overrides = chosen.params.map(p => ({ nodeId: p.nodeId, value: p.to }))
-  // 写归属必须随下发一并落账:缺 meta 时 applyRecipe 退化为 source='recipe',
-  // 干预台账 channel_id 为空 → 优化记录不建、盲回读跳过、RSI 反射拿不到干预事实。
-  // 执行者 = 绑定产线的 Agent,审批人仍由 approvalId 与 ops 审计记录。
-  const { binding: dispatchBinding } = loadRec(recId)
+  const { binding, target } = gate
+  const executionScope = approvedDispatchScope(recId, input.cardId, gate, overrides)
+  let finish: ReturnType<typeof approvals.commitForExecution>
   try {
-    const run = await getDcwController().applyRecipe(cardPayload.recipeId, {
+    finish = approvals.commitForExecution(input.cardId, () => withTransaction(db(), () => {
+      const claim = db().prepare(`UPDATE optimizer_recommendations SET dispatch_state = 'committed', approval_id = ?
+        WHERE id = ? AND dispatch_state = 'dispatched' AND dispatched_at IS NOT NULL AND approval_id IS NULL`).run(input.cardId, recId)
+      if (Number(claim.changes) === 0) {
+        throw new AppError(409, 'DISPATCH_ALREADY_CLAIMED', '该建议已被并发裁决或取消;请重新 solve→互校→dispatch')
+      }
+      executionScope.assertActive()
+      input.persistDecision?.({ approved: true, comment: input.comment, choice })
+    }))
+  }
+  catch (err) {
+    if (err instanceof AppError && (err.code === 'DISPATCH_ALREADY_CLAIMED' || err.code === 'DISPATCH_SCOPE_CHANGED')) {
+      return reject(err.code, err.message)
+    }
+    throw err
+  }
+
+  let run: RecipeRunView | undefined
+  let error: string | undefined
+  try {
+    run = await getDcwController().applyRecipe(target.recipeId, {
       overrides,
       trial: true,
       agentDispatch: true,
       agentApprovalId: input.cardId,
+      executionScope,
       agentTrialMeta: {
-        actor: dispatchBinding.channelAgentId,
-        actorName: agentBadgeLabel(dispatchBinding.channelAgentId),
-        hypothesis: chosen.name,
-        channelId: dispatchBinding.channelId,
-        executionMode: executionModeOfChannel(dispatchBinding.channelId),
+        actor: binding.channelAgentId,
+        actorName: agentBadgeLabel(binding.channelAgentId),
+        hypothesis,
+        channelId: binding.channelId,
+        executionMode: executionModeOfChannel(binding.channelId),
       },
     })
-    db().prepare(`UPDATE optimizer_recommendations SET dispatch_state = 'executed' WHERE id = ?`).run(recId)
-    const acks = run.ackSummary ?? { verified: run.results.filter(r => r.ok).length, unverified: 0, failed: run.results.filter(r => !r.ok).length, total: run.results.length }
-    const executionStatus = acks.failed > 0 ? 'failed' : acks.unverified > 0 ? 'unverified' : 'verified'
-    recordOps({
-      actor: input.actingUser.id, actorName: input.actingUser.name, actorKind: 'user',
-      action: 'optimizer.dispatch.execute', kind: 'system',
-      level: acks.failed > 0 ? 'error' : acks.unverified > 0 ? 'warn' : 'info',
-      targetKind: 'optimizer_recommendation', targetId: recId,
-      summary: `优化器建议下发执行(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed},批次 ${run.id.slice(0, 8)})`,
-      detail: { cardId: input.cardId, recommendationId: recId, runId: run.id, acks, via: input.via, initiatorUserId: readInitiator(recId) },
-    })
-    getToolApprovals().decide(input.cardId, true, input.comment, input.actingUser.id, input.actingUser.name, chosenIdx)
-    return {
-      handled: true,
-      approved: true,
-      comment: input.comment,
-      execution: {
-        runId: run.id,
-        status: executionStatus,
-        code: executionStatus === 'failed' ? 'DISPATCH_WRITE_FAILED' : executionStatus === 'unverified' ? 'DISPATCH_ACK_UNVERIFIED' : undefined,
-        acks,
-        results: run.results.map(result => ({ nodeId: result.nodeId, ok: result.ok, message: result.message, ack: result.ack, verify: result.verify })),
-      },
-    }
   }
   catch (err) {
-    db().prepare(`UPDATE optimizer_recommendations SET dispatch_state = 'failed' WHERE id = ?`).run(recId)
-    const message = err instanceof Error ? err.message : String(err)
-    getToolApprovals().decide(input.cardId, false, `[DISPATCH_WRITE_FAILED] ${message};产线未变更,请重新 solve→互校→dispatch`, input.actingUser.id, input.actingUser.name)
-    recordOps({
-      actor: input.actingUser.id, actorName: input.actingUser.name, actorKind: 'user',
-      action: 'optimizer.dispatch.execute', kind: 'system', level: 'error',
-      targetKind: 'optimizer_recommendation', targetId: recId,
-      summary: `优化器建议下发执行失败(已抢占提交点,不回滚):${message}`,
-      detail: { cardId: input.cardId, recommendationId: recId, via: input.via, error: message },
-    })
-    return { handled: true, approved: false, comment: `[DISPATCH_WRITE_FAILED] ${message}`, code: 'DISPATCH_WRITE_FAILED' }
+    error = err instanceof Error ? err.message : String(err)
+  }
+  finally {
+    finish(true, input.comment, by, name, choice)
+  }
+  const acks = run ? (run.ackSummary ?? summarizeAck(run.results)) : undefined
+  const complete = run?.results.length === overrides.length && new Set(run.results.map(result => result.nodeId)).size === overrides.length
+    && run.results.every(result => result.nodeId !== null && selectedIds.has(result.nodeId))
+  const status = !acks || acks.failed > 0
+    ? 'failed'
+    : complete && acks.total === overrides.length && acks.verified === acks.total && acks.unverified === 0 ? 'verified' : 'unverified'
+  const code = status === 'failed' ? 'DISPATCH_WRITE_FAILED' : status === 'unverified' ? 'DISPATCH_ACK_UNVERIFIED' : undefined
+  db().prepare(`UPDATE optimizer_recommendations SET dispatch_state = ? WHERE id = ? AND approval_id = ? AND dispatch_state = 'committed'`)
+    .run(status === 'failed' ? 'failed' : 'executed', recId, input.cardId)
+  recordOps({
+    actor: by, actorName: name, actorKind: 'user',
+    action: 'optimizer.dispatch.execute', kind: 'system',
+    level: status === 'failed' ? 'error' : status === 'unverified' ? 'warn' : 'info',
+    targetKind: 'optimizer_recommendation', targetId: recId,
+    summary: acks
+      ? `优化器建议下发执行(证实 ${acks.verified}/${overrides.length},未证实 ${acks.unverified},失败 ${acks.failed},批次 ${run?.id.slice(0, 8)})`
+      : `优化器建议下发执行失败;请核实产线状态(${error})`,
+    detail: { cardId: input.cardId, recommendationId: recId, runId: run?.id, status, code, acks, error, via: input.via, initiatorUserId: readInitiator(recId) },
+  })
+  return {
+    handled: true,
+    approved: true,
+    comment: input.comment,
+    execution: {
+      runId: run?.id,
+      status,
+      code,
+      acks,
+      message: error,
+      results: run?.results.map(result => ({ nodeId: result.nodeId, ok: result.ok, message: result.message, ack: result.ack, verify: result.verify })),
+    },
   }
 }
 
 function readInitiator(recId: string): string {
   return String((db().prepare('SELECT initiator_user_id AS u FROM optimizer_recommendations WHERE id = ?').get(recId) as { u?: string } | undefined)?.u ?? '')
-}
-
-function transitionDispatchState(recId: string, state: string): void {
-  db().prepare('UPDATE optimizer_recommendations SET dispatch_state = ? WHERE id = ?').run(state, recId)
 }
 
 /**
@@ -357,7 +442,7 @@ export async function createDispatchCard(initiator: ResolvedUser, recommendation
   payload: RecipeProposePayload & { recommendationId: string, modelFirstMove: Record<string, number> }
   detail: string
 }> {
-  const { rec, spec } = loadRec(recommendationId)
+  const { rec, spec, recipe, candidate } = loadRec(recommendationId)
   ;(await import('./access')).assertOptimizationAccess(initiator, 'dispatch', { kind: 'recommendation', runId: rec.runId })
   // D11 防伪 + 状态门:只有「verified + 互校一致 + 未 stale」能建卡
   if (assertRecommendationUsable(rec).status !== 'verified') {
@@ -368,32 +453,23 @@ export async function createDispatchCard(initiator: ResolvedUser, recommendation
     throw new AppError(403, 'DISPATCH_GATE_NOT_CROSSCHECKED', `互校不一致或未互校(verdict=${dual.latest?.verdict ?? 'none'});先 POST .../crosscheck`)
   }
   if (dual.latest.stale) throw new AppError(409, 'DISPATCH_GATE_STALE', '互校行已 stale(模型/绑定已变);请重新互校')
-  // 本地构造模型首步与参数包(卡尚未挂出,payload 不可读;与下方落库回查同源)
-  const candidate = db().prepare('SELECT controls_json AS controlsJson FROM optimizer_candidates WHERE id = ?')
-    .get(rec.candidateId) as { controlsJson: string } | undefined
-  const firstMoveModel = (candidate ? JSON.parse(candidate.controlsJson || '[[]]')[0] ?? [] : []) as number[]
-  const mvs = spec.variables.filter(v => v.role === 'mv')
-  const modelFirstMove: Record<string, number> = {}
-  mvs.forEach((mv, m) => {
-    modelFirstMove[mv.id] = Number(firstMoveModel[m] ?? 0)
-  })
-  const paramRows = mvs.map((mv) => {
+  // 模型首步与候选包均由持久化候选构造，审批时使用同一份首步校验选定参数。
+  const firstMove = readFirstMove(spec, candidate.controlsJson)
+  const modelFirstMove = Object.fromEntries(firstMove.map(({ mv, value }) => [mv.id, value]))
+  const paramRows = firstMove.map(({ mv, engineeringValue }) => {
     const node = getDcwController().byId(mv.controlNodeId!)
-    const modelTo = modelFirstMove[mv.id] ?? 0
-    const engTo = (modelTo - mv.offset) / mv.scale
     const currentEng = node ? (typeof node.value === 'number' ? node.value : typeof node.readValue === 'number' ? node.readValue : null) : null
     return {
       nodeId: mv.controlNodeId!,
       paramName: node?.name ?? mv.controlNodeId!,
       from: currentEng,
-      to: engTo,
+      to: engineeringValue,
       unit: node?.unit ?? mv.unit,
       basis: `optimizer-recommendation:${recommendationId}`,
       exp_ref: rec.runId,
       preflight: { ok: true },
     }
   })
-  const { recipe } = loadRec(recommendationId)
   // 本体运行时守卫(ONT):已发布本体的 block 级守卫对本次下发意图求值。
   // 只增拒不放行;无本体/无守卫时零开销。批准时刻 D13 仍全量重验。
   const ontologyGuard = evaluateOntologyGuardsForNodes(spec.lineId, paramRows.map(p => ({ nodeId: p.nodeId, from: p.from, to: p.to })), { productId: recipe.productId })
@@ -410,7 +486,7 @@ export async function createDispatchCard(initiator: ResolvedUser, recommendation
     if (dispatchProfileRow) assertOntologyUnchanged(parseProfileRow(dispatchProfileRow).ontologyRefs)
   }
   // 闸序预检(建卡时刻;批准时刻 D13 全量重验)
-  const gate = await assertDispatchApprovable(recommendationId, { modelFirstMove, packages: [{ params: paramRows }] }, { requireRunning: false })
+  const gate = await assertDispatchApprovable(recommendationId, paramRows.map(p => ({ nodeId: p.nodeId, value: p.to })), { requireRunning: false })
   if (!gate.ok) throw new AppError(gate.code.startsWith('DISPATCH_GATE') || gate.code === 'DISPATCH_STEP_EXCEEDED' ? 403 : 409, gate.code, gate.comment)
   // 在飞去重(三前缀;建卡时无自身卡可排除)
   const inflight = recipeWriteInFlight(recipe.id)

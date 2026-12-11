@@ -3,6 +3,7 @@
  * (拆分层,承 ManagerAdminChannel)
  */
 import { ManagerAdminChannel } from './admin-channel'
+import { basename } from 'node:path'
 import type { AgentInfo } from '../../agents/agent-interface'
 import type { WorkspaceTask } from '../../types/task'
 import type { MaintenanceResult, MemorySnippet } from '../memory'
@@ -11,7 +12,7 @@ import { AgentMemory, runMemoryMaintenance, segmentCJK, unsegmentCJK, vectorizeM
 import { AppError } from '../../../../utils/errors'
 import { TEAM_AGENT_ID } from '../../db/memory.repo'
 import { assertHarnessUsable } from '../../agents/harness-availability'
-import { harnessToolSurface } from '../../agents/registry'
+import { HARNESS_REGISTRY, harnessToolSurface } from '../../agents/registry'
 import { assertSpawnConfigAllowed, assertSpawnConfigPatchAllowed, type SpawnActor } from '../../agents/harness-spawn-policy'
 import { applyProfileToConfig, profileSelectionChanged } from '../../agent-prefabs/profile'
 import { validateMemberHarnessChange } from '../../sessions/member-harness'
@@ -27,6 +28,9 @@ import type { TaskInstanceDeps, TaskInstancePrefabOptions } from '../../agents/t
 import { getAgentNodeBindingRepo } from '../../agents/node-bindings.repo'
 import { assertSessionPurgeable, cloneIdsOf, purgeArchivedSessionData, type SessionPurgeCounts } from '../../agents/session-purge'
 import { createChannelSessionRepo, type ChannelSessionRow } from '../../db/channel-session.repo'
+import { createSessionWorkProjectRepo } from '../../db/session-work-project.repo'
+import { isDefaultSessionChannelWorkspace, provisionSessionWorkDirectory } from '../../sessions/work-directory'
+import { isWorkProjectSession, requireAllowedStoredWorkProjectRoot, requireRegistrableWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
 import { createSessionMemberRepo } from '../../db/session-member.repo'
 import type { SessionCloneDeps } from '../../agents/session-clone'
 import { parseJson } from '../../db/database'
@@ -78,6 +82,10 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     if (!isOwner && !isAdmin && channelMember?.status !== 'active') {
       throw new AppError(403, 'NOT_CHANNEL_MEMBER', '不是当前 Channel 的 active 成员')
     }
+    if (isWorkProjectSession(session)) {
+      if (workProjectSessionOwner(this.deps.db, session) === actor.id) return session
+      throw new AppError(403, 'SESSION_FORBIDDEN', 'This work project session is owner-private')
+    }
     const member = createSessionMemberRepo(this.deps.db).find(sessionId, actor.id)
     if (isOwner || isAdmin || session.createdBy === actor.id || member?.status === 'active' || session.visibility === 'channel') return session
     throw new AppError(403, 'SESSION_FORBIDDEN', '无权读取该会话（未加入或未公开）')
@@ -95,6 +103,10 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     const channelMember = this.channelMemberRepo.findOne(channelId, actor.id)
     if (!isOwner && !isAdmin && channelMember?.status !== 'active') {
       throw new AppError(403, 'NOT_CHANNEL_MEMBER', '不是当前 Channel 的 active 成员')
+    }
+    if (isWorkProjectSession(session)) {
+      if (workProjectSessionOwner(this.deps.db, session) === actor.id) return session
+      throw new AppError(403, 'SESSION_FORBIDDEN', 'This work project session is owner-private')
     }
     const member = createSessionMemberRepo(this.deps.db).find(sessionId, actor.id)
     if (isAdmin || isOwner || session.createdBy === actor.id
@@ -591,13 +603,16 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     visibility?: 'private' | 'channel'
     /** 会话类型：auto = 自动化入口复用会话（schedule/跨频道/A2A） */
     instanceKind?: 'manual' | 'task' | 'project' | 'auto'
-  }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, visibility: 'private' | 'channel', productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
+    /** 用户选择的工作目录；仅 ordinary 会话可绑定，创建后不可改 */
+    workProjectId?: string | null
+  }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, visibility: 'private' | 'channel', productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, workProjectId?: string | null, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     // 会话创建是频道成员能力（不必是频道 owner）：多用户共享会话的前提。
     this.requireChannelMember(input.channelId, input.actor)
     const channelMode = this.channelModeOf(input.channelId)
-    const bases = this.deps.repos.channelAgents.listByChannel(input.channelId).filter((agent) => {
+    const channelAgents = this.deps.repos.channelAgents.listByChannel(input.channelId)
+    const bases = channelAgents.filter((agent) => {
       if (agent.enabled !== 1 || agent.agentKind === 'project_leader' || String(agent.name ?? '').includes('·session·')) return false
       return agent.role === 'lead' || agent.role === 'worker'
     })
@@ -630,11 +645,38 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     }
     // 并发上限:每个会话克隆全部基础成员(各起独立 runtime/进程),无上限是资源放大器
     const limit = workshopSettings().max_active_sessions_per_channel
-    const active = createChannelSessionRepo(this.deps.db).listActive(input.channelId).length
+    const sessionRepo = createChannelSessionRepo(this.deps.db)
+    const active = sessionRepo.listActive(input.channelId).length
     if (limit > 0 && active >= limit) {
       throw new AppError(429, 'SESSION_LIMIT', `该频道活动会话已达上限(${active}/${limit});请先关闭不用的会话,或调高 workshop.max_active_sessions_per_channel`)
     }
     const bindingRowsByAgent = Object.fromEntries(baseBindings.map(entry => [entry.agentId, entry.bindings]))
+    const dataDir = this.deps.dataDir
+    const ordinarySession = !input.instanceKind || input.instanceKind === 'manual' || input.instanceKind === 'auto'
+    const workProjectId = input.workProjectId ?? null
+    const visibility = workProjectId === null ? (input.visibility ?? 'private') : 'private'
+    if (workProjectId !== null) {
+      if (!ordinarySession) throw new AppError(400, 'WORK_PROJECT_UNSUPPORTED', 'Only conversation sessions can bind a work directory')
+      const workProjectRepo = createSessionWorkProjectRepo(this.deps.db)
+      const workProject = workProjectRepo.findById(workProjectId)
+      if (!workProject) throw new AppError(404, 'WORK_PROJECT_NOT_FOUND', 'The selected work directory no longer exists')
+      if (workProject.ownerId !== input.actor.id) {
+        throw new AppError(403, 'WORK_PROJECT_FORBIDDEN', 'You can only use your own work directories')
+      }
+      requireAllowedStoredWorkProjectRoot(workProject.rootPath, dataDir)
+      workProjectRepo.touch(workProjectId)
+    }
+    const eligibleForManagedDirectory = !workProjectId && !!dataDir && ordinarySession
+      && isDefaultSessionChannelWorkspace(channel.workspace, channel.id)
+      && !channelAgents.some(agent => agent.agentKind === 'project_leader')
+    const hasProjectWorkspace = eligibleForManagedDirectory
+      && this.deps.db.prepare(`SELECT 1 FROM projects WHERE office_channel_id = ?
+        UNION ALL SELECT 1 FROM channel_sessions WHERE channel_id = ? AND instance_kind IN ('project', 'task') LIMIT 1`)
+        .get(input.channelId, input.channelId)
+    // Explicitly provision only new conversation sessions in default channel workspaces.
+    const provisionWorkDirectory = dataDir && eligibleForManagedDirectory && !hasProjectWorkspace
+      ? (channelId: string, sessionId: string) => provisionSessionWorkDirectory(dataDir, channelId, sessionId)
+      : undefined
     const result = createChannelSession(
       {
         channelAgents: this.deps.repos.channelAgents as unknown as SessionCloneDeps['channelAgents'],
@@ -648,6 +690,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
           }
         },
         withTx: fn => withTransaction(this.deps.db, fn),
+        provisionWorkDirectory,
         compensateSession: (sessionId) => {
           createChannelSessionRepo(this.deps.db).close(sessionId)
         },
@@ -668,9 +711,10 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
         bindingSnapshot: snapshot,
         bindingsSnapshot: bindingRowsByAgent,
         memoryPolicy: input.memoryPolicy,
-        visibility: input.visibility ?? 'private',
+        visibility,
         instanceKind: input.instanceKind,
-        sessionRepo: createChannelSessionRepo(this.deps.db),
+        workProjectId,
+        sessionRepo,
       },
     )
     // 创建者 = 会话 owner/active 成员（共享/邀请的起点；system/leader 非真实用户不落成员行）
@@ -694,9 +738,56 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     return {
       ...result,
       channelMode,
-      visibility: input.visibility ?? 'private',
+      visibility,
+      ...(workProjectId ? { workProjectId } : {}),
       ...(snapshot ? { productId: snapshot.productId, lineId: snapshot.lineId, bindingSnapshotHash: snapshot.hash, bindingSnapshotRevision: snapshot.revision } : {}),
     }
+  }
+
+  // ===== 用户可选工作目录（2026-12-11）=====
+
+  /** 当前用户登记的工作目录（新会话选择器与项目分组共用）。 */
+  listSessionWorkProjects(actor: { id: string }): Array<{ id: string, name: string, rootPath: string, updatedAt: string, lastUsedAt: string | null }> {
+    return createSessionWorkProjectRepo(this.deps.db).listOwned(actor.id).map(({ id, name, rootPath, updatedAt, lastUsedAt }) => ({ id, name, rootPath, updatedAt, lastUsedAt }))
+  }
+
+  /** 登记本机工作目录；路径 canonicalize 后按 owner+root 唯一。 */
+  createSessionWorkProject(actor: { id: string }, input: { name?: string, path: string }): { id: string, name: string, rootPath: string } {
+    const rootPath = requireRegistrableWorkProjectRoot(input.path, this.deps.dataDir)
+    const repo = createSessionWorkProjectRepo(this.deps.db)
+    if (repo.findByOwnerPath(actor.id, rootPath)) {
+      throw new AppError(409, 'WORK_PROJECT_EXISTS', 'This folder is already registered')
+    }
+    const name = (input.name ?? '').trim().slice(0, 60) || basename(rootPath) || rootPath
+    if (Buffer.byteLength(name, 'utf8') > 180) throw new AppError(400, 'WORK_PROJECT_NAME_INVALID', 'Work directory name is too long')
+    const row = repo.create({ ownerId: actor.id, name, rootPath })
+    return { id: row.id, name: row.name, rootPath: row.rootPath }
+  }
+
+  renameSessionWorkProject(actor: { id: string }, id: string, name: string): { id: string, name: string } {
+    const clean = name.trim().slice(0, 60)
+    if (!clean) throw new AppError(400, 'WORK_PROJECT_NAME_INVALID', 'Work directory name is required')
+    const repo = createSessionWorkProjectRepo(this.deps.db)
+    if (!repo.rename(actor.id, id, clean)) throw new AppError(404, 'WORK_PROJECT_NOT_FOUND', 'Work directory not found')
+    return { id, name: clean }
+  }
+
+  deleteSessionWorkProject(actor: { id: string }, id: string): { deleted: true } {
+    const repo = createSessionWorkProjectRepo(this.deps.db)
+    const row = repo.findById(id)
+    if (!row || row.ownerId !== actor.id) throw new AppError(404, 'WORK_PROJECT_NOT_FOUND', 'Work directory not found')
+    const references = repo.references(id)
+    if (references > 0) {
+      throw new AppError(409, 'WORK_PROJECT_IN_USE', `This work directory is used by ${references} session(s); archive or delete them first`)
+    }
+    repo.remove(actor.id, id)
+    return { deleted: true }
+  }
+
+  /** 会话摘要展示用的项目名（不暴露绝对路径）。 */
+  sessionWorkProjectNameOf(id: string | null | undefined): string | null {
+    if (!id) return null
+    return createSessionWorkProjectRepo(this.deps.db).findById(id)?.name ?? null
   }
 
   /** 关闭会话：在飞任务按树取消 + clone 实例停用（runtime 卸载）+ 会话 closed（终态）。 */
@@ -889,6 +980,48 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }
 
   /**
+   * 恢复归档会话并继续使用（2026-12-11）：清除归档 + closed → active，
+   * 重新启用会话 clone。运行时在下一回合按需装配，不在这里提前拉起进程。
+   */
+  async reopenChannelSession(input: {
+    channelId: string
+    sessionId: string
+    actor: { id: string, role: string }
+  }): Promise<{ reopened: true, already: boolean }> {
+    const channel = this.deps.repos.channels.findById(input.channelId)
+    if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
+    this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
+    const session = this.requireSessionOfChannel(input.channelId, input.sessionId)
+    if (session.instanceKind !== 'manual') {
+      throw new AppError(409, 'SESSION_MANAGED', '项目/任务会话由项目生命周期管理，不能重新打开')
+    }
+    const repo = createChannelSessionRepo(this.deps.db)
+    if (session.status === 'active') {
+      if (session.archivedAt) repo.setArchived(input.sessionId, null)
+      return { reopened: true, already: true }
+    }
+    if (session.status !== 'closed') throw new AppError(409, 'SESSION_NOT_REOPENABLE', '关闭中的会话不能重新打开')
+    const clones = Object.values(parseJson<Record<string, string>>(session.memberMapJson, {}))
+    for (const cloneId of clones) this.deps.repos.channelAgents.update(cloneId, { enabled: 1 })
+    if (!repo.reopen(input.sessionId)) throw new AppError(409, 'SESSION_NOT_REOPENABLE', '会话状态已变化，请刷新后重试')
+    if (session.archivedAt) repo.setArchived(input.sessionId, null)
+    this.getSessionContextService().refresh(input.sessionId)
+    const { recordOps } = await import('../../ops/ops')
+    recordOps({
+      actor: input.actor.id,
+      actorName: 'owner',
+      actorKind: 'user',
+      action: 'channel.session.reopen',
+      kind: 'system',
+      targetKind: 'channel',
+      targetId: input.channelId,
+      summary: `重新打开会话 ${input.sessionId.slice(0, 8)}`,
+      detail: { sessionId: input.sessionId, clones },
+    })
+    return { reopened: true, already: false }
+  }
+
+  /**
    * 永久删除已归档会话：停摘残留运行时 → 事务级联清理 DB（会话/克隆/消息/任务/记忆）
    * → 清理 agent-node-bindings.json 持久层。不可恢复，调用方必须已二次确认。
    */
@@ -947,15 +1080,20 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   /** 当前用户可见（owner/admin）的已归档会话，按归档时间倒序。 */
   listArchivedSessions(actor: { id: string, role: string }): Array<ChannelSessionRow & { channelName: string }> {
     const sessions = createChannelSessionRepo(this.deps.db)
-    const visible = this.listChannelsVisibleTo(actor).filter(channel =>
-      actor.role === 'admin' || (channel.ownerUserId !== null && channel.ownerUserId === actor.id),
-    )
+    const visible = this.listChannelsVisibleTo(actor)
     const archivedTime = (value: string | null): number => {
       const parsed = value ? Date.parse(value) : Number.NaN
       return Number.isFinite(parsed) ? parsed : 0
     }
     return visible
-      .flatMap(channel => sessions.listArchivedByChannel(channel.id).map(session => ({ ...session, channelName: channel.name })))
+      .flatMap((channel) => {
+        const canSeeManaged = actor.role === 'admin' || channel.ownerUserId === actor.id
+        return sessions.listArchivedByChannel(channel.id)
+          .filter(session => isWorkProjectSession(session)
+            ? workProjectSessionOwner(this.deps.db, session) === actor.id
+            : canSeeManaged)
+          .map(session => ({ ...session, visibility: isWorkProjectSession(session) ? 'private' as const : session.visibility, channelName: channel.name }))
+      })
       .sort((a, b) => archivedTime(b.archivedAt) - archivedTime(a.archivedAt))
   }
 
@@ -1004,6 +1142,39 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   getSessionRuntime(channelId: string, sessionId: string, agentId: string, user: ActingUser): SessionRuntimeView {
     this.requireSessionReadable(channelId, sessionId, user)
     return createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).get(channelId, sessionId, agentId)
+  }
+
+  getSessionRuntimeContext(channelId: string, sessionId: string, agentId: string, user: ActingUser) {
+    const { harness } = this.getSessionRuntime(channelId, sessionId, agentId, user)
+    const snapshot = this.runtimeOf(channelId, agentId)?.getContextSnapshot(sessionId)
+    return snapshot ?? {
+      agentId,
+      harness,
+      capabilities: { contextStats: HARNESS_REGISTRY[harness]?.capabilities.contextStats ?? false, compact: false },
+      context: null,
+    }
+  }
+
+  async compactSessionRuntimeContext(channelId: string, sessionId: string, agentId: string, user: ActingUser) {
+    const session = this.requireSessionReadable(channelId, sessionId, user)
+    const member = createSessionMemberRepo(this.deps.db).find(sessionId, user.id)
+    if (member?.status !== 'active' && user.role !== 'admin' && session.createdBy !== user.id
+      && this.requireChannelRow(channelId).ownerUserId !== user.id) {
+      if (session.visibility === 'channel' && session.status === 'active') {
+        throw new AppError(409, 'SESSION_JOIN_REQUIRED', '请先加入会话再压缩上下文')
+      }
+      throw new AppError(403, 'SESSION_FORBIDDEN', '只有会话成员可以压缩上下文')
+    }
+    if (session.status !== 'active') {
+      throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能压缩上下文')
+    }
+    // Only the clone of this session may be compacted, never a primary or another session's agent.
+    const view = createSessionRuntimeService(this.deps.db).get(channelId, sessionId, agentId)
+    const runtime = this.runtimeOf(channelId, agentId)
+    if (!view.enabled || !runtime) {
+      throw new AppError(409, 'CONTEXT_UNAVAILABLE', '当前会话运行实例不可用')
+    }
+    return runtime.compactSessionContext(sessionId)
   }
 
   /**

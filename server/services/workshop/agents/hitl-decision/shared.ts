@@ -3,6 +3,7 @@
  * (由 server/services/workshop/agents/hitl-decision.ts 按职责拆出;内容逐行原文搬运)
  */
 import type { AepHitlStatus } from '../../../../../shared/workshop-protocol'
+import type { ToolApprovalDispatchResult } from './dispatcher'
 import { AppError } from '@/server/utils/errors'
 import { createLogger } from '../../logger'
 
@@ -14,16 +15,16 @@ import { createLogger } from '../../logger'
  *   ② requireCanApprove(channelId, user, { policy, snapshot })   ← 创建时资格 ∩ 当前资格 → 403
  *   ③ claimPending(id, decisionId, userId)                       ← 原子抢占 pending→resolving
  *      失败 = 他人已抢占/已终态 → **409 ALREADY_RESOLVED**(带当前状态与处理人,供前端收敛)
- *   ④ 传导原生应答(adapter/terminal/tool-approvals)
- *   ⑤ 引擎确认成功 → finalize(终态, nativeConfirmed: true)
+ *   ④ 传导应答:原生 adapter/terminal 先接收;本地 tool-approvals 先持久化裁决再放行
+ *   ⑤ 原生引擎确认成功 → finalize(终态, nativeConfirmed: true)
  *   ⑥ 引擎**明确**失败 → releaseClaim(可重试)或 finalize('failed')(不可重试)
  *   ⑦ 结果**未知** → markDeliveryUnknown(绝不重试、绝不标记成功,人工核对后再收敛)
  *   ⑧ 广播 hitl.resolved + 更新 hitl_resolved 定向通知
  *
  * decisionId 每次尝试都是新 uuid:抢占/审计/原生对账共用同一关联 ID(§13.6)。
  *
- * 重启语义:`reconcileHitlOnStartup()` 用 `failAllNonTerminalOnRestart()` 把**本进程启动前**创建的
- * 非终态条目置 failed(原生会话随上一进程消亡)—— **pending HITL 永不自动批准**;
+ * 重启语义:`reconcileHitlOnStartup()` 把**本进程启动前**创建的非终态条目置 failed,
+ * 已进入裁决的请求保留执行结果未知的提示,待办永不自动批准或重放;
  * 本模块在首次决策前惰性执行一次(幂等,globalThis 标记跨 HMR/多入口存活),
  * 只处理早于进程启动水位的条目,绝不误杀本进程内新建的 live 待办。
  *
@@ -32,6 +33,7 @@ import { createLogger } from '../../logger'
  */
 
 export const log = createLogger('workshop.hitl-decision')
+export const activeHitlDecisions = new Set<string>()
 
 /** 权限主体(与路由层 ResolvedUser / manager.ActingUser 同构) */
 export interface HitlActingUser {
@@ -60,6 +62,7 @@ export interface HitlDecisionInput {
   id: string
   user: HitlActingUser
   decision: HitlDecisionPayload
+  source?: 'agent-tools/decide'
 }
 
 export interface HitlDecisionResult {
@@ -74,6 +77,7 @@ export interface HitlDecisionResult {
   decisionId: string
   /** dcw-approval 专属:工具审批裁决结果 */
   approval?: unknown
+  toolApproval?: ToolApprovalDispatchResult
 }
 
 // ============================================================================

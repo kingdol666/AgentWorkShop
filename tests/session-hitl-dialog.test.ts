@@ -97,16 +97,18 @@ test('HITL snapshot works with cookie session (no bearer token)', () => {
 test('structured recipe approvals require and send a package choice', () => {
   const dialog = read('app/components/workshop/session-chat/SessionHitlDialog.vue')
   assert.match(dialog, /structuredApproval/)
-  assert.match(dialog, /recipe-propose:/)
+  assert.match(dialog, /recipe-propose\|optimizer-recipe/)
   assert.match(dialog, /approvalChoices/)
   assert.match(dialog, /selectedChoice/)
   assert.match(dialog, /agent-tools\/approvals/)
-  assert.match(dialog, /submitApproval\(item, confirmed, choice\)/)
+  assert.match(dialog, /submitApproval\(item, confirmed, choice, comment\)/)
+  assert.match(dialog, /selectedChoice\.value !== undefined/)
+  assert.match(dialog, /v-model="comments\[keyOf\(current\)\]"/)
   assert.match(dialog, /choiceReady/)
 
   const answer = read('app/composables/workshop/useHitlAnswer.ts')
-  assert.match(answer, /submitApproval = async[\s\S]*choice\?: number/)
-  assert.match(answer, /\.\.\.\(Number\.isInteger\(choice\) \? \{ choice \} : \{\}\)/)
+  assert.match(answer, /submitApproval = async[^\n]*choice\?: number, comment\?: string/)
+  assert.match(answer, /answer\(item, \{ confirmed, choice, comment \}\)/)
 
   const store = read('app/stores/workshop/hitl.ts')
   assert.match(store, /choice\?: number/)

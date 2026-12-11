@@ -1,123 +1,160 @@
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { apiErrorMessage } from '@/app/utils/api-error'
 import { apiFetch } from '~/composables/workshop/apiClient'
 import { useDcwStream } from '~/composables/workshop/useDcwStream'
 import { useHitlStore } from '~/stores/workshop/hitl'
 import type { useDcwDetailScope } from './useDcwDetailScope'
 
-/**
- * HITL 下发参数审批(产线详情页卡)—— 本产线控制节点的 Agent 写入待批项。
- *
- * 数据源(GET /api/workshop/agent-tools/approvals?scope=pending,服务端已按
- * Channel 可见性 + 审批资格 fail-closed 过滤):行载荷带 nodeId/expiresAt,
- * ① kind='dcw' 只留下发审批;② nodeId ∈ 本产线节点 —— 精确过滤到当前产线
- * (hitl/pending 的 AepHitlItem 无结构化 nodeId,故不作数据源)。
- * 发起者名以全局 HITL store(dcw-approval 条目)补全,缺失回退 agentId。
- * 裁决走既有 POST /agent-tools/approvals/:id/decide(approved + comment,
- * 拒绝意见逐字回流 Agent);30s 轮询 + 裁决后立即刷新;空态由页面 v-if 收敛整卡。
- */
-
-/** 审批行(GET approvals 返回 ToolApproval 的客户端投影;只取用到的字段) */
+/** 产线详情页的共享审批队列。工具审批接口提供结构化载荷，HITL 待办变化触发刷新。 */
 export interface DcwApprovalRow {
   id: string
   agentId: string
   kind: string
   nodeId: string
-  /** 人读摘要(节点/物理量/当前值→目标值/步长依据,服务端生成,有什么展示什么) */
   detail: string
-  createdAt: string
-  /** 到期时刻(超时默认不同意) */
   expiresAt: string
   status: string
+  payload?: unknown
 }
 
+interface DecisionResult {
+  approval?: { status: string }
+  dispatch?: { approved: boolean, comment: string, execution?: { status: string } }
+}
+
+const approvalsBase = '/api/workshop/agent-tools/approvals'
+
 export function useDcwParamApprovals(scope: ReturnType<typeof useDcwDetailScope>) {
+  const { t } = useI18n()
   const dcw = useDcwStream()
   const hitl = useHitlStore()
-  const { lineNodes } = scope
-
-  const items = ref<DcwApprovalRow[]>([])
-  /** 逐审批拒绝意见输入(经 v-model 下发卡片;decide 时随 rejected 提交) */
+  const rows = ref<DcwApprovalRow[]>([])
   const comments = ref<Record<string, string>>({})
   const decidingId = ref('')
-  /** 1s 心跳(倒计时用;读取它的渲染在每秒重算剩余秒数) */
+  const decisionError = ref('')
+  const loadError = ref('')
   const nowMs = ref(Date.now())
+  let loadSequence = 0
+  let timer: ReturnType<typeof setInterval> | undefined
 
-  /** 本产线可见待批(服务端已过滤权限;这里只做产线与类型收窄) */
-  const approvalItems = computed<DcwApprovalRow[]>(() => {
-    const ids = new Set(lineNodes.value.map(n => n.id))
-    return items.value.filter(a => a.kind === 'dcw' && ids.has(a.nodeId) && a.status === 'pending')
+  function lineOperation(row: DcwApprovalRow): 'start' | 'stop' | undefined {
+    const lineId = scope.lineId.value
+    if (!lineId) return
+    if (row.nodeId === `line-start:${lineId}`) return 'start'
+    if (row.nodeId === `line-stop:${lineId}`) return 'stop'
+  }
+
+  const approvalItems = computed(() => {
+    const nodeIds = new Set(scope.lineNodes.value.map(node => node.id))
+    return rows.value.filter((row) => {
+      if (!scope.lineId.value || row.kind !== 'dcw' || row.status !== 'pending') return false
+      if (row.nodeId.startsWith('line-start:') || row.nodeId.startsWith('line-stop:')) return !!lineOperation(row)
+      return nodeIds.has(row.nodeId)
+    })
   })
 
-  /** 发起者名(HITL 统一待办的 agentName 优先;缺失回退 agentId) */
-  function approvalAgentName(a: DcwApprovalRow): string {
-    return hitl.items.find(i => i.kind === 'dcw-approval' && i.id === a.id)?.agentName ?? a.agentId
+  function approvalAgentName(row: DcwApprovalRow): string {
+    return hitl.byKey('dcw-approval', row.id)?.agentName ?? row.agentId
   }
 
-  /** 审批目标节点名(节点已删除时回退短 id) */
-  function approvalNodeName(a: DcwApprovalRow): string {
-    return dcw.nodeById(a.nodeId)?.name ?? a.nodeId.slice(0, 8)
+  function approvalNodeName(row: DcwApprovalRow): string {
+    const operation = lineOperation(row)
+    if (operation === 'start') return t('dcwDetail.apLineStart')
+    if (operation === 'stop') return t('dcwDetail.apLineStop')
+    return dcw.nodeById(row.nodeId)?.name ?? row.nodeId.slice(0, 8)
   }
 
-  /** 剩余秒数(读取 nowMs 心跳;超时默认不同意;hold 模式/无到期 = Infinity 永不限时) */
-  function approvalRemainingSec(a: DcwApprovalRow): number {
-    const at = Date.parse(a.expiresAt)
-    if (!Number.isFinite(at)) return Number.POSITIVE_INFINITY
-    return Math.max(0, Math.ceil((at - nowMs.value) / 1000))
+  function approvalRemainingSec(row: DcwApprovalRow): number {
+    const expiresAt = Date.parse(row.expiresAt)
+    if (!Number.isFinite(expiresAt)) return Number.POSITIVE_INFINITY
+    return Math.max(0, Math.ceil((expiresAt - nowMs.value) / 1000))
   }
 
   async function load(): Promise<void> {
+    const sequence = ++loadSequence
     try {
-      const r = await apiFetch<{ approvals?: DcwApprovalRow[] }>({ base: '/api/workshop/agent-tools/approvals', path: '?scope=pending' })
-      items.value = r.approvals ?? []
+      const result = await apiFetch<{ approvals?: DcwApprovalRow[] }>({ base: approvalsBase, path: '?scope=pending' })
+      if (sequence !== loadSequence) return
+      rows.value = result.approvals ?? []
+      loadError.value = ''
     }
-    catch {
-      // 轮询失败保持既有数据(空态不渲染整卡,不打扰产线操作台)
+    catch (err) {
+      if (sequence === loadSequence) loadError.value = apiErrorMessage(err, t('dcwDetail.apLoadFail'))
     }
   }
 
-  /** 裁决:approved=true 立即执行;false 拒绝(意见逐字回流 Agent)。成功/冲突后立即刷新 */
-  async function decideApproval(id: string, approved: boolean): Promise<void> {
-    decidingId.value = id
-    try {
-      await apiFetch({
-        base: '/api/workshop/agent-tools/approvals',
-        path: `/${encodeURIComponent(id)}/decide`,
-        init: { method: 'POST', body: JSON.stringify({ approved, comment: comments.value[id] ?? '' }) },
-      })
-      items.value = items.value.filter(a => a.id !== id)
+  async function submitDecision(row: DcwApprovalRow, approved: boolean, choice?: number): Promise<void> {
+    if (decidingId.value) return
+    nowMs.value = Date.now()
+    if (approvalRemainingSec(row) === 0) {
+      decisionError.value = t('dcwDetail.recipeGateExpired')
+      void load()
+      return
     }
-    catch {
-      // 409 ALREADY_RESOLVED(他人已处理/超时)等:以服务端事实源收敛
+
+    decidingId.value = row.id
+    decisionError.value = ''
+    const comment = comments.value[row.id] ?? ''
+    try {
+      const result = await apiFetch<DecisionResult>({
+        base: approvalsBase,
+        path: `/${encodeURIComponent(row.id)}/decide`,
+        init: { method: 'POST', body: JSON.stringify({ approved, comment, ...(approved && choice !== undefined ? { choice } : {}) }) },
+      })
+      const dispatch = result.dispatch
+      const matched = dispatch ? dispatch.approved === approved : result.approval?.status === (approved ? 'approved' : 'denied')
+      if (!matched) {
+        decisionError.value = dispatch?.comment || t('dcwDetail.apDecideFail')
+      }
+      else if (dispatch?.execution?.status === 'failed' || dispatch?.execution?.status === 'unverified') {
+        decisionError.value = t(dispatch.execution.status === 'failed' ? 'dcwDetail.apOptimizerFailed' : 'dcwDetail.apOptimizerUnverified')
+      }
+      else {
+        Reflect.deleteProperty(comments.value, row.id)
+      }
+      rows.value = rows.value.filter(item => item.id !== row.id)
+    }
+    catch (err) {
+      decisionError.value = apiErrorMessage(err, t('dcwDetail.apDecideFail'))
     }
     finally {
-      Reflect.deleteProperty(comments.value, id)
+      await Promise.all([load(), hitl.loadSnapshot()])
       decidingId.value = ''
-      await load()
     }
   }
 
-  // 30s 数据轮询 + 1s 倒计时心跳(同一定时器计数,避免双计时器漂移;仅客户端:SSR 顶层 setInterval 会被 Nuxt 拒绝)
-  if (import.meta.client) {
-    let tick = 0
-    const timer = setInterval(() => {
-      nowMs.value = Date.now()
-      tick++
-      if (tick % 30 === 0) void load()
-    }, 1000)
-    onUnmounted(() => clearInterval(timer))
+  async function decideApproval(id: string, approved: boolean): Promise<void> {
+    const row = approvalItems.value.find(item => item.id === id)
+    if (row) await submitDecision(row, approved)
   }
 
-  void load()
-  // 发起者名依赖全局 HITL 待办快照(幂等;挂载基线对齐,后续由 AEP hitl.* 帧增量收敛)
-  void hitl.loadSnapshot()
+  // 同一审批可能在会话、页头待办或控制台裁决。轮询补偿 WS 断连或漏帧。
+  const pendingHitlKey = computed(() => JSON.stringify(hitl.items.filter(item => item.kind === 'dcw-approval').map(item => item.id).sort()))
+  watch(pendingHitlKey, () => {
+    void load()
+  })
+  onMounted(() => {
+    void load()
+    void hitl.loadSnapshot()
+    let ticks = 0
+    timer = setInterval(() => {
+      nowMs.value = Date.now()
+      if (++ticks % 30 === 0) void load()
+    }, 1000)
+  })
+  onUnmounted(() => clearInterval(timer))
 
   return {
+    rows,
     approvalItems,
     approvalComments: comments,
     approvalDecidingId: decidingId,
     approvalRemainingSec,
     approvalAgentName,
     approvalNodeName,
+    loadError,
+    decisionError,
     decideApproval,
+    submitDecision,
   }
 }

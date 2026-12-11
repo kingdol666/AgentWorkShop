@@ -93,6 +93,19 @@ test('拒绝同样留行;重复 finalize 不改写终态', () => {
   assert.equal(repo.findById('h-reject')?.status, 'rejected')
 })
 
+test('a claimed decision can only be finalized or released by its current owner', () => {
+  const id = 'h-claim-owner'
+  repo.create({ id, kind: 'dcw-approval', requestType: 'approval', channelId: 'ch-1', agentId: 'ag-1', policy: 'owner_only', policySnapshot: snapshot })
+  assert.equal(repo.claimPending(id, 'first-claim', 'u-1'), true)
+  assert.equal(repo.releaseClaim(id, 'try again', 'first-claim'), true)
+  assert.equal(repo.claimPending(id, 'current-claim', 'u-2'), true)
+  assert.equal(repo.finalize(id, 'approved', { decisionId: 'first-claim', nativeConfirmed: true }), false)
+  assert.equal(repo.releaseClaim(id, 'stale attempt', 'first-claim'), false)
+  assert.equal(repo.findById(id)?.decisionId, 'current-claim')
+  assert.equal(repo.finalize(id, 'rejected', { decisionId: 'current-claim', nativeConfirmed: true }), true)
+  assert.equal(repo.findById(id)?.status, 'rejected')
+})
+
 test('历史读面存在且有读授权口径', () => {
   const src = readFileSync(join(ROOT, 'server/api/workshop/hitl/history.get.ts'), 'utf-8')
   assert.match(src, /listRecent/, 'admin 全局历史')
@@ -101,10 +114,10 @@ test('历史读面存在且有读授权口径', () => {
   assert.match(src, /lineMode/, '按产线 grant 过滤')
 })
 
-test('agent-tools 决策旁路必须补 finalize', () => {
+test('agent-tools 将裁决交给共享服务，并传递入口标记', () => {
   const src = readFileSync(join(ROOT, 'server/api/workshop/agent-tools/approvals/[id]/decide.post.ts'), 'utf-8')
-  assert.match(src, /groupChat\.hitl\.finalize\(/, '旁路必须把 hitl_requests 收口到终态')
-  assert.match(src, /via: 'agent-tools\/decide'/, '决策来源需落 decision_json')
+  assert.match(src, /await decideHitlRequest\(/)
+  assert.match(src, /source: 'agent-tools\/decide'/)
 })
 
 test('登记降级必须留 warn(不再静默跳过)', () => {

@@ -211,12 +211,12 @@ export abstract class ManagerAccess extends ManagerWorkspace {
    * - 否则必须存在 status='active' 的成员记录,否则 403 NOT_CHANNEL_MEMBER。
    * **不得**用于任何管理端点。
    */
-  requireChannelMember(channelId: string, user: ActingUser): ChannelRow {
+  requireChannelMember(channelId: string, user: ActingUser, { repairOwner = true } = {}): ChannelRow {
     const channel = this.requireChannelRow(channelId)
     if (user.role === 'admin') return channel
     if (channel.ownerUserId !== null && channel.ownerUserId === user.id) {
       // owner 成员记录自愈(迁移/异常删除后仍可群聊;幂等)
-      this.channelMemberRepo.ensureOwner(channelId, user.id)
+      if (repairOwner) this.channelMemberRepo.ensureOwner(channelId, user.id)
       return channel
     }
     if (this.channelMemberRepo.isActiveMember(channelId, user.id)) return channel

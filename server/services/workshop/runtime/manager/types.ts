@@ -61,6 +61,8 @@ export interface ManagerDeps {
   implFactory: (agent: AgentInfo) => AgentInterface
   taskEngineFactory?: (repos: { tasks: TaskRepo, messages: MessageRepo }) => TaskEngine
   db: DatabaseSync
+  /** Boot-resolved data root; embeddings without one do not opt new sessions in. */
+  dataDir?: string
 }
 
 /** 权限主体(路由层 ResolvedUser 的子集;role 供 admin 判定) */

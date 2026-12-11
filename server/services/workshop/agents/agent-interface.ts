@@ -426,6 +426,10 @@ export interface AgentInterface {
    * 进程内 harness(mock/claude)不实现 → getStatus 不透出 context 字段。
    */
   getContextStats?(): AgentContextStats | null
+  /** Manual compaction eligibility (engine settings and protocol support). */
+  canCompactContext?(): boolean
+  /** Resolve only if the engine confirms a compaction. */
+  compactContext?(): Promise<void>
   /**
    * 可选:回合落定后的后台钩子(post-settle 上下文压缩检查)。
    * 实现方自守卫(仅回合间隙发起、异常不抛出);调用方 AgentRuntime 在信箱无排队消息时调用。

@@ -24,22 +24,31 @@ const read = (path: string): string => readFileSync(join(root, path), 'utf8')
 
 // Mount the real console selection components with Vue's scheduler and an in-memory
 // router. Stub only the leaf views, Nuxt context, and data/transport boundaries.
-async function mountConsole(t: TestContext, query: Record<string, string> = {}) {
+async function mountConsole(t: TestContext, query: Record<string, string> = {}, realSidebar = false) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/workshop/w/:wsId', component: {} }] })
   const path = '/workshop/w/workspace'
   await router.push({ path, query })
   const workspace = Vue.reactive({ id: 'workspace', name: 'Workshop', channelIds: ['ordinary', 'empty'], activeChannelId: 'ordinary' })
   const workspaces = Vue.shallowRef([workspace])
-  const b = { id: 'session-b', channelId: 'ordinary', title: 'Session B', status: 'active', visibility: 'private' }
+  const b = { id: 'session-b', channelId: 'ordinary', title: 'Session B', status: 'active', visibility: 'private', canRead: true, isMember: true, createdAt: '2026-12-10', projectId: 'project-1', workDirectoryMode: 'managed' }
   const older = { ...b, id: 'older-session', title: 'Older session' }
+  const c = { ...b, id: 'session-c', channelId: 'empty', title: 'Session C', workDirectoryMode: 'legacy' }
+  const legacy = { ...c, id: 'legacy-session', title: 'Legacy session', projectId: null }
+  const managed = { ...b, id: 'managed-session', title: 'Managed session', projectId: null }
+  const publicSession = { ...legacy, id: 'public-session', isMember: false, visibility: 'channel' }
+  const hidden = { ...b, id: 'hidden-session', canRead: false }
+  const listed = realSidebar ? [b, c, legacy, managed, publicSession, hidden] : [b]
   const detailRequests: string[] = []
   const renderedThreads: string[] = []
   const externalSessions: typeof b[] = []
   const document = Object.assign(new EventTarget(), { hidden: false })
   const api = {
     async listChannelSessionsPaged(channel: string) {
-      const items = [...externalSessions.filter(session => session.channelId === channel), ...(channel === 'ordinary' ? [b] : [])]
-      return { data: { items, total: items.length, active: items.length } }
+      const items = [...externalSessions, ...listed].filter(session => session.channelId === channel)
+      return { data: { items, total: items.length, active: items.length, hasMore: false, nextCursor: null } }
+    },
+    async listSessionInvites() {
+      return { data: { invites: [] } }
     },
     async getChannelSessionStats(channel: string) {
       const count = channel === 'ordinary' ? 1 : 0
@@ -47,7 +56,7 @@ async function mountConsole(t: TestContext, query: Record<string, string> = {}) 
     },
     async getChannelSession(channel: string, sid: string) {
       detailRequests.push(`${channel}/${sid}`)
-      const session = [b, older].find(s => s.channelId === channel && s.id === sid)
+      const session = [...listed, older].find(s => s.canRead && s.channelId === channel && s.id === sid)
       if (!session) throw Object.assign(new Error('Session not found'), { response: { status: 404 } })
       return { data: session }
     },
@@ -293,8 +302,11 @@ test('session switches discard stale list and detail responses', () => {
   assert.match(host, /seq !== listSeq[\s\S]*channelId !== props\.channelId/)
 
   const mini = read('app/components/workshop/console/SessionMiniList.vue')
-  assert.match(mini, /loadSeq/)
-  assert.match(mini, /seq !== loadSeq[\s\S]*id !== props\.channelId/)
+  assert.match(mini, /useWorkspaceSessionPages/)
+  // 侧栏列表改由分页 composable 统一持有；频道/工作区切换时用代次丢弃迟到响应。
+  const pages = read('app/composables/workshop/useWorkspaceSessionPages.ts')
+  assert.match(pages, /generation\+\+/)
+  assert.match(pages, /currentGeneration !== generation[\s\S]*return/)
 
   const project = read('app/pages/projects/[id].vue')
   assert.match(project, /openSessionConsole\(channelId: string, sessionId\?: string \| null\)/)

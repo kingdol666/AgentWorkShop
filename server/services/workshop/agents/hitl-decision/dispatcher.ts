@@ -3,10 +3,10 @@
  * (由 server/services/workshop/agents/hitl-decision.ts 按职责拆出;内容逐行原文搬运)
  */
 import type { AepHitlQuestion } from '../../../../../shared/workshop-protocol'
-import type { HitlActingUser, HitlDecisionPayload } from './shared'
+import type { HitlActingUser, HitlDecisionInput, HitlDecisionPayload } from './shared'
 import { AppError } from '@/server/utils/errors'
 import { encodeHitlAnswers, resolveHitlRuntime } from '../hitl-registry'
-import { getToolApprovals, normalizeRecipeProposeDecision } from '../tool-approvals'
+import { getToolApprovals, normalizeRecipeProposeDecision, type PersistToolApprovalDecision, type ToolApproval } from '../tool-approvals'
 import { decideOptimizerDispatch, isOptimizerDispatchCard } from '../../optimization/dispatch.service'
 import { resolveAnswers } from './answers'
 import { respondTerminalUi } from '../harness-terminal'
@@ -28,7 +28,18 @@ export interface HitlNativeDispatchContext {
   questions: AepHitlQuestion[]
   decision: HitlDecisionPayload
   user: HitlActingUser
+  source?: HitlDecisionInput['source']
+  persistToolApproval?: PersistToolApprovalDecision
+  failClosedReason?: string
 }
+
+type DispatchApprovalResult = Extract<Awaited<ReturnType<typeof decideOptimizerDispatch>>, { handled: true }>
+type ProfileApprovalResult = Awaited<ReturnType<typeof decideProfileAdoption>>
+
+export type ToolApprovalDispatchResult
+  = { via: 'tool-approvals', approval: ToolApproval, deferred: boolean }
+    | { via: 'optimizer-dispatch', result: Omit<DispatchApprovalResult, 'handled'> }
+    | { via: 'profile-adopt', result: Omit<ProfileApprovalResult, 'handled'> }
 
 export type HitlNativeDispatcher = (ctx: HitlNativeDispatchContext) => Promise<unknown> | unknown
 
@@ -63,66 +74,58 @@ export async function defaultDispatch(ctx: HitlNativeDispatchContext): Promise<u
     return { via: 'omp-terminal' }
   }
   if (ctx.kind === 'dcw-approval') {
-    // dcw 工具审批:与 hitl/respond 同语义(缺省视为拒绝,approved 必须显式 confirmed===true)。
-    // 产线 Co-Pilot P2:结构化审批单(recipe-propose,payload.schemaVersion=1)先经 fail-closed
-    // 归一 —— 无有效 choice 的「批准」一律按拒绝收敛;legacy 审批单(无 payload)完全不干预。
-    const pending = getToolApprovals().listPending().find(a => a.id === ctx.id)
+    const persistDecision = ctx.persistToolApproval
+    if (!persistDecision) throw new AppError(503, 'HITL_DECISION_NOT_PERSISTED', '审批缺少持久化决策记录')
+    const approvals = getToolApprovals()
+    const pending = approvals.findPending(ctx.id)
     const normalized = normalizeRecipeProposeDecision(pending, {
-      approved: decision.confirmed === true,
+      approved: decision.cancelled !== true && decision.confirmed === true,
       choice: decision.choice,
     })
-    if (decision.confirmed === true && !normalized.approved) {
-      // fail-closed 降级:把有效裁决回写进决策载荷,使 hitl 行终态/审计/落定通知
-      // 与实际裁决(拒绝)一致,不留「已批准但未执行」的假态
-      decision.confirmed = false
+    decision.confirmed = normalized.approved
+    decision.choice = normalized.choice
+    ctx.failClosedReason = normalized.rejectedReason
+    const via = ctx.source ?? 'hitl/respond'
+    const input = {
+      cardId: ctx.id,
+      approved: normalized.approved,
+      comment: decision.comment ?? '',
+      actingUser: { id: ctx.user.id, name: ctx.user.name ?? ctx.user.id },
+      persistDecision,
     }
-    // SW5/D13 单一咽喉:optimizer-recipe:* 卡一律走 dispatch 链(八项重验→抢占→写→回读→审计);
-    // 业务拒绝在咽喉内 decide() 落定,hitl 行终态与实际裁决一致
-    // OW-adopt 单一咽喉:optimizer-profile:* 卡 → 采纳裁决(批准=发布+重绑)
+
+    let optimizer: ToolApprovalDispatchResult | undefined
     if (pending && isProfileAdoptCard(pending.nodeId)) {
-      const result = await decideProfileAdoption({
-        cardId: ctx.id,
+      const { handled, ...result } = await decideProfileAdoption({
+        ...input,
         nodeId: pending.nodeId,
-        approved: normalized.approved,
-        comment: String(decision.comment ?? ''),
-        actingUser: { id: ctx.user.id, name: ctx.user.name ?? ctx.user.id },
-        via: 'hitl/respond',
+        via: via === 'agent-tools/decide' ? 'decide-endpoint' : 'hitl/respond',
       })
+      if (handled) optimizer = { via: 'profile-adopt', result }
+    }
+    else if (pending && isOptimizerDispatchCard(pending.nodeId)) {
+      const result = await decideOptimizerDispatch({ ...input, choice: normalized.choice, via })
       if (result.handled) {
-        return { via: 'profile-adopt', result: { approved: result.approved, comment: result.comment, code: result.code, published: result.published } }
+        optimizer = { via: 'optimizer-dispatch', result: { approved: result.approved, comment: result.comment, code: result.code, execution: result.execution } }
       }
     }
-    if (pending && isOptimizerDispatchCard(pending.nodeId)) {
-      const result = await decideOptimizerDispatch({
-        cardId: ctx.id,
-        approved: normalized.approved,
-        comment: String(decision.comment ?? ''),
-        choice: normalized.choice,
-        actingUser: { id: ctx.user.id, name: ctx.user.name ?? ctx.user.id },
-        via: 'hitl/respond',
-      })
-      if (result.handled) {
-        return { via: 'optimizer-dispatch', result: { approved: result.approved, comment: result.comment, code: result.code, execution: result.execution } }
-      }
+    if (optimizer && optimizer.via !== 'tool-approvals') {
+      decision.confirmed = optimizer.result.approved
+      decision.comment = optimizer.result.comment
+      if (!optimizer.result.approved) decision.choice = undefined
+      return optimizer
     }
-    const approval = getToolApprovals().decide(
-      ctx.id,
-      normalized.approved,
-      String(decision.comment ?? ''),
-      ctx.user.id,
-      ctx.user.name ?? '',
-      normalized.choice,
-    )
-    // 批准后的根预算宽限(2026-11-30 评审):与 agent-tools/decide 同口径 ——
-    // 统一 HITL 收件箱入口此前拿不到宽限,批完即撞过期闸门。
-    if (normalized.approved) {
+
+    const approvalTaskId = approvals.taskIdOf(ctx.id)
+    const deferred = approvals.isDeferred(ctx.id)
+    const approval = approvals.decide(ctx.id, normalized.approved, input.comment, ctx.user.id, ctx.user.name ?? '', normalized.choice, persistDecision)
+    if (approval.status === 'approved' && approvalTaskId) {
       try {
-        const approvalTaskId = getToolApprovals().taskIdOf(ctx.id)
-        if (approvalTaskId) manager?.grantRootBudgetGrace?.(approvalTaskId)
+        manager?.grantRootBudgetGrace?.(approvalTaskId)
       }
       catch { /* 宽限失败不影响已生效的审批 */ }
     }
-    return { via: 'tool-approvals', approval }
+    return { via: 'tool-approvals', approval, deferred } satisfies ToolApprovalDispatchResult
   }
   if (!manager) throw new AppError(409, 'NOT_RESPONDABLE', 'Workshop 运行时未装配,无法应答该 harness 请求')
   await manager.respondHarnessHitl(ctx.agentId, ctx.kind, ctx.id, {

@@ -34,12 +34,7 @@ const tplCtl = useDcwDetailTemplates(addNode)
 const approvals = useDcwParamApprovals(scope)
 // 本地调整待确认队列(经验采集推断的非平台写入;只拉本产线)
 const expConfirms = useExpConfirmations({ lineId: () => scope.lineId.value })
-// 整包方案审批(recipe_propose 结构化审批单;nodeId 前缀 recipe-propose: 分流)
-const recipeDispatch = useRecipeDispatchApprovals()
-const rdGateItems = recipeDispatch.gateItems
-function decideRecipeGate(id: string, approved: boolean, comment: string): void {
-  void recipeDispatch.decideGate(id, approved, comment)
-}
+const recipeDispatch = useRecipeDispatchApprovals(scope, approvals)
 
 const { dcw, line, lineId, ls, lineNodes, lineProducts, lineRecipesAll, lineRuns, lineHistory, unassignedNodes, unassignedProducts, stateLabel, dcwTemplateRefCh, nodeMin, nodeMax, lineDaqNodes, daqNodeCh, adoptNode, adoptProduct, productName, paramStatus, paramNodeName, daqWindowStatus, nodeDeviceNames } = scope
 const { setInputs, writingId, writeError, writeOk, readingId, togglingId, stepPatchingId, doWrite, doRead, toggleControl, patchStepLimit } = writes
@@ -70,9 +65,9 @@ function openMesArtifacts(nodeId: string): void {
   mesArtifactsOpen.value = true
 }
 const { tplOpen, tplSaving, tplError, tplOk, tplForm, tplIcons, builtinCount, customCount, openTplModal, doCreateTemplate } = tplCtl
-const { approvalItems, approvalComments, approvalDecidingId, approvalRemainingSec, approvalAgentName, approvalNodeName, decideApproval } = approvals
+const { approvalItems, approvalComments, approvalDecidingId, approvalRemainingSec, approvalAgentName, approvalNodeName, loadError: approvalLoadError, decisionError: approvalDecisionError, decideApproval } = approvals
 const { items: expItems, decidingId: expDecidingId, decideError: expDecideError, decide: decideExp } = expConfirms
-const { items: rdItems, comments: rdComments, decidingId: rdDecidingId, decideError: rdDecideError, decide: decideRecipeDispatch } = recipeDispatch
+const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, decideGate: decideRecipeGate } = recipeDispatch
 </script>
 
 <template>
@@ -200,7 +195,22 @@ const { items: rdItems, comments: rdComments, decidingId: rdDecidingId, decideEr
       @submit="doAddNode"
     />
 
-    <!-- HITL 下发参数审批(本产线节点的 Agent 写入待批;空态不渲染避免噪音) -->
+    <p
+      v-if="approvalDecisionError"
+      class="banner bad"
+      role="alert"
+    >
+      {{ approvalDecisionError }}
+    </p>
+    <p
+      v-if="approvalLoadError"
+      class="banner bad"
+      role="alert"
+    >
+      {{ approvalLoadError }}
+    </p>
+
+    <!-- 本产线参数写入及启停审批 -->
     <DcwParamApprovalCard
       v-if="approvalItems.length"
       v-model:comments="approvalComments"
@@ -212,23 +222,23 @@ const { items: rdItems, comments: rdComments, decidingId: rdDecidingId, decideEr
       @decide="decideApproval"
     />
 
-    <!-- 整包方案审批(recipe_propose 多套候选结构化审批单;空态不渲染避免噪音) -->
+    <!-- 配方整包方案与优化器下发审批 -->
     <DcwRecipeDispatchApprovalCard
       v-if="rdItems.length"
-      v-model:comments="rdComments"
+      v-model:comments="approvalComments"
       :items="rdItems"
-      :deciding-id="rdDecidingId"
-      :decide-error="rdDecideError"
+      :deciding-id="approvalDecidingId"
+      :remaining-sec="approvalRemainingSec"
       @decide="decideRecipeDispatch"
     />
 
-    <!-- Recipe 逐动作审批(权限模型 v2:参数写入/下发/试验/回退的 HITL;空态不渲染) -->
+    <!-- 配方逐动作审批 -->
     <DcwRecipeGateApprovalCard
       v-if="rdGateItems.length"
+      v-model:comments="approvalComments"
       :items="rdGateItems"
-      :comments="rdComments"
-      :deciding-id="rdDecidingId"
-      :error="rdDecideError"
+      :deciding-id="approvalDecidingId"
+      :remaining-sec="approvalRemainingSec"
       @decide="decideRecipeGate"
     />
 

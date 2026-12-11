@@ -196,6 +196,21 @@ test('血缘一致性:跨产线模型采纳 → 422 MODEL_LINE_MISMATCH', async 
   }), (err: { code?: string }) => err.code === 'MODEL_LINE_MISMATCH')
 })
 
+test('an expired adoption card leaves the profile draft and bindings untouched', async (t) => {
+  const { getToolApprovals } = await import('@/server/services/workshop/agents/tool-approvals')
+  const approvals = getToolApprovals()
+  const result = approvals.request('ca-a', 'optimizer-profile:optp-adopt@3', 'dcw', 'Simulated adoption', { timeoutMs: 60_000 })
+  const card = approvals.listPending('ca-a')[0]!
+  t.mock.method(Date, 'now', () => Date.parse(card.expiresAt))
+  await assert.rejects(svc.decideProfileAdoption({
+    cardId: card.id, approved: true, comment: 'Late approval', actingUser: ACTING, via: 'hitl/respond',
+  }), { code: 'ALREADY_RESOLVED' })
+  assert.equal((await result).approved, false)
+  assert.equal(card.status, 'expired')
+  assert.equal(profileRepo.get('optp-adopt', 3)?.status, 'draft')
+  assert.equal(getBindingRepo().get('ob-a')?.profileVersionNumber, 2)
+})
+
 test('工具面登记:optimizer_profile_propose 进 host-tools/grant-guard/INDUSTRIAL_HANDLERS', () => {
   const tools = JSON.parse(readFileSync('.AgentWorkShop/prompts/host-tools.json', 'utf8')) as Array<Record<string, unknown>>
   const tool = tools.find(t => t.name === 'optimizer_profile_propose')
@@ -210,5 +225,6 @@ test('工具面登记:optimizer_profile_propose 进 host-tools/grant-guard/INDUS
   const dispatcher = readFileSync('server/services/workshop/agents/hitl-decision/dispatcher.ts', 'utf8')
   assert.ok(dispatcher.includes('isProfileAdoptCard'), 'dispatcher 缺采纳卡分支')
   const decideRoute = readFileSync('server/api/workshop/agent-tools/approvals/[id]/decide.post.ts', 'utf8')
-  assert.ok(decideRoute.includes('isProfileAdoptCard'), 'decide 端点缺采纳卡分支')
+  assert.ok(decideRoute.includes('decideHitlRequest'), 'decide 端点必须调用共享裁决')
+  assert.match(decideRoute, /toolApproval\?\.via === 'profile-adopt'/, 'decide 端点必须保留采纳卡回执')
 })

@@ -33,15 +33,18 @@ const activeSessions = ref(0)
 const loading = ref(false)
 const loadError = ref('')
 const loaded = ref(false)
+const sessionView = ref<InstanceType<typeof SessionChatView> | null>(null)
 let listSeq = 0
+
+function selectSession(next: string | null): void {
+  if (next !== sessionId.value && (sessionView.value?.canLeaveDraft() ?? true)) sessionId.value = next
+}
 
 /** a-select 哨兵：新对话（未选中会话） */
 const NEW_VALUE = '__new_conversation__'
 const scopeValue = computed<string>({
   get: () => sessionId.value ?? NEW_VALUE,
-  set: (value) => {
-    sessionId.value = value === NEW_VALUE ? null : value
-  },
+  set: value => selectSession(value === NEW_VALUE ? null : value),
 })
 
 const activeCount = computed(() => activeSessions.value)
@@ -110,7 +113,7 @@ const scopeOptions = computed(() => {
 })
 
 function newChat(): void {
-  sessionId.value = null
+  selectSession(null)
 }
 
 async function retry(): Promise<void> {
@@ -205,6 +208,7 @@ watch(sessionListRevision, () => {
     <SessionChatView
       v-else
       :key="sessionId"
+      ref="sessionView"
       :channel-id="channelId"
       :session-id="sessionId"
       @open-task="emit('openTask', { channelId, taskId: $event })"
@@ -212,6 +216,7 @@ watch(sessionListRevision, () => {
       @sessions-changed="onSessionsChanged(); emit('sessionsChanged')"
       @session-closed="onSessionClosed"
       @session-left="onSessionClosed"
+      @new-chat="newChat"
     />
   </div>
 </template>

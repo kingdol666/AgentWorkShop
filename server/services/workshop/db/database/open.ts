@@ -9,6 +9,7 @@ import { createRequire } from 'node:module'
 import { migrateAddColumn, ensureChatDeliveryRetryIndex, migrateAgentTeamExecutionLeaseColumns, migrateAgentTeamTaskGuardrailColumns, migrateAgentTeamTaskGuardrails, migrateAgentTeamTaskQueueColumns, migrateAmlChannelOptimizationColumns, migrateAmlModelIdentityColumns, migrateAnalysisEditColumns, migrateApprovalPayloadColumns, migrateAuditQueryIndexes, migrateAuditScopeColumn, migrateChannelExecutionModeColumn, migrateChannelModeColumn, migrateDropOwnerFks, migrateDualDriveColumns, migrateGroupChatV17, migrateLegacySchema, migrateMissingForeignKeys, migrateAmlTwinProviderColumns, migrateOptimizerFoundationColumns, migrateAgentTokenGraceColumns } from './migrations'
 import { migrateProjectColumns, ensureProjectIndexes, migrateApprovedSlotScope } from './migrations-project'
 import { migrateSessionContextColumns, migrateSessionChannelModeColumn, ensureSessionIndexes } from './migrations-session'
+import { migrateSessionWorkProjects } from './migrations-session-work-project'
 import { migrateSessionScopeColumns } from './migrations-session-scope'
 import { migrateTaskRecoveryColumns } from './migrations-task-recovery'
 import { migrateExperienceColumns, ensureExperienceIndexes } from './migrations-experience'
@@ -93,6 +94,8 @@ export function initWorkshopDb(db: DatabaseSync): void {
   migrateApprovedSlotScope(db)
   // Session Context：同样必须先于 tasks legacy rebuild 补列；rebuild 列清单已带 session_id。
   migrateSessionContextColumns(db)
+  // 用户可选工作目录仓库（2026-12-11）：只建表/加列，既有会话 work_project_id 为 NULL。
+  migrateSessionWorkProjects(db)
   // 全工作台 session 作用域（2026-12-03）：channel_agents/channel_events 的平台 session 维度
   migrateSessionScopeColumns(db)
   // 会话级 runtime 覆盖（additive 新表；不改 SCHEMA_SQL 契约，无行 = 继承成员配置）

@@ -1,90 +1,38 @@
 <script setup lang="ts">
-/**
- * Recipe 逐动作审批卡(权限模型 v2)—— 配方参数写入/下发/试验/回退的 HITL 单。
- * nodeId = `recipe:<recipeId>`(与整包审批 recipe-propose:<id> 平行分流);
- * payload 为 recipeApprovalPayload(op/recipeName/reason/params/runId),
- * payload 缺失时降级渲染 detail 文本(批准/拒绝仍可用 —— 单动作无 choice 语义)。
- */
-import { computed, ref } from 'vue'
-
-interface GateParam { nodeId: string, name: string, from: number | null, to: number, unit?: string }
-interface GatePayload {
-  schemaVersion: number
-  kind?: string
-  op?: string
-  recipeId?: string
-  recipeName?: string
-  reason?: string
-  params?: GateParam[]
-  runId?: string
-  /** 应急豁免频控标记(审批不可豁免;高亮提示裁决人) */
-  emergency?: boolean
-}
+/** 配方逐动作审批。结构化载荷缺失时展示审批摘要。 */
+import type { RecipeGateApprovalRow } from '../../pages/dcw/composables/useRecipeDispatchApprovals'
 
 const props = defineProps<{
-  items: Array<{ id: string, nodeId: string, detail: string, createdAt: string, expiresAt: string, payload?: GatePayload }>
-  comments: Record<string, string>
+  items: RecipeGateApprovalRow[]
   decidingId: string
-  error: string
+  remainingSec: (row: RecipeGateApprovalRow) => number
 }>()
 
-const emit = defineEmits<{ decide: [id: string, approved: boolean, comment: string] }>()
+const emit = defineEmits<{ decide: [id: string, approved: boolean] }>()
+const comments = defineModel<Record<string, string>>('comments', { required: true })
+const { t, te } = useI18n()
 
-const { t } = useI18n()
-
-const opOf = (a: { payload?: GatePayload }): string => {
-  const op = a.payload?.op
+function opOf(row: RecipeGateApprovalRow): string {
+  const op = row.gate?.op
   if (!op) return t('dcwDetail.recipeGateOpFallback')
   const key = `dcwDetail.recipeGateOp${op.charAt(0).toUpperCase()}${op.slice(1)}`
-  const label = t(key)
-  // 未登记的 op 直接展示原值(t() 对缺失 key 会回显 key 名,这里拦住)
-  return label === key ? op : label
-}
-const reasonOf = (a: { payload?: GatePayload, detail: string }): string => a.payload?.reason ?? ''
-const paramsOf = (a: { payload?: GatePayload }): GateParam[] => Array.isArray(a.payload?.params) ? a.payload!.params! : []
-
-/** 审批有效期:1s 心跳的剩余时长;过期禁用双侧按钮,不再"提交后才暴露"(2026-11-06) */
-const now = ref(Date.now())
-let expireTick: ReturnType<typeof setInterval> | null = null
-onMounted(() => {
-  expireTick = setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
-})
-onBeforeUnmount(() => {
-  if (expireTick) clearInterval(expireTick)
-})
-const remainMsOf = (a: { expiresAt: string }): number => Date.parse(a.expiresAt) - now.value
-const isExpired = (a: { expiresAt: string }): boolean => remainMsOf(a) <= 0
-const remainLabelOf = (a: { expiresAt: string }): string => {
-  const ms = remainMsOf(a)
-  if (ms <= 0) return t('dcwDetail.recipeGateExpired')
-  const min = Math.floor(ms / 60000)
-  if (min >= 1) return t('dcwDetail.recipeGateRemainMin', { n: min })
-  return t('dcwDetail.recipeGateRemainSec', { n: Math.max(1, Math.floor(ms / 1000)) })
+  return te(key) ? t(key) : op
 }
 
-/** 意见输入(就地 v-model:父组件 comments 记录经 provide 传入不可写,这里本地暂存) */
-const localComments = ref<Record<string, string>>({})
-const commentOf = (id: string): string => localComments.value[id] ?? props.comments[id] ?? ''
-const setComment = (id: string, v: string): void => {
-  localComments.value[id] = v
+function remainLabelOf(row: RecipeGateApprovalRow): string {
+  const seconds = props.remainingSec(row)
+  if (seconds === 0) return t('dcwDetail.recipeGateExpired')
+  if (!Number.isFinite(seconds)) return t('dcwDetail.apHold')
+  if (seconds >= 60) return t('dcwDetail.recipeGateRemainMin', { n: Math.floor(seconds / 60) })
+  return t('dcwDetail.recipeGateRemainSec', { n: seconds })
 }
-
-const title = computed(() => t('dcwDetail.recipeGateTitle'))
 </script>
 
 <template>
   <div class="sec">
     <h3 class="sec-label">
-      {{ title }}
+      {{ $t('dcwDetail.recipeGateTitle') }}
     </h3>
-    <p
-      v-if="error"
-      class="test-result bad"
-    >
-      ✗ {{ error }}
-    </p>
     <div
       v-for="a in items"
       :key="a.id"
@@ -92,29 +40,29 @@ const title = computed(() => t('dcwDetail.recipeGateTitle'))
     >
       <div class="gate-head">
         <span class="op-pill">{{ opOf(a) }}</span>
-        <strong>{{ a.payload?.recipeName || a.nodeId }}</strong>
+        <strong>{{ a.gate?.recipeName || a.nodeId }}</strong>
         <span
-          v-if="a.payload?.emergency"
+          v-if="a.gate?.emergency"
           class="op-pill emergency"
           :title="$t('dcwDetail.recipeGateEmergencyTip')"
         >{{ $t('dcwDetail.recipeGateEmergency') }}</span>
         <small
-          v-if="a.payload?.runId"
+          v-if="a.gate?.runId"
           class="dim"
-        >{{ $t('dcwDetail.recipeGateRun') }} {{ a.payload.runId.slice(0, 8) }}</small>
+        >{{ $t('dcwDetail.recipeGateRun') }} {{ a.gate.runId.slice(0, 8) }}</small>
         <small
           class="dim expiry"
-          :class="{ expired: isExpired(a) }"
-        >⏱ {{ remainLabelOf(a) }}</small>
+          :class="{ expired: remainingSec(a) === 0 }"
+        >{{ remainLabelOf(a) }}</small>
       </div>
       <div
-        v-if="reasonOf(a)"
+        v-if="a.gate?.reason"
         class="gate-reason"
       >
-        <span class="dim">{{ $t('dcwDetail.recipeGateAgentReason') }}</span>{{ reasonOf(a) }}
+        <span class="dim">{{ $t('dcwDetail.recipeGateAgentReason') }}</span>{{ a.gate.reason }}
       </div>
       <table
-        v-if="paramsOf(a).length"
+        v-if="a.gate?.params?.length"
         class="gate-params"
       >
         <thead>
@@ -126,7 +74,7 @@ const title = computed(() => t('dcwDetail.recipeGateTitle'))
         </thead>
         <tbody>
           <tr
-            v-for="p in paramsOf(a)"
+            v-for="p in a.gate.params"
             :key="p.nodeId"
           >
             <td>{{ p.name }}</td>
@@ -140,8 +88,9 @@ const title = computed(() => t('dcwDetail.recipeGateTitle'))
         </tbody>
       </table>
       <details
-        v-if="!paramsOf(a).length"
+        v-else
         class="dim"
+        :open="!a.gate"
       >
         <summary>{{ $t('dcwDetail.recipeGateRawSummary') }}</summary>
         <p class="mono">
@@ -150,22 +99,25 @@ const title = computed(() => t('dcwDetail.recipeGateTitle'))
       </details>
       <div class="gate-actions">
         <input
+          v-model="comments[a.id]"
           class="inp"
-          :value="commentOf(a.id)"
+          :readonly="decidingId === a.id"
+          :aria-label="$t('dcwDetail.recipeGateCommentPh')"
           :placeholder="$t('dcwDetail.recipeGateCommentPh')"
-          @input="setComment(a.id, ($event.target as HTMLInputElement).value)"
         >
         <button
           class="mini-btn good"
-          :disabled="decidingId === a.id || isExpired(a)"
-          @click="emit('decide', a.id, true, commentOf(a.id))"
+          type="button"
+          :disabled="!!decidingId || remainingSec(a) === 0"
+          @click="emit('decide', a.id, true)"
         >
           {{ $t('dcwDetail.recipeGateApprove') }}
         </button>
         <button
           class="mini-btn danger"
-          :disabled="decidingId === a.id || isExpired(a)"
-          @click="emit('decide', a.id, false, commentOf(a.id))"
+          type="button"
+          :disabled="!!decidingId || remainingSec(a) === 0"
+          @click="emit('decide', a.id, false)"
         >
           {{ $t('dcwDetail.recipeGateReject') }}
         </button>

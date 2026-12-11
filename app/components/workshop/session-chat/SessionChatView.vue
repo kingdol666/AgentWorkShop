@@ -18,6 +18,7 @@ import SessionHeader from './SessionHeader.vue'
 import SessionTaskPanel from './SessionTaskPanel.vue'
 import SessionThread from './SessionThread.vue'
 import SessionComposer from './SessionComposer.vue'
+import type { SessionComposerSend } from '@/app/composables/workshop/useSessionComposerTools'
 import SessionInviteModal from './SessionInviteModal.vue'
 import SessionContextDrawer from './SessionContextDrawer.vue'
 import SessionHitlDialog from './SessionHitlDialog.vue'
@@ -39,6 +40,7 @@ const emit = defineEmits<{
   sessionsChanged: []
   sessionClosed: []
   sessionLeft: []
+  newChat: []
 }>()
 
 const api = useWorkshopApi()
@@ -94,7 +96,13 @@ onMounted(async () => {
   if (sc.canPost.value) composerRef.value?.focus()
 })
 
-async function onSend(payload: { kind: 'message' | 'task', text: string, targetAgentId?: string }): Promise<void> {
+function canLeaveDraft(): boolean {
+  return composerRef.value?.canLeaveDraft() ?? true
+}
+
+defineExpose({ canLeaveDraft })
+
+async function onSend(payload: SessionComposerSend): Promise<void> {
   try {
     if (payload.kind === 'task') {
       const [first, ...rest] = payload.text.split('\n')
@@ -108,11 +116,12 @@ async function onSend(payload: { kind: 'message' | 'task', text: string, targetA
         description: rest.join('\n').trim() || undefined,
         parts: [{ text: payload.text }],
         assigneeId: payload.targetAgentId,
+        mode: payload.taskMode,
       })
       toast.success('任务已下发到当前会话')
     }
     else {
-      const result = await sc.sendMessage(payload.text, payload.targetAgentId)
+      const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds)
       toast.success(result.human ? '已发送到会话' : '已发送给 Agent')
     }
     composerRef.value?.clear()
@@ -435,7 +444,10 @@ function retry(): void {
     <SessionComposer
       v-if="!sc.error.value"
       ref="composerRef"
+      :channel-id="channelId"
+      :session-id="sessionId"
       :can-post="sc.canPost.value"
+      :can-manage="sc.members.value?.canManage === true"
       :can-join="sc.canJoin.value"
       :closed="sc.session.value?.status !== 'active'"
       :sending="sc.sending.value"
@@ -444,6 +456,7 @@ function retry(): void {
       :humans="sc.members.value?.humans ?? []"
       @send="onSend"
       @join="onJoin"
+      @new-chat="emit('newChat')"
     />
 
     <SessionInviteModal

@@ -82,3 +82,18 @@ test('onTurnSettled 永不抛出', async () => {
   const { impl } = make()
   await impl.onTurnSettled()
 })
+
+test('manual compaction bypasses automatic thresholds and requires a confirmed result', async () => {
+  const { impl, kernel } = make({
+    usage: { tokens: 100, contextWindow: 1000, percent: 0.1 },
+    compactResult: { summary: 'manual summary' },
+    contextCompact: { enabled: true, threshold: 0.9, minIntervalMs: 300_000 },
+  })
+  await assert.rejects(impl.compactContext(), { code: 'CONTEXT_UNAVAILABLE' })
+  await (impl as unknown as { ensureSession(c: unknown): Promise<void> }).ensureSession(await boot(kernel))
+  await impl.compactContext()
+  assert.equal(impl.recorded[0]?.reason, 'manual')
+  kernel.compact = async () => null
+  await assert.rejects(impl.compactContext(), { code: 'CONTEXT_COMPACT_NOOP' })
+  assert.equal(impl.stats()?.compacting, false)
+})

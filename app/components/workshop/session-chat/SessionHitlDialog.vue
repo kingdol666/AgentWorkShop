@@ -71,7 +71,8 @@ const now = ref(Date.now())
 const approvalChoices = ref<ApprovalPackage[]>([])
 const choiceLoading = ref(false)
 const choiceError = ref('')
-const selectedChoice = ref(0)
+const selectedChoice = ref<number>()
+const comments = ref<Record<string, string>>({})
 let choiceSeq = 0
 let ticker: ReturnType<typeof setInterval> | null = null
 let knownKeys: string[] = []
@@ -107,9 +108,11 @@ const nativeOptions = computed<string[]>(() => {
 /** 结构化整包审批：必须让人类选定方案序号，批准时携带 0 基 choice。 */
 const structuredApproval = computed(() => {
   const item = current.value
-  return !!item && item.kind === 'dcw-approval' && String(item.nodeId ?? '').startsWith('recipe-propose:')
+  return !!item && item.kind === 'dcw-approval' && /^(?:recipe-propose|optimizer-recipe):/.test(item.nodeId ?? '')
 })
-const choiceReady = computed(() => !structuredApproval.value || (!choiceLoading.value && !choiceError.value && approvalChoices.value.length > 0))
+const choiceReady = computed(() => !structuredApproval.value || (
+  !choiceLoading.value && !choiceError.value && selectedChoice.value !== undefined && !!approvalChoices.value[selectedChoice.value]
+))
 const displayAgent = computed(() => (current.value?.agentName ?? 'Agent').replace(/·session·\d+$/, ''))
 const detailText = computed(() => {
   const item = current.value
@@ -144,7 +147,7 @@ function resetChoices(): void {
   approvalChoices.value = []
   choiceLoading.value = false
   choiceError.value = ''
-  selectedChoice.value = 0
+  selectedChoice.value = undefined
 }
 
 /** 从审批面板读取结构化 payload（packages）：Dcw approval item 本身不带 payload。 */
@@ -169,7 +172,7 @@ async function loadApprovalChoices(item: AepHitlItem): Promise<void> {
       return
     }
     approvalChoices.value = packages
-    selectedChoice.value = 0
+    selectedChoice.value = undefined
   }
   catch (err) {
     if (seq !== choiceSeq) return
@@ -192,6 +195,10 @@ watch(
     const keys = props.items.map(keyOf)
     const fresh = keys.filter(key => !knownKeys.includes(key))
     knownKeys = keys
+    dismissed.value = dismissed.value.filter(key => keys.includes(key))
+    for (const key of Object.keys(comments.value)) {
+      if (!keys.includes(key)) Reflect.deleteProperty(comments.value, key)
+    }
     if (currentKey.value && !keys.includes(currentKey.value)) currentKey.value = null
     // 当前项被“稍后处理”时，新到达的 HITL 仍应主动弹出来（不打断正在看的弹窗）。
     const currentDismissed = !!currentKey.value && dismissed.value.includes(currentKey.value)
@@ -202,6 +209,7 @@ watch(
 
 watch(open, async (value) => {
   if (value) {
+    now.value = Date.now()
     stopTicker()
     ticker = setInterval(() => {
       now.value = Date.now()
@@ -281,12 +289,13 @@ async function onSubmitQuestion(): Promise<void> {
 
 async function onApproval(confirmed: boolean): Promise<void> {
   const item = current.value
-  if (!item || submitting.value) return
+  if (!item || submitting.value || expired.value) return
   if (confirmed && structuredApproval.value && !choiceReady.value) return
   const choice = confirmed && structuredApproval.value ? selectedChoice.value : undefined
+  const comment = item.kind === 'dcw-approval' ? comments.value[keyOf(item)]?.trim() : undefined
   submitting.value = true
   try {
-    if (await submitApproval(item, confirmed, choice)) advanceAfterAnswer()
+    if (await submitApproval(item, confirmed, choice, comment)) advanceAfterAnswer()
   }
   finally {
     submitting.value = false
@@ -583,6 +592,15 @@ defineExpose({ open: openItem, close })
               </button>
             </template>
           </div>
+          <textarea
+            v-if="current.kind === 'dcw-approval'"
+            v-model="comments[keyOf(current)]"
+            class="shd-textarea"
+            rows="3"
+            :aria-label="t('dcwDetail.apCommentPh')"
+            :placeholder="t('dcwDetail.apCommentPh')"
+            :disabled="submitting || expired"
+          />
           <div
             v-if="nativeOptions.length"
             class="shd-native"

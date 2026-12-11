@@ -30,7 +30,8 @@ import { SessionContextService, formatBriefText } from '../../sessions/context'
 import { channelModeForAgent } from '../../channel-mode'
 import { fenceToMetadata } from '../task-engine/lease'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
-import { resolveRootTask, rootBudgetRenewal, rootEntryBudgetMs, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
+import { assertRootBudgetActive, resolveRootTask, rootBudgetRenewal, rootEntryBudgetMs, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
+import type { ExecutionScope } from '../../agents/execution-scope'
 import { isOrdinaryRoot } from '../task-engine/policy'
 import { recordOrphanWriteAudit } from './orphan-write-audit'
 import { AppError } from '../../../../utils/errors'
@@ -38,7 +39,10 @@ import { prefabPromptText } from '../../agent-prefabs/prompt'
 import { prefabBlockedReason, resolveRuntimeForAgent } from '../../agent-prefabs/runtime'
 import { applyPrefabProfile } from '../../agent-prefabs/profile'
 import { applySessionRuntimeOverrides, readSessionRuntimeOverrides } from '../../sessions/runtime-overrides'
+import { requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
+import { isWorkProjectSession, requireBoundWorkProjectRoot } from '../../sessions/work-project-policy'
 import { createSessionRuntimeOverrideRepo } from '../../db/session-runtime.repo'
+import { resolveSessionSkillPrompt } from './session-skills'
 
 /**
  * 有原生会话持久化的引擎 → session 注入用 brief 档（只注身份+关键事实，历史归引擎）。
@@ -100,6 +104,9 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     })
     const sessionRepo = createChannelSessionRepo(this.deps.db)
     const directSession = m.sessionId ? sessionRepo.findById(m.sessionId) : undefined
+    if (directSession && (isWorkProjectSession(directSession) || directSession.workDirectoryMode === 'managed') && directSession.channelId !== m.channelId) {
+      throw new AppError(503, 'SESSION_WORKSPACE_UNAVAILABLE', 'Managed session directory is unavailable')
+    }
     // project 会话是身份映射，不作为 clone 的 trusted session。
     const sessionRow = directSession && directSession.instanceKind !== 'project'
       ? directSession
@@ -118,7 +125,11 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     // 未注入时按配置动态解析（state.ts embedder getter），这里保持缺省即可。
     const memory = new AgentMemory(this.deps.repos.memories, { channelId: m.channelId, agentId: agent.id, ownerUserId: this.deps.repos.channels.findById(m.channelId)?.ownerUserId ?? null, lineId: channelSessionScope?.lineId ?? channelLineId, productId: channelSessionScope?.productId ?? null, sessionId: sessionRow?.id ?? null, industrialScopeEnabled: integrated })
     const workspace = this.buildWorkspace(agent, memory)
-    const chWorkspace = this.channelWorkspace(m.channelId)
+    const workDirectory = sessionRow && isWorkProjectSession(sessionRow)
+      ? requireBoundWorkProjectRoot(this.deps.db, sessionRow, this.deps.dataDir)
+      : sessionRow?.workDirectoryMode === 'managed'
+        ? requireManagedSessionWorkDirectory(this.deps.dataDir, sessionRow)
+        : this.channelWorkspace(m.channelId)
     // channel 级作业场景 prompt 注入 harness config(用户场景 × 系统设计组合的入口;
     // 变更经 updateChannel 回收成员运行时,下次装配拿到新场景)
     const scenarioPrompt = this.deps.repos.channels.findById(m.channelId)?.scenarioPrompt ?? ''
@@ -147,7 +158,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       if (composed) configWithCtx.systemPromptPrefix = composed
     }
     catch { /* 非工业 Channel/组装依赖未就绪:不注入 */ }
-    if (chWorkspace.length > 0) configWithCtx.cwd = chWorkspace
+    if (workDirectory.length > 0) configWithCtx.cwd = workDirectory
     // channel 级默认 LLM(v11):成员 config 未显式指定 model/provider 时按引擎注入;
     // effort 语义按引擎映射(omp thinkingLevel / opencode variant / codex effort / dsh 暂不支持)
     const chRow = this.deps.repos.channels.findById(m.channelId)
@@ -199,6 +210,11 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       workspace,
       memory,
       trustedSessionId: sessionRow?.id ?? null,
+      sessionSkillPrompt: sessionRow
+        ? message => resolveSessionSkillPrompt(this.deps.db, {
+          agentId: agent.id, channelId: m.channelId, sessionId: sessionRow.id,
+        }, message)
+        : undefined,
       channelSessionScope,
       // Session Context：按 sessionId 装配平台上下文块；异常降级为 legacy 回合，不阻断执行。
       // profile 按引擎能力选择（harness 无关的唯一开关点）：有原生会话持久化的引擎
@@ -398,6 +414,37 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     catch (err) {
       log.warn(`[AgentChannelManager] 读取会话范围指纹失败(按空处理) ${channelId.slice(0, 8)}/${agentId.slice(0, 8)}:`, err)
       return ''
+    }
+  }
+
+  /** A deferred approval preserves its original session scope and, if present, task lease. */
+  industrialApprovalGuard(scope: ExecutionScope, sessionId: string): () => void {
+    const { channelId, agentId, taskId } = scope
+    const sessions = createChannelSessionRepo(this.deps.db)
+    const fingerprint = this.sessionScopeFingerprintOf(channelId, agentId)
+    const original = sessions.findById(sessionId)
+    return () => {
+      const session = sessions.findById(sessionId)
+      const member = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
+      const channel = this.deps.repos.channels.findById(channelId)
+      if (this.shutdownStarted || member?.enabled !== 1 || channel?.enabled !== 1
+        || session?.channelId !== channelId || session.status !== 'active' || session.archivedAt
+        || member.sessionId !== sessionId || !memberMapContains(session.memberMapJson, agentId)
+        || session.channelMode !== original?.channelMode
+        || this.sessionScopeFingerprintOf(channelId, agentId) !== fingerprint) {
+        throw new Error('审批期间会话、成员或工业绑定已变更，本次未继续执行。')
+      }
+      const engine = this.getTaskEngine()
+      if (engine.hasLegacyRecoveryHold(channelId)) throw new Error('频道需要人工核对恢复状态，本次未继续执行。')
+      if (!taskId) return
+      const task = engine.get(taskId)
+      if (!task || task.channelId !== channelId || task.sessionId !== sessionId
+        || TERMINAL_TASK_STATES[task.state] || task.pausedAt || task.assigneeId !== agentId
+        || task.executionLeaseAgentId !== agentId || task.executionLeaseRevokedAt
+        || task.assignmentGeneration !== scope.assignmentGeneration || task.executionLeaseId !== scope.executionLeaseId) {
+        throw new Error('审批期间任务执行权已失效，本次未继续执行。')
+      }
+      assertRootBudgetActive(id => engine.get(id), taskId)
     }
   }
 

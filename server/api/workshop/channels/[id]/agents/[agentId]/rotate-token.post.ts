@@ -22,6 +22,9 @@ export default defineApiHandler(async (event) => {
   const ch = manager.getChannelForUser(channelId, user.id)
   manager.requireWritable(ch.ownerUserId, user, 'channel')
   if (!agentId) throw new AppError(400, 'BAD_REQUEST', 'agentId 必填')
+  if (!manager.canReadWorkProjectAgent(channelId, agentId, user)) {
+    throw new AppError(403, 'SESSION_FORBIDDEN', 'This work project agent is owner-private')
+  }
   const rotated = manager.rotateChannelAgentToken(channelId, agentId)
   recordOps({
     actor: user.id,

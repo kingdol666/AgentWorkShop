@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { parseJson } from '../db/database'
 import { AppError } from '../../../utils/errors'
 import type { ChannelSessionBindingSnapshot } from './session-snapshot'
-import type { ChannelSessionRow } from '../db/channel-session.repo'
+import type { ChannelSessionRepo, ChannelSessionRow } from '../db/channel-session.repo'
 import type { ChannelAgentCreateInput } from '../db/channel-agent.repo'
 import type { ChannelAgentCreationSource, ChannelMode } from '../db/database/rows'
 
@@ -44,6 +44,8 @@ export interface SessionCloneDeps {
   }
   /** Validate immutable selectors while the clone/session transaction is open. */
   beforeCreate?: () => void
+  /** Provision the managed directory before committing the session and its clones. */
+  provisionWorkDirectory?: (channelId: string, sessionId: string) => void
   /** Captured product/line/binding snapshot used to construct this session. */
   bindingSnapshot?: ChannelSessionBindingSnapshot
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
@@ -97,10 +99,12 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   instanceKind?: 'manual' | 'task' | 'project' | 'auto'
   productId?: string
   lineId?: string
+  /** 用户选择的工作目录（session_work_projects.id）；非空时不再派发受管目录 */
+  workProjectId?: string | null
   bindingSnapshot?: ChannelSessionBindingSnapshot
   /** Captured binding rows; clone creation must not re-read mutable JSON after snapshot. */
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
-  sessionRepo: { create(input: { id?: string, channelId: string, title?: string, memberMap: Record<string, string>, createdBy?: string, memoryPolicy?: string, visibility?: 'private' | 'channel', channelMode?: ChannelMode, instanceKind?: 'manual' | 'task' | 'project' | 'auto', productId?: string | null, lineId?: string | null, bindingSnapshotJson?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, prefabSnapshotJson?: string, prefabSnapshotHash?: string }): ChannelSessionRow }
+  sessionRepo: Pick<ChannelSessionRepo, 'create'>
 }): { sessionId: string, title: string, productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> } {
   const bases = baseMembersOf(deps, input.channelId)
   if (bases.length === 0) {
@@ -134,7 +138,10 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   const prefabSnapshotJson = JSON.stringify(Object.fromEntries(bases.map(b => [b.id, b.prefabBindingJson ?? ''])))
   const prefabSnapshotHash = createHash('sha256').update(prefabSnapshotJson, 'utf8').digest('hex')
   // session 行 id 必须先于 clone 落库确定：clone 的 session_id 是后续事件/视图隔离的主键。
-  const sessionId = `cs-${randomUUID().slice(0, 8)}`
+  // 绑定用户工作目录时不派发受管目录，沿用短 id；受管目录需要完整 UUID 作为目录名。
+  const provisionWorkDirectory = input.workProjectId ? undefined : deps.provisionWorkDirectory
+  const uuid = randomUUID()
+  const sessionId = `cs-${provisionWorkDirectory ? uuid : uuid.slice(0, 8)}`
   const created = withTx(() => {
     deps.beforeCreate?.()
     const rows: Array<{ base: typeof bases[number], cloneId: string, name: string }> = []
@@ -175,6 +182,8 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
       visibility: input.visibility,
       channelMode: input.channelMode,
       instanceKind: input.instanceKind,
+      workDirectoryMode: input.workProjectId ? 'legacy' : provisionWorkDirectory ? 'managed' : 'legacy',
+      workProjectId: input.workProjectId ?? null,
       productId: input.bindingSnapshot?.productId ?? input.productId ?? null,
       lineId: input.bindingSnapshot?.lineId ?? input.lineId ?? null,
       bindingSnapshotJson: input.bindingSnapshot?.json ?? '',
@@ -183,6 +192,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
       prefabSnapshotJson,
       prefabSnapshotHash,
     })
+    provisionWorkDirectory?.(input.channelId, session.id)
     return { rows, sessionId: session.id }
   })
   // Bindings live in JSON storage rather than SQLite, so copy them only after the

@@ -12,6 +12,7 @@ import {
   DEFAULT_SETTINGS,
   isAppAction,
   isAppSetting,
+  isRevealToken,
   normalizeSettings,
 } from '../desktop/chrome/contract.mjs'
 
@@ -48,6 +49,13 @@ test('the app surface only accepts the whitelisted setting and actions', () => {
   assert.equal(APP_CHANNELS.get.startsWith('aw-app:'), true)
 })
 
+test('workspace reveal accepts only one-time tokens', () => {
+  assert.equal(isRevealToken({ channelId: 'c1', sessionId: 'cs-1' }), false)
+  assert.equal(isRevealToken('a'.repeat(64)), true)
+  assert.equal(isRevealToken('../' + 'a'.repeat(61)), false)
+  assert.equal(isRevealToken('A'.repeat(64)), false)
+})
+
 test('the app preload exposes a fixed bridge and never leaks ipcRenderer', () => {
   const preload = read('desktop/chrome/app-preload.cjs')
   assert.match(preload, /exposeInMainWorld\('awDesktop'/)
@@ -69,6 +77,11 @@ test('the shell wires the bridge, validates the sender and auto-downloads only w
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.get/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.set/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.action/)
+  assert.doesNotMatch(main, /ipcMain\.handle\(APP_CHANNELS\.revealWorkspace,/)
+  assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.revealWorkspaceToken/)
+  assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.chooseDirectory/)
+  assert.match(main, /isRevealToken\(token\)/)
+  assert.match(main, /realpathSync\.native\(payload\.path\)/)
   assert.match(main, /registerAppIpc\(\)/)
   // Sender validation: content-view main frame inside the sidecar origin.
   assert.match(main, /function isAppSender\(event\)/)

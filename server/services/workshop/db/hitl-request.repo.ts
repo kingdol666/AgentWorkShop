@@ -94,14 +94,22 @@ export function createHitlRequestRepo(db: DatabaseSync) {
   const selectRecent = db.prepare(`SELECT ${COLS} FROM hitl_requests ORDER BY created_at DESC LIMIT ?`)
   const selectByChannel = db.prepare(`SELECT ${COLS} FROM hitl_requests WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?`)
   const countByStatus = db.prepare(`SELECT status, COUNT(*) AS n FROM hitl_requests GROUP BY status`)
-  /** 条件抢占:仅当仍 pending 时才能置 resolving(并发审批的原子闸门) */
+  /** 条件抢占:仅当仍 pending 且未到期时才能置 resolving。 */
   const claimStmt = db.prepare(
     `UPDATE hitl_requests SET status = 'resolving', decision_id = ?, responder_user_id = ?, updated_at = ?
-     WHERE id = ? AND status = 'pending'`,
+     WHERE id = ? AND status = 'pending'
+       AND (expires_at IS NULL OR expires_at = '' OR julianday(expires_at) > julianday(?))`,
   )
+  const expirePendingStmt = db.prepare(
+    `UPDATE hitl_requests SET status = 'expired', native_confirmed = 0, updated_at = ?, resolved_at = ?
+     WHERE id = ? AND status = 'pending' AND julianday(expires_at) <= julianday(?)`,
+  )
+  const finalizeUpdate = `UPDATE hitl_requests SET status = ?, decision_json = ?, native_confirmed = ?, error = ?, updated_at = ?, resolved_at = ?`
   const finalizeStmt = db.prepare(
-    `UPDATE hitl_requests SET status = ?, decision_json = ?, native_confirmed = ?, error = ?, updated_at = ?, resolved_at = ?
-     WHERE id = ? AND status IN ('pending', 'resolving', 'delivery_unknown', 'reconciling')`,
+    `${finalizeUpdate} WHERE id = ? AND status IN ('pending', 'resolving', 'delivery_unknown', 'reconciling')`,
+  )
+  const finalizeClaimStmt = db.prepare(
+    `${finalizeUpdate} WHERE id = ? AND status = 'resolving' AND decision_id = ?`,
   )
   const markDeliveryUnknownStmt = db.prepare(
     `UPDATE hitl_requests SET status = 'delivery_unknown', error = ?, updated_at = ? WHERE id = ? AND status = 'resolving'`,
@@ -112,7 +120,7 @@ export function createHitlRequestRepo(db: DatabaseSync) {
   /** 抢占回落:resolving 因原生调用失败需让出(回到 pending,允许他人重试或标记 failed) */
   const releaseClaimStmt = db.prepare(
     `UPDATE hitl_requests SET status = 'pending', decision_id = NULL, responder_user_id = NULL, error = ?, updated_at = ?
-     WHERE id = ? AND status = 'resolving'`,
+     WHERE id = ? AND status = 'resolving' AND (? IS NULL OR decision_id = ?)`,
   )
 
   return {
@@ -171,27 +179,31 @@ export function createHitlRequestRepo(db: DatabaseSync) {
 
     /**
      * 原子抢占 pending → resolving。
-     * 返回 true = 本次调用获得决策权(唯一);false = 已被他人抢占/已终态 → 上层返回 409。
+     * 返回 true = 本次调用获得决策权(唯一);false = 已到期/已被抢占/已终态。
      */
     claimPending(id: string, decisionId: string, responderUserId: string): boolean {
-      return Number(claimStmt.run(decisionId, responderUserId, new Date().toISOString(), id).changes ?? 0) > 0
+      const now = new Date().toISOString()
+      return Number(claimStmt.run(decisionId, responderUserId, now, id, now).changes ?? 0) > 0
     },
 
-    /** 落终态。`nativeConfirmed` 必须由 adapter 的引擎确认结果决定(§8 步骤 7)。 */
+    expirePending(id: string): boolean {
+      const now = new Date().toISOString()
+      return Number(expirePendingStmt.run(now, now, id, now).changes ?? 0) > 0
+    },
+
+    /** With a decision ID, only that resolving claim may write the terminal state. */
     finalize(id: string, status: HitlStatus, opts: {
       decision?: Record<string, unknown>
+      decisionId?: string
       nativeConfirmed: boolean
       error?: string
     }): boolean {
-      return Number(finalizeStmt.run(
-        status,
-        JSON.stringify(opts.decision ?? {}),
-        opts.nativeConfirmed ? 1 : 0,
-        (opts.error ?? '').slice(0, 500),
-        new Date().toISOString(),
-        new Date().toISOString(),
-        id,
-      ).changes ?? 0) > 0
+      const now = new Date().toISOString()
+      const args = [status, JSON.stringify(opts.decision ?? {}), opts.nativeConfirmed ? 1 : 0, (opts.error ?? '').slice(0, 500), now, now, id] as const
+      const result = opts.decisionId === undefined
+        ? finalizeStmt.run(...args)
+        : finalizeClaimStmt.run(...args, opts.decisionId)
+      return Number(result.changes) > 0
     },
 
     /** 原生调用结果未知 → delivery_unknown(不重试、不标记成功) */
@@ -204,8 +216,8 @@ export function createHitlRequestRepo(db: DatabaseSync) {
     },
 
     /** 抢占回落(原生调用明确失败且未产生副作用时) */
-    releaseClaim(id: string, error = ''): boolean {
-      return Number(releaseClaimStmt.run(error.slice(0, 500), new Date().toISOString(), id).changes ?? 0) > 0
+    releaseClaim(id: string, error = '', decisionId: string | null = null): boolean {
+      return Number(releaseClaimStmt.run(error.slice(0, 500), new Date().toISOString(), id, decisionId, decisionId).changes ?? 0) > 0
     },
 
     /**

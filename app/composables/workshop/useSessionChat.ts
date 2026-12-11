@@ -11,6 +11,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AepEnvelope, AepHitlItem } from '#shared/workshop-protocol'
 import { useWorkshopApi, type ChannelMessageDto, type ChannelSessionSummaryDto, type SessionBriefDto, type SessionMembersView, type TaskDto } from '@/app/composables/workshop/useWorkshopApi'
+import { sessionLoopDefaults, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
 import { useEventsStore } from '@/app/stores/workshop/events'
 import { useHitlStore } from '@/app/stores/workshop/hitl'
 import { useChatStore } from '@/app/stores/workshop/chat'
@@ -263,7 +264,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let taskTimer: ReturnType<typeof setTimeout> | null = null
   let memberTimer: ReturnType<typeof setTimeout> | null = null
-  let pendingSend: { text: string, clientMessageId: string, resumeOf?: string } | null = null
+  let pendingSend: { fingerprint: string, clientMessageId: string } | null = null
 
   const cloneIds = computed(() => new Set(Object.values(session.value?.memberMap ?? {})))
   const legacyCloneIds = computed(() => new Set(Object.entries(session.value?.memberMap ?? {})
@@ -850,19 +851,21 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string): Promise<{ human: boolean }> {
+  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[]): Promise<{ human: boolean }> {
     const trimmed = text.trim()
-    if (!trimmed || sending.value) return { human: false }
+    if ((!trimmed && !attachmentIds?.length) || sending.value) return { human: false }
     sending.value = true
+    const fingerprint = JSON.stringify([trimmed, toAgentId ?? null, resumeOf ?? null, attachmentIds ?? []])
     try {
-      if (!pendingSend || pendingSend.text !== trimmed || pendingSend.resumeOf !== resumeOf) {
-        pendingSend = { text: trimmed, clientMessageId: newClientId(), resumeOf }
+      if (!pendingSend || pendingSend.fingerprint !== fingerprint) {
+        pendingSend = { fingerprint, clientMessageId: newClientId() }
       }
       const res = await api.sendSessionMessage(channelId, sessionId, {
         text: trimmed,
         clientMessageId: pendingSend.clientMessageId,
         ...(toAgentId ? { toAgentId } : {}),
         ...(resumeOf ? { resumeOf } : {}),
+        ...(attachmentIds?.length ? { attachmentIds } : {}),
       })
       pendingSend = null
       await Promise.all([loadMessages(), loadTasks()])
@@ -873,16 +876,15 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendTask(input: { title: string, description?: string, parts?: Array<{ text: string }>, assigneeId?: string }): Promise<void> {
+  async function sendTask(input: { title: string, description?: string, parts?: Array<{ text: string }>, assigneeId?: string, mode?: SessionTaskMode }): Promise<void> {
     if (taskSending.value) return
     taskSending.value = true
     try {
+      const { mode = 'goal', ...task } = input
       await api.submitSessionTask(channelId, sessionId, {
-        title: input.title,
-        description: input.description,
-        parts: input.parts,
-        mode: 'goal',
-        ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
+        ...task,
+        mode,
+        ...(mode === 'loop' ? { modeConfig: sessionLoopDefaults } : {}),
       })
       await Promise.all([loadMessages(), loadTasks()])
     }

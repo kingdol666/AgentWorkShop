@@ -12,6 +12,7 @@ delete process.env.AW_BENCH_MODE
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { createChannelSessionRepo } = await import('../server/services/workshop/db/channel-session.repo')
 const { migrateSessionContextColumns } = await import('../server/services/workshop/db/database/migrations-session')
+const { migrateSessionWorkProjects } = await import('../server/services/workshop/db/database/migrations-session-work-project')
 const { migratePrefabColumns } = await import('../server/services/workshop/db/database/migrations-prefab')
 
 test('channel session persists selected product and immutable binding snapshot', () => {
@@ -89,6 +90,7 @@ test('legacy channel session rows survive snapshot migration with empty defaults
 
     migrateSessionContextColumns(db)
     migratePrefabColumns(db)
+    migrateSessionWorkProjects(db)
     migrateSessionContextColumns(db)
 
     const legacy = createChannelSessionRepo(db).findById('cs-legacy')

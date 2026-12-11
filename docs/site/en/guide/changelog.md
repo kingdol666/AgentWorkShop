@@ -1,3 +1,13 @@
+## v0.27.0 — Work directories, project-grouped sessions and a built-in IDE (2026-12-12)
+
+- **Session work directories**: the new-chat composer picks a project or device — search registered directories, create a project, or work outside one; managed sessions that stay outside a project keep their own folder. Projects are stored in the repository layer (owner-scoped, canonical paths, duplicate-path 409), and a bound session's Harness `cwd` and file panel use the same root, shared by sessions of one project.
+- **Sidebar grouped by work directory**: authorized sessions group under their project; the project header "+" starts a new conversation in that directory, and the session header shows the project name. Archive, restore and resume keep the existing semantics.
+- **Built-in IDE**: lazy file tree, multi-tab CodeMirror 6 editor (syntax highlighting, folding, search, undo, word wrap, `Ctrl/Cmd+S`), file/folder creation, save-conflict detection via revision comparison and dirty-tab close confirmation. The panel stacks vertically when narrow and splits side by side when wide; desktop opens the folder in the OS file manager.
+- **Security boundary**: Web deployments reject arbitrary host paths by default; operators configure `AW_WORK_PROJECT_ALLOWED_ROOTS`. Project-bound sessions are visible only to the session creator who is also the project owner — channel membership or admin status grants nothing. Desktop folder opening uses a server-issued one-time token; a moved or replaced root fails closed and never falls back to the channel directory.
+- **Session attachments and skills**: messages accept uploads with size/count limits, uploader ownership and paths exposed only in the Harness request; the composer `/` menu runs session skills with the prompt injected per session.
+- **HITL and scheduling hardening**: approvals share safe-decision and reconciliation paths, deferred industrial approvals release the Harness while keeping execution ownership, and optimizer dispatch/profile adoption paths gain transactions and audit.
+- **Verified**: unit **3,079 / 3,070 pass / 0 fail / 9 skip**; typecheck, ESLint, CSS variables and production build pass; isolated Web and Electron runs cover project session creation, IDE save to host, conflict notice, archive/restore/resume and desktop folder opening.
+
 ## v0.26.21 — Keyed realtime messages and activity rendering (2026-12-11)
 
 - **Messages consume by identity**: aw-pi and OMP deltas carry `runId`/`messageId`/`chunkIndex`. The renderer holds out-of-order chunks until the gap fills, drops duplicate indexes, and lets a late final update only its own message row. Live deltas and database replay share one projection.

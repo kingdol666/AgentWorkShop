@@ -9,15 +9,17 @@ import { resolveUser } from '@/server/api/workshop/caller'
 import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { getWorkshopManager } from '@/server/plugins/workshop'
+import { sessionAttachmentIds } from '@/server/services/workshop/sessions/chat-attachments'
 
 const schema = z.object({
-  text: z.string().trim().min(1).max(8000),
+  text: z.string().trim().max(8000),
+  attachmentIds: sessionAttachmentIds.optional(),
   clientMessageId: z.string().min(1).max(200).optional(),
   /** 显式目标（基础成员或会话 clone）；缺省按正文 @ 解析，未命中投 lead clone */
   toAgentId: z.string().trim().min(1).optional(),
   /** 续跑：被中断回合的部分输出消息 id */
   resumeOf: z.string().trim().min(1).max(200).optional(),
-})
+}).refine(body => !!body.text || !!body.attachmentIds?.length, 'Message text or attachments are required')
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
@@ -29,6 +31,7 @@ export default defineApiHandler(async (event) => {
     sessionId,
     actor: { id: user.id, role: user.role },
     text: body.text,
+    attachmentIds: body.attachmentIds,
     clientMessageId: body.clientMessageId,
     toAgentId: body.toAgentId,
     resumeOf: body.resumeOf,

@@ -26,6 +26,8 @@ export interface EventQueryOpts {
   agentId?: string
   /** 仅该平台 session 的事件（时间线/泳道/任务板按选中会话隔离） */
   sessionId?: string
+  /** Filter project-bound events without changing the channel's managed-session history. */
+  workProjectViewerId?: string
   /** 排除的事件类型(如 ['agent.delta']) */
   excludeTypes?: readonly string[]
 }
@@ -56,6 +58,18 @@ export function createChannelEventRepo(db: DatabaseSync) {
     if (opts?.sessionId !== undefined) {
       sql += ' AND session_id = ?'
       params.push(opts.sessionId)
+    }
+    if (opts?.workProjectViewerId !== undefined) {
+      sql += ` AND NOT EXISTS (
+        SELECT 1 FROM channel_sessions s
+        LEFT JOIN session_work_projects wp ON wp.id = s.work_project_id
+        WHERE s.work_project_id IS NOT NULL
+          AND (s.id = channel_events.session_id
+            OR s.id IN (SELECT a.session_id FROM channel_agents a WHERE a.id = channel_events.agent_id)
+            OR s.id IN (SELECT t.session_id FROM tasks t WHERE t.id = channel_events.task_id))
+          AND (s.channel_id <> channel_events.channel_id OR s.created_by IS NOT ? OR wp.owner_id IS NOT ?)
+      )`
+      params.push(opts.workProjectViewerId, opts.workProjectViewerId)
     }
     if (opts?.excludeTypes && opts.excludeTypes.length > 0) {
       sql += ` AND type NOT IN (${opts.excludeTypes.map(() => '?').join(', ')})`

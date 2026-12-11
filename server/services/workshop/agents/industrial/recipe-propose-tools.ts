@@ -303,7 +303,14 @@ export async function toolRecipePropose(agentId: string, args: {
     && (currentRecipe.version ?? 1) === payload.recipeVersion
     && JSON.stringify(currentRecipe.params.map(p => ({ nodeId: p.nodeId, value: p.value }))) === JSON.stringify(payload.recipeParams)
   if (!snapshotMatches) return { text: '配方在审批期间已变更,与审批展示快照不一致,本次未执行。请按当前定义重新提交 recipe_propose。', isError: true }
-  const stale = await revalidateApprovedAction(agentId, recipe, 'dispatch', 'recipe_propose', { recipe_id: recipeId }, gate.activeContext)
+  const chosenIdx = decision.choice
+  const chosen = chosenIdx === undefined ? undefined : payload.packages[chosenIdx]
+  if (!chosen?.params.length) return { text: '审批没有有效的候选方案，本次未下发。', isError: true }
+  const overrides = chosen.params.map(p => ({ nodeId: p.nodeId, value: p.to }))
+  const stale = await revalidateApprovedAction(agentId, currentRecipe, 'dispatch', 'recipe_propose', {
+    recipe_id: recipeId,
+    params: overrides.map(p => ({ node_id: p.nodeId })),
+  }, gate.activeContext)
   if (stale) return stale
 
   const latestRecipe = getDcwController().listRecipes().find(r => r.id === recipeId)
@@ -313,6 +320,9 @@ export async function toolRecipePropose(agentId: string, args: {
   }
   const latestSessionBoundary = sessionRecipeError(sessionScope, latestRecipe)
   if (latestSessionBoundary) return latestSessionBoundary
+  if (amlActivityForLine(gate.activeContext.lineId).active) {
+    return { text: '审批期间 AML 优化循环已开始，本次未下发。', isError: true }
+  }
   try {
     currentExecutionScope()?.assertActive()
   }
@@ -320,11 +330,7 @@ export async function toolRecipePropose(agentId: string, args: {
     return { text: `执行租约失效,方案未下发:${err instanceof Error ? err.message : String(err)}`, isError: true }
   }
 
-  // ---------- ⑦b 批准(choice 已由 decide 链 fail-closed 归一):选定包整批下发 ----------
-  // 归一后的 decision.choice 必为合法下标(由 normalizeRecipeProposeDecision 保证;此处兜底防呆)
-  const chosenIdx = decision.choice ?? 0
-  const chosen = payload.packages[chosenIdx] ?? payload.packages[0]!
-  const overrides = chosen.params.map(p => ({ nodeId: p.nodeId, value: p.to }))
+  // ---------- ⑦b 仅下发审批选定包中的节点 ----------
   let run
   try {
     // mirror toolRecipeApply 实际下发路径:trial 语义(整批候选、不写配方版本),overrides 限配方内节点;
