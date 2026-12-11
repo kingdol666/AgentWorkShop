@@ -109,7 +109,8 @@
 
 - 旧文本框替换为按需加载的 CodeMirror 6。宽面板并排显示文件树与编辑器，窄面板上下排列；增加全屏、查找、折叠、换行、重读和关闭脏标签确认，保存仍由服务端版本比较保护。
 - Web 目录登记默认拒绝；部署者可配置 `AW_WORK_PROJECT_ALLOWED_ROOTS`（现存绝对父目录的 JSON 数组），只允许登记严格的子目录且不能与受保护目录重叠。由桌面应用启动的本地 sidecar 保留目录登记能力。项目绑定会话仅对同一个会话创建者与项目所有者账号开放，不继承频道或管理员权限。桌面打开目录只保留一次性凭据入口。
-- 本轮全量单测 3079 项：3070 通过、9 跳过、0 失败。TypeScript、ESLint、CSS 变量检查及生产构建通过。浏览器与 Electron 中的新编辑器还没有重新完成端到端验收。
+- 发布轮实机（2026-12-12）：PR #384 合并 main（49a8b488）；tag v0.27.0。全量单测 3079 项 3070 通过 0 失败；CI build-smoke 与 quick-gate 通过。Web 实机 21/21；Electron 桌面 10/10；aw-pi+ustc/qwen-flash 真实回合 10/10；Docker 模式 6/6（依赖在线状态面 + DAQ 页展示，复用宿主 Docker 栈未新建隔离栈）；产线全链 14/14（模拟孪生 Modbus TCP → 供给 → 数采样本 → 数控写入/回读 → PV 因果跟随 → 参数轨迹 → 运维日志 → qwen-flash 经 line_context 汇报产线/配方/批次 → DCW/DAQ/日志页截图零渲染错误）。集成频道群聊的真实接入顺序已写入 docs/line-protocol-playbook.md（绑产品 → 先加成员再建公开会话 → @点名）。
+- npm 0.27.0 已从打包 tarball 发布官方源；GitHub Release v0.27.0 附 tarball + Windows x64 安装包 + SHA256SUMS.txt。
 
 仍未完成（不得作为生产验收通过）：
 - 已有会话不自动迁移（legacy），无迁移 UI；受管目录不是操作系统沙箱。
