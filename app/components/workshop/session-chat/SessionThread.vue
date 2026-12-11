@@ -13,14 +13,17 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { message as toast } from 'ant-design-vue'
 import EventBlock from '@/app/components/workshop/EventBlock.vue'
 import { useCodeCopy } from '@/app/composables/useCodeCopy'
+import { timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { agentHueColor, mdLiteMentions, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import type { ChannelMessageDto, ChannelSessionSummaryDto, SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { AepHitlItem } from '#shared/workshop-protocol'
-import type { LiveAgentView } from '@/app/composables/workshop/useSessionChat'
+import type { LiveAgentView, SessionActivityEntry } from '@/app/composables/workshop/useSessionChat'
 import { humanSenderOf, kindOf, metaString, taskIdOf, textOf, type SessionMessageKind } from './session-message'
 
 const props = defineProps<{
   messages: ChannelMessageDto[]
+  activity: SessionActivityEntry[]
+  messageEventTimes: ReadonlyMap<string, { at: string, seq: number }>
   live: EventBlockModel[]
   liveAgents: LiveAgentView[]
   hitlItems: AepHitlItem[]
@@ -85,15 +88,37 @@ function html(m: ChannelMessageDto): string {
 }
 
 function timeOf(m: ChannelMessageDto): string {
-  const d = new Date(m.createdAt)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const ms = timestampMs(m.createdAt)
+  return ms ? new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''
 }
 
-function compact(index: number): boolean {
-  if (index <= 0) return false
-  const prev = props.messages[index - 1]
-  const cur = props.messages[index]
-  if (!prev || !cur) return false
+type ThreadEntry = { id: string, at: number, seq: number } & ({ activity: SessionActivityEntry } | { message: ChannelMessageDto })
+
+const entries = computed<ThreadEntry[]>(() => {
+  const recovered = new Set(props.activity.filter(entry => entry.block.kind === 'stream').map(entry => entry.seq))
+  const drafts = props.live.filter(block => !block.events.some(event => recovered.has(event.seq)))
+    .map(block => ({ id: block.id, at: block.firstAt, seq: block.events[0]!.seq, block }))
+  const entries = [...props.activity, ...drafts].map(activity => ({ id: activity.id, at: timestampMs(activity.at), seq: activity.seq, activity }))
+  return [
+    ...props.messages.map((message) => {
+      const event = props.messageEventTimes.get(message.id)
+      return { id: message.id, at: timestampMs(event?.at ?? message.createdAt), seq: event?.seq ?? Number.MAX_SAFE_INTEGER, message }
+    }),
+    ...entries,
+  ].sort((a, b) => a.at - b.at || a.seq - b.seq)
+})
+
+function activityContinues(index: number, activity: SessionActivityEntry): boolean {
+  const prev = entries.value[index - 1]
+  if (!prev || !activity.block.agentId) return false
+  const agentId = 'activity' in prev ? prev.activity.block.agentId : prev.message.fromAgentId
+  return activity.block.agentId === agentId
+}
+
+function compact(index: number, cur: ChannelMessageDto): boolean {
+  const previous = entries.value[index - 1]
+  const prev = previous && 'message' in previous ? previous.message : undefined
+  if (!prev) return false
   if (cur.fromAgentId !== prev.fromAgentId) return false
   if (!cur.fromAgentId) {
     const userId = metaString(cur, 'x-aw-from-user-id')
@@ -101,7 +126,7 @@ function compact(index: number): boolean {
   }
   if (kind(cur) !== kind(prev)) return false
   if (kind(cur) === 'task-assign' || kind(cur) === 'task-result' || kind(cur) === 'task-system' || kind(cur) === 'system') return false
-  const delta = new Date(cur.createdAt).getTime() - new Date(prev.createdAt).getTime()
+  const delta = timestampMs(cur.createdAt) - timestampMs(prev.createdAt)
   return Number.isFinite(delta) && delta >= 0 && delta < 5 * 60 * 1000
 }
 
@@ -143,9 +168,9 @@ function jumpToLatest(): void {
 }
 
 // Preserve the reader's current row when the server prepends a page of history.
-watch(() => props.messages[0]?.id, async (first, oldFirst) => {
+watch(() => entries.value[0]?.id, async (first, oldFirst) => {
   const el = scroller.value
-  if (!el || stick.value || !first || !oldFirst || !props.messages.some(m => m.id === oldFirst)) return
+  if (!el || stick.value || !first || !oldFirst || !entries.value.some(entry => entry.id === oldFirst)) return
   const viewportTop = el.getBoundingClientRect().top
   const anchor = Array.from(el.querySelectorAll<HTMLElement>('[data-entry-id]'))
     .find(row => row.getBoundingClientRect().bottom > viewportTop)
@@ -210,7 +235,7 @@ defineExpose({ toBottom })
         </div>
 
         <div
-          v-else-if="messages.length === 0 && live.length === 0"
+          v-else-if="entries.length === 0 && live.length === 0 && liveAgents.length === 0"
           class="st-empty"
         >
           <span class="i-tabler-message-chatbot st-empty-icon" />
@@ -234,148 +259,147 @@ defineExpose({ toBottom })
         </button>
 
         <template
-          v-for="(m, index) in messages"
-          :key="m.id"
+          v-for="(entry, index) in entries"
+          :key="entry.id"
         >
           <div
-            v-if="kind(m) === 'system' || kind(m) === 'task-system'"
-            class="st-system"
-            :data-entry-id="m.id"
+            v-if="'activity' in entry"
+            class="st-activity"
+            :data-entry-id="entry.id"
           >
-            <span class="st-system-line" />
-            <span class="st-system-text">{{ textOf(m) }}</span>
-            <span class="st-system-line" />
-          </div>
-
-          <article
-            v-else-if="kind(m) === 'task-result' || kind(m) === 'task-assign'"
-            class="st-task-card"
-            :class="{ 'is-result': kind(m) === 'task-result' }"
-            :data-entry-id="m.id"
-          >
-            <div class="st-task-card-head">
-              <span
-                class="st-task-icon"
-                :class="kind(m) === 'task-result' ? 'i-tabler-circle-check' : 'i-tabler-route'"
-                aria-hidden="true"
-              />
-              <span>{{ kind(m) === 'task-result' ? '任务结果' : '任务派发' }} · {{ senderName(m) }}</span>
-              <button
-                v-if="taskIdOf(m)"
-                type="button"
-                class="st-task-ref"
-                @click="emit('openTask', taskIdOf(m))"
-              >
-                任务 {{ taskIdOf(m).slice(0, 8) }}
-              </button>
-              <span class="st-task-time">{{ timeOf(m) }}</span>
-            </div>
-            <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-            <div
-              class="st-task-body st-text"
-              v-html="html(m)"
+            <EventBlock
+              :block="entry.activity.block"
+              :compact="activityContinues(index, entry.activity)"
             />
-          <!-- eslint-enable vue/no-v-html -->
-          </article>
-
-          <article
-            v-else
-            class="st-turn"
-            :data-entry-id="m.id"
-            :class="{
-              'is-mine': mine(m),
-              'is-agent': !!m.fromAgentId,
-              'compact': compact(index),
-            }"
-          >
+          </div>
+          <template v-else>
             <div
-              class="st-avatar"
-              :class="{ 'is-agent': !!m.fromAgentId }"
-              :style="m.fromAgentId ? { background: agentHueColor(m.fromAgentId) } : undefined"
-              aria-hidden="true"
+              v-if="kind(entry.message) === 'system' || kind(entry.message) === 'task-system'"
+              class="st-system"
+              :data-entry-id="entry.message.id"
             >
-              <span v-if="!compact(index)">{{ senderInitial(m) }}</span>
+              <span class="st-system-line" />
+              <span class="st-system-text">{{ textOf(entry.message) }}</span>
+              <span class="st-system-line" />
             </div>
-            <div class="st-turn-main">
-              <div
-                v-if="!compact(index)"
-                class="st-turn-head"
-              >
-                <span class="st-name">{{ senderName(m) }}</span>
+
+            <article
+              v-else-if="kind(entry.message) === 'task-result' || kind(entry.message) === 'task-assign'"
+              class="st-task-card"
+              :class="{ 'is-result': kind(entry.message) === 'task-result' }"
+              :data-entry-id="entry.message.id"
+            >
+              <div class="st-task-card-head">
                 <span
-                  v-if="m.fromAgentId"
-                  class="st-role"
-                >Agent</span>
-                <span
-                  v-else-if="mine(m)"
-                  class="st-role is-me"
-                >你</span>
-                <time
-                  class="st-time"
-                  :datetime="m.createdAt"
-                >{{ timeOf(m) }}</time>
-              </div>
-              <div class="st-content">
-                <div
-                  class="st-bubble"
-                  :class="{
-                    'is-human': !m.fromAgentId,
-                    'is-agent': !!m.fromAgentId,
-                    'is-mine': mine(m),
-                    'is-reply': kind(m) === 'agent-reply',
-                  }"
-                >
-                  <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-                  <div
-                    class="st-text"
-                    v-html="html(m)"
-                  />
-                  <!-- eslint-enable vue/no-v-html -->
-                  <span
-                    v-if="metaString(m, 'x-aw-require-reply') === 'true' && m.state === 'pending'"
-                    class="st-pending"
-                  >待回复</span>
-                </div>
+                  class="st-task-icon"
+                  :class="kind(entry.message) === 'task-result' ? 'i-tabler-circle-check' : 'i-tabler-route'"
+                  aria-hidden="true"
+                />
+                <span>{{ kind(entry.message) === 'task-result' ? '任务结果' : '任务派发' }} · {{ senderName(entry.message) }}</span>
                 <button
+                  v-if="taskIdOf(entry.message)"
                   type="button"
-                  class="st-copy"
-                  :aria-label="$t('common.copy')"
-                  :title="$t('common.copy')"
-                  @click="copy(m)"
+                  class="st-task-ref"
+                  @click="emit('openTask', taskIdOf(entry.message))"
                 >
-                  <span
-                    class="i-tabler-copy"
-                    aria-hidden="true"
-                  />
+                  任务 {{ taskIdOf(entry.message).slice(0, 8) }}
                 </button>
+                <span class="st-task-time">{{ timeOf(entry.message) }}</span>
               </div>
-            </div>
-          </article>
+              <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
+              <div
+                class="st-task-body st-text"
+                v-html="html(entry.message)"
+              />
+            <!-- eslint-enable vue/no-v-html -->
+            </article>
+
+            <article
+              v-else
+              class="st-turn"
+              :data-entry-id="entry.message.id"
+              :class="{
+                'is-mine': mine(entry.message),
+                'is-agent': !!entry.message.fromAgentId,
+                'compact': compact(index, entry.message),
+              }"
+            >
+              <div
+                class="st-avatar"
+                :class="{ 'is-agent': !!entry.message.fromAgentId }"
+                :style="entry.message.fromAgentId ? { background: agentHueColor(entry.message.fromAgentId) } : undefined"
+                aria-hidden="true"
+              >
+                <span v-if="!compact(index, entry.message)">{{ senderInitial(entry.message) }}</span>
+              </div>
+              <div class="st-turn-main">
+                <div
+                  v-if="!compact(index, entry.message)"
+                  class="st-turn-head"
+                >
+                  <span class="st-name">{{ senderName(entry.message) }}</span>
+                  <span
+                    v-if="entry.message.fromAgentId"
+                    class="st-role"
+                  >Agent</span>
+                  <span
+                    v-else-if="mine(entry.message)"
+                    class="st-role is-me"
+                  >你</span>
+                  <time
+                    class="st-time"
+                    :datetime="entry.message.createdAt"
+                  >{{ timeOf(entry.message) }}</time>
+                </div>
+                <div class="st-content">
+                  <div
+                    class="st-bubble"
+                    :class="{
+                      'is-human': !entry.message.fromAgentId,
+                      'is-agent': !!entry.message.fromAgentId,
+                      'is-mine': mine(entry.message),
+                      'is-reply': kind(entry.message) === 'agent-reply',
+                    }"
+                  >
+                    <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
+                    <div
+                      class="st-text"
+                      v-html="html(entry.message)"
+                    />
+                    <!-- eslint-enable vue/no-v-html -->
+                    <span
+                      v-if="metaString(entry.message, 'x-aw-require-reply') === 'true' && entry.message.state === 'pending'"
+                      class="st-pending"
+                    >待回复</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="st-copy"
+                    :aria-label="$t('common.copy')"
+                    :title="$t('common.copy')"
+                    @click="copy(entry.message)"
+                  >
+                    <span
+                      class="i-tabler-copy"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              </div>
+            </article>
+          </template>
         </template>
 
-        <!-- 实时执行过程（流式文本/工具块/状态） -->
-        <section
-          v-if="live.length || liveAgents.length"
-          class="st-live"
+        <div
+          v-if="liveAgents.length"
+          class="st-live-head"
         >
-          <div class="st-live-head">
-            <span class="st-live-dot" />
-            <span class="st-live-agent">{{ runningNames || 'Agent' }}</span>
-            <span class="st-live-label">正在执行</span>
-          </div>
-          <EventBlock
-            v-for="block in live"
-            :key="block.id"
-            :block="block"
+          <span
+            class="st-live-dot"
+            aria-hidden="true"
           />
-          <div
-            v-if="live.length === 0"
-            class="st-typing"
-            aria-label="Agent 正在输入"
-          >
-            <span /><span /><span />
-          </div>
-        </section>
+          <span>{{ $t('sessionThread.running', { name: runningNames || 'Agent' }) }}</span>
+        </div>
 
         <!-- HITL：摘要卡；统一弹窗处理（原生枚举/多问题不在此截断） -->
         <section
@@ -791,17 +815,15 @@ defineExpose({ toBottom })
   overflow-wrap: anywhere;
 }
 
-/* live（执行中：左侧细轨，不套卡片，保持与正文同节奏） */
-.st-live {
-  padding: 2px 0 2px 14px;
-  margin: 14px 0 6px;
-  border-left: 2px solid var(--chat-line-strong);
-}
+.st-activity { min-width: 0; }
+.st-activity :deep(.event-block) { padding-block: 0; }
+.st-activity :deep(.event-block[data-kind='tool']),
+.st-activity :deep(.event-block[data-kind='status']) { background: transparent; box-shadow: none; }
 .st-live-head {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 6px;
+  margin-block: 12px 4px;
   font-size: 12px;
   color: var(--chat-ink-faint);
 }
@@ -810,49 +832,6 @@ defineExpose({ toBottom })
   height: 6px;
   background: var(--tone-live-dot);
   border-radius: 50%;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-live-dot) 16%, transparent);
-  animation: st-pulse 1.8s ease-in-out infinite;
-}
-.st-live-agent { font-weight: 600; color: var(--chat-ink); }
-.st-live-label { color: var(--chat-ink-faint); }
-.st-live :deep(.event-block) {
-  grid-template-columns: minmax(0, 1fr);
-  padding-left: 0;
-  padding-right: 0;
-}
-.st-live :deep(.event-block > .agent-avatar),
-.st-live :deep(.event-block .block-head) { display: none; }
-/* 流式正文与落定正文同排版：去掉内层气泡，避免"卡中卡" */
-.st-live :deep(.stream-text) {
-  padding: 0;
-  margin: 0 0 6px;
-  font-size: 14px;
-  line-height: 1.72;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-.st-live :deep(.stream-text:hover) { border: 0; }
-.st-live :deep(.prose :is(h3, h4, h5)) { margin: 10px 0 4px; font-size: 14px; }
-.st-live :deep(.cursor) { color: var(--chat-ink-soft); }
-@keyframes st-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-.st-typing { display: flex; gap: 4px; padding: 4px 2px 6px; }
-.st-typing span {
-  width: 5px;
-  height: 5px;
-  background: var(--chat-ink-faint);
-  border-radius: 50%;
-  animation: st-bounce 1.2s infinite;
-}
-.st-typing span:nth-child(2) { animation-delay: 0.15s; }
-.st-typing span:nth-child(3) { animation-delay: 0.3s; }
-@keyframes st-bounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-  30% { transform: translateY(-3px); opacity: 1; }
 }
 
 /* HITL（需要人处理：中性卡 + 琥珀左轨） */
@@ -915,7 +894,7 @@ defineExpose({ toBottom })
   .st-latest, .st-task-ref, .st-older, .st-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .st-live-dot, .st-typing span, .spin { animation: none; }
+  .spin { animation: none; }
   .st-copy { transition: none; }
 }
 </style>

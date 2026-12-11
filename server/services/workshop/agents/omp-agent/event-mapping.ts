@@ -9,11 +9,16 @@ import type { AgentSessionEvent, CompactionResult } from '../adapters/omp-rpc-cl
 import { log } from './helpers'
 import { randomUUID } from 'node:crypto'
 import { toolArgsPreview } from '../prompt-builder'
+import { isPlanTool, toolCallFields, toolResultFields, toolStartTodos } from '../tool-block-fields'
 import { recordOmpAgentTeamToolEvent } from './agentteam-audit'
 import { toolBlockDataPart } from '@/shared/agent-blocks'
 
 export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSteer {
-  protected mapOmpEvent(event: AgentSessionEvent, taskId: string | undefined): AgentEvent[] {
+  protected mapOmpEvent(
+    event: AgentSessionEvent,
+    taskId: string | undefined,
+    identity?: { runId: string, messageId?: string },
+  ): AgentEvent[] {
     const supervisionLease = this.activeSupervisionToolLease
     const knownTaskId = taskId
       ?? (supervisionLease?.client === this.client && supervisionLease.rootActive && !supervisionLease.signal?.aborted
@@ -23,6 +28,11 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
       ?? undefined
 
     switch (event.type) {
+      case 'message_update':
+        if (event.message && event.message.role !== 'assistant') return []
+        return event.assistantMessageEvent?.type === 'thinking_start'
+          ? [{ kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString(), phase: 'thinking_started' } }]
+          : []
       case 'agent_start':
         return [{
           kind: 'status',
@@ -31,21 +41,28 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
       case 'message_end': {
         // 消息完成:如果有 message 内容,产出为 status 事件(任务历史追踪)
         const msg = event.message
-        if (msg && Array.isArray(msg.content)) {
+        if (msg?.role === 'assistant' && Array.isArray(msg.content)) {
           const text = (msg.content as Array<{ type?: string, text?: string }>)
             .filter(c => c.type === 'text')
             .map(c => c.text ?? '')
             .join('')
           if (text) {
+            const messageId = identity?.messageId ?? randomUUID()
             const a2aMsg: A2AMessage = {
-              messageId: randomUUID(),
+              messageId,
               contextId: this.channelId,
               role: 'ROLE_AGENT',
               parts: [{ text }],
+              metadata: { 'x-aw-assistant-final': 'true' },
             }
             return [{
               kind: 'status',
-              status: { state: 'WORKING', message: a2aMsg, timestamp: new Date().toISOString() },
+              status: {
+                state: 'WORKING',
+                message: a2aMsg,
+                timestamp: new Date().toISOString(),
+                ...(identity ? { runId: identity.runId, messageId } : {}),
+              },
             }]
           }
         }
@@ -60,7 +77,7 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
           taskId: knownTaskId,
         })
         const toolName = event.toolName ?? 'tool'
-        const argsText = toolArgsPreview(event.args)
+        const argsText = isPlanTool(toolName) ? '' : toolArgsPreview(event.args)
         const startLine = `🔧 ${toolName}${argsText}`
         return [{
           kind: 'status',
@@ -76,6 +93,8 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
                 toolBlockDataPart({
                   kind: 'agent.tool', v: 1, harness: 'omp',
                   tool: toolName, phase: 'start',
+                  ...toolCallFields(event.toolCallId),
+                  ...toolStartTodos(toolName, event.args),
                   argsPreview: argsText ? argsText.slice(1, 201) : null,
                   text: startLine,
                 }),
@@ -93,26 +112,10 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
           channelId: this.channelId,
           taskId: knownTaskId,
         })
-        // 工具结果事件(2026-10-05 评审):此前只有 start,end 被默认分支静默丢弃 ——
-        // 工具调用不可审计。end 帧带 isError 与结果摘要(短截断)。
-        // 结果可能是字符串或结构化对象:对象直接 String() 会变成 "[object Object]",
-        // 这里 JSON 序列化后截断(循环引用等异常回落为占位文本)。
         const endToolName = event.toolName ?? 'tool'
         const isError = event.isError === true
-        const rawResult = event.result ?? event.output ?? ''
-        let raw: string
-        if (typeof rawResult === 'string') {
-          raw = rawResult
-        }
-        else {
-          try {
-            raw = JSON.stringify(rawResult) ?? ''
-          }
-          catch {
-            raw = '(不可序列化结果)'
-          }
-        }
-        const summary = raw.slice(0, 300)
+        const fields = toolResultFields(endToolName, event.result ?? event.output, isError)
+        const summary = fields.resultPreview
         const endLine = `🔧 ${endToolName} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`
         return [{
           kind: 'status',
@@ -129,7 +132,9 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
                   kind: 'agent.tool', v: 1, harness: 'omp',
                   tool: endToolName, phase: 'end',
                   status: isError ? 'error' : 'ok',
-                  errorText: isError ? summary : null,
+                  ...toolCallFields(event.toolCallId),
+                  ...fields,
+                  errorText: null,
                   text: endLine,
                 }),
               ],

@@ -1,23 +1,22 @@
 /**
- * 文本口径与流文本构建:事件正文提取 / 统一化空白比较 / 落定折回关系 /
- * 流块可见文本与光标可见性。
+ * 文本口径与流文本构建:事件正文提取 / 统一化空白比较 / 落定折回关系。
  *
- * 注:`taskIdOf` / `taskCompatible` / `foldRelation` / `textOf` 仅供本包内部模块
+ * 注:`taskIdOf` / `foldRelation` / `textOf` 仅供本包内部模块
  * (clusterer / fold-stream)复用,不经门面 `../useEventBlocks` 导出。
  */
-import type { AepEnvelope } from '#shared/workshop-protocol'
+import type { AepAgentStatusMessage, AepEnvelope, AgentProcessPhase } from '#shared/workshop-protocol'
 import type { EventBlock } from './types'
+
+export function timestampMs(timestamp: string): number {
+  // SQLite timestamps without an explicit offset are UTC as well.
+  const at = timestamp.replace(' ', 'T')
+  const ms = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(at) ? at : `${at}Z`)
+  return Number.isNaN(ms) ? 0 : ms
+}
 
 /** 统一化空白比较 */
 export function normText(s: string): string {
   return s.replace(/\s+/g, ' ').trim()
-}
-
-/** 流块当前是否处于打字机状态(尾巴是 delta 且未落定) */
-export function isStreaming(block: EventBlock): boolean {
-  const ev = block.events[block.events.length - 1]
-  if (!ev) return false
-  return ev.type === 'agent.delta' && !block.settled
 }
 
 /** 任务语义类的 taskId(信封 taskId 优先) */
@@ -26,6 +25,8 @@ export function taskIdOf(e: AepEnvelope): string | null {
   switch (e.type) {
     case 'task.status':
     case 'task.progress':
+    case 'task.paused':
+    case 'task.resumed':
       return String((e.payload as { taskId?: string }).taskId ?? '') || null
     case 'a2a.artifact':
       return String((e.payload as { taskId?: string }).taskId ?? '') || null
@@ -34,9 +35,44 @@ export function taskIdOf(e: AepEnvelope): string | null {
   }
 }
 
-/** 合并键内 taskId 兼容:单侧缺省视为无约束 */
-export function taskCompatible(a: string | null, b: string | null): boolean {
-  return a == null || b == null || a === b
+export function statusPhaseOf(e: AepEnvelope): AgentProcessPhase | undefined {
+  if (e.type !== 'agent.status.message') return
+  const phase = (e.payload as AepAgentStatusMessage).phase
+  return phase === 'thinking_started' ? phase : undefined
+}
+
+export function isAssistantFinal(e: AepEnvelope): boolean {
+  return e.type === 'agent.status.message' && (e.payload as { assistantFinal?: true }).assistantFinal === true
+}
+
+export function streamScope(e: AepEnvelope): string {
+  return JSON.stringify([e.channelId ?? null, e.sessionId ?? null, e.agentId ?? null, taskIdOf(e)])
+}
+
+export function assistantOutputKey(e: AepEnvelope): string | undefined {
+  if (e.type !== 'agent.delta' && !isAssistantFinal(e)) return undefined
+  const { runId, messageId } = e.payload as { runId?: string, messageId?: string }
+  if (typeof runId === 'string' && runId && typeof messageId === 'string' && messageId) {
+    return JSON.stringify([streamScope(e), runId, messageId])
+  }
+}
+
+/** A terminal task closes its assignee's stream, never the actor's other work. */
+export function streamBoundary(e: AepEnvelope): { agentId: string, taskId: string | null } | null {
+  if (e.type === 'task.status') {
+    const payload = e.payload as { state?: string, assigneeId?: string, taskId?: string }
+    const taskId = taskIdOf(e)
+    const agentId = payload.assigneeId ?? e.agentId
+    if (agentId && taskId && ['COMPLETED', 'FAILED', 'CANCELED', 'BLOCKED'].includes(payload.state ?? '')) return { agentId, taskId }
+  }
+  const payload = e.payload as { state?: string, agentId?: string, taskId?: string }
+  const agentId = e.agentId ?? payload.agentId
+  if (!agentId) return null
+  if (e.type === 'agent.interrupted') return { agentId, taskId: e.taskId ?? payload.taskId ?? null }
+  if (e.type === 'agent.status' && ['idle', 'stopped', 'error', 'failed'].includes(payload.state ?? '')) {
+    return { agentId, taskId: e.taskId ?? null }
+  }
+  return null
 }
 
 /** 落定文本与累计水路的关系 */
@@ -79,9 +115,9 @@ export function buildStreamText(block: EventBlock): string {
       acc += textOf(e)
       continue
     }
-    // message/status 落定帧:序列不割裂,但内容重复部分不自渲染(重复判定归聚类器)
-    if (e.type === 'agent.status.message') continue
-    if (e.type === 'agent.message') {
+    // Legacy intermediate status has no assistant body.
+    if (e.type === 'agent.status.message' && !isAssistantFinal(e)) continue
+    if (e.type === 'agent.message' || isAssistantFinal(e)) {
       const t = textOf(e).trim()
       if (t) acc = `${acc ? `${acc}\n` : ''}${t}`
       continue

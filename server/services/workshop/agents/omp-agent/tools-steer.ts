@@ -2,6 +2,7 @@
  * OmpRpcAgentImplToolsSteer —— 工具桥、prompt 组合与 steer()(含其内部分节的 452 行方法体)
  * (拆分层,承 OmpRpcAgentImplLifecycle;方法体与原文件逐行一致)
  */
+import { randomUUID } from 'node:crypto'
 import { OmpRpcAgentImplLifecycle } from './lifecycle'
 import type { AgentEvent, AgentRunContext, AgentRunRequest, SupervisionDecision, SupervisionSnapshot, SupervisionOptions } from '../agent-interface'
 import type { HostToolCallRequest, OmpRpcClient } from '../adapters/omp-rpc-client'
@@ -506,6 +507,13 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
       this.clearTurnTools(scope)
       return
     }
+    const runId = randomUUID()
+    let messageId: string | undefined
+    let nextChunkIndex = 0
+    const resetMessage = (): void => {
+      messageId = undefined
+      nextChunkIndex = 0
+    }
     const queue: AgentEvent[] = []
     let resolveWait: (() => void) | null = null
     let isDone = false
@@ -518,7 +526,12 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     // 落定 —— 差额兜底把未流出部分补发为 delta,保证前端流式不缺正文。
     const textSent = new Map<number, number>()
     const unsubState = client.onEvent((event) => {
-      if (event.type === 'message_update') {
+      if (event.type === 'message_start' && event.message?.role === 'assistant') {
+        flushDelta()
+        resetMessage()
+        textSent.clear()
+      }
+      if (event.type === 'message_update' && (!event.message || event.message.role === 'assistant')) {
         const ev = event.assistantMessageEvent as
           | { type?: string, delta?: string, content?: string, contentIndex?: number }
           | undefined
@@ -546,6 +559,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
       if (event.type === 'message_end' || event.type === 'turn_end') {
         this.streaming = false
         flushDelta()
+        if (event.type === 'message_end' && event.message?.role === 'assistant') textSent.clear()
       }
       if (event.type === 'agent_end' && event.isTerminal !== false) {
         this.turnActive = false
@@ -583,20 +597,22 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     })
 
     // LLM 流式增量缓冲:50ms 批量合并为一帧 delta(防高频 text_delta 洪泛 WS)
-    let deltaBuf = ''
+    let deltaBatch: { text: string, messageId: string } | null = null
     let deltaTimer: ReturnType<typeof setTimeout> | null = null
     const flushDelta = (): void => {
       if (deltaTimer) {
         clearTimeout(deltaTimer)
         deltaTimer = null
       }
-      if (!deltaBuf) return
-      const text = deltaBuf
-      deltaBuf = ''
-      enqueue({ kind: 'delta', delta: { text } })
+      if (!deltaBatch) return
+      enqueue({ kind: 'delta', delta: { runId, ...deltaBatch, chunkIndex: nextChunkIndex++ } })
+      deltaBatch = null
     }
     const enqueueDelta = (text: string): void => {
-      deltaBuf += text
+      const id = messageId ??= randomUUID()
+      if (deltaBatch && deltaBatch.messageId !== id) flushDelta()
+      if (deltaBatch) deltaBatch.text += text
+      else deltaBatch = { text, messageId: id }
       deltaTimer ??= setTimeout(() => {
         deltaTimer = null
         flushDelta()
@@ -609,9 +625,11 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
         && JSON.stringify(event.message.content).includes('[Host tool names for this turn]')) return
       const canonical = this.canonicalToolEvent(event)
       if (!canonical) return
-      for (const mapped of this.mapOmpEvent(canonical, taskId)) {
+      for (const mapped of this.mapOmpEvent(canonical, taskId, { runId, messageId })) {
+        flushDelta()
         enqueue(mapped)
       }
+      if (event.type === 'message_end' && event.message?.role === 'assistant') resetMessage()
     })
 
     // abort 传导

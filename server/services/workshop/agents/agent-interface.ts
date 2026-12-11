@@ -8,6 +8,7 @@ import type { A2AMessage, A2AArtifact, A2AError, ChannelMail, Part } from '../ty
 import type { WorkspaceTask, AgentTaskQueueView, AgentStatusView, AgentContextStats } from '../types/task'
 import type { ExecutionScope } from './execution-scope'
 import type { AgentPrefabBinding, AgentPrefabSelector } from '../agent-prefabs/types'
+import type { AgentProcessPhase, AssistantDeltaIdentity, AssistantMessageIdentity } from '@/shared/workshop-protocol'
 
 export interface CreateTeamMemberInput {
   name: string
@@ -304,13 +305,13 @@ export interface AgentRunContext {
 
 /** 统一事件流(对齐 A2A StreamResponse):run() 逐条产出的五变体 */
 export type AgentEvent
-  = | { kind: 'status', status: { state: string, message?: A2AMessage, timestamp: string } }
+  = | { kind: 'status', status: { state: string, message?: A2AMessage, timestamp: string, phase?: AgentProcessPhase } & AssistantMessageIdentity }
     | { kind: 'message', message: A2AMessage }
     | { kind: 'artifact', artifact: A2AArtifact, append?: boolean, lastChunk?: boolean, totalChunks?: number }
     | { kind: 'error', error: A2AError }
     | { kind: 'done', final?: { taskId?: string } }
     /** LLM 流式增量(P2:omp text_delta 透出;AEP agent.delta 事件源;不进 taskEngine) */
-    | { kind: 'delta', delta: { text: string } }
+    | { kind: 'delta', delta: { text: string } & AssistantDeltaIdentity }
     /** 用户中断回合（保留部分输出，写 resume_of 供续跑） */
     | { kind: 'interrupted', interrupted: { messageId: string, reason: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null } }
 

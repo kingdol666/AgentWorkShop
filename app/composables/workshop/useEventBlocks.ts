@@ -15,7 +15,7 @@
  *  - constants   TOOL_META / KIND_META
  *  - classify    classifyEvent / agentHueColor
  *  - attention   AttentionTier / envelopeTier / blockTier
- *  - text-utils  normText / isStreaming / buildStreamText / streamCursorVisible
+ *  - text-utils  normText / buildStreamText
  *  - clusterer   BlockClusterer
  *  - markdown    escapeHtml / mdLite
  *  - mentions    MentionMember / maskMentions / restoreMentions / mdLiteMentions
@@ -26,7 +26,7 @@ export { type BlockKind, type EventBlock } from './event-blocks/types'
 export { TOOL_META, KIND_META } from './event-blocks/constants'
 export { classifyEvent, agentHueColor } from './event-blocks/classify'
 export { type AttentionTier, envelopeTier, blockTier } from './event-blocks/attention'
-export { normText, isStreaming, buildStreamText, streamCursorVisible } from './event-blocks/text-utils'
+export { normText, buildStreamText } from './event-blocks/text-utils'
 export { BlockClusterer } from './event-blocks/clusterer'
 export { escapeHtml, mdLite } from './event-blocks/markdown'
 export { type MentionMember, maskMentions, restoreMentions, mdLiteMentions } from './event-blocks/mentions'

@@ -125,6 +125,21 @@ describe('AgentBlock v1 · Part 往返与防御', () => {
     assert.equal(out[0].tool, 'a')
     assert.equal(out[1].tool, 'b')
   })
+  it('accepts legacy blocks and validates optional tool fields', () => {
+    const end = normalizeToolLine('🔧 todo ✅ 完成', 'omp')!
+    assert.ok(isAgentToolBlock(end))
+    assert.ok(isAgentToolBlock({ ...end, callId: 'call_1', resultPreview: null, resultSummary: { kind: 'items', count: 0 }, todos: [] }))
+    assert.equal(isAgentToolBlock({ ...end, resultSummary: { kind: 'items', count: -1 } }), false)
+    assert.equal(isAgentToolBlock({ ...end, phase: 'start', resultSummary: { kind: 'structured' } }), false)
+    assert.ok(isAgentToolBlock({ ...end, todos: [{ text: 'Check readings', status: 'in_progress' }] }))
+    assert.equal(isAgentToolBlock({ ...end, callId: 1 }), false)
+    assert.equal(isAgentToolBlock({ ...end, callId: 'x'.repeat(257) }), false)
+    assert.equal(isAgentToolBlock({ ...end, resultPreview: 'x'.repeat(301) }), false)
+    assert.equal(isAgentToolBlock({ ...end, phase: 'start', resultPreview: 'not a result' }), false)
+    assert.equal(isAgentToolBlock({ ...end, todos: [{ text: 'Check readings', status: 'started' }] }), false)
+    assert.equal(isAgentToolBlock({ ...end, todos: [{ text: 'x'.repeat(161), status: 'pending' }] }), false)
+    assert.equal(isAgentToolBlock({ ...end, todos: Array.from({ length: 21 }, () => ({ text: 'Check readings', status: 'pending' })) }), false)
+  })
   it('isAgentToolBlock 拒绝坏载荷(缺字段/错版本/错 phase)', () => {
     assert.equal(isAgentToolBlock(null), false)
     assert.equal(isAgentToolBlock({ kind: 'agent.tool' }), false)

@@ -3,8 +3,8 @@
  *
  * 关键分离：
  *  - 会话访问（canRead/canPost/canManage/canJoin）来自服务端会话清单/成员端点，前端不猜；
- *  - 时间线 = 持久化 mailbox 消息（REST 首屏 + 10s 对账）∪ WS a2a.message 增量；
- *  - 执行过程 = WS agent.delta/block/status（BlockClusterer 聚合，仅实时回合，落定后让位给最终消息）；
+ *  - 时间线 = 持久化 mailbox 消息 ∪ 按 AEP seq 合并的会话活动（REST 首屏 + WS + 10s 对账）；
+ *  - 执行草稿 = WS 助手文本（BlockClusterer 聚合，落定后让位给 mailbox 消息）；
  *  - 任务线 = GET /sessions/:sid/tasks，WS task.* 防抖重拉；
  *  - HITL = 全局 hitl store，按本会话 clone 过滤。
  */
@@ -16,7 +16,16 @@ import { useHitlStore } from '@/app/stores/workshop/hitl'
 import { useChatStore } from '@/app/stores/workshop/chat'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 import { useUserStore } from '@/app/stores/workshop/user'
-import { BlockClusterer, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { BlockClusterer, buildStreamText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
+import { isAgentToolBlock } from '#shared/agent-blocks'
+
+export interface SessionActivityEntry {
+  id: string
+  at: string
+  seq: number
+  block: EventBlock
+}
 
 export interface LiveAgentView {
   agentId: string
@@ -24,18 +33,13 @@ export interface LiveAgentView {
 }
 
 const PAGE = 200
+// V1 replies lack a final marker and may only share scope, text and a nearby timestamp.
+const LEGACY_REPLY_WINDOW_MS = 5_000
 
 function newClientId(): string {
   const c = globalThis.crypto as Crypto | undefined
   if (c && typeof c.randomUUID === 'function') return c.randomUUID()
   return `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function messageTime(row: ChannelMessageDto): number {
-  // SQLite timestamps without an explicit offset are UTC as well.
-  const at = row.createdAt.replace(' ', 'T')
-  const ms = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(at) ? at : `${at}Z`)
-  return Number.isNaN(ms) ? 0 : ms
 }
 
 function mergeMessages(earlier: ChannelMessageDto[], later: ChannelMessageDto[]): ChannelMessageDto[] {
@@ -73,6 +77,128 @@ function liveMessageRow(payload: MessagePayload, env: AepEnvelope, channelId: st
   }
 }
 
+function replyKey(agentId: string, taskId: string | null, text: string): string {
+  return JSON.stringify([agentId, taskId, normText(text)])
+}
+
+function mailboxText(row: ChannelMessageDto): string {
+  return Array.isArray(row.parts) ? row.parts.map(part => part?.text ?? '').join(' ') : ''
+}
+
+function relayReplyTo(payload: Pick<MessagePayload, 'metadata'>): string | undefined {
+  const meta = payload.metadata
+  const replyTo = meta?.['x-aw-in-reply-to']
+  if (meta?.['x-aw-relayed'] === 'true' && typeof replyTo === 'string') return replyTo
+}
+
+function createActivityProjection(frames: AepEnvelope[], messages: ChannelMessageDto[], draftStatusSeqs: ReadonlySet<number>, savedRelays: ReadonlySet<number>) {
+  const clusterer = new BlockClusterer()
+  const routedIds = new Set<string>()
+  const replyTimes = new Map<string, number[]>()
+  const replyIds = new Set<string>()
+  const mailboxIds = new Set(messages.map(row => row.id))
+  let cursor = 0
+  function indexReply(row: ChannelMessageDto): void {
+    if (!row.fromAgentId || row.toAgentId || row.metadata['x-aw-system']) return
+    const replyTo = row.metadata['x-aw-in-reply-to']
+    if (typeof replyTo === 'string') replyIds.add(JSON.stringify([row.fromAgentId, replyTo]))
+    const key = replyKey(row.fromAgentId, row.taskId, mailboxText(row))
+    const times = replyTimes.get(key) ?? []
+    times.push(timestampMs(row.createdAt))
+    replyTimes.set(key, times)
+  }
+  for (const row of messages) indexReply(row)
+  for (const frame of frames) {
+    if (frame.type !== 'a2a.message') continue
+    const row = liveMessageRow(frame.payload as MessagePayload, frame, frame.channelId!)
+    if (!row) continue
+    routedIds.add(row.id)
+    indexReply(row)
+  }
+  const mailboxBoundaries = messages.filter(row => !routedIds.has(row.id)).map(row => timestampMs(row.createdAt))
+  let boundaryIndex = 0
+  let lastTime = 0
+
+  return (events: AepEnvelope[]): SessionActivityEntry[] => {
+    for (; cursor < events.length; cursor++) {
+      const frame = events[cursor]!
+      append(frame)
+    }
+    return clusterer.blocks.filter(block => block.kind !== 'life' && block.events[0]?.type !== 'agent.interrupted')
+      .map(block => ({ id: block.id, at: block.firstAt, seq: block.events[0]!.seq, block }))
+  }
+
+  function append(frame: AepEnvelope): void {
+    const time = timestampMs(frame.at)
+    while (boundaryIndex < mailboxBoundaries.length && mailboxBoundaries[boundaryIndex]! <= time) {
+      if (mailboxBoundaries[boundaryIndex]! > lastTime) clusterer.breakGroup()
+      boundaryIndex += 1
+    }
+    lastTime = Math.max(lastTime, time)
+    if (frame.type === 'agent.status' || frame.type === 'agent.interrupted') {
+      clusterer.push(frame)
+      clusterer.breakGroup()
+      return
+    }
+    if (frame.type === 'agent.message') {
+      const payload = frame.payload as MessagePayload
+      const replyTo = relayReplyTo(payload)
+      const key = JSON.stringify([frame.agentId, replyTo])
+      const id = payload.messageId ?? ''
+      if (replyTo && frame.agentId && savedRelays.has(frame.seq) && !replyIds.has(key)
+        && !routedIds.has(id) && !mailboxIds.has(id)) {
+        clusterer.push(frame)
+        replyIds.add(key)
+      }
+      clusterer.breakGroup()
+      return
+    }
+    if (frame.type === 'a2a.message' || isAssistantFinal(frame) || draftStatusSeqs.has(frame.seq)) {
+      clusterer.breakGroup()
+      return
+    }
+    if (frame.type === 'agent.status.message' && !statusPhaseOf(frame)) {
+      const text = (frame.payload as { text?: string }).text
+      if (typeof text !== 'string' || !text.trim() || text.trim() === '🔧') return
+      // Legacy producers used ordinary status envelopes for the assistant's final answer.
+      const replies = frame.agentId && !text.startsWith('🔧') ? replyTimes.get(replyKey(frame.agentId, frame.taskId ?? null, text)) : undefined
+      if (replies?.some(at => Math.abs(at - time) <= LEGACY_REPLY_WINDOW_MS)) {
+        clusterer.breakGroup()
+        return
+      }
+    }
+    else if (frame.type === 'agent.block') {
+      const block = (frame.payload as { block?: unknown }).block
+      if (!isAgentToolBlock(block) || !block.tool.trim()) return
+    }
+    else if (frame.type === 'task.status') {
+      const state = (frame.payload as { state?: string }).state
+      if (typeof state !== 'string' || !state.trim() || !frame.taskId) return
+    }
+    else if (frame.type === 'task.progress') {
+      if (!frame.taskId || !Number.isFinite((frame.payload as { progress?: number }).progress)) return
+    }
+    else if (frame.type === 'task.paused' || frame.type === 'task.resumed') {
+      if (!frame.taskId) return
+    }
+    else if (frame.type === 'a2a.artifact') {
+      const artifact = (frame.payload as { artifact?: unknown }).artifact
+      if (!artifact || typeof artifact !== 'object') return
+    }
+    else if (frame.type === 'error') {
+      const { code, message } = frame.payload as { code?: string, message?: string }
+      if (!code && !message) return
+    }
+    clusterer.push(frame)
+  }
+}
+
+const ACTIVITY_EVENTS = new Set([
+  'agent.status.message', 'agent.block', 'a2a.artifact', 'error', 'task.status', 'task.progress', 'task.paused', 'task.resumed',
+  // These delimit activity groups without producing an activity row.
+  'a2a.message', 'agent.message', 'agent.status', 'agent.interrupted',
+])
+
 export function useSessionChat(channelId: string, sessionId: string) {
   const api = useWorkshopApi()
   const events = useEventsStore()
@@ -89,30 +215,49 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const blockPreview = ref<string | null>(null)
   const loading = ref(true)
   const loadingOlder = ref(false)
-  const hasMore = ref(false)
+  const hasMoreMessages = ref(false)
+  const hasMoreActivity = ref(false)
+  const hasMore = computed(() => hasMoreMessages.value || hasMoreActivity.value)
   const error = ref('')
   const sending = ref(false)
   const taskSending = ref(false)
   const joining = ref(false)
   const liveBlocks = ref<EventBlock[]>([])
   const liveAgents = ref<LiveAgentView[]>([])
-  const liveVersion = ref(0)
   /** 被人工中断的回合（agentId → 部分输出消息 id），供「继续」按钮续跑 */
   const interruptedTurns = ref<Record<string, { messageId: string, resumeOf: string | null, partialText?: string }>>({})
   /** 正在执行的会话 clone（agent.status busy/idle；静默回合也要有停止入口） */
   const busyAgents = ref<Record<string, true>>({})
   const interrupting = ref(false)
 
-  let seenSeq = events.lastSeq(channelId)
   let seenRing = events.rings[channelId]
+  let seenSeq = seenRing?.snapshotSeq ?? 0
+  let mountedAtSeq = events.lastSeq(channelId)
   let restMessages: ChannelMessageDto[] = []
   const restMessageIds = new Set<string>()
   const wsMessages = new Map<string, ChannelMessageDto>()
   let oldestRestPage: Pick<ChannelMessageDto, 'createdAt' | 'id'> | null | undefined
+  const activityBySeq = new Map<number, AepEnvelope>()
+  const savedRelays = new Set<number>()
+  const activityChange = ref(0)
+  const routeChange = ref(0)
+  let orderedActivity: AepEnvelope[] = []
+  let activityOrderDirty = false
+  let projectionVersion = 0
+  let previousProjection: {
+    version: number
+    messages: ChannelMessageDto[]
+    drafts: ReadonlySet<number>
+    append: ReturnType<typeof createActivityProjection>
+  } | undefined
+  let oldestActivitySeq: number | undefined
+  let newestHistorySeq: number | undefined
+  let activityRequest: Promise<void> | undefined
+  let activityEpoch = 0
+  let disposed = false
   let recentRequest = 0
   let appliedRecentRequest = 0
-  let liveEnvelopes: AepEnvelope[] = []
-  const liveTurns = new Map<string, { taskId: string | null, replyTo?: string }>()
+  const liveTurns = new Map<string, { taskId: string | null, replyTo?: string, replyMessageId?: string, ended?: boolean }>()
   const settledAgents = new Map<string, Map<string | null, { until: number, suppressUnscoped: boolean }>>()
   const clusterer = new BlockClusterer()
   let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -121,6 +266,51 @@ export function useSessionChat(channelId: string, sessionId: string) {
   let pendingSend: { text: string, clientMessageId: string, resumeOf?: string } | null = null
 
   const cloneIds = computed(() => new Set(Object.values(session.value?.memberMap ?? {})))
+  const legacyCloneIds = computed(() => new Set(Object.entries(session.value?.memberMap ?? {})
+    .filter(([baseId, cloneId]) => baseId !== cloneId).map(([, cloneId]) => cloneId)))
+  const knownTaskIds = computed(() => new Set(tasks.value.map(task => task.id)))
+  function activityFrames(): AepEnvelope[] {
+    if (activityOrderDirty) {
+      orderedActivity = [...activityBySeq.values()].sort((a, b) => a.seq - b.seq)
+      activityOrderDirty = false
+    }
+    return orderedActivity
+  }
+  const draftStatusSeqs = computed<ReadonlySet<number>>((previous) => {
+    const seqs = liveBlocks.value.flatMap(block => block.events.filter(e => e.type === 'agent.status.message').map(e => e.seq))
+    const next = new Set(seqs)
+    return previous?.size === next.size && seqs.every(seq => previous.has(seq)) ? previous : next
+  })
+  const activity = computed<SessionActivityEntry[]>((previous) => {
+    void activityChange.value
+    const frames = activityFrames()
+    const rows = messages.value
+    const drafts = draftStatusSeqs.value
+    if (!previousProjection || previousProjection.version !== projectionVersion
+      || previousProjection.messages !== rows || previousProjection.drafts !== drafts) {
+      previousProjection = { version: projectionVersion, messages: rows, drafts, append: createActivityProjection(frames, rows, drafts, savedRelays) }
+    }
+    const next = previousProjection.append(frames)
+    if (!previous?.length) return next
+    const byId = new Map(previous.map(entry => [entry.id, entry]))
+    const reconciled = next.map((entry) => {
+      const prior = byId.get(entry.id)
+      const frames = entry.block.events
+      if (prior?.block.settled !== entry.block.settled || prior.block.events.length !== frames.length) return entry
+      return frames.every((frame, i) => frame === prior.block.events[i]) ? prior : entry
+    })
+    return previous.length === reconciled.length && reconciled.every((entry, i) => entry === previous[i]) ? previous : reconciled
+  })
+  const messageEventTimes = computed<ReadonlyMap<string, { at: string, seq: number }>>(() => {
+    const times = new Map<string, { at: string, seq: number }>()
+    void routeChange.value
+    for (const frame of activityFrames()) {
+      if (frame.type !== 'a2a.message') continue
+      const id = (frame.payload as MessagePayload).messageId
+      if (id && !times.has(id)) times.set(id, { at: frame.at, seq: frame.seq })
+    }
+    return times
+  })
   const canPost = computed(() => members.value?.canPost === true && session.value?.status === 'active')
   const canJoin = computed(() => members.value?.canJoin === true)
   const canManage = computed(() => members.value?.canManage === true)
@@ -130,60 +320,74 @@ export function useSessionChat(channelId: string, sessionId: string) {
     const ids = cloneIds.value
     return hitl.items.filter(item => item.channelId === channelId && ids.has(item.agentId))
   })
-  const live = computed(() => {
-    const version = liveVersion.value
-    return version >= 0 ? liveBlocks.value : []
-  })
 
-  function taskIds(): Set<string> {
-    return new Set(tasks.value.map(task => task.id))
+  function scopedFrame(env: AepEnvelope): AepEnvelope | undefined {
+    if (!env.payload || typeof env.payload !== 'object') return
+    const payload = env.payload as MessagePayload & { sessionId?: string, agentId?: string, assigneeId?: string }
+    const meta = payload.metadata
+    const metaSession = meta?.['x-aw-session-id']
+    const explicitSession = env.sessionId ?? payload.sessionId ?? (typeof metaSession === 'string' ? metaSession : undefined)
+    const source = meta?.['x-aw-producing-agent'] ?? meta?.['x-aw-from-agent']
+    const agentId = env.agentId ?? payload.agentId ?? (typeof source === 'string' ? source : undefined)
+    const taskId = env.taskId ?? payload.taskId
+    if (explicitSession) {
+      if (explicitSession !== sessionId) return
+    }
+    else {
+      // Project sessions can map a channel-wide agent to itself. Its identity alone cannot scope v1 frames.
+      const agentInSession = (id: unknown) => typeof id === 'string' && legacyCloneIds.value.has(id)
+      if (!(taskId && knownTaskIds.value.has(taskId)) && !agentInSession(agentId)
+        && !agentInSession(payload.assigneeId) && !agentInSession(meta?.['x-aw-target-agent'])) return
+    }
+    return { ...env, sessionId, agentId, taskId }
   }
 
-  function frameInSession(env: AepEnvelope): boolean {
-    if (env.sessionId) return env.sessionId === sessionId
-    if (env.type === 'a2a.message') {
-      const payload = env.payload as MessagePayload
-      const meta = payload.metadata ?? {}
-      if (typeof meta['x-aw-session-id'] === 'string') return meta['x-aw-session-id'] === sessionId
-      const ids = cloneIds.value
-      return (typeof meta['x-aw-from-agent'] === 'string' && ids.has(meta['x-aw-from-agent']))
-        || (typeof meta['x-aw-target-agent'] === 'string' && ids.has(meta['x-aw-target-agent']))
+  function rememberActivity(frame: AepEnvelope, persisted = false): void {
+    if (!ACTIVITY_EVENTS.has(frame.type)) return
+    if (persisted && frame.type === 'agent.message' && relayReplyTo(frame.payload as MessagePayload) && !savedRelays.has(frame.seq)) {
+      savedRelays.add(frame.seq)
+      projectionVersion += 1
+      activityChange.value += 1
     }
-    if (env.type.startsWith('agent.') || env.type === 'error') {
-      return !!env.agentId && cloneIds.value.has(env.agentId)
+    if (activityBySeq.has(frame.seq)) return
+    activityBySeq.set(frame.seq, frame)
+    if (frame.seq > (orderedActivity.at(-1)?.seq ?? 0)) orderedActivity.push(frame)
+    else {
+      activityOrderDirty = true
+      projectionVersion += 1
     }
-    if (env.type.startsWith('task.')) {
-      const payload = env.payload as { taskId?: string, sessionId?: string }
-      if (payload?.sessionId) return payload.sessionId === sessionId
-      const taskId = env.taskId ?? payload?.taskId
-      return !!taskId && taskIds().has(taskId)
+    // A routed message can provide a more precise boundary for an existing mailbox row.
+    if (frame.type === 'a2a.message') {
+      routeChange.value += 1
+      projectionVersion += 1
     }
-    if (env.type === 'hitl.request' || env.type === 'hitl.resolved') {
-      const payload = env.payload as { agentId?: string }
-      return !!payload.agentId && cloneIds.value.has(payload.agentId)
+    activityChange.value += 1
+  }
+
+  function mergeActivity(frames: Iterable<AepEnvelope>): void {
+    for (const frame of frames) {
+      const scoped = scopedFrame(frame)
+      if (scoped) rememberActivity(scoped, true)
     }
-    return false
   }
 
   function flushLive(): void {
-    liveBlocks.value = clusterer.blocks.slice()
-    liveVersion.value += 1
+    const next = clusterer.blocks.filter(block => block.kind === 'stream' && !block.coveredBy && buildStreamText(block).trim())
+    if (liveBlocks.value.length !== next.length || next.some((block, index) => block !== liveBlocks.value[index])) liveBlocks.value = next
   }
 
   function clearLive(agentId?: string): void {
     if (agentId) {
-      liveEnvelopes = liveEnvelopes.filter(env => env.agentId !== agentId)
+      clusterer.removeAgent(agentId)
       liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
       liveTurns.delete(agentId)
     }
     else {
-      liveEnvelopes = []
+      clusterer.reset()
       liveAgents.value = []
       liveTurns.clear()
       settledAgents.clear()
     }
-    clusterer.reset()
-    if (liveEnvelopes.length) clusterer.sync(liveEnvelopes)
     flushLive()
   }
 
@@ -228,14 +432,15 @@ export function useSessionChat(channelId: string, sessionId: string) {
   function settleTask(agentId: string, taskId: string): void {
     const turn = liveTurns.get(agentId)
     const matches = turn?.taskId === taskId
-    if (matches) finishTurn(agentId)
+    clusterer.removeAgent(agentId, taskId)
+    if (matches) liveTurns.delete(agentId)
+    const stillStreaming = clusterer.blocks.some(block => block.agentId === agentId && block.kind === 'stream' && !block.settled)
+    if ((!turn || matches) && !stillStreaming) {
+      clearBusy(agentId)
+      liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+    }
+    flushLive()
     markSettled(agentId, taskId, matches || !turn)
-  }
-
-  function relayReplyTo(payload: MessagePayload): string | undefined {
-    const meta = payload.metadata
-    const replyTo = meta?.['x-aw-in-reply-to']
-    if (meta?.['x-aw-relayed'] === 'true' && typeof replyTo === 'string') return replyTo
   }
 
   function pushLive(env: AepEnvelope): void {
@@ -245,23 +450,28 @@ export function useSessionChat(channelId: string, sessionId: string) {
       const turn = liveTurns.get(agentId)
       const taskId = env.taskId ?? (env.type === 'agent.delta' ? null : turn?.taskId ?? null)
       if (env.taskId || env.type === 'agent.delta') allowUnscoped(agentId)
-      const replyTo = env.type === 'agent.message' ? relayReplyTo(env.payload as MessagePayload) : undefined
-      if (!turn || turn.taskId !== taskId || replyTo) liveTurns.set(agentId, { taskId, replyTo })
+      const message = env.type === 'agent.message' ? env.payload as MessagePayload : undefined
+      const current = turn?.taskId === taskId ? turn : { taskId }
+      if (current !== turn) liveTurns.set(agentId, current)
+      if (message) {
+        current.replyTo = relayReplyTo(message) ?? current.replyTo
+        current.replyMessageId = message.messageId ?? current.replyMessageId
+      }
     }
-    liveEnvelopes.push(env)
-    if (liveEnvelopes.length > 600) {
-      liveEnvelopes = liveEnvelopes.slice(-400)
-      clusterer.reset()
-    }
-    clusterer.sync(liveEnvelopes)
-    flushLive()
-    if (env.agentId && !liveAgents.value.some(agent => agent.agentId === env.agentId)) {
+    appendLive(env)
+    if (env.agentId && !liveTurns.get(env.agentId)?.ended && !liveAgents.value.some(agent => agent.agentId === env.agentId)) {
       const raw = chat.members[channelId]?.find(m => m.userId === env.agentId)?.displayName
         ?? members.value?.agents.find(a => a.agentId === env.agentId)?.name
         ?? env.agentId.slice(0, 8)
       // 实时执行头展示基础身份，不暴露内部会话克隆后缀
       liveAgents.value = [...liveAgents.value, { agentId: env.agentId, name: raw.replace(/·session·\d+$/, '') }]
     }
+  }
+
+  function appendLive(env: AepEnvelope): void {
+    const frame = env.sessionId ? env : { ...env, sessionId }
+    clusterer.push(frame)
+    flushLive()
   }
 
   async function loadSessionSummary(): Promise<void> {
@@ -273,7 +483,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   function publishMessages(): void {
     // Stable sort keeps REST insertion order and WebSocket arrival order on timestamp ties.
     messages.value = [...restMessages, ...wsMessages.values()]
-      .map(row => ({ row, time: messageTime(row) }))
+      .map(row => ({ row, time: timestampMs(row.createdAt) }))
       .sort((a, b) => a.time - b.time)
       .map(({ row }) => row)
   }
@@ -281,12 +491,48 @@ export function useSessionChat(channelId: string, sessionId: string) {
   function setOlderCursor(rows: ChannelMessageDto[]): void {
     const oldest = rows[0]
     oldestRestPage = oldest ? { createdAt: oldest.createdAt, id: oldest.id } : null
-    hasMore.value = rows.length >= PAGE
+    hasMoreMessages.value = rows.length >= PAGE
+  }
+
+  function settleFromMessage(row: ChannelMessageDto, matchText = true): void {
+    const agentId = row.fromAgentId
+    if (!agentId || row.toAgentId || row.metadata['x-aw-system']) return
+    if (row.metadata['x-aw-task-result'] === 'true' && row.taskId) {
+      settleTask(agentId, row.taskId)
+      return
+    }
+    const turn = liveTurns.get(agentId)
+    if (!turn) return
+    const replyTo = relayReplyTo(row)
+    if (turn.replyMessageId === row.id || (replyTo && turn.replyTo === replyTo)) finishTurn(agentId)
+    else if (matchText && !turn.replyTo && turn.taskId === row.taskId) {
+      const text = normText(mailboxText(row))
+      if (text && liveBlocks.value.some(block => block.agentId === agentId && block.taskId === row.taskId
+        && Math.abs(timestampMs(block.lastAt) - timestampMs(row.createdAt)) <= LEGACY_REPLY_WINDOW_MS
+        && normText(buildStreamText(block)) === text)) finishTurn(agentId)
+    }
+  }
+
+  function savedAssistantReply(env: AepEnvelope): boolean {
+    if (env.type !== 'agent.message' && !isAssistantFinal(env)) return false
+    const messageId = (env.payload as MessagePayload).messageId
+    if (messageId && (restMessageIds.has(messageId) || wsMessages.has(messageId))) return true
+    if (!env.agentId) return false
+    const replyTo = relayReplyTo(env.payload as MessagePayload)
+    const text = normText(textOf(env))
+    const at = timestampMs(env.at)
+    const matches = (row: ChannelMessageDto) => row.fromAgentId === env.agentId && !row.toAgentId && !row.metadata['x-aw-system']
+      && ((replyTo && relayReplyTo(row) === replyTo) || (text && row.taskId === (env.taskId ?? null)
+        && Math.abs(timestampMs(row.createdAt) - at) <= LEGACY_REPLY_WINDOW_MS && normText(mailboxText(row)) === text))
+    return restMessages.some(matches) || [...wsMessages.values()].some(matches)
   }
 
   function applyRestPage(rows: ChannelMessageDto[], prepend = false): void {
     restMessages = prepend ? mergeMessages(rows, restMessages) : mergeMessages(restMessages, rows)
     for (const row of rows) {
+      if (!prepend && row.fromAgentId && liveTurns.has(row.fromAgentId)) {
+        settleFromMessage(row, !restMessageIds.has(row.id) && !wsMessages.has(row.id))
+      }
       restMessageIds.add(row.id)
       wsMessages.delete(row.id)
     }
@@ -311,15 +557,69 @@ export function useSessionChat(channelId: string, sessionId: string) {
     applyRecentMessages(res.data?.items ?? [], request)
   }
 
+  async function backfillActivity(): Promise<void> {
+    const epoch = activityEpoch
+    const previous = newestHistorySeq
+    let newest = previous
+    let beforeSeq: number | undefined
+    let backfillOldest: number | undefined
+    let more = false
+    for (;;) {
+      const page = await events.loadSessionHistory(channelId, sessionId, PAGE, beforeSeq)
+      if (!page || disposed || epoch !== activityEpoch) return
+      const oldest = page.items[0]?.seq
+      if (oldest === undefined) break
+      mergeActivity(page.items)
+      if (beforeSeq === undefined) newest = Math.max(previous ?? 0, page.items.at(-1)!.seq)
+      backfillOldest = oldest
+      more = page.hasMore
+      // On reconnect, fill through the previous durable window even if the gap exceeds one page.
+      if (previous === undefined || oldest <= previous || !page.hasMore) break
+      beforeSeq = oldest
+    }
+    if (backfillOldest !== undefined && (oldestActivitySeq === undefined || backfillOldest < oldestActivitySeq)) {
+      oldestActivitySeq = backfillOldest
+      hasMoreActivity.value = more
+    }
+    newestHistorySeq = newest
+  }
+
+  function loadActivity(): Promise<void> {
+    if (!activityRequest) {
+      const request = backfillActivity().finally(() => {
+        if (activityRequest === request) activityRequest = undefined
+      })
+      activityRequest = request
+    }
+    return activityRequest
+  }
+
+  async function loadOlderMessages(oldest: Pick<ChannelMessageDto, 'createdAt' | 'id'>): Promise<void> {
+    const res = await api.listSessionMessages(channelId, sessionId, { limit: PAGE, before: oldest.createdAt, beforeId: oldest.id })
+    const rows = res.data?.items ?? []
+    setOlderCursor(rows)
+    applyRestPage(rows, true)
+  }
+
+  async function loadOlderActivity(beforeSeq: number): Promise<void> {
+    const epoch = activityEpoch
+    const page = await events.loadSessionHistory(channelId, sessionId, PAGE, beforeSeq)
+    if (!page || disposed || epoch !== activityEpoch) return
+    mergeActivity(page.items)
+    oldestActivitySeq = page.items[0]?.seq ?? beforeSeq
+    hasMoreActivity.value = page.hasMore
+  }
+
   async function loadOlder(): Promise<void> {
-    const oldest = oldestRestPage
-    if (!oldest || !hasMore.value || loadingOlder.value) return
+    if (!hasMore.value || loadingOlder.value) return
     loadingOlder.value = true
     try {
-      const res = await api.listSessionMessages(channelId, sessionId, { limit: PAGE, before: oldest.createdAt, beforeId: oldest.id })
-      const rows = res.data?.items ?? []
-      setOlderCursor(rows)
-      applyRestPage(rows, true)
+      const results = await Promise.allSettled([
+        oldestRestPage && hasMoreMessages.value ? loadOlderMessages(oldestRestPage) : undefined,
+        oldestActivitySeq !== undefined && hasMoreActivity.value ? loadOlderActivity(oldestActivitySeq) : undefined,
+      ])
+      const failed = results.find(result => result.status === 'rejected')
+      if (failed?.status === 'rejected') throw failed.reason
     }
     finally {
       loadingOlder.value = false
@@ -358,6 +658,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
         api.listSessionTasks(channelId, sessionId),
         api.getSessionBrief(channelId, sessionId).catch(() => ({ data: null })),
         api.getSessionBlock(channelId, sessionId).catch(() => ({ data: { block: null } })),
+        loadActivity().catch(() => {}),
       ])
       session.value = sess.data ? (sess.data as ChannelSessionSummaryDto) : null
       members.value = mem.data ?? null
@@ -398,31 +699,53 @@ export function useSessionChat(channelId: string, sessionId: string) {
   function ingest(): void {
     const ring = events.rings[channelId]
     if (ring !== seenRing || (ring && ring.lastSeq < seenSeq)) {
+      const snapshotSeq = ring?.snapshotSeq ?? 0
+      if (seenRing) {
+        clearLive()
+        busyAgents.value = {}
+        if (ring && snapshotSeq < seenSeq) {
+          // On a sequence rewind, the unflushed tail can be reused by the restarted publisher.
+          activityEpoch += 1
+          activityRequest = undefined
+          for (const seq of activityBySeq.keys()) {
+            if (seq <= snapshotSeq) continue
+            activityBySeq.delete(seq)
+            savedRelays.delete(seq)
+          }
+          activityOrderDirty = true
+          projectionVersion += 1
+          activityChange.value += 1
+          routeChange.value += 1
+          if ((oldestActivitySeq ?? 0) > snapshotSeq) {
+            oldestActivitySeq = undefined
+            hasMoreActivity.value = false
+          }
+          if ((newestHistorySeq ?? 0) > snapshotSeq) newestHistorySeq = snapshotSeq
+          mountedAtSeq = Math.min(mountedAtSeq, snapshotSeq)
+        }
+      }
       seenRing = ring
-      seenSeq = 0
+      seenSeq = snapshotSeq
+      if (ring && session.value && !loading.value) void loadActivity().catch(() => {})
     }
     // Clone and task membership may be unknown until the session snapshot arrives.
     if (!ring || loading.value || !session.value) return
     let messagesChanged = false
     let hitlChanged = false
-    for (const env of ring.items) {
-      if ((env.seq ?? 0) <= seenSeq) continue
-      if (!frameInSession(env)) continue
+    for (const frame of events.liveEventsAfter(channelId, seenSeq)) {
+      const env = scopedFrame(frame)
+      if (!env) continue
+      rememberActivity(env)
       if (env.type === 'a2a.message') {
         const payload = env.payload as MessagePayload
         const row = liveMessageRow(payload, env, channelId)
         if (row) {
-          if (!wsMessages.has(row.id) && !restMessageIds.has(row.id)) {
+          const fresh = !wsMessages.has(row.id) && !restMessageIds.has(row.id)
+          if (fresh) {
             wsMessages.set(row.id, row)
             messagesChanged = true
           }
-          const agentId = row.fromAgentId
-          if (agentId && !row.toAgentId) {
-            const replyTo = relayReplyTo(payload)
-            if (row.metadata['x-aw-task-result'] === 'true' && row.taskId) settleTask(agentId, row.taskId)
-            // The runtime emits a matching agent.message just before persisting the relay.
-            else if (replyTo && liveTurns.get(agentId)?.replyTo === replyTo) finishTurn(agentId)
-          }
+          settleFromMessage(row, fresh || (env.seq <= mountedAtSeq && !liveTurns.get(row.fromAgentId ?? '')?.replyTo))
           if (row.metadata['x-aw-system'] === 'session') scheduleMembersReload()
         }
       }
@@ -431,18 +754,30 @@ export function useSessionChat(channelId: string, sessionId: string) {
         const { state } = env.payload as { state?: string }
         const agentId = env.agentId
         if (agentId && state === 'busy') {
-          if (!busyAgents.value[agentId] || !liveTurns.has(agentId)) {
-            // The status payload's currentTaskId can name a queued task.
+          if (!busyAgents.value[agentId]) {
+            // A settled fallback is retained until a new turn or the saved reply arrives.
+            if (liveTurns.get(agentId)?.ended) clearLive(agentId)
             liveTurns.set(agentId, { taskId: env.taskId ?? null })
             allowUnscoped(agentId)
           }
           busyAgents.value = { ...busyAgents.value, [agentId]: true }
         }
-        else if (agentId && state) {
-          clearBusy(agentId)
+        else if (agentId && (state === 'idle' || state === 'stopped' || state === 'error' || state === 'failed')) {
+          const turn = liveTurns.get(agentId)
+          if (!env.taskId || env.taskId === turn?.taskId) {
+            if (turn) turn.ended = true
+            clearBusy(agentId)
+            liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+            if (env.seq <= mountedAtSeq) clearLive(agentId)
+            else if (turn) appendLive(env)
+          }
         }
       }
       else if (env.type === 'agent.delta' || env.type === 'agent.status.message' || env.type === 'agent.block' || env.type === 'agent.message' || env.type === 'error') {
+        const agentId = env.agentId
+        if (savedAssistantReply(env)) continue
+        if ((env.type === 'agent.message' || isAssistantFinal(env)) && env.seq <= mountedAtSeq
+          && agentId && !busyAgents.value[agentId] && !liveBlocks.value.some(block => block.agentId === agentId)) continue
         pushLive(env)
       }
       else if (env.type === 'task.status') {
@@ -504,6 +839,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
       if (session.value?.status !== 'active') return
       void loadMessages().catch(() => {})
       void loadTasks().catch(() => {})
+      void loadActivity().catch(() => {})
     }, 10_000)
   }
 
@@ -603,14 +939,15 @@ export function useSessionChat(channelId: string, sessionId: string) {
     return true
   }
 
-  /** 断线重连：REST 是事实源，按会话重新对齐消息/任务/成员/HITL；实时块清空避免半截流。 */
+  /** Reconcile durable rows while the WebSocket replays any missed frames. */
   async function resync(): Promise<void> {
-    clearLive()
+    ingest()
     await Promise.all([
       loadMessages().catch(() => {}),
       loadTasks().catch(() => {}),
       loadMembers().catch(() => {}),
       loadSessionSummary().catch(() => {}),
+      loadActivity().catch(() => {}),
       hitl.loadSnapshot().catch(() => {}),
     ])
   }
@@ -648,6 +985,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   }
 
   function dispose(): void {
+    disposed = true
     stopPoll()
     if (taskTimer) clearTimeout(taskTimer)
     if (memberTimer) clearTimeout(memberTimer)
@@ -662,6 +1000,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
     session,
     members,
     messages,
+    activity,
+    messageEventTimes,
     tasks,
     rootTasks,
     brief,
@@ -676,7 +1016,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     interrupting,
     interruptedTurns,
     busyAgents,
-    live,
+    live: liveBlocks,
     liveAgents,
     sessionHitl,
     canPost,
@@ -688,6 +1028,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     // actions
     loadAll,
     loadOlder,
+    resync,
     loadMessages,
     loadTasks,
     loadMembers,

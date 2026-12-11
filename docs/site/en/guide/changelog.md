@@ -1,3 +1,10 @@
+## v0.26.21 — Keyed realtime messages and activity rendering (2026-12-11)
+
+- **Messages consume by identity**: aw-pi and OMP deltas carry `runId`/`messageId`/`chunkIndex`. The renderer holds out-of-order chunks until the gap fills, drops duplicate indexes, and lets a late final update only its own message row. Live deltas and database replay share one projection.
+- **Tool and process activity**: consecutive tool calls fold into one disclosure with running/completed/failed counts; each call expands to its argument preview, bounded result summary and checklist state. Process notes (including the public "Thinking started" phase) stay separate from platform task progress. Conversation, timeline and agent lanes use the same blocks.
+- **History**: saved session messages remain authoritative; the platform relay prefers the typed final over the streamed draft, and persisted relay frames replay only when the matching mailbox row is absent.
+- **Verified**: unit **3,005 / 2,996 pass / 0 fail / 9 skip**; lint, typecheck and production build pass; isolated Chrome 89/89 (out-of-order gaps, duplicate frames, dark replay after restart); B3 twin V1–V6 16/16 (V6 skipped because the protected-line fixture is absent); real aw-pi + `ustc/qwen-flash` read-only work and messaging, with session runtime hot-reloaded to qwen-flash.
+
 ## v0.26.20 — Calm harness UI and stable session timeline (2026-12-11)
 
 - **Unified interface (R24)**: the web console, management shell and Electron titlebar share one pearl/graphite palette with teal accents. Frosted material is limited to short-lived overlays (dropdowns, @ candidates); reading surfaces stay solid. `prefers-reduced-motion` and `prefers-reduced-transparency` are honored everywhere. The desktop titlebar follows theme switches live (maximize/restore/Update Center verified live).

@@ -23,7 +23,11 @@ export abstract class OmpRpcAgentImplCore extends BaseAgentImpl {
    * 钩子经本方法补探 —— 客户端重建后 omp 可能在首个 prompt 之后才分配 sessionId。
    */
   protected async probeSessionIdentity(): Promise<void> {}
-  protected abstract mapOmpEvent(event: AgentSessionEvent, taskId: string | undefined): AgentEvent[]
+  protected abstract mapOmpEvent(
+    event: AgentSessionEvent,
+    taskId: string | undefined,
+    identity?: { runId: string, messageId?: string },
+  ): AgentEvent[]
   /** 构造器里 `liveAgents().add(this)` 需要本能力在**本层**可见(实现在 02-lifecycle)。
    *  必须是 public:结构化类型 `LiveOmpAgent` 只认公开成员,protected 不参与可赋值性判断。 */
   abstract refreshPluginTools(): void

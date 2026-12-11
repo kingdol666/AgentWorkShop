@@ -15,6 +15,8 @@ import { createTurnRunState, finalizeTurn, mapPiEvent } from './event-mapping'
 import { AwPiAgentImplContext } from './context-governance'
 import type { PiKernelEvent } from './types'
 
+type Delta = Extract<AgentEvent, { kind: 'delta' }>['delta']
+
 const AWPI_AUDIT_SOURCE = 'aw-pi-agent-adapter'
 const log = createLogger('workshop.aw-pi')
 
@@ -162,7 +164,9 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
     this.prepareTurnTools()
     const state = createTurnRunState()
     const queue: AgentEvent[] = []
-    const deltas: string[] = []
+    let deltaBatch: Delta | null = null
+    let lastFlushedMessageId: string | undefined
+    let nextChunkIndex = 0
     let wake: (() => void) | null = null
     let pending = false
     let settled = false
@@ -199,14 +203,20 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
         clearTimeout(deltaTimer)
         deltaTimer = null
       }
-      if (deltas.length === 0) return
-      const text = deltas.join('')
-      deltas.length = 0
-      enqueue({ kind: 'delta', delta: { text } })
+      if (!deltaBatch) return
+      const { messageId } = deltaBatch
+      if (messageId) {
+        if (messageId !== lastFlushedMessageId) nextChunkIndex = 0
+        lastFlushedMessageId = messageId
+        deltaBatch.chunkIndex = nextChunkIndex++
+      }
+      enqueue({ kind: 'delta', delta: deltaBatch })
+      deltaBatch = null
     }
-    const pushDelta = (text: string): void => {
-      if (!text) return
-      deltas.push(text)
+    const pushDelta = (delta: Delta): void => {
+      if (deltaBatch && (deltaBatch.runId !== delta.runId || deltaBatch.messageId !== delta.messageId)) flushDelta()
+      if (deltaBatch) deltaBatch.text += delta.text
+      else deltaBatch = { ...delta }
       deltaTimer ??= setTimeout(() => {
         deltaTimer = null
         flushDelta()
@@ -254,8 +264,12 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
       const mapped = mapPiEvent(event, { state, channelId: this.channelId, taskId })
       this.streaming = state.streaming
       for (const e of mapped) {
-        if (e.kind === 'delta') pushDelta(e.delta.text)
-        else enqueue(e)
+        if (e.kind === 'delta') pushDelta(e.delta)
+        else {
+          // Preserve wire order when a tool or assistant-final frame overtakes the batch timer.
+          flushDelta()
+          enqueue(e)
+        }
       }
     })
 

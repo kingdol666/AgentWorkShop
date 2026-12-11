@@ -1,231 +1,349 @@
-/**
- * 增量聚类器:块对象身份稳定,只处理新增帧。
- *
- * 与旧版差异:
- *  - 增量聚类:只处理新增帧,块对象身份稳定(Vue 按 key 复用组件,流式更新不整树重建)
- *  - 内容智能去重:落定全文(status.message/agent.message)与已累计 delta 相同或为前缀扩展时
- *    绝不重复渲染第二遍——修复"连续两次重复渲染"(omp 消息流 delta 与 message_end 全文重复)
- *  - 跨块落定折回:工具调用把流切段时,deltas 累计跨块跟踪,message_end 全文按内容比对折回
- *    最后一段流块;先前流片段标记 coveredBy 折叠为一行提示(OpenHands 风格)
- */
 import { reactive } from 'vue'
+import { isInternalAgentStatus, type AgentToolBlock } from '#shared/agent-blocks'
 import type { AepEnvelope } from '#shared/workshop-protocol'
-import type { BlockKind, EventBlock } from './types'
+import type { EventBlock } from './types'
 import { classifyEvent } from './classify'
-import { foldRelation, normText, taskCompatible, taskIdOf, textOf } from './text-utils'
-
-// ===== 累计水路 / 折回 =====
+import { pendingLegacyCalls, projectToolCalls, toolFrame } from './tool-calls'
+import { assistantOutputKey, foldRelation, isAssistantFinal, normText, statusPhaseOf, streamScope, streamBoundary, taskIdOf, textOf } from './text-utils'
 
 interface StreamTrack {
   text: string
   pieces: EventBlock[]
-  last: EventBlock
+  ended?: boolean
+  interrupted?: boolean
 }
 
+interface KeyedOutput {
+  block: EventBlock
+  lastSeq: number
+  finalSeq?: number
+  nextIndex: number
+  pending: Map<number, AepEnvelope>
+}
+
+/** Timeline, lanes and chat share the same stream assembly and settlement rules. */
 export class BlockClusterer {
   private arr: EventBlock[] = []
   private last: EventBlock | null = null
+  private lastScope = ''
   private tracks = new Map<string, StreamTrack>()
-  private trail: Record<string, string> = Object.create(null)
-  private idSeq = 0
+  private keyedStreams = new Map<string, KeyedOutput>()
+  private activeStreams = new Map<EventBlock, AepEnvelope>()
+  private finals = new Map<string, EventBlock>()
+  private toolCalls = new Map<string, EventBlock>()
+  private openTools = new Set<EventBlock>()
+  // AEP v1 can publish the same tool operation as both a typed block and a status line.
+  private toolTwin: { scope: string, text: string, legacy?: EventBlock } | null = null
+  private trail = new Map<string, string>()
   private processed = 0
-  /** 上次同步时列表头部事件的 seq(头部变化 = 历史回填插入/ring 裁剪/过滤切换 → 必须全量重建,否则索引错位重复聚类) */
-  private headSeq: number | undefined = undefined
+  private first: AepEnvelope | undefined
+  private tail: AepEnvelope | undefined
 
   get blocks(): EventBlock[] {
     return this.arr
   }
 
-  get processedCount(): number {
-    return this.processed
+  breakGroup(): void {
+    this.last = null
+    this.toolTwin = null
+  }
+
+  /** Chat removes a finished preview without rebuilding the other agents' blocks. */
+  removeAgent(agentId: string, taskId?: string | null): void {
+    const matches = (block: EventBlock) => block.agentId === agentId && (taskId === undefined || taskId === block.taskId)
+    this.arr = this.arr.filter(block => !matches(block))
+    for (const [scope, track] of this.tracks) {
+      if (track.pieces[0] && matches(track.pieces[0])) this.tracks.delete(scope)
+    }
+    for (const [key, { block }] of this.keyedStreams) {
+      if (!matches(block)) continue
+      this.keyedStreams.delete(key)
+      this.activeStreams.delete(block)
+    }
+    for (const [scope, block] of this.finals) {
+      if (matches(block)) this.finals.delete(scope)
+    }
+    for (const [key, block] of this.toolCalls) {
+      if (matches(block)) this.toolCalls.delete(key)
+    }
+    for (const block of this.openTools) {
+      if (matches(block)) this.openTools.delete(block)
+    }
+    if (this.last && matches(this.last)) this.breakGroup()
   }
 
   reset(): void {
-    this.arr.length = 0
-    this.last = null
+    this.arr = []
+    this.breakGroup()
+    this.lastScope = ''
     this.tracks.clear()
-    this.trail = Object.create(null)
+    this.keyedStreams.clear()
+    this.activeStreams.clear()
+    this.finals.clear()
+    this.toolCalls.clear()
+    this.openTools.clear()
+    this.trail.clear()
     this.processed = 0
-    this.headSeq = undefined
+    this.first = undefined
+    this.tail = undefined
   }
 
-  /**
-   * 序列同步:只处理新增帧。列表头部 seq 变化(loadHistory 头部插入历史帧并整体
-   * 排序 / ring 容量裁剪 / 过滤切换)时,已处理事件整体右移——按索引继续会把已
-   * 聚类事件重复成块,故检测到头部变化即全量重建(一次重建,确定性无重复)。
-   */
   sync(events: AepEnvelope[]): void {
-    const head = events.length > 0 ? events[0]?.seq : undefined
-    if (events.length < this.processed || head !== this.headSeq) this.reset()
+    // History may insert rows in the middle even when the first event stays the same.
+    if (events[0] !== this.first || events[this.processed - 1] !== this.tail) this.reset()
     for (let i = this.processed; i < events.length; i++) this.push(events[i]!)
     this.processed = events.length
-    this.headSeq = events.length > 0 ? events[0]?.seq : undefined
+    this.first = events[0]
+    this.tail = events.at(-1)
   }
 
-  push(e: AepEnvelope): EventBlock | null {
-    if (e.type === 'channel.snapshot' || e.type === 'pong') return this.last
-
-    // 空内容帧抑制(空白块根因):空 delta / 纯空白落定文本不成块不合并。
-    // 服务端已守卫新增帧;此处兜底历史库旧帧与漏网路径——保证"思考/中间输出"
-    // 类块永远有实质内容,不再出现空白折叠行。
-    if (e.type === 'agent.delta' && !textOf(e)) return this.last
-    if ((e.type === 'agent.status.message' || e.type === 'agent.message') && !textOf(e).trim()) return this.last
-
+  push(e: AepEnvelope): void {
+    if (e.type === 'channel.snapshot' || e.type === 'pong') return
+    const kind = classifyEvent(e)
+    const scope = streamScope(e)
     const agentId = e.agentId ?? null
     const taskId = taskIdOf(e)
-    const agentKey = agentId ?? ''
-    const trackKey = `${agentKey}\u0000${taskId ?? ''}`
-    const baseKind = classifyEvent(e)
-
-    // ① 流式落定帧 — 内容重复判断:折回已累计流的重复正文
-    if (e.type === 'agent.status.message' && baseKind === 'status') {
-      const t = textOf(e).trim()
-      const track = this.tracks.get(trackKey)
-      if (t && track && track.text) {
-        const rel = foldRelation(track.text, t)
-        if (rel === 'dup' || rel === 'extend') {
-          return this.foldInto(track, e, t)
+    const groupScope = kind === 'task' && taskId ? streamScope({ ...e, agentId: undefined }) : scope
+    const boundary = streamBoundary(e)
+    const starting = e.type === 'agent.status' && (e.payload as { state?: string }).state === 'busy'
+    if (boundary || starting) {
+      const boundaryAgent = boundary?.agentId ?? agentId
+      const boundaryTask = boundary?.taskId ?? taskId
+      const inScope = (origin: AepEnvelope) => origin.channelId === e.channelId
+        && (origin.sessionId ?? null) === (e.sessionId ?? null)
+        && origin.agentId === boundaryAgent && (!boundaryTask || taskIdOf(origin) === boundaryTask)
+      for (const [key, track] of this.tracks) {
+        const origin = track.pieces[0]?.events[0]
+        if (!origin || !inScope(origin)) continue
+        if (boundary) {
+          track.ended = true
+          if (e.type === 'agent.interrupted') track.interrupted = true
+          for (const piece of track.pieces) piece.settled = true
+        }
+        else if (track.ended) this.tracks.delete(key)
+      }
+      if (boundary) {
+        for (const [block, origin] of this.activeStreams) {
+          if (!inScope(origin)) continue
+          block.settled = true
+          this.activeStreams.delete(block)
+        }
+        for (const block of this.openTools) {
+          if (!inScope(block.events[0]!)) continue
+          block.settled = true
+          this.openTools.delete(block)
         }
       }
-    }
-    if (e.type === 'agent.message') {
-      const t = textOf(e).trim()
-      const track = this.tracks.get(trackKey)
-      if (t && track && track.text) {
-        const rel = foldRelation(track.text, t)
-        if (rel === 'dup' || rel === 'extend') {
-          return this.foldInto(track, e, t)
+      if (starting) {
+        for (const [key, block] of this.toolCalls) {
+          if (block.settled && inScope(block.events[0]!)) this.toolCalls.delete(key)
+        }
+        for (const [key, block] of this.finals) {
+          if (inScope(block.events[0]!)) this.finals.delete(key)
         }
       }
+      if (!boundary || kind !== 'task') this.last = null
     }
 
-    // ② 解析块类别:
-    //  delta/message 直接走 stream;status.message 非🔧(未折回)保持 status,
-    //  除非紧邻一个同源 OPEN 流块(消息直接跟在 delta 流后面,合并进同一个气泡)
-    let kind: BlockKind = baseKind
-    if (e.type === 'agent.delta') {
-      kind = 'stream'
+    const text = textOf(e)
+    if (kind === 'status' && isInternalAgentStatus(text)) return
+    const tool = kind === 'tool' ? toolFrame(e) : null
+    if (e.type === 'agent.block' && !tool) return
+    const twin = this.toolTwin
+    this.toolTwin = null
+    if (tool && twin?.scope === scope && twin.text === tool.text.trim()) {
+      if (e.type === 'agent.status.message' && !twin.legacy) return
+      if (e.type === 'agent.block' && !tool.callId && twin.legacy) {
+        twin.legacy.events.splice(-1, 1, e)
+        twin.legacy.lastAt = e.at
+        return
+      }
     }
-    else if (e.type === 'agent.message') {
-      kind = 'stream'
-    }
-    else if (baseKind === 'status') {
-      const lb = this.last
-      const adjacentOpenStream = lb !== null
-        && lb.kind === 'stream'
-        && e.agentId === lb.agentId
-        && taskCompatible(lb.taskId, taskId)
-        && !lb.settled
-      if (adjacentOpenStream) kind = 'stream'
+    const invocationKey = tool?.callId ? JSON.stringify([scope, tool.harness, tool.callId]) : null
+    if (tool && e.type === 'agent.block') this.toolTwin = { scope, text: tool.text.trim() }
+    if (tool?.phase === 'end') {
+      const invocation = invocationKey ? this.toolCalls.get(invocationKey) : this.findLegacyInvocation(scope, tool)
+      if (invocation) {
+        invocation.events.push(e)
+        invocation.lastAt = e.at
+        if (e.type === 'agent.status.message') this.toolTwin = { scope, text: tool.text.trim(), legacy: invocation }
+        return
+      }
+      // Preserve the completion as a separate row if more than one call could own it.
+      if (invocation === null) this.last = null
     }
 
-    // ③ 合并判断 — 稳定块身份(delta 流型高频追加)
-    const mergeable = this.last !== null
-      && this.last.kind === kind
-      && this.last.agentId === e.agentId
-      && agentId !== null
-      && taskCompatible(this.last.taskId, taskId)
-      && !(kind === 'stream' && this.last.settled)
-      && !(kind === 'task' && this.last.taskId && taskId && this.last.taskId !== taskId)
-      && !(kind === 'artifact' && this.last.taskId && taskId && this.last.taskId !== taskId)
-    if (mergeable && this.last) {
-      const b = this.last
-      b.events.push(e)
-      b.lastAt = e.at
-      if (kind === 'stream') {
-        if (e.type === 'agent.delta') {
-          b.settled = false
-          const t = this.tracks.get(trackKey)
-          if (t) {
-            t.text += textOf(e)
-            t.last = b
-            this.setTrail(agentKey, taskId, t.text)
-          }
-          else {
-            b.settled = false
-            this.setTrail(agentKey, taskId, textOf(e))
-          }
-        }
-        else {
-          // 落定 message 相邻合并:落定收口(不清除 render 文本)
-          b.settled = true
-          this.setTrail(agentKey, taskId, `${textOf(e)}`)
-        }
-      }
-      return b
+    if (e.type === 'agent.delta' && !text) return
+    if ((e.type === 'agent.status.message' || e.type === 'agent.message') && !text.trim() && !statusPhaseOf(e)) return
+
+    const outputKey = assistantOutputKey(e)
+    if (outputKey) {
+      this.pushKeyedOutput(e, outputKey, scope, text)
+      return
     }
 
-    // ④ 新块(reactive 化:块内 events.push / settled / overrideText 等原地变更
-    //    能触发消费方(EventBlock/ClusterStream)的 computed 实时更新)
-    const block: EventBlock = reactive({
-      id: `b${++this.idSeq}`,
-      kind,
-      agentId,
-      taskId,
-      events: [e],
-      firstAt: e.at,
-      lastAt: e.at,
-      settled: kind === 'stream' ? e.type !== 'agent.delta' : false,
-      folded: 0,
-      overrideText: null,
-      coveredBy: null,
-      dupStream: false,
-    })
-    this.arr.push(block)
-    this.last = block
+    const isDelta = e.type === 'agent.delta'
+    if (isDelta) {
+      this.finals.delete(scope)
+      if (this.tracks.get(scope)?.interrupted) this.tracks.delete(scope)
+    }
+    const track = this.tracks.get(scope)
+    const assistantFinal = isAssistantFinal(e)
+    const relay = e.type === 'agent.message'
+      && (e.payload as { metadata?: Record<string, unknown> }).metadata?.['x-aw-relayed'] === 'true'
+    const finalBlock = relay && !track ? this.finals.get(scope) : undefined
+    if (finalBlock && normText(textOf(finalBlock.events.at(-1)!)) === normText(text)) {
+      finalBlock.overrideText ??= textOf(finalBlock.events.at(-1)!)
+      finalBlock.events.push(e)
+      finalBlock.folded += 1
+      finalBlock.lastAt = e.at
+      this.finals.delete(scope)
+      return
+    }
+    if (track && (assistantFinal
+      || ((e.type === 'agent.message' || kind === 'status') && foldRelation(track.text, text) !== 'none'))) {
+      const target = track.pieces.at(-1)!
+      target.events.push(e)
+      target.lastAt = e.at
+      target.folded += 1
+      target.overrideText = text
+      for (const piece of track.pieces) {
+        if (piece !== target) piece.coveredBy = target.id
+      }
+      this.seal(scope, track, text)
+      if (assistantFinal) this.finals.set(scope, target)
+      this.last = null
+      return
+    }
 
-    if (kind === 'stream') {
-      const tk = this.tracks.get(trackKey)
-      if (tk && tk.pieces.length > 0 && !tk.pieces.includes(block)) {
-        tk.pieces.push(block)
-        tk.last = block
-      }
-      else if (!tk) {
-        this.tracks.set(trackKey, {
-          text: '',
-          pieces: [block],
-          last: block,
-        })
-      }
-      if (e.type === 'agent.delta') {
-        const t = this.tracks.get(trackKey)
-        if (t) {
-          t.text += textOf(e)
-          this.setTrail(agentKey, taskId, t.text)
-        }
-      }
+    // A standalone message is complete even if its text differs from the prior stream.
+    // Ambiguous legacy status prose stays in its own row.
+    if (track && e.type === 'agent.message') this.seal(scope, track)
+
+    const adjacent = this.last && this.lastScope === groupScope && this.last.kind === kind
+      && (agentId || (kind === 'task' && taskId))
+      && (kind !== 'stream' || (isDelta && !this.last.settled))
+      && (kind !== 'tool' || !this.last.settled)
+    let block: EventBlock
+    if (adjacent && this.last) {
+      block = this.last
+      block.events.push(e)
+      block.lastAt = e.at
     }
-    if (kind === 'artifact') {
-      const t = textOf(e)
-      const prior = this.trail[trackKey] ?? this.trail[`${agentKey}\u0000`]
-      if (prior && t && normText(prior) === normText(t)) {
-        block.dupStream = true
-      }
+    else {
+      const previous = this.trail.get(scope)
+      block = reactive({
+        id: `${e.channelId}:${e.seq}`,
+        kind,
+        agentId,
+        taskId,
+        events: [e],
+        firstAt: e.at,
+        lastAt: e.at,
+        settled: kind === 'stream' && (!isDelta || track?.ended === true),
+        folded: 0,
+        overrideText: null,
+        coveredBy: null,
+        dupStream: kind === 'artifact' && !!previous && !!text && normText(previous) === normText(text),
+      })
+      this.arr.push(block)
+      this.last = block
+      this.lastScope = groupScope
     }
-    return block
+
+    if (kind === 'tool') this.openTools.add(block)
+    if (tool && e.type === 'agent.status.message') this.toolTwin = { scope, text: tool.text.trim(), legacy: block }
+    if (invocationKey && tool?.phase === 'start') this.toolCalls.set(invocationKey, block)
+
+    if (isDelta) {
+      const current = this.tracks.get(scope) ?? { text: '', pieces: [] }
+      if (current.pieces.at(-1) !== block) current.pieces.push(block)
+      current.text += text
+      block.overrideText = (block.overrideText ?? '') + text
+      this.tracks.set(scope, current)
+    }
+    else if (kind === 'stream') {
+      this.trail.set(scope, text)
+      if (assistantFinal) this.finals.set(scope, block)
+    }
   }
 
-  /** 内容重复折回:已累计流足够覆盖时不再成块;折回块重渲染一律以落定全文为准
-   *  (跨工具切段折回时,目标块只含尾部 delta,不覆盖全文则文本被截断) */
-  private foldInto(track: StreamTrack, e: AepEnvelope, text: string): EventBlock {
-    const target = track.last
-    target.events.push(e)
-    target.folded += 1
-    target.lastAt = e.at
-    target.settled = true
-    target.overrideText = text
-    // 前序流片段被本次落定文本覆盖 → 折叠为提示行
-    for (const p of track.pieces) {
-      if (p !== target) p.coveredBy = target.id
+  private pushKeyedOutput(e: AepEnvelope, key: string, scope: string, text: string): void {
+    const final = isAssistantFinal(e)
+    let output = this.keyedStreams.get(key)
+    if (!output) {
+      const block = reactive<EventBlock>({
+        id: key,
+        kind: 'stream',
+        agentId: e.agentId ?? null,
+        taskId: taskIdOf(e),
+        events: [],
+        firstAt: e.at,
+        lastAt: e.at,
+        settled: false,
+        folded: 0,
+        overrideText: null,
+        coveredBy: null,
+        dupStream: false,
+      })
+      output = { block, lastSeq: -1, nextIndex: 0, pending: new Map() }
+      this.arr.push(block)
+      this.keyedStreams.set(key, output)
+      this.activeStreams.set(block, e)
+      this.breakGroup()
     }
-    track.text = ''
-    track.pieces = [target]
-    track.last = target
-    this.setTrail(target.agentId ?? '', target.taskId, text)
-    return target
+    const { block } = output
+    if (final) {
+      if (e.seq <= (output.finalSeq ?? -1)) return
+      output.finalSeq = e.seq
+      output.pending.clear()
+      block.events.push(e)
+      block.overrideText = text
+      block.settled = true
+      this.activeStreams.delete(block)
+      this.trail.set(scope, text)
+      this.finals.set(scope, block)
+      this.breakGroup()
+    }
+    else {
+      if (output.finalSeq !== undefined) return
+      const { chunkIndex } = e.payload as { chunkIndex?: number }
+      if (typeof chunkIndex === 'number' && Number.isSafeInteger(chunkIndex) && chunkIndex >= 0) {
+        if (chunkIndex < output.nextIndex || output.pending.has(chunkIndex)) return
+        // Bound the gap buffer on broken or truncated subscriptions. A final can always fill it.
+        if (chunkIndex - output.nextIndex > 256) return
+        output.pending.set(chunkIndex, e)
+        while (output.pending.has(output.nextIndex)) {
+          const chunk = output.pending.get(output.nextIndex)!
+          output.pending.delete(output.nextIndex++)
+          block.events.push(chunk)
+          block.overrideText = (block.overrideText ?? '') + textOf(chunk)
+        }
+      }
+      else {
+        if (e.seq <= output.lastSeq) return
+        block.events.push(e)
+        block.overrideText = (block.overrideText ?? '') + text
+      }
+    }
+    output.lastSeq = Math.max(output.lastSeq, e.seq)
+    block.lastAt = e.at
   }
 
-  private setTrail(agentKey: string, taskId: string | null, text: string): void {
-    this.trail[`${agentKey}\u0000${taskId ?? ''}`] = text
+  private findLegacyInvocation(scope: string, tool: AgentToolBlock): EventBlock | null | undefined {
+    let match: EventBlock | undefined
+    for (const block of this.openTools) {
+      if (streamScope(block.events[0]!) !== scope) continue
+      const pending = pendingLegacyCalls(projectToolCalls(block.events), tool)
+      if (pending.length > 1 || (match && pending.length)) return null
+      if (pending.length === 1) match = block
+    }
+    return match
+  }
+
+  private seal(scope: string, track: StreamTrack, text = track.text): void {
+    for (const piece of track.pieces) piece.settled = true
+    this.trail.set(scope, text)
+    this.tracks.delete(scope)
   }
 }

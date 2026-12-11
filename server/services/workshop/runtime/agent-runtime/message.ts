@@ -116,6 +116,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     // 回复文本收集（在 try 外声明：finally 中断路径需要保存部分输出）
     let replyText = ''
     let deltaText = ''
+    let assistantFinalText = ''
     try {
       // 任务消息联动:assign → WORKING(自动接取;状态事件由 TaskEngine transition hooks 广播)
       // 仅 SUBMITTED/ASSIGNED 自动接取:WAITING(已有子任务)的任务由 SchedulerLoop/子任务汇总推进,
@@ -275,7 +276,16 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             if (event.message.role === 'ROLE_USER') deltaText = ''
             else cap(partsToText(event.message.parts))
           }
-          else if (event.kind === 'status' && event.status.message) cap(partsToText(event.status.message.parts))
+          else if (event.kind === 'status' && event.status.message) {
+            const { message, runId, messageId } = event.status
+            const text = partsToText(message.parts)
+            cap(text)
+            if (runId && messageId && message.role === 'ROLE_AGENT'
+              && message.metadata?.['x-aw-assistant-final'] === 'true') {
+              const finalText = text.trim()
+              if (finalText && !finalText.startsWith('You are "')) assistantFinalText = finalText
+            }
+          }
           else if (event.kind === 'artifact' && event.artifact.name === 'output') cap(partsToText(event.artifact.parts))
         }
       }
@@ -295,8 +305,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 模型已自行回执时时间线会出现两条,属可接受的冗余(宁多勿丢)。
       // 纯文本回合(replyText 空、只有 delta)同样代投 —— 否则模型按提示"以最终输出
       // 作答"的回执被结构性丢弃(实测 omp lead 回执不落时间线)。
-      // delta 流优先(模型最终输出以增量到达,最贴近真实回复);replyText 兜底
-      let relayText = deltaText.trim() || replyText.trim()
+      // A keyed assistant final can revise the preview; older adapters keep the delta-first fallback.
+      let relayText = assistantFinalText || deltaText.trim() || replyText.trim()
       // 内容级去污:部分引擎的事件流会把 prompt 原文(整段或前缀)混进文本事件,
       // 角色字段拦不住 —— 此时文本**以 prompt 原文开头**,切除前言、保留其后的真正回复。
       //

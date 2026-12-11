@@ -55,10 +55,13 @@ const {
         :title="$t('eventBlock.kcugdph002')"
       >{{ $t('eventBlock.k3xk4t006') }} {{ block.folded }}</span>
       <span
-        v-if="block.events.length > 1"
+        v-if="block.events.length > 1 && block.kind !== 'tool' && block.kind !== 'status'"
         class="merged"
       >×{{ block.events.length }}</span>
-      <span class="kind-chip">{{ meta.label }}</span>
+      <span
+        v-if="block.kind !== 'tool' && block.kind !== 'status'"
+        class="kind-chip"
+      >{{ meta.label }}</span>
       <span class="time">{{ time }}</span>
     </span>
     <!-- 悬停工具条:复制全文 / 引用到输入框(open-tag msg-toolbar) -->
@@ -87,10 +90,11 @@ const {
 </template>
 
 <style scoped>
+/* Keep activity metadata quiet; the body owns the status labels and counts. */
 .block-head {
   position: relative;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   min-height: 20px;
   padding-bottom: 1px;
@@ -170,7 +174,7 @@ const {
   text-align: right;
 }
 
-/* 流式运行指示(open-tag msg-agent-state):暖橙呼吸点 + 词 */
+/* Keep the active indicator steady and outside the narrative. */
 .running-chip {
   display: inline-flex;
   gap: 4px;
@@ -178,20 +182,11 @@ const {
   color: var(--ink-faint);
 }
 .running-chip .running-dot {
+  flex: 0 0 6px;
   width: 6px;
   height: 6px;
   background: var(--tone-live-dot);
   border-radius: 50%;
-  animation: av-breathe 1.9s ease-in-out infinite;
-}
-/* 有意重复:av-breathe 与头像状态 pip(EventBlockAvatar.vue)共用,scoped 编译会按组件
-   重写 keyframes 名,跨组件引用会失效 —— 故两处各自逐字保留同一份定义 */
-@keyframes av-breathe {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .running-chip .running-dot { animation: none; opacity: 0.9; }
 }
 
 /* 悬停工具条:头部右侧浮出(复制/引用) */
@@ -210,6 +205,7 @@ const {
   border-radius: var(--radius-chip);
   transition: opacity var(--transition-fast);
 }
+.eb-toolbar:focus-within { opacity: 1; pointer-events: auto; }
 .eb-tool {
   display: inline-flex;
   align-items: center;

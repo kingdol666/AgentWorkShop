@@ -47,8 +47,11 @@ export function createChannelEventRepo(db: DatabaseSync) {
     let sql = ''
     const params: SQLInputValue[] = []
     if (opts?.agentId !== undefined) {
-      sql += ' AND agent_id = ?'
-      params.push(opts.agentId)
+      sql += ` AND (agent_id = ?
+        OR (agent_id IS NULL AND type = 'task.progress' AND json_extract(payload_json, '$.agentId') = ?)
+        OR (type = 'task.status' AND json_extract(payload_json, '$.state') IN ('COMPLETED', 'FAILED', 'CANCELED', 'BLOCKED')
+          AND json_extract(payload_json, '$.assigneeId') = ?))`
+      params.push(opts.agentId, opts.agentId, opts.agentId)
     }
     if (opts?.sessionId !== undefined) {
       sql += ' AND session_id = ?'

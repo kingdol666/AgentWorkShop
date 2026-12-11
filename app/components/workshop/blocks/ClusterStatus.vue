@@ -1,149 +1,69 @@
 <script setup lang="ts">
-/**
- * 状态/思考块 — Codex 式可折叠手风琴:
- *  - 默认折叠:暗色单行预览(最新一条事件的首行摘要)+ 条目计数,占用一行;
- *  - 点击展开:全部事件的完整文本(限高滚动,等宽字体——多为工具文档/中间输出);
- *  - 块追加新事件时折叠预览实时刷新(计数 +N)。
- */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import ActivityDisclosure from './ActivityDisclosure.vue'
 import type { EventBlock } from '@/app/composables/workshop/useEventBlocks'
-
-const { t } = useI18n()
+import { statusPhaseOf } from '@/app/composables/workshop/event-blocks/text-utils'
 
 const props = defineProps<{ block: EventBlock }>()
-
-interface StatusLine { seq: number, text: string }
-
-const lines = computed<StatusLine[]>(() =>
-  props.block.events.map(e => ({
-    seq: e.seq,
-    text: String((e.payload as { text?: string }).text ?? ''),
-  })),
-)
-
-/** 折叠预览:最新事件首行(截 120 字符) */
-const preview = computed(() => {
-  const last = lines.value[lines.value.length - 1]
-  if (!last) return t('clusterStatus.empty')
-  const firstLine = last.text.split('\n').find(l => l.trim().length > 0) ?? ''
-  const flat = firstLine.replace(/\s+/g, ' ').trim()
-  return flat.length > 120 ? `${flat.slice(0, 120)}…` : (flat || t('clusterStatus.empty'))
-})
-
-const expanded = ref(false)
-const toggle = (): void => {
-  expanded.value = !expanded.value
-}
+const lines = computed(() => props.block.events.map((event) => {
+  const phase = statusPhaseOf(event)
+  return {
+    seq: event.seq,
+    text: phase ? '' : String((event.payload as { text?: string }).text ?? '').trim(),
+    phase,
+  }
+}).filter(line => line.phase || line.text))
+const hasThinkingStarted = computed(() => lines.value.some(line => line.phase === 'thinking_started'))
 </script>
 
 <template>
-  <div class="status-cluster">
-    <button
-      class="st-toggle"
-      :aria-expanded="expanded"
-      @click="toggle"
-    >
-      <span
-        class="chev"
-        :class="{ open: expanded }"
-      >▸</span>
-      <span class="st-label">{{ $t('clusterStatus.k1fpy8te001') }}</span>
-      <span class="st-count">{{ lines.length }}</span>
-      <span
-        v-if="!expanded"
-        class="st-preview"
-      >{{ preview }}</span>
-    </button>
-    <div
-      v-if="expanded"
-      class="st-detail"
-    >
-      <div
-        v-for="l in lines"
-        :key="l.seq"
-        class="st-line"
+  <ActivityDisclosure
+    v-if="lines.length"
+    class="status-cluster"
+    :icon="hasThinkingStarted ? 'i-tabler-bulb' : 'i-tabler-message-dots'"
+    :label="$t('workshopActivity.status')"
+  >
+    <template #detail>
+      <template v-if="hasThinkingStarted">
+        {{ $t('workshopActivity.thinkingStarted') }} ·
+      </template>
+      {{ $t('workshopActivity.updates', { n: lines.length }) }}
+    </template>
+    <ol class="status-list">
+      <li
+        v-for="line in lines"
+        :key="line.seq"
       >
-        <span class="st-mark">·</span>
-        <pre class="st-text">{{ l.text }}</pre>
-      </div>
-    </div>
-  </div>
+        <span
+          :class="line.phase ? 'i-tabler-bulb' : 'i-tabler-point'"
+          aria-hidden="true"
+        />
+        <span>{{ line.phase ? $t('workshopActivity.thinkingStarted') : line.text }}</span>
+      </li>
+    </ol>
+  </ActivityDisclosure>
 </template>
 
 <style scoped>
-/* open-tag msg-act 折叠行形态:内容列起点对齐,无双重缩进 */
-.status-cluster { padding: 1px 0 4px 2px; }
-.st-toggle {
-  display: flex;
-  gap: 7px;
-  align-items: baseline;
-  width: 100%;
-  min-width: 0;
-  padding: 2px 4px 2px 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-chip);
-}
-.st-toggle:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.chev {
-  flex: 0 0 auto;
-  font-size: var(--fs-micro);
-  line-height: 15px;
-  color: var(--ink-faint);
-  transition: transform 0.12s ease;
-}
-.chev.open { transform: rotate(90deg); }
-.st-label {
-  flex: 0 0 auto;
-  letter-spacing: 0.06em;
-  color: var(--ink-faint);
-}
-.st-count {
-  flex: 0 0 auto;
-  padding: 0 4px;
-  font-size: var(--fs-micro);
-  line-height: 13px;
+.status-list {
+  max-block-size: 240px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.55;
   color: var(--ink-soft);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  border-radius: var(--radius-chip);
-  align-self: center;
+  list-style: none;
 }
-.st-preview {
-  min-width: 0;
-  overflow: hidden;
-  font-style: italic;
-  color: var(--ink-soft);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.75;
-}
-.st-detail {
-  max-height: 320px;
-  margin: 2px 0 2px 16px;
-  overflow-y: auto;
-  padding: 4px 8px;
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
-  border-left: 2px solid color-mix(in srgb, var(--ink) 14%, transparent);
-  border-radius: 0 3px 3px 0;
-}
-.st-line {
-  display: flex;
+.status-list li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
   gap: 6px;
   align-items: baseline;
-}
-.st-line + .st-line { margin-top: 4px; }
-.st-mark { flex: 0 0 auto; color: var(--ink-faint); }
-.st-text {
-  min-width: 0;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  line-height: 1.5;
+  min-height: 24px;
+  padding: 2px 6px 2px 0;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
+.status-list li > :first-child { color: var(--ink-faint); }
 </style>
