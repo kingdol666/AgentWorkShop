@@ -16,6 +16,8 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { ChannelMode } from './database/rows'
 
+export type SessionWorkDirectoryMode = 'legacy' | 'managed'
+
 export interface ChannelSessionRow {
   id: string
   channelId: string
@@ -50,14 +52,23 @@ export interface ChannelSessionRow {
   archivedAt: string | null
   /** 会话共享可见性（2026-12-02）：private=仅成员/创建者/owner-admin；channel=频道公开 */
   visibility: 'private' | 'channel'
+  workDirectoryMode: SessionWorkDirectoryMode
+  /** 用户选择的工作目录（session_work_projects.id）；非空时该根优先于 managed/legacy */
+  workProjectId?: string | null
 }
 
-const SESSION_COLS = 'id, channel_id AS channelId, title, status, memory_policy AS memoryPolicy, member_map_json AS memberMapJson, created_by AS createdBy, created_at AS createdAt, closed_at AS closedAt, project_id AS projectId, project_work_item_id AS projectWorkItemId, created_by_kind AS createdByKind, instance_kind AS instanceKind, summary, brief_json AS briefJson, last_active_at AS lastActiveAt, generation, channel_mode AS channelMode, product_id AS productId, line_id AS lineId, binding_snapshot_json AS bindingSnapshotJson, binding_snapshot_hash AS bindingSnapshotHash, binding_snapshot_revision AS bindingSnapshotRevision, prefab_snapshot_json AS prefabSnapshotJson, prefab_snapshot_hash AS prefabSnapshotHash, archived_at AS archivedAt, visibility'
+// A bound session is visible only when its creator still owns the registered project.
+const WORK_PROJECT_VISIBILITY = `AND (work_project_id IS NULL OR (created_by = ? AND EXISTS (
+  SELECT 1 FROM session_work_projects wp
+  WHERE wp.id = channel_sessions.work_project_id AND wp.owner_id = channel_sessions.created_by
+)))`
+
+const SESSION_COLS = 'id, channel_id AS channelId, title, status, memory_policy AS memoryPolicy, member_map_json AS memberMapJson, created_by AS createdBy, created_at AS createdAt, closed_at AS closedAt, project_id AS projectId, project_work_item_id AS projectWorkItemId, created_by_kind AS createdByKind, instance_kind AS instanceKind, summary, brief_json AS briefJson, last_active_at AS lastActiveAt, generation, channel_mode AS channelMode, product_id AS productId, line_id AS lineId, binding_snapshot_json AS bindingSnapshotJson, binding_snapshot_hash AS bindingSnapshotHash, binding_snapshot_revision AS bindingSnapshotRevision, prefab_snapshot_json AS prefabSnapshotJson, prefab_snapshot_hash AS prefabSnapshotHash, archived_at AS archivedAt, visibility, work_directory_mode AS workDirectoryMode, work_project_id AS workProjectId'
 
 export function createChannelSessionRepo(db: DatabaseSync) {
   const insertStmt = db.prepare(
-    `INSERT INTO channel_sessions (id, channel_id, title, status, memory_policy, member_map_json, created_by, created_at, project_id, project_work_item_id, created_by_kind, instance_kind, summary, brief_json, last_active_at, generation, channel_mode, product_id, line_id, binding_snapshot_json, binding_snapshot_hash, binding_snapshot_revision, prefab_snapshot_json, prefab_snapshot_hash, visibility)
-     VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, '', '{}', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO channel_sessions (id, channel_id, title, status, memory_policy, member_map_json, created_by, created_at, project_id, project_work_item_id, created_by_kind, instance_kind, summary, brief_json, last_active_at, generation, channel_mode, product_id, line_id, binding_snapshot_json, binding_snapshot_hash, binding_snapshot_revision, prefab_snapshot_json, prefab_snapshot_hash, visibility, work_directory_mode, work_project_id)
+     VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, '', '{}', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const byIdStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE id = ?`)
   // 归档会话从常规清单隐藏(历史仍可读:findById / listArchivedByChannel)。
@@ -66,11 +77,12 @@ export function createChannelSessionRepo(db: DatabaseSync) {
   const byWorkItemStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE project_work_item_id = ? ORDER BY created_at DESC`)
   const byProjectStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE project_id = ? ORDER BY created_at DESC`)
   const closeStmt = db.prepare(`UPDATE channel_sessions SET status = 'closed', closed_at = ? WHERE id = ? AND status IN ('active', 'closing')`)
+  const reopenStmt = db.prepare(`UPDATE channel_sessions SET status = 'active', closed_at = NULL WHERE id = ? AND status = 'closed'`)
   const beginClosingStmt = db.prepare(`UPDATE channel_sessions SET status = 'closing' WHERE id = ? AND status IN ('active', 'closing')`)
   const byStatusStmt = db.prepare(`SELECT ${SESSION_COLS} FROM channel_sessions WHERE status = ? ORDER BY created_at ASC`)
   const renameStmt = db.prepare(`UPDATE channel_sessions SET title = ? WHERE id = ?`)
   const setMemberMapStmt = db.prepare(`UPDATE channel_sessions SET member_map_json = ? WHERE id = ?`)
-  const setVisibilityStmt = db.prepare(`UPDATE channel_sessions SET visibility = ? WHERE id = ?`)
+  const setVisibilityStmt = db.prepare(`UPDATE channel_sessions SET visibility = ? WHERE id = ? AND (work_project_id IS NULL OR ? = 'private')`)
   const setArchivedStmt = db.prepare(`UPDATE channel_sessions SET archived_at = ? WHERE id = ?`)
   const removeStmt = db.prepare(`DELETE FROM channel_sessions WHERE id = ?`)
 
@@ -96,6 +108,9 @@ export function createChannelSessionRepo(db: DatabaseSync) {
       prefabSnapshotJson?: string
       prefabSnapshotHash?: string
       visibility?: 'private' | 'channel'
+      workDirectoryMode?: SessionWorkDirectoryMode
+      /** 绑定用户选择的工作目录（与 managed/legacy 互斥；非空时不再派发受管目录） */
+      workProjectId?: string | null
     }): ChannelSessionRow {
       const id = input.id ?? `cs-${randomUUID().slice(0, 8)}`
       const now = new Date().toISOString()
@@ -120,7 +135,9 @@ export function createChannelSessionRepo(db: DatabaseSync) {
         input.bindingSnapshotRevision ?? 0,
         input.prefabSnapshotJson ?? '',
         input.prefabSnapshotHash ?? '',
-        input.visibility ?? 'private',
+        input.workProjectId != null ? 'private' : (input.visibility ?? 'private'),
+        input.workDirectoryMode ?? 'legacy',
+        input.workProjectId ?? null,
       )
       return this.findById(id)!
     },
@@ -146,8 +163,8 @@ export function createChannelSessionRepo(db: DatabaseSync) {
       status?: 'active' | 'closed' | 'all'
       before?: { createdAt: string, id: string } | null
     }): ChannelSessionRow[] {
-      const params: SQLInputValue[] = [channelId]
-      let sql = `SELECT ${SESSION_COLS} FROM channel_sessions WHERE channel_id = ? AND archived_at IS NULL`
+      const params: SQLInputValue[] = [channelId, input.userId]
+      let sql = `SELECT ${SESSION_COLS} FROM channel_sessions WHERE channel_id = ? AND archived_at IS NULL ${WORK_PROJECT_VISIBILITY}`
       if (input.status === 'active') sql += ` AND status IN ('active','closing')`
       else if (input.status === 'closed') sql += ` AND status = 'closed'`
       if (!input.seeAll) {
@@ -168,11 +185,11 @@ export function createChannelSessionRepo(db: DatabaseSync) {
 
     /** 与 listVisiblePaged 同谓词的计数（total/active/closed 一次查回）。 */
     countVisible(channelId: string, input: { userId: string, seeAll: boolean }): { total: number, active: number, closed: number } {
-      const params: SQLInputValue[] = [channelId]
+      const params: SQLInputValue[] = [channelId, input.userId]
       let sql = `SELECT COUNT(*) AS total,
         SUM(CASE WHEN status IN ('active','closing') THEN 1 ELSE 0 END) AS active,
         SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS closed
-        FROM channel_sessions WHERE channel_id = ? AND archived_at IS NULL`
+        FROM channel_sessions WHERE channel_id = ? AND archived_at IS NULL ${WORK_PROJECT_VISIBILITY}`
       if (!input.seeAll) {
         sql += ` AND (visibility = 'channel' OR created_by = ? OR EXISTS (
           SELECT 1 FROM session_members sm
@@ -204,7 +221,7 @@ export function createChannelSessionRepo(db: DatabaseSync) {
 
     /** 会话可见性（private|channel）；返回是否命中会话行。 */
     setVisibility(id: string, visibility: 'private' | 'channel'): boolean {
-      return Number(setVisibilityStmt.run(visibility, id).changes ?? 0) > 0
+      return Number(setVisibilityStmt.run(visibility, id, visibility).changes ?? 0) > 0
     },
 
     /** 归档（at=ISO 时间）或恢复（at=null）；返回是否命中会话行。 */
@@ -273,6 +290,11 @@ export function createChannelSessionRepo(db: DatabaseSync) {
     /** 关闭会话（幂等：已 closed 返回 false）。 */
     close(id: string): boolean {
       const result = closeStmt.run(new Date().toISOString(), id)
+      return Number(result.changes ?? 0) > 0
+    },
+    /** 恢复已关闭会话为 active（仅归档恢复流程调用；clone 由调用方重新启用）。 */
+    reopen(id: string): boolean {
+      const result = reopenStmt.run(id)
       return Number(result.changes ?? 0) > 0
     },
   }

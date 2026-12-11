@@ -20,6 +20,7 @@ export default defineApiHandler(async (event) => {
   const manager = getWorkshopManager()
   // 双轨:优先按用户 token;无用户 token 时接受本 channel 成员的 agent token
   let user: { id: string, role: string } | null = null
+  let callerSession: string | null = null
   try {
     user = resolveUser(event)
     manager.getChannelForUser(channelId, user.id)
@@ -27,11 +28,18 @@ export default defineApiHandler(async (event) => {
   catch (err) {
     const caller = resolveCallerOrNull(event)
     if (!caller || caller.channelId !== channelId) throw err
+    user = null
+    callerSession = manager.sessionIdOfAgent(channelId, caller.id)
   }
   const channel = (await manager.listChannels()).find(c => c.id === channelId)
   if (!channel) throw new AppError(404, 'NOT_FOUND', `channel 不存在: ${channelId}`)
   const includeConfig = Boolean(user && (user.role === 'admin' || channel.ownerUserId === user.id))
   // 与绑定写入守卫同一条规则:未关闭会话/项目实例的成员只能查看,界面据此不提供绑定/解绑。
   const frozenPrefabMembers = frozenBindingMembers(createChannelSessionRepo(manager.deps.db).listByChannel(channelId))
-  return channelAgentSummaries(await manager.listChannelAgents(channelId), { includeConfig, frozenPrefabMembers })
+  const agents = (await manager.listChannelAgents(channelId)).filter((agent) => {
+    const sessionId = manager.sessionIdOfAgent(channelId, agent.id)
+    if (user) return manager.canReadWorkProjectSession(channelId, sessionId, user)
+    return !manager.isWorkProjectSessionId(sessionId) || sessionId === callerSession
+  })
+  return channelAgentSummaries(agents, { includeConfig, frozenPrefabMembers })
 })

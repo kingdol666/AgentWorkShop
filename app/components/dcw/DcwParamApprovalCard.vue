@@ -1,10 +1,5 @@
 <script setup lang="ts">
-/**
- * HITL 下发参数审批卡(产线详情页)—— 本产线控制节点的 Agent 写入待批项。
- * 数据与裁决由页面 useDcwParamApprovals 独占持有(经 props/emit 回抛,与节点表同模式);
- * 空态由页面 v-if 收敛(整卡不渲染,避免噪音)。三态语义:同意=立即执行;
- * 拒绝=Agent 按原值继续(意见逐字回流);超时=默认不同意(卡头小字常驻)。
- */
+/** 本产线参数写入与启停审批。页面持有待办与意见草稿。 */
 import type { DcwApprovalRow } from '../../pages/dcw/composables/useDcwParamApprovals'
 
 defineProps<{
@@ -40,32 +35,40 @@ const comments = defineModel<Record<string, string>>('comments', { required: tru
         <small class="ap-meta">
           <span class="mono">{{ $t('dcwDetail.apInitiator') }} {{ agentName(ap) }}</span>
           <span
-            v-if="Number.isFinite(remainingSec(ap))"
+            v-if="remainingSec(ap) === 0"
+            class="ap-ttl urgent"
+          >{{ $t('dcwDetail.recipeGateExpired') }}</span>
+          <span
+            v-else-if="Number.isFinite(remainingSec(ap))"
             class="ap-ttl mono"
             :class="{ urgent: remainingSec(ap) <= 30 }"
-          >⏱ {{ remainingSec(ap) }}s {{ $t('dcwDetail.apTimeout') }}</span>
+          >{{ $t('dcwDetail.recipeGateRemainSec', { n: remainingSec(ap) }) }}</span>
           <span
             v-else
-            class="ap-ttl mono hold"
-          >⏱ 等待人工裁决(hold 模式,不自动拒绝)</span>
+            class="ap-ttl hold"
+          >{{ $t('dcwDetail.apHold') }}</span>
         </small>
       </div>
       <input
         v-model="comments[ap.id]"
         class="inp ap-comment"
+        :readonly="decidingId === ap.id"
+        :aria-label="$t('dcwDetail.apCommentPh')"
         :placeholder="$t('dcwDetail.apCommentPh')"
       >
       <div class="ap-actions">
         <button
           class="mini-btn ap-ok"
-          :disabled="decidingId === ap.id"
+          type="button"
+          :disabled="!!decidingId || remainingSec(ap) === 0"
           @click="emit('decide', ap.id, true)"
         >
           {{ $t('dcwDetail.apApprove') }}
         </button>
         <button
           class="mini-btn danger"
-          :disabled="decidingId === ap.id"
+          type="button"
+          :disabled="!!decidingId || remainingSec(ap) === 0"
           @click="emit('decide', ap.id, false)"
         >
           {{ $t('dcwDetail.apReject') }}

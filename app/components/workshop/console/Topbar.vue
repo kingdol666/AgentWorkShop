@@ -109,10 +109,11 @@ defineExpose({ focusDrawerTrigger })
         <span class="state-label">{{ $t(`wsView.connection.${connState}`) }}</span>
       </span>
       <button
-        class="pane-toggle im toggle-right-desk"
+        class="pane-toggle im"
         :class="{ off: !rightOpen }"
         :aria-label="$t('wsView.k1tx0ppf003')"
-        :aria-pressed="rightOpen"
+        :aria-expanded="rightOpen"
+        aria-controls="workspace-project-panel"
         :title="$t('wsView.k1tx0ppf003')"
         @click="toggleRight"
       >
@@ -298,7 +299,6 @@ defineExpose({ focusDrawerTrigger })
   .topbar { gap: 6px 8px; }
   .left,
   .right { gap: 4px; }
-  .toggle-right-desk { display: none; }
   .toggle-palette-narrow,
   .toggle-left-narrow { display: inline-grid; }
 }

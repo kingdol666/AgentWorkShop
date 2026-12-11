@@ -123,7 +123,18 @@ export function useHitlAnswer() {
   const answer = async (item: AepHitlItem, payload: HitlAnswerPayload): Promise<boolean> => {
     const out = await hitl.answer(item, payload)
     if (out.ok) {
-      message.success('已提交')
+      if (payload.confirmed && out.dispatch?.approved === false) {
+        message.warning(out.dispatch.comment || t('dcwDetail.apDecideFail'))
+      }
+      else if (out.dispatch?.execution?.status === 'failed') {
+        message.error(t('dcwDetail.apOptimizerFailed'))
+      }
+      else if (out.dispatch?.execution?.status === 'unverified') {
+        message.warning(t('dcwDetail.apOptimizerUnverified'))
+      }
+      else {
+        message.success('已提交')
+      }
       return true
     }
     if (out.code === 'ALREADY_RESOLVED') message.warning('已被他人处理')
@@ -143,8 +154,8 @@ export function useHitlAnswer() {
     }
     return await answer(item, { answers: qs.map((q, i) => ({ id: q.id || String(i), answer: answerOf(item, q) })) })
   }
-  const submitApproval = async (item: AepHitlItem, confirmed: boolean, choice?: number): Promise<boolean> => {
-    return await answer(item, { confirmed, ...(Number.isInteger(choice) ? { choice } : {}) })
+  const submitApproval = async (item: AepHitlItem, confirmed: boolean, choice?: number, comment?: string): Promise<boolean> => {
+    return await answer(item, { confirmed, choice, comment })
   }
   const submitNativeOption = async (item: AepHitlItem, response: string): Promise<boolean> => {
     return await answer(item, { response })

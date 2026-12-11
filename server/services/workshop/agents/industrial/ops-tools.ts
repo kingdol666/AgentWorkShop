@@ -1172,8 +1172,8 @@ function approvedContextError(
 }
 
 /** 从审批时的工具参数还原「本次覆盖的节点集」(trial/update 只写声明节点;其余=整批)。 */
-function targetNodesFromArgs(op: 'update' | 'dispatch' | 'trial' | 'rollback', args: Record<string, unknown>): string[] | undefined {
-  if (op !== 'trial' && op !== 'update') return undefined
+function targetNodesFromArgs(op: 'update' | 'dispatch' | 'trial' | 'rollback', toolName: string, args: Record<string, unknown>): string[] | undefined {
+  if (op !== 'trial' && op !== 'update' && toolName !== 'recipe_propose') return undefined
   const params = Array.isArray(args.params) ? args.params : []
   const ids = params
     .map(p => String((p as { node_id?: unknown } | null)?.node_id ?? '').trim())
@@ -1192,7 +1192,7 @@ export async function revalidateApprovedAction(
   expectedDefinition?: string,
 ): Promise<{ text: string, isError: true } | null> {
   const prefix = approvalBypassed ? '实验审批已旁路,但执行前' : '人工已批准,但审批期间'
-  const targetNodeIds = targetNodesFromArgs(op, args)
+  const targetNodeIds = targetNodesFromArgs(op, toolName, args)
   const initialContextError = approvedContextError(agentId, recipe, op, expectedContext, targetNodeIds, approvalBypassed, expectedDefinition)
   if (initialContextError) return initialContextError
   try {

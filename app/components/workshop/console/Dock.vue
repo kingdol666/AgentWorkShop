@@ -26,6 +26,8 @@ const taskOpen = defineModel<boolean>('taskOpen', { required: true })
 const taskId = defineModel<string | null>('taskId', { required: true })
 const paletteOpen = defineModel<boolean>('paletteOpen', { required: true })
 const a2aOpen = defineModel<boolean>('a2aOpen', { required: true })
+/** 新会话默认工作目录（页面持有；Composer 首条消息建会话时绑定） */
+const workProjectId = defineModel<string | null>('workProjectId', { default: null })
 
 const emit = defineEmits<{
   /** 无会话时发给 Agent → 服务端已建会话；页面据此选中并切到会话视图 */
@@ -47,6 +49,7 @@ const focusComposer = (): void => {
     <!-- 会话作用域自带 session composer/上下文，隐藏全局群聊 composer，避免双输入框 -->
     <workshop-composer
       v-if="!sessionActive"
+      v-model:work-project-id="workProjectId"
       :channel-id="channelId"
       @session-started="emit('sessionStarted', $event)"
     />

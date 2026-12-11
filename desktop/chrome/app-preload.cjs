@@ -13,10 +13,13 @@ const CHANNELS = {
   set: 'aw-app:set',
   action: 'aw-app:action',
   state: 'aw-app:state',
+  revealWorkspaceToken: 'aw-app:reveal-workspace-token',
+  chooseDirectory: 'aw-app:choose-directory',
 }
 
 const SETTING_KEYS = new Set(['autoUpdate'])
 const ACTIONS = new Set(['check', 'open-center', 'restart-apply'])
+const REVEAL_TOKEN = /^[a-f0-9]{64}$/
 
 function subscribe(callback) {
   if (typeof callback !== 'function') return () => {}
@@ -43,6 +46,11 @@ contextBridge.exposeInMainWorld('awDesktop', {
   action: (name) => {
     if (!ACTIONS.has(name)) return Promise.resolve(false)
     return ipcRenderer.invoke(CHANNELS.action, name)
+  },
+  chooseDirectory: () => ipcRenderer.invoke(CHANNELS.chooseDirectory),
+  revealWorkspaceToken: (token) => {
+    if (typeof token !== 'string' || !REVEAL_TOKEN.test(token)) return Promise.resolve(false)
+    return ipcRenderer.invoke(CHANNELS.revealWorkspaceToken, token)
   },
   onState: subscribe,
 })

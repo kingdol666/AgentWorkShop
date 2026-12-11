@@ -29,7 +29,7 @@ import type {
   SupervisionSnapshot,
 } from './agent-interface'
 import { createSessionState, dispatchHostTool, type HostToolBridgeContext, type HostToolSessionState } from './host-tool-bridge'
-import { runWithExecutionScope, type ExecutionScope } from './execution-scope'
+import { ExecutionTurnSettled, runWithExecutionScope, type ExecutionScope } from './execution-scope'
 import { channelOverlayText } from '../experience/overlay'
 import { workshopSettings } from '../settings'
 import {
@@ -173,7 +173,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
     return this.turnScope?.scope
   }
 
-  protected beginTurnScope(ctx: AgentRunContext): ExecutionScope {
+  protected beginTurnScope(ctx: AgentRunContext, sourceMessageId?: string): ExecutionScope {
     if (this.turnScope) throw new Error('agent turn already active')
     const trusted = ctx.executionScope
     if (trusted && (trusted.agentId !== ctx.agentId || trusted.channelId !== ctx.channelId || trusted.signal !== ctx.signal)) {
@@ -193,8 +193,10 @@ export abstract class BaseAgentImpl implements AgentInterface {
       agentId: ctx.agentId,
       channelId: ctx.channelId,
       sessionId: this.bridgeCtx.channelSessionScope?.sessionId,
+      sourceMessageId,
       ...(hasLease ? { taskId, assignmentGeneration: generation, executionLeaseId: leaseId } : {}),
       signal,
+      runtimeSignal: ctx.signal,
       assertActive: () => {
         if (signal.aborted || this.turnScope?.scope !== scope) throw new Error('agent turn is no longer active')
         validate?.()
@@ -204,11 +206,15 @@ export abstract class BaseAgentImpl implements AgentInterface {
     return scope
   }
 
+  protected markTurnFailed(error: unknown): void {
+    this.turnScope?.controller.abort(error instanceof Error ? error : new Error(String(error)))
+  }
+
   protected endTurnScope(scope: ExecutionScope): void {
     if (this.turnScope?.scope !== scope) return
     const { controller } = this.turnScope
     this.turnScope = undefined
-    controller.abort(new Error('agent turn ended'))
+    controller.abort(new ExecutionTurnSettled('agent turn ended'))
   }
 
   protected dispatchTurnHostTool(toolName: string, args: Record<string, unknown>, scope: ExecutionScope, activeRootTaskId?: string): Promise<{ text: string, isError?: boolean }> {
@@ -257,7 +263,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
       && (!ctx.executionScope || !taskId || ctx.executionScope.taskId !== taskId)) {
       throw new Error('assigned task requires a matching execution lease')
     }
-    const scope = this.beginTurnScope(ctx)
+    const scope = this.beginTurnScope(ctx, request.message.messageId)
     this.currentSessionBlock = request.session?.block ?? null
     const sourceChatMessageId = typeof request.message.metadata?.['x-aw-source-chat-message-id'] === 'string'
       ? String(request.message.metadata['x-aw-source-chat-message-id'])
@@ -372,6 +378,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
     }
     catch (err) {
       // 决策失败必须可见(此前静默返回 [],lead 永久失声而无任何痕迹);空决策语义不变
+      this.markTurnFailed(err)
       console.error(`[${this.agentName}/supervise] 决策回合失败(本轮按空决策处理):`, err instanceof Error ? err.message : err)
       return []
     }

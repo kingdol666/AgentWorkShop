@@ -44,7 +44,9 @@ export default defineApiHandler(async (event) => {
   }
   const rows = internal.deps.repos.messages.listRecentByChannel(channelId, query.limit ?? 50)
   // 倒序返回最新在前(前端按需反转)
-  return rows.map(row => ({
+  return rows.filter(row => manager.canReadWorkProjectSession(channelId, row.sessionId, user)
+    && manager.canReadWorkProjectAgent(channelId, row.fromAgentId, user)
+    && manager.canReadWorkProjectAgent(channelId, row.toAgentId, user)).map(row => ({
     id: row.id,
     channelId: row.channelId,
     taskId: row.taskId,

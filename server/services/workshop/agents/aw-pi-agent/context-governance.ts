@@ -6,6 +6,7 @@
  * 压缩发生在回合间隙（内核不流式时）；失败一律放行，不阻断业务回合。
  */
 import type { AgentContextStats } from '../../types/task'
+import { AppError } from '../../../../utils/errors'
 import { renderPrompt } from '../../prompts/loader'
 import { ompSettings } from '../../settings'
 import { AwPiAgentImplPermission } from './permission'
@@ -66,42 +67,66 @@ export abstract class AwPiAgentImplContext extends AwPiAgentImplPermission {
     }
   }
 
-  /**
-   * 回合前/落定后的压缩门控：低于阈值或间隔内直接返回；压缩失败放行并记录。
-   * 只在回合间隙发起（内核流式中不发）。
-   */
+  canCompactContext(): boolean {
+    return this.compactEnabled()
+  }
+
+  async compactContext(): Promise<void> {
+    if (!this.canCompactContext()) throw new AppError(409, 'CONTEXT_COMPACT_UNSUPPORTED', '当前引擎未启用手动压缩')
+    const kernel = this.kernel
+    if (!kernel) throw new AppError(409, 'CONTEXT_UNAVAILABLE', '引擎尚未建立会话')
+    if (kernel.isStreaming || kernel.isCompacting || this.compacting) {
+      throw new AppError(409, 'CONTEXT_BUSY', '引擎仍在执行或压缩')
+    }
+    try {
+      const applied = await this.performCompaction(kernel, 'manual')
+      if (!applied) throw new AppError(409, 'CONTEXT_COMPACT_NOOP', '引擎没有生成压缩结果')
+    }
+    catch (err) {
+      if (err instanceof Error && /^(Already compacted|Nothing to compact)/i.test(err.message)) {
+        throw new AppError(409, 'CONTEXT_COMPACT_NOOP', '会话已经压缩或内容不足')
+      }
+      throw err
+    }
+  }
+
+  /** Automatic compaction applies thresholds and never fails the surrounding turn. */
   protected async contextGate(reason: string): Promise<void> {
     if (!this.compactEnabled() || this.compacting) return
     const kernel = this.kernel
-    if (!kernel) return
-    if (kernel.isStreaming) return
+    if (!kernel || kernel.isStreaming || kernel.isCompacting) return
     const usage = kernel.getContextUsage()
     const percent = usage?.percent ?? (usage && usage.contextWindow > 0 && typeof usage.tokens === 'number'
       ? Math.min(1, usage.tokens / usage.contextWindow)
       : null)
     if (percent === null || percent < this.compactThreshold()) return
     if (Date.now() - this.lastCompactAt < this.compactMinIntervalMs()) return
+    try {
+      await this.performCompaction(kernel, reason, usage?.tokens ?? undefined)
+    }
+    catch (err) {
+      console.warn(`[aw-pi/${this.selfAgentId}] 上下文压缩失败(放行): ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
 
+  private async performCompaction(kernel: NonNullable<typeof this.kernel>, reason: string, tokensBefore?: number): Promise<boolean> {
     this.compacting = true
-    const tokensBefore = usage?.tokens ?? undefined
     let compactTimer: ReturnType<typeof setTimeout> | undefined
     try {
-      // 压缩摘要是一次真实 LLM 调用:上游网关挂起/预算异常时可能长时间不返回。
-      // post-settle 压缩被 AgentRuntime.stop() 作为生命周期屏障等待,一旦无界等待,
-      // 卸载会长时间卡住并留下 stoppingAgents 墓碑,该成员之后的新任务一直停在 ASSIGNED。
-      // 因此这里给压缩一个硬上限;超时放行(压缩失败不阻塞回合)。
+      // Bound the lock even if the upstream compaction call stops responding.
       const timeoutMs = compactTimeoutMs()
       const timeout = new Promise<never>((_, reject) => {
-        compactTimer = setTimeout(() => reject(new Error(`compact 超过 ${timeoutMs}ms 未返回`)), timeoutMs)
+        compactTimer = setTimeout(() => {
+          kernel.abortCompaction?.()
+          reject(new AppError(504, 'CONTEXT_COMPACT_TIMEOUT', `压缩超过 ${timeoutMs}ms 未返回`))
+        }, timeoutMs)
         compactTimer.unref?.()
       })
       const result = await Promise.race([kernel.compact(this.compactionHints()), timeout])
       if (result?.summary) {
         await this.harvestCompaction(result.summary, result.tokensBefore ?? tokensBefore, result.tokensAfter, reason)
       }
-    }
-    catch (err) {
-      console.warn(`[aw-pi/${this.selfAgentId}] 上下文压缩失败(放行): ${err instanceof Error ? err.message : String(err)}`)
+      return result !== null
     }
     finally {
       if (compactTimer) clearTimeout(compactTimer)

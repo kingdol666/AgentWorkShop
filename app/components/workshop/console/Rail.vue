@@ -4,7 +4,7 @@
  *   顶部 侧栏开合 → 品牌(回总览) → ⌘K →
  *   中部六个视图位(对话/时间线/泳道/任务板/同屏/小镇;tooltip+active 填充态)
  *   → A2A 调试器 →
- *   底部 头像(回总览;登录态逃生口)。
+ *   底部 设置(带返回工作台上下文) · 头像(回总览;登录态逃生口)。
  *
  * 视图语义与数字快捷键/⌘K/深链同一份状态(页面持有的 view),本组件只做呈现与上抛。
  * 窄屏(≤1023)不渲染本轨(页面层 v-if)——切换条仍由顶栏承载。
@@ -12,9 +12,12 @@
 import { useUserStore } from '@/app/stores/workshop/user'
 import type { CenterView } from '@/app/pages/workshop/composables/useWorkspaceShell'
 
-defineProps<{
+const props = defineProps<{
   /** 聚焦 channel;undefined = 无频道(视图位禁用,仅品牌/侧栏/⌘K/A2A 可用) */
   channelId?: string
+  /** 当前 workspace 与选中会话;设置页据此提供「返回工作台」上下文 */
+  wsId?: string
+  sessionId?: string | null
 }>()
 
 const view = defineModel<CenterView>('view', { required: true })
@@ -39,6 +42,13 @@ const items: Array<{ value: CenterView, icon: string, key: string }> = [
 const avatarLetter = computed(() => (userStore.user?.email?.trim()?.[0] ?? 'A').toUpperCase())
 const goOverview = (): void => {
   navigateTo('/workshop')
+}
+const openSettings = (): void => {
+  const query: Record<string, string> = {}
+  if (props.wsId) query.returnWorkspace = props.wsId
+  if (props.channelId) query.returnChannel = props.channelId
+  if (props.sessionId) query.returnSession = props.sessionId
+  void navigateTo({ path: '/settings', query })
 }
 </script>
 
@@ -114,6 +124,15 @@ const goOverview = (): void => {
     </div>
 
     <div class="rail-foot">
+      <button
+        class="rail-btn"
+        type="button"
+        :aria-label="$t('menu.settings')"
+        :title="$t('menu.settings')"
+        @click="openSettings"
+      >
+        <span class="i-tabler-settings im-pop" />
+      </button>
       <button
         class="rail-avatar"
         type="button"

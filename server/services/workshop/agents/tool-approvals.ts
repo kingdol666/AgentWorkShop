@@ -9,7 +9,9 @@
 import { randomUUID } from 'node:crypto'
 import { getOps } from '../ops/ops'
 import { securityHitlTimeoutMode, securityHitlTimeoutMs } from '../settings'
-import { getHitlRegistry } from './hitl-registry'
+import { AppError } from '@/server/utils/errors'
+import { getHitlRegistry, resolveHitlRuntime } from './hitl-registry'
+import { signalDeferredIndustrialApproval } from './industrial/deferred-approval'
 import { sendHitlNote } from '../runtime/platform-notice'
 import { notifyLineOperators } from '../runtime/line-notify'
 import { getDcwController } from '../dcw/dcw-controller'
@@ -51,20 +53,24 @@ export interface ToolApprovalDecision {
   choice?: number
 }
 
+/** Persists the effective local decision before tool execution may proceed. */
+export type PersistToolApprovalDecision = (decision: Omit<ToolApprovalDecision, 'id'>) => void
+
+interface PendingApproval {
+  approval: ToolApproval
+  resolve: (r: ToolApprovalDecision) => void
+  title?: string
+  lineId?: string
+  timer?: NodeJS.Timeout
+  remindTimers: NodeJS.Timeout[]
+  executionScope?: ExecutionScope
+  removeAbortListener?: () => void
+  deferred?: boolean
+  committed?: boolean
+}
+
 class ToolApprovalService {
-  private pending = new Map<string, {
-    approval: ToolApproval
-    resolve: (r: ToolApprovalDecision) => void
-    /** 自动拒绝 timer(reject 模式;hold 模式无 → 不自动拒,仅周期催办) */
-    timer?: NodeJS.Timeout
-    /** 未读升级提醒 timers(50%/85% TTL;decide/超时统一清理;hold 模式为周期催办) */
-    remindTimers: NodeJS.Timeout[]
-    /** 审批单归属产线(线域定向通知用;可空 = 推导不出) */
-    lineId?: string
-    /** Trusted task execution scope captured at approval creation. */
-    executionScope?: ExecutionScope
-    removeAbortListener?: () => void
-  }>()
+  private pending = new Map<string, PendingApproval>()
 
   private history: ToolApproval[] = []
   private approvalListeners = new Map<string, Set<() => void>>()
@@ -89,38 +95,84 @@ class ToolApprovalService {
     }
   }
 
-  private addPending(id: string, entry: NonNullable<ReturnType<typeof this.pending.get>>): void {
+  private addPending(id: string, entry: PendingApproval): void {
     this.pending.set(id, entry)
     if (entry.executionScope) {
       const signal = entry.executionScope.signal
       const onAbort = () => this.cancelEntry(id, '任务执行已中止,审批失效,指令未执行')
       signal.addEventListener('abort', onAbort, { once: true })
       entry.removeAbortListener = () => signal.removeEventListener('abort', onAbort)
+      if (signal.aborted) onAbort()
     }
-    this.notifyApprovalChange(entry.approval.agentId)
-    if (entry.executionScope?.signal.aborted) this.cancelEntry(id, '任务执行已中止,审批失效,指令未执行')
   }
 
-  private removePending(id: string): NonNullable<ReturnType<typeof this.pending.get>> | undefined {
-    const entry = this.pending.get(id)
-    if (!entry) return undefined
-    this.pending.delete(id)
+  private clearPendingTimers(entry: PendingApproval): void {
     clearTimeout(entry.timer)
     entry.remindTimers.forEach(clearTimeout)
     entry.removeAbortListener?.()
+  }
+
+  private removePending(entry: PendingApproval): void {
+    this.pending.delete(entry.approval.id)
+    this.clearPendingTimers(entry)
     this.notifyApprovalChange(entry.approval.agentId)
-    return entry
+  }
+
+  private settleWithoutApproval(entry: PendingApproval, outcome: 'expired' | 'cancelled', comment: string): void {
+    const { approval } = entry
+    approval.status = outcome === 'expired' ? 'expired' : 'denied'
+    approval.comment = comment
+    approval.decidedAt = new Date().toISOString()
+    this.remember(approval)
+    this.removePending(entry)
+
+    const registry = getHitlRegistry()
+    let channelId: string | undefined
+    try {
+      const repo = resolveHitlRuntime()?.groupChat.hitl
+      const row = repo?.find('dcw-approval', approval.id)
+      if (row && repo?.finalize(row.id, outcome, { decision: { comment }, nativeConfirmed: false })) {
+        channelId = row.channelId
+      }
+    }
+    catch (err) {
+      console.warn('[tool-approvals] 审批终态落库失败:', err instanceof Error ? err.message : err)
+    }
+    registry.settle('dcw-approval', approval.id, { outcome, status: outcome, nativeConfirmed: false, channelId, agentId: approval.agentId })
+    entry.resolve({ approved: false, comment, id: approval.id })
+  }
+
+  private expire(entry: PendingApproval): void {
+    const { approval, lineId, title } = entry
+    if (approval.status !== 'pending' || entry.committed) return
+    this.settleWithoutApproval(entry, 'expired', '审批超时未处理,默认拒绝,指令未执行')
+    const summary = `审批 ${approval.id}(${title ?? approval.nodeId})超过时限未裁决,已按默认拒绝收口,指令未执行。`
+    try {
+      sendHitlNote({ agentId: approval.agentId, title: '⛔ 审批已超时自动拒绝', summary })
+      if (lineId) {
+        notifyLineOperators(lineId, {
+          eventId: `hitl_expired:dcw-approval:${approval.id}`,
+          title: '⛔ 审批已超时自动拒绝',
+          body: summary,
+          hitlKind: 'dcw-approval',
+          hitlId: approval.id,
+        })
+      }
+    }
+    catch { /* 通知失败不影响审批主流程 */ }
+  }
+
+  expireIfDue(id: string): boolean {
+    const entry = this.pending.get(id)
+    if (!entry || entry.committed || !(Date.parse(entry.approval.expiresAt) <= Date.now())) return false
+    this.expire(entry)
+    return true
   }
 
   private cancelEntry(id: string, reason: string): boolean {
-    const entry = this.removePending(id)
-    if (!entry) return false
-    entry.approval.status = 'denied'
-    entry.approval.comment = reason
-    entry.approval.decidedAt = new Date().toISOString()
-    this.remember(entry.approval)
-    getHitlRegistry().resolve('dcw-approval', id, 'cancelled')
-    entry.resolve({ approved: false, comment: reason, id })
+    const entry = this.pending.get(id)
+    if (!entry || entry.committed || entry.approval.status !== 'pending' || this.expireIfDue(id)) return false
+    this.settleWithoutApproval(entry, 'cancelled', reason)
     return true
   }
 
@@ -130,11 +182,14 @@ class ToolApprovalService {
    *  opts.payload 携带结构化审批载荷(随 pending/history 落库,前端渲染结构化审批卡)。
    *  不传 opts 的既有调用(param_control/manual-approval/recipe 门)行为不变。 */
   request(agentId: string, nodeId: string, kind: 'dcw' | 'daq' | 'kb', detail: string, opts?: { title?: string, timeoutMs?: number, payload?: unknown, executionScope?: ExecutionScope }): Promise<ToolApprovalDecision> {
-    // hold 模式(手动生产语义):审批不自动拒、周期催办;显式传 timeoutMs 的调用方
-    // (整包方案 30min)同样被 hold 覆盖 —— 真人在环时"等人"优先于"限时"。
     const executionScope = opts?.executionScope ?? currentExecutionScope()
-    const hold = securityHitlTimeoutMode() === 'hold'
-    const timeoutMs = hold ? 0 : (opts?.timeoutMs ?? TIMEOUT_MS())
+    const hold = kind !== 'dcw' && securityHitlTimeoutMode() === 'hold'
+    const configuredTimeout = opts?.timeoutMs ?? TIMEOUT_MS()
+    const timeoutMs = kind === 'dcw'
+      ? (Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? Math.ceil(configuredTimeout) : 1)
+      : hold ? 0 : configuredTimeout
+    const createdAtMs = Date.now()
+    const expiresAtMs = createdAtMs + Math.min(timeoutMs, 2 ** 31 - 1)
     const approval: ToolApproval = {
       id: `ap-${randomUUID().slice(0, 8)}`,
       agentId,
@@ -142,8 +197,8 @@ class ToolApprovalService {
       kind,
       detail,
       ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
-      createdAt: new Date().toISOString(),
-      expiresAt: timeoutMs > 0 ? new Date(Date.now() + timeoutMs).toISOString() : '',
+      createdAt: new Date(createdAtMs).toISOString(),
+      expiresAt: timeoutMs > 0 ? new Date(expiresAtMs).toISOString() : '',
       status: 'pending',
       comment: '',
       choice: null,
@@ -181,6 +236,7 @@ class ToolApprovalService {
       })
     }
     return new Promise((resolve) => {
+      const entry: PendingApproval = { approval, resolve, title: opts?.title, lineId, executionScope, remindTimers: [] }
       if (hold) {
         // hold:无自动拒绝 timer;每 5 分钟催办一次(线域定向 + 频道通告),直至人工裁决
         const escalated = new Set<number>()
@@ -208,7 +264,9 @@ class ToolApprovalService {
         }
         const remindTimer = setInterval(remind, REMIND_EVERY_MS)
         remindTimer.unref?.()
-        this.addPending(approval.id, { approval, resolve, remindTimers: [remindTimer], ...(lineId ? { lineId } : {}), ...(executionScope ? { executionScope } : {}) })
+        entry.remindTimers = [remindTimer]
+        this.addPending(approval.id, entry)
+        if (this.pending.has(approval.id)) this.notifyApprovalChange(agentId)
         return
       }
       // 未读升级(2026-10-05 评审):此前超时=静默 approved:false —— 「人没看到→自动拒绝」。
@@ -216,7 +274,7 @@ class ToolApprovalService {
       const escalated = new Set<number>()
       const remindAt = (frac: number) => {
         const t = setTimeout(() => {
-          if (!this.pending.has(approval.id) || escalated.has(frac)) return
+          if (!this.pending.has(approval.id) || escalated.has(frac) || this.expireIfDue(approval.id)) return
           escalated.add(frac)
           const summary = `${approval.kind.toUpperCase()} 审批 ${approval.id}(${opts?.title ?? approval.nodeId})尚未裁决;${Math.round((1 - frac) * 100)}% 时限后默认拒绝(指令不执行)。请立即在频道提醒人工,或准备按拒绝口径修订方案。`
           try {
@@ -236,47 +294,21 @@ class ToolApprovalService {
               hitlId: approval.id,
             })
           }
-        }, Math.round(timeoutMs * frac))
+        }, createdAtMs + Math.round((expiresAtMs - createdAtMs) * frac) - Date.now())
         t.unref?.()
         return t
       }
-      const remindTimers = [remindAt(0.5), remindAt(0.85)]
-      const timer = setTimeout(() => {
-        remindTimers.forEach(clearTimeout)
-        // 到期权威收口(2026-11-16 复现回归):过去先查 pending 表,表项被其它路径
-        // (熔断收口/取消/重装)提前摘除时这里直接 return,审批单永久悬挂在
-        // status=pending、无任何终态通告。现在以审批单自身状态为准:仍是 pending
-        // 就必须在此落定 expired,无论 pending 表还认不认它。
-        if (approval.status !== 'pending') return
-        this.removePending(approval.id)
-        approval.status = 'expired'
-        approval.decidedAt = new Date().toISOString()
-        approval.comment = '审批超时未处理,默认拒绝,指令未执行'
-        this.remember(approval)
-        getHitlRegistry().resolve('dcw-approval', approval.id, 'expired')
-        // 超时终态必须可观测:此前只发 50%/85% 预警,真正的"已自动拒绝"不落任何
-        // 通告 —— 频道/线域对结果失明(实测:卡被摘除后 1 小时才在对账里看到 failed)。
-        const expiredSummary = `审批 ${approval.id}(${opts?.title ?? approval.nodeId})超过时限未裁决,已按默认拒绝收口,指令未执行。`
-        try {
-          sendHitlNote({ agentId: approval.agentId, title: '⛔ 审批已超时自动拒绝', summary: expiredSummary })
-        }
-        catch { /* 通知失败不影响审批主流程 */ }
-        if (lineId) {
-          notifyLineOperators(lineId, {
-            eventId: `hitl_expired:dcw-approval:${approval.id}`,
-            title: '⛔ 审批已超时自动拒绝',
-            body: expiredSummary,
-            hitlKind: 'dcw-approval',
-            hitlId: approval.id,
-          })
-        }
-        resolve({ approved: false, comment: approval.comment, id: approval.id })
-      }, timeoutMs)
-      // 不 unref:审批 Promise 的完成依赖此计时器。调用方(Agent 回合/插件/测试)
-      // 在等待期间可能没有其它活跃句柄;unref 会让事件循环提前清空 → 超时不触发、
-      // Promise 永久 pending(Node 报 "event loop has already resolved")。
-      // 计时器在 decide/cancelPendingFor/超时路径均 clearTimeout,不会泄漏。
-      this.addPending(approval.id, { approval, resolve, timer, remindTimers, ...(lineId ? { lineId } : {}), ...(executionScope ? { executionScope } : {}) })
+      entry.remindTimers = [remindAt(0.5), remindAt(0.85)]
+      const remaining = () => expiresAtMs - Date.now()
+      const onTimeout = () => {
+        if (approval.status !== 'pending' || entry.committed) return
+        if (remaining() > 0) entry.timer = setTimeout(onTimeout, remaining())
+        else this.expire(entry)
+      }
+      entry.timer = setTimeout(onTimeout, remaining())
+      this.addPending(approval.id, entry)
+      if (kind === 'dcw' && this.pending.has(approval.id)) entry.deferred = signalDeferredIndustrialApproval(approval)
+      if (this.pending.has(approval.id)) this.notifyApprovalChange(agentId)
     })
   }
 
@@ -297,10 +329,14 @@ class ToolApprovalService {
     }
   }
 
-  /** 裁决一次挂起审批;choice = 多方案选定包下标(可选;仅结构化审批单语义化使用,落历史留痕) */
-  decide(id: string, approved: boolean, comment: string, decidedBy = '', decidedName = '', choice?: number): ToolApproval {
+  private requireDecidable(id: string, approved: boolean): PendingApproval {
     const entry = this.pending.get(id)
-    if (!entry) throw new Error(`审批不存在或已处理: ${id}`)
+    if (!entry || entry.committed || entry.approval.status !== 'pending') {
+      throw new AppError(409, 'ALREADY_RESOLVED', `审批不存在或已处理: ${id}`)
+    }
+    if (this.expireIfDue(id)) {
+      throw new AppError(409, 'ALREADY_RESOLVED', `审批不存在或已处理: ${id} (expired)`)
+    }
     if (approved && entry.executionScope) {
       try {
         if (entry.executionScope.signal.aborted) throw new Error('task execution aborted')
@@ -308,11 +344,39 @@ class ToolApprovalService {
       }
       catch {
         this.cancelEntry(id, '任务执行已失效,审批按拒绝收敛,指令未执行')
-        throw new Error(`审批不存在或已处理: ${id} (任务执行已失效)`)
+        throw new AppError(409, 'ALREADY_RESOLVED', `审批不存在或已处理: ${id} (任务执行已失效)`)
+      }
+      if (this.pending.get(id) !== entry || entry.committed || this.expireIfDue(id)) {
+        throw new AppError(409, 'ALREADY_RESOLVED', `审批不存在或已处理: ${id}`)
       }
     }
+    return entry
+  }
+
+  /** Authorize an optimizer side effect after the last freshness check. */
+  commitForExecution(id: string, authorize?: () => void): (approved: boolean, comment: string, by: string, name: string, choice?: number) => ToolApproval {
+    const entry = this.requireDecidable(id, true)
+    authorize?.()
+    entry.committed = true
+    this.clearPendingTimers(entry)
+    return (approved, comment, by, name, choice) => {
+      if (entry.approval.status !== 'pending') {
+        throw new AppError(409, 'ALREADY_RESOLVED', `审批不存在或已处理: ${id}`)
+      }
+      return this.finishDecision(entry, approved, comment, by, name, choice)
+    }
+  }
+
+  /** 裁决一次挂起审批;choice = 多方案选定包下标(可选;仅结构化审批单语义化使用,落历史留痕) */
+  decide(id: string, approved: boolean, comment: string, decidedBy = '', decidedName = '', choice?: number, persistDecision?: PersistToolApprovalDecision): ToolApproval {
+    const entry = this.requireDecidable(id, approved)
+    persistDecision?.({ approved, comment, choice })
+    return this.finishDecision(entry, approved, comment, decidedBy, decidedName, choice)
+  }
+
+  private finishDecision(entry: PendingApproval, approved: boolean, comment: string, decidedBy: string, decidedName: string, choice?: number): ToolApproval {
+    const { id } = entry.approval
     const choiceNorm = Number.isInteger(choice) ? (choice as number) : null
-    this.removePending(id)
     entry.approval.status = approved ? 'approved' : 'denied'
     entry.approval.comment = String(comment ?? '').trim()
     entry.approval.choice = choiceNorm
@@ -320,6 +384,7 @@ class ToolApprovalService {
     entry.approval.decidedBy = decidedBy
     entry.approval.decidedName = decidedName
     this.remember(entry.approval)
+    this.removePending(entry)
     // Recipe 下发频控锚:仅"已批准"的下发族审批落锚(审批=计时起点;未批准不计时)。
     // recipe_update 只写定义不触产线,排除;失败仅告警不反噬裁决主流程。
     if (approved) {
@@ -346,6 +411,21 @@ class ToolApprovalService {
     getHitlRegistry().resolve('dcw-approval', id, 'answered', decidedBy || undefined)
     entry.resolve({ approved, comment: entry.approval.comment, id, ...(choiceNorm != null ? { choice: choiceNorm } : {}) })
     return entry.approval
+  }
+
+  findPending(id: string): ToolApproval | undefined {
+    return this.pending.get(id)?.approval
+  }
+
+  isDeferred(id: string): boolean {
+    return this.pending.get(id)?.deferred === true
+  }
+
+  hasPendingSynchronousApproval(agentId: string): boolean {
+    for (const entry of this.pending.values()) {
+      if (entry.approval.agentId === agentId && !entry.deferred) return true
+    }
+    return false
   }
 
   /** 审批面板拉取(指定 Agent 的待处理;agentId 空 = 全部) */
@@ -469,6 +549,7 @@ class ToolApprovalService {
     // S4:优先读持久化表(重启后仍可查);未接线(测试/降级)回退内存窗口
     const repo = getOps()?.approvalHistory
     if (repo) {
+      const hitl = resolveHitlRuntime()?.groupChat?.hitl
       return repo.list(HISTORY_CAP * 4).map(r => ({
         id: r.id,
         agentId: r.agentId,
@@ -484,8 +565,7 @@ class ToolApprovalService {
         decidedBy: r.decidedBy,
         decidedName: r.decidedName,
         createdAt: r.createdAt,
-        // 持久化表未存到期时刻:按超时窗从 createdAt 派生(仅展示用)
-        expiresAt: new Date(Date.parse(r.createdAt) + TIMEOUT_MS()).toISOString(),
+        expiresAt: hitl?.find('dcw-approval', r.id)?.expiresAt ?? '',
       }))
     }
     return this.history

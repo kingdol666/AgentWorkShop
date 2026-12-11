@@ -11,6 +11,9 @@
  *  - channel：额外允许频道成员读取并加入（加入后才可发言）。
  */
 import { ManagerTasks } from './tasks'
+import { randomBytes } from 'node:crypto'
+import { lstatSync, mkdirSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createChannelSessionRepo, type ChannelSessionRow } from '../../db/channel-session.repo'
 import { createSessionMemberRepo, type SessionMemberRow } from '../../db/session-member.repo'
 import { AppError } from '../../../../utils/errors'
@@ -18,6 +21,8 @@ import { buildMessage } from './helpers'
 import { parseJson } from '../../db/database'
 import { userRepository } from '../../../../repositories/user.repository'
 import { lineMode } from '../../permissions'
+import { requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
+import { isWorkProjectSession, requireBoundWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
 
 export type SessionVisibility = 'private' | 'channel'
 export type SessionActorRole = 'owner' | 'member' | 'admin' | 'public' | 'invited' | null
@@ -51,14 +56,28 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
   protected sessionRepo = () => createChannelSessionRepo(this.deps.db)
 
   /** 单会话访问视图（纯读；不抛 403，供列表/详情复用） */
-  sessionAccessOf(channelId: string, sessionId: string, actor: { id: string, role: string }): SessionAccess {
+  sessionAccessOf(channelId: string, sessionId: string, actor: { id: string, role: string }, channelOptions?: { repairOwner?: boolean }): SessionAccess {
     const session = this.getChannelSession(sessionId)
     if (!session || session.channelId !== channelId) {
       throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
     }
-    this.requireChannelMember(channelId, actor)
+    this.requireChannelMember(channelId, actor, channelOptions)
     const channel = this.requireChannelRow(channelId)
     const member = this.sessionMemberRepo().find(sessionId, actor.id)
+    if (isWorkProjectSession(session)) {
+      const owner = workProjectSessionOwner(this.deps.db, session) === actor.id
+      return {
+        session: { ...session, visibility: 'private' },
+        isMember: owner,
+        role: owner ? 'owner' : null,
+        canRead: owner,
+        canPost: owner && session.status === 'active' && !session.archivedAt,
+        canManage: owner,
+        canJoin: false,
+        invited: false,
+        member: owner ? member : undefined,
+      }
+    }
     const isSystemAdmin = actor.role === 'admin'
     const isChannelOwner = channel.ownerUserId === actor.id
     const isCreator = isRealUser(session.createdBy) && session.createdBy === actor.id
@@ -103,11 +122,14 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
 
   requireSessionPost(channelId: string, sessionId: string, actor: { id: string, role: string }): SessionAccess {
     const access = this.sessionAccessOf(channelId, sessionId, actor)
+    const projectBound = isWorkProjectSession(access.session)
+    if (projectBound && !access.canRead) throw new AppError(403, 'SESSION_FORBIDDEN', 'This work project session is owner-private')
     if (access.session.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续发送消息或下发任务')
     if (!access.canPost) {
       if (access.canJoin) throw new AppError(409, 'SESSION_JOIN_REQUIRED', '该会话公开但尚未加入，请先加入会话')
       throw new AppError(403, 'SESSION_FORBIDDEN', '无权向该会话发送消息（未加入或未公开）')
     }
+    if (projectBound) requireBoundWorkProjectRoot(this.deps.db, access.session, this.deps.dataDir)
     // 首次发言的 admin/owner（无成员行）补一条 active 成员，保证名册与后续权限一致
     if (!access.member || access.member.status !== 'active') {
       this.sessionMemberRepo().upsertInvite(sessionId, actor.id, null)
@@ -122,6 +144,62 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     return access
   }
 
+  sessionWorkspaceAccess(channelId: string, sessionId: string, actor: { id: string, role: string }, write = false) {
+    const { session, isMember, canManage } = this.sessionAccessOf(channelId, sessionId, actor, { repairOwner: false })
+    if (!isMember || (write && !canManage)) {
+      throw new AppError(403, 'SESSION_WORKSPACE_FORBIDDEN', 'You do not have permission to access session files')
+    }
+    const root = isWorkProjectSession(session)
+      ? requireBoundWorkProjectRoot(this.deps.db, session, this.deps.dataDir)
+      : requireManagedSessionWorkDirectory(this.deps.dataDir, session)
+    const canEdit = canManage && session.status === 'active' && !session.archivedAt
+    if (write && !canEdit) {
+      throw new AppError(409, 'SESSION_WORKSPACE_READ_ONLY', 'Closed or archived session files are read-only')
+    }
+    return { root, canEdit }
+  }
+
+  /**
+   * 一次性文件管理器打开凭据（2026-12-11）。
+   * 渲染进程只拿不透明 token；桌面主进程读取后删除，只打开服务端已授权的根，
+   * 不把绝对路径暴露给 Web 页面，也不接受渲染进程传入的任意路径。
+   */
+  issueWorkspaceRevealToken(channelId: string, sessionId: string, actor: { id: string, role: string }): { token: string } {
+    const { root } = this.sessionWorkspaceAccess(channelId, sessionId, actor)
+    const dataDir = this.deps.dataDir
+    if (!dataDir) throw new AppError(503, 'SESSION_WORKSPACE_UNAVAILABLE', 'Managed session directory is unavailable')
+    if (!/^[a-f0-9]{64}$/.test(process.env.AW_DESKTOP_INSTANCE ?? '')) {
+      throw new AppError(403, 'SESSION_WORKSPACE_DESKTOP_ONLY', 'Opening a folder requires the desktop app')
+    }
+    const directory = join(realpathSync.native(dataDir), 'session-reveal')
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    if (realpathSync.native(directory) !== directory || !lstatSync(directory).isDirectory()) {
+      throw new AppError(503, 'SESSION_WORKSPACE_UNAVAILABLE', 'Workspace reveal directory is unavailable')
+    }
+    const now = Date.now()
+    let pending = 0
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isFile() || !/^[a-f0-9]{64}\.json$/.test(entry.name)) continue
+      const file = join(directory, entry.name)
+      const stats = lstatSync(file, { throwIfNoEntry: false })
+      if (!stats?.isFile()) continue
+      if (now - stats.mtimeMs >= 60_000) {
+        try {
+          unlinkSync(file)
+        }
+        catch { /* The desktop process may have consumed it concurrently. */ }
+      }
+      else pending++
+    }
+    if (pending >= 64) throw new AppError(429, 'SESSION_WORKSPACE_REVEAL_BUSY', 'Too many pending folder opens')
+    const stats = lstatSync(root, { bigint: true })
+    if (!stats.isDirectory()) throw new AppError(503, 'SESSION_WORKSPACE_UNAVAILABLE', 'Workspace directory is unavailable')
+    const token = randomBytes(32).toString('hex')
+    const payload = { path: root, expiresAt: now + 60_000, dev: String(stats.dev), ino: String(stats.ino) }
+    writeFileSync(join(directory, `${token}.json`), JSON.stringify(payload), { mode: 0o600, flag: 'wx' })
+    return { token }
+  }
+
   /** 可见会话清单：可读 + 公开（未加入也可发现）。invited 由邀请收件箱单独处理。 */
   listVisibleChannelSessions(channelId: string, actor: { id: string, role: string }): SessionAccess[] {
     this.requireChannelMember(channelId, actor)
@@ -132,14 +210,11 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
 
   /**
    * 该 peer 在频道内可读的 session 集合（WS 传输层按此过滤私有会话）。
-   * admin/owner 返回全部；普通成员按 sessionAccessOf.canRead。
+   * 管理员也必须遵循工作项目所有权。
    */
   readableSessionIdsOf(channelId: string, actor: { id: string, role: string }): Set<string> {
     const sessions = this.sessionRepo().listByChannel(channelId)
     this.requireChannelMember(channelId, actor)
-    if (actor.role === 'admin' || this.deps.repos.channels.findById(channelId)?.ownerUserId === actor.id) {
-      return new Set(sessions.map(session => session.id))
-    }
     const ids = new Set<string>()
     for (const session of sessions) {
       try {
@@ -148,6 +223,29 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       catch { /* 单条异常不影响其他会话的可读性判定 */ }
     }
     return ids
+  }
+
+  isWorkProjectSessionId(sessionId: string | null | undefined): boolean {
+    const session = sessionId ? this.getChannelSession(sessionId) : undefined
+    return !!session && isWorkProjectSession(session)
+  }
+
+  /** Channel-wide feeds retain managed-session semantics, with no project ACL bypass. */
+  canReadWorkProjectSession(channelId: string, sessionId: string | null | undefined, actor: { id: string, role: string }): boolean {
+    if (!sessionId) return true
+    const session = this.getChannelSession(sessionId)
+    if (!session || !isWorkProjectSession(session)) return true
+    if (session.channelId !== channelId) return false
+    try {
+      return this.sessionAccessOf(channelId, sessionId, actor, { repairOwner: false }).canRead
+    }
+    catch {
+      return false
+    }
+  }
+
+  canReadWorkProjectAgent(channelId: string, agentId: string | null | undefined, actor: { id: string, role: string }): boolean {
+    return this.canReadWorkProjectSession(channelId, this.sessionIdOfAgent(channelId, agentId), actor)
   }
 
   /** 频道会话分页（访问谓词在 SQL 内完成；返回行 + 同口径计数）。 */
@@ -197,7 +295,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
 
   sessionSummaryOf(channelId: string, access: SessionAccess): SessionSummaryView {
     const session = access.session
-    const humanMemberCount = this.sessionMemberRepo().countActive(session.id)
+    const humanMemberCount = isWorkProjectSession(session) ? (access.isMember ? 1 : 0) : this.sessionMemberRepo().countActive(session.id)
     const agentCount = Object.keys(parseJson<Record<string, string>>(session.memberMapJson, {})).length
     const ownerName = session.createdByKind === 'project'
       ? '项目任务'
@@ -226,6 +324,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
   } {
     const access = this.requireSessionRead(channelId, sessionId, actor)
     const humans = this.sessionMemberRepo().listBySession(sessionId)
+      .filter(row => !isWorkProjectSession(access.session) || row.userId === actor.id)
       .map(row => ({ ...row, name: this.displayNameOf(row.userId) }))
     const cloneIds = Object.values(parseJson<Record<string, string>>(access.session.memberMapJson, {}))
     const agents = cloneIds
@@ -250,6 +349,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     userIds: string[]
   }): { invited: string[], skipped: Array<{ userId: string, reason: string }> } {
     const access = this.requireSessionManage(input.channelId, input.sessionId, input.actor)
+    if (isWorkProjectSession(access.session)) throw new AppError(403, 'WORK_PROJECT_PRIVATE', 'Work project sessions cannot be shared')
     if (access.session.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能再邀请成员')
     const channel = this.requireChannelRow(input.channelId)
     const invited: string[] = []
@@ -327,6 +427,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
   acceptSessionInvite(sessionId: string, actor: { id: string, role: string }): SessionSummaryView {
     const session = this.getChannelSession(sessionId)
     if (!session) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    if (isWorkProjectSession(session)) throw new AppError(404, 'INVITE_NOT_FOUND', '没有待接受的会话邀请')
     if (session.status !== 'active' || session.archivedAt) {
       throw new AppError(409, 'SESSION_CLOSED', '会话已关闭或已归档，不能接受邀请')
     }
@@ -371,6 +472,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
   declineSessionInvite(sessionId: string, actor: { id: string, role: string }): { declined: boolean } {
     const session = this.getChannelSession(sessionId)
     if (!session) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
+    if (isWorkProjectSession(session)) return { declined: false }
     // 只校验“本人确有邀请行”，不要求已是频道成员：外部受邀者必须能拒绝。
     const member = this.sessionMemberRepo().find(sessionId, actor.id)
     if (!member || member.status !== 'invited') return { declined: false }
@@ -407,7 +509,10 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
 
   /** 公开/私有切换（创建者或频道 owner/admin） */
   setSessionVisibility(channelId: string, sessionId: string, actor: { id: string, role: string }, visibility: SessionVisibility): SessionSummaryView {
-    this.requireSessionManage(channelId, sessionId, actor)
+    const access = this.requireSessionManage(channelId, sessionId, actor)
+    if (isWorkProjectSession(access.session) && visibility !== 'private') {
+      throw new AppError(403, 'WORK_PROJECT_PRIVATE', 'Work project sessions cannot be shared')
+    }
     if (this.sessionRepo().setVisibility(sessionId, visibility)) {
       this.appendSessionSystemMessage(channelId, sessionId, visibility === 'channel' ? '会话已公开给频道成员' : '会话已设为私有')
     }
@@ -416,7 +521,10 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
 
   /** 我的待接受邀请（跨频道；UI 邀请收件箱/通知兜底） */
   listSessionInvites(userId: string): Array<{ sessionId: string, channelId: string, channelName: string, sessionTitle: string, visibility: SessionVisibility, invitedBy: string | null, invitedByName: string, createdAt: string }> {
-    return this.sessionMemberRepo().listInvitedForUser(userId).map(row => ({
+    return this.sessionMemberRepo().listInvitedForUser(userId).filter((row) => {
+      const session = this.getChannelSession(row.sessionId)
+      return session && !isWorkProjectSession(session)
+    }).map(row => ({
       ...row,
       visibility: row.visibility === 'channel' ? 'channel' : 'private',
       invitedByName: row.invitedBy ? this.displayNameOf(row.invitedBy) : '系统',

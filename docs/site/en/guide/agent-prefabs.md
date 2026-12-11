@@ -6,6 +6,8 @@ AgentPrefabs package role/scenario prompts, multi-dimensional slots, supported m
 
 - **Discovery roots**: built-in `skills/`, managed `<configRoot>/skills`, `~/.agent/skills` (compatibility), `~/.agents/skills`, `$XDG_CONFIG_HOME/agents/skills`, plus explicit `AW_SKILL_ROOTS`.
 - Discovery reads `SKILL.md` metadata only; it never executes `scripts/` or eagerly reads `references/`/`assets/`.
+- Skills installed by npm tooling into `~/.agent/skills` or `~/.agents/skills` are discoverable. If a global npm package keeps Skills inside the package, add its Skill directory to `AW_SKILL_ROOTS` and import it from Settings. AgentWorkShop does not scan the entire global `node_modules` tree.
+- In a session, use `/skill <name> [arguments]`. A managed Skill must be enabled and granted to the target Agent's prefab. Local Desktop allows direct invocation from global roots by default; Web deployments must set `AW_ENABLE_GLOBAL_SKILLS=1`. Invocation gives the Harness `SKILL.md` as guidance. It does not run bundled scripts or grant tool permissions.
 - Import creates an immutable managed copy (`<configRoot>/skills/<name>/<hash>/`), **disabled by default**. Enabling only makes it selectable by AgentPrefabs.
 - `allowed-tools` is experimental metadata and grants no platform permission.
 - Name collisions keep every source and report a diagnostic; nothing is silently shadowed.

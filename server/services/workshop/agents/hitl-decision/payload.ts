@@ -5,6 +5,7 @@
 import type { HitlDecisionPayload } from './shared'
 import type { HitlStatus } from '../../db/hitl-request.repo'
 import { AppError } from '@/server/utils/errors'
+import { resolveCodexDecision, resolveOpenCodeNativeResponse } from '../acp-hitl-mapping'
 
 // ============================================================================
 // response 枚举白名单(未知枚举直接拒绝,不得默认允许 —— §13.5)
@@ -26,6 +27,21 @@ export function assertDecisionPayload(kind: string, decision: HitlDecisionPayloa
   }
   if (!allowed.has(response)) {
     throw new AppError(400, 'INVALID_RESPONSE', `未知 response 枚举「${response}」(kind=${kind} 仅允许 ${[...allowed].join('|')});已拒绝,不会按默认值放行`)
+  }
+}
+
+/** Use the same effective decision for native delivery, audit, and persistence. */
+export function normalizeDecisionPayload(kind: string, requestType: 'question' | 'approval', decision: HitlDecisionPayload): void {
+  decision.response = decision.response?.trim() || undefined
+  if (decision.cancelled === true || decision.response === 'cancel') {
+    decision.cancelled = true
+    decision.confirmed = false
+    decision.response = undefined
+    decision.choice = undefined
+  }
+  else if (requestType === 'approval') {
+    if (kind === 'codex-approval') decision.confirmed = resolveCodexDecision(decision) === 'accept'
+    if (kind === 'opencode-permission') decision.confirmed = resolveOpenCodeNativeResponse(decision) !== 'reject'
   }
 }
 

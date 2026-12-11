@@ -178,6 +178,8 @@ export const createPiKernel: PiKernelFactory = async (input) => {
     get sessionId() { return session.sessionId },
     get sessionFile() { return session.sessionFile },
     get isStreaming() { return session.isStreaming },
+    get isCompacting() { return session.isCompacting },
+    abortCompaction() { session.abortCompaction() },
     subscribe(listener) {
       // pi 的 AgentSessionEvent 是超集；平台侧只消费 PiKernelEvent 声明的字段
       const handler = (event: unknown): void => listener(event as PiKernelEvent)
@@ -212,7 +214,9 @@ export const createPiKernel: PiKernelFactory = async (input) => {
     },
     getContextUsage(): PiKernelUsage | null {
       const usage = session.getContextUsage()
-      return usage ? { tokens: usage.tokens, contextWindow: usage.contextWindow, percent: usage.percent } : null
+      if (!usage) return null
+      // Pi reports percentage points; AgentContextStats uses a unit fraction.
+      return { tokens: usage.tokens, contextWindow: usage.contextWindow, percent: usage.percent === null ? null : Math.min(1, Math.max(0, usage.percent / 100)) }
     },
     compact(hints): Promise<PiKernelCompaction | null> {
       return session.compact(hints).then(result => result

@@ -23,15 +23,20 @@ import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import { useUserStore } from '@/app/stores/workshop/user'
 import { useChatStore, chatErrorCode, chatErrorMessage } from '@/app/stores/workshop/chat'
 import { useComposerMentions, type ComposerMode, type MentionCandidate } from '@/app/composables/workshop/useComposerMentions'
+import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
+import { sessionComposerPath, uploadChatAttachment } from '@/app/composables/workshop/useSessionComposerTools'
+import WorkProjectPicker from '@/app/components/workshop/WorkProjectPicker.vue'
 import ComposerToolbar from '@/app/components/workshop/composer/ComposerToolbar.vue'
 import MentionMenu from '@/app/components/workshop/composer/MentionMenu.vue'
 import ReplyChip from '@/app/components/workshop/composer/ReplyChip.vue'
 import StatusChip from '@/app/components/workshop/composer/StatusChip.vue'
+import SessionCommandMenu, { type CommandItem } from '@/app/components/workshop/session-chat/SessionCommandMenu.vue'
 import type { AepChatMention } from '#shared/workshop-protocol'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{ channelId: string }>()
+const workProjectId = defineModel<string | null>('workProjectId', { default: null })
 const emit = defineEmits<{
   (e: 'submitted'): void
   /** 未选中会话时发给 Agent：服务端已建会话并落首条，页面据此选中新会话 */
@@ -54,6 +59,24 @@ const canManage = computed(() => perms.value?.canManage === true)
 /** 我已是成员(owner 视为成员) */
 const isMember = computed(() => perms.value?.isMember === true)
 
+// ===== 新会话工作目录（用户选择；首条消息建会话时绑定） =====
+const { items: workProjects, loaded: workProjectsLoaded, refresh: refreshWorkProjects } = useWorkProjects()
+const projectPickerOpen = ref(false)
+const selectedWorkProject = computed(() => workProjects.value.find(p => p.id === workProjectId.value) ?? null)
+const projectLabels = computed(() => locale.value.startsWith('zh')
+  ? { choose: '选择工作目录', none: '不在项目中工作', change: '更换工作目录' }
+  : { choose: 'Choose work directory', none: 'Work outside a project', change: 'Change work directory' })
+watch(isMember, (member) => {
+  if (member) void refreshWorkProjects()
+}, { immediate: true })
+// A saved selection can outlive a deleted project; clear it once the owner list is authoritative.
+watch([workProjects, workProjectsLoaded], ([list, loaded]) => {
+  if (loaded && workProjectId.value && !list.some(project => project.id === workProjectId.value)) workProjectId.value = null
+})
+function onProjectSelected(project: { id: string } | null) {
+  workProjectId.value = project?.id ?? null
+}
+
 // ===== 频道切换:拉权限(非成员也可调用)+ 名册(非成员 403 → 静默空名册) =====
 watch(() => props.channelId, (cid) => {
   if (!cid) return
@@ -74,6 +97,7 @@ watch(isMember, (member) => {
 
 /** 工具行模式按钮:切换模式并锁定(不再被 canPost 自动改写) */
 const pickMode = (m: ComposerMode): void => {
+  if (sendLoading.value) return
   mode.value = m
   userPickedMode.value = true
 }
@@ -196,9 +220,117 @@ const newClientMessageId = (): string => {
 const fingerprintOf = (text: string, replyToId: string | null, mentions: AepChatMention[]): string =>
   JSON.stringify([text, replyToId, mentions.map(m => `${m.type}:${m.id}`).sort()])
 
-// 频道切换:幂等键不得跨频道复用;用户手选的模式也回到"按新频道能力推导"
+// Files and uploaded IDs must stay with the channel and session that own them.
+interface DraftAttachment { key: string, file: File, uploadedId?: string }
+interface FirstMessageDraft { files: DraftAttachment[], sessionId?: string, pending?: PendingSend }
+const firstMessageDrafts = reactive(new Map<string, FirstMessageDraft>())
+const queuedFiles = computed(() => firstMessageDrafts.get(props.channelId)?.files ?? [])
+const fileInput = ref<HTMLInputElement | null>(null)
+const dragActive = ref(false)
+const hasSessionAccess = computed(() => !!(perms.value?.isMember || perms.value?.isOwner || perms.value?.isAdmin))
+const canAttach = computed(() => hasSessionAccess.value && mode.value !== 'task')
+// ComposerToolbar uses this prop only to test whether the draft is empty.
+const toolbarInput = computed(() => input.value.trim() || (canAttach.value ? queuedFiles.value[0]?.file.name ?? '' : ''))
+
+function draftFor(channelId: string): FirstMessageDraft {
+  if (!firstMessageDrafts.has(channelId)) firstMessageDrafts.set(channelId, { files: [] })
+  return firstMessageDrafts.get(channelId)!
+}
+
+function addFiles(files: FileList | null | undefined): void {
+  if (!files?.length || !canAttach.value || sendLoading.value) return
+  if (queuedFiles.value.length + files.length > 5) {
+    message.warning(t('sessionComposer.slash.fileLimit'))
+    return
+  }
+  const draft = draftFor(props.channelId)
+  for (const file of Array.from(files)) draft.files.push({ key: newClientMessageId(), file })
+}
+
+function onFilesSelected(event: Event): void {
+  const el = event.target as HTMLInputElement
+  addFiles(el.files)
+  el.value = ''
+}
+
+function onDragOver(event: DragEvent): void {
+  const transfer = event.dataTransfer
+  if (!transfer?.types.includes('Files')) return
+  event.preventDefault()
+  dragActive.value = canAttach.value && !sendLoading.value
+  transfer.dropEffect = dragActive.value ? 'copy' : 'none'
+}
+
+function onDragLeave(event: DragEvent): void {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) dragActive.value = false
+}
+
+function onFilesDropped(event: DragEvent): void {
+  dragActive.value = false
+  if (!event.dataTransfer?.files.length && !event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  addFiles(event.dataTransfer?.files)
+}
+
+function removeFile(key: string): void {
+  const draft = firstMessageDrafts.get(props.channelId)
+  if (draft && !sendLoading.value) draft.files = draft.files.filter(file => file.key !== key)
+}
+
+const firstMessageCommands = ['new', 'task', 'goal', 'loop', 'workflow', 'skills'] as const
+const taskCommandModes = new Map<string, typeof taskMode.value>([
+  ['task', 'goal'], ['goal', 'goal'], ['loop', 'loop'], ['workflow', 'pipeline'],
+])
+const inputFocused = ref(false)
+const slashDismissed = ref(false)
+const slashSelected = ref(0)
+const slashMenuId = useId()
+const slashQuery = computed(() => /^\/([a-z]*)$/i.exec(input.value.trimStart())?.[1]?.toLowerCase())
+const canUseSlash = computed(() => hasSessionAccess.value && mode.value === 'chat' && !sendLoading.value)
+const slashOpen = computed(() => canUseSlash.value && inputFocused.value && !slashDismissed.value && slashQuery.value !== undefined)
+const slashItems = computed<CommandItem[]>(() => firstMessageCommands
+  .filter(id => id.startsWith(slashQuery.value ?? ''))
+  .map(id => ({ id, label: `/${id}`, description: t(`sessionComposer.slash.command.${id}`), group: 'commands' })))
+watch(input, () => {
+  slashDismissed.value = false
+  slashSelected.value = 0
+}, { flush: 'sync' })
+
+function showSlashMenu(): void {
+  if (!canUseSlash.value || (input.value.trim() && slashQuery.value === undefined)) return
+  if (!input.value.trim()) input.value = '/'
+  slashDismissed.value = false
+  nextTick(() => taEl.value?.focus())
+}
+
+function pickSlashCommand(item: CommandItem): void {
+  const nextTaskMode = taskCommandModes.get(item.id)
+  if (nextTaskMode) {
+    if (queuedFiles.value.length) {
+      message.warning(t('sessionComposer.slash.filesMessageOnly'))
+      return
+    }
+    taskMode.value = nextTaskMode
+    pickMode('task')
+    input.value = ''
+    nextTick(() => taEl.value?.focus())
+    return
+  }
+  input.value = item.label
+  slashDismissed.value = true
+  void send()
+}
+
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+})
+
+// Do not reuse a text-only idempotency key across channels.
 watch(() => props.channelId, () => {
   pendingSend.value = null
+  dragActive.value = false
+  slashDismissed.value = true
   userPickedMode.value = false
   mode.value = isMember.value ? 'chat' : 'task'
 })
@@ -212,43 +344,109 @@ const parseTitleDesc = (): { title: string, description?: string } => {
 /** 会话标题候选：首行截断（服务端还会再截 60 字） */
 const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 60)
 
-const send = async (): Promise<void> => {
-  const text = input.value.trim()
-  if (!text) return
-  // 重入闸:按钮的 :disabled 拦不住 Enter/⌘+Enter(它们直接调 send()),
-  // 两次并发 POST 携带同一个 clientMessageId → 服务端去重不掉行,但用户会看到两条成功提示
-  if (sendLoading.value) return
-  sendLoading.value = true
-  let startedSession: { sessionId: string, kind: 'chat' | 'message' | 'task', toAgentName?: string } | null = null
+// The direct create endpoint requires a product even when there is only one binding.
+// Match /sessions/start: auto-select the sole binding, never guess among several.
+async function createDraftSession(channelId: string, title?: string): Promise<string> {
   try {
-    if (mode.value === 'chat') {
-      // 会话驱动（2026-12-02）：无选中会话时，任何发给 Agent 的消息都会建会话并选中；
-      // 无 @Agent 时默认投给 Leader clone 并触发回合（requireReply），@ 可指定执行者。
-      const agentMentions = draftAgentMentions.value
-      const mentions = parseMentions(text)
-      const fp = fingerprintOf(text, null, mentions)
-      if (!pendingSend.value || pendingSend.value.fingerprint !== fp) {
-        pendingSend.value = { clientMessageId: newClientMessageId(), fingerprint: fp }
-      }
-      const res = await api.startSession(props.channelId, {
-        kind: 'chat',
-        text,
-        title: firstLine(text),
-        toAgentId: agentMentions[0]?.id,
-        clientMessageId: pendingSend.value.clientMessageId,
-      })
-      pendingSend.value = null
-      const data = res.data!
-      if (agentMentions.length > 0) {
-        const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agentMentions[0]!.id)?.name
-        message.success(t('chat.sessionStarted', { p0: data.toAgentName || mentionedName || agentMentions[0]!.id.slice(0, 8) }))
+    return (await api.createChannelSession(channelId, { title, workProjectId: workProjectId.value || undefined })).data!.sessionId
+  }
+  catch (error) {
+    if (chatErrorCode(error) !== 'SESSION_PRODUCT_REQUIRED') throw error
+    const products = (await api.getChannelProducts(channelId)).data?.productIds
+    if (products?.length !== 1 || !products[0]) throw error
+    return (await api.createChannelSession(channelId, { title, productId: products[0], workProjectId: workProjectId.value || undefined })).data!.sessionId
+  }
+}
+
+async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, text: string, target?: string) {
+  const sessionId = draft.sessionId ??= await createDraftSession(channelId, firstLine(text) || undefined)
+  const base = sessionComposerPath(channelId, sessionId)
+  const attachmentIds: string[] = []
+  // Store each successful upload before continuing. A failed upload or send leaves the draft intact.
+  for (const item of draft.files) {
+    item.uploadedId ??= (await uploadChatAttachment(base, item.file)).id
+    attachmentIds.push(item.uploadedId)
+  }
+  const fingerprint = JSON.stringify([text, target, attachmentIds])
+  if (draft.pending?.fingerprint !== fingerprint) draft.pending = { fingerprint, clientMessageId: newClientMessageId() }
+  const result = await api.sendSessionMessage(channelId, sessionId, {
+    text,
+    toAgentId: target,
+    clientMessageId: draft.pending.clientMessageId,
+    attachmentIds,
+  })
+  firstMessageDrafts.delete(channelId)
+  return { sessionId, toAgentName: result.data?.toAgentName }
+}
+
+async function send(): Promise<void> {
+  const channelId = props.channelId
+  const rawInput = input.value
+  const text = rawInput.trim()
+  const sendMode = mode.value
+  const draft = firstMessageDrafts.get(channelId)
+  const hasFiles = !!draft?.files.length
+  const isNewCommand = sendMode === 'chat' && text.toLowerCase() === '/new'
+  const isSkillsCommand = sendMode === 'chat' && text.toLowerCase() === '/skills'
+  const isAttachmentSend = !!draft && sendMode !== 'task' && (hasFiles || !!draft.sessionId)
+  if (sendLoading.value || (!text && !hasFiles) || (sendMode === 'chat' && text === '/')) return
+  if ((perms.value || isNewCommand || isSkillsCommand || isAttachmentSend) && !hasSessionAccess.value) return
+  if (isSkillsCommand) {
+    if (hasFiles) {
+      message.warning(t('sessionComposer.slash.leaveWithFiles'))
+      return
+    }
+    await navigateTo({ path: '/settings', query: { tab: 'skills' } })
+    return
+  }
+  if (hasFiles && (sendMode === 'task' || isNewCommand)) {
+    message.warning(t(isNewCommand ? 'sessionComposer.slash.newWithFiles' : 'sessionComposer.slash.filesMessageOnly'))
+    return
+  }
+  if (sendMode === 'message' && !toAgentId.value) {
+    message.warning(t('composer.k1bw65is016'))
+    return
+  }
+  const isCurrent = (): boolean => !disposed && props.channelId === channelId
+  sendLoading.value = true
+  let startedSession: { sessionId: string, kind: 'chat' | 'message' | 'task', toAgentName?: string }
+  try {
+    if (isNewCommand) {
+      const sessionId = draft?.sessionId ?? await createDraftSession(channelId)
+      firstMessageDrafts.delete(channelId)
+      startedSession = { sessionId, kind: 'chat' }
+      if (isCurrent()) message.success(t('chat.sessionStartedHuman'))
+    }
+    else if (sendMode === 'chat') {
+      const agent = draftAgentMentions.value[0]
+      const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agent?.id)?.name
+      let data: { sessionId: string, toAgentName?: string }
+      if (isAttachmentSend) {
+        data = await sendFirstMessage(channelId, draft, text, agent?.id)
       }
       else {
-        message.success(t('chat.sessionStartedHuman'))
+        const fp = fingerprintOf(text, null, parseMentions(text))
+        if (!pendingSend.value || pendingSend.value.fingerprint !== fp) {
+          pendingSend.value = { clientMessageId: newClientMessageId(), fingerprint: fp }
+        }
+        const res = await api.startSession(channelId, {
+          kind: 'chat',
+          text,
+          title: firstLine(text),
+          toAgentId: agent?.id,
+          clientMessageId: pendingSend.value.clientMessageId,
+          workProjectId: workProjectId.value || undefined,
+        })
+        if (isCurrent()) pendingSend.value = null
+        data = res.data!
+      }
+      if (isCurrent()) {
+        if (agent) message.success(t('chat.sessionStarted', { p0: data.toAgentName || mentionedName || agent.id.slice(0, 8) }))
+        else message.success(t('chat.sessionStartedHuman'))
       }
       startedSession = { sessionId: data.sessionId, kind: 'chat', toAgentName: data.toAgentName }
     }
-    else if (mode.value === 'task') {
+    else if (sendMode === 'task') {
       const { title, description } = parseTitleDesc()
       if (!title) {
         message.warning(t('composer.kqdhdlq014'))
@@ -274,9 +472,10 @@ const send = async (): Promise<void> => {
         }
       }
       // 任务一律会话驱动：服务端建会话 + 根任务（任务行/assign/子任务继承 session_id）。
-      const res = await api.startSession(props.channelId, {
+      const res = await api.startSession(channelId, {
         kind: 'task',
         title,
+        workProjectId: workProjectId.value || undefined,
         task: {
           title,
           description,
@@ -300,41 +499,45 @@ const send = async (): Promise<void> => {
         },
       })
       const data = res.data!
-      const routedTo = targetName.value || 'lead'
-      message.success(t('composer.sessionTaskStarted', { p0: routedTo, p1: taskMode.value }))
+      if (isCurrent()) {
+        message.success(t('composer.sessionTaskStarted', { p0: targetName.value || 'lead', p1: taskMode.value }))
+        resetTarget()
+      }
       startedSession = { sessionId: data.sessionId, kind: 'task', toAgentName: data.toAgentName }
-      resetTarget()
     }
     else {
-      if (!toAgentId.value) {
-        message.warning(t('composer.k1bw65is016'))
-        return
+      const target = toAgentId.value
+      const name = targetName.value
+      const data = isAttachmentSend
+        ? await sendFirstMessage(channelId, draft, text, target)
+        : (await api.startSession(channelId, {
+            kind: 'message',
+            text,
+            title: firstLine(text),
+            toAgentId: target,
+            workProjectId: workProjectId.value || undefined,
+          })).data!
+      if (isCurrent()) {
+        message.success(t('composer.sessionMessageStarted', { p0: name || data.toAgentName || 'Agent' }))
+        resetTarget()
       }
-      // 消息模式同样是 Agent 作业：服务端建会话并把首条投进该会话。
-      const res = await api.startSession(props.channelId, {
-        kind: 'message',
-        text,
-        title: firstLine(text),
-        toAgentId: toAgentId.value,
-      })
-      const data = res.data!
-      message.success(t('composer.sessionMessageStarted', { p0: targetName.value || data.toAgentName || 'Agent' }))
       startedSession = { sessionId: data.sessionId, kind: 'message', toAgentName: data.toAgentName }
-      resetTarget()
     }
-    input.value = ''
+    if (!isCurrent()) return
+    if (input.value === rawInput) input.value = ''
     await nextTick()
-    // 提交后把焦点留在输入面（会话模式会切换组件；群聊模式继续输入）
+    if (!isCurrent()) return
     taEl.value?.focus()
     emit('submitted')
-    if (startedSession) emit('session-started', startedSession)
+    emit('session-started', startedSession)
   }
   catch (e) {
+    if (!isCurrent()) return
     const code = chatErrorCode(e)
-    if (mode.value === 'chat' && code === 'CHAT_DISABLED') {
+    if (sendMode === 'chat' && code === 'CHAT_DISABLED') {
       message.warning(t('chat.composerChatDisabled'))
     }
-    else if (mode.value === 'chat' && (code === 'NOT_CHANNEL_MEMBER' || code === 'FORBIDDEN_LEGACY')) {
+    else if (sendMode === 'chat' && (code === 'NOT_CHANNEL_MEMBER' || code === 'FORBIDDEN_LEGACY')) {
       message.warning(t('chat.composerNotMember'))
     }
     else if (code === 'SESSION_PRODUCT_REQUIRED') {
@@ -356,6 +559,26 @@ const send = async (): Promise<void> => {
 const onKeydown = (ev: KeyboardEvent): void => {
   // IME 组合中不拦截按键(中文输入法选词确认的 Enter/方向键不做快捷处理)
   if (ev.isComposing) return
+  if (slashOpen.value) {
+    if (ev.key === 'Escape') {
+      ev.preventDefault()
+      slashDismissed.value = true
+      return
+    }
+    const length = slashItems.value.length
+    if (length && (ev.key === 'Tab' || (ev.key === 'Enter' && !ev.shiftKey))) {
+      ev.preventDefault()
+      const item = slashItems.value[slashSelected.value]
+      if (item) pickSlashCommand(item)
+      return
+    }
+    if (length && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+      ev.preventDefault()
+      const step = ev.key === 'ArrowUp' ? -1 : 1
+      slashSelected.value = (slashSelected.value + step + length) % length
+      return
+    }
+  }
   if (onMentionKeydown(ev)) return
   if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
     ev.preventDefault()
@@ -437,10 +660,27 @@ const placeholder = computed(() => {
 
 <template>
   <div class="composer">
-    <div class="composer-box">
+    <div
+      class="composer-box"
+      :class="{ 'is-dragging': dragActive }"
+      :aria-busy="sendLoading"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @drop="onFilesDropped"
+    >
+      <SessionCommandMenu
+        v-if="slashOpen"
+        :id="slashMenuId"
+        :items="slashItems"
+        :selected="slashSelected"
+        :loading="false"
+        :catalog-error="false"
+        @select="pickSlashCommand"
+        @highlight="slashSelected = $event"
+      />
       <!-- @提及菜单(输入卡上方;候选 = Agent ∪ active 人类成员) -->
       <MentionMenu
-        v-if="mentionOpen"
+        v-else-if="mentionOpen"
         :candidates="mentionFiltered"
         :highlighted="mentionHi"
         @pick="pickMention"
@@ -454,6 +694,25 @@ const placeholder = computed(() => {
         :excerpt="replyTarget.excerpt"
         @cancel="chat.clearReplyTarget()"
       />
+
+      <!-- 新会话工作目录：只在此处（未选中会话）出现；首条消息建会话时绑定 -->
+      <button
+        v-if="isMember"
+        type="button"
+        class="composer-project"
+        :title="projectLabels.change"
+        @click="projectPickerOpen = true"
+      >
+        <span
+          class="i-tabler-folder"
+          aria-hidden="true"
+        />
+        <span class="composer-project-name">{{ selectedWorkProject?.name ?? projectLabels.choose }}</span>
+        <span
+          v-if="!selectedWorkProject"
+          class="composer-project-hint"
+        >{{ projectLabels.none }}</span>
+      </button>
 
       <StatusChip
         v-if="mode !== 'chat' || draftAgentMentions.length > 0"
@@ -477,17 +736,111 @@ const placeholder = computed(() => {
         {{ $t('chat.blockNotMember') }}
       </div>
 
-      <textarea
-        ref="taEl"
-        v-model="input"
-        class="composer-input"
-        rows="1"
-        :placeholder="placeholder"
-        :aria-label="placeholder"
-        @input="detectMention"
-        @keydown="onKeydown"
-        @blur="mentionOpen = false"
-      />
+      <ul
+        v-if="queuedFiles.length"
+        class="composer-files"
+      >
+        <li
+          v-for="item in queuedFiles"
+          :key="item.key"
+          class="composer-file"
+        >
+          <span
+            class="i-tabler-paperclip"
+            aria-hidden="true"
+          />
+          <span
+            class="composer-file-name"
+            :title="item.file.name"
+          >{{ item.file.name }}</span>
+          <button
+            type="button"
+            class="composer-icon composer-remove-file"
+            :disabled="sendLoading"
+            :aria-label="$t('sessionComposer.slash.removeFile', { name: item.file.name })"
+            @click="removeFile(item.key)"
+          >
+            <span
+              class="i-tabler-x"
+              aria-hidden="true"
+            />
+          </button>
+        </li>
+      </ul>
+      <div
+        v-if="mode === 'task' && queuedFiles.length"
+        class="composer-block-hint"
+        role="status"
+      >
+        {{ $t('sessionComposer.slash.filesMessageOnly') }}
+      </div>
+
+      <div class="composer-editor">
+        <textarea
+          ref="taEl"
+          v-model="input"
+          class="composer-input"
+          rows="1"
+          :readonly="sendLoading"
+          :placeholder="placeholder"
+          :aria-label="placeholder"
+          :aria-controls="slashOpen ? slashMenuId : undefined"
+          :aria-autocomplete="slashOpen ? 'list' : undefined"
+          :aria-activedescendant="slashOpen && slashItems.length ? `${slashMenuId}-${slashSelected}` : undefined"
+          @input="detectMention"
+          @keydown="onKeydown"
+          @focus="inputFocused = true"
+          @blur="inputFocused = false; mentionOpen = false"
+        />
+        <div
+          v-if="canAttach"
+          class="composer-tools"
+        >
+          <input
+            ref="fileInput"
+            type="file"
+            multiple
+            hidden
+            @change="onFilesSelected"
+          >
+          <button
+            type="button"
+            class="composer-icon"
+            :aria-label="$t('sessionComposer.slash.attach')"
+            :title="$t('sessionComposer.slash.attach')"
+            :disabled="sendLoading"
+            @click="fileInput?.click()"
+          >
+            <span
+              class="i-tabler-paperclip"
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            v-if="mode === 'chat'"
+            type="button"
+            class="composer-icon"
+            :aria-label="$t('sessionComposer.slash.commands')"
+            :title="$t('sessionComposer.slash.commands')"
+            :aria-expanded="slashOpen"
+            :disabled="!canUseSlash || (!!input.trim() && slashQuery === undefined)"
+            @click="showSlashMenu"
+          >
+            <span
+              class="i-tabler-command"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="dragActive"
+        class="composer-drop"
+        aria-hidden="true"
+      >
+        <span class="i-tabler-paperclip" /> {{ $t('sessionComposer.slash.drop') }}
+      </div>
 
       <ComposerToolbar
         v-model:mode="mode"
@@ -503,7 +856,7 @@ const placeholder = computed(() => {
         :perms="perms"
         :workers-and-lead="workersAndLead"
         :send-loading="sendLoading"
-        :input="input"
+        :input="toolbarInput"
         @pick="pickMode"
         @send="send"
       />
@@ -520,6 +873,11 @@ const placeholder = computed(() => {
       <span class="composer-hint-spacer" />
       <span class="composer-disclaimer">{{ $t('chat.disclaimer') }}</span>
     </div>
+    <WorkProjectPicker
+      v-model:open="projectPickerOpen"
+      :selected-id="workProjectId"
+      @select="onProjectSelected"
+    />
   </div>
 </template>
 
@@ -531,6 +889,27 @@ const placeholder = computed(() => {
   padding: 6px 24px 14px;
   background: var(--chat-canvas);
 }
+
+.composer-project {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 27px;
+  padding: 2px 9px;
+  margin: 2px 2px 4px;
+  font-size: 12.5px;
+  color: var(--chat-ink-soft);
+  cursor: pointer;
+  background: var(--chat-canvas);
+  border: 1px solid var(--chat-line);
+  border-radius: 999px;
+}
+.composer-project:hover { color: var(--chat-ink); background: var(--hover-tint); }
+.composer-project > .i-tabler-folder { flex: none; font-size: 14px; color: var(--chat-accent); }
+.composer-project-name { max-width: 260px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.composer-project-hint { color: var(--chat-ink-faint); }
 
 .composer-box {
   position: relative;
@@ -563,9 +942,89 @@ const placeholder = computed(() => {
   color: var(--tone-warning-dot);
 }
 
+.composer-editor {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+}
+
+.composer-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+}
+
+.composer-icon {
+  display: inline-grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 16px;
+  color: var(--chat-ink-soft);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  place-items: center;
+}
+.composer-icon:hover:not(:disabled) { background: var(--hover-tint); }
+.composer-icon:focus-visible { outline: 2px solid var(--focus-ring); }
+.composer-icon:disabled { opacity: .45; cursor: default; }
+
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 0 0 6px;
+  list-style: none;
+}
+.composer-file {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: min(100%, 248px);
+  padding-inline: 8px 2px;
+  font-size: 12px;
+  color: var(--chat-ink);
+  background: var(--chat-surface-raised);
+  border: 1px solid var(--chat-line);
+  border-radius: var(--radius-control);
+}
+.composer-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-remove-file { width: 24px; height: 26px; font-size: 13px; }
+
+.composer-box.is-dragging { border-color: var(--focus-ring); }
+.composer-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--chat-ink);
+  pointer-events: none;
+  background: var(--chat-surface-raised);
+  border: 1px dashed var(--focus-ring);
+  border-radius: inherit;
+}
+@media (pointer: coarse) {
+  .composer-icon { width: 44px; height: 44px; }
+}
+
 .composer-input {
   display: block;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   max-height: 200px;
   min-height: 48px;
   padding: 4px 4px 2px;

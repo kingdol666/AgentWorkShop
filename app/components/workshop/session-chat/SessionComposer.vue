@@ -6,11 +6,18 @@
  *  - @ 自动补全：Agent（会话 clone）+ 人类成员；
  *  - 公开未加入：显示加入 CTA；只读：诚实禁用。
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
+import SessionRuntimeEditModal from '@/app/components/workshop/SessionRuntimeEditModal.vue'
+import { useSessionComposerTools, uploadChatAttachment, type ChatAttachment, type SessionComposerSend, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
+import { apiErrorMessage } from '@/app/utils/api-error'
+import SessionCommandMenu, { type CommandItem } from './SessionCommandMenu.vue'
 
 const props = defineProps<{
+  channelId: string
+  sessionId: string
   canPost: boolean
+  canManage: boolean
   canJoin: boolean
   closed: boolean
   sending: boolean
@@ -20,8 +27,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'send', payload: { kind: 'message' | 'task', text: string, targetAgentId?: string }): void
-  (e: 'join'): void
+  (e: 'send', payload: SessionComposerSend): void
+  (e: 'join' | 'newChat'): void
 }>()
 
 const { t } = useI18n()
@@ -35,6 +42,69 @@ const mentionOpen = ref(false)
 const mentionQuery = ref('')
 const mentionHi = ref(0)
 let mentionStart = -1
+const slashListId = useId()
+const slashQuery = ref<string | null>(null)
+const slashHi = ref(0)
+const fileInput = ref<HTMLInputElement | null>(null)
+const attachments = ref<ChatAttachment[]>([])
+const uploading = ref(false)
+const attachmentError = ref('')
+const dragging = ref(false)
+let dragDepth = 0
+const taskModes = { task: 'goal', goal: 'goal', workflow: 'pipeline', loop: 'loop' } as const
+function taskModeFor(command: string | undefined): SessionTaskMode | undefined {
+  return command && Object.hasOwn(taskModes, command) ? taskModes[command as keyof typeof taskModes] : undefined
+}
+
+// Keep the leading recipient visible in the textarea, but separate it from slash syntax.
+const commandDraft = computed(() => {
+  const value = text.value.trimStart()
+  if (value.startsWith('/')) return { prefix: '', body: value }
+  const match = /^(@[^\n]+?[ \t]+)(\/[\s\S]*)$/.exec(value)
+  if (!match) return
+  const prefix = match[1]!
+  const name = prefix.slice(1).trim().toLowerCase()
+  // A multiword prefix must be a known name, so ordinary prose can still contain slash paths.
+  if (/\s/.test(name) && targetAgent.value?.name.toLowerCase() !== name
+    && !props.agents.some(agent => agent.name.toLowerCase() === name)) return
+  return { prefix, body: match[2]! }
+})
+const explicitTarget = computed(() => {
+  const draft = commandDraft.value
+  const picked = targetAgent.value
+  if (draft && !draft.prefix) return undefined
+  const value = draft?.prefix ?? text.value.trimStart()
+  const name = value.startsWith('@') ? value.slice(1).trim() : ''
+  if (name) {
+    if (picked && picked.name.toLowerCase() === name.toLowerCase()) return picked.id
+    const matches = props.agents.filter(agent => agent.enabled === 1 && agent.name.toLowerCase() === name.toLowerCase())
+    if (matches.length === 1) return matches[0]!.agentId
+  }
+  if (draft?.prefix) return null
+  return picked && (` ${text.value.trim()} `).replace(/\s/g, ' ').includes(` @${picked.name} `) ? picked.id : undefined
+})
+const tools = useSessionComposerTools({ channelId: props.channelId, sessionId: props.sessionId, agents: () => props.agents, target: explicitTarget })
+const skillSearch = computed(() => /^\/skill[ \t]/i.test(commandDraft.value?.body ?? ''))
+function isExactSlashItem(item: CommandItem): boolean {
+  const body = commandDraft.value?.body.trim().toLowerCase()
+  return (skillSearch.value ? item.insertion?.trim().toLowerCase() : item.label.toLowerCase()) === body
+}
+const slashItems = computed(() => {
+  const query = slashQuery.value?.trim().toLowerCase() ?? ''
+  return tools.entries.value.filter((item) => {
+    if (!props.canManage && ['harness', 'model'].includes(item.id)) return false
+    if (skillSearch.value && item.group !== 'skills') return false
+    return !query || `${item.label} ${item.description}`.toLowerCase().includes(query)
+  }).sort((a, b) => Number(isExactSlashItem(b)) - Number(isExactSlashItem(a)))
+})
+watch(slashItems, (items) => {
+  if (slashHi.value >= items.length) slashHi.value = 0
+})
+watch([() => slashQuery.value !== null, () => tools.agent.value?.agentId], ([open]) => {
+  if (open) void tools.loadSkills()
+})
+const activeSlashId = computed(() => slashQuery.value !== null && slashItems.value[slashHi.value] ? `${slashListId}-${slashHi.value}` : undefined)
+const canAttach = computed(() => props.canPost && !props.closed && mode.value === 'message' && !busy.value && !uploading.value)
 
 type Candidate = { key: string, name: string, kind: 'agent' | 'human' }
 const candidates = computed<Candidate[]>(() => [
@@ -48,7 +118,8 @@ const mentionFiltered = computed(() => {
 })
 
 const busy = computed(() => props.sending || props.taskSending)
-const canSend = computed(() => props.canPost && !props.closed && !busy.value && text.value.trim().length > 0)
+const canSend = computed(() => props.canPost && !props.closed && !busy.value && !uploading.value
+  && (text.value.trim().length > 0 || (mode.value === 'message' && attachments.value.length > 0)))
 const placeholder = computed(() => {
   if (props.closed) return t('sessionComposer.closed')
   if (props.canJoin) return t('sessionComposer.joinPrompt')
@@ -107,11 +178,145 @@ function pick(candidate: Candidate): void {
 
 function onInput(): void {
   autoGrow()
-  detectMention()
+  const body = commandDraft.value?.body ?? ''
+  const search = /^\/([^\s]*)$/.exec(body) ?? /^\/skill[ \t]+([^\s]*)$/i.exec(body)
+  if (search) {
+    slashQuery.value = search[1] ?? ''
+    slashHi.value = 0
+    mentionOpen.value = false
+    return
+  }
+  slashQuery.value = null
+  if (commandDraft.value) mentionOpen.value = false
+  else detectMention()
+}
+
+function checkCommandTarget(): boolean {
+  if (!commandDraft.value?.prefix || tools.agent.value) return true
+  tools.error.value = t('sessionComposer.slash.targetUnavailable', 'The selected recipient is not an active, unambiguous session agent.')
+  return false
+}
+
+function pickCommand(item: CommandItem): void {
+  if (!props.canPost || props.closed || busy.value) return
+  const prefix = commandDraft.value?.prefix ?? ''
+  slashQuery.value = null
+  if (item.insertion) {
+    if (!checkCommandTarget()) return
+    text.value = `${prefix}${item.insertion}`
+    mode.value = 'message'
+    nextTick(() => {
+      focusEnd()
+      if (item.id === 'skill') onInput()
+    })
+    return
+  }
+  if (item.id === 'new') {
+    if (canLeaveDraft()) emit('newChat')
+    return
+  }
+  if (taskModeFor(item.id)) {
+    if (!checkCommandTarget() || !setMode('task')) return
+    text.value = `${prefix}${item.label} `
+    nextTick(focusEnd)
+    return
+  }
+  if (item.id === 'help') {
+    text.value = `${prefix}/`
+    onInput()
+    nextTick(focusEnd)
+    return
+  }
+  if (item.id === 'skills' || item.id === 'context' || item.id === 'compact' || item.id === 'harness' || item.id === 'model') {
+    if (['harness', 'model'].includes(item.id) && !props.canManage) return
+    if (item.id !== 'skills' && !checkCommandTarget()) return
+    if (item.id === 'skills' && !canLeaveDraft()) return
+    if (tools.working.value && item.id !== 'skills') return
+    text.value = prefix
+    nextTick(focusEnd)
+    void tools.run(item.id)
+  }
+}
+
+async function addAttachments(files: FileList | File[]): Promise<void> {
+  if (!canAttach.value) return
+  const selected = Array.from(files)
+  if (!selected.length) return
+  attachmentError.value = ''
+  if (selected.length + attachments.value.length > 5) {
+    attachmentError.value = t('sessionComposer.slash.fileLimit')
+    return
+  }
+  uploading.value = true
+  try {
+    for (const file of selected) {
+      try {
+        attachments.value.push(await uploadChatAttachment(tools.base, file))
+      }
+      catch (err) {
+        attachmentError.value = `${file.name}: ${apiErrorMessage(err)}`
+      }
+    }
+  }
+  finally {
+    uploading.value = false
+    if (attachmentError.value === uploadInProgress()) attachmentError.value = ''
+    focus()
+  }
+}
+
+function handleFiles(event: Event): void {
+  const el = event.currentTarget as HTMLInputElement
+  if (el.files) void addAttachments(el.files)
+  el.value = ''
+}
+
+function enterFiles(event: DragEvent): void {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  if (canAttach.value) dragging.value = ++dragDepth > 0
+}
+
+function leaveFiles(): void {
+  dragDepth = Math.max(0, dragDepth - 1)
+  dragging.value = dragDepth > 0
+}
+
+function dropFiles(event: DragEvent): void {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  dragDepth = 0
+  dragging.value = false
+  void addAttachments(event.dataTransfer.files)
+}
+
+function blurInput(): void {
+  mentionOpen.value = false
+  slashQuery.value = null
 }
 
 function onKeydown(ev: KeyboardEvent): void {
   if (ev.isComposing) return
+  if (slashQuery.value !== null) {
+    if (ev.key === 'Escape') {
+      ev.preventDefault()
+      slashQuery.value = null
+      return
+    }
+    const length = slashItems.value.length
+    if (length && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+      ev.preventDefault()
+      slashHi.value = (slashHi.value + (ev.key === 'ArrowDown' ? 1 : -1) + length) % length
+      return
+    }
+    const item = slashItems.value[slashHi.value]
+    if (item && (ev.key === 'Tab' || (ev.key === 'Enter' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey))) {
+      ev.preventDefault()
+      if (ev.key === 'Enter' && skillSearch.value && isExactSlashItem(item)) submit()
+      else pickCommand(item)
+      return
+    }
+  }
   if (mentionOpen.value && mentionFiltered.value.length) {
     if (ev.key === 'ArrowDown') {
       ev.preventDefault()
@@ -146,52 +351,121 @@ function onKeydown(ev: KeyboardEvent): void {
 }
 
 function submit(): void {
-  let value = text.value.trim()
-  if (!value || !canSend.value) return
-  let kind = mode.value
-  // `/task` 是显式任务语法：即使在消息模式也切成任务并剥离前缀。
-  if (/^\/task(?:\s|$)/i.test(value)) {
-    kind = 'task'
-    value = value.replace(/^\/task(?:\s+|$)/i, '').trim()
+  const draft = commandDraft.value
+  const value = (draft?.body ?? text.value).trim()
+  if (!canSend.value || value === '/') return
+  const label = value.toLowerCase()
+  const item = tools.commands.value.find(command => command.label === label)
+    ?? tools.entries.value.find(entry => entry.group === 'skills' && entry.label.toLowerCase() === label)
+  if (item) {
+    pickCommand(item)
+    return
   }
-  if (!value) return
-  const target = targetAgent.value
-  const mention = target ? `@${target.name}` : ''
-  const targetAgentId = target && props.agents.some(agent => agent.agentId === target.id)
-    && (` ${value} `).replace(/\s/g, ' ').includes(` ${mention} `)
-    ? target.id
-    : undefined
-  emit('send', { kind, text: value, targetAgentId })
+  const target = explicitTarget.value
+  const targetAgentId = props.agents.some(agent => agent.agentId === target) ? target ?? undefined : undefined
+  const taskMatch = /^\/(\S+)(?:\s+([\s\S]+))?$/.exec(value)
+  const taskMode = taskModeFor(taskMatch?.[1]?.toLowerCase())
+  const skill = /^\/skill(?:\s|$)/i.test(value)
+  if ((taskMode || skill) && !checkCommandTarget()) return
+  if (taskMode || (mode.value === 'task' && !skill)) {
+    const taskText = taskMode ? taskMatch?.[2]?.trim() : text.value.trim()
+    if (!taskText || !canSwitchToTask()) return
+    slashQuery.value = null
+    emit('send', { kind: 'task', text: taskText, targetAgentId, taskMode: taskMode ?? 'goal' })
+    return
+  }
+  if (skill && !tools.agent.value) {
+    tools.error.value = t('sessionComposer.slash.noAgent')
+    return
+  }
+  slashQuery.value = null
+  // The server parses /skill at the start of the message; the visible @ prefix is routing only.
+  emit('send', {
+    kind: 'message',
+    text: skill ? value : text.value.trim(),
+    targetAgentId: skill ? tools.agent.value?.agentId : targetAgentId,
+    attachmentIds: attachments.value.map(file => file.id),
+  })
 }
 
-function setMode(next: 'message' | 'task'): void {
+function canSwitchToTask(): boolean {
+  if (!uploading.value && !attachments.value.length) return true
+  attachmentError.value = uploading.value ? uploadInProgress() : t('sessionComposer.slash.filesMessageOnly')
+  return false
+}
+
+function uploadInProgress(): string {
+  return t('sessionComposer.slash.uploadInProgress', 'Wait for the attachment upload to finish.')
+}
+
+function canLeaveDraft(): boolean {
+  if (!uploading.value && !attachments.value.length) return true
+  attachmentError.value = uploading.value
+    ? uploadInProgress()
+    : t('sessionComposer.slash.leaveWithFiles', 'Send or remove the attachments before leaving this session.')
+  return false
+}
+
+function setMode(next: 'message' | 'task'): boolean {
+  if (next === 'task' && !canSwitchToTask()) return false
   mode.value = next
-  nextTick(() => ta.value?.focus())
+  nextTick(focus)
+  return true
 }
 
 function clear(): void {
   text.value = ''
   targetAgent.value = null
   mentionOpen.value = false
+  slashQuery.value = null
+  attachments.value = []
+  attachmentError.value = ''
   nextTick(() => {
     autoGrow()
     ta.value?.focus()
   })
 }
 
+function removeAttachment(id: string): void {
+  attachments.value = attachments.value.filter(item => item.id !== id)
+  if (!attachments.value.length) attachmentError.value = ''
+}
+
 function focus(): void {
   ta.value?.focus()
 }
 
-defineExpose({ clear, focus })
+function focusEnd(): void {
+  focus()
+  ta.value?.setSelectionRange(text.value.length, text.value.length)
+  autoGrow()
+}
+
+defineExpose({ clear, focus, canLeaveDraft })
 </script>
 
 <template>
   <div class="sc-wrap">
     <div
       class="sc-card"
-      :class="{ 'is-disabled': !canPost || closed }"
+      :class="{ 'is-disabled': !canPost || closed, 'is-dragging': dragging }"
+      @dragenter="enterFiles"
+      @dragover="event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault() }"
+      @dragleave="leaveFiles"
+      @drop="dropFiles"
     >
+      <Transition name="sc-pop">
+        <SessionCommandMenu
+          v-if="slashQuery !== null"
+          :id="slashListId"
+          :items="slashItems"
+          :selected="slashHi"
+          :loading="tools.catalogLoading.value"
+          :catalog-error="tools.catalogError.value"
+          @highlight="slashHi = $event"
+          @select="pickCommand"
+        />
+      </Transition>
       <Transition name="sc-pop">
         <div
           v-if="activeMentionId"
@@ -222,6 +496,89 @@ defineExpose({ clear, focus })
         </div>
       </Transition>
 
+      <div
+        v-if="tools.contextOpen.value"
+        class="sc-context"
+        aria-live="polite"
+      >
+        <div class="sc-context-head">
+          <strong>{{ $t('sessionComposer.slash.contextTitle') }}</strong>
+          <span>{{ tools.agent.value?.name }}</span>
+          <button
+            type="button"
+            class="sc-icon"
+            :aria-label="$t('sessionComposer.slash.close')"
+            @click="tools.contextOpen.value = false"
+          >
+            <span
+              class="i-tabler-x"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+        <div v-if="tools.working.value">
+          {{ $t('sessionComposer.slash.contextLoading') }}
+        </div>
+        <template v-else-if="tools.context.value || !tools.error.value">
+          <div v-if="tools.compacted.value">
+            {{ $t('sessionComposer.slash.compacted') }}
+          </div>
+          <div class="sc-context-count">
+            <span>{{ tools.contextLabel.value }}</span>
+            <span v-if="tools.context.value?.context?.percent != null">{{ Math.round(tools.context.value.context.percent * 100) }}%</span>
+          </div>
+          <progress
+            v-if="tools.context.value?.context?.percent != null"
+            :value="tools.context.value.context.percent"
+            max="1"
+            :aria-label="$t('sessionComposer.slash.contextTitle')"
+          />
+          <button
+            v-if="tools.context.value?.capabilities.compact && canPost && !closed"
+            class="sc-action"
+            type="button"
+            :disabled="tools.context.value.context?.compacting"
+            @click="tools.run('compact')"
+          >
+            {{ $t('sessionComposer.slash.compactAction') }}
+          </button>
+        </template>
+      </div>
+      <div
+        v-if="attachments.length"
+        class="sc-files"
+      >
+        <div
+          v-for="file in attachments"
+          :key="file.id"
+          class="sc-file"
+        >
+          <span
+            class="i-tabler-file"
+            aria-hidden="true"
+          />
+          <span :title="file.name">{{ file.name }}</span>
+          <button
+            type="button"
+            class="sc-icon"
+            :disabled="busy"
+            :aria-label="$t('sessionComposer.slash.removeFile', { name: file.name })"
+            @click="removeAttachment(file.id)"
+          >
+            <span
+              class="i-tabler-x"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+      <p
+        v-if="attachmentError || tools.error.value"
+        class="sc-error"
+        role="alert"
+      >
+        {{ attachmentError || tools.error.value }}
+      </p>
       <textarea
         ref="ta"
         v-model="text"
@@ -232,14 +589,35 @@ defineExpose({ clear, focus })
         :disabled="!canPost || closed"
         :aria-label="placeholder"
         aria-autocomplete="list"
-        :aria-controls="activeMentionId ? mentionListId : undefined"
-        :aria-activedescendant="activeMentionId"
+        :aria-controls="slashQuery !== null ? slashListId : activeMentionId ? mentionListId : undefined"
+        :aria-activedescendant="activeSlashId ?? activeMentionId"
         @input="onInput"
         @keydown="onKeydown"
-        @blur="mentionOpen = false"
+        @blur="blurInput"
       />
 
       <div class="sc-bottom">
+        <input
+          ref="fileInput"
+          type="file"
+          multiple
+          hidden
+          @change="handleFiles"
+        >
+        <button
+          v-if="canPost && !closed"
+          type="button"
+          class="sc-icon sc-attach"
+          :disabled="!canAttach"
+          :aria-label="$t('sessionComposer.slash.attach')"
+          :title="$t('sessionComposer.slash.attach')"
+          @click="fileInput?.click()"
+        >
+          <span
+            :class="uploading ? 'i-tabler-loader-2 spin' : 'i-tabler-plus'"
+            aria-hidden="true"
+          />
+        </button>
         <div
           v-if="canPost && !closed"
           class="sc-seg"
@@ -265,6 +643,38 @@ defineExpose({ clear, focus })
           v-if="canPost && !closed"
           class="sc-hint"
         >{{ hint }}</span>
+        <div
+          v-if="canPost && !closed"
+          class="sc-tools"
+        >
+          <button
+            type="button"
+            class="sc-icon"
+            :disabled="!tools.agent.value || tools.working.value"
+            :aria-label="$t('sessionComposer.slash.contextTitle')"
+            :title="$t('sessionComposer.slash.contextTitle')"
+            @click="tools.run('context')"
+          >
+            <span
+              class="i-tabler-chart-donut"
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            v-if="canManage && tools.agent.value"
+            type="button"
+            class="sc-action sc-model"
+            :aria-label="$t('sessionComposer.slash.runtimeTitle')"
+            :title="$t('sessionComposer.slash.runtimeTitle')"
+            @click="tools.run('model')"
+          >
+            <span>{{ tools.runtime.value?.effective.model || tools.runtime.value?.harness || $t('sessionComposer.slash.runtimeTitle') }}</span>
+            <span
+              class="i-tabler-chevron-down"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
         <button
           v-if="canJoin"
           type="button"
@@ -288,7 +698,22 @@ defineExpose({ clear, focus })
           <span :class="busy ? 'i-tabler-loader-2 spin' : mode === 'task' ? 'i-tabler-arrow-up-right' : 'i-tabler-arrow-up'" />
         </button>
       </div>
+      <div
+        v-if="dragging"
+        class="sc-drop"
+        aria-hidden="true"
+      >
+        <span class="i-tabler-paperclip" /> {{ $t('sessionComposer.slash.drop') }}
+      </div>
     </div>
+    <SessionRuntimeEditModal
+      v-if="tools.runtime.value && tools.runtimeOpen.value"
+      v-model:open="tools.runtimeOpen.value"
+      :channel-id="channelId"
+      :session-id="sessionId"
+      :runtime="tools.runtime.value"
+      @saved="tools.runtime.value = $event"
+    />
   </div>
 </template>
 
@@ -315,6 +740,27 @@ defineExpose({ clear, focus })
 }
 .sc-card.is-disabled { box-shadow: none; }
 .sc-card.is-disabled .sc-bottom:empty { display: none; }
+.sc-card.is-dragging { border-color: var(--chat-accent); }
+.sc-drop { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; grid-auto-flow: column; gap: 8px; align-items: center; color: var(--chat-accent); pointer-events: none; background: var(--chat-material); border: 1px dashed var(--chat-accent); border-radius: inherit; }
+.sc-tools { display: flex; flex: 0 1 auto; gap: 3px; align-items: center; min-width: 0; margin-inline-start: auto; }
+.sc-icon, .sc-action { display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; padding: 0 6px; font-size: 13px; color: var(--chat-ink-soft); cursor: pointer; background: transparent; border: 0; border-radius: var(--radius-control); }
+.sc-icon:hover:not(:disabled), .sc-action:hover:not(:disabled) { color: var(--chat-ink); background: var(--hover-tint); }
+.sc-icon:disabled { opacity: 0.55; cursor: default; }
+.sc-attach { flex: 0 0 auto; font-size: 17px; }
+.sc-model { min-width: 0; max-width: min(180px, 30vw); }
+.sc-model span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-tools + .sc-send { margin-inline-start: 0; }
+.sc-context { display: grid; gap: 7px; min-width: 0; padding: 7px 9px; margin-block-end: 6px; font-size: 13px; color: var(--chat-ink-soft); background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
+.sc-context-head, .sc-context-count { display: flex; gap: 8px; align-items: center; }
+.sc-context-head strong { color: var(--chat-ink); }
+.sc-context-head button { margin-inline-start: auto; }
+.sc-context-count { justify-content: space-between; }
+.sc-context progress { width: 100%; height: 6px; accent-color: var(--chat-accent); }
+.sc-context > button { justify-self: start; }
+.sc-files { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 8px; }
+.sc-file { display: inline-flex; gap: 5px; align-items: center; max-width: 100%; min-width: 0; padding-inline-start: 7px; font-size: 13px; color: var(--chat-ink); background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
+.sc-file span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-error { margin: 4px; font-size: 13px; color: var(--tone-danger-dot); }
 .sc-seg {
   display: inline-flex;
   flex: none;

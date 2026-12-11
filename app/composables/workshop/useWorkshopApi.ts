@@ -306,6 +306,10 @@ export interface ChannelSessionDto extends ChannelSessionProductSnapshotDto {
   canPost?: boolean
   canManage?: boolean
   canJoin?: boolean
+  /** 工作目录：managed/legacy 或用户登记的 project（workProjectId 非空优先） */
+  workDirectoryMode?: 'managed' | 'legacy'
+  workProjectId?: string | null
+  workProjectName?: string | null
   brief?: SessionBriefDto | null
 }
 
@@ -316,6 +320,19 @@ export interface ChannelSessionDto extends ChannelSessionProductSnapshotDto {
  */
 export interface ChannelSessionSummaryDto extends Omit<ChannelSessionDto, 'brief'> {
   brief?: Pick<SessionBriefDto, 'currentTask' | 'nextStep' | 'openQuestions' | 'deliverables'> | null
+  workDirectoryMode?: 'managed' | 'legacy'
+  /** 用户选择的工作目录（新会话绑定；名称用于侧栏分组，路径不返回） */
+  workProjectId?: string | null
+  workProjectName?: string | null
+}
+
+/** 用户登记的工作目录（新会话选择器） */
+export interface WorkProjectDto {
+  id: string
+  name: string
+  rootPath: string
+  updatedAt: string
+  lastUsedAt: string | null
 }
 
 /** POST /sessions/start：建会话 + 首条消息/任务（会话驱动的唯一入口） */
@@ -343,6 +360,7 @@ export interface StartSessionInput {
   productId?: string
   memoryPolicy?: 'session' | 'shared'
   visibility?: 'private' | 'channel'
+  workProjectId?: string | null
   toAgentId?: string
   clientMessageId?: string
   task?: {
@@ -601,8 +619,18 @@ export function useWorkshopApi() {
       http.patch<{ data: { binding: { id: string, mode: string } } }>(`/workshop/agent-tools/bindings/${bindingId}`, body),
     removeAgentBinding: (bindingId: string) =>
       http.delete<{ data: unknown }>(`/workshop/agent-tools/bindings/${bindingId}`),
-    createChannelSession: (id: string, body: { title?: string, productId?: string, visibility?: 'private' | 'channel' }) =>
-      http.post<{ data: { sessionId: string, title: string, visibility?: 'private' | 'channel', members: SessionCloneMemberDto[] } }>(`/workshop/channels/${id}/sessions`, body),
+    createChannelSession: (id: string, body: { title?: string, productId?: string, visibility?: 'private' | 'channel', workProjectId?: string | null }) =>
+      http.post<{ data: { sessionId: string, title: string, visibility?: 'private' | 'channel', workProjectId?: string | null, members: SessionCloneMemberDto[] } }>(`/workshop/channels/${id}/sessions`, body),
+    /** 用户登记的工作目录（新会话选择器；owner 视角） */
+    listWorkProjects: () => http.get<{ data: { items: WorkProjectDto[] } }>('/workshop/work-projects'),
+    createWorkProject: (body: { name?: string, path: string }) =>
+      http.post<{ data: { id: string, name: string, rootPath: string } }>('/workshop/work-projects', body),
+    renameWorkProject: (id: string, body: { name: string }) =>
+      http.patch<{ data: { id: string, name: string } }>(`/workshop/work-projects/${id}`, body),
+    deleteWorkProject: (id: string) => http.delete<{ data: { deleted: true } }>(`/workshop/work-projects/${id}`),
+    /** 一次性打开凭据（桌面桥消费；Web 不消费） */
+    revealSessionWorkspace: (id: string, sid: string) =>
+      http.post<{ data: { token: string } }>(`/workshop/channels/${id}/sessions/${sid}/workspace/reveal`, {}),
     /** 会话人工成员 + clone 名册（读权限） */
     listSessionMembers: (id: string, sid: string) =>
       http.get<{ data: SessionMembersView }>(`/workshop/channels/${id}/sessions/${sid}/members`),
@@ -639,6 +667,9 @@ export function useWorkshopApi() {
     /** 恢复已归档会话（保持 closed，回到常规清单） */
     restoreChannelSession: (id: string, sid: string) =>
       http.post<{ data: { restored: true, already: boolean } }>(`/workshop/channels/${id}/sessions/${sid}/restore`, {}),
+    /** 恢复归档并重新打开（closed → active，继续对话） */
+    reopenChannelSession: (id: string, sid: string) =>
+      http.post<{ data: { reopened: true, already: boolean } }>(`/workshop/channels/${id}/sessions/${sid}/reopen`, {}),
     /** 永久删除已归档会话（不可恢复；后端级联清理 DB + 节点绑定持久层） */
     deleteChannelSession: (id: string, sid: string) =>
       http.delete<{ data: { sessions: number, agents: number, messages: number, tasks: number, chatMessages: number, chatDeliveries: number, memories: number, clones: number } }>(`/workshop/channels/${id}/sessions/${sid}`),
@@ -651,7 +682,7 @@ export function useWorkshopApi() {
     /** Session Context 有界历史 */
     getSessionHistory: (id: string, sid: string, limit = 80) => http.get<{ data: SessionHistoryDto[] }>(`/workshop/channels/${id}/sessions/${sid}/history`, { limit }),
     /** 手工会话发送消息（投给 @ 指名的会话成员 clone，缺省 lead clone；requireReply；idempotency key scoped to actor/session） */
-    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string, resumeOf?: string }) =>
+    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[] }) =>
       http.post<{ data: { messageId: string, toAgentId?: string, toAgentName?: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
     /** 开启对话：建会话 + 首条消息/任务（ChatGPT 式；失败自动回收空会话） */
     startSession: (id: string, body: StartSessionInput) =>

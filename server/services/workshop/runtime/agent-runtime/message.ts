@@ -4,6 +4,7 @@
  */
 import { AgentRuntimeSupervise } from './supervise'
 import type { A2AMessage } from '../../types/a2a'
+import { withSessionAttachmentText } from '../../sessions/chat-attachments'
 import type { AgentContextStats, AgentStatusView } from '../../types/task'
 import type { AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { TERMINAL_TASK_STATES } from '../../types/task'
@@ -14,7 +15,7 @@ import type { ExecutionFence } from '../task-engine/lease'
 import { assertRootBudgetActive, rootEntryBudgetMs } from '../task-engine/root-budget'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
-import type { ExecutionScope } from '../../agents/execution-scope'
+import { ExecutionTurnSettled, type ExecutionScope } from '../../agents/execution-scope'
 
 function interruptedWithoutSettlement(signal: AbortSignal | null): boolean {
   if (!signal?.aborted) return false
@@ -180,6 +181,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       }
       const runtimeSession = sessionId ? { id: sessionId, block: this.getSessionContext(sessionId)?.block ?? '' } : undefined
       const request = this.toRequest(msg, memoryBlock, runtimeSession)
+      const skillPrompt = await this.deps.sessionSkillPrompt?.(msg)
+      if (skillPrompt) {
+        request.message = { ...request.message, parts: [...request.message.parts, { text: skillPrompt }] }
+      }
       if (interruptedWithoutSettlement(runSignal)) return
       const activeRunSignal = runSignal
       const generation = fence?.generation
@@ -490,9 +495,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       }
     }
     finally {
-      // Revoke any in-flight host tool continuation before releasing its claim.
       const interrupted = interruptedWithoutSettlement(runSignal)
-      if (!runSignal.aborted) controller.abort(new Error('turn settled'))
+      if (!runSignal.aborted) {
+        controller.abort(sawRunError ? new Error('turn failed') : new ExecutionTurnSettled('turn settled'))
+      }
       this.abortController = null
       this.currentTaskId = null
       // C-P1-2:回合落定即通知 manager。回执成功时 manager 已在 platformReply 里按
@@ -703,14 +709,19 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       })
     // 生命周期屏障：stop() 必须等待这类异步 harness/DB 收尾，避免 manager
     // 关闭数据库后，悬空 promise 再访问已 finalize 的 prepared statement。
-    this.postSettlePromise = (this.postSettlePromise ?? Promise.resolve())
+    const current = (this.postSettlePromise ?? Promise.resolve())
       .then(() => settle)
       .catch(() => {})
+    this.postSettlePromise = current
+    void current.then(() => {
+      if (this.postSettlePromise === current) this.postSettlePromise = null
+    })
   }
 
   protected toRequest(msg: A2AMessage, memory?: string, session?: { id: string, block: string }): AgentRunRequest {
+    const attachmentSession = session?.id === this.deps.trustedSessionId ? session?.id : undefined
     return {
-      message: msg,
+      message: withSessionAttachmentText(msg, this.channelId, attachmentSession),
       taskId: msg.taskId,
       contextId: msg.contextId,
       fromAgentId: (msg.metadata?.['x-aw-from-agent'] as string | undefined) ?? null,

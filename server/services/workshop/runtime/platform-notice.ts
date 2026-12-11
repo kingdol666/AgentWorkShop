@@ -27,6 +27,8 @@ export interface PlatformToolResultNotice {
   agentId: string
   /** 缺省按 agentId 反查所属 channel */
   channelId?: string
+  sessionId?: string
+  sourceMessageId?: string
   taskId?: string
   ok: boolean
   title: string
@@ -38,6 +40,7 @@ export interface PlatformHitlNotice {
   kind: 'hitl-note'
   agentId: string
   channelId?: string
+  sessionId?: string
   title: string
   summary: string
 }
@@ -104,7 +107,10 @@ export function sendHitlNote(input: Omit<PlatformHitlNotice, 'kind'>): boolean {
 
 /** 通告键(tool-result 去重主键;hitl-note 无去重需求但保留键空间一致性) */
 export function platformNoticeKey(notice: PlatformNotice): string {
-  return notice.kind === 'tool-result' ? `${notice.tool}:${notice.jobId}` : `hitl:${notice.agentId}:${notice.title}`
+  if (notice.kind === 'tool-result') return `${notice.tool}:${notice.jobId}`
+  return notice.sessionId
+    ? JSON.stringify(['hitl', notice.agentId, notice.channelId, notice.sessionId, notice.title])
+    : `hitl:${notice.agentId}:${notice.title}`
 }
 
 /** 消息 id(落库用) */

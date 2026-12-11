@@ -87,6 +87,15 @@ function html(m: ChannelMessageDto): string {
   return mdLiteMentions(textOf(m), mentionMembers.value)
 }
 
+function messageFiles(m: ChannelMessageDto): Array<{ id: string, name: string }> {
+  const files = m.metadata['x-aw-chat-attachments']
+  return Array.isArray(files)
+    ? files.filter((file): file is { id: string, name: string } => (
+        file && typeof file.id === 'string' && typeof file.name === 'string'
+      ))
+    : []
+}
+
 function timeOf(m: ChannelMessageDto): string {
   const ms = timestampMs(m.createdAt)
   return ms ? new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''
@@ -361,6 +370,21 @@ defineExpose({ toBottom })
                       'is-reply': kind(entry.message) === 'agent-reply',
                     }"
                   >
+                    <div
+                      v-if="messageFiles(entry.message).length"
+                      class="st-attachments"
+                    >
+                      <span
+                        v-for="file in messageFiles(entry.message)"
+                        :key="file.id"
+                        :title="file.name"
+                      >
+                        <span
+                          class="i-tabler-paperclip"
+                          aria-hidden="true"
+                        /> {{ file.name }}
+                      </span>
+                    </div>
                     <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
                     <div
                       class="st-text"
@@ -632,6 +656,8 @@ defineExpose({ toBottom })
   border-end-end-radius: 6px;
 }
 .st-bubble.is-agent { flex: 1 1 auto; padding-top: 1px; }
+.st-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 3px; }
+.st-attachments > span { max-width: 100%; padding: 3px 7px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .st-text { overflow-wrap: anywhere; }
 
 /* prose（Agent 正文按阅读宽度排版；与 mdLite 输出标签一一对应） */

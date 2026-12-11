@@ -64,7 +64,7 @@ export function publish(
 }
 
 /** 采集 channel 快照(agents 含队列上下文;queue 总览) */
-export function buildSnapshot(manager: AgentChannelManager, channelId: string): Record<string, unknown> | null {
+export function buildSnapshot(manager: AgentChannelManager, channelId: string, actor?: { id: string, role: string }): Record<string, unknown> | null {
   const internal = internalsOf(manager)
   const channel = internal.deps.repos.channels.findById(channelId)
   if (!channel) return null
@@ -87,12 +87,18 @@ export function buildSnapshot(manager: AgentChannelManager, channelId: string): 
       completed: view.completed.length,
       supervision: rt?.getSupervisionStatus?.(),
       continuity: rt?.getContinuity?.(),
-      sessionId: m.sessionId ?? null,
+      sessionId: m.sessionId ?? manager.sessionIdOfAgent(channelId, m.id),
     }
   })
   const tasks = internal.getTaskEngine().list(channelId)
-  const rootQueue = rootQueueViewOf(internal.getTaskEngine().rootQueue(channelId))
-  const recentMessages = internal.deps.repos.messages.listRecentByChannel(channelId, 50).map(rowToMessage)
+    .filter(task => !actor || manager.canReadWorkProjectAgent(channelId, task.assigneeId, actor))
+  const rootQueue = rootQueueViewOf(internal.getTaskEngine().rootQueue(channelId),
+    task => !manager.isWorkProjectSessionId(task.sessionId ?? manager.sessionIdOfAgent(channelId, task.assigneeId)))
+  const recentMessages = internal.deps.repos.messages.listRecentByChannel(channelId, 50)
+    .filter(row => !actor || (manager.canReadWorkProjectSession(channelId, row.sessionId, actor)
+      && manager.canReadWorkProjectAgent(channelId, row.fromAgentId, actor)
+      && manager.canReadWorkProjectAgent(channelId, row.toAgentId, actor)))
+    .map(rowToMessage)
   // queue 总览 = agents 的队列上下文规范化(与 queueOverview 同口径,免异步)
   const queue = agents.map(a => ({
     agentId: a.agentId,
@@ -114,19 +120,21 @@ export function buildSnapshot(manager: AgentChannelManager, channelId: string): 
  * 排队位次由后端派生(position 从 2 起):前端不再自行推导 active root,
  * 避免前后端对「谁在跑」给出相反结论。
  */
-export function rootQueueViewOf(queue: { activeRoot: WorkspaceTask | null, queuedRoots: WorkspaceTask[], completedRoots: WorkspaceTask[] }): RootQueueView {
+export function rootQueueViewOf(queue: { activeRoot: WorkspaceTask | null, queuedRoots: WorkspaceTask[], completedRoots: WorkspaceTask[] }, visible: (task: WorkspaceTask) => boolean = () => true): RootQueueView {
+  const activeRoot = queue.activeRoot && visible(queue.activeRoot) ? queue.activeRoot : null
+  const queuedRoots = queue.queuedRoots.filter(visible)
   return {
-    activeRootId: queue.activeRoot?.id ?? null,
-    queuedRoots: queue.queuedRoots.map((t, i) => ({
+    activeRootId: activeRoot?.id ?? null,
+    queuedRoots: queuedRoots.map((t, i) => ({
       taskId: t.id,
       title: t.title,
       position: i + 2,
       state: t.state,
       createdAt: t.createdAt,
     })),
-    completedRoots: queue.completedRoots.length,
-    activeRootCount: queue.activeRoot ? 1 : 0,
-    queuedRootCount: queue.queuedRoots.length,
+    completedRoots: queue.completedRoots.filter(visible).length,
+    activeRootCount: activeRoot ? 1 : 0,
+    queuedRootCount: queuedRoots.length,
   }
 }
 

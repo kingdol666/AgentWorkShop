@@ -68,6 +68,27 @@ const route = useRoute()
 const router = useRouter()
 const api = useWorkshopApi()
 const selection = shallowRef<{ channelId: string, id: string | null }>()
+/** 新会话默认工作目录（侧栏项目「+」或上次选择；首条消息建会话时绑定） */
+const newChatProjectId = ref<string | null>(null)
+onMounted(() => {
+  if (typeof window === 'undefined') return
+  const saved = window.localStorage.getItem('aw:new-chat-project')
+  if (saved) newChatProjectId.value = saved
+})
+watch(newChatProjectId, (id) => {
+  if (typeof window === 'undefined') return
+  if (id) window.localStorage.setItem('aw:new-chat-project', id)
+  else window.localStorage.removeItem('aw:new-chat-project')
+})
+function startNewSessionInProject(projectId: string) {
+  newChatProjectId.value = projectId
+  openChatSession(null)
+  view.value = 'chat'
+  if (narrowUI.value) leftOpen.value = false
+}
+function onSessionArchived(payload: { channelId: string, sessionId: string }) {
+  if (chatSessionId.value === payload.sessionId) openChatSession(null)
+}
 const chatSessionId = computed({
   get: () => selection.value?.channelId === channelId.value ? selection.value?.id ?? null : null,
   set: openChatSession,
@@ -184,6 +205,8 @@ watch(leftOpen, (open) => {
         v-model:view="view"
         v-model:left-open="leftOpen"
         :channel-id="channelId"
+        :ws-id="wsId"
+        :session-id="chatSessionId"
         @open-a2a="a2aDebugOpen = true"
         @open-palette="paletteOpen = true"
       />
@@ -208,6 +231,8 @@ watch(leftOpen, (open) => {
         @open-palette="paletteOpen = true"
         @open-session="openChatSession"
         @select-channel="selectWorkspaceChannel"
+        @new-session-in-project="startNewSessionInProject"
+        @archived="onSessionArchived"
       />
       <workshop-pane-splitter
         v-if="leftOpen && !narrowUI"
@@ -253,6 +278,7 @@ watch(leftOpen, (open) => {
           v-model:task-id="taskDrawerId"
           v-model:palette-open="paletteOpen"
           v-model:a2a-open="a2aDebugOpen"
+          v-model:work-project-id="newChatProjectId"
           :ws-id="wsId"
           :channel-id="channelId"
           :session-active="!!chatSessionId"
@@ -267,14 +293,16 @@ watch(leftOpen, (open) => {
         @reset="rightWidth = RIGHT_W_DEFAULT"
       />
       <ConsoleRightPane
-        v-if="rightOpen && !narrowUI"
         :channel-id="channelId"
         :session-id="chatSessionId"
         :right-width="rightWidth"
+        :open="rightOpen"
+        :narrow="narrowUI"
         :loaded="loaded"
         :view="view"
         @open-agent="openAgent"
         @open-task="openTask"
+        @close="rightOpen = false"
       />
     </div>
   </div>

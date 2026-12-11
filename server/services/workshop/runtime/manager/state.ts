@@ -392,22 +392,34 @@ export abstract class ManagerState extends ManagerContracts {
           this.prunePlatformNoticeSeen()
           return false
         }
+        const sessionId = notice.sessionId
+        if (sessionId) {
+          const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
+          if (member.sessionId !== sessionId || session?.channelId !== channelId || session.status !== 'active' || session.archivedAt) return false
+        }
         const header = notice.kind === 'tool-result'
-          ? `[异步回执] ${notice.title}(tool=${notice.tool}, job=${notice.jobId}, 结果=${notice.ok ? '完成' : '失败'})`
+          ? `[异步回执] ${notice.title}(tool=${notice.tool}, job=${notice.jobId}, 结果=${notice.ok ? '完成' : '未成功'})`
           : `[平台通告] ${notice.title}`
         const message = buildMessage(channelId, 'ROLE_USER', [{ text: `${header}\n${notice.summary}` }], {
           'x-aw-target-agent': notice.agentId,
           'x-aw-from-label': '平台',
           'x-aw-msg-kind': notice.kind,
+          ...(sessionId ? { 'x-aw-session-id': sessionId } : {}),
           ...(notice.kind === 'tool-result'
-            ? { 'x-aw-tool': notice.tool, 'x-aw-job-id': notice.jobId, ...(notice.taskId ? { 'x-aw-related-task': notice.taskId } : {}) }
+            ? {
+                'x-aw-tool': notice.tool,
+                'x-aw-job-id': notice.jobId,
+                ...(notice.taskId ? { 'x-aw-related-task': notice.taskId } : {}),
+                ...(notice.sourceMessageId ? { 'x-aw-in-reply-to': notice.sourceMessageId } : {}),
+              }
             : {}),
         })
         // 落库即投递:绕过 mailbox 的 closed 闸门(stop 后的孤儿补送必须能落),
         // 消费循环重启后按 pending 认领;id 用独立前缀,与业务消息可区分
         const row = this.deps.repos.messages.create({
-          id: newPlatformNoticeId(),
+          id: sessionId && notice.kind === 'tool-result' ? `pn-${notice.jobId}` : newPlatformNoticeId(),
           channelId,
+          sessionId: sessionId ?? null,
           taskId: null,
           fromAgentId: null,
           toAgentId: notice.agentId,

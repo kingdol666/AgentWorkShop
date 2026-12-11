@@ -23,11 +23,8 @@ import type { ProblemTemplateRef, SolverRef, ProcessModelSpec } from '../process
 import { getProcessModelSpecRepo } from '../process-model/spec.repo'
 import { parseProcessModelSpec } from '../process-model/spec'
 import { securityRecipeDispatchTimeoutMs } from '../settings'
-import { createLogger } from '../logger'
-
-import { getToolApprovals } from '../agents/tool-approvals'
-
-const log = createLogger('optimizer.profile-adopt')
+import { getToolApprovals, type PersistToolApprovalDecision } from '../agents/tool-approvals'
+import { withTransaction } from '../db/transaction'
 
 export const PROFILE_ADOPT_PREFIX = 'optimizer-profile:'
 
@@ -188,20 +185,10 @@ export interface DecideAdoptionInput {
   comment: string
   actingUser: { id: string, name?: string }
   via: 'hitl/respond' | 'decide-endpoint'
+  persistDecision?: PersistToolApprovalDecision
   /** 依赖注入(单测 stub);缺省走真实 ToolApprovalService(卡必须在册) */
   deps?: {
     decideApproval?: (id: string, approved: boolean, comment: string, by: string, name: string) => void
-  }
-}
-
-/** 卡落定(真实面:审批必须在册;stub 面:直接回调)。失败不击穿咽喉主流程。 */
-function settle(deps: DecideAdoptionInput['deps'], cardId: string, approved: boolean, comment: string, by: string, name: string): void {
-  try {
-    const decide = deps?.decideApproval ?? ((id: string, ok: boolean, msg: string, by2: string, name2: string) => getToolApprovals().decide(id, ok, msg, by2, name2))
-    decide(cardId, approved, comment, by, name)
-  }
-  catch (err) {
-    log.warn(`[profile-adopt] 卡落定失败(不影响裁决结果):${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -213,13 +200,23 @@ export interface DecideAdoptionResult {
   published?: { profileId: string, version: number, rebindCount: number }
 }
 
+class ProfilePublicationError extends Error {}
+
 /** 单一咽喉:optimizer-profile:* 卡的裁决 → 发布 + 重绑 + 审计(业务拒绝在咽喉内落定)。 */
 export async function decideProfileAdoption(input: DecideAdoptionInput): Promise<DecideAdoptionResult> {
-  // nodeId 解析:分支显式传入优先;否则经审批单反查(卡 id ≠ nodeId,两个命名空间)
-  const nodeId = input.nodeId
-    ?? getToolApprovals().listPending().find(a => a.id === input.cardId)?.nodeId
-    ?? input.cardId
+  const approvals = getToolApprovals()
+  const decideApproval = input.deps?.decideApproval
+  const pending = approvals.findPending(input.cardId)
+  const nodeId = pending?.nodeId ?? input.nodeId ?? input.cardId
   if (!isProfileAdoptCard(nodeId)) return { handled: false, approved: input.approved, comment: input.comment }
+  if (!pending && !decideApproval) {
+    throw new AppError(409, 'ALREADY_RESOLVED', `审批不存在或已处理: ${input.cardId}`)
+  }
+  const { id: by, name = '' } = input.actingUser
+  const settle = (approved: boolean, comment: string): void => {
+    if (decideApproval) decideApproval(input.cardId, approved, comment, by, name)
+    else approvals.decide(input.cardId, approved, comment, by, name, undefined, input.persistDecision)
+  }
   const parsed = nodeId.slice(PROFILE_ADOPT_PREFIX.length).split('@')
   const profileId = parsed[0] ?? ''
   const version = Number(parsed[1])
@@ -229,13 +226,13 @@ export async function decideProfileAdoption(input: DecideAdoptionInput): Promise
   const repo = getProfileRepo()
   const row = repo.get(profileId, version)
   if (!row) {
-    settle(input.deps, input.cardId, false, `Profile ${profileId}@${version} 已不存在;按拒收敛`, input.actingUser.id, input.actingUser.name ?? '')
+    settle(false, `Profile ${profileId}@${version} 已不存在;按拒收敛`)
     return { handled: true, approved: false, comment: '目标 Profile 版本不存在', code: 'PROFILE_NOT_FOUND' }
   }
 
   if (!input.approved) {
     // 拒绝:草稿保留(可修订后重新 propose,新卡重走),零写
-    settle(input.deps, input.cardId, false, input.comment || '采纳提议被拒绝', input.actingUser.id, input.actingUser.name ?? '')
+    settle(false, input.comment || '采纳提议被拒绝')
     recordOps({
       actor: input.actingUser.id, actorName: input.actingUser.name ?? input.actingUser.id, actorKind: 'user',
       action: 'optimizer.profile.adopt_reject', kind: 'system',
@@ -246,24 +243,35 @@ export async function decideProfileAdoption(input: DecideAdoptionInput): Promise
     return { handled: true, approved: false, comment: input.comment || '采纳提议被拒绝', code: 'PROFILE_ADOPT_REJECTED' }
   }
 
-  // 批准:发布冻结 + 自动重绑(旧 published 版本 → 新版本;revision+1 使在飞求解 BINDING_STALE 收敛)
   const priorVersion = version - 1
-  try {
-    repo.publish(profileId, version)
-    const rebindCount = rebindBindings(profileId, priorVersion, version)
-    recordOps({
-      actor: input.actingUser.id, actorName: input.actingUser.name ?? input.actingUser.id, actorKind: 'user',
-      action: 'optimizer.profile.adopt', kind: 'system',
-      targetKind: 'optimizer_profile', targetId: `${profileId}@${version}`,
-      summary: `批准并发布 ${profileId}@${version}(重绑 ${rebindCount} 个绑定;来自采纳卡)`,
-      detail: { profileId, version, priorVersion, rebindCount, via: input.via, comment: input.comment },
+  let rebindCount = 0
+  const authorize = () => {
+    // The HITL decision, publication, and binding updates share the workshop database.
+    rebindCount = withTransaction(getAmlRuntime().db, () => {
+      input.persistDecision?.({ approved: true, comment: input.comment })
+      try {
+        repo.publish(profileId, version)
+        return rebindBindings(profileId, priorVersion, version)
+      }
+      catch (err) {
+        throw new ProfilePublicationError(err instanceof Error ? err.message : String(err), { cause: err })
+      }
     })
-    settle(input.deps, input.cardId, true, input.comment || `已发布 v${version},重绑 ${rebindCount} 个绑定`, input.actingUser.id, input.actingUser.name ?? '')
-    return { handled: true, approved: true, comment: input.comment, published: { profileId, version, rebindCount } }
+  }
+  let finish: ReturnType<typeof approvals.commitForExecution> | typeof settle
+  try {
+    if (decideApproval) {
+      authorize()
+      finish = settle
+    }
+    else {
+      finish = approvals.commitForExecution(input.cardId, authorize)
+    }
   }
   catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    settle(input.deps, input.cardId, false, `发布失败,按拒收敛:${message}`, input.actingUser.id, input.actingUser.name ?? '')
+    if (!(err instanceof ProfilePublicationError)) throw err
+    const message = err.message
+    settle(false, `发布失败,按拒收敛:${message}`)
     recordOps({
       actor: input.actingUser.id, actorName: input.actingUser.name ?? input.actingUser.id, actorKind: 'user',
       action: 'optimizer.profile.adopt_reject', kind: 'system', level: 'error',
@@ -273,6 +281,15 @@ export async function decideProfileAdoption(input: DecideAdoptionInput): Promise
     })
     return { handled: true, approved: false, comment: `发布失败:${message}`, code: 'PROFILE_ADOPT_PUBLISH_FAILED' }
   }
+  recordOps({
+    actor: input.actingUser.id, actorName: input.actingUser.name ?? input.actingUser.id, actorKind: 'user',
+    action: 'optimizer.profile.adopt', kind: 'system',
+    targetKind: 'optimizer_profile', targetId: `${profileId}@${version}`,
+    summary: `批准并发布 ${profileId}@${version}(重绑 ${rebindCount} 个绑定;来自采纳卡)`,
+    detail: { profileId, version, priorVersion, rebindCount, via: input.via, comment: input.comment },
+  })
+  finish(true, input.comment || `已发布 v${version},重绑 ${rebindCount} 个绑定`, by, name)
+  return { handled: true, approved: true, comment: input.comment, published: { profileId, version, rebindCount } }
 }
 
 function rebindBindings(profileId: string, fromVersion: number, toVersion: number): number {

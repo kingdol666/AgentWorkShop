@@ -21,14 +21,24 @@ export function useChannelList(wsId: Ref<string>) {
   const workspace = computed(() => wsStore.workspaces.find(w => w.id === wsId.value))
 
   const channels = ref<ChannelDto[]>([])
+  const channelMetadataState = ref<'loading' | 'ready' | 'error'>('loading')
   const channelTemplates = ref<ChannelTemplateDto[]>([])
   const sessionListRevision = useState<number>('aw-session-list-revision', () => 0)
   let channelRequest = 0
   const refreshChannelMetadata = async (): Promise<void> => {
     if (typeof window === 'undefined') return
     const seq = ++channelRequest
-    const response = await api.listChannels()
-    if (seq === channelRequest && response.data) channels.value = response.data
+    try {
+      const response = await api.listChannels()
+      if (seq !== channelRequest) return
+      if (!response.data) throw new Error('Missing channel list')
+      channels.value = response.data
+      channelMetadataState.value = 'ready'
+    }
+    catch (error) {
+      if (seq === channelRequest && channelMetadataState.value !== 'ready') channelMetadataState.value = 'error'
+      throw error
+    }
   }
   const refreshChannels = async (): Promise<void> => {
     // SSR 守卫:axios 相对 baseURL 仅客户端有效(服务端拉取会 Invalid URL)
@@ -91,8 +101,10 @@ export function useChannelList(wsId: Ref<string>) {
   return {
     workspace,
     channels,
+    channelMetadataState,
     channelTemplates,
     refreshChannels,
+    refreshVisibleCounts,
     mountedChannels,
     select,
     copyWorkspace,

@@ -125,6 +125,19 @@ function toggleVisibility(): void {
       </div>
       <div class="sh-sub">
         <span class="sh-owner">{{ ownerName }}</span>
+        <template v-if="session?.workProjectName">
+          <span class="sh-dot">·</span>
+          <span
+            class="sh-project"
+            :title="session.workProjectName"
+          >
+            <span
+              class="i-tabler-folder"
+              aria-hidden="true"
+            />
+            {{ session.workProjectName }}
+          </span>
+        </template>
         <span class="sh-dot">·</span>
         <span>{{ humanCount }} 位成员</span>
         <span class="sh-dot">·</span>
@@ -326,6 +339,18 @@ function toggleVisibility(): void {
 }
 .sh-main { min-width: 0; }
 .sh-title-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.sh-project {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  max-width: 22ch;
+  overflow: hidden;
+  color: var(--chat-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-project .i-tabler-folder { flex: none; font-size: 12.5px; color: var(--chat-accent); }
 .sh-title {
   max-width: min(46vw, 560px);
   margin: 0;

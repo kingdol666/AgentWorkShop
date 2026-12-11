@@ -36,6 +36,7 @@ export default defineApiHandler(async (event) => {
   const opts = {
     agentId: q.agentId,
     sessionId: q.sessionId,
+    workProjectViewerId: user.id,
     excludeTypes: q.excludeTypes?.split(',').map(s => s.trim()).filter(Boolean),
   }
   const before = q.beforeSeq

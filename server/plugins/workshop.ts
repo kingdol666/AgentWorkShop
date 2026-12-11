@@ -164,7 +164,7 @@ export default function workshopPlugin(nitroApp: {
     audit: createAuditRepo(db),
     approvalRequests: createApprovalRequestRepo(db),
   })
-  const deps: ManagerDeps = { repos, implFactory: createAgentImpl, db }
+  const deps: ManagerDeps = { repos, implFactory: createAgentImpl, db, dataDir }
 
   // AML 自动建模平台:装配仓储 + 中断作业恢复 + GC 定时器(见 services/workshop/aml)
   configureAmlRuntime(db, dataDir)

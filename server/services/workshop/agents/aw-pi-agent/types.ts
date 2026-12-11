@@ -109,6 +109,8 @@ export interface PiKernelPort {
   readonly sessionId: string
   readonly sessionFile: string | undefined
   readonly isStreaming: boolean
+  readonly isCompacting?: boolean
+  abortCompaction?(): void
   subscribe(listener: (event: PiKernelEvent) => void): () => void
   prompt(text: string, signal?: AbortSignal): Promise<void>
   steer(text: string): Promise<'queued' | 'handled'>

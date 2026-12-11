@@ -3,8 +3,8 @@
  *
  * body: { kind, id, value?, answers?, confirmed?, cancelled?, response?, comment?, choice? }
  *  - omp-dialog          → respondTerminalUi(pid, …):extension_ui_response 直写 omp stdin
- *  - dcw-approval        → toolApprovals.decide(id, approved=confirmed===true, comment[, choice])
- *                          (结构化审批单先经 fail-closed 归一:无有效 choice 的批准按拒绝收敛;audit 留痕)
+ *  - dcw-approval        → 与工具审批端点共用有效裁决、到期检查及 optimizer 分支
+ *                          (取消优先;结构化审批单无有效 choice 时按拒绝收敛)
  *  - codex-approval      → impl.respondHitl:审批 JSON-RPC accept/decline/cancel;
  *                          提问 tool/requestUserInput → `{answers:[…]}`(与审批载荷不同)
  *  - opencode-permission → impl.respondHitl:POST permissions {once|always|reject} / question 逐题 reply|reject
@@ -88,5 +88,6 @@ export default defineApiHandler(async (event) => {
     nativeConfirmed: result.nativeConfirmed,
     decisionId: result.decisionId,
     approval: result.approval,
+    dispatch: result.toolApproval?.via === 'optimizer-dispatch' ? result.toolApproval.result : undefined,
   }
 })

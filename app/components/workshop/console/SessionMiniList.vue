@@ -1,139 +1,122 @@
 <script setup lang="ts">
-/**
- * 侧栏「会话」分组（ChatGPT 历史语义 / 2026-12-02 会话共享）：
- *  - 新对话：清空选中，发送第一条消息时创建 session；
- *  - 我的会话：我创建/已加入（active）的会话；
- *  - 公开会话：频道公开但我尚未加入（可点开加入）；
- *  - 会话邀请：待接受邀请，直接接受/拒绝。
- */
 import { message } from 'ant-design-vue'
 import { useWorkshopApi, type ChannelSessionSummaryDto, type SessionInviteDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useVisiblePolling } from '@/app/composables/workshop/useVisiblePolling'
+import { useWorkspaceSessionPages } from '@/app/composables/workshop/useWorkspaceSessionPages'
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 
+interface SessionChannel {
+  id: string
+  name: string
+  directoryLabel: string
+}
+
 const props = defineProps<{
+  wsId: string
+  channels: SessionChannel[]
+  channelMetadataState: 'loading' | 'ready' | 'error'
   channelId?: string
-  /** 当前对话页选中的会话；null = 新对话 */
   activeSessionId?: string | null
+  /** 当前用户自己登记的工作目录 id（决定项目分组是否出现「+」） */
+  ownedProjectIds: string[]
 }>()
 
 const emit = defineEmits<{
-  (e: 'open', sessionId: string | null): void
+  (e: 'open', sessionId: null): void
+  (e: 'retryChannels'): void
+  (e: 'newSessionInProject', projectId: string): void
+  (e: 'archived', payload: { channelId: string, sessionId: string }): void
 }>()
 
 const api = useWorkshopApi()
+const route = useRoute()
+const router = useRouter()
 const wsStore = useWorkspacesStore()
-const { t } = useI18n()
-const sessions = ref<ChannelSessionSummaryDto[]>([])
+const { t, locale } = useI18n()
+const { pages, failures, busy, hasMore, loadMore, retry, refresh } = useWorkspaceSessionPages(
+  () => props.wsId,
+  () => props.channels.map(channel => channel.id),
+  () => props.channelId,
+  api.listChannelSessionsPaged,
+)
 const invites = ref<SessionInviteDto[]>([])
-const loading = ref(false)
-const loadingMore = ref(false)
-const total = ref(0)
-const activeTotal = ref(0)
-const nextCursor = ref<string | null>(null)
-const hasMore = ref(false)
 const listRevision = useState<number>('aw-session-list-revision', () => 0)
-let loadSeq = 0
 
-/** 扁平会话列表：不再拆“我的/公开”两段；每行 badge 表达可见性与状态。 */
-const load = async (silent = false): Promise<void> => {
-  const seq = ++loadSeq
-  const id = props.channelId
-  // 邀请是跨频道的全局收件箱：没有选中频道时也要能看见/接受。
-  const invitePromise = silent ? undefined : api.listSessionInvites().catch(() => ({ data: { invites: [] } }))
-  if (!id) {
-    sessions.value = []
-    total.value = 0
-    activeTotal.value = 0
-    nextCursor.value = null
-    hasMore.value = false
-    loading.value = false
-    const response = await invitePromise
-    if (seq === loadSeq) invites.value = response?.data?.invites ?? []
-    return
-  }
-  if (!silent) loading.value = true
-  try {
-    const [sessionRes, inviteRes] = await Promise.all([
-      api.listChannelSessionsPaged(id, { limit: 30, status: 'all' }),
-      invitePromise,
-    ])
-    if (seq !== loadSeq || id !== props.channelId) return
-    const page = sessionRes.data
-    if (!page) return
-    const keepTail = silent && total.value === page.total
-      && page.items.every((item, index) => item.id === sessions.value[index]?.id)
-    sessions.value = keepTail ? [...page.items, ...sessions.value.slice(page.items.length)] : page.items
-    total.value = page.total
-    activeTotal.value = page.active
-    if (!keepTail) {
-      nextCursor.value = page.nextCursor
-      hasMore.value = page.hasMore
+const sessionRows = computed(() => {
+  const names = new Map<string, number>()
+  for (const channel of props.channels) names.set(channel.name, (names.get(channel.name) ?? 0) + 1)
+  return props.channels.flatMap((channel) => {
+    const channelLabel = names.get(channel.name) === 1 ? channel.name : `${channel.name} · ${channel.id}`
+    return (pages.get(channel.id)?.items ?? []).map(s => ({ s, channel, channelLabel, meta: sessionMeta(s) }))
+  }).sort((a, b) => (b.s.lastActiveAt || b.s.createdAt).localeCompare(a.s.lastActiveAt || a.s.createdAt))
+})
+
+const directoryGroups = computed(() => {
+  const groups = new Map<string, { id: string, label: string, projectId?: string, rows: typeof sessionRows.value }>()
+  for (const row of sessionRows.value) {
+    const { s, channel, channelLabel } = row
+    const mode = s.isMember ? s.workDirectoryMode : undefined
+    let id = 'other'
+    let label = t('chatSessions.otherSessions')
+    let projectId: string | undefined
+    if (s.workProjectId) {
+      id = `work-project:${s.workProjectId}`
+      label = s.workProjectName || t('chatSessions.projectGroup', { id: s.workProjectId })
+      projectId = s.workProjectId
     }
-    // 全局邀请不再按当前频道过滤；行内展示 channelName。
-    if (inviteRes) invites.value = inviteRes.data?.invites ?? []
-  }
-  catch {
-    if (!silent && seq === loadSeq && id === props.channelId) {
-      sessions.value = []
-      invites.value = []
-      total.value = 0
-      activeTotal.value = 0
-      nextCursor.value = null
-      hasMore.value = false
+    else if (s.projectId) {
+      id = `project:${s.projectId}`
+      label = t('chatSessions.projectGroup', { id: s.projectId })
     }
+    else if (mode === 'managed') {
+      id = `managed:${channel.id}`
+      const name = channel.directoryLabel ? `${channel.directoryLabel} · ${channelLabel}` : channelLabel
+      label = t('chatSessions.managedDirectoryGroup', { name })
+    }
+    else if (mode === 'legacy') {
+      id = `legacy:${channel.id}`
+      const name = channel.directoryLabel ? `${channel.directoryLabel} · ${channelLabel}` : channelLabel
+      label = t('chatSessions.legacyDirectoryGroup', { name })
+    }
+    const group = groups.get(id)
+    if (group) group.rows.push(row)
+    else groups.set(id, { id, label, projectId, rows: [row] })
   }
-  finally {
-    if (seq === loadSeq) loading.value = false
+  return [...groups.values()]
+})
+
+function sessionLocation(channel: string, session: string, wsId = props.wsId) {
+  if (wsId !== props.wsId) {
+    return { path: `/workshop/w/${encodeURIComponent(wsId)}`, query: { channel, session } }
   }
+  return { path: route.path, query: { ...route.query, channel, session }, hash: route.hash }
 }
 
-const loadMore = async (): Promise<void> => {
-  const id = props.channelId
-  if (!id || !nextCursor.value || loadingMore.value) return
-  loadingMore.value = true
-  const seq = loadSeq
-  try {
-    const res = await api.listChannelSessionsPaged(id, { limit: 30, status: 'all', cursor: nextCursor.value })
-    if (seq !== loadSeq || id !== props.channelId) return
-    const page = res.data
-    if (!page) return
-    const seen = new Set(sessions.value.map(s => s.id))
-    sessions.value = [...sessions.value, ...page.items.filter(s => !seen.has(s.id))]
-    nextCursor.value = page.nextCursor
-    hasMore.value = page.hasMore
-    total.value = page.total
-    activeTotal.value = page.active
-  }
-  finally {
-    loadingMore.value = false
-  }
-}
-
-watch([() => props.channelId, listRevision], () => void load(), { immediate: true })
-
-// API 可以在当前窗口之外建会话，轮询同时同步首屏会话和计数。
-function refreshVisibleList(): void {
-  if (props.channelId && !loading.value && !loadingMore.value) void load(true)
-}
-useVisiblePolling(refreshVisibleList)
-defineExpose({ refresh: load })
-
-function onPick(s: ChannelSessionSummaryDto): void {
-  emit('open', s.id)
-}
+watch([() => props.channelId, () => props.wsId, listRevision], async (_next, _previous, onCleanup) => {
+  // Invitations are a global inbox and can refer to channels outside this workspace.
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  const response = await api.listSessionInvites().catch(() => null)
+  if (current && response) invites.value = response.data?.invites ?? []
+}, { immediate: true })
+watch(listRevision, () => void refresh(true))
+useVisiblePolling(() => void refresh())
 
 async function accept(invite: SessionInviteDto): Promise<void> {
   try {
     const res = await api.acceptSessionInvite(invite.sessionId)
-    const channelId = res.data?.channelId ?? invite.channelId
-    // 外部受邀者接受后频道已自动挂载；必须 reload workspace，否则侧栏仍看不到。
+    const channel = res.data?.channelId ?? invite.channelId
+    invites.value = invites.value.filter(item => item.sessionId !== invite.sessionId)
     await wsStore.load()
-    const ws = wsStore.workspaces.find(w => w.channelIds.includes(channelId))
-    if (ws) wsStore.setActiveChannel(ws.id, channelId)
+    const workspaces = wsStore.workspaces.filter(w => w.channelIds.includes(channel))
+    const ws = workspaces.find(w => w.id === props.wsId)
+      ?? workspaces.find(w => w.id === res.data?.workspaceId)
+      ?? workspaces[0]
     message.success(t('chatSessions.inviteAccepted'))
     listRevision.value += 1
-    emit('open', invite.sessionId)
+    if (ws) await router.push(sessionLocation(channel, invite.sessionId, ws.id))
   }
   catch (err) {
     const e = err as { data?: { message?: string }, message?: string }
@@ -154,10 +137,44 @@ async function decline(invite: SessionInviteDto): Promise<void> {
 
 function sessionMeta(s: ChannelSessionSummaryDto): string {
   const parts: string[] = []
+  if (s.workProjectId && s.isMember) parts.push(t('chatSessions.projectDirectory'))
+  else if (s.projectId && s.isMember && s.workDirectoryMode) {
+    parts.push(t(s.workDirectoryMode === 'managed' ? 'chatSessions.managedDirectory' : 'chatSessions.legacyDirectory'))
+  }
   if (s.visibility === 'channel') parts.push(t('chatSessions.public'))
   if (s.status === 'closed') parts.push(t('sessionManage.closed'))
   if (s.humanMemberCount) parts.push(t('chatSessions.memberCount', { p0: s.humanMemberCount }))
   return parts.join(' · ')
+}
+
+const archiveLabels = computed(() => locale.value.startsWith('zh')
+  ? { archive: '归档会话', confirm: '归档后会话会关闭并移入「设置 → 归档对话」，可恢复或永久删除。', ok: '归档', cancel: '取消', done: '会话已归档', failed: '归档失败' }
+  : { archive: 'Archive session', confirm: 'The session will be closed and moved to Settings → Archived chats, where it can be restored or deleted.', ok: 'Archive', cancel: 'Cancel', done: 'Session archived', failed: 'Could not archive the session' })
+const archiving = ref<string>()
+const archiveCandidate = ref<{ channelId: string, sessionId: string } | null>(null)
+function askArchive(channelId: string, s: ChannelSessionSummaryDto) {
+  archiveCandidate.value = { channelId, sessionId: s.id }
+}
+function cancelArchive() {
+  archiveCandidate.value = null
+}
+async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
+  if (archiving.value) return
+  archiving.value = s.id
+  try {
+    await api.archiveChannelSession(channelId, s.id)
+    message.success(archiveLabels.value.done)
+    emit('archived', { channelId, sessionId: s.id })
+    listRevision.value += 1
+    await refresh(true)
+  }
+  catch (err) {
+    message.error(err instanceof Error ? err.message : archiveLabels.value.failed)
+  }
+  finally {
+    archiving.value = undefined
+    archiveCandidate.value = null
+  }
 }
 </script>
 
@@ -177,8 +194,9 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
     </button>
 
     <div
-      v-if="loading && sessions.length === 0 && invites.length === 0"
+      v-if="(busy || channelMetadataState === 'loading') && !sessionRows.length"
       class="mini-sync"
+      role="status"
     >
       {{ t('common.stateLoading') }}
     </div>
@@ -195,7 +213,7 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
       >
         <div class="mini-invite-main">
           <span class="mini-invite-title">{{ invite.sessionTitle }}</span>
-          <span class="mini-invite-sub">{{ invite.channelName }} · {{ invite.invitedByName }} 邀请你加入</span>
+          <span class="mini-invite-sub">{{ invite.channelName }} · {{ t('chatSessions.invitedBy', { name: invite.invitedByName }) }}</span>
         </div>
         <div class="mini-invite-actions">
           <button
@@ -203,57 +221,153 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
             class="mini-ia is-primary"
             @click="accept(invite)"
           >
-            接受
+            {{ t('chatSessions.acceptInvite') }}
           </button>
           <button
             type="button"
             class="mini-ia"
             @click="decline(invite)"
           >
-            拒绝
+            {{ t('chatSessions.declineInvite') }}
           </button>
         </div>
       </div>
     </template>
 
-    <template v-if="sessions.length">
-      <div class="mini-label">
-        {{ t('chatSessions.title') }}
-        <span class="mini-label-count">{{ total || sessions.length }}{{ activeTotal ? ` · ${activeTotal} 进行中` : '' }}</span>
-      </div>
-      <button
-        v-for="s in sessions"
-        :key="s.id"
-        type="button"
-        class="mini-row"
-        :class="{ 'closed': s.status === 'closed', 'active': activeSessionId === s.id, 'is-public': !s.isMember && s.visibility === 'channel' }"
-        :title="s.title"
-        :data-testid="`session-mini-${s.id}`"
-        @click="onPick(s)"
+    <div
+      v-if="sessionRows.length || hasMore"
+      class="mini-label"
+    >
+      {{ t('chatSessions.title') }}
+    </div>
+    <div
+      v-for="group in directoryGroups"
+      :key="group.id"
+      role="group"
+      :aria-label="group.label"
+    >
+      <div
+        class="mini-label mini-directory"
+        :title="group.label"
       >
         <span
-          class="mini-dot"
-          :class="{ on: s.status === 'active' }"
+          v-if="group.projectId"
+          class="i-tabler-folder mini-group-icon"
+          aria-hidden="true"
         />
-        <span class="mini-name">{{ s.title }}</span>
-        <span class="mini-meta">{{ sessionMeta(s) }}</span>
-      </button>
-      <button
-        v-if="hasMore"
-        type="button"
-        class="mini-more"
-        :disabled="loadingMore"
-        @click="loadMore"
+        <span class="mini-group-label">{{ group.label }}</span>
+        <button
+          v-if="group.projectId && ownedProjectIds.includes(group.projectId)"
+          type="button"
+          class="mini-group-action"
+          :title="t('chatSessions.newChat')"
+          :aria-label="t('chatSessions.newChat')"
+          @click="emit('newSessionInProject', group.projectId)"
+        >
+          <span
+            class="i-tabler-plus"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      <div
+        v-for="{ s, channel, channelLabel, meta } in group.rows"
+        :key="`${channel.id}:${s.id}`"
+        class="mini-row-wrap"
       >
-        {{ loadingMore ? t('common.stateLoading') : '加载更多' }}
-      </button>
-    </template>
+        <NuxtLink
+          :to="sessionLocation(channel.id, s.id)"
+          no-prefetch
+          class="mini-row"
+          :class="{ closed: s.status === 'closed', active: channelId === channel.id && activeSessionId === s.id }"
+          :title="`${s.title} · ${channelLabel}`"
+          :aria-current="channelId === channel.id && activeSessionId === s.id ? 'true' : undefined"
+          :data-testid="`session-mini-${s.id}`"
+        >
+          <span
+            class="mini-dot"
+            :class="{ on: s.status === 'active' }"
+            aria-hidden="true"
+          />
+          <span class="mini-session-text">
+            <span class="mini-name">{{ s.title }}</span>
+            <span class="mini-meta">{{ meta ? `${channelLabel} · ${meta}` : channelLabel }}</span>
+          </span>
+        </NuxtLink>
+        <button
+          v-if="s.canManage"
+          type="button"
+          class="mini-row-action"
+          :aria-label="archiveLabels.archive"
+          :title="archiveLabels.archive"
+          :disabled="!!archiving"
+          @click.stop="askArchive(channel.id, s)"
+        >
+          <span
+            class="i-tabler-archive"
+            aria-hidden="true"
+          />
+        </button>
+        <div
+          v-if="archiveCandidate?.sessionId === s.id"
+          class="mini-confirm"
+          role="alertdialog"
+          :aria-label="archiveLabels.archive"
+        >
+          <p class="mini-confirm-text">
+            {{ archiveLabels.confirm }}
+          </p>
+          <div class="mini-confirm-actions">
+            <button
+              type="button"
+              class="mini-confirm-cancel"
+              :disabled="!!archiving"
+              @click="cancelArchive"
+            >
+              {{ archiveLabels.cancel }}
+            </button>
+            <button
+              type="button"
+              class="mini-confirm-ok"
+              :disabled="!!archiving"
+              @click="archiveSession(channel.id, s)"
+            >
+              {{ archiving ? '…' : archiveLabels.ok }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button
+      v-if="hasMore"
+      type="button"
+      class="mini-more"
+      :disabled="busy"
+      @click="loadMore"
+    >
+      {{ busy ? t('common.stateLoading') : t('chatSessions.loadMore') }}
+    </button>
 
     <div
-      v-if="!loading && !sessions.length && !invites.length"
+      v-if="failures.size || channelMetadataState === 'error'"
+      class="mini-empty"
+      role="status"
+    >
+      {{ t('chatSessions.loadFailed') }}
+      <button
+        type="button"
+        class="mini-more"
+        :disabled="busy"
+        @click="channelMetadataState === 'error' ? emit('retryChannels') : retry()"
+      >
+        {{ t('chatSessions.retry') }}
+      </button>
+    </div>
+    <div
+      v-else-if="!busy && channelMetadataState === 'ready' && !sessionRows.length && !hasMore"
       class="mini-empty"
     >
-      {{ channelId ? t('chatSessions.empty') : '选择频道后查看该频道的会话；邀请会显示在这里' }}
+      {{ t('chatSessions.workspaceEmpty') }}
     </div>
   </div>
 </template>
@@ -279,6 +393,70 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
   font-weight: 500;
   color: var(--chat-ink-faint);
 }
+.mini-directory {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-group-icon { flex: none; font-size: 13px; color: var(--chat-ink-faint); }
+.mini-group-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-group-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--chat-ink-faint);
+  cursor: pointer;
+  visibility: hidden;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+}
+.mini-label:hover .mini-group-action, .mini-group-action:focus-visible { visibility: visible; }
+.mini-group-action:hover { color: var(--chat-ink); background: var(--hover-tint); }
+.mini-row-wrap { position: relative; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.mini-row-wrap .mini-row { flex: 1 1 auto; min-width: 0; }
+.mini-row-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--chat-ink-faint);
+  cursor: pointer;
+  visibility: hidden;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+.mini-row-wrap:hover .mini-row-action, .mini-row-action:focus-visible { visibility: visible; }
+.mini-confirm {
+  flex: 1 1 100%;
+  padding: 6px 8px;
+  margin: 2px 0 4px 8px;
+  font-size: 12px;
+  color: var(--chat-ink-soft);
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-line);
+  border-radius: 7px;
+}
+.mini-confirm-text { margin: 0 0 6px; line-height: 1.45; }
+.mini-confirm-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.mini-confirm-actions button { min-height: 25px; padding: 0 9px; font-size: 12px; cursor: pointer; border-radius: 5px; }
+.mini-confirm-cancel { color: var(--chat-ink-soft); background: transparent; border: 1px solid var(--chat-line); }
+.mini-confirm-ok { color: var(--on-accent); background: var(--chat-accent); border: 1px solid transparent; }
+.mini-confirm-actions button:disabled { cursor: default; opacity: .6; }
+@media (hover: none) {
+  .mini-row-action, .mini-group-action { visibility: visible; }
+}
+.mini-row-action:hover { color: var(--chat-ink); background: var(--hover-tint); }
 .mini-label-count {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -293,6 +471,7 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
   padding: 6px 9px;
   overflow: hidden;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
@@ -313,7 +492,6 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
 .mini-new:hover { color: var(--chat-ink); background: var(--chat-surface); }
 .mini-new.active { background: var(--chat-surface); }
 .mini-group-icon { color: var(--chat-ink-faint); font-size: 14px; }
-.mini-public-icon { color: var(--ws-accent); font-size: 12px; }
 .mini-dot {
   flex: 0 0 auto;
   width: 5px;
@@ -332,9 +510,14 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.mini-session-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .mini-meta {
-  flex: 0 0 auto;
-  max-width: 45%;
   overflow: hidden;
   font-size: 11px;
   font-variant-numeric: tabular-nums;

@@ -56,6 +56,7 @@ export interface PeerSessionScope {
   channelId: string
   /** admin/owner：可看全部会话 */
   all: boolean
+  allowProject?: (sessionId: string) => boolean
   /** 普通成员可读的 sessionId 集合（含公开会话） */
   sessions: Set<string>
 }
@@ -67,12 +68,12 @@ export function peerCanReceiveSession(peer: WsPeer, channelId: string, sessionId
   if (!sessionId) return true
   const scope = peerSessionScopes.get(peer)
   if (!scope || scope.channelId !== channelId) return false
-  return scope.all || scope.sessions.has(sessionId)
+  return (scope.allowProject?.(sessionId) ?? true) && (scope.all || scope.sessions.has(sessionId))
 }
 
 /** 成员快照按可读 session 过滤：私有会话的 agents/tasks/queue 不进入快照。导出供隔离测试直接验证。 */
-export function filterSnapshotBySessions(snapshot: Record<string, unknown>, sessions: Set<string>): Record<string, unknown> {
-  const allowed = (sid: unknown): boolean => !sid || sessions.has(String(sid))
+export function filterSnapshotBySessions(snapshot: Record<string, unknown>, sessions: Set<string>, authorize?: (sid: string) => boolean, rootQueue?: unknown): Record<string, unknown> {
+  const allowed = (sid: unknown): boolean => !sid || (authorize ? authorize(String(sid)) : sessions.has(String(sid)))
   const agents = Array.isArray(snapshot.agents) ? snapshot.agents as Array<Record<string, unknown>> : []
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks as Array<Record<string, unknown>> : []
   const queue = Array.isArray(snapshot.queue) ? snapshot.queue as Array<Record<string, unknown>> : []
@@ -88,7 +89,7 @@ export function filterSnapshotBySessions(snapshot: Record<string, unknown>, sess
       return allowed(meta?.['x-aw-session-id'])
     }),
     // 频道 rootQueue 混合了其他 session；成员视图交给前端从过滤后的 tasks 派生。
-    rootQueue: undefined,
+    rootQueue,
   }
 }
 

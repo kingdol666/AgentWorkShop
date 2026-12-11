@@ -65,6 +65,15 @@ export abstract class AgentRuntimeLifecycle extends AgentRuntimeState {
     await this.disposeInBackground(options)
   }
 
+  /** Wait for idle post-settle hooks before running an engine-level operation. */
+  protected async awaitPostSettle(): Promise<void> {
+    while (this.postSettlePromise) {
+      const pending = this.postSettlePromise
+      await pending
+      if (this.postSettlePromise === pending) this.postSettlePromise = null
+    }
+  }
+
   /** stop() 等待的收尾屏障：消费循环、回合收尾和 harness dispose 全部完成后返回。 */
   private async disposeInBackground(options: { hotSwap?: boolean } = {}): Promise<void> {
     try {

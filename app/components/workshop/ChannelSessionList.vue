@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 左栏会话侧栏(ChatGPT 声部):workspace 名 + 「新建频道」主按钮 + 搜索(⌘K)
- * + 「频道」分组(挂载的 channel,实时状态点)+「会话」分组(聚焦频道的会话清单)
+ * + 「频道」分组(挂载的 channel,实时状态点)+「会话」分组(工作区可见会话)
  * + 模板挂载 + 底部工作区路径。
  *
  * v10 模板化:
@@ -16,6 +16,7 @@ import { message } from 'ant-design-vue'
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useWorkshopApi, type ChannelDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useChannelList } from '@/app/composables/workshop/useChannelList'
+import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
 import MountChannelModal from '@/app/components/workshop/session-list/MountChannelModal.vue'
 import ChannelSettingsModal from '@/app/components/workshop/session-list/ChannelSettingsModal.vue'
 import SaveTemplateModal from '@/app/components/workshop/session-list/SaveTemplateModal.vue'
@@ -24,7 +25,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   wsId: string
-  /** 聚焦 channel(会话分组的数据作用域;undefined = 未聚焦) */
+  /** 聚焦 channel(新会话目标及高亮;undefined = 未聚焦) */
   channelId?: string
   /** 对话页当前选中会话(null=群聊)，用于侧栏高亮 */
   activeSessionId?: string | null
@@ -34,23 +35,35 @@ const emit = defineEmits<{
   (e: 'openAgent', target: { channelId: string, agentId: string }): void
   (e: 'openPalette'): void
   (e: 'openSession', sessionId: string | null): void
-  (e: 'selectChannel', channelId: string): void
+  (e: 'selectChannel' | 'newSessionInProject', value: string): void
+  (e: 'archived', payload: { channelId: string, sessionId: string }): void
 }>()
 
 const wsStore = useWorkspacesStore()
 const api = useWorkshopApi()
+const { items: workProjects, refresh: refreshWorkProjects } = useWorkProjects()
+const ownedProjectIds = computed(() => workProjects.value.map(project => project.id))
+onMounted(() => void refreshWorkProjects())
 
 /** 列表数据与行级操作(workspace/channels/模板/选中/路径展示)统一由 composable 持有 */
 const {
   workspace,
   channels,
+  channelMetadataState,
   channelTemplates,
   refreshChannels,
+  refreshVisibleCounts,
   mountedChannels,
   select,
   copyWorkspace,
   displayWorkspace,
 } = useChannelList(toRef(props, 'wsId'))
+
+const sessionChannels = computed(() => mountedChannels.value.filter(ch => ch.canViewSessions).map(ch => ({
+  id: ch.id,
+  name: ch.name,
+  directoryLabel: displayWorkspace(ch.workspace),
+})))
 
 // ===== 新建 Channel 并挂载(空团队) =====
 const mountModal = ref(false)
@@ -178,9 +191,16 @@ const goTemplates = (): void => {
       <!-- 会话分组优先(ChatGPT「历史会话」同位)：新对话行 + 会话标题由 SessionMiniList 自绘 -->
       <div class="side-section">
         <workshop-console-session-mini-list
+          :ws-id="wsId"
+          :channels="sessionChannels"
+          :channel-metadata-state="channelMetadataState"
           :channel-id="channelId"
           :active-session-id="activeSessionId"
+          :owned-project-ids="ownedProjectIds"
           @open="emit('openSession', $event)"
+          @retry-channels="refreshVisibleCounts"
+          @new-session-in-project="emit('newSessionInProject', $event)"
+          @archived="emit('archived', $event)"
         />
       </div>
 
@@ -199,8 +219,8 @@ const goTemplates = (): void => {
           v-for="ch in mountedChannels"
           :key="ch.id"
           class="channel-item"
-          :class="{ active: workspace?.activeChannelId === ch.id }"
-          :aria-current="workspace?.activeChannelId === ch.id ? 'true' : undefined"
+          :class="{ active: channelId === ch.id }"
+          :aria-current="channelId === ch.id ? 'true' : undefined"
           @click="emit('selectChannel', ch.id); select(ch.id)"
         >
           <div class="row1">

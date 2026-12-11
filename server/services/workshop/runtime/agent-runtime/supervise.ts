@@ -10,7 +10,7 @@ import { log } from './helpers'
 import { MESSAGE_WATCHDOG_TICK_MS, shouldFireMessageWatchdog } from './message-watchdog'
 import { superviseWatchdogOnly, workshopSettings } from '../../settings'
 import { TERMINAL_TASK_STATES } from '../../types/task'
-import type { ExecutionScope } from '../../agents/execution-scope'
+import { ExecutionTurnSettled, type ExecutionScope } from '../../agents/execution-scope'
 import { assertRootBudgetActive } from '../task-engine/root-budget'
 
 /** 热切换连续失败达到该次数后升级 requeue（attempts 预算→dead-letter），防永久 wire 失败的静默 livelock */
@@ -38,7 +38,7 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
       // 动态导入取审批面(避免 tool-approvals → platform-notice → manager 静态环);
       // 审批面未装配(单测/降级)按"无合法等待"处理。
       const { getToolApprovals } = await import('../../agents/tool-approvals')
-      hasPendingApprovals = getToolApprovals().listPending(this.agentId).length > 0
+      hasPendingApprovals = getToolApprovals().hasPendingSynchronousApproval(this.agentId)
     }
     catch { /* 按无等待处理 */ }
     if (w.isFired()) return
@@ -250,6 +250,7 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
     catch (err) {
       // 监督回合失败是 Harness 重建的候选归因(§6.2 prompt fail / RPC 断裂)
       this.pendingHarnessFailure = 'PROMPT_FAIL'
+      controller.abort(err instanceof Error ? err : new Error(String(err)))
       throw err
     }
     finally {
@@ -258,7 +259,7 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
       if (this.superviseController === controller) this.superviseController = null
       const aborted = controller.signal.aborted
       const settled = aborted ? 'ABORTED' : 'DECISION_APPLIED'
-      if (!aborted) controller.abort(new Error('supervision settled'))
+      if (!aborted) controller.abort(new ExecutionTurnSettled('supervision settled'))
       // §2.3:落定审计 —— 完成时刻 + 最后决策类型(§8「Lead 最后决策」的数据源)
       const lastDecisionKind = aborted
         ? 'aborted'
@@ -300,6 +301,7 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
   withExecLock<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.execLock
     let release!: () => void
+    this.execLockDepth++
     this.execLock = new Promise<void>((r) => {
       release = r
     })
@@ -309,6 +311,7 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
         return await fn()
       }
       finally {
+        this.execLockDepth--
         release()
       }
     })()

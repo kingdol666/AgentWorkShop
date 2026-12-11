@@ -1,6 +1,6 @@
 import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAppUrl, startSidecar } from './sidecar.mjs'
@@ -22,6 +22,7 @@ import {
   isAppSetting,
   isChromeAction,
   isDesktopPageSender,
+  isRevealToken,
   isSplashAction,
   isUpdateCenterAction,
   normalizeTheme,
@@ -1432,19 +1433,55 @@ function handleTrayAction(id) {
 }
 
 /**
- * 桌面→应用界面桥的发送方校验：必须是内容视图主 frame、且仍在本文实例 origin 下。
- * (应用用 history 路由,路径会变,因此按 origin 前缀校验而不是整串 URL。)
+ * 桌面桥仅接受内容视图主 frame 且当前 origin 必须与本机实例完全一致。
  */
 function isAppSender(event) {
   const contents = contentView?.webContents
   if (!contents || contents.isDestroyed() || event.sender !== contents) return false
   const frame = event.senderFrame
   if (!frame || frame !== contents.mainFrame) return false
-  return typeof frame.url === 'string' && Boolean(contentOrigin) && frame.url.startsWith(contentOrigin)
+  return URL.canParse(frame.url) && Boolean(contentOrigin) && new URL(frame.url).origin === contentOrigin
+}
+
+/**
+ * 消费服务端签发的一次性 token：只打开 token 文件里记录的已授权根，
+ * 读取后立即删除；60s 过期/路径被替换成链接/不是目录一律拒绝。
+ */
+async function revealWorkspaceFromToken(token) {
+  const file = join(home, 'data', 'session-reveal', `${token}.json`)
+  try {
+    const tokenEntry = lstatSync(file)
+    if (!tokenEntry.isFile() || tokenEntry.nlink !== 1 || tokenEntry.size > 8192 || realpathSync.native(file) !== join(realpathSync.native(dirname(file)), `${token}.json`)) return false
+    const contents = readFileSync(file, 'utf8')
+    unlinkSync(file)
+    const payload = JSON.parse(contents)
+    if (!payload || typeof payload.path !== 'string' || !Number.isSafeInteger(payload.expiresAt)) return false
+    if (Date.now() >= payload.expiresAt || payload.expiresAt > Date.now() + 60_000) return false
+    if (!isAbsolute(payload.path)) return false
+    const real = realpathSync.native(payload.path)
+    if (real !== payload.path) return false
+    const stats = lstatSync(real, { bigint: true })
+    if (!stats.isDirectory() || String(stats.dev) !== payload.dev || String(stats.ino) !== payload.ino) return false
+    const error = await electronShell.openPath(real)
+    return !error
+  }
+  catch {
+    return false
+  }
 }
 
 function registerAppIpc() {
   ipcMain.handle(APP_CHANNELS.get, event => (isAppSender(event) ? appPayload() : null))
+  ipcMain.handle(APP_CHANNELS.revealWorkspaceToken, async (event, token) => {
+    if (!isAppSender(event) || !isRevealToken(token)) return false
+    return revealWorkspaceFromToken(token)
+  })
+  ipcMain.handle(APP_CHANNELS.chooseDirectory, async (event) => {
+    if (!isAppSender(event)) return null
+    const parent = shell && !shell.isDestroyed() ? shell : undefined
+    const result = await dialog.showOpenDialog(parent, { properties: ['openDirectory', 'createDirectory'] })
+    return result.canceled ? null : result.filePaths[0] ?? null
+  })
   ipcMain.handle(APP_CHANNELS.set, (event, key, value) => {
     if (!isAppSender(event) || !isAppSetting(key, value)) return false
     changeUpdateSetting(key, value)

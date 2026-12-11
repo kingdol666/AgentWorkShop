@@ -34,6 +34,7 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   protected pollWaiters = 0
   /** run 与 supervise 互斥锁(promise 链) */
   protected execLock: Promise<void> = Promise.resolve()
+  protected execLockDepth = 0
   private activeAbortController: AbortController | null = null
   protected turnGeneration = 0
   protected get abortController(): AbortController | null { return this.activeAbortController }
@@ -154,6 +155,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
       }) => void
       /** Session Context：按 sessionId 取平台装配的上下文块（null = 非 session 消息） */
       sessionContext?: (sessionId: string) => { block: string, summary: string } | null
+      /** Resolve the user-invoked skill for this turn without storing its instructions in the mailbox. */
+      sessionSkillPrompt?: (message: A2AMessage) => Promise<string | undefined>
       /** Harness 重建回调(§7.1 harness.restarted):记录 lastRestartReason 后同步落共享记忆 */
       onHarnessRestart?: (e: {
         agentId: string

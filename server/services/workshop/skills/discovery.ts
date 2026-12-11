@@ -15,7 +15,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseSkillMarkdown, SkillValidationError } from './frontmatter'
-import type { SkillDiagnostic, SkillRecord, SkillRoot, SkillScanLimits } from './types'
+import type { ParsedSkill, SkillDiagnostic, SkillRecord, SkillRoot, SkillScanLimits } from './types'
 
 export const DEFAULT_SKILL_LIMITS: SkillScanLimits = {
   maxSkills: 200,
@@ -167,6 +167,7 @@ function invalidRecord(input: {
 export async function discoverSkills(
   roots: SkillRoot[],
   limits: SkillScanLimits = DEFAULT_SKILL_LIMITS,
+  onParsed?: (record: SkillRecord, skill: ParsedSkill) => void,
 ): Promise<SkillRecord[]> {
   const records: SkillRecord[] = []
   const seenRealPaths = new Set<string>()
@@ -274,7 +275,7 @@ export async function discoverSkills(
           }))
           continue
         }
-        records.push({
+        const record: SkillRecord = {
           id: sha256(`${root.source}:${realDir}`).slice(0, 16),
           name: parsed.name,
           description: parsed.description,
@@ -286,7 +287,9 @@ export async function discoverSkills(
           diagnostics: [...parsed.diagnostics, ...tree.diagnostics],
           fileCount: tree.fileCount,
           totalBytes: tree.totalBytes,
-        })
+        }
+        onParsed?.(record, parsed)
+        records.push(record)
       }
       catch (err) {
         const diagnostics = err instanceof SkillValidationError

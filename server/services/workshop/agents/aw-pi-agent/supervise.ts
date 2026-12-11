@@ -30,6 +30,7 @@ export abstract class AwPiAgentImplSupervise extends AwPiAgentImplTurn {
       return await this.superviseTurn(snapshot, ctx, scope, opts)
     }
     catch (err) {
+      if (scope) this.markTurnFailed(err)
       console.error(`[aw-pi/${this.agentName}/supervise] 决策回合失败(本轮按空决策处理):`, err instanceof Error ? err.message : err)
       return []
     }
@@ -71,7 +72,10 @@ export abstract class AwPiAgentImplSupervise extends AwPiAgentImplTurn {
     for await (const event of this.runTurn(prompt, this.activeRootTaskId ?? undefined, turnSignal, policy.hardTimeoutMs)) {
       if (event.kind === 'artifact') artifactText += this.artifactText(event)
       else if (event.kind === 'delta') deltaText += event.delta.text
-      else if (event.kind === 'error') break
+      else if (event.kind === 'error') {
+        this.markTurnFailed(event.error.message)
+        break
+      }
       if (turnSignal.aborted) break
     }
     const text = artifactText.trim() || deltaText

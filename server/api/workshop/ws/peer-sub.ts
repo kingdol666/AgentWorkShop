@@ -39,6 +39,7 @@ export function subscribePeer(manager: AgentChannelManager, peer: WsPeer, channe
     peerSessionScopes.set(peer, {
       channelId,
       all: allSessions,
+      allowProject: sessionId => manager.canReadWorkProjectSession(channelId, sessionId, user),
       sessions: allSessions ? new Set() : manager.readableSessionIdsOf(channelId, user),
     })
   }
@@ -68,18 +69,15 @@ export function subscribePeer(manager: AgentChannelManager, peer: WsPeer, channe
   const cursor: number | undefined = (lastSeq !== undefined && lastSeq > 0) ? lastSeq : undefined
   const oldest = stream.ring[0]?.e.seq ?? stream.seq + 1
   if (cursor === undefined || cursor >= stream.seq || cursor + 1 < oldest) {
-    const snapshot = buildSnapshot(manager, channelId)
+    const snapshot = buildSnapshot(manager, channelId, user)
     if (snapshot) {
       // v17 §13.1:非管理者只拿白名单投影(剔除 config/token/workspace/内部 mailbox/task payload);
       // 同时附带群聊侧基线(成员/群聊历史/能力/通知游标),成员无需额外 REST 即可渲染群聊。
-      const payload = canManage
-        ? { ...snapshot, chat: safeChatSnapshot(manager, channelId, user), permissions: safePermissions(manager, channelId, user) }
-        : (() => {
-            const scope = peerSessionScopes.get(peer)
-            const projected = projectManagementSnapshotForMember(snapshot) as Record<string, unknown>
-            const scoped = scope && !scope.all ? filterSnapshotBySessions(projected, scope.sessions) : projected
-            return { ...scoped, chat: safeChatSnapshot(manager, channelId, user), permissions: safePermissions(manager, channelId, user) }
-          })()
+      const projected = canManage ? snapshot : projectManagementSnapshotForMember(snapshot) as Record<string, unknown>
+      const scope = peerSessionScopes.get(peer)!
+      const scoped = filterSnapshotBySessions(projected, scope.sessions,
+        sid => peerCanReceiveSession(peer, channelId, sid), canManage ? snapshot.rootQueue : undefined)
+      const payload = { ...scoped, chat: safeChatSnapshot(manager, channelId, user), permissions: safePermissions(manager, channelId, user) }
       sendControl(peer, {
         v: AEP_VERSION,
         type: 'channel.snapshot',

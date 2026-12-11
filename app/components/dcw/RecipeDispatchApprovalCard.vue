@@ -1,68 +1,26 @@
 <script setup lang="ts">
-/**
- * 整包方案审批卡(产线详情页)—— 诊断 Channel recipe_propose 的「配方整包·
- * 多套候选」结构化审批单:方案 tab(1~3 套,选中态清晰)+ 参数对照表
- * (参数 | 当前值→目标值(mono+单位) | 预检徽标 | 依据 | 经验引用)+
- * 低置信黄条 / AML 活动红条(载荷可选字段,缺省不渲染)。
- * 批准=按选中方案整包原子下发(choice=选中下标,未选中点击 → 行内提示
- * needChoice 不发请求,fail-closed);拒绝=无需选方案,意见逐字回流。
- * 数据与裁决由页面 useRecipeDispatchApprovals 独占持有(经 props/emit 回抛,
- * 与 DcwParamApprovalCard 同模式);空态由页面 v-if 收敛(整卡不渲染)。
- * payload 缺失或 schemaVersion 不识别的行(legacy/异常兜底)降级渲染 detail
- * 文本 + 仅拒绝(fail-closed:无 choice 的批准一律按拒绝收敛,不给批准按钮)。
- */
-import type { RecipeDispatchApprovalRow, RecipeDispatchDecideOpts, RecipeProposePayload } from '../../pages/dcw/composables/useRecipeDispatchApprovals'
+/** 配方整包方案与优化器下发审批。批准时提交选中方案的下标。 */
 import { computed, ref } from 'vue'
+import { isApprovablePackage, type RecipeDispatchApprovalRow, type RecipeProposePayload } from '../../pages/dcw/composables/useRecipeDispatchApprovals'
 
 const props = defineProps<{
   items: RecipeDispatchApprovalRow[]
-  /** 在飞裁决的行 id(行内按钮禁用) */
   decidingId: string
-  /** 裁决失败提示(非空时卡内红字提示) */
-  decideError: string
+  remainingSec: (row: RecipeDispatchApprovalRow) => number
 }>()
 
-const emit = defineEmits<{ decide: [id: string, opts: RecipeDispatchDecideOpts] }>()
-
+const emit = defineEmits<{ decide: [id: string, approved: boolean, choice?: number] }>()
 const comments = defineModel<Record<string, string>>('comments', { required: true })
-
-/** 逐行选中方案下标(未选中=undefined;批准前必须点选一个方案 tab) */
 const selected = ref<Record<string, number>>({})
-/** 行内「请先选择方案」提示的行 id(点选任一方案 tab 即清除) */
-const needChoiceId = ref('')
+const rows = computed(() => props.items.map((row) => {
+  const payload = row.proposal
+  const choice = selected.value[row.id]
+  const canApprove = choice !== undefined && isApprovablePackage(payload?.packages[choice])
+  return { row, payload, choice, canApprove }
+}))
 
-/** 结构化载荷(schemaVersion 守卫:不识别的版本按缺失降级) */
-function payloadOf(row: RecipeDispatchApprovalRow): RecipeProposePayload | undefined {
-  return row.payload && row.payload.schemaVersion === 1 ? row.payload : undefined
-}
-
-/** 行视图模型:payload 判定一次,模板按有无 payload 分流 */
-const rows = computed(() => props.items.map(row => ({ row, payload: payloadOf(row) })))
-
-/** 概要参数总数(全部方案合计) */
 function totalParams(payload: RecipeProposePayload): number {
   return payload.packages.reduce((n, pkg) => n + pkg.params.length, 0)
-}
-
-function select(rowId: string, idx: number): void {
-  selected.value[rowId] = idx
-  if (needChoiceId.value === rowId)
-    needChoiceId.value = ''
-}
-
-/** 批准:必须先选中方案(未选中 → 行内提示,不发请求;fail-closed) */
-function approve(row: RecipeDispatchApprovalRow): void {
-  const choice = selected.value[row.id]
-  if (choice === undefined) {
-    needChoiceId.value = row.id
-    return
-  }
-  emit('decide', row.id, { approved: true, comment: comments.value[row.id] ?? '', choice })
-}
-
-/** 拒绝:无需选方案(意见逐字回流 Agent) */
-function reject(row: RecipeDispatchApprovalRow): void {
-  emit('decide', row.id, { approved: false, comment: comments.value[row.id] ?? '' })
 }
 </script>
 
@@ -73,17 +31,25 @@ function reject(row: RecipeDispatchApprovalRow): void {
       <span class="rp-count mono">{{ items.length }}</span>
       <small class="rp-rule">{{ $t('recipePropose.rule') }}</small>
     </div>
-    <p
-      v-if="decideError"
-      class="rp-err"
-    >
-      {{ decideError }}
-    </p>
     <article
-      v-for="{ row, payload } in rows"
+      v-for="{ row, payload, choice, canApprove } in rows"
       :key="row.id"
       class="rp-row"
     >
+      <div class="rp-rowhead">
+        <span
+          v-if="row.optimizer"
+          class="rp-recipe"
+        >{{ $t('recipePropose.optimizerDispatch') }}</span>
+        <small
+          class="rp-summary"
+          :class="{ 'rp-expired': remainingSec(row) === 0 }"
+        >{{ remainingSec(row) === 0
+          ? $t('dcwDetail.recipeGateExpired')
+          : Number.isFinite(remainingSec(row))
+            ? $t('dcwDetail.recipeGateRemainSec', { n: remainingSec(row) })
+            : $t('dcwDetail.apHold') }}</small>
+      </div>
       <template v-if="payload">
         <!-- AML 活动 / 低置信警示(载荷可选字段,缺省按 normal/无警示不渲染) -->
         <p
@@ -115,10 +81,10 @@ function reject(row: RecipeDispatchApprovalRow): void {
             type="button"
             role="tab"
             class="rp-tab"
-            :class="{ active: selected[row.id] === pi }"
-            :aria-selected="selected[row.id] === pi"
+            :class="{ active: choice === pi }"
+            :aria-selected="choice === pi"
             :disabled="decidingId === row.id"
-            @click="select(row.id, pi)"
+            @click="selected[row.id] = pi"
           >
             {{ $t('recipePropose.tab', { p0: pi + 1 }) }}
             <span class="rp-tab-name">{{ pkg.name }}</span>
@@ -126,12 +92,11 @@ function reject(row: RecipeDispatchApprovalRow): void {
           </button>
         </div>
 
-        <!-- 未选中方案:提示先行(与批准拦截同一文案,前置可见) -->
         <p
-          v-if="selected[row.id] === undefined"
+          v-if="!canApprove"
           class="rp-hint"
         >
-          {{ $t('recipePropose.needChoice') }}
+          {{ $t(choice === undefined ? 'recipePropose.needChoice' : 'recipePropose.noEligibleParams') }}
         </p>
 
         <!-- 参数对照表(每方案一张,tab 切换显隐;预检不过的行弱化仅展示) -->
@@ -140,7 +105,7 @@ function reject(row: RecipeDispatchApprovalRow): void {
           :key="pi"
         >
           <div
-            v-show="selected[row.id] === pi"
+            v-show="choice === pi"
             class="rp-pkg"
           >
             <small class="rp-rationale">{{ pkg.rationale }}</small>
@@ -165,7 +130,7 @@ function reject(row: RecipeDispatchApprovalRow): void {
                       {{ p.paramName }}
                     </td>
                     <td class="rp-change mono">
-                      {{ p.from }} → {{ p.to }}<span
+                      {{ p.from ?? '—' }} → {{ p.to }}<span
                         v-if="p.unit"
                         class="rp-unit"
                       >{{ p.unit }}</span>
@@ -193,55 +158,42 @@ function reject(row: RecipeDispatchApprovalRow): void {
             </div>
           </div>
         </template>
-
-        <!-- 操作区:意见框 + 批准(需选中方案)/ 拒绝(danger,随时可拒) -->
-        <div class="rp-act">
-          <input
-            v-model="comments[row.id]"
-            class="inp rp-comment"
-            :placeholder="$t('recipePropose.commentPh')"
-          >
-          <div class="rp-actions">
-            <button
-              class="mini-btn rp-ok"
-              type="button"
-              :disabled="decidingId === row.id"
-              @click="approve(row)"
-            >
-              {{ $t('recipePropose.approveBtn') }}
-            </button>
-            <button
-              class="mini-btn danger"
-              type="button"
-              :disabled="decidingId === row.id"
-              @click="reject(row)"
-            >
-              {{ $t('recipePropose.rejectBtn') }}
-            </button>
-          </div>
-        </div>
-        <p
-          v-if="needChoiceId === row.id"
-          class="rp-err"
-        >
-          {{ $t('recipePropose.needChoice') }}
-        </p>
       </template>
+      <p
+        v-else
+        class="rp-detail"
+      >
+        {{ row.detail }}
+      </p>
 
-      <!-- 异常兜底:payload 缺失/schemaVersion 不识别 → detail 文本 + 仅拒绝(fail-closed) -->
-      <template v-else>
-        <div class="rp-legacy">
-          <span class="rp-detail">{{ row.detail }}</span>
+      <div class="rp-act">
+        <input
+          v-model="comments[row.id]"
+          class="inp rp-comment"
+          :readonly="decidingId === row.id"
+          :aria-label="$t('recipePropose.commentPh')"
+          :placeholder="$t('recipePropose.commentPh')"
+        >
+        <div class="rp-actions">
+          <button
+            v-if="payload"
+            class="mini-btn rp-ok"
+            type="button"
+            :disabled="!!decidingId || remainingSec(row) === 0 || !canApprove"
+            @click="emit('decide', row.id, true, choice)"
+          >
+            {{ $t('recipePropose.approveBtn') }}
+          </button>
           <button
             class="mini-btn danger"
             type="button"
-            :disabled="decidingId === row.id"
-            @click="reject(row)"
+            :disabled="!!decidingId || remainingSec(row) === 0"
+            @click="emit('decide', row.id, false)"
           >
             {{ $t('recipePropose.rejectBtn') }}
           </button>
         </div>
-      </template>
+      </div>
     </article>
   </section>
 </template>
@@ -259,7 +211,7 @@ function reject(row: RecipeDispatchApprovalRow): void {
 .rp-head b { font-size: 13.5px; }
 .rp-count { padding: 0 7px; font-size: 11.5px; color: var(--tone-warning-dot); border: 1px solid var(--tone-warning-dot); border-radius: 4px; }
 .rp-rule { margin-left: auto; font-size: 10.5px; color: var(--ink-faint); }
-.rp-err { margin: 8px 0 0; font-size: 12px; color: var(--tone-danger-dot); }
+.rp-expired { color: var(--tone-danger-dot); }
 
 .rp-row { padding: 10px 0; border-top: 1px solid var(--divider-hair); }
 .rp-row:first-of-type { border-top: 0; margin-top: 8px; }
@@ -311,9 +263,7 @@ function reject(row: RecipeDispatchApprovalRow): void {
 .rp-actions { display: flex; flex: none; gap: 6px; }
 .rp-ok { color: var(--tone-success-dot); }
 
-/* 异常兜底降级面:detail 文本 + 仅拒绝 */
-.rp-legacy { display: flex; gap: 10px; align-items: center; }
-.rp-detail { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.rp-detail { margin: 4px 0 0; font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
 /* ══ 窄屏自适应层(≤900 手持/平板竖):操作区落成一列,触摸目标 ≥40px ══ */

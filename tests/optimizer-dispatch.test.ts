@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { RecipeProposePayload } from '@/server/services/workshop/agents/industrial/recipe-propose-tools'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -409,6 +410,181 @@ test('运行门(2026-10-28):产线无活动批次 → 批准被拒且零写', as
     assert.equal(result.code, 'DISPATCH_GATE_LINE_NOT_RUNNING')
     assert.equal(applyRecipeCalls.length, writesBefore, '停线时批准不触发 applyRecipe')
     assert.equal(dispatchState(recId), 'denied')
+  }
+  finally {
+    startLineWindow()
+  }
+})
+
+test('approval expiring across the validation await never commits a simulated dispatch', async (t) => {
+  cleanupDispatchCards()
+  const { resetRecipeOpAnchors } = await import('@/server/services/workshop/dcw/recipe-op-anchor')
+  resetRecipeOpAnchors()
+  const recId = seedRunRec({})
+  await createDispatchCard(admin as never, recId, '')
+  const card = getToolApprovals().listPending().find(a => (a.payload as { recommendationId?: string })?.recommendationId === recId)!
+  const writesBefore = applyRecipeCalls.length
+  const deciding = decideOptimizerDispatch({
+    cardId: card.id, approved: true, comment: '', choice: 0,
+    actingUser: { id: admin.id, name: 'Admin' }, via: 'test',
+  })
+  t.mock.method(Date, 'now', () => Date.parse(card.expiresAt))
+  await assert.rejects(deciding, { code: 'ALREADY_RESOLVED' })
+  assert.equal(card.status, 'expired')
+  assert.equal(dispatchState(recId), 'dispatched')
+  assert.equal(applyRecipeCalls.length, writesBefore)
+})
+
+async function openDispatchApproval() {
+  cleanupDispatchCards()
+  const { resetRecipeOpAnchors } = await import('@/server/services/workshop/dcw/recipe-op-anchor')
+  resetRecipeOpAnchors()
+  const recId = seedRunRec()
+  await createDispatchCard(admin as never, recId, '')
+  const card = getToolApprovals().listPending().find(a => (a.payload as { recommendationId?: string })?.recommendationId === recId)!
+  const input = { cardId: card.id, approved: true, comment: '批准测试', actingUser: { id: admin.id, name: 'Admin' }, via: 'test' }
+  return { recId, card, payload: card.payload as RecipeProposePayload, input }
+}
+
+test('dispatch denies a missing or invalid explicit choice before any write', async (t) => {
+  for (const choice of [undefined, -1, 0.5, 1]) {
+    await t.test(String(choice), async () => {
+      const { recId, card, input } = await openDispatchApproval()
+      const writesBefore = applyRecipeCalls.length
+      const result = await decideOptimizerDispatch({ ...input, choice })
+      assert.equal(result.handled && result.approved, false)
+      assert.equal(result.handled && result.code, 'DISPATCH_CHOICE_INVALID')
+      assert.equal(card.status, 'denied')
+      assert.equal(dispatchState(recId), 'denied')
+      assert.equal(applyRecipeCalls.length, writesBefore)
+    })
+  }
+})
+
+test('dispatch denies empty, malformed, duplicate, or off-scope selected overrides', async (t) => {
+  const scenarios = [
+    { name: 'empty', code: 'DISPATCH_PACKAGE_MISSING', change: () => [] },
+    { name: 'non-finite', code: 'DISPATCH_OVERRIDE_INVALID', change: (p: RecipeProposePayload['packages'][number]['params'][number]) => [{ ...p, to: Infinity }] },
+    { name: 'duplicate', code: 'DISPATCH_OVERRIDE_INVALID', change: (p: RecipeProposePayload['packages'][number]['params'][number]) => [p, p] },
+    { name: 'other node', code: 'DISPATCH_OVERRIDE_INVALID', change: (p: RecipeProposePayload['packages'][number]['params'][number]) => [{ ...p, nodeId: 'dw-other' }] },
+    { name: 'different target', code: 'DISPATCH_OVERRIDE_INVALID', change: (p: RecipeProposePayload['packages'][number]['params'][number]) => [{ ...p, to: 56 }] },
+  ]
+  for (const { name, code, change } of scenarios) {
+    await t.test(name, async () => {
+      const { recId, payload, input } = await openDispatchApproval()
+      const pkg = payload.packages[0]!
+      pkg.params = change(pkg.params[0]!)
+      const writesBefore = applyRecipeCalls.length
+      const result = await decideOptimizerDispatch({ ...input, choice: 0 })
+      assert.equal(result.handled && result.code, code)
+      assert.equal(dispatchState(recId), 'denied')
+      assert.equal(applyRecipeCalls.length, writesBefore)
+    })
+  }
+})
+
+test('dispatch checks the selected package only and passes only its override set', async (t) => {
+  const { payload, input } = await openDispatchApproval()
+  const chosen = payload.packages[0]!
+  payload.packages.unshift({ ...chosen, params: [] })
+  t.mock.method(controller, 'listRecipes', () => [{ ...recipeView, params: [...recipeView.params, { nodeId: 'dw-other' }] }])
+  const result = await decideOptimizerDispatch({ ...input, choice: 1 })
+  assert.equal(result.handled && result.approved, true)
+  assert.deepEqual(applyRecipeCalls.at(-1)?.overrides, [{ nodeId: 'dw-1', value: 55 }])
+})
+
+test('dispatch denies recipe or active version drift before any write', async (t) => {
+  for (const changed of ['recipe', 'active batch']) {
+    await t.test(changed, async (t) => {
+      const { recId, input } = await openDispatchApproval()
+      const writesBefore = applyRecipeCalls.length
+      if (changed === 'recipe') {
+        t.mock.method(controller, 'listRecipes', () => [{ ...recipeView, version: recipeView.version + 1 }])
+      }
+      else {
+        setActiveLineRun({ ...activeRunFixture, recipeVersion: recipeView.version + 1 })
+        t.after(startLineWindow)
+      }
+      const result = await decideOptimizerDispatch({ ...input, choice: 0 })
+      assert.equal(result.handled && result.approved, false)
+      assert.equal(result.handled && result.code, 'DISPATCH_SCOPE_CHANGED')
+      assert.equal(dispatchState(recId), 'denied')
+      assert.equal(applyRecipeCalls.length, writesBefore)
+    })
+  }
+})
+
+test('durable approval failure rolls back the recommendation claim before any write', async () => {
+  const { recId, card, input } = await openDispatchApproval()
+  const writesBefore = applyRecipeCalls.length
+  await assert.rejects(decideOptimizerDispatch({
+    ...input,
+    choice: 0,
+    persistDecision(decision) {
+      assert.deepEqual(decision, { approved: true, comment: input.comment, choice: 0 })
+      assert.equal(dispatchState(recId), 'committed')
+      throw new Error('persist failure')
+    },
+  }), { message: 'persist failure' })
+  assert.equal(dispatchState(recId), 'dispatched')
+  assert.equal(card.status, 'pending')
+  assert.equal(applyRecipeCalls.length, writesBefore)
+})
+
+test('committed approval survives write failure or an unverified batch', async (t) => {
+  for (const status of ['failed', 'unverified', 'empty', 'throw'] as const) {
+    await t.test(status, async (t) => {
+      const { recId, card, input } = await openDispatchApproval()
+      const expectedStatus = status === 'throw' || status === 'failed' ? 'failed' : 'unverified'
+      let persistedApproved = false
+      const apply = t.mock.method(controller, 'applyRecipe', async (_id: string, opts: Parameters<typeof controller.applyRecipe>[1]) => {
+        assert.equal(persistedApproved, true)
+        assert.equal(dispatchState(recId), 'committed')
+        opts?.executionScope?.assertActive()
+        if (status === 'throw') throw new Error('simulated write error')
+        const results = status === 'empty' ? [] : [{ nodeId: 'dw-1', ok: status !== 'failed' }]
+        return { id: 'run-test', results }
+      })
+      const result = await decideOptimizerDispatch({
+        ...input,
+        choice: 0,
+        persistDecision(decision) {
+          assert.deepEqual(decision, { approved: true, comment: input.comment, choice: 0 })
+          persistedApproved = true
+        },
+      })
+      assert.equal(apply.mock.callCount(), 1)
+      assert.equal(result.handled && result.approved, true)
+      assert.equal(result.handled && result.comment, input.comment)
+      assert.equal(result.handled && result.execution?.status, expectedStatus)
+      assert.equal(result.handled && result.execution?.code, expectedStatus === 'failed' ? 'DISPATCH_WRITE_FAILED' : 'DISPATCH_ACK_UNVERIFIED')
+      assert.equal(dispatchState(recId), expectedStatus === 'failed' ? 'failed' : 'executed')
+      assert.equal(card.status, 'approved')
+      assert.equal(card.choice, 0)
+    })
+  }
+})
+
+test('per-write execution scope closes when the active batch is replaced', async (t) => {
+  const { recId, input } = await openDispatchApproval()
+  const apply = t.mock.method(controller, 'applyRecipe', async (_id: string, opts: Parameters<typeof controller.applyRecipe>[1]) => {
+    const scope = opts?.executionScope
+    assert.ok(scope)
+    scope.assertActive()
+    await Promise.resolve()
+    setActiveLineRun({ ...activeRunFixture, runId: 'replaced-batch' })
+    assert.throws(() => scope.assertActive(), { code: 'DISPATCH_SCOPE_CHANGED' })
+    assert.equal(scope.signal.aborted, true)
+    startLineWindow()
+    assert.throws(() => scope.assertActive(), { code: 'DISPATCH_SCOPE_CHANGED' })
+    return { id: 'aborted-test', results: [{ nodeId: 'dw-1', ok: false }] }
+  })
+  try {
+    const result = await decideOptimizerDispatch({ ...input, choice: 0 })
+    assert.equal(apply.mock.callCount(), 1)
+    assert.equal(result.handled && result.approved, true)
+    assert.equal(result.handled && result.execution?.status, 'failed')
+    assert.equal(dispatchState(recId), 'failed')
   }
   finally {
     startLineWindow()
