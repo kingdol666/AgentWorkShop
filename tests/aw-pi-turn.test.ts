@@ -4,6 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AwPiAgentImpl } from '../server/services/workshop/agents/aw-pi-agent'
+import { OmpRpcAgentImpl } from '../server/services/workshop/agents/omp-agent'
+import type { AgentSessionEvent, OmpRpcClient } from '../server/services/workshop/agents/adapters/omp-rpc-client'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../server/services/workshop/agents/agent-interface'
 import { createFakePiKernel, fakeKernelFactory } from './helpers/fake-pi-kernel'
 
@@ -43,7 +45,7 @@ function assignRequest(taskId = 'T-1'): AgentRunRequest {
   }
 }
 
-async function collect(impl: AwPiAgentImpl, request: AgentRunRequest, ctx: AgentRunContext): Promise<AgentEvent[]> {
+async function collect(impl: Pick<AwPiAgentImpl, 'run'>, request: AgentRunRequest, ctx: AgentRunContext): Promise<AgentEvent[]> {
   const out: AgentEvent[] = []
   for await (const e of impl.run(request, ctx)) out.push(e)
   return out
@@ -192,19 +194,91 @@ test('steer：流式中返回 steer，空闲时 deferred', async () => {
   await running
 })
 
-test('delta 在回合内合并，不丢文本', async () => {
-  const { impl, kernel } = makeImpl()
-  kernel.prompt = ((text: string) => {
-    kernel.prompts.push(text)
-    kernel.emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'a', contentIndex: 0 } } as never)
-    kernel.emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'b', contentIndex: 0 } } as never)
-    kernel.setAssistant({ text: 'ab', stopReason: 'stop' })
-    return Promise.resolve()
-  }) as never
-  const events = await collect(impl, peerRequest(), ctxOf())
-  const text = events.filter(e => e.kind === 'delta').map(e => (e.kind === 'delta' ? e.delta.text : '')).join('')
-  assert.equal(text, 'ab')
-})
+class FakeClientOmpAgent extends OmpRpcAgentImpl {
+  constructor(drive: (emit: (event: AgentSessionEvent) => void) => void) {
+    super({ agentId: AGENT, channelId: CH })
+    const listeners = new Set<(event: AgentSessionEvent) => void>()
+    this.client = {
+      onEvent: (listener: (event: AgentSessionEvent) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      send: async (command: { type: string }) => {
+        if (command.type === 'prompt') {
+          drive((event) => {
+            for (const listener of listeners) listener(event)
+          })
+        }
+      },
+    } as unknown as OmpRpcClient
+  }
+
+  protected override async ensureClient(): Promise<void> {}
+  protected override async contextGate(): Promise<void> {}
+  protected override async contextPrefix(): Promise<string> { return '' }
+}
+
+for (const harness of ['aw-pi', 'omp'] as const) {
+  test(`${harness} numbers flushed chunks per assistant message and rotates run IDs`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const assistant = (text: string) => ({ role: 'assistant', content: [{ type: 'text', text }], messageId: 'provider-id' })
+    const drive = (emit: (event: AgentSessionEvent) => void) => {
+      const user = { role: 'user', content: [{ type: 'text', text: 'private' }] }
+      emit({ type: 'message_start', message: user })
+      emit({ type: 'message_update', message: user, assistantMessageEvent: { type: 'text_delta', delta: 'private' } })
+      emit({ type: 'message_end', message: user })
+      emit({ type: 'message_start', message: assistant('') })
+      for (const delta of ['a', 'b']) emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta, contentIndex: 0 } })
+      t.mock.timers.tick(50)
+      emit({ type: 'message_update', assistantMessageEvent: { type: 'text_end', content: 'abc', contentIndex: 0 } })
+      emit({ type: 'message_end', message: assistant('abc') })
+      // Without a message_start or text_delta, the text_end backfill creates the next identity.
+      emit({ type: 'message_update', assistantMessageEvent: { type: 'text_end', content: 'next', contentIndex: 0 } })
+      emit({ type: 'message_end', message: assistant('next') })
+      emit({ type: 'message_end', message: assistant('final only') })
+      emit({ type: 'agent_end', messages: [assistant('abc'), assistant('next'), assistant('final only')] })
+    }
+    const { impl: pi, kernel } = makeImpl()
+    kernel.prompt = async () => {
+      drive(kernel.emit)
+    }
+    const impl = harness === 'aw-pi' ? pi : new FakeClientOmpAgent(drive)
+    const request = peerRequest()
+    const identities = []
+    for (let i = 0; i < 2; i++) {
+      const events = await collect(impl, request, ctxOf())
+      const output = events.flatMap((event) => {
+        if (event.kind === 'delta') return [{ kind: 'delta', ...event.delta }]
+        if (event.kind !== 'status' || !event.status.message) return []
+        const { message, runId, messageId } = event.status
+        assert.equal(message.metadata?.['x-aw-assistant-final'], 'true')
+        assert.equal(message.messageId, messageId)
+        const part = message.parts[0]
+        assert.ok(part && 'text' in part)
+        return [{ kind: 'final', text: part.text, runId, messageId }]
+      })
+      const runId = output[0]?.runId
+      const first = output[0]?.messageId
+      const second = output[3]?.messageId
+      const finalOnly = output[5]?.messageId
+      assert.ok(runId && first && second && finalOnly)
+      assert.equal(new Set([first, second, finalOnly]).size, 3)
+      assert.notEqual(first, 'provider-id')
+      assert.deepEqual(output, [
+        { kind: 'delta', text: 'ab', runId, messageId: first, chunkIndex: 0 },
+        { kind: 'delta', text: 'c', runId, messageId: first, chunkIndex: 1 },
+        { kind: 'final', text: 'abc', runId, messageId: first },
+        { kind: 'delta', text: 'next', runId, messageId: second, chunkIndex: 0 },
+        { kind: 'final', text: 'next', runId, messageId: second },
+        { kind: 'final', text: 'final only', runId, messageId: finalOnly },
+      ])
+      assert.equal(events.at(-2)?.kind, 'artifact')
+      assert.deepEqual(events.at(-1), { kind: 'done', final: undefined })
+      identities.push(runId)
+    }
+    assert.notEqual(identities[0], identities[1])
+  })
+}
 
 test('工具事件：🔧 status 且审计默认关闭时无副作用', async () => {
   const { impl, kernel } = makeImpl()

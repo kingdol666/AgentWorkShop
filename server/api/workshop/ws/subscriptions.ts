@@ -80,13 +80,14 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
     }
     if (e.progress !== undefined) {
       const progressTask = internalsOf(manager).getTaskEngine().get(e.taskId)
-      const progressSessionId = progressTask?.sessionId ?? manager.sessionIdOfAgent(channelId, progressTask?.assigneeId) ?? null
+      const progressAgentId = progressTask?.assigneeId ?? e.agentId
+      const progressSessionId = progressTask?.sessionId ?? manager.sessionIdOfAgent(channelId, progressAgentId) ?? null
       publish(manager, stream, 'task.progress', {
         taskId: e.taskId,
         progress: e.progress,
-        agentId: e.agentId,
+        agentId: e.agentId ?? progressAgentId,
         sessionId: progressSessionId ?? undefined,
-      }, { taskId: e.taskId, sessionId: progressSessionId })
+      }, { taskId: e.taskId, agentId: progressAgentId, sessionId: progressSessionId })
     }
     // §3.4-3 广播 root queue 变化:root 进入/离开队列(含终态晋升下一 root)必须
     // 让前端拿到权威排队视图,而不是自己按数组顺序猜 active root。

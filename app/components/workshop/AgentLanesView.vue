@@ -164,6 +164,7 @@ const openTerminal = (a: { agentId: string, name: string, role: string }): void 
             <LaneBlocks
               :channel-id="channelId"
               :agent-id="a.agentId"
+              :session-id="sessionId"
             />
           </div>
         </div>

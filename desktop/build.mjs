@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm } from 'node:fs/promises'
+import { copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,6 +25,29 @@ folder, not the checkout, a tarball, or a local npm install with hoisted modules
                          one (id: [a-z0-9-]{1,12})
   --help                 Show this help
 `
+
+/**
+ * Windows AV/indexers can briefly lock a freshly written 1.6 GB tree and deny
+ * directory renames. Retry briefly, then fall back to a recursive copy so a
+ * transient lock cannot fail the whole release build.
+ */
+async function moveTree(from, to, attempts = 6) {
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      await rename(from, to)
+      return
+    }
+    catch (err) {
+      if (i === attempts - 1) {
+        console.warn(`Staged tree rename failed (${err.code ?? err.message}); copying instead`)
+        await cp(from, to, { recursive: true })
+        await rm(from, { recursive: true, force: true, maxRetries: 5 })
+        return
+      }
+      await new Promise(resolve => setTimeout(resolve, 500 * (i + 1)))
+    }
+  }
+}
 
 function within(parent, child) {
   const rel = relative(parent, child)
@@ -239,16 +262,24 @@ async function run() {
           runAfterFinish: false,
           differentialPackage: false,
         },
-        // Stage outside ASAR. Builder file matching can exclude node_modules and dotfiles;
-        // copying the validated trees as units preserves the exact installed npm payload.
-        // extraResources must DECLARE the two staged trees: an afterPack move lands in
-        // win-unpacked but is not part of the NSIS payload file map (0.26.20 installed
-        // without resources/node — the sidecar could not boot). extraResources is part
-        // of the payload manifest, so the installer always carries both trees.
+        // Two complementary placement mechanisms, each verified by an installed-tree
+        // audit on 0.26.20 (v0.26.20 defect round):
+        //  - `backend` MUST go through the afterPack physical move into appOutDir:
+        //    an afterPack-moved tree lands in win-unpacked AND in the full NSIS
+        //    payload (1.5GB node_modules verified installed), while extraResources
+        //    copying strips `**/node_modules/**` (153MB broken backend).
+        //  - `node` MUST be declared as extraResources: an afterPack-moved `node/`
+        //    directory did NOT reach the NSIS payload (0.26.20 installed without
+        //    resources/node — the sidecar had no runtime and the window never
+        //    appeared), while extraResources carried it (89MB verified).
+        // Do not unify them onto one mechanism without re-auditing an installed tree.
         extraResources: [
-          { from: stagedBackend, to: 'backend' },
           { from: nodeDir, to: 'node' },
         ],
+        async afterPack({ appOutDir }) {
+          const resources = join(appOutDir, 'resources')
+          await moveTree(stagedBackend, join(resources, 'backend'))
+        },
       },
     })
     console.log(`Installer: ${artifacts.join(', ')}`)

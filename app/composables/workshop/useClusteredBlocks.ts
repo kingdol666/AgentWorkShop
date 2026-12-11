@@ -1,39 +1,20 @@
-/**
- * 流式块消费:events store 与 BlockClusterer 的绑定层。
- *
- * 消费模型(对旧版的修改):
- *  - 旧版 TranscriptTimeline 每次响应式触发都对整条时间线执行 aggregateEvents 重建;
- *    这里是增量消费:新帧只推入聚类器,块对象身份稳定 → Vue 组件按 key 复用无满屏闪动
- *  - cid / filter / focus / predicate 变化 → 聚类器全量 reset + 一次重建(过滤语义必须重算)
- *  - 块数组同一 identity,在 v-for 中直接使用
- *  - raw 模式(lanes 用):源 = ring 原始 items + 调用方 predicate,绕过 timeline 的
- *    filter/focus —— 时间线聚焦某 agent 时(Inspector 设置 focusAgents),非聚焦 lane
- *    不能跟着清空;lanes 的重置仅由 cid / predicate / resetKey 驱动
- *
- * 呈现节流(Agent-UI 聚合消费,修复"空白块 + 断断续续渲染"):
- *  - 帧到达即入聚类器(状态零延迟,去重/折回基于全量数据),但呈现(发布到 v-for)
- *    按聚合窗合批:过程帧(delta/工具/进度)160ms 合并为一次呈现 —— 新块"攒够了"再上屏,
- *    不再 1-2 个字符地闪现断续
- *  - 终局/外显帧(落定消息/交付/错误/任务迁移/点对点消息/成员变更/生命周期)即时呈现
- *  - 尾部流块未落定且累计文本不足 8 字符时本拍暂缓(攒出实质内容再上屏);落定必然呈现
- *  - 块内增量文本仍实时(块对象 reactive,既有流块内的打字机增量不经发布通道直传渲染端)
- *    —— 合批只作用于"新块出现"的粒度,不牺牲流式可见性
- */
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+/** Projects the scoped event ring into transcript blocks. Batch new rows briefly; update existing text in place. */
+import { computed, onScopeDispose, shallowRef, toValue, watch } from 'vue'
 import type { MaybeRefOrGetter } from 'vue'
 import type { AepEnvelope } from '#shared/workshop-protocol'
 import { useEventsStore } from '../../stores/workshop/events'
 import { BlockClusterer, buildStreamText, type EventBlock } from './useEventBlocks'
+import { streamBoundary } from './event-blocks/text-utils'
 
 /** 聚合窗:过程帧突发合并为一次呈现(ms) */
-const FLUSH_MS = 160
+const FLUSH_MS = 80
 /** 稳定空数组(无频道/无数据时同一引用,避免下游 computed 每帧产出新数组) */
 const EMPTY: AepEnvelope[] = Object.freeze([]) as unknown as AepEnvelope[]
-/** 尾部流块最小可见文本(字符):不足则暂缓一拍,避免 1-2 字符的"准空白"块闪现 */
-const MIN_STREAM_PREVIEW = 8
 /** 即时呈现的终局/外显帧:结果类与状态翻转类内容不合批 */
 const IMMEDIATE_TYPES = new Set([
   'agent.message',
+  'agent.status.message',
+  'agent.interrupted',
   'a2a.artifact',
   'error',
   'task.status',
@@ -69,7 +50,7 @@ export function useClusteredBlocks(
 ) {
   const events = useEventsStore()
   const clusterer = new BlockClusterer()
-  const blocks = shallowRef<EventBlock[]>(clusterer.blocks)
+  const blocks = shallowRef<EventBlock[]>([])
 
   const cid = computed(() => toValue(channelId) ?? '')
   const filterVal = computed(() => events.filters[cid.value] ?? 'all')
@@ -83,7 +64,7 @@ export function useClusteredBlocks(
     if (opts.raw) {
       if (!cid.value) return EMPTY
       // lane 快路径:索引已按 agentId 分桶,无需再过滤
-      if (opts.agentId) return events.agentEvents(cid.value, laneAgentId.value)
+      if (opts.agentId) return events.agentEvents(cid.value, laneAgentId.value, sessionVal.value || null)
       if (sessionVal.value) return events.sessionEvents(cid.value, sessionVal.value)
       return events.ring(cid.value).items
     }
@@ -98,34 +79,27 @@ export function useClusteredBlocks(
   })
 
   // ===== 呈现节流(聚合消费) =====
-  let flushTimer: ReturnType<typeof setTimeout> | null = null
+  let cancelPublish: (() => void) | undefined
   /** reset 重建挂起:过滤/频道切换后的重算必须立即全量呈现(不能等聚合窗) */
   let rebuildPending = false
 
-  /**
-   * 呈现过滤(空壳块全量防线):
-   *  ① 无文本流块(纯空白 delta 累计 / 中断回合)任何位置都不上屏——壳都不给
-   *  ② 尾部活动流块且累计文本不足阈值 → 本拍暂缓(攒出实质内容再上屏);
-   *     仅限 tail(仍可能增长);被后续块顶离尾部的短流块是已成内容,照常显示
-   */
+  // Keep hidden lifecycle inputs available for settlement in Messages mode.
   const presentable = (list: EventBlock[]): EventBlock[] => {
     if (list.length === 0) return list
-    const lastIdx = list.length - 1
-    return list.filter((b, i) => {
+    return list.filter((b) => {
+      const first = b.events[0]
+      if (!opts.raw && filterVal.value === 'messages' && (b.kind === 'life' || (first && streamBoundary(first)))) return false
+      if (b.coveredBy) return false
       if (b.kind !== 'stream') return true
-      const text = buildStreamText(b).trim()
-      if (!text && !b.overrideText) return false
-      if (i === lastIdx && !b.settled && text.length < MIN_STREAM_PREVIEW) return false
-      return true
+      return Boolean(buildStreamText(b).trim())
     })
   }
 
   const publish = (): void => {
-    if (flushTimer != null) {
-      clearTimeout(flushTimer)
-      flushTimer = null
-    }
-    blocks.value = presentable(clusterer.blocks)
+    cancelPublish?.()
+    cancelPublish = undefined
+    const next = presentable(clusterer.blocks)
+    if (next.length !== blocks.value.length || next.some((block, index) => block !== blocks.value[index])) blocks.value = next
   }
 
   /** 终局帧/重建 → 即时呈现;过程帧(delta/status.message/tool/progress)→ 聚合窗合批 */
@@ -135,12 +109,17 @@ export function useClusteredBlocks(
       publish()
       return
     }
-    if (flushTimer != null) return
-    flushTimer = setTimeout(publish, FLUSH_MS)
+    if (cancelPublish) return
+    if (typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function') {
+      const frame = requestAnimationFrame(publish)
+      cancelPublish = () => cancelAnimationFrame(frame)
+    }
+    else {
+      const timer = setTimeout(publish, FLUSH_MS)
+      cancelPublish = () => clearTimeout(timer)
+    }
   }
-  onScopeDispose(() => {
-    if (flushTimer != null) clearTimeout(flushTimer)
-  })
+  onScopeDispose(() => cancelPublish?.())
 
   if (opts.raw) {
     // raw 模式:filter/focus 不影响源,重置仅由 cid / predicate / 上下文驱动
@@ -157,7 +136,9 @@ export function useClusteredBlocks(
     }, { immediate: true })
   }
 
-  watch(source, (l) => {
+  const historyVersion = () => events.rings[cid.value]?.historyVersion
+  watch([source, () => events.lastSeq(cid.value), historyVersion], ([l, , version], previous) => {
+    if (previous?.length && version !== previous[2]) clusterer.reset()
     // 尾帧类别决定呈现 urgency:终局/外显帧即时,过程帧合批
     const tail = l[l.length - 1]
     const immediate = tail != null && IMMEDIATE_TYPES.has(tail.type)
@@ -165,7 +146,10 @@ export function useClusteredBlocks(
     schedulePublish(immediate)
   }, { immediate: true })
 
-  const totalEvents = computed(() => source.value.length)
+  const totalEvents = computed(() => {
+    void events.lastSeq(cid.value)
+    return source.value.length
+  })
 
   return { blocks, totalEvents, clusterer }
 }

@@ -1,205 +1,244 @@
 <script setup lang="ts">
-/**
- * 工具链块 — Codex 式紧凑工具行:图标 + 工具名 + 参数预览(`🔧 name(args)`),
- * harness 协作工具紫色标记;长链 >4 折叠展开。
- */
-import { computed, ref } from 'vue'
-import { TOOL_META } from '@/app/composables/workshop/useEventBlocks'
-import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
-import type { EventBlock } from '@/app/composables/workshop/useEventBlocks'
-import { isAgentToolBlock, type AgentToolBlock } from '#shared/agent-blocks'
+import { computed } from 'vue'
+import { isAgentToolBlock } from '#shared/agent-blocks'
+import ActivityDisclosure from './ActivityDisclosure.vue'
+import { TOOL_META, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { projectToolCalls } from '@/app/composables/workshop/event-blocks/tool-calls'
 
 const props = defineProps<{ block: EventBlock }>()
-
-/** 解析工具行:AgentBlock v1 结构块优先(payload={block});正则反解 🔧 文本退路径(compat)。
- *  防御:payload 先过 isAgentToolBlock(H9:DB 回放路径载荷原样进组件,坏块不得渲染/不得当覆盖集)。
- *  去重:omp 等原生发射同一调用会有「结构帧+文本帧」两条(payload.block.text 与文本帧同文),
- *  文本帧若已被任一结构块的 text 覆盖则跳过,避免双行。 */
-const toolLines = computed(() => {
-  const events = props.block.events
-  const covered = new Set<string>()
-  const validBlocks = new Map<number, AgentToolBlock>()
-  for (const e of events) {
-    const raw = (e.payload as { block?: unknown }).block
-    if (!isAgentToolBlock(raw)) continue
-    validBlocks.set(e.seq, raw)
-    if (raw.text) covered.add(raw.text)
+const { t } = useI18n()
+// Replayed payloads reach this component verbatim: validate before projection.
+const events = computed(() => props.block.events.filter((event) => {
+  if (event.type !== 'agent.block') return true
+  return isAgentToolBlock((event.payload as { block?: unknown }).block)
+}))
+const calls = computed(() => projectToolCalls(events.value).map((call) => {
+  const summary = call.resultSummary
+  const result = summary ? t(`workshopActivity.resultSummary.${summary.kind}`, { n: 'count' in summary ? summary.count : 0 }) : call.result
+  return {
+    ...call,
+    result,
+    hasDetails: Boolean(call.args || result),
+    state: call.state === 'running' && props.block.settled ? 'unknown' as const : call.state,
   }
-  return events.flatMap((e) => {
-    const structured = validBlocks.get(e.seq)
-    const text = String((e.payload as { text?: string }).text ?? '')
-    if (structured) {
-      const suffix = structured.phase === 'end'
-        ? (structured.status === 'error' ? ' ❌' : structured.status === 'ok' ? ' ✓' : '')
-        : ''
-      return [{
-        seq: e.seq,
-        time: formatLocalClock(e.at),
-        name: String(structured.tool),
-        args: String(structured.argsPreview ?? '') + suffix,
-        meta: TOOL_META[String(structured.tool)] ?? { icon: 'i-tabler-tool', kind: 'native' as const },
-      }]
-    }
-    // 已被结构块覆盖的文本帧跳过(去重);无结构覆盖时正则反解
-    if (covered.has(text)) return []
-    const m = text.match(/^🔧\s*(\S+?)(?:\(([\s\S]*)\))?$/)
-    if (!m) return []
-    const name = m[1] ?? 'tool'
-    const args = m[2] ?? ''
-    return [{ seq: e.seq, time: formatLocalClock(e.at), name, args, meta: TOOL_META[name] ?? { icon: 'i-tabler-tool', kind: 'native' as const } }]
-  })
+}))
+const latestPlan = computed(() => calls.value.findLast(call => call.todos && call.state !== 'error'))
+const counts = computed(() => {
+  const status = { running: 0, ok: 0, error: 0, unknown: 0 }
+  for (const call of calls.value) status[call.state] += 1
+  return status
 })
-
-const expanded = ref(false)
-const MAX = 4
-const shown = computed(() => (expanded.value ? toolLines.value : toolLines.value.slice(0, MAX)))
-const hasMore = computed(() => toolLines.value.length > MAX)
+const states = ['running', 'ok', 'error', 'unknown'] as const
+const visibleStates = computed(() => states.filter(state => counts.value[state] > 0))
+const stateIcon = {
+  running: 'i-tabler-circle-dashed',
+  ok: 'i-tabler-check',
+  error: 'i-tabler-alert-circle',
+  unknown: 'i-tabler-minus',
+}
+const todoIcon = {
+  pending: 'i-tabler-circle',
+  in_progress: 'i-tabler-circle-dot',
+  completed: 'i-tabler-circle-check',
+}
 </script>
 
 <template>
-  <div class="tool-cluster">
+  <ActivityDisclosure
+    v-if="calls.length"
+    class="tool-cluster"
+    icon="i-tabler-tool"
+    :label="$t('workshopActivity.tools')"
+  >
+    <template #detail>
+      <span class="tool-counts">
+        <span
+          v-for="state in visibleStates"
+          :key="state"
+          class="tool-count"
+          :data-state="state"
+        >
+          <span
+            :class="stateIcon[state]"
+            aria-hidden="true"
+          />
+          {{ $t(`workshopActivity.toolCounts.${state}`, { n: counts[state] }) }}
+        </span>
+      </span>
+    </template>
+    <component
+      :is="call.hasDetails ? 'details' : 'div'"
+      v-for="call in calls"
+      :key="call.seq"
+      class="tool-call"
+      :data-state="call.state"
+    >
+      <component
+        :is="call.hasDetails ? 'summary' : 'div'"
+        class="tool-row"
+      >
+        <span
+          class="tool-icon"
+          :class="TOOL_META[call.tool]?.icon ?? 'i-tabler-tool'"
+          aria-hidden="true"
+        />
+        <span class="tool-label">
+          <span class="tool-name">{{ call.tool }}</span>
+          <span
+            v-if="call.args"
+            class="tool-preview"
+            aria-hidden="true"
+          >{{ call.args }}</span>
+        </span>
+        <span class="tool-state">
+          <span
+            :class="stateIcon[call.state]"
+            aria-hidden="true"
+          />
+          {{ $t(`workshopActivity.toolState.${call.state}`) }}
+        </span>
+        <span
+          class="i-tabler-chevron-right tool-chevron"
+          :class="{ 'is-hidden': !call.hasDetails }"
+          aria-hidden="true"
+        />
+      </component>
+      <div
+        v-if="call.hasDetails"
+        class="tool-detail"
+      >
+        <pre
+          v-if="call.args"
+          class="tool-args"
+        >{{ call.args }}</pre>
+        <div
+          v-if="call.result"
+          class="tool-result"
+        >
+          <span class="tool-result-label">{{ $t('workshopActivity.result') }}</span>
+          <pre>{{ call.result }}</pre>
+        </div>
+      </div>
+    </component>
     <div
-      v-for="t in shown"
-      :key="t.seq"
-      class="tool-line"
-      :class="t.meta.kind"
+      v-if="latestPlan?.todos?.length"
+      class="tool-plan"
     >
-      <time class="tool-time aw-mono">{{ t.time }}</time>
-      <span class="tool-node" />
-      <span
-        class="tool-icon"
-        :class="t.meta.icon"
-      />
-      <span class="tool-name">{{ t.name }}</span>
-      <span
-        v-if="t.args"
-        class="tool-args"
-        :title="t.args"
-      >{{ t.args }}</span>
-      <span
-        v-if="t.meta.kind !== 'native'"
-        class="tool-kind"
-        :class="t.meta.kind"
-      >{{ t.meta.kind === 'industrial' ? $t('clusterTool.kindIndustrial') : 'harness' }}</span>
+      <div class="tool-plan-heading">
+        <span
+          class="i-tabler-checklist"
+          aria-hidden="true"
+        />
+        {{ $t('workshopActivity.todo') }}
+      </div>
+      <ul class="tool-checklist">
+        <li
+          v-for="(item, index) in latestPlan.todos"
+          :key="index"
+          :data-status="item.status"
+        >
+          <span
+            :class="todoIcon[item.status]"
+            aria-hidden="true"
+          />
+          <span>{{ item.text }}</span>
+          <span class="todo-state">{{ $t(`workshopActivity.todoState.${item.status}`) }}</span>
+        </li>
+      </ul>
     </div>
-    <button
-      v-if="hasMore"
-      class="more-btn"
-      @click="expanded = !expanded"
-    >
-      {{ expanded ? $t('clusterTool.k40p82001') : $t('clusterTool.expandAll', { p0: toolLines.length }) }}
-    </button>
-  </div>
+  </ActivityDisclosure>
 </template>
 
 <style scoped>
-/* open-tag AgentActivity 活动流形态:左缘活动行 —— mono 时间 → 节点 → 内容;
- * 工具调用节点为方点(视觉区别于状态圆点),host 协作工具紫调强调 */
-.tool-cluster {
-  position: relative;
-  padding: 1px 0 5px 2px;
+.tool-counts { display: inline-flex; flex-wrap: wrap; gap: 0 8px; }
+.tool-count, .tool-state {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
 }
-.tool-line {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  min-width: 0;
-  padding: 1.5px 0;
-  font-family: var(--font-body);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.tool-time {
-  flex: 0 0 34px;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  font-variant-numeric: tabular-nums;
+.tool-count > span, .tool-state > span { color: var(--call-tone, var(--ink-faint)); }
+[data-state='ok'] { --call-tone: var(--tone-success-dot); }
+[data-state='error'] { --call-tone: var(--tone-danger-dot); }
+[data-state='running'] { --call-tone: var(--tone-info-dot); }
+.tool-call { min-width: 0; }
+.tool-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto 12px;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 6px 2px 0;
   color: var(--ink-faint);
+  list-style: none;
+  border-radius: var(--radius-chip);
 }
-.tool-node {
-  flex: 0 0 7px;
-  align-self: center;
-  width: 7px;
-  height: 7px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 2.5px;
-  background: var(--paper-raised);
-}
-.tool-icon {
-  flex: 0 0 auto;
-  font-size: 13px;
-  line-height: 1.5;
-  opacity: 0.75;
-}
-.tool-name { flex: 0 0 auto; font-family: var(--font-mono); font-weight: 500; font-size: 11.5px; }
-.tool-args {
+summary.tool-row { cursor: pointer; }
+summary.tool-row::-webkit-details-marker { display: none; }
+summary.tool-row:hover { background: var(--hover-tint); }
+summary.tool-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+.tool-icon { font-size: 14px; }
+.tool-label { display: flex; gap: 0 8px; flex-wrap: wrap; align-items: baseline; min-width: 0; }
+.tool-name { font: 500 12px/1.5 var(--font-mono); color: var(--ink-soft); overflow-wrap: anywhere; }
+.tool-preview {
+  flex: 1 1 5em;
   min-width: 0;
-  max-width: min(52ch, 100%);
   overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-soft);
+  font: 11px/1.5 var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.85;
 }
-.tool-line.host .tool-node {
-  border-color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 14%, var(--paper-raised));
-}
-.tool-line.host .tool-icon,
-.tool-line.host .tool-name {
-  font-weight: 600;
-  color: var(--ink);
-}
-.tool-line.host .tool-icon { opacity: 1; }
-/* 产线工业工具:琥珀强调(与 /operations 时间线 write 轨同族),写控一眼可辨 */
-.tool-line.industrial .tool-node {
-  border-color: #c98922;
-  background: color-mix(in srgb, #c98922 22%, var(--paper-raised));
-}
-.tool-line.industrial .tool-icon,
-.tool-line.industrial .tool-name {
-  font-weight: 700;
-  color: #c98922;
-}
-.tool-line.industrial .tool-icon { opacity: 1; }
-.tool-line.industrial .tool-args { color: color-mix(in srgb, #c98922 62%, var(--ink-soft)); opacity: 1; }
-.tool-kind {
-  flex: 0 0 auto;
-  align-self: center;
-  padding: 0 5px;
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
-  line-height: 14px;
-  color: var(--ink-faint);
-  background: transparent;
+.tool-state { font-size: 11px; }
+.tool-call:is([data-state='running'], [data-state='error']) .tool-name { color: var(--ink); }
+.tool-call[data-state='error'] .tool-state { color: var(--call-tone); }
+.tool-chevron { font-size: 12px; }
+.tool-chevron.is-hidden { visibility: hidden; }
+.tool-call[open] .tool-chevron { transform: rotate(90deg); }
+.tool-call[open] .tool-preview { display: none; }
+.tool-detail {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-block: 1px 5px;
+  margin-inline-start: 20px;
+  padding: 6px 8px;
+  background: var(--paper-deep);
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-chip);
 }
-.tool-kind.industrial {
-  color: #c98922;
-  border-color: color-mix(in srgb, #c98922 55%, var(--line));
-  background: color-mix(in srgb, #c98922 10%, transparent);
+.tool-args, .tool-result pre {
+  margin: 0;
+  font: 12px/1.55 var(--font-mono);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.tool-line:hover .tool-args { opacity: 1; }
-.more-btn {
-  margin-top: 5px;
-  margin-left: 49px;
-  padding: 1px 10px;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  color: var(--ink-faint);
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+.tool-result-label { display: block; margin-block-end: 2px; font-size: 11px; color: var(--ink-faint); }
+.tool-plan { min-width: 0; margin-block: 4px; padding-block: 4px; border-block-start: 1px solid var(--line); }
+.tool-plan-heading {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-block-end: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
 }
-.more-btn:hover {
-  color: var(--ink);
-  background: var(--hover-tint);
-  border-color: var(--ink-fainter);
+.tool-plan-heading > span { flex: 0 0 14px; font-size: 14px; }
+.tool-checklist { margin: 0; padding: 0; list-style: none; }
+.tool-checklist li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: baseline;
+  min-height: 23px;
+  padding-inline-end: 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
+.tool-checklist li > :first-child { color: var(--ink-faint); }
+.tool-checklist [data-status='in_progress'] > :first-child { color: var(--tone-info-dot); }
+.tool-checklist [data-status='completed'] > :first-child { color: var(--tone-success-dot); }
+.todo-state { font-size: 11px; color: var(--ink-faint); }
 </style>

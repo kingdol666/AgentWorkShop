@@ -11,6 +11,13 @@
 
 In the session composer, **Enter** sends a message and **Shift+Enter** adds a line. In task mode, use **Ctrl/⌘+Enter** or the submit button.
 
+### How messages and activity render
+
+- **Narrative text** is assembled per turn and message identity (`runId`/`messageId`). Deltas carry a zero-based `chunkIndex`: out-of-order chunks wait for the gap before appearing, duplicate indexes are consumed once, and a late final only updates its own message row instead of reopening a settled reply.
+- **Tool activity** folds consecutive calls into one collapsible group whose header counts running/completed/failed calls. Each call can expand again for its argument preview, bounded result summary and checklist state. Groups and rows work from the keyboard.
+- **Process notes** show only public phases explicitly emitted by the harness (for example “Thinking started”) and user-visible statuses; private model reasoning is never read or generated. Platform task progress, pause and resume remain on the task line.
+- **Consistency**: conversation, timeline, agent lanes and database replay share the same projection. After a reload or service restart, saved session messages are the authoritative narrative and live drafts do not appear twice in history.
+
 ### Interrupt a reply, pause a task or handle an approval
 
 - **Stop / Continue** applies to an agent turn. Stopping saves the partial reply in the timeline; continuing picks up from the original request rather than creating a task.

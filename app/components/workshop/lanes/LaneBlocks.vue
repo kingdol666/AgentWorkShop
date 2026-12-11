@@ -16,11 +16,11 @@
  */
 import { useClusteredBlocks } from '@/app/composables/workshop/useClusteredBlocks'
 import { useEventsStore } from '@/app/stores/workshop/events'
-import type { AepEnvelope } from '#shared/workshop-protocol'
 
 const props = defineProps<{
   channelId: string
   agentId: string
+  sessionId?: string | null
 }>()
 
 const events = useEventsStore()
@@ -28,11 +28,8 @@ const events = useEventsStore()
 const { blocks } = useClusteredBlocks(
   () => props.channelId,
   {
-    // agentId 走 store 的增量索引(每帧 O(1));predicate 仅作为语义声明保留 ——
-    // 给了 agentId 后 composable 不再跑 predicate,否则每个成员 lane 仍会各扫一遍整条 ring
     agentId: () => props.agentId,
-    predicate: (e: AepEnvelope) => e.agentId === props.agentId,
-    resetKey: () => props.agentId,
+    sessionId: () => props.sessionId,
     raw: true,
   },
 )
@@ -40,7 +37,7 @@ const { blocks } = useClusteredBlocks(
 // ===== 历史回填(挂载触发一次;守卫在 store,视图切换不重复拉取) =====
 const historyLoading = ref(true)
 onMounted(() => {
-  void events.loadLaneHistory(props.channelId, props.agentId).finally(() => {
+  void events.loadLaneHistory(props.channelId, props.agentId, 200, props.sessionId).finally(() => {
     historyLoading.value = false
   })
 })
@@ -54,7 +51,7 @@ const loadLaneEarlier = async (): Promise<void> => {
   if (loadingEarlier.value || earlierExhausted.value) return
   loadingEarlier.value = true
   try {
-    const hasMore = await events.loadLaneEarlier(props.channelId, props.agentId)
+    const hasMore = await events.loadLaneEarlier(props.channelId, props.agentId, 200, props.sessionId)
     if (!hasMore) earlierExhausted.value = true
   }
   catch {

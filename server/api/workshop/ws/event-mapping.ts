@@ -7,7 +7,15 @@ import type { AgentChannelManager } from '../../../services/workshop/runtime/man
 import type { AgentEvent } from '../../../services/workshop/agents/agent-interface'
 import type { ChannelStream } from './shared'
 import { publish } from './publish'
-import { selectStatusFrame } from '@/shared/agent-blocks'
+import { isInternalAgentStatus, selectStatusFrame } from '@/shared/agent-blocks'
+import type { AssistantMessageIdentity } from '@/shared/workshop-protocol'
+
+function assistantIdentity({ runId, messageId }: AssistantMessageIdentity): AssistantMessageIdentity {
+  return {
+    ...(runId !== undefined ? { runId } : {}),
+    ...(messageId !== undefined ? { messageId } : {}),
+  }
+}
 
 export function mapAgentEvent(manager: AgentChannelManager, stream: ChannelStream, event: AgentEvent, source: A2AMessage): void {
   const agentId = (source.metadata?.['x-aw-producing-agent'] as string | undefined)
@@ -23,10 +31,20 @@ export function mapAgentEvent(manager: AgentChannelManager, stream: ChannelStrea
       break
     case 'delta':
       // 空增量不下发(reasoning 流的空白差额帧):客户端会聚出空白流块
-      if (event.delta.text) publish(manager, stream, 'agent.delta', { delta: event.delta.text }, { agentId, taskId, sessionId })
+      if (event.delta.text) {
+        const { chunkIndex } = event.delta
+        publish(manager, stream, 'agent.delta', {
+          delta: event.delta.text,
+          ...assistantIdentity(event.delta),
+          ...(chunkIndex !== undefined ? { chunkIndex } : {}),
+        }, { agentId, taskId, sessionId })
+      }
       break
     case 'status':
-      if (event.status.message) {
+      if (event.status.phase) {
+        publish(manager, stream, 'agent.status.message', { text: '', phase: event.status.phase }, { agentId, taskId, sessionId })
+      }
+      else if (event.status.message) {
         // AgentBlock v1(2026-11-08 生产审计·指控6):结构化工具块与文本帧并行下发。
         // 帧计划 = 纯函数 selectStatusFrame(原生块优先;无原生块按 🔧 文本签名归一兜底;
         // harness 由 agentId 反查实例行归因,未知留空串)。帧序:blocks → status.message → derived。
@@ -36,9 +54,13 @@ export function mapAgentEvent(manager: AgentChannelManager, stream: ChannelStrea
           publish(manager, stream, 'agent.block', { block }, { agentId, taskId, sessionId })
         }
         // 纯空白文本(换行/空格拼接)同样不下发:聚合出"思考/中间输出 (空)"空白块
-        if (text.trim()) {
-          publish(manager, stream, 'agent.status.message', { text }, { agentId, taskId, sessionId })
-          if (derived) publish(manager, stream, 'agent.block', { block: derived }, { agentId, taskId, sessionId })
+        const assistantFinal = event.status.message.metadata?.['x-aw-assistant-final'] === 'true'
+        if (text.trim() && (assistantFinal || !isInternalAgentStatus(text))) {
+          const payload = assistantFinal
+            ? { text, assistantFinal: true as const, ...assistantIdentity(event.status) }
+            : { text }
+          publish(manager, stream, 'agent.status.message', payload, { agentId, taskId, sessionId })
+          if (derived && !assistantFinal) publish(manager, stream, 'agent.block', { block: derived }, { agentId, taskId, sessionId })
         }
       }
       break

@@ -380,12 +380,32 @@ export interface AepChatSnapshot {
   notificationCursor?: { createdAt: string, id: string } | null
 }
 
+/** Public lifecycle markers, never reasoning text. */
+export type AgentProcessPhase = 'thinking_started'
+
+/** Adapter turn and assistant message IDs shared by deltas and their final status. */
+export interface AssistantMessageIdentity {
+  runId?: string
+  messageId?: string
+}
+
+export interface AssistantDeltaIdentity extends AssistantMessageIdentity {
+  /** Zero-based index of an emitted delta within its assistant message. */
+  chunkIndex?: number
+}
+
+export interface AepAgentStatusMessage extends AssistantMessageIdentity {
+  text: string
+  assistantFinal?: true
+  phase?: AgentProcessPhase
+}
+
 export type AepEvent
   = | { type: 'channel.snapshot', payload: AepSnapshot }
     | { type: 'agent.status', payload: { agentId: string, state: 'idle' | 'busy' | 'stopped', currentTaskId?: string | null, currentTaskTitle?: string | null, currentTaskProgress?: number | null, queued?: number, completed?: number, context?: unknown, supervision?: SupervisionAttemptView, continuity?: HarnessContinuityView, sessionId?: string | null } }
     | { type: 'agent.message', payload: A2AMessage }
-    | { type: 'agent.delta', payload: { delta: string } }
-    | { type: 'agent.status.message', payload: { text: string } }
+    | { type: 'agent.delta', payload: { delta: string } & AssistantDeltaIdentity }
+    | { type: 'agent.status.message', payload: AepAgentStatusMessage }
     | { type: 'agent.interrupted', payload: { agentId?: string, messageId: string, reason: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null, sessionId?: string | null } }
     | { type: 'agent.block', payload: { block: AgentToolBlock } }
     | { type: 'task.status', payload: { taskId: string, state: string, assigneeId?: string, agentId?: string, title?: string, parentId?: string, rootQueueSeq?: number, progress?: number, routeReason?: string, closeReason?: string, deadlineAt?: string, retryCount?: number, createdAt?: string, sessionId?: string, artifacts?: number } }

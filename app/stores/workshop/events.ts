@@ -6,6 +6,7 @@ import { defineStore } from 'pinia'
 import { useUserStore } from './user'
 import { narrowFetch } from './narrow-fetch'
 import { envelopeTier } from '@/app/composables/workshop/useEventBlocks'
+import { streamBoundary } from '@/app/composables/workshop/event-blocks/text-utils'
 import type { AepEnvelope } from '#shared/workshop-protocol'
 
 const RING_CAP = 5000
@@ -23,8 +24,8 @@ export type EventFilter = 'all' | 'messages' | 'tasks' | 'team' | 'errors' | 'ke
 export const FILTER_TYPES: Record<EventFilter, string[] | null> = {
   all: null,
   // agent.block 与其文本孪生 agent.status.message 同组:结构块不过滤则「消息」档只剩文本帧(不对称)
-  messages: ['agent.message', 'agent.delta', 'agent.status.message', 'agent.block', 'a2a.message'],
-  tasks: ['task.status', 'task.progress', 'a2a.artifact'],
+  messages: ['agent.message', 'agent.delta', 'agent.status.message', 'agent.status', 'agent.block', 'a2a.message'],
+  tasks: ['task.status', 'task.progress', 'task.paused', 'task.resumed', 'a2a.artifact'],
   team: ['agent.member', 'task.status'],
   errors: ['error'],
   key: null,
@@ -53,6 +54,8 @@ export function matchesTimeline(
     const t = envelopeTier(e)
     return t === 'attention' || t === 'terminal'
   }
+  const boundary = filter === 'messages' ? streamBoundary(e) : null
+  if (boundary && (!focus || focus === boundary.agentId)) return true
   if (allow && !allow.includes(e.type)) return false
   if (focus && e.type !== 'task.status' && e.type !== 'task.progress') {
     if (e.agentId === focus) return true
@@ -79,13 +82,17 @@ function computeTimeline(
 interface ChannelRing {
   lastSeq: number
   items: AepEnvelope[]
+  /** Increments when history inserts events at or before the live cursor. */
+  historyVersion: number
+  snapshotSeq: number
   /** 平台 session → 该会话的事件子序列（与 items 同生命周期，增量维护） */
   bySession: Map<string, AepEnvelope[]>
-  /**
-   * 已消费过的全部 seq(含被 delta 合并吃掉的中间 seq)——loadHistory 的
-   * 去重依据:按 item.seq 精确匹配会漏掉合并帧,导致同段 delta 重复插入。
-   */
+  /** Each lane reads its indexed events without scanning the channel ring. */
+  byAgent: Map<string, AepEnvelope[]>
+  /** 已消费 seq，用于去重历史回放。 */
   consumed: Set<number>
+  /** WebSocket frames currently in the ring. REST history cannot start a draft. */
+  liveSeqs: Set<number>
 }
 
 /** 稳定空数组:让"无数据"返回同一引用,避免下游 computed 每帧产出新数组触发重渲染 */
@@ -104,6 +111,8 @@ const EMPTY_ITEMS: AepEnvelope[] = Object.freeze([]) as unknown as AepEnvelope[]
  * (本仓库的等价性测试正是先在 messages+a1 上抓到这个 off-by-one 才改成 seq 的)。
  */
 interface TimelineMemo {
+  ring: ChannelRing
+  historyVersion: number
   filter: EventFilter
   focus: string | null
   /** 已并入结果的最大 seq;ring 被重建(快照)时回退为 -1 */
@@ -125,32 +134,22 @@ function firstIndexAfterSeq(items: AepEnvelope[], seq: number): number {
   return lo
 }
 
-interface ChannelRing {
-  lastSeq: number
-  items: AepEnvelope[]
-  /**
-   * 已消费过的全部 seq(含被 delta 合并吃掉的中间 seq)——loadHistory 的
-   * 去重依据:按 item.seq 精确匹配会漏掉合并帧,导致同段 delta 重复插入。
-   */
-  consumed: Set<number>
-  /**
-   * agentId → 该 agent 的事件子序列(与 items 同生命周期,增量维护)。
-   *
-   * 为什么需要:lane 视图对**每个成员**各跑一遍 `items.filter(e => e.agentId === id)`,
-   * 即每帧 O(L×R) 次谓词调用并分配 L 个新数组(L=成员数、R=ring 长度≤5000)。
-   * 取 L=8、R=2000、30 帧/s ≈ 4.8×10⁵ 次谓词/秒,且随会话时长线性劣化(越看越卡)。
-   * 有了索引,lane 每帧只读一个已备好的数组 → O(1)。
-   * 桶内元素与 items 中**同一个对象引用**(delta 合并是原地改 payload,索引自动可见)。
-   */
-  byAgent: Map<string, AepEnvelope[]>
-}
+const EMPTY_RING = (): ChannelRing => ({ lastSeq: 0, historyVersion: 0, snapshotSeq: 0, items: [], consumed: new Set(), liveSeqs: new Set(), byAgent: new Map(), bySession: new Map() })
 
-const EMPTY_RING = (): ChannelRing => ({ lastSeq: 0, items: [], consumed: new Set(), byAgent: new Map(), bySession: new Map() })
+function indexedAgents(e: AepEnvelope): string[] {
+  const agents = e.agentId ? [e.agentId] : []
+  const assignee = streamBoundary(e)?.agentId
+  if (assignee && assignee !== e.agentId) agents.push(assignee)
+  if (!e.agentId && e.type === 'task.progress') {
+    const progressAgent = (e.payload as { agentId?: string }).agentId
+    if (progressAgent) agents.push(progressAgent)
+  }
+  return agents
+}
 
 /** 尾部追加建档(与 items.push 配对) */
 function indexAppend(ring: ChannelRing, e: AepEnvelope): void {
-  const key = e.agentId
-  if (key) {
+  for (const key of indexedAgents(e)) {
     const bucket = ring.byAgent.get(key)
     if (bucket) bucket.push(e)
     else ring.byAgent.set(key, [e])
@@ -166,11 +165,13 @@ function indexAppend(ring: ChannelRing, e: AepEnvelope): void {
 /** 头部淘汰出档(与 items.splice(0, n) 配对);按引用查找,防同 seq 重放误删 */
 function indexEvict(ring: ChannelRing, dropped: AepEnvelope[]): void {
   for (const e of dropped) {
-    const bucket = ring.byAgent.get(e.agentId ?? '')
-    if (bucket) {
+    ring.liveSeqs.delete(e.seq)
+    for (const key of indexedAgents(e)) {
+      const bucket = ring.byAgent.get(key)
+      if (!bucket) continue
       const idx = bucket.indexOf(e)
       if (idx >= 0) bucket.splice(idx, 1)
-      if (bucket.length === 0) ring.byAgent.delete(e.agentId ?? '')
+      if (bucket.length === 0) ring.byAgent.delete(key)
     }
     const sid = e.sessionId
     if (sid) {
@@ -197,9 +198,17 @@ interface EventsHistoryRes {
   data?: { items: AepEnvelope[], total?: number, hasMore?: boolean }
 }
 
+async function fetchHistory(channelId: string, params: Record<string, string | number>): Promise<EventsHistoryRes> {
+  const token = useUserStore().token
+  return narrowFetch<EventsHistoryRes>(`/api/workshop/channels/${channelId}/events`, {
+    params: { ...params, excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') },
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+  })
+}
+
 /**
  * 历史帧合并(共享水路):seq ≤ ceiling 窗口校验(增量路径由 ingest 处理)+
- * consumed 去重(含被合并吃掉的帧)→ 排序归位 + 容量裁剪。返回净新增数。
+ * consumed 去重 → 排序归位 + 容量裁剪。返回净新增数。
  */
 function mergeHistory(ring: ChannelRing, items: AepEnvelope[], ceiling: number): number {
   let added = 0
@@ -213,9 +222,12 @@ function mergeHistory(ring: ChannelRing, items: AepEnvelope[], ceiling: number):
   if (added > 0) {
     ring.items.sort((a, b) => a.seq - b.seq)
     const overflow = ring.items.length - RING_CAP
-    if (overflow > 0) ring.items.splice(0, overflow)
+    if (overflow > 0) {
+      for (const e of ring.items.splice(0, overflow)) ring.liveSeqs.delete(e.seq)
+    }
     // 排序打乱了插入序 → 索引必须整体重建(批量历史路径,非热路径)
     reindex(ring)
+    ring.historyVersion += 1
   }
   return added
 }
@@ -252,13 +264,15 @@ export const useEventsStore = defineStore('workshop.events', {
         //  ② ring 被重建(channel.snapshot):maxSeq 反而变小(甚至为空)
         //  ③ 缓存里的游标超过当前最大 seq(同上,防御性)
         const needRebuild = !prev
+          || prev.ring !== ring
+          || prev.historyVersion !== ring.historyVersion
           || prev.filter !== filter
           || prev.focus !== focus
           || (items.length === 0 && prev.result.length > 0)
           || prev.lastSeq > maxSeq
         if (needRebuild) {
           const result = computeTimeline(items, filter, allow, focus)
-          timelineCache.set(cacheKey, { filter, focus, lastSeq: maxSeq, result })
+          timelineCache.set(cacheKey, { ring, historyVersion: ring.historyVersion, filter, focus, lastSeq: maxSeq, result })
           return result
         }
 
@@ -290,9 +304,10 @@ export const useEventsStore = defineStore('workshop.events', {
      * 无数据时返回**同一个冻结空数组**,避免下游 computed 每帧产出新引用而触发重渲染。
      */
     agentEvents(state) {
-      return (channelId: string, agentId: string): AepEnvelope[] => {
+      return (channelId: string, agentId: string, sessionId?: string | null): AepEnvelope[] => {
         if (!agentId) return EMPTY_ITEMS
-        return state.rings[channelId]?.byAgent.get(agentId) ?? EMPTY_ITEMS
+        const bucket = state.rings[channelId]?.byAgent.get(agentId) ?? EMPTY_ITEMS
+        return sessionId ? bucket.filter(e => e.sessionId === sessionId) : bucket
       }
     },
     /** 某平台 session 的事件子序列（增量索引，O(1) 取用） */
@@ -300,6 +315,13 @@ export const useEventsStore = defineStore('workshop.events', {
       return (channelId: string, sessionId: string): AepEnvelope[] => {
         if (!sessionId) return EMPTY_ITEMS
         return state.rings[channelId]?.bySession.get(sessionId) ?? EMPTY_ITEMS
+      }
+    },
+    liveEventsAfter(state) {
+      return (channelId: string, seq: number): AepEnvelope[] => {
+        const ring = state.rings[channelId]
+        if (!ring) return EMPTY_ITEMS
+        return ring.items.slice(firstIndexAfterSeq(ring.items, seq)).filter(e => ring.liveSeqs.has(e.seq))
       }
     },
     lastSeq(state) {
@@ -312,28 +334,16 @@ export const useEventsStore = defineStore('workshop.events', {
       if (!e.channelId) return
       const ring = this.rings[e.channelId] ?? EMPTY_RING()
       if (e.type === 'channel.snapshot') {
-        // 全量对齐:清空 ring,游标对齐快照 seq
-        this.rings[e.channelId] = { lastSeq: e.seq, items: [], consumed: new Set([e.seq]), byAgent: new Map(), bySession: new Map() }
+        // A new snapshot invalidates both the indexed history and the lane fetch guards.
+        this.rings[e.channelId] = { ...EMPTY_RING(), lastSeq: e.seq, snapshotSeq: e.seq, consumed: new Set([e.seq]) }
+        Reflect.deleteProperty(this.laneLoaded, e.channelId)
         return
       }
       if (typeof e.seq === 'number' && e.seq > ring.lastSeq) {
         ring.consumed.add(e.seq)
-        // delta 聚合:同 agent(+同任务)连续增量合并进前一条;跨任务增量绝不粘连
-        if (e.type === 'agent.delta') {
-          const last = ring.items[ring.items.length - 1]
-          const sameOrigin = last
-            && last.type === 'agent.delta'
-            && last.agentId === e.agentId
-            && (last.taskId ?? null) === (e.taskId ?? null)
-            && (last.sessionId ?? null) === (e.sessionId ?? null)
-          if (sameOrigin && last) {
-            const prev = (last.payload as { delta: string }).delta
-            ;(last.payload as { delta: string }).delta = prev + (e.payload as { delta: string }).delta
-            ring.lastSeq = e.seq
-            this.rings[e.channelId] = ring
-            return
-          }
-        }
+        ring.liveSeqs.add(e.seq)
+        // Keep accepted frames immutable and individually addressable by seq. Consumers
+        // batch presentation, but must all see the same sequence of chunks.
         ring.items.push(e)
         indexAppend(ring, e)
         if (ring.items.length > RING_CAP) {
@@ -341,7 +351,7 @@ export const useEventsStore = defineStore('workshop.events', {
           indexEvict(ring, ring.items.splice(0, ring.items.length - RING_CAP))
         }
         ring.lastSeq = e.seq
-        // 防泄漏:超限后从现存 items 重建(合并掉的旧 seq 允许短暂失忆——远早于 ring 窗口)
+        // 游标拒绝重复实时帧。已消费历史只在有限窗口内去重。
         if (ring.consumed.size > 20_000) ring.consumed = new Set(ring.items.map(i => i.seq))
         this.rings[e.channelId] = ring
       }
@@ -352,7 +362,7 @@ export const useEventsStore = defineStore('workshop.events', {
     /**
      * 持久化历史拉取(server 驱动):刷新后从 DB 拉最近事件并填充 ring。
      * 与 WS 增量无缝衔接:仅接受 seq ≤ 当前游标的帧;已消费过的 seq
-     * (含被 delta 合并吃掉的中间 seq,经 consumed 集合识别)绝不重复插入。
+     * 通过 consumed 集合防止重复插入。
      * 剔除 agent.delta 过程帧:落定 agent.message 携带全文,历史窗口
      * 不被单 agent 的打字机帧淹没(其他 agent 的消息才能进窗口)。
      */
@@ -360,15 +370,21 @@ export const useEventsStore = defineStore('workshop.events', {
       if (typeof window === 'undefined') return
       const ring = this.rings[channelId] ?? EMPTY_RING()
       try {
-        const res = await narrowFetch<EventsHistoryRes>(
-          `/api/workshop/channels/${channelId}/events`,
-          { params: { limit, ...(sessionId ? { sessionId } : {}), excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
-        )
-        if (res.code !== 0 || !res.data?.items?.length) return
+        const res = await fetchHistory(channelId, { limit, ...(sessionId ? { sessionId } : {}) })
+        if (this.rings[channelId] !== ring || res.code !== 0 || !res.data?.items?.length) return
         mergeHistory(ring, res.data.items, ring.lastSeq)
         this.rings[channelId] = ring
       }
       catch { /* 历史拉取失败不阻塞实时流 */ }
+    },
+    /** Conversation owns its loaded pages so opening older history cannot evict live frames. */
+    async loadSessionHistory(channelId: string, sessionId: string, limit: number, beforeSeq?: number): Promise<{ items: AepEnvelope[], hasMore: boolean } | undefined> {
+      if (typeof window === 'undefined' || !sessionId) return
+      const res = await fetchHistory(channelId, { limit, sessionId, ...(beforeSeq !== undefined ? { beforeSeq } : {}) })
+      if (res.code !== 0 || !res.data) return
+      const items = res.data.items.filter(e => e.channelId === channelId && e.sessionId === sessionId
+        && Number.isSafeInteger(e.seq) && e.seq > 0 && (beforeSeq === undefined || e.seq < beforeSeq))
+      return { items, hasMore: items.length > 0 && (res.data.hasMore ?? items.length >= limit) }
     },
     /**
      * 向上翻页加载更早历史(beforeSeq 游标;时间线"加载更早"按钮驱动)。
@@ -387,7 +403,7 @@ export const useEventsStore = defineStore('workshop.events', {
           `/api/workshop/channels/${channelId}/events`,
           { params: { limit, beforeSeq: Math.max(1, minSeq - 1), ...(sessionId ? { sessionId } : {}), excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
         )
-        if (res.code !== 0 || !res.data?.items?.length) return false
+        if (this.rings[channelId] !== ring || res.code !== 0 || !res.data?.items?.length) return false
         const added = mergeHistory(ring, res.data.items, ring.lastSeq)
         if (added > 0) this.rings[channelId] = ring
         // 服务端 hasMore 基于 limit+1 lookahead；旧服务端回落到“拉满一页”。
@@ -405,44 +421,46 @@ export const useEventsStore = defineStore('workshop.events', {
      * 快照竞态防御:ring 未建立(lastSeq=0,channel.snapshot 未到)时先有界等待 ——
      * 过早合并会被快照全量重建整环覆盖,等价于白拉。
      */
-    async loadLaneHistory(channelId: string, agentId: string, limit = 200): Promise<void> {
+    async loadLaneHistory(channelId: string, agentId: string, limit = 200, sessionId?: string | null): Promise<void> {
       if (typeof window === 'undefined') return
-      if (this.laneLoaded[channelId]?.has(agentId)) return
-      ;(this.laneLoaded[channelId] ??= new Set()).add(agentId)
+      const laneKey = JSON.stringify([agentId, sessionId ?? null])
+      const loaded = (this.laneLoaded[channelId] ??= new Set<string>())
+      if (loaded.has(laneKey)) return
+      loaded.add(laneKey)
       for (let i = 0; i < 20 && this.lastSeq(channelId) === 0; i++) {
         await new Promise(resolve => setTimeout(resolve, 150))
       }
       if (this.lastSeq(channelId) === 0) {
         // 快照迟迟未到(WS 未连/权限拒绝):放弃本次,守卫移除待重试
-        this.laneLoaded[channelId]?.delete(agentId)
+        loaded.delete(laneKey)
         return
       }
       const ring = this.rings[channelId]!
       try {
         const res = await narrowFetch<EventsHistoryRes>(
           `/api/workshop/channels/${channelId}/events`,
-          { params: { limit, agentId, excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
+          { params: { limit, agentId, ...(sessionId ? { sessionId } : {}), excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
         )
-        if (res.code === 0 && res.data?.items?.length) {
+        if (this.rings[channelId] === ring && res.code === 0 && res.data?.items?.length) {
           mergeHistory(ring, res.data.items, ring.lastSeq)
           this.rings[channelId] = ring
         }
       }
       catch {
-        this.laneLoaded[channelId]?.delete(agentId)
+        loaded.delete(laneKey)
       }
     },
     /**
      * lane 向上翻页:该 agent 在 ring 内的最小 seq 为游标,拉更早一段。
      * 返回 false 表示该 agent 已无更早历史(lane"加载更早"按钮隐藏)。
      */
-    async loadLaneEarlier(channelId: string, agentId: string, limit = 200): Promise<boolean> {
+    async loadLaneEarlier(channelId: string, agentId: string, limit = 200, sessionId?: string | null): Promise<boolean> {
       if (typeof window === 'undefined') return false
       const ring = this.rings[channelId]
       if (!ring) return false
       let minSeq = 0
       for (const e of ring.items) {
-        if (e.agentId === agentId) {
+        if (indexedAgents(e).includes(agentId) && (!sessionId || e.sessionId === sessionId)) {
           minSeq = e.seq
           break
         }
@@ -451,9 +469,9 @@ export const useEventsStore = defineStore('workshop.events', {
       try {
         const res = await narrowFetch<EventsHistoryRes>(
           `/api/workshop/channels/${channelId}/events`,
-          { params: { limit, agentId, beforeSeq: minSeq - 1, excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
+          { params: { limit, agentId, ...(sessionId ? { sessionId } : {}), beforeSeq: minSeq - 1, excludeTypes: HISTORY_EXCLUDE_TYPES.join(',') }, headers: { authorization: `Bearer ${useUserStore().token}` } },
         )
-        if (res.code !== 0 || !res.data?.items?.length) return false
+        if (this.rings[channelId] !== ring || res.code !== 0 || !res.data?.items?.length) return false
         const added = mergeHistory(ring, res.data.items, ring.lastSeq)
         if (added > 0) this.rings[channelId] = ring
         return added > 0 && res.data.items.length >= limit

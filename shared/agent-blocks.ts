@@ -19,6 +19,19 @@ export const AGENT_BLOCK_VERSION = 1
 /** data Part 的 mediaType 标记 */
 export const AGENT_BLOCK_MEDIA_TYPE = 'application/x-agent-block+json'
 
+export const AGENT_TOOL_CALL_ID_MAX = 256
+export const AGENT_TOOL_RESULT_PREVIEW_MAX = 300
+export const AGENT_TOOL_TODO_MAX = 20
+export const AGENT_TOOL_TODO_TEXT_MAX = 160
+
+/** A harness-local checklist item, not a platform task or progress update. */
+export interface AgentToolTodo {
+  text: string
+  status: 'pending' | 'in_progress' | 'completed'
+}
+
+export type AgentToolResultSummary = { kind: 'structured' } | { kind: 'checklist' | 'text' | 'items', count: number }
+
 /** 统一工具调用块(v1) */
 export interface AgentToolBlock {
   kind: 'agent.tool'
@@ -34,8 +47,30 @@ export interface AgentToolBlock {
   argsPreview?: string | null
   /** 错误摘要(end+error 时;源侧已截断) */
   errorText?: string | null
+  /** Opaque harness call ID; present on both phases when supplied by the source. */
+  callId?: string
+  /** Bounded, user-visible summary (end only); never raw tool output. */
+  resultPreview?: string | null
+  /** Locale-independent statistics for the result disclosure. */
+  resultSummary?: AgentToolResultSummary
+  /** Ordered display-only snapshot from a recognized todo/plan tool. */
+  todos?: AgentToolTodo[]
   /** 原人类可读行(兼容与审计锚点) */
   text: string
+}
+
+function isAgentToolTodo(x: unknown): boolean {
+  if (!x || typeof x !== 'object') return false
+  const { text, status } = x as Record<string, unknown>
+  return typeof text === 'string' && text.length <= AGENT_TOOL_TODO_TEXT_MAX && text.trim().length > 0
+    && (status === 'pending' || status === 'in_progress' || status === 'completed')
+}
+
+function isResultSummary(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const { kind, count } = value as Record<string, unknown>
+  return kind === 'structured' || ((kind === 'checklist' || kind === 'text' || kind === 'items')
+    && typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)
 }
 
 /** 判别 + 收窄(防御非受信载荷:前端/事件流都可能进来) */
@@ -46,6 +81,13 @@ export function isAgentToolBlock(x: unknown): x is AgentToolBlock {
     && typeof b.harness === 'string' && typeof b.tool === 'string'
     && (b.phase === 'start' || b.phase === 'end')
     && typeof b.text === 'string'
+    && (b.callId === undefined || (typeof b.callId === 'string'
+      && b.callId.length <= AGENT_TOOL_CALL_ID_MAX && b.callId.trim().length > 0))
+    && (b.resultPreview === undefined || (b.phase === 'end' && (b.resultPreview === null
+      || (typeof b.resultPreview === 'string' && b.resultPreview.length <= AGENT_TOOL_RESULT_PREVIEW_MAX))))
+    && (b.resultSummary === undefined || (b.phase === 'end' && isResultSummary(b.resultSummary)))
+    && (b.todos === undefined || (Array.isArray(b.todos) && b.todos.length <= AGENT_TOOL_TODO_MAX
+      && Array.from(b.todos).every(isAgentToolTodo)))
 }
 
 /** 块 → A2A data Part(与文本 Part 并行追加) */
@@ -142,6 +184,12 @@ export function normalizeToolLine(line: string, harness = ''): AgentToolBlock | 
 }
 
 /* ── status 消息 → 帧计划(ws 层消费的纯函数;原生优先/归一兜底一次判定) ── */
+
+/** Mock prompt-injection diagnostics can also occur in older stored status frames. */
+export function isInternalAgentStatus(text: string): boolean {
+  const value = text.trimStart()
+  return value.startsWith('[场景系统提示已注入]\n') || value.startsWith('[Session 上下文已注入]\n')
+}
 
 /** status 消息的 AEP 帧计划:blocks=原生块;derived=无原生块时的文本归一兜底(首条 🔧 行);text=下发文本 */
 export interface AgentStatusFrame {

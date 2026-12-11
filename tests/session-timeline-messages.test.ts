@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { A2AMessage } from '../server/services/workshop/types/a2a'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -42,7 +43,7 @@ type ManagerInternals = {
   publishSessionTaskResult: (channelId: string, taskId: string) => { messageId: string } | null
 }
 
-function fixture() {
+function fixture(implFactory = createAgentImpl) {
   const db = openWorkshopDb(':memory:')
   const repos = {
     channels: createChannelRepo(db),
@@ -64,7 +65,7 @@ function fixture() {
   const leadBase = repos.channelAgents.create({ channelId: channel.id, templateId: null, name: '调度主管', harness: 'mock', role: 'lead' })
   const workerBase = repos.channelAgents.create({ channelId: channel.id, templateId: null, name: '工艺工程师', harness: 'mock', role: 'worker' })
   repos.channels.update(channel.id, { leadAgentId: leadBase.id })
-  const manager = createAgentChannelManager({ db, repos, implFactory: createAgentImpl })
+  const manager = createAgentChannelManager({ db, repos, implFactory })
   return { db, repos, manager, channel, leadBase, workerBase }
 }
 
@@ -171,6 +172,82 @@ test('session message is delivered to the mentioned clone and listed with sessio
   })
   const scoped = f.manager.listSessionMessages(f.channel.id, session.sessionId, { limit: 100 })
   assert.ok(scoped.every(item => item.sessionId === session.sessionId || item.sessionId === null))
+})
+
+test('runtime relay persists the latest keyed assistant final, correlated to the original request', { timeout: 5000 }, async (t) => {
+  const f = fixture((agent) => {
+    const impl = createAgentImpl(agent)
+    impl.run = async function* (_request, ctx) {
+      yield { kind: 'delta', delta: { text: 'Draft answer. Draft answer.' } }
+      for (const [messageId, text] of [['first', 'Earlier final.'], ['edited', 'Please reply. Edited final.'], ['empty', '  ']] as const) {
+        yield {
+          kind: 'status',
+          status: {
+            state: 'WORKING', timestamp: new Date().toISOString(), runId: 'run-1', messageId,
+            message: {
+              messageId, contextId: ctx.channelId, role: 'ROLE_AGENT', parts: [{ text }],
+              metadata: { 'x-aw-assistant-final': 'true' },
+            },
+          },
+        }
+      }
+      yield { kind: 'done' }
+    }
+    return impl
+  })
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const actor = { id: 'user-1', role: 'user' as const }
+  const session = await f.manager.createChannelSession({ channelId: f.channel.id, actor, title: 'relay scope' })
+  const workerClone = session.members.find(m => m.baseAgentId === f.workerBase.id)?.cloneId
+  assert.ok(workerClone)
+
+  const relays: Array<{ message: A2AMessage, source: A2AMessage }> = []
+  t.after(f.manager.subscribeChannelEvents(f.channel.id, (event, source) => {
+    if (event.kind === 'message' && event.message.metadata?.['x-aw-relayed'] === 'true') {
+      relays.push({ message: event.message, source })
+    }
+  }))
+  const notification = Promise.withResolvers<{
+    message: A2AMessage
+    timeline: ReturnType<typeof f.manager.listSessionMessages>
+  }>()
+  t.after(f.manager.subscribeChannelMessages(f.channel.id, (message) => {
+    if (message.metadata?.['x-aw-relayed'] === 'true') {
+      notification.resolve({ message, timeline: f.manager.listSessionMessages(f.channel.id, session.sessionId, { limit: 50 }) })
+    }
+  }))
+
+  const request = await f.manager.sendSessionMessage({
+    channelId: f.channel.id,
+    sessionId: session.sessionId,
+    actor,
+    text: 'Please reply.',
+    toAgentId: f.workerBase.id,
+  })
+  const { message, timeline } = await notification.promise
+  assert.equal(relays.length, 1)
+  const relay = relays[0]!
+  assert.equal(relay.message.role, 'ROLE_AGENT')
+  assert.equal(relay.source.contextId, f.channel.id)
+  assert.equal(relay.source.metadata?.['x-aw-from-agent'], workerClone)
+  assert.equal(relay.source.metadata?.['x-aw-session-id'], session.sessionId)
+  assert.equal(relay.message.metadata?.['x-aw-in-reply-to'], request.messageId)
+  assert.deepEqual(relay.message.parts, [{ text: 'Edited final.' }])
+
+  // The published mailbox reply is already durable; correlation uses the source message, not the relay's own ID.
+  const saved = timeline.find(row => row.id === message.messageId)
+  assert.ok(saved)
+  assert.equal(saved.state, 'consumed')
+  assert.equal(saved.fromAgentId, workerClone)
+  assert.equal(saved.toAgentId, null)
+  assert.equal(saved.sessionId, session.sessionId)
+  assert.equal(saved.metadata?.['x-aw-relayed'], 'true')
+  assert.equal(saved.metadata?.['x-aw-in-reply-to'], request.messageId)
+  assert.deepEqual(saved.parts, relay.message.parts)
+  assert.ok(timeline.some((row, i) => row.id === request.messageId && i < timeline.indexOf(saved)))
 })
 
 test('completed root task in a session emits one task-result timeline row', async (t) => {

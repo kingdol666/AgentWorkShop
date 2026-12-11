@@ -408,6 +408,8 @@ function retry(): void {
       v-else
       ref="threadRef"
       :messages="sc.messages.value"
+      :activity="sc.activity.value"
+      :message-event-times="sc.messageEventTimes.value"
       :live="sc.live.value"
       :live-agents="sc.liveAgents.value"
       :hitl-items="sc.sessionHitl.value"

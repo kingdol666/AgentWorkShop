@@ -22,7 +22,8 @@ const { openWorkshopDb } = await import('../server/services/workshop/db/database
 const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
 const { createChannelEventRepo } = await import('../server/services/workshop/db/channel-event.repo')
 const { aggregateToolUsage } = await import('../server/services/workshop/agents/tool-usage')
-const { normalizeToolLine } = await import('../shared/agent-blocks')
+const { normalizeToolLine, selectStatusFrame } = await import('../shared/agent-blocks')
+const { createTurnRunState, mapPiEvent } = await import('../server/services/workshop/agents/aw-pi-agent/event-mapping')
 
 const block = (line: string, harness: string) => ({ block: normalizeToolLine(line, harness)! })
 
@@ -41,6 +42,42 @@ describe('channel-event repo · listByTypes', () => {
   ev(4, 'agent.delta', '2026-11-11T00:00:04Z', { delta: 'x' })
   ev(5, 'agent.block', '2026-11-11T00:00:05Z', { block: { garbage: true } })
   ev(6, 'agent.block', '2026-11-11T00:00:06Z', block('🔧 recipe_trial(y)', 'omp'), 'agent-2')
+
+  it('replays optional tool fields from the existing persisted agent.block payload', () => {
+    const channel = channels.create({ name: 'structured-tool-replay' })
+    const [status] = mapPiEvent({
+      type: 'tool_execution_end', toolName: 'todo_write', toolCallId: 'call_replay',
+      result: { todos: [{ content: 'Check operator\'s readings', status: 'completed' }], internal: 'private output' },
+    }, { channelId: channel.id, state: createTurnRunState() })
+    assert.ok(status?.kind === 'status' && status.status.message)
+    const frame = selectStatusFrame(status.status.message.parts)
+    const [mapped] = frame.blocks
+    assert.ok(mapped)
+    assert.doesNotMatch(frame.text, /private output/)
+    repo.insert(channel.id, {
+      seq: 1, type: 'agent.block', at: '2026-11-11T00:00:00Z', agentId: 'agent-1', taskId: null, payload: { block: mapped },
+    })
+    const [replayed] = repo.listByTypes(channel.id, ['agent.block'], 1)
+    assert.deepEqual(replayed?.payload, { block: {
+      ...mapped,
+      callId: 'call_replay',
+      resultPreview: '待办摘要：1 项',
+      resultSummary: { kind: 'checklist', count: 1 },
+      todos: [{ text: 'Check operator\'s readings', status: 'completed' }],
+    } })
+    assert.doesNotMatch(JSON.stringify(replayed), /private output/)
+  })
+
+  it('replays legacy progress and terminal events in the assigned lane', () => {
+    const channel = channels.create({ name: 'lane-replay' })
+    const base = { at: '2026-11-11T00:00:00Z', taskId: 'task-1', sessionId: 'session-1' }
+    repo.insert(channel.id, { ...base, seq: 1, type: 'task.progress', agentId: null, payload: { agentId: 'worker', progress: 50 } })
+    repo.insert(channel.id, { ...base, seq: 2, type: 'task.status', agentId: 'lead', payload: { assigneeId: 'worker', state: 'CANCELED' } })
+    repo.insert(channel.id, { ...base, seq: 3, type: 'task.progress', agentId: 'worker', payload: { progress: 75 }, sessionId: 'session-2' })
+    const lane = { agentId: 'worker', sessionId: 'session-1' }
+    assert.deepEqual(repo.listRecent(channel.id, 10, lane).map(event => event.seq), [1, 2])
+    assert.deepEqual(repo.listBefore(channel.id, 2, 10, lane).map(event => event.seq), [1])
+  })
 
   it('只取指定类型,正序返回', () => {
     const rows = repo.listByTypes(ch.id, ['agent.block'], 100)
