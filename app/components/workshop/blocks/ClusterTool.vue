@@ -176,7 +176,7 @@ const todoIcon = {
 summary.tool-row { cursor: pointer; }
 summary.tool-row::-webkit-details-marker { display: none; }
 summary.tool-row:hover { background: var(--hover-tint); }
-summary.tool-row:focus-visible { outline: 2px solid var(--chat-focus, var(--tone-info-dot)); outline-offset: -1px; }
+summary.tool-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 .tool-icon { font-size: 14px; }
 .tool-label { display: flex; gap: 0 8px; flex-wrap: wrap; align-items: baseline; min-width: 0; }
 .tool-name { font: 500 12px/1.5 var(--font-mono); color: var(--ink-soft); overflow-wrap: anywhere; }

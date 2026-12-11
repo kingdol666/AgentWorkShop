@@ -50,7 +50,7 @@ defineProps<{
 }
 .activity-summary::-webkit-details-marker { display: none; }
 .activity-summary:hover { background: var(--hover-tint); }
-.activity-summary:focus-visible { outline: 2px solid var(--chat-focus, var(--tone-info-dot)); outline-offset: -1px; }
+.activity-summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 .activity-icon { font-size: 14px; }
 .activity-heading {
   display: flex;
