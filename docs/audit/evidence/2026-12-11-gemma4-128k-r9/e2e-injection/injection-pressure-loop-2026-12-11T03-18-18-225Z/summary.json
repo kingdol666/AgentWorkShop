@@ -1,0 +1,81 @@
+{
+  "at": "2026-12-11T03:18:18.225Z",
+  "base": "http://127.0.0.1:3391",
+  "line": "ln-045eb8dc",
+  "recipe": "rc-ba57bb2f",
+  "optimizer": "f108b855-7825-42fa-bd07-5e81dfe965a4",
+  "baseline": {
+    "p": 54,
+    "t": 7,
+    "q": {
+      "weight": 31.76,
+      "flash": 0,
+      "sink": 1.695,
+      "melt": 246.1,
+      "lastAt": 1796958502974,
+      "offline": false
+    }
+  },
+  "final": {
+    "weight": 31.76,
+    "flash": 0.024,
+    "sink": 1.697,
+    "melt": 246.7,
+    "lastAt": 1796958965374,
+    "offline": false
+  },
+  "finalOk": false,
+  "update": null,
+  "journal": "优化记录(2 条,含参数/判定/窗口):\n- opt-62048b83 [superseded] scen-injection:dcw:hold-pressure-sp: 55.7 → 54,设定 11:10:24,判定 未判定,关闭于 11:13:55(superseded)\n  假设: 回退 opt-39a5c7ba:恢复 54\n- opt-39a5c7ba [rolled-back] scen-injection:dcw:hold-pressure-sp: 54 → 55.7,设定 11:08:24,判定 rollback(system:观察窗内数采越配方监控窗累计 72 采样(阈值 3),系统兜底判定回退),关闭于 11:10:24(judged)\n  假设: 真实闭环 P3-1:克重 31.76g、缩痕 1.695%,保压 54→55.7bar(单变量,单步上限内);65s 后 DAQ 复测。\n\n判定与执行分离:rollback 判定后需 dcw_rollback 执行;回退同样入册可审计。",
+  "recipeLog": "Recipe 变更史(产线 注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc]; 配方 scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f], 近 60 分钟, 10 条, 新→旧):\n- [12-11 11:13:55] 配方试验 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=Agent 操作者=注塑配方闭环-r9-g4/工艺优化-r9-g4 | 【应急】配方试验整批下发(证实 1/2,未证实 0,失败 1,批次 rr-2b40f):dw-1893b→54;dw-74700→7.8 | 假设:真实闭环 P4:保压寻优后 weight=31.7g flash=0% sink=1.586% melt=246.3℃ 仍未全窗,分级补偿保压时间 7→7.8s(单步上限内);65s 后 DAQ 复测。\n- [12-11 11:13:55] 下发回执 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=Agent 操作者=注塑配方闭环-r9-g4/工艺优化-r9-g4 | 批次 rr-2b40f ACK 鉴定:证实 1/2,未证实 0,失败 1(存在写入失败)\n- [12-11 11:10:24] 回退执行 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=- | 来源=系统 操作者=system | 回退完成:「scen-injection:dcw:hold-pressure-sp」已恢复 54(记录 opt-39a5c7ba)\n- [12-11 11:10:24] 优化开窗 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=系统 操作者=system | 回退下发恢复「scen-injection:dcw:hold-pressure-sp」→ 54bar\n- [12-11 11:10:24] 优化判定 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=- | 来源=系统 操作者=system | 系统兜底判定回退:窗口内累计越限 72 采样,自动恢复基线\n- [12-11 11:08:24] 配方试验 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=Agent 操作者=注塑配方闭环-r9-g4/工艺优化-r9-g4 | 【应急】配方试验整批下发(证实 1/1,未证实 0,失败 0,批次 rr-61652):dw-1893b→55.7 | 假设:真实闭环 P3-1:克重 31.76g、缩痕 1.695%,保压 54→55.7bar(单变量,单步上限内);65s 后 DAQ 复测。\n- [12-11 11:08:24] 下发回执 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=Agent 操作者=注塑配方闭环-r9-g4/工艺优化-r9-g4 | 批次 rr-61652 ACK 鉴定:证实 1/1,未证实 0,失败 0\n- [12-11 11:08:24] 优化开窗 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=Agent 操作者=注塑配方闭环-r9-g4/工艺优化-r9-g4 | Agent 开优化记录:「scen-injection:dcw:hold-pressure-sp」→ 55.7bar(假设:真实闭环 P3-1:克重 31.76g、缩痕 1.695%,保压 54→55.7bar(单变量,单步上限内);65s 后 DAQ 复测。)\n- [12-11 10:59:47] 开跑整批下发 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=用户 操作者=desk-admin | 产线开跑:批次 rr-42603a31 · 配方「scen-injection-recipe-r9-gemma4-128k-r1-injection」已下发\n- [12-11 10:59:45] 配方创建 scope=line 产线=注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc] 配方=scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f] 产品=scen-injection-product-r9-gemma4-128k-r1-injection[pd-9e92da24] | 来源=用户 操作者=desk-admin | 创建配方「scen-injection-recipe-r9-gemma4-128k-r1-injection」(产线 ln-045eb8dc)\n\n说明:只含产线域记录;配方下发=整批参数写命令;下发回执=逐参数 ACK 鉴定;配方试验=候选整批下发(不写版本);优化开窗/判定/回退=单次设定变更与恢复。节点级参数值逐笔历史用 dcw_journal(node_id)。",
+  "results": [
+    {
+      "id": "P1",
+      "name": "场景/配方/worker 就绪",
+      "pass": true,
+      "detail": "line=ln-045eb8dc recipe=rc-ba57bb2f optimizer=f108b855-7825-42fa-bd07-5e81dfe965a4 weight=31.76g flash=0% sink=1.695% melt=246.1℃"
+    },
+    {
+      "id": "P2",
+      "name": "当前已在配方基线",
+      "pass": true,
+      "detail": "weight=31.76g flash=0% sink=1.695% melt=246.1℃ p=54 t=7"
+    },
+    {
+      "id": "P3-1",
+      "name": "保压 55.7bar 试验经 HITL 并设备证实",
+      "pass": true,
+      "detail": "weight=31.86g flash=0.012% sink=1.461% melt=246.8℃ p=55.7 lastAt=2026-12-11T03:09:29.381Z 试验已整批下发并全部设备证实(1/1,批次 rr-61652):scen-injection:dcw:hold-pressure-sp→55.7bar [证实✓]。假设:真实闭环 P3-1:克重 31.76g、缩痕 1.695%,保压 54→55.7bar(单变量,单步上限内);65s 后 DAQ 复测。。\n人工附言:"
+    },
+    {
+      "id": "P3-2",
+      "name": "保压 57.4bar 试验经 HITL 并设备证实",
+      "pass": false,
+      "detail": "weight=31.77g flash=0.027% sink=1.689% melt=246℃ p=54 lastAt=2026-12-11T03:10:35.273Z 试验下发失败:本产线上一次配方试验距今仅 66s,试验节拍为 ≥300s(防连发震荡),请等待 234s 后再试"
+    },
+    {
+      "id": "P4",
+      "name": "保压时间补偿试验经 HITL 并复测",
+      "pass": false,
+      "detail": "weight=31.76g flash=0.024% sink=1.697% melt=246.7℃ t=7 lastAt=2026-12-11T03:16:05.374Z"
+    },
+    {
+      "id": "P5",
+      "name": "最终质量入窗(克重/飞边/缩痕/熔温,DAQ 新鲜)",
+      "pass": false,
+      "detail": "weight=31.76g flash=0.024% sink=1.697% melt=246.7℃ lastAt=2026-12-11T03:16:05.374Z offline=false"
+    },
+    {
+      "id": "P6",
+      "name": "未达标时恢复基线并复测",
+      "pass": false,
+      "detail": "weight=31.81g flash=0% sink=1.517% melt=247.1℃ p=54 t=7"
+    },
+    {
+      "id": "P7",
+      "name": "写控/配方日志可追溯",
+      "pass": true,
+      "detail": "优化记录(2 条,含参数/判定/窗口):\n- opt-62048b83 [superseded] scen-injection:dcw:hold-pressure-sp: 55.7 → 54,设定 11:10:24,判定 未判定,关闭于 11:13:55(superseded)\n  假设: 回退 opt-39a5c7b | Recipe 变更史(产线 注塑成型质量窗口寻优 injection-r9-gemma4-128k-r1-injection[ln-045eb8dc]; 配方 scen-injection-recipe-r9-gemma4-128k-r1-injection[rc-ba57bb2f], 近 60 分钟, 10 条, 新"
+    }
+  ]
+}
