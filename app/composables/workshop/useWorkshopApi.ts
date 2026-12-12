@@ -365,6 +365,8 @@ export interface StartSessionInput {
   memoryPolicy?: 'session' | 'shared'
   visibility?: 'private' | 'channel'
   workProjectId?: string | null
+  /** 发起会话的 Workspace(路由作用域);服务端用于会话 ↔ Workspace 绑定,旧服务端忽略 */
+  workspaceId?: string
   toAgentId?: string
   clientMessageId?: string
   task?: {
@@ -686,7 +688,7 @@ export function useWorkshopApi() {
     /** Session Context 有界历史 */
     getSessionHistory: (id: string, sid: string, limit = 80) => http.get<{ data: SessionHistoryDto[] }>(`/workshop/channels/${id}/sessions/${sid}/history`, { limit }),
     /** 手工会话发送消息（投给 @ 指名的会话成员 clone，缺省 lead clone；requireReply；idempotency key scoped to actor/session） */
-    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[] }) =>
+    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceId?: string }) =>
       http.post<{ data: { messageId: string, toAgentId?: string, toAgentName?: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
     /** 开启对话：建会话 + 首条消息/任务（ChatGPT 式；失败自动回收空会话） */
     startSession: (id: string, body: StartSessionInput) =>
@@ -749,11 +751,11 @@ export function useWorkshopApi() {
     // queue / runtime
     queueOverview: (id: string) => http.get<{ data: Array<{ agentId: string, name: string, state: string, currentTaskId: string | null, queuedCount: number, completedCount: number }> }>(`/workshop/channels/${id}/queue`),
     runtimeStatus: () => http.get<{ data: { wiredAgents: string[], activeChannels: string[] } }>('/workshop/runtime'),
-    // 定时任务(v16:绑定 Channel 的周期任务;interval 固定间隔 / daily 每日定点)
+    // 定时任务(v16:绑定 Channel 的周期任务;interval 固定间隔 / daily 每日定点;R33:once 一次性)
     listSchedules: () => http.get<{ data: ScheduleDto[] }>('/workshop/schedules'),
-    createSchedule: (body: { channelId: string, name: string, title: string, description?: string, mode: 'interval' | 'daily', intervalMs?: number, dailyTime?: string, maxConsecutiveFailures?: number }) =>
+    createSchedule: (body: ScheduleCreateBody) =>
       http.post<{ data: ScheduleDto }>('/workshop/schedules', body),
-    updateSchedule: (id: string, body: { name?: string, title?: string, description?: string, mode?: 'interval' | 'daily', intervalMs?: number, dailyTime?: string, enabled?: 0 | 1, maxConsecutiveFailures?: number }) =>
+    updateSchedule: (id: string, body: ScheduleUpdateBody) =>
       http.request<{ data: ScheduleDto }>({ method: 'PATCH', url: `/workshop/schedules/${id}`, data: body }),
     deleteSchedule: (id: string) => http.delete<{ data: unknown }>(`/workshop/schedules/${id}`),
     /** 手动立即执行(与 timer 同路径;Channel 忙 → 409) */
@@ -1012,6 +1014,29 @@ export type { AepSnapshot }
 // 该文件的同名封装已删除 —— 为避免"同一契约两处声明、改一处漏一处"的漂移,
 // 这些类型随封装一起移除;需要时请从 store 导入。
 
+/** 定时任务计划模式(v16 interval/daily;R33 once = 在 runAt 触发一次后置 done) */
+export type ScheduleMode = 'interval' | 'daily' | 'once'
+
+export interface ScheduleCreateBody {
+  channelId: string
+  name: string
+  title: string
+  description?: string
+  mode: ScheduleMode
+  intervalMs?: number
+  dailyTime?: string
+  /** once 模式的触发时刻(UTC ISO;服务端要求 now+60s ~ now+365d) */
+  runAt?: string
+  maxConsecutiveFailures?: number
+}
+
+export type ScheduleUpdateBody = Omit<ScheduleCreateBody, 'channelId' | 'name' | 'title' | 'mode'> & {
+  name?: string
+  title?: string
+  mode?: ScheduleMode
+  enabled?: 0 | 1
+}
+
 /** 定时任务计划(v16;服务端 ScheduleView 投影) */
 export interface ScheduleDto {
   id: string
@@ -1020,14 +1045,18 @@ export interface ScheduleDto {
   name: string
   title: string
   description: string
-  /** 'interval' 固定间隔 | 'daily' 每日定点 */
-  mode: 'interval' | 'daily'
+  /** 'interval' 固定间隔 | 'daily' 每日定点 | 'once' 一次性 */
+  mode: ScheduleMode
   intervalMs: number
   /** 'HH:MM'(daily;本地时区) */
   dailyTime: string
+  /** once 模式的触发时刻(UTC ISO);其它模式为空 */
+  runAt?: string | null
   enabled: number
-  /** idle 待命 | waiting 等 Channel 收口 | running 触发在途 | disabled 已停用 | failed 熔断 */
+  /** idle 待命 | waiting 等 Channel 收口 | running 触发在途 | disabled 已停用 | failed 熔断 | done 一次性已触发 */
   state: string
+  /** 触发后落点的自动化会话(服务端在提供时返回;供「打开会话」直达) */
+  sessionId?: string | null
   lastRunAt: string | null
   nextRunAt: string | null
   lastTaskId: string | null

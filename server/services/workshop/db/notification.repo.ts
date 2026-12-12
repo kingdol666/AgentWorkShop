@@ -12,7 +12,7 @@ import type { UserNotificationRow } from './database'
 
 const COLS = 'id, recipient_user_id AS recipientUserId, channel_id AS channelId, chat_message_id AS chatMessageId, hitl_kind AS hitlKind, hitl_id AS hitlId, event_id AS eventId, type, title, body, payload_json AS payloadJson, created_at AS createdAt, read_at AS readAt'
 
-export type NotificationType = 'mention' | 'agent_reply' | 'hitl_request' | 'hitl_resolved' | 'member' | 'project'
+export type NotificationType = 'mention' | 'agent_reply' | 'hitl_request' | 'hitl_resolved' | 'member' | 'project' | 'schedule'
 
 export interface NotificationCreateInput {
   recipientUserId: string
@@ -179,6 +179,14 @@ export function createNotificationRepo(db: DatabaseSync) {
         return Number(deleteForRecipientStmt.run(recipientUserId).changes ?? 0)
       }
       return Number(deleteChannelForRecipientStmt.run(recipientUserId, channelId).changes ?? 0)
+    },
+
+    /**
+     * 整体覆写通知载荷(R33 Stream D:定时任务外送结果落 payload.push;不发布 WS 帧,
+     * 客户端经列表/补拉读取最终态)。行不存在为 no-op。
+     */
+    updatePayload(id: string, payload: Record<string, unknown>): void {
+      db.prepare(`UPDATE user_notifications SET payload_json = ? WHERE id = ?`).run(JSON.stringify(payload), id)
     },
 
     /**

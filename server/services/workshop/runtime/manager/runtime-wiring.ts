@@ -43,6 +43,7 @@ import { requireManagedSessionWorkDirectory } from '../../sessions/work-director
 import { isWorkProjectSession, requireBoundWorkProjectRoot } from '../../sessions/work-project-policy'
 import { createSessionRuntimeOverrideRepo } from '../../db/session-runtime.repo'
 import { resolveSessionSkillPrompt } from './session-skills'
+import { personalizedMemoryRepo, resolvePersonalizationContext } from './personalization-context'
 
 /**
  * 有原生会话持久化的引擎 → session 注入用 brief 档（只注身份+关键事实，历史归引擎）。
@@ -123,7 +124,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     // 传值会把当时的 provider 钉死 —— 记忆中心切换本地模型后，写路径仍用旧模型编码，
     // vecInit(新维度) 与真实表不符 → 新记忆静默没有向量（直到重启）。AgentMemory 内部
     // 未注入时按配置动态解析（state.ts embedder getter），这里保持缺省即可。
-    const memory = new AgentMemory(this.deps.repos.memories, { channelId: m.channelId, agentId: agent.id, ownerUserId: this.deps.repos.channels.findById(m.channelId)?.ownerUserId ?? null, lineId: channelSessionScope?.lineId ?? channelLineId, productId: channelSessionScope?.productId ?? null, sessionId: sessionRow?.id ?? null, industrialScopeEnabled: integrated })
+    const memory = new AgentMemory(personalizedMemoryRepo(this.deps.repos.memories, m, this.deps.db), { channelId: m.channelId, agentId: agent.id, ownerUserId: this.deps.repos.channels.findById(m.channelId)?.ownerUserId ?? null, lineId: channelSessionScope?.lineId ?? channelLineId, productId: channelSessionScope?.productId ?? null, sessionId: sessionRow?.id ?? null, industrialScopeEnabled: integrated })
     const workspace = this.buildWorkspace(agent, memory)
     const workDirectory = sessionRow && isWorkProjectSession(sessionRow)
       ? requireBoundWorkProjectRoot(this.deps.db, sessionRow, this.deps.dataDir)
@@ -191,6 +192,9 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     }
     // 会话级 runtime 覆盖最后生效：prefab profile 之后应用，runtimePrompt 作为低信任附加段。
     applySessionRuntimeOverrides(configWithCtx, agent.harness, runtimeOverrides)
+    // 个性化层最后追加（低信任附加段）：工作区自定义指令 + Agent 自定义指令。
+    // 会话 clone 在装配期跟随基础成员的设置，因此改设置对既有会话的下一回合同样生效。
+    Object.assign(configWithCtx, resolvePersonalizationContext(this.deps.db, m, sessionRow))
     const agentWithCtx: AgentInfo = { ...agent, config: configWithCtx }
     const impl = this.deps.implFactory(agentWithCtx)
     // 必须保留接收者调用:setChannelSessionScope 是原型方法,解构后裸调用会丢 this,

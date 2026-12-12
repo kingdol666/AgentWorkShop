@@ -47,6 +47,7 @@ const emit = defineEmits<{
 const api = useWorkshopApi()
 const chat = useChatStore()
 const wsConn = useWsConnectionStore()
+const { t } = useI18n()
 const sc = useSessionChat(props.channelId, props.sessionId)
 const route = useRoute()
 const nuxtApp = useNuxtApp()
@@ -132,7 +133,7 @@ async function onSend(payload: SessionComposerSend): Promise<void> {
       const [first, ...rest] = payload.text.split('\n')
       const title = (first ?? '').trim().slice(0, 120)
       if (!title) {
-        toast.warning('任务标题不能为空')
+        toast.warning(t('sessionChat.taskTitleRequired'))
         return
       }
       await sc.sendTask({
@@ -142,11 +143,11 @@ async function onSend(payload: SessionComposerSend): Promise<void> {
         assigneeId: payload.targetAgentId,
         mode: payload.taskMode,
       })
-      if (isCurrent()) toast.success('任务已下发到当前会话')
+      if (isCurrent()) toast.success(t('sessionChat.taskDispatched'))
     }
     else {
       const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds)
-      if (isCurrent()) toast.success(result.human ? '已发送到会话' : '已发送给 Agent')
+      if (isCurrent()) toast.success(result.human ? t('sessionChat.sentToSession') : t('sessionChat.sentToAgent'))
     }
     completeSend?.()
     await nextTick()

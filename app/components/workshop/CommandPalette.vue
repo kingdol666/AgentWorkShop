@@ -6,6 +6,8 @@
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import { useEventsStore } from '@/app/stores/workshop/events'
+import { PALETTE_OPEN_EVENT } from '@/app/composables/workshop/useCollapsibleOverlay'
+import MessageSearchResults from './MessageSearchResults.vue'
 
 const { t } = useI18n()
 
@@ -18,7 +20,11 @@ const events = useEventsStore()
 
 const emit = defineEmits<{
   (e: 'setView', v: 'timeline' | 'lanes' | 'board' | 'split'): void
-  (e: 'openA2aDebug' | 'compose'): void
+  (e: 'openA2aDebug' | 'compose' | 'openWorkspaceSettings'): void
+  /** 频道切换不直接写 store:交给页面 selectWorkspaceChannel 的守卫路径 */
+  (e: 'selectChannel', channelId: string): void
+  /** 消息搜索结果跳转:同样交给页面的受守卫路径(切换频道 + 会话深链校验) */
+  (e: 'openSession', target: { channelId: string, sessionId: string }): void
 }>()
 
 interface Command {
@@ -30,6 +36,8 @@ interface Command {
 
 const query = ref('')
 const selected = ref(0)
+/** 消息检索至少 2 个字符才发起;少于时该区只显示提示 */
+const SEARCH_MIN_CHARS = 2
 
 const commands = computed<Command[]>(() => {
   const list: Command[] = [
@@ -39,6 +47,7 @@ const commands = computed<Command[]>(() => {
     { key: 'nav-teams', label: t('commandPalette.gotoTeams'), hint: '/workshop/teams', run: () => navigateTo('/workshop/teams') },
     { key: 'nav-channel-templates', label: t('commandPalette.k1ezz11x008'), hint: '/workshop/channel-templates', run: () => navigateTo('/workshop/channel-templates') },
     { key: 'nav-schedules', label: t('commandPalette.gotoSchedules'), hint: '/workshop/schedules', run: () => navigateTo('/workshop/schedules') },
+    { key: 'ws-settings', label: t('commandPalette.workspaceSettings'), run: () => emit('openWorkspaceSettings') },
     { key: 'view-timeline', label: t('commandPalette.k143z9bg009'), run: () => { emit('setView', 'timeline') } },
     { key: 'view-lanes', label: t('commandPalette.viewLanes'), run: () => { emit('setView', 'lanes') } },
     { key: 'view-board', label: t('commandPalette.k13ztmim010'), run: () => { emit('setView', 'board') } },
@@ -53,7 +62,7 @@ const commands = computed<Command[]>(() => {
       key: `ch-${id}`,
       label: t('commandPalette.k1nz14ux013', { p0: name }),
       hint: id.slice(0, 8),
-      run: () => wsStore.setActiveChannel(props.wsId, id),
+      run: () => emit('selectChannel', id),
     })
   }
   // 过滤器切换(当前聚焦 channel)
@@ -80,10 +89,26 @@ watch(filtered, () => {
   selected.value = 0
 })
 
+/** 面板打开即广播:页内其它受控浮层(通知菜单等)随之收起,遮罩下不留旧菜单。 */
+watch(open, (isOpen) => {
+  if (isOpen) window.dispatchEvent(new Event(PALETTE_OPEN_EVENT))
+})
+
 const execute = (cmd?: Command): void => {
   const target = cmd ?? filtered.value[selected.value]
   if (!target) return
   target.run()
+  close()
+}
+
+/** 消息搜索命中 → 页面受守卫路径;缺少频道/会话归属的命中不可打开(保持面板,便于继续选择) */
+const openHit = (hit: { channelId: string, sessionId: string }): void => {
+  if (!hit.channelId || !hit.sessionId) return
+  emit('openSession', hit)
+  close()
+}
+
+const close = (): void => {
   open.value = false
   query.value = ''
 }
@@ -99,10 +124,11 @@ const onKeydown = (ev: KeyboardEvent): void => {
   }
   else if (ev.key === 'Enter') {
     ev.preventDefault()
-    execute()
+    // 输入达到检索长度且命令无命中时不误触执行;结果区由鼠标/键盘(按钮聚焦 + Enter)打开。
+    if (filtered.value[selected.value]) execute()
   }
   else if (ev.key === 'Escape') {
-    open.value = false
+    close()
   }
 }
 
@@ -123,7 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
     <div
       v-if="open"
       class="palette-mask"
-      @click.self="open = false"
+      @click.self="close"
     >
       <div class="palette">
         <div class="palette-search">
@@ -137,6 +163,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
           >
         </div>
         <div class="palette-list">
+          <!-- 会话消息检索:输入 ≥2 字符时出现在命令之前(结果优先),跳转经页面受守卫路径 -->
+          <section
+            v-if="query.trim().length >= SEARCH_MIN_CHARS"
+            class="palette-search-results"
+            :aria-label="$t('commandPalette.searchResults')"
+          >
+            <p class="psr-title">
+              {{ $t('commandPalette.searchResults') }}
+            </p>
+            <MessageSearchResults
+              :query="query"
+              :workspace-id="wsId"
+              @open="openHit"
+            />
+          </section>
           <button
             v-for="(c, i) in filtered"
             :key="c.key"
@@ -153,7 +194,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
             >{{ c.hint }}</span>
           </button>
           <div
-            v-if="filtered.length === 0"
+            v-if="filtered.length === 0 && query.trim().length < SEARCH_MIN_CHARS"
             class="palette-empty"
           >
             {{ $t('commandPalette.ktup4q4002') }}
@@ -248,6 +289,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 }
 .palette-item.selected .pi-hint { background: var(--paper-raised); }
 .palette-empty { padding: 18px; font-size: 13px; color: var(--ink-faint); text-align: center; }
+/* 消息检索结果区:位于命令之前;标题与命令项同字号,不引入新的视觉层级 */
+.palette-search-results {
+  margin-block-end: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.psr-title {
+  margin: 0;
+  padding: 8px 10px 2px;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
 .palette-frost,
 .palette-foot {
   display: flex;

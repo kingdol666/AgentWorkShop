@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import AppearancePane from '~/components/settings/AppearancePane.vue'
+import AgentPersonalizationPane from '~/components/settings/AgentPersonalizationPane.vue'
 import AgentPrefabsPane from '~/components/settings/AgentPrefabsPane.vue'
 import ArchivedSessionsPane from '~/components/settings/ArchivedSessionsPane.vue'
 import DesktopPane from '~/components/settings/DesktopPane.vue'
 import McpServersPane from '~/components/settings/McpServersPane.vue'
 import MemoryKnowledgePane from '~/components/settings/MemoryKnowledgePane.vue'
+import NotificationPrefsPane from '~/components/settings/NotificationPrefsPane.vue'
 import RuntimePane from '~/components/settings/RuntimePane.vue'
 import SkillsPane from '~/components/settings/SkillsPane.vue'
 import SystemPane from '~/components/settings/SystemPane.vue'
@@ -43,10 +45,12 @@ onMounted(() => {
 const tabs = computed(() => {
   const base = [
     { key: 'appearance', icon: 'i-tabler-palette', label: 'settings.theme', pane: AppearancePane },
+    { key: 'notifications', icon: 'i-tabler-bell', label: 'notificationPrefs.tab', pane: NotificationPrefsPane },
     { key: 'runtime', icon: 'i-tabler-settings', label: 'settings.runtimeTab', pane: RuntimePane },
     { key: 'skills', icon: 'i-tabler-puzzle', label: 'settings.skillsTab', pane: SkillsPane },
     { key: 'mcp', icon: 'i-tabler-plug', label: 'settings.mcpTab', pane: McpServersPane },
     { key: 'prefabs', icon: 'i-tabler-box', label: 'settings.prefabsTab', pane: AgentPrefabsPane },
+    { key: 'agents', icon: 'i-tabler-adjustments', label: 'agentPersonalization.tab', pane: AgentPersonalizationPane },
     { key: 'memory', icon: 'i-tabler-brain', label: 'settings.memoryTab', pane: MemoryKnowledgePane },
     { key: 'archives', icon: 'i-tabler-archive', label: 'settings.archivesTab', pane: ArchivedSessionsPane },
     { key: 'system', icon: 'i-tabler-server-2', label: 'settings.systemTab', pane: SystemPane },

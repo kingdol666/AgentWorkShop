@@ -127,6 +127,25 @@ export async function seedRuntimeServices() {
     }
   })
   servicesExt.register('plugins', async () => pluginManifest())
+  // R33 工作区知识作用域(rag-bridge 消费):服务端会话绑定 → 工作区库/模式。
+  // 插件不得 import 平台模块,只能经 ctx.services.get('workspace.knowledge') 取本服务;
+  // scopeFor 失败回 null(legacy 口径,与记忆面 memoryAccessMode 的 fail-open 一致)。
+  servicesExt.register('workspace.knowledge', async () => {
+    const m = await import('@/server/plugins/workshop')
+    const mgr = m.getWorkshopManager()
+    const { workspaceKnowledgeScopeFor } = await import('@/server/services/workshop/db/workspace-settings.repo')
+    return {
+      /** scopeFor(channelId, sessionId) → { workspaceId, mode, libraryName } | null(null = 未绑定/knowledge 关闭) */
+      scopeFor(channelId, sessionId) {
+        try {
+          return workspaceKnowledgeScopeFor(mgr.deps.db, channelId, sessionId)
+        }
+        catch {
+          return null
+        }
+      },
+    }
+  })
 }
 
 // ---- 启停状态(单一事实源:<home>/plugins-state.json;CLI/Web/宿主三方读写) ----

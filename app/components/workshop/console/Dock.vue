@@ -14,7 +14,14 @@ const taskOpen = defineModel<boolean>('taskOpen', { required: true })
 const taskId = defineModel<string | null>('taskId', { required: true })
 const paletteOpen = defineModel<boolean>('paletteOpen', { required: true })
 const a2aOpen = defineModel<boolean>('a2aOpen', { required: true })
-const emit = defineEmits<{ compose: [] }>()
+const emit = defineEmits<{
+  compose: []
+  openWorkspaceSettings: []
+  /** ⌘K 面板的频道切换 → 页面的守卫切换路径(selectWorkspaceChannel) */
+  selectChannel: [channelId: string]
+  /** ⌘K 消息搜索命中 → 同一条守卫路径(切换频道 + 会话深链校验) */
+  openSession: [target: { channelId: string, sessionId: string }]
+}>()
 </script>
 
 <template>
@@ -38,5 +45,8 @@ const emit = defineEmits<{ compose: [] }>()
     @set-view="view = $event"
     @open-a2a-debug="a2aOpen = true"
     @compose="emit('compose')"
+    @select-channel="emit('selectChannel', $event)"
+    @open-session="emit('openSession', $event)"
+    @open-workspace-settings="emit('openWorkspaceSettings')"
   />
 </template>

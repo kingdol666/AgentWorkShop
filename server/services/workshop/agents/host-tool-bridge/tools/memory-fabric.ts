@@ -19,6 +19,16 @@ const db = () => getAmlRuntime().db
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const accessModeOf = (channelId: string, sessionId?: string | null) =>
   createMemoryRepo(db()).memoryAccessMode(channelId, sessionId)
+/** R33 工作区记忆作用域(B3):会话绑定 → { workspaceId, mode, channelIds } | null;测试替身/失败 → null。 */
+const workspaceScopeOf = (sessionId?: string | null) => {
+  try {
+    const repo = createMemoryRepo(db())
+    return typeof repo.workspaceMemoryScopeOf === 'function' ? repo.workspaceMemoryScopeOf(sessionId) : null
+  }
+  catch {
+    return null
+  }
+}
 const readBlocked = (channelId: string, sessionId?: string | null): HostToolResult | null =>
   accessModeOf(channelId, sessionId) === 'disabled' ? { text: '记忆策略 disabled（incognito）：不读不写', isError: true } : null
 const writeBlocked = (channelId: string, sessionId?: string | null): HostToolResult | null => {
@@ -151,6 +161,15 @@ export async function toolMemoryGraphQuery(agentId: string, args: Record<string,
       scopeKeys = [currentSid]
     }
     else if (scope === 'shared') {
+      // R33 工作区作用域:绑定 workspace 且 memory.mode=workspace 的会话,owner 级共享区图谱
+      // (scope_kind='global')无法按挂载频道集合过滤 —— fail-closed 拒绝并说明,绝不 owner-wide 泄露。
+      const wsScope = workspaceScopeOf(sessionId)
+      if (wsScope?.mode === 'workspace') {
+        return {
+          text: `当前会话绑定的工作区(${wsScope.workspaceId.slice(0, 8)})为「仅本工作区」记忆模式:共享区(owner 级跨频道)知识网络不可读;请改用 scope=channel 或 scope=session。`,
+          isError: true,
+        }
+      }
       ownerUserId = channelRow?.owner ?? ''
       if (!ownerUserId) return { text: '当前频道无 owner，无法读取共享区图谱。', isError: true }
       scopeKinds = ['global']

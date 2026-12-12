@@ -68,6 +68,19 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   }
 
   /**
+   * R33 工作区会话绑定前置校验(B2):workspace 必须存在、归属 actor、且频道已挂载。
+   * 绑定只能从这条服务端校验面产生 —— 工具参数/请求头永不作为绑定来源。
+   * workspace 不存在/非属主 → 404(与其他 workspace 路由同口径);频道未挂载 → 400 WORKSPACE_CHANNEL_NOT_MOUNTED。
+   */
+  protected assertWorkspaceChannelBinding(workspaceId: string, channelId: string, actorId: string): void {
+    const ws = this.deps.repos.users.getWorkspace(workspaceId)
+    if (!ws || ws.ownerUserId !== actorId) throw new AppError(404, 'NOT_FOUND', `workspace 不存在: ${workspaceId}`)
+    if (!this.deps.repos.users.listMountedChannels(workspaceId).includes(channelId)) {
+      throw new AppError(400, 'WORKSPACE_CHANNEL_NOT_MOUNTED', '该频道未挂载到目标工作区,无法绑定会话')
+    }
+  }
+
+  /**
    * 模板/资源可写守卫(v10 权限系统):
    * - 内置模板(owner NULL)→ 任何人(含 admin)不可修改删除(TEMPLATE_BUILTIN);
    * - 属主 → 放行;

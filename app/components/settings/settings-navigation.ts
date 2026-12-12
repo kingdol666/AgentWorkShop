@@ -1,6 +1,6 @@
 export const settingsGroups = {
-  personal: ['appearance', 'archives'],
-  capabilities: ['prefabs', 'memory', 'skills', 'mcp'],
+  personal: ['appearance', 'notifications', 'archives'],
+  capabilities: ['prefabs', 'agents', 'memory', 'skills', 'mcp'],
   admin: ['runtime', 'system', 'desktop'],
 } as const
 
@@ -16,6 +16,8 @@ const searchTerms: Record<SettingsTab | SettingsGroup, string> = {
   runtime: 'runtime config model provider plugin 运行配置 模型 供应商 插件',
   desktop: 'desktop auto-update electron 桌面端 自动更新',
   prefabs: 'agent prefabs template Agent 预制件 模板',
+  agents: 'agent personalization custom instructions capabilities tools memory knowledge switches Agent 个性化 自定义指令 能力 工具 记忆 知识 开关',
+  notifications: 'notifications push webhook test schedule reminder in-app always on 通知 推送 webhook 测试 定时 提醒 站内',
   memory: 'memory recall knowledge retrieval on off 记忆 回忆 知识 检索 开关',
   skills: 'skills 技能管理',
   mcp: 'external mcp server 外部 MCP 服务器',

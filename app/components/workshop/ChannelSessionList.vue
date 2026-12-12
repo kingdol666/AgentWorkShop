@@ -79,12 +79,13 @@ const mountFromTemplate = async (): Promise<void> => {
     templateMountId.value = undefined
     void refreshChannels()
     // 一步挂载端点只返回 channelId,不会走 wsStore.mountChannel 的本地清单维护 ——
-    // 必须在这里补上 workspace.channelIds 本地更新并选中新频道,
-    // 否则列表要等下一次全量 load 才出现新频道(实测踩坑:刚挂载的频道"消失")
+    // 必须在这里补上 workspace.channelIds 本地更新,否则列表要等下一次全量 load
+    // 才出现新频道(实测踩坑:刚挂载的频道"消失")。选中新频道走页面的守卫路径
+    // (emit selectChannel),不直接写 store —— 草稿守卫拒绝时保持当前频道。
     if (data?.channelId) {
       const ws = wsStore.workspaces.find(w => w.id === props.wsId)
       if (ws && !ws.channelIds.includes(data.channelId)) ws.channelIds.push(data.channelId)
-      wsStore.setActiveChannel(props.wsId, data.channelId)
+      emit('selectChannel', data.channelId)
     }
   }
   catch (e) {
@@ -354,6 +355,7 @@ const settingsLocation = computed(() => ({
       v-model:open="mountModal"
       :ws-id="wsId"
       @mounted="refreshChannels"
+      @select-channel="emit('selectChannel', $event)"
     />
 
     <channel-settings-modal

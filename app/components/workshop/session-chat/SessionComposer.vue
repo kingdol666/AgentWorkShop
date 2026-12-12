@@ -7,6 +7,7 @@
  *  - 公开未加入：显示加入 CTA；只读：诚实禁用。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { message } from 'ant-design-vue'
 import { useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
 import { useUserStore } from '@/app/stores/workshop/user'
 import type { SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
@@ -452,6 +453,12 @@ function uploadInProgress(): string {
 }
 
 function canLeaveDraft(): boolean {
+  // 发送中不允许离开:与频道 composer 同一口径(sendingBeforeLeave),
+  // 否则切会话/切频道会丢掉这一条正在投递的消息上下文。
+  if (busy.value) {
+    message.warning(t('sessionComposer.slash.sendingBeforeLeave'))
+    return false
+  }
   if (!uploading.value && !attachments.value.length) return true
   attachmentError.value = uploading.value
     ? uploadInProgress()

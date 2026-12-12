@@ -345,8 +345,9 @@ export default {
      * 幂等确保某知识库存在并返回 kbId。
      * ① catalog 查找同名库;② 无则建库;③ experience=true 时初始化经验文件夹(仅告警)。
      * 双库分键:经验库 → kv 'kb.id',文档库 → kv 'docs.kb.id'(互不覆盖)。
+     * R33:工作区库经同模式创建,kv 键 'ws.kb.id.<workspaceId>',description 显式给出。
      */
-    async function ensureKbByName(name, idKey, { experience = false } = {}) {
+    async function ensureKbByName(name, idKey, { experience = false, description } = {}) {
       if (!state.outbound) throw new Error('出站调用已禁用')
       // ① catalog 查找同名库(响应 {success,count,knowledgeBases:[{kbId,name,...}]})
       const cat = await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 10000 })
@@ -358,9 +359,10 @@ export default {
       else {
         ctx.logger.warn(`catalog 不可达(${cat.error}),跳过查找直接尝试建库`)
       }
-      // ② 无则建库(响应 {success,knowledgeBase:{id,name,path,...}})
+      // ② 无则建库(响应 {success,knowledgeBase:{id,name,path,...}};description 缺省保持原口径)
       if (!ctx.kv.get(idKey)) {
-        const created = await ragCall('POST', `${web()}/api/kb/create`, { name, description: `AgentWorkShop ${name === DOCS_KB_NAME ? '文档库(报告/规范/协议)' : '工业知识库(诊断报告/经验教训/操作规范)'}` }, { timeoutMs: WRITE_TIMEOUT_MS })
+        const desc = description ?? `AgentWorkShop ${name === DOCS_KB_NAME ? '文档库(报告/规范/协议)' : '工业知识库(诊断报告/经验教训/操作规范)'}`
+        const created = await ragCall('POST', `${web()}/api/kb/create`, { name, description: desc }, { timeoutMs: WRITE_TIMEOUT_MS })
         // 并发建库:重名 409 时按 catalog 回查一次(其他实例已建好)
         if (!created.ok) {
           if (created.status === 409) {
@@ -458,6 +460,101 @@ export default {
       return hit ? { kbId: hit.kbId, name: hit.name } : null
     }
 
+    // ================= R33 工作区知识作用域(服务端会话绑定;B5) =================
+    // 作用域只能来自平台服务 workspace.knowledge(服务端按 channel_sessions.workspace_id 推导),
+    // 绝不来自工具参数/请求头。null → legacy(字节级旧行为);workspace 模式 → 仅工作区库;
+    // inherit 模式 → 既有库 + 工作区库,空 kb 解析为工作区库。
+
+    const WS_KB_DESC = 'AgentWorkShop 工作区知识库'
+    const wsKbIdKey = workspaceId => `ws.kb.id.${workspaceId}`
+
+    /** 服务端会话绑定 → 知识作用域。{ legacy } = 未绑定/knowledge 关闭(字节级旧行为);
+     *  { unavailable } = 作用域服务不可用:带会话身份的调用 fail-closed(无法确认边界),无会话 → legacy。 */
+    async function knowledgeScopeOf(agent) {
+      const hasSession = Boolean(agent?.sessionId)
+      let svc
+      try {
+        svc = await ctx.services.get('workspace.knowledge')
+      }
+      catch (err) {
+        return hasSession ? { unavailable: String(err?.message ?? err).slice(0, 200) } : { legacy: true }
+      }
+      if (!svc || typeof svc.scopeFor !== 'function') {
+        return hasSession ? { unavailable: '平台未提供 workspace.knowledge 服务' } : { legacy: true }
+      }
+      try {
+        const scope = await svc.scopeFor(agent?.channelId ?? '', agent?.sessionId ?? null)
+        return scope ? { scope } : { legacy: true }
+      }
+      catch { return { legacy: true } }
+    }
+
+    const scopeUnavailableText = reason => `知识作用域服务不可用(${reason}):为避免越过工作区边界读取/写入知识库,本次调用已拒绝(fail-closed);请稍后重试,或在插件面板检查 rag-bridge 与平台服务状态。`
+
+    /** R33:scoped 调用的 ops 审计(workspaceId 入账;legacy 调用不新增审计条目,行为不变) */
+    async function auditScopedKnowledgeCall(tool, agent, scope, summary) {
+      if (!scope) return
+      try {
+        const rec = await ctx.services.get('ops.record')
+        if (typeof rec === 'function') {
+          rec({
+            actor: agent?.agentId ?? 'user', actorName: agent?.name ?? '', actorKind: agent ? 'agent' : 'user',
+            action: `plugin.${tool}.call`, kind: 'read', scope: 'system',
+            targetKind: 'knowledge', targetId: scope.libraryName,
+            summary,
+            detail: {
+              kb: scope.libraryName, workspaceId: scope.workspaceId, workspaceKbMode: scope.mode,
+              channelId: agent?.channelId ?? '', sessionId: agent?.sessionId ?? '', role: agent?.role ?? '',
+            },
+          })
+        }
+      }
+      catch { /* 审计不可用不阻断调用 */ }
+    }
+
+    const allowedNamesText = scope => scope.mode === 'workspace'
+      ? scope.libraryName
+      : `${scope.libraryName}(工作区)及全部既有知识库`
+
+    /** 工作区库惰性 adopt-or-create(与 ensureKbByName 同模式;kv 键 ws.kb.id.<workspaceId>) */
+    async function ensureWorkspaceKb(scope) {
+      const id = await ensureKbByName(scope.libraryName, wsKbIdKey(scope.workspaceId), { description: WS_KB_DESC })
+      return id ? { kbId: id, name: scope.libraryName } : null
+    }
+
+    /**
+     * scoped 模式下的 kb 参数解析。返回 { ok:true, kbId, name } 或 { ok:false, error }。
+     * 空参数 → 工作区库(不存在则惰性 adopt-or-create);workspace 模式下目录不可达/库名越界一律拒绝(fail-closed)。
+     */
+    async function resolveKbScoped(kbArg, scope) {
+      const want = String(kbArg ?? '').trim()
+      const cat = await catalogList()
+      if (!cat.ok) {
+        return { ok: false, error: `工作区知识作用域下无法确认可用知识库(目录不可达: ${cat.error});为避免越界已拒绝本次调用。` }
+      }
+      const list = Array.isArray(cat.list) ? cat.list : []
+      const wsHit = list.find(kb => kb?.name === scope.libraryName)
+      if (!want) {
+        if (wsHit?.kbId) return { ok: true, kbId: wsHit.kbId, name: scope.libraryName }
+        try {
+          const ensured = await ensureWorkspaceKb(scope)
+          if (ensured) return { ok: true, kbId: ensured.kbId, name: ensured.name }
+        }
+        catch (err) {
+          return { ok: false, error: `工作区知识库 ${scope.libraryName} 不存在且自动创建失败(${err?.message ?? err})。` }
+        }
+        return { ok: false, error: `工作区知识库 ${scope.libraryName} 不存在;请在工作区设置中创建知识库后重试。` }
+      }
+      const hit = list.find(kb => kb?.kbId === want || kb?.name === want || String(kb?.path ?? '').replace(/\\/g, '/') === want)
+      if (!hit?.kbId) {
+        return { ok: false, error: `知识库「${want}」不在可用范围内。可用库: ${allowedNamesText(scope)}(可用 kb_catalog 查看)。` }
+      }
+      if (scope.mode === 'workspace' && hit.name !== scope.libraryName) {
+        return { ok: false, error: `知识库「${hit.name}」不在当前工作区的可用范围内(仅本工作区模式)。可用库: ${allowedNamesText(scope)}。` }
+      }
+      return { ok: true, kbId: hit.kbId, name: hit.name }
+    }
+
     // ================= 工具 ×2(kb_agent / kb_agent_status) =================
     // 外部系统不再拼装检索/入库步骤:一个对话工具把任务原话交给 rag-knowledge
     // 的原生 Agent(claude SDK + QDCVR skill + kb-mcp),检索/入库/经验/图谱全部
@@ -487,6 +584,18 @@ export default {
         }
         const prompt = String(args.prompt ?? '').trim()
         if (!prompt) return { text: 'prompt 必填(把要做的任务完整描述给知识库 Agent)。', isError: true }
+        // R33 工作区知识作用域(服务端会话绑定推导):仅本工作区模式下,kb_agent 的上游对话
+        // 无法定向到指定库 id,为避免静默检索全局经验库(aw-industrial),fail-closed 并指向确定性工具。
+        const ksAgent = await knowledgeScopeOf(agent)
+        if (ksAgent.unavailable) return { text: scopeUnavailableText(ksAgent.unavailable), isError: true }
+        if (ksAgent.scope?.mode === 'workspace') {
+          bump('kb_agent', false)
+          await auditScopedKnowledgeCall('kb_agent', agent, ksAgent.scope, '知识库Agent 调用被拒(仅本工作区模式:上游无法定向工作区库)')
+          return {
+            text: `当前会话绑定的工作区为「仅本工作区」知识模式:kb_agent 无法把检索定向到工作区库 ${ksAgent.scope.libraryName},为避免命中全局经验库(${KB_NAME})已拒绝。请改用 kb_doc_search(query=..., kb=${ksAgent.scope.libraryName}) 做定向检索;入库用 kb_doc_create(kb=${ksAgent.scope.libraryName})。`,
+            isError: true,
+          }
+        }
         const action = String(args.action ?? '').trim().toLowerCase()
         // 等待语义:wait=true 显式挂起到终态(成功/失败都给完整结果);wait=false/缺省=提交即返。
         // 挂起期间 Agent 的回合被本工具调用占住——结构上保证"任务未完不能标记完成"。
@@ -659,6 +768,11 @@ export default {
           const content = String(args.content ?? '')
           if (!rawName) return { text: 'name 必填(文档标题)。', isError: true }
           if (!content.trim()) return { text: 'content 必填(文档正文不能为空)。', isError: true }
+          // R33 工作区知识作用域(服务端会话绑定推导):scoped 模式空 kb → 工作区库,越界库拒绝。
+          const ksCreate = await knowledgeScopeOf(agent)
+          if (ksCreate.unavailable) return { text: scopeUnavailableText(ksCreate.unavailable), isError: true }
+          const kbSel = ksCreate.scope ? await resolveKbScoped(args.kb, ksCreate.scope) : await resolveKb(args.kb)
+          if (!kbSel.ok) return { text: kbSel.error, isError: true }
           // 文件名净化:Windows 非法字符(<>:"/\|?* 与控制字符)会让服务端写盘 500;
           // 在客户端先行替换为 '-' 并保留中文/空格,避免不可读的 500。
           const unsafeChars = '<>:"/\\|?*'
@@ -668,8 +782,6 @@ export default {
             .replace(/\s+/g, ' ')
             .trim()
           const fileName = /\.[A-Za-z0-9]+$/.test(safeBase) ? safeBase : `${safeBase}.md`
-          const kbSel = await resolveKb(args.kb)
-          if (!kbSel.ok) return { text: kbSel.error, isError: true }
           const { kbId: targetKb, name: targetName } = kbSel
           const drift = targetName === KB_NAME
             ? `\n⚠️ 目标库是经验库 ${KB_NAME};文档默认应入 ${docsKbName()}(已按显式指定执行,未拦截)。`
@@ -754,7 +866,11 @@ export default {
             action: 'plugin.kb_doc.create', kind: 'write', scope: 'system',
             targetKind: 'document', targetId: finalPath,
             summary: `知识库文档创建 ${targetName}:${fileName}(${String(content).length} 字符)`,
-            detail: { kb: targetName, kbId: targetKb, docPath: finalPath, channelId: agent?.channelId ?? '', role: agent?.role ?? '' },
+            // R33:工作区作用域下的调用在审计明细中记录 workspaceId(追溯越界尝试/入库归属)。
+            detail: {
+              kb: targetName, kbId: targetKb, docPath: finalPath, channelId: agent?.channelId ?? '', role: agent?.role ?? '',
+              ...(ksCreate.scope ? { workspaceId: ksCreate.scope.workspaceId, workspaceKbMode: ksCreate.scope.mode } : {}),
+            },
           })
           return {
             text: [
@@ -788,21 +904,28 @@ export default {
       roles: ['lead', 'worker'],
       riskClass: 'read',
       noRefs: true,
-      handler: async (args) => {
+      handler: async (args, agent) => {
         try {
           if (!state.outbound) return { text: '出站调用已禁用:' + outboundOff().error, isError: true }
           const query = String(args.query ?? '').trim()
           if (!query) return { text: 'query 必填(检索词)。', isError: true }
-          const kbsel = await resolveKb(args.kb)
-          if (!kbsel.ok) return { text: kbsel.error, isError: true }
+          // R33 工作区知识作用域(服务端会话绑定推导):scoped 模式空 kb → 工作区库,越界库拒绝。
+          const ksSearch = await knowledgeScopeOf(agent)
+          if (ksSearch.unavailable) return { text: scopeUnavailableText(ksSearch.unavailable), isError: true }
+          const kbSel = ksSearch.scope ? await resolveKbScoped(args.kb, ksSearch.scope) : await resolveKb(args.kb)
+          if (!kbSel.ok) {
+            await auditScopedKnowledgeCall('kb_doc_search', agent, ksSearch.scope, '知识库文档检索被拒(作用域外/目录不可达)')
+            return { text: kbSel.error, isError: true }
+          }
+          await auditScopedKnowledgeCall('kb_doc_search', agent, ksSearch.scope, `知识库文档检索 kb=${kbSel.name} query=${query.slice(0, 80)}`)
           const topK = Math.min(Math.max(Math.round(Number(args.top_k) || 5), 1), 20)
-          const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query, kb_id: kbsel.kbId, stage2_top_k: topK }, { timeoutMs: READ_TIMEOUT_MS })
+          const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query, kb_id: kbSel.kbId, stage2_top_k: topK }, { timeoutMs: READ_TIMEOUT_MS })
           if (ts.ok) {
             const results = Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, topK) : []
             const total = Number(ts.body?.total_results ?? results.length)
             if (!results.length) {
               bump('kb_doc_search', true)
-              return { text: `status=ok mode=two-stage hits=0 kb=${kbsel.name} total=${total}\n未命中。放宽关键词(去掉限定词),或确认文档是否已入库(kb_catalog 看 documentCount)。` }
+              return { text: `status=ok mode=two-stage hits=0 kb=${kbSel.name} total=${total}\n未命中。放宽关键词(去掉限定词),或确认文档是否已入库(kb_catalog 看 documentCount)。` }
             }
             const lines = results.map((r, i) => {
               const snippet = String(r?.content ?? '').replace(/\s+/g, ' ').slice(0, 220)
@@ -811,14 +934,19 @@ export default {
             bump('kb_doc_search', true)
             return {
               text: [
-                `status=ok mode=two-stage hits=${results.length} kb=${kbsel.name} total=${total}`,
+                `status=ok mode=two-stage hits=${results.length} kb=${kbSel.name} total=${total}`,
                 ...lines,
                 '',
                 '读全文 → kb_doc_read(doc_path=<上面任一条>)。',
               ].join('\n'),
             }
           }
-          // 兜底:关键词检索(api-web §5.4/§7.9)
+          // 兜底:关键词检索(api-web §5.4/§7.9)。R33:workspace 模式停用跨库兜底 —— 该端点跨库
+          // 扫描全部库,会泄漏工作区外的知识库,宁可如实报错(fail-closed)也不降级泄露。
+          if (ksSearch.scope?.mode === 'workspace') {
+            bump('kb_doc_search', false)
+            return { text: `文档检索失败(two-stage: ${describeKbFailure(ts)})。当前会话为「仅本工作区」知识模式,跨库关键词兜底已停用(避免泄漏工作区外的知识库);请稍后重试,或用 kb_catalog 确认工作区库 ${ksSearch.scope.libraryName} 状态。`, isError: true }
+          }
           const kw = await ragCall('GET', `${web()}/api/kb/search?query=${encodeURIComponent(query)}&top_k=${topK}`, null, { timeoutMs: READ_TIMEOUT_MS })
           if (kw.ok) {
             const hits = Array.isArray(kw.body?.hits) ? kw.body.hits.slice(0, topK) : []
@@ -862,17 +990,31 @@ export default {
       roles: ['lead', 'worker'],
       riskClass: 'read',
       noRefs: true,
-      handler: async (args) => {
+      handler: async (args, agent) => {
         try {
           if (!state.outbound) return { text: '出站调用已禁用:' + outboundOff().error, isError: true }
           const docPath = String(args.doc_path ?? '').trim()
           if (!docPath) return { text: 'doc_path 必填(先用 kb_doc_search 检索)。', isError: true }
           const maxChars = Math.min(Math.max(Math.round(Number(args.max_chars) || 4000), 500), 20000)
-          let kbSel = await resolveKb(args.kb)
-          if (!kbSel.ok) return { text: kbSel.error, isError: true }
-          // 路径自带库名前缀(如 aw-docs/xxx.md)→ 按前缀解析归属,避免跨库读取时被拼错库根
+          // R33 工作区知识作用域(服务端会话绑定推导):scoped 模式空 kb → 工作区库,越界库拒绝。
+          const ksRead = await knowledgeScopeOf(agent)
+          if (ksRead.unavailable) return { text: scopeUnavailableText(ksRead.unavailable), isError: true }
+          let kbSel = ksRead.scope ? await resolveKbScoped(args.kb, ksRead.scope) : await resolveKb(args.kb)
+          if (!kbSel.ok) {
+            await auditScopedKnowledgeCall('kb_doc_read', agent, ksRead.scope, '知识库文档读取被拒(作用域外/目录不可达)')
+            return { text: kbSel.error, isError: true }
+          }
+          // 路径自带库名前缀(如 aw-docs/xxx.md)→ 按前缀解析归属,避免跨库读取时被拼错库根;
+          // R33:workspace 模式下前缀指向非工作区库一律拒绝(路径前缀也不能绕过作用域)。
           const byPath = await kbOfDocPath(docPath)
-          if (byPath) kbSel = { ok: true, kbId: byPath.kbId, name: byPath.name }
+          if (byPath) {
+            if (ksRead.scope?.mode === 'workspace' && byPath.name !== ksRead.scope.libraryName) {
+              await auditScopedKnowledgeCall('kb_doc_read', agent, ksRead.scope, `知识库文档读取被拒(doc_path 前缀指向作用域外库 ${byPath.name})`)
+              return { text: `doc_path 前缀指向知识库「${byPath.name}」,不在当前工作区的可用范围内(仅本工作区模式)。可用库: ${ksRead.scope.libraryName}。`, isError: true }
+            }
+            kbSel = { ok: true, kbId: byPath.kbId, name: byPath.name }
+          }
+          await auditScopedKnowledgeCall('kb_doc_read', agent, ksRead.scope, `知识库文档读取 kb=${kbSel.name} path=${docPath.slice(0, 120)}`)
           // web 路由用 snake_case 查询参数(kb_id/doc_path);camelCase 会被 400 拒绝
           const r = await ragCall('GET', `${web()}/api/kb/document?kb_id=${encodeURIComponent(kbSel.kbId)}&doc_path=${encodeURIComponent(docPath)}&max_chars=${maxChars}`, null, { timeoutMs: READ_TIMEOUT_MS })
           if (!r.ok) {
@@ -909,21 +1051,39 @@ export default {
       roles: ['lead', 'worker'],
       riskClass: 'read',
       noRefs: true,
-      handler: async () => {
+      handler: async (_args, agent) => {
         try {
           if (!state.outbound) return { text: '出站调用已禁用:' + outboundOff().error, isError: true }
+          // R33 工作区知识作用域(服务端会话绑定推导):workspace 模式只列工作区库。
+          const ksCatalog = await knowledgeScopeOf(agent)
+          if (ksCatalog.unavailable) return { text: scopeUnavailableText(ksCatalog.unavailable), isError: true }
           const cat = await catalogList(true)
           if (!cat.ok) {
             bump('kb_catalog', false)
             return { text: `知识库目录不可用(${describeKbFailure(cat)})。`, isError: true }
           }
-          const list = cat.list
+          await auditScopedKnowledgeCall('kb_catalog', agent, ksCatalog.scope, '知识库目录列举(仅本工作区模式:只列工作区库)')
+          let list = cat.list
+          let scopedNote = ''
+          if (ksCatalog.scope?.mode === 'workspace') {
+            list = list.filter(kb => String(kb?.name ?? '') === ksCatalog.scope.libraryName)
+            if (list.length === 0) {
+              bump('kb_catalog', true)
+              return {
+                text: [
+                  `status=ok kbs=0 shown=0 docs_kb=${docsKbName()}(${docsKbId() || '按需自愈'})`,
+                  `当前会话为「仅本工作区」知识模式:仅可见工作区知识库 ${ksCatalog.scope.libraryName},该库尚未创建(可在工作区设置中立即创建)。`,
+                ].join('\n'),
+              }
+            }
+            scopedNote = `（当前会话为「仅本工作区」知识模式,仅列工作区库 ${ksCatalog.scope.libraryName}）`
+          }
           const shown = list.slice(0, 60)
           const lines = shown.map(kb => `- ${kb?.name ?? '?'} | ${kb?.kbId ?? '?'} | docs=${kb?.documentCount ?? '?'}${kb?.parentId ? ' (子库)' : ''}`)
           bump('kb_catalog', true)
           return {
             text: [
-              `status=ok kbs=${list.length} shown=${shown.length} docs_kb=${docsKbName()}(${docsKbId() || '按需自愈'})`,
+              `status=ok kbs=${list.length} shown=${shown.length} docs_kb=${docsKbName()}(${docsKbId() || '按需自愈'})${scopedNote}`,
               ...lines,
               list.length > shown.length ? `…还有 ${list.length - shown.length} 个库未列出(按需用 kb 参数直接指定名称)` : '',
             ].filter(Boolean).join('\n'),
@@ -1029,6 +1189,46 @@ export default {
         experiences: all.slice(0, limit),
       }
     })
+
+    // ================= 平台桥(R33 B5):工作区知识库 状态/创建 =================
+    // 授权留在平台路由(workspaces/:id/runtime-settings,owner 校验),HTTP 调用留在本插件。
+    // 插件不能 import 平台模块(Nitro 别名不生效)→ 按约定把 { status, ensure } 登记到
+    // globalThis.__workspaceKnowledgeBridge;平台侧只读该注册表(workspace-knowledge-bridge.ts)。
+    // 状态诚实:插件停用(经 onDispose 摘除)/上游不可达/库不存在 → ready=false + 真实 error。
+    const KB_BRIDGE_KEY = '__workspaceKnowledgeBridge'
+    const kbBridge = {
+      owner: 'rag-bridge',
+      async status({ name }) {
+        if (!state.outbound) return { ready: false, documentCount: null, error: '出站调用已禁用(rag-bridge 地址配置非法)' }
+        const cat = await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 10000, retries: 0 })
+        if (!cat.ok) return { ready: false, documentCount: null, error: `知识库服务不可达: ${cat.error}` }
+        const hit = (Array.isArray(cat.body?.knowledgeBases) ? cat.body.knowledgeBases : []).find(kb => kb?.name === name)
+        if (!hit?.kbId) return { ready: false, documentCount: null, error: `工作区知识库 ${name} 尚未创建` }
+        return { ready: true, documentCount: Number(hit?.documentCount ?? 0) || 0, error: null }
+      },
+      async ensure({ workspaceId, name }) {
+        try {
+          const id = await ensureKbByName(name, wsKbIdKey(workspaceId), { description: WS_KB_DESC })
+          if (!id) return { ready: false, documentCount: null, error: `工作区知识库 ${name} 创建失败(服务未返回 id)` }
+        }
+        catch (err) {
+          return { ready: false, documentCount: null, error: `工作区知识库创建失败: ${err?.message ?? err}` }
+        }
+        return await kbBridge.status({ workspaceId, name })
+      },
+    }
+    try {
+      globalThis[KB_BRIDGE_KEY] = kbBridge
+      if (typeof ctx.onDispose === 'function') {
+        ctx.onDispose(() => {
+          if ((globalThis[KB_BRIDGE_KEY] ?? null) === kbBridge) delete globalThis[KB_BRIDGE_KEY]
+        })
+      }
+      ctx.logger.info('工作区知识桥已登记(globalThis.__workspaceKnowledgeBridge)')
+    }
+    catch (err) {
+      ctx.logger.warn(`工作区知识桥登记失败(平台路由将如实降级为“插件不可用”):${err?.message ?? err}`)
+    }
   },
 }
 

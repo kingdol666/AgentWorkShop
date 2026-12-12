@@ -276,7 +276,7 @@ test('sidebar channel selection supersedes an existing channel and session deep 
 })
 
 test('an active composer can block New Chat, channel changes, and history navigation', async (t) => {
-  const { find, router, path, settle, blockDraftLeave } = await mountConsole(t, { channel: 'ordinary', session: 'session-b' })
+  const { find, router, path, workspace, settle, blockDraftLeave } = await mountConsole(t, { channel: 'ordinary', session: 'session-b' })
   blockDraftLeave()
   find('pick-new')?.props.onClick?.()
   find('pick-empty')?.props.onClick?.()
@@ -285,6 +285,8 @@ test('an active composer can block New Chat, channel changes, and history naviga
   assert.equal(router.currentRoute.value.query.session, 'session-b')
   assert.equal(router.currentRoute.value.query.channel, 'ordinary')
   assert.equal(find('thread')?.props.session, 'session-b')
+  // 被守卫拒绝的切换不得绕过页面直接改 store(否则 URL/store 脱节,深链语义被破坏)
+  assert.equal(workspace.activeChannelId, 'ordinary')
 })
 
 test('a channel+session deep link can select a session beyond the first page', async (t) => {
@@ -439,9 +441,134 @@ test('settings delete actions no longer open a distant Modal.confirm', () => {
 test('AML row deletes use in-place confirmation, not a distant dialog', () => {
   for (const path of ['app/components/aml/AmlDatasetTable.vue', 'app/components/aml/AmlModelsTable.vue', 'app/components/aml/AmlJobsTable.vue']) {
     const source = read(path)
-    assert.match(source, /ConfirmPopover/, `${path} must confirm at the row`)
+    assert.match(source, /ConfirmPopover/, `${path} must use ConfirmPopover`)
     assert.match(source, /@confirm="\$emit\('remove'/)
   }
   const aml = read('app/pages/aml/composables/useAmlEntities.ts')
   assert.doesNotMatch(aml, /confirmDialog/)
+})
+
+test('every channel switch inside the workbench routes through the guarded page path', () => {
+  // ⌘K 面板:emit selectChannel,由 Dock 转发给页面的 selectWorkspaceChannel
+  const palette = read('app/components/workshop/CommandPalette.vue')
+  assert.doesNotMatch(palette, /setActiveChannel/, 'the palette must not write the store directly')
+  assert.match(palette, /emit\('selectChannel', id\)/)
+  const dock = read('app/components/workshop/console/Dock.vue')
+  assert.match(dock, /select-channel="emit\('selectChannel', \$event\)"/)
+  const page = read('app/pages/workshop/w/[wsId].vue')
+  assert.match(page, /@select-channel="selectWorkspaceChannel"/)
+  // 模板挂载后的自动聚焦:本地清单补齐后 emit,不直接写 store
+  const list = read('app/components/workshop/ChannelSessionList.vue')
+  assert.match(list, /emit\('selectChannel', data\.channelId\)/)
+  const modal = read('app/components/workshop/session-list/MountChannelModal.vue')
+  assert.doesNotMatch(modal, /setActiveChannel/)
+  assert.match(modal, /emit\('selectChannel', channelId\)/)
+  // 通知中心:URL 深链就是聚焦事实源,不得先写 store 再导航
+  const bell = read('app/components/workshop/NotificationCenter.vue')
+  assert.doesNotMatch(bell, /setActiveChannel/)
+  assert.match(bell, /query: \{ view: 'chat', channel: acceptedChannelId/)
+  // 面板抽屉的跨频道入口吃页面注入的守卫,拒绝时中止打开
+  assert.match(page, /useWorkspacePanels\(selectWorkspaceChannel\)/)
+  const panels = read('app/pages/workshop/composables/useWorkspacePanels.ts')
+  assert.match(panels, /if \(!switchChannel\(target\.channelId\)\) return/)
+  assert.doesNotMatch(panels, /setActiveChannel/)
+  // 档位回切(inspector → timeline)与数字快捷键共用同一守卫
+  const shell = read('app/pages/workshop/composables/useWorkspaceShell.ts')
+  assert.match(shell, /view\.value === 'inspector' && canSwitchView\(\)/)
+})
+
+test('notification bell and message-search targets reach a session only through the guarded page path', () => {
+  // 两个新组件只上抛目标:不写 store、不自行导航
+  const bell = read('app/components/workshop/console/WorkbenchNotificationBell.vue')
+  assert.doesNotMatch(bell, /setActiveChannel|navigateTo\(/)
+  assert.match(bell, /if \(payload\) emit\('open', payload\)/)
+  const search = read('app/components/workshop/MessageSearchResults.vue')
+  assert.doesNotMatch(search, /setActiveChannel|navigateTo\(/)
+  assert.match(search, /emit\('open', \{ channelId: hit\.channel\?\.id \?\? '', sessionId: hit\.sessionId \}\)/)
+  // 标题条与 Dock 只做转发
+  const topbar = read('app/components/workshop/console/Topbar.vue')
+  assert.match(topbar, /@open="emit\('openNotification', \$event\)"/)
+  const palette = read('app/components/workshop/CommandPalette.vue')
+  assert.doesNotMatch(palette, /setActiveChannel/)
+  assert.match(palette, /if \(!hit\.channelId \|\| !hit\.sessionId\) return/)
+  assert.match(palette, /emit\('openSession', hit\)/)
+  const dock = read('app/components/workshop/console/Dock.vue')
+  assert.match(dock, /@open-session="emit\('openSession', \$event\)"/)
+  // 页面:同工作区经 selectWorkspaceChannel(频道与会话写进同一次 URL 替换,会话交给深链校验);
+  // 跨工作区只做 URL 导航(路由离开守卫即草稿守卫),不预先写 store
+  const page = read('app/pages/workshop/w/[wsId].vue')
+  assert.match(page, /@open-session="openSessionTarget"/)
+  assert.match(page, /@open-notification="openSessionTarget"/)
+  assert.match(page, /selectWorkspaceChannel\(target\.channelId, target\.sessionId \?\? null\)/)
+  assert.match(page, /if \(id === channelId\.value\) \{\s*if \(sessionId\) chatSessionId\.value = sessionId/)
+  assert.match(page, /if \(sessionId\) query\.session = sessionId\s*else delete query\.session/)
+  assert.match(page, /if \(workspaceId !== wsId\.value\) \{[\s\S]*?navigateTo\(\{ path: `\/workshop\/w\/\$\{workspaceId\}`, query \}\)/)
+})
+
+test('drawer channel targets use the guarded switch and abort when it is refused', async (t) => {
+  const panelsModule = await import('../app/pages/workshop/composables/useWorkspacePanels')
+  const renderer = Vue.createRenderer({
+    createElement: () => ({}),
+    createText: () => ({}),
+    createComment: () => ({}),
+    parentNode: () => null,
+    nextSibling: () => null,
+    insert: () => {},
+    remove: () => {},
+    patchProp: () => {},
+    setText: () => {},
+    setElementText: () => {},
+  })
+  const switched: string[] = []
+  let allowSwitch = false
+  const switchChannel = (channelId: string): boolean => {
+    switched.push(channelId)
+    return allowSwitch
+  }
+  let panels!: ReturnType<typeof panelsModule.useWorkspacePanels>
+  const host = Vue.defineComponent({
+    setup() {
+      panels = panelsModule.useWorkspacePanels(switchChannel)
+      return () => null
+    },
+  })
+  const app = renderer.createApp(host)
+  app.mount({})
+  t.after(() => app.unmount())
+
+  panels.openTask({ channelId: 'channel-b', taskId: 'task-1' })
+  assert.deepEqual(switched, ['channel-b'])
+  assert.equal(panels.taskDrawerOpen.value, false, 'a refused switch must not open the task drawer')
+  panels.openAgentInChannel({ channelId: 'channel-c', agentId: 'agent-1' })
+  assert.equal(panels.agentDrawerOpen.value, false, 'a refused switch must not open the agent drawer')
+
+  allowSwitch = true
+  panels.openTask({ channelId: 'channel-b', taskId: 'task-2' })
+  assert.equal(panels.taskDrawerOpen.value, true)
+  assert.equal(panels.taskDrawerId.value, 'task-2')
+  panels.openAgentInChannel({ channelId: 'channel-c', agentId: 'agent-2' })
+  assert.equal(panels.agentDrawerOpen.value, true)
+  assert.equal(panels.agentDrawerId.value, 'agent-2')
+})
+
+test('focusComposer targets the composer textareas, not any textarea', () => {
+  const page = read('app/pages/workshop/w/[wsId].vue')
+  assert.doesNotMatch(page, /querySelector<HTMLTextAreaElement>\('textarea:not\(:disabled\)'\)/)
+  assert.match(page, /textarea\.composer-input:not\(:disabled\), textarea\.sc-input:not\(:disabled\)/)
+})
+
+test('session start and session message posts carry the workspace scope', () => {
+  const api = read('app/composables/workshop/useWorkshopApi.ts')
+  assert.match(api, /StartSessionInput \{[\s\S]*?workspaceId\?: string/)
+  assert.match(api, /clientMessageId: string, toAgentId\?: string, resumeOf\?: string, attachmentIds\?: string\[\], workspaceId\?: string/)
+
+  const composer = read('app/components/workshop/Composer.vue')
+  // 三种 startSession 形态(chat/task/message)与附件首条消息 POST 都随带 workspaceId
+  assert.ok((composer.match(/api\.startSession\(/g) ?? []).length >= 3, 'the three startSession call shapes must stay')
+  const workspaceArgs = composer.match(/workspaceId: workspaceScope\(\)/g) ?? []
+  assert.ok(workspaceArgs.length >= 4, `start x3 + first-message POST must carry workspaceId, found ${workspaceArgs.length}`)
+  assert.match(composer, /workspaceId: workspaceScope\(\),\s*\n\s*\}\)\s*\n\s*return \{ sessionId, toAgentName/)
+
+  const sessionChat = read('app/composables/workshop/useSessionChat.ts')
+  assert.match(sessionChat, /workspaceId: route\.params\.wsId/)
 })

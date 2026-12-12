@@ -28,6 +28,7 @@ import ConsoleCenterPane from '@/app/components/workshop/console/CenterPane.vue'
 import ConsoleRightPane from '@/app/components/workshop/console/RightPane.vue'
 import ConsoleDock from '@/app/components/workshop/console/Dock.vue'
 import DraftComposer from '@/app/components/workshop/console/DraftComposer.vue'
+import WorkspaceSettingsModal from '@/app/components/workshop/workbench/WorkspaceSettingsModal.vue'
 // composable 放在 app/pages/workshop/composables/(与 teams.vue 共用同一目录):
 // 本页在 w/ 子目录下,故是 `../composables/…` 而不是 `./composables/…`
 import { useWorkspaceAuth } from '../composables/useWorkspaceAuth'
@@ -127,17 +128,45 @@ function openNewChat(): void {
 }
 
 // 深链指定了频道时，侧栏选择要更新 URL；没有深链时继续由工作区状态驱动。
-function selectWorkspaceChannel(id: string): void {
-  if (!workspace.value?.channelIds.includes(id) || !canLeaveComposer()) return
+// 返回值 = 是否切换成功：页面内所有切换入口（侧栏/面板/⌘K/挂载后的自动聚焦）都
+// 汇聚到这一条守卫路径，被草稿守卫拒绝时调用方据返回值中止后续动作。
+// sessionId（可选）= 通知铃/消息搜索带来的目标会话：同频道直接选中（与侧栏点选同一语义）；
+// 跨频道时与频道写进同一次 URL 替换，会话由深链校验落到选中项。
+function selectWorkspaceChannel(id: string, sessionId?: string | null): boolean {
+  if (!workspace.value?.channelIds.includes(id) || !canLeaveComposer()) return false
   if (narrowUI.value) leftOpen.value = false
-  if (id === channelId.value) return
+  if (id === channelId.value) {
+    if (sessionId) chatSessionId.value = sessionId
+    return true
+  }
   wsStore.setActiveChannel(wsId.value, id)
-  if (typeof route.query.channel !== 'string') return
+  if (typeof route.query.channel !== 'string' && !sessionId) return true
   const query = { ...route.query }
   query.channel = id
-  delete query.session
+  if (sessionId) query.session = sessionId
+  else delete query.session
   void router.replace({ path: route.path, query, hash: route.hash })
+  return true
 }
+
+/**
+ * 通知铃 / ⌘K 消息搜索的跳转目标。同工作区：经 selectWorkspaceChannel 的守卫路径；
+ * 跨工作区：URL 导航（路由离开守卫即草稿守卫），不预先写 store。
+ */
+function openSessionTarget(target: { workspaceId?: string | null, channelId: string | null, sessionId?: string | null }): void {
+  if (!target.channelId) return
+  const workspaceId = target.workspaceId ?? wsId.value
+  if (workspaceId !== wsId.value) {
+    const query: Record<string, string> = { channel: target.channelId }
+    if (target.sessionId) query.session = target.sessionId
+    void navigateTo({ path: `/workshop/w/${workspaceId}`, query })
+    return
+  }
+  selectWorkspaceChannel(target.channelId, target.sessionId ?? null)
+}
+
+/** 工作区设置（指令/记忆/知识）弹窗：标题条齿轮与 ⌘K 命令共用 */
+const wsSettingsOpen = ref(false)
 
 // Only new URL input can select a deep link. A store-driven channel switch can
 // render before router.replace settles, so the unchanged query still belongs to the old channel.
@@ -202,7 +231,7 @@ const {
   openAgent,
   openAgentInChannel,
   openTask,
-} = useWorkspacePanels(wsId)
+} = useWorkspacePanels(selectWorkspaceChannel)
 
 useHead({ title: () => `${workspace.value?.name ?? 'Workspace'} · AgentWorkShop` })
 
@@ -226,7 +255,9 @@ async function focusComposer(): Promise<void> {
   if (view.value !== 'chat' && !canLeaveComposer()) return
   view.value = 'chat'
   await nextTick()
-  centerColumn.value?.querySelector<HTMLTextAreaElement>('textarea:not(:disabled)')?.focus()
+  // 只聚焦 composer 自己的输入面（新会话 .composer-input / 会话内 .sc-input），
+  // 通用 `textarea:not(:disabled)` 会命中提及相关或弹窗里的无关输入框。
+  centerColumn.value?.querySelector<HTMLTextAreaElement>('textarea.composer-input:not(:disabled), textarea.sc-input:not(:disabled)')?.focus()
 }
 
 provide('aw:can-archive-session', (id: string) => chatSessionId.value !== id || canLeaveComposer())
@@ -321,6 +352,8 @@ watch(leftOpen, (open) => {
           @view-key="onViewKey"
           @open-a2a="a2aDebugOpen = true"
           @open-palette="paletteOpen = true"
+          @open-notification="openSessionTarget"
+          @open-workspace-settings="wsSettingsOpen = true"
         />
         <ConsoleCenterPane
           ref="centerPaneRef"
@@ -362,6 +395,9 @@ watch(leftOpen, (open) => {
           :ws-id="wsId"
           :channel-id="channelId"
           @compose="focusComposer"
+          @select-channel="selectWorkspaceChannel"
+          @open-session="openSessionTarget"
+          @open-workspace-settings="wsSettingsOpen = true"
         />
       </section>
 
@@ -382,6 +418,13 @@ watch(leftOpen, (open) => {
         @open-agent="openAgent"
         @open-task="openTask"
         @close="rightOpen = false"
+      />
+      <!-- 工作区设置(指令/记忆/知识):所有者专用;入口 = 标题条齿轮 / ⌘K 命令 -->
+      <WorkspaceSettingsModal
+        v-if="wsSettingsOpen"
+        :workspace-id="wsId"
+        :workspace-name="workspace?.name ?? ''"
+        @close="wsSettingsOpen = false"
       />
     </div>
   </div>

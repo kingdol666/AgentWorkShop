@@ -39,7 +39,9 @@ test('schedule edit locks the Channel selector without removing it from creation
   assert.ok(selector)
   assert.match(selector, /:disabled="!!editingId"/)
   assert.match(page, /api\.createSchedule\(\{\s*channelId: form\.channelId,/)
-  const patch = page.match(/api\.updateSchedule\(editingId\.value, \{([^}]+)\}/)?.[1]
+  // 编辑只发送表单体:频道不在请求体里(类型层即不含 channelId,编辑时选择器只读)
+  assert.match(page, /api\.updateSchedule\(editingId\.value, body\)/)
+  const patch = page.match(/const body: Omit<ScheduleCreateBody, 'channelId'> = \{([^}]+)\}/)?.[1]
   assert.ok(patch)
   assert.doesNotMatch(patch, /channelId/)
 })

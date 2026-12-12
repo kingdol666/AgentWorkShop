@@ -61,7 +61,8 @@ export function useWorkspaceShell(
     // 对话优先:右侧检查器默认收起,把宽度让给阅读列;需要时一键展开
     rightOpen.value = false
     // 检查器只是窄屏的第 4 区:回桌面后它回到右栏,中部得有自己的区(否则中部空白)
-    if (desktop && view.value === 'inspector') view.value = 'timeline'
+    // 视图改写与 onViewKey 同一守卫:页面注入的 canSwitchView 会校验草稿守卫
+    if (desktop && view.value === 'inspector' && canSwitchView()) view.value = 'timeline'
   }
   onMounted(() => {
     if (!isDesktop.value) applyTier(false)

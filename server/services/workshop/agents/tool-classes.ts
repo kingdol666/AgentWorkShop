@@ -70,3 +70,15 @@ export const MES_READ_TOOL_NAMES = new Set([
   'mes_dataset_read',
   'mes_datasets',
 ])
+
+/** 定时任务变更族(R33 Stream D2;schedule_list 只读不入此集)。
+ *  非产线物理写,但属「改动频道自治行为」的变更面:工具策略降级(WP7)时与写族同口径
+ *  fail-closed(策略不可判定即拒绝),删除另需 HITL 审批。 */
+export const SCHEDULE_MUTATION_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'schedule_create',
+  'schedule_update',
+  'schedule_pause',
+  'schedule_resume',
+  'schedule_run_now',
+  'schedule_delete',
+])

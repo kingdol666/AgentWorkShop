@@ -7,12 +7,16 @@ import type { WorkspaceChannelSummary } from '@/app/pages/workshop/composables/u
 import type { WorkspaceMeta } from '@/app/stores/workshop/workspaces'
 import { DEFAULT_WORKSPACE_OVERVIEW_CHANNEL_ORDER, type WorkspaceOverviewChannelOrder } from '@/shared/workspace-display-settings'
 import WorkspaceDisplaySettings from './WorkspaceDisplaySettings.vue'
+import WorkspaceSettingsModal from './WorkspaceSettingsModal.vue'
 
 const props = defineProps<{
   workspace: WorkspaceMeta
   /** channelSummary(workspace.channelIds):行内计数与"同步中"判据 */
   channels: WorkspaceChannelSummary[]
 }>()
+
+/** 工作区设置(指令/记忆/知识;所有者专用)弹窗:卡片入口,关闭即卸载 */
+const settingsOpen = ref(false)
 
 const { locale } = useI18n()
 const order = ref<WorkspaceOverviewChannelOrder>(DEFAULT_WORKSPACE_OVERVIEW_CHANNEL_ORDER)
@@ -72,23 +76,40 @@ const emit = defineEmits<{
         <span class="i-tabler-arrow-right im-pop" />
         {{ $t('wsHome.kr1uwwi018') }}
       </button>
-      <ConfirmPopover
-        :title="$t('wsHome.delWsConfirmTitle', { p0: workspace.name })"
-        :description="$t('wsHome.delWsConfirmDesc')"
-        :ok-text="$t('common.delete')"
-        @confirm="emit('remove', workspace.id)"
-      >
+      <span class="foot-ops">
         <button
           class="aw-ghost im"
           type="button"
-          :title="$t('wsHome.delWs')"
-          :aria-label="$t('wsHome.delWs')"
-          @click.stop
+          :title="$t('wsView.workspaceSettings')"
+          :aria-label="$t('wsView.workspaceSettings')"
+          @click="settingsOpen = true"
         >
-          <span class="i-tabler-trash im-shake" />
+          <span class="i-tabler-settings-2" />
         </button>
-      </ConfirmPopover>
+        <ConfirmPopover
+          :title="$t('wsHome.delWsConfirmTitle', { p0: workspace.name })"
+          :description="$t('wsHome.delWsConfirmDesc')"
+          :ok-text="$t('common.delete')"
+          @confirm="emit('remove', workspace.id)"
+        >
+          <button
+            class="aw-ghost im"
+            type="button"
+            :title="$t('wsHome.delWs')"
+            :aria-label="$t('wsHome.delWs')"
+            @click.stop
+          >
+            <span class="i-tabler-trash im-shake" />
+          </button>
+        </ConfirmPopover>
+      </span>
     </div>
+    <WorkspaceSettingsModal
+      v-if="settingsOpen"
+      :workspace-id="workspace.id"
+      :workspace-name="workspace.name"
+      @close="settingsOpen = false"
+    />
   </div>
 </template>
 
@@ -156,6 +177,11 @@ const emit = defineEmits<{
 
 .card-foot .aw-ghost { color: var(--tone-danger-dot); }
 .card-foot .aw-ghost:hover, .card-foot .aw-ghost:focus-visible { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
+.foot-ops { display: inline-flex; gap: 4px; align-items: center; }
+/* 设置钮是中性操作,不沿用删除钮的危险色 */
+.foot-ops .aw-ghost:first-child { color: var(--ink-soft); }
+.foot-ops .aw-ghost:first-child:hover,
+.foot-ops .aw-ghost:first-child:focus-visible { color: var(--ink); background: var(--hover-tint); }
 
 @media (max-width: 640px) {
   .ch-row { grid-template-columns: 7px minmax(0, 1fr); }

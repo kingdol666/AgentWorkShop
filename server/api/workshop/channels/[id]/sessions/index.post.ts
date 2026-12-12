@@ -24,6 +24,8 @@ const schema = z.object({
   visibility: z.enum(['private', 'channel']).optional(),
   /** 绑定的用户工作目录（session_work_projects.id；缺省=受管目录/频道目录） */
   workProjectId: z.string().trim().min(1).max(80).optional(),
+  /** R33 工作区绑定（可选；workspace 存在/归属/频道挂载由服务端校验，绑定单向不可改） */
+  workspaceId: z.string().trim().min(1).max(80).optional(),
 })
 
 export default defineApiHandler(async (event) => {
@@ -42,5 +44,6 @@ export default defineApiHandler(async (event) => {
     memoryPolicy: body.memoryPolicy,
     visibility: body.visibility,
     workProjectId: body.workProjectId,
+    workspaceId: body.workspaceId,
   })
 })

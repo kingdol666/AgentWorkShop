@@ -22,9 +22,10 @@ const desktopTabs = Object.values(settingsGroups).flat()
 const webTabs = desktopTabs.filter(tab => tab !== 'desktop')
 
 test('all three translated groups point only to implemented panes', () => {
+  // R33 Stream E2 adds `notifications` (personal) and `agents` (capabilities); the pin tracks the registry.
   assert.deepEqual(settingsGroups, {
-    personal: ['appearance', 'archives'],
-    capabilities: ['prefabs', 'memory', 'skills', 'mcp'],
+    personal: ['appearance', 'notifications', 'archives'],
+    capabilities: ['prefabs', 'agents', 'memory', 'skills', 'mcp'],
     admin: ['runtime', 'system', 'desktop'],
   })
   for (const { settings } of [en, zh]) {

@@ -14,6 +14,7 @@ import { getWorkshopManager } from '../../../../../plugins/workshop'
 import { channelAgentSummaries } from '../../../../../services/workshop/agents/agent-dto'
 import { frozenBindingMembers } from '../../../../../services/workshop/agents/session-clone'
 import { createChannelSessionRepo } from '../../../../../services/workshop/db/channel-session.repo'
+import { agentPersonalizationOf } from '../../../../../services/workshop/agents/personalization/resolve'
 
 export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
@@ -41,5 +42,11 @@ export default defineApiHandler(async (event) => {
     if (user) return manager.canReadWorkProjectSession(channelId, sessionId, user)
     return !manager.isWorkProjectSessionId(sessionId) || sessionId === callerSession
   })
-  return channelAgentSummaries(agents, { includeConfig, frozenPrefabMembers })
+  // R33:条目附个性化(会话 clone 返回基础成员的生效设置;additive 字段,既有消费者零影响)
+  const rows = manager.deps.repos.channelAgents.listByChannel(channelId)
+  const rowById = new Map(rows.map(row => [row.id, row]))
+  return channelAgentSummaries(agents, { includeConfig, frozenPrefabMembers }).map((item) => {
+    const row = rowById.get(item.id)
+    return row ? { ...item, personalization: agentPersonalizationOf(manager.deps.db, row) } : item
+  })
 })

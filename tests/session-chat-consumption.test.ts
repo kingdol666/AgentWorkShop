@@ -8,10 +8,13 @@ import type { AepEnvelope } from '../shared/workshop-protocol'
 
 // Nuxt normally supplies these globals before the stores are imported.
 let fetchHistory = async (_path: string, _options: { params: HistoryParams, headers: Record<string, string> }): Promise<HistoryResponse> => ({ code: 0, data: { items: [], hasMore: false } })
+/** 当前路由参数:会话数据面只读 params.wsId(Workspace 路由作用域),用例可改写 */
+const currentRoute = { params: {} as Record<string, string | string[]> }
 Object.assign(globalThis, {
   defineStore,
   $fetch: (...args: Parameters<typeof fetchHistory>) => fetchHistory(...args),
   window: {},
+  useRoute: () => currentRoute,
 })
 const { splitLiveAgentActivity, useSessionChat } = await import('../app/composables/workshop/useSessionChat')
 const { useEventsStore } = await import('../app/stores/workshop/events')
@@ -40,6 +43,7 @@ function fixture(t: TestContext, beforeMount: AepEnvelope[] = []) {
   let post = (_path: string): Promise<object> => Promise.resolve({ messageId: 'sent' })
   const pageRequests: PageParams[] = []
   const historyRequests: HistoryParams[] = []
+  const postCalls: Array<{ path: string, body: unknown }> = []
   let listHistory: (params: HistoryParams) => HistoryResponse | Promise<HistoryResponse> = () => ({ code: 0, data: { items: [], hasMore: false } })
   fetchHistory = async (path, opts) => {
     if (path !== `/api/workshop/channels/${channelId}/events`) throw new Error(`Unexpected fetch ${path}`)
@@ -58,7 +62,8 @@ function fixture(t: TestContext, beforeMount: AepEnvelope[] = []) {
       if (path === `${sessionPath}/brief`) return { data: null }
       throw new Error(`Unexpected GET ${path}`)
     },
-    async post(path: string) {
+    async post(path: string, body?: unknown) {
+      postCalls.push({ path, body })
       return { data: await post(path) }
     },
   }
@@ -96,6 +101,7 @@ function fixture(t: TestContext, beforeMount: AepEnvelope[] = []) {
     events,
     pageRequests,
     historyRequests,
+    postCalls,
     setHistory(next: typeof listHistory) { listHistory = next },
     setList(next: typeof list) { list = next },
     setPost(next: typeof post) { post = next },
@@ -159,6 +165,24 @@ test('human sends, routed sends and task submissions preserve live turns after P
     assert.equal(f.chat.live.value.length, count)
     assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId, agentId])
   }
+})
+
+test('sends carry the route workspace scope only on a workspace route', async (t) => {
+  const f = fixture(t)
+  const saved = { ...currentRoute.params }
+  t.after(() => {
+    currentRoute.params = saved
+  })
+  await f.chat.loadAll()
+
+  await f.chat.sendMessage('outside a workspace')
+  const plain = f.postCalls.at(-1)!
+  assert.equal(plain.path, `${sessionPath}/messages`)
+  assert.equal('workspaceId' in (plain.body as object), false, 'no workspace scope outside /workshop/w/:wsId')
+
+  currentRoute.params = { wsId: 'ws-1' }
+  await f.chat.sendMessage('inside a workspace')
+  assert.equal((f.postCalls.at(-1)!.body as { workspaceId?: string }).workspaceId, 'ws-1', 'workspace scope must ride on the send')
 })
 
 test('concurrent Agent blocks show silent starts and keep each worker’s activity and terminal state separate', async (t) => {

@@ -10,12 +10,13 @@ import {
 const props = defineProps<{ workspaceId: string, workspaceName: string }>()
 const order = defineModel<WorkspaceOverviewChannelOrder>('overviewChannelOrder', { required: true })
 const userStore = useUserStore()
-const mounted = ref(false)
 const open = ref(false)
 const draft = ref<WorkspaceOverviewChannelOrder>(DEFAULT_WORKSPACE_OVERVIEW_CHANNEL_ORDER)
 const status = ref<'loading' | 'loadError' | 'ready' | 'saving' | 'saveError'>('loading')
 const saving = computed(() => status.value === 'saving')
 const canSave = computed(() => (status.value === 'ready' || status.value === 'saveError') && draft.value !== order.value)
+/** 本次身份/卡片是否已拉取过设置(懒加载:打开弹层时才拉) */
+const fetched = ref(false)
 let generation = 0
 
 function request(method: 'GET' | 'PATCH', settings?: WorkspaceDisplaySettings) {
@@ -27,6 +28,7 @@ function request(method: 'GET' | 'PATCH', settings?: WorkspaceDisplaySettings) {
 
 async function load() {
   const current = ++generation
+  fetched.value = true
   status.value = 'loading'
   try {
     const { overviewChannelOrder } = await request('GET')
@@ -59,18 +61,19 @@ function showSettings() {
   draft.value = order.value
   if (status.value === 'saveError') status.value = 'ready'
   open.value = true
+  // 懒加载:总览页一张卡片一次 GET 是 N+1,设置只在弹层真正打开时拉取
+  if (!fetched.value && userStore.user?.id) void load()
 }
 
 // Only fetch on the client and discard responses from an earlier identity/card.
-onMounted(() => mounted.value = true)
 onBeforeUnmount(() => generation++)
-watch([mounted, () => userStore.user?.id, () => props.workspaceId], ([ready, userId]) => {
-  if (!ready) return
+// 身份/卡片变化只重置状态,不发请求;下一次打开弹层才拉取(懒加载)
+watch([() => userStore.user?.id, () => props.workspaceId], () => {
   generation++
+  fetched.value = false
   open.value = false
   order.value = draft.value = DEFAULT_WORKSPACE_OVERVIEW_CHANNEL_ORDER
   status.value = 'loading'
-  if (userId) void load()
 }, { flush: 'sync' })
 </script>
 

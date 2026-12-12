@@ -32,6 +32,8 @@ const schema = z.object({
   visibility: z.enum(['private', 'channel']).optional(),
   /** 绑定的用户工作目录（session_work_projects.id） */
   workProjectId: z.string().trim().min(1).max(80).optional(),
+  /** R33 工作区绑定（可选；workspace 存在/归属/频道挂载由服务端校验，绑定单向不可改） */
+  workspaceId: z.string().trim().min(1).max(80).optional(),
   /** 显式目标（基础成员或会话 clone；缺省 @ 解析/lead clone） */
   toAgentId: z.string().trim().min(1).optional(),
   clientMessageId: z.string().min(1).max(200).optional(),
@@ -62,6 +64,7 @@ export default defineApiHandler(async (event) => {
     memoryPolicy: body.memoryPolicy,
     visibility: body.visibility,
     workProjectId: body.workProjectId,
+    workspaceId: body.workspaceId,
     toAgentId: body.toAgentId,
     clientMessageId: body.clientMessageId,
     fromLabel: user.name,

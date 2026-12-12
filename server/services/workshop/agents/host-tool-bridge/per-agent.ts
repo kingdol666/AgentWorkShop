@@ -23,6 +23,7 @@ import type { RpcHostToolDefinition } from '../adapters/omp-rpc-client'
 import { resolveRunMode } from '@/shared/config/home.mjs'
 import { listManifests } from '../../mcp-client/config'
 import { prefabAllowsTool, resolveRuntimeForAgentGlobal } from '../../agent-prefabs/runtime'
+import { agentPersonalizationForInjection, filterToolsForPersonalization } from '../personalization/resolve'
 
 function projectToolModeOfAgent(agentId: string): ProjectToolMode {
   try {
@@ -174,6 +175,9 @@ export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', chan
     }
     scoped = [...scoped, ...extra].filter(tool => prefabAllowsTool(prefabRuntime.resolution, tool.name))
   }
+  // Agent 个性化(R33):disabledTools / knowledge=false 在所有其它过滤之后最后收敛(只减不加;
+  // 分发面 dispatch.ts 同口径复核 —— 注入面过滤不是安全边界。默认个性化零变化)。
+  scoped = filterToolsForPersonalization(scoped, agentPersonalizationForInjection(agentId, channelId))
   if (mode !== 'production_line_integrated') return scoped
   // G4.3 #10:无有效绑定时移除 solve/status/cancel/plan_get(保留 capabilities 作解释入口);
   // 多绑定时在描述中列出 bindingId(solve 需显式选择)。过滤不改变返回类型。

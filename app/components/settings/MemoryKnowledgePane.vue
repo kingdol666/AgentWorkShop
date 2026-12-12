@@ -42,14 +42,35 @@ async function loadChannels(): Promise<void> {
   }
 }
 
+const modeLoading = ref(false)
+const modeError = ref('')
+let modeSeq = 0
+
 async function loadMode(): Promise<void> {
   if (!channelId.value) return
-  const result = await call<{ mode: string }>(`/api/workshop/channels/${encodeURIComponent(channelId.value)}/memory-access-mode`)
-  mode.value = (result?.mode as typeof mode.value) ?? 'inherit'
+  const seq = ++modeSeq
+  const channel = channelId.value
+  modeLoading.value = true
+  modeError.value = ''
+  try {
+    const result = await call<{ mode: string }>(`/api/workshop/channels/${encodeURIComponent(channel)}/memory-access-mode`)
+    if (seq !== modeSeq || channel !== channelId.value) return
+    mode.value = (result?.mode as typeof mode.value) ?? 'inherit'
+  }
+  catch (err) {
+    // 读取失败必须可见,且不得让上一个频道的 mode 继续挂着冒充当前频道
+    if (seq === modeSeq && channel === channelId.value) modeError.value = apiErrorMessage(err)
+  }
+  finally {
+    if (seq === modeSeq && channel === channelId.value) modeLoading.value = false
+  }
 }
 
 async function save(next: typeof mode.value): Promise<void> {
-  if (!channelId.value || saving.value) return
+  if (!channelId.value || saving.value || modeLoading.value) return
+  const previous = mode.value
+  // 乐观点亮单选;PATCH 失败时回滚到已持久化值,单选不得停在未保存的选择上
+  mode.value = next
   saving.value = true
   try {
     await call(`/api/workshop/channels/${encodeURIComponent(channelId.value)}/memory-access-mode`, {
@@ -57,10 +78,13 @@ async function save(next: typeof mode.value): Promise<void> {
       body: JSON.stringify({ mode: next }),
     })
     mode.value = next
+    modeError.value = ''
     message.success(t('settings.memorySaved'))
   }
   catch (err) {
-    message.error(apiErrorMessage(err))
+    mode.value = previous
+    modeError.value = apiErrorMessage(err)
+    message.error(modeError.value)
   }
   finally {
     saving.value = false
@@ -105,9 +129,16 @@ onMounted(() => void loadChannels())
 
     <fieldset
       class="mk-modes"
-      :disabled="loading || saving || !channelId"
+      :disabled="loading || saving || modeLoading || !channelId"
     >
       <legend>{{ t('settings.memoryMode') }}</legend>
+      <p
+        v-if="modeLoading && !modeError"
+        class="mk-hint"
+        role="status"
+      >
+        {{ t('common.stateLoading') }}
+      </p>
       <label
         v-for="option in modes"
         :key="option"
@@ -117,7 +148,7 @@ onMounted(() => void loadChannels())
           type="radio"
           name="memory-mode"
           :value="option"
-          :checked="mode === option"
+          :checked="!modeLoading && mode === option"
           @change="save(option)"
         >
         <span>
@@ -127,6 +158,13 @@ onMounted(() => void loadChannels())
       </label>
     </fieldset>
 
+    <p
+      v-if="modeError"
+      class="mk-error"
+      role="alert"
+    >
+      {{ modeError }}
+    </p>
     <p
       v-if="error"
       class="mk-error"

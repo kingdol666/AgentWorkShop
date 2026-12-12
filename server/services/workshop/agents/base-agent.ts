@@ -66,6 +66,9 @@ export interface BaseAgentConfigView {
   prefabBindingHash?: string
   /** 会话级 runtime 低信任附加段（owner/admin 可为单个 session runtime 自定义） */
   runtimePrompt?: string
+  /** 工作区 / Agent 自定义指令（低信任附加段；由 wireMember 解析注入，不覆盖系统规则与授权边界） */
+  workspaceInstructions?: string
+  agentInstructions?: string
 }
 
 export abstract class BaseAgentImpl implements AgentInterface {
@@ -442,6 +445,9 @@ export abstract class BaseAgentImpl implements AgentInterface {
       base,
       typeof cfg.prefabPrompt === 'string' ? cfg.prefabPrompt : '',
       typeof cfg.runtimePrompt === 'string' ? cfg.runtimePrompt : '',
+      // 个性化层（工作区 / Agent 自定义指令）：低信任用户偏好，不覆盖系统规则与授权边界。
+      typeof cfg.workspaceInstructions === 'string' ? cfg.workspaceInstructions : '',
+      typeof cfg.agentInstructions === 'string' ? cfg.agentInstructions : '',
       this.currentSessionBlock,
       // WP-B1:频道 Harness overlay（仅 active profile；无 profile → ''，prompt 与现状逐字节一致）
       channelOverlayText(this.channelId, this.selfAgentId),

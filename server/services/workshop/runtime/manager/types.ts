@@ -233,11 +233,13 @@ export interface ScheduleView {
   name: string
   title: string
   description: string
-  mode: 'interval' | 'daily'
+  mode: 'interval' | 'daily' | 'once'
   intervalMs: number
   dailyTime: string
+  /** once 模式触发时刻(ISO instant UTC;interval/daily 恒空串) */
+  runAt: string
   enabled: number
-  /** idle|waiting|running|disabled|failed */
+  /** idle|waiting|running|disabled|failed|done(once 触发并收口后) */
   state: string
   lastRunAt: string | null
   nextRunAt: string | null

@@ -22,6 +22,8 @@ export interface OmpPluginAgentContext {
   channelId: string
   role: OmpPluginToolRole
   name: string
+  /** R33:本轮可信 session id(dispatch 注入,与 memory 工具同源;永不来自工具参数) */
+  sessionId?: string | null
 }
 
 export interface OmpPluginTool {

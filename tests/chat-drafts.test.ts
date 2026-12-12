@@ -125,8 +125,10 @@ function mountSessionComposer(t: TestContext) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   })
   const agent = { agentId: 'worker-a', name: 'Worker', enabled: 1 }
+  const warnings: string[] = []
   const imports: Record<string, unknown> = {
     'vue': Vue,
+    'ant-design-vue': { message: { warning: (content: string) => warnings.push(content) } },
     '@/app/composables/workshop/useScopedChatDraft': draftModule,
     '@/app/stores/workshop/user': { useUserStore: () => ({ user: { id: 'alice' } }) },
     '@/app/composables/workshop/useSessionComposerTools': {
@@ -166,6 +168,8 @@ function mountSessionComposer(t: TestContext) {
     return () => null
   }
   const session = ref('session-a')
+  // 发送态做成响应式:render 读取,翻转后触发 props 更新(与真实父子联动同构)
+  const busy = Vue.reactive({ sending: false, taskSending: false })
   const sends: SessionComposerSend[] = []
   const renderer = Vue.createRenderer({
     createElement: () => ({}),
@@ -188,8 +192,8 @@ function mountSessionComposer(t: TestContext) {
     canManage: false,
     canJoin: false,
     closed: false,
-    sending: false,
-    taskSending: false,
+    sending: busy.sending,
+    taskSending: busy.taskSending,
     agents: [agent],
     humans: [],
     onSend: (payload: SessionComposerSend) => sends.push(payload),
@@ -199,6 +203,8 @@ function mountSessionComposer(t: TestContext) {
   return {
     editor: () => controls,
     sends,
+    warnings,
+    busy,
     async open(id: string) {
       session.value = id
       await Vue.nextTick()
@@ -244,4 +250,90 @@ test('session attachments block leaving but never travel with a restored text dr
   assert.equal(editor().canLeaveDraft(), true)
   editor().submit()
   assert.deepEqual(sends, [{ kind: 'message', text: 'session A draft', targetAgentId: undefined, attachmentIds: [] }])
+})
+
+test('the session composer refuses to leave while a message or task send is in flight', async (t) => {
+  const { editor, busy, warnings, open } = mountSessionComposer(t)
+  editor().text.value = 'draft typed while sending'
+  await editor().addAttachments([new File(['sample'], 'report.txt')])
+
+  busy.sending = true
+  await Vue.nextTick()
+  assert.equal(editor().canLeaveDraft(), false)
+  assert.deepEqual(warnings, ['sessionComposer.slash.sendingBeforeLeave'], 'the same toast key as the channel composer')
+
+  busy.sending = false
+  busy.taskSending = true
+  await Vue.nextTick()
+  assert.equal(editor().canLeaveDraft(), false)
+
+  busy.taskSending = false
+  await Vue.nextTick()
+  // 发送结束后恢复为附件闸门:附件仍在,依旧拒绝离开
+  assert.equal(editor().canLeaveDraft(), false)
+  await open('session-b')
+  assert.equal(editor().canLeaveDraft(), true)
+})
+
+test('the draft store keeps an LRU cap and never evicts the active scope', () => {
+  const app = {}
+  const key = ref<string | undefined>('scope-0')
+  const draft = useScopedChatDraft(app, key, defaults)
+  assert.equal(draftModule.CHAT_DRAFT_SCOPES_CAP, 30)
+
+  // 写满 31 个作用域:最旧的 scope-0 被淘汰,活动作用域 scope-30 保留
+  for (let i = 0; i <= draftModule.CHAT_DRAFT_SCOPES_CAP; i++) {
+    key.value = `scope-${i}`
+    draft.field('text').value = `text-${i}`
+  }
+  key.value = 'scope-30'
+  assert.equal(draft.field('text').value, 'text-30')
+  key.value = 'scope-0'
+  assert.equal(draft.field('text').value, '', 'the least recently written scope is evicted')
+
+  // 活动作用域的写入把它标记为最近使用:再挤出第 31 个作用域时,
+  // 淘汰的是次旧的 scope-1,刚写过的 scope-0 不丢
+  key.value = 'scope-0'
+  draft.field('text').value = 'text-0-rewritten'
+  key.value = 'scope-31'
+  draft.field('text').value = 'text-31'
+  key.value = 'scope-0'
+  assert.equal(draft.field('text').value, 'text-0-rewritten', 'the active scope is never evicted')
+  key.value = 'scope-1'
+  assert.equal(draft.field('text').value, '')
+})
+
+test('re-keying a scope (work project pick) moves the draft text and intent to the new scope', () => {
+  const app = {}
+  const key = ref(chatDraftKey({ ...base, workProjectId: null }))
+  const draft = useScopedChatDraft(app, key, defaults)
+  draft.field('text').value = 'carry this over'
+  draft.field('intent').value = '/workflow @Worker'
+  const from = key.value!
+  const to = chatDraftKey({ ...base, workProjectId: 'project-1' })!
+
+  draftModule.moveChatDraftScope(app, from, to, to)
+  key.value = to
+  assert.equal(draft.field('text').value, 'carry this over')
+  assert.equal(draft.field('intent').value, '/workflow @Worker')
+  key.value = from
+  assert.equal(draft.field('text').value, '', 'the abandoned scope no longer holds the draft')
+  // 新作用域已有的草稿被当前可见文本覆盖(用户看到什么就带走什么)
+  key.value = to
+  draft.field('text').value = 'replaced by current text'
+  draftModule.moveChatDraftScope(app, from, to, to) // 旧作用域已空:no-op
+  assert.equal(draft.field('text').value, 'replaced by current text')
+})
+
+test('picking a work project migrates the visible draft and drops the abandoned file cache', () => {
+  const composer = readFileSync(new URL('../app/components/workshop/Composer.vue', import.meta.url), 'utf8')
+  assert.match(composer, /import \{ chatDraftKey, moveChatDraftScope, requestChatDraftFocus, useScopedChatDraft \}/)
+  assert.match(composer, /const previousScope = draftScope\.value/)
+  assert.match(composer, /moveChatDraftScope\(nuxtApp, previousScope, nextScope, nextScope\)/)
+  assert.match(composer, /firstMessageDrafts\.delete\(previousScope\)/)
+  assert.match(composer, /pendingSends\.delete\(previousScope\)/)
+  // File 句柄缓存有界(当前作用域不淘汰)
+  assert.match(composer, /SCOPE_CACHE_CAP/)
+  assert.match(composer, /trimScopeCache\(firstMessageDrafts, scope\)/)
+  assert.match(composer, /trimScopeCache\(pendingSends, scope\)/)
 })

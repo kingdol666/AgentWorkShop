@@ -424,11 +424,34 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     fromLabel?: string
     /** 续跑：被中断回合的部分输出消息 id（plan §7.1 resume-of） */
     resumeOf?: string
+    /** R33 工作区绑定（可选）：仍处于未绑定状态的会话在首条消息时绑定；校验由服务端完成 */
+    workspaceId?: string | null
   }): Promise<{ messageId: string, toAgentId?: string, toAgentName?: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     // 会话成员才能发言；公开会话需先加入（requireSessionPost 给出 SESSION_JOIN_REQUIRED）
     const access = this.requireSessionPost(input.channelId, input.sessionId, input.actor)
+    // R33 工作区绑定(B2):单向、服务端校验(workspace 存在 + owner 匹配 + 频道已挂载);
+    // 自动化会话(auto)永不绑定;已绑定会话重复携带同一 workspace 幂等,改绑一律拒绝。
+    if (input.workspaceId) {
+      if (access.session.instanceKind === 'auto') {
+        throw new AppError(400, 'WORKSPACE_BINDING_UNSUPPORTED', '自动化会话不绑定工作区(始终跟随频道策略)')
+      }
+      const boundId = access.session.workspaceId ?? null
+      if (boundId && boundId !== input.workspaceId) {
+        throw new AppError(409, 'WORKSPACE_SESSION_ALREADY_BOUND', '会话已绑定其他工作区,绑定不可更改')
+      }
+      if (!boundId) {
+        this.assertWorkspaceChannelBinding(input.workspaceId, input.channelId, input.actor.id)
+        if (!createChannelSessionRepo(this.deps.db).bindWorkspaceOnce(input.sessionId, input.workspaceId)) {
+          // 并发绑定竞态:回读裁决(另一方绑定到别的 workspace → 拒绝;同值 → 视为幂等成功)
+          const winner = createChannelSessionRepo(this.deps.db).findById(input.sessionId)?.workspaceId ?? null
+          if (winner !== input.workspaceId) {
+            throw new AppError(409, 'WORKSPACE_SESSION_ALREADY_BOUND', '会话已绑定其他工作区,绑定不可更改')
+          }
+        }
+      }
+    }
     const skillCommand = parseSessionSkillCommand(input.text)
     const attachmentMetadata = sessionAttachmentMetadata({
       channelId: input.channelId,
@@ -804,6 +827,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     visibility?: 'private' | 'channel'
     /** 用户选择的工作目录（仅普通会话可绑定） */
     workProjectId?: string | null
+    /** R33 工作区绑定（可选；存在性/归属/挂载由服务端校验，绑定单向不可改） */
+    workspaceId?: string | null
     /** 新会话的显式目标（当前频道的基础成员 ID） */
     toAgentId?: string
     clientMessageId?: string
@@ -892,6 +917,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     instanceKind?: 'manual' | 'task' | 'project' | 'auto'
     /** 用户选择的工作目录（首条消息建会话时透传） */
     workProjectId?: string | null
+    /** R33 工作区绑定（可选；校验与单向绑定在 createChannelSession 服务端完成） */
+    workspaceId?: string | null
   }, start: (session: Awaited<ReturnType<ManagerA2A['createChannelSession']>>) => Promise<T>): Promise<T> {
     // 未显式选择产品时仅沿用唯一绑定，由会话创建校验其他情况。
     let productId = input.productId
@@ -1301,6 +1328,12 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     }
     catch { accessMode = 'inherit' }
     if (accessMode === 'disabled') return []
+    // R33 工作区记忆作用域:绑定 workspace 且 memory.mode=workspace 的会话,跨频道读取
+    // (owner 级共享区 + 跨频道经验)限制在工作区挂载频道集合内;查找失败/未绑定 → 原口径。
+    const wsScope = typeof this.deps.repos.memories.workspaceMemoryScopeOf === 'function'
+      ? this.deps.repos.memories.workspaceMemoryScopeOf(accessSessionId)
+      : null
+    const wsMountedIds = wsScope?.mode === 'workspace' ? new Set(wsScope.channelIds) : null
     const crossChannelReadable = accessMode === 'inherit' || accessMode === 'readonly'
     const out: Array<{
       id: string
@@ -1324,8 +1357,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const rankOf = (id: string): number => bm25Of.get(id) ?? Number.MAX_SAFE_INTEGER
 
     // ── 1) 共享区(owner 级 global)：与 L2 同口径，isolated/disabled 不读 ──
+    // R33:workspace 模式下挂载集合过滤(空集合 → 空结果,不 owner-wide)。
     if (input.scope === 'global' && ownerUserId && crossChannelReadable) {
-      const wsRows = this.deps.repos.memories.searchWorkspaceShared(matchQuery, ownerUserId, limit)
+      const wsRows = this.deps.repos.memories.searchWorkspaceShared(matchQuery, ownerUserId, limit, null, wsMountedIds ? [...wsMountedIds] : undefined)
       for (const r of wsRows) {
         if (seen.has(r.id)) continue
         // 停用频道的行不得再浮出（owner 归属不变，但频道已下线）
@@ -1364,6 +1398,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       if (input.scope === 'product' && !ownScope) return out
       if (input.scope === 'line' && !selfLineId) return out
       others = this.otherSameOwnerChannels(channelId).filter((c) => {
+        // R33:workspace 模式下跨频道经验只看挂载频道集合(本频道自身由绑定保证在集合内)。
+        if (wsMountedIds && !wsMountedIds.has(c.id)) return false
         if (this.channelModeOf(c.id) !== 'production_line_integrated') return false
         if (input.scope !== 'line') return true
         const bindings = this.deps.repos.memories.channelScope(c.id)

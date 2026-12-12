@@ -15,7 +15,7 @@
  * 待 Channel 任务全部收口后的下一个 tick 立即补触发(next_run_at 已过仍判到期)。
  * 计划自身的在途 run 未收口前绝不二次触发(state=running 先于到期判定短路)。
  */
-import type { ScheduledTaskRow } from '../db/database'
+import type { ScheduledTaskRow, ScheduledTaskRunRow } from '../db/database'
 import type { ScheduledTaskRepo } from '../db/scheduled-task.repo'
 import { getConfiguredTimeZone, formatIsoInTimeZone } from '@/shared/local-time.mjs'
 
@@ -24,6 +24,18 @@ const L = { p: '[workshop.schedule]' }
 
 /** 固定间隔下限(60s):挡住误配的高频触发打爆 Channel 任务队列 */
 export const SCHEDULE_MIN_INTERVAL_MS = 60_000
+
+/** once 模式 runAt 边界:≥ now+60s(防误建立刻触发的计划)且 ≤ now+365d */
+export const SCHEDULE_ONCE_MIN_DELAY_MS = 60_000
+export const SCHEDULE_ONCE_MAX_HORIZON_MS = 365 * 24 * 60 * 60 * 1000
+
+/**
+ * 在途 run 楔死兜底窗口(评审 D3):任务行长期停在非终态(如 Channel 被停用、
+ * agent 被卸载,无人推进任务状态机)时,run 永远 RUNNING → 409 SCHEDULE_RUNNING
+ * 守卫永久挡住删除/再启用。超过本窗口仍无终态 → 按 FAILED 收口(契约 D3;
+ * 默认 24h,宽于既有「任务行消失 1h 判失败」窗口,避免误杀长任务)。
+ */
+export const SCHEDULE_RUN_MAX_LIFETIME_MS = 24 * 60 * 60 * 1000
 
 /** 任务终态(与 types/task TERMINAL_TASK_STATES 同集;此处独立声明避免运行时反向依赖) */
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELED'])
@@ -62,7 +74,7 @@ export function configuredTimeZone(): string {
  * @returns ISO 字符串;参数非法返回 null(调用方按「无下次」处理)
  */
 export function computeNextRunAt(
-  mode: 'interval' | 'daily',
+  mode: 'interval' | 'daily' | 'once',
   intervalMs: number,
   dailyTime: string,
   from: Date,
@@ -85,31 +97,43 @@ export function computeNextRunAt(
     }
     return formatIsoInTimeZone(candidate, timeZone)
   }
+  // once:一次性计划触发后无「下次」(首触发时刻在创建/修改时由 runAt 直接落库)
   return null
 }
 
 /** 计划触发输入(管理面校验后的规范形状) */
 export interface SchedulePlanInput {
-  mode: 'interval' | 'daily'
+  mode: 'interval' | 'daily' | 'once'
   intervalMs?: number
   dailyTime?: string
+  /** once 模式触发时刻(ISO instant;interval/daily 忽略) */
+  runAt?: string
 }
 
 /** 校验计划参数并计算首个 next_run_at(创建/修改共用;非法抛错文案面向 API) */
-export function validatePlanAndComputeFirstRun(input: SchedulePlanInput, from: Date): { intervalMs: number, dailyTime: string, nextRunAt: string | null } {
+export function validatePlanAndComputeFirstRun(input: SchedulePlanInput, from: Date): { intervalMs: number, dailyTime: string, runAt: string, nextRunAt: string | null } {
   if (input.mode === 'interval') {
     const intervalMs = input.intervalMs ?? 0
     if (!Number.isFinite(intervalMs) || intervalMs < SCHEDULE_MIN_INTERVAL_MS) {
       throw new Error(`固定间隔至少 ${Math.floor(SCHEDULE_MIN_INTERVAL_MS / 1000)} 秒`)
     }
-    return { intervalMs, dailyTime: '', nextRunAt: computeNextRunAt('interval', intervalMs, '', from) }
+    return { intervalMs, dailyTime: '', runAt: '', nextRunAt: computeNextRunAt('interval', intervalMs, '', from) }
   }
   if (input.mode === 'daily') {
     const dailyTime = (input.dailyTime ?? '').trim()
     if (!isValidDailyTime(dailyTime)) throw new Error('每日定点时刻须为合法 HH:MM(24 小时制)')
-    return { intervalMs: 0, dailyTime, nextRunAt: computeNextRunAt('daily', 0, dailyTime, from) }
+    return { intervalMs: 0, dailyTime, runAt: '', nextRunAt: computeNextRunAt('daily', 0, dailyTime, from) }
   }
-  throw new Error('mode 只支持 interval(固定间隔)或 daily(每日定点)')
+  if (input.mode === 'once') {
+    const raw = (input.runAt ?? '').trim()
+    const at = raw ? Date.parse(raw) : Number.NaN
+    if (!raw || Number.isNaN(at)) throw new Error('once 模式需要合法的 runAt(ISO 时间戳)')
+    if (at < from.getTime() + SCHEDULE_ONCE_MIN_DELAY_MS) throw new Error('runAt 至少须在 60 秒之后')
+    if (at > from.getTime() + SCHEDULE_ONCE_MAX_HORIZON_MS) throw new Error('runAt 不能超过 365 天')
+    const runAt = new Date(at).toISOString()
+    return { intervalMs: 0, dailyTime: '', runAt, nextRunAt: runAt }
+  }
+  throw new Error('mode 只支持 interval(固定间隔)、daily(每日定点)或 once(一次性)')
 }
 
 /** ScheduleRuntime 依赖(manager 注入;全部收窄为最小面,便于单测替身) */
@@ -122,6 +146,8 @@ export interface ScheduleRuntimeDeps {
   channelHasActiveTasks: (channelId: string) => boolean
   /** 任务状态读取(run 收口对账;任务已不存在返回 undefined) */
   getTaskState: (taskId: string) => string | undefined
+  /** run 到达真实终态(含对账/熔断/楔死兜底路径)时的产出回调(通知面;缺省无产出) */
+  onRunOutcome?: (input: { schedule: ScheduledTaskRow, run: ScheduledTaskRunRow, state: 'COMPLETED' | 'FAILED', error: string }) => void
   /** tick 周期(env WORKSHOP_SCHEDULE_TICK_MS 可覆写;缺省 10s) */
   tickMs?: number
 }
@@ -213,13 +239,18 @@ export class ScheduleRuntime {
   private isDue(schedule: ScheduledTaskRow, now: Date): boolean {
     let next = schedule.nextRunAt
     if (!next) {
-      const base = schedule.lastRunAt ?? schedule.createdAt
-      const computed = computeNextRunAt(
-        schedule.mode as 'interval' | 'daily',
-        schedule.intervalMs,
-        schedule.dailyTime,
-        new Date(base),
-      )
+      // once:无推导式,唯一合法的首触发时刻就是 runAt 本身
+      const computed = schedule.mode === 'once'
+        ? (schedule.runAt && !Number.isNaN(Date.parse(schedule.runAt)) ? schedule.runAt : null)
+        : (() => {
+            const base = schedule.lastRunAt ?? schedule.createdAt
+            return computeNextRunAt(
+              schedule.mode as 'interval' | 'daily',
+              schedule.intervalMs,
+              schedule.dailyTime,
+              new Date(base),
+            )
+          })()
       // 参数已损坏(无法推导)→ 停用并留痕,避免每 tick 空转
       if (!computed) {
         this.deps.repo.update(schedule.id, { enabled: 0, state: 'failed' })
@@ -245,16 +276,28 @@ export class ScheduleRuntime {
         continue
       }
       if (schedule.state !== 'running') {
-        // 计划已被手动改状态/停用:run 孤儿,直接收口不推进计划
+        // 计划已被手动改状态/停用:run 孤儿,直接收口不推进计划(终态仍如实产出通知)
         this.deps.repo.finishRun(run.id, { state: 'FAILED', error: '计划在途状态被外部变更' })
+        this.emitOutcome(schedule.id, run.id, 'FAILED', '计划在途状态被外部变更')
         continue
       }
       if (run.taskId) {
         const state = this.deps.getTaskState(run.taskId)
-        if (state && !TERMINAL.has(state)) continue // 任务还在跑,等下一个 tick
+        if (state && !TERMINAL.has(state)) {
+          // 楔死兜底(D3):任务行长期非终态(如 Channel 被停用致 agent 全部卸载,无人推进)
+          // → 超窗按 FAILED 收口,解除 409 SCHEDULE_RUNNING 对删除/再启用的永久阻塞。
+          if (now.getTime() - new Date(run.startedAt).getTime() > SCHEDULE_RUN_MAX_LIFETIME_MS) {
+            const err = `任务长期无终态(超 ${Math.round(SCHEDULE_RUN_MAX_LIFETIME_MS / 3_600_000)} 小时判失败)`
+            this.deps.repo.finishRun(run.id, { taskId: run.taskId, state: 'FAILED', error: err })
+            this.finalizeFailure(this.deps.repo.findById(schedule.id) ?? schedule, err)
+            this.emitOutcome(schedule.id, run.id, 'FAILED', err)
+          }
+          continue // 任务还在跑,等下一个 tick
+        }
         if (state === 'COMPLETED') {
           this.deps.repo.finishRun(run.id, { taskId: run.taskId, state: 'COMPLETED' })
           this.finalizeSuccess(schedule)
+          this.emitOutcome(schedule.id, run.id, 'COMPLETED', '')
           continue
         }
         const err = state
@@ -265,6 +308,7 @@ export class ScheduleRuntime {
         if (err) {
           this.deps.repo.finishRun(run.id, { taskId: run.taskId, state: 'FAILED', error: err })
           this.finalizeFailure(schedule, err)
+          this.emitOutcome(schedule.id, run.id, 'FAILED', err)
         }
         // err 为空 = 任务行短暂不可读(竞态),下个 tick 重试
         continue
@@ -273,7 +317,22 @@ export class ScheduleRuntime {
       if (now.getTime() - new Date(run.startedAt).getTime() > 3_600_000) {
         this.deps.repo.finishRun(run.id, { state: 'FAILED', error: '任务提交悬死(超 1 小时)' })
         this.finalizeFailure(schedule, '任务提交悬死')
+        this.emitOutcome(schedule.id, run.id, 'FAILED', '任务提交悬死')
       }
+    }
+  }
+
+  /** run 终态产出(通知面;回调异常绝不反噬调度主流程) */
+  private emitOutcome(scheduleId: string, runId: string, state: 'COMPLETED' | 'FAILED', error: string): void {
+    if (!this.deps.onRunOutcome) return
+    try {
+      const schedule = this.deps.repo.findById(scheduleId)
+      const run = this.deps.repo.findRun(runId)
+      if (!schedule || !run) return
+      this.deps.onRunOutcome({ schedule, run, state, error })
+    }
+    catch (err) {
+      console.error(`${L.p} run 终态产出回调失败(不影响调度):`, err instanceof Error ? err.message : err)
     }
   }
 
@@ -284,7 +343,9 @@ export class ScheduleRuntime {
    */
   async fire(schedule: ScheduledTaskRow, triggerKind: 'timer' | 'manual', now: Date = new Date()): Promise<FireResult> {
     if (schedule.state === 'running') return { ok: false, reason: 'already_running' }
-    if (schedule.enabled !== 1) return { ok: false, reason: 'disabled' }
+    // done 的 once 计划只允许**手动**再跑一次,且不再启用(契约 D1);timer 永不触碰 done 计划
+    const isDoneOnceManual = triggerKind === 'manual' && schedule.mode === 'once' && schedule.state === 'done'
+    if (schedule.enabled !== 1 && !isDoneOnceManual) return { ok: false, reason: 'disabled' }
     // manual 也要过忙等守卫(timer 路径已过;此处保证两路语义一致)
     if (this.deps.channelHasActiveTasks(schedule.channelId)) {
       if (triggerKind === 'manual') {
@@ -325,21 +386,36 @@ export class ScheduleRuntime {
       const message = err instanceof Error ? err.message : String(err)
       this.deps.repo.finishRun(run.id, { state: 'FAILED', error: message })
       this.finalizeFailure(this.deps.repo.findById(schedule.id) ?? schedule, message)
+      this.emitOutcome(schedule.id, run.id, 'FAILED', message)
       console.error(`${L.p} 计划「${schedule.name}」触发失败:`, message)
       return { ok: false, error: message, runId: run.id }
     }
   }
 
-  /** 成功收口:连续失败清零，已停用则不再调度。 */
+  /** 成功收口:连续失败清零，已停用则不再调度;once 计划本轮真实完成 → done(契约 D1)。 */
   private finalizeSuccess(schedule: ScheduledTaskRow): void {
+    if (schedule.mode === 'once') {
+      this.deps.repo.update(schedule.id, { enabled: 0, state: 'done', consecutiveFailures: 0 })
+      return
+    }
     this.deps.repo.update(schedule.id, { state: schedule.enabled === 1 ? 'idle' : 'disabled', consecutiveFailures: 0 })
   }
 
-  /** 失败收口:记录实际失败；仅对仍启用的计划执行熔断。 */
+  /** 失败收口:记录实际失败；仅对仍启用的计划执行熔断;once 计划唯一一轮已走完 → done。 */
   private finalizeFailure(schedule: ScheduledTaskRow, error: string): void {
     const consecutive = schedule.consecutiveFailures + 1
     const enabled = schedule.enabled === 1
     const tripped = enabled && schedule.maxConsecutiveFailures > 0 && consecutive >= schedule.maxConsecutiveFailures
+    if (schedule.mode === 'once') {
+      // once 无「下一轮重试」语义:真实结果(失败)即终态 done,不再保留 failed 熔断态
+      this.deps.repo.update(schedule.id, {
+        state: 'done',
+        enabled: 0,
+        failCount: schedule.failCount + 1,
+        consecutiveFailures: consecutive,
+      })
+      return
+    }
     this.deps.repo.update(schedule.id, {
       state: !enabled ? 'disabled' : tripped ? 'failed' : 'idle',
       failCount: schedule.failCount + 1,

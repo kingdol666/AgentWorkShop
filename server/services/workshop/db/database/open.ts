@@ -11,6 +11,7 @@ import { migrateProjectColumns, ensureProjectIndexes, migrateApprovedSlotScope }
 import { migrateSessionContextColumns, migrateSessionChannelModeColumn, ensureSessionIndexes } from './migrations-session'
 import { migrateSessionWorkProjects } from './migrations-session-work-project'
 import { migrateSessionScopeColumns } from './migrations-session-scope'
+import { migrateChannelAgentPersonalization } from './migrations-agent-personalization'
 import { migrateTaskRecoveryColumns } from './migrations-task-recovery'
 import { migrateExperienceColumns, ensureExperienceIndexes } from './migrations-experience'
 import { migratePrefabColumns } from './migrations-prefab'
@@ -22,6 +23,7 @@ import { migrateMemoryCuration } from './migrations-memory-curation'
 import { migrateMemoryEffect } from './migrations-memory-effect'
 import { migrateParameterProposals } from './migrations-parameter-proposal'
 import { migrateMemoryAccessMode } from './migrations-memory-policy'
+import { migrateScheduleOnceColumns, ensureUserNotificationPrefsTable } from './migrations-schedules'
 import { migrateMemoryBlocks } from './migrations-memory-blocks'
 import { migrateMemoryValidity } from './migrations-memory-validity'
 import { migrateMemoryGraph } from './migrations-memory-graph'
@@ -39,6 +41,8 @@ import { ensureMigrationLedger, assertMigrationFingerprint, fingerprintMigration
 import { seedDefaultWorkshopData } from './seed'
 import { holdLegacyActiveTasks } from '../../runtime/task-engine/legacy-recovery'
 import { ensureWorkspaceDisplaySettingsTable } from '../workspace-display-settings.repo'
+import { ensureWorkspaceSettingsTable } from '../workspace-settings.repo'
+import { migrateSessionWorkspaceColumn } from './migrations-session-workspace'
 
 export const require = createRequire(import.meta.url)
 export function openWorkshopDb(path: string): DatabaseSync {
@@ -99,6 +103,8 @@ export function initWorkshopDb(db: DatabaseSync): void {
   migrateSessionWorkProjects(db)
   // 全工作台 session 作用域（2026-12-03）：channel_agents/channel_events 的平台 session 维度
   migrateSessionScopeColumns(db)
+  // R33 Agent 个性化（channel_agents.personalization_json；空串 = 默认行为，零变化）
+  migrateChannelAgentPersonalization(db)
   // 会话级 runtime 覆盖（additive 新表；不改 SCHEMA_SQL 契约，无行 = 继承成员配置）
   migrateSessionRuntimeOverrides(db)
   // 会话绑定范围覆盖（product/line/recipes 运行期可改；无行 = 创建快照）
@@ -180,6 +186,9 @@ export function initWorkshopDb(db: DatabaseSync): void {
   migrateDropOwnerFks(db)
   // Workspace card personalization is additive; create it after any legacy Workspace rebuild.
   ensureWorkspaceDisplaySettingsTable(db)
+  // R33 工作区运行时设置(记忆作用域/知识库/指令;owner-scoped,运行期服务端强制)+ 会话绑定列。
+  ensureWorkspaceSettingsTable(db)
+  migrateSessionWorkspaceColumn(db)
   // tasks rebuild 会丢索引；重建后再补一次项目索引（幂等）。
   ensureProjectIndexes(db)
   ensureSessionIndexes(db)
@@ -221,6 +230,9 @@ export function initWorkshopDb(db: DatabaseSync): void {
   holdLegacyActiveTasks(db)
   // v32(ONT):Profile 冻结本体引用摘要(缺省 [] = 无本体约束域;只前滚,不回填)
   migrateAddColumn(db, 'optimizer_profiles', 'ontology_refs_json', 'TEXT NOT NULL DEFAULT \'[]\'')
+  // R33 Stream D:once 计划列(scheduled_tasks.run_at)+ 用户通知 webhook 偏好表(幂等)
+  migrateScheduleOnceColumns(db)
+  ensureUserNotificationPrefsTable(db)
   seedDefaultWorkshopData(db)
 }
 

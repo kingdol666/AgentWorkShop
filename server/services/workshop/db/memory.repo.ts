@@ -13,6 +13,7 @@ import { listBlocks, type MemoryBlock } from '../memory/blocks'
 import { documentIndex } from '../memory/documents'
 import { loadWorkingMemory, upsertWorkingMemory, type WorkingMemoryRow } from '../memory/working'
 import { createMemoryGraphRepo } from '../memory/graph/repo'
+import { workspaceMemoryScopeOf, type WorkspaceMemoryScope } from './workspace-settings.repo'
 
 /** 团队共享记忆域 sentinel(单 channel 内全员可读) */
 export const TEAM_AGENT_ID = '__team__'
@@ -685,12 +686,21 @@ export function createMemoryRepo(db: DatabaseSync) {
      * 共享区（owner 级）检索：`scope_kind='global'` + 严格 owner，跨 Channel。
      * 注入门槛：人工行恒可见；经验需 validated + 已部署（无版本头 = none，fail-closed）；
      * 普通语义行按 active/validated 放行。排序：pin 优先 → bm25。
+     * R33 工作区作用域：channelIds 给定时额外按 `m.channel_id IN (...)` 过滤
+     * （workspace 模式下共享区读取只限挂载频道集合；空数组直接空集）。
      */
-    searchWorkspaceShared(matchQuery: string, ownerUserId: string, limit: number, at?: string | null): Array<MemoryRow & { bm25: number }> {
+    searchWorkspaceShared(matchQuery: string, ownerUserId: string, limit: number, at?: string | null, channelIds?: string[]): Array<MemoryRow & { bm25: number }> {
       if (!ownerUserId) return []
       // 生命周期窗口（2026-11-28 审核轮）：L2 直接拼进提示，之前不过 valid_from/valid_to，
       // 已失效的 global 经验仍会被自动注入。asOf 缺省取当前时刻，与 inScope 同口径。
       const asOf = at ?? new Date().toISOString()
+      // R33:挂载集合为空 → 无命中(IN () 非法 SQL,必须前置短路)
+      const ids = channelIds && channelIds.length > 0 ? channelIds : null
+      if (channelIds && !ids) return []
+      const channelFilter = ids ? `AND m.channel_id IN (${ids.map(() => '?').join(', ')})` : ''
+      const args: Array<string | number> = ids
+        ? [matchQuery, ownerUserId, ...ids, asOf, asOf, limit]
+        : [matchQuery, ownerUserId, asOf, asOf, limit]
       return db.prepare(
         `SELECT ${COLS}, f.rank AS bm25
            FROM agent_memories_fts f
@@ -698,6 +708,7 @@ export function createMemoryRepo(db: DatabaseSync) {
           WHERE agent_memories_fts MATCH ?
             AND m.scope_kind = 'global'
             AND m.owner_user_id = ?
+            ${channelFilter}
             AND m.deleted_at IS NULL
             AND m.status != 'retired'
             AND (m.valid_from IS NULL OR m.valid_from = '' OR m.valid_from <= ?)
@@ -710,7 +721,7 @@ export function createMemoryRepo(db: DatabaseSync) {
               OR (m.kind != 'experience' AND m.status IN ('active', 'validated'))
             )
           ORDER BY m.pinned DESC, f.rank LIMIT ?`,
-      ).all(matchQuery, ownerUserId, asOf, asOf, limit) as unknown as Array<MemoryRow & { bm25: number }>
+      ).all(...args) as unknown as Array<MemoryRow & { bm25: number }>
     },
 
     /** bm25 检索(恒含 team 共享行;matchQuery 为 OR 连接切分词;sessionId 给定→仅该 session 作用域行) */
@@ -826,19 +837,35 @@ export function createMemoryRepo(db: DatabaseSync) {
         : listRecentStmt.all(agentId, limit)) as unknown as MemoryRow[]
     },
 
-    /** Memory Fabric 访问策略：session 覆盖 channel（inherit = 沿用默认） */
+    /** Memory Fabric 访问策略：session 覆盖 channel（inherit = 沿用默认）。
+     *  R33 工作区绑定：会话绑定的工作区 memory.mode=disabled → 结果覆盖为 disabled
+     *  （不删任何行，只停读写；工作区查找失败保持 legacy 结果不变）。 */
     memoryAccessMode(channelId: string, sessionId?: string | null): 'inherit' | 'isolated' | 'disabled' | 'readonly' {
       try {
         const sessionMode = sessionId
           ? (db.prepare('SELECT memory_access_mode AS mode FROM channel_sessions WHERE id = ?').get(sessionId) as { mode?: string } | undefined)?.mode
           : undefined
-        if (sessionMode && sessionMode !== 'inherit') return sessionMode as 'isolated' | 'disabled' | 'readonly'
-        const channelMode = (db.prepare('SELECT memory_access_mode AS mode FROM channels WHERE id = ?').get(channelId) as { mode?: string } | undefined)?.mode
-        return (channelMode === 'isolated' || channelMode === 'disabled' || channelMode === 'readonly') ? channelMode : 'inherit'
+        let resolved: 'inherit' | 'isolated' | 'disabled' | 'readonly'
+        if (sessionMode && sessionMode !== 'inherit') resolved = sessionMode as 'isolated' | 'disabled' | 'readonly'
+        else {
+          const channelMode = (db.prepare('SELECT memory_access_mode AS mode FROM channels WHERE id = ?').get(channelId) as { mode?: string } | undefined)?.mode
+          resolved = (channelMode === 'isolated' || channelMode === 'disabled' || channelMode === 'readonly') ? channelMode : 'inherit'
+        }
+        if (resolved !== 'disabled') {
+          const wsScope = workspaceMemoryScopeOf(db, sessionId)
+          if (wsScope?.mode === 'disabled') return 'disabled'
+        }
+        return resolved
       }
       catch {
         return 'inherit'
       }
+    },
+
+    /** R33 工作区记忆作用域（B3 单一助手）：会话绑定 → { workspaceId, mode, channelIds } | null。
+     *  未绑定/查找失败 → null（legacy 口径）。workspace 模式的跨频道读取限制在 channelIds 内。 */
+    workspaceMemoryScopeOf(sessionId?: string | null): WorkspaceMemoryScope | null {
+      return workspaceMemoryScopeOf(db, sessionId)
     },
 
     /** 批次 J：核心块 / 文件索引 / 工作记忆（Fabric 注入面） */

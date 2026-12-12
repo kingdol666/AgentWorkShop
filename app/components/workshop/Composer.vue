@@ -24,7 +24,7 @@ import { useUserStore } from '@/app/stores/workshop/user'
 import { useChatStore, chatErrorCode, chatErrorMessage } from '@/app/stores/workshop/chat'
 import { useComposerMentions, type ComposerMode, type MentionCandidate } from '@/app/composables/workshop/useComposerMentions'
 import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
-import { chatDraftKey, requestChatDraftFocus, useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
+import { chatDraftKey, moveChatDraftScope, requestChatDraftFocus, useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
 import { sessionComposerPath, sessionSkillItems, uploadChatAttachment, useComposerSkillCatalog } from '@/app/composables/workshop/useSessionComposerTools'
 import WorkProjectPicker from '@/app/components/workshop/WorkProjectPicker.vue'
 import ComposerToolbar from '@/app/components/workshop/composer/ComposerToolbar.vue'
@@ -60,6 +60,8 @@ const composerScope = (sessionId?: string) => chatDraftKey({
   sessionId,
   workProjectId: workProjectId.value,
 })
+/** 会话请求体随带的 Workspace(路由作用域);服务端用于会话绑定,忽略也无害 */
+const workspaceScope = (): string | undefined => typeof route.params.wsId === 'string' && route.params.wsId ? route.params.wsId : undefined
 const draftScope = computed(() => composerScope())
 const draft = useScopedChatDraft(nuxtApp, draftScope, {
   text: '',
@@ -101,7 +103,17 @@ watch([workProjects, workProjectsLoaded], ([list, loaded]) => {
 })
 function onProjectSelected(project: { id: string } | null) {
   if (!canLeaveDraft()) return
+  const previousScope = draftScope.value
   workProjectId.value = project?.id ?? null
+  const nextScope = composerScope()
+  if (previousScope && previousScope !== nextScope) {
+    // 作用域键含 workProjectId:把已输入的文本与 @/skill/task 意图迁到新作用域,
+    // 否则换项目的一瞬间可见文本就"消失"(textarea 被重键后读回空草稿)。
+    moveChatDraftScope(nuxtApp, previousScope, nextScope, nextScope)
+    // 旧作用域就此抛弃:排队文件(持有 File 句柄)与幂等 key 一并丢弃,附件不随行。
+    firstMessageDrafts.delete(previousScope)
+    pendingSends.delete(previousScope)
+  }
 }
 
 // ===== 频道切换:拉权限(非成员也可调用)+ 名册(非成员 403 → 静默空名册) =====
@@ -264,6 +276,16 @@ const fingerprintOf = (text: string, replyToId: string | null, mentions: AepChat
 interface DraftAttachment { key: string, file: File, uploadedId?: string }
 interface FirstMessageDraft { files: DraftAttachment[], sessionId?: string, pending?: PendingSend }
 const firstMessageDrafts = reactive(new Map<string, FirstMessageDraft>())
+/** 排队文件持有 File 句柄、pendingSends 无限累积:按最近写入保留有限个作用域(当前作用域不淘汰) */
+const SCOPE_CACHE_CAP = 6
+function trimScopeCache<T>(cache: Map<string, T>, activeScope: string | undefined): void {
+  let guard = cache.size
+  while (cache.size > SCOPE_CACHE_CAP && guard-- > 0) {
+    const oldest = cache.keys().next().value as string
+    if (oldest === activeScope) break
+    cache.delete(oldest)
+  }
+}
 const currentFileDraft = computed(() => draftScope.value ? firstMessageDrafts.get(draftScope.value) : undefined)
 const queuedFiles = computed(() => currentFileDraft.value?.files ?? [])
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -294,6 +316,8 @@ function addFiles(files: FileList | null | undefined): void {
   }
   if (!firstMessageDrafts.has(scope)) firstMessageDrafts.set(scope, { files: [] })
   for (const file of Array.from(files)) firstMessageDrafts.get(scope)!.files.push({ key: newClientMessageId(), file })
+  trimScopeCache(firstMessageDrafts, scope)
+  trimScopeCache(pendingSends, scope)
 }
 
 function onFilesSelected(event: Event): void {
@@ -493,6 +517,7 @@ async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, cre
     toAgentId: target,
     clientMessageId: draft.pending.clientMessageId,
     attachmentIds,
+    workspaceId: workspaceScope(),
   })
   return { sessionId, toAgentName: result.data?.toAgentName }
 }
@@ -562,6 +587,7 @@ async function send(): Promise<void> {
         if (pending?.fingerprint !== fp) {
           pending = { clientMessageId: newClientMessageId(), fingerprint: fp }
           pendingSends.set(scope, pending)
+          trimScopeCache(pendingSends, scope)
         }
         const res = await api.startSession(channelId, {
           kind: 'chat',
@@ -570,6 +596,7 @@ async function send(): Promise<void> {
           toAgentId: agent?.id,
           clientMessageId: pending.clientMessageId,
           workProjectId: projectId,
+          workspaceId: workspaceScope(),
         })
         data = res.data!
       }
@@ -609,6 +636,7 @@ async function send(): Promise<void> {
         kind: 'task',
         title,
         workProjectId: projectId,
+        workspaceId: workspaceScope(),
         task: {
           title,
           description,
@@ -648,6 +676,7 @@ async function send(): Promise<void> {
             title: firstLine(text),
             toAgentId: target,
             workProjectId: projectId,
+            workspaceId: workspaceScope(),
           })).data!
       if (isCurrent()) {
         message.success(t('composer.sessionMessageStarted', { p0: name || data.toAgentName || 'Agent' }))
