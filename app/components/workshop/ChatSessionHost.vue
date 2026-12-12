@@ -36,6 +36,8 @@ const loaded = ref(false)
 const sessionView = ref<InstanceType<typeof SessionChatView> | null>(null)
 let listSeq = 0
 
+defineExpose({ canLeaveDraft: () => sessionView.value?.canLeaveDraft() ?? true })
+
 function selectSession(next: string | null): void {
   if (next !== sessionId.value && (sessionView.value?.canLeaveDraft() ?? true)) sessionId.value = next
 }
@@ -204,7 +206,9 @@ watch(sessionListRevision, () => {
       </div>
     </div>
 
-    <SessionWelcome v-if="!sessionId" />
+    <SessionWelcome v-if="!sessionId">
+      <slot name="draft-composer" />
+    </SessionWelcome>
     <SessionChatView
       v-else
       :key="sessionId"

@@ -20,12 +20,14 @@
  */
 import { useResponsive } from '@/app/composables/useResponsive'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
+import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import ConsoleRail from '@/app/components/workshop/console/Rail.vue'
 import ConsoleTopbar from '@/app/components/workshop/console/Topbar.vue'
 import ConsoleLeftPane from '@/app/components/workshop/console/LeftPane.vue'
 import ConsoleCenterPane from '@/app/components/workshop/console/CenterPane.vue'
 import ConsoleRightPane from '@/app/components/workshop/console/RightPane.vue'
 import ConsoleDock from '@/app/components/workshop/console/Dock.vue'
+import DraftComposer from '@/app/components/workshop/console/DraftComposer.vue'
 // composable 放在 app/pages/workshop/composables/(与 teams.vue 共用同一目录):
 // 本页在 w/ 子目录下,故是 `../composables/…` 而不是 `./composables/…`
 import { useWorkspaceAuth } from '../composables/useWorkspaceAuth'
@@ -55,10 +57,16 @@ const {
   resizeRight,
   LEFT_W_DEFAULT,
   RIGHT_W_DEFAULT,
-  view,
+  view: currentView,
   viewOptions,
   onViewKey,
-} = useWorkspaceShell(isDesktop, channelId)
+} = useWorkspaceShell(isDesktop, channelId, () => canLeaveComposer())
+const view = computed({
+  get: () => currentView.value,
+  set: (next) => {
+    if (next !== currentView.value && canLeaveComposer()) currentView.value = next
+  },
+})
 
 /**
  * 全工作台会话选中态（2026-12-03）：侧栏/时间线/泳道/任务板/同屏/小镇/检查器共用。
@@ -67,6 +75,7 @@ const {
 const route = useRoute()
 const router = useRouter()
 const api = useWorkshopApi()
+const wsStore = useWorkspacesStore()
 const selection = shallowRef<{ channelId: string, id: string | null }>()
 /** 新会话默认工作目录（侧栏项目「+」或上次选择；首条消息建会话时绑定） */
 const newChatProjectId = ref<string | null>(null)
@@ -81,6 +90,7 @@ watch(newChatProjectId, (id) => {
   else window.localStorage.removeItem('aw:new-chat-project')
 })
 function startNewSessionInProject(projectId: string) {
+  if (!channelId.value || !canLeaveComposer()) return
   newChatProjectId.value = projectId
   openChatSession(null)
   view.value = 'chat'
@@ -91,7 +101,9 @@ function onSessionArchived(payload: { channelId: string, sessionId: string }) {
 }
 const chatSessionId = computed({
   get: () => selection.value?.channelId === channelId.value ? selection.value?.id ?? null : null,
-  set: openChatSession,
+  set: (id) => {
+    if (canLeaveComposer()) openChatSession(id)
+  },
 })
 
 function replaceSessionQuery(id: string | null): void {
@@ -107,9 +119,20 @@ function openChatSession(id: string | null): void {
   replaceSessionQuery(id)
 }
 
+function openNewChat(): void {
+  if (!channelId.value || !canLeaveComposer()) return
+  openChatSession(null)
+  view.value = 'chat'
+  if (narrowUI.value) leftOpen.value = false
+}
+
 // 深链指定了频道时，侧栏选择要更新 URL；没有深链时继续由工作区状态驱动。
 function selectWorkspaceChannel(id: string): void {
-  if (id === channelId.value || typeof route.query.channel !== 'string') return
+  if (!workspace.value?.channelIds.includes(id) || !canLeaveComposer()) return
+  if (narrowUI.value) leftOpen.value = false
+  if (id === channelId.value) return
+  wsStore.setActiveChannel(wsId.value, id)
+  if (typeof route.query.channel !== 'string') return
   const query = { ...route.query }
   query.channel = id
   delete query.session
@@ -118,6 +141,7 @@ function selectWorkspaceChannel(id: string): void {
 
 // Only new URL input can select a deep link. A store-driven channel switch can
 // render before router.replace settles, so the unchanged query still belongs to the old channel.
+const pendingSessionLookup = ref(false)
 watch([channelId, () => route.query.channel, () => route.query.session], async ([channel, queryChannel, querySession], [, prevQueryChannel, prevQuerySession], onCleanup) => {
   if (!channel) return
   const previous = selection.value
@@ -135,9 +159,11 @@ watch([channelId, () => route.query.channel, () => route.query.session], async (
   if (!wanted) return
 
   // Valid sessions need not appear on the first page of the selector.
+  pendingSessionLookup.value = true
   let current = true
   onCleanup(() => {
     current = false
+    pendingSessionLookup.value = false
   })
   const isCurrent = () => current && selection.value === pending && channelId.value === channel
     && route.query.channel === queryChannel && route.query.session === querySession
@@ -148,6 +174,9 @@ watch([channelId, () => route.query.channel, () => route.query.session], async (
   catch (err) {
     const status = (err as { response?: { status?: number } })?.response?.status
     if (isCurrent() && (status === 403 || status === 404)) replaceSessionQuery(null)
+  }
+  finally {
+    if (current) pendingSessionLookup.value = false
   }
 }, { immediate: true })
 
@@ -181,6 +210,37 @@ useHead({ title: () => `${workspace.value?.name ?? 'Workspace'} · AgentWorkShop
 // Escape/遮罩/关闭钮三条关闭路径都汇聚到 leftOpen,这里只需 watch 一处。
 const topbarRef = ref<InstanceType<typeof ConsoleTopbar> | null>(null)
 const leftPaneRef = ref<InstanceType<typeof ConsoleLeftPane> | null>(null)
+const centerPaneRef = ref<InstanceType<typeof ConsoleCenterPane> | null>(null)
+const centerColumn = ref<HTMLElement | null>(null)
+
+const draftComposerRef = ref<InstanceType<typeof DraftComposer> | null>(null)
+const backgroundComposerRef = ref<InstanceType<typeof DraftComposer> | null>(null)
+
+function canLeaveComposer(): boolean {
+  return (centerPaneRef.value?.canLeaveDraft() ?? true)
+    && (draftComposerRef.value?.canLeaveDraft() ?? true)
+    && (backgroundComposerRef.value?.canLeaveDraft() ?? true)
+}
+
+async function focusComposer(): Promise<void> {
+  if (view.value !== 'chat' && !canLeaveComposer()) return
+  view.value = 'chat'
+  await nextTick()
+  centerColumn.value?.querySelector<HTMLTextAreaElement>('textarea:not(:disabled)')?.focus()
+}
+
+provide('aw:can-archive-session', (id: string) => chatSessionId.value !== id || canLeaveComposer())
+
+onBeforeRouteLeave(() => canLeaveComposer())
+onBeforeRouteUpdate((to, from) => {
+  if (to.params.wsId !== from.params.wsId || to.query.channel !== from.query.channel || to.query.session !== from.query.session) {
+    return canLeaveComposer()
+  }
+})
+
+watch(chatSessionId, (id) => {
+  if (id && narrowUI.value) leftOpen.value = false
+})
 watch(leftOpen, (open) => {
   if (!narrowUI.value) return
   // flush:'post' —— 等抽屉 DOM 挂载后再移焦点,否则 closeButton 还是 null
@@ -229,7 +289,7 @@ watch(leftOpen, (open) => {
         @close="leftOpen = false"
         @open-agent="openAgentInChannel"
         @open-palette="paletteOpen = true"
-        @open-session="openChatSession"
+        @open-session="openNewChat"
         @select-channel="selectWorkspaceChannel"
         @new-session-in-project="startNewSessionInProject"
         @archived="onSessionArchived"
@@ -242,7 +302,10 @@ watch(leftOpen, (open) => {
       />
 
       <!-- 中央列:标题条 + 中部视图 + Composer(对话语义的主轴,ChatGPT 同构) -->
-      <section class="center-col">
+      <section
+        ref="centerColumn"
+        class="center-col"
+      >
         <ConsoleTopbar
           ref="topbarRef"
           v-model:view="view"
@@ -260,6 +323,7 @@ watch(leftOpen, (open) => {
           @open-palette="paletteOpen = true"
         />
         <ConsoleCenterPane
+          ref="centerPaneRef"
           v-model:chat-session-id="chatSessionId"
           :session-id="chatSessionId"
           :ws-id="wsId"
@@ -268,6 +332,23 @@ watch(leftOpen, (open) => {
           :narrow="narrowUI"
           @open-task="openTask"
           @open-agent="openAgent"
+        >
+          <template #draft-composer>
+            <DraftComposer
+              v-if="channelId && !pendingSessionLookup"
+              ref="draftComposerRef"
+              v-model:work-project-id="newChatProjectId"
+              :channel-id="channelId"
+              @session-started="onSessionStarted"
+            />
+          </template>
+        </ConsoleCenterPane>
+        <DraftComposer
+          v-if="channelId && view !== 'chat' && !chatSessionId && !pendingSessionLookup"
+          ref="backgroundComposerRef"
+          v-model:work-project-id="newChatProjectId"
+          :channel-id="channelId"
+          @session-started="onSessionStarted"
         />
         <ConsoleDock
           v-if="channelId"
@@ -278,11 +359,9 @@ watch(leftOpen, (open) => {
           v-model:task-id="taskDrawerId"
           v-model:palette-open="paletteOpen"
           v-model:a2a-open="a2aDebugOpen"
-          v-model:work-project-id="newChatProjectId"
           :ws-id="wsId"
           :channel-id="channelId"
-          :session-active="!!chatSessionId"
-          @session-started="onSessionStarted"
+          @compose="focusComposer"
         />
       </section>
 

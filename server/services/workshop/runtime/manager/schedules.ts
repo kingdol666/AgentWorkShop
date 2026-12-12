@@ -248,6 +248,8 @@ export abstract class ManagerSchedules extends ManagerHostTools {
   }): ScheduleView {
     const { row } = this.scheduleChannelGuard(scheduleId, user)
     this.requireOwned(row.ownerUserId, user.id, '定时任务')
+    // 重新启用会重置状态与计时，须等在途 run 收口。
+    if (patch.enabled === 1) this.requireScheduleNotRunning(row)
     const repo = this.deps.repos.schedules!
     const planChanged = (patch.mode !== undefined && patch.mode !== row.mode)
       || (patch.intervalMs !== undefined && patch.intervalMs !== row.intervalMs)
@@ -267,7 +269,8 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     }
     let state: string | undefined
     let consecutiveFailures: number | undefined
-    if (patch.enabled === 0) {
+    // 在途计划只停用后续触发，状态继续由 runtime 按实际结果收口。
+    if (patch.enabled === 0 && row.state !== 'running') {
       state = 'disabled'
     }
     else if (patch.enabled === 1) {
@@ -297,11 +300,18 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     return this.scheduleViewOf(updated)
   }
 
-  /** 删除定时计划 */
+  /** 删除定时计划（在途 run 收口前保留运行记录） */
   removeSchedule(scheduleId: string, user: ActingUser): void {
     const { row } = this.scheduleChannelGuard(scheduleId, user)
     this.requireOwned(row.ownerUserId, user.id, '定时任务')
+    this.requireScheduleNotRunning(row)
     this.deps.repos.schedules.remove(scheduleId)
+  }
+
+  private requireScheduleNotRunning(row: ScheduledTaskRow): void {
+    if (row.state === 'running') {
+      throw new AppError(409, 'SCHEDULE_RUNNING', '该定时任务仍在执行中,请等待本轮结束')
+    }
   }
 
   /**

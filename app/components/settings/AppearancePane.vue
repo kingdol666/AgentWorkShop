@@ -1,311 +1,273 @@
 <script setup lang="ts">
-import { message } from 'ant-design-vue'
+import { readingDensities } from '~/composables/useUiPreferences'
 
 defineProps<{ activeTab: string }>()
 
-const store = useAppStore()
-const config = useRuntimeConfig().public
-const { t, locale, locales, setLocale } = useI18n()
+const { t } = useI18n()
+const {
+  themeMode, setThemeMode, readingDensity, setReadingDensity,
+  accent, setAccent, locale, localeOptions, switchLocale,
+} = useUiPreferences()
 
-/** 强调色预设(控制室低饱和族;默认 = 品牌绿,跟随 config.yml) */
-const defaultAccent = String(config.primaryColor)
+const selectedTheme = computed({ get: () => themeMode.value, set: setThemeMode })
+const selectedDensity = computed({ get: () => readingDensity.value, set: setReadingDensity })
+const selectedLocale = computed({ get: () => locale.value, set: switchLocale })
+
 const colorPresets = [
-  { value: defaultAccent, label: t('settings.accentInk') },
-  { value: '#c9963f', label: t('settings.accentStone') },
-  { value: '#44615a', label: t('settings.accentMoss') },
-  { value: '#3f6094', label: t('settings.accentSlate') },
-  { value: '#6b5aa0', label: t('settings.accentPlum') },
-  { value: '#9c5744', label: t('settings.accentClay') },
-]
-
-const currentAccent = computed(() => store.accent ?? defaultAccent)
-
-function pickAccent(c: string) {
-  store.setAccent(c === defaultAccent ? null : c)
-  message.success(t('settings.accentApplied'))
-}
-
-/** 恢复默认(品牌绿,跟随 config.yml) */
-function resetAccent() {
-  store.setAccent(null)
-  message.success(t('settings.accentReset'))
-}
-
-const localeOptions = computed(() =>
-  (locales.value as Array<{ code: string, name: string }>).map(l => ({
-    label: l.name,
-    value: l.code,
-  })),
-)
-
-const switchLocale = (value: unknown) => {
-  if (value != null) {
-    // 持久化 + 强刷:与 AppHeader 同策略(setup 期词条需重载整体切换)
-    // cookie 参与 SSR 首帧(locale-cookie.global.ts);localStorage 保留为插件回退
-    useCookie('aw.locale', { maxAge: 60 * 60 * 24 * 365 }).value = String(value)
-    localStorage.setItem('aw.locale', String(value))
-    setLocale(String(value) as 'zh-CN' | 'en')
-    window.location.reload()
-  }
-}
+  { key: 'ink', value: null, swatch: 'var(--ink)', label: 'settings.accentInk' },
+  { key: 'amber', value: '#c9963f', swatch: '#c9963f', label: 'settings.accentStone' },
+  { key: 'moss', value: '#44615a', swatch: '#44615a', label: 'settings.accentMoss' },
+  { key: 'slate', value: '#3f6094', swatch: '#3f6094', label: 'settings.accentSlate' },
+  { key: 'plum', value: '#6b5aa0', swatch: '#6b5aa0', label: 'settings.accentPlum' },
+  { key: 'clay', value: '#9c5744', swatch: '#9c5744', label: 'settings.accentClay' },
+] as const
 </script>
 
 <template>
-  <div v-show="activeTab === 'appearance'">
-    <h3 class="section-title">
+  <div
+    v-show="activeTab === 'appearance'"
+    class="appearance"
+  >
+    <h2 class="section-title">
       {{ t('settings.theme') }}
-    </h3>
+    </h2>
     <p class="section-desc">
       {{ t('settings.appearanceDesc') }}
     </p>
 
-    <div class="set-row">
-      <div class="set-text">
-        <div class="set-title">
-          {{ t('settings.primaryColor') }}
-        </div>
-        <div class="set-sub">
-          {{ t('settings.accentDesc') }}
-        </div>
-      </div>
-    </div>
-    <div
-      class="color-swatches"
-      role="group"
-      :aria-label="t('settings.primaryColor')"
-    >
-      <button
-        v-for="c in colorPresets"
-        :key="c.value"
-        type="button"
-        class="swatch"
-        :class="{ on: currentAccent.toLowerCase() === c.value.toLowerCase() }"
-        :aria-pressed="currentAccent.toLowerCase() === c.value.toLowerCase()"
-        :style="{ '--sw': c.value }"
-        :title="c.label"
-        @click="pickAccent(c.value)"
+    <section aria-labelledby="settings-display-heading">
+      <h3
+        id="settings-display-heading"
+        class="appearance-heading"
       >
-        <span
-          class="swatch-dot"
-          aria-hidden="true"
-        />
-        <span class="swatch-label">{{ c.label }}</span>
-        <span
-          v-if="currentAccent.toLowerCase() === c.value.toLowerCase()"
-          class="i-tabler-check swatch-check"
-          aria-hidden="true"
-        />
-      </button>
-    </div>
-    <button
-      type="button"
-      class="aw-pill outline reset-btn"
-      @click="resetAccent"
-    >
-      <span
-        class="i-tabler-rotate"
-        aria-hidden="true"
-      />
-      {{ t('settings.accentResetAction') }}
-    </button>
+        {{ t('settings.displayHeading') }}
+      </h3>
 
-    <div class="toggle-row">
-      <div class="set-text">
-        <!-- 标题固定为开关的语义(暗色模式);此前按当前档位在「亮色/暗色」之间切换,
-             亮色下会出现「亮色 + 开关关」的读数,看起来像"亮色被关掉了"。 -->
-        <div class="set-title">
-          {{ t('common.dark') }}
+      <div class="appearance-row">
+        <div class="appearance-copy">
+          <label
+            class="appearance-label"
+            for="settings-theme"
+          >{{ t('header.theme') }}</label>
+          <p
+            id="settings-theme-desc"
+            class="appearance-help"
+          >
+            {{ t('settings.darkDesc') }}
+          </p>
         </div>
-        <div
-          id="settings-dark-description"
-          class="set-sub"
+        <select
+          id="settings-theme"
+          v-model="selectedTheme"
+          class="preference-select"
+          aria-describedby="settings-theme-desc"
         >
-          {{ t('settings.darkDesc') }}
+          <option value="light">
+            {{ t('common.light') }}
+          </option>
+          <option value="dark">
+            {{ t('common.dark') }}
+          </option>
+        </select>
+      </div>
+
+      <div class="appearance-row">
+        <div class="appearance-copy">
+          <label
+            class="appearance-label"
+            for="settings-density"
+          >{{ t('settings.readingDensity.title') }}</label>
+          <p
+            id="settings-density-desc"
+            class="appearance-help"
+          >
+            {{ t('settings.readingDensity.description') }}
+          </p>
+        </div>
+        <div class="density-control">
+          <div
+            class="density-preview"
+            aria-hidden="true"
+          >
+            <span />
+            <span />
+          </div>
+          <select
+            id="settings-density"
+            v-model="selectedDensity"
+            class="preference-select"
+            aria-describedby="settings-density-desc"
+          >
+            <option
+              v-for="option in readingDensities"
+              :key="option"
+              :value="option"
+            >
+              {{ t(`settings.readingDensity.${option}`) }}
+            </option>
+          </select>
         </div>
       </div>
-      <button
-        type="button"
-        class="switch"
-        :class="{ on: store.isDark }"
-        role="switch"
-        :aria-label="t('common.dark')"
-        :aria-checked="store.isDark"
-        aria-describedby="settings-dark-description"
-        @click="store.toggleDark()"
+
+      <div class="accent-row">
+        <fieldset
+          class="accent-field"
+          aria-describedby="settings-accent-desc"
+        >
+          <legend class="appearance-label">
+            {{ t('settings.primaryColor') }}
+          </legend>
+          <p
+            id="settings-accent-desc"
+            class="appearance-help"
+          >
+            {{ t('settings.accentDesc') }}
+          </p>
+          <div class="color-swatches">
+            <label
+              v-for="color in colorPresets"
+              :key="color.key"
+              class="swatch-option"
+            >
+              <input
+                type="radio"
+                name="settings-accent"
+                class="sr-only"
+                :value="color.key"
+                :checked="accent?.toLowerCase() === color.value?.toLowerCase()"
+                @change="setAccent(color.value)"
+              >
+              <span
+                class="swatch"
+                :style="{ '--swatch-color': color.swatch }"
+              >
+                <span
+                  class="swatch-dot"
+                  aria-hidden="true"
+                />
+                <span>{{ t(color.label) }}</span>
+                <span
+                  class="i-tabler-check swatch-check"
+                  aria-hidden="true"
+                />
+              </span>
+            </label>
+          </div>
+        </fieldset>
+      </div>
+    </section>
+
+    <section aria-labelledby="settings-language-heading">
+      <h3
+        id="settings-language-heading"
+        class="appearance-heading"
       >
-        <span
-          class="knob"
-          aria-hidden="true"
-        />
-      </button>
-    </div>
-
-    <div class="toggle-row">
-      <div class="set-text">
-        <label
-          class="set-title"
-          for="settings-locale"
-        >
-          {{ t('header.language') }}
-        </label>
-        <div class="set-sub">
-          {{ t('settings.languageDesc') }}
+        {{ t('header.language') }}
+      </h3>
+      <div class="appearance-row">
+        <div class="appearance-copy">
+          <label
+            class="appearance-label"
+            for="settings-locale"
+          >{{ t('settings.interfaceLanguage') }}</label>
+          <p
+            id="settings-language-desc"
+            class="appearance-help"
+          >
+            {{ t('settings.languageDesc') }}
+          </p>
         </div>
+        <select
+          id="settings-locale"
+          v-model="selectedLocale"
+          class="preference-select"
+          aria-describedby="settings-language-desc"
+        >
+          <option
+            v-for="option in localeOptions"
+            :key="option.value"
+            :value="option.value"
+            :lang="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select>
       </div>
-      <a-select
-        id="settings-locale"
-        :value="locale"
-        :options="localeOptions"
-        style="width: 140px"
-        @change="switchLocale"
-      />
-    </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.section-title {
-  margin: 0 0 4px;
-  font-family: var(--font-body);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
+.appearance { max-inline-size: 760px; }
+.section-title { margin: 0 0 6px; font: 650 22px/1.2 var(--font-body); letter-spacing: -0.025em; color: var(--ink); }
+.section-desc { margin: 0 0 28px; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
+.appearance section + section { margin-block-start: 26px; }
+.appearance-heading { margin: 0; padding-block-end: 9px; border-block-end: 1px solid var(--line); font-size: 16px; font-weight: 650; color: var(--ink); }
 
-.section-desc {
-  margin: 0 0 18px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ink-faint);
-}
-
-/* 色板:粉彩圆点 + 名称;选中 = 墨描边 */
-.color-swatches {
+.appearance-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 12px 0 4px;
-}
-
-.swatch {
-  position: relative;
-  display: inline-flex;
-  gap: 8px;
   align-items: center;
-  padding: 8px 14px;
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-soft);
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding-block: 15px;
+  border-block-end: 1px solid var(--line);
+}
+.appearance-copy { flex: 1 1 min(100%, 16rem); min-inline-size: 0; }
+.appearance-label { display: block; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.appearance-help { max-inline-size: 51ch; margin: 3px 0 0; color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
+
+.preference-select {
+  min-inline-size: 9rem;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  color: var(--ink);
+  font: 500 14px/1.3 var(--font-body);
   cursor: pointer;
   background: var(--paper-raised);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  border-radius: var(--radius-control);
 }
-
-.swatch:hover {
-  background: var(--paper-deep);
+.preference-select:hover { background: var(--hover-tint); }
+.preference-select:focus-visible, .swatch-option input:focus-visible + .swatch { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.density-control { display: flex; align-items: center; gap: 10px; max-inline-size: 100%; }
+.density-preview {
+  display: grid;
+  align-content: center;
+  flex: none;
+  gap: var(--aw-reading-gap);
+  box-sizing: border-box;
+  inline-size: 44px;
+  block-size: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
 }
+.density-preview span { height: 3px; border-radius: var(--radius-pill); background: var(--ink-soft); }
+.density-preview span + span { inline-size: 70%; }
 
-.swatch.on {
-  color: var(--ink);
-  border-color: var(--ink);
-}
-
-.swatch-dot {
-  width: 14px;
-  height: 14px;
-  background: var(--sw);
-  border: 1px solid rgb(0 0 0 / 8%);
-  border-radius: 50%;
-}
-
-.swatch-check {
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.reset-btn {
-  margin: 10px 0 4px;
-}
-
-/* 开关行(设置页 toggle row) */
-.toggle-row,
-.set-row {
-  display: flex;
+.accent-row { padding-block: 15px; border-block-end: 1px solid var(--line); }
+.accent-field { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.accent-field legend { float: none; width: auto; margin: 0; }
+.color-swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 12px; }
+.swatch-option { position: relative; cursor: pointer; }
+.swatch {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.set-text {
-  min-width: 0;
-}
-
-.set-title {
-  font-size: 14px;
+  gap: 7px;
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--ink-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
 }
-
-.set-sub {
-  max-width: 52ch;
-  margin-top: 3px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-faint);
-}
-
-/* 药丸开关(ink on 态) */
-.switch {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 25px;
-  padding: 0;
-  cursor: pointer;
-  background: var(--line-strong);
-  border: 0;
-  border-radius: var(--radius-pill);
-  transition: background 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.switch .knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 19px;
-  height: 19px;
-  background: var(--paper-raised);
-  border-radius: 50%;
-  box-shadow: 0 1px 2px rgb(12 10 9 / 25%);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.switch.on {
-  background: var(--accent);
-}
-
-.switch.on .knob {
-  transform: translateX(17px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .switch .knob {
-    transition: none;
-  }
-}
-
-@media (max-width: 899px) {
-  /* 正文说明文字窄屏抬到 13px 地板 */
-  .set-sub,
-  .section-desc {
-    font-size: 13px;
-  }
-}
+.swatch-option:hover .swatch { background: var(--hover-tint); }
+.swatch-option input:checked + .swatch { color: var(--ink); border-color: var(--ink-soft); background: var(--surface-sunken); }
+.swatch-dot { inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--swatch-color); }
+.swatch-check { visibility: hidden; font-size: 14px; }
+.swatch-option input:checked + .swatch .swatch-check { visibility: visible; }
 </style>

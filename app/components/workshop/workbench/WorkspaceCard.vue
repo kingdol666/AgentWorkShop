@@ -1,17 +1,26 @@
 <script setup lang="ts">
 /**
  * workspace 卡片:名称 + channel 实时摘要行 + 进入/删除操作。
- * 无状态展示件:摘要行(channelSummary 的产物)与 workspace 均由页面算好传入,
- * 卡片只发事件 —— 导航与删除都留在页面编排层,与拆分前同一实现。
+ * 摘要数据由页面提供；卡片可按 owner 的显示偏好重排，但导航和删除仍留在页面。
  */
 import type { WorkspaceChannelSummary } from '@/app/pages/workshop/composables/useWorkbenchWorkspaces'
 import type { WorkspaceMeta } from '@/app/stores/workshop/workspaces'
+import { DEFAULT_WORKSPACE_OVERVIEW_CHANNEL_ORDER, type WorkspaceOverviewChannelOrder } from '@/shared/workspace-display-settings'
+import WorkspaceDisplaySettings from './WorkspaceDisplaySettings.vue'
 
-defineProps<{
+const props = defineProps<{
   workspace: WorkspaceMeta
   /** channelSummary(workspace.channelIds):行内计数与"同步中"判据 */
   channels: WorkspaceChannelSummary[]
 }>()
+
+const { locale } = useI18n()
+const order = ref<WorkspaceOverviewChannelOrder>(DEFAULT_WORKSPACE_OVERVIEW_CHANNEL_ORDER)
+const orderedChannels = computed(() => {
+  if (order.value !== 'name') return props.channels
+  const collator = new Intl.Collator(locale.value, { numeric: true, sensitivity: 'base' })
+  return [...props.channels].sort((first, second) => collator.compare(first.name, second.name))
+})
 
 /** 注意:必须把 defineEmits 的返回值赋给 emit —— 模板里的 `emit(...)` 才解析得到(setup 绑定) */
 const emit = defineEmits<{
@@ -25,10 +34,15 @@ const emit = defineEmits<{
     <div class="card-head">
       <span class="card-mark"><span class="i-tabler-box" /></span>
       <span class="name">{{ workspace.name }}</span>
+      <WorkspaceDisplaySettings
+        v-model:overview-channel-order="order"
+        :workspace-id="workspace.id"
+        :workspace-name="workspace.name"
+      />
     </div>
     <div class="card-body">
       <div
-        v-for="ch in channels"
+        v-for="ch in orderedChannels"
         :key="ch.id"
         class="ch-row"
         @click="emit('open', workspace.id)"

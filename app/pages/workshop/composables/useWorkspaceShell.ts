@@ -35,6 +35,7 @@ const VIEW_VALUES = new Set(['timeline', 'chat', 'lanes', 'board', 'split', 'tow
 export function useWorkspaceShell(
   isDesktop: ComputedRef<boolean>,
   channelId: ComputedRef<string | undefined>,
+  canSwitchView: () => boolean,
 ) {
   const { t } = useI18n()
   const route = useRoute()
@@ -107,6 +108,7 @@ export function useWorkspaceShell(
     return narrowUI.value ? [...base, { value: 'inspector', label: t('wsView.inspector') }] : base
   })
   const onViewKey = (ev: KeyboardEvent): void => {
+    if (ev.defaultPrevented) return
     // 窄屏抽屉:Esc 收起(与全站侧栏抽屉一致)
     if (ev.key === 'Escape' && narrowUI.value && leftOpen.value) {
       leftOpen.value = false
@@ -125,7 +127,7 @@ export function useWorkspaceShell(
     const next = VIEW_KEYS[ev.key]
     if (!next || !channelId.value) return
     ev.preventDefault()
-    view.value = next
+    if (next !== view.value && canSwitchView()) view.value = next
   }
   onMounted(() => window.addEventListener('keydown', onViewKey))
   onBeforeUnmount(() => window.removeEventListener('keydown', onViewKey))

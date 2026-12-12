@@ -186,8 +186,10 @@ export class ScheduleRuntime {
     this.ticking = true
     try {
       await this.reconcileRunning(now)
-      for (const schedule of this.deps.repo.listEnabled()) {
-        if (schedule.state === 'running') continue // 在途,① 已对账
+      for (const { id } of this.deps.repo.listEnabled()) {
+        // 前一个计划的异步提交期间，本计划可能已停用、删除或手动触发。
+        const schedule = this.deps.repo.findById(id)
+        if (!schedule || schedule.enabled !== 1 || schedule.state === 'running') continue
         if (!this.isDue(schedule, now)) continue
         if (this.deps.channelHasActiveTasks(schedule.channelId)) {
           if (schedule.state !== 'waiting') {
@@ -328,17 +330,18 @@ export class ScheduleRuntime {
     }
   }
 
-  /** 成功收口:连续失败清零,计划回 idle(等待 next_run_at) */
+  /** 成功收口:连续失败清零，已停用则不再调度。 */
   private finalizeSuccess(schedule: ScheduledTaskRow): void {
-    this.deps.repo.update(schedule.id, { state: 'idle', consecutiveFailures: 0 })
+    this.deps.repo.update(schedule.id, { state: schedule.enabled === 1 ? 'idle' : 'disabled', consecutiveFailures: 0 })
   }
 
-  /** 失败收口:失败计数推进;达熔断阈值 → 自动停用(state=failed) */
+  /** 失败收口:记录实际失败；仅对仍启用的计划执行熔断。 */
   private finalizeFailure(schedule: ScheduledTaskRow, error: string): void {
     const consecutive = schedule.consecutiveFailures + 1
-    const tripped = schedule.maxConsecutiveFailures > 0 && consecutive >= schedule.maxConsecutiveFailures
+    const enabled = schedule.enabled === 1
+    const tripped = enabled && schedule.maxConsecutiveFailures > 0 && consecutive >= schedule.maxConsecutiveFailures
     this.deps.repo.update(schedule.id, {
-      state: tripped ? 'failed' : 'idle',
+      state: !enabled ? 'disabled' : tripped ? 'failed' : 'idle',
       failCount: schedule.failCount + 1,
       consecutiveFailures: consecutive,
       ...(tripped ? { enabled: 0 } : {}),

@@ -38,6 +38,7 @@ import { migrateBlindVerifications } from './migrations-blind-verification'
 import { ensureMigrationLedger, assertMigrationFingerprint, fingerprintMigration, recordMigration } from './migration-ledger'
 import { seedDefaultWorkshopData } from './seed'
 import { holdLegacyActiveTasks } from '../../runtime/task-engine/legacy-recovery'
+import { ensureWorkspaceDisplaySettingsTable } from '../workspace-display-settings.repo'
 
 export const require = createRequire(import.meta.url)
 export function openWorkshopDb(path: string): DatabaseSync {
@@ -177,6 +178,8 @@ export function initWorkshopDb(db: DatabaseSync): void {
   migrateAgentTeamExecutionLeaseColumns(db)
   migrateAgentTeamTaskGuardrails(db)
   migrateDropOwnerFks(db)
+  // Workspace card personalization is additive; create it after any legacy Workspace rebuild.
+  ensureWorkspaceDisplaySettingsTable(db)
   // tasks rebuild 会丢索引；重建后再补一次项目索引（幂等）。
   ensureProjectIndexes(db)
   ensureSessionIndexes(db)

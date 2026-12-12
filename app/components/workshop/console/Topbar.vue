@@ -258,17 +258,15 @@ defineExpose({ focusDrawerTrigger })
   flex: 1 1 100%;
   min-width: 0;
   padding: 3px;
-  overflow: visible;
+  overflow: auto hidden;
+  scrollbar-width: thin;
   color: var(--chat-ink-soft);
   background: var(--ws-panel);
   border: 1px solid var(--chat-line);
   border-radius: 11px;
 }
-.view-switch :deep(.ant-segmented-group) {
-  flex-wrap: wrap;
-  gap: 3px;
-}
-/* Ant's animated thumb only moves on the x-axis; paint the selected item instead on a wrapped row. */
+.view-switch :deep(.ant-segmented-group) { flex-wrap: nowrap; gap: 3px; }
+/* Use the item itself so selection stays visible when the strip scrolls. */
 .view-switch :deep(.ant-segmented-thumb) { display: none; }
 .view-switch :deep(.ant-segmented-item) {
   display: inline-flex;

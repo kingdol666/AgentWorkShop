@@ -77,13 +77,13 @@ const humanInterval = (ms: number): string => {
 
 interface StateTag { text: string, color: string }
 const stateTag = (s: ScheduleDto): StateTag => {
+  if (s.state === 'running') return { text: t('sched.stateRunning'), color: 'blue' }
   if (s.enabled !== 1) {
     return s.state === 'failed'
       ? { text: t('sched.stateTripped'), color: 'red' }
       : { text: t('sched.stateDisabled'), color: 'default' }
   }
   switch (s.state) {
-    case 'running': return { text: t('sched.stateRunning'), color: 'blue' }
     case 'waiting': return { text: t('sched.stateWaiting'), color: 'orange' }
     case 'failed': return { text: t('sched.stateFailed'), color: 'red' }
     default: return { text: t('sched.stateIdle'), color: 'green' }
@@ -322,6 +322,7 @@ useHead({ title: () => t('titles.schedules') })
               </a-tag>
               <a-switch
                 :checked="(record as ScheduleDto).enabled === 1"
+                :disabled="(record as ScheduleDto).state === 'running' && (record as ScheduleDto).enabled !== 1"
                 size="small"
                 :title="t('sched.enableToggle')"
                 @change="(v: any) => toggleEnabled(record as ScheduleDto, !!v)"
@@ -332,7 +333,10 @@ useHead({ title: () => t('titles.schedules') })
             <div class="cell-plan">
               {{ modeLabel(record as ScheduleDto) }}
             </div>
-            <div class="cell-sub">
+            <div
+              v-if="(record as ScheduleDto).enabled === 1"
+              class="cell-sub"
+            >
               {{ t('sched.nextRun') }} {{ shortTime((record as ScheduleDto).nextRunAt) }}
             </div>
           </template>
@@ -375,12 +379,14 @@ useHead({ title: () => t('titles.schedules') })
               <a-popconfirm
                 :title="t('sched.deleteConfirm')"
                 :ok-button-props="{ danger: true }"
+                :disabled="(record as ScheduleDto).state === 'running'"
                 @confirm="remove(record as ScheduleDto)"
               >
                 <a-button
                   size="small"
                   type="text"
                   danger
+                  :disabled="(record as ScheduleDto).state === 'running'"
                   :title="t('common.delete')"
                 >
                   <span class="i-tabler-trash" />
@@ -412,6 +418,7 @@ useHead({ title: () => t('titles.schedules') })
           <a-select
             v-model:value="form.channelId"
             :options="channelOptions"
+            :disabled="!!editingId"
             show-search
             :placeholder="t('sched.fChannelPh')"
           />

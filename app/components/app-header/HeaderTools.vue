@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { SelectProps } from 'ant-design-vue'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 
 const props = defineProps<{
@@ -7,8 +6,8 @@ const props = defineProps<{
   hydrated: boolean
 }>()
 
-const { t, locale, locales, setLocale } = useI18n()
-const store = useAppStore()
+const { t } = useI18n()
+const { locale, localeOptions, switchLocale, themeMode, toggleTheme } = useUiPreferences()
 const { isMobile } = useResponsive()
 
 /* 语言选择器在窄屏显示"短名":完整语言名(简体中文=56px @14px)配上
@@ -18,23 +17,12 @@ const { isMobile } = useResponsive()
  * ⚠️ 必须等 hydrated 再切短名:useResponsive 在客户端 setup 期即读真实视口,
  * 若首帧直接按 isMobile 渲染,SSR(桌面默认)与客户端(窄屏)文案不一致
  * → 每页报 "Hydration completed but contains mismatches"(实测 390 视口)。 */
-const localeOptions = computed(() =>
-  (locales.value as Array<{ code: string, name: string }>).map(l => ({
-    label: (props.hydrated && isMobile.value) ? l.code.split('-')[0]!.toUpperCase() : l.name,
-    value: l.code,
+const headerLocaleOptions = computed(() =>
+  localeOptions.value.map(option => ({
+    label: (props.hydrated && isMobile.value) ? option.value.split('-')[0]!.toUpperCase() : option.label,
+    value: option.value,
   })),
 )
-
-const switchLocale: SelectProps['onChange'] = (value) => {
-  if (value != null) {
-    // 持久化 + 强刷:setup 期求值的词条(脚本常量)只有重载才能整体切换
-    // cookie 参与 SSR 首帧(locale-cookie.global.ts);localStorage 保留为插件回退
-    useCookie('aw.locale', { maxAge: 60 * 60 * 24 * 365 }).value = String(value)
-    localStorage.setItem('aw.locale', String(value))
-    setLocale(String(value) as 'zh-CN' | 'en')
-    window.location.reload()
-  }
-}
 
 // ── 实时连接状态点(全局 WS 单例的诚实在线指示;断连不假装在线) ──
 const conn = useWsConnectionStore()
@@ -73,7 +61,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFullscreen))
 
-const themeAction = computed(() => store.isDark ? t('common.light') : t('common.dark'))
+const themeAction = computed(() => themeMode.value === 'dark' ? t('common.light') : t('common.dark'))
 </script>
 
 <template>
@@ -113,7 +101,7 @@ const themeAction = computed(() => store.isDark ? t('common.light') : t('common.
     id="hdr-locale"
     :value="locale"
     size="middle"
-    :options="localeOptions"
+    :options="headerLocaleOptions"
     class="lang-select"
     @change="switchLocale"
   />
@@ -123,16 +111,16 @@ const themeAction = computed(() => store.isDark ? t('common.light') : t('common.
       type="button"
       class="icon-btn"
       :aria-label="themeAction"
-      @click="store.toggleDark()"
+      @click="toggleTheme"
     >
       <span
         class="i-tabler-sun-high"
-        :class="{ hidden: store.isDark }"
+        :class="{ hidden: themeMode !== 'dark' }"
         aria-hidden="true"
       />
       <span
         class="i-tabler-moon-stars"
-        :class="{ hidden: !store.isDark }"
+        :class="{ hidden: themeMode === 'dark' }"
         aria-hidden="true"
       />
     </button>

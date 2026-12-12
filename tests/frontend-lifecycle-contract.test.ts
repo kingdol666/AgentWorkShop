@@ -10,7 +10,7 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
 
 test('SSR theme emits the same dark class that the client plugin toggles', () => {
   const app = read('app/app.vue')
-  assert.match(app, /htmlAttrs:[\s\S]*class:/, 'SSR htmlAttrs must include a theme class')
+  assert.match(app, /htmlAttrs:[\s\S]*?\bclass['"]?\s*:/, 'SSR htmlAttrs must include a theme class')
   assert.match(app, /store\.isDark \? ['"]dark['"]/, 'SSR class must derive from the cookie-backed store')
 })
 

@@ -631,7 +631,7 @@ defineExpose({ toBottom })
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   column-gap: 14px;
-  padding: 10px 0;
+  padding: calc(var(--aw-reading-gap, 16px) / 2 + 2px) 0;
 }
 .st-turn.compact { padding-top: 2px; }
 .st-avatar {

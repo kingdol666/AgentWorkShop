@@ -1,8 +1,6 @@
 <script setup lang="ts">
 /**
- * 左栏会话侧栏(ChatGPT 声部):workspace 名 + 「新建频道」主按钮 + 搜索(⌘K)
- * + 「频道」分组(挂载的 channel,实时状态点)+「会话」分组(工作区可见会话)
- * + 模板挂载 + 底部工作区路径。
+ * 左栏会话侧栏: Workspace、对话快捷入口、会话历史、频道与模板。
  *
  * v10 模板化:
  *  - 「从模板挂载」:选择 Channel 模板 → 实例化 + 挂载一步完成(替代"挂载已有 Channel");
@@ -29,6 +27,7 @@ const props = defineProps<{
   channelId?: string
   /** 对话页当前选中会话(null=群聊)，用于侧栏高亮 */
   activeSessionId?: string | null
+  narrow?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -54,7 +53,6 @@ const {
   refreshChannels,
   refreshVisibleCounts,
   mountedChannels,
-  select,
   copyWorkspace,
   displayWorkspace,
 } = useChannelList(toRef(props, 'wsId'))
@@ -136,11 +134,20 @@ const channelMeta = (ch: { agents: number, busy: number, activeTasks: number, se
 const goTemplates = (): void => {
   navigateTo('/workshop/channel-templates')
 }
+
+const settingsLocation = computed(() => ({
+  path: '/settings',
+  query: {
+    returnWorkspace: props.wsId,
+    returnChannel: props.channelId,
+    returnSession: props.activeSessionId ?? undefined,
+  },
+}))
 </script>
 
 <template>
   <div class="channel-list">
-    <!-- 侧栏头:workspace 名(回总览)+ 模板中心 + 新建 -->
+    <!-- 侧栏头:workspace 名(回总览)与模板中心 -->
     <div class="side-head">
       <button
         class="ws-link"
@@ -161,35 +168,13 @@ const goTemplates = (): void => {
       </button>
     </div>
 
-    <!-- 主操作:「新建频道」(ChatGPT New chat 同位)+ 搜索(⌘K) -->
-    <div class="side-actions">
-      <button
-        class="new-channel"
-        type="button"
-        :title="$t('channelSessionList.newChannelTitle')"
-        @click="mountModal = true"
-      >
-        <span class="i-tabler-plus" />
-        <span>{{ $t('channelSessionList.newChannelTitle') }}</span>
-      </button>
-      <button
-        class="search-btn"
-        type="button"
-        @click="emit('openPalette')"
-      >
-        <span class="i-tabler-search" />
-        <span>{{ $t('common.search') }}</span>
-        <kbd>⌘K</kbd>
-      </button>
-    </div>
-
     <!-- 频道列表主体:数据源(REST channels + WS entities)均为客户端态,
          SSR 首帧为空 → 硬刷新水合时结构与客户端首渲染不一致,节点会错配到
          相邻 antd Select 的 DOM 上(行内 .row1 布局丢失、按钮错位)。
          ClientOnly 隔离:SSR 输出空壳,客户端一次性渲染,无水合配对。 -->
     <ClientOnly>
-      <!-- 会话分组优先(ChatGPT「历史会话」同位)：新对话行 + 会话标题由 SessionMiniList 自绘 -->
-      <div class="side-section">
+      <!-- 对话操作与历史共用一列；频道创建留在频道分组。 -->
+      <div class="side-history">
         <workshop-console-session-mini-list
           :ws-id="wsId"
           :channels="sessionChannels"
@@ -201,12 +186,62 @@ const goTemplates = (): void => {
           @retry-channels="refreshVisibleCounts"
           @new-session-in-project="emit('newSessionInProject', $event)"
           @archived="emit('archived', $event)"
-        />
+        >
+          <template #shortcuts>
+            <nav class="side-actions">
+              <button
+                class="side-action"
+                type="button"
+                aria-keyshortcuts="Control+k Meta+k"
+                @click="emit('openPalette')"
+              >
+                <span
+                  class="i-tabler-command"
+                  aria-hidden="true"
+                />
+                {{ $t('wsView.k1cvg8sb004') }}
+              </button>
+              <NuxtLink
+                class="side-action"
+                to="/workshop/schedules"
+              >
+                <span
+                  class="i-tabler-clock"
+                  aria-hidden="true"
+                />
+                {{ $t('sched.title') }}
+              </NuxtLink>
+              <NuxtLink
+                v-if="narrow"
+                class="side-action"
+                :to="settingsLocation"
+              >
+                <span
+                  class="i-tabler-settings"
+                  aria-hidden="true"
+                />
+                {{ $t('menu.settings') }}
+              </NuxtLink>
+            </nav>
+          </template>
+        </workshop-console-session-mini-list>
       </div>
 
       <div class="side-section">
         <div class="side-label">
           {{ $t('wsView.channelListTitle') }} · {{ mountedChannels.length }}
+          <button
+            class="head-op new-channel"
+            type="button"
+            :title="$t('channelSessionList.newChannelTitle')"
+            :aria-label="$t('channelSessionList.newChannelTitle')"
+            @click="mountModal = true"
+          >
+            <span
+              class="i-tabler-plus"
+              aria-hidden="true"
+            />
+          </button>
         </div>
         <div
           v-if="mountedChannels.length === 0"
@@ -220,15 +255,22 @@ const goTemplates = (): void => {
           :key="ch.id"
           class="channel-item"
           :class="{ active: channelId === ch.id }"
-          :aria-current="channelId === ch.id ? 'true' : undefined"
-          @click="emit('selectChannel', ch.id); select(ch.id)"
+          @click="emit('selectChannel', ch.id)"
         >
           <div class="row1">
-            <span
-              class="dot"
-              :class="{ live: ch.activeTasks > 0 }"
-            />
-            <span class="ch-name">{{ ch.name }}</span>
+            <button
+              class="channel-select"
+              type="button"
+              :aria-current="channelId === ch.id ? 'true' : undefined"
+              @click.stop="emit('selectChannel', ch.id)"
+            >
+              <span
+                class="dot"
+                :class="{ live: ch.activeTasks > 0 }"
+                aria-hidden="true"
+              />
+              <span class="ch-name">{{ ch.name }}</span>
+            </button>
             <!-- v16 定时标志:该 channel 绑定了启用的定时计划 -->
             <span
               v-if="ch.scheduled > 0"
@@ -396,57 +438,33 @@ const goTemplates = (): void => {
   background: color-mix(in srgb, var(--chat-ink) 6%, transparent);
 }
 
-/* 主操作区:新建频道(黑底主钮)+ 搜索(幽灵钮)—— ChatGPT New chat/Search 同位 */
+.side-history { margin-top: 8px; }
 .side-actions {
+  display: grid;
+  gap: 2px;
+  padding-block: 4px 8px;
+}
+.side-action {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0 2px 6px;
-}
-.new-channel {
-  display: inline-flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  width: 100%;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  /* ChatGPT New chat 同位:surface + 发丝边,不再用整块反色压过会话列表 */
-  color: var(--chat-accent-strong);
-  cursor: pointer;
-  background: var(--chat-accent-soft);
-  border: 1px solid color-mix(in srgb, var(--chat-accent) 28%, transparent);
-  border-radius: 10px;
-  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
-}
-.new-channel:hover {
-  background: color-mix(in srgb, var(--chat-accent-soft) 70%, var(--chat-surface));
-  border-color: color-mix(in srgb, var(--chat-accent) 45%, transparent);
-}
-.new-channel:active { transform: scale(0.99); }
-.search-btn {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  padding: 7px 12px;
-  font-size: 13px;
-  color: var(--chat-ink-faint);
+  min-height: 36px;
+  padding: 6px 10px;
+  font: 500 13px/1.4 var(--font-body);
+  color: var(--chat-ink-soft);
+  text-align: start;
+  text-decoration: none;
   cursor: pointer;
   background: transparent;
-  border: 1px solid var(--chat-line);
-  border-radius: 10px;
-  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+  border: 0;
+  border-radius: var(--radius-control);
+  transition: color var(--transition-fast), background var(--transition-fast);
 }
-.search-btn:hover {
-  color: var(--chat-ink-soft);
-  border-color: var(--chat-line-strong);
-}
-.search-btn kbd {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--chat-ink-faint);
+.side-action > span { flex: none; font-size: 16px; }
+.side-action:hover { color: var(--chat-ink); background: var(--ws-hover); }
+:is(.side-action, .head-op, .channel-select):focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: -2px;
 }
 
 /* 分组:小写字距标签(ChatGPT「Chats/Recents」同位) */
@@ -485,6 +503,21 @@ const goTemplates = (): void => {
   align-items: center;
   font-size: 13px;
   color: var(--chat-ink-soft);
+}
+.channel-select {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
 }
 .dot {
   flex: 0 0 auto;
@@ -600,7 +633,7 @@ const goTemplates = (): void => {
 /* v6 sidebar polish: group hierarchy and selection state stay legible at a glance. */
 .channel-list {
   padding: 16px 12px 12px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--chat-surface-raised) 94%, var(--chat-accent-soft)), var(--chat-surface-raised) 28%);
+  background: var(--chat-surface-raised);
 }
 
 .side-head {
@@ -608,10 +641,7 @@ const goTemplates = (): void => {
   border-bottom: 1px solid color-mix(in srgb, var(--chat-line) 72%, transparent);
 }
 
-.new-channel {
-  min-height: 40px;
-  box-shadow: 0 5px 16px color-mix(in srgb, var(--chat-accent) 6%, transparent);
-}
+.new-channel { font-size: 17px; color: var(--chat-ink-soft); }
 
 .side-section + .side-section {
   margin-top: 14px;
@@ -621,12 +651,8 @@ const goTemplates = (): void => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-right: 9px;
-  padding-left: 9px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding-inline: 9px 0;
+  font: 600 12px/1.4 var(--font-body);
 }
 
 .channel-item {
@@ -643,9 +669,9 @@ const goTemplates = (): void => {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--chat-accent) 14%, transparent);
 }
 
-@media (max-width: 1023.98px) {
-  .channel-list { padding-top: 18px; }
-  .new-channel { min-height: 44px; }
-  .channel-item { min-height: 48px; }
+@media (pointer: coarse) {
+  .side-action { min-height: 44px; }
+  .new-channel { width: 44px; height: 44px; }
+  .channel-select { min-height: 36px; }
 }
 </style>

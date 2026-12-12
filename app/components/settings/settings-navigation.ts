@@ -1,7 +1,7 @@
 export const settingsGroups = {
-  basic: ['appearance', 'runtime', 'desktop'],
-  agent: ['prefabs', 'skills', 'mcp'],
-  data: ['archives', 'system'],
+  personal: ['appearance', 'archives'],
+  capabilities: ['prefabs', 'memory', 'skills', 'mcp'],
+  admin: ['runtime', 'system', 'desktop'],
 } as const
 
 export type SettingsTab = (typeof settingsGroups)[keyof typeof settingsGroups][number]
@@ -9,17 +9,18 @@ export type SettingsGroup = keyof typeof settingsGroups
 
 // Both languages should work even when Nuxt has loaded only the current locale.
 const searchTerms: Record<SettingsTab | SettingsGroup, string> = {
-  basic: 'basic settings 基础设置',
-  agent: 'agent capabilities Agent 能力',
-  data: 'data and statistics 数据与统计',
-  appearance: 'appearance theme dark light language 主题设置 外观 深色 浅色 语言',
+  personal: 'on this browser personal preferences basic settings history archived chats 此浏览器 个人 偏好 基础设置 历史 归档对话',
+  capabilities: 'agent capabilities 工作区 Agent 能力',
+  admin: 'administration system admin 管理 系统',
+  appearance: 'appearance theme dark light accent language reading density compact comfortable 外观 主题 深色 浅色 主题色 语言 阅读密度 紧凑 舒适',
   runtime: 'runtime config model provider plugin 运行配置 模型 供应商 插件',
   desktop: 'desktop auto-update electron 桌面端 自动更新',
   prefabs: 'agent prefabs template Agent 预制件 模板',
+  memory: 'memory recall knowledge retrieval on off 记忆 回忆 知识 检索 开关',
   skills: 'skills 技能管理',
   mcp: 'external mcp server 外部 MCP 服务器',
-  archives: 'archived sessions history 归档对话 会话 历史',
-  system: 'system statistics usage 系统 统计 用量',
+  archives: 'archived sessions history data 归档对话 会话 历史 数据',
+  system: 'system information statistics usage data 系统信息 统计 用量 数据',
 }
 
 export function resolveSettingsTab(value: unknown, available: readonly SettingsTab[]): SettingsTab {
@@ -39,14 +40,13 @@ export function getSettingsTabFocus(
   tabs: readonly SettingsTab[],
   current: SettingsTab,
   key: string,
-  horizontal: boolean,
 ): SettingsTab | undefined {
   const index = tabs.indexOf(current)
   if (index === -1) return
   if (key === 'Home') return tabs[0]
   if (key === 'End') return tabs[tabs.length - 1]
-  if (key === (horizontal ? 'ArrowLeft' : 'ArrowUp')) return tabs[(index - 1 + tabs.length) % tabs.length]
-  if (key === (horizontal ? 'ArrowRight' : 'ArrowDown')) return tabs[(index + 1) % tabs.length]
+  if (key === 'ArrowUp') return tabs[(index - 1 + tabs.length) % tabs.length]
+  if (key === 'ArrowDown') return tabs[(index + 1) % tabs.length]
 }
 
 export function hasDesktopSettingsBridge(value: unknown): boolean {

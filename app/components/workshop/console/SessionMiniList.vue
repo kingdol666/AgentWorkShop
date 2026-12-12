@@ -150,6 +150,7 @@ function sessionMeta(s: ChannelSessionSummaryDto): string {
 const archiveLabels = computed(() => locale.value.startsWith('zh')
   ? { archive: '归档会话', confirm: '归档后会话会关闭并移入「设置 → 归档对话」，可恢复或永久删除。', ok: '归档', cancel: '取消', done: '会话已归档', failed: '归档失败' }
   : { archive: 'Archive session', confirm: 'The session will be closed and moved to Settings → Archived chats, where it can be restored or deleted.', ok: 'Archive', cancel: 'Cancel', done: 'Session archived', failed: 'Could not archive the session' })
+const canArchiveSession = inject<(id: string) => boolean>('aw:can-archive-session', () => true)
 const archiving = ref<string>()
 const archiveCandidate = ref<{ channelId: string, sessionId: string } | null>(null)
 function askArchive(channelId: string, s: ChannelSessionSummaryDto) {
@@ -159,7 +160,7 @@ function cancelArchive() {
   archiveCandidate.value = null
 }
 async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
-  if (archiving.value) return
+  if (archiving.value || !canArchiveSession(s.id)) return
   archiving.value = s.id
   try {
     await api.archiveChannelSession(channelId, s.id)
@@ -183,15 +184,20 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
     <button
       type="button"
       class="mini-row mini-new"
-      :class="{ active: activeSessionId == null }"
+      :class="{ active: !!channelId && activeSessionId == null }"
+      :disabled="!channelId"
       :title="t('chatSessions.newChat')"
       data-testid="session-mini-group"
       @click="emit('open', null)"
     >
-      <span class="i-tabler-plus mini-group-icon" />
+      <span
+        class="i-tabler-edit mini-group-icon"
+        aria-hidden="true"
+      />
       <span class="mini-name">{{ t('chatSessions.newChat') }}</span>
-      <span class="mini-tag">{{ t('chatSessions.newChatTag') }}</span>
     </button>
+
+    <slot name="shortcuts" />
 
     <div
       v-if="(busy || channelMetadataState === 'loading') && !sessionRows.length"
@@ -489,12 +495,15 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
 }
 .mini-row.closed { opacity: 0.6; }
 .mini-new {
+  min-height: 40px;
   margin-bottom: 2px;
-  color: var(--chat-ink-soft);
+  font-weight: 600;
+  color: var(--chat-ink);
+  background: var(--chat-surface);
   border-color: var(--chat-line);
 }
-.mini-new:hover { color: var(--chat-ink); background: var(--chat-surface); }
-.mini-new.active { background: var(--chat-surface); }
+.mini-new:hover:not(:disabled) { background: var(--hover-tint); }
+.mini-new:disabled { opacity: 0.55; cursor: not-allowed; }
 .mini-group-icon { color: var(--chat-ink-faint); font-size: 14px; }
 .mini-dot {
   flex: 0 0 auto;
@@ -528,11 +537,6 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
   color: var(--chat-ink-faint);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.mini-tag {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  color: var(--chat-ink-faint);
 }
 .mini-invite {
   padding: 9px 10px;
