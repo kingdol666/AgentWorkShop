@@ -156,7 +156,9 @@ export interface AepSceneLayout {
  */
 export type AepHitlKind = 'omp-dialog' | 'dcw-approval' | 'codex-approval' | 'opencode-permission' | 'dsh-permission' | 'claude-permission' | 'qwen-permission' | 'hermes-permission'
 
-export { scheduleHitlPolicy, redactScheduleHitlPayload, SCHEDULE_HITL_POLICY, SCHEDULE_HITL_TITLES } from './schedule-hitl.mjs'
+// 别名形态(dev 服务端以 .nuxt/dev 产物为解析基点,裸相对 .mjs 再导出会落到盘根;
+// 与 server 侧 '@/shared/config/home.mjs' 同一可行模式),客户端由 '@' 根别名解析。
+export { scheduleHitlPolicy, redactScheduleHitlPayload, SCHEDULE_HITL_POLICY, SCHEDULE_HITL_TITLES } from '@/shared/schedule-hitl.mjs'
 
 /**
  * HITL 语义分类(v17,主计划 §8):
