@@ -154,6 +154,31 @@ test('startSessionConversation(chat, 显式 toAgentId): 投给会话 clone 并�
   }
 })
 
+test('new conversations reject a clone from another session without leaving a session behind', async () => {
+  const f = fixture()
+  try {
+    const channel = await f.manager.createChannel({
+      name: 'draft target isolation',
+      ownerUserId: owner.id,
+      leadAgent: { name: 'Lead', harness: 'mock' },
+    })
+    const started = await f.manager.startSessionConversation({
+      channelId: channel.channelId, actor: owner, kind: 'message', text: 'first turn',
+    })
+    assert.ok(started.toAgentId)
+    const before = f.manager.listChannelSessions(channel.channelId).length
+    await assert.rejects(f.manager.startSessionConversation({
+      channelId: channel.channelId, actor: owner, kind: 'message', text: 'second turn',
+      toAgentId: started.toAgentId,
+    }), { code: 'SESSION_MEMBER_UNAVAILABLE' })
+    assert.equal(f.manager.listChannelSessions(channel.channelId).length, before)
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
 test('submitChannelTask 显式 session：基础 lead 映射到 clone，任务行/assign 都带会话', async () => {
   const f = fixture()
   try {

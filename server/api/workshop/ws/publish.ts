@@ -18,6 +18,12 @@ export function publish(
   type: string,
   payload: unknown,
   ids: { agentId?: string, taskId?: string, sessionId?: string | null } = {},
+  /**
+   * persist=false:只进内存环/实时推送,不落库(高频过程快照的默认策略)。
+   * 思考流用它把 400ms 全量快照留在内存,仅段尾 done 快照落库 —— 否则快照
+   * 全量重复写入,库体积随思考时长呈 O(n²) 增长。
+   */
+  options: { persist?: boolean } = {},
 ): AepEnvelope {
   stream.seq += 1
   const sessionId = ids.sessionId ?? undefined
@@ -40,9 +46,9 @@ export function publish(
     const evicted = stream.ring.shift()!
     stream.ringBytes -= evicted.bytes
   }
-  // 持久化(server 驱动):全部帧型进有序聚合缓冲,400ms 单事务批量刷盘。
+  // 持久化(server 驱动):默认全部帧型进有序聚合缓冲,400ms 单事务批量刷盘。
   // 缓冲滞留超限即刷(库故障时防无限涨);失败仅记日志,不影响实时推送。
-  stream.dbBuffer.push(e)
+  if (options.persist !== false) stream.dbBuffer.push(e)
   if (stream.dbBuffer.length >= DB_BUFFER_CAP) {
     flushDbBuffer(manager, stream)
   }

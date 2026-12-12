@@ -17,7 +17,7 @@ import { assertSpawnConfigAllowed, assertSpawnConfigPatchAllowed, type SpawnActo
 import { applyProfileToConfig, profileSelectionChanged } from '../../agent-prefabs/profile'
 import { validateMemberHarnessChange } from '../../sessions/member-harness'
 import { instanceToAgentInfo, log } from './helpers'
-import { createChannelSession, closeChannelSession, reconcileClosingSessions, activeSessionIdOfMember, activeSessionOfMember, frozenBindingMembers, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
+import { createChannelSession, closeChannelSession, reconcileClosingSessions, activeSessionIdOfMember, activeSessionOfMember, frozenBindingMembers, isSessionCloneBaseMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
 import { createChannelSessionBindingSnapshot, resolveTrustedSessionBinding } from '../../agents/session-snapshot'
 import { createChannelProductBindingRepo } from '../../db/channel-product-binding.repo'
 import { getDcwProductRepo } from '../../dcw/dcw-product.repo'
@@ -456,6 +456,9 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     const m = this.deps.repos.channelAgents.findById(instanceId)
     if (!m) throw new AppError(404, 'NOT_FOUND', `实例不存在: ${instanceId}`)
     if (meta?.channelId && meta.channelId !== m.channelId) throw new AppError(404, 'NOT_FOUND', `实例不存在: ${instanceId}`)
+    if (m.createdVia === 'session-agent-create' || this.isRetiredSessionAgent(m)) {
+      throw new AppError(409, 'SESSION_RUNTIME_API_REQUIRED', '该成员只能在所属会话中管理')
+    }
     const bindingChange = patch.prefabBindingJson !== undefined
     if (patch.prefabBindingJson) {
       if ((m.prefabBindingJson ?? '') !== '') {
@@ -497,6 +500,9 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       const current = this.deps.repos.channelAgents.findById(instanceId)
       if (!current) throw new AppError(404, 'NOT_FOUND', `实例不存在: ${instanceId}`)
       if (meta?.channelId && meta.channelId !== current.channelId) throw new AppError(404, 'NOT_FOUND', `实例不存在: ${instanceId}`)
+      if (current.createdVia === 'session-agent-create' || this.isRetiredSessionAgent(current)) {
+        throw new AppError(409, 'SESSION_RUNTIME_API_REQUIRED', '该成员只能在所属会话中管理')
+      }
       if (bindingChange) this.assertPrefabBindingChangeSafeSync(current)
       // Binding mutations have their own SQLite CAS. Never route them through the
       // generic member UPDATE, which would permit replacing a pinned revision.
@@ -536,7 +542,17 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     return instanceToAgentInfo(updated)
   }
 
+  private isRetiredSessionAgent(member: ChannelAgentRow): boolean {
+    if (member.enabled !== 0 || !member.sessionId) return false
+    const session = this.getChannelSession(member.sessionId)
+    return !!session && session.channelId === member.channelId && session.instanceKind === 'manual'
+      && !Object.values(parseJson<Record<string, string>>(session.memberMapJson, {})).includes(member.id)
+  }
+
   protected assertRemovableChannelAgent(member: ChannelAgentRow): void {
+    if (member.createdVia === 'session-agent-create' || this.isRetiredSessionAgent(member)) {
+      throw new AppError(409, 'CHANNEL_AGENT_PROTECTED', '不能从频道删除会话成员或其历史身份')
+    }
     if (member.agentKind === 'project_leader' || member.role === 'lead'
       || this.deps.repos.channels.findById(member.channelId)?.leadAgentId === member.id) {
       throw new AppError(409, 'CHANNEL_AGENT_PROTECTED', '不能从频道直接删除 lead 或项目 leader')
@@ -612,10 +628,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     this.requireChannelMember(input.channelId, input.actor)
     const channelMode = this.channelModeOf(input.channelId)
     const channelAgents = this.deps.repos.channelAgents.listByChannel(input.channelId)
-    const bases = channelAgents.filter((agent) => {
-      if (agent.enabled !== 1 || agent.agentKind === 'project_leader' || String(agent.name ?? '').includes('·session·')) return false
-      return agent.role === 'lead' || agent.role === 'worker'
-    })
+    const bases = channelAgents.filter(isSessionCloneBaseMember)
     const bindingRepo = createChannelProductBindingRepo(this.deps.db)
     let bindingRevision = 0
     let snapshot: ReturnType<typeof createChannelSessionBindingSnapshot> | undefined
@@ -1250,81 +1263,109 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     return view
   }
 
-  /**
-   * 给活动手工会话追加一个 worker clone：复用频道基础成员的 harness/config/prefab 与
-   * 同线绑定，写入 memberMap 后该 clone 立即出现在 session runtime 清单里，下一条消息
-   * 按 clone 懒装配独立 AgentRuntime。只允许 manual session；task/project 实例由编排器管理。
-   */
+  private requireEditableSessionTeam(channelId: string, sessionId: string, user: ActingUser): ChannelSessionRow {
+    const session = this.requireSessionManageable(channelId, sessionId, user)
+    if (session.instanceKind !== 'manual') throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可管理运行成员')
+    if (session.status !== 'active' || session.archivedAt) {
+      throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话未处于活动状态，不能管理运行成员')
+    }
+    return session
+  }
+
+  /** Import a channel member or create an independent worker in the same runtime roster. */
   async addSessionAgent(
     channelId: string,
     sessionId: string,
-    input: { baseAgentId: string },
+    input: { baseAgentId: string } | { create: { name: string, harness?: string } },
     user: ActingUser & { name?: string },
-  ): Promise<{ member: { baseAgentId: string, cloneId: string, name: string, role: 'worker' }, runtime: SessionRuntimeView }> {
-    this.requireSessionManageable(channelId, sessionId, user)
-    const session = this.getChannelSession(sessionId)
-    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
-    if (session.instanceKind !== 'manual') throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可追加 worker')
-    if (session.status !== 'active') throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话已关闭，不能追加 worker')
-    const base = this.deps.repos.channelAgents.findById(input.baseAgentId)
-    if (!base || base.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `基础成员不存在: ${input.baseAgentId}`)
-    if (base.enabled !== 1) throw new AppError(409, 'AGENT_DISABLED', '基础成员已停用，不能追加到会话')
-    if (base.agentKind === 'project_leader' || String(base.name ?? '').includes(SESSION_MARKER)) {
-      throw new AppError(409, 'SESSION_AGENT_INVALID', '只能追加频道基础 lead/worker，不能追加项目 leader 或既有 session clone')
-    }
-    if (base.role !== 'lead' && base.role !== 'worker') throw new AppError(409, 'SESSION_AGENT_INVALID', '基础成员角色不支持')
+  ): Promise<{ member: { baseAgentId: string | null, cloneId: string, name: string, role: 'worker' }, runtime: SessionRuntimeView }> {
+    const session = this.requireEditableSessionTeam(channelId, sessionId, user)
     const map = parseJson<Record<string, string>>(session.memberMapJson, {})
-    if (Object.prototype.hasOwnProperty.call(map, base.id)) {
-      throw new AppError(409, 'SESSION_AGENT_EXISTS', `基础成员「${base.name}」已在当前会话中`)
-    }
     const members = this.deps.repos.channelAgents.listByChannel(channelId)
-    const prefix = `${base.name}${SESSION_MARKER}`
+    let base: ChannelAgentRow | undefined
+    let name: string
+    let harness: string
+    let config: Record<string, unknown>
+    if ('baseAgentId' in input) {
+      base = members.find(member => member.id === input.baseAgentId)
+      if (!base) throw new AppError(404, 'NOT_FOUND', `基础成员不存在: ${input.baseAgentId}`)
+      if (base.enabled !== 1) throw new AppError(409, 'AGENT_DISABLED', '基础成员已停用，不能追加到会话')
+      if (base.sessionId || !isSessionCloneBaseMember(base)) {
+        throw new AppError(409, 'SESSION_AGENT_INVALID', '只能追加频道基础 lead/worker，不能追加项目 leader 或既有 session clone')
+      }
+      if (Object.hasOwn(map, base.id)) {
+        throw new AppError(409, 'SESSION_AGENT_EXISTS', `基础成员「${base.name}」已在当前会话中`)
+      }
+      name = base.name
+      harness = base.harness
+      config = parseJson<Record<string, unknown>>(base.configJson ?? '{}', {})
+      assertPrefabBindingActiveAtWrite(this.deps.db, base.prefabBindingJson ?? '')
+    }
+    else {
+      name = input.create.name.trim()
+      if (!name || name.length > 100 || name.includes(SESSION_MARKER) || name.includes('\0') || /[\r\n]/u.test(name)) {
+        throw new AppError(400, 'VALIDATION_ERROR', '会话成员名称不合法')
+      }
+      const cloneIds = new Set(Object.values(map))
+      const roster = members.filter(member => cloneIds.has(member.id) && member.enabled === 1
+        && (!member.sessionId || member.sessionId === sessionId))
+      const leadId = this.requireChannelRow(channelId).leadAgentId
+      const lead = roster.find(member => member.sessionRole === 'lead' || (leadId && map[leadId] === member.id))
+      harness = input.create.harness ?? lead?.harness ?? roster[0]?.harness ?? ''
+      if (!Object.hasOwn(HARNESS_REGISTRY, harness)) {
+        throw new AppError(400, 'UNKNOWN_HARNESS', '请选择可用的 harness')
+      }
+      // Inherit the harness selection, not another agent's launch config, prompts or bindings.
+      config = {}
+      assertHarnessUsable(harness, config)
+    }
+    const prefix = `${name}${SESSION_MARKER}`
     let seq = 1
     for (const member of members) {
-      const name = String(member.name ?? '')
-      if (!name.startsWith(prefix)) continue
-      const used = Number(name.slice(prefix.length))
-      if (Number.isInteger(used) && used >= seq) seq = used + 1
+      if (!member.name.startsWith(prefix)) continue
+      const used = Number(member.name.slice(prefix.length))
+      if (Number.isSafeInteger(used) && used >= seq) seq = used + 1
     }
-    assertPrefabBindingActiveAtWrite(this.deps.db, base.prefabBindingJson ?? '')
     const sessionRepo = createChannelSessionRepo(this.deps.db)
-    let clone!: ChannelAgentRow
-    // clone 行 + memberMap 必须原子：中途失败不能留下 session_id 指向不存在会话的孤儿。
-    withTransaction(this.deps.db, () => {
-      clone = this.deps.repos.channelAgents.create({
+    const clone = withTransaction(this.deps.db, () => {
+      const row = this.deps.repos.channelAgents.create({
         channelId,
         templateId: null,
-        name: `${base.name}${SESSION_MARKER}${seq}`,
-        harness: base.harness,
-        config: parseJson<Record<string, unknown>>(base.configJson ?? '{}', {}),
-        prefabBindingJson: base.prefabBindingJson ?? '',
+        name: `${prefix}${seq}`,
+        harness,
+        config,
+        prefabBindingJson: base?.prefabBindingJson ?? '',
         role: 'worker',
         sessionId,
-        cloneOfAgentId: base.id,
-        sessionRole: base.role === 'lead' ? 'lead' : 'worker',
+        cloneOfAgentId: base?.id ?? null,
+        sessionRole: base?.role === 'lead' ? 'lead' : 'worker',
         createdByKind: 'user',
         createdById: user.id,
-        createdVia: 'session-agent-add',
+        createdVia: base ? 'session-agent-add' : 'session-agent-create',
         createdReason: `session ${sessionId}`,
       })
-      if (!sessionRepo.setMemberMap(sessionId, { ...map, [base.id]: clone.id })) {
+      // For a locally created worker there is no base; the clone's own ID is the map key.
+      if (!sessionRepo.setMemberMap(sessionId, { ...map, [base?.id ?? row.id]: row.id })) {
         throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
       }
+      return row
     })
-    const bindingRepo = getAgentNodeBindingRepo()
-    try {
-      if (session.channelMode !== 'generic') {
+    if (base && session.channelMode !== 'generic') {
+      const bindingRepo = getAgentNodeBindingRepo()
+      try {
         for (const binding of bindingRepo.byAgent(base.id)) bindingRepo.bind(clone.id, binding.nodeId, binding.kind, binding.mode, binding.tuning)
       }
-    }
-    catch (err) {
-      try {
-        bindingRepo.removeAgent(clone.id)
+      catch (err) {
+        try {
+          bindingRepo.removeAgent(clone.id)
+        }
+        catch { /* best-effort */ }
+        withTransaction(this.deps.db, () => {
+          sessionRepo.setMemberMap(sessionId, map)
+          this.deps.repos.channelAgents.remove(channelId, clone.id)
+        })
+        throw err
       }
-      catch { /* best-effort */ }
-      sessionRepo.setMemberMap(sessionId, map)
-      this.deps.repos.channelAgents.remove(channelId, clone.id)
-      throw err
     }
     this.notifyMember(channelId, {
       op: 'added',
@@ -1333,14 +1374,14 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       role: 'worker',
       harness: clone.harness,
       enabled: 1,
-      config: parseJson<Record<string, unknown>>(clone.configJson ?? '{}', {}),
+      config,
       by: user.id,
       reason: `session ${sessionId} add worker`,
       sessionId,
     })
     const runtime = createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface })
       .get(channelId, sessionId, clone.id)
-    return { member: { baseAgentId: base.id, cloneId: clone.id, name: clone.name, role: 'worker' }, runtime }
+    return { member: { baseAgentId: base?.id ?? null, cloneId: clone.id, name: clone.name, role: 'worker' }, runtime }
   }
 
   /** 从活动手工会话移除一个 worker clone（lead 不可移除；有未终态任务时拒绝）。 */
@@ -1350,43 +1391,62 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     cloneId: string,
     user: ActingUser,
   ): Promise<{ removed: boolean, cloneId: string }> {
-    this.requireSessionManageable(channelId, sessionId, user)
-    const session = this.getChannelSession(sessionId)
-    if (!session || session.channelId !== channelId) throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
-    if (session.instanceKind !== 'manual') throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可移除 worker')
+    this.requireEditableSessionTeam(channelId, sessionId, user)
+    const pendingApprovals = await this.hasPendingApprovals([cloneId])
+    const session = this.requireEditableSessionTeam(channelId, sessionId, user)
     const map = parseJson<Record<string, string>>(session.memberMapJson, {})
-    const baseId = Object.keys(map).find(key => map[key] === cloneId)
-    if (!baseId) throw new AppError(404, 'NOT_FOUND', 'clone 不属于该会话')
-    const channel = this.requireChannelRow(channelId)
-    if (channel.leadAgentId === baseId) throw new AppError(409, 'SESSION_LEAD_UNDELETABLE', '会话 Lead 不可移除')
-    const openTask = this.getTaskEngine().list(channelId)
-      .find(task => task.assigneeId === cloneId && !['COMPLETED', 'FAILED', 'CANCELED'].includes(task.state))
-    if (openTask) throw new AppError(409, 'SESSION_AGENT_BUSY', `clone 仍有未终态任务：${openTask.title}`)
+    const keys = Object.keys(map).filter(key => map[key] === cloneId)
     const row = this.deps.repos.channelAgents.findByChannelAgent(channelId, cloneId)
-    await this.stopAndDetach(channelId, cloneId)
-    const sessionRepo = createChannelSessionRepo(this.deps.db)
-    withTransaction(this.deps.db, () => {
-      const next = { ...map }
-      Reflect.deleteProperty(next, baseId)
-      if (!sessionRepo.setMemberMap(sessionId, next)) throw new AppError(404, 'NOT_FOUND', '会话不存在')
-      this.deps.repos.channelAgents.remove(channelId, cloneId)
-    })
-    try {
-      getAgentNodeBindingRepo().removeAgent(cloneId)
+    if (keys.length !== 1 || !row || (row.sessionId ? row.sessionId !== sessionId : !row.name.includes(SESSION_MARKER))) {
+      throw new AppError(404, 'NOT_FOUND', 'clone 不属于该会话')
     }
-    catch { /* 绑定清理失败不否定成员移除；读侧按 agentId 过滤 */ }
+    const sessions = createChannelSessionRepo(this.deps.db)
+    if (isUnclosedSessionClone(sessions.listByChannel(channelId).filter(s => s.id !== sessionId), cloneId)) {
+      throw new AppError(409, 'SESSION_AGENT_INVALID', 'clone 被多个会话引用')
+    }
+    const channel = this.requireChannelRow(channelId)
+    if (row.role === 'lead' || row.sessionRole === 'lead' || (channel.leadAgentId && map[channel.leadAgentId] === cloneId)) {
+      throw new AppError(409, 'SESSION_LEAD_UNDELETABLE', '会话 Lead 不可移除')
+    }
+    const terminal = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'SUPERSEDED'])
+    // Check current work and retire the membership without an await in between.
+    withTransaction(this.deps.db, () => {
+      if (pendingApprovals || this.runtimeOf(channelId, cloneId)?.hasActiveExecution() || this.hasPendingInbox(channelId, [cloneId])
+        || this.chatMessageRepo.hasPendingDeliveryForAgent(channelId, cloneId)) {
+        throw new AppError(409, 'SESSION_AGENT_BUSY', 'clone 正在运行或有待处理投递')
+      }
+      const openTask = this.getTaskEngine().list(channelId)
+        .find(task => task.assigneeId === cloneId && !terminal.has(task.state))
+      if (openTask) throw new AppError(409, 'SESSION_AGENT_BUSY', `clone 仍有未终态任务：${openTask.title}`)
+      const next = Object.fromEntries(Object.entries(map).filter(([, id]) => id !== cloneId))
+      // Legacy timeline reads infer scope from current membership. Stamp unstamped
+      // history before unmapping; never change any already-scoped message or task.
+      this.deps.db.prepare(`UPDATE messages SET session_id = ?
+        WHERE channel_id = ? AND COALESCE(session_id, '') = '' AND (from_agent_id = ? OR to_agent_id = ?)`)
+        .run(sessionId, channelId, cloneId, cloneId)
+      this.deps.db.prepare(`UPDATE tasks SET session_id = ?
+        WHERE channel_id = ? AND COALESCE(session_id, '') = '' AND assignee_id = ?`)
+        .run(sessionId, channelId, cloneId)
+      if (!sessions.setMemberMap(sessionId, next)) throw new AppError(404, 'NOT_FOUND', '会话不存在')
+      if (!row.sessionId) {
+        this.deps.repos.channelAgents.setSessionScope(channelId, [{ cloneId, baseAgentId: keys[0]!, role: 'worker' }], sessionId)
+      }
+      this.deps.repos.channelAgents.update(cloneId, { enabled: 0 })
+    })
+    const stopped = this.stopAndDetach(channelId, cloneId)
     this.notifyMember(channelId, {
       op: 'removed',
       agentId: cloneId,
-      name: row?.name ?? cloneId.slice(0, 8),
+      name: row.name,
       role: 'worker',
-      harness: row?.harness ?? 'unknown',
+      harness: row.harness,
       enabled: 0,
       by: user.id,
       reason: `session ${sessionId} remove worker`,
       sessionId,
     })
     this.getSessionContextService().refresh(sessionId)
+    await stopped
     return { removed: true, cloneId }
   }
 

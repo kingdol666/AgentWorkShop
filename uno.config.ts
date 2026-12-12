@@ -35,6 +35,12 @@ export default defineConfig({
     transformerDirectives(),
     transformerVariantGroup(),
   ],
+  // Command icons are selected at runtime from a typed lookup outside Vue templates.
+  safelist: [
+    'i-tabler-message-plus', 'i-tabler-circle-check', 'i-tabler-target-arrow', 'i-tabler-git-branch',
+    'i-tabler-repeat', 'i-tabler-chart-donut', 'i-tabler-minimize', 'i-tabler-cpu',
+    'i-tabler-adjustments-horizontal', 'i-tabler-wand', 'i-tabler-books', 'i-tabler-question-mark', 'i-tabler-command',
+  ],
   theme: {
     colors: {
       primary: 'var(--color-primary)',

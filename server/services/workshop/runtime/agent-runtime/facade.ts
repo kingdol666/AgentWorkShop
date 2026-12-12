@@ -21,9 +21,13 @@ export class AgentRuntime extends AgentRuntimeMessage {
     }
   }
 
+  hasActiveExecution(): boolean {
+    return this.execLockDepth > 0 || this.getState() === 'busy'
+  }
+
   async compactSessionContext(sessionId: string) {
     // Reject active turns synchronously, then reserve the shared lock before yielding.
-    if (this.execLockDepth > 0 || this.getState() === 'busy') {
+    if (this.hasActiveExecution()) {
       throw new AppError(409, 'CONTEXT_BUSY', '运行实例仍在执行或压缩，请稍后重试')
     }
     return this.withExecLock(async () => {

@@ -20,6 +20,8 @@ export interface SkillDiagnostic {
 export interface SkillRoot {
   id: string
   path: string
+  /** Native roots must resolve to this exact relative location under a trusted base. */
+  boundary?: string
   source: SkillSource
   /** true = 平台受管存储（<configRoot>/skills），导入目标 */
   managed: boolean
@@ -28,6 +30,8 @@ export interface SkillRoot {
 export interface SkillScanLimits {
   /** 单次扫描最多收录的 Skill 数 */
   maxSkills: number
+  /** Prevent a busy root from consuming the entire discovery budget. */
+  maxSkillsPerRoot?: number
   /** 单个 Skill 目录最多文件数 */
   maxFilesPerSkill: number
   /** 单个文件最大字节数 */

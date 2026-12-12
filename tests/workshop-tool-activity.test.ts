@@ -28,6 +28,7 @@ test('tool results update the original calls across intervening progress, in rev
   ]
   cluster.sync(events)
   const group = cluster.blocks[0]!
+  assert.equal(group.settled, false)
   assert.deepEqual(cluster.blocks.map(block => [block.kind, block.events.length]), [['tool', 2], ['status', 2]])
   assert.deepEqual(projectToolCalls(group.events).map(row => [row.seq, row.state]), [[1, 'running'], [3, 'running']])
 
@@ -38,6 +39,7 @@ test('tool results update the original calls across intervening progress, in rev
   )
   cluster.sync(events)
   assert.equal(cluster.blocks[0], group)
+  assert.equal(group.settled, true)
   assert.deepEqual(cluster.blocks.map(block => block.kind), ['tool', 'status'])
   assert.deepEqual(projectToolCalls(group.events).map(row => [row.seq, row.state, row.result]), [
     [1, 'error', 'First input unavailable'],

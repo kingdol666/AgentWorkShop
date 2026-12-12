@@ -55,11 +55,11 @@ const {
         :title="$t('eventBlock.kcugdph002')"
       >{{ $t('eventBlock.k3xk4t006') }} {{ block.folded }}</span>
       <span
-        v-if="block.events.length > 1 && block.kind !== 'tool' && block.kind !== 'status'"
+        v-if="block.events.length > 1 && block.kind !== 'tool' && block.kind !== 'status' && block.kind !== 'thinking'"
         class="merged"
       >×{{ block.events.length }}</span>
       <span
-        v-if="block.kind !== 'tool' && block.kind !== 'status'"
+        v-if="block.kind !== 'tool' && block.kind !== 'status' && block.kind !== 'thinking'"
         class="kind-chip"
       >{{ meta.label }}</span>
       <span class="time">{{ time }}</span>

@@ -23,6 +23,8 @@ export function classifyEvent(e: AepEnvelope): BlockKind {
     case 'agent.delta':
     case 'agent.message':
       return 'stream'
+    case 'agent.thinking':
+      return 'thinking'
     case 'task.status':
     case 'task.progress':
     case 'task.paused':

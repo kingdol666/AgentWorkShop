@@ -59,6 +59,12 @@ export function mapPiEvent(
       if (ev?.type === 'thinking_start') {
         return [{ kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString(), phase: 'thinking_started' } }]
       }
+      // 思考正文:逐 token 增量交给 runtime 聚合节流;end 标记思考段结束。
+      if (ev?.type === 'thinking_delta') {
+        const text = typeof ev.delta === 'string' ? ev.delta : typeof ev.content === 'string' ? ev.content : ''
+        return text ? [{ kind: 'thinking', thinking: { text } }] : []
+      }
+      if (ev?.type === 'thinking_end') return [{ kind: 'thinking', thinking: { text: '', end: true } }]
       if (ev?.type === 'text_delta') {
         const text = ev.delta ?? ''
         const ci = typeof ev.contentIndex === 'number' ? ev.contentIndex : 0

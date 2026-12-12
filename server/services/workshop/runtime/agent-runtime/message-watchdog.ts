@@ -38,3 +38,30 @@ export function shouldFireMessageWatchdog(s: MessageWatchdogSnapshot): boolean {
 
 /** 看门狗巡检节奏( 每 tick 检查一次活动窗口;独立于 stallMs 本身) */
 export const MESSAGE_WATCHDOG_TICK_MS = 30_000
+
+/** 同步工具调用期间续活动心跳的宽限上限(ms):远大于正常同步工具,但缺失结束帧时不得无限续命 */
+export const TOOL_HEARTBEAT_GRACE_MS = 15 * 60_000
+
+/**
+ * 工具开/合闸计数 + 心跳宽限(纯状态机,时钟由调用方注入)。
+ * 同步工具执行期间 harness 可能零事件,回合本身健康,不应被停滞看门狗处决;
+ * 但宽限只从「首个未收敛调用」起算一次,卡死的工具最终仍由看门狗收口。
+ */
+export function createToolCallHeartbeat(now: () => number = Date.now) {
+  let open = 0
+  let graceUntil = 0
+  return {
+    track(phases: Iterable<'start' | 'end'>): void {
+      for (const phase of phases) {
+        if (phase === 'start') {
+          if (open === 0) graceUntil = now() + TOOL_HEARTBEAT_GRACE_MS
+          open += 1
+        }
+        else open = Math.max(0, open - 1)
+      }
+    },
+    due(): boolean {
+      return open > 0 && now() < graceUntil
+    },
+  }
+}

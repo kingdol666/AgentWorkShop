@@ -3,7 +3,7 @@ import { computed, onScopeDispose, shallowRef, toValue, watch } from 'vue'
 import type { MaybeRefOrGetter } from 'vue'
 import type { AepEnvelope } from '#shared/workshop-protocol'
 import { useEventsStore } from '../../stores/workshop/events'
-import { BlockClusterer, buildStreamText, type EventBlock } from './useEventBlocks'
+import { BlockClusterer, blockHasVisibleContent, type EventBlock } from './useEventBlocks'
 import { streamBoundary } from './event-blocks/text-utils'
 
 /** 聚合窗:过程帧突发合并为一次呈现(ms) */
@@ -88,10 +88,10 @@ export function useClusteredBlocks(
     if (list.length === 0) return list
     return list.filter((b) => {
       const first = b.events[0]
-      if (!opts.raw && filterVal.value === 'messages' && (b.kind === 'life' || (first && streamBoundary(first)))) return false
+      if (!opts.raw && filterVal.value === 'messages' && (b.kind === 'life' || (first && first.type !== 'error' && streamBoundary(first)))) return false
       if (b.coveredBy) return false
-      if (b.kind !== 'stream') return true
-      return Boolean(buildStreamText(b).trim())
+      // 空过程块(纯 phase 状态/纯标点思考或流)不占行;数据层保留,呈现层隐藏。
+      return blockHasVisibleContent(b)
     })
   }
 

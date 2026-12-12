@@ -1,16 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { resolveRuntimeForAgent } from '../../agent-prefabs/runtime'
+import type { ChannelAgentRow } from '../../db/database/rows'
+import { resolveRuntimeForAgent, resolveRuntimeForMember } from '../../agent-prefabs/runtime'
 import {
   createSessionSkillResolver,
   formatSessionSkillPrompt,
   isSessionSkillReference,
   parseSessionSkillCommand,
   SESSION_SKILL_METADATA,
+  SESSION_SKILL_PATH_REQUEST_HASH,
 } from '../../skills/invocation'
 import type { A2AMessage } from '../../types/a2a'
 
-export function sessionSkillResolver(db: DatabaseSync, agentId: string) {
-  const runtime = resolveRuntimeForAgent(db, agentId)
+export function sessionSkillResolver(db: DatabaseSync, agent: string | ChannelAgentRow) {
+  const runtime = typeof agent === 'string'
+    ? resolveRuntimeForAgent(db, agent)
+    : resolveRuntimeForMember(db, agent, { ignoreStoredOverrides: true })
   return createSessionSkillResolver({ managedSkillIds: runtime?.resolution.skillIds ?? [] })
 }
 
@@ -27,8 +31,12 @@ export async function resolveSessionSkillPrompt(
 
   for (const part of msg.parts) {
     if (!('text' in part)) continue
-    const command = parseSessionSkillCommand(part.text)
-    if (command?.name !== ref.name) continue
+    const pathInvocation = typeof metadata[SESSION_SKILL_PATH_REQUEST_HASH] === 'string'
+    const safePrefix = `/skill ${ref.name}\n`
+    const command = pathInvocation && part.text.startsWith(safePrefix)
+      ? { name: ref.name, args: part.text.slice(safePrefix.length) }
+      : parseSessionSkillCommand(part.text)
+    if (!command || !('name' in command) || command.name !== ref.name) continue
     const skill = await sessionSkillResolver(db, target.agentId).load(ref)
     return formatSessionSkillPrompt(command, skill)
   }

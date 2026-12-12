@@ -12,7 +12,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { shouldFireMessageWatchdog, MESSAGE_WATCHDOG_TICK_MS } = await import('../server/services/workshop/runtime/agent-runtime/message-watchdog')
+const { shouldFireMessageWatchdog, MESSAGE_WATCHDOG_TICK_MS, createToolCallHeartbeat, TOOL_HEARTBEAT_GRACE_MS } = await import('../server/services/workshop/runtime/agent-runtime/message-watchdog')
 
 const base = { state: 'busy', lastActivityAt: 0, now: 600_000, stallMs: 600_000, hasPendingApprovals: false }
 
@@ -40,4 +40,31 @@ test('巡检节奏独立于阈值(30s tick,阈值可配置)', () => {
   assert.equal(MESSAGE_WATCHDOG_TICK_MS, 30_000)
   assert.equal(shouldFireMessageWatchdog({ ...base, stallMs: 60_000, now: 60_001, lastActivityAt: 0 }), true)
   assert.equal(shouldFireMessageWatchdog({ ...base, stallMs: 60_000, now: 59_999, lastActivityAt: 0 }), false)
+})
+
+test('同步工具心跳:只在未收敛调用的宽限期内续活动,缺失结束帧不无限续命', () => {
+  let now = 0
+  const heartbeat = createToolCallHeartbeat(() => now)
+  assert.equal(heartbeat.due(), false, '没有未收敛的工具调用时不续活动')
+  heartbeat.track(['start'])
+  assert.equal(heartbeat.due(), true)
+  now = TOOL_HEARTBEAT_GRACE_MS - 1
+  assert.equal(heartbeat.due(), true)
+  now = TOOL_HEARTBEAT_GRACE_MS
+  assert.equal(heartbeat.due(), false, '宽限到期后即使调用仍未结束也停止续活动')
+})
+
+test('同步工具心跳:调用结束后重开获得新宽限,多余 end 与重叠 start 不改变窗口', () => {
+  let now = 0
+  const heartbeat = createToolCallHeartbeat(() => now)
+  heartbeat.track(['start', 'end', 'end'])
+  assert.equal(heartbeat.due(), false)
+  now = 10
+  heartbeat.track(['start'])
+  assert.equal(heartbeat.due(), true, '多余的 end 不应吞掉下一次调用的宽限')
+  now = 10 + TOOL_HEARTBEAT_GRACE_MS - 1
+  heartbeat.track(['start'])
+  assert.equal(heartbeat.due(), true)
+  now = 10 + TOOL_HEARTBEAT_GRACE_MS
+  assert.equal(heartbeat.due(), false, '重叠的 start 不延长首个调用起算的窗口')
 })

@@ -32,9 +32,14 @@ test('text_delta 产出 delta 并记账，text_end 只补未流出的差额', ()
   assert.equal(state.text, 'abcd')
 })
 
-test('thinking_delta 不产出事件', () => {
+test('thinking_delta 产出思考增量，thinking_end 产出段结束标记', () => {
   const out = run({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'hmm' } } as never)
-  assert.deepEqual(out, [])
+  assert.deepEqual(out, [{ kind: 'thinking', thinking: { text: 'hmm' } }])
+  assert.deepEqual(
+    run({ type: 'message_update', assistantMessageEvent: { type: 'thinking_end', content: 'hmm' } } as never),
+    [{ kind: 'thinking', thinking: { text: '', end: true } }],
+  )
+  assert.deepEqual(run({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: '' } } as never), [])
 })
 
 test('助手 message_end 产出 ROLE_AGENT status', () => {
@@ -81,13 +86,23 @@ test('websocket maps assistant identity and preserves unkeyed legacy payloads', 
   mapAgentEvent(manager, stream, { kind: 'status', status: { ...status, ...identity } }, source)
   mapAgentEvent(manager, stream, { kind: 'delta', delta: { text: 'legacy' } }, source)
   mapAgentEvent(manager, stream, { kind: 'status', status }, source)
+  mapAgentEvent(manager, stream, { kind: 'thinking', thinking: { text: '核对配方…' } }, source)
+  mapAgentEvent(manager, stream, { kind: 'thinking', thinking: { text: '核对配方…', end: true } }, source)
+  mapAgentEvent(manager, stream, { kind: 'thinking', thinking: { text: '   ' } }, source)
   assert.deepEqual(stream.ring.map(({ e }) => [e.type, e.payload]), [
     ['agent.delta', { delta: 'reply', ...identity, chunkIndex: 0 }],
     ['agent.status.message', { text: 'reply', assistantFinal: true, ...identity }],
     ['agent.delta', { delta: 'legacy' }],
     ['agent.status.message', { text: 'reply', assistantFinal: true }],
+    ['agent.thinking', { text: '核对配方…' }],
+    ['agent.thinking', { text: '核对配方…', done: true }],
   ])
   assert.ok(stream.ring.every(({ e }) => e.taskId === 'task-1' && e.sessionId === 'session-1'))
+  // 思考快照只落 done 一帧(实时快照仍在内存环里,供在线端流式渲染)。
+  assert.deepEqual(
+    stream.dbBuffer.filter(e => e.type === 'agent.thinking').map(e => e.payload),
+    [{ text: '核对配方…', done: true }],
+  )
 })
 
 function toolFrame(out: ReturnType<typeof run>) {
@@ -119,15 +134,16 @@ class MappingOmpAgent extends OmpRpcAgentImpl {
 
 const omp = new MappingOmpAgent({ agentId: 'mapping-test', channelId: CH })
 for (const [harness, map] of [['aw-pi', run], ['omp', (event: PiKernelEvent) => omp.map(event)]] as const) {
-  test(`${harness}: only thinking_start maps to a public phase`, () => {
+  test(`${harness}: thinking_start maps to a public phase and thinking text stays a dedicated event`, () => {
     const events = map({ type: 'message_update', assistantMessageEvent: { type: 'thinking_start' } })
     assert.equal(events.length, 1)
     const event = events[0]
     assert.ok(event?.kind === 'status')
     assert.deepEqual(event.status, { state: 'WORKING', timestamp: event.status.timestamp, phase: 'thinking_started' })
-    for (const type of ['thinking_delta', 'thinking_end']) {
-      assert.deepEqual(map({ type: 'message_update', assistantMessageEvent: { type, delta: 'private', content: 'private' } }), [])
-    }
+    assert.deepEqual(map({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'private' } }),
+      [{ kind: 'thinking', thinking: { text: 'private' } }])
+    assert.deepEqual(map({ type: 'message_update', assistantMessageEvent: { type: 'thinking_end', content: 'private' } }),
+      [{ kind: 'thinking', thinking: { text: '', end: true } }])
   })
 
   test(`${harness} correlates calls without publishing opaque output or error text`, () => {
@@ -173,10 +189,11 @@ for (const [harness, map] of [['aw-pi', run], ['omp', (event: PiKernelEvent) => 
     assert.equal(toolFrame(map({ type: 'tool_execution_end', toolName: 'update_plan', isError: true, result: { plan } })).todos, undefined)
   })
 
-  test(`${harness} does not republish internal reasoning or non-assistant messages`, () => {
+  test(`${harness} keeps final reasoning out of replies and only accepts explicit thinking deltas`, () => {
     for (const role of ['user', 'toolResult']) {
       assert.deepEqual(map({ type: 'message_end', message: { role, content: [{ type: 'text', text: 'private' }] } }), [])
     }
+    // 最终 message_end 里的 thinking part 不进回执文本(思考只走 thinking_delta 通道)。
     assert.deepEqual(map({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'thinking', text: 'private' }] } }), [])
     assert.deepEqual(map({ type: 'message_update', assistantMessageEvent: { type: 'reasoning_summary', delta: 'unverified' } }), [])
   })

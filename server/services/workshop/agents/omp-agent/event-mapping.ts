@@ -28,11 +28,22 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
       ?? undefined
 
     switch (event.type) {
-      case 'message_update':
+      case 'message_update': {
         if (event.message && event.message.role !== 'assistant') return []
-        return event.assistantMessageEvent?.type === 'thinking_start'
-          ? [{ kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString(), phase: 'thinking_started' } }]
-          : []
+        const streamEvent = event.assistantMessageEvent
+        if (streamEvent?.type === 'thinking_start') {
+          return [{ kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString(), phase: 'thinking_started' } }]
+        }
+        // 思考正文:逐 token 增量交给 runtime 聚合节流;end 标记思考段结束。
+        if (streamEvent?.type === 'thinking_delta') {
+          const text = typeof streamEvent.delta === 'string'
+            ? streamEvent.delta
+            : typeof streamEvent.text === 'string' ? streamEvent.text : ''
+          return text ? [{ kind: 'thinking', thinking: { text } }] : []
+        }
+        if (streamEvent?.type === 'thinking_end') return [{ kind: 'thinking', thinking: { text: '', end: true } }]
+        return []
+      }
       case 'agent_start':
         return [{
           kind: 'status',

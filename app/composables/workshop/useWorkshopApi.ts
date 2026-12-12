@@ -353,6 +353,10 @@ export interface ChannelSessionStatsDto {
   closed: number
 }
 
+export type AddSessionAgentInput
+  = | { baseAgentId: string }
+    | { create: { name: string, harness?: string } }
+
 export interface StartSessionInput {
   kind: 'chat' | 'message' | 'task'
   text?: string
@@ -709,8 +713,8 @@ export function useWorkshopApi() {
     getSessionRootQueue: (id: string, sid: string) =>
       http.get<{ data: SessionRootQueueDto }>(`/workshop/channels/${id}/sessions/${sid}/root-queue`),
     /** 向活动手工会话追加基础成员 clone（成功后 next turn 懒装配独立 AgentRuntime） */
-    addSessionAgent: (id: string, sid: string, body: { baseAgentId: string }) =>
-      http.post<{ data: { member: { baseAgentId: string, cloneId: string, name: string, role: string }, runtime: Record<string, unknown> } }>(`/workshop/channels/${id}/sessions/${sid}/agents`, body),
+    addSessionAgent: (id: string, sid: string, body: AddSessionAgentInput) =>
+      http.post<{ data: { member: { baseAgentId: string | null, cloneId: string, name: string, role: string }, runtime: Record<string, unknown> } }>(`/workshop/channels/${id}/sessions/${sid}/agents`, body),
     removeSessionAgent: (id: string, sid: string, cloneId: string) =>
       http.delete<{ data: { removed: boolean, cloneId: string } }>(`/workshop/channels/${id}/sessions/${sid}/agents/${cloneId}`),
     /** 会话消息流（服务端按会话归属过滤；正序返回；before+beforeId = 更早历史游标） */

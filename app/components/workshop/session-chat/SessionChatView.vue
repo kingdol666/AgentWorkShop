@@ -26,7 +26,7 @@ import SessionAgentAddModal from './SessionAgentAddModal.vue'
 import SessionMemberDrawer from '@/app/components/workshop/SessionMemberDrawer.vue'
 import type { SessionMemberTarget } from '@/app/components/workshop/SessionMemberDrawer.vue'
 import type { AepHitlItem } from '#shared/workshop-protocol'
-import type { AgentInfoDto } from '@/app/composables/workshop/useWorkshopApi'
+import type { AddSessionAgentInput, AgentInfoDto } from '@/app/composables/workshop/useWorkshopApi'
 
 const props = defineProps<{
   channelId: string
@@ -79,7 +79,7 @@ const busyTarget = computed(() => Object.keys(sc.busyAgents.value)[0] ?? sc.live
 const agentCandidates = computed(() => {
   const inSession = new Set(Object.keys(sc.session.value?.memberMap ?? {}))
   return baseAgents.value
-    .filter(a => a.enabled !== 0 && !a.sessionId && !inSession.has(a.id))
+    .filter(a => a.enabled === 1 && a.role === 'worker' && !a.sessionId && !inSession.has(a.id))
     .map(a => ({ id: a.id, name: a.name, harness: a.harness, role: a.role }))
 })
 
@@ -184,10 +184,10 @@ async function onInvite(userIds: string[]): Promise<void> {
   }
 }
 
-async function onAddAgent(baseAgentId: string): Promise<void> {
+async function onAddAgent(input: AddSessionAgentInput): Promise<void> {
   agentAddLoading.value = true
   try {
-    const res = await api.addSessionAgent(props.channelId, props.sessionId, { baseAgentId })
+    const res = await api.addSessionAgent(props.channelId, props.sessionId, input)
     agentAddOpen.value = false
     toast.success(`已追加 ${res.data?.member.name ?? 'Agent'}（独立 runtime）`)
     await sc.loadAll()

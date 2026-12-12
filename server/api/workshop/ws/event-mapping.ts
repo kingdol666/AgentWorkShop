@@ -10,6 +10,9 @@ import { publish } from './publish'
 import { isInternalAgentStatus, selectStatusFrame } from '@/shared/agent-blocks'
 import type { AssistantMessageIdentity } from '@/shared/workshop-protocol'
 
+/** 与前端 ClusterThinking 截断一致:思考快照本身有界,避免单帧无上限。 */
+const THINKING_TEXT_MAX = 16_000
+
 function assistantIdentity({ runId, messageId }: AssistantMessageIdentity): AssistantMessageIdentity {
   return {
     ...(runId !== undefined ? { runId } : {}),
@@ -38,6 +41,16 @@ export function mapAgentEvent(manager: AgentChannelManager, stream: ChannelStrea
           ...assistantIdentity(event.delta),
           ...(chunkIndex !== undefined ? { chunkIndex } : {}),
         }, { agentId, taskId, sessionId })
+      }
+      break
+    case 'thinking':
+      // runtime 已把逐 token 思考聚合为累计快照(约 400ms 一帧 + 段尾 done),此处只做长度护栏。
+      if (event.thinking.text.trim() || event.thinking.end) {
+        // 实时快照只走内存环;段尾 done 快照才落库(历史回放一行一段,避免 O(n²) 体积)。
+        publish(manager, stream, 'agent.thinking', {
+          text: event.thinking.text.slice(0, THINKING_TEXT_MAX),
+          ...(event.thinking.end ? { done: true as const } : {}),
+        }, { agentId, taskId, sessionId }, { persist: event.thinking.end === true })
       }
       break
     case 'status':

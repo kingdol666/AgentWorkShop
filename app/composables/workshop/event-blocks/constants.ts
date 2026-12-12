@@ -90,6 +90,7 @@ export const KIND_META: Record<BlockKind, { label: string, icon: string }> = {
   life: { label: 'state', icon: 'i-tabler-activity' },
   route: { label: 'message', icon: 'i-tabler-route' },
   stream: { label: 'llm', icon: 'i-tabler-message-dots' },
+  thinking: { label: 'thinking', icon: 'i-tabler-brain' },
   task: { label: 'task', icon: 'i-tabler-checklist' },
   artifact: { label: 'artifact', icon: 'i-tabler-package' },
   member: { label: 'team', icon: 'i-tabler-users' },

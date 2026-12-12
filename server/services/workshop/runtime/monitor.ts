@@ -73,6 +73,7 @@ function brief(event: AgentEvent): string {
     case 'error': return `error(${event.error.code})`
     case 'done': return 'done'
     case 'delta': return `delta(${event.delta.text.length})`
+    case 'thinking': return `thinking(${event.thinking.text.length}${event.thinking.end ? ' done' : ''})`
     case 'interrupted': return `interrupted(${event.interrupted.reason})`
   }
 }

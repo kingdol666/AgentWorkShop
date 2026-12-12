@@ -11,7 +11,9 @@ import type { SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composa
 import SessionRuntimeEditModal from '@/app/components/workshop/SessionRuntimeEditModal.vue'
 import { useSessionComposerTools, uploadChatAttachment, type ChatAttachment, type SessionComposerSend, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
 import { apiErrorMessage } from '@/app/utils/api-error'
-import SessionCommandMenu, { type CommandItem } from './SessionCommandMenu.vue'
+import SessionCommandMenu from './SessionCommandMenu.vue'
+import SessionCommandChip from './SessionCommandChip.vue'
+import { filterCommands, skillMessage, slashSearch, type CommandItem } from '@/app/utils/session-commands'
 
 const props = defineProps<{
   channelId: string
@@ -43,7 +45,8 @@ const mentionQuery = ref('')
 const mentionHi = ref(0)
 let mentionStart = -1
 const slashListId = useId()
-const slashQuery = ref<string | null>(null)
+const slashQuery = ref<ReturnType<typeof slashSearch>>()
+const selectedCommand = ref<{ item: CommandItem, agentId?: string }>()
 const slashHi = ref(0)
 const fileInput = ref<HTMLInputElement | null>(null)
 const attachments = ref<ChatAttachment[]>([])
@@ -84,31 +87,20 @@ const explicitTarget = computed(() => {
   return picked && (` ${text.value.trim()} `).replace(/\s/g, ' ').includes(` @${picked.name} `) ? picked.id : undefined
 })
 const tools = useSessionComposerTools({ channelId: props.channelId, sessionId: props.sessionId, agents: () => props.agents, target: explicitTarget })
-const skillSearch = computed(() => /^\/skill[ \t]/i.test(commandDraft.value?.body ?? ''))
-function isExactSlashItem(item: CommandItem): boolean {
-  const body = commandDraft.value?.body.trim().toLowerCase()
-  return (skillSearch.value ? item.insertion?.trim().toLowerCase() : item.label.toLowerCase()) === body
-}
-const slashItems = computed(() => {
-  const query = slashQuery.value?.trim().toLowerCase() ?? ''
-  return tools.entries.value.filter((item) => {
-    if (!props.canManage && ['harness', 'model'].includes(item.id)) return false
-    if (skillSearch.value && item.group !== 'skills') return false
-    return !query || `${item.label} ${item.description}`.toLowerCase().includes(query)
-  }).sort((a, b) => Number(isExactSlashItem(b)) - Number(isExactSlashItem(a)))
-})
+const slashItems = computed(() => filterCommands(tools.entries.value.filter(item => props.canManage || !['harness', 'model'].includes(item.id)), slashQuery.value))
 watch(slashItems, (items) => {
   if (slashHi.value >= items.length) slashHi.value = 0
 })
-watch([() => slashQuery.value !== null, () => tools.agent.value?.agentId], ([open]) => {
+watch([() => slashQuery.value !== undefined, () => tools.agent.value?.agentId], ([open]) => {
   if (open) void tools.loadSkills()
 })
-const activeSlashId = computed(() => slashQuery.value !== null && slashItems.value[slashHi.value] ? `${slashListId}-${slashHi.value}` : undefined)
+const activeSlashId = computed(() => slashQuery.value !== undefined && slashItems.value[slashHi.value] ? `${slashListId}-${slashHi.value}` : undefined)
 const canAttach = computed(() => props.canPost && !props.closed && mode.value === 'message' && !busy.value && !uploading.value)
 
 type Candidate = { key: string, name: string, kind: 'agent' | 'human' }
+const activeAgents = computed(() => props.agents.filter(agent => agent.enabled === 1))
 const candidates = computed<Candidate[]>(() => [
-  ...props.agents.map(a => ({ key: `a:${a.agentId}`, name: a.name, kind: 'agent' as const })),
+  ...activeAgents.value.map(a => ({ key: `a:${a.agentId}`, name: a.name, kind: 'agent' as const })),
   ...props.humans.filter(h => h.status === 'active').map(h => ({ key: `u:${h.userId}`, name: h.name, kind: 'human' as const })),
 ])
 const mentionFiltered = computed(() => {
@@ -119,11 +111,12 @@ const mentionFiltered = computed(() => {
 
 const busy = computed(() => props.sending || props.taskSending)
 const canSend = computed(() => props.canPost && !props.closed && !busy.value && !uploading.value
-  && (text.value.trim().length > 0 || (mode.value === 'message' && attachments.value.length > 0)))
+  && (text.value.trim().length > 0 || !!selectedCommand.value?.item.skill || (mode.value === 'message' && attachments.value.length > 0)))
 const placeholder = computed(() => {
   if (props.closed) return t('sessionComposer.closed')
   if (props.canJoin) return t('sessionComposer.joinPrompt')
   if (!props.canPost) return t('sessionComposer.memberOnly')
+  if (selectedCommand.value?.item.skill) return t('sessionComposer.slash.skillPlaceholder')
   return t(mode.value === 'task' ? 'sessionComposer.taskPlaceholder' : 'sessionComposer.messagePlaceholder')
 })
 const hint = computed(() => t(mode.value === 'task' ? 'sessionComposer.taskHint' : 'sessionComposer.messageHint'))
@@ -143,17 +136,13 @@ function detectMention(): void {
   if (!el) return
   const pos = el.selectionStart ?? text.value.length
   const before = text.value.slice(0, pos)
-  const at = before.lastIndexOf('@')
-  if (at < 0) {
+  const match = /(?:^|[\s(])@([^\s@]*)$/.exec(before)
+  if (!match) {
     mentionOpen.value = false
     return
   }
-  const token = before.slice(at + 1)
-  if (/[\s\n]/.test(token)) {
-    mentionOpen.value = false
-    return
-  }
-  mentionStart = at
+  const token = match[1] ?? ''
+  mentionStart = pos - token.length - 1
   mentionQuery.value = token
   mentionHi.value = 0
   mentionOpen.value = candidates.value.length > 0
@@ -179,15 +168,15 @@ function pick(candidate: Candidate): void {
 function onInput(): void {
   autoGrow()
   const body = commandDraft.value?.body ?? ''
-  const search = /^\/([^\s]*)$/.exec(body) ?? /^\/skill[ \t]+([^\s]*)$/i.exec(body)
+  const search = selectedCommand.value ? undefined : slashSearch(body)
   if (search) {
-    slashQuery.value = search[1] ?? ''
+    slashQuery.value = search
     slashHi.value = 0
     mentionOpen.value = false
     return
   }
-  slashQuery.value = null
-  if (commandDraft.value) mentionOpen.value = false
+  slashQuery.value = undefined
+  if (commandDraft.value || selectedCommand.value?.item.skill) mentionOpen.value = false
   else detectMention()
 }
 
@@ -200,14 +189,19 @@ function checkCommandTarget(): boolean {
 function pickCommand(item: CommandItem): void {
   if (!props.canPost || props.closed || busy.value) return
   const prefix = commandDraft.value?.prefix ?? ''
-  slashQuery.value = null
-  if (item.insertion) {
-    if (!checkCommandTarget()) return
-    text.value = `${prefix}${item.insertion}`
+  slashQuery.value = undefined
+  tools.error.value = ''
+  if (item.skill || item.id === 'skill') {
+    if (!checkCommandTarget() || !tools.agent.value) {
+      if (!commandDraft.value?.prefix) tools.error.value = t('sessionComposer.slash.noAgent')
+      return
+    }
+    if (item.skill) selectedCommand.value = { item, agentId: tools.agent.value.agentId }
+    text.value = item.skill ? '' : `${prefix}/skill `
     mode.value = 'message'
     nextTick(() => {
       focusEnd()
-      if (item.id === 'skill') onInput()
+      if (!item.skill) onInput()
     })
     return
   }
@@ -217,7 +211,8 @@ function pickCommand(item: CommandItem): void {
   }
   if (taskModeFor(item.id)) {
     if (!checkCommandTarget() || !setMode('task')) return
-    text.value = `${prefix}${item.label} `
+    selectedCommand.value = { item, agentId: explicitTarget.value ?? undefined }
+    text.value = ''
     nextTick(focusEnd)
     return
   }
@@ -292,15 +287,20 @@ function dropFiles(event: DragEvent): void {
 
 function blurInput(): void {
   mentionOpen.value = false
-  slashQuery.value = null
+  slashQuery.value = undefined
 }
 
 function onKeydown(ev: KeyboardEvent): void {
   if (ev.isComposing) return
-  if (slashQuery.value !== null) {
+  if (ev.key === 'Backspace' && selectedCommand.value && !text.value.trim()) {
+    ev.preventDefault()
+    removeCommand()
+    return
+  }
+  if (slashQuery.value) {
     if (ev.key === 'Escape') {
       ev.preventDefault()
-      slashQuery.value = null
+      slashQuery.value = undefined
       return
     }
     const length = slashItems.value.length
@@ -312,8 +312,7 @@ function onKeydown(ev: KeyboardEvent): void {
     const item = slashItems.value[slashHi.value]
     if (item && (ev.key === 'Tab' || (ev.key === 'Enter' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey))) {
       ev.preventDefault()
-      if (ev.key === 'Enter' && skillSearch.value && isExactSlashItem(item)) submit()
-      else pickCommand(item)
+      pickCommand(item)
       return
     }
   }
@@ -351,9 +350,38 @@ function onKeydown(ev: KeyboardEvent): void {
 }
 
 function submit(): void {
+  if (!canSend.value) return
+  const selection = selectedCommand.value
+  const args = text.value.trim()
+  const recipient = selection?.agentId ?? explicitTarget.value
+  // An explicitly picked Worker may be removed while this draft is open.
+  if (recipient && !activeAgents.value.some(agent => agent.agentId === recipient)) {
+    tools.error.value = t('sessionComposer.slash.targetUnavailable', 'The selected recipient is no longer available.')
+    return
+  }
+  if (selection?.item.skill) {
+    if (!selection.agentId) {
+      tools.error.value = t('sessionComposer.slash.noAgent')
+      return
+    }
+    emit('send', {
+      kind: 'message',
+      text: skillMessage(selection.item.skill, args),
+      targetAgentId: selection.agentId,
+      attachmentIds: attachments.value.map(file => file.id),
+    })
+    return
+  }
+  const selectedTaskMode = taskModeFor(selection?.item.id)
+  if (selectedTaskMode) {
+    if (args && canSwitchToTask()) {
+      emit('send', { kind: 'task', text: args, taskMode: selectedTaskMode, targetAgentId: selection?.agentId ?? explicitTarget.value ?? undefined })
+    }
+    return
+  }
   const draft = commandDraft.value
   const value = (draft?.body ?? text.value).trim()
-  if (!canSend.value || value === '/') return
+  if (value === '/') return
   const label = value.toLowerCase()
   const item = tools.commands.value.find(command => command.label === label)
     ?? tools.entries.value.find(entry => entry.group === 'skills' && entry.label.toLowerCase() === label)
@@ -361,8 +389,7 @@ function submit(): void {
     pickCommand(item)
     return
   }
-  const target = explicitTarget.value
-  const targetAgentId = props.agents.some(agent => agent.agentId === target) ? target ?? undefined : undefined
+  const targetAgentId = recipient ?? undefined
   const taskMatch = /^\/(\S+)(?:\s+([\s\S]+))?$/.exec(value)
   const taskMode = taskModeFor(taskMatch?.[1]?.toLowerCase())
   const skill = /^\/skill(?:\s|$)/i.test(value)
@@ -370,7 +397,7 @@ function submit(): void {
   if (taskMode || (mode.value === 'task' && !skill)) {
     const taskText = taskMode ? taskMatch?.[2]?.trim() : text.value.trim()
     if (!taskText || !canSwitchToTask()) return
-    slashQuery.value = null
+    slashQuery.value = undefined
     emit('send', { kind: 'task', text: taskText, targetAgentId, taskMode: taskMode ?? 'goal' })
     return
   }
@@ -378,7 +405,7 @@ function submit(): void {
     tools.error.value = t('sessionComposer.slash.noAgent')
     return
   }
-  slashQuery.value = null
+  slashQuery.value = undefined
   // The server parses /skill at the start of the message; the visible @ prefix is routing only.
   emit('send', {
     kind: 'message',
@@ -408,6 +435,7 @@ function canLeaveDraft(): boolean {
 
 function setMode(next: 'message' | 'task'): boolean {
   if (next === 'task' && !canSwitchToTask()) return false
+  if (next !== mode.value) selectedCommand.value = undefined
   mode.value = next
   nextTick(focus)
   return true
@@ -415,9 +443,10 @@ function setMode(next: 'message' | 'task'): boolean {
 
 function clear(): void {
   text.value = ''
+  selectedCommand.value = undefined
   targetAgent.value = null
   mentionOpen.value = false
-  slashQuery.value = null
+  slashQuery.value = undefined
   attachments.value = []
   attachmentError.value = ''
   nextTick(() => {
@@ -426,9 +455,24 @@ function clear(): void {
   })
 }
 
+function removeCommand(): void {
+  if (!selectedCommand.value || busy.value) return
+  if (!selectedCommand.value.item.skill) mode.value = 'message'
+  selectedCommand.value = undefined
+  tools.error.value = ''
+  nextTick(focusEnd)
+}
+
 function removeAttachment(id: string): void {
   attachments.value = attachments.value.filter(item => item.id !== id)
   if (!attachments.value.length) attachmentError.value = ''
+}
+
+function showSlashMenu(): void {
+  if (selectedCommand.value || (text.value.trim() && !slashSearch(commandDraft.value?.body ?? ''))) return
+  if (!text.value.trim()) text.value = '/'
+  onInput()
+  nextTick(focusEnd)
 }
 
 function focus(): void {
@@ -456,7 +500,7 @@ defineExpose({ clear, focus, canLeaveDraft })
     >
       <Transition name="sc-pop">
         <SessionCommandMenu
-          v-if="slashQuery !== null"
+          v-if="slashQuery !== undefined"
           :id="slashListId"
           :items="slashItems"
           :selected="slashHi"
@@ -579,6 +623,14 @@ defineExpose({ clear, focus, canLeaveDraft })
       >
         {{ attachmentError || tools.error.value }}
       </p>
+      <SessionCommandChip
+        v-if="selectedCommand"
+        class="sc-selected-command"
+        :item="selectedCommand.item"
+        :disabled="busy"
+        removable
+        @remove="removeCommand"
+      />
       <textarea
         ref="ta"
         v-model="text"
@@ -589,7 +641,7 @@ defineExpose({ clear, focus, canLeaveDraft })
         :disabled="!canPost || closed"
         :aria-label="placeholder"
         aria-autocomplete="list"
-        :aria-controls="slashQuery !== null ? slashListId : activeMentionId ? mentionListId : undefined"
+        :aria-controls="slashQuery !== undefined ? slashListId : activeMentionId ? mentionListId : undefined"
         :aria-activedescendant="activeSlashId ?? activeMentionId"
         @input="onInput"
         @keydown="onKeydown"
@@ -647,6 +699,19 @@ defineExpose({ clear, focus, canLeaveDraft })
           v-if="canPost && !closed"
           class="sc-tools"
         >
+          <button
+            type="button"
+            class="sc-icon"
+            :disabled="busy || !!selectedCommand || (!!text.trim() && !slashSearch(commandDraft?.body ?? ''))"
+            :aria-label="$t('sessionComposer.slash.commands')"
+            :title="$t('sessionComposer.slash.commands')"
+            @click="showSlashMenu"
+          >
+            <span
+              class="i-tabler-slash"
+              aria-hidden="true"
+            />
+          </button>
           <button
             type="button"
             class="sc-icon"
@@ -760,6 +825,7 @@ defineExpose({ clear, focus, canLeaveDraft })
 .sc-files { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 8px; }
 .sc-file { display: inline-flex; gap: 5px; align-items: center; max-width: 100%; min-width: 0; padding-inline-start: 7px; font-size: 13px; color: var(--chat-ink); background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .sc-file span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-selected-command { margin: 2px 4px 3px; }
 .sc-error { margin: 4px; font-size: 13px; color: var(--tone-danger-dot); }
 .sc-seg {
   display: inline-flex;

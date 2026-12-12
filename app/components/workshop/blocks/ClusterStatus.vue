@@ -1,33 +1,38 @@
 <script setup lang="ts">
+/**
+ * 过程摘要 — 中间状态文本(非思考、非工具)的聚合块。
+ *
+ * 展开态列出全部行;折叠态直接内联最新一行文本(ChatGPT 式过程提示),
+ * 不再只显示「开始思考 · N 条更新」而没有内容。纯标点/空文本行不占行。
+ */
 import { computed } from 'vue'
 import ActivityDisclosure from './ActivityDisclosure.vue'
-import type { EventBlock } from '@/app/composables/workshop/useEventBlocks'
-import { statusPhaseOf } from '@/app/composables/workshop/event-blocks/text-utils'
+import { isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 
 const props = defineProps<{ block: EventBlock }>()
-const lines = computed(() => props.block.events.map((event) => {
-  const phase = statusPhaseOf(event)
-  return {
+
+const lines = computed(() => props.block.events
+  .map(event => ({
     seq: event.seq,
-    text: phase ? '' : String((event.payload as { text?: string }).text ?? '').trim(),
-    phase,
-  }
-}).filter(line => line.phase || line.text))
-const hasThinkingStarted = computed(() => lines.value.some(line => line.phase === 'thinking_started'))
+    text: String((event.payload as { text?: string }).text ?? '').trim(),
+  }))
+  .filter(line => !isNoiseText(line.text)))
+const latest = computed(() => lines.value.at(-1)?.text ?? '')
 </script>
 
 <template>
   <ActivityDisclosure
     v-if="lines.length"
     class="status-cluster"
-    :icon="hasThinkingStarted ? 'i-tabler-bulb' : 'i-tabler-message-dots'"
+    icon="i-tabler-message-dots"
     :label="$t('workshopActivity.status')"
   >
     <template #detail>
-      <template v-if="hasThinkingStarted">
-        {{ $t('workshopActivity.thinkingStarted') }} ·
-      </template>
-      {{ $t('workshopActivity.updates', { n: lines.length }) }}
+      <span
+        class="status-latest"
+        :title="latest"
+      >{{ latest }}</span>
+      <span class="status-count">{{ $t('workshopActivity.updates', { n: lines.length }) }}</span>
     </template>
     <ol class="status-list">
       <li
@@ -35,16 +40,29 @@ const hasThinkingStarted = computed(() => lines.value.some(line => line.phase ==
         :key="line.seq"
       >
         <span
-          :class="line.phase ? 'i-tabler-bulb' : 'i-tabler-point'"
+          class="i-tabler-point"
           aria-hidden="true"
         />
-        <span>{{ line.phase ? $t('workshopActivity.thinkingStarted') : line.text }}</span>
+        <span>{{ line.text }}</span>
       </li>
     </ol>
   </ActivityDisclosure>
 </template>
 
 <style scoped>
+.status-latest {
+  max-width: min(46ch, 100%);
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
 .status-list {
   max-block-size: 240px;
   margin: 0;

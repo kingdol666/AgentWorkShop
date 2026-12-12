@@ -46,7 +46,7 @@ function fixture() {
     implFactory: createAgentImpl,
     db,
   })
-  return { db, manager, channels, channelAgents, messages, members: createChannelMemberRepo(db) }
+  return { db, manager, channels, channelAgents, messages, tasks, members: createChannelMemberRepo(db) }
 }
 
 const owner = { id: 'u-owner', role: 'user' }
@@ -209,6 +209,97 @@ test('活动手工会话可追加 worker clone，session.memberMap 与 runtime �
       () => f.manager.addSessionAgent(ch.channelId, created.sessionId, { baseAgentId: added.member.cloneId }, owner),
       (err: { code?: string }) => err.code === 'SESSION_AGENT_INVALID',
     )
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+test('local worker belongs only to its session and supports existing runtime edits', async () => {
+  const f = fixture()
+  try {
+    const { channelId, leadAgentId } = await f.manager.createChannel({ name: 'Local team', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const a = await f.manager.createChannelSession({ channelId, actor: owner, visibility: 'channel' })
+    const sessions = createChannelSessionRepo(f.db)
+    f.members.upsert({ channelId, userId: member.id, role: 'member', status: 'active' })
+    f.manager.joinPublicSession(channelId, a.sessionId, member)
+    const create = { create: { name: 'Local worker' } }
+    await assert.rejects(f.manager.addSessionAgent(channelId, a.sessionId, create, member), { code: 'SESSION_FORBIDDEN' })
+    await assert.rejects(f.manager.addSessionAgent('other-channel', a.sessionId, create, owner), { code: 'NOT_FOUND' })
+    await assert.rejects(f.manager.addSessionAgent(channelId, a.sessionId, { create: { ...create.create, harness: 'constructor' } }, owner), { code: 'UNKNOWN_HARNESS' })
+    const { member: added, runtime } = await f.manager.addSessionAgent(channelId, a.sessionId, create, owner)
+    const clone = f.channelAgents.findById(added.cloneId)!
+    assert.equal(added.baseAgentId, null)
+    assert.equal(runtime.baseAgentId, null)
+    assert.equal(runtime.agentId, clone.id)
+    assert.equal(runtime.harness, 'mock')
+    assert.equal(clone.sessionRole, 'worker')
+    assert.equal(clone.cloneOfAgentId, null)
+    assert.equal(clone.sessionId, a.sessionId)
+    assert.equal(JSON.parse(sessions.findById(a.sessionId)!.memberMapJson)[clone.id], clone.id)
+    assert.equal(f.channels.findById(channelId)!.leadAgentId, leadAgentId)
+    assert.deepEqual(f.channelAgents.listByChannel(channelId).filter(row => !row.sessionId).map(row => row.id), [leadAgentId])
+    assert.ok(f.manager.listSessionMembers(channelId, a.sessionId, owner).agents.some(agent => agent.agentId === clone.id))
+
+    const b = await f.manager.createChannelSession({ channelId, actor: owner })
+    assert.deepEqual(b.members.map(row => row.baseAgentId), [leadAgentId])
+    assert.ok(!f.manager.listSessionRuntime(channelId, b.sessionId, owner).some(row => row.agentId === clone.id))
+    await assert.rejects(f.manager.removeSessionAgent(channelId, b.sessionId, clone.id, owner), { code: 'NOT_FOUND' })
+    await assert.rejects(f.manager.removeSessionAgent(channelId, a.sessionId, clone.id, member), { code: 'SESSION_FORBIDDEN' })
+    await assert.rejects(f.manager.removeSessionAgent(channelId, a.sessionId, a.members[0]!.cloneId, owner), { code: 'SESSION_LEAD_UNDELETABLE' })
+    const managed = sessions.create({ channelId, instanceKind: 'task', memberMap: {} })
+    await assert.rejects(f.manager.addSessionAgent(channelId, managed.id, create, owner), { code: 'SESSION_MANAGED' })
+    await assert.rejects(f.manager.removeSessionAgent(channelId, managed.id, clone.id, owner), { code: 'SESSION_MANAGED' })
+    sessions.close(b.sessionId)
+    await assert.rejects(f.manager.addSessionAgent(channelId, b.sessionId, create, owner), { code: 'SESSION_NOT_ACTIVE' })
+    await assert.rejects(f.manager.removeSessionAgent(channelId, b.sessionId, b.members[0]!.cloneId, owner), { code: 'SESSION_NOT_ACTIVE' })
+    const edited = await f.manager.updateSessionRuntime(channelId, a.sessionId, clone.id, {
+      expectedRevision: 0, overrides: { runtimePrompt: 'Session-specific instructions' },
+    }, owner)
+    assert.equal(edited.revision, 1)
+    assert.equal(edited.overrides.runtimePrompt, 'Session-specific instructions')
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+test('removal blocks live work and retains legacy timeline, task and runtime history', async (t) => {
+  const f = fixture()
+  try {
+    const { channelId } = await f.manager.createChannel({ name: 'History', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const { sessionId } = await f.manager.createChannelSession({ channelId, actor: owner })
+    const { member: { cloneId } } = await f.manager.addSessionAgent(channelId, sessionId, { create: { name: 'Worker', harness: 'mock' } }, owner)
+    const edit = await f.manager.updateSessionRuntime(channelId, sessionId, cloneId, {
+      expectedRevision: 0, overrides: { runtimePrompt: 'Keep this revision' },
+    }, owner)
+    const remove = () => f.manager.removeSessionAgent(channelId, sessionId, cloneId, owner)
+    const scoped = f.manager as unknown as { runtimeOf: (channelId: string, agentId: string) => unknown }
+    const actual = scoped.runtimeOf.bind(f.manager)
+    const busy = t.mock.method(scoped, 'runtimeOf', (cid: string, id: string) => id === cloneId ? { hasActiveExecution: () => true } : actual(cid, id))
+    await assert.rejects(remove(), { code: 'SESSION_AGENT_BUSY' })
+    busy.mock.restore()
+
+    const pending = f.messages.create({ channelId, toAgentId: cloneId, role: 'ROLE_USER', parts: [{ text: 'Old delivery' }] })
+    await assert.rejects(remove(), { code: 'SESSION_AGENT_BUSY' })
+    f.db.prepare(`UPDATE messages SET state = 'consumed' WHERE id = ?`).run(pending.id)
+    const task = f.tasks.create({ channelId, assigneeId: cloneId, title: 'Old task', state: 'WORKING' })
+    await assert.rejects(remove(), { code: 'SESSION_AGENT_BUSY' })
+    f.tasks.update(task.id, { state: 'COMPLETED' })
+    assert.equal(f.channelAgents.findById(cloneId)?.enabled, 1)
+    const token = f.channelAgents.findById(cloneId)!.token
+    assert.deepEqual(await remove(), { removed: true, cloneId })
+    assert.equal(f.channelAgents.findById(cloneId)?.enabled, 0)
+    assert.equal(f.manager.findByToken(token), undefined)
+    await assert.rejects(f.manager.updateChannelAgent(cloneId, { enabled: 1 }), { code: 'SESSION_RUNTIME_API_REQUIRED' })
+    await assert.rejects(f.manager.removeAgentFromChannel(channelId, cloneId), { code: 'CHANNEL_AGENT_PROTECTED' })
+    assert.ok(!f.manager.listSessionRuntime(channelId, sessionId, owner).some(row => row.agentId === cloneId))
+    await assert.rejects(remove(), { code: 'NOT_FOUND' })
+    assert.ok(f.manager.listSessionMessages(channelId, sessionId, { limit: 20 }).some(row => row.id === pending.id && row.sessionId === sessionId))
+    assert.ok(f.manager.listSessionTasks(channelId, sessionId).some(row => row.id === task.id && row.sessionId === sessionId))
+    assert.equal(f.db.prepare('SELECT revision FROM session_runtime_overrides WHERE session_id = ? AND agent_id = ?').get(sessionId, cloneId)?.revision, edit.revision)
   }
   finally {
     await f.manager.shutdown()

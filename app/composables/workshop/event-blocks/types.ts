@@ -12,6 +12,7 @@ export type BlockKind
     | 'life' // agent 生命周期(idle/busy/stopped)
     | 'route' // 点对点消息投递
     | 'stream' // LLM 输出(delta 打字机 + message 落定气泡)
+    | 'thinking' // LLM 思考(reasoning 快照;C 端按思考块渲染)
     | 'task' // 任务状态迁移/进度
     | 'artifact' // 交付物
     | 'member' // 团队成员变更

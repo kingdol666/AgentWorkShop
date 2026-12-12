@@ -75,6 +75,30 @@ export function buildDefaultSkillRoots(opts: DefaultRootOptions): SkillRoot[] {
   })
 }
 
+/** Fixed native user locations for session invocation. Configured import roots stay admin-only. */
+export function buildNativeSkillRoots(home: string, env: NodeJS.ProcessEnv): SkillRoot[] {
+  const configuredXdg = env.XDG_CONFIG_HOME?.trim()
+  const useConfiguredXdg = !!configuredXdg && isAbsolute(configuredXdg)
+  const xdgBase = useConfiguredXdg ? configuredXdg : home
+  const xdgPrefix = useConfiguredXdg ? [] : ['.config']
+  const roots: SkillRoot[] = []
+  const add = (base: string, id: string, ...segments: string[]) => {
+    if (isAbsolute(base)) roots.push({ id, path: join(base, ...segments, 'skills'), boundary: base, source: 'global', managed: false })
+  }
+  add(home, 'global-agents', '.agents')
+  add(home, 'global-agent-compat', '.agent')
+  add(xdgBase, 'global-xdg', ...xdgPrefix, 'agents')
+  for (const harness of ['claude', 'codex', 'copilot', 'cursor', 'gemini', 'hermes', 'qwen', 'zcode']) {
+    add(home, `native-${harness}`, `.${harness}`)
+  }
+  add(home, 'native-pi', '.pi', 'agent')
+  add(home, 'native-omp', '.omp', 'agent')
+  for (const harness of ['opencode', 'goose', 'crush']) {
+    add(xdgBase, `native-${harness}`, ...xdgPrefix, harness)
+  }
+  return roots
+}
+
 interface TreeStats {
   fileCount: number
   totalBytes: number
@@ -177,7 +201,12 @@ export async function discoverSkills(
     if (!existsSync(root.path)) continue
     let realRoot: string
     try {
-      realRoot = realpathSync(root.path)
+      realRoot = realpathSync.native(root.path)
+      if (root.boundary) {
+        const expected = join(realpathSync.native(root.boundary), relative(root.boundary, root.path))
+        // Reject a redirected native root, including symlinks in intermediate components.
+        if (relative(expected, realRoot) !== '') continue
+      }
       if (!statSync(realRoot).isDirectory()) continue
     }
     catch {
@@ -192,8 +221,9 @@ export async function discoverSkills(
       continue
     }
 
+    const nextRootAt = records.length + (limits.maxSkillsPerRoot ?? limits.maxSkills)
     for (const entry of entries) {
-      if (records.length >= limits.maxSkills) break
+      if (records.length >= limits.maxSkills || records.length >= nextRootAt) break
       const dirPath = join(realRoot, entry.name)
       if (entry.isSymbolicLink()) {
         const tree = { fileCount: 0, totalBytes: 0, withinLimits: false, diagnostics: [] as SkillDiagnostic[] }
@@ -212,7 +242,7 @@ export async function discoverSkills(
       // 目录真实路径必须在根内（防御 junction/挂载点）
       let realDir: string
       try {
-        realDir = realpathSync(dirPath)
+        realDir = realpathSync.native(dirPath)
       }
       catch {
         continue
@@ -233,8 +263,13 @@ export async function discoverSkills(
       seenRealPaths.add(realDir)
 
       const skillFile = join(realDir, SKILL_FILE)
-      if (!existsSync(skillFile)) continue
-      const fileStat = lstatSync(skillFile)
+      let fileStat: ReturnType<typeof lstatSync>
+      try {
+        fileStat = lstatSync(skillFile)
+      }
+      catch {
+        continue
+      }
       if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
         const tree = inspectTree(realDir, limits)
         records.push(invalidRecord({
@@ -260,7 +295,16 @@ export async function discoverSkills(
         continue
       }
 
-      const markdown = readFileSync(skillFile, 'utf8')
+      let canonicalSkillFile: string
+      let markdown: string
+      try {
+        canonicalSkillFile = realpathSync.native(skillFile)
+        if (relative(skillFile, canonicalSkillFile) !== '') continue
+        markdown = readFileSync(canonicalSkillFile, 'utf8')
+      }
+      catch {
+        continue
+      }
       const tree = inspectTree(realDir, limits)
       try {
         const parsed = parseSkillMarkdown(markdown, entry.name, { strictDirectory: false })
@@ -280,7 +324,7 @@ export async function discoverSkills(
           name: parsed.name,
           description: parsed.description,
           source: root.source,
-          sourcePath: skillFile,
+          sourcePath: canonicalSkillFile,
           contentHash: parsed.contentHash,
           compatibility: parsed.compatibility,
           // 目录名不一致在发现阶段只告警（兼容他人已安装 Skill）；导入时严格校验

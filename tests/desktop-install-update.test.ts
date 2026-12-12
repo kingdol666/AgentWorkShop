@@ -67,6 +67,17 @@ test('apply helper: PID-wait, staged verification before rename, rollback, regis
   assert.match(APPLY_HELPER_SCRIPT, /sh\.Run """" & env\("AW_MAIN_DIR"\) & "\\AgentWorkShop\.exe""", 1, False/)
 })
 
+test('staging and apply keep the silent uninstall entry on the active installation', () => {
+  assert.match(STAGE_HELPER_SCRIPT, /RegRead\(env\("AW_REG_UNINSTALL"\) & "\\QuietUninstallString"\)/)
+  const suppress = STAGE_HELPER_SCRIPT.indexOf('RegDelete env("AW_REG_UNINSTALL") & "\\QuietUninstallString"')
+  const stage = STAGE_HELPER_SCRIPT.indexOf('exitCode = sh.Run(')
+  const restore = STAGE_HELPER_SCRIPT.indexOf('"\\QuietUninstallString", quietUninstallString, "REG_SZ"')
+  assert.ok(suppress >= 0 && suppress < stage && stage < restore)
+  assert.match(STAGE_HELPER_SCRIPT, /InStr\(1, quietUninstallString, env\("AW_STAGE_DIR"\) & "\\", vbTextCompare\) = 0/)
+  assert.match(STAGE_HELPER_SCRIPT, /"\\QuietUninstallString", uninstallString & " \/S", "REG_SZ"/)
+  assert.match(APPLY_HELPER_SCRIPT, /"\\QuietUninstallString", """" & env\("AW_MAIN_DIR"\) & "\\Uninstall AgentWorkShop\.exe"" \/currentuser \/S", "REG_SZ"/)
+})
+
 test('update IPC allows only the exact local top-level document', () => {
   const url = 'file:///app/chrome/update-center.html'
   const mainFrame = { url }
