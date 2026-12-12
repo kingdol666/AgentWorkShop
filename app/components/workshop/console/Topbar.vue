@@ -12,6 +12,14 @@
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import type { WsState } from '@/app/stores/workshop/connection'
 import type { CenterView } from '@/app/pages/workshop/composables/useWorkspaceShell'
+import WorkbenchNotificationBell from './WorkbenchNotificationBell.vue'
+
+/** 通知跳转目标(workspaceId 由频道反查;查不到时为 null) */
+export type WorkbenchNotificationTarget = {
+  workspaceId: string | null
+  channelId: string | null
+  sessionId: string | null
+}
 
 const props = defineProps<{
   /** 工作区名(窄屏标题副行用;桌面期由侧栏承载) */
@@ -32,7 +40,9 @@ const rightOpen = defineModel<boolean>('rightOpen', { required: true })
 
 const emit = defineEmits<{
   (e: 'viewKey', ev: KeyboardEvent): void
-  (e: 'openA2a' | 'openPalette'): void
+  (e: 'openA2a' | 'openPalette' | 'openWorkspaceSettings'): void
+  /** 通知条目跳转:组件不写路由,交给页面经草稿守卫路径路由 */
+  (e: 'openNotification', target: WorkbenchNotificationTarget): void
 }>()
 
 const entities = useEntitiesStore()
@@ -80,6 +90,10 @@ defineExpose({ focusDrawerTrigger })
       <ClientOnly>
         <HitlBell />
       </ClientOnly>
+      <!-- 用户通知(邀请/回复/定时任务结果):跳转经页面的受守卫路径 -->
+      <ClientOnly>
+        <WorkbenchNotificationBell @open="emit('openNotification', $event)" />
+      </ClientOnly>
       <!-- 窄屏:频道会话列表入口(覆盖式抽屉;该页一次只看一区) -->
       <button
         ref="drawerTrigger"
@@ -126,6 +140,15 @@ defineExpose({ focusDrawerTrigger })
         @click="emit('openA2a')"
       >
         <span class="i-tabler-terminal-2 im-pop" />
+      </button>
+      <!-- 工作区设置(指令/记忆/知识):桌面期入口;窄屏经命令面板进入,避免标题条溢出 -->
+      <button
+        class="pane-toggle im toggle-ws-settings"
+        :aria-label="$t('wsView.workspaceSettings')"
+        :title="$t('wsView.workspaceSettings')"
+        @click="emit('openWorkspaceSettings')"
+      >
+        <span class="i-tabler-settings-2 im-pop" />
       </button>
       <button
         class="pane-toggle im toggle-palette-narrow"
@@ -247,28 +270,28 @@ defineExpose({ focusDrawerTrigger })
   .pane-toggle:active { transform: scale(0.96); }
 }
 .pane-toggle:focus-visible,
-.right :deep(.hitl-bell:focus-visible) {
+.right :deep(.hitl-bell:focus-visible),
+.right :deep(.wb-bell:focus-visible) {
   outline: 2px solid var(--ws-focus);
   outline-offset: 2px;
 }
 
 .toggle-palette-narrow,
 .toggle-left-narrow { display: none; }
+.toggle-ws-settings { display: inline-grid; }
 .view-switch {
   flex: 1 1 100%;
   min-width: 0;
   padding: 3px;
-  overflow: visible;
+  overflow: auto hidden;
+  scrollbar-width: thin;
   color: var(--chat-ink-soft);
   background: var(--ws-panel);
   border: 1px solid var(--chat-line);
   border-radius: 11px;
 }
-.view-switch :deep(.ant-segmented-group) {
-  flex-wrap: wrap;
-  gap: 3px;
-}
-/* Ant's animated thumb only moves on the x-axis; paint the selected item instead on a wrapped row. */
+.view-switch :deep(.ant-segmented-group) { flex-wrap: nowrap; gap: 3px; }
+/* Use the item itself so selection stays visible when the strip scrolls. */
 .view-switch :deep(.ant-segmented-thumb) { display: none; }
 .view-switch :deep(.ant-segmented-item) {
   display: inline-flex;
@@ -301,6 +324,7 @@ defineExpose({ focusDrawerTrigger })
   .right { gap: 4px; }
   .toggle-palette-narrow,
   .toggle-left-narrow { display: inline-grid; }
+  .toggle-ws-settings { display: none; }
 }
 @media (max-width: 640px) {
   .ws-state { padding-inline: 4px; }
@@ -315,7 +339,8 @@ defineExpose({ focusDrawerTrigger })
 }
 @media (pointer: coarse) {
   .pane-toggle,
-  .right :deep(.hitl-bell) { width: 44px; height: 44px; }
+  .right :deep(.hitl-bell),
+  .right :deep(.wb-bell) { width: 44px; height: 44px; }
   .left :deep(.app-back-to-main) { min-width: 44px; min-height: 44px; justify-content: center; }
   .view-switch :deep(.ant-segmented-item) { min-height: 44px; }
 }

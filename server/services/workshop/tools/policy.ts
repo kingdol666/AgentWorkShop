@@ -8,7 +8,7 @@
  * 无策略行(默认)= mode='all' + 全部合格工具启用,保证存量 Channel 行为不变。
  */
 import { getToolRegistryRepo, type ChannelToolPolicySnapshot, type ToolPolicyMode } from '../db/tool-registry.repo'
-import { HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES } from '../agents/tool-classes'
+import { HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, SCHEDULE_MUTATION_TOOL_NAMES } from '../agents/tool-classes'
 import { listPluginTools } from '../agents/plugin-tools'
 import { createLogger } from '../logger'
 
@@ -27,8 +27,8 @@ const lastGood = new Map<string, { snapshot: ChannelToolPolicySnapshot, at: numb
 const STALE_MS = 5 * 60_000
 let degradeWarned = false
 
-/** 写族:策略/目录不可判定时这些工具一律拒绝(物理安全优先) */
-const POLICY_WRITE_TOOL_NAMES = new Set<string>([...HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, 'line_start', 'line_stop'])
+/** 写族:策略/目录不可判定时这些工具一律拒绝(物理安全优先;定时任务变更族同口径 fail-closed) */
+const POLICY_WRITE_TOOL_NAMES = new Set<string>([...HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, 'line_start', 'line_stop', ...SCHEDULE_MUTATION_TOOL_NAMES])
 /**
  * 写族联合判定(WS-4 S1):静态名单 ∪ 已注册插件工具中 riskClass='write' 的工具。
  * 插件工具历史上默认不在静态名单 → 策略不可读时不享受 fail-closed,这是真实缺口。

@@ -14,6 +14,8 @@ const props = defineProps<{ wsId: string }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{
   (e: 'mounted'): void
+  /** 挂载成功后的频道聚焦走页面守卫路径(selectWorkspaceChannel),不直接写 store */
+  (e: 'selectChannel', channelId: string): void
 }>()
 
 const wsStore = useWorkspacesStore()
@@ -53,9 +55,10 @@ const createAndMount = async (): Promise<void> => {
       listLoaded = false
     }
     const workspace = wsStore.workspaces.find(w => w.id === props.wsId)
-    // 清单拿到就以服务端为准(已有 active 不覆盖);清单拿不到时无从判断,
-    // 仍把新频道设为当前——否则用户会停在空白控制台,以为创建失败。
-    if (!listLoaded || !workspace?.activeChannelId) wsStore.setActiveChannel(props.wsId, channelId)
+    // 清单刷新失败时本地补一行挂载清单,否则页面守卫会把这个"未知频道"拒之门外;
+    // 聚焦新频道走 emit selectChannel 的守卫路径(清单拿到且已有 active 时不抢焦点)。
+    if (!listLoaded && workspace && !workspace.channelIds.includes(channelId)) workspace.channelIds.push(channelId)
+    if (!listLoaded || !workspace?.activeChannelId) emit('selectChannel', channelId)
     open.value = false
     mountForm.name = ''
     mountForm.description = ''

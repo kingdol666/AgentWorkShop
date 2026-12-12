@@ -24,6 +24,7 @@ import { useUserStore } from '@/app/stores/workshop/user'
 import { useChatStore, chatErrorCode, chatErrorMessage } from '@/app/stores/workshop/chat'
 import { useComposerMentions, type ComposerMode, type MentionCandidate } from '@/app/composables/workshop/useComposerMentions'
 import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
+import { chatDraftKey, moveChatDraftScope, requestChatDraftFocus, useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
 import { sessionComposerPath, sessionSkillItems, uploadChatAttachment, useComposerSkillCatalog } from '@/app/composables/workshop/useSessionComposerTools'
 import WorkProjectPicker from '@/app/components/workshop/WorkProjectPicker.vue'
 import ComposerToolbar from '@/app/components/workshop/composer/ComposerToolbar.vue'
@@ -49,10 +50,35 @@ const entities = useEntitiesStore()
 const userStore = useUserStore()
 const chat = useChatStore()
 
-const mode = ref<ComposerMode>('chat')
+const route = useRoute()
+const nuxtApp = useNuxtApp()
+const composerScope = (sessionId?: string) => chatDraftKey({
+  userId: userStore.user?.id,
+  path: route.path,
+  workspaceId: route.params.wsId,
+  channelId: props.channelId,
+  sessionId,
+  workProjectId: workProjectId.value,
+})
+/** 会话请求体随带的 Workspace(路由作用域);服务端用于会话绑定,忽略也无害 */
+const workspaceScope = (): string | undefined => typeof route.params.wsId === 'string' && route.params.wsId ? route.params.wsId : undefined
+const draftScope = computed(() => composerScope())
+const draft = useScopedChatDraft(nuxtApp, draftScope, {
+  text: '',
+  mode: 'chat' as ComposerMode,
+  userPickedMode: false,
+  toAgentId: '',
+  taskMode: 'goal' as 'goal' | 'loop' | 'pipeline',
+  loopIntervalSeconds: 60 as number | null,
+  loopMaxIterations: null as number | null,
+  budgetMinutes: null as number | null,
+  selectedCommand: undefined as { item: CommandItem, agentId?: string } | undefined,
+})
+const mode = draft.field('mode')
 /** 用户手动选过模式后不再自动切换(避免异步权限到达把界面从手里抢走) */
-const userPickedMode = ref(false)
-const input = ref('')
+const userPickedMode = draft.field('userPickedMode')
+const input = draft.field('text')
+const selectedCommand = draft.field('selectedCommand')
 
 /** 当前频道能力(服务端单一事实源;未加载时为 null) */
 const perms = computed(() => chat.permissions[props.channelId] ?? null)
@@ -76,7 +102,18 @@ watch([workProjects, workProjectsLoaded], ([list, loaded]) => {
   if (loaded && workProjectId.value && !list.some(project => project.id === workProjectId.value)) workProjectId.value = null
 })
 function onProjectSelected(project: { id: string } | null) {
+  if (!canLeaveDraft()) return
+  const previousScope = draftScope.value
   workProjectId.value = project?.id ?? null
+  const nextScope = composerScope()
+  if (previousScope && previousScope !== nextScope) {
+    // 作用域键含 workProjectId:把已输入的文本与 @/skill/task 意图迁到新作用域,
+    // 否则换项目的一瞬间可见文本就"消失"(textarea 被重键后读回空草稿)。
+    moveChatDraftScope(nuxtApp, previousScope, nextScope, nextScope)
+    // 旧作用域就此抛弃:排队文件(持有 File 句柄)与幂等 key 一并丢弃,附件不随行。
+    firstMessageDrafts.delete(previousScope)
+    pendingSends.delete(previousScope)
+  }
 }
 
 // ===== 频道切换:拉权限(非成员也可调用)+ 名册(非成员 403 → 静默空名册) =====
@@ -90,8 +127,8 @@ watch(() => props.channelId, (cid) => {
  * 默认模式：会话驱动下「对话」永远是主入口（会话独立于频道群聊开关）；
  * 非频道成员默认 task 由服务端明确拒绝，避免给出必然失败的死入口。
  */
-watch(isMember, (member) => {
-  if (userPickedMode.value) return
+watch([draftScope, isMember], ([, member]) => {
+  if (userPickedMode.value || selectedCommand.value) return
   // 输入框已有草稿时不抢模式：权限晚到时静默改写 placeholder 与发送语义
   if (input.value.trim().length > 0) return
   mode.value = member ? 'chat' : 'task'
@@ -107,26 +144,44 @@ const pickMode = (m: ComposerMode): void => {
 // ===== 引用总线:块工具条「引用到输入框」→ 以 `> ` 前缀注入并聚焦 =====
 const { quoteText, draftText } = useComposerBus()
 const taEl = ref<HTMLTextAreaElement | null>(null)
-watch(quoteText, (t) => {
-  if (!t) return
-  const quoted = t.trim().split('\n').map(l => `> ${l}`).join('\n')
-  input.value = input.value ? `${input.value}\n\n${quoted}\n\n` : `${quoted}\n\n`
+let textareaScope: string | undefined
+watch(taEl, () => {
+  textareaScope = draftScope.value
+}, { flush: 'sync' })
+// An IME can emit a final input as its old textarea is being replaced.
+function blockStaleInput(event: Event): void {
+  if (event.currentTarget !== taEl.value || textareaScope !== draftScope.value) event.stopImmediatePropagation()
+}
+function focusDraft(scope: string): void {
+  void nextTick(() => {
+    if (draftScope.value === scope) taEl.value?.focus()
+  })
+}
+// Consume the bus action in its originating scope, not after a queued navigation.
+watch(quoteText, (text) => {
+  if (!text) return
+  const scope = draftScope.value
   quoteText.value = null
-  nextTick(() => taEl.value?.focus())
-})
+  if (!scope) return
+  const quoted = text.trim().split('\n').map(l => `> ${l}`).join('\n')
+  input.value = input.value ? `${input.value}\n\n${quoted}\n\n` : `${quoted}\n\n`
+  focusDraft(scope)
+}, { flush: 'sync' })
 // 空态建议卡:直接带入完整 prompt(不自动发送;人仍可改)
-watch(draftText, (t) => {
-  if (!t) return
-  input.value = t
+watch(draftText, (text) => {
+  if (!text) return
+  const scope = draftScope.value
   draftText.value = null
-  nextTick(() => taEl.value?.focus())
-})
+  if (!scope) return
+  input.value = text
+  focusDraft(scope)
+}, { flush: 'sync' })
 
-const taskMode = ref<'goal' | 'loop' | 'pipeline'>('goal')
+const taskMode = draft.field('taskMode')
 /** loop 间隔秒(留空由下方校验拦截) */
-const loopIntervalSeconds = ref<number | null>(60)
+const loopIntervalSeconds = draft.field('loopIntervalSeconds')
 /** 留空 = 不限次数 */
-const loopMaxIterations = ref<number | null>(null)
+const loopMaxIterations = draft.field('loopMaxIterations')
 /** antd InputNumber 模型用 undefined 表示空值;内部状态统一用 null 便于校验 */
 const loopIntervalModel = computed<number | undefined>({
   get: () => loopIntervalSeconds.value ?? undefined,
@@ -137,7 +192,7 @@ const loopMaxIterationsModel = computed<number | undefined>({
   set: (v) => { loopMaxIterations.value = v ?? null },
 })
 /** 根任务执行预算（分钟；留空沿用系统默认 60min） */
-const budgetMinutes = ref<number | null>(null)
+const budgetMinutes = draft.field('budgetMinutes')
 const budgetMinutesModel = computed<number | undefined>({
   get: () => budgetMinutes.value ?? undefined,
   set: (v) => { budgetMinutes.value = v ?? null },
@@ -151,20 +206,13 @@ const workersAndLead = computed(() => agents.value)
 /** 统一 HITL 目标(任务/消息共用):缺省 lead;@ 提及或下拉选择切换 */
 const leadAgentId = computed(() =>
   agents.value.find(a => a.role === 'lead')?.agentId ?? agents.value[0]?.agentId ?? '')
-const toAgentId = ref<string>('')
-watch([agents, leadAgentId], ([list]) => {
-  // 目标未设置,或频道切换后原目标不在本频道 → 回落 lead
-  if (!toAgentId.value || !list.some(a => a.agentId === toAgentId.value)) {
-    toAgentId.value = leadAgentId.value || (list[0]?.agentId ?? '')
-  }
-}, { immediate: true })
+const pickedTarget = draft.field('toAgentId')
+const toAgentId = computed({
+  get: () => agents.value.some(agent => agent.agentId === pickedTarget.value) ? pickedTarget.value : leadAgentId.value,
+  set: (id: string) => { pickedTarget.value = id },
+})
 const priority = ref<'task' | 'immediate'>('immediate')
 const requireReply = ref(false)
-
-/** 发送成功后目标回落缺省 lead(下一条不会静默发给上一位成员) */
-const resetTarget = (): void => {
-  toAgentId.value = leadAgentId.value
-}
 
 // ===== @提及候选(Agent ∪ active 人类成员;键 = 稳定 ID,不是昵称) =====
 const mentionCandidates = computed<MentionCandidate[]>(() => {
@@ -205,16 +253,17 @@ const draftUserMentions = computed(() => (mode.value === 'chat' ? parseMentions(
 // ===== 回复目标(ChatTimeline「回复」→ chat store → 此处 chip) =====
 const replyTarget = computed(() =>
   chat.replyTarget && chat.replyTarget.channelId === props.channelId ? chat.replyTarget : null)
-watch(replyTarget, (r) => {
-  if (!r) return
+watch(() => chat.replyTarget, (r) => {
+  const scope = draftScope.value
+  if (!r || r !== replyTarget.value || !scope) return
   // 回复群聊消息 = 群聊语义:自动切到群聊模式(引用链只有群聊入站口支持)
   if (canPost.value) mode.value = 'chat'
-  nextTick(() => taEl.value?.focus())
+  focusDraft(scope)
 })
 
 // ===== clientMessageId:同一份内容重试保持同一个 key =====
 interface PendingSend { clientMessageId: string, fingerprint: string }
-const pendingSend = ref<PendingSend | null>(null)
+const pendingSends = new Map<string, PendingSend>()
 const newClientMessageId = (): string => {
   const c = globalThis.crypto as Crypto | undefined
   if (c && typeof c.randomUUID === 'function') return c.randomUUID()
@@ -223,35 +272,57 @@ const newClientMessageId = (): string => {
 const fingerprintOf = (text: string, replyToId: string | null, mentions: AepChatMention[]): string =>
   JSON.stringify([text, replyToId, mentions.map(m => `${m.type}:${m.id}`).sort()])
 
-// Files and uploaded IDs must stay with the channel and session that own them.
+// Files and uploaded IDs stay local and never enter the shared text draft store.
 interface DraftAttachment { key: string, file: File, uploadedId?: string }
 interface FirstMessageDraft { files: DraftAttachment[], sessionId?: string, pending?: PendingSend }
 const firstMessageDrafts = reactive(new Map<string, FirstMessageDraft>())
-const queuedFiles = computed(() => firstMessageDrafts.get(props.channelId)?.files ?? [])
+/** 排队文件持有 File 句柄、pendingSends 无限累积:按最近写入保留有限个作用域(当前作用域不淘汰) */
+const SCOPE_CACHE_CAP = 6
+function trimScopeCache<T>(cache: Map<string, T>, activeScope: string | undefined): void {
+  let guard = cache.size
+  while (cache.size > SCOPE_CACHE_CAP && guard-- > 0) {
+    const oldest = cache.keys().next().value as string
+    if (oldest === activeScope) break
+    cache.delete(oldest)
+  }
+}
+const currentFileDraft = computed(() => draftScope.value ? firstMessageDrafts.get(draftScope.value) : undefined)
+const queuedFiles = computed(() => currentFileDraft.value?.files ?? [])
 const fileInput = ref<HTMLInputElement | null>(null)
 const dragActive = ref(false)
 const hasSessionAccess = computed(() => !!(perms.value?.isMember || perms.value?.isOwner || perms.value?.isAdmin))
-const canAttach = computed(() => hasSessionAccess.value && mode.value !== 'task')
+const canAttach = computed(() => !!draftScope.value && hasSessionAccess.value && mode.value !== 'task')
 // ComposerToolbar uses this prop only to test whether the draft is empty.
 const toolbarInput = computed(() => input.value.trim() || selectedCommand.value?.item.skill?.name || (canAttach.value ? queuedFiles.value[0]?.file.name ?? '' : ''))
 
-function draftFor(channelId: string): FirstMessageDraft {
-  if (!firstMessageDrafts.has(channelId)) firstMessageDrafts.set(channelId, { files: [] })
-  return firstMessageDrafts.get(channelId)!
+function canLeaveDraft(): boolean {
+  if (sendLoading.value) {
+    message.warning(t('sessionComposer.slash.sendingBeforeLeave'))
+    return false
+  }
+  if (!queuedFiles.value.length) return true
+  message.warning(t('sessionComposer.slash.leaveWithFiles'))
+  return false
 }
 
+defineExpose({ canLeaveDraft })
+
 function addFiles(files: FileList | null | undefined): void {
-  if (!files?.length || !canAttach.value || sendLoading.value) return
+  const scope = draftScope.value
+  if (!scope || !files?.length || !canAttach.value || sendLoading.value) return
   if (queuedFiles.value.length + files.length > 5) {
     message.warning(t('sessionComposer.slash.fileLimit'))
     return
   }
-  const draft = draftFor(props.channelId)
-  for (const file of Array.from(files)) draft.files.push({ key: newClientMessageId(), file })
+  if (!firstMessageDrafts.has(scope)) firstMessageDrafts.set(scope, { files: [] })
+  for (const file of Array.from(files)) firstMessageDrafts.get(scope)!.files.push({ key: newClientMessageId(), file })
+  trimScopeCache(firstMessageDrafts, scope)
+  trimScopeCache(pendingSends, scope)
 }
 
 function onFilesSelected(event: Event): void {
-  const el = event.target as HTMLInputElement
+  const el = event.currentTarget as HTMLInputElement
+  if (el !== fileInput.value) return
   addFiles(el.files)
   el.value = ''
 }
@@ -276,8 +347,8 @@ function onFilesDropped(event: DragEvent): void {
 }
 
 function removeFile(key: string): void {
-  const draft = firstMessageDrafts.get(props.channelId)
-  if (draft && !sendLoading.value) draft.files = draft.files.filter(file => file.key !== key)
+  const fileDraft = currentFileDraft.value
+  if (fileDraft && !sendLoading.value) fileDraft.files = fileDraft.files.filter(file => file.key !== key)
 }
 
 const firstMessageCommands = ['new', 'task', 'goal', 'loop', 'workflow', 'skill', 'skills', 'help'] as const
@@ -288,7 +359,6 @@ const inputFocused = ref(false)
 const slashDismissed = ref(false)
 const slashSelected = ref(0)
 const slashMenuId = useId()
-const selectedCommand = ref<{ item: CommandItem, agentId?: string }>()
 const slashDraft = computed(() => {
   const body = input.value.trimStart()
   if (body.startsWith('/')) return { body, prefix: '', agentId: undefined }
@@ -393,15 +463,16 @@ onBeforeUnmount(() => {
   disposed = true
 })
 
-// Do not reuse a text-only idempotency key across channels.
-watch(() => props.channelId, () => {
-  pendingSend.value = null
-  selectedCommand.value = undefined
+// Reset only transient UI. Draft text and submit intent are already scoped.
+let scopeRevision = 0
+watch(draftScope, () => {
+  ++scopeRevision
+  inputFocused.value = false
+  mentionOpen.value = false
   dragActive.value = false
   slashDismissed.value = true
-  userPickedMode.value = false
-  mode.value = isMember.value ? 'chat' : 'task'
-})
+  projectPickerOpen.value = false
+}, { flush: 'sync' })
 
 /** 任务模式:首行=标题,其余=描述(与聊天输入习惯兼容) */
 const parseTitleDesc = (): { title: string, description?: string } => {
@@ -414,27 +485,31 @@ const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').s
 
 // The direct create endpoint requires a product even when there is only one binding.
 // Match /sessions/start: auto-select the sole binding, never guess among several.
-async function createDraftSession(channelId: string, title?: string): Promise<string> {
+async function createDraftSession(channelId: string, workProjectId: string | undefined, checkAccount: () => void, title?: string): Promise<string> {
   try {
-    return (await api.createChannelSession(channelId, { title, workProjectId: workProjectId.value || undefined })).data!.sessionId
+    return (await api.createChannelSession(channelId, { title, workProjectId })).data!.sessionId
   }
   catch (error) {
     if (chatErrorCode(error) !== 'SESSION_PRODUCT_REQUIRED') throw error
+    checkAccount()
     const products = (await api.getChannelProducts(channelId)).data?.productIds
     if (products?.length !== 1 || !products[0]) throw error
-    return (await api.createChannelSession(channelId, { title, productId: products[0], workProjectId: workProjectId.value || undefined })).data!.sessionId
+    checkAccount()
+    return (await api.createChannelSession(channelId, { title, productId: products[0], workProjectId })).data!.sessionId
   }
 }
 
-async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, text: string, target?: string, title?: string) {
-  const sessionId = draft.sessionId ??= await createDraftSession(channelId, title || firstLine(text) || undefined)
+async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, createSession: (title?: string) => Promise<string>, checkAccount: () => void, text: string, target?: string, title?: string) {
+  const sessionId = draft.sessionId ??= await createSession(title || firstLine(text) || undefined)
   const base = sessionComposerPath(channelId, sessionId)
   const attachmentIds: string[] = []
   // Store each successful upload before continuing. A failed upload or send leaves the draft intact.
   for (const item of draft.files) {
+    checkAccount()
     item.uploadedId ??= (await uploadChatAttachment(base, item.file)).id
     attachmentIds.push(item.uploadedId)
   }
+  checkAccount()
   const fingerprint = JSON.stringify([text, target, attachmentIds])
   if (draft.pending?.fingerprint !== fingerprint) draft.pending = { fingerprint, clientMessageId: newClientMessageId() }
   const result = await api.sendSessionMessage(channelId, sessionId, {
@@ -442,12 +517,15 @@ async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, tex
     toAgentId: target,
     clientMessageId: draft.pending.clientMessageId,
     attachmentIds,
+    workspaceId: workspaceScope(),
   })
-  firstMessageDrafts.delete(channelId)
   return { sessionId, toAgentName: result.data?.toAgentName }
 }
 
 async function send(): Promise<void> {
+  const scope = draftScope.value
+  const userId = userStore.user?.id
+  if (!scope || !userId) return
   const channelId = props.channelId
   const rawInput = input.value
   const selection = selectedCommand.value
@@ -455,22 +533,20 @@ async function send(): Promise<void> {
   const text = invocation ? skillMessage(invocation, rawInput.trim()) : rawInput.trim()
   const title = invocation ? `/skill ${invocation.name}` : firstLine(text)
   const sendMode = mode.value
-  const draft = firstMessageDrafts.get(channelId)
-  const hasFiles = !!draft?.files.length
+  const fileDraft = currentFileDraft.value
+  const hasFiles = !!fileDraft?.files.length
   const isNewCommand = sendMode === 'chat' && text.toLowerCase() === '/new'
   if (invocation && !agents.value.some(agent => agent.agentId === selection?.agentId && !agent.sessionId && agent.enabled !== 0)) {
     message.warning(t('sessionComposer.slash.targetUnavailable'))
     return
   }
   const isSkillsCommand = sendMode === 'chat' && text.toLowerCase() === '/skills'
-  const isAttachmentSend = !!draft && sendMode !== 'task' && (hasFiles || !!draft.sessionId)
+  const isAttachmentSend = !!fileDraft && sendMode !== 'task' && (hasFiles || !!fileDraft.sessionId)
   if (sendLoading.value || (!text && !hasFiles) || (sendMode === 'chat' && text === '/')) return
   if ((perms.value || isNewCommand || isSkillsCommand || isAttachmentSend) && !hasSessionAccess.value) return
   if (isSkillsCommand) {
-    if (hasFiles) {
-      message.warning(t('sessionComposer.slash.leaveWithFiles'))
-      return
-    }
+    if (!canLeaveDraft()) return
+    input.value = ''
     await navigateTo({ path: '/settings', query: { tab: 'skills' } })
     return
   }
@@ -482,13 +558,19 @@ async function send(): Promise<void> {
     message.warning(t('composer.k1bw65is016'))
     return
   }
-  const isCurrent = (): boolean => !disposed && props.channelId === channelId
+  const sentFromRevision = scopeRevision
+  const isCurrent = (): boolean => !disposed && scopeRevision === sentFromRevision
+  const clearSent = draft.captureClear({ text: '', selectedCommand: undefined, ...(sendMode !== 'chat' ? { toAgentId: '' } : {}) })
+  const projectId = workProjectId.value || undefined
+  function checkAccount(): void {
+    if (userStore.user?.id !== userId) throw new Error('Account changed during send')
+  }
+  const createSession = (title?: string) => createDraftSession(channelId, projectId, checkAccount, title)
   sendLoading.value = true
   let startedSession: { sessionId: string, kind: 'chat' | 'message' | 'task', toAgentName?: string }
   try {
     if (isNewCommand) {
-      const sessionId = draft?.sessionId ?? await createDraftSession(channelId)
-      firstMessageDrafts.delete(channelId)
+      const sessionId = fileDraft?.sessionId ?? await createSession()
       startedSession = { sessionId, kind: 'chat' }
       if (isCurrent()) message.success(t('chat.sessionStartedHuman'))
     }
@@ -497,22 +579,25 @@ async function send(): Promise<void> {
       const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agent?.id)?.name
       let data: { sessionId: string, toAgentName?: string }
       if (isAttachmentSend) {
-        data = await sendFirstMessage(channelId, draft, text, agent?.id, title)
+        data = await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, agent?.id, title)
       }
       else {
         const fp = fingerprintOf(text, null, parseMentions(text))
-        if (!pendingSend.value || pendingSend.value.fingerprint !== fp) {
-          pendingSend.value = { clientMessageId: newClientMessageId(), fingerprint: fp }
+        let pending = pendingSends.get(scope)
+        if (pending?.fingerprint !== fp) {
+          pending = { clientMessageId: newClientMessageId(), fingerprint: fp }
+          pendingSends.set(scope, pending)
+          trimScopeCache(pendingSends, scope)
         }
         const res = await api.startSession(channelId, {
           kind: 'chat',
           text,
           title,
           toAgentId: agent?.id,
-          clientMessageId: pendingSend.value.clientMessageId,
-          workProjectId: workProjectId.value || undefined,
+          clientMessageId: pending.clientMessageId,
+          workProjectId: projectId,
+          workspaceId: workspaceScope(),
         })
-        if (isCurrent()) pendingSend.value = null
         data = res.data!
       }
       if (isCurrent()) {
@@ -550,7 +635,8 @@ async function send(): Promise<void> {
       const res = await api.startSession(channelId, {
         kind: 'task',
         title,
-        workProjectId: workProjectId.value || undefined,
+        workProjectId: projectId,
+        workspaceId: workspaceScope(),
         task: {
           title,
           description,
@@ -576,7 +662,6 @@ async function send(): Promise<void> {
       const data = res.data!
       if (isCurrent()) {
         message.success(t('composer.sessionTaskStarted', { p0: targetName.value || 'lead', p1: taskMode.value }))
-        resetTarget()
       }
       startedSession = { sessionId: data.sessionId, kind: 'task', toAgentName: data.toAgentName }
     }
@@ -584,27 +669,31 @@ async function send(): Promise<void> {
       const target = toAgentId.value
       const name = targetName.value
       const data = isAttachmentSend
-        ? await sendFirstMessage(channelId, draft, text, target)
+        ? await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, target)
         : (await api.startSession(channelId, {
             kind: 'message',
             text,
             title: firstLine(text),
             toAgentId: target,
-            workProjectId: workProjectId.value || undefined,
+            workProjectId: projectId,
+            workspaceId: workspaceScope(),
           })).data!
       if (isCurrent()) {
         message.success(t('composer.sessionMessageStarted', { p0: name || data.toAgentName || 'Agent' }))
-        resetTarget()
       }
       startedSession = { sessionId: data.sessionId, kind: 'message', toAgentName: data.toAgentName }
     }
+    firstMessageDrafts.delete(scope)
+    pendingSends.delete(scope)
+    clearSent()
     if (!isCurrent()) return
-    if (input.value === rawInput) input.value = ''
-    if (selectedCommand.value === selection) selectedCommand.value = undefined
     await nextTick()
     if (!isCurrent()) return
     taEl.value?.focus()
+    const nextScope = composerScope(startedSession.sessionId)
+    if (nextScope) requestChatDraftFocus(nuxtApp, nextScope)
     emit('submitted')
+    sendLoading.value = false
     emit('session-started', startedSession)
   }
   catch (e) {
@@ -682,13 +771,13 @@ const onKeydown = (ev: KeyboardEvent): void => {
 }
 
 // ===== 输入框自适应高度(open-tag composer auto-resize) =====
-watch(input, async () => {
-  await nextTick()
+function autoGrow(): void {
   const el = taEl.value
   if (!el) return
   el.style.height = 'auto'
   el.style.height = `${Math.min(el.scrollHeight, 160)}px`
-})
+}
+watch([taEl, input], autoGrow, { flush: 'post' })
 
 /** 当前目标成员(状态行 chip 与提及回显) */
 const targetAgent = computed(() => workersAndLead.value.find(a => a.agentId === toAgentId.value))
@@ -875,16 +964,18 @@ const placeholder = computed(() => {
       />
       <div class="composer-editor">
         <textarea
+          :key="draftScope"
           ref="taEl"
           v-model="input"
           class="composer-input"
           rows="1"
-          :readonly="sendLoading"
+          :readonly="!draftScope || sendLoading"
           :placeholder="placeholder"
           :aria-label="placeholder"
           :aria-controls="slashOpen ? slashMenuId : undefined"
           :aria-autocomplete="slashOpen ? 'list' : undefined"
           :aria-activedescendant="slashOpen && slashItems.length ? `${slashMenuId}-${slashSelected}` : undefined"
+          @input.capture="blockStaleInput"
           @input="onDraftInput"
           @keydown="onKeydown"
           @focus="inputFocused = true"
@@ -895,6 +986,7 @@ const placeholder = computed(() => {
           class="composer-tools"
         >
           <input
+            :key="draftScope"
             ref="fileInput"
             type="file"
             multiple

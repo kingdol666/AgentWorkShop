@@ -97,6 +97,8 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   lineId?: string
   /** 用户选择的工作目录（session_work_projects.id）；非空时不再派发受管目录 */
   workProjectId?: string | null
+  /** R33 工作区绑定（调用方已完成服务端校验；auto/automation 会话不绑定） */
+  workspaceId?: string | null
   bindingSnapshot?: ChannelSessionBindingSnapshot
   /** Captured binding rows; clone creation must not re-read mutable JSON after snapshot. */
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
@@ -180,6 +182,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
       instanceKind: input.instanceKind,
       workDirectoryMode: input.workProjectId ? 'legacy' : provisionWorkDirectory ? 'managed' : 'legacy',
       workProjectId: input.workProjectId ?? null,
+      workspaceId: input.workspaceId ?? null,
       productId: input.bindingSnapshot?.productId ?? input.productId ?? null,
       lineId: input.bindingSnapshot?.lineId ?? input.lineId ?? null,
       bindingSnapshotJson: input.bindingSnapshot?.json ?? '',

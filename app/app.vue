@@ -3,7 +3,7 @@ import { ConfigProvider, message, theme } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import enUS from 'ant-design-vue/es/locale/en_US'
 
-const { locale } = useI18n()
+const { locale, readingDensity } = useUiPreferences()
 const store = useAppStore()
 const config = useRuntimeConfig().public
 const runtimeCfg = useRuntimeConfigStore()
@@ -158,9 +158,10 @@ const accentStrong = computed(() =>
 
 useHead({
   htmlAttrs: {
-    lang: locale,
-    class: computed(() => store.isDark ? 'dark' : ''),
-    style: computed(() => [
+    'lang': locale,
+    'data-reading-density': readingDensity,
+    'class': computed(() => store.isDark ? 'dark' : ''),
+    'style': computed(() => [
       `--color-primary: ${hasCustomAccent.value ? accentBase.value : (store.isDark ? '#e7e4dc' : '#1f1d1a')}`,
       `--accent: ${hasCustomAccent.value ? (store.isDark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46)) : (store.isDark ? '#e7e4dc' : '#1f1d1a')}`,
       `--accent-strong: ${accentStrong.value}`,

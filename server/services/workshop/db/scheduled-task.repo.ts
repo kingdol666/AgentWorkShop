@@ -7,7 +7,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ScheduledTaskRow, ScheduledTaskRunRow } from './database'
 
 const COLS = `id, channel_id AS channelId, name, title, description, mode, interval_ms AS intervalMs,
-  daily_time AS dailyTime, enabled, state, last_run_at AS lastRunAt, next_run_at AS nextRunAt,
+  daily_time AS dailyTime, run_at AS runAt, enabled, state, last_run_at AS lastRunAt, next_run_at AS nextRunAt,
   last_task_id AS lastTaskId, run_count AS runCount, fail_count AS failCount,
   consecutive_failures AS consecutiveFailures, max_consecutive_failures AS maxConsecutiveFailures,
   owner_user_id AS ownerUserId, created_at AS createdAt, updated_at AS updatedAt`
@@ -23,9 +23,11 @@ export interface ScheduledTaskCreateInput {
   name: string
   title: string
   description?: string
-  mode: 'interval' | 'daily'
+  mode: 'interval' | 'daily' | 'once'
   intervalMs?: number
   dailyTime?: string
+  /** once 模式触发时刻(ISO instant;validatePlan 校验后传入;interval/daily 传空串) */
+  runAt?: string
   maxConsecutiveFailures?: number
   ownerUserId?: string | null
   /** 首次触发时刻(ISO;由 manager/runtime 计算后传入持久化) */
@@ -36,9 +38,11 @@ export interface ScheduledTaskPatch {
   name?: string
   title?: string
   description?: string
-  mode?: 'interval' | 'daily'
+  mode?: 'interval' | 'daily' | 'once'
   intervalMs?: number
   dailyTime?: string
+  /** once 模式触发时刻(ISO instant;interval/daily 恒空串) */
+  runAt?: string
   enabled?: number
   maxConsecutiveFailures?: number
 }
@@ -47,9 +51,9 @@ export type ScheduledTaskRepo = ReturnType<typeof createScheduledTaskRepo>
 
 export function createScheduledTaskRepo(db: DatabaseSync) {
   const insert = db.prepare(
-    `INSERT INTO scheduled_tasks (id, channel_id, name, title, description, mode, interval_ms, daily_time,
+    `INSERT INTO scheduled_tasks (id, channel_id, name, title, description, mode, interval_ms, daily_time, run_at,
        enabled, state, next_run_at, max_consecutive_failures, owner_user_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const selectById = db.prepare(`SELECT ${COLS} FROM scheduled_tasks WHERE id = ?`)
   const selectAll = db.prepare(`SELECT ${COLS} FROM scheduled_tasks ORDER BY createdAt DESC`)
@@ -57,7 +61,7 @@ export function createScheduledTaskRepo(db: DatabaseSync) {
   const selectByChannel = db.prepare(`SELECT ${COLS} FROM scheduled_tasks WHERE channel_id = ? ORDER BY createdAt DESC`)
   const countEnabledByChannel = db.prepare(`SELECT COUNT(*) AS n FROM scheduled_tasks WHERE channel_id = ? AND enabled = 1`)
   const updateStmt = db.prepare(
-    `UPDATE scheduled_tasks SET name = ?, title = ?, description = ?, mode = ?, interval_ms = ?, daily_time = ?,
+    `UPDATE scheduled_tasks SET name = ?, title = ?, description = ?, mode = ?, interval_ms = ?, daily_time = ?, run_at = ?,
        enabled = ?, state = ?, last_run_at = ?, next_run_at = ?, last_task_id = ?, run_count = ?, fail_count = ?,
        consecutive_failures = ?, max_consecutive_failures = ?, updated_at = ?
      WHERE id = ?`,
@@ -94,6 +98,7 @@ export function createScheduledTaskRepo(db: DatabaseSync) {
         mode: input.mode,
         intervalMs: input.intervalMs ?? 0,
         dailyTime: input.dailyTime ?? '',
+        runAt: input.runAt ?? '',
         enabled: 1,
         state: 'idle',
         lastRunAt: null,
@@ -108,7 +113,7 @@ export function createScheduledTaskRepo(db: DatabaseSync) {
         updatedAt: now,
       }
       insert.run(row.id, row.channelId, row.name, row.title, row.description, row.mode, row.intervalMs,
-        row.dailyTime, row.enabled, row.state, row.nextRunAt, row.maxConsecutiveFailures,
+        row.dailyTime, row.runAt, row.enabled, row.state, row.nextRunAt, row.maxConsecutiveFailures,
         row.ownerUserId, row.createdAt, row.updatedAt)
       return row
     },
@@ -162,6 +167,7 @@ export function createScheduledTaskRepo(db: DatabaseSync) {
         mode: patch.mode ?? current.mode,
         intervalMs: patch.intervalMs ?? current.intervalMs,
         dailyTime: patch.dailyTime ?? current.dailyTime,
+        runAt: patch.runAt ?? current.runAt,
         enabled: patch.enabled ?? current.enabled,
         state: patch.state ?? current.state,
         lastRunAt: patch.lastRunAt !== undefined ? patch.lastRunAt : current.lastRunAt,
@@ -174,7 +180,7 @@ export function createScheduledTaskRepo(db: DatabaseSync) {
         updatedAt: new Date().toISOString(),
       }
       updateStmt.run(next.name, next.title, next.description, next.mode, next.intervalMs, next.dailyTime,
-        next.enabled, next.state, next.lastRunAt, next.nextRunAt, next.lastTaskId, next.runCount,
+        next.runAt, next.enabled, next.state, next.lastRunAt, next.nextRunAt, next.lastTaskId, next.runCount,
         next.failCount, next.consecutiveFailures, next.maxConsecutiveFailures, next.updatedAt, id)
       return next
     },

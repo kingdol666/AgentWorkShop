@@ -10,6 +10,8 @@ import type { FireResult } from '../schedule-runtime'
 import { AppError } from '../../../../utils/errors'
 import { ScheduleRuntime, validatePlanAndComputeFirstRun } from '../schedule-runtime'
 import { TERMINAL_TASK_STATES } from '../../types/task'
+import { createNotificationPrefsRepo } from '../../db/notification-prefs.repo'
+import { pushWebhookPayload, scheduleRunText } from '../../notify/webhook-push'
 import { log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
 import { createSessionRecoveryService, type RecoveryRunSummary, type SessionRecoveryService, type SessionRecoveryStatus } from './session-recovery'
@@ -140,9 +142,11 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       name: row.name,
       title: row.title,
       description: row.description,
-      mode: row.mode as 'interval' | 'daily',
+      mode: row.mode as 'interval' | 'daily' | 'once',
       intervalMs: row.intervalMs,
       dailyTime: row.dailyTime,
+      /** once 模式触发时刻(ISO instant UTC;interval/daily 恒空串) */
+      runAt: row.runAt,
       enabled: row.enabled,
       state: row.state,
       lastRunAt: row.lastRunAt,
@@ -201,9 +205,11 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     name: string
     title: string
     description?: string
-    mode: 'interval' | 'daily'
+    mode: 'interval' | 'daily' | 'once'
     intervalMs?: number
     dailyTime?: string
+    /** once 模式触发时刻(ISO instant) */
+    runAt?: string
     maxConsecutiveFailures?: number
   }): ScheduleView {
     if (!this.deps.repos.schedules) throw new AppError(503, 'WORKSHOP_NOT_READY', '定时任务仓储未装配')
@@ -227,6 +233,7 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       mode: input.mode,
       intervalMs: plan.intervalMs,
       dailyTime: plan.dailyTime,
+      runAt: plan.runAt,
       maxConsecutiveFailures: input.maxConsecutiveFailures ?? 0,
       ownerUserId: user.id,
       nextRunAt: plan.nextRunAt,
@@ -240,26 +247,34 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     name?: string
     title?: string
     description?: string
-    mode?: 'interval' | 'daily'
+    mode?: 'interval' | 'daily' | 'once'
     intervalMs?: number
     dailyTime?: string
+    /** once 模式触发时刻(ISO instant) */
+    runAt?: string
     enabled?: number
     maxConsecutiveFailures?: number
   }): ScheduleView {
     const { row } = this.scheduleChannelGuard(scheduleId, user)
     this.requireOwned(row.ownerUserId, user.id, '定时任务')
+    // 重新启用会重置状态与计时，须等在途 run 收口。
+    if (patch.enabled === 1) this.requireScheduleNotRunning(row)
     const repo = this.deps.repos.schedules!
     const planChanged = (patch.mode !== undefined && patch.mode !== row.mode)
       || (patch.intervalMs !== undefined && patch.intervalMs !== row.intervalMs)
       || (patch.dailyTime !== undefined && patch.dailyTime !== row.dailyTime)
+      || (patch.runAt !== undefined && patch.runAt !== row.runAt)
     let nextRunAt: string | null | undefined
-    if (planChanged) {
+    let runAt: string | undefined
+    if (planChanged || patch.enabled === 1) {
       try {
         const plan = validatePlanAndComputeFirstRun(
-          { mode: patch.mode ?? (row.mode as 'interval' | 'daily'), intervalMs: patch.intervalMs ?? row.intervalMs, dailyTime: patch.dailyTime ?? row.dailyTime },
+          { mode: patch.mode ?? (row.mode as 'interval' | 'daily' | 'once'), intervalMs: patch.intervalMs ?? row.intervalMs, dailyTime: patch.dailyTime ?? row.dailyTime, runAt: patch.runAt ?? row.runAt },
           new Date(),
         )
         nextRunAt = plan.nextRunAt
+        // 列语义归一:run_at 只在 once 模式有意义(切走即清空,避免 interval 行残留旧值)
+        runAt = plan.runAt
       }
       catch (err) {
         throw new AppError(400, 'BAD_REQUEST', err instanceof Error ? err.message : String(err))
@@ -267,17 +282,14 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     }
     let state: string | undefined
     let consecutiveFailures: number | undefined
-    if (patch.enabled === 0) {
+    // 在途计划只停用后续触发，状态继续由 runtime 按实际结果收口。
+    if (patch.enabled === 0 && row.state !== 'running') {
       state = 'disabled'
     }
     else if (patch.enabled === 1) {
       // 启用 = 重新计时 + 清连续失败(熔断后的计划获得新窗口)
       state = 'idle'
       consecutiveFailures = 0
-      nextRunAt = validatePlanAndComputeFirstRun(
-        { mode: patch.mode ?? (row.mode as 'interval' | 'daily'), intervalMs: patch.intervalMs ?? row.intervalMs, dailyTime: patch.dailyTime ?? row.dailyTime },
-        new Date(),
-      ).nextRunAt
     }
     const updated = repo.update(scheduleId, {
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
@@ -286,6 +298,7 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch.intervalMs !== undefined ? { intervalMs: patch.intervalMs } : {}),
       ...(patch.dailyTime !== undefined ? { dailyTime: patch.dailyTime } : {}),
+      ...(runAt !== undefined ? { runAt } : {}),
       ...(patch.maxConsecutiveFailures !== undefined ? { maxConsecutiveFailures: patch.maxConsecutiveFailures } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       ...(state !== undefined ? { state } : {}),
@@ -297,11 +310,18 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     return this.scheduleViewOf(updated)
   }
 
-  /** 删除定时计划 */
+  /** 删除定时计划（在途 run 收口前保留运行记录） */
   removeSchedule(scheduleId: string, user: ActingUser): void {
     const { row } = this.scheduleChannelGuard(scheduleId, user)
     this.requireOwned(row.ownerUserId, user.id, '定时任务')
+    this.requireScheduleNotRunning(row)
     this.deps.repos.schedules.remove(scheduleId)
+  }
+
+  private requireScheduleNotRunning(row: ScheduledTaskRow): void {
+    if (row.state === 'running') {
+      throw new AppError(409, 'SCHEDULE_RUNNING', '该定时任务仍在执行中,请等待本轮结束')
+    }
   }
 
   /**
@@ -355,10 +375,94 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       },
       channelHasActiveTasks: channelId => this.channelHasActiveTasks(channelId),
       getTaskState: taskId => this.deps.repos.tasks.findById(taskId)?.state,
+      // run 到达真实终态 → 应用内通知(每 run 恰一条,幂等键 = run id)+ 可选 webhook 外送
+      onRunOutcome: (input) => {
+        try {
+          this.notifyScheduleRunOutcome(input)
+        }
+        catch (err) {
+          log.error('[schedule] run 终态通知失败(不影响调度):', err)
+        }
+      },
       ...(options?.tickMs !== undefined ? { tickMs: options.tickMs } : {}),
       ...(Number.isFinite(envTick) && envTick > 0 ? { tickMs: envTick } : {}),
     })
     this.scheduleRuntime.start()
+  }
+
+  /** CRUD 后即刻感知(供工具面/路由面调用;runtime 未装配时为 no-op) */
+  scheduleTickSoon(): void {
+    this.scheduleRuntime?.tickSoon()
+  }
+
+  /**
+   * run 终态 → 应用内通知(幂等:eventId = `schedule_run:<runId>`,对账/重启不会重复)。
+   * 可选 webhook 外送如实标注:未配置 = skipped;外送中 = pending;终态 delivered/failed。
+   * 失败的外送**永远**不标 delivered(契约 D3);无 email 通道(本产品不提供)。
+   */
+  notifyScheduleRunOutcome(input: { schedule: ScheduledTaskRow, run: ScheduledTaskRunRow, state: 'COMPLETED' | 'FAILED', error: string }): void {
+    const recipient = input.schedule.ownerUserId
+    if (!recipient) return // 遗留无主计划无收件人;不广播(通知必须定向)
+    const task = input.run.taskId ? this.deps.repos.tasks.findById(input.run.taskId) : undefined
+    const sessionId = task?.sessionId ?? null
+    const prefs = createNotificationPrefsRepo(this.deps.db).get(recipient)
+    const configured = prefs.webhookUrl.trim() !== ''
+    const channel = this.deps.repos.channels.findById(input.schedule.channelId)
+    const text = scheduleRunText({
+      scheduleName: input.schedule.name,
+      state: input.state,
+      error: input.error,
+      channelName: channel?.name ?? '',
+    })
+    const { id } = this.notifyUser({
+      recipientUserId: recipient,
+      channelId: input.schedule.channelId,
+      type: 'schedule',
+      eventId: `schedule_run:${input.run.id}`,
+      title: text,
+      body: input.error,
+      payload: {
+        kind: 'schedule_run',
+        channelId: input.schedule.channelId,
+        sessionId,
+        scheduleId: input.schedule.id,
+        scheduleName: input.schedule.name,
+        taskId: input.run.taskId,
+        runId: input.run.id,
+        runState: input.state,
+        error: input.error,
+        push: configured ? 'pending' : 'skipped',
+      },
+    })
+    if (!configured) return
+    const created = this.notificationRepo.findById(id)
+    const payload = created ? (JSON.parse(created.payloadJson || '{}') as Record<string, unknown>) : {}
+    void pushWebhookPayload(
+      {
+        kind: 'schedule',
+        text,
+        meta: {
+          channelId: input.schedule.channelId,
+          sessionId,
+          scheduleId: input.schedule.id,
+          taskId: input.run.taskId,
+          runId: input.run.id,
+          state: input.state,
+          error: input.error,
+        },
+      },
+      prefs.webhookUrl.trim(),
+    ).then((result) => {
+      this.notificationRepo.updatePayload(id, {
+        ...payload,
+        push: result.ok ? 'delivered' : 'failed',
+        ...(result.status !== undefined ? { pushStatus: result.status } : {}),
+        ...(result.error ? { pushError: result.error } : {}),
+      })
+    }).catch((err) => {
+      // 外送编排自身异常 = failed(如实);不影响应用内通知
+      this.notificationRepo.updatePayload(id, { ...payload, push: 'failed', pushError: err instanceof Error ? err.message : String(err) })
+    })
   }
 
   /**

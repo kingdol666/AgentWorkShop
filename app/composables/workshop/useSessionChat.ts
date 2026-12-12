@@ -224,6 +224,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const chat = useChatStore()
   const userStore = useUserStore()
   const wsConn = useWsConnectionStore()
+  const route = useRoute()
 
   const session = ref<ChannelSessionSummaryDto | null>(null)
   const members = ref<SessionMembersView | null>(null)
@@ -904,6 +905,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
         ...(toAgentId ? { toAgentId } : {}),
         ...(resumeOf ? { resumeOf } : {}),
         ...(attachmentIds?.length ? { attachmentIds } : {}),
+        // Workspace 路由作用域随请求上报:服务端用于绑定仍未绑定的会话,忽略也无害
+        ...(typeof route.params.wsId === 'string' && route.params.wsId ? { workspaceId: route.params.wsId } : {}),
       })
       pendingSend = null
       await Promise.all([loadMessages(), loadTasks()])

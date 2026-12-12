@@ -8,7 +8,8 @@
  *  - 时间线：人类/Agent/任务/系统 + 实时执行块 + HITL
  *  - composer：消息/任务、@补全、加入公开会话
  */
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { chatDraftKey, consumeChatDraftFocus } from '@/app/composables/workshop/useScopedChatDraft'
 import { message as toast } from 'ant-design-vue'
 import { useChatStore, chatErrorMessage } from '@/app/stores/workshop/chat'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
@@ -46,7 +47,21 @@ const emit = defineEmits<{
 const api = useWorkshopApi()
 const chat = useChatStore()
 const wsConn = useWsConnectionStore()
+const { t } = useI18n()
 const sc = useSessionChat(props.channelId, props.sessionId)
+const route = useRoute()
+const nuxtApp = useNuxtApp()
+const draftScope = computed(() => chatDraftKey({
+  userId: sc.currentUserId.value,
+  path: route.path,
+  workspaceId: route.params.wsId,
+  channelId: props.channelId,
+  sessionId: props.sessionId,
+}))
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+})
 
 const threadRef = ref<InstanceType<typeof SessionThread> | null>(null)
 const composerRef = ref<InstanceType<typeof SessionComposer> | null>(null)
@@ -84,6 +99,8 @@ const agentCandidates = computed(() => {
 })
 
 onMounted(async () => {
+  const scope = draftScope.value
+  const focusFromSend = consumeChatDraftFocus(nuxtApp, scope)
   await sc.loadAll()
   await chat.loadMembers(props.channelId).catch(() => {})
   await api.listChannelAgents(props.channelId).then((res) => {
@@ -92,8 +109,12 @@ onMounted(async () => {
   // HITL 应答资格以服务端能力视图为准：会话页也要先把 permissions 拉齐，
   // 否则弹窗会停在“读取审批权限…”。
   await chat.loadPermissions(props.channelId).catch(() => {})
+  if (!focusFromSend) return
   await nextTick()
-  if (sc.canPost.value) composerRef.value?.focus()
+  // Opening history must not take focus from the user's navigation control.
+  if (!disposed && draftScope.value === scope && sc.canPost.value && document.activeElement === document.body) {
+    composerRef.value?.focus()
+  }
 })
 
 function canLeaveDraft(): boolean {
@@ -103,12 +124,16 @@ function canLeaveDraft(): boolean {
 defineExpose({ canLeaveDraft })
 
 async function onSend(payload: SessionComposerSend): Promise<void> {
+  const scope = draftScope.value
+  if (!scope || sc.sending.value || sc.taskSending.value) return
+  const completeSend = composerRef.value?.captureSend()
+  const isCurrent = () => !disposed && draftScope.value === scope
   try {
     if (payload.kind === 'task') {
       const [first, ...rest] = payload.text.split('\n')
       const title = (first ?? '').trim().slice(0, 120)
       if (!title) {
-        toast.warning('任务标题不能为空')
+        toast.warning(t('sessionChat.taskTitleRequired'))
         return
       }
       await sc.sendTask({
@@ -118,18 +143,18 @@ async function onSend(payload: SessionComposerSend): Promise<void> {
         assigneeId: payload.targetAgentId,
         mode: payload.taskMode,
       })
-      toast.success('任务已下发到当前会话')
+      if (isCurrent()) toast.success(t('sessionChat.taskDispatched'))
     }
     else {
       const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds)
-      toast.success(result.human ? '已发送到会话' : '已发送给 Agent')
+      if (isCurrent()) toast.success(result.human ? t('sessionChat.sentToSession') : t('sessionChat.sentToAgent'))
     }
-    composerRef.value?.clear()
+    completeSend?.()
     await nextTick()
-    threadRef.value?.toBottom(true)
+    if (isCurrent()) threadRef.value?.toBottom(true)
   }
   catch (err) {
-    toast.error(chatErrorMessage(err))
+    if (isCurrent()) toast.error(chatErrorMessage(err))
   }
 }
 
@@ -279,6 +304,7 @@ async function onRename(title: string): Promise<void> {
 }
 
 async function onClose(): Promise<void> {
+  if (!canLeaveDraft()) return
   try {
     const res = await api.closeChannelSession(props.channelId, props.sessionId, { reason: 'owner closed from session chat' })
     toast.success(`会话已关闭${res.data?.canceledTasks ? `，取消 ${res.data.canceledTasks} 个在飞任务` : ''}`)
@@ -291,6 +317,7 @@ async function onClose(): Promise<void> {
 }
 
 async function onLeave(): Promise<void> {
+  if (!canLeaveDraft()) return
   try {
     await api.leaveChannelSession(props.channelId, props.sessionId)
     toast.success('已离开会话')
@@ -307,6 +334,7 @@ function openHitl(item: AepHitlItem): void {
 }
 
 function onOpenHitlRuntime(item: AepHitlItem): void {
+  if (!canLeaveDraft()) return
   void navigateTo({ path: '/monitor', query: { agentId: item.agentId, channelId: props.channelId } })
 }
 
@@ -442,10 +470,12 @@ function retry(): void {
     />
 
     <SessionComposer
-      v-if="!sc.error.value"
+      v-if="!sc.error.value && draftScope"
+      :key="draftScope"
       ref="composerRef"
       :channel-id="channelId"
       :session-id="sessionId"
+      :draft-scope="draftScope"
       :can-post="sc.canPost.value"
       :can-manage="sc.members.value?.canManage === true"
       :can-join="sc.canJoin.value"

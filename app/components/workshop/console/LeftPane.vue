@@ -98,6 +98,7 @@ defineExpose({ focusDrawer, onDrawerKey })
         :ws-id="wsId"
         :channel-id="channelId"
         :active-session-id="activeSessionId"
+        :narrow="narrow"
         @open-session="emit('openSession', $event)"
         @select-channel="emit('selectChannel', $event)"
         @open-palette="emit('openPalette')"
@@ -165,21 +166,7 @@ defineExpose({ focusDrawer, onDrawerKey })
 .left-scroll :deep(.channel-list) { background: transparent; }
 .left-scroll :deep(.side-head) { padding-block-end: 12px; }
 .left-scroll :deep(.ws-name) { font-size: 14px; }
-.left-scroll :deep(.side-actions) { gap: 6px; }
-.left-scroll :deep(.new-channel) {
-  min-height: 38px;
-  color: var(--chat-ink);
-  background: var(--chat-surface);
-  border-color: var(--ws-line);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-}
-.left-scroll :deep(.search-btn) { color: var(--chat-ink-soft); }
-.left-scroll :deep(.search-btn kbd) {
-  padding: 1px 5px;
-  background: var(--chat-surface);
-  border: 1px solid var(--ws-line);
-  border-radius: 5px;
-}
+.left-scroll :deep(.side-actions) { gap: 3px; }
 .left-scroll :deep(.side-section) { margin-top: 16px; }
 .left-scroll :deep(.side-label) {
   font: 600 12px/1.4 var(--font-body);
@@ -199,13 +186,9 @@ defineExpose({ focusDrawer, onDrawerKey })
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-accent) 18%, transparent);
 }
 .left-scroll :deep(.channel-item:focus-within:not(.active)) { background: var(--ws-hover); }
-.left-pane :deep(:is(.ws-link, .head-op, .new-channel, .search-btn, .mini-row, .op, .row2.ws, .live-main, .live-more):focus-visible) {
+.left-pane :deep(:is(.ws-link, .head-op, .side-action, .mini-row, .op, .row2.ws, .live-main, .live-more):focus-visible) {
   outline: 2px solid var(--ws-focus);
   outline-offset: -2px;
-}
-@media (hover: hover) {
-  .left-scroll :deep(.new-channel:hover) { background: var(--ws-selected); }
-  .left-scroll :deep(.search-btn:hover) { background: var(--ws-hover); }
 }
 .left-scroll :deep(.mini-row:active) { background: var(--ws-selected); }
 .left-pane :deep(.live-bar) {
@@ -236,7 +219,7 @@ defineExpose({ focusDrawer, onDrawerKey })
   }
 }
 @media (pointer: coarse) {
-  .left-scroll :deep(:is(.new-channel, .search-btn, .mini-row, .ws-link)) { min-height: 44px; }
+  .left-scroll :deep(:is(.side-action, .mini-row, .ws-link)) { min-height: 44px; }
   .left-scroll :deep(.op) { width: 30px; height: 32px; opacity: 0.85; }
 }
 @media (prefers-reduced-motion: reduce) {

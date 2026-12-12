@@ -303,7 +303,7 @@ export interface AepChatDelivery {
 }
 
 /** user notification 类型(定向通知;必须按 recipientUserId 隔离) */
-export type AepNotificationType = 'mention' | 'agent_reply' | 'hitl_request' | 'hitl_resolved' | 'member'
+export type AepNotificationType = 'mention' | 'agent_reply' | 'hitl_request' | 'hitl_resolved' | 'member' | 'schedule'
 
 /** notification.created payload(user-scoped;eventId 为幂等键) */
 export interface AepNotification {

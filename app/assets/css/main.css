@@ -119,6 +119,8 @@ html.dark {
   --chat-shadow: 0 16px 42px rgb(31 49 61 / 12%);
   --chat-glow: none;
   --chat-column: 784px;
+  /* Inherited UI preference: opt-in vertical rhythm for conversation reading. */
+  --aw-reading-gap: 16px;
   --chat-material: var(--chat-surface);
   --ui-material-filter: none;
   --ui-chrome: #f4f6f8;
@@ -229,6 +231,10 @@ html.dark {
   --sider-bg: #f1efeb;
   --sider-ink: #55524b;
   --sider-ink-faint: #6f6b62;
+}
+
+html[data-reading-density='compact'] {
+  --aw-reading-gap: 8px;
 }
 
 html.dark {

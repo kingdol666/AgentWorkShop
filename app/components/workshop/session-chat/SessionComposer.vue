@@ -6,7 +6,10 @@
  *  - @ 自动补全：Agent（会话 clone）+ 人类成员；
  *  - 公开未加入：显示加入 CTA；只读：诚实禁用。
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { message } from 'ant-design-vue'
+import { useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
+import { useUserStore } from '@/app/stores/workshop/user'
 import type { SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
 import SessionRuntimeEditModal from '@/app/components/workshop/SessionRuntimeEditModal.vue'
 import { useSessionComposerTools, uploadChatAttachment, type ChatAttachment, type SessionComposerSend, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
@@ -18,6 +21,7 @@ import { filterCommands, skillMessage, slashSearch, type CommandItem } from '@/a
 const props = defineProps<{
   channelId: string
   sessionId: string
+  draftScope?: string
   canPost: boolean
   canManage: boolean
   canJoin: boolean
@@ -35,10 +39,18 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const mentionListId = useId()
-const mode = ref<'message' | 'task'>('message')
-const text = ref('')
+const userStore = useUserStore()
+const draftScope = computed(() => props.draftScope)
+const draft = useScopedChatDraft(useNuxtApp(), draftScope, {
+  text: '',
+  mode: 'message' as 'message' | 'task',
+  targetAgent: null as { id: string, name: string } | null,
+  selectedCommand: undefined as { item: CommandItem, agentId?: string } | undefined,
+})
+const mode = draft.field('mode')
+const text = draft.field('text')
 /** 只在正文仍包含选中的提及时使用 ID，避免编辑后投递给旧收件人。 */
-const targetAgent = ref<{ id: string, name: string } | null>(null)
+const targetAgent = draft.field('targetAgent')
 const ta = ref<HTMLTextAreaElement | null>(null)
 const mentionOpen = ref(false)
 const mentionQuery = ref('')
@@ -46,7 +58,7 @@ const mentionHi = ref(0)
 let mentionStart = -1
 const slashListId = useId()
 const slashQuery = ref<ReturnType<typeof slashSearch>>()
-const selectedCommand = ref<{ item: CommandItem, agentId?: string }>()
+const selectedCommand = draft.field('selectedCommand')
 const slashHi = ref(0)
 const fileInput = ref<HTMLInputElement | null>(null)
 const attachments = ref<ChatAttachment[]>([])
@@ -95,7 +107,11 @@ watch([() => slashQuery.value !== undefined, () => tools.agent.value?.agentId], 
   if (open) void tools.loadSkills()
 })
 const activeSlashId = computed(() => slashQuery.value !== undefined && slashItems.value[slashHi.value] ? `${slashListId}-${slashHi.value}` : undefined)
-const canAttach = computed(() => props.canPost && !props.closed && mode.value === 'message' && !busy.value && !uploading.value)
+const canAttach = computed(() => !!draftScope.value && props.canPost && !props.closed && mode.value === 'message' && !busy.value && !uploading.value)
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+})
 
 type Candidate = { key: string, name: string, kind: 'agent' | 'human' }
 const activeAgents = computed(() => props.agents.filter(agent => agent.enabled === 1))
@@ -110,7 +126,7 @@ const mentionFiltered = computed(() => {
 })
 
 const busy = computed(() => props.sending || props.taskSending)
-const canSend = computed(() => props.canPost && !props.closed && !busy.value && !uploading.value
+const canSend = computed(() => !!draftScope.value && props.canPost && !props.closed && !busy.value && !uploading.value
   && (text.value.trim().length > 0 || !!selectedCommand.value?.item.skill || (mode.value === 'message' && attachments.value.length > 0)))
 const placeholder = computed(() => {
   if (props.closed) return t('sessionComposer.closed')
@@ -130,6 +146,7 @@ function autoGrow(): void {
   el.style.height = 'auto'
   el.style.height = `${Math.min(el.scrollHeight, 180)}px`
 }
+watch([ta, text], autoGrow, { flush: 'post' })
 
 function detectMention(): void {
   const el = ta.value
@@ -206,7 +223,10 @@ function pickCommand(item: CommandItem): void {
     return
   }
   if (item.id === 'new') {
-    if (canLeaveDraft()) emit('newChat')
+    if (canLeaveDraft()) {
+      text.value = prefix
+      emit('newChat')
+    }
     return
   }
   if (taskModeFor(item.id)) {
@@ -237,6 +257,9 @@ async function addAttachments(files: FileList | File[]): Promise<void> {
   if (!canAttach.value) return
   const selected = Array.from(files)
   if (!selected.length) return
+  const actor = userStore.user?.id
+  const scope = draftScope.value
+  const isCurrent = () => !disposed && userStore.user?.id === actor && draftScope.value === scope
   attachmentError.value = ''
   if (selected.length + attachments.value.length > 5) {
     attachmentError.value = t('sessionComposer.slash.fileLimit')
@@ -245,18 +268,22 @@ async function addAttachments(files: FileList | File[]): Promise<void> {
   uploading.value = true
   try {
     for (const file of selected) {
+      if (!isCurrent()) break
       try {
-        attachments.value.push(await uploadChatAttachment(tools.base, file))
+        const attachment = await uploadChatAttachment(tools.base, file)
+        if (isCurrent()) attachments.value.push(attachment)
       }
       catch (err) {
-        attachmentError.value = `${file.name}: ${apiErrorMessage(err)}`
+        if (isCurrent()) attachmentError.value = `${file.name}: ${apiErrorMessage(err)}`
       }
     }
   }
   finally {
     uploading.value = false
-    if (attachmentError.value === uploadInProgress()) attachmentError.value = ''
-    focus()
+    if (isCurrent()) {
+      if (attachmentError.value === uploadInProgress()) attachmentError.value = ''
+      focus()
+    }
   }
 }
 
@@ -426,6 +453,12 @@ function uploadInProgress(): string {
 }
 
 function canLeaveDraft(): boolean {
+  // 发送中不允许离开:与频道 composer 同一口径(sendingBeforeLeave),
+  // 否则切会话/切频道会丢掉这一条正在投递的消息上下文。
+  if (busy.value) {
+    message.warning(t('sessionComposer.slash.sendingBeforeLeave'))
+    return false
+  }
   if (!uploading.value && !attachments.value.length) return true
   attachmentError.value = uploading.value
     ? uploadInProgress()
@@ -441,18 +474,17 @@ function setMode(next: 'message' | 'task'): boolean {
   return true
 }
 
-function clear(): void {
-  text.value = ''
-  selectedCommand.value = undefined
-  targetAgent.value = null
-  mentionOpen.value = false
-  slashQuery.value = undefined
-  attachments.value = []
-  attachmentError.value = ''
-  nextTick(() => {
-    autoGrow()
-    ta.value?.focus()
-  })
+function captureSend(): () => void {
+  const clearSentDraft = draft.captureClear({ text: '', selectedCommand: undefined, targetAgent: null })
+  return () => {
+    clearSentDraft()
+    if (disposed) return
+    mentionOpen.value = false
+    slashQuery.value = undefined
+    attachments.value = []
+    attachmentError.value = ''
+    void nextTick(focus)
+  }
 }
 
 function removeCommand(): void {
@@ -485,7 +517,7 @@ function focusEnd(): void {
   autoGrow()
 }
 
-defineExpose({ clear, focus, canLeaveDraft })
+defineExpose({ captureSend, focus, canLeaveDraft })
 </script>
 
 <template>

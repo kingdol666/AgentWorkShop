@@ -16,6 +16,7 @@ import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useWorkshopWs } from '@/app/composables/workshop/useWorkshopWs'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
+import { useCollapseOnOverlayAndResize } from '@/app/composables/workshop/useCollapsibleOverlay'
 import type { AepNotification, AepNotificationType } from '#shared/workshop-protocol'
 
 const notifications = useNotificationsStore()
@@ -26,6 +27,11 @@ const { t } = useI18n()
 
 const open = ref(false)
 const releaseHost = ref<(() => void) | null>(null)
+
+/** 命令面板打开、窗口尺寸变化时收起:遮罩下不留旧菜单,变窄后不停在桌面坐标。 */
+useCollapseOnOverlayAndResize(() => {
+  open.value = false
+})
 
 onMounted(async () => {
   // 宿主用户级通知订阅(引用计数:两处宿主只发一次 subNotifications)
@@ -51,20 +57,25 @@ watch(() => notifications.liveSeq, () => {
   })
 })
 
-const TYPE_META: Record<AepNotificationType, { icon: string, tone: string }> = {
+// 'schedule'(定时任务结果,R33 D3 新增)先按并集处理;shared 协议类型由集成方统一扩宽。
+type NotificationCenterType = AepNotificationType | 'schedule'
+
+const TYPE_META: Record<NotificationCenterType, { icon: string, tone: string }> = {
   mention: { icon: 'i-tabler-at', tone: 'mention' },
   agent_reply: { icon: 'i-tabler-robot', tone: 'reply' },
   hitl_request: { icon: 'i-tabler-alert-triangle', tone: 'hitl' },
   hitl_resolved: { icon: 'i-tabler-circle-check', tone: 'ok' },
   member: { icon: 'i-tabler-user-plus', tone: 'info' },
+  schedule: { icon: 'i-tabler-clock-check', tone: 'sched' },
 }
 
-const typeLabels = computed<Record<AepNotificationType, string>>(() => ({
+const typeLabels = computed<Record<NotificationCenterType, string>>(() => ({
   mention: t('notifications.typeMention'),
   agent_reply: t('notifications.typeAgentReply'),
   hitl_request: t('notifications.typeHitlRequest'),
   hitl_resolved: t('notifications.typeHitlResolved'),
   member: t('notifications.typeMember'),
+  schedule: t('notifications.typeSchedule'),
 }))
 
 const badge = computed(() => (notifications.unreadCount > 99 ? '99+' : String(notifications.unreadCount)))
@@ -114,8 +125,9 @@ async function openNotification(n: AepNotification): Promise<void> {
     await navigateTo('/workshop')
     return
   }
-  // 聚焦该频道 + 直达对话视图；会话邀请额外带 session 深链
-  wsStore.setActiveChannel(ws.id, acceptedChannelId)
+  // 聚焦该频道 + 直达对话视图；会话邀请额外带 session 深链。
+  // 不预先写 store:URL 的 ?channel= 深链就是聚焦事实源,提前写会在守卫拒绝导航时
+  // 留下"store 与 URL 不一致"的假状态(且绕过草稿守卫)。
   await navigateTo({
     path: `/workshop/w/${ws.id}`,
     query: { view: 'chat', channel: acceptedChannelId, ...(inviteSessionId ? { session: inviteSessionId } : {}) },
@@ -300,6 +312,7 @@ async function markAll(): Promise<void> {
 .nc-item-icon.mention { color: var(--mention-ink, var(--ink)); }
 .nc-item-icon.reply { color: var(--tone-info-dot, #3b82f6); }
 .nc-item-icon.hitl { color: var(--tone-warning-dot, #d4a017); }
+.nc-item-icon.sched { color: var(--tone-warning-dot, #d4a017); }
 .nc-item-icon.ok { color: var(--tone-success-dot); }
 .nc-item-body {
   display: flex;

@@ -1,23 +1,34 @@
 <script setup lang="ts">
 /**
  * 定时任务中心(v16):绑定 Channel 的周期任务编排。
- * - 两种触发模式:interval 固定间隔(下限 1 分钟)/ daily 每日定点(本地时区 HH:MM)。
+ * - 三种触发模式:interval 固定间隔(下限 1 分钟)/ daily 每日定点(本地时区 HH:MM)/
+ *   once 一次性(R33:本地日期时间 → UTC ISO runAt,触发收口后置 done,可手动重跑)。
  * - 到点 → 服务端以「定时任务」身份向绑定 Channel 提交任务(与人类提交同链路);
  *   Channel 有未收口任务时置 waiting,等全部收口后下一 tick 自动补触发。
  * - 运行历史:每次触发的留痕(timer/manual、RUNNING/COMPLETED/FAILED、错误)。
  * - 熔断:连续失败达阈值自动停用;重新启用即重置计数并重新计时。
  */
 import { message } from 'ant-design-vue'
-import { useWorkshopApi, type ScheduleDto, type ScheduleRunDto, type ChannelDto } from '../../composables/workshop/useWorkshopApi'
+import { useWorkshopApi, type ScheduleCreateBody, type ScheduleDto, type ScheduleMode, type ScheduleRunDto, type ChannelDto } from '../../composables/workshop/useWorkshopApi'
+import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 
 const { t } = useI18n()
 
 definePageMeta({ layout: 'default' })
 
 const api = useWorkshopApi()
+const wsStore = useWorkspacesStore()
 const schedules = ref<ScheduleDto[]>([])
 const channels = ref<ChannelDto[]>([])
 const loading = ref(false)
+
+/** D3 业务错误码走 i18n;其余如实转述服务端文案(不做本地伪装)。 */
+const scheduleErrorText = (e: unknown): string => {
+  const code = String(apiErrorCode(e))
+  if (code === 'SCHEDULE_RUNNING') return t('scheduleOnce.errScheduleRunning')
+  if (code === 'CHANNEL_BUSY') return t('scheduleOnce.errChannelBusy')
+  return apiErrorMessage(e)
+}
 
 const load = async (): Promise<void> => {
   loading.value = true
@@ -64,10 +75,11 @@ const columns = computed(() => [
 const shortTime = (iso: string | null | undefined): string =>
   iso ? iso.slice(0, 16).replace('T', ' ') : '—'
 
-const modeLabel = (s: ScheduleDto): string =>
-  s.mode === 'daily'
-    ? t('sched.modeDaily', { p0: s.dailyTime })
-    : t('sched.modeInterval', { p0: humanInterval(s.intervalMs) })
+const modeLabel = (s: ScheduleDto): string => {
+  if (s.mode === 'daily') return t('sched.modeDaily', { p0: s.dailyTime })
+  if (s.mode === 'once') return t('scheduleOnce.modeOnce', { p0: shortTime(s.runAt) })
+  return t('sched.modeInterval', { p0: humanInterval(s.intervalMs) })
+}
 
 const humanInterval = (ms: number): string => {
   if (ms < 3600_000) return t('sched.minutes', { p0: Math.round(ms / 60_000) })
@@ -77,13 +89,15 @@ const humanInterval = (ms: number): string => {
 
 interface StateTag { text: string, color: string }
 const stateTag = (s: ScheduleDto): StateTag => {
+  if (s.state === 'running') return { text: t('sched.stateRunning'), color: 'blue' }
+  // once 触发收口后的终态:保留记录但不再自动触发(手动执行仍允许)。
+  if (s.state === 'done') return { text: t('scheduleOnce.stateDone'), color: 'default' }
   if (s.enabled !== 1) {
     return s.state === 'failed'
       ? { text: t('sched.stateTripped'), color: 'red' }
       : { text: t('sched.stateDisabled'), color: 'default' }
   }
   switch (s.state) {
-    case 'running': return { text: t('sched.stateRunning'), color: 'blue' }
     case 'waiting': return { text: t('sched.stateWaiting'), color: 'orange' }
     case 'failed': return { text: t('sched.stateFailed'), color: 'red' }
     default: return { text: t('sched.stateIdle'), color: 'green' }
@@ -99,9 +113,12 @@ const form = reactive({
   channelId: undefined as string | undefined,
   title: '',
   description: '',
-  mode: 'interval' as 'interval' | 'daily',
+  mode: 'interval' as ScheduleMode,
   intervalMinutes: 30,
   dailyTime: '09:00',
+  // once 模式:本地日期 + 时间,提交时转 UTC ISO runAt(服务端要求 now+60s ~ now+365d)
+  runDate: '',
+  runTime: '09:00',
   maxConsecutiveFailures: 0,
 })
 
@@ -109,6 +126,31 @@ const channelOptions = computed(() => channels.value.map(c => ({
   value: c.id,
   label: `${c.name}${c.scheduledCount ? t('sched.channelHasSched') : ''}`,
 })))
+
+const pad2 = (n: number): string => String(n).padStart(2, '0')
+const localDateInput = (d: Date): string => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+const localTimeInput = (d: Date): string => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+const defaultRunDate = (): string => localDateInput(new Date(Date.now() + 86_400_000))
+const defaultRunTime = (): string => '09:00'
+
+/** once 的本地时间 → UTC ISO;不合法或越出服务端窗口(now+60s ~ now+365d)时返回 null 并提示。 */
+const buildRunAt = (): string | null => {
+  if (!form.runDate || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(form.runTime)) {
+    message.warning(t('scheduleOnce.badRunTime'))
+    return null
+  }
+  const at = new Date(`${form.runDate}T${form.runTime}:00`)
+  if (Number.isNaN(at.getTime())) {
+    message.warning(t('scheduleOnce.badRunTime'))
+    return null
+  }
+  const atMs = at.getTime()
+  if (atMs < Date.now() + 60_000 || atMs > Date.now() + 365 * 86_400_000) {
+    message.warning(t('scheduleOnce.runAtRange'))
+    return null
+  }
+  return at.toISOString()
+}
 
 const openCreate = (): void => {
   editingId.value = null
@@ -119,6 +161,8 @@ const openCreate = (): void => {
   form.mode = 'interval'
   form.intervalMinutes = 30
   form.dailyTime = '09:00'
+  form.runDate = defaultRunDate()
+  form.runTime = defaultRunTime()
   form.maxConsecutiveFailures = 0
   editOpen.value = true
 }
@@ -132,6 +176,10 @@ const openEdit = (s: ScheduleDto): void => {
   form.mode = s.mode
   form.intervalMinutes = Math.max(1, Math.round(s.intervalMs / 60_000))
   form.dailyTime = s.dailyTime || '09:00'
+  const at = s.runAt ? new Date(s.runAt) : null
+  const atValid = at !== null && !Number.isNaN(at.getTime())
+  form.runDate = atValid ? localDateInput(at as Date) : defaultRunDate()
+  form.runTime = atValid ? localTimeInput(at as Date) : defaultRunTime()
   form.maxConsecutiveFailures = s.maxConsecutiveFailures
   editOpen.value = true
 }
@@ -153,38 +201,36 @@ const save = async (): Promise<void> => {
     message.warning(t('sched.badDailyTime'))
     return
   }
+  // 创建体的必填字段在表单校验后恒有值;更新沿用同一份(编辑时频道只读,不随请求发送)
+  const body: Omit<ScheduleCreateBody, 'channelId'> = {
+    name: form.name.trim(),
+    title: form.title.trim(),
+    description: form.description,
+    mode: form.mode,
+    maxConsecutiveFailures: form.maxConsecutiveFailures,
+  }
+  if (form.mode === 'interval') body.intervalMs = form.intervalMinutes * 60_000
+  if (form.mode === 'daily') body.dailyTime = form.dailyTime
+  if (form.mode === 'once') {
+    const runAt = buildRunAt()
+    if (!runAt) return
+    body.runAt = runAt
+  }
   saving.value = true
   try {
     if (editingId.value) {
-      await api.updateSchedule(editingId.value, {
-        name: form.name.trim(),
-        title: form.title.trim(),
-        description: form.description,
-        mode: form.mode,
-        intervalMs: form.mode === 'interval' ? form.intervalMinutes * 60_000 : undefined,
-        dailyTime: form.mode === 'daily' ? form.dailyTime : undefined,
-        maxConsecutiveFailures: form.maxConsecutiveFailures,
-      })
+      await api.updateSchedule(editingId.value, body)
       message.success(t('sched.saved'))
     }
     else {
-      await api.createSchedule({
-        channelId: form.channelId,
-        name: form.name.trim(),
-        title: form.title.trim(),
-        description: form.description,
-        mode: form.mode,
-        intervalMs: form.mode === 'interval' ? form.intervalMinutes * 60_000 : undefined,
-        dailyTime: form.mode === 'daily' ? form.dailyTime : undefined,
-        maxConsecutiveFailures: form.maxConsecutiveFailures,
-      })
+      await api.createSchedule({ channelId: form.channelId, ...body })
       message.success(t('sched.created'))
     }
     editOpen.value = false
     await load()
   }
   catch (e) {
-    message.error(apiErrorMessage(e))
+    message.error(scheduleErrorText(e))
   }
   finally {
     saving.value = false
@@ -199,7 +245,7 @@ const toggleEnabled = async (s: ScheduleDto, next: boolean): Promise<void> => {
     await load()
   }
   catch (e) {
-    message.error(apiErrorMessage(e))
+    message.error(scheduleErrorText(e))
     await load()
   }
 }
@@ -212,8 +258,10 @@ const runNow = async (s: ScheduleDto): Promise<void> => {
     await load()
   }
   catch (e) {
-    // Channel 忙(409)是预期语义:如实转述,不作为异常弹出
-    message.warning(apiErrorMessage(e))
+    // Channel 忙 / 任务在途是预期语义:按 i18n 文案如实转述,不作为异常弹出
+    const code = String(apiErrorCode(e))
+    if (code === 'CHANNEL_BUSY' || code === 'SCHEDULE_RUNNING') message.warning(scheduleErrorText(e))
+    else message.error(scheduleErrorText(e))
     await load()
   }
 }
@@ -225,8 +273,25 @@ const remove = async (s: ScheduleDto): Promise<void> => {
     await load()
   }
   catch (e) {
-    message.error(apiErrorMessage(e))
+    message.error(scheduleErrorText(e))
   }
+}
+
+/** once 触发后的会话直达:URL 深链(?channel=&session=),由工作台页的受守卫路径路由。 */
+const openScheduleSession = async (s: ScheduleDto): Promise<void> => {
+  if (!s.sessionId) return
+  if (!wsStore.loaded) {
+    try {
+      await wsStore.load()
+    }
+    catch { /* 反查不到 Workspace 时如实降级提示 */ }
+  }
+  const ws = wsStore.workspaces.find(w => w.channelIds.includes(s.channelId))
+  if (!ws) {
+    message.warning(t('scheduleOnce.sessionUnavailable'))
+    return
+  }
+  await navigateTo({ path: `/workshop/w/${ws.id}`, query: { channel: s.channelId, session: s.sessionId } })
 }
 
 // ===== 运行历史 =====
@@ -311,6 +376,19 @@ useHead({ title: () => t('titles.schedules') })
             <div class="cell-sub">
               {{ (record as ScheduleDto).title }}
             </div>
+            <!-- once 触发收口后服务端回填 sessionId:直达本次触发的会话(深链,受工作台守卫路由) -->
+            <button
+              v-if="(record as ScheduleDto).sessionId"
+              type="button"
+              class="cell-session"
+              @click="openScheduleSession(record as ScheduleDto)"
+            >
+              <span
+                class="i-tabler-messages"
+                aria-hidden="true"
+              />
+              {{ t('scheduleOnce.openSession') }}
+            </button>
           </template>
           <template v-else-if="column.key === 'channel'">
             <span class="aw-mono">#</span> {{ (record as ScheduleDto).channelName }}
@@ -322,6 +400,7 @@ useHead({ title: () => t('titles.schedules') })
               </a-tag>
               <a-switch
                 :checked="(record as ScheduleDto).enabled === 1"
+                :disabled="(record as ScheduleDto).state === 'running' && (record as ScheduleDto).enabled !== 1"
                 size="small"
                 :title="t('sched.enableToggle')"
                 @change="(v: any) => toggleEnabled(record as ScheduleDto, !!v)"
@@ -332,7 +411,10 @@ useHead({ title: () => t('titles.schedules') })
             <div class="cell-plan">
               {{ modeLabel(record as ScheduleDto) }}
             </div>
-            <div class="cell-sub">
+            <div
+              v-if="(record as ScheduleDto).enabled === 1"
+              class="cell-sub"
+            >
               {{ t('sched.nextRun') }} {{ shortTime((record as ScheduleDto).nextRunAt) }}
             </div>
           </template>
@@ -350,7 +432,7 @@ useHead({ title: () => t('titles.schedules') })
               <a-button
                 size="small"
                 type="text"
-                :disabled="(record as ScheduleDto).state === 'running' || (record as ScheduleDto).enabled !== 1"
+                :disabled="(record as ScheduleDto).state === 'running'"
                 :title="t('sched.runNowTitle')"
                 @click="runNow(record as ScheduleDto)"
               >
@@ -375,12 +457,14 @@ useHead({ title: () => t('titles.schedules') })
               <a-popconfirm
                 :title="t('sched.deleteConfirm')"
                 :ok-button-props="{ danger: true }"
+                :disabled="(record as ScheduleDto).state === 'running'"
                 @confirm="remove(record as ScheduleDto)"
               >
                 <a-button
                   size="small"
                   type="text"
                   danger
+                  :disabled="(record as ScheduleDto).state === 'running'"
                   :title="t('common.delete')"
                 >
                   <span class="i-tabler-trash" />
@@ -412,6 +496,7 @@ useHead({ title: () => t('titles.schedules') })
           <a-select
             v-model:value="form.channelId"
             :options="channelOptions"
+            :disabled="!!editingId"
             show-search
             :placeholder="t('sched.fChannelPh')"
           />
@@ -437,6 +522,9 @@ useHead({ title: () => t('titles.schedules') })
             <a-radio-button value="daily">
               {{ t('sched.modeDailyRadio') }}
             </a-radio-button>
+            <a-radio-button value="once">
+              {{ t('scheduleOnce.modeOnceRadio') }}
+            </a-radio-button>
           </a-radio-group>
         </a-form-item>
         <a-form-item
@@ -452,7 +540,7 @@ useHead({ title: () => t('titles.schedules') })
           <span class="ws-hint">{{ t('sched.fIntervalUnit') }}</span>
         </a-form-item>
         <a-form-item
-          v-else
+          v-else-if="form.mode === 'daily'"
           :label="t('sched.fDailyTime')"
         >
           <a-time-picker
@@ -462,6 +550,31 @@ useHead({ title: () => t('titles.schedules') })
             :allow-clear="false"
           />
           <span class="ws-hint">{{ t('sched.fDailyHint') }}</span>
+        </a-form-item>
+        <a-form-item
+          v-else
+          :label="t('scheduleOnce.fRunAt')"
+        >
+          <a-space
+            wrap
+            :size="8"
+          >
+            <a-date-picker
+              v-model:value="form.runDate"
+              value-format="YYYY-MM-DD"
+              :allow-clear="false"
+              :placeholder="t('scheduleOnce.fRunDatePh')"
+            />
+            <a-time-picker
+              v-model:value="form.runTime"
+              format="HH:mm"
+              value-format="HH:mm"
+              :allow-clear="false"
+            />
+          </a-space>
+          <div class="ws-hint">
+            {{ t('scheduleOnce.fRunAtHint') }}
+          </div>
         </a-form-item>
         <a-form-item :label="t('sched.fFuse')">
           <a-input-number
@@ -537,6 +650,22 @@ useHead({ title: () => t('titles.schedules') })
 .cell-plan { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 .cell-sub, .ws-hint { font-size: 11.5px; color: var(--ink-faint); }
 .cell-sub { margin-top: 4px; }
+.cell-session {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 26px;
+  margin-top: 6px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  color: var(--accent);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-chip);
+}
+.cell-session:hover { background: var(--hover-tint); border-color: var(--line-strong); }
+.cell-session:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .ws-hint { margin-inline-start: 8px; }
 .history-empty {
   padding: 36px 16px;

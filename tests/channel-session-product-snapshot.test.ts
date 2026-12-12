@@ -14,6 +14,7 @@ const { createChannelSessionRepo } = await import('../server/services/workshop/d
 const { migrateSessionContextColumns } = await import('../server/services/workshop/db/database/migrations-session')
 const { migrateSessionWorkProjects } = await import('../server/services/workshop/db/database/migrations-session-work-project')
 const { migratePrefabColumns } = await import('../server/services/workshop/db/database/migrations-prefab')
+const { migrateSessionWorkspaceColumn } = await import('../server/services/workshop/db/database/migrations-session-workspace')
 
 test('channel session persists selected product and immutable binding snapshot', () => {
   const db = openWorkshopDb(':memory:')
@@ -92,9 +93,12 @@ test('legacy channel session rows survive snapshot migration with empty defaults
     migratePrefabColumns(db)
     migrateSessionWorkProjects(db)
     migrateSessionContextColumns(db)
+    // 与启动链一致:Workspace 会话绑定列在 legacy 重建之后补列,历史行保持未绑定
+    migrateSessionWorkspaceColumn(db)
 
     const legacy = createChannelSessionRepo(db).findById('cs-legacy')
     assert.ok(legacy, 'legacy row remains readable after migration')
+    assert.equal(legacy.workspaceId, null, 'legacy row stays unbound (workspace_id NULL)')
     assert.equal(legacy.productId, null)
     assert.equal(legacy.lineId, null)
     assert.equal(legacy.bindingSnapshotJson, '')

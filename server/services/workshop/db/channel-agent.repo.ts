@@ -85,6 +85,8 @@ export interface ChannelAgentCreateInput extends Partial<ChannelAgentCreationSou
   cloneOfAgentId?: string | null
   /** session 内角色（lead/worker） */
   sessionRole?: 'lead' | 'worker' | null
+  /** R33 Agent 个性化 JSON（缺省 '' = 默认行为；仅基础成员/会话本地 worker 直接持有） */
+  personalizationJson?: string
 }
 
 export interface ChannelAgentPatch {
@@ -95,6 +97,8 @@ export interface ChannelAgentPatch {
   enabled?: number
   /** undefined = 保留；'' = 显式解绑 */
   prefabBindingJson?: string
+  /** R33 Agent 个性化 JSON（undefined = 保留；'' = 恢复默认行为） */
+  personalizationJson?: string
   /** Required for explicit clear; ignored for non-binding updates. */
   expectedBindingVersion?: string
 }
@@ -102,12 +106,12 @@ export interface ChannelAgentPatch {
 export type ChannelAgentRepo = ReturnType<typeof createChannelAgentRepo>
 
 const COLS
-  = 'id, channel_id AS channelId, template_id AS templateId, name, harness, config_json AS configJson, prefab_binding_json AS prefabBindingJson, role, agent_kind AS agentKind, session_id AS sessionId, clone_of_agent_id AS cloneOfAgentId, session_role AS sessionRole, token, enabled, created_at AS createdAt, updated_at AS updatedAt, created_by_kind AS createdByKind, created_by_id AS createdById, created_via AS createdVia, created_reason AS createdReason'
+  = 'id, channel_id AS channelId, template_id AS templateId, name, harness, config_json AS configJson, prefab_binding_json AS prefabBindingJson, role, agent_kind AS agentKind, session_id AS sessionId, clone_of_agent_id AS cloneOfAgentId, session_role AS sessionRole, personalization_json AS personalizationJson, token, enabled, created_at AS createdAt, updated_at AS updatedAt, created_by_kind AS createdByKind, created_by_id AS createdById, created_via AS createdVia, created_reason AS createdReason'
 
 export function createChannelAgentRepo(db: DatabaseSync) {
   const insert = db.prepare(
-    `INSERT INTO channel_agents (id, channel_id, template_id, name, harness, config_json, prefab_binding_json, role, agent_kind, session_id, clone_of_agent_id, session_role, token, enabled, created_at, updated_at, created_by_kind, created_by_id, created_via, created_reason)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO channel_agents (id, channel_id, template_id, name, harness, config_json, prefab_binding_json, role, agent_kind, session_id, clone_of_agent_id, session_role, personalization_json, token, enabled, created_at, updated_at, created_by_kind, created_by_id, created_via, created_reason)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const selectByChannel = db.prepare(`SELECT ${COLS} FROM channel_agents WHERE channel_id = ? ORDER BY created_at ASC`)
   const selectById = db.prepare(`SELECT ${COLS} FROM channel_agents WHERE id = ?`)
@@ -119,7 +123,7 @@ export function createChannelAgentRepo(db: DatabaseSync) {
   const rotateStmt = db.prepare(`UPDATE channel_agents SET prev_token = token, prev_token_until = ?, token = ?, updated_at = ? WHERE id = ?`)
   const selectByTemplate = db.prepare(`SELECT ${COLS} FROM channel_agents WHERE template_id = ? ORDER BY created_at ASC`)
   const updateStmt = db.prepare(
-    `UPDATE channel_agents SET name = ?, harness = ?, config_json = ?, prefab_binding_json = ?, role = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE channel_agents SET name = ?, harness = ?, config_json = ?, prefab_binding_json = ?, role = ?, enabled = ?, personalization_json = ?, updated_at = ? WHERE id = ?`,
   )
   const bindPrefabStmt = db.prepare(
     `UPDATE channel_agents SET prefab_binding_json = ?, updated_at = ? WHERE channel_id = ? AND id = ? AND COALESCE(prefab_binding_json, '') = ''
@@ -151,6 +155,7 @@ export function createChannelAgentRepo(db: DatabaseSync) {
         sessionId: input.sessionId ?? null,
         cloneOfAgentId: input.cloneOfAgentId ?? null,
         sessionRole: input.sessionRole ?? null,
+        personalizationJson: input.personalizationJson ?? '',
         token: input.token ?? randomUUID(),
         enabled: 1,
         createdAt: now,
@@ -162,7 +167,7 @@ export function createChannelAgentRepo(db: DatabaseSync) {
       }
       insert.run(
         row.id, row.channelId, row.templateId, row.name, row.harness, row.configJson, row.prefabBindingJson ?? '', row.role, row.agentKind,
-        row.sessionId ?? null, row.cloneOfAgentId ?? null, row.sessionRole ?? null,
+        row.sessionId ?? null, row.cloneOfAgentId ?? null, row.sessionRole ?? null, row.personalizationJson ?? '',
         row.token, row.enabled, row.createdAt, row.updatedAt,
         row.createdByKind, row.createdById, row.createdVia, row.createdReason,
       )
@@ -228,6 +233,12 @@ export function createChannelAgentRepo(db: DatabaseSync) {
       return selectByTemplate.all(templateId) as unknown as ChannelAgentRow[]
     },
 
+    /** 某基础成员在同一 channel 内的全部会话 clone(个性化 PATCH 后卸载 clone 运行时用) */
+    listClonesOf(channelId: string, baseAgentId: string): ChannelAgentRow[] {
+      return (selectByChannel.all(channelId) as unknown as ChannelAgentRow[])
+        .filter(row => row.cloneOfAgentId === baseAgentId)
+    },
+
     /** 会话创建后回填 clone 归属（session 行 id 在 clone 之后生成时的唯一写入口）。 */
     setSessionScope(
       channelId: string,
@@ -252,9 +263,10 @@ export function createChannelAgentRepo(db: DatabaseSync) {
         prefabBindingJson: patch.prefabBindingJson !== undefined ? patch.prefabBindingJson : current.prefabBindingJson ?? '',
         role: patch.role ?? current.role,
         enabled: patch.enabled ?? current.enabled,
+        personalizationJson: patch.personalizationJson !== undefined ? patch.personalizationJson : current.personalizationJson ?? '',
         updatedAt: new Date().toISOString(),
       }
-      updateStmt.run(next.name, next.harness, next.configJson, next.prefabBindingJson ?? '', next.role, next.enabled, next.updatedAt, id)
+      updateStmt.run(next.name, next.harness, next.configJson, next.prefabBindingJson ?? '', next.role, next.enabled, next.personalizationJson ?? '', next.updatedAt, id)
       return next
     },
 

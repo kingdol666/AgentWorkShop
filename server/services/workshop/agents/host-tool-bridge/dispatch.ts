@@ -38,6 +38,7 @@ import { handleSaveMemory, handleSearchMemory } from './tools/memory'
 import { toolMemoryBlocks as handleMemoryBlocks, toolMemoryFiles as handleMemoryFiles, toolMemoryGraphQuery as handleMemoryGraphQuery } from './tools/memory-fabric'
 import { handleImprovementList } from './tools/improvement'
 import { handleCreateTeamAgent, handleGetQueueOverview, handleListTeamAgents, handleRemoveTeamAgent, handleUpdateTeamAgent } from './tools/team'
+import { handleScheduleCreate, handleScheduleDelete, handleScheduleList, handleSchedulePause, handleScheduleResume, handleScheduleRunNow, handleScheduleUpdate } from './tools/schedules'
 import { HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, LEAD_ONLY_TOOL_NAMES, OBSERVE_BLOCKED_TOOL_NAMES } from '../tool-classes'
 import { GovernanceHarnessAuditError, withGovernanceHarnessToolAudit } from '../governance-harness-audit'
 import { PROJECT_GATED_WRITE_TOOL_NAMES, PROJECT_TOOL_NAMES } from '../../projects/tool-surface'
@@ -52,6 +53,7 @@ import { recordOps } from '../../ops/ops'
 import type { DatabaseSync } from 'node:sqlite'
 import { prefabAllowsTool, resolveRuntimeForMember } from '../../agent-prefabs/runtime'
 import type { ChannelAgentRow } from '../../db/database/rows'
+import { agentPersonalizationToolGate } from '../personalization/resolve'
 import { handleActivateSkill } from './tools/skills'
 
 /** Recipe tools may run in a production-line task instance that has no product snapshot.
@@ -244,6 +246,12 @@ function truncateToolResult(result: HostToolResult, toolName: string): HostToolR
 async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCall, db: DatabaseSync, member: ChannelAgentRow, activeRootTaskId?: string): Promise<HostToolResult> {
   const identity = ctx.identity
   const state = ctx.state
+  // Agent 个性化(R33):注入面过滤不是安全边界 —— disabledTools / knowledge=false / 记忆开关
+  // 在分发面按当前成员设置复核(缓存目录或手工直调一律拦截;会话 clone 解析到基础成员)。
+  {
+    const gate = agentPersonalizationToolGate(db, member, req.toolName)
+    if (gate) return gate
+  }
   // Tool lists are advisory: reject cached or manually invoked production tools too.
   if (channelModeForAgent(identity.agentId) !== 'production_line_integrated'
     && (INDUSTRIAL_TOOL_NAMES.has(req.toolName) || isProductionTool(req.toolName, pluginOfTool(req.toolName)))) {
@@ -370,7 +378,10 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
     const governed = await governPluginToolCall(identity, req.toolName, req.arguments ?? {}, pluginTool)
     if (governed) return governed
     try {
-      const result = await pluginTool.handler(req.arguments ?? {}, identity)
+      // R33 工作区知识作用域:插件工具拿到本轮可信 session id(与 memory 工具同源 ctx.state,
+      // 服务端注入、回合结束清空)—— 工作区绑定/知识库作用域只按它推导,绝不来自工具参数。
+      const pluginAgent = { ...identity, sessionId: ctx.state.sessionId ?? null }
+      const result = await pluginTool.handler(req.arguments ?? {}, pluginAgent)
       auditPluginToolCall(identity, req.toolName, result)
       return result
     }
@@ -593,6 +604,22 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
         return await handleUpdateTeamAgent(args, ws)
       case 'remove_team_agent':
         return await handleRemoveTeamAgent(args, ws)
+      // 定时任务工具族(R33 Stream D2):授权服务端解析(源消息 actor),工具参数不带身份;
+      // 创建/改写定义与删除一样走 HITL 审批(agentId 用于登记审批单)
+      case 'schedule_create':
+        return await handleScheduleCreate(args, identity.channelId, identity.agentId)
+      case 'schedule_list':
+        return await handleScheduleList(args, identity.channelId)
+      case 'schedule_update':
+        return await handleScheduleUpdate(args, identity.channelId, identity.agentId)
+      case 'schedule_pause':
+        return await handleSchedulePause(args, identity.channelId)
+      case 'schedule_resume':
+        return await handleScheduleResume(args, identity.channelId)
+      case 'schedule_run_now':
+        return await handleScheduleRunNow(args, identity.channelId)
+      case 'schedule_delete':
+        return await handleScheduleDelete(args, identity.channelId, identity.agentId)
 
       // 工业工具族的名册(实现在 tools/industrial.ts):上面 workspace 门控前已分流,
       // 这里保留同名路由标签,与原分发表逐条对齐(不可达,行为与原实现一致)。

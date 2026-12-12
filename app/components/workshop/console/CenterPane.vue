@@ -5,6 +5,7 @@
  * 各视图组件自带数据流,本层只负责选路与把 open-task / open-agent 上抛。
  */
 import type { CenterView } from '@/app/pages/workshop/composables/useWorkspaceShell'
+import ChatSessionHost from '../ChatSessionHost.vue'
 
 type TaskTarget = { channelId: string, taskId: string }
 
@@ -27,6 +28,8 @@ const emit = defineEmits<{
 
 /** 对话页会话作用域：null=群聊；侧栏/会话条/详情共用这一份选中。 */
 const chatSessionId = defineModel<string | null>('chatSessionId', { default: null })
+const chatHost = ref<InstanceType<typeof ChatSessionHost> | null>(null)
+defineExpose({ canLeaveDraft: () => chatHost.value?.canLeaveDraft() ?? true })
 </script>
 
 <template>
@@ -41,13 +44,18 @@ const chatSessionId = defineModel<string | null>('chatSessionId', { default: nul
         :session-id="sessionId"
       />
       <!-- 对话页统一入口：群聊 ↔ 会话在同一页切换（多会话不再单开页面） -->
-      <workshop-chat-session-host
+      <ChatSessionHost
         v-else-if="view === 'chat'"
+        ref="chatHost"
         v-model:session-id="chatSessionId"
         :channel-id="channelId"
         @open-agent="emit('openAgent', $event)"
         @open-task="emit('openTask', $event)"
-      />
+      >
+        <template #draft-composer>
+          <slot name="draft-composer" />
+        </template>
+      </ChatSessionHost>
       <workshop-agent-lanes-view
         v-else-if="view === 'lanes'"
         :channel-id="channelId"

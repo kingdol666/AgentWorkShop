@@ -621,11 +621,21 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     instanceKind?: 'manual' | 'task' | 'project' | 'auto'
     /** 用户选择的工作目录；仅 ordinary 会话可绑定，创建后不可改 */
     workProjectId?: string | null
-  }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, visibility: 'private' | 'channel', productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, workProjectId?: string | null, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
+    /** R33 工作区绑定（可选；存在性/归属/挂载由服务端校验，绑定单向不可改） */
+    workspaceId?: string | null
+  }): Promise<{ sessionId: string, title: string, channelMode: import('../../db/database/rows').ChannelMode, visibility: 'private' | 'channel', productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, workProjectId?: string | null, workspaceId?: string | null, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     // 会话创建是频道成员能力（不必是频道 owner）：多用户共享会话的前提。
     this.requireChannelMember(input.channelId, input.actor)
+    // R33 工作区绑定(B2):自动化会话(instance_kind=auto)不绑定工作区(始终跟随频道策略);
+    // 其余会话在创建前完成服务端校验(workspace 存在 + owner 匹配 + 频道已挂载)。
+    if (input.workspaceId) {
+      if (input.instanceKind === 'auto') {
+        throw new AppError(400, 'WORKSPACE_BINDING_UNSUPPORTED', '自动化会话不绑定工作区(始终跟随频道策略)')
+      }
+      this.assertWorkspaceChannelBinding(input.workspaceId, input.channelId, input.actor.id)
+    }
     const channelMode = this.channelModeOf(input.channelId)
     const channelAgents = this.deps.repos.channelAgents.listByChannel(input.channelId)
     const bases = channelAgents.filter(isSessionCloneBaseMember)
@@ -727,6 +737,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
         visibility,
         instanceKind: input.instanceKind,
         workProjectId,
+        workspaceId: input.workspaceId ?? null,
         sessionRepo,
       },
     )
@@ -753,6 +764,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       channelMode,
       visibility,
       ...(workProjectId ? { workProjectId } : {}),
+      ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
       ...(snapshot ? { productId: snapshot.productId, lineId: snapshot.lineId, bindingSnapshotHash: snapshot.hash, bindingSnapshotRevision: snapshot.revision } : {}),
     }
   }

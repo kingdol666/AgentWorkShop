@@ -21,14 +21,8 @@ const suggestions = [
         <p class="sw-sub">
           {{ t('sessionWelcome.description') }}
         </p>
-        <p class="sw-private">
-          <span
-            class="i-tabler-lock"
-            aria-hidden="true"
-          />
-          {{ t('sessionWelcome.privateByDefault') }}
-        </p>
       </div>
+      <slot />
       <ul class="sw-suggestions">
         <li
           v-for="item in suggestions"
@@ -48,6 +42,13 @@ const suggestions = [
           </button>
         </li>
       </ul>
+      <p class="sw-private">
+        <span
+          class="i-tabler-lock"
+          aria-hidden="true"
+        />
+        {{ t('sessionWelcome.privateByDefault') }}
+      </p>
     </div>
   </section>
 </template>
@@ -57,22 +58,23 @@ const suggestions = [
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
-  padding-inline: var(--ws-gutter, 16px);
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
   background: var(--chat-canvas);
 }
 .sw-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(196px, 0.88fr);
-  gap: clamp(24px, 6vw, 78px);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   width: min(var(--chat-column), 100%);
-  padding-block: clamp(26px, 10vh, 96px);
+  min-width: 0;
+  padding-block: clamp(18px, 5vh, 50px);
   margin: auto;
 }
+.sw-intro { padding-inline: var(--ws-gutter, 16px); text-align: center; }
 .sw-title {
-  margin: 0 0 12px;
-  font-size: clamp(24px, 3vw, 36px);
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3.2vw, 34px);
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.035em;
@@ -80,51 +82,56 @@ const suggestions = [
   text-wrap: balance;
 }
 .sw-sub {
-  max-width: 32ch;
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.65;
+  max-width: 54ch;
+  margin: 0 auto;
+  font-size: 14px;
+  line-height: 1.6;
   color: var(--chat-ink-soft);
 }
 .sw-private {
   display: flex;
   gap: 6px;
   align-items: center;
-  margin: 14px 0 0;
+  justify-content: center;
+  padding-inline: var(--ws-gutter, 16px);
+  margin: 0;
   font-size: 12px;
   color: var(--chat-ink-faint);
 }
 .sw-suggestions {
-  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  padding: 0 var(--ws-gutter, 16px);
   margin: 0;
   list-style: none;
-  border-block: 1px solid var(--chat-line);
 }
-.sw-suggestions li + li { border-block-start: 1px solid var(--chat-line); }
 .sw-sug {
   display: flex;
-  gap: 10px;
+  gap: 7px;
   align-items: center;
-  width: 100%;
-  min-height: 46px;
-  padding: 8px 10px;
-  font: 500 14px/1.4 var(--font-body);
-  color: var(--chat-ink);
+  min-height: 36px;
+  padding: 6px 12px;
+  font: 500 13px/1.4 var(--font-body);
+  color: var(--chat-ink-soft);
   text-align: start;
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: var(--radius-control);
+  border: 1px solid var(--chat-line);
+  border-radius: var(--radius-pill);
   transition: color var(--transition-fast), background-color var(--transition-fast);
 }
-.sw-sug-icon { flex: none; font-size: 18px; color: var(--chat-accent); }
+.sw-sug-icon { flex: none; font-size: 15px; }
 .sw-sug:is(:hover, :focus-visible) { color: var(--chat-accent); background: var(--chat-accent-soft); }
-.sw-sug:focus-visible { outline-offset: -2px; }
-@media (max-width: 1200px) {
-  .sw-card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
+.sw-sug:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .sw-sug { min-height: 44px; }
+}
+@media (max-height: 480px) {
+  .sw-card { gap: 6px; padding-block: 8px; }
+  .sw-title { margin: 0; font-size: 22px; }
+  .sw-sub { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sw-card { animation: welcome-in 220ms var(--ease-out) both; }

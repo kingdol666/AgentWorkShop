@@ -10,18 +10,23 @@ import {
   settingsGroups,
   workbenchReturnFromRoute,
 } from '../app/components/settings/settings-navigation'
+import { normalizeReadingDensity, readingDensities } from '../app/composables/useUiPreferences'
 import en from '../i18n/locales/en'
 import zh from '../i18n/locales/zh-CN'
 
 const page = readFileSync(new URL('../app/pages/settings.vue', import.meta.url), 'utf8')
+const appearance = readFileSync(new URL('../app/components/settings/AppearancePane.vue', import.meta.url), 'utf8')
+const app = readFileSync(new URL('../app/app.vue', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../app/assets/css/main.css', import.meta.url), 'utf8')
 const desktopTabs = Object.values(settingsGroups).flat()
 const webTabs = desktopTabs.filter(tab => tab !== 'desktop')
 
 test('all three translated groups point only to implemented panes', () => {
+  // R33 Stream E2 adds `notifications` (personal) and `agents` (capabilities); the pin tracks the registry.
   assert.deepEqual(settingsGroups, {
-    basic: ['appearance', 'runtime', 'desktop'],
-    agent: ['prefabs', 'skills', 'mcp'],
-    data: ['archives', 'system'],
+    personal: ['appearance', 'notifications', 'archives'],
+    capabilities: ['prefabs', 'agents', 'memory', 'skills', 'mcp'],
+    admin: ['runtime', 'system', 'desktop'],
   })
   for (const { settings } of [en, zh]) {
     assert.deepEqual(Object.keys(settings.navigationGroups), Object.keys(settingsGroups))
@@ -34,27 +39,46 @@ test('all three translated groups point only to implemented panes', () => {
 })
 
 test('navigation search matches Chinese, English, and mixed terms', () => {
-  assert.ok(matchesSettingsSearch('  ＳＫＩＬＬＳ  ', 'agent', 'skills', [zh.settings.skillsTab]))
-  assert.ok(matchesSettingsSearch('技能', 'agent', 'skills', [en.settings.skillsTab]))
-  assert.ok(matchesSettingsSearch('服务器 MCP', 'agent', 'mcp', [en.settings.mcpTab]))
-  assert.ok(matchesSettingsSearch('数据与统计', 'data', 'archives', [en.settings.archivesTab]))
-  assert.ok(matchesSettingsSearch('', 'basic', 'appearance', []))
-  assert.equal(matchesSettingsSearch('外部 MCP', 'agent', 'skills', []), false)
-  assert.equal(matchesSettingsSearch('sync', 'data', 'system', []), false)
+  assert.ok(matchesSettingsSearch('  ＳＫＩＬＬＳ  ', 'capabilities', 'skills', [zh.settings.skillsTab]))
+  assert.ok(matchesSettingsSearch('技能', 'capabilities', 'skills', [en.settings.skillsTab]))
+  assert.ok(matchesSettingsSearch('服务器 MCP', 'capabilities', 'mcp', [en.settings.mcpTab]))
+  assert.ok(matchesSettingsSearch('会话 history', 'personal', 'archives', [en.settings.archivesTab]))
+  assert.ok(matchesSettingsSearch('阅读密度 compact', 'personal', 'appearance', []))
+  assert.ok(matchesSettingsSearch('此浏览器', 'personal', 'appearance', [en.settings.theme]))
+  assert.ok(matchesSettingsSearch('on this browser', 'personal', 'appearance', [zh.settings.theme]))
+  assert.ok(matchesSettingsSearch('', 'personal', 'appearance', []))
+  assert.equal(matchesSettingsSearch('外部 MCP', 'capabilities', 'skills', []), false)
+  assert.equal(matchesSettingsSearch('sync', 'admin', 'system', []), false)
   assert.match(page, /settings\.navigationNoResults/)
 })
 
-test('focus wraps across the filtered tab order in either orientation', () => {
+test('desktop focus wraps through filtered results; narrow navigation uses a native picker', () => {
   const tabs = ['appearance', 'skills', 'archives'] as const
-  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'ArrowUp', false), 'archives')
-  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'ArrowDown', false), 'skills')
-  assert.equal(getSettingsTabFocus(tabs, 'archives', 'ArrowRight', true), 'appearance')
-  assert.equal(getSettingsTabFocus(tabs, 'archives', 'ArrowLeft', true), 'skills')
-  assert.equal(getSettingsTabFocus(tabs, 'skills', 'Home', true), 'appearance')
-  assert.equal(getSettingsTabFocus(tabs, 'skills', 'End', false), 'archives')
-  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'ArrowDown', true), undefined)
-  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'Enter', false), undefined)
-  assert.equal(getSettingsTabFocus([], 'appearance', 'ArrowUp', false), undefined)
+  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'ArrowUp'), 'archives')
+  assert.equal(getSettingsTabFocus(tabs, 'archives', 'ArrowDown'), 'appearance')
+  assert.equal(getSettingsTabFocus(tabs, 'skills', 'Home'), 'appearance')
+  assert.equal(getSettingsTabFocus(tabs, 'skills', 'End'), 'archives')
+  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'ArrowRight'), undefined)
+  assert.equal(getSettingsTabFocus(tabs, 'appearance', 'Enter'), undefined)
+  assert.equal(getSettingsTabFocus([], 'appearance', 'ArrowUp'), undefined)
+  assert.match(page, /<select\s+id="settings-section"/)
+  assert.match(page, /<optgroup\s+v-for="group in visibleGroups"/)
+})
+
+test('reading density is normalized, translated, and wired to the inherited CSS token', () => {
+  assert.deepEqual(readingDensities, ['comfortable', 'compact'])
+  for (const option of readingDensities) {
+    assert.equal(normalizeReadingDensity(option), option)
+    for (const { settings } of [en, zh]) assert.ok(settings.readingDensity[option])
+  }
+  for (const invalid of [undefined, null, '', 'COMPACT', true, ['compact']]) {
+    assert.equal(normalizeReadingDensity(invalid), 'comfortable')
+  }
+  assert.match(app, /'data-reading-density': readingDensity/)
+  assert.match(css, /:root\s*\{[^}]*--aw-reading-gap:\s*16px/)
+  assert.match(css, /html\[data-reading-density='compact'\]\s*\{\s*--aw-reading-gap:\s*8px/)
+  assert.match(appearance, /id="settings-density"\s+v-model="selectedDensity"/)
+  assert.match(appearance, /selectedDensity = computed\(\{ get: \(\) => readingDensity\.value, set: setReadingDensity \}\)/)
 })
 
 test('the active route tab, not focus or search, mounts panes', () => {
@@ -67,7 +91,9 @@ test('the active route tab, not focus or search, mounts panes', () => {
   assert.match(page, /resolveSettingsTab\(route\.query\.tab, tabs\.value\.map/)
   assert.match(page, /watch\(activeTab, \(key\) => \{\s*if \(key\) mountedPanes\.add\(key\)/)
   assert.match(page, /v-if="mountedPanes\.has\(tab\.key\)"/)
-  assert.match(page, /:to="\{ path: route\.path, query: \{ \.\.\.returnContext, tab: tab\.key \} \}"/)
+  assert.match(page, /return \{ path: route\.path, query: \{ \.\.\.returnContext\.value, tab: key \} \}/)
+  assert.match(page, /:to="tabRoute\(tab\.key\)"/)
+  assert.match(page, /router\.push\(tabRoute\(key\)\)/)
 })
 
 test('the desktop deep link requires a complete Electron bridge', () => {

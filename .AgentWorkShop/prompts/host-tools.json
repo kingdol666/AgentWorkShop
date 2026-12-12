@@ -5051,5 +5051,121 @@
     },
     "noRefs": true,
     "riskClass": "read"
+  },
+  {
+    "name": "schedule_create",
+    "label": "Create Schedule",
+    "description": "Create a scheduled task on the CURRENT channel (the channel of this conversation). Input source: you supply the plan parameters (name, title, description, mode, and mode-specific timing); the human requester is resolved server-side from this turn's message — never pass user ids. HITL: an approval card showing what will run and when is sent to the channel owner; the schedule is created only when the owner approves, and a timeout or rejection changes nothing (tell the user it is waiting for their approval). Output: first line `status=ok schedule=<id> next_run_at=<iso>`, then a confirmation line. Modes: \"interval\" = every intervalMs milliseconds (min 60000); \"daily\" = every day at dailyTime 'HH:MM' (configured local timezone); \"once\" = one single run at runAt (UTC ISO instant, must be 60s..365d from now; the schedule becomes state=done after its run finishes). Only the channel owner may create schedules; other members get an explanatory error and nothing changes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "计划名(列表呈现),如 \"每日站会摘要\"" },
+        "title": { "type": "string", "description": "到点提交给频道的任务标题" },
+        "description": { "type": "string", "description": "到点提交的任务描述(可选)" },
+        "mode": { "type": "string", "enum": ["interval", "daily", "once"], "description": "interval=固定间隔 / daily=每日定点 / once=一次性" },
+        "intervalMs": { "type": "number", "description": "interval 模式:间隔毫秒(≥60000)" },
+        "dailyTime": { "type": "string", "description": "daily 模式:每日触发时刻 'HH:MM'(24 小时制,配置时区)" },
+        "runAt": { "type": "string", "description": "once 模式:触发时刻(UTC ISO instant;须在 60 秒后、365 天内)" }
+      },
+      "required": ["name", "title", "mode"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "write"
+  },
+  {
+    "name": "schedule_list",
+    "label": "List Schedules",
+    "description": "List the CURRENT channel's scheduled tasks (id, name, mode, timing, enabled, state, nextRunAt, lastRunAt). Read-only; visibility parity with the console list. Output: first line `status=ok count=<n>`, then one bounded line per schedule (max 20).",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "read"
+  },
+  {
+    "name": "schedule_update",
+    "label": "Update Schedule",
+    "description": "Update a scheduled task that belongs to the CURRENT channel. Changing timing parameters recomputes next_run_at. Input source: scheduleId comes from schedule_list; plan parameters are optional and only supplied fields change. Only the channel owner may update schedules; other members get an explanatory error and nothing changes. HITL: changing what or when the task runs (title, description, mode or timing) needs human approval on an approval card — timeout or rejection changes nothing; renaming only does not need approval. Output: first line `status=ok schedule=<id> next_run_at=<iso>`. A 'once' schedule being re-enabled requires a future runAt (≥60s from now).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "description": "计划 id(来自 schedule_list)" },
+        "name": { "type": "string", "description": "新计划名(可选)" },
+        "title": { "type": "string", "description": "新任务标题(可选)" },
+        "description": { "type": "string", "description": "新任务描述(可选)" },
+        "mode": { "type": "string", "enum": ["interval", "daily", "once"], "description": "新模式(可选)" },
+        "intervalMs": { "type": "number", "description": "interval 模式:间隔毫秒(≥60000)" },
+        "dailyTime": { "type": "string", "description": "daily 模式:'HH:MM'(24 小时制)" },
+        "runAt": { "type": "string", "description": "once 模式:触发时刻(UTC ISO instant)" }
+      },
+      "required": ["scheduleId"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "write"
+  },
+  {
+    "name": "schedule_pause",
+    "label": "Pause Schedule",
+    "description": "Pause (disable) a scheduled task of the CURRENT channel; no further timer triggers. If a run is in flight it is not interrupted — the run finishes and records its real outcome. Output: first line `status=ok schedule=<id> enabled=0 state=<state>`.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "description": "计划 id(来自 schedule_list)" }
+      },
+      "required": ["scheduleId"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "write"
+  },
+  {
+    "name": "schedule_resume",
+    "label": "Resume Schedule",
+    "description": "Re-enable a paused scheduled task of the CURRENT channel; timing is recomputed and the failure counter resets. Output: first line `status=ok schedule=<id> enabled=1 state=<state> next_run_at=<iso>`.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "description": "计划 id(来自 schedule_list)" }
+      },
+      "required": ["scheduleId"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "write"
+  },
+  {
+    "name": "schedule_run_now",
+    "label": "Run Schedule Now",
+    "description": "Trigger one immediate run of a scheduled task of the CURRENT channel (same path as timer triggers, same busy-channel guard). Allowed even when a 'once' schedule is already done (it stays disabled). Output: first line `status=ok schedule=<id> run=<runId> task=<taskId>`. Errors: channel busy → status=error with CHANNEL_BUSY; previous run still executing → SCHEDULE_RUNNING.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "description": "计划 id(来自 schedule_list)" }
+      },
+      "required": ["scheduleId"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "write"
+  },
+  {
+    "name": "schedule_delete",
+    "label": "Delete Schedule",
+    "description": "Delete a scheduled task of the CURRENT channel. Only the channel owner may delete schedules. DESTRUCTIVE: requires explicit human approval (HITL) before anything is removed — timeout counts as denial, and a denied approval deletes nothing (the schedule stays untouched). Output on success: first line `status=ok schedule=<id>`; on denial: `status=error` with the approval reference.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "description": "计划 id(来自 schedule_list)" }
+      },
+      "required": ["scheduleId"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "write"
   }
 ]

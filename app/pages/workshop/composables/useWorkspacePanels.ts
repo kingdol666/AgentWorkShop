@@ -1,5 +1,4 @@
-import { provide, ref, type ComputedRef } from 'vue'
-import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
+import { provide, ref } from 'vue'
 
 /**
  * 控制台的覆盖层状态:Agent/Task 抽屉(P1)+ ⌘K 命令面板 / A2A 调试器(P2)。
@@ -10,12 +9,13 @@ import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
  *
  * `aw:open-agent` 的 provide 也在这里:它必须由页面(编排层)注入,时间线/lanes
  * 全树(inject)才能解析到同一个开启函数。
+ *
+ * 跨 channel 的抽屉入口不直接写 store:页面注入受草稿守卫的切换函数
+ * (selectWorkspaceChannel),被拒绝时中止打开,避免丢草稿/丢排队附件。
  */
 export interface WorkspaceTaskTarget { channelId: string, taskId: string }
 
-export function useWorkspacePanels(wsId: ComputedRef<string>) {
-  const wsStore = useWorkspacesStore()
-
+export function useWorkspacePanels(switchChannel: (channelId: string) => boolean) {
   // 抽屉状态(P1)
   const agentDrawerOpen = ref(false)
   const agentDrawerId = ref<string | null>(null)
@@ -25,7 +25,7 @@ export function useWorkspacePanels(wsId: ComputedRef<string>) {
   }
   /** 活动条入口:跨 channel 的 busy 成员 → 先聚焦其 channel 再开抽屉 */
   const openAgentInChannel = (target: { channelId: string, agentId: string }): void => {
-    wsStore.setActiveChannel(wsId.value, target.channelId)
+    if (!switchChannel(target.channelId)) return
     openAgent(target.agentId)
   }
   /** @提及 pill 点击入口(ClusterRoute/ClusterStream inject;时间线与 lanes 全树可用) */
@@ -33,7 +33,7 @@ export function useWorkspacePanels(wsId: ComputedRef<string>) {
   const taskDrawerOpen = ref(false)
   const taskDrawerId = ref<string | null>(null)
   const openTask = (target: WorkspaceTaskTarget): void => {
-    wsStore.setActiveChannel(wsId.value, target.channelId)
+    if (!switchChannel(target.channelId)) return
     taskDrawerId.value = target.taskId
     taskDrawerOpen.value = true
   }

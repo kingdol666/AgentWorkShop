@@ -10,7 +10,7 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
 
 test('SSR theme emits the same dark class that the client plugin toggles', () => {
   const app = read('app/app.vue')
-  assert.match(app, /htmlAttrs:[\s\S]*class:/, 'SSR htmlAttrs must include a theme class')
+  assert.match(app, /htmlAttrs:[\s\S]*?\bclass['"]?\s*:/, 'SSR htmlAttrs must include a theme class')
   assert.match(app, /store\.isDark \? ['"]dark['"]/, 'SSR class must derive from the cookie-backed store')
 })
 
@@ -61,4 +61,55 @@ test('CI workflow parses as YAML and runs every required quality gate', () => {
   for (const command of ['i18n:check', 'check:cssvars', 'frontend-lifecycle-contract', 'test:unit', 'test:boot-smoke', 'test:dev-smoke']) {
     assert.ok(runs.some(run => run.includes(`pnpm run ${command}`)), `${command} must be a CI gate`)
   }
+})
+
+test('memory mode pane: visible failures, loading state between channels, rollback after a failed save', () => {
+  const pane = read('app/components/settings/MemoryKnowledgePane.vue')
+  // loadMode 有 try/catch,失败可见,且不把上一个频道的值冒充当前频道
+  assert.match(pane, /async function loadMode\(\): Promise<void> \{\s*\n\s*if \(!channelId\.value\) return\s*\n\s*const seq = \+\+modeSeq/)
+  assert.match(pane, /catch \(err\) \{[\s\S]*?modeError\.value = apiErrorMessage\(err\)/)
+  assert.match(pane, /role="alert"\s*>\s*\{\{ modeError \}\}/)
+  // 换频道的加载期:单选不得显示旧值(loading 态下无选中)
+  assert.match(pane, /:checked="!modeLoading && mode === option"/)
+  assert.match(pane, /:disabled="loading \|\| saving \|\| modeLoading \|\| !channelId"/)
+  // 保存失败回滚到已持久化值
+  assert.match(pane, /const previous = mode\.value\s*\n\s*\/\/ 乐观点亮单选/)
+  assert.match(pane, /catch \(err\) \{\s*\n\s*mode\.value = previous/)
+})
+
+test('workspace display settings fetch lazily when the popover opens, not on every card mount', () => {
+  const settings = read('app/components/workshop/workbench/WorkspaceDisplaySettings.vue')
+  assert.match(settings, /if \(!fetched\.value && userStore\.user\?\.id\) void load\(\)/)
+  assert.match(settings, /showSettings/)
+  // 不再挂载即拉取(总览页 N 张卡片 = N 次 GET 的 N+1)
+  assert.doesNotMatch(settings, /onMounted\(\(\) => mounted\.value = true\)/)
+  assert.doesNotMatch(settings, /onMounted[\s\S]*?void load\(\)/)
+})
+
+test('scoped chat drafts are bounded and abandoned scopes release their entries', () => {
+  const drafts = read('app/composables/workshop/useScopedChatDraft.ts')
+  assert.match(drafts, /CHAT_DRAFT_SCOPES_CAP = 30/)
+  assert.match(drafts, /while \(drafts\.size > CHAT_DRAFT_SCOPES_CAP/)
+  // 迁移即抛弃:旧作用域条目删除后写入新作用域
+  assert.match(drafts, /export function moveChatDraftScope/)
+  assert.match(drafts, /drafts\.delete\(from\)/)
+})
+
+test('session chat view toasts go through i18n; unused accent keys are gone', () => {
+  const view = read('app/components/workshop/session-chat/SessionChatView.vue')
+  assert.match(view, /t\('sessionChat\.taskTitleRequired'\)/)
+  assert.match(view, /t\('sessionChat\.taskDispatched'\)/)
+  assert.match(view, /result\.human \? t\('sessionChat\.sentToSession'\) : t\('sessionChat\.sentToAgent'\)/)
+  for (const raw of ['任务标题不能为空', '任务已下发到当前会话', '已发送到会话', '已发送给 Agent']) {
+    assert.ok(!view.includes(`'${raw}'`), `raw toast string must go through t(): ${raw}`)
+  }
+  for (const locale of ['i18n/locales/en.ts', 'i18n/locales/zh-CN.ts']) {
+    const source = read(locale)
+    assert.ok(!source.includes('accentApplied'), `${locale} must drop the unused accentApplied key`)
+    assert.ok(!source.includes('accentReset:'), `${locale} must drop the unused accentReset key`)
+    assert.ok(!source.includes('accentResetAction'), `${locale} must drop the unused accentResetAction key`)
+    assert.match(source, /sessionChat: \{/)
+  }
+  assert.match(read('i18n/locales/zh-CN.ts'), /sessionChat: \{\s*\n\s*taskTitleRequired: '首行是任务标题，不能为空'/)
+  assert.match(read('i18n/locales/en.ts'), /taskDispatched: 'Task dispatched to this session'/)
 })

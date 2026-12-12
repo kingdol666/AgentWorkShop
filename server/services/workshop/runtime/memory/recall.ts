@@ -426,10 +426,16 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
       const owner = this.opts.ownerUserId ?? this.repo.contextFor(this.opts.channelId).ownerUserId
       const matchQuery = buildMatchQuery(query)
       if (owner && matchQuery) {
+        // R33 工作区记忆作用域:绑定 workspace 且 memory.mode=workspace 的会话,owner 级共享区
+        // (scope_kind='global',跨频道)只读挂载频道集合内的行;未绑定/inherit/disabled → 原口径。
+        const wsScope = typeof this.repo.workspaceMemoryScopeOf === 'function'
+          ? this.repo.workspaceMemoryScopeOf(sessionId)
+          : null
+        const wsChannelIds = wsScope?.mode === 'workspace' ? wsScope.channelIds : undefined
         const sharedBudget = memorySharedTokens()
         let sharedUsed = 0
         let sharedCount = 0
-        for (const row of this.repo.searchWorkspaceShared(matchQuery, owner, sharedLimit + 2, recallOpts.asOf ?? null)) {
+        for (const row of this.repo.searchWorkspaceShared(matchQuery, owner, sharedLimit + 2, recallOpts.asOf ?? null, wsChannelIds)) {
           if (sharedCount >= sharedLimit) break
           const tag = row.authorKind === 'human' ? '[人工]' : (row.kind === 'experience' && row.status === 'validated' ? '[已验证]' : '')
           const title = row.title

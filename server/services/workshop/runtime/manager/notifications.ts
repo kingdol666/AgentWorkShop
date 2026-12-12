@@ -29,7 +29,7 @@ export abstract class ManagerNotifications extends ManagerChatReply {
   notifyUser(input: {
     recipientUserId: string
     channelId?: string | null
-    type: 'mention' | 'agent_reply' | 'hitl_request' | 'hitl_resolved' | 'member'
+    type: 'mention' | 'agent_reply' | 'hitl_request' | 'hitl_resolved' | 'member' | 'schedule'
     eventId: string
     title?: string
     body?: string

@@ -19,6 +19,8 @@ const schema = z.object({
   toAgentId: z.string().trim().min(1).optional(),
   /** 续跑：被中断回合的部分输出消息 id */
   resumeOf: z.string().trim().min(1).max(200).optional(),
+  /** R33 工作区绑定（可选）：仍未绑定的会话随本条消息绑定；绑定单向不可改 */
+  workspaceId: z.string().trim().min(1).max(80).optional(),
 }).refine(body => !!body.text || !!body.attachmentIds?.length, 'Message text or attachments are required')
 
 export default defineApiHandler(async (event) => {
@@ -35,6 +37,7 @@ export default defineApiHandler(async (event) => {
     clientMessageId: body.clientMessageId,
     toAgentId: body.toAgentId,
     resumeOf: body.resumeOf,
+    workspaceId: body.workspaceId,
     fromLabel: user.name,
   })
 })

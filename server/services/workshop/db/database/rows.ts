@@ -345,6 +345,8 @@ export interface ChannelAgentRow extends ChannelAgentCreationSource {
   cloneOfAgentId?: string | null
   /** session 内角色（lead/worker；base 成员为空） */
   sessionRole?: 'lead' | 'worker' | null
+  /** R33 Agent 个性化 JSON（'' = 未设置，按默认生效；会话 clone 运行时跟随基础成员） */
+  personalizationJson?: string
   token: string
   enabled: number
   createdAt: string
@@ -435,13 +437,15 @@ export interface ScheduledTaskRow {
   name: string
   title: string
   description: string
-  /** 'interval' 固定间隔 | 'daily' 每日定点 */
+  /** 'interval' 固定间隔 | 'daily' 每日定点 | 'once' 一次性(R33) */
   mode: string
   intervalMs: number
   /** 'HH:MM'(本地时区;daily 模式生效) */
   dailyTime: string
+  /** once 模式触发时刻(ISO instant UTC;interval/daily 恒为空串) */
+  runAt: string
   enabled: number
-  /** idle|waiting|running|disabled|failed(runtime 视图状态) */
+  /** idle|waiting|running|disabled|failed|done(R33:once 触发并收口后的终态) */
   state: string
   lastRunAt: string | null
   nextRunAt: string | null
