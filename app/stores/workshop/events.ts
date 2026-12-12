@@ -24,7 +24,7 @@ export type EventFilter = 'all' | 'messages' | 'tasks' | 'team' | 'errors' | 'ke
 export const FILTER_TYPES: Record<EventFilter, string[] | null> = {
   all: null,
   // agent.block 与其文本孪生 agent.status.message 同组:结构块不过滤则「消息」档只剩文本帧(不对称)
-  messages: ['agent.message', 'agent.delta', 'agent.status.message', 'agent.status', 'agent.block', 'a2a.message'],
+  messages: ['agent.message', 'agent.delta', 'agent.thinking', 'agent.status.message', 'agent.status', 'agent.block', 'a2a.message'],
   tasks: ['task.status', 'task.progress', 'task.paused', 'task.resumed', 'a2a.artifact'],
   team: ['agent.member', 'task.status'],
   errors: ['error'],

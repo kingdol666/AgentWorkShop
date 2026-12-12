@@ -17,7 +17,7 @@ import { useHitlStore } from '@/app/stores/workshop/hitl'
 import { useChatStore } from '@/app/stores/workshop/chat'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 import { useUserStore } from '@/app/stores/workshop/user'
-import { BlockClusterer, buildStreamText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { BlockClusterer, buildStreamText, isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 
@@ -31,9 +31,25 @@ export interface SessionActivityEntry {
 export interface LiveAgentView {
   agentId: string
   name: string
+  startSeq: number
+}
+
+export function splitLiveAgentActivity(entries: SessionActivityEntry[], agents: LiveAgentView[]) {
+  const groups = new Map(agents.map(agent => [agent.agentId, { agent, entries: [] as SessionActivityEntry[] }]))
+  const history: SessionActivityEntry[] = []
+  for (const entry of entries) {
+    const group = entry.block.agentId ? groups.get(entry.block.agentId) : undefined
+    if (group && entry.seq >= group.agent.startSeq && ['thinking', 'tool', 'status', 'stream'].includes(entry.block.kind)) {
+      group.entries.push(entry)
+    }
+    else history.push(entry)
+  }
+  return { history, live: [...groups.values()] }
 }
 
 const PAGE = 200
+// This bounds the UI indicator, not the runtime or its Stop action.
+const LIVE_AGENT_IDLE_MS = 90_000
 // V1 replies lack a final marker and may only share scope, text and a nearby timestamp.
 const LEGACY_REPLY_WINDOW_MS = 5_000
 
@@ -125,7 +141,8 @@ function createActivityProjection(frames: AepEnvelope[], messages: ChannelMessag
       const frame = events[cursor]!
       append(frame)
     }
-    return clusterer.blocks.filter(block => block.kind !== 'life' && block.events[0]?.type !== 'agent.interrupted')
+    return clusterer.blocks
+      .filter(block => block.kind !== 'life' && block.events[0]?.type !== 'agent.interrupted')
       .map(block => ({ id: block.id, at: block.firstAt, seq: block.events[0]!.seq, block }))
   }
 
@@ -195,7 +212,7 @@ function createActivityProjection(frames: AepEnvelope[], messages: ChannelMessag
 }
 
 const ACTIVITY_EVENTS = new Set([
-  'agent.status.message', 'agent.block', 'a2a.artifact', 'error', 'task.status', 'task.progress', 'task.paused', 'task.resumed',
+  'agent.status.message', 'agent.block', 'agent.thinking', 'a2a.artifact', 'error', 'task.status', 'task.progress', 'task.paused', 'task.resumed',
   // These delimit activity groups without producing an activity row.
   'a2a.message', 'agent.message', 'agent.status', 'agent.interrupted',
 ])
@@ -260,6 +277,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   let appliedRecentRequest = 0
   const liveTurns = new Map<string, { taskId: string | null, replyTo?: string, replyMessageId?: string, ended?: boolean }>()
   const settledAgents = new Map<string, Map<string | null, { until: number, suppressUnscoped: boolean }>>()
+  const liveAgentTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const clusterer = new BlockClusterer()
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let taskTimer: ReturnType<typeof setTimeout> | null = null
@@ -373,18 +391,37 @@ export function useSessionChat(channelId: string, sessionId: string) {
   }
 
   function flushLive(): void {
-    const next = clusterer.blocks.filter(block => block.kind === 'stream' && !block.coveredBy && buildStreamText(block).trim())
+    const next = clusterer.blocks.filter(block => block.kind === 'stream' && !block.coveredBy && !isNoiseText(buildStreamText(block)))
     if (liveBlocks.value.length !== next.length || next.some((block, index) => block !== liveBlocks.value[index])) liveBlocks.value = next
+  }
+
+  function hideLiveAgent(agentId: string): void {
+    clearTimeout(liveAgentTimers.get(agentId))
+    liveAgentTimers.delete(agentId)
+    liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+  }
+
+  function showLiveAgent(agentId: string, seq: number): void {
+    if (!liveAgents.value.some(agent => agent.agentId === agentId)) {
+      const raw = chat.members[channelId]?.find(m => m.userId === agentId)?.displayName
+        ?? members.value?.agents.find(a => a.agentId === agentId)?.name
+        ?? agentId.slice(0, 8)
+      liveAgents.value = [...liveAgents.value, { agentId, name: raw.replace(/·session·\d+$/, ''), startSeq: seq }]
+    }
+    clearTimeout(liveAgentTimers.get(agentId))
+    liveAgentTimers.set(agentId, setTimeout(() => hideLiveAgent(agentId), LIVE_AGENT_IDLE_MS))
   }
 
   function clearLive(agentId?: string): void {
     if (agentId) {
       clusterer.removeAgent(agentId)
-      liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+      hideLiveAgent(agentId)
       liveTurns.delete(agentId)
     }
     else {
       clusterer.reset()
+      for (const timer of liveAgentTimers.values()) clearTimeout(timer)
+      liveAgentTimers.clear()
       liveAgents.value = []
       liveTurns.clear()
       settledAgents.clear()
@@ -438,7 +475,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     const stillStreaming = clusterer.blocks.some(block => block.agentId === agentId && block.kind === 'stream' && !block.settled)
     if ((!turn || matches) && !stillStreaming) {
       clearBusy(agentId)
-      liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+      hideLiveAgent(agentId)
     }
     flushLive()
     markSettled(agentId, taskId, matches || !turn)
@@ -460,13 +497,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
       }
     }
     appendLive(env)
-    if (env.agentId && !liveTurns.get(env.agentId)?.ended && !liveAgents.value.some(agent => agent.agentId === env.agentId)) {
-      const raw = chat.members[channelId]?.find(m => m.userId === env.agentId)?.displayName
-        ?? members.value?.agents.find(a => a.agentId === env.agentId)?.name
-        ?? env.agentId.slice(0, 8)
-      // 实时执行头展示基础身份，不暴露内部会话克隆后缀
-      liveAgents.value = [...liveAgents.value, { agentId: env.agentId, name: raw.replace(/·session·\d+$/, '') }]
-    }
+    if (env.agentId && !liveTurns.get(env.agentId)?.ended) showLiveAgent(env.agentId, env.seq)
   }
 
   function appendLive(env: AepEnvelope): void {
@@ -750,9 +781,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
           if (row.metadata['x-aw-system'] === 'session') scheduleMembersReload()
         }
       }
-      else if (env.type === 'agent.status') {
-        // busy/idle 必须进入本会话状态：静默回合（无 delta/工具帧）也要有「停止」入口。
-        const { state } = env.payload as { state?: string }
+      else if (env.type === 'agent.status' || env.type === 'error') {
+        const state = env.type === 'error' ? 'error' : (env.payload as { state?: string }).state
         const agentId = env.agentId
         if (agentId && state === 'busy') {
           if (!busyAgents.value[agentId]) {
@@ -760,6 +790,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
             if (liveTurns.get(agentId)?.ended) clearLive(agentId)
             liveTurns.set(agentId, { taskId: env.taskId ?? null })
             allowUnscoped(agentId)
+            showLiveAgent(agentId, env.seq)
           }
           busyAgents.value = { ...busyAgents.value, [agentId]: true }
         }
@@ -768,14 +799,21 @@ export function useSessionChat(channelId: string, sessionId: string) {
           if (!env.taskId || env.taskId === turn?.taskId) {
             if (turn) turn.ended = true
             clearBusy(agentId)
-            liveAgents.value = liveAgents.value.filter(agent => agent.agentId !== agentId)
+            hideLiveAgent(agentId)
             if (env.seq <= mountedAtSeq) clearLive(agentId)
             else if (turn) appendLive(env)
+            if (state !== 'idle') markSettled(agentId, env.taskId ?? turn?.taskId ?? null, true)
           }
         }
       }
-      else if (env.type === 'agent.delta' || env.type === 'agent.status.message' || env.type === 'agent.block' || env.type === 'agent.message' || env.type === 'error') {
+      else if (env.type === 'agent.delta' || env.type === 'agent.status.message' || env.type === 'agent.thinking' || env.type === 'agent.block' || env.type === 'agent.message') {
         const agentId = env.agentId
+        if (env.type === 'agent.block' && !isAgentToolBlock((env.payload as { block?: unknown }).block)) continue
+        if (env.type === 'agent.thinking' && isNoiseText(String((env.payload as { text?: string }).text ?? ''))) continue
+        if (env.type === 'agent.message') {
+          const payload = env.payload as MessagePayload
+          if (payload.role === 'ROLE_USER' && !relayReplyTo(payload)) continue
+        }
         if (savedAssistantReply(env)) continue
         if ((env.type === 'agent.message' || isAssistantFinal(env)) && env.seq <= mountedAtSeq
           && agentId && !busyAgents.value[agentId] && !liveBlocks.value.some(block => block.agentId === agentId)) continue
@@ -989,6 +1027,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
   function dispose(): void {
     disposed = true
     stopPoll()
+    for (const timer of liveAgentTimers.values()) clearTimeout(timer)
+    liveAgentTimers.clear()
     if (taskTimer) clearTimeout(taskTimer)
     if (memberTimer) clearTimeout(memberTimer)
     taskTimer = null

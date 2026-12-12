@@ -6,7 +6,7 @@ import { AgentRuntimeSupervise } from './supervise'
 import type { A2AMessage } from '../../types/a2a'
 import { withSessionAttachmentText } from '../../sessions/chat-attachments'
 import type { AgentContextStats, AgentStatusView } from '../../types/task'
-import type { AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
+import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
 import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
@@ -16,6 +16,24 @@ import { assertRootBudgetActive, rootEntryBudgetMs } from '../task-engine/root-b
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
 import { ExecutionTurnSettled, type ExecutionScope } from '../../agents/execution-scope'
+import { agentBlocksFromParts, normalizeToolLine } from '../../../../../shared/agent-blocks'
+import { createToolCallHeartbeat } from './message-watchdog'
+
+/** 思考快照聚合节流窗(ms)与单段上限(字符) */
+const THINKING_FLUSH_MS = 400
+const THINKING_ACCUM_MAX = 16_000
+/** 同步工具执行期间的活动心跳(ms):远小于 harness_stall_timeout_ms 下限 60s */
+const TOOL_HEARTBEAT_MS = 20_000
+
+/**
+ * 纯标点/空白文本不能当回合回执:模型静默回合常吐 "." / "…" 单字增量,
+ * 旧逻辑 `assistantFinalText || deltaText || replyText` 会让它盖过真正的 message 回复,
+ * 时间线因此出现一个 "." 空消息(用户截图中的空行)。
+ */
+function isPunctuationOnly(text: string): boolean {
+  const trimmed = text.trim()
+  return trimmed === '' || /^[\s.。,…·、;；:：!?！？'"“”‘’`~\-—_/\\|*#()（）[\]【】<>《》]+$/u.test(trimmed)
+}
 
 function interruptedWithoutSettlement(signal: AbortSignal | null): boolean {
   if (!signal?.aborted) return false
@@ -244,54 +262,132 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         if (text.startsWith('You are "')) return
         if (replyText.length < 400) replyText += text.slice(0, 400 - replyText.length)
       }
+      // 同步工具执行期间 harness 可能长时间零事件(同步 MCP 调用等):未收敛的工具调用
+      // 在宽限期内每 20s 记一次活动,回合不按"无活动"被看门狗处决;宽限有上限,
+      // 丢失结束帧的卡死工具最终仍由停滞看门狗收口(计数/宽限判定见 message-watchdog.ts)。
+      const toolHeartbeatState = createToolCallHeartbeat()
+      const toolHeartbeat = setInterval(() => {
+        if (toolHeartbeatState.due()) this.bumpMessageActivity()
+      }, TOOL_HEARTBEAT_MS)
+      ;(toolHeartbeat as unknown as { unref?: () => void }).unref?.()
+      /** 工具开/合闸计数(结构化块优先;无结构化块的旧文本行按 🔧 签名兜底)。 */
+      const trackToolCalls = (event: AgentEvent): void => {
+        if (event.kind !== 'status' || !event.status.message) return
+        let blocks = agentBlocksFromParts(event.status.message.parts)
+        if (!blocks.length) {
+          const line = event.status.message.parts
+            .map(part => ('text' in part ? String(part.text ?? '') : ''))
+            .find(text => text.trim().startsWith('🔧'))
+          const derived = line ? normalizeToolLine(line.trim()) : null
+          if (derived) blocks = [derived]
+        }
+        toolHeartbeatState.track(blocks.map(block => block.phase))
+      }
+      // 思考流合并:harness 的逐 token thinking_delta 不直接下发(会把事件窗口/落库刷满),
+      // 按 ~400ms 聚合为累计快照;段结束(thinking end / 下一事件 / 回合收口)补一帧 done。
+      // 快照语义让前端无需重排 chunk,历史回放也只占少量行。
+      let thinkingText = ''
+      let thinkingPublished = ''
+      let thinkingTimer: ReturnType<typeof setTimeout> | null = null
+      const publishThinking = (done: boolean): void => {
+        if (!thinkingText.trim()) return
+        if (!done && thinkingText === thinkingPublished) return
+        thinkingPublished = thinkingText
+        const thinkingEvent: AgentEvent = { kind: 'thinking', thinking: { text: thinkingText, ...(done ? { end: true } : {}) } }
+        this.deps.bus.emit(thinkingEvent, enrichedSource)
+      }
+      const flushThinking = (done = true): void => {
+        if (thinkingTimer) {
+          clearTimeout(thinkingTimer)
+          thinkingTimer = null
+        }
+        publishThinking(done)
+        // 分段:后续思考另起一块,避免第二段快照重复携带上一段全文
+        thinkingText = ''
+        thinkingPublished = ''
+      }
       try {
-        for await (const event of this.impl.run(request, ctx)) {
-          if (interruptedWithoutSettlement(runSignal) || this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) break
-          // 消息看门狗的活动上报:任何 harness 事件(delta/工具/状态)都证明回合活着,
-          // 重置无活动窗口 —— 长治理回合(慢模型逐回合 40s-4min)不应被固定死线误杀。
-          this.bumpMessageActivity()
-          this.deps.bus.emit(event, enrichedSource)
-          // LLM 流式增量:只走事件流(AEP agent.delta),不进任务引擎/交付兜底管道;
-          // 但要单独留底 —— 纯文本回合(模型以最终输出作答,不调工具)的回执全靠它
-          if (event.kind === 'delta') {
-            const t = event.delta?.text ?? ''
-            if (deltaText.length < 8000 && t) deltaText += t
-            continue
-          }
-          if (event.kind === 'error') {
-            sawRunError = true
-            if (!runErrorMessage) {
-              runErrorCode = String(event.error.code ?? '')
-              runErrorMessage = `${event.error.code}: ${event.error.message}`
+        // 内层 finally 只负责思考段落定;外层 catch 仍走原有的回合失败重投逻辑。
+        try {
+          for await (const event of this.impl.run(request, ctx)) {
+            if (interruptedWithoutSettlement(runSignal) || this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) break
+            // 消息看门狗的活动上报:任何 harness 事件(delta/工具/状态)都证明回合活着,
+            // 重置无活动窗口 —— 长治理回合(慢模型逐回合 40s-4min)不应被固定死线误杀。
+            this.bumpMessageActivity()
+            // 思考增量只进聚合器,不直接进事件流/任务引擎;其余事件前先落实思考段,
+            // 保证时间线顺序(思考块 → 工具块)与思考段边界。
+            if (event.kind === 'thinking') {
+              if (event.thinking.text) {
+                thinkingText += event.thinking.text
+                if (thinkingText.length > THINKING_ACCUM_MAX) thinkingText = thinkingText.slice(0, THINKING_ACCUM_MAX)
+                if (!thinkingTimer) {
+                  thinkingTimer = setTimeout(() => {
+                    thinkingTimer = null
+                    publishThinking(false)
+                  }, THINKING_FLUSH_MS)
+                  ;(thinkingTimer as unknown as { unref?: () => void }).unref?.()
+                }
+              }
+              if (event.thinking.end) flushThinking(true)
+              continue
             }
-          }
-          // 无原生工具面的 harness(codex/dsh 等)以 shell/文本方式作业:回合 error 收束
-          // 但已有实质输出时,不落入 FAILED(交由回合结束后的交付兜底按最终输出隐式收口)——
-          // 否则「工作已做完、流断在收尾」的任务全部 FAILED→重试→CANCELED(实测 dsh)。
-          if (event.kind === 'error' && taskId && replyText.trim().length >= 40) {
-            const cur = this.deps.taskEngine.get(taskId)
-            if (cur && cur.state === 'WORKING') continue
-          }
-          if (taskId) await this.deps.taskEngine.applyEvent(taskId, event, fence)
-          if (event.kind === 'message') {
+            flushThinking(true)
+            trackToolCalls(event)
+            this.deps.bus.emit(event, enrichedSource)
+            // LLM 流式增量:只走事件流(AEP agent.delta),不进任务引擎/交付兜底管道;
+            // 但要单独留底 —— 纯文本回合(模型以最终输出作答,不调工具)的回执全靠它
+            if (event.kind === 'delta') {
+              const t = event.delta?.text ?? ''
+              if (deltaText.length < 8000 && t) deltaText += t
+              continue
+            }
+            if (event.kind === 'error') {
+              sawRunError = true
+              if (!runErrorMessage) {
+                runErrorCode = String(event.error.code ?? '')
+                runErrorMessage = `${event.error.code}: ${event.error.message}`
+              }
+            }
+            // 无原生工具面的 harness(codex/dsh 等)以 shell/文本方式作业:回合 error 收束
+            // 但已有实质输出时,不落入 FAILED(交由回合结束后的交付兜底按最终输出隐式收口)——
+            // 否则「工作已做完、流断在收尾」的任务全部 FAILED→重试→CANCELED(实测 dsh)。
+            if (event.kind === 'error' && taskId && replyText.trim().length >= 40) {
+              const cur = this.deps.taskEngine.get(taskId)
+              if (cur && cur.state === 'WORKING') continue
+            }
+            if (taskId) await this.deps.taskEngine.applyEvent(taskId, event, fence)
+            if (event.kind === 'message') {
             // 只聚合 assistant/agent 输出:ROLE_USER 是 prompt 回显,聚进去会把整段
             // 提示词当成"回复"代投到时间线(实测回执变成 prompt 前缀)。
             // 注:原判定写的是小写 'user',与 A2AMessage.role 的 'ROLE_USER'|'ROLE_AGENT'
             // 永不相交 → 该护栏从未生效(v17 类型收敛时修正)。
-            if (event.message.role === 'ROLE_USER') deltaText = ''
-            else cap(partsToText(event.message.parts))
-          }
-          else if (event.kind === 'status' && event.status.message) {
-            const { message, runId, messageId } = event.status
-            const text = partsToText(message.parts)
-            cap(text)
-            if (runId && messageId && message.role === 'ROLE_AGENT'
-              && message.metadata?.['x-aw-assistant-final'] === 'true') {
-              const finalText = text.trim()
-              if (finalText && !finalText.startsWith('You are "')) assistantFinalText = finalText
+              if (event.message.role === 'ROLE_USER') deltaText = ''
+              else cap(partsToText(event.message.parts))
             }
+            else if (event.kind === 'status' && event.status.message) {
+              const { message, runId, messageId } = event.status
+              const text = partsToText(message.parts)
+              // 工具行进回执会变成「🔧 read 🔧 read ✅ 完成 + 真正回复」的脏文本;
+              // 纯标点/内部注入同理。只有真正的助手散文才可进入回执聚合。
+              const head = text.trimStart()
+              if (!head.startsWith('🔧') && !isPunctuationOnly(text)
+                && !head.startsWith('[Session 上下文已注入]') && !head.startsWith('[场景系统提示已注入]')) {
+                cap(text)
+              }
+              if (runId && messageId && message.role === 'ROLE_AGENT'
+                && message.metadata?.['x-aw-assistant-final'] === 'true') {
+                const finalText = text.trim()
+                if (finalText && !finalText.startsWith('You are "')) assistantFinalText = finalText
+              }
+            }
+            else if (event.kind === 'artifact' && event.artifact.name === 'output') cap(partsToText(event.artifact.parts))
           }
-          else if (event.kind === 'artifact' && event.artifact.name === 'output') cap(partsToText(event.artifact.parts))
+        }
+        finally {
+          // 回合收口:分段中/未发完的思考以 done 快照落定(定时器若仍在,先取消);
+          // 工具心跳随回合结束停止。
+          if (toolHeartbeat) clearInterval(toolHeartbeat)
+          flushThinking(true)
         }
       }
       catch (err) {
@@ -311,7 +407,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 纯文本回合(replyText 空、只有 delta)同样代投 —— 否则模型按提示"以最终输出
       // 作答"的回执被结构性丢弃(实测 omp lead 回执不落时间线)。
       // A keyed assistant final can revise the preview; older adapters keep the delta-first fallback.
-      let relayText = assistantFinalText || deltaText.trim() || replyText.trim()
+      const deltaRelay = isPunctuationOnly(deltaText) ? '' : deltaText.trim()
+      let relayText = assistantFinalText || deltaRelay || replyText.trim()
       // 内容级去污:部分引擎的事件流会把 prompt 原文(整段或前缀)混进文本事件,
       // 角色字段拦不住 —— 此时文本**以 prompt 原文开头**,切除前言、保留其后的真正回复。
       //

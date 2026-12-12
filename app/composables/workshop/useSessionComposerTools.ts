@@ -2,7 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { apiFetch } from '@/app/composables/workshop/apiClient'
 import { apiErrorMessage } from '@/app/utils/api-error'
 import type { AgentContextStats } from '#shared/workshop-protocol'
-import type { CommandItem } from '@/app/components/workshop/session-chat/SessionCommandMenu.vue'
+import type { CommandItem } from '@/app/utils/session-commands'
 import { useWorkshopApi, type SessionAgentMemberDto, type SessionRuntimeDto } from '@/app/composables/workshop/useWorkshopApi'
 
 export interface ChatAttachment {
@@ -16,7 +16,57 @@ export interface SessionSkill {
   id: string
   name: string
   description: string
-  source: 'managed' | 'builtin' | 'global' | 'configured'
+  source: string
+  path?: string
+}
+
+export function sessionSkillItems(skills: SessionSkill[]): CommandItem[] {
+  return skills.map(skill => ({
+    id: `skill:${skill.id}`,
+    label: `/${skill.name}`,
+    description: skill.description,
+    group: 'skills',
+    skill,
+  }))
+}
+
+export function useComposerSkillCatalog(base: string | Readonly<Ref<string>>, target: Readonly<Ref<string | undefined>>) {
+  const skills = ref<SessionSkill[]>([])
+  const loading = ref(false)
+  const error = ref(false)
+  let request = 0
+  watch([() => typeof base === 'string' ? base : base.value, target], () => {
+    ++request
+    skills.value = []
+    loading.value = false
+    error.value = false
+  }, { flush: 'sync' })
+
+  async function load(): Promise<void> {
+    const version = ++request
+    const agentId = target.value
+    if (!agentId) return
+    loading.value = true
+    error.value = false
+    try {
+      const result = await apiFetch<{ skills: SessionSkill[] }>({
+        base: typeof base === 'string' ? base : base.value,
+        path: `/skills?toAgentId=${encodeURIComponent(agentId)}`,
+      })
+      if (version === request) skills.value = result.skills
+    }
+    catch {
+      if (version === request) {
+        skills.value = []
+        error.value = true
+      }
+    }
+    finally {
+      if (version === request) loading.value = false
+    }
+  }
+
+  return { skills, loading, error, load }
 }
 
 interface ContextResponse {
@@ -65,10 +115,6 @@ export function useSessionComposerTools(options: {
   const context = ref<ContextResponse>()
   const contextOpen = ref(false)
   const working = ref(false)
-  const skills = ref<SessionSkill[]>([])
-  const catalogLoading = ref(false)
-  const catalogError = ref(false)
-  let request = 0
   let targetVersion = 0
   const agent = computed(() => {
     const enabled = options.agents().filter(item => item.enabled === 1)
@@ -77,6 +123,7 @@ export function useSessionComposerTools(options: {
       ? enabled.find(item => (item.sessionRole ?? item.role) === 'lead')
       : enabled.find(item => item.agentId === target)
   })
+  const catalog = useComposerSkillCatalog(base, computed(() => agent.value?.agentId))
   const commandDefaults: Partial<Record<ComposerCommand, string>> = {
     workflow: 'Dispatch a pipeline task in this session',
     loop: `Repeat up to ${sessionLoopDefaults.maxIterations} times, ${sessionLoopDefaults.intervalMs / 1000} seconds apart`,
@@ -91,42 +138,8 @@ export function useSessionComposerTools(options: {
     label: `/${command}`,
     description: commandDescription(command),
     group: 'commands',
-    ...(command === 'skill' ? { insertion: '/skill ' } : {}),
   })))
-  const entries = computed<CommandItem[]>(() => [
-    ...commands.value,
-    ...skills.value.map(skill => ({
-      id: `skill:${skill.id}`,
-      label: `/${skill.name}`,
-      description: skill.description,
-      group: 'skills' as const,
-      insertion: `/skill ${skill.name} `,
-    })),
-  ])
-
-  async function loadSkills(): Promise<void> {
-    const version = ++request
-    const target = agent.value?.agentId
-    catalogLoading.value = !!target
-    catalogError.value = false
-    if (!target) return
-    try {
-      const result = await apiFetch<{ skills: SessionSkill[] }>({
-        base,
-        path: `/skills?toAgentId=${encodeURIComponent(target)}`,
-      })
-      if (version === request) skills.value = result.skills
-    }
-    catch {
-      if (version === request) {
-        skills.value = []
-        catalogError.value = true
-      }
-    }
-    finally {
-      if (version === request) catalogLoading.value = false
-    }
-  }
+  const entries = computed<CommandItem[]>(() => [...commands.value, ...sessionSkillItems(catalog.skills.value)])
 
   async function loadRuntime(id: string, version = targetVersion): Promise<SessionRuntimeDto | undefined> {
     const result = (await api.getSessionRuntime(options.channelId, options.sessionId, id)).data?.runtime
@@ -136,11 +149,7 @@ export function useSessionComposerTools(options: {
   }
 
   watch(() => agent.value?.agentId, (id) => {
-    ++request
     ++targetVersion
-    skills.value = []
-    catalogLoading.value = false
-    catalogError.value = false
     runtime.value = undefined
     context.value = undefined
     contextOpen.value = false
@@ -205,5 +214,5 @@ export function useSessionComposerTools(options: {
       : t('sessionComposer.slash.totalTokens', { used: n(usage.usedTokens), total: n(usage.contextWindow) })
   })
 
-  return { base, agent, entries, commands, loadSkills, catalogLoading, catalogError, error, runtime, runtimeOpen, context, contextOpen, contextLabel, compacted, working, run }
+  return { base, agent, entries, commands, loadSkills: catalog.load, catalogLoading: catalog.loading, catalogError: catalog.error, error, runtime, runtimeOpen, context, contextOpen, contextLabel, compacted, working, run }
 }

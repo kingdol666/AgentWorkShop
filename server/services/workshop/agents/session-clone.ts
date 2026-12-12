@@ -77,13 +77,9 @@ const closingSessions = new Set<string>()
 const TERMINAL_TASK_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'SUPERSEDED'])
 
 /** 频道基础成员 = 已启用的 lead/worker（排除项目办公室 leader 与既有 session clone）。 */
-function baseMembersOf(deps: SessionCloneDeps, channelId: string) {
-  return deps.channelAgents.listByChannel(channelId).filter((m) => {
-    if (m.enabled !== 1) return false
-    if (m.agentKind === 'project_leader') return false
-    if (String(m.name ?? '').includes(SESSION_MARKER)) return false
-    return m.role === 'lead' || m.role === 'worker'
-  })
+export function isSessionCloneBaseMember(member: SessionCloneMemberRow): boolean {
+  return member.enabled === 1 && member.agentKind !== 'project_leader'
+    && !member.name.includes(SESSION_MARKER) && (member.role === 'lead' || member.role === 'worker')
 }
 
 /** 创建会话：克隆全部基础成员（统一 worker 定位）+ 复制绑定面 + 注册会话。 */
@@ -106,7 +102,7 @@ export function createChannelSession(deps: SessionCloneDeps, input: Partial<Chan
   bindingsSnapshot?: Record<string, Array<{ nodeId: string, kind: string, mode?: string, tuning?: unknown }>>
   sessionRepo: Pick<ChannelSessionRepo, 'create'>
 }): { sessionId: string, title: string, productId?: string, lineId?: string, bindingSnapshotHash?: string, bindingSnapshotRevision?: number, members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }> } {
-  const bases = baseMembersOf(deps, input.channelId)
+  const bases = deps.channelAgents.listByChannel(input.channelId).filter(isSessionCloneBaseMember)
   if (bases.length === 0) {
     throw new AppError(400, 'NO_BASE_MEMBERS', '频道没有可克隆的基础成员（需要已启用的 lead/worker）')
   }

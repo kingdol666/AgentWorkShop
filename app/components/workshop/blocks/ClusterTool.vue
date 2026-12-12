@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import ActivityDisclosure from './ActivityDisclosure.vue'
 import { TOOL_META, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { projectToolCalls } from '@/app/composables/workshop/event-blocks/tool-calls'
+import { timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
+import { useVisibleInterval } from '@/app/composables/workshop/useVisibleInterval'
 
 const props = defineProps<{ block: EventBlock }>()
 const { t } = useI18n()
@@ -30,6 +32,21 @@ const counts = computed(() => {
 })
 const states = ['running', 'ok', 'error', 'unknown'] as const
 const visibleStates = computed(() => states.filter(state => counts.value[state] > 0))
+
+// 运行中耗时:同步工具迟迟不返回时,界面持续显示"执行中 · N 秒",
+// 证明回合没有卡死(而不是一个静止的"执行中"永远挂着)。
+const now = ref(Date.now())
+useVisibleInterval(() => {
+  if (calls.value.some(call => call.state === 'running')) now.value = Date.now()
+}, 1000, { bgMs: 30_000 })
+const startedAt = computed(() => new Map(events.value.map(event => [event.seq, timestampMs(event.at)])))
+function elapsedOf(call: { seq: number, state: string }): string {
+  if (call.state !== 'running') return ''
+  const started = startedAt.value.get(call.seq)
+  if (!started) return ''
+  const seconds = Math.max(0, Math.floor((now.value - started) / 1000))
+  return seconds >= 1 ? t('workshopActivity.elapsed', { n: seconds }) : ''
+}
 const stateIcon = {
   running: 'i-tabler-circle-dashed',
   ok: 'i-tabler-check',
@@ -85,17 +102,27 @@ const todoIcon = {
         <span class="tool-label">
           <span class="tool-name">{{ call.tool }}</span>
           <span
-            v-if="call.args"
+            v-if="call.args && !call.result"
             class="tool-preview"
             aria-hidden="true"
           >{{ call.args }}</span>
+          <span
+            v-if="call.result"
+            class="tool-preview is-result"
+          >{{ call.result }}</span>
         </span>
-        <span class="tool-state">
+        <span
+          class="tool-state"
+          :data-state="call.state"
+          :title="call.state === 'running' ? $t('workshopActivity.waitingResult') : undefined"
+        >
           <span
             :class="stateIcon[call.state]"
             aria-hidden="true"
           />
-          {{ $t(`workshopActivity.toolState.${call.state}`) }}
+          {{ $t(`workshopActivity.toolState.${call.state}`) }}<template v-if="elapsedOf(call)">
+            · {{ elapsedOf(call) }}
+          </template>
         </span>
         <span
           class="i-tabler-chevron-right tool-chevron"
@@ -188,6 +215,9 @@ summary.tool-row:focus-visible { outline: 2px solid var(--focus-ring); outline-o
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 工具结果摘要在折叠行内直接可见(不再只在展开后);与参数预览同列换行 */
+.tool-preview.is-result { flex: 1 1 100%; color: var(--ink-soft); }
+.tool-call[data-state='error'] .tool-preview.is-result { color: var(--tone-danger-dot); }
 .tool-state { font-size: 11px; }
 .tool-call:is([data-state='running'], [data-state='error']) .tool-name { color: var(--ink); }
 .tool-call[data-state='error'] .tool-state { color: var(--call-tone); }

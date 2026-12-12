@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { createPinia, defineStore } from 'pinia'
 import { createRenderer, nextTick } from 'vue'
 import type { ChannelMessageDto } from '../app/composables/workshop/useWorkshopApi'
-import { buildStreamText } from '../app/composables/workshop/useEventBlocks'
+import { blockHasVisibleContent, buildStreamText } from '../app/composables/workshop/useEventBlocks'
 import type { AepEnvelope } from '../shared/workshop-protocol'
 
 // Nuxt normally supplies these globals before the stores are imported.
@@ -13,7 +13,7 @@ Object.assign(globalThis, {
   $fetch: (...args: Parameters<typeof fetchHistory>) => fetchHistory(...args),
   window: {},
 })
-const { useSessionChat } = await import('../app/composables/workshop/useSessionChat')
+const { splitLiveAgentActivity, useSessionChat } = await import('../app/composables/workshop/useSessionChat')
 const { useEventsStore } = await import('../app/stores/workshop/events')
 const { useHitlStore } = await import('../app/stores/workshop/hitl')
 
@@ -159,6 +159,57 @@ test('human sends, routed sends and task submissions preserve live turns after P
     assert.equal(f.chat.live.value.length, count)
     assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId, agentId])
   }
+})
+
+test('concurrent Agent blocks show silent starts and keep each worker’s activity and terminal state separate', async (t) => {
+  const f = fixture(t)
+  await f.chat.loadAll()
+  const first = { agentId, sessionId }
+  const second = { agentId: peerId, sessionId, taskId: 'peer-task' }
+  await f.emit('agent.status', { state: 'busy' }, first)
+  await f.emit('agent.status', { state: 'busy' }, second)
+  const grouped = () => splitLiveAgentActivity(f.chat.activity.value, f.chat.liveAgents.value)
+  assert.deepEqual(grouped().live.map(({ agent, entries }) => [agent.agentId, entries.length]), [[agentId, 0], [peerId, 0]])
+
+  await f.emit('agent.thinking', { text: 'Checking the batch.' }, first)
+  await f.emit('agent.thinking', { text: 'Outside this conversation.' }, { ...first, sessionId: 'another-session' })
+  const tool = { v: 1, kind: 'agent.tool', harness: 'omp', callId: 'call', tool: 'read', text: '🔧 read' }
+  await f.emit('agent.block', { block: { ...tool, phase: 'start' } }, second)
+  const [thinking, call] = grouped().live.map(group => group.entries[0]!.block)
+  assert.equal(thinking?.overrideText, 'Checking the batch.')
+  assert.equal(thinking?.settled, false)
+  assert.equal(call?.settled, false)
+
+  await f.emit('error', { code: 'RUN_ERROR', message: 'Model failed' }, first)
+  assert.deepEqual(grouped().live.map(group => group.agent.agentId), [peerId])
+  assert.equal(thinking?.settled, true)
+  assert.equal(call?.settled, false)
+  assert.deepEqual(grouped().history.map(entry => entry.block.kind), ['thinking', 'error'])
+
+  await f.emit('agent.block', { block: { ...tool, phase: 'end', status: 'ok', resultPreview: 'Found batch record' } }, second)
+  assert.equal(grouped().live[0]?.entries[0]?.block, call)
+  assert.equal(call?.settled, true)
+  assert.equal((call?.events.at(-1)?.payload as { block: { resultPreview?: string } }).block.resultPreview, 'Found batch record')
+  await f.emit('task.status', { state: 'COMPLETED', assigneeId: peerId }, second)
+  assert.deepEqual(grouped().live, [])
+  assert.equal(grouped().history.filter(entry => entry.block.id === call?.id).length, 1)
+})
+
+test('a silent Agent indicator expires independently of other workers without disabling Stop', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const f = fixture(t)
+  await f.chat.loadAll()
+  await f.emit('agent.status', { state: 'busy' }, { agentId, sessionId })
+  t.mock.timers.tick(60_000)
+  await f.emit('agent.status', { state: 'busy' }, { agentId: peerId, sessionId })
+  t.mock.timers.tick(30_000)
+  assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId])
+  assert.equal(f.chat.busyAgents.value[agentId], true)
+  await f.liveDelta(agentId, 'Late output')
+  assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId, agentId])
+  await f.emit('agent.status', { state: 'idle' }, { agentId, sessionId })
+  assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId])
+  assert.equal(f.chat.live.value[0]?.settled, true)
 })
 
 test('only matching relay and task terminals settle live output, including stale task frames', async (t) => {
@@ -431,6 +482,31 @@ test('a snapshot rewind discards reused sequences and ignores an older in-flight
   oldResponse.resolve({ code: 0, data: { items: [unflushed], hasMore: false } })
   await oldRequest
   assert.deepEqual(f.chat.activity.value.flatMap(entry => entry.block.events.map(e => e.seq)), [2, 6])
+})
+
+test('thinking frames become a durable thinking block while punctuation-only noise never creates rows', async (t) => {
+  const f = fixture(t)
+  await f.chat.loadAll()
+  await f.emit('agent.status', { state: 'busy' }, { agentId })
+  await f.emit('agent.thinking', { text: '先核对批次…' }, { agentId, sessionId })
+  await f.emit('agent.thinking', { text: '先核对批次…再检查配方。' }, { agentId, sessionId })
+  await f.emit('agent.thinking', { text: '先核对批次…再检查配方。', done: true }, { agentId, sessionId })
+  const thinking = f.chat.activity.value.find(entry => entry.block.kind === 'thinking')
+  assert.equal(thinking?.block.overrideText, '先核对批次…再检查配方。')
+  assert.equal(thinking?.block.settled, true)
+
+  // 静默回合的纯标点状态/流块不占时间线(用户截图的空行):数据保留,呈现层隐藏。
+  await f.emit('agent.status.message', { text: '.' }, { agentId, sessionId })
+  await f.emit('agent.delta', { delta: '.' }, { agentId })
+  await f.emit('agent.thinking', { text: '.', done: true }, { agentId, sessionId })
+  const noiseStatus = f.chat.activity.value.find(entry => entry.block.kind === 'status')
+  assert.ok(noiseStatus)
+  assert.equal(blockHasVisibleContent(noiseStatus.block), false)
+  const thoughts = f.chat.activity.value.filter(entry => entry.block.kind === 'thinking')
+  assert.equal(thoughts.length, 2)
+  assert.equal(blockHasVisibleContent(thoughts[0]!.block), true)
+  assert.equal(blockHasVisibleContent(thoughts[1]!.block), false)
+  assert.deepEqual(f.chat.live.value, [])
 })
 
 test('mailbox replies win over matching legacy previews and retain the event order anchor', async (t) => {

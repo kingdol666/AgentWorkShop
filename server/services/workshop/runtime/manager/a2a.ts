@@ -2,6 +2,7 @@
  * ManagerA2A —— Agent 间消息与跨 Channel 协作
  * (拆分层,承 ManagerSessionSharing：会话访问控制/共享 → 消息与协作)
  */
+import { createHash } from 'node:crypto'
 import { ManagerSessionSharing } from './session-sharing'
 import type { A2AMessage, Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
@@ -16,11 +17,11 @@ import { buildMatchQuery, unsegmentCJK } from '../memory'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { createAutomationSessionRepo } from '../../db/automation-session.repo'
 import { createChannelProductBindingRepo } from '../../db/channel-product-binding.repo'
-import { activeSessionOfBaseMember, activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
+import { activeSessionOfBaseMember, activeSessionOfMember, isSessionCloneBaseMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
 import { mentionsSessionHuman, pickSessionMentionTarget, pickSessionMentionTargets, sessionMentionCandidates } from './session-target'
 import type { ExecutionMode } from '../../agents/agent-interface'
 import type { ModeConfig } from '../execution-mode'
-import { parseSessionSkillCommand, SESSION_SKILL_METADATA } from '../../skills/invocation'
+import { isSessionSkillReference, parseSessionSkillCommand, SESSION_SKILL_METADATA, SESSION_SKILL_PATH_REQUEST_HASH } from '../../skills/invocation'
 import { sessionSkillResolver } from './session-skills'
 import { sessionAttachmentMetadata } from '../../sessions/chat-attachments'
 
@@ -340,6 +341,24 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     return this.getSessionContextService().projectCatalog(projectId, limit)
   }
 
+  async listFirstMessageSkills(input: {
+    channelId: string
+    actor: { id: string, role: string }
+    toAgentId?: string
+  }) {
+    const channel = this.requireChannelMember(input.channelId, input.actor, { repairOwner: false })
+    const targetId = input.toAgentId ?? channel.leadAgentId
+    const target = targetId && this.deps.repos.channelAgents.findByChannelAgent(channel.id, targetId)
+    if (!target || !isSessionCloneBaseMember(target)) {
+      throw input.toAgentId
+        ? new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '目标成员不可用于新会话')
+        : new AppError(409, 'SESSION_LEAD_UNAVAILABLE', '频道没有可用于新会话的 Leader')
+    }
+    // New clones copy the base prefab binding, not the base agent's stored session overrides.
+    // The clone role is worker, including for the channel lead.
+    return sessionSkillResolver(this.deps.db, { ...target, role: 'worker' }).list()
+  }
+
   async listSessionSkills(input: {
     channelId: string
     sessionId: string
@@ -454,14 +473,28 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const targetRow = this.resolveSessionMessageTarget(channel, memberMap, input.toAgentId, mentioned?.agentId)
     const target = targetRow.id
     let skillRef: unknown
+    let skillRequestHash: string | undefined
+    let messageText = input.text.trim()
     if (skillCommand) {
       // Keep retries tied to the originally enqueued revision even when files later change.
       const previous = input.clientMessageId && this.deps.repos.messages.findByClientMessageId(
         input.channelId, input.sessionId, input.actor.id, input.clientMessageId,
       )
-      skillRef = previous
-        ? parseJson<Record<string, unknown>>(previous.metadataJson, {})[SESSION_SKILL_METADATA]
-        : await sessionSkillResolver(this.deps.db, target).resolve(skillCommand.name)
+      const previousMetadata = previous ? parseJson<Record<string, unknown>>(previous.metadataJson, {}) : undefined
+      if ('path' in skillCommand) {
+        // Keep payload identity for durable retries without putting the host path in the mailbox or bus.
+        skillRequestHash = createHash('sha256').update(messageText).digest('hex')
+        if (previousMetadata && previousMetadata[SESSION_SKILL_PATH_REQUEST_HASH] !== skillRequestHash) {
+          throw new AppError(409, 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT', 'clientMessageId 已被同一 actor 用于不同 payload')
+        }
+      }
+      skillRef = previousMetadata
+        ? previousMetadata[SESSION_SKILL_METADATA]
+        : await sessionSkillResolver(this.deps.db, target).resolve(skillCommand)
+      if ('path' in skillCommand) {
+        if (!isSessionSkillReference(skillRef)) throw new AppError(404, 'SKILL_NOT_AVAILABLE', 'Skill is unavailable in this session')
+        messageText = `/skill ${skillRef.name}${skillCommand.args ? `\n${skillCommand.args}` : ''}`
+      }
     }
     const resumeOf = input.resumeOf?.trim() || undefined
     const parts: Part[] = []
@@ -470,7 +503,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         text: `【继续未完成的回合】你上一次回合被中断（resume_of=${resumeOf}）。请先核对已有部分输出，从中断处继续，不要重复已完成的步骤。`,
       })
     }
-    parts.push({ text: input.text.trim() })
+    parts.push({ text: messageText })
     const message = await this.sendImmediateMessage({
       channelId: input.channelId,
       toAgentId: target,
@@ -483,6 +516,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         ...attachmentMetadata,
         ...(resumeOf ? { 'x-aw-resume-of': resumeOf } : {}),
         ...(skillRef ? { [SESSION_SKILL_METADATA]: skillRef } : {}),
+        ...(skillRequestHash ? { [SESSION_SKILL_PATH_REQUEST_HASH]: skillRequestHash } : {}),
       },
       parts,
     })
@@ -770,7 +804,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     visibility?: 'private' | 'channel'
     /** 用户选择的工作目录（仅普通会话可绑定） */
     workProjectId?: string | null
-    /** chat/message 显式目标（基础成员或 clone） */
+    /** 新会话的显式目标（当前频道的基础成员 ID） */
     toAgentId?: string
     clientMessageId?: string
     /** 人类发送者显示名（任务 assign 行署名） */
@@ -800,7 +834,23 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     else if (!text) {
       throw new AppError(400, 'BAD_REQUEST', '消息文本不能为空')
     }
-    const title = input.title?.trim() || (input.kind === 'task' ? input.task?.title : text.split('\n')[0])
+    const draftTarget = input.kind === 'task' ? input.task?.assigneeId : input.toAgentId
+    if (draftTarget) {
+      this.requireChannelMember(input.channelId, input.actor, { repairOwner: false })
+      const member = this.deps.repos.channelAgents.findByChannelAgent(input.channelId, draftTarget)
+      if (!member || member.sessionId || !isSessionCloneBaseMember(member)) {
+        throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '目标成员不可用于新会话')
+      }
+    }
+    const firstLine = text.split('\n')[0] ?? ''
+    const explicitTitle = input.title?.trim()
+    // Clients can also send a title derived from the first line. Never save a quoted skill selector as a title.
+    const pathInvocation = /^\/skill\s+"/i.test(text)
+    const title = input.kind === 'task'
+      ? explicitTitle || input.task?.title
+      : pathInvocation && (!explicitTitle || firstLine.startsWith(explicitTitle) || /^\/skill\s+"/i.test(explicitTitle))
+        ? '/skill'
+        : explicitTitle || firstLine
     return this.withNewConversation({ ...input, title }, async (created) => {
       if (input.kind === 'task' && input.task) {
         const task = await this.submitSessionTask({

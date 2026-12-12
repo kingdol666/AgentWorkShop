@@ -19,6 +19,35 @@ export function normText(s: string): string {
   return s.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * 纯标点/空白噪声(模型静默回合常见的 "." / "…" 流块)。
+ * 只用于"整块无内容"的展示判定,不用于过滤正文里的标点。
+ */
+const NOISE_TEXT = /^[\s.。,…·、;；:：!?！？'"“”‘’`~\-—_/\\|*#()（）[\]【】<>《》]+$/u
+
+export function isNoiseText(text: string): boolean {
+  const trimmed = text.trim()
+  return trimmed.length === 0 || NOISE_TEXT.test(trimmed)
+}
+
+/**
+ * 过程块是否有可渲染正文(时间线渲染过滤的唯一口径)。
+ *
+ * - status:只有 phase 标记或纯标点文本 → 无正文(否则留一行空头 + 空 body);
+ * - thinking:快照为空/纯标点 → 无正文;
+ * - stream:delta 累计为空/纯标点 → 无正文。
+ * 其它类别恒有正文。数据层不丢帧,只在呈现层隐藏。
+ */
+export function blockHasVisibleContent(block: EventBlock): boolean {
+  if (block.kind === 'status') {
+    return block.events.some(event => !statusPhaseOf(event)
+      && !isNoiseText(String((event.payload as { text?: string }).text ?? '')))
+  }
+  if (block.kind === 'thinking') return !isNoiseText(block.overrideText ?? '')
+  if (block.kind === 'stream') return !isNoiseText(buildStreamText(block))
+  return true
+}
+
 /** 任务语义类的 taskId(信封 taskId 优先) */
 export function taskIdOf(e: AepEnvelope): string | null {
   if (e.taskId) return e.taskId
@@ -68,7 +97,7 @@ export function streamBoundary(e: AepEnvelope): { agentId: string, taskId: strin
   const payload = e.payload as { state?: string, agentId?: string, taskId?: string }
   const agentId = e.agentId ?? payload.agentId
   if (!agentId) return null
-  if (e.type === 'agent.interrupted') return { agentId, taskId: e.taskId ?? payload.taskId ?? null }
+  if (e.type === 'agent.interrupted' || e.type === 'error') return { agentId, taskId: e.taskId ?? payload.taskId ?? null }
   if (e.type === 'agent.status' && ['idle', 'stopped', 'error', 'failed'].includes(payload.state ?? '')) {
     return { agentId, taskId: e.taskId ?? null }
   }

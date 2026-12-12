@@ -1,9 +1,6 @@
 <script setup lang="ts">
-/**
- * 向当前会话追加一个频道基础 Agent（clone → session.memberMap → 独立 AgentRuntime）。
- * 不修改频道基础成员；task/project 实例会话不允许追加。
- */
 import { computed, ref, watch } from 'vue'
+import type { AddSessionAgentInput } from '@/app/composables/workshop/useWorkshopApi'
 
 const props = defineProps<{
   open: boolean
@@ -13,16 +10,23 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:open', open: boolean): void
-  (e: 'add', baseAgentId: string): void
+  (e: 'add', input: AddSessionAgentInput): void
 }>()
 
 const query = ref('')
 const selected = ref('')
+const name = ref('')
+const mode = ref<'create' | 'import'>('create')
+const valid = computed(() => mode.value === 'create'
+  ? !!name.value.trim()
+  : props.candidates.some(candidate => candidate.id === selected.value))
 
 watch(() => props.open, (open) => {
   if (open) {
     query.value = ''
     selected.value = ''
+    name.value = ''
+    mode.value = 'create'
   }
 })
 
@@ -34,56 +38,82 @@ const filtered = computed(() => {
 })
 
 function submit(): void {
-  if (!selected.value || props.loading) return
-  emit('add', selected.value)
+  if (!valid.value || props.loading) return
+  emit('add', mode.value === 'create'
+    ? { create: { name: name.value.trim() } }
+    : { baseAgentId: selected.value })
 }
 </script>
 
 <template>
   <a-modal
     :open="open"
-    title="添加 Agent 到会话"
+    :title="$t('sessionTeam.addTitle')"
     :width="460"
     :footer="null"
     :mask-closable="!loading"
     @cancel="emit('update:open', false)"
   >
-    <p class="saa-sub">
-      从频道基础成员追加一个 <strong>会话专属 clone</strong>。clone 拥有独立 AgentRuntime、mailbox 与记忆域；
-      频道基础成员和本会话已有 clone 不受影响。
-    </p>
-    <div class="saa-search">
-      <span class="i-tabler-search" />
-      <input
-        v-model="query"
-        type="text"
-        placeholder="搜索基础 Agent / harness"
-        aria-label="搜索基础 Agent"
-      >
-    </div>
-    <div class="saa-list">
-      <button
-        v-for="candidate in filtered"
-        :key="candidate.id"
-        type="button"
-        class="saa-row"
-        :class="{ on: selected === candidate.id }"
-        @click="selected = candidate.id"
-      >
-        <span class="saa-radio"><span v-if="selected === candidate.id" /></span>
-        <span class="saa-avatar">{{ candidate.name.charAt(0) }}</span>
-        <span class="saa-main">
-          <span class="saa-name">{{ candidate.name }}</span>
-          <span class="saa-meta">{{ candidate.harness }} · {{ candidate.role }}</span>
-        </span>
-      </button>
-      <div
-        v-if="!filtered.length"
-        class="saa-empty"
-      >
-        {{ candidates.length ? '没有匹配的基础 Agent' : '频道没有可追加的基础 Agent' }}
+    <a-radio-group
+      v-model:value="mode"
+      class="saa-mode"
+      :disabled="loading"
+      :aria-label="$t('sessionTeam.addTitle')"
+    >
+      <a-radio-button value="create">
+        {{ $t('sessionTeam.create') }}
+      </a-radio-button>
+      <a-radio-button value="import">
+        {{ $t('sessionTeam.import') }}
+      </a-radio-button>
+    </a-radio-group>
+    <form
+      v-if="mode === 'create'"
+      class="saa-create"
+      @submit.prevent="submit"
+    >
+      <label for="session-worker-name">{{ $t('sessionTeam.name') }}</label>
+      <a-input
+        id="session-worker-name"
+        v-model:value="name"
+        :maxlength="80"
+        :disabled="loading"
+      />
+    </form>
+    <template v-else>
+      <div class="saa-search">
+        <span class="i-tabler-search" />
+        <input
+          v-model="query"
+          type="text"
+          placeholder="搜索基础 Agent / harness"
+          aria-label="搜索基础 Agent"
+        >
       </div>
-    </div>
+      <div class="saa-list">
+        <button
+          v-for="candidate in filtered"
+          :key="candidate.id"
+          type="button"
+          class="saa-row"
+          :class="{ on: selected === candidate.id }"
+          @click="selected = candidate.id"
+        >
+          <span class="saa-radio"><span v-if="selected === candidate.id" /></span>
+          <span class="saa-avatar">{{ candidate.name.charAt(0) }}</span>
+          <span class="saa-main">
+            <span class="saa-name">{{ candidate.name }}</span>
+            <span class="saa-meta">{{ candidate.harness }} · {{ candidate.role }}</span>
+          </span>
+        </button>
+        <div
+          v-if="!filtered.length"
+          class="saa-empty"
+        >
+          {{ candidates.length ? '没有匹配的基础 Agent' : '频道没有可追加的基础 Agent' }}
+        </div>
+      </div>
+    </template>
     <div class="saa-actions">
       <button
         type="button"
@@ -96,27 +126,22 @@ function submit(): void {
       <button
         type="button"
         class="saa-btn is-primary"
-        :disabled="!selected || loading"
+        :disabled="!valid || loading"
         @click="submit"
       >
         <span
           v-if="loading"
           class="i-tabler-loader-2 spin"
         />
-        添加
+        {{ $t(mode === 'create' ? 'sessionTeam.create' : 'sessionTeam.import') }}
       </button>
     </div>
   </a-modal>
 </template>
 
 <style scoped>
-.saa-sub {
-  margin: 0 0 12px;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--chat-ink-soft);
-}
-.saa-sub strong { color: var(--chat-ink); }
+.saa-mode { margin-block: 4px 16px; }
+.saa-create { display: grid; gap: 7px; color: var(--chat-ink); }
 .saa-search {
   display: flex;
   gap: 7px;

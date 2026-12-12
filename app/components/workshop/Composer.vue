@@ -24,13 +24,15 @@ import { useUserStore } from '@/app/stores/workshop/user'
 import { useChatStore, chatErrorCode, chatErrorMessage } from '@/app/stores/workshop/chat'
 import { useComposerMentions, type ComposerMode, type MentionCandidate } from '@/app/composables/workshop/useComposerMentions'
 import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
-import { sessionComposerPath, uploadChatAttachment } from '@/app/composables/workshop/useSessionComposerTools'
+import { sessionComposerPath, sessionSkillItems, uploadChatAttachment, useComposerSkillCatalog } from '@/app/composables/workshop/useSessionComposerTools'
 import WorkProjectPicker from '@/app/components/workshop/WorkProjectPicker.vue'
 import ComposerToolbar from '@/app/components/workshop/composer/ComposerToolbar.vue'
 import MentionMenu from '@/app/components/workshop/composer/MentionMenu.vue'
 import ReplyChip from '@/app/components/workshop/composer/ReplyChip.vue'
 import StatusChip from '@/app/components/workshop/composer/StatusChip.vue'
-import SessionCommandMenu, { type CommandItem } from '@/app/components/workshop/session-chat/SessionCommandMenu.vue'
+import SessionCommandMenu from '@/app/components/workshop/session-chat/SessionCommandMenu.vue'
+import SessionCommandChip from '@/app/components/workshop/session-chat/SessionCommandChip.vue'
+import { filterCommands, skillMessage, slashSearch, type CommandItem } from '@/app/utils/session-commands'
 import type { AepChatMention } from '#shared/workshop-protocol'
 
 const { t, locale } = useI18n()
@@ -142,14 +144,15 @@ const budgetMinutesModel = computed<number | undefined>({
 })
 const sendLoading = ref(false)
 
-const agents = computed(() => entities.agents[props.channelId] ?? [])
+// The channel stream also carries clones from open sessions.
+const agents = computed(() => (entities.agents[props.channelId] ?? [])
+  .filter(agent => !agent.sessionId && agent.enabled === 1 && !agent.name.includes('·session·')))
 const workersAndLead = computed(() => agents.value)
 /** 统一 HITL 目标(任务/消息共用):缺省 lead;@ 提及或下拉选择切换 */
 const leadAgentId = computed(() =>
   agents.value.find(a => a.role === 'lead')?.agentId ?? agents.value[0]?.agentId ?? '')
 const toAgentId = ref<string>('')
 watch([agents, leadAgentId], ([list]) => {
-  if (list.length === 0) return
   // 目标未设置,或频道切换后原目标不在本频道 → 回落 lead
   if (!toAgentId.value || !list.some(a => a.agentId === toAgentId.value)) {
     toAgentId.value = leadAgentId.value || (list[0]?.agentId ?? '')
@@ -230,7 +233,7 @@ const dragActive = ref(false)
 const hasSessionAccess = computed(() => !!(perms.value?.isMember || perms.value?.isOwner || perms.value?.isAdmin))
 const canAttach = computed(() => hasSessionAccess.value && mode.value !== 'task')
 // ComposerToolbar uses this prop only to test whether the draft is empty.
-const toolbarInput = computed(() => input.value.trim() || (canAttach.value ? queuedFiles.value[0]?.file.name ?? '' : ''))
+const toolbarInput = computed(() => input.value.trim() || selectedCommand.value?.item.skill?.name || (canAttach.value ? queuedFiles.value[0]?.file.name ?? '' : ''))
 
 function draftFor(channelId: string): FirstMessageDraft {
   if (!firstMessageDrafts.has(channelId)) firstMessageDrafts.set(channelId, { files: [] })
@@ -277,7 +280,7 @@ function removeFile(key: string): void {
   if (draft && !sendLoading.value) draft.files = draft.files.filter(file => file.key !== key)
 }
 
-const firstMessageCommands = ['new', 'task', 'goal', 'loop', 'workflow', 'skills'] as const
+const firstMessageCommands = ['new', 'task', 'goal', 'loop', 'workflow', 'skill', 'skills', 'help'] as const
 const taskCommandModes = new Map<string, typeof taskMode.value>([
   ['task', 'goal'], ['goal', 'goal'], ['loop', 'loop'], ['workflow', 'pipeline'],
 ])
@@ -285,12 +288,41 @@ const inputFocused = ref(false)
 const slashDismissed = ref(false)
 const slashSelected = ref(0)
 const slashMenuId = useId()
-const slashQuery = computed(() => /^\/([a-z]*)$/i.exec(input.value.trimStart())?.[1]?.toLowerCase())
-const canUseSlash = computed(() => hasSessionAccess.value && mode.value === 'chat' && !sendLoading.value)
+const selectedCommand = ref<{ item: CommandItem, agentId?: string }>()
+const slashDraft = computed(() => {
+  const body = input.value.trimStart()
+  if (body.startsWith('/')) return { body, prefix: '', agentId: undefined }
+  const match = /^(@[^\n]+?[ \t]+)(\/.*)$/.exec(body)
+  if (!match) return
+  const name = match[1]!.slice(1).trim().toLowerCase()
+  const agentsForDraft = agents.value.filter(agent => !agent.sessionId && agent.enabled !== 0 && agent.name.toLowerCase() === name)
+  return { body: match[2]!, prefix: match[1]!, agentId: agentsForDraft.length === 1 ? agentsForDraft[0]!.agentId : undefined }
+})
+const catalogTarget = computed(() => {
+  const draft = slashDraft.value
+  if (draft?.prefix) return draft.agentId
+  return agents.value.find(agent => !agent.sessionId && agent.enabled !== 0 && agent.role === 'lead')?.agentId
+})
+const catalog = useComposerSkillCatalog(computed(() => `/api/workshop/channels/${encodeURIComponent(props.channelId)}/sessions`), catalogTarget)
+const slashQuery = computed(() => selectedCommand.value ? undefined : slashSearch(slashDraft.value?.body ?? ''))
+const canUseSlash = computed(() => hasSessionAccess.value && mode.value === 'chat' && !sendLoading.value && !selectedCommand.value)
 const slashOpen = computed(() => canUseSlash.value && inputFocused.value && !slashDismissed.value && slashQuery.value !== undefined)
-const slashItems = computed<CommandItem[]>(() => firstMessageCommands
-  .filter(id => id.startsWith(slashQuery.value ?? ''))
-  .map(id => ({ id, label: `/${id}`, description: t(`sessionComposer.slash.command.${id}`), group: 'commands' })))
+const slashItems = computed(() => filterCommands([
+  ...firstMessageCommands.map((id): CommandItem => ({ id, label: `/${id}`, description: t(`sessionComposer.slash.command.${id}`), group: 'commands' })),
+  ...sessionSkillItems(catalog.skills.value),
+], slashQuery.value))
+watch([slashOpen, catalogTarget, () => props.channelId], ([open]) => {
+  if (open) void catalog.load()
+})
+watch(slashItems, (items) => {
+  if (slashSelected.value >= items.length) slashSelected.value = 0
+})
+watch([mode, taskMode], ([nextMode, nextTaskMode]) => {
+  const item = selectedCommand.value?.item
+  if (item && (item.skill ? nextMode !== 'chat' : nextMode !== 'task' || nextTaskMode !== taskCommandModes.get(item.id))) {
+    selectedCommand.value = undefined
+  }
+}, { flush: 'sync' })
 watch(input, () => {
   slashDismissed.value = false
   slashSelected.value = 0
@@ -300,20 +332,55 @@ function showSlashMenu(): void {
   if (!canUseSlash.value || (input.value.trim() && slashQuery.value === undefined)) return
   if (!input.value.trim()) input.value = '/'
   slashDismissed.value = false
-  nextTick(() => taEl.value?.focus())
+  nextTick(focusEnd)
+}
+
+function focusEnd(): void {
+  taEl.value?.focus()
+  taEl.value?.setSelectionRange(input.value.length, input.value.length)
+}
+
+function removeSlashCommand(): void {
+  if (sendLoading.value || !selectedCommand.value) return
+  if (!selectedCommand.value.item.skill) pickMode('chat')
+  selectedCommand.value = undefined
+  nextTick(focusEnd)
 }
 
 function pickSlashCommand(item: CommandItem): void {
+  const draft = slashDraft.value
+  if (item.id === 'help') {
+    input.value = `${draft?.prefix ?? ''}/`
+    slashDismissed.value = false
+    nextTick(focusEnd)
+    return
+  }
+  if (item.skill || item.id === 'skill') {
+    if (!catalogTarget.value) {
+      message.warning(t('sessionComposer.slash.targetUnavailable'))
+      return
+    }
+    if (item.skill) selectedCommand.value = { item, agentId: catalogTarget.value }
+    input.value = item.skill ? '' : `${draft?.prefix ?? ''}/skill `
+    nextTick(focusEnd)
+    return
+  }
   const nextTaskMode = taskCommandModes.get(item.id)
   if (nextTaskMode) {
     if (queuedFiles.value.length) {
       message.warning(t('sessionComposer.slash.filesMessageOnly'))
       return
     }
+    if (draft?.prefix && !draft.agentId) {
+      message.warning(t('sessionComposer.slash.targetUnavailable'))
+      return
+    }
+    if (draft?.agentId) toAgentId.value = draft.agentId
     taskMode.value = nextTaskMode
     pickMode('task')
+    selectedCommand.value = { item }
     input.value = ''
-    nextTick(() => taEl.value?.focus())
+    nextTick(focusEnd)
     return
   }
   input.value = item.label
@@ -329,6 +396,7 @@ onBeforeUnmount(() => {
 // Do not reuse a text-only idempotency key across channels.
 watch(() => props.channelId, () => {
   pendingSend.value = null
+  selectedCommand.value = undefined
   dragActive.value = false
   slashDismissed.value = true
   userPickedMode.value = false
@@ -358,8 +426,8 @@ async function createDraftSession(channelId: string, title?: string): Promise<st
   }
 }
 
-async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, text: string, target?: string) {
-  const sessionId = draft.sessionId ??= await createDraftSession(channelId, firstLine(text) || undefined)
+async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, text: string, target?: string, title?: string) {
+  const sessionId = draft.sessionId ??= await createDraftSession(channelId, title || firstLine(text) || undefined)
   const base = sessionComposerPath(channelId, sessionId)
   const attachmentIds: string[] = []
   // Store each successful upload before continuing. A failed upload or send leaves the draft intact.
@@ -382,11 +450,18 @@ async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, tex
 async function send(): Promise<void> {
   const channelId = props.channelId
   const rawInput = input.value
-  const text = rawInput.trim()
+  const selection = selectedCommand.value
+  const invocation = selection?.item.skill
+  const text = invocation ? skillMessage(invocation, rawInput.trim()) : rawInput.trim()
+  const title = invocation ? `/skill ${invocation.name}` : firstLine(text)
   const sendMode = mode.value
   const draft = firstMessageDrafts.get(channelId)
   const hasFiles = !!draft?.files.length
   const isNewCommand = sendMode === 'chat' && text.toLowerCase() === '/new'
+  if (invocation && !agents.value.some(agent => agent.agentId === selection?.agentId && !agent.sessionId && agent.enabled !== 0)) {
+    message.warning(t('sessionComposer.slash.targetUnavailable'))
+    return
+  }
   const isSkillsCommand = sendMode === 'chat' && text.toLowerCase() === '/skills'
   const isAttachmentSend = !!draft && sendMode !== 'task' && (hasFiles || !!draft.sessionId)
   if (sendLoading.value || (!text && !hasFiles) || (sendMode === 'chat' && text === '/')) return
@@ -418,11 +493,11 @@ async function send(): Promise<void> {
       if (isCurrent()) message.success(t('chat.sessionStartedHuman'))
     }
     else if (sendMode === 'chat') {
-      const agent = draftAgentMentions.value[0]
+      const agent = invocation && selection?.agentId ? { id: selection.agentId } : draftAgentMentions.value[0]
       const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agent?.id)?.name
       let data: { sessionId: string, toAgentName?: string }
       if (isAttachmentSend) {
-        data = await sendFirstMessage(channelId, draft, text, agent?.id)
+        data = await sendFirstMessage(channelId, draft, text, agent?.id, title)
       }
       else {
         const fp = fingerprintOf(text, null, parseMentions(text))
@@ -432,7 +507,7 @@ async function send(): Promise<void> {
         const res = await api.startSession(channelId, {
           kind: 'chat',
           text,
-          title: firstLine(text),
+          title,
           toAgentId: agent?.id,
           clientMessageId: pendingSend.value.clientMessageId,
           workProjectId: workProjectId.value || undefined,
@@ -525,6 +600,7 @@ async function send(): Promise<void> {
     }
     if (!isCurrent()) return
     if (input.value === rawInput) input.value = ''
+    if (selectedCommand.value === selection) selectedCommand.value = undefined
     await nextTick()
     if (!isCurrent()) return
     taEl.value?.focus()
@@ -556,9 +632,22 @@ async function send(): Promise<void> {
   }
 }
 
+function onDraftInput(): void {
+  if (selectedCommand.value?.item.skill || slashDraft.value) {
+    mentionOpen.value = false
+    return
+  }
+  detectMention()
+}
+
 const onKeydown = (ev: KeyboardEvent): void => {
   // IME 组合中不拦截按键(中文输入法选词确认的 Enter/方向键不做快捷处理)
   if (ev.isComposing) return
+  if (ev.key === 'Backspace' && selectedCommand.value && !input.value.trim()) {
+    ev.preventDefault()
+    removeSlashCommand()
+    return
+  }
   if (slashOpen.value) {
     if (ev.key === 'Escape') {
       ev.preventDefault()
@@ -651,6 +740,7 @@ const reachHint = computed<Reach | null>(() => {
 })
 
 const placeholder = computed(() => {
+  if (selectedCommand.value?.item.skill) return t('sessionComposer.slash.skillPlaceholder')
   if (mode.value === 'chat') return t('chat.composerPlaceholder')
   return mode.value === 'task'
     ? t('composer.k2h5jwc030')
@@ -673,8 +763,8 @@ const placeholder = computed(() => {
         :id="slashMenuId"
         :items="slashItems"
         :selected="slashSelected"
-        :loading="false"
-        :catalog-error="false"
+        :loading="catalog.loading.value"
+        :catalog-error="catalog.error.value"
         @select="pickSlashCommand"
         @highlight="slashSelected = $event"
       />
@@ -775,6 +865,14 @@ const placeholder = computed(() => {
         {{ $t('sessionComposer.slash.filesMessageOnly') }}
       </div>
 
+      <SessionCommandChip
+        v-if="selectedCommand"
+        class="composer-command"
+        :item="selectedCommand.item"
+        :disabled="sendLoading"
+        removable
+        @remove="removeSlashCommand"
+      />
       <div class="composer-editor">
         <textarea
           ref="taEl"
@@ -787,7 +885,7 @@ const placeholder = computed(() => {
           :aria-controls="slashOpen ? slashMenuId : undefined"
           :aria-autocomplete="slashOpen ? 'list' : undefined"
           :aria-activedescendant="slashOpen && slashItems.length ? `${slashMenuId}-${slashSelected}` : undefined"
-          @input="detectMention"
+          @input="onDraftInput"
           @keydown="onKeydown"
           @focus="inputFocused = true"
           @blur="inputFocused = false; mentionOpen = false"
@@ -941,6 +1039,8 @@ const placeholder = computed(() => {
   font-size: 11.5px;
   color: var(--tone-warning-dot);
 }
+
+.composer-command { margin: 3px 3px 4px; }
 
 .composer-editor {
   display: flex;

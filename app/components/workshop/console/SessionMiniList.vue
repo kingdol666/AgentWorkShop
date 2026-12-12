@@ -420,11 +420,13 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
 }
 .mini-label:hover .mini-group-action, .mini-group-action:focus-visible { visibility: visible; }
 .mini-group-action:hover { color: var(--chat-ink); background: var(--hover-tint); }
-.mini-row-wrap { position: relative; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
-.mini-row-wrap .mini-row { flex: 1 1 auto; min-width: 0; }
+/* Reserve a trailing column so neither a long title nor the confirmation can wrap the button. */
+.mini-row-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px; align-items: center; }
+.mini-row-wrap .mini-row { grid-column: 1; grid-row: 1; min-width: 0; }
 .mini-row-action {
   display: grid;
-  flex: none;
+  grid-column: 2;
+  grid-row: 1;
   place-items: center;
   width: 28px;
   height: 28px;
@@ -436,9 +438,11 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
   border: 0;
   border-radius: 6px;
 }
-.mini-row-wrap:hover .mini-row-action, .mini-row-action:focus-visible { visibility: visible; }
+.mini-row-wrap:hover .mini-row-action,
+.mini-row-wrap:focus-within .mini-row-action { visibility: visible; }
 .mini-confirm {
-  flex: 1 1 100%;
+  grid-column: 1 / -1;
+  grid-row: 2;
   padding: 6px 8px;
   margin: 2px 0 4px 8px;
   font-size: 12px;

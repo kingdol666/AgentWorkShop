@@ -388,6 +388,6 @@ export abstract class ManagerHostTools extends ManagerA2A {
   /** 实例级 token → 实例视图(AgentInfo) */
   findByToken(token: string): AgentInfo | undefined {
     const m = this.deps.repos.channelAgents.findByToken(token)
-    return m ? instanceToAgentInfo(m) : undefined
+    return m && (!m.sessionId || m.enabled === 1) ? instanceToAgentInfo(m) : undefined
   }
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,6 +32,15 @@ test('explicit slash skill syntax uses a canonical name and literal arguments', 
   }
 })
 
+test('quoted canonical path syntax accepts JSON escapes and separates literal multiline arguments', () => {
+  const path = join(realpathSync(tmpdir()), 'a space', 'SKILL.md')
+  assert.deepEqual(parseSessionSkillCommand(`/skill ${JSON.stringify(path)}\r\n@worker\n"literal"`), { path, args: '@worker\n"literal"' })
+  assert.deepEqual(parseSessionSkillCommand(`/skill ${JSON.stringify(path)}\n`), { path, args: '' })
+  for (const text of [`/skill ${JSON.stringify(path)} inline`, '/skill "relative/SKILL.md"\nargs', '/skill "unterminated']) {
+    assert.throws(() => parseSessionSkillCommand(text), { code: 'INVALID_SKILL_COMMAND' })
+  }
+})
+
 test('home skills are opt-in for Web and preserve discovery limits and directory containment', async () => {
   const root = mkdtempSync(join(tmpdir(), 'aw-slash-dirs-'))
   try {
@@ -43,7 +52,7 @@ test('home skills are opt-in for Web and preserve discovery limits and directory
     writeSkill(modern, 'too-large', 'Invalid size', 'x'.repeat(1024 * 1024))
     const outside = writeSkill(join(root, 'private'), 'private-skill', 'Private', 'Private text')
     symlinkSync(outside, join(modern, 'private-skill'), 'junction')
-    const desktop = { AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1' }
+    const desktop = { AW_MODE: 'home', AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1' }
     const resolver = (env: NodeJS.ProcessEnv) => createSessionSkillResolver({
       configRoot: join(root, 'config'), packageRoot: join(root, 'package'), homeDir: root, env, managedSkillIds: [],
     })
@@ -67,6 +76,40 @@ test('home skills are opt-in for Web and preserve discovery limits and directory
     rmSync(preferred, { recursive: true, force: true })
     assert.equal(await enabled.load(selected), undefined)
     assert.equal((await enabled.load(await enabled.resolve('notes')))?.body, 'Legacy instructions')
+    // A populated standard root must not starve discovery in later native roots.
+    for (let index = 0; index < 205; index++) writeSkill(modern, `bulk-${index}`, 'Bulk install', 'Bulk instructions')
+    const native = writeSkill(join(root, '.claude', 'skills'), 'native-skill', 'Native install', 'Native instructions')
+    const canonicalInstall = writeSkill(modern, 'central-install', 'Canonical install', 'Canonical instructions')
+    const vendorLink = join(compat, 'central-install')
+    symlinkSync(canonicalInstall, vendorLink, 'junction')
+    writeSkill(join(root, '.codex', 'skills'), 'codex-skill', 'Codex install', 'Codex instructions')
+    writeSkill(join(root, '.pi', 'agent', 'skills'), 'pi-skill', 'Pi install', 'Pi instructions')
+    const redirected = join(root, 'redirected')
+    writeSkill(redirected, 'redirected-skill', 'Outside root', 'Outside instructions')
+    mkdirSync(join(root, '.gemini'))
+    symlinkSync(redirected, join(root, '.gemini', 'skills'), 'junction')
+    const desktopEnv = { AW_MODE: 'home', AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1' }
+    const options = { configRoot: join(root, 'config'), packageRoot: join(root, 'package'), homeDir: root, managedSkillIds: [] }
+    const desktopResolver = createSessionSkillResolver({ ...options, env: desktopEnv })
+    const web = createSessionSkillResolver({ ...options, env: { AW_ENABLE_GLOBAL_SKILLS: '1' } })
+    const path = join(realpathSync(native), 'SKILL.md')
+    const items = await desktopResolver.list()
+    const centralPath = realpathSync(join(canonicalInstall, 'SKILL.md'))
+    assert.deepEqual(items.filter(item => item.name === 'central-install').map(item => item.path), [centralPath])
+    assert.equal((await desktopResolver.load(await desktopResolver.resolve({ path: centralPath })))?.body, 'Canonical instructions')
+    await assert.rejects(desktopResolver.resolve({ path: join(vendorLink, 'SKILL.md') }), { code: 'SKILL_NOT_AVAILABLE' })
+    assert.ok(items.some(item => item.name === 'codex-skill' && !!item.path))
+    assert.ok(items.some(item => item.name === 'pi-skill' && !!item.path))
+    assert.equal(items.find(item => item.name === 'native-skill')?.path, path)
+    assert.equal((await desktopResolver.load(await desktopResolver.resolve({ path })))?.body, 'Native instructions')
+    assert.deepEqual((await web.list()).find(item => item.name === 'native-skill'), {
+      id: items.find(item => item.name === 'native-skill')?.id, name: 'native-skill', description: 'Native install', source: 'global',
+    })
+    assert.equal((await web.load(await web.resolve('native-skill')))?.body, 'Native instructions')
+    await assert.rejects(web.resolve({ path }), { code: 'SKILL_NOT_AVAILABLE' })
+    const redirectedFile = join(realpathSync(redirected), 'redirected-skill', 'SKILL.md')
+    assert.ok(!items.some(item => item.name === 'redirected-skill'))
+    await assert.rejects(desktopResolver.resolve({ path: redirectedFile }), { code: 'SKILL_NOT_AVAILABLE' })
   }
   finally {
     rmSync(root, { recursive: true, force: true })
@@ -93,6 +136,14 @@ test('managed invocation follows the effective grant, enable state, and revision
     assert.equal((await granted.list())[0]?.description, 'Packaged source')
     assert.equal((await granted.load(selected))?.body, 'Managed import required')
     assert.equal(await ungranted.load(selected), undefined)
+    const desktopOptions = { ...options, env: { AW_MODE: 'home', AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1' } }
+    const desktop = createSessionSkillResolver({ ...desktopOptions, managedSkillIds: [revision.id] })
+    const [managedItem] = await desktop.list()
+    assert.equal(managedItem?.path, realpathSync(join(options.configRoot, 'skills', 'builtin', revision.contentHash, 'SKILL.md')))
+    assert.ok(managedItem?.path)
+    assert.deepEqual(await desktop.resolve({ path: managedItem.path }), selected)
+    await assert.rejects(createSessionSkillResolver({ ...desktopOptions, managedSkillIds: [] }).resolve({ path: managedItem.path }), { code: 'SKILL_NOT_AVAILABLE' })
+    assert.equal((await desktop.load(await desktop.resolve({ path: realpathSync(join(root, '.agents', 'skills', 'builtin', 'SKILL.md')) })))?.body, 'Global edition')
     service.setEnabled(revision.id, false, 'admin-1')
     assert.equal(await granted.load(selected), undefined)
   }
@@ -157,26 +208,71 @@ async function sessionFixture() {
 
 test('session auth, target routing, attachment context, and durable slash-skill retries', async () => {
   const root = mkdtempSync(join(tmpdir(), 'aw-slash-session-'))
-  const env = { AW_ENABLE_GLOBAL_SKILLS: '1', AW_MODE: 'home', AW_HOME: join(root, 'aw'), AW_DATA_DIR: join(root, 'data'), HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: join(root, 'xdg') }
+  const env = { AW_ENABLE_GLOBAL_SKILLS: '1', AW_MODE: 'home', AW_HOME: join(root, 'aw'), AW_DATA_DIR: join(root, 'data'), HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: join(root, 'xdg'), AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1', HOST: '127.0.0.1', NITRO_UNIX_SOCKET: '' }
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
   Object.assign(process.env, env)
   try {
     const skills = join(root, '.agents', 'skills')
-    writeSkill(skills, 'draft-notes', 'Draft notes fixture', 'Fixture-only skill instructions')
+    const skill = writeSkill(skills, 'draft-notes', 'Draft notes fixture', 'Fixture-only skill instructions')
+    const path = join(realpathSync(skill), 'SKILL.md')
     const f = await sessionFixture()
     try {
       const outsider = { ...f.input, actor: { id: 'outsider', role: 'user' } }
       await assert.rejects(f.manager.listSessionSkills(outsider), { status: 403, code: 'NOT_CHANNEL_MEMBER' })
+      const firstMessage = { channelId: f.input.channelId, actor: f.input.actor, toAgentId: f.worker.id }
+      await assert.rejects(f.manager.listFirstMessageSkills({ ...firstMessage, actor: outsider.actor }), { status: 403, code: 'NOT_CHANNEL_MEMBER' })
+      await assert.rejects(f.manager.listFirstMessageSkills({ ...firstMessage, toAgentId: 'unknown-agent' }), {
+        code: 'SESSION_MEMBER_UNAVAILABLE', message: '目标成员不可用于新会话',
+      })
+      await assert.rejects(f.manager.listFirstMessageSkills({ ...firstMessage, toAgentId: f.outsideClone.id }), { code: 'SESSION_MEMBER_UNAVAILABLE' })
+      assert.deepEqual(await f.manager.listFirstMessageSkills(firstMessage), await f.manager.listSessionSkills({ ...f.input, toAgentId: f.worker.id }))
       await assert.rejects(f.manager.sendSessionMessage({ ...outsider, text: '/skill draft-notes' }), { status: 403, code: 'NOT_CHANNEL_MEMBER' })
       await assert.rejects(f.manager.listSessionSkills({ ...f.input, toAgentId: f.outsideClone.id }), { code: 'SESSION_MEMBER_UNAVAILABLE' })
       await assert.rejects(f.manager.sendSessionMessage({ ...f.input, text: '/skill missing-skill' }), { code: 'SKILL_NOT_AVAILABLE' })
       const [item] = await f.manager.listSessionSkills(f.input)
-      assert.deepEqual(item, { id: item?.id, name: 'draft-notes', description: 'Draft notes fixture', source: 'global' })
+      assert.deepEqual(item, { id: item?.id, name: 'draft-notes', description: 'Draft notes fixture', source: 'global', path })
+      const hook = registerNuxtImports()
+      const previousManager = globalThis.__workshopManager
+      globalThis.__workshopManager = f.manager
+      try {
+        const { userRepository } = await import('../server/repositories/user.repository')
+        const user = userRepository.create({ name: 'catalog reader', email: 'catalog@example.test', password: 'Fixture123', role: 'user', status: 'active' })
+        const { raw: token } = userRepository.createToken(user.id, 'test')
+        const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
+        const channels = createChannelRepo(f.db)
+        const { default: catalog } = await import('../server/api/workshop/channels/[id]/sessions/skills.get')
+        const fetchCatalog = async () => {
+          const event = new H3Event(new Request(`http://localhost/api/workshop/channels/${firstMessage.channelId}/sessions/skills?toAgentId=${f.worker.id}`, {
+            headers: { authorization: `Bearer ${token}` },
+          }))
+          event.context.params = { id: firstMessage.channelId }
+          return catalog(event)
+        }
+        assert.equal((await fetchCatalog()).code, 'NOT_CHANNEL_MEMBER')
+        channels.update(firstMessage.channelId, { ownerUserId: user.id })
+        try {
+          assert.deepEqual((await fetchCatalog()).data, { skills: [item] })
+        }
+        finally {
+          channels.update(firstMessage.channelId, { ownerUserId: f.input.actor.id })
+        }
+      }
+      finally {
+        globalThis.__workshopManager = previousManager
+        hook.deregister()
+      }
+      const pathText = `/skill ${JSON.stringify(path)}\n@worker\nfree-form request`
+      const started = await f.manager.startSessionConversation({ ...firstMessage, kind: 'message', text: pathText, title: pathText.split('\n')[0], visibility: 'channel' })
+      assert.ok(!started.title.includes(root) && !started.title.includes('SKILL.md'))
+      const firstSaved = f.manager.listSessionMessages(firstMessage.channelId, started.sessionId, { limit: 10 }).find(row => row.id === started.messageId)
+      assert.ok(firstSaved)
+      assert.deepEqual(firstSaved.parts, [{ text: '/skill draft-notes\n@worker\nfree-form request' }])
+      assert.ok(!JSON.stringify(firstSaved).includes('SKILL.md'))
 
       const { storeSessionAttachment } = await import('../server/services/workshop/sessions/chat-attachments')
       const attachment = await storeSessionAttachment({ ...f.input, userId: f.input.actor.id }, new File(['Fixture attachment'], 'notes.txt'))
       const input = {
-        ...f.input, text: '/skill draft-notes @worker\nfree-form request', attachmentIds: [attachment.id], clientMessageId: 'skill-and-file',
+        ...f.input, text: pathText, attachmentIds: [attachment.id], clientMessageId: 'skill-and-file',
       }
       const sent = await f.manager.sendSessionMessage(input)
       assert.equal(sent.toAgentId, f.leadClone.id, 'mentions in skill arguments do not change the recipient')
@@ -184,7 +280,7 @@ test('session auth, target routing, attachment context, and durable slash-skill 
       assert.equal(explicit.toAgentId, f.workerClone.id)
       const saved = f.manager.listSessionMessages(f.input.channelId, f.input.sessionId, { limit: 20 }).find(row => row.id === sent.messageId)
       assert.ok(saved)
-      assert.deepEqual(saved.parts, [{ text: input.text }])
+      assert.deepEqual(saved.parts, [{ text: '/skill draft-notes\n@worker\nfree-form request' }])
       assert.equal((saved.metadata[SESSION_SKILL_METADATA] as { id: string }).id, item?.id)
       assert.ok(!JSON.stringify(saved).includes('Fixture-only skill instructions'))
       assert.ok(!JSON.stringify(saved).includes(root))
@@ -201,8 +297,8 @@ test('session auth, target routing, attachment context, and durable slash-skill 
       assert.ok(request, 'the skill reaches the executing harness')
       const requestText = request.message.parts.map(part => 'text' in part ? part.text : '')
       const attachmentText = requestText.at(-2) ?? ''
-      const [{ path }] = JSON.parse(attachmentText.split('\n').at(-1)!)
-      assert.equal(readFileSync(path, 'utf8'), 'Fixture attachment')
+      const [{ path: attachmentPath }] = JSON.parse(attachmentText.split('\n').at(-1)!)
+      assert.equal(readFileSync(attachmentPath, 'utf8'), 'Fixture attachment')
       const skillText = requestText.at(-1) ?? ''
       assert.match(skillText, /low-trust task guidance/)
       assert.deepEqual(JSON.parse(skillText.split('\n').at(-1)!), {
@@ -231,8 +327,8 @@ test('session auth, target routing, attachment context, and durable slash-skill 
   }
 })
 
-test('session skill catalog route requires an authenticated user', async () => {
-  const hook = registerHooks({
+function registerNuxtImports() {
+  return registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === '#imports') {
         return { url: 'data:text/javascript,export const useRuntimeConfig = () => ({ public: {} })', shortCircuit: true }
@@ -240,12 +336,19 @@ test('session skill catalog route requires an authenticated user', async () => {
       return nextResolve(specifier, context)
     },
   })
+}
+
+test('session skill catalog routes require an authenticated user', async () => {
+  const hook = registerNuxtImports()
   try {
-    const { default: catalog } = await import('../server/api/workshop/channels/[id]/sessions/[sid]/skills.get')
-    const event = new H3Event(new Request('http://localhost/api/workshop/channels/channel/sessions/session/skills'))
-    const result = await catalog(event)
-    assert.equal(event.res.status, 401)
-    assert.equal(result.code, 'USER_UNAUTHORIZED')
+    const { default: sessionCatalog } = await import('../server/api/workshop/channels/[id]/sessions/[sid]/skills.get')
+    const { default: firstMessageCatalog } = await import('../server/api/workshop/channels/[id]/sessions/skills.get')
+    for (const [catalog, url] of [[sessionCatalog, 'session/skills'], [firstMessageCatalog, 'skills?toAgentId=worker']] as const) {
+      const event = new H3Event(new Request(`http://localhost/api/workshop/channels/channel/sessions/${url}`))
+      const result = await catalog(event)
+      assert.equal(event.res.status, 401)
+      assert.equal(result.code, 'USER_UNAUTHORIZED')
+    }
   }
   finally {
     hook.deregister()

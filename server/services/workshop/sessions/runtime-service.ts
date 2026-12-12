@@ -57,7 +57,7 @@ export interface SessionRuntimeOverrideView {
 export interface SessionRuntimeView {
   runtimeObjectId: string
   sessionId: string
-  baseAgentId: string
+  baseAgentId: string | null
   agentId: string
   name: string
   role: string
@@ -115,8 +115,8 @@ function requireManualActiveSession(session: ChannelSessionRow | undefined, chan
   if (session.instanceKind !== 'manual') {
     throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可编辑 runtime 元数据')
   }
-  if (session.status !== 'active') {
-    throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话已关闭，不能修改 runtime 元数据')
+  if (session.status !== 'active' || session.archivedAt) {
+    throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话未处于活动状态，不能修改 runtime 元数据')
   }
   return session
 }
@@ -230,7 +230,7 @@ function viewOne(
   return {
     runtimeObjectId: agentId,
     sessionId: session.id,
-    baseAgentId,
+    baseAgentId: baseAgentId === agentId && member.sessionId === session.id ? null : baseAgentId,
     agentId,
     name: member.name,
     role: member.role,
@@ -526,7 +526,9 @@ export function createSessionRuntimeService(db: DatabaseSync, options: SessionRu
     const baseAgentId = baseAgentIdOf(session, input.agentId)
     if (!baseAgentId) throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
     const member = members.findByChannelAgent(input.channelId, input.agentId)
-    if (!member) throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
+    if (!member || (member.sessionId && member.sessionId !== input.sessionId)) {
+      throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
+    }
     if (member.role !== 'worker') throw new AppError(409, 'SESSION_RUNTIME_FORBIDDEN', '仅会话 worker 实例可编辑 runtime 元数据')
     if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
       throw new AppError(400, 'VALIDATION_ERROR', 'expectedRevision 必须是非负整数')
@@ -564,13 +566,20 @@ export function createSessionRuntimeService(db: DatabaseSync, options: SessionRu
       .some(key => (next as Record<string, unknown>)[key] !== (base as Record<string, unknown>)[key])
     if (profileChanged) await validateProfileSelection(db, member, next, catalogOf, harnessUsable)
     validateCandidate(db, member, next)
-    const ok = withTransaction(db, () => overridesRepo.save({
-      sessionId: input.sessionId,
-      agentId: input.agentId,
-      expectedRevision: input.expectedRevision,
-      overridesJson: serializeSessionRuntimeOverrides(next),
-      updatedBy: input.actor.id,
-    }))
+    const ok = withTransaction(db, () => {
+      // Harness/catalog validation may yield while the member is removed or the session closes.
+      const current = requireManualActiveSession(sessions.findById(input.sessionId), input.channelId, input.sessionId)
+      if (!baseAgentIdOf(current, input.agentId)) {
+        throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
+      }
+      return overridesRepo.save({
+        sessionId: input.sessionId,
+        agentId: input.agentId,
+        expectedRevision: input.expectedRevision,
+        overridesJson: serializeSessionRuntimeOverrides(next),
+        updatedBy: input.actor.id,
+      })
+    })
     if (!ok) {
       const current = overridesRepo.get(input.sessionId, input.agentId)?.revision ?? 0
       throw new AppError(409, 'RUNTIME_REVISION_CONFLICT', `runtime revision 已变化（当前 ${current}）`)

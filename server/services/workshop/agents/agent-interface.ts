@@ -312,6 +312,11 @@ export type AgentEvent
     | { kind: 'done', final?: { taskId?: string } }
     /** LLM 流式增量(P2:omp text_delta 透出;AEP agent.delta 事件源;不进 taskEngine) */
     | { kind: 'delta', delta: { text: string } & AssistantDeltaIdentity }
+    /**
+     * LLM 思考增量(thinking_delta 透出;runtime 聚合节流后以 AEP agent.thinking 快照下发;
+     * 不进 taskEngine/回执聚合)。`end` 标记一个思考段结束。
+     */
+    | { kind: 'thinking', thinking: { text: string, end?: boolean } }
     /** 用户中断回合（保留部分输出，写 resume_of 供续跑） */
     | { kind: 'interrupted', interrupted: { messageId: string, reason: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null } }
 

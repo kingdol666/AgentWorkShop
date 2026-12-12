@@ -32,6 +32,8 @@ export class BlockClusterer {
   private finals = new Map<string, EventBlock>()
   private toolCalls = new Map<string, EventBlock>()
   private openTools = new Set<EventBlock>()
+  /** 进行中的思考块(按 scope;快照帧持续覆盖正文,done 落定) */
+  private thinkingBlocks = new Map<string, EventBlock>()
   // AEP v1 can publish the same tool operation as both a typed block and a status line.
   private toolTwin: { scope: string, text: string, legacy?: EventBlock } | null = null
   private trail = new Map<string, string>()
@@ -69,6 +71,9 @@ export class BlockClusterer {
     for (const block of this.openTools) {
       if (matches(block)) this.openTools.delete(block)
     }
+    for (const [scope, block] of this.thinkingBlocks) {
+      if (matches(block)) this.thinkingBlocks.delete(scope)
+    }
     if (this.last && matches(this.last)) this.breakGroup()
   }
 
@@ -82,6 +87,7 @@ export class BlockClusterer {
     this.finals.clear()
     this.toolCalls.clear()
     this.openTools.clear()
+    this.thinkingBlocks.clear()
     this.trail.clear()
     this.processed = 0
     this.first = undefined
@@ -133,6 +139,11 @@ export class BlockClusterer {
           block.settled = true
           this.openTools.delete(block)
         }
+        for (const [key, block] of this.thinkingBlocks) {
+          if (!inScope(block.events[0]!)) continue
+          block.settled = true
+          this.thinkingBlocks.delete(key)
+        }
       }
       if (starting) {
         for (const [key, block] of this.toolCalls) {
@@ -143,6 +154,18 @@ export class BlockClusterer {
         }
       }
       if (!boundary || kind !== 'task') this.last = null
+    }
+
+    // 思考快照:独立成块(不与文本/工具合并);任何非思考事件到达即结束当前思考段,
+    // 防止 done 帧丢失时思考块永远停在"思考中"。
+    if (kind === 'thinking') {
+      this.pushThinking(e, scope)
+      return
+    }
+    const openThinking = this.thinkingBlocks.get(scope)
+    if (openThinking) {
+      openThinking.settled = true
+      this.thinkingBlocks.delete(scope)
     }
 
     const text = textOf(e)
@@ -166,6 +189,7 @@ export class BlockClusterer {
       if (invocation) {
         invocation.events.push(e)
         invocation.lastAt = e.at
+        this.settleCompletedTools(invocation)
         if (e.type === 'agent.status.message') this.toolTwin = { scope, text: tool.text.trim(), legacy: invocation }
         return
       }
@@ -251,7 +275,10 @@ export class BlockClusterer {
       this.lastScope = groupScope
     }
 
-    if (kind === 'tool') this.openTools.add(block)
+    if (kind === 'tool') {
+      if (tool?.phase === 'end') this.settleCompletedTools(block)
+      else this.openTools.add(block)
+    }
     if (tool && e.type === 'agent.status.message') this.toolTwin = { scope, text: tool.text.trim(), legacy: block }
     if (invocationKey && tool?.phase === 'start') this.toolCalls.set(invocationKey, block)
 
@@ -266,6 +293,45 @@ export class BlockClusterer {
       this.trail.set(scope, text)
       if (assistantFinal) this.finals.set(scope, block)
     }
+  }
+
+  /**
+   * 思考快照帧 → 思考块。payload.text 是累计快照(不是增量),直接覆盖 overrideText;
+   * `done` 落定当前段。同一 scope 的连续快照合并为一个块,段间由中间事件(done/工具)切开。
+   */
+  private pushThinking(e: AepEnvelope, scope: string): void {
+    const payload = e.payload as { text?: string, done?: boolean }
+    const text = String(payload.text ?? '')
+    const done = payload.done === true
+    const block = this.thinkingBlocks.get(scope)
+    if (!block) {
+      const created = reactive<EventBlock>({
+        id: `${e.channelId}:${e.seq}`,
+        kind: 'thinking',
+        agentId: e.agentId ?? null,
+        taskId: taskIdOf(e),
+        events: [e],
+        firstAt: e.at,
+        lastAt: e.at,
+        settled: done,
+        folded: 0,
+        overrideText: text,
+        coveredBy: null,
+        dupStream: false,
+      })
+      this.arr.push(created)
+      if (!done) this.thinkingBlocks.set(scope, created)
+      this.last = null
+      return
+    }
+    block.events.push(e)
+    block.lastAt = e.at
+    if (text) block.overrideText = text
+    if (done) {
+      block.settled = true
+      this.thinkingBlocks.delete(scope)
+    }
+    this.last = null
   }
 
   private pushKeyedOutput(e: AepEnvelope, key: string, scope: string, text: string): void {
@@ -328,6 +394,13 @@ export class BlockClusterer {
     }
     output.lastSeq = Math.max(output.lastSeq, e.seq)
     block.lastAt = e.at
+  }
+
+  private settleCompletedTools(block: EventBlock): void {
+    if (!projectToolCalls(block.events).some(call => call.state === 'running')) {
+      block.settled = true
+      this.openTools.delete(block)
+    }
   }
 
   private findLegacyInvocation(scope: string, tool: AgentToolBlock): EventBlock | null | undefined {

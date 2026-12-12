@@ -222,6 +222,11 @@ export function createChatMessageRepo(db: DatabaseSync) {
       return Number((countDeliveries.get(channelId) as { n: number } | undefined)?.n ?? 0)
     },
 
+    hasPendingDeliveryForAgent(channelId: string, targetAgentId: string): boolean {
+      return Boolean(db.prepare(`SELECT 1 FROM chat_deliveries
+        WHERE channel_id = ? AND target_agent_id = ? AND status = 'pending' LIMIT 1`).get(channelId, targetAgentId))
+    },
+
     /** 成员被移除时:其名下 pending 投递置 cancelled(§13.7) */
     cancelPendingDeliveriesForAgent(channelId: string, targetAgentId: string): number {
       return Number(db.prepare(

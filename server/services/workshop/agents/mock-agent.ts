@@ -25,6 +25,7 @@ import type { A2AArtifact } from '../types/a2a'
 import type { WorkspaceTask } from '../types/task'
 import { failedRetryReady } from '../types/task'
 import { extractTaskMode, synthesizeGoalSummary } from '../runtime/execution-mode'
+import { toolBlockDataPart } from '../../../../shared/agent-blocks'
 
 /** 终态(§2.2):COMPLETED / FAILED / CANCELED */
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELED'])
@@ -52,6 +53,18 @@ export class MockAgentImpl implements AgentInterface {
   /** 流式演示开关:worker 剧本分片 yield delta(验证 AEP agent.delta 打字机链路) */
   private readonly streamDemo: boolean
 
+  /** 思考演示开关:回合开始 yield thinking 增量(验证 AEP agent.thinking 思考块链路) */
+  private readonly thinkingDemo: boolean
+
+  /** 工具演示开关:回合内发一对结构化工具 start/end(验证工具结果渲染链路) */
+  private readonly toolDemo: boolean
+
+  /** 噪声演示开关:回合内发纯标点流/状态帧(验证空行过滤) */
+  private readonly noiseDemo: boolean
+
+  /** 思考演示每片间隔(ms;E2E 需要可观测窗口) */
+  private readonly thinkingDelayMs: number
+
   /** 对话剧本延时（人工中断验收需要可观测窗口；缺省 50ms 保持旧行为） */
   private readonly chatDelayMs: number
 
@@ -70,6 +83,10 @@ export class MockAgentImpl implements AgentInterface {
   constructor(config: Record<string, unknown> = {}) {
     this.delayMs = typeof config.delayMs === 'number' ? config.delayMs : 300
     this.streamDemo = config.streamDemo === true
+    this.thinkingDemo = config.thinkingDemo === true
+    this.toolDemo = config.toolDemo === true
+    this.noiseDemo = config.noiseDemo === true
+    this.thinkingDelayMs = typeof config.thinkingDelayMs === 'number' && config.thinkingDelayMs >= 0 ? config.thinkingDelayMs : 60
     this.chatDelayMs = typeof config.chatDelayMs === 'number' && config.chatDelayMs >= 0 ? config.chatDelayMs : 50
     this.teamOps = Array.isArray(config.teamOps) ? config.teamOps as MemberOp[] : []
     this.goalRejectRounds = typeof config.goalRejectRounds === 'number' && config.goalRejectRounds >= 0
@@ -131,6 +148,65 @@ export class MockAgentImpl implements AgentInterface {
       .map(p => ('text' in p ? p.text : 'data' in p ? JSON.stringify(p.data) : ''))
       .join('\n')
     yield { kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString() } }
+    if (this.thinkingDemo) {
+      // 思考演示:phase 标记 + 逐段 thinking 增量 + 段尾 end(runtime 聚合为 agent.thinking 快照)
+      yield { kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString(), phase: 'thinking_started' } }
+      for (const piece of ['先确认请求涉及的对象…', '再核对当前上下文与约束…', '最后给出结论与下一步…']) {
+        yield { kind: 'thinking', thinking: { text: piece } }
+        await sleep(this.thinkingDelayMs, ctx.signal)
+        if (ctx.signal?.aborted) return
+      }
+      yield { kind: 'thinking', thinking: { text: '', end: true } }
+    }
+    if (this.toolDemo) {
+      // 工具演示:仅发结构化 AgentBlock(start/end),不发工具文本行 ——
+      // mock 的工具面契约(harness-capability-contract)要求它不冒充工具执行方;
+      // 这里只作渲染夹具,端到端仍走真实结构化块通道。
+      const tool = { kind: 'agent.tool' as const, v: 1 as const, harness: 'mock', tool: 'read', callId: 'demo-call' }
+      yield {
+        kind: 'status',
+        status: {
+          state: 'WORKING',
+          timestamp: new Date().toISOString(),
+          message: {
+            messageId: randomUUID(), contextId: ctx.channelId, role: 'ROLE_AGENT',
+            parts: [toolBlockDataPart({ ...tool, phase: 'start', argsPreview: 'notes/today.md', text: 'read' })],
+          },
+        },
+      }
+      await sleep(this.chatDelayMs, ctx.signal)
+      if (ctx.signal?.aborted) return
+      yield {
+        kind: 'status',
+        status: {
+          state: 'WORKING',
+          timestamp: new Date().toISOString(),
+          message: {
+            messageId: randomUUID(), contextId: ctx.channelId, role: 'ROLE_AGENT',
+            parts: [toolBlockDataPart({
+              ...tool,
+              phase: 'end',
+              status: 'ok',
+              resultPreview: '文本结果（42 字符）',
+              resultSummary: { kind: 'text', count: 42 },
+              text: 'read',
+            })],
+          },
+        },
+      }
+    }
+    if (this.noiseDemo) {
+      // 噪声演示:纯标点状态帧 + 纯标点 delta(时间线必须不出现空行)。
+      yield {
+        kind: 'status',
+        status: {
+          state: 'WORKING',
+          timestamp: new Date().toISOString(),
+          message: { messageId: randomUUID(), contextId: ctx.channelId, role: 'ROLE_AGENT', parts: [{ text: '.' }] },
+        },
+      }
+      yield { kind: 'delta', delta: { text: '.' } }
+    }
     await sleep(this.chatDelayMs, ctx.signal)
     if (ctx.signal?.aborted) return
     // 点对点触发器([mock:peer:<agentId>]):群聊回合内向同 channel 成员发起
@@ -501,6 +577,15 @@ export class MockAgentImpl implements AgentInterface {
         yield { kind: 'error', error: { code: 'MOCK_FAIL', message: `[mock:fail] 注入失败:${ctx.agentId} 无法处理该任务` } }
         return
       }
+    }
+    if (this.thinkingDemo) {
+      yield { kind: 'status', status: { state: 'WORKING', timestamp: new Date().toISOString(), phase: 'thinking_started' } }
+      for (const piece of ['读取任务目标…', '规划执行步骤…']) {
+        yield { kind: 'thinking', thinking: { text: piece } }
+        await sleep(this.thinkingDelayMs, ctx.signal)
+        if (ctx.signal?.aborted) return
+      }
+      yield { kind: 'thinking', thinking: { text: '', end: true } }
     }
     if (this.streamDemo) {
       // 分片流式增量(打字机链路演示;每片 40ms)

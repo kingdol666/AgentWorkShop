@@ -57,6 +57,32 @@ test('mounted timeline and lane consume same-array appends and replace split out
   firstBlocks.forEach(block => assert.equal(block?.settled, true))
 })
 
+test('thinking snapshots accumulate into one block per segment and settle on done or the next event', () => {
+  const cluster = new BlockClusterer()
+  cluster.push(frame(1, 'agent.thinking', { text: '先核对批次…' }))
+  cluster.push(frame(2, 'agent.thinking', { text: '先核对批次…再检查配方。' }))
+  const first = cluster.blocks.find(block => block.kind === 'thinking')!
+  assert.equal(cluster.blocks.filter(block => block.kind === 'thinking').length, 1)
+  assert.equal(first.overrideText, '先核对批次…再检查配方。')
+  assert.equal(first.settled, false)
+  assert.equal(first.events.length, 2, 'snapshots stay as audit frames on the same block')
+
+  cluster.push(frame(3, 'agent.thinking', { text: '先核对批次…再检查配方。', done: true }))
+  assert.equal(first.settled, true)
+  assert.equal(cluster.blocks.filter(block => block.kind === 'thinking').length, 1)
+
+  cluster.push(frame(4, 'agent.block', {
+    block: { kind: 'agent.tool', v: 1, harness: 'mock', tool: 'read', phase: 'start', text: '🔧 read' },
+  }))
+  cluster.push(frame(5, 'agent.thinking', { text: '读取后继续推理。' }))
+  const second = cluster.blocks.filter(block => block.kind === 'thinking')[1]!
+  assert.equal(second.overrideText, '读取后继续推理。')
+  assert.equal(second.settled, false)
+  // `done` 帧丢失时,后续任意非思考事件也必须让思考段落定。
+  cluster.push(frame(6, 'agent.status.message', { text: '中间状态文本' }))
+  assert.equal(second.settled, true)
+})
+
 test('Messages filter settles an interrupted stream without leaking task or session boundaries', async (t) => {
   const events = useEventsStore(createPinia())
   events.setFilter(channelId, 'messages')

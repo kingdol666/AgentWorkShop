@@ -380,8 +380,21 @@ export interface AepChatSnapshot {
   notificationCursor?: { createdAt: string, id: string } | null
 }
 
-/** Public lifecycle markers, never reasoning text. */
+/** Public lifecycle markers; reasoning text travels only in `agent.thinking`. */
 export type AgentProcessPhase = 'thinking_started'
+
+/**
+ * 思考流合并帧（runtime 节流后的累计快照）。
+ *
+ * 逐 token 的 reasoning delta 不直接下发：runtime 每 ~400ms 聚合一次快照，段结束时
+ * 补一帧 `done`。前端按快照渲染（无需重排 chunk），历史回放也只占少量行。
+ */
+export interface AepThinking {
+  /** 当前思考段已累计的全文（快照，不是增量）。 */
+  text: string
+  /** 该思考段已结束（后续可能还有新段，各自成块）。 */
+  done?: boolean
+}
 
 /** Adapter turn and assistant message IDs shared by deltas and their final status. */
 export interface AssistantMessageIdentity {
@@ -405,6 +418,7 @@ export type AepEvent
     | { type: 'agent.status', payload: { agentId: string, state: 'idle' | 'busy' | 'stopped', currentTaskId?: string | null, currentTaskTitle?: string | null, currentTaskProgress?: number | null, queued?: number, completed?: number, context?: unknown, supervision?: SupervisionAttemptView, continuity?: HarnessContinuityView, sessionId?: string | null } }
     | { type: 'agent.message', payload: A2AMessage }
     | { type: 'agent.delta', payload: { delta: string } & AssistantDeltaIdentity }
+    | { type: 'agent.thinking', payload: AepThinking }
     | { type: 'agent.status.message', payload: AepAgentStatusMessage }
     | { type: 'agent.interrupted', payload: { agentId?: string, messageId: string, reason: string, partialText?: string, resumeOfMessageId?: string | null, taskId?: string | null, sessionId?: string | null } }
     | { type: 'agent.block', payload: { block: AgentToolBlock } }

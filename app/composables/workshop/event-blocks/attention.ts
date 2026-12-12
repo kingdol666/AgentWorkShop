@@ -35,6 +35,7 @@ export function envelopeTier(e: AepEnvelope): AttentionTier {
       return meta['x-aw-require-reply'] === 'true' ? 'attention' : 'status'
     }
     case 'agent.delta':
+    case 'agent.thinking':
     case 'agent.status.message':
     case 'agent.block':
     case 'task.progress':

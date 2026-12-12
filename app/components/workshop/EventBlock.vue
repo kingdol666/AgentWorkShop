@@ -17,6 +17,7 @@ import { useEventBlockView } from '@/app/composables/workshop/useEventBlockView'
 import EventBlockAvatar from '@/app/components/workshop/blocks/EventBlockAvatar.vue'
 import EventBlockHead from '@/app/components/workshop/blocks/EventBlockHead.vue'
 import ClusterStream from '@/app/components/workshop/blocks/ClusterStream.vue'
+import ClusterThinking from '@/app/components/workshop/blocks/ClusterThinking.vue'
 import ClusterTool from '@/app/components/workshop/blocks/ClusterTool.vue'
 import ClusterStatus from '@/app/components/workshop/blocks/ClusterStatus.vue'
 import ClusterLife from '@/app/components/workshop/blocks/ClusterLife.vue'
@@ -42,6 +43,7 @@ const { time, tier, firstSeq } = useEventBlockView(() => props.block)
 
 const KIND_COMPONENT: Record<string, Component> = {
   stream: ClusterStream,
+  thinking: ClusterThinking,
   tool: ClusterTool,
   status: ClusterStatus,
   life: ClusterLife,

@@ -1,13 +1,30 @@
 <script setup lang="ts">
-defineProps<{
+import { ref, watch } from 'vue'
+
+const props = defineProps<{
   icon: string
   label: string
   detail?: string
+  /**
+   * 受控展开(仅思考块使用):true 时随流式自动展开,落定后自动收起;
+   * 用户手动开合后,只有该值再次变化才会重置(native details 的 open 属性
+   * 与 Vue patch 的冲突正是靠这一层隔离的)。undefined = 完全交给原生 details。
+   */
+  open?: boolean
 }>()
+
+const root = ref<HTMLDetailsElement | null>(null)
+watch(() => props.open, (value) => {
+  if (root.value && value !== undefined) root.value.open = value
+})
 </script>
 
 <template>
-  <details class="activity-disclosure">
+  <details
+    ref="root"
+    class="activity-disclosure"
+    :open="open"
+  >
     <summary class="activity-summary">
       <span
         class="activity-icon"

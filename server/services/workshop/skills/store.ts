@@ -301,21 +301,31 @@ export function removeManagedRevision(configRoot: string, id: string): void {
 
 /** 读取受管 revision 内的相对资源文件（文本、限长、拒绝穿越/symlink） */
 export function readManagedRevisionFile(configRoot: string, id: string, relativePath: string): string {
+  return readManagedRevisionResource(configRoot, id, relativePath).text
+}
+
+export function readManagedRevisionResource(configRoot: string, id: string, relativePath: string): { text: string, path: string } {
   const revision = findManagedRevision(configRoot, id)
-  const root = join(managedSkillsRoot(configRoot), revision.name, revision.contentHash)
+  const skillsRoot = realpathSync.native(managedSkillsRoot(configRoot))
+  const root = resolve(skillsRoot, revision.name, revision.contentHash)
   const target = resolve(root, relativePath)
-  if (!isInside(root, target) || target === root) throw new AppError(400, 'PATH_TRAVERSAL', '资源路径必须位于 Skill revision 内')
-  const stat = (() => {
-    try {
-      return lstatSync(target)
-    }
-    catch {
-      throw new AppError(404, 'NOT_FOUND', 'Skill 资源文件不存在')
-    }
-  })()
-  if (stat.isSymbolicLink() || !stat.isFile()) throw new AppError(400, 'INVALID_SKILL_FILE', '只允许读取普通文件')
+  if (!isInside(skillsRoot, root) || root === skillsRoot || !isInside(root, target) || target === root) {
+    throw new AppError(400, 'PATH_TRAVERSAL', '资源路径必须位于 Skill revision 内')
+  }
+  let canonical: string
+  let stat: ReturnType<typeof lstatSync>
+  try {
+    canonical = realpathSync.native(target)
+    stat = lstatSync(target)
+  }
+  catch {
+    throw new AppError(404, 'NOT_FOUND', 'Skill 资源文件不存在')
+  }
+  if (relative(target, canonical) !== '' || stat.isSymbolicLink() || !stat.isFile()) {
+    throw new AppError(400, 'INVALID_SKILL_FILE', '只允许读取普通文件')
+  }
   if (stat.size > DEFAULT_SKILL_LIMITS.maxFileBytes) throw new AppError(400, 'SKILL_FILE_TOO_LARGE', '资源文件超过大小限制')
-  const buffer = readFileSync(target)
+  const buffer = readFileSync(canonical)
   if (buffer.includes(0)) throw new AppError(400, 'BINARY_FILE', '资源不是文本文件')
-  return buffer.toString('utf8')
+  return { text: buffer.toString('utf8'), path: canonical }
 }
