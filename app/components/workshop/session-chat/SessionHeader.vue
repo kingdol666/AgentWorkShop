@@ -264,7 +264,7 @@ function toggleVisibility(): void {
             改名
           </button>
           <button
-            v-if="canManage && session?.status === 'active'"
+            v-if="canManage && session?.status === 'active' && session.instanceKind === 'manual'"
             type="button"
             class="sh-menu-item"
             @click="menuOpen = false; emit('addAgent')"

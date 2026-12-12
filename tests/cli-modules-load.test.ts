@@ -6,11 +6,12 @@
  * 导入过 CLI 模块)。这里把 cli/ 下的每个模块都真实 import 一遍,指令还要有 meta + run。
  */
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer, type Server } from 'node:net'
 import { test } from 'node:test'
 import { daqPreflight } from '../cli/infra.mjs'
+import { nodeRuntimeRange, supportsNodeRuntime } from '../cli/core/meta.mjs'
 
 const ROOT = process.cwd()
 
@@ -56,6 +57,17 @@ test('每条指令都有 meta 与 run;核心指令一个不少', async () => {
   }
   const missing = CORE_COMMANDS.filter(n => !names.includes(n))
   assert.deepEqual(missing, [], `核心指令不在册:${missing.join(', ')}`)
+})
+
+test('CLI 运行时版本门槛与 engines.node 一致', () => {
+  const { engines } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(nodeRuntimeRange, engines.node)
+  for (const version of ['22.19.0', '23.11.1', '24.0.0', '24.10.9', '24.11.0-rc.0', '25.0.0']) {
+    assert.equal(supportsNodeRuntime(version), false, version)
+  }
+  for (const version of ['24.11.0', '24.19.0', '26.0.0']) {
+    assert.equal(supportsNodeRuntime(version), true, version)
+  }
 })
 
 // ─── aw start 的数采前置检查(只探测,不拉起) ────────────────────────────────

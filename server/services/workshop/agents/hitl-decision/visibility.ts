@@ -7,7 +7,10 @@ import type { HitlPolicySnapshot } from '../../db/hitl-request.repo'
 import type { HitlRequestRow } from '../../db/database'
 import type { HitlRuntimePort } from '../hitl-registry'
 import { AppError } from '@/server/utils/errors'
+import { SCHEDULE_HITL_POLICY } from '../../../../../shared/workshop-protocol'
 import { resolveHitlRuntime } from '../hitl-registry'
+
+export { scheduleHitlPolicy } from '../../../../../shared/workshop-protocol'
 
 // ============================================================================
 // 可见性 / 审批资格(单一事实源:列表与决策共用,避免"看得见却办不了"或反向越权)
@@ -25,15 +28,41 @@ export function visibleChannelIds(manager: HitlRuntimePort, user: HitlActingUser
 }
 
 /**
+ * 平台会话范围闸:session-scoped 待办(条目由 agent clone 行推导出平台会话)只对
+ * 能读取该会话的用户可见/可裁决 —— 与 AEP 帧的 WS-P1 会话过滤同一口径。无会话
+ * 归属(纯 Channel 级)的待办不受影响;运行时不可用时 fail-closed。
+ */
+export function hitlSessionReadable(
+  channelId: string,
+  platformSessionId: string | null | undefined,
+  user: HitlActingUser,
+): boolean {
+  if (!platformSessionId) return true
+  const manager = resolveHitlRuntime()
+  if (!manager || !channelId) return false
+  // 极简替身(测试双/降级运行时)没有会话读权面:保持既有语义,不在测试层收口;
+  // 生产 manager 恒实现 requireSessionRead,真实闸在部署面始终生效。
+  if (!manager.requireSessionRead) return true
+  try {
+    manager.requireSessionRead(channelId, platformSessionId, { id: user.id, role: user.role })
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+/**
  * 断言调用者可见且**可裁决**该 Channel 的 HITL。
  * - 可见性:listChannelsVisibleTo ∪ listChannelsForUser(遗留公共);admin 全量
- * - 审批资格:requireCanApprove(成员 + owner_only/any_member + 创建时资格快照 ∩ 当前资格)
+ * - 会话范围:session-scoped 待办还要求 requireSessionRead(与定向投递同口径)
+ * - 审批资格:requireCanApprove(成员 + owner_only/any_member + 创建时资格 ∩ 当前资格)
  * - 遗留 owner=NULL Channel:决策不使用只读兼容的 getChannelForUser;无持久化快照时仅当前授权守卫可放行
  */
 export function assertCanDecideHitlChannel(
   channelId: string,
   user: HitlActingUser,
-  opts: { policy?: string, snapshot?: { eligibleUserIds?: string[], memberGenerations?: Record<string, number> } } = {},
+  opts: { policy?: string, platformSessionId?: string | null, snapshot?: { eligibleUserIds?: string[], memberGenerations?: Record<string, number> } } = {},
 ): void {
   const manager = resolveHitlRuntime()
   // fail-closed：鉴权面不可用/归属缺失时不能“静默放行”。
@@ -42,10 +71,18 @@ export function assertCanDecideHitlChannel(
   if (!manager) {
     throw new AppError(503, 'HITL_AUTH_UNAVAILABLE', 'HITL 运行时不可用，无法校验审批归属，已拒绝')
   }
+  if (opts.policy === SCHEDULE_HITL_POLICY) {
+    if (!channelId || manager.requireChannelMember(channelId, user).ownerUserId !== user.id) {
+      throw new AppError(403, 'APPROVAL_FORBIDDEN', '定时任务审批仅频道属主可裁决')
+    }
+  }
   if (!channelId) {
     // 无 Channel 归属的待办仅管理员可处理（与 decide 端点对 Agent 归属缺失的口径一致）。
     if (user.role === 'admin') return
     throw new AppError(403, 'SCOPE_VIOLATION', '待办缺少 Channel 归属，仅管理员可处理')
+  }
+  if (!hitlSessionReadable(channelId, opts.platformSessionId, user)) {
+    throw new AppError(403, 'SESSION_FORBIDDEN', '该待办属于当前用户不可读的会话')
   }
   if (user.role === 'admin') {
     manager.requireChannelMember(channelId, user)

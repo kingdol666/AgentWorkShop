@@ -24,6 +24,7 @@
  * `configureHitlRuntime()` 注入(测试显式注入),缺省回落到插件挂载的 globalThis.__workshopManager。
  */
 import { createLogger } from '../logger'
+import { scheduleHitlPolicy, SCHEDULE_HITL_POLICY } from '../../../../shared/workshop-protocol'
 import type { AepHitlItem, AepHitlQuestion, AepHitlRequestType, AepHitlResolved, AepHitlStatus } from '../../../../shared/workshop-protocol'
 import type { ChannelRow } from '../db/database'
 import type { HitlPolicySnapshot, HitlRequestRepo } from '../db/hitl-request.repo'
@@ -78,6 +79,9 @@ export interface HitlEvent {
 
 type HitlListener = (e: HitlEvent) => void
 
+// Keep the existing registry exports for schedule producers.
+export { SCHEDULE_HITL_POLICY, SCHEDULE_HITL_TITLES } from '../../../../shared/workshop-protocol'
+
 /** 登记入参(channelId/agentName 可由 resolver 补全;缺 channelId 的条目仅入全局快照) */
 export interface HitlRegisterInput {
   kind: HitlKind
@@ -108,6 +112,8 @@ export interface HitlRegisterInput {
   schema?: Record<string, unknown>
   /** 权限模型 v3:dcw-approval 的目标对象 id(recipe-propose:<配方id> 或 节点 id;产线锚点推导用) */
   nodeId?: string
+  /** Server-set override for schedule changes; never derived from a decision payload. */
+  policyOverride?: typeof SCHEDULE_HITL_POLICY
 }
 
 /**
@@ -156,6 +162,8 @@ export interface HitlRuntimePort {
   grantRootBudgetGrace?(taskId: string, graceMs?: number): unknown
   /** 平台会话反查（clone 行 session_id；极简替身可缺省） */
   sessionIdOfAgent?(channelId: string, agentId: string): string | null
+  /** 平台会话读权断言（session-scoped 待办的可见/可裁决闸；缺省=替身按既有语义放行,生产 manager 恒实现） */
+  requireSessionRead?(channelId: string, sessionId: string, user: { id: string, role?: string }): unknown
 }
 
 /** kind → harness 推定(omp-dialog 由 harness-terminal 登记,不回传 harness 时的兜底) */
@@ -305,6 +313,7 @@ export function buildHitlPolicySnapshot(
   manager: HitlRuntimePort,
   channelId: string,
   createdAt = new Date().toISOString(),
+  policyOverride?: HitlRegisterInput['policyOverride'],
 ): HitlPolicySnapshot {
   const channel = channelRowOf(manager, channelId)
   const eligible = new Set<string>()
@@ -321,9 +330,9 @@ export function buildHitlPolicySnapshot(
     if (generations[owner] === undefined) generations[owner] = 1
   }
   return {
-    policy: channel?.approvalPolicy ?? 'owner_only',
+    policy: policyOverride ?? channel?.approvalPolicy ?? 'owner_only',
     policyVersion: channel?.version ?? 0,
-    eligibleUserIds: [...eligible],
+    eligibleUserIds: policyOverride === SCHEDULE_HITL_POLICY ? (owner ? [owner] : []) : [...eligible],
     memberGenerations: generations,
     createdAt,
   }
@@ -376,7 +385,7 @@ class HitlRegistryService {
     let snapshot: HitlPolicySnapshot | null = null
     if (manager && channelId) {
       try {
-        snapshot = buildHitlPolicySnapshot(manager, channelId)
+        snapshot = buildHitlPolicySnapshot(manager, channelId, undefined, input.policyOverride)
       }
       catch (err) {
         log.warn('[hitl] 策略快照构建失败(降级为无快照):', err instanceof Error ? err.message : err)
@@ -412,7 +421,7 @@ class HitlRegistryService {
       // 否则 lineOfHitlItem 退化到 channel.lineId,未绑线频道的审批漏过产线过滤
       ...(input.nodeId ? { nodeId: input.nodeId } : {}),
       status: 'pending',
-      policy: snapshot?.policy,
+      policy: input.policyOverride ?? snapshot?.policy,
       approvalPolicyVersion: snapshot?.policyVersion,
       channelVersion: snapshot?.policyVersion,
     }
@@ -558,8 +567,9 @@ class HitlRegistryService {
           options: item.options,
           questions: item.questions,
           schema: item.schema,
-          policy: snapshot?.policy ?? 'owner_only',
-          policySnapshot: snapshot ?? buildHitlPolicySnapshot(manager, item.channelId),
+          policy: item.policy ?? 'owner_only',
+          policySnapshot: snapshot ?? buildHitlPolicySnapshot(manager, item.channelId, undefined,
+            item.policy === SCHEDULE_HITL_POLICY ? SCHEDULE_HITL_POLICY : undefined),
           expiresAt: item.expiresAt ?? null,
         })
       }
@@ -583,7 +593,7 @@ class HitlRegistryService {
       const owner = channelRowOf(manager, item.channelId)?.ownerUserId ?? null
       const active = new Set(manager.groupChat.members.listActiveByChannel(item.channelId).map(m => m.userId))
       if (owner) active.add(owner)
-      const policy = snapshot.policy
+      const policy = scheduleHitlPolicy(item.kind, item) ?? snapshot.policy
       const recipients = policy === 'any_member'
         ? snapshot.eligibleUserIds.filter(u => active.has(u))
         : (owner ? [owner] : [])

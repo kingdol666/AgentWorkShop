@@ -13,7 +13,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 <p align="center">
   <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/node-%E2%89%A5%2023.4-465c32" alt="Node.js >= 23.4">
+  <img src="https://img.shields.io/badge/node-24.11%2B%20(24.x)-465c32" alt="Node.js 24.11+ on the 24.x line">
   <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/en/"><img src="https://img.shields.io/badge/docs-English%20%C2%B7%20%E4%B8%AD%E6%96%87-465c32" alt="Documentation"></a>
 </p>
@@ -122,12 +122,12 @@ agent ──binding──▶ node (DAQ read / governed write)
 
 ## Quick start
 
-Current source version: **v0.28.0 (released 2026-12-12)** — latest release: [v0.28.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.28.0).
+Current source version: **v0.28.1 (unreleased)** — latest release: [v0.27.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.27.1).
 
-**Requires Node.js ≥ 23.4.0** (`node:sqlite`). Download the [v0.28.0 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.28.0/agentworkshop-0.28.0.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.28.0/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.28.0.tgz`, or `Get-FileHash .\agentworkshop-0.28.0.tgz -Algorithm SHA256` in PowerShell).
+**Requires Node.js 24.11.0 or later on the 24.x line, or 26.0.0+**, with FTS5 in `node:sqlite`. Use the latest patched Node.js 24 release to match CI. Download the [v0.27.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/agentworkshop-0.27.1.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.27.1.tgz`, or `Get-FileHash .\agentworkshop-0.27.1.tgz -Algorithm SHA256` in PowerShell).
 
 ```bash
-npm install -g ./agentworkshop-0.26.13.tgz
+npm install -g ./agentworkshop-0.27.1.tgz
 aw start
 ```
 
@@ -135,9 +135,7 @@ Open **[http://localhost:3001](http://localhost:3001)**. The package contains a 
 
 **First run.** Create a generic Channel, choose the scripted `mock` engine for its Leader, and send a message: a plain message goes to the session Leader and gets a reply, while Task mode or `/task` creates tracked work. No model credentials or equipment are needed for this trial. For real models and engines, see [engine setup](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html).
 
-**Windows desktop.** Install `AgentWorkShop-Setup-0.26.13-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
-
-**Distribution status.** v0.26.13 is not on the npm registry; install it from the GitHub Release tarball or Windows installer. The registry still serves v0.26.11, so `npm install -g agentworkshop` and `aw update` do not install this build.
+**Windows desktop.** Install `AgentWorkShop-Setup-0.27.1-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
 
 <details>
 <summary><b>Run from source and try an isolated simulated line</b></summary>

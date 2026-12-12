@@ -72,11 +72,11 @@ npx -p agentworkshop aw doctor     # 需要 aw 这个名字时用 -p 指定包
 
 | 项 | 值 |
 |---|---|
-| Node.js | `>= 23.4.0`（`engines.node`） |
+| Node.js | 24.x 中的 24.11.0 或更高版本，或 26.0.0+（`engines.node`；需要支持 FTS5 的 `node:sqlite`） |
 | 包管理器 | `pnpm@11.9.0`（`packageManager`，仅源码开发需要） |
 | 模块形态 | ESM（`type: module`） |
 | 许可证 | `Apache-2.0` |
-| 当前版本 | `0.28.0`（`package.json`） |
+| 当前版本 | `0.28.1`（`package.json`） |
 
 ## 二、首次启动（Claude Code 式）
 

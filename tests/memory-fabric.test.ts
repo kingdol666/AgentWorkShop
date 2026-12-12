@@ -13,6 +13,8 @@ process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-fabric-'))
 delete process.env.AW_BENCH_MODE
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
+const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
+const { createChannelSessionRepo } = await import('../server/services/workshop/db/channel-session.repo')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
 const { AgentMemory } = await import('../server/services/workshop/runtime/memory')
@@ -55,6 +57,62 @@ test('access policy: disabled blocks read/write, isolated hides line/product', a
   assert.equal(await memory.recall('线经验'), null)
   await assert.rejects(() => memory.save({ title: 'x', content: 'y', scope: 'private', sessionId: 's1' }))
   db.prepare(`UPDATE channels SET memory_access_mode='inherit' WHERE id='c1'`).run()
+})
+
+test('startup preserves legacy inherit defaults and denies invalid persisted memory modes', async () => {
+  const path = join(process.env.AW_HOME!, 'memory-policy-reopen.sqlite')
+  const legacy = openWorkshopDb(path)
+  const channels = createChannelRepo(legacy)
+  const sessions = createChannelSessionRepo(legacy)
+  const channelId = channels.create({ name: 'Policy migration', ownerUserId: 'u1' }).id
+  const invalidChannelId = channels.create({ name: 'Invalid channel policy', ownerUserId: 'u1' }).id
+  const sessionId = sessions.create({ channelId, memberMap: {} }).id
+  const legacySessionId = sessions.create({ channelId, memberMap: {} }).id
+  // Re-create the pre-policy schema with existing channel and session rows.
+  legacy.exec(`
+    ALTER TABLE channels DROP COLUMN memory_access_mode;
+    ALTER TABLE channel_sessions DROP COLUMN memory_access_mode;
+  `)
+  legacy.close()
+
+  const cases = [
+    { channelId: invalidChannelId, sessionId: null },
+    { channelId, sessionId },
+    { channelId, sessionId: legacySessionId },
+  ]
+  const note = { title: 'Migration marker', content: 'Stored before closing the database', scope: 'private' as const }
+  const migrated = openWorkshopDb(path)
+  try {
+    const migratedRepo = createMemoryRepo(migrated)
+    for (const context of cases) {
+      assert.equal(migratedRepo.memoryAccessMode(context.channelId, context.sessionId), 'inherit')
+      const memory = new AgentMemory(migratedRepo, { ...context, agentId: 'migration-agent' })
+      await memory.save(note)
+      assert.ok((await memory.recallRows(note.title, { scope: 'private' })).some(row => row.title === note.title))
+    }
+    migrated.prepare('UPDATE channels SET memory_access_mode = ? WHERE id = ?').run('invalid', invalidChannelId)
+    migrated.prepare('UPDATE channel_sessions SET memory_access_mode = ? WHERE id = ?').run('', sessionId)
+  }
+  finally {
+    migrated.close()
+  }
+
+  const reopened = openWorkshopDb(path)
+  try {
+    const reopenedRepo = createMemoryRepo(reopened)
+    for (const context of cases.slice(0, 2)) {
+      assert.equal(reopenedRepo.memoryAccessMode(context.channelId, context.sessionId), 'disabled')
+      const memory = new AgentMemory(reopenedRepo, { ...context, agentId: 'migration-agent' })
+      assert.deepEqual(await memory.recallRows(note.title, { scope: 'private' }), [])
+      await assert.rejects(() => memory.save(note), /disabled/)
+    }
+    const legacyMemory = new AgentMemory(reopenedRepo, { channelId, sessionId: legacySessionId, agentId: 'migration-agent' })
+    assert.equal(reopenedRepo.memoryAccessMode(channelId, legacySessionId), 'inherit')
+    assert.ok((await legacyMemory.recallRows(note.title, { scope: 'private' })).some(row => row.title === note.title))
+  }
+  finally {
+    reopened.close()
+  }
 })
 
 test('core blocks: limit, locked, revisions, rollback', () => {

@@ -220,6 +220,28 @@ test('once 计划:done 后 run-now 允许且不再启用;再启用须新 runAt �
   assert.equal(switched.runAt, '')
 })
 
+test('once 计划:done 后暂停不改写终态,手动重跑仍可用', async () => {
+  const { channels, repo, manager } = fixture(test)
+  const channelId = channels.create({ name: 'pause-done', ownerUserId: owner.id }).id
+  const view = manager.createSchedule(owner, {
+    channelId, name: 'pause-done', title: 'x', mode: 'once',
+    runAt: realNow(120_000).toISOString(),
+  })
+  const runtime = runtimeOf(repo)
+  await runtime.fire(repo.findById(view.id)!, 'timer', realNow())
+  await runtime.tick(realNow(120_000))
+  assert.equal(repo.findById(view.id)!.state, 'done')
+
+  // done 的 once 计划本就已停用(enabled=0):暂停是空操作,不得把终态改写成 disabled
+  const paused = manager.updateSchedule(view.id, owner, { enabled: 0 })
+  assert.equal(paused.enabled, 0)
+  assert.equal(paused.state, 'done')
+  const manual = await runtime.fire(repo.findById(view.id)!, 'manual', realNow(130_000))
+  assert.equal(manual.ok, true, '暂停过的 done 计划仍可手动重跑')
+  await runtime.tick(realNow(240_000))
+  assert.equal(repo.findById(view.id)!.state, 'done')
+})
+
 test('interval/daily 既有行为零变化:重启补跑、忙等、409 守卫', async () => {
   const { channels, repo, manager } = fixture(test)
   const channelId = channels.create({ name: 'interval', ownerUserId: owner.id }).id

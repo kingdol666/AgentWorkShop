@@ -2,8 +2,9 @@
  * HITL 全局待办 store:omp ask 对话框 + dcw 工具审批 + 各 harness 原生提问/审批的统一待答视图。
  *
  * 数据源:
- *  - AEP hitl.request/hitl.resolved 帧(v17 起服务端按用户定向推送;频道流 seq 帧与
- *    channelId='' 直推帧各到一次,upsert 按 kind+id 幂等去重;徽标不依赖 channel 订阅)
+ *  - AEP hitl.request/hitl.resolved 帧(v17 起服务端按用户定向推送;频道帧与
+ *    seq=0 直推帧按 kind+id 幂等去重;徽标不依赖 channel 订阅)。定时任务审批的频道
+ *    请求帧只供审计/回放,待办只消费定向请求;落定帧仍从两路消费。
  *  - GET /api/workshop/hitl/pending 快照(页面挂载/重连后的基线对齐)—— **快照是权威**:
  *    替换式写入,WS 期间漂移的陈旧条目不会残留(例如他端已决策但本端漏帧)
  *
@@ -13,7 +14,7 @@
  * 终端面板(omp)另有直连 WS 应答路径,与本 store 互不影响。
  */
 import { defineStore } from 'pinia'
-import type { AepEnvelope, AepHitlItem } from '#shared/workshop-protocol'
+import { scheduleHitlPolicy, type AepEnvelope, type AepHitlItem } from '#shared/workshop-protocol'
 import { useUserStore } from './user'
 import { narrowFetch } from './narrow-fetch'
 import { apiErrorMessage } from '@/app/utils/api-error'
@@ -117,6 +118,8 @@ export const useHitlStore = defineStore('workshop.hitl', {
     applyEnvelope(e: AepEnvelope): void {
       if (e.type === 'hitl.request') {
         const item = e.payload as AepHitlItem
+        // 定时任务审批的频道审计帧已脱敏，不应创建或覆盖权威待办。
+        if (e.seq !== 0 && scheduleHitlPolicy(item.kind, item)) return
         const key = keyOf(item)
         const idx = this.items.findIndex(i => keyOf(i) === key)
         // 整对象替换(不 merge):服务端帧携带权威的新可选字段(questions/method/policy),

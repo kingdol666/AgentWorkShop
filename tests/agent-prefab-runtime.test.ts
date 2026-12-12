@@ -65,6 +65,32 @@ test('legacy member has no prefab restrictions; bound member resolves active too
   }
 })
 
+test('archived prefab keeps immutable pins resolvable while denying new bindings', () => {
+  const db = openWorkshopDb(':memory:')
+  try {
+    initToolRegistryDb(db)
+    createChannelRepo(db).create({ name: 'c', ownerUserId: 'u1' })
+    const service = createAgentPrefabService(db)
+    const actor = { id: 'u1', role: 'user' as const }
+    const prefab = service.create(actor, draft())
+    const revision = service.publish(actor, prefab.id, 0)
+    const binding = service.buildBinding(actor, prefab.id, revision.revision, { goal: 'grow' })
+    const bound = createChannelAgentRepo(db).create({ channelId: (createChannelRepo(db).list()[0]!).id, templateId: null, name: 'bound', harness: 'omp', config: {}, role: 'worker', prefabBindingJson: JSON.stringify(binding) })
+
+    service.remove(actor, prefab.id, service.get(actor, prefab.id).updatedAt)
+    // 归档保留不可变 pin:已绑定成员继续按冻结快照解析;新绑定/改写/发布被拒绝。
+    assert.equal(service.loadRevision(prefab.id, revision.revision)?.revision.contentHash, binding.contentHash)
+    const runtime = resolveRuntimeForAgent(db, bound.id)
+    assert.equal(runtime?.resolution.mode, 'prefab')
+    assert.equal(prefabBlockedReason(runtime!.resolution), null)
+    assert.throws(() => service.buildBinding(actor, prefab.id, revision.revision, { goal: 'grow' }),
+      (err: { code?: string }) => err.code === 'PREFAB_ARCHIVED')
+  }
+  finally {
+    db.close()
+  }
+})
+
 test('required missing or corrupt binding fails closed', () => {
   const db = openWorkshopDb(':memory:')
   try {

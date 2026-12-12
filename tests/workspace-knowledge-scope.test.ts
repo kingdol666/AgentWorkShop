@@ -12,9 +12,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
+import { register } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+
+register(new URL('../scripts/_audit/ts-resolve-hook.mjs', import.meta.url))
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -24,6 +27,7 @@ const { openWorkshopDb } = await import('../server/services/workshop/db/database
 const { createUserRepo } = await import('../server/services/workshop/db/user.repo')
 const { createChannelSessionRepo } = await import('../server/services/workshop/db/channel-session.repo')
 const { createWorkspaceSettingsRepo, workspaceKnowledgeScopeFor } = await import('../server/services/workshop/db/workspace-settings.repo')
+const { seedRuntimeServices, servicesExt } = await import('../server/services/workshop/plugins/host/services.mjs')
 const { workspaceKnowledgeLibraryStatus, ensureWorkspaceKnowledgeLibrary } = await import('../server/services/workshop/plugins/workspace-knowledge-bridge')
 const { workspaceKnowledgeLibraryName } = await import('../shared/workspace-settings')
 
@@ -37,6 +41,7 @@ interface Upstream {
   url: string
   kbs: Map<string, KbEntry>
   created: Array<{ name: string, description: string }>
+  requests: string[]
   stop(): Promise<void>
 }
 
@@ -52,6 +57,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream> {
   const kbs = new Map<string, KbEntry>()
   const created: Array<{ name: string, description: string }> = []
+  const requests: string[] = []
   const addKb = (name: string, docs: Array<[string, string]>): KbEntry => {
     const entry: KbEntry = { kbId: `kb-${name}`, name, docs: new Map() }
     for (const [docName, content] of docs) entry.docs.set(docName, { name: docName, path: `${name}/${docName}`, content })
@@ -62,6 +68,7 @@ function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream>
   addKb('aw-docs', [['公共文档.md', '公共文档正文:泵振动基线与风门经验。']])
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://local')
+    requests.push(`${req.method} ${url.pathname}`)
     const send = (body: unknown, status = 200) => {
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(body))
@@ -124,6 +131,7 @@ function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream>
         url: `http://127.0.0.1:${addr.port}`,
         kbs,
         created,
+        requests,
         stop: () => new Promise((res) => { server.close(() => res()) }),
       })
     })
@@ -132,8 +140,8 @@ function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream>
 
 interface HarnessOpts {
   failTwoStage?: boolean
-  /** 'ok' = 注册 workspace.knowledge 服务;'throw' = 服务抛错;'missing' = 服务未注册 */
-  serviceMode?: 'ok' | 'throw' | 'missing'
+  /** 'host' uses the real host service with this harness's in-memory DB. */
+  serviceMode?: 'ok' | 'throw' | 'missing' | 'host'
 }
 
 async function makeHarness(opts: HarnessOpts = {}) {
@@ -199,6 +207,7 @@ async function makeHarness(opts: HarnessOpts = {}) {
         if (name === 'workspace.knowledge') {
           if (opts.serviceMode === 'throw') throw new Error('workspace.knowledge 服务装配失败')
           if (opts.serviceMode === 'missing') throw new Error(`未知运行时服务: ${name}`)
+          if (opts.serviceMode === 'host') return servicesExt.get(name)
           return { scopeFor: (channelId: string, sessionId: string | null) => workspaceKnowledgeScopeFor(db, channelId, sessionId) }
         }
         throw new Error(`未知运行时服务: ${name}`)
@@ -209,10 +218,16 @@ async function makeHarness(opts: HarnessOpts = {}) {
       return fn
     },
   }
+  const previousManager = globalThis.__workshopManager
+  if (opts.serviceMode === 'host') {
+    globalThis.__workshopManager = { deps: { db } } as NonNullable<typeof globalThis.__workshopManager>
+    await seedRuntimeServices()
+  }
   await plugin.setup(ctx)
   return {
     ctx, tools, db, upstream, kv, libName, ws, sLegacy, sWs, disposed, settings, users,
     async close() {
+      globalThis.__workshopManager = previousManager
       await upstream.stop()
       db.close()
     },
@@ -345,6 +360,93 @@ test('服务未注册(旧平台/测试脚手架)→ 带会话 fail-closed,错误
   const r = await h.tools.get('kb_doc_search')!.handler({ query: '泵振动' }, agentCtx(h, h.sWs.id))
   assert.ok(r.isError)
   assert.match(r.text, /workspace\.knowledge/)
+})
+
+test('storage failure through the host service rejects scoped tools without any upstream request', async (t) => {
+  const h = await makeHarness({ serviceMode: 'host' })
+  t.after(() => h.close())
+  h.settings.updateOwned(h.ws.id, 'u1', { ...h.settings.byWorkspaceId(h.ws.id)!, knowledge: { enabled: true, mode: 'workspace' } })
+  const search = h.tools.get('kb_doc_search')!
+  const scoped = await search.handler({ query: 'pump' }, agentCtx(h, h.sWs.id))
+  assert.ok(!scoped.isError, scoped.text)
+  assert.match(scoped.text, new RegExp(`kb=${h.libName}`))
+  const unbound = await search.handler({ query: 'pump' }, agentCtx(h, h.sLegacy.id))
+  assert.ok(!unbound.isError, unbound.text)
+  assert.match(unbound.text, /kb=aw-docs/)
+
+  const prepare = h.db.prepare.bind(h.db)
+  const diagnostic = 'synthetic knowledge policy storage failure'
+  const fault = t.mock.method(h.db, 'prepare', (sql: string) => {
+    if (sql.includes('workspace_settings')) throw new Error(diagnostic)
+    return prepare(sql)
+  })
+  const before = h.upstream.requests.length
+  const rejected = await search.handler({ query: 'pump' }, agentCtx(h, h.sWs.id))
+  assert.equal(rejected.isError, true)
+  assert.match(rejected.text, /作用域服务不可用/)
+  assert.ok(!rejected.text.includes(diagnostic))
+  assert.deepEqual(h.upstream.requests.slice(before), [])
+  assert.ok(fault.mock.calls.some(call => call.error instanceof Error && call.error.message === diagnostic))
+})
+
+test('inconsistent session bindings and invalid persisted knowledge policy reject before upstream', async (t) => {
+  const h = await makeHarness()
+  t.after(() => h.close())
+  const search = h.tools.get('kb_doc_search')!
+  const bound = agentCtx(h, h.sWs.id)
+  const before = h.upstream.requests.length
+  const assertUnavailable = async (agent: typeof bound, label: string) => {
+    const result = await search.handler({ query: 'pump' }, agent)
+    assert.equal(result.isError, true, label)
+    assert.match(result.text, /作用域服务不可用/, label)
+    assert.deepEqual(h.upstream.requests.slice(before), [], label)
+  }
+  await assertUnavailable({ ...bound, channelId: '' }, 'missing channel identity')
+  await assertUnavailable({ ...bound, channelId: 'other' }, 'mismatched channel')
+  await assertUnavailable({ ...bound, sessionId: 'missing' }, 'missing session row')
+
+  const persist = h.db.prepare('INSERT OR REPLACE INTO workspace_settings (workspace_id, settings_json, updated_at) VALUES (?, ?, ?)')
+  for (const json of [
+    '{invalid', 'null', '{}', '{"knowledge":null}', '{"knowledge":{"enabled":"false","mode":"workspace"}}',
+    '{"knowledge":{"enabled":true}}', '{"knowledge":{"enabled":true,"mode":"unknown"}}',
+    '{"knowledge":{"enabled":false,"mode":"unknown"}}',
+  ]) {
+    persist.run(h.ws.id, json, new Date().toISOString())
+    await assertUnavailable(bound, json)
+  }
+  h.users.deleteWorkspace(h.ws.id)
+  await assertUnavailable(bound, 'dangling workspace binding')
+})
+
+test('existing workspace with default or explicitly disabled knowledge uses legacy', async (t) => {
+  const h = await makeHarness()
+  t.after(() => h.close())
+  const search = h.tools.get('kb_doc_search')!
+  const bound = agentCtx(h, h.sWs.id)
+  const defaults = h.settings.byWorkspaceId(h.ws.id)!
+  const assertLegacy = async () => {
+    const result = await search.handler({ query: 'pump' }, bound)
+    assert.ok(!result.isError, result.text)
+    assert.match(result.text, /kb=aw-docs/)
+  }
+  await assertLegacy()
+  h.settings.updateOwned(h.ws.id, 'u1', { ...defaults, knowledge: { enabled: false, mode: 'workspace' } })
+  await assertLegacy()
+})
+
+test('dangling workspace binding: deleted workspace fails closed without widening knowledge access', async (t) => {
+  const h = await makeHarness()
+  t.after(() => h.close())
+  h.settings.updateOwned(h.ws.id, 'u1', { ...h.settings.byWorkspaceId(h.ws.id)!, knowledge: { enabled: true, mode: 'workspace' } })
+  const search = h.tools.get('kb_doc_search')!
+  assert.equal(h.users.deleteWorkspace(h.ws.id), true)
+  const before = h.upstream.requests.length
+
+  const result = await search.handler({ query: 'pump' }, agentCtx(h, h.sWs.id))
+  assert.equal(result.isError, true, 'dangling bound session must fail closed')
+  assert.match(result.text, /作用域服务不可用/)
+  assert.deepEqual(h.upstream.requests.slice(before), [], 'dangling binding must not fall back to legacy upstream access')
+  assert.throws(() => workspaceKnowledgeScopeFor(h.db, 'c1', h.sWs.id), /Bound workspace not found/)
 })
 
 test('上游不可达:workspace 模式 fail-closed(目录不可达);legacy 保持既有失败文案', async (t) => {

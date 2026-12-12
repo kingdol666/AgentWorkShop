@@ -63,8 +63,7 @@ watch(() => notifications.liveSeq, () => {
   })
 })
 
-/** 'schedule' 是 D3 新增类型;shared 协议类型由集成方统一扩宽,这里先按并集处理。 */
-type BellNotificationType = AepNotificationType | 'schedule'
+type BellNotificationType = AepNotificationType
 
 const TYPE_META: Record<BellNotificationType, { icon: string, tone: string }> = {
   mention: { icon: 'i-tabler-at', tone: 'mention' },

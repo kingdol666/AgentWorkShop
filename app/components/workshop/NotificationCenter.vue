@@ -57,8 +57,7 @@ watch(() => notifications.liveSeq, () => {
   })
 })
 
-// 'schedule'(定时任务结果,R33 D3 新增)先按并集处理;shared 协议类型由集成方统一扩宽。
-type NotificationCenterType = AepNotificationType | 'schedule'
+type NotificationCenterType = AepNotificationType
 
 const TYPE_META: Record<NotificationCenterType, { icon: string, tone: string }> = {
   mention: { icon: 'i-tabler-at', tone: 'mention' },

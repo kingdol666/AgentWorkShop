@@ -4,7 +4,7 @@
  * 硬要求(防泄漏):
  * - 第二用户搜不到:他人私有会话(非成员)、他人工作项目会话(连 admin 也不行)、已退出的频道;
  * - Workspace 过滤:必须归调用者所有,且只在其挂载频道内;
- * - LIKE 转义:%/_ 按字面匹配,不放大通配;
+ * - 查询中的元字符按字面匹配,不放大通配;
  * - system 行永不进检索面;归档会话默认排除(includeArchived=1 除外);
  * - admin 全量(除工作项目所有权)。
  *
@@ -42,7 +42,7 @@ interface Fixture {
   sessionOf: (channelId: string, title: string, creator: string, opts?: { visibility?: 'private' | 'channel', workProjectId?: string, archived?: boolean }) => string
   say: (channelId: string, sessionId: string | null, senderType: 'user' | 'agent' | 'system', senderId: string, text: string) => string
   /** 经真实仓储写入会话信箱(messages):human = 有 actor 的人类消息;agent = Agent 行;assign = 无 actor 的任务派发投递;sessionId=null = 无会话归属的行 */
-  post: (channelId: string, sessionId: string | null, kind: MailboxKind, actorId: string, text: string) => string
+  post: (channelId: string, sessionId: string | null, kind: MailboxKind, actorId: string, content: string | unknown[]) => string
   search: (actor: { id: string, role: string }, q: string, opts?: { workspaceId?: string, limit?: number, cursor?: string, includeArchived?: boolean }) => ReturnType<typeof searchChatMessages>
 }
 
@@ -86,10 +86,10 @@ function fixture(t: TestContext): Fixture {
     return row.id
   }
   let posted = 0
-  const post: Fixture['post'] = (channelId, sessionId, kind, actorId, text) => mailbox.create({
+  const post: Fixture['post'] = (channelId, sessionId, kind, actorId, content) => mailbox.create({
     channelId,
     sessionId,
-    parts: [{ text }],
+    parts: typeof content === 'string' ? [{ text: content }] : content,
     state: 'consumed',
     ...(kind === 'human'
       ? { role: 'ROLE_USER', actorUserId: actorId, toAgentId: 'agent-lead', clientMessageId: `post-${++posted}` }
@@ -234,7 +234,7 @@ test('Workspace 过滤:仅 owner 可用;只在其挂载频道内检索', (t) => 
   })
 })
 
-test('LIKE 转义:%/_ 按字面匹配', (t) => {
+test('%/_ 按字面匹配', (t) => {
   const fx = fixture(t)
   const channel = fx.channelOf('like', alice.id)
   const s1 = fx.sessionOf(channel, 's1', alice.id, { visibility: 'channel' })
@@ -245,6 +245,51 @@ test('LIKE 转义:%/_ 按字面匹配', (t) => {
   assert.equal(fx.search(alice, '100%').items.length, 1, '% 不放大通配,只匹配字面')
   assert.equal(fx.search(alice, '_完成_').items.length, 1, '_ 不匹配任意单字符')
   assert.equal(fx.search(alice, '完成').items.length, 2, '无通配字符正常匹配')
+})
+
+test('大小写不敏感对非 ASCII 字母同样成立;GLOB 元字符按字面匹配', (t) => {
+  const fx = fixture(t)
+  const channel = fx.channelOf('case', alice.id)
+  const sessionId = fx.sessionOf(channel, '大小写会话', alice.id)
+  fx.post(channel, sessionId, 'human', alice.id, 'Étape 2 : vérifier la pression')
+  fx.post(channel, sessionId, 'agent', 'agent-case', 'Привет: температура в норме; Σύνοψη OK')
+  const mailboxLiteral = fx.post(channel, sessionId, 'human', alice.id, '元字符 a*b?c[d]')
+  const legacyLiteral = fx.say(channel, null, 'user', alice.id, '元字符 a*b?c[d]')
+  fx.post(channel, sessionId, 'human', alice.id, '元字符 axxbxcd')
+  fx.say(channel, null, 'user', alice.id, '元字符 axxbxcd')
+  fx.say(channel, sessionId, 'user', alice.id, 'LEGACY naïve ligne')
+
+  assert.equal(fx.search(alice, 'étape').items.length, 1, '重音拉丁:小写查大写 É')
+  assert.equal(fx.search(alice, 'ÉTAPE').items.length, 1, '大写查混合大小写')
+  assert.equal(fx.search(alice, 'привет').items.length, 1, '西里尔:小写查大写')
+  assert.equal(fx.search(alice, 'σύνοψη').items.length, 1, '希腊:小写查大写 Σ')
+  assert.equal(fx.search(alice, 'naïve').items.length, 1, '频道级群聊行同样成立')
+  assert.equal(fx.search(alice, 'состояние').items.length, 0, '不存在的词仍为零命中')
+  // 元字符不是通配:按字面命中
+  for (const q of ['a*b', 'b?c', 'c[d', 'a*b?c[d]']) {
+    assert.deepEqual(new Set(fx.search(alice, q).items.map(i => i.messageId)), new Set([mailboxLiteral, legacyLiteral]), q)
+  }
+})
+
+test('希腊 sigma 在查询和正文中都按整串上下文转小写', (t) => {
+  const fx = fixture(t)
+  const channel = fx.channelOf('sigma', alice.id)
+  const sessionId = fx.sessionOf(channel, 'sigma', alice.id)
+  const finalSigma = [fx.post(channel, sessionId, 'human', alice.id, 'ος OK'), fx.say(channel, null, 'user', alice.id, 'ΟΣ OK')]
+  const medialSigma = [fx.post(channel, sessionId, 'human', alice.id, 'ΟΣΑ OK'), fx.say(channel, null, 'user', alice.id, 'ΟΣΑ OK')]
+
+  assert.deepEqual(new Set(fx.search(alice, 'ΟΣ').items.map(i => i.messageId)), new Set(finalSigma))
+  assert.deepEqual(new Set(fx.search(alice, 'οσ').items.map(i => i.messageId)), new Set(medialSigma))
+})
+
+test('小写 k 可在两路来源匹配 Kelvin 符号 K', (t) => {
+  const fx = fixture(t)
+  const channel = fx.channelOf('kelvin', alice.id)
+  const sessionId = fx.sessionOf(channel, 'kelvin', alice.id)
+  const mailbox = fx.post(channel, sessionId, 'human', alice.id, 'KELVIN')
+  const legacy = fx.say(channel, null, 'user', alice.id, 'Kelvin')
+
+  assert.deepEqual(new Set(fx.search(alice, 'kelvin').items.map(i => i.messageId)), new Set([mailbox, legacy]))
 })
 
 test('校验与游标:q 过短 400;游标非法 400;翻页不重不漏', (t) => {
@@ -306,13 +351,23 @@ test('信箱正文按 JSON 落库:引号 / 反斜杠 / 换行 / % 按字面命�
   fx.post(channel, sessionId, 'human', alice.id, '他说:"先跑 100% 再看 a\\b"\n第二行 ok')
   assert.equal(fx.search(alice, '"先跑 100%').items.length, 1, '引号与 % 按字面命中')
   assert.equal(fx.search(alice, 'a\\b').items.length, 1, '反斜杠按字面命中')
-  // 关键词含真实换行:信箱里换行以 \n 两个字符存放,预筛按 JSON 转义后的形态仍能命中
-  assert.equal(fx.search(alice, '"\n第二行').items.length, 1, '换行按转义后的形态命中')
-  // 字面的反斜杠 + n 不是正文里的换行:预筛可能命中,确认阶段必须剔除
+  assert.equal(fx.search(alice, '"\n第二行').items.length, 1, '真实换行按解码后的正文命中')
+  // 字面的反斜杠 + n 不是正文里的换行
   assert.equal(fx.search(alice, '"\\n第二行').items.length, 0)
-  // q = `":"` 会 LIKE 命中 JSON 结构({"text":"…"}),但解码后的正文不含它 → 不是真命中
-  assert.equal(fx.search(alice, '":"').items.length, 0, '预筛命中但正文不含关键词的行必须被剔除')
+  assert.equal(fx.search(alice, '":"').items.length, 0, 'JSON 结构字符不算正文')
   assert.equal(fx.search(alice, '不存在的词').items.length, 0)
+})
+
+test('信箱匹配可跨文本 part,以解码后的可见正文为准', (t) => {
+  const fx = fixture(t)
+  const channel = fx.channelOf('multipart', alice.id)
+  const sessionId = fx.sessionOf(channel, 'multipart', alice.id)
+  const id = fx.post(channel, sessionId, 'human', alice.id, [{ text: 'Alpha' }, { text: 'Beta', data: 'hiddenField' }])
+
+  const hits = fx.search(alice, 'alpha\nBETA').items
+  assert.deepEqual(hits.map(i => i.messageId), [id])
+  assert.equal(hits[0]?.snippet, 'Alpha\nBeta')
+  assert.equal(fx.search(alice, 'hiddenField').items.length, 0)
 })
 
 test('两路来源合并:同毫秒、同 rowid 的信箱行与频道级行翻页不重不漏', (t) => {
@@ -327,21 +382,75 @@ test('两路来源合并:同毫秒、同 rowid 的信箱行与频道级行翻页
     fx.post(channel, sessionId, 'human', alice.id, '信箱行 puffin C'),
     fx.post(channel, sessionId, 'agent', 'agent-x', '信箱行 puffin D'),
   ]
+  const newer = fx.say(channel, null, 'user', alice.id, '较新的频道级行 puffin')
+  const nonmatch = fx.post(channel, sessionId, 'human', alice.id, '较旧的信箱行')
   const at = '2026-12-12T10:00:00.000Z'
   fx.db.prepare('UPDATE chat_messages SET created_at = ?').run(at)
   fx.db.prepare('UPDATE messages SET created_at = ?').run(at)
+  const newerAt = '2026-12-12T10:00:00.001Z'
+  fx.db.prepare('UPDATE chat_messages SET created_at = ? WHERE id = ?').run(newerAt, newer)
+  fx.db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run('2026-12-12T09:59:59.999Z', nonmatch)
 
-  const seen: string[] = []
-  let cursor: string | null | undefined
-  do {
-    const page = fx.search(alice, 'puffin', { limit: 1, ...(cursor ? { cursor } : {}) })
-    seen.push(...page.items.map(h => h.messageId))
+  const expected = [newer, mailboxIds[1], mailboxIds[0], legacyIds[1], legacyIds[0]]
+  const expectedCursors = [`${newerAt}::c3`, `${at}::m2`, `${at}::m1`, `${at}::c2`, null]
+  let cursor: string | null = null
+  for (const [i, id] of expected.entries()) {
+    const page: ReturnType<Fixture['search']> = fx.search(alice, 'puffin', { limit: 1, ...(cursor ? { cursor } : {}) })
+    assert.deepEqual(page.items.map(h => h.messageId), [id], '按时间、来源、rowid 翻页')
+    assert.equal(page.nextCursor, expectedCursors[i], '游标指向本页末条,不指向多取的一条')
     cursor = page.nextCursor
-    assert.ok(seen.length <= 5, '游标必须推进,不能原地打转')
-  } while (cursor)
-  assert.equal(seen.length, 4)
-  assert.deepEqual(new Set(seen), new Set([...legacyIds, ...mailboxIds]), '跨表翻页不重不漏')
-  assert.match(fx.search(alice, 'puffin', { limit: 1 }).nextCursor ?? '', /::[mc]\d+$/u, '游标带来源标记')
+  }
+})
+
+test('摘要在长小写展开前缀后仍包含原文中的命中', (t) => {
+  const fx = fixture(t)
+  const channel = fx.channelOf('snippet', alice.id)
+  const session = fx.sessionOf(channel, 'snippet', alice.id)
+  const body = `${'İ'.repeat(300)} needle ${'tail '.repeat(120)}`
+  fx.post(channel, session, 'human', alice.id, body)
+  fx.say(channel, null, 'user', alice.id, body)
+
+  const { items } = fx.search(alice, 'NEEDLE')
+  assert.equal(items.length, 2)
+  for (const { snippet } of items) {
+    assert.match(snippet, /^…İ+ needle (?:tail )+.*…$/u)
+    assert.equal(snippet.length, 202, '200 个正文字符及两侧省略号')
+  }
+})
+
+test('SQLite 匹配函数按可读范围和双来源游标返回真实正文命中', (t) => {
+  const fx = fixture(t)
+  const channel = fx.channelOf('scoped', alice.id)
+  joinChannel(fx, channel, bob.id)
+  const live = fx.sessionOf(channel, 'live', alice.id, { visibility: 'channel' })
+  const privateId = fx.sessionOf(channel, 'private', alice.id)
+  const mailbox = fx.post(channel, live, 'human', alice.id, [{ text: 'KELVIN' }, { text: 'ος' }])
+  const newest = fx.post(channel, live, 'human', alice.id, 'Kelvin\nΟΣ')
+  // Same timestamp: these nonmatches sort ahead of the first mailbox hit.
+  for (let i = 0; i < 205; i++) fx.post(channel, live, 'human', alice.id, `unrelated-${i}`)
+  fx.post(channel, privateId, 'human', alice.id, 'Kelvin\nΟΣ')
+  fx.post(channel, live, 'assign', 'agent-scope', 'Kelvin\nΟΣ')
+  const legacy = fx.say(channel, null, 'user', alice.id, 'Kelvin\nΟΣ')
+  fx.say(channel, privateId, 'user', alice.id, 'Kelvin\nΟΣ')
+  const at = '2026-12-12T10:00:00.000Z'
+  const newerAt = '2026-12-12T10:00:00.001Z'
+  fx.db.prepare('UPDATE messages SET created_at = ?').run(at)
+  fx.db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(newerAt, newest)
+  fx.db.prepare('UPDATE chat_messages SET created_at = ?').run(at)
+
+  const q = 'kelvin\nΟΣ'
+  const first = fx.search(bob, q, { limit: 1 })
+  assert.deepEqual(first.items.map(i => i.messageId), [newest])
+  assert.equal(first.nextCursor, `${newerAt}::m2`)
+  const second = fx.search(bob, q, { limit: 1, cursor: first.nextCursor! })
+  assert.deepEqual(second.items.map(i => i.messageId), [mailbox])
+  assert.equal(second.nextCursor, `${at}::m1`)
+  const third = fx.search(bob, q, { limit: 1, cursor: second.nextCursor! })
+  assert.deepEqual(third.items.map(i => i.messageId), [legacy])
+  assert.equal(third.nextCursor, null)
+  assert.deepEqual(fx.search(bob, 'no such phrase'), { items: [], nextCursor: null })
+  joinChannel(fx, channel, bob.id, 'left')
+  assert.deepEqual(fx.search(bob, q), { items: [], nextCursor: null })
 })
 
 test('信箱行遵循 Workspace 过滤与归档排除', (t) => {

@@ -6,12 +6,15 @@ import type { AgentChannelManager } from '../../../services/workshop/runtime/man
 import { internalsOf } from './hub'
 import { log } from './shared'
 import { userRepository } from '../../../repositories/user.repository'
+import { SCHEDULE_HITL_POLICY } from '../../../../shared/workshop-protocol'
 
-export function hitlAudience(manager: AgentChannelManager, channelId: string): Set<string> {
+/** Request-specific restrictions do not apply to settlement frames. */
+export function hitlAudience(manager: AgentChannelManager, channelId: string, requestPolicy?: typeof SCHEDULE_HITL_POLICY): Set<string> {
   const out = new Set<string>()
   const internal = internalsOf(manager)
   const channel = internal.deps.repos.channels.findById(channelId)
   if (channel?.ownerUserId) out.add(channel.ownerUserId)
+  if (requestPolicy === SCHEDULE_HITL_POLICY) return out
   const policy = channel?.approvalPolicy ?? 'owner_only'
   if (policy === 'any_member') {
     try {

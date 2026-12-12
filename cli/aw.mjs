@@ -18,7 +18,7 @@ import { parseArgs, stripGlobals, extractCommandName, globalNames, globalValueNa
 import { renderHelp, renderCommandHelp } from './core/help.mjs'
 import { logger, color } from './core/logger.mjs'
 import { CliError, isUsageError } from './core/errors.mjs'
-import { packageRoot, packageVersion } from './core/meta.mjs'
+import { nodeRuntimeRequirement, packageRoot, packageVersion, supportsNodeRuntime } from './core/meta.mjs'
 import { awHome } from '../shared/config/home.mjs'
 import { setConfiguredTimeZone, installLocalIso, DEFAULT_TIME_ZONE } from '../shared/local-time.mjs'
 
@@ -154,6 +154,9 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd() }
   }
 
   try {
+    if (['build', 'dev', 'start'].includes(cmd.meta.name) && !supportsNodeRuntime()) {
+      throw new CliError('unsupported-node', nodeRuntimeRequirement())
+    }
     const code = await cmd.run(local, ctx)
     return code ?? EXIT.OK
   }

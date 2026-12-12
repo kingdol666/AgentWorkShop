@@ -1,6 +1,6 @@
 {
   "name": "agentworkshop",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "type": "module",
   "description": "AgentWorkShop — a configuration-driven industrial agent runtime: agent teams, Channel sessions, Project delivery and governed plant writes",
   "license": "Apache-2.0",
@@ -70,6 +70,8 @@
     "desktop/update.mjs",
     "desktop/update-network.mjs",
     "desktop/install-update.mjs",
+    "desktop/install-wait.mjs",
+    "desktop/update-stage.mjs",
     "desktop/chrome/update-center.html",
     "desktop/chrome/update-center-preload.cjs",
     "desktop/chrome/titlebar.html",
@@ -96,7 +98,7 @@
   ],
   "packageManager": "pnpm@11.9.0",
   "engines": {
-    "node": ">=23.4.0"
+    "node": "^24.11.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "node bin/aw.mjs dev",

@@ -3,7 +3,7 @@
 ## Prerequisites
 
 ```bash
-node -v   # ≥ 23.4.0 (built-in node:sqlite required)
+node -v   # Node.js 24.x >= 24.11.0, or >= 26.0.0 (node:sqlite with FTS5 required)
 ```
 
 > Use `mock` to get familiar with the Workbench. For real agent work, choose an execution engine and configure a model. AgentWorkShop supports in-process engines (including `aw-pi`), persistent sessions, and headless CLIs. See [multi-harness agent teams](/en/guide/multi-harness) for setup and credential requirements.

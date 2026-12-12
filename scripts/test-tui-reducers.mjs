@@ -57,6 +57,15 @@ check('hitl 幂等 upsert', state.hitl.length === 1 && state.hitl[0].title.inclu
 reduceEnvelope(state, env('hitl.resolved', { kind: 'omp-dialog', id: 'd1', channelId: 'ch-1', agentId: 'agt-1', outcome: 'answered' }))
 check('hitl.resolved 清空待办', state.hitl.length === 0 && state.log.at(-1).kind === 'hitl-resolved')
 
+const schedule = { kind: 'dcw-approval', id: 'schedule-1', channelId: 'ch-1', agentName: 'Agent', title: 'Schedule approval', policy: 'schedule_owner_only' }
+reduceEnvelope(state, env('hitl.request', schedule))
+check('schedule channel replay is visible but not actionable', state.hitl.length === 0 && state.log.at(-1).text.includes(schedule.title) && !state.log.at(-1).text.includes('/hitl'))
+reduceEnvelope(state, env('hitl.request', schedule, { seq: 0 }))
+check('the owner-targeted schedule request enters the actionable list', state.hitl[0]?.id === schedule.id)
+state.hitlAnswering = state.hitl[0]
+reduceEnvelope(state, env('hitl.resolved', { ...schedule, outcome: 'answered' }))
+check('schedule settlement clears both the pending entry and any open card', state.hitl.length === 0 && state.hitlAnswering === null)
+
 // ── 终端帧归约 ──
 console.log('[4] 终端帧(monitor 行)')
 const r1 = reduceTermFrame({ type: 'tool_execution_start', toolName: 'dcw_control', args: { node_id: 'n1', value: 182 } })

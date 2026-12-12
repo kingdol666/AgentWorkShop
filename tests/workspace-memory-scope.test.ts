@@ -75,7 +75,7 @@ function titleIds(rows: Array<{ id: string }>): Set<string> {
   return new Set(rows.map(r => r.id))
 }
 
-test('workspaceMemoryScopeOf:绑定推导 + 失败/未绑定 → null(legacy 口径)', () => {
+test('workspaceMemoryScopeOf:绑定推导 + 未绑定 → null(legacy 口径)', () => {
   const wsScope = workspaceMemoryScopeOf(db, sWorkspace)
   assert.equal(wsScope?.workspaceId, ws3.id)
   assert.equal(wsScope?.mode, 'workspace')
@@ -85,18 +85,66 @@ test('workspaceMemoryScopeOf:绑定推导 + 失败/未绑定 → null(legacy 口
   assert.equal(workspaceMemoryScopeOf(db, 'cs-missing'), null, '会话不存在 → null(legacy)')
 })
 
-test('memoryAccessMode:disabled 工作区覆盖为 disabled;workspace/inherit 不改 legacy 结果;查找失败回退', () => {
-  assert.equal(memRepo.memoryAccessMode('c1', sDisabled), 'disabled', '工作区 disabled → 不读不写')
-  assert.equal(memRepo.memoryAccessMode('c1', sWorkspace), 'inherit', 'workspace 模式不改访问档位(跨频道面单独收口)')
-  assert.equal(memRepo.memoryAccessMode('c1', sLegacy), 'inherit', '未绑定 → legacy')
-  assert.equal(memRepo.memoryAccessMode('c1', 'cs-missing'), 'inherit', '会话不存在 → legacy')
-  // disabled 工作区覆盖 channel/session 的非 disabled 档位(更严格者胜)
-  db.prepare(`UPDATE channels SET memory_access_mode = 'readonly' WHERE id = 'c1'`).run()
-  assert.equal(memRepo.memoryAccessMode('c1', sDisabled), 'disabled', '工作区 disabled 覆盖 channel readonly')
-  db.prepare(`UPDATE channels SET memory_access_mode = 'inherit' WHERE id = 'c1'`).run()
-  // 两个工作区互不影响:同一频道不同会话,按各自绑定生效
-  assert.equal(memRepo.memoryAccessMode('c1', sLegacy), 'inherit')
-  assert.equal(memRepo.memoryAccessMode('c1', sDisabled), 'disabled')
+test('dangling workspace binding: deleted workspace fails closed instead of widening memory access', async () => {
+  const workspace = usersRepo.createWorkspace(OWNER, 'WS-dangling')
+  usersRepo.mountChannel(workspace.id, 'c1')
+  const sessionId = makeSession('c1', workspace.id)
+  wsSettings.updateOwned(workspace.id, OWNER, { ...(wsSettings.byWorkspaceId(workspace.id)!), memory: { mode: 'workspace' } })
+  assert.equal(usersRepo.deleteWorkspace(workspace.id), true)
+
+  assert.throws(() => workspaceMemoryScopeOf(db, sessionId), /Bound workspace not found/)
+  assert.equal(memRepo.memoryAccessMode('c1', sessionId), 'disabled', 'dangling binding must not fall back to channel policy')
+  assert.deepEqual(memRepo.resolveMemoryPolicy('c1', sessionId), { accessMode: 'disabled', workspaceScope: null })
+  const memory = new AgentMemory(memRepo, { channelId: 'c1', agentId: 'dangling-workspace', sessionId, ownerUserId: OWNER })
+  assert.equal(await memory.recall('共享区'), null, 'dangling binding must not widen recall')
+  await assert.rejects(() => memory.save({ title: 'dangling', content: 'must not write', scope: 'private' }), /disabled/)
+})
+
+test('stored workspace memory policy: absent and legacy settings inherit; invalid values disable reads and writes', async () => {
+  const sessionId = makeSession('c1', ws1.id)
+  const memory = new AgentMemory(memRepo, { channelId: 'c1', agentId: 'policy-test', sessionId, ownerUserId: OWNER })
+  const write = db.prepare('INSERT OR REPLACE INTO workspace_settings (workspace_id, settings_json, updated_at) VALUES (?, ?, ?)')
+  assert.equal(memRepo.resolveMemoryPolicy('c1', sessionId).workspaceScope?.mode, 'inherit', 'no settings row')
+  try {
+    for (const json of ['{}', '{"knowledge":{"enabled":true}}', '{"memory":{}}', '{"memory":{"mode":"inherit"}}']) {
+      write.run(ws1.id, json, NOW)
+      assert.equal(memRepo.resolveMemoryPolicy('c1', sessionId).workspaceScope?.mode, 'inherit', json)
+    }
+    for (const json of ['', '{', 'null', '[]', '{"memory":null}', '{"memory":[]}', '{"memory":{"mode":null}}', '{"memory":{"mode":"unknown"}}']) {
+      write.run(ws1.id, json, NOW)
+      assert.deepEqual(memRepo.resolveMemoryPolicy('c1', sessionId), { accessMode: 'disabled', workspaceScope: null }, json)
+      assert.equal(await memory.recall('共享区'), null, json)
+      await assert.rejects(() => memory.save({ title: 'policy test', content: 'test', scope: 'private' }), /disabled/, json)
+    }
+  }
+  finally {
+    db.prepare('DELETE FROM workspace_settings WHERE workspace_id = ?').run(ws1.id)
+  }
+})
+
+test('stored channel and session modes are validated without changing valid override precedence', () => {
+  const sessionId = makeSession('c1', null)
+  const writeSession = db.prepare('UPDATE channel_sessions SET memory_access_mode = ? WHERE id = ?')
+  const writeChannel = db.prepare('UPDATE channels SET memory_access_mode = ? WHERE id = ?')
+  try {
+    writeChannel.run('readonly', 'c1')
+    assert.equal(memRepo.memoryAccessMode('c1', sessionId), 'readonly')
+    for (const invalidMode of ['', 'unknown', 'workspace']) {
+      writeSession.run(invalidMode, sessionId)
+      assert.equal(memRepo.memoryAccessMode('c1', sessionId), 'disabled', `session: ${invalidMode}`)
+    }
+    writeSession.run('isolated', sessionId)
+    assert.equal(memRepo.memoryAccessMode('c1', sessionId), 'isolated')
+    for (const invalidMode of ['', 'unknown', 'workspace']) {
+      writeChannel.run(invalidMode, 'c1')
+      assert.equal(memRepo.memoryAccessMode('c1', null), 'disabled', `channel: ${invalidMode}`)
+      assert.equal(memRepo.memoryAccessMode('c1', sessionId), 'disabled', `channel with session override: ${invalidMode}`)
+    }
+    assert.equal(memRepo.memoryAccessMode('c-missing', 'cs-missing'), 'inherit')
+  }
+  finally {
+    writeChannel.run('inherit', 'c1')
+  }
 })
 
 test('searchWorkspaceShared:workspace 模式按挂载集合过滤(集合内可见,集合外不可见);legacy 全量', () => {
@@ -157,6 +205,103 @@ test('workspace 知识作用域推导:绑定+启用才有 scope;memory 模式不
   // knowledge 关闭(默认)→ null
   assert.equal(workspaceKnowledgeScopeFor(db, 'c1', sLegacy), null, '未绑定 → null')
   assert.equal(workspaceKnowledgeScopeFor(db, 'c2', sC2), null, '绑定但 knowledge 未启用 → null')
-  assert.equal(workspaceKnowledgeScopeFor(db, 'c3', sWorkspace), null, 'channel 与会话不符 → null')
+  assert.throws(() => workspaceKnowledgeScopeFor(db, 'c3', sWorkspace), /Inconsistent knowledge session binding/, 'channel 与会话不符 → 拒绝')
   assert.equal(workspaceKnowledgeScopeFor(db, 'c1', null), null)
+})
+
+test('显式跨频道记忆按真实 generic 会话身份应用记忆策略', async (t) => {
+  const { AgentChannelManager } = await import('../server/services/workshop/runtime/manager')
+  const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
+  const { createChannelAgentRepo } = await import('../server/services/workshop/db/channel-agent.repo')
+  const channelAgents = createChannelAgentRepo(db)
+  const createLead = (name: string, sessionId?: string) =>
+    channelAgents.create({ channelId: 'c1', templateId: null, name, role: 'lead', harness: 'mock', sessionId }).id
+  const baseLead = createLead('base')
+  const workspaceLead = createLead('workspace', sWorkspace)
+  const legacyLead = createLead('legacy', sLegacy)
+  const disabledLead = createLead('disabled', sDisabled)
+  // 持久化会话成员映射和 channel_agents.session_id;两个真实解析器都不替换。
+  for (const [sessionId, cloneId] of [[sWorkspace, workspaceLead], [sLegacy, legacyLead], [sDisabled, disabledLead]]) {
+    db.prepare('UPDATE channel_sessions SET member_map_json = ? WHERE id = ?').run(JSON.stringify({ [baseLead]: cloneId }), sessionId!)
+  }
+  const mgr = Object.assign(Object.create(AgentChannelManager.prototype) as AgentChannelManager, {
+    deps: { db, repos: { channels: createChannelRepo(db), memories: memRepo, channelAgents } },
+  })
+  assert.equal(mgr.sessionIdOfAgent('c1', workspaceLead), sWorkspace)
+  assert.equal(mgr.channelSessionScopeOfAgent('c1', workspaceLead), null, 'generic 会话不授予工业权限')
+  assert.equal(mgr.sessionIdOfAgent('c1', baseLead), null, '基础成员不是会话克隆')
+
+  const query = { query: '共享区', limit: 20 }
+  const channelsSeen = (rows: Array<{ channelId: string }>) => [...new Set(rows.map(r => r.channelId))].sort()
+  const otherTeams = (agentId: string) => channelsSeen(mgr.recallOtherTeamsMemory('c1', agentId, query))
+  const shared = (agentId: string) => channelsSeen(mgr.searchSharedExperience('c1', agentId, { ...query, scope: 'global' }))
+  assert.deepEqual(otherTeams(legacyLead), ['c2', 'c3'], '未绑定会话保留 legacy 口径')
+  assert.deepEqual(otherTeams(workspaceLead), ['c2'], 'workspace 模式只看已挂载的其他频道')
+  assert.deepEqual(otherTeams(disabledLead), [], 'disabled 不读其他频道')
+  assert.deepEqual(otherTeams(baseLead), ['c2', 'c3'], '无会话的频道级回合保留 legacy 口径')
+  assert.deepEqual(shared(legacyLead), ['c1', 'c2', 'c3'])
+  assert.deepEqual(shared(workspaceLead), ['c1', 'c2'])
+  assert.deepEqual(shared(disabledLead), [])
+  assert.deepEqual(mgr.searchSharedExperience('c1', workspaceLead, { ...query, scope: 'product' }), [])
+
+  db.prepare(`UPDATE channels SET memory_access_mode = 'isolated' WHERE id = 'c1'`).run()
+  try {
+    assert.deepEqual(otherTeams(legacyLead), [], '频道级 isolated 不读其他频道')
+    assert.deepEqual(shared(legacyLead), [])
+  }
+  finally {
+    db.prepare(`UPDATE channels SET memory_access_mode = 'inherit' WHERE id = 'c1'`).run()
+  }
+
+  const memory = new AgentMemory(memRepo, { channelId: 'c1', agentId: workspaceLead, sessionId: sWorkspace, ownerUserId: OWNER })
+  const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
+  const { toolMemoryGraphQuery } = await import('../server/services/workshop/agents/host-tool-bridge/tools/memory-fabric')
+  configureAmlRuntime(db)
+  assert.equal((await toolMemoryGraphQuery(workspaceLead, { scope: 'shared' }, 'c1', sWorkspace)).isError, true)
+  assert.equal((await toolMemoryGraphQuery(legacyLead, { scope: 'shared' }, 'c1', sLegacy)).isError, undefined)
+
+  const prepare = db.prepare.bind(db)
+  for (const queryPart of [
+    'memory_access_mode AS mode FROM channel_sessions',
+    'memory_access_mode AS mode FROM channels',
+    'JOIN workspaces w ON w.id = cs.workspace_id',
+    'SELECT channel_id AS channelId FROM workspace_channels',
+  ]) {
+    const fault = t.mock.method(db, 'prepare', (sql: string) => {
+      if (sql.includes(queryPart)) throw new Error('synthetic policy storage error')
+      return prepare(sql)
+    })
+    try {
+      assert.equal(memRepo.memoryAccessMode('c1', sWorkspace), 'disabled', queryPart)
+      assert.deepEqual(otherTeams(workspaceLead), [], queryPart)
+      assert.deepEqual(shared(workspaceLead), [], queryPart)
+      assert.equal(await memory.recall(query.query), null, queryPart)
+      const graph = await toolMemoryGraphQuery(workspaceLead, { scope: 'shared' }, 'c1', sWorkspace)
+      assert.equal(graph.isError, true, queryPart)
+      await assert.rejects(() => memory.save({ title: 'policy test', content: 'test', scope: 'private' }), /disabled/)
+    }
+    finally {
+      fault.mock.restore()
+    }
+  }
+  assert.deepEqual(otherTeams(workspaceLead), ['c2'], '恢复后工作区仍受挂载范围限制')
+  assert.deepEqual(otherTeams(legacyLead), ['c2', 'c3'], '恢复后真正未绑定的会话保留 legacy 规则')
+
+  const failLookup = () => {
+    throw new Error('lookup failed')
+  }
+  for (const [target, method] of [
+    [channelAgents, 'findByChannelAgent'],
+    [memRepo, 'resolveMemoryPolicy'],
+  ] as const) {
+    // 成员检查同样访问 channelAgents;直接测闸以区分成员校验和会话解析故障。
+    const mock = t.mock.method(target, method, failLookup)
+    try {
+      const gate = (mgr as unknown as { crossChannelMemoryGate(channelId: string, agentId: string): unknown }).crossChannelMemoryGate('c1', workspaceLead)
+      assert.equal(gate, null, `${method} 失败不得放行`)
+    }
+    finally {
+      mock.mock.restore()
+    }
+  }
 })

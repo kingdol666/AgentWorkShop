@@ -11,7 +11,12 @@ export interface ToolCallRow {
   result: string | null
   resultSummary?: AgentToolBlock['resultSummary']
   todos: AgentToolBlock['todos']
+  /** 结束帧序号:完成态耗时 = 该帧时间 − 开始帧时间;运行中无值 */
+  endSeq?: number
 }
+
+/** 与生产端 argsPreview 上限一致;重放/损坏载荷不放大显示面 */
+const ARGS_PREVIEW_MAX = 200
 
 export function structuredTool(event: AepEnvelope): AgentToolBlock | null {
   if (event.type !== 'agent.block') return null
@@ -49,9 +54,10 @@ export function projectToolCalls(events: AepEnvelope[]): ToolCallRow[] {
       rows.push(row)
       if (callId) calls.set(callId, row)
     }
-    if (block.argsPreview) row.args = block.argsPreview
+    if (block.argsPreview) row.args = block.argsPreview.slice(0, ARGS_PREVIEW_MAX)
     if (block.phase === 'end') {
       row.state = block.status === 'ok' || block.status === 'error' ? block.status : 'unknown'
+      row.endSeq = event.seq
       row.result = block.resultPreview ?? row.result
       row.resultSummary = block.resultSummary ?? row.resultSummary
     }

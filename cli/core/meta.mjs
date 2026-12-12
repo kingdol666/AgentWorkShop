@@ -35,4 +35,19 @@ export function packageRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 }
 
+// Node 24.0 adds SQLite FTS5; the locked Nuxt toolchain requires 24.11 on Node 24.
+export const nodeRuntimeRange = '^24.11.0 || >=26.0.0'
+
+export function supportsNodeRuntime(version = process.versions.node) {
+  const release = /^(\d+)\.(\d+)\.\d+(?:\+[\w.-]+)?$/.exec(version)
+  if (!release) return false
+  const major = Number(release[1])
+  const minor = Number(release[2])
+  return (major === 24 && minor >= 11) || major >= 26
+}
+
+export function nodeRuntimeRequirement() {
+  return `AgentWorkShop 需要 Node.js ${nodeRuntimeRange}（内置 node:sqlite / FTS5）；当前为 v${process.versions.node}。`
+}
+
 export default { packageVersion, packageRoot }

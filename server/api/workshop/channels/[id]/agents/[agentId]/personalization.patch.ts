@@ -42,8 +42,8 @@ export default defineApiHandler(async (event) => {
   const body = await readValidatedBody(event, zValidator(personalizationSchema))
   const member = manager.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
   if (!member) throw new AppError(404, 'NOT_FOUND', `成员不存在: ${agentId}`)
-  if (member.cloneOfAgentId) {
-    throw new AppError(400, 'AGENT_SESSION_CLONE', '会话 clone 的个性化跟随基础成员，请修改对应基础成员的设置')
+  if (member.cloneOfAgentId || member.createdVia === 'session-agent-create') {
+    throw new AppError(400, 'AGENT_SESSION_CLONE', '会话成员的个性化跟随会话内设置，请在会话成员抽屉或对应基础成员处修改')
   }
   const { customInstructions } = body
   assertNotMojibake(customInstructions.text, { source: 'customInstructions.text' })

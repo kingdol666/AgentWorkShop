@@ -5,6 +5,7 @@ import { existsSync, accessSync, constants } from 'node:fs'
 import { join } from 'node:path'
 import { color } from '../core/logger.mjs'
 import { findRunningServer } from '../core/context.mjs'
+import { nodeRuntimeRequirement, supportsNodeRuntime } from '../core/meta.mjs'
 
 export const meta = {
   name: 'doctor',
@@ -20,8 +21,8 @@ export async function run(argv, ctx) {
   const add = (name, pass, detail = '') => checks.push({ name, pass, detail })
 
   // ── Node / 包管理器 ──
-  const nodeMajor = Number(process.versions.node.split('.')[0])
-  add('Node.js 版本', nodeMajor >= 20, `v${process.versions.node}${nodeMajor < 23.4 ? '（推荐 ≥23.4：node:sqlite）' : ''}`)
+  const nodeSupported = supportsNodeRuntime()
+  add('Node.js 版本', nodeSupported, nodeSupported ? `v${process.versions.node}` : nodeRuntimeRequirement())
   const { spawnSync } = await import('node:child_process')
   // Windows 下需经 shell 才能spawn pnpm.cmd(Node ≥18.20 对无 shell 的 .cmd spawn 返回 EINVAL)
   const pmBin = 'pnpm'

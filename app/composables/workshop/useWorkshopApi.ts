@@ -4,6 +4,7 @@
  */
 import type { AepSnapshot } from '#shared/workshop-protocol'
 import type { ProductView } from '#shared/dcw-protocol'
+import type { AddSessionAgentInput, SessionWorkerSources } from '#shared/session-worker'
 
 export type ChannelMode = 'generic' | 'production_line_integrated'
 
@@ -352,10 +353,6 @@ export interface ChannelSessionStatsDto {
   active: number
   closed: number
 }
-
-export type AddSessionAgentInput
-  = | { baseAgentId: string }
-    | { create: { name: string, harness?: string } }
 
 export interface StartSessionInput {
   kind: 'chat' | 'message' | 'task'
@@ -714,7 +711,9 @@ export function useWorkshopApi() {
     /** 会话 root 队列权威投影（active/queued/completed + 渠道级阻塞来源） */
     getSessionRootQueue: (id: string, sid: string) =>
       http.get<{ data: SessionRootQueueDto }>(`/workshop/channels/${id}/sessions/${sid}/root-queue`),
-    /** 向活动手工会话追加基础成员 clone（成功后 next turn 懒装配独立 AgentRuntime） */
+    listSessionWorkerSources: (id: string, sid: string) =>
+      http.get<{ data: SessionWorkerSources }>(`/workshop/channels/${id}/sessions/${sid}/agent-sources`),
+    /** 向活动手工会话添加 Worker（成功后下一轮懒装配独立 AgentRuntime）。 */
     addSessionAgent: (id: string, sid: string, body: AddSessionAgentInput) =>
       http.post<{ data: { member: { baseAgentId: string | null, cloneId: string, name: string, role: string }, runtime: Record<string, unknown> } }>(`/workshop/channels/${id}/sessions/${sid}/agents`, body),
     removeSessionAgent: (id: string, sid: string, cloneId: string) =>

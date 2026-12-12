@@ -471,22 +471,17 @@ export default {
     /** 服务端会话绑定 → 知识作用域。{ legacy } = 未绑定/knowledge 关闭(字节级旧行为);
      *  { unavailable } = 作用域服务不可用:带会话身份的调用 fail-closed(无法确认边界),无会话 → legacy。 */
     async function knowledgeScopeOf(agent) {
-      const hasSession = Boolean(agent?.sessionId)
-      let svc
+      if (agent?.sessionId == null) return { legacy: true }
       try {
-        svc = await ctx.services.get('workspace.knowledge')
+        const svc = await ctx.services.get('workspace.knowledge')
+        if (typeof svc?.scopeFor === 'function') {
+          const scope = await svc.scopeFor(agent.channelId, agent.sessionId)
+          if (scope === null) return { legacy: true }
+          if (scope) return { scope }
+        }
       }
-      catch (err) {
-        return hasSession ? { unavailable: String(err?.message ?? err).slice(0, 200) } : { legacy: true }
-      }
-      if (!svc || typeof svc.scopeFor !== 'function') {
-        return hasSession ? { unavailable: '平台未提供 workspace.knowledge 服务' } : { legacy: true }
-      }
-      try {
-        const scope = await svc.scopeFor(agent?.channelId ?? '', agent?.sessionId ?? null)
-        return scope ? { scope } : { legacy: true }
-      }
-      catch { return { legacy: true } }
+      catch { /* Do not expose storage or service diagnostics in tool output. */ }
+      return { unavailable: 'workspace.knowledge 无法确认工作区知识策略' }
     }
 
     const scopeUnavailableText = reason => `知识作用域服务不可用(${reason}):为避免越过工作区边界读取/写入知识库,本次调用已拒绝(fail-closed);请稍后重试,或在插件面板检查 rag-bridge 与平台服务状态。`

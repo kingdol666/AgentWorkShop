@@ -3,7 +3,7 @@
 ## 前置条件
 
 ```bash
-node -v   # ≥ 23.4.0(需要内置 node:sqlite)
+node -v   # Node.js 24.x >= 24.11.0 或 >= 26.0.0（需要支持 FTS5 的 node:sqlite）
 ```
 
 > 工作台可用 `mock` 引擎熟悉流程；运行真实 Agent 作业时，请选择实际执行引擎并配置模型。平台支持进程内（含 `aw-pi`）、常驻会话和无头 CLI 三类引擎。具体安装方式、模型与凭据要求见[多 Harness Agent 团队](/guide/multi-harness)。

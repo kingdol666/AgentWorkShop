@@ -57,6 +57,19 @@ export interface MemoryActor {
 export type MemoryWriteOutcome = 'inserted' | 'updated' | 'protected' | 'revived'
 
 export type MemoryRepo = ReturnType<typeof createMemoryRepo>
+type MemoryAccessMode = 'inherit' | 'isolated' | 'disabled' | 'readonly'
+
+function storedAccessMode(row: Record<string, unknown> | undefined): MemoryAccessMode {
+  if (!row) return 'inherit'
+  const { mode } = row
+  if (mode === 'inherit' || mode === 'isolated' || mode === 'disabled' || mode === 'readonly') return mode
+  throw new Error('Invalid stored memory access mode')
+}
+
+interface MemoryAccessPolicy {
+  accessMode: MemoryAccessMode
+  workspaceScope: WorkspaceMemoryScope | null
+}
 
 /**
  * 经验证据链契约(WP-A1;序列化进 evidence_json)。
@@ -371,6 +384,23 @@ export function createMemoryRepo(db: DatabaseSync) {
     catch {
       vecFindRowStmt = vecDeleteRowStmt = vecInsertStmt = vecSearchStmt = null
       return false
+    }
+  }
+
+  // 会话覆盖频道；工作区 disabled 再收紧。读取成功但没有绑定才保留 legacy 口径。
+  function resolveMemoryPolicy(channelId: string, sessionId?: string | null): MemoryAccessPolicy {
+    try {
+      const sessionMode = sessionId
+        ? storedAccessMode(db.prepare('SELECT memory_access_mode AS mode FROM channel_sessions WHERE id = ?').get(sessionId))
+        : 'inherit'
+      const channelMode = storedAccessMode(db.prepare('SELECT memory_access_mode AS mode FROM channels WHERE id = ?').get(channelId))
+      const accessMode = sessionMode === 'inherit' ? channelMode : sessionMode
+      if (accessMode === 'disabled') return { accessMode, workspaceScope: null }
+      const workspaceScope = workspaceMemoryScopeOf(db, sessionId)
+      return { accessMode: workspaceScope?.mode === 'disabled' ? 'disabled' : accessMode, workspaceScope }
+    }
+    catch {
+      return { accessMode: 'disabled', workspaceScope: null }
     }
   }
 
@@ -837,35 +867,11 @@ export function createMemoryRepo(db: DatabaseSync) {
         : listRecentStmt.all(agentId, limit)) as unknown as MemoryRow[]
     },
 
-    /** Memory Fabric 访问策略：session 覆盖 channel（inherit = 沿用默认）。
-     *  R33 工作区绑定：会话绑定的工作区 memory.mode=disabled → 结果覆盖为 disabled
-     *  （不删任何行，只停读写；工作区查找失败保持 legacy 结果不变）。 */
-    memoryAccessMode(channelId: string, sessionId?: string | null): 'inherit' | 'isolated' | 'disabled' | 'readonly' {
-      try {
-        const sessionMode = sessionId
-          ? (db.prepare('SELECT memory_access_mode AS mode FROM channel_sessions WHERE id = ?').get(sessionId) as { mode?: string } | undefined)?.mode
-          : undefined
-        let resolved: 'inherit' | 'isolated' | 'disabled' | 'readonly'
-        if (sessionMode && sessionMode !== 'inherit') resolved = sessionMode as 'isolated' | 'disabled' | 'readonly'
-        else {
-          const channelMode = (db.prepare('SELECT memory_access_mode AS mode FROM channels WHERE id = ?').get(channelId) as { mode?: string } | undefined)?.mode
-          resolved = (channelMode === 'isolated' || channelMode === 'disabled' || channelMode === 'readonly') ? channelMode : 'inherit'
-        }
-        if (resolved !== 'disabled') {
-          const wsScope = workspaceMemoryScopeOf(db, sessionId)
-          if (wsScope?.mode === 'disabled') return 'disabled'
-        }
-        return resolved
-      }
-      catch {
-        return 'inherit'
-      }
-    },
+    resolveMemoryPolicy,
 
-    /** R33 工作区记忆作用域（B3 单一助手）：会话绑定 → { workspaceId, mode, channelIds } | null。
-     *  未绑定/查找失败 → null（legacy 口径）。workspace 模式的跨频道读取限制在 channelIds 内。 */
-    workspaceMemoryScopeOf(sessionId?: string | null): WorkspaceMemoryScope | null {
-      return workspaceMemoryScopeOf(db, sessionId)
+    /** 只需要读写档位的调用方也使用同一套 fail-closed 策略。 */
+    memoryAccessMode(channelId: string, sessionId?: string | null): MemoryAccessMode {
+      return resolveMemoryPolicy(channelId, sessionId).accessMode
     },
 
     /** 批次 J：核心块 / 文件索引 / 工作记忆（Fabric 注入面） */

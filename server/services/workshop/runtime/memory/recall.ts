@@ -290,7 +290,7 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
     const totalBudget = explicit ?? memoryCfg().inject_total
     const scope = recallOpts.scope ?? 'auto'
     const sessionId = recallOpts.sessionId ?? this.opts.sessionId
-    const accessMode = this.repo.memoryAccessMode(this.opts.channelId, sessionId)
+    const { accessMode, workspaceScope } = this.repo.resolveMemoryPolicy(this.opts.channelId, sessionId)
     if (accessMode === 'disabled') return null
     const scored = await this.rank(query, scope, { excludeCurated: true, relatedTaskIds: recallOpts.relatedTaskIds, sessionId, scopeContext: recallOpts.scopeContext, automatic: true, signal: recallOpts.signal, asOf: recallOpts.asOf })
     recallOpts.signal?.throwIfAborted()
@@ -426,12 +426,8 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
       const owner = this.opts.ownerUserId ?? this.repo.contextFor(this.opts.channelId).ownerUserId
       const matchQuery = buildMatchQuery(query)
       if (owner && matchQuery) {
-        // R33 工作区记忆作用域:绑定 workspace 且 memory.mode=workspace 的会话,owner 级共享区
-        // (scope_kind='global',跨频道)只读挂载频道集合内的行;未绑定/inherit/disabled → 原口径。
-        const wsScope = typeof this.repo.workspaceMemoryScopeOf === 'function'
-          ? this.repo.workspaceMemoryScopeOf(sessionId)
-          : null
-        const wsChannelIds = wsScope?.mode === 'workspace' ? wsScope.channelIds : undefined
+        // workspace 模式只读挂载频道；与前面的访问档位共用同一次策略解析。
+        const wsChannelIds = workspaceScope?.mode === 'workspace' ? workspaceScope.channelIds : undefined
         const sharedBudget = memorySharedTokens()
         let sharedUsed = 0
         let sharedCount = 0

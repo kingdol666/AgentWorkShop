@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { getOps } from '../ops/ops'
 import { securityHitlTimeoutMode, securityHitlTimeoutMs } from '../settings'
 import { AppError } from '@/server/utils/errors'
-import { getHitlRegistry, resolveHitlRuntime } from './hitl-registry'
+import { getHitlRegistry, resolveHitlRuntime, SCHEDULE_HITL_POLICY } from './hitl-registry'
 import { signalDeferredIndustrialApproval } from './industrial/deferred-approval'
 import { sendHitlNote } from '../runtime/platform-notice'
 import { notifyLineOperators } from '../runtime/line-notify'
@@ -181,7 +181,13 @@ class ToolApprovalService {
    *  opts.timeoutMs 覆盖本单超时窗(expiresAt 与 timer 两处同源取值;缺省 = 全局 hitl_timeout_ms);
    *  opts.payload 携带结构化审批载荷(随 pending/history 落库,前端渲染结构化审批卡)。
    *  不传 opts 的既有调用(param_control/manual-approval/recipe 门)行为不变。 */
-  request(agentId: string, nodeId: string, kind: 'dcw' | 'daq' | 'kb', detail: string, opts?: { title?: string, timeoutMs?: number, payload?: unknown, executionScope?: ExecutionScope }): Promise<ToolApprovalDecision> {
+  request(agentId: string, nodeId: string, kind: 'dcw' | 'daq' | 'kb', detail: string, opts?: {
+    title?: string
+    timeoutMs?: number
+    payload?: unknown
+    executionScope?: ExecutionScope
+    scheduleChannelId?: string
+  }): Promise<ToolApprovalDecision> {
     const executionScope = opts?.executionScope ?? currentExecutionScope()
     const hold = kind !== 'dcw' && securityHitlTimeoutMode() === 'hold'
     const configuredTimeout = opts?.timeoutMs ?? TIMEOUT_MS()
@@ -217,6 +223,9 @@ class ToolApprovalService {
       createdAt: approval.createdAt,
       expiresAt: approval.expiresAt || null,
       nodeId: approval.nodeId,
+      ...(opts?.scheduleChannelId !== undefined
+        ? { channelId: opts.scheduleChannelId, policyOverride: SCHEDULE_HITL_POLICY }
+        : {}),
     })
     // 出生即留痕:审批单落 approval_history(status=pending)。此前只在裁决/超时时落库,
     // 重启后遗留的 pending 单在历史里"查无此单"——对账把 HITL 面标 failed,历史面却无迹可查。

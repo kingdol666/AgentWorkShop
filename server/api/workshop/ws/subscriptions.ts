@@ -15,6 +15,8 @@ import { mapAgentEvent } from './event-mapping'
 import { publish, rootQueueViewOf } from './publish'
 import { publishToUser } from '../../../services/workshop/runtime/user-notification-hub'
 import { subscribeHitlEvents } from '../../../services/workshop/agents/hitl-registry'
+import { scheduleHitlPolicy, redactScheduleHitlPayload, type AepHitlItem } from '../../../../shared/workshop-protocol'
+import { hitlSessionReadable } from '../../../services/workshop/agents/hitl-decision'
 
 export function bindStreamSubscriptions(manager: AgentChannelManager, stream: ChannelStream): void {
   const channelId = stream.channelId
@@ -167,8 +169,8 @@ export function bindStreamSubscriptions(manager: AgentChannelManager, stream: Ch
  *
  *  现在双水路:
  *   ① 频道流 publish —— 订阅了该频道且通过成员鉴权的 peer 才收得到(seq/缓冲/落库/回放);
- *   ② 用户定向 hub —— 仅推给「该 Channel 的 active 成员 ∪ owner ∪ admin」,
- *      经 user-notification-hub 的 peer→userId 绑定做 recipient 隔离。
+ *   ② 用户定向 hub —— 按当前频道审批策略选择受众,定时任务请求仅发给当前属主;
+ *      落定事件仍按原受众投递,以清理先前显示的待办。
  *  **不再**调用 broadcastPeerEvent。 */
 export function bindHitlSubscription(manager: AgentChannelManager, stream: ChannelStream): void {
   stream.hitlUnsub?.()
@@ -177,25 +179,30 @@ export function bindHitlSubscription(manager: AgentChannelManager, stream: Chann
   const channel = manager.deps.repos.channels.findById(stream.channelId)
   stream.hitlUnsub = subscribeHitlEvents(stream.channelId, (e) => {
     // ① 频道流(seq/环形缓冲/落库/回放)—— 这是**审计与回放**轨迹,不是可操作通道。
-    //    审批动作本身另受两道闸门约束:REST pending 快照按可裁决性过滤、
-    //    respond 走决策服务(requireCanApprove + claimPending),所以频道成员"看得到轨迹"
-    //    不等于"能审批"。此处不下发敏感字段(载荷即 AepHitlItem 协议面,不含凭据)。
+    //    计划审批的完整定义只进入 owner-targeted delivery 与 owner REST；成员频道轨迹
+    //    只保留可核对的元数据，避免 durable replay 泄漏可执行 detail/payload。
+    //    审批动作本身另受两道闸门约束:REST pending 快照按可裁决性过滤、respond 走决策服务。
     //    平台 session 由 agent clone 行推导；payload.sessionId 仍是 harness 引擎会话，不能混用。
     const platformSessionId = manager.sessionIdOfAgent(stream.channelId, e.agentId) ?? null
     const payload = platformSessionId && e.payload && typeof e.payload === 'object'
       ? { ...(e.payload as unknown as Record<string, unknown>), platformSessionId }
       : e.payload
-    publish(manager, stream, e.type, payload, { agentId: e.agentId, sessionId: platformSessionId })
-    // ② 定向通知(用户级 hub):**按审批资格**扇出,而不是按频道成员资格 ——
+    const auditPayload = redactScheduleHitlPayload(e.payload.kind, payload)
+    publish(manager, stream, e.type, auditPayload, { agentId: e.agentId, sessionId: platformSessionId })
+    // ② 定向通知(用户级 hub):完整 payload 仅发送给已计算出的受众。
     //    owner_only 频道里普通成员不该收到"需要你处理"的定向提示。
     //    权限模型 v3:再按条目产线锚点过滤 —— 对该产线无 grant 的用户不推送
     //    (锚点从载荷推导,回退 channel.line_id;admin 恒收,锚点缺失不过滤)。
-    const itemLine = lineOfHitlItem((e.payload ?? {}) as { nodeId?: string, kind?: string }, channel?.lineId)
-    for (const userId of hitlAudience(manager, stream.channelId)) {
+    const itemLine = lineOfHitlItem(e.payload, channel?.lineId)
+    const requestPolicy = e.type === 'hitl.request' ? scheduleHitlPolicy(e.payload.kind, e.payload as AepHitlItem) : undefined
+    for (const userId of hitlAudience(manager, stream.channelId, requestPolicy)) {
       if (itemLine && !adminIds.has(userId)) {
         const u = userRepository.findById(userId)
         if (!u || lineMode(u, itemLine) === 'none') continue
       }
+      // session-scoped 待办:读不了该平台会话的用户连定向提示也不收(与 pending/决策同口径)
+      if (platformSessionId && !hitlSessionReadable(stream.channelId, platformSessionId,
+        { id: userId, role: userRepository.findById(userId)?.role ?? 'user' })) continue
       publishToUser(userId, e.type, payload, { eventId: `${e.type}:${(e.payload as { kind?: string, id?: string }).kind}:${(e.payload as { id?: string }).id}` })
     }
   })

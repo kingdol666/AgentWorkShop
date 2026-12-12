@@ -225,6 +225,7 @@ test('cross-channel industrial search checks requester and source modes', () => 
     requireMember: () => object
     channelModeForAgent: () => string
     channelModeOf: (channelId: string) => string
+    sessionIdOfAgent: () => string
     channelSessionScopeOfAgent: (channelId: string, agentId: string) => { sessionId: string, productId: string, lineId: string, bindingSnapshotHash: string, bindingSnapshotRevision: number } | null
     otherSameOwnerChannels: () => Array<{ id: string, name: string }>
     deps: unknown
@@ -238,13 +239,14 @@ test('cross-channel industrial search checks requester and source modes', () => 
   inst.channelModeOf = () => source
   inst.otherSameOwnerChannels = () => [{ id: 'other', name: 'Other' }]
   const trustedScope = { sessionId: 'sess', productId: 'prod', lineId: 'line', bindingSnapshotHash: 'hash', bindingSnapshotRevision: 1 }
+  inst.sessionIdOfAgent = () => trustedScope.sessionId
   inst.channelSessionScopeOfAgent = () => trustedScope
   inst.deps = { repos: {
     channels: { findById: () => ({ lineId: 'line' }), list: () => [{ id: 'other', name: 'Other', enabled: 1, ownerUserId: 'owner' }] },
     memories: { searchExperienceAcross: () => {
       searches++
       return []
-    }, channelScope: () => ({ lineId: 'line', productId: 'prod' }), touch: () => {}, memoryAccessMode: () => 'inherit' },
+    }, channelScope: () => ({ lineId: 'line', productId: 'prod' }), touch: () => {}, resolveMemoryPolicy: () => ({ accessMode: 'inherit', workspaceScope: null }) },
   } }
   const query = { query: 'test', scope: 'line' as const }
   assert.deepEqual(inst.searchSharedExperience('ch', 'agent', query), [])

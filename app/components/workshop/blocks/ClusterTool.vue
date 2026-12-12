@@ -40,11 +40,18 @@ useVisibleInterval(() => {
   if (calls.value.some(call => call.state === 'running')) now.value = Date.now()
 }, 1000, { bgMs: 30_000 })
 const startedAt = computed(() => new Map(events.value.map(event => [event.seq, timestampMs(event.at)])))
-function elapsedOf(call: { seq: number, state: string }): string {
-  if (call.state !== 'running') return ''
+function elapsedOf(call: { seq: number, state: string, endSeq?: number }): string {
   const started = startedAt.value.get(call.seq)
   if (!started) return ''
-  const seconds = Math.max(0, Math.floor((now.value - started) / 1000))
+  if (call.state === 'running') {
+    const seconds = Math.max(0, Math.floor((now.value - started) / 1000))
+    return seconds >= 1 ? t('workshopActivity.elapsed', { n: seconds }) : ''
+  }
+  // 完成态耗时:结束帧时间 − 开始帧时间;结果行保留真实执行时长。
+  if (!call.endSeq) return ''
+  const ended = startedAt.value.get(call.endSeq)
+  if (!ended) return ''
+  const seconds = Math.max(0, Math.round((ended - started) / 1000))
   return seconds >= 1 ? t('workshopActivity.elapsed', { n: seconds }) : ''
 }
 const stateIcon = {

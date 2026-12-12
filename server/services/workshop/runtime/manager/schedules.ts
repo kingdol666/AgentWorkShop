@@ -283,7 +283,8 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     let state: string | undefined
     let consecutiveFailures: number | undefined
     // 在途计划只停用后续触发，状态继续由 runtime 按实际结果收口。
-    if (patch.enabled === 0 && row.state !== 'running') {
+    // done 的 once 计划本就已停用(enabled=0):暂停不得改写终态，否则 run-now 的 done 豁免失效。
+    if (patch.enabled === 0 && row.state !== 'running' && row.state !== 'done') {
       state = 'disabled'
     }
     else if (patch.enabled === 1) {

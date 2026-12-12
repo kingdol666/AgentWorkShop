@@ -498,6 +498,7 @@ useHead({ title: () => t('titles.schedules') })
             :options="channelOptions"
             :disabled="!!editingId"
             show-search
+            option-filter-prop="label"
             :placeholder="t('sched.fChannelPh')"
           />
         </a-form-item>

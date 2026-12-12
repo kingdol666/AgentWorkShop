@@ -150,7 +150,8 @@ test('楔死兜底对 once 计划同样生效:唯一一轮收口为 done', async
   const fx = fixture(t)
   const view = fx.manager.createSchedule(owner, {
     channelId: fx.channelId, name: 'wedge-once', title: 'x', mode: 'once',
-    runAt: realNow(60_000).toISOString(),
+    // 60s 是创建校验的下界;压线会因毫秒级时钟推进偶发 400。此处测楔死兜底,取宽裕值。
+    runAt: realNow(120_000).toISOString(),
   })
   const { runtime } = runtimeOf(fx, { taskState: () => 'WORKING' })
   await runtime.fire(fx.schedules.findById(view.id)!, 'timer', realNow())
@@ -233,6 +234,52 @@ test('webhook 外送:真实送达 → push=delivered;连续 500 → push=failed(
   const failedRow = fx.notificationsOf(owner.id).find(n => n.payload.runState === 'FAILED')!
   assert.equal(failedRow.payload.push, 'failed')
   assert.match(String(failedRow.payload.pushError ?? ''), /500|非 2xx/)
+})
+
+test('webhook 不跟随重定向:3xx 目标未经出站护栏校验 → push=failed 且不重试', async (t) => {
+  process.env.AW_ALLOW_PRIVATE_OUTBOUND = '1'
+  const hits = { hook: 0, redirected: 0 }
+  let redirectTarget = ''
+  const server = createServer((req, res) => {
+    req.resume()
+    req.on('end', () => {
+      if (req.url === '/hook') {
+        hits.hook++
+        res.writeHead(307, { location: redirectTarget })
+        res.end()
+      }
+      else {
+        hits.redirected++
+        res.writeHead(200)
+        res.end('{}')
+      }
+    })
+  })
+  t.after(() => {
+    server.close()
+    delete process.env.AW_ALLOW_PRIVATE_OUTBOUND
+  })
+  const port = await listenAsync(server)
+  redirectTarget = `http://127.0.0.1:${port}/redirected`
+
+  const fx = fixture(t)
+  fx.prefs.set(owner.id, `http://127.0.0.1:${port}/hook`)
+  const view = fx.manager.createSchedule(owner, {
+    channelId: fx.channelId, name: 'redirect', title: 'x', mode: 'interval', intervalMs: 3_600_000,
+  })
+  const { runtime } = runtimeOf(fx, { taskState: () => 'COMPLETED' })
+  await runtime.fire(fx.schedules.findById(view.id)!, 'timer', realNow())
+  await runtime.tick(realNow(120_000))
+  await waitFor(async () => {
+    const rows = fx.notificationsOf(owner.id)
+    return rows.length === 1 && rows[0]!.payload.push !== 'pending'
+  })
+  const row = fx.notificationsOf(owner.id)[0]!
+  assert.equal(row.payload.push, 'failed')
+  assert.match(String(row.payload.pushError ?? ''), /重定向/)
+  await new Promise(r => setTimeout(r, 300))
+  assert.equal(hits.hook, 1, '重定向是配置错误:不重试')
+  assert.equal(hits.redirected, 0, '不把 POST 跟到未经校验的目标')
 })
 
 test('未配置外送 → skipped;私网/环回目标被 SSRF 防护拒绝 → push=failed(不出网)', async (t) => {

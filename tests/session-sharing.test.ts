@@ -3,6 +3,9 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -20,6 +23,7 @@ const { createTeamMemberRepo } = await import('../server/services/workshop/db/te
 const { createMessageRepo } = await import('../server/services/workshop/db/message.repo')
 const { createSubscriptionRepo } = await import('../server/services/workshop/db/subscription.repo')
 const { createChannelMemberRepo } = await import('../server/services/workshop/db/channel-member.repo')
+const { createUserRepo } = await import('../server/services/workshop/db/user.repo')
 const { createAgentChannelManager } = await import('../server/services/workshop/runtime/manager')
 const { createAgentImpl } = await import('../server/services/workshop/agents/factory')
 
@@ -42,6 +46,7 @@ function fixture() {
       channelEvents: createChannelEventRepo(db),
       teams: createTeamRepo(db),
       teamMembers: createTeamMemberRepo(db),
+      users: createUserRepo(db),
     },
     implFactory: createAgentImpl,
     db,
@@ -155,6 +160,85 @@ test('私有会话：非成员不可读；邀请→接受后才可读/发言', a
   }
 })
 
+test('会话邀请在受邀者接受前不授予频道成员资格', async (t) => {
+  const f = fixture()
+  try {
+    // 外部受邀者必须是真实用户行(邀请路径会查用户表);AW_HOME 已由运行环境指向临时目录。
+    const { userRepository } = await import('../server/repositories/user.repository')
+    t.after(() => userRepository.close?.())
+    const guest = userRepository.create({ name: '受邀访客', email: `invite-guest-${Date.now()}@example.test`, password: `Guest#${Date.now()}`, role: 'user', status: 'active' })
+    const outsider = { id: guest.id, role: 'user' }
+    const membershipOf = (channelId: string) => f.members.findOne(channelId, outsider.id)?.status ?? 'absent'
+
+    // 公开+开放聊天频道:邀请阶段零授权写入;拒绝后也没有频道身份
+    const pub = await f.manager.createChannel({ name: '公开频道', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    f.channels.update(pub.channelId, { visibility: 'public', chatEnabled: 1 })
+    const pubSession = await f.manager.createChannelSession({ channelId: pub.channelId, actor: owner, title: '公开频道的私有会话', visibility: 'private' })
+    const invited = f.manager.inviteSessionMembers({
+      channelId: pub.channelId, sessionId: pubSession.sessionId, actor: owner, userIds: [outsider.id],
+    })
+    assert.deepEqual(invited.invited, [outsider.id])
+    assert.equal(membershipOf(pub.channelId), 'absent', '邀请不得先授予频道成员资格')
+    assert.equal(f.manager.declineSessionInvite(pubSession.sessionId, outsider).declined, true)
+    assert.equal(membershipOf(pub.channelId), 'absent', '拒绝会话邀请不得留下频道成员资格')
+    assert.throws(() => f.manager.requireSessionRead(pub.channelId, pubSession.sessionId, outsider),
+      (err: { code?: string }) => err.code === 'SESSION_FORBIDDEN' || err.code === 'NOT_CHANNEL_MEMBER')
+
+    // 私有频道:owner 邀请外部用户,接受那一刻才入频并挂载工作区
+    const priv = await f.manager.createChannel({ name: '私有频道', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const privSession = await f.manager.createChannelSession({ channelId: priv.channelId, actor: owner, title: '私有频道的会话', visibility: 'private' })
+    f.manager.inviteSessionMembers({
+      channelId: priv.channelId, sessionId: privSession.sessionId, actor: owner, userIds: [outsider.id],
+    })
+    assert.equal(membershipOf(priv.channelId), 'absent', '私有频道邀请同样不得先入频')
+    assert.throws(() => f.manager.requireSessionRead(priv.channelId, privSession.sessionId, outsider),
+      (err: { code?: string }) => err.code === 'SESSION_FORBIDDEN' || err.code === 'NOT_CHANNEL_MEMBER')
+    const accepted = f.manager.acceptSessionInvite(privSession.sessionId, outsider)
+    assert.equal(accepted.canRead, true)
+    assert.equal(membershipOf(priv.channelId), 'active', '接受邀请时才授予频道成员资格')
+    assert.ok(accepted.workspaceId, '接受邀请时挂载频道工作区')
+    assert.equal(f.manager.sessionAccessOf(priv.channelId, privSession.sessionId, outsider).canPost, true)
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+test('session mention matching requires a name boundary', async () => {
+  const { pickSessionMentionTarget, pickSessionMentionTargets } = await import('../server/services/workshop/runtime/manager/session-target')
+  const candidates = [
+    { agentId: 'a-alice', name: 'Alice' },
+    { agentId: 'b-alice2', name: 'Alice2' },
+  ]
+  assert.equal(pickSessionMentionTarget('请 @Alice2 复核', candidates)?.agentId, 'b-alice2', '@Alice2 不得前缀命中 Alice')
+  assert.equal(pickSessionMentionTarget('请 @Alice 复核', candidates)?.agentId, 'a-alice')
+  assert.equal(pickSessionMentionTarget('请 @Alice2 复核', [candidates[0]!]), null, '会话里只有 Alice 时,@Alice2 不投递')
+  assert.deepEqual(pickSessionMentionTargets('@Alice 和 @Alice2 各看一下', candidates).map(row => row.agentId), ['a-alice', 'b-alice2'])
+  assert.deepEqual(pickSessionMentionTargets('@Alice2 看一下', [candidates[0]!]), [], '词边界不成立时不产生目标')
+})
+
+test('active session members cannot be renamed or disabled from the channel API', async () => {
+  const f = fixture()
+  try {
+    const ch = await f.manager.createChannel({ name: '克隆守卫频道', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    f.members.upsert({ channelId: ch.channelId, userId: member.id, role: 'member', status: 'active' })
+    const created = await f.manager.createChannelSession({ channelId: ch.channelId, actor: owner, title: '守卫会话', visibility: 'private' })
+    const roster = await f.manager.listSessionMembers(ch.channelId, created.sessionId, owner)
+    const clone = roster.agents.find(row => row.sessionRole === 'lead')!
+    await assert.rejects(f.manager.updateChannelAgent(clone.agentId, { enabled: 0 }),
+      { code: 'SESSION_RUNTIME_API_REQUIRED' }, '活跃会话成员不能从频道接口停用')
+    await assert.rejects(f.manager.updateChannelAgent(clone.agentId, { name: 'RenamedClone' }),
+      { code: 'SESSION_RUNTIME_API_REQUIRED' }, '活跃会话成员不能从频道接口改名')
+    assert.equal(f.channelAgents.findById(clone.agentId)?.enabled, 1)
+    assert.notEqual(f.channelAgents.findById(clone.agentId)?.name, 'RenamedClone')
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
 test('可见性切换：creator 可公开/收回；成员数随加入/离开变化', async () => {
   const f = fixture()
   try {
@@ -215,6 +299,126 @@ test('活动手工会话可追加 worker clone，session.memberMap 与 runtime �
     f.db.close()
   }
 })
+
+test('session workers can be created directly from a template and from a worker in another channel', async () => {
+  const f = fixture()
+  try {
+    const source = await f.manager.createChannel({ name: 'Worker source', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const target = await f.manager.createChannel({ name: 'Worker target', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const session = await f.manager.createChannelSession({ channelId: target.channelId, actor: owner })
+    const template = await f.manager.createAgent({ name: 'Template Worker', harness: 'mock', ownerUserId: owner.id, config: { systemPrompt: 'template prompt' } })
+    const worker = await f.manager.addAgentToChannel({ channelId: source.channelId, agentId: template.id, role: 'worker', actor: owner, configOverride: { systemPrompt: 'source instance prompt' } })
+    const direct = await f.manager.addSessionAgent(target.channelId, session.sessionId, { templateId: template.id }, owner)
+    const cross = await f.manager.addSessionAgent(target.channelId, session.sessionId, {
+      templateId: template.id, source: { channelId: source.channelId, workerId: worker.id },
+    }, owner)
+    assert.notEqual(direct.member.cloneId, cross.member.cloneId)
+    for (const added of [direct, cross]) {
+      const clone = f.channelAgents.findById(added.member.cloneId)!
+      assert.equal(clone.templateId, null, 'session worker must not be a channel template routing alias')
+      assert.equal(clone.sessionId, session.sessionId)
+      assert.equal(clone.channelId, target.channelId)
+      assert.equal(clone.cloneOfAgentId, null)
+      assert.equal(clone.sessionRole, 'worker')
+      assert.equal(JSON.parse(clone.configJson).systemPrompt, 'template prompt')
+      assert.equal(added.runtime.baseAgentId, null)
+    }
+    assert.equal(f.channelAgents.listByChannel(target.channelId).filter(row => !row.sessionId).length, 1)
+    assert.deepEqual(f.manager.listChannelAgentInstances(template.id).map(instance => instance.id), [worker.id])
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+test('session worker sources list only manageable channels and active visible templates', async () => {
+  const f = fixture()
+  try {
+    const own = await f.manager.createChannel({ name: 'Own source', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const other = await f.manager.createChannel({ name: 'Other source', ownerUserId: member.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const target = await f.manager.createChannel({ name: 'Target', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+    const session = await f.manager.createChannelSession({ channelId: target.channelId, actor: owner, visibility: 'channel' })
+    f.members.upsert({ channelId: target.channelId, userId: member.id, role: 'member', status: 'active' })
+    const template = await f.manager.createAgent({ name: 'Shared worker', harness: 'mock', visibility: 'public', ownerUserId: member.id })
+    const privateTemplate = await f.manager.createAgent({ name: 'Private worker', harness: 'mock', ownerUserId: member.id })
+    const source = await f.manager.addAgentToChannel({ channelId: own.channelId, agentId: template.id, role: 'worker', actor: owner })
+    await f.manager.addAgentToChannel({ channelId: other.channelId, agentId: template.id, role: 'worker', actor: member })
+
+    const catalog = f.manager.listSessionWorkerSources(target.channelId, session.sessionId, owner)
+    assert.deepEqual(catalog.channelWorkers, [{
+      channelId: own.channelId, channelName: 'Own source', workerId: source.id, workerName: source.name,
+      template: { id: template.id, name: 'Shared worker', harness: 'mock' },
+    }])
+    assert.ok(!catalog.templates.some(item => item.id === privateTemplate.id))
+    assert.throws(() => f.manager.listSessionWorkerSources(target.channelId, session.sessionId, member), { code: 'SESSION_FORBIDDEN' })
+
+    await f.manager.updateAgent(template.id, { enabled: 0 })
+    const after = f.manager.listSessionWorkerSources(target.channelId, session.sessionId, owner)
+    assert.ok(!after.templates.some(item => item.id === template.id))
+    assert.deepEqual(after.channelWorkers, [])
+    await assert.rejects(f.manager.addSessionAgent(target.channelId, session.sessionId, { templateId: template.id }, owner), { code: 'AGENT_DISABLED' })
+    assert.equal(f.channelAgents.listByChannel(target.channelId).length, 2)
+  }
+  finally {
+    await f.manager.shutdown()
+    f.db.close()
+  }
+})
+
+for (const blockedBy of ['harness availability', 'spawn policy'] as const) {
+  test(`session worker discovery omits templates blocked by ${blockedBy}`, async (t) => {
+    const f = fixture()
+    try {
+      const source = await f.manager.createChannel({ name: 'Source', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+      const target = await f.manager.createChannel({ name: 'Target', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' } })
+      const { sessionId } = await f.manager.createChannelSession({ channelId: target.channelId, actor: owner })
+      const admin = { id: owner.id, role: 'admin' }
+      const needsCommand = blockedBy === 'harness availability'
+      const actor = needsCommand ? admin : owner
+      const harness = needsCommand ? 'omp' : 'mock'
+      let initialConfig: Record<string, unknown> = {}
+      let nextConfig: Record<string, unknown> = { args: ['--test-only'] }
+      if (needsCommand) {
+        const dir = mkdtempSync(join(tmpdir(), 'aw-worker-probe-'))
+        t.after(() => rmSync(dir, { recursive: true, force: true }))
+        const command = join(dir, 'omp')
+        // Availability probes the file without launching it. Change the path to avoid the probe cache.
+        writeFileSync(command, '')
+        initialConfig = { command }
+        nextConfig = { command: join(dir, 'missing', 'omp') }
+      }
+      const candidate = await f.manager.createAgent({ name: 'Candidate', harness, ownerUserId: owner.id, config: initialConfig })
+      const worker = await f.manager.addAgentToChannel({ channelId: source.channelId, agentId: candidate.id, role: 'worker', actor })
+      const allowed = await f.manager.createAgent({ name: 'Available Worker', harness: 'mock', ownerUserId: owner.id })
+      const allowedWorker = await f.manager.addAgentToChannel({ channelId: source.channelId, agentId: allowed.id, role: 'worker', actor })
+      const list = () => f.manager.listSessionWorkerSources(target.channelId, sessionId, actor)
+      const before = list()
+      assert.ok(before.templates.some(template => template.id === candidate.id))
+      assert.ok(before.channelWorkers.some(item => item.workerId === worker.id))
+
+      await f.manager.updateAgent(candidate.id, { config: nextConfig })
+
+      const rejection = { code: needsCommand ? 'HARNESS_UNAVAILABLE' : 'HARNESS_SPAWN_FORBIDDEN' }
+      const choice = { templateId: candidate.id }
+      await assert.rejects(f.manager.addSessionAgent(target.channelId, sessionId, choice, actor), rejection)
+      await assert.rejects(f.manager.addSessionAgent(target.channelId, sessionId, {
+        ...choice, source: { channelId: source.channelId, workerId: worker.id },
+      }, actor), rejection)
+      assert.equal(f.channelAgents.listByChannel(target.channelId).length, 2)
+
+      const after = list()
+      assert.deepEqual({
+        templates: after.templates.map(template => template.id).filter(id => id === candidate.id || id === allowed.id),
+        channelWorkers: after.channelWorkers.map(item => item.workerId),
+      }, { templates: [allowed.id], channelWorkers: [allowedWorker.id] })
+    }
+    finally {
+      await f.manager.shutdown()
+      f.db.close()
+    }
+  })
+}
 
 test('local worker belongs only to its session and supports existing runtime edits', async () => {
   const f = fixture()
