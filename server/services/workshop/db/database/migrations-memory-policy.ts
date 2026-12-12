@@ -14,8 +14,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { migrateAddColumn } from './migrations'
 
 export function migrateMemoryAccessMode(db: DatabaseSync): void {
+  // Only missing columns get the legacy default. Leave stored values for the strict resolver to validate.
   migrateAddColumn(db, 'channels', 'memory_access_mode', 'TEXT NOT NULL DEFAULT \'inherit\'')
   migrateAddColumn(db, 'channel_sessions', 'memory_access_mode', 'TEXT NOT NULL DEFAULT \'inherit\'')
-  db.prepare(`UPDATE channels SET memory_access_mode = 'inherit' WHERE memory_access_mode NOT IN ('inherit','isolated','disabled','readonly')`).run()
-  db.prepare(`UPDATE channel_sessions SET memory_access_mode = 'inherit' WHERE memory_access_mode NOT IN ('inherit','isolated','disabled','readonly')`).run()
 }

@@ -4,6 +4,7 @@
 // agent.message 携带全文定稿(去重);hitl 增删幂等(kind+id)。
 // 可被 tsx/单测与 scripts/tui-smoke.mjs 无头驱动。
 // ============================================================
+import { scheduleHitlPolicy } from '../../shared/schedule-hitl.mjs'
 import { pushLog } from './state.mjs'
 
 const STREAM_TAIL = 4000
@@ -117,8 +118,13 @@ export function reduceEnvelope(state, e) {
       return 'handled'
     }
     case 'hitl.request': {
-      upsertHitl(state, e.payload)
       const it = e.payload
+      // A sequenced schedule frame is audit only. The server targets the live request to the owner.
+      if (scheduleHitlPolicy(it.kind, it) && e.seq !== 0) {
+        pushLog(state, 'notice', `仅频道属主可审批:${it.title}(${it.agentName})`)
+        return 'handled'
+      }
+      upsertHitl(state, it)
       pushLog(state, 'hitl', `⏸ 需要人工处理:${it.title}(${it.agentName})—— /hitl 查看并作答`)
       return 'handled'
     }

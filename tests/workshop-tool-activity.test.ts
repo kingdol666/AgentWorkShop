@@ -45,9 +45,24 @@ test('tool results update the original calls across intervening progress, in rev
     [1, 'error', 'First input unavailable'],
     [3, 'ok', 'Second input available'],
   ])
+  // 完成态必须能取到结束帧序号（耗时=结束帧时间-开始帧时间），运行中调用保持无 endSeq。
+  assert.deepEqual(projectToolCalls(group.events).map(row => [row.seq, row.endSeq ?? null]), [
+    [1, 8],
+    [3, 6],
+  ])
   const reopened = new BlockClusterer()
   reopened.sync(events)
   assert.deepEqual(projectToolCalls(reopened.blocks[0]!.events), projectToolCalls(group.events))
+})
+
+test('oversized replayed args previews are clamped to the producer cap', () => {
+  const oversized = 'x'.repeat(201)
+  const rows = projectToolCalls([
+    tool(1, 'a', 'start', { argsPreview: oversized }),
+    tool(2, 'a', 'end', { status: 'ok' }),
+  ])
+  assert.equal(rows[0]!.args?.length, 200, 'args preview must never exceed 200 characters')
+  assert.notEqual(rows[0]!.args, oversized)
 })
 
 test('matching call IDs do not merge across session or task and pending calls settle on idle', () => {

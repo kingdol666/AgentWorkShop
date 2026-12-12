@@ -18,7 +18,7 @@ import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { getHitlRegistry } from '@/server/services/workshop/agents/hitl-registry'
-import { canDecideHitlChannel, ensureHitlReconciled, snapshotOfRow, sweepPhantomHitl } from '@/server/services/workshop/agents/hitl-decision'
+import { canDecideHitlChannel, ensureHitlReconciled, hitlSessionReadable, scheduleHitlPolicy, snapshotOfRow, sweepPhantomHitl } from '@/server/services/workshop/agents/hitl-decision'
 import { lineOfHitlItem } from '@/server/services/workshop/agents/hitl-decision/line-of'
 import { lineMode } from '@/server/services/workshop/permissions'
 import type { AepHitlItem } from '../../../../shared/workshop-protocol'
@@ -49,12 +49,14 @@ export default defineApiHandler(async (event) => {
       const chLine = manager.deps.repos.channels.findById(i.channelId)?.lineId
       const itemLine = lineOfHitlItem(i, chLine)
       if (itemLine && user.role !== 'admin' && lineMode(user, itemLine) === 'none') return false
+      // session-scoped 待办:读不了该平台会话的用户不进快照(与定向投递/决策同口径)
+      if (!hitlSessionReadable(i.channelId, i.platformSessionId, acting)) return false
       // 策略/资格以持久化行为准(创建时冻结);无行(降级登记)按当前 Channel 策略判定
       const row = repo.find(i.kind, i.id)
-      const opts = row
-        ? { policy: row.policy, snapshot: snapshotOfRow(row) }
-        : { policy: i.policy }
-      return canDecideHitlChannel(i.channelId, acting, opts)
+      return canDecideHitlChannel(i.channelId, acting, {
+        policy: scheduleHitlPolicy(i.kind, row, i) ?? row?.policy ?? i.policy,
+        snapshot: row ? snapshotOfRow(row) : undefined,
+      })
     })
   return { items }
 })

@@ -7,6 +7,8 @@
  *   最多 3 次尝试(1s/2s 退避),单次 5s 超时;调用方决定是否 fire-and-forget。
  * - SSRF 护栏与报警 webhook 同源(net/ssrf):协议白名单 + 解析后私网/环回拒绝,
  *   仅 AW_ALLOW_PRIVATE_OUTBOUND=1 显式放行内网目标。
+ * - 不跟随重定向(与 MCP/egress 出站同一约定):护栏只校验初始 URL,3xx 的目标未经校验;
+ *   3xx 按失败如实返回且不重试(重定向是配置错误,不是瞬时故障)。
  */
 import { allowPrivateOutbound, assertSafeHttpUrl } from '../net/ssrf'
 
@@ -29,19 +31,27 @@ export interface WebhookPushPayload {
 
 const RETRIES = 3
 
-/** 单次 POST(成功 = 2xx) */
-async function postOnce(url: string, body: string): Promise<{ ok: boolean, status?: number, error?: string }> {
+/** 单次 POST(成功 = 2xx)。retry=false 表示再试也不会变(成功或重定向),不再占用重试 */
+async function postOnce(url: string, body: string): Promise<{ result: WebhookPushResult, retry: boolean }> {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
       signal: AbortSignal.timeout(5000),
+      redirect: 'manual',
     })
-    return res.ok ? { ok: true, status: res.status } : { ok: false, status: res.status, error: `webhook 返回非 2xx 状态 ${res.status}` }
+    if (res.ok) return { result: { ok: true, status: res.status }, retry: false }
+    if (res.status >= 300 && res.status < 400) {
+      return {
+        result: { ok: false, status: res.status, error: `webhook 返回重定向(HTTP ${res.status}),已拒绝跟随:请填写机器人的最终地址` },
+        retry: false,
+      }
+    }
+    return { result: { ok: false, status: res.status, error: `webhook 返回非 2xx 状态 ${res.status}` }, retry: true }
   }
   catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { result: { ok: false, error: err instanceof Error ? err.message : String(err) }, retry: true }
   }
 }
 
@@ -60,8 +70,9 @@ export async function pushWebhookPayload(payload: WebhookPushPayload, url: strin
   const body = JSON.stringify({ kind: payload.kind, text: payload.text, ...(payload.meta ?? {}) })
   let last: WebhookPushResult = { ok: false, error: '未尝试' }
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
-    last = await postOnce(target.toString(), body)
-    if (last.ok) return last
+    const { result, retry } = await postOnce(target.toString(), body)
+    last = result
+    if (!retry) return last
     if (attempt < RETRIES) await new Promise(r => setTimeout(r, 2 ** (attempt - 1) * 1000))
   }
   return last

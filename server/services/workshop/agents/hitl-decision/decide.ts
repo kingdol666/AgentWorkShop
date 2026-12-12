@@ -10,7 +10,7 @@ import type { HitlRequestRow } from '../../db/database'
 import type { HitlStatus } from '../../db/hitl-request.repo'
 import { AppError } from '@/server/utils/errors'
 import { activeHitlDecisions, HitlRetryableError, isDefiniteNativeFailure, log } from './shared'
-import { assertCanDecideHitlChannel, snapshotOfRow } from './visibility'
+import { assertCanDecideHitlChannel, scheduleHitlPolicy, snapshotOfRow } from './visibility'
 import { assertDecisionPayload, normalizeDecisionPayload, statusOfDecision } from './payload'
 import { getToolApprovals } from '../tool-approvals'
 import { audit } from '../../ops/ops'
@@ -78,7 +78,17 @@ export async function decideHitlRequest(input: HitlDecisionInput): Promise<HitlD
   if (!row && !source && (!manager || !authChannelId)) {
     throw new AppError(503, 'HITL_AUTH_UNAVAILABLE', '待办无持久化授权快照且当前 Channel 授权不可用,已拒绝决策')
   }
-  assertCanDecideHitlChannel(authChannelId, user, row ? { policy: row.policy, snapshot: snapshotOfRow(row) } : {})
+  const schedulePolicy = scheduleHitlPolicy(kind, row, item)
+  if (schedulePolicy && (!channelId || channelId !== authChannelId)) {
+    throw new AppError(403, 'APPROVAL_FORBIDDEN', '定时任务审批所属频道无法确认')
+  }
+  assertCanDecideHitlChannel(authChannelId, user, {
+    policy: schedulePolicy ?? row?.policy,
+    snapshot: row ? snapshotOfRow(row) : undefined,
+    // session-scoped 待办须可读该平台会话(条目携带;仅持久化行时按 agent clone 行推导)
+    platformSessionId: item?.platformSessionId
+      ?? (manager && authChannelId && agentId ? manager.sessionIdOfAgent?.(authChannelId, agentId) ?? null : null),
+  })
 
   const decisionId = randomUUID()
   const key = `${kind}:${id}`

@@ -42,11 +42,21 @@ export default defineApiHandler(async (event) => {
     if (user) return manager.canReadWorkProjectSession(channelId, sessionId, user)
     return !manager.isWorkProjectSessionId(sessionId) || sessionId === callerSession
   })
-  // R33:条目附个性化(会话 clone 返回基础成员的生效设置;additive 字段,既有消费者零影响)
+  // R33:条目附个性化(会话 clone 返回基础成员的生效设置;additive 字段,既有消费者零影响)。
+  // 自定义指令文本与 config 同一可见性(属主/admin):能读到成员列表 ≠ 可管理该频道
+  // (遗留无主公共频道对任何登录用户可读),开关与能力面照常返回,只收掉文本。
+  const mayManage = includeConfig
   const rows = manager.deps.repos.channelAgents.listByChannel(channelId)
   const rowById = new Map(rows.map(row => [row.id, row]))
   return channelAgentSummaries(agents, { includeConfig, frozenPrefabMembers }).map((item) => {
     const row = rowById.get(item.id)
-    return row ? { ...item, personalization: agentPersonalizationOf(manager.deps.db, row) } : item
+    if (!row) return item
+    const personalization = agentPersonalizationOf(manager.deps.db, row)
+    return {
+      ...item,
+      personalization: mayManage
+        ? personalization
+        : { ...personalization, customInstructions: { ...personalization.customInstructions, text: '' } },
+    }
   })
 })

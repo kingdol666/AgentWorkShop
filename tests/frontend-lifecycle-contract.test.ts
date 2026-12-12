@@ -69,12 +69,19 @@ test('memory mode pane: visible failures, loading state between channels, rollba
   assert.match(pane, /async function loadMode\(\): Promise<void> \{\s*\n\s*if \(!channelId\.value\) return\s*\n\s*const seq = \+\+modeSeq/)
   assert.match(pane, /catch \(err\) \{[\s\S]*?modeError\.value = apiErrorMessage\(err\)/)
   assert.match(pane, /role="alert"\s*>\s*\{\{ modeError \}\}/)
-  // 换频道的加载期:单选不得显示旧值(loading 态下无选中)
-  assert.match(pane, /:checked="!modeLoading && mode === option"/)
+  // 换频道的加载期与读取失败后:单选不得显示旧值(未知/加载态下无选中)
+  assert.match(pane, /const modeKnown = ref\(false\)/)
+  assert.match(pane, /:checked="modeKnown && !modeLoading && mode === option"/)
   assert.match(pane, /:disabled="loading \|\| saving \|\| modeLoading \|\| !channelId"/)
-  // 保存失败回滚到已持久化值
-  assert.match(pane, /const previous = mode\.value\s*\n\s*\/\/ 乐观点亮单选/)
-  assert.match(pane, /catch \(err\) \{\s*\n\s*mode\.value = previous/)
+  // 保存失败回滚到已持久化值(含「是否已知」:读取失败后的显式选择被拒时,不得把旧值标成已知)
+  assert.match(pane, /const previous = mode\.value\s*\n\s*const wasKnown = modeKnown\.value\s*\n\s*\/\/ 乐观点亮单选/)
+  assert.match(pane, /catch \(err\) \{[\s\S]*?mode\.value = previous\s*\n\s*modeKnown\.value = wasKnown/)
+  // 保存期间可以切频道:请求发给发起时的频道,结果只写回它所属的频道,不改写当前频道的显示;
+  // 并作废保存期间发出的同频道读取(它可能读到保存前的旧值)
+  assert.match(pane, /async function save\(next: typeof mode\.value\): Promise<void> \{\s*\n\s*const channel = channelId\.value/)
+  assert.match(pane, /encodeURIComponent\(channel\)\}\/memory-access-mode`, \{\s*\n\s*method: 'PATCH'/)
+  assert.match(pane, /await call\(`\/api\/workshop\/channels\/\$\{encodeURIComponent\(channel\)\}\/memory-access-mode`[\s\S]*?if \(channel !== channelId\.value\) return/)
+  assert.match(pane, /modeSeq\+\+/)
 })
 
 test('workspace display settings fetch lazily when the popover opens, not on every card mount', () => {

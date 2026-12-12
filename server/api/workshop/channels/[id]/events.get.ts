@@ -13,6 +13,7 @@ import { defineApiHandler } from '../../../../utils/response'
 import { getWorkshopManager } from '../../../../plugins/workshop'
 import { resolveUser } from '../../caller'
 import type { ChannelEventRepo } from '../../../../services/workshop/db/channel-event.repo'
+import { redactScheduleHitlPayload } from '../../../../../shared/workshop-protocol'
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(200),
@@ -28,8 +29,10 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const manager = getWorkshopManager()
   const q = await zValidator(querySchema)(getQuery(event))
-  // 有 session 时按会话读权限；无 session 的频道级历史仍保持 owner/admin 口径，
-  // 避免普通成员借“不带 sessionId”读取其他会话事件。
+  // Preserve the existing channel/session read boundary. Old schedule request rows
+  // may still contain details; history never serves those details to non-owners.
+  const channel = manager.requireChannelRow(channelId)
+  const ownerView = channel.ownerUserId === user.id
   if (q.sessionId) manager.requireSessionRead(channelId, q.sessionId, user)
   else manager.getChannelForUser(channelId, user.id)
   const repo: ChannelEventRepo = (manager as unknown as { deps: { repos: { channelEvents: ChannelEventRepo } } }).deps.repos.channelEvents
@@ -62,7 +65,9 @@ export default defineApiHandler(async (event) => {
       ...(e.agentId ? { agentId: e.agentId } : {}),
       ...(e.taskId ? { taskId: e.taskId } : {}),
       ...(e.sessionId ? { sessionId: e.sessionId, scope: 'session' as const } : { scope: 'channel' as const }),
-      payload: e.payload,
+      payload: !ownerView && e.type === 'hitl.request'
+        ? redactScheduleHitlPayload((e.payload as { kind?: string } | null)?.kind ?? '', e.payload)
+        : e.payload,
     })),
   }
 })

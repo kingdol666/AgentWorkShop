@@ -366,7 +366,9 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       const membership = this.channelMemberRepo.findOne(input.channelId, userId)
       const isChannelOwner = channel.ownerUserId === userId
       if (!isChannelOwner && membership?.status !== 'active') {
-        // 外部受邀者：public+chat_enabled 走 channel joinPolicy；private 仅频道 owner/admin 可直接加。
+        // 外部受邀者：先校验资格，但**不在邀请阶段写任何授权行**（成员/挂载都在接受时落库）。
+        // public+chat 频道接受时按 joinPolicy 自助加入；private 频道要求发起人是 owner/admin，
+        // 这条已校验的邀请行就是受邀者接受时的入频凭证。
         const invitee = userRepository.findById(userId)
         if (!invitee || (invitee as { status?: string }).status === 'disabled') {
           skipped.push({ userId, reason: '用户不存在或已停用' })
@@ -376,21 +378,8 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
           skipped.push({ userId, reason: '没有该产线的访问授权' })
           continue
         }
-        if (channel.visibility === 'public' && channel.chatEnabled === 1) {
-          try {
-            const joined = this.joinChannel(input.channelId, { id: userId, role: 'user' })
-            if (joined.status === 'active') this.ensureChannelWorkspaceMount(userId, input.channelId)
-          }
-          catch (err) {
-            skipped.push({ userId, reason: err instanceof Error ? err.message : '无法加入频道' })
-            continue
-          }
-        }
-        else if (input.actor.role === 'admin' || channel.ownerUserId === input.actor.id) {
-          this.channelMemberRepo.upsert({ channelId: input.channelId, userId, role: 'member', status: 'active' })
-          this.ensureChannelWorkspaceMount(userId, input.channelId)
-        }
-        else {
+        if (!(channel.visibility === 'public' && channel.chatEnabled === 1)
+          && input.actor.role !== 'admin' && channel.ownerUserId !== input.actor.id) {
           skipped.push({ userId, reason: '私有频道需要频道 owner 邀请' })
           continue
         }
@@ -435,6 +424,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     let workspaceId: string | undefined
     const membership = this.channelMemberRepo.findOne(session.channelId, actor.id)
     const isChannelOwner = channel.ownerUserId === actor.id
+    const member = this.sessionMemberRepo().find(sessionId, actor.id)
     if (!isChannelOwner && membership?.status !== 'active') {
       if (actor.role === 'admin') {
         this.channelMemberRepo.upsert({ channelId: session.channelId, userId: actor.id, role: 'member', status: 'active' })
@@ -445,6 +435,15 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
           throw new AppError(409, 'CHANNEL_JOIN_PENDING', '频道加入申请待 owner 批准，批准后再接受会话邀请')
         }
       }
+      else if (member?.status === 'invited') {
+        // 私有频道的会话邀请 = 受邀者本人同意后的入频凭证。邀请发起人已过会话管理校验,
+        // 这里再按产线授权 fail-closed 复核(邀请到接受之间 grant 可能被撤销)。
+        const invitee = userRepository.findById(actor.id)
+        if (!invitee || (channel.lineId && lineMode(invitee, channel.lineId) === 'none')) {
+          throw new AppError(403, 'LINE_FORBIDDEN', '没有该产线的访问授权，无法接受会话邀请')
+        }
+        this.channelMemberRepo.upsert({ channelId: session.channelId, userId: actor.id, role: 'member', status: 'active' })
+      }
       else {
         throw new AppError(403, 'CHANNEL_PRIVATE', '该频道未公开，无法自行接受邀请；请联系频道 owner')
       }
@@ -454,7 +453,6 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       workspaceId = this.ensureChannelWorkspaceMount(actor.id, session.channelId).id
     }
     this.requireChannelMember(session.channelId, actor)
-    const member = this.sessionMemberRepo().find(sessionId, actor.id)
     if (!member || (member.status !== 'invited' && member.status !== 'active')) {
       throw new AppError(404, 'INVITE_NOT_FOUND', '没有待接受的会话邀请')
     }

@@ -27,7 +27,7 @@ import SessionAgentAddModal from './SessionAgentAddModal.vue'
 import SessionMemberDrawer from '@/app/components/workshop/SessionMemberDrawer.vue'
 import type { SessionMemberTarget } from '@/app/components/workshop/SessionMemberDrawer.vue'
 import type { AepHitlItem } from '#shared/workshop-protocol'
-import type { AddSessionAgentInput, AgentInfoDto } from '@/app/composables/workshop/useWorkshopApi'
+import type { AddSessionAgentInput } from '#shared/session-worker'
 
 const props = defineProps<{
   channelId: string
@@ -70,7 +70,7 @@ const inviteOpen = ref(false)
 const inviteLoading = ref(false)
 const agentAddOpen = ref(false)
 const agentAddLoading = ref(false)
-const baseAgents = ref<AgentInfoDto[]>([])
+const agentAddModal = ref<InstanceType<typeof SessionAgentAddModal> | null>(null)
 const memberDrawerOpen = ref(false)
 const memberTarget = ref<SessionMemberTarget | null>(null)
 const contextOpen = ref(false)
@@ -91,21 +91,12 @@ const inviteCandidates = computed(() => {
 const interruptedTarget = computed(() => Object.keys(sc.interruptedTurns.value)[0] ?? '')
 /** 当前正在执行的 agent（停止按钮目标） */
 const busyTarget = computed(() => Object.keys(sc.busyAgents.value)[0] ?? sc.liveAgents.value[0]?.agentId ?? '')
-const agentCandidates = computed(() => {
-  const inSession = new Set(Object.keys(sc.session.value?.memberMap ?? {}))
-  return baseAgents.value
-    .filter(a => a.enabled === 1 && a.role === 'worker' && !a.sessionId && !inSession.has(a.id))
-    .map(a => ({ id: a.id, name: a.name, harness: a.harness, role: a.role }))
-})
 
 onMounted(async () => {
   const scope = draftScope.value
   const focusFromSend = consumeChatDraftFocus(nuxtApp, scope)
   await sc.loadAll()
   await chat.loadMembers(props.channelId).catch(() => {})
-  await api.listChannelAgents(props.channelId).then((res) => {
-    baseAgents.value = res.data ?? []
-  }).catch(() => {})
   // HITL 应答资格以服务端能力视图为准：会话页也要先把 permissions 拉齐，
   // 否则弹窗会停在“读取审批权限…”。
   await chat.loadPermissions(props.channelId).catch(() => {})
@@ -220,6 +211,7 @@ async function onAddAgent(input: AddSessionAgentInput): Promise<void> {
   }
   catch (err) {
     toast.error(chatErrorMessage(err))
+    if (!disposed && !('create' in input)) void agentAddModal.value?.loadSources()
   }
   finally {
     agentAddLoading.value = false
@@ -498,8 +490,10 @@ function retry(): void {
     />
 
     <SessionAgentAddModal
+      ref="agentAddModal"
       v-model:open="agentAddOpen"
-      :candidates="agentCandidates"
+      :channel-id="channelId"
+      :session-id="sessionId"
       :loading="agentAddLoading"
       @add="onAddAgent"
     />

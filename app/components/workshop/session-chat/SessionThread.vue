@@ -21,6 +21,8 @@ import { splitLiveAgentActivity, type LiveAgentView, type SessionActivityEntry }
 import { humanSenderOf, kindOf, metaString, taskIdOf, textOf, type SessionMessageKind } from './session-message'
 import SessionCommandChip from './SessionCommandChip.vue'
 import type { CommandItem } from '@/app/utils/session-commands'
+import { scheduleHitlAnswerable } from '@/app/composables/workshop/useHitlAnswer'
+import { useChatStore } from '@/app/stores/workshop/chat'
 
 const props = defineProps<{
   messages: ChannelMessageDto[]
@@ -45,6 +47,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const chat = useChatStore()
+const canOpenHitl = (item: AepHitlItem): boolean => scheduleHitlAnswerable(item, chat.permissions[item.channelId]) ?? true
 useCodeCopy()
 
 const scroller = ref<HTMLElement | null>(null)
@@ -494,7 +498,10 @@ defineExpose({ toBottom })
           >
             {{ item.detail || item.message }}
           </p>
-          <div class="st-hitl-actions">
+          <div
+            v-if="canOpenHitl(item)"
+            class="st-hitl-actions"
+          >
             <span class="st-hitl-wait">需要你处理</span>
             <button
               type="button"
@@ -504,6 +511,10 @@ defineExpose({ toBottom })
               处理
             </button>
           </div>
+          <span
+            v-else
+            class="st-hitl-wait"
+          >{{ t('chat.approvalOwnerOnly') }}</span>
         </section>
       </div>
     </div>

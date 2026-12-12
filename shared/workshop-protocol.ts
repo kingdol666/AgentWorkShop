@@ -156,6 +156,8 @@ export interface AepSceneLayout {
  */
 export type AepHitlKind = 'omp-dialog' | 'dcw-approval' | 'codex-approval' | 'opencode-permission' | 'dsh-permission' | 'claude-permission' | 'qwen-permission' | 'hermes-permission'
 
+export { scheduleHitlPolicy, redactScheduleHitlPayload, SCHEDULE_HITL_POLICY, SCHEDULE_HITL_TITLES } from './schedule-hitl.mjs'
+
 /**
  * HITL 语义分类(v17,主计划 §8):
  * - 'question':引擎提问(自由文本 / 单选 / 多选),答案是**内容**;

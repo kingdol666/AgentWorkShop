@@ -85,7 +85,8 @@ g.__workshopManager = {
     const row = channels.findById(channelId)
     if (!row) throw new AppError(404, 'NOT_FOUND', `channel 不存在: ${channelId}`)
     const role = userRepository.findById(userId)?.role
-    if (row.ownerUserId !== userId && role !== 'admin') throw new AppError(403, 'SCOPE_VIOLATION', 'channel 不属于当前用户')
+    // 遗留无主公共频道:任何登录用户可见(与真实 access.ts 同口径);其余仅属主/admin
+    if (row.ownerUserId != null && row.ownerUserId !== userId && role !== 'admin') throw new AppError(403, 'SCOPE_VIOLATION', 'channel 不属于当前用户')
     return row
   },
   requireWritable(ownerUserId: string | null | undefined, user: { id: string, role?: string }, what: string) {
@@ -186,6 +187,9 @@ test('PATCH validation: protected tool / unknown tool / bad pattern / limits / m
   const clonePatch = await request(url.replace(baseMember.id, cloneMember.id), 'PATCH', ownerToken, fullBody())
   assert.equal(clonePatch.status, 400)
   assert.equal(clonePatch.body.code, 'AGENT_SESSION_CLONE')
+  const localPatch = await request(url.replace(baseMember.id, localWorker.id), 'PATCH', ownerToken, fullBody())
+  assert.equal(localPatch.status, 400, 'blank-created session workers are managed in-session, not via the channel API')
+  assert.equal(localPatch.body.code, 'AGENT_SESSION_CLONE')
 })
 
 test('PATCH persists and normalizes; unloads member runtime and session clones; list routes reflect it', async () => {
@@ -227,6 +231,30 @@ test('PATCH persists and normalizes; unloads member runtime and session clones; 
   assert.deepEqual(cloneItem?.personalization?.disabledTools, ['broadcast_message', 'read_channel_mail'])
   const baseItem = agentItems.find(a => a.id === baseMember.id)
   assert.deepEqual(baseItem?.personalization?.disabledTools, ['broadcast_message', 'read_channel_mail'])
+})
+
+test('频道成员列表:自定义指令文本只对可管理该频道的调用者返回(属主/admin)', async () => {
+  // 遗留无主公共频道:任何登录用户都能读成员列表,但不可管理 —— 指令文本不得随之外泄
+  const legacy = channels.create({ name: 'Legacy public', ownerUserId: null })
+  const member = channelAgents.create({ channelId: legacy.id, templateId: null, name: 'legacy-worker', harness: 'mock', role: 'worker' })
+  const admin = userRepository.create({ name: 'pers-admin', email: `pers-admin-${process.pid}@test.local`, password: 'test-password-1', role: 'admin', status: 'active' } as never)
+  const adminToken = userRepository.createToken(admin.id, 'pers-test').raw
+  const patch = await request(`/api/workshop/channels/${legacy.id}/agents/${member.id}/personalization`, 'PATCH', adminToken,
+    fullBody({ customInstructions: { enabled: true, text: '仅属主可见的内部约定' } }))
+  assert.equal(patch.status, 200)
+
+  const personalizationOf = async (token: string) => {
+    const res = await request(`/api/workshop/channels/${legacy.id}/agents`, 'GET', token)
+    assert.equal(res.status, 200)
+    const item = (res.body.data as Array<{ id: string, personalization?: { customInstructions: { enabled: boolean, text: string } } }>).find(a => a.id === member.id)
+    assert.ok(item?.personalization, '成员条目仍附个性化')
+    return item!.personalization!
+  }
+  const viewer = await personalizationOf(outsiderToken)
+  assert.equal(viewer.customInstructions.text, '', '能读到成员列表 ≠ 可管理该频道:不返回指令文本')
+  assert.equal(viewer.customInstructions.enabled, true, '开关状态仍可见')
+  const manager = await personalizationOf(adminToken)
+  assert.equal(manager.customInstructions.text, '仅属主可见的内部约定')
 })
 
 test('base → clone inheritance: prompt config and memory policy follow the base member', () => {

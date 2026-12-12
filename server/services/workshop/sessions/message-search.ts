@@ -7,9 +7,7 @@
  *     系统投递(无 actor 的 ROLE_USER)与 metadata 永不进检索面;
  *  2. 旧版频道级群聊 `chat_messages`(历史数据;sender_type IN ('user','agent'))。
  *
- * 文本匹配分两步:SQL LIKE 只做候选预筛(%/_ 与反斜杠全部转义,ESCAPE '\' 形参绑定;信箱行
- * 按 JSON 转义后的形态预筛),再在 JS 里对解码后的正文做大小写不敏感的包含确认 —— 命中即
- * 真命中,摘要里一定能定位到关键词。q 去空白后须 2–200 字符。
+ * 对可见正文(信箱先解码)做整串转小写后的字面子串匹配。q 去空白后须 2–200 字符。
  *
  * **授权是本模块的存在理由**(契约 D4):只检索调用方可读会话,逐条口径与
  * 会话访问面(sessionAccessOf.canRead)一致:
@@ -20,8 +18,8 @@
  *  - workspaceId 过滤:Workspace 必须归调用者所有,且只在其挂载频道内检索。
  *
  * 实现说明:逐频道展开可读会话白名单,两路来源 UNION 后全局排序。游标 = (created_at,
- * 来源, rowid):两张表的 rowid 各自独立,带来源标记才能跨表同毫秒不丢不重。LIKE '%…%'
- * 无可用 B-tree 索引,不新增索引、不引入 FTS(契约 D4)。
+ * 来源, rowid):两张表的 rowid 各自独立,带来源标记才能跨表同毫秒不丢不重。
+ * 子串匹配需扫描范围内的正文,不新增索引、不引入 FTS(契约 D4)。
  */
 import type { DatabaseSync } from 'node:sqlite'
 import { AppError } from '../../../utils/errors'
@@ -59,7 +57,7 @@ interface Cursor {
   rowid: number
 }
 
-interface CandidateRow {
+interface MatchRow {
   id: string
   channelId: string
   sessionId: string | null
@@ -78,22 +76,13 @@ interface CandidateRow {
 const MAILBOX = 'm'
 /** 旧版频道级群聊(chat_messages) */
 const LEGACY = 'c'
-/** 候选预筛的批大小:确认后的命中数凑够一页即停 */
-const BATCH = 200
+const MATCH_FUNCTION = 'aw_message_search_matches'
+const registeredSearchDbs = new WeakSet<DatabaseSync>()
 const MIN_Q = 2
 const MAX_Q = 200
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 50
 const SNIPPET_MAX = 200
-
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, c => `\\${c}`)
-}
-
-/** 信箱正文以 JSON 数组落库:关键词按同一转义规则预筛,含引号/反斜杠/换行的文本也能命中 */
-function jsonLikePattern(q: string): string {
-  return `%${escapeLike(JSON.stringify(q).slice(1, -1))}%`
-}
 
 /** 信箱行的可见正文 = 各文本 part 以换行拼接;损坏或非文本行回退空串(不进检索面) */
 function visibleTextOf(raw: string): string {
@@ -109,11 +98,45 @@ function visibleTextOf(raw: string): string {
   }
 }
 
+/** needle 已在查询入口转小写;正文必须整串转小写,不能逐字符匹配。 */
+function matchesText(raw: unknown, needle: string, mailbox: boolean): boolean {
+  if (typeof raw !== 'string') return false
+  const text = mailbox ? visibleTextOf(raw) : raw
+  return text.toLowerCase().includes(needle)
+}
+
+function registerMatchFunction(db: DatabaseSync): void {
+  if (registeredSearchDbs.has(db)) return
+  db.function(MATCH_FUNCTION, { deterministic: true, directOnly: true }, (raw, needle, mailbox) => (
+    typeof needle === 'string' && matchesText(raw, needle, mailbox === 1) ? 1 : 0
+  ))
+  registeredSearchDbs.add(db)
+}
+
 /** 匹配点周围 ≤200 字符的摘要;无匹配(理论不可达)回退头部截断 */
 function snippetOf(text: string, needle: string): string {
-  const at = text.toLowerCase().indexOf(needle.toLowerCase())
+  const folded = text.toLowerCase()
+  const at = folded.indexOf(needle)
   if (at < 0) return text.slice(0, SNIPPET_MAX)
-  const start = Math.max(0, at - Math.floor((SNIPPET_MAX - needle.length) / 2))
+  const foldedEnd = at + needle.length
+  let matchStart = at
+  let matchEnd = foldedEnd
+  if (folded.length !== text.length) {
+    // Dotted İ expands when lowercased. Contextual sigma changes the value, not the width.
+    let sourceOffset = 0
+    let foldedOffset = 0
+    for (const ch of text) {
+      const next = foldedOffset + ch.toLowerCase().length
+      if (foldedOffset <= at && at < next) matchStart = sourceOffset
+      sourceOffset += ch.length
+      if (next >= foldedEnd) {
+        matchEnd = sourceOffset
+        break
+      }
+      foldedOffset = next
+    }
+  }
+  const start = Math.max(0, matchStart - Math.max(0, Math.floor((SNIPPET_MAX - (matchEnd - matchStart)) / 2)))
   const end = Math.min(text.length, start + SNIPPET_MAX)
   const body = text.slice(start, end)
   return `${start > 0 ? '…' : ''}${body}${end < text.length ? '…' : ''}`
@@ -168,6 +191,8 @@ export function searchChatMessages(db: DatabaseSync, params: MessageSearchParams
   const needle = q.toLowerCase()
   const scopes = resolveReadableScopes(db, params.actor, params.workspaceId, params.includeArchived === true)
   if (scopes.length === 0) return { items: [], nextCursor: null }
+  const cursor = parseCursor(params.cursor)
+  registerMatchFunction(db)
 
   const sessionIds = [...new Set(scopes.flatMap(scope => [...scope.readableSessionIds]))]
   const sessionMark = sessionIds.map(() => '?').join(', ')
@@ -183,9 +208,9 @@ export function searchChatMessages(db: DatabaseSync, params: MessageSearchParams
        FROM messages m
        WHERE m.session_id IN (${sessionMark})
          AND ((m.role = 'ROLE_USER' AND m.actor_user_id IS NOT NULL) OR (m.role = 'ROLE_AGENT' AND m.from_agent_id IS NOT NULL))
-         AND m.parts_json LIKE ? ESCAPE '\\'`,
+         AND ${MATCH_FUNCTION}(m.parts_json, ?, 1)`,
     )
-    args.push(...sessionIds, jsonLikePattern(q))
+    args.push(...sessionIds, needle)
   }
   // 频道级群聊:session_id IS NULL 的行对频道 active 成员开放;带 session_id 的行随会话可读性
   const legacySessionClause = sessionIds.length > 0 ? `(c.session_id IS NULL OR c.session_id IN (${sessionMark}))` : 'c.session_id IS NULL'
@@ -195,29 +220,26 @@ export function searchChatMessages(db: DatabaseSync, params: MessageSearchParams
        NULL AS actorUserId, NULL AS fromAgentId, c.text AS text
      FROM chat_messages c
      WHERE c.channel_id IN (${channelMark}) AND ${legacySessionClause}
-       AND c.sender_type IN ('user', 'agent') AND c.text LIKE ? ESCAPE '\\'`,
+       AND c.sender_type IN ('user', 'agent')
+       AND ${MATCH_FUNCTION}(c.text, ?, 0)`,
   )
-  args.push(...scopes.map(scope => scope.channelId))
-  if (sessionIds.length > 0) args.push(...sessionIds)
-  args.push(`%${escapeLike(q)}%`)
+  args.push(...scopes.map(scope => scope.channelId), ...sessionIds, needle)
 
-  const cursor = parseCursor(params.cursor)
-  const fetchBatch = (position: Cursor | null, size: number): CandidateRow[] => {
-    const pageCursorSql = position
-      ? `WHERE (julianday(createdAt) < julianday(?) OR (julianday(createdAt) = julianday(?) AND (src < ? OR (src = ? AND rid < ?))))`
-      : ''
-    const pageCursorArgs: Array<string | number> = position ? [position.createdAt, position.createdAt, position.source, position.source, position.rowid] : []
-    const stmt = db.prepare(
-      `SELECT * FROM (${branches.join(' UNION ALL ')}) ${pageCursorSql}
-       ORDER BY julianday(createdAt) DESC, src DESC, rid DESC
-       LIMIT ?`,
-    )
-    return stmt.all(...args, ...pageCursorArgs, size) as unknown as CandidateRow[]
-  }
+  const pageCursorSql = cursor
+    ? `WHERE (julianday(createdAt) < julianday(?) OR (julianday(createdAt) = julianday(?) AND (src < ? OR (src = ? AND rid < ?))))`
+    : ''
+  const pageCursorArgs = cursor ? [cursor.createdAt, cursor.createdAt, cursor.source, cursor.source, cursor.rowid] : []
+  const stmt = db.prepare(
+    `SELECT * FROM (${branches.join(' UNION ALL ')}) ${pageCursorSql}
+     ORDER BY julianday(createdAt) DESC, src DESC, rid DESC LIMIT ?`,
+  )
+  const rows = stmt.all(...args, ...pageCursorArgs, limit + 1) as unknown as MatchRow[]
+  // Project only the returned page, not the lookahead match used to decide whether it has a successor.
+  const page = rows.slice(0, limit)
 
   const channelNameById = new Map(scopes.map(scope => [scope.channelId, scope.channelName]))
   const titleById = new Map<string, string>()
-  const project = (row: CandidateRow, text: string): MessageSearchHit => {
+  const items = page.map((row): MessageSearchHit => {
     let sessionTitle = ''
     if (row.sessionId) {
       if (!titleById.has(row.sessionId)) {
@@ -229,35 +251,21 @@ export function searchChatMessages(db: DatabaseSync, params: MessageSearchParams
     const author = row.src === MAILBOX
       ? (row.actorUserId ? { kind: 'human' as const, name: userNameOf(row.actorUserId) } : { kind: 'agent' as const, name: agentNameOf(db, row.fromAgentId ?? '') })
       : { kind: row.senderType === 'agent' ? 'agent' as const : 'human' as const, name: row.senderName || row.senderType }
+    const text = row.src === MAILBOX ? visibleTextOf(row.text) : row.text
     return {
       messageId: row.id,
       sessionId: row.sessionId,
       channel: { id: row.channelId, name: channelNameById.get(row.channelId) ?? row.channelId.slice(0, 8) },
       sessionTitle,
-      snippet: snippetOf(text, q),
+      snippet: snippetOf(text, needle),
       createdAt: row.createdAt,
       author,
     }
-  }
+  })
 
-  // 预筛 → 确认:游标随处理过的每一行推进(未确认的候选也算已翻过),多取一条判断是否还有下一页
-  const hits: Array<{ hit: MessageSearchHit, cursor: string }> = []
-  let position: Cursor | null = cursor
-  for (;;) {
-    const batch = fetchBatch(position, BATCH)
-    for (const row of batch) {
-      position = { createdAt: row.createdAt, source: row.src, rowid: row.rid }
-      const text = row.src === MAILBOX ? visibleTextOf(row.text) : row.text
-      if (!text || !text.toLowerCase().includes(needle)) continue
-      hits.push({ hit: project(row, text), cursor: cursorText(position) })
-      if (hits.length > limit) break
-    }
-    if (hits.length > limit || batch.length < BATCH) break
-  }
-  const hasMore = hits.length > limit
-  const page = hasMore ? hits.slice(0, limit) : hits
   const last = page[page.length - 1]
-  return { items: page.map(entry => entry.hit), nextCursor: hasMore && last ? last.cursor : null }
+  const nextCursor = rows.length > limit && last ? cursorText({ createdAt: last.createdAt, source: last.src, rowid: last.rid }) : null
+  return { items, nextCursor }
 }
 
 /**

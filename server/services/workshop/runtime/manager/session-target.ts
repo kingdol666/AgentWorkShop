@@ -25,6 +25,22 @@ export interface SessionMemberRowLike {
   enabled?: number
 }
 
+/** @名字命中必须是完整词：命中名后紧跟的字符不得再是名字字符（"@Alice2" 不命中 "Alice"） */
+function mentionIndex(body: string, name: string): number {
+  const pattern = `@${name}`
+  let from = 0
+  while (from <= body.length) {
+    const index = body.indexOf(pattern, from)
+    if (index < 0) return -1
+    const after = index + pattern.length
+    const next = body[after]
+    // 名字字符（字母/数字/下标/各语言文字）继续延伸 = 更长的另一个名字,不是本次命中。
+    if (next === undefined || !/[\p{L}\p{N}_]/u.test(next)) return index
+    from = after
+  }
+  return -1
+}
+
 /** 文本里最早 @ 到的会话成员（无命中返回 null） */
 export function pickSessionMentionTarget(
   text: string,
@@ -36,7 +52,7 @@ export function pickSessionMentionTarget(
   for (const candidate of candidates) {
     const name = String(candidate.name ?? '').trim()
     if (!name) continue
-    const index = body.indexOf(`@${name}`)
+    const index = mentionIndex(body, name)
     if (index < 0) continue
     if (!best || index < best.index || (index === best.index && name.length > best.nameLength)) {
       best = { index, nameLength: name.length, candidate }
@@ -57,7 +73,7 @@ export function pickSessionMentionTargets(
   for (const candidate of candidates) {
     const name = String(candidate.name ?? '').trim()
     if (!name) continue
-    const index = body.indexOf(`@${name}`)
+    const index = mentionIndex(body, name)
     if (index < 0 || seen.has(candidate.agentId)) continue
     seen.add(candidate.agentId)
     hits.push({ index, candidate })

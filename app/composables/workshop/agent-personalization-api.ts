@@ -1,7 +1,7 @@
 /**
  * Agent 个性化 —— API 形状隔离层(Stream E2 前端)。
  *
- * 服务端(Stream C)并发实现中;契约:
+ * 契约:
  *   GET  /api/workshop/agent-personalization
  *        → [{ channelId, channelName, agentId, name, role, personalization }]
  *   GET|PATCH /api/workshop/channels/:id/agents/:agentId/personalization

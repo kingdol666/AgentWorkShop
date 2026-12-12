@@ -65,7 +65,7 @@ Node/TypeScript 负责数据集、作业与评估调度、门禁和模型注册�
 
 ## 本地构建安装器
 
-用 Windows x64 和受信任的独立 Node.js 24 x64（同时准备其 `LICENSE`），在干净检出中先执行生产构建，然后把压缩包装入空的全局前缀。示例使用 PowerShell，输出路径按本机调整：
+用 Windows x64 和受信任的独立 Node.js 24 x64（至少 24.11.0，以满足后端源码构建要求；同时准备其 `LICENSE`），在干净检出中先执行生产构建，然后把压缩包装入空的全局前缀。示例使用 PowerShell，输出路径按本机调整：
 
 ```powershell
 pnpm install --frozen-lockfile

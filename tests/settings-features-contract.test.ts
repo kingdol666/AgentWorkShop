@@ -263,7 +263,10 @@ test('notification menus collapse when the command palette opens or the window i
 
 test('NotificationCenter type metadata knows the schedule type', () => {
   const source = src(files.notifications)
-  assert.match(source, /type NotificationCenterType = AepNotificationType \| 'schedule'/)
+  // 'schedule' 已是 shared 协议类型的成员:通知面直接以协议类型为键,不在组件里各自并集
+  assert.match(src('shared/workshop-protocol.ts'), /export type AepNotificationType = [^\n]*\| 'schedule'/)
+  assert.match(source, /type NotificationCenterType = AepNotificationType\r?\n/)
+  assert.match(src(files.bell), /type BellNotificationType = AepNotificationType\r?\n/)
   assert.match(source, /schedule: \{ icon: 'i-tabler-clock-check', tone: 'sched' \}/)
   assert.match(source, /schedule: t\('notifications\.typeSchedule'\)/)
 })

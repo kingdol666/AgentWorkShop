@@ -7,7 +7,7 @@ import { basename } from 'node:path'
 import type { AgentInfo } from '../../agents/agent-interface'
 import type { WorkspaceTask } from '../../types/task'
 import type { MaintenanceResult, MemorySnippet } from '../memory'
-import type { ChannelAgentCreationSource, ChannelAgentRow, MemoryRow } from '../../db/database/rows'
+import type { AgentRow, ChannelAgentCreationSource, ChannelAgentRow, MemoryRow } from '../../db/database/rows'
 import { AgentMemory, runMemoryMaintenance, segmentCJK, unsegmentCJK, vectorizeMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { TEAM_AGENT_ID } from '../../db/memory.repo'
@@ -42,7 +42,9 @@ import { ensurePrefabBindingVersion } from '../../db/channel-agent.repo'
 import { randomUUID } from 'node:crypto'
 import { createSessionRuntimeService, type SessionRuntimeView } from '../../sessions/runtime-service'
 import { createSessionBindingService, type SessionBindingView } from '../../sessions/session-binding-service'
+import { requireLineMode } from '../../permissions'
 import type { ActingUser } from './types'
+import type { AddSessionAgentInput, SessionWorkerSources } from '@/shared/session-worker'
 
 export function assertPrefabBindingActiveAtWrite(db: Parameters<typeof withTransaction>[0], raw: string | undefined): void {
   if (!raw) return
@@ -458,6 +460,12 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     if (meta?.channelId && meta.channelId !== m.channelId) throw new AppError(404, 'NOT_FOUND', `实例不存在: ${instanceId}`)
     if (m.createdVia === 'session-agent-create' || this.isRetiredSessionAgent(m)) {
       throw new AppError(409, 'SESSION_RUNTIME_API_REQUIRED', '该成员只能在所属会话中管理')
+    }
+    // 活动会话的成员(lead clone / 导入 clone)不能从频道接口改名或停用:
+    // 名册与运行时归属都按会话面管理,否则绕过会话覆盖造成 wire 期状态漂移。
+    if (m.sessionId && activeSessionOfMember(createChannelSessionRepo(this.deps.db).listByChannel(m.channelId), m.id)) {
+      throw new AppError(409, 'SESSION_RUNTIME_API_REQUIRED',
+        '该成员属于活动会话：请在会话详情中管理成员；频道级接口不能修改会话实例')
     }
     const bindingChange = patch.prefabBindingJson !== undefined
     if (patch.prefabBindingJson) {
@@ -1281,14 +1289,62 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     if (session.status !== 'active' || session.archivedAt) {
       throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话未处于活动状态，不能管理运行成员')
     }
+    const { lineId } = this.requireChannelRow(channelId)
+    if (lineId) requireLineMode({ id: user.id, role: user.role ?? 'user' }, lineId, 'readonly')
     return session
   }
 
-  /** Import a channel member or create an independent worker in the same runtime roster. */
+  listSessionWorkerSources(channelId: string, sessionId: string, user: ActingUser): SessionWorkerSources {
+    const session = this.requireEditableSessionTeam(channelId, sessionId, user)
+    const memberMap = parseJson<Record<string, string>>(session.memberMapJson, {})
+    const currentWorkers = this.deps.repos.channelAgents.listByChannel(channelId)
+      .filter(worker => this.isWorkerTemplateSource(worker) && !Object.hasOwn(memberMap, worker.id))
+      .map(({ id, name, harness }) => ({ id, name, harness }))
+    const templates = (user.role === 'admin' ? this.deps.repos.agents.list() : this.deps.repos.agents.listVisible(user.id))
+      .filter((template) => {
+        if (template.enabled !== 1) return false
+        try {
+          this.validatedSessionWorkerTemplateConfig(template, user)
+          return true
+        }
+        catch (err) {
+          // Skip templates that creation would reject, without exposing the reason in discovery.
+          if (err instanceof AppError) return false
+          throw err
+        }
+      })
+      .map(({ id, name, harness }) => ({ id, name, harness }))
+    const byId = new Map(templates.map(template => [template.id, template]))
+    const channels = this.listChannelsVisibleTo(user)
+    const channelWorkers: SessionWorkerSources['channelWorkers'] = []
+    for (const channel of channels) {
+      if (channel.id === channelId || channel.ownerUserId === null || (user.role !== 'admin' && user.id !== channel.ownerUserId)) continue
+      for (const worker of this.deps.repos.channelAgents.listByChannel(channel.id)) {
+        const template = worker.templateId ? byId.get(worker.templateId) : undefined
+        if (!template || !this.isWorkerTemplateSource(worker)) continue
+        channelWorkers.push({ channelId: channel.id, channelName: channel.name, workerId: worker.id, workerName: worker.name, template })
+      }
+    }
+    return { currentWorkers, templates, channelWorkers }
+  }
+
+  private isWorkerTemplateSource(worker: ChannelAgentRow): boolean {
+    return worker.enabled === 1 && worker.role === 'worker' && !worker.sessionId && isSessionCloneBaseMember(worker)
+  }
+
+  private validatedSessionWorkerTemplateConfig(template: AgentRow, user: ActingUser): Record<string, unknown> {
+    const { harness } = template
+    const config = applyProfileToConfig(harness, parseJson<Record<string, unknown>>(template.configJson, {}))
+    assertSpawnConfigAllowed(harness, config, user)
+    assertHarnessUsable(harness, config)
+    return config
+  }
+
+  /** Import a local base member or create an independent session worker. */
   async addSessionAgent(
     channelId: string,
     sessionId: string,
-    input: { baseAgentId: string } | { create: { name: string, harness?: string } },
+    input: AddSessionAgentInput,
     user: ActingUser & { name?: string },
   ): Promise<{ member: { baseAgentId: string | null, cloneId: string, name: string, role: 'worker' }, runtime: SessionRuntimeView }> {
     const session = this.requireEditableSessionTeam(channelId, sessionId, user)
@@ -1298,7 +1354,24 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     let name: string
     let harness: string
     let config: Record<string, unknown>
-    if ('baseAgentId' in input) {
+    if ('templateId' in input) {
+      const template = this.deps.repos.agents.findById(input.templateId)
+      if (!template) throw new AppError(404, 'NOT_FOUND', 'Worker 模板不存在')
+      this.requireTemplateReadable(template, user, 'Worker 模板')
+      if (template.enabled !== 1) throw new AppError(409, 'AGENT_DISABLED', 'Worker 模板已停用')
+      if (input.source) {
+        const sourceChannel = this.requireChannelOwner(input.source.channelId, user)
+        if (sourceChannel.lineId) requireLineMode({ id: user.id, role: user.role ?? 'user' }, sourceChannel.lineId, 'readonly')
+        const worker = this.deps.repos.channelAgents.findByChannelAgent(sourceChannel.id, input.source.workerId)
+        if (sourceChannel.id === channelId || !worker || !this.isWorkerTemplateSource(worker) || worker.templateId !== template.id) {
+          throw new AppError(409, 'SESSION_WORKER_SOURCE_CHANGED', '来源 Worker 或其模板已变更，请刷新后重试')
+        }
+      }
+      name = template.name
+      harness = template.harness
+      config = this.validatedSessionWorkerTemplateConfig(template, user)
+    }
+    else if ('baseAgentId' in input) {
       base = members.find(member => member.id === input.baseAgentId)
       if (!base) throw new AppError(404, 'NOT_FOUND', `基础成员不存在: ${input.baseAgentId}`)
       if (base.enabled !== 1) throw new AppError(409, 'AGENT_DISABLED', '基础成员已停用，不能追加到会话')
@@ -1342,6 +1415,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     const clone = withTransaction(this.deps.db, () => {
       const row = this.deps.repos.channelAgents.create({
         channelId,
+        // Session Workers route by instance ID. A template alias is reserved for channel deployments.
         templateId: null,
         name: `${prefix}${seq}`,
         harness,

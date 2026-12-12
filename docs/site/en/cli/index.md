@@ -75,11 +75,11 @@ npx -p agentworkshop aw doctor     # use -p when you want the name aw
 
 | Item | Value |
 |---|---|
-| Node.js | `>= 23.4.0` (`engines.node`) |
+| Node.js | 24.11.0 or later on the 24.x line, or 26.0.0+ (`engines.node`; requires `node:sqlite` with FTS5) |
 | Package manager | `pnpm@11.9.0` (`packageManager`, needed only for source development) |
 | Module format | ESM (`type: module`) |
 | License | `Apache-2.0` |
-| Current version | `0.28.0` (`package.json`) |
+| Current version | `0.28.1` (`package.json`) |
 
 ## 2. First start (the Claude Code experience)
 

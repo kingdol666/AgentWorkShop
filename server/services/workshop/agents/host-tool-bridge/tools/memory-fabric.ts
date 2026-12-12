@@ -19,21 +19,12 @@ const db = () => getAmlRuntime().db
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const accessModeOf = (channelId: string, sessionId?: string | null) =>
   createMemoryRepo(db()).memoryAccessMode(channelId, sessionId)
-/** R33 工作区记忆作用域(B3):会话绑定 → { workspaceId, mode, channelIds } | null;测试替身/失败 → null。 */
-const workspaceScopeOf = (sessionId?: string | null) => {
-  try {
-    const repo = createMemoryRepo(db())
-    return typeof repo.workspaceMemoryScopeOf === 'function' ? repo.workspaceMemoryScopeOf(sessionId) : null
-  }
-  catch {
-    return null
-  }
-}
+const disabledMemory: HostToolResult = { text: '记忆策略 disabled（incognito）：不读不写', isError: true }
 const readBlocked = (channelId: string, sessionId?: string | null): HostToolResult | null =>
-  accessModeOf(channelId, sessionId) === 'disabled' ? { text: '记忆策略 disabled（incognito）：不读不写', isError: true } : null
+  accessModeOf(channelId, sessionId) === 'disabled' ? disabledMemory : null
 const writeBlocked = (channelId: string, sessionId?: string | null): HostToolResult | null => {
   const mode = accessModeOf(channelId, sessionId)
-  if (mode === 'disabled') return { text: '记忆策略 disabled（incognito）：不读不写', isError: true }
+  if (mode === 'disabled') return disabledMemory
   if (mode === 'readonly') return { text: '记忆策略 readonly：只读不写', isError: true }
   return null
 }
@@ -134,9 +125,9 @@ export async function toolMemoryFiles(agentId: string, args: Record<string, unkn
 export async function toolMemoryGraphQuery(agentId: string, args: Record<string, unknown>, channelId?: string, sessionId?: string | null): Promise<HostToolResult> {
   const cid = channelId ?? ''
   if (!cid) return { text: '缺少频道上下文', isError: true }
-  const gate = readBlocked(cid, sessionId)
-  if (gate) return gate
   try {
+    const { accessMode, workspaceScope } = createMemoryRepo(db()).resolveMemoryPolicy(cid, sessionId)
+    if (accessMode === 'disabled') return disabledMemory
     const repo = createMemoryGraphRepo(db())
     if (!repo.available) return { text: '知识图谱尚未初始化。', isError: true }
     const limit = Math.min(Math.max(Number(args.limit ?? 60), 1), 200)
@@ -163,10 +154,9 @@ export async function toolMemoryGraphQuery(agentId: string, args: Record<string,
     else if (scope === 'shared') {
       // R33 工作区作用域:绑定 workspace 且 memory.mode=workspace 的会话,owner 级共享区图谱
       // (scope_kind='global')无法按挂载频道集合过滤 —— fail-closed 拒绝并说明,绝不 owner-wide 泄露。
-      const wsScope = workspaceScopeOf(sessionId)
-      if (wsScope?.mode === 'workspace') {
+      if (workspaceScope?.mode === 'workspace') {
         return {
-          text: `当前会话绑定的工作区(${wsScope.workspaceId.slice(0, 8)})为「仅本工作区」记忆模式:共享区(owner 级跨频道)知识网络不可读;请改用 scope=channel 或 scope=session。`,
+          text: `当前会话绑定的工作区(${workspaceScope.workspaceId.slice(0, 8)})为「仅本工作区」记忆模式:共享区(owner 级跨频道)知识网络不可读;请改用 scope=channel 或 scope=session。`,
           isError: true,
         }
       }

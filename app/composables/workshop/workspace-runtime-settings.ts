@@ -1,7 +1,7 @@
 /**
  * Workspace 运行时设置 —— API 形状隔离层(Stream E2 前端)。
  *
- * 服务端(Stream B)并发实现中;这里只按契约收口三个调用:
+ * 这里只按契约收口三个调用:
  *   GET|PATCH /api/workshop/workspaces/:id/runtime-settings
  *   POST      /api/workshop/workspaces/:id/runtime-settings/knowledge-library
  * 响应统一 `{ workspaceId, settings, knowledgeLibrary: { name, ready, documentCount, error } }`。

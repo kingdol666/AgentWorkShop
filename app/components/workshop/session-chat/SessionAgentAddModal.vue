@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { AddSessionAgentInput } from '@/app/composables/workshop/useWorkshopApi'
+import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
+import type { AddSessionAgentInput, SessionWorkerSources } from '#shared/session-worker'
 
 const props = defineProps<{
   open: boolean
-  candidates: Array<{ id: string, name: string, harness: string, role: 'lead' | 'worker' }>
+  channelId: string
+  sessionId: string
   loading?: boolean
 }>()
 
@@ -13,35 +15,99 @@ const emit = defineEmits<{
   (e: 'add', input: AddSessionAgentInput): void
 }>()
 
+const modes = ['create', 'template', 'import', 'crossChannel'] as const
+const api = useWorkshopApi()
+const mode = ref<typeof modes[number]>('create')
 const query = ref('')
 const selected = ref('')
 const name = ref('')
-const mode = ref<'create' | 'import'>('create')
-const valid = computed(() => mode.value === 'create'
-  ? !!name.value.trim()
-  : props.candidates.some(candidate => candidate.id === selected.value))
+const sources = ref<SessionWorkerSources | null>(null)
+const sourceState = ref<'idle' | 'loading' | 'error' | 'ready'>('idle')
+let request = 0
 
-watch(() => props.open, (open) => {
-  if (open) {
-    query.value = ''
-    selected.value = ''
-    name.value = ''
-    mode.value = 'create'
+function clearSelection(): void {
+  query.value = ''
+  selected.value = ''
+}
+
+watch(mode, clearSelection, { flush: 'sync' })
+watch(() => [props.open, props.channelId, props.sessionId] as const, ([open]) => {
+  request++
+  sources.value = null
+  sourceState.value = 'idle'
+  if (!open) return
+  mode.value = 'create'
+  name.value = ''
+  clearSelection()
+}, { immediate: true, flush: 'sync' })
+
+const usesSources = computed(() => mode.value !== 'create')
+watch(usesSources, (needed) => {
+  if (props.open && needed && sourceState.value === 'idle') void loadSources()
+})
+
+async function loadSources(): Promise<void> {
+  selected.value = ''
+  sources.value = null
+  const current = ++request
+  sourceState.value = 'loading'
+  try {
+    const { data } = await api.listSessionWorkerSources(props.channelId, props.sessionId)
+    if (current !== request) return
+    sources.value = data
+    sourceState.value = 'ready'
   }
+  catch {
+    if (current === request) sourceState.value = 'error'
+  }
+}
+
+defineExpose({ loadSources })
+
+interface Choice {
+  id: string
+  name: string
+  detail: string
+  input: AddSessionAgentInput
+}
+
+const choices = computed<Choice[]>(() => {
+  if (mode.value === 'import') {
+    return (sources.value?.currentWorkers ?? []).map(candidate => ({
+      id: candidate.id, name: candidate.name, detail: candidate.harness, input: { baseAgentId: candidate.id },
+    }))
+  }
+  if (mode.value === 'template') {
+    return (sources.value?.templates ?? []).map(template => ({
+      id: template.id, name: template.name, detail: template.harness, input: { templateId: template.id },
+    }))
+  }
+  if (mode.value === 'crossChannel') {
+    return (sources.value?.channelWorkers ?? []).map(({ workerId, workerName, channelId, channelName, template }) => ({
+      id: workerId,
+      name: workerName,
+      detail: `${channelName} · ${template.name} · ${template.harness}`,
+      input: { templateId: template.id, source: { channelId, workerId } },
+    }))
+  }
+  return []
 })
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return q
-    ? props.candidates.filter(c => c.name.toLowerCase().includes(q) || c.harness.toLowerCase().includes(q))
-    : props.candidates
+  return choices.value.filter(choice => !q || `${choice.name} ${choice.detail}`.toLowerCase().includes(q))
+})
+const input = computed<AddSessionAgentInput | undefined>(() => {
+  if (mode.value === 'create') return name.value.trim() ? { create: { name: name.value.trim() } } : undefined
+  return filtered.value.find(choice => choice.id === selected.value)?.input
 })
 
+function close(): void {
+  if (!props.loading) emit('update:open', false)
+}
+
 function submit(): void {
-  if (!valid.value || props.loading) return
-  emit('add', mode.value === 'create'
-    ? { create: { name: name.value.trim() } }
-    : { baseAgentId: selected.value })
+  if (input.value && !props.loading) emit('add', input.value)
 }
 </script>
 
@@ -49,184 +115,141 @@ function submit(): void {
   <a-modal
     :open="open"
     :title="$t('sessionTeam.addTitle')"
-    :width="460"
+    :width="520"
     :footer="null"
     :mask-closable="!loading"
-    @cancel="emit('update:open', false)"
+    :closable="!loading"
+    :keyboard="!loading"
+    @cancel="close"
   >
-    <a-radio-group
-      v-model:value="mode"
-      class="saa-mode"
-      :disabled="loading"
-      :aria-label="$t('sessionTeam.addTitle')"
-    >
-      <a-radio-button value="create">
-        {{ $t('sessionTeam.create') }}
-      </a-radio-button>
-      <a-radio-button value="import">
-        {{ $t('sessionTeam.import') }}
-      </a-radio-button>
-    </a-radio-group>
     <form
-      v-if="mode === 'create'"
-      class="saa-create"
+      class="saa-form"
       @submit.prevent="submit"
     >
-      <label for="session-worker-name">{{ $t('sessionTeam.name') }}</label>
-      <a-input
-        id="session-worker-name"
-        v-model:value="name"
-        :maxlength="80"
+      <a-radio-group
+        v-model:value="mode"
+        class="saa-mode"
         :disabled="loading"
-      />
-    </form>
-    <template v-else>
-      <div class="saa-search">
-        <span class="i-tabler-search" />
-        <input
-          v-model="query"
-          type="text"
-          placeholder="搜索基础 Agent / harness"
-          aria-label="搜索基础 Agent"
-        >
-      </div>
-      <div class="saa-list">
-        <button
-          v-for="candidate in filtered"
-          :key="candidate.id"
-          type="button"
-          class="saa-row"
-          :class="{ on: selected === candidate.id }"
-          @click="selected = candidate.id"
-        >
-          <span class="saa-radio"><span v-if="selected === candidate.id" /></span>
-          <span class="saa-avatar">{{ candidate.name.charAt(0) }}</span>
-          <span class="saa-main">
-            <span class="saa-name">{{ candidate.name }}</span>
-            <span class="saa-meta">{{ candidate.harness }} · {{ candidate.role }}</span>
-          </span>
-        </button>
-        <div
-          v-if="!filtered.length"
-          class="saa-empty"
-        >
-          {{ candidates.length ? '没有匹配的基础 Agent' : '频道没有可追加的基础 Agent' }}
-        </div>
-      </div>
-    </template>
-    <div class="saa-actions">
-      <button
-        type="button"
-        class="saa-btn"
-        :disabled="loading"
-        @click="emit('update:open', false)"
+        :aria-label="$t('sessionTeam.source')"
       >
-        取消
-      </button>
-      <button
-        type="button"
-        class="saa-btn is-primary"
-        :disabled="!valid || loading"
-        @click="submit"
+        <a-radio
+          v-for="item in modes"
+          :key="item"
+          :value="item"
+        >
+          {{ $t(`sessionTeam.${item}`) }}
+        </a-radio>
+      </a-radio-group>
+      <div
+        v-if="mode === 'create'"
+        class="saa-create"
       >
-        <span
-          v-if="loading"
-          class="i-tabler-loader-2 spin"
+        <label for="session-worker-name">{{ $t('sessionTeam.name') }}</label>
+        <a-input
+          id="session-worker-name"
+          v-model:value="name"
+          :maxlength="100"
+          :disabled="loading"
         />
-        {{ $t(mode === 'create' ? 'sessionTeam.create' : 'sessionTeam.import') }}
-      </button>
-    </div>
+      </div>
+      <div
+        v-else-if="usesSources && sourceState === 'loading'"
+        class="saa-status"
+        role="status"
+      >
+        <a-spin /> {{ $t('sessionTeam.loading') }}
+      </div>
+      <div
+        v-else-if="usesSources && sourceState === 'error'"
+        class="saa-status"
+        role="alert"
+      >
+        {{ $t('sessionTeam.loadFailed') }}
+        <a-button
+          html-type="button"
+          @click="loadSources"
+        >
+          {{ $t('sessionTeam.retry') }}
+        </a-button>
+      </div>
+      <template v-else>
+        <a-input
+          v-model:value="query"
+          :placeholder="$t('sessionTeam.search')"
+          :aria-label="$t('sessionTeam.search')"
+          :disabled="loading"
+          allow-clear
+        />
+        <a-radio-group
+          v-if="filtered.length"
+          v-model:value="selected"
+          class="saa-list"
+          :aria-label="$t('sessionTeam.source')"
+          :disabled="loading"
+        >
+          <a-radio
+            v-for="choice in filtered"
+            :key="choice.id"
+            :value="choice.id"
+            class="saa-choice"
+          >
+            <span class="saa-name">{{ choice.name }}</span>
+            <span class="saa-detail">{{ choice.detail }}</span>
+          </a-radio>
+        </a-radio-group>
+        <p
+          v-else
+          class="saa-empty"
+          role="status"
+        >
+          {{ $t(choices.length ? 'sessionTeam.noMatch' : 'sessionTeam.empty') }}
+        </p>
+      </template>
+      <div class="saa-actions">
+        <a-button
+          html-type="button"
+          :disabled="loading"
+          @click="close"
+        >
+          {{ $t('sessionTeam.cancel') }}
+        </a-button>
+        <a-button
+          type="primary"
+          html-type="submit"
+          :disabled="!input"
+          :loading="loading"
+        >
+          {{ $t(mode === 'create' ? 'sessionTeam.create' : 'sessionTeam.add') }}
+        </a-button>
+      </div>
+    </form>
   </a-modal>
 </template>
 
 <style scoped>
-.saa-mode { margin-block: 4px 16px; }
-.saa-create { display: grid; gap: 7px; color: var(--chat-ink); }
-.saa-search {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  padding: 6px 9px;
-  background: var(--chat-canvas);
-  border: 1px solid var(--chat-line);
-  border-radius: 8px;
-}
-.saa-search input {
-  flex: 1 1 auto;
-  font-size: 12.5px;
-  color: var(--chat-ink);
-  background: transparent;
-  border: 0;
-  outline: none;
+.saa-form, .saa-create { display: grid; gap: 8px; }
+.saa-form { gap: 12px; }
+.saa-mode {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px;
 }
 .saa-list {
-  max-height: 300px;
-  margin-top: 10px;
-  overflow-y: auto;
-  border: 1px solid var(--chat-line);
-  border-radius: 9px;
-}
-.saa-row {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  width: 100%;
-  padding: 8px 10px;
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--chat-line);
-}
-.saa-row:last-child { border-bottom: 0; }
-.saa-row:hover { background: var(--hover-tint); }
-.saa-row.on { background: color-mix(in srgb, var(--ws-accent) 6%, transparent); }
-.saa-radio {
   display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--chat-line-strong);
-  border-radius: 50%;
-}
-.saa-radio span {
-  width: 8px;
-  height: 8px;
-  background: var(--ws-accent);
-  border-radius: 50%;
-}
-.saa-avatar {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--chat-ink-soft);
-  background: color-mix(in srgb, var(--chat-ink) 12%, var(--chat-surface));
-  border-radius: 50%;
-}
-.saa-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.saa-name { overflow: hidden; font-size: 12.5px; color: var(--chat-ink); text-overflow: ellipsis; white-space: nowrap; }
-.saa-meta { font-family: var(--font-mono); font-size: 9px; color: var(--chat-ink-faint); }
-.saa-empty { padding: 28px 12px; font-size: 12px; color: var(--chat-ink-faint); text-align: center; }
-.saa-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-.saa-btn {
-  display: inline-flex;
   gap: 6px;
-  align-items: center;
-  padding: 5px 13px;
-  font-size: 12px;
-  color: var(--chat-ink-soft);
-  cursor: pointer;
-  background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-radius: 7px;
+  max-height: 260px;
+  padding: 4px;
+  overflow-y: auto;
 }
-.saa-btn.is-primary { color: var(--chat-canvas); background: var(--ws-accent); border-color: var(--ws-accent); }
-.saa-btn:disabled { opacity: 0.5; cursor: default; }
-.spin { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.saa-choice {
+  align-items: flex-start;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+}
+.saa-name, .saa-detail { display: block; overflow-wrap: anywhere; }
+.saa-detail { font-size: 12px; }
+.saa-status, .saa-actions { display: flex; gap: 8px; align-items: center; }
+.saa-empty { margin: 8px 0; text-align: center; }
+.saa-actions { flex-wrap: wrap; justify-content: flex-end; margin-top: 4px; }
 </style>

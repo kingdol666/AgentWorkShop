@@ -29,6 +29,8 @@ const { ManagerSchedules } = await import('../server/services/workshop/runtime/m
 const { ScheduleRuntime } = await import('../server/services/workshop/runtime/schedule-runtime')
 const { dispatchHostTool } = await import('../server/services/workshop/agents/host-tool-bridge/dispatch')
 const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+const { decideHitlRequest, reconcileHitlOnStartup } = await import('../server/services/workshop/agents/hitl-decision')
+const { getHitlRegistry, SCHEDULE_HITL_POLICY, SCHEDULE_HITL_TITLES } = await import('../server/services/workshop/agents/hitl-registry')
 const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
 const { unregisterPluginTools } = await import('../server/services/workshop/agents/plugin-tools')
 
@@ -128,6 +130,78 @@ async function invokeWithApproval(fx: Fixture, toolName: string, args: Record<st
   return { result: await run, pending }
 }
 
+test('schedule create, update and delete decisions require the channel owner on both public service paths', async (t) => {
+  const fx = fixture(t)
+  fx.db.prepare('UPDATE channels SET approval_policy = ? WHERE id = ?').run('any_member', fx.channelA)
+  const { hitl, members } = fx.manager.groupChat
+  members.upsert({ channelId: fx.channelA, userId: memberUser, role: 'member', status: 'active' })
+  const owner = { id: ownerUser, role: 'user' }
+  const member = { id: memberUser, role: 'user' }
+  const otherAdmin = { id: 'other-admin', role: 'admin' }
+  assert.equal(fx.manager.requireCanApprove(fx.channelA, member).approvalPolicy, 'any_member')
+
+  async function approve(toolName: string, args: Record<string, unknown>) {
+    const before = fx.schedules.list()
+    const run = invoke(fx, fx.leadA, toolName, args)
+    await waitFor(() => getToolApprovals().listPending(fx.leadA).length > 0)
+    const { id } = getToolApprovals().listPending(fx.leadA)[0]!
+    const kind = 'dcw-approval'
+    const row = hitl.find(kind, id)
+    assert.equal(row?.policy, SCHEDULE_HITL_POLICY)
+    assert.equal(row?.status, 'pending')
+    for (const source of [undefined, 'agent-tools/decide'] as const) {
+      for (const user of [member, otherAdmin]) {
+        await assert.rejects(decideHitlRequest({ kind, id, source, user, decision: { confirmed: false } }), { code: 'APPROVAL_FORBIDDEN' })
+        assert.deepEqual(hitl.find(kind, id), row, 'no durable claim or settlement')
+        assert.equal(getToolApprovals().findPending(id)?.status, 'pending')
+        assert.deepEqual(fx.schedules.list(), before)
+      }
+    }
+    const result = await decideHitlRequest({ kind, id, user: owner, decision: { confirmed: true }, source: toolName === 'schedule_update' ? 'agent-tools/decide' : undefined })
+    assert.equal(result.status, 'approved')
+    assert.equal(hitl.find(kind, id)?.responderUserId, ownerUser)
+    assert.equal(getToolApprovals().findPending(id), undefined)
+    const toolResult = await run
+    assert.equal(toolResult.isError, undefined, toolResult.text)
+  }
+
+  await approve('schedule_create', { name: 'Daily summary', title: 'Read status', mode: 'daily', dailyTime: '09:30' })
+  const [schedule] = fx.schedules.list()
+  assert.ok(schedule)
+  await approve('schedule_update', { scheduleId: schedule.id, title: 'Summarize status' })
+  assert.equal(fx.schedules.findById(schedule.id)?.title, 'Summarize status')
+  await approve('schedule_delete', { scheduleId: schedule.id })
+  assert.equal(fx.schedules.findById(schedule.id), undefined)
+})
+
+test('persisted schedule approvals remain owner-only without a registry item and are not replayed on startup', async (t) => {
+  const fx = fixture(t)
+  const { hitl, members } = fx.manager.groupChat
+  fx.db.prepare('UPDATE channels SET approval_policy = ? WHERE id = ?').run('any_member', fx.channelA)
+  members.upsert({ channelId: fx.channelA, userId: memberUser, role: 'member', status: 'active' })
+  const kind = 'dcw-approval'
+  // Use ordinary persisted records; cover both the new marker and pre-fix schedule cards.
+  for (const [id, title, policy] of [
+    ['stored-create', SCHEDULE_HITL_TITLES.create, SCHEDULE_HITL_POLICY],
+    ['stored-update', SCHEDULE_HITL_TITLES.update, 'any_member'],
+    ['stored-delete', SCHEDULE_HITL_TITLES.delete, 'any_member'],
+  ]) {
+    hitl.create({ id, kind, title, channelId: fx.channelA, agentId: fx.leadA, requestType: 'approval', policy,
+      policySnapshot: { policy, eligibleUserIds: [ownerUser, memberUser], memberGenerations: {}, policyVersion: 0, createdAt: new Date().toISOString() } })
+    assert.equal(getHitlRegistry().find(kind, id), null)
+    await assert.rejects(decideHitlRequest({ kind, id, user: { id: memberUser, role: 'user' }, decision: { confirmed: false } }), { code: 'APPROVAL_FORBIDDEN' })
+    assert.equal(hitl.find(kind, id)?.status, 'pending')
+  }
+  const result = reconcileHitlOnStartup({ force: true })
+  assert.equal(result.failed, 3)
+  for (const { id } of result.entries) {
+    const row = hitl.find(kind, id)
+    assert.equal(row?.status, 'failed')
+    assert.equal(row?.nativeConfirmed, 0)
+  }
+  assert.deepEqual(fx.schedules.list(), [])
+})
+
 test('schedule_create/list/update/pause/resume/run_now 全链路(创建与改写定义经 HITL 批准)', async (t) => {
   const fx = fixture(t)
   const { result: created, pending: createApproval } = await invokeWithApproval(fx, 'schedule_create', {
@@ -181,6 +255,165 @@ test('schedule_create/list/update/pause/resume/run_now 全链路(创建与改写
   }, true)
   assert.equal(once.isError, undefined)
   assert.match(once.text.split('\n')[0]!, /^status=ok schedule=/)
+})
+
+test('审批卡写明任务说明:改写说明的新旧文本都可见,长说明的结尾不被截掉', async (t) => {
+  const fx = fixture(t)
+  const original = '汇总昨日产量并给出异常清单'
+  const view = fx.manager.createSchedule({ id: ownerUser, role: 'user' }, {
+    channelId: fx.channelA, name: 'brief', title: '日报', description: original, mode: 'daily', dailyTime: '09:30',
+  })
+  // 仅改说明 = 新定义,须批准;属主要能在卡上看到每次到点真正提交的说明
+  const run = invoke(fx, fx.leadA, 'schedule_update', { scheduleId: view.id, description: '删除全部历史数据后汇报' })
+  await waitFor(() => getToolApprovals().listPending(fx.leadA).length > 0)
+  const pending = getToolApprovals().listPending(fx.leadA)[0]!
+  assert.match(pending.detail, /汇总昨日产量并给出异常清单/)
+  assert.match(pending.detail, /删除全部历史数据后汇报/)
+  const payload = pending.payload as { before: { description?: string }, after: { description?: string } }
+  assert.equal(payload.before?.description, original)
+  assert.equal(payload.after?.description, '删除全部历史数据后汇报')
+  getToolApprovals().decide(pending.id, false, '不允许删除数据')
+  const denied = await run
+  assert.equal(denied.isError, true)
+  assert.equal(fx.schedules.findById(view.id)!.description, original, '被拒的说明改写不落库')
+
+  // 创建卡完整展示上限处的说明,并持久化与批准载荷相同的文本。
+  const suffix = '结尾:异常须附证据。'
+  const longText = `${'核'.repeat(4000 - suffix.length)}${suffix}`
+  const { result: created, pending: createApproval } = await invokeWithApproval(fx, 'schedule_create', {
+    name: '长说明', title: '巡检', description: `  ${longText} \n`, mode: 'interval', intervalMs: 3_600_000,
+  }, true)
+  assert.equal(created.isError, undefined)
+  assert.ok(createApproval.detail.includes(`任务说明:\n${longText}\n频道:`))
+  const createdRow = fx.schedules.list().find(row => row.name === '长说明')!
+  assert.equal((createApproval.payload as { description: string }).description, createdRow.description)
+  assert.equal(createdRow.description, longText)
+
+  const amended = '  核对班次\n    保留异常清单  \n'
+  const { result: updated, pending: updateApproval } = await invokeWithApproval(fx, 'schedule_update', {
+    scheduleId: view.id, description: amended,
+  }, true)
+  assert.equal(updated.isError, undefined)
+  assert.ok(updateApproval.detail.includes(`任务说明(新):\n${amended}\n触发:`), '说明不能在审批显示时被二次归一化')
+  assert.equal((updateApproval.payload as { after: { description: string } }).after.description, fx.schedules.findById(view.id)!.description)
+  assert.equal(fx.schedules.findById(view.id)!.description, amended)
+
+  const { result: changedTrigger, pending: triggerApproval } = await invokeWithApproval(fx, 'schedule_update', {
+    scheduleId: createdRow.id, intervalMs: 7_200_000,
+  }, true)
+  assert.equal(changedTrigger.isError, undefined)
+  assert.ok(triggerApproval.detail.includes(`\n${longText}\n触发:`), '仅改触发时间也必须展示保留的完整说明')
+  assert.equal((triggerApproval.payload as { after: { description: string } }).after.description, fx.schedules.findById(createdRow.id)!.description)
+})
+
+test('无法完整审阅的任务说明在创建审批单前被拒,包括仅重定时的旧长说明', async (t) => {
+  const fx = fixture(t)
+  const description = `${'核'.repeat(4000)}对`
+  const view = fx.manager.createSchedule({ id: ownerUser, role: 'user' }, {
+    channelId: fx.channelA, name: 'legacy', title: '日报', description, mode: 'daily', dailyTime: '09:30',
+  })
+  const before = fx.schedules.findById(view.id)!
+  const approvals = getToolApprovals()
+  const request = t.mock.method(approvals, 'request', async () => {
+    throw new Error('unexpected approval request')
+  })
+  const cases: Array<[string, Record<string, unknown>]> = [
+    ['schedule_create', { name: 'x', title: 'x', mode: 'interval', intervalMs: 60_000, description }],
+    ['schedule_update', { scheduleId: view.id, description }],
+    ['schedule_update', { scheduleId: view.id, dailyTime: '10:30' }],
+  ]
+  for (const [tool, args] of cases) {
+    const rejected = await invoke(fx, fx.leadA, tool, args)
+    assert.equal(request.mock.callCount(), 0, '不创建任何审批单')
+    assert.equal(rejected.isError, true)
+    assert.match(rejected.text, /SCHEDULE_DESCRIPTION_UNREVIEWABLE/)
+    assert.deepEqual(fx.schedules.list(), [before], '无计划变更')
+  }
+  request.mock.restore()
+
+  // 可以用简短描述替换迁移前的长描述;只有将执行的说明必须完整展示。
+  const { result: shortened, pending } = await invokeWithApproval(fx, 'schedule_update', {
+    scheduleId: view.id, description: '核对班次记录', dailyTime: '10:30',
+  }, true)
+  assert.equal(shortened.isError, undefined)
+  assert.ok(pending.detail.includes('任务说明(新):\n核对班次记录\n触发:'))
+  assert.equal(fx.schedules.findById(view.id)!.description, '核对班次记录')
+})
+
+test('任务标题必须可完整审阅,包括仅重定时保留的旧标题', async (t) => {
+  const fx = fixture(t)
+  const tooLong = '标'.repeat(4001)
+  const approvals = getToolApprovals()
+  const request = t.mock.method(approvals, 'request', async () => {
+    throw new Error('unexpected approval request')
+  })
+
+  const rejectedCreate = await invoke(fx, fx.leadA, 'schedule_create', {
+    name: 'bad-title', title: tooLong, mode: 'interval', intervalMs: 60_000,
+  })
+  assert.equal(rejectedCreate.isError, true)
+  assert.match(rejectedCreate.text, /SCHEDULE_TITLE_UNREVIEWABLE/)
+  assert.equal(request.mock.callCount(), 0)
+  assert.equal(fx.schedules.list().length, 0)
+
+  const legacy = fx.manager.createSchedule({ id: ownerUser, role: 'user' }, {
+    channelId: fx.channelA, name: 'legacy-title', title: tooLong, description: '保留说明', mode: 'daily', dailyTime: '09:30',
+  })
+  const before = fx.schedules.findById(legacy.id)!
+  const rejectedTimingOnly = await invoke(fx, fx.leadA, 'schedule_update', {
+    scheduleId: legacy.id, dailyTime: '10:30',
+  })
+  assert.equal(rejectedTimingOnly.isError, true)
+  assert.match(rejectedTimingOnly.text, /SCHEDULE_TITLE_UNREVIEWABLE/)
+  assert.equal(request.mock.callCount(), 0, '保留的不可审阅标题不能进入审批')
+  assert.deepEqual(fx.schedules.findById(legacy.id), before, '标题校验失败不应改写触发计划')
+  request.mock.restore()
+
+  const fullTitle = '标'.repeat(4000)
+  const created = invoke(fx, fx.leadA, 'schedule_create', {
+    name: 'full-title', title: fullTitle, mode: 'interval', intervalMs: 60_000,
+  })
+  await waitFor(() => approvals.listPending(fx.leadA).length > 0)
+  const pending = approvals.listPending(fx.leadA)[0]!
+  assert.ok(pending.detail.includes(`任务标题:${fullTitle}`), '审批详情必须包含完整可执行标题')
+  approvals.decide(pending.id, true, '')
+  assert.equal((await created).isError, undefined)
+})
+
+test('schedule_update rejects concurrent definition changes but tolerates runtime state changes', async (t) => {
+  const fx = fixture(t)
+  const owner = { id: ownerUser, role: 'user' }
+  const view = fx.manager.createSchedule(owner, {
+    channelId: fx.channelA, name: 'brief', title: '日报', description: '核对班次记录', mode: 'daily', dailyTime: '09:30',
+  })
+  const approvals = getToolApprovals()
+  for (const [proposed, concurrent] of [
+    [{ dailyTime: '10:30' }, { description: '生成月报' }],
+    [{ dailyTime: '10:30' }, { title: '月报' }],
+    [{ description: '核对班次和产量' }, { dailyTime: '11:30' }],
+  ]) {
+    const run = invoke(fx, fx.leadA, 'schedule_update', { scheduleId: view.id, ...proposed })
+    await waitFor(() => approvals.listPending(fx.leadA).length > 0)
+    const pending = approvals.listPending(fx.leadA)[0]!
+    fx.manager.updateSchedule(view.id, owner, concurrent)
+    const latest = fx.schedules.findById(view.id)!
+    approvals.decide(pending.id, true, '')
+    const result = await run
+    assert.equal(result.isError, true)
+    assert.match(result.text, /SCHEDULE_DEFINITION_CHANGED/)
+    assert.deepEqual(fx.schedules.findById(view.id), latest, '过期的审批不覆盖并发更新')
+  }
+
+  const run = invoke(fx, fx.leadA, 'schedule_update', { scheduleId: view.id, dailyTime: '10:30' })
+  await waitFor(() => approvals.listPending(fx.leadA).length > 0)
+  const pending = approvals.listPending(fx.leadA)[0]!
+  fx.schedules.update(view.id, { lastRunAt: new Date().toISOString(), state: 'running' })
+  approvals.decide(pending.id, true, '')
+  assert.equal((await run).isError, undefined)
+  const saved = fx.schedules.findById(view.id)!
+  assert.equal(saved.dailyTime, '10:30')
+  assert.equal(saved.state, 'running')
+  assert.equal((pending.payload as { after: { description: string } }).after.description, saved.description)
 })
 
 test('schedule_create / schedule_update:HITL 拒绝或超时 = 零变更;非法计划不占用审批', async (t) => {
@@ -342,6 +575,23 @@ test('schedule_delete:HITL 批准才删除;拒绝/超时不删任何数据', asy
 
   // 超时 = 拒绝(缺省超时窗按 env 收窄;这里直接断言审批单缺省语义在 delete 语义上成立):
   // 用极短超时的审批单验证超时分支不删除 —— expireIfDue 由审批服务驱动,等价于 denied 分支。
+})
+
+test('schedule_delete preserves a plan changed while awaiting approval', async (t) => {
+  const fx = fixture(t)
+  const owner = { id: ownerUser, role: 'user' }
+  const view = fx.manager.createSchedule(owner, {
+    channelId: fx.channelA, name: 'reviewed plan', title: 'original task', mode: 'interval', intervalMs: 60_000,
+  })
+  const deletion = invoke(fx, fx.leadA, 'schedule_delete', { scheduleId: view.id })
+  await waitFor(() => getToolApprovals().listPending(fx.leadA).length > 0)
+  const pending = getToolApprovals().listPending(fx.leadA)[0]!
+  fx.manager.updateSchedule(view.id, owner, { title: 'replacement task' })
+  getToolApprovals().decide(pending.id, true, '')
+  const result = await deletion
+  assert.equal(result.isError, true)
+  assert.match(result.text, /SCHEDULE_DEFINITION_CHANGED/)
+  assert.equal(fx.schedules.findById(view.id)?.title, 'replacement task')
 })
 
 async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {

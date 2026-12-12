@@ -1,13 +1,17 @@
 import { message } from 'ant-design-vue'
-import type { AepHitlItem, AepHitlQuestion } from '#shared/workshop-protocol'
+import { scheduleHitlPolicy, type AepHitlItem, type AepHitlQuestion } from '#shared/workshop-protocol'
 import { useHitlStore, type HitlAnswerPayload } from '@/app/stores/workshop/hitl'
-import { useChatStore } from '@/app/stores/workshop/chat'
+import { useChatStore, type ChatPermissions } from '@/app/stores/workshop/chat'
+
+/** Undefined preserves the ordinary approval rules for non-schedule cards. */
+export function scheduleHitlAnswerable(item: AepHitlItem, permissions?: ChatPermissions | null): boolean | undefined {
+  if (scheduleHitlPolicy(item.kind, item)) return permissions?.isOwner === true
+}
 
 /**
  * HITL 待办应答(页头铃标下拉里的提问/审批控件:形态判定 + 答案草稿 + 提交)。
  *
- * 草稿态(qSingle/qMulti/qFree)必须只有一份,所以本 composable **只允许在
- * HitlBell.vue 的 setup() 里实例化一次**;Pinia store 是单例,可在任意组件重复取用。
+ * Each surface owns its form drafts; both use the same approval capability check.
  */
 export function useHitlAnswer() {
   const { t } = useI18n()
@@ -50,6 +54,8 @@ export function useHitlAnswer() {
    */
   const canAnswer = (item: AepHitlItem): boolean => {
     const p = chat.permissions[item.channelId]
+    const scheduleAnswerable = scheduleHitlAnswerable(item, p)
+    if (scheduleAnswerable !== undefined) return scheduleAnswerable
     if (!p) return false
     if (p.canApprove || p.isAdmin) return true
     return chat.settings[item.channelId]?.legacy === true
@@ -164,8 +170,11 @@ export function useHitlAnswer() {
     return await answer(item, { cancelled: true })
   }
   /** 审批策略人话(policy 由服务端冻结在条目上;缺省 = owner_only 语义) */
-  const policyLabel = (item: AepHitlItem): string =>
-    item.policy === 'any_member' ? '任一成员可决策' : item.policy ? '仅 owner 可决策' : ''
+  const policyLabel = (item: AepHitlItem): string => {
+    if (scheduleHitlPolicy(item.kind, item)) return t('chat.approvalOwnerOnly')
+    if (item.policy === 'any_member') return '任一成员可决策'
+    return item.policy ? '仅 owner 可决策' : ''
+  }
 
   return {
     HITL_KINDS,

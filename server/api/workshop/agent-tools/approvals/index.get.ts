@@ -16,7 +16,8 @@ import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { getToolApprovals } from '@/server/services/workshop/agents/tool-approvals'
-import { canDecideHitlChannel, snapshotOfRow } from '@/server/services/workshop/agents/hitl-decision'
+import { getHitlRegistry } from '@/server/services/workshop/agents/hitl-registry'
+import { canDecideHitlChannel, hitlSessionReadable, scheduleHitlPolicy, snapshotOfRow } from '@/server/services/workshop/agents/hitl-decision'
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
@@ -31,11 +32,19 @@ export default defineApiHandler(async (event) => {
   const visible = (approvalAgentId: string, approvalId: string): boolean => {
     // 审批的 Channel 归属:Agent 实例 → channelId
     const channelId = manager.findChannelAgentById(approvalAgentId)?.channelId
+    const kind = 'dcw-approval'
+    const row = manager.groupChat.hitl.find(kind, approvalId)
+    const item = getHitlRegistry().find(kind, approvalId)
+    const schedulePolicy = scheduleHitlPolicy(kind, row, item)
+    if (schedulePolicy && (!channelId || channelId !== (row?.channelId || item?.channelId))) return false
     if (!channelId) return user.role === 'admin'
-    // dcw 审批的冻结策略(创建时快照);无持久化行则按当前 Channel 策略
-    const row = manager.groupChat.hitl.find('dcw-approval', approvalId)
-    const opts = row ? { policy: row.policy, snapshot: snapshotOfRow(row) } : {}
-    return canDecideHitlChannel(channelId, acting, opts)
+    // session-scoped 审批:读不了该平台会话的用户既不可见也不可裁决
+    const platformSessionId = item?.platformSessionId ?? manager.sessionIdOfAgent(channelId, approvalAgentId) ?? null
+    if (!hitlSessionReadable(channelId, platformSessionId, acting)) return false
+    return canDecideHitlChannel(channelId, acting, {
+      policy: schedulePolicy ?? row?.policy,
+      snapshot: row ? snapshotOfRow(row) : undefined,
+    })
   }
 
   const all = scope === 'history' ? getToolApprovals().historyList() : getToolApprovals().listPending(agentId)

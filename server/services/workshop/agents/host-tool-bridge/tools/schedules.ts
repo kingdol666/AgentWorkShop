@@ -17,6 +17,7 @@ import { AppError } from '../../../../../utils/errors'
 import { userRepository } from '../../../../../repositories/user.repository'
 import { currentExecutionScope } from '../../execution-scope'
 import { getToolApprovals } from '../../tool-approvals'
+import { SCHEDULE_HITL_TITLES } from '../../hitl-registry'
 import { validatePlanAndComputeFirstRun } from '../../../runtime/schedule-runtime'
 import type { HostToolResult } from '../types'
 import type { ActingUser, ScheduleView } from '../../../runtime/manager/types'
@@ -136,7 +137,20 @@ function scheduleLine(view: ScheduleView): string {
 function triggerText(plan: { mode: 'interval' | 'daily' | 'once', intervalMs?: number, dailyTime?: string, runAt?: string }): string {
   if (plan.mode === 'once') return `一次性,触发于 ${plan.runAt || '-'}`
   if (plan.mode === 'daily') return `每日 ${plan.dailyTime || '-'}`
-  return `每 ${Math.max(1, Math.round((plan.intervalMs ?? 0) / 60_000))} 分钟`
+  const intervalMs = plan.intervalMs ?? 0
+  return intervalMs % 60_000 === 0 ? `每 ${intervalMs / 60_000} 分钟` : `每 ${intervalMs} 毫秒`
+}
+
+function scheduleDefinition(view: ScheduleView) {
+  const { title, description, mode, intervalMs, dailyTime, runAt } = view
+  return { title, description, mode, intervalMs, dailyTime, runAt }
+}
+
+function assertScheduleDefinitionUnchanged(before: ReturnType<typeof scheduleDefinition> & { name?: string }, latest: ScheduleView): void {
+  // A scheduler tick may change runtime state while the owner reviews the request.
+  if (Object.entries(before).some(([key, value]) => latest[key as keyof typeof before] !== value)) {
+    throw new AppError(409, 'SCHEDULE_DEFINITION_CHANGED', '审批期间任务定义已变更,请重新发起审批')
+  }
 }
 
 /**
@@ -149,6 +163,36 @@ function requireOwnerBeforeApproval(manager: AgentChannelManager, requester: Act
   if (scheduleId) manager.requireOwned(manager.getScheduleForUser(scheduleId, requester).ownerUserId, requester.id, '定时任务')
 }
 
+// HITL detail 可滚动显示全文。超出审阅上限或不可安全显示的说明不弹卡。
+const APPROVAL_DESCRIPTION_MAX = 4000
+const APPROVAL_TITLE_MAX = 4000
+
+function isReviewableText(text: string, max: number): boolean {
+  return text.length <= max && text.isWellFormed()
+    // 保留换行和缩进,拒绝不可见控制字符(包括 NUL 和改变视觉顺序的双向控制符)。
+    && !/[\p{Cc}\p{Bidi_Control}]/u.test(text.replace(/[\t\r\n]/g, ''))
+}
+
+function isReviewableDescription(text: string): boolean {
+  return isReviewableText(text, APPROVAL_DESCRIPTION_MAX)
+}
+
+function approvalDescription(text: string): string {
+  if (!isReviewableDescription(text)) {
+    throw new AppError(400, 'SCHEDULE_DESCRIPTION_UNREVIEWABLE', `任务说明无法完整审阅,请提供不超过 ${APPROVAL_DESCRIPTION_MAX} 字符且无不可见控制符的说明后重试`)
+  }
+  // 管理面原样保存说明;不得只在审批卡上 trim 或截断。
+  return text || '(空)'
+}
+
+function approvalTitle(text: string): string {
+  if (!text.trim() || !isReviewableText(text, APPROVAL_TITLE_MAX)) {
+    throw new AppError(400, 'SCHEDULE_TITLE_UNREVIEWABLE', `任务标题无法完整审阅,请提供不超过 ${APPROVAL_TITLE_MAX} 字符且无不可见控制符的标题后重试`)
+  }
+  // 标题是到点实际提交给 Channel 的首行;审批卡必须显示同一完整文本。
+  return text
+}
+
 /**
  * 「跑什么 / 何时跑」的变更须经属主批准(与 kb_agent 入库同源的审批服务;超时或拒绝 = 零变更)。
  * 定时任务会让 Agent 在无人值守时按计划反复执行;经对话内容(可能夹带注入)触发的创建与
@@ -157,12 +201,14 @@ function requireOwnerBeforeApproval(manager: AgentChannelManager, requester: Act
 async function approveScheduleChange(
   agentId: string,
   requester: ActingUser,
+  channelId: string,
   change: 'create' | 'update',
   detail: string,
   payload: Record<string, unknown>,
 ): Promise<void> {
   const decision = await getToolApprovals().request(agentId, '', 'kb', detail, {
-    title: change === 'create' ? '定时任务创建审批' : '定时任务修改审批',
+    title: SCHEDULE_HITL_TITLES[change],
+    scheduleChannelId: channelId,
     payload: { tool: `schedule_${change}`, requesterUserId: requester.id, ...payload },
   })
   if (!decision.approved) {
@@ -184,27 +230,25 @@ export async function handleScheduleCreate(args: Record<string, unknown>, channe
   try {
     const { manager, requester } = requireChannelContext(channelId)
     const name = str(args.name)
-    const title = str(args.title)
+    const rawTitle = str(args.title)
     if (!name) throw new AppError(400, 'BAD_REQUEST', 'name 必填(计划名)')
-    if (!title) throw new AppError(400, 'BAD_REQUEST', 'title 必填(到点提交的任务标题)')
+    if (!rawTitle) throw new AppError(400, 'BAD_REQUEST', 'title 必填(到点提交的任务标题)')
+    const title = approvalTitle(rawTitle)
     const parsed = planArgsOf(args)
     if (!parsed.mode) throw new AppError(400, 'BAD_REQUEST', 'mode 必填(interval/daily/once)')
     // 归一为「mode 已确定」的计划对象:校验、审批卡与创建共用同一份
     const plan = { mode: parsed.mode, intervalMs: parsed.intervalMs, dailyTime: parsed.dailyTime, runAt: parsed.runAt }
     const firstRunAt = validatedCreatePlan(plan)
     requireOwnerBeforeApproval(manager, requester, channelId)
-    const description = str(args.description)
-    await approveScheduleChange(agentId, requester, 'create',
-      `创建定时任务审批(schedule_create):\n计划「${name}」 · ${triggerText(plan)}${firstRunAt ? `\n首次触发:${firstRunAt}` : ''}\n任务标题:${title}${description ? `\n说明:${description.slice(0, 200)}` : ''}\n频道:${channelId}\n请求方:${requester.id}`,
-      { name, title, ...plan, channelId })
+    const description = str(args.description) ?? ''
+    await approveScheduleChange(agentId, requester, channelId, 'create',
+      `创建定时任务审批(schedule_create):\n计划「${name}」 · ${triggerText(plan)}${firstRunAt ? `\n首次触发:${firstRunAt}` : ''}\n任务标题:${title}\n任务说明:\n${approvalDescription(description)}\n频道:${channelId}\n请求方:${requester.id}`,
+      { name, title, description, ...plan, channelId })
     const view = manager.createSchedule(requester, {
       channelId,
       name,
       title,
-      ...(description !== undefined ? { description } : {}),
-      ...(plan.intervalMs !== undefined ? { intervalMs: plan.intervalMs } : {}),
-      ...(plan.dailyTime !== undefined ? { dailyTime: plan.dailyTime } : {}),
-      ...(plan.runAt !== undefined ? { runAt: plan.runAt } : {}),
+      description,
       ...plan,
     })
     const when = view.mode === 'once'
@@ -263,9 +307,36 @@ export async function handleScheduleUpdate(args: Record<string, unknown>, channe
         validatedCreatePlan(nextPlan)
       }
       requireOwnerBeforeApproval(manager, requester, channelId, scheduleId)
-      await approveScheduleChange(agentId, requester, 'update',
-        `修改定时任务审批(schedule_update):\n计划「${before.name}」\n任务标题:${before.title} → ${(patch.title as string | undefined) ?? before.title}\n触发:${triggerText(before)} → ${triggerText(nextPlan)}\n频道:${channelId}\n请求方:${requester.id}`,
-        { scheduleId, name: before.name, before: { title: before.title, mode: before.mode, intervalMs: before.intervalMs, dailyTime: before.dailyTime, runAt: before.runAt }, after: nextPlan })
+      const beforeDefinition = scheduleDefinition(before)
+      const nextTitle = title ?? beforeDefinition.title
+      const nextDescription = description ?? beforeDefinition.description
+      const reviewedTitle = approvalTitle(nextTitle)
+      const nextDescriptionText = approvalDescription(nextDescription)
+      // 旧说明/标题过长不妨碍替换,但实际将执行的定义必须全文显示(即使只改触发)。
+      const titleLines = title === undefined
+        ? [`任务标题(保留):${reviewedTitle}`]
+        : [`任务标题:${isReviewableText(before.title, APPROVAL_TITLE_MAX) ? approvalTitle(before.title) : '(旧标题无法完整显示)'} → ${reviewedTitle}`]
+      const descriptionLines = description === undefined
+        ? ['任务说明(保留):', nextDescriptionText]
+        : ['任务说明(原):', isReviewableDescription(before.description) ? approvalDescription(before.description) : '(旧说明无法完整显示)', '任务说明(新):', nextDescriptionText]
+      await approveScheduleChange(agentId, requester, channelId, 'update',
+        [
+          '修改定时任务审批(schedule_update):',
+          `计划「${before.name}」`,
+          ...titleLines,
+          ...descriptionLines,
+          `触发:${triggerText(before)} → ${triggerText(nextPlan)}`,
+          `频道:${channelId}`,
+          `请求方:${requester.id}`,
+        ].join('\n'),
+        {
+          scheduleId,
+          name: before.name,
+          before: beforeDefinition,
+          after: { title: nextTitle, description: nextDescription, ...nextPlan },
+        })
+      const latest = requireScheduleInChannel(manager, requester, channelId, scheduleId)
+      assertScheduleDefinitionUnchanged(beforeDefinition, latest)
     }
     const view = manager.updateSchedule(scheduleId, requester, patch)
     return {
@@ -336,9 +407,11 @@ export async function handleScheduleDelete(args: Record<string, unknown>, channe
     if (!scheduleId) throw new AppError(400, 'BAD_REQUEST', 'scheduleId 必填')
     const view = requireScheduleInChannel(manager, requester, channelId, scheduleId)
     requireOwnerBeforeApproval(manager, requester, channelId, scheduleId)
+    const reviewed = { ...scheduleDefinition(view), name: view.name }
     const detail = `删除定时任务审批(schedule_delete):\n计划「${view.name}」(mode=${view.mode}, 已触发 ${view.runCount} 次)\n频道:${channelId}\n请求方:${requester.id}`
     const decision = await getToolApprovals().request(agentId, '', 'kb', detail, {
-      title: '定时任务删除审批',
+      title: SCHEDULE_HITL_TITLES.delete,
+      scheduleChannelId: channelId,
       payload: {
         tool: 'schedule_delete',
         scheduleId: view.id,
@@ -353,6 +426,7 @@ export async function handleScheduleDelete(args: Record<string, unknown>, channe
         isError: true,
       }
     }
+    assertScheduleDefinitionUnchanged(reviewed, requireScheduleInChannel(manager, requester, channelId, scheduleId))
     manager.removeSchedule(scheduleId, requester)
     manager.scheduleTickSoon()
     return { text: `status=ok schedule=${scheduleId}\n已删除计划「${view.name}」(人工审批 ${decision.id} 已通过)。` }

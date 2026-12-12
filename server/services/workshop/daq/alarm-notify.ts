@@ -36,6 +36,8 @@ async function postWebhook(payload: AlarmNotifyPayload, url: string): Promise<bo
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ kind: 'alarm', text: `[报警] ${payload.nodeName} ${payload.metric} ${payload.rule} 阈值 ${payload.threshold ?? '-'} 当前 ${payload.value ?? '-'}(升级 x${payload.escalation})`, ...payload }),
       signal: AbortSignal.timeout(5000),
+      // 出站护栏只校验初始 URL:重定向目标未经校验,不跟随(3xx 落入失败分支)
+      redirect: 'manual',
     })
     return res.ok
   }

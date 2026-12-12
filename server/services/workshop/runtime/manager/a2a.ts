@@ -1251,7 +1251,10 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     }
     const q = input.query.trim()
     if (!q) return []
-    const others = this.otherSameOwnerChannels(channelId)
+    // 显式跨频道检索同样过访问模式闸 + 工作区记忆作用域(与 searchSharedExperience 同一个前置闸)
+    const gate = this.crossChannelMemoryGate(channelId, agentId)
+    if (!gate) return []
+    const others = this.otherSameOwnerChannels(channelId).filter(c => !gate.wsMountedIds || gate.wsMountedIds.has(c.id))
     if (others.length === 0) return []
     // FTS 词项必须走统一的净化构造器（2026-11-28 实机抓到）：手写 `split(' OR ')` 会把
     // `BETA-222` 里的 `-` 交给 FTS5 当 NOT 运算符，直接抛 `no such column: 222`，
@@ -1317,24 +1320,10 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const limit = Math.min(Math.max(input.limit ?? 5, 1), 20)
     const selfChannel = this.deps.repos.channels.findById(channelId)
     const ownerUserId = selfChannel?.ownerUserId ?? undefined
-    // 访问模式闸（评审 P1，2026-11-28）：显式跨频道检索也必须遵守 memory_access_mode ——
-    // disabled（脱敏/停用）连读都不许，isolated（隔离）不许读跨频道经验/共享区；readonly 只禁写。
-    // 会话覆盖优先：用服务端可信会话快照，不接受调用方传 sessionId。
-    // 解析失败按 inherit（与 repo.memoryAccessMode 自身的 fail-open 口径一致；兼容旧/测试仓储）。
-    const accessSessionId = this.channelSessionScopeOfAgent(channelId, agentId)?.sessionId ?? null
-    let accessMode: string
-    try {
-      accessMode = this.deps.repos.memories.memoryAccessMode(channelId, accessSessionId)
-    }
-    catch { accessMode = 'inherit' }
-    if (accessMode === 'disabled') return []
-    // R33 工作区记忆作用域:绑定 workspace 且 memory.mode=workspace 的会话,跨频道读取
-    // (owner 级共享区 + 跨频道经验)限制在工作区挂载频道集合内;查找失败/未绑定 → 原口径。
-    const wsScope = typeof this.deps.repos.memories.workspaceMemoryScopeOf === 'function'
-      ? this.deps.repos.memories.workspaceMemoryScopeOf(accessSessionId)
-      : null
-    const wsMountedIds = wsScope?.mode === 'workspace' ? new Set(wsScope.channelIds) : null
-    const crossChannelReadable = accessMode === 'inherit' || accessMode === 'readonly'
+    // 访问模式闸 + 工作区记忆作用域:两类显式跨频道读取共用同一个前置闸(见 crossChannelMemoryGate)
+    const gate = this.crossChannelMemoryGate(channelId, agentId)
+    if (!gate) return []
+    const wsMountedIds = gate.wsMountedIds
     const out: Array<{
       id: string
       channelId: string
@@ -1356,9 +1345,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const bm25Of = new Map<string, number>()
     const rankOf = (id: string): number => bm25Of.get(id) ?? Number.MAX_SAFE_INTEGER
 
-    // ── 1) 共享区(owner 级 global)：与 L2 同口径，isolated/disabled 不读 ──
+    // ── 1) 共享区(owner 级 global)：与 L2 同口径，过闸后可读 ──
     // R33:workspace 模式下挂载集合过滤(空集合 → 空结果,不 owner-wide)。
-    if (input.scope === 'global' && ownerUserId && crossChannelReadable) {
+    if (input.scope === 'global' && ownerUserId) {
       const wsRows = this.deps.repos.memories.searchWorkspaceShared(matchQuery, ownerUserId, limit, null, wsMountedIds ? [...wsMountedIds] : undefined)
       for (const r of wsRows) {
         if (seen.has(r.id)) continue
@@ -1388,7 +1377,6 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     let others: ChannelRow[]
     let ownScope: ReturnType<typeof this.channelSessionScopeOfAgent>
     try {
-      if (!crossChannelReadable) return out
       if (this.channelModeForAgent(agentId) !== 'production_line_integrated') return out
       ownScope = this.channelSessionScopeOfAgent(channelId, agentId)
       // line 档允许无会话：频道自身的 lineId 就是可信锚点（base lead/worker 也要能查本线经验）。
@@ -1464,6 +1452,29 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const picked = out.slice(0, limit)
     for (const r of picked) this.deps.repos.memories.touch(r.id)
     return picked.map(({ id: _id, ...dto }) => dto)
+  }
+
+  /**
+   * 显式跨频道记忆读取的前置闸(searchSharedExperience / recallOtherTeamsMemory 共用)。
+   *
+   * 访问模式(评审 P1,2026-11-28):显式跨频道检索也必须遵守 memory_access_mode ——
+   * disabled(脱敏/停用)连读都不许,isolated(隔离)不许读其他频道;readonly 只禁写。
+   * 会话身份由服务端解析（包括无工业快照的 generic 会话），不接受调用方传 sessionId。
+   * 未绑定仍用原口径；能识别的查找异常不放行。工业经验的产线/产品授权另行校验。
+   * workspace 模式下，跨频道读取仅限工作区挂载的频道。
+   *
+   * 返回 null = 本次不得读取其他频道。
+   */
+  protected crossChannelMemoryGate(channelId: string, agentId: string): { wsMountedIds: Set<string> | null } | null {
+    try {
+      const sessionId = this.sessionIdOfAgent(channelId, agentId)
+      const { accessMode, workspaceScope } = this.deps.repos.memories.resolveMemoryPolicy(channelId, sessionId)
+      if (accessMode !== 'inherit' && accessMode !== 'readonly') return null
+      return { wsMountedIds: workspaceScope?.mode === 'workspace' ? new Set(workspaceScope.channelIds) : null }
+    }
+    catch {
+      return null
+    }
   }
 
   /**
