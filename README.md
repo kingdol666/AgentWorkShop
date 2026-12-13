@@ -122,7 +122,7 @@ agent ──binding──▶ node (DAQ read / governed write)
 
 ## Quick start
 
-Current source version: **v0.28.1 (unreleased)** — latest release: [v0.27.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.27.1).
+Current source version: **v0.29.0 (unreleased)** — latest release: [v0.28.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.28.1).
 
 **Requires Node.js 24.11.0 or later on the 24.x line, or 26.0.0+**, with FTS5 in `node:sqlite`. Use the latest patched Node.js 24 release to match CI. Download the [v0.27.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/agentworkshop-0.27.1.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.27.1.tgz`, or `Get-FileHash .\agentworkshop-0.27.1.tgz -Algorithm SHA256` in PowerShell).
 

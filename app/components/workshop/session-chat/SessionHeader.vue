@@ -18,6 +18,8 @@ const props = defineProps<{
   isMember: boolean
   canLeave: boolean
   liveOpen: boolean
+  /** R34：本会话生效的资料空间数量（0/未加载 → 不显示计数） */
+  spaceCount?: number
 }>()
 
 const emit = defineEmits<{
@@ -30,6 +32,7 @@ const emit = defineEmits<{
   leave: []
   join: []
   openContext: []
+  openSpaces: []
 }>()
 
 const editing = ref(false)
@@ -227,6 +230,15 @@ function toggleVisibility(): void {
       >
         <span class="i-tabler-user-plus" />
         邀请
+      </button>
+      <button
+        type="button"
+        class="sh-btn is-ghost"
+        title="资料空间"
+        @click="emit('openSpaces')"
+      >
+        <span class="i-tabler-stack-2" />
+        <span class="sh-btn-text">资料空间{{ spaceCount ? ` · ${spaceCount}` : '' }}</span>
       </button>
       <button
         type="button"

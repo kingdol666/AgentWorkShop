@@ -197,6 +197,15 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       catch (err) {
         log.error(`[AgentRuntime:${this.agentId}] 记忆召回失败:`, err)
       }
+      // 资料空间清单（R34）：有界注入（无生效空间 → 空串，零开销）；
+      // 正文永不预注入，模型必须调用 kb_space_search 并带引用。
+      try {
+        const manifest = sessionId ? this.deps.spaceManifest?.(msg.contextId, sessionId) : ''
+        if (manifest) memoryBlock = memoryBlock ? `${memoryBlock}\n\n${manifest}` : manifest
+      }
+      catch (err) {
+        log.error(`[AgentRuntime:${this.agentId}] 资料空间清单注入失败:`, err)
+      }
       const runtimeSession = sessionId ? { id: sessionId, block: this.getSessionContext(sessionId)?.block ?? '' } : undefined
       const request = this.toRequest(msg, memoryBlock, runtimeSession)
       const skillPrompt = await this.deps.sessionSkillPrompt?.(msg)

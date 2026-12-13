@@ -103,6 +103,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
       bus: ChannelBus
       workspace: AgentWorkspace
       memory?: AgentMemory
+      /** R34 资料空间清单（有界：空间名/文档数/状态；正文必须经 kb_space_search）。 */
+      spaceManifest?: (channelId: string, sessionId: string | null) => string
       /** Active clone membership, independent of the industrial binding snapshot. */
       trustedSessionId?: string | null
       channelSessionScope?: import('../../agents/host-tool-bridge').ChannelSessionExecutionScope | null

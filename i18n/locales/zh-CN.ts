@@ -41,6 +41,7 @@ export default {
     },
     ontology: '本体模型',
     memory: '记忆中心',
+    spaces: '资料空间',
     dashboard: '仪表盘',
     workshop: 'Agent 工作台',
     projects: '项目中心',

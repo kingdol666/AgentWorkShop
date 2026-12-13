@@ -43,6 +43,7 @@ import { holdLegacyActiveTasks } from '../../runtime/task-engine/legacy-recovery
 import { ensureWorkspaceDisplaySettingsTable } from '../workspace-display-settings.repo'
 import { ensureWorkspaceSettingsTable } from '../workspace-settings.repo'
 import { migrateSessionWorkspaceColumn } from './migrations-session-workspace'
+import { migrateKnowledgeSpaces } from './migrations-knowledge-spaces'
 
 export const require = createRequire(import.meta.url)
 export function openWorkshopDb(path: string): DatabaseSync {
@@ -189,6 +190,8 @@ export function initWorkshopDb(db: DatabaseSync): void {
   // R33 工作区运行时设置(记忆作用域/知识库/指令;owner-scoped,运行期服务端强制)+ 会话绑定列。
   ensureWorkspaceSettingsTable(db)
   migrateSessionWorkspaceColumn(db)
+  // R34 资料空间：只建新表/索引/触发器（additive），旧库行为不变。
+  migrateKnowledgeSpaces(db)
   // tasks rebuild 会丢索引；重建后再补一次项目索引（幂等）。
   ensureProjectIndexes(db)
   ensureSessionIndexes(db)

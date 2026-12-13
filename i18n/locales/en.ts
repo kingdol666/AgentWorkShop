@@ -41,6 +41,7 @@ export default {
     },
     ontology: 'Ontology Model',
     memory: 'Memory Center',
+    spaces: 'Knowledge Spaces',
     dashboard: 'Dashboard',
     workshop: 'Agent Harness',
     projects: 'Projects',

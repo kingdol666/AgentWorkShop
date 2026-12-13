@@ -53,6 +53,7 @@ const menuGroups = computed<MenuGroup[]>(() => [
       { key: '/optimizer', icon: 'i-tabler-math-function', label: t('menu.optimizer'), motion: 'im-pop' },
       { key: '/ontology', icon: 'i-tabler-sitemap', label: t('menu.ontology'), motion: 'im-pop' },
       { key: '/memory', icon: 'i-tabler-brain', label: t('menu.memory'), motion: 'im-pop' },
+      { key: '/spaces', icon: 'i-tabler-stack-2', label: t('menu.spaces'), motion: 'im-pop' },
     ],
   },
   {

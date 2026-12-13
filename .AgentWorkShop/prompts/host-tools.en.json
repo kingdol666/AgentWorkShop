@@ -1,4 +1,14 @@
 {
+  "kb_space_search": {
+    "description": "Search the user's attached Knowledge Spaces (user-uploaded documents for THIS session). Call this when the user refers to uploaded/attached materials, names a document or space, or asks material-specific questions (summarize, compare, find a clause, cite a passage, does it mention X). Do NOT call for greetings, chit-chat, capability questions, code/ops commands, or general world knowledge unless the user explicitly asks to check the materials. Scope is resolved server-side; space_ids may only narrow to attached spaces. Cite every used fact as [space:<spaceId>/doc:<docId>#c<chunkIndex>] and never invent citations. If status is not_ready/unavailable/space_unavailable, disclose what was covered instead of guessing.",
+    "parameters": {
+      "properties": {
+        "query": { "description": "Focused search query describing the fact or passage needed." },
+        "top_k": { "description": "Maximum hits to return (default 6, max 8)." },
+        "space_ids": { "description": "Optional subset of spaces attached to this session (never widens scope)." }
+      }
+    }
+  },
   "create_team_agent": {
     "description": "(Lead only) Create a worker and optionally pin a published AgentPrefab revision owned by the channel owner or public.",
     "parameters": {
