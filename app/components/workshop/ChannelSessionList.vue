@@ -34,8 +34,9 @@ const emit = defineEmits<{
   (e: 'openAgent', target: { channelId: string, agentId: string }): void
   (e: 'openPalette'): void
   (e: 'openSession', sessionId: string | null): void
-  (e: 'selectChannel' | 'newSessionInProject', value: string): void
-  (e: 'archived', payload: { channelId: string, sessionId: string }): void
+  (e: 'selectChannel', value: string): void
+  (e: 'newSessionInWorkspace', payload: { workProjectId: string | null }): void
+  (e: 'viewWorkspaceFiles' | 'archived', payload: { channelId: string, sessionId: string }): void
 }>()
 
 const wsStore = useWorkspacesStore()
@@ -61,7 +62,14 @@ const sessionChannels = computed(() => mountedChannels.value.filter(ch => ch.can
   id: ch.id,
   name: ch.name,
   directoryLabel: displayWorkspace(ch.workspace),
+  workspacePath: ch.workspace || undefined,
 })))
+
+// 会话清单按选中频道过滤(2026-12-13 返修):先选频道,再看该频道的全部会话。
+// 未选中/频道不可见时为空,侧栏出引导空态而不是混入其他频道的会话。
+const scopedSessionChannels = computed(() => props.channelId
+  ? sessionChannels.value.filter(ch => ch.id === props.channelId)
+  : [])
 
 // ===== 新建 Channel 并挂载(空团队) =====
 const mountModal = ref(false)
@@ -174,60 +182,7 @@ const settingsLocation = computed(() => ({
          相邻 antd Select 的 DOM 上(行内 .row1 布局丢失、按钮错位)。
          ClientOnly 隔离:SSR 输出空壳,客户端一次性渲染,无水合配对。 -->
     <ClientOnly>
-      <!-- 对话操作与历史共用一列；频道创建留在频道分组。 -->
-      <div class="side-history">
-        <workshop-console-session-mini-list
-          :ws-id="wsId"
-          :channels="sessionChannels"
-          :channel-metadata-state="channelMetadataState"
-          :channel-id="channelId"
-          :active-session-id="activeSessionId"
-          :owned-project-ids="ownedProjectIds"
-          @open="emit('openSession', $event)"
-          @retry-channels="refreshVisibleCounts"
-          @new-session-in-project="emit('newSessionInProject', $event)"
-          @archived="emit('archived', $event)"
-        >
-          <template #shortcuts>
-            <nav class="side-actions">
-              <button
-                class="side-action"
-                type="button"
-                aria-keyshortcuts="Control+k Meta+k"
-                @click="emit('openPalette')"
-              >
-                <span
-                  class="i-tabler-command"
-                  aria-hidden="true"
-                />
-                {{ $t('wsView.k1cvg8sb004') }}
-              </button>
-              <NuxtLink
-                class="side-action"
-                to="/workshop/schedules"
-              >
-                <span
-                  class="i-tabler-clock"
-                  aria-hidden="true"
-                />
-                {{ $t('sched.title') }}
-              </NuxtLink>
-              <NuxtLink
-                v-if="narrow"
-                class="side-action"
-                :to="settingsLocation"
-              >
-                <span
-                  class="i-tabler-settings"
-                  aria-hidden="true"
-                />
-                {{ $t('menu.settings') }}
-              </NuxtLink>
-            </nav>
-          </template>
-        </workshop-console-session-mini-list>
-      </div>
-
+      <!-- 频道优先(2026-12-13 返修):先选频道,下方会话清单只展示该频道的会话 -->
       <div class="side-section">
         <div class="side-label">
           {{ $t('wsView.channelListTitle') }} · {{ mountedChannels.length }}
@@ -330,8 +285,7 @@ const settingsLocation = computed(() => ({
         </div>
       </div>
 
-      <!-- 会话分组已在频道列表之前渲染（首屏可见，不依赖滚动） -->
-
+      <!-- 模板挂载与频道同区:实例化 + mount 一步完成 -->
       <div class="mount-template">
         <a-select
           v-model:value="templateMountId"
@@ -348,6 +302,62 @@ const settingsLocation = computed(() => ({
         <div class="tpl-hint">
           {{ $t('channelSessionList.k18ppu31016') }}
         </div>
+      </div>
+
+      <!-- 对话操作与会话历史:清单按选中频道过滤,按工作目录分组(可折叠) -->
+      <div class="side-history">
+        <workshop-console-session-mini-list
+          :ws-id="wsId"
+          :channels="scopedSessionChannels"
+          :channel-metadata-state="channelMetadataState"
+          :channel-id="channelId"
+          :active-session-id="activeSessionId"
+          :owned-project-ids="ownedProjectIds"
+          :work-projects="workProjects"
+          @open="emit('openSession', $event)"
+          @retry-channels="refreshVisibleCounts"
+          @new-session-in-workspace="emit('newSessionInWorkspace', $event)"
+          @view-workspace-files="emit('viewWorkspaceFiles', $event)"
+          @archived="emit('archived', $event)"
+        >
+          <template #shortcuts>
+            <nav class="side-actions">
+              <button
+                class="side-action"
+                type="button"
+                aria-keyshortcuts="Control+k Meta+k"
+                @click="emit('openPalette')"
+              >
+                <span
+                  class="i-tabler-command"
+                  aria-hidden="true"
+                />
+                {{ $t('wsView.k1cvg8sb004') }}
+              </button>
+              <NuxtLink
+                class="side-action"
+                to="/workshop/schedules"
+              >
+                <span
+                  class="i-tabler-clock"
+                  aria-hidden="true"
+                />
+                {{ $t('sched.title') }}
+              </NuxtLink>
+              <NuxtLink
+                v-if="narrow"
+                class="side-action"
+                :to="settingsLocation"
+              >
+                <span
+                  class="i-tabler-settings"
+                  aria-hidden="true"
+                />
+                {{ $t('menu.settings') }}
+              </NuxtLink>
+            </nav>
+          </template>
+        </workshop-console-session-mini-list>
       </div>
     </ClientOnly>
 

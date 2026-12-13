@@ -1,3 +1,11 @@
+## v0.30.0 — Workspace-grouped session sidebar / 会话侧栏按工作目录分组（2026-12-14）
+
+- **Channel-scoped session list**: the console sidebar now shows only the selected channel's sessions — clicking a channel in the channel list loads that channel's full session history (paged). 会话侧栏只展示选中频道的会话；点击频道行加载该频道的全部会话（分页）。
+- **Workspace directory grouping**: sessions are grouped by their working directory — registered work projects each form a group, sessions on the channel's own directory aggregate into a single channel-directory group, and platform project instances group by project. The old per-channel split (`managed:<channelId>`) is gone. 会话按工作目录分组：登记项目各自成组，频道默认目录聚合为一组，不再按频道拆分。
+- **Workspace hover menu**: each group header offers a quiet "…" menu — new session (pre-bound to the hovered directory), view files (right-pane IDE via the latest session), copy directory path, rename the registered workspace (inline editor, owner-gated, label updates instantly), and pin/unpin with persisted ordering. 分组悬停菜单：新建会话(预绑定悬停目录)、查看文件、复制目录路径、重命名工作目录(owner 校验,即时生效)、置顶/取消置顶。
+- **Collapse / expand**: every group collapses independently; collapse and pin state persist per workspace+channel in localStorage (pure frontend state). 分组可独立折叠/展开；折叠与置顶状态按工作区+频道持久化在本地（纯前端状态）。
+- **Verification**: focused unit contracts 26/26 (new pure grouping module + sidebar structure), full unit suite **3,299 / 3,290 pass / 0 fail / 9 skip**, typecheck, eslint, docs sync 107/0. Live acceptance on an isolated instance: channel switch loads all 15 sessions across pagination, three groups hold 4/3/8 with zero cross-group leakage, single-group collapse does not affect siblings, all five menu actions verified end-to-end (new session API readback `workProjectId` correct, files pane opens, clipboard equals registered rootPath, rename round-trips through `PATCH /work-projects`, pin reorders and survives reload), and state persists across reload. 隔离实例实机：频道切换跨分页拉全、三组隔离零交叉、五个菜单动作全链路验证、状态持久。
+
 ## v0.26.1 — Documentation site and README refresh / 文档站与 README 改版（2026-12-03）
 
 - **Documentation site**: both home pages now present the session workbench and a read-only simulator replay with a unified light/dark theme, search and grouped navigation; session, recovery and HITL boundaries are stated explicitly. 双语官网改为会话工作台与只读回放，统一主题、搜索和导航，并明确会话/恢复/HITL 边界。

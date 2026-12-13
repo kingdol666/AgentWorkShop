@@ -90,12 +90,25 @@ watch(newChatProjectId, (id) => {
   if (id) window.localStorage.setItem('aw:new-chat-project', id)
   else window.localStorage.removeItem('aw:new-chat-project')
 })
-function startNewSessionInProject(projectId: string) {
+/**
+ * workspace 分组上的「新建会话」(2026-12-13):在当前选中频道内起草新会话,
+ * 首条消息发送时绑定悬停分组的工作目录(workProjectId=null = 随频道默认目录)。
+ */
+function startNewSessionInWorkspace(payload: { workProjectId: string | null }) {
   if (!channelId.value || !canLeaveComposer()) return
-  newChatProjectId.value = projectId
+  newChatProjectId.value = payload.workProjectId
   openChatSession(null)
   view.value = 'chat'
   if (narrowUI.value) leftOpen.value = false
+}
+/**
+ * workspace 分组上的「查看文件」:选中组内最近会话并打开右侧项目文件面板。
+ * 文件 IDE 按会话授权,跨频道场景由通知/深链入口负责。
+ */
+function viewWorkspaceFiles(payload: { channelId: string, sessionId: string }) {
+  if (payload.channelId !== channelId.value || !canLeaveComposer()) return
+  openChatSession(payload.sessionId)
+  rightOpen.value = true
 }
 function onSessionArchived(payload: { channelId: string, sessionId: string }) {
   if (chatSessionId.value === payload.sessionId) openChatSession(null)
@@ -322,7 +335,8 @@ watch(leftOpen, (open) => {
         @open-palette="paletteOpen = true"
         @open-session="openNewChat"
         @select-channel="selectWorkspaceChannel"
-        @new-session-in-project="startNewSessionInProject"
+        @new-session-in-workspace="startNewSessionInWorkspace"
+        @view-workspace-files="viewWorkspaceFiles"
         @archived="onSessionArchived"
       />
       <workshop-pane-splitter

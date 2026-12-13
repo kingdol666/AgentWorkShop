@@ -21,8 +21,9 @@ const emit = defineEmits<{
   (e: 'openAgent', target: { channelId: string, agentId: string }): void
   (e: 'openPalette' | 'close'): void
   (e: 'openSession', sessionId: string | null): void
-  (e: 'selectChannel' | 'newSessionInProject', value: string): void
-  (e: 'archived', payload: { channelId: string, sessionId: string }): void
+  (e: 'selectChannel', value: string): void
+  (e: 'newSessionInWorkspace', payload: { workProjectId: string | null }): void
+  (e: 'viewWorkspaceFiles' | 'archived', payload: { channelId: string, sessionId: string }): void
 }>()
 
 const pane = ref<HTMLElement | null>(null)
@@ -102,7 +103,8 @@ defineExpose({ focusDrawer, onDrawerKey })
         @open-session="emit('openSession', $event)"
         @select-channel="emit('selectChannel', $event)"
         @open-palette="emit('openPalette')"
-        @new-session-in-project="emit('newSessionInProject', $event)"
+        @new-session-in-workspace="emit('newSessionInWorkspace', $event)"
+        @view-workspace-files="emit('viewWorkspaceFiles', $event)"
         @archived="emit('archived', $event)"
       />
     </div>
