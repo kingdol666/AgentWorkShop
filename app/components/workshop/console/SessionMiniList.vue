@@ -1,31 +1,38 @@
 <script setup lang="ts">
 import { message } from 'ant-design-vue'
-import { useWorkshopApi, type ChannelSessionSummaryDto, type SessionInviteDto } from '@/app/composables/workshop/useWorkshopApi'
+import { useWorkshopApi, type ChannelSessionSummaryDto, type SessionInviteDto, type WorkProjectDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useVisiblePolling } from '@/app/composables/workshop/useVisiblePolling'
 import { useWorkspaceSessionPages } from '@/app/composables/workshop/useWorkspaceSessionPages'
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
+import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
+import { groupSessionsByWorkspace, loadWorkspaceGroupUiState, saveWorkspaceGroupUiState, type WorkspaceSessionGroup } from './session-directory-groups'
 
 interface SessionChannel {
   id: string
   name: string
   directoryLabel: string
+  /** 频道工作目录完整路径(复制路径用;受管目录是 data/workspaces/<uuid>) */
+  workspacePath?: string
 }
 
 const props = defineProps<{
   wsId: string
+  /** 仅包含当前选中频道(由父组件按 channelId 过滤);空 = 未选中/不可见 */
   channels: SessionChannel[]
   channelMetadataState: 'loading' | 'ready' | 'error'
   channelId?: string
   activeSessionId?: string | null
-  /** 当前用户自己登记的工作目录 id（决定项目分组是否出现「+」） */
+  /** 当前用户自己登记的工作目录 id(决定项目分组是否出现「+」) */
   ownedProjectIds: string[]
+  /** 登记工作目录清单(分组标签回退 + 复制 rootPath) */
+  workProjects?: WorkProjectDto[]
 }>()
 
 const emit = defineEmits<{
   (e: 'open', sessionId: null): void
   (e: 'retryChannels'): void
-  (e: 'newSessionInProject', projectId: string): void
-  (e: 'archived', payload: { channelId: string, sessionId: string }): void
+  (e: 'newSessionInWorkspace', payload: { workProjectId: string | null }): void
+  (e: 'viewWorkspaceFiles' | 'archived', payload: { channelId: string, sessionId: string }): void
 }>()
 
 const api = useWorkshopApi()
@@ -47,43 +54,148 @@ const sessionRows = computed(() => {
   for (const channel of props.channels) names.set(channel.name, (names.get(channel.name) ?? 0) + 1)
   return props.channels.flatMap((channel) => {
     const channelLabel = names.get(channel.name) === 1 ? channel.name : `${channel.name} · ${channel.id}`
-    return (pages.get(channel.id)?.items ?? []).map(s => ({ s, channel, channelLabel, meta: sessionMeta(s) }))
+    return (pages.get(channel.id)?.items ?? []).map(s => ({ s, channelId: channel.id, channelLabel, meta: sessionMeta(s) }))
   }).sort((a, b) => (b.s.lastActiveAt || b.s.createdAt).localeCompare(a.s.lastActiveAt || a.s.createdAt))
 })
 
-const directoryGroups = computed(() => {
-  const groups = new Map<string, { id: string, label: string, projectId?: string, rows: typeof sessionRows.value }>()
-  for (const row of sessionRows.value) {
-    const { s, channel, channelLabel } = row
-    const mode = s.isMember ? s.workDirectoryMode : undefined
-    let id = 'other'
-    let label = t('chatSessions.otherSessions')
-    let projectId: string | undefined
-    if (s.workProjectId) {
-      id = `work-project:${s.workProjectId}`
-      label = s.workProjectName || t('chatSessions.projectGroup', { id: s.workProjectId })
-      projectId = s.workProjectId
-    }
-    else if (s.projectId) {
-      id = `project:${s.projectId}`
-      label = t('chatSessions.projectGroup', { id: s.projectId })
-    }
-    else if (mode === 'managed') {
-      id = `managed:${channel.id}`
-      const name = channel.directoryLabel ? `${channel.directoryLabel} · ${channelLabel}` : channelLabel
-      label = t('chatSessions.managedDirectoryGroup', { name })
-    }
-    else if (mode === 'legacy') {
-      id = `legacy:${channel.id}`
-      const name = channel.directoryLabel ? `${channel.directoryLabel} · ${channelLabel}` : channelLabel
-      label = t('chatSessions.legacyDirectoryGroup', { name })
-    }
-    const group = groups.get(id)
-    if (group) group.rows.push(row)
-    else groups.set(id, { id, label, projectId, rows: [row] })
-  }
-  return [...groups.values()]
+// ===== workspace(工作目录)分组:登记项目各自成组,其余会话聚合进频道目录组 =====
+const workProjectPathById = computed(() => new Map((props.workProjects ?? []).map(p => [p.id, p.rootPath])))
+const workProjectNameById = computed(() => new Map((props.workProjects ?? []).map(p => [p.id, p.name])))
+const channelDirectoryPath = computed(() => props.channels.length === 1 ? props.channels[0]?.workspacePath : undefined)
+
+const directoryGroups = computed<WorkspaceSessionGroup[]>(() => groupSessionsByWorkspace(
+  sessionRows.value,
+  {
+    workProjectFallback: id => t('chatSessions.projectGroup', { id }),
+    projectGroup: id => t('chatSessions.projectGroup', { id }),
+    channelDirectory: name => t('chatSessions.managedDirectoryGroup', { name }),
+  },
+  {
+    workProjectPathById: workProjectPathById.value,
+    workProjectNameById: workProjectNameById.value,
+    channelDirectoryPath: channelDirectoryPath.value,
+  },
+  [...pinnedGroupIds.value],
+))
+
+// ===== 分组折叠/置顶(按 ws+channel 持久化) =====
+const collapsedGroupIds = ref(new Set<string>())
+const pinnedGroupIds = ref(new Set<string>())
+const groupStateScope = computed(() => `${props.wsId}:${props.channelId ?? ''}`)
+watch(groupStateScope, (scope) => {
+  const state = loadWorkspaceGroupUiState(scope)
+  collapsedGroupIds.value = new Set(state.collapsed)
+  pinnedGroupIds.value = new Set(state.pinned)
+}, { immediate: true })
+watch([collapsedGroupIds, pinnedGroupIds], ([collapsed, pinned]) => {
+  saveWorkspaceGroupUiState(groupStateScope.value, { collapsed: [...collapsed], pinned: [...pinned] })
+}, { deep: true })
+
+const isCollapsed = (id: string): boolean => collapsedGroupIds.value.has(id)
+function toggleCollapse(id: string): void {
+  const next = new Set(collapsedGroupIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  collapsedGroupIds.value = next
+}
+const isPinned = (id: string): boolean => pinnedGroupIds.value.has(id)
+function togglePin(id: string): void {
+  const next = new Set(pinnedGroupIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  pinnedGroupIds.value = next
+}
+
+/** 分组菜单受控单开:打开一个自动收起其他,动作执行后立即收起(antd 默认不关) */
+const openMenuId = ref<string | null>(null)
+function onMenuOpenChange(id: string, visible: boolean): void {
+  openMenuId.value = visible ? id : openMenuId.value === id ? null : openMenuId.value
+}
+
+/** 侧栏会话区标题:选中频道后明确「该频道」的会话 */
+const sessionsLabel = computed(() => {
+  const name = props.channels.length === 1 ? props.channels[0]?.name : undefined
+  return name ? `${t('chatSessions.title')} · ${name}` : t('chatSessions.title')
 })
+
+function onGroupMenu(group: WorkspaceSessionGroup, key: string | number): void {
+  openMenuId.value = null
+  if (key === 'new') {
+    emit('newSessionInWorkspace', { workProjectId: group.workProjectId })
+  }
+  else if (key === 'files') {
+    // 文件 IDE 按会话授权:用组内最近活跃的会话打开项目文件面板
+    const row = group.rows[0]
+    if (row) emit('viewWorkspaceFiles', { channelId: row.channelId, sessionId: row.s.id })
+  }
+  else if (key === 'copy') {
+    void copyGroupPath(group)
+  }
+  else if (key === 'rename') {
+    askRename(group)
+  }
+  else if (key === 'pin') {
+    togglePin(group.id)
+  }
+}
+
+async function copyGroupPath(group: WorkspaceSessionGroup): Promise<void> {
+  if (!group.copyPath) return
+  try {
+    await navigator.clipboard.writeText(group.copyPath)
+    message.success(t('chatSessions.pathCopied'))
+  }
+  catch {
+    message.error(t('chatSessions.copyPathFailed'))
+  }
+}
+
+// ===== 重命名工作目录(仅登记项目;owner 由服务端校验,入口按 ownedProjectIds 收敛) =====
+const workProjectsStore = useWorkProjects()
+const renaming = ref<string | null>(null)
+const renameValue = ref('')
+const renameSaving = ref(false)
+const canRenameGroup = (group: WorkspaceSessionGroup): boolean =>
+  !!group.workProjectId && props.ownedProjectIds.includes(group.workProjectId)
+
+function askRename(group: WorkspaceSessionGroup): void {
+  if (!canRenameGroup(group)) return
+  renaming.value = group.workProjectId
+  const current = (props.workProjects ?? []).find(p => p.id === group.workProjectId)?.name
+  renameValue.value = current ?? group.label
+  void nextTick(() => {
+    ;(document.getElementById(`mini-rename-${group.workProjectId}`) as HTMLInputElement | null)?.focus()
+  })
+}
+
+function cancelRename(): void {
+  renaming.value = null
+  renameValue.value = ''
+}
+
+async function saveRename(): Promise<void> {
+  const projectId = renaming.value
+  const name = renameValue.value.trim()
+  if (!projectId || !name || renameSaving.value) return
+  renameSaving.value = true
+  try {
+    await api.renameWorkProject(projectId, { name })
+    // 共享 useState 同步更新(复制路径/回退标签即时生效),会话行 refresh 拉新 workProjectName
+    workProjectsStore.items.value = workProjectsStore.items.value.map(p => p.id === projectId ? { ...p, name } : p)
+    renaming.value = null
+    renameValue.value = ''
+    message.success(t('chatSessions.renameSaved'))
+    listRevision.value += 1
+    await refresh(true)
+  }
+  catch (err) {
+    const e = err as { data?: { message?: string }, message?: string }
+    message.error(e.data?.message ?? e.message ?? t('chatSessions.renameFailed'))
+  }
+  finally {
+    renameSaving.value = false
+  }
+}
 
 function sessionLocation(channel: string, session: string, wsId = props.wsId) {
   if (wsId !== props.wsId) {
@@ -244,7 +356,7 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
       v-if="sessionRows.length || hasMore"
       class="mini-label"
     >
-      {{ t('chatSessions.title') }}
+      {{ sessionsLabel }}
     </div>
     <div
       v-for="group in directoryGroups"
@@ -256,90 +368,212 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
         class="mini-label mini-directory"
         :title="group.label"
       >
+        <button
+          type="button"
+          class="mini-collapse"
+          :aria-expanded="!isCollapsed(group.id)"
+          :aria-label="isCollapsed(group.id) ? t('chatSessions.expandGroup') : t('chatSessions.collapseGroup')"
+          @click="toggleCollapse(group.id)"
+        >
+          <span
+            class="i-tabler-chevron-right"
+            :class="{ 'is-open': !isCollapsed(group.id) }"
+            aria-hidden="true"
+          />
+        </button>
         <span
-          v-if="group.projectId"
-          class="i-tabler-folder mini-group-icon"
+          class="mini-group-icon"
+          :class="isPinned(group.id) ? 'i-tabler-pin-filled' : 'i-tabler-folder'"
           aria-hidden="true"
         />
         <span class="mini-group-label">{{ group.label }}</span>
+        <span
+          v-if="group.rows.length"
+          class="mini-label-count"
+        >{{ group.rows.length }}</span>
         <button
-          v-if="group.projectId && ownedProjectIds.includes(group.projectId)"
+          v-if="group.workProjectId && ownedProjectIds.includes(group.workProjectId)"
           type="button"
           class="mini-group-action"
           :title="t('chatSessions.newChat')"
           :aria-label="t('chatSessions.newChat')"
-          @click="emit('newSessionInProject', group.projectId)"
+          @click="emit('newSessionInWorkspace', { workProjectId: group.workProjectId })"
         >
           <span
             class="i-tabler-plus"
             aria-hidden="true"
           />
         </button>
+        <a-dropdown
+          :open="openMenuId === group.id"
+          trigger="click"
+          placement="bottomRight"
+          @open-change="onMenuOpenChange(group.id, $event)"
+        >
+          <button
+            type="button"
+            class="mini-group-action mini-group-more"
+            :title="t('chatSessions.groupActions')"
+            :aria-label="t('chatSessions.groupActions')"
+          >
+            <span
+              class="i-tabler-dots"
+              aria-hidden="true"
+            />
+          </button>
+          <template #overlay>
+            <a-menu
+              class="mini-group-menu"
+              @click="({ key }: { key: string | number }) => onGroupMenu(group, key)"
+            >
+              <a-menu-item key="new">
+                <span
+                  class="i-tabler-plus menu-ic"
+                  aria-hidden="true"
+                />
+                {{ t('chatSessions.new') }}
+              </a-menu-item>
+              <a-menu-item key="files">
+                <span
+                  class="i-tabler-folder-open menu-ic"
+                  aria-hidden="true"
+                />
+                {{ t('chatSessions.viewFiles') }}
+              </a-menu-item>
+              <a-menu-item
+                key="copy"
+                :disabled="!group.copyPath"
+              >
+                <span
+                  class="i-tabler-copy menu-ic"
+                  aria-hidden="true"
+                />
+                {{ t('chatSessions.copyPath') }}
+              </a-menu-item>
+              <a-menu-item
+                key="rename"
+                :disabled="!canRenameGroup(group)"
+              >
+                <span
+                  class="i-tabler-pencil menu-ic"
+                  aria-hidden="true"
+                />
+                {{ t('chatSessions.renameGroup') }}
+              </a-menu-item>
+              <a-menu-item key="pin">
+                <span
+                  class="menu-ic"
+                  :class="isPinned(group.id) ? 'i-tabler-pin-filled' : 'i-tabler-pin'"
+                  aria-hidden="true"
+                />
+                {{ isPinned(group.id) ? t('chatSessions.unpinGroup') : t('chatSessions.pinGroup') }}
+              </a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
       </div>
+      <!-- 就地重命名(登记项目;Esc 取消,Enter 保存) -->
       <div
-        v-for="{ s, channel, channelLabel, meta } in group.rows"
-        :key="`${channel.id}:${s.id}`"
-        class="mini-row-wrap"
+        v-if="group.workProjectId && renaming === group.workProjectId"
+        class="mini-confirm"
+        role="form"
+        :aria-label="t('chatSessions.renameGroupTitle')"
       >
-        <NuxtLink
-          :to="sessionLocation(channel.id, s.id)"
-          no-prefetch
-          class="mini-row"
-          :class="{ closed: s.status === 'closed', active: channelId === channel.id && activeSessionId === s.id }"
-          :title="`${s.title} · ${channelLabel}`"
-          :aria-current="channelId === channel.id && activeSessionId === s.id ? 'true' : undefined"
-          :data-testid="`session-mini-${s.id}`"
+        <input
+          :id="`mini-rename-${group.workProjectId}`"
+          v-model="renameValue"
+          class="mini-rename-input"
+          type="text"
+          :maxlength="64"
+          :placeholder="t('chatSessions.renameGroupTitle')"
+          @keydown.enter.prevent="saveRename"
+          @keydown.esc.prevent="cancelRename"
         >
-          <span
-            class="mini-dot"
-            :class="{ on: s.status === 'active' }"
-            aria-hidden="true"
-          />
-          <span class="mini-session-text">
-            <span class="mini-name">{{ s.title }}</span>
-            <span class="mini-meta">{{ meta ? `${channelLabel} · ${meta}` : channelLabel }}</span>
-          </span>
-        </NuxtLink>
-        <button
-          v-if="s.canManage"
-          type="button"
-          class="mini-row-action"
-          :aria-label="archiveLabels.archive"
-          :title="archiveLabels.archive"
-          :disabled="!!archiving"
-          @click.stop="askArchive(channel.id, s)"
-        >
-          <span
-            class="i-tabler-archive"
-            aria-hidden="true"
-          />
-        </button>
+        <div class="mini-confirm-actions">
+          <button
+            type="button"
+            class="mini-confirm-cancel"
+            :disabled="renameSaving"
+            @click="cancelRename"
+          >
+            {{ t('common.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="mini-confirm-ok"
+            :disabled="renameSaving || !renameValue.trim()"
+            @click="saveRename"
+          >
+            {{ renameSaving ? '…' : t('common.save') }}
+          </button>
+        </div>
+      </div>
+      <div v-show="!isCollapsed(group.id)">
         <div
-          v-if="archiveCandidate?.sessionId === s.id"
-          class="mini-confirm"
-          role="alertdialog"
-          :aria-label="archiveLabels.archive"
+          v-for="{ s, channelId: rowChannelId, channelLabel, meta } in group.rows"
+          :key="`${rowChannelId}:${s.id}`"
+          class="mini-row-wrap"
         >
-          <p class="mini-confirm-text">
-            {{ archiveLabels.confirm }}
-          </p>
-          <div class="mini-confirm-actions">
-            <button
-              type="button"
-              class="mini-confirm-cancel"
-              :disabled="!!archiving"
-              @click="cancelArchive"
-            >
-              {{ archiveLabels.cancel }}
-            </button>
-            <button
-              type="button"
-              class="mini-confirm-ok"
-              :disabled="!!archiving"
-              @click="archiveSession(channel.id, s)"
-            >
-              {{ archiving ? '…' : archiveLabels.ok }}
-            </button>
+          <NuxtLink
+            :to="sessionLocation(rowChannelId, s.id)"
+            no-prefetch
+            class="mini-row"
+            :class="{ closed: s.status === 'closed', active: channelId === rowChannelId && activeSessionId === s.id }"
+            :title="`${s.title} · ${channelLabel}`"
+            :aria-current="channelId === rowChannelId && activeSessionId === s.id ? 'true' : undefined"
+            :data-testid="`session-mini-${s.id}`"
+          >
+            <span
+              class="mini-dot"
+              :class="{ on: s.status === 'active' }"
+              aria-hidden="true"
+            />
+            <span class="mini-session-text">
+              <span class="mini-name">{{ s.title }}</span>
+              <span class="mini-meta">{{ meta ? `${channelLabel} · ${meta}` : channelLabel }}</span>
+            </span>
+          </NuxtLink>
+          <button
+            v-if="s.canManage"
+            type="button"
+            class="mini-row-action"
+            :aria-label="archiveLabels.archive"
+            :title="archiveLabels.archive"
+            :disabled="!!archiving"
+            @click.stop="askArchive(rowChannelId, s)"
+          >
+            <span
+              class="i-tabler-archive"
+              aria-hidden="true"
+            />
+          </button>
+          <div
+            v-if="archiveCandidate?.sessionId === s.id"
+            class="mini-confirm"
+            role="alertdialog"
+            :aria-label="archiveLabels.archive"
+          >
+            <p class="mini-confirm-text">
+              {{ archiveLabels.confirm }}
+            </p>
+            <div class="mini-confirm-actions">
+              <button
+                type="button"
+                class="mini-confirm-cancel"
+                :disabled="!!archiving"
+                @click="cancelArchive"
+              >
+                {{ archiveLabels.cancel }}
+              </button>
+              <button
+                type="button"
+                class="mini-confirm-ok"
+                :disabled="!!archiving"
+                @click="archiveSession(rowChannelId, s)"
+              >
+                {{ archiving ? '…' : archiveLabels.ok }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -373,7 +607,7 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
       v-else-if="!busy && channelMetadataState === 'ready' && !sessionRows.length && !hasMore"
       class="mini-empty"
     >
-      {{ t('chatSessions.workspaceEmpty') }}
+      {{ channelId ? t('chatSessions.channelEmpty') : t('chatSessions.selectChannelHint') }}
     </div>
   </div>
 </template>
@@ -401,13 +635,33 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
 }
 .mini-directory {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.mini-collapse {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--chat-ink-faint);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+}
+.mini-collapse:hover { color: var(--chat-ink); background: var(--hover-tint); }
+.mini-collapse .i-tabler-chevron-right {
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}
+.mini-collapse .i-tabler-chevron-right.is-open { transform: rotate(90deg); }
+.mini-collapse:focus-visible { outline: 2px solid var(--ws-focus, var(--chat-accent)); outline-offset: -2px; }
 .mini-group-icon { flex: none; font-size: 13px; color: var(--chat-ink-faint); }
 .mini-group-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-group-action {
@@ -458,6 +712,18 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
   border-radius: 7px;
 }
 .mini-confirm-text { margin: 0 0 6px; line-height: 1.45; }
+.mini-rename-input {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--chat-ink);
+  background: var(--chat-canvas, var(--chat-surface));
+  border: 1px solid var(--chat-line-strong);
+  border-radius: 6px;
+}
+.mini-rename-input:focus-visible { outline: 2px solid var(--ws-focus, var(--chat-accent)); outline-offset: -2px; }
 .mini-confirm-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .mini-confirm-actions button { min-height: 25px; padding: 0 9px; font-size: 12px; cursor: pointer; border-radius: 5px; }
 .mini-confirm-cancel { color: var(--chat-ink-soft); background: transparent; border: 1px solid var(--chat-line); }
@@ -468,6 +734,7 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
 }
 .mini-row-action:hover { color: var(--chat-ink); background: var(--hover-tint); }
 .mini-label-count {
+  flex: none;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   opacity: 0.9;
@@ -573,4 +840,5 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
 }
 .mini-more:hover { color: var(--chat-ink); }
 .mini-more:disabled { opacity: 0.5; cursor: default; }
+.menu-ic { font-size: 14px; margin-inline-end: 2px; }
 </style>
