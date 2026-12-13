@@ -43,7 +43,7 @@ export interface SessionSpacesDto {
   droppedPrivate: number
   defaultSpaceId: string | null
   effectiveSpaceIds: string[]
-  spaces: Array<SpaceDto & { effective: boolean }>
+  spaces: Array<SpaceDto & { effective: boolean, selectable: boolean }>
 }
 
 export interface UploadOutcomeDto {

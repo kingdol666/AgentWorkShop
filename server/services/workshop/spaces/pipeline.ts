@@ -104,18 +104,46 @@ export function createSpacesPipeline(options: SpacesPipelineOptions) {
     catch (err) {
       const code = err instanceof ParseError ? err.code : 'PARSE_FAILED'
       const detail = (err instanceof Error ? err.message : String(err)).slice(0, 500)
-      repo.deleteChunksForDocument(document.id)
-      repo.updateDocument(document.id, ownerUserId, {
-        status: 'failed', chunkCount: 0, errorCode: code, errorDetail: detail,
-      })
+      // 重新解析失败不能摧毁已在用的旧索引：保留旧 chunks/向量，状态回到 ready，
+      // 只记录失败原因；首次解析失败才进入 failed（不参与检索）。
+      if (document.chunkCount > 0) {
+        repo.updateDocument(document.id, ownerUserId, {
+          status: 'ready', errorCode: code, errorDetail: detail,
+        })
+      }
+      else {
+        repo.deleteChunksForDocument(document.id)
+        repo.updateDocument(document.id, ownerUserId, {
+          status: 'failed', chunkCount: 0, errorCode: code, errorDetail: detail,
+        })
+      }
       options.onEvent?.({ kind: 'parse_failed', documentId: document.id, code })
       return { ok: false, code }
     }
+    const totalChars = parsed.sections.reduce((sum, section) => sum + section.text.length, 0)
+    if (totalChars > 20_000_000) {
+      const detail = '文本量超出限制（20M 字符）'
+      if (document.chunkCount > 0) {
+        repo.updateDocument(document.id, ownerUserId, { status: 'ready', errorCode: 'PARSE_FAILED', errorDetail: detail })
+      }
+      else {
+        repo.deleteChunksForDocument(document.id)
+        repo.updateDocument(document.id, ownerUserId, { status: 'failed', chunkCount: 0, errorCode: 'PARSE_FAILED', errorDetail: detail })
+      }
+      return { ok: false, code: 'PARSE_FAILED' }
+    }
     const chunks = chunkSections(parsed.sections, document.name)
     if (chunks.length === 0) {
-      repo.updateDocument(document.id, ownerUserId, {
-        status: 'failed', chunkCount: 0, errorCode: 'EMPTY_DOCUMENT', errorDetail: '没有可索引的文本',
-      })
+      if (document.chunkCount > 0) {
+        repo.updateDocument(document.id, ownerUserId, {
+          status: 'ready', errorCode: 'EMPTY_DOCUMENT', errorDetail: '重新解析没有可索引的文本（旧索引保留）',
+        })
+      }
+      else {
+        repo.updateDocument(document.id, ownerUserId, {
+          status: 'failed', chunkCount: 0, errorCode: 'EMPTY_DOCUMENT', errorDetail: '没有可索引的文本',
+        })
+      }
       options.onEvent?.({ kind: 'parse_failed', documentId: document.id, code: 'EMPTY_DOCUMENT' })
       return { ok: false, code: 'EMPTY_DOCUMENT' }
     }
@@ -196,10 +224,23 @@ export function createSpacesPipeline(options: SpacesPipelineOptions) {
     return outcome
   }
 
-  /** 后台唤醒（不阻塞请求）；同一进程内 running 闸保证串行。 */
+  /**
+   * 后台唤醒（不阻塞请求）。单次 kick 只调度一个泵，泵自身把队列跑空：
+   * 否则第二个上传在第一个解析期间 kick 会因 running 闸直接返回，job 永久滞留。
+   */
+  let draining = false
   function kick(): void {
+    if (draining) return
+    draining = true
     setTimeout(() => {
-      void processNextJob()
+      void (async () => {
+        try {
+          while (await processNextJob()) { /* 队列跑空 */ }
+        }
+        finally {
+          draining = false
+        }
+      })()
     }, 0)
   }
 

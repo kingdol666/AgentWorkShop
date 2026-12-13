@@ -1,5 +1,6 @@
 /**
- * HTML / DOCX(经 mammoth 转 HTML)共用结构解析：标题层级 + 段落级文本。
+ * HTML / DOCX(经 mammoth 转 HTML)共用结构解析：标题层级 + 块级文本。
+ * 递归遍历块级容器（div/section/article 等），不再依赖固定标签白名单；
  * 纯 JS（node-html-parser），不执行脚本、不加载外部资源。
  */
 import { parse } from 'node-html-parser'
@@ -7,6 +8,21 @@ import { ParseError, PARSER_VERSION, type ParsedDocument, type ParsedSection } f
 
 export interface HtmlParseResult { sections: ParsedSection[], charCount: number }
 
+interface WalkNode {
+  nodeType: number
+  rawTagName?: string
+  rawText?: string
+  text?: string
+  childNodes?: WalkNode[]
+}
+
+const HEADING = /^h[1-6]$/
+const BLOCK_TAGS = new Set([
+  'p', 'li', 'td', 'th', 'pre', 'blockquote', 'div', 'section', 'article', 'main',
+  'header', 'footer', 'aside', 'figcaption', 'dt', 'dd', 'summary',
+])
+
+/** 解析 HTML 为结构段：标题更新路径，块级叶子文本进正文。 */
 export function sectionsFromHtml(html: string): HtmlParseResult {
   const root = parse(html)
   for (const node of root.querySelectorAll('script,style,noscript')) node.remove()
@@ -22,21 +38,39 @@ export function sectionsFromHtml(html: string): HtmlParseResult {
       sections.push({ headingPath: [...headingPath], pageFrom: null, pageTo: null, text })
     }
   }
-  const blocks = root.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,td,th')
-  for (const block of blocks) {
-    const tag = (block.rawTagName ?? '').toLowerCase()
-    const text = block.text.replace(/\s+/g, ' ').trim()
-    if (!text) continue
-    if (/^h[1-6]$/.test(tag)) {
-      flush()
-      const level = Number(tag.slice(1))
-      headingPath = headingPath.slice(0, level - 1)
-      headingPath[level - 1] = text
-      headingPath = headingPath.filter((part): part is string => Boolean(part))
-      continue
-    }
-    buffer.push(text)
+  const pushText = (text: string): void => {
+    const clean = text.replace(/\s+/g, ' ').trim()
+    if (clean) buffer.push(clean)
   }
+  const hasBlockChild = (node: WalkNode): boolean =>
+    (node.childNodes ?? []).some(child => child.nodeType === 1 && BLOCK_TAGS.has((child.rawTagName ?? '').toLowerCase()))
+
+  const walk = (node: WalkNode): void => {
+    for (const child of node.childNodes ?? []) {
+      if (child.nodeType === 3) {
+        pushText(child.rawText ?? '')
+        continue
+      }
+      if (child.nodeType !== 1) continue
+      const tag = (child.rawTagName ?? '').toLowerCase()
+      if (HEADING.test(tag)) {
+        flush()
+        const level = Number(tag.slice(1))
+        headingPath = headingPath.slice(0, level - 1)
+        headingPath[level - 1] = (child.text ?? '').replace(/\s+/g, ' ').trim()
+        headingPath = headingPath.filter((part): part is string => Boolean(part))
+        continue
+      }
+      if (BLOCK_TAGS.has(tag)) {
+        if (hasBlockChild(child)) walk(child)
+        else pushText(child.text ?? '')
+        continue
+      }
+      walk(child)
+    }
+  }
+
+  walk(root as unknown as WalkNode)
   flush()
   return { sections, charCount: chars }
 }

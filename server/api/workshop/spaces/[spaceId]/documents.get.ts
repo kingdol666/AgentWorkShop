@@ -4,6 +4,7 @@ import { resolveUser } from '@/server/api/workshop/caller'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { createSpacesRepo } from '@/server/services/workshop/spaces/repo'
 import { citationRef } from '@/server/services/workshop/spaces/search'
+import { publicDocument } from '@/server/services/workshop/spaces/service'
 import { defineApiHandler } from '@/server/utils/response'
 
 export default defineApiHandler(async (event) => {
@@ -14,7 +15,7 @@ export default defineApiHandler(async (event) => {
   const repo = createSpacesRepo(getWorkshopManager().deps.db)
   repo.requireSpace(spaceId, user.id)
   const documents = repo.listDocuments(spaceId, user.id, { limit }).map(document => ({
-    ...document,
+    ...publicDocument(document),
     refBase: citationRef(document.spaceId, document.id, 0).replace(/#c0$/, ''),
   }))
   return { documents }

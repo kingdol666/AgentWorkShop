@@ -504,11 +504,22 @@ export function createSpacesRepo(db: DatabaseSync) {
     },
 
     sumBytes(spaceId: string, ownerUserId: string): number {
+      // 配额口径 = 活跃文档 + 等待 GC 的软删文档（blob 仍在磁盘上）。
       const row = db.prepare(
         `SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM space_documents
-         WHERE space_id = ? AND owner_user_id = ? AND deleted_at IS NULL`,
-      ).get(spaceId, ownerUserId) as { bytes: number } | undefined
+         WHERE space_id = ? AND owner_user_id = ?
+           AND (deleted_at IS NULL OR purge_after > ?)`,
+      ).get(spaceId, ownerUserId, new Date().toISOString()) as { bytes: number } | undefined
       return Number(row?.bytes ?? 0)
+    },
+
+    countsForQuota(spaceId: string, ownerUserId: string): number {
+      const row = db.prepare(
+        `SELECT COUNT(*) AS n FROM space_documents
+         WHERE space_id = ? AND owner_user_id = ?
+           AND (deleted_at IS NULL OR purge_after > ?)`,
+      ).get(spaceId, ownerUserId, new Date().toISOString()) as { n: number } | undefined
+      return Number(row?.n ?? 0)
     },
 
     // ===== 版本 / 分块 =====
@@ -739,6 +750,9 @@ export function createSpacesRepo(db: DatabaseSync) {
         withTransaction(db, () => {
           this.deleteVectorsForDocument(row.id)
           db.prepare(`DELETE FROM space_chunks WHERE document_id = ?`).run(row.id)
+          // 不依赖外键级联：GC 连接可能未开 foreign_keys。
+          db.prepare(`DELETE FROM parse_jobs WHERE document_id = ?`).run(row.id)
+          db.prepare(`DELETE FROM space_document_versions WHERE document_id = ?`).run(row.id)
           db.prepare(`DELETE FROM space_documents WHERE id = ?`).run(row.id)
         })
       }

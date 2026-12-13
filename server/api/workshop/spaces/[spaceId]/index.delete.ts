@@ -9,6 +9,7 @@ import { defineApiHandler } from '@/server/utils/response'
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const spaceId = getRouterParam(event, 'spaceId') ?? ''
-  deleteSpaceForUser(createSpacesRepo(getWorkshopManager().deps.db), user.id, spaceId)
+  const db = getWorkshopManager().deps.db
+  deleteSpaceForUser(db, createSpacesRepo(db), user.id, spaceId)
   return { ok: true }
 })

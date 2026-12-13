@@ -8,7 +8,36 @@ import mammoth from 'mammoth'
 import { ParseError, PARSER_VERSION, type ParsedDocument, type ParsedSection } from './types'
 import { sectionsFromHtml } from './html'
 
+/** ZIP 容器（DOCX/XLSX/PPTX）解压上限：防 zip bomb 在同步解压阶段打爆进程。 */
+const MAX_ZIP_ENTRIES = 2000
+const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+const MAX_ENTRY_BYTES = 100 * 1024 * 1024
+
+function assertZipSafe(bytes: Uint8Array): void {
+  let entries = 0
+  let total = 0
+  let exceeded = false
+  try {
+    unzipSync(bytes, {
+      filter: (file) => {
+        entries++
+        total += file.originalSize
+        if (entries > MAX_ZIP_ENTRIES || total > MAX_UNCOMPRESSED_BYTES || file.originalSize > MAX_ENTRY_BYTES) {
+          exceeded = true
+          return false
+        }
+        return false // 只读中央目录做体积审计，不真正解压
+      },
+    })
+  }
+  catch (err) {
+    throw new ParseError('PARSE_FAILED', `Office 容器读取失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  if (exceeded) throw new ParseError('PARSE_FAILED', '压缩包解压体积超限（疑似 zip bomb）')
+}
+
 export async function parseDocx(bytes: Uint8Array): Promise<ParsedDocument> {
+  assertZipSafe(bytes)
   let html: string
   try {
     const result = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) })
@@ -37,6 +66,7 @@ function cellText(value: ExcelJS.CellValue): string {
 }
 
 export async function parseXlsx(bytes: Uint8Array): Promise<ParsedDocument> {
+  assertZipSafe(bytes)
   const workbook = new ExcelJS.Workbook()
   try {
     await workbook.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer)
@@ -81,6 +111,7 @@ function decodeXmlText(raw: string): string {
 }
 
 export async function parsePptx(bytes: Uint8Array): Promise<ParsedDocument> {
+  assertZipSafe(bytes)
   let files: Record<string, Uint8Array>
   try {
     files = unzipSync(bytes)

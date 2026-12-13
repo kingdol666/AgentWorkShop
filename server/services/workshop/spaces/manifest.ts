@@ -8,6 +8,15 @@ import type { SpacesRepo } from './repo'
 export const MANIFEST_MAX_SPACES = 8
 export const MANIFEST_MAX_FILENAMES = 3
 
+/** 清单是"数据"不是指令：名称/文件名压成单行并截断，避免换行/控制符做提示注入。 */
+function safeLabel(text: string, max: number): string {
+  const flat = [...text].filter((ch) => {
+    const code = ch.codePointAt(0) ?? 0
+    return code >= 0x20 && code !== 0x7f && code !== 0x2028 && code !== 0x2029
+  }).join('').replace(/[`]/g, '\'').replace(/\s+/g, ' ').trim()
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat
+}
+
 export function spaceManifestForScope(repo: SpacesRepo, scope: ResolvedSpaceScope): string {
   const spaces = scope.effective.slice(0, MANIFEST_MAX_SPACES)
   if (spaces.length === 0) return ''
@@ -17,9 +26,9 @@ export function spaceManifestForScope(repo: SpacesRepo, scope: ResolvedSpaceScop
     const state = counts.parsing > 0 ? `解析中 ${counts.parsing}` : counts.failed > 0 ? `失败 ${counts.failed}` : '就绪'
     const names = repo.listDocuments(space.id, scope.ownerUserId, { limit: MANIFEST_MAX_FILENAMES })
       .filter(doc => doc.status === 'ready')
-      .map(doc => doc.name)
+      .map(doc => safeLabel(doc.name, 120))
     const defaultMark = space.isDefault ? ' · 默认' : ''
-    lines.push(`- ${space.name}（id=${space.id} · 就绪 ${counts.ready}/${counts.total} · ${state}${defaultMark}）`)
+    lines.push(`- ${safeLabel(space.name, 80)}（id=${space.id} · 就绪 ${counts.ready}/${counts.total} · ${state}${defaultMark}）`)
     if (names.length > 0) lines.push(`  文件: ${names.join('、')}`)
   }
   if (scope.shared) lines.push('注意: 本会话已共享，私有资料空间不会参与检索。')

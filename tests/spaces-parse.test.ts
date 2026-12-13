@@ -201,3 +201,66 @@ test('pipeline marks unsupported files as failed with a visible code', async () 
   assert.equal(failed.errorCode, 'UNSUPPORTED_TYPE')
   assert.equal(repo.searchFts([space.id], '"MZ"', 10).length, 0)
 })
+
+test('html div-only content is extracted (generic block walk)', () => {
+  const doc = parseHtml(encoder.encode('<div class="clause">合同违约金比例为百分之五</div><section><div>第二段内容</div></section>'))
+  assert.equal(doc.sections.length, 1)
+  assert.match(doc.sections[0]!.text, /违约金比例/)
+  assert.match(doc.sections[0]!.text, /第二段内容/)
+})
+
+test('failed reparse keeps the previous working index', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'aw-spaces-reparse-'))
+  const db = openWorkshopDb(':memory:')
+  const ws = createUserRepo(db).createWorkspace('u1', 'W')
+  const repo = createSpacesRepo(db)
+  const space = repo.createSpace({ ownerUserId: 'u1', workspaceId: ws.id, name: 'S' })
+  const bytes = buildPdf('Contract penalty 5 percent')
+  const blob = storeSpaceBlob({ workspaceId: ws.id, spaceId: space.id, documentId: 'rep1', version: 1, ext: 'pdf', bytes, dataDir })
+  const doc = repo.insertDocument({
+    spaceId: space.id, ownerUserId: 'u1', workspaceId: ws.id, name: 'c.pdf', mime: 'application/pdf',
+    ext: 'pdf', sizeBytes: bytes.byteLength, contentSha256: blob.sha256, blobPath: blob.path, status: 'parsing',
+  })
+  const job = repo.enqueueJob({ documentId: doc.id, spaceId: space.id, ownerUserId: 'u1', workspaceId: ws.id })
+  const pipeline = createSpacesPipeline({ repo, dataDir, embedder: null })
+  assert.equal((await pipeline.processQueued(doc, job)).ok, true)
+  const before = repo.requireDocument(doc.id, 'u1')
+  assert.ok(before.chunkCount >= 1)
+  // 破坏 blob 后重解析：旧索引必须保留，状态回到 ready 并记录错误
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(blob.path, 'not a pdf')
+  const again = await pipeline.processDocument(doc.id, 'u1')
+  assert.equal(again.ok, false)
+  const after = repo.requireDocument(doc.id, 'u1')
+  assert.equal(after.status, 'ready')
+  assert.equal(after.chunkCount, before.chunkCount)
+  assert.equal(after.errorCode, 'PARSE_FAILED')
+  assert.ok(repo.searchFts([space.id], '"Contract" OR "penalty"', 10).length >= 1)
+})
+
+test('one kick drains the queued jobs instead of stranding later uploads', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'aw-spaces-drain-'))
+  const db = openWorkshopDb(':memory:')
+  const ws = createUserRepo(db).createWorkspace('u1', 'W')
+  const repo = createSpacesRepo(db)
+  const space = repo.createSpace({ ownerUserId: 'u1', workspaceId: ws.id, name: 'S' })
+  const pipeline = createSpacesPipeline({ repo, dataDir, embedder: null })
+  const ids: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const bytes = encoder.encode(`document number ${i} cooling water`)
+    const blob = storeSpaceBlob({ workspaceId: ws.id, spaceId: space.id, documentId: `d${i}`, version: 1, ext: 'txt', bytes, dataDir })
+    const doc = repo.insertDocument({
+      spaceId: space.id, ownerUserId: 'u1', workspaceId: ws.id, name: `d${i}.txt`, mime: 'text/plain',
+      ext: 'txt', sizeBytes: bytes.byteLength, contentSha256: blob.sha256, blobPath: blob.path, status: 'parsing',
+    })
+    repo.enqueueJob({ documentId: doc.id, spaceId: space.id, ownerUserId: 'u1', workspaceId: ws.id })
+    ids.push(doc.id)
+  }
+  pipeline.kick()
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    if (ids.every(id => repo.requireDocument(id, 'u1').status === 'ready')) break
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  assert.ok(ids.every(id => repo.requireDocument(id, 'u1').status === 'ready'), 'kick 必须把队列跑空')
+})

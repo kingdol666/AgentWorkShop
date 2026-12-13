@@ -18,6 +18,10 @@ export interface SpaceScopeContext {
   channelId: string
   workspaceId: string | null
   ownerUserId: string | null
+  /** 会话可见性：channel = 频道成员均可读（私有空间必须停用） */
+  sessionVisibility: 'private' | 'channel'
+  /** 频道 owner（与工作区 owner 不同时，会话对其他读者可见） */
+  channelOwnerUserId: string | null
 }
 
 export interface ResolvedSpaceScope {
@@ -29,8 +33,10 @@ export interface ResolvedSpaceScope {
   eligible: SpaceRow[]
   /** 本会话实际生效空间（已应用 exclude 与共享会话私有裁剪） */
   effective: SpaceRow[]
+  /** 可在本会话选择器里勾选的空间（共享会话剔除私有空间） */
+  selectable: SpaceRow[]
   overrides: Map<string, OverrideState>
-  /** ≥2 个活跃人类成员 */
+  /** 会话可能被空间 owner 之外的人读到（成员 >1 / 频道公开 / 频道 owner 不同） */
   shared: boolean
   /** 因共享会话被自动裁掉的私有空间数 */
   droppedPrivate: number
@@ -43,12 +49,29 @@ export type SpaceScopeResolution
 
 export function spaceScopeContext(db: DatabaseSync, channelId: string, sessionId: string): SpaceScopeContext | null {
   const row = db.prepare(
-    `SELECT cs.channel_id AS channelId, cs.workspace_id AS workspaceId, w.owner_user_id AS ownerUserId
-     FROM channel_sessions cs LEFT JOIN workspaces w ON w.id = cs.workspace_id
+    `SELECT cs.channel_id AS channelId, cs.workspace_id AS workspaceId,
+            cs.visibility AS sessionVisibility,
+            w.owner_user_id AS ownerUserId, c.owner_user_id AS channelOwnerUserId
+     FROM channel_sessions cs
+     LEFT JOIN workspaces w ON w.id = cs.workspace_id
+     LEFT JOIN channels c ON c.id = cs.channel_id
      WHERE cs.id = ?`,
-  ).get(sessionId) as { channelId: string, workspaceId: string | null, ownerUserId: string | null } | undefined
+  ).get(sessionId) as {
+    channelId: string
+    workspaceId: string | null
+    sessionVisibility: string
+    ownerUserId: string | null
+    channelOwnerUserId: string | null
+  } | undefined
   if (!row) return null
-  return { sessionId, channelId: row.channelId, workspaceId: row.workspaceId ?? null, ownerUserId: row.ownerUserId ?? null }
+  return {
+    sessionId,
+    channelId: row.channelId,
+    workspaceId: row.workspaceId ?? null,
+    ownerUserId: row.ownerUserId ?? null,
+    sessionVisibility: row.sessionVisibility === 'channel' ? 'channel' : 'private',
+    channelOwnerUserId: row.channelOwnerUserId ?? null,
+  }
 }
 
 function activeHumanCount(db: DatabaseSync, sessionId: string): number {
@@ -79,7 +102,14 @@ export function resolveSpaceScope(
     space.visibility === 'private' || space.workspaceId === context.workspaceId,
   )
   const overrides = new Map(repo.listOverrides(sessionId).map(row => [row.spaceId, row.state]))
+  // 私有空间只允许"只有空间 owner 能读到会话"时生效：
+  //  - 会话有其他活跃成员；
+  //  - 会话在频道内公开（成员/频道主可读）；
+  //  - 频道 owner 与工作区 owner 不同（频道 owner/admin 始终可读）。
   const shared = activeHumanCount(db, sessionId) > 1
+    || context.sessionVisibility === 'channel'
+    || (context.channelOwnerUserId !== null && context.channelOwnerUserId !== context.ownerUserId)
+  const selectable = eligible.filter(space => !(shared && space.visibility === 'private'))
   let droppedPrivate = 0
   const effective = eligible.filter((space) => {
     if (shared && space.visibility === 'private') {
@@ -100,6 +130,7 @@ export function resolveSpaceScope(
       ownerUserId: context.ownerUserId,
       eligible,
       effective,
+      selectable,
       overrides,
       shared,
       droppedPrivate,
@@ -110,11 +141,11 @@ export function resolveSpaceScope(
 /** 会话选择器保存：期望的"生效空间 id 集合"→ 覆盖项（默认全开，只落 exclude）。 */
 export function overridesForDesiredSet(scope: ResolvedSpaceScope, desiredSpaceIds: string[]): Array<{ spaceId: string, state: OverrideState }> {
   const desired = new Set(desiredSpaceIds)
-  const eligibleIds = new Set(scope.eligible.map(space => space.id))
+  const selectableIds = new Set(scope.selectable.map(space => space.id))
   for (const id of desired) {
-    if (!eligibleIds.has(id)) throw new AppError(400, 'SPACE_NOT_ELIGIBLE', '资料空间不属于本工作区会话的可用范围')
+    if (!selectableIds.has(id)) throw new AppError(400, 'SPACE_NOT_ELIGIBLE', '资料空间不属于本工作区会话的可用范围')
   }
-  return scope.eligible
+  return scope.selectable
     .filter(space => !desired.has(space.id))
     .map(space => ({ spaceId: space.id, state: 'exclude' as const }))
 }

@@ -202,6 +202,7 @@ function sizeText(bytes: number): string {
 }
 
 function statusMeta(doc: SpaceDocumentDto): { label: string, cls: string } {
+  if (doc.status === 'ready' && doc.errorCode) return { label: `就绪 · 最近重解析失败(${doc.errorCode})`, cls: 'is-warn' }
   if (doc.status === 'ready') return { label: `就绪 · ${doc.chunkCount} 块`, cls: 'is-ready' }
   if (doc.status === 'failed') return { label: `失败 · ${doc.errorCode ?? 'PARSE_FAILED'}`, cls: 'is-fail' }
   return { label: '解析中', cls: 'is-busy' }
@@ -510,6 +511,7 @@ const acceptTypes = '.pdf,.docx,.md,.markdown,.txt,.text,.html,.htm,.xlsx,.pptx,
 .sd-chip.is-ready { color: #166534; background: #dcfce7; }
 .sd-chip.is-busy { color: #b7791f; background: #fef3c7; }
 .sd-chip.is-fail { color: #b91c1c; background: #fee2e2; }
+.sd-chip.is-warn { color: #92400e; background: #fef3c7; }
 .sd-doc-actions { display: flex; flex: 0 0 auto; gap: 12px; align-items: center; }
 .sd-link { padding: 0; font-size: 12px; color: var(--chat-ink-soft); cursor: pointer; background: transparent; border: 0; }
 .sd-link:hover { color: var(--chat-ink); }

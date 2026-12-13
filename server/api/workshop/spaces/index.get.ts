@@ -25,10 +25,12 @@ export default defineApiHandler(async (event) => {
   }
   let spaces = listSpacesWithCounts(db, repo, user.id, workspaceId)
   if (spaces.length === 0) {
-    const workspaces = createUserRepo(db).listWorkspaces(user.id)
-    const target = workspaceId ?? workspaces[0]?.id
+    // 首次使用或该工作区还没有空间：补一个「我的资料空间」；已有默认空间时它是普通空间。
+    const target = workspaceId ?? createUserRepo(db).listWorkspaces(user.id)[0]?.id
     if (target) {
-      repo.ensureDefaultSpace(user.id, target)
+      const hasDefault = repo.listSpaces(user.id).some(space => space.isDefault)
+      const created = repo.createSpace({ ownerUserId: user.id, workspaceId: target, name: '我的资料空间' })
+      if (!hasDefault) repo.setDefault(created.id, user.id)
       spaces = listSpacesWithCounts(db, repo, user.id, workspaceId)
     }
   }

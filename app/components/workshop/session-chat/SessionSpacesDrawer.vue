@@ -53,6 +53,8 @@ watch(() => [props.open, props.channelId, props.sessionId], () => {
 
 function isDisabled(space: SessionSpacesDto['spaces'][number]): boolean {
   if (!props.canManage) return true
+  // 服务端给 selectable=false（共享会话里的私有空间等），UI 同步禁用。
+  if (space.selectable === false) return true
   return state.value?.shared === true && space.visibility === 'private'
 }
 

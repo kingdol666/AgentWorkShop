@@ -13,5 +13,5 @@ export default defineApiHandler(async (event) => {
   const manager = getWorkshopManager()
   manager.requireSessionRead(channelId, sessionId, user)
   const db = manager.deps.db
-  return sessionSpacesView(db, createSpacesRepo(db), channelId, sessionId)
+  return sessionSpacesView(db, createSpacesRepo(db), channelId, sessionId, user.id)
 })

@@ -32,6 +32,12 @@ function budgetKey(sessionId: string): string {
 function consumeBudget(sessionId: string): boolean {
   const key = budgetKey(sessionId)
   const now = Date.now()
+  if (budgets.size > 500) {
+    // 长进程防泄漏：惰性清理过期键（每次最多扫全部，500 上限内开销可忽略）
+    for (const [entryKey, entry] of budgets) {
+      if (now - entry.at > BUDGET_TTL_MS) budgets.delete(entryKey)
+    }
+  }
   const current = budgets.get(key)
   if (!current || now - current.at > BUDGET_TTL_MS) {
     budgets.set(key, { count: 1, at: now })
@@ -60,8 +66,9 @@ function formatHits(result: SpaceSearchResponse): string {
       hit.pageFrom ? `第 ${hit.pageFrom}${hit.pageTo && hit.pageTo !== hit.pageFrom ? `-${hit.pageTo}` : ''} 页` : '',
       `空间 ${hit.spaceName}`,
     ].filter(Boolean).join(' · ')
-    const context = hit.contextBefore ? `（前文…${hit.contextBefore.slice(-160)}）` : ''
-    return `[${hit.ref}] 《${hit.documentName}》${location ? ` — ${location}` : ''}\n${context}${hit.excerpt}`
+    const before = hit.contextBefore ? `（前文…${hit.contextBefore.slice(-160)}）` : ''
+    const after = hit.contextAfter ? `（后文…${hit.contextAfter.slice(0, 160)}）` : ''
+    return `[${hit.ref}] 《${hit.documentName}》${location ? ` — ${location}` : ''}\n${before}${hit.excerpt}${after}`
   })
   return lines.join('\n\n')
 }

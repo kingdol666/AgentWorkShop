@@ -199,3 +199,39 @@ test('kb_space_search enforces budget and failure contract', async () => {
   // 知识开关分类
   assert.equal(isKnowledgeTool('kb_space_search'), true)
 })
+
+test('private spaces stay off when someone other than the owner can read the session', () => {
+  const { db, repo, ws1 } = setup()
+  // 频道 owner 与工作区 owner 不同：频道 owner/admin 始终可读会话
+  db.prepare(`INSERT INTO channels(id, name, description, scenario_prompt, llm_json, workspace, enabled, version, line_id, owner_user_id, created_at, updated_at)
+    VALUES ('ch1','c','','','','{}',1,1,'','u2','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`).run()
+  const priv = repo.createSpace({ ownerUserId: 'u1', workspaceId: ws1.id, name: '私有' })
+  const visible = repo.createSpace({ ownerUserId: 'u1', workspaceId: ws1.id, name: '共享', visibility: 'workspace' })
+  const scope = resolveSpaceScope(db, repo, 'ch1', 's1')
+  assert.equal(scope.kind, 'ok')
+  if (scope.kind !== 'ok') return
+  assert.equal(scope.scope.shared, true)
+  assert.deepEqual(scope.scope.effective.map(space => space.id), [visible.id])
+  assert.deepEqual(scope.scope.selectable.map(space => space.id), [visible.id])
+  // 公开会话同样视为共享（频道成员可读）
+  db.prepare(`UPDATE channel_sessions SET visibility = 'channel' WHERE id = 's2'`).run()
+  const publicScope = resolveSpaceScope(db, repo, 'ch1', 's2')
+  assert.equal(publicScope.kind, 'ok')
+  if (publicScope.kind !== 'ok') return
+  assert.equal(publicScope.scope.shared, true)
+  assert.ok(!publicScope.scope.effective.some(space => space.visibility === 'private'))
+  void priv
+})
+
+test('saving a shared session does not persist exclusions for auto-disabled private spaces', () => {
+  const { db, repo, ws1 } = setup({ shared: true })
+  const priv = repo.createSpace({ ownerUserId: 'u1', workspaceId: ws1.id, name: '私有' })
+  const visible = repo.createSpace({ ownerUserId: 'u1', workspaceId: ws1.id, name: '共享', visibility: 'workspace' })
+  const scope = resolveSpaceScope(db, repo, 'ch1', 's2')
+  assert.equal(scope.kind, 'ok')
+  if (scope.kind !== 'ok') return
+  const entries = overridesForDesiredSet(scope.scope, [visible.id])
+  assert.deepEqual(entries, [])
+  assert.equal(repo.listOverrides('s2').length, 0)
+  void priv
+})
