@@ -451,6 +451,36 @@
     "riskClass": "read"
   },
   {
+    "name": "kb_space_search",
+    "label": "Search Knowledge Spaces",
+    "description": "Search the user's attached Knowledge Spaces (资料空间 = user-uploaded documents for THIS session). Call this when the user refers to uploaded/attached materials (这份/附件/上传的文件), names a document or space, or asks material-specific questions (总结/对比/找条款/引用出处/有没有提到/根据资料). Do NOT call for greetings, chit-chat, capability or meta questions, code/ops commands, or general world knowledge — unless the user explicitly asks to check the materials. Scope is resolved server-side from the current session; space_ids may only narrow to attached spaces (never widen). Every claim taken from a hit must cite [space:<spaceId>/doc:<docId>#c<chunkIndex>]; never invent citations. If status is not_ready/partial/unavailable/space_unavailable, tell the user what was actually covered instead of guessing or falling back to the workspace KB.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Focused search query describing the fact or passage needed."
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Maximum hits to return (default 6)."
+        },
+        "space_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 8,
+          "description": "Optional subset of spaces attached to this session. Omitted = all effective spaces."
+        }
+      },
+      "required": ["query"],
+      "additionalProperties": false
+    },
+    "noRefs": true,
+    "riskClass": "read"
+  },
+  {
     "name": "search_memory",
     "label": "Search Memory",
     "description": "Search your persistent memory (hybrid keyword+semantic retrieval over your private memories and the channel's shared team memories). Results may include: your task history, the TEAM CHRONICLE (团队编年史 = rolling log of everything the team finished), past SESSION COMPACTION SUMMARIES (会话压缩摘要 = conclusions from earlier context windows), monthly reflections (作业反思), and shared conventions. Use this ANY TIME you need prior context: before starting a task, when you suspect relevant past work exists, or when the injected memory hints/brief mention something you need details on. Pass a focused query describing what you want to remember. scope=\"session\" restricts results to memories scoped to the CURRENT session (rows recorded while working inside this session); the platform injects the session id at runtime. Scope extensions (RSI experience layer): scope=\"line\" searches VERIFIED cross-channel experience anchored to the line this channel is bound to; scope=\"product\" searches by product id (pass scope_key); scope=\"global\" searches global experience. Cross-channel results only include same-owner channels and rows with status active/validated.",

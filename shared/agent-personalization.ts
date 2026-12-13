@@ -75,5 +75,5 @@ export function isAgentProtectedTool(toolName: string): boolean {
 }
 
 export function isKnowledgeTool(toolName: string): boolean {
-  return toolName === 'kb_agent' || toolName === 'kb_agent_status' || /^kb_doc_/.test(toolName) || toolName === 'kb_catalog'
+  return toolName === 'kb_agent' || toolName === 'kb_agent_status' || /^kb_doc_/.test(toolName) || /^kb_space_/.test(toolName) || toolName === 'kb_catalog'
 }

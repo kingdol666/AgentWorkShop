@@ -55,6 +55,7 @@ import { prefabAllowsTool, resolveRuntimeForMember } from '../../agent-prefabs/r
 import type { ChannelAgentRow } from '../../db/database/rows'
 import { agentPersonalizationToolGate } from '../personalization/resolve'
 import { handleActivateSkill } from './tools/skills'
+import { handleKbSpaceSearch } from './tools/spaces'
 
 /** Recipe tools may run in a production-line task instance that has no product snapshot.
  *  The agent's recipe binding + HITL remain the authorization surface; product-bound
@@ -590,6 +591,8 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
         return await handleSearchMemory(args, ws, ctx.state.sessionId)
       case 'save_memory':
         return await handleSaveMemory(args, ws, ctx.state.sessionId)
+      case 'kb_space_search':
+        return await handleKbSpaceSearch(args, ctx.identity.channelId, ctx.state.sessionId)
       case 'memory_blocks':
         return await handleMemoryBlocks(ctx.identity.agentId, args, ctx.identity.channelId, ctx.state.sessionId)
       case 'memory_files':

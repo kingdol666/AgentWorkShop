@@ -38,6 +38,9 @@ import { AppError } from '../../../../utils/errors'
 import { prefabPromptText } from '../../agent-prefabs/prompt'
 import { prefabBlockedReason, resolveRuntimeForAgent } from '../../agent-prefabs/runtime'
 import { applyPrefabProfile } from '../../agent-prefabs/profile'
+import { createSpacesRepo } from '../../spaces/repo'
+import { resolveSpaceScope } from '../../spaces/scope'
+import { spaceManifestForScope } from '../../spaces/manifest'
 import { applySessionRuntimeOverrides, readSessionRuntimeOverrides } from '../../sessions/runtime-overrides'
 import { requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
 import { isWorkProjectSession, requireBoundWorkProjectRoot } from '../../sessions/work-project-policy'
@@ -213,6 +216,18 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       bus,
       workspace,
       memory,
+      // R34：资料空间清单（每回合有界注入；无绑定/未就绪 → 空串）
+      spaceManifest: (channelId, sid) => {
+        if (!sid || !this.deps.db) return ''
+        try {
+          const repo = createSpacesRepo(this.deps.db)
+          const resolution = resolveSpaceScope(this.deps.db, repo, channelId, sid)
+          return resolution.kind === 'ok' ? spaceManifestForScope(repo, resolution.scope) : ''
+        }
+        catch {
+          return ''
+        }
+      },
       trustedSessionId: sessionRow?.id ?? null,
       sessionSkillPrompt: sessionRow
         ? message => resolveSessionSkillPrompt(this.deps.db, {

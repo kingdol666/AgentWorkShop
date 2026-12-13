@@ -43,6 +43,7 @@ export function useRouteMeta() {
     '/optimizer': { key: 'menu.optimizer', icon: 'i-tabler-math-function' },
     '/ontology': { key: 'menu.ontology', icon: 'i-tabler-sitemap' },
     '/memory': { key: 'menu.memory', icon: 'i-tabler-brain' },
+    '/spaces': { key: 'menu.spaces', icon: 'i-tabler-stack-2' },
     '/tools': { key: 'menu.tools', icon: 'i-tabler-tools' },
     '/logs': { key: 'menu.logs', icon: 'i-tabler-list-details' },
     '/analysis': { key: 'menu.analysis', icon: 'i-tabler-report-analytics' },
@@ -66,6 +67,10 @@ export function useRouteMeta() {
     }
 
     // 动态详情页:标题用"短类型 + 短 id",不把裸 id 直接塞进顶栏页签
+    const spacesMatch = path.match(/^\/spaces\/([^/]+)$/)
+    if (spacesMatch) {
+      return { title: `${t('menu.spaces')} ${spacesMatch[1]!.slice(0, 8)}`, icon: 'i-tabler-stack-2' }
+    }
     const daqMatch = path.match(/^\/daq\/([^/]+)$/)
     if (daqMatch) {
       return { title: `${t('header.nodeDetail')} ${daqMatch[1]!.slice(0, 8)}`, icon: 'i-tabler-activity' }

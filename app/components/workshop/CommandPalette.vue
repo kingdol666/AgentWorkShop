@@ -47,6 +47,7 @@ const commands = computed<Command[]>(() => {
     { key: 'nav-teams', label: t('commandPalette.gotoTeams'), hint: '/workshop/teams', run: () => navigateTo('/workshop/teams') },
     { key: 'nav-channel-templates', label: t('commandPalette.k1ezz11x008'), hint: '/workshop/channel-templates', run: () => navigateTo('/workshop/channel-templates') },
     { key: 'nav-schedules', label: t('commandPalette.gotoSchedules'), hint: '/workshop/schedules', run: () => navigateTo('/workshop/schedules') },
+    { key: 'nav-spaces', label: t('menu.spaces'), hint: '/spaces', run: () => navigateTo('/spaces') },
     { key: 'ws-settings', label: t('commandPalette.workspaceSettings'), run: () => emit('openWorkspaceSettings') },
     { key: 'view-timeline', label: t('commandPalette.k143z9bg009'), run: () => { emit('setView', 'timeline') } },
     { key: 'view-lanes', label: t('commandPalette.viewLanes'), run: () => { emit('setView', 'lanes') } },

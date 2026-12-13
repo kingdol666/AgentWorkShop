@@ -22,6 +22,8 @@ import SessionComposer from './SessionComposer.vue'
 import type { SessionComposerSend } from '@/app/composables/workshop/useSessionComposerTools'
 import SessionInviteModal from './SessionInviteModal.vue'
 import SessionContextDrawer from './SessionContextDrawer.vue'
+import SessionSpacesDrawer from './SessionSpacesDrawer.vue'
+import { useSpacesApi } from '@/app/composables/workshop/useSpacesApi'
 import SessionHitlDialog from './SessionHitlDialog.vue'
 import SessionAgentAddModal from './SessionAgentAddModal.vue'
 import SessionMemberDrawer from '@/app/components/workshop/SessionMemberDrawer.vue'
@@ -74,6 +76,25 @@ const agentAddModal = ref<InstanceType<typeof SessionAgentAddModal> | null>(null
 const memberDrawerOpen = ref(false)
 const memberTarget = ref<SessionMemberTarget | null>(null)
 const contextOpen = ref(false)
+const spacesOpen = ref(false)
+const spaceCount = ref(0)
+const spacesApi = useSpacesApi()
+
+async function loadSpaceCount(): Promise<void> {
+  try {
+    const res = await spacesApi.sessionSpaces(props.channelId, props.sessionId)
+    spaceCount.value = res.data.bound ? res.data.effectiveSpaceIds.length : 0
+  }
+  catch {
+    spaceCount.value = 0
+  }
+}
+function startLoadSpaceCount(): void {
+  void loadSpaceCount()
+}
+
+onMounted(startLoadSpaceCount)
+watch(() => props.sessionId, startLoadSpaceCount)
 
 const liveOpen = computed(() => wsConn.state === 'open')
 const sessionTitle = computed(() => sc.session.value?.title ?? '会话')
@@ -354,6 +375,7 @@ function retry(): void {
       :is-member="sc.members.value?.isMember === true"
       :can-leave="sc.members.value?.isMember === true && sc.members.value?.role !== 'owner' && sc.members.value?.role !== 'admin'"
       :live-open="liveOpen"
+      :space-count="spaceCount"
       @invite="inviteOpen = true"
       @add-agent="agentAddOpen = true"
       @open-agent="openAgentMember"
@@ -363,6 +385,7 @@ function retry(): void {
       @leave="onLeave"
       @join="onJoin"
       @open-context="contextOpen = true"
+      @open-spaces="spacesOpen = true"
     />
 
     <div
@@ -511,6 +534,14 @@ function retry(): void {
       v-model:open="contextOpen"
       :brief="sc.brief.value"
       :block-preview="sc.blockPreview.value"
+    />
+
+    <SessionSpacesDrawer
+      v-model:open="spacesOpen"
+      :channel-id="channelId"
+      :session-id="sessionId"
+      :can-manage="sc.canManage.value"
+      @changed="spaceCount = $event"
     />
   </div>
 </template>
