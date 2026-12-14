@@ -8,7 +8,7 @@ import { concludeJob, runStub } from './stages'
 import { ensureVenv, platformPythonDir } from '../python-runtime'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { experimentFail, failPermanentOrRetry, finishRun, lastErrLine, safeParse } from './failure'
-import { getAmlRuntime } from '../runtime'
+import { getAmlRuntime, resolveAmlDatasetDir } from '../runtime'
 import { hashDatasetDir } from '../dataset-builder'
 import { createLogger } from '../../logger'
 import { join } from 'node:path'
@@ -27,8 +27,9 @@ export async function startJob(row: AmlJobRow): Promise<void> {
     rt.repo.job.fail(row.id, 'failed', '数据集已被删除(永久错误)', new Date().toISOString())
     return
   }
+  const datasetDir = resolveAmlDatasetDir(rt, dataset.id, dataset.path)
   // 快照完整性校验(防篡改;sha 失配 = 永久错误不重试)
-  const actualSha = hashDatasetDir(dataset.path, dataset.specJson)
+  const actualSha = hashDatasetDir(datasetDir, dataset.specJson)
   if (actualSha !== dataset.sha256) {
     rt.repo.job.fail(row.id, 'failed', `数据集快照校验失败(sha256 不匹配,疑似被改动或损坏):${dataset.id}(永久错误)`, new Date().toISOString())
     return
@@ -63,7 +64,7 @@ export async function startJob(row: AmlJobRow): Promise<void> {
         return
       }
       const { runBuiltinTraining } = await import('../../process-model/trainers')
-      const result = runBuiltinTraining(earlyBudget.trainerRef, { datasetDir: dataset.path, spec, jobDir })
+      const result = runBuiltinTraining(earlyBudget.trainerRef, { datasetDir, spec, jobDir })
       if (run.killed) return
       rt.repo.job.setState(row.id, 'evaluating', 'evaluate', 80)
       wsStage(row, 'evaluate')
@@ -110,7 +111,7 @@ export async function startJob(row: AmlJobRow): Promise<void> {
   const budget = safeParse(row.budget) as Record<string, unknown>
   writeFileSync(join(jobDir, 'job.json'), JSON.stringify({
     jobId: row.id,
-    datasetPath: dataset.path,
+    datasetPath: datasetDir,
     workspaceDir: workspace,
     params: budget.params ?? {},
     seed: budget.seed ?? 42,

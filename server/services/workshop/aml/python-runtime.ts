@@ -10,29 +10,30 @@
  *
  * 供给纪律:环境供给阶段可联网;项目本地 uv 从固定的官方发布资产安装,先验哈希再解包。
  */
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { rm as rmAsync } from 'node:fs/promises'
 import { devNull } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { promisify } from 'node:util'
+import { dirname, join, resolve } from 'node:path'
+import { gunzipSync, unzipSync } from 'fflate'
 import { AppError } from '../../../utils/errors'
 import { resolveOnPath, spawnLineProcess } from '../agents/adapters/line-spawn'
 import { killHarnessProcess } from '../agents/harness-process'
 import { createLogger } from '../logger'
-import { fetchPublicBuffer, validatePublicUrl } from '../net/public-egress'
+import { fetchPublicBufferResumable, validatePublicUrl } from '../net/public-egress'
 import { amlSettings } from '../settings'
 import { assertEnvIdleForMaintenance } from './env-lease'
 import type { AmlRuntime } from './runtime'
 
 const log = createLogger('aml.py')
 
-const UV_PYTHON_TIMEOUT_MS = 10 * 60_000
-const VENV_CREATE_TIMEOUT_MS = 300_000
-const PIP_INSTALL_TIMEOUT_MS = 600_000
+const UV_PYTHON_TIMEOUT_MS = 30 * 60_000
+const VENV_CREATE_TIMEOUT_MS = 600_000
+const PIP_INSTALL_TIMEOUT_MS = 60 * 60_000
+const UV_DOWNLOAD_TIMEOUT_MS = 30 * 60_000
 const UV_RELEASE_VERSION = '0.11.29'
-const UV_RELEASE_HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com'])
-const execFileAsync = promisify(execFile)
+const UV_RELEASE_HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'])
 
 // Archive sizes and SHA-256 from `gh api repos/astral-sh/uv/releases/tags/0.11.29`.
 // Executable hashes are from the exact member in each archive, after verifying its archive hash.
@@ -54,9 +55,13 @@ function uvReleaseAsset() {
   if (process.platform === 'win32') target = `${cpu}-pc-windows-msvc`
   else if (process.platform === 'darwin') target = `${cpu}-apple-darwin`
   else if (process.platform === 'linux') {
-    // Node's report identifies glibc; absence on Linux selects the official musl build.
+    // Node's report identifies glibc; an explicit AML_UV_LIBC=musl or a
+    // musl loader selects the musl build. Missing runtime info defaults to GNU
+    // (the common distro target) instead of guessing musl.
     const report = process.report.getReport() as { header?: { glibcVersionRuntime?: string } }
-    target = `${cpu}-unknown-linux-${report.header?.glibcVersionRuntime ? 'gnu' : 'musl'}`
+    const musl = process.env.AML_UV_LIBC === 'musl'
+      || Boolean(report.header && !report.header.glibcVersionRuntime && existsSync('/lib/ld-musl-x86_64.so.1'))
+    target = `${cpu}-unknown-linux-${musl ? 'musl' : 'gnu'}`
   }
   else return null
   const [size, archiveSha256, binSha256] = UV_RELEASE_ASSETS[target]
@@ -287,18 +292,6 @@ export async function probeUv(rt?: AmlRuntime): Promise<UvProbe> {
       return hit
     }
   }
-  // 非 Windows:resolveOnPath 不解析,用 which 语义兜底一次
-  if (process.platform !== 'win32' && !s.python.uvBin) {
-    const r = await runCapture('which', ['uv'], 5000)
-    const p = r.out.trim().split('\n')[0]
-    if (r.code === 0 && p) {
-      const hit = await probeUvBinary(p, 'path')
-      if (hit) {
-        g.__amlUvProbe = hit
-        return hit
-      }
-    }
-  }
   const miss: UvProbe = {
     ok: false,
     reason: '未检测到 uv。可点击「一键安装 uv」由平台自动安装到 ./aml/tools(免管理员、不改系统 PATH),或在设置中指定 aml.python.uvBin。',
@@ -320,7 +313,7 @@ export async function probePython(): Promise<PythonProbe> {
       : ['python3', 'python']
 
   for (const name of candidates) {
-    const resolved = resolveOnPath(name) ?? (looksLikePath(name) ? name : undefined)
+    const resolved = resolveOnPath(name) ?? undefined
     if (!resolved || !existsSync(resolved)) continue
     const probe = await runCapture(resolved, ['--version'], 10_000)
     if (probe.code === 0) {
@@ -425,7 +418,22 @@ export async function installUv(rt: AmlRuntime, onLog?: ProgressFn): Promise<{ o
 
     emit(`正在下载官方 ${version} (${asset.filename})…`)
     const url = `https://github.com/astral-sh/uv/releases/download/${UV_RELEASE_VERSION}/${asset.filename}`
-    const archive = await fetchPublicBuffer(url, { allowedHosts: UV_RELEASE_HOSTS, maxBytes: asset.size, label: 'uv 发布资产' })
+    let lastProgress = 0
+    const archive = await fetchPublicBufferResumable(url, {
+      allowedHosts: UV_RELEASE_HOSTS,
+      maxBytes: asset.size,
+      timeoutMs: UV_DOWNLOAD_TIMEOUT_MS,
+      attempts: 20,
+      idleTimeoutMs: 45_000,
+      attemptTimeoutMs: 120_000,
+      label: 'uv 发布资产',
+      onProgress: (received, total) => {
+        if (received - lastProgress < 4 * 1024 * 1024 && received < asset.size) return
+        lastProgress = received
+        const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`
+        emit(`uv 下载进度 ${mb(received)}/${total ? mb(total) : mb(asset.size)}`)
+      },
+    })
     if (archive.length !== asset.size || createHash('sha256').update(archive).digest('hex') !== asset.archiveSha256) {
       throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', 'uv 发布资产大小或 SHA-256 不匹配;未解包')
     }
@@ -433,15 +441,15 @@ export async function installUv(rt: AmlRuntime, onLog?: ProgressFn): Promise<{ o
     mkdirSync(rt.toolsDir, { recursive: true })
     if (!lstatSync(rt.toolsDir).isDirectory()) throw new AppError(500, 'AML_UV_TOOLS_INVALID', 'AML tools 必须是真实目录')
     stage = mkdtempSync(join(rt.toolsDir, '.uv-stage-'))
-    const archivePath = join(stage, asset.filename)
-    writeFileSync(archivePath, archive, { flag: 'wx', mode: 0o600 })
-    const bin = await extractUvMember(archivePath, asset.member)
+    const bin = extractUvMemberFromArchive(archive, asset)
     if (createHash('sha256').update(bin).digest('hex') !== asset.binSha256) {
       throw new AppError(502, 'AML_UV_BINARY_INVALID', '解包的 uv 二进制 SHA-256 不匹配;未安装')
     }
     const publishDir = join(stage, 'install')
     mkdirSync(publishDir, { mode: 0o700 })
-    writeFileSync(join(publishDir, uvBinName()), bin, { flag: 'wx', mode: 0o700 })
+    const stagedBin = join(publishDir, uvBinName())
+    writeFileSync(stagedBin, bin, { flag: 'wx', mode: 0o700 })
+    if (process.platform !== 'win32') chmodSync(stagedBin, 0o700)
     renameSync(publishDir, installDir)
 
     const method = 'official-release'
@@ -460,33 +468,115 @@ export async function installUv(rt: AmlRuntime, onLog?: ProgressFn): Promise<{ o
   }
 }
 
-async function extractUvMember(archive: string, member: string): Promise<Buffer> {
-  const systemRoot = process.env.SystemRoot ?? ''
-  const candidates = process.platform === 'win32'
-    ? isAbsolute(systemRoot) ? [join(systemRoot, 'System32', 'tar.exe')] : []
-    : ['/usr/bin/tar', '/bin/tar']
-  const tar = candidates.find(existsSync)
-  if (!tar) throw new AppError(503, 'AML_UV_EXTRACTOR_MISSING', '未找到系统 tar;请安装系统解包工具或手动配置 aml.python.uvBin')
-  try {
-    // stdout only: the archive never controls the written path, mode, links or metadata.
-    const { stdout } = await execFileAsync(tar, ['-xOf', archive, '--', member], {
-      encoding: 'buffer',
-      maxBuffer: 128 * 1024 * 1024,
-      timeout: 60_000,
-      cwd: dirname(tar),
-      windowsHide: true,
-      env: provisionSystemEnv(), // no TAR_OPTIONS, proxy settings, or credentials
-    })
-    return stdout
+function tarCString(block: Uint8Array, offset: number, length: number): string {
+  const slice = block.subarray(offset, offset + length)
+  const zero = slice.indexOf(0)
+  return Buffer.from(zero >= 0 ? slice.subarray(0, zero) : slice).toString('utf8')
+}
+
+function normalizeArchiveMember(name: string): string {
+  return name.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+/g, '/')
+}
+
+function parsePaxPath(raw: Buffer): string | null {
+  let offset = 0
+  while (offset < raw.length) {
+    const space = raw.indexOf(0x20, offset)
+    if (space < 0) return null
+    const length = Number(raw.subarray(offset, space).toString('ascii'))
+    if (!Number.isInteger(length) || length <= 0 || offset + length > raw.length) return null
+    const record = raw.subarray(space + 1, offset + length - 1).toString('utf8')
+    const eq = record.indexOf('=')
+    if (eq >= 0 && record.slice(0, eq) === 'path') return record.slice(eq + 1)
+    offset += length
   }
-  catch {
-    throw new AppError(500, 'AML_UV_EXTRACT_FAILED', '无法使用系统 tar 解包已验证的 uv 资产')
+  return null
+}
+
+/** Read only one exact member from a gzipped tar in memory; no external tar or shell. */
+function tarGzMember(archive: Uint8Array, member: string): Buffer {
+  const tar = Buffer.from(gunzipSync(archive))
+  const wanted = normalizeArchiveMember(member)
+  let offset = 0
+  let longName = ''
+  let paxPath = ''
+  while (offset + 512 <= tar.length) {
+    const header = tar.subarray(offset, offset + 512)
+    if (header.every(byte => byte === 0)) break
+    const name = tarCString(header, 0, 100)
+    const prefix = tarCString(header, 345, 155)
+    const sizeText = tarCString(header, 124, 12).trim()
+    const size = sizeText ? Number.parseInt(sizeText, 8) : 0
+    if (!Number.isFinite(size) || size < 0) throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', 'uv 发布资产 tar 头无效')
+    const dataStart = offset + 512
+    const dataEnd = dataStart + size
+    if (dataEnd > tar.length) throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', 'uv 发布资产 tar 数据不完整')
+    const type = header[156] ?? 0
+    if (type === 0x4c) { // GNU long name
+      longName = tar.subarray(dataStart, dataEnd).toString('utf8').replace(/\0+$/, '')
+    }
+    else if (type === 0x78) { // PAX extended header
+      paxPath = parsePaxPath(tar.subarray(dataStart, dataEnd)) ?? paxPath
+    }
+    else {
+      const rawName = longName || paxPath || (prefix ? `${prefix}/${name}` : name)
+      const isRegular = type === 0 || type === 0x30
+      if (isRegular && normalizeArchiveMember(rawName) === wanted) {
+        return Buffer.from(tar.subarray(dataStart, dataEnd))
+      }
+      longName = ''
+      paxPath = ''
+    }
+    offset = dataStart + Math.ceil(size / 512) * 512
+  }
+  throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', 'uv 发布资产缺少预期二进制')
+}
+
+/** Pure in-memory extraction for the pinned UV release archive (zip or tar.gz). */
+export function extractUvMemberFromArchive(
+  archive: Uint8Array,
+  asset: { filename: string, member: string },
+): Buffer {
+  try {
+    if (asset.filename.endsWith('.zip')) {
+      const files = unzipSync(archive)
+      const wanted = normalizeArchiveMember(asset.member)
+      const found = Object.entries(files).find(([name]) => normalizeArchiveMember(name) === wanted)
+      if (!found) throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', 'uv 发布资产缺少预期二进制')
+      return Buffer.from(found[1])
+    }
+    if (asset.filename.endsWith('.tar.gz') || asset.filename.endsWith('.tgz')) {
+      return tarGzMember(archive, asset.member)
+    }
+    throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', '不支持的 uv 发布资产格式')
+  }
+  catch (err) {
+    if (err instanceof AppError) throw err
+    throw new AppError(502, 'AML_UV_ARCHIVE_INVALID', '无法解包已验证的 uv 发布资产')
   }
 }
 
 // ---------- venv 供给 ----------
 
 const PYPI_INDEX = 'https://pypi.org/simple/'
+
+/** Best-effort platform description used in doctor/UI without leaking paths or secrets. */
+export function runtimePlatformInfo(): { platform: string, arch: string, uvTarget: string | null, desktopInstaller: 'nsis' | 'dmg' | 'AppImage' | null } {
+  const asset = uvReleaseAsset()
+  const desktopInstaller = process.platform === 'win32'
+    ? 'nsis'
+    : process.platform === 'darwin'
+      ? 'dmg'
+      : process.platform === 'linux'
+        ? 'AppImage'
+        : null
+  return {
+    platform: process.platform,
+    arch: process.arch,
+    uvTarget: asset?.target ?? null,
+    desktopInstaller,
+  }
+}
 
 /** The package manager owns its own DNS and redirects. Use only explicitly trusted starting endpoints. */
 export async function validateAmlIndex(raw: string): Promise<string> {
@@ -505,7 +595,7 @@ export async function validateAmlIndex(raw: string): Promise<string> {
 }
 
 function provisionSystemEnv(): Record<string, string> {
-  const names = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']
+  const names = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'DYLD_LIBRARY_PATH', 'LD_LIBRARY_PATH']
   const values = new Map(Object.entries(process.env).map(([key, value]) => [process.platform === 'win32' ? key.toUpperCase() : key, value]))
   const env: Record<string, string> = {}
   for (const name of names) {
@@ -516,10 +606,11 @@ function provisionSystemEnv(): Record<string, string> {
 }
 
 function provisionEnv(rt: AmlRuntime): Record<string, string> {
-  // Explicitly disable credential discovery and inherited proxy/config settings.
-  return {
+  // Explicitly disable credential discovery and unrelated user config. Proxy variables are
+  // passed through only when the user already configured them for outbound HTTPS; without a
+  // proxy stay direct to local loops.
+  const env: Record<string, string> = {
     ...provisionSystemEnv(),
-    NO_PROXY: '*',
     NETRC: devNull,
     PIP_CONFIG_FILE: process.platform === 'win32' ? 'nul' : devNull,
     UV_CREDENTIALS_DIR: devNull,
@@ -528,6 +619,17 @@ function provisionEnv(rt: AmlRuntime): Record<string, string> {
     UV_KEYRING_PROVIDER: 'disabled',
     PYTHONNOUSERSITE: '1',
   }
+  const proxyKeys = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']
+  const hasProxy = proxyKeys.some(key => Boolean(process.env[key]))
+  if (hasProxy) {
+    for (const key of proxyKeys) {
+      if (process.env[key]) env[key] = process.env[key] as string
+    }
+  }
+  else {
+    env.NO_PROXY = '*'
+  }
+  return env
 }
 
 export function requirementsHash(): string {
@@ -547,8 +649,57 @@ export function venvMarkerPath(rt: AmlRuntime): string {
   return join(venvDir(rt), `.aml-ok-${requirementsHash()}`)
 }
 
+interface VenvMarker {
+  version: number
+  createdAt: string
+  root: string
+  platform: string
+  arch: string
+  requirementsHash: string
+}
+
+function pathKey(path: string): string {
+  const normalized = resolve(path).replace(/[\\/]+$/, '')
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+}
+
+/** Missing/legacy timestamp markers stay readable; structured markers bind a venv to its asset root and platform. */
+export function venvMarkerMatchesHost(rt: AmlRuntime): boolean {
+  const path = venvMarkerPath(rt)
+  if (!existsSync(path)) return false
+  try {
+    const raw = readFileSync(path, 'utf8').trim()
+    if (!raw.startsWith('{')) return true
+    const marker = JSON.parse(raw) as Partial<VenvMarker>
+    if (marker.version !== 1) return false
+    return typeof marker.root === 'string' && pathKey(marker.root) === pathKey(rt.root)
+      && marker.platform === process.platform && marker.arch === process.arch
+  }
+  catch {
+    return false
+  }
+}
+
 export function isVenvReady(rt: AmlRuntime): boolean {
-  return existsSync(venvMarkerPath(rt)) && existsSync(venvPythonPath(rt))
+  return venvMarkerMatchesHost(rt) && existsSync(venvPythonPath(rt))
+}
+
+function writeVenvMarker(rt: AmlRuntime): void {
+  const marker: VenvMarker = {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    root: resolve(rt.root),
+    platform: process.platform,
+    arch: process.arch,
+    requirementsHash: requirementsHash(),
+  }
+  writeFileSync(venvMarkerPath(rt), JSON.stringify(marker, null, 2), 'utf8')
+}
+
+async function venvInterpreterWorks(pythonPath: string, env: Record<string, string>): Promise<boolean> {
+  if (!existsSync(pythonPath)) return false
+  const probe = await runCapture(pythonPath, ['--version'], 15_000, undefined, env)
+  return probe.code === 0
 }
 
 /**
@@ -586,7 +737,9 @@ export async function ensureVenv(rt: AmlRuntime, opts: { force?: boolean, onLog?
     indexUrl = await validateAmlIndex(amlSettings().python.indexUrl)
     assertEnvIdleForMaintenance(opts.leaseHolder ?? 'ensure-venv-force')
     try {
-      rmSync(venvDir(rt), { recursive: true, force: true })
+      // Async recursive remove keeps health/API requests responsive while a large
+      // stale venv is being deleted (e.g. right after moving AW_HOME).
+      await rmAsync(venvDir(rt), { recursive: true, force: true })
       emitLog(opts.onLog, `已清理旧环境:${venvDir(rt)}`)
     }
     catch (err) {
@@ -607,12 +760,30 @@ export async function ensureVenv(rt: AmlRuntime, opts: { force?: boolean, onLog?
     indexUrl ??= await validateAmlIndex(amlSettings().python.indexUrl)
     const idxArgs = ['--index-url', indexUrl, '--only-binary', ':all:']
     const env = provisionEnv(rt)
+    if (existsSync(vdir) && (!venvMarkerMatchesHost(rt) || !(await venvInterpreterWorks(vpy, env)))) {
+      emitLog(opts.onLog, '现有训练环境与当前资产根/平台不匹配或解释器不可用，自动重建 .venv …')
+      try {
+        await rmAsync(vdir, { recursive: true, force: true })
+      }
+      catch (err) {
+        throw new AppError(500, 'AML_VENV_FAILED', `清理失效环境失败(可能仍被进程占用):${(err as Error).message}`)
+      }
+    }
     const probe = await probePython()
     let basePython = probe.ok ? probe.pythonPath : undefined
     // uv 优先自举(2026-10-05 用户需求):系统无 Python 但有 uv → uv 安装托管解释器,
     // 用户无需预装 Python(uv python install 幂等,已装版本直接命中)。
     if (!basePython && probe.uvPath) {
       basePython = await ensurePythonViaUv(rt, probe.uvPath, opts.onLog)
+      const version = await runCapture(basePython, ['--version'], 10_000, undefined, env)
+      if (version.code === 0) {
+        g.__amlPyProbe = {
+          ok: true,
+          pythonPath: basePython,
+          version: `uv-managed ${version.out.trim() || version.err.trim()}`,
+          uvPath: probe.uvPath,
+        }
+      }
     }
     if (!basePython) {
       throw new AppError(503, 'AML_PYTHON_MISSING', `训练运行时不可用:${probe.reason ?? '未检测到 uv 且无系统 Python;推荐安装 uv'}`)
@@ -640,7 +811,7 @@ export async function ensureVenv(rt: AmlRuntime, opts: { force?: boolean, onLog?
       const inst = await runCapture(vpy, ['-I', '-m', 'pip', '--isolated', '--disable-pip-version-check', '--no-input', 'install', '--keyring-provider', 'disabled', '-r', reqPath, ...idxArgs], PIP_INSTALL_TIMEOUT_MS, opts.onLog, env)
       if (inst.code !== 0) throw new AppError(500, 'AML_VENV_FAILED', `pip install 失败:${(inst.err || inst.out).slice(-400)}`)
     }
-    writeFileSync(venvMarkerPath(rt), new Date().toISOString())
+    writeVenvMarker(rt)
     emitLog(opts.onLog, '环境供给完成。')
     log.info('[aml-python] venv 供给完成')
     return vpy
@@ -667,7 +838,7 @@ function emitLog(onLog: ProgressFn | undefined, line: string): void {
 export function jobEnv(rt: AmlRuntime, jobDir: string): Record<string, string> {
   const platformPyDir = platformPythonDir()
   const pick = (k: string): string => (process.env[k] ? `${k}=${process.env[k] as string}` : '')
-  const sysEnv = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'COMSPEC', 'WINDIR', 'TEMP', 'TMP', 'PROGRAMFILES', 'LANG', 'LC_ALL']
+  const sysEnv = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'COMSPEC', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'PROGRAMFILES', 'LANG', 'LC_ALL', 'DYLD_LIBRARY_PATH', 'LD_LIBRARY_PATH']
     .map(pick)
     .filter(s => s !== '')
     .reduce<Record<string, string>>((acc, kv) => {

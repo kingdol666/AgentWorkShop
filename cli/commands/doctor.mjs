@@ -27,7 +27,12 @@ export async function run(argv, ctx) {
   // Windows 下需经 shell 才能spawn pnpm.cmd(Node ≥18.20 对无 shell 的 .cmd spawn 返回 EINVAL)
   const pmBin = 'pnpm'
   const pm = spawnSync(pmBin, ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' })
-  add('pnpm 可用', pm.status === 0, pm.status === 0 ? `v${(pm.stdout ?? '').trim()}` : '未找到 pnpm')
+  if (ctx.root) {
+    add('pnpm 可用', pm.status === 0, pm.status === 0 ? `v${(pm.stdout ?? '').trim()}` : '未找到 pnpm')
+  }
+  else {
+    add('pnpm 可用', true, pm.status === 0 ? `v${(pm.stdout ?? '').trim()}` : '可选 — npm 全局安装自带生产构建，不依赖 pnpm')
+  }
 
   // ── AW Home（全局安装模式的配置中枢;两种模式都检查） ──
   const home = ctx.home
@@ -39,15 +44,23 @@ export async function run(argv, ctx) {
   // ── Docker 与数采基础设施（MQTT/Timescale 连通性;doctor 只探测不拉起） ──
   const { detectDocker, daqPreflight } = await import('../../cli/infra.mjs')
   const dockerInfo = detectDocker()
-  add('Docker', dockerInfo.ok, dockerInfo.ok ? dockerInfo.version : '未安装(依赖容器编排不可用,可改配外部依赖)')
+  let daqChecked = false
   try {
     const eff = ctx.config.load().effective ?? {}
     // 探的是规划后的端口:默认端口被占用时,依赖实际在别的端口上
     const infra = await daqPreflight({ daq: eff, configRoot: ctx.configRoot, dataDir: ctx.dataDir })
+    daqChecked = true
     if (infra.embedded) {
-      add('数采后端', true, '内置(embedded):SQLite 时序库 + 进程内队列,不依赖 MQTT / Timescale')
+      add('数采后端', true, '内置(embedded):SQLite 时序库 + 进程内队列,不依赖 Docker / MQTT / Timescale')
     }
     else {
+      const online = infra.mqtt.online && infra.timescale.online
+      if (online) {
+        add('Docker', true, dockerInfo.ok ? dockerInfo.version : '外部依赖已连通，无需本机 Docker')
+      }
+      else {
+        add('Docker', dockerInfo.ok, dockerInfo.ok ? dockerInfo.version : '未安装(依赖容器编排不可用,可改配外部依赖)')
+      }
       // 端口来自落盘的规划才算"我方依赖在线";否则只是 TCP 可达,归属由服务启动时核对
       const note = infra.persisted ? '' : ' — TCP 可达,归属由服务启动时核对(被占用则自动改用空闲端口)'
       add('MQTT 连通', infra.mqtt.online, `${infra.mqtt.host}:${infra.mqtt.port}${infra.mqtt.online ? note : ' — aw start 启动时自动规划端口并拉起'}`)
@@ -58,6 +71,9 @@ export async function run(argv, ctx) {
     }
   }
   catch { /* 配置不可用(未初始化)时跳过 */ }
+  if (!daqChecked) {
+    add('Docker (可选)', dockerInfo.ok, dockerInfo.ok ? dockerInfo.version : '未安装 — 默认内置数采后端不需要 Docker')
+  }
 
   // ── 项目上下文 ──
   if (ctx.root) {
@@ -101,7 +117,9 @@ export async function run(argv, ctx) {
     add('生产构建存在', existsSync(join(ctx.root, '.output', 'server', 'index.mjs')), existsSync(join(ctx.root, '.output', 'server', 'index.mjs')) ? '.output/server/index.mjs' : '尚未 aw build')
   }
   else {
-    add('项目检测', false, '当前目录未找到 config.yml（可在项目目录运行，或 aw init 新建）')
+    add('项目检测', true, '未在项目检出 — 使用全局安装/home 模式（无需项目 config.yml）')
+    const outputEntry = join(ctx.packageRoot, '.output', 'server', 'index.mjs')
+    add('生产构建存在', existsSync(outputEntry), existsSync(outputEntry) ? outputEntry : '全局安装包不完整，请重新安装发布包')
   }
 
   // ── 指令注册表 ──

@@ -1,0 +1,32 @@
+[
+ {
+  "name": "系统设置",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/settings"
+ },
+ {
+  "name": "工具管理",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/tools"
+ },
+ {
+  "name": "插件管理",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/plugins"
+ },
+ {
+  "name": "权限管理",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/permissions"
+ },
+ {
+  "name": "用户管理",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/users"
+ },
+ {
+  "name": "API Token",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/tokens"
+ }
+]

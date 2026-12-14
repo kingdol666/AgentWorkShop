@@ -93,13 +93,12 @@ canonical one-step:输入 `history [batch, H, nAll]`(归一化)→ 输出 `y_nex
 
 UI「运行环境」面板(`/aml` 页)提供完整引导:
 
-1. **uv 检测** —— 探测顺序:`aml.python.uvBin` 配置 > `./aml/tools`(平台装过的)> `./aml/runtime/uv.json` 记录 > 系统 PATH;来源随状态一并显示。
-2. **一键安装 uv** —— 未检测到时按钮可用:调官方安装脚本并令 `UV_INSTALL_DIR=./aml/tools`、`UV_NO_MODIFY_PATH=1`,
-   **不改系统 PATH、不需要管理员**;失败自动回退 `python -m pip install --target ./aml/tools uv`。
-3. **创建/重建训练环境** —— 有 uv 走 `uv venv` + `uv pip install`(快);无 uv 回退 `python -m venv`(慢但可用)。
-   环境就绪以 marker 文件(`.aml-ok-<requirements摘要>`)为准,依赖或镜像变更即视为需重建。
+1. **uv 检测** —— 探测顺序:`aml.python.uvBin` 配置 > `./aml/tools` 中哈希校验通过的项目本地 uv > 系统 PATH;`./aml/runtime/uv.json` 仅作安装状态记录;来源随状态一并显示。
+2. **一键安装 uv / 一键准备训练环境** —— 未检测到 uv 与 Python 时,「一键准备训练环境」会先自动下载固定版本的官方 uv 发布资产(校验归档与可执行文件 SHA-256,内存内解包,**不依赖系统 tar 或其他编译器**),落到 `./aml/tools`,再继续创建环境;**不改系统 PATH、不需要管理员**。已单独提供「一键安装 uv」按钮。
+3. **创建/重建训练环境** —— 有 uv 走 `uv venv` + `uv pip install --only-binary :all:`(快、无需编译器);系统无 Python 时由 `uv python install` 下载托管解释器(落在 `./aml/tools/python`,`--no-bin --no-registry` 不写系统目录);无 uv 但有 Python 才回退 `python -m venv`(慢但可用)。
+   环境就绪以 marker 文件(`.aml-ok-<requirements摘要>`)为准;依赖或镜像变更,或整个数据目录被搬迁/更换平台导致 marker 绑定的资产根不一致时,视为需重建,`.venv` 与 `.venv` 内解释器失效会自动重建。
 4. **重新检测** —— 手工在系统里装了 uv/Python 后免重启生效。
-5. **元数据↔实体对账** —— 见上文「元数据 CRUD」;孤儿实体可一键清理。
+5. **元数据↔实体对账** —— 见上文「元数据 CRUD」;孤儿实体可一键清理。迁移/拷贝配置根后,启动时会把 `aml_datasets` / `aml_models` / 已完成 `aml_jobs` 记录的绝对路径重定位到当前资产根,数据集/工件/模型继续可用。
 
 安装与建环境都是分钟级动作:接口异步返回任务快照(`kind`/`status`/`log`),页面按 1.5s 轮询刷新进度。
 无 Python 时作业报 `AML_PYTHON_MISSING` 指引;`AML_STUB=1` 启动可用存根运行器走通全链路(存根模型不可预测,晋升被深检拦截)。

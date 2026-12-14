@@ -13,8 +13,6 @@
  *     探测磁盘上的真实可执行文件;找不到 = 未安装。
  * 探测结果按「引擎+命令」缓存 30s(fs 探测廉价但热路径避抖);refresh=1 强制重探。
  */
-import { accessSync, constants, existsSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { AppError } from '../../../utils/errors'
 import { resolveOnPath } from './adapters/line-spawn'
 import { HARNESS_REGISTRY, harnessToolSurface, knownHarnesses, type HarnessToolSurface } from './registry'
@@ -54,38 +52,11 @@ function toolSurfaceState(harnessId: string): Pick<HarnessAvailability, 'toolSur
   return { toolSurface, toolSurfaceReady: null, toolSurfaceHint: 'dsh 需在 profile 中挂载 aw mcp-client;平台无法自动校验' }
 }
 
-const isPlainFile = (p: string): boolean => {
-  try {
-    return existsSync(p) && statSync(p).isFile()
-  }
-  catch {
-    return false
-  }
-}
-
-const isExecutableFile = (p: string): boolean => {
-  try {
-    accessSync(p, constants.X_OK)
-    return statSync(p).isFile()
-  }
-  catch {
-    return false
-  }
-}
-
 /** PATH 探测可执行文件;探测永不抛(坏 PATH 环境按未安装处理) */
 function probeExecutable(command: string): string | null {
   if (!command) return null
-  // 显式路径(含目录分隔符或盘符)不再走 PATH
-  if (command.includes('/') || command.includes('\\') || /^[A-Za-z]:/.test(command)) {
-    return isPlainFile(command) ? command : null
-  }
-  if (process.platform === 'win32') return resolveOnPath(command)
-  for (const dir of (process.env.PATH ?? process.env.Path ?? '').split(':').filter(Boolean)) {
-    const full = join(dir, command)
-    if (isExecutableFile(full)) return full
-  }
-  return null
+  // 显式路径或裸名都交给同一个解析器(Windows PATHEXT;POSIX X_OK)
+  return resolveOnPath(command)
 }
 
 const PROBE_TTL_MS = 30_000

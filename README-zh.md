@@ -42,7 +42,7 @@
 2. **打开工作台。** 访问 [http://localhost:3001](http://localhost:3001)。新实例的首个注册账号为管理员。默认数据目录为 `~/.AgentWorkShop`；独立试用请在启动前将 `AW_HOME` 指向一个全新的目录。
 3. **发出第一条消息。** 在工作流工作区新建普通频道，把 Leader 的引擎设为 `mock`，打开**新对话**并发一条消息。不需要模型凭据、Docker 或设备。普通消息由会话 Leader 回复；切到任务模式或输入 `/task` 才会创建可跟踪的任务。
 
-**Windows 桌面端：** 如果发布页提供 x64 安装器，可从同一发布页下载，核对校验值后运行。安装器自带运行时。npm 上的版本可能与 GitHub 不同；详见[安装与更新指南](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html)。
+**Windows 桌面端：** 如果发布页提供 x64 安装器，可从同一发布页下载，核对校验值后运行。安装器自带运行时。npm 上的版本可能与 GitHub 不同；详见[安装与更新指南](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html)。macOS/Linux 可通过 npm 包（`aw start` / `aw desktop`）使用，对应桌面安装包需在对应平台构建和验收。
 
 <details>
 <summary><b>从源码运行 / 试用隔离模拟产线</b></summary>

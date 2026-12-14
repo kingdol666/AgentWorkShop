@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AppError } from '../../../utils/errors'
-import { getAmlRuntime } from '../aml/runtime'
+import { getAmlRuntime, resolveAmlModelDir } from '../aml/runtime'
 import { getProcessModelSpecRepo } from '../process-model/spec.repo'
 import { parseProcessModelSpec } from '../process-model/spec'
 import { assertArxArtifactCurrent } from '../process-model/artifact-validation'
@@ -82,7 +82,7 @@ function loadArtifact(modelId: string, expectedHash: string): { artifact: ModelA
   if (kind !== 'linear_state_space@1' && kind !== 'static_response@1') {
     throw new AppError(422, 'UNSUPPORTED_ARTIFACT', `模型 ${modelId} 工件类型 ${kind || 'legacy'} 不能用于数值求解(需要 linear_state_space@1 / static_response@1)`)
   }
-  const path = join(row.path, 'model.json')
+  const path = join(resolveAmlModelDir(getAmlRuntime(), modelId, row.path), 'model.json')
   if (!existsSync(path)) throw new AppError(410, 'MODEL_ARTIFACT_MISSING', `模型工件 ${path} 缺失`)
   const artifact = JSON.parse(readFileSync(path, 'utf8')) as ModelArtifact
   if (artifact.kind !== kind) throw new AppError(409, 'MODEL_ARTIFACT_MISMATCH', `工件 kind=${artifact.kind} 与注册类型 ${kind} 不一致`)

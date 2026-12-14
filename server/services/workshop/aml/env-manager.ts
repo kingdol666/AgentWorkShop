@@ -225,11 +225,27 @@ export function startCreateVenv(opts: { force?: boolean } = {}): AmlEnvTask {
       const stopWorkers = (globalThis as { __optimizerShutdownWorkers?: () => void }).__optimizerShutdownWorkers
       if (opts.force) stopWorkers?.()
       const uv = await probeUv(rt)
-      emit(uv.ok
-        ? `使用 uv ${uv.version}(来源:${uv.source})`
-        : '未检测到 uv —— 请先点「一键安装 uv」(uv 优先,更快更稳;无 uv 将回退 python -m venv)')
+      if (uv.ok) {
+        emit(`使用 uv ${uv.version}(来源:${uv.source})`)
+      }
+      else {
+        const py = await probePython()
+        if (py.ok) {
+          emit('未检测到 uv —— 将回退 python -m venv(较慢)')
+        }
+        else {
+          emit('未检测到 uv 与 Python —— 自动下载官方 uv 到资产根 tools 目录(免管理员、不改系统 PATH)…')
+          const installed = await installUv(rt, emit)
+          if (!installed.ok) throw new AppError(500, 'AML_UV_INSTALL_FAILED', installed.log.slice(-600) || 'uv 安装失败')
+          resetProbeCache()
+          const ready = await probeUv(rt)
+          if (!ready.ok) throw new AppError(500, 'AML_UV_INSTALL_FAILED', ready.reason ?? 'uv 安装后仍不可用')
+          emit(`使用 uv ${ready.version}(来源:${ready.source})`)
+        }
+      }
       const vpy = await withEnvExclusiveLock('env-manager', rt.root, () =>
         ensureVenv(rt, { force: opts.force, onLog: emit, leaseHolder: 'env-manager' }))
+      resetProbeCache()
       emit(`解释器:${vpy}`)
       finishTask(task)
     }

@@ -8,7 +8,7 @@ import { agentBadgeLabel } from '../agent-badge'
 import { buildDataset } from '../../aml/dataset-builder'
 import { findDaqTemplate } from '../../daq/daq-templates'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
-import { getAmlRuntime } from '../../aml/runtime'
+import { getAmlRuntime, resolveAmlDatasetDir } from '../../aml/runtime'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwNodeRepo } from '../../dcw/dcw-node.repo'
 import { historyFormatOf } from '../../dcw/drivers/mes-rest'
@@ -53,7 +53,7 @@ export function amlNodeUnit(nodeId: string): string {
 /** 数据集构建报告惰性读(report.json 与 manifest 同目录) */
 export function amlReportOf(dataset: AmlDatasetRow): AmlDatasetReport | null {
   try {
-    return JSON.parse(readFileSync(join(dataset.path, 'report.json'), 'utf8')) as AmlDatasetReport
+    return JSON.parse(readFileSync(join(resolveAmlDatasetDir(getAmlRuntime(), dataset.id, dataset.path), 'report.json'), 'utf8')) as AmlDatasetReport
   }
   catch {
     return null

@@ -1,0 +1,161 @@
+{
+  "generatedAt": "2026-12-14T20:09:01.302Z",
+  "repo": "D:\\tmp\\aw-portable-0303",
+  "platform": "win32-x64",
+  "node": "v24.19.0",
+  "pass": 25,
+  "fail": 0,
+  "results": [
+    {
+      "id": "A1",
+      "name": "隔离实例注册管理员",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "L1",
+      "name": "创建模拟产线(不触碰真实设备)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"line\":{\"id\":\"ln-7d994d39\",\"name\":\"AI验收线-mxnpg0sz\",\"color\":\"#3aa0ff\",\"description\":\"仅验收用模拟线\",\"controlMode\":\"manual\",\"simulated\":true,\"createdAt\":\"2026-12-15T04:08:07.193+08:00\"}}}"
+    },
+    {
+      "id": "L2",
+      "name": "创建 mock 数采节点",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"node\":{\"id\":\"dn-aade8d0f\",\"templateRef\":\"daq-temp-tc\",\"name\":\"AI验收-温度采集\",\"driver\":\"mock\",\"enabled\":true,\"intervalMs\":1000,\"publishIntervalMs\":null,\"unit\":\"℃\",\"decimals\":1,\"min\":0,\"max\":200,\"warnLow\":16,\"warnHigh\":184,\"deviceBindingId\":null,\"deviceIds\":[],\"driverConfig\":{},\"lineId\":\"ln-7d994d39\",\"value\":null,\"state\":\"offline\",\"quality\":\"offline\",\"lastA"
+    },
+    {
+      "id": "L3",
+      "name": "创建产线产品(集成产线会话必须先绑定产品)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"product\":{\"id\":\"pd-4373c24d\",\"lineId\":\"ln-7d994d39\",\"name\":\"AI验收产品-mxnpg0tj\",\"description\":\"仅验收用产品\",\"createdAt\":\"2026-12-15T04:08:07.219+08:00\"}}}"
+    },
+    {
+      "id": "L4",
+      "name": "创建产线配方(产品/配方谱系)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"recipe\":{\"id\":\"rc-3c1c43e6\",\"productId\":\"pd-4373c24d\",\"lineId\":\"ln-7d994d39\",\"name\":\"AI验收配方-mxnpg0tx\",\"description\":\"仅验收用配方\",\"params\":[],\"daqWindows\":[],\"version\":1,\"paramsHistory\":[{\"version\":1,\"params\":[],\"at\":\"2026-12-15T04:08:07.234+08:00\",\"by\":\"system\",\"actorName\":\"system\",\"actor\":\"system\",\"description\":\"初始版本\",\"ledger\":true}],\"lastGoodRunId\":null"
+    },
+    {
+      "id": "generic-C1",
+      "name": "generic: 创建 aw-pi + qwen-flash 频道",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"10ba1e88-4ad4-483b-a8b2-5fc47d42f2bb\",\"leadAgentId\":\"588baa63-b0f6-4133-b50a-beb3244e135b\",\"workspace\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-real-chat-XIft6p\\\\data\\\\workspaces\\\\10ba1e88-4ad4-483b-a8b2-5fc47d42f2bb\",\"workspaceId\":\"a204b7c9-d9d9-480a-8c7e-7fd5f49ac940\",\"workspaceName\":\"默认工作区\"}}"
+    },
+    {
+      "id": "generic-C2",
+      "name": "generic: 自动发现 lead 成员",
+      "pass": true,
+      "detail": "{\"leadId\":\"588baa63-b0f6-4133-b50a-beb3244e135b\",\"lead\":\"aw-pi\"}"
+    },
+    {
+      "id": "generic-C3",
+      "name": "generic: 获取短时一次性 WS ticket",
+      "pass": true,
+      "detail": "ticket issued"
+    },
+    {
+      "id": "generic-C4",
+      "name": "generic: WS 订阅已建立",
+      "pass": true,
+      "detail": "open"
+    },
+    {
+      "id": "generic-C5",
+      "name": "generic: @ 点名消息已投递",
+      "pass": true,
+      "detail": "{\"status\":200,\"deliveries\":[{\"agentId\":\"968a1ec3-d2ca-4ae2-8156-c49611ecc79e\",\"status\":\"delivered\"}],\"message\":\"ok\"}"
+    },
+    {
+      "id": "generic-C6",
+      "name": "generic: aw-pi + USTC qwen-flash 产生真实回复",
+      "pass": true,
+      "detail": "我可以作为频道 Lead 协调多智能体团队完成多步骤工作：接收需求、拆解任务并派发给合适的成员、跟踪进度、汇总并验收交付成果。对于单步骤的简单问题（如查询、写作、分析），我也可以直接完成并即时回复。 [Lead-generic·session·1 (968a1ec3-d2ca-4ae2-8156-c49611ecc79e)]"
+    },
+    {
+      "id": "generic-C7",
+      "name": "generic: 实时流式帧可见(thinking/delta/block/status)",
+      "pass": true,
+      "detail": "{\"thinkingFrames\":3,\"deltaFrames\":14,\"blockFrames\":0,\"statusFrames\":3,\"frames\":34}"
+    },
+    {
+      "id": "generic-C8",
+      "name": "generic: 最终消息帧落入 WS(与持久化一致)",
+      "pass": true,
+      "detail": "[{\"type\":\"chat.message\",\"agentId\":\"968a1ec3-d2ca-4ae2-8156-c49611ecc79e\"},{\"type\":\"notification.created\"},{\"type\":\"agent.status\",\"agentId\":\"968a1ec3-d2ca-4ae2-8156-c49611ecc79e\"}]"
+    },
+    {
+      "id": "generic-C9",
+      "name": "generic: 作业后服务仍健康",
+      "pass": true,
+      "detail": "0.30.2"
+    },
+    {
+      "id": "line-C1",
+      "name": "line: 创建 aw-pi + qwen-flash 频道",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"75ce53ed-f87f-4a08-96aa-1be46d45e542\",\"leadAgentId\":\"9faca307-b91c-4f2f-bb6a-02e63b9779d4\",\"workspace\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-real-chat-XIft6p\\\\data\\\\workspaces\\\\75ce53ed-f87f-4a08-96aa-1be46d45e542\",\"workspaceId\":\"a204b7c9-d9d9-480a-8c7e-7fd5f49ac940\",\"workspaceName\":\"默认工作区\"}}"
+    },
+    {
+      "id": "line-C2",
+      "name": "line: 自动发现 lead 成员",
+      "pass": true,
+      "detail": "{\"leadId\":\"9faca307-b91c-4f2f-bb6a-02e63b9779d4\",\"lead\":\"aw-pi\"}"
+    },
+    {
+      "id": "line-C3",
+      "name": "line: 获取短时一次性 WS ticket",
+      "pass": true,
+      "detail": "ticket issued"
+    },
+    {
+      "id": "line-C4",
+      "name": "line: WS 订阅已建立",
+      "pass": true,
+      "detail": "open"
+    },
+    {
+      "id": "line-C0",
+      "name": "line: 绑定产品到集成产线频道",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"75ce53ed-f87f-4a08-96aa-1be46d45e542\",\"productIds\":[\"pd-4373c24d\"],\"revision\":1}}"
+    },
+    {
+      "id": "line-C5",
+      "name": "line: @ 点名消息已投递",
+      "pass": true,
+      "detail": "{\"status\":200,\"deliveries\":[{\"agentId\":\"2f800585-0552-49fc-abc9-e15c658283cd\",\"status\":\"delivered\"}],\"message\":\"ok\"}"
+    },
+    {
+      "id": "line-C6",
+      "name": "line: aw-pi + USTC qwen-flash 产生真实回复",
+      "pass": true,
+      "detail": "**验收回复 —— 频道成员、数采节点与产线状态（只读，未做任何写入）**\n\n**1. 频道成员（共 2 名）**\n| 成员 | 角色 | 说明 |\n|---|---|---|\n| Lead-line | lead（频道基础 Lead） | 受保护成员 |\n| Lead-line [Lead-line·session·1 (2f800585-0552-49fc-abc9-e15c658283cd)]"
+    },
+    {
+      "id": "line-C7",
+      "name": "line: 实时流式帧可见(thinking/delta/block/status)",
+      "pass": true,
+      "detail": "{\"thinkingFrames\":16,\"deltaFrames\":99,\"blockFrames\":8,\"statusFrames\":13,\"frames\":153}"
+    },
+    {
+      "id": "line-C8",
+      "name": "line: 最终消息帧落入 WS(与持久化一致)",
+      "pass": true,
+      "detail": "[{\"type\":\"notification.created\"},{\"type\":\"agent.status\",\"agentId\":\"9faca307-b91c-4f2f-bb6a-02e63b9779d4\"},{\"type\":\"agent.status\",\"agentId\":\"2f800585-0552-49fc-abc9-e15c658283cd\"}]"
+    },
+    {
+      "id": "line-C9",
+      "name": "line: 作业后服务仍健康",
+      "pass": true,
+      "detail": "0.30.2"
+    },
+    {
+      "id": "R1",
+      "name": "通用与产线双场景真实对话完成",
+      "pass": true,
+      "detail": "{\"genericLen\":99,\"lineLen\":786}"
+    }
+  ],
+  "tempRoot": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-real-chat-XIft6p"
+}

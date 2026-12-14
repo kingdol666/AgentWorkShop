@@ -24,7 +24,7 @@ const ASSET_HEADERS = { 'accept': 'application/octet-stream', 'accept-encoding':
 const redirects = new Set([301, 302, 303, 307, 308])
 const digestPattern = /^[a-f0-9]{64}$/
 const strongETag = /^"[\x21\x23-\x7e]{1,512}"$/
-const cachePattern = /^AgentWorkShop-Setup-\d+\.\d+\.\d+-win-x64\.exe(?:\.part|\.update-state\.json(?:\.[a-f0-9-]{36}\.tmp)?)?$/
+const cachePattern = /^AgentWorkShop-(?:Setup-\d+\.\d+\.\d+-win-(?:x64|arm64)\.exe|\d+\.\d+\.\d+-mac-(?:x64|arm64)\.dmg|\d+\.\d+\.\d+-linux-(?:x86_64|aarch64)\.AppImage)(?:\.part|\.update-state\.json(?:\.[a-f0-9-]{36}\.tmp)?)?$/
 const busy = new Set()
 
 export function parseVersion(raw) {
@@ -131,10 +131,28 @@ export function parseReleaseHead(json, { repo = UPDATE_REPO } = {}) {
   return { repo, version, tag, notes: String(json.body ?? '').trim().slice(0, 2_000), htmlUrl: supplied }
 }
 
-export function parseRelease(json, { repo = UPDATE_REPO } = {}) {
+/**
+ * Installer asset name for a platform. Windows desktop keeps the historical
+ * NSIS name; macOS/Linux assets are accepted explicitly when published so the
+ * release parser and UI can recognise them without silently misselecting an
+ * installer for the wrong OS. Only the current platform's exact name is used.
+ */
+export function installerNameFor(version, platform = process.platform, arch = process.arch) {
+  const normalized = normalizeVersion(version)
+  if (platform === 'win32' && arch === 'x64') return `AgentWorkShop-Setup-${normalized}-win-x64.exe`
+  if (platform === 'win32' && arch === 'arm64') return `AgentWorkShop-Setup-${normalized}-win-arm64.exe`
+  if (platform === 'darwin' && arch === 'x64') return `AgentWorkShop-${normalized}-mac-x64.dmg`
+  if (platform === 'darwin' && arch === 'arm64') return `AgentWorkShop-${normalized}-mac-arm64.dmg`
+  if (platform === 'linux' && arch === 'x64') return `AgentWorkShop-${normalized}-linux-x86_64.AppImage`
+  if (platform === 'linux' && arch === 'arm64') return `AgentWorkShop-${normalized}-linux-aarch64.AppImage`
+  return null
+}
+
+export function parseRelease(json, { repo = UPDATE_REPO, platform = process.platform, arch = process.arch } = {}) {
   const head = parseReleaseHead(json, { repo })
   const { version, tag } = head
-  const exact = `AgentWorkShop-Setup-${version}-win-x64.exe`
+  const exact = installerNameFor(version, platform, arch)
+  if (!exact) throw updateError('update is not available for this platform', 'UPDATE_PLATFORM_UNSUPPORTED')
   const assets = Array.isArray(json.assets) ? json.assets : []
   const select = (name, limit) => {
     const matches = assets.filter(asset => asset?.name === name)
@@ -412,9 +430,9 @@ export async function probeUpdateConnection({ repo = UPDATE_REPO, route = 'direc
 }
 
 function cachePaths(release, dir) {
-  const version = normalizeVersion(release?.version)
-  const name = `AgentWorkShop-Setup-${version}-win-x64.exe`
-  if (release.installer?.name !== name || !SUMS_NAMES.includes(release.sums?.name)) throw new Error('invalid release filenames')
+  const name = release?.installer?.name
+  const expected = installerNameFor(release?.version, process.platform, process.arch)
+  if (typeof name !== 'string' || !name || name !== expected || !SUMS_NAMES.includes(release.sums?.name)) throw new Error('invalid release filenames')
   if (!dir) throw new Error('download directory is required')
   const final = join(resolve(dir), name)
   return { name, final, part: `${final}.part`, state: `${final}.update-state.json` }

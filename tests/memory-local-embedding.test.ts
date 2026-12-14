@@ -19,7 +19,7 @@ delete process.env.AW_BENCH_MODE
 process.env.AW_MEMORY_GRAPH_RETRIEVAL = '0'
 
 const { WordPieceTokenizer } = await import('../server/services/workshop/memory/local-embedding/tokenizer')
-const { installedModel, findLocalEmbeddingModel } = await import('../server/services/workshop/memory/local-embedding/registry')
+const { installedModel, findLocalEmbeddingModel, localModelDir } = await import('../server/services/workshop/memory/local-embedding/registry')
 const { assertAllowedUrl, downloadFile, startModelDownload, listDownloadJobs, cancelDownloadJob } = await import('../server/services/workshop/memory/local-embedding/download')
 
 const SYNTH_VOCAB = [
@@ -88,6 +88,14 @@ test('注册表：文件齐全才算安装，截断文件不认', () => {
   rmSync(join(HOME, 'models'), { recursive: true, force: true })
 })
 
+test('下载实现通过受控公网流读取并支持代理/断点，不再依赖全局 fetch 代理', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../server/services/workshop/memory/local-embedding/download.ts', import.meta.url), 'utf8')
+  assert.match(src, /openPublicStream/)
+  assert.match(src, /assertAllowedRedirect/)
+  assert.doesNotMatch(src, /\bfetch\(/, '模型下载必须走受控 HTTPS 栈以继承系统代理隔离与 DNS 固定')
+})
+
 test('下载安全边界：仅 https + 白名单域名，拒绝私网/任意站点', () => {
   assert.equal(assertAllowedUrl('https://huggingface.co/a/b/resolve/main/c').hostname, 'huggingface.co')
   assert.equal(assertAllowedUrl('https://hf-mirror.com/a/b').hostname, 'hf-mirror.com')
@@ -106,89 +114,112 @@ test('下载安全边界：仅 https + 白名单域名，拒绝私网/任意站�
 // ── 下载进度 / 取消（2026-11-28 实机补正回归）──────────────────────────────
 // 旧实现 received 只在整文件 rename 后 +size：24MB 主模型全程 0% 后一次跳到 100%。
 // 现在 Transform 逐 chunk 计数；失败/取消回滚到本文件起点（不虚报）。
-test('下载进度：received 随字节推进，失败回滚不虚报', async () => {
+test('下载进度：received 随字节推进，失败回滚不虚报', async (t) => {
+  const dns = (await import('node:dns/promises')).default
+  const https = (await import('node:https')).default
+  const { EventEmitter } = await import('node:events')
+  t.mock.method(dns, 'lookup', async () => [{ address: '1.1.1.1', family: 4 }])
   const def = findLocalEmbeddingModel('bge-small-zh-v1.5')!
   const dir = mkdtempSync(join(tmpdir(), 'aw-embed-progress-'))
-  const realFetch = globalThis.fetch
   const observations: number[] = []
   const job = { received: 0 } as { received: number }
   const total = 20 * 1024
-  const chunk = new Uint8Array(1024).fill(7)
+  const chunk = Buffer.alloc(1024, 7)
   let sent = 0
-  globalThis.fetch = (async () => new Response(new ReadableStream({
-    pull(c) {
-      // 每次拉取前记录一次进度：证明传输过程中 received 已经在涨
-      return new Promise<void>((resolve) => {
-        setTimeout(() => {
+  t.mock.method(https, 'request', (_url: URL, _options: https.RequestOptions, respond: (res: EventEmitter) => void) => {
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200, headers: { 'content-length': String(total) }, complete: true, destroy: () => {},
+    })
+    const req = new EventEmitter()
+    return Object.assign(req, {
+      end: () => queueMicrotask(() => {
+        respond(res)
+        const pump = () => {
           observations.push(job.received)
           if (sent < total) {
             sent += chunk.length
-            c.enqueue(new Uint8Array(chunk))
+            res.emit('data', chunk)
+            setTimeout(pump, 2)
           }
-          else {
-            c.close()
-          }
-          resolve()
-        }, 2)
-      })
-    },
-  }), { status: 200, headers: { 'content-length': String(total) } })) as typeof fetch
-  try {
-    const source = await downloadFile(def, { name: 'model_quantized.onnx', path: 'onnx/model_quantized.onnx' }, dir, job as never, new AbortController().signal)
-    assert.equal(source, 'huggingface.co')
-  }
-  finally { globalThis.fetch = realFetch }
+          else res.emit('end')
+        }
+        setTimeout(pump, 2)
+      }),
+    })
+  })
+  const source = await downloadFile(def, { name: 'model_quantized.onnx', path: 'onnx/model_quantized.onnx', bytes: total }, dir, job as never, new AbortController().signal)
+  assert.equal(source, 'huggingface.co')
   assert.equal(job.received, total, '完成后 received == 总字节')
   assert.ok(observations.some(v => v > 0 && v < total), `传输中必须出现中间进度，实测 ${observations.join(',')}`)
   rmSync(dir, { recursive: true, force: true })
 })
 
-test('下载失败：进度回滚到本文件起点，且不留半截/最终文件', async () => {
+test('下载失败：进度回滚到本文件起点，且不留半截/最终文件', async (t) => {
+  const dns = (await import('node:dns/promises')).default
+  const https = (await import('node:https')).default
+  const { EventEmitter } = await import('node:events')
+  t.mock.method(dns, 'lookup', async () => [{ address: '1.1.1.1', family: 4 }])
   const def = findLocalEmbeddingModel('bge-small-zh-v1.5')!
   const dir = mkdtempSync(join(tmpdir(), 'aw-embed-fail-'))
-  const realFetch = globalThis.fetch
-  let pulls = 0
-  globalThis.fetch = (async () => new Response(new ReadableStream({
-    pull(c) {
-      pulls++
-      if (pulls === 1) c.enqueue(new Uint8Array(512).fill(1))
-      else c.error(new Error('boom'))
-    },
-  }), { status: 200, headers: { 'content-length': '4096' } })) as typeof fetch
+  t.mock.method(https, 'request', (_url: URL, _options: https.RequestOptions, respond: (res: EventEmitter) => void) => {
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200, headers: { 'content-length': '4096' }, complete: false, destroy: () => {},
+    })
+    const req = new EventEmitter()
+    return Object.assign(req, {
+      end: () => queueMicrotask(() => {
+        respond(res)
+        setImmediate(() => {
+          res.emit('error', new Error('boom'))
+          res.emit('close')
+        })
+      }),
+    })
+  })
   const job = { received: 0 } as { received: number }
-  try {
-    await assert.rejects(
-      () => downloadFile(def, { name: 'model_quantized.onnx', path: 'onnx/model_quantized.onnx' }, dir, job as never, new AbortController().signal),
-      /boom|所有下载源均失败/,
-    )
-  }
-  finally { globalThis.fetch = realFetch }
+  await assert.rejects(
+    () => downloadFile(def, { name: 'model_quantized.onnx', path: 'onnx/model_quantized.onnx', bytes: 4096 }, dir, job as never, new AbortController().signal),
+    /boom|所有下载源均失败|连接提前关闭|下载失败/,
+  )
   assert.equal(job.received, 0, '失败后进度必须回滚到本文件起点（不虚报字节）')
   assert.deepEqual(readdirSync(dir), [], '失败不得留下 .part 或最终文件')
   rmSync(dir, { recursive: true, force: true })
 })
 
-test('取消下载：status=canceled 且半截/已完成文件都被清理', async () => {
+test('取消下载：status=canceled 且半截/已完成文件都被清理', async (t) => {
+  const dns = (await import('node:dns/promises')).default
+  const https = (await import('node:https')).default
+  const { EventEmitter } = await import('node:events')
+  t.mock.method(dns, 'lookup', async () => [{ address: '1.1.1.1', family: 4 }])
+  let aborted = false
+  t.mock.method(https, 'request', (_url: URL, options: https.RequestOptions, respond: (res: EventEmitter) => void) => {
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200, headers: { 'content-length': '9999999' }, complete: false, destroy: () => { aborted = true },
+    })
+    const req = new EventEmitter()
+    const signal = options.signal
+    if (signal) signal.addEventListener('abort', () => {
+      aborted = true
+      res.emit('close')
+      req.emit('close')
+    }, { once: true })
+    return Object.assign(req, {
+      end: () => queueMicrotask(() => {
+        respond(res)
+        setImmediate(() => res.emit('data', Buffer.alloc(4096, 1)))
+      }),
+      destroy: () => { aborted = true },
+    })
+  })
   const dir = join(HOME, 'models', 'embedding', 'all-MiniLM-L6-v2')
-  const realFetch = globalThis.fetch
-  let abortSignal: AbortSignal | undefined
-  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
-    abortSignal = init?.signal ?? undefined
-    return new Response(new ReadableStream({
-      start(c) {
-        c.enqueue(new Uint8Array(4096).fill(1))
-        abortSignal?.addEventListener('abort', () => c.error(new Error('aborted')))
-      },
-    }), { status: 200, headers: { 'content-length': '9999999' } })
-  }) as typeof fetch
   const job = startModelDownload('all-MiniLM-L6-v2')
   const deadline = Date.now() + 3000
   while (job.received === 0 && Date.now() < deadline) await new Promise(r => setTimeout(r, 20))
   assert.ok(job.received > 0, '取消前应已收到字节')
   assert.ok(cancelDownloadJob(job.id), 'cancelDownloadJob 应返回 true')
+  assert.equal(aborted, true)
   const end = Date.now() + 5000
   while (job.status === 'running' && Date.now() < end) await new Promise(r => setTimeout(r, 20))
-  globalThis.fetch = realFetch
   assert.equal(job.status, 'canceled', `取消后状态应为 canceled，实际 ${job.status}`)
   assert.equal(installedModel('all-MiniLM-L6-v2'), null, '取消后不得残留可判定的安装目录')
   assert.deepEqual(existsSync(dir) ? readdirSync(dir) : [], [], '取消后目录里不得留下任何文件（含已完成的文件）')
@@ -272,4 +303,49 @@ test('backfill 游标：多轮覆盖全部行；rebuild 后向量行数=可编�
   assert.equal(rr.embedded, 8)
   assert.equal(rr.remaining, 42, `rebuild 后 remaining 应从 42 起，实际 ${rr.remaining}`)
   db.close()
+})
+
+test('模型目录随 AW_HOME 迁移重新解析，下载体积与注册表不一致时拒绝落盘', async (t) => {
+  const oldHome = process.env.AW_HOME
+  const movedHome = mkdtempSync(join(tmpdir(), 'aw-local-embed-moved-'))
+  const dns = (await import('node:dns/promises')).default
+  const https = (await import('node:https')).default
+  const { EventEmitter } = await import('node:events')
+  t.mock.method(dns, 'lookup', async () => [{ address: '1.1.1.1', family: 4 }])
+  t.mock.method(https, 'request', (_url: URL, _options: https.RequestOptions, respond: (res: EventEmitter) => void) => {
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200, headers: { 'content-length': '16' }, complete: true, destroy: () => {},
+    })
+    const req = new EventEmitter()
+    return Object.assign(req, {
+      end: () => queueMicrotask(() => {
+        respond(res)
+        setImmediate(() => {
+          res.emit('data', Buffer.alloc(16))
+          res.emit('end')
+        })
+      }),
+    })
+  })
+  try {
+    process.env.AW_HOME = movedHome
+    assert.equal(localModelDir('bge-small-zh-v1.5'), join(movedHome, 'models', 'embedding', 'bge-small-zh-v1.5'))
+    const def = findLocalEmbeddingModel('all-MiniLM-L6-v2')!
+    const dir = mkdtempSync(join(tmpdir(), 'aw-embed-wrong-size-'))
+    const job = { received: 0 } as { received: number }
+    try {
+      await assert.rejects(
+        () => downloadFile(def, { name: 'model_quantized.onnx', path: 'onnx/model_quantized.onnx', bytes: 4096 }, dir, job as never, new AbortController().signal),
+        /体积与注册表不符|所有下载源均失败/,
+      )
+      assert.deepEqual(readdirSync(dir), [], '体积不符不得留下最终文件')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  finally {
+    process.env.AW_HOME = oldHome
+    rmSync(movedHome, { recursive: true, force: true })
+  }
 })

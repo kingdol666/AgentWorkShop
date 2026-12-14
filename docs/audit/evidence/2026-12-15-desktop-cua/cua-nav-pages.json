@@ -1,0 +1,72 @@
+[
+ {
+  "name": "数采中心",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/daq"
+ },
+ {
+  "name": "产线运营",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/dcw"
+ },
+ {
+  "name": "数据管理",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/data"
+ },
+ {
+  "name": "EDA 工坊",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/studio?line=ln-bfa315c9"
+ },
+ {
+  "name": "建模",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/aml"
+ },
+ {
+  "name": "优化器",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/optimizer"
+ },
+ {
+  "name": "本体模型",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/ontology"
+ },
+ {
+  "name": "记忆中心",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/memory"
+ },
+ {
+  "name": "资料空间",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/spaces"
+ },
+ {
+  "name": "产线操作",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/operations"
+ },
+ {
+  "name": "数据分析",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/analysis"
+ },
+ {
+  "name": "运行时监控",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/monitor"
+ },
+ {
+  "name": "产线日志",
+  "ok": true,
+  "url": "http://127.0.0.1:59642/logs"
+ },
+ {
+  "name": "系统设置",
+  "ok": false,
+  "err": "dashboard not reachable"
+ }
+]

@@ -118,12 +118,14 @@ const { shortId } = useAmlFormat()
         <div class="ec-actions">
           <button
             class="mini-btn primary"
-            :disabled="envBusy || (!env.python.ok && !env.uv.ok)"
-            :title="env.python.ok ? '' : (env.uv.ok ? '系统无 Python —— 将由 uv 自动安装托管解释器并创建环境(uv 优先)' : (env.python.reason ?? ''))"
+            :disabled="envBusy"
+            :title="!env.python.ok && !env.uv.ok ? $t('aml.k1amlx206') : (env.python.ok ? '' : (env.uv.ok ? $t('aml.k1amlx207') : ''))"
             @click="$emit('createVenv', false)"
           >
             <span class="i-tabler-plus" />
-            {{ env.task?.kind === 'create-venv' && env.task.status === 'running' ? $t('aml.k1amlx170') : $t('aml.k1amlx168') }}
+            {{ env.task?.kind === 'create-venv' && env.task.status === 'running'
+              ? $t('aml.k1amlx170')
+              : (!env.python.ok && !env.uv.ok ? $t('aml.k1amlx208') : $t('aml.k1amlx168')) }}
           </button>
           <button
             v-if="env.venv.ready"

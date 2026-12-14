@@ -104,6 +104,24 @@ test('release assets select the exact installer and checksum file', () => {
   assert.throws(() => parseRelease(releaseFixture({ assets: [] })), /missing/)
 })
 
+test('release parsing requires the exact host installer name for macOS and Linux too', async () => {
+  const { installerNameFor } = await import('../desktop/update.mjs')
+  assert.equal(installerNameFor('9.9.9', 'darwin', 'arm64'), 'AgentWorkShop-9.9.9-mac-arm64.dmg')
+  assert.equal(installerNameFor('9.9.9', 'linux', 'x64'), 'AgentWorkShop-9.9.9-linux-x86_64.AppImage')
+  for (const [platform, arch, name] of [
+    ['darwin', 'arm64', 'AgentWorkShop-9.9.9-mac-arm64.dmg'],
+    ['linux', 'x64', 'AgentWorkShop-9.9.9-linux-x86_64.AppImage'],
+  ] as const) {
+    const fixture = releaseFixture()
+    fixture.assets[0]!.name = name
+    fixture.assets[0]!.browser_download_url = `https://github.com/kingdol666/AgentWorkShop/releases/download/v9.9.9/${name}`
+    const release = parseRelease(fixture, { platform, arch })
+    assert.equal(release.installer.name, name)
+  }
+  // A macOS request must never silently accept the Windows asset.
+  assert.throws(() => parseRelease(releaseFixture(), { platform: 'darwin', arch: 'arm64' }), /missing/)
+})
+
 test('legacy SHA256SUMS releases are accepted without ambiguity', () => {
   const legacy = releaseFixture()
   legacy.assets[1]!.name = 'SHA256SUMS'

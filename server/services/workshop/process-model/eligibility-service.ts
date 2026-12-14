@@ -4,7 +4,7 @@
  */
 import { AppError } from '../../../utils/errors'
 import type { DatabaseSync } from 'node:sqlite'
-import { getAmlRuntime } from '../aml/runtime'
+import { getAmlRuntime, resolveAmlDatasetDir } from '../aml/runtime'
 import { readDataset, pvX, pvY } from './trainers/dataset-reader'
 import { evaluateEligibility, getEligibilityRepo, type ActionEvidence, type EligibilitySeries } from './eligibility'
 import { getProcessModelSpecRepo, parseSpecRow } from './spec.repo'
@@ -42,7 +42,7 @@ export function evaluateEligibilityFromDataset(input: EvaluateEligibilityInput):
   }
   let ds
   try {
-    ds = readDataset(dataset.path)
+    ds = readDataset(resolveAmlDatasetDir(getAmlRuntime(), dataset.id, dataset.path))
   }
   catch (err) {
     throw new AppError(422, 'DATASET_READ_FAILED', `数据集读取失败(需要 manifest v2):${err instanceof Error ? err.message : String(err)}`)

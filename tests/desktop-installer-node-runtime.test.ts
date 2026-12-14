@@ -15,8 +15,16 @@ process.env.AGENTWORKSHOP_TEST = '1'
 test('desktop installer packs the node runtime via extraResources and the backend via afterPack', () => {
   const src = readFileSync(new URL('../desktop/build.mjs', import.meta.url), 'utf8')
   assert.match(src, /extraResources:\s*\[\s*\{\s*from:\s*nodeDir,\s*to:\s*'node'\s*\},?\s*\]/)
-  assert.match(src, /afterPack[\s\S]{0,120}?moveTree\(stagedBackend, join\(resources, 'backend'\)\)/)
+  assert.match(src, /async afterPack\([\s\S]{0,400}?moveTree\(stagedBackend, join\(resources, 'backend'\)\)/)
   assert.doesNotMatch(src, /\{\s*from:\s*stagedBackend,\s*to:\s*'backend'\s*\}/, 'backend must not go through extraResources (node_modules gets stripped)')
   // node runtime staging must still validate before packing
-  assert.match(src, /validateNode\(join\(nodeDir, 'node\.exe'\)\)/)
+  assert.match(src, /validateNode\(join\(nodeDir, nodeBinary\)\)/)
+})
+
+test('desktop installer stages the app-local VC++ runtime next to onnxruntime', () => {
+  const src = readFileSync(new URL('../desktop/build.mjs', import.meta.url), 'utf8')
+  for (const dll of ['msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']) {
+    assert.ok(src.includes(`'${dll}'`), `VC runtime staging missing ${dll}`)
+  }
+  assert.match(src, /if \(vcRuntimeDir\) await stageVcRuntime\(stagedBackend, vcRuntimeDir\)/)
 })

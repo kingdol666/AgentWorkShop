@@ -1,0 +1,48 @@
+{
+  "generatedAt": "2026-12-14T16:04:55.591Z",
+  "packageRoot": "D:\\tmp\\aw-portable-npm-prefix\\node_modules\\agentworkshop",
+  "node": "v24.19.0",
+  "platform": "win32-x64",
+  "pass": 6,
+  "fail": 0,
+  "seededUv": false,
+  "seededModel": false,
+  "results": [
+    {
+      "id": "N0",
+      "name": "npm 全局包根有效且含 bin/.output/AML 资产",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-portable-npm-prefix\\node_modules\\agentworkshop"
+    },
+    {
+      "id": "N1",
+      "name": "任意 cwd 下 aw start 以 home 模式首启并种子化 AW_HOME",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-npm-accept-BzgRq4\\npm home 中文"
+    },
+    {
+      "id": "N2",
+      "name": "无 pnpm/无 Docker/无 uv/Python 的干净 PATH 下 aw doctor 全通过",
+      "pass": true,
+      "detail": "exit=0 {\n  \"ok\": true,\n  \"checks\": [\n    {\n      \"name\": \"Node.js 版本\",\n      \"pass\": true,\n      \"detail\": \"v24.19.0\"\n    },\n    {\n      \"name\": \"pnpm 可用\",\n      \"pass\": true,\n      \"detail\": \"可选 — npm 全局安装自带生产构建，不依赖 pnpm\"\n    },\n    {\n      \"name\": \"AW Home 目录\",\n      \"pass\": true,\n      \"detail\": \"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-npm-accept-BzgRq4\\\\npm home 中文\"\n    },\n    {\n      \"name\": \"AW Home config.yml\",\n      \"pass\": true,\n      \"detail\": \"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-np"
+    },
+    {
+      "id": "N3",
+      "name": "npm 实例可注册并登录",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "N4",
+      "name": "干净环境自动发现 uv/Python 缺失且不伪造就绪",
+      "pass": true,
+      "detail": "{\"uv\":{\"ok\":false,\"reason\":\"未检测到 uv。可点击「一键安装 uv」由平台自动安装到 ./aml/tools(免管理员、不改系统 PATH),或在设置中指定 aml.python.uvBin。\"},\"python\":{\"ok\":false,\"reason\":\"未检测到 uv 与可用的 Python:推荐安装 uv(https://docs.astral.sh/uv/ 一条命令、免管理员),或点击「一键安装 uv」由平台装入 ./aml/tools;也可设置 aml.python.pythonBin 指向已有解释器\"}}"
+    },
+    {
+      "id": "N5",
+      "name": "npm 实例自动发现本地模型注册表",
+      "pass": true,
+      "detail": "[\"bge-small-zh-v1.5\",\"all-MiniLM-L6-v2\"]"
+    }
+  ]
+}

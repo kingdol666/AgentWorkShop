@@ -1,0 +1,20 @@
+{
+  "dev": {
+    "state": "COMPLETED",
+    "progress": 100,
+    "lastMessage": "【任务结果】开发产品落地设计页面（落地页交付）（COMPLETED）\n落地页已交付并通过浏览器实测。工作目录 D:/tmp/aw-workspace-demo-r3/landing-page 下三个文件：index.html（11.4KB）、styles.css（14.1KB）、script.js（3.9KB）。产品为虚构 SaaS「FlowPilot」。\n\n【包含板块】① 粘性导航 + 移动端汉堡菜单（三线变叉动画、aria-expanded、Esc 关闭、点链接自动收起、断点切换重置）② Hero（渐变背景、CSS 绘制的产品模拟窗口含动画柱状图、数据统计）③ 产品特性 6 卡片 ④ 方案优势 4 项 ⑤ 客户证言 3 条 ⑥ CTA 邮箱表单（空值/格式校验、invalid 红框、成功反馈含邮箱回显、提交中禁用态、自动重置）⑦ 深色页脚 4 列。另含滚动页头阴影、IntersectionObserver 入场动画、prefers-reduced-motion fallback、响应式三断点（960/720px）。\n\n【验证结果】(1) node --check script.js 通过；(2) 邮箱正则 7 个用例全过（空串/无@/无TLD/单字符TLD/含空格拒绝，正常与+号域名通过）；(3) script.js 引用的 7 个 DOM id 与 HTML 全部对应，关键 CSS 类齐全；(4) headless Chromium 实测：桌面端汉堡隐藏、390px 移动端汉堡可见且开合正常（aria-expanded 正确切换）、点菜单链接后收起、无横向溢出；CTA 三分支（空→\"请输入邮箱地址\"、非法→\"邮箱格式不正确\"、合法→\"🎉 提交成功！…test@example.com\"）全部符合预期且提交后按钮恢复可用；(5) 桌面 1280px 与移动 390px 截图视觉确认（导航/Hero/特性/优势/证言/CTA/页脚渲染正常，移动菜单面板覆盖正确）。验证截图已清理。经验已存 shared memory。"
+  },
+  "line": {
+    "state": {
+      "lineId": "ln-bfa315c9",
+      "active": true,
+      "runId": "rr-8b866c52",
+      "recipeId": "rc-949b31eb",
+      "recipeName": "演示配方-mxnonodb",
+      "productId": "pd-d066d797",
+      "productName": "演示产品-mxnonodb",
+      "startedAt": "2026-12-15T03:46:14.545+08:00",
+      "taggedSamples": 2384
+    }
+  }
+}

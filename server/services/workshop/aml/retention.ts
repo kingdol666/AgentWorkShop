@@ -8,7 +8,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLogger } from '../logger'
 import { amlSettings } from '../settings'
-import { getAmlRuntime } from './runtime'
+import { amlDatasetDir, amlModelDir, getAmlRuntime, isInsideAmlRoot } from './runtime'
 import { modelReferences } from './model-references'
 
 const log = createLogger('aml.retention')
@@ -29,7 +29,9 @@ export function sweepAmlRetention(now = Date.now()): { datasets: number, models:
     const refs = rt.repo.dataset.referenceCount(ds.id)
     if (refs.experiments > 0 || refs.models > 0) continue
     try {
-      if (existsSync(ds.path)) rmSync(ds.path, { recursive: true, force: true })
+      const dir = amlDatasetDir(rt, ds.id)
+      if (!isInsideAmlRoot(rt, dir)) throw new Error(`拒绝删除越界路径: ${dir}`)
+      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
       rt.repo.dataset.remove(ds.id)
       removedDatasets++
     }
@@ -49,7 +51,9 @@ export function sweepAmlRetention(now = Date.now()): { datasets: number, models:
     }
     catch { continue }
     try {
-      if (existsSync(m.path)) rmSync(m.path, { recursive: true, force: true })
+      const dir = amlModelDir(rt, m.id)
+      if (!isInsideAmlRoot(rt, dir)) throw new Error(`拒绝删除越界路径: ${dir}`)
+      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
       rt.repo.model.markPruned(m.id)
       removedModels++
     }

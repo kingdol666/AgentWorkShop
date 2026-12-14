@@ -1,0 +1,990 @@
+{
+  "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+  "reply": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。",
+  "frames": [
+    {
+      "at": 1797277219882,
+      "type": "auth.ok",
+      "payload": {
+        "userId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773"
+      }
+    },
+    {
+      "at": 1797277219884,
+      "type": "channel.snapshot",
+      "payload": {
+        "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "channel": {
+          "id": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "name": "通用协作验收-mxnoga8n",
+          "description": "非产线通用真实对话验收",
+          "scenarioPrompt": "你是通用协作助手，回答用中文，直接简洁。",
+          "llmJson": "",
+          "leadAgentId": "f5ed3151-188e-4072-a625-fff18372644c",
+          "workspace": "D:\\tmp\\aw-cua-home-r2\\data\\workspaces\\5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "enabled": 1,
+          "ownerUserId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+          "visibility": "private",
+          "joinPolicy": "owner_approve",
+          "approvalPolicy": "owner_only",
+          "chatEnabled": 1,
+          "version": 2,
+          "lineId": "",
+          "channelMode": "generic",
+          "createdAt": "2026-12-15T03:40:19.840+08:00",
+          "updatedAt": "2026-12-15T03:40:19.855+08:00"
+        },
+        "agents": [
+          {
+            "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+            "name": "Generic-Lead",
+            "role": "lead",
+            "harness": "aw-pi",
+            "enabled": 1,
+            "config": {
+              "provider": "ustc",
+              "model": "qwen-flash"
+            },
+            "state": "idle",
+            "currentTaskId": null,
+            "currentTaskTitle": null,
+            "currentTaskProgress": null,
+            "queued": 0,
+            "completed": 0,
+            "supervision": {
+              "attemptId": null,
+              "state": "IDLE",
+              "startedAt": null,
+              "watchdogAt": null,
+              "activeRootId": null,
+              "watchdogCount": 0,
+              "completedAt": null,
+              "snapshotRevision": null,
+              "lastSignalAt": null,
+              "lastDecisionKind": null
+            },
+            "continuity": {
+              "leaseId": "8803e57b-a1b7-4d33-bc91-b64d6428c92e",
+              "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+              "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+              "harness": "aw-pi",
+              "continuityMode": "persistent",
+              "pid": null,
+              "sessionId": null,
+              "reuseCount": 0,
+              "activeTaskIds": [],
+              "startedAt": "2026-12-15T03:40:19.843+08:00",
+              "lastUsedAt": "2026-12-15T03:40:19.843+08:00",
+              "idleGraceUntil": null,
+              "lastRestartReason": null,
+              "lastRestartAt": null,
+              "restartCount": 0,
+              "harnessRestartCounts": {}
+            },
+            "sessionId": null
+          }
+        ],
+        "tasks": [],
+        "rootQueue": {
+          "activeRootId": null,
+          "queuedRoots": [],
+          "completedRoots": 0,
+          "activeRootCount": 0,
+          "queuedRootCount": 0
+        },
+        "queue": [
+          {
+            "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+            "name": "Generic-Lead",
+            "role": "lead",
+            "state": "idle",
+            "currentTaskId": null,
+            "currentTaskTitle": null,
+            "currentTaskProgress": null,
+            "queuedCount": 0,
+            "completedCount": 0,
+            "sessionId": null
+          }
+        ],
+        "messages": [],
+        "chat": {
+          "channel": {
+            "id": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+            "name": "通用协作验收-mxnoga8n",
+            "description": "非产线通用真实对话验收",
+            "visibility": "private",
+            "joinPolicy": "owner_approve",
+            "approvalPolicy": "owner_only",
+            "chatEnabled": 1,
+            "version": 2,
+            "legacy": false
+          },
+          "members": [
+            {
+              "userId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+              "displayName": "r2-admin",
+              "role": "owner",
+              "status": "active",
+              "joinedAt": "2026-12-15T03:40:19.840+08:00",
+              "leftAt": null
+            }
+          ],
+          "chatMessages": [],
+          "canManage": true,
+          "agents": [
+            {
+              "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+              "name": "Generic-Lead",
+              "role": "lead",
+              "harness": "aw-pi",
+              "enabled": 1,
+              "state": "idle"
+            }
+          ]
+        },
+        "permissions": {
+          "isOwner": true,
+          "isMember": true,
+          "isAdmin": true,
+          "status": "active",
+          "role": "owner",
+          "canJoin": false,
+          "canPost": true,
+          "canInvokeAgent": true,
+          "canApprove": true,
+          "canManage": true
+        }
+      }
+    },
+    {
+      "at": 1797277222566,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:22.565+08:00"
+      }
+    },
+    {
+      "at": 1797277222566,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:22.565+08:00"
+      }
+    },
+    {
+      "at": 1797277222566,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:22.565+08:00"
+      }
+    },
+    {
+      "at": 1797277222566,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:22.565+08:00"
+      }
+    },
+    {
+      "at": 1797277225876,
+      "type": "agent.member",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "op": "added",
+        "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+        "name": "Generic-Lead·session·1",
+        "role": "worker",
+        "harness": "aw-pi",
+        "sessionId": "cs-fcdcee66-eb84-4ed6-9f7d-6d9577e23a33",
+        "enabled": 1,
+        "by": "session",
+        "reason": "session create"
+      }
+    },
+    {
+      "at": 1797277225880,
+      "type": "chat.message",
+      "payload": {
+        "id": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+        "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "senderType": "user",
+        "senderId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "senderName": "r2-admin",
+        "text": "@Generic-Lead 你好，请用两句话说明你能为这个通用频道做什么，以及你当前使用的模型是什么。",
+        "mentions": [
+          {
+            "type": "agent",
+            "id": "f5ed3151-188e-4072-a625-fff18372644c",
+            "label": "Generic-Lead"
+          }
+        ],
+        "replyToId": null,
+        "requesterUserId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "sourceChatMessageId": null,
+        "clientMessageId": "generic-demo-1797277225868",
+        "createdAt": "2026-12-15T03:40:25.879+08:00"
+      }
+    },
+    {
+      "at": 1797277225880,
+      "type": "a2a.message",
+      "payload": {
+        "messageId": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+        "contextId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "role": "ROLE_USER",
+        "parts": [
+          {
+            "text": "@Generic-Lead 你好，请用两句话说明你能为这个通用频道做什么，以及你当前使用的模型是什么。"
+          }
+        ],
+        "metadata": {
+          "x-aw-session-id": "cs-fcdcee66-eb84-4ed6-9f7d-6d9577e23a33",
+          "x-aw-from-user-id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+          "x-aw-from-label": "r2-admin"
+        }
+      }
+    },
+    {
+      "at": 1797277225883,
+      "type": "a2a.message",
+      "payload": {
+        "messageId": "0e0f5653-2e35-4165-9737-5313b00ff167",
+        "contextId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "role": "ROLE_USER",
+        "parts": [
+          {
+            "text": "[群聊] r2-admin 提问:@Generic-Lead 你好，请用两句话说明你能为这个通用频道做什么，以及你当前使用的模型是什么。\n(请回复内容;系统会把你的回复作为群聊消息发出并自动 @r2-admin)"
+          }
+        ],
+        "metadata": {
+          "x-aw-target-agent": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+          "x-aw-session-id": "cs-fcdcee66-eb84-4ed6-9f7d-6d9577e23a33",
+          "x-aw-msg-priority": "immediate",
+          "x-aw-from-user-id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+          "x-aw-from-label": "r2-admin",
+          "x-aw-source-chat-message-id": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+          "x-aw-requester-user-id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+          "x-aw-delivery-id": "bd6c0d77-95c5-45c1-854c-3661378bcc4d",
+          "x-aw-reply-to": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+          "x-aw-require-reply": "true",
+          "x-aw-permission-scope": "{\"invocationId\":\"bd6c0d77-95c5-45c1-854c-3661378bcc4d\",\"requesterUserId\":\"76f4632c-5c3f-4d7e-8dc1-e72840a51773\",\"channelId\":\"5c1fc8cf-4a21-42d7-ad02-7712f489bdd0\",\"scope\":\"channel_member\",\"canManageChannel\":false,\"canUseHighRiskTools\":false}"
+        }
+      }
+    },
+    {
+      "at": 1797277225884,
+      "type": "chat.delivery.status",
+      "payload": {
+        "deliveryId": "bd6c0d77-95c5-45c1-854c-3661378bcc4d",
+        "chatMessageId": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+        "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "targetAgentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+        "mailboxMessageId": "0e0f5653-2e35-4165-9737-5313b00ff167",
+        "status": "delivered",
+        "error": "",
+        "updatedAt": "2026-12-15T03:40:25.883+08:00"
+      }
+    },
+    {
+      "at": 1797277225886,
+      "type": "agent.status",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+        "state": "busy",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": null,
+        "supervision": {
+          "attemptId": null,
+          "state": "IDLE",
+          "startedAt": null,
+          "watchdogAt": null,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "completedAt": null,
+          "snapshotRevision": null,
+          "lastSignalAt": null,
+          "lastDecisionKind": null
+        },
+        "continuity": {
+          "leaseId": "b2229bdf-8193-4882-8e6b-82c6e24d818d",
+          "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+          "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:40:25.882+08:00",
+          "lastUsedAt": "2026-12-15T03:40:25.882+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": "cs-fcdcee66-eb84-4ed6-9f7d-6d9577e23a33"
+      }
+    },
+    {
+      "at": 1797277226888,
+      "type": "agent.status",
+      "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+      "payload": {
+        "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+        "state": "busy",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": null,
+        "supervision": {
+          "attemptId": "f22e32b9-5c87-4f07-bf1e-f5b31cbf99a1",
+          "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "leadAgentId": "f5ed3151-188e-4072-a625-fff18372644c",
+          "state": "RUNNING",
+          "startedAt": "2026-12-15T03:40:26.887+08:00",
+          "watchdogAt": null,
+          "completedAt": null,
+          "snapshotRevision": 5,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "lastSignalAt": null,
+          "lastDecisionKind": null
+        },
+        "continuity": {
+          "leaseId": "8803e57b-a1b7-4d33-bc91-b64d6428c92e",
+          "agentId": "f5ed3151-188e-4072-a625-fff18372644c",
+          "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:40:19.843+08:00",
+          "lastUsedAt": "2026-12-15T03:40:19.843+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": null
+      }
+    },
+    {
+      "at": 1797277227676,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:27.672+08:00"
+      }
+    },
+    {
+      "at": 1797277227676,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:27.672+08:00"
+      }
+    },
+    {
+      "at": 1797277227676,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:27.672+08:00"
+      }
+    },
+    {
+      "at": 1797277227676,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:27.672+08:00"
+      }
+    },
+    {
+      "at": 1797277229577,
+      "type": "agent.status.message",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "",
+        "phase": "thinking_started"
+      }
+    },
+    {
+      "at": 1797277229990,
+      "type": "agent.thinking",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "r"
+      }
+    },
+    {
+      "at": 1797277230638,
+      "type": "agent.thinking",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "r2-admin"
+      }
+    },
+    {
+      "at": 1797277231313,
+      "type": "agent.thinking",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "r2-admin is not on the roster (the roster has the Generic-Lead ID listed). Therefore, I'll answer in"
+      }
+    },
+    {
+      "at": 1797277231742,
+      "type": "agent.thinking",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "r2-admin is not on the roster (the roster has the Generic-Lead ID listed). Therefore, I'll answer in the final text. The question is: explain in 2 sentences what I can do and which model I'm using. The"
+      }
+    },
+    {
+      "at": 1797277232161,
+      "type": "agent.thinking",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "r2-admin is not on the roster (the roster has the Generic-Lead ID listed). Therefore, I'll answer in the final text. The question is: explain in 2 sentences what I can do and which model I'm using. The model info is unknown — I should be honest about it. I'll reply in Chinese, in 2 sentences.",
+        "done": true
+      }
+    },
+    {
+      "at": 1797277232161,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "你好！",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 0
+      }
+    },
+    {
+      "at": 1797277232237,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "我能在这个通用频道里",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 1
+      }
+    },
+    {
+      "at": 1797277232314,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "承担任务协调与执行",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 2
+      }
+    },
+    {
+      "at": 1797277232391,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "：拆解需求",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 3
+      }
+    },
+    {
+      "at": 1797277232467,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "、调度团队",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 4
+      }
+    },
+    {
+      "at": 1797277232560,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": " worker 协作",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 5
+      }
+    },
+    {
+      "at": 1797277232621,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "完成多",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 6
+      }
+    },
+    {
+      "at": 1797277232697,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "步骤工作，也能",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 7
+      }
+    },
+    {
+      "at": 1797277232759,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:32.758+08:00"
+      }
+    },
+    {
+      "at": 1797277232759,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:32.758+08:00"
+      }
+    },
+    {
+      "at": 1797277232759,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:32.758+08:00"
+      }
+    },
+    {
+      "at": 1797277232759,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:40:32.758+08:00"
+      }
+    },
+    {
+      "at": 1797277232774,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "直接处理文件检查",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 8
+      }
+    },
+    {
+      "at": 1797277232852,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "、代码修改、资料",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 9
+      }
+    },
+    {
+      "at": 1797277232945,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "检索、知识",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 10
+      }
+    },
+    {
+      "at": 1797277233020,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "入库等具体",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 11
+      }
+    },
+    {
+      "at": 1797277233099,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "事务。至于",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 12
+      }
+    },
+    {
+      "at": 1797277233176,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "我当前使用的模型，会话",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 13
+      }
+    },
+    {
+      "at": 1797277233268,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "上下文中未注入",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 14
+      }
+    },
+    {
+      "at": 1797277233345,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "具体型号信息，我无法",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 15
+      }
+    },
+    {
+      "at": 1797277233422,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "确切告知",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 16
+      }
+    },
+    {
+      "at": 1797277233499,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "；如需准确",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 17
+      }
+    },
+    {
+      "at": 1797277233577,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "型号，请在",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 18
+      }
+    },
+    {
+      "at": 1797277233652,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "平台的模型配置或",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 19
+      }
+    },
+    {
+      "at": 1797277233729,
+      "type": "agent.delta",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "delta": "会话设置中查看。",
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede",
+        "chunkIndex": 20
+      }
+    },
+    {
+      "at": 1797277233783,
+      "type": "agent.status.message",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "text": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。",
+        "assistantFinal": true,
+        "runId": "ba9432de-0a82-41a6-879a-5f810305c66c",
+        "messageId": "c9cb2e1e-907c-462e-828b-fdf81f982ede"
+      }
+    },
+    {
+      "at": 1797277233784,
+      "type": "a2a.artifact",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "artifact": {
+          "artifactId": "2cdd97ba-558e-4b9d-b7dc-2e3dd5b59f14",
+          "name": "output",
+          "parts": [
+            {
+              "text": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "at": 1797277233784,
+      "type": "agent.message",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "messageId": "8283552c-aad1-4116-92e2-0d6015ff2378",
+        "contextId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。"
+          }
+        ],
+        "metadata": {
+          "x-aw-in-reply-to": "0e0f5653-2e35-4165-9737-5313b00ff167",
+          "x-aw-to-label": "r2-admin",
+          "x-aw-relayed": "true"
+        }
+      }
+    },
+    {
+      "at": 1797277233785,
+      "type": "a2a.message",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "messageId": "8fd561fe-b78f-46ee-83fa-5767fe5f5d44",
+        "contextId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。"
+          }
+        ],
+        "metadata": {
+          "x-aw-from-agent": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+          "x-aw-in-reply-to": "0e0f5653-2e35-4165-9737-5313b00ff167",
+          "x-aw-to-label": "r2-admin",
+          "x-aw-relayed": "true",
+          "x-aw-source-chat-message-id": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+          "x-aw-requester-user-id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+          "x-aw-session-id": "cs-fcdcee66-eb84-4ed6-9f7d-6d9577e23a33"
+        }
+      }
+    },
+    {
+      "at": 1797277233795,
+      "type": "chat.message",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "id": "f44e4248-66eb-44f1-ac6e-470ce68285ee",
+        "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "senderType": "agent",
+        "senderId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+        "senderName": "Generic-Lead·session·1",
+        "text": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。",
+        "mentions": [
+          {
+            "type": "user",
+            "id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+            "label": "r2-admin"
+          }
+        ],
+        "replyToId": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+        "requesterUserId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "sourceChatMessageId": "7c69a401-01d8-4606-ab36-5c5e8c609fc0",
+        "clientMessageId": "agent-reply:57b5da86-68d0-4fb5-9e2f-94a3345d47c5:7c69a401-01d8-4606-ab36-5c5e8c609fc0:1797277233785",
+        "createdAt": "2026-12-15T03:40:33.785+08:00"
+      }
+    },
+    {
+      "at": 1797277233796,
+      "type": "notification.created",
+      "payload": {
+        "id": "d90ab78f-ecb8-4274-ac8b-a1ec4c98f856",
+        "recipientUserId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+        "chatMessageId": "f44e4248-66eb-44f1-ac6e-470ce68285ee",
+        "hitlKind": null,
+        "hitlId": null,
+        "eventId": "agent_reply:f44e4248-66eb-44f1-ac6e-470ce68285ee:76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "type": "agent_reply",
+        "title": "Generic-Lead·session·1 回复了你",
+        "body": "你好！我能在这个通用频道里承担任务协调与执行：拆解需求、调度团队 worker 协作完成多步骤工作，也能直接处理文件检查、代码修改、资料检索、知识入库等具体事务。至于我当前使用的模型，会话上下文中未注入具体型号信息，我无法确切告知；如需准确型号，请在平台的模型配置或会话设置中查看。",
+        "payload": {
+          "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "chatMessageId": "f44e4248-66eb-44f1-ac6e-470ce68285ee",
+          "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+          "sourceChatMessageId": "7c69a401-01d8-4606-ab36-5c5e8c609fc0"
+        },
+        "createdAt": "2026-12-15T03:40:33.785+08:00",
+        "readAt": null
+      }
+    },
+    {
+      "at": 1797277233799,
+      "type": "agent.status",
+      "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+      "payload": {
+        "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+        "state": "idle",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": {
+          "usedTokens": 13637,
+          "contextWindow": 1000000,
+          "percent": 0.013637,
+          "compacting": false
+        },
+        "supervision": {
+          "attemptId": null,
+          "state": "IDLE",
+          "startedAt": null,
+          "watchdogAt": null,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "completedAt": null,
+          "snapshotRevision": null,
+          "lastSignalAt": null,
+          "lastDecisionKind": null
+        },
+        "continuity": {
+          "leaseId": "b2229bdf-8193-4882-8e6b-82c6e24d818d",
+          "agentId": "57b5da86-68d0-4fb5-9e2f-94a3345d47c5",
+          "channelId": "5c1fc8cf-4a21-42d7-ad02-7712f489bdd0",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:40:25.882+08:00",
+          "lastUsedAt": "2026-12-15T03:40:25.886+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": "cs-fcdcee66-eb84-4ed6-9f7d-6d9577e23a33"
+      }
+    }
+  ],
+  "frameTypes": {
+    "auth.ok": 1,
+    "channel.snapshot": 1,
+    "dcw.read": 12,
+    "agent.member": 1,
+    "chat.message": 2,
+    "a2a.message": 3,
+    "chat.delivery.status": 1,
+    "agent.status": 3,
+    "agent.status.message": 2,
+    "agent.thinking": 5,
+    "agent.delta": 21,
+    "a2a.artifact": 1,
+    "agent.message": 1,
+    "notification.created": 1
+  }
+}

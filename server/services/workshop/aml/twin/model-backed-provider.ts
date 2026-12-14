@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AppError } from '../../../../utils/errors'
 import { parseIoSpec } from '../model-registry'
+import { getAmlRuntime, resolveAmlModelDir } from '../runtime'
 import { onnxSessionFor, ortRuntime, type IoSpec, type OrtSession } from '../predictor'
 import { compileDeclarativeProvider } from './declarative-provider'
 import { parsePhysicsSpec, type PhysicsSpec } from './physics-spec'
@@ -114,7 +115,8 @@ export class ModelBackedHybridProvider implements RolloutProvider {
 
   /** 工厂:加载 manifest + 残差集成会话(会话经 predictor LRU 复用) */
   static async create(model: AmlModelRow, snapshot: ModelSnapshotValues): Promise<ModelBackedHybridProvider> {
-    const manifestPath = join(model.path, 'hybrid_manifest.json')
+    const modelDir = resolveAmlModelDir(getAmlRuntime(), model.id, model.path)
+    const manifestPath = join(modelDir, 'hybrid_manifest.json')
     if (!existsSync(manifestPath)) {
       throw new AppError(409, 'AML_MODEL_NOT_HYBRID', `模型 ${model.id} 不是 hybrid 工件(缺 hybrid_manifest.json),不能作为孪生 rollout 模型`)
     }
@@ -129,7 +131,7 @@ export class ModelBackedHybridProvider implements RolloutProvider {
     const files = manifest.ensemble?.files?.length ? manifest.ensemble.files : ['model.onnx']
     const sessions: OrtSession[] = []
     for (const [index, file] of files.entries()) {
-      const path = join(model.path, file)
+      const path = join(modelDir, file)
       if (!existsSync(path)) {
         if (index === 0) throw new AppError(410, 'AML_ARTIFACT_MISSING', `模型 ${model.id} 残差工件缺失(${file})`)
         continue
