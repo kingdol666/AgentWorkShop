@@ -20,11 +20,17 @@ import {
   probeUpdateConnection,
   validateUpdateUrl,
   verifyDownloadedUpdate,
+  installerNameFor,
 } from '../desktop/update.mjs'
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from '../desktop/update-network.mjs'
 
 const publicLookup = async () => [{ address: '140.82.112.3', family: 4 }]
-const installerName = 'AgentWorkShop-Setup-9.9.9-win-x64.exe'
+// Fixtures must follow the host platform so the same tests pass on Windows, macOS and Linux.
+const HOST_PLATFORM = process.platform === 'win32' || process.platform === 'darwin' || process.platform === 'linux'
+  ? process.platform
+  : 'win32'
+const HOST_ARCH = process.arch === 'arm64' ? 'arm64' : 'x64'
+const installerName = installerNameFor('9.9.9', HOST_PLATFORM, HOST_ARCH)!
 const installerBytes = Buffer.from('fake-installer-payload')
 const installerSha = createHash('sha256').update(installerBytes).digest('hex')
 

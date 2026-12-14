@@ -177,6 +177,8 @@ export function parseRelease(json, { repo = UPDATE_REPO, platform = process.plat
   }
   return {
     ...head,
+    platform,
+    arch,
     installer: select(exact, MAX_INSTALLER),
     sums: select(sumsAsset.name, MAX_SUMS),
   }
@@ -372,10 +374,10 @@ async function latestJson(repo, options) {
 
 async function latest(repo, options) {
   const json = await latestJson(repo, options)
-  return json ? parseRelease(json, { repo }) : null
+  return json ? parseRelease(json, { repo, platform: options.platform, arch: options.arch }) : null
 }
 
-export async function checkForUpdate({ currentVersion, repo = UPDATE_REPO, timeoutMs = 45_000, signal, ...options } = {}) {
+export async function checkForUpdate({ currentVersion, repo = UPDATE_REPO, timeoutMs = 45_000, signal, platform = process.platform, arch = process.arch, ...options } = {}) {
   if (!parseVersion(currentVersion)) throw new Error('invalid current version')
   const json = await latestJson(repo, { ...options, signal: deadline(signal, timeoutMs) })
   if (!json) return { status: 'current', currentVersion, release: null }
@@ -385,7 +387,7 @@ export async function checkForUpdate({ currentVersion, repo = UPDATE_REPO, timeo
   if (compareVersions(head.version, currentVersion) <= 0) {
     return { status: 'current', currentVersion, release: head }
   }
-  return { status: 'available', currentVersion, release: parseRelease(json, { repo }) }
+  return { status: 'available', currentVersion, release: parseRelease(json, { repo, platform, arch }) }
 }
 
 function requestAsset(release, asset, options, headers) {
