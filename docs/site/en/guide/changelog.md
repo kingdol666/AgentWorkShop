@@ -1,4 +1,4 @@
-## v0.30.2 (unreleased) — Session runtime and memory isolation
+## v0.30.3 (unreleased) — Session runtime and memory isolation
 
 - **Session runtime hot reload**: independently owned clones in active auto/task sessions can edit runtime metadata. New settings apply at the next not-yet-started message without interrupting an in-flight turn. Rejected explicit OMP model selections no longer silently fall back.
 - **Memory session boundaries**: owner REST tool calls no longer guess and inherit an active session; session recall filters exactly by session. Authorized users can read closed task-session memories, and `scope=session` without context returns an explicit error.
