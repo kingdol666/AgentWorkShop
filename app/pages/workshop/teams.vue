@@ -42,9 +42,9 @@ useHead({ title: () => t('titles.teams') })
 
 <template>
   <div class="page">
-    <div class="head">
+    <header class="head">
       <div>
-        <h2>AgentTeam {{ $t('teams.k3svl8y028') }}</h2>
+        <h1>AgentTeam {{ $t('teams.k3svl8y028') }}</h1>
         <p class="sub">
           {{ $t('teams.k12gl4wn008') }}
         </p>
@@ -60,7 +60,7 @@ useHead({ title: () => t('titles.teams') })
           {{ $t('teams.k1efmuyx002') }}
         </a-button>
       </a-space>
-    </div>
+    </header>
 
     <div class="toolbar">
       <a-segmented
@@ -145,7 +145,7 @@ useHead({ title: () => t('titles.teams') })
   border-bottom: 1px solid var(--line);
 }
 .head > div { min-width: 0; }
-.head h2 { margin: 0 0 6px; font-size: clamp(23px, 3vw, 30px); font-weight: 600; line-height: 1.2; }
+.head h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .sub { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 .head :deep(.ant-space) { flex-wrap: wrap; }
 

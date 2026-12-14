@@ -1,477 +1,509 @@
 <template>
-  <div class="studio">
-    <!-- 左栏:数据源 + 我的图表 -->
-    <aside class="col left">
-      <div class="card grow">
-        <h3 class="sec">
-          {{ $t('studio.sources') }}
-        </h3>
-        <select
-          v-model="lineId"
-          class="input w"
-          data-test="studio-line"
-          @change="loadNodes"
-        >
-          <option value="">
-            {{ $t('data.line.any') }}
-          </option>
-          <option
-            v-for="l in lines"
-            :key="l.id"
-            :value="l.id"
-          >
-            {{ l.name }}
-          </option>
-        </select>
-        <div
-          class="nodeList"
-          data-test="studio-nodes"
-        >
-          <div
-            v-for="n in nodes"
-            :key="n.id"
-            class="nodeRow"
-            :title="$t('studio.dblClickAdd')"
-            @dblclick="addY(n)"
-          >
-            <span class="nName">{{ n.name }}</span>
-            <span
-              v-if="n.unit"
-              class="unit"
-            >{{ n.unit }}</span>
-            <button
-              v-if="!isY(n.id)"
-              type="button"
-              class="miniAdd"
-              @click.stop="addY(n)"
-            >
-              +Y
-            </button>
-          </div>
-          <p
-            v-if="!nodes.length"
-            class="empty"
-          >
-            {{ $t('studio.pickLine') }}
-          </p>
-        </div>
+  <div class="studio-page">
+    <header class="aw-page-head studio-head">
+      <div>
+        <h1>{{ $t('menu.studio') }}</h1>
       </div>
-      <div class="card">
-        <h3 class="sec">
-          {{ $t('studio.myCharts') }}
-        </h3>
-        <div
-          v-for="ch in charts"
-          :key="ch.id"
-          class="chartRow"
-        >
-          <button
-            type="button"
-            class="chartOpen"
-            data-test="studio-chart-row"
-            @click="loadChart(ch)"
-          >
-            <span class="nName">{{ ch.title }}</span>
-            <span class="unit">{{ ch.vizType }} v{{ ch.version }}</span>
-          </button>
-          <!-- 删除已保存图表不可逆:二次确认(交互宪法 §2-1) -->
-          <a-popconfirm
-            :title="$t('studio.deleteChartConfirm', { name: ch.title })"
-            :ok-text="$t('common.delete')"
-            :cancel-text="$t('common.cancel')"
-            :ok-button-props="{ danger: true }"
-            placement="left"
-            @confirm.stop="removeChart(ch.id)"
-          >
-            <button
-              type="button"
-              class="miniAdd danger"
-              :aria-label="`${$t('common.delete')}: ${ch.title}`"
-              @click.stop
-            >
-              ✕
-            </button>
-          </a-popconfirm>
-        </div>
-        <p
-          v-if="!charts.length"
-          class="empty"
-        >
-          {{ $t('studio.noCharts') }}
-        </p>
-      </div>
-    </aside>
+      <NuxtLink
+        to="/studio/board"
+        class="pill-btn boardLink"
+        data-test="studio-board-link"
+      >
+        {{ $t('studio.boardLink') }}
+      </NuxtLink>
+    </header>
 
-    <!-- 中栏:画廊 + 画布 -->
-    <main class="col mid">
-      <div class="card">
-        <div class="row">
-          <div
-            class="gallery"
-            data-test="studio-gallery"
-          >
-            <button
-              v-for="vt in VIZ_TYPES"
-              :key="vt"
-              type="button"
-              class="vizBtn"
-              :class="{ on: vizType === vt, dim: !typeAvailable(vt) }"
-              :aria-pressed="vizType === vt"
-              :disabled="Boolean(pipelineOption)"
-              :title="pipelineOption ? $t('studio.pipelineSnapshot') : vizLabels[vt]"
-              @click="vizType = vt"
-            >
-              {{ vizLabels[vt] }}
-            </button>
-          </div>
-        </div>
-        <div class="row">
-          <label class="lbl">{{ $t('data.mirror.window') }}</label>
+    <div class="studio">
+      <!-- 左栏:数据源 + 我的图表 -->
+      <aside class="col left">
+        <div class="card grow">
+          <h3 class="sec">
+            {{ $t('studio.sources') }}
+          </h3>
           <select
-            v-model="preset"
-            class="input sel"
-          >
-            <option value="15">
-              {{ $t('data.mirror.last15') }}
-            </option>
-            <option value="60">
-              {{ $t('data.mirror.last60') }}
-            </option>
-            <option value="240">
-              {{ $t('data.mirror.last240') }}
-            </option>
-          </select>
-          <label class="lbl">{{ $t('studio.runFilter') }}</label>
-          <select
-            v-model="runId"
-            class="input sel"
-            data-test="studio-run"
+            v-model="lineId"
+            class="input w"
+            :aria-label="$t('studio.sources')"
+            data-test="studio-line"
+            @change="loadNodes"
           >
             <option value="">
-              {{ $t('studio.noRun') }}
+              {{ $t('data.line.any') }}
             </option>
             <option
-              v-for="r in runs"
-              :key="r.id"
-              :value="r.id"
+              v-for="l in lines"
+              :key="l.id"
+              :value="l.id"
             >
-              {{ r.id }} · {{ r.outcome }}
+              {{ l.name }}
             </option>
           </select>
-          <label class="lbl">{{ $t('data.mirror.agg') }}</label>
-          <select
-            v-model="agg"
-            class="input sel"
-          >
-            <option value="avg">
-              {{ $t('data.mirror.aggAvg') }}
-            </option>
-            <option value="min">
-              {{ $t('data.mirror.aggMin') }}
-            </option>
-            <option value="max">
-              {{ $t('data.mirror.aggMax') }}
-            </option>
-          </select>
-          <button
-            class="pill-btn primary"
-            data-test="studio-query"
-            :disabled="!yNodes.length || querying"
-            @click="doQuery"
-          >
-            {{ querying ? $t('data.mirror.querying') : $t('data.mirror.query') }}
-          </button>
-          <NuxtLink
-            to="/studio/board"
-            class="pill-btn boardLink"
-            data-test="studio-board-link"
-          >
-            {{ $t('studio.boardLink') }}
-          </NuxtLink>
-          <button
-            class="pill-btn"
-            data-test="studio-agent-prompt"
-            :disabled="!series.length"
-            @click="agentPromptOpen = true"
-          >
-            {{ $t('studio.agentPrompt') }}
-          </button>
-        </div>
-        <p
-          v-if="error"
-          class="err"
-        >
-          {{ error }}
-        </p>
-      </div>
-
-      <div class="card grow canvasCard">
-        <ClientOnly>
-          <AwChart
-            v-if="pipelineOption"
-            :key="'pipeline-' + pipelineKey"
-            :option="pipelineOption"
-            :height="520"
-            style="width: 100%"
-          />
-          <AwChart
-            v-else-if="chartOption && vizType !== 'table' && vizType !== 'kpi'"
-            :option="chartOption"
-            style="height: 100%; width: 100%"
-          />
-        </ClientOnly>
-        <div
-          v-if="pipelineOption"
-          class="snapBadge"
-        >
-          {{ $t('studio.pipelineSnapshot') }}
-        </div>
-        <div
-          v-if="vizType === 'kpi' && series.length"
-          class="kpiRow"
-        >
           <div
-            v-for="s in series"
-            :key="s.nodeId"
-            class="kpi"
+            class="nodeList"
+            data-test="studio-nodes"
           >
-            <span class="kName">{{ s.name }}</span>
-            <span class="kVal">{{ kpiOf(s) }}<i class="unit">{{ s.unit }}</i></span>
+            <div
+              v-for="n in nodes"
+              :key="n.id"
+              class="nodeRow"
+              :title="$t('studio.dblClickAdd')"
+              @dblclick="addY(n)"
+            >
+              <span class="nName">{{ n.name }}</span>
+              <span
+                v-if="n.unit"
+                class="unit"
+              >{{ n.unit }}</span>
+              <button
+                v-if="!isY(n.id)"
+                type="button"
+                class="miniAdd"
+                @click.stop="addY(n)"
+              >
+                +Y
+              </button>
+            </div>
+            <p
+              v-if="!nodes.length"
+              class="empty"
+            >
+              {{ $t('studio.pickLine') }}
+            </p>
           </div>
         </div>
-        <div
-          v-if="vizType === 'table' && series.length"
-          class="tblWrap"
-        >
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th>{{ $t('data.mirror.time') }}</th><th
-                  v-for="s in series"
-                  :key="s.nodeId"
-                >
-                  {{ s.name }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="r in tableRows"
-                :key="r.at"
-              >
-                <td class="mono">
-                  {{ r.time }}
-                </td>
-                <td
-                  v-for="s in series"
-                  :key="s.nodeId"
-                  class="mono"
-                >
-                  {{ r.cells[s.nodeId] ?? '' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p
-          v-if="!series.length && !querying && !pipelineOption"
-          class="empty big"
-        >
-          {{ $t('studio.canvasEmpty') }}
-        </p>
-      </div>
-    </main>
-
-    <!-- 右栏:字段井 + golden + 保存 -->
-    <aside class="col right">
-      <div class="card">
-        <h3 class="sec">
-          {{ $t('studio.yWell') }}
-        </h3>
-        <div
-          class="well"
-          data-test="studio-y-well"
-        >
-          <span
-            v-for="y in yNodes"
-            :key="y.nodeId"
-            class="chip"
-          >
-            <b class="axis">{{ y.axis }}</b>
-            {{ y.name }}
-            <button
-              class="axisBtn"
-              :title="$t('studio.toggleAxis')"
-              @click="toggleAxis(y.nodeId)"
-            >⇄</button>
-            <button
-              class="axisBtn"
-              @click="removeY(y.nodeId)"
-            >✕</button>
-          </span>
-          <span
-            v-if="!yNodes.length"
-            class="empty"
-          >{{ $t('studio.yEmpty') }}</span>
-        </div>
-        <h3 class="sec">
-          {{ $t('studio.refWell') }}
-        </h3>
-        <div class="well">
-          <span
-            v-for="(r, i) in refLines"
-            :key="i"
-            class="chip"
-          >
-            {{ r.label }} {{ r.value }}
-            <button
-              class="axisBtn"
-              @click="refLines.splice(i, 1)"
-            >✕</button>
-          </span>
-          <span
-            v-if="!refLines.length"
-            class="empty"
-          >{{ $t('studio.refEmpty') }}</span>
-        </div>
-        <div class="row">
-          <input
-            v-model="refValue"
-            type="number"
-            class="input numIn"
-            :placeholder="$t('studio.refValue')"
-          >
-          <button
-            class="pill-btn"
-            @click="addRefFromNodeRange"
-          >
-            {{ $t('studio.refFromTemplate') }}
-          </button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 class="sec">
-          {{ $t('studio.golden') }}
-        </h3>
-        <p class="hint">
-          {{ $t('studio.goldenHint') }}
-        </p>
-        <div
-          v-for="y in yNodes"
-          :key="y.nodeId"
-          class="row goldenRow"
-        >
-          <span class="nName">{{ y.name }}</span>
-          <button
-            class="pill-btn"
-            :disabled="!runId"
-            @click="makeGolden(y.nodeId)"
-          >
-            {{ $t('studio.goldenMake') }}
-          </button>
-          <button
-            class="pill-btn"
-            @click="toggleGolden(y.nodeId)"
-          >
-            {{ goldenOn.has(y.nodeId) ? $t('studio.goldenHide') : $t('studio.goldenShow') }}
-          </button>
-          <button
-            class="pill-btn"
-            :disabled="!runId"
-            @click="scoreDeviation(y.nodeId)"
-          >
-            {{ $t('studio.goldenScore') }}
-          </button>
-        </div>
-        <p
-          v-if="deviation"
-          class="hint"
-          data-test="studio-deviation"
-        >
-          {{ $t('studio.deviationScore', { score: deviation.score }) }}
-        </p>
-      </div>
-
-      <div class="card">
-        <h3 class="sec">
-          {{ $t('studio.saveSection') }}
-        </h3>
-        <input
-          v-model="title"
-          class="input w"
-          :placeholder="$t('studio.chartTitle')"
-          data-test="studio-title"
-        >
-        <div class="row">
-          <select
-            v-model="visibility"
-            class="input sel"
-          >
-            <option value="private">
-              {{ $t('studio.visPrivate') }}
-            </option>
-            <option value="line">
-              {{ $t('studio.visLine') }}
-            </option>
-          </select>
-          <button
-            class="pill-btn primary"
-            data-test="studio-save"
-            :disabled="!title.trim() || !series.length || Boolean(pipelineOption)"
-            @click="saveChart"
-          >
-            {{ editingId ? $t('studio.update') : $t('studio.save') }}
-          </button>
-        </div>
-        <p
-          v-if="saveMsg"
-          class="hint"
-        >
-          {{ saveMsg }}
-        </p>
-      </div>
-
-      <!-- Agent 深度分析提示词(M3 差异化):当前查询组装成 daq_query 简报,可粘贴进 Channel -->
-      <div
-        v-if="agentPromptOpen"
-        class="modalMask"
-        @click.self="agentPromptOpen = false"
-      >
-        <div class="modal">
+        <div class="card">
           <h3 class="sec">
-            {{ $t('studio.promptTitle') }}
+            {{ $t('studio.myCharts') }}
           </h3>
-          <textarea
-            readonly
-            :value="agentPrompt"
-            class="promptBox"
-            data-test="studio-prompt-text"
-          />
-          <div class="row end">
+          <div
+            v-for="ch in charts"
+            :key="ch.id"
+            class="chartRow"
+          >
             <button
-              class="pill-btn"
-              data-test="studio-prompt-copy"
-              @click="copyPrompt"
+              type="button"
+              class="chartOpen"
+              data-test="studio-chart-row"
+              @click="loadChart(ch)"
             >
-              {{ $t('studio.copy') }}
+              <span class="nName">{{ ch.title }}</span>
+              <span class="unit">{{ ch.vizType }} v{{ ch.version }}</span>
+            </button>
+            <!-- 删除已保存图表不可逆:二次确认(交互宪法 §2-1) -->
+            <a-popconfirm
+              :title="$t('studio.deleteChartConfirm', { name: ch.title })"
+              :ok-text="$t('common.delete')"
+              :cancel-text="$t('common.cancel')"
+              :ok-button-props="{ danger: true }"
+              placement="left"
+              @confirm.stop="removeChart(ch.id)"
+            >
+              <button
+                type="button"
+                class="miniAdd danger"
+                :aria-label="`${$t('common.delete')}: ${ch.title}`"
+                @click.stop
+              >
+                ✕
+              </button>
+            </a-popconfirm>
+          </div>
+          <p
+            v-if="!charts.length"
+            class="empty"
+          >
+            {{ $t('studio.noCharts') }}
+          </p>
+        </div>
+      </aside>
+
+      <!-- 中栏:画廊 + 画布 -->
+      <main class="col mid">
+        <div class="card">
+          <div class="row">
+            <div
+              class="gallery"
+              data-test="studio-gallery"
+            >
+              <button
+                v-for="vt in VIZ_TYPES"
+                :key="vt"
+                type="button"
+                class="vizBtn"
+                :class="{ on: vizType === vt, dim: !typeAvailable(vt) }"
+                :aria-pressed="vizType === vt"
+                :disabled="Boolean(pipelineOption)"
+                :title="pipelineOption ? $t('studio.pipelineSnapshot') : vizLabels[vt]"
+                @click="vizType = vt"
+              >
+                {{ vizLabels[vt] }}
+              </button>
+            </div>
+          </div>
+          <div class="queryFilters">
+            <div class="queryField">
+              <label
+                class="lbl"
+                for="studio-window"
+              >{{ $t('data.mirror.window') }}</label>
+              <select
+                id="studio-window"
+                v-model="preset"
+                class="input"
+              >
+                <option value="15">
+                  {{ $t('data.mirror.last15') }}
+                </option>
+                <option value="60">
+                  {{ $t('data.mirror.last60') }}
+                </option>
+                <option value="240">
+                  {{ $t('data.mirror.last240') }}
+                </option>
+              </select>
+            </div>
+            <div class="queryField">
+              <label
+                class="lbl"
+                for="studio-run"
+              >{{ $t('studio.runFilter') }}</label>
+              <select
+                id="studio-run"
+                v-model="runId"
+                class="input"
+                data-test="studio-run"
+              >
+                <option value="">
+                  {{ $t('studio.noRun') }}
+                </option>
+                <option
+                  v-for="r in runs"
+                  :key="r.id"
+                  :value="r.id"
+                >
+                  {{ r.id }} · {{ r.outcome }}
+                </option>
+              </select>
+            </div>
+            <div class="queryField">
+              <label
+                class="lbl"
+                for="studio-aggregation"
+              >{{ $t('data.mirror.agg') }}</label>
+              <select
+                id="studio-aggregation"
+                v-model="agg"
+                class="input"
+              >
+                <option value="avg">
+                  {{ $t('data.mirror.aggAvg') }}
+                </option>
+                <option value="min">
+                  {{ $t('data.mirror.aggMin') }}
+                </option>
+                <option value="max">
+                  {{ $t('data.mirror.aggMax') }}
+                </option>
+              </select>
+            </div>
+          </div>
+          <div class="row queryActions">
+            <button
+              class="pill-btn primary"
+              data-test="studio-query"
+              :disabled="!yNodes.length || querying"
+              @click="doQuery"
+            >
+              {{ querying ? $t('data.mirror.querying') : $t('data.mirror.query') }}
             </button>
             <button
               class="pill-btn"
-              @click="agentPromptOpen = false"
+              data-test="studio-agent-prompt"
+              :disabled="!series.length"
+              @click="agentPromptOpen = true"
             >
-              {{ $t('data.mirror.cancel') }}
+              {{ $t('studio.agentPrompt') }}
             </button>
           </div>
           <p
-            v-if="copyMsg"
-            class="hint"
+            v-if="error"
+            class="err"
           >
-            {{ copyMsg }}
+            {{ error }}
           </p>
         </div>
-      </div>
-    </aside>
+
+        <section
+          class="card canvasCard"
+          :aria-label="$t('menu.studio')"
+          :aria-busy="querying"
+        >
+          <ClientOnly>
+            <AwChart
+              v-if="pipelineOption"
+              :key="'pipeline-' + pipelineKey"
+              :option="pipelineOption"
+              height="var(--studio-chart-height)"
+            />
+            <AwChart
+              v-else-if="chartOption && vizType !== 'table' && vizType !== 'kpi'"
+              :option="chartOption"
+              height="var(--studio-chart-height)"
+            />
+          </ClientOnly>
+          <div
+            v-if="pipelineOption"
+            class="snapBadge"
+          >
+            {{ $t('studio.pipelineSnapshot') }}
+          </div>
+          <div
+            v-if="vizType === 'kpi' && series.length"
+            class="kpiRow"
+          >
+            <div
+              v-for="s in series"
+              :key="s.nodeId"
+              class="kpi"
+            >
+              <span class="kName">{{ s.name }}</span>
+              <span class="kVal">{{ kpiOf(s) }}<i class="unit">{{ s.unit }}</i></span>
+            </div>
+          </div>
+          <div
+            v-if="vizType === 'table' && series.length"
+            class="tblWrap"
+          >
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>{{ $t('data.mirror.time') }}</th><th
+                    v-for="s in series"
+                    :key="s.nodeId"
+                  >
+                    {{ s.name }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="r in tableRows"
+                  :key="r.at"
+                >
+                  <td class="mono">
+                    {{ r.time }}
+                  </td>
+                  <td
+                    v-for="s in series"
+                    :key="s.nodeId"
+                    class="mono"
+                  >
+                    {{ r.cells[s.nodeId] ?? '' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p
+            v-if="!series.length && !querying && !pipelineOption"
+            class="empty big"
+          >
+            {{ $t('studio.canvasEmpty') }}
+          </p>
+        </section>
+      </main>
+
+      <!-- 右栏:字段井 + golden + 保存 -->
+      <aside class="col right">
+        <div class="card">
+          <h3 class="sec">
+            {{ $t('studio.yWell') }}
+          </h3>
+          <div
+            class="well"
+            data-test="studio-y-well"
+          >
+            <span
+              v-for="y in yNodes"
+              :key="y.nodeId"
+              class="chip"
+            >
+              <b class="axis">{{ y.axis }}</b>
+              {{ y.name }}
+              <button
+                class="axisBtn"
+                :title="$t('studio.toggleAxis')"
+                @click="toggleAxis(y.nodeId)"
+              >⇄</button>
+              <button
+                class="axisBtn"
+                @click="removeY(y.nodeId)"
+              >✕</button>
+            </span>
+            <span
+              v-if="!yNodes.length"
+              class="empty"
+            >{{ $t('studio.yEmpty') }}</span>
+          </div>
+          <h3 class="sec">
+            {{ $t('studio.refWell') }}
+          </h3>
+          <div class="well">
+            <span
+              v-for="(r, i) in refLines"
+              :key="i"
+              class="chip"
+            >
+              {{ r.label }} {{ r.value }}
+              <button
+                class="axisBtn"
+                @click="refLines.splice(i, 1)"
+              >✕</button>
+            </span>
+            <span
+              v-if="!refLines.length"
+              class="empty"
+            >{{ $t('studio.refEmpty') }}</span>
+          </div>
+          <div class="row">
+            <input
+              v-model="refValue"
+              type="number"
+              class="input numIn"
+              :placeholder="$t('studio.refValue')"
+            >
+            <button
+              class="pill-btn"
+              @click="addRefFromNodeRange"
+            >
+              {{ $t('studio.refFromTemplate') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="sec">
+            {{ $t('studio.golden') }}
+          </h3>
+          <p class="hint">
+            {{ $t('studio.goldenHint') }}
+          </p>
+          <div
+            v-for="y in yNodes"
+            :key="y.nodeId"
+            class="row goldenRow"
+          >
+            <span class="nName">{{ y.name }}</span>
+            <button
+              class="pill-btn"
+              :disabled="!runId"
+              @click="makeGolden(y.nodeId)"
+            >
+              {{ $t('studio.goldenMake') }}
+            </button>
+            <button
+              class="pill-btn"
+              @click="toggleGolden(y.nodeId)"
+            >
+              {{ goldenOn.has(y.nodeId) ? $t('studio.goldenHide') : $t('studio.goldenShow') }}
+            </button>
+            <button
+              class="pill-btn"
+              :disabled="!runId"
+              @click="scoreDeviation(y.nodeId)"
+            >
+              {{ $t('studio.goldenScore') }}
+            </button>
+          </div>
+          <p
+            v-if="deviation"
+            class="hint"
+            data-test="studio-deviation"
+          >
+            {{ $t('studio.deviationScore', { score: deviation.score }) }}
+          </p>
+        </div>
+
+        <div class="card">
+          <h3 class="sec">
+            {{ $t('studio.saveSection') }}
+          </h3>
+          <input
+            v-model="title"
+            class="input w"
+            :placeholder="$t('studio.chartTitle')"
+            data-test="studio-title"
+          >
+          <div class="row">
+            <select
+              v-model="visibility"
+              class="input sel"
+            >
+              <option value="private">
+                {{ $t('studio.visPrivate') }}
+              </option>
+              <option value="line">
+                {{ $t('studio.visLine') }}
+              </option>
+            </select>
+            <button
+              class="pill-btn primary"
+              data-test="studio-save"
+              :disabled="!title.trim() || !series.length || Boolean(pipelineOption)"
+              @click="saveChart"
+            >
+              {{ editingId ? $t('studio.update') : $t('studio.save') }}
+            </button>
+          </div>
+          <p
+            v-if="saveMsg"
+            class="hint"
+          >
+            {{ saveMsg }}
+          </p>
+        </div>
+
+        <!-- Agent 深度分析提示词(M3 差异化):当前查询组装成 daq_query 简报,可粘贴进 Channel -->
+        <div
+          v-if="agentPromptOpen"
+          class="modalMask"
+          @click.self="agentPromptOpen = false"
+        >
+          <div class="modal">
+            <h3 class="sec">
+              {{ $t('studio.promptTitle') }}
+            </h3>
+            <textarea
+              readonly
+              :value="agentPrompt"
+              class="promptBox"
+              data-test="studio-prompt-text"
+            />
+            <div class="row end">
+              <button
+                class="pill-btn"
+                data-test="studio-prompt-copy"
+                @click="copyPrompt"
+              >
+                {{ $t('studio.copy') }}
+              </button>
+              <button
+                class="pill-btn"
+                @click="agentPromptOpen = false"
+              >
+                {{ $t('data.mirror.cancel') }}
+              </button>
+            </div>
+            <p
+              v-if="copyMsg"
+              class="hint"
+            >
+              {{ copyMsg }}
+            </p>
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 </template>
 
@@ -829,8 +861,25 @@ watch(lineId, (v) => {
 </script>
 
 <style scoped>
-.studio { display: grid; grid-template-columns: minmax(180px, 0.72fr) minmax(340px, 2.2fr) minmax(210px, 0.85fr); gap: var(--gap-block); min-width: 0; min-height: min(680px, calc(100dvh - 96px)); }
+.studio-page { min-width: 0; container: eda / inline-size; }
+.studio-head { align-items: center; padding-bottom: 10px; margin-bottom: 12px; }
+.studio-head::after { content: none; }
+.studio {
+  --studio-chart-height: clamp(340px, 55dvh, 540px);
+  display: grid;
+  grid-template-areas: 'sources chart inspector';
+  grid-template-columns: minmax(175px, 0.75fr) minmax(0, 2.6fr) minmax(205px, 0.95fr);
+  gap: var(--gap-block);
+  align-items: start;
+}
 .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.left { grid-area: sources; }
+.mid { grid-area: chart; }
+.right { grid-area: inspector; }
+.queryFilters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 6px 8px; margin-top: 10px; }
+.queryField { display: grid; gap: 4px; align-content: end; min-width: 0; }
+.queryField .input { width: 100%; }
+.queryActions { margin-top: 8px; }
 .card { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 10px 12px; }
 .card.grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sec { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
@@ -865,15 +914,14 @@ watch(lineId, (v) => {
   .gallery { gap: 8px; }
   .vizBtn { min-width: 44px; min-height: 44px; }
 }
-.canvasCard { position: relative; min-height: 300px; }
-.canvasCard > div:first-child { flex: 1; min-width: 0; min-height: 260px; }
+.canvasCard { position: relative; min-height: var(--studio-chart-height); }
 .snapBadge { position: absolute; top: 10px; right: 14px; z-index: 2; font-size: 11px; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: var(--paper-raised); }
 .well { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; min-height: 26px; }
 .chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
 .axis { color: var(--ink); font: 600 12px var(--font-mono); }
 .axisBtn { border: none; background: transparent; cursor: pointer; font-size: 11px; color: var(--ink-faint, #777); }
 .empty { color: var(--ink-faint, #999); font-size: 12px; }
-.empty.big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.empty.big { display: grid; min-height: calc(var(--studio-chart-height) - 24px); margin: 0; padding: 16px; place-items: center; text-align: center; }
 .err { font-size: 12px; color: var(--tone-danger-dot); white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { font-size: 11px; color: var(--ink-faint, #888); margin: 2px 0; }
 .goldenRow { gap: 4px; }
@@ -889,8 +937,19 @@ watch(lineId, (v) => {
 .tbl th { position: sticky; top: 0; background: var(--paper-deep); color: var(--ink-soft); }
 .tbl td { white-space: nowrap; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-@media (max-width: 1100px) {
-  .studio { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+@container eda (max-width: 920px) {
+  .studio {
+    grid-template-areas: 'chart chart' 'sources inspector';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container eda (max-width: 560px) {
+  .studio {
+    --studio-chart-height: clamp(280px, 48dvh, 400px);
+    grid-template-areas: 'chart' 'sources' 'inspector';
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queryFilters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); }
 }
 .boardLink { text-decoration: none; display: inline-flex; align-items: center; }
 .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 60; }

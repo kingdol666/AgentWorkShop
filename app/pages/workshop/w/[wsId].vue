@@ -62,6 +62,8 @@ const {
   viewOptions,
   onViewKey,
 } = useWorkspaceShell(isDesktop, channelId, () => canLeaveComposer())
+/** 右栏暴露 showFiles:查看文件必须切到文件页,不能沿用上次的 Inspector 页签。 */
+const rightPaneRef = ref<{ showFiles: () => void } | null>(null)
 const view = computed({
   get: () => currentView.value,
   set: (next) => {
@@ -108,6 +110,7 @@ function startNewSessionInWorkspace(payload: { workProjectId: string | null }) {
 function viewWorkspaceFiles(payload: { channelId: string, sessionId: string }) {
   if (payload.channelId !== channelId.value || !canLeaveComposer()) return
   openChatSession(payload.sessionId)
+  rightPaneRef.value?.showFiles()
   rightOpen.value = true
 }
 function onSessionArchived(payload: { channelId: string, sessionId: string }) {
@@ -422,6 +425,7 @@ watch(leftOpen, (open) => {
         @reset="rightWidth = RIGHT_W_DEFAULT"
       />
       <ConsoleRightPane
+        ref="rightPaneRef"
         :channel-id="channelId"
         :session-id="chatSessionId"
         :right-width="rightWidth"

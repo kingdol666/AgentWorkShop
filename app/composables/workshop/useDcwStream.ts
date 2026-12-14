@@ -5,6 +5,7 @@
  * (dcw.written 写 ACK / dcw.node.changed / dcw.controller,均经 townBus 旁路)。
  */
 import { reactive } from 'vue'
+import { apiErrorMessage } from '../../utils/api-error'
 import { useTownBus } from './useTownBus'
 import { apiFetch, ApiError, isPendingApproval } from './apiClient'
 import type { AepEnvelope } from '#shared/workshop-protocol'
@@ -130,12 +131,16 @@ function createStore() {
     }
   }
 
+  let loadSequence = 0
   async function load(): Promise<void> {
     // 快照属于已登录的浏览器,不属于 SSR 进程(store 是 globalThis 单例,
     // SSR 期间未认证的 load 会把 error 分支污染给后续请求)
     if (import.meta.server) return
+    const sequence = ++loadSequence
+    store.snapshotStatus = 'refreshing'
     try {
       const data = await api<{ controller: AepDcwControllerState, nodes: DcwNodeView[], templates?: DcwTemplateDef[], drivers?: DaqDriverCatalogEntry[], recipes?: RecipeView[], runs?: RecipeRunView[], history?: DcwWriteHistoryEntry[], products?: ProductView[], lines?: LineView[], lineStates?: LineRunState[] }>('')
+      if (sequence !== loadSequence) return
       nodes.splice(0, nodes.length, ...data.nodes)
       nodeIndex.clear()
       for (const n of nodes) nodeIndex.set(n.id, n)
@@ -152,10 +157,21 @@ function createStore() {
       for (const st of data.lineStates ?? []) lineStates[st.lineId] = st
       store.loaded = true
       store.error = ''
+      store.snapshotStatus = 'fresh'
     }
     catch (err) {
+      if (sequence !== loadSequence) return
       store.error = apiErrorMessage(err)
+      store.snapshotStatus = 'stale'
     }
+  }
+
+  function requireFreshSnapshot(): void {
+    if (!store.snapshotFresh) throw new ApiError('DCW_SNAPSHOT_NOT_FRESH', 0, 'Refresh the DCW snapshot before retrying this action.')
+  }
+
+  async function write(id: string, value: number): Promise<DcwWriteOutcomeView> {
+    return api<{ outcome: DcwWriteOutcomeView }>(`/${id}/write`, { method: 'POST', body: JSON.stringify({ value }) }).then(r => r.outcome)
   }
 
   const store = reactive({
@@ -170,8 +186,10 @@ function createStore() {
     lineStates,
     optimizations,
     driverCatalog,
-    loaded: false,
+    loaded: false, // A retained snapshot is still available for display.
     error: '',
+    snapshotStatus: 'unloaded' as 'unloaded' | 'refreshing' | 'fresh' | 'stale',
+    get snapshotFresh(): boolean { return this.snapshotStatus === 'fresh' },
     ensureWsFeed,
     load,
     /** Agent 优化记录查询(调控闭环;默认倒序) */
@@ -204,6 +222,7 @@ function createStore() {
       rejectPending(data)
     },
     rollbackNode: async (nodeId: string, to?: string): Promise<void> => {
+      requireFreshSnapshot()
       await api(`/journal/node/${nodeId}/rollback`, { method: 'POST', body: JSON.stringify({ to }) })
     },
     /** 标记已知良好批次 / 基准恢复 */
@@ -219,6 +238,7 @@ function createStore() {
       return data.node
     },
     patchNode: async (id: string, patch: Record<string, unknown>): Promise<void> => {
+      if (patch.enabled === true) requireFreshSnapshot()
       await api(`/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
     },
     removeNode: async (id: string): Promise<void> => {
@@ -232,9 +252,11 @@ function createStore() {
       const data = await api<{ node: DcwNodeView }>(`/${id}/bind`, { method: 'POST', body: JSON.stringify({ deviceId }) })
       upsert(data.node)
     },
-    /** 设定值下发(核心写命令;越界 400/在飞 409 由服务端拒绝) */
-    write: async (id: string, value: number): Promise<DcwWriteOutcomeView> => {
-      return api<{ outcome: DcwWriteOutcomeView }>(`/${id}/write`, { method: 'POST', body: JSON.stringify({ value }) }).then(r => r.outcome)
+    /** Low-level write for consumers that source their own control data. */
+    write,
+    writeFromSnapshot: async (id: string, value: number): Promise<DcwWriteOutcomeView> => {
+      requireFreshSnapshot()
+      return write(id, value)
     },
     /** 手动读取 PLC 当前值(读写集成的读半边;与周期读同源) */
     readNode: async (id: string): Promise<DcwReadOutcomeView> => {
@@ -263,6 +285,7 @@ function createStore() {
       return api<{ test: { ok: boolean, message: string } }>(`/${id}/test`, { method: 'POST' }).then(r => r.test)
     },
     startStop: async (action: 'start' | 'stop' | 'pause' | 'resume'): Promise<void> => {
+      if (action === 'start' || action === 'resume') requireFreshSnapshot()
       const data = await api<{ controller?: AepDcwControllerState }>('/controller', { method: 'POST', body: JSON.stringify({ action }) })
       rejectPending(data)
       if (data.controller) Object.assign(controller, data.controller)
@@ -289,6 +312,7 @@ function createStore() {
       if (i >= 0) recipes.splice(i, 1)
     },
     applyRecipe: async (id: string): Promise<RecipeRunView> => {
+      requireFreshSnapshot()
       const data = await api<{ run: RecipeRunView }>(`/recipes/${id}/apply`, { method: 'POST' })
       runs.push(data.run)
       return data.run
@@ -320,11 +344,10 @@ function createStore() {
       return data.product
     },
     updateProduct: async (id: string, patch: Partial<ProductInput>): Promise<ProductView> => {
-      return api<{ product: ProductView }>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }).then((r) => {
-        void r
-        void dcwReloadLight()
-        return r.product
-      })
+      const data = await api<{ product: ProductView }>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      // A product change can also update recipes. Refresh through the same snapshot pipeline.
+      await load()
+      return data.product
     },
     removeProduct: async (id: string): Promise<void> => {
       await api(`/products/${id}`, { method: 'DELETE' })
@@ -352,6 +375,7 @@ function createStore() {
     },
     /** 产线开跑:lineStart(lineId, recipeId);状态收敛到 lineStates */
     startLine: async (lineId: string, recipeId: string): Promise<void> => {
+      requireFreshSnapshot()
       const data = await api<{ line: LineRunState }>(`/lines/${lineId}/start`, { method: 'POST', body: JSON.stringify({ recipeId }) })
       lineStates[lineId] = data.line
     },
@@ -375,14 +399,6 @@ function createStore() {
       return api(`/line/query?${qs.toString()}`)
     },
   })
-  async function dcwReloadLight(): Promise<void> {
-    try {
-      const data = await api<{ products?: ProductView[], recipes?: RecipeView[] }>('')
-      products.splice(0, products.length, ...(data.products ?? []))
-      recipes.splice(0, recipes.length, ...(data.recipes ?? []))
-    }
-    catch { /* 忽略:轻量重载失败不阻塞 */ }
-  }
   return store
 }
 

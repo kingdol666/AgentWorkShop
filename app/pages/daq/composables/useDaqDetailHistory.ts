@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
 import { useDaqStream, type DaqNodeLive, type DaqTsdbPoint } from '@/app/composables/workshop/useDaqStream'
 
 /**
@@ -17,6 +17,7 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
   const historyPoints = ref<ChartRow[]>([])
   const bucketMs = ref<number>(15000)
   const histLoading = ref(false)
+  const histError = ref('')
   const BUCKETS = computed(() => [
     { label: t('daqDetail.bucket1s'), ms: 1000 },
     { label: t('daqDetail.bucket5s'), ms: 5000 },
@@ -24,21 +25,38 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
     { label: t('daqDetail.bucket30s'), ms: 30000 },
     { label: t('daqDetail.bucket60s'), ms: 60000 },
   ])
+  let historyRequest = 0
+  let disposed = false
+
   async function loadHistory(): Promise<void> {
-    if (!nodeId.value) return
-    histLoading.value = true
+    if (disposed) return
+    const request = ++historyRequest
+    const id = nodeId.value
+    const bucket = bucketMs.value
+    histError.value = ''
+    histLoading.value = Boolean(id)
+    if (!id) return
+
+    const isCurrent = () => !disposed && request === historyRequest && id === nodeId.value && bucket === bucketMs.value
     try {
-      const pts = await daq.samplesOf(nodeId.value, {
+      const pts = await daq.samplesOf(id, {
         toMs: Date.now(),
-        bucketMs: bucketMs.value || undefined,
+        bucketMs: bucket || undefined,
         limit: 400,
       })
       // 时序库契约:时间正序(ASC,queryTagged 同款);图表直接绘制
-      historyPoints.value = pts as ChartRow[]
+      if (isCurrent()) historyPoints.value = pts
+    }
+    catch (err) {
+      if (isCurrent()) histError.value = apiErrorMessage(err)
     }
     finally {
-      histLoading.value = false
-      drawChart()
+      if (isCurrent()) {
+        histLoading.value = false
+        // Wait for the canvas to become visible after the first non-empty result.
+        await nextTick()
+        if (isCurrent()) drawChart()
+      }
     }
   }
 
@@ -185,6 +203,8 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
     armHistTimer()
   })
   onBeforeUnmount(() => {
+    disposed = true
+    histLoading.value = false
     if (uiTimer) clearInterval(uiTimer)
     if (histTimer) clearInterval(histTimer)
     document.removeEventListener('visibilitychange', onVisChange)
@@ -192,8 +212,11 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
     resizeObs = null
   })
 
-  watch(bucketMs, () => void loadHistory())
+  watch([nodeId, bucketMs], () => {
+    historyPoints.value = []
+    void loadHistory()
+  })
   watch(effectiveRefreshMs, () => armHistTimer())
 
-  return { historyPoints, bucketMs, histLoading, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs }
+  return { historyPoints, bucketMs, histLoading, histError, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs }
 }

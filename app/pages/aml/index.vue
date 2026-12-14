@@ -237,9 +237,10 @@ watch(() => aml.lastDataset.value, () => {
 
 <style scoped>
 .page { min-width: 0; padding: 0; }
-.page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
+.page > .aw-page-head { align-items: center; gap: 10px 16px; padding-bottom: 12px; margin-bottom: var(--gap-block); }
 .page > .aw-page-head::after { content: none; }
-.page > .aw-page-head { margin-bottom: var(--gap-block); }
+.page > .aw-page-head :deep(.badges) { flex-wrap: wrap; min-width: 0; }
+.page > .aw-page-head :deep(.badge) { overflow-wrap: anywhere; }
 .page > :is(.infra-banner, .ov-card, .zone) { min-width: 0; border-radius: var(--radius-panel); }
 .page > .infra-banner { border-inline-start-width: 3px; }
 .infra-banner :deep(.txt) { min-width: 0; overflow-wrap: anywhere; }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 仪表盘告警队列 —— 只读展示 + 确认动作上抛。
- * 数据来自 DAQ 未确认告警(daq.alarms);确认必须走服务端 ackAlarm,
+ * 数据来自 DAQ 未确认告警(daq.alarms);确认动作交给页面调用服务端,
  * 本组件不做本地删除,避免"界面消警、服务端还在"的假闭环。
  *
  * 第二轮 E1:卡片不再外露 UUID / metric 代码 / 规则代码 ——
@@ -12,12 +12,14 @@ import { alarmAge, alarmRuleView, splitAlarmNode } from '@/app/utils/alarm-prese
 
 const props = defineProps<{
   alarms: DaqAlarmRow[]
+  loaded: boolean
+  failed: boolean
   /** nodeId → 工程单位(节点清单同源;告警行本身不带 unit) */
   units?: Record<string, string>
 }>()
 const emit = defineEmits<{ (e: 'ack', id: string): void }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 /** 相对时间每 30s 重算,避免“5 分钟前”停住不动。
  *  定时器只在挂载后启动:setup 顶层调用 setInterval 会走进服务端渲染路径,dev 模式下首页 SSR 直接 500。 */
 const now = ref(Date.now())
@@ -30,6 +32,16 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(ageTimer))
 const visible = computed(() => props.alarms.slice(0, 4))
 const overflow = computed(() => Math.max(props.alarms.length - visible.value.length, 0))
+const availability = computed(() => {
+  const zh = locale.value.startsWith('zh')
+  if (props.failed) {
+    if (props.alarms.length) return zh ? '告警刷新失败，显示最近已知告警' : 'Could not refresh alarms. Showing last known alarms.'
+    return props.loaded
+      ? (zh ? '告警刷新失败，当前状态未知' : 'Could not refresh alarms. Current status is unknown.')
+      : (zh ? '告警加载失败' : 'Could not load alarms.')
+  }
+  return props.loaded ? '' : (zh ? '正在加载告警…' : 'Loading alarms…')
+})
 
 function unitOf(a: DaqAlarmRow): string {
   const u = props.units?.[a.nodeId] ?? ''
@@ -78,8 +90,8 @@ function fullTime(iso: string): string {
       <small class="aw-bench-sub">{{ t('home.shift.queueSub') }}</small>
       <span class="aw-bench-meta">
         <b
+          v-if="alarms.length > 0"
           role="status"
-          aria-live="polite"
         >{{ alarms.length }}</b>
         <NuxtLink
           v-if="alarms.length > 0"
@@ -88,6 +100,20 @@ function fullTime(iso: string): string {
         >{{ t('home.shift.more') }}</NuxtLink>
       </span>
     </header>
+
+    <div
+      v-if="availability"
+      class="aq-empty"
+      :class="{ 'aq-unavailable': failed }"
+      role="status"
+    >
+      <span
+        class="aq-empty-icon"
+        :class="failed ? 'i-tabler-alert-triangle' : 'i-tabler-clock'"
+        aria-hidden="true"
+      />
+      <b>{{ availability }}</b>
+    </div>
 
     <div
       v-if="visible.length > 0"
@@ -156,17 +182,15 @@ function fullTime(iso: string): string {
     </div>
 
     <div
-      v-else
+      v-else-if="loaded && !failed"
       class="aq-empty"
       role="status"
-      aria-live="polite"
     >
       <span
-        class="i-tabler-circle-check aq-ok"
+        class="i-tabler-bell aq-empty-icon"
         aria-hidden="true"
       />
       <b>{{ t('home.shift.empty') }}</b>
-      <span>{{ t('home.shift.emptySub') }}</span>
     </div>
   </section>
 </template>
@@ -343,8 +367,8 @@ function fullTime(iso: string): string {
 }
 
 .aq-empty b { font-weight: 600; color: var(--ink); }
-.aq-empty span:last-child { color: var(--ink-faint); }
-.aq-ok { font-size: 16px; color: var(--tone-success-dot); }
+.aq-empty-icon { flex: 0 0 auto; font-size: 16px; color: var(--ink-soft); }
+.aq-unavailable .aq-empty-icon { color: var(--tone-warning-dot); }
 
 @media (max-width: 640px) {
   .aq-item {

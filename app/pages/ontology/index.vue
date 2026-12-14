@@ -493,6 +493,7 @@ function diffLabel(part: { added: string[], removed: string[], changed: string[]
       <a-select
         :value="draftId"
         class="draft-select"
+        :aria-label="t('ontology.pickDraft')"
         :options="draftOptions"
         :placeholder="t('ontology.pickDraft')"
         show-search
@@ -1089,7 +1090,7 @@ function diffLabel(part: { added: string[], removed: string[], changed: string[]
 .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .toolbar, .graph-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .toolbar { padding: 10px 12px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: var(--radius-panel); }
-.draft-select { min-width: min(320px, 100%); max-width: 100%; }
+.draft-select { flex: 1 1 280px; min-width: 0; max-width: 440px; }
 /* The confirmation is teleported, so both publish buttons share a unique global class. */
 :global(.ant-btn.ant-btn-primary.ontology-publish:not(:disabled)) {
   color: var(--on-accent);
@@ -1139,6 +1140,7 @@ function diffLabel(part: { added: string[], removed: string[], changed: string[]
 @media (max-width: 640px) {
   .ontology-page { gap: 10px; }
   .toolbar, .panel { padding: 10px; }
+  .draft-select { flex-basis: 100%; max-width: none; }
   .two-col, .artifacts { grid-template-columns: minmax(0, 1fr); }
   .stat { flex: 1 1 120px; }
 }

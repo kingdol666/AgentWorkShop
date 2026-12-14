@@ -3,9 +3,14 @@
  * 产线运行控制 —— 开跑必设配方;窗口内数采逐样本打标。
  * 运行态 ls 由页面(server 权威)下发;产品/配方选择经 v-model 就地读写页面状态。
  */
+import { computed } from 'vue'
 import type { LineRunState, ProductView, RecipeView } from '#shared/dcw-protocol'
 
-defineProps<{
+type DcwSnapshotStatus = 'unloaded' | 'refreshing' | 'fresh' | 'stale'
+
+const props = defineProps<{
+  snapshotFresh: boolean
+  snapshotStatus: DcwSnapshotStatus
   ls: LineRunState
   lineProducts: ProductView[]
   lineRecipes: RecipeView[]
@@ -13,6 +18,8 @@ defineProps<{
   lineMsg: string
   lineErr: string
 }>()
+
+const snapshotUnknown = computed(() => props.snapshotStatus === 'refreshing' || props.snapshotStatus === 'stale')
 
 const emit = defineEmits<{ start: [], stop: [] }>()
 
@@ -42,7 +49,7 @@ const lineRecipeId = defineModel<string>('recipeId', { required: true })
     <div class="line-ctl">
       <!-- 运行中不再展示“开跑表单”:两个空下拉会让人误以为还要选产品/配方。
            运行态只保留停线入口,参数在上方摘要里只读呈现。 -->
-      <template v-if="!ls.active">
+      <template v-if="!ls.active && !snapshotUnknown">
         <label class="ctl-sel">
           <span>{{ $t('dcwDetail.k3waz1025') }}</span>
           <select
@@ -84,7 +91,7 @@ const lineRecipeId = defineModel<string>('recipeId', { required: true })
         </label>
         <button
           class="pill-btn"
-          :disabled="lineBusy || !lineRecipeId"
+          :disabled="!snapshotFresh || lineBusy || !lineRecipeId"
           :title="!lineRecipeId ? $t('dcwDetail.startNeedRecipe') : $t('dcwDetail.startTip')"
           @click="emit('start')"
         >

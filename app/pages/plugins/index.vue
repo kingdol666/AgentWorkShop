@@ -196,10 +196,17 @@ onMounted(load)
         @click="openDetail(p)"
       >
         <div class="card-head">
-          <span class="card-name">{{ p.name }}</span>
+          <button
+            type="button"
+            class="card-name"
+            @click.stop="openDetail(p)"
+          >
+            {{ p.name }}
+          </button>
           <span class="card-ver">{{ p.version }}</span>
           <a-switch
             :checked="p.enabled"
+            :aria-label="p.name"
             :loading="busyName === p.name"
             size="small"
             @click.stop
@@ -316,7 +323,9 @@ onMounted(load)
 .pg-card:hover, .pg-card:focus-within { border-color: var(--line-strong); }
 .pg-card.is-off { background: var(--surface-sunken); }
 .card-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-.card-name { flex: 1 1 100px; min-width: 0; font-size: 15px; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.card-name { flex: 1 1 100px; min-width: 0; padding: 0; font-size: 15px; font-weight: 650; color: var(--ink); text-align: start; overflow-wrap: anywhere; cursor: pointer; background: transparent; border: 0; }
+.card-name:hover { text-decoration: underline; }
+.card-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .card-ver { font: 11.5px/1.4 var(--font-mono); color: var(--ink-faint); overflow-wrap: anywhere; }
 .card-head :deep(.ant-switch) { flex: none; }
 .card-desc { flex: 1; min-height: 18px; margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-soft); overflow-wrap: anywhere; }

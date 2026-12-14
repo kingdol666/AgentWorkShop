@@ -20,7 +20,7 @@ export function useDcwWrites() {
     writeError.value = ''
     writeOk.value = ''
     try {
-      const outcome = await dcw.write(nodeId, value)
+      const outcome = await dcw.writeFromSnapshot(nodeId, value)
       if (outcome.ok) {
         writeOk.value = t('dcwDetail.k1alcbyu182', { p0: dcw.nodeById(nodeId)?.name ?? nodeId, p1: outcome.message })
         setInputs[nodeId] = ''
@@ -96,5 +96,16 @@ export function useDcwWrites() {
     }
   }
 
-  return { setInputs, writingId, writeError, writeOk, doWrite, readingId, doRead, togglingId, toggleControl, stepPatchingId, patchStepLimit }
+  async function toggleGateway(action: 'pause' | 'resume'): Promise<void> {
+    writeError.value = ''
+    writeOk.value = ''
+    try {
+      await dcw.startStop(action)
+    }
+    catch (err) {
+      writeError.value = apiErrorMessage(err)
+    }
+  }
+
+  return { setInputs, writingId, writeError, writeOk, doWrite, readingId, doRead, togglingId, toggleControl, toggleGateway, stepPatchingId, patchStepLimit }
 }

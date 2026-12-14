@@ -11,25 +11,65 @@
 会话隔离 · 证据先于结论 · 现场控制器保留最终否决权</p>
 
 <p align="center">
-  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="版本"></a>
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/latest"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="版本"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="许可证：Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/node-24.11%2B%20(24.x)-465c32" alt="Node.js 24.11+ on the 24.x line">
+  <img src="https://img.shields.io/badge/node-24.11%2B%20(24.x)%20%7C%2026%2B-465c32" alt="Node.js 24.11+ on 24.x, or 26.0.0+">
   <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/"><img src="https://img.shields.io/badge/docs-%E4%B8%AD%E6%96%87%20%C2%B7%20English-465c32" alt="文档"></a>
 </p>
 
 <p align="center">
-  <a href="#快速开始"><img src="https://img.shields.io/badge/%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B-2_%E6%9D%A1%E5%91%BD%E4%BB%A4-465c32?style=for-the-badge" alt="快速开始"></a>
+  <a href="#快速开始"><img src="https://img.shields.io/badge/%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B-CLI_%C2%B7_Windows-465c32?style=for-the-badge" alt="快速开始"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/"><img src="https://img.shields.io/badge/%E9%98%85%E8%AF%BB%E6%96%87%E6%A1%A3-kingdol666.github.io-465c32?style=for-the-badge" alt="文档站"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/demo.html"><img src="https://img.shields.io/badge/%E8%A7%82%E7%9C%8B-90_%E7%A7%92%E6%BC%94%E7%A4%BA-465c32?style=for-the-badge" alt="演示"></a>
 </p>
 
 <p align="center"><sub><b>简体中文</b> · <a href="./README.md">English</a></sub></p>
 
+<a name="快速开始"></a>
+
+## 快速开始
+
+当前源码版本：**v0.30.1（未发布）**。要安装已发布的版本，请前往 [GitHub 最新发布](https://github.com/kingdol666/AgentWorkShop/releases/latest)；以该页面实际提供的版本和资产为准。
+
+1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
+
+   ```bash
+   npm install -g ./agentworkshop-X.Y.Z.tgz
+   aw start
+   ```
+
+2. **打开工作台。** 访问 [http://localhost:3001](http://localhost:3001)。新实例的首个注册账号为管理员。默认数据目录为 `~/.AgentWorkShop`；独立试用请在启动前将 `AW_HOME` 指向一个全新的目录。
+3. **发出第一条消息。** 在工作流工作区新建普通频道，把 Leader 的引擎设为 `mock`，打开**新对话**并发一条消息。不需要模型凭据、Docker 或设备。普通消息由会话 Leader 回复；切到任务模式或输入 `/task` 才会创建可跟踪的任务。
+
+**Windows 桌面端：** 如果发布页提供 x64 安装器，可从同一发布页下载，核对校验值后运行。安装器自带运行时。npm 上的版本可能与 GitHub 不同；详见[安装与更新指南](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html)。
+
+<details>
+<summary><b>从源码运行 / 试用隔离模拟产线</b></summary>
+
+安装 [`package.json`](./package.json) 声明的 pnpm 版本，再运行：
+
+```bash
+git clone --depth 1 https://github.com/kingdol666/AgentWorkShop.git
+cd AgentWorkShop
+pnpm install
+pnpm dev
+```
+
+开发服务默认在 [http://localhost:3000](http://localhost:3000)。生产配置见[安装指南](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html)；桌面端使用独立的[更新通道](./docs/desktop.md#更新通道)。
+
+[模拟产线流程](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html)描述了使用全新 `AW_HOME`、独立平台与模拟器端口、以及 `simulated=true` 测试线的隔离做法。当前接入供给受限，该文档仅供了解。[五协议 PLC 模拟器](./plc-node-simulator/)随源码检出，不在 npm tarball 中，[采用独立许可](#许可证)。
+
+</details>
+
+## 工作流工作台
+
+**工作流工作区 → 频道 → 会话。** 工作区收纳频道，频道定义团队与权限，会话隔离一次作业的执行和私有记忆。选中频道后，其侧栏会把绑定到同一个已登记工作目录的会话归在一起；未绑定登记目录且不属于平台项目的会话归入频道默认目录。列表按页加载，点击**加载更多会话**才会追加下一页。参见[工作台指南](https://kingdol666.github.io/AgentWorkShop/guide/harness-ui.html)。
+
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="AgentWorkShop 工作台：频道与会话侧栏、对话时间线、任务结果块" width="92%">
 </p>
-<p align="center"><sub>真实验收截图（v0.25.0 阶段）：左侧为频道与会话，中间是对话时间线与已完成的任务结果。<a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">证据</a></sub></p>
+<p align="center"><sub>历史验收截图（v0.25.0 阶段，不代表当前侧栏）：左侧为频道与会话，中间是对话时间线与已完成的任务结果。<a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">证据</a></sub></p>
 
 ## 目录
 
@@ -118,48 +158,11 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 | **治理与可观测** | 产线三态权限、结构化审计与错误台账、`/operations` 操作流水与系统监控 | [产线权限](https://kingdol666.github.io/AgentWorkShop/guide/line-permissions.html) |
 | **插件生态** | 热重载插件：自定义驱动 / 处理器 / 节点模板 / Agent 工具 / HTTP 路由 / 浏览器面板 / Twin Provider，`aw plugin` CLI + MCP `list_changed` | [插件](./docs/plugins.md) · [SDK](./docs/sdk.md) |
 
-<a name="快速开始"></a>
-
-## 快速开始
-
-当前源码版本：**v0.30.0（未发布）** —— 最新发布：[v0.28.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.28.1)。
-
-**需要 Node.js 24.x 中的 24.11.0 或更高版本，或 26.0.0+**（内置 `node:sqlite` 须支持 FTS5）。建议使用与 CI 一致的 Node.js 24 最新补丁版。下载 [v0.27.1 发布包](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/agentworkshop-0.27.1.tgz)与 [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/SHA256SUMS.txt)，安装前计算 tarball 的 SHA-256 并与清单对照（`sha256sum agentworkshop-0.27.1.tgz`，或在 PowerShell 中用 `Get-FileHash .\agentworkshop-0.27.1.tgz -Algorithm SHA256`）。
-
-```bash
-npm install -g ./agentworkshop-0.27.1.tgz
-aw start
-```
-
-打开 **[http://localhost:3001](http://localhost:3001)**。发布包已包含生产构建，默认初始化 `~/.AgentWorkShop`；如需独立试用，请在安装和启动前指定全新的 `AW_HOME`。新实例上首个注册账号成为管理员。
-
-**首次作业。**新建普通 Channel，把 Leader 的引擎设为脚本引擎 `mock`，直接发消息：不带 `@` 的普通消息交给会话 Leader 并得到回复；切到任务模式或输入 `/task` 才会创建可跟踪任务。这个试用不需要模型凭据或设备。接入真实模型与引擎见[执行引擎指南](https://kingdol666.github.io/AgentWorkShop/guide/multi-harness.html)。
-
-**Windows 桌面端。**从同一个 Release 安装 `AgentWorkShop-Setup-0.27.1-win-x64.exe`。安装器为单用户一键安装并内置运行时；应用从 GitHub Releases 检查更新，校验 SHA-256，并由用户显式确认安装。
-
-<details>
-<summary><b>从源码运行 / 试用隔离模拟产线</b></summary>
-
-安装 [`package.json`](./package.json) 声明的 pnpm 版本，再运行：
-
-```bash
-git clone --depth 1 --branch v0.26.13 https://github.com/kingdol666/AgentWorkShop.git
-cd AgentWorkShop
-pnpm install
-pnpm dev
-```
-
-开发服务默认在 [http://localhost:3000](http://localhost:3000)。生产配置见[安装指南](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html)；桌面端使用独立的[更新通道](./docs/desktop.md#更新通道)。
-
-[模拟产线流程](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html)描述了使用全新 `AW_HOME`、独立平台与模拟器端口、以及 `simulated=true` 测试线的隔离做法。当前接入供给受限，该文档仅供了解。[五协议 PLC 模拟器](./plc-node-simulator/)随源码检出，不在 npm tarball 中，[采用独立许可](#许可证)。
-
-</details>
-
 <a name="看-90-秒系统片"></a>
 
 ## 实际运行
 
-2026 年 11 月的系统片取自真实 v0.20.1 桌面实例的模拟线任务：查询数采历史、做双口径统计并生成可复核交付物。中文字幕、无配音，是历史演示，不是 v0.26.1 操作指南，也不是物理 HIL 的证据。
+2026 年 11 月的系统片取自真实 v0.20.1 桌面实例的模拟线任务：查询数采历史、做双口径统计并生成可复核交付物。中文字幕、无配音，是历史演示，不是当前界面的操作指南，也不是物理 HIL 的证据。
 
 [观看并查看分镜](https://kingdol666.github.io/AgentWorkShop/demo.html) · [直接播放 MP4](https://kingdol666.github.io/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4)
 

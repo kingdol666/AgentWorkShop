@@ -17,7 +17,8 @@ import { useDcwQuickActions } from './composables/useDcwQuickActions'
 import { useExpConfirmations } from './composables/useExpConfirmations'
 import './dcw-page.css'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
 
 const dcw = useDcwStream()
 void dcw.load()
@@ -57,10 +58,13 @@ const tplOpen = ref(false)
         </p>
         <h1>{{ $t('dcw.k1b2tk5c009') }}</h1>
         <p class="sub">
-          {{ $t('dcw.k5q0aqi010') }}
+          {{ zh ? '管理产线运行、产品配方与控制节点。' : 'Line runs, product recipes, and control nodes.' }}
         </p>
       </div>
-      <div class="badges mono">
+      <div
+        v-if="dcw.loaded && !dcw.error"
+        class="badges mono"
+      >
         <span
           v-if="unassignedCount"
           class="badge warn-badge"
@@ -79,27 +83,51 @@ const tplOpen = ref(false)
     <p
       v-if="quickErr"
       class="banner bad"
+      role="alert"
     >
       {{ quickErr }}
     </p>
 
     <!-- 清单筛选:状态分段 + 名称搜索(复用 aw-seg / 页内 inp 语言) -->
-    <div class="fleet-filter">
+    <AwStateBlock
+      v-if="dcw.snapshotStatus === 'stale'"
+      state="error"
+      :title="dcw.loaded ? (zh ? '正在显示上次的产线快照，开跑已禁用' : 'Showing the last line snapshot. Starting lines is disabled.') : undefined"
+      :hint="dcw.error"
+      :retry="dcw.load"
+      compact
+    />
+    <AwStateBlock
+      v-else-if="!dcw.loaded || dcw.snapshotStatus === 'refreshing'"
+      state="loading"
+      compact
+    />
+
+    <div
+      v-if="dcw.loaded"
+      class="fleet-filter"
+    >
       <div class="aw-seg">
         <button
+          type="button"
           :class="{ on: filterState === 'all' }"
+          :aria-pressed="filterState === 'all'"
           @click="filterState = 'all'"
         >
           {{ $t('common.all') }} {{ cards.length }}
         </button>
         <button
+          type="button"
           :class="{ on: filterState === 'running' }"
+          :aria-pressed="filterState === 'running'"
           @click="filterState = 'running'"
         >
           {{ $t('dcw.k1eox1el055') }} {{ runningCount }}
         </button>
         <button
+          type="button"
           :class="{ on: filterState === 'idle' }"
+          :aria-pressed="filterState === 'idle'"
           @click="filterState = 'idle'"
         >
           {{ $t('dcw.k149r6y7059') }} {{ cards.length - runningCount }}
@@ -110,11 +138,36 @@ const tplOpen = ref(false)
         class="inp fleet-search"
         type="search"
         :placeholder="$t('dcw.filterSearchPh')"
+        :aria-label="$t('dcw.filterSearchPh')"
       >
     </div>
 
+    <AwStateBlock
+      v-if="dcw.loaded && !dcw.error && dcw.lines.length === 0"
+      state="empty"
+      :title="$t('dcw.k1sk85vs018')"
+      compact
+    />
+    <div
+      v-else-if="dcw.loaded && !dcw.error && shownCards.length === 0"
+      class="banner no-matches"
+      role="status"
+    >
+      <span>{{ $t('dcw.filterEmpty') }}</span>
+      <button
+        class="aw-pill outline"
+        type="button"
+        @click="filterState = 'all'; searchText = ''"
+      >
+        {{ $t('daq.k1fygck2066') }}
+      </button>
+    </div>
+
     <!-- 产线卡片栅格 -->
-    <div class="line-grid aw-stagger">
+    <div
+      v-if="dcw.loaded"
+      class="line-grid aw-stagger"
+    >
       <DcwLineCard
         v-for="c in shownCards"
         :key="c.line.id"
@@ -123,6 +176,8 @@ const tplOpen = ref(false)
         :state="dcw.lineStateOf(c.line.id)"
         :recipes="recipesOf(c.line.id)"
         :quick-busy="quickBusy"
+        :snapshot-fresh="dcw.snapshotFresh"
+        :snapshot-status="dcw.snapshotStatus"
         :pending-exp="pendingExpByLine[c.line.id] ?? 0"
         @edit="openEdit"
         @remove="openDelete"
@@ -140,19 +195,6 @@ const tplOpen = ref(false)
         <small>{{ $t('dcw.k19dlbli053') }}</small>
       </button>
     </div>
-
-    <p
-      v-if="dcw.loaded && dcw.lines.length === 0"
-      class="banner"
-    >
-      {{ $t('dcw.k1sk85vs018') }}
-    </p>
-    <p
-      v-else-if="dcw.loaded && shownCards.length === 0"
-      class="banner"
-    >
-      {{ $t('dcw.filterEmpty') }}
-    </p>
 
     <DcwCreateLineModal
       v-model:open="createOpen"
@@ -184,13 +226,6 @@ const tplOpen = ref(false)
     />
 
     <DcwTemplateModal v-model:open="tplOpen" />
-
-    <p
-      v-if="dcw.error"
-      class="banner bad"
-    >
-      {{ dcw.error }}
-    </p>
   </div>
 </template>
 
@@ -199,6 +234,7 @@ const tplOpen = ref(false)
 .page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
 .page > .aw-page-head::after { content: none; }
 .aw-page-head .badges { max-width: 100%; flex-wrap: wrap; }
+.no-matches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0; }
 .fleet-filter { gap: 8px; padding: 10px 12px; background: var(--paper-raised); border-radius: var(--radius-panel); }
 .fleet-filter .aw-seg { max-width: 100%; }
 .fleet-filter .aw-seg button, .badges { font-variant-numeric: tabular-nums; }

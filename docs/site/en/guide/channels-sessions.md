@@ -4,6 +4,8 @@
 > Multi-session lets the same base members (lead + workers) work in parallel without sharing a mailbox,
 > execution lock or memory domain.
 
+In the Workbench, follow **Workflow Workspace → Channel → Session**. The selected Channel’s sidebar groups sessions by registered working directory and appends another page only when you select **Load more sessions**. The Workspace is a navigation layer; it does not change the runtime model or permissions below. See the [Workbench guide](./harness-ui.md).
+
 ## The three-layer object model
 
 | Layer | Role | Key fact |

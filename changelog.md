@@ -1,3 +1,10 @@
+## v0.30.1 (unreleased) — Workbench and documentation refresh / 工作台与文档更新
+
+- **Conversation**: align the reply and composer columns, distinguish user prompts from Agent replies, and improve Markdown tables, ordered lists, and knowledge citations. 会话正文与输入区对齐，区分用户和 Agent 消息，改进表格、编号列表和资料引用的渲染。
+- **Operations**: put alarms, line status, and routine controls first; distinguish missing or stale data from a confirmed zero. 调整仪表盘、数采和产线运营的信息顺序，明确区分无数据、旧数据和已确认的零值。
+- **Workspace and administration**: refine navigation, filters, narrow-screen layouts, and keyboard access while retaining page-specific layouts. 改善工作区、资料空间和管理界面的筛选、窄屏布局与键盘操作，保留各页适合自身业务的布局。
+- **Documentation**: refresh the bilingual README and VitePress site, add a first conversation using the mock harness, and distinguish source version from published releases. 更新双语 README 和文档站，提供无需模型凭据的 mock 首次对话，并区分源码和已发布版本。
+
 ## v0.30.0 — Workspace-grouped session sidebar / 会话侧栏按工作目录分组（2026-12-14）
 
 - **Channel-scoped session list**: the console sidebar now shows only the selected channel's sessions — clicking a channel in the channel list loads that channel's full session history (paged). 会话侧栏只展示选中频道的会话；点击频道行加载该频道的全部会话（分页）。

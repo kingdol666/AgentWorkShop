@@ -696,6 +696,7 @@ onMounted(() => {
           </a-button>
         </div>
         <a-table
+          :scroll="{ x: 720 }"
           size="small"
           :data-source="profiles"
           :row-key="(p: ProfileRow) => `${p.id}@${p.version}`"
@@ -792,6 +793,7 @@ onMounted(() => {
           </a-button>
         </div>
         <a-table
+          :scroll="{ x: 720 }"
           size="small"
           :data-source="bindings"
           :row-key="(b: BindingRow) => b.id"
@@ -858,6 +860,7 @@ onMounted(() => {
           </a-button>
         </div>
         <a-table
+          :scroll="{ x: 840 }"
           size="small"
           :data-source="runs"
           :row-key="(r: RunRow) => r.id"

@@ -12,6 +12,7 @@ import { reactive } from 'vue'
 import { dcwDriverBadgeKey } from '~/utils/dcw-driver-badge'
 
 defineProps<{
+  snapshotFresh: boolean
   lineNodes: DcwNodeView[]
   stateLabel: Record<string, string>
   togglingId: string
@@ -81,7 +82,7 @@ function clock(iso: string | null | undefined): string {
             <button
               class="ctrl-toggle"
               :class="{ on: n.enabled }"
-              :disabled="togglingId === n.id"
+              :disabled="togglingId === n.id || (!n.enabled && !snapshotFresh)"
               :title="n.enabled ? $t('dcwDetail.pauseCtrlTip') : $t('dcwDetail.enableCtrlTip')"
               @click="emit('toggle', n.id, !n.enabled)"
             >
@@ -201,12 +202,12 @@ function clock(iso: string | null | undefined): string {
               :min="n.min"
               :max="n.max"
               :step="10 ** -n.decimals"
-              :disabled="!n.enabled"
+              :disabled="!snapshotFresh || !n.enabled"
               :title="!n.enabled ? $t('dcwDetail.pausedTip') : ''"
             >
             <button
               class="mini-btn write-btn"
-              :disabled="!n.enabled || writingId === n.id || setInputs[n.id] == null || setInputs[n.id] === ''"
+              :disabled="!snapshotFresh || !n.enabled || writingId === n.id || setInputs[n.id] == null || setInputs[n.id] === ''"
               :title="!n.enabled ? $t('dcwDetail.pausedTip') : $t('dcwDetail.writeTip')"
               @click="emit('write', n.id, Number(setInputs[n.id]))"
             >

@@ -187,9 +187,9 @@ useHead({ title: () => tt('titles.ctpl') })
 
 <template>
   <div class="page">
-    <div class="head">
+    <header class="head">
       <div>
-        <h2>Channel {{ $t('ctpl.k1f54iqd029') }}</h2>
+        <h1>Channel {{ $t('ctpl.k1f54iqd029') }}</h1>
         <p class="sub">
           {{ $t('ctpl.k18gglgp011') }}
         </p>
@@ -205,7 +205,7 @@ useHead({ title: () => tt('titles.ctpl') })
           {{ $t('ctpl.k1efixrj013') }}
         </a-button>
       </a-space>
-    </div>
+    </header>
 
     <div class="toolbar">
       <a-segmented
@@ -444,7 +444,7 @@ useHead({ title: () => tt('titles.ctpl') })
   border-bottom: 1px solid var(--line);
 }
 .head > div { min-width: 0; }
-.head h2 { margin: 0 0 6px; font-size: clamp(23px, 3vw, 30px); font-weight: 600; line-height: 1.2; }
+.head h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .sub { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 .head :deep(.ant-space) { flex-wrap: wrap; }
 

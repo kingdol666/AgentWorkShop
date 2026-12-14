@@ -18,7 +18,6 @@ import ChangePasswordModal from '@/app/components/workshop/workbench/ChangePassw
 import CreateWorkspaceModal from '@/app/components/workshop/workbench/CreateWorkspaceModal.vue'
 import WorkbenchHead from '@/app/components/workshop/workbench/WorkbenchHead.vue'
 import WorkspaceCard from '@/app/components/workshop/workbench/WorkspaceCard.vue'
-import WorkspaceEmpty from '@/app/components/workshop/workbench/WorkspaceEmpty.vue'
 import { useWorkbenchAuth } from './composables/useWorkbenchAuth'
 import { useWorkbenchWorkspaces } from './composables/useWorkbenchWorkspaces'
 
@@ -90,23 +89,17 @@ useHead({ title: () => t('titles.workshop') })
             @remove="remove"
           />
 
-          <!-- 已有工作区时保留一个"新建"占位砖:网格不留整列空白,
-               新建入口也始终在视线内(页头按钮之外的第二落点)。 -->
-          <button
-            v-if="wsStore.workspaces.length > 0 && ready"
-            type="button"
-            class="ws-add"
-            @click="createOpen = true"
-          >
-            <span class="ws-add-plus i-tabler-plus" />
-            <span class="ws-add-title">{{ t('wsHome.newWs') }}</span>
-            <span class="ws-add-sub">{{ t('wsHome.newWsHint') }}</span>
-          </button>
-
-          <WorkspaceEmpty
+          <section
             v-if="wsStore.workspaces.length === 0 && ready"
-            @create="createOpen = true"
-          />
+            class="ws-empty"
+          >
+            <span
+              class="i-tabler-layout-2 ws-empty-icon"
+              aria-hidden="true"
+            />
+            <h2>{{ t('wsHome.emptyTitle') }}</h2>
+            <p>{{ t('wsHome.emptySub') }}</p>
+          </section>
         </div>
       </a-spin>
 
@@ -123,9 +116,6 @@ useHead({ title: () => t('titles.workshop') })
 <style scoped>
 .page { width: 100%; max-width: 1240px; min-width: 0; margin: 0 auto; }
 
-/* 卡片/空态/页头/登录门的规则都随各自的标记搬进了 components/workshop/workbench/*
-   (scoped 编译成 .x[data-v-<scopeId>],样式必须与拥有该元素的标记同址);
-   这里只剩页面自己的外壳类。 */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -136,57 +126,20 @@ useHead({ title: () => t('titles.workshop') })
   .grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* 新建占位砖:与工作区卡同高同圆角,虚线边界表明"这里还能放一个" */
-.ws-add {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  min-height: 196px;
-  padding: 22px;
-  font-family: var(--font-body);
-  color: var(--ink-faint);
-  cursor: pointer;
-  background: var(--surface-sunken);
+.ws-empty {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  place-items: center;
+  padding: 40px 18px;
+  color: var(--ink-soft);
+  text-align: center;
+  background: var(--surface-card);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-shell);
-  transition:
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background var(--transition-fast);
 }
 
-.ws-add:hover {
-  color: var(--ink-soft);
-  background: var(--hover-tint);
-  border-color: color-mix(in srgb, var(--line-strong) 55%, var(--accent) 45%);
-}
-
-.ws-add:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-
-.ws-add-plus {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  margin-bottom: 4px;
-  place-items: center;
-  font-size: 19px;
-  color: var(--ink-soft);
-  background: var(--paper-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-}
-
-.ws-add-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.ws-add-sub {
-  font-size: 12px;
-  color: var(--ink-faint);
-  overflow-wrap: anywhere;
-}
+.ws-empty-icon { font-size: 26px; }
+.ws-empty h2 { margin: 0; font: 600 20px/1.25 var(--font-display); color: var(--ink); }
+.ws-empty p { max-width: 46ch; margin: 0; font-size: 13px; line-height: 1.55; }
 </style>

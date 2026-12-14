@@ -4,14 +4,27 @@
  * 只回答一件事:现在全线是否正常、要去哪里处理;读数交给下方的量规带。
  * 纯呈现:数据由页面下发,组件不取数。
  */
-defineProps<{
+const props = defineProps<{
   mode: string
   linesActive: number
   linesTotal: number
   alarmCount: number
+  samplesStored: number | null
+  ready: boolean
+  degraded: boolean
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const status = computed(() => {
+  const zh = locale.value.startsWith('zh')
+  if (props.alarmCount > 0) return t('home.shift.needAttention', { p0: props.alarmCount })
+  if (props.degraded) return zh ? '状态数据不可用' : 'Status data unavailable'
+  if (!props.ready) return zh ? '等待状态数据' : 'Waiting for status data'
+  if (!props.linesTotal) return zh ? '尚未配置产线' : 'No lines configured'
+  if (!props.linesActive) return t('home.standBy')
+  if (!props.samplesStored) return zh ? '暂无采集样本' : 'No samples available'
+  return zh ? '运行监测中' : 'Monitoring in progress'
+})
 </script>
 
 <template>
@@ -27,44 +40,47 @@ const { t } = useI18n()
         </h1>
         <span
           class="sb-state"
-          :class="{ warn: alarmCount > 0 }"
+          :class="{ warn: alarmCount > 0 || degraded }"
           role="status"
-          aria-live="polite"
         >
           <i aria-hidden="true" />
-          {{ alarmCount > 0 ? t('home.shift.needAttention', { p0: alarmCount }) : t('home.shift.allNormal') }}
+          {{ status }}
         </span>
       </div>
-      <p class="sb-sub">
-        {{ t('home.heroSub') }}
-      </p>
     </div>
 
     <div class="sb-right">
-      <span class="sb-live">
-        <span
-          class="live-dot"
-          aria-hidden="true"
-        />{{ t('home.live') }}
-        <span class="sb-lines mono">{{ linesActive }}/{{ linesTotal }}</span>
-      </span>
       <div class="sb-acts">
-        <button
+        <NuxtLink
           class="aw-pill im"
-          type="button"
-          @click="navigateTo('/town')"
+          to="/dcw"
         >
-          <span class="i-tabler-map-2 im-pop" />
-          {{ t('home.ctaTown') }}
-        </button>
-        <button
-          class="aw-pill outline im"
-          type="button"
-          @click="navigateTo('/dcw')"
-        >
-          <span class="i-tabler-route im-pop" />
+          <span
+            class="i-tabler-route im-pop"
+            aria-hidden="true"
+          />
           {{ t('home.ctaLine') }}
-        </button>
+        </NuxtLink>
+        <NuxtLink
+          class="aw-pill outline im"
+          to="/daq"
+        >
+          <span
+            class="i-tabler-wave-sine im-pop"
+            aria-hidden="true"
+          />
+          {{ t('daq.k1emg364011') }}
+        </NuxtLink>
+        <NuxtLink
+          class="aw-pill outline im"
+          to="/town"
+        >
+          <span
+            class="i-tabler-map-2 im-pop"
+            aria-hidden="true"
+          />
+          {{ t('home.ctaTown') }}
+        </NuxtLink>
       </div>
     </div>
   </section>
@@ -105,7 +121,6 @@ const { t } = useI18n()
   font-size: 22px;
   font-weight: 650;
   line-height: 1.2;
-  letter-spacing: -0.01em;
   color: var(--ink);
 }
 
@@ -113,13 +128,13 @@ const { t } = useI18n()
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  height: 24px;
-  padding: 0 8px;
+  min-height: 24px;
+  padding: 2px 8px;
   font-size: 11.5px;
   font-weight: 550;
-  color: var(--tone-success-dot);
-  background: var(--tone-success-bg);
-  border: 1px solid color-mix(in srgb, var(--tone-success-dot) 28%, transparent);
+  color: var(--ink-soft);
+  background: var(--tone-neutral-bg);
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 }
 
@@ -136,49 +151,12 @@ const { t } = useI18n()
   border-radius: 50%;
 }
 
-.sb-sub {
-  display: -webkit-box;
-  max-width: 78ch;
-  margin: 4px 0 0;
-  overflow: hidden;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--ink-soft);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .sb-right {
   display: flex;
-  flex: 0 0 auto;
+  min-width: 0;
   flex-direction: column;
   gap: 8px;
   align-items: flex-end;
-}
-
-.sb-live {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--ink-faint);
-}
-
-.sb-lines {
-  padding-left: 7px;
-  margin-left: 2px;
-  border-left: 1px solid var(--line);
-  color: var(--ink-soft);
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--tone-success-dot);
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-success-dot) 14%, transparent);
 }
 
 .sb-acts {
@@ -188,7 +166,6 @@ const { t } = useI18n()
 }
 
 @media (max-width: 900px) {
-  .sb-live { font-size: 11.5px; }
 
   .status-band {
     flex-direction: column;
@@ -204,7 +181,6 @@ const { t } = useI18n()
 
 @media (max-width: 640px) {
   .sb-title { font-size: 19px; }
-  .sb-sub { display: none; }
   .sb-right { flex-wrap: wrap; gap: 10px; }
   /* 两枚入口各自半行,完整文案不再被 105px 的窄条裁掉 */
   .sb-acts {

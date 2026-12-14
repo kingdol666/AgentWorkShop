@@ -1,46 +1,38 @@
 # 快速开始
 
+**只想试用工作台？** 安装已发布的版本，用脚本引擎 `mock` 完成第一次对话。不需要模型凭据、Docker 或设备。本站的源码更新见[更新日志](./changelog.md)；已发布版本和资产以 [GitHub 最新发布](https://github.com/kingdol666/AgentWorkShop/releases/latest)为准，npm 上的版本可能不同。
+
 ## 前置条件
 
-```bash
-node -v   # Node.js 24.x >= 24.11.0 或 >= 26.0.0（需要支持 FTS5 的 node:sqlite）
-```
-
-> 工作台可用 `mock` 引擎熟悉流程；运行真实 Agent 作业时，请选择实际执行引擎并配置模型。平台支持进程内（含 `aw-pi`）、常驻会话和无头 CLI 三类引擎。具体安装方式、模型与凭据要求见[多 Harness Agent 团队](/guide/multi-harness)。
-> 数采默认用内置后端,不需要 Docker;需要独立的 MQTT / TimescaleDB / MinIO 时切换到 Docker 模式,依赖端口被占用会自动改用空闲端口,见下文「数采后端」一节。
+CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且 `node:sqlite` 支持 FTS5。Windows 安装器（若发布页提供）自带运行时。
 
 ## 选择安装方式
 
-**要运行 v0.26.13：** 从 [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13) 下载 `agentworkshop-0.26.13.tgz` 与 `SHA256SUMS.txt`，核对该 tarball 的 SHA-256 后运行：
+从 [GitHub 最新发布](https://github.com/kingdol666/AgentWorkShop/releases/latest) 下载 `agentworkshop-X.Y.Z.tgz` 与同一发布的 `SHA256SUMS.txt`。将 `X.Y.Z` 替换为文件名中的版本号。先计算文件的 SHA-256（`sha256sum agentworkshop-X.Y.Z.tgz`，或 PowerShell 中的 `Get-FileHash ./agentworkshop-X.Y.Z.tgz -Algorithm SHA256`），确认与清单一致，再运行：
 
 ```bash
-npm install -g ./agentworkshop-0.26.13.tgz
+npm install -g ./agentworkshop-X.Y.Z.tgz
 aw start
 ```
 
-v0.26.13 尚未发布到 npm；请从 GitHub Release 下载 tarball 或 Windows 安装器。registry 当前仍是 v0.26.11，`npm install -g agentworkshop@0.26.13` 与 `aw update` 都不会装到这个版本。
+发布包已包含生产构建，无需再次构建。若发布页提供 Windows x64 安装器，可下载、校验后启动桌面应用。
+
+## 第一次对话
+
+1. CLI 启动后打开 `http://localhost:3001`，或直接打开桌面应用。新实例的首个注册账号成为管理员。CLI 默认使用 `~/.AgentWorkShop` 存放配置和数据；隔离试用时，在启动前将 `AW_HOME` 指向一个全新的目录。
+2. 进入工作流工作区，新建普通频道，在 Leader 的引擎设置中选 `mock`。打开**新对话**并发送普通消息，脚本引擎会回复并创建会话。
+3. 用任务模式或 `/task` 提交可跟踪任务。[工作台指南](./harness-ui.md)介绍侧栏分组和会话操作；换用真实模型时参见[执行引擎指南](./multi-harness.md)。
 
 ## 方式 A —— 安装 npm 上已有的版本
 
-```bash
-npm install -g agentworkshop     # → `aw` / `agentworkshop` 进入 PATH
-aw start                         # 发布包自带预构建 .output/,直接启动 → http://localhost:3001
-```
-
-发布到 npm 的 tarball 已包含生产构建产物(`prepublishOnly` 打包前构建一次),
-因此 `aw start` **不会重新构建**,也无需 `pnpm install`;只有**源码检出**在缺
-`.output/` 时会首启构建一次(约 2-3 分钟)。
-
-首次启动时一切初始化进配置根 **`~/.AgentWorkShop`**:默认 `config.yml`、含随机会话密钥的
-`.env`、`runtime-settings.json`、docker-compose 种子、空的 `data/` 目录。
-全部运行数据(SQLite/JSON 仓库/备份/日志)都落在配置根 —— **配置与数据跟着安装走,与当前
-工作目录和环境无关**。
-
-不想安装、只想跑一次?
+先用 `npm view agentworkshop version` 核对 registry 提供的是所需版本，再运行：
 
 ```bash
-npx agentworkshop start          # 拉取即运行(仍会引导 ~/.AgentWorkShop 配置根,并非零残留)
+npm install -g agentworkshop
+aw start
 ```
+
+`npx agentworkshop start` 也从 npm registry 取包并启动，仍会初始化配置和数据目录。它不会安装仅在 GitHub 发布的版本。
 
 ## 方式 B —— 源码运行
 
@@ -94,15 +86,14 @@ Docker 模式下,**依赖端口被占用不会导致启动失败**。服务启�
 
 ## 更新
 
+`aw update` 查询 npm registry，而非 GitHub：
+
 ```bash
-aw update                              # 检查 + 就地更新全局安装
-aw update --check                      # 只报告,不安装
-npm install -g agentworkshop@latest    # 手动等效
+aw update --check
+aw update
 ```
 
-版本遵循 semver;每次 `aw start` 会校验配置根并在新版变更布局时就地迁移 —— **升级不丢数据**。
-(注意:国内 npmmirror 镜像同步官方源有分钟级延迟,取最新版可加
-`--registry https://registry.npmjs.org`。)
+如果目标版本仅在 GitHub 提供，请从[发布页](https://github.com/kingdol666/AgentWorkShop/releases/latest) 下载并校验该版本的 tarball，再用上面的本地安装命令。Windows 桌面端使用独立的 GitHub Releases 更新通道。更新前备份运行数据。
 
 ## 下一步
 

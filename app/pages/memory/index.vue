@@ -840,14 +840,14 @@ async function loadProviderHint(): Promise<void> {
           v-model:value="filters.q"
           allow-clear
           :placeholder="t('memoryCenter.searchPlaceholder')"
-          style="max-width: 260px"
+          :aria-label="t('memoryCenter.searchPlaceholder')"
           @press-enter="load"
         />
         <a-select
           v-model:value="filters.scopeKind"
           allow-clear
           :placeholder="t('memoryCenter.col.scope')"
-          style="width: 140px"
+          :aria-label="t('memoryCenter.col.scope')"
         >
           <a-select-option
             v-for="s in scopes"
@@ -861,7 +861,7 @@ async function loadProviderHint(): Promise<void> {
           v-model:value="filters.status"
           allow-clear
           :placeholder="t('memoryCenter.col.status')"
-          style="width: 130px"
+          :aria-label="t('memoryCenter.col.status')"
         >
           <a-select-option
             v-for="s in statuses"
@@ -875,7 +875,7 @@ async function loadProviderHint(): Promise<void> {
           v-model:value="filters.kind"
           allow-clear
           :placeholder="t('memoryCenter.curation.kind')"
-          style="width: 150px"
+          :aria-label="t('memoryCenter.curation.kind')"
           @change="load"
         >
           <a-select-option value="semantic">
@@ -901,6 +901,7 @@ async function loadProviderHint(): Promise<void> {
       </section>
 
       <a-table
+        :scroll="{ x: 780 }"
         :columns="columns"
         :data-source="items"
         :loading="loading"
@@ -1352,10 +1353,9 @@ async function loadProviderHint(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
-.toolbar > :deep(.ant-input-affix-wrapper) { flex: 1 1 200px; min-width: 0; }
-.toolbar :deep(.ant-select) { max-width: 100%; }
+.toolbar > :deep(.ant-input-affix-wrapper) { flex: 2 1 220px; min-width: 0; }
+.toolbar > :deep(.ant-select) { flex: 1 1 128px; min-width: 0; }
 .aw-memory-page > :deep(.ant-table-wrapper) { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
-.aw-memory-page > :deep(.ant-table-wrapper .ant-table-content > table) { min-width: 780px; }
 .aw-memory-page > :deep(.ant-table-wrapper .ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
 .aw-memory-page > :deep(.ant-table-wrapper .ant-table-tbody > tr > td) { padding-block: 11px; }
 .aw-memory-page > :deep(.ant-table-wrapper .ant-table-placeholder .ant-table-cell) { padding-block: 28px; }
@@ -1375,8 +1375,7 @@ async function loadProviderHint(): Promise<void> {
 @media (max-width: 640px) {
   .view-switch :deep(.ant-segmented) { width: 100%; }
   .view-switch :deep(.ant-segmented-item) { flex: 1 1 calc(50% - 4px); justify-content: center; }
-  .toolbar > :deep(.ant-input-affix-wrapper) { flex-basis: 100%; max-width: 100% !important; }
-  .toolbar :deep(.ant-select) { flex: 1 1 112px; min-width: 0; }
+  .toolbar > :deep(.ant-input-affix-wrapper) { flex-basis: 100%; }
   .industry-body :deep(.ant-space) { display: flex; flex-wrap: wrap; max-width: 100%; }
   .industry-body :deep(.ant-space-item) { min-width: 0; max-width: 100%; }
   .industry-body :deep(.ant-select), .industry-body :deep(.ant-input) { max-width: 100%; }

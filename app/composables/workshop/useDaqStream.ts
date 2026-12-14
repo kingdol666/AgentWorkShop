@@ -118,7 +118,8 @@ const createStore = () => {
   // id→节点 O(1) 索引(存 reactive 代理,消费方走索引读取仍被依赖追踪);
   // 身份仅在 push/splice/load 时变化,故仅在这些点维护,热路径(读数合批/帧入账)免全表 find
   const nodeIndex = new Map<string, DaqNodeLive>()
-  const alarms = reactive<DaqAlarmRow[]>([]) // S5:未确认报警(轮询 + ack 后刷新)
+  const alarms = reactive<DaqAlarmRow[]>([]) // S5:未确认报警(REST 快照 + WS/ack 增量)
+  let alarmRefresh: { changes: Map<string, DaqAlarmRow | null>, done: Promise<void> } | undefined
   const controller = reactive<DaqControllerState>({ running: true, defaultIntervalMs: 1000, defaultPublishIntervalMs: 0, queryDisplayIntervalMs: 5000, nodesTotal: 0, nodesOnline: 0 })
   const meta = reactive<DaqBackendMeta>({
     tsdb: '…', queue: '…', drivers: DAQ_DRIVERS.map(d => ({ kind: d.kind, label: d.label, status: d.status, configFields: d.configFields })), driverAvailable: {},
@@ -265,14 +266,13 @@ const createStore = () => {
     // S5 实时告警:server 权威事件直推(报警进入轨插入;ack 确认后移出未确认列表)
     else if (e.type === 'daq.alarm') {
       const p = e.payload as unknown as DaqAlarmRow
-      if (!alarms.some(a => a.id === p.id)) alarms.unshift(p)
+      const existing = alarms.find(a => a.id === p.id)
+      alarmRefresh?.changes.set(p.id, existing ?? p)
+      if (!existing) alarms.unshift(p)
     }
     else if (e.type === 'daq.alarm.changed') {
-      const p = e.payload as unknown as { id: string, ackedAt?: string, recovered?: boolean }
-      if (p.ackedAt) {
-        const i = alarms.findIndex(a => a.id === p.id)
-        if (i >= 0) alarms.splice(i, 1)
-      }
+      const p = e.payload as { id?: string, ackedAt?: string }
+      if (p.id && p.ackedAt) removeAlarm(p.id)
     }
   }
 
@@ -373,21 +373,58 @@ const createStore = () => {
     return data.test
   }
 
-  // ---------- 报警(S5):未确认报警轮询 + 确认(ack 后 server 广播 changed,其余客户端靠轮询收敛) ----------
+  // ---------- 报警(S5):REST 基线 + WS/ack 增量 ----------
 
-  async function fetchAlarms(): Promise<void> {
+  function removeAlarm(id: string): void {
+    // Record the removal even if the initial snapshot has not shown this row yet.
+    alarmRefresh?.changes.set(id, null)
+    const i = alarms.findIndex(a => a.id === id)
+    if (i >= 0) alarms.splice(i, 1)
+  }
+
+  function fetchAlarms({ supersede = false } = {}): Promise<void> {
+    if (import.meta.server) return Promise.resolve()
+    // Dashboard and DAQ polling share a GET. Only a post-ack refresh needs a new one.
+    if (alarmRefresh && !supersede) return alarmRefresh.done
+    const changes = new Map<string, DaqAlarmRow | null>()
+    const done = loadAlarmSnapshot(changes)
+    alarmRefresh = { changes, done }
+    return done
+  }
+
+  async function loadAlarmSnapshot(changes: Map<string, DaqAlarmRow | null>): Promise<void> {
     try {
-      const data = await api<{ alarms: DaqAlarmRow[] }>('/alarms?scope=open&limit=50')
-      alarms.splice(0, alarms.length, ...(data.alarms ?? []))
+      // A hung poll must settle: otherwise every later poll reuses the same
+      // promise and the queue stays in loading/last-known indefinitely.
+      const data = await api<{ alarms: DaqAlarmRow[] }>('/alarms?scope=open&limit=50', { signal: AbortSignal.timeout(15000) })
+      if (alarmRefresh?.changes !== changes) return
+      if (!Array.isArray(data?.alarms)) throw new Error('Missing alarm snapshot')
+      // Only replay changes observed since this request started. Unrelated rows
+      // still come from the snapshot, as do metadata for live rows it includes.
+      const snapshot = new Map(data.alarms.map(row => [row.id, row]))
+      const added: DaqAlarmRow[] = []
+      for (const [id, row] of changes) {
+        if (row === null) snapshot.delete(id)
+        else if (!snapshot.has(id)) added.push(row)
+      }
+      alarms.splice(0, alarms.length, ...added.reverse(), ...snapshot.values())
+      store.alarmsLoaded = true
+      store.alarmsFailed = false
     }
     catch {
-      // 报警轮询失败静默(主链路不受影响;下一轮重试)
+      if (alarmRefresh?.changes === changes) store.alarmsFailed = true
+    }
+    finally {
+      if (alarmRefresh?.changes === changes) alarmRefresh = undefined
     }
   }
 
   async function ackAlarm(id: string): Promise<void> {
-    await api(`/alarms/${id}/ack`, { method: 'POST' })
-    await fetchAlarms()
+    const data = await api<{ acked: boolean }>(`/alarms/${encodeURIComponent(id)}/ack`, { method: 'POST' })
+    // The server confirms the write even if the WS frame is missed. A no-op
+    // acknowledgment is not a positive confirmation; let the snapshot reconcile it.
+    if (data?.acked === true) removeAlarm(id)
+    await fetchAlarms({ supersede: true })
   }
 
   /** 手动重连基础设施(探测→Docker 拉起→重建后端→恢复采集);随后刷新基线 */
@@ -477,6 +514,8 @@ const createStore = () => {
     setNodeBindings,
     controllerAction,
     alarms,
+    alarmsLoaded: false,
+    alarmsFailed: false,
     fetchAlarms,
     ackAlarm,
     nodeById: (id: string): DaqNodeLive | undefined => nodeIndex.get(id) ?? nodes.find(n => n.id === id),

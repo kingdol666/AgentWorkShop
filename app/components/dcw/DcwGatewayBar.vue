@@ -4,6 +4,7 @@
  * 指标由页面下发(server 权威),动作一律回抛页面。
  */
 defineProps<{
+  snapshotFresh: boolean
   running: boolean
   nodesOnline: number
   nodesTotal: number
@@ -22,7 +23,7 @@ const emit = defineEmits<{
   <section class="aw-tile ctrl-card">
     <div class="ctrl-left">
       <a-popconfirm
-        v-if="running"
+        v-if="running || !snapshotFresh"
         :title="$t('dcwDetail.pauseAllConfirm')"
         :ok-text="$t('common.confirm')"
         :cancel-text="$t('common.cancel')"
@@ -40,6 +41,7 @@ const emit = defineEmits<{
         v-else
         class="aw-pill"
         :title="$t('dcwDetail.k1snap154')"
+        :disabled="!snapshotFresh"
         @click="emit('toggle', 'resume')"
       >
         <span class="i-tabler-player-play" />

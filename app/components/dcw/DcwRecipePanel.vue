@@ -8,6 +8,7 @@ import type { ProductView, RecipeRunView, RecipeView, RecipeRunData } from '#sha
 import type { StaleRef } from '../../pages/dcw/composables/useDcwDetailScope'
 
 defineProps<{
+  snapshotFresh: boolean
   lineProducts: ProductView[]
   visibleRecipes: RecipeView[]
   lineRuns: RecipeRunView[]
@@ -169,6 +170,7 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
         <div class="recipe-actions">
           <button
             class="pill-btn"
+            :disabled="!snapshotFresh"
             @click="emit('apply', r.id)"
           >
             {{ $t('dcwDetail.k1497qvr071') }}

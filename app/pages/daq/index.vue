@@ -22,7 +22,9 @@ import { useDaqOptimizations } from './composables/useDaqOptimizations'
 import { useDaqTemplateIconLabels, useDaqTemplates } from './composables/useDaqTemplates'
 import './daq-page.css'
 
-const { t: tt } = useI18n()
+const { t: tt, locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
+const daqDescription = computed(() => zh.value ? '监测采集节点、实时读数和入库状态。' : 'Acquisition nodes, live readings, and storage status.')
 
 definePageMeta({ layout: 'default' })
 useHead({ title: () => tt('titles.daq') })
@@ -137,6 +139,10 @@ const addNode = useDaqAddNode(driverCatalog, tt)
 // ---------- 自定义信号模板管理 ----------
 const tpl = useDaqTemplates(tt)
 const iconLabels = useDaqTemplateIconLabels(tt)
+function openTemplates(): void {
+  tpl.tplOpen.value = true
+  tpl.resetTplForm()
+}
 
 // ---------- Agent 优化记录面板 ----------
 const opt = useDaqOptimizations()
@@ -151,15 +157,27 @@ const opt = useDaqOptimizations()
         </p>
         <h1>{{ $t('daq.k1emg364011') }}</h1>
         <p class="sub">
-          {{ $t('daq.k1wmg2bz012') }}
+          {{ daqDescription }}
         </p>
       </div>
       <div class="badges mono">
+        <a
+          class="badge controller-link"
+          href="#daq-controller"
+        >
+          <span
+            class="i-tabler-adjustments-horizontal"
+            aria-hidden="true"
+          />
+          {{ zh ? "采集控制器" : "DAQ controller" }}
+        </a>
         <span
+          v-if="daq.loaded && !daq.error"
           class="badge"
           :title="$t('daq.k1tsdbtip133')"
         >TSDB · {{ daq.meta.tsdb }}</span>
         <span
+          v-if="daq.loaded && !daq.error"
           class="badge"
           :title="$t('daq.k1queuet134')"
         >QUEUE · {{ daq.meta.queue }}</span>
@@ -167,7 +185,7 @@ const opt = useDaqOptimizations()
     </div>
 
     <DaqLineBanner
-      :loaded="daq.loaded"
+      :loaded="daq.loaded && !daq.error && dcw.loaded && !dcw.error"
       :filtered-line="filteredLine"
       :filtered-line-state="filteredLineState"
       :any-line-active="anyLineActive"
@@ -186,15 +204,41 @@ const opt = useDaqOptimizations()
       @ack-all="ackAll"
     />
 
+    <DaqNodePanel
+      v-model:table-el="nodesTableRef"
+      v-model:filters="filters"
+      :has-filters="hasFilters"
+      :lines="dcw.lines"
+      :bound-devices="boundDevices"
+      :template-options="templateOptions"
+      :driver-options="driverOptions"
+      :filtered-count="filteredNodes.length"
+      :total-count="daq.nodes.length"
+      :ops-recent="opsLog.recent"
+      :ops-kind-label="opsKindLabel"
+      :ops-time="opsTime"
+      :visible-nodes="visibleNodes"
+      :mobile-nodes="filteredNodes"
+      :pad-top-px="padTopPx"
+      :pad-bottom-px="padBottomPx"
+      :loading="!daq.loaded && !daq.error"
+      :loaded="daq.loaded"
+      :error="daq.error"
+      @clear-filters="clearFilters"
+      @open-add="addNode.open.value = true"
+      @open-templates="openTemplates"
+      @retry="daq.load"
+    />
+
     <DaqControlCard
       v-model:controller="daq.controller"
       :meta="daq.meta"
       :lines="dcw.lines"
       :line-state-of="(id: string) => dcw.lineStateOf(id)"
+      :ready="daq.loaded && !daq.error"
+      :lines-ready="dcw.loaded && !dcw.error"
       @action="(a: 'pause' | 'resume') => daq.controllerAction(a)"
       @config="onControllerConfig"
-      @open-add="addNode.open.value = true"
-      @open-templates="tpl.tplOpen.value = true; tpl.resetTplForm()"
     />
 
     <DaqAddNodeModal
@@ -246,36 +290,6 @@ const opt = useDaqOptimizations()
       @series="opt.showOptSeries"
       @rollback="opt.rollbackRecord"
     />
-
-    <DaqNodePanel
-      v-model:table-el="nodesTableRef"
-      v-model:filters="filters"
-      :has-filters="hasFilters"
-      :lines="dcw.lines"
-      :bound-devices="boundDevices"
-      :template-options="templateOptions"
-      :driver-options="driverOptions"
-      :filtered-count="filteredNodes.length"
-      :total-count="daq.nodes.length"
-      :ops-recent="opsLog.recent"
-      :ops-kind-label="opsKindLabel"
-      :ops-time="opsTime"
-      :visible-nodes="visibleNodes"
-      :mobile-nodes="filteredNodes"
-      :pad-top-px="padTopPx"
-      :pad-bottom-px="padBottomPx"
-      :loading="!daq.loaded && !daq.error"
-      :loaded="daq.loaded"
-      :error="daq.error"
-      @clear-filters="clearFilters"
-    />
-
-    <p
-      v-if="daq.error"
-      class="err"
-    >
-      {{ daq.error }}(<NuxtLink to="/workshop">{{ $t('daq.k1bhhheq077') }}</NuxtLink>)
-    </p>
   </div>
 </template>
 
@@ -293,8 +307,9 @@ const opt = useDaqOptimizations()
 }
 .infra-banner :deep(.txt) { min-width: 0; overflow-wrap: anywhere; }
 .infra-banner :deep(small) { font-variant-numeric: tabular-nums; }
-.page > .table-card { border-radius: var(--radius-panel); }
-.table-card :deep(.tbl-toolbar) { flex-wrap: wrap; gap: 8px; }
+.controller-link { color: var(--ink); text-decoration: none; }
+.controller-link:hover { background: var(--hover-tint); }
+.controller-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* Keep the virtual node table's row height and scroll container unchanged. */
 @media (max-width: 640px) {

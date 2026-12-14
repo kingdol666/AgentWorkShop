@@ -29,17 +29,20 @@ interface DaqMetaState {
 
 defineProps<{
   meta: DaqMetaState
+  ready: boolean
+  linesReady: boolean
   /** 产线清单(状态带逐线一 pill;运行态走 lineStateOf 回调) */
   lines: LineView[]
   lineStateOf: (lineId: string) => { active: boolean, productName: string | null, recipeName: string | null }
 }>()
 
+const { locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
+
 const emit = defineEmits<{
   /** 模板实际只发 pause/resume;类型契约与实现对齐(此前声明的 start/stop 是 dead API) */
-  'action': [action: 'pause' | 'resume']
-  'config': [intervalMs: number, publishIntervalMs: number]
-  'open-add': []
-  'open-templates': []
+  action: [action: 'pause' | 'resume']
+  config: [intervalMs: number, publishIntervalMs: number]
 }>()
 
 /** 控制器状态经 v-model 传入(与页面同一 reactive 对象) */
@@ -79,9 +82,26 @@ function applyCycles(): void {
 </script>
 
 <template>
-  <section class="aw-tile ctrl-card">
-    <div class="ctrl-row">
-      <div class="ctrl-left">
+  <section
+    id="daq-controller"
+    class="aw-tile ctrl-card"
+    aria-labelledby="daq-controller-title"
+  >
+    <div class="global-scope">
+      <div>
+        <h2 id="daq-controller-title">
+          {{ zh ? "全局采集控制" : "Global acquisition control" }}
+        </h2>
+        <p>{{ zh ? "作用于所有已启用的采集节点，不会启停产线。" : "Applies to all enabled DAQ nodes. Does not start or stop line runs." }}</p>
+      </div>
+      <div
+        v-if="ready"
+        class="global-action"
+      >
+        <span
+          class="global-state"
+          :class="{ paused: !controller.running }"
+        >{{ controller.running ? (zh ? "采集已启用" : "Acquisition enabled") : (zh ? "采集已暂停" : "Acquisition paused") }}</span>
         <a-popconfirm
           v-if="controller.running"
           :title="$t('daq.pauseAllConfirm')"
@@ -90,6 +110,7 @@ function applyCycles(): void {
           @confirm="emit('action', 'pause')"
         >
           <button
+            type="button"
             class="aw-pill danger"
             :title="$t('daq.k1snap145')"
           >
@@ -99,85 +120,90 @@ function applyCycles(): void {
         </a-popconfirm>
         <button
           v-else
-          class="aw-pill"
+          type="button"
+          class="aw-pill outline"
           :title="$t('daq.k1snap145')"
           @click="emit('action', 'resume')"
         >
           <span class="i-tabler-player-play" />
           {{ $t('daq.knxpdpt111') }}
         </button>
-        <label class="cycle mono">
-          {{ $t('daq.k1ifahxj016') }}
-          <input
-            v-model="intervalDraft"
-            type="number"
-            min="200"
-            max="60000"
-            step="100"
-            :placeholder="String(controller.defaultIntervalMs)"
-            :class="{ dirty: intervalDirty }"
-            @keyup.enter="applyCycles"
-          >ms
-        </label>
-        <label
-          class="cycle mono"
-          :title="$t('daq.k1e8lcoo001')"
-        >
-          {{ $t('daq.k1if98n0017') }}
-          <input
-            v-model="publishDraft"
-            type="number"
-            min="0"
-            max="60000"
-            step="100"
-            :placeholder="String(controller.defaultPublishIntervalMs)"
-            :class="{ dirty: publishDirty }"
-            @keyup.enter="applyCycles"
-          >ms
-        </label>
-        <button
-          v-if="cyclesDirty"
-          class="aw-pill apply-btn"
-          :title="$t('daq.applyCyclesTip')"
-          @click="applyCycles"
-        >
-          <span class="i-tabler-check" />
-          {{ $t('daq.applyCycles') }}
-        </button>
       </div>
-      <div class="ctrl-right">
-        <span class="ctrl-metrics mono">
-          <span>{{ $t('daq.k45uio067') }} {{ controller.nodesOnline }}/{{ controller.nodesTotal }}</span>
-          <span class="sep">·</span>
-          <span :title="$t('daq.k1yztsu4002')">{{ $t('daq.k3xagp087') }} {{ meta.produced }}</span>
-          <span class="sep">·</span>
-          <span :title="$t('daq.ko09iha003')">{{ $t('daq.k427eu088') }} {{ meta.consumed }}</span>
-          <span class="sep">·</span>
-          <span
-            :class="{ warn: (meta.dropped ?? 0) > 0 }"
-            :title="$t('daq.k1droptip135')"
-          >{{ $t('daq.k3w8go089') }} {{ meta.dropped }}</span>
-          <span class="sep">·</span>
-          <span :title="$t('daq.kj1jbmw004')">{{ $t('daq.k3wusd090') }} {{ meta.samplesStored }}</span>
-        </span>
-        <button
-          class="aw-pill outline add-btn"
-          @click="emit('open-templates')"
-        >
-          <span class="i-tabler-adjustments-horizontal" />
-          {{ $t('daq.k1f5cv0s018') }}
-        </button>
-        <button
-          class="aw-pill add-btn"
-          @click="emit('open-add')"
-        >
-          <span class="i-tabler-plus" />
-          {{ $t('daq.k1fn0ukb019') }}
-        </button>
-      </div>
+      <span
+        v-else
+        class="global-state"
+      >{{ zh ? "控制器状态不可用" : "Controller status unavailable" }}</span>
     </div>
+
+    <details
+      v-if="ready"
+      class="ctrl-settings"
+    >
+      <summary>{{ zh ? "采集周期与管线指标" : "Acquisition intervals and pipeline metrics" }}</summary>
+      <div class="ctrl-row">
+        <div class="ctrl-left">
+          <label class="cycle mono">
+            {{ $t('daq.k1ifahxj016') }}
+            <input
+              v-model="intervalDraft"
+              type="number"
+              min="200"
+              max="60000"
+              step="100"
+              :placeholder="String(controller.defaultIntervalMs)"
+              :class="{ dirty: intervalDirty }"
+              @keyup.enter="applyCycles"
+            >ms
+          </label>
+          <label
+            class="cycle mono"
+            :title="$t('daq.k1e8lcoo001')"
+          >
+            {{ $t('daq.k1if98n0017') }}
+            <input
+              v-model="publishDraft"
+              type="number"
+              min="0"
+              max="60000"
+              step="100"
+              :placeholder="String(controller.defaultPublishIntervalMs)"
+              :class="{ dirty: publishDirty }"
+              @keyup.enter="applyCycles"
+            >ms
+          </label>
+          <button
+            v-if="cyclesDirty"
+            class="aw-pill apply-btn"
+            :title="$t('daq.applyCyclesTip')"
+            @click="applyCycles"
+          >
+            <span class="i-tabler-check" />
+            {{ $t('daq.applyCycles') }}
+          </button>
+        </div>
+        <div class="ctrl-right">
+          <span class="ctrl-metrics mono">
+            <span>{{ $t('daq.k45uio067') }} {{ controller.nodesOnline }}/{{ controller.nodesTotal }}</span>
+            <span class="sep">·</span>
+            <span :title="$t('daq.k1yztsu4002')">{{ $t('daq.k3xagp087') }} {{ meta.produced }}</span>
+            <span class="sep">·</span>
+            <span :title="$t('daq.ko09iha003')">{{ $t('daq.k427eu088') }} {{ meta.consumed }}</span>
+            <span class="sep">·</span>
+            <span
+              :class="{ warn: (meta.dropped ?? 0) > 0 }"
+              :title="$t('daq.k1droptip135')"
+            >{{ $t('daq.k3w8go089') }} {{ meta.dropped }}</span>
+            <span class="sep">·</span>
+            <span :title="$t('daq.kj1jbmw004')">{{ $t('daq.k3wusd090') }} {{ meta.samplesStored }}</span>
+          </span>
+        </div>
+      </div>
+    </details>
     <!-- 产线状态带:单行横向滚动,每产线一枚 pill(空心点=待机 / 实心呼吸点=运行中) -->
-    <div class="line-strip">
+    <div
+      v-if="linesReady"
+      class="line-strip"
+    >
       <span class="strip-label">
         <span class="i-tabler-route" />
         {{ $t('daq.k1b2o3b6020') }}<small class="mono">{{ lines.length }}</small>
@@ -205,7 +231,6 @@ function applyCycles(): void {
         >
           <span class="lp-dot" />
           <b>{{ $t('daq.k1el12b1022') }}</b>
-          <span class="sr-only">{{ $t('daq.k1x7jnru121') }}</span>
         </NuxtLink>
       </div>
     </div>
@@ -213,6 +238,30 @@ function applyCycles(): void {
 </template>
 
 <style scoped>
+.ctrl-card { scroll-margin-top: 16px; margin: 0; }
+.global-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--tone-warning-dot);
+  background: var(--paper-deep);
+}
+.global-scope h2 { margin: 0; font-size: var(--fs-title); color: var(--ink); }
+.global-scope p { margin: 3px 0 0; color: var(--ink-soft); overflow-wrap: anywhere; }
+.global-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.global-state { color: var(--ink-soft); font-size: 12px; }
+.global-state.paused { color: var(--tone-warning-dot); }
+.ctrl-settings summary { padding: 5px 0; cursor: pointer; color: var(--ink); font-weight: 600; }
+.ctrl-settings .ctrl-row { margin-top: 8px; }
+.global-scope button:focus-visible, .ctrl-settings summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .global-action { width: 100%; justify-content: space-between; }
+  .global-action .aw-pill { min-height: 40px; max-width: 100%; white-space: normal; }
+}
+
 /* 草稿态:未保存输入描警示边,与应用按钮成对出现(区别于已生效值) */
 .cycle input.dirty {
   border-color: var(--tone-warning-dot);
