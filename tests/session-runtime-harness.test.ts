@@ -38,7 +38,7 @@ function fixture(prepare?: (db: ReturnType<typeof openWorkshopDb>) => string | u
     config: { provider: 'local', model: 'gemma', effort: 'low' },
   })
   const clone = agents.create({
-    channelId: channel.id, templateId: null, name: '主管·session·1', harness: 'omp', role: 'worker',
+    channelId: channel.id, cloneOfAgentId: base.id, templateId: null, name: '主管·session·1', harness: 'omp', role: 'worker',
     config: { provider: 'local', model: 'gemma', effort: 'low' },
     prefabBindingJson,
   })

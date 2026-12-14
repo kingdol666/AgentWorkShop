@@ -1,3 +1,9 @@
+## v0.30.2 (unreleased) — Session runtime and memory isolation / 会话运行时与记忆隔离
+
+- **Session runtime**: runtime metadata is editable for owned active auto/task session clones, with replacement guarded at the next execution boundary; an in-flight turn is not interrupted. Explicit OMP provider/model selection fails closed instead of silently falling back. 会话自有的活动 auto/task clone 可编辑 runtime 元数据，并在下一条执行边界热重载；运行中的回合不被打断。OMP 显式 provider/model 被拒绝时 fail-closed，不静默回落。
+- **Memory isolation**: owner REST tool calls no longer inherit a clone's active session; session-scoped recall filters other sessions, while authorized owners may inspect closed task-session memories read-only. 记忆隔离：owner REST 工具调用不再继承 clone 的活动会话；会话检索排除其他会话，授权 owner 可只读查看已关闭任务会话记忆。
+- **UI assets**: remove false Tabler-prefix icon warnings and keep device-model fallback URLs canonical without bundling duplicate GLBs. UI 资源：消除 Tabler 前缀误告警，设备模型 fallback 使用规范静态 URL，避免重复打包 GLB。
+
 ## v0.30.1 — Workbench and documentation refresh / 工作台与文档更新（2026-12-14）
 
 - **Conversation**: align the reply and composer columns, distinguish user prompts from Agent replies, and improve Markdown tables, ordered lists, and knowledge citations. 会话正文与输入区对齐，区分用户和 Agent 消息，改进表格、编号列表和资料引用的渲染。

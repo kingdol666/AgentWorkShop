@@ -20,7 +20,7 @@ const HOME = join(ROOT, 'home')
 mkdirSync(HOME, { recursive: true })
 const PORT = 3994
 const BASE = `http://127.0.0.1:${PORT}`
-const EVID = join(REPO, 'docs/audit/evidence/2026-11-07-session-memory-runtime')
+const EVID = join(REPO, 'docs/audit/evidence/2026-12-14-session-memory-runtime-final-rerun')
 mkdirSync(EVID, { recursive: true })
 
 const child = spawn(process.execPath, [join(REPO, '.output/server/index.mjs')], {
@@ -165,8 +165,8 @@ try {
       for (const aid of instAgents) {
         const r = await api('GET', `/api/workshop/channels/${taskSession.channelId}/agents/${aid}/memories?limit=50`, undefined, H)
         const rows = r.data ?? []
-        instMemDebug = rows.map(m => ({ title: m.title, sessionId: m.sessionId }))
-        const hit = rows.find(m => m.sessionId === taskSession.id)
+        instMemDebug = rows.map(m => ({ kind: m.kind, title: m.title, sessionId: m.sessionId }))
+        const hit = rows.find(m => m.sessionId === taskSession.id && m.kind === 'episodic-task')
         if (hit) return { agentId: aid, ...hit }
       }
       return null
@@ -175,26 +175,28 @@ try {
   ok('M1', '运行时任务终态记忆带 task session 戳', !!stamped, JSON.stringify({ stamped: stamped ?? null, instAgents, instMemDebug: instMemDebug.slice(0, 6) }).slice(0, 900))
 
   // ── M2:检索隔离(实例频道 clone)──
-  let sHit = { status: 0, data: [] }
-  if (taskSession) {
+  let sHit = { status: 0, code: '', data: [] }
+  const stampedAgentId = stamped?.agentId ?? instAgents[0]
+  const stampedTitle = stamped?.title ?? '交付任务'
+  if (taskSession && stampedAgentId && stamped?.id) {
     await poll(async () => {
-      const r = await api('POST', `/api/workshop/channels/${taskSession.channelId}/agents/${instAgents[0]}/memories/search`, {
-        query: '交付任务', scope: 'session', sessionId: taskSession.id, limit: 10,
+      const r = await api('POST', `/api/workshop/channels/${taskSession.channelId}/agents/${stampedAgentId}/memories/search`, {
+        query: stampedTitle, scope: 'session', sessionId: taskSession.id, limit: 10,
       }, H)
       sHit = r
-      return r.status === 200 && (r.data ?? []).length > 0 ? r.data : null
+      return r.status === 200 && (r.data ?? []).some(m => m.id === stamped.id) ? r.data : null
     }, 20000)
   }
-  ok('M2a', 'scope=session + sessionId 命中本会话行', (sHit.data ?? []).some(m => m.sessionId === taskSession?.id), JSON.stringify(sHit.data ?? []).slice(0, 300))
-  const sMiss = taskSession
-    ? await api('POST', `/api/workshop/channels/${taskSession.channelId}/agents/${instAgents[0]}/memories/search`, {
-        query: '交付任务', scope: 'session', sessionId: 'sess-not-exist', limit: 10,
+  ok('M2a', 'scope=session + sessionId 命中本会话行', sHit.status === 200 && (sHit.data ?? []).some(m => m.id === stamped?.id && m.sessionId === taskSession?.id), JSON.stringify({ status: sHit.status, code: sHit.code, data: sHit.data ?? null }).slice(0, 400))
+  const sMiss = taskSession && stampedAgentId
+    ? await api('POST', `/api/workshop/channels/${taskSession.channelId}/agents/${stampedAgentId}/memories/search`, {
+        query: stampedTitle, scope: 'session', sessionId: 'sess-not-exist', limit: 10,
       }, H)
-    : { status: 0, data: [] }
-  ok('M2b', '其他 session → 空(作用域隔离)', sMiss.status === 200 && (sMiss.data ?? []).length === 0, JSON.stringify(sMiss.data ?? []).slice(0, 200))
-  const sAuto = taskSession
-    ? await api('POST', `/api/workshop/channels/${taskSession.channelId}/agents/${instAgents[0]}/memories/search`, {
-        query: '交付任务', scope: 'auto', sessionId: taskSession.id, limit: 10,
+    : { status: 0, code: '', data: [] }
+  ok('M2b', '不存在的 session 明确拒绝', sMiss.status === 403 && sMiss.code === 'SESSION_SCOPE_FORBIDDEN', JSON.stringify({ status: sMiss.status, code: sMiss.code, data: sMiss.data ?? null }).slice(0, 300))
+  const sAuto = taskSession && stampedAgentId
+    ? await api('POST', `/api/workshop/channels/${taskSession.channelId}/agents/${stampedAgentId}/memories/search`, {
+        query: stampedTitle, scope: 'auto', sessionId: taskSession.id, limit: 10,
       }, H)
     : { status: 0, data: [] }
   ok('M2c', 'auto 档 + sessionId 也可命中', sAuto.status === 200 && (sAuto.data ?? []).some(m => m.sessionId === taskSession?.id), JSON.stringify(sAuto.data ?? []).slice(0, 200))
@@ -211,7 +213,10 @@ try {
   }, 15000)
   ok('M3b', 'REST 落库行为频道级(sessionId 空)', !!savedRow && (savedRow.sessionId ?? '') === '', JSON.stringify(savedRow ?? {}).slice(0, 400))
   const sessSearchNoCtx = await invoke('search_memory', { query: '跨会话', scope: 'session' })
-  ok('M3c', 'scope=session 无会话态 → 明确拒绝', sessSearchNoCtx.status === 200 && /没有 session 上下文/.test(String(sessSearchNoCtx.data?.result?.text ?? '')), JSON.stringify(sessSearchNoCtx).slice(0, 400))
+  ok('M3c', 'scope=session 无会话态 → 明确拒绝', sessSearchNoCtx.status === 200 && sessSearchNoCtx.data?.result?.isError === true && /没有 session 上下文/.test(String(sessSearchNoCtx.data?.result?.text ?? '')), JSON.stringify(sessSearchNoCtx).slice(0, 400))
+  const sessionlessPrivateSearch = await invoke('search_memory', { query: '会话作用域存储', scope: 'private' })
+  const sessionlessPrivateText = String(sessionlessPrivateSearch.data?.result?.text ?? '')
+  ok('M3d', 'REST private 检索不继承 runtime session', sessionlessPrivateSearch.status === 200 && sessionlessPrivateSearch.data?.result?.isError !== true && !sessionlessPrivateText.includes('决策：'), JSON.stringify(sessionlessPrivateSearch).slice(0, 400))
 
   // ── M4:UI 徽标数据源 ──
   const listAll = await api('GET', `/api/workshop/channels/${channelId}/agents/${cloneId}/memories?limit=50`, undefined, H)

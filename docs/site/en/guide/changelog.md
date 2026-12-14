@@ -1,3 +1,9 @@
+## v0.30.2 (unreleased) — Session runtime and memory isolation
+
+- **Session runtime hot reload**: independently owned clones in active auto/task sessions can edit runtime metadata. New settings apply at the next not-yet-started message without interrupting an in-flight turn. Rejected explicit OMP model selections no longer silently fall back.
+- **Memory session boundaries**: owner REST tool calls no longer guess and inherit an active session; session recall filters exactly by session. Authorized users can read closed task-session memories, and `scope=session` without context returns an explicit error.
+- **Icons and device assets**: the `i-tabler` selector prefix is no longer misread as an icon, and device GLB fallbacks use canonical static URLs without duplicate bundle copies.
+
 ## v0.30.1 — Workbench and documentation refresh (2026-12-14)
 
 - **Conversation reading**: user prompts align to the right and Agent replies lose the bubble, sharing one reading column with the composer. Markdown headings stay separate when they follow prose or a table, headings containing a pipe no longer merge into tables, and repeated blank lines no longer produce stray breaks. Tables, ordered lists, knowledge citations, and unclosed code fences gained regressions.

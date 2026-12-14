@@ -8,13 +8,69 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
+import { createGenerator } from 'unocss'
+import unoConfig from '../uno.config'
 import { isPendingApproval } from '../app/utils/pending-approval'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf-8')
+
+test('UnoCSS ignores the Tabler selector prefix without suppressing real icons', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const uno = await createGenerator(unoConfig)
+  const result = await uno.generate(`
+    .ant-btn > span[class*="i-tabler"] + span { margin: 0 }
+    <span class="i-tabler-search"></span>
+  `)
+
+  assert.ok(result.matched.has('i-tabler-search'), 'template icon must generate CSS')
+  assert.ok(result.matched.has('i-tabler-message-plus'), 'safelisted icon must generate CSS')
+  assert.match(result.css, /data:image\/svg\+xml/)
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [])
+})
+
+test('the built device fallback uses public URLs without bundling duplicate models', async (t) => {
+  // pnpm exposes Vite through Nuxt, not as a root dependency.
+  const require = createRequire(import.meta.url)
+  const nuxtRequire = createRequire(require.resolve('nuxt/package.json'))
+  const { build } = await import(pathToFileURL(nuxtRequire.resolve('vite')).href)
+  const { output } = await build({
+    root: ROOT,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [{
+      name: 'mock-auth-session',
+      resolveId: (id: string) => id === '~/utils/auth-session' ? '\0mock-auth-session' : null,
+      load: (id: string) => id === '\0mock-auth-session' ? 'export const readAuthToken = () => null' : null,
+    }],
+    build: {
+      write: false,
+      copyPublicDir: false,
+      rolldownOptions: {
+        input: join(ROOT, 'app/composables/workshop/useCharacterAssets.ts'),
+        preserveEntrySignatures: 'strict',
+      },
+    },
+  }) as { output: { type: string, fileName: string, code?: string }[] }
+
+  const code = output.find(item => item.type === 'chunk')?.code
+  assert.ok(code)
+  t.mock.method(globalThis, 'fetch', async () => new Response('unavailable', { status: 503 }))
+  const { useCharacterAssets } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+  const store = useCharacterAssets() as { loaded: boolean, models: { id: string, file: string }[] }
+  await setImmediate()
+  assert.equal(store.loaded, true)
+  const urls = store.models.filter(model => model.id.startsWith('dev-folder-')).map(model => model.file).sort()
+  const expected = readdirSync(join(ROOT, 'public/assets/game/devices'))
+    .filter(file => file.endsWith('.glb')).map(file => `/assets/game/devices/${file}`).sort()
+  assert.deepEqual(urls, expected)
+  assert.ok(!output.some(item => item.fileName.endsWith('.glb')), 'device models already ship in public/')
+})
 
 test('B2: isPendingApproval 只认显式 pending===true', () => {
   assert.equal(isPendingApproval({ pending: true, requestId: 'ap-1' }), true)

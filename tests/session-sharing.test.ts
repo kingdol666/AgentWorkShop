@@ -449,6 +449,14 @@ test('local worker belongs only to its session and supports existing runtime edi
     const b = await f.manager.createChannelSession({ channelId, actor: owner })
     assert.deepEqual(b.members.map(row => row.baseAgentId), [leadAgentId])
     assert.ok(!f.manager.listSessionRuntime(channelId, b.sessionId, owner).some(row => row.agentId === clone.id))
+    const ownerRuntime = f.manager.getSessionRuntime(channelId, a.sessionId, clone.id, owner)
+    const readerRuntime = f.manager.getSessionRuntime(channelId, a.sessionId, clone.id, member)
+    assert.equal(ownerRuntime.manageable, true)
+    assert.equal(readerRuntime.manageable, false)
+    assert.equal(readerRuntime.teamManageable, false)
+    await assert.rejects(f.manager.updateSessionRuntime(channelId, a.sessionId, clone.id, {
+      expectedRevision: 0, overrides: { runtimePrompt: 'Unauthorized edit' },
+    }, member), { code: 'SESSION_FORBIDDEN' })
     await assert.rejects(f.manager.removeSessionAgent(channelId, b.sessionId, clone.id, owner), { code: 'NOT_FOUND' })
     await assert.rejects(f.manager.removeSessionAgent(channelId, a.sessionId, clone.id, member), { code: 'SESSION_FORBIDDEN' })
     await assert.rejects(f.manager.removeSessionAgent(channelId, a.sessionId, a.members[0]!.cloneId, owner), { code: 'SESSION_LEAD_UNDELETABLE' })

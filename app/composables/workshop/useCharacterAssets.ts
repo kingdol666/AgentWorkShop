@@ -87,16 +87,15 @@ function createStore(): CharacterAssetStore {
   // 用户把设备/实体模型丢进该目录即自动出现在模型库,无需改代码。
   // 主来源:服务端扫描 API(GET /api/workshop/assets/devices,运行期即时可见);
   // 此处 Vite import.meta.glob 仅为服务端不可用时的本地兜底。
-  // 注意:Vite 的 import.meta.glob 参数必须是「直接字符串字面量」(不能是变量),且需用绝对根
-  // 路径 /public/... 才能命中 public/ 资产;返回 "/public/assets/game/devices/<name>.glb",
-  // 运行时实际服务路径去 "/public" 前缀 → /assets/game/devices/<name>.glb。
+  // 只读取 glob 的键,否则 ?url 会把 public/ 中的模型再打包一份并返回哈希 URL。
+  // /public 是源码目录前缀,对外服务路径不带该前缀。
   const deviceFallbacks: CharacterModel[] = []
   try {
-    const deviceModules = import.meta.glob<string>('/public/assets/game/devices/*.glb', { eager: true, query: '?url', import: 'default' })
-    for (const [key, url] of Object.entries(deviceModules)) {
+    const devicePaths = Object.keys(import.meta.glob('/public/assets/game/devices/*.glb'))
+    for (const key of devicePaths) {
       const base = key.split('/').pop() ?? ''
       const id = 'dev-folder-' + base.replace(/\.glb$/i, '')
-      const servedFile = url.replace(/^\/public\//, '/')
+      const servedFile = key.replace(/^\/public\//, '/')
       deviceFallbacks.push({
         id,
         name: base.replace(/\.glb$/i, '').replace(/[-_]/g, ' '),

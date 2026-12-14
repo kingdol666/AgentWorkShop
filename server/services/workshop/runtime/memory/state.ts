@@ -68,7 +68,7 @@ export abstract class AgentMemoryState extends AgentMemoryContracts {
     // Memory Fabric 策略（批次 I）：disabled 不读；isolated 不读 workspace/line/product
     // resolvedAccessMode 由单次检索在循环外解析（2026-12-01）：旧实现每个候选行都重新
     // prepare+执行两条 SELECT，一次 recall 可放大到数百次查询；档位在一次检索内不会变。
-    const accessMode = resolvedAccessMode ?? this.repo.memoryAccessMode(this.opts.channelId, sessionId ?? this.opts.sessionId)
+    const accessMode = resolvedAccessMode ?? this.repo.memoryAccessMode(this.opts.channelId, sessionId === undefined ? this.opts.sessionId : sessionId)
     if (accessMode === 'disabled') return false
     if (accessMode === 'isolated' && row.scopeKind && ['line', 'product', 'global'].includes(row.scopeKind)) return false
     // 软删行：检索/注入/统计一律不可见（FTS 触发器对任意 UPDATE 都会重建索引，
@@ -98,7 +98,10 @@ export abstract class AgentMemoryState extends AgentMemoryContracts {
       if (row.sessionId !== sessionId) return false
       return isTeam || row.agentId === this.opts.agentId
     }
-    // 批次 A：自动注入按会话隔离（当前会话 + 无会话归属的频道级行；显式检索不拦）
+    // An explicitly scoped search must not use another session's private rows.
+    // null is a channel-only request; undefined preserves unscoped inspection.
+    if (!automatic && !isTeam && row.sessionId && sessionId !== undefined && row.sessionId !== sessionId) return false
+    // 批次 A：自动注入按会话隔离（当前会话 + 无会话归属的频道级行）
     if (automatic && scope === 'auto') {
       const sid = row.sessionId ?? ''
       if (sessionId ? (sid !== sessionId && sid !== '') : sid !== '') return false

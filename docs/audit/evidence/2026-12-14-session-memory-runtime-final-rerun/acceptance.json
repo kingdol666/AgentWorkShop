@@ -1,0 +1,146 @@
+{
+  "generatedAt": "2026-12-14T11:48:12.628Z",
+  "base": "http://127.0.0.1:3994",
+  "pass": 23,
+  "fail": 0,
+  "results": [
+    {
+      "id": "R1",
+      "name": "注册 owner",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "C1",
+      "name": "创建 Channel + mock lead",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "C2",
+      "name": "添加 mock worker",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "C3",
+      "name": "创建 manual session(克隆成员)",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "C4",
+      "name": "session clone 成员存在",
+      "pass": true,
+      "detail": "[{\"baseAgentId\":\"ed7c62c4-2c59-42dc-8896-873ac1d8ce42\",\"cloneId\":\"4467dbac-c53a-4bb5-b9c8-64b69ec7e4e1\",\"name\":\"Lead·session·1\",\"role\":\"worker\"},{\"baseAgentId\":\"3666b940-46c8-4d6b-93e2-3102e12ea5d2\",\""
+    },
+    {
+      "id": "P1",
+      "name": "创建 Project",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P2",
+      "name": "绑定执行 Channel",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P3",
+      "name": "创建必选交付物",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P4",
+      "name": "创建工作项",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P5",
+      "name": "激活项目",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P6",
+      "name": "提交 plan 审批",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P7",
+      "name": "批准 plan",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P8",
+      "name": "派发工作项(任务实例 Channel + task session)",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "id": "P9",
+      "name": "task session 生成",
+      "pass": true,
+      "detail": "[{\"id\":\"cs-0226fffd\",\"kind\":\"task\",\"title\":\"任务：记忆验收工作项\",\"status\":\"closed\",\"channelId\":\"3228c127-d1e4-4308-8178-928529b2f643\",\"projectId\":\"8b26fa17-c762-4172-8c48-492cd30dc4bc\",\"workItemId\":\"0a1f3dfd-a"
+    },
+    {
+      "id": "M1",
+      "name": "运行时任务终态记忆带 task session 戳",
+      "pass": true,
+      "detail": "{\"stamped\":{\"agentId\":\"f88444f2-5fc0-4df5-8a35-ecb4dbef5a61\",\"id\":\"94fb499c-263d-43d3-ac49-cd1dba9d1728\",\"channelId\":\"3228c127-d1e4-4308-8178-928529b2f643\",\"kind\":\"episodic-task\",\"title\":\"记忆验收工作项\",\"content\":\"[ 项目任务 ]\\n 项目：记忆作用域验收项目 1797248892328 项目目标：验证 task session 记忆作用域交付物：记忆验收交付物交付物验收标准：artifact_present 工作项：记忆验收工作项执行要求：产出一个可验收结果成果槽：resultKey=main；attempt=1 本工作项没有上游交付数据，请直接按执行要求产出。 Lead 直接处理简单任务：「 记忆验收工作项 」。产出一个可验收结果\",\"dedupKey\":\"task:f70c0b24-5fa6-458d-9300-cda065eae4de\",\"titleFts\":\" 记 忆 验 收 "
+    },
+    {
+      "id": "M2a",
+      "name": "scope=session + sessionId 命中本会话行",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"data\":[{\"id\":\"a91f03f7-c403-4f59-8294-4d7d40d4d5c6\",\"kind\":\"experience\",\"title\":\"完成：记忆验收工作项\",\"content\":\"[anecdotal]  任务 「 记忆验收工作项 」 终态 COMPLETED；结论：[ 项目任务 ]\\n 项目：记忆作用域验收项目 1797248892328 项目目标：验证 task session 记忆作用域交付物：记忆验收交付物交付物验收标准：artifact_present 工作项：记忆验收工作项执行要求：产出一个可验收结果成果槽：resultKey=main；attempt=1 本工作项没有上游交付数据，请直接按执行要求产出。 Lead 直接处理简单任务：「 记忆验收工作项 」。产出一个可验收结果\",\"importance\""
+    },
+    {
+      "id": "M2b",
+      "name": "不存在的 session 明确拒绝",
+      "pass": true,
+      "detail": "{\"status\":403,\"code\":\"SESSION_SCOPE_FORBIDDEN\",\"data\":null}"
+    },
+    {
+      "id": "M2c",
+      "name": "auto 档 + sessionId 也可命中",
+      "pass": true,
+      "detail": "[{\"id\":\"a91f03f7-c403-4f59-8294-4d7d40d4d5c6\",\"kind\":\"experience\",\"title\":\"完成：记忆验收工作项\",\"content\":\"[anecdotal]  任务 「 记忆验收工作项 」 终态 COMPLETED；结论：[ 项目任务 ]\\n 项目：记忆作用域验收项目 1797248892328 项目目标：验证 task session"
+    },
+    {
+      "id": "M3a",
+      "name": "save_memory(REST,无会话态)→ 频道级",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"result\":{\"text\":\"已沉淀到本人私有记忆: \\\"频道级记忆\\\"(dedupKey=agent-save:6a89825a);频道级(跨会话可见)\"}}}"
+    },
+    {
+      "id": "M3b",
+      "name": "REST 落库行为频道级(sessionId 空)",
+      "pass": true,
+      "detail": "{\"id\":\"ca81517f-387d-4ec0-9116-ddb7a10a08b1\",\"channelId\":\"5c507849-cdf3-4729-8617-851d54fa41ca\",\"agentId\":\"4467dbac-c53a-4bb5-b9c8-64b69ec7e4e1\",\"kind\":\"semantic\",\"title\":\"频道级记忆\",\"content\":\"跨会话有效\",\"dedupKey\":\"agent-save:6a89825a\",\"titleFts\":\" 频 道 级 记 忆 \",\"importance\":0.7,\"taskId\":null,\"sessionId\":\"\",\"accessCount\":0,\"lastAccessedAt\":null,\"createdAt\":\"2026-12-14T19:48:12.570+08:00\",\"outcome\":\"neutra"
+    },
+    {
+      "id": "M3c",
+      "name": "scope=session 无会话态 → 明确拒绝",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"result\":{\"text\":\"当前回合没有 session 上下文,scope=session 不可用;请改用 auto/private/shared。\",\"isError\":true}}}"
+    },
+    {
+      "id": "M3d",
+      "name": "REST private 检索不继承 runtime session",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"result\":{\"text\":\"记忆检索结果(1 条, scope=private;召回度量 hits=3/misses=0/命中率=100%):\\n  [private · semantic · score=0.94 · private · channel=5c507849 · 2026-12-14 19:48] 频道级记忆\\n    跨会话有效\"}}}"
+    },
+    {
+      "id": "M4",
+      "name": "memories 列表含 sessionId 字段(UI 徽标)",
+      "pass": true,
+      "detail": "rows=2"
+    }
+  ]
+}

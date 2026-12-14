@@ -62,7 +62,7 @@ const artifactEvent: AgentEvent = {
 }
 const lateError: AgentEvent = { kind: 'error', error: { code: 'LATE_ERROR', message: 'error after abort' } }
 
-function fixture(options: { initialState?: string, event?: AgentEvent, transitionGate?: Promise<void>, recallGate?: Promise<void>, lateError?: boolean, peer?: boolean, preflightError?: boolean, settlementError?: boolean, steerGate?: Promise<'steer' | 'deferred'>, recoveryHold?: boolean, invalidFence?: 'missing' | 'generation-only' | 'lease-only' | 'generation-mismatch' | 'lease-mismatch' | 'revoked', trustedSessionId?: string, messageSessionId?: string, sessionContextBlock?: string } = {}) {
+function fixture(options: { runtimeReloadRequested?: () => boolean, hotReloadRuntime?: () => Promise<boolean>, initialState?: string, event?: AgentEvent, transitionGate?: Promise<void>, recallGate?: Promise<void>, lateError?: boolean, peer?: boolean, preflightError?: boolean, settlementError?: boolean, steerGate?: Promise<'steer' | 'deferred'>, recoveryHold?: boolean, invalidFence?: 'missing' | 'generation-only' | 'lease-only' | 'generation-mismatch' | 'lease-mismatch' | 'revoked', trustedSessionId?: string, messageSessionId?: string, sessionContextBlock?: string } = {}) {
   const db = new DatabaseSync(':memory:')
   initWorkshopDb(db)
   db.exec('PRAGMA foreign_keys = OFF')
@@ -165,7 +165,8 @@ function fixture(options: { initialState?: string, event?: AgentEvent, transitio
       },
       notifyAgent() {}, wakeScheduler() {},
     } as never,
-    workspace: { async driverWrite() { driverCalls += 1 } } as never, memory: memory as never, trustedSessionId: options.trustedSessionId, sessionContext: options.sessionContextBlock ? () => ({ block: options.sessionContextBlock!, summary: '' }) : undefined, platformReply: (reply: unknown) => replies.push(reply) },
+    workspace: { async driverWrite() { driverCalls += 1 } } as never, memory: memory as never, trustedSessionId: options.trustedSessionId, sessionContext: options.sessionContextBlock ? () => ({ block: options.sessionContextBlock!, summary: '' }) : undefined, platformReply: (reply: unknown) => replies.push(reply),
+    runtimeReloadRequested: options.runtimeReloadRequested, hotReloadRuntime: options.hotReloadRuntime },
   )
   const fenceMetadata = fenceToMetadata(task)
   if (options.invalidFence === 'missing' || options.invalidFence === 'lease-only') delete fenceMetadata['x-aw-assignment-generation']
@@ -361,6 +362,72 @@ test('late steer cannot settle a newer claim after interruption', { timeout: 500
   finally {
     steering.resolve('deferred')
     await f.cleanup()
+  }
+})
+
+test('a config edit while a claimed message waits for the execution lock prevents an old-config turn', { timeout: 5000 }, async () => {
+  const lock = gate()
+  const swapped = gate<'swapped'>()
+  let stale = false
+  const f = fixture({
+    runtimeReloadRequested: () => stale,
+    hotReloadRuntime: async () => {
+      swapped.resolve('swapped')
+      return true
+    },
+  })
+  try {
+    const held = f.runtime.withExecLock(() => lock.promise)
+    f.runtime.start()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    assert.equal(f.row().state, 'consuming')
+    stale = true
+    lock.resolve()
+    await held
+    assert.equal(await Promise.race([swapped.promise, f.runStarted.promise.then(() => 'old run')]), 'swapped')
+    assert.equal(f.runs, 0)
+    assert.deepEqual(f.row(), { state: 'pending', attempts: 0, consumedAt: null })
+  }
+  finally {
+    lock.resolve()
+    await f.cleanup()
+  }
+})
+
+test('a busy runtime with a newer config leaves added messages for the replacement', { timeout: 5000 }, async () => {
+  let stale = false
+  const f = fixture({ steerGate: Promise.resolve('steer'), runtimeReloadRequested: () => stale })
+  try {
+    f.runtime.start()
+    const active = await f.runStarted.promise
+    stale = true
+    const added: A2AMessage = { messageId: 'added', contextId: 'ch', role: 'ROLE_USER', parts: [{ text: 'Next step' }] }
+    assert.equal(f.runtime.enqueue(added), true)
+    f.runtime.injectSteer(added)
+    assert.deepEqual(f.row('added'), { state: 'pending', attempts: 0, consumedAt: null })
+    assert.deepEqual(await f.runtime.waitPending(10, 0), [], 'same-turn poll must not return the new message')
+    assert.equal(active.signal.aborted, false, 'saving does not abort the in-flight turn')
+  }
+  finally { await f.cleanup() }
+})
+
+test('permanent runtime reload failure charges the mailbox budget without running stale config', { timeout: 5000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const f = fixture({ runtimeReloadRequested: () => true, hotReloadRuntime: async () => false })
+  try {
+    f.runtime.start()
+    for (let i = 0; i < 20 && f.row().state !== 'dead'; i++) {
+      await new Promise<void>(resolve => setImmediate(resolve))
+      t.mock.timers.tick(1000)
+    }
+    assert.equal(f.row().state, 'dead')
+    assert.equal(f.row().attempts, 3)
+    assert.equal(f.runs, 0)
+  }
+  finally {
+    const cleanup = f.cleanup()
+    t.mock.timers.tick(15_000)
+    await cleanup
   }
 })
 

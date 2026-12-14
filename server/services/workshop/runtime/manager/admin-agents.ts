@@ -1166,15 +1166,31 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     return createChannelSessionRepo(this.deps.db).findById(sessionId)
   }
 
-  /** 会话 runtime 对象列表（manual/task 均可读；task/project 只读由 service 返回 manageable=false）。 */
+  private canManageSessionRuntime(channelId: string, sessionId: string, user: ActingUser): boolean {
+    try {
+      this.requireSessionManageable(channelId, sessionId, user)
+      return true
+    }
+    catch (err) {
+      if (!(err instanceof AppError) || err.status !== 403) throw err
+      return false
+    }
+  }
+
+  /** 会话 runtime 对象列表；能否修改取决于实例归属，团队结构管理仍有独立限制。 */
   listSessionRuntime(channelId: string, sessionId: string, user: ActingUser): SessionRuntimeView[] {
     this.requireSessionReadable(channelId, sessionId, user)
-    return createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).list(channelId, sessionId)
+    const views = createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).list(channelId, sessionId)
+    if (this.canManageSessionRuntime(channelId, sessionId, user)) return views
+    return views.map(runtime => ({ ...runtime, manageable: false, teamManageable: false, editableFields: [] }))
   }
 
   getSessionRuntime(channelId: string, sessionId: string, agentId: string, user: ActingUser): SessionRuntimeView {
     this.requireSessionReadable(channelId, sessionId, user)
-    return createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).get(channelId, sessionId, agentId)
+    const runtime = createSessionRuntimeService(this.deps.db, { toolSurface: harnessToolSurface }).get(channelId, sessionId, agentId)
+    return this.canManageSessionRuntime(channelId, sessionId, user)
+      ? runtime
+      : { ...runtime, manageable: false, teamManageable: false, editableFields: [] }
   }
 
   getSessionRuntimeContext(channelId: string, sessionId: string, agentId: string, user: ActingUser) {
@@ -1211,8 +1227,8 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }
 
   /**
-   * 修改单个 manual session runtime 的元数据（provider/model/effort/runtimePrompt/prefab）。
-   * 持久化 revision CAS；下一回合消息入口由 runtime 热切换生效，当前回合不打断。
+   * 修改该会话独立 runtime 的元数据（harness/provider/model/effort/runtimePrompt/prefab）。
+   * 持久化 revision CAS；下一次开始的执行使用新配置，已开始的回合不打断。
    */
   async updateSessionRuntime(
     channelId: string,

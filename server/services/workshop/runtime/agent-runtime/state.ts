@@ -167,6 +167,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
         reason: string
         at: string
       }) => void
+      /** Verify a scoped session still allows a new turn after any queue wait. */
+      runtimeCanStartDelivery?: () => boolean
       /**
        * 会话级 runtime 覆盖：下一回合消息入口检查 revision。
        * 返回 true 时 consumeLoop 把当前消息放回队列后热切换，当前回合不执行旧配置。
@@ -412,6 +414,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
    */
   injectSteer(message: A2AMessage): void {
     if (this.state !== 'busy' || !this.impl.steer) return
+    // New deliveries must not be folded into a turn running on superseded config.
+    if (this.deps.runtimeReloadRequested?.()) return
     // ① 轮询等待中:留 pending 给 poll_messages(毫秒级取走并标记已读)
     if (this.pollWaiters > 0) return
     // ② agent 间协作消息:信箱优先(turn 结束 peer 回合处理)
@@ -523,11 +527,13 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
     try {
       const deadline = Date.now() + Math.max(0, waitMs)
       for (;;) {
+        if (this.deps.runtimeReloadRequested?.()) return []
         // 人类群聊投递不交给 poll 认领:必须留给消息回合收尾的 platformReply 回写群聊。
         // (poll 取走后文本只留在 Agent 会话里,用户永远收不到答复——实测故障。)
         const msgs = (await this.deps.mailbox.peek(Math.max(limit, 10)))
           .filter(m => !isHumanChatDelivery(m))
           .slice(0, limit)
+        if (this.deps.runtimeReloadRequested?.()) return []
         if (msgs.length > 0 || Date.now() >= deadline) return msgs
         const { promise, resolve } = Promise.withResolvers<unknown>()
         const off = this.deps.mailbox.onArrival(() => resolve(undefined))

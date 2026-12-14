@@ -70,8 +70,8 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
   } | null {
     // 与会话回退口径对齐 inScope/collectHits（2026-12-01 评审）：runtime 实例带 opts.sessionId
     // 时，调用方未显式传 sessionId 仍应把当前会话分区纳入图检索，否则同一轮里两处策略解析不一致。
-    const sid = sessionId ?? this.opts.sessionId
-    const mode = this.repo.memoryAccessMode(this.opts.channelId, sid)
+    const sid = sessionId === undefined ? this.opts.sessionId : sessionId
+    const mode = this.repo.memoryAccessMode(this.opts.channelId, sid ?? this.opts.sessionId)
     if (mode === 'disabled') return null
     const sessionKey = sid ?? ''
     if (scope === 'session') {
@@ -108,7 +108,7 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
     signal?.throwIfAborted()
     // 访问策略在一次检索内是常量：循环外解析一次，逐行复用（旧实现在 inScope 里
     // 每个候选行都查库，向量/图榜各 10–40 条时一次 recall 会放大到数百次 SELECT）。
-    const accessMode = this.repo.memoryAccessMode(this.opts.channelId, sessionId ?? this.opts.sessionId)
+    const accessMode = this.repo.memoryAccessMode(this.opts.channelId, sessionId === undefined ? this.opts.sessionId : sessionId)
     if (accessMode === 'disabled') return new Map()
     const rrf = new Map<string, { row: MemoryRow, score: number }>()
     const addRank = (row: MemoryRow, rank: number, weight = 1): void => {
@@ -289,7 +289,7 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
     const budget = explicit ?? memoryCfg().primer_tokens
     const totalBudget = explicit ?? memoryCfg().inject_total
     const scope = recallOpts.scope ?? 'auto'
-    const sessionId = recallOpts.sessionId ?? this.opts.sessionId
+    const sessionId = recallOpts.sessionId === undefined ? this.opts.sessionId : recallOpts.sessionId
     const { accessMode, workspaceScope } = this.repo.resolveMemoryPolicy(this.opts.channelId, sessionId)
     if (accessMode === 'disabled') return null
     const scored = await this.rank(query, scope, { excludeCurated: true, relatedTaskIds: recallOpts.relatedTaskIds, sessionId, scopeContext: recallOpts.scopeContext, automatic: true, signal: recallOpts.signal, asOf: recallOpts.asOf })
@@ -527,7 +527,7 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
     // 召回度量(2026-10-05 记忆治理最小版):hit/miss 计数 —— 72% 记忆从未被召回的
     // 问题先变成可观测数据,再决定是否值得做自动合并。
     const stats = recallStatsOf()
-    const sessionId = opts.sessionId ?? this.opts.sessionId
+    const sessionId = opts.sessionId === undefined ? this.opts.sessionId : opts.sessionId
     const scoredAll = await this.rank(query, scope, { relatedTaskIds: opts.relatedTaskIds, sessionId, scopeContext: opts.scopeContext, asOf: opts.asOf })
     if (scoredAll.length > 0) stats.hits++
     else stats.misses++

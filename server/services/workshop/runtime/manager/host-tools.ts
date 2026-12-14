@@ -173,7 +173,10 @@ export abstract class ManagerHostTools extends ManagerA2A {
         }, { toolName: input.tool, arguments: input.args ?? {} }))
       }
       const runtime = this.ensureAgentRuntime(row.channelId, input.agentId)
-      if (runtime) {
+      // Owner HTTP memory calls are not harness turns. Do not dispatch through
+      // the impl's mutable turn state or infer session authority from a clone.
+      const ownerMemoryCall = input.token === undefined && (input.tool === 'save_memory' || input.tool === 'search_memory')
+      if (runtime && !ownerMemoryCall) {
         const viaImpl = await runtime.dispatchHostTool(input.tool, input.args ?? {})
         if (viaImpl) return finish(input, viaImpl)
       }
@@ -182,10 +185,11 @@ export abstract class ManagerHostTools extends ManagerA2A {
       // mock/无工具面引擎经 MCP 桥调用却报“不支持该协作工具”(2026-10-20 实测)。
       const workspace = runtime?.workspace
       if (workspace) {
-        const channelSessionScope = this.channelSessionScopeOfAgent(row.channelId, row.id)
+        const channelSessionScope = ownerMemoryCall ? null : this.channelSessionScopeOfAgent(row.channelId, row.id)
         const state = createSessionState()
-        // 同上:generic 会话回落到仅会话 id 的可信身份,保证记忆戳/检索按会话生效
-        state.sessionId = channelSessionScope?.sessionId ?? this.sessionIdOfAgent(row.channelId, row.id)
+        if (!ownerMemoryCall) {
+          state.sessionId = channelSessionScope?.sessionId ?? this.sessionIdOfAgent(row.channelId, row.id)
+        }
         return finish(input, await dispatchHostTool({
           identity: {
             agentId: row.id,

@@ -641,11 +641,11 @@ async function reset(): Promise<void> {
       </a-spin>
 
       <workshop-session-runtime-bindings
-        v-if="runtime.manageable && runtime.active"
+        v-if="runtime.teamManageable && runtime.active"
         :channel-id="channelId"
         :session-id="sessionId"
         :runtime-object-id="runtime.runtimeObjectId"
-        :manageable="runtime.manageable && runtime.active && runtime.enabled === 1"
+        :manageable="runtime.enabled === 1"
       />
     </div>
 
