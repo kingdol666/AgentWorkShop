@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { constants } from 'node:fs'
+import { constants, existsSync, readdirSync } from 'node:fs'
 import { copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -10,19 +10,20 @@ const desktop = dirname(fileURLToPath(import.meta.url))
 const shellModules = ['boot.mjs', 'main.mjs', 'sidecar.mjs', 'recovery.mjs', 'update.mjs', 'update-network.mjs', 'install-update.mjs', 'install-wait.mjs', 'update-stage.mjs']
 const help = `Usage: npm run build -- --backend <installed agentworkshop directory> [options]
 
-Run on Windows x64 with Node.js 24 and npm ci in desktop/. Supply a clean npm
+Run on the target OS with Node.js 24 and npm ci in desktop/. Supply a clean npm
 pack candidate installed with npm install -g --omit=dev --prefix <empty dir>
-<agentworkshop.tgz> on Windows x64. The backend path is its node_modules/agentworkshop
-folder, not the checkout, a tarball, or a local npm install with hoisted modules.
+<agentworkshop.tgz> for the same OS/arch. The backend path is its
+node_modules/agentworkshop folder, not the checkout, a tarball, or a local npm
+install with hoisted modules.
 
-  --node-bin <path>      Trusted standalone Node.js 24 x64 .exe (default: build Node)
-  --node-license <path>  Node.js distribution LICENSE (default: sibling of the exe)
+  --node-bin <path>      Trusted standalone Node.js 24 executable (default: build Node)
+  --node-license <path>  Node.js distribution LICENSE (default: sibling of the binary)
+  --vc-runtime-dir <path> Windows x64 only: directory with Microsoft VC++ x64 CRT DLLs
+                         (auto-detected from Visual Studio Redist / System32 by default)
   --out <path>           New output directory outside the checkout (default: OS temp)
   --stage-only           Copy and validate resources without producing an installer
-  --test-variant <id>   Isolated installer identity for upgrade/uninstall testing:
-                         own appId, product name, executable name, install folder
-                         and registry keys, so a test install never touches a real
-                         one (id: [a-z0-9-]{1,12})
+  --test-variant <id>   Windows: isolated installer identity for upgrade/uninstall testing
+                         (id: [a-z0-9-]{1,12}); still requires the Windows host
   --help                 Show this help
 `
 
@@ -58,6 +59,97 @@ async function requireFile(path) {
   if (!(await lstat(path)).isFile()) throw new Error(`Expected a regular file: ${path}`)
 }
 
+// onnxruntime-node and the update extractor import MSVCP140/VCRUNTIME140 on Windows.
+// App-local deployment keeps the Windows installer self-contained on a clean
+// Windows 10 machine without requiring the VC++ redistributable installer.
+const vcRuntimeFiles = ['msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
+const hostPlatform = process.platform
+const hostArch = process.arch
+const platformKey = `${hostPlatform}-${hostArch}`
+
+function vcRuntimeCandidateDirs() {
+  const dirs = []
+  if (process.env.AW_VC_RUNTIME_DIR) dirs.push(resolve(process.env.AW_VC_RUNTIME_DIR))
+  const roots = [
+    join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio'),
+    join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft Visual Studio'),
+  ]
+  for (const vsRoot of roots) {
+    for (const year of ['2022', '2019']) {
+      for (const edition of ['BuildTools', 'Community', 'Professional', 'Enterprise']) {
+        const redist = join(vsRoot, year, edition, 'VC', 'Redist', 'MSVC')
+        if (!existsSync(redist)) continue
+        let versions = []
+        try {
+          versions = readdirSync(redist).sort().reverse()
+        }
+        catch { /* unreadable */ }
+        for (const version of versions) {
+          const x64 = join(redist, version, 'x64')
+          let crts = []
+          try {
+            crts = readdirSync(x64).filter(name => name.startsWith('Microsoft.VC'))
+          }
+          catch { /* skip */ }
+          for (const crt of crts) dirs.push(join(x64, crt))
+        }
+      }
+    }
+  }
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  dirs.push(join(systemRoot, 'System32'))
+  return dirs
+}
+
+function findVcRuntimeDir(explicit) {
+  const candidates = explicit ? [resolve(explicit)] : vcRuntimeCandidateDirs()
+  for (const dir of candidates) {
+    if (vcRuntimeFiles.every(name => existsSync(join(dir, name)))) return dir
+  }
+  throw new Error(`VC++ x64 runtime DLLs not found (${vcRuntimeFiles.join(', ')}). Install the Visual C++ Redistributable or pass --vc-runtime-dir`)
+}
+
+async function findOnnxRuntimeBinaryDirs(dir, binaryName, found = []) {
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  }
+  catch {
+    return found
+  }
+  if (entries.some(entry => entry.isFile() && entry.name.toLowerCase() === binaryName)) found.push(dir)
+  for (const entry of entries) {
+    if (entry.isDirectory()) await findOnnxRuntimeBinaryDirs(join(dir, entry.name), binaryName, found)
+  }
+  return found
+}
+
+async function stageVcRuntime(stagedBackend, vcRuntimeDir) {
+  if (hostPlatform !== 'win32' || hostArch !== 'x64') {
+    console.log(`Skipping Windows VC++ runtime staging on ${platformKey}`)
+    return
+  }
+  const packageDir = join(stagedBackend, 'node_modules', 'onnxruntime-node')
+  if (!(await lstat(packageDir).catch(() => null))?.isDirectory()) {
+    throw new Error('The installed backend is missing optional dependency onnxruntime-node; install with optional dependencies enabled')
+  }
+  const dllDirs = (await findOnnxRuntimeBinaryDirs(packageDir, 'onnxruntime.dll'))
+    .filter(dir => dir.replace(/\\/g, '/').includes('/win32/x64'))
+  if (dllDirs.length === 0) throw new Error('The installed onnxruntime-node package has no Windows x64 onnxruntime.dll')
+  for (const dir of dllDirs) {
+    for (const name of vcRuntimeFiles) {
+      await copyFile(join(vcRuntimeDir, name), join(dir, name), constants.COPYFILE_EXCL)
+    }
+  }
+  console.log(`Staged app-local VC++ runtime (${vcRuntimeFiles.length} DLLs) next to ${dllDirs.length} onnxruntime module(s)`)
+}
+
+/** Per-platform native SQLite vector extension package names. */
+function sqliteVecModule(platform, arch) {
+  const os = platform === 'win32' ? 'windows' : platform
+  return `sqlite-vec-${os}-${arch}`
+}
+
 // Only files from the production npm payload belong at the backend root.
 const backendEntries = new Set([
   '.AgentWorkShop', '.env.example', '.output', 'LICENSE', 'README-zh.md', 'README.md',
@@ -83,6 +175,14 @@ async function copyTree(source, target, backendRoot = source) {
   }
   const entries = (await readdir(source, { withFileTypes: true })).filter((entry) => {
     const from = join(source, entry.name)
+    if (entry.isSymbolicLink()) {
+      // npm creates .bin/* symlinks on macOS/Linux. They are safe only inside
+      // node_modules/.bin and point at local package files; copy the target.
+      if (!from.replace(/\\/g, '/').includes('/node_modules/.bin/')) {
+        throw new Error(`Refusing to package a symbolic link, junction, or special file: ${from}`)
+      }
+      return true
+    }
     if (!entry.isFile() && !entry.isDirectory()) {
       throw new Error(`Refusing to package a symbolic link, junction, or special file: ${from}`)
     }
@@ -101,6 +201,12 @@ async function copyTree(source, target, backendRoot = source) {
   for (const entry of entries) {
     const from = join(source, entry.name)
     const to = join(target, entry.name)
+    if (entry.isSymbolicLink()) {
+      const real = await realpath(from)
+      if (within(backendRoot, real)) await cp(real, to, { dereference: true })
+      else throw new Error(`Refusing symlink outside installed backend: ${from}`)
+      continue
+    }
     if (entry.isDirectory()) {
       if (files.length) await flush()
       await copyTree(from, to, backendRoot)
@@ -114,19 +220,21 @@ async function copyTree(source, target, backendRoot = source) {
 }
 
 async function validateNode(exe) {
-  const handle = await open(exe)
-  try {
-    const dos = Buffer.alloc(64)
-    const pe = Buffer.alloc(6)
-    if ((await handle.read(dos, 0, dos.length, 0)).bytesRead !== dos.length
-      || dos.readUInt16LE(0) !== 0x5a4d
-      || (await handle.read(pe, 0, pe.length, dos.readUInt32LE(0x3c))).bytesRead !== pe.length
-      || pe.readUInt32LE(0) !== 0x4550 || pe.readUInt16LE(4) !== 0x8664) {
-      throw new Error(`Expected a Windows x64 executable: ${exe}`)
+  if (hostPlatform === 'win32') {
+    const handle = await open(exe)
+    try {
+      const dos = Buffer.alloc(64)
+      const pe = Buffer.alloc(6)
+      if ((await handle.read(dos, 0, dos.length, 0)).bytesRead !== dos.length
+        || dos.readUInt16LE(0) !== 0x5a4d
+        || (await handle.read(pe, 0, pe.length, dos.readUInt32LE(0x3c))).bytesRead !== pe.length
+        || pe.readUInt32LE(0) !== 0x4550) {
+        throw new Error(`Expected a Windows executable: ${exe}`)
+      }
     }
-  }
-  finally {
-    await handle.close()
+    finally {
+      await handle.close()
+    }
   }
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(NODE_OPTIONS|NODE_PATH|NODE_V8_COVERAGE|ELECTRON_RUN_AS_NODE)$/i.test(key)))
@@ -135,8 +243,8 @@ async function validateNode(exe) {
   })
   if (probe.error || probe.status !== 0) throw new Error(`Could not run the standalone Node executable: ${exe}`, { cause: probe.error })
   const [version, platform, arch, electron] = JSON.parse(probe.stdout)
-  if (!/^24\.\d+\.\d+$/.test(version) || platform !== 'win32' || arch !== 'x64' || electron !== false) {
-    throw new Error(`Expected standalone Node.js 24 for win32-x64; got ${probe.stdout.trim()}`)
+  if (!/^24\.\d+\.\d+$/.test(version) || platform !== hostPlatform || arch !== hostArch || electron !== false) {
+    throw new Error(`Expected standalone Node.js 24 for ${hostPlatform}-${hostArch}; got ${probe.stdout.trim()}`)
   }
   return version
 }
@@ -146,13 +254,26 @@ async function checkBackend(root) {
   if (metadata.name !== 'agentworkshop' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(metadata.version)) {
     throw new Error('The installed backend must be the agentworkshop npm package with a valid version')
   }
-  // Check the sidecar entry points, built UI, and the required Windows SQLite extension.
+  const vecPkg = sqliteVecModule(hostPlatform, hostArch)
+  const vecFile = hostPlatform === 'win32' ? 'vec0.dll' : hostPlatform === 'darwin' ? 'vec0.dylib' : 'vec0.so'
+  // Check the sidecar entry points, built UI, and the host SQLite vector extension.
   for (const file of [
     '.output/server/index.mjs', 'scripts/start.mjs', 'scripts/home-bootstrap.mjs',
     'shared/config/home.mjs',
     '.output/.AgentWorkShop/aml-python/requirements.txt', '.output/.AgentWorkShop/optimizer-python/worker.py',
-    'node_modules/sqlite-vec-windows-x64/vec0.dll',
+    `node_modules/${vecPkg}/${vecFile}`,
   ]) await requireFile(join(root, file))
+  // onnxruntime-node ships the native binding per OS/arch under a N-API tree
+  // whose name can change between package versions (napi-v3, napi-v6, ...).
+  // Locate the host binding instead of hardcoding one N-API directory.
+  const ortRoot = join(root, 'node_modules', 'onnxruntime-node')
+  const ortBinding = hostPlatform === 'win32' ? 'onnxruntime.dll' : 'onnxruntime_binding.node'
+  const ortDirs = (await findOnnxRuntimeBinaryDirs(ortRoot, ortBinding))
+    .filter(dir => dir.replace(/\\/g, '/').toLowerCase().includes(`/${hostPlatform}/${hostArch}`.toLowerCase()))
+  if (ortDirs.length === 0) {
+    throw new Error(`The installed onnxruntime-node package has no ${hostPlatform}-${hostArch} ${ortBinding}`)
+  }
+  await requireFile(join(ortDirs[0], ortBinding))
   for (const dir of ['.output/public/_nuxt', '.output/skills', 'node_modules']) {
     if (!(await lstat(join(root, dir))).isDirectory()) throw new Error(`Missing installed backend directory: ${dir}`)
   }
@@ -179,6 +300,7 @@ async function createOutput(requested, checkout, backend) {
 async function run() {
   const { values: args } = parseArgs({ options: {
     'backend': { type: 'string' }, 'node-bin': { type: 'string' }, 'node-license': { type: 'string' },
+    'vc-runtime-dir': { type: 'string' },
     'out': { type: 'string' }, 'stage-only': { type: 'boolean' }, 'test-variant': { type: 'string' }, 'help': { type: 'boolean', short: 'h' },
   } })
   if (args.help) {
@@ -194,22 +316,26 @@ async function run() {
   if (variant && !/^[a-z0-9-]{1,12}$/.test(variant)) throw new Error('--test-variant must match [a-z0-9-]{1,12}')
   const appId = variant ? `com.agentworkshop.desktop.test-${variant}` : 'com.agentworkshop.desktop'
   const productName = variant ? `AgentWorkShop Test ${variant}` : 'AgentWorkShop'
-  if (process.platform !== 'win32' || process.arch !== 'x64' || process.versions.node.split('.')[0] !== '24') {
-    throw new Error('Build on Windows x64 using standalone Node.js 24 x64')
+  if (!['win32', 'darwin', 'linux'].includes(hostPlatform) || !['x64', 'arm64'].includes(hostArch) || process.versions.node.split('.')[0] !== '24') {
+    throw new Error('Build with Node.js 24 on a supported desktop OS/arch (Windows x64/arm64, macOS x64/arm64, Linux x64/arm64)')
   }
+  if (variant && hostPlatform !== 'win32') throw new Error('--test-variant is only supported on Windows')
   const checkout = await realpath(join(desktop, '..'))
   const backendInput = resolve(args.backend)
   if (!(await lstat(backendInput)).isDirectory()) throw new Error('The backend root must not be a symbolic link or junction')
   const backend = await realpath(backendInput)
   if (within(checkout, backend) || basename(backend) !== 'agentworkshop' || basename(dirname(backend)) !== 'node_modules'
-    || (await readdir(dirname(backend))).some(name => !name.startsWith('.') && name !== 'agentworkshop')) {
+    || (await readdir(dirname(backend))).some(name => name !== 'agentworkshop' && !name.startsWith('.') && !name.startsWith('@'))) {
     throw new Error('Use agentworkshop installed alone into an isolated npm global prefix, outside the checkout')
   }
   const nodeSource = resolve(args['node-bin'] ?? process.execPath)
-  if (extname(nodeSource).toLowerCase() !== '.exe') throw new Error('--node-bin must point to a trusted standalone Node.js .exe')
+  const expectedNodeExt = hostPlatform === 'win32' ? '.exe' : ''
+  if (expectedNodeExt && extname(nodeSource).toLowerCase() !== expectedNodeExt) throw new Error(`--node-bin must point to a trusted standalone Node.js .exe`)
   await requireFile(nodeSource)
   const nodeLicense = resolve(args['node-license'] ?? join(dirname(nodeSource), 'LICENSE'))
   await requireFile(nodeLicense)
+  const vcRuntimeDir = hostPlatform === 'win32' && hostArch === 'x64' ? findVcRuntimeDir(args['vc-runtime-dir']) : null
+  const nodeBinary = hostPlatform === 'win32' ? 'node.exe' : 'node'
 
   const out = await createOutput(args.out, checkout, backend)
   const staged = join(out, 'resources')
@@ -219,13 +345,15 @@ async function run() {
   try {
     await mkdir(staged)
     await mkdir(nodeDir)
-    await copyFile(nodeSource, join(nodeDir, 'node.exe'), constants.COPYFILE_EXCL)
-    const nodeVersion = await validateNode(join(nodeDir, 'node.exe'))
+    await copyFile(nodeSource, join(nodeDir, nodeBinary), constants.COPYFILE_EXCL)
+    if (hostPlatform !== 'win32') await (await import('node:fs/promises')).chmod(join(nodeDir, nodeBinary), 0o755)
+    const nodeVersion = await validateNode(join(nodeDir, nodeBinary))
     await copyFile(nodeLicense, join(nodeDir, 'LICENSE'), constants.COPYFILE_EXCL)
     console.log(`Staging backend in ${stagedBackend}`)
     await copyTree(backend, stagedBackend)
+    if (vcRuntimeDir) await stageVcRuntime(stagedBackend, vcRuntimeDir)
     const version = await checkBackend(stagedBackend)
-    console.log(`Staged AgentWorkShop ${version} with Node.js ${nodeVersion} x64 in ${staged}`)
+    console.log(`Staged AgentWorkShop ${version} with Node.js ${nodeVersion} ${platformKey} in ${staged}`)
     if (args['stage-only']) {
       keepStage = true
       return
@@ -235,9 +363,48 @@ async function run() {
     const { devDependencies } = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'))
     // Keep compression practical for the full npm tree; an explicit builder override still wins.
     process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= '5'
+    const arch = hostArch === 'arm64' ? Arch.arm64 : Arch.x64
+    const targets = hostPlatform === 'win32'
+      ? Platform.WINDOWS.createTarget('nsis', arch)
+      : hostPlatform === 'darwin'
+        ? Platform.MAC.createTarget('dmg', arch)
+        : Platform.LINUX.createTarget('AppImage', arch)
+    const platformConfig = hostPlatform === 'win32'
+      ? {
+          win: { executableName: variant ? `AgentWorkShop-Test-${variant}` : 'AgentWorkShop', icon: 'build/icon.ico', signExecutable: false },
+          nsis: {
+            artifactName: `AgentWorkShop-Setup-\${version}-win-\${arch}${variant ? `-test-${variant}` : ''}.\${ext}`,
+            installerIcon: 'build/icon.ico',
+            uninstallerIcon: 'build/icon.ico',
+            oneClick: true,
+            perMachine: false,
+            packElevateHelper: false,
+            runAfterFinish: false,
+            differentialPackage: false,
+          },
+        }
+      : hostPlatform === 'darwin'
+        ? {
+            mac: {
+              category: 'public.app-category.productivity',
+              icon: 'build/icon.png',
+              target: 'dmg',
+              identity: null,
+            },
+            dmg: { artifactName: `AgentWorkShop-\${version}-mac-\${arch}.\${ext}` },
+          }
+        : {
+            linux: {
+              category: 'Development',
+              icon: 'build/icon.png',
+              target: 'AppImage',
+              executableName: 'AgentWorkShop',
+            },
+            appImage: { artifactName: `AgentWorkShop-\${version}-linux-\${arch}.\${ext}` },
+          }
     const artifacts = await build({
       projectDir: desktop,
-      targets: Platform.WINDOWS.createTarget('nsis', Arch.x64),
+      targets,
       publish: 'never',
       config: {
         extends: null,
@@ -251,21 +418,11 @@ async function run() {
         asar: true,
         npmRebuild: false,
         publish: null,
-        win: { executableName: variant ? `AgentWorkShop-Test-${variant}` : 'AgentWorkShop', icon: 'build/icon.ico', signExecutable: false },
-        nsis: {
-          artifactName: `AgentWorkShop-Setup-\${version}-win-\${arch}${variant ? `-test-${variant}` : ''}.\${ext}`,
-          installerIcon: 'build/icon.ico',
-          uninstallerIcon: 'build/icon.ico',
-          oneClick: true,
-          perMachine: false,
-          packElevateHelper: false,
-          runAfterFinish: false,
-          differentialPackage: false,
-        },
+        ...platformConfig,
         // Two complementary placement mechanisms, each verified by an installed-tree
         // audit on 0.26.20 (v0.26.20 defect round):
         //  - `backend` MUST go through the afterPack physical move into appOutDir:
-        //    an afterPack-moved tree lands in win-unpacked AND in the full NSIS
+        //    an afterPack-moved tree lands in the unpacked app AND in the full NSIS
         //    payload (1.5GB node_modules verified installed), while extraResources
         //    copying strips `**/node_modules/**` (153MB broken backend).
         //  - `node` MUST be declared as extraResources: an afterPack-moved `node/`
@@ -277,7 +434,11 @@ async function run() {
           { from: nodeDir, to: 'node' },
         ],
         async afterPack({ appOutDir }) {
-          const resources = join(appOutDir, 'resources')
+          // electron-builder names the macOS app after productName; Linux/Windows
+          // keep the resources/ directory beside the executable.
+          const resources = hostPlatform === 'darwin'
+            ? join(appOutDir, `${productName}.app`, 'Contents', 'Resources')
+            : join(appOutDir, 'resources')
           await moveTree(stagedBackend, join(resources, 'backend'))
         },
       },

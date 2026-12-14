@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -385,6 +385,7 @@ for (const blockedBy of ['harness availability', 'spawn policy'] as const) {
         const command = join(dir, 'omp')
         // Availability probes the file without launching it. Change the path to avoid the probe cache.
         writeFileSync(command, '')
+        if (process.platform !== 'win32') chmodSync(command, 0o755)
         initialConfig = { command }
         nextConfig = { command: join(dir, 'missing', 'omp') }
       }

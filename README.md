@@ -42,7 +42,7 @@ Current source version: **v0.30.2 (unreleased)**. The latest published build is 
 2. **Open the Workbench.** Go to [http://localhost:3001](http://localhost:3001). The first account on a fresh instance becomes an administrator. Data defaults to `~/.AgentWorkShop`; set `AW_HOME` to a fresh directory before starting for an isolated trial.
 3. **Send a first message.** In a Workflow Workspace, create a generic Channel, set the Leader’s engine to `mock`, then open **New conversation** and send a message. No model credentials, Docker, or devices are needed. A plain message goes to the session Leader; use task mode or `/task` for tracked work.
 
-**Windows desktop:** If an x64 installer is listed on the release page, download it there and verify its checksum before running it. It bundles the runtime. npm and GitHub may offer different versions; see the [installation and update guide](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html).
+**Windows desktop:** If an x64 installer is listed on the release page, download it there and verify its checksum before running it. It bundles the runtime. npm and GitHub may offer different versions; see the [installation and update guide](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html). On macOS/Linux, use the npm package (`aw start` / `aw desktop`); platform desktop installers must be built and verified on that platform.
 
 <details>
 <summary><b>Run from source and try an isolated simulated line</b></summary>

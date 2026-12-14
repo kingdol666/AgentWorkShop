@@ -15,7 +15,7 @@
  * reconcileEntity() 负责两侧对账(元数据在而实体丢失 → 标记;实体在而元数据丢失 → 认领/清理)。
  */
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { AppError } from '../../../utils/errors'
 import { ensureAmlDir, resolveAmlRoot } from '@/shared/config/home.mjs'
@@ -103,8 +103,77 @@ export function configureAmlRuntime(db: DatabaseSync, _dataDir?: string): AmlRun
     if (!existsSync(join(root, '.gitignore'))) writeFileSync(join(root, '.gitignore'), GITIGNORE)
   }
   catch { /* 元信息落盘失败不阻断平台装配 */ }
+  rebaseAmlPaths(rt)
   g.__amlRuntime = rt
   return rt
+}
+
+/** A moved/copied AW home must not keep resolving entities through stale absolute paths in SQLite. */
+function rebaseAmlPaths(rt: AmlRuntime): void {
+  try {
+    const ds = rt.db.prepare('UPDATE aml_datasets SET path = ? WHERE id = ?')
+    for (const row of rt.db.prepare('SELECT id FROM aml_datasets').all() as Array<{ id: string }>) {
+      ds.run(amlDatasetDir(rt, row.id), row.id)
+    }
+    const model = rt.db.prepare('UPDATE aml_models SET path = ? WHERE id = ?')
+    for (const row of rt.db.prepare('SELECT id FROM aml_models').all() as Array<{ id: string }>) {
+      model.run(amlModelDir(rt, row.id), row.id)
+    }
+    const job = rt.db.prepare('UPDATE aml_jobs SET artifacts_path = ? WHERE id = ? AND artifacts_path IS NOT NULL')
+    for (const row of rt.db.prepare('SELECT id FROM aml_jobs WHERE artifacts_path IS NOT NULL').all() as Array<{ id: string }>) {
+      job.run(amlJobArtifactsDir(rt, row.id), row.id)
+    }
+  }
+  catch {
+    // Legacy/test databases without AML tables are left untouched; migration will create them.
+  }
+}
+
+export function amlDatasetDir(rt: AmlRuntime, id: string): string {
+  return join(rt.datasetsDir, id)
+}
+
+export function amlModelDir(rt: AmlRuntime, id: string): string {
+  return join(rt.modelsDir, id)
+}
+
+export function amlJobDir(rt: AmlRuntime, id: string): string {
+  return join(rt.jobsDir, id)
+}
+
+export function amlJobArtifactsDir(rt: AmlRuntime, id: string): string {
+  return join(amlJobDir(rt, id), 'artifacts')
+}
+
+/**
+ * Read-only entity resolution: prefer the entity under the current asset root (the moved-home
+ * case), then fall back to a still-present stored path (legacy rows and fixture/imported rows).
+ * Destructive operations must not use the fallback; they stay inside the current root.
+ */
+export function resolveAmlDatasetDir(rt: AmlRuntime, id: string, storedPath?: string | null): string {
+  const current = amlDatasetDir(rt, id)
+  if (existsSync(current)) return current
+  if (storedPath) {
+    try {
+      const candidate = resolve(storedPath)
+      if (existsSync(candidate)) return candidate
+    }
+    catch { /* fall through */ }
+  }
+  return current
+}
+
+export function resolveAmlModelDir(rt: AmlRuntime, id: string, storedPath?: string | null): string {
+  const current = amlModelDir(rt, id)
+  if (existsSync(current)) return current
+  if (storedPath) {
+    try {
+      const candidate = resolve(storedPath)
+      if (existsSync(candidate)) return candidate
+    }
+    catch { /* fall through */ }
+  }
+  return current
 }
 
 export function getAmlRuntime(): AmlRuntime {

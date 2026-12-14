@@ -20,11 +20,17 @@ import {
   probeUpdateConnection,
   validateUpdateUrl,
   verifyDownloadedUpdate,
+  installerNameFor,
 } from '../desktop/update.mjs'
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from '../desktop/update-network.mjs'
 
 const publicLookup = async () => [{ address: '140.82.112.3', family: 4 }]
-const installerName = 'AgentWorkShop-Setup-9.9.9-win-x64.exe'
+// Fixtures must follow the host platform so the same tests pass on Windows, macOS and Linux.
+const HOST_PLATFORM = process.platform === 'win32' || process.platform === 'darwin' || process.platform === 'linux'
+  ? process.platform
+  : 'win32'
+const HOST_ARCH = process.arch === 'arm64' ? 'arm64' : 'x64'
+const installerName = installerNameFor('9.9.9', HOST_PLATFORM, HOST_ARCH)!
 const installerBytes = Buffer.from('fake-installer-payload')
 const installerSha = createHash('sha256').update(installerBytes).digest('hex')
 
@@ -102,6 +108,24 @@ test('release assets select the exact installer and checksum file', () => {
   assert.match(release.installer.url, /\/releases\/assets\/102$/)
   assert.match(release.sums.url, /\/releases\/assets\/101$/)
   assert.throws(() => parseRelease(releaseFixture({ assets: [] })), /missing/)
+})
+
+test('release parsing requires the exact host installer name for macOS and Linux too', async () => {
+  const { installerNameFor } = await import('../desktop/update.mjs')
+  assert.equal(installerNameFor('9.9.9', 'darwin', 'arm64'), 'AgentWorkShop-9.9.9-mac-arm64.dmg')
+  assert.equal(installerNameFor('9.9.9', 'linux', 'x64'), 'AgentWorkShop-9.9.9-linux-x86_64.AppImage')
+  for (const [platform, arch, name] of [
+    ['darwin', 'arm64', 'AgentWorkShop-9.9.9-mac-arm64.dmg'],
+    ['linux', 'x64', 'AgentWorkShop-9.9.9-linux-x86_64.AppImage'],
+  ] as const) {
+    const fixture = releaseFixture()
+    fixture.assets[0]!.name = name
+    fixture.assets[0]!.browser_download_url = `https://github.com/kingdol666/AgentWorkShop/releases/download/v9.9.9/${name}`
+    const release = parseRelease(fixture, { platform, arch })
+    assert.equal(release.installer.name, name)
+  }
+  // A macOS request must never silently accept the Windows asset.
+  assert.throws(() => parseRelease(releaseFixture(), { platform: 'darwin', arch: 'arm64' }), /missing/)
 })
 
 test('legacy SHA256SUMS releases are accepted without ambiguity', () => {

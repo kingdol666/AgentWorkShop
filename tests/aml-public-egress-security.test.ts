@@ -3,7 +3,7 @@ import dns from 'node:dns/promises'
 import { EventEmitter } from 'node:events'
 import https from 'node:https'
 import { test, type TestContext } from 'node:test'
-import { fetchPublicBuffer, isPublicAddress, validatePublicUrl } from '../server/services/workshop/net/public-egress'
+import { fetchPublicBuffer, fetchPublicBufferResumable, isPublicAddress, validatePublicUrl } from '../server/services/workshop/net/public-egress'
 
 const origins = new Set(['download.example', 'cdn.example'])
 
@@ -127,4 +127,41 @@ test('caps body bytes on the wire, redirects and time spent resolving DNS', asyn
   controller.abort()
   await assert.rejects(pending, { code: 'PUBLIC_FETCH_ABORTED' })
   assert.equal(connections.length, 7)
+})
+
+test('resumable download resumes a dropped connection with Range and validates 206 offsets', async (t) => {
+  t.mock.method(dns, 'lookup', async () => [{ address: '1.1.1.1', family: 4 }])
+  const ranges: Array<string | undefined> = []
+  t.mock.method(https, 'request', (url: URL, options: https.RequestOptions, respond: (res: EventEmitter) => void) => {
+    ranges.push(options.headers?.Range)
+    const req = new EventEmitter()
+    return Object.assign(req, {
+      end: () => queueMicrotask(() => {
+        const res = Object.assign(new EventEmitter(), {
+          statusCode: options.headers?.Range ? 206 : 200,
+          headersDistinct: {},
+          headers: options.headers?.Range
+            ? { 'content-range': 'bytes 4-9/10', 'content-length': '6' }
+            : { 'content-length': '10' },
+          complete: false,
+          destroy: () => {},
+        })
+        respond(res)
+        setImmediate(() => {
+          if (options.headers?.Range) {
+            res.complete = true
+            res.emit('data', Buffer.from('567890'))
+            res.emit('end')
+          }
+          else {
+            res.emit('data', Buffer.from('1234'))
+            res.emit('close')
+          }
+        })
+      }),
+    })
+  })
+  const body = await fetchPublicBufferResumable('https://download.example/asset', { allowedHosts: origins, attempts: 3, timeoutMs: 5000 })
+  assert.equal(body.toString(), '1234567890')
+  assert.deepEqual(ranges, [undefined, 'bytes=4-'])
 })

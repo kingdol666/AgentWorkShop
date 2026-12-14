@@ -9,7 +9,7 @@ import { defineApiHandler } from '@/server/utils/response'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
-import { getAmlRuntime } from '@/server/services/workshop/aml/runtime'
+import { getAmlRuntime, resolveAmlDatasetDir } from '@/server/services/workshop/aml/runtime'
 import { loadManifest } from '@/server/services/workshop/aml/dataset-builder'
 
 export default defineApiHandler(async (event) => {
@@ -45,8 +45,9 @@ export default defineApiHandler(async (event) => {
     }
     finally { closeSync(f) }
   }
-  const yFile = join(ds.path, 'arrays', 'y.f32')
-  const xFile = join(ds.path, 'arrays', 'x.f32')
+  const datasetDir = resolveAmlDatasetDir(rt, ds.id, ds.path)
+  const yFile = join(datasetDir, 'arrays', 'y.f32')
+  const xFile = join(datasetDir, 'arrays', 'x.f32')
   const F = manifest.shapes.y[1]
   const nTgt = manifest.shapes.y[2]
   const nAll = manifest.shapes.x[2]

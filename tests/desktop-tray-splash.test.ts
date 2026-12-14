@@ -149,8 +149,9 @@ test('update center keeps active jobs cancellable without exposing normal operat
   assert.match(html, /const canCancel = \['downloading', 'verifying'\]\.includes\(status\)/)
   assert.match(html, /!busy && \(status === 'paused' \|\| retryDownload\)/)
   assert.match(html, /settingsControls\.forEach\(control => \{ control\.disabled = busy \}\)/)
-  assert.match(html, /const canDownload = !busy && \['available', 'paused'\]\.includes\(status\)/)
+  assert.match(html, /const canDownload = !busy && next\.canDownload !== false && \['available', 'paused'\]\.includes\(status\)/)
   assert.match(html, /status === 'ready'/)
+  assert.match(html, /macOS\/Linux 可检查并下载/, 'update center must explain cross-platform download vs Windows in-app install')
 
   const busy = buildTrayMenuModel({
     settings: normalizeSettings({}),

@@ -11,7 +11,7 @@
  *    (必须解析为磁盘上真实存在的文件)才可拉起。
  */
 import { spawn as launchChildProcess, type ChildProcess } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { accessSync, constants as fsConstants, existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const SHELL_META = /[\r\n;&|`<>$]/
@@ -77,10 +77,30 @@ export function assertPlainExecutable(command: string): string {
   return command
 }
 
-/** PATH + PATHEXT 解析裸命令名 → 绝对路径(win32;非 Windows 返回 null)。带扩展名优先,裸名(sh 脚本)最后。
+/** PATH 解析裸命令名 → 绝对路径。Windows 按 PATHEXT 解析;POSIX 要求可执行位。
+ *  显式路径(含目录分隔符/盘符)只在文件实际存在且可执行时返回该路径。
  *  导出:harness 可用性探测(harness-availability.ts)复用同一解析规则,保证「探测可用」与「真实拉起」同源。 */
 export function resolveOnPath(command: string): string | null {
-  if (process.platform !== 'win32') return null
+  if (!command) return null
+  const hasDir = command.includes('/') || command.includes('\\') || /^[A-Za-z]:/.test(command)
+  if (process.platform !== 'win32') {
+    const isExecutable = (p: string): boolean => {
+      try {
+        if (!existsSync(p) || !statSync(p).isFile()) return false
+        accessSync(p, fsConstants.X_OK)
+        return true
+      }
+      catch {
+        return false
+      }
+    }
+    if (hasDir) return isExecutable(command) ? command : null
+    for (const dir of (process.env.PATH ?? process.env.Path ?? '').split(':').filter(Boolean)) {
+      const full = join(dir, command)
+      if (isExecutable(full)) return full
+    }
+    return null
+  }
   const isFile = (p: string): boolean => {
     try {
       return existsSync(p) && statSync(p).isFile()
@@ -89,7 +109,6 @@ export function resolveOnPath(command: string): string | null {
       return false
     }
   }
-  const hasDir = command.includes('/') || command.includes('\\') || /^[A-Za-z]:/.test(command)
   const exts = ((process.env.PATHEXT ?? process.env.PathExt)?.split(';').filter(Boolean) ?? ['.EXE', '.CMD', '.BAT', '.COM']).map(e => e.toLowerCase())
   const bases = hasDir
     ? [command]

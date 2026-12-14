@@ -17,7 +17,7 @@ import { broadcastSceneEvent } from '../scene-events'
 import { getDcwLineRepo } from '../dcw/dcw-line.repo'
 import { getDcwProductRepo } from '../dcw/dcw-product.repo'
 import { getDcwRecipeRepo } from '../dcw/dcw-recipe.repo'
-import { getAmlRuntime } from './runtime'
+import { getAmlRuntime, resolveAmlDatasetDir } from './runtime'
 import type { AmlModelRow, AmlModelStage } from './aml.repo'
 import type { GateReport } from './gates'
 import { assertArtifactKind, type ArtifactKind } from '../process-model/contracts'
@@ -158,7 +158,7 @@ export function registerModelFromJob(jobId: string, gates: GateReport, metricsJs
     throw err
   }
 
-  const ioSpec = buildIoSpecForKind(dataset.path, job.purpose, descriptor.kind, metricsJson, modelDir)
+  const ioSpec = buildIoSpecForKind(resolveAmlDatasetDir(rt, dataset.id, dataset.path), job.purpose, descriptor.kind, metricsJson, modelDir)
   try {
     writeFileSync(join(modelDir, 'io_spec.json'), JSON.stringify(ioSpec, null, 2))
   }

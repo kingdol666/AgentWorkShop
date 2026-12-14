@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { getAmlRuntime } from '../runtime'
+import { getAmlRuntime, resolveAmlModelDir } from '../runtime'
 import { parseIoSpec } from '../model-registry'
 import { getChannelTwinProfile } from './channel-profile'
 import { resolveCouplingFromOntology } from '../ontology-learning'
@@ -41,7 +41,7 @@ export function resolveModelChannel(channelId: string | undefined): ModelChannel
   try {
     const row = getAmlRuntime().repo.model.get(boundModelId)
     if (!row) return { artifact: null, modelId: boundModelId, reason: '绑定模型已不存在,模型通道 unknown' }
-    const artifact = JSON.parse(readFileSync(join(row.path, 'model.json'), 'utf8')) as Record<string, unknown>
+    const artifact = JSON.parse(readFileSync(join(resolveAmlModelDir(getAmlRuntime(), row.id, row.path), 'model.json'), 'utf8')) as Record<string, unknown>
     if (artifact.kind !== 'linear_state_space@1') {
       return { artifact: null, modelId: boundModelId, reason: `工件类型 ${String(artifact.kind)} 暂不支持动作敏感度(仅 ARX),模型通道 unknown` }
     }

@@ -6,7 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentBadgeLabel } from '../agent-badge'
-import { getAmlRuntime } from '../../aml/runtime'
+import { getAmlRuntime, resolveAmlModelDir } from '../../aml/runtime'
 import { defaultInjectionScene, InjectionGreyboxProvider, smallStepCandidates, type PhysicsModelProvider } from '../../aml/twin/physics-runtime'
 import { assertTwinSnapshot, createTwinSnapshot } from '../../aml/twin/snapshot-service'
 import { createNodeBindingSnapshot } from '../../aml/twin/binding-snapshot'
@@ -142,7 +142,7 @@ export async function rolloutProviderFor(agentId: string, scene: SceneContract, 
   })
   let modelHash = `model:${row.id}`
   try {
-    modelHash = sha256(readFileSync(join(row.path, 'hybrid_manifest.json'), 'utf8'))
+    modelHash = sha256(readFileSync(join(resolveAmlModelDir(rt, row.id, row.path), 'hybrid_manifest.json'), 'utf8'))
   }
   catch { /* manifest 读取失败时退化为 id 哈希锚 */ }
   return {

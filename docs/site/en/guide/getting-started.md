@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-The CLI requires Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. A Windows installer, when listed on the release page, bundles the runtime.
+The CLI requires Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. A Windows installer, when listed on the release page, bundles the runtime; the npm package path also supports macOS and Linux.
 
 ## Choose an installation path
 
@@ -15,7 +15,7 @@ npm install -g ./agentworkshop-X.Y.Z.tgz
 aw start
 ```
 
-The release tarball ships with a production build, so there is no separate build step. If that release lists a Windows x64 installer, download and verify it, then launch the desktop app.
+The release tarball ships with a production build, so there is no separate build step. If that release lists a Windows x64 installer, download and verify it, then launch the desktop app. macOS/Linux desktop installers use the matching platform DMG/AppImage and must be verified on that platform; the current Windows installer's in-app update replaces Windows installations only.
 
 ## First conversation
 

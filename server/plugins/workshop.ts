@@ -201,8 +201,12 @@ export default function workshopPlugin(nitroApp: {
   void (async () => {
     try {
       const st = await envStatus()
-      if (!st.venv.ready && (st.uv.ok || st.python.ok)) {
-        console.info(`[aml] 启动预热:${st.uv.ok ? `检测到 uv ${st.uv.version}(来源=${st.uv.source}),` : '未检测到 uv,回退 python -m venv,'}后台创建训练环境(${st.dirs.venv})...`)
+      // A fresh/moved home with no uv/Python must also warm up: the one-click
+      // bootstrap downloads the pinned uv + managed Python + wheels. This is
+      // intentional; tests can opt out with AW_AML_WARMUP=0 when they need a
+      // cold environment to inspect discovery state.
+      if (!st.venv.ready && process.env.AW_AML_WARMUP !== '0') {
+        console.info(`[aml] 启动预热:${st.uv.ok ? `检测到 uv ${st.uv.version}(来源=${st.uv.source})` : st.python.ok ? '检测到系统 Python（回退 venv）' : '未检测到 uv/Python，将自动下载官方 uv、托管 Python 与依赖'}，后台准备训练环境(${st.dirs.venv})...`)
         startCreateVenv()
       }
     }

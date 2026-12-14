@@ -153,3 +153,22 @@ test('consecutive events update one task row even when completion comes from a d
   ])
   assert.deepEqual(cluster.blocks.map(block => [block.kind, block.events.length]), [['task', 3]])
 })
+
+test('task completion updates the original task row after intervening worker output', () => {
+  const cluster = new BlockClusterer()
+  cluster.sync([
+    frame(1, { type: 'task.status', payload: { state: 'WORKING', taskId: 'task', assigneeId: 'agent' } }),
+    tool(2, 'a', 'start'),
+    frame(3, { type: 'agent.delta', payload: { delta: 'working on it' } }),
+    frame(4, { type: 'task.progress', payload: { progress: 65, taskId: 'task' } }),
+    frame(5, { type: 'task.status', payload: { state: 'COMPLETED', taskId: 'task', assigneeId: 'agent', progress: 100 } }, { agentId: 'lead' }),
+  ])
+  const task = cluster.blocks.filter(block => block.kind === 'task')
+  assert.equal(task.length, 1)
+  assert.deepEqual(task[0]?.events.map(event => [event.type, (event.payload as { state?: string, progress?: number }).state ?? (event.payload as { progress?: number }).progress]), [
+    ['task.status', 'WORKING'],
+    ['task.progress', 65],
+    ['task.status', 'COMPLETED'],
+  ])
+  assert.deepEqual(cluster.blocks.map(block => block.kind), ['task', 'tool', 'stream'])
+})

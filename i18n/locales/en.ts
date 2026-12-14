@@ -4142,6 +4142,9 @@ export default {
     k1amlx203: 'Operation failed',
     k1amlx204: 'Model identity',
     k1amlx205: 'Model description',
+    k1amlx206: 'uv and Python are missing: clicking downloads official uv, managed Python and training dependencies into ./aml (network only, no admin rights, no PATH changes)',
+    k1amlx207: 'No system Python found: uv will install a managed interpreter and create the environment',
+    k1amlx208: 'Set up training environment',
   },
   teamPlugins: {
     k1plugon040: 'Plugin switches · {p0}',

@@ -1,10 +1,10 @@
-# AgentWorkShop 桌面版（Windows x64）
+# AgentWorkShop 桌面版（Windows / macOS / Linux）
 
-桌面版使用 Electron 显示同一份 Nuxt 工作台，由随安装器提供的独立 Node.js 24 运行完整 Nitro 后端。桌面和 Web 共用 SSR、REST、WebSocket、SQLite、Agent/Channel/Project、插件和 AML 实现；不是静态网页壳，也不需要系统安装 Node。允许联网的功能仍需要各自的凭据和外部服务；真实产线使用需要现场验收，模拟结果不代表投产批准。
+桌面版使用 Electron 显示同一份 Nuxt 工作台，由随安装器提供的独立 Node.js 24 运行完整 Nitro 后端。当前正式安装包面向 64 位 Windows 10 及以上；桌面壳与打包脚本同时支持 macOS（x64/arm64，DMG）与 Linux（x64/arm64，AppImage）构建，但本机验收和发布产物目前只覆盖 Windows x64，其它平台的安装包须在对应系统上构建并实机验收。应用内自动替换安装（后台暂存、重启切换）目前只支持 Windows；macOS/Linux 可检查更新与下载安装包，需手动完成安装。桌面和 Web 共用 SSR、REST、WebSocket、SQLite、Agent/Channel/Project、插件和 AML 实现；不是静态网页壳，也不需要系统安装 Node。安装器未签名，首次运行可能触发系统安全提示。允许联网的功能仍需要各自的凭据和外部服务；真实产线使用需要现场验收，模拟结果不代表投产批准。
 
 ## 三种入口
 
-- 桌面：运行 Windows NSIS 安装程序，从开始菜单启动。也可从 npm CLI 输入 `aw desktop`（默认安装路径可以自动发现，或用 `--executable <path>` 指定）。仅有 npm 包时，该命令使用可选的 Electron 依赖；第一次启动可能下载对应 Electron 二进制。
+- 桌面：Windows 使用 NSIS 安装程序（macOS/Linux 使用对应平台的 DMG/AppImage 安装包），从开始菜单或应用目录启动。也可从 npm CLI 输入 `aw desktop`（Windows 默认安装路径可以自动发现，或用 `--executable <path>` 指定）。仅有 npm 包时，该命令使用可选的 Electron 依赖；第一次启动可能下载对应 Electron 二进制。
 - Web：`aw web` 是 `aw start` 的别名。只在本机使用时可加 `--host 127.0.0.1`。npm 发行包要求机器上的 Node 符合 `package.json`。
 - TUI：服务启动后用 `aw tui --url <baseUrl>`，或省略地址让 TUI 优先查看当前配置根的实例锁，再查看桌面数据目录（显式 `AW_HOME` 时只查询指定配置根）。若实例仍在启动，TUI 会有限等待，不会改连其他端口。没有运行中的本机实例时才尝试保存的连接或默认 Web 端口。TUI 是频道协作/监控客户端，不覆盖所有 Web 管理面板。
 
@@ -53,15 +53,17 @@
 
 更新目标限固定仓库和 `api.github.com`、`github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com` 四个 HTTPS 主机：每一跳都校验端口、主机和公网 DNS，拒绝 URL 内凭据。直连固定到已验证的公网地址；系统代理可在代理端解析域名，这部分依赖系统配置的代理。更新器不会使用 Web 会话凭据。安装包当前未签名，信任基础是 HTTPS、固定仓库及发布校验文件；SHA-256 不是独立的发布者签名。`AW_UPDATE_CHECK=0` 可停用定时检查，`AW_UPDATE_TEST_VERSION` 仅在源码模式可用。
 
-发布 release 时需上传安装器 `AgentWorkShop-Setup-<version>-win-x64.exe`、`SHA256SUMS.txt`（推荐；旧名 `SHA256SUMS` 仍被兼容）和 npm tarball。
+发布 release 时需上传当前平台匹配的安装器：Windows 为 `AgentWorkShop-Setup-<version>-win-x64.exe`（ARM64 为 `...-win-arm64.exe`），macOS 为 `AgentWorkShop-<version>-mac-x64.dmg` / `-mac-arm64.dmg`，Linux 为 `AgentWorkShop-<version>-linux-x86_64.AppImage` / `-linux-aarch64.AppImage`；同时上传 `SHA256SUMS.txt`（推荐；旧名 `SHA256SUMS` 仍被兼容）和 npm tarball。更新器只选择与当前系统/架构精确匹配的安装器文件名，缺少时 fail-closed 而不是误用其它平台安装包。
 
 ## AML 运行环境
 
 Node/TypeScript 负责数据集、作业与评估调度、门禁和模型注册；随包分发的 `amlkit.py`、参考训练器、`aml_eval.py` 和求解进程 `worker.py` 都是直接编写的 Python 文件。Node 可以将用户提交的 Python 训练代码写成作业的 `train.py`，但不把训练逻辑转译成 Python。内置线性/静态辨识训练器用 TypeScript 实现。ONNX 预测由平台的原生 ONNX Runtime 执行。
 
-在 `/aml` 的「运行环境」中安装官方固定版本 uv 或选择已有解释器，再创建 `.venv`。有 uv 时，平台以 uv 供给 Python（需要时）、建 venv 并安装 wheel；训练、复评和 Optimizer 随后运行该 venv 的解释器，不要求在终端手动激活。未配置包索引时使用 PyPI，自定义 HTTPS 索引须由部署方在 `AML_PYTHON_INDEX_ALLOWLIST` 显式列出。uv 安装资产有逐跳公网校验和完整性校验；uv/pip 自身的后续连接仍由它们管理。训练进程的环境变量受限，但不等于 OS 级文件或网络沙箱，不能运行不可信训练代码。
+在 `/aml` 的「运行环境」中点击「一键准备训练环境」即可从零开始：系统缺少 uv 与 Python 时，平台先下载固定版本的官方 uv（流式断点续传、逐跳公网校验、归档与可执行文件 SHA-256 校验，纯内存解包，不依赖系统 `tar` 或编译器），落到 `<AW_HOME>/aml/tools`，再由 uv 下载托管 CPython、创建 `<AW_HOME>/aml/.venv` 并用 `uv pip install --only-binary :all:` 安装锁定 wheel；训练、复评和 Optimizer 随后运行该 venv 的解释器，不要求在终端手动激活。也可单独点「一键安装 uv」或选择已有解释器。未配置包索引时使用 PyPI，自定义 HTTPS 索引须由部署方在 `AML_PYTHON_INDEX_ALLOWLIST` 显式列出。训练进程的环境变量受限，但不等于 OS 级文件或网络沙箱，不能运行不可信训练代码。所有运行时资产与 `config.yml`、SQLite 同处 `AW_HOME`；整份目录搬到新路径后，uv/venv 标记会识别路径变化并自动重建失效环境，AML 数据集/模型记录会重定位到新资产根。
 
-标准安装包提供 AML 功能和 Python 资产，不内置 PyTorch、CPython wheel 或用户模型。首次供给需要可用网络或由运维预先准备环境。离线 Python 依赖包和其它平台安装器不在 Windows 基础安装器的交付范围内。
+本地向量检索模型在「记忆中心 → 检索模型」中下载，落在 `<AW_HOME>/models/embedding/<id>`，下载后自动校验文件清单与体积，可在不重启服务的情况下启用并加载 ONNX；目录搬迁后按新 `AW_HOME` 自动重新发现。
+
+标准安装包提供 AML 功能和 Python 资产、独立 Node.js 与随安装器分发的 Microsoft VC++ x64 CRT（供 `onnxruntime-node` 使用，避免新机缺少 VC++ Redistributable 导致本地向量/ONNX 预测不可用），不内置 PyTorch、CPython wheel 或用户模型。首次供给需要可用网络或由运维预先准备环境。npm 全局安装依赖机器上的 Node.js 24.x（其 Windows MSI 安装向导会安装 VC++ 运行库）；`aw start` 不要求 pnpm 或 Docker。离线 Python 依赖包和其它平台安装器不在 Windows 基础安装器的交付范围内。浏览器/Web/CLI 服务端与 AML 运行时资产（uv、CPython、Python wheels、本地向量模型）在 Windows/macOS/Linux 上均按当前 OS/架构解析；平台尚无预置 uv 资产或本机未实机验收的组合，会明确报错而不是静默降级。
 
 ## 本地构建安装器
 
@@ -76,4 +78,4 @@ npm --prefix desktop ci
 npm --prefix desktop run build -- --backend D:\aw-artifacts\prefix\node_modules\agentworkshop --out D:\aw-artifacts\desktop
 ```
 
-没有随 Node 可执行文件存放的许可证时用 `--node-license` 指定；必要时用 `--node-bin` 指定同平台独立 Node。`--out` 必须是新目录。没有签名配置时所得安装器是未签名的本地候选，不代表公共发布。升级前备份桌面数据目录；第三方插件只安装可信代码。
+构建脚本在 Windows x64 上会把 Microsoft VC++ x64 CRT（`msvcp140*.dll`、`vcruntime140*.dll`）复制到 `onnxruntime-node` 的 `win32/x64` 目录；默认从本机 Visual Studio Redist 或 `System32` 自动探测，也可用 `--vc-runtime-dir <dir>` 指定。Windows 之外不请求 VC++ 运行库。没有随 Node 可执行文件存放的许可证时用 `--node-license` 指定；必要时用 `--node-bin` 指定同平台独立 Node。`--out` 必须是新目录。打包时只复制 `node_modules/.bin` 中的符号链接，并校验其目标位于安装载荷内；其它符号链接会拒绝打包。没有签名配置时所得安装器是未签名的本地候选，不代表公共发布；macOS/Linux 安装包需要在对应系统上构建并实机验收。升级前备份桌面数据目录；第三方插件只安装可信代码。

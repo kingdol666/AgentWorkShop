@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { AppError } from '../../../utils/errors'
 import { createLogger } from '../logger'
-import { getAmlRuntime } from './runtime'
+import { getAmlRuntime, resolveAmlModelDir } from './runtime'
 import type { AmlModelRow } from './aml.repo'
 import { parseIoSpec } from './model-registry'
 import { compileDeclarativeProvider } from './twin/declarative-provider'
@@ -173,8 +173,9 @@ export async function predictWithModel(
   const rt = getAmlRuntime()
   const row = rt.repo.model.get(modelId)
   if (!row) throw new AppError(404, 'AML_MODEL_MISSING', `模型 ${modelId} 不存在`)
+  const modelDir = resolveAmlModelDir(rt, row.id, row.path)
   const artifactKind = resolveArtifactKind(row)
-  if (existsSync(join(row.path, 'STUB'))) {
+  if (existsSync(join(modelDir, 'STUB'))) {
     throw new AppError(409, 'AML_STUB_MODEL', '该模型为存根作业产物(AML_STUB),不含真实权重,不可用于预测')
   }
   if (row.artifactsPruned) {
@@ -184,11 +185,11 @@ export async function predictWithModel(
   if (artifactKind === 'linear_state_space@1' || artifactKind === 'static_response@1') {
     return predictWithTypedArtifact(row, artifactKind, req)
   }
-  if (!existsSync(join(row.path, 'model.onnx'))) {
+  if (!existsSync(join(modelDir, 'model.onnx'))) {
     throw new AppError(410, 'AML_ARTIFACT_MISSING', `模型 ${modelId} 工件已被 GC 清理(artifacts_pruned),请用同配方数据重训`)
   }
   const io = parseIoSpec(row) as unknown as IoSpec
-  const hybrid = hybridManifestOf(row.path)
+  const hybrid = hybridManifestOf(modelDir)
   if (io.modelInterface !== 'one_step') {
     throw new AppError(500, 'AML_IO_UNSUPPORTED', `未知模型接口 ${io.modelInterface}`)
   }
@@ -201,7 +202,7 @@ export async function predictWithModel(
     throw new AppError(422, 'AML_INPUT_SHAPE', `history 形状须为 [${H}][${nAll}](节点顺序 = allNodes):${io.allNodes.join(',')}`)
   }
 
-  const sess = await sessionFor(join(row.path, 'model.onnx'), row.id)
+  const sess = await sessionFor(join(modelDir, 'model.onnx'), row.id)
   const mx = io.norm.x.mean
   const sx = io.norm.x.std
   const my = io.norm.y.mean
@@ -300,7 +301,7 @@ export async function verifyModelArtifact(modelId: string): Promise<{ ok: boolea
   const kind = resolveArtifactKind(row)
   if (kind === 'linear_state_space@1' || kind === 'static_response@1') {
     try {
-      const artifact = JSON.parse(readFileSync(join(row.path, 'model.json'), 'utf8')) as Record<string, unknown>
+      const artifact = JSON.parse(readFileSync(join(resolveAmlModelDir(rt, row.id, row.path), 'model.json'), 'utf8')) as Record<string, unknown>
       if (artifact.kind !== kind) return { ok: false, detail: `工件 kind=${String(artifact.kind)} 与注册类型 ${kind} 不一致` }
       assertArxArtifactCurrent(artifact, modelId)
       if (kind === 'linear_state_space@1') {
@@ -320,7 +321,7 @@ export async function verifyModelArtifact(modelId: string): Promise<{ ok: boolea
   if (!predictorAvailable()) return { ok: false, detail: 'onnxruntime-node 不可用' }
   try {
     const io = parseIoSpec(row) as unknown as IoSpec
-    const sess = await sessionFor(join(row.path, 'model.onnx'), row.id)
+    const sess = await sessionFor(join(resolveAmlModelDir(rt, row.id, row.path), 'model.onnx'), row.id)
     const H = io.historySteps
     const nAll = io.allNodes.length
     const flat = new Float32Array(H * nAll)
@@ -345,7 +346,7 @@ export async function verifyModelArtifact(modelId: string): Promise<{ ok: boolea
 /** 历史行 artifactKind 为空:由 hybrid_manifest 存在性/默认 ONNX 推断(不伪造新语义)。 */
 export function resolveArtifactKind(row: AmlModelRow): string {
   if (row.artifactKind) return row.artifactKind
-  return existsSync(join(row.path, 'hybrid_manifest.json')) ? 'hybrid_manifest@1' : 'onnx_one_step@1'
+  return existsSync(join(resolveAmlModelDir(getAmlRuntime(), row.id, row.path), 'hybrid_manifest.json')) ? 'hybrid_manifest@1' : 'onnx_one_step@1'
 }
 
 /**
@@ -360,7 +361,7 @@ async function predictWithTypedArtifact(row: AmlModelRow, kind: string, req: Pre
   if (!Array.isArray(req.history) || req.history.length !== H || req.history.some(r => !Array.isArray(r) || r.length !== nAll)) {
     throw new AppError(422, 'AML_INPUT_SHAPE', `history 形状须为 [${H}][${nAll}](节点顺序 = allNodes):${io.allNodes.join(',')}`)
   }
-  const artifact = JSON.parse(readFileSync(join(row.path, 'model.json'), 'utf8')) as Record<string, unknown>
+  const artifact = JSON.parse(readFileSync(join(resolveAmlModelDir(getAmlRuntime(), row.id, row.path), 'model.json'), 'utf8')) as Record<string, unknown>
   assertArxArtifactCurrent(artifact, row.id)
   const mvOrder = (io.mvOrder ?? io.controlNodes) as string[]
   const cvOrder = (io.cvOrder ?? io.targetNodes) as string[]

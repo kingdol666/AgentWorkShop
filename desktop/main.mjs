@@ -382,7 +382,11 @@ function appPayload() {
       stage,
       stagedVersion: stageState?.version ?? null,
     },
+    // In-app installer replacement (staging/apply helpers) is Windows-only.
+    // macOS/Linux builds can still check/download and open the release page.
     canInstall: app.isPackaged && process.platform === 'win32',
+    canDownload: app.isPackaged,
+    platform: process.platform,
     busy: Boolean(updateJob),
   }
 }
@@ -411,6 +415,8 @@ function updatePayload() {
     probe: updateProbe,
     theme,
     canInstall: app.isPackaged && process.platform === 'win32',
+    canDownload: app.isPackaged,
+    platform: process.platform,
     busy: Boolean(updateJob),
   }
 }
@@ -494,7 +500,10 @@ function updateError(err, fallback) {
   if (code === 'UPDATE_SUMS_INVALID') return '更新校验清单无效，已保留当前版本；请稍后重试。'
   if (code === 'UPDATE_DIGEST_MISMATCH') return '更新包完整性校验失败，已丢弃损坏文件；重试将重新下载。'
   if (code === 'UPDATE_CACHE_INVALID') return '本地更新缓存不可用，已清理；重试将重新下载。'
-  if (/PROXY.*AUTH|407/.test(code)) return '系统代理需要认证，请检查 Windows 代理设置。'
+  if (code === 'UPDATE_PLATFORM_UNSUPPORTED') return process.platform === 'win32'
+    ? '当前平台（Windows）没有匹配的安装包，请稍后重试或手动下载。'
+    : '当前平台没有匹配的安装包；本平台暂不支持应用内替换安装，请从发布页手动下载。'
+  if (/PROXY.*AUTH|407/.test(code)) return '系统代理需要认证，请检查系统代理设置。'
   if (/PROXY|TUNNEL/.test(code)) return '无法通过代理访问更新服务，请检查代理设置。'
   if (err?.name === 'TimeoutError' || /TIMED?OUT|TIMEOUT/.test(code)) return '更新连接超时，系统会自动重试，也可以现在重试或测试连接。'
   if (/ENOSPC/.test(code)) return '磁盘空间不足，请清理空间后重试。'

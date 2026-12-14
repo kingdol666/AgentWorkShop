@@ -23,7 +23,7 @@ import type { AmlDatasetSpec } from './spec'
 import { cleanPoints, alignToGrid } from './clean'
 import { summarize, lagCrossCorr, type SeriesSummary, type LagEstimate, type RunProfile } from './stats'
 import { computeActionCoverage, type ActionCoverage } from './action-coverage'
-import { getAmlRuntime } from './runtime'
+import { getAmlRuntime, resolveAmlDatasetDir } from './runtime'
 import type { AmlDatasetRow } from './aml.repo'
 
 export interface AmlManifest {
@@ -726,7 +726,7 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
 
 /** 数据集行 → 解析后的 manifest(report.json 惰性读) */
 export function loadManifest(dataset: AmlDatasetRow): AmlManifest {
-  return JSON.parse(readFileSync(join(dataset.path, 'manifest.json'), 'utf8')) as AmlManifest
+  return JSON.parse(readFileSync(join(resolveAmlDatasetDir(getAmlRuntime(), dataset.id, dataset.path), 'manifest.json'), 'utf8')) as AmlManifest
 }
 
 /** 数据集快照内容摘要:specJson + manifest + 三个数组逐字节流式哈希

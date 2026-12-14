@@ -4144,6 +4144,9 @@ export default {
     k1amlx203: '操作失败',
     k1amlx204: '模型标识',
     k1amlx205: '模型说明',
+    k1amlx206: '当前环境没有 uv 与 Python：点击后自动下载官方 uv、托管 Python 和训练依赖到 ./aml（仅需网络，无需管理员，不改系统 PATH）',
+    k1amlx207: '系统无 Python —— 将由 uv 自动安装托管解释器并创建环境(uv 优先)',
+    k1amlx208: '一键准备训练环境',
   },
   teamPlugins: {
     k1plugon040: '插件开关 · {p0}',

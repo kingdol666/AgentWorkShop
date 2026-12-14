@@ -1,0 +1,2369 @@
+{
+  "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+  "reply": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数：烘箱温度设定 168℃、产线速度 318 m/min、膜张力 21.4 kN、熔体压力 0.82 MPa。\n- 本频道只读绑定遥测节点 2 个：熔体温度（dn-998b675b，℃）、熔体压力（dn-d88dbabb，MPa）。\n\n**近 60 分钟遥测（最新样本 03:21:34，滞后约 42s，节点当前 offline——停线态）**\n- 熔体温度：均值 168.3℃，范围 166.8~170.8℃，最新 167.4℃，与设定 169℃ 偏差在 ±2℃ 稳态带内，无单边漂移。\n- 熔体压力：均值 0.815 MPa，范围 0.80~0.83 MPa，最新 0.82 MPa，与设定 0.82 MPa 一致，量程内平稳。\n\n**结论**：停线期间热/压参数均在工艺窗口内且稳态良好，数据链路（时序库→平台）可用，具备再次开跑的遥测条件。\n\n**下一步只读优化建议（1 条）**：产线速度设定 318 m/min 与 PLC 回读 169 m/min 差异显著，建议开跑后先用 daq_query 对比速度指令与实际运行速度的收敛特性（观察是否长期欠速），再评估速度参数是否需要修订——本步骤仅需只读取数，不涉及任何下发。",
+  "frames": [
+    {
+      "at": 1797276122687,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:02.686+08:00"
+      }
+    },
+    {
+      "at": 1797276122687,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:02.686+08:00"
+      }
+    },
+    {
+      "at": 1797276122687,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:02.686+08:00"
+      }
+    },
+    {
+      "at": 1797276124516,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "",
+        "phase": "thinking_started"
+      }
+    },
+    {
+      "at": 1797276124919,
+      "type": "agent.thinking",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "Read the line context and DAQ data, then reply. r2-admin is not on the roster (only"
+      }
+    },
+    {
+      "at": 1797276125334,
+      "type": "agent.thinking",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "Read the line context and DAQ data, then reply. r2-admin is not on the roster (only Line-Lead and myself). So I'll answer in the final text. Let me call line_context, and if"
+      }
+    },
+    {
+      "at": 1797276125750,
+      "type": "agent.thinking",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "Read the line context and DAQ data, then reply. r2-admin is not on the roster (only Line-Lead and myself). So I'll answer in the final text. Let me call line_context, and if needed, daq_query too."
+      }
+    },
+    {
+      "at": 1797276127765,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:07.764+08:00"
+      }
+    },
+    {
+      "at": 1797276127765,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:07.765+08:00"
+      }
+    },
+    {
+      "at": 1797276127765,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:07.765+08:00"
+      }
+    },
+    {
+      "at": 1797276127765,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:07.765+08:00"
+      }
+    },
+    {
+      "at": 1797276132628,
+      "type": "agent.thinking",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "Read the line context and DAQ data, then reply. r2-admin is not on the roster (only Line-Lead and myself). So I'll answer in the final text. Let me call line_context, and if needed, daq_query too.",
+        "done": true
+      }
+    },
+    {
+      "at": 1797276132629,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "line_context",
+          "phase": "start",
+          "callId": "call_6e64a48ac8ec6c05ec5afce8",
+          "argsPreview": null,
+          "text": "🔧 line_context"
+        }
+      }
+    },
+    {
+      "at": 1797276132629,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 line_context "
+      }
+    },
+    {
+      "at": 1797276132631,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "line_status",
+          "phase": "start",
+          "callId": "call_6e64a48ac8ec6c05ec5afce9",
+          "argsPreview": null,
+          "text": "🔧 line_status"
+        }
+      }
+    },
+    {
+      "at": 1797276132632,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 line_status "
+      }
+    },
+    {
+      "at": 1797276132634,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "line_context",
+          "phase": "end",
+          "status": "ok",
+          "callId": "call_6e64a48ac8ec6c05ec5afce8",
+          "resultPreview": "结果条目：1 项",
+          "resultSummary": {
+            "kind": "items",
+            "count": 1
+          },
+          "errorText": null,
+          "text": "🔧 line_context ✅ 完成: 结果条目：1 项"
+        }
+      }
+    },
+    {
+      "at": 1797276132634,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 line_context ✅ 完成: 结果条目：1 项 "
+      }
+    },
+    {
+      "at": 1797276132634,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "line_status",
+          "phase": "end",
+          "status": "ok",
+          "callId": "call_6e64a48ac8ec6c05ec5afce9",
+          "resultPreview": "结果条目：1 项",
+          "resultSummary": {
+            "kind": "items",
+            "count": 1
+          },
+          "errorText": null,
+          "text": "🔧 line_status ✅ 完成: 结果条目：1 项"
+        }
+      }
+    },
+    {
+      "at": 1797276132635,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 line_status ✅ 完成: 结果条目：1 项 "
+      }
+    },
+    {
+      "at": 1797276132837,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:12.837+08:00"
+      }
+    },
+    {
+      "at": 1797276132837,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:12.837+08:00"
+      }
+    },
+    {
+      "at": 1797276132837,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:12.837+08:00"
+      }
+    },
+    {
+      "at": 1797276132837,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:12.837+08:00"
+      }
+    },
+    {
+      "at": 1797276136230,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "daq_query",
+          "phase": "start",
+          "callId": "call_0abb3ee0a8bf8b06e70439cb",
+          "argsPreview": "node_id=dn-998b675b, last_minutes=60",
+          "text": "🔧 daq_query(node_id=dn-998b675b, last_minutes=60)"
+        }
+      }
+    },
+    {
+      "at": 1797276136230,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 daq_query(node_id=dn-998b675b, last_minutes=60) "
+      }
+    },
+    {
+      "at": 1797276136232,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "daq_query",
+          "phase": "start",
+          "callId": "call_0abb3ee0a8bf8b06e70439cc",
+          "argsPreview": "node_id=dn-d88dbabb, last_minutes=60",
+          "text": "🔧 daq_query(node_id=dn-d88dbabb, last_minutes=60)"
+        }
+      }
+    },
+    {
+      "at": 1797276136232,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 daq_query(node_id=dn-d88dbabb, last_minutes=60) "
+      }
+    },
+    {
+      "at": 1797276136236,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "daq_query",
+          "phase": "end",
+          "status": "ok",
+          "callId": "call_0abb3ee0a8bf8b06e70439cb",
+          "resultPreview": "结果条目：1 项",
+          "resultSummary": {
+            "kind": "items",
+            "count": 1
+          },
+          "errorText": null,
+          "text": "🔧 daq_query ✅ 完成: 结果条目：1 项"
+        }
+      }
+    },
+    {
+      "at": 1797276136236,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 daq_query ✅ 完成: 结果条目：1 项 "
+      }
+    },
+    {
+      "at": 1797276136236,
+      "type": "agent.block",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "block": {
+          "kind": "agent.tool",
+          "v": 1,
+          "harness": "aw-pi",
+          "tool": "daq_query",
+          "phase": "end",
+          "status": "ok",
+          "callId": "call_0abb3ee0a8bf8b06e70439cc",
+          "resultPreview": "结果条目：1 项",
+          "resultSummary": {
+            "kind": "items",
+            "count": 1
+          },
+          "errorText": null,
+          "text": "🔧 daq_query ✅ 完成: 结果条目：1 项"
+        }
+      }
+    },
+    {
+      "at": 1797276136237,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "🔧 daq_query ✅ 完成: 结果条目：1 项 "
+      }
+    },
+    {
+      "at": 1797276137910,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:17.910+08:00"
+      }
+    },
+    {
+      "at": 1797276137910,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:17.910+08:00"
+      }
+    },
+    {
+      "at": 1797276137910,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:17.910+08:00"
+      }
+    },
+    {
+      "at": 1797276137910,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:17.910+08:00"
+      }
+    },
+    {
+      "at": 1797276139066,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "",
+        "phase": "thinking_started"
+      }
+    },
+    {
+      "at": 1797276139473,
+      "type": "agent.thinking",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "Since r2-admin is not on the roster → reply as the final text output. Summarize in Chinese."
+      }
+    },
+    {
+      "at": 1797276139574,
+      "type": "agent.thinking",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "Since r2-admin is not on the roster → reply as the final text output. Summarize in Chinese.",
+        "done": true
+      }
+    },
+    {
+      "at": 1797276139574,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "r2-admin 不在",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 0
+      }
+    },
+    {
+      "at": 1797276139650,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "本频道名册中（",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 1
+      }
+    },
+    {
+      "at": 1797276139743,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "为人工",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 2
+      }
+    },
+    {
+      "at": 1797276139820,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "访客），按要求以最终回复",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 3
+      }
+    },
+    {
+      "at": 1797276139912,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "输出。",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 4
+      }
+    },
+    {
+      "at": 1797276140005,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "\n\n**产线集成",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 5
+      }
+    },
+    {
+      "at": 1797276140112,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "作业验收摘要（只读，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 6
+      }
+    },
+    {
+      "at": 1797276140174,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "未做任何写入）**\n\n",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 7
+      }
+    },
+    {
+      "at": 1797276140250,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "**产线与状态**\n",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 8
+      }
+    },
+    {
+      "at": 1797276140343,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "- 产线：产品线演示",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 9
+      }
+    },
+    {
+      "at": 1797276140435,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "-mxnnoson（",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 10
+      }
+    },
+    {
+      "at": 1797276140529,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "ln-13",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 11
+      }
+    },
+    {
+      "at": 1797276140620,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "9a56",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 12
+      }
+    },
+    {
+      "at": 1797276140697,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "65），演示用模拟",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 13
+      }
+    },
+    {
+      "at": 1797276140788,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "产线，**当前待机",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 14
+      }
+    },
+    {
+      "at": 1797276140880,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "/停线，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 15
+      }
+    },
+    {
+      "at": 1797276140989,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "无活动批次**",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 16
+      }
+    },
+    {
+      "at": 1797276141062,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "，历史",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 17
+      }
+    },
+    {
+      "at": 1797276141221,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "数据保留可查。\n- ",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 18
+      }
+    },
+    {
+      "at": 1797276141328,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "配方：「演示",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 19
+      }
+    },
+    {
+      "at": 1797276141405,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "配方-mxnnoson」（",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 20
+      }
+    },
+    {
+      "at": 1797276141481,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "rc-315",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 21
+      }
+    },
+    {
+      "at": 1797276141559,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "561a",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 22
+      }
+    },
+    {
+      "at": 1797276141645,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "9）v2，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 23
+      }
+    },
+    {
+      "at": 1797276141743,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "产品「演示产品",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 24
+      }
+    },
+    {
+      "at": 1797276141820,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "-mxnnoson",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 25
+      }
+    },
+    {
+      "at": 1797276141911,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "」。参数",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 26
+      }
+    },
+    {
+      "at": 1797276142004,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "：烘箱温度",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 27
+      }
+    },
+    {
+      "at": 1797276142096,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "设定 168",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 28
+      }
+    },
+    {
+      "at": 1797276142174,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "℃、产线速度",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 29
+      }
+    },
+    {
+      "at": 1797276142267,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 318 m",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 30
+      }
+    },
+    {
+      "at": 1797276142359,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "/min、膜张力 21",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 31
+      }
+    },
+    {
+      "at": 1797276142445,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": ".4 kN、",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 32
+      }
+    },
+    {
+      "at": 1797276142529,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "熔体压力 0.8",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 33
+      }
+    },
+    {
+      "at": 1797276142621,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "2 MPa。\n-",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 34
+      }
+    },
+    {
+      "at": 1797276142698,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 本频道只",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 35
+      }
+    },
+    {
+      "at": 1797276142790,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "读绑定遥",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 36
+      }
+    },
+    {
+      "at": 1797276142882,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "测节点 2 ",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 37
+      }
+    },
+    {
+      "at": 1797276142975,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "个：熔体",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 38
+      }
+    },
+    {
+      "at": 1797276142976,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:22.976+08:00"
+      }
+    },
+    {
+      "at": 1797276142976,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:22.976+08:00"
+      }
+    },
+    {
+      "at": 1797276142976,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:22.976+08:00"
+      }
+    },
+    {
+      "at": 1797276142976,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:22.976+08:00"
+      }
+    },
+    {
+      "at": 1797276143639,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "温度（dn-9",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 39
+      }
+    },
+    {
+      "at": 1797276143762,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "98b67",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 40
+      }
+    },
+    {
+      "at": 1797276143824,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "5b，℃）、熔",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 41
+      }
+    },
+    {
+      "at": 1797276143917,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "体压力（dn-d88",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 42
+      }
+    },
+    {
+      "at": 1797276144010,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "dbabb，MP",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 43
+      }
+    },
+    {
+      "at": 1797276144097,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "a）。\n\n**近",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 44
+      }
+    },
+    {
+      "at": 1797276144195,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 60 分钟遥",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 45
+      }
+    },
+    {
+      "at": 1797276144286,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "测（最新",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 46
+      }
+    },
+    {
+      "at": 1797276144380,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "样本 03:2",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 47
+      }
+    },
+    {
+      "at": 1797276144457,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "1:34，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 48
+      }
+    },
+    {
+      "at": 1797276144535,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "滞后约 42s，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 49
+      }
+    },
+    {
+      "at": 1797276144613,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "节点当前 offline——",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 50
+      }
+    },
+    {
+      "at": 1797276144705,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "停线态）**\n-",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 51
+      }
+    },
+    {
+      "at": 1797276144784,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 熔体温度：均值 1",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 52
+      }
+    },
+    {
+      "at": 1797276145062,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "68.3℃，范围 166",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 53
+      }
+    },
+    {
+      "at": 1797276145140,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": ".8~170.8℃，最新",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 54
+      }
+    },
+    {
+      "at": 1797276145217,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 167.4℃，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 55
+      }
+    },
+    {
+      "at": 1797276145279,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "与设定 169",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 56
+      }
+    },
+    {
+      "at": 1797276145378,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "℃ 偏差在 ±",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 57
+      }
+    },
+    {
+      "at": 1797276145439,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "2℃ 稳态带",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 58
+      }
+    },
+    {
+      "at": 1797276145525,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "内，无单边漂移。",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 59
+      }
+    },
+    {
+      "at": 1797276145616,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "\n- 熔",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 60
+      }
+    },
+    {
+      "at": 1797276145865,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "体压力：均值 0.815",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 61
+      }
+    },
+    {
+      "at": 1797276148048,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:28.047+08:00"
+      }
+    },
+    {
+      "at": 1797276148048,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:28.047+08:00"
+      }
+    },
+    {
+      "at": 1797276148048,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:28.047+08:00"
+      }
+    },
+    {
+      "at": 1797276148048,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:28.047+08:00"
+      }
+    },
+    {
+      "at": 1797276148243,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " MPa，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 62
+      }
+    },
+    {
+      "at": 1797276149232,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "范围 0.",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 63
+      }
+    },
+    {
+      "at": 1797276150246,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "8",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 64
+      }
+    },
+    {
+      "at": 1797276151231,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "0~",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 65
+      }
+    },
+    {
+      "at": 1797276152171,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "0.8",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 66
+      }
+    },
+    {
+      "at": 1797276153110,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "3 MP",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 67
+      }
+    },
+    {
+      "at": 1797276153124,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:33.124+08:00"
+      }
+    },
+    {
+      "at": 1797276153125,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:33.124+08:00"
+      }
+    },
+    {
+      "at": 1797276153125,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:33.124+08:00"
+      }
+    },
+    {
+      "at": 1797276153125,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:33.124+08:00"
+      }
+    },
+    {
+      "at": 1797276154250,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "a，最新",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 68
+      }
+    },
+    {
+      "at": 1797276155095,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 0.8",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 69
+      }
+    },
+    {
+      "at": 1797276156080,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "2 MP",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 70
+      }
+    },
+    {
+      "at": 1797276157139,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "a，与设定",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 71
+      }
+    },
+    {
+      "at": 1797276158196,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 0.8",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 72
+      }
+    },
+    {
+      "at": 1797276158196,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:38.196+08:00"
+      }
+    },
+    {
+      "at": 1797276158196,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:38.196+08:00"
+      }
+    },
+    {
+      "at": 1797276158196,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:38.196+08:00"
+      }
+    },
+    {
+      "at": 1797276158196,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:38.196+08:00"
+      }
+    },
+    {
+      "at": 1797276159178,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "2 MPa",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 73
+      }
+    },
+    {
+      "at": 1797276160230,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 一致，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 74
+      }
+    },
+    {
+      "at": 1797276161208,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "量程",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 75
+      }
+    },
+    {
+      "at": 1797276162284,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "内平稳",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 76
+      }
+    },
+    {
+      "at": 1797276163258,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "。\n\n**结论",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 77
+      }
+    },
+    {
+      "at": 1797276163265,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:43.265+08:00"
+      }
+    },
+    {
+      "at": 1797276163265,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:43.265+08:00"
+      }
+    },
+    {
+      "at": 1797276163265,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:43.265+08:00"
+      }
+    },
+    {
+      "at": 1797276163265,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:43.265+08:00"
+      }
+    },
+    {
+      "at": 1797276164304,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "**：停",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 78
+      }
+    },
+    {
+      "at": 1797276164982,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "线期间",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 79
+      }
+    },
+    {
+      "at": 1797276165675,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "热",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 80
+      }
+    },
+    {
+      "at": 1797276166367,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "/",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 81
+      }
+    },
+    {
+      "at": 1797276166460,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "压参数均在",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 82
+      }
+    },
+    {
+      "at": 1797276166470,
+      "type": "agent.status",
+      "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+      "payload": {
+        "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+        "state": "busy",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": {
+          "usedTokens": 37768,
+          "contextWindow": 1000000,
+          "percent": 0.037768,
+          "compacting": false
+        },
+        "supervision": {
+          "attemptId": "1800d5b2-1d88-44c5-9ff7-983ac9b8cfd1",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "leadAgentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+          "state": "DECISION_APPLIED",
+          "startedAt": "2026-12-15T03:22:00.235+08:00",
+          "watchdogAt": null,
+          "completedAt": "2026-12-15T03:22:46.470+08:00",
+          "snapshotRevision": 6,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "lastSignalAt": null,
+          "lastDecisionKind": "none"
+        },
+        "continuity": {
+          "leaseId": "c7a6f630-199b-44ec-b35a-7c5567cd6395",
+          "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:21:46.687+08:00",
+          "lastUsedAt": "2026-12-15T03:22:00.235+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": null
+      }
+    },
+    {
+      "at": 1797276166470,
+      "type": "agent.status",
+      "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+      "payload": {
+        "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+        "state": "idle",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": {
+          "usedTokens": 37768,
+          "contextWindow": 1000000,
+          "percent": 0.037768,
+          "compacting": false
+        },
+        "supervision": {
+          "attemptId": "1800d5b2-1d88-44c5-9ff7-983ac9b8cfd1",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "leadAgentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+          "state": "IDLE",
+          "startedAt": "2026-12-15T03:22:00.235+08:00",
+          "watchdogAt": null,
+          "completedAt": "2026-12-15T03:22:46.470+08:00",
+          "snapshotRevision": 6,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "lastSignalAt": null,
+          "lastDecisionKind": "none"
+        },
+        "continuity": {
+          "leaseId": "c7a6f630-199b-44ec-b35a-7c5567cd6395",
+          "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:21:46.687+08:00",
+          "lastUsedAt": "2026-12-15T03:22:00.235+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": null
+      }
+    },
+    {
+      "at": 1797276166537,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "工艺窗口内且",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 83
+      }
+    },
+    {
+      "at": 1797276166615,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "稳态良好，数据",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 84
+      }
+    },
+    {
+      "at": 1797276166692,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "链路（时序库→平台）",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 85
+      }
+    },
+    {
+      "at": 1797276166768,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "可用，",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 86
+      }
+    },
+    {
+      "at": 1797276166845,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "具备再次",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 87
+      }
+    },
+    {
+      "at": 1797276166922,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "开跑的遥",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 88
+      }
+    },
+    {
+      "at": 1797276167015,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "测条件。\n\n**下一步",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 89
+      }
+    },
+    {
+      "at": 1797276167092,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "只读优化建议（1",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 90
+      }
+    },
+    {
+      "at": 1797276167168,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 条）**：产",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 91
+      }
+    },
+    {
+      "at": 1797276167261,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "线速度设定",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 92
+      }
+    },
+    {
+      "at": 1797276167338,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 318 m/min",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 93
+      }
+    },
+    {
+      "at": 1797276167416,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 与",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 94
+      }
+    },
+    {
+      "at": 1797276167722,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " PLC 回读 169 m/min 差异显著，建议开跑后",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 95
+      }
+    },
+    {
+      "at": 1797276167815,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "先用 daq_query",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 96
+      }
+    },
+    {
+      "at": 1797276167892,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": " 对比速度",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 97
+      }
+    },
+    {
+      "at": 1797276167985,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "指令与实际",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 98
+      }
+    },
+    {
+      "at": 1797276168091,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "运行",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 99
+      }
+    },
+    {
+      "at": 1797276168183,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "速度的收敛特性（观察",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 100
+      }
+    },
+    {
+      "at": 1797276168291,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "是否长期欠速",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 101
+      }
+    },
+    {
+      "at": 1797276168352,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-1692541c",
+        "templateRef": "dcw-temp-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:48.352+08:00"
+      }
+    },
+    {
+      "at": 1797276168352,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-59d6cc92",
+        "templateRef": "dcw-speed-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:48.352+08:00"
+      }
+    },
+    {
+      "at": 1797276168352,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-50dcf5ab",
+        "templateRef": "dcw-tension-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:48.352+08:00"
+      }
+    },
+    {
+      "at": 1797276168352,
+      "type": "dcw.read",
+      "payload": {
+        "nodeId": "dw-00e6bb68",
+        "templateRef": "dcw-pressure-sp",
+        "lineId": "ln-139a5665",
+        "value": 169,
+        "raw": 169,
+        "ok": true,
+        "message": "Mock PLC 读回:169",
+        "at": "2026-12-15T03:22:48.352+08:00"
+      }
+    },
+    {
+      "at": 1797276168521,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "），再评估速度参数",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 102
+      }
+    },
+    {
+      "at": 1797276168613,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "是否需要修订——本",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 103
+      }
+    },
+    {
+      "at": 1797276168752,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "步骤仅需只",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 104
+      }
+    },
+    {
+      "at": 1797276168851,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "读取数，不涉及任何下发",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 105
+      }
+    },
+    {
+      "at": 1797276168936,
+      "type": "agent.delta",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "delta": "。",
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0",
+        "chunkIndex": 106
+      }
+    },
+    {
+      "at": 1797276168992,
+      "type": "agent.status.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "text": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数：烘箱温度设定 168℃、产线速度 318 m/min、膜张力 21.4 kN、熔体压力 0.82 MPa。\n- 本频道只读绑定遥测节点 2 个：熔体温度（dn-998b675b，℃）、熔体压力（dn-d88dbabb，MPa）。\n\n**近 60 分钟遥测（最新样本 03:21:34，滞后约 42s，节点当前 offline——停线态）**\n- 熔体温度：均值 168.3℃，范围 166.8~170.8℃，最新 167.4℃，与设定 169℃ 偏差在 ±2℃ 稳态带内，无单边漂移。\n- 熔体压力：均值 0.815 MPa，范围 0.80~0.83 MPa，最新 0.82 MPa，与设定 0.82 MPa 一致，量程内平稳。\n\n**结论**：停线期间热/压参数均在工艺窗口内且稳态良好，数据链路（时序库→平台）可用，具备再次开跑的遥测条件。\n\n**下一步只读优化建议（1 条）**：产线速度设定 318 m/min 与 PLC 回读 169 m/min 差异显著，建议开跑后先用 daq_query 对比速度指令与实际运行速度的收敛特性（观察是否长期欠速），再评估速度参数是否需要修订——本步骤仅需只读取数，不涉及任何下发。",
+        "assistantFinal": true,
+        "runId": "c038deb2-5312-47b4-bfc3-8523c347cb7b",
+        "messageId": "af6ca8f4-63b8-4989-b259-b4a9be5a66b0"
+      }
+    },
+    {
+      "at": 1797276168994,
+      "type": "a2a.artifact",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "artifact": {
+          "artifactId": "9d24f752-8f98-4542-aa2b-84a91c983f79",
+          "name": "output",
+          "parts": [
+            {
+              "text": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数：烘箱温度设定 168℃、产线速度 318 m/min、膜张力 21.4 kN、熔体压力 0.82 MPa。\n- 本频道只读绑定遥测节点 2 个：熔体温度（dn-998b675b，℃）、熔体压力（dn-d88dbabb，MPa）。\n\n**近 60 分钟遥测（最新样本 03:21:34，滞后约 42s，节点当前 offline——停线态）**\n- 熔体温度：均值 168.3℃，范围 166.8~170.8℃，最新 167.4℃，与设定 169℃ 偏差在 ±2℃ 稳态带内，无单边漂移。\n- 熔体压力：均值 0.815 MPa，范围 0.80~0.83 MPa，最新 0.82 MPa，与设定 0.82 MPa 一致，量程内平稳。\n\n**结论**：停线期间热/压参数均在工艺窗口内且稳态良好，数据链路（时序库→平台）可用，具备再次开跑的遥测条件。\n\n**下一步只读优化建议（1 条）**：产线速度设定 318 m/min 与 PLC 回读 169 m/min 差异显著，建议开跑后先用 daq_query 对比速度指令与实际运行速度的收敛特性（观察是否长期欠速），再评估速度参数是否需要修订——本步骤仅需只读取数，不涉及任何下发。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "at": 1797276168994,
+      "type": "agent.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "messageId": "55bc9647-c294-44cb-a8dd-e37d915336ee",
+        "contextId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数：烘箱温度设定 168℃、产线速度 318 m/min、膜张力 21.4 kN、熔体压力 0.82 MPa。\n- 本频道只读绑定遥测节点 2 个：熔体温度（dn-998b675b，℃）、熔体压力（dn-d88dbabb，MPa）。\n\n**近 60 分钟遥测（最新样本 03:21:34，滞后约 42s，节点当前 offline——停线态）**\n- 熔体温度：均值 168.3℃，范围 166.8~170.8℃，最新 167.4℃，与设定 169℃ 偏差在 ±2℃ 稳态带内，无单边漂移。\n- 熔体压力：均值 0.815 MPa，范围 0.80~0.83 MPa，最新 0.82 MPa，与设定 0.82 MPa 一致，量程内平稳。\n\n**结论**：停线期间热/压参数均在工艺窗口内且稳态良好，数据链路（时序库→平台）可用，具备再次开跑的遥测条件。\n\n**下一步只读优化建议（1 条）**：产线速度设定 318 m/min 与 PLC 回读 169 m/min 差异显著，建议开跑后先用 daq_query 对比速度指令与实际运行速度的收敛特性（观察是否长期欠速），再评估速度参数是否需要修订——本步骤仅需只读取数，不涉及任何下发。"
+          }
+        ],
+        "metadata": {
+          "x-aw-in-reply-to": "f4b5d418-fa49-4fea-b0e7-732b8d3eeeac",
+          "x-aw-to-label": "r2-admin",
+          "x-aw-relayed": "true"
+        }
+      }
+    },
+    {
+      "at": 1797276168995,
+      "type": "a2a.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "messageId": "1ddb6b82-7c96-4817-ba54-64fff480b4ba",
+        "contextId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数：烘箱温度设定 168℃、产线速度 318 m/min、膜张力 21.4 kN、熔体压力 0.82 MPa。\n- 本频道只读绑定遥测节点 2 个：熔体温度（dn-998b675b，℃）、熔体压力（dn-d88dbabb，MPa）。\n\n**近 60 分钟遥测（最新样本 03:21:34，滞后约 42s，节点当前 offline——停线态）**\n- 熔体温度：均值 168.3℃，范围 166.8~170.8℃，最新 167.4℃，与设定 169℃ 偏差在 ±2℃ 稳态带内，无单边漂移。\n- 熔体压力：均值 0.815 MPa，范围 0.80~0.83 MPa，最新 0.82 MPa，与设定 0.82 MPa 一致，量程内平稳。\n\n**结论**：停线期间热/压参数均在工艺窗口内且稳态良好，数据链路（时序库→平台）可用，具备再次开跑的遥测条件。\n\n**下一步只读优化建议（1 条）**：产线速度设定 318 m/min 与 PLC 回读 169 m/min 差异显著，建议开跑后先用 daq_query 对比速度指令与实际运行速度的收敛特性（观察是否长期欠速），再评估速度参数是否需要修订——本步骤仅需只读取数，不涉及任何下发。"
+          }
+        ],
+        "metadata": {
+          "x-aw-from-agent": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+          "x-aw-in-reply-to": "f4b5d418-fa49-4fea-b0e7-732b8d3eeeac",
+          "x-aw-to-label": "r2-admin",
+          "x-aw-relayed": "true",
+          "x-aw-source-chat-message-id": "6e6f108e-fc9d-4701-8377-896507df3948",
+          "x-aw-requester-user-id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+          "x-aw-session-id": "cs-8deef9b8-e819-4723-a51d-4cc433bd8bb0"
+        }
+      }
+    },
+    {
+      "at": 1797276169005,
+      "type": "chat.message",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "id": "55ca1307-e318-4895-9f5b-829a17bdec3c",
+        "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+        "senderType": "agent",
+        "senderId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+        "senderName": "Line-Lead·session·1",
+        "text": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数：烘箱温度设定 168℃、产线速度 318 m/min、膜张力 21.4 kN、熔体压力 0.82 MPa。\n- 本频道只读绑定遥测节点 2 个：熔体温度（dn-998b675b，℃）、熔体压力（dn-d88dbabb，MPa）。\n\n**近 60 分钟遥测（最新样本 03:21:34，滞后约 42s，节点当前 offline——停线态）**\n- 熔体温度：均值 168.3℃，范围 166.8~170.8℃，最新 167.4℃，与设定 169℃ 偏差在 ±2℃ 稳态带内，无单边漂移。\n- 熔体压力：均值 0.815 MPa，范围 0.80~0.83 MPa，最新 0.82 MPa，与设定 0.82 MPa 一致，量程内平稳。\n\n**结论**：停线期间热/压参数均在工艺窗口内且稳态良好，数据链路（时序库→平台）可用，具备再次开跑的遥测条件。\n\n**下一步只读优化建议（1 条）**：产线速度设定 318 m/min 与 PLC 回读 169 m/min 差异显著，建议开跑后先用 daq_query 对比速度指令与实际运行速度的收敛特性（观察是否长期欠速），再评估速度参数是否需要修订——本步骤仅需只读取数，不涉及任何下发。",
+        "mentions": [
+          {
+            "type": "user",
+            "id": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+            "label": "r2-admin"
+          }
+        ],
+        "replyToId": "6e6f108e-fc9d-4701-8377-896507df3948",
+        "requesterUserId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "sourceChatMessageId": "6e6f108e-fc9d-4701-8377-896507df3948",
+        "clientMessageId": "agent-reply:522adfb5-bba2-406c-9680-5f87ca501b6f:6e6f108e-fc9d-4701-8377-896507df3948:1797276168995",
+        "createdAt": "2026-12-15T03:22:48.995+08:00"
+      }
+    },
+    {
+      "at": 1797276169006,
+      "type": "notification.created",
+      "payload": {
+        "id": "74db4fbc-e9be-458f-abe2-01b5c381a250",
+        "recipientUserId": "76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+        "chatMessageId": "55ca1307-e318-4895-9f5b-829a17bdec3c",
+        "hitlKind": null,
+        "hitlId": null,
+        "eventId": "agent_reply:55ca1307-e318-4895-9f5b-829a17bdec3c:76f4632c-5c3f-4d7e-8dc1-e72840a51773",
+        "type": "agent_reply",
+        "title": "Line-Lead·session·1 回复了你",
+        "body": "r2-admin 不在本频道名册中（为人工访客），按要求以最终回复输出。\n\n**产线集成作业验收摘要（只读，未做任何写入）**\n\n**产线与状态**\n- 产线：产品线演示-mxnnoson（ln-139a5665），演示用模拟产线，**当前待机/停线，无活动批次**，历史数据保留可查。\n- 配方：「演示配方-mxnnoson」（rc-315561a9）v2，产品「演示产品-mxnnoson」。参数",
+        "payload": {
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "chatMessageId": "55ca1307-e318-4895-9f5b-829a17bdec3c",
+          "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+          "sourceChatMessageId": "6e6f108e-fc9d-4701-8377-896507df3948"
+        },
+        "createdAt": "2026-12-15T03:22:49.005+08:00",
+        "readAt": null
+      }
+    },
+    {
+      "at": 1797276169009,
+      "type": "agent.status",
+      "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+      "payload": {
+        "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+        "state": "busy",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": {
+          "usedTokens": 37768,
+          "contextWindow": 1000000,
+          "percent": 0.037768,
+          "compacting": false
+        },
+        "supervision": {
+          "attemptId": "6e66fa80-9089-4fe4-bd0b-9599f3e75cdb",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "leadAgentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+          "state": "RUNNING",
+          "startedAt": "2026-12-15T03:22:49.009+08:00",
+          "watchdogAt": null,
+          "completedAt": null,
+          "snapshotRevision": 35,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "lastSignalAt": null,
+          "lastDecisionKind": null
+        },
+        "continuity": {
+          "leaseId": "c7a6f630-199b-44ec-b35a-7c5567cd6395",
+          "agentId": "d4f39015-e39a-4073-95f8-ae252ab92911",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:21:46.687+08:00",
+          "lastUsedAt": "2026-12-15T03:22:00.235+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": null
+      }
+    },
+    {
+      "at": 1797276169011,
+      "type": "agent.status",
+      "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+      "payload": {
+        "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+        "state": "idle",
+        "currentTaskId": null,
+        "currentTaskTitle": null,
+        "currentTaskProgress": null,
+        "queued": 0,
+        "completed": 0,
+        "context": {
+          "usedTokens": 35980,
+          "contextWindow": 1000000,
+          "percent": 0.03598,
+          "compacting": false
+        },
+        "supervision": {
+          "attemptId": null,
+          "state": "IDLE",
+          "startedAt": null,
+          "watchdogAt": null,
+          "activeRootId": null,
+          "watchdogCount": 0,
+          "completedAt": null,
+          "snapshotRevision": null,
+          "lastSignalAt": null,
+          "lastDecisionKind": null
+        },
+        "continuity": {
+          "leaseId": "a7a65317-216d-46f8-a5fd-2a272a8b169b",
+          "agentId": "522adfb5-bba2-406c-9680-5f87ca501b6f",
+          "channelId": "5c5b81c8-8a6d-4ccf-a489-e5cc77084339",
+          "harness": "aw-pi",
+          "continuityMode": "persistent",
+          "pid": null,
+          "sessionId": null,
+          "reuseCount": 0,
+          "activeTaskIds": [],
+          "startedAt": "2026-12-15T03:21:59.220+08:00",
+          "lastUsedAt": "2026-12-15T03:21:59.224+08:00",
+          "idleGraceUntil": null,
+          "lastRestartReason": null,
+          "lastRestartAt": null,
+          "restartCount": 0,
+          "harnessRestartCounts": {}
+        },
+        "sessionId": "cs-8deef9b8-e819-4723-a51d-4cc433bd8bb0"
+      }
+    }
+  ],
+  "frameTypes": {
+    "auth.ok": 1,
+    "channel.snapshot": 1,
+    "agent.member": 1,
+    "chat.message": 2,
+    "a2a.message": 3,
+    "chat.delivery.status": 1,
+    "agent.status": 6,
+    "dcw.read": 40,
+    "agent.status.message": 11,
+    "agent.thinking": 6,
+    "agent.block": 8,
+    "agent.delta": 107,
+    "a2a.artifact": 1,
+    "agent.message": 1,
+    "notification.created": 1
+  },
+  "sentAt": "2026-12-14T19:22:51.434Z"
+}

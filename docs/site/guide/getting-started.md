@@ -4,7 +4,7 @@
 
 ## 前置条件
 
-CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且 `node:sqlite` 支持 FTS5。Windows 安装器（若发布页提供）自带运行时。
+CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且 `node:sqlite` 支持 FTS5。Windows 安装器（若发布页提供）自带运行时；npm 包方式同样支持 macOS 与 Linux。
 
 ## 选择安装方式
 
@@ -15,7 +15,7 @@ npm install -g ./agentworkshop-X.Y.Z.tgz
 aw start
 ```
 
-发布包已包含生产构建，无需再次构建。若发布页提供 Windows x64 安装器，可下载、校验后启动桌面应用。
+发布包已包含生产构建，无需再次构建。若发布页提供 Windows x64 安装器，可下载、校验后启动桌面应用。macOS/Linux 桌面安装包需使用对应平台的 DMG/AppImage 并在该平台实机验证；当前 Windows 安装包的应用内自动更新仅替换 Windows 安装。
 
 ## 第一次对话
 

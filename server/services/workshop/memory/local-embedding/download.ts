@@ -15,9 +15,10 @@
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Readable, Transform } from 'node:stream'
+import { PassThrough, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { randomUUID } from 'node:crypto'
+import { openPublicStream, type PublicStreamResponse } from '../../net/public-egress'
 import { findLocalEmbeddingModel, localModelDir, totalModelBytes, type LocalEmbeddingModelDef } from './registry'
 import { resetLocalEmbeddingCache } from './onnx'
 
@@ -46,8 +47,21 @@ export interface DownloadJob {
  * 均为 HF 官方注册域，子域内容仍受 https + 非私网校验约束。
  */
 const DOWNLOAD_HOSTS = ['huggingface.co', 'hf.co', 'hf-mirror.com'] as const
-function hostAllowed(hostname: string): boolean {
+/** Registered domain suffixes accepted on redirects (HF's Xet CAS lives under *.hf.co). */
+function domainAllowed(hostname: string): boolean {
   return (DOWNLOAD_HOSTS as readonly string[]).some(h => hostname === h || hostname.endsWith(`.${h}`))
+}
+async function assertAllowedRedirect(raw: string): Promise<URL> {
+  const url = new URL(raw)
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) {
+    throw new Error(`重定向目标不允许: ${url.protocol}//${url.host}`)
+  }
+  if (!domainAllowed(url.hostname)) throw new Error(`重定向目标不在白名单: ${url.hostname}`)
+  if (isPrivateHost(url.hostname)) throw new Error(`拒绝私网/环回地址: ${url.hostname}`)
+  return url
+}
+function hostAllowed(hostname: string): boolean {
+  return domainAllowed(hostname)
 }
 const jobs = new Map<string, DownloadJob>()
 const controllers = new Map<string, AbortController>()
@@ -102,7 +116,7 @@ export function cancelDownloadJob(jobId: string): boolean {
  */
 export async function downloadFile(
   def: LocalEmbeddingModelDef,
-  file: { name: string, path: string },
+  file: { name: string, path: string, bytes?: number },
   dir: string,
   job: DownloadJob,
   signal: AbortSignal,
@@ -114,44 +128,79 @@ export async function downloadFile(
     let url = assertAllowedUrl(buildUrl(host, def.repo, file.path))
     const receivedBefore = job.received
     try {
-      let res: Response | null = null
+      let opened: PublicStreamResponse | null = null
       for (let hop = 0; hop < 4; hop++) {
-        const r = await fetch(url, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(PER_REQUEST_TIMEOUT_MS)]),
-          redirect: 'manual',
-          headers: { 'user-agent': 'AgentWorkShop/memory-embedding (+local model fetch)' },
-        })
-        if (r.status >= 300 && r.status < 400) {
-          const loc = r.headers.get('location')
-          if (!loc) throw new Error(`HTTP ${r.status} 重定向缺 location`)
-          await r.body?.cancel()
-          url = assertAllowedUrl(new URL(loc, url).toString())
+        const result = await openPublicStream(url, {
+          // openPublicStream enforces HTTPS, credential-free URLs, public DNS
+          // and a pinned address; the domain-suffix allowlist is rechecked on
+          // every redirect by assertAllowedRedirect below.
+          maxBytes: Math.max(file.bytes ?? 0, 512 * 1024 * 1024),
+          timeoutMs: PER_REQUEST_TIMEOUT_MS,
+          idleTimeoutMs: 45_000,
+          label: '本地向量模型',
+          signal,
+        }, AbortSignal.any([signal, AbortSignal.timeout(PER_REQUEST_TIMEOUT_MS)]), 0)
+        if ('location' in result) {
+          url = await assertAllowedRedirect(new URL(result.location, url).toString())
           continue
         }
-        res = r
+        opened = result
         break
       }
-      if (!res) throw new Error('重定向次数超限（>3 跳）')
-      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-      const contentLength = Number(res.headers.get('content-length') ?? '0')
-      job.source = host
-      job.currentFile = file.name
-      const target = join(dir, `${file.name}.part`)
-      let written = 0
-      const counter = new Transform({
-        transform(chunk: Buffer, _enc, cb) {
-          written += chunk.length
-          job.received = receivedBefore + written
-          cb(null, chunk)
-        },
-      })
-      await pipeline(Readable.fromWeb(res.body as never), counter, createWriteStream(target))
-      const size = (await stat(target)).size
-      if (size === 0) throw new Error('下载内容为空')
-      if (contentLength > 0 && size !== contentLength) throw new Error(`体积不符（${size}/${contentLength}）`)
-      renameSync(target, join(dir, file.name))
-      job.received = receivedBefore + size
-      return host
+      if (!opened) throw new Error('重定向次数超限（>3 跳）')
+      const { res, agent } = opened
+      try {
+        const status = res.statusCode ?? 0
+        if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`)
+        const contentLength = Number(res.headers['content-length'] ?? '0')
+        job.source = host
+        job.currentFile = file.name
+        const target = join(dir, `${file.name}.part`)
+        let written = 0
+        const counter = new Transform({
+          transform(chunk: Buffer, _enc, cb) {
+            written += chunk.length
+            job.received = receivedBefore + written
+            cb(null, chunk)
+          },
+        })
+        const relay = new PassThrough()
+        const completion = new Promise<void>((resolve, reject) => {
+          res.once('end', () => {
+            relay.end()
+            resolve()
+          })
+          res.once('error', (err: Error) => {
+            relay.destroy(err)
+            reject(err)
+          })
+          res.once('close', () => {
+            if (!res.complete) {
+              const err = new Error('连接提前关闭')
+              relay.destroy(err)
+              reject(err)
+            }
+            else {
+              relay.end()
+              resolve()
+            }
+          })
+        })
+        res.on('data', (chunk: Buffer) => relay.write(chunk))
+        await Promise.all([pipeline(relay, counter, createWriteStream(target)), completion])
+        if (!res.complete) throw new Error('连接提前关闭')
+        const size = (await stat(target)).size
+        if (size === 0) throw new Error('下载内容为空')
+        if (contentLength > 0 && size !== contentLength) throw new Error(`体积不符（${size}/${contentLength}）`)
+        if ((file.bytes ?? 0) > 0 && size !== file.bytes) throw new Error(`体积与注册表不符（${size}/${file.bytes}）`)
+        renameSync(target, join(dir, file.name))
+        job.received = receivedBefore + size
+        return host
+      }
+      finally {
+        res.destroy()
+        agent.destroy()
+      }
     }
     catch (err) {
       lastError = err

@@ -1,0 +1,106 @@
+{
+  "generatedAt": "2026-12-14T18:20:39.406Z",
+  "exe": "D:\\tmp\\aw-desktop-20261215\\out\\win-unpacked\\AgentWorkShop-Test-p1215.exe",
+  "home": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-desktop-accept-mxnllmth",
+  "platform": "win32-x64",
+  "pass": 16,
+  "fail": 0,
+  "results": [
+    {
+      "id": "D1",
+      "name": "隔离 home 启动桌面端并进入 ready/窗口可见",
+      "pass": true,
+      "detail": "{\"schema\":1,\"product\":\"AgentWorkShop\",\"pid\":143884,\"version\":\"0.30.2\",\"phase\":\"ready\",\"bootStage\":\"ready\",\"service\":\"online\",\"port\":57028,\"origin\":\"http://127.0.0.1:57028\",\"windowVisible\":true,\"windowFocused\":true,\"trayCreated\":true,\"settings\":{\"closeToTray\":true,\"launchAtLogin\":false,\"startHidden\":false,\"trayNotifications\":true,\"autoCheckUpdates\":true,\"autoUpdate\":false,\"updateProxyMode\":\"system\"},\"startedAt\":\"2026-12-14T18:20:31.537Z\",\"updatedAt\":\"2026-12-14T18:20:36.298Z\",\"lastError\":null}"
+    },
+    {
+      "id": "D2",
+      "name": "桌面端本机服务端口已绑定",
+      "pass": true,
+      "detail": "port=57028"
+    },
+    {
+      "id": "D3",
+      "name": "/api/health 200 且 workshop ready",
+      "pass": true,
+      "detail": "version=0.30.2"
+    },
+    {
+      "id": "D4",
+      "name": "桌面端隔离环境注册管理员",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "D5",
+      "name": "桌面端频道列表接口可达",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "id": "D6",
+      "name": "工作区列表接口可达",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "id": "D7",
+      "name": "执行引擎目录接口可达(含 aw-pi)",
+      "pass": true,
+      "detail": "[\"mock\",\"omp\",\"opencode\",\"codex\",\"dsh\",\"claude\",\"gemini\",\"copilot\",\"cursor\",\"crush\",\"goose\",\"qwen\",\"pi\",\"hermes\",\"aw-pi\"]"
+    },
+    {
+      "id": "D8",
+      "name": "AML 运行环境自检接口可达",
+      "pass": true,
+      "detail": "{\"root\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-desktop-accept-mxnllmth\\\\aml\",\"uv\":true,\"py\":true}"
+    },
+    {
+      "id": "D9",
+      "name": "本地向量模型注册表接口可达",
+      "pass": true,
+      "detail": "bge-small-zh-v1.5,all-MiniLM-L6-v2"
+    },
+    {
+      "id": "D10",
+      "name": "创建演示频道(桌面 UI 将展示)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"c4c43b8b-c8df-4dfa-ae41-5ecb9e34737f\",\"leadAgentId\":\"0f1ede78-db01-48c2-9854-ebbf236c1574\",\"workspace\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-desktop-accept-mxnllmth\\\\data\\\\workspaces\\\\c4c43b8b-c8df-4dfa-ae41-5ecb9e34737f\",\"workspaceId\""
+    },
+    {
+      "id": "D11",
+      "name": "频道自动生成 lead 成员",
+      "pass": true,
+      "detail": "0f1ede78-db01-48c2-9854-ebbf236c1574"
+    },
+    {
+      "id": "D12",
+      "name": "桌面端群聊消息发送返回 200",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"message\":{\"id\":\"5a6408a6-4db8-43cb-8066-52d0bbd9a862\",\"channelId\":\"c4c43b8b-c8df-4dfa-ae41-5ecb9e34737f\",\"senderType\":\"user\",\"senderId\":\"f6509ede-06ee-4e23-9b6c-9d600d8cc487\",\"senderName\":\"Desktop Accept Owner\",\"text\":\"@Accept Lead 桌面验收：你好\",\"mentions\":["
+    },
+    {
+      "id": "D13",
+      "name": "桌面端会话流返回 mock 回复",
+      "pass": true,
+      "detail": "@Desktop Accept Owner mock 群聊回复(706812c0-1de0-43cd-afeb-1a3185ba53a9):已处理「[群聊] Desktop Accept Owner 提问:@Accept Lead 桌面验收"
+    },
+    {
+      "id": "D14",
+      "name": "交互后桌面端状态仍 ready 且窗口可见",
+      "pass": true,
+      "detail": "{\"phase\":\"ready\",\"windowVisible\":true,\"error\":null}"
+    },
+    {
+      "id": "D15",
+      "name": "桌面端未将任何数据写入真实用户目录",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-desktop-accept-mxnllmth"
+    },
+    {
+      "id": "D16",
+      "name": "桌面端后端可优雅停机(不触发安装/重启)",
+      "pass": true,
+      "detail": "shutdown sent"
+    }
+  ]
+}

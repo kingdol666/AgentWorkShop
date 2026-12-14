@@ -36,6 +36,9 @@ export class BlockClusterer {
   private thinkingBlocks = new Map<string, EventBlock>()
   // AEP v1 can publish the same tool operation as both a typed block and a status line.
   private toolTwin: { scope: string, text: string, legacy?: EventBlock } | null = null
+  /** Per-task status row: lifecycle events may be separated by agent output, so they
+   * must still land on the same task cluster instead of leaving a stale WORKING row. */
+  private taskBlocks = new Map<string, EventBlock>()
   private trail = new Map<string, string>()
   private processed = 0
   private first: AepEnvelope | undefined
@@ -74,6 +77,9 @@ export class BlockClusterer {
     for (const [scope, block] of this.thinkingBlocks) {
       if (matches(block)) this.thinkingBlocks.delete(scope)
     }
+    for (const [key, block] of this.taskBlocks) {
+      if (matches(block)) this.taskBlocks.delete(key)
+    }
     if (this.last && matches(this.last)) this.breakGroup()
   }
 
@@ -88,6 +94,7 @@ export class BlockClusterer {
     this.toolCalls.clear()
     this.openTools.clear()
     this.thinkingBlocks.clear()
+    this.taskBlocks.clear()
     this.trail.clear()
     this.processed = 0
     this.first = undefined
@@ -249,10 +256,20 @@ export class BlockClusterer {
       && (kind !== 'stream' || (isDelta && !this.last.settled))
       && (kind !== 'tool' || !this.last.settled)
     let block: EventBlock
+    const taskKey = kind === 'task' && taskId ? `${groupScope}:${taskId}` : null
+    const existingTask = taskKey ? this.taskBlocks.get(taskKey) : undefined
     if (adjacent && this.last) {
       block = this.last
       block.events.push(e)
       block.lastAt = e.at
+    }
+    else if (existingTask) {
+      // A task keeps its lifecycle row even when output arrives between transitions.
+      block = existingTask
+      block.events.push(e)
+      block.lastAt = e.at
+      this.last = block
+      this.lastScope = groupScope
     }
     else {
       const previous = this.trail.get(scope)
@@ -274,6 +291,7 @@ export class BlockClusterer {
       this.last = block
       this.lastScope = groupScope
     }
+    if (taskKey) this.taskBlocks.set(taskKey, block)
 
     if (kind === 'tool') {
       if (tool?.phase === 'end') this.settleCompletedTools(block)
