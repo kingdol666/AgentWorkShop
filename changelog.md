@@ -1,4 +1,4 @@
-## v0.30.1 (unreleased) — Workbench and documentation refresh / 工作台与文档更新
+## v0.30.1 — Workbench and documentation refresh / 工作台与文档更新（2026-12-14）
 
 - **Conversation**: align the reply and composer columns, distinguish user prompts from Agent replies, and improve Markdown tables, ordered lists, and knowledge citations. 会话正文与输入区对齐，区分用户和 Agent 消息，改进表格、编号列表和资料引用的渲染。
 - **Operations**: put alarms, line status, and routine controls first; distinguish missing or stale data from a confirmed zero. 调整仪表盘、数采和产线运营的信息顺序，明确区分无数据、旧数据和已确认的零值。

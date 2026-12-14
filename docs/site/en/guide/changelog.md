@@ -1,4 +1,4 @@
-## v0.30.1 (unreleased) — Workbench and documentation refresh
+## v0.30.1 — Workbench and documentation refresh (2026-12-14)
 
 - **Conversation reading**: user prompts align to the right and Agent replies lose the bubble, sharing one reading column with the composer. Markdown headings stay separate when they follow prose or a table, headings containing a pipe no longer merge into tables, and repeated blank lines no longer produce stray breaks. Tables, ordered lists, knowledge citations, and unclosed code fences gained regressions.
 - **Operations dashboard**: alarms and line status come first, distinguishing loading, first failure, stale snapshots, and confirmed empty. Delayed alarm snapshots cannot overwrite newer live alarms or acknowledgements, and the active-alarm KPI shows a confirmed zero instead of an unknown dash.
