@@ -23,7 +23,7 @@ export async function handleSearchMemory(args: Record<string, unknown>, ws: Agen
   }
   const recallScope = scope as RecallScope
   if (recallScope === 'session' && !sessionId) {
-    return { text: '当前回合没有 session 上下文,scope=session 不可用;请改用 auto/private/shared。' }
+    return { text: '当前回合没有 session 上下文,scope=session 不可用;请改用 auto/private/shared。', isError: true }
   }
   const snippets = await ws.recallMemory({ query, scope: recallScope, limit: args.limit as number | undefined, sessionId, asOf: typeof args.as_of === 'string' ? args.as_of : undefined })
   if (snippets.length > 0) {

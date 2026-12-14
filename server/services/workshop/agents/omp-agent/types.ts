@@ -14,6 +14,8 @@ export interface OmpAgentConfig {
   provider?: string
   /** 模型 ID;省略则用 omp 默认 */
   model?: string
+  /** 会话显式选型失败时不允许使用 omp 默认模型。 */
+  strictSessionModel?: boolean
   /** thinking level: off/minimal/low/medium/high/xhigh/max */
   thinkingLevel?: string
   /** 自定义系统 prompt 前缀(拼接到 agent 系统指令之前) */

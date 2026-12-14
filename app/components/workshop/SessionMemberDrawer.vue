@@ -67,8 +67,8 @@ const prefabLabel = computed(() => {
   if (!prefab) return t('sessionManage.runtime.prefabInherited')
   return `${prefab.name ?? prefab.prefabId} · r${prefab.revision}`
 })
-const editable = computed(() =>
-  !!runtime.value && runtime.value.manageable && runtime.value.active && runtime.value.enabled === 1)
+const editable = computed(() => !!runtime.value && runtime.value.manageable && runtime.value.active)
+const teamEditable = computed(() => !!runtime.value && runtime.value.teamManageable && runtime.value.active && runtime.value.enabled === 1)
 const runtimePrompt = computed(() => runtime.value?.effective.runtimePrompt?.trim() ?? '')
 
 async function load(): Promise<void> {
@@ -338,7 +338,7 @@ async function rebuild(): Promise<void> {
               <a-button
                 size="small"
                 :loading="rebuilding"
-                :disabled="!editable"
+                :disabled="!teamEditable"
                 data-testid="session-member-runtime-rebuild"
               >
                 {{ t('sessionManage.runtime.rebuild') }}
@@ -355,7 +355,7 @@ async function rebuild(): Promise<void> {
                 size="small"
                 danger
                 :loading="removing"
-                :disabled="!editable"
+                :disabled="!teamEditable"
               >
                 移除
               </a-button>

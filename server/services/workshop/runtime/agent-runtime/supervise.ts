@@ -331,55 +331,55 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
         this.deps.mailbox.releaseClaim(msg.messageId, claimToken)
         break
       }
-      // 会话级 runtime 覆盖：在消息执行前检查 revision；有变化则把消息放回队列，
-      // 由 manager 先装新 runtime 再异步停旧 runtime，当前回合不执行旧配置。
-      // 成功切换后旧消费循环退出；新 runtime 的 wakeMailbox 消费放回的消息（恰好一次）。
-      if (this.deps.runtimeReloadRequested?.() && this.deps.hotReloadRuntime) {
-        // 用 releaseClaim（不计 attempts）而不是 requeue（执行失败重试预算）：
-        // 配置热切换不是这条消息的失败，不能把它推向 dead-letter。
-        const released = this.deps.mailbox.releaseClaim(msg.messageId, claimToken)
-        if (!released) {
-          log.warn(`[AgentRuntime:${this.agentId}] 热切换前释放 claim 失败，跳过本次重载并重新取队: ${msg.messageId}`)
-          continue
-        }
-        let swapped: boolean
-        try {
-          swapped = await this.deps.hotReloadRuntime()
-          if (swapped !== false) return
-          log.warn(`[AgentRuntime:${this.agentId}] 热切换未安装新 runtime（成员已停用/删除？），保留旧循环继续重试`)
-        }
-        catch (err) {
-          log.error(`[AgentRuntime:${this.agentId}] 会话 runtime 热切换失败，保留旧 runtime 并在下一拍重试:`, err)
-        }
-        // 瞬时失败按 1s 退避重试；但 wire 永久失败（如 Prefab 能力被停用后 409）不能
-        // 无限 releaseClaim——那会让消息永 pending、无任何面向用户的终态。连续失败
-        // 超过阈值后改走 requeue（attempts+1，≥3→dead），复用标准 dead-letter 可见性。
-        this.hotReloadFailureStreak += 1
-        if (this.hotReloadFailureStreak >= HOT_RELOAD_FAILURE_ESCALATE_AFTER) {
-          log.error(`[AgentRuntime:${this.agentId}] 热切换已连续失败 ${this.hotReloadFailureStreak} 次，升级为 requeue（attempts 预算）以便消息可见地进入 dead-letter`)
-          this.deps.mailbox.requeue(msg.messageId, claimToken)
-        }
-        // 消息已回到 pending；短暂退避后重试，否则 revision 未变会让循环空转。
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        continue
-      }
-      this.hotReloadFailureStreak = 0
-      // 单条 run 抛错不阻塞下一条。
-      // 看门狗必须在拿到 execLock **之后**才起表(2026-11-16 复现):否则前一条消息的
-      // 长回合会吃掉本消息的整个排队窗口,fire 时杀的是别人的回合、重投的是还没开跑的消息。
+      // The config check runs at the execution fence, not when the delivery is claimed.
+      // Claims can wait behind compaction or another lock holder while the config changes.
+      let reloadBeforeRun = false
+      let swapped = false
+      let deliveryClosed = false
       let turnGeneration = this.turnGeneration
       try {
-        await this.withExecLock(() => {
+        await this.withExecLock(async () => {
           turnGeneration = this.turnGeneration
           if (this.getState() === 'stopped') {
             this.deps.mailbox.releaseClaim(msg.messageId, claimToken)
-            return Promise.resolve()
+            return
           }
-          return this.withMessageWatchdog(msg, claimToken, () => {
+          const hotReload = this.deps.hotReloadRuntime
+          await this.withMessageWatchdog(msg, claimToken, () => {
+            if (this.deps.runtimeCanStartDelivery?.() === false) {
+              deliveryClosed = true
+              this.deps.mailbox.releaseClaim(msg.messageId, claimToken)
+              return Promise.resolve()
+            }
+            reloadBeforeRun = Boolean(hotReload && this.deps.runtimeReloadRequested?.())
+            if (reloadBeforeRun) return Promise.resolve()
+            this.hotReloadFailureStreak = 0
             if (!this.deps.mailbox.beginProcessing(msg.messageId, claimToken)) return Promise.resolve()
             return this.processMessage(msg, claimToken)
           })
+          if (!reloadBeforeRun || !hotReload) return
+          // The replacement will take a fresh claim. A normal reload is not a delivery failure.
+          if (!this.deps.mailbox.releaseClaim(msg.messageId, claimToken)) return
+          try {
+            swapped = await hotReload()
+            if (swapped) return
+            log.warn(`[AgentRuntime:${this.agentId}] 热切换未安装新 runtime，稍后重试`)
+          }
+          catch (err) {
+            log.error(`[AgentRuntime:${this.agentId}] 会话 runtime 热切换失败，稍后重试:`, err)
+          }
+          this.hotReloadFailureStreak += 1
+          if (this.hotReloadFailureStreak >= HOT_RELOAD_FAILURE_ESCALATE_AFTER && this.getState() !== 'stopped') {
+            // The original token was released. Only charge this delivery if we acquire a new
+            // token, without touching a claim taken by another consumer in the meantime.
+            const retryToken = this.deps.mailbox.claim(msg.messageId)
+            if (retryToken) this.deps.mailbox.requeue(msg.messageId, retryToken)
+          }
         })
+        if (swapped || deliveryClosed) return
+        if (reloadBeforeRun && this.getState() !== 'stopped') {
+          await new Promise(resolve => setTimeout(resolve, 1000))
+        }
       }
       catch (err) {
         log.error(`[AgentRuntime:${this.agentId}] run 失败:`, err)

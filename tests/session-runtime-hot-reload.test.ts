@@ -23,9 +23,10 @@ test('runtime revision change is detected and hot swap replaces the single clone
   const agents = createChannelAgentRepo(db)
   const sessions = createChannelSessionRepo(db)
   const base = agents.create({ channelId: channel.id, templateId: null, name: 'lead', harness: 'omp', role: 'lead', config: { provider: 'local', model: 'a' } })
-  const clone = agents.create({ channelId: channel.id, templateId: null, name: 'lead·session·1', harness: 'omp', role: 'worker', config: { provider: 'local', model: 'a' } })
+  const session = sessions.create({ channelId: channel.id, title: 'A' })
+  const clone = agents.create({ channelId: channel.id, sessionId: session.id, cloneOfAgentId: base.id, templateId: null, name: 'lead·session·1', harness: 'omp', role: 'worker', config: { provider: 'local', model: 'a' } })
   const sibling = agents.create({ channelId: channel.id, templateId: null, name: 'worker·session·2', harness: 'omp', role: 'worker', config: { provider: 'local', model: 'a' } })
-  const session = sessions.create({ channelId: channel.id, title: 'A', memberMap: { [base.id]: clone.id } })
+  sessions.setMemberMap(session.id, { [base.id]: clone.id })
   createSessionRuntimeOverrideRepo(db).save({
     sessionId: session.id, agentId: clone.id, expectedRevision: 0,
     overridesJson: JSON.stringify({ model: 'b' }), updatedBy: 'owner',
@@ -71,4 +72,16 @@ test('runtime revision change is detected and hot swap replaces the single clone
   const revisions = manager.appliedRuntimeRevisions as Map<string, number>
   assert.equal(revisions.get(`${channel.id}\u0000${clone.id}`), 1)
   assert.equal(changed.runtimeRevisionChanged(channel.id, clone.id), false)
+
+  // Closing is persisted before all clones are disabled. An enabled stale clone
+  // must not be replaced in that closing window.
+  assert.equal(sessions.beginClosing(session.id), true)
+  assert.equal(agents.findById(clone.id)?.enabled, 1)
+  assert.equal(createSessionRuntimeOverrideRepo(db).save({
+    sessionId: session.id, agentId: clone.id, expectedRevision: 1,
+    overridesJson: JSON.stringify({ model: 'c' }), updatedBy: 'owner',
+  }), true)
+  assert.equal(await (manager as { hotReloadRuntime: (c: string, a: string) => Promise<boolean> }).hotReloadRuntime(channel.id, clone.id), false)
+  assert.equal(index.get(`${channel.id}\u0000${clone.id}`), replacement)
+  assert.equal(revisions.get(`${channel.id}\u0000${clone.id}`), 1)
 })

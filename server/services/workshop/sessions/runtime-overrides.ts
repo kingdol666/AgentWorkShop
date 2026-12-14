@@ -128,5 +128,8 @@ export function applySessionRuntimeOverrides(
       effort: overrides.effort,
     }, { unsupported: 'RUNTIME_PROFILE_UNSUPPORTED', conflict: 'RUNTIME_PROFILE_CONFLICT', subject: 'Session runtime' })
   }
+  if (harness === 'omp' && (overrides.provider || overrides.model)) {
+    config.strictSessionModel = true
+  }
   if (overrides.runtimePrompt) config.runtimePrompt = `${RUNTIME_PROMPT_HEADER}\n${overrides.runtimePrompt}`
 }

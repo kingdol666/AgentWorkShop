@@ -187,6 +187,7 @@ export interface SessionRuntimeDto {
   updatedAt: string | null
   updatedBy: string | null
   manageable: boolean
+  teamManageable: boolean
   active: boolean
   editableFields: string[]
 }

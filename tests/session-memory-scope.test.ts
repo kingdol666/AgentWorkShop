@@ -62,6 +62,11 @@ test('session 档隔离:同 agent 两个会话的记忆互不可见', async () =
     // 缺 sessionId 的 session 档必须 fail-closed,不得回退到本人全量域。
     const loose = await f.mem.recallRows('阈值', { scope: 'session' })
     assert.deepEqual(loose, [])
+    const bound = new AgentMemory(f.repo, { channelId: 'ch-1', agentId: f.agentId, sessionId: 'sess-a' })
+    const inherited = await bound.recallRows('A 方案 阈值', { scope: 'private' })
+    assert.ok(inherited.some(r => r.sessionId === 'sess-a'), 'undefined uses the runtime session')
+    const explicitChannel = await bound.recallRows('A 方案 阈值', { scope: 'private', sessionId: null })
+    assert.ok(!explicitChannel.some(r => r.sessionId), 'explicit null must not inherit the runtime session')
   }
   finally {
     f.db.close()

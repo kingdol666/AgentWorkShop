@@ -3,7 +3,7 @@
  *  1) 事件录制空洞 — publish 的延迟刷盘不再以 hub.boundManager 为前提，
  *     workshop 插件启动即绑定 hub("全时事件录制,与订阅者无关")。
  *  2) generic 会话记忆 session_id 未戳 — 无工业快照的会话回落到仅会话 id 的
- *     可信身份(wireMember 注入 + REST 路径 sessionIdOfAgent)，记忆归属按会话生效。
+ *     可信身份(wireMember 注入 + agent 凭据桥);独立 owner REST 调用不继承会话。
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -110,9 +110,11 @@ test('invokeHostTool stamps generic-session memory with the trusted session id a
   }
   manager.channelSessionScopeOfAgent = () => null // generic 会话:无工业快照
 
+  const token = agents.findById(cloneA)?.token
+  assert.ok(token)
   const result = await (manager as {
-    invokeHostTool: (input: { agentId: string, tool: string, args?: Record<string, unknown> }) => Promise<{ text: string, isError?: boolean }>
-  }).invokeHostTool({ agentId: cloneA, tool: 'save_memory', args: { title: 'note-a', content: 'content-a', scope: 'private' } })
+    invokeHostTool: (input: { agentId: string, token?: string, tool: string, args?: Record<string, unknown> }) => Promise<{ text: string, isError?: boolean }>
+  }).invokeHostTool({ agentId: cloneA, token, tool: 'save_memory', args: { title: 'note-a', content: 'content-a', scope: 'private' } })
 
   assert.notEqual(result.isError, true, `save must succeed: ${result.text}`)
   assert.equal(savedMemory.length, 1)
@@ -122,10 +124,14 @@ test('invokeHostTool stamps generic-session memory with the trusted session id a
   sessions.create({ channelId: channel.id, title: 'A2', memberMap: { [base.id]: cloneA } })
   savedMemory.length = 0
   const ambiguous = await (manager as {
-    invokeHostTool: (input: { agentId: string, tool: string, args?: Record<string, unknown> }) => Promise<{ text: string, isError?: boolean }>
-  }).invokeHostTool({ agentId: cloneA, tool: 'save_memory', args: { title: 'note-a2', content: 'content-a2', scope: 'private' } })
+    invokeHostTool: (input: { agentId: string, token?: string, tool: string, args?: Record<string, unknown> }) => Promise<{ text: string, isError?: boolean }>
+  }).invokeHostTool({ agentId: cloneA, token, tool: 'save_memory', args: { title: 'note-a2', content: 'content-a2', scope: 'private' } })
   assert.notEqual(ambiguous.isError, true, `ambiguous save must still succeed: ${ambiguous.text}`)
-  assert.equal(savedMemory[0]?.sessionId ?? null, null, 'ambiguous session membership must not be stamped')
+  const noContext = await (manager as {
+    invokeHostTool: (input: { agentId: string, tool: string, args?: Record<string, unknown> }) => Promise<{ text: string, isError?: boolean }>
+  }).invokeHostTool({ agentId: cloneA, tool: 'save_memory', args: { title: 'note-no-context', content: 'channel only', scope: 'private' } })
+  assert.notEqual(noContext.isError, true, `sessionless save must succeed: ${noContext.text}`)
+  assert.equal(savedMemory.at(-1)?.sessionId ?? null, null, 'owner REST calls must not infer the active session')
 })
 
 test('source contract: deferred event flush uses the closure manager and the plugin binds the hub at startup', () => {

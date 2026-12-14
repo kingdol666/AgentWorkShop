@@ -1,7 +1,7 @@
 /**
  * PATCH /api/workshop/channels/:id/sessions/:sid/runtime/:agentId
- * 修改单个 manual session 的 runtime 元数据（harness/provider/model/effort/runtimePrompt/prefab）。
- * 只在下一回合消息入口热切换；当前执行中的回合不打断。owner/admin 才可写。
+ * 修改会话拥有的单个 runtime 实例元数据（harness/provider/model/effort/runtimePrompt/prefab）。
+ * 配置立即保存；在下一次消息实际开始执行前热切换，不打断已开始的回合。
  */
 import { getRouterParam, readValidatedBody } from 'h3'
 import { z } from 'zod'

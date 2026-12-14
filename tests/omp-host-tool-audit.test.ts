@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { OmpRpcClient, type RpcCommand, type RpcResponse } from '../server/services/workshop/agents/adapters/omp-rpc-client'
 import { OmpRpcAgentImpl } from '../server/services/workshop/agents/omp-agent'
 import type { AgentRunContext } from '../server/services/workshop/agents/agent-interface'
+import { applySessionRuntimeOverrides } from '../server/services/workshop/sessions/runtime-overrides'
 
 class TestOmpRpcClient extends OmpRpcClient {
   runHostToolCall(req: { id: string, toolCallId: string, toolName: string, arguments: Record<string, unknown> }): Promise<void> {
@@ -35,6 +36,28 @@ test('OMP applies the configured reasoning level after model selection via RPC',
     { type: 'set_thinking_level', level: 'high' },
     { type: 'get_state' },
   ])
+})
+
+test('OMP does not run with its default if it rejects the session model override', async (t) => {
+  class TestOmpAgent extends OmpRpcAgentImpl {
+    connect(): Promise<void> {
+      return this.ensureClient({ channelId: 'channel', role: 'worker', workspace: {} } as AgentRunContext)
+    }
+  }
+  t.mock.method(OmpRpcClient.prototype, 'start', async () => {})
+  const commands: RpcCommand[] = []
+  const send = async <T = RpcResponse>(command: RpcCommand): Promise<T & RpcResponse> => {
+    commands.push(command)
+    if (command.type === 'set_model') throw new Error('model unavailable')
+    return { type: 'response', command: command.type, success: true } as T & RpcResponse
+  }
+  t.mock.method(OmpRpcClient.prototype, 'send', send)
+  const config = { provider: 'private-demo', model: 'base' }
+  applySessionRuntimeOverrides(config, 'omp', { model: 'selected' })
+  const agent = new TestOmpAgent(config)
+  t.after(() => agent.dispose())
+  await assert.rejects(agent.connect(), /omp.*模型.*未执行/)
+  assert.deepEqual(commands, [{ type: 'set_model', provider: 'private-demo', modelId: 'selected' }])
 })
 
 test('untagged ordinary frames cannot be correlated to a prompt by the adapter', () => {

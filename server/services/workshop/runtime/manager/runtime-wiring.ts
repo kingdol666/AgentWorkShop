@@ -333,6 +333,9 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       // 必须落 Channel 共享记忆 —— watchdog 只在内存态可见等于"零观测"。
       onSupervisionSignal: e => this.recordSupervisionSignal(e),
       onHarnessRestart: e => this.recordHarnessRestartEvent(e),
+      runtimeCanStartDelivery: sessionRow
+        ? () => this.sessionRuntimeCanStart(sessionRow.id, m.channelId, agent.id)
+        : undefined,
       // 会话级 runtime 覆盖：只在下一回合消息入口触发单实例热切换；当前回合不打断。
       runtimeReloadRequested: () => this.runtimeRevisionChanged(m.channelId, agent.id),
       hotReloadRuntime: () => this.hotReloadRuntime(m.channelId, agent.id),
@@ -406,6 +409,12 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       log.warn(`[AgentChannelManager] 读取 session runtime revision 失败(按 0 处理) agent=${agentId.slice(0, 8)}:`, err)
       return 0
     }
+  }
+
+  private sessionRuntimeCanStart(sessionId: string, channelId: string, agentId: string): boolean {
+    const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
+    return session?.channelId === channelId && session.status === 'active' && !session.archivedAt
+      && session.instanceKind !== 'project' && memberMapContains(session.memberMapJson, agentId)
   }
 
   /** 已装配 revision 与持久化 revision / 会话范围指纹的差异；下一回合入口据此决定是否热切换。 */
@@ -496,6 +505,8 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     const work = (async (): Promise<boolean> => {
       const row = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
       if (!row || row.enabled !== 1) return false
+      const sessionId = row.sessionId ?? createSessionRuntimeOverrideRepo(this.deps.db).findByAgent(agentId)?.sessionId
+      if (sessionId && !this.sessionRuntimeCanStart(sessionId, channelId, agentId)) return false
       // 必须使用 current row 重新解析（session overrides/prefab 已由 resolver 读取）。
       const fresh = this.wireMember(row)
       // 只有成功装配后才消费重建请求；wire 失败保留标记，下一回合继续重试。

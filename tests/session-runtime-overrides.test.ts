@@ -34,11 +34,11 @@ function fixture() {
     config: { provider: 'local', model: 'google/gemma-4-12b-qat', effort: 'low', systemPromptPrefix: 'base prompt' },
   })
   const first = agents.create({
-    channelId: channel.id, templateId: null, name: '基础主管·session·1', harness: 'omp', role: 'worker',
+    channelId: channel.id, cloneOfAgentId: base.id, templateId: null, name: '基础主管·session·1', harness: 'omp', role: 'worker',
     config: { provider: 'local', model: 'google/gemma-4-12b-qat', effort: 'low', systemPromptPrefix: 'base prompt' },
   })
   const second = agents.create({
-    channelId: channel.id, templateId: null, name: '基础主管·session·2', harness: 'omp', role: 'worker',
+    channelId: channel.id, cloneOfAgentId: base.id, templateId: null, name: '基础主管·session·2', harness: 'omp', role: 'worker',
     config: { provider: 'local', model: 'google/gemma-4-12b-qat', effort: 'low', systemPromptPrefix: 'base prompt' },
   })
   const session = sessions.create({ channelId: channel.id, title: '会话 A', memberMap: { [base.id]: first.id } })
@@ -98,7 +98,35 @@ test('session runtime service persists per-session overrides and reset without t
   }
 })
 
-test('session runtime update CAS, ownership and managed guards fail closed', async () => {
+test('active automatic and task sessions can override a runtime they own without altering another session', async () => {
+  const f = fixture()
+  try {
+    initToolRegistryDb(f.db)
+    const service = createSessionRuntimeService(f.db)
+    for (const instanceKind of ['auto', 'task'] as const) {
+      const session = f.sessions.create({ channelId: f.channel.id, title: instanceKind, instanceKind })
+      const clone = f.agents.create({
+        channelId: f.channel.id, sessionId: session.id, templateId: null,
+        name: '会话主管', harness: 'omp', role: 'worker',
+      })
+      f.sessions.setMemberMap(session.id, { [f.base.id]: clone.id })
+      const view = await service.update({
+        channelId: f.channel.id, sessionId: session.id, agentId: clone.id, expectedRevision: 0,
+        actor: { id: 'owner' }, overrides: { runtimePrompt: `Use ${instanceKind} settings` },
+      })
+      assert.equal(view.manageable, true)
+      assert.equal(view.teamManageable, false)
+      assert.equal(view.revision, 1)
+      assert.equal(view.effective.runtimePrompt, `Use ${instanceKind} settings`)
+    }
+    assert.equal(service.get(f.channel.id, f.session.id, f.first.id).revision, 0)
+  }
+  finally {
+    f.db.close()
+  }
+})
+
+test('session runtime update CAS, instance ownership and lifecycle guards fail closed', async () => {
   const f = fixture()
   try {
     initToolRegistryDb(f.db)
@@ -147,6 +175,16 @@ test('session runtime update CAS, ownership and managed guards fail closed', asy
       }),
       (err: { code?: string }) => err?.code === 'SESSION_MANAGED',
     )
+
+    const project = f.sessions.create({
+      channelId: f.channel.id, title: '项目会话', instanceKind: 'project',
+      memberMap: { [f.base.id]: f.base.id },
+    })
+    assert.equal(service.get(f.channel.id, project.id, f.base.id).manageable, false)
+    await assert.rejects(service.update({
+      channelId: f.channel.id, sessionId: project.id, agentId: f.base.id, expectedRevision: 0,
+      actor: { id: 'owner' }, overrides: { runtimePrompt: 'must not modify a shared lead' },
+    }), { code: 'SESSION_MANAGED' })
 
     f.sessions.close(f.session.id)
     await assert.rejects(

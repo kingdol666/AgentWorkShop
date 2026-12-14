@@ -1,8 +1,8 @@
 /**
- * SessionRuntimeService —— 会话级 runtime 元数据读写（manual session 专属）。
+ * SessionRuntimeService —— 会话级 runtime 元数据读写。
  *
  * runtime 对象 id = channel_agents.id（session.member_map_json 的 value）。
- * 只持久化 owner/admin 的覆盖；clone 行、基础成员、频道模板与创建快照都不变。
+ * 只持久化经会话管理权限校验的实例覆盖；基础成员、频道模板与创建快照都不变。
  */
 import type { DatabaseSync } from 'node:sqlite'
 import { AppError } from '../../../utils/errors'
@@ -77,8 +77,10 @@ export interface SessionRuntimeView {
   warnings: Array<{ code: string, message: string }>
   updatedAt: string | null
   updatedBy: string | null
-  /** manual session 才可编辑；task/project 只读 */
+  /** 此行是该会话自己的可配置实例（实际写权限由 manager 检查）。 */
   manageable: boolean
+  /** 团队结构、节点绑定和手动重建仍走原来的手工会话入口。 */
+  teamManageable: boolean
   active: boolean
   editableFields: string[]
 }
@@ -108,17 +110,26 @@ function overridesEmpty(overrides: SessionRuntimeOverrides): boolean {
   return Object.keys(overrides).length === 0
 }
 
-function requireManualActiveSession(session: ChannelSessionRow | undefined, channelId: string, sessionId: string): ChannelSessionRow {
+function requireActiveSession(session: ChannelSessionRow | undefined, channelId: string, sessionId: string): ChannelSessionRow {
   if (!session || session.channelId !== channelId) {
     throw new AppError(404, 'NOT_FOUND', `会话不存在: ${sessionId}`)
-  }
-  if (session.instanceKind !== 'manual') {
-    throw new AppError(409, 'SESSION_MANAGED', '仅手工会话可编辑 runtime 元数据')
   }
   if (session.status !== 'active' || session.archivedAt) {
     throw new AppError(409, 'SESSION_NOT_ACTIVE', '会话未处于活动状态，不能修改 runtime 元数据')
   }
   return session
+}
+
+function ownsRuntime(
+  session: ChannelSessionRow,
+  member: { sessionId?: string | null, cloneOfAgentId?: string | null },
+  baseAgentId: string,
+): boolean {
+  // A member-map value alone is not provenance: a shared/legacy row could be mapped
+  // into more than one session. Only a clone created from this base member is editable.
+  if (session.instanceKind === 'project') return false
+  if (member.sessionId) return member.sessionId === session.id
+  return session.instanceKind === 'manual' && member.cloneOfAgentId === baseAgentId
 }
 
 function memberMapOf(session: ChannelSessionRow): Record<string, string> {
@@ -227,6 +238,7 @@ function viewOne(
       message: `harness ${harness} 不是自动桥接工具面；集成产线会话可能拿不到平台/工业工具（需人工确认接入）。`,
     })
   }
+  const manageable = member.role === 'worker' && ownsRuntime(session, member, baseAgentId)
   return {
     runtimeObjectId: agentId,
     sessionId: session.id,
@@ -255,9 +267,10 @@ function viewOne(
     warnings,
     updatedAt: row?.updatedAt ?? null,
     updatedBy: row?.updatedBy ?? null,
-    manageable: session.instanceKind === 'manual',
-    active: session.status === 'active',
-    editableFields: EDITABLE_FIELDS,
+    manageable,
+    teamManageable: session.instanceKind === 'manual',
+    active: session.status === 'active' && !session.archivedAt,
+    editableFields: manageable ? EDITABLE_FIELDS : [],
   }
 }
 
@@ -521,15 +534,22 @@ export function createSessionRuntimeService(db: DatabaseSync, options: SessionRu
     return viewOne(db, session, baseAgentId, agentId, viewOpts)
   }
 
-  async function update(input: SessionRuntimeUpdateInput): Promise<SessionRuntimeView> {
-    const session = requireManualActiveSession(sessions.findById(input.sessionId), input.channelId, input.sessionId)
-    const baseAgentId = baseAgentIdOf(session, input.agentId)
-    if (!baseAgentId) throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
-    const member = members.findByChannelAgent(input.channelId, input.agentId)
-    if (!member || (member.sessionId && member.sessionId !== input.sessionId)) {
-      throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
+  function requireEditableRuntime(session: ChannelSessionRow, agentId: string) {
+    const baseAgentId = baseAgentIdOf(session, agentId)
+    const member = baseAgentId ? members.findByChannelAgent(session.channelId, agentId) : undefined
+    if (!baseAgentId || !member || (member.sessionId && member.sessionId !== session.id)) {
+      throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${agentId}`)
+    }
+    if (!ownsRuntime(session, member, baseAgentId)) {
+      throw new AppError(409, 'SESSION_MANAGED', '该 runtime 不属于此会话的独立实例，不能在会话内覆盖配置')
     }
     if (member.role !== 'worker') throw new AppError(409, 'SESSION_RUNTIME_FORBIDDEN', '仅会话 worker 实例可编辑 runtime 元数据')
+    return { baseAgentId, member }
+  }
+
+  async function update(input: SessionRuntimeUpdateInput): Promise<SessionRuntimeView> {
+    const session = requireActiveSession(sessions.findById(input.sessionId), input.channelId, input.sessionId)
+    const { baseAgentId, member } = requireEditableRuntime(session, input.agentId)
     if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
       throw new AppError(400, 'VALIDATION_ERROR', 'expectedRevision 必须是非负整数')
     }
@@ -568,10 +588,8 @@ export function createSessionRuntimeService(db: DatabaseSync, options: SessionRu
     validateCandidate(db, member, next)
     const ok = withTransaction(db, () => {
       // Harness/catalog validation may yield while the member is removed or the session closes.
-      const current = requireManualActiveSession(sessions.findById(input.sessionId), input.channelId, input.sessionId)
-      if (!baseAgentIdOf(current, input.agentId)) {
-        throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${input.agentId}`)
-      }
+      const current = requireActiveSession(sessions.findById(input.sessionId), input.channelId, input.sessionId)
+      requireEditableRuntime(current, input.agentId)
       return overridesRepo.save({
         sessionId: input.sessionId,
         agentId: input.agentId,

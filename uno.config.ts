@@ -35,6 +35,8 @@ export default defineConfig({
     transformerDirectives(),
     transformerVariantGroup(),
   ],
+  // Attribute selectors like [class*="i-tabler"] are scanned too; the bare prefix is not an icon.
+  blocklist: ['i-tabler'],
   // Command icons are selected at runtime from a typed lookup outside Vue templates.
   safelist: [
     'i-tabler-message-plus', 'i-tabler-circle-check', 'i-tabler-target-arrow', 'i-tabler-git-branch',
