@@ -17,10 +17,13 @@ import { useDaqDetailParams } from './composables/useDaqDetailParams'
 
 definePageMeta({ layout: 'default' })
 
+const { locale } = useI18n()
+const missingNodeTitle = computed(() => locale.value.startsWith('zh') ? '找不到此采集节点' : 'Acquisition node not found')
+
 const { daq, dcw, nodeId, node, tpl, signalKind, isFrameNode, stateLabel, effectiveState, driverPlanned } = useDaqDetailNode()
 const { form, driverCatalog, driverCfg, driverFields, templateMetrics, testing, testResult, saving, doTest, saveParams } = useDaqDetailParams(nodeId, node)
 const { bindDeviceId, boundDeviceName, onBindToggle, availableDevices } = useDaqDetailBinding(nodeId, node)
-const { historyPoints, bucketMs, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs } = useDaqDetailHistory(nodeId, node)
+const { historyPoints, histLoading, histError, bucketMs, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs } = useDaqDetailHistory(nodeId, node)
 // 子组件 v-model 的 canvas 元素类型与当前 Vue/TS DOM lib 的 Ref 展开存在结构差异；
 // 仅收敛在模板双向绑定边界，内部 composable 仍保持 HTMLCanvasElement 类型。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,22 +54,37 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
     <div class="aw-page-head">
       <h1>{{ node?.name ?? nodeId }}</h1>
       <span
+        v-if="node && !daq.error"
         class="st-pill"
         :class="[effectiveState()]"
       >{{ stateLabel[effectiveState()] }}</span>
     </div>
 
-    <p
-      v-if="!node && daq.error"
-      class="err"
-    >
-      {{ daq.error }}(<NuxtLink to="/workshop">{{ $t('daqDetail.k1bhhheq002') }}</NuxtLink>)
-    </p>
-
     <AwStateBlock
-      v-else-if="!node"
+      v-if="daq.error"
+      state="error"
+      :hint="daq.error"
+      :retry="daq.load"
+      compact
+    />
+    <AwStateBlock
+      v-else-if="!daq.loaded && !node"
       state="loading"
     />
+    <div
+      v-else-if="!node"
+      class="aw-tile missing-node"
+    >
+      <AwStateBlock
+        state="empty"
+        :title="missingNodeTitle"
+        compact
+      />
+      <NuxtLink
+        class="aw-pill outline"
+        to="/daq"
+      >{{ $t('daqDetail.k1emg364001') }}</NuxtLink>
+    </div>
 
     <div
       v-if="node"
@@ -110,6 +128,8 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
         :tsdb="daq.meta.tsdb"
         :buckets="BUCKETS"
         :history-points="historyPoints"
+        :loading="histLoading"
+        :error="histError"
         :decimals="node.decimals"
         :min-query-ms="daq.controller.minQueryDisplayIntervalMs ?? 500"
         :default-query-ms="daq.controller.queryDisplayIntervalMs ?? 5000"
@@ -136,7 +156,7 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
 .aw-page-head h1 { overflow-wrap: anywhere; }
 .back { color: var(--ink-soft); text-underline-offset: 3px; }
 .back:hover { color: var(--ink); }
-.err { margin: 0; padding: 10px 12px; color: var(--tone-danger-dot); background: var(--tone-danger-bg); overflow-wrap: anywhere; }
+.missing-node { padding: 0 12px 14px; text-align: center; }
 .grid {
   display: grid;
   gap: var(--gap-block);
@@ -159,7 +179,11 @@ const { frames, loadFrames, vecPath } = useDaqDetailFrames(nodeId, isFrameNode)
 .st-pill.warn { color: var(--tone-warning-dot); background: var(--tone-warning-bg); }
 .st-pill.alarm { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
 .st-pill.offline { color: var(--tone-neutral-dot); background: var(--tone-neutral-bg); }
-@media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1260px) {
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .grid > .col-hist { grid-column: 1 / -1; }
+}
+@media (max-width: 800px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
   .page, .grid { gap: 10px; }
   .grid > .col-hist, .grid :deep(.value-card) { padding: 10px 12px; }

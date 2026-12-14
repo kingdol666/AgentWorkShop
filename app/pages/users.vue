@@ -150,7 +150,8 @@ useHead({ title: () => t('titles.users') })
       <a-input-search
         v-model:value="keyword"
         :placeholder="t('users.search')"
-        style="width: 240px"
+        :aria-label="t('users.search')"
+        class="user-search"
         @search="load"
       />
     </div>
@@ -283,12 +284,13 @@ useHead({ title: () => t('titles.users') })
 
 .table-card { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
 .table-card :deep(.ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
+.user-search { width: min(100%, 260px); }
 .table-card :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
 .table-card :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
 
 @media (max-width: 900px) {
   /* Search has an inline desktop width. */
-  .aw-page-head :deep(.ant-input-search) { width: 100% !important; }
+  .user-search { width: 100%; }
   .table-card :deep(.ant-table-thead > tr > th:first-child),
   .table-card :deep(.ant-table-tbody > tr > td:first-child) { min-width: 128px; }
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 资料空间（R34）—— ChatGPT 资料管理面的 1:1 复刻（只做资料，不做编辑器）。
- * 空态欢迎 → 新建空间/上传；列表按工作区隔离；默认空间星标；
+ * 空态欢迎 → 新建空间；列表按工作区筛选；已建空间后可上传到默认空间。
  * 点击进入空间详情上传/解析/重解析/删除。
  */
 import { message } from 'ant-design-vue'
@@ -13,7 +13,7 @@ useHead({ title: () => '资料空间 · AgentWorkShop' })
 
 const api = useSpacesApi()
 const wsStore = useWorkspacesStore()
-const loading = ref(false)
+const loadState = ref<'loading' | 'ready' | 'error'>('loading')
 const spaces = ref<SpaceDto[]>([])
 const filterWs = ref<string>('all')
 const search = ref('')
@@ -40,21 +40,20 @@ const defaultSpace = computed(() => spaces.value.find(space => space.isDefault) 
 const totalDocs = computed(() => spaces.value.reduce((sum, space) => sum + space.counts.total, 0))
 
 async function load(): Promise<void> {
-  loading.value = true
+  loadState.value = 'loading'
   try {
+    if (!wsStore.loaded) await wsStore.load()
+    if (!form.workspaceId) form.workspaceId = wsStore.workspaces[0]?.id ?? ''
     const res = await api.listSpaces()
     spaces.value = res.data.spaces
+    loadState.value = 'ready'
   }
-  finally {
-    loading.value = false
+  catch {
+    loadState.value = 'error'
   }
 }
 
-onMounted(async () => {
-  if (!wsStore.loaded) await wsStore.load()
-  if (!form.workspaceId) form.workspaceId = wsStore.workspaces[0]?.id ?? ''
-  await load()
-})
+onMounted(load)
 
 function openCreate(): void {
   form.name = ''
@@ -151,23 +150,22 @@ function statusLabel(space: SpaceDto): string {
         <p>把资料集中到空间，在会话里按需检索并引用出处。</p>
       </div>
       <div class="sp-head-actions">
-        <a-select
-          v-model:value="filterWs"
-          style="width: 168px"
-          size="middle"
-          :options="[{ value: 'all', label: '全部工作区' }, ...wsStore.workspaces.map(w => ({ value: w.id, label: w.name }))]"
-        />
-        <a-input-search
-          v-model:value="search"
-          placeholder="搜索空间"
-          style="width: 220px"
-          allow-clear
-        />
+        <a-button
+          v-if="loadState === 'ready' && !spaces.length"
+          type="primary"
+          @click="openCreate"
+        >
+          <span class="i-tabler-plus" /> 新建资料空间
+        </a-button>
         <a-dropdown
+          v-else-if="loadState === 'ready'"
           :trigger="['click']"
           placement="bottomRight"
         >
-          <a-button type="primary">
+          <a-button
+            type="primary"
+            :loading="uploading"
+          >
             <span class="i-tabler-plus" /> 创建
           </a-button>
           <template #overlay>
@@ -184,19 +182,35 @@ function statusLabel(space: SpaceDto): string {
       </div>
     </header>
 
-    <div class="sp-summary">
-      <span>{{ spaces.length }} 个空间</span>
-      <span class="sp-dot">·</span>
-      <span>{{ totalDocs }} 份资料</span>
-      <span
-        v-if="defaultSpace"
-        class="sp-dot"
-      >·</span>
-      <span v-if="defaultSpace">默认：{{ defaultSpace.name }}</span>
+    <div
+      v-if="loadState === 'ready' && spaces.length"
+      class="sp-toolbar"
+    >
+      <div class="sp-filters">
+        <a-input
+          v-model:value="search"
+          aria-label="搜索空间"
+          placeholder="搜索空间"
+          allow-clear
+        />
+        <a-select
+          v-model:value="filterWs"
+          aria-label="工作区"
+          :options="[{ value: 'all', label: '全部工作区' }, ...wsStore.workspaces.map(w => ({ value: w.id, label: w.name }))]"
+        />
+      </div>
+      <div
+        class="sp-summary"
+        role="status"
+      >
+        <span>{{ filtered.length === spaces.length ? spaces.length : `${filtered.length} / ${spaces.length}` }} 个空间</span>
+        <span>{{ totalDocs }} 份资料</span>
+        <span v-if="defaultSpace">默认：{{ defaultSpace.name }}</span>
+      </div>
     </div>
 
     <div
-      v-if="loading"
+      v-if="loadState === 'loading'"
       class="sp-grid"
     >
       <a-skeleton
@@ -205,6 +219,14 @@ function statusLabel(space: SpaceDto): string {
         active
       />
     </div>
+
+    <AwStateBlock
+      v-else-if="loadState === 'error'"
+      class="sp-empty"
+      state="error"
+      title="资料空间加载失败"
+      :retry="load"
+    />
 
     <div
       v-else-if="spaces.length === 0"
@@ -215,18 +237,6 @@ function statusLabel(space: SpaceDto): string {
       </div>
       <h2>欢迎来到资料空间</h2>
       <p>上传合同、手册、报告或表格。解析完成后，会话中的 Agent 会在需要时检索并给出引用。</p>
-      <div class="sp-welcome-actions">
-        <a-button
-          type="primary"
-          :loading="uploading"
-          @click="pickUpload"
-        >
-          <span class="i-tabler-upload" /> 上传文件
-        </a-button>
-        <a-button @click="openCreate">
-          新建资料空间
-        </a-button>
-      </div>
       <div class="sp-types">
         <span
           v-for="type in ['PDF', 'Word', 'Markdown', '文本', 'HTML', 'Excel', 'PPT', 'CSV']"
@@ -240,7 +250,11 @@ function statusLabel(space: SpaceDto): string {
       v-else-if="filtered.length === 0"
       class="sp-empty"
     >
-      <a-empty description="没有匹配的资料空间" />
+      <a-empty description="没有匹配的资料空间">
+        <a-button @click="search = ''; filterWs = 'all'">
+          清除筛选
+        </a-button>
+      </a-empty>
     </div>
 
     <div
@@ -251,7 +265,6 @@ function statusLabel(space: SpaceDto): string {
         v-for="space in filtered"
         :key="space.id"
         class="sp-card"
-        @click="navigateTo(`/spaces/${space.id}`)"
       >
         <div class="sp-card-top">
           <div class="sp-card-icon">
@@ -259,7 +272,12 @@ function statusLabel(space: SpaceDto): string {
           </div>
           <div class="sp-card-title">
             <h3>
-              {{ space.name }}
+              <NuxtLink
+                class="sp-card-link"
+                :to="`/spaces/${space.id}`"
+              >
+                {{ space.name }}
+              </NuxtLink>
               <span
                 v-if="space.isDefault"
                 class="i-tabler-star-filled sp-star"
@@ -270,16 +288,13 @@ function statusLabel(space: SpaceDto): string {
               {{ space.workspaceName || '工作区' }} · {{ space.visibility === 'workspace' ? '工作区可见' : '仅自己' }}
             </div>
           </div>
-          <div
-            class="sp-card-tools"
-            @click.stop
-          >
+          <div class="sp-card-tools">
             <button
               v-if="!space.isDefault"
               type="button"
               class="sp-more"
               title="设为默认"
-              @click.stop="makeDefault(space)"
+              @click="makeDefault(space)"
             >
               <span class="i-tabler-star" />
             </button>
@@ -293,7 +308,6 @@ function statusLabel(space: SpaceDto): string {
                 type="button"
                 class="sp-more is-danger"
                 title="删除空间"
-                @click.stop
               >
                 <span class="i-tabler-trash" />
               </button>
@@ -376,16 +390,17 @@ function statusLabel(space: SpaceDto): string {
 .sp-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
 .sp-title-block h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -0.01em; color: var(--chat-ink); }
 .sp-title-block p { margin: 6px 0 0; font-size: 13px; color: var(--chat-ink-soft); }
-.sp-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.sp-summary { display: flex; gap: 6px; margin-top: 18px; font-size: 12px; color: var(--chat-ink-faint); }
-.sp-dot { opacity: 0.6; }
-.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 16px; }
+.sp-head-actions { flex: none; }
+.sp-toolbar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding-block: 12px; margin-top: 16px; border-block: 1px solid var(--chat-line); }
+.sp-filters { display: grid; flex: 1 1 360px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px; max-width: 440px; min-width: 0; }
+.sp-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; font-size: 12px; color: var(--chat-ink-soft); overflow-wrap: anywhere; }
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-top: 16px; }
 .sp-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  cursor: pointer;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
   border-radius: 12px;
@@ -405,11 +420,13 @@ function statusLabel(space: SpaceDto): string {
   border-radius: 9px;
 }
 .sp-card-title { flex: 1 1 auto; min-width: 0; }
-.sp-card-title h3 { display: flex; gap: 5px; align-items: center; margin: 2px 0 0; overflow: hidden; font-size: 15px; font-weight: 600; color: var(--chat-ink); text-overflow: ellipsis; white-space: nowrap; }
-.sp-star { font-size: 12px; color: #d4a017; }
-.sp-card-meta { margin-top: 3px; font-size: 11.5px; color: var(--chat-ink-faint); }
-.sp-card-tools { display: flex; flex: 0 0 auto; gap: 2px; opacity: 0; transition: opacity 0.12s ease; }
-.sp-card:hover .sp-card-tools { opacity: 1; }
+.sp-card-title h3 { display: flex; gap: 5px; align-items: baseline; margin: 2px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.sp-card-link { color: var(--chat-ink); }
+.sp-card-link::after { position: absolute; inset: 0; content: ''; border-radius: 12px; }
+.sp-card-link:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.sp-star { flex: none; font-size: 12px; color: #d4a017; }
+.sp-card-meta { margin-top: 3px; font-size: 11.5px; color: var(--chat-ink-soft); overflow-wrap: anywhere; }
+.sp-card-tools { position: relative; z-index: 1; display: flex; flex: 0 0 auto; gap: 2px; }
 .sp-more { flex: 0 0 auto; padding: 4px; font-size: 16px; color: var(--chat-ink-faint); cursor: pointer; background: transparent; border: 0; border-radius: 6px; }
 .sp-more:hover { background: var(--hover-tint); }
 .sp-more.is-danger:hover { color: #c53030; background: #fee2e2; }
@@ -424,7 +441,6 @@ function statusLabel(space: SpaceDto): string {
 .sp-welcome-icon { display: grid; place-items: center; width: 56px; height: 56px; font-size: 26px; color: var(--chat-ink-soft); background: color-mix(in srgb, var(--chat-ink) 6%, var(--chat-surface)); border-radius: 16px; }
 .sp-welcome h2 { margin: 6px 0 0; font-size: 19px; font-weight: 620; color: var(--chat-ink); }
 .sp-welcome p { max-width: 440px; margin: 0; font-size: 13px; line-height: 1.65; color: var(--chat-ink-soft); }
-.sp-welcome-actions { display: flex; gap: 10px; margin-top: 8px; }
 .sp-types { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
 .sp-type { padding: 3px 9px; font-size: 11px; color: var(--chat-ink-faint); border: 1px solid var(--chat-line); border-radius: 999px; }
 .sp-empty { padding: 48px 0; }
@@ -434,6 +450,8 @@ function statusLabel(space: SpaceDto): string {
 .sp-form-hint { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--chat-ink-faint); }
 @media (max-width: 720px) {
   .sp-page { padding: 18px 16px 48px; }
-  .sp-head-actions { width: 100%; }
+}
+@media (max-width: 460px) {
+  .sp-filters { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

@@ -22,6 +22,8 @@ import { useDcwWrites } from './composables/useDcwWrites'
 import { useExpConfirmations } from './composables/useExpConfirmations'
 import { useRecipeDispatchApprovals } from './composables/useRecipeDispatchApprovals'
 
+const { locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
 const scope = useDcwDetailScope()
 const writes = useDcwWrites()
 const ledgerCtl = useDcwLedger()
@@ -37,7 +39,7 @@ const expConfirms = useExpConfirmations({ lineId: () => scope.lineId.value })
 const recipeDispatch = useRecipeDispatchApprovals(scope, approvals)
 
 const { dcw, line, lineId, ls, lineNodes, lineProducts, lineRecipesAll, lineRuns, lineHistory, unassignedNodes, unassignedProducts, stateLabel, dcwTemplateRefCh, nodeMin, nodeMax, lineDaqNodes, daqNodeCh, adoptNode, adoptProduct, productName, paramStatus, paramNodeName, daqWindowStatus, nodeDeviceNames } = scope
-const { setInputs, writingId, writeError, writeOk, readingId, togglingId, stepPatchingId, doWrite, doRead, toggleControl, patchStepLimit } = writes
+const { setInputs, writingId, writeError, writeOk, readingId, togglingId, stepPatchingId, doWrite, doRead, toggleGateway, toggleControl, patchStepLimit } = writes
 const { ledgerNodeId, ledger, loadLedger, rollbackLedgerNode } = ledgerCtl
 const { lineProductId, lineRecipeId, lineBusy, lineMsg, lineErr, lineRecipes, doLineStart, doLineStop } = lineRun
 const { filterProductId, visibleRecipes, productOpen, productSaving, productError, productForm, doCreateProduct } = products
@@ -72,7 +74,21 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
 
 <template>
   <div
-    v-if="dcw.loaded && !line"
+    v-if="dcw.snapshotStatus === 'stale' && !line"
+    class="page"
+  >
+    <AwStateBlock
+      state="error"
+      :hint="dcw.error"
+      :retry="dcw.load"
+    />
+    <NuxtLink
+      class="pill-btn"
+      to="/dcw"
+    >{{ $t('dcwDetail.kllwu1c019') }}</NuxtLink>
+  </div>
+  <div
+    v-else-if="dcw.snapshotFresh && !line"
     class="page"
   >
     <p class="banner bad">
@@ -86,7 +102,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
     </NuxtLink>
   </div>
   <div
-    v-else-if="!dcw.loaded"
+    v-else-if="!dcw.loaded || !line"
     class="page"
   >
     <!-- 页面级骨架:此前 line=undefined 时整页裸渲染,各子组件自兜底(交互宪法 §2-3) -->
@@ -106,16 +122,18 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       :recipes-count="lineRecipesAll.length"
     />
 
-    <!-- 网关总控条 -->
-    <DcwGatewayBar
-      :running="dcw.controller.running"
-      :nodes-online="dcw.controller.nodesOnline"
-      :nodes-total="dcw.controller.nodesTotal"
-      :writes-total="dcw.controller.writesTotal"
-      :writes-failed="dcw.controller.writesFailed"
-      @toggle="dcw.startStop"
-      @open-templates="openTplModal"
-      @open-add="addOpen = true"
+    <AwStateBlock
+      v-if="dcw.snapshotStatus === 'stale'"
+      state="error"
+      :title="zh ? '正在显示上次的控制快照，手动开跑、恢复与下发已禁用；审批仍按服务端流程处理' : 'Showing the last control snapshot. Manual start, resume, and write are disabled; approvals still follow the server workflow.'"
+      :hint="dcw.error"
+      :retry="dcw.load"
+      compact
+    />
+    <AwStateBlock
+      v-else-if="dcw.snapshotStatus === 'refreshing'"
+      state="loading"
+      compact
     />
 
     <!-- 写错误/成功横幅 -->
@@ -143,6 +161,8 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       :line-products="lineProducts"
       :line-recipes="lineRecipes"
       :line-busy="lineBusy"
+      :snapshot-fresh="dcw.snapshotFresh"
+      :snapshot-status="dcw.snapshotStatus"
       :line-msg="lineMsg"
       :line-err="lineErr"
       @start="doLineStart"
@@ -251,6 +271,27 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       @decide="decideExp"
     />
 
+    <section
+      class="gateway-scope"
+      aria-labelledby="dcw-gateway-title"
+    >
+      <h2 id="dcw-gateway-title">
+        {{ zh ? '控制网关 · 全局' : 'Control gateway · all lines' }}
+      </h2>
+      <!-- 网关总控条 -->
+      <DcwGatewayBar
+        :running="dcw.controller.running"
+        :nodes-online="dcw.controller.nodesOnline"
+        :nodes-total="dcw.controller.nodesTotal"
+        :writes-total="dcw.controller.writesTotal"
+        :writes-failed="dcw.controller.writesFailed"
+        :snapshot-fresh="dcw.snapshotFresh"
+        @toggle="toggleGateway"
+        @open-templates="openTplModal"
+        @open-add="addOpen = true"
+      />
+    </section>
+
     <!-- 控制节点清单 -->
     <DcwNodesTable
       v-model:set-inputs="setInputs"
@@ -260,6 +301,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       :reading-id="readingId"
       :writing-id="writingId"
       :step-patching-id="stepPatchingId"
+      :snapshot-fresh="dcw.snapshotFresh"
       :loaded="dcw.loaded"
       :error="dcw.error"
       :dcw-template-ref-ch="dcwTemplateRefCh"
@@ -285,6 +327,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       :line-products="lineProducts"
       :visible-recipes="visibleRecipes"
       :line-runs="lineRuns"
+      :snapshot-fresh="dcw.snapshotFresh"
       :apply-result="applyResult"
       :run-data-view="runDataView"
       :run-data-loading="runDataLoading"
@@ -386,6 +429,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       v-model:node-id="ledgerNodeId"
       :line-nodes="lineNodes"
       :ledger="ledger"
+      :snapshot-fresh="dcw.snapshotFresh"
       @load="loadLedger"
       @rollback="rollbackLedgerNode"
     />
@@ -393,6 +437,8 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
 </template>
 
 <style scoped>
+.gateway-scope { min-width: 0; border-inline-start: 3px solid var(--line-strong); padding-inline-start: 10px; }
+.gateway-scope h2 { margin: 0 0 6px; font-size: var(--fs-title); color: var(--ink); }
 .page { min-width: 0; }
 .page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
 .page > .aw-page-head::after { content: none; }

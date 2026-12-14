@@ -157,10 +157,11 @@ onMounted(load)
         v-model:value="query"
         allow-clear
         :placeholder="$t('toolsPage.search')"
+        :aria-label="$t('toolsPage.search')"
       />
       <a-select
         v-model:value="sourceFilter"
-        style="width: 140px"
+        :aria-label="$t('toolsPage.source')"
         :options="[
           { value: 'all', label: $t('toolsPage.sourceAll') },
           { value: 'builtin', label: $t('toolsPage.sourceBuiltin') },
@@ -169,7 +170,7 @@ onMounted(load)
       />
       <a-select
         v-model:value="pluginFilter"
-        style="width: 180px"
+        :aria-label="$t('toolsPage.sourcePlugin')"
         :options="pluginOptions"
       />
       <a-checkbox v-model:checked="availableOnly">
@@ -178,6 +179,7 @@ onMounted(load)
     </div>
 
     <a-table
+      :scroll="{ x: 830 }"
       :data-source="filtered"
       :loading="loading"
       row-key="name"
@@ -321,10 +323,9 @@ onMounted(load)
 .tp-stat b { font: 600 22px/1.2 var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 .tp-sync { grid-column: 1 / -1; justify-self: end; font: 11.5px/1.5 var(--font-mono); color: var(--ink-faint); }
 .tp-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; padding: 10px 12px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-control); }
-.tp-filters :deep(.ant-input-search) { width: 280px; max-width: 100%; }
-.tp-filters :deep(.ant-select) { max-width: 100%; }
+.tp-filters > :deep(.ant-input-search) { flex: 2 1 220px; min-width: 0; }
+.tp-filters > :deep(.ant-select) { flex: 1 1 128px; min-width: 0; }
 .tools-page > :deep(.ant-table-wrapper) { min-width: 0; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-shell); }
-.tools-page > :deep(.ant-table-wrapper .ant-table-content > table) { min-width: 830px; }
 .tools-page > :deep(.ant-table-wrapper .ant-table-thead > tr > th) { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); }
 .tools-page > :deep(.ant-table-wrapper .ant-table-tbody > tr > td) { padding-block: 11px; }
 .tools-page > :deep(.ant-table-wrapper .ant-table-placeholder .ant-table-cell) { padding-block: 28px; }
@@ -345,7 +346,6 @@ onMounted(load)
 
 @media (max-width: 640px) {
   .tp-actions :deep(.ant-btn) { min-height: 38px; }
-  .tp-filters :deep(.ant-input-search) { width: 100%; }
-  .tp-filters :deep(.ant-select) { flex: 1 1 116px; min-width: 0; }
+  .tp-filters > :deep(.ant-input-search) { flex-basis: 100%; }
 }
 </style>

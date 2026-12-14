@@ -1,13 +1,15 @@
 # Harness console & Project detail
 
-> In v0.26.0 the Channel Workbench is **session-first**: open a session to talk to agents, track tasks, or review requests that need human input (HITL). A Channel is still the team; there is no separate group-chat view.
+> **Workflow Workspace → Channel → Session.** The Workspace organizes Channels; the Channel defines the team and its authority; the Session is where you talk to agents, track tasks, and handle human approvals (HITL).
 
 ## Channel console
 
-1. **Open a conversation.** From the workspace, select a Channel, then pick a session in the sidebar or choose **New conversation**. Sending the first message or task creates and selects the new session. A session link (`?session=…`) opens that conversation if you have access, even if it is not on the first page of the list.
+1. **Open a conversation.** In a Workflow Workspace, select a Channel, then pick a session in the sidebar or choose **New conversation**. Sending the first message or task creates and selects the new session.
 2. **Choose message or task.** In message mode, no `@` sends to the session’s Leader; `@Agent` sends an immediate message to that session’s agent instance. Neither submits a task. A message mentioning only a recognized human member stays on the session timeline and does not start an agent turn. To submit a tracked task, switch to task mode or start the message with `/task`. The first line is the title, the rest is the description. Mention one agent to assign it, or omit the mention to use the Leader. Multiple agent mentions are rejected as ambiguous.
 3. **Follow the selected session.** The timeline, lanes, task board, Town, live bar and drawers follow the session you selected. Each split pane has its own selection. The server checks access to session data for REST and WebSocket snapshots, replays and live events.
 4. **Bring others into the same session.** Channel-visible sessions are discoverable by Channel members; they join before posting. For a private conversation, use **Invite** in the session header. A non-member who accepts is added to the existing Channel, which is mounted in their workspace. No duplicate Channel or session is created.
+
+The sidebar first filters by the selected Channel, then groups sessions linked to the same registered working directory. Sessions without a registered directory are grouped by platform Project if they belong to one; the rest use the Channel’s default directory group. Select **Load more sessions** to append the next page. The list does not load all history automatically. A `?session=…` link still opens an accessible conversation that hasn’t loaded in the sidebar.
 
 In the session composer, **Enter** sends a message and **Shift+Enter** adds a line. In task mode, use **Ctrl/⌘+Enter** or the submit button.
 

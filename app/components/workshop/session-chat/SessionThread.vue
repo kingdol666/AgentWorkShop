@@ -672,7 +672,8 @@ defineExpose({ toBottom })
 .st-role,
 .st-time { font-size: 12px; color: var(--chat-ink-faint); }
 .st-time { flex: none; font-variant-numeric: tabular-nums; }
-.st-content { display: flex; align-items: flex-start; gap: 6px; }
+.st-content { display: flex; flex-direction: column; align-items: flex-start; }
+.st-turn.is-mine .st-content { align-items: flex-end; }
 .st-copy {
   display: grid;
   flex: none;
@@ -708,15 +709,14 @@ defineExpose({ toBottom })
 }
 .st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
 .st-turn.is-mine .st-avatar { display: none; }
-.st-turn.is-mine .st-turn-head,
-.st-turn.is-mine .st-content { justify-content: flex-end; }
+.st-turn.is-mine .st-turn-head { justify-content: flex-end; }
 .st-turn.is-mine .st-bubble.is-human {
-  order: 1;
   color: var(--chat-user-ink);
   background: var(--chat-user-bubble);
   border-end-end-radius: 6px;
 }
-.st-bubble.is-agent { flex: 1 1 auto; padding-top: 1px; }
+.st-bubble.is-agent { width: 100%; padding-top: 1px; font-size: 15.5px; line-height: 1.78; }
+.st-turn .st-copy { margin-block-start: 4px; }
 .st-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 3px; }
 .st-attachments > span { max-width: 100%; padding: 3px 7px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .st-text { overflow-wrap: anywhere; }

@@ -44,10 +44,15 @@ defineProps<{
 
 const emit = defineEmits<{
   'clear-filters': []
+  'open-add': []
+  'open-templates': []
+  'retry': []
 }>()
 
 /** 手持档默认收起筛选:7 个全宽下拉会先吃掉 400px 才看到节点。
  *  跨断点(旋转/拉伸)时同步:窄屏收起,宽屏展开,避免"筛选已生效却看不到入口"。 */
+const { locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
 const filtersOpen = ref(true)
 let media: MediaQueryList | null = null
 const syncFilters = (): void => {
@@ -70,27 +75,83 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
 
 <template>
   <a-spin :spinning="loading">
-    <section class="aw-tile table-card">
+    <section
+      class="aw-tile table-card node-workspace"
+      aria-labelledby="daq-nodes-title"
+    >
+      <header class="node-head">
+        <div class="node-title">
+          <h2 id="daq-nodes-title">
+            {{ zh ? "采集节点" : "Acquisition nodes" }}
+          </h2>
+          <span class="count mono">{{ loaded && !error ? `${filteredCount} / ${totalCount}` : '—' }}</span>
+        </div>
+        <div class="node-actions">
+          <button
+            type="button"
+            class="aw-pill outline"
+            @click="emit('open-templates')"
+          >
+            <span
+              class="i-tabler-adjustments-horizontal"
+              aria-hidden="true"
+            />
+            {{ $t('daq.k1f5cv0s018') }}
+          </button>
+          <button
+            type="button"
+            class="aw-pill"
+            @click="emit('open-add')"
+          >
+            <span
+              class="i-tabler-plus"
+              aria-hidden="true"
+            />
+            {{ $t('daq.k1fn0ukb019') }}
+          </button>
+        </div>
+      </header>
       <div class="tbl-toolbar">
-        <button
-          type="button"
-          class="flt-toggle"
-          :aria-expanded="filtersOpen"
-          @click="filtersOpen = !filtersOpen"
-        >
-          <span class="i-tabler-filter" />
-          {{ $t('daq.filtersToggle') }}
-          <span
+        <div class="filter-primary">
+          <label class="flt">
+            <span>{{ $t('daq.k1fltsrc022') }}</span>
+            <input
+              v-model="filters.search"
+              class="inp-sel flt-search"
+              type="search"
+              :placeholder="$t('daq.k1fltsph023')"
+            >
+          </label>
+
+          <button
+            type="button"
+            class="flt-toggle"
+            :aria-expanded="filtersOpen"
+            aria-controls="daq-advanced-filters"
+            @click="filtersOpen = !filtersOpen"
+          >
+            <span class="i-tabler-filter" />
+            {{ $t('daq.filtersToggle') }}
+            <span
+              v-if="hasFilters"
+              class="flt-on"
+            />
+            <span
+              v-if="hasFilters"
+              class="sr-only"
+            >{{ $t('daq.filtersActive') }}</span>
+          </button>
+          <button
             v-if="hasFilters"
-            class="flt-on"
-          />
-          <span
-            v-if="hasFilters"
-            class="sr-only"
-          >{{ $t('daq.filtersActive') }}</span>
-        </button>
+            class="mini-btn clear-btn"
+            @click="emit('clear-filters')"
+          >
+            {{ $t('daq.k1fygck2066') }}
+          </button>
+        </div>
         <div
           v-show="filtersOpen"
+          id="daq-advanced-filters"
           class="filters"
         >
           <label class="flt">
@@ -243,69 +304,24 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
               </option>
             </select>
           </label>
-          <label class="flt">
-            <span>{{ $t('daq.k1fltsrc022') }}</span>
-            <input
-              v-model="filters.search"
-              class="inp-sel flt-search"
-              type="search"
-              :placeholder="$t('daq.k1fltsph023')"
-            >
-          </label>
-          <button
-            v-if="hasFilters"
-            class="mini-btn clear-btn"
-            @click="emit('clear-filters')"
-          >
-            {{ $t('daq.k1fygck2066') }}
-          </button>
-        </div>
-        <span class="count mono">{{ filteredCount }} / {{ totalCount }} {{ $t('daq.k45uio067') }}</span>
-      </div>
-      <!-- 实时事件:告警统一在页面顶部 DaqAlarmBar(唯一确认面);此面板只保留操作摘要轨 -->
-      <div class="ops-panels">
-        <div class="ops-panel event-panel">
-          <div class="panel-head">
-            <span class="i-tabler-activity" />
-            <b>{{ $t('daq.k1evt002') }}</b>
-            <NuxtLink
-              class="panel-link"
-              to="/logs"
-            >
-              {{ $t('daq.k1evt003') }}<span class="i-tabler-arrow-right" />
-            </NuxtLink>
-          </div>
-          <div class="panel-body">
-            <p
-              v-if="opsRecent.length === 0"
-              class="panel-empty"
-            >
-              {{ $t('daq.k1evt004') }}
-            </p>
-            <div
-              v-for="(r, i) in opsRecent"
-              v-else
-              :key="`${r.at}:${r.actor}:${r.action}:${i}`"
-              class="evt-row"
-            >
-              <span class="mono dim t">{{ opsTime(r.at) }}</span>
-              <span
-                class="src-badge"
-                :class="r.actorKind"
-              >{{ r.actorKind === 'agent' ? 'Agent' : r.actorKind === 'user' ? $t('logs.src.user') : $t('logs.src.system') }}</span>
-              <span
-                class="kind-chip"
-                :class="r.kind"
-              >{{ opsKindLabel(r.kind) }}</span>
-              <span
-                class="txt"
-                :title="r.summary"
-              >{{ r.summary }}</span>
-            </div>
-          </div>
         </div>
       </div>
+      <AwStateBlock
+        v-if="error"
+        state="error"
+        :hint="error"
+        :retry="() => emit('retry')"
+        compact
+      />
+      <AwStateBlock
+        v-else-if="loaded && filteredCount === 0"
+        state="empty"
+        :title="totalCount === 0 ? (zh ? '尚未配置采集节点' : 'No acquisition nodes configured') : $t('daq.k1w20qew076')"
+        :hint="totalCount === 0 ? (zh ? '使用上方按钮添加第一个节点。' : 'Use Add Node above to add your first node.') : undefined"
+        compact
+      />
       <table
+        v-show="filteredCount > 0"
         ref="tableEl"
         class="nodes-table daq-node-table"
       >
@@ -339,7 +355,7 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
             aria-hidden="true"
           >
             <td
-              :colspan="11"
+              :colspan="12"
               :style="{ height: padTopPx + 'px' }"
             />
           </tr>
@@ -355,44 +371,88 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
             aria-hidden="true"
           >
             <td
-              :colspan="11"
+              :colspan="12"
               :style="{ height: padBottomPx + 'px' }"
             />
-          </tr>
-          <tr v-if="loaded && totalCount === 0">
-            <td colspan="11">
-              <div
-                class="pane-empty"
-                style="min-height: 120px;"
-              >
-                <p class="pe-sub">
-                  {{ $t('daq.kvhjyc3075') }}
-                </p>
-              </div>
-            </td>
-          </tr>
-          <tr v-else-if="loaded && filteredCount === 0">
-            <td colspan="11">
-              <div
-                class="pane-empty"
-                style="min-height: 90px;"
-              >
-                <p class="pe-sub">
-                  {{ $t('daq.k1w20qew076') }}
-                </p>
-              </div>
-            </td>
           </tr>
         </tbody>
       </table>
 
-      <div class="daq-node-mobile">
+      <div
+        v-if="filteredCount > 0"
+        class="daq-node-mobile"
+      >
         <DaqNodeMobileList
           :nodes="mobileNodes"
           :lines="lines"
           :loaded="loaded"
         />
       </div>
+      <details class="node-events">
+        <summary>{{ $t('daq.k1evt002') }}</summary>
+        <div class="ops-panels">
+          <div class="ops-panel event-panel">
+            <div class="panel-head">
+              <span class="i-tabler-activity" />
+              <b>{{ $t('daq.k1evt002') }}</b>
+              <NuxtLink
+                class="panel-link"
+                to="/logs"
+              >
+                {{ $t('daq.k1evt003') }}<span class="i-tabler-arrow-right" />
+              </NuxtLink>
+            </div>
+            <div class="panel-body">
+              <p
+                v-if="opsRecent.length === 0"
+                class="panel-empty"
+              >
+                {{ $t('daq.k1evt004') }}
+              </p>
+              <div
+                v-for="(r, i) in opsRecent"
+                v-else
+                :key="`${r.at}:${r.actor}:${r.action}:${i}`"
+                class="evt-row"
+              >
+                <span class="mono dim t">{{ opsTime(r.at) }}</span>
+                <span
+                  class="src-badge"
+                  :class="r.actorKind"
+                >{{ r.actorKind === 'agent' ? 'Agent' : r.actorKind === 'user' ? $t('logs.src.user') : $t('logs.src.system') }}</span>
+                <span
+                  class="kind-chip"
+                  :class="r.kind"
+                >{{ opsKindLabel(r.kind) }}</span>
+                <span
+                  class="txt"
+                  :title="r.summary"
+                >{{ r.summary }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
     </section>
   </a-spin>
 </template>
+
+<style scoped>
+.node-head, .node-title, .node-actions, .filter-primary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.node-head { justify-content: space-between; padding: 10px 14px; background: var(--paper-raised); border-bottom: 1px solid var(--line); }
+.node-title h2 { margin: 0; font-size: var(--fs-title); color: var(--ink); }
+.node-title .count { margin: 0; padding: 0; color: var(--ink-soft); }
+.node-workspace .tbl-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.filter-primary { align-items: flex-end; }
+.filter-primary .flt-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 4px 9px; color: var(--ink); background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-chip); cursor: pointer; }
+.filter-primary .inp-sel { min-height: 32px; width: 100%; }
+.filter-primary .flt { flex: 0 1 290px; min-width: 0; max-width: 100%; }
+.node-events { padding: 8px 14px; border-top: 1px solid var(--line); }
+.node-events summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+.node-workspace :is(button, summary):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 700px) {
+  .node-head, .node-events { padding-inline: 12px; }
+  .filter-primary .flt { flex-basis: 100%; }
+  .node-actions .aw-pill, .filter-primary .flt-toggle, .filter-primary .inp-sel { min-height: 40px; max-width: 100%; white-space: normal; }
+}
+</style>

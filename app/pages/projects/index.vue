@@ -318,15 +318,14 @@ async function instantiate(): Promise<void> {
       </label>
       <div
         class="seg"
-        role="tablist"
+        role="group"
         aria-label="按状态筛选"
       >
         <button
           v-for="f in filters"
           :key="f.key"
           type="button"
-          role="tab"
-          :aria-selected="statusFilter === f.key ? 'true' : 'false'"
+          :aria-pressed="statusFilter === f.key"
           class="seg-item"
           :class="{ active: statusFilter === f.key }"
           @click="statusFilter = f.key"
@@ -336,7 +335,7 @@ async function instantiate(): Promise<void> {
       </div>
       <span
         class="toolbar-count"
-        :aria-live="loading ? 'polite' : undefined"
+        role="status"
       >
         <span
           v-if="loading && projects.length"

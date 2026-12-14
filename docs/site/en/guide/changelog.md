@@ -1,3 +1,20 @@
+## v0.30.1 (unreleased) — Workbench and documentation refresh
+
+- **Conversation reading**: user prompts align to the right and Agent replies lose the bubble, sharing one reading column with the composer. Markdown headings stay separate when they follow prose or a table, headings containing a pipe no longer merge into tables, and repeated blank lines no longer produce stray breaks. Tables, ordered lists, knowledge citations, and unclosed code fences gained regressions.
+- **Operations dashboard**: alarms and line status come first, distinguishing loading, first failure, stale snapshots, and confirmed empty. Delayed alarm snapshots cannot overwrite newer live alarms or acknowledgements, and the active-alarm KPI shows a confirmed zero instead of an unknown dash.
+- **Line operations safety**: a failed DCW refresh retains the last snapshot for viewing while starting, resuming, and writing are disabled; confirmed line stop and global pause remain reachable. Both Town prompt writes and device-twin SET now require a fresh snapshot.
+- **DAQ and materials**: history uses only the newest request; knowledge-space load failures show a retryable error.
+- **Workbench fix**: directory View Files now forces the Files tab even when Inspector was last selected.
+- **Docs**: bilingual README and VitePress refreshed, with a mock first conversation that needs no model credentials, and source version kept distinct from published assets.
+
+## v0.30.0 — Workspace-grouped session sidebar (2026-12-14)
+
+- **Channel-scoped sessions**: selecting a channel loads only that channel's visible sessions, across pagination.
+- **Workspace grouping**: registered work projects form groups; the channel directory aggregates into one group; platform project instances group by project. The old per-channel split is removed.
+- **Hover actions**: new session pre-bound to the directory, view files, copy path, rename (owner-gated), and pin/unpin.
+- **Collapse and persistence**: each group collapses independently; collapse and pin state persist per workspace and channel.
+- **Acceptance**: full unit 3,290 pass / 0 fail / 9 skip; isolated instance verified cross-page channel loading, zero cross-group leakage, all five menu actions, rename round-trip through PATCH, and persisted pin order.
+
 ## v0.29.0 (unreleased)
 
 - **Knowledge Spaces**: A new Knowledge Spaces page and an in-conversation picker. Upload PDF, Word, Excel, PowerPoint, HTML, Markdown, text, or CSV files and they are parsed immediately (chunks, heading paths, page numbers). Unsupported or unreadable files surface explicit error codes such as `ENCRYPTED_PDF`, `NO_TEXT_LAYER`, and `UNSUPPORTED_TYPE`. Limits are 25 MiB per file, 200 documents / 2 GiB per space, with content-hash deduplication. Deleted documents stop being retrievable immediately; blobs are purged after 24 hours.

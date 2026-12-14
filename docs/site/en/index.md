@@ -2,7 +2,7 @@
 layout: home
 markdownStyles: false
 title: Open-source agent workbench
-description: Run agent teams in your own environment, organize sessions and projects, and connect production lines under explicit device policies.
+description: Run agent teams locally, organize Channels and sessions by working directory, and connect production lines under explicit device policies.
 ---
 
 <script setup>
@@ -11,7 +11,7 @@ import DocsHome from '../.vitepress/theme/DocsHome.vue'
 
 <DocsHome>
   <template #release-label>
-    <p class="aw-release-label">Version <i>v0.30.0 · unreleased</i></p>
+    <p class="aw-release-label">Version <i>v0.30.1 · unreleased</i></p>
   </template>
   <template #evidence-boundary>
     <p><strong>Simulator evidence, not physical PLC/HIL acceptance.</strong></p>

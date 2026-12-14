@@ -14,6 +14,11 @@ defineProps({
   option: { type: Object as PropType<EChartsOption>, required: true },
   writesTotal: { type: Number, required: true },
   writesFailed: { type: Number, required: true },
+  hasWrites: { type: Boolean, required: true },
+  emptyLabel: { type: String, required: true },
+  /** 写控快照加载失败/未完成:空历史不能冒充加载中或错误状态 */
+  error: { type: String, default: '' },
+  loading: { type: Boolean, default: false },
 })
 
 const { t } = useI18n()
@@ -25,7 +30,10 @@ const { t } = useI18n()
       <h3 class="aw-bench-title">
         {{ t('home.charts.writeCtl') }}
       </h3>
-      <span class="aw-bench-meta">
+      <span
+        v-if="hasWrites"
+        class="aw-bench-meta"
+      >
         <span :class="{ 'write-fail': writesFailed > 0 }"><b>{{ writesTotal }}</b> {{ t('home.writesFailed') }} {{ writesFailed }}</span>
         <!-- 告警徽标:失败>0 时与 gauge 联动变红,一眼可见(此前只藏小字) -->
         <span
@@ -34,12 +42,19 @@ const { t } = useI18n()
         >{{ t('home.writeFailing') }}</span>
       </span>
     </header>
-    <ClientOnly>
+    <ClientOnly v-if="hasWrites">
       <AwChart
         :option="option"
         class="chart h240"
       />
     </ClientOnly>
+    <AwStateBlock
+      v-else
+      :state="error ? 'error' : (loading ? 'loading' : 'empty')"
+      :title="error ? t('common.stateError') : emptyLabel"
+      :hint="error"
+      compact
+    />
   </section>
 </template>
 

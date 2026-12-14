@@ -13,6 +13,7 @@
 import { useDashboardCharts } from './composables/useDashboardCharts'
 import { useDashboardData } from './composables/useDashboardData'
 import { onBeforeUnmount } from 'vue'
+import { message } from 'ant-design-vue'
 import { useVisibleInterval } from '@/app/composables/workshop/useVisibleInterval'
 import DashboardFleetPanel from '@/app/components/dashboard/DashboardFleetPanel.vue'
 import DashboardGaugeBand from '@/app/components/dashboard/DashboardGaugeBand.vue'
@@ -33,6 +34,15 @@ useHead({ title: () => t('titles.dashboard') })
 const data = useDashboardData()
 const { site, daq, dcw, pushTrend, loadHarnesses, linesActive, daqOnline, daqTotal, alarmCount, writeRate, harnesses, harnessOk, harnessError, trendHasData, lineCards, fleetShown, fleetOverflow } = data
 const { trendOpt, lineStateOpt, pipelineOpt, writeOpt, nodeStateOpt } = useDashboardCharts(data)
+const daqReady = computed(() => daq.loaded && !daq.error)
+const dcwReady = computed(() => dcw.loaded && !dcw.error)
+const samplesStored = computed(() => daqReady.value ? daq.meta.samplesStored ?? null : null)
+const hasWrites = computed(() => dcwReady.value && dcw.controller.writesTotal > 0)
+const hasPipelineData = computed(() => daqReady.value && [daq.meta.produced, daq.meta.consumed, samplesStored.value].some(n => (n ?? 0) > 0))
+const { locale } = useI18n()
+const noWrites = computed(() => locale.value.startsWith('zh') ? '暂无写入记录' : 'No write attempts yet')
+
+let disposed = false
 
 // ---------- 数据装载(WS 实时 + 5s 兜底;可见性调度:后台降频 30s,回前台立即补拍) ----------
 let releaseDaqFeed: (() => void) | null = null
@@ -55,6 +65,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   // Dashboard owns one feed reference per stream; release both on route leave.
   releaseDaqFeed?.()
   releaseDcwFeed?.()
@@ -67,9 +78,13 @@ const alarmUnits = computed<Record<string, string>>(() =>
   Object.fromEntries(daq.nodes.map(n => [n.id, n.unit])),
 )
 
-/** 告警确认必须走服务端:ackAlarm 内部会重新拉取未确认列表,界面据此收敛 */
-const onAckAlarm = (id: string): void => {
-  void daq.ackAlarm(id)
+async function onAckAlarm(id: string): Promise<void> {
+  try {
+    await daq.ackAlarm(id)
+  }
+  catch (err) {
+    if (!disposed) message.error(apiErrorMessage(err))
+  }
 }
 </script>
 
@@ -81,23 +96,77 @@ const onAckAlarm = (id: string): void => {
       :lines-active="linesActive.length"
       :lines-total="dcw.lines.length"
       :alarm-count="alarmCount"
+      :samples-stored="samplesStored"
+      :ready="daqReady && dcwReady && daq.alarmsLoaded"
+      :degraded="Boolean(daq.error || dcw.error || daq.alarmsFailed)"
     />
 
-    <!-- 量规统计带:一块仪表盘,不是一排各自为政的卡(底部量程刻度是签名) -->
+    <DashboardAlarmQueue
+      :alarms="daq.alarms"
+      :loaded="daq.alarmsLoaded"
+      :failed="daq.alarmsFailed"
+      :units="alarmUnits"
+      @ack="onAckAlarm"
+    />
+
     <DashboardGaugeBand
-      :lines-active="linesActive.length"
-      :lines-total="dcw.lines.length"
-      :dcw-online="dcw.controller.nodesOnline"
-      :dcw-total="dcw.controller.nodesTotal"
-      :daq-online="daqOnline"
-      :daq-total="daqTotal"
-      :samples-stored="daq.meta.samplesStored ?? 0"
-      :write-rate="writeRate"
-      :alarm-count="alarmCount"
+      :lines-active="dcwReady ? linesActive.length : null"
+      :lines-total="dcwReady ? dcw.lines.length : null"
+      :dcw-online="dcwReady ? dcw.controller.nodesOnline : null"
+      :dcw-total="dcwReady ? dcw.controller.nodesTotal : null"
+      :daq-online="daqReady ? daqOnline : null"
+      :daq-total="daqReady ? daqTotal : null"
+      :samples-stored="samplesStored"
+      :write-rate="hasWrites ? writeRate : null"
+      :alarm-count="daq.alarmsLoaded && !daq.alarmsFailed ? alarmCount : null"
     />
 
-    <!-- 大屏图阵 -->
-    <!-- 执行引擎可用性(Harness CLI 环境探测;未安装不可选,派工前强校验;API 失联显式报错) -->
+    <DashboardFleetPanel
+      v-if="dcwReady"
+      :lines="fleetShown"
+      :total="lineCards.length"
+      :overflow="fleetOverflow"
+    />
+    <AwStateBlock
+      v-else
+      :state="dcw.error ? 'error' : 'loading'"
+      :title="t('home.charts.lines')"
+      :hint="dcw.error"
+      :retry="dcw.load"
+      compact
+    />
+
+    <div class="grid aw-stagger">
+      <DashboardTrendPanel
+        v-if="daqReady && daqTotal > 0"
+        :option="trendOpt"
+        :has-data="trendHasData"
+      />
+      <DashboardLineStatePanel
+        v-if="dcwReady && dcw.lines.length > 0"
+        :option="lineStateOpt"
+        :lines-active="linesActive.length"
+        :lines-total="dcw.lines.length"
+      />
+      <DashboardPipelinePanel
+        v-if="hasPipelineData"
+        :option="pipelineOpt"
+      />
+      <DashboardWritePanel
+        :option="writeOpt"
+        :writes-total="dcw.controller.writesTotal"
+        :writes-failed="dcw.controller.writesFailed"
+        :has-writes="hasWrites"
+        :empty-label="dcwReady ? noWrites : t(dcw.error ? 'common.stateError' : 'common.stateLoading')"
+        :error="dcw.error"
+        :loading="!dcw.loaded"
+      />
+      <DashboardNodeStatePanel
+        v-if="daqReady && dcwReady && (daqTotal + dcw.controller.nodesTotal > 0)"
+        :option="nodeStateOpt"
+      />
+    </div>
+
     <section
       v-if="harnessError"
       class="home-harness-error"
@@ -120,37 +189,6 @@ const onAckAlarm = (id: string): void => {
       :ok-count="harnessOk"
     />
 
-    <DashboardAlarmQueue
-      :alarms="daq.alarms"
-      :units="alarmUnits"
-      @ack="onAckAlarm"
-    />
-
-    <div class="grid aw-stagger">
-      <DashboardTrendPanel
-        :option="trendOpt"
-        :has-data="trendHasData"
-      />
-      <DashboardLineStatePanel
-        :option="lineStateOpt"
-        :lines-active="linesActive.length"
-        :lines-total="dcw.lines.length"
-      />
-      <DashboardPipelinePanel :option="pipelineOpt" />
-      <DashboardWritePanel
-        :option="writeOpt"
-        :writes-total="dcw.controller.writesTotal"
-        :writes-failed="dcw.controller.writesFailed"
-      />
-      <DashboardNodeStatePanel :option="nodeStateOpt" />
-    </div>
-
-    <DashboardFleetPanel
-      :lines="fleetShown"
-      :total="lineCards.length"
-      :overflow="fleetOverflow"
-    />
-
     <!-- 插件 UI 注入区:client 面板经 ctx.ui.registerPanel({slot:'dashboard.widgets'}) 注入 -->
     <ClientOnly>
       <workshop-plugin-slot slot-name="dashboard.widgets" />
@@ -167,8 +205,6 @@ const onAckAlarm = (id: string): void => {
   border-color: var(--line);
   border-radius: var(--radius-panel);
 }
-.status-band :deep(.sb-sub) { display: block; overflow-wrap: anywhere; }
-.status-band :deep(.sb-live),
 .aw-gauge-band { font-variant-numeric: tabular-nums; }
 .status-band :deep(.sb-acts) { flex-wrap: wrap; }
 .status-band :deep(.sb-acts .aw-pill) { white-space: normal; text-align: center; }

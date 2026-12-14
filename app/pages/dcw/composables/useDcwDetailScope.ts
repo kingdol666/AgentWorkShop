@@ -90,7 +90,6 @@ export function useDcwDetailScope() {
   }
   async function adoptProduct(id: string): Promise<void> {
     await dcw.updateProduct(id, { lineId: lineId.value })
-    await dcw.load()
   }
 
   const productName = (id: string): string => dcw.products.find(p => p.id === id)?.name ?? id

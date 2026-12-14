@@ -45,7 +45,8 @@ export function useDeviceTwinDcwWrite(): DeviceTwinDcwWriteStore {
       }
       store.errs[r.id] = ''
       store.busy = r.id
-      void dcw.write(r.id, v).then((out) => {
+      // 孪生行派生自 DCW 快照(dcw.nodes),与 Town 直写同一策略:快照不新则拒绝下发。
+      void dcw.writeFromSnapshot(r.id, v).then((out) => {
         if (!out.ok) store.errs[r.id] = out.message
       }).catch((err: unknown) => {
         store.errs[r.id] = apiErrorMessage(err)

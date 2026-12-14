@@ -7,10 +7,34 @@ export function escapeHtml(s: string): string {
 }
 
 function inlineMd(s: string): string {
-  return s
-    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1<i>$2</i>')
+  return s.split(/(`[^`\n]+`)/g).map((part, index) => index % 2
+    ? `<code>${part.slice(1, -1)}</code>`
+    : part
+        .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+        .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1<i>$2</i>')
+        .replace(/\[space:[^\]\n]+\/doc:[^\]\n]+#(?:chunk-?|c)[\w-]+\]/g, '<code class="md-citation">$&</code>'),
+  ).join('')
+}
+
+function tableCells(line: string): string[] {
+  return line.trim().replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/g).map(cell => cell.trim().replace(/\\\|/g, '|'))
+}
+
+function renderTable(lines: string[]): string | undefined {
+  if (!lines[0]?.includes('|') || !lines[1]) return
+  const head = tableCells(lines[0])
+  const rules = tableCells(lines[1])
+  if (head.length < 2 || head.length !== rules.length || !rules.every(rule => /^:?-{3,}:?$/.test(rule))) return
+  const align = rules.map(rule => rule.endsWith(':') ? (rule.startsWith(':') ? 'center' : 'end') : 'start')
+  const headers = head.map((cell, i) => `<th scope="col" class="md-align-${align[i]}">${inlineMd(cell)}</th>`).join('')
+  const rows = lines.slice(2).map((line) => {
+    if (!line.includes('|')) return ''
+    const row = tableCells(line)
+    return `<tr>${head.map((_cell, i) => `<td class="md-align-${align[i]}">${inlineMd(row[i] ?? '')}</td>`).join('')}</tr>`
+  })
+  if (rows.some(row => !row)) return
+  return `<div class="md-table-scroll" tabindex="0"><table><thead><tr>${headers}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
 }
 
 /** GitHub 风格提示框元数据(open-tag github-alert 移植;`> [!NOTE]` 等) */
@@ -38,16 +62,18 @@ export function mdLite(src: string): string {
     )
     return `@@AWCODE${idx}@@`
   })
-  const html = fenced.split(/\n{2,}/).map((para) => {
-    const lines = para.split('\n')
-    if (/^### /.test(para)) return `<h5>${inlineMd(para.slice(4))}</h5>`
-    if (/^## /.test(para)) return `<h4>${inlineMd(para.slice(3))}</h4>`
-    if (/^# /.test(para)) return `<h4>${inlineMd(para.slice(2))}</h4>`
+  function renderBlock(lines: string[]): string {
+    const table = renderTable(lines)
+    if (table) return table
+    if (lines.every(l => /^\s*\d+[.)] /.test(l))) {
+      return `<ol>${lines.map(l => `<li>${inlineMd(l.replace(/^\s*\d+[.)] /, ''))}</li>`).join('')}</ol>`
+    }
     if (lines.every(l => /^\s*[-*] /.test(l))) {
       // 任务列表:任一行是 `- [ ]` / `- [x]` → 勾选列表(open-tag task-list 移植)
       if (lines.some(l => /^\s*[-*] \[[ xX]\] /.test(l))) {
         const items = lines.map((l) => {
-          const m = /^\s*[-*] \[([ xX])\] (.*)$/.exec(l)!
+          const m = /^\s*[-*] \[([ xX])\] (.*)$/.exec(l)
+          if (!m) return `<li>${inlineMd(l.replace(/^\s*[-*] /, ''))}</li>`
           const done = (m[1] ?? ' ').toLowerCase() === 'x'
           return `<li class="task-item${done ? ' done' : ''}">`
             + `<span class="task-check${done ? ' on' : ''}">${done ? '✓' : ''}</span>`
@@ -74,8 +100,34 @@ export function mdLite(src: string): string {
       return `<blockquote>${lines.map(l => inlineMd(l.replace(/^&gt;\s?/, ''))).join('<br>')}</blockquote>`
     }
     // 占位符独占段落 → 原样还原(不包 <p>)
-    if (lines.length === 1 && /^@@AWCODE\d+@@$/.test(para)) return para
+    const first = lines[0] ?? ''
+    if (lines.length === 1 && /^@@AWCODE\d+@@$/.test(first)) return first
     return `<p>${lines.map(l => inlineMd(l)).join('<br>')}</p>`
+  }
+
+  const heading = /^#{1,3} /
+  const html = fenced.split(/\r?\n(?:[\t ]*\r?\n)+/).map((para) => {
+    const lines = para.split(/\r?\n/)
+    if (!lines.some(line => heading.test(line))) return renderBlock(lines)
+
+    const blocks: string[] = []
+    let start = 0
+    function appendBlock(end: number) {
+      const block = lines.slice(start, end)
+      if (block.some(line => line.trim())) blocks.push(renderBlock(block))
+    }
+    for (const [i, line] of lines.entries()) {
+      const prefix = heading.exec(line)?.[0]
+      if (!prefix) continue
+      // A first table cell can start with a heading marker when the leading pipe is omitted.
+      if (i === start && renderTable(lines.slice(i, i + 2))) continue
+      appendBlock(i)
+      const tag = prefix.length === 4 ? 'h5' : 'h4'
+      blocks.push(`<${tag}>${inlineMd(line.slice(prefix.length))}</${tag}>`)
+      start = i + 1
+    }
+    appendBlock(lines.length)
+    return blocks.join('')
   }).join('')
   return html.replace(/@@AWCODE(\d+)@@/g, (_m, i: string) => codeBlocks[Number(i)] ?? '')
 }

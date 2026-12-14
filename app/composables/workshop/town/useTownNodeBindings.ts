@@ -219,7 +219,7 @@ export function useTownNodeBindings(params: {
       return
     }
     dcwWriteErrs[node.id] = ''
-    void dcw.write(node.id, Number(raw)).then((out) => {
+    void dcw.writeFromSnapshot(node.id, Number(raw)).then((out) => {
       if (!out.ok) dcwWriteErrs[node.id] = out.message
     }).catch((err: unknown) => {
       dcwWriteErrs[node.id] = apiErrorMessage(err)

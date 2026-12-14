@@ -4,10 +4,15 @@
  * 运行态由父级以 props 下发(server 权威),卡片自身不持有任何副本:
  * 编辑/删除/快捷启停一律 emit 回页面,卡片保持纯呈现。
  */
+import { computed } from 'vue'
 import type { LineCard } from '../../pages/dcw/types'
 import type { LineRunState, RecipeView } from '#shared/dcw-protocol'
 
-defineProps<{
+type DcwSnapshotStatus = 'unloaded' | 'refreshing' | 'fresh' | 'stale'
+
+const props = defineProps<{
+  snapshotFresh: boolean
+  snapshotStatus: DcwSnapshotStatus
   card: LineCard
   state: LineRunState
   /** 本产线可选配方(继承自产品;页内派生后下发) */
@@ -16,6 +21,8 @@ defineProps<{
   /** 本产线待确认的本地调整数(经验采集;0/未传不显示角标) */
   pendingExp?: number
 }>()
+
+const snapshotUnknown = computed(() => props.snapshotStatus === 'refreshing' || props.snapshotStatus === 'stale')
 
 const emit = defineEmits<{
   edit: [card: LineCard]
@@ -92,7 +99,7 @@ const pick = defineModel<string | undefined>('pick')
       <span>{{ $t('dcw.k48grv013') }} <b>{{ card.recipes }}</b></span>
     </div>
     <div class="lc-ctl">
-      <template v-if="!state.active">
+      <template v-if="!state.active && !snapshotUnknown">
         <select
           v-model="pick"
           class="inp"
@@ -113,21 +120,39 @@ const pick = defineModel<string | undefined>('pick')
         </select>
         <button
           class="pill-btn"
-          :disabled="quickBusy === card.line.id || !pick"
+          :disabled="!snapshotFresh || quickBusy === card.line.id || !pick"
           :title="!pick ? $t('dcw.k1dhaby4003') : undefined"
           @click="emit('start', card)"
         >
           {{ $t('dcw.k149b4vg014') }}
         </button>
       </template>
-      <button
-        v-else
-        class="pill-btn stop"
-        :disabled="quickBusy === card.line.id"
-        @click="emit('stop', card)"
-      >
-        {{ $t('dcw.k148rclf015') }}
-      </button>
+      <template v-else>
+        <a-popconfirm
+          v-if="snapshotUnknown"
+          :title="$t('dcwDetail.stopConfirmTitle')"
+          :ok-text="$t('common.stopLine')"
+          :cancel-text="$t('common.cancel')"
+          :ok-button-props="{ danger: true }"
+          placement="topRight"
+          @confirm="emit('stop', card)"
+        >
+          <button
+            class="pill-btn stop"
+            :disabled="quickBusy === card.line.id"
+          >
+            {{ $t('dcw.k148rclf015') }}
+          </button>
+        </a-popconfirm>
+        <button
+          v-else
+          class="pill-btn stop"
+          :disabled="quickBusy === card.line.id"
+          @click="emit('stop', card)"
+        >
+          {{ $t('dcw.k148rclf015') }}
+        </button>
+      </template>
     </div>
     <NuxtLink
       class="lc-manage"

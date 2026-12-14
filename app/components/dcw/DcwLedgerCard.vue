@@ -6,6 +6,7 @@
 import type { DcwNodeView, DcwParamLedger } from '#shared/dcw-protocol'
 
 defineProps<{
+  snapshotFresh: boolean
   lineNodes: DcwNodeView[]
   ledger: DcwParamLedger | null
 }>()
@@ -58,6 +59,7 @@ const ledgerNodeId = defineModel<string>('nodeId', { required: true })
         </button>
         <button
           class="mini-btn danger"
+          :disabled="!snapshotFresh"
           @click="emit('rollback')"
         >
           {{ $t('dcwDetail.k1ledga002') }}

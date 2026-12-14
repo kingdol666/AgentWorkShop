@@ -180,6 +180,7 @@ onMounted(load)
       class="table-card"
     >
       <a-table
+        :scroll="{ x: 820 }"
         :data-source="filteredUsers"
         :loading="loading"
         row-key="id"
@@ -351,7 +352,6 @@ onMounted(load)
 .table-card :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
 .table-card :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
 
-.table-card :deep(.ant-table-content > table) { min-width: 820px; }
 .dim, .hint { color: var(--ink-faint); }
 .sec {
   display: flex;

@@ -352,6 +352,7 @@ useHead({ title: () => t('titles.schedules') })
       class="table-card"
     >
       <a-table
+        :scroll="{ x: 790 }"
         :data-source="schedules"
         :columns="columns"
         :loading="loading"
@@ -693,7 +694,6 @@ useHead({ title: () => t('titles.schedules') })
 .table-card :deep(.ant-table-tbody > tr > td) { padding-block: 11px; }
 .table-card :deep(.ant-table-placeholder .ant-table-cell) { padding-block: 28px; color: var(--ink-faint); }
 
-.table-card :deep(.ant-table-content > table) { min-width: 790px; }
 @media (max-width: 640px) {
   .aw-page-head > .aw-pill { justify-content: center; width: 100%; min-height: 40px; }
   .run-time { width: 100%; margin-inline-start: 0; }

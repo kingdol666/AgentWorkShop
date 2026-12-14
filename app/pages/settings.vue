@@ -140,22 +140,24 @@ function resetTabFocus(event: FocusEvent) {
 
 <template>
   <div class="settings-page">
-    <div class="settings-topline">
-      <NuxtLink
-        :to="returnTo"
-        class="settings-return"
-      >
-        <span
-          class="i-tabler-arrow-left"
-          aria-hidden="true"
-        />
-        {{ t('settings.navigationReturn') }}
-      </NuxtLink>
-      <span class="aw-stamp">v{{ site.version }}</span>
-    </div>
-    <header class="settings-heading">
-      <h1>{{ t('settings.title') }}</h1>
-      <p>{{ t('settings.subtitle') }}</p>
+    <header class="aw-page-head settings-heading">
+      <div>
+        <h1>{{ t('settings.title') }}</h1>
+        <p>{{ t('settings.subtitle') }}</p>
+      </div>
+      <div class="settings-actions">
+        <NuxtLink
+          :to="returnTo"
+          class="settings-return"
+        >
+          <span
+            class="i-tabler-arrow-left"
+            aria-hidden="true"
+          />
+          {{ t('settings.navigationReturn') }}
+        </NuxtLink>
+        <span class="aw-stamp">v{{ site.version }}</span>
+      </div>
     </header>
 
     <div class="settings-layout">
@@ -302,7 +304,7 @@ function resetTabFocus(event: FocusEvent) {
 
 <style scoped>
 .settings-page { max-inline-size: 1120px; min-inline-size: 0; margin-inline: auto; padding-block: 6px 24px; }
-.settings-topline { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .settings-return {
   display: inline-flex;
   align-items: center;
@@ -316,8 +318,7 @@ function resetTabFocus(event: FocusEvent) {
   border-radius: var(--radius-control);
 }
 .settings-return:hover { color: var(--ink); background: var(--hover-tint); }
-.settings-heading { margin-block: 8px 22px; }
-.settings-heading h1 { margin: 0; color: var(--ink); font: 650 clamp(26px, 3vw, 34px)/1.15 var(--font-body); letter-spacing: -0.035em; }
+.settings-heading { align-items: center; }
 .settings-heading p { margin: 6px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
 
 .settings-layout {

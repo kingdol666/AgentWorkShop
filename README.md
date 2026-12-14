@@ -11,25 +11,65 @@
 Self-hosted · session-scoped · evidence before conclusions · plant-side control keeps the final veto.</p>
 
 <p align="center">
-  <a href="https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
+  <a href="https://github.com/kingdol666/AgentWorkShop/releases/latest"><img src="https://img.shields.io/github/v/release/kingdol666/AgentWorkShop?label=release&color=465c32" alt="Release"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-465c32" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/node-24.11%2B%20(24.x)-465c32" alt="Node.js 24.11+ on the 24.x line">
+  <img src="https://img.shields.io/badge/node-24.11%2B%20(24.x)%20%7C%2026%2B-465c32" alt="Node.js 24.11+ on 24.x, or 26.0.0+">
   <a href="https://github.com/kingdol666/AgentWorkShop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kingdol666/AgentWorkShop/ci.yml?branch=main&label=CI&color=465c32" alt="CI"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/en/"><img src="https://img.shields.io/badge/docs-English%20%C2%B7%20%E4%B8%AD%E6%96%87-465c32" alt="Documentation"></a>
 </p>
 
 <p align="center">
-  <a href="#quick-start"><img src="https://img.shields.io/badge/Quick_start-2_commands-465c32?style=for-the-badge" alt="Quick start"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Quick_start-CLI_and_desktop-465c32?style=for-the-badge" alt="Quick start"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/en/"><img src="https://img.shields.io/badge/Read_the_docs-kingdol666.github.io-465c32?style=for-the-badge" alt="Documentation site"></a>
   <a href="https://kingdol666.github.io/AgentWorkShop/en/demo.html"><img src="https://img.shields.io/badge/Watch-90_second_demo-465c32?style=for-the-badge" alt="Demo"></a>
 </p>
 
 <p align="center"><sub><b>English</b> · <a href="./README-zh.md">简体中文</a></sub></p>
 
+<a name="quick-start"></a>
+
+## Quick start
+
+Current source version: **v0.30.1 (unreleased)**. To install a published build, use the [latest GitHub release](https://github.com/kingdol666/AgentWorkShop/releases/latest); the release page lists its actual version and assets.
+
+1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
+
+   ```bash
+   npm install -g ./agentworkshop-X.Y.Z.tgz
+   aw start
+   ```
+
+2. **Open the Workbench.** Go to [http://localhost:3001](http://localhost:3001). The first account on a fresh instance becomes an administrator. Data defaults to `~/.AgentWorkShop`; set `AW_HOME` to a fresh directory before starting for an isolated trial.
+3. **Send a first message.** In a Workflow Workspace, create a generic Channel, set the Leader’s engine to `mock`, then open **New conversation** and send a message. No model credentials, Docker, or devices are needed. A plain message goes to the session Leader; use task mode or `/task` for tracked work.
+
+**Windows desktop:** If an x64 installer is listed on the release page, download it there and verify its checksum before running it. It bundles the runtime. npm and GitHub may offer different versions; see the [installation and update guide](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html).
+
+<details>
+<summary><b>Run from source and try an isolated simulated line</b></summary>
+
+Install the pnpm version declared in [`package.json`](./package.json), then:
+
+```bash
+git clone --depth 1 https://github.com/kingdol666/AgentWorkShop.git
+cd AgentWorkShop
+pnpm install
+pnpm dev
+```
+
+The dev server listens at [http://localhost:3000](http://localhost:3000) by default. See the [installation guide](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html) for production settings and [desktop notes](./docs/desktop.md#更新通道) for the desktop update channel.
+
+The [simulated-line walkthrough](https://kingdol666.github.io/AgentWorkShop/en/guide/first-session.html) describes an isolated setup with a fresh `AW_HOME`, separate platform and simulator ports, and a `simulated=true` line. It is documentation only while onboarding supply is limited. The [five-protocol PLC simulator](./plc-node-simulator/) ships in source checkouts, not the npm tarball, and is [licensed separately](#license).
+
+</details>
+
+## Workflow Workbench
+
+**Workflow Workspace → Channel → Session.** A Workspace organizes Channels, a Channel defines the team and its authority, and a Session isolates execution and private memory. Within the selected Channel, sessions tied to the same registered working directory appear together. Sessions without a registered directory or Project use the Channel’s default directory group. Select **Load more sessions** to append the next page. See the [Workbench guide](https://kingdol666.github.io/AgentWorkShop/en/guide/harness-ui.html).
+
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="The AgentWorkShop Workbench: channel and session rail, conversation timeline, and task result block" width="92%">
 </p>
-<p align="center"><sub>A real acceptance capture (v0.25.0-era): sessions on the left, the conversation timeline, and a completed task result. <a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">Evidence</a></sub></p>
+<p align="center"><sub>Historical acceptance capture (v0.25.0-era; not the current sidebar): sessions on the left, the conversation timeline, and a completed task result. <a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">Evidence</a></sub></p>
 
 ## Contents
 
@@ -118,48 +158,11 @@ agent ──binding──▶ node (DAQ read / governed write)
 | **Governance & observability** | Line-scoped tri-state permissions, structured audit and error ledger, `/operations` timeline and system monitor | [Line permissions](https://kingdol666.github.io/AgentWorkShop/en/guide/line-permissions.html) |
 | **Plugin ecosystem** | Hot-reloadable plugins: custom drivers / processors / node templates / agent tools / HTTP routes / browser panels / Twin Providers, `aw plugin` CLI + MCP `list_changed` | [Plugins](./docs/plugins.en.md) · [SDK](./docs/sdk.en.md) |
 
-<a name="quick-start"></a>
-
-## Quick start
-
-Current source version: **v0.30.0 (unreleased)** — latest release: [v0.28.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.28.1).
-
-**Requires Node.js 24.11.0 or later on the 24.x line, or 26.0.0+**, with FTS5 in `node:sqlite`. Use the latest patched Node.js 24 release to match CI. Download the [v0.27.1 tarball](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/agentworkshop-0.27.1.tgz) and [SHA256SUMS.txt](https://github.com/kingdol666/AgentWorkShop/releases/download/v0.27.1/SHA256SUMS.txt). Compare the tarball's SHA-256 with its entry before installing (`sha256sum agentworkshop-0.27.1.tgz`, or `Get-FileHash .\agentworkshop-0.27.1.tgz -Algorithm SHA256` in PowerShell).
-
-```bash
-npm install -g ./agentworkshop-0.27.1.tgz
-aw start
-```
-
-Open **[http://localhost:3001](http://localhost:3001)**. The package contains a production build and initializes `~/.AgentWorkShop` by default; set a fresh `AW_HOME` before installing and starting if you want a separate test instance. The first account registered on a fresh instance becomes an administrator.
-
-**First run.** Create a generic Channel, choose the scripted `mock` engine for its Leader, and send a message: a plain message goes to the session Leader and gets a reply, while Task mode or `/task` creates tracked work. No model credentials or equipment are needed for this trial. For real models and engines, see [engine setup](https://kingdol666.github.io/AgentWorkShop/en/guide/multi-harness.html).
-
-**Windows desktop.** Install `AgentWorkShop-Setup-0.27.1-win-x64.exe` from the same Release. The installer is one-click, per-user, and bundles the runtime; the app updates from GitHub Releases with checksum verification and an explicit install confirmation.
-
-<details>
-<summary><b>Run from source and try an isolated simulated line</b></summary>
-
-Install the pnpm version declared in [`package.json`](./package.json), then:
-
-```bash
-git clone --depth 1 --branch v0.26.13 https://github.com/kingdol666/AgentWorkShop.git
-cd AgentWorkShop
-pnpm install
-pnpm dev
-```
-
-The dev server listens at [http://localhost:3000](http://localhost:3000) by default. See the [installation guide](https://kingdol666.github.io/AgentWorkShop/en/guide/getting-started.html) for production settings and [desktop notes](./docs/desktop.md#更新通道) for the desktop update channel.
-
-The [simulated-line walkthrough](https://kingdol666.github.io/AgentWorkShop/en/guide/first-session.html) describes an isolated setup with a fresh `AW_HOME`, separate platform and simulator ports, and a `simulated=true` line. It is documentation only while onboarding supply is limited. The [five-protocol PLC simulator](./plc-node-simulator/) ships in source checkouts, not the npm tarball, and is [licensed separately](#license).
-
-</details>
-
 <a name="watch-the-90-second-film"></a>
 
 ## See it working
 
-The November 2026 film follows a real v0.20.1 desktop task on a simulated line: DAQ history, two statistical calculations and a reviewable deliverable. It has Chinese captions, no voice-over, and is an archival demo — not a v0.26.1 walkthrough or physical HIL evidence.
+The November 2026 film follows a real v0.20.1 desktop task on a simulated line: DAQ history, two statistical calculations and a reviewable deliverable. It has Chinese captions, no voice-over, and is an archival demo — not a walkthrough of the current UI or physical HIL evidence.
 
 [Watch with the scene index](https://kingdol666.github.io/AgentWorkShop/en/demo.html) · [Direct MP4](https://kingdol666.github.io/AgentWorkShop/demo/agentworkshop-0.20.1-promo.mp4)
 

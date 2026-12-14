@@ -11,6 +11,8 @@ defineProps<{
   tsdb: string
   buckets: Array<{ label: string, ms: number }>
   historyPoints: DaqTsdbPoint[]
+  loading: boolean
+  error: string
   decimals: number | null
   /** 拉取间隔下限(ms;提示文案用) */
   minQueryMs: number
@@ -35,6 +37,7 @@ const canvasEl = defineModel<HTMLCanvasElement | null>('canvasEl', { required: t
         <select
           v-model.number="bucketMs"
           class="input"
+          :aria-label="$t('daqDetail.k1i535i5034')"
         >
           <option
             v-for="b in buckets"
@@ -59,18 +62,40 @@ const canvasEl = defineModel<HTMLCanvasElement | null>('canvasEl', { required: t
           >ms
         </label>
         <button
+          type="button"
           class="pill-btn"
+          :disabled="loading"
           @click="emit('reload')"
         >
           {{ $t('daqDetail.k3x1jg022') }}
         </button>
       </div>
     </div>
+    <AwStateBlock
+      v-if="error"
+      state="error"
+      :hint="error"
+      compact
+    />
+    <AwStateBlock
+      v-else-if="loading && !historyPoints.length"
+      state="loading"
+      compact
+    />
+    <AwStateBlock
+      v-else-if="!historyPoints.length"
+      state="empty"
+      compact
+    />
     <canvas
+      v-show="historyPoints.length > 1"
       ref="canvasEl"
       class="hist-canvas"
     />
-    <table class="raw-table mono">
+    <table
+      v-if="historyPoints.some(p => p.value != null)"
+      class="raw-table mono"
+    >
       <thead>
         <tr><th>{{ $t('daqDetail.k40vsf023') }}</th><th>{{ $t('daqDetail.k48v5024') }}</th><th>{{ $t('daqDetail.k4bza025') }}</th></tr>
       </thead>
@@ -93,7 +118,7 @@ const canvasEl = defineModel<HTMLCanvasElement | null>('canvasEl', { required: t
    凡在多组件出现的规则(.mono/.sec/.pad/.input/.hist-hd/.raw-table)在此各持一份逐字相同的副本,
    以保证每个元素命中的声明集与拆分前一致,同时不引入任何全局选择器。 */
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.sec { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; }
+.sec { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); overflow-wrap: anywhere; }
 .pad { padding: 16px 18px; }
 .input {
   width: 100%;

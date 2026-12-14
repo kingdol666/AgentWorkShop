@@ -1,48 +1,38 @@
 # Getting started
 
+**Just trying the Workbench?** Install a published build and use the scripted `mock` engine for your first conversation. No model credentials, Docker, or devices are needed. For source changes, see the [changelog](./changelog.md). For published builds and downloads, check the [latest GitHub release](https://github.com/kingdol666/AgentWorkShop/releases/latest); npm may have a different version.
+
 ## Prerequisites
 
-```bash
-node -v   # Node.js 24.x >= 24.11.0, or >= 26.0.0 (node:sqlite with FTS5 required)
-```
-
-> Use `mock` to get familiar with the Workbench. For real agent work, choose an execution engine and configure a model. AgentWorkShop supports in-process engines (including `aw-pi`), persistent sessions, and headless CLIs. See [multi-harness agent teams](/en/guide/multi-harness) for setup and credential requirements.
-> DAQ uses the embedded backend by default and needs no Docker. Switch to Docker mode when you need stand-alone MQTT / TimescaleDB / MinIO; occupied dependency ports are moved to free ports automatically — see "DAQ backend" below.
+The CLI requires Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. A Windows installer, when listed on the release page, bundles the runtime.
 
 ## Choose an installation path
 
-**To run v0.26.13:** Download `agentworkshop-0.26.13.tgz` and `SHA256SUMS.txt` from the [GitHub Release](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.26.13). Verify the tarball's SHA-256 before installing it:
+Download `agentworkshop-X.Y.Z.tgz` and `SHA256SUMS.txt` from the [same GitHub release](https://github.com/kingdol666/AgentWorkShop/releases/latest). Replace `X.Y.Z` with the version in the downloaded filename. Compute the tarball’s SHA-256 (`sha256sum agentworkshop-X.Y.Z.tgz`, or `Get-FileHash ./agentworkshop-X.Y.Z.tgz -Algorithm SHA256` in PowerShell) and check it against the manifest before running:
 
 ```bash
-npm install -g ./agentworkshop-0.26.13.tgz
+npm install -g ./agentworkshop-X.Y.Z.tgz
 aw start
 ```
 
-v0.26.13 is not on npm. On Windows, install `AgentWorkShop-Setup-0.26.13-win-x64.exe` from the Release; other platforms and source checkouts use the tarball above. Neither npm nor `aw update` will install this version from the registry.
+The release tarball ships with a production build, so there is no separate build step. If that release lists a Windows x64 installer, download and verify it, then launch the desktop app.
+
+## First conversation
+
+1. After starting the CLI, open `http://localhost:3001`, or open the desktop app directly. The first account on a fresh instance becomes an administrator. The CLI defaults to `~/.AgentWorkShop` for configuration and data; set `AW_HOME` to a fresh directory before starting for an isolated trial.
+2. Open a Workflow Workspace and create a generic Channel. Set the Leader’s engine to `mock`, open **New conversation**, and send a plain message. This creates the session and gets a scripted reply.
+3. Use task mode or `/task` to submit tracked work. See the [Workbench guide](./harness-ui.md) for sidebar grouping and session actions, and the [engine guide](./multi-harness.md) when you’re ready to configure a real model.
 
 ## Option A — install a version published to npm
 
-```bash
-npm install -g agentworkshop     # → `aw` / `agentworkshop` on PATH
-aw start                         # the published tarball ships a prebuilt .output/ → http://localhost:3001
-```
-
-The tarball published to npm already contains the production build (`prepublishOnly` builds
-once before packing), so `aw start` from an npm install **does not rebuild** and needs no
-`pnpm install`. Only a **source checkout** without `.output/` builds once on first start
-(about 2–3 minutes).
-
-The first start initializes everything into the **`~/.AgentWorkShop`** config root:
-default `config.yml`, `.env` with a generated session secret, `runtime-settings.json`,
-docker-compose seeds and an empty `data/` directory. All runtime data (SQLite / JSON
-repos / backups / logs) lives in the config root — **config and data follow the install,
-not your working directory**.
-
-Just want to try it once?
+Use `npm view agentworkshop version` to check that the registry offers the version you want, then run:
 
 ```bash
-npx agentworkshop start          # runs without installing (it still bootstraps the ~/.AgentWorkShop config root)
+npm install -g agentworkshop
+aw start
 ```
+
+`npx agentworkshop start` also fetches from the npm registry and still initializes the config and data directory. It does not install a GitHub-only build.
 
 ## Option B — from source
 
@@ -100,16 +90,14 @@ A few conventions:
 
 ## Updating
 
+`aw update` checks the npm registry, not GitHub:
+
 ```bash
-aw update                              # check + update in place
-aw update --check                      # report only
-npm install -g agentworkshop@latest    # manual equivalent
+aw update --check
+aw update
 ```
 
-Versions follow semver; every `aw start` validates the config root and migrates in place
-when a release changes its layout — **upgrades never lose data**. (npmmirror mirrors the
-official registry with a delay; add `--registry https://registry.npmjs.org` for the
-freshest version.)
+For a version available only on GitHub, download and verify its tarball from the [release page](https://github.com/kingdol666/AgentWorkShop/releases/latest), then use the local install command above. The Windows desktop app uses a separate GitHub Releases update channel. Back up runtime data before upgrading.
 
 ## Next steps
 
