@@ -212,3 +212,22 @@ test('预检纯函数:边界值放行、越界点名、部分越界整批拒绝�
   assert.equal(recipeTrialValuePreflight([{ nodeId: 'dw-not-exist', value: 999 }]), null)
   void t
 })
+
+test('单步上限也在挂卡前预检:超步长候选零审批卡,边界值放行', async (t) => {
+  const f = fixture('step-limit')
+  t.after(f.cleanup)
+  const node = f.nodes[0]!.node
+  node.value = 50
+  const over = recipeTrialValuePreflight([{ nodeId: node.id, value: 55 }])
+  assert.ok(over, '超过节点/参数单步上限的候选必须挂卡前拒绝')
+  assert.match(over.text, /单步限制|单步上限/)
+  assert.equal(recipeTrialValuePreflight([{ nodeId: node.id, value: 52 }]), null, '恰好等于单步上限应放行')
+  const out = await toolRecipeTrial(f.agentId, {
+    recipe_id: f.recipe.id,
+    hypothesis: '单步上限回归:超过上限不应创建审批卡',
+    params: [{ node_id: node.id, value: 55 }],
+  })
+  assert.equal(out.isError, true)
+  assert.match(out.text, /挂卡前限界预检/)
+  assert.equal(getToolApprovals().listPending(f.agentId).length, 0)
+})
