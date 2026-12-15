@@ -17,6 +17,7 @@ import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { assertNotMojibake } from '@/server/utils/mojibake-guard'
 import { submitTaskSchema } from '@/server/utils/task-submit-schema'
+import { workspaceContextInputSchema } from '@/server/services/workshop/sessions/workspace-context'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 
 const schema = z.object({
@@ -37,6 +38,8 @@ const schema = z.object({
   /** 显式目标（基础成员或会话 clone；缺省 @ 解析/lead clone） */
   toAgentId: z.string().trim().min(1).optional(),
   clientMessageId: z.string().min(1).max(200).optional(),
+  /** IDE 当前打开文件上下文（工作区相对路径 + 可选行号） */
+  workspaceContext: workspaceContextInputSchema.optional(),
   /** task 模式的首条任务 */
   task: submitTaskSchema.optional(),
 })
@@ -67,6 +70,7 @@ export default defineApiHandler(async (event) => {
     workspaceId: body.workspaceId,
     toAgentId: body.toAgentId,
     clientMessageId: body.clientMessageId,
+    workspaceContext: body.workspaceContext,
     fromLabel: user.name,
     task: body.task
       ? {

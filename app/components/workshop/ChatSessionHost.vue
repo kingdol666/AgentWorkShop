@@ -9,10 +9,11 @@
  */
 import { useWorkshopApi, type ChannelSessionSummaryDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useVisiblePolling } from '@/app/composables/workshop/useVisiblePolling'
+import type { IdeFileContext } from '@/app/composables/workshop/ide-types'
 import SessionWelcome from './session-chat/SessionWelcome.vue'
 import SessionChatView from './session-chat/SessionChatView.vue'
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{ channelId: string, fileContext?: IdeFileContext | null }>()
 const sessionId = defineModel<string | null>('sessionId', { default: null })
 const emit = defineEmits<{
   (e: 'openAgent', id: string): void
@@ -215,6 +216,7 @@ watch(sessionListRevision, () => {
       ref="sessionView"
       :channel-id="channelId"
       :session-id="sessionId"
+      :file-context="fileContext"
       @open-task="emit('openTask', { channelId, taskId: $event })"
       @open-agent="emit('openAgent', $event)"
       @sessions-changed="onSessionsChanged(); emit('sessionsChanged')"

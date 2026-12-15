@@ -11,6 +11,13 @@ export interface ToolCallRow {
   result: string | null
   resultSummary?: AgentToolBlock['resultSummary']
   todos: AgentToolBlock['todos']
+  /** 工作区相对文件路径（仅 read/edit/write 工具，服务端已做根内与敏感名过滤） */
+  filePath?: string
+  fileOp?: AgentToolBlock['fileOp']
+  diff?: string
+  diffTruncated?: boolean
+  additions?: number
+  deletions?: number
   /** 结束帧序号:完成态耗时 = 该帧时间 − 开始帧时间;运行中无值 */
   endSeq?: number
 }
@@ -55,6 +62,12 @@ export function projectToolCalls(events: AepEnvelope[]): ToolCallRow[] {
       if (callId) calls.set(callId, row)
     }
     if (block.argsPreview) row.args = block.argsPreview.slice(0, ARGS_PREVIEW_MAX)
+    if (block.filePath) row.filePath = block.filePath
+    if (block.fileOp) row.fileOp = block.fileOp
+    if (block.diff !== undefined) row.diff = block.diff
+    if (block.diffTruncated !== undefined) row.diffTruncated = block.diffTruncated
+    if (block.additions !== undefined) row.additions = block.additions
+    if (block.deletions !== undefined) row.deletions = block.deletions
     if (block.phase === 'end') {
       row.state = block.status === 'ok' || block.status === 'error' ? block.status : 'unknown'
       row.endSeq = event.seq

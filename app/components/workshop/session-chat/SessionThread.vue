@@ -20,6 +20,7 @@ import type { AepHitlItem } from '#shared/workshop-protocol'
 import { splitLiveAgentActivity, type LiveAgentView, type SessionActivityEntry } from '@/app/composables/workshop/useSessionChat'
 import { humanSenderOf, kindOf, metaString, taskIdOf, textOf, type SessionMessageKind } from './session-message'
 import SessionCommandChip from './SessionCommandChip.vue'
+import MessageFileContext from './MessageFileContext.vue'
 import type { CommandItem } from '@/app/utils/session-commands'
 import { scheduleHitlAnswerable } from '@/app/composables/workshop/useHitlAnswer'
 import { useChatStore } from '@/app/stores/workshop/chat'
@@ -416,6 +417,11 @@ defineExpose({ toBottom })
                           /> {{ file.name }}
                         </span>
                       </div>
+                      <MessageFileContext
+                        v-if="entry.message.metadata['x-aw-workspace-context']"
+                        class="st-file-context"
+                        :metadata="entry.message.metadata"
+                      />
                       <SessionCommandChip
                         v-if="invokedSkill(entry.message)"
                         :item="invokedSkill(entry.message)!.item"
@@ -717,6 +723,7 @@ defineExpose({ toBottom })
 }
 .st-bubble.is-agent { width: 100%; padding-top: 1px; font-size: 15.5px; line-height: 1.78; }
 .st-turn .st-copy { margin-block-start: 4px; }
+.st-file-context { display: flex; min-width: 0; margin-block: 2px 5px; }
 .st-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 3px; }
 .st-attachments > span { max-width: 100%; padding: 3px 7px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .st-text { overflow-wrap: anywhere; }

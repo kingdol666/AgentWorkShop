@@ -79,10 +79,10 @@ function loadRightPane(): Vue.Component {
   return exports.default
 }
 
-test('View Files forces the file tab even when Inspector was the last selected panel', async (t) => {
+test('View Files opens the IDE view; the legacy right-pane files tab still forces itself when requested', async (t) => {
   const page = readFileSync(new URL('../app/pages/workshop/w/[wsId].vue', import.meta.url), 'utf8')
-  // 页面接线:查看文件先切文件页签,再展开右栏。
-  assert.match(page, /rightPaneRef\.value\?\.showFiles\(\)\s*\n\s*rightOpen\.value = true/)
+  // 页面接线:查看文件切到一等 IDE 视图并展开 Agent dock;右栏文件面板保留原有 showFiles 语义。
+  assert.match(page, /view\.value = 'ide'\s*\n\s*rightOpen\.value = true/)
   assert.match(page, /ref="rightPaneRef"/)
 
   const component = loadRightPane()

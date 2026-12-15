@@ -24,6 +24,7 @@ import type { ModeConfig } from '../execution-mode'
 import { isSessionSkillReference, parseSessionSkillCommand, SESSION_SKILL_METADATA, SESSION_SKILL_PATH_REQUEST_HASH } from '../../skills/invocation'
 import { sessionSkillResolver } from './session-skills'
 import { sessionAttachmentMetadata } from '../../sessions/chat-attachments'
+import { workspaceContextMetadata } from '../../sessions/workspace-context'
 
 /** 自动化入口复用的会话句柄（base→clone 成员映射 + 会话元数据）。 */
 export interface AutomationSessionHandle {
@@ -426,11 +427,16 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     resumeOf?: string
     /** R33 工作区绑定（可选）：仍处于未绑定状态的会话在首条消息时绑定；校验由服务端完成 */
     workspaceId?: string | null
+    /** IDE 当前打开文件（工作区相对路径 + 可选行号），服务端校验后注入提示词与消息元数据 */
+    workspaceContext?: { path: string, lineStart?: number, lineEnd?: number }
   }): Promise<{ messageId: string, toAgentId?: string, toAgentName?: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     // 会话成员才能发言；公开会话需先加入（requireSessionPost 给出 SESSION_JOIN_REQUIRED）
     const access = this.requireSessionPost(input.channelId, input.sessionId, input.actor)
+    const workspaceContext = input.workspaceContext
+      ? this.validateSessionWorkspaceContext(input.channelId, input.sessionId, input.actor, input.workspaceContext)
+      : undefined
     // R33 工作区绑定(B2):单向、服务端校验(workspace 存在 + owner 匹配 + 频道已挂载);
     // 自动化会话(auto)永不绑定;已绑定会话重复携带同一 workspace 幂等,改绑一律拒绝。
     if (input.workspaceId) {
@@ -488,7 +494,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
           text: input.text,
           clientMessageId: input.clientMessageId,
           fromLabel,
-          metadata: attachmentMetadata,
+          metadata: { ...attachmentMetadata, ...workspaceContextMetadata(workspaceContext) },
         })
         return { messageId: human.messageId }
       }
@@ -537,6 +543,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       actorUserId: input.actor.id,
       metadata: {
         ...attachmentMetadata,
+        ...workspaceContextMetadata(workspaceContext),
         ...(resumeOf ? { 'x-aw-resume-of': resumeOf } : {}),
         ...(skillRef ? { [SESSION_SKILL_METADATA]: skillRef } : {}),
         ...(skillRequestHash ? { [SESSION_SKILL_PATH_REQUEST_HASH]: skillRequestHash } : {}),
@@ -832,6 +839,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     /** 新会话的显式目标（当前频道的基础成员 ID） */
     toAgentId?: string
     clientMessageId?: string
+    /** IDE 当前打开文件上下文（工作区相对路径 + 可选行号） */
+    workspaceContext?: { path: string, lineStart?: number, lineEnd?: number }
     /** 人类发送者显示名（任务 assign 行署名） */
     fromLabel?: string
     task?: {
@@ -901,6 +910,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         clientMessageId: input.clientMessageId,
         toAgentId: input.toAgentId,
         fromLabel: input.fromLabel,
+        workspaceContext: input.workspaceContext,
       })
       return { sessionId: created.sessionId, title: created.title, members: created.members, ...sent }
     })

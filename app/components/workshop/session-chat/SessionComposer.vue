@@ -11,6 +11,9 @@ import { message } from 'ant-design-vue'
 import { useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
 import { useUserStore } from '@/app/stores/workshop/user'
 import type { SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
+import type { IdeFileContext, IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
+import { workspaceContextOf } from '@/app/composables/workshop/ide-types'
+import FileContextChip from '@/app/components/workshop/ide/FileContextChip.vue'
 import SessionRuntimeEditModal from '@/app/components/workshop/SessionRuntimeEditModal.vue'
 import { useSessionComposerTools, uploadChatAttachment, type ChatAttachment, type SessionComposerSend, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
 import { apiErrorMessage } from '@/app/utils/api-error'
@@ -30,6 +33,7 @@ const props = defineProps<{
   taskSending: boolean
   agents: SessionAgentMemberDto[]
   humans: SessionHumanMemberDto[]
+  fileContext?: IdeFileContext | null
 }>()
 
 const emit = defineEmits<{
@@ -126,6 +130,16 @@ const mentionFiltered = computed(() => {
 })
 
 const busy = computed(() => props.sending || props.taskSending)
+const dismissedContextKey = ref('')
+const fileContextKey = computed(() => props.fileContext ? `${props.fileContext.sourceKey}:${props.fileContext.path}` : '')
+watch(() => props.fileContext?.path, () => {
+  dismissedContextKey.value = ''
+})
+const showFileContext = computed(() => !!props.fileContext && mode.value === 'message'
+  && dismissedContextKey.value !== fileContextKey.value)
+const sendWorkspaceContext = computed<IdeWorkspaceContext | undefined>(() => showFileContext.value
+  ? workspaceContextOf(props.fileContext)
+  : undefined)
 const canSend = computed(() => !!draftScope.value && props.canPost && !props.closed && !busy.value && !uploading.value
   && (text.value.trim().length > 0 || !!selectedCommand.value?.item.skill || (mode.value === 'message' && attachments.value.length > 0)))
 const placeholder = computed(() => {
@@ -396,6 +410,7 @@ function submit(): void {
       text: skillMessage(selection.item.skill, args),
       targetAgentId: selection.agentId,
       attachmentIds: attachments.value.map(file => file.id),
+      ...(sendWorkspaceContext.value ? { workspaceContext: sendWorkspaceContext.value } : {}),
     })
     return
   }
@@ -439,6 +454,7 @@ function submit(): void {
     text: skill ? value : text.value.trim(),
     targetAgentId: skill ? tools.agent.value?.agentId : targetAgentId,
     attachmentIds: attachments.value.map(file => file.id),
+    ...(sendWorkspaceContext.value ? { workspaceContext: sendWorkspaceContext.value } : {}),
   })
 }
 
@@ -619,6 +635,17 @@ defineExpose({ captureSend, focus, canLeaveDraft })
             {{ $t('sessionComposer.slash.compactAction') }}
           </button>
         </template>
+      </div>
+      <div
+        v-if="showFileContext && fileContext"
+        class="sc-context-file"
+      >
+        <FileContextChip
+          :context="fileContext"
+          dismissible
+          compact
+          @dismiss="dismissedContextKey = fileContextKey"
+        />
       </div>
       <div
         v-if="attachments.length"
@@ -854,6 +881,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 .sc-context-count { justify-content: space-between; }
 .sc-context progress { width: 100%; height: 6px; accent-color: var(--chat-accent); }
 .sc-context > button { justify-self: start; }
+.sc-context-file { display: flex; min-width: 0; margin-block-end: 6px; }
 .sc-files { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 8px; }
 .sc-file { display: inline-flex; gap: 5px; align-items: center; max-width: 100%; min-width: 0; padding-inline-start: 7px; font-size: 13px; color: var(--chat-ink); background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .sc-file span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

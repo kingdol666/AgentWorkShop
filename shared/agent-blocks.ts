@@ -23,6 +23,34 @@ export const AGENT_TOOL_CALL_ID_MAX = 256
 export const AGENT_TOOL_RESULT_PREVIEW_MAX = 300
 export const AGENT_TOOL_TODO_MAX = 20
 export const AGENT_TOOL_TODO_TEXT_MAX = 160
+export const AGENT_TOOL_FILE_PATH_MAX = 1024
+export const AGENT_TOOL_DIFF_MAX = 12000
+
+export type AgentToolFileOp = 'read' | 'edit' | 'write'
+
+function invalidFilePathChar(ch: string): boolean {
+  const code = ch.charCodeAt(0)
+  return code < 32 || code === 127 || '<>:"|?*'.includes(ch)
+}
+
+/** Workspace-relative POSIX path only; never expose host-absolute paths in events. */
+export function isAgentToolFilePath(value: unknown): value is string {
+  if (typeof value !== 'string' || !value || value.length > AGENT_TOOL_FILE_PATH_MAX) return false
+  if (value.startsWith('/') || value.includes('\\') || value.includes('\0')) return false
+  if (value.length >= 2 && value[1] === ':') {
+    const first = value.charCodeAt(0)
+    if ((first >= 65 && first <= 90) || (first >= 97 && first <= 122)) return false
+  }
+  const segments = value.split('/')
+  if (segments.length > 32) return false
+  return segments.every((segment) => {
+    if (!segment || segment === '.' || segment === '..') return false
+    for (const ch of segment) {
+      if (invalidFilePathChar(ch)) return false
+    }
+    return true
+  })
+}
 
 /** A harness-local checklist item, not a platform task or progress update. */
 export interface AgentToolTodo {
@@ -55,6 +83,17 @@ export interface AgentToolBlock {
   resultSummary?: AgentToolResultSummary
   /** Ordered display-only snapshot from a recognized todo/plan tool. */
   todos?: AgentToolTodo[]
+  /** Workspace-relative file touched by this tool call (read/edit/write only). */
+  filePath?: string
+  /** Normalized file operation for IDE/tool summaries. */
+  fileOp?: AgentToolFileOp
+  /** Bounded unified diff (or edit snippet rendered as unified diff). */
+  diff?: string
+  /** True when the stored diff was clipped at AGENT_TOOL_DIFF_MAX. */
+  diffTruncated?: boolean
+  /** Display-only diff statistics; never derived from raw output. */
+  additions?: number
+  deletions?: number
   /** 原人类可读行(兼容与审计锚点) */
   text: string
 }
@@ -88,6 +127,12 @@ export function isAgentToolBlock(x: unknown): x is AgentToolBlock {
     && (b.resultSummary === undefined || (b.phase === 'end' && isResultSummary(b.resultSummary)))
     && (b.todos === undefined || (Array.isArray(b.todos) && b.todos.length <= AGENT_TOOL_TODO_MAX
       && Array.from(b.todos).every(isAgentToolTodo)))
+    && (b.filePath === undefined || isAgentToolFilePath(b.filePath))
+    && (b.fileOp === undefined || b.fileOp === 'read' || b.fileOp === 'edit' || b.fileOp === 'write')
+    && (b.diff === undefined || (typeof b.diff === 'string' && b.diff.length <= AGENT_TOOL_DIFF_MAX))
+    && (b.diffTruncated === undefined || typeof b.diffTruncated === 'boolean')
+    && (b.additions === undefined || (typeof b.additions === 'number' && Number.isSafeInteger(b.additions) && b.additions >= 0))
+    && (b.deletions === undefined || (typeof b.deletions === 'number' && Number.isSafeInteger(b.deletions) && b.deletions >= 0))
 }
 
 /** 块 → A2A data Part(与文本 Part 并行追加) */

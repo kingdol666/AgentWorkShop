@@ -21,8 +21,9 @@ import { buildMessage } from './helpers'
 import { parseJson } from '../../db/database'
 import { userRepository } from '../../../../repositories/user.repository'
 import { lineMode } from '../../permissions'
-import { requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
-import { isWorkProjectSession, requireBoundWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
+import { normalizeWorkspaceContext, requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
+import { isWorkProjectSession, requireAllowedStoredWorkProjectRoot, requireBoundWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
+import { createSessionWorkProjectRepo } from '../../db/session-work-project.repo'
 
 export type SessionVisibility = 'private' | 'channel'
 export type SessionActorRole = 'owner' | 'member' | 'admin' | 'public' | 'invited' | null
@@ -157,6 +158,23 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
       throw new AppError(409, 'SESSION_WORKSPACE_READ_ONLY', 'Closed or archived session files are read-only')
     }
     return { root, canEdit }
+  }
+
+  validateSessionWorkspaceContext(channelId: string, sessionId: string, actor: { id: string, role: string }, input: unknown) {
+    const { root } = this.sessionWorkspaceAccess(channelId, sessionId, actor)
+    return normalizeWorkspaceContext(root, input)
+  }
+
+  /**
+   * Owner-scoped file browser root for a registered project folder.
+   * Independent from sessions: browsing a project never creates/runs a runtime.
+   */
+  workProjectWorkspaceAccess(actor: { id: string, role: string }, projectId: string) {
+    const project = createSessionWorkProjectRepo(this.deps.db).findById(projectId)
+    if (!project) throw new AppError(404, 'WORK_PROJECT_NOT_FOUND', 'The work directory does not exist')
+    if (project.ownerId !== actor.id) throw new AppError(403, 'WORK_PROJECT_FORBIDDEN', 'You do not have access to this work directory')
+    const root = requireAllowedStoredWorkProjectRoot(project.rootPath, this.deps.dataDir)
+    return { root, canEdit: true, project: { id: project.id, name: project.name, rootPath: project.rootPath } }
   }
 
   /**

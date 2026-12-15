@@ -1,4 +1,13 @@
-## v0.30.3 (unreleased) — Session runtime and memory isolation
+## v0.30.4 (unreleased) — Workspace IDE, file-aware chat and clickable tool files
+
+- **IDE workspace**: the console adds a first-class IDE view (default on desktop) with an auto-expanded workspace tree, file search, multi-tab editor, breadcrumbs, draft/save/revision conflict protection, and a source switcher between the session workspace and registered project folders; other local folders can be registered from the same entry.
+- **Project file API**: owner-scoped, path-safe, revision-checked list/read/save/create endpoints for registered project folders, reusing symlink, sensitive-name and size guards and writing audit records.
+- **File-aware chat**: the open file's workspace-relative path and selected line range appear as a removable composer chip; the server validates the path against the session root, stores it as stamped metadata and injects it into the prompt. Starting chat from another project folder binds the new session to that project, while mismatched sessions show a clear notice.
+- **Clickable tool calls**: read/edit/write tool blocks carry validated workspace-relative paths and bounded edit diffs; the activity summary reports read/run/edited counts, rows open a prototype-style viewer with line-numbered content or red/green diff, and "open in editor" jumps to the IDE file.
+- **Platform asset naming**: Linux arm64 AppImage outputs now use `aarch64`, matching the updater and release metadata; macOS/Linux installers still require native-host builds and are not published in this release.
+- **Verification**: full unit 3,333 / 3,324 pass / 0 fail / 9 skip; mjs 18/18; typecheck, ESLint, i18n 4510/4510, CSS variables, docs sync, README lint and production build passed; isolated browser acceptance 22/22.
+
+## v0.30.3 — Session runtime and memory isolation
 
 - **Session runtime hot reload**: independently owned clones in active auto/task sessions can edit runtime metadata. New settings apply at the next not-yet-started message without interrupting an in-flight turn. Rejected explicit OMP model selections no longer silently fall back.
 - **Memory session boundaries**: owner REST tool calls no longer guess and inherit an active session; session recall filters exactly by session. Authorized users can read closed task-session memories, and `scope=session` without context returns an explicit error.

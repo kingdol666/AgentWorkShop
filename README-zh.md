@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.30.3（未发布）**。最新已发布版本为 [GitHub v0.30.2 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.30.2)；以该页面实际提供的版本和资产为准。
+当前源码版本：**v0.30.4（未发布）**。最新已发布版本为 [GitHub v0.30.3 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.30.3)；以该页面实际提供的版本和资产为准。
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 
@@ -65,6 +65,8 @@ pnpm dev
 ## 工作流工作台
 
 **工作流工作区 → 频道 → 会话。** 工作区收纳频道，频道定义团队与权限，会话隔离一次作业的执行和私有记忆。选中频道后，其侧栏会把绑定到同一个已登记工作目录的会话归在一起；未绑定登记目录且不属于平台项目的会话归入频道默认目录。列表按页加载，点击**加载更多会话**才会追加下一页。参见[工作台指南](https://kingdol666.github.io/AgentWorkShop/guide/harness-ui.html)。
+
+桌面端默认进入 IDE 工作区视图：左侧文件树自动展开当前会话目录或已登记项目文件夹（可切换项目或登记其他文件夹），中间多标签编辑器支持搜索、面包屑、保存与 revision 冲突保护，右侧 Agent 对话 dock 会把当前打开文件的工作区相对路径与选区行号注入会话提示词；工具调用汇总已读取/已执行/已修改项，并可点击查看带行号的文件内容或差异。
 
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="AgentWorkShop 工作台：频道与会话侧栏、对话时间线、任务结果块" width="92%">

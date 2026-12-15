@@ -320,6 +320,49 @@ export function readSessionWorkspaceFile(root: string, inputPath: unknown, canEd
   return { path, content, revision, canEdit: canEdit && editableName(basename) }
 }
 
+export interface WorkspaceContextRef {
+  path: string
+  lineStart?: number
+  lineEnd?: number
+}
+
+function invalidWorkspaceContext() {
+  return new AppError(400, 'SESSION_WORKSPACE_INVALID_CONTEXT', 'Expected a workspace file context with an existing relative path')
+}
+
+/** Validate an IDE file context against the session/project root. Never accepts host paths. */
+export function normalizeWorkspaceContext(root: string, input: unknown): WorkspaceContextRef | undefined {
+  if (input === undefined || input === null) return undefined
+  if (typeof input !== 'object' || Array.isArray(input)) throw invalidWorkspaceContext()
+  const row = input as Record<string, unknown>
+  let segments: string[]
+  try {
+    segments = parsePath(row.path, false)
+  }
+  catch {
+    throw invalidWorkspaceContext()
+  }
+  const path = segments.join('/')
+  const extension = extname(path).toLowerCase()
+  const basename = path.split('/').at(-1) ?? ''
+  if (!PREVIEW_EXTENSIONS.has(extension) && !editableName(basename)) throw invalidWorkspaceContext()
+  try {
+    lookupEntry(root, segments, 'file')
+  }
+  catch {
+    throw invalidWorkspaceContext()
+  }
+  const parseLine = (value: unknown): number | undefined => {
+    if (value === undefined || value === null) return undefined
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > 1_000_000) throw invalidWorkspaceContext()
+    return value
+  }
+  const lineStart = parseLine(row.lineStart)
+  const lineEnd = parseLine(row.lineEnd)
+  if (lineStart !== undefined && lineEnd !== undefined && lineStart > lineEnd) throw invalidWorkspaceContext()
+  return { path, ...(lineStart !== undefined ? { lineStart } : {}), ...(lineEnd !== undefined ? { lineEnd } : {}) }
+}
+
 function readFileForSave(root: string, segments: string[]) {
   try {
     return readStableFile(root, segments)

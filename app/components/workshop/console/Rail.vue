@@ -30,6 +30,7 @@ const emit = defineEmits<{
 const userStore = useUserStore()
 
 const items: Array<{ value: CenterView, icon: string, key: string }> = [
+  { value: 'ide', icon: 'i-tabler-file-code', key: 'wsView.ide' },
   { value: 'chat', icon: 'i-tabler-messages', key: 'wsView.chat' },
   { value: 'timeline', icon: 'i-tabler-activity', key: 'wsView.k3otu32010' },
   { value: 'lanes', icon: 'i-tabler-route', key: 'wsView.lanes' },

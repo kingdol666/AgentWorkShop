@@ -3,6 +3,7 @@ import { apiFetch } from '@/app/composables/workshop/apiClient'
 import { apiErrorMessage } from '@/app/utils/api-error'
 import type { AgentContextStats } from '#shared/workshop-protocol'
 import type { CommandItem } from '@/app/utils/session-commands'
+import type { IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
 import { useWorkshopApi, type SessionAgentMemberDto, type SessionRuntimeDto } from '@/app/composables/workshop/useWorkshopApi'
 
 export interface ChatAttachment {
@@ -80,7 +81,7 @@ export const composerCommands = ['task', 'goal', 'workflow', 'loop', 'context', 
 export type ComposerCommand = typeof composerCommands[number]
 export type SessionTaskMode = 'goal' | 'loop' | 'pipeline'
 
-export type SessionComposerSend = { text: string, targetAgentId?: string } & (
+export type SessionComposerSend = { text: string, targetAgentId?: string, workspaceContext?: IdeWorkspaceContext } & (
   | { kind: 'message', attachmentIds: string[] }
   | { kind: 'task', taskMode: SessionTaskMode }
 )

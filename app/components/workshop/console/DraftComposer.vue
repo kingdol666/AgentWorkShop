@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import Composer from '../Composer.vue'
+import type { IdeFileContext } from '@/app/composables/workshop/ide-types'
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{ channelId: string, fileContext?: IdeFileContext | null }>()
 const composer = ref<InstanceType<typeof Composer> | null>(null)
 defineExpose({ canLeaveDraft: () => composer.value?.canLeaveDraft() ?? true })
 const workProjectId = defineModel<string | null>('workProjectId', { default: null })
@@ -16,6 +17,7 @@ const emit = defineEmits<{
     v-model:work-project-id="workProjectId"
     class="draft-composer"
     :channel-id="props.channelId"
+    :file-context="props.fileContext"
     @session-started="emit('sessionStarted', $event)"
   />
 </template>

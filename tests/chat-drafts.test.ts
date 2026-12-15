@@ -144,6 +144,11 @@ function mountSessionComposer(t: TestContext) {
     },
     '@/app/utils/api-error': { apiErrorMessage: String },
     '@/app/utils/session-commands': commands,
+    '@/app/composables/workshop/ide-types': {
+      workspaceContextOf: (context: { path: string, lineStart?: number, lineEnd?: number } | null | undefined) => context
+        ? { path: context.path, ...(context.lineStart ? { lineStart: context.lineStart } : {}), ...(context.lineEnd ? { lineEnd: context.lineEnd } : {}) }
+        : undefined,
+    },
   }
   const mod = { exports: {} as { default: Vue.ComponentOptions } }
   const load = (specifier: string) => {

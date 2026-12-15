@@ -27,6 +27,8 @@ import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
 import { chatDraftKey, moveChatDraftScope, requestChatDraftFocus, useScopedChatDraft } from '@/app/composables/workshop/useScopedChatDraft'
 import { sessionComposerPath, sessionSkillItems, uploadChatAttachment, useComposerSkillCatalog } from '@/app/composables/workshop/useSessionComposerTools'
 import WorkProjectPicker from '@/app/components/workshop/WorkProjectPicker.vue'
+import FileContextChip from '@/app/components/workshop/ide/FileContextChip.vue'
+import { workspaceContextOf, type IdeFileContext, type IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
 import ComposerToolbar from '@/app/components/workshop/composer/ComposerToolbar.vue'
 import MentionMenu from '@/app/components/workshop/composer/MentionMenu.vue'
 import ReplyChip from '@/app/components/workshop/composer/ReplyChip.vue'
@@ -38,7 +40,7 @@ import type { AepChatMention } from '#shared/workshop-protocol'
 
 const { t, locale } = useI18n()
 
-const props = defineProps<{ channelId: string }>()
+const props = defineProps<{ channelId: string, fileContext?: IdeFileContext | null }>()
 const workProjectId = defineModel<string | null>('workProjectId', { default: null })
 const emit = defineEmits<{
   (e: 'submitted'): void
@@ -79,6 +81,15 @@ const mode = draft.field('mode')
 const userPickedMode = draft.field('userPickedMode')
 const input = draft.field('text')
 const selectedCommand = draft.field('selectedCommand')
+
+const dismissedContextKey = ref('')
+const fileContextKey = computed(() => props.fileContext ? `${props.fileContext.sourceKey}:${props.fileContext.path}` : '')
+watch(() => props.fileContext?.path, () => {
+  dismissedContextKey.value = ''
+})
+const showFileContext = computed(() => !!props.fileContext && mode.value === 'chat'
+  && dismissedContextKey.value !== fileContextKey.value)
+const sendWorkspaceContext = computed(() => showFileContext.value ? workspaceContextOf(props.fileContext) : undefined)
 
 /** 当前频道能力(服务端单一事实源;未加载时为 null) */
 const perms = computed(() => chat.permissions[props.channelId] ?? null)
@@ -499,7 +510,7 @@ async function createDraftSession(channelId: string, workProjectId: string | und
   }
 }
 
-async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, createSession: (title?: string) => Promise<string>, checkAccount: () => void, text: string, target?: string, title?: string) {
+async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, createSession: (title?: string) => Promise<string>, checkAccount: () => void, text: string, target?: string, title?: string, workspaceContext?: IdeWorkspaceContext) {
   const sessionId = draft.sessionId ??= await createSession(title || firstLine(text) || undefined)
   const base = sessionComposerPath(channelId, sessionId)
   const attachmentIds: string[] = []
@@ -510,13 +521,14 @@ async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, cre
     attachmentIds.push(item.uploadedId)
   }
   checkAccount()
-  const fingerprint = JSON.stringify([text, target, attachmentIds])
+  const fingerprint = JSON.stringify([text, target, attachmentIds, workspaceContext ?? null])
   if (draft.pending?.fingerprint !== fingerprint) draft.pending = { fingerprint, clientMessageId: newClientMessageId() }
   const result = await api.sendSessionMessage(channelId, sessionId, {
     text,
     toAgentId: target,
     clientMessageId: draft.pending.clientMessageId,
     attachmentIds,
+    ...(workspaceContext ? { workspaceContext } : {}),
     workspaceId: workspaceScope(),
   })
   return { sessionId, toAgentName: result.data?.toAgentName }
@@ -532,6 +544,7 @@ async function send(): Promise<void> {
   const invocation = selection?.item.skill
   const text = invocation ? skillMessage(invocation, rawInput.trim()) : rawInput.trim()
   const title = invocation ? `/skill ${invocation.name}` : firstLine(text)
+  const workspaceContext = sendWorkspaceContext.value
   const sendMode = mode.value
   const fileDraft = currentFileDraft.value
   const hasFiles = !!fileDraft?.files.length
@@ -579,7 +592,7 @@ async function send(): Promise<void> {
       const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agent?.id)?.name
       let data: { sessionId: string, toAgentName?: string }
       if (isAttachmentSend) {
-        data = await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, agent?.id, title)
+        data = await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, agent?.id, title, workspaceContext)
       }
       else {
         const fp = fingerprintOf(text, null, parseMentions(text))
@@ -597,6 +610,7 @@ async function send(): Promise<void> {
           clientMessageId: pending.clientMessageId,
           workProjectId: projectId,
           workspaceId: workspaceScope(),
+          ...(workspaceContext ? { workspaceContext } : {}),
         })
         data = res.data!
       }
@@ -669,7 +683,7 @@ async function send(): Promise<void> {
       const target = toAgentId.value
       const name = targetName.value
       const data = isAttachmentSend
-        ? await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, target)
+        ? await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, target, firstLine(text), workspaceContext)
         : (await api.startSession(channelId, {
             kind: 'message',
             text,
@@ -677,6 +691,7 @@ async function send(): Promise<void> {
             toAgentId: target,
             workProjectId: projectId,
             workspaceId: workspaceScope(),
+            ...(workspaceContext ? { workspaceContext } : {}),
           })).data!
       if (isCurrent()) {
         message.success(t('composer.sessionMessageStarted', { p0: name || data.toAgentName || 'Agent' }))
@@ -892,6 +907,13 @@ const placeholder = computed(() => {
           class="composer-project-hint"
         >{{ projectLabels.none }}</span>
       </button>
+
+      <FileContextChip
+        v-if="showFileContext && fileContext"
+        :context="fileContext"
+        dismissible
+        @dismiss="dismissedContextKey = fileContextKey"
+      />
 
       <StatusChip
         v-if="mode !== 'chat' || draftAgentMentions.length > 0"

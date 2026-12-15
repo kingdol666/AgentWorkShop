@@ -10,6 +10,7 @@ import { log } from './helpers'
 import { randomUUID } from 'node:crypto'
 import { toolArgsPreview } from '../prompt-builder'
 import { isPlanTool, toolCallFields, toolResultFields, toolStartTodos } from '../tool-block-fields'
+import { toolFileEndFields, toolFileStartFields } from '../tool-block-files'
 import { recordOmpAgentTeamToolEvent } from './agentteam-audit'
 import { toolBlockDataPart } from '@/shared/agent-blocks'
 
@@ -89,6 +90,9 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
         })
         const toolName = event.toolName ?? 'tool'
         const argsText = isPlanTool(toolName) ? '' : toolArgsPreview(event.args)
+        const argsPreview = argsText.startsWith('(') && argsText.endsWith(')')
+          ? argsText.slice(1, -1).slice(0, 200)
+          : argsText.slice(0, 200)
         const startLine = `🔧 ${toolName}${argsText}`
         return [{
           kind: 'status',
@@ -106,7 +110,8 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
                   tool: toolName, phase: 'start',
                   ...toolCallFields(event.toolCallId),
                   ...toolStartTodos(toolName, event.args),
-                  argsPreview: argsText ? argsText.slice(1, 201) : null,
+                  ...toolFileStartFields(toolName, event.args),
+                  argsPreview: argsPreview || null,
                   text: startLine,
                 }),
               ],
@@ -125,7 +130,10 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
         })
         const endToolName = event.toolName ?? 'tool'
         const isError = event.isError === true
-        const fields = toolResultFields(endToolName, event.result ?? event.output, isError)
+        const fields = {
+          ...toolResultFields(endToolName, event.result ?? event.output, isError),
+          ...toolFileEndFields(endToolName, event.args, event.result ?? event.output, isError),
+        }
         const summary = fields.resultPreview
         const endLine = `🔧 ${endToolName} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`
         return [{

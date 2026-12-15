@@ -30,11 +30,13 @@ import SessionMemberDrawer from '@/app/components/workshop/SessionMemberDrawer.v
 import type { SessionMemberTarget } from '@/app/components/workshop/SessionMemberDrawer.vue'
 import type { AepHitlItem } from '#shared/workshop-protocol'
 import type { AddSessionAgentInput } from '#shared/session-worker'
+import type { IdeFileContext } from '@/app/composables/workshop/ide-types'
 
 const props = defineProps<{
   channelId: string
   sessionId: string
   channelName?: string
+  fileContext?: IdeFileContext | null
 }>()
 
 const emit = defineEmits<{
@@ -51,6 +53,7 @@ const chat = useChatStore()
 const wsConn = useWsConnectionStore()
 const { t } = useI18n()
 const sc = useSessionChat(props.channelId, props.sessionId)
+provide('aw:session-scope', { channelId: props.channelId, sessionId: props.sessionId })
 const route = useRoute()
 const nuxtApp = useNuxtApp()
 const draftScope = computed(() => chatDraftKey({
@@ -158,7 +161,7 @@ async function onSend(payload: SessionComposerSend): Promise<void> {
       if (isCurrent()) toast.success(t('sessionChat.taskDispatched'))
     }
     else {
-      const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds)
+      const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds, payload.workspaceContext)
       if (isCurrent()) toast.success(result.human ? t('sessionChat.sentToSession') : t('sessionChat.sentToAgent'))
     }
     completeSend?.()
@@ -490,6 +493,7 @@ function retry(): void {
       ref="composerRef"
       :channel-id="channelId"
       :session-id="sessionId"
+      :file-context="fileContext"
       :draft-scope="draftScope"
       :can-post="sc.canPost.value"
       :can-manage="sc.members.value?.canManage === true"

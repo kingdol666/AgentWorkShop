@@ -33,11 +33,16 @@ const labels = computed(() => locale.value.startsWith('zh')
   ? { heading: '项目面板', files: '文件', inspector: '检查器', close: '收起项目面板' }
   : { heading: 'Project panel', files: 'Files', inspector: 'Inspector', close: 'Collapse project panel' })
 
+const filesRef = ref<InstanceType<typeof SessionProjectFiles> | null>(null)
+
 /** 由页面在「查看文件」时调用:面板可能上次停在 Inspector,必须显式切回文件页。 */
 function showFiles(): void {
   mode.value = 'files'
 }
-defineExpose({ showFiles })
+defineExpose({
+  showFiles,
+  hasUnsavedFiles: () => filesRef.value?.hasUnsavedFiles() ?? false,
+})
 
 const emit = defineEmits<{
   (e: 'openAgent', id: string): void
@@ -95,6 +100,7 @@ const emit = defineEmits<{
     </div>
     <SessionProjectFiles
       v-show="mode === 'files'"
+      ref="filesRef"
       :channel-id="channelId"
       :session-id="sessionId"
       :visible="open && mode === 'files'"
