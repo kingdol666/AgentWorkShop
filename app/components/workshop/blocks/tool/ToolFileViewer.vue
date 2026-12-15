@@ -67,11 +67,16 @@ async function load(): Promise<void> {
   }
   loading.value = true
   try {
-    const { data } = await http.get<{ data: { content: string } }>(
+    const { data } = await http.get<{ data: { content: string, encoding?: string } }>(
       `/workshop/channels/${encodeURIComponent(props.channelId)}/sessions/${encodeURIComponent(props.sessionId)}/workspace/file`,
-      { path: props.filePath },
+      { path: props.filePath, textOnly: 1 },
     )
-    if (seq === requestSeq) content.value = data?.content ?? ''
+    if (seq !== requestSeq) return
+    if (data?.encoding === 'base64') {
+      errorStatus.value = 415
+      return
+    }
+    content.value = data?.content ?? ''
   }
   catch (error) {
     if (seq === requestSeq) errorStatus.value = statusOf(error) || 500

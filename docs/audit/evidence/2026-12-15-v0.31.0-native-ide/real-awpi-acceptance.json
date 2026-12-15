@@ -1,0 +1,142 @@
+{
+  "generatedAt": "2026-12-15T15:15:32.724Z",
+  "home": "D:\\tmp\\aw-ide-accept-0306\\real-home",
+  "project": "D:\\tmp\\aw-ide-accept-0306\\project",
+  "port": 59780,
+  "pass": 19,
+  "fail": 0,
+  "results": [
+    {
+      "id": "A1",
+      "name": "隔离生产后端启动就绪",
+      "pass": true,
+      "detail": "version=0.31.0"
+    },
+    {
+      "id": "A2",
+      "name": "注册管理员",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "id": "A3",
+      "name": "创建工作区与真实项目目录",
+      "pass": true,
+      "detail": "{\"workspaceId\":\"ff7f19f7-83fc-4779-b168-7a9e996f70ca\",\"workProjectId\":\"wp-498fb62a-dedc-4a74-8d3e-dc52ab8eb173\",\"wsMsg\":\"ok\",\"wpMsg\":\"ok\"}"
+    },
+    {
+      "id": "G1",
+      "name": "创建非产线通用频道(aw-pi + ustc/qwen-flash)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"89888716-bb16-4710-8973-1bf9a7149a51\",\"leadAgentId\":\"9f8c585f-1d8b-470b-b316-495ff4175b63\",\"workspace\":\"D:\\\\tmp\\\\aw-ide-accept-0306\\\\real-home\\\\data\\\\workspaces\\\\89888716-bb16-4710-8973-1bf9a7149a51\",\"workspaceId\":\"ff7f19f7-83fc-4779-b168-7a9e996f70ca\",\"workspaceName\":\"aw-pi实机验收-mxoucyz8\"}}"
+    },
+    {
+      "id": "G2",
+      "name": "非产线真实任务已提交到会话",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"sessionId\":\"cs-6f085341\",\"title\":\"IDE 工程只读审查任务\",\"members\":[{\"baseAgentId\":\"9f8c585f-1d8b-470b-b316-495ff4175b63\",\"cloneId\":\"100702f7-b605-4921-b3c0-0addaee7deac\",\"name\":\"通用主理人·session·1\",\"role\":\"worker\"}],\"task\":{\"id\":\"d23be0f2-84e2-42c5-97f3-86fcd589819f\",\"channelId\":\"89888716-bb16-4710-8973-1bf9a7149a51\",\"rootQueueSeq\":1,\"assigneeId\":\"100702f7-b605-4921-b3c0-0addaee7deac\",\"creatorId\":\"\",\"title\":\"IDE 工程只读审查任务\",\"description\":\"[mode:goal][policy:no-deliverable] 请只读审查当前工作目录：读取 README.md、src/monitor.js、config.json，用中文总结：(1) README 列出的文档格式；(2) monitor.js 中 connectionTone 的四类颜色映射；(3) config.json 的 thresholdMs 和重试上限；(4) 给这个 IDE 的两条改进建议。只读，禁止修改文件，完成后提交"
+    },
+    {
+      "id": "G3",
+      "name": "非产线真实任务完成(aw-pi 读取真实文件并总结事实)",
+      "pass": true,
+      "detail": "state=COMPLETED factsHit=true toolReads=3 reply=## IDE 工程只读审查结论\n\n**1) README 列出的文档格式**\nREADME.md（\"IDE 文档与编辑验收工程\"）列出 5 个文件，覆盖 5 种格式：\n- .docx（docs/experiment-analysis.docx）\n- .pptx（docs/architecture-review.pptx）\n- .pdf（docs/experiment-analysis.pdf）\n- .xlsx（docs/line-data.xlsx）\n- .png（media/logo.png）\n\n**2) monitor.js 中 connectionTone 的四类颜色映射**\n- `online` → green（绿）\n- `degraded` 或 `restarting` → orange（橙）\n- `offline` → red（红）\n- 其他/未知状态 → neutral（中性/默认）\n\n**3) config.json 的 thresholdMs 与重试上限**\n- `thresholdMs = 2000`（判定阈值 2 秒）\n- 重试：`base = 1000`，`max = 10000`（重试上限为 10000ms，即 10 秒，应为退避上限而非次数）\n\n**4) 两条改进建议**\n1. **消除魔法数**：connectionTone 用裸字符串比较、confi"
+    },
+    {
+      "id": "G4",
+      "name": "非产线任务产出可读交付物",
+      "pass": true,
+      "detail": "## IDE 工程只读审查结论\n\n**1) README 列出的文档格式**\nREADME.md（\"IDE 文档与编辑验收工程\"）列出 5 个文件，覆盖 5 种格式：\n- .docx（docs/experiment-analysis.docx）\n- .pptx（docs/architecture-review.pptx）\n- .pdf（docs/experiment-analysis.pdf）\n- .xlsx（docs/line-data.xlsx）\n- .png（media/logo.png）\n\n**2) monitor.js 中 connectionTone 的四类颜色映射**\n- `online` → green（绿）\n- `degraded` 或 `restarting` → orange（橙）\n- `offline` → red（红）\n- 其他/未知状态 → neutral（中性/默认）\n\n**3) config.json 的 thresholdMs 与重试上限**\n- `thresholdMs = 2000`（判定阈值 2 秒）\n- 重试：`base = 1000`，`ma"
+    },
+    {
+      "id": "G5",
+      "name": "IDE 文件上下文消息已投递(路径+行范围)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"messageId\":\"ffc9bd66-40c5-464f-a557-45fd79269cf8\",\"toAgentId\":\"100702f7-b605-4921-b3c0-0addaee7deac\",\"toAgentName\":\"通用主理人·session·1\"}}"
+    },
+    {
+      "id": "G6",
+      "name": "aw-pi 基于 IDE 文件上下文返回真实建议",
+      "pass": true,
+      "detail": "waitMs=12651 reply=建议的单行中文注释（不改任何代码行为）：\n\n```js\n// connectionTone: 将连接状态映射为指示灯颜色——online→绿，degraded/restarting→橙，offline→红，未知状态→中性灰。\n```\n\n说明：该注释准确概括了 src/monitor.js 第 1-4 行 connectionTone 的返回值语义（green/orange/red/neutral 四类指示灯颜色），仅为文档性说明，不改变任何逻辑。"
+    },
+    {
+      "id": "I1",
+      "name": "IDE 真实作业:人工在 IDE 应用 aw-pi 评审注释并保存到磁盘",
+      "pass": true,
+      "detail": "// aw-pi 评审: connectionTone 返回 green/orange/red/neutral 语义色\nexport function connectionTone(status) {\n  if (status === 'online') return 'green'\n  if (status === 'degraded' || status"
+    },
+    {
+      "id": "I2",
+      "name": "真实会话 IDE 打开 PPTX 原生渲染",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "L1",
+      "name": "创建模拟产线/mock 数采/产品/配方",
+      "pass": true,
+      "detail": "{\"lineId\":\"ln-54c01c41\",\"daqId\":\"dn-091df7de\",\"productId\":\"pd-30767802\",\"status\":200,\"daqStatus\":200,\"prodStatus\":200,\"recipeStatus\":200}"
+    },
+    {
+      "id": "L2",
+      "name": "创建产线集成频道(production_line_integrated + aw-pi)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"9713f953-1cf2-4403-8a00-fb1a539018a3\",\"leadAgentId\":\"44c15759-5dab-4b8b-aad1-891005645519\",\"workspace\":\"D:\\\\tmp\\\\aw-ide-accept-0306\\\\real-home\\\\data\\\\workspaces\\\\9713f953-1cf2-4403-8a00-fb1a539018a3\",\"workspaceId\":\"ff7f19f7-83fc-4779-b168-7a9e996f70ca\",\"workspaceName\":\"aw-pi实机验收-mxoucyz8\"}}"
+    },
+    {
+      "id": "L3",
+      "name": "绑定产品到产线集成频道",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"channelId\":\"9713f953-1cf2-4403-8a00-fb1a539018a3\",\"productIds\":[\"pd-30767802\"],\"revision\":1}}"
+    },
+    {
+      "id": "L4",
+      "name": "产线集成真实对话已创建并投递",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"sessionId\":\"cs-27aa0bf0-08d0-43b8-b9f2-cd9dd9a1a849\",\"title\":\"产线只读巡检对话\",\"members\":[{\"baseAgentId\":\"44c15759-5dab-4b8b-aad1-891005645519\",\"cloneId\":\"5687847f-5e33-4239-93d1-e214c22de66e\",\"name\":\"产线分析主理人·session·1\",\"role\":\"worker\"}],\"messageId\":\"0a82a657-bee5-4533-ad3d-f9eae75782e4\",\"toAgentId\":\"5687847f-5e33-4239-93d1-e214c22de66e\",\"toAgentName\":\"产线分析主理人·session·1\"}}"
+    },
+    {
+      "id": "L5",
+      "name": "aw-pi 产线集成真实模型返回只读分析",
+      "pass": true,
+      "detail": "waitMs=37892 reply=只读巡检完成（未做任何写入）。巡检结果如下：\n\n**产线全景**\n- 产线「aw-pi验收模拟线-mxoudxmg」(ln-54c01c41)：**待机/未运行**，数据保留可查\n- 数采节点：1 个「aw-pi验收温度采集」(dn-091df7de，℃，量程 0~200)，当前状态 **offline**，近 60 分钟窗口内无样本\n- 产品/配方绑定：产品「aw-pi验收产品-mxoudxn1」(pd-30767802) ↔ 配方「aw-pi验收配方-mxoudxni」(rc-ef19415e) **v1**，未执行，**参数 0 项**\n- 运维日志：近 24h 仅 3 条初始化记录（建线、建节点、建配方），无下发/告警/配方"
+    },
+    {
+      "id": "L6",
+      "name": "产线集成只读巡检任务已提交",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"id\":\"2a746745-6b90-4423-99f5-8ec5fa6600c7\",\"channelId\":\"9713f953-1cf2-4403-8a00-fb1a539018a3\",\"rootQueueSeq\":1,\"assigneeId\":\"5687847f-5e33-4239-93d1-e214c22de66e\",\"creatorId\":\"\",\"title\":\"产线只读巡检任务\",\"description\":\"[mode:goal][policy:no-deliverable] 请基于已绑定的模拟产线与数采节点完成一次只读巡检任务：调用只读工具核对产线/数采/产品状态，输出不超过 3 条建议，不进行任何设备写入。\",\"state\":\"SUBMITTED\",\"progress\":0,\"re"
+    },
+    {
+      "id": "L7",
+      "name": "产线集成只读巡检任务 COMPLETED",
+      "pass": true,
+      "detail": "state=COMPLETED progress=100 err="
+    },
+    {
+      "id": "L8",
+      "name": "产线会话页面打开无未捕获异常",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "workspaceId": "ff7f19f7-83fc-4779-b168-7a9e996f70ca",
+  "generic": {
+    "channelId": "89888716-bb16-4710-8973-1bf9a7149a51",
+    "sessionId": "cs-6f085341",
+    "taskId": "d23be0f2-84e2-42c5-97f3-86fcd589819f",
+    "state": "COMPLETED",
+    "reply": "edia/logo.png）\n\n**2) monitor.js 中 connectionTone 的四类颜色映射**\n- `online` → green（绿）\n- `degraded` 或 `restarting` → orange（橙）\n- `offline` → red（红）\n- 其他/未知状态 → neutral（中性/默认）\n\n**3) config.json 的 thresholdMs 与重试上限**\n- `thresholdMs = 2000`（判定阈值 2 秒）\n- 重试：`base = 1000`，`max = 10000`（重试上限为 10000ms，即 10 秒，应为退避上限而非次数）\n\n**4) 两条改进建议**\n1. **消除魔法数**：connectionTone 用裸字符串比较、config 中 2000/10000 为硬编码。建议定义状态枚举（如 `STATUS.ONLINE`）与颜色常量，config 值加注释或迁移到带 schema 的配置文件，避免拼写错误与语义漂移。\n2. **健壮性与可测试性**：connectionTone 无单元测试且对未知状态静默返回 neutral，建议补充状态映射的单测，并对非法 status 记日志/告警；config 可加 JSON Schema 校验，防止 thresholdMs 或 retry 字段被误配。",
+    "contextReply": "建议的单行中文注释（不改任何代码行为）：\n\n```js\n// connectionTone: 将连接状态映射为指示灯颜色——online→绿，degraded/restarting→橙，offline→红，未知状态→中性灰。\n```\n\n说明：该注释准确概括了 src/monitor.js 第 1-4 行 connectionTone 的返回值语义（green/orange/red/neutral 四类指示灯颜色），仅为文档性说明，不改变任何逻辑。"
+  },
+  "line": {
+    "lineId": "ln-54c01c41",
+    "daqId": "dn-091df7de",
+    "productId": "pd-30767802",
+    "channelId": "9713f953-1cf2-4403-8a00-fb1a539018a3",
+    "sessionId": "cs-27aa0bf0-08d0-43b8-b9f2-cd9dd9a1a849",
+    "reply": "只读巡检完成（未做任何写入）。巡检结果如下：\n\n**产线全景**\n- 产线「aw-pi验收模拟线-mxoudxmg」(ln-54c01c41)：**待机/未运行**，数据保留可查\n- 数采节点：1 个「aw-pi验收温度采集」(dn-091df7de，℃，量程 0~200)，当前状态 **offline**，近 60 分钟窗口内无样本\n- 产品/配方绑定：产品「aw-pi验收产品-mxoudxn1」(pd-30767802) ↔ 配方「aw-pi验收配方-mxoudxni」(rc-ef19415e) **v1**，未执行，**参数 0 项**\n- 运维日志：近 24h 仅 3 条初始化记录（建线、建节点、建配方），无下发/告警/配方变更史\n\n**只读巡检建议（≤3 条）**\n1. **补齐配方参数窗口**：当前配方 v1 参数为 0 项，开跑前建议在配方中挂接被控节点（如温度采集对应的控制"
+  },
+  "pageErrors": []
+}

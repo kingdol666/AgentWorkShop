@@ -1,0 +1,100 @@
+{
+  "generatedAt": "2026-12-15T15:06:02.538Z",
+  "home": "D:\\tmp\\aw-connectivity-accept-0306\\ui-home",
+  "port": 59740,
+  "pass": 15,
+  "fail": 0,
+  "results": [
+    {
+      "id": "U1",
+      "name": "隔离生产后端启动就绪",
+      "pass": true,
+      "detail": "version=0.31.0 lagMs=0"
+    },
+    {
+      "id": "U2",
+      "name": "隔离环境注册管理员",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "id": "U3",
+      "name": "浏览器会话登录成功",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "id": "U4",
+      "name": "常态：右上角绿色指示灯 + “后端正常” + 延迟读数，无异常提示卡",
+      "pass": true,
+      "detail": "{\"cls\":\"backend-status-btn is-online\",\"text\":\"后端正常 4ms\",\"dot\":\"rgb(63, 107, 79)\",\"dotW\":\"9px\",\"shadow\":\"color(srgb 0.247059 0.419608 0.309804 / 0.2) 0px 0px 0px 2px, color(srgb 0.247059 0.419608 0.309804 / 0.55) 0px 0px 8px 0px\",\"rect\":{\"x\":879,\"y\":13,\"left\":879,\"top\":13,\"right\":992,\"bottom\":43,\"width\":113,\"height\":30},\"header\":{\"x\":228,\"y\":0,\"left\":228,\"top\":0,\"right\":1440,\"bottom\":56,\"width\":1212,\"height\":56},\"wsLive\":true}"
+    },
+    {
+      "id": "U5",
+      "name": "常态弹层：详情 + “重新检查”，Web 不显示桌面重启按钮",
+      "pass": true,
+      "detail": "后端服务连接正常 后端服务运行正常，连接稳定。 · 4 ms 延迟 4 ms 版本 0.31.0 运行时长 2s 事件循环延迟 16 ms 最近正常 23:05:39 连续失败 0 次 重新检查 重启后端仅在桌面端可用 action=重新检查"
+    },
+    {
+      "id": "U6",
+      "name": "橙色警告：慢响应显示橙色指示灯/“连接波动”，右上角警告卡带处理按钮",
+      "pass": true,
+      "detail": "{\"btn\":{\"cls\":\"backend-status-btn is-degraded\",\"tone\":\"warning\",\"text\":\"连接波动 2707ms\",\"aria\":\"后端连接: 连接波动 (2707ms)\",\"rect\":{\"x\":860,\"y\":13,\"left\":860,\"top\":13,\"right\":992,\"bottom\":43,\"width\":131,\"height\":30},\"dotBg\":\"rgb(138, 91, 18)\",\"dotW\":\"9px\",\"dotH\":\"9px\",\"dotShadow\":\"color(srgb 0.541176 0.356863 0.0705882 / 0.2) 0px 0px 0px 2px, color(srgb 0.541176 0.356863 0.0705882 / 0.48) 0px 0px 7px 0px\",\"labelColor\":\"rgb(133, 89, 19)\",\"borderColor\":\"oklab(0.509782 0.0289426 0.0950786 / 0.296454)\",\"background\":\"oklab(0.509824 0.0291077 0.095202 / 0.128227)\"},\"banner\":{\"status\":\"degraded\",\"tone\":\"warning\",\"text\":\"后端连接出现波动 后端响应缓慢或事件循环繁忙，正在持续检查… 连接波动 立即重连\",\"rect\":{\"x\":1069,\"y\":66,\"left\":1069,\"top\":66,\"right\":1425,\"bottom\":203,\"width\":356,\"height\":137},\"cardBg\":\"rgb(255, 255, 255)\",\"cardBorder\":\"rgb(138, 91, 18)\",\"dotBg\":\"rgb(138, 91, 18)\",\"dismiss\":true,\"reconnectBtn\":true},\"ants\":[]}"
+    },
+    {
+      "id": "U7",
+      "name": "点击立即重连：橙色警告恢复绿色并出现自然恢复提示",
+      "pass": true,
+      "detail": "{\"banner\":{\"status\":\"online\",\"tone\":\"success\",\"text\":\"后端连接已恢复 已重新连接后端服务 · 延迟 5 ms 后端正常\",\"rect\":{\"x\":1068,\"y\":66,\"left\":1068,\"top\":66,\"right\":1424,\"bottom\":147,\"width\":356,\"height\":81},\"cardBg\":\"rgb(255, 255, 255)\",\"cardBorder\":\"rgb(63, 107, 79)\",\"dotBg\":\"rgb(63, 107, 79)\",\"dismiss\":false,\"reconnectBtn\":false},\"btn\":{\"cls\":\"backend-status-btn is-online\",\"tone\":\"success\",\"text\":\"后端正常 5ms\",\"aria\":\"后端连接: 后端正常 (5ms)\",\"rect\":{\"x\":879,\"y\":13,\"left\":879,\"top\":13,\"right\":992,\"bottom\":43,\"width\":113,\"height\":30},\"dotBg\":\"rgb(63, 107, 79)\",\"dotW\":\"9px\",\"dotH\":\"9px\",\"dotShadow\":\"color(srgb 0.247059 0.419608 0.309804 / 0.2) 0px 0px 0px 2px, color(srgb 0.247059 0.419608 0.309804 / 0.55) 0px 0px 8px 0px\",\"labelColor\":\"rgb(32, 42, 51)\",\"borderColor\":\"oklab(0.487305 -0.0604938 0.0282114 / 0.220076)\",\"background\":\"oklab(0.487307 -0.0604867 0.0282167 / 0.0900381)\"}}"
+    },
+    {
+      "id": "U8",
+      "name": "红色错误：连接失败显示红色指示灯/“连接已断开”，警告卡有立即重连与收起",
+      "pass": true,
+      "detail": "{\"intermediate\":{\"cls\":\"backend-status-btn is-degraded\",\"tone\":\"warning\",\"text\":\"连接波动\",\"aria\":\"后端连接: 连接波动\",\"rect\":{\"x\":907,\"y\":13,\"left\":907,\"top\":13,\"right\":992,\"bottom\":43,\"width\":85,\"height\":30},\"dotBg\":\"rgb(138, 91, 18)\",\"dotW\":\"9px\",\"dotH\":\"9px\",\"dotShadow\":\"color(srgb 0.541176 0.356863 0.0705882 / 0.2) 0px 0px 0px 2px, color(srgb 0.541176 0.356863 0.0705882 / 0.48) 0px 0px 7px 0px\",\"labelColor\":\"rgb(124, 84, 22)\",\"borderColor\":\"oklab(0.508178 0.0225579 0.0903051 / 0.289287)\",\"background\":\"oklab(0.508298 0.0230345 0.0906614 / 0.124643)\"},\"btn\":{\"cls\":\"backend-status-btn is-offline\",\"tone\":\"error\",\"text\":\"连接已断开\",\"aria\":\"后端连接: 连接已断开\",\"rect\":{\"x\":895,\"y\":13,\"left\":895,\"top\":13,\"right\":992,\"bottom\":43,\"width\":97,\"height\":30},\"dotBg\":\"rgb(169, 68, 56)\",\"dotW\":\"9px\",\"dotH\":\"9px\",\"dotShadow\":\"color(srgb 0.662745 0.266667 0.219608 / 0.2) 0px 0px 0px 2px, color(srgb 0.662745 0.266667 0.219608 / 0.52) 0px 0px 7px 0px\",\"labelColor\":\"rgb(145, 86, 26)\",\"borderColor\":\"oklab(0.512796 0.0519711 0.0901762 / 0.304403)\",\"background\":\"oklab(0.512687 0.0509972 0.0905261 / 0.13)\"},\"banner\":{\"status\":\"offline\",\"tone\":\"error\",\"text\":\"后端连接已断开 正在自动重连（第 2 次）· 会话与已保存数据仍在本地 连接已断开 立即重连\",\"rect\":{\"x\":1068,\"y\":66,\"left\":1068,\"top\":66,\"right\":1424,\"bottom\":203,\"width\":356,\"height\":137},\"cardBg\":\"rgb(255, 255, 255)\",\"cardBorder\":\"rgb(169, 68, 56)\",\"dotBg\":\"rgb(169, 68, 56)\",\"dismiss\":true,\"reconnectBtn\":tru"
+    },
+    {
+      "id": "U9",
+      "name": "后端仍不可达时点击立即重连不误报在线",
+      "pass": true,
+      "detail": "backend-status-btn is-offline"
+    },
+    {
+      "id": "U10",
+      "name": "可收起提示卡：状态灯仍红色；点击状态灯弹层可继续重连",
+      "pass": true,
+      "detail": "{\"banner\":null,\"btn\":{\"cls\":\"backend-status-btn is-offline\",\"tone\":\"error\",\"text\":\"连接已断开\",\"aria\":\"后端连接: 连接已断开\",\"rect\":{\"x\":895,\"y\":13,\"left\":895,\"top\":13,\"right\":992,\"bottom\":43,\"width\":97,\"height\":30},\"dotBg\":\"rgb(169, 68, 56)\",\"dotW\":\"9px\",\"dotH\":\"9px\",\"dotShadow\":\"color(srgb 0.662745 0.266667 0.219608 / 0.2) 0px 0px 0px 2px, color(srgb 0.662745 0.266667 0.219608 / 0.52) 0px 0px 7px 0px\",\"labelColor\":\"rgb(169, 68, 56)\",\"borderColor\":\"color(srgb 0.662745 0.266667 0.219608 / 0.32)\",\"background\":\"color(srgb 0.662745 0.266667 0.219608 / 0.13)\"},\"pop\":\"后端连接已断开 正在自动重连（第 3 次）· 会话与已保存数据仍在本地 最近错误：无法连接后端服务 延迟 暂无 版本 0.31.0 运行时长 8s 事件循环延迟 10 ms 最近正常 23:05:45 连续失败 3 次 立即重连 重启后端仅在桌面端可用\"}"
+    },
+    {
+      "id": "U11",
+      "name": "后端恢复后通过弹层“立即重连”恢复在线并显示绿色恢复提示",
+      "pass": true,
+      "detail": "{\"status\":\"online\",\"tone\":\"success\",\"text\":\"后端连接已恢复 已重新连接后端服务 · 延迟 7 ms 后端正常\",\"rect\":{\"x\":1068,\"y\":66,\"left\":1068,\"top\":66,\"right\":1424,\"bottom\":147,\"width\":356,\"height\":81},\"cardBg\":\"rgb(255, 255, 255)\",\"cardBorder\":\"rgb(63, 107, 79)\",\"dotBg\":\"rgb(63, 107, 79)\",\"dismiss\":false,\"reconnectBtn\":false}"
+    },
+    {
+      "id": "U12",
+      "name": "真实强杀后端：显示红色错误；重启后不点击自动重连恢复",
+      "pass": true,
+      "detail": "pid=133108 offlineAfter=4547ms autoRecover=2104ms staleErrorShown=true healMs=2"
+    },
+    {
+      "id": "U13",
+      "name": "恢复后页面数据自动补拍：不再残留“加载失败/告警刷新失败”",
+      "pass": true,
+      "detail": "{\"staleErrorShown\":true,\"staleAfter\":false,\"healMs\":2,\"statusText\":\"后端正常 7ms\",\"bodyHasError\":false}"
+    },
+    {
+      "id": "U14",
+      "name": "断连与恢复全程无居中后端错误 toast",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "id": "U15",
+      "name": "全程无未捕获页面异常 / Network Error 裸文本",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "pageErrors": []
+}

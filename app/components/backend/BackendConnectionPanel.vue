@@ -1,25 +1,43 @@
 <script setup lang="ts">
 /**
- * 后端连接状态面板(全局横幅与顶栏弹层共用)。
+ * 后端连接状态面板(右上角提示卡与顶栏弹层共用)。
+ * 绿色=正常,橙色=警告(连接波动/重启中),红色=错误(连接已断开),灰色=检查中。
  * 重启属于会中断在途任务的高影响动作:必须在本组件内就地二次确认,取消不发任何 IPC。
  */
 import { useBackendConnectionStore } from '~/stores/workshop/backend'
+import { backendStatusTone } from '~/utils/backend-connectivity'
 
 const props = withDefaults(defineProps<{
   detailed?: boolean
   variant?: 'banner' | 'popover'
+  dismissible?: boolean
 }>(), {
   detailed: false,
   variant: 'popover',
+  dismissible: false,
 })
+
+const emit = defineEmits<{ dismiss: [] }>()
 
 const store = useBackendConnectionStore()
 const { t } = useI18n()
 
 const confirmingRestart = ref(false)
 const actionError = ref('')
+const confirmRestartButton = ref<HTMLButtonElement | null>(null)
+
+// 状态切换(尤其是自动恢复为 online)时撤销尚未确认的重启,避免对健康后端误触发重启。
+watch(() => store.status, (next, prev) => {
+  if (next === prev) return
+  confirmingRestart.value = false
+  actionError.value = ''
+})
+
+const restartActionAvailable = computed(() =>
+  store.canRestartBackend && !store.restarting && !store.probing)
 
 const statusText = computed(() => t(`backendConnection.status.${store.status}`))
+const tone = computed(() => backendStatusTone(store.status))
 
 const title = computed(() => {
   if (store.status === 'online') {
@@ -93,8 +111,10 @@ async function reconnectNow(): Promise<void> {
 }
 
 function askRestart(): void {
+  if (!restartActionAvailable.value) return
   actionError.value = ''
   confirmingRestart.value = true
+  void nextTick(() => confirmRestartButton.value?.focus())
 }
 
 function cancelRestart(): void {
@@ -109,9 +129,23 @@ async function confirmRestart(): Promise<void> {
   if (!result.ok && result.error && result.error !== 'desktop_only') actionError.value = result.error
 }
 
-const showActions = computed(() => props.variant === 'banner'
-  ? store.status !== 'online'
-  : true)
+const showActions = computed(() => {
+  if (props.variant === 'banner') {
+    return store.status === 'degraded' || store.status === 'offline'
+  }
+  return store.status === 'online' || store.status === 'degraded' || store.status === 'offline'
+})
+
+const reconnectLabel = computed(() => {
+  if (store.probing) {
+    return store.status === 'online'
+      ? t('backendConnection.banner.checkingNow')
+      : t('backendConnection.banner.retrying')
+  }
+  return store.status === 'online'
+    ? t('backendConnection.banner.checkNow')
+    : t('backendConnection.banner.retryNow')
+})
 
 const bannerMode = computed(() => props.variant === 'banner')
 </script>
@@ -120,6 +154,7 @@ const bannerMode = computed(() => props.variant === 'banner')
   <div
     class="backend-panel"
     :class="[`is-${store.status}`, { 'is-banner': bannerMode, 'is-detailed': detailed }]"
+    :data-tone="tone"
     data-testid="backend-connection-panel"
   >
     <div class="panel-head">
@@ -140,6 +175,21 @@ const bannerMode = computed(() => props.variant === 'banner')
         class="panel-badge"
         role="status"
       >{{ statusText }}</span>
+      <button
+        v-if="dismissible"
+        type="button"
+        class="panel-dismiss"
+        :aria-label="t('backendConnection.banner.dismiss')"
+        :title="t('backendConnection.banner.dismiss')"
+        data-testid="backend-notice-dismiss"
+        @mousedown.prevent
+        @click="emit('dismiss')"
+      >
+        <span
+          class="i-tabler-x"
+          aria-hidden="true"
+        />
+      </button>
     </div>
 
     <div
@@ -195,15 +245,17 @@ const bannerMode = computed(() => props.variant === 'banner')
     </div>
 
     <div
-      v-if="confirmingRestart"
+      v-if="confirmingRestart && restartActionAvailable"
       class="restart-confirm"
       role="alertdialog"
-      aria-live="assertive"
+      aria-modal="false"
+      :aria-label="t('backendConnection.banner.restartHint')"
       data-testid="backend-restart-confirm"
     >
       <p>{{ t('backendConnection.banner.restartHint') }}</p>
       <div class="panel-actions">
         <button
+          ref="confirmRestartButton"
           type="button"
           class="bc-btn danger"
           data-testid="backend-restart-confirm-btn"
@@ -230,23 +282,30 @@ const bannerMode = computed(() => props.variant === 'banner')
       <button
         type="button"
         class="bc-btn primary"
+        :class="{ 'is-probing': store.probing }"
         data-testid="backend-reconnect-btn"
         :disabled="store.probing || store.restarting"
         @click="reconnectNow"
       >
-        {{ store.probing ? t('backendConnection.banner.retrying') : t('backendConnection.banner.retryNow') }}
+        <span
+          v-if="store.probing"
+          class="bc-spinner"
+          aria-hidden="true"
+        />
+        {{ reconnectLabel }}
       </button>
       <button
-        v-if="store.canRestartBackend && !store.restarting"
+        v-if="restartActionAvailable"
         type="button"
         class="bc-btn"
         data-testid="backend-restart-btn"
+        :disabled="store.probing"
         @click="askRestart"
       >
         {{ t('backendConnection.banner.restart') }}
       </button>
       <span
-        v-if="bannerMode && !store.canRestartBackend"
+        v-if="detailed && !store.canRestartBackend"
         class="panel-hint"
       >{{ t('backendConnection.banner.desktopOnly') }}</span>
     </div>
@@ -268,28 +327,36 @@ const bannerMode = computed(() => props.variant === 'banner')
 }
 
 .panel-dot {
+  position: relative;
   flex: none;
   width: 9px;
   height: 9px;
   margin-top: 5px;
   border-radius: 50%;
   background: var(--tone-warning-dot);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-warning-dot) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-warning-dot) 18%, transparent), 0 0 7px color-mix(in srgb, var(--tone-warning-dot) 38%, transparent);
 }
 
-.is-offline .panel-dot,
-.is-restarting .panel-dot {
+.is-offline .panel-dot {
   background: var(--tone-danger-dot);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-danger-dot) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-danger-dot) 18%, transparent), 0 0 7px color-mix(in srgb, var(--tone-danger-dot) 42%, transparent);
+  animation: bc-pulse 1.3s ease-in-out infinite;
+}
+
+.is-restarting .panel-dot {
+  background: var(--tone-warning-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-warning-dot) 18%, transparent), 0 0 7px color-mix(in srgb, var(--tone-warning-dot) 38%, transparent);
+  animation: bc-pulse 1.3s ease-in-out infinite;
 }
 
 .is-online .panel-dot {
   background: var(--tone-success-dot);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-success-dot) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-success-dot) 18%, transparent), 0 0 7px color-mix(in srgb, var(--tone-success-dot) 42%, transparent);
 }
 
 .is-checking .panel-dot {
   background: var(--tone-neutral-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-neutral-dot) 16%, transparent);
 }
 
 .is-degraded .panel-dot {
@@ -329,15 +396,51 @@ const bannerMode = computed(() => props.variant === 'banner')
   border-radius: 999px;
 }
 
-.is-offline .panel-badge,
-.is-restarting .panel-badge {
+.is-offline .panel-badge {
   color: var(--tone-danger-dot);
   background: color-mix(in srgb, var(--tone-danger-dot) 12%, transparent);
+}
+
+.is-restarting .panel-badge {
+  color: var(--tone-warning-dot);
+  background: color-mix(in srgb, var(--tone-warning-dot) 12%, transparent);
 }
 
 .is-online .panel-badge {
   color: var(--tone-success-dot);
   background: color-mix(in srgb, var(--tone-success-dot) 12%, transparent);
+}
+
+.is-checking .panel-badge {
+  color: var(--tone-neutral-dot);
+  background: color-mix(in srgb, var(--tone-neutral-dot) 12%, transparent);
+}
+
+.panel-dismiss {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -4px 0 0;
+  font-size: 13px;
+  color: var(--chat-ink-faint, var(--ink-faint));
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.panel-dismiss:hover {
+  color: var(--chat-ink, var(--ink));
+  background: var(--paper-deep);
+}
+
+.panel-dismiss:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .panel-details {
@@ -379,6 +482,11 @@ const bannerMode = computed(() => props.variant === 'banner')
   color: var(--tone-danger-dot);
 }
 
+.is-degraded .panel-error,
+.is-restarting .panel-error {
+  color: var(--tone-warning-dot);
+}
+
 .restart-confirm {
   display: flex;
   flex-direction: column;
@@ -405,6 +513,7 @@ const bannerMode = computed(() => props.variant === 'banner')
 
 .bc-btn {
   display: inline-flex;
+  gap: 6px;
   align-items: center;
   justify-content: center;
   min-height: 28px;
@@ -431,6 +540,19 @@ const bannerMode = computed(() => props.variant === 'banner')
 
 .bc-btn.primary:hover:not(:disabled) {
   background: var(--accent-strong);
+}
+
+.bc-spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: bc-spin 0.85s linear infinite;
+}
+
+@keyframes bc-spin {
+  to { transform: rotate(360deg); }
 }
 
 .bc-btn.danger {
@@ -465,6 +587,9 @@ const bannerMode = computed(() => props.variant === 'banner')
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-degraded .panel-dot { animation: none; }
+  .is-degraded .panel-dot,
+  .is-offline .panel-dot,
+  .is-restarting .panel-dot,
+  .bc-spinner { animation: none; }
 }
 </style>

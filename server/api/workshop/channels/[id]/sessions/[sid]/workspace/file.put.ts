@@ -2,13 +2,12 @@ import { getRouterParam } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { recordOps } from '@/server/services/workshop/ops/ops'
-import { MAX_WORKSPACE_FILE_BYTES, saveSessionWorkspaceFile } from '@/server/services/workshop/sessions/work-directory'
+import { MAX_WORKSPACE_SAVE_BODY_BYTES, saveSessionWorkspaceFile } from '@/server/services/workshop/sessions/work-directory'
 import { readWorkspaceJson } from '@/server/services/workshop/sessions/workspace-json'
 import { AppError } from '@/server/utils/errors'
 import { defineApiHandler } from '@/server/utils/response'
 
-// JSON escaping can expand the wire body beyond the decoded file limit.
-const MAX_BODY_BYTES = MAX_WORKSPACE_FILE_BYTES * 6 + 8192
+const MAX_BODY_BYTES = MAX_WORKSPACE_SAVE_BODY_BYTES
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)

@@ -100,6 +100,7 @@ test('P2-3 CSP:生产环境不带 unsafe-eval', () => {
   assert.ok(lines.length > 0, '未找到 unsafe-eval 拼接点')
   for (const line of lines) {
     assert.ok(line.includes('ALLOW_EVAL ?'), `unsafe-eval 未受 ALLOW_EVAL 守卫:${line.trim()}`)
+    assert.match(line, /'wasm-unsafe-eval'/, '需显式允许 WebAssembly 编译(IDE OOXML 文档排版)')
   }
 })
 

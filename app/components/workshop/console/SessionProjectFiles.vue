@@ -14,9 +14,13 @@ import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
 import type { WorkProjectDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { IdeFileContext, IdeSource, SessionMetaLite } from '@/app/composables/workshop/ide-types'
 import type WorkspaceCodeEditor from './WorkspaceCodeEditor.client.vue'
+import type WorkspaceDocumentEditor from './document/WorkspaceDocumentEditor.client.vue'
 import type { WorkspaceEntry, WorkspaceFileSnapshot, WorkspaceListing } from './session-workspace-types'
+import { decodeBase64Bytes, documentKindLabel, encodeBase64Bytes, formatBytes, isBinarySnapshot } from './document/workspace-document'
+import { planBinaryFetch } from './document/binary-document-state'
 
 const CodeEditor = defineAsyncComponent(() => import('./WorkspaceCodeEditor.client.vue'))
+const DocumentEditor = defineAsyncComponent(() => import('./document/WorkspaceDocumentEditor.client.vue'))
 const MAX_TABS = 12
 const MAX_AUTO_EXPAND_DIRS = 8
 
@@ -39,12 +43,13 @@ const { items: workProjects, refresh: refreshWorkProjects } = useWorkProjects()
 type FileSnapshot = WorkspaceFileSnapshot
 type Tab = { path: string, snapshot?: FileSnapshot, loading: boolean, error?: number }
 type Draft = { baseline: FileSnapshot, content: string, conflict: boolean }
+type BinaryState = { dirty: boolean, conflict: boolean, error: string }
 
 const labels = computed(() => locale.value.startsWith('zh')
   ? {
       loading: '正在读取…', empty: '此文件夹为空', select: '选择一个项目文件夹开始编辑',
       error: '无法读取项目文件', forbidden: '你没有此文件的访问权限', unavailable: '此目录不可用或未受管',
-      unsupported: '此文件不支持文本预览', truncated: '仅显示部分结果', refresh: '刷新目录',
+      unsupported: '此文件格式暂不支持在线查看/编辑', truncated: '仅显示部分结果', refresh: '刷新目录',
       save: '保存', saving: '保存中…', readonly: '只读', dirty: '未保存', discard: '放弃修改',
       conflict: '文件已被修改，你的草稿已保留。', saveError: '保存失败，草稿已保留。',
       leave: '项目文件有未保存的修改，确定离开？', editor: '文本编辑器', folder: '项目文件',
@@ -61,7 +66,7 @@ const labels = computed(() => locale.value.startsWith('zh')
   : {
       loading: 'Loading…', empty: 'This folder is empty', select: 'Choose a project folder to start editing',
       error: 'Could not read project files', forbidden: 'You do not have access to these files', unavailable: 'This directory is unavailable or unmanaged',
-      unsupported: 'This file cannot be previewed as text', truncated: 'Showing partial results', refresh: 'Refresh folder',
+      unsupported: 'This file format is not supported for viewing/editing yet', truncated: 'Showing partial results', refresh: 'Refresh folder',
       save: 'Save', saving: 'Saving…', readonly: 'Read only', dirty: 'Unsaved', discard: 'Discard changes',
       conflict: 'The file changed on disk. Your draft was kept.', saveError: 'Could not save. Your draft was kept.',
       leave: 'Leave with unsaved project file changes?', editor: 'Text editor', folder: 'Project files',
@@ -139,7 +144,7 @@ function requestSource(next: IdeSource) {
     sourceMenuOpen.value = false
     return
   }
-  if (drafts.size > 0) {
+  if (hasUnsavedChanges()) {
     pendingSwitch.value = next
     sourceMenuOpen.value = false
     return
@@ -151,10 +156,18 @@ function confirmPendingSwitch() {
   const next = pendingSwitch.value
   if (!next) return
   drafts.clear()
+  clearBinaryState()
   saveErrors.clear()
   closeCandidate.value = ''
   discardCandidate.value = ''
   applySource(next)
+}
+
+function clearBinaryState() {
+  binaryStates.clear()
+  binaryBytes.clear()
+  binaryKeys.clear()
+  documentEditors.clear()
 }
 
 function cancelPendingSwitch() {
@@ -210,6 +223,29 @@ function bindEditor(path: string, node: unknown) {
   if (node) editors.set(path, node as InstanceType<typeof WorkspaceCodeEditor>)
   else editors.delete(path)
 }
+const documentEditors = shallowReactive(new Map<string, InstanceType<typeof WorkspaceDocumentEditor>>())
+const binaryBytes = shallowReactive(new Map<string, Uint8Array>())
+const binaryStates = reactive(new Map<string, BinaryState>())
+const binaryKeys = reactive(new Map<string, number>())
+function bindDocumentEditor(path: string, node: unknown) {
+  if (node) documentEditors.set(path, node as InstanceType<typeof WorkspaceDocumentEditor>)
+  else documentEditors.delete(path)
+}
+function binaryStateOf(path: string): BinaryState | undefined {
+  return binaryStates.get(path)
+}
+function bumpBinaryKey(path: string) {
+  binaryKeys.set(path, (binaryKeys.get(path) ?? 0) + 1)
+}
+function hasUnsavedChanges(): boolean {
+  return drafts.size > 0 || [...binaryStates.values()].some(state => state.dirty || state.conflict)
+}
+function forgetBinary(path: string) {
+  binaryStates.delete(path)
+  binaryBytes.delete(path)
+  binaryKeys.delete(path)
+  documentEditors.delete(path)
+}
 const revealError = ref(false)
 const fileRequests = new Map<string, AbortController>()
 const desktopBridge = shallowRef<{ revealWorkspaceToken?: (token: string) => Promise<boolean> }>()
@@ -230,7 +266,7 @@ watch(() => props.sessionId, (id, previousId) => {
       // project source (and its open tabs) can stay put when the root is identical.
       if (startingFromProject && props.sessionMeta?.id !== props.sessionId) return
       if (sameProjectAsSession()) return
-      if (drafts.size > 0 && current) pendingSwitch.value = sessionSource.value
+      if (hasUnsavedChanges() && current) pendingSwitch.value = sessionSource.value
       else applySource(sessionSource.value)
     }
     return
@@ -243,7 +279,7 @@ watch(() => props.sessionId, (id, previousId) => {
 watch(() => props.sessionMeta?.workProjectId, () => {
   if (!props.sessionId || !sessionSource.value) return
   if (activeSource.value?.key === sessionSource.value.key || sameProjectAsSession()) return
-  if (drafts.size > 0 && activeSource.value) pendingSwitch.value = sessionSource.value
+  if (hasUnsavedChanges() && activeSource.value) pendingSwitch.value = sessionSource.value
   else applySource(sessionSource.value)
 })
 
@@ -273,6 +309,10 @@ const errorLabel = (status: number) => status === 403
 
 const activeTab = computed(() => tabs.find(tab => tab.path === activePath.value))
 const activeDraft = computed(() => activePath.value ? drafts.get(draftKey(workspaceUrl.value, activePath.value)) : undefined)
+const isBinaryActive = computed(() => isBinarySnapshot(activeTab.value?.snapshot))
+const activeBinaryState = computed(() => activePath.value ? binaryStateOf(activePath.value) : undefined)
+const activeBinaryDirty = computed(() => Boolean(activeBinaryState.value?.dirty || activeBinaryState.value?.conflict))
+const isDirtyActive = computed(() => Boolean(activeDraft.value) || activeBinaryDirty.value)
 function contentOf(tab: Tab) {
   return drafts.get(draftKey(workspaceUrl.value, tab.path))?.content ?? tab.snapshot?.content ?? ''
 }
@@ -295,6 +335,9 @@ const dirtyPaths = computed(() => {
       if (draftUrl === url) paths.add(path)
     }
     catch { /* Ignore malformed local draft keys. */ }
+  }
+  for (const [path, state] of binaryStates) {
+    if (state.dirty || state.conflict) paths.add(path)
   }
   return paths
 })
@@ -334,7 +377,8 @@ const activeFileContext = computed<IdeFileContext | null>(() => {
     sessionId: source.sessionId,
     lineStart: activeLineStart.value,
     lineEnd: activeLineEnd.value,
-    dirty: drafts.has(draftKey(workspaceUrl.value, tab.path)),
+    dirty: drafts.has(draftKey(workspaceUrl.value, tab.path))
+      || Boolean(binaryStates.get(tab.path)?.dirty || binaryStates.get(tab.path)?.conflict),
   }
 })
 watch(activeFileContext, (context) => {
@@ -357,7 +401,7 @@ async function loadDirectory(path: string, force = false) {
   dirLoading.add(path)
   dirErrors.delete(path)
   try {
-    const { data } = await http.get<{ data: WorkspaceListing }>(`${url}/entries`, path ? { path } : undefined, { signal: request.signal })
+    const { data } = await http.get<{ data: WorkspaceListing }>(`${url}/entries`, path ? { path } : undefined, { signal: request.signal, silentError: true })
     if (request.signal.aborted || workspaceUrl.value !== url) return
     listings.set(path, data.entries)
     if (path === '') {
@@ -413,7 +457,17 @@ async function refreshTree() {
 }
 
 function refreshFile() {
-  if (activeTab.value && !saving.value) void fetchFile(activeTab.value.path, activeTab.value)
+  const tab = activeTab.value
+  if (!tab || saving.value) return
+  if (isBinarySnapshot(tab.snapshot)) {
+    if (activeBinaryDirty.value) {
+      discardCandidate.value = tab.path
+      return
+    }
+    void fetchFile(tab.path, tab, true)
+    return
+  }
+  void fetchFile(tab.path, tab)
 }
 
 function toggleEditor() {
@@ -437,11 +491,29 @@ function onEditorSelection(tab: Tab, selection: { lineStart: number, lineEnd: nu
 
 function confirmClose(path: string) {
   drafts.delete(draftKey(workspaceUrl.value, path))
+  forgetBinary(path)
   closeCandidate.value = ''
   closeTab(path)
 }
 
-async function fetchFile(path: string, tab: Tab) {
+function onDocumentChange(tab: Tab) {
+  const state = binaryStates.get(tab.path)
+  if (state) {
+    state.dirty = true
+    state.error = ''
+  }
+  else {
+    binaryStates.set(tab.path, { dirty: true, conflict: false, error: '' })
+  }
+}
+
+function onDocumentError(tab: Tab, message: string) {
+  const state = binaryStates.get(tab.path)
+  if (state) state.error = message
+  else binaryStates.set(tab.path, { dirty: false, conflict: false, error: message })
+}
+
+async function fetchFile(path: string, tab: Tab, resetBinary = false) {
   const url = workspaceUrl.value
   if (!url) return
   fileRequests.get(path)?.abort()
@@ -450,8 +522,24 @@ async function fetchFile(path: string, tab: Tab) {
   tab.loading = true
   tab.error = undefined
   try {
-    const { data } = await http.get<{ data: FileSnapshot }>(`${url}/file`, { path }, { signal: request.signal })
+    const { data } = await http.get<{ data: FileSnapshot }>(`${url}/file`, { path }, { signal: request.signal, silentError: true })
     if (request.signal.aborted || workspaceUrl.value !== url) return
+    if (isBinarySnapshot(data)) {
+      const plan = planBinaryFetch(binaryStates.get(path), binaryBytes.has(path), resetBinary)
+      // 有未保存草稿时只标冲突:保留旧字节与编辑器实例,不能把磁盘内容盖掉草稿却提示“草稿已保留”。
+      const nextBytes = plan.replaceBytes ? decodeBase64Bytes(data.content) : null
+      tab.snapshot = data
+      if (nextBytes) {
+        bumpBinaryKey(path)
+        binaryBytes.set(path, nextBytes)
+      }
+      if (plan.resetState) binaryStates.set(path, { dirty: false, conflict: false, error: '' })
+      else if (plan.markConflict) {
+        const state = binaryStates.get(path)
+        if (state) state.conflict = true
+      }
+      return
+    }
     tab.snapshot = data
     const draft = drafts.get(draftKey(url, path))
     if (draft && draft.baseline.revision !== data.revision) drafts.set(draftKey(url, path), { ...draft, conflict: true })
@@ -496,6 +584,7 @@ function closeTab(path: string) {
   tabs.splice(index, 1)
   fileRequests.get(path)?.abort()
   fileRequests.delete(path)
+  if (binaryStates.has(path) || binaryBytes.has(path)) forgetBinary(path)
   saveErrors.delete(draftKey(workspaceUrl.value, path))
   tabsFull.value = false
   if (activePath.value === path) activePath.value = tabs[Math.max(0, index - 1)]?.path ?? ''
@@ -504,16 +593,48 @@ function closeTab(path: string) {
 async function save() {
   const url = workspaceUrl.value
   const path = activePath.value
-  const draft = activeDraft.value
-  if (!url || !draft || draft.conflict || saving.value || !canEditActive.value) return
+  const tab = activeTab.value
+  if (!url || !tab || saving.value || !canEditActive.value) return
   const key = draftKey(url, path)
+  const snapshot = tab.snapshot
+  if (isBinarySnapshot(snapshot)) {
+    const state = binaryStates.get(path)
+    if (!state || state.conflict || !state.dirty) return
+    const editor = documentEditors.get(path)
+    if (!editor) return
+    saving.value = true
+    saveErrors.delete(key)
+    try {
+      const bytes = await editor.saveBytes()
+      const { data } = await http.put<{ data: FileSnapshot }>(`${url}/file`, {
+        path, contentBase64: encodeBase64Bytes(bytes), expectedRevision: snapshot!.revision,
+      }, { silentError: true })
+      if (workspaceUrl.value === url) {
+        tab.snapshot = data
+        editor.markSaved?.()
+        state.dirty = false
+        state.conflict = false
+        state.error = ''
+      }
+    }
+    catch (error) {
+      if (codeOf(error) === 'SESSION_WORKSPACE_STALE') state.conflict = true
+      else saveErrors.add(key)
+    }
+    finally {
+      saving.value = false
+    }
+    return
+  }
+  const draft = activeDraft.value
+  if (!draft || draft.conflict) return
   saving.value = true
   saveErrors.delete(key)
   try {
-    const { data } = await http.put<{ data: FileSnapshot }>(`${url}/file`, { path, content: draft.content, expectedRevision: draft.baseline.revision })
+    const { data } = await http.put<{ data: FileSnapshot }>(`${url}/file`, { path, content: draft.content, expectedRevision: draft.baseline.revision }, { silentError: true })
     if (workspaceUrl.value === url) {
-      const tab = tabs.find(item => item.path === path)
-      if (tab) tab.snapshot = data
+      const current = tabs.find(item => item.path === path)
+      if (current) current.snapshot = data
     }
     if (drafts.get(key) === draft) drafts.delete(key)
   }
@@ -533,6 +654,13 @@ async function discard() {
   const tab = activeTab.value
   if (saving.value || !tab) return
   const key = draftKey(url, path)
+  if (isBinarySnapshot(tab.snapshot)) {
+    await fetchFile(path, tab, true)
+    if (workspaceUrl.value !== url || tab.error !== undefined) return
+    binaryStates.set(path, { dirty: false, conflict: false, error: '' })
+    saveErrors.delete(key)
+    return
+  }
   const draft = drafts.get(key)
   await fetchFile(path, tab)
   if (workspaceUrl.value !== url || tab.error !== undefined || drafts.get(key)?.content !== draft?.content) return
@@ -558,7 +686,7 @@ async function revealFolder() {
   if (activeSource.value?.kind !== 'session' || !workspaceUrl.value || !desktopBridge.value?.revealWorkspaceToken) return
   revealError.value = false
   try {
-    const { data } = await http.post<{ data: { token: string } }>(`${workspaceUrl.value}/reveal`, {})
+    const { data } = await http.post<{ data: { token: string } }>(`${workspaceUrl.value}/reveal`, {}, { silentError: true })
     const opened = data?.token ? await desktopBridge.value.revealWorkspaceToken(data.token) : false
     if (!opened) revealError.value = true
   }
@@ -596,7 +724,7 @@ async function openSessionPath(path: string, options?: { lineStart?: number, lin
   const target = sessionSource.value
   if (!target) return false
   if (activeSource.value?.key !== target.key && !sameProjectAsSession()) {
-    if (drafts.size > 0) {
+    if (hasUnsavedChanges()) {
       pendingSwitch.value = target
       return false
     }
@@ -607,7 +735,7 @@ async function openSessionPath(path: string, options?: { lineStart?: number, lin
 }
 
 function hasUnsavedFiles() {
-  return drafts.size > 0
+  return hasUnsavedChanges()
 }
 
 defineExpose({ openPath, openSessionPath, hasUnsavedFiles })
@@ -635,6 +763,7 @@ watch(workspaceUrl, () => {
   tabsFull.value = false
   saveErrors.clear()
   editors.clear()
+  clearBinaryState()
   revealError.value = false
 }, { flush: 'sync' })
 
@@ -646,7 +775,7 @@ watch([workspaceUrl, () => props.visible], ([url, visible]) => {
 }, { immediate: true })
 
 function protectDrafts(event: BeforeUnloadEvent) {
-  if (!drafts.size) return
+  if (!hasUnsavedChanges()) return
   event.preventDefault()
   event.returnValue = ''
 }
@@ -1003,7 +1132,7 @@ onBeforeUnmount(() => {
                 @click="openFile(tab.path)"
               >
                 <span
-                  v-if="drafts.has(draftKey(workspaceUrl, tab.path))"
+                  v-if="drafts.has(draftKey(workspaceUrl, tab.path)) || binaryStates.get(tab.path)?.dirty || binaryStates.get(tab.path)?.conflict"
                   class="tab-dirty"
                   aria-hidden="true"
                 />
@@ -1103,33 +1232,35 @@ onBeforeUnmount(() => {
                 </template>
               </nav>
               <span
-                v-if="activeDraft || !canEditActive"
+                v-if="isDirtyActive || !canEditActive"
                 class="file-hint"
-              >{{ activeDraft ? labels.dirty : labels.readonly }}</span>
-              <button
-                type="button"
-                :aria-label="labels.find"
-                :title="labels.find"
-                :disabled="!editors.has(activePath)"
-                @click="editors.get(activePath)?.find()"
-              >
-                <span
-                  class="i-tabler-search"
-                  aria-hidden="true"
-                />
-              </button>
-              <button
-                type="button"
-                :aria-pressed="wrap"
-                :aria-label="labels.wrap"
-                :title="labels.wrap"
-                @click="wrap = !wrap"
-              >
-                <span
-                  class="i-tabler-text-wrap"
-                  aria-hidden="true"
-                />
-              </button>
+              >{{ isDirtyActive ? labels.dirty : labels.readonly }}</span>
+              <template v-if="!isBinaryActive">
+                <button
+                  type="button"
+                  :aria-label="labels.find"
+                  :title="labels.find"
+                  :disabled="!editors.has(activePath)"
+                  @click="editors.get(activePath)?.find()"
+                >
+                  <span
+                    class="i-tabler-search"
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  type="button"
+                  :aria-pressed="wrap"
+                  :aria-label="labels.wrap"
+                  :title="labels.wrap"
+                  @click="wrap = !wrap"
+                >
+                  <span
+                    class="i-tabler-text-wrap"
+                    aria-hidden="true"
+                  />
+                </button>
+              </template>
               <button
                 type="button"
                 :aria-label="labels.reload"
@@ -1146,7 +1277,7 @@ onBeforeUnmount(() => {
                 v-if="canEditActive"
                 class="file-save"
                 type="button"
-                :disabled="!activeDraft || activeDraft.conflict || saving"
+                :disabled="!isDirtyActive || Boolean(activeBinaryState?.conflict) || saving"
                 :title="labels.save"
                 @click="save"
               >
@@ -1158,10 +1289,10 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <div
-              v-if="activeDraft?.conflict || saveErrors.has(draftKey(workspaceUrl, activePath)) || activeTab?.error !== undefined || activeDraft"
+              v-if="activeDraft?.conflict || activeBinaryState?.conflict || saveErrors.has(draftKey(workspaceUrl, activePath)) || activeTab?.error !== undefined || isDirtyActive || activeBinaryState?.error"
               class="editor-notice"
             >
-              <span role="status">{{ activeDraft?.conflict ? labels.conflict : saveErrors.has(draftKey(workspaceUrl, activePath)) ? labels.saveError : activeTab?.error !== undefined ? errorLabel(activeTab.error) : '' }}</span>
+              <span role="status">{{ activeDraft?.conflict || activeBinaryState?.conflict ? labels.conflict : activeBinaryState?.error ? activeBinaryState.error : saveErrors.has(draftKey(workspaceUrl, activePath)) ? labels.saveError : activeTab?.error !== undefined ? errorLabel(activeTab.error) : isDirtyActive ? labels.dirty : '' }}</span>
               <template v-if="discardCandidate === activePath">
                 <button
                   type="button"
@@ -1178,7 +1309,7 @@ onBeforeUnmount(() => {
                 </button>
               </template>
               <button
-                v-else-if="activeDraft"
+                v-else-if="isDirtyActive"
                 type="button"
                 :disabled="saving"
                 @click="discardCandidate = activePath"
@@ -1196,8 +1327,12 @@ onBeforeUnmount(() => {
               class="editor-statusbar"
               aria-hidden="true"
             >
-              <span class="i-tabler-file-code" />
+              <span :class="isBinaryActive ? 'i-tabler-file-description' : 'i-tabler-file-code'" />
               <span class="status-path">{{ activePath }}</span>
+              <span
+                v-if="isBinaryActive && activeTab?.snapshot?.kind"
+                class="status-lines"
+              >{{ documentKindLabel(activeTab.snapshot.kind) }}<template v-if="activeTab.snapshot.size"> · {{ formatBytes(activeTab.snapshot.size) }}</template></span>
               <span
                 v-if="activeLineStart"
                 class="status-lines"
@@ -1209,7 +1344,7 @@ onBeforeUnmount(() => {
                 :key="tab.path"
               >
                 <CodeEditor
-                  v-if="tab.snapshot"
+                  v-if="tab.snapshot && !isBinarySnapshot(tab.snapshot)"
                   v-show="activePath === tab.path"
                   :ref="node => bindEditor(tab.path, node)"
                   :model-value="contentOf(tab)"
@@ -1220,6 +1355,18 @@ onBeforeUnmount(() => {
                   @update:model-value="handleEditorUpdate(tab, $event)"
                   @selection="onEditorSelection(tab, $event)"
                   @save="save"
+                />
+                <DocumentEditor
+                  v-else-if="tab.snapshot && isBinarySnapshot(tab.snapshot) && binaryBytes.has(tab.path)"
+                  v-show="activePath === tab.path"
+                  :key="`${tab.path}:${binaryKeys.get(tab.path) ?? 0}`"
+                  :ref="node => bindDocumentEditor(tab.path, node)"
+                  :bytes="binaryBytes.get(tab.path)!"
+                  :snapshot="tab.snapshot"
+                  :read-only="!tab.snapshot.canEdit || saving || tab.loading || tab.error !== undefined"
+                  :locale="locale"
+                  @change="onDocumentChange(tab)"
+                  @error="onDocumentError(tab, $event)"
                 />
               </template>
               <template #fallback>

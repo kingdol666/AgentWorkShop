@@ -1,0 +1,142 @@
+{
+  "generatedAt": "2026-12-15T15:05:11.536Z",
+  "home": "D:\\tmp\\aw-connectivity-accept-0306\\desktop-home",
+  "pass": 16,
+  "fail": 0,
+  "results": [
+    {
+      "id": "D0",
+      "name": "验收使用独立 AW_HOME，不触碰真实用户数据目录",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-connectivity-accept-0306\\desktop-home != c:/users/87287/.agentworkshop"
+    },
+    {
+      "id": "D1",
+      "name": "隔离桌面端启动到 ready/online/窗口可见",
+      "pass": true,
+      "detail": "exe=D:\\tmp\\aw-portable-0303\\desktop\\node_modules\\electron\\dist\\electron.exe startup=3702ms port=59750 origin=http://127.0.0.1:59750 version=0.31.0"
+    },
+    {
+      "id": "D2",
+      "name": "隔离桌面环境注册管理员成功",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "D3",
+      "name": "桌面应用顶栏右上角绿色指示灯显示在线",
+      "pass": true,
+      "detail": "{\"vw\":1440,\"btn\":{\"cls\":\"backend-status-btn is-online\",\"tone\":\"success\",\"text\":\"后端正常 4ms\",\"rect\":{\"left\":848,\"top\":13,\"right\":960,\"bottom\":43,\"width\":112,\"height\":30},\"dotBg\":\"rgb(63, 107, 79)\",\"dotW\":\"9px\"},\"header\":{\"left\":228,\"top\":0,\"right\":1440,\"bottom\":56,\"width\":1212,\"height\":56}}"
+    },
+    {
+      "id": "D4",
+      "name": "桌面标题栏服务状态为在线且可点击重连",
+      "pass": true,
+      "detail": "{\"text\":\"已连接\",\"state\":\"online\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "id": "D5",
+      "name": "状态弹层展示延迟/版本/桌面服务详情 + 重新检查/重启后端",
+      "pass": true,
+      "detail": "后端服务连接正常 后端服务运行正常，连接稳定。 · 133 ms 延迟 133 ms 版本 0.31.0 运行时长 16s 事件循环延迟 21 ms 最近正常 23:04:50 连续失败 0 次 桌面服务 运行中 · 端口 59750 重新检查 重启后端 action=重新检查"
+    },
+    {
+      "id": "D6",
+      "name": "重启使用就地二次确认并说明中断影响",
+      "pass": true,
+      "detail": "重启会短暂中断正在运行的任务，会话与已保存数据不会丢失。确定重启后端服务？ 确认重启 取消"
+    },
+    {
+      "id": "D7",
+      "name": "取消重启零请求:后端进程/运行时长/页面/重启计数均未变化",
+      "pass": true,
+      "detail": "{\"pidBefore\":166900,\"pidAfterCancel\":166900,\"uptimeBefore\":16428,\"uptimeAfterCancel\":18270,\"markerAfterCancel\":\"keep\",\"restartCountBefore\":0,\"restartCountAfter\":0}"
+    },
+    {
+      "id": "D8",
+      "name": "确认重启后后端重建、页面自动重载并恢复在线",
+      "pass": true,
+      "detail": "durMs=3231 pidBefore=166900 pidAfter=165056 uptimeReset=2824ms port=59750"
+    },
+    {
+      "id": "D9",
+      "name": "稳定在线时周期探活刷新 desktop-status.json 健康读数(不再停在状态切换时刻)",
+      "pass": true,
+      "detail": "{\"waitedMs\":10177,\"before\":{\"lastOkAt\":1797347095580,\"checkedAt\":1797347095580,\"latencyMs\":1514},\"after\":{\"latencyMs\":4,\"consecutiveFailures\":0,\"lastOkAt\":1797347105593,\"lastError\":null,\"version\":\"0.31.0\",\"uptimeMs\":12836,\"lagMs\":11,\"checkedAt\":1797347105593,\"restartCount\":1}}"
+    },
+    {
+      "id": "D10",
+      "name": "桌面端后端意外退出时展示右上角红色/橙色警告卡(不遮挡页头、无居中错误 toast)",
+      "pass": true,
+      "detail": "{\"status\":\"degraded\",\"tone\":\"warning\",\"text\":\"后端连接出现波动 后端连接出现波动，正在自动重试并检查服务状态… 连接波动 立即重连 重启后端\",\"rect\":{\"left\":1060,\"top\":66,\"right\":1416,\"topGapFromHeader\":10},\"vw\":1440,\"antMessages\":[]}"
+    },
+    {
+      "id": "D11",
+      "name": "无人工操作，桌面壳有界自动恢复后端并重载页面",
+      "pass": true,
+      "detail": "recoveryMs=4254 pidCrash=165056 newPid=154240 port=59750"
+    },
+    {
+      "id": "D12",
+      "name": "标题栏服务状态按钮点击触发重连探活且保持在线",
+      "pass": true,
+      "detail": "{\"text\":\"已连接\",\"state\":\"online\"}"
+    },
+    {
+      "id": "D13",
+      "name": "自动恢复后桌面状态文件 ready/online 且健康字段已更新",
+      "pass": true,
+      "detail": "{\"latencyMs\":2,\"consecutiveFailures\":0,\"lastOkAt\":1797347110569,\"lastError\":null,\"version\":\"0.31.0\",\"uptimeMs\":2960,\"lagMs\":11,\"checkedAt\":1797347110569,\"restartCount\":2}"
+    },
+    {
+      "id": "D14",
+      "name": "桌面壳全程无未捕获 Promise 异常/ReferenceError",
+      "pass": true,
+      "detail": "electron log clean"
+    },
+    {
+      "id": "D15",
+      "name": "桌面页面无未捕获异常/裸 Network Error 文本",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finalStatus": {
+    "schema": 1,
+    "product": "AgentWorkShop",
+    "pid": 159164,
+    "version": "0.31.0",
+    "phase": "ready",
+    "bootStage": "ready",
+    "service": "online",
+    "port": 59750,
+    "origin": "http://127.0.0.1:59750",
+    "windowVisible": true,
+    "windowFocused": true,
+    "trayCreated": true,
+    "settings": {
+      "closeToTray": true,
+      "launchAtLogin": false,
+      "startHidden": false,
+      "trayNotifications": true,
+      "autoCheckUpdates": true,
+      "autoUpdate": false,
+      "updateProxyMode": "system"
+    },
+    "backend": {
+      "latencyMs": 2,
+      "consecutiveFailures": 0,
+      "lastOkAt": 1797347110569,
+      "lastError": null,
+      "version": "0.31.0",
+      "uptimeMs": 2960,
+      "lagMs": 11,
+      "checkedAt": 1797347110569,
+      "restartCount": 2
+    },
+    "startedAt": "2026-12-15T15:04:33.432Z",
+    "updatedAt": "2026-12-15T15:05:10.569Z",
+    "lastError": null
+  },
+  "pageErrors": []
+}

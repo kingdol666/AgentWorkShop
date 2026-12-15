@@ -2,14 +2,16 @@
  * 全局后端连接监控 store。
  *
  * 单一探活源:/api/health(3s 超时、单飞、指数退避 + 抖动、页面可见性/online 事件即时探活)。
- * - 单次失败先 degraded(横幅提示),连续失败达到阈值才 offline;
+ * - 单次失败先 degraded(右上角提示卡),连续失败达到阈值才 offline;
  * - workspace 尚未就绪单独标 WORKSHOP_STARTING,1s 后重试;
- * - 恢复后立即唤醒 WebSocket、广播 aw:backend-reconnected,UI 给出恢复提示;
+ * - 恢复后立即唤醒 WebSocket、广播 BACKEND_RECONNECTED_EVENT,UI 给出恢复提示;
  * - 桌面端经 window.awDesktop 联动壳层的后端探活/重启能力,Web 端只提供立即重连。
  */
 import { defineStore } from 'pinia'
 import {
+  BACKEND_RECONNECTED_EVENT,
   HEALTH_PROBE_TIMEOUT_MS,
+  HEALTH_SLOW_LAG_MS,
   HEALTH_SLOW_LATENCY_MS,
   classifyHealthResponse,
   emitBackendSignal,
@@ -52,6 +54,8 @@ interface DesktopConnectionBridge {
 const RECOVERED_NOTICE_MS = 5_000
 let healthTimer: ReturnType<typeof setTimeout> | null = null
 let inFlightProbe: Promise<HealthProbeResult> | null = null
+let activeProbeAbort: AbortController | null = null
+let probeGeneration = 0
 let signalUnsubscribe: (() => void) | null = null
 let desktopUnsubscribe: (() => void) | null = null
 let windowListenersBound = false
@@ -67,6 +71,14 @@ function desktopBridge(): DesktopConnectionBridge | null {
 
 function failedProbe(errorCode: HealthProbeResult['errorCode'], errorMessage: string, status = 0): HealthProbeResult {
   return { ok: false, status, latencyMs: null, payload: null, errorCode, errorMessage }
+}
+
+/** 作废仍在途的探活:中止 fetch、递增代次,确保旧结果不会回写状态或重新排定时器。 */
+function invalidateProbe(): void {
+  probeGeneration += 1
+  activeProbeAbort?.abort()
+  activeProbeAbort = null
+  inFlightProbe = null
 }
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
@@ -112,7 +124,7 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
     retryCount: 0,
     nextRetryAt: 0,
     probing: false,
-    manualProbe: false,
+    panelOpen: false,
     recoveredAt: 0,
     recoveredFrom: '' as '' | 'degraded' | 'offline' | 'restart',
     version: '',
@@ -162,8 +174,9 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
       desktopUnsubscribe?.()
       desktopUnsubscribe = null
       this.unbindWindowEvents()
+      invalidateProbe()
       this.probing = false
-      this.manualProbe = false
+      this.panelOpen = false
     },
 
     detectDesktopBridge(): void {
@@ -250,47 +263,47 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
       }
     },
 
-    async probe(reason = 'auto', options: { manual?: boolean } = {}): Promise<HealthProbeResult> {
+    async probe(reason = 'auto', options: { manual?: boolean, force?: boolean } = {}): Promise<HealthProbeResult> {
       if (typeof window === 'undefined') return failedProbe('NETWORK', '仅浏览器端可探活')
       if (this.restarting) return failedProbe('NETWORK', '后端重启中')
-      if (options.manual) {
-        this.probing = true
-        this.manualProbe = true
-      }
-      if (inFlightProbe) {
+      if (options.manual) this.probing = true
+      if (inFlightProbe && !options.force) {
         try {
           return await inFlightProbe
         }
         finally {
-          if (options.manual) {
-            this.probing = false
-            this.manualProbe = false
-          }
+          if (options.manual) this.probing = false
         }
       }
       this.clearHealthTimer()
-      const task = this.runProbe(reason)
+      if (options.force) activeProbeAbort?.abort()
+      const generation = ++probeGeneration
+      const controller = new AbortController()
+      activeProbeAbort = controller
+      const task = this.runProbe(reason, generation, controller.signal)
       inFlightProbe = task
       try {
         return await task
       }
       finally {
-        if (inFlightProbe === task) inFlightProbe = null
-        if (options.manual) {
-          this.probing = false
-          this.manualProbe = false
+        if (inFlightProbe === task) {
+          inFlightProbe = null
+          if (activeProbeAbort === controller) activeProbeAbort = null
         }
+        if (options.manual && generation === probeGeneration) this.probing = false
       }
     },
 
-    async runProbe(_reason: string): Promise<HealthProbeResult> {
+    async runProbe(_reason: string, generation = probeGeneration, abortSignal?: AbortSignal): Promise<HealthProbeResult> {
       const startedAt = Date.now()
+      const timeoutSignal = AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS)
+      const signal = abortSignal ? AbortSignal.any([abortSignal, timeoutSignal]) : timeoutSignal
       let result: HealthProbeResult
       try {
         const res = await fetch('/api/health', {
           cache: 'no-store',
           headers: { accept: 'application/json' },
-          signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
+          signal,
         })
         const latencyMs = Math.max(0, Date.now() - startedAt)
         let raw: unknown = null
@@ -304,13 +317,15 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
       }
       catch (err) {
         const error = err as { name?: string }
-        const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        const timeout = timeoutSignal.aborted || error?.name === 'TimeoutError'
+          || (error?.name === 'AbortError' && !abortSignal?.aborted)
         result = failedProbe(
           timeout ? 'TIMEOUT' : 'NETWORK',
-          timeout ? '健康检查超时' : '无法连接后端服务',
+          timeout ? '健康检查超时' : abortSignal?.aborted ? '探活已被新请求替代' : '无法连接后端服务',
         )
       }
-      if (this.restarting) return result
+      // 手动重连可以作废仍在途的旧探活:旧结果返回后不得覆盖新状态或重新排定时器。
+      if (this.restarting || generation !== probeGeneration) return result
       const priorStatus = this.status
       this.lastCheckAt = Date.now()
 
@@ -319,11 +334,11 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
         this.applyHealthPayload(payload, result.latencyMs)
         // 探活成功但延迟过高或事件循环明显阻塞:保持 degraded 告警并缩短下一次探活,
         // 不直接判离线(进程还活着,只是慢),让用户看到"后端响应缓慢"而非误报断连。
-        const slow = (result.latencyMs ?? 0) >= HEALTH_SLOW_LATENCY_MS || (payload.lagMs ?? 0) >= 1_000
+        const slow = (result.latencyMs ?? 0) >= HEALTH_SLOW_LATENCY_MS || (payload.lagMs ?? 0) >= HEALTH_SLOW_LAG_MS
         if (slow) {
           this.status = 'degraded'
           this.lastErrorCode = 'SLOW'
-          this.lastError = payload.lagMs && payload.lagMs >= 1_000
+          this.lastError = payload.lagMs && payload.lagMs >= HEALTH_SLOW_LAG_MS
             ? `事件循环延迟 ${payload.lagMs} ms`
             : `健康检查耗时 ${result.latencyMs ?? 0} ms`
           this.consecutiveFailures = 0
@@ -400,7 +415,7 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
       }
       catch { /* WS 尚未创建时由订阅方自行建连 */ }
       try {
-        window.dispatchEvent(new CustomEvent('aw:backend-reconnected', {
+        window.dispatchEvent(new CustomEvent(BACKEND_RECONNECTED_EVENT, {
           detail: { from: this.recoveredFrom, latencyMs: this.latencyMs, at: this.recoveredAt },
         }))
       }
@@ -411,10 +426,9 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
     },
 
     async reconnectNow(): Promise<boolean> {
-      if (typeof window === 'undefined' || this.restarting) return false
+      if (typeof window === 'undefined' || this.restarting || this.probing) return false
       this.clearHealthTimer()
       this.probing = true
-      this.manualProbe = true
       try {
         const bridge = desktopBridge()
         if (bridge?.reconnectBackend) {
@@ -424,12 +438,11 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
           }
           catch { /* 桌面桥不可用时退回纯 HTTP 探活 */ }
         }
-        const result = await this.probe('manual', { manual: true })
+        const result = await this.probe('manual', { manual: true, force: true })
         return result.ok
       }
       finally {
         this.probing = false
-        this.manualProbe = false
       }
     },
 
@@ -440,6 +453,9 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
         return { ok: false, error: '仅桌面端支持重启后端服务' }
       }
       if (this.restarting) return { ok: false, error: '后端正在重启中' }
+      if (this.probing) return { ok: false, error: '正在检查后端连接，请稍候' }
+      // 重启会替换整个 backend host:必须先作废旧探活,重启后的探活才不会被旧 in-flight 请求劫持。
+      invalidateProbe()
       this.restarting = true
       this.status = 'restarting'
       this.lastError = ''
@@ -454,7 +470,8 @@ export const useBackendConnectionStore = defineStore('workshop.backendConnection
           this.restarting = false
           this.status = 'degraded'
           this.lastErrorCode = 'WORKSHOP_STARTING'
-          const probe = await this.probe('restart-complete')
+          // manual 让 probing 在整个重启后探活期间保持 true,防止并发再次重启作废这一次探活。
+          const probe = await this.probe('restart-complete', { force: true, manual: true })
           return probe.ok ? { ok: true } : { ok: false, error: probe.errorMessage || '后端重启后尚未就绪' }
         }
         this.restarting = false

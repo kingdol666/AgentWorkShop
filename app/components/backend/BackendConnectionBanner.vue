@@ -1,17 +1,20 @@
 <script setup lang="ts">
 /**
- * 全局后端连接横幅:后端异常时固定展示,恢复后短暂展示绿色恢复提示。
- * 只在有连接问题时占据视觉焦点,常态不遮挡页面;顶栏状态按钮提供常驻详情入口。
+ * 右上角后端连接提示卡:异常时在页头下方自然滑出,不遮挡页头/页面中心;恢复后短暂展示绿色提示。
+ * 用户可以收起提示,顶栏状态灯仍保持红/橙提醒并可再次打开详情;状态切换时提示重新出现。
  */
 import { useBackendConnectionStore } from '~/stores/workshop/backend'
+import { backendStatusTone } from '~/utils/backend-connectivity'
 import BackendConnectionPanel from './BackendConnectionPanel.vue'
 
 const store = useBackendConnectionStore()
 const showRecovered = ref(false)
+const dismissed = ref(false)
 let recoveredTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(() => store.recoveredAt, (at) => {
   if (!at) return
+  dismissed.value = false
   showRecovered.value = true
   if (recoveredTimer) clearTimeout(recoveredTimer)
   recoveredTimer = setTimeout(() => {
@@ -20,14 +23,31 @@ watch(() => store.recoveredAt, (at) => {
   }, 4_500)
 }, { immediate: true })
 
+watch(() => store.status, () => {
+  // 新的状态(含首次从 online 变为警告/错误)重新展示提示,避免用户上次收起后错过新问题。
+  dismissed.value = false
+})
+
 onBeforeUnmount(() => {
   if (recoveredTimer) clearTimeout(recoveredTimer)
 })
 
-const issueVisible = computed(() =>
+const issueStatus = computed(() =>
   store.status === 'degraded' || store.status === 'offline' || store.status === 'restarting')
-const visible = computed(() => issueVisible.value || showRecovered.value)
-const variantStatus = computed(() => issueVisible.value ? store.status : 'online')
+// 详细弹层展开时收起提示卡,避免两层浮层重叠;关闭弹层后若仍异常会重新出现。
+const issueVisible = computed(() => issueStatus.value && !store.panelOpen)
+const visible = computed(() => (issueVisible.value && !dismissed.value) || (showRecovered.value && !store.panelOpen))
+const variantStatus = computed(() => issueStatus.value ? store.status : 'online')
+const tone = computed(() => backendStatusTone(variantStatus.value))
+
+function dismissNotice(): void {
+  dismissed.value = true
+  showRecovered.value = false
+  // 按钮随提示卡移除,把焦点送回常驻状态灯,避免键盘焦点掉到 body。
+  void nextTick(() => {
+    document.querySelector<HTMLElement>('[data-testid="backend-status-button"]')?.focus()
+  })
+}
 </script>
 
 <template>
@@ -38,7 +58,8 @@ const variantStatus = computed(() => issueVisible.value ? store.status : 'online
         class="backend-banner-host"
         data-testid="backend-connection-banner"
         :data-status="variantStatus"
-        :role="issueVisible ? 'alert' : 'status'"
+        :data-tone="tone"
+        role="status"
         aria-live="polite"
       >
         <div
@@ -48,6 +69,8 @@ const variantStatus = computed(() => issueVisible.value ? store.status : 'online
           <BackendConnectionPanel
             variant="banner"
             :detailed="false"
+            :dismissible="issueVisible"
+            @dismiss="dismissNotice"
           />
         </div>
       </div>
@@ -58,42 +81,56 @@ const variantStatus = computed(() => issueVisible.value ? store.status : 'online
 <style scoped>
 .backend-banner-host {
   position: fixed;
-  top: 12px;
-  left: 50%;
+  top: calc(var(--app-header-h, 56px) + 10px);
+  right: 16px;
   z-index: 1100;
-  width: min(760px, calc(100vw - 24px));
-  transform: translateX(-50%);
+  width: min(356px, calc(100vw - 24px));
   pointer-events: none;
 }
 
 .backend-banner-card {
-  padding: 11px 14px;
+  --bc-tone: var(--tone-warning-dot);
+
+  padding: 12px 13px 12px 14px;
   pointer-events: auto;
   background: var(--chat-surface, var(--paper-raised));
-  border: 1px solid var(--chat-line-strong, var(--line-strong));
-  border-left: 3px solid var(--tone-warning-dot);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgb(12 10 9 / 14%);
+  border: 1px solid color-mix(in srgb, var(--bc-tone) 24%, var(--chat-line, var(--line)));
+  border-left: 3px solid var(--bc-tone);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(12 10 9 / 12%), 0 1px 2px rgb(12 10 9 / 6%);
+  backdrop-filter: var(--ui-material-filter);
 }
 
-.backend-banner-card.is-offline,
+.backend-banner-card.is-degraded,
 .backend-banner-card.is-restarting {
-  border-left-color: var(--tone-danger-dot);
+  --bc-tone: var(--tone-warning-dot);
+}
+
+.backend-banner-card.is-offline {
+  --bc-tone: var(--tone-danger-dot);
 }
 
 .backend-banner-card.is-online {
-  border-left-color: var(--tone-success-dot);
+  --bc-tone: var(--tone-success-dot);
 }
 
 .bc-banner-enter-active,
 .bc-banner-leave-active {
-  transition: opacity 180ms ease-out, transform 180ms ease-out;
+  transition: opacity 190ms ease-out, transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .bc-banner-enter-from,
 .bc-banner-leave-to {
   opacity: 0;
-  transform: translate(-50%, -8px);
+  transform: translateX(10px);
+}
+
+@media (max-width: 640px) {
+  .backend-banner-host {
+    top: calc(var(--app-header-h, 56px) + 8px);
+    right: 10px;
+    width: calc(100vw - 20px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

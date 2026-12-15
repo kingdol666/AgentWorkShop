@@ -1,0 +1,120 @@
+{
+  "pass": 19,
+  "fail": 0,
+  "results": [
+    {
+      "id": "S1",
+      "name": "setup workspace/project/channel/session",
+      "pass": true,
+      "detail": "{\"workspaceId\":\"6c98ed54-42bc-40fc-9508-b9552293e633\",\"workProjectId\":\"wp-774aaa99-0476-4edd-aa83-f18e9ca5fcd8\",\"channelId\":\"fbcd98d4-2213-4524-9c99-c16cc2c70ad3\",\"sessionId\":\"cs-2154b57c\",\"wsErr\":\"ok\",\"wpErr\":\"ok\",\"chErr\":\"ok\",\"sessErr\":\"ok\"}"
+    },
+    {
+      "id": "T1",
+      "name": "文本文件 CodeMirror 打开",
+      "pass": true,
+      "detail": "9123›第一行第二行"
+    },
+    {
+      "id": "T2",
+      "name": "文本文件编辑保存写回磁盘",
+      "pass": true,
+      "detail": "第一行\n第二行\nTEXT_EDIT_2026"
+    },
+    {
+      "id": "T3",
+      "name": "SVG 以文本编辑器打开并可编辑",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "T4",
+      "name": "旧式 .doc 显示明确不支持提示(不崩溃)",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "I1",
+      "name": "PNG 图片查看渲染",
+      "pass": true,
+      "detail": "{\"w\":512,\"h\":512}"
+    },
+    {
+      "id": "P1",
+      "name": "PDF 查看渲染 canvas",
+      "pass": true,
+      "detail": "{\"w\":703,\"h\":910,\"text\":\"1 / 8\"}"
+    },
+    {
+      "id": "P2",
+      "name": "PDF 页面旋转/添加空白页触发未保存状态",
+      "pass": true,
+      "detail": "未保存放弃修改"
+    },
+    {
+      "id": "P3",
+      "name": "PDF 原生编辑保存写回磁盘(旋转 90° + 新增空白页)",
+      "pass": true,
+      "detail": "{\"before\":380904,\"after\":475223,\"beforeCount\":8,\"afterCount\":9,\"rotation\":90,\"expectedRotation\":90}"
+    },
+    {
+      "id": "X1",
+      "name": "XLSX 工作簿表格渲染",
+      "pass": true,
+      "detail": "{\"rows\":12,\"inputs\":96}"
+    },
+    {
+      "id": "X2",
+      "name": "XLSX 单元格编辑触发未保存",
+      "pass": true,
+      "detail": "未保存放弃修改"
+    },
+    {
+      "id": "X3",
+      "name": "XLSX 保存后原生工作簿内容更新且公式保留",
+      "pass": true,
+      "detail": "{\"A5\":\"已编辑\",\"F2\":{\"formula\":\"B2+C2\",\"result\":213.7},\"bytes\":6753}"
+    },
+    {
+      "id": "D1",
+      "name": "DOCX 查看渲染",
+      "pass": true,
+      "detail": "{\"loading\":false,\"text\":\"experiment-analysis.docx\\n▾\\n▾\\nEditing\\n▾\\n2\\n1\\n1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n14\\n15\\n16\\n17\\n18\\n19\\n\\n\\n\\n\\nA1/A2 Experiment Plan\\n\\n\\n1\\n\\n\\n\\nExperiment Report\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\nA1/A2 实验预注册\\n\\n\\n审批门消融与 Agent \\nHarness 可替换性\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\nAgentWorkShop 实验方案\\n\\n\\n2026年10月30日\\n\\n\\n\\f\\n\\n\\n\\n\\n\\n\\nA1/A2 Experiment Plan\\n\\n\\n2\\n\\n\\n\\nD\",\"cls\":\"docx-image-insert__input\",\"editable\":[{\"cls\":\"docx-pages\",\"rect\":{\"x\":582,\"y\":371,\"w\":588,\"h\":6244}}]}"
+    },
+    {
+      "id": "D2",
+      "name": "DOCX 原生编辑触发未保存",
+      "pass": true,
+      "detail": "未保存放弃修改"
+    },
+    {
+      "id": "D3",
+      "name": "DOCX 原生编辑保存写回 word/document.xml",
+      "pass": true,
+      "detail": "before=211401 after=216321"
+    },
+    {
+      "id": "P4",
+      "name": "PPTX 查看渲染",
+      "pass": true,
+      "detail": "{\"loading\":false,\"text\":\"1\\nSlide 1\\nAGENTWORKSHOP   /   INDUSTRIAL OPTIMIZATION\\n薄膜双拉产线\\n闭环优化架构\\n以受治理的建议驱动现场改进\\n以真实回读与质量反馈推动下一轮优化\\n薄膜双拉工艺场景示意\\n  ·  \\n基于\\n AgentWorkShop \\n通用闭环能力\\n现场数据\\n工况\\n · \\n配方\\n · \\n质量\\n安全决策\\n安全边界\\n · \\n互校\\n受控执行\\n审批\\n · DCW · \\n回读\\n实测反馈\\n复测\\n · \\n对账\\n · \\n校准\\n↘\\n↙\\n↖\\n↗\\n人机协同\\n治理闭环\\n01  /  03\\n2\\nSlide 2\\n01   /   SYSTEM MAP\\n系统闭环总览\\n从现场状态形成可审阅\",\"svg\":35,\"canvas\":0,\"html\":120542,\"editable\":[]}"
+    },
+    {
+      "id": "P5",
+      "name": "PPTX 原生文本编辑触发未保存",
+      "pass": true,
+      "detail": "未保存放弃修改"
+    },
+    {
+      "id": "P6",
+      "name": "PPTX 原生编辑保存写回 slide XML",
+      "pass": true,
+      "detail": "before=40648 after=41367 slideHasMarker=true"
+    },
+    {
+      "id": "E1",
+      "name": "IDE 打开文档过程无未捕获页面异常",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}

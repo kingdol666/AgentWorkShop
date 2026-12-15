@@ -1,0 +1,67 @@
+{
+  "pass": 10,
+  "fail": 0,
+  "results": [
+    {
+      "id": "DI0",
+      "name": "独立 AW_HOME 桌面验收",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-ide-accept-0306\\desktop-ide-home"
+    },
+    {
+      "id": "DI1",
+      "name": "桌面壳启动 ready 且隔离服务健康",
+      "pass": true,
+      "detail": "port=59795 version=0.31.0"
+    },
+    {
+      "id": "DI2",
+      "name": "桌面环境种子 workspace/project/channel/session",
+      "pass": true,
+      "detail": "{\"ws\":200,\"wp\":200,\"ch\":200,\"sess\":200,\"wpMsg\":\"ok\",\"sessMsg\":\"ok\"}"
+    },
+    {
+      "id": "DI3",
+      "name": "桌面 IDE 渲染 PPTX 原生编辑器",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "DI4",
+      "name": "桌面 IDE 渲染 DOCX 原生编辑器",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "DI5",
+      "name": "桌面 IDE 渲染 PDF",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "DI6",
+      "name": "桌面 IDE 渲染 XLSX 表格",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "DI7",
+      "name": "桌面 IDE 渲染 PNG 图片",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "DI8",
+      "name": "桌面 IDE 顶栏连接状态保持绿色在线",
+      "pass": true,
+      "detail": "{\"tone\":\"success\",\"text\":\"后端正常\"}"
+    },
+    {
+      "id": "DI9",
+      "name": "桌面 IDE 多格式打开无未捕获异常",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "pageErrors": []
+}

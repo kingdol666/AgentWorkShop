@@ -30,7 +30,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.30.5 (released 2026-12-15)**. The latest published build is [v0.30.5](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.30.5); the release page lists its actual version and assets.
+Current source version: **v0.31.0 (released 2026-12-15)**. The latest published build is [v0.31.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.31.0); the release page lists its actual version and assets.
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 
@@ -66,7 +66,7 @@ The [simulated-line walkthrough](https://kingdol666.github.io/AgentWorkShop/en/g
 
 **Workflow Workspace → Channel → Session.** A Workspace organizes Channels, a Channel defines the team and its authority, and a Session isolates execution and private memory. Within the selected Channel, sessions tied to the same registered working directory appear together. Sessions without a registered directory or Project use the Channel’s default directory group. Select **Load more sessions** to append the next page. See the [Workbench guide](https://kingdol666.github.io/AgentWorkShop/en/guide/harness-ui.html).
 
-The desktop Workbench opens in an IDE workspace view by default: the explorer auto-expands the current session directory or registered project folder (switch projects or register another folder), the middle multi-tab editor provides file search, breadcrumbs, save and revision conflict protection, and the right Agent chat dock injects the open file’s workspace-relative path and selected line range into the session prompt. Tool calls summarize read/run/edited items and open line-numbered file content or diffs on click.
+The desktop Workbench opens in an IDE workspace view by default: the explorer auto-expands the current session directory or registered project folder (switch projects or register another folder), the middle multi-tab editor provides file search, breadcrumbs, save and revision conflict protection, and the right Agent chat dock injects the open file’s workspace-relative path and selected line range into the session prompt. Beyond text and code, the IDE opens and edits real documents: DOCX and PPTX with native OOXML editing, PDF page editing (rotate, add/delete/reorder pages), XLSX workbook cells and formulas, plus PNG/JPEG/GIF/WebP/BMP previews; each format saves back with revision conflict protection. Tool calls summarize read/run/edited items and open line-numbered file content or diffs on click.
 
 <p align="center">
   <img src="./docs/site/public/workbench/session-console.webp" alt="The AgentWorkShop Workbench: channel and session rail, conversation timeline, and task result block" width="92%">
