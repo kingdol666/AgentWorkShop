@@ -9,8 +9,8 @@
     "typecheck": "pass",
     "unit": {
       "command": "pnpm test:unit",
-      "tests": 3379,
-      "pass": 3370,
+      "tests": 3382,
+      "pass": 3373,
       "fail": 0,
       "skipped": 9
     },
@@ -27,9 +27,18 @@
     "skills": "197/197",
     "bootSmoke": "6/6",
     "frontendLifecycleContract": "8/8",
-    "targetedRendererTests": "22/22",
+    "targetedRendererTests": "54/54 across markdown-renderer, chat-markdown-rendering, workshop-artifacts, workshop-tool-activity and agent-blocks",
     "productionBuild": "pass"
   },
+  "reviewFixes": [
+    "Context-aware mention/citation restoration keeps plain text inside code spans, fenced code and link attributes instead of injecting nested HTML.",
+    "AgentToolBlock validation now bounds and types errorText.",
+    "Reply copy uses the rendered message body (including /skill argument text).",
+    "Named deliverables remain visible; only duplicate output artifacts matching the reply are suppressed.",
+    "Completed tool rows keep status/elapsed alongside inline result text; error rows show error result inline.",
+    "Shared useCopyFeedback composable and artifact payload helpers remove duplicated clipboard/artifact logic; MarkdownContent variant simplified to compact boolean.",
+    "External images use referrerpolicy=no-referrer; renderer naming cleaned up."
+  ],
   "markdownRenderer": {
     "component": "app/components/workshop/MarkdownContent.vue",
     "engine": "marked@18.0.11",
