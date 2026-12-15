@@ -252,7 +252,10 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       if (nodeFilter.length > 0 && !nodeFilter.includes(n.id)) return false
       return true
     })
-    const series = await getTsdb().queryTagged({
+    // 多通道共享一个 limit 会先返回最旧桶并截断最新桶(6 通道 × 200 桶 > 800);
+    // 逐节点取窗口末尾 limit 个桶,保证实时/托底聚合看到的是最新窗口。
+    const { queryTaggedLatest } = await import('../../daq/storage/latest-window')
+    const series = await queryTaggedLatest(getTsdb(), {
       productId: opts.productId,
       recipeId: opts.recipeId,
       lineId: opts.lineId,
@@ -260,7 +263,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       fromMs: opts.fromMs,
       toMs: opts.toMs,
       bucketMs,
-      limit: opts.limit,
+      limit: opts.limit ?? 2000,
     })
     const channels: LineQueryResult['channels'] = []
     for (const n of nodes) {

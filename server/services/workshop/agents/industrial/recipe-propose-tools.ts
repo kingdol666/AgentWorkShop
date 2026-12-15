@@ -26,9 +26,10 @@ import { assertRecipeOpInterval } from '../../dcw/recipe-op-anchor'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { recordOps } from '../../ops/ops'
 import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
+import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
-import { agentOpsScope, channelIdOfAgent, revalidateApprovedAction, sessionRecipeError } from './ops-tools'
+import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, revalidateApprovedAction, sessionRecipeError } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
 
@@ -199,8 +200,13 @@ export async function toolRecipePropose(agentId: string, args: {
     return { text: err instanceof Error ? err.message : String(err), isError: true }
   }
 
-  // ---------- ⑤ 预检(量程∩参数∩产品∩**当前活动配方窗口**;步长/60s/保持窗不适用 recipe) ----------
+  // 试验节拍预检:propose 下发走 trial 语义,注定被节拍拒绝的提案不创建审批卡。
+  const trialCadenceError = getDcwController().trialCadenceError(recipe.lineId)
+  if (trialCadenceError) return { text: trialCadenceError, isError: true }
+
+  // ---------- ⑤ 预检(量程∩参数∩产品∩**当前活动配方窗口**∩单步上限) ----------
   // 配方窗口是当前批次的安全工艺窗:提案不能借 recipe 下发路径绕过它(否则 48 上限可被写到 49)。
+  // Agent 配方下发在 write() 咽喉点按 source='agent' 执行单步上限,预检必须镜像同一判定。
   // 若需要放宽窗口,先由人通过 recipe_update 修改配方 min/max,再提交新提案。
   const preflightNotes: string[] = []
   for (const pkg of packages) {
@@ -226,6 +232,22 @@ export async function toolRecipePropose(agentId: string, args: {
       // 提案预检必须含当前活动配方窗口;执行仍走 recipe 批量路径,但不得把越窗值带入审批。
       const pf = evaluateRecipeParamLimits(node, p.to, { skipRecipe: false })
       if (!pf.ok) return fail(pf.violations[0] ?? '写入限界校验失败')
+      const stepViolation = recipeStepLimitViolation(node, p.to)
+      if (stepViolation) return fail(stepViolation)
+      try {
+        const ontGuard = evaluateOntologyGuardsForNodes(
+          recipe.lineId,
+          [{ nodeId: p.nodeId, from: p.from, to: p.to }],
+          { productId: recipe.productId, recipeId: recipe.id },
+        )
+        if (ontGuard.blocked) {
+          const v = ontGuard.violations[0]!
+          return fail(`本体运行时守卫阻断:${v.message}(规则 ${v.ruleId};本体包 ${ontGuard.packHash.slice(0, 12)})`)
+        }
+      }
+      catch (err) {
+        if ((err as { code?: string })?.code !== 'AML_NOT_READY') return fail(`本体运行时守卫求值失败:${err instanceof Error ? err.message : String(err)}`)
+      }
       return true
     })
   }

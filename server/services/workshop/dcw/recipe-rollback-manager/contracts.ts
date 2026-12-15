@@ -22,5 +22,5 @@ export abstract class RecipeRollBackManagerContracts {
   protected abstract fillMetrics(record: OptimizationRecord, slot: 'baseline' | 'windowAgg', fromMs: number, toMs: number): Promise<void>
   abstract isStale(record: OptimizationRecord): boolean
   protected abstract markGoodFromRecord(record: OptimizationRecord): void
-  protected abstract resolvePolicy(nodeId: string, actor: string): 'auto_rollback' | 'approve_rollback' | 'observe_only'
+  protected abstract resolvePolicy(nodeId: string, actor: string, scope?: { lineId?: string, recipeId?: string | null }): 'auto_rollback' | 'approve_rollback' | 'observe_only'
 }

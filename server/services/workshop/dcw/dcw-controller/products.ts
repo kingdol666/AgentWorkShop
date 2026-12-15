@@ -9,7 +9,7 @@ import { assertProductParamLimits } from './helpers'
 import { getActiveLineRun } from '../line-run'
 import { getDcwLineRepo } from '../dcw-line.repo'
 import { getDcwProductRepo } from '../dcw-product.repo'
-import { getDcwRecipeRepo } from '../dcw-recipe.repo'
+import { getDcwRecipeRepo, resolveRunSampleScope } from '../dcw-recipe.repo'
 
 export abstract class DcwControllerProducts extends DcwControllerLines {
   listProducts(): ProductView[] {
@@ -59,8 +59,9 @@ export abstract class DcwControllerProducts extends DcwControllerLines {
     const repo = getDcwRecipeRepo()
     const run = repo.runById(id)
     if (!run) throw new AppError(404, ErrorCodes.NOT_FOUND, `批次不存在: ${id}`)
-    const endMs = run.endedAt ? Date.parse(run.endedAt) : Date.now()
-    const startMs = Date.parse(run.startedAt)
+    const sampleScope = resolveRunSampleScope(id)
+    const startMs = sampleScope?.fromMs ?? Date.parse(run.startedAt)
+    const endMs = sampleScope?.toMs ?? (run.endedAt ? Date.parse(run.endedAt) : Date.now())
     const writes = repo.historyInWindow(run.startedAt, run.endedAt, id)
     const { getDaqNodeRepo } = await import('../../daq/daq-node.repo')
     const { getTsdb, waitForTsdb } = await import('../../daq/storage')
@@ -77,7 +78,7 @@ export abstract class DcwControllerProducts extends DcwControllerLines {
           lineId: run.lineId,
           productId: run.productId,
           recipeId: run.recipeId,
-          runId: run.id,
+          ...(sampleScope?.queryRunId ? { runId: sampleScope.queryRunId } : {}),
           nodeIds: [node.id],
           fromMs: startMs,
           toMs: endMs,

@@ -30,6 +30,10 @@ import { executionModeOfAgent } from '../execution-mode'
 import { getAmlRuntime } from '../../aml/runtime'
 import { markProposalStatus, validateProposalForDispatch } from '../../experience/parameter-proposal'
 import { markRecipeProposalsAccepted } from '../../db/improvement.repo'
+import { canonicalHash, canonicalJson } from '@/shared/context/hash'
+import { createSessionBindingOverrideRepo } from '../../db/session-binding.repo'
+import { assertStepLimit } from '../../dcw/param-limits'
+import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 
 // ================================================================
 // 运维日志 / Recipe 变更史查询(Agent 自查面:负责产线 scoped)
@@ -793,6 +797,69 @@ export function sessionRecipeError(scope: ChannelSessionExecutionScope | undefin
   return null
 }
 
+/**
+ * 授权配方更新/回退成功后同步 Session 范围:
+ * 1) 同回合内存 scope 立即更新(否则同一回合的 recipe_update → recipe_apply 必失败);
+ * 2) 持久化 session_binding_overrides 覆盖行,使下一回合按最新配方定义解析(不再是死快照)。
+ * 仅对 Auth 已放行且已在 Session 快照内的同一配方调用;不扩大 product/line/recipe 集合。
+ */
+function syncSessionRecipeScope(agentId: string, sessionScope: ChannelSessionExecutionScope | undefined, recipeId: string): boolean {
+  if (!sessionScope) return true
+  const frozen = sessionScope.recipes.find(item => item.id === recipeId)
+  if (!frozen) return true
+  const recipe = getDcwRecipeRepo().byId(recipeId)
+  if (!recipe) return false
+  frozen.version = recipe.version ?? 1
+  frozen.contentHash = recipeDefinitionHash(recipe)
+  try {
+    const channelId = currentExecutionScope()?.channelId || channelIdOfAgent(agentId)
+    if (!channelId) return false
+    const overrides = createSessionBindingOverrideRepo(getAmlRuntime().db)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = overrides.get(sessionScope.sessionId)
+      let expectedRevision = 0
+      let productId = sessionScope.productId
+      let lineId = sessionScope.lineId
+      let recipeIds = [...new Set(sessionScope.recipes.map(r => r.id))].sort()
+      if (row) {
+        const parsed = JSON.parse(row.bindingJson) as { productId?: unknown, lineId?: unknown, recipeIds?: unknown }
+        expectedRevision = row.revision
+        if (typeof parsed.productId === 'string' && parsed.productId) productId = parsed.productId
+        if (typeof parsed.lineId === 'string' && parsed.lineId) lineId = parsed.lineId
+        if (Array.isArray(parsed.recipeIds)) recipeIds = [...new Set(parsed.recipeIds.filter((id): id is string => typeof id === 'string'))].sort()
+      }
+      if (!recipeIds.includes(recipeId)) recipeIds.push(recipeId)
+      recipeIds.sort()
+      const revision = expectedRevision + 1
+      const payload = { schemaVersion: 1, channelId, revision, productId, lineId, recipeIds }
+      const bindingJson = canonicalJson(payload)
+      const bindingHash = canonicalHash(payload)
+      if (overrides.save({
+        sessionId: sessionScope.sessionId,
+        expectedRevision,
+        revision,
+        bindingJson,
+        bindingHash,
+        updatedBy: agentId,
+      })) return true
+    }
+  }
+  catch { /* fallthrough: 同回合内存同步仍生效,持久化失败在回执中告知 */ }
+  return false
+}
+
+/** 候选值是否违反执行层同一单步上限(镜像 write() 的 assertStepLimit 语义) */
+export function recipeStepLimitViolation(node: NonNullable<ReturnType<ReturnType<typeof getDcwController>['byId']>>, target: number): string | null {
+  const previous = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
+  try {
+    assertStepLimit(node, target, { includeSoft: true, skipRecipe: false }, previous)
+    return null
+  }
+  catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
+}
+
 /** 工具:recipe_update —— 把验证过的最佳参数保存进配方(生成新版本,带归因与原因)。
  *  权限模型 v2:需绑定该 recipe(kind='recipe')且通过二级认证与运行门(配方须在执行);
  *  绑定 manual 时本次保存挂 HITL(理由随审批卡展示)。
@@ -926,13 +993,17 @@ export async function toolRecipeUpdate(agentId: string, args: {
       return `${node?.name ?? p.node_id} ${before ?? '?'}→${Number(p.value)}`
     }).join(';')
     const droppedNote = dropped.length > 0 ? `\n注意:已自动剔除失效参数(${dropped.join('、')}:节点已删除或改挂其他产线),这些参数不再属于本配方。` : ''
+    const scopeSynced = syncSessionRecipeScope(agentId, sessionScope, recipeId)
+    const scopeNote = !scopeSynced && sessionScope?.recipes.some(r => r.id === recipeId)
+      ? '\n注意:会话配方范围同步失败,当前回合仍可使用新版本;下一回合请新建会话后再继续下发。'
+      : ''
     // WP-D2:配方固化成功后,把该配方的 pending 改进提案收口为 accepted(提案≠写,只反映处理结果)
     try {
       markRecipeProposalsAccepted(getAmlRuntime().db, recipeId, agentBadgeLabel(agentId))
     }
     catch { /* 提案收口失败不影响配方保存 */ }
     return {
-      text: `已保存为 v${updated.version ?? 1}:「${updated.name}」参数 ${changedNodes};原因:${reason}。${droppedNote}${hitlNote}\n注意:配方定义已更新,运行中批次仍按开跑时冻结的参数生产;要把新参数推到运行中的产线(经治理联锁整批下发),用 recipe_apply。回退用 recipe_rollback。`,
+      text: `已保存为 v${updated.version ?? 1}:「${updated.name}」参数 ${changedNodes};原因:${reason}。${droppedNote}${hitlNote}${scopeNote}\n注意:配方定义已更新,运行中批次仍按开跑时冻结的参数生产;要把新参数推到运行中的产线(经治理联锁整批下发),用 recipe_apply。回退用 recipe_rollback。`,
     }
   }
   catch (err) {
@@ -1019,6 +1090,7 @@ export async function toolRecipeRollback(agentId: string, args: {
         executionScope: currentExecutionScope(),
         emergency,
       })
+      syncSessionRecipeScope(agentId, sessionScope, recipeId)
       try {
         currentExecutionScope()?.assertActive()
       }
@@ -1061,6 +1133,7 @@ export async function toolRecipeRollback(agentId: string, args: {
       actor: agentId,
       description: reason,
     })
+    syncSessionRecipeScope(agentId, sessionScope, recipeId)
     return {
       text: `回退完成:配方「${updated.name}」已生成 v${updated.version ?? 1},参数恢复为目标版本(${toLastGood ? '已知良好批次冻结' : `v${version}`});原因:${reason}。${hitlNote}\n注意:仅回退了配方定义,运行中 PLC 未变动;要把恢复参数写入产线(统一回退),用 recipe_rollback 并带 dispatch=true。版本史用 recipe_versions 复核。`,
     }
@@ -1253,7 +1326,10 @@ export function recipeTrialValuePreflight(params: Array<{ nodeId: string, value:
     const verdict = evaluateRecipeParamLimits(node, p.value, { skipRecipe: false })
     if (!verdict.ok) {
       violations.push(`「${node.name}」${p.value}${node.unit ?? ''}:${verdict.violations[0] ?? '写入限界校验失败'}`)
+      continue
     }
+    const stepViolation = recipeStepLimitViolation(node, p.value)
+    if (stepViolation) violations.push(`「${node.name}」${p.value}${node.unit ?? ''}:${stepViolation}`)
   }
   if (violations.length === 0) return null
   return {
@@ -1322,13 +1398,38 @@ export async function toolRecipeTrial(agentId: string, args: {
       return { text: `节点「${node.name}」不是配方「${recipe.name}」的参数节点;试验候选只能覆盖配方内参数。`, isError: true }
     }
   }
-  // 挂卡前限界预检:确定性非法候选(超量程/越参数或产品限界)在 HITL 之前即拒,
+  // 本体运行时守卫(ONT):已发布本体的 block 级守卫对本次试验意图求值(与 optimizer 下发同源)。
+  // 在挂 HITL 卡之前拒绝,避免批准后才被控制器阻断。本体运行时未装配时按无守卫处理(不阻断)。
+  try {
+    const trialOntology = evaluateOntologyGuardsForNodes(
+      recipe.lineId,
+      list.map((p) => {
+        const n = getDcwController().byId(p.nodeId)
+        const from = typeof n?.value === 'number' ? n.value : (typeof n?.readValue === 'number' ? n.readValue : null)
+        return { nodeId: p.nodeId, from, to: p.value }
+      }),
+      { productId: recipe.productId, recipeId: recipe.id },
+    )
+    if (trialOntology.blocked) {
+      const v = trialOntology.violations[0]!
+      return { text: `本体运行时守卫阻断配方试验:${v.message}(规则 ${v.ruleId};本体包 ${trialOntology.packHash.slice(0, 12)})。本次未创建审批卡、未下发,设备零变更。`, isError: true }
+    }
+  }
+  catch (err) {
+    if ((err as { code?: string })?.code !== 'AML_NOT_READY') {
+      return { text: `本体运行时守卫求值失败,本次试验未下发:${err instanceof Error ? err.message : String(err)}`, isError: true }
+    }
+  }
+  // 挂卡前限界预检:确定性非法候选(超量程/越参数/单步上限或产品限界)在 HITL 之前即拒,
   // 不消耗一次人工审批。顺序先于频控(与 write.ts「越界 400 优先于限频 429」同纪律)。
   const preflight = recipeTrialValuePreflight(list)
   if (preflight) return preflight
   // Recipe 级下发间隔卡控(提案早拒):距上次已批准下发不足 opIntervalMs 即拒,不建卡
   const cadence = recipeOpIntervalGate(recipe, emergency)
   if (cadence) return cadence
+  // 试验节拍预检:与执行层同步判定同源,不把注定 429 的候选送入人工审批
+  const trialCadenceError = getDcwController().trialCadenceError(recipe.lineId)
+  if (trialCadenceError) return { text: trialCadenceError, isError: true }
   try {
     // HITL 门:manual 绑定(或全局开关)时,整批试验前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
     const expectedDefinition = recipeDefinitionSnapshot(recipe)
@@ -1524,6 +1625,23 @@ export async function toolRecipeApply(agentId: string, args: {
   const changeNote = changedDiffs.length > 0
     ? ` | 设备当前值与配方不一致 ${changedDiffs.length} 项:${changedDiffs.map(d => `${d.name} ${d.from ?? '?'}→${d.to}`).join(';')}`
     : ' | 设备当前值均与配方一致'
+  // 本体运行时守卫(ONT):正式下发同样受已发布本体 block 级守卫约束(与 trial/optimizer 同源)。
+  try {
+    const applyOntology = evaluateOntologyGuardsForNodes(
+      recipe.lineId,
+      deviceDiffs.map(d => ({ nodeId: d.nodeId, from: d.from, to: d.to })),
+      { productId: recipe.productId, recipeId: recipe.id },
+    )
+    if (applyOntology.blocked) {
+      const v = applyOntology.violations[0]!
+      return { text: `本体运行时守卫阻断配方下发:${v.message}(规则 ${v.ruleId};本体包 ${applyOntology.packHash.slice(0, 12)})。本次未创建审批卡、未下发,设备零变更。`, isError: true }
+    }
+  }
+  catch (err) {
+    if ((err as { code?: string })?.code !== 'AML_NOT_READY') {
+      return { text: `本体运行时守卫求值失败,本次下发未执行:${err instanceof Error ? err.message : String(err)}`, isError: true }
+    }
+  }
   try {
     // HITL 门:manual 绑定(或全局开关)时,正式下发前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
     let hitlNote = ''

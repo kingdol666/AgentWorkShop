@@ -14,6 +14,7 @@ import { AppError, ErrorCodes } from '../../../utils/errors'
 import { getDcwProductRepo } from './dcw-product.repo'
 import { getDcwNodeRepo } from './dcw-node.repo'
 import { getDaqNodeRepo } from '../daq/daq-node.repo'
+import { getActiveLineRun } from './line-run'
 import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
 
 // 配置根 .AgentWorkShop/data（ensureDataDir 自动迁移旧 cwd/server/data 位置）
@@ -489,7 +490,7 @@ class DcwRecipeRepo {
     }
   }
 
-  createRun(recipe: RecipeView, paramsOverride?: RecipeView['params']): RecipeRunView {
+  createRun(recipe: RecipeView, paramsOverride?: RecipeView['params'], snapshotOverride?: RecipeView['params']): RecipeRunView {
     const run: RecipeRunView = {
       id: `rr-${randomUUID().slice(0, 8)}`,
       recipeId: recipe.id,
@@ -502,8 +503,9 @@ class DcwRecipeRepo {
       endedAt: null,
       results: [],
       // 参数冻结(调控闭环):配方事后修改不影响本批次的审计与回放。
-      // v19 trial:候选覆盖集作为批次快照(批次实际按候选值生产,审计与回放以候选为准)。
-      paramsSnapshot: (paramsOverride ?? recipe.params).map(p => ({ ...p })),
+      // v19 trial:results 只记实际下发的覆盖参数,paramsSnapshot 必须冻结合并后的完整配方定义,
+      // 否则 lastGood/rollbackGood/recipe_create(from_run_id) 会因缺参数而恢复不完整。
+      paramsSnapshot: (snapshotOverride ?? paramsOverride ?? recipe.params).map(p => ({ ...p })),
     }
     this.runs.push(run)
     if (this.runs.length > RUNS_CAP) this.runs.splice(0, this.runs.length - RUNS_CAP)
@@ -583,4 +585,62 @@ const g = globalThis as typeof globalThis & { __dcwRecipeRepo?: DcwRecipeRepo }
 export function getDcwRecipeRepo(): DcwRecipeRepo {
   g.__dcwRecipeRepo ??= new DcwRecipeRepo()
   return g.__dcwRecipeRepo
+}
+
+/**
+ * 批次样本查询口径解析。
+ *
+ * 数采样本入库时按**活动产线批次(LineRun)**打 runId 标;而配方试验(applyRecipe trial)/
+ * 历史批次会生成独立的 rr-* 批次 id 但不会替换活动 LineRun —— 直接按 runId=rr-* 查询
+ * 必然空集(数据明明在),且 trial 的 endedAt 常为 null。
+ *  - 活动主线批次:保持 runId 精确过滤;
+ *  - trial/历史批次:省略 runId,改用批次时间窗 [start, next same-line start/endedAt/now]
+ *    叠加 line/product/recipe 标签取数,时间窗截止下一条同线批次开始。
+ */
+export function resolveRunSampleScope(id: string, now = Date.now()): {
+  run: RecipeRunView
+  queryRunId?: string
+  fromMs: number
+  toMs: number
+  resolvedByWindow: boolean
+} | null {
+  const repo = getDcwRecipeRepo()
+  const run = repo.runById(id)
+  if (!run) return null
+  const startMs = Date.parse(run.startedAt)
+  if (!Number.isFinite(startMs)) return null
+  const active = getActiveLineRun(run.lineId)
+  if (active && active.runId === run.id) {
+    const endedMs = run.endedAt ? Date.parse(run.endedAt) : now
+    return { run, queryRunId: run.id, fromMs: startMs, toMs: Math.max(startMs + 1, Number.isFinite(endedMs) ? endedMs : now), resolvedByWindow: false }
+  }
+  const allRuns = repo.listRuns()
+  // 只有嵌套在更早同线同配方批次内的批次(trial/运行中替换下发)才不是样本打标批次;
+  // 独立的历史主线批次(endedAt 已闭合、没有包住它的前序同配方批次)仍按 runId 精确查询。
+  const nestedInLineBatch = allRuns.some((r) => {
+    if (r.id === run.id || r.lineId !== run.lineId || r.recipeId !== run.recipeId) return false
+    const rs = Date.parse(r.startedAt)
+    if (!Number.isFinite(rs) || rs >= startMs) return false
+    if (!r.endedAt) return true
+    const re = Date.parse(r.endedAt)
+    return Number.isFinite(re) && re >= startMs
+  })
+  if (!nestedInLineBatch) {
+    const endedMs = run.endedAt ? Date.parse(run.endedAt) : now
+    return { run, queryRunId: run.id, fromMs: startMs, toMs: Math.max(startMs + 1, Number.isFinite(endedMs) ? endedMs : now), resolvedByWindow: false }
+  }
+  const nextStarts = allRuns
+    .filter(r => r.lineId === run.lineId && r.id !== run.id)
+    .map(r => Date.parse(r.startedAt))
+    .filter(t => Number.isFinite(t) && t > startMs)
+  const endedMs = run.endedAt ? Date.parse(run.endedAt) : Number.NaN
+  const cappedEnd = Number.isFinite(endedMs)
+    ? endedMs
+    : Math.min(nextStarts.length ? Math.min(...nextStarts) : now, now)
+  return {
+    run,
+    fromMs: startMs,
+    toMs: Math.max(startMs + 1, cappedEnd),
+    resolvedByWindow: true,
+  }
 }

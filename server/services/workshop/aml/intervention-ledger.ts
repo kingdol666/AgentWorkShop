@@ -314,6 +314,18 @@ export function latestIntervention(nodeId: string): InterventionEventRow | null 
   return listInterventions({ nodeId, limit: 1 })[0] ?? null
 }
 
+/** 按主键读取干预台账行(优化记录判定回填等显式关联路径用) */
+export function interventionById(id: string): InterventionEventRow | null {
+  try {
+    const row = getAmlRuntime().db.prepare('SELECT * FROM intervention_events WHERE id = ?').get(id) as Array<Record<string, unknown>> | Record<string, unknown> | undefined
+    const raw = Array.isArray(row) ? row[0] : row
+    return raw ? mapRow(raw) : null
+  }
+  catch {
+    return null
+  }
+}
+
 /**
  * 前置门数据源:同节点上次干预是否未收口(verdict=pending 且判读窗未满)。
  * 收口前再发新干预 = 两次干预的响应叠加,判读必然失真 → 应拦。

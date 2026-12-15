@@ -101,6 +101,7 @@ export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerSta
           agentId: meta.source === 'agent' ? meta.actor : undefined,
           taskId: meta.taskId,
           channelId: meta.channelId,
+          recipeRunId,
           hypothesis: meta.hypothesis ?? '',
           params: [{ nodeId: node.id, templateRef: node.templateRef, from: prevValue, to: eng }],
           setAt: anchor.at,
@@ -108,7 +109,7 @@ export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerSta
           judge: null,
           anchorId: anchor.id,
           rollbackOf: meta.rollbackOf,
-          policy: this.resolvePolicy(node.id, meta.actor),
+          policy: this.resolvePolicy(node.id, meta.actor, { lineId: node.lineId, recipeId: run?.recipeId ?? null }),
         })
         anchor.recordId = record.id
         this.repo.flushNow()
