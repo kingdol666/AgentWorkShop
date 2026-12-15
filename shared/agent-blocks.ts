@@ -122,6 +122,8 @@ export function isAgentToolBlock(x: unknown): x is AgentToolBlock {
     && typeof b.text === 'string'
     && (b.callId === undefined || (typeof b.callId === 'string'
       && b.callId.length <= AGENT_TOOL_CALL_ID_MAX && b.callId.trim().length > 0))
+    && (b.errorText === undefined || b.errorText === null
+      || (b.phase === 'end' && typeof b.errorText === 'string' && b.errorText.length <= AGENT_TOOL_RESULT_PREVIEW_MAX))
     && (b.resultPreview === undefined || (b.phase === 'end' && (b.resultPreview === null
       || (typeof b.resultPreview === 'string' && b.resultPreview.length <= AGENT_TOOL_RESULT_PREVIEW_MAX))))
     && (b.resultSummary === undefined || (b.phase === 'end' && isResultSummary(b.resultSummary)))

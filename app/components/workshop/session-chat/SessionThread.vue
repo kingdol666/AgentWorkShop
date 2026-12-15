@@ -13,14 +13,17 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { message as toast } from 'ant-design-vue'
 import EventBlock from '@/app/components/workshop/EventBlock.vue'
 import { useCodeCopy } from '@/app/composables/useCodeCopy'
-import { timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
-import { agentHueColor, blockHasVisibleContent, mdLiteMentions, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
+import { normText, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
+import { artifactTextFromEvents, artifactsFromEvents, isOutputArtifact } from '@/app/composables/workshop/event-blocks/artifacts'
+import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
+import { agentHueColor, blockHasVisibleContent, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import type { ChannelMessageDto, ChannelSessionSummaryDto, SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { AepHitlItem } from '#shared/workshop-protocol'
 import { splitLiveAgentActivity, type LiveAgentView, type SessionActivityEntry } from '@/app/composables/workshop/useSessionChat'
 import { humanSenderOf, kindOf, metaString, taskIdOf, textOf, type SessionMessageKind } from './session-message'
 import SessionCommandChip from './SessionCommandChip.vue'
 import MessageFileContext from './MessageFileContext.vue'
+import MarkdownContent from '@/app/components/workshop/MarkdownContent.vue'
 import type { CommandItem } from '@/app/utils/session-commands'
 import { scheduleHitlAnswerable } from '@/app/composables/workshop/useHitlAnswer'
 import { useChatStore } from '@/app/stores/workshop/chat'
@@ -102,9 +105,22 @@ function invokedSkill(m: ChannelMessageDto): { item: CommandItem, args: string }
   }
 }
 
-function html(m: ChannelMessageDto): string {
-  return mdLiteMentions(invokedSkill(m)?.args ?? textOf(m), mentionMembers.value)
+function messageBody(m: ChannelMessageDto): string {
+  return invokedSkill(m)?.args ?? textOf(m)
 }
+
+const messageTextsByAgent = computed(() => {
+  const map = new Map<string, Set<string>>()
+  for (const message of props.messages) {
+    if (!message.fromAgentId) continue
+    const text = normText(messageBody(message))
+    if (!text) continue
+    const set = map.get(message.fromAgentId) ?? new Set<string>()
+    set.add(text)
+    map.set(message.fromAgentId, set)
+  }
+  return map
+})
 
 function messageFiles(m: ChannelMessageDto): Array<{ id: string, name: string }> {
   const files = m.metadata['x-aw-chat-attachments']
@@ -144,7 +160,18 @@ const entries = computed<ThreadEntry[]>(() => {
 
 /** 无正文的过程块(纯 thinking phase/纯标点)不渲染,避免空行占位。 */
 function entryVisible(entry: ThreadEntry): boolean {
-  return !('activity' in entry) || blockHasVisibleContent(entry.activity.block)
+  if (!('activity' in entry)) return true
+  const block = entry.activity.block
+  if (!blockHasVisibleContent(block)) return false
+  // 与同 Agent 最终回复正文一致的 output 工件只渲染回复本身；命名交付物保持可见。
+  if (block.kind === 'artifact' && block.agentId) {
+    const artifacts = artifactsFromEvents(block.events)
+    if (artifacts.length && artifacts.every(isOutputArtifact)) {
+      const text = normText(artifactTextFromEvents(block.events))
+      if (text && messageTextsByAgent.value.get(block.agentId)?.has(text)) return false
+    }
+  }
+  return true
 }
 
 function activityContinues(index: number, activity: SessionActivityEntry): boolean {
@@ -179,14 +206,12 @@ function hitlAgentName(item: AepHitlItem): string {
   return (item.agentName || 'Agent').replace(/·session·\d+$/, '')
 }
 
+const { copied: copiedId, copyText } = useCopyFeedback<string>(1500)
+
 async function copy(m: ChannelMessageDto): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(textOf(m))
-    toast.success(t('common.copied'))
-  }
-  catch {
-    toast.error(t('sessionThread.copyFailed'))
-  }
+  const ok = await copyText(messageBody(m), m.id)
+  if (ok) toast.success(t('common.copied'))
+  else toast.error(t('sessionThread.copyFailed'))
 }
 
 function toBottom(smooth = false): void {
@@ -347,12 +372,13 @@ defineExpose({ toBottom })
                   </button>
                   <span class="st-task-time">{{ timeOf(entry.message) }}</span>
                 </div>
-                <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-                <div
-                  class="st-task-body st-text"
-                  v-html="html(entry.message)"
+                <MarkdownContent
+                  class="st-task-body"
+                  :source="messageBody(entry.message)"
+                  :members="mentionMembers"
+                  :show-copy="true"
+                  compact
                 />
-                <!-- eslint-enable vue/no-v-html -->
               </article>
 
               <article
@@ -426,13 +452,13 @@ defineExpose({ toBottom })
                         v-if="invokedSkill(entry.message)"
                         :item="invokedSkill(entry.message)!.item"
                       />
-                      <!-- eslint-disable vue/no-v-html -- mdLiteMentions escapes first -->
-                      <div
-                        v-if="!invokedSkill(entry.message) || invokedSkill(entry.message)?.args"
+                      <MarkdownContent
+                        v-if="messageBody(entry.message)"
                         class="st-text"
-                        v-html="html(entry.message)"
+                        :source="messageBody(entry.message)"
+                        :members="mentionMembers"
+                        :show-copy="false"
                       />
-                      <!-- eslint-enable vue/no-v-html -->
                       <span
                         v-if="metaString(entry.message, 'x-aw-require-reply') === 'true' && entry.message.state === 'pending'"
                         class="st-pending"
@@ -441,14 +467,18 @@ defineExpose({ toBottom })
                     <button
                       type="button"
                       class="st-copy"
-                      :aria-label="$t('common.copy')"
-                      :title="$t('common.copy')"
+                      :class="{ 'is-copied': copiedId === entry.message.id }"
+                      :aria-label="copiedId === entry.message.id ? $t('common.copied') : $t('common.copy')"
+                      :title="copiedId === entry.message.id ? $t('common.copied') : $t('common.copy')"
                       @click="copy(entry.message)"
                     >
                       <span
-                        class="i-tabler-copy"
+                        :class="copiedId === entry.message.id ? 'i-tabler-check' : 'i-tabler-copy'"
                         aria-hidden="true"
                       />
+                      <span class="st-copy-text">
+                        {{ copiedId === entry.message.id ? $t('common.copied') : $t('common.copy') }}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -563,8 +593,8 @@ defineExpose({ toBottom })
 }
 .st-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .st-thread {
-  width: min(var(--chat-column), calc(100% - 2 * var(--ws-gutter, 16px)));
-  padding: clamp(18px, 4vh, 36px) 0 22px;
+  width: min(840px, calc(100% - 2 * var(--ws-gutter, 24px)));
+  padding: clamp(20px, 4vh, 40px) 0 28px;
   margin: 0 auto;
 }
 .st-latest {
@@ -646,22 +676,23 @@ defineExpose({ toBottom })
 /* turn */
 .st-turn {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 30px minmax(0, 1fr);
   column-gap: 14px;
-  padding: calc(var(--aw-reading-gap, 16px) / 2 + 2px) 0;
+  padding: 16px 0;
 }
-.st-turn.compact { padding-top: 2px; }
+.st-turn.compact { padding-top: 4px; }
 .st-avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   margin-top: 1px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 650;
   color: var(--chat-surface);
   background: color-mix(in srgb, var(--chat-ink) 52%, var(--chat-surface));
   border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--chat-ink) 8%, transparent);
   user-select: none;
 }
 .st-avatar.is-agent { color: #fff; }
@@ -670,34 +701,47 @@ defineExpose({ toBottom })
 .st-turn-head {
   display: flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
   min-height: 20px;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 .st-name { font-size: 14px; font-weight: 650; color: var(--chat-ink); overflow-wrap: anywhere; }
 .st-role,
-.st-time { font-size: 12px; color: var(--chat-ink-faint); }
+.st-time { font-size: 11.5px; color: var(--chat-ink-faint); }
 .st-time { flex: none; font-variant-numeric: tabular-nums; }
 .st-content { display: flex; flex-direction: column; align-items: flex-start; }
 .st-turn.is-mine .st-content { align-items: flex-end; }
+/* ChatGPT 式消息动作：复制按钮始终可见（轻微弱化，悬停/聚焦增强） */
 .st-copy {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  font-size: 14px;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--chat-ink-faint);
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  opacity: 0.78;
+  transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
 }
-@media (hover: hover) and (pointer: fine) {
-  .st-copy { opacity: 0; transition: opacity var(--transition-fast); }
-  .st-turn:hover .st-copy, .st-copy:focus-visible { opacity: 1; }
+.st-turn.is-mine .st-copy { align-self: flex-end; }
+.st-copy > span:first-child { font-size: 13px; }
+.st-copy:hover,
+.st-copy:focus-visible {
+  color: var(--chat-ink);
+  background: color-mix(in srgb, var(--chat-ink) 5%, transparent);
+  border-color: var(--chat-line);
+  opacity: 1;
 }
-.st-copy:hover, .st-copy:focus-visible { color: var(--chat-accent); background: var(--chat-accent-soft); }
+.st-copy:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.st-copy.is-copied { color: var(--tone-success-dot); opacity: 1; }
 .st-bubble {
   min-width: 0;
   max-width: 100%;
@@ -707,11 +751,11 @@ defineExpose({ toBottom })
 }
 .st-bubble.is-human {
   width: fit-content;
-  max-width: min(82%, 614px);
-  padding: 9px 14px;
+  max-width: min(78%, 620px);
+  padding: 10px 15px;
   background: var(--chat-surface-raised);
   border: 1px solid var(--chat-line);
-  border-radius: 16px;
+  border-radius: 18px;
 }
 .st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
 .st-turn.is-mine .st-avatar { display: none; }
@@ -719,122 +763,16 @@ defineExpose({ toBottom })
 .st-turn.is-mine .st-bubble.is-human {
   color: var(--chat-user-ink);
   background: var(--chat-user-bubble);
+  border-color: color-mix(in srgb, var(--chat-ink) 7%, var(--chat-line));
   border-end-end-radius: 6px;
 }
-.st-bubble.is-agent { width: 100%; padding-top: 1px; font-size: 15.5px; line-height: 1.78; }
-.st-turn .st-copy { margin-block-start: 4px; }
+.st-bubble.is-agent { width: 100%; padding-top: 1px; }
+.st-turn .st-copy { margin-block-start: 5px; }
 .st-file-context { display: flex; min-width: 0; margin-block: 2px 5px; }
 .st-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 3px; }
 .st-attachments > span { max-width: 100%; padding: 3px 7px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
-.st-text { overflow-wrap: anywhere; }
-
-/* prose（Agent 正文按阅读宽度排版；与 mdLite 输出标签一一对应） */
-.st-text :deep(p) { margin: 0 0 0.7em; }
-.st-text :deep(p:last-child) { margin-bottom: 0; }
-.st-text :deep(h4),
-.st-text :deep(h5) {
-  margin: 1.1em 0 0.45em;
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.45;
-  color: var(--chat-ink);
-}
-.st-text :deep(h4:first-child),
-.st-text :deep(h5:first-child) { margin-top: 0; }
-.st-text :deep(ul),
-.st-text :deep(ol) { padding-left: 1.35em; margin: 0 0 0.7em; }
-.st-text :deep(li) { margin: 0.18em 0; }
-.st-text :deep(li::marker) { color: var(--chat-ink-faint); }
-.st-text :deep(blockquote) {
-  padding: 0.1em 0 0.1em 12px;
-  margin: 0.6em 0;
-  color: var(--chat-ink-soft);
-  border-left: 2px solid var(--chat-line-strong);
-}
-.st-text :deep(a) {
-  color: var(--chat-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--chat-line-strong);
-  text-underline-offset: 2px;
-}
-.st-text :deep(a:hover) { text-decoration-color: var(--chat-ink-soft); }
-.st-text :deep(code) {
-  padding: 1px 5px;
-  font-family: var(--font-mono);
-  font-size: 12.2px;
-  background: color-mix(in srgb, var(--chat-ink) 6%, transparent);
-  border-radius: 5px;
-}
-.st-text :deep(.code-block) {
-  margin: 0.7em 0;
-  overflow: hidden;
-  background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-radius: 10px;
-}
-.st-text :deep(.code-head) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 12px;
-  font-size: 11px;
-  color: var(--chat-ink-faint);
-  border-bottom: 1px solid var(--chat-line);
-}
-.st-text :deep(.code-head .code-copy) {
-  padding: 2px 8px;
-  font-size: 11px;
-  color: var(--chat-ink-soft);
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid var(--chat-line);
-  border-radius: 6px;
-}
-.st-text :deep(.code-head .code-copy:hover) { color: var(--chat-ink); border-color: var(--chat-line-strong); }
-.st-text :deep(pre) {
-  padding: 12px 14px;
-  margin: 0;
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 12.2px;
-  line-height: 1.62;
-  background: transparent;
-  border: 0;
-}
-.st-text :deep(pre code) { padding: 0; font-size: inherit; background: none; }
-.st-text :deep(.mention-pill) {
-  padding: 0 4px;
-  font-weight: 600;
-  color: var(--chat-ink);
-  background: var(--chat-surface-raised);
-  border-radius: 5px;
-}
-.st-text :deep(.task-list) { padding-left: 0; list-style: none; }
-.st-text :deep(.task-item) { display: flex; gap: 8px; align-items: flex-start; margin: 0.25em 0; }
-.st-text :deep(.task-check) {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 15px;
-  height: 15px;
-  margin-top: 3px;
-  font-size: 10px;
-  color: var(--chat-surface);
-  border: 1px solid var(--chat-line-strong);
-  border-radius: 4px;
-}
-.st-text :deep(.task-check.on) { background: var(--chat-ink-soft); border-color: var(--chat-ink-soft); }
-.st-text :deep(.task-item.done .task-text) { color: var(--chat-ink-faint); text-decoration: line-through; }
-.st-text :deep(.gh-alert) {
-  padding: 9px 12px;
-  margin: 0.6em 0;
-  background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-left-width: 3px;
-  border-radius: 8px;
-}
-.st-text :deep(.gh-alert .gh-title) { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 650; }
-.st-text :deep(.gh-alert p) { margin: 4px 0 0; font-size: 13px; color: var(--chat-ink-soft); }
+.st-text { display: block; min-width: 0; overflow-wrap: anywhere; }
+.st-turn.is-mine .st-text :deep(.aw-md-actions) { justify-content: flex-end; }
 .st-pending {
   display: inline-block;
   padding: 1px 6px;
@@ -992,7 +930,7 @@ defineExpose({ toBottom })
   .st-bubble.is-human { max-width: 82%; }
 }
 @media (pointer: coarse) {
-  .st-copy { width: 44px; height: 44px; }
+  .st-copy { min-height: 40px; padding: 4px 10px; }
   .st-latest, .st-task-ref, .st-older, .st-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -3068,6 +3068,7 @@ export default {
     elapsed: '{n} 秒',
     waitingResult: '等待工具返回结果…',
     result: '返回结果',
+    args: '参数',
     resultSummary: { checklist: '{n} 项待办', text: '文本结果（{n} 字符）', items: '{n} 项结果', structured: '已返回结构化结果' },
     todo: '待办清单',
     paused: '已暂停',

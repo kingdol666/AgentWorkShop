@@ -172,3 +172,13 @@ test('task completion updates the original task row after intervening worker out
   ])
   assert.deepEqual(cluster.blocks.map(block => block.kind), ['task', 'tool', 'stream'])
 })
+
+test('completed tool errors preserve errorText for result panel rendering', () => {
+  const rows = projectToolCalls([
+    tool(1, 'err-1', 'start', { argsPreview: 'README.md' }),
+    tool(2, 'err-1', 'end', { status: 'error', errorText: 'Permission denied', resultPreview: '文本结果（17 字符）' }),
+  ])
+  assert.equal(rows[0]?.state, 'error')
+  assert.equal(rows[0]?.errorText, 'Permission denied')
+  assert.equal(rows[0]?.result, '文本结果（17 字符）')
+})

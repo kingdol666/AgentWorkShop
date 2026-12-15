@@ -1,0 +1,138 @@
+{
+  "round": "R51",
+  "date": "2026-12-16",
+  "branch": "feat/chat-render-0.32.0",
+  "baseVersion": "0.31.1",
+  "targetVersion": "0.32.0",
+  "scope": "ChatGPT-style message rendering, rich Markdown renderer with copy actions, completed tool result rendering, chat UI beautification",
+  "backendBusinessLogic": {
+    "typecheck": "pass",
+    "unit": {
+      "command": "pnpm test:unit",
+      "tests": 3385,
+      "pass": 3376,
+      "fail": 0,
+      "skipped": 9
+    },
+    "lint": "pass (RSI redline 35 files + eslint after fixing markdown-rich control-char regex and delimiter style)",
+    "i18n": "zh/en 4559 keys each, used 3725, unresolved 0, parity OK",
+    "cssvars": "187 references defined across 326 files",
+    "docs": "107 passed / 0 failed",
+    "readmeLint": "pass",
+    "unitMjs": "18/18",
+    "mcp": "14/14",
+    "pluginLifecycle": "22/22",
+    "sdkSurface": "pass",
+    "twinProvider": "5/5",
+    "skills": "197/197",
+    "bootSmoke": "6/6",
+    "frontendLifecycleContract": "8/8",
+    "targetedRendererTests": "57/57 across markdown-renderer, chat-markdown-rendering, workshop-artifacts, workshop-tool-activity and agent-blocks",
+    "productionBuild": "pass"
+  },
+  "reviewFixes": [
+    "Context-aware mention/citation restoration keeps plain text inside code spans, fenced code and link attributes instead of injecting nested HTML.",
+    "AgentToolBlock validation now bounds and types errorText.",
+    "Reply copy uses the rendered message body (including /skill argument text).",
+    "Named deliverables remain visible; only duplicate output artifacts matching the reply are suppressed.",
+    "Completed tool rows keep status/elapsed alongside inline result text; error rows show error result inline.",
+    "Shared useCopyFeedback composable and artifact payload helpers remove duplicated clipboard/artifact logic; MarkdownContent variant simplified to compact boolean.",
+    "External images use referrerpolicy=no-referrer; renderer naming cleaned up.",
+    "Project office chat and legacy ChatTimeline render Agent/user messages through MarkdownContent with copy buttons; MarkdownContent installs useCodeCopy so code copy works outside SessionThread.",
+    "Mention/citation restoration also stays plain inside link text, explicit link labels and GFM autolinks so link navigation is not replaced by mention pills."
+  ],
+  "markdownRenderer": {
+    "component": "app/components/workshop/MarkdownContent.vue",
+    "engine": "marked@18.0.11",
+    "renderer": "app/composables/workshop/event-blocks/markdown-rich.ts",
+    "security": [
+      "raw HTML escaped",
+      "javascript/data/vbscript/file/blob and protocol-relative links rejected",
+      "images restricted to http(s) or root-relative; unsafe images fall back to safe alt text",
+      "code text escaped",
+      "control characters rejected in URLs"
+    ],
+    "features": [
+      "headings/lists/task lists/blockquote/hr/links/inline code/code blocks/tables/images",
+      "code blocks with language header and copy button",
+      "table horizontal scroll wrapper",
+      "mention pills and citation code spans restored safely",
+      "streaming caret",
+      "copy footer button with copied state",
+      "light and dark theme via global --chat-* tokens"
+    ],
+    "consumers": [
+      "SessionThread replies and task cards",
+      "ClusterStream streaming/final replies",
+      "ClusterRoute",
+      "ClusterStatus lines",
+      "ArtifactCard duplicate/deliverable markdown",
+      "ClusterArtifact duplicate suppression",
+      "ClusterTool result panel"
+    ],
+    "dedupe": "SessionThread hides a2a.artifact blocks whose normalized text matches the same agent's reply; live DOM artifact blocks = 0 for the final reply"
+  },
+  "liveRealConversation": {
+    "model": "aw-pi + ustc/qwen-flash",
+    "sessionId": "cs-184122f4",
+    "channel": "非产线真实对话-R50",
+    "prompt": "请只读查看 README.md 并向我汇报：用 Markdown 输出一个标题、2 条要点、一个 2 列表格（检查项/结果）以及一段 ts 代码块示例；不要修改任何文件。",
+    "observer": {
+      "mutations": 190,
+      "streamishUpdates": 155,
+      "markdownChanges": 177,
+      "streamingCursorSeen": true,
+      "firstTokenMarkdownRenderedAtSeconds": 25,
+      "settledAtSeconds": 40
+    },
+    "finalDom": {
+      "turns": 4,
+      "markdownBodies": 4,
+      "tables": 1,
+      "codeBlocks": 2,
+      "copyButtons": 4,
+      "artifactBlocks": 0,
+      "toolRows": 11
+    },
+    "verifiedActions": {
+      "replyCopy": "click with user gesture -> label 已复制, clipboard read back original Markdown (1182 chars)",
+      "codeCopy": "click code block copy -> label 已复制, clipboard read back exact code line",
+      "toolResultPanel": "opened ls detail -> 参数 . / 返回结果 复制 1 项结果",
+      "toolFileViewer": "clicked README.md read row -> modal shows numbered README.md content with 在编辑器中打开/重试/关闭",
+      "darkTheme": "html.dark renders readable dark Markdown, table/code tokens and copy controls",
+      "ideDock": "narrow IDE agent dock renders Markdown headings/lists/inline code and horizontally scrollable code block"
+    }
+  },
+  "liveProductionLineConversation": {
+    "model": "aw-pi + ustc/qwen-flash",
+    "sessionId": "cs-6736d672-5d6e-48e2-92c9-457cd73e6b27",
+    "channel": "注塑参数闭环优化R49",
+    "prompt": "请只读查看当前注塑产线状态与当前配方版本参数（仅调用只读工具，禁止调用 recipe_trial / recipe_update / recipe_apply 或任何写入/审批/下发操作）。请用 Markdown 输出一个标题、2 条要点和一个 2 列表格（节点/当前值）。",
+    "result": "Agent called only line_context (read-only), confirmed line running, recipe rc-7e452305 v2, hold-pressure 64.8bar with PLC readback consistent, all 11 parameters in window, rendered a Markdown 2-column table and copy button; no HITL card and no new intervention/approval row created.",
+    "dom": {
+      "markdownBodies": 8,
+      "tables": 1,
+      "copyButtons": 8,
+      "artifactBlocks": 0,
+      "toolRows": 12,
+      "hitlPanels": 0
+    },
+    "unchangedVerification": "approval_requests is empty and latest intervention_events row remains the 02:37:03 batch start; no new write from the 05:23 read-only prompt."
+  },
+  "screenshots": [
+    "screenshots/before-raw-output-block.png",
+    "screenshots/after-chat-markdown.png",
+    "screenshots/after-ide-dock-markdown.png",
+    "screenshots/dark-theme-ide-dock.png",
+    "screenshots/live-stream-qwen-flash.png",
+    "screenshots/live-final-markdown-table-code.png",
+    "screenshots/tool-result-panel.png",
+    "screenshots/tool-file-viewer.png",
+    "screenshots/live-line-readonly-markdown-table.png",
+    "screenshots/live-line-readonly-ide-dock.png"
+  ],
+  "limitations": [
+    "Mimosa security scan is incomplete (scanner_enobufs); no security-pass claim is made.",
+    "Tool raw result content is subject to platform privacy projection (summary/preview or file viewer); no raw tool output is bypassed."
+  ]
+}
