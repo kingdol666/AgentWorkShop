@@ -1,4 +1,4 @@
-## v0.30.4 (unreleased) — Workspace IDE, file-aware chat and clickable tool files / 工作区 IDE、文件对话与可点击工具文件
+## v0.30.4 — Workspace IDE, file-aware chat and clickable tool files / 工作区 IDE、文件对话与可点击工具文件（2026-12-15）
 
 - **IDE workspace**: the console adds a first-class IDE view (default on desktop) with an auto-expanded workspace tree, file search, multi-tab editor, breadcrumb path, draft/save/revision conflict protection, and an inline source switcher for the current session workspace and registered project folders; other local folders can be registered from the same switcher. 控制台新增一等 IDE 视图（桌面端默认）：自动展开的工作区文件树、文件搜索、多标签编辑器、面包屑、草稿/保存/revision 冲突保护，并可在当前会话工作目录与已登记项目文件夹之间切换；可从同一入口登记其他本地文件夹。
 - **Project file API**: owner-scoped, path-safe, revision-checked file listing/read/save/create endpoints for registered project folders, reusing symlink, sensitive-name and size guards and writing audit records. 新增按项目 owner 隔离的项目文件 API，复用符号链接/敏感名/大小校验并记录审计。
