@@ -2,7 +2,7 @@
 // 指令:doctor — 环境与项目健康检查
 // ============================================================
 import { existsSync, accessSync, constants } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { color } from '../core/logger.mjs'
 import { findRunningServer } from '../core/context.mjs'
 import { nodeRuntimeRequirement, supportsNodeRuntime } from '../core/meta.mjs'
@@ -122,6 +122,12 @@ export async function run(argv, ctx) {
     add('生产构建存在', existsSync(outputEntry), existsSync(outputEntry) ? outputEntry : '全局安装包不完整，请重新安装发布包')
   }
 
+  // ── 工具链 / 编译器发现（信息面；缺失不判失败，运行必需项由上面各项把关） ──
+  const toolchains = discoverToolchains(ctx.root)
+  add('工具链/编译器发现', true, toolchains.length > 1
+    ? `已发现 ${toolchains.length} 项(${toolchains.slice(0, 4).map(t => `${t.label}=${t.path}`).join('; ')}${toolchains.length > 4 ? '; …' : ''})`
+    : `仅发现 Node.js=${process.execPath}；PATH 中未发现其他编译器/工具链（不影响内置运行）`)
+
   // ── 指令注册表 ──
   const cmds = ctx.registry.list()
   const failed = ctx.registry.failures
@@ -130,7 +136,7 @@ export async function run(argv, ctx) {
 
   // ── 输出 ──
   if (ctx.json) {
-    console.log(JSON.stringify({ ok: checks.every(c => c.pass), checks }, null, 2))
+    console.log(JSON.stringify({ ok: checks.every(c => c.pass), checks, toolchains }, null, 2))
     return checks.every(c => c.pass) ? 0 : 1
   }
   console.log('')
@@ -145,6 +151,51 @@ export async function run(argv, ctx) {
   console.log('')
   console.log(fail === 0 ? `${color.green(`全部通过 (${checks.length} 项)`)}` : `${color.red(`发现 ${fail} 项异常`)}`)
   return fail ? 1 : 0
+}
+
+/** 在 PATH(/PATHEXT) 上定位可执行文件；不执行外部命令，避免 doctor 被慢命令拖住 */
+function resolveOnPath(command) {
+  const dirs = String(process.env.PATH ?? '').split(delimiter).map(s => s.trim()).filter(Boolean)
+  const exts = process.platform === 'win32'
+    ? String(process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)
+    : ['']
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = join(dir, process.platform === 'win32' ? `${command}${ext}` : command)
+      if (existsSync(candidate)) return candidate
+    }
+  }
+  return null
+}
+
+/** 发现可用工具链/编译器：项目本地优先，其次 PATH 与系统固定位置；只报事实，不因可选工具缺失失败 */
+function discoverToolchains(root) {
+  const found = []
+  const addTool = (label, path, source) => {
+    if (path && !found.some(t => t.label === label && t.path === path)) found.push({ label, path, source })
+  }
+  addTool('Node.js', process.execPath, 'runtime')
+  if (root) {
+    const localCandidates = process.platform === 'win32'
+      ? [join(root, 'node_modules', '.bin', 'tsc.cmd'), join(root, 'node_modules', 'typescript', 'bin', 'tsc')]
+      : [join(root, 'node_modules', '.bin', 'tsc'), join(root, 'node_modules', 'typescript', 'bin', 'tsc')]
+    addTool('TypeScript', localCandidates.find(existsSync) ?? null, 'project-local')
+  }
+  const pathTools = [
+    ['TypeScript', 'tsc'], ['C 编译器', 'gcc'], ['C++ 编译器', 'g++'], ['Clang', 'clang'],
+    ['MSVC', 'cl'], ['.NET', 'dotnet'], ['Java', 'javac'], ['Go', 'go'], ['Rust', 'rustc'],
+    ['Python', 'python'], ['uv', 'uv'], ['Git', 'git'],
+  ]
+  for (const [label, command] of pathTools) addTool(label, resolveOnPath(command), 'PATH')
+  if (process.platform === 'win32') {
+    const windir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows'
+    const csc = [
+      join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+      join(windir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
+    ].find(existsSync)
+    addTool('C# 编译器(csc)', csc ?? null, 'system')
+  }
+  return found
 }
 
 async function checkPorts(ports) {
