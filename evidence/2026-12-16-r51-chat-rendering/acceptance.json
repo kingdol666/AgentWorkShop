@@ -9,8 +9,8 @@
     "typecheck": "pass",
     "unit": {
       "command": "pnpm test:unit",
-      "tests": 3382,
-      "pass": 3373,
+      "tests": 3385,
+      "pass": 3376,
       "fail": 0,
       "skipped": 9
     },
