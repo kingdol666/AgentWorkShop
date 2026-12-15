@@ -1,0 +1,17 @@
+{
+  "projectRoot": "D:/tmp/aw-r50-work/energy-demo",
+  "compilerPath": "D:\\tmp\\aw-r50-work\\energy-demo\\node_modules\\.bin\\tsc.cmd",
+  "compilerResolvedFrom": "project-local node_modules/.bin (auto-discovered; no global tsc required)",
+  "compilerExists": true,
+  "compilerVersion": "Version 5.9.3",
+  "typescriptPackage": "5.9.3",
+  "build": {
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "baselineTest": {
+    "status": 1,
+    "error": "D:\\tmp\\aw-r50-work\\energy-demo\\dist\\energy-check.js:6\r |         throw new Error(`${label}: expected ${expected}, got ${actual}`);\r |         ^\r | \r"
+  }
+}

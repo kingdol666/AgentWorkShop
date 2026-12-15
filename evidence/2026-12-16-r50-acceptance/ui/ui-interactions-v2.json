@@ -1,0 +1,588 @@
+{
+  "generatedAt": "2026-12-15T19:29:25.468Z",
+  "base": "http://127.0.0.1:59861",
+  "pass": 73,
+  "fail": 0,
+  "total": 73,
+  "results": [
+    {
+      "id": "H1",
+      "name": "顶栏主题切换按钮点击生效并可还原",
+      "pass": true,
+      "detail": "{\"t1\":\"暗色\",\"before\":\"|\",\"after\":\"dark|\",\"back\":\"|\"}"
+    },
+    {
+      "id": "H2",
+      "name": "顶栏通知按钮可点击打开/关闭",
+      "pass": true,
+      "detail": "{\"notif\":\"18 我的通知(@ 提及 / Agent 回复 / 审批)\",\"closed\":\"18 我的通知(@ 提及 / Agent 回复 / 审批)\"}"
+    },
+    {
+      "id": "H3",
+      "name": "顶栏后端连接状态按钮打开监控弹层并可重新检查",
+      "pass": true,
+      "detail": "{\"conn\":\"后端正常 4ms 后端连接: 后端正常 (4ms)\",\"hasPop\":true,\"recheck\":\"重新检查\"}"
+    },
+    {
+      "id": "NM-/",
+      "name": "侧栏点击 仪表盘 进入 /",
+      "pass": true,
+      "detail": "{\"clicked\":\"仪表盘\",\"cur\":\"/\"}"
+    },
+    {
+      "id": "NM-/workshop",
+      "name": "侧栏点击 Agent 工作台 进入 /workshop",
+      "pass": true,
+      "detail": "{\"clicked\":\"Agent 工作台\",\"cur\":\"/workshop\"}"
+    },
+    {
+      "id": "NM-/projects",
+      "name": "侧栏点击 项目中心 进入 /projects",
+      "pass": true,
+      "detail": "{\"clicked\":\"项目中心\",\"cur\":\"/projects\"}"
+    },
+    {
+      "id": "NM-/town",
+      "name": "侧栏点击 数字孪生 进入 /town",
+      "pass": true,
+      "detail": "{\"clicked\":\"数字孪生\",\"cur\":\"/town\"}"
+    },
+    {
+      "id": "NM-/daq",
+      "name": "侧栏点击 数采中心 进入 /daq",
+      "pass": true,
+      "detail": "{\"clicked\":\"数采中心\",\"cur\":\"/daq\"}"
+    },
+    {
+      "id": "NM-/dcw",
+      "name": "侧栏点击 产线运营 进入 /dcw",
+      "pass": true,
+      "detail": "{\"clicked\":\"产线运营\",\"cur\":\"/dcw\"}"
+    },
+    {
+      "id": "NM-/data",
+      "name": "侧栏点击 数据管理 进入 /data",
+      "pass": true,
+      "detail": "{\"clicked\":\"数据管理\",\"cur\":\"/data\"}"
+    },
+    {
+      "id": "NM-/studio",
+      "name": "侧栏点击 EDA 工坊 进入 /studio",
+      "pass": true,
+      "detail": "{\"clicked\":\"EDA 工坊\",\"cur\":\"/studio\"}"
+    },
+    {
+      "id": "NM-/aml",
+      "name": "侧栏点击 建模 进入 /aml",
+      "pass": true,
+      "detail": "{\"clicked\":\"建模\",\"cur\":\"/aml\"}"
+    },
+    {
+      "id": "NM-/optimizer",
+      "name": "侧栏点击 优化器 进入 /optimizer",
+      "pass": true,
+      "detail": "{\"clicked\":\"优化器\",\"cur\":\"/optimizer\"}"
+    },
+    {
+      "id": "NM-/ontology",
+      "name": "侧栏点击 本体模型 进入 /ontology",
+      "pass": true,
+      "detail": "{\"clicked\":\"本体模型\",\"cur\":\"/ontology\"}"
+    },
+    {
+      "id": "NM-/memory",
+      "name": "侧栏点击 记忆中心 进入 /memory",
+      "pass": true,
+      "detail": "{\"clicked\":\"记忆中心\",\"cur\":\"/memory\"}"
+    },
+    {
+      "id": "NM-/spaces",
+      "name": "侧栏点击 资料空间 进入 /spaces",
+      "pass": true,
+      "detail": "{\"clicked\":\"资料空间\",\"cur\":\"/spaces\"}"
+    },
+    {
+      "id": "NM-/operations",
+      "name": "侧栏点击 产线操作 进入 /operations",
+      "pass": true,
+      "detail": "{\"clicked\":\"产线操作\",\"cur\":\"/operations\"}"
+    },
+    {
+      "id": "NM-/analysis",
+      "name": "侧栏点击 数据分析 进入 /analysis",
+      "pass": true,
+      "detail": "{\"clicked\":\"数据分析\",\"cur\":\"/analysis\"}"
+    },
+    {
+      "id": "NM-/monitor",
+      "name": "侧栏点击 运行时监控 进入 /monitor",
+      "pass": true,
+      "detail": "{\"clicked\":\"运行时监控\",\"cur\":\"/monitor\"}"
+    },
+    {
+      "id": "NM-/logs",
+      "name": "侧栏点击 产线日志 进入 /logs",
+      "pass": true,
+      "detail": "{\"clicked\":\"产线日志\",\"cur\":\"/logs\"}"
+    },
+    {
+      "id": "NM-/tokens",
+      "name": "侧栏点击 API Token 进入 /tokens",
+      "pass": true,
+      "detail": "{\"clicked\":\"API Token\",\"cur\":\"/tokens\"}"
+    },
+    {
+      "id": "NM-/users",
+      "name": "侧栏点击 用户管理 进入 /users",
+      "pass": true,
+      "detail": "{\"clicked\":\"用户管理\",\"cur\":\"/users\"}"
+    },
+    {
+      "id": "NM-/permissions",
+      "name": "侧栏点击 权限管理 进入 /permissions",
+      "pass": true,
+      "detail": "{\"clicked\":\"权限管理\",\"cur\":\"/permissions\"}"
+    },
+    {
+      "id": "NM-/plugins",
+      "name": "侧栏点击 插件管理 进入 /plugins",
+      "pass": true,
+      "detail": "{\"clicked\":\"插件管理\",\"cur\":\"/plugins\"}"
+    },
+    {
+      "id": "NM-/tools",
+      "name": "侧栏点击 工具管理 进入 /tools",
+      "pass": true,
+      "detail": "{\"clicked\":\"工具管理\",\"cur\":\"/tools\"}"
+    },
+    {
+      "id": "NM-/settings",
+      "name": "侧栏点击 系统设置 进入 /settings",
+      "pass": true,
+      "detail": "{\"clicked\":\"系统设置\",\"cur\":\"/settings\"}"
+    },
+    {
+      "id": "M1",
+      "name": "Agent 工作台-新建 Workspace 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建 Workspace\",\"modalText\":\"新建 Workspace 取消创建并进入\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M2",
+      "name": "Agent 工作台-工作区设置 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"工作区设置\",\"modalText\":\"工作区设置 · 注塑闭环演示R49 这些设置只影响绑定到本工作区的会话;仅所有者可更改,服务端逐轮强制执行。 指令 启用工作区指令 追加到本工作区每轮对话的低优先级提示,不能覆盖系统规则与安全策略;更改从下一轮生效。 指令 0/4000 0\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "P1",
+      "name": "Agent 工作台-删除 Workspace 就地 Popconfirm→取消零请求零变更",
+      "pass": true,
+      "detail": "{\"clicked\":\"删除 Workspace\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "M3",
+      "name": "项目中心-新建项目 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建项目\",\"modalText\":\"新建项目 项目名称 项目目标 描述 / 范围 / 约束（可选） Leader 引擎 mock(测试) omp(真实 LLM) opencode codex dsh(DeepSeek) claude gemini copilot cursor\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M4",
+      "name": "产线运营-删除产线多步确认弹窗 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"删除\",\"modalText\":\"删除产线「注塑成型质量窗口寻优 injection-r49」? 产线「注塑成型质量窗口寻优 injection-r49」及其 11 节点 · 1 产品 · 1 配方将一并删除,不可恢复 连同旗下节点/产品/配方一起删除(不可恢复) 取消 删\",\"closed\":\"clicked:取消\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M5",
+      "name": "产线运营-编辑产线 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"编辑\",\"modalText\":\"编辑产线 产线名称* 描述(可选) 光晕色(数字孪生场景中本产线节点的光环色) #3aa0ff 控制模式 手动(人工审批) 自动(按绑定模式) 手动:本线全部配方写动作强制人工批准(缺省);自动:按各节点/配方绑定的模式执行(auto 免批\",\"closed\":\"clicked:取消\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M6",
+      "name": "产线运营-新建产线 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建产线 跟随主题自动配色\",\"modalText\":\"新建产线 产线名称* 描述(可选) 光晕色(数字孪生场景中本产线节点的光环色) 缺省 #f4c542(按创建序) 取消 创建\",\"closed\":\"clicked:取消\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M7",
+      "name": "数采中心-模板管理 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"模板管理\",\"modalText\":\"信号模板管理 自定义模板 暂无自定义模板 —— 从下方内置模板复制,或直接在下方表单新建。 新建模板 名称* 单位* 通道语义 位号代号 量程下限* 量程上限* 小数位 图标 温度 压力 张力 编码器 视觉 电参/网关 模拟基值 Mock \",\"closed\":\"clicked:关闭\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M8",
+      "name": "数采中心-添加节点 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"添加节点\",\"modalText\":\"添加数采节点 Mock 模拟源 真实设备采集 信号模板(量程/单位域) 温度传感器 · 熔体/箱体温度(150~185 ℃) 压力变送器 · 熔体压力(0.6~1.2 MPa) 张力传感器 · 膜张力(18~26 kN) 速度编码器 · 产\",\"closed\":\"clicked:取消\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "P3",
+      "name": "数采中心-暂停全部采集 就地 Popconfirm→取消零请求零变更",
+      "pass": true,
+      "detail": "{\"clicked\":\"暂停全部采集 暂停全部采集:停止所有启用节点的采样。节点级启停独立:手动停用的节点保持停用,恢复后仅启用节点恢复采集\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "M9",
+      "name": "数据管理-选点查询后另存派生数据集生成派生任务",
+      "pass": true,
+      "detail": "{\"qClicked\":true,\"dClicked\":true,\"respOk\":true,\"hint\":true,\"tail\":\"3:43\\t246.85\\n12-15 19:23:42\\t246.6\\n12-15 19:23:40\\t247\\n12-15 19:23:38\\t246.45\\n12-15 19:23:36\\t246.65\\n12-15 19:23:34\\t246.45\\n12-15 19:23:33\\t246.2\\n\\n显示最新 100 行(该窗共 1980 点);完整数据请导出\\n\\nAgentWorkShop\\n/\\nmode=dev\\nv0.31.0\\n·\\nGitHub\\n·\\nDocs\"}"
+    },
+    {
+      "id": "M10",
+      "name": "EDA 工坊-未查询数据时保存图表按钮禁用防误保存",
+      "pass": true,
+      "detail": "{\"titleInput\":true,\"saveBtn\":true,\"disabled\":true}"
+    },
+    {
+      "id": "S1",
+      "name": "EDA 工坊-查询/保存图表/删除 Popconfirm 取消零请求/确认删除清理",
+      "pass": true,
+      "detail": "{\"qClick\":true,\"seriesReady\":true,\"saveEnabled\":true,\"sClick\":true,\"saved\":true,\"rowAppeared\":true,\"delClick1\":true,\"pcKind\":\"popconfirm\",\"cancelClick\":true,\"delMutsCancel\":0,\"rowStill\":true,\"delClick2\":true,\"confirmClick\":true,\"deleted\":true,\"rowGone\":true,\"residualCleaned\":1}"
+    },
+    {
+      "id": "M11",
+      "name": "建模-新建数据集 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建数据集\",\"modalText\":\"新建数据集快照 产线 ID* 产品 ID* 配方 ID* 节点角色表(至少 1 个 TARGET) control(可控输入) feature(历史特征) target(预测目标) ✕ control(可控输入) feature(历史特征)\",\"closed\":\"clicked:取消\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M12",
+      "name": "建模-安装日志按钮就地展开/收起",
+      "pass": true,
+      "detail": "{\"before\":\"[\\\"重新检测\\\",\\\"安装日志\\\"]\",\"clicked\":true,\"opened\":\"[\\\"重新检测\\\",\\\"关闭\\\"]\",\"toggledBack\":true,\"closed\":\"[\\\"重新检测\\\",\\\"安装日志\\\"]\"}"
+    },
+    {
+      "id": "M13",
+      "name": "本体模型-新建草稿 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建草稿\",\"modalText\":\"新建草稿 本体 id（形如 ont-pva-line01） 授权锚定产线 id（可留空） 产品 id（留空=产线通用；非空=产品独立版本） 取消创建\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M14",
+      "name": "记忆中心-查看 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"查看\",\"modalText\":\"对话:人工复核后决定放行这次验收微调。请重新提交同一条 recipe_trial：re 分区 会话 cs-6736d672-5d6e-48e2-92c9-457cd73e6b27 状态 active 类型 episodic-dialog 版\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M15",
+      "name": "资料空间-创建下拉菜单与新建资料空间弹窗取消零请求",
+      "pass": true,
+      "detail": "{\"createBtn\":\"创建\",\"items\":\"[\\\"新建资料空间\\\",\\\"上传文件\\\"]\",\"openItem\":\"新建资料空间\",\"modalKind\":\"modal\",\"modalText\":\"新建资料空间 名称 工作区 注塑闭环演示R49 可见性 仅自己（默认） 工作区可见 仅自己：资料只对你可见，可跨工作区在会话中使用；工作区可见：本工作区会话成员可使用，但只有你能管理。 描述（可选） \",\"closed\":\"clicked:Close\",\"still\":false,\"muts\":[]}"
+    },
+    {
+      "id": "M16",
+      "name": "产线日志-人工记录 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"人工记录\",\"modalText\":\"人工记录 记录内容 * 详情(可选) 严重级 info warn error 产线 * 全部 注塑成型质量窗口寻优 injection-r49 产品 全部 scen-injection-product-r49 Recipe 全部 scen-\",\"closed\":\"clicked:取消\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M17",
+      "name": "产线日志-详情按钮行内展开与收起",
+      "pass": true,
+      "detail": "{\"hasBtn\":true,\"clicked\":\"详情\",\"expanded\":true,\"fold\":\"收起\",\"collapsed\":true}"
+    },
+    {
+      "id": "M18",
+      "name": "数据分析-详情按钮行内展开与收起",
+      "pass": true,
+      "detail": "{\"hasBtn\":true,\"clicked\":\"详情\",\"expanded\":true,\"fold\":\"收起\",\"collapsed\":true}"
+    },
+    {
+      "id": "M19",
+      "name": "数据分析-修订分析报告 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"修订分析报告\",\"modalText\":\"修订分析报告 标题 关键结论 类别 质量 OEE 告警 趋势 寻优 综合 配方 id 配方版本 数据窗起点 数据窗终点 证据来源 结论明细(每行一条) 完整正文 支撑指标(JSON) 取消保存修订\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M20",
+      "name": "API Token-签发 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"签发 Token\",\"modalText\":\"签发 API Token 取消创建\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "M21",
+      "name": "API Token-重命名 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"重命名\",\"modalText\":\"重命名 Token 取消保存\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "P4",
+      "name": "API Token-吊销 就地 Popconfirm→取消零请求零变更",
+      "pass": true,
+      "detail": "{\"clicked\":\"吊销\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "M22",
+      "name": "权限管理-授权管理 打开→取消关闭且取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"授权管理\",\"modalText\":\"R49 Demo Admin · 权限详情 基本信息 email r49-demo@aw.local role admin status active created 2026-12-16 01:31:34 创建的 Channel(2) 注\",\"closed\":\"clicked:Close\",\"stillOpen\":false,\"cancelMuts\":[]}"
+    },
+    {
+      "id": "P5",
+      "name": "数据分析-删除 就地 Popconfirm→取消零请求零变更",
+      "pass": true,
+      "detail": "{\"clicked\":\"删除\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "P6",
+      "name": "资料空间-删除空间 就地 Popconfirm→取消零请求零变更",
+      "pass": true,
+      "detail": "{\"clicked\":\"删除空间\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "T1",
+      "name": "数据管理三页签点击切换内容变化",
+      "pass": true,
+      "detail": "{\"t1\":\"台账\",\"t2\":\"MES 接口\",\"t3\":\"镜像数据\"}"
+    },
+    {
+      "id": "T2",
+      "name": "系统设置 11 页签逐一点击渲染",
+      "pass": true,
+      "detail": "[{\"lab\":\"外观\",\"hit\":true,\"txtLen\":583},{\"lab\":\"通知\",\"hit\":true,\"txtLen\":641},{\"lab\":\"归档对话\",\"hit\":true,\"txtLen\":612},{\"lab\":\"Agent 预制件\",\"hit\":true,\"txtLen\":657},{\"lab\":\"Agent 个性化\",\"hit\":true,\"txtLen\":4714},{\"lab\":\"记忆与知识\",\"hit\":true,\"txtLen\":652},{\"lab\":\"技能管理\",\"hit\":true,\"txtLen\":60195},{\"lab\":\"外部 MCP\",\"hit\":true,\"txtLen\":582},{\"lab\":\"运行配置\",\"hit\":true,\"txtLen\":11605},{\"lab\":\"系统信息\",\"hit\":true,\"txtLen\":593},{\"lab\":\"桌面端\",\"hit\":true,\"txtLen\":639}]"
+    },
+    {
+      "id": "T3",
+      "name": "本体模型 6 子页签逐一点击",
+      "pass": true,
+      "detail": "[{\"lab\":\"总览\",\"hit\":true},{\"lab\":\"实体与关系\",\"hit\":true},{\"lab\":\"约束规则\",\"hit\":true},{\"lab\":\"语义绑定\",\"hit\":true},{\"lab\":\"版本与发布\",\"hit\":true},{\"lab\":\"编译预览\",\"hit\":true}]"
+    },
+    {
+      "id": "T4",
+      "name": "EDA 工坊 6 图表类型点击切换",
+      "pass": true,
+      "detail": "[{\"lab\":\"趋势线\",\"hit\":true,\"pressed\":true},{\"lab\":\"柱状\",\"hit\":true,\"pressed\":true},{\"lab\":\"散点\",\"hit\":true,\"pressed\":true},{\"lab\":\"KPI 大数字\",\"hit\":true,\"pressed\":true},{\"lab\":\"数据表\",\"hit\":true,\"pressed\":true},{\"lab\":\"直方图\",\"hit\":true,\"pressed\":true}]"
+    },
+    {
+      "id": "T5",
+      "name": "优化器 5 步骤按钮逐一点击",
+      "pass": true,
+      "detail": "[{\"lab\":\"1模型规格\",\"hit\":true},{\"lab\":\"2资格报告\",\"hit\":true},{\"lab\":\"3Profile / Solver\",\"hit\":true},{\"lab\":\"4Agent 绑定\",\"hit\":true},{\"lab\":\"5运行 / 建议\",\"hit\":true}]"
+    },
+    {
+      "id": "T6",
+      "name": "产线操作 7 维度筛选按钮逐一点击",
+      "pass": true,
+      "detail": "{\"labels\":[\"45 写控\",\"14 数采\",\"8 配方\",\"11 回退\",\"4 告警\",\"30 产线\",\"1 分析\"],\"seen\":[{\"label\":\"45 写控\",\"key\":\"写控\",\"hit\":true,\"active\":true},{\"label\":\"14 数采\",\"key\":\"数采\",\"hit\":true,\"active\":true},{\"label\":\"8 配方\",\"key\":\"配方\",\"hit\":true,\"active\":true},{\"label\":\"11 回退\",\"key\":\"回退\",\"hit\":true,\"active\":true},{\"label\":\"4 告警\",\"key\":\"告警\",\"hit\":true,\"active\":true},{\"label\":\"30 产线\",\"key\":\"产线\",\"hit\":true,\"active\":true},{\"label\":\"1 分析\",\"key\":\"分析\",\"hit\":true,\"active\":true}],\"cleared\":true}"
+    },
+    {
+      "id": "A1",
+      "name": "插件管理刷新/检索/连接检测按钮可用",
+      "pass": true,
+      "detail": "{\"r\":\"刷新\",\"s\":\"检索\",\"test\":\"检测连接\"}"
+    },
+    {
+      "id": "A2",
+      "name": "工具管理刷新/重新同步按钮可用",
+      "pass": true,
+      "detail": "{\"r\":\"刷新\",\"sync\":\"重新同步\"}"
+    },
+    {
+      "id": "A3",
+      "name": "建模页重新检测环境按钮可用",
+      "pass": true,
+      "detail": "{\"recheck\":\"重新检测\"}"
+    },
+    {
+      "id": "A4",
+      "name": "数采中心全部确认报警按钮可点击",
+      "pass": true,
+      "detail": "{\"ackAll\":null,\"none\":true,\"note\":\"button absent (no unacknowledged alarms; prior run clicked and acked all)\"}"
+    },
+    {
+      "id": "A6",
+      "name": "产线日志查询按钮可用并返回结果",
+      "pass": true,
+      "detail": "{\"q\":\"查询\",\"rows\":26}"
+    },
+    {
+      "id": "A7",
+      "name": "数据分析查询按钮可用",
+      "pass": true,
+      "detail": "{\"q\":\"查询\"}"
+    },
+    {
+      "id": "A8",
+      "name": "运行时监控刷新按钮可用",
+      "pass": true,
+      "detail": "{\"r\":\"刷新\"}"
+    },
+    {
+      "id": "U1",
+      "name": "用户管理-当前管理员自身停用/删除按自保护禁用",
+      "pass": true,
+      "detail": "{\"stop\":true,\"stopDisabled\":true,\"del\":true,\"delDisabled\":true,\"selDisabled\":true}"
+    },
+    {
+      "id": "C1",
+      "name": "工作台图标轨全部视图按钮点击切换",
+      "pass": true,
+      "detail": "{\"railInfo\":{\"count\":7,\"disabled\":[false,false,false,false,false,false,false],\"labels\":[\"IDE 工作区\",\"对话\",\"时间线\",\"Agent 泳道\",\"任务板\",\"同屏\",\"孪生空间\"]},\"clicked\":[true,true,true,true,true,true,true],\"active\":[true,true,true,true,true,true,true]}"
+    },
+    {
+      "id": "C2",
+      "name": "工作台命令面板入口可打开并 Esc 关闭",
+      "pass": true,
+      "detail": "{\"palBtn\":true,\"palOpen\":\"palette\"}"
+    },
+    {
+      "id": "C3",
+      "name": "工作台 A2A RPC/SSE 调试器抽屉可打开并关闭",
+      "pass": true,
+      "detail": "{\"a2aBtn\":true,\"a2aOpen\":\"drawer\",\"a2aClose\":true}"
+    },
+    {
+      "id": "C4",
+      "name": "工作台 IDE 视图文件树点击打开项目文件",
+      "pass": true,
+      "detail": "{\"treeReady\":true,\"fileTitle\":\"dist/energy-check.js\",\"opened\":true}"
+    },
+    {
+      "id": "T7",
+      "name": "数字孪生现场视角工具(环绕/标注/视角预设)可交互",
+      "pass": true,
+      "detail": "{\"hasCanvas\":true,\"orbit\":{\"before\":false},\"orbitAfter\":true,\"callout\":{\"before\":true},\"calloutAfter\":false,\"preset\":true}"
+    }
+  ],
+  "errors": [],
+  "routesVisited": [
+    {
+      "label": "仪表盘",
+      "path": "/",
+      "clicked": "仪表盘",
+      "cur": "/"
+    },
+    {
+      "label": "Agent 工作台",
+      "path": "/workshop",
+      "clicked": "Agent 工作台",
+      "cur": "/workshop"
+    },
+    {
+      "label": "项目中心",
+      "path": "/projects",
+      "clicked": "项目中心",
+      "cur": "/projects"
+    },
+    {
+      "label": "数字孪生",
+      "path": "/town",
+      "clicked": "数字孪生",
+      "cur": "/town"
+    },
+    {
+      "label": "数采中心",
+      "path": "/daq",
+      "clicked": "数采中心",
+      "cur": "/daq"
+    },
+    {
+      "label": "产线运营",
+      "path": "/dcw",
+      "clicked": "产线运营",
+      "cur": "/dcw"
+    },
+    {
+      "label": "数据管理",
+      "path": "/data",
+      "clicked": "数据管理",
+      "cur": "/data"
+    },
+    {
+      "label": "EDA 工坊",
+      "path": "/studio",
+      "clicked": "EDA 工坊",
+      "cur": "/studio"
+    },
+    {
+      "label": "建模",
+      "path": "/aml",
+      "clicked": "建模",
+      "cur": "/aml"
+    },
+    {
+      "label": "优化器",
+      "path": "/optimizer",
+      "clicked": "优化器",
+      "cur": "/optimizer"
+    },
+    {
+      "label": "本体模型",
+      "path": "/ontology",
+      "clicked": "本体模型",
+      "cur": "/ontology"
+    },
+    {
+      "label": "记忆中心",
+      "path": "/memory",
+      "clicked": "记忆中心",
+      "cur": "/memory"
+    },
+    {
+      "label": "资料空间",
+      "path": "/spaces",
+      "clicked": "资料空间",
+      "cur": "/spaces"
+    },
+    {
+      "label": "产线操作",
+      "path": "/operations",
+      "clicked": "产线操作",
+      "cur": "/operations"
+    },
+    {
+      "label": "数据分析",
+      "path": "/analysis",
+      "clicked": "数据分析",
+      "cur": "/analysis"
+    },
+    {
+      "label": "运行时监控",
+      "path": "/monitor",
+      "clicked": "运行时监控",
+      "cur": "/monitor"
+    },
+    {
+      "label": "产线日志",
+      "path": "/logs",
+      "clicked": "产线日志",
+      "cur": "/logs"
+    },
+    {
+      "label": "API Token",
+      "path": "/tokens",
+      "clicked": "API Token",
+      "cur": "/tokens"
+    },
+    {
+      "label": "用户管理",
+      "path": "/users",
+      "clicked": "用户管理",
+      "cur": "/users"
+    },
+    {
+      "label": "权限管理",
+      "path": "/permissions",
+      "clicked": "权限管理",
+      "cur": "/permissions"
+    },
+    {
+      "label": "插件管理",
+      "path": "/plugins",
+      "clicked": "插件管理",
+      "cur": "/plugins"
+    },
+    {
+      "label": "工具管理",
+      "path": "/tools",
+      "clicked": "工具管理",
+      "cur": "/tools"
+    },
+    {
+      "label": "系统设置",
+      "path": "/settings",
+      "clicked": "系统设置",
+      "cur": "/settings"
+    }
+  ]
+}

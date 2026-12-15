@@ -1,0 +1,9 @@
+{
+  "at": "2026-12-15T17:50:05.381Z",
+  "case": "recipe_trial over stepLimit 4.5bar (55.8 -> 64.8 = +9bar)",
+  "isError": true,
+  "text": "试验候选未通过挂卡前限界预检,本次未创建审批卡、未下发,设备零变更:「scen-injection:dcw:hold-pressure-sp」64.8bar:节点「scen-injection:dcw:hold-pressure-sp」本次变化 9bar 超过单步限制 4.5bar（来源:param）。请按有效写入区间修订候选值(可用 my_industrial_nodes / line_context 查安全量程与工艺限界)后重新提交 recipe_trial。",
+  "pendingHitlBefore": 0,
+  "pendingHitlAfter": 0,
+  "zeroCard": true
+}

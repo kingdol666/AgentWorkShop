@@ -1,0 +1,19 @@
+{
+  "modalPreview": "信号模板管理\n\n自定义模板\n\n暂无自定义模板 —— 从下方内置模板复制,或直接在下方表单新建。\n\n新建模板\n\n名称*\n单位*\n通道语义\n位号代号\n量程下限*\n量",
+  "closed": "clicked",
+  "stillOpen": false,
+  "operationsStats": [
+    "45\n写控",
+    "14\n数采",
+    "8\n配方",
+    "11\n回退",
+    "4\n告警",
+    "30\n产线",
+    "1\n分析"
+  ],
+  "screenshots": [
+    "daq-template-modal-with-close.png",
+    "operations-analysis-chip.png",
+    "workshop-overview.png"
+  ]
+}

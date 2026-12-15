@@ -1,0 +1,67 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "Node.js 版本",
+      "pass": true,
+      "detail": "v24.19.0"
+    },
+    {
+      "name": "pnpm 可用",
+      "pass": true,
+      "detail": "可选 — npm 全局安装自带生产构建，不依赖 pnpm"
+    },
+    {
+      "name": "AW Home 目录",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-r50-doctor-ev-Ydc7cF"
+    },
+    {
+      "name": "AW Home config.yml",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-r50-doctor-ev-Ydc7cF\\config.yml"
+    },
+    {
+      "name": "AW Home .env 密钥",
+      "pass": true,
+      "detail": "已生成(含随机 session 密钥)"
+    },
+    {
+      "name": "数采后端",
+      "pass": true,
+      "detail": "内置(embedded):SQLite 时序库 + 进程内队列,不依赖 Docker / MQTT / Timescale"
+    },
+    {
+      "name": "项目检测",
+      "pass": true,
+      "detail": "未在项目检出 — 使用全局安装/home 模式（无需项目 config.yml）"
+    },
+    {
+      "name": "生产构建存在",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-portable-0303\\.output\\server\\index.mjs"
+    },
+    {
+      "name": "工具链/编译器发现",
+      "pass": true,
+      "detail": "已发现 2 项(Node.js=C:\\nvm4w\\nodejs\\node.exe; C# 编译器(csc)=C:\\WINDOWS\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe)"
+    },
+    {
+      "name": "指令注册",
+      "pass": true,
+      "detail": "16 条指令"
+    }
+  ],
+  "toolchains": [
+    {
+      "label": "Node.js",
+      "path": "C:\\nvm4w\\nodejs\\node.exe",
+      "source": "runtime"
+    },
+    {
+      "label": "C# 编译器(csc)",
+      "path": "C:\\WINDOWS\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
+      "source": "system"
+    }
+  ]
+}

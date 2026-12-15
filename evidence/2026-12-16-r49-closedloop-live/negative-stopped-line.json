@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-15T18:04:19.155Z",
+  "case": "recipe_trial while line stopped",
+  "stopStatus": 200,
+  "isError": true,
+  "text": "配方「scen-injection-recipe-r49」当前未在执行(产线上没有本配方的活动批次),按运行门约束试验下发被拒。请先由用户在产线开跑本配方,再进行参数写入/下发。",
+  "pendingHitlBefore": 0,
+  "pendingHitlAfter": 0,
+  "zeroCard": true
+}

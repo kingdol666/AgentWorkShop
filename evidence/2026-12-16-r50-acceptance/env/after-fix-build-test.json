@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-15T18:32:07.908Z",
+  "commands": {
+    "build": "npm run build",
+    "test": "npm run test"
+  },
+  "build": {
+    "status": 0,
+    "stdout": "\n> line-energy-demo@1.0.0 build\n> tsc -p tsconfig.json\n\n",
+    "stderr": ""
+  },
+  "test": {
+    "status": 0,
+    "stdout": "\n> line-energy-demo@1.0.0 test\n> node dist/energy-check.js\n\nENERGY CHECK OK: averagePowerKw / efficiencyPct / summarizeSamples\n",
+    "stderr": ""
+  }
+}

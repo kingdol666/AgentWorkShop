@@ -1,0 +1,172 @@
+{
+  "checkedAt": "2026-12-15T18:24:54.498Z",
+  "portableEnvironment": {
+    "pass": 30,
+    "fail": 0,
+    "total": 30,
+    "highlights": [
+      {
+        "id": "B5",
+        "name": "uv 自动下载并校验落盘到 ./aml/tools",
+        "pass": true
+      },
+      {
+        "id": "B6",
+        "name": "托管 Python 自动下载并被自动发现",
+        "pass": true
+      },
+      {
+        "id": "B7",
+        "name": ".venv 创建并写入绑定当前资产根的就绪标记",
+        "pass": true
+      },
+      {
+        "id": "B8",
+        "name": "训练前置条件转绿",
+        "pass": true
+      },
+      {
+        "id": "B9",
+        "name": "venv 内实际导入 numpy/pandas/scipy/osqp/onnxruntime/torch",
+        "pass": true
+      },
+      {
+        "id": "C8",
+        "name": "ONNX 实际加载并完成向量回填",
+        "pass": true
+      },
+      {
+        "id": "D3",
+        "name": "迁移后 uv 从新资产根自动发现",
+        "pass": true
+      },
+      {
+        "id": "D6",
+        "name": "迁移后 .venv 自动重建完成",
+        "pass": true
+      },
+      {
+        "id": "D7",
+        "name": "重建后环境在新路径就绪",
+        "pass": true
+      },
+      {
+        "id": "D9",
+        "name": "迁移后模型自动发现为已安装且保持启用",
+        "pass": true
+      },
+      {
+        "id": "D10",
+        "name": "迁移后 ONNX 从新路径加载并完成重建向量回填",
+        "pass": true
+      }
+    ]
+  },
+  "cleanPathDoctor": {
+    "ok": true,
+    "total": 10,
+    "failed": [],
+    "toolchains": [
+      {
+        "label": "Node.js",
+        "path": "C:\\nvm4w\\nodejs\\node.exe",
+        "source": "runtime"
+      },
+      {
+        "label": "C# 编译器(csc)",
+        "path": "C:\\WINDOWS\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
+        "source": "system"
+      }
+    ]
+  },
+  "repoDoctor": {
+    "ok": false,
+    "onlyExpectedFailure": [
+      "运行中服务"
+    ],
+    "toolchains": [
+      {
+        "label": "Node.js",
+        "path": "C:\\nvm4w\\nodejs\\node.exe",
+        "source": "runtime"
+      },
+      {
+        "label": "TypeScript",
+        "path": "D:\\tmp\\aw-portable-0303\\node_modules\\.bin\\tsc.cmd",
+        "source": "project-local"
+      },
+      {
+        "label": "TypeScript",
+        "path": "C:\\nvm4w\\nodejs\\tsc.CMD",
+        "source": "PATH"
+      },
+      {
+        "label": "C 编译器",
+        "path": "D:\\GCC\\w64devkit\\bin\\gcc.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "C++ 编译器",
+        "path": "D:\\GCC\\w64devkit\\bin\\g++.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": ".NET",
+        "path": "C:\\Program Files\\dotnet\\dotnet.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "Java",
+        "path": "C:\\Program Files\\Java\\jdk8\\bin\\javac.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "Go",
+        "path": "C:\\Program Files\\Go\\bin\\go.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "Rust",
+        "path": "C:\\Users\\87287\\.cargo\\bin\\rustc.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "Python",
+        "path": "D:\\anaconda3\\python.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "uv",
+        "path": "D:\\anaconda3\\Scripts\\uv.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "Git",
+        "path": "D:\\Git\\mingw64\\bin\\git.EXE",
+        "source": "PATH"
+      },
+      {
+        "label": "C# 编译器(csc)",
+        "path": "C:\\WINDOWS\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
+        "source": "system"
+      }
+    ]
+  },
+  "compilerProbe": {
+    "projectRoot": "D:/tmp/aw-r50-work/energy-demo",
+    "compilerPath": "D:\\tmp\\aw-r50-work\\energy-demo\\node_modules\\.bin\\tsc.cmd",
+    "compilerResolvedFrom": "project-local node_modules/.bin (auto-discovered; no global tsc required)",
+    "compilerExists": true,
+    "compilerVersion": "Version 5.9.3",
+    "typescriptPackage": "5.9.3",
+    "build": {
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "baselineTest": {
+      "status": 1,
+      "error": "D:\\tmp\\aw-r50-work\\energy-demo\\dist\\energy-check.js:6\r |         throw new Error(`${label}: expected ${expected}, got ${actual}`);\r |         ^\r | \r"
+    }
+  }
+}

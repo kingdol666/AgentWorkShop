@@ -1,0 +1,192 @@
+{
+  "generatedAt": "2026-12-15T18:20:31.659Z",
+  "packageRoot": "D:\\tmp\\aw-portable-0303",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v24.19.0",
+  "pass": 30,
+  "fail": 0,
+  "results": [
+    {
+      "id": "P0",
+      "name": "验收环境 PATH 已剔除 uv/python/py",
+      "pass": true,
+      "detail": "uv:ENOENT\npython:ENOENT\npy:ENOENT"
+    },
+    {
+      "id": "A1",
+      "name": "隔离实例注册首个管理员",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "B1",
+      "name": "初始自动发现:无 uv 且无 Python,作业前置未满足",
+      "pass": true,
+      "detail": "{\"uv\":{\"ok\":false,\"reason\":\"未检测到 uv。可点击「一键安装 uv」由平台自动安装到 ./aml/tools(免管理员、不改系统 PATH),或在设置中指定 aml.python.uvBin。\"},\"python\":{\"ok\":false,\"reason\":\"未检测到 uv 与可用的 Python:推荐安装 uv(https://docs.astral.sh/uv/ 一条命令、免管理员),或点击「一键安装 uv」由平台装入 ./aml/tools;也可设置 aml.python.pythonBin 指向已有解释器\"},\"preflight\":{\"canRunJobs\":false,\"blockers\":[\"未检测到 uv 与可用的 Python:推荐安装 uv(https://docs.astral.sh/uv/ 一条命令、免管理员),或点击「一键安装 uv」由平台装入 ./aml/tools;也可设置 aml.python.pythonBin 指向已有解释器\",\"训练环境(./aml/.venv)尚未创建:请在「运行环境」面板点击「创建训练环境」\"]}}"
+    },
+    {
+      "id": "B2",
+      "name": "AML 资产根落在隔离 AW_HOME/aml",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-portable-accept-QjsuE5\\home A 中文\\aml"
+    },
+    {
+      "id": "B3",
+      "name": "一键准备训练环境任务已启动(或启动自动预热已在执行)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"task\":{\"id\":\"env-0cc0b5f4\",\"kind\":\"create-venv\",\"status\":\"running\",\"startedAt\":\"2026-12-16T02:18:53.755+08:00\",\"endedAt\":null,\"log\":[\"创建训练环境:C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\.venv\",\"未检测到 uv 与 Python —— 自"
+    },
+    {
+      "id": "B4",
+      "name": "一键任务完成(自动 uv → 托管 Python → 依赖)",
+      "pass": true,
+      "detail": "{\"id\":\"env-0cc0b5f4\",\"kind\":\"create-venv\",\"status\":\"done\",\"startedAt\":\"2026-12-16T02:18:53.755+08:00\",\"endedAt\":\"2026-12-16T02:19:25.404+08:00\",\"log\":[\"uv 下载进度 12.0 MB/24.4 MB\",\"uv 下载进度 16.0 MB/24.4 MB\",\"uv 下载进度 20.0 MB/24.4 MB\",\"uv 下载进度 24.0 MB/24.4 MB\",\"uv 下载进度 24.4 MB/24.4 MB\",\"安装成功:uv 0.11.29 @ C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\tools\\\\uv-0.11.29-x86_64-pc-windows-msvc\\\\uv.exe\",\"使用 uv uv 0.11.29 (901092ee1 2026-07-15 x86_64-pc-windows-msvc)(来源:project)\",\"现有训练环境与当前资产根/平台不匹配或解释器不可用，自动重建 .venv …\",\"系统无 Python —— uv 优先自举:uv python install 3.11(首次会下载托管解释器,数十秒到数分钟)…\",\"Downloading cpython-3.11.15-windows-x86_64-none (download) (24.5MiB)\",\" Downloaded\",\"cpython-3.11.15-windows-x86_64-none (download)\",\"Installed Python 3.11.15 in 4.19s\",\" + cpython-3.11.15-\",\"windows-\",\"x86_64\",\"-\",\"none\",\"托管解释器就绪:C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\tools\\\\python\\\\cpython-3.11-windows-x86_64-none\\\\python.exe\",\"开始供给"
+    },
+    {
+      "id": "B5",
+      "name": "uv 自动下载并校验落盘到 ./aml/tools",
+      "pass": true,
+      "detail": "{\"ok\":true,\"path\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\tools\\\\uv-0.11.29-x86_64-pc-windows-msvc\\\\uv.exe\",\"version\":\"uv 0.11.29 (901092ee1 2026-07-15 x86_64-pc-windows-msvc)\",\"source\":\"project\"}"
+    },
+    {
+      "id": "B6",
+      "name": "托管 Python 自动下载并被自动发现",
+      "pass": true,
+      "detail": "{\"ok\":true,\"pythonPath\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\tools\\\\python\\\\cpython-3.11-windows-x86_64-none\\\\python.exe\",\"version\":\"uv-managed Python 3.11.15\",\"uvPath\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\tools\\\\uv-0.11.29-x86_64-pc-windows-msvc\\\\uv.exe\"}"
+    },
+    {
+      "id": "B7",
+      "name": ".venv 创建并写入绑定当前资产根的就绪标记",
+      "pass": true,
+      "detail": "{\"ready\":true,\"dir\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\.venv\",\"pythonPath\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home A 中文\\\\aml\\\\.venv\\\\Scripts\\\\python.exe\",\"requirementsHash\":\"b71cbec98e15\",\"sizeMb\":0}"
+    },
+    {
+      "id": "B8",
+      "name": "训练前置条件转绿",
+      "pass": true,
+      "detail": "{\"canRunJobs\":true,\"blockers\":[]}"
+    },
+    {
+      "id": "B9",
+      "name": "venv 内实际导入 numpy/pandas/scipy/osqp/onnxruntime/torch",
+      "pass": true,
+      "detail": "IMPORT_OK\r\n"
+    },
+    {
+      "id": "C1",
+      "name": "本地模型目录自动列出且初始未安装",
+      "pass": true,
+      "detail": "{\"provider\":{\"kind\":\"none\",\"reason\":\"not_configured\",\"localModelId\":\"\"},\"target\":{\"id\":\"bge-small-zh-v1.5\",\"name\":\"BGE Small 中文 v1.5\",\"dims\":512,\"langs\":\"中文 · 英文\",\"pooling\":\"cls\",\"license\":\"MIT\",\"note\":\"中文语义检索默认推荐：体积 24MB、中文分词准，查询侧自动加官方检索指令。\",\"repo\":\"Xenova/bge-small-zh-v1.5\",\"bytes\":24121098,\"installed\":false,\"installedBytes\":0,\"installedAt\":null,\"active\":false}}"
+    },
+    {
+      "id": "C2",
+      "name": "模型下载任务启动",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"job\":{\"id\":\"dl-50662f04\",\"modelId\":\"bge-small-zh-v1.5\",\"status\":\"running\",\"received\":0,\"total\":24121098,\"fileIndex\":0,\"fileCount\":3,\"currentFile\":\"\",\"source\":\"\",\"error\":\"\",\"startedAt\":\"2026-12-16T02:19:50.003+08:00\",\"finishedAt\":\"\"}}}"
+    },
+    {
+      "id": "C3",
+      "name": "真实向量模型下载完成",
+      "pass": true,
+      "detail": "{\"id\":\"dl-50662f04\",\"modelId\":\"bge-small-zh-v1.5\",\"status\":\"done\",\"received\":24121098,\"total\":24121098,\"fileIndex\":2,\"fileCount\":3,\"currentFile\":\"config.json\",\"source\":\"huggingface.co\",\"error\":\"\",\"startedAt\":\"2026-12-16T02:19:50.003+08:00\",\"finishedAt\":\"2026-12-16T02:19:53.168+08:00\"}"
+    },
+    {
+      "id": "C4",
+      "name": "模型文件落在 AW_HOME/models/embedding/<id> 且无 .part",
+      "pass": true,
+      "detail": "[[\"model_quantized.onnx\",24010842],[\"vocab.txt\",109540],[\"config.json\",716],[\"manifest.json\",184]]"
+    },
+    {
+      "id": "C5",
+      "name": "启用本地模型后 provider 自动切换",
+      "pass": true,
+      "detail": "{\"ok\":true,\"active\":\"bge-small-zh-v1.5\",\"provider\":{\"kind\":\"local\",\"model\":\"bge-small-zh-v1.5\",\"dims\":512}}"
+    },
+    {
+      "id": "C6",
+      "name": "创建用于真实向量回填的频道",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "C7",
+      "name": "写入一条待向量化记忆",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":[{\"id\":\"c3569cae-fe92-4c42-ab67-4116878ec537\",\"channelId\":\"39279fb6-b978-4dc7-86eb-ae25c00c4d98\",\"agentId\":\"__team__\",\"kind\":\"semantic\",\"title\":\"便携向量验收记忆\",\"content\":\"退火炉冷却水流量与温度稳定性的验收文本。\",\"dedupKey\":\"manual:4eeb0667-fe80-410b-a506-fccf12d04a3b\",\"titleFts\""
+    },
+    {
+      "id": "C8",
+      "name": "ONNX 实际加载并完成向量回填",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"model\":\"bge-small-zh-v1.5\",\"dims\":512,\"scanned\":1,\"embedded\":1,\"failed\":0,\"remaining\":0,\"vectorRows\":1,\"resetVec\":false}}"
+    },
+    {
+      "id": "D1",
+      "name": "整份 AW_HOME 可搬到含空格/中文的新路径",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-portable-accept-QjsuE5\\home B 迁移后"
+    },
+    {
+      "id": "D2",
+      "name": "迁移后原账号可登录且目标 token 可获取",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "D3",
+      "name": "迁移后 uv 从新资产根自动发现",
+      "pass": true,
+      "detail": "{\"ok\":true,\"path\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\tools\\\\uv-0.11.29-x86_64-pc-windows-msvc\\\\uv.exe\",\"version\":\"uv 0.11.29 (901092ee1 2026-07-15 x86_64-pc-windows-msvc)\",\"source\":\"project\"}"
+    },
+    {
+      "id": "D4",
+      "name": "迁移后 .venv 标记识别路径变化并判定需重建",
+      "pass": true,
+      "detail": "{\"ready\":false,\"dir\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\.venv\",\"pythonPath\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\.venv\\\\Scripts\\\\python.exe\",\"requirementsHash\":\"b71cbec98e15\",\"sizeMb\":813.1}"
+    },
+    {
+      "id": "D5",
+      "name": "迁移后环境重建任务已运行(启动自动预热或一键触发)",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"task\":{\"id\":\"env-31f7ba05\",\"kind\":\"create-venv\",\"status\":\"running\",\"startedAt\":\"2026-12-16T02:19:59.915+08:00\",\"endedAt\":null,\"log\":[\"创建训练环境:C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\.venv\",\"使用 uv uv 0.11.29 (90"
+    },
+    {
+      "id": "D6",
+      "name": "迁移后 .venv 自动重建完成",
+      "pass": true,
+      "detail": "{\"id\":\"env-31f7ba05\",\"kind\":\"create-venv\",\"status\":\"done\",\"startedAt\":\"2026-12-16T02:19:59.915+08:00\",\"endedAt\":\"2026-12-16T02:20:21.181+08:00\",\"log\":[\"创建训练环境:C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\.venv\",\"使用 uv uv 0.11.29 (901092ee1 2026-07-15 x86_64-pc-windows-msvc)(来源:project)\",\"现有训练环境与当前资产根/平台不匹配或解释器不可用，自动重建 .venv …\",\"开始供给 Python 环境(首次可能需数分钟下载依赖)…\",\"uv venv C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\.venv --python C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\tools\\\\python\\\\cpython-3.11.15-windows-x86_64-none\\\\python.exe\",\"Using CPython 3.11.\",\"15 interpreter at: aml\\\\tools\\\\python\\\\cpython-3.11.15-windows-x86_64-none\\\\python.exe\",\"Creating virtual environment at: aml\\\\.venv\",\"Activate with: aml\\\\.venv\\\\Scripts\\\\activate\",\"uv pip install -r requirements.txt\",\"Using Python 3.11.15 environment at: aml\\\\.venv\",\"Resolved 29 packages in 125ms\",\"Installed 29 package"
+    },
+    {
+      "id": "D7",
+      "name": "重建后环境在新路径就绪",
+      "pass": true,
+      "detail": "{\"uv\":{\"ok\":true,\"path\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\tools\\\\uv-0.11.29-x86_64-pc-windows-msvc\\\\uv.exe\",\"version\":\"uv 0.11.29 (901092ee1 2026-07-15 x86_64-pc-windows-msvc)\",\"source\":\"project\"},\"python\":{\"ok\":true,\"pythonPath\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\tools\\\\python\\\\cpython-3.11.15-windows-x86_64-none\\\\python.exe\",\"version\":\"uv-managed Python 3.11.15\",\"uvPath\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-QjsuE5\\\\home B 迁移后\\\\aml\\\\tools\\\\uv-0.11.29-x86_64-pc-windows-msvc\\\\uv.exe\"},\"venv\":{\"ready\":true,\"dir\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-portable-accept-"
+    },
+    {
+      "id": "D8",
+      "name": "迁移重建后的 venv 可导入全部训练依赖",
+      "pass": true,
+      "detail": "IMPORT_OK\r\n"
+    },
+    {
+      "id": "D9",
+      "name": "迁移后模型自动发现为已安装且保持启用",
+      "pass": true,
+      "detail": "{\"target\":{\"id\":\"bge-small-zh-v1.5\",\"name\":\"BGE Small 中文 v1.5\",\"dims\":512,\"langs\":\"中文 · 英文\",\"pooling\":\"cls\",\"license\":\"MIT\",\"note\":\"中文语义检索默认推荐：体积 24MB、中文分词准，查询侧自动加官方检索指令。\",\"repo\":\"Xenova/bge-small-zh-v1.5\",\"bytes\":24121098,\"installed\":true,\"installedBytes\":24121098,\"installedAt\":\"2026-12-16T02:19:53.168+08:00\",\"active\":true},\"provider\":{\"kind\":\"local\",\"model\":\"bge-small-zh-v1.5\",\"dims\":512}}"
+    },
+    {
+      "id": "D10",
+      "name": "迁移后 ONNX 从新路径加载并完成重建向量回填",
+      "pass": true,
+      "detail": "{\"status\":200,\"code\":0,\"message\":\"ok\",\"data\":{\"model\":\"bge-small-zh-v1.5\",\"dims\":512,\"scanned\":1,\"embedded\":1,\"failed\":0,\"remaining\":0,\"vectorRows\":1,\"resetVec\":true}}"
+    },
+    {
+      "id": "D11",
+      "name": "旧资产根不再被新实例引用",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-portable-accept-QjsuE5\\home A 中文"
+    }
+  ],
+  "tempRoot": "C:\\Users\\87287\\AppData\\Local\\Temp\\aw-portable-accept-QjsuE5"
+}

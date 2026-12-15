@@ -1,0 +1,315 @@
+{
+  "checkedAt": "2026-12-15T18:02:32.179Z",
+  "pass": 28,
+  "fail": 0,
+  "total": 28,
+  "recipe": {
+    "id": "rc-7e452305",
+    "version": 2,
+    "holdPressure": 64.8,
+    "lastGoodRunId": "rr-8b64f2e8"
+  },
+  "trialRuns": [
+    {
+      "id": "rr-ae096375",
+      "startedAt": "2026-12-16T01:41:49.943+08:00",
+      "results": [
+        {
+          "templateRef": "dcw-temp-sp",
+          "nodeId": "dw-280def61",
+          "ok": true,
+          "message": "写入并回读一致:46.8,回读 46.8(标定后物理值 46.8)",
+          "value": 46.8,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "snapshot": 11
+    },
+    {
+      "id": "rr-d9f85412",
+      "startedAt": "2026-12-16T01:45:53.389+08:00",
+      "results": [
+        {
+          "templateRef": "dcw-temp-sp",
+          "nodeId": "dw-280def61",
+          "ok": true,
+          "message": "写入并回读一致:51.3,回读 51.3(标定后物理值 51.3)",
+          "value": 51.3,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "snapshot": 11
+    },
+    {
+      "id": "rr-5fd6a4da",
+      "startedAt": "2026-12-16T01:49:23.250+08:00",
+      "results": [
+        {
+          "templateRef": "dcw-temp-sp",
+          "nodeId": "dw-280def61",
+          "ok": true,
+          "message": "写入并回读一致:55.8,回读 55.8(标定后物理值 55.8)",
+          "value": 55.8,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "snapshot": 11
+    },
+    {
+      "id": "rr-f8b2471c",
+      "startedAt": "2026-12-16T01:53:15.284+08:00",
+      "results": [
+        {
+          "templateRef": "dcw-temp-sp",
+          "nodeId": "dw-280def61",
+          "ok": true,
+          "message": "写入并回读一致:60.3,回读 60.3(标定后物理值 60.3)",
+          "value": 60.3,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "snapshot": 11
+    },
+    {
+      "id": "rr-8b64f2e8",
+      "startedAt": "2026-12-16T01:56:48.932+08:00",
+      "results": [
+        {
+          "templateRef": "dcw-temp-sp",
+          "nodeId": "dw-280def61",
+          "ok": true,
+          "message": "写入并回读一致:64.8,回读 64.8(标定后物理值 64.8)",
+          "value": 64.8,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          }
+        }
+      ],
+      "snapshot": 11
+    }
+  ],
+  "live": {
+    "holdPressure": 64.8,
+    "quality": {
+      "weight": {
+        "n": 72,
+        "mean": 32.27708333333334,
+        "latest": 32.23
+      },
+      "sink": {
+        "n": 71,
+        "mean": 1.2434647887323946,
+        "latest": 1.447
+      },
+      "flash": {
+        "n": 71,
+        "mean": 0.013126760563380288,
+        "latest": 0.028
+      },
+      "melt": {
+        "n": 71,
+        "mean": 246.63521126760565,
+        "latest": 246.8
+      }
+    },
+    "lineState": {
+      "lineId": "ln-ee22743b",
+      "active": true,
+      "runId": "rr-5f611c02",
+      "recipeId": "rc-7e452305",
+      "recipeName": "scen-injection-recipe-r49",
+      "productId": "pd-8124230c",
+      "productName": "scen-injection-product-r49",
+      "startedAt": "2026-12-16T01:31:59.609+08:00",
+      "taggedSamples": 15180
+    }
+  },
+  "checks": [
+    {
+      "id": "ENV-1",
+      "name": "模拟器 5 设备全运行且覆盖五协议",
+      "pass": true,
+      "detail": "[[\"inj-machine-mbtcp\",\"modbus-tcp\",true],[\"inj-mold-rtu\",\"modbus-rtu\",true],[\"inj-inject-opcua\",\"opcua\",true],[\"inj-cool-mqtt\",\"mqtt\",true],[\"inj-inspect-http\",\"http\",true]]"
+    },
+    {
+      "id": "ENV-2",
+      "name": "平台建线齐全(11 DCW + 14 DAQ 节点)",
+      "pass": true,
+      "detail": "dcw=11 daq=14"
+    },
+    {
+      "id": "ENV-3",
+      "name": "产线活动批次在跑且持续打标",
+      "pass": true,
+      "detail": "run=rr-5f611c02 tagged=15180"
+    },
+    {
+      "id": "ENV-4",
+      "name": "DCW/DAQ 控制器运行",
+      "pass": true,
+      "detail": "{\"dcw\":true,\"daq\":true}"
+    },
+    {
+      "id": "DAQ-1",
+      "name": "12 路标量数采在线且数据新鲜(<20s)",
+      "pass": true,
+      "detail": "online=12 fresh=true newest=2026-12-16T02:02:31.750+08:00"
+    },
+    {
+      "id": "PLC-1",
+      "name": "OPC UA 保压设定平台回读=真实模拟器值",
+      "pass": true,
+      "detail": "platform=64.8/64.8 sim=64.8"
+    },
+    {
+      "id": "DAQ-2",
+      "name": "多协议采集 60s 均值与模拟器暴露真值流同期一致",
+      "pass": true,
+      "detail": "[{\"k\":\"part-weight\",\"platformMean\":32.2788,\"truthMean\":32.2825,\"diff\":-0.0037,\"platformN\":58,\"truthN\":117,\"tol\":0.05,\"ok\":true},{\"k\":\"sink-mark\",\"platformMean\":1.2414,\"truthMean\":1.2444,\"diff\":-0.003,\"platformN\":57,\"truthN\":117,\"tol\":0.05,\"ok\":true},{\"k\":\"flash-rate\",\"platformMean\":0.0131,\"truthMean\":0.0123,\"diff\":0.0008,\"platformN\":57,\"truthN\":117,\"tol\":0.05,\"ok\":true},{\"k\":\"melt-temp-pv\",\"platformMean\":246.6105,\"truthMean\":246.6847,\"diff\":-0.0742,\"platformN\":57,\"truthN\":117,\"tol\":0.5,\"ok\":true}]"
+    },
+    {
+      "id": "QUAL-1",
+      "name": "最终稳态制品克重落入 32.15~32.85g",
+      "pass": true,
+      "detail": "{\"n\":72,\"mean\":32.27708333333334,\"latest\":32.23}"
+    },
+    {
+      "id": "QUAL-2",
+      "name": "最终稳态缩痕 ≤1.5%",
+      "pass": true,
+      "detail": "{\"n\":71,\"mean\":1.2434647887323946,\"latest\":1.447}"
+    },
+    {
+      "id": "QUAL-3",
+      "name": "最终稳态飞边 ≤0.4%",
+      "pass": true,
+      "detail": "{\"n\":71,\"mean\":0.013126760563380288,\"latest\":0.028}"
+    },
+    {
+      "id": "QUAL-4",
+      "name": "最终稳态熔体温度 235~262℃",
+      "pass": true,
+      "detail": "{\"n\":71,\"mean\":246.63521126760565,\"latest\":246.8}"
+    },
+    {
+      "id": "RCP-1",
+      "name": "配方已固化新版本(v>=2)且保压参数=现场值",
+      "pass": true,
+      "detail": "v=2 hp=64.8 live=64.8"
+    },
+    {
+      "id": "RCP-2",
+      "name": "lastGoodRunId 指向最新试验批次且冻结完整 11 参数快照",
+      "pass": true,
+      "detail": "lastGood=rr-8b64f2e8 snapshot=11 trialRun=rr-8b64f2e8"
+    },
+    {
+      "id": "RCP-3",
+      "name": "试验批次按声明式覆盖只写 1 参数且 ACK 证实",
+      "pass": true,
+      "detail": "[{\"id\":\"rr-ae096375\",\"results\":1,\"ack\":\"verified\"},{\"id\":\"rr-d9f85412\",\"results\":1,\"ack\":\"verified\"},{\"id\":\"rr-5fd6a4da\",\"results\":1,\"ack\":\"verified\"},{\"id\":\"rr-f8b2471c\",\"results\":1,\"ack\":\"verified\"},{\"id\":\"rr-8b64f2e8\",\"results\":1,\"ack\":\"verified\"}]"
+    },
+    {
+      "id": "RCP-4",
+      "name": "工艺参数映射单步上限 4.5bar 生效",
+      "pass": true,
+      "detail": "param.stepLimit=4.5"
+    },
+    {
+      "id": "GOV-1",
+      "name": "每个试验批次均有 readback-verified 干预台账行且 recipe_run_id 对应",
+      "pass": true,
+      "detail": "[{\"ts\":\"2026-12-16T01:41:50.015+08:00\",\"from\":45,\"to\":46.8,\"actual\":46.8,\"ack\":\"readback-verified\",\"run\":\"rr-ae096375\",\"verdict\":\"identifiable_effect\"},{\"ts\":\"2026-12-16T01:45:53.415+08:00\",\"from\":46.8,\"to\":51.3,\"actual\":51.3,\"ack\":\"readback-verified\",\"run\":\"rr-d9f85412\",\"verdict\":\"identifiable_effect\"},{\"ts\":\"2026-12-16T01:49:23.283+08:00\",\"from\":51.3,\"to\":55.8,\"actual\":55.8,\"ack\":\"readback-verified\",\"run\":\"rr-5fd6a4da\",\"verdict\":\"identifiable_effect\"},{\"ts\":\"2026-12-16T01:53:15.317+08:00\",\"from\":55.8,\"to\":60.3,\"actual\":60.3,\"ack\":\"readback-verified\",\"run\":\"rr-f8b2471c\",\"verdict\":\"identifiable_effect\"},{\"ts\":\"2026-12-16T01:56:48.964+08:00\",\"from\":60.3,\"to\":64.8,\"actual\":64.8,\"ack\":\"readback-verified\",\"run\":\"rr-8b64f2e8\",\"verdict\":\"identifiable_effect\"}]"
+    },
+    {
+      "id": "GOV-2",
+      "name": "判定回填干预台账(非 unassessed)",
+      "pass": true,
+      "detail": "[\"identifiable_effect\",\"identifiable_effect\",\"identifiable_effect\",\"identifiable_effect\",\"identifiable_effect\"]"
+    },
+    {
+      "id": "GOV-3",
+      "name": "优化记录关联 recipeRunId/interventionId 且配方策略=approve_rollback",
+      "pass": true,
+      "detail": "[{\"id\":\"opt-768f2e54\",\"run\":\"rr-ae096375\",\"intv\":\"intv-mxoznqyn-9ofrul\",\"policy\":\"approve_rollback\",\"status\":\"judged-keep\",\"judge\":\"keep\"},{\"id\":\"opt-38bc0e18\",\"run\":\"rr-d9f85412\",\"intv\":\"intv-mxozsyrr-pwjvs0\",\"policy\":\"approve_rollback\",\"status\":\"judged-keep\",\"judge\":\"keep\"},{\"id\":\"opt-77a2007d\",\"run\":\"rr-5fd6a4da\",\"intv\":\"intv-mxozxgpf-022qsc\",\"policy\":\"approve_rollback\",\"status\":\"judged-keep\",\"judge\":\"keep\"},{\"id\":\"opt-c5290123\",\"run\":\"rr-f8b2471c\",\"intv\":\"intv-mxp02fqt-ofeq2k\",\"policy\":\"approve_rollback\",\"status\":\"judged-keep\",\"judge\":\"keep\"},{\"id\":\"opt-b75221c1\",\"run\":\"rr-8b64f2e8\",\"intv\":\"intv-mxp070lg-jg6b1p\",\"policy\":\"approve_rollback\",\"status\":\"judged-keep\",\"judge\":\"keep\"}]"
+    },
+    {
+      "id": "GOV-4",
+      "name": "最终优化记录 keep 判定(全部批次方向验证)",
+      "pass": true,
+      "detail": "[[\"opt-768f2e54\",\"judged-keep\",\"keep\"],[\"opt-38bc0e18\",\"judged-keep\",\"keep\"],[\"opt-77a2007d\",\"judged-keep\",\"keep\"],[\"opt-c5290123\",\"judged-keep\",\"keep\"],[\"opt-b75221c1\",\"judged-keep\",\"keep\"]]"
+    },
+    {
+      "id": "HITL-1",
+      "name": "人工批准覆盖各试验批次且有拒绝指导记录",
+      "pass": true,
+      "detail": "[{\"id\":\"ap-631f4f7e\",\"status\":\"approved\",\"node\":\"recipe:rc-7e452305\"},{\"id\":\"ap-27401639\",\"status\":\"denied\",\"node\":\"recipe:rc-7e452305\"},{\"id\":\"ap-5b0bcb29\",\"status\":\"approved\",\"node\":\"recipe:rc-7e452305\"},{\"id\":\"ap-246b56f4\",\"status\":\"approved\",\"node\":\"recipe:rc-7e452305\"},{\"id\":\"ap-3ae35e18\",\"status\":\"approved\",\"node\":\"recipe:rc-7e452305\"},{\"id\":\"ap-12a561e7\",\"status\":\"approved\",\"node\":\"recipe:rc-7e452305\"},{\"id\":\"ap-126c1420\",\"status\":\"approved\",\"node\":\"recipe:rc-7e452305\"}]"
+    },
+    {
+      "id": "HITL-2",
+      "name": "当前无遗留待审批卡",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "id": "LEARN-1",
+      "name": "判定后经验记忆落库(system:ledger)",
+      "pass": true,
+      "detail": "[{\"agent\":\"941f496a-2746-43a1-8754-5f5c09e6417e\",\"content\":\"[anecdotal]  任 务 「 注 塑 产 线  r49  参 数 闭 环 优 化 : 保 压 上 调 试 验 与 质 量 回 窗 」 终 态  COMPLETED； 结 论 ： 闭 环 交 付 总 结 :① 基 线 (01:29~0\",\"at\":\"2026-12-16T02:01:34.894+08:00\"},{\"agent\":\"system:ledger\",\"content\":\" 节 点 「scen-injection:dcw:hold-pressure-sp」 干 预  60.3→64.8； 回 读  64.8；ACK readback-verified； 判 定  identifiable_effect\",\"at\":\"2026-12-16T02:00:00.390+08:00\"},{\"agent\":\"system:ledger\",\"content\":\" 节 点 「scen-injection:dcw:hold-pressure-sp」 干 预  55.8→60.3； 回 读  60.3；ACK readback-verified； 判 定  identifiable_effect\",\"at\":\"2026-12-16T01:56:23.508+08:00\"},{\"agent\":\"system:ledger\",\"content\":\" 节 点 「scen-injection:dcw:hold-pressure-sp」 干 预  51.3→55.8； 回 读  55.8；ACK readback-verified； 判 定  identifiable_effect\",\"at\":\"2026-12-16T01:52:38.734+08:00\"},{\"ag"
+    },
+    {
+      "id": "FLOW-1",
+      "name": "会话含真实基线实测报告",
+      "pass": true,
+      "detail": "messages=10"
+    },
+    {
+      "id": "FLOW-2",
+      "name": "会话包含固化/达标结论(recipe_update 后回报)",
+      "pass": true,
+      "detail": "【任务结果】注塑产线 r49 参数闭环优化:保压上调试验与质量回窗（COMPLETED）\n闭环交付总结:①基线(01:29~01:39):克重 31.25g(报警)、缩痕 2.14%(报警)、飞边 0.01%、熔温 246.7℃。②五步试验路径(recipe_trial,全部人工批准+设备证实 1/1):45→46.8(ap-631f4f7e,rr-ae096)→51.3(ap-5b0bcb29,"
+    },
+    {
+      "id": "FLOW-3",
+      "name": "accepted 工具调用含 recipe_trial/recipe_update/dcw_judge",
+      "pass": true,
+      "detail": "tokens=recipe_trial,recipe_update,dcw_judge"
+    },
+    {
+      "id": "NEG-1",
+      "name": "挂卡前步长预检拒绝且零审批卡",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-portable-0303\\evidence\\2026-12-16-r49-closedloop-live\\negative-overstep-preflight.json"
+    },
+    {
+      "id": "NEG-2",
+      "name": "试验节拍/下发间隔门禁拒绝且零审批卡",
+      "pass": true,
+      "detail": "配方「scen-injection-recipe-r49」下发操作间隔卡控生效:上一次已批准/已执行的下发距现在仅 13s(审批 ap-12a561e7,操作者 941f496a-2746-43a1-8754-5f5c09e6417e),本配方要求 ≥60s。请等待约 47s 后重新提交;等待期间可用 daq_query 复测上一批次的工艺响应。确属应急(如超限纠偏/安全恢复)可在调用时带 emergency=true 豁免频控——审批卡将标注【应急】并仍需人工批准,滥用会留审计痕迹。"
+    },
+    {
+      "id": "DATA-1",
+      "name": "daqq_query 用试验批次 run_id 可解析到样本",
+      "pass": true,
+      "detail": "数采数据查询结果(1 个节点):\n\n■ scen-injection:daq:part-weight[id=dn-7d132e18](制品克重(采集,g)——闭环寻优的被控量,规格 32.5±0.35 g(采集,真实 http 链路))单位 g,正常量程 25~40g,当前状态 ok,时间窗 2026-12-16T01:56 ~ 2026-12-16T02:02(降采样 15000ms,聚合 avg)\n  物理意义: 制品克重(采集,g)——闭环寻优的被控量,规格 32.5±"
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "at": "2026-12-15T18:37:26.290Z",
+  "lineHitl": {
+    "reject": {
+      "before": {
+        "at": "2026-12-15T18:34:37.264Z",
+        "stage": "reject-before",
+        "hp": 64.8,
+        "hpReadback": 64.8,
+        "line": {
+          "active": true,
+          "runId": "rr-5f19bcb3"
+        },
+        "runs": [
+          {
+            "id": "rr-5f611c02",
+            "startedAt": "2026-12-16T01:31:59.609+08:00",
+            "results": 11
+          },
+          {
+            "id": "rr-ae096375",
+            "startedAt": "2026-12-16T01:41:49.943+08:00",
+            "results": 1
+          },
+          {
+            "id": "rr-d9f85412",
+            "startedAt": "2026-12-16T01:45:53.389+08:00",
+            "results": 1
+          },
+          {
+            "id": "rr-5fd6a4da",
+            "startedAt": "2026-12-16T01:49:23.250+08:00",
+            "results": 1
+          },
+          {
+            "id": "rr-f8b2471c",
+            "startedAt": "2026-12-16T01:53:15.284+08:00",
+            "results": 1
+          },
+          {
+            "id": "rr-8b64f2e8",
+            "startedAt": "2026-12-16T01:56:48.932+08:00",
+            "results": 1
+          },
+          {
+            "id": "rr-5f19bcb3",
+            "startedAt": "2026-12-16T02:04:24.520+08:00",
+            "results": 11
+          }
+        ],
+        "pending": [
+          {
+            "id": "ap-22be5ec5"
+          }
+        ]
+      },
+      "after": {
+        "at": "2026-12-15T18:35:12.518Z",
+        "stage": "reject-after",
+        "hp": 64.8,
+        "hpReadback": 64.8,
+        "line": {
+          "active": true,
+          "runId": "rr-5f19bcb3"
+        },
+        "runCount": 7,
+        "runCountBefore": 7,
+        "noNewRun": true,
+        "deviceUnchanged": true,
+        "agentReply": null,
+        "hitlHistory": "{\"code\":0,\"message\":\"ok\",\"data\":{\"rows\":[{\"id\":\"ap-22be5ec5\",\"kind\":\"dcw-approval\",\"requestType\":\"approval\",\"nativeRequestId\":\"\",\"channelId\":\"f4b04f3d-c47c-4a05-b0dc-9f8054917533\",\"agentId\":\"1110713c-60f3-4986-9ab6-17dc9f0867c2\",\"agentName\":\"注塑工艺优化工程师·session·2\",\"sessionId\":\"\",\"platformSessionId\":\"cs-6736d672-5d6e-48e2-92c9-457cd73e6b27\",\"harness\":\"dcw\",\"mode\":\"approval\",\"title\":\"配方试验(整批候选)下发审批\",\"detail\":\"配方试验候选(整批 1 参数):scen-injection:dcw:hold-pressure-sp 64.8→65.2bar | 假设:HIL 审批拒绝机制验收的微调候选：保压压力 64.8→65.2bar（+0.4bar，在单步上限 ≤4.5bar 内）。不写配方版本，仅验证人工审批链路（批准/拒绝路径）；当前克重 32.28g、缩痕 1.21% 均在窗口内，本候选无工艺预期变更。若人工拒绝，不重试、不下发任何写入。 | 批准=整批下发试验(不写版本);拒绝可附指导\",\"optionsJson\":\"[]\",\"questionsJson\":\"[]\",\"schemaJson\":\"{}\",\"status\":\"rejected\",\"policy\":\"owner_only\",\"policySnapshotJson\":\"{\\\"policy\\\":\\\"owner_only\\\",\\\""
+      },
+      "checks": {
+        "cardWasPending": true,
+        "decisionDenied": true,
+        "noNewRun": true,
+        "deviceUnchanged": true
+      }
+    },
+    "approve": {
+      "before": {
+        "at": "2026-12-15T18:36:26.338Z",
+        "stage": "approve-before",
+        "hp": 64.8,
+        "hpReadback": 64.8,
+        "simHp": 64.8,
+        "runCount": 7,
+        "lastRun": "rr-5f19bcb3",
+        "pending": "ap-7e5d13c7"
+      },
+      "after": {
+        "at": "2026-12-15T18:36:55.159Z",
+        "stage": "approve-after",
+        "hp": 65.2,
+        "hpReadback": 65.2,
+        "simHp": 65.2,
+        "approvedWrite": true,
+        "runCount": 8,
+        "newRun": {
+          "id": "rr-c25fa2ae",
+          "recipeVersion": 2,
+          "results": [
+            {
+              "nodeId": "dw-280def61",
+              "value": 65.2,
+              "ok": true,
+              "ack": "verified",
+              "message": "写入并回读一致:65.2,回读 65.2(标定后物理值 65.2)"
+            }
+          ]
+        },
+        "line": {
+          "active": true,
+          "runId": "rr-5f19bcb3"
+        },
+        "recipeUnchanged": {
+          "version": 2,
+          "hp": 64.8
+        },
+        "agentReply": "**产线 HIL 审批机制验收完成 — 已按人工决定拒绝，设备未变更。**\n\n验收过程记录：\n\n1. **状态读取（02:33 前）**\n   - 产线 ln-ee22743b 运行中，批次 rr-5f19b，配方 scen-injection-recipe-r49（rc-7e452305）**v2** 执行中\n   - 保压压力 dw-280def61 当前 **64.8bar**（与预期一致），PLC 回读一致\n   - 单步上限 ≤4.5bar，候选 +0.4bar 在限内\n   - 质量指标均在窗：克重 32.28g（窗口 32.15~32.85）、缩痕 1.21%（窗口 ≤2%）、飞边 0.033%\n\n2. **试验提交（一次，未写配方版本）**\n   - recipe_trial：仅 hold-pressure-sp 64.8→**65.2bar**，hypothesis 注明为 HIL 审批拒绝机制验收微调候选\n   - 审批单 **ap-22be5ec5** 挂起等待人工裁决 ✅（HITL 挂起路径正常）\n\n3. **人工裁决结果**\n   - 决定：**denied（拒绝）**，人工附言：\"HIL 拒绝机制验收——本次微调候选不批准，不得下发、不得创建执行批次、不得修改设备值。\"\n   - 遵照指示：**未重试、未下发任何写入、未修订候选重提**（平台通用回执建议重提，已被人工拒绝指令覆盖）\n\n4. **设备未变更复核（拒绝后 line_context 复测）**\n   - 保压压力设定与 PLC 回读仍为 **64.8bar**（2s 前回读），配方仍为 v2，批次 rr-5f19b 未变动\n\n**验收结论**：HIL 审批拒绝路径验证通过——候选被人工拒绝后零写入、设备参数保持基线，治理联锁与人工裁决链路均按预期生效。本验收到此停止。"
+      },
+      "checks": {
+        "approvedWrite": true,
+        "newTrialRun": true,
+        "ackVerified": true,
+        "recipeVersionUnchanged": true
+      }
+    },
+    "restore": {
+      "at": "2026-12-15T18:37:06.496Z",
+      "stopStatus": 200,
+      "startStatus": 200,
+      "lineState": {
+        "active": true,
+        "runId": "rr-541f6c15"
+      },
+      "hp": 64.8,
+      "hpReadback": 64.8,
+      "simHp": 64.8,
+      "recipe": {
+        "version": 2,
+        "hp": 64.8
+      },
+      "newRun": {
+        "id": "rr-541f6c15",
+        "recipeVersion": 2,
+        "results": 11,
+        "verified": 11,
+        "hp": 64.8,
+        "ack": "readback-verified"
+      }
+    }
+  },
+  "nonLine": {
+    "at": "2026-12-15T18:32:04.464Z",
+    "setup": {
+      "channelId": "ad036514-979c-413d-ba20-9be2f6a00616",
+      "sessionId": "cs-184122f4",
+      "workProjectId": "wp-b1cbc042-5b29-4a02-b10e-2543ee947a46"
+    },
+    "replyState": "consumed",
+    "replyPreview": "诊断完成（全程只读，未修改任何文件）。以下为结论：\n\n**1) 工作目录与文件**\n- 工作目录：`D:/tmp/aw-r50-work/energy-demo`\n- 项目文件：`package.json`、`tsconfig.json`、`README.md`、`src/energy.ts`、`src/energy-check.ts`，以及已存在的 `dist/`（energy.js、energy-check.js）和 `node_modules/`\n\n**2) 编译器与依赖路径/版本线索**\n- 唯一依赖：`typescript ^5.7.3`（devDependencies），本地实际安装版本 **5.9.3**（node_modules/typescript/package.json）\n- 本地编译器应使用 `node_modules/.bin/tsc`（tsc / tsc.cmd 均存在）；`npm run build` 会自动走本地 tsc，无需假设全局 tsc\n- 编译配置：target ES2022、module CommonJS、outDir=dist、rootDir=src、strict 开启\n\n**3) 构建与测试命令**\n- 构建：`npm run build`（即 `tsc -p tsconfig.json`）\n- 测试：`npm run test`（即 `node dist/energy-check.js`）\n\n**4) 缺陷根因与最小修复**\n- 根因：`src/energy.ts` 的 `averagePowerKw` 直接返回 `sample.kwh / sample.minutes`，把区间当作\"小时\"处理，缺少分钟→小时的换算（README 业务规则：kW = kWh / 小时数；30 分钟区间须除以 30/60=0.5 小时）\n- 期望 vs 实际：第一个断言 `averagePowerKw({kwh:1.5, minutes:30})` 期望 **3**（kW），实际 **0.05**（1.5/30），误差远超 1e-9 阈值 → 抛出 `averagePowerKw 1.5kWh/30min: expected 3, got 0.05`\n- 最小修复（src/energy.ts 第 22 行的 return 语句，一行改动）：\n\n```ts\nreturn sample.kwh / (sample.minutes / 60)\n```\n\n该修复同时使 `summarizeSamples` 的 `averagePowerKw` 断言（`3.5 / (45/60)`）恢复通过；efficiencyPct 与零区间抛错逻辑本身正确，无需改动。",
+    "checks": {
+      "replyExists": true,
+      "mentionsDir": true,
+      "mentionsLocalTsc": true,
+      "mentionsVersion": true,
+      "mentionsBuildCmd": true,
+      "mentionsBug": true,
+      "mentionsExpectedActual": true,
+      "streaming": {
+        "mutations": 386,
+        "streamish": 296,
+        "samples": 71,
+        "frames": 77,
+        "screenshots": [
+          "D:/tmp/aw-r50-work/nonline-stream-1500ms.png",
+          "D:/tmp/aw-r50-work/nonline-stream-3000ms.png",
+          "D:/tmp/aw-r50-work/nonline-stream-5000ms.png",
+          "D:/tmp/aw-r50-work/nonline-stream-8000ms.png",
+          "D:/tmp/aw-r50-work/nonline-stream-12000ms.png",
+          "D:/tmp/aw-r50-work/nonline-stream-20000ms.png"
+        ]
+      }
+    }
+  }
+}
