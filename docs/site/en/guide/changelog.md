@@ -1,4 +1,4 @@
-## v0.30.4 (unreleased) — Workspace IDE, file-aware chat and clickable tool files
+## v0.30.4 — Workspace IDE, file-aware chat and clickable tool files (2026-12-15)
 
 - **IDE workspace**: the console adds a first-class IDE view (default on desktop) with an auto-expanded workspace tree, file search, multi-tab editor, breadcrumbs, draft/save/revision conflict protection, and a source switcher between the session workspace and registered project folders; other local folders can be registered from the same entry.
 - **Project file API**: owner-scoped, path-safe, revision-checked list/read/save/create endpoints for registered project folders, reusing symlink, sensitive-name and size guards and writing audit records.
