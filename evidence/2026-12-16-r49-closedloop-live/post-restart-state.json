@@ -1,0 +1,42 @@
+{
+  "at": "2026-12-15T18:04:27.732Z",
+  "lineState": {
+    "lineId": "ln-ee22743b",
+    "active": true,
+    "runId": "rr-5f19bcb3",
+    "recipeId": "rc-7e452305",
+    "recipeName": "scen-injection-recipe-r49",
+    "productId": "pd-8124230c",
+    "productName": "scen-injection-product-r49",
+    "startedAt": "2026-12-16T02:04:24.520+08:00",
+    "taggedSamples": 38
+  },
+  "holdPressure": {
+    "value": 64.8,
+    "readValue": 64.8,
+    "state": "ok"
+  },
+  "recipe": {
+    "version": 2,
+    "hp": 64.8,
+    "lastGoodRunId": "rr-8b64f2e8"
+  },
+  "newRun": {
+    "id": "rr-5f19bcb3",
+    "recipeVersion": 2,
+    "results": 11,
+    "verified": 11,
+    "hpResult": {
+      "templateRef": "dcw-temp-sp",
+      "nodeId": "dw-280def61",
+      "ok": true,
+      "message": "写入并回读一致:64.8,回读 64.8(标定后物理值 64.8)",
+      "value": 64.8,
+      "ack": "readback-verified",
+      "verify": {
+        "verdict": "verified",
+        "attempts": 0
+      }
+    }
+  }
+}

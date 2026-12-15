@@ -1,0 +1,157 @@
+{
+  "ok": false,
+  "checks": [
+    {
+      "name": "Node.js 版本",
+      "pass": true,
+      "detail": "v24.19.0"
+    },
+    {
+      "name": "pnpm 可用",
+      "pass": true,
+      "detail": "v11.9.0"
+    },
+    {
+      "name": "AW Home 目录",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\.AgentWorkShop"
+    },
+    {
+      "name": "AW Home config.yml",
+      "pass": true,
+      "detail": "C:\\Users\\87287\\.AgentWorkShop\\config.yml"
+    },
+    {
+      "name": "AW Home .env 密钥",
+      "pass": true,
+      "detail": "已生成(含随机 session 密钥)"
+    },
+    {
+      "name": "数采后端",
+      "pass": true,
+      "detail": "内置(embedded):SQLite 时序库 + 进程内队列,不依赖 Docker / MQTT / Timescale"
+    },
+    {
+      "name": "项目检测",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-portable-0303"
+    },
+    {
+      "name": "config.yml 可解析",
+      "pass": true,
+      "detail": "146 个设置项"
+    },
+    {
+      "name": "配置校验",
+      "pass": true,
+      "detail": "runtime 覆盖 0 项"
+    },
+    {
+      "name": "data/ 可写",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-portable-0303\\data"
+    },
+    {
+      "name": "运行中服务",
+      "pass": false,
+      "detail": "无（dev/prod 均未运行）"
+    },
+    {
+      "name": "端口 3000",
+      "pass": true,
+      "detail": "空闲"
+    },
+    {
+      "name": "端口 3001",
+      "pass": true,
+      "detail": "空闲"
+    },
+    {
+      "name": "生产 session 密钥",
+      "pass": true,
+      "detail": "已自定义（或由 env 提供）;注意:构建后改 config.yml 不生效,须设 NUXT_SESSION_PASSWORD 或重新 aw build"
+    },
+    {
+      "name": "生产构建存在",
+      "pass": true,
+      "detail": ".output/server/index.mjs"
+    },
+    {
+      "name": "工具链/编译器发现",
+      "pass": true,
+      "detail": "已发现 13 项(Node.js=C:\\nvm4w\\nodejs\\node.exe; TypeScript=D:\\tmp\\aw-portable-0303\\node_modules\\.bin\\tsc.cmd; TypeScript=C:\\nvm4w\\nodejs\\tsc.CMD; C 编译器=D:\\GCC\\w64devkit\\bin\\gcc.EXE; …)"
+    },
+    {
+      "name": "指令注册",
+      "pass": true,
+      "detail": "16 条指令"
+    }
+  ],
+  "toolchains": [
+    {
+      "label": "Node.js",
+      "path": "C:\\nvm4w\\nodejs\\node.exe",
+      "source": "runtime"
+    },
+    {
+      "label": "TypeScript",
+      "path": "D:\\tmp\\aw-portable-0303\\node_modules\\.bin\\tsc.cmd",
+      "source": "project-local"
+    },
+    {
+      "label": "TypeScript",
+      "path": "C:\\nvm4w\\nodejs\\tsc.CMD",
+      "source": "PATH"
+    },
+    {
+      "label": "C 编译器",
+      "path": "D:\\GCC\\w64devkit\\bin\\gcc.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "C++ 编译器",
+      "path": "D:\\GCC\\w64devkit\\bin\\g++.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": ".NET",
+      "path": "C:\\Program Files\\dotnet\\dotnet.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "Java",
+      "path": "C:\\Program Files\\Java\\jdk8\\bin\\javac.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "Go",
+      "path": "C:\\Program Files\\Go\\bin\\go.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "Rust",
+      "path": "C:\\Users\\87287\\.cargo\\bin\\rustc.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "Python",
+      "path": "D:\\anaconda3\\python.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "uv",
+      "path": "D:\\anaconda3\\Scripts\\uv.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "Git",
+      "path": "D:\\Git\\mingw64\\bin\\git.EXE",
+      "source": "PATH"
+    },
+    {
+      "label": "C# 编译器(csc)",
+      "path": "C:\\WINDOWS\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
+      "source": "system"
+    }
+  ]
+}

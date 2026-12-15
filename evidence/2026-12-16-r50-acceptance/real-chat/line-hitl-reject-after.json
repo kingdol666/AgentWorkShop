@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-15T18:35:12.518Z",
+  "stage": "reject-after",
+  "hp": 64.8,
+  "hpReadback": 64.8,
+  "line": {
+    "active": true,
+    "runId": "rr-5f19bcb3"
+  },
+  "runCount": 7,
+  "runCountBefore": 7,
+  "noNewRun": true,
+  "deviceUnchanged": true,
+  "agentReply": null,
+  "hitlHistory": "{\"code\":0,\"message\":\"ok\",\"data\":{\"rows\":[{\"id\":\"ap-22be5ec5\",\"kind\":\"dcw-approval\",\"requestType\":\"approval\",\"nativeRequestId\":\"\",\"channelId\":\"f4b04f3d-c47c-4a05-b0dc-9f8054917533\",\"agentId\":\"1110713c-60f3-4986-9ab6-17dc9f0867c2\",\"agentName\":\"注塑工艺优化工程师·session·2\",\"sessionId\":\"\",\"platformSessionId\":\"cs-6736d672-5d6e-48e2-92c9-457cd73e6b27\",\"harness\":\"dcw\",\"mode\":\"approval\",\"title\":\"配方试验(整批候选)下发审批\",\"detail\":\"配方试验候选(整批 1 参数):scen-injection:dcw:hold-pressure-sp 64.8→65.2bar | 假设:HIL 审批拒绝机制验收的微调候选：保压压力 64.8→65.2bar（+0.4bar，在单步上限 ≤4.5bar 内）。不写配方版本，仅验证人工审批链路（批准/拒绝路径）；当前克重 32.28g、缩痕 1.21% 均在窗口内，本候选无工艺预期变更。若人工拒绝，不重试、不下发任何写入。 | 批准=整批下发试验(不写版本);拒绝可附指导\",\"optionsJson\":\"[]\",\"questionsJson\":\"[]\",\"schemaJson\":\"{}\",\"status\":\"rejected\",\"policy\":\"owner_only\",\"policySnapshotJson\":\"{\\\"policy\\\":\\\"owner_only\\\",\\\""
+}

@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-15T18:36:26.338Z",
+  "stage": "approve-before",
+  "hp": 64.8,
+  "hpReadback": 64.8,
+  "simHp": 64.8,
+  "runCount": 7,
+  "lastRun": "rr-5f19bcb3",
+  "pending": "ap-7e5d13c7"
+}

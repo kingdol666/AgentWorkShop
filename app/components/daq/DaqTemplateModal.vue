@@ -207,6 +207,14 @@ const form = defineModel<DaqTemplateFormModel>('form', { required: true })
       <div class="m-actions">
         <button
           class="aw-pill outline"
+          type="button"
+          data-test="daq-template-close"
+          @click="emit('close')"
+        >
+          {{ $t('common.close') }}
+        </button>
+        <button
+          class="aw-pill outline"
           @click="emit('reset')"
         >
           {{ $t('daq.k48p40048') }}

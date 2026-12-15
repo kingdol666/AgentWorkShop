@@ -1,0 +1,200 @@
+{
+  "verifiedAt": "2026-12-15T18:04:51.206Z",
+  "finalVerification": {
+    "pass": 28,
+    "fail": 0,
+    "total": 28
+  },
+  "negativeChecks": {
+    "overstep": {
+      "at": "2026-12-15T17:50:05.381Z",
+      "case": "recipe_trial over stepLimit 4.5bar (55.8 -> 64.8 = +9bar)",
+      "isError": true,
+      "text": "试验候选未通过挂卡前限界预检,本次未创建审批卡、未下发,设备零变更:「scen-injection:dcw:hold-pressure-sp」64.8bar:节点「scen-injection:dcw:hold-pressure-sp」本次变化 9bar 超过单步限制 4.5bar（来源:param）。请按有效写入区间修订候选值(可用 my_industrial_nodes / line_context 查安全量程与工艺限界)后重新提交 recipe_trial。",
+      "pendingHitlBefore": 0,
+      "pendingHitlAfter": 0,
+      "zeroCard": true
+    },
+    "cadence": {
+      "at": "2026-12-15T17:57:02.111Z",
+      "case": "recipe_trial cadence/opInterval gate (<60s after approval)",
+      "isError": true,
+      "text": "配方「scen-injection-recipe-r49」下发操作间隔卡控生效:上一次已批准/已执行的下发距现在仅 13s(审批 ap-12a561e7,操作者 941f496a-2746-43a1-8754-5f5c09e6417e),本配方要求 ≥60s。请等待约 47s 后重新提交;等待期间可用 daq_query 复测上一批次的工艺响应。确属应急(如超限纠偏/安全恢复)可在调用时带 emergency=true 豁免频控——审批卡将标注【应急】并仍需人工批准,滥用会留审计痕迹。",
+      "pendingHitlBefore": 0,
+      "pendingHitlAfter": 0,
+      "zeroCard": true,
+      "source": "live isolation-instance tool call"
+    },
+    "stoppedLine": {
+      "at": "2026-12-15T18:04:19.155Z",
+      "case": "recipe_trial while line stopped",
+      "stopStatus": 200,
+      "isError": true,
+      "text": "配方「scen-injection-recipe-r49」当前未在执行(产线上没有本配方的活动批次),按运行门约束试验下发被拒。请先由用户在产线开跑本配方,再进行参数写入/下发。",
+      "pendingHitlBefore": 0,
+      "pendingHitlAfter": 0,
+      "zeroCard": true
+    }
+  },
+  "postRestart": {
+    "at": "2026-12-15T18:04:27.732Z",
+    "lineState": {
+      "lineId": "ln-ee22743b",
+      "active": true,
+      "runId": "rr-5f19bcb3",
+      "recipeId": "rc-7e452305",
+      "recipeName": "scen-injection-recipe-r49",
+      "productId": "pd-8124230c",
+      "productName": "scen-injection-product-r49",
+      "startedAt": "2026-12-16T02:04:24.520+08:00",
+      "taggedSamples": 38
+    },
+    "holdPressure": {
+      "value": 64.8,
+      "readValue": 64.8,
+      "state": "ok"
+    },
+    "recipe": {
+      "version": 2,
+      "hp": 64.8,
+      "lastGoodRunId": "rr-8b64f2e8"
+    },
+    "newRun": {
+      "id": "rr-5f19bcb3",
+      "recipeVersion": 2,
+      "results": 11,
+      "verified": 11,
+      "hpResult": {
+        "templateRef": "dcw-temp-sp",
+        "nodeId": "dw-280def61",
+        "ok": true,
+        "message": "写入并回读一致:64.8,回读 64.8(标定后物理值 64.8)",
+        "value": 64.8,
+        "ack": "readback-verified",
+        "verify": {
+          "verdict": "verified",
+          "attempts": 0
+        }
+      }
+    }
+  },
+  "learning": {
+    "experienceRows": [
+      {
+        "ts": "2026-12-16T01:56:48.964+08:00",
+        "from": 60.3,
+        "to": 64.8,
+        "ack": "readback-verified",
+        "verdict": "identifiable_effect",
+        "run": "rr-8b64f2e8"
+      },
+      {
+        "ts": "2026-12-16T01:53:15.317+08:00",
+        "from": 55.8,
+        "to": 60.3,
+        "ack": "readback-verified",
+        "verdict": "identifiable_effect",
+        "run": "rr-f8b2471c"
+      },
+      {
+        "ts": "2026-12-16T01:49:23.283+08:00",
+        "from": 51.3,
+        "to": 55.8,
+        "ack": "readback-verified",
+        "verdict": "identifiable_effect",
+        "run": "rr-5fd6a4da"
+      },
+      {
+        "ts": "2026-12-16T01:45:53.415+08:00",
+        "from": 46.8,
+        "to": 51.3,
+        "ack": "readback-verified",
+        "verdict": "identifiable_effect",
+        "run": "rr-d9f85412"
+      },
+      {
+        "ts": "2026-12-16T01:41:50.015+08:00",
+        "from": 45,
+        "to": 46.8,
+        "ack": "readback-verified",
+        "verdict": "identifiable_effect",
+        "run": "rr-ae096375"
+      }
+    ],
+    "analysisReport": "ar-92e1cb9c",
+    "memoryTitle": "r49 保压闭环寻优结论:45→64.8bar 克重缩痕双达标"
+  },
+  "progression": [
+    {
+      "recordId": "opt-768f2e54",
+      "from": 45,
+      "to": 46.8,
+      "run": "rr-ae096375",
+      "intv": "intv-mxoznqyn-9ofrul",
+      "policy": "approve_rollback",
+      "status": "judged-keep",
+      "judge": "keep"
+    },
+    {
+      "recordId": "opt-38bc0e18",
+      "from": 46.8,
+      "to": 51.3,
+      "run": "rr-d9f85412",
+      "intv": "intv-mxozsyrr-pwjvs0",
+      "policy": "approve_rollback",
+      "status": "judged-keep",
+      "judge": "keep"
+    },
+    {
+      "recordId": "opt-77a2007d",
+      "from": 51.3,
+      "to": 55.8,
+      "run": "rr-5fd6a4da",
+      "intv": "intv-mxozxgpf-022qsc",
+      "policy": "approve_rollback",
+      "status": "judged-keep",
+      "judge": "keep"
+    },
+    {
+      "recordId": "opt-c5290123",
+      "from": 55.8,
+      "to": 60.3,
+      "run": "rr-f8b2471c",
+      "intv": "intv-mxp02fqt-ofeq2k",
+      "policy": "approve_rollback",
+      "status": "judged-keep",
+      "judge": "keep"
+    },
+    {
+      "recordId": "opt-b75221c1",
+      "from": 60.3,
+      "to": 64.8,
+      "run": "rr-8b64f2e8",
+      "intv": "intv-mxp070lg-jg6b1p",
+      "policy": "approve_rollback",
+      "status": "judged-keep",
+      "judge": "keep"
+    }
+  ],
+  "evidenceFiles": [
+    "05-trial2-session.png",
+    "07-trial3-hitl-card.png",
+    "08-trial3-dispatched-session.png",
+    "09-trial4-hitl-card.png",
+    "10-trial5-hitl-card.png",
+    "11-recipe-update-hitl-card.png",
+    "12-final-session.png",
+    "13-final-summary.png",
+    "14-final-chat-summary.png",
+    "15-line-dcw-page.png",
+    "16-daq-page.png",
+    "17-final-session-after-restart.png",
+    "final-verification.json",
+    "negative-overstep-preflight.json",
+    "negative-stopped-line.json",
+    "negative-trial-cadence-live.json",
+    "negative-trial-cadence.json",
+    "post-restart-state.json",
+    "snapshots"
+  ]
+}

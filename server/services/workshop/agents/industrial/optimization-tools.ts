@@ -23,6 +23,7 @@ import { resolveRefFaces } from './tool-verify'
 import { assessIdentifiability } from '../../aml/identifiability'
 import { attachExplorationVerdict, explorationIdentifiabilityPreflight, identGateEnabled, identifiabilityLearningText, periodHintFromSeries, readTargetWindow } from './identifiability-tools'
 import { preDispatchCrossCheck } from '../../aml/twin/cross-check-service'
+import { getActiveLineRun } from '../../dcw/line-run'
 import { currentExecutionScope } from '../execution-scope'
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -132,6 +133,11 @@ export async function toolOptimizationExplore(agentId: string, args: {
       auto: channelAuto,
     })
     if (crossCheck.blocked) return { text: crossCheck.text, isError: true }
+    // 停线守卫:已挂线节点在产线未运行时探索写入必须拒绝(防停线后/停线竞态仍向 PLC 下发激励)。
+    // 未挂线的独立 mock/测试节点不适用产线窗口语义(写入仍受其余治理链约束)。
+    if (node.lineId && !getActiveLineRun(node.lineId)) {
+      return { text: `产线 ${node.lineId} 未在运行,优化探索写入被拒。请先由用户开跑产线批次后再探索。`, isError: true }
+    }
 
     // 真实写入:复用 dcw_control 全治理链(手动绑定会挂 HITL,auto+bounded 走限界直写)
     const settleSec = Math.min(300, Math.max(10, Number(args.settle_seconds ?? 45)))
@@ -142,6 +148,8 @@ export async function toolOptimizationExplore(agentId: string, args: {
     const write = await dcwControlGovernedInternal(agentId, {
       node_id: controlNodeId,
       value: target,
+      target_node_id: targetNodeId,
+      settle_seconds: settleSec,
       hypothesis: args.hypothesis ?? `探索激励(${direction > 0 ? 'up' : 'down'} ${Number(step).toFixed(3)};goal=${goalText.slice(0, 120)})`,
     }, channelId)
     const writeOk = !write.isError

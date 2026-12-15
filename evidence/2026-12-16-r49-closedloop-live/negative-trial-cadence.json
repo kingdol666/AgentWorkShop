@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-15T17:57:02.111Z",
+  "case": "recipe_trial cadence/opInterval gate (<60s after approval)",
+  "isError": true,
+  "text": "配方「scen-injection-recipe-r49」下发操作间隔卡控生效:上一次已批准/已执行的下发距现在仅 13s(审批 ap-12a561e7,操作者 941f496a-2746-43a1-8754-5f5c09e6417e),本配方要求 ≥60s。请等待约 47s 后重新提交;等待期间可用 daq_query 复测上一批次的工艺响应。确属应急(如超限纠偏/安全恢复)可在调用时带 emergency=true 豁免频控——审批卡将标注【应急】并仍需人工批准,滥用会留审计痕迹。",
+  "pendingHitlBefore": 0,
+  "pendingHitlAfter": 0,
+  "zeroCard": true,
+  "source": "live isolation-instance tool call"
+}

@@ -76,6 +76,8 @@ export abstract class BaseAgentImpl implements AgentInterface {
   protected readonly toolState: HostToolSessionState = createSessionState()
   protected readonly bridgeCtx: HostToolBridgeContext
   private turnScope: { scope: ExecutionScope, controller: AbortController } | undefined
+  /** REST/MCP 直调时刷新会话范围(读取最新 session_binding_overrides),避免沿用装配期冻结快照。 */
+  private channelSessionScopeResolver: (() => HostToolBridgeContext['channelSessionScope']) | undefined
   /** 名册缓存:仅由 refreshIdentity() 装配(构造函数必经路径),故用明确赋值断言 */
   protected roster!: ReturnType<typeof createRosterCache>
 
@@ -148,7 +150,17 @@ export abstract class BaseAgentImpl implements AgentInterface {
   }
 
   dispatchHostTool(toolName: string, args: Record<string, unknown>, activeRootTaskId?: string): Promise<{ text: string, isError?: boolean }> {
-    const channelScope = this.bridgeCtx.channelSessionScope
+    // REST / MCP / one-shot 直调不在回合 bridgeCtx 内;每次按最新会话覆盖刷新范围,
+    // 使同回合 recipe_update 持久化后的覆盖版本能被后续 recipe_apply/recipe_trial 看到。
+    let channelScope = this.bridgeCtx.channelSessionScope
+    if (this.channelSessionScopeResolver) {
+      try {
+        channelScope = this.channelSessionScopeResolver()
+      }
+      catch {
+        channelScope = null
+      }
+    }
     const state = createSessionState()
     // 会话身份优先取工业快照;通用频道(无快照)回落 wireMember 注入的可信会话 id。
     // 两者都缺 → null(记忆按频道级落库,不虚构会话归属)。
@@ -234,6 +246,10 @@ export abstract class BaseAgentImpl implements AgentInterface {
 
   setChannelSessionScope(scope: HostToolBridgeContext['channelSessionScope']): void {
     this.bridgeCtx.channelSessionScope = scope ?? null
+  }
+
+  setChannelSessionScopeResolver(resolver: (() => HostToolBridgeContext['channelSessionScope']) | null): void {
+    this.channelSessionScopeResolver = resolver ?? undefined
   }
 
   /** HITL:默认无程序化审批面(有审批能力的引擎覆盖;能力面如实声明) */

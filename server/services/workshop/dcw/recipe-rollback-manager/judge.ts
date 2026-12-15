@@ -7,6 +7,8 @@ import type { OptimizationRecord, OptimizationVerdict } from '../../../../../sha
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { OPEN_RECORD_STALE_MS } from './helpers'
 import { recordOps } from '../../ops/ops'
+import { attachAssessment, interventionById } from '../../aml/intervention-ledger'
+import { backfillInterventionEvidence } from '../../aml/ontology-learning'
 
 export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLock {
   /** 孤儿判定:open 记录超时未判定(属主可能已消失)→ 可被后续 Agent 接管 */
@@ -34,6 +36,40 @@ export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLo
     }
     // rollback:只落判定,不执行;uncertain:落判定,记录保持 open(判定与执行分离)
     this.repo.updateRecord(recordId, { judge: record.judge, status: record.status, closedAt: record.closedAt, closedBy: record.closedBy, windowAgg: record.windowAgg })
+    // 配方/正式下发路径的判定同样回填干预台账 → 触发经验反射、建议归因与本体证据回灌
+    // (此前 dcw_judge 只改 OptimizationRecord,判定结果进不了学习闭环)。
+    if (record.interventionId) {
+      try {
+        const existing = interventionById(record.interventionId)
+        // 已有引擎判读(identifiable/underpowered/confounded 等,如 DoE 计划步)时不被
+        // 粗粒度 keep/rollback 覆盖并冲掉 effect/CI/MDE;仅未判行由 recipe 判定回填。
+        if (existing && (existing.verdict === 'pending' || existing.verdict === 'unassessed')) {
+          const mapped = verdict === 'keep'
+            ? 'identifiable_effect'
+            : verdict === 'rollback'
+              ? 'no_resolvable_effect'
+              : 'underpowered'
+          const ok = attachAssessment(record.interventionId, {
+            verdict: mapped,
+            targetNodeId: existing.targetNodeId,
+            detail: {
+              via: 'recipe-judge',
+              judgeVerdict: verdict,
+              reason,
+              by,
+              actor,
+              recordId,
+            },
+          })
+          if (ok) {
+            const updated = interventionById(record.interventionId)
+            if (updated?.targetNodeId)
+              backfillInterventionEvidence(updated)
+          }
+        }
+      }
+      catch { /* 学习闭环回填失败不影响判定落库 */ }
+    }
     this.emit('judged', record)
     recordOps({
       actor,

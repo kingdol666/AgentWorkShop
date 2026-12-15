@@ -8,7 +8,7 @@ import { getActiveLineRun } from '../../dcw/line-run'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
-import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
+import { getDcwRecipeRepo, resolveRunSampleScope } from '../../dcw/dcw-recipe.repo'
 import { recipeDefinitionHash } from './recipe-snapshot'
 import { channelBoundLineId } from './ops-tools'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
@@ -184,11 +184,26 @@ export async function toolDaqQuery(agentId: string, args: {
   if (provided(args.last_minutes) && (!Number.isFinite(Number(args.last_minutes)) || Number(args.last_minutes) <= 0)) {
     return { text: `last_minutes 必须大于 0(收到 ${String(args.last_minutes)})。`, isError: true }
   }
-  const toMs = toParsed ?? Date.now()
-  const fromMs = fromParsed
+  const explicitRunEarly = args.run_id ? String(args.run_id).trim() : ''
+  const runScope = explicitRunEarly ? resolveRunSampleScope(explicitRunEarly) : null
+  let toMs = toParsed ?? Date.now()
+  let fromMs = fromParsed
     ?? toMs - (provided(args.last_minutes) ? Number(args.last_minutes) : 30) * 60_000
+  if (runScope?.resolvedByWindow) {
+    // 配方试验/历史批次的 rr-* id 不用于样本 tag(样本记在活动产线批次上):
+    // 默认直接取该批次时间窗;显式时间参数与批次窗取交集。
+    const hasExplicitTime = provided(toArg) || provided(fromArg) || provided(args.last_minutes)
+    if (!hasExplicitTime) {
+      fromMs = runScope.fromMs
+      toMs = runScope.toMs
+    }
+    else {
+      fromMs = Math.max(fromMs, runScope.fromMs)
+      toMs = Math.min(toMs, runScope.toMs)
+    }
+  }
   if (fromMs >= toMs) {
-    return { text: `时间窗非法:from(${fromMs})必须小于 to(${toMs})。`, isError: true }
+    return { text: `时间窗非法或与批次 ${explicitRunEarly} 时段无交集:from(${fromMs})必须小于 to(${toMs})。`, isError: true }
   }
   // 聚合口径:avg(缺省)/min/max 作用于降采样桶;最新值始终取库内最后一条原始样本
   const aggRaw = String(args.agg ?? '').trim().toLowerCase()
@@ -213,6 +228,10 @@ export async function toolDaqQuery(agentId: string, args: {
   const requestedProduct = args.product_id ? String(args.product_id) : ''
   const explicitRecipe = args.recipe_id ? String(args.recipe_id) : ''
   const explicitRun = args.run_id ? String(args.run_id) : ''
+  const runResolvedByWindow = Boolean(runScope?.resolvedByWindow)
+  const effectiveRunId = explicitRun && !runResolvedByWindow ? explicitRun : undefined
+  const effectiveRecipe = explicitRecipe || (runResolvedByWindow ? runScope!.run.recipeId : '')
+  const effectiveProduct = requestedProduct || (runResolvedByWindow ? runScope!.run.productId : '')
   const requestedScoped = Boolean(requestedProduct || explicitRecipe || explicitRun)
   const explicitScoped = requestedScoped
   /** scope=all:跨配方读取,但可信会话仍固定产品维度 */
@@ -260,9 +279,9 @@ export async function toolDaqQuery(agentId: string, args: {
     const nodeLine = node.lineId || ''
     const activeRun = !trustedScope && !explicitScoped && !wantAll && nodeLine ? getActiveLineRun(nodeLine) : null
     const scopeRun = trustedScope
-      ? { runId: explicitRun || undefined, recipeId: explicitRecipe || undefined, productId: trustedScope.productId, source: (requestedScoped ? 'explicit' : 'session') as 'explicit' | 'session' }
+      ? { runId: effectiveRunId || undefined, recipeId: effectiveRecipe || undefined, productId: trustedScope.productId, source: (requestedScoped ? 'explicit' : 'session') as 'explicit' | 'session' }
       : explicitScoped
-        ? { runId: explicitRun || undefined, recipeId: explicitRecipe || undefined, productId: requestedProduct || undefined, source: 'explicit' as const }
+        ? { runId: effectiveRunId || undefined, recipeId: effectiveRecipe || undefined, productId: effectiveProduct || undefined, source: 'explicit' as const }
         : activeRun
           ? { runId: activeRun.runId, recipeId: activeRun.recipeId, productId: activeRun.productId, source: 'active-run' as const }
           : { runId: undefined, recipeId: undefined, productId: undefined, source: 'none' as const }
@@ -311,7 +330,10 @@ export async function toolDaqQuery(agentId: string, args: {
       else {
         points = await queryLatest(tsdb, nodeId, { fromMs, toMs, bucketMs, limit })
       }
-      const scopeTag = scopeRun.source === 'explicit'
+      const runWindowNote = runScope?.resolvedByWindow
+        ? ` (run_id=${explicitRun} 为配方试验/历史批次,样本按活动产线批次打标;已按批次时间窗 ${new Date(runScope.fromMs).toISOString().slice(11, 19)}~${new Date(runScope.toMs).toISOString().slice(11, 19)} + 线/产品/配方标签解析)`
+        : ''
+      const scopeTag = (scopeRun.source === 'explicit'
         ? `批次过滤(显式)${scopeRun.runId ? ` run=${scopeRun.runId}` : ''}${scopeRun.recipeId ? ` 配方=${scopeRun.recipeId}` : ''}${scopeRun.productId ? ` 产品=${scopeRun.productId}` : ''}`
         : scopeRun.source === 'session'
           ? `会话固定产品过滤 产品=${scopeRun.productId}${scopeRun.runId ? ` run=${scopeRun.runId}` : ''}${scopeRun.recipeId ? ` 配方=${scopeRun.recipeId}` : ''}${wantAll ? '(跨配方/批次)' : ''}`
@@ -319,7 +341,7 @@ export async function toolDaqQuery(agentId: string, args: {
             ? `当前活动批次 run=${scopeRun.runId ?? ''} 配方「${(scopeRun.recipeId && getDcwController().listRecipes().find(r => r.id === scopeRun.recipeId)?.name) || scopeRun.recipeId}」(${scopeRun.recipeId})(可直接把 run_id/recipe_id 回传给 daq_query 或 aml_dataset_build)`
             : wantAll
               ? '全量窗口(scope=all,不做配方过滤)'
-              : '未过滤(该产线当前未开跑 → 无活动批次可限定)'
+              : '未过滤(该产线当前未开跑 → 无活动批次可限定)') + runWindowNote
       // 表头携带节点 id(2026-10-30):多节点查询时模型/人可把数值精确回指到节点
       const head = `■ ${node.name}[id=${nodeId}](${ch})单位 ${node.unit},正常量程 ${node.min}~${node.max}${node.unit},当前状态 ${node.state},时间窗 ${new Date(fromMs).toISOString().slice(0, 16)} ~ ${new Date(toMs).toISOString().slice(0, 16)}(降采样 ${bucketMs}ms,聚合 ${agg})${physicalMeaning ? `\n  物理意义: ${physicalMeaning}` : ''}\n  ${scopeTag}${historyNote ? `\n  ${historyNote}` : ''}`
       // 工况判读容器(具体判读在 values 计算后追加)

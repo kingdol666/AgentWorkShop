@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-15T18:34:37.264Z",
+  "stage": "reject-before",
+  "hp": 64.8,
+  "hpReadback": 64.8,
+  "line": {
+    "active": true,
+    "runId": "rr-5f19bcb3"
+  },
+  "runs": [
+    {
+      "id": "rr-5f611c02",
+      "startedAt": "2026-12-16T01:31:59.609+08:00",
+      "results": 11
+    },
+    {
+      "id": "rr-ae096375",
+      "startedAt": "2026-12-16T01:41:49.943+08:00",
+      "results": 1
+    },
+    {
+      "id": "rr-d9f85412",
+      "startedAt": "2026-12-16T01:45:53.389+08:00",
+      "results": 1
+    },
+    {
+      "id": "rr-5fd6a4da",
+      "startedAt": "2026-12-16T01:49:23.250+08:00",
+      "results": 1
+    },
+    {
+      "id": "rr-f8b2471c",
+      "startedAt": "2026-12-16T01:53:15.284+08:00",
+      "results": 1
+    },
+    {
+      "id": "rr-8b64f2e8",
+      "startedAt": "2026-12-16T01:56:48.932+08:00",
+      "results": 1
+    },
+    {
+      "id": "rr-5f19bcb3",
+      "startedAt": "2026-12-16T02:04:24.520+08:00",
+      "results": 11
+    }
+  ],
+  "pending": [
+    {
+      "id": "ap-22be5ec5"
+    }
+  ]
+}

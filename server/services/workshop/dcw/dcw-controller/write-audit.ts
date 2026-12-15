@@ -28,14 +28,14 @@ export function recordDcwWriteOps(args: {
   recipeRunId: string | null
   /** 写尝试账本 id（批次 N：accepted 干预 ↔ attempt/payload 闭环） */
   attemptId?: string
-}): void {
+}): string | null {
   const memo = opsWriteMemo.get(args.id)
   const now = Date.now()
   // 去重签名必须带操作者/审批单/批次:两个不同 Agent(或同一 Agent 的两张审批单)在 10s 内
   // 写同一个值是两笔独立下发,各自都要有审计。旧实现只比 eng,第二笔的 recordOps 与
   // 干预台账被整段跳过 —— 事故复盘会出现"设备已变、台账无行"。
   const sig = `${args.eng}|${args.meta?.actor ?? ''}|${args.meta?.approvalId ?? ''}|${args.recipeRunId ?? ''}`
-  if (memo && memo.sig === sig && now - memo.at <= 10_000) return
+  if (memo && memo.sig === sig && now - memo.at <= 10_000) return null
   opsWriteMemo.set(args.id, { eng: args.eng, sig, at: now })
   if (opsWriteMemo.size > 500)
     opsWriteMemo.clear()
@@ -99,6 +99,10 @@ export function recordDcwWriteOps(args: {
     approvalId: args.meta?.approvalId ?? null,
     recipeRunId: args.recipeRunId,
     hypothesis: args.meta?.hypothesis ?? '',
+    // 带判读上下文的写(如 optimization_explore)登记 target/settle → verdict=pending,
+    // 收口前同节点新激励会被可辨识性前置门拦截。
+    targetNodeId: args.meta?.targetNodeId ?? null,
+    settleMs: args.meta?.settleMs ?? null,
     // 批次 N：上下文随 accepted 写一次落库；读取面按 context_source 如实展示
     attemptId: args.attemptId ?? '',
     taskId: args.meta?.taskId ?? '',
@@ -116,4 +120,5 @@ export function recordDcwWriteOps(args: {
     }
     catch { /* 关联失败不影响台账 */ }
   }
+  return interventionId
 }

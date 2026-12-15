@@ -1221,6 +1221,7 @@ export default {
       alarm: '告警',
       line: '产线',
       manual: '人工',
+      analysis: '分析',
       system: '系统',
     },
   },

@@ -120,7 +120,7 @@ export async function toolDcwControl(agentId: string, args: { node_id?: string, 
  * 仍允许**平台内部治理工具**复用:optimization_explore(工艺优化 Channel 的闭环探索,
  * profile 门控)的写入委托它执行 —— Agent 可调用面依然收敛在配方面,此处非 Agent 入口。
  */
-export async function dcwControlGovernedInternal(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId?: string): Promise<{ text: string, isError?: boolean, dispatch: 'not_dispatched' | 'indeterminate' | 'accepted', recordId?: string }> {
+export async function dcwControlGovernedInternal(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string, target_node_id?: string, settle_seconds?: number }, channelId?: string): Promise<{ text: string, isError?: boolean, dispatch: 'not_dispatched' | 'indeterminate' | 'accepted', recordId?: string }> {
   let driverStarted = false
   const result = await dcwControlGovernedLegacy(agentId, args, channelId, () => {
     driverStarted = true
@@ -217,7 +217,7 @@ async function waitForE17EpisodeCRelease(approvalId: string, channelId?: string)
 /** v2 前的直写实现(治理链完整:四层限界/HITL/60s 联锁/journal/open 记录)。
  *  非任何 Agent 工具入口 —— 仅由 dcwControlGovernedInternal 承载平台内部治理写
  *  (optimization_explore 闭环探索的写入委托),Agent 可调用面依然收敛在配方面。 */
-async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId?: string, onDriverStart?: () => void): Promise<{ text: string, isError?: boolean, recordId?: string }> {
+async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string, target_node_id?: string, settle_seconds?: number }, channelId?: string, onDriverStart?: () => void): Promise<{ text: string, isError?: boolean, recordId?: string }> {
   const twinGuard = guardTwinWrite(agentId, channelId)
   if (!twinGuard.allowed) return { text: `${twinGuard.code}: ${twinGuard.message}`, isError: true }
   // 频道执行模式(2026-10-28 三模式计划 M2/M3):observe 兜底拒写(分发守卫之外的第二道
@@ -273,18 +273,24 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
   if (!node.enabled) {
     return { text: `节点「${node.name}」已停用(控制已暂停),无法下发。请先让用户在产线/数采界面恢复该节点的控制,或改派其他节点。`, isError: true }
   }
-  // 停线守卫:产线未开跑时手动写允许(调试),但提示当前无配方窗口约束
+  // 停线守卫:Agent 路径的节点写必须在产线运行中;人工 REST 调试写走 controller.write,不经此工具。
+  if (node.lineId && !getActiveLineRun(node.lineId)) {
+    return { text: `产线 ${node.lineId} 未在运行,Agent 下发被拒。请先由用户开跑产线批次后再操作。`, isError: true }
+  }
   const tpl = findDcwTemplate(node.templateKey)
 
   // 手动确认模式:与 param_control 同源审批面(manual-approval),批准附言回进回执。
   // 配方授权路径同样受 HITL 约束(2026-10-18 修复):此前只认 dcw 直绑的 mode,
   // 持 recipe 绑定(首绑恒 manual)经 optimization_explore 写节点可绕过人工批准。
-  const lineManual = (authorizedRecipe?.lineId ? getDcwLineRepo().controlModeOf(authorizedRecipe.lineId) === 'manual' : false)
+  // 线级总闸独立于是否存在 recipe 绑定:产线 manual 时纯 dcw 绑定(auto)也必须挂 HITL。
+  const gateLineId = node.lineId || authorizedRecipe?.lineId || ''
+  const lineManual = gateLineId ? getDcwLineRepo().controlModeOf(gateLineId) === 'manual' : false
   // 频道层手动钳位(三层取最严):频道 manual 时即便绑定/产线全 auto 也挂审批
   const channelManual = execMode === 'manual'
   const needsApproval = channelManual
+    || lineManual
     || binding?.mode === 'manual'
-    || (!!recipeBinding && (recipeBinding.mode === 'manual' || lineManual))
+    || (!!recipeBinding && recipeBinding.mode === 'manual')
   // 自动模式 rationale 必填(三层全 auto 免批路径):自动执行也必须留下"为什么"。
   // optimization_explore 缺省会合成 hypothesis(探索激励描述),既有闭环流零回归;
   // 其他内部调用方不带依据 = fail-closed 拒绝。
@@ -346,6 +352,10 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
       actorName: agentBadgeLabel(agentId),
       taskId: executionScope?.taskId,
       hypothesis: args.hypothesis ? String(args.hypothesis) : '',
+      targetNodeId: args.target_node_id ? String(args.target_node_id) : undefined,
+      settleMs: Number.isFinite(Number(args.settle_seconds)) && Number(args.settle_seconds) > 0
+        ? Math.round(Number(args.settle_seconds) * 1000)
+        : undefined,
       approvalId: approvalId || undefined,
       // 干预台账/写账的会话归因（R21：dcw_write_attempts 有 session，intervention 缺失）
       sessionId: executionScope?.sessionId,

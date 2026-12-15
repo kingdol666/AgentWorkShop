@@ -1,0 +1,76 @@
+{
+  "generatedAt": "2026-12-15T19:33:26.862Z",
+  "base": "http://127.0.0.1:59861",
+  "pass": 11,
+  "fail": 0,
+  "total": 11,
+  "results": [
+    {
+      "id": "E1",
+      "name": "Agent 模板库-新建模板打开→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建模板\",\"modalText\":\"新建模板 名称 harness mock(测试) 进程内引擎 · 恒可用 lead 运行模型 可见性 私有(仅本人可见) 公开(全员可读可用,仅本人可修改) config(JSON;mock 可配 d\",\"closed\":\"clicked:Close\",\"still\":null,\"muts\":[]}"
+    },
+    {
+      "id": "E2",
+      "name": "Agent 模板库-删除模板就地 Popconfirm→取消零请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"删除\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "E3",
+      "name": "Channel 模板中心-新建模板打开→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建模板\",\"modalText\":\"新建 Channel 模板 模板名称 描述 Lead 模板(实例化时克隆为 channel lead) Worker 成员模板(实例化时逐个克隆) 选择成员模板(可空) 作业场景 Prompt(注入全\",\"closed\":\"clicked:Close\",\"still\":null,\"muts\":[]}"
+    },
+    {
+      "id": "E4",
+      "name": "定时任务中心-新建计划打开→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"新建计划\",\"modalText\":\"新建定时任务 计划名称 绑定 Channel 注塑参数闭环优化R49 任务标题(到点下发的任务名) 任务描述 触发模式 固定间隔 每日定点 一次性 执行间隔 分钟(最小 1 分钟) 连续失败熔断阈值 \",\"closed\":\"clicked:Close\",\"still\":null,\"muts\":[]}"
+    },
+    {
+      "id": "E5",
+      "name": "产线详情-添加控制模板打开→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"添加控制模板 自定义创建控制节点模板:物理含义/单位/工艺安全量程\",\"modalText\":\"添加控制节点模板 内置 4 · 自定义 0 模板 = 参数分类(物理含义/单位/工艺安全量程):创建控制节点时选模板继承域;模板下发不涉及 PLC,真正执行的是节点。 温度设定器 150~200℃ 内\",\"closed\":\"clicked:关闭\",\"still\":null,\"muts\":[]}"
+    },
+    {
+      "id": "E6",
+      "name": "产线详情-添加控制节点打开→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"添加控制节点\",\"modalText\":\"添加控制节点 Mock 模拟 PLC 真实 PLC 写入 控制模板(物理含义/单位/安全量程) 温度设定器 · 烘箱温度设定(150~200 ℃) 速度设定器 · 产线速度设定(280~360 m/m\",\"closed\":\"clicked:取消\",\"still\":null,\"muts\":[]}"
+    },
+    {
+      "id": "E7",
+      "name": "产线详情-删除控制节点就地 Popconfirm→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":true,\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "E8",
+      "name": "资料空间详情-重命名弹窗打开→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"重命名\",\"modalText\":\"编辑资料空间 名称 可见性 仅自己 工作区可见 描述 取消保存\",\"closed\":\"clicked:Close\",\"still\":null,\"muts\":[]}"
+    },
+    {
+      "id": "E9",
+      "name": "资料空间详情-删除空间就地 Popconfirm→取消零写请求",
+      "pass": true,
+      "detail": "{\"clicked\":\"删除空间\",\"res\":\"cancel-clicked\",\"muts\":[],\"still\":null}"
+    },
+    {
+      "id": "E10",
+      "name": "数采节点详情-刷新按钮可用",
+      "pass": true,
+      "detail": "{\"clicked\":\"刷新\",\"newErrs\":[]}"
+    },
+    {
+      "id": "E11",
+      "name": "EDA 看板-刷新可用且未选图表时创建看板禁用",
+      "pass": true,
+      "detail": "{\"refresh\":\"刷新\",\"guard\":{\"hasBtn\":true,\"disabled\":true,\"hasTitle\":true},\"newErrs\":[]}"
+    }
+  ],
+  "errors": []
+}

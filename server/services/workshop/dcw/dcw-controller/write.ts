@@ -96,6 +96,12 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     catch (err) {
       reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err instanceof Error ? err.message : err)))
     }
+    // 停线守卫(咽喉层兜底):Agent 路径(含实验激励等直接调用)在产线停止后一律不再落设备写。
+    // 工具层与配方批内已各有早拒;这里封住"停线已在飞/绕过工具"的竞态剩余口。
+    // AW_BENCH_MODE=1 基准臂使用无 LineRun 的合成产线夹具,与其余联锁同口径旁路。
+    if (meta?.source === 'agent' && node.lineId && !getActiveLineRun(node.lineId) && !benchModeEnabled()) {
+      reject(new AppError(409, ErrorCodes.CONFLICT, `产线 ${node.lineId} 未在运行,Agent 下发被拒`))
+    }
     // 写入限界分层联锁(param-limits):节点安全量程(结构层,驱动内 validateEng 结构性兜底)
     // ∩ 工艺参数基准限界 ∩ 活动产品限界 ∩ 活动配方工艺窗口 —— 逐层收窄取交集,
     // 手动 REST / Agent 工具 / 配方下发 / 回退四路共用本咽喉点,越界一律拒绝。
@@ -206,7 +212,13 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
       }
       // 运维日志 + 插件钩子:所有下发路径(manual/recipe/agent/rollback)单点入册(write-audit)
       try {
-        recordDcwWriteOps({ id, node, eng, prevValue, outcome: driverOutcome, src: srcForLock as DcwWriteMeta['source'], meta, recipeRunId, attemptId: outcome.attemptId })
+        const interventionId = recordDcwWriteOps({ id, node, eng, prevValue, outcome: driverOutcome, src: srcForLock as DcwWriteMeta['source'], meta, recipeRunId, attemptId: outcome.attemptId })
+        if (interventionId && outcome.recordId) {
+          try {
+            getRecipeRollBackManager().linkRecordIntervention(outcome.recordId, interventionId)
+          }
+          catch { /* 关联失败不影响写结果与已有台账 */ }
+        }
       }
       catch (err) {
         // 仍不改变写结果语义,但必须留痕:静默吞掉会让"设备已变、台账无行"无从排查

@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-16T03:33:00+08:00",
+  "tool": "computer-use (real OS pointer clicks on source Electron desktop window pid=171216)",
+  "flows": [
+    {
+      "name": "sidebar-navigate-daq",
+      "action": "click sidebar button 数采中心",
+      "verified": "URL changed to http://127.0.0.1:59861/daq; page shows 数采中心 and node table"
+    },
+    {
+      "name": "daq-template-modal-open-close",
+      "actions": [
+        "click 模板管理 (button at raster 1098,235)",
+        "observe modal 信号模板管理 including explicit 关闭 / 重置 / 保存模板 buttons",
+        "click 关闭 (button at raster 719,539)"
+      ],
+      "verified": "modal opened and closed; screenshot evidence ui/daq-template-modal-with-close.png + capture-g004-summary.json (closed=clicked, stillOpen=false)"
+    },
+    {
+      "name": "workspace-delete-popconfirm-cancel",
+      "actions": [
+        "click sidebar button Agent 工作台",
+        "click workspace card delete icon (raster 530,410)",
+        "observe inline antd Popconfirm: 删除 Workspace「注塑闭环演示R49」? 取消 / 删除",
+        "click 取消 (raster 458,361)"
+      ],
+      "verified": "Popconfirm disappeared; workspace 注塑闭环演示R49 remains with both channels intact"
+    }
+  ],
+  "result": "pass",
+  "notes": "完整 84 项页面按钮/弹窗/Popconfirm 自动点击巡检(CDP + DOM click)另见 ui-interactions-v2.json (73/73) 与 ui-extra-v2.json (11/11); 本文件仅记录 computer-use 真实指针点击复核。"
+}

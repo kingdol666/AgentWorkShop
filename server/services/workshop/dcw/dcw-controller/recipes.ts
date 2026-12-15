@@ -114,8 +114,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 2026-10-08 ACK 鉴定:每参数写后经 verifyRecipeWrite 补验(链路受理→独立回读
    * 证实),结果行携带 ack/verify —— 「ok」不再被当成「设备已生效」。
    */
-  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, executionScope?: ExecutionScope } = {}): Promise<void> {
+  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope } = {}): Promise<void> {
     const results: RecipeRunView['results'] = []
+    // 本体运行时守卫在控制器层兜底(REST 人工应用/回退/开跑/Agent 共用):只增拒不放行,
+    // 无已发布本体或无守卫时零开销。动态 import 避免 dcw-controller ↔ ontology.service 循环。
+    let evaluateOntologyGuards: typeof import('../../ontology/ontology.service').evaluateOntologyGuardsForNodes | null = null
+    try {
+      evaluateOntologyGuards = (await import('../../ontology/ontology.service')).evaluateOntologyGuardsForNodes
+    }
+    catch { /* 本体服务不可用不改变既有下发语义;工具层预检仍会 fail-closed */ }
     for (const [index, param] of recipe.params.entries()) {
       try {
         opts.executionScope?.assertActive()
@@ -124,6 +131,14 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         results.push({ templateRef: param.templateRef ?? param.nodeId, nodeId: param.nodeId, ok: false, message: `已中止:执行租约失效,剩余参数未下发(${err instanceof Error ? err.message : String(err)})`, value: param.value })
         for (const rest of recipe.params.slice(index + 1)) {
           results.push({ templateRef: rest.templateRef ?? rest.nodeId, nodeId: rest.nodeId, ok: false, message: '已跳过:执行租约失效,未下发', value: rest.value })
+        }
+        break
+      }
+      // 停线竞态守卫:产线 stop 后剩余参数(含多参数 trial/apply 的后续写)一律不再下发。
+      if (opts.requireActiveLine === true && !getActiveLineRun(recipe.lineId)) {
+        results.push({ templateRef: param.templateRef ?? param.nodeId, nodeId: param.nodeId, ok: false, message: '已中止:产线已停止运行,剩余参数未下发', value: param.value })
+        for (const rest of recipe.params.slice(index + 1)) {
+          results.push({ templateRef: rest.templateRef ?? rest.nodeId, nodeId: rest.nodeId, ok: false, message: '已跳过:产线已停止运行,未下发', value: rest.value })
         }
         break
       }
@@ -142,6 +157,18 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       if (!node.enabled) {
         results.push({ templateRef: node.templateRef, nodeId: node.id, ok: false, message: `已跳过:节点「${node.name}」已停用,参数未下发`, value: param.value })
         continue
+      }
+      if (evaluateOntologyGuards) {
+        try {
+          const fromVal = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
+          const ont = evaluateOntologyGuards(recipe.lineId, [{ nodeId: node.id, from: fromVal, to: param.value }], { productId: recipe.productId, recipeId: recipe.id })
+          if (ont.blocked) {
+            const v = ont.violations[0]!
+            results.push({ templateRef: node.templateRef, nodeId: node.id, ok: false, message: `本体运行时守卫阻断:${v.message}(规则 ${v.ruleId};本体包 ${ont.packHash.slice(0, 12)})`, value: param.value })
+            continue
+          }
+        }
+        catch { /* 守卫求值异常不改变既有校验;写咽喉限界仍生效 */ }
       }
       if (node.lineId !== recipe.lineId) {
         results.push({ templateRef: node.templateRef, nodeId: node.id, ok: false, message: `已跳过:节点「${node.name}」已取消绑定(${node.lineId ? '已改挂其他产线' : '已从产线移除'}),参数未下发`, value: param.value })
@@ -229,6 +256,17 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     }
   }
 
+  /** 只读试验节拍检查(工具挂 HITL 卡前早拒;执行层仍会同步重验并占位)。 */
+  trialCadenceError(lineId: string): string | null {
+    try {
+      this.assertTrialCadence(lineId)
+      return null
+    }
+    catch (err) {
+      return err instanceof Error ? err.message : String(err)
+    }
+  }
+
   /** 占位试验节拍(与 assertTrialCadence 同步调用,中间不得有 await;B-P1-2)。 */
   private claimTrialCadence(lineId: string): void {
     const at = Date.now()
@@ -265,6 +303,10 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     if (!recipe) throw new AppError(404, ErrorCodes.NOT_FOUND, `Recipe 不存在: ${recipeId}`)
     if (recipe.params.length === 0) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Recipe 无工艺参数,无可下发内容')
     const overrides = opts.overrides ?? []
+    const duplicateNodeIds = [...new Set(overrides.map(o => o.nodeId).filter((id, i, arr) => arr.indexOf(id) !== i))]
+    if (duplicateNodeIds.length > 0) {
+      throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `覆盖参数节点重复: ${duplicateNodeIds.join(', ')}(同一节点只能提供一个目标值;否则批次写入值与冻结快照会不一致)`)
+    }
     const unknown = overrides.filter(o => !recipe.params.some(p => p.nodeId === o.nodeId))
     if (unknown.length) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `覆盖参数不在配方内: ${unknown.map(o => o.nodeId).join(', ')}(试验只能修改配方已有参数的值;新增参数请先 recipe_update)`)
@@ -315,14 +357,21 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           return { ...p, value: o.value }
         })
       : recipe.params
-    const run = repo.createRun(recipe, effective)
+    // trial/部分覆盖也冻结完整配方快照(合并未覆盖参数);results 仍只记录本次实际下发的覆盖参数。
+    const fullSnapshot = overrides.length > 0
+      ? recipe.params.map((p) => {
+          const o = overrides.find(x => x.nodeId === p.nodeId)
+          return o ? { ...p, value: o.value } : { ...p }
+        })
+      : effective
+    const run = repo.createRun(recipe, effective, fullSnapshot)
     // Agent 下发族（trial 与非 trial 的 recipe_apply/propose）统一携带身份元数据：
     // 写账 source=agent → 审计归因 + Agent 互斥/回退冷却方向性对正式下发同样生效。
     // trial 曾是唯一入口，导致 recipe_apply 的非 trial 写入被记成 recipe（治理旁路）。
     const agentMeta: DcwWriteMeta | undefined = opts.agentDispatch && opts.agentTrialMeta
       ? { ...opts.agentTrialMeta, source: 'agent', ...(opts.agentApprovalId ? { approvalId: opts.agentApprovalId } : {}) }
       : undefined
-    await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0, writeMeta: agentMeta, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}) })
+    await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0, writeMeta: agentMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}) })
     let completedUnderLease = true
     try {
       opts.executionScope?.assertActive()
@@ -362,7 +411,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         })
         openContextSegment({
           id: active.runId, lineId: recipe.lineId, recipeId: recipe.id,
-          startedAt: new Date(switchedAt).toISOString(), recipeVersion: recipe.version ?? 0, paramsSnapshot: effective,
+          startedAt: new Date(switchedAt).toISOString(), recipeVersion: recipe.version ?? 0, paramsSnapshot: fullSnapshot,
         })
       }
     }

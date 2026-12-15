@@ -1,0 +1,24 @@
+{
+  "at": "2026-12-15T18:37:06.496Z",
+  "stopStatus": 200,
+  "startStatus": 200,
+  "lineState": {
+    "active": true,
+    "runId": "rr-541f6c15"
+  },
+  "hp": 64.8,
+  "hpReadback": 64.8,
+  "simHp": 64.8,
+  "recipe": {
+    "version": 2,
+    "hp": 64.8
+  },
+  "newRun": {
+    "id": "rr-541f6c15",
+    "recipeVersion": 2,
+    "results": 11,
+    "verified": 11,
+    "hp": 64.8,
+    "ack": "readback-verified"
+  }
+}

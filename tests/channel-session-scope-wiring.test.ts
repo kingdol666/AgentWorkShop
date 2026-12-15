@@ -21,6 +21,7 @@ test('wireMember calls setChannelSessionScope with the impl as receiver', () => 
     const agents = createChannelAgentRepo(db)
     const agent = agents.create({ channelId: channel.id, templateId: null, name: 'lead', harness: 'fake', role: 'lead' })
     let calls = 0
+    let resolver: (() => unknown) | null = null
     const impl = {
       bridgeCtx: { identity: {} } as Record<string, unknown>,
       setChannelSessionScope(scope: unknown) {
@@ -28,8 +29,13 @@ test('wireMember calls setChannelSessionScope with the impl as receiver', () => 
         // 解构后裸调用时 this=undefined → 这里抛 TypeError,与线上频道激活 500 同型
         this.bridgeCtx.channelSessionScope = scope
       },
+      setChannelSessionScopeResolver(fn: () => unknown) {
+        resolver = fn
+      },
     }
+    let currentScope: unknown = { sessionId: 'cs-1', bindingSnapshotRevision: 1 }
     const manager = Object.create(ManagerRuntimeWiring.prototype) as Record<string, unknown>
+    manager.channelSessionScopeOfAgent = () => currentScope
     manager.deps = {
       db,
       repos: { channels, channelAgents: agents, messages: createMessageRepo(db), memories: createMemoryRepo(db) },
@@ -49,6 +55,10 @@ test('wireMember calls setChannelSessionScope with the impl as receiver', () => 
       const runtime = wire.call(manager, agents.findById(agent.id))
       assert.equal(calls, 1, 'setChannelSessionScope must be invoked exactly once')
       assert.equal(impl.bridgeCtx.channelSessionScope, null, 'generic channel wires a null session scope')
+      assert.equal(typeof resolver, 'function', 'REST/MCP fresh scope resolver must be registered')
+      assert.deepEqual(resolver!(), { sessionId: 'cs-1', bindingSnapshotRevision: 1 })
+      currentScope = { sessionId: 'cs-1', bindingSnapshotRevision: 2 }
+      assert.deepEqual(resolver!(), { sessionId: 'cs-1', bindingSnapshotRevision: 2 }, 'resolver must read fresh scope each dispatch')
       assert.ok(runtime)
     }
     finally {

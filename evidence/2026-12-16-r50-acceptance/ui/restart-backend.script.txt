@@ -1,0 +1,41 @@
+const targets = await (await fetch('http://127.0.0.1:9336/json')).json()
+const t = targets.find(x => x.type === 'page' && x.url.includes('59861'))
+const ws = new WebSocket(t.webSocketDebuggerUrl)
+let id = 0; const pending = new Map()
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) } }
+await new Promise(r => ws.onopen = r)
+const send = (method, params = {}) => new Promise(resolve => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const ev = async expression => {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  if (r.result?.exceptionDetails) throw new Error(String(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text))
+  return r.result?.result?.value
+}
+await send('Runtime.enable')
+await send('Page.navigate', { url: 'http://127.0.0.1:59861/' })
+await sleep(2500)
+const opened = await ev(`(() => { const b=[...document.querySelectorAll('button')].find(e=>/后端正常|后端连接/.test((e.innerText||'')+' '+(e.title||'')+' '+(e.getAttribute('aria-label')||''))); if(!b) return false; b.click(); return true })()`)
+await sleep(500)
+const clicked = await ev(`(() => { const b=document.querySelector('[data-testid="backend-restart-btn"]'); if(!b) return 'no-btn'; b.click(); return 'clicked' })()`)
+await sleep(400)
+const confirmVisible = await ev(`!!document.querySelector('[data-testid="backend-restart-confirm"]')`)
+const confirmClicked = await ev(`(() => { const b=document.querySelector('[data-testid="backend-restart-confirm-btn"]'); if(!b) return false; b.click(); return true })()`)
+console.log(JSON.stringify({ opened, clicked, confirmVisible, confirmClicked }))
+// wait for server back: poll fetch via node every 1.5s for up to 90s
+const start = Date.now()
+let back = false
+while (Date.now() - start < 90000) {
+  await sleep(1500)
+  try {
+    const res = await fetch('http://127.0.0.1:59861/api/health').catch(() => null)
+    if (res && res.ok) { back = true; break }
+  } catch {}
+}
+console.log(JSON.stringify({ back, elapsedMs: Date.now() - start }))
+// reload page and check online
+await sleep(1500)
+await send('Page.navigate', { url: 'http://127.0.0.1:59861/' })
+await sleep(2500)
+const body = await ev(`document.body.innerText.slice(0,400)`)
+console.log(JSON.stringify({ reloaded: true, preview: body }))
+ws.close()

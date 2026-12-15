@@ -843,10 +843,11 @@ export function evaluateOntologyGuardsForNodes(
     const any = dcw ?? list[0]
     return any ? any.platformId : null
   }
-  const moveOf = (nodeId: string | null) => (nodeId ? moves.find(m => m.nodeId === nodeId) : undefined)
+  const movesByNode = new Map(moves.map(m => [m.nodeId, m]))
 
   const values: GuardEvaluationInput['values'] = {}
   const deltas: Record<string, number> = {}
+  const unknownDeltas: Record<string, boolean> = {}
   const unmapped: string[] = []
   for (const guard of active.guards) {
     const whenNode = nodeOf(guard.when.variableKey)
@@ -854,16 +855,28 @@ export function evaluateOntologyGuardsForNodes(
       unmapped.push(guard.when.variableKey)
       continue
     }
-    const node = getDcwNodeReadValue(whenNode)
-    if (node !== undefined) values[guard.when.variableKey] = node
+    const whenMove = movesByNode.get(whenNode)
+    if (whenMove) {
+      // 批量候选同时改状态变量与目标变量时，按本批最终状态求值（顺序无关）
+      values[guard.when.variableKey] = whenMove.to
+    }
+    else {
+      const node = getDcwNodeReadValue(whenNode)
+      if (node !== undefined) values[guard.when.variableKey] = node
+    }
     const forbidNode = nodeOf(guard.forbid.variableKey)
-    const move = moveOf(forbidNode)
+    const move = forbidNode ? movesByNode.get(forbidNode) : undefined
     if (move) {
-      const from = typeof move.from === 'number' && Number.isFinite(move.from) ? move.from : move.to
-      deltas[guard.forbid.variableKey] = move.to - from
+      if (typeof move.from === 'number' && Number.isFinite(move.from)) deltas[guard.forbid.variableKey] = move.to - move.from
+      else unknownDeltas[guard.forbid.variableKey] = true
     }
   }
-  const result = evaluateGuards(active.guards, { values, deltas, scope: { lineId, recipeId: opts.recipeId, conditionId: opts.conditionId } })
+  const result = evaluateGuards(active.guards, {
+    values,
+    deltas,
+    unknownDeltas,
+    scope: { lineId, recipeId: opts.recipeId, conditionId: opts.conditionId },
+  })
   return { ...result, packHash: active.packHash, unmapped }
 }
 

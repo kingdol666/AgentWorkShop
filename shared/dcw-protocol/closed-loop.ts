@@ -21,6 +21,10 @@ export interface DcwWriteMeta {
   taskId?: string
   /** Agent 判定假设(作业环第 3 步声明) */
   hypothesis?: string
+  /** 本次写入的判读目标节点(探索激励等带判读上下文的路径;干预台账据此进入 pending 收口门) */
+  targetNodeId?: string
+  /** 判读窗长(ms;与 targetNodeId 配套,缺省由台账回退默认窗) */
+  settleMs?: number
   /** 精确关联触发本次 Agent 写入的人工审批记录 */
   approvalId?: string
   /** 触发写入的 Channel(v34 干预台账归因;manual/recipe 等无频道路径缺省为空) */
@@ -112,6 +116,10 @@ export interface OptimizationRecord {
   taskId?: string
   /** 触发写入的 Channel（同频道新试验可合法接管旧 open 记录；旧数据无此字段） */
   channelId?: string
+  /** 触发本次写入的配方批次(rr-*;trial/apply 的 runId,判定 keep 时据此回指 lastGood) */
+  recipeRunId?: string | null
+  /** 关联的干预台账行 id(写咽喉全路径单点入册) */
+  interventionId?: string
   hypothesis: string
   params: Array<{ nodeId: string, templateRef: string, from: number | null, to: number }>
   setAt: string

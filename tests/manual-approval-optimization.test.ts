@@ -35,6 +35,7 @@ const { DcwNode } = await import('../server/services/workshop/dcw/dcw-node')
 const { getDcwController } = await import('../server/services/workshop/dcw/dcw-controller')
 const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
 const { getDaqController } = await import('../server/services/workshop/daq/daq-controller')
+const { getActiveLineRun, setActiveLineRun, clearActiveLineRun } = await import('../server/services/workshop/dcw/line-run')
 const { createAlarmEventRepo, createApprovalHistoryRepo, createApprovalRequestRepo, createAuditRepo } = await import('../server/services/workshop/db/ops.repo')
 const { bindOpsRepos } = await import('../server/services/workshop/ops/ops')
 
@@ -250,6 +251,20 @@ function episodeCFixture(t: TestContext, { armed = true, withPath = true, latchC
     rmSync(dir, { recursive: true, force: true })
   })
 
+  // Agent 下发要求产线运行中(停线守卫):夹具为隔离测试线登记活动批次窗口。
+  setActiveLineRun({
+    lineId,
+    runId: `run-${id}`,
+    recipeId: `recipe-${id}`,
+    recipeName: 'Local E17 test',
+    productId: `product-${id}`,
+    productName: 'Local E17 test',
+    startedAt: new Date().toISOString(),
+    taggedSamples: 0,
+  })
+  t.after(() => {
+    if (getActiveLineRun(lineId)?.runId === `run-${id}`) clearActiveLineRun(lineId)
+  })
   const node = new DcwNode({ id: `node-${id}`, templateRef: 'dcw-temp-sp', driver: 'mock', min: 0, max: 100, unit: 'C', decimals: 1, lineId })
   node.value = 50
   getAgentNodeBindingRepo().bind(id, node.id, 'dcw', 'manual')

@@ -267,6 +267,7 @@ const opt = useDaqOptimizations()
       @remove="tpl.askDelTpl"
       @reset="tpl.resetTplForm"
       @save="tpl.saveTpl"
+      @close="tpl.tplOpen.value = false"
     />
 
     <DaqOptPanel

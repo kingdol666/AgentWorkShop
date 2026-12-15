@@ -17,6 +17,8 @@ export interface GuardEvaluationInput {
   values: Record<string, GuardValue>
   /** 本次候选动作的增量(变量 key → 增量;缺省视为无动作) */
   deltas?: Record<string, number>
+  /** 基线未知导致增量不可计算的变量:按 fail-closed 视为被禁增量(条件成立/状态未知时阻断) */
+  unknownDeltas?: Record<string, boolean>
   /** 作用域(与守卫 scope 比对;任一侧缺省则不约束该维) */
   scope?: { lineId?: string, productId?: string, recipeId?: string, conditionId?: string }
 }
@@ -88,11 +90,13 @@ export function evaluateGuards(guards: ControlGuard[], input: GuardEvaluationInp
     }
     const forbidKey = guard.forbid.variableKey
     const delta = deltaOf(input, forbidKey)
+    const deltaUnknown = input.unknownDeltas?.[forbidKey] === true
+    const forbidden = deltaUnknown || isForbiddenDelta(guard.forbid.kind, delta)
     const observed = input.values[guard.when.variableKey]
 
     if (observed === undefined) {
       // 状态未知:只有打算做被禁动作时才按 fail-closed 判违规(否则这条守卫无从触发)
-      if (isForbiddenDelta(guard.forbid.kind, delta)) {
+      if (forbidden) {
         violations.push({
           guardId: guard.id, ruleId: guard.ruleId, variableKey: forbidKey, onViolate: guard.onViolate,
           reason: 'state_unknown',
@@ -111,7 +115,7 @@ export function evaluateGuards(guards: ControlGuard[], input: GuardEvaluationInp
     }
     evaluated += 1
     if (!met) continue
-    if (!isForbiddenDelta(guard.forbid.kind, delta)) continue
+    if (!forbidden) continue
     violations.push({
       guardId: guard.id, ruleId: guard.ruleId, variableKey: forbidKey, onViolate: guard.onViolate,
       reason: 'condition_met',

@@ -204,9 +204,17 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
     // 所有 BaseAgentImpl 系引擎(omp/claude/codex/…)在频道激活时直接 TypeError。
     const sessionScopedImpl = impl as {
       setChannelSessionScope?: (scope: ChannelSessionExecutionScope | null) => void
+      setChannelSessionScopeResolver?: (resolver: (() => ChannelSessionExecutionScope | null) | null) => void
       setTrustedSessionId?: (id: string | null) => void
     }
     sessionScopedImpl.setChannelSessionScope?.(channelSessionScope)
+    // REST / MCP / one-shot 直调:每次从最新会话绑定/覆盖行刷新范围(同回合 recipe_update 后可见)。
+    const scopeOfAgent = (this as unknown as {
+      channelSessionScopeOfAgent?: (channelId: string, agentId: string) => ChannelSessionExecutionScope | null
+    }).channelSessionScopeOfAgent
+    if (typeof scopeOfAgent === 'function') {
+      sessionScopedImpl.setChannelSessionScopeResolver?.(() => scopeOfAgent.call(this, m.channelId, m.id))
+    }
     // 通用会话(无工业快照)→ channelSessionScope 为 null,但记忆归属仍需可信会话 id;
     // 与 AgentMemory 的 sessionId(上方 memory 构造)同源,全部来自持久会话行。
     sessionScopedImpl.setTrustedSessionId?.(sessionRow?.id ?? null)
