@@ -3066,6 +3066,7 @@ export default {
     elapsed: '{n}s',
     waitingResult: 'Waiting for the tool result…',
     result: 'Result',
+    args: 'Arguments',
     resultSummary: { checklist: '{n} checklist entries', text: 'Text result ({n} characters)', items: '{n} result entries', structured: 'Returned a structured result' },
     todo: 'Checklist',
     paused: 'Paused',

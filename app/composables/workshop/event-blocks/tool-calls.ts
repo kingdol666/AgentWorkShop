@@ -9,6 +9,7 @@ export interface ToolCallRow {
   state: 'running' | 'ok' | 'error' | 'unknown'
   args: string | null
   result: string | null
+  errorText?: string | null
   resultSummary?: AgentToolBlock['resultSummary']
   todos: AgentToolBlock['todos']
   /** 工作区相对文件路径（仅 read/edit/write 工具，服务端已做根内与敏感名过滤） */
@@ -72,6 +73,7 @@ export function projectToolCalls(events: AepEnvelope[]): ToolCallRow[] {
       row.state = block.status === 'ok' || block.status === 'error' ? block.status : 'unknown'
       row.endSeq = event.seq
       row.result = block.resultPreview ?? row.result
+      row.errorText = block.errorText ?? row.errorText
       row.resultSummary = block.resultSummary ?? row.resultSummary
     }
     if (block.todos) row.todos = block.todos

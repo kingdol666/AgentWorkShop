@@ -2,14 +2,15 @@
 /**
  * 消息路由块 — Slack/open-tag 聊天声部:
  *  - 每条 a2a.message 渲染为一条聊天行:@目标 pill(可点击打开 Agent 抽屉)+
- *    类型徽章(任务派发/实时注入/协作消息…)+ 时间 + 正文(mdLite + @提及高亮);
+ *    类型徽章(任务派发/实时注入/协作消息…)+ 时间 + 正文(富 Markdown + @提及高亮);
  *  - 人类发送(from 空 + x-aw-from-label)→ 头部显示发送者名,行内带用户章;
  *  - agent↔agent 协作、lead→worker 任务派发共用同一渲染面(@ 语义统一)。
  */
 import { computed, ref } from 'vue'
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
-import { mdLiteMentions, agentHueColor, type EventBlock, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
+import { agentHueColor, type EventBlock, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
+import MarkdownContent from '../MarkdownContent.vue'
 
 const { t } = useI18n()
 
@@ -84,8 +85,6 @@ const nameOf = (id: string): string =>
 
 const initials = (name: string) => name.trim().charAt(0).toUpperCase()
 
-const rendered = computed(() => rows.value.map(r => mdLiteMentions(r.text, members.value)))
-
 /** @pill / 正文内提及点击(事件委托) */
 const onBodyClick = (ev: MouseEvent): void => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>('.md-mention, .who-pill')
@@ -97,7 +96,6 @@ const onBodyClick = (ev: MouseEvent): void => {
 const expanded = ref(false)
 const MAX = 4
 const shown = computed(() => (expanded.value ? rows.value : rows.value.slice(0, MAX)))
-const shownRendered = computed(() => (expanded.value ? rendered.value : rendered.value.slice(0, MAX)))
 const hasMore = computed(() => rows.value.length > MAX)
 </script>
 
@@ -107,7 +105,7 @@ const hasMore = computed(() => rows.value.length > MAX)
     @click="onBodyClick"
   >
     <div
-      v-for="(r, ri) in shown"
+      v-for="r in shown"
       :key="r.seq"
       class="chat-row"
     >
@@ -169,14 +167,15 @@ const hasMore = computed(() => rows.value.length > MAX)
         >↩ {{ r.inReplyTo.slice(0, 8) }}</span>
         <span class="chat-time aw-mono">{{ r.time }}</span>
       </div>
-      <!-- 正文:markdown-lite + @提及 pill -->
-      <!-- eslint-disable vue/no-v-html -- 源文本先经 mdLite 的 escapeHtml(见 composables/workshop/event-blocks/markdown.ts),仅追加受控标签与 @提及 pill -->
-      <div
+      <!-- 正文:统一 Markdown 渲染 + @提及 pill + 复制 -->
+      <MarkdownContent
         v-if="r.text"
-        class="chat-body prose"
-        v-html="shownRendered[ri]"
+        class="chat-body"
+        :source="r.text"
+        :members="members"
+        :show-copy="true"
+        variant="compact"
       />
-      <!-- eslint-enable vue/no-v-html -->
     </div>
     <button
       v-if="hasMore"

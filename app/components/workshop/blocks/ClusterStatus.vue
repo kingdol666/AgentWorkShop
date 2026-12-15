@@ -7,6 +7,7 @@
  */
 import { computed } from 'vue'
 import ActivityDisclosure from './ActivityDisclosure.vue'
+import MarkdownContent from '../MarkdownContent.vue'
 import { isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 
 const props = defineProps<{ block: EventBlock }>()
@@ -43,7 +44,12 @@ const latest = computed(() => lines.value.at(-1)?.text ?? '')
           class="i-tabler-point"
           aria-hidden="true"
         />
-        <span>{{ line.text }}</span>
+        <MarkdownContent
+          class="status-line-md"
+          :source="line.text"
+          :show-copy="false"
+          variant="compact"
+        />
       </li>
     </ol>
   </ActivityDisclosure>
@@ -84,4 +90,9 @@ const latest = computed(() => lines.value.at(-1)?.text ?? '')
   overflow-wrap: anywhere;
 }
 .status-list li > :first-child { color: var(--ink-faint); }
+.status-line-md :deep(.aw-md-body) {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
 </style>

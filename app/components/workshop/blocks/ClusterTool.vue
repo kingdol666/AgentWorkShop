@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import { TOOL_META, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { projectToolCalls, type ToolCallRow } from '@/app/composables/workshop/event-blocks/tool-calls'
@@ -29,7 +29,9 @@ const events = computed(() => props.block.events.filter((event) => {
 
 const calls = computed<CallRow[]>(() => projectToolCalls(events.value).map((call) => {
   const summary = call.resultSummary
-  const result = summary ? t(`workshopActivity.resultSummary.${summary.kind}`, { n: 'count' in summary ? summary.count : 0 }) : call.result
+  const result = summary
+    ? t(`workshopActivity.resultSummary.${summary.kind}`, { n: 'count' in summary ? summary.count : 0 })
+    : (call.state === 'error' ? (call.errorText ?? call.result) : call.result)
   const state = call.state === 'running' && props.block.settled ? 'unknown' as const : call.state
   const view = toolViewOf(call)
   return {
@@ -37,7 +39,7 @@ const calls = computed<CallRow[]>(() => projectToolCalls(events.value).map((call
     state,
     view,
     result,
-    hasDetails: Boolean(call.args || result || view.filePath || call.diff),
+    hasDetails: Boolean(call.args || result || call.errorText || view.filePath || call.diff),
   }
 }))
 
@@ -160,7 +162,34 @@ function hasDiffStat(call: CallRow): boolean {
 }
 
 function resultOf(call: CallRow): string {
+  if (call.state === 'error') return call.errorText || call.result || t('workshopActivity.toolState.error')
   return call.result ?? ''
+}
+
+function inlineResultOf(call: CallRow): string {
+  if (call.state === 'running') return ''
+  if (call.state === 'error') return resultOf(call)
+  if (call.view.filePath) return ''
+  return resultOf(call)
+}
+
+const copiedSeq = ref<number | null>(null)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => {
+  if (copiedTimer) clearTimeout(copiedTimer)
+})
+async function copyResult(call: CallRow): Promise<void> {
+  const value = resultOf(call)
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    copiedSeq.value = call.seq
+    if (copiedTimer) clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copiedSeq.value = null
+    }, 1500)
+  }
+  catch { /* clipboard unavailable */ }
 }
 </script>
 
@@ -248,7 +277,12 @@ function resultOf(call: CallRow): string {
                 aria-hidden="true"
               />
               <span
-                v-if="call.state !== 'ok' || elapsedOf(call)"
+                v-if="call.state === 'ok' && inlineResultOf(call)"
+                class="tool-state-text tool-result-inline"
+                :title="inlineResultOf(call)"
+              >{{ inlineResultOf(call) }}</span>
+              <span
+                v-else-if="call.state !== 'running' || elapsedOf(call)"
                 class="tool-state-text"
               >{{ $t(`workshopActivity.toolState.${call.state}`) }}<template v-if="elapsedOf(call)">
                 · {{ elapsedOf(call) }}
@@ -276,31 +310,57 @@ function resultOf(call: CallRow): string {
           v-if="detailSeq === call.seq"
           class="tool-detail"
         >
-          <pre
-            v-if="call.args"
-            class="tool-args"
-          >{{ call.args }}</pre>
           <div
-            v-if="resultOf(call)"
-            class="tool-result"
+            v-if="call.args"
+            class="tool-detail-block"
           >
-            <span class="tool-result-label">{{ $t('workshopActivity.result') }}</span>
-            <pre>{{ resultOf(call) }}</pre>
+            <span class="tool-detail-label">{{ $t('workshopActivity.args') }}</span>
+            <pre class="tool-args">{{ call.args }}</pre>
           </div>
           <div
-            v-if="call.view.filePath"
-            class="tool-detail-actions"
+            v-if="resultOf(call) || call.view.filePath"
+            class="tool-result"
           >
-            <button
-              type="button"
-              @click="openViewer(call)"
+            <div class="tool-result-head">
+              <span class="tool-result-label">{{ $t('workshopActivity.result') }}</span>
+              <button
+                v-if="resultOf(call)"
+                type="button"
+                class="tool-result-copy"
+                :class="{ 'is-copied': copiedSeq === call.seq }"
+                :aria-label="copiedSeq === call.seq ? $t('common.copied') : $t('common.copy')"
+                :title="copiedSeq === call.seq ? $t('common.copied') : $t('common.copy')"
+                @click.stop="copyResult(call)"
+              >
+                <span
+                  :class="copiedSeq === call.seq ? 'i-tabler-check' : 'i-tabler-copy'"
+                  aria-hidden="true"
+                />
+                <span>{{ copiedSeq === call.seq ? $t('common.copied') : $t('common.copy') }}</span>
+              </button>
+            </div>
+            <p
+              v-if="resultOf(call)"
+              class="tool-result-text"
+              :class="{ 'is-error': call.state === 'error' }"
             >
-              <span
-                class="i-tabler-file-code"
-                aria-hidden="true"
-              />
-              {{ $t('workshopActivity.viewFile') }}
-            </button>
+              {{ resultOf(call) }}
+            </p>
+            <div
+              v-if="call.view.filePath"
+              class="tool-detail-actions"
+            >
+              <button
+                type="button"
+                @click="openViewer(call)"
+              >
+                <span
+                  class="i-tabler-file-code"
+                  aria-hidden="true"
+                />
+                {{ $t('workshopActivity.viewFile') }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -361,17 +421,17 @@ function resultOf(call: CallRow): string {
   gap: 7px;
   align-items: center;
   width: 100%;
-  min-height: 28px;
-  padding: 2px 4px;
+  min-height: 30px;
+  padding: 2px 6px;
   font: 500 12.5px/1.45 var(--font-body);
   color: var(--chat-ink-soft, var(--ink-soft));
   text-align: start;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
 }
-.tool-summary:hover { color: var(--chat-ink, var(--ink)); background: var(--hover-tint); }
+.tool-summary:hover { color: var(--chat-ink, var(--ink)); background: var(--hover-tint, color-mix(in srgb, var(--chat-ink) 5%, transparent)); }
 .tool-summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 .tool-summary-icon { flex: none; font-size: 14px; color: var(--chat-ink-faint, var(--ink-faint)); }
 .tool-summary-text {
@@ -474,22 +534,87 @@ function resultOf(call: CallRow): string {
 .tool-detail-toggle .i-tabler-chevron-right.is-open { transform: rotate(90deg); }
 .tool-detail {
   display: grid;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
-  padding: 6px 8px;
-  margin: 1px 4px 5px 22px;
-  background: var(--paper-deep, var(--chat-surface));
-  border: 1px solid var(--line, var(--chat-line));
-  border-radius: 7px;
+  padding: 10px 12px;
+  margin: 2px 4px 8px 22px;
+  background: color-mix(in srgb, var(--chat-surface) 78%, var(--chat-ink) 2%);
+  border: 1px solid var(--chat-line, var(--line));
+  border-radius: 10px;
 }
-.tool-args, .tool-result pre {
+.tool-detail-block { display: grid; gap: 4px; min-width: 0; }
+.tool-detail-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--chat-ink-faint, var(--ink-faint));
+}
+.tool-args {
   margin: 0;
+  padding: 7px 9px;
+  overflow-x: auto;
   font: 12px/1.55 var(--font-mono);
-  color: var(--ink-soft, var(--chat-ink-soft));
+  color: var(--chat-ink-soft, var(--ink-soft));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--chat-ink) 3.5%, transparent);
+  border: 1px solid var(--chat-line);
+  border-radius: 7px;
 }
-.tool-result-label { display: block; margin-block-end: 2px; font-size: 11px; color: var(--ink-faint, var(--chat-ink-faint)); }
+.tool-result { display: grid; gap: 5px; min-width: 0; }
+.tool-result-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tool-result-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--chat-ink-faint, var(--ink-faint));
+}
+.tool-result-text {
+  margin: 0;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--chat-ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--chat-ink) 3.5%, transparent);
+  border: 1px solid var(--chat-line);
+  border-radius: 7px;
+}
+.tool-result-text.is-error {
+  color: var(--tone-danger-dot);
+  background: color-mix(in srgb, var(--tone-danger-dot) 7%, transparent);
+  border-color: color-mix(in srgb, var(--tone-danger-dot) 25%, var(--chat-line));
+}
+.tool-result-copy {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--chat-ink-faint);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.tool-result-copy:hover { color: var(--chat-ink); background: var(--hover-tint); border-color: var(--chat-line); }
+.tool-result-copy.is-copied { color: var(--tone-success-dot); }
+.tool-result-inline {
+  max-width: 15em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--chat-ink-faint);
+}
 .tool-detail-actions { display: flex; gap: 6px; }
 .tool-detail-actions button {
   display: inline-flex;

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 交付物群 — 每个 artifact 卡片;且内容与相邻回复重复时默认折叠正文(可展开);
- * 命名适配:deliverable/summary/result/output 等语义由 ArtifactCard 完成。
+ * 交付物群 —— 一般信息块，直接按 Markdown 渲染（不再原始文本 + 折叠展开）。
+ * 与相邻流式回复重复的交付物（dupStream）不再重复渲染正文，避免同一回复出现两遍。
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import type { EventBlock } from '@/app/composables/workshop/useEventBlocks'
 
 const props = defineProps<{ block: EventBlock }>()
@@ -13,47 +13,25 @@ const artifacts = computed(() =>
     .filter(e => e.type === 'a2a.artifact')
     .map(e => (e.payload as { taskId?: string, artifact: { artifactId: string, name?: string, parts: Array<{ text?: string }> } }).artifact),
 )
-
-const showBody = computed(() => !props.block.dupStream)
-const expanded = ref(props.block.dupStream)
 </script>
 
 <template>
-  <div class="artifact-cluster">
-    <div
-      v-if="block.dupStream"
-      class="dup-note"
-    >
-      <span class="i-tabler-copy" />
-      <span>{{ $t('clusterArtifact.kyh87lw001') }}</span>
-      <button
-        class="mini-btn"
-        @click="expanded = !expanded"
-      >
-        {{ expanded ? $t('clusterArtifact.k49les002') : $t('clusterArtifact.view') }}
-      </button>
-    </div>
-    <template v-if="showBody || expanded">
-      <workshop-artifact-card
-        v-for="(a, i) in artifacts"
-        :key="i"
-        :artifact="a"
-      />
-    </template>
+  <div
+    v-if="!block.dupStream && artifacts.length"
+    class="artifact-cluster"
+  >
+    <workshop-artifact-card
+      v-for="(a, i) in artifacts"
+      :key="i"
+      :artifact="a"
+    />
   </div>
 </template>
 
 <style scoped>
 .artifact-cluster {
+  min-width: 0;
   padding: 2px 0 6px 2px;
-}
-.dup-note {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  color: var(--ink-faint);
 }
 .artifact-cluster > :deep(.artifact-card) {
   margin-top: 4px;
