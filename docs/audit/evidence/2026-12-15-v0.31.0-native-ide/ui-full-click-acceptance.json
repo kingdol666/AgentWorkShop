@@ -1,0 +1,252 @@
+{
+  "generatedAt": "2026-12-15T15:11:11.356Z",
+  "home": "D:\\tmp\\aw-ide-accept-0306\\ui-home",
+  "port": 59790,
+  "pass": 13,
+  "fail": 0,
+  "results": [
+    {
+      "id": "U0",
+      "name": "seed: workspace/project/channel/session/line/mock DAQ/product/recipe",
+      "pass": true,
+      "detail": "{\"workspaceId\":\"e7bcf030-5231-4847-826e-c8a637dd1f50\",\"workProjectId\":\"wp-5fcc9140-73ef-4682-9f25-0b3439ed1547\",\"channelId\":\"9ee79cac-0074-4e52-8c1f-01956ffc389d\",\"sessionId\":\"cs-ce0f6322\",\"lineId\":\"ln-3ce09349\"}"
+    },
+    {
+      "id": "U1",
+      "name": "顶栏后端状态按钮点击打开监控弹层",
+      "pass": true,
+      "detail": "后端服务连接正常 后端服务运行正常，连接稳定。 · 7 ms 延迟 7 ms 版本 0.31.0 运行时长 2s 事件循环延迟 16 ms 最近正常 23:10:24 连续失败 0 次 重新检查 重启后端仅在桌面端可用"
+    },
+    {
+      "id": "U2",
+      "name": "顶栏主题切换按钮点击生效",
+      "pass": true,
+      "detail": "{\"before\":{\"cls\":\"\",\"body\":\"\"},\"after\":{\"cls\":\"dark\",\"body\":\"\"}}"
+    },
+    {
+      "id": "U3",
+      "name": "顶栏通知中心按钮可点击打开/关闭",
+      "pass": true,
+      "detail": "clicked"
+    },
+    {
+      "id": "U4",
+      "name": "侧栏导航项完整可见",
+      "pass": true,
+      "detail": "23 items: 仪表盘 / Agent 工作台 / 项目中心 / 数字孪生 / 数采中心 / 产线运营 / 数据管理 / EDA 工坊..."
+    },
+    {
+      "id": "U5",
+      "name": "侧栏全部导航项逐一点击渲染成功",
+      "pass": true,
+      "detail": "visited=23/23 failures=[]"
+    },
+    {
+      "id": "U6",
+      "name": "页面标签页点击与新建弹窗打开/取消可用",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "id": "U9",
+      "name": "工作台顶栏状态按钮点击打开连接面板",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "U7",
+      "name": "工作台图标轨全部视图按钮点击切换",
+      "pass": true,
+      "detail": "clicked=7/7"
+    },
+    {
+      "id": "U8",
+      "name": "命令面板按钮点击打开/关闭",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "id": "U10",
+      "name": "IDE 视图文件树点击打开文本文件",
+      "pass": true,
+      "detail": "{\"treeClicked\":true,\"editorOpened\":true}"
+    },
+    {
+      "id": "U11",
+      "name": "全流程点击期间无未捕获页面异常",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "id": "U12",
+      "name": "全流程无残留连接错误提示/Network Error 裸文本",
+      "pass": true,
+      "detail": "body text clean"
+    }
+  ],
+  "visited": [
+    {
+      "label": "仪表盘",
+      "path": "/",
+      "textLen": 803,
+      "title": "仪表盘 · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "Agent 工作台",
+      "path": "/workshop",
+      "textLen": 462,
+      "title": "Workshop · Agent Harness",
+      "errorAlert": false
+    },
+    {
+      "label": "项目中心",
+      "path": "/projects",
+      "textLen": 668,
+      "title": "项目中心 · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "数字孪生",
+      "path": "/town",
+      "textLen": 1006,
+      "title": "AgentWorkShop",
+      "fullscreen": true
+    },
+    {
+      "label": "数采中心",
+      "path": "/daq",
+      "textLen": 909,
+      "title": "数采中心 · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "产线运营",
+      "path": "/dcw",
+      "textLen": 471,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "数据管理",
+      "path": "/data",
+      "textLen": 466,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "EDA 工坊",
+      "path": "/studio",
+      "textLen": 590,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "建模",
+      "path": "/aml",
+      "textLen": 1194,
+      "title": "AML 自动建模 · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "优化器",
+      "path": "/optimizer",
+      "textLen": 708,
+      "title": "优化器",
+      "errorAlert": false
+    },
+    {
+      "label": "本体模型",
+      "path": "/ontology",
+      "textLen": 511,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "记忆中心",
+      "path": "/memory",
+      "textLen": 562,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "资料空间",
+      "path": "/spaces",
+      "textLen": 391,
+      "title": "资料空间 · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "产线操作",
+      "path": "/operations",
+      "textLen": 703,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "数据分析",
+      "path": "/analysis",
+      "textLen": 622,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "运行时监控",
+      "path": "/monitor",
+      "textLen": 861,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "产线日志",
+      "path": "/logs",
+      "textLen": 921,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "API Token",
+      "path": "/tokens",
+      "textLen": 503,
+      "title": "API Token · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "用户管理",
+      "path": "/users",
+      "textLen": 505,
+      "title": "用户管理 · AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "权限管理",
+      "path": "/permissions",
+      "textLen": 505,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "插件管理",
+      "path": "/plugins",
+      "textLen": 1440,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "工具管理",
+      "path": "/tools",
+      "textLen": 2107,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    },
+    {
+      "label": "系统设置",
+      "path": "/settings",
+      "textLen": 575,
+      "title": "AgentWorkShop",
+      "errorAlert": false
+    }
+  ],
+  "routeFailures": [],
+  "pageErrors": []
+}

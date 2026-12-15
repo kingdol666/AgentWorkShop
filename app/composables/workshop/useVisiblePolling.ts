@@ -4,9 +4,13 @@
  * 调用方在 refresh 内自带频道/加载守卫；仅在客户端挂载（onMounted 注册）。
  */
 import { onBeforeUnmount, onMounted } from 'vue'
+import { BACKEND_RECONNECTED_EVENT } from '~/utils/backend-connectivity'
 
 export function useVisiblePolling(refresh: () => void, options: { intervalMs?: number } = {}): void {
   const onVisibility = () => {
+    if (!document.hidden) refresh()
+  }
+  const onBackendReconnected = () => {
     if (!document.hidden) refresh()
   }
   let timer: ReturnType<typeof setInterval> | null = null
@@ -15,9 +19,11 @@ export function useVisiblePolling(refresh: () => void, options: { intervalMs?: n
       if (!document.hidden) refresh()
     }, options.intervalMs ?? 30_000)
     document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener(BACKEND_RECONNECTED_EVENT, onBackendReconnected)
   })
   onBeforeUnmount(() => {
     if (timer) clearInterval(timer)
     document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener(BACKEND_RECONNECTED_EVENT, onBackendReconnected)
   })
 }

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { H3 } from 'h3'
+import { strToU8, zipSync } from 'fflate'
 import { userRepository } from '../server/repositories/user.repository'
 import { sessionCookieName } from '../server/services/auth/browser-session'
 import { createChannelMemberRepo } from '../server/services/workshop/db/channel-member.repo'
@@ -16,7 +17,7 @@ import { createAuditRepo } from '../server/services/workshop/db/ops.repo'
 import { createSessionMemberRepo } from '../server/services/workshop/db/session-member.repo'
 import { createSessionWorkProjectRepo } from '../server/services/workshop/db/session-work-project.repo'
 import { ManagerSessionSharing } from '../server/services/workshop/runtime/manager/session-sharing'
-import { canonicalWorkProjectRoot, MAX_WORKSPACE_FILE_BYTES, listSessionWorkspaceEntries, provisionSessionWorkDirectory, readSessionWorkspaceFile, requireManagedSessionWorkDirectory, requireSessionWorkProjectRoot, resolveSessionWorkDirectory } from '../server/services/workshop/sessions/work-directory'
+import { canonicalWorkProjectRoot, MAX_WORKSPACE_BINARY_BYTES, MAX_WORKSPACE_FILE_BYTES, listSessionWorkspaceEntries, provisionSessionWorkDirectory, readSessionWorkspaceFile, requireManagedSessionWorkDirectory, requireSessionWorkProjectRoot, resolveSessionWorkDirectory, saveSessionWorkspaceFile } from '../server/services/workshop/sessions/work-directory'
 
 function allowTestProjectParent(t: TestContext, path: string) {
   const previous = process.env.AW_WORK_PROJECT_ALLOWED_ROOTS
@@ -149,15 +150,93 @@ test('the file service lists bounded immediate entries and previews bounded UTF-
   assert.throws(() => readSessionWorkspaceFile(root, join(root, 'file at root.txt'), false), { status: 400 })
   writeFileSync(join(root, 'binary.txt'), Buffer.from([0xFF]))
   writeFileSync(join(root, 'large.txt'), Buffer.alloc(MAX_WORKSPACE_FILE_BYTES + 1, 65))
-  writeFileSync(join(root, 'sample.png'), Buffer.from([0x89, 0x50]))
-  for (const name of ['binary.txt', 'large.txt', 'sample.png', '.env']) {
+  writeFileSync(join(root, 'sample.png'), Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+  for (const name of ['binary.txt', 'large.txt', '.env']) {
     assert.throws(() => readSessionWorkspaceFile(root, name, true), { status: 415 })
   }
+  const image = readSessionWorkspaceFile(root, 'sample.png', true)
+  assert.equal(image.kind, 'image')
+  assert.equal(image.encoding, 'base64')
+  assert.equal(image.canEdit, false)
+  assert.equal(image.mime, 'image/png')
+  assert.equal(Buffer.from(image.content, 'base64')[0], 0x89)
   for (let i = 0; i < 201; i++) writeFileSync(join(root, 'notes', `row-${i}.txt`), '')
   const page = listSessionWorkspaceEntries(root, 'notes', false)
   assert.equal(page.entries.length, 200)
   assert.equal(page.truncated, true)
   assert.ok(page.entries.every(entry => entry.path === `notes/${entry.name}`))
+})
+
+test('binary documents: read/save preserves revision CAS, validates base64 and container magic', (t) => {
+  const dataDir = temporaryDataDirectory(t)
+  const root = provisionSessionWorkDirectory(dataDir, 'docs', 'session')
+  const docx = zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8('<w:document/>'),
+  })
+  writeFileSync(join(root, 'report.docx'), docx)
+  writeFileSync(join(root, 'slide.pptx'), zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'ppt/presentation.xml': strToU8('<p/>') }))
+  writeFileSync(join(root, 'sheet.xlsx'), zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'xl/workbook.xml': strToU8('<x/>') }))
+  writeFileSync(join(root, 'paper.pdf'), Buffer.from('%PDF-1.7\n%test\n'))
+
+  const report = readSessionWorkspaceFile(root, 'report.docx', true)
+  assert.equal(report.kind, 'docx')
+  assert.equal(report.encoding, 'base64')
+  assert.equal(report.canEdit, true)
+  assert.deepEqual(Buffer.from(report.content, 'base64'), Buffer.from(docx))
+  assert.equal(readSessionWorkspaceFile(root, 'slide.pptx', false).canEdit, false)
+  assert.equal(readSessionWorkspaceFile(root, 'sheet.xlsx', true).kind, 'xlsx')
+  assert.equal(readSessionWorkspaceFile(root, 'paper.pdf', true).kind, 'pdf')
+  for (const name of ['report.docx', 'slide.pptx', 'sheet.xlsx', 'paper.pdf', 'sample.png']) {
+    if (name === 'sample.png') writeFileSync(join(root, name), Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+    assert.throws(() => readSessionWorkspaceFile(root, name, true, { textOnly: true }), { status: 415 }, `textOnly 不能回传二进制 ${name}`)
+  }
+
+  const updated = zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8('<w:document><w:body>Edited</w:body></w:document>'),
+  })
+  const saved = saveSessionWorkspaceFile(root, {
+    path: 'report.docx', contentBase64: Buffer.from(updated).toString('base64'), expectedRevision: report.revision,
+  })
+  assert.equal(saved.kind, 'docx')
+  assert.notEqual(saved.revision, report.revision)
+  assert.equal(saved.content, '', '二进制保存只回传元数据,不回显完整 base64')
+  assert.deepEqual(readFileSync(join(root, 'report.docx')), Buffer.from(updated))
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'report.docx',
+    contentBase64: Buffer.from(zipSync({
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'word/styles.xml': strToU8('<w:styles/>'),
+    })).toString('base64'),
+    expectedRevision: saved.revision,
+  }), { status: 415 }, '缺少主文档部件 word/document.xml 的 ZIP 必须拒绝')
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'report.docx',
+    contentBase64: Buffer.from(zipSync({
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'word/document.xml': strToU8('<w:document/>'),
+      '../escape.xml': strToU8('x'),
+    })).toString('base64'),
+    expectedRevision: saved.revision,
+  }), { status: 415 }, '含越界条目的 OOXML 必须拒绝')
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'report.docx', contentBase64: Buffer.from(updated).toString('base64'), expectedRevision: report.revision,
+  }), { status: 409 })
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'report.docx', contentBase64: 'not base64!', expectedRevision: saved.revision,
+  }), { status: 400 })
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'report.docx', contentBase64: Buffer.from('plain text').toString('base64'), expectedRevision: saved.revision,
+  }), { status: 415 })
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'paper.pdf', contentBase64: Buffer.from('fake pdf').toString('base64'), expectedRevision: readSessionWorkspaceFile(root, 'paper.pdf', true).revision,
+  }), { status: 415 })
+  assert.throws(() => saveSessionWorkspaceFile(root, {
+    path: 'sample.png', contentBase64: Buffer.from([0x89, 0x50, 0x4E, 0x47]).toString('base64'), expectedRevision: 'a'.repeat(64),
+  }), { status: 415 }, '图片只读')
+  writeFileSync(join(root, 'big.pdf'), Buffer.alloc(MAX_WORKSPACE_BINARY_BYTES + 1, 0x25))
+  assert.throws(() => readSessionWorkspaceFile(root, 'big.pdf', true), { status: 415 })
 })
 
 test('workspace routes enforce membership, preserve revisions, and audit file changes', async (t) => {
@@ -274,6 +353,15 @@ test('workspace routes enforce membership, preserve revisions, and audit file ch
   assert.equal(audit.length, 1)
   assert.equal(audit[0]!.actor, users.owner!.id)
   assert.deepEqual(JSON.parse(String(audit[0]!.detail_json)), { channelId: channel.id, sessionId: session.id, path: 'notes.md', revision: saved.revision })
+
+  writeFileSync(join(root, 'report.docx'), zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8('<w:document/>'),
+  }))
+  assert.equal((await request('file?path=report.docx&textOnly=1', 'owner')).status, 415)
+  const docRead = await request('file?path=report.docx', 'owner')
+  assert.equal(docRead.status, 200)
+  assert.equal(docRead.payload.data.encoding, 'base64')
 
   const folder = { kind: 'directory', path: 'drafts' }
   assert.equal((await create(undefined, folder)).status, 401)

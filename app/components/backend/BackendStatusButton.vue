@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 常驻后端状态入口(页头 / 控制台顶栏共用):显示状态点 + 读数,点击打开监控与操作面板。
- * 弹层 Teleport 到 body,避免被页头 overflow:hidden 裁切;Esc/点击外部/滚动关闭。
+ * 常驻后端状态入口(页头 / 控制台顶栏共用):右上角指示灯 + 状态文本,点击打开监控与操作面板。
+ * 绿色=正常,橙色=警告,红色=错误;弹层 Teleport 到 body,避免被页头 overflow:hidden 裁切。
  */
 import { useBackendConnectionStore } from '~/stores/workshop/backend'
+import { backendStatusTone } from '~/utils/backend-connectivity'
 import BackendConnectionPanel from './BackendConnectionPanel.vue'
 
 const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
@@ -18,9 +19,15 @@ const position = reactive({ top: 56, right: 16 })
 
 // 探活在客户端挂载前就可能完成:首帧(SSR/水合)固定展示初始态,挂载后再接真实状态,
 // 避免 server 输出 is-checking 而 client 首帧 is-online 的 class 水合错配。
-const label = computed(() => hydrated.value ? t(`backendConnection.status.${store.status}`) : t('backendConnection.status.checking'))
+const effectiveStatus = computed(() => hydrated.value ? store.status : 'checking')
+const label = computed(() => t(`backendConnection.status.${effectiveStatus.value}`))
 const latency = computed(() => hydrated.value && store.latencyMs != null ? `${store.latencyMs}ms` : '')
-const statusClass = computed(() => `is-${hydrated.value ? store.status : 'checking'}`)
+const statusClass = computed(() => `is-${effectiveStatus.value}`)
+const tone = computed(() => backendStatusTone(effectiveStatus.value))
+const showLatency = computed(() =>
+  !props.compact && store.latencyMs != null && (effectiveStatus.value === 'online' || effectiveStatus.value === 'degraded'))
+const accessibleLabel = computed(() =>
+  `${t('backendConnection.title')}: ${label.value}${showLatency.value && latency.value ? ` (${latency.value})` : ''}`)
 
 onMounted(() => {
   hydrated.value = true
@@ -56,7 +63,14 @@ function onViewportChange(): void {
   if (open.value) place()
 }
 
+// 状态切换时收起弹层:异常交给右上角提示卡展示,避免弹层与提示卡重叠;恢复后只保留恢复提示。
+watch(() => store.status, (next, prev) => {
+  if (!open.value || next === prev) return
+  if (next !== 'online' || prev !== 'online') open.value = false
+})
+
 watch(open, (isOpen) => {
+  store.panelOpen = isOpen
   if (typeof document === 'undefined') return
   if (isOpen) {
     document.addEventListener('pointerdown', onDocPointerDown, true)
@@ -73,6 +87,7 @@ watch(open, (isOpen) => {
 })
 
 onBeforeUnmount(() => {
+  store.panelOpen = false
   if (typeof document === 'undefined') return
   document.removeEventListener('pointerdown', onDocPointerDown, true)
   document.removeEventListener('keydown', onKeyDown)
@@ -87,10 +102,11 @@ onBeforeUnmount(() => {
     type="button"
     class="backend-status-btn"
     :class="[statusClass, { 'is-compact': props.compact }]"
-    :aria-label="`${t('backendConnection.title')}: ${label}`"
+    :data-tone="tone"
+    :aria-label="accessibleLabel"
     :aria-expanded="open"
     aria-haspopup="dialog"
-    :title="label"
+    :title="accessibleLabel"
     data-testid="backend-status-button"
     @click.stop="toggle"
   >
@@ -100,7 +116,7 @@ onBeforeUnmount(() => {
     />
     <span class="status-label">{{ label }}</span>
     <span
-      v-if="latency && !props.compact && store.status !== 'offline'"
+      v-if="showLatency"
       class="status-latency"
     >{{ latency }}</span>
   </button>
@@ -127,10 +143,10 @@ onBeforeUnmount(() => {
 .backend-status-btn {
   display: inline-flex;
   flex: 0 0 auto;
-  gap: 6px;
+  gap: 7px;
   align-items: center;
   min-height: 30px;
-  padding: 0 9px;
+  padding: 0 10px 0 9px;
   font-size: 12px;
   font-weight: 500;
   color: var(--chat-ink-soft, var(--ink-soft));
@@ -138,7 +154,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   transition: color 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
 }
 
@@ -153,27 +169,111 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
+.backend-status-btn.is-online {
+  background: color-mix(in srgb, var(--tone-success-dot) 5%, transparent);
+  border-color: color-mix(in srgb, var(--tone-success-dot) 14%, transparent);
+}
+
+.backend-status-btn.is-online:hover {
+  background: color-mix(in srgb, var(--tone-success-dot) 9%, transparent);
+  border-color: color-mix(in srgb, var(--tone-success-dot) 22%, transparent);
+}
+
 .status-dot {
+  position: relative;
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--tone-success-dot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-success-dot) 20%, transparent), 0 0 8px color-mix(in srgb, var(--tone-success-dot) 55%, transparent);
 }
 
-.is-checking .status-dot { background: var(--tone-neutral-dot); }
-.is-degraded .status-dot { background: var(--tone-warning-dot); animation: bsb-pulse 1.3s ease-in-out infinite; }
-.is-offline .status-dot,
-.is-restarting .status-dot { background: var(--tone-danger-dot); }
-.is-restarting .status-dot { animation: bsb-pulse 1.3s ease-in-out infinite; }
-
-@keyframes bsb-pulse {
-  50% { opacity: 0.4; }
+.backend-status-btn.is-checking .status-dot {
+  background: var(--tone-neutral-dot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-neutral-dot) 16%, transparent);
 }
 
-.is-degraded .status-label { color: var(--tone-warning-dot); }
-.is-offline .status-label,
-.is-restarting .status-label { color: var(--tone-danger-dot); }
+.backend-status-btn.is-degraded,
+.backend-status-btn.is-restarting {
+  color: var(--tone-warning-dot);
+  background: color-mix(in srgb, var(--tone-warning-dot) 8%, transparent);
+  border-color: color-mix(in srgb, var(--tone-warning-dot) 22%, transparent);
+}
+
+.backend-status-btn.is-offline {
+  color: var(--tone-danger-dot);
+  background: color-mix(in srgb, var(--tone-danger-dot) 8%, transparent);
+  border-color: color-mix(in srgb, var(--tone-danger-dot) 24%, transparent);
+}
+
+.backend-status-btn.is-degraded:hover,
+.backend-status-btn.is-restarting:hover {
+  color: var(--tone-warning-dot);
+  background: color-mix(in srgb, var(--tone-warning-dot) 13%, transparent);
+  border-color: color-mix(in srgb, var(--tone-warning-dot) 30%, transparent);
+}
+
+.backend-status-btn.is-offline:hover {
+  color: var(--tone-danger-dot);
+  background: color-mix(in srgb, var(--tone-danger-dot) 13%, transparent);
+  border-color: color-mix(in srgb, var(--tone-danger-dot) 32%, transparent);
+}
+
+.backend-status-btn.is-degraded .status-dot,
+.backend-status-btn.is-restarting .status-dot {
+  background: var(--tone-warning-dot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-warning-dot) 20%, transparent), 0 0 7px color-mix(in srgb, var(--tone-warning-dot) 48%, transparent);
+}
+
+.backend-status-btn.is-offline .status-dot {
+  background: var(--tone-danger-dot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-danger-dot) 20%, transparent), 0 0 7px color-mix(in srgb, var(--tone-danger-dot) 52%, transparent);
+}
+
+.backend-status-btn.is-degraded .status-dot::after,
+.backend-status-btn.is-restarting .status-dot::after,
+.backend-status-btn.is-offline .status-dot::after {
+  position: absolute;
+  inset: -3px;
+  content: '';
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: bsb-halo 1.8s ease-out infinite;
+}
+
+.backend-status-btn.is-offline .status-dot::after {
+  animation-duration: 1.35s;
+}
+
+@keyframes bsb-halo {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.72);
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+.backend-status-btn.is-online .status-label {
+  font-weight: 600;
+  color: var(--tone-success-dot);
+}
+
+.backend-status-btn.is-degraded .status-label,
+.backend-status-btn.is-restarting .status-label {
+  font-weight: 600;
+  color: var(--tone-warning-dot);
+}
+
+.backend-status-btn.is-offline .status-label {
+  font-weight: 600;
+  color: var(--tone-danger-dot);
+}
 
 .status-latency {
   font-size: 11px;
@@ -189,8 +289,9 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-degraded .status-dot,
-  .is-restarting .status-dot { animation: none; }
+  .backend-status-btn.is-degraded .status-dot::after,
+  .backend-status-btn.is-restarting .status-dot::after,
+  .backend-status-btn.is-offline .status-dot::after { animation: none; }
 }
 </style>
 
@@ -207,7 +308,7 @@ onBeforeUnmount(() => {
   color: var(--chat-ink, var(--ink));
   background: var(--chat-surface, var(--paper-raised));
   border: 1px solid var(--chat-line-strong, var(--line-strong));
-  border-radius: 11px;
-  box-shadow: 0 16px 40px rgb(12 10 9 / 18%);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgb(12 10 9 / 16%), 0 2px 6px rgb(12 10 9 / 6%);
 }
 </style>

@@ -9,5 +9,6 @@ export default defineApiHandler((event) => {
   const channelId = getRouterParam(event, 'id')!
   const sessionId = getRouterParam(event, 'sid')!
   const { root, canEdit } = getWorkshopManager().sessionWorkspaceAccess(channelId, sessionId, user)
-  return readSessionWorkspaceFile(root, getQuery(event).path, canEdit)
+  const query = getQuery(event)
+  return readSessionWorkspaceFile(root, query.path, canEdit, { textOnly: query.textOnly === '1' || query.textOnly === 'true' })
 })

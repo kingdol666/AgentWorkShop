@@ -1,5 +1,5 @@
 import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
-import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -80,6 +80,7 @@ let backendHealth = {
   lastError: '',
   version: '',
   uptimeMs: 0,
+  lagMs: null,
   checkedAt: 0,
 }
 let backendMonitorTimer
@@ -318,6 +319,7 @@ async function refreshTheme() {
   applyTheme(value)
 }
 
+let cachedBackendVersion = ''
 function currentVersion() {
   // Source-only display override; a packaged build always compares its real version.
   const test = app.isPackaged ? undefined : process.env.AW_UPDATE_TEST_VERSION?.trim()
@@ -325,8 +327,10 @@ function currentVersion() {
   // 源码直启(electron desktop/main.mjs)时 app.getVersion() 回退到 Electron 运行时自身版本
   // (如 45.4.1),不是应用版本 —— 源码模式必须以 backend package.json 为准;打包版才是真版本。
   if (app.isPackaged) return app.getVersion()
+  if (cachedBackendVersion) return cachedBackendVersion
   try {
-    return JSON.parse(readFileSync(join(backend, 'package.json'), 'utf8')).version || app.getVersion()
+    cachedBackendVersion = JSON.parse(readFileSync(join(backend, 'package.json'), 'utf8')).version || app.getVersion()
+    return cachedBackendVersion
   }
   catch {
     return app.getVersion()
@@ -362,16 +366,25 @@ function writeStatus() {
       lastError: backendHealth.lastError || null,
       version: backendHealth.version || null,
       uptimeMs: backendHealth.uptimeMs || 0,
+      lagMs: backendHealth.lagMs,
+      checkedAt: backendHealth.checkedAt || null,
       restartCount: backendRestartCount,
     },
     startedAt,
     updatedAt: new Date().toISOString(),
     lastError: lastStartupError,
   }
+  const temporary = `${statusFile}.${process.pid}.tmp`
   try {
-    writeFileSync(statusFile, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8')
+    // 外部诊断/验收脚本可能随时读取状态文件:先写临时文件再原子替换,避免读到半截 JSON。
+    writeFileSync(temporary, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8')
+    renameSync(temporary, statusFile)
   }
   catch (err) {
+    try {
+      unlinkSync(temporary)
+    }
+    catch { /* ignore cleanup */ }
     console.error('[desktop] could not write status:', err.message)
   }
 }
@@ -386,6 +399,7 @@ function backendSnapshot() {
     consecutiveFailures: backendHealth.consecutiveFailures,
     lastError: backendHealth.lastError || null,
     uptimeMs: backendHealth.uptimeMs,
+    lagMs: backendHealth.lagMs,
     restartCount: backendRestartCount,
     updatedAt: new Date(backendHealth.checkedAt || Date.now()).toISOString(),
   }
@@ -414,8 +428,14 @@ function setServiceState(next) {
 
 function updateBackendHealth(patch, nextServiceState) {
   backendHealth = { ...backendHealth, ...patch, checkedAt: patch.checkedAt ?? Date.now() }
-  if (nextServiceState) setServiceState(nextServiceState)
-  else broadcastBackendState()
+  // setServiceState 仅在状态切换时落盘;稳定态的周期探活也要刷新 desktop-status.json 的健康读数,
+  // 否则外部观测/诊断读到的 latency/lastOkAt 会一直停在最后一次状态切换时刻。
+  if (nextServiceState && nextServiceState !== serviceState) {
+    setServiceState(nextServiceState)
+    return
+  }
+  writeStatus()
+  broadcastBackendState()
 }
 
 /**
@@ -1950,7 +1970,24 @@ function ensureLog() {
 
 const BACKEND_MONITOR_ONLINE_MS = 10_000
 const BACKEND_MONITOR_RETRY_MS = [1_500, 3_000, 5_000]
+const BACKEND_MONITOR_PROBE_TIMEOUT_MS = 3_000
+// 慢阈值必须严格低于探活超时,否则“成功但缓慢”的响应永远来不及被判定为警告。
+const BACKEND_MONITOR_SLOW_MS = 2_000
+const BACKEND_MONITOR_SLOW_LAG_MS = 1_000
 const BACKEND_STARTING_RETRY_MS = 1_000
+
+function slowHealthInfo(result) {
+  const latency = typeof result?.latencyMs === 'number' && Number.isFinite(result.latencyMs) ? result.latencyMs : null
+  const lagValue = result?.lagMs
+  const lagMs = typeof lagValue === 'number' && Number.isFinite(lagValue) ? lagValue : null
+  const lagSlow = lagMs !== null && lagMs >= BACKEND_MONITOR_SLOW_LAG_MS
+  const latencySlow = latency !== null && latency >= BACKEND_MONITOR_SLOW_MS
+  return {
+    slow: lagSlow || latencySlow,
+    lagMs,
+    error: lagSlow ? `事件循环延迟 ${lagMs} ms` : latencySlow ? `健康检查耗时 ${latency} ms` : '',
+  }
+}
 const BACKEND_OFFLINE_FAILURES = 2
 const BACKEND_AUTO_RECOVERY_MAX = 3
 const BACKEND_AUTO_RECOVERY_WINDOW_MS = 120_000
@@ -1989,6 +2026,7 @@ async function runBackendMonitorProbe(generation) {
       consecutiveFailures: Math.max(BACKEND_OFFLINE_FAILURES, (backendHealth.consecutiveFailures || 0) + 1),
       lastError: '本机服务进程已退出',
       latencyMs: null,
+      lagMs: null,
     }, 'offline')
     scheduleBackendMonitor(BACKEND_MONITOR_RETRY_MS[1], generation)
     return
@@ -1997,7 +2035,7 @@ async function runBackendMonitorProbe(generation) {
   let result
   try {
     if (typeof current.checkHealth === 'function') {
-      result = await current.checkHealth({ timeoutMs: 2_500 })
+      result = await current.checkHealth({ timeoutMs: BACKEND_MONITOR_PROBE_TIMEOUT_MS })
     }
     else {
       let ok = false
@@ -2005,11 +2043,11 @@ async function runBackendMonitorProbe(generation) {
         ok = Boolean(await current.ready?.())
       }
       catch { /* ready() 失败按不可用 */ }
-      result = { ok, latencyMs: null, workshop: ok ? 'ready' : '', version: '', uptimeMs: null, error: ok ? '' : 'unhealthy' }
+      result = { ok, latencyMs: null, workshop: ok ? 'ready' : '', version: '', uptimeMs: null, lagMs: null, error: ok ? '' : 'unhealthy' }
     }
   }
   catch (err) {
-    result = { ok: false, latencyMs: null, workshop: '', version: '', uptimeMs: null, error: String(err?.message || err) }
+    result = { ok: false, latencyMs: null, workshop: '', version: '', uptimeMs: null, lagMs: null, error: String(err?.message || err) }
   }
   finally {
     backendMonitorInFlight = false
@@ -2017,9 +2055,24 @@ async function runBackendMonitorProbe(generation) {
   if (stopping || generation !== backendMonitorGeneration) return
 
   if (result.ok && result.workshop === 'ready') {
+    const slow = slowHealthInfo(result)
+    if (slow.slow) {
+      updateBackendHealth({
+        latencyMs: result.latencyMs,
+        lagMs: slow.lagMs,
+        consecutiveFailures: 0,
+        lastOkAt: Date.now(),
+        lastError: slow.error,
+        version: result.version || '',
+        uptimeMs: result.uptimeMs || 0,
+      }, 'degraded')
+      scheduleBackendMonitor(2_000, generation)
+      return
+    }
     const hadIssue = serviceState !== 'online' || (backendHealth.consecutiveFailures || 0) > 0
     updateBackendHealth({
       latencyMs: result.latencyMs,
+      lagMs: slow.lagMs,
       consecutiveFailures: 0,
       lastOkAt: Date.now(),
       lastError: '',
@@ -2033,6 +2086,7 @@ async function runBackendMonitorProbe(generation) {
   if (result.ok && result.workshop !== 'ready') {
     updateBackendHealth({
       latencyMs: result.latencyMs,
+      lagMs: slowHealthInfo(result).lagMs,
       consecutiveFailures: 0,
       lastError: `workshop:${result.workshop || 'starting'}`,
       version: result.version || '',
@@ -2044,6 +2098,7 @@ async function runBackendMonitorProbe(generation) {
   const failures = (backendHealth.consecutiveFailures || 0) + 1
   updateBackendHealth({
     latencyMs: result.latencyMs ?? null,
+    lagMs: result.lagMs ?? null,
     consecutiveFailures: failures,
     lastError: result.error || 'unhealthy',
     version: result.version || backendHealth.version || '',
@@ -2181,21 +2236,23 @@ async function reconnectBackend({ source = 'manual' } = {}) {
   let result
   try {
     result = typeof current.checkHealth === 'function'
-      ? await current.checkHealth({ timeoutMs: 2_500 })
-      : { ok: Boolean(await current.ready?.()), latencyMs: null, workshop: 'ready', version: '', uptimeMs: null, error: '' }
+      ? await current.checkHealth({ timeoutMs: BACKEND_MONITOR_PROBE_TIMEOUT_MS })
+      : { ok: Boolean(await current.ready?.()), latencyMs: null, lagMs: null, workshop: 'ready', version: '', uptimeMs: null, error: '' }
   }
   catch (err) {
-    result = { ok: false, latencyMs: null, workshop: '', version: '', uptimeMs: null, error: String(err?.message || err) }
+    result = { ok: false, latencyMs: null, lagMs: null, workshop: '', version: '', uptimeMs: null, error: String(err?.message || err) }
   }
   if (result.ok && result.workshop === 'ready') {
+    const slow = slowHealthInfo(result)
     updateBackendHealth({
       latencyMs: result.latencyMs,
+      lagMs: slow.lagMs,
       consecutiveFailures: 0,
       lastOkAt: Date.now(),
-      lastError: '',
+      lastError: slow.slow ? slow.error : '',
       version: result.version || '',
       uptimeMs: result.uptimeMs || 0,
-    }, 'online')
+    }, slow.slow ? 'degraded' : 'online')
     reloadContentIfNotAtOrigin(current.origin)
     startBackendMonitor()
     return { ok: true, ...backendSnapshot() }
@@ -2203,9 +2260,11 @@ async function reconnectBackend({ source = 'manual' } = {}) {
   if (result.ok && result.workshop !== 'ready') {
     updateBackendHealth({
       latencyMs: result.latencyMs,
+      lagMs: slowHealthInfo(result).lagMs,
       consecutiveFailures: 0,
       lastError: `workshop:${result.workshop || 'starting'}`,
       version: result.version || '',
+      uptimeMs: result.uptimeMs || 0,
     }, 'degraded')
     startBackendMonitor()
     return { ok: false, error: '工作台尚未就绪', ...backendSnapshot() }
@@ -2213,6 +2272,7 @@ async function reconnectBackend({ source = 'manual' } = {}) {
   const failures = Math.max(1, (backendHealth.consecutiveFailures || 0) + 1)
   updateBackendHealth({
     latencyMs: result.latencyMs ?? null,
+    lagMs: result.lagMs ?? null,
     consecutiveFailures: failures,
     lastError: result.error || 'unhealthy',
   }, failures >= BACKEND_OFFLINE_FAILURES ? 'offline' : 'degraded')
@@ -2238,7 +2298,7 @@ async function open() {
     })
     if (stopping) return
     watchSidecarClosed(generation, sidecar)
-    updateBackendHealth({ latencyMs: null, consecutiveFailures: 0, lastOkAt: Date.now(), lastError: '', version: '', uptimeMs: 0 }, 'online')
+    updateBackendHealth({ latencyMs: null, lagMs: null, consecutiveFailures: 0, lastOkAt: Date.now(), lastError: '', version: '', uptimeMs: 0 }, 'online')
     startBackendMonitor()
     setBootStage('workshop')
     await createShell(sidecar.origin)
@@ -2308,7 +2368,7 @@ async function restartBackend({ confirm = true, fromApp = false, auto = false } 
   const generation = sidecarGeneration
   stopBackendMonitor()
   setServiceState('connecting')
-  updateBackendHealth({ lastError: '', consecutiveFailures: 0, latencyMs: null })
+  updateBackendHealth({ lastError: '', consecutiveFailures: 0, latencyMs: null, lagMs: null })
   try {
     if (previous) await previous.stop()
     sidecar = undefined
@@ -2325,6 +2385,7 @@ async function restartBackend({ confirm = true, fromApp = false, auto = false } 
     backendRestartCount += 1
     updateBackendHealth({
       latencyMs: null,
+      lagMs: null,
       consecutiveFailures: 0,
       lastOkAt: Date.now(),
       lastError: '',
@@ -2345,6 +2406,7 @@ async function restartBackend({ confirm = true, fromApp = false, auto = false } 
       consecutiveFailures: Math.max(BACKEND_OFFLINE_FAILURES, (backendHealth.consecutiveFailures || 0) + 1),
       lastError: String(err?.message || err || '本地服务未能重新启动'),
       latencyMs: null,
+      lagMs: null,
     }, 'offline')
     if (!fromApp && !auto) {
       await showMessageBox({

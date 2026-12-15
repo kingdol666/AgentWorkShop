@@ -23,3 +23,7 @@ minimumReleaseAgeExclude:
   - '@anthropic-ai/claude-agent-sdk-linux-x64@0.3.266'
   - '@anthropic-ai/claude-agent-sdk-win32-arm64@0.3.266'
   - '@anthropic-ai/claude-agent-sdk-win32-x64@0.3.266'
+  - '@docx-editor.dev/core@2.45.1'
+  - '@docx-editor.dev/fonts@2.45.1'
+  - '@docx-editor.dev/i18n@2.45.1'
+  - '@docx-editor.dev/vue@2.45.1'

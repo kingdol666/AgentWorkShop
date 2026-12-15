@@ -1,19 +1,46 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync, type Stats } from 'node:fs'
+import { unzipSync } from 'fflate'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { AppError } from '../../../utils/errors'
 import type { ChannelSessionRow } from '../db/channel-session.repo'
 
 export const MAX_WORKSPACE_FILE_BYTES = 256 * 1024
+export const MAX_WORKSPACE_BINARY_BYTES = 32 * 1024 * 1024
+export const MAX_WORKSPACE_SAVE_BODY_BYTES = Math.ceil(MAX_WORKSPACE_BINARY_BYTES * 4 / 3) + 64 * 1024
 const MAX_ENTRIES = 200
 const MAX_SCANNED_ENTRIES = 1000
+const MAX_OOXML_ENTRIES = 5000
+const MAX_OOXML_UNCOMPRESSED_BYTES = 128 * 1024 * 1024
 const EDITABLE_EXTENSIONS = new Set([
   '.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.jsonc', '.yaml', '.yml', '.toml',
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.kts',
   '.c', '.h', '.cc', '.cpp', '.hpp', '.cs', '.php', '.lua', '.r', '.sql', '.sh', '.bash', '.ps1',
   '.bat', '.cmd', '.vue', '.svelte', '.astro', '.html', '.htm', '.css', '.scss', '.less', '.styl',
-  '.xml', '.ini', '.conf', '.cfg', '.properties', '.gradle', '.gitignore', '.dockerignore', '.editorconfig',
+  '.xml', '.svg', '.mmd', '.tex', '.latex', '.ini', '.conf', '.cfg', '.properties', '.gradle', '.gitignore', '.dockerignore', '.editorconfig',
 ])
+interface WorkspaceDocumentSpec {
+  kind: 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'image'
+  mime: string
+  editable: boolean
+  ooxmlPrefix?: string
+  ooxmlMainPart?: string
+}
+const DOCUMENT_SPECS = new Map<string, WorkspaceDocumentSpec>([
+  ['.pdf', { kind: 'pdf', mime: 'application/pdf', editable: true }],
+  ['.docx', { kind: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', editable: true, ooxmlPrefix: 'word/', ooxmlMainPart: 'word/document.xml' }],
+  ['.pptx', { kind: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', editable: true, ooxmlPrefix: 'ppt/', ooxmlMainPart: 'ppt/presentation.xml' }],
+  ['.xlsx', { kind: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', editable: true, ooxmlPrefix: 'xl/', ooxmlMainPart: 'xl/workbook.xml' }],
+  ['.png', { kind: 'image', mime: 'image/png', editable: false }],
+  ['.jpg', { kind: 'image', mime: 'image/jpeg', editable: false }],
+  ['.jpeg', { kind: 'image', mime: 'image/jpeg', editable: false }],
+  ['.gif', { kind: 'image', mime: 'image/gif', editable: false }],
+  ['.webp', { kind: 'image', mime: 'image/webp', editable: false }],
+  ['.bmp', { kind: 'image', mime: 'image/bmp', editable: false }],
+])
+function documentSpec(path: string): WorkspaceDocumentSpec | null {
+  return DOCUMENT_SPECS.get(extname(path).toLowerCase()) ?? null
+}
 const EDITABLE_BASENAMES = new Set(['dockerfile', 'makefile', 'license', 'readme', 'procfile', 'gemfile', 'rakefile', 'cmakelists.txt', '.gitignore', '.dockerignore', '.editorconfig'])
 const PREVIEW_EXTENSIONS = new Set([...EDITABLE_EXTENSIONS, '.log', '.xml', '.svg', '.mmd', '.tex', '.latex'])
 
@@ -284,9 +311,9 @@ function revisionOf(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function readStableFile(root: string, segments: string[]) {
+function readStableRaw(root: string, segments: string[], maxBytes: number) {
   const { absolute, stats } = lookupEntry(root, segments, 'file')
-  if (stats.size > MAX_WORKSPACE_FILE_BYTES) throw unsupported()
+  if (stats.size > maxBytes) throw unsupported()
   const fd = openSync(absolute, constants.O_RDONLY | noFollow | nonBlocking)
   try {
     const opened = fstatSync(fd)
@@ -299,25 +326,126 @@ function readStableFile(root: string, segments: string[]) {
       if (!read) break
       total += read
     }
-    if (total > MAX_WORKSPACE_FILE_BYTES) throw unsupported()
+    if (total > maxBytes) throw unsupported()
     if (total !== opened.size || !sameVersion(opened, fstatSync(fd))
       || !sameVersion(opened, lookupEntry(root, segments, 'file').stats)) throw stale()
     const bytes = buffer.subarray(0, total)
-    return { absolute, stats: opened, content: decodeText(bytes), revision: revisionOf(bytes) }
+    return { absolute, stats: opened, bytes, revision: revisionOf(bytes) }
   }
   finally {
     closeSync(fd)
   }
 }
 
-export function readSessionWorkspaceFile(root: string, inputPath: unknown, canEdit: boolean) {
+function startsWithBytes(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
+  if (bytes.length < offset + signature.length) return false
+  return signature.every((value, index) => bytes[offset + index] === value)
+}
+
+function validateBinaryDocument(spec: WorkspaceDocumentSpec, bytes: Uint8Array): void {
+  if (bytes.length === 0) throw unsupported()
+  if (spec.kind === 'pdf') {
+    if (!startsWithBytes(bytes, [0x25, 0x50, 0x44, 0x46, 0x2D])) throw unsupported()
+    return
+  }
+  if (spec.kind === 'image') {
+    const valid = spec.mime === 'image/png'
+      ? startsWithBytes(bytes, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+      : spec.mime === 'image/jpeg'
+        ? startsWithBytes(bytes, [0xFF, 0xD8, 0xFF])
+        : spec.mime === 'image/gif'
+          ? (startsWithBytes(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || startsWithBytes(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))
+          : spec.mime === 'image/webp'
+            ? (startsWithBytes(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWithBytes(bytes, [0x57, 0x45, 0x42, 0x50], 8))
+            : spec.mime === 'image/bmp' ? startsWithBytes(bytes, [0x42, 0x4D]) : false
+    if (!valid) throw unsupported()
+    return
+  }
+  // Office Open XML 必须是带内容类型声明、对应目录和主文档部件的 ZIP 容器,不能把任意 ZIP 改成 .docx 落盘。
+  if (!startsWithBytes(bytes, [0x50, 0x4B, 0x03, 0x04]) && !startsWithBytes(bytes, [0x50, 0x4B, 0x05, 0x06])) throw unsupported()
+  const mainPart = spec.ooxmlMainPart
+  if (!mainPart) throw unsupported()
+  let entries = 0
+  let total = 0
+  let hasContentTypes = false
+  let hasMainPart = false
+  try {
+    unzipSync(bytes, {
+      filter: (file) => {
+        const name = file.name
+        const segments = name.split('/')
+        if (!name || name.startsWith('/') || name.includes('\\') || name.includes('\0')
+          || segments.some(segment => segment === '..' || segment === '.')) throw new Error('ooxml-bad-entry-name')
+        entries += 1
+        total += file.originalSize
+        if (entries > MAX_OOXML_ENTRIES || total > MAX_OOXML_UNCOMPRESSED_BYTES) throw new Error('ooxml-too-large')
+        if (name === '[Content_Types].xml' && file.originalSize > 0) hasContentTypes = true
+        if (name === mainPart && file.originalSize > 0) hasMainPart = true
+        return false
+      },
+    })
+  }
+  catch {
+    throw unsupported()
+  }
+  if (!hasContentTypes || !hasMainPart || !entries) throw unsupported()
+}
+
+function decodeBase64Document(value: unknown): Buffer {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new AppError(400, 'SESSION_WORKSPACE_INVALID_SAVE', 'A valid base64 document payload is required')
+  }
+  const normalized = value.trim()
+  if (normalized.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(normalized)) {
+    throw new AppError(400, 'SESSION_WORKSPACE_INVALID_SAVE', 'The document payload is not valid base64')
+  }
+  const bytes = Buffer.from(normalized, 'base64')
+  if (bytes.toString('base64') !== normalized) {
+    throw new AppError(400, 'SESSION_WORKSPACE_INVALID_SAVE', 'The document payload is not valid base64')
+  }
+  if (bytes.length > MAX_WORKSPACE_BINARY_BYTES) throw unsupported()
+  return bytes
+}
+
+export interface WorkspaceFileResult {
+  path: string
+  content: string
+  revision: string
+  canEdit: boolean
+  encoding?: 'utf8' | 'base64'
+  kind?: 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'image'
+  mime?: string
+  size?: number
+}
+
+export function readSessionWorkspaceFile(root: string, inputPath: unknown, canEdit: boolean, options: { textOnly?: boolean } = {}): WorkspaceFileResult {
   const segments = parsePath(inputPath, false)
   const path = segments.join('/')
   const extension = extname(path).toLowerCase()
   const basename = path.split('/').at(-1) ?? ''
+  const spec = documentSpec(path)
+  if (spec) {
+    if (options.textOnly) throw unsupported()
+    const raw = readStableRaw(root, segments, MAX_WORKSPACE_BINARY_BYTES)
+    return {
+      path,
+      content: raw.bytes.toString('base64'),
+      encoding: 'base64' as const,
+      kind: spec.kind,
+      mime: spec.mime,
+      size: raw.bytes.length,
+      revision: raw.revision,
+      canEdit: canEdit && spec.editable,
+    }
+  }
   if (!PREVIEW_EXTENSIONS.has(extension) && !editableName(basename)) throw unsupported()
-  const { content, revision } = readStableFile(root, segments)
-  return { path, content, revision, canEdit: canEdit && editableName(basename) }
+  const raw = readStableRaw(root, segments, MAX_WORKSPACE_FILE_BYTES)
+  return {
+    path,
+    content: decodeText(raw.bytes),
+    revision: raw.revision,
+    canEdit: canEdit && editableName(basename),
+  }
 }
 
 export interface WorkspaceContextRef {
@@ -345,7 +473,7 @@ export function normalizeWorkspaceContext(root: string, input: unknown): Workspa
   const path = segments.join('/')
   const extension = extname(path).toLowerCase()
   const basename = path.split('/').at(-1) ?? ''
-  if (!PREVIEW_EXTENSIONS.has(extension) && !editableName(basename)) throw invalidWorkspaceContext()
+  if (!PREVIEW_EXTENSIONS.has(extension) && !editableName(basename) && !documentSpec(path)) throw invalidWorkspaceContext()
   try {
     lookupEntry(root, segments, 'file')
   }
@@ -363,9 +491,9 @@ export function normalizeWorkspaceContext(root: string, input: unknown): Workspa
   return { path, ...(lineStart !== undefined ? { lineStart } : {}), ...(lineEnd !== undefined ? { lineEnd } : {}) }
 }
 
-function readFileForSave(root: string, segments: string[]) {
+function readFileForSave(root: string, segments: string[], maxBytes: number) {
   try {
-    return readStableFile(root, segments)
+    return readStableRaw(root, segments, maxBytes)
   }
   catch (error) {
     if (filesystemCode(error) === 'SESSION_WORKSPACE_ENTRY_NOT_FOUND' || filesystemCode(error) === 'ENOENT') throw stale()
@@ -373,25 +501,7 @@ function readFileForSave(root: string, segments: string[]) {
   }
 }
 
-export function saveSessionWorkspaceFile(root: string, input: { path?: unknown, content?: unknown, expectedRevision?: unknown }) {
-  const segments = parsePath(input.path, false)
-  const path = segments.join('/')
-  if (!editableName(path.split('/').at(-1) ?? '')) throw unsupported()
-  const { content, expectedRevision } = input
-  if (typeof content !== 'string' || typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)) {
-    throw new AppError(400, 'SESSION_WORKSPACE_INVALID_SAVE', 'Content and a valid expectedRevision are required')
-  }
-  if (Buffer.byteLength(content) > MAX_WORKSPACE_FILE_BYTES) throw unsupported()
-  const bytes = Buffer.from(content, 'utf8')
-  if (decodeText(bytes) !== content) throw unsupported()
-
-  // The bounded compare-and-replace runs synchronously, serializing saves in this server process.
-  // Check again before rename for Agent/host edits. External processes can still race the last check.
-  const current = readFileForSave(root, segments)
-  if (current.revision !== expectedRevision) throw stale()
-  const revision = revisionOf(bytes)
-  if (revision === current.revision) return { path, content, revision, canEdit: true }
-
+function replaceStableFile(root: string, segments: string[], current: { absolute: string, stats: Stats }, bytes: Buffer, expectedRevision: string) {
   const parent = dirname(current.absolute)
   const temporary = join(parent, `.aw-save-${randomUUID()}.tmp`)
   const fd = openSync(temporary, 'wx', 0o600)
@@ -404,7 +514,7 @@ export function saveSessionWorkspaceFile(root: string, input: { path?: unknown, 
     finally {
       closeSync(fd)
     }
-    const latest = readFileForSave(root, segments)
+    const latest = readFileForSave(root, segments, Math.max(MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_BINARY_BYTES))
     if (latest.revision !== expectedRevision || !sameVersion(current.stats, latest.stats)) throw stale()
     renameSync(temporary, current.absolute)
   }
@@ -415,5 +525,52 @@ export function saveSessionWorkspaceFile(root: string, input: { path?: unknown, 
     catch { /* The original save error takes precedence. */ }
     throw error
   }
+}
+
+export function saveSessionWorkspaceFile(root: string, input: { path?: unknown, content?: unknown, contentBase64?: unknown, expectedRevision?: unknown }): WorkspaceFileResult {
+  const segments = parsePath(input.path, false)
+  const path = segments.join('/')
+  const expectedRevision = input.expectedRevision
+  if (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)) {
+    throw new AppError(400, 'SESSION_WORKSPACE_INVALID_SAVE', 'A valid expectedRevision is required')
+  }
+  const spec = documentSpec(path)
+
+  if (input.contentBase64 !== undefined) {
+    if (!spec || !spec.editable || input.content !== undefined) throw unsupported()
+    const bytes = decodeBase64Document(input.contentBase64)
+    validateBinaryDocument(spec, bytes)
+    const current = readFileForSave(root, segments, MAX_WORKSPACE_BINARY_BYTES)
+    if (current.revision !== expectedRevision) throw stale()
+    const revision = revisionOf(bytes)
+    if (revision !== current.revision) replaceStableFile(root, segments, current, bytes, expectedRevision)
+    return {
+      path,
+      // 二进制保存只回传元数据与 revision;回显 43MB base64 无调用方消费且会放大响应/内存。
+      content: '',
+      encoding: 'base64' as const,
+      kind: spec.kind,
+      mime: spec.mime,
+      size: bytes.length,
+      revision,
+      canEdit: true,
+    }
+  }
+
+  if (!editableName(path.split('/').at(-1) ?? '')) throw unsupported()
+  const content = input.content
+  if (typeof content !== 'string') {
+    throw new AppError(400, 'SESSION_WORKSPACE_INVALID_SAVE', 'Content and a valid expectedRevision are required')
+  }
+  if (Buffer.byteLength(content) > MAX_WORKSPACE_FILE_BYTES) throw unsupported()
+  const bytes = Buffer.from(content, 'utf8')
+  if (decodeText(bytes) !== content) throw unsupported()
+
+  // The bounded compare-and-replace runs synchronously, serializing saves in this server process.
+  // Check again before rename for Agent/host edits. External processes can still race the last check.
+  const current = readFileForSave(root, segments, MAX_WORKSPACE_FILE_BYTES)
+  if (current.revision !== expectedRevision) throw stale()
+  const revision = revisionOf(bytes)
+  if (revision !== current.revision) replaceStableFile(root, segments, current, bytes, expectedRevision)
   return { path, content, revision, canEdit: true }
 }

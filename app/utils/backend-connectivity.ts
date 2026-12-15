@@ -7,17 +7,28 @@
  *  - apiFetch / axios / WS 把失败与恢复信号汇聚给全局连接 store。
  */
 
+export const BACKEND_RECONNECTED_EVENT = 'aw:backend-reconnected'
 export const HEALTH_PROBE_TIMEOUT_MS = 3_000
 export const HEALTH_POLL_ONLINE_MS = 15_000
 export const HEALTH_POLL_HIDDEN_MS = 30_000
 export const HEALTH_RETRY_BASE_MS = 1_000
 export const HEALTH_RETRY_MAX_MS = 10_000
 export const HEALTH_STARTING_RETRY_MS = 1_000
-export const HEALTH_SLOW_LATENCY_MS = 2_500
+export const HEALTH_SLOW_LATENCY_MS = 2_000
+export const HEALTH_SLOW_LAG_MS = 1_000
 export const OFFLINE_FAILURE_THRESHOLD = 2
 
 export type BackendStatus = 'checking' | 'online' | 'degraded' | 'offline' | 'restarting'
 export type BackendDesktopState = '' | 'connecting' | 'online' | 'degraded' | 'offline'
+export type BackendTone = 'neutral' | 'success' | 'warning' | 'error'
+
+/** 指示灯/文案语义:绿=正常,橙=警告(波动/重启中),红=错误(已断开),灰=检查中 */
+export function backendStatusTone(status: BackendStatus): BackendTone {
+  if (status === 'online') return 'success'
+  if (status === 'degraded' || status === 'restarting') return 'warning'
+  if (status === 'offline') return 'error'
+  return 'neutral'
+}
 
 export interface HealthPayloadLike {
   status?: string
@@ -160,6 +171,31 @@ export function classifyHealthResponse(httpOk: boolean, httpStatus: number, payl
 export function isBackendFailureSignal(code: string | number | undefined, status: number | undefined): boolean {
   if (code === 'NETWORK' || code === 'TIMEOUT') return true
   return typeof status === 'number' && (status === 502 || status === 503 || status === 504 || status >= 500)
+}
+
+/** AbortSignal.timeout()/axios 超时与调用方主动取消必须区分:超时仍应探活与重试 */
+export function isTimeoutReason(reason: unknown): boolean {
+  if (!reason || typeof reason !== 'object') return false
+  const candidate = reason as { name?: string, code?: string | number }
+  return candidate.name === 'TimeoutError' || candidate.code === 'ETIMEDOUT' || candidate.code === 'ECONNABORTED'
+}
+
+/** 调用方主动取消(AbortController / axios cancel)不是后端故障,不触发探活/重试/提示 */
+export function isRequestCanceled(error: {
+  name?: string
+  code?: string | number
+  message?: string
+  signal?: { aborted?: boolean, reason?: unknown }
+  config?: { signal?: { aborted?: boolean, reason?: unknown } }
+} | null | undefined): boolean {
+  if (!error) return false
+  if (error.name === 'TimeoutError') return false
+  if (isTimeoutReason(error.signal?.reason) || isTimeoutReason(error.config?.signal?.reason)) return false
+  if (error.code === 'ECONNABORTED' || /timeout/i.test(String(error.message ?? ''))) return false
+  if (error.code === 'ERR_CANCELED' || error.code === 'CANCELED') return true
+  if (error.name === 'CanceledError') return true
+  // 信号已中止(且上面已排除超时)即调用方主动取消;无信号归属的裸 AbortError 可能是内部超时,不当作取消。
+  return Boolean(error.signal?.aborted || error.config?.signal?.aborted)
 }
 
 // ── 客户端信号总线:apiFetch / axios / WS 共享,不引入 store 循环依赖 ──

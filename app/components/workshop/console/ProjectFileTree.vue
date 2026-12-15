@@ -4,6 +4,7 @@
  * 只渲染服务端已授权的相对路径；目录点击才请求下一层。
  */
 import type { WorkspaceEntry } from './session-workspace-types'
+import { workspaceFileIcon } from './document/workspace-document'
 
 defineOptions({ name: 'ProjectFileTree' })
 
@@ -24,7 +25,6 @@ const emit = defineEmits<{
 }>()
 
 const { locale } = useI18n()
-const CODE_EXTENSIONS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'vue', 'svelte', 'json', 'jsonc', 'css', 'scss', 'less', 'html', 'py', 'java', 'go', 'rs', 'c', 'cpp', 'h', 'cs', 'php', 'rb', 'sql', 'sh', 'ps1'])
 const query = computed(() => (props.filter ?? '').trim().toLowerCase())
 function matches(entry: WorkspaceEntry): boolean {
   return entry.name.toLowerCase().includes(query.value) || entry.path.toLowerCase().includes(query.value)
@@ -39,7 +39,7 @@ const children = computed(() => props.listings.get(props.entry.path) ?? [])
 const visibleChildren = computed(() => !query.value ? children.value : children.value.filter(child => hasMatch(child)))
 const isOpen = computed(() => props.entry.kind === 'directory' && (query.value ? visibleChildren.value.length > 0 : props.expanded.has(props.entry.path)))
 const isLoading = computed(() => props.loading.has(props.entry.path))
-const isCode = computed(() => CODE_EXTENSIONS.has((props.entry.name.split('.').at(-1) ?? '').toLowerCase()))
+const fileIcon = computed(() => workspaceFileIcon(props.entry.name))
 const dirtyTitle = computed(() => locale.value.startsWith('zh') ? '未保存' : 'Unsaved')
 </script>
 
@@ -64,7 +64,7 @@ const dirtyTitle = computed(() => locale.value.startsWith('zh') ? '未保存' : 
         <span class="i-tabler-chevron-right" />
       </span>
       <span
-        :class="entry.kind === 'directory' ? (isOpen ? 'i-tabler-folder-open' : 'i-tabler-folder') : (isCode ? 'i-tabler-file-code' : 'i-tabler-file-text')"
+        :class="entry.kind === 'directory' ? (isOpen ? 'i-tabler-folder-open' : 'i-tabler-folder') : fileIcon"
         class="tree-icon"
         aria-hidden="true"
       />

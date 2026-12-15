@@ -121,7 +121,12 @@ test('work-project workspace routes are owner scoped, revision checked and audit
   assert.equal(read.payload.data.content, '# Project\n')
   assert.equal(read.payload.data.canEdit, true)
   assert.equal((await request('file?path=.env', 'owner')).status, 415)
-  assert.equal((await request('file?path=image.png', 'owner')).status, 415)
+  const image = await request('file?path=image.png', 'owner')
+  assert.equal(image.status, 200)
+  assert.equal(image.payload.data.kind, 'image')
+  assert.equal(image.payload.data.encoding, 'base64')
+  assert.equal(image.payload.data.canEdit, false)
+  assert.equal(Buffer.from(image.payload.data.content, 'base64')[0], 0x89)
   assert.equal((await request('file?path=../outside.md', 'owner')).status, 400)
 
   const saved = await request('file', 'owner', {

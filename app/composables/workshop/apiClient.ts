@@ -5,9 +5,10 @@
  * - 网络层失败(TypeError/断网)→ ApiError('NETWORK'),不再裸奔 "Failed to fetch"
  * - 网络错误/超时/5xx 同步广播给全局连接监控(触发 /api/health 探活与自动重连)
  * - 幂等 GET 默认最多重试 2 次(5xx/网络错误/超时;指数退避+抖动);写操作永不重试
+ * - 调用方取消(AbortSignal)→ ApiError('CANCELED'),不广播失败信号、不重试、不提示
  */
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
-import { emitBackendSignal, isBackendFailureSignal, jitteredDelay } from '~/utils/backend-connectivity'
+import { emitBackendSignal, isBackendFailureSignal, isRequestCanceled, isTimeoutReason, jitteredDelay } from '~/utils/backend-connectivity'
 
 export { isPendingApproval, type PendingApproval } from '~/utils/pending-approval'
 
@@ -32,7 +33,39 @@ function authHeaders(json = true): Record<string, string> {
   return h
 }
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+const CANCELED_MESSAGE = '请求已取消'
+
+function canceledError(): ApiError {
+  return new ApiError('CANCELED', 0, CANCELED_MESSAGE)
+}
+
+function timeoutError(): ApiError {
+  return new ApiError('TIMEOUT', 0, '请求超时，正在自动检查后端连接')
+}
+
+/** 调用方信号中止时区分超时与主动取消(AbortSignal.timeout 仍按 TIMEOUT 处理) */
+function abortError(signal?: AbortSignal): ApiError {
+  return isTimeoutReason(signal?.reason) ? timeoutError() : canceledError()
+}
+
+/** 退避等待可被调用方取消/超时,中止后立刻结束而不是继续发起下一个 attempt */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError(signal))
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(abortError(signal))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 function isIdempotent(init?: RequestInit): boolean {
   const method = (init?.method ?? 'GET').toUpperCase()
@@ -41,19 +74,32 @@ function isIdempotent(init?: RequestInit): boolean {
 
 /** 单次请求:信封解析 + 错误归一化(所有失败路径都抛 ApiError) */
 async function attemptOnce<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+  const callerSignal = init?.signal ?? undefined
+  const timeoutSignal = AbortSignal.timeout(init?.method && init.method.toUpperCase() !== 'GET' ? 30_000 : 15_000)
+  const signal = callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal
   let res: Response
   try {
     // 超时防挂起:无 AbortSignal 的 fetch 在连接黑洞时 promise 永不 settle,loading 永卡
     res = await fetch(base + path, {
       ...init,
       headers: { ...authHeaders(!!init?.body && !(init.body instanceof FormData)), ...init?.headers },
-      signal: init?.signal ?? AbortSignal.timeout(init?.method && init.method.toUpperCase() !== 'GET' ? 30_000 : 15_000),
+      signal,
     })
   }
   catch (err) {
-    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+    const failure = err as { name?: string, code?: string | number, message?: string }
+    const timedOut = timeoutSignal.aborted
+      || isTimeoutReason(callerSignal?.reason)
+      || failure?.name === 'TimeoutError'
+      || failure?.code === 'ECONNABORTED'
+      || (failure?.name === 'AbortError' && !callerSignal?.aborted)
+    if (timedOut) {
       emitBackendSignal({ type: 'request-failed', code: 'TIMEOUT' })
-      throw new ApiError('TIMEOUT', 0, '请求超时，正在自动检查后端连接')
+      throw timeoutError()
+    }
+    // 调用方主动取消(切换文件/页面卸载等)不是后端故障:不广播信号、不重试、换掉裸 AbortError。
+    if (callerSignal?.aborted || isRequestCanceled(err as { name?: string, code?: string | number })) {
+      throw abortError(callerSignal)
     }
     emitBackendSignal({ type: 'request-failed', code: 'NETWORK' })
     throw new ApiError('NETWORK', 0, '无法连接后端服务，正在尝试自动重连')
@@ -63,8 +109,10 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
     json = await res.json()
   }
   catch {
+    if (callerSignal?.aborted) throw abortError(callerSignal)
     // 非 JSON 响应(代理/网关 HTML 错误页等)——按状态码归一化
   }
+  if (callerSignal?.aborted) throw abortError(callerSignal)
   // 401 与 axios 路径共用同一收尾:清登录态 + 去重 toast + 打开登录框。
   // 旧实现只抛 ApiError,65 处 apiFetch 调用点在凭据过期时不会自愈。
   if (res.status === 401) handleAuthExpired()
@@ -109,7 +157,10 @@ export async function apiFetch<T>(opts: { base: string, path?: string, init?: Re
       const retryable = idempotent && (apiErr.code === 'NETWORK' || apiErr.code === 'TIMEOUT' || apiErr.status >= 500)
       lastError = apiErr
       if (!retryable || attempt === attempts - 1) throw apiErr
-      await sleep(jitteredDelay(300 * 2 ** attempt, Math.random, 0.2))
+      const signal = init?.signal ?? undefined
+      // 调用方信号已中止(例如 AbortSignal.timeout 已触发):不再等待下一次重试,保留 TIMEOUT/CANCELED 原语义。
+      if (signal?.aborted) throw apiErr
+      await sleep(jitteredDelay(300 * 2 ** attempt, Math.random, 0.2), signal)
     }
   }
   throw lastError ?? new ApiError('INTERNAL_ERROR', 0, '请求失败')

@@ -6,7 +6,7 @@ import axios, {
 } from 'axios'
 import { message } from 'ant-design-vue'
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
-import { emitBackendSignal } from '~/utils/backend-connectivity'
+import { emitBackendSignal, isRequestCanceled, isTimeoutReason } from '~/utils/backend-connectivity'
 
 /**
  * HTTP 请求层（基于 axios 封装）
@@ -16,16 +16,6 @@ import { emitBackendSignal } from '~/utils/backend-connectivity'
  */
 export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig().public
-  let lastBackendToastAt = 0
-
-  /** 断连提示由全局横幅持续展示,toast 只做低频兜底,避免并发请求刷屏。 */
-  const toastBackendIssue = (text: string) => {
-    if (!import.meta.client) return
-    const now = Date.now()
-    if (now - lastBackendToastAt < 5_000) return
-    lastBackendToastAt = now
-    message.error(text)
-  }
 
   const instance: AxiosInstance = axios.create({
     baseURL: config.apiBase as string,
@@ -53,7 +43,14 @@ export default defineNuxtPlugin(() => {
     (error) => {
       const status = Number(error?.response?.status ?? 0)
       const originalMsg = error?.response?.data?.message || error?.message || '请求失败'
-      const isTimeout = error?.code === 'ECONNABORTED' || /timeout/i.test(String(error?.message ?? ''))
+      const isTimeout = error?.code === 'ECONNABORTED'
+        || /timeout/i.test(String(error?.message ?? ''))
+        || isTimeoutReason(error?.config?.signal?.reason)
+      // 调用方主动取消(切换项目/卸载组件 abort)不视为后端故障,不弹 Network Error、不触发探活。
+      // 但调用方传入的 AbortSignal.timeout() 属于真实超时,必须按 TIMEOUT 探活/重试。
+      if (isRequestCanceled(error) && !isTimeout) {
+        return Promise.reject(error)
+      }
       const networkFailure = !status
 
       if (status === 401) {
@@ -80,11 +77,11 @@ export default defineNuxtPlugin(() => {
           ? (isTimeout ? '请求超时，正在自动检查后端连接' : '无法连接后端服务，正在尝试自动重连')
           : (originalMsg && originalMsg !== 'Network Error' ? originalMsg : '后端服务暂时不可用，正在检查连接')
         // 调用方可能直接展示 error.message:替换 axios 的裸 "Network Error"。
+        // 断连状态由右上角连接提示卡与状态灯统一展示,不再额外弹全屏居中的错误 toast。
         error.message = friendly
-        toastBackendIssue(friendly)
       }
       else {
-        if (import.meta.client) message.error(originalMsg)
+        if (import.meta.client && !error?.config?.silentError) message.error(originalMsg)
       }
 
       return Promise.reject(error)

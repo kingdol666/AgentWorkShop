@@ -168,7 +168,7 @@ export async function startSidecar({ node, backend, home, log, env = process.env
    */
   async function checkHealth({ timeoutMs = 1500 } = {}) {
     if (!binding) {
-      return { ok: false, status: 0, latencyMs: null, workshop: '', version: '', uptimeMs: null, error: 'not_bound' }
+      return { ok: false, status: 0, latencyMs: null, workshop: '', version: '', uptimeMs: null, lagMs: null, error: 'not_bound' }
     }
     const challenge = randomBytes(16).toString('hex')
     const startedAt = Date.now()
@@ -194,6 +194,7 @@ export async function startSidecar({ node, backend, home, log, env = process.env
         workshop: typeof data?.workshop === 'string' ? data.workshop : '',
         version: typeof data?.version === 'string' ? data.version : '',
         uptimeMs: Number.isFinite(data?.uptimeMs) ? data.uptimeMs : null,
+        lagMs: Number.isFinite(data?.lagMs) ? data.lagMs : null,
         error: healthy ? '' : (!res.ok ? `HTTP ${res.status}` : !proofOk ? 'proof_mismatch' : data?.status !== 'ok' ? 'unhealthy' : ''),
       }
     }
@@ -205,6 +206,7 @@ export async function startSidecar({ node, backend, home, log, env = process.env
         workshop: '',
         version: '',
         uptimeMs: null,
+        lagMs: null,
         error: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'timeout' : (err?.message || 'network'),
       }
     }

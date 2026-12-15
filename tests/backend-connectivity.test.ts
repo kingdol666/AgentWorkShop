@@ -13,9 +13,12 @@ import {
   HEALTH_RETRY_MAX_MS,
   HEALTH_STARTING_RETRY_MS,
   OFFLINE_FAILURE_THRESHOLD,
+  backendStatusTone,
   classifyHealthResponse,
   healthRetryDelayMs,
   isBackendFailureSignal,
+  isRequestCanceled,
+  isTimeoutReason,
   jitteredDelay,
   nextHealthPollDelay,
   readHealthPayload,
@@ -78,6 +81,146 @@ test('健康响应分类:信封解包 / not_ready / 异常体 / HTTP 失败', ()
   assert.equal(isBackendFailureSignal('HTTP_504', 504), true)
   assert.equal(isBackendFailureSignal('HTTP_404', 404), false)
   assert.equal(isBackendFailureSignal('VALIDATION_ERROR', 400), false)
+})
+
+test('指示灯语义:正常绿色/波动与重启橙色/断开红色/检查中性;调用方取消不误报后端故障', () => {
+  assert.equal(backendStatusTone('online'), 'success')
+  assert.equal(backendStatusTone('degraded'), 'warning')
+  assert.equal(backendStatusTone('restarting'), 'warning')
+  assert.equal(backendStatusTone('offline'), 'error')
+  assert.equal(backendStatusTone('checking'), 'neutral')
+
+  assert.equal(isRequestCanceled({ name: 'CanceledError', code: 'ERR_CANCELED' }), true)
+  assert.equal(isRequestCanceled({ name: 'AbortError' }), false, '无信号归属的裸 AbortError 不能当调用方取消')
+  assert.equal(isRequestCanceled({ name: 'Error', config: { signal: { aborted: true } } }), true)
+  assert.equal(isRequestCanceled({ code: 'CANCELED' }), true)
+  assert.equal(isRequestCanceled({ name: 'TimeoutError' }), false)
+  assert.equal(isRequestCanceled({ name: 'CanceledError', config: { signal: { aborted: true, reason: { name: 'TimeoutError' } } } }), false, 'AbortSignal.timeout 是超时不是取消')
+  assert.equal(isRequestCanceled({ name: 'AxiosError', code: 'ECONNABORTED' }), false)
+  assert.equal(isRequestCanceled({ name: 'TypeError', message: 'Failed to fetch' }), false)
+  assert.equal(isRequestCanceled(null), false)
+  assert.equal(isTimeoutReason({ name: 'TimeoutError' }), true)
+  assert.equal(isTimeoutReason({ code: 'ECONNABORTED' }), true)
+  assert.equal(isTimeoutReason({ name: 'AbortError' }), false)
+  assert.equal(isTimeoutReason(null), false)
+})
+
+test('apiFetch 调用方取消:返回 CANCELED、不广播后端失败信号、不重试', async () => {
+  const { createServer } = await import('node:http')
+  const { apiFetch, ApiError } = await import('../app/composables/workshop/apiClient')
+  const { subscribeBackendSignals } = await import('../app/utils/backend-connectivity')
+  const signals: string[] = []
+  const unsubscribe = subscribeBackendSignals(signal => signals.push(signal.type))
+  let hits = 0
+  const server = createServer((_req, _res) => {
+    hits += 1
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address() as { port: number }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 80)
+  try {
+    await assert.rejects(
+      apiFetch({ base: `http://127.0.0.1:${address.port}`, path: '/hang', init: { signal: controller.signal } }),
+      (err: unknown) => err instanceof ApiError && err.code === 'CANCELED',
+    )
+    await new Promise(resolve => setTimeout(resolve, 350))
+    assert.equal(hits, 1, 'GET 被调用方取消后不应重试')
+    assert.deepEqual(signals, [], '调用方取消不应广播 request-failed')
+  }
+  finally {
+    clearTimeout(timer)
+    unsubscribe()
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
+test('apiFetch 超时(含调用方 AbortSignal.timeout + 默认重试)按 TIMEOUT 广播且不误判 CANCELED', async () => {
+  const { createServer } = await import('node:http')
+  const { apiFetch, ApiError } = await import('../app/composables/workshop/apiClient')
+  const { subscribeBackendSignals } = await import('../app/utils/backend-connectivity')
+  const signals: string[] = []
+  const unsubscribe = subscribeBackendSignals(signal => signals.push(`${signal.type}:${signal.code ?? ''}`))
+  let hits = 0
+  const server = createServer((_req, _res) => {
+    hits += 1
+    /* never respond */
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address() as { port: number }
+  try {
+    await assert.rejects(
+      apiFetch({
+        base: `http://127.0.0.1:${address.port}`,
+        path: '/hang',
+        init: { signal: AbortSignal.timeout(60) },
+      }),
+      (err: unknown) => err instanceof ApiError && err.code === 'TIMEOUT',
+    )
+    await new Promise(resolve => setTimeout(resolve, 350))
+    assert.equal(hits, 1, '调用方超时信号已中止后不应继续重试')
+    assert.deepEqual(signals, ['request-failed:TIMEOUT'])
+  }
+  finally {
+    unsubscribe()
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
+test('store.restartBackend:重启后强制探活期间保持 probing,并发重启/重连被拒绝', async () => {
+  const { createPinia, setActivePinia } = await import('pinia')
+  const { useBackendConnectionStore } = await import('../app/stores/workshop/backend')
+  const globals = globalThis as typeof globalThis & { window?: unknown, fetch?: unknown }
+  const previousWindow = globals.window
+  const previousFetch = globals.fetch
+  let restartCalls = 0
+  let resolveHealth: ((response: Response) => void) | null = null
+  const healthResponse = new Promise<Response>((resolve) => {
+    resolveHealth = resolve
+  })
+  globals.window = {
+    awDesktop: {
+      restartBackend: async () => {
+        restartCalls += 1
+        return {
+          ok: true, state: 'online', port: 4000, version: 'test',
+          latencyMs: 5, consecutiveFailures: 0, restartCount: 1,
+        }
+      },
+    },
+    dispatchEvent: () => true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  globals.fetch = (async () => await healthResponse) as unknown as typeof fetch
+  setActivePinia(createPinia())
+  const store = useBackendConnectionStore()
+  try {
+    const first = store.restartBackend()
+    await new Promise(resolve => setTimeout(resolve, 30))
+    assert.equal(store.restarting, false)
+    assert.equal(store.probing, true, '重启后强制探活期间必须保持 probing')
+    const second = await store.restartBackend()
+    assert.equal(second.ok, false)
+    assert.match(second.error ?? '', /正在检查/)
+    assert.equal(restartCalls, 1, '并发重启不能再次调用桌面重启 IPC')
+    resolveHealth?.(new Response(JSON.stringify({
+      code: 0, data: { status: 'ok', workshop: 'ready', version: 'test', uptimeMs: 10, lagMs: 1 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const result = await first
+    assert.equal(result.ok, true)
+    assert.equal(store.probing, false)
+    assert.equal(store.status, 'online')
+  }
+  finally {
+    store.stop()
+    if (previousWindow === undefined) delete globals.window
+    else globals.window = previousWindow
+    if (previousFetch === undefined) delete globals.fetch
+    else globals.fetch = previousFetch
+  }
 })
 
 test('WebSocket 重连退避 1s→10s 封顶并带抖动', () => {
@@ -175,9 +318,17 @@ test('桌面桥暴露后端状态/重连/重启 IPC 且保持发送者校验', (
   assert.match(main, /function startBackendMonitor\(\)/)
   assert.match(main, /function autoRecoverBackend\(\)/)
   assert.match(main, /let autoRecovering = false/)
-  assert.match(main, /checkHealth\(\{ timeoutMs: 2_500 \}\)/)
+  assert.match(main, /checkHealth\(\{ timeoutMs: BACKEND_MONITOR_PROBE_TIMEOUT_MS \}\)/)
   assert.match(main, /BACKEND_AUTO_RECOVERY_MAX = 3/)
   assert.match(main, /if \(stopping \|\| generation !== sidecarGeneration\) return/)
+  // 稳定态周期探活也要刷新状态文件的健康读数(否则 latency/lastOkAt 停在状态切换时刻)
+  assert.match(main, /function updateBackendHealth[\s\S]{0,600}writeStatus\(\)[\s\S]{0,120}broadcastBackendState\(\)/)
+  assert.match(main, /checkedAt: backendHealth\.checkedAt \|\| null/)
+  assert.match(main, /BACKEND_MONITOR_PROBE_TIMEOUT_MS = 3_000/)
+  assert.match(main, /BACKEND_MONITOR_SLOW_MS = 2_000/)
+  assert.match(main, /function slowHealthInfo\(result\)/)
+  assert.match(main, /renameSync\(temporary, statusFile\)/)
+  assert.match(read('desktop/sidecar.mjs'), /lagMs: Number\.isFinite\(data\?\.lagMs\) \? data\.lagMs : null/)
 })
 
 test('前端监控/横幅/内联确认接入且取消重启零请求', () => {
@@ -199,6 +350,32 @@ test('前端监控/横幅/内联确认接入且取消重启零请求', () => {
   assert.doesNotMatch(panel.slice(panel.indexOf('function cancelRestart'), panel.indexOf('function confirmRestart')), /restartBackend|reconnectBackend/)
   assert.match(banner, /data-testid="backend-connection-banner"/)
   assert.match(panel, /store\.canRestartBackend/)
+  // 右上角自然提示:不再顶部居中横幅,绿/橙/红语义与可收起提示
+  assert.doesNotMatch(banner, /left:\s*50%/)
+  assert.doesNotMatch(banner, /translateX\(-50%\)/)
+  assert.match(banner, /right:\s*16px/)
+  assert.match(banner, /top: calc\(var\(--app-header-h, 56px\) \+ 10px\)/)
+  assert.match(banner, /backendStatusTone/)
+  assert.match(panel, /data-testid="backend-notice-dismiss"/)
+  assert.match(panel, /is-restarting \.panel-dot \{\s*background: var\(--tone-warning-dot\)/)
+  assert.match(panel, /is-offline \.panel-dot \{\s*background: var\(--tone-danger-dot\)/)
+  const statusButton = read('app/components/backend/BackendStatusButton.vue')
+  assert.match(statusButton, /data-tone="tone"/)
+  assert.match(statusButton, /is-restarting \.status-dot::after/)
+  assert.match(statusButton, /position = reactive\(\{ top: 56, right: 16 \}\)/)
+  // 恢复后页面数据立即补拍,不等下一个轮询周期;不再弹居中大 toast 抢焦点
+  assert.match(read('app/composables/workshop/useVisibleInterval.ts'), /BACKEND_RECONNECTED_EVENT/)
+  assert.match(read('app/composables/workshop/useVisiblePolling.ts'), /BACKEND_RECONNECTED_EVENT/)
+  assert.doesNotMatch(read('app/plugins/http.ts'), /toastBackendIssue|message\.error\(friendly\)/)
+  // 探活生命周期:重启/强制探活作废旧代次;恢复时清空重启确认;弹层与提示卡互斥
+  const store = read('app/stores/workshop/backend.ts')
+  assert.match(store, /function invalidateProbe\(\)/)
+  assert.match(store, /invalidateProbe\(\)[\s\S]{0,200}this\.restarting = true/)
+  assert.match(store, /probe\('restart-complete', \{ force: true, manual: true \}\)/)
+  assert.match(panel, /restartActionAvailable/)
+  assert.match(panel, /watch\(\(\) => store\.status[\s\S]{0,180}confirmingRestart\.value = false/)
+  assert.match(banner, /store\.panelOpen/)
+  assert.match(statusButton, /\.backend-status-btn\.is-online/)
 })
 
 test('后端性能关键路径:健康观测、备份异步化、加载期让出事件循环、日志降噪', () => {
@@ -225,5 +402,10 @@ test('后端性能关键路径:健康观测、备份异步化、加载期让出�
   assert.match(rag, /ctx\.timer\.setTimeout\(\(\) => \{[\s\S]{0,200}ensureKbByName/)
   assert.match(apiClient, /emitBackendSignal\(\{ type: 'request-failed', code: 'NETWORK' \}\)/)
   assert.match(apiClient, /opts\.retries \?\? 2/)
+  assert.match(apiClient, /callerSignal\?\.aborted \|\| isRequestCanceled/)
+  assert.match(apiClient, /function abortError\(signal\?: AbortSignal\)/)
+  assert.match(apiClient, /throw abortError\(callerSignal\)/)
+  assert.match(apiClient, /isTimeoutReason\(callerSignal\?\.reason\)/)
   assert.match(httpPlugin, /emitBackendSignal\(\{[\s\S]{0,120}type: 'request-failed'/)
+  assert.match(httpPlugin, /if \(isRequestCanceled\(error\) && !isTimeout\) \{\s*return Promise\.reject\(error\)/)
 })

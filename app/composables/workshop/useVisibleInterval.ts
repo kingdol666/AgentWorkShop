@@ -1,3 +1,5 @@
+import { BACKEND_RECONNECTED_EVENT } from '~/utils/backend-connectivity'
+
 /**
  * useVisibleInterval —— 主线程友好的可见性感知轮询。
  *
@@ -32,11 +34,17 @@ export function useVisibleInterval(
       fn()
     }
   }
+  function onBackendReconnected(): void {
+    // 后端恢复后立即补一拍,避免页面要等下一个轮询周期才从「加载失败」自愈。
+    if (!document.hidden) fn()
+  }
 
   start(document.hidden ? bgMs : ms)
   document.addEventListener('visibilitychange', onVis)
+  window.addEventListener(BACKEND_RECONNECTED_EVENT, onBackendReconnected)
   onScopeDispose(() => {
     stop()
     document.removeEventListener('visibilitychange', onVis)
+    window.removeEventListener(BACKEND_RECONNECTED_EVENT, onBackendReconnected)
   })
 }
