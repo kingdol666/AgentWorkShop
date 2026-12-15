@@ -26,9 +26,11 @@ import ConsoleTopbar from '@/app/components/workshop/console/Topbar.vue'
 import ConsoleLeftPane from '@/app/components/workshop/console/LeftPane.vue'
 import ConsoleCenterPane from '@/app/components/workshop/console/CenterPane.vue'
 import ConsoleRightPane from '@/app/components/workshop/console/RightPane.vue'
+import IdeAgentDock from '@/app/components/workshop/console/IdeAgentDock.vue'
 import ConsoleDock from '@/app/components/workshop/console/Dock.vue'
 import DraftComposer from '@/app/components/workshop/console/DraftComposer.vue'
 import WorkspaceSettingsModal from '@/app/components/workshop/workbench/WorkspaceSettingsModal.vue'
+import type { IdeFileContext, IdeSource, SessionMetaLite } from '@/app/composables/workshop/ide-types'
 // composable 放在 app/pages/workshop/composables/(与 teams.vue 共用同一目录):
 // 本页在 w/ 子目录下,故是 `../composables/…` 而不是 `./composables/…`
 import { useWorkspaceAuth } from '../composables/useWorkspaceAuth'
@@ -54,16 +56,21 @@ const {
   rightOpen,
   leftWidth,
   rightWidth,
+  ideChatWidth,
   resizeLeft,
   resizeRight,
+  resizeIdeChat,
   LEFT_W_DEFAULT,
   RIGHT_W_DEFAULT,
+  IDE_CHAT_W_DEFAULT,
   view: currentView,
   viewOptions,
   onViewKey,
 } = useWorkspaceShell(isDesktop, channelId, () => canLeaveComposer())
-/** 右栏暴露 showFiles:查看文件必须切到文件页,不能沿用上次的 Inspector 页签。 */
-const rightPaneRef = ref<{ showFiles: () => void } | null>(null)
+/** 右栏(非 IDE 视图):暴露文件页签与未保存检查。 */
+const rightPaneRef = ref<{ showFiles: () => void, hasUnsavedFiles: () => boolean } | null>(null)
+const ideDockRef = ref<InstanceType<typeof IdeAgentDock> | null>(null)
+const { locale } = useI18n()
 const view = computed({
   get: () => currentView.value,
   set: (next) => {
@@ -104,13 +111,13 @@ function startNewSessionInWorkspace(payload: { workProjectId: string | null }) {
   if (narrowUI.value) leftOpen.value = false
 }
 /**
- * workspace 分组上的「查看文件」:选中组内最近会话并打开右侧项目文件面板。
+ * workspace 分组上的「查看文件」:选中组内最近会话并切到 IDE 视图。
  * 文件 IDE 按会话授权,跨频道场景由通知/深链入口负责。
  */
 function viewWorkspaceFiles(payload: { channelId: string, sessionId: string }) {
   if (payload.channelId !== channelId.value || !canLeaveComposer()) return
   openChatSession(payload.sessionId)
-  rightPaneRef.value?.showFiles()
+  view.value = 'ide'
   rightOpen.value = true
 }
 function onSessionArchived(payload: { channelId: string, sessionId: string }) {
@@ -236,6 +243,79 @@ function onSessionStarted(payload: { sessionId: string }): void {
   sessionListRevision.value += 1
 }
 
+// ===== IDE 工作区:会话元数据 / 文件上下文 / 项目根切换 / 工具跳转 =====
+const activeSessionMeta = ref<SessionMetaLite | null>(null)
+const ideFileContext = ref<IdeFileContext | null>(null)
+const ideSource = ref<IdeSource | null>(null)
+
+watch([channelId, chatSessionId], async ([cid, sid], _previous, onCleanup) => {
+  activeSessionMeta.value = null
+  if (!cid || !sid) return
+  let cancelled = false
+  onCleanup(() => {
+    cancelled = true
+  })
+  try {
+    const { data } = await api.getChannelSession(cid, sid)
+    if (cancelled || !data) return
+    activeSessionMeta.value = {
+      id: data.id,
+      title: data.title,
+      workProjectId: data.workProjectId ?? null,
+      workProjectName: data.workProjectName ?? null,
+      workDirectoryMode: data.workDirectoryMode ?? null,
+    }
+  }
+  catch {
+    if (!cancelled) activeSessionMeta.value = null
+  }
+}, { immediate: true })
+
+function onIdeActiveFile(context: IdeFileContext | null): void {
+  ideFileContext.value = context
+}
+
+function onIdeSourceChange(source: IdeSource | null): void {
+  ideSource.value = source
+  if (source?.kind === 'work-project' && source.projectId && !chatSessionId.value) {
+    newChatProjectId.value = source.projectId
+  }
+}
+
+function selectIdeSession(id: string | null): void {
+  if (!canLeaveComposer()) return
+  openChatSession(id)
+}
+
+function newSessionForIdeProject(): void {
+  if (!canLeaveComposer()) return
+  if (ideSource.value?.kind === 'work-project' && ideSource.value.projectId) {
+    newChatProjectId.value = ideSource.value.projectId
+  }
+  openChatSession(null)
+}
+
+function onIdeSessionStarted(payload: { sessionId: string }): void {
+  openChatSession(payload.sessionId)
+  sessionListRevision.value += 1
+}
+
+type IdeOpenTarget = { path: string, lineStart?: number, lineEnd?: number, channelId?: string, sessionId?: string }
+async function openIdeFile(target: IdeOpenTarget): Promise<void> {
+  if (!canLeaveComposer()) return
+  if (target.sessionId && target.sessionId !== chatSessionId.value) {
+    if (target.channelId && target.channelId !== channelId.value) return
+    openChatSession(target.sessionId)
+  }
+  if (view.value !== 'ide') view.value = 'ide'
+  rightOpen.value = true
+  await nextTick()
+  const options = { lineStart: target.lineStart, lineEnd: target.lineEnd }
+  if (target.sessionId) await centerPaneRef.value?.openSessionFile(target.path, options)
+  else await centerPaneRef.value?.openIdeFile(target.path, options)
+}
+provide('aw:open-ide-file', openIdeFile)
+
 // 覆盖层(抽屉 / ⌘K / A2A):活动条、中部画布、右栏三处入口在此汇聚成一份状态
 const {
   agentDrawerOpen,
@@ -261,10 +341,33 @@ const centerColumn = ref<HTMLElement | null>(null)
 const draftComposerRef = ref<InstanceType<typeof DraftComposer> | null>(null)
 const backgroundComposerRef = ref<InstanceType<typeof DraftComposer> | null>(null)
 
+function hasUnsavedIdeFiles(): boolean {
+  return (centerPaneRef.value?.hasUnsavedFiles?.() ?? false)
+    || (rightPaneRef.value?.hasUnsavedFiles?.() ?? false)
+}
+
 function canLeaveComposer(): boolean {
-  return (centerPaneRef.value?.canLeaveDraft() ?? true)
+  if (!((centerPaneRef.value?.canLeaveDraft() ?? true)
     && (draftComposerRef.value?.canLeaveDraft() ?? true)
     && (backgroundComposerRef.value?.canLeaveDraft() ?? true)
+    && (ideDockRef.value?.canLeaveDraft() ?? true))) return false
+  if (hasUnsavedIdeFiles()) {
+    const ok = typeof window !== 'undefined' && window.confirm(locale.value.startsWith('zh')
+      ? '项目文件有未保存的修改，确定离开？'
+      : 'Leave with unsaved project file changes?')
+    if (!ok) return false
+  }
+  return true
+}
+
+function onRightResize(delta: number): void {
+  if (view.value === 'ide') resizeIdeChat(delta)
+  else resizeRight(delta)
+}
+
+function onRightReset(): void {
+  if (view.value === 'ide') ideChatWidth.value = IDE_CHAT_W_DEFAULT
+  else rightWidth.value = RIGHT_W_DEFAULT
 }
 
 async function focusComposer(): Promise<void> {
@@ -376,12 +479,16 @@ watch(leftOpen, (open) => {
           ref="centerPaneRef"
           v-model:chat-session-id="chatSessionId"
           :session-id="chatSessionId"
+          :session-meta="activeSessionMeta"
+          :work-project-id="newChatProjectId"
           :ws-id="wsId"
           :channel-id="channelId"
           :view="view"
           :narrow="narrowUI"
           @open-task="openTask"
           @open-agent="openAgent"
+          @active-file="onIdeActiveFile"
+          @source-change="onIdeSourceChange"
         >
           <template #draft-composer>
             <DraftComposer
@@ -394,7 +501,7 @@ watch(leftOpen, (open) => {
           </template>
         </ConsoleCenterPane>
         <DraftComposer
-          v-if="channelId && view !== 'chat' && !chatSessionId && !pendingSessionLookup"
+          v-if="channelId && view !== 'chat' && view !== 'ide' && !chatSessionId && !pendingSessionLookup"
           ref="backgroundComposerRef"
           v-model:work-project-id="newChatProjectId"
           :channel-id="channelId"
@@ -421,10 +528,29 @@ watch(leftOpen, (open) => {
       <workshop-pane-splitter
         v-if="rightOpen && !narrowUI"
         :label="$t('wsView.kwqb0st006')"
-        @resize="resizeRight"
-        @reset="rightWidth = RIGHT_W_DEFAULT"
+        @resize="onRightResize"
+        @reset="onRightReset"
+      />
+      <IdeAgentDock
+        v-if="view === 'ide' && channelId"
+        v-show="rightOpen"
+        ref="ideDockRef"
+        v-model:new-chat-project-id="newChatProjectId"
+        :channel-id="channelId"
+        :session-id="chatSessionId"
+        :session-meta="activeSessionMeta"
+        :file-context="ideFileContext"
+        :source="ideSource"
+        :narrow="narrowUI"
+        :style="!narrowUI ? { flexBasis: `${ideChatWidth}px` } : undefined"
+        @select-session="selectIdeSession"
+        @session-started="onIdeSessionStarted"
+        @open-agent="openAgent"
+        @open-task="openTask"
+        @new-session-for-project="newSessionForIdeProject"
       />
       <ConsoleRightPane
+        v-if="view !== 'ide'"
         ref="rightPaneRef"
         :channel-id="channelId"
         :session-id="chatSessionId"

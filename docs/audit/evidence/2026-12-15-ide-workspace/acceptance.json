@@ -1,0 +1,194 @@
+{
+  "generatedAt": "2026-12-15T03:47:20.768Z",
+  "version": "0.30.4",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:4381",
+    "isolatedHome": "D:/tmp/aw-ide-accept-home",
+    "isolatedProjects": "D:/tmp/aw-ide-accept-projects",
+    "workspaceId": "45d476ff-20d8-496a-bcd4-116588352ab5",
+    "channelId": "800eb851-7f9b-4f0b-9a9e-7b885412fbcc",
+    "initialSessionId": "cs-149c4138",
+    "demoProjectId": "wp-baa7a791-050b-40a6-8bd1-8154df8a0f01",
+    "siteProjectId": "wp-c405da99-c374-4f00-abc2-101e833df000"
+  },
+  "total": 30,
+  "passed": 30,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "desktop defaults to IDE workspace view",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Agent chat dock visible by default",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "workspace tree auto-expanded",
+      "pass": true,
+      "detail": "notes, today.md, src, App.vue, main.ts, README.md, package.json"
+    },
+    {
+      "name": "file tree search filters loaded nodes",
+      "pass": true,
+      "detail": "src, App.vue"
+    },
+    {
+      "name": "file opens with breadcrumb and editor",
+      "pass": true,
+      "detail": "{\"breadcrumb\":\"D:tmpaw-ide-accept-projectsdemo-projectREADME.md\",\"lines\":10,\"chip\":\"README.md\"}"
+    },
+    {
+      "name": "open file appears as composer context chip",
+      "pass": true,
+      "detail": "README.md"
+    },
+    {
+      "name": "editor tracks unsaved draft",
+      "pass": true,
+      "detail": "未保存"
+    },
+    {
+      "name": "workspace file saved with revision protection",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "switching source with unsaved draft asks inline",
+      "pass": true,
+      "detail": "{\"notice\":\"当前文件有未保存修改，切换后草稿将丢失。取消放弃并切换\",\"source\":\"Demo Project\"}"
+    },
+    {
+      "name": "source switcher opens external registered folder",
+      "pass": true,
+      "detail": "{\"source\":\"Site Redesign\",\"rows\":[\"assets\",\"site.css\",\"notes\",\"today.md\",\"README.md\",\"index.html\"],\"mismatch\":\"当前会话工作目录与正在编辑的项目不同，文件上下文不会注入。用此项目新建会话\"}"
+    },
+    {
+      "name": "mismatched chat session is explicitly flagged",
+      "pass": true,
+      "detail": "当前会话工作目录与正在编辑的项目不同，文件上下文不会注入。用此项目新建会话"
+    },
+    {
+      "name": "new project chat is ready",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "external project file context chip available",
+      "pass": true,
+      "detail": "index.html"
+    },
+    {
+      "name": "external project file saved through project API",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "AgentChannel replied in IDE dock",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "tool activity summary rendered",
+      "pass": true,
+      "detail": "已查阅 1 项"
+    },
+    {
+      "name": "file read tool row is clickable",
+      "pass": true,
+      "detail": "已读取today.md"
+    },
+    {
+      "name": "clicking a file tool row opens content viewer",
+      "pass": true,
+      "detail": "{\"open\":true,\"name\":\"today.md\",\"text\":\"1# Today notes2 3- Verify IDE file tree4- Verify clickable tool calls5- Verify file context injection6\",\"hasOpenEditor\":true}"
+    },
+    {
+      "name": "viewer can open file in IDE editor",
+      "pass": true,
+      "detail": "{\"viewer\":false,\"breadcrumb\":\"D:…site-redesignnotestoday.md\",\"tabs\":[\"index.html\",\"today.md\"]}"
+    },
+    {
+      "name": "chat session bound to selected project folder",
+      "pass": true,
+      "detail": "cs-ad3d48a1"
+    },
+    {
+      "name": "server persisted validated file context metadata",
+      "pass": true,
+      "detail": "{\"path\":\"index.html\"}"
+    },
+    {
+      "name": "open other folder dialog lists registered folders",
+      "pass": true,
+      "detail": "{\"open\":true,\"text\":\"不在项目中工作使用该会话自己的受管目录Site RedesignD:\\\\tmp\\\\aw-ide-accept-projects\\\\site-redesignDemo ProjectD:\\\\tmp\\\\aw-ide-accept-projects\\\\demo-project 新建项目\"}"
+    },
+    {
+      "name": "no-session IDE defaults to a registered project",
+      "pass": true,
+      "detail": "Site Redesign"
+    },
+    {
+      "name": "no-session dock shows new chat welcome",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no-session open file supplies context chip",
+      "pass": true,
+      "detail": "README.md"
+    },
+    {
+      "name": "first message from IDE starts session and receives reply",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "open editor tab survives first-session creation",
+      "pass": true,
+      "detail": "{\"tab\":\"README.md\",\"source\":\"Site Redesign\"}"
+    },
+    {
+      "name": "no-session chat session binds to the open project",
+      "pass": true,
+      "detail": "{\"session\":\"cs-d32d463e\",\"project\":\"Site Redesign\",\"source\":\"Site Redesign\"}"
+    },
+    {
+      "name": "first-message prompt context metadata persisted",
+      "pass": true,
+      "detail": "{\"path\":\"README.md\"}"
+    },
+    {
+      "name": "edit-diff replay fixture renders red/green viewer",
+      "pass": true,
+      "detail": "{\"open\":true,\"activeTab\":\"差异\",\"stat\":\"+1-1\",\"adds\":1,\"dels\":1}"
+    }
+  ],
+  "logs": [
+    "[dark][error] Hydration completed but contains mismatches.",
+    "[dark][error] Hydration completed but contains mismatches.",
+    "[light][error] Hydration completed but contains mismatches.",
+    "[dark][error] Hydration completed but contains mismatches."
+  ],
+  "evidence": [
+    "01-ide-workspace.png",
+    "02-file-edit-saved.png",
+    "03-unsaved-switch-confirm.png",
+    "04-project-switch.png",
+    "05-tool-activity.png",
+    "06-tool-viewer-read.png",
+    "07-folder-picker.png",
+    "08-no-session-context.png",
+    "09-light-theme.png",
+    "10-edit-diff-replay-fixture.png"
+  ],
+  "notes": [
+    "All UI actions were performed against a fresh isolated production server home and isolated project folders.",
+    "The edit-diff viewer screenshot uses an isolated tool-replay fixture inserted into the test home; it is not model output.",
+    "The Agent replies in this acceptance use the built-in mock harness configured with toolDemo; the server-side tool-file extraction is also covered by unit tests for omp/aw-pi mapping.",
+    "macOS/Linux desktop installers are not built or published in this release; only Windows x64 installer plus npm tarball are packaged.",
+    "The console still emits the pre-existing SSR hydration mismatch notice documented in docs/chat-workbench-parity-checklist.md; it is not introduced by this change and did not affect any acceptance check."
+  ]
+}

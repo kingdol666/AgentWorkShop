@@ -364,6 +364,9 @@ async function run() {
     // Keep compression practical for the full npm tree; an explicit builder override still wins.
     process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= '5'
     const arch = hostArch === 'arm64' ? Arch.arm64 : Arch.x64
+    // electron-builder maps x64 to x86_64 for AppImage but leaves arm64 as
+    // "arm64"; emit aarch64 explicitly so update.mjs/installerNameFor match.
+    const linuxArchName = hostArch === 'arm64' ? 'aarch64' : 'x86_64'
     const targets = hostPlatform === 'win32'
       ? Platform.WINDOWS.createTarget('nsis', arch)
       : hostPlatform === 'darwin'
@@ -400,7 +403,7 @@ async function run() {
               target: 'AppImage',
               executableName: 'AgentWorkShop',
             },
-            appImage: { artifactName: `AgentWorkShop-\${version}-linux-\${arch}.\${ext}` },
+            appImage: { artifactName: `AgentWorkShop-\${version}-linux-${linuxArchName}.\${ext}` },
           }
     const artifacts = await build({
       projectDir: desktop,

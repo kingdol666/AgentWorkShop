@@ -15,6 +15,7 @@ const props = defineProps<{
   listings: Map<string, WorkspaceEntry[]>
   loading: Set<string>
   dirty: Set<string>
+  filter?: string
 }>()
 
 const emit = defineEmits<{
@@ -22,13 +23,28 @@ const emit = defineEmits<{
   toggle: [path: string]
 }>()
 
-const isOpen = computed(() => props.entry.kind === 'directory' && props.expanded.has(props.entry.path))
+const { locale } = useI18n()
+const CODE_EXTENSIONS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'vue', 'svelte', 'json', 'jsonc', 'css', 'scss', 'less', 'html', 'py', 'java', 'go', 'rs', 'c', 'cpp', 'h', 'cs', 'php', 'rb', 'sql', 'sh', 'ps1'])
+const query = computed(() => (props.filter ?? '').trim().toLowerCase())
+function matches(entry: WorkspaceEntry): boolean {
+  return entry.name.toLowerCase().includes(query.value) || entry.path.toLowerCase().includes(query.value)
+}
+function hasMatch(entry: WorkspaceEntry, depth = 0): boolean {
+  if (matches(entry)) return true
+  if (entry.kind !== 'directory' || depth > 8) return false
+  return (props.listings.get(entry.path) ?? []).some(child => hasMatch(child, depth + 1))
+}
+const visible = computed(() => !query.value || hasMatch(props.entry))
 const children = computed(() => props.listings.get(props.entry.path) ?? [])
+const visibleChildren = computed(() => !query.value ? children.value : children.value.filter(child => hasMatch(child)))
+const isOpen = computed(() => props.entry.kind === 'directory' && (query.value ? visibleChildren.value.length > 0 : props.expanded.has(props.entry.path)))
 const isLoading = computed(() => props.loading.has(props.entry.path))
+const isCode = computed(() => CODE_EXTENSIONS.has((props.entry.name.split('.').at(-1) ?? '').toLowerCase()))
+const dirtyTitle = computed(() => locale.value.startsWith('zh') ? '未保存' : 'Unsaved')
 </script>
 
 <template>
-  <li>
+  <li v-if="visible">
     <button
       type="button"
       class="tree-row"
@@ -48,7 +64,7 @@ const isLoading = computed(() => props.loading.has(props.entry.path))
         <span class="i-tabler-chevron-right" />
       </span>
       <span
-        :class="entry.kind === 'directory' ? (isOpen ? 'i-tabler-folder-open' : 'i-tabler-folder') : 'i-tabler-file-text'"
+        :class="entry.kind === 'directory' ? (isOpen ? 'i-tabler-folder-open' : 'i-tabler-folder') : (isCode ? 'i-tabler-file-code' : 'i-tabler-file-text')"
         class="tree-icon"
         aria-hidden="true"
       />
@@ -56,7 +72,7 @@ const isLoading = computed(() => props.loading.has(props.entry.path))
       <span
         v-if="dirty.has(entry.path)"
         class="tree-dirty"
-        title="未保存"
+        :title="dirtyTitle"
         aria-hidden="true"
       />
       <span
@@ -66,11 +82,11 @@ const isLoading = computed(() => props.loading.has(props.entry.path))
       >…</span>
     </button>
     <ul
-      v-if="isOpen && children.length"
+      v-if="isOpen && visibleChildren.length"
       class="tree-children"
     >
       <ProjectFileTree
-        v-for="child in children"
+        v-for="child in visibleChildren"
         :key="child.path"
         :entry="child"
         :depth="depth + 1"
@@ -79,6 +95,7 @@ const isLoading = computed(() => props.loading.has(props.entry.path))
         :listings="listings"
         :loading="loading"
         :dirty="dirty"
+        :filter="filter"
         @open="emit('open', $event)"
         @toggle="emit('toggle', $event)"
       />
@@ -94,7 +111,7 @@ li { list-style: none; }
   gap: 5px;
   align-items: center;
   width: 100%;
-  min-height: 25px;
+  min-height: 26px;
   padding-block: 2px;
   padding-inline-end: 8px;
   overflow: hidden;
@@ -107,7 +124,11 @@ li { list-style: none; }
   border-radius: 5px;
 }
 .tree-row:hover { color: var(--chat-ink); background: var(--ws-hover); }
-.tree-row.is-active { color: var(--chat-ink); background: var(--ws-selected); }
+.tree-row.is-active {
+  color: var(--chat-ink);
+  background: var(--ws-selected);
+  box-shadow: inset 2px 0 0 var(--chat-accent);
+}
 .tree-row:focus-visible { outline: 2px solid var(--ws-focus); outline-offset: -2px; }
 .tree-chevron { display: grid; flex: none; place-items: center; width: 12px; font-size: 12px; color: var(--chat-ink-faint); transition: transform .12s ease; }
 .tree-chevron.is-open { transform: rotate(90deg); }

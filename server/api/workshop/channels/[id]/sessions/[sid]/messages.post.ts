@@ -10,6 +10,7 @@ import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { sessionAttachmentIds } from '@/server/services/workshop/sessions/chat-attachments'
+import { workspaceContextInputSchema } from '@/server/services/workshop/sessions/workspace-context'
 
 const schema = z.object({
   text: z.string().trim().max(8000),
@@ -21,6 +22,8 @@ const schema = z.object({
   resumeOf: z.string().trim().min(1).max(200).optional(),
   /** R33 工作区绑定（可选）：仍未绑定的会话随本条消息绑定；绑定单向不可改 */
   workspaceId: z.string().trim().min(1).max(80).optional(),
+  /** IDE 当前打开文件（工作区相对路径 + 可选行号），服务端校验根内存在后注入提示词 */
+  workspaceContext: workspaceContextInputSchema.optional(),
 }).refine(body => !!body.text || !!body.attachmentIds?.length, 'Message text or attachments are required')
 
 export default defineApiHandler(async (event) => {
@@ -38,6 +41,7 @@ export default defineApiHandler(async (event) => {
     toAgentId: body.toAgentId,
     resumeOf: body.resumeOf,
     workspaceId: body.workspaceId,
+    workspaceContext: body.workspaceContext,
     fromLabel: user.name,
   })
 })

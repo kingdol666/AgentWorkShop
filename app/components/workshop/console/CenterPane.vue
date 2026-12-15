@@ -5,7 +5,9 @@
  * 各视图组件自带数据流,本层只负责选路与把 open-task / open-agent 上抛。
  */
 import type { CenterView } from '@/app/pages/workshop/composables/useWorkspaceShell'
+import type { IdeFileContext, IdeSource, SessionMetaLite } from '@/app/composables/workshop/ide-types'
 import ChatSessionHost from '../ChatSessionHost.vue'
+import IdeWorkspaceView from './IdeWorkspaceView.vue'
 
 type TaskTarget = { channelId: string, taskId: string }
 
@@ -16,6 +18,10 @@ defineProps<{
   channelId?: string
   /** 全工作台选中的平台 session（时间线/泳道/任务板/同屏/小镇共用） */
   sessionId?: string | null
+  /** 当前会话元数据（IDE 文件源标签 / workProject 绑定） */
+  sessionMeta?: SessionMetaLite | null
+  /** 新会话选择的项目文件夹（IDE 无会话时的默认源） */
+  workProjectId?: string | null
   view: CenterView
   /** 窄屏档(≤1023):检查器不占右侧栏,作为中部独立一区出现 */
   narrow: boolean
@@ -24,22 +30,43 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'openTask', target: TaskTarget): void
   (e: 'openAgent', id: string): void
+  (e: 'activeFile', context: IdeFileContext | null): void
+  (e: 'sourceChange', source: IdeSource | null): void
 }>()
 
 /** 对话页会话作用域：null=群聊；侧栏/会话条/详情共用这一份选中。 */
 const chatSessionId = defineModel<string | null>('chatSessionId', { default: null })
 const chatHost = ref<InstanceType<typeof ChatSessionHost> | null>(null)
-defineExpose({ canLeaveDraft: () => chatHost.value?.canLeaveDraft() ?? true })
+const ideFiles = ref<InstanceType<typeof IdeWorkspaceView> | null>(null)
+defineExpose({
+  canLeaveDraft: () => chatHost.value?.canLeaveDraft() ?? true,
+  hasUnsavedFiles: () => ideFiles.value?.hasUnsavedFiles() ?? false,
+  openIdeFile: (path: string, options?: { lineStart?: number, lineEnd?: number }) =>
+    ideFiles.value?.openPath(path, options) ?? Promise.resolve(false),
+  openSessionFile: (path: string, options?: { lineStart?: number, lineEnd?: number }) =>
+    ideFiles.value?.openSessionPath(path, options) ?? Promise.resolve(false),
+})
 </script>
 
 <template>
   <div
     class="center-pane"
-    :class="{ 'is-chat': view === 'chat' }"
+    :class="{ 'is-chat': view === 'chat', 'is-ide': view === 'ide' }"
   >
     <template v-if="channelId">
+      <IdeWorkspaceView
+        v-if="view === 'ide'"
+        ref="ideFiles"
+        :visible="view === 'ide'"
+        :channel-id="channelId"
+        :session-id="sessionId"
+        :session-meta="sessionMeta"
+        :work-project-id="workProjectId"
+        @active-file="emit('activeFile', $event)"
+        @source-change="emit('sourceChange', $event)"
+      />
       <workshop-transcript-timeline
-        v-if="view === 'timeline'"
+        v-else-if="view === 'timeline'"
         :channel-id="channelId"
         :session-id="sessionId"
       />
@@ -117,6 +144,7 @@ defineExpose({ canLeaveDraft: () => chatHost.value?.canLeaveDraft() ?? true })
   min-width: 0;
   max-width: 100%;
 }
+.center-pane.is-ide { background: var(--chat-canvas); }
 .pane-empty {
   flex: 1 1 auto;
   min-height: 0;

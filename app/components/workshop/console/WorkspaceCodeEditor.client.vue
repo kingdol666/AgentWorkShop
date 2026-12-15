@@ -7,7 +7,11 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 
 const props = defineProps<{ modelValue: string, path: string, readOnly: boolean, label: string, wrap: boolean }>()
-const emit = defineEmits<{ 'update:modelValue': [content: string], 'save': [] }>()
+const emit = defineEmits<{
+  'update:modelValue': [content: string]
+  'save': []
+  'selection': [selection: { lineStart: number, lineEnd: number, empty: boolean }]
+}>()
 const host = useTemplateRef<HTMLDivElement>('host')
 const readOnlyConfig = new Compartment()
 const language = new Compartment()
@@ -73,15 +77,37 @@ function makeState(text: string) {
         if (update.docChanged && !update.transactions.some(transaction => transaction.annotation(fromHost))) {
           emit('update:modelValue', update.state.sliceDoc())
         }
+        if (update.selectionSet || update.docChanged) emitSelection()
       }),
     ],
   })
+}
+
+function emitSelection() {
+  if (!view) return
+  const selection = view.state.selection.main
+  const lineStart = view.state.doc.lineAt(selection.from).number
+  const lineEnd = view.state.doc.lineAt(selection.to).number
+  emit('selection', { lineStart, lineEnd, empty: selection.empty })
+}
+
+function revealLine(line: number, endLine?: number) {
+  if (!view) return
+  const doc = view.state.doc
+  const start = doc.line(Math.max(1, Math.min(doc.lines, Math.floor(line))))
+  const end = doc.line(Math.max(start.number, Math.min(doc.lines, Math.floor(endLine ?? line))))
+  view.dispatch({
+    selection: { anchor: start.from, head: end.to },
+    effects: EditorView.scrollIntoView(start.from, { y: 'center' }),
+  })
+  view.focus()
 }
 
 onMounted(() => {
   if (!host.value) return
   view = new EditorView({ state: makeState(props.modelValue), parent: host.value })
   void setLanguage()
+  emitSelection()
 })
 watch(() => props.modelValue, (text) => {
   if (!view || text === view.state.sliceDoc()) return
@@ -101,7 +127,7 @@ onBeforeUnmount(() => {
   view = undefined
 })
 
-defineExpose({ find: () => view && openSearchPanel(view) })
+defineExpose({ find: () => view && openSearchPanel(view), revealLine })
 </script>
 
 <template>

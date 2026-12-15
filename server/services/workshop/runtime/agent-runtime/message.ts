@@ -5,6 +5,7 @@
 import { AgentRuntimeSupervise } from './supervise'
 import type { A2AMessage } from '../../types/a2a'
 import { withSessionAttachmentText } from '../../sessions/chat-attachments'
+import { withSessionWorkspaceContextText } from '../../sessions/workspace-context'
 import type { AgentContextStats, AgentStatusView } from '../../types/task'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { TERMINAL_TASK_STATES } from '../../types/task'
@@ -827,7 +828,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
   protected toRequest(msg: A2AMessage, memory?: string, session?: { id: string, block: string }): AgentRunRequest {
     const attachmentSession = session?.id === this.deps.trustedSessionId ? session?.id : undefined
     return {
-      message: withSessionAttachmentText(msg, this.channelId, attachmentSession),
+      message: withSessionWorkspaceContextText(withSessionAttachmentText(msg, this.channelId, attachmentSession), this.channelId, attachmentSession),
       taskId: msg.taskId,
       contextId: msg.contextId,
       fromAgentId: (msg.metadata?.['x-aw-from-agent'] as string | undefined) ?? null,

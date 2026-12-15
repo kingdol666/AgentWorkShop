@@ -20,6 +20,7 @@ import { useUserStore } from '@/app/stores/workshop/user'
 import { BlockClusterer, buildStreamText, isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { isAgentToolBlock } from '#shared/agent-blocks'
+import type { IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
 
 export interface SessionActivityEntry {
   id: string
@@ -890,11 +891,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[]): Promise<{ human: boolean }> {
+  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceContext?: IdeWorkspaceContext): Promise<{ human: boolean }> {
     const trimmed = text.trim()
     if ((!trimmed && !attachmentIds?.length) || sending.value) return { human: false }
     sending.value = true
-    const fingerprint = JSON.stringify([trimmed, toAgentId ?? null, resumeOf ?? null, attachmentIds ?? []])
+    const fingerprint = JSON.stringify([trimmed, toAgentId ?? null, resumeOf ?? null, attachmentIds ?? [], workspaceContext ?? null])
     try {
       if (!pendingSend || pendingSend.fingerprint !== fingerprint) {
         pendingSend = { fingerprint, clientMessageId: newClientId() }
@@ -905,6 +906,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
         ...(toAgentId ? { toAgentId } : {}),
         ...(resumeOf ? { resumeOf } : {}),
         ...(attachmentIds?.length ? { attachmentIds } : {}),
+        ...(workspaceContext ? { workspaceContext } : {}),
         // Workspace 路由作用域随请求上报:服务端用于绑定仍未绑定的会话,忽略也无害
         ...(typeof route.params.wsId === 'string' && route.params.wsId ? { workspaceId: route.params.wsId } : {}),
       })
