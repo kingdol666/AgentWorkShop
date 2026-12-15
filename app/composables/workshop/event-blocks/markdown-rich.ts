@@ -113,11 +113,11 @@ function restoreCitationText(original: string): string {
   return escapeHtml(original)
 }
 
-function restoreTextSegment(segment: string, inCode: boolean, hits: MentionMember[], citations: string[]): string {
+function restoreTextSegment(segment: string, plain: boolean, hits: MentionMember[], citations: string[]): string {
   let out = segment.replace(CITATION_SLOT, (_match, index: string) => {
     const original = citations[Number(index)]
     if (original === undefined) return ''
-    return inCode
+    return plain
       ? restoreCitationText(original)
       : `<code class="md-citation">${restoreCitationText(original)}</code>`
   })
@@ -125,7 +125,7 @@ function restoreTextSegment(segment: string, inCode: boolean, hits: MentionMembe
     out = out.replace(MENTION_SLOT, (_match, index: string) => {
       const hit = hits[Number(index)]
       if (!hit) return ''
-      return inCode
+      return plain
         ? restoreMentionText(hit)
         : `<span class="md-mention" data-agent-id="${escapeHtml(hit.agentId)}">${restoreMentionText(hit)}</span>`
     })
@@ -173,19 +173,19 @@ function tagNameOf(tag: string): { name: string, closing: boolean } | null {
   return name ? { name, closing } : null
 }
 
-/** Restore mention/citation slots with code/attribute-safe context awareness. */
+/** Restore mention/citation slots with code/link/attribute-safe context awareness. */
 function restoreSlots(html: string, hits: MentionMember[], citations: string[]): string {
   if (!hits.length && !citations.length) return html
   let out = ''
   let i = 0
-  let codeDepth = 0
+  let plainDepth = 0
   while (i < html.length) {
     const lt = html.indexOf('<', i)
     if (lt < 0) {
-      out += restoreTextSegment(html.slice(i), codeDepth > 0, hits, citations)
+      out += restoreTextSegment(html.slice(i), plainDepth > 0, hits, citations)
       break
     }
-    if (lt > i) out += restoreTextSegment(html.slice(i, lt), codeDepth > 0, hits, citations)
+    if (lt > i) out += restoreTextSegment(html.slice(i, lt), plainDepth > 0, hits, citations)
     const gt = html.indexOf('>', lt + 1)
     if (gt < 0) {
       out += restoreTagSegment(html.slice(lt), hits, citations)
@@ -194,8 +194,8 @@ function restoreSlots(html: string, hits: MentionMember[], citations: string[]):
     const tag = html.slice(lt, gt + 1)
     out += restoreTagSegment(tag, hits, citations)
     const info = tagNameOf(tag)
-    if (info && (info.name === 'code' || info.name === 'pre') && !tag.endsWith('/>')) {
-      codeDepth = info.closing ? Math.max(0, codeDepth - 1) : codeDepth + 1
+    if (info && (info.name === 'code' || info.name === 'pre' || info.name === 'a') && !tag.endsWith('/>')) {
+      plainDepth = info.closing ? Math.max(0, plainDepth - 1) : plainDepth + 1
     }
     i = gt + 1
   }

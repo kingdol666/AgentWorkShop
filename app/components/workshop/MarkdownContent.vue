@@ -8,6 +8,7 @@
  *  - 内建复制按钮（传入 show-copy）；代码块复制由 useCodeCopy 事件委托处理。
  */
 import { computed } from 'vue'
+import { useCodeCopy } from '@/app/composables/useCodeCopy'
 import { renderRichMarkdown } from '@/app/composables/workshop/event-blocks/markdown-rich'
 import type { MentionMember } from '@/app/composables/workshop/event-blocks/mentions'
 import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
@@ -17,20 +18,19 @@ const props = withDefaults(defineProps<{
   members?: MentionMember[]
   streaming?: boolean
   showCopy?: boolean
-  copyLabel?: string
   compact?: boolean
 }>(), {
   members: () => [],
   streaming: false,
   showCopy: false,
-  copyLabel: '',
   compact: false,
 })
 
 const { t } = useI18n()
+useCodeCopy()
 const { copied, copyText: writeClipboard } = useCopyFeedback<boolean>(1600)
 
-const copyText = computed(() => props.copyLabel || t('common.copy'))
+const copyText = computed(() => t('common.copy'))
 const copiedText = computed(() => t('common.copied'))
 const html = computed(() => renderRichMarkdown(props.source, {
   members: props.members,

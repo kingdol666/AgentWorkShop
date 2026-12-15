@@ -54,6 +54,21 @@ test('ClusterArtifact keeps named deliverables and skips duplicate output artifa
   assert.doesNotMatch(src, /k49les002|expanded/)
 })
 
+test('Project office chat uses MarkdownContent with copy instead of raw mdLite HTML', () => {
+  const page = read('app/pages/projects/[id].vue')
+  assert.match(page, /MarkdownContent/)
+  assert.match(page, /:show-copy="true"/)
+  assert.doesNotMatch(page, /v-html="mdLite\(/)
+})
+
+test('ChatTimeline uses MarkdownContent with copy and no mdLiteMentions', () => {
+  const timeline = read('app/components/workshop/ChatTimeline.vue')
+  assert.match(timeline, /MarkdownContent/)
+  assert.match(timeline, /:show-copy="true"/)
+  assert.doesNotMatch(timeline, /v-html="renderText/)
+  assert.doesNotMatch(timeline, /mdLiteMentions\(/)
+})
+
 test('ClusterTool renders completed result panels, error text and copy action', () => {
   const src = read('app/components/workshop/blocks/ClusterTool.vue')
   assert.match(src, /resultOf\(call\)/)

@@ -65,7 +65,20 @@ test('mentions and citations stay plain inside code and link destinations', () =
   assert.match(html, /<code>@Alice \[space:s\/doc:x#chunk-1\]<\/code>/)
   assert.match(html, /<pre><code>@Alice \[space:s\/doc:x#chunk-1\]<\/code><\/pre>/)
   assert.match(html, /href="https:\/\/example\.com\/@Alice"/)
-  assert.equal((html.match(/md-mention/g) ?? []).length, 1)
+  assert.match(html, />@Alice<\/a>/)
+  assert.equal((html.match(/md-mention/g) ?? []).length, 0)
   assert.doesNotMatch(html, /<code>[^<]*<(?:span|code)\b/)
   assert.doesNotMatch(html, /<a href="[^"]*</)
+})
+
+test('mentions and citations stay plain inside link text and autolinks', () => {
+  const members = [{ agentId: 'a-1', name: 'Alice' }]
+  const html = renderRichMarkdown(
+    'https://example.com/@Alice\n\n[see @Alice](https://example.com/@Alice)\n\nhttps://example.com/[space:s/doc:x#chunk-1]',
+    { members },
+  )
+  assert.match(html, /href="https:\/\/example\.com\/@Alice"/)
+  assert.match(html, /<a href="https:\/\/example\.com\/@Alice"[^>]*>https:\/\/example\.com\/@Alice<\/a>/)
+  assert.equal(html.includes('md-mention'), false)
+  assert.equal(html.includes('md-citation'), false)
 })

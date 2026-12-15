@@ -24,9 +24,5 @@ export function useCopyFeedback<K>(duration = 1500) {
     }
   }
 
-  function isCopied(key: K): boolean {
-    return copied.value === key
-  }
-
-  return { copied, copyText, isCopied }
+  return { copied, copyText }
 }

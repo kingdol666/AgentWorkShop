@@ -9,7 +9,7 @@
  * + /channels 目录（频道名/可绑定频道，2026-11-09）。
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { mdLite } from '@/app/composables/workshop/useEventBlocks'
+import MarkdownContent from '@/app/components/workshop/MarkdownContent.vue'
 import { approvalSummary } from '@/app/utils/project-approval'
 import { parseChatReceipt } from '@/app/utils/chat-receipt'
 import { useUserStore } from '~/stores/workshop/user'
@@ -1448,13 +1448,16 @@ onUnmounted(() => {
                     <pre>{{ projectReceipt(m)!.instruction }}</pre>
                   </details>
                 </div>
-                <!-- eslint-disable vue/no-v-html -- mdLite 先 escapeHtml，仅注入受控标记 -->
                 <div
                   v-else
                   class="chat-body"
-                  v-html="mdLite(m.text)"
-                />
-                <!-- eslint-enable vue/no-v-html -->
+                >
+                  <MarkdownContent
+                    :source="m.text"
+                    :show-copy="true"
+                    compact
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -3510,33 +3513,12 @@ h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 650; color: var(--chat-in
 .chat-body {
   max-width: 100%;
   padding: 10px 13px;
-  font-size: 14px;
-  line-height: 1.68;
   color: var(--chat-ink);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line);
   border-radius: var(--radius-bubble);
 }
 .chat-row.user .chat-body { color: var(--chat-user-ink); background: var(--chat-user-bubble); }
-.chat-body :deep(p) { margin: 0 0 8px; }
-.chat-body :deep(h4), .chat-body :deep(h5) { margin: .75em 0 .35em; font-size: 1em; color: var(--chat-ink); }
-.chat-body :deep(ul) { padding-inline-start: 1.4em; margin: .4em 0; }
-.chat-body :deep(blockquote) { padding-inline-start: 10px; margin: .5em 0; color: var(--chat-ink-soft); border-inline-start: 2px solid var(--chat-line-strong); }
-.chat-body :deep(.code-block) { max-width: 100%; margin-block: 8px; background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
-.chat-body :deep(.code-head) { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; padding: 5px 8px; font-size: 12px; border-bottom: 1px solid var(--chat-line); }
-.chat-body :deep(.code-copy) { padding: 3px 6px; color: var(--chat-ink); cursor: pointer; background: var(--chat-surface); border: 1px solid var(--chat-line-strong); border-radius: var(--radius-chip); }
-.chat-body :deep(pre) { max-width: 100%; padding: 9px; margin: 0; overflow: auto; white-space: pre; }
-.chat-body :deep(pre code) { padding: 0; font-size: 12px; background: transparent; }
-.chat-body :deep(p:last-child) { margin-bottom: 0; }
-.chat-body :deep(code) {
-  padding: 1px 4px;
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  background: color-mix(in srgb, var(--chat-ink) 7%, transparent);
-  border-radius: 4px;
-}
 .chat-compose { display: flex; flex-direction: column; gap: 8px; padding-top: 3px; }
 .chat-compose textarea {
   width: 100%;

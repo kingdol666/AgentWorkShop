@@ -19,7 +19,8 @@ import { useChatStore } from '@/app/stores/workshop/chat'
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import { useNotificationsStore } from '@/app/stores/workshop/notifications'
 import { useComposerBus } from '@/app/composables/workshop/useComposerBus'
-import { agentHueColor, mdLiteMentions, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
+import { agentHueColor, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
+import MarkdownContent from '@/app/components/workshop/MarkdownContent.vue'
 import { parseChatReceipt } from '@/app/utils/chat-receipt'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
 import type { AepChatDelivery, AepChatMessage, AepEnvelope } from '#shared/workshop-protocol'
@@ -124,10 +125,6 @@ function isGrouped(m: AepChatMessage, index: number): boolean {
   if (operationOf(m) || operationOf(prev)) return false
   const delta = new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime()
   return Number.isFinite(delta) && delta >= 0 && delta < GROUP_WINDOW_MS
-}
-
-function renderText(m: AepChatMessage): string {
-  return mdLiteMentions(m.text, mentionMembers.value)
 }
 
 /** mock/Agent 回执:每条消息只解析一次(模板内会多次读取) */
@@ -374,13 +371,17 @@ watch(() => props.channelId, async () => {
                   <span :class="operationOf(m)!.icon" />
                   {{ operationOf(m)!.label }}
                 </div>
-                <!-- eslint-disable vue/no-v-html -- mdLite escapes first -->
                 <div
                   class="ct-user-bubble"
                   @click="onTextClick"
-                  v-html="renderText(m)"
-                />
-                <!-- eslint-enable vue/no-v-html -->
+                >
+                  <MarkdownContent
+                    :source="m.text"
+                    :members="mentionMembers"
+                    :show-copy="true"
+                    compact
+                  />
+                </div>
                 <div
                   v-if="!isGrouped(m, i)"
                   class="ct-user-meta"
@@ -536,14 +537,18 @@ watch(() => props.channelId, async () => {
                   </details>
                 </div>
 
-                <!-- eslint-disable vue/no-v-html -- mdLite escapes first -->
                 <div
                   v-else
                   class="ct-text"
                   @click="onTextClick"
-                  v-html="renderText(m)"
-                />
-                <!-- eslint-enable vue/no-v-html -->
+                >
+                  <MarkdownContent
+                    :source="m.text"
+                    :members="mentionMembers"
+                    :show-copy="true"
+                    compact
+                  />
+                </div>
 
                 <div
                   v-if="m.mentions.length > 0"
