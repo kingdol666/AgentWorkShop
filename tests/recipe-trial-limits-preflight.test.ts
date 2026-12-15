@@ -231,3 +231,27 @@ test('单步上限也在挂卡前预检:超步长候选零审批卡,边界值放
   assert.match(out.text, /挂卡前限界预检/)
   assert.equal(getToolApprovals().listPending(f.agentId).length, 0)
 })
+
+test('重复节点候选在挂卡前拒绝,控制器兜底同样拒绝且零写入', async (t) => {
+  const f = fixture('dup-node')
+  t.after(f.cleanup)
+  const node = f.nodes[0]!.node
+  const out = await toolRecipeTrial(f.agentId, {
+    recipe_id: f.recipe.id,
+    hypothesis: '重复节点候选不应静默覆盖或进入审批',
+    params: [{ node_id: node.id, value: 53 }, { node_id: node.id, value: 56 }],
+  })
+  assert.equal(out.isError, true)
+  assert.match(out.text, /节点重复|重复出现/)
+  assert.equal(getToolApprovals().listPending(f.agentId).length, 0)
+  const writeSpy = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+  const { getDcwController } = await import('../server/services/workshop/dcw/dcw-controller')
+  await assert.rejects(
+    () => getDcwController().applyRecipe(f.recipe.id, {
+      overrides: [{ nodeId: node.id, value: 53 }, { nodeId: node.id, value: 56 }],
+    }),
+    (err: { message?: string }) => /覆盖参数节点重复/.test(String(err?.message)),
+  )
+  assert.equal(writeSpy.mock.callCount(), 0)
+  assert.equal(node.value, null)
+})

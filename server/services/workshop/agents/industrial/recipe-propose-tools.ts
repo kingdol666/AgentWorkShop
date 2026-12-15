@@ -139,6 +139,12 @@ export async function toolRecipePropose(agentId: string, args: {
   if (packages.length === 0) {
     return { text: `参数校验失败,未提交审批:\n${problems.map(p => `- ${p}`).join('\n')}\n请补齐后重新提交(每参数必须带 basis 与 exp_ref)。`, isError: true }
   }
+  for (const pkg of packages) {
+    const duplicateNodeIds = [...new Set(pkg.params.map(p => p.nodeId).filter((id, i, arr) => arr.indexOf(id) !== i))]
+    if (duplicateNodeIds.length > 0) {
+      return { text: `方案「${pkg.name}」参数节点重复: ${duplicateNodeIds.join(', ')}(同一方案每个节点只能提供一个目标值);未提交审批、产线无任何变更。`, isError: true }
+    }
+  }
 
   // ---------- ② 配方存在性与产线归属(权限 mirror toolRecipeApply:节点授权线 ∪ 频道绑线 + 配方内至少一个授权节点) ----------
   const recipe = getDcwController().listRecipes().find(r => r.id === recipeId)

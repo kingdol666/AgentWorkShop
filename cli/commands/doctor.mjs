@@ -2,10 +2,11 @@
 // 指令:doctor — 环境与项目健康检查
 // ============================================================
 import { existsSync, accessSync, constants } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { color } from '../core/logger.mjs'
 import { findRunningServer } from '../core/context.mjs'
 import { nodeRuntimeRequirement, supportsNodeRuntime } from '../core/meta.mjs'
+import { discoverToolchains } from '../core/toolchains.mjs'
 
 export const meta = {
   name: 'doctor',
@@ -153,50 +154,7 @@ export async function run(argv, ctx) {
   return fail ? 1 : 0
 }
 
-/** 在 PATH(/PATHEXT) 上定位可执行文件；不执行外部命令，避免 doctor 被慢命令拖住 */
-function resolveOnPath(command) {
-  const dirs = String(process.env.PATH ?? '').split(delimiter).map(s => s.trim()).filter(Boolean)
-  const exts = process.platform === 'win32'
-    ? String(process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)
-    : ['']
-  for (const dir of dirs) {
-    for (const ext of exts) {
-      const candidate = join(dir, process.platform === 'win32' ? `${command}${ext}` : command)
-      if (existsSync(candidate)) return candidate
-    }
-  }
-  return null
-}
-
-/** 发现可用工具链/编译器：项目本地优先，其次 PATH 与系统固定位置；只报事实，不因可选工具缺失失败 */
-function discoverToolchains(root) {
-  const found = []
-  const addTool = (label, path, source) => {
-    if (path && !found.some(t => t.label === label && t.path === path)) found.push({ label, path, source })
-  }
-  addTool('Node.js', process.execPath, 'runtime')
-  if (root) {
-    const localCandidates = process.platform === 'win32'
-      ? [join(root, 'node_modules', '.bin', 'tsc.cmd'), join(root, 'node_modules', 'typescript', 'bin', 'tsc')]
-      : [join(root, 'node_modules', '.bin', 'tsc'), join(root, 'node_modules', 'typescript', 'bin', 'tsc')]
-    addTool('TypeScript', localCandidates.find(existsSync) ?? null, 'project-local')
-  }
-  const pathTools = [
-    ['TypeScript', 'tsc'], ['C 编译器', 'gcc'], ['C++ 编译器', 'g++'], ['Clang', 'clang'],
-    ['MSVC', 'cl'], ['.NET', 'dotnet'], ['Java', 'javac'], ['Go', 'go'], ['Rust', 'rustc'],
-    ['Python', 'python'], ['uv', 'uv'], ['Git', 'git'],
-  ]
-  for (const [label, command] of pathTools) addTool(label, resolveOnPath(command), 'PATH')
-  if (process.platform === 'win32') {
-    const windir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows'
-    const csc = [
-      join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
-      join(windir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
-    ].find(existsSync)
-    addTool('C# 编译器(csc)', csc ?? null, 'system')
-  }
-  return found
-}
+// 工具链/编译器探测在 cli/core/toolchains.mjs(可单测;仅读文件系统,不执行外部命令)
 
 async function checkPorts(ports) {
   const { createConnection } = await import('node:net')

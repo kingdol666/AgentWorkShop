@@ -112,3 +112,23 @@ test('多条守卫:任一 block 级违规即 blocked,违规全部列出', () => 
   assert.equal(result.violations.length, 2)
   assert.deepEqual(result.violations.map(v => v.ruleId).sort(), ['R-GUARD', 'R-Z'])
 })
+
+test('基线未知且无法计算增量时按 fail-closed 阻断(unknownDeltas)', () => {
+  const guards = guardsFromFixture()
+  const triggered = evaluateGuards(guards, {
+    values: { 'st.thermal_ready': false },
+    deltas: {},
+    unknownDeltas: { 'st.line_speed': true },
+    scope: { lineId: 'ln-pva-01', recipeId: 'rc-A' },
+  })
+  assert.equal(triggered.blocked, true)
+  assert.equal(triggered.violations[0]!.reason, 'condition_met')
+  const unknownState = evaluateGuards(guards, {
+    values: {},
+    deltas: {},
+    unknownDeltas: { 'st.line_speed': true },
+    scope: { lineId: 'ln-pva-01', recipeId: 'rc-A' },
+  })
+  assert.equal(unknownState.blocked, true)
+  assert.equal(unknownState.violations[0]!.reason, 'state_unknown')
+})

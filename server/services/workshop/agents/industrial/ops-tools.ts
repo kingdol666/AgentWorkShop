@@ -1366,6 +1366,10 @@ export async function toolRecipeTrial(agentId: string, args: {
   const malformed = rawParams.find(p => !p || !String(p.node_id ?? '').trim() || finiteTrialValue(p.value) == null)
   if (malformed) return { text: 'params 中每一项都必须提供非空 node_id 与有限数字 value;本次整批候选已拒绝,未创建审批卡。', isError: true }
   const list = rawParams.map(p => ({ nodeId: String(p!.node_id).trim(), value: finiteTrialValue(p!.value)! }))
+  const duplicateNodeIds = [...new Set(list.map(p => p.nodeId).filter((id, i, arr) => arr.indexOf(id) !== i))]
+  if (duplicateNodeIds.length > 0) {
+    return { text: `params 中同一节点重复出现: ${duplicateNodeIds.join(', ')}(每次试验每个节点只能提供一个候选值);本次整批候选已拒绝,未创建审批卡。`, isError: true }
+  }
   const target = resolveRecipeTarget(args.recipe_id, args.line_id)
   if (!target.ok) return { text: target.text, isError: true }
   const recipe = target.recipe

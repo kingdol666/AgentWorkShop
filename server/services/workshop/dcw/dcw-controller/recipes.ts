@@ -303,6 +303,10 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     if (!recipe) throw new AppError(404, ErrorCodes.NOT_FOUND, `Recipe 不存在: ${recipeId}`)
     if (recipe.params.length === 0) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Recipe 无工艺参数,无可下发内容')
     const overrides = opts.overrides ?? []
+    const duplicateNodeIds = [...new Set(overrides.map(o => o.nodeId).filter((id, i, arr) => arr.indexOf(id) !== i))]
+    if (duplicateNodeIds.length > 0) {
+      throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `覆盖参数节点重复: ${duplicateNodeIds.join(', ')}(同一节点只能提供一个目标值;否则批次写入值与冻结快照会不一致)`)
+    }
     const unknown = overrides.filter(o => !recipe.params.some(p => p.nodeId === o.nodeId))
     if (unknown.length) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `覆盖参数不在配方内: ${unknown.map(o => o.nodeId).join(', ')}(试验只能修改配方已有参数的值;新增参数请先 recipe_update)`)
