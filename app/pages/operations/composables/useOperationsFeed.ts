@@ -10,12 +10,12 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useOpsLog, type OpsLogRow } from '@/app/composables/workshop/useOpsLog'
 
 /** 流水分类(渲染配色/图标的唯一键;文案走 operations.cat.*) */
-export type OperationCategory = 'write' | 'daq' | 'aml' | 'recipe' | 'rollback' | 'alarm' | 'line' | 'manual' | 'system'
+export type OperationCategory = 'write' | 'daq' | 'aml' | 'recipe' | 'rollback' | 'alarm' | 'line' | 'manual' | 'analysis' | 'system'
 
-export const OPERATION_KINDS: OperationCategory[] = ['write', 'recipe', 'rollback', 'daq', 'alarm', 'aml', 'line', 'manual', 'system']
+export const OPERATION_KINDS: OperationCategory[] = ['write', 'recipe', 'rollback', 'daq', 'alarm', 'aml', 'line', 'manual', 'analysis', 'system']
 
-/** REST kind 筛选值:与 audit_log.kind 对齐(aml 是建模动作的 kind,其余按 kind 直查) */
-export const OPERATION_KIND_FILTERS = ['write', 'recipe', 'rollback', 'daq', 'alarm', 'aml', 'manual', 'line', 'system'] as const
+/** REST kind 筛选值:与 audit_log.kind 对齐(aml 是建模动作的 kind,其余按 kind 直查;analysis=分析留痕) */
+export const OPERATION_KIND_FILTERS = ['write', 'recipe', 'rollback', 'daq', 'alarm', 'aml', 'manual', 'line', 'analysis', 'system'] as const
 
 /** 行 → 分类:kind 优先,action 前缀兜底(audit_log 的 kind 与 action 是两套自由面) */
 export function classifyOpsRow(row: OpsLogRow): OperationCategory {
@@ -27,6 +27,7 @@ export function classifyOpsRow(row: OpsLogRow): OperationCategory {
   if (row.kind === 'daq' || row.action.startsWith('daq.')) return 'daq'
   if (row.kind === 'line' || row.action.startsWith('line.')) return 'line'
   if (row.kind === 'manual') return 'manual'
+  if (row.kind === 'analysis' || row.action.startsWith('analysis.')) return 'analysis'
   return 'system'
 }
 
@@ -40,6 +41,7 @@ export const CATEGORY_ICONS: Record<OperationCategory, string> = {
   alarm: 'i-tabler-alert-triangle',
   line: 'i-tabler-player-play',
   manual: 'i-tabler-user',
+  analysis: 'i-tabler-file-analytics',
   system: 'i-tabler-server',
 }
 

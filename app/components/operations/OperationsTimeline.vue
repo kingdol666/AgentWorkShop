@@ -47,7 +47,7 @@ function detailOf(row: OpsLogRow): string {
   }
 }
 
-const CAT_ORDER: OperationCategory[] = ['write', 'daq', 'aml', 'recipe', 'rollback', 'alarm', 'line', 'manual', 'system']
+const CAT_ORDER: OperationCategory[] = ['write', 'daq', 'aml', 'recipe', 'rollback', 'alarm', 'line', 'manual', 'analysis', 'system']
 function statsPairs(): Array<{ key: OperationCategory, count: number }> {
   const out: Record<string, number> = {}
   for (const r of props.rows) {

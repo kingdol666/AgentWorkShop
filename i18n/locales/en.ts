@@ -1221,6 +1221,7 @@ export default {
       alarm: 'Alarm',
       line: 'Line',
       manual: 'Manual',
+      analysis: 'Analysis',
       system: 'System',
     },
   },
