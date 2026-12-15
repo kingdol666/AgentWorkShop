@@ -33,19 +33,22 @@ test('ClusterStream and ClusterRoute use the rich Markdown renderer with copy su
   assert.doesNotMatch(route, /v-html="shownRendered/)
 })
 
-test('SessionThread wraps replies in MarkdownContent, exposes copy buttons and hides duplicate artifacts', () => {
+test('SessionThread wraps replies in MarkdownContent, exposes copy buttons and hides duplicate output artifacts', () => {
   const thread = read('app/components/workshop/session-chat/SessionThread.vue')
   assert.match(thread, /<MarkdownContent/)
   assert.match(thread, /:members="mentionMembers"/)
   assert.match(thread, /messageTextsByAgent/)
-  assert.match(thread, /artifactText\(block\)/)
+  assert.match(thread, /artifactTextFromEvents\(block\.events\)/)
+  assert.match(thread, /artifacts\.every\(isOutputArtifact\)/)
+  assert.match(thread, /copyText\(messageBody\(m\), m\.id\)/)
   assert.match(thread, /st-copy-text/)
   assert.doesNotMatch(thread, /v-html="html\(/)
 })
 
-test('ClusterArtifact skips duplicate artifacts instead of raw fold UI', () => {
+test('ClusterArtifact keeps named deliverables and skips duplicate output artifacts', () => {
   const src = read('app/components/workshop/blocks/ClusterArtifact.vue')
-  assert.match(src, /!block\.dupStream/)
+  assert.match(src, /artifactsFromEvents/)
+  assert.match(src, /!isOutputArtifact\(artifact\)/)
   assert.match(src, /workshop-artifact-card/)
   assert.doesNotMatch(src, /dup-note/)
   assert.doesNotMatch(src, /k49les002|expanded/)

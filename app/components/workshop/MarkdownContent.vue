@@ -7,9 +7,10 @@
  *  - 统一的阅读排版与代码块头栏（语言 + 复制），支持流式光标；
  *  - 内建复制按钮（传入 show-copy）；代码块复制由 useCodeCopy 事件委托处理。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import { renderRichMarkdown } from '@/app/composables/workshop/event-blocks/markdown-rich'
 import type { MentionMember } from '@/app/composables/workshop/event-blocks/mentions'
+import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
 
 const props = withDefaults(defineProps<{
   source: string
@@ -17,21 +18,17 @@ const props = withDefaults(defineProps<{
   streaming?: boolean
   showCopy?: boolean
   copyLabel?: string
-  variant?: 'agent' | 'user' | 'compact'
+  compact?: boolean
 }>(), {
   members: () => [],
   streaming: false,
   showCopy: false,
   copyLabel: '',
-  variant: 'agent',
+  compact: false,
 })
 
 const { t } = useI18n()
-const copied = ref(false)
-let copyTimer: ReturnType<typeof setTimeout> | undefined
-onBeforeUnmount(() => {
-  if (copyTimer) clearTimeout(copyTimer)
-})
+const { copied, copyText: writeClipboard } = useCopyFeedback<boolean>(1600)
 
 const copyText = computed(() => props.copyLabel || t('common.copy'))
 const copiedText = computed(() => t('common.copied'))
@@ -41,24 +38,14 @@ const html = computed(() => renderRichMarkdown(props.source, {
 }))
 
 async function copySource(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(props.source)
-    copied.value = true
-    if (copyTimer) clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => {
-      copied.value = false
-    }, 1600)
-  }
-  catch {
-    copied.value = false
-  }
+  await writeClipboard(props.source, true)
 }
 </script>
 
 <template>
   <div
     class="aw-md"
-    :class="[`is-${variant}`, { 'is-streaming': streaming }]"
+    :class="{ 'is-compact': compact, 'is-streaming': streaming }"
   >
     <!-- eslint-disable vue/no-v-html -- renderRichMarkdown escapes raw HTML and restricts links -->
     <div

@@ -1,23 +1,23 @@
 <script setup lang="ts">
 /**
  * 交付物群 —— 一般信息块，直接按 Markdown 渲染（不再原始文本 + 折叠展开）。
- * 与相邻流式回复重复的交付物（dupStream）不再重复渲染正文，避免同一回复出现两遍。
+ * 与相邻流式回复重复的 output 交付物不再重复渲染正文；命名的 deliverable 保持可见。
  */
 import { computed } from 'vue'
 import type { EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { artifactsFromEvents, isOutputArtifact } from '@/app/composables/workshop/event-blocks/artifacts'
 
 const props = defineProps<{ block: EventBlock }>()
 
-const artifacts = computed(() =>
-  props.block.events
-    .filter(e => e.type === 'a2a.artifact')
-    .map(e => (e.payload as { taskId?: string, artifact: { artifactId: string, name?: string, parts: Array<{ text?: string }> } }).artifact),
-)
+const artifacts = computed(() => {
+  const list = artifactsFromEvents(props.block.events)
+  return props.block.dupStream ? list.filter(artifact => !isOutputArtifact(artifact)) : list
+})
 </script>
 
 <template>
   <div
-    v-if="!block.dupStream && artifacts.length"
+    v-if="artifacts.length"
     class="artifact-cluster"
   >
     <workshop-artifact-card

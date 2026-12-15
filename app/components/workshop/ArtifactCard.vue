@@ -4,18 +4,16 @@
  * 文本/Markdown 直接走 MarkdownContent；JSON 结构化作 ```json 围栏代码展示；
  * 每个交付物块提供可见复制按钮。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import MarkdownContent from './MarkdownContent.vue'
+import { artifactTextOf, type ArtifactPayload } from '@/app/composables/workshop/event-blocks/artifacts'
+import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
 
-const props = defineProps<{
-  artifact: { artifactId: string, name?: string, parts: Array<{ text?: string }> }
-}>()
+const props = defineProps<{ artifact: ArtifactPayload }>()
 
 const { t } = useI18n()
 
-const text = computed(() =>
-  props.artifact.parts.map(p => p.text ?? '').join('\n').trim(),
-)
+const text = computed(() => artifactTextOf(props.artifact).trim())
 
 const isJson = computed(() => {
   const value = text.value
@@ -50,24 +48,10 @@ const markdownSource = computed(() => {
   return isJson.value ? `\`\`\`json\n${text.value}\n\`\`\`` : text.value
 })
 
-const copied = ref(false)
-let copyTimer: ReturnType<typeof setTimeout> | undefined
-onBeforeUnmount(() => {
-  if (copyTimer) clearTimeout(copyTimer)
-})
+const { copied, copyText } = useCopyFeedback<boolean>(1500)
 
 async function copy(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text.value)
-    copied.value = true
-    if (copyTimer) clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => {
-      copied.value = false
-    }, 1500)
-  }
-  catch {
-    copied.value = false
-  }
+  await copyText(text.value, true)
 }
 </script>
 

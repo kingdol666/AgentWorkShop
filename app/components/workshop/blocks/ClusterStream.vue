@@ -53,7 +53,6 @@ const full = computed(() => buildStreamText(props.block))
       :members="members"
       :streaming="!block.settled"
       :show-copy="true"
-      variant="agent"
     />
   </div>
 </template>

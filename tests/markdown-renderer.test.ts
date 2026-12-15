@@ -29,12 +29,13 @@ test('renders fenced code with language header and copy button; unclosed fences 
 })
 
 test('sanitizes links/images and keeps safe external links', () => {
-  const html = renderRichMarkdown('[ok](https://example.com) [bad](javascript:alert(1)) [data](data:text/html,x) ![img](javascript:x)')
+  const html = renderRichMarkdown('[ok](https://example.com) [bad](javascript:alert(1)) [data](data:text/html,x) ![img](javascript:x) ![safe](https://example.com/a.png)')
   assert.match(html, /<a href="https:\/\/example.com" target="_blank" rel="noopener noreferrer">ok<\/a>/)
   assert.equal(/javascript:/i.test(html), false)
   assert.equal(/data:text/i.test(html), false)
   assert.match(html, / bad data /)
   assert.match(html, /<span class="md-image-alt">\[img\]<\/span>/)
+  assert.match(html, /<img src="https:\/\/example\.com\/a\.png" alt="safe"[^>]*loading="lazy" referrerpolicy="no-referrer">/)
 })
 
 test('wraps tables for horizontal scroll and renders task list checkboxes', () => {
@@ -54,4 +55,17 @@ test('restores mention pills and citation code spans', () => {
   })
   assert.match(html, /class="md-mention" data-agent-id="a-1">@Alice</)
   assert.match(html, /<code class="md-citation">\[space:s\/doc:x#chunk-1\]<\/code>/)
+})
+
+test('mentions and citations stay plain inside code and link destinations', () => {
+  const html = renderRichMarkdown(
+    'Inline `@Alice [space:s/doc:x#chunk-1]`\n\n```text\n@Alice [space:s/doc:x#chunk-1]\n```\n\n[@Alice](https://example.com/@Alice)',
+    { members: [{ agentId: 'a-1', name: 'Alice' }] },
+  )
+  assert.match(html, /<code>@Alice \[space:s\/doc:x#chunk-1\]<\/code>/)
+  assert.match(html, /<pre><code>@Alice \[space:s\/doc:x#chunk-1\]<\/code><\/pre>/)
+  assert.match(html, /href="https:\/\/example\.com\/@Alice"/)
+  assert.equal((html.match(/md-mention/g) ?? []).length, 1)
+  assert.doesNotMatch(html, /<code>[^<]*<(?:span|code)\b/)
+  assert.doesNotMatch(html, /<a href="[^"]*</)
 })

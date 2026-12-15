@@ -14,6 +14,8 @@ import { message as toast } from 'ant-design-vue'
 import EventBlock from '@/app/components/workshop/EventBlock.vue'
 import { useCodeCopy } from '@/app/composables/useCodeCopy'
 import { normText, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
+import { artifactTextFromEvents, artifactsFromEvents, isOutputArtifact } from '@/app/composables/workshop/event-blocks/artifacts'
+import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
 import { agentHueColor, blockHasVisibleContent, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import type { ChannelMessageDto, ChannelSessionSummaryDto, SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { AepHitlItem } from '#shared/workshop-protocol'
@@ -107,17 +109,6 @@ function messageBody(m: ChannelMessageDto): string {
   return invokedSkill(m)?.args ?? textOf(m)
 }
 
-function artifactText(block: EventBlockModel): string {
-  return block.events
-    .filter(event => event.type === 'a2a.artifact')
-    .map((event) => {
-      const parts = (event.payload as { artifact?: { parts?: Array<{ text?: string }> } }).artifact?.parts ?? []
-      return parts.map(part => part.text ?? '').join('\n')
-    })
-    .join('\n')
-    .trim()
-}
-
 const messageTextsByAgent = computed(() => {
   const map = new Map<string, Set<string>>()
   for (const message of props.messages) {
@@ -172,10 +163,13 @@ function entryVisible(entry: ThreadEntry): boolean {
   if (!('activity' in entry)) return true
   const block = entry.activity.block
   if (!blockHasVisibleContent(block)) return false
-  // 交付物与同 Agent 的最终回复正文一致时只渲染回复本身，避免同一内容出现两次。
+  // 与同 Agent 最终回复正文一致的 output 工件只渲染回复本身；命名交付物保持可见。
   if (block.kind === 'artifact' && block.agentId) {
-    const text = normText(artifactText(block))
-    if (text && messageTextsByAgent.value.get(block.agentId)?.has(text)) return false
+    const artifacts = artifactsFromEvents(block.events)
+    if (artifacts.length && artifacts.every(isOutputArtifact)) {
+      const text = normText(artifactTextFromEvents(block.events))
+      if (text && messageTextsByAgent.value.get(block.agentId)?.has(text)) return false
+    }
   }
   return true
 }
@@ -212,25 +206,12 @@ function hitlAgentName(item: AepHitlItem): string {
   return (item.agentName || 'Agent').replace(/·session·\d+$/, '')
 }
 
-const copiedId = ref<string | null>(null)
-let copiedTimer: ReturnType<typeof setTimeout> | undefined
-onUnmounted(() => {
-  if (copiedTimer) clearTimeout(copiedTimer)
-})
+const { copied: copiedId, copyText } = useCopyFeedback<string>(1500)
 
 async function copy(m: ChannelMessageDto): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(textOf(m))
-    copiedId.value = m.id
-    if (copiedTimer) clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => {
-      copiedId.value = null
-    }, 1500)
-    toast.success(t('common.copied'))
-  }
-  catch {
-    toast.error(t('sessionThread.copyFailed'))
-  }
+  const ok = await copyText(messageBody(m), m.id)
+  if (ok) toast.success(t('common.copied'))
+  else toast.error(t('sessionThread.copyFailed'))
 }
 
 function toBottom(smooth = false): void {
@@ -396,7 +377,7 @@ defineExpose({ toBottom })
                   :source="messageBody(entry.message)"
                   :members="mentionMembers"
                   :show-copy="true"
-                  variant="compact"
+                  compact
                 />
               </article>
 
@@ -477,7 +458,6 @@ defineExpose({ toBottom })
                         :source="messageBody(entry.message)"
                         :members="mentionMembers"
                         :show-copy="false"
-                        :variant="entry.message.fromAgentId ? 'agent' : 'user'"
                       />
                       <span
                         v-if="metaString(entry.message, 'x-aw-require-reply') === 'true' && entry.message.state === 'pending'"

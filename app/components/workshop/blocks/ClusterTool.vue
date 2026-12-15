@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import { TOOL_META, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { projectToolCalls, type ToolCallRow } from '@/app/composables/workshop/event-blocks/tool-calls'
 import { summarizeToolCalls, toolViewOf, type ToolView } from '@/app/composables/workshop/event-blocks/tool-files'
 import { timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
+import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
 import { useVisibleInterval } from '@/app/composables/workshop/useVisibleInterval'
 import ToolFileViewer from './tool/ToolFileViewer.vue'
 
@@ -173,23 +174,11 @@ function inlineResultOf(call: CallRow): string {
   return resultOf(call)
 }
 
-const copiedSeq = ref<number | null>(null)
-let copiedTimer: ReturnType<typeof setTimeout> | undefined
-onBeforeUnmount(() => {
-  if (copiedTimer) clearTimeout(copiedTimer)
-})
+const { copied: copiedSeq, copyText } = useCopyFeedback<number>(1500)
 async function copyResult(call: CallRow): Promise<void> {
   const value = resultOf(call)
   if (!value) return
-  try {
-    await navigator.clipboard.writeText(value)
-    copiedSeq.value = call.seq
-    if (copiedTimer) clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => {
-      copiedSeq.value = null
-    }, 1500)
-  }
-  catch { /* clipboard unavailable */ }
+  await copyText(value, call.seq)
 }
 </script>
 
@@ -277,10 +266,14 @@ async function copyResult(call: CallRow): Promise<void> {
                 aria-hidden="true"
               />
               <span
-                v-if="call.state === 'ok' && inlineResultOf(call)"
+                v-if="inlineResultOf(call)"
                 class="tool-state-text tool-result-inline"
                 :title="inlineResultOf(call)"
-              >{{ inlineResultOf(call) }}</span>
+              >
+                {{ $t(`workshopActivity.toolState.${call.state}`) }}<template v-if="elapsedOf(call)">
+                  · {{ elapsedOf(call) }}
+                </template> · {{ inlineResultOf(call) }}
+              </span>
               <span
                 v-else-if="call.state !== 'running' || elapsedOf(call)"
                 class="tool-state-text"

@@ -174,7 +174,7 @@ const hasMore = computed(() => rows.value.length > MAX)
         :source="r.text"
         :members="members"
         :show-copy="true"
-        variant="compact"
+        compact
       />
     </div>
     <button

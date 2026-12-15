@@ -7,7 +7,7 @@
  */
 import { Marked } from 'marked'
 import { escapeHtml } from './markdown'
-import { maskMentions, restoreMentions, type MentionMember } from './mentions'
+import { maskMentions, type MentionMember } from './mentions'
 
 export interface RichMarkdownOptions {
   members?: MentionMember[]
@@ -16,6 +16,8 @@ export interface RichMarkdownOptions {
 }
 
 const CITATION_PATTERN = /\[space:[^\]\n]+\/doc:[^\]\n]+#(?:chunk-?|c)[\w-]+\]/g
+const MENTION_SLOT = /\uE000M(\d+)\uE000/g
+const CITATION_SLOT = /\uE000C(\d+)\uE000/g
 
 /** Extract an explicit URL scheme with character scanning (no regex engine). */
 function schemeOf(url: string): string {
@@ -53,7 +55,7 @@ function languageOf(raw: unknown): string {
   return value.replace(/[^\w.+#-]/g, '').slice(0, 32) || 'text'
 }
 
-function rendererFor(copyLabel: string): Marked {
+function createParser(copyLabel: string): Marked {
   return new Marked({
     gfm: true,
     breaks: false,
@@ -83,7 +85,7 @@ function rendererFor(copyLabel: string): Marked {
           return `<span class="md-image-alt">[${alt || 'image'}]</span>`
         }
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
-        return `<img src="${escapeHtml(src)}" alt="${alt}"${titleAttr} loading="lazy">`
+        return `<img src="${escapeHtml(src)}" alt="${alt}"${titleAttr} loading="lazy" referrerpolicy="no-referrer">`
       },
       checkbox({ checked }: { checked?: boolean }) {
         return `<span class="md-task-check${checked ? ' is-checked' : ''}" aria-hidden="true">${checked ? '✓' : ''}</span>`
@@ -92,20 +94,117 @@ function rendererFor(copyLabel: string): Marked {
   })
 }
 
-const rendererCache = new Map<string, Marked>()
+const parserCache = new Map<string, Marked>()
 
-function markedFor(copyLabel: string): Marked {
-  let instance = rendererCache.get(copyLabel)
+function parserFor(copyLabel: string): Marked {
+  let instance = parserCache.get(copyLabel)
   if (!instance) {
-    instance = rendererFor(copyLabel)
-    rendererCache.set(copyLabel, instance)
+    instance = createParser(copyLabel)
+    parserCache.set(copyLabel, instance)
   }
   return instance
 }
 
+function restoreMentionText(hit: MentionMember): string {
+  return `@${escapeHtml(hit.name)}`
+}
+
+function restoreCitationText(original: string): string {
+  return escapeHtml(original)
+}
+
+function restoreTextSegment(segment: string, inCode: boolean, hits: MentionMember[], citations: string[]): string {
+  let out = segment.replace(CITATION_SLOT, (_match, index: string) => {
+    const original = citations[Number(index)]
+    if (original === undefined) return ''
+    return inCode
+      ? restoreCitationText(original)
+      : `<code class="md-citation">${restoreCitationText(original)}</code>`
+  })
+  if (hits.length) {
+    out = out.replace(MENTION_SLOT, (_match, index: string) => {
+      const hit = hits[Number(index)]
+      if (!hit) return ''
+      return inCode
+        ? restoreMentionText(hit)
+        : `<span class="md-mention" data-agent-id="${escapeHtml(hit.agentId)}">${restoreMentionText(hit)}</span>`
+    })
+  }
+  return out
+}
+
+/** Inside tag attributes placeholders must remain plain escaped text, never HTML. */
+function restoreTagSegment(tag: string, hits: MentionMember[], citations: string[]): string {
+  let out = tag.replace(CITATION_SLOT, (_match, index: string) => {
+    const original = citations[Number(index)]
+    return original === undefined ? '' : restoreCitationText(original)
+  })
+  if (hits.length) {
+    out = out.replace(MENTION_SLOT, (_match, index: string) => {
+      const hit = hits[Number(index)]
+      return hit ? restoreMentionText(hit) : ''
+    })
+  }
+  return out
+}
+
+function tagNameOf(tag: string): { name: string, closing: boolean } | null {
+  let i = 1
+  let closing = false
+  if (tag[i] === '/') {
+    closing = true
+    i++
+  }
+  if (i >= tag.length) return null
+  const first = tag.charCodeAt(i)
+  if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122))) return null
+  let name = ''
+  while (i < tag.length) {
+    const ch = tag[i]!
+    const code = ch.charCodeAt(0)
+    const alpha = (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+    const digit = code >= 48 && code <= 57
+    if (alpha || digit || ch === '-') {
+      name += ch.toLowerCase()
+      i++
+    }
+    else break
+  }
+  return name ? { name, closing } : null
+}
+
+/** Restore mention/citation slots with code/attribute-safe context awareness. */
+function restoreSlots(html: string, hits: MentionMember[], citations: string[]): string {
+  if (!hits.length && !citations.length) return html
+  let out = ''
+  let i = 0
+  let codeDepth = 0
+  while (i < html.length) {
+    const lt = html.indexOf('<', i)
+    if (lt < 0) {
+      out += restoreTextSegment(html.slice(i), codeDepth > 0, hits, citations)
+      break
+    }
+    if (lt > i) out += restoreTextSegment(html.slice(i, lt), codeDepth > 0, hits, citations)
+    const gt = html.indexOf('>', lt + 1)
+    if (gt < 0) {
+      out += restoreTagSegment(html.slice(lt), hits, citations)
+      break
+    }
+    const tag = html.slice(lt, gt + 1)
+    out += restoreTagSegment(tag, hits, citations)
+    const info = tagNameOf(tag)
+    if (info && (info.name === 'code' || info.name === 'pre') && !tag.endsWith('/>')) {
+      codeDepth = info.closing ? Math.max(0, codeDepth - 1) : codeDepth + 1
+    }
+    i = gt + 1
+  }
+  return out
+}
+
 /**
  * Render Markdown to trusted HTML for v-html.
- * Mentions are masked before parsing and restored as safe mention pills afterwards.
+ * Mentions and citations are masked before parsing and restored safely afterwards.
  */
 export function renderRichMarkdown(source: string, opts: RichMarkdownOptions = {}): string {
   let text = String(source ?? '')
@@ -116,14 +215,9 @@ export function renderRichMarkdown(source: string, opts: RichMarkdownOptions = {
     const index = citations.push(match) - 1
     return `\uE000C${index}\uE000`
   })
-  let html = markedFor(opts.copyLabel ?? '复制').parse(text, { async: false }) as string
+  let html = parserFor(opts.copyLabel ?? '复制').parse(text, { async: false }) as string
   // Wrap tables in their own horizontal scroll container (matches existing prose styles).
   html = html.replace(/<table>/g, '<div class="md-table-scroll" tabindex="0"><table>')
     .replace(/<\/table>/g, '</table></div>')
-  html = html.replace(/\uE000C(\d+)\uE000/g, (_match, index: string) => {
-    const original = citations[Number(index)]
-    return original === undefined ? '' : `<code class="md-citation">${escapeHtml(original)}</code>`
-  })
-  if (masked.hits.length) html = restoreMentions(html, masked.hits)
-  return html
+  return restoreSlots(html, masked.hits, citations)
 }

@@ -48,7 +48,7 @@ const latest = computed(() => lines.value.at(-1)?.text ?? '')
           class="status-line-md"
           :source="line.text"
           :show-copy="false"
-          variant="compact"
+          compact
         />
       </li>
     </ol>
