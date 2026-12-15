@@ -20,8 +20,17 @@ import { applyTransform, normalizeSignalKind } from '../../../../../shared/daq-p
 import { findDaqTemplate } from '../daq-templates'
 import { log } from './helpers'
 
-/** 订阅失败后的重试退避(避免 sweep 每 250ms 打一次 broker) */
-const PUSH_RETRY_BACKOFF_MS = 5_000
+/** 订阅失败后的重试退避:5s 起指数增长,60s 封顶,带 ±20% 抖动。 */
+export const PUSH_RETRY_BASE_MS = 5_000
+export const PUSH_RETRY_MAX_MS = 60_000
+export const PUSH_WARN_INTERVAL_MS = 5 * 60_000
+
+export function pushRetryDelayMs(failures: number, random: () => number = Math.random): number {
+  const n = Math.max(1, Math.trunc(Number.isFinite(failures) ? failures : 1))
+  const base = Math.min(PUSH_RETRY_MAX_MS, PUSH_RETRY_BASE_MS * 2 ** Math.min(n - 1, 4))
+  const sample = Math.min(Math.max(Number(random()) || 0, 0), 1)
+  return Math.round(base * (0.8 + sample * 0.4))
+}
 
 /** 停线缓存值的最大补种年龄(超过视为无关,等设备新报文) */
 export const RETAINED_SEED_MAX_AGE_MS = 600_000
@@ -67,6 +76,10 @@ export abstract class DaqControllerPush extends DaqControllerState {
   protected pushPending = new Set<string>()
   /** 订阅失败重试时刻(nodeId → epoch ms) */
   protected pushRetryAt = new Map<string, number>()
+  /** 连续订阅失败次数(nodeId → count;成功/配置变更清零) */
+  protected pushRetryAttempts = new Map<string, number>()
+  /** 订阅失败告警去重(nodeId → 上次告警时间/文案;同因 5 分钟内不重复刷日志) */
+  protected pushWarnMeta = new Map<string, { at: number, msg: string }>()
 
   /** 样本入队(由 ingest 层实现;push 只负责生产) */
   protected abstract publishSample(env: DaqSampleEnvelope): void
@@ -129,7 +142,11 @@ export abstract class DaqControllerPush extends DaqControllerState {
       if (!this.repo.byId(id)) void this.stopPushBinding(id)
     }
     for (const id of [...this.pushRetryAt.keys()]) {
-      if (!this.repo.byId(id)) this.pushRetryAt.delete(id)
+      if (!this.repo.byId(id)) {
+        this.pushRetryAt.delete(id)
+        this.pushRetryAttempts.delete(id)
+        this.pushWarnMeta.delete(id)
+      }
     }
   }
 
@@ -161,25 +178,37 @@ export abstract class DaqControllerPush extends DaqControllerState {
         return
       }
       this.pushRetryAt.delete(nodeId)
+      this.pushRetryAttempts.delete(nodeId)
+      this.pushWarnMeta.delete(nodeId)
       live.lastError = null
       log.info(`[daq-push] ${live.name}(${nodeId}) ${live.driver} 被动订阅已建立`)
     }
     catch (err) {
       this.pushBindings.delete(nodeId)
       const msg = err instanceof Error ? err.message : String(err)
+      const now = Date.now()
+      const failures = (this.pushRetryAttempts.get(nodeId) ?? 0) + 1
+      const delayMs = pushRetryDelayMs(failures)
+      this.pushRetryAttempts.set(nodeId, failures)
       const live = this.repo.byId(nodeId)
       if (live && this.running) {
         live.lastError = `被动订阅建立失败:${msg}`
         live.quality = 'bad'
         live.staleSince = live.staleSince ?? new Date().toISOString()
         if (live.state !== 'alarm') live.state = 'offline'
-        const now = Date.now()
         if (now - (this.pushRetryAt.get(nodeId) ?? 0) > 30_000) {
           this.broadcastDriverError(live, `被动订阅建立失败:${msg}`)
         }
       }
-      if (this.running) this.pushRetryAt.set(nodeId, Date.now() + PUSH_RETRY_BACKOFF_MS)
-      log.warn(`[daq-push] ${node.name}(${nodeId}) 订阅失败(5s 后重试): ${msg}`)
+      if (this.running) this.pushRetryAt.set(nodeId, now + delayMs)
+      // 失效 broker 长期不可达时,8 个节点每 5s 各刷一行会把日志刷到 65MB 并持续唤醒事件循环。
+      // 同节点同原因 5 分钟只告警一次,其余失败仅保留节点 lastError/quality 状态。
+      const warn = this.pushWarnMeta.get(nodeId)
+      const shouldWarn = !warn || warn.msg !== msg || now - warn.at >= PUSH_WARN_INTERVAL_MS
+      if (shouldWarn && this.running) {
+        log.warn(`[daq-push] ${node.name}(${nodeId}) 订阅失败(${Math.round(delayMs / 1000)}s 后重试,第 ${failures} 次): ${msg}`)
+        this.pushWarnMeta.set(nodeId, { at: now, msg })
+      }
     }
     finally {
       this.pushPending.delete(nodeId)
@@ -191,6 +220,8 @@ export abstract class DaqControllerPush extends DaqControllerState {
     this.pushBindings.delete(nodeId)
     this.pushPending.delete(nodeId)
     this.pushRetryAt.delete(nodeId)
+    this.pushRetryAttempts.delete(nodeId)
+    this.pushWarnMeta.delete(nodeId)
     if (!b) return
     try {
       await b.stop()
@@ -203,6 +234,8 @@ export abstract class DaqControllerPush extends DaqControllerState {
    *  等满退避窗"(实测 broker 长期死亡后修正 endpoint,热修被迫重建节点)。 */
   protected daqPushRearm(nodeId: string): void {
     this.pushRetryAt.delete(nodeId)
+    this.pushRetryAttempts.delete(nodeId)
+    this.pushWarnMeta.delete(nodeId)
     void this.stopPushBinding(nodeId)
     // 死连接驱逐:broker 长期死亡后池内条目可能处于僵尸态(mqtt.js 重连循环不再推进
     // 且永不自愈,实测"重建节点才恢复"的真实根因)。这里按节点当前 broker 键驱逐,

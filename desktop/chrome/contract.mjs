@@ -20,7 +20,15 @@ export const CHROME_CHANNELS = Object.freeze({
   prefs: 'aw-chrome:prefs',
   update: 'aw-chrome:update',
   updateState: 'aw-chrome:update-state',
+  serviceAction: 'aw-chrome:service-action',
 })
+
+/** 标题栏可触发的本机服务动作(窗口控制之外的白名单;当前只有重连探活)。 */
+export const CHROME_SERVICE_ACTIONS = Object.freeze(['reconnect'])
+
+export function isChromeServiceAction(value) {
+  return typeof value === 'string' && CHROME_SERVICE_ACTIONS.includes(value)
+}
 
 export const UPDATE_CENTER_CHANNELS = Object.freeze({
   action: 'aw-update-center:action',
@@ -38,6 +46,10 @@ export const APP_CHANNELS = Object.freeze({
   set: 'aw-app:set',
   action: 'aw-app:action',
   state: 'aw-app:state',
+  backendStatus: 'aw-app:backend-status',
+  backendState: 'aw-app:backend-state',
+  backendReconnect: 'aw-app:backend-reconnect',
+  backendRestart: 'aw-app:backend-restart',
   revealWorkspaceToken: 'aw-app:reveal-workspace-token',
   chooseDirectory: 'aw-app:choose-directory',
 })

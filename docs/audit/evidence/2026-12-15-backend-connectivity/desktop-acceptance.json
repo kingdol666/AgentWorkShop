@@ -1,0 +1,145 @@
+{
+  "generatedAt": "2026-12-15T08:21:45.494Z",
+  "home": "D:\\tmp\\aw-connectivity-accept-0305\\desktop-home",
+  "pass": 17,
+  "fail": 0,
+  "results": [
+    {
+      "id": "D0",
+      "name": "验收使用独立 AW_HOME，不触碰真实用户数据目录",
+      "pass": true,
+      "detail": "D:\\tmp\\aw-connectivity-accept-0305\\desktop-home != c:/users/87287/.agentworkshop"
+    },
+    {
+      "id": "D1",
+      "name": "隔离桌面端启动到 ready/online/窗口可见",
+      "pass": true,
+      "detail": "exe=D:\\tmp\\aw-portable-0303\\desktop\\node_modules\\electron\\dist\\electron.exe startup=3647ms port=59720 origin=http://127.0.0.1:59720 version=0.30.5"
+    },
+    {
+      "id": "D2",
+      "name": "桌面状态文件包含后端健康监控字段",
+      "pass": true,
+      "detail": "{\"latencyMs\":270,\"consecutiveFailures\":0,\"lastOkAt\":1797322891431,\"lastError\":null,\"version\":\"0.30.5\",\"uptimeMs\":1726,\"restartCount\":0}"
+    },
+    {
+      "id": "D2b",
+      "name": "隔离桌面环境注册管理员成功",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "D3",
+      "name": "桌面应用界面顶栏后端状态显示在线",
+      "pass": true,
+      "detail": "后端正常 3ms"
+    },
+    {
+      "id": "D4",
+      "name": "桌面标题栏服务状态为在线且可点击重连",
+      "pass": true,
+      "detail": "{\"text\":\"已连接\",\"state\":\"online\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "id": "D4b",
+      "name": "登录后桌面应用 WebSocket 实时连接建立",
+      "pass": true,
+      "detail": "ws-dot live"
+    },
+    {
+      "id": "D5",
+      "name": "状态弹层展示延迟/版本/事件循环延迟/桌面服务详情",
+      "pass": true,
+      "detail": "后端服务连接正常 后端服务运行正常，连接稳定。 · 3 ms 延迟 3 ms 版本 0.30.5 运行时长 2s 事件循环延迟 8 ms 最近正常 16:21:32 连续失败 0 次 立即重连 重启后端"
+    },
+    {
+      "id": "D6",
+      "name": "桌面端状态弹层提供“重启后端”入口",
+      "pass": true,
+      "detail": "restart button present"
+    },
+    {
+      "id": "D7",
+      "name": "重启使用就地二次确认并说明中断影响",
+      "pass": true,
+      "detail": "重启会短暂中断正在运行的任务，会话与已保存数据不会丢失。确定重启后端服务？ 确认重启 取消"
+    },
+    {
+      "id": "D8",
+      "name": "取消重启零请求:后端进程/运行时长/页面/重启计数均未变化",
+      "pass": true,
+      "detail": "{\"pidBefore\":150688,\"pidAfterCancel\":150688,\"uptimeBefore\":4563,\"uptimeAfterCancel\":6409,\"markerAfterCancel\":\"keep\",\"restartCountBefore\":0,\"restartCountAfter\":0}"
+    },
+    {
+      "id": "D9",
+      "name": "确认重启后后端重建、页面自动重载并恢复在线",
+      "pass": true,
+      "detail": "durMs=3066 pidBefore=150688 pidAfter=160824 uptimeReset=2608ms port=59720"
+    },
+    {
+      "id": "D10",
+      "name": "后端进程意外退出时桌面端展示连接异常横幅",
+      "pass": true,
+      "detail": "degraded 后端服务响应异常 后端连接出现波动，正在自动重试并检查服务状态… 连接波动 立即重连 重启后端"
+    },
+    {
+      "id": "D11",
+      "name": "无人工操作，桌面壳有界自动恢复后端并重载页面",
+      "pass": true,
+      "detail": "recoveryMs=4848 pidCrash=160824 newPid=158284 port=59720"
+    },
+    {
+      "id": "D12",
+      "name": "标题栏服务状态按钮点击触发重连探活且保持在线",
+      "pass": true,
+      "detail": "{\"text\":\"已连接\",\"state\":\"online\"}"
+    },
+    {
+      "id": "D13",
+      "name": "自动恢复后桌面状态文件 ready/online 且健康字段已更新",
+      "pass": true,
+      "detail": "{\"latencyMs\":null,\"consecutiveFailures\":0,\"lastOkAt\":1797322902653,\"lastError\":null,\"version\":null,\"uptimeMs\":0,\"restartCount\":2}"
+    },
+    {
+      "id": "D14",
+      "name": "桌面壳全程无未捕获 Promise 异常/ReferenceError",
+      "pass": true,
+      "detail": "electron log clean"
+    }
+  ],
+  "finalStatus": {
+    "schema": 1,
+    "product": "AgentWorkShop",
+    "pid": 146896,
+    "version": "0.30.5",
+    "phase": "ready",
+    "bootStage": "ready",
+    "service": "online",
+    "port": 59720,
+    "origin": "http://127.0.0.1:59720",
+    "windowVisible": true,
+    "windowFocused": true,
+    "trayCreated": true,
+    "settings": {
+      "closeToTray": true,
+      "launchAtLogin": false,
+      "startHidden": false,
+      "trayNotifications": true,
+      "autoCheckUpdates": true,
+      "autoUpdate": false,
+      "updateProxyMode": "system"
+    },
+    "backend": {
+      "latencyMs": null,
+      "consecutiveFailures": 0,
+      "lastOkAt": 1797322902653,
+      "lastError": null,
+      "version": null,
+      "uptimeMs": 0,
+      "restartCount": 2
+    },
+    "startedAt": "2026-12-15T08:21:29.068Z",
+    "updatedAt": "2026-12-15T08:21:42.669Z",
+    "lastError": null
+  }
+}

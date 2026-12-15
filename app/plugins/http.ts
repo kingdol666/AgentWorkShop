@@ -6,6 +6,7 @@ import axios, {
 } from 'axios'
 import { message } from 'ant-design-vue'
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
+import { emitBackendSignal } from '~/utils/backend-connectivity'
 
 /**
  * HTTP 请求层（基于 axios 封装）
@@ -15,6 +16,16 @@ import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
  */
 export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig().public
+  let lastBackendToastAt = 0
+
+  /** 断连提示由全局横幅持续展示,toast 只做低频兜底,避免并发请求刷屏。 */
+  const toastBackendIssue = (text: string) => {
+    if (!import.meta.client) return
+    const now = Date.now()
+    if (now - lastBackendToastAt < 5_000) return
+    lastBackendToastAt = now
+    message.error(text)
+  }
 
   const instance: AxiosInstance = axios.create({
     baseURL: config.apiBase as string,
@@ -35,10 +46,15 @@ export default defineNuxtPlugin(() => {
 
   // 响应拦截：统一解包 + 错误提示
   instance.interceptors.response.use(
-    (res: AxiosResponse) => res.data,
+    (res: AxiosResponse) => {
+      emitBackendSignal({ type: 'request-ok' })
+      return res.data
+    },
     (error) => {
-      const status = error?.response?.status
-      const msg = error?.response?.data?.message || error.message || '请求失败'
+      const status = Number(error?.response?.status ?? 0)
+      const originalMsg = error?.response?.data?.message || error?.message || '请求失败'
+      const isTimeout = error?.code === 'ECONNABORTED' || /timeout/i.test(String(error?.message ?? ''))
+      const networkFailure = !status
 
       if (status === 401) {
         // 单次自愈重试:cookie 罐驱逐/上下文时序导致的瞬时 401,重读 token 重放一次;
@@ -54,11 +70,21 @@ export default defineNuxtPlugin(() => {
         // 死 token 收尾(与 apiFetch 共用同一实现:清登录态 + 去重 toast + 登录框)
         handleAuthExpired()
       }
-      else if (status >= 500) {
-        if (import.meta.client) message.error('服务器异常，请稍后重试')
+      else if (networkFailure || status >= 500) {
+        emitBackendSignal({
+          type: 'request-failed',
+          code: networkFailure ? (isTimeout ? 'TIMEOUT' : 'NETWORK') : String(error?.response?.data?.code ?? `HTTP_${status}`),
+          ...(status ? { status } : {}),
+        })
+        const friendly = networkFailure
+          ? (isTimeout ? '请求超时，正在自动检查后端连接' : '无法连接后端服务，正在尝试自动重连')
+          : (originalMsg && originalMsg !== 'Network Error' ? originalMsg : '后端服务暂时不可用，正在检查连接')
+        // 调用方可能直接展示 error.message:替换 axios 的裸 "Network Error"。
+        error.message = friendly
+        toastBackendIssue(friendly)
       }
       else {
-        if (import.meta.client) message.error(msg)
+        if (import.meta.client) message.error(originalMsg)
       }
 
       return Promise.reject(error)

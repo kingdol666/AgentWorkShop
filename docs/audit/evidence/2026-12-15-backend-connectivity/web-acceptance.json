@@ -1,0 +1,95 @@
+{
+  "generatedAt": "2026-12-15T08:20:32.954Z",
+  "port": 59710,
+  "home": "D:\\tmp\\aw-connectivity-accept-0305\\web-home",
+  "pass": 14,
+  "fail": 0,
+  "results": [
+    {
+      "id": "W1",
+      "name": "隔离 home 生产后端启动并在 30s 内 ready",
+      "pass": true,
+      "detail": "startup=3174ms latency=27ms version=0.30.5 lag=0"
+    },
+    {
+      "id": "W2",
+      "name": "健康端点返回事件循环延迟观测 lagMs",
+      "pass": true,
+      "detail": "lagMs=0"
+    },
+    {
+      "id": "W2b",
+      "name": "隔离环境注册管理员成功",
+      "pass": true,
+      "detail": "200 ok"
+    },
+    {
+      "id": "W2c",
+      "name": "浏览器会话登录成功",
+      "pass": true,
+      "detail": "200 {\"code\":0,\"message\":\"ok\",\"data\":{\"user\":{\"id\":\"0ce5339b-2dc5-4a2b-a3a7-b49e41a32ff4\",\"name\":\"Acceptance Owner\",\"email\":\"accept-1797322811284@aw.local\",\"role\":\"admin\",\"createdAt\":\"2"
+    },
+    {
+      "id": "W3",
+      "name": "真实 Chrome 页面顶栏显示后端连接正常",
+      "pass": true,
+      "detail": "后端正常 11ms"
+    },
+    {
+      "id": "W3b",
+      "name": "登录后全局 WebSocket 实时连接建立",
+      "pass": true,
+      "detail": "ws-dot live"
+    },
+    {
+      "id": "W4",
+      "name": "顶栏状态弹层展示延迟/版本/运行状态详情",
+      "pass": true,
+      "detail": "后端服务连接正常 后端服务运行正常，连接稳定。 · 11 ms 延迟 11 ms 版本 0.30.5 运行时长 7s 事件循环延迟 43 ms 最近正常 16:20:15 连续失败 0 次 立即重连"
+    },
+    {
+      "id": "W5",
+      "name": "Web 端不显示桌面专属“重启后端”按钮",
+      "pass": true,
+      "detail": "restart hidden on web"
+    },
+    {
+      "id": "W6",
+      "name": "强杀后端进程树后页面出现“后端连接已断开”横幅",
+      "pass": true,
+      "detail": "pid=155348 after=1721ms text=后端连接已断开 正在自动重连（第 2 次）· 会话与已保存数据仍在本地 连接已断开 立即重连 重启后端仅在桌面端可用"
+    },
+    {
+      "id": "W7",
+      "name": "后端仍离线时点击立即重连保持告警(不误报在线)",
+      "pass": true,
+      "detail": "status=offline"
+    },
+    {
+      "id": "W8",
+      "name": "重启后端后点击立即重连恢复在线并显示恢复提示",
+      "pass": true,
+      "detail": "recoveryClickMs=1151ms; recoveredFlag=true"
+    },
+    {
+      "id": "W9",
+      "name": "再次断连后不点击任何按钮，监控自动重连恢复在线",
+      "pass": true,
+      "detail": "autoRecoveryAfterBackendReady=1025ms"
+    },
+    {
+      "id": "W10",
+      "name": "重连验收期间页面无未捕获异常",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "W11",
+      "name": "多次断连/恢复后 /api/health 仍返回 ready",
+      "pass": true,
+      "detail": "version=0.30.5 uptimeMs=2178"
+    }
+  ],
+  "startupMs": 3174,
+  "pageErrors": []
+}

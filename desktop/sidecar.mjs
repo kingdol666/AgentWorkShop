@@ -160,30 +160,73 @@ export async function startSidecar({ node, backend, home, log, env = process.env
     }
   })
   const client = (route, options = {}) => fetch(`http://${HOST}:${binding.port}${route}`, {
-    ...options, signal: AbortSignal.timeout(1500), redirect: 'error',
+    ...options, signal: options.signal ?? AbortSignal.timeout(1500), redirect: 'error',
   })
-  async function ready() {
-    if (!binding) return false
+  /**
+   * 探活并校验桌面实例 HMAC 证明。返回细粒度状态给主进程做连接监控与重连决策,
+   * 避免只拿到 true/false 无法区分 HTTP 错误、超时与 workshop 启动中。
+   */
+  async function checkHealth({ timeoutMs = 1500 } = {}) {
+    if (!binding) {
+      return { ok: false, status: 0, latencyMs: null, workshop: '', version: '', uptimeMs: null, error: 'not_bound' }
+    }
     const challenge = randomBytes(16).toString('hex')
+    const startedAt = Date.now()
     try {
-      const res = await client('/api/health', { headers: { 'x-aw-desktop-challenge': challenge } })
-      if (!res.ok) return false
-      const { data } = await res.json()
+      const res = await fetch(`http://${HOST}:${binding.port}/api/health`, {
+        headers: { 'x-aw-desktop-challenge': challenge },
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'error',
+      })
+      let raw = null
+      try {
+        raw = await res.json()
+      }
+      catch { /* 非 JSON 响应按 HTTP 状态归类 */ }
+      const data = raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object' ? raw.data : raw
       const expected = createHmac('sha256', secret).update(challenge).digest('hex')
-      return data?.status === 'ok' && data.workshop === 'ready' && data.desktopProof === expected
+      const proofOk = Boolean(data && data.desktopProof === expected)
+      const healthy = res.ok && proofOk && data?.status === 'ok'
+      return {
+        ok: healthy,
+        status: res.status,
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        workshop: typeof data?.workshop === 'string' ? data.workshop : '',
+        version: typeof data?.version === 'string' ? data.version : '',
+        uptimeMs: Number.isFinite(data?.uptimeMs) ? data.uptimeMs : null,
+        error: healthy ? '' : (!res.ok ? `HTTP ${res.status}` : !proofOk ? 'proof_mismatch' : data?.status !== 'ok' ? 'unhealthy' : ''),
+      }
     }
-    catch {
-      return false
+    catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        workshop: '',
+        version: '',
+        uptimeMs: null,
+        error: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'timeout' : (err?.message || 'network'),
+      }
     }
+  }
+  async function ready() {
+    const health = await checkHealth({ timeoutMs: 1500 })
+    return Boolean(health.ok && health.workshop === 'ready')
   }
   async function stop({ gracefulOnly = false } = {}) {
     if (failure || child.exitCode !== null || child.signalCode) return
     // Authenticate the actual listener before sending the stop token.
-    if (await ready()) {
-      await client('/api/system/shutdown', { method: 'POST', headers: { 'x-aw-stop-token': binding.stopToken } }).catch(() => {})
+    // 后端已僵死/未就绪时不再空等 11s 优雅窗:直接走属主校验 + 进程树强杀快速重启。
+    const healthy = await ready().catch(() => false)
+    if (healthy) {
+      await client('/api/system/shutdown', {
+        method: 'POST',
+        headers: { 'x-aw-stop-token': binding.stopToken },
+        signal: AbortSignal.timeout(2000),
+      }).catch(() => {})
+      const result = await Promise.race([closed, wait(8_000, 'timeout', { ref: false })])
+      if (result !== 'timeout' || child.exitCode !== null || child.signalCode) return
     }
-    const result = await Promise.race([closed, wait(11_000, 'timeout', { ref: false })])
-    if (result !== 'timeout' || child.exitCode !== null || child.signalCode) return
     if (gracefulOnly) throw new Error('Desktop server did not exit gracefully')
     if (process.platform === 'win32') {
       // PID must still be our live supervisor and its command line must be the packaged launcher.
@@ -195,9 +238,16 @@ export async function startSidecar({ node, backend, home, log, env = process.env
       if (killed.status !== 0) throw new Error('Could not stop the desktop server process tree')
     }
     else child.kill('SIGTERM')
-    if (await Promise.race([closed, wait(14_000, 'timeout', { ref: false })]) === 'timeout') {
-      throw new Error('Desktop server did not exit')
+    let result = await Promise.race([closed, wait(8_000, 'timeout', { ref: false })])
+    if (result === 'timeout') {
+      if (process.platform === 'win32') throw new Error('Desktop server did not exit')
+      try {
+        child.kill('SIGKILL')
+      }
+      catch { /* 已退出 */ }
+      result = await Promise.race([closed, wait(4_000, 'timeout', { ref: false })])
     }
+    if (result === 'timeout') throw new Error('Desktop server did not exit')
   }
 
   try {
@@ -207,7 +257,7 @@ export async function startSidecar({ node, backend, home, log, env = process.env
         const detail = outputTail.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' | ')
         throw new Error(`Desktop server exited before becoming ready${detail ? `: ${detail}` : ''}`, { cause: failure })
       }
-      if (await ready()) return { origin: `http://${HOST}:${binding.port}`, port: binding.port, pid: child.pid, ready, stop, closed }
+      if (await ready()) return { origin: `http://${HOST}:${binding.port}`, port: binding.port, pid: child.pid, ready, checkHealth, stop, closed }
       await wait(250)
     }
     throw new Error('Desktop server did not become ready')

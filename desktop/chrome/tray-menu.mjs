@@ -18,9 +18,12 @@ function updateLabel(update) {
 
 export function buildTrayMenuModel({ settings, service, port, version, windowVisible, update }) {
   const online = service === 'online'
+  const issue = service === 'degraded' || service === 'offline'
   const serviceLabel = online
     ? `本机服务 · 运行中${port ? ` · 127.0.0.1:${port}` : ''}`
-    : service === 'offline' ? '本机服务 · 已断开' : '本机服务 · 启动中…'
+    : service === 'degraded'
+      ? `本机服务 · 响应缓慢${port ? ` · 127.0.0.1:${port}` : ''}`
+      : service === 'offline' ? '本机服务 · 已断开' : '本机服务 · 启动中…'
   const updateBusy = ['checking', 'downloading', 'paused', 'verifying', 'installing'].includes(update?.status) || update?.busy === true
   const centerLabel = update?.status === 'available'
     ? `打开更新中心 · v${update.version}`
@@ -30,7 +33,8 @@ export function buildTrayMenuModel({ settings, service, port, version, windowVis
     { id: 'reload', label: '重新加载界面', enabled: online },
     { type: 'separator' },
     { id: 'service-status', label: serviceLabel, enabled: false },
-    { id: 'restart-service', label: '重启本地服务…', enabled: online },
+    { id: 'reconnect-service', label: '重新连接本地服务', enabled: issue },
+    { id: 'restart-service', label: '重启本地服务…', enabled: service !== 'connecting' && service !== 'restarting' },
     { type: 'separator' },
     { id: 'open-update-center', label: centerLabel, enabled: true },
     { id: 'check-update', label: updateLabel(update), enabled: !updateBusy && update?.status !== 'ready' },

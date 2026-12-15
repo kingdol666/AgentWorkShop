@@ -233,7 +233,7 @@ importers:
         specifier: 45.4.1
         version: 45.4.1
       onnxruntime-node:
-        specifier: ^1.20.1
+        specifier: 1.20.1
         version: 1.20.1
       serialport:
         specifier: ^13.0.0

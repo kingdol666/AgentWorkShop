@@ -21,6 +21,7 @@ import {
   isAppAction,
   isAppSetting,
   isChromeAction,
+  isChromeServiceAction,
   isDesktopPageSender,
   isRevealToken,
   isSplashAction,
@@ -61,6 +62,7 @@ let startup
 let sidecar
 let sidecarGeneration = 0
 let restarting = false
+let autoRecovering = false
 let stopping = false
 let allowQuit = false
 let log
@@ -71,6 +73,20 @@ let webBrandVisible = true
 let theme = 'dark'
 let serviceState = 'connecting'
 let statusPhase = 'booting'
+let backendHealth = {
+  latencyMs: null,
+  consecutiveFailures: 0,
+  lastOkAt: 0,
+  lastError: '',
+  version: '',
+  uptimeMs: 0,
+  checkedAt: 0,
+}
+let backendMonitorTimer
+let backendMonitorGeneration = 0
+let backendMonitorInFlight = false
+let backendAutoRecoveryTimes = []
+let backendRestartCount = 0
 let lastStartupError = null
 let bootStartedAt = Date.now()
 let splashState = null
@@ -339,6 +355,15 @@ function writeStatus() {
     windowFocused: Boolean(shell && !shell.isDestroyed() && shell.isFocused()),
     trayCreated: Boolean(tray && !tray.isDestroyed()),
     settings: diagnosticSettings,
+    backend: {
+      latencyMs: backendHealth.latencyMs,
+      consecutiveFailures: backendHealth.consecutiveFailures,
+      lastOkAt: backendHealth.lastOkAt || null,
+      lastError: backendHealth.lastError || null,
+      version: backendHealth.version || null,
+      uptimeMs: backendHealth.uptimeMs || 0,
+      restartCount: backendRestartCount,
+    },
     startedAt,
     updatedAt: new Date().toISOString(),
     lastError: lastStartupError,
@@ -351,11 +376,46 @@ function writeStatus() {
   }
 }
 
+function backendSnapshot() {
+  return {
+    state: serviceState,
+    port: sidecar?.port ?? null,
+    pid: sidecar?.pid ?? null,
+    latencyMs: backendHealth.latencyMs,
+    version: backendHealth.version || currentVersion(),
+    consecutiveFailures: backendHealth.consecutiveFailures,
+    lastError: backendHealth.lastError || null,
+    uptimeMs: backendHealth.uptimeMs,
+    restartCount: backendRestartCount,
+    updatedAt: new Date(backendHealth.checkedAt || Date.now()).toISOString(),
+  }
+}
+
+function broadcastBackendState() {
+  if (!contentView || contentView.webContents.isDestroyed()) return
+  try {
+    contentView.webContents.send(APP_CHANNELS.backendState, backendSnapshot())
+  }
+  catch {
+    // 页面导航中:主进程会在下次就绪广播/页面拉取时补齐。
+  }
+}
+
 function setServiceState(next) {
+  const changed = serviceState !== next
   serviceState = next
-  sendToChrome(CHROME_CHANNELS.status, serviceState)
-  refreshTray()
-  writeStatus()
+  if (changed) {
+    sendToChrome(CHROME_CHANNELS.status, serviceState)
+    refreshTray()
+    writeStatus()
+  }
+  broadcastBackendState()
+}
+
+function updateBackendHealth(patch, nextServiceState) {
+  backendHealth = { ...backendHealth, ...patch, checkedAt: patch.checkedAt ?? Date.now() }
+  if (nextServiceState) setServiceState(nextServiceState)
+  else broadcastBackendState()
 }
 
 /**
@@ -388,6 +448,7 @@ function appPayload() {
     canDownload: app.isPackaged,
     platform: process.platform,
     busy: Boolean(updateJob),
+    backend: backendSnapshot(),
   }
 }
 
@@ -395,6 +456,7 @@ function sendToApp() {
   if (!contentView || contentView.webContents.isDestroyed()) return
   try {
     contentView.webContents.send(APP_CHANNELS.state, appPayload())
+    contentView.webContents.send(APP_CHANNELS.backendState, backendSnapshot())
   }
   catch {
     // The page can be mid-navigation; the next state broadcast catches up.
@@ -1224,9 +1286,15 @@ function reloadContent() {
 }
 
 async function showDiagnostics() {
+  const serviceText = serviceState === 'online'
+    ? `运行中 · 127.0.0.1:${sidecar?.port ?? '?'}`
+    : serviceState === 'degraded'
+      ? `响应缓慢 · 127.0.0.1:${sidecar?.port ?? '?'}`
+      : serviceState === 'offline' ? '已断开' : '启动中'
   const text = [
     `版本：v${currentVersion()}`,
-    `本机服务：${serviceState === 'online' ? `运行中 · 127.0.0.1:${sidecar?.port ?? '?'}` : serviceState === 'offline' ? '已断开' : '启动中'}`,
+    `本机服务：${serviceText}`,
+    `后端健康：${backendHealth.lastOkAt ? `最近正常 ${new Date(backendHealth.lastOkAt).toLocaleTimeString()} · 延迟 ${backendHealth.latencyMs ?? '—'}ms` : '尚无成功探活'}`,
     `数据目录：${home}`,
     `日志目录：${logsDir}`,
     `运行状态：${statusPhase}`,
@@ -1417,6 +1485,9 @@ function handleTrayAction(id) {
     case 'reload':
       reloadContent()
       break
+    case 'reconnect-service':
+      void reconnectBackend({ source: 'tray' })
+      break
     case 'restart-service':
       void restartBackend()
       break
@@ -1481,6 +1552,15 @@ async function revealWorkspaceFromToken(token) {
 
 function registerAppIpc() {
   ipcMain.handle(APP_CHANNELS.get, event => (isAppSender(event) ? appPayload() : null))
+  ipcMain.handle(APP_CHANNELS.backendStatus, event => (isAppSender(event) ? backendSnapshot() : null))
+  ipcMain.handle(APP_CHANNELS.backendReconnect, async (event) => {
+    if (!isAppSender(event)) return { ok: false, error: 'forbidden' }
+    return reconnectBackend({ source: 'app' })
+  })
+  ipcMain.handle(APP_CHANNELS.backendRestart, async (event) => {
+    if (!isAppSender(event)) return { ok: false, error: 'forbidden' }
+    return restartBackend({ confirm: false, fromApp: true })
+  })
   ipcMain.handle(APP_CHANNELS.revealWorkspaceToken, async (event, token) => {
     if (!isAppSender(event) || !isRevealToken(token)) return false
     return revealWorkspaceFromToken(token)
@@ -1531,6 +1611,10 @@ function registerChromeIpc() {
       openUpdateCenter()
     }
   })
+  ipcMain.on(CHROME_CHANNELS.serviceAction, (event, action) => {
+    if (!shell || event.sender !== shell.webContents || !isChromeServiceAction(action)) return
+    if (action === 'reconnect') void reconnectBackend({ source: 'titlebar' })
+  })
   ipcMain.on(UPDATE_CENTER_CHANNELS.hello, (event) => {
     if (isDesktopPageSender(event, updateCenter?.webContents, pathToFileURL(updateCenterFile).href)) sendUpdateState()
   })
@@ -1549,6 +1633,7 @@ function watchTheme() {
 function quit() {
   if (stopping) return
   stopping = true
+  stopBackendMonitor()
   stopUpdates()
   updateJob?.controller.abort()
   statusPhase = 'quitting'
@@ -1863,29 +1948,276 @@ function ensureLog() {
   return log
 }
 
+const BACKEND_MONITOR_ONLINE_MS = 10_000
+const BACKEND_MONITOR_RETRY_MS = [1_500, 3_000, 5_000]
+const BACKEND_STARTING_RETRY_MS = 1_000
+const BACKEND_OFFLINE_FAILURES = 2
+const BACKEND_AUTO_RECOVERY_MAX = 3
+const BACKEND_AUTO_RECOVERY_WINDOW_MS = 120_000
+
+function stopBackendMonitor() {
+  if (backendMonitorTimer) {
+    clearTimeout(backendMonitorTimer)
+    backendMonitorTimer = undefined
+  }
+  backendMonitorGeneration += 1
+}
+
+function scheduleBackendMonitor(delayMs, generation) {
+  if (stopping || generation !== backendMonitorGeneration) return
+  if (backendMonitorTimer) clearTimeout(backendMonitorTimer)
+  backendMonitorTimer = setTimeout(() => {
+    backendMonitorTimer = undefined
+    void runBackendMonitorProbe(generation)
+  }, delayMs)
+  backendMonitorTimer.unref?.()
+}
+
+async function runBackendMonitorProbe(generation) {
+  if (stopping || generation !== backendMonitorGeneration) return
+  if (restarting || autoRecovering) {
+    scheduleBackendMonitor(BACKEND_STARTING_RETRY_MS, generation)
+    return
+  }
+  if (backendMonitorInFlight) {
+    scheduleBackendMonitor(250, generation)
+    return
+  }
+  const current = sidecar
+  if (!current) {
+    updateBackendHealth({
+      consecutiveFailures: Math.max(BACKEND_OFFLINE_FAILURES, (backendHealth.consecutiveFailures || 0) + 1),
+      lastError: '本机服务进程已退出',
+      latencyMs: null,
+    }, 'offline')
+    scheduleBackendMonitor(BACKEND_MONITOR_RETRY_MS[1], generation)
+    return
+  }
+  backendMonitorInFlight = true
+  let result
+  try {
+    if (typeof current.checkHealth === 'function') {
+      result = await current.checkHealth({ timeoutMs: 2_500 })
+    }
+    else {
+      let ok = false
+      try {
+        ok = Boolean(await current.ready?.())
+      }
+      catch { /* ready() 失败按不可用 */ }
+      result = { ok, latencyMs: null, workshop: ok ? 'ready' : '', version: '', uptimeMs: null, error: ok ? '' : 'unhealthy' }
+    }
+  }
+  catch (err) {
+    result = { ok: false, latencyMs: null, workshop: '', version: '', uptimeMs: null, error: String(err?.message || err) }
+  }
+  finally {
+    backendMonitorInFlight = false
+  }
+  if (stopping || generation !== backendMonitorGeneration) return
+
+  if (result.ok && result.workshop === 'ready') {
+    const hadIssue = serviceState !== 'online' || (backendHealth.consecutiveFailures || 0) > 0
+    updateBackendHealth({
+      latencyMs: result.latencyMs,
+      consecutiveFailures: 0,
+      lastOkAt: Date.now(),
+      lastError: '',
+      version: result.version || '',
+      uptimeMs: result.uptimeMs || 0,
+    }, 'online')
+    if (hadIssue) reloadContentIfNotAtOrigin(current.origin)
+    scheduleBackendMonitor(BACKEND_MONITOR_ONLINE_MS, generation)
+    return
+  }
+  if (result.ok && result.workshop !== 'ready') {
+    updateBackendHealth({
+      latencyMs: result.latencyMs,
+      consecutiveFailures: 0,
+      lastError: `workshop:${result.workshop || 'starting'}`,
+      version: result.version || '',
+      uptimeMs: result.uptimeMs || 0,
+    }, 'degraded')
+    scheduleBackendMonitor(BACKEND_STARTING_RETRY_MS, generation)
+    return
+  }
+  const failures = (backendHealth.consecutiveFailures || 0) + 1
+  updateBackendHealth({
+    latencyMs: result.latencyMs ?? null,
+    consecutiveFailures: failures,
+    lastError: result.error || 'unhealthy',
+    version: result.version || backendHealth.version || '',
+  }, failures >= BACKEND_OFFLINE_FAILURES ? 'offline' : 'degraded')
+  const retryMs = BACKEND_MONITOR_RETRY_MS[Math.min(failures - 1, BACKEND_MONITOR_RETRY_MS.length - 1)]
+  scheduleBackendMonitor(retryMs, generation)
+}
+
+function startBackendMonitor() {
+  if (backendMonitorTimer) {
+    clearTimeout(backendMonitorTimer)
+    backendMonitorTimer = undefined
+  }
+  const generation = ++backendMonitorGeneration
+  backendMonitorTimer = setTimeout(() => {
+    backendMonitorTimer = undefined
+    void runBackendMonitorProbe(generation)
+  }, 250)
+  backendMonitorTimer.unref?.()
+}
+
+function reloadContentIfNotAtOrigin(origin) {
+  const contents = contentView?.webContents
+  if (!contents || contents.isDestroyed() || contents.isCrashed() || !origin) return
+  if (isAppUrl(contents.getURL(), origin)) return
+  contentOrigin = origin
+  void contents.loadURL(origin).catch((err) => {
+    console.error('[desktop] backend recovered reload failed:', err?.message ?? err)
+    scheduleContentLoad(origin, 'backend recovered')
+  })
+}
+
+async function loadContentViewOrigin(origin, reason) {
+  contentOrigin = origin
+  if (!contentView || contentView.webContents.isDestroyed() || contentView.webContents.isCrashed()) {
+    rebuildContentView(reason)
+    return
+  }
+  await contentView.webContents.loadURL(origin).catch((err) => {
+    console.error(`[desktop] ${reason} reload failed:`, err?.message ?? err)
+    scheduleContentLoad(origin, reason)
+  })
+}
+
+function showBackendStoppedDialog() {
+  if (splashWindow) {
+    setSplashError(new Error('本机服务在初始化后意外停止。'))
+    return
+  }
+  void showMessageBox({
+    type: 'error',
+    title: '本机服务已停止',
+    message: '本地服务多次自动恢复失败。',
+    detail: '可以手动重启本地服务，或退出应用。数据已保存在本机。',
+    buttons: ['重启本地服务', '退出应用'],
+    defaultId: 0,
+    cancelId: 1,
+  }).then((choice) => {
+    if (choice.response === 0) {
+      backendAutoRecoveryTimes = []
+      void restartBackend({ confirm: false })
+    }
+    else quit()
+  })
+}
+
+async function autoRecoverBackend() {
+  if (stopping || autoRecovering) return
+  autoRecovering = true
+  try {
+    while (!stopping) {
+      if (restarting) {
+        await wait(300)
+        continue
+      }
+      if (sidecar) {
+        startBackendMonitor()
+        return
+      }
+      const now = Date.now()
+      backendAutoRecoveryTimes = backendAutoRecoveryTimes.filter(t => now - t < BACKEND_AUTO_RECOVERY_WINDOW_MS)
+      if (backendAutoRecoveryTimes.length >= BACKEND_AUTO_RECOVERY_MAX) {
+        console.error('[desktop] backend auto-recovery limit reached')
+        showBackendStoppedDialog()
+        return
+      }
+      backendAutoRecoveryTimes.push(now)
+      const delay = 800 * backendAutoRecoveryTimes.length
+      console.error(`[desktop] backend auto-recover attempt ${backendAutoRecoveryTimes.length} in ${delay}ms`)
+      updateBackendHealth({ consecutiveFailures: Math.max(BACKEND_OFFLINE_FAILURES, backendHealth.consecutiveFailures || 0), lastError: '本机服务意外退出，正在自动恢复' }, 'connecting')
+      await wait(delay)
+      if (stopping) return
+      const result = await restartBackend({ confirm: false, auto: true })
+      console.error(`[desktop] backend auto-recover result ok=${result.ok}${result.ok ? '' : ` error=${result.error || 'unknown'}`}`)
+      // 若刚启动的侧车立即又退出,watchSidecarClosed 会把 sidecar 清空;此时继续循环重试,
+      // 直到达到 2 分钟窗口上限,不能把一次瞬态成功当成已恢复。
+      if (result.ok && sidecar) return
+    }
+  }
+  catch (err) {
+    console.error('[desktop] backend auto-recover loop error:', err)
+  }
+  finally {
+    autoRecovering = false
+  }
+}
+
 function watchSidecarClosed(generation, instance) {
   void instance.closed.then(() => {
     if (stopping || generation !== sidecarGeneration) return
     sidecar = undefined
-    setServiceState('offline')
-    console.error('Desktop server supervisor stopped')
+    stopBackendMonitor()
+    updateBackendHealth({
+      consecutiveFailures: Math.max(BACKEND_OFFLINE_FAILURES, (backendHealth.consecutiveFailures || 0) + 1),
+      lastError: '本机服务进程意外退出',
+      latencyMs: null,
+    }, 'offline')
+    console.error(`Desktop server supervisor stopped (generation=${generation}, autoRecovering=${autoRecovering}, restarting=${restarting})`)
     if (splashWindow) {
       setSplashError(new Error('本机服务在初始化后意外停止。'))
       return
     }
-    void showMessageBox({
-      type: 'error',
-      title: '本机服务已停止',
-      message: '本地服务意外退出。',
-      detail: '可以重启本地服务，或退出应用。数据已保存在本机。',
-      buttons: ['重启本地服务', '退出应用'],
-      defaultId: 0,
-      cancelId: 1,
-    }).then((choice) => {
-      if (choice.response === 0) void restartBackend({ confirm: false })
-      else quit()
-    })
+    void autoRecoverBackend()
   })
+}
+
+async function reconnectBackend({ source = 'manual' } = {}) {
+  if (stopping) return { ok: false, error: '应用正在退出', ...backendSnapshot() }
+  if (restarting) return { ok: false, error: '后端正在重启中', ...backendSnapshot() }
+  const current = sidecar
+  if (!current) {
+    if (autoRecovering) return { ok: false, error: '后端正在自动恢复中', ...backendSnapshot() }
+    return restartBackend({ confirm: false, auto: true, fromApp: source === 'app' })
+  }
+  let result
+  try {
+    result = typeof current.checkHealth === 'function'
+      ? await current.checkHealth({ timeoutMs: 2_500 })
+      : { ok: Boolean(await current.ready?.()), latencyMs: null, workshop: 'ready', version: '', uptimeMs: null, error: '' }
+  }
+  catch (err) {
+    result = { ok: false, latencyMs: null, workshop: '', version: '', uptimeMs: null, error: String(err?.message || err) }
+  }
+  if (result.ok && result.workshop === 'ready') {
+    updateBackendHealth({
+      latencyMs: result.latencyMs,
+      consecutiveFailures: 0,
+      lastOkAt: Date.now(),
+      lastError: '',
+      version: result.version || '',
+      uptimeMs: result.uptimeMs || 0,
+    }, 'online')
+    reloadContentIfNotAtOrigin(current.origin)
+    startBackendMonitor()
+    return { ok: true, ...backendSnapshot() }
+  }
+  if (result.ok && result.workshop !== 'ready') {
+    updateBackendHealth({
+      latencyMs: result.latencyMs,
+      consecutiveFailures: 0,
+      lastError: `workshop:${result.workshop || 'starting'}`,
+      version: result.version || '',
+    }, 'degraded')
+    startBackendMonitor()
+    return { ok: false, error: '工作台尚未就绪', ...backendSnapshot() }
+  }
+  const failures = Math.max(1, (backendHealth.consecutiveFailures || 0) + 1)
+  updateBackendHealth({
+    latencyMs: result.latencyMs ?? null,
+    consecutiveFailures: failures,
+    lastError: result.error || 'unhealthy',
+  }, failures >= BACKEND_OFFLINE_FAILURES ? 'offline' : 'degraded')
+  startBackendMonitor()
+  return { ok: false, error: result.error || '后端服务不可达', ...backendSnapshot() }
 }
 
 async function open() {
@@ -1906,7 +2238,8 @@ async function open() {
     })
     if (stopping) return
     watchSidecarClosed(generation, sidecar)
-    setServiceState('online')
+    updateBackendHealth({ latencyMs: null, consecutiveFailures: 0, lastOkAt: Date.now(), lastError: '', version: '', uptimeMs: 0 }, 'online')
+    startBackendMonitor()
     setBootStage('workshop')
     await createShell(sidecar.origin)
     if (stopping) return
@@ -1915,6 +2248,7 @@ async function open() {
   catch (err) {
     lastStartupError = String(err?.message || err)
     console.error(err)
+    stopBackendMonitor()
     try {
       await sidecar?.stop()
     }
@@ -1931,6 +2265,8 @@ async function open() {
 async function retryStartup() {
   if (stopping || restarting) return
   restarting = true
+  stopBackendMonitor()
+  backendAutoRecoveryTimes = []
   try {
     await startup?.catch(() => {})
     if (sidecar) {
@@ -1950,8 +2286,9 @@ async function retryStartup() {
   }
 }
 
-async function restartBackend({ confirm = true } = {}) {
-  if (restarting || stopping) return
+async function restartBackend({ confirm = true, fromApp = false, auto = false } = {}) {
+  const resultOf = (ok, extra = {}) => ({ ok, ...backendSnapshot(), ...extra })
+  if (restarting || stopping) return resultOf(false, { error: '后端正在重启中' })
   if (confirm) {
     const choice = await showMessageBox({
       type: 'question',
@@ -1962,13 +2299,16 @@ async function restartBackend({ confirm = true } = {}) {
       defaultId: 0,
       cancelId: 1,
     })
-    if (choice.response !== 0) return
+    if (choice.response !== 0) return resultOf(false, { canceled: true, error: '' })
   }
-  if (restarting || stopping) return
+  if (restarting || stopping) return resultOf(false, { error: '后端正在重启中' })
   restarting = true
   const previous = sidecar
   sidecarGeneration += 1
+  const generation = sidecarGeneration
+  stopBackendMonitor()
   setServiceState('connecting')
+  updateBackendHealth({ lastError: '', consecutiveFailures: 0, latencyMs: null })
   try {
     if (previous) await previous.stop()
     sidecar = undefined
@@ -1976,37 +2316,47 @@ async function restartBackend({ confirm = true } = {}) {
     const next = await startSidecar({ node, backend, home, log })
     if (stopping) {
       await next.stop()
-      return
+      return resultOf(false, { error: '应用正在退出' })
     }
     sidecar = next
-    watchSidecarClosed(sidecarGeneration, next)
     contentOrigin = next.origin
-    if (!contentView || contentView.webContents.isDestroyed() || contentView.webContents.isCrashed()) {
-      rebuildContentView('backend restart')
-    }
-    else {
-      await contentView.webContents.loadURL(next.origin).catch((err) => {
-        console.error('[desktop] restart reload failed:', err?.message ?? err)
-        scheduleContentLoad(next.origin, 'backend restart')
-      })
-    }
-    setServiceState('online')
+    await loadContentViewOrigin(next.origin, auto ? 'backend auto recover' : 'backend restart')
+    watchSidecarClosed(generation, next)
+    backendRestartCount += 1
+    updateBackendHealth({
+      latencyMs: null,
+      consecutiveFailures: 0,
+      lastOkAt: Date.now(),
+      lastError: '',
+      version: '',
+      uptimeMs: 0,
+    }, 'online')
     statusPhase = shell?.isVisible() ? 'ready' : 'hidden'
+    startBackendMonitor()
     writeStatus()
     refreshTray()
-    notify('本机服务已重启', `监听 127.0.0.1:${next.port}`)
+    if (!fromApp) notify(auto ? '本机服务已自动恢复' : '本机服务已重启', `监听 127.0.0.1:${next.port}`)
+    return resultOf(true)
   }
   catch (err) {
     console.error(err)
     sidecar = undefined
-    setServiceState('offline')
-    await showMessageBox({
-      type: 'error',
-      title: '重启失败',
-      message: '本地服务未能重新启动。',
-      detail: `${err.message}\n日志目录：${logsDir}`,
-      buttons: ['确定'],
-    })
+    updateBackendHealth({
+      consecutiveFailures: Math.max(BACKEND_OFFLINE_FAILURES, (backendHealth.consecutiveFailures || 0) + 1),
+      lastError: String(err?.message || err || '本地服务未能重新启动'),
+      latencyMs: null,
+    }, 'offline')
+    if (!fromApp && !auto) {
+      await showMessageBox({
+        type: 'error',
+        title: '重启失败',
+        message: '本地服务未能重新启动。',
+        detail: `${err.message}\n日志目录：${logsDir}`,
+        buttons: ['确定'],
+      })
+    }
+    startBackendMonitor()
+    return resultOf(false, { error: String(err?.message || err || '本地服务未能重新启动') })
   }
   finally {
     restarting = false

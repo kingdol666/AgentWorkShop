@@ -2,6 +2,7 @@
 import { ConfigProvider, message, theme } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import enUS from 'ant-design-vue/es/locale/en_US'
+import BackendConnectionBanner from '~/components/backend/BackendConnectionBanner.vue'
 
 const { locale, readingDensity } = useUiPreferences()
 const store = useAppStore()
@@ -180,5 +181,6 @@ useHead({
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
+    <BackendConnectionBanner />
   </a-config-provider>
 </template>

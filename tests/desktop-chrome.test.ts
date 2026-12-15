@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url'
 import {
   CHROME_ACTIONS,
   CHROME_CHANNELS,
+  CHROME_SERVICE_ACTIONS,
   TITLEBAR_HEIGHT,
   cleanPageTitle,
   isChromeAction,
+  isChromeServiceAction,
   normalizeTheme,
 } from '../desktop/chrome/contract.mjs'
 import { desktopHome } from '../shared/config/home.mjs'
@@ -32,6 +34,11 @@ test('desktop chrome contract accepts only the three window actions', () => {
   assert.equal(TITLEBAR_HEIGHT, 40)
   assert.equal(CHROME_CHANNELS.update, 'aw-chrome:update')
   assert.equal(CHROME_CHANNELS.updateState, 'aw-chrome:update-state')
+  // 标题栏服务状态按钮只能触发白名单内的重连动作。
+  assert.deepEqual([...CHROME_SERVICE_ACTIONS], ['reconnect'])
+  assert.equal(isChromeServiceAction('reconnect'), true)
+  assert.equal(isChromeServiceAction('restart-service'), false)
+  assert.equal(isChromeServiceAction(undefined), false)
 })
 
 test('page titles drop the product suffix and stay bounded', () => {
@@ -59,6 +66,8 @@ test('titlebar markup exposes accessible, bounded window controls', () => {
   assert.match(html, /-webkit-app-region: no-drag/)
   assert.match(html, /window\.awChrome/)
   assert.match(html, /api\.updateAction\('open-center'\)/)
+  assert.match(html, /api\.serviceAction\('reconnect'\)/)
+  assert.match(html, /id="status"[^>]+type="button"/)
   assert.match(html, /id="update"[^>]+aria-label="更新中心"/)
   assert.match(html, /updateState === 'idle' \|\| updateState === 'current'/)
   assert.match(html, /hasProgress/)
@@ -113,6 +122,7 @@ test('preload keeps the IPC surface on the shared channel contract', () => {
   assert.match(preload, /contextBridge\.exposeInMainWorld\('awChrome'/)
   assert.match(preload, /ipcRenderer\.send\(CHANNELS\.action/)
   assert.match(preload, /updateAction:/)
+  assert.match(preload, /serviceAction:/)
   assert.match(preload, /onUpdate:/)
   assert.doesNotMatch(preload, /exposeInMainWorld\('electron'/)
   assert.doesNotMatch(preload, /nodeIntegration:\s*true/)

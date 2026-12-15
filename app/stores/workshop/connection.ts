@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import type { AepEnvelope } from '#shared/workshop-protocol'
+import { emitBackendSignal, wsRetryDelayMs } from '~/utils/backend-connectivity'
 
 export type WsState = 'connecting' | 'open' | 'closed'
 type TicketProvider = () => Promise<string | null>
@@ -24,6 +25,8 @@ export class WorkshopWsSession {
   private retry = 0
   private closedByUser = false
   private connecting = false
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private connectGeneration = 0
   private subscribed = new Set<string>()
   private refCounts = new Map<string, number>()
   private lastSeqByChannel = new Map<string, number>()
@@ -58,9 +61,29 @@ export class WorkshopWsSession {
     return `${proto}://${location.host}/api/workshop/ws`
   }
 
+  private clearRetryTimer(): void {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
+  }
+
+  /** 统一退避调度:同一时刻只保留一个重连定时器,带抖动避免多端同步风暴 */
+  private scheduleReconnect(): void {
+    if (this.closedByUser || this.retryTimer) return
+    const delay = wsRetryDelayMs(this.retry)
+    this.retry += 1
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      if (!this.closedByUser) void this.connect()
+    }, delay)
+  }
+
   private async connect(): Promise<void> {
     if (typeof window === 'undefined' || this.ws || this.connecting || this.closedByUser) return
+    this.clearRetryTimer()
     this.connecting = true
+    const generation = ++this.connectGeneration
     this.onStateChange('connecting', this.retry)
     let ticket: string | null = null
     try {
@@ -69,16 +92,15 @@ export class WorkshopWsSession {
     catch {
       ticket = null
     }
+    // 取票期间被 reconnectNow/close 抢占:旧结果直接作废,避免建出第二条连接。
+    if (generation !== this.connectGeneration) return
     if (!ticket || this.closedByUser) {
       this.connecting = false
       if (!this.closedByUser) {
-        const delay = Math.min(1000 * 2 ** this.retry, 10_000)
-        this.retry += 1
-        setTimeout(() => {
-          if (!this.closedByUser) void this.connect()
-        }, delay)
+        this.onStateChange('closed', this.retry)
+        this.scheduleReconnect()
       }
-      this.onStateChange('closed', this.retry)
+      else this.onStateChange('closed', 0)
       return
     }
 
@@ -88,14 +110,18 @@ export class WorkshopWsSession {
     this.lastFrameAt = Date.now()
     this.lastDataAt = Date.now()
     ws.onopen = () => {
+      if (this.ws !== ws) return
       this.retry = 0
+      this.clearRetryTimer()
       this.dataRecoveryPending = true
       this.onStateChange('open', 0)
+      emitBackendSignal({ type: 'ws-open' })
       // auth 必须先于 sub；服务端按同一连接的消息顺序绑定 peer 身份。
       ws.send(JSON.stringify({ type: 'auth', ticket }))
       for (const channelId of this.subscribed) this.sendSub(channelId, this.lastSeqByChannel.get(channelId))
     }
     ws.onmessage = (ev) => {
+      if (this.ws !== ws) return
       this.lastFrameAt = Date.now()
       try {
         const e = JSON.parse(ev.data as string) as AepEnvelope
@@ -112,6 +138,7 @@ export class WorkshopWsSession {
       catch { /* 非 JSON 帧忽略 */ }
     }
     ws.onclose = () => {
+      if (this.ws !== ws) return
       this.ws = null
       this.dataRecoveryPending = false
       if (this.closedByUser) {
@@ -119,12 +146,9 @@ export class WorkshopWsSession {
         return
       }
       this.onStateChange('closed', this.retry)
+      emitBackendSignal({ type: 'ws-closed' })
       if (this.subscribed.size > 0) this.onPendingReplay()
-      const delay = Math.min(1000 * 2 ** this.retry, 10_000)
-      this.retry += 1
-      setTimeout(() => {
-        if (!this.closedByUser) void this.connect()
-      }, delay)
+      this.scheduleReconnect()
     }
     ws.onerror = () => { /* onclose 兜底重连 */ }
   }
@@ -185,13 +209,48 @@ export class WorkshopWsSession {
     }
   }
 
+  /**
+   * 立即重连(跳过当前退避等待):
+   * - 已 OPEN:发一次 ping 确认半开连接,交给心跳/pong 超时处理;
+   * - 正在 CONNECTING/CLOSING:解绑并淘汰旧 socket,再按当前 ticket 重连;
+   * - 正在取票:递增 generation 作废旧请求,立刻重新取票。
+   */
+  reconnectNow(): void {
+    if (typeof window === 'undefined') return
+    this.closedByUser = false
+    this.retry = 0
+    this.clearRetryTimer()
+    const ws = this.ws
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      this.ping()
+      return
+    }
+    if (ws) {
+      ws.onopen = null
+      ws.onmessage = null
+      ws.onclose = null
+      ws.onerror = null
+      this.ws = null
+      try {
+        ws.close()
+      }
+      catch { /* 已关闭 */ }
+    }
+    this.connecting = false
+    this.connectGeneration += 1
+    void this.connect()
+  }
+
   close(): void {
     this.closedByUser = true
+    this.clearRetryTimer()
+    this.connectGeneration += 1
+    this.connecting = false
     this.ws?.close()
   }
 
   reopen(): void {
     this.closedByUser = false
-    void this.connect()
+    this.reconnectNow()
   }
 }

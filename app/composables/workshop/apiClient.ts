@@ -3,9 +3,11 @@
  * - 信封解析:{code, message, data};code !== 0 或非 2xx 一律抛 ApiError
  * - ApiError 保留业务码与 HTTP 状态(调用方可分支),message 为后端可读文案
  * - 网络层失败(TypeError/断网)→ ApiError('NETWORK'),不再裸奔 "Failed to fetch"
- * - 幂等 GET 可选自动重试(5xx/网络错误;400ms 起退避);写操作永不重试
+ * - 网络错误/超时/5xx 同步广播给全局连接监控(触发 /api/health 探活与自动重连)
+ * - 幂等 GET 默认最多重试 2 次(5xx/网络错误/超时;指数退避+抖动);写操作永不重试
  */
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
+import { emitBackendSignal, isBackendFailureSignal, jitteredDelay } from '~/utils/backend-connectivity'
 
 export { isPendingApproval, type PendingApproval } from '~/utils/pending-approval'
 
@@ -50,9 +52,11 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
   }
   catch (err) {
     if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-      throw new ApiError('TIMEOUT', 0, '请求超时,请检查网络或服务状态')
+      emitBackendSignal({ type: 'request-failed', code: 'TIMEOUT' })
+      throw new ApiError('TIMEOUT', 0, '请求超时，正在自动检查后端连接')
     }
-    throw new ApiError('NETWORK', 0, '无法连接服务器，请检查网络或服务状态')
+    emitBackendSignal({ type: 'request-failed', code: 'NETWORK' })
+    throw new ApiError('NETWORK', 0, '无法连接后端服务，正在尝试自动重连')
   }
   let json: { code?: string | number, message?: string, data?: T } | null = null
   try {
@@ -65,6 +69,9 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
   // 旧实现只抛 ApiError,65 处 apiFetch 调用点在凭据过期时不会自愈。
   if (res.status === 401) handleAuthExpired()
   if (!res.ok) {
+    if (isBackendFailureSignal(json?.code, res.status)) {
+      emitBackendSignal({ type: 'request-failed', code: String(json?.code ?? `HTTP_${res.status}`), status: res.status })
+    }
     throw new ApiError(
       json?.code ?? `HTTP_${res.status}`,
       res.status,
@@ -74,6 +81,7 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
   if (json?.code !== 0) {
     throw new ApiError(json?.code ?? 'REQUEST_ERROR', res.status, json?.message || '请求失败')
   }
+  emitBackendSignal({ type: 'request-ok' })
   return json.data as T
 }
 
@@ -82,11 +90,12 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
  * @param opts.base   API 前缀(如 '/api/workshop/daq')
  * @param opts.path   路径后缀(如 '/:id/bind')
  * @param opts.init   fetch RequestInit(body 由调用方 JSON.stringify)
- * @param opts.retries 幂等请求额外重试次数(仅 5xx/网络错误;默认 0)
+ * @param opts.retries 幂等请求额外重试次数(仅 5xx/网络错误/超时;缺省 2,显式 0 关闭)
  */
 export async function apiFetch<T>(opts: { base: string, path?: string, init?: RequestInit, retries?: number }): Promise<T> {
-  const { base, path = '', init, retries = 0 } = opts
+  const { base, path = '', init } = opts
   const idempotent = isIdempotent(init)
+  const retries = idempotent ? Math.max(0, opts.retries ?? 2) : 0
   const attempts = idempotent ? retries + 1 : 1
   let lastError: ApiError | undefined
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -97,10 +106,10 @@ export async function apiFetch<T>(opts: { base: string, path?: string, init?: Re
       const apiErr = err instanceof ApiError
         ? err
         : new ApiError('INTERNAL_ERROR', 0, apiErrorMessage(err))
-      const retryable = idempotent && (apiErr.code === 'NETWORK' || apiErr.status >= 500)
+      const retryable = idempotent && (apiErr.code === 'NETWORK' || apiErr.code === 'TIMEOUT' || apiErr.status >= 500)
       lastError = apiErr
       if (!retryable || attempt === attempts - 1) throw apiErr
-      await sleep(400 * (attempt + 1))
+      await sleep(jitteredDelay(300 * 2 ** attempt, Math.random, 0.2))
     }
   }
   throw lastError ?? new ApiError('INTERNAL_ERROR', 0, '请求失败')

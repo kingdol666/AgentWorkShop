@@ -98,14 +98,18 @@ export default {
     // 配置热更新(runtime-settings 变更)→ 立即重算出站开关与下次探活
     ctx.config.onChange(() => applyOutboundGuard())
 
-    // ---- ensureKB:幂等初始化(失败仅告警,不阻塞装载) ----
-    try {
-      await ensureKbByName(KB_NAME, 'kb.id', { experience: true })
-      ctx.logger.info(`rag-bridge 就绪:经验库=${KB_NAME}(${kbId() || '待建'}),文档库=${docsKbName()}(${docsKbId() || '按需自愈'}),出站=${state.outbound ? '启用' : '禁用'}`)
-    }
-    catch (err) {
-      ctx.logger.warn(`ensureKB 未完成(不影响装载,工具会在服务可用后按需重试):${err?.message ?? err}`)
-    }
+    // ---- ensureKB:幂等初始化(失败仅告警,后台执行不阻塞插件装载) ----
+    // 旧实现 await ensureKbByName:上游不可达时 3 次重试×超时把插件装载和首屏工具面拖慢数十秒。
+    // 工具调用前有 requireKbId/requireDocsKbId 兜底,后台预热晚到不影响工具正确性。
+    ctx.timer.setTimeout(() => {
+      void ensureKbByName(KB_NAME, 'kb.id', { experience: true })
+        .then(() => {
+          ctx.logger.info(`rag-bridge 就绪:经验库=${KB_NAME}(${kbId() || '待建'}),文档库=${docsKbName()}(${docsKbId() || '按需自愈'}),出站=${state.outbound ? '启用' : '禁用'}`)
+        })
+        .catch((err) => {
+          ctx.logger.warn(`ensureKB 未完成(不影响装载,工具会在服务可用后按需重试):${err?.message ?? err}`)
+        })
+    }, 500)
 
     // ================= 出站 HTTP(重试 + 超时 + success 断言) =================
 

@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-12-15T08:21:12.886Z",
+  "home": "D:\\tmp\\aw-connectivity-accept-0305\\startup-backup-home",
+  "port": 59711,
+  "pass": 7,
+  "fail": 0,
+  "results": [
+    {
+      "id": "P0",
+      "name": "创建 8000 个小文件的导出目录以复现旧同步备份阻塞",
+      "pass": true,
+      "detail": "createMs=3496"
+    },
+    {
+      "id": "P1",
+      "name": "生产后端快速就绪(<10s)且版本 0.30.5",
+      "pass": true,
+      "detail": "firstReadyMs=1301 version=0.30.5"
+    },
+    {
+      "id": "P2",
+      "name": "首备完成(异步拷贝 8000 小文件)",
+      "pass": true,
+      "detail": "backupDoneAt=17986ms logHasBackup=true"
+    },
+    {
+      "id": "P3",
+      "name": "备份期间 /api/health 持续可响应且无失败",
+      "pass": true,
+      "detail": "okCount=75 failsAfterReady=0"
+    },
+    {
+      "id": "P4",
+      "name": "备份期间健康探活最大延迟保持低位(<800ms)",
+      "pass": true,
+      "detail": "maxLatencyMs=377"
+    },
+    {
+      "id": "P5",
+      "name": "事件循环延迟观测值已上报",
+      "pass": true,
+      "detail": "lagMs=0"
+    },
+    {
+      "id": "P6",
+      "name": "对象面备份 bundle 已落盘",
+      "pass": true,
+      "detail": "objectsBundles=1"
+    }
+  ],
+  "firstReadyMs": 1301,
+  "backupDoneAt": 17986,
+  "maxLatency": 377,
+  "healthFailsAfterReady": 0,
+  "okCount": 75
+}
