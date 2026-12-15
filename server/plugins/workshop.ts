@@ -117,14 +117,22 @@ export default function workshopPlugin(nitroApp: {
   // 先检查已设置:避免重复装配覆盖既有单例
   if (globalThis.__workshopManager) return
 
+  const bootStartedAt = performance.now()
+  const phase = (label: string, at: number) => {
+    const ms = Math.round(performance.now() - at)
+    if (ms >= 50) console.log(`[workshop] 启动阶段 ${label}: ${ms}ms`)
+  }
+
   // 数据目录经配置根解析（repo: <repo>/.AgentWorkShop/data;home: ~/.AgentWorkShop/data;
   // ensureDataDir 自动迁移旧 cwd/data 位置,目录不存在则创建）
   const dataDir = ensureDataDir()
   mkdirSync(dataDir, { recursive: true })
 
   // 打开(或创建)数据库 → 初始化(建表 + PRAGMA;openWorkshopDb 已内置,显式再调一次保持幂等)
+  const dbStartedAt = performance.now()
   const db = openWorkshopDb(resolve(dataDir, 'workshop.sqlite'))
   initWorkshopDb(db)
+  phase('db-open', dbStartedAt)
   // 让自持第二连接的两个仓储复用主连接:同文件双连接会争写锁(busy_timeout 仅 4s),
   // 备份/批量 channel_events 持锁窗口里保存工具策略或插件开关会 SQLITE_BUSY。
   initToolRegistryDb(db)
@@ -197,27 +205,34 @@ export default function workshopPlugin(nitroApp: {
   initToolRegistrySync()
 
   // AML 训练环境启动预热(用户规约:启动时检测 uv,有则在运行时目录 <configRoot>/aml/.venv
-  // 直接创建训练环境;异步执行不阻塞启动;失败只记日志,可在「运行环境」面板重试)
-  void (async () => {
-    try {
-      const st = await envStatus()
-      // A fresh/moved home with no uv/Python must also warm up: the one-click
-      // bootstrap downloads the pinned uv + managed Python + wheels. This is
-      // intentional; tests can opt out with AW_AML_WARMUP=0 when they need a
-      // cold environment to inspect discovery state.
-      if (!st.venv.ready && process.env.AW_AML_WARMUP !== '0') {
-        console.info(`[aml] 启动预热:${st.uv.ok ? `检测到 uv ${st.uv.version}(来源=${st.uv.source})` : st.python.ok ? '检测到系统 Python（回退 venv）' : '未检测到 uv/Python，将自动下载官方 uv、托管 Python 与依赖'}，后台准备训练环境(${st.dirs.venv})...`)
-        startCreateVenv()
+  // 直接创建训练环境;异步执行不阻塞启动;失败只记日志,可在「运行环境」面板重试)。
+  // 延迟到服务完成首轮监听/探活后再探测:uv/Python 子进程与目录统计不得挤占启动关键路径。
+  const amlWarmupDelay = Math.max(0, Number(process.env.AW_AML_WARMUP_DELAY_MS ?? 5_000))
+  const amlWarmupTimer = setTimeout(() => {
+    void (async () => {
+      try {
+        const st = await envStatus()
+        // A fresh/moved home with no uv/Python must also warm up: the one-click
+        // bootstrap downloads the pinned uv + managed Python + wheels. This is
+        // intentional; tests can opt out with AW_AML_WARMUP=0 when they need a
+        // cold environment to inspect discovery state.
+        if (!st.venv.ready && process.env.AW_AML_WARMUP !== '0') {
+          console.info(`[aml] 启动预热:${st.uv.ok ? `检测到 uv ${st.uv.version}(来源=${st.uv.source})` : st.python.ok ? '检测到系统 Python（回退 venv）' : '未检测到 uv/Python，将自动下载官方 uv、托管 Python 与依赖'}，后台准备训练环境(${st.dirs.venv})...`)
+          startCreateVenv()
+        }
       }
-    }
-    catch (err) {
-      console.warn('[aml] 启动预热失败(不阻塞启动):', err instanceof Error ? err.message : err)
-    }
-  })()
+      catch (err) {
+        console.warn('[aml] 启动预热失败(不阻塞启动):', err instanceof Error ? err.message : err)
+      }
+    })()
+  }, amlWarmupDelay)
+  amlWarmupTimer.unref?.()
 
   // 创建 manager → 挂全局单例(后续 REST/A2A/WS 经 getWorkshopManager() 读取)
+  const managerStartedAt = performance.now()
   const manager = createAgentChannelManager(deps)
   globalThis.__workshopManager = manager
+  phase('manager-create', managerStartedAt)
   // 全时事件录制的前置(必须**先于** restore 重放 chat outbox):
   // ① 绑定 WS hub(幂等,同步):publish 的 400ms 延迟刷盘与 3s rebind sweep 以
   //    hub.boundManager 为前提;
@@ -250,6 +265,7 @@ export default function workshopPlugin(nitroApp: {
   }
   // Project 层 V1：项目办公室/生命周期/成员绑定（独立 service，项目状态唯一写者）
   // C11 line grant：人类 actor 的成果读取/操作按产线授权过滤（admin/agent 直通；service 内裁决）。
+  const projectStartedAt = performance.now()
   const projectService = initProjectService(manager, db, {
     lineAccessOf: (userId) => {
       const grants = userRepository.lineAccessMap(userId)
@@ -304,6 +320,7 @@ export default function workshopPlugin(nitroApp: {
     },
   )
   projectKernel.start()
+  phase('project-init', projectStartedAt)
 
   // HITL 全局待办:agentId → channelId/agentName 解析器(避免 registry 反向依赖 manager)
   configureHitlResolver((agentId) => {
@@ -320,10 +337,12 @@ export default function workshopPlugin(nitroApp: {
   })
 
   // 懒加载恢复:仅激活有待办任务的 channel(装配 lead + 调度循环);其余纯持久化
-  // 方法体全同步,但 async 函数的异常仍会变成 rejected promise;本插件是同步函数、
-  // 裸调即 unhandledRejection → dev-stability-guard 可判 fatal 退出(启动崩溃循环)。
+  // restore 内部已分段让出事件循环,避免启动后台恢复阻塞 /api/health;异常仍必须 catch
+  // (裸 reject 会被 dev-stability-guard 判 fatal 退出 → 启动崩溃循环)。
+  const restoreStartedAt = performance.now()
   void manager.restore()
     .then(() => {
+      phase('manager-restore', restoreStartedAt)
       // 恢复完成后启动 30s 会话恢复对账（dead assign/卡住回合有界自动恢复）
       try {
         manager.startSessionRecovery()
@@ -402,6 +421,7 @@ export default function workshopPlugin(nitroApp: {
   const idleSweepMs = workshopSettings().idle_sweep_ms
   const idleGraceMs = workshopSettings().idle_grace_ms
   const stopSweeper = manager.startIdleSweeper({ intervalMs: idleSweepMs, graceMs: idleGraceMs })
+  phase('sync-startup-total', bootStartedAt)
 
   // 关机:完整关闭 manager(sweeper + 调度循环 + agent 运行时),关闭数据库
   nitroApp.hooks.hook('close', async () => {

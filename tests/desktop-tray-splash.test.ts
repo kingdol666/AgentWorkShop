@@ -109,6 +109,7 @@ test('tray menu exposes service state, maintenance actions and settings', () => 
     'open',
     'reload',
     'service-status',
+    'reconnect-service',
     'restart-service',
     'open-update-center',
     'check-update',
@@ -122,6 +123,8 @@ test('tray menu exposes service state, maintenance actions and settings', () => 
   assert.equal(status?.enabled, false)
   assert.match(status?.label ?? '', /运行中/)
   assert.match(status?.label ?? '', /127\.0\.0\.1:51234/)
+  assert.equal(model.find(item => item.id === 'reconnect-service')?.enabled, false)
+  assert.equal(model.find(item => item.id === 'restart-service')?.enabled, true)
   const settingsMenu = model.find(item => item.id === 'settings')
   assert.deepEqual(settingsMenu?.submenu?.map(item => item.id), [
     'setting:closeToTray',
@@ -139,7 +142,9 @@ test('tray menu exposes service state, maintenance actions and settings', () => 
   assert.match(hidden.find(item => item.id === 'service-status')?.label ?? '', /已断开/)
   assert.match(hidden.find(item => item.id === 'check-update')?.label ?? '', /0\.17\.6/)
   assert.equal(hidden.find(item => item.id === 'reload')?.enabled, false)
-  assert.equal(hidden.find(item => item.id === 'restart-service')?.enabled, false)
+  // 后端离线时仍允许从托盘中重连/重启本地服务(旧实现离线即禁用重启,无法自救)。
+  assert.equal(hidden.find(item => item.id === 'reconnect-service')?.enabled, true)
+  assert.equal(hidden.find(item => item.id === 'restart-service')?.enabled, true)
 })
 
 test('update center keeps active jobs cancellable without exposing normal operations', () => {

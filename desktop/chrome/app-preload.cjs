@@ -13,6 +13,10 @@ const CHANNELS = {
   set: 'aw-app:set',
   action: 'aw-app:action',
   state: 'aw-app:state',
+  backendStatus: 'aw-app:backend-status',
+  backendState: 'aw-app:backend-state',
+  backendReconnect: 'aw-app:backend-reconnect',
+  backendRestart: 'aw-app:backend-restart',
   revealWorkspaceToken: 'aw-app:reveal-workspace-token',
   chooseDirectory: 'aw-app:choose-directory',
 }
@@ -21,7 +25,7 @@ const SETTING_KEYS = new Set(['autoUpdate'])
 const ACTIONS = new Set(['check', 'open-center', 'restart-apply'])
 const REVEAL_TOKEN = /^[a-f0-9]{64}$/
 
-function subscribe(callback) {
+function subscribeChannel(channel, callback) {
   if (typeof callback !== 'function') return () => {}
   const handler = (_event, payload) => {
     try {
@@ -31,8 +35,8 @@ function subscribe(callback) {
       // A settings listener must never take down the page.
     }
   }
-  ipcRenderer.on(CHANNELS.state, handler)
-  return () => ipcRenderer.removeListener(CHANNELS.state, handler)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
 }
 
 contextBridge.exposeInMainWorld('awDesktop', {
@@ -47,10 +51,14 @@ contextBridge.exposeInMainWorld('awDesktop', {
     if (!ACTIONS.has(name)) return Promise.resolve(false)
     return ipcRenderer.invoke(CHANNELS.action, name)
   },
+  backendStatus: () => ipcRenderer.invoke(CHANNELS.backendStatus),
+  reconnectBackend: () => ipcRenderer.invoke(CHANNELS.backendReconnect),
+  restartBackend: () => ipcRenderer.invoke(CHANNELS.backendRestart),
   chooseDirectory: () => ipcRenderer.invoke(CHANNELS.chooseDirectory),
   revealWorkspaceToken: (token) => {
     if (typeof token !== 'string' || !REVEAL_TOKEN.test(token)) return Promise.resolve(false)
     return ipcRenderer.invoke(CHANNELS.revealWorkspaceToken, token)
   },
-  onState: subscribe,
+  onState: callback => subscribeChannel(CHANNELS.state, callback),
+  onBackendState: callback => subscribeChannel(CHANNELS.backendState, callback),
 })

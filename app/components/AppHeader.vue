@@ -7,6 +7,7 @@ import TrailNav from '@/app/components/app-header/TrailNav.vue'
 import HitlBell from '@/app/components/app-header/HitlBell.vue'
 import HeaderTools from '@/app/components/app-header/HeaderTools.vue'
 import UserChip from '@/app/components/app-header/UserChip.vue'
+import BackendStatusButton from '@/app/components/backend/BackendStatusButton.vue'
 
 const { t } = useI18n()
 const store = useAppStore()
@@ -111,6 +112,7 @@ onBeforeUnmount(() => {
 
     <!-- 右侧:功能集群 -->
     <div class="header-right">
+      <BackendStatusButton />
       <!-- 用户通知铃(@ 提及 / Agent 回复 / 审批;user-scoped 定向推送,补拉走 DB 游标) -->
       <ClientOnly>
         <workshop-notification-center />

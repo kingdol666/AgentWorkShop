@@ -64,6 +64,11 @@ export abstract class ManagerSchedules extends ManagerHostTools {
   }
 
   async restore(): Promise<void> {
+    // 分段让出事件循环:restore 可能装配多个 channel/重投任务,旧实现整段同步执行,
+    // 启动窗口内 /api/health 与桌面 sidecar 探活被阻塞(实测数十秒)。每完成一段就
+    // setImmediate,让 HTTP/WS 回调先跑一拍。
+    const yieldLoop = () => new Promise<void>(resolve => setImmediate(resolve))
+    await yieldLoop()
     this.deps.repos.messages.resetConsuming()
     // §6.4 服务重启:先跑一次 outbox 补偿,把重启窗口内滞留的 pending 记忆/群聊事件
     // 立即收敛(否则要等一个 memory.maintenance_ms 周期 —— 默认 6 小时)。
@@ -73,6 +78,7 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     catch (err) {
       log.error('[restore] outbox 补偿失败(不阻断恢复):', err)
     }
+    await yieldLoop()
     // 2026-10-30 阶段2:重启即恢复 chat 投递(崩溃窗口滞留的 pending 立即重投,不等 15s 周期)
     try {
       this.recoverPendingChatDeliveries()
@@ -80,9 +86,11 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     catch (err) {
       log.error('[restore] chat 投递恢复失败(不阻断恢复):', err)
     }
+    await yieldLoop()
     const nonTerminal = this.deps.repos.tasks.listNonTerminal()
     const activeChannelIds = new Set(nonTerminal.map(t => t.channelId))
     for (const channelId of activeChannelIds) {
+      await yieldLoop()
       const channel = this.deps.repos.channels.findById(channelId)
       if (!channel || channel.enabled !== 1) continue
       // P0-1(2026-11-08 生产审计):逐 channel 兜底 —— 单 channel 装配失败(如引擎构造
@@ -108,11 +116,13 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     // 「子任务全部完成、父任务 WAITING 待汇总」的父任务不能误判为叶子而重投。
     const parentIds = new Set<string>()
     for (const channelId of activeChannelIds) {
+      await yieldLoop()
       for (const t of this.deps.repos.tasks.listByChannel(channelId)) {
         if (t.parentId) parentIds.add(t.parentId)
       }
     }
     for (const task of nonTerminal) {
+      await yieldLoop()
       if (isLegacyRecoveryHeld(task) || this.getTaskEngine().isLegacyRecoveryBlocked(task.id)) continue
       // 暂停叠加层：暂停任务不自动重投，等人工 resume（plan §7.3）
       if ((task as { pausedAt?: string | null }).pausedAt) continue
@@ -126,6 +136,7 @@ export abstract class ManagerSchedules extends ManagerHostTools {
     // 任务状态保持原样(不重置为 ASSIGNED):调度循环按 SUBMITTED/WORKING 重新驱动 lead 任务,
     // worker 经消息重放从 ASSIGNED/WORKING 恢复执行;WAITING 父任务等子任务完成后正常汇总。
     for (const { channelId, toAgentId } of this.deps.repos.messages.listPendingTargets()) {
+      await yieldLoop()
       this.wakeAgent(channelId, toAgentId)
     }
   }

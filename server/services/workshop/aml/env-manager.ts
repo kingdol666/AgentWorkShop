@@ -11,7 +11,7 @@
  * 单任务约束:同一时刻只允许一个 env 动作(uv 安装与 venv 创建都要动同一个工具目录/
  * 虚拟环境,并发只会互相破坏)。重复提交返回 409 + 当前任务状态。
  */
-import { readdirSync, statSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../../../utils/errors'
 import { createLogger } from '../logger'
@@ -83,27 +83,47 @@ function pushLog(task: AmlEnvTask, line: string): void {
   if (task.log.length > TASK_LOG_TAIL) task.log.splice(0, task.log.length - TASK_LOG_TAIL)
 }
 
-function dirSizeMb(dir: string): number {
+const DIR_SIZE_TTL_MS = 60_000
+const dirSizeCache = new Map<string, { at: number, mb: number }>()
+
+/**
+ * 异步目录体积统计(60s 缓存,64 并发 stat)。旧实现同步深递归会冻结事件循环;
+ * 这里在扫描过程中自然让出事件循环,保证 /api/health 与页面请求不中断。
+ */
+async function dirSizeMb(dir: string): Promise<number> {
+  const cached = dirSizeCache.get(dir)
+  if (cached && Date.now() - cached.at < DIR_SIZE_TTL_MS) return cached.mb
   let total = 0
-  const walk = (d: string, depth: number) => {
+  const walk = async (d: string, depth: number): Promise<void> => {
     if (depth > 6) return
-    let entries: string[]
+    let entries: Array<import('node:fs').Dirent>
     try {
-      entries = readdirSync(d)
+      entries = await readdir(d, { withFileTypes: true })
     }
     catch {
       return
     }
+    const dirs: string[] = []
+    const files: string[] = []
     for (const e of entries) {
-      const p = `${d}/${e}`
-      const st = statSync(p, { throwIfNoEntry: false })
-      if (!st) continue
-      if (st.isDirectory()) walk(p, depth + 1)
-      else total += st.size
+      const p = `${d}/${e.name}`
+      if (e.isDirectory()) dirs.push(p)
+      else if (e.isFile()) files.push(p)
     }
+    for (let i = 0; i < files.length; i += 64) {
+      const batch = files.slice(i, i + 64)
+      const stats = await Promise.all(batch.map(p => stat(p).catch(() => null)))
+      for (const st of stats) if (st && st.isFile()) total += st.size
+    }
+    for (const sub of dirs) await walk(sub, depth + 1)
   }
-  walk(dir, 0)
-  return total / 1024 / 1024
+  try {
+    await walk(dir, 0)
+  }
+  catch { /* 目录不可读按 0 */ }
+  const mb = total / 1024 / 1024
+  dirSizeCache.set(dir, { at: Date.now(), mb })
+  return mb
 }
 
 /** 组装环境自检状态(只读;不做任何写入) */
@@ -116,8 +136,9 @@ export async function envStatus(): Promise<AmlEnvStatus> {
   if (!python.ok) blockers.push(python.reason ?? 'Python 解释器不可用')
   if (!venvReady) blockers.push('训练环境(./aml/.venv)尚未创建:请在「运行环境」面板点击「创建训练环境」')
   let usedMb = 0
+  let venvMb = 0
   try {
-    usedMb = dirSizeMb(rt.root)
+    ;[usedMb, venvMb] = await Promise.all([dirSizeMb(rt.root), dirSizeMb(venvDir(rt))])
   }
   catch { /* 目录不可读按 0 */ }
   return {
@@ -140,7 +161,7 @@ export async function envStatus(): Promise<AmlEnvStatus> {
       dir: venvDir(rt),
       pythonPath: venvPythonPath(rt),
       requirementsHash: requirementsHash(),
-      sizeMb: Number(dirSizeMb(venvDir(rt)).toFixed(1)),
+      sizeMb: Number(venvMb.toFixed(1)),
     },
     disk: { usedMb: Number(usedMb.toFixed(1)), quotaMb: amlQuotaMb() },
     canInstallUv: true,

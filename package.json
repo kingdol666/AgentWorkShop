@@ -1,6 +1,6 @@
 {
   "name": "agentworkshop",
-  "version": "0.30.4",
+  "version": "0.30.5",
   "type": "module",
   "description": "AgentWorkShop — a configuration-driven industrial agent runtime: agent teams, Channel sessions, Project delivery and governed plant writes",
   "license": "Apache-2.0",
@@ -225,7 +225,7 @@
   },
   "optionalDependencies": {
     "electron": "45.4.1",
-    "onnxruntime-node": "^1.20.1",
+    "onnxruntime-node": "1.20.1",
     "serialport": "^13.0.0"
   },
   "devDependencies": {

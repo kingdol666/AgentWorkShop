@@ -61,6 +61,23 @@ export const mqttPool = new Map<string, MqttConn>()
 /** 正在建连的 Key → Promise(并发首连去重,避免同 broker 建出多条连接) */
 const mqttConnecting = new Map<string, Promise<MqttConn>>()
 
+export const MQTT_FAILURE_BASE_MS = 5_000
+export const MQTT_FAILURE_MAX_MS = 60_000
+export const MQTT_ERROR_LOG_INTERVAL_MS = 60_000
+
+/** 首次建连失败后的 broker 级冷却(5s 起指数退避,60s 封顶,±20% 抖动) */
+export function mqttFailureCooldownMs(attempt: number, random: () => number = Math.random): number {
+  const n = Math.max(1, Math.min(5, Math.trunc(Number.isFinite(attempt) ? attempt : 1)))
+  const base = Math.min(MQTT_FAILURE_MAX_MS, MQTT_FAILURE_BASE_MS * 2 ** (n - 1))
+  const sample = Math.min(Math.max(Number(random()) || 0, 0), 1)
+  return Math.round(base * (0.8 + sample * 0.4))
+}
+
+/** broker 级失败冷却:多个节点共享同一 broker 时,避免每个节点各自反复建连/超时 */
+const mqttFailureCooldown = new Map<string, { attempts: number, until: number, error: string }>()
+/** 运行期错误日志节流(同 broker 同错误 60s 内只记一次) */
+const mqttErrorLogMeta = new Map<string, { at: number, msg: string }>()
+
 /** TLS 连接参数合并:节点 driverConfig 优先,缺省回落全局 daq.mqtt.*(runtime-settings/env) */
 function tlsOpts(cfg: Record<string, unknown>): { secure: boolean, ca: string[] | undefined, rejectUnauthorized: boolean, caFile: string } {
   const bus = daqRuntimeSettings().mqtt
@@ -136,6 +153,9 @@ function brokerUrl(cfg: Record<string, unknown>): string {
 export function evictMqttPoolConn(cfg: Record<string, unknown>): boolean {
   try {
     const key = safeMqttKey(cfg)
+    // 改配置/热修 endpoint 后必须立即放弃旧退避与冷却,不能等满冷却窗才重试。
+    mqttFailureCooldown.delete(key)
+    mqttErrorLogMeta.delete(key)
     const conn = mqttPool.get(key)
     if (!conn) return false
     if (conn.connected) return false // 健康连接不驱逐
@@ -180,6 +200,12 @@ export async function getMqttConn(cfg: Record<string, unknown>): Promise<MqttCon
   if (existing) return existing
   const pending = mqttConnecting.get(key)
   if (pending) return pending
+  const cooling = mqttFailureCooldown.get(key)
+  if (cooling && cooling.until > Date.now()) {
+    // 文案保持稳定(不带秒数):调用方按错误文案去重告警,倒计时变化不能导致重复刷屏。
+    throw new Error(`MQTT 连接冷却中: ${cooling.error}`)
+  }
+  const previousFailure = cooling
 
   const creating = (async (): Promise<MqttConn> => {
     const mqtt = reqNative('mqtt') as typeof import('mqtt')
@@ -190,6 +216,7 @@ export async function getMqttConn(cfg: Record<string, unknown>): Promise<MqttCon
     client.on('connect', () => {
       conn.connected = true
       conn.lastError = null
+      mqttFailureCooldown.delete(key)
       for (const topic of conn.topics.keys()) {
         client.subscribe(topic, { qos: 1 }, (err) => {
           if (err) log.warn(`[mqtt] 重连后重订阅失败 ${topic}: ${err.message}`)
@@ -209,8 +236,15 @@ export async function getMqttConn(cfg: Record<string, unknown>): Promise<MqttCon
     client.on('error', (err) => {
       conn.connected = client.connected
       conn.lastError = err.message
-      // 运行期 error 不驱逐连接:mqtt.js 会继续重连,节点侧由控制器陈值看门狗如实报 offline
-      log.warn(`[mqtt] ${brokerUrl(cfg)} 连接错误: ${err.message}(保持重连)`)
+      // 运行期 error 不驱逐连接:mqtt.js 会继续重连,节点侧由控制器陈值看门狗如实报 offline;
+      // 同 broker 同错误 60s 内只打一行日志,避免失效节点每 5s 刷爆 desktop-server.log。
+      const now = Date.now()
+      const meta = mqttErrorLogMeta.get(key)
+      const shouldLog = !meta || meta.msg !== err.message || now - meta.at >= MQTT_ERROR_LOG_INTERVAL_MS
+      if (shouldLog) {
+        log.warn(`[mqtt] ${brokerUrl(cfg)} 连接错误: ${err.message}(保持重连)`)
+        mqttErrorLogMeta.set(key, { at: now, msg: err.message })
+      }
     })
     client.on('message', (topic, payload, packet) => {
       const entry = conn.topics.get(topic)
@@ -259,8 +293,16 @@ export async function getMqttConn(cfg: Record<string, unknown>): Promise<MqttCon
         client.end(true)
       }
       catch { /* 未连上 */ }
+      const attempts = Math.min(5, (previousFailure?.attempts ?? 0) + 1)
+      const delayMs = mqttFailureCooldownMs(attempts)
+      mqttFailureCooldown.set(key, {
+        attempts,
+        until: Date.now() + delayMs,
+        error: err instanceof Error ? err.message : String(err),
+      })
       throw err
     })
+    mqttFailureCooldown.delete(key)
     mqttPool.set(key, conn)
     return conn
   })()
@@ -284,6 +326,8 @@ export async function closeMqttPool(): Promise<void> {
   }
   mqttPool.clear()
   mqttConnecting.clear()
+  mqttFailureCooldown.clear()
+  mqttErrorLogMeta.clear()
 }
 
 /** 从报文提取数值:纯数字直取;JSON 按路径(jsonPath,点分隔含数组下标)取 */

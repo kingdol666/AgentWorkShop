@@ -166,13 +166,30 @@
       gap: 6px;
       height: 23px;
       padding: 0 9px;
+      font: inherit;
       font-size: 11px;
       font-weight: 500;
       color: var(--rail-ink-soft);
       white-space: nowrap;
+      cursor: pointer;
       background: var(--rail-chip);
       border: 1px solid var(--rail-line);
       border-radius: 999px;
+      transition: background-color 120ms ease-out, border-color 120ms ease-out;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
+    }
+
+    .status:hover {
+      background: var(--rail-hover);
+      border-color: var(--rail-line-strong);
+    }
+
+    .status:active { background: var(--rail-press); }
+
+    .status:focus-visible {
+      outline: 2px solid var(--rail-accent);
+      outline-offset: 2px;
     }
 
     .update {
@@ -242,10 +259,12 @@
     }
 
     .status[data-state='online'] .status-dot { background: var(--rail-accent); }
+    .status[data-state='degraded'] .status-dot { background: var(--rail-warning); }
     .status[data-state='connecting'] .status-dot { background: var(--rail-warning); }
     .status[data-state='offline'] .status-dot { background: var(--rail-error); }
 
     .status[data-state='connecting'] .status-dot,
+    .status[data-state='degraded'] .status-dot,
     .update[data-state='downloading'] .update-dot {
       animation: breathe 1.6s ease-in-out infinite;
     }
@@ -366,10 +385,10 @@
       <span class="update-dot" aria-hidden="true"></span>
       <span id="update-label">更新中心</span>
     </button>
-    <span class="status" id="status" data-state="connecting" role="status" aria-live="polite" title="正在连接本机服务">
+    <button class="status" id="status" type="button" data-state="connecting" aria-live="polite" aria-label="本机服务状态：正在连接。点击重新连接" title="正在连接本机服务 · 点击重新连接">
       <span class="status-dot" aria-hidden="true"></span>
       <span class="status-text" id="status-text">连接中</span>
-    </span>
+    </button>
     <div class="controls" role="group" aria-label="窗口控制">
       <button class="ctl" type="button" data-action="minimize" aria-label="最小化" title="最小化">
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.2 5h7.6" /></svg>
@@ -394,7 +413,7 @@
       const status = document.getElementById('status')
       const statusText = document.getElementById('status-text')
       const close = document.querySelector('[data-action="close"]')
-      const labels = { online: '已连接', connecting: '连接中', offline: '已断开' }
+      const labels = { online: '已连接', degraded: '响应慢', connecting: '连接中', offline: '已断开' }
       if (!api) {
         root.dataset.ready = 'missing'
         return
@@ -406,6 +425,9 @@
       })
       if (update) {
         update.addEventListener('click', () => api.updateAction('open-center'))
+      }
+      if (status) {
+        status.addEventListener('click', () => api.serviceAction('reconnect'))
       }
       api.onUpdate((state) => {
         const receivedState = state && state.status
@@ -446,7 +468,13 @@
         if (!labels[value]) return
         status.dataset.state = value
         statusText.textContent = labels[value]
-        status.title = value === 'online' ? '本机服务运行中' : value === 'connecting' ? '正在连接本机服务' : '本机服务已断开'
+        const detail = value === 'online'
+          ? '本机服务运行中'
+          : value === 'degraded'
+            ? '本机服务响应缓慢，正在自动检查'
+            : value === 'connecting' ? '正在连接本机服务' : '本机服务已断开'
+        status.title = `${detail} · 点击重新连接`
+        status.setAttribute('aria-label', `本机服务状态：${labels[value]}。点击重新连接`)
       })
       api.onTheme((value) => {
         root.dataset.theme = value === 'light' ? 'light' : 'dark'

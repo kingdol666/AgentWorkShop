@@ -13,6 +13,7 @@ import { useEntitiesStore } from '@/app/stores/workshop/entities'
 import type { WsState } from '@/app/stores/workshop/connection'
 import type { CenterView } from '@/app/pages/workshop/composables/useWorkspaceShell'
 import WorkbenchNotificationBell from './WorkbenchNotificationBell.vue'
+import BackendStatusButton from '@/app/components/backend/BackendStatusButton.vue'
 
 /** 通知跳转目标(workspaceId 由频道反查;查不到时为 null) */
 export type WorkbenchNotificationTarget = {
@@ -86,6 +87,7 @@ defineExpose({ focusDrawerTrigger })
       >{{ wsName ?? $t('wsView.unknownWs') }}</span>
     </div>
     <div class="right">
+      <BackendStatusButton compact />
       <!-- 审批待办:裸控制台也保留全局 HITL 入口(否则聊天中收不到审批) -->
       <ClientOnly>
         <HitlBell />

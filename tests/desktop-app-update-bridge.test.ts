@@ -47,6 +47,9 @@ test('the app surface only accepts the whitelisted setting and actions', () => {
   assert.equal(isAppAction('C:/Windows/System32/cmd.exe'), false)
   assert.equal(isAppAction(undefined), false)
   assert.equal(APP_CHANNELS.get.startsWith('aw-app:'), true)
+  for (const channel of [APP_CHANNELS.backendStatus, APP_CHANNELS.backendState, APP_CHANNELS.backendReconnect, APP_CHANNELS.backendRestart]) {
+    assert.equal(channel.startsWith('aw-app:'), true)
+  }
 })
 
 test('workspace reveal accepts only one-time tokens', () => {
@@ -71,12 +74,19 @@ test('the app preload exposes a fixed bridge and never leaks ipcRenderer', () =>
 
 test('the shell wires the bridge, validates the sender and auto-downloads only when opted in', () => {
   const main = read('desktop/main.mjs')
+  const preload = read('desktop/chrome/app-preload.cjs')
   // Preload is attached to the app content view (the only place the bridge appears).
   assert.match(main, /preload: join\(here, 'chrome', 'app-preload\.cjs'\)/)
   assert.match(main, /function registerAppIpc\(\)/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.get/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.set/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.action/)
+  assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.backendStatus/)
+  assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.backendReconnect/)
+  assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.backendRestart/)
+  assert.match(preload, /restartBackend:/)
+  assert.match(preload, /reconnectBackend:/)
+  assert.match(preload, /onBackendState:/)
   assert.doesNotMatch(main, /ipcMain\.handle\(APP_CHANNELS\.revealWorkspace,/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.revealWorkspaceToken/)
   assert.match(main, /ipcMain\.handle\(APP_CHANNELS\.chooseDirectory/)

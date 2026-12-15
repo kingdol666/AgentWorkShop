@@ -11,6 +11,7 @@ import { useServerConfig } from '../utils/config'
 import { defineApiHandler } from '../utils/response'
 import { getWorkshopManager } from '../plugins/workshop'
 import { daqInfraStatus } from '../services/workshop/daq/infra'
+import { readEventLoopLagMs } from '../utils/event-loop-lag'
 
 export default defineApiHandler(async (event) => {
   const challenge = getRequestHeader(event, 'x-aw-desktop-challenge') ?? ''
@@ -18,7 +19,7 @@ export default defineApiHandler(async (event) => {
   const desktopProof = /^[a-f0-9]{64}$/.test(instance) && /^[a-f0-9]{32}$/.test(challenge)
     ? createHmac('sha256', instance).update(challenge).digest('hex')
     : undefined
-  if (desktopProof) setResponseHeader(event, 'Cache-Control', 'no-store')
+  setResponseHeader(event, 'Cache-Control', 'no-store')
   const cfg = useServerConfig()
   let workshop: 'ready' | 'not_ready' = 'ready'
   let summary: { wiredAgents: number, activeChannels: number } | null = null
@@ -48,6 +49,8 @@ export default defineApiHandler(async (event) => {
     uptimeMs: Math.round(process.uptime() * 1000),
     timestamp: new Date().toISOString(),
     workshop,
+    // 事件循环阻塞观测(ms):健康探活若持续 > 0 说明后端被同步任务卡住,监控可据此提前告警
+    lagMs: readEventLoopLagMs(),
     ...summary,
     ...(desktopProof ? { desktopProof } : {}),
     daq,

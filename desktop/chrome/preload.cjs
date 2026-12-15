@@ -14,9 +14,11 @@ const CHANNELS = {
   prefs: 'aw-chrome:prefs',
   update: 'aw-chrome:update',
   updateState: 'aw-chrome:update-state',
+  serviceAction: 'aw-chrome:service-action',
 }
 
 const UPDATE_ACTIONS = new Set(['open-center'])
+const SERVICE_ACTIONS = new Set(['reconnect'])
 
 function subscribe(channel, callback) {
   const handler = (_event, payload) => {
@@ -38,6 +40,11 @@ contextBridge.exposeInMainWorld('awChrome', {
   updateAction: (name) => {
     if (!UPDATE_ACTIONS.has(name)) return false
     ipcRenderer.send(CHANNELS.update, name)
+    return true
+  },
+  serviceAction: (name) => {
+    if (!SERVICE_ACTIONS.has(name)) return false
+    ipcRenderer.send(CHANNELS.serviceAction, name)
     return true
   },
   onState: callback => subscribe(CHANNELS.state, callback),

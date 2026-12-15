@@ -6,8 +6,8 @@
  * setInterval + globalThis key 防 HMR 重复 + unref()。dev 与生产均生效
  * (备份无副作用,始终开启;BACKUP_DISABLED=1 可关)。
  */
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, cpSync, writeFileSync } from 'node:fs'
-import { copyFile as copyFileAsync } from 'node:fs/promises'
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFile as copyFileAsync, cp as cpAsync, readdir as readdirAsync, rm as rmAsync, stat as statAsync } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { ensureDataDir } from '@/shared/config/home.mjs'
 import { backupSettings } from '../services/workshop/settings'
@@ -17,27 +17,46 @@ const g = globalThis as typeof globalThis & { __awBackupTimer?: NodeJS.Timeout, 
 
 const DB_FILES = ['workshop.sqlite', 'users.sqlite', 'daq-timeseries.sqlite'] as const
 
-/** 目录树字节总量(快速 walk;仅 size 求和,用于备份上限判定) */
-function dirBytes(dir: string): number {
+/**
+ * 目录树字节总量(异步分批 stat;仅 size 求和,用于备份上限判定)。
+ * 旧实现用 readdirSync+statSync 深递归,在数万小文件的 daq-exports 上会同步冻结事件循环
+ * 数十秒(实测 36k 文件 34s),期间 /api/health 全部超时。这里改异步 + 64 并发分批,
+ * 超上限立即截断,不再阻塞 HTTP/WS。
+ */
+async function dirBytes(dir: string, capBytes = Number.POSITIVE_INFINITY): Promise<{ bytes: number, capped: boolean }> {
   let total = 0
-  let entries: Array<import('node:fs').Dirent>
-  try {
-    entries = readdirSync(dir, { withFileTypes: true })
-  }
-  catch {
-    return 0
-  }
-  for (const e of entries) {
-    const p = resolve(dir, e.name)
-    if (e.isDirectory()) total += dirBytes(p)
-    else if (e.isFile()) {
-      try {
-        total += statSync(p).size
-      }
-      catch { /* 竞态:文件恰好消失,按 0 计 */ }
+  let capped = false
+  const walk = async (d: string): Promise<void> => {
+    if (capped) return
+    let entries: Array<import('node:fs').Dirent>
+    try {
+      entries = await readdirAsync(d, { withFileTypes: true })
     }
+    catch {
+      return
+    }
+    const dirs: string[] = []
+    const files: string[] = []
+    for (const e of entries) {
+      const p = resolve(d, e.name)
+      if (e.isDirectory()) dirs.push(p)
+      else if (e.isFile()) files.push(p)
+    }
+    for (let i = 0; i < files.length && !capped; i += 64) {
+      const batch = files.slice(i, i + 64)
+      const stats = await Promise.all(batch.map(p => statAsync(p).catch(() => null)))
+      for (const st of stats) {
+        if (st) total += st.size
+      }
+      if (total > capBytes) {
+        capped = true
+        return
+      }
+    }
+    for (const sub of dirs) await walk(sub)
   }
-  return total
+  await walk(dir)
+  return { bytes: total, capped }
 }
 
 /**
@@ -59,13 +78,15 @@ async function backupObjects(dataDir: string, backupDir: string, stamp: string, 
   for (const dirName of ['daq-objects', 'daq-exports']) {
     const src = resolve(dataDir, dirName)
     if (!existsSync(src)) continue
-    const bytes = dirBytes(src)
-    if (bytes > capMb * 1024 * 1024) {
-      skipped.push(`${dirName}(${Math.round(bytes / 1024 / 1024)}MB > 上限 ${capMb}MB)`)
+    const capBytes = capMb * 1024 * 1024
+    const { bytes, capped } = await dirBytes(src, capBytes)
+    if (capped || bytes > capBytes) {
+      skipped.push(`${dirName}(${capped ? `>${capMb}` : Math.round(bytes / 1024 / 1024)}MB > 上限 ${capMb}MB)`)
       continue
     }
     try {
-      cpSync(src, resolve(bundleDir, dirName), { recursive: true })
+      // 异步递归拷贝:小文件树可达数万项,cpSync 曾同步阻塞事件循环 30s+。
+      await cpAsync(src, resolve(bundleDir, dirName), { recursive: true, force: true })
       included.push(`${dirName}(${Math.round(bytes / 1024 / 1024)}MB)`)
     }
     catch (err) {
@@ -109,7 +130,7 @@ async function backupOne(src: string, target: string): Promise<void> {
     // rename 失败(目标被占用等):退回直写,可用性优先
     await copyFileAsync(src, target)
     try {
-      rmSync(tmp)
+      await rmAsync(tmp, { force: true })
     }
     catch { /* ignore */ }
   }
@@ -196,7 +217,7 @@ async function runBackupOnce(dataDir: string): Promise<void> {
       .reverse()
     for (const stale of own.slice(keep)) {
       try {
-        rmSync(resolve(backupDir, stale))
+        await rmAsync(resolve(backupDir, stale), { force: true })
       }
       catch { /* 轮转失败不致命 */ }
     }
@@ -209,7 +230,8 @@ async function runBackupOnce(dataDir: string): Promise<void> {
       .reverse()
     for (const stale of bundles.slice(keep)) {
       try {
-        rmSync(resolve(backupDir, stale), { recursive: true })
+        // 异步递归删除:旧 bundle 同样含数万小文件,rmSync 会冻结事件循环。
+        await rmAsync(resolve(backupDir, stale), { recursive: true, force: true })
       }
       catch { /* 轮转失败不致命 */ }
     }
@@ -218,7 +240,7 @@ async function runBackupOnce(dataDir: string): Promise<void> {
     const mans = readdirSync(backupDir).filter(f => f.startsWith('manifest-') && f.endsWith('.json')).sort().reverse()
     for (const stale of mans.slice(keep)) {
       try {
-        rmSync(resolve(backupDir, stale))
+        await rmAsync(resolve(backupDir, stale), { force: true })
       }
       catch { /* ignore */ }
     }
@@ -243,7 +265,8 @@ export default function backupPlugin() {
   if (g.__awBackupTimer) return
   const dataDir = ensureDataDir()
 
-  // 启动 30s 后首备(避开启动风暴),此后每 backup.interval_hours(默认 24h)
+  // 启动 120s 后首备(远离启动/插件装载窗口;旧 30s 会与启动预热撞车并放大首启阻塞)。
+  const firstDelay = Math.max(1_000, Number(process.env.AW_BACKUP_FIRST_DELAY_MS ?? 120_000))
   const first = setTimeout(() => {
     try {
       // backupOnce 是 async:同步 try/catch 接不住内部 rejection(会变成 unhandled
@@ -255,7 +278,7 @@ export default function backupPlugin() {
     catch (err) {
       console.error('[backup] 首备失败:', err instanceof Error ? err.message : err)
     }
-  }, 30_000)
+  }, firstDelay)
   first.unref?.()
   const hours = Math.max(1, backupCfg.interval_hours)
   const timer = setInterval(() => {
