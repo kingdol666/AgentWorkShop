@@ -5,7 +5,7 @@
 import type { DcwWriteDriver } from './shared'
 import { AppError } from '../../../../utils/errors'
 import { reqNative } from './shared'
-import { mqttConnectOpts, readMqttValue, invalidateMqttTopic } from '../../daq/drivers/mqtt'
+import { mqttConnectOpts, parseMqttConfigBool, readMqttValue, invalidateMqttTopic } from '../../daq/drivers/mqtt'
 import { renderMqttWritePayload } from '../mqtt-payload'
 
 // ============================================================
@@ -32,7 +32,7 @@ export const mqttDcwDriver: DcwWriteDriver = {
       if (!cfg.host) throw new AppError(400, 'BAD_REQUEST', '缺少 Broker 地址 host')
       if (!cfg.topic) throw new AppError(400, 'BAD_REQUEST', '缺少下发主题 topic')
       const mqtt = reqNative('mqtt') as typeof import('mqtt')
-      const secure = Boolean(cfg.secure ?? cfg.tls)
+      const secure = parseMqttConfigBool(cfg.secure ?? cfg.tls, false)
       const url = `mqtt${secure ? 's' : ''}://${String(cfg.host)}:${Number(cfg.port ?? 1883)}`
       // 载荷三档:jsonTemplate(嵌套/多字段,{{value}} 插值)> jsonKey(单键)> 裸数值。
       // 模板先渲染再 JSON.parse 规范化:坏模板在发布前就 400,绝不把畸形报文发给设备。
@@ -107,7 +107,7 @@ export const mqttDcwDriver: DcwWriteDriver = {
       if (!driverConfig.host) return { ok: false, message: '缺少 Broker 地址 host' }
       if (!driverConfig.topic) return { ok: false, message: '缺少下发主题 topic' }
       const mqtt = reqNative('mqtt') as typeof import('mqtt')
-      const secure = Boolean(driverConfig.secure ?? driverConfig.tls)
+      const secure = parseMqttConfigBool(driverConfig.secure ?? driverConfig.tls, false)
       const url = `mqtt${secure ? 's' : ''}://${String(driverConfig.host)}:${Number(driverConfig.port ?? 1883)}`
       c = await new Promise<import('mqtt').MqttClient>((resolve, reject) => {
         const cli = mqtt.connect(url, { ...mqttConnectOpts(driverConfig), reconnectPeriod: 0 })

@@ -89,9 +89,24 @@ export function mergeExperiences(
   if (usable.length < 2) return { ok: false, reasons: [`合并后独立观测证据仍不足（${usable.length} < 2）`] }
 
   const baseEvidence = JSON.parse(String(base.evidenceJson || '{}')) as Record<string, unknown>
+  // 合并组成员持久化：参数建议只消费「validated+deployed」记忆下的 claims，而被合并的
+  // 兄弟经验仍是 candidate；不记录成员映射会让合并后的独立证据在提议引擎里退化成 1 条
+  // （2026-12-17 R57 实机复现：两步可辨识效应经验合并晋升部署后仍 cold_start）。
+  const priorMerged = rows.flatMap((r) => {
+    try {
+      const ev = JSON.parse(String(r?.evidenceJson || '{}')) as Record<string, unknown>
+      return Array.isArray(ev.mergedMemoryIds)
+        ? ev.mergedMemoryIds.filter((x): x is string => typeof x === 'string' && x.length > 0)
+        : []
+    }
+    catch {
+      return []
+    }
+  })
+  const mergedMemoryIds = [...new Set([...priorMerged, ...ids.filter(id => id !== base.id)])].filter(id => id !== base.id)
   // 只写证据、不动正文/状态/时间线：旧实现走 upsertExperience，遇到 validated 基行会被
   // protected 分支静默丢弃，却仍然上报"已合并"（G9）
-  const merged = repo.updateEvidence(base.id, { ...baseEvidence, taskIds, supportUnits })
+  const merged = repo.updateEvidence(base.id, { ...baseEvidence, taskIds, supportUnits, mergedMemoryIds })
   if (!merged) return { ok: false, reasons: ['证据合并未落库(条目已不存在)'] }
   try {
     recordOps({

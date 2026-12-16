@@ -378,6 +378,15 @@ export const DAQ_DRIVERS: DaqDriverMeta[] = [
       { key: 'decoder', label: '自定义解码器(可选)', type: 'string', placeholder: 'my-json-sink', hint: '插件 ctx.daq.registerDecoder 注册的名称;优先于上面声明式路径,返回 scalar/vector/image' },
       { key: 'username', label: '用户名(可选)', type: 'string' },
       { key: 'password', label: '密码(可选)', type: 'string' },
+      { key: 'secure', label: 'TLS 加密(mqtts)', type: 'select', default: 'false', options: [
+        { value: 'false', label: '关闭(TCP 1883)' },
+        { value: 'true', label: '开启(mqtts/TLS)' },
+      ], hint: '开启后走 mqtts;留空回落全局 daq.mqtt.*' },
+      { key: 'caFile', label: 'CA 证书文件路径(可选)', type: 'string', placeholder: 'certs/ca.pem', hint: 'TLS 时校验 broker 证书链的 CA PEM 文件;留空用系统信任链' },
+      { key: 'rejectUnauthorized', label: '校验服务器证书', type: 'select', default: 'true', options: [
+        { value: 'true', label: '校验(安全默认)' },
+        { value: 'false', label: '跳过校验(仅自签调试)' },
+      ], hint: 'TLS 握手时是否拒绝无效证书' },
     ],
   },
   {

@@ -57,6 +57,32 @@ export function toAmlDatasetSpec(spec: ProcessModelSpec): AmlDatasetSpec {
   }
 }
 
+/**
+ * 按 ProcessModelSpec.datasetPolicy 选择参与谱系核验的批次。
+ *
+ * D18 谱系门以「规格所选批次」为范围：若忽略 runIds/fromMs/toMs，配方历史上任何
+ * 旧版本批次都会进入 excluded/unknown，lineage_verified 永远为 0 → 模型不可发布为
+ * Optimizer Profile（2026-12-17 R57 实机复现：spec 明确只选 1 个已确认批次，仍因
+ * 其它历史批次被 LEGACY_MODEL_REQUIRES_RETRAIN 拒绝）。
+ */
+export function selectRunsForPolicy<T extends { id: string, startedAt: string, endedAt: string | null }>(
+  runs: T[],
+  policy: { runIds?: string[], fromMs?: number, toMs?: number },
+): T[] {
+  return runs.filter((run) => {
+    if (policy.runIds && policy.runIds.length > 0 && !policy.runIds.includes(run.id)) return false
+    if (policy.fromMs != null || policy.toMs != null) {
+      const startMs = Date.parse(run.startedAt)
+      if (Number.isFinite(startMs)) {
+        const endMs = run.endedAt ? Date.parse(run.endedAt) : Number.POSITIVE_INFINITY
+        if (policy.toMs != null && startMs >= policy.toMs) return false
+        if (policy.fromMs != null && Number.isFinite(endMs) && endMs <= policy.fromMs) return false
+      }
+    }
+    return true
+  })
+}
+
 export async function buildProcessModelDataset(raw: unknown, by: { id: string, kind: 'user' | 'agent' }): Promise<BuildProcessDatasetResult> {
   const spec = parseProcessModelSpec(raw)
   // 节点必须属于该产线(隔离硬约束;逐节点再核一次,给可定位错误)
@@ -71,8 +97,9 @@ export async function buildProcessModelDataset(raw: unknown, by: { id: string, k
   if (recipe.version !== undefined && spec.recipeVersion !== 0 && recipe.version !== spec.recipeVersion) {
     throw new AppError(409, 'PROCESS_RECIPE_VERSION_MISMATCH', `配方当前版本 v${recipe.version} 与规格冻结版本 v${spec.recipeVersion} 不一致;请基于当前版本重建规格`)
   }
-  const runs = getDcwRecipeRepo().listRuns().filter(r => r.recipeId === spec.recipeId && !!r.endedAt)
-  if (!runs.length) throw new AppError(422, 'PROCESS_NO_RUNS', '该配方没有已完结批次;先在产线跑完一批(或执行模拟试验)')
+  const recipeRuns = getDcwRecipeRepo().listRuns().filter(r => r.recipeId === spec.recipeId && !!r.endedAt)
+  const runs = selectRunsForPolicy(recipeRuns, spec.datasetPolicy)
+  if (!runs.length) throw new AppError(422, 'PROCESS_NO_RUNS', '该配方在 datasetPolicy 范围内没有已完结批次;先跑完一批或调整 runIds/时间窗')
   // D18 逐 run 版本归属:以已确认 context segment 为准,不用当前配方版本倒填历史。
   //   - 段已确认且版本/内容 hash 与规格冻结一致 → verified
   //   - 段版本不一致 → 该 run 排除(防止 v1 批次被 v2 规格冒名收编)

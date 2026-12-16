@@ -78,17 +78,31 @@ const mqttFailureCooldown = new Map<string, { attempts: number, until: number, e
 /** 运行期错误日志节流(同 broker 同错误 60s 内只记一次) */
 const mqttErrorLogMeta = new Map<string, { at: number, msg: string }>()
 
+/**
+ * 表单下拉把布尔值序列化为字符串("false"/"true"),直接 Boolean() 会把 "false" 误判为真。
+ * 仅显式真值字符串视为 true,其余字符串按 false 处理;null/undefined 回落缺省。
+ */
+export function parseMqttConfigBool(value: unknown, fallback: boolean): boolean {
+  if (value == null || value === '') return fallback
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  const s = String(value).trim().toLowerCase()
+  if (['true', '1', 'yes', 'on'].includes(s)) return true
+  if (['false', '0', 'no', 'off'].includes(s)) return false
+  return fallback
+}
+
 /** TLS 连接参数合并:节点 driverConfig 优先,缺省回落全局 daq.mqtt.*(runtime-settings/env) */
 function tlsOpts(cfg: Record<string, unknown>): { secure: boolean, ca: string[] | undefined, rejectUnauthorized: boolean, caFile: string } {
   const bus = daqRuntimeSettings().mqtt
-  const secure = Boolean(cfg.secure ?? cfg.tls ?? bus.secure)
+  const secure = parseMqttConfigBool(cfg.secure ?? cfg.tls, bus.secure)
   const caFile = String(cfg.caFile ?? bus.caFile ?? '')
   let ca: string[] | undefined
   if (caFile) {
     if (!existsSync(caFile)) throw new Error(`MQTT CA 证书文件不存在: ${caFile}`)
     ca = [readFileSync(caFile, 'utf8')]
   }
-  const rejectUnauthorized = cfg.rejectUnauthorized != null ? Boolean(cfg.rejectUnauthorized) : bus.rejectUnauthorized
+  const rejectUnauthorized = parseMqttConfigBool(cfg.rejectUnauthorized, bus.rejectUnauthorized)
   return { secure, ca, rejectUnauthorized, caFile }
 }
 

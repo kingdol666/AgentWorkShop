@@ -105,6 +105,8 @@ export interface ExperienceEvidence {
   criterion?: Record<string, unknown>
   /** 独立观测单元（晋升门按它计数；缺省时由 gates 从上面的锚点派生） */
   supportUnits?: SupportUnit[]
+  /** 通过经验合并纳入本基行的兄弟记忆 id（已部署基行的参数建议需计入其结构化主张） */
+  mergedMemoryIds?: string[]
 }
 
 /** 经验条目写入入参(区别于普通 upsert:强制证据校验与生命周期字段) */
