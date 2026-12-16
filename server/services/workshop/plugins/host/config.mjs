@@ -76,7 +76,19 @@ export function defaultHome() {
   return join(home, '.AgentWorkShop')
 }
 
-/** 运行模式路径(cwd 为检出根时启用 project 作用域) */
+/**
+ * project 作用域插件目录解析。
+ * - 源码检出模式：<cwd>/.AgentWorkShop/plugins；
+ * - 打包桌面/安装布局(cwd=AW_HOME 非检出根)：回退 <packageRoot>/.AgentWorkShop/plugins，
+ *   让随包分发的 project 插件（如 rsi-interface-beta）在桌面端按 flags 正常加载。
+ */
+export function resolveProjectPluginDir(cwd, packageRoot, isRepo) {
+  if (isRepo) return join(cwd, '.AgentWorkShop', 'plugins')
+  if (packageRoot) return join(packageRoot, '.AgentWorkShop', 'plugins')
+  return null
+}
+
+/** 运行模式路径(cwd 为检出根时启用 project 作用域；打包布局回退包根 project 插件) */
 export function modePaths(cwd) {
   const isRepo = existsSync(join(cwd, 'config.yml')) && existsSync(join(cwd, 'nuxt.config.ts'))
   // packageRoot:宿主运行时取 initPluginHost 注入值;冒烟/单测(cwd 在包根)回退 cwd
@@ -87,7 +99,7 @@ export function modePaths(cwd) {
   const awHome = process.env.AW_HOME && String(process.env.AW_HOME).trim() ? canonicalPath(String(process.env.AW_HOME).trim()) : defaultHome()
   return {
     builtinDir: builtinDir && existsSync(builtinDir) ? builtinDir : null,
-    projectDir: isRepo ? join(cwd, '.AgentWorkShop', 'plugins') : null,
+    projectDir: resolveProjectPluginDir(cwd, packageRoot, isRepo),
     userDir: join(awHome, 'plugins'),
     homeDir: awHome,
   }
