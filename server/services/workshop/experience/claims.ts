@@ -252,7 +252,33 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
   if (filter.variable) add('(c.variable = ? OR c.node_name = ?)', filter.variable, filter.variable)
   if (filter.recipeRevision) add('(c.recipe_revision = ? OR c.recipe_revision = \'\')', filter.recipeRevision)
   if (filter.verdict) add('c.verdict = ?', filter.verdict)
-  if (filter.deployedOnly) where.push(`m.status = 'validated' AND COALESCE(v.deployment, 'none') IN ('active','canary')`)
+  if (filter.deployedOnly) {
+    // 部署资格：active/canary 的 validated 经验，外加其通过合并纳入的兄弟经验记忆。
+    // 兄弟经验本体仍是 candidate（部署只发生在基行），但其结构化主张是基行独立证据并集的
+    // 事实来源；只看 c.memory_id 会让合并后的证据在提议引擎里退化成单条。
+    const active = db.prepare(
+      `SELECT m.id, m.evidence_json AS evidenceJson
+         FROM agent_memories m
+         JOIN experience_heads h ON h.experience_id = m.id
+         JOIN experience_versions v ON v.version_id = h.version_id
+        WHERE m.status = 'validated' AND COALESCE(v.deployment, 'none') IN ('active','canary')`,
+    ).all() as Array<{ id: string, evidenceJson: string | null }>
+    const deployedIds = new Set<string>()
+    for (const row of active) {
+      deployedIds.add(String(row.id))
+      try {
+        const ev = JSON.parse(String(row.evidenceJson || '{}')) as Record<string, unknown>
+        if (Array.isArray(ev.mergedMemoryIds)) {
+          for (const id of ev.mergedMemoryIds) {
+            if (typeof id === 'string' && id.length > 0) deployedIds.add(id)
+          }
+        }
+      }
+      catch { /* 坏证据 JSON 不影响已激活记忆自身 */ }
+    }
+    if (deployedIds.size === 0) where.push('(1=0)')
+    else add(`m.id IN (${[...deployedIds].map(() => '?').join(', ')})`, ...[...deployedIds])
+  }
   // 作用域白名单（fail-closed）：三个维度都没给 → (1=0)，绝不退化成全库。
   // 必须在其它条件之后 append，args 顺序与 WHERE 文本顺序一一对应。
   {

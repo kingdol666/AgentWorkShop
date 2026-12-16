@@ -146,6 +146,10 @@ test('main process uses a frameless window with a separate content view', () => 
   assert.match(main, /function isChromeLocalUrl\(/)
   assert.match(main, /const allowed = chrome \? isChromeLocalUrl\(url\) : isAppUrl\(url, origin\)/)
   assert.match(main, /setWindowOpenHandler/)
+  // 剪贴板最小权限：仅放行 clipboard-sanitized-write，不得全拒导致复制按钮失效或放开其它权限
+  assert.match(main, /permission === 'clipboard-sanitized-write'/)
+  assert.match(main, /setPermissionRequestHandler\(\(_contents, permission, callback\) => callback\(appViewAllowPermission\(permission\)\)\)/)
+  assert.match(main, /setPermissionCheckHandler\(\(_contents, permission\) => appViewAllowPermission\(permission\)\)/)
   assert.match(main, /from '\.\/update\.mjs'/)
   assert.match(main, /checkForUpdate/)
   assert.match(main, /CHROME_CHANNELS\.update/)

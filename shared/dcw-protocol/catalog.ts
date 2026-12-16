@@ -147,6 +147,8 @@ export const DCW_DRIVERS: DcwDriverMeta[] = [
       ] },
       { key: 'username', label: '用户名(可选)', type: 'string' },
       { key: 'password', label: '密码(可选)', type: 'string' },
+      { key: 'certificateFile', label: '客户端证书路径(可选)', type: 'string', placeholder: 'certs/client_cert.pem', hint: 'Sign/SignAndEncrypt 时的 PEM 证书;留空自动生成自签' },
+      { key: 'privateKeyFile', label: '私钥路径(可选)', type: 'string', placeholder: 'certs/client_key.pem', hint: '与证书配对的 PEM 私钥' },
     ],
   },
   {
@@ -187,6 +189,17 @@ export const DCW_DRIVERS: DcwDriverMeta[] = [
       { key: 'jsonKey', label: 'JSON 键(可选)', type: 'string', placeholder: 'setpoint', hint: '留空 = 纯数字报文;填写 = {"键":值} JSON 报文' },
       { key: 'jsonTemplate', label: 'JSON 模板(可选,支持嵌套/多字段)', type: 'text', placeholder: '{"cmd":"set","params":{"temp":{{value}},"hold":8}}', hint: '用 {{value}} 插入下发值(可多处/可嵌套/可带静态字段);渲染后必须是合法 JSON,与 jsonKey 互斥。例:{"cmd":"set","setpoint":{{value}}}' },
       { key: 'qos', label: 'QoS', type: 'number', default: 1, hint: '0=至多一次 1=至少一次(推荐)' },
+      { key: 'readTopic', label: '状态回读主题(可选)', type: 'string', placeholder: 'factory/line1/setpoint/state', hint: '设备回显当前设定值的状态主题;配置后写后验证可从 transport-ack 升级为 readback-verified;留空=仅下行' },
+      { key: 'readJsonPath', label: '回读取值路径(可选)', type: 'string', placeholder: 'setpoint', hint: '状态回读主题 JSON 报文的取值路径,如 data.setpoint;留空回落 jsonPath 或纯数字报文' },
+      { key: 'secure', label: 'TLS 加密(mqtts)', type: 'select', default: 'false', options: [
+        { value: 'false', label: '关闭(TCP 1883)' },
+        { value: 'true', label: '开启(mqtts/TLS)' },
+      ], hint: '开启后走 mqtts,证书校验参数见下方 caFile/rejectUnauthorized' },
+      { key: 'caFile', label: 'CA 证书文件路径(可选)', type: 'string', placeholder: 'certs/ca.pem', hint: 'TLS 时校验 broker 证书链的 CA PEM 文件;留空用系统信任链' },
+      { key: 'rejectUnauthorized', label: '校验服务器证书', type: 'select', default: 'true', options: [
+        { value: 'true', label: '校验(安全默认)' },
+        { value: 'false', label: '跳过校验(仅自签调试)' },
+      ], hint: 'TLS 握手时是否拒绝无效证书' },
       { key: 'username', label: '用户名(可选)', type: 'string' },
       { key: 'password', label: '密码(可选)', type: 'string' },
     ],
@@ -198,6 +211,9 @@ export const DCW_DRIVERS: DcwDriverMeta[] = [
     configFields: [
       { key: 'url', label: '写接口地址(URL)', type: 'string', required: true, placeholder: 'http://192.168.1.30/api/setpoint', hint: '接收设定值的 HTTP 接口(POST JSON);仅 http/https,内网地址需同时开启 allowPrivateHost' },
       { key: 'bodyKey', label: 'JSON 键(可选)', type: 'string', placeholder: 'setpoint', hint: '留空 = {"value": 设定值};填写 = {"键": 设定值}' },
+      { key: 'jsonPath', label: '写响应回显路径(可选)', type: 'string', placeholder: 'data.value', hint: 'POST 写响应 JSON 的回显取值路径;留空回落 bodyKey，再缺省 value。回显一致仅判 echo-ack' },
+      { key: 'readUrl', label: '独立回读地址(可选)', type: 'string', placeholder: 'http://192.168.1.30/api/setpoint', hint: 'GET 读取设备当前设定值的独立通道;配置后写后验证才可判 readback-verified，留空则仅 echo/transport-ack' },
+      { key: 'readJsonPath', label: '回读取值路径(可选)', type: 'string', placeholder: 'value', hint: '独立回读响应 JSON 的取值路径;留空回落 jsonPath，再缺省 value' },
       { key: 'headersJSON', label: '请求头(可选)', type: 'string', placeholder: '{"X-API-Token":"{{SECRET:PLC_KEY}}"}', hint: 'JSON 对象形式的 HTTP 头;值支持 {{SECRET:REF}}(未解析整头省略)' },
       { key: 'timeoutMs', label: '超时(ms)', type: 'number', default: 6000, hint: '单次写入超时,钳 1000–60000ms,缺省 6000' },
       { key: 'authType', label: '认证方式', type: 'select', default: 'none', options: [

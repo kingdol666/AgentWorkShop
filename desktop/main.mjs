@@ -170,8 +170,12 @@ function buildContentView(origin) {
   })
   view.setBackgroundColor('#070c14')
   harden(view.webContents, { origin })
-  view.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
-  view.webContents.session.setPermissionCheckHandler(() => false)
+  // 最小权限桥：只放行「经用户手势的剪贴板写入」（复制会话/代码/路径按钮调用
+  // navigator.clipboard.writeText）；其余设备/通知/读剪贴板等权限一律拒绝。
+  // 全拒会让桌面端所有复制按钮稳定显示“复制失败”（R57 实机复现）。
+  const appViewAllowPermission = permission => permission === 'clipboard-sanitized-write'
+  view.webContents.session.setPermissionRequestHandler((_contents, permission, callback) => callback(appViewAllowPermission(permission)))
+  view.webContents.session.setPermissionCheckHandler((_contents, permission) => appViewAllowPermission(permission))
   view.webContents.on('page-title-updated', (event, title) => {
     event.preventDefault()
     pageTitle = cleanPageTitle(title)
