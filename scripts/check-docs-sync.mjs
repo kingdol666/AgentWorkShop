@@ -1,16 +1,14 @@
 /**
  * check-docs-sync.mjs —— 文档一致性守卫(离线,不依赖服务器)
  * ------------------------------------------------------------
- * 起因:CI(.github/workflows/deploy-docs.yml)会把 docs/{cli,plugins,sdk}.md 与它们的
- * .en.md 孪生文件复制进站点。源文件与站点内已提交副本一旦分叉,下一次部署就会静默
- * 回退站点的修正(本项目真实发生过:站点 cli/index.md 比 docs/cli.md 新)。
- * 本脚本把「同源」「中英同构」「已知陈旧断言」三件事变成可失败断言。
+ * VitePress 的 CLI / 插件 / SDK 页面直接引用 docs/ 下的中英文指南。
+ * 本脚本检查引用目标、中英结构、导航链接和已知陈旧断言。
  *
  * 用法:node scripts/check-docs-sync.mjs
  * 退出:0 全过 / 1 有失败
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -36,8 +34,8 @@ const read = (rel) => {
   return readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 }
 
-/** CI 复制对:源 → 站点副本(必须逐字节一致) */
-const SYNC_PAIRS = [
+/** 唯一事实源 → 保留原路由的 VitePress 页面 */
+const INCLUDE_PAIRS = [
   ['docs/cli.md', 'docs/site/cli/index.md'],
   ['docs/cli.en.md', 'docs/site/en/cli/index.md'],
   ['docs/plugins.md', 'docs/site/plugins/guide.md'],
@@ -45,6 +43,9 @@ const SYNC_PAIRS = [
   ['docs/sdk.md', 'docs/site/sdk/guide.md'],
   ['docs/sdk.en.md', 'docs/site/en/sdk/guide.md'],
 ]
+
+const CANONICAL_BY_PAGE = new Map(INCLUDE_PAIRS.map(([src, page]) => [page, src]))
+const sourceForPage = page => CANONICAL_BY_PAGE.get(page) ?? page
 
 /** 中英页面配对(标题结构必须同构) */
 const LANG_PAIRS = [
@@ -96,38 +97,23 @@ const BANNED = [
   { re: /Array\.isArray\(\s*await\s+[\w.]*lines\.list\(\)/, why: 'GET /api/workshop/dcw/lines 返回 { lines, states },不是数组,该判断恒为 false' },
 ]
 
-section('[1/6] 同源复制对(源 vs 站点内已提交副本)')
-for (const [src, dst] of SYNC_PAIRS) {
-  const a = read(src)
-  const b = read(dst)
-  if (a === null) {
-    bad(`${src} 不存在`)
-    continue
-  }
-  if (b === null) {
-    bad(`${dst} 不存在(CI 需要它的已提交副本作回退)`)
-    continue
-  }
-  if (a === b) {
-    ok(`${dst} 与 ${src} 一致(${a.length} 字符)`)
-    continue
-  }
-  // 定位首个差异行,便于直接修
-  const la = a.split('\n')
-  const lb = b.split('\n')
-  let i = 0
-  while (i < Math.min(la.length, lb.length) && la[i] === lb[i]) i++
-  bad(`${dst} 与 ${src} 分叉(源 ${a.length} 字符 / 副本 ${b.length} 字符;首差在第 ${i + 1} 行)`)
-  console.log(`      源: ${JSON.stringify((la[i] ?? '').slice(0, 90))}`)
-  console.log(`      副: ${JSON.stringify((lb[i] ?? '').slice(0, 90))}`)
+section('[1/6] 站点路由直接引用唯一事实源')
+for (const [src, page] of INCLUDE_PAIRS) {
+  const body = read(src)
+  const stub = read(page)
+  const target = relative(dirname(join(ROOT, page)), join(ROOT, src)).split(sep).join('/')
+  const include = `<!--@include: ${target}-->`
+  if (!body?.trim()) bad(`${src} 不存在或为空`)
+  else if (stub?.replace(/\n$/, '') !== include) bad(`${page} 必须只包含 ${include}`)
+  else ok(`${page} → ${src}`)
 }
 
 section('[2/6] 中英页面同构(标题层级序列 + 代码块数)')
 const headings = md => (md.match(/^#{1,4} .+$/gm) ?? []).map(h => h.match(/^#+/)[0].length)
 const fences = md => Math.floor((md.match(/^```/gm) ?? []).length / 2)
 for (const [zh, en] of LANG_PAIRS) {
-  const a = read(zh)
-  const b = read(en)
+  const a = read(sourceForPage(zh))
+  const b = read(sourceForPage(en))
   if (a === null || b === null) {
     bad(`${zh} 或 ${en} 缺失`)
     continue
@@ -145,16 +131,13 @@ for (const [zh, en] of LANG_PAIRS) {
 }
 
 section('[3/6] 已知陈旧/错误断言不得回归')
+const checkedSources = new Set(LANG_PAIRS.flat().map(sourceForPage))
 const scanFiles = []
 const walk = (rel) => {
   const md = read(rel)
   if (md !== null) scanFiles.push([rel, md])
 }
-for (const [src] of SYNC_PAIRS) walk(src)
-for (const [zh, en] of LANG_PAIRS) {
-  walk(zh)
-  walk(en)
-}
+for (const src of checkedSources) walk(src)
 walk('README.md')
 walk('README-zh.md')
 walk('docs/site/index.md')
@@ -188,10 +171,17 @@ for (const [needle, why] of [['/guide/aml', '中文侧栏缺少 AML 条目'], ['
   else bad(`config.mts 缺 ${needle} —— ${why}`)
 }
 const wf = read('.github/workflows/deploy-docs.yml') ?? ''
-for (const f of ['docs/cli.en.md', 'docs/plugins.en.md', 'docs/sdk.en.md']) {
-  if (wf.includes(f)) ok(`部署工作流同步 ${f}`)
-  else bad(`部署工作流未同步 ${f} —— 英文单页指南会与事实源漂移`)
+const DEPLOY_INPUTS = ['docs/site/**', ...INCLUDE_PAIRS.map(([src]) => src), 'scripts/check-docs-sync.mjs', '.github/workflows/deploy-docs.yml']
+for (const path of DEPLOY_INPUTS) {
+  if (wf.split('\n').some(line => line.trim() === `- '${path}'`)) ok(`文档部署触发路径包含 ${path}`)
+  else bad(`文档部署缺少触发路径 ${path}`)
 }
+for (const [, page] of INCLUDE_PAIRS) {
+  const route = page.slice('docs/site'.length).replace(/(?:index)?\.md$/, '')
+  if (cfg.includes(`link: '${route}'`)) ok(`站点导航链接 ${route}`)
+  else bad(`站点导航缺少链接 ${route} (${page})`)
+}
+// 正文链接由 VitePress 构建按站点路由校验(包括展开后的引用)。
 
 section('[4/6] 文档里宣称的版本号必须等于 package.json')
 // 文档里写死的"当前版本"是最容易腐烂的一类断言:发版时没人记得改,
@@ -208,9 +198,7 @@ section('[4/6] 文档里宣称的版本号必须等于 package.json')
     ['docs/cli.en.md', new RegExp(`current version${GAP}([0-9]+\\.[0-9]+\\.[0-9]+)`, 'i')],
     ['docs/sdk.md', new RegExp(`npm\\s*包版本${GAP}([0-9]+\\.[0-9]+\\.[0-9]+)`)],
     ['docs/sdk.en.md', new RegExp(`npm package version${GAP}([0-9]+\\.[0-9]+\\.[0-9]+)`, 'i')],
-    // 插件开发指南开头也写死了"本文档对应当前版本 vX.Y.Z":发版时会一起腐烂,
-    // 且文档站点的孪生文件(docs/site/plugins/guide.md、docs/site/en/plugins/guide.md)
-    // 由 deploy-docs 工作流直接复制,漏改就是站点与仓库不一致。
+    // 插件开发指南开头也写死了“本文档对应当前版本 vX.Y.Z”，发布时一并校验。
     ['docs/plugins.md', new RegExp(`对应当前版本${GAP}([0-9]+\\.[0-9]+\\.[0-9]+)`)],
     ['docs/plugins.en.md', new RegExp(`describes${GAP}v([0-9]+\\.[0-9]+\\.[0-9]+)`, 'i')],
   ]
@@ -353,11 +341,7 @@ const walkTemplate = (rel) => {
   const md = read(rel)
   if (md !== null) templateFiles.push([rel, md])
 }
-for (const [src] of SYNC_PAIRS) walkTemplate(src)
-for (const [zh, en] of LANG_PAIRS) {
-  walkTemplate(zh)
-  walkTemplate(en)
-}
+for (const src of checkedSources) walkTemplate(src)
 walkTemplate('docs/site/index.md')
 walkTemplate('docs/site/en/index.md')
 
@@ -399,7 +383,7 @@ section('[6b/6] 文档里宣称的设置项数量必须等于 schema.json')
   const restart = all.filter(s => s.applies === 'restart').length
   // 只在"带语义词"的位置断言,避免误伤端口号/版本号
   const CLAIMS = []
-  for (const [src] of SYNC_PAIRS) CLAIMS.push(src)
+  for (const [src] of INCLUDE_PAIRS) CLAIMS.push(src)
   CLAIMS.push('README.md', 'README-zh.md', 'docs/site/index.md', 'docs/site/en/index.md',
     'docs/site/guide/configuration.md', 'docs/site/en/guide/configuration.md')
   // 只匹配**表示总数**的写法。踩过的坑:宽松的 `(\d+)\s*settings` 会把
