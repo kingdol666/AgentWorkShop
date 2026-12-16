@@ -17,6 +17,12 @@ test('RSI Beta client is a read-only management panel with provenance and limita
   assert.doesNotMatch(client, /\.post\(|method:\s*['"]POST['"]/, 'panel must not add write requests')
 })
 
+test('RSI Beta panel renders element arrays (flags) without stringifying DOM nodes', () => {
+  const client = read('.AgentWorkShop/plugins/rsi-interface-beta/client.mjs')
+  assert.match(client, /Array\.isArray\(value\) \? value : \[text\(value\)\]/, 'card() must render element arrays directly')
+  assert.doesNotMatch(client, /\}, \[text\(value\)\]\)/, 'card() must not wrap arrays in text()')
+})
+
 test('RSI Beta metadata contract is documented and keeps the legacy UI additive', () => {
   const plugin = read('.AgentWorkShop/plugins/rsi-interface-beta/index.mjs')
   const docs = read('docs/rsi-beta-management.md')

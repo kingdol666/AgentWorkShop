@@ -58,9 +58,12 @@ export function setup(ctx) {
       }
 
       function card(label, value, mono = false) {
+        // 数组值可能是已构造的 DOM 节点（如 flags 的 span 列表）；不能经 String() 压成
+        // "[object HTMLSpanElement],..." —— 直接作为子节点渲染，标量仍走 text() 兜底。
+        const content = Array.isArray(value) ? value : [text(value)]
         return ctx.el('div', { class: 'aw-rsi-beta-card' }, [
           ctx.el('div', { class: 'aw-rsi-beta-k' }, [label]),
-          ctx.el('div', { class: `aw-rsi-beta-v${mono ? ' aw-rsi-beta-mono' : ''}` }, [text(value)]),
+          ctx.el('div', { class: `aw-rsi-beta-v${mono ? ' aw-rsi-beta-mono' : ''}` }, content),
         ])
       }
 
