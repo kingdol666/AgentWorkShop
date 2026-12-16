@@ -1,3 +1,9 @@
+## v0.32.4 — RSI Beta panel flag-chip rendering fix (2026-12-17)
+
+- **RSI Beta panel flags**: the read-only RSI Beta management panel now renders pre-built DOM element arrays directly for boolean flag chips instead of coercing them via `String()`, fixing the literal `[object HTMLSpanElement]` text shown in the Beta flags card.
+- **Regression guard**: extended `tests/rsi-beta-management-ui.test.ts` with a check that `card()` keeps element arrays intact.
+- **Verification**: typecheck, lint/RSI redline, unit and plugin tests, Web acceptance, installed desktop 0.32.4 live checks, refreshed screenshots and final rendered showcase video (see release report).
+
 ## v0.32.3 — Packaged desktop project-scope plugins and acceptance refresh (2026-12-17)
 
 - **Packaged desktop project plugins**: `modePaths` now resolves the project-scope plugin directory to `<packageRoot>/.AgentWorkShop/plugins` when the process runs in a packaged desktop layout (`cwd = AW_HOME`, not a source checkout). Bundled project plugins such as the default-off RSI Beta read-only surface now load in the installed desktop when their explicit flags are enabled; source checkout behavior is unchanged.

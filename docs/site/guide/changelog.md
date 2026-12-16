@@ -1,3 +1,9 @@
+## v0.32.4 — RSI Beta 面板旗标渲染修复（2026-12-17）
+
+- **RSI Beta 面板旗标**：只读 RSI Beta 管理面板对布尔旗标的 DOM 节点数组直接渲染，不再经 `String()` 强制转换，修复 Beta 旗标卡片显示 `[object HTMLSpanElement]` 的问题。
+- **回归保护**：扩展 `tests/rsi-beta-management-ui.test.ts`，防止 `card()` 再次字符串化 DOM 节点数组。
+- **验证**：类型检查、ESLint/RSI 红线、单测与插件测试、Web 验收、安装版桌面 0.32.4 实机核验、刷新截图与最终渲染演示视频（详见发布报告）。
+
 ## v0.32.3 — 桌面打包项目插件加载与验收刷新（2026-12-17）
 
 - **桌面打包项目插件**：当进程运行于打包桌面布局（`cwd=AW_HOME`，非源码检出根）时，`modePaths` 将 project 作用域插件目录解析为 `<packageRoot>/.AgentWorkShop/plugins`；随包分发的默认关闭插件（如 RSI Beta 只读面）在显式开启对应 flags 后可被安装版桌面加载，源码检出模式行为不变。
