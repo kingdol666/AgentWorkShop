@@ -31,7 +31,7 @@ export default defineApiHandler(async (event) => {
   if (!channel) throw new AppError(404, 'NOT_FOUND', `channel 不存在: ${channelId}`)
 
   const ch = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(ch.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(ch.id, user, 'channel')
   const role = body.role ?? 'worker'
   // 启动面收权(2026-10-28):成员 config 的 command/args/cwd/env 同样只有 admin 可给
   if (body.harness) assertSpawnConfigAllowed(body.harness, body.config, user)

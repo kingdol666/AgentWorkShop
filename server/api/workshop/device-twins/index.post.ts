@@ -7,21 +7,26 @@
 import { readBody } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { AppError } from '@/server/utils/errors'
+import { assertAssetManager, assertTwinWorkspaceAccess } from '@/server/utils/asset-auth'
 import { defineApiHandler } from '@/server/utils/response'
 import { getDeviceTwinRepo, deviceScenePayload, type DeviceTwin } from '@/server/services/workshop/assets/device-twin.repo'
+import { parseTelemetryObject } from '@/server/services/workshop/assets/device-twin-validation'
 import { broadcastSceneEvent } from '@/server/api/workshop/ws'
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
+  assertAssetManager(user, '创建设备孪生')
   const body = await readBody<{ name?: string, modelRef?: string, workspaceId?: string, kind?: string, controls?: string[], telemetry?: Record<string, unknown>, posX?: number, posZ?: number, rotationY?: number, scale?: number }>(event)
   if (!body?.name?.trim()) throw new AppError(400, 'BAD_REQUEST', 'name 必填')
+  const workspaceId = body.workspaceId ?? ''
+  assertTwinWorkspaceAccess(user, workspaceId)
   const twin = getDeviceTwinRepo().create({
     name: body.name.trim(),
     modelRef: body.modelRef ?? '',
-    workspaceId: body.workspaceId ?? '',
+    workspaceId,
     kind: (body.kind === 'environment' || body.kind === 'asset' || body.kind === 'daq' ? body.kind : 'device') as DeviceTwin['kind'],
     controls: body.controls ?? [],
-    telemetry: (body.telemetry ?? {}) as Record<string, number | string | boolean>,
+    telemetry: body.telemetry === undefined ? {} : parseTelemetryObject(body.telemetry),
     posX: typeof body.posX === 'number' && Number.isFinite(body.posX) ? Math.round(body.posX * 10) / 10 : undefined,
     posZ: typeof body.posZ === 'number' && Number.isFinite(body.posZ) ? Math.round(body.posZ * 10) / 10 : undefined,
     rotationY: typeof body.rotationY === 'number' && Number.isFinite(body.rotationY) ? Math.round(body.rotationY * 10) / 10 : undefined,

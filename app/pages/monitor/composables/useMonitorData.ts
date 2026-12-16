@@ -11,6 +11,7 @@ import type { AgentView, ApiEnvelope, MonitorSnapshot, ProcessView } from '../ty
 import { narrowFetch } from '../../../stores/workshop/narrow-fetch'
 import { useUserStore } from '../../../stores/workshop/user'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
+import { apiErrorMessage } from '@/app/utils/api-error'
 
 export interface MonitorDataHooks {
   /** 首次拉取完成后的回调(?agentId=&channelId= 深链自动开终端;只有 onMounted 那次拉取会触发) */
@@ -43,7 +44,7 @@ export function useMonitorData(hooks: MonitorDataHooks = {}) {
       pollFailStreak++
       // 连续 3 次失败才提示一次,此后每 12 次(≈1 分钟)提醒,避免告警洪水
       if (pollFailStreak === 3 || pollFailStreak % 12 === 0) {
-        message.error(e instanceof Error ? e.message : t('monitor.loadFailed'))
+        message.error(apiErrorMessage(e, t('monitor.loadFailed')))
       }
     }
     finally {
@@ -93,7 +94,7 @@ export function useMonitorData(hooks: MonitorDataHooks = {}) {
       await poll()
     }
     catch (e) {
-      message.error(e instanceof Error ? e.message : t('monitor.failed'))
+      message.error(apiErrorMessage(e, t('monitor.failed')))
     }
     finally {
       terminating.value = false
@@ -112,7 +113,7 @@ export function useMonitorData(hooks: MonitorDataHooks = {}) {
       await poll()
     }
     catch (e) {
-      message.error(e instanceof Error ? e.message : t('monitor.failed'))
+      message.error(apiErrorMessage(e, t('monitor.failed')))
     }
     finally {
       terminating.value = false

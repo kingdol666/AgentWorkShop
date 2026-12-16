@@ -6,8 +6,10 @@
  *   (公网部署基线;确需匿名的只读面由插件作者显式声明并承担暴露责任)。
  * 错误隔离:插件 handler 抛错 → 结构化日志(带插件归属)+ 干净 500 信封,不裸传堆栈。
  */
-import { defineEventHandler, createError, readBody } from 'h3'
+import { defineEventHandler, createError, readBody, setResponseStatus } from 'h3'
 import { getPluginHost } from '@/server/services/workshop/plugins/host.mjs'
+import { AppError } from '@/server/utils/errors'
+import { captureServerError } from '@/server/services/workshop/ops/error-ledger'
 import { resolveUser, resolveAgentOrUser, requireAdmin } from '../../workshop/caller'
 
 export default defineEventHandler(async (event) => {
@@ -28,8 +30,15 @@ export default defineEventHandler(async (event) => {
         ;(event as unknown as Record<string, unknown>).awUser = { id: user.id, role: user.role, name: user.name }
       }
     }
-    catch {
-      throw createError({ statusCode: 401, statusMessage: '需要有效的用户 token(Authorization: Bearer <用户token>)' })
+    catch (err) {
+      // 保留 403/401 等业务语义;未知鉴权依赖异常不得伪装成 401 或泄露原始 message
+      if (err instanceof AppError) {
+        throw createError({ statusCode: err.status, statusMessage: err.message })
+      }
+      console.error(`[plugins] 鉴权解析失败 [${name}] ${event.method} /api/plugins/${name}${path}:`, err instanceof Error ? err.message : String(err))
+      captureServerError(event, err)
+      setResponseStatus(event, 500)
+      return { code: 'INTERNAL_ERROR', message: '插件路由鉴权失败', data: null }
     }
   }
   const handler = host.routes.resolve(name, event.method, path)
@@ -46,6 +55,10 @@ export default defineEventHandler(async (event) => {
     // 问题日志:插件归属 + 路由 + 原始原因(运维按 name 即可定位到具体插件目录)
     const reason = err instanceof Error ? err.message : String(err)
     host.logger?.error?.(`插件路由处理失败 [${name}] ${event.method} /api/plugins/${name}${path}: ${reason}`)
-    throw createError({ statusCode: 500, statusMessage: `插件路由处理失败(${name}): ${reason}` })
+    // 对外只暴露插件归属与笼统文案,不把原始错误细节(路径/SQL/凭据形态)带出插件边界;
+    // 显式入错误台账(不抛 createError,避免与 Nitro hook 重复记账)。
+    captureServerError(event, err)
+    setResponseStatus(event, 500)
+    return { code: 'INTERNAL_ERROR', message: `插件路由处理失败(${name})`, data: null }
   }
 })

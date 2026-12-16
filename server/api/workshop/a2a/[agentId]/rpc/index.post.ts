@@ -73,9 +73,21 @@ function appErrorToRpc(error: AppError): JsonRpcError {
       return { code: -32003, message: error.message }
     case 'NO_LEAD_AGENT':
       return { code: -32004, message: error.message }
+    case 'UNAUTHORIZED':
+    case 'FORBIDDEN':
+    case 'SESSION_MEMBER_SCOPE_MISMATCH':
+      return { code: -32005, message: error.message }
     default:
       return { code: -32603, message: error.message, data: { appCode: error.code } }
   }
+}
+
+/** 异常 → JSON-RPC error:业务错误保留语义,未处理异常只记服务端日志并对外给通用错误。 */
+function rpcErrorFor(error: unknown): JsonRpcError {
+  if (error instanceof RpcMethodError) return error.error
+  if (error instanceof AppError) return appErrorToRpc(error)
+  console.error('[workshop-a2a-rpc] 未处理异常:', error)
+  return { code: -32603, message: 'Internal error' }
 }
 
 // ===== zod 参数校验(与 MCP 层同构) =====
@@ -312,13 +324,19 @@ async function runSubscribe(
         await safePush(stream, { event: 'task', data: JSON.stringify(toA2ATask(current)) })
         break
       }
-      if (Date.now() >= deadline) break
+      if (Date.now() >= deadline) {
+        // 超时不能静默关流:补发 error 事件,让订阅方明确知道任务仍可能继续/未终态。
+        await safePush(stream, {
+          event: 'error',
+          data: JSON.stringify({ code: -32603, message: `任务流超时(30s): ${task.id}`, data: { taskId: task.id, state: current?.state ?? null } }),
+        })
+        break
+      }
       await sleep(50)
     }
   }
   catch (error) {
-    const rpcError = error instanceof RpcMethodError ? error.error : { code: -32603, message: error instanceof Error ? error.message : String(error) }
-    await safePush(stream, { event: 'error', data: JSON.stringify(rpcError) })
+    await safePush(stream, { event: 'error', data: JSON.stringify(rpcErrorFor(error)) })
   }
   finally {
     try {
@@ -428,9 +446,6 @@ export default defineEventHandler(async (event) => {
     return await dispatch(event, manager, agentId, id, req.method, req.params)
   }
   catch (error) {
-    if (error instanceof RpcMethodError) return err(id, error.error)
-    if (error instanceof AppError) return err(id, appErrorToRpc(error))
-    console.error('[workshop-a2a-rpc] 未处理异常:', error)
-    return err(id, { code: -32603, message: 'Internal error' })
+    return err(id, rpcErrorFor(error))
   }
 })

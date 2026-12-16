@@ -1557,8 +1557,14 @@ export class ProjectService {
     if (!p) return false
     return this.bindings.listByProject(projectId).some((b) => {
       if (b.status !== 'active') return false
-      const ch = this.manager.getChannelForUser(b.channelId, p.ownerUserId)
-      return Boolean(ch?.lineId)
+      // 仅查频道行本身,不能用 getChannelForUser 代 owner 身份(owner 产线授权被撤时会误抛 403)。
+      try {
+        const ch = this.manager.requireChannelRow(b.channelId)
+        return Boolean(ch?.lineId)
+      }
+      catch {
+        return false
+      }
     })
   }
 
@@ -3261,7 +3267,7 @@ export class ProjectService {
     const wi = this.workItems.findById(workItemId)
     if (!wi || wi.projectId !== id) throw new AppError(404, 'NOT_FOUND', '工作项不存在或不属于该项目')
     const items = this.workItems.listByProject(id)
-    const results = this.results.listByProject(id)
+    const results = this.filterResultsByGrant(id, this.results.listByProject(id), actor)
     const deliverables = this.deliverables.listByProject(id)
     const readiness = evaluateWorkItemReadiness(wi, { items, results, deliverables, routingPolicy: this.projects.findById(id)!.routingPolicy })
     const taskSummary = (task: TaskRow | undefined) => {
@@ -3383,8 +3389,11 @@ export class ProjectService {
     const events = this.events.listByProject(id).filter(e => e.traceId === trimmed)
     const tasks = this.db.prepare(
       `SELECT id, channel_id AS channelId, title, state, progress, source, project_work_item_id AS workItemId, project_attempt_no AS attemptNo, created_at AS createdAt
-       FROM tasks WHERE trace_id = ? ORDER BY created_at ASC`,
-    ).all(trimmed) as Array<Record<string, unknown>>
+       FROM tasks
+       WHERE trace_id = ?
+         AND (project_id = ? OR project_work_item_id IN (SELECT id FROM project_work_items WHERE project_id = ?))
+       ORDER BY created_at ASC`,
+    ).all(trimmed, id, id) as Array<Record<string, unknown>>
     return {
       traceId: trimmed,
       decisions,

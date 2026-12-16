@@ -68,6 +68,18 @@ onBeforeUnmount(() => {
   disposed = true
 })
 
+async function runChatAction(action: () => Promise<unknown>): Promise<void> {
+  try {
+    await action()
+  }
+  catch (err) {
+    toast.error(chatErrorMessage(err))
+  }
+}
+
+const loadOlderSafe = (): Promise<void> => runChatAction(() => sc.loadOlder())
+const refreshTasksSafe = (): Promise<void> => runChatAction(() => sc.loadTasks())
+
 const threadRef = ref<InstanceType<typeof SessionThread> | null>(null)
 const composerRef = ref<InstanceType<typeof SessionComposer> | null>(null)
 const hitlDialogRef = ref<InstanceType<typeof SessionHitlDialog> | null>(null)
@@ -405,7 +417,7 @@ function retry(): void {
       :agents="sc.members.value?.agents ?? []"
       :loading="sc.loading.value"
       @open-task="emit('openTask', $event)"
-      @refresh="sc.loadTasks()"
+      @refresh="refreshTasksSafe()"
       @resolve="onResolveTask"
       @pause="onPauseTask"
       @resume="onResumeTask"
@@ -475,7 +487,7 @@ function retry(): void {
       :loading="sc.loading.value"
       :loading-older="sc.loadingOlder.value"
       :has-more="sc.hasMore.value"
-      @load-older="sc.loadOlder()"
+      @load-older="loadOlderSafe()"
       @open-task="emit('openTask', $event)"
       @open-hitl="openHitl"
     />

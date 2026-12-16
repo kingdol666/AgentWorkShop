@@ -48,7 +48,8 @@ export abstract class SystemConfigServiceRecompute extends SystemConfigServicePl
       if (!desc) continue // 未知键：忽略（schema 演进容错）
       const errs = validateValue(desc, value)
       if (errs.length) {
-        console.warn(`[system-config] 忽略无效运行时覆盖 ${key}=${JSON.stringify(value)}: ${errs.join('; ')}`)
+        // 不回显取值:密钥类设置即使格式非法也不得把明文写进 stderr
+        console.warn(`[system-config] 忽略无效运行时覆盖 ${key}: ${errs.join('; ')}`)
         continue
       }
       validated[key] = value

@@ -16,7 +16,7 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(channel.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(channel.id, user.id, 'channel')
   const body = await readBody<Record<string, unknown>>(event) ?? {}
   const mode = String(body.mode ?? '')
   if (!MODES.has(mode)) throw new AppError(422, 'INVALID_MODE', 'mode 必须是 inherit/isolated/disabled/readonly')

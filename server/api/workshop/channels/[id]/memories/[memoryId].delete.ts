@@ -21,7 +21,7 @@ export default defineApiHandler(async (event) => {
   }
   else {
     const ch = manager.getChannelForUser(channelId, who.user.id)
-    manager.requireOwned(ch.ownerUserId, who.user.id, 'channel')
+    manager.requireChannelWritableForUser(ch.id, who.user.id, 'channel')
     byOwner = true
   }
   await manager.deleteTeamMemory(channelId, who.kind === 'agent' && !byOwner ? who.caller.id : '__team__', memoryId, { byOwner })

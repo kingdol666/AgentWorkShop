@@ -95,6 +95,14 @@ g.__workshopManager = {
     if (ownerUserId == null) throw new AppError(403, 'FORBIDDEN_LEGACY', `遗留 ${what} 不可管理`)
     throw new AppError(403, 'FORBIDDEN', `${what} 不属于当前用户`)
   },
+  requireChannelOwner(channelId: string, user: { id: string, role?: string }, what = 'channel') {
+    const row = channels.findById(channelId)
+    if (!row) throw new AppError(404, 'NOT_FOUND', `channel 不存在: ${channelId}`)
+    if (user.role === 'admin') return row
+    if (row.ownerUserId === user.id) return row
+    if (row.ownerUserId == null) throw new AppError(403, 'FORBIDDEN_LEGACY', `遗留 ${what} 不可管理`)
+    throw new AppError(403, 'FORBIDDEN', `${what} 不属于当前用户`)
+  },
   listChannelsVisibleTo(user: { id: string, role?: string }) {
     return channels.list().filter(ch => user.role === 'admin' || ch.ownerUserId === user.id)
   },

@@ -184,7 +184,12 @@ export function useSessionComposerTools(options: {
         return
       }
       contextOpen.value = true
-      const result = await apiFetch<ContextResponse>({ base, path, init: { method: command === 'compact' ? 'POST' : 'GET', signal } })
+      const result = await apiFetch<ContextResponse>({
+        base,
+        path,
+        timeoutMs: command === 'compact' ? COMPACT_REQUEST_TIMEOUT_MS : undefined,
+        init: { method: command === 'compact' ? 'POST' : 'GET', signal },
+      })
       if (version === targetVersion) {
         context.value = result
         compacted.value = command === 'compact'

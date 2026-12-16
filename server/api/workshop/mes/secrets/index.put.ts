@@ -26,7 +26,9 @@ export default defineApiHandler(async (event) => {
     entry = getMesSecretsRepo().setSecret(ref, value, user.id)
   }
   catch (err) {
-    throw new AppError(400, 'BAD_REQUEST', err instanceof Error ? err.message : String(err))
+    if (err instanceof AppError) throw err
+    console.error('[mes-secrets] 写入失败:', err)
+    throw new AppError(500, 'INTERNAL_ERROR', '服务器内部错误')
   }
   recordOps({
     actor: user.id,

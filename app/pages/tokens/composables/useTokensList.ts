@@ -8,6 +8,7 @@ import { ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useUserStore } from '@/app/stores/workshop/user'
 import type { TokenMeta } from '@/app/stores/workshop/user'
+import { apiErrorMessage } from '@/app/utils/api-error'
 
 export function useTokensList() {
   const { t: tt } = useI18n()
@@ -23,7 +24,7 @@ export function useTokensList() {
       tokens.value = await userStore.listTokens()
     }
     catch (e) {
-      message.error(e instanceof Error ? e.message : tt('tokens.k19jvk54013'))
+      message.error(apiErrorMessage(e, tt('tokens.k19jvk54013')))
     }
     finally {
       loading.value = false

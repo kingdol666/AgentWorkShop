@@ -16,8 +16,30 @@
  *
  * 用法:`import { narrowFetch } from './narrow-fetch'` → `const res = await narrowFetch<MyEnvelope>(url, { ... })`
  */
+import { httpStatusOf } from '~/utils/backend-connectivity'
+
 export type NarrowFetch = <T>(url: string, opts?: Record<string, unknown>) => Promise<T>
 
 /** 全局 `$fetch` 的窄化视图(Nuxt 把 `$fetch` 挂在 globalThis;无需依赖自动导入类型) */
-export const narrowFetch: NarrowFetch
-  = (globalThis as unknown as { $fetch: NarrowFetch }).$fetch
+const rawFetch = (globalThis as unknown as { $fetch: NarrowFetch }).$fetch
+
+/**
+ * narrowFetch 同样承担全局 401 收尾(与 axios / apiFetch 一致):
+ * 内存 store 走 ofetch 时遇到会话过期,也必须清登录态并打开登录框,而不是静默失败。
+ */
+export const narrowFetch: NarrowFetch = async <T>(url: string, opts?: Record<string, unknown>): Promise<T> => {
+  try {
+    return await rawFetch<T>(url, opts)
+  }
+  catch (err) {
+    if (httpStatusOf(err) === 401) {
+      try {
+        // 动态导入避免 narrow-fetch ← store ← auth-session 的静态循环依赖
+        const { handleAuthExpired } = await import('~/utils/auth-session')
+        handleAuthExpired()
+      }
+      catch { /* 无 Nuxt 上下文的测试/极端时序 */ }
+    }
+    throw err
+  }
+}

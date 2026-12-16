@@ -6,11 +6,13 @@
  */
 import { useRuntimeConfigStore } from '~/stores/runtime-config'
 import { useAppStore } from '~/stores/app'
+import { useUserStore } from '~/stores/workshop/user'
 
 export default defineNuxtPlugin(() => {
   if (!import.meta.client) return
   const store = useRuntimeConfigStore()
   const appStore = useAppStore()
+  const userStore = useUserStore()
 
   // 主题模式:服务端 runtime 默认只对"从未显式选择过"的会话生效。
   // 一旦用户在设置页/页头切过一次(toggleDark 置 themeTouched),本地偏好即锁定,
@@ -36,9 +38,23 @@ export default defineNuxtPlugin(() => {
   )
 
   // 主题色:app.vue 的 accentBase 优先读 store.accent 本地偏好，
-  // 其次 runtime 有效主题色 —— 这里仅需保证 store 已填充即可（app.vue 计算属性实时跟随）
-  void store.fetchAll().catch(() => {})
-  store.startEvents()
+  // 其次 runtime 有效主题色 —— store 在登录后/admin·editor 角色恢复时拉取并订阅 SSE;
+  // 退出登录时断开 SSE。此前只在启动时拉一次:通过 /workshop 登录不会重载,
+  // 设置一直为空且 SSE 仍停留在旧连接上。
+  watch(
+    () => [userStore.sessionReady, userStore.user?.id, userStore.user?.role] as const,
+    () => {
+      const role = userStore.user?.role
+      if (userStore.user && userStore.sessionReady && (role === 'admin' || role === 'editor')) {
+        void store.fetchAll().catch(() => {})
+        store.startEvents()
+      }
+      else if (!userStore.user && userStore.sessionReady) {
+        store.stopEvents()
+      }
+    },
+    { immediate: true },
+  )
 
   // i18n 默认语言:仅当用户未在本地选择过语言时跟随 runtime 默认
   const LOCAL_LOCALE_KEY = 'aw.locale'

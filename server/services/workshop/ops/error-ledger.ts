@@ -128,8 +128,18 @@ export interface LedgerEventLike {
 
 function requestOf(event: LedgerEventLike | undefined): { method: string, path: string } {
   const method = String(event?.method ?? event?.node?.req?.method ?? 'GET').toUpperCase()
-  const path = String(event?.path ?? event?.node?.req?.url ?? '(unknown)')
+  // 只保留路径,剥离 query,避免凭据/令牌随路径写入审计详情
+  const path = String(event?.path ?? event?.node?.req?.url ?? '(unknown)').split('?')[0] ?? '(unknown)'
   return { method, path }
+}
+
+/** 统一限流/折叠/入账:异常风暴时保留首条与节流摘要,写失败不击穿业务 */
+function writeThrottled(action: string, key: string, now: number, summary: string, detail: Record<string, unknown>): void {
+  if (!admit(key, now)) {
+    noteDropped(now)
+    return
+  }
+  writeSafe({ action, summary, detail })
 }
 
 /**
@@ -140,23 +150,33 @@ export function captureServerError(event: LedgerEventLike | undefined, error: un
   try {
     const { method, path } = requestOf(event)
     if (!path.startsWith('/api/')) return
-    const status = (error as { statusCode?: number })?.statusCode
+    const status = (error as { statusCode?: number, status?: number })?.statusCode
+      ?? (error as { status?: number })?.status
     if (typeof status === 'number' && status < 500) return
     const now = Date.now()
     const info = describeThrown(error)
     const key = `${method} ${path} ${info.name}:${info.message.slice(0, 120)}`
-    if (!admit(key, now)) {
-      noteDropped(now)
-      return
-    }
-    writeSafe({
-      action: 'server.error',
-      summary: `${method} ${path} → ${status ?? 500} ${info.name}: ${truncate(info.message, 200)}`,
-      detail: { method, path, status: status ?? 500, name: info.name, message: info.message, stack: info.stack },
+    writeThrottled('server.error', key, now, `${method} ${path} → ${status ?? 500} ${info.name}: ${truncate(info.message, 200)}`, {
+      method, path, status: status ?? 500, name: info.name, message: info.message, stack: info.stack,
     })
   }
   catch (err) {
     console.warn(`[error-ledger] captureServerError 自身异常(已忽略): ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+/** 后台/定时 worker 故障入口:无 HTTP event 但必须可观测(/logs system 域 level=error) */
+export function captureBackgroundError(scope: string, error: unknown): void {
+  try {
+    const now = Date.now()
+    const info = describeThrown(error)
+    const key = `background ${scope} ${info.name}:${info.message.slice(0, 120)}`
+    writeThrottled('server.error.background', key, now, `后台任务[${scope}] ${info.name}: ${truncate(info.message, 200)}`, {
+      scope, status: 500, name: info.name, message: info.message, stack: info.stack,
+    })
+  }
+  catch (err) {
+    console.warn(`[error-ledger] captureBackgroundError 自身异常(已忽略): ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 

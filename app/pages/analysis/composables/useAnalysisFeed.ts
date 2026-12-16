@@ -47,7 +47,7 @@ export function useAnalysisFeed() {
       rows.value = data.reports ?? []
     }
     catch (err) {
-      error.value = err instanceof Error ? err.message : String(err)
+      error.value = apiErrorMessage(err)
     }
     finally {
       loading.value = false

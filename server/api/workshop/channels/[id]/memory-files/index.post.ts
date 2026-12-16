@@ -15,7 +15,7 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(channel.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(channel.id, user.id, 'channel')
   const db = getAmlRuntime().db
   const scopeId = scopeIdOfChannel(channelId)
   const body = await readBody<Record<string, unknown>>(event) ?? {}
@@ -34,6 +34,7 @@ export default defineApiHandler(async (event) => {
   }
   catch (err) {
     if (err instanceof AppError) throw err
-    throw new AppError(422, 'FILE_OPERATION_FAILED', err instanceof Error ? err.message : String(err))
+    // 文件操作底层错误可能带绝对路径/内部细节,不回显给调用方。
+    throw new AppError(422, 'FILE_OPERATION_FAILED', '记忆文件操作失败:路径/命令无效或文件不可写')
   }
 })

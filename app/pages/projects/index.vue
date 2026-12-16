@@ -14,6 +14,7 @@
  * 两条通道都落到详情页，由同一个 Project Leader 续写计划。
  */
 import { useUserStore } from '~/stores/workshop/user'
+import { apiErrorMessage } from '~/utils/api-error'
 
 definePageMeta({ layout: 'default' })
 
@@ -94,9 +95,7 @@ const form = reactive({
 const blueprintPick = ref('')
 const instantiating = ref(false)
 
-const errMsg = (e: unknown): string =>
-  (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-  ?? (e instanceof Error ? e.message : '请求失败')
+const errMsg = (e: unknown): string => apiErrorMessage(e, '请求失败')
 
 /* ── 数据 ─────────────────────────────────────────────────────────────── */
 

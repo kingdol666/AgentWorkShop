@@ -73,9 +73,10 @@ function isIdempotent(init?: RequestInit): boolean {
 }
 
 /** 单次请求:信封解析 + 错误归一化(所有失败路径都抛 ApiError) */
-async function attemptOnce<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+async function attemptOnce<T>(base: string, path: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
   const callerSignal = init?.signal ?? undefined
-  const timeoutSignal = AbortSignal.timeout(init?.method && init.method.toUpperCase() !== 'GET' ? 30_000 : 15_000)
+  // 调用方可用 timeoutMs 放宽单请求上限(如 compact 需要数分钟),否则用默认值防连接黑洞挂起。
+  const timeoutSignal = AbortSignal.timeout(timeoutMs ?? (init?.method && init.method.toUpperCase() !== 'GET' ? 30_000 : 15_000))
   const signal = callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal
   let res: Response
   try {
@@ -140,15 +141,15 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit): P
  * @param opts.init   fetch RequestInit(body 由调用方 JSON.stringify)
  * @param opts.retries 幂等请求额外重试次数(仅 5xx/网络错误/超时;缺省 2,显式 0 关闭)
  */
-export async function apiFetch<T>(opts: { base: string, path?: string, init?: RequestInit, retries?: number }): Promise<T> {
-  const { base, path = '', init } = opts
+export async function apiFetch<T>(opts: { base: string, path?: string, init?: RequestInit, retries?: number, timeoutMs?: number }): Promise<T> {
+  const { base, path = '', init, timeoutMs } = opts
   const idempotent = isIdempotent(init)
   const retries = idempotent ? Math.max(0, opts.retries ?? 2) : 0
   const attempts = idempotent ? retries + 1 : 1
   let lastError: ApiError | undefined
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      return await attemptOnce<T>(base, path, init)
+      return await attemptOnce<T>(base, path, init, timeoutMs)
     }
     catch (err) {
       const apiErr = err instanceof ApiError

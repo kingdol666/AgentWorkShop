@@ -38,6 +38,10 @@ router.post('/h3-error', defineApiHandler(async () => {
   throw createError({ statusCode: 418, statusMessage: 'teapot' })
 }))
 
+router.post('/h3-internal', defineApiHandler(async () => {
+  throw createError({ statusCode: 500, statusMessage: 'Internal Server Error', message: 'db path /secret/workshop.sqlite' })
+}))
+
 app.use(router)
 const web = toWebHandler(app)
 
@@ -69,6 +73,15 @@ test('HTTP 层:非 AppError 的 H3Error 仍归 REQUEST_ERROR(修复不误伤)', 
   const { status, body } = await post('/h3-error')
   assert.equal(status, 418)
   assert.equal(body.code, 'REQUEST_ERROR')
+  assert.equal(body.message, 'teapot', '4xx 显式 statusMessage 应保留')
+})
+
+test('HTTP 层:H3Error 5xx 不对外泄露内部 message', async () => {
+  const { status, body } = await post('/h3-internal')
+  assert.equal(status, 500)
+  assert.equal(body.code, 'INTERNAL_ERROR')
+  assert.equal(body.message, '服务器内部错误')
+  assert.ok(!body.message.includes('secret'), '内部路径/SQL 细节只能进服务端日志与错误台账')
 })
 
 test('HTTP 层:裸 JSON 解析失败仍是 REQUEST_ERROR(不冒充校验失败)', async () => {

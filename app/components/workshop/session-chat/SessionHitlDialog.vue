@@ -12,6 +12,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useHitlAnswer } from '@/app/composables/workshop/useHitlAnswer'
+import { apiErrorMessage } from '@/app/utils/api-error'
 import { narrowFetch } from '@/app/stores/workshop/narrow-fetch'
 import type { AepHitlItem, AepHitlQuestion } from '#shared/workshop-protocol'
 
@@ -176,7 +177,7 @@ async function loadApprovalChoices(item: AepHitlItem): Promise<void> {
   }
   catch (err) {
     if (seq !== choiceSeq) return
-    choiceError.value = err instanceof Error ? err.message : String(err)
+    choiceError.value = apiErrorMessage(err)
   }
   finally {
     if (seq === choiceSeq) choiceLoading.value = false

@@ -24,7 +24,7 @@ export default defineApiHandler(async (event) => {
   assertNotMojibakeFields({ name: body.name, description: body.description }, { sourcePrefix: '频道模板' })
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(body.channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channel.id, user, 'channel')
   return manager.createChannelTemplateFromChannel(body.channelId, {
     name: body.name,
     description: body.description,

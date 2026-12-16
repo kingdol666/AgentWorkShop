@@ -65,7 +65,7 @@ async function load(): Promise<void> {
     discovered.value = found.discovered ?? []
   }
   catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+    error.value = apiErrorMessage(err)
   }
   finally {
     loading.value = false
@@ -90,7 +90,7 @@ async function importSkill(item: DiscoveredSkill): Promise<void> {
         await load()
       }
       catch (err) {
-        message.error(err instanceof Error ? err.message : String(err))
+        message.error(apiErrorMessage(err))
       }
       finally {
         busyId.value = null
@@ -111,7 +111,7 @@ async function toggle(item: ManagedRevision, checked: boolean): Promise<void> {
     await load()
   }
   catch (err) {
-    message.error(err instanceof Error ? err.message : String(err))
+    message.error(apiErrorMessage(err))
   }
   finally {
     busyId.value = null
@@ -130,7 +130,7 @@ async function removeNow(item: ManagedRevision): Promise<void> {
     await load()
   }
   catch (err) {
-    message.error(err instanceof Error ? err.message : String(err))
+    message.error(apiErrorMessage(err))
   }
   finally {
     busyId.value = null

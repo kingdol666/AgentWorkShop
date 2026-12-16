@@ -21,7 +21,8 @@ export default defineApiHandler(async (event) => {
     getToolRegistryRepo().resetPolicy(id)
   }
   catch (err) {
-    throw new AppError(503, 'TOOL_REGISTRY_UNAVAILABLE', `工具策略重置失败: ${err instanceof Error ? err.message : String(err)}`)
+    console.error('[channel-tools] 重置工具策略失败:', err)
+    throw new AppError(503, 'TOOL_REGISTRY_UNAVAILABLE', '工具策略重置失败，请稍后重试')
   }
   notifyToolChange()
   recordOps({

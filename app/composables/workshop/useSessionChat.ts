@@ -18,6 +18,8 @@ import { useChatStore } from '@/app/stores/workshop/chat'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 import { useUserStore } from '@/app/stores/workshop/user'
 import { BlockClusterer, buildStreamText, isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { apiErrorMessage } from '@/app/utils/api-error'
+import { httpStatusOf } from '@/app/utils/backend-connectivity'
 import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import type { IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
@@ -706,7 +708,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
       startPoll()
     }
     catch (err) {
-      error.value = err instanceof Error ? err.message : String(err)
+      error.value = apiErrorMessage(err, '会话加载失败')
     }
     finally {
       loading.value = false
@@ -874,13 +876,17 @@ export function useSessionChat(channelId: string, sessionId: string) {
 
   watch([() => events.rings[channelId], () => events.lastSeq(channelId)], ingest)
 
+  function stopPollOnAuthError(err: unknown): void {
+    if (httpStatusOf(err) === 401) stopPoll()
+  }
+
   function startPoll(): void {
     stopPoll()
     pollTimer = setInterval(() => {
       if (session.value?.status !== 'active') return
-      void loadMessages().catch(() => {})
-      void loadTasks().catch(() => {})
-      void loadActivity().catch(() => {})
+      void loadMessages().catch(stopPollOnAuthError)
+      void loadTasks().catch(stopPollOnAuthError)
+      void loadActivity().catch(stopPollOnAuthError)
     }, 10_000)
   }
 
@@ -891,9 +897,9 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceContext?: IdeWorkspaceContext): Promise<{ human: boolean }> {
+  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceContext?: IdeWorkspaceContext): Promise<{ human: boolean, sent: boolean }> {
     const trimmed = text.trim()
-    if ((!trimmed && !attachmentIds?.length) || sending.value) return { human: false }
+    if ((!trimmed && !attachmentIds?.length) || sending.value) return { human: false, sent: false }
     sending.value = true
     const fingerprint = JSON.stringify([trimmed, toAgentId ?? null, resumeOf ?? null, attachmentIds ?? [], workspaceContext ?? null])
     try {
@@ -910,9 +916,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
         // Workspace 路由作用域随请求上报:服务端用于绑定仍未绑定的会话,忽略也无害
         ...(typeof route.params.wsId === 'string' && route.params.wsId ? { workspaceId: route.params.wsId } : {}),
       })
-      pendingSend = null
+      // 先刷新再清幂等键:POST 已成功但刷新失败时保留同一 clientMessageId,
+      // 用户重试会被服务端幂等去重,不会变成重复消息。
       await Promise.all([loadMessages(), loadTasks()])
-      return { human: !res.data?.toAgentId }
+      pendingSend = null
+      return { human: !res.data?.toAgentId, sent: true }
     }
     finally {
       sending.value = false
@@ -977,7 +985,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
       : entries[entries.length - 1]
     if (!picked || !picked[1]) return false
     const [target, info] = picked
-    await sendMessage('继续未完成的部分，从上次中断处接续，不要重复已完成的步骤。', target, info.resumeOf ?? undefined)
+    const sent = await sendMessage('继续未完成的部分，从上次中断处接续，不要重复已完成的步骤。', target, info.resumeOf ?? undefined)
+    if (!sent.sent) return false
     const next = { ...interruptedTurns.value }
     const { [target]: _omit, ...rest } = next
     interruptedTurns.value = rest

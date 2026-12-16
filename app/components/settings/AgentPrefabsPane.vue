@@ -144,7 +144,7 @@ function buildDraft(): Draft {
 
 function errorText(err: unknown): string {
   if (err instanceof ApiError && err.status === 403) return t('settings.prefabs.permissionDenied')
-  return err instanceof Error ? err.message : String(err)
+  return apiErrorMessage(err)
 }
 
 function reportWriteError(err: unknown): void {

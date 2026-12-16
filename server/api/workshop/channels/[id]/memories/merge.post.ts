@@ -26,7 +26,7 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const manager = getWorkshopManager()
   const ch = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(ch.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(ch.id, user.id, 'channel')
   const body = await readValidatedBody(event, zValidator(schema))
   return mergeExperiences(getAmlRuntime().db, {
     channelId,

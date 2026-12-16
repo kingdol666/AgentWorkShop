@@ -10,7 +10,8 @@
  * 仓储用 julianday 比较绝对时刻。返回 { logs: [...], count, scope }。
  */
 import { getQuery } from 'h3'
-import { requireRole } from '@/server/api/workshop/caller'
+import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode, visibleLineIds } from '@/server/services/workshop/permissions'
 import { defineApiHandler } from '@/server/utils/response'
 import { getOps } from '../../../services/workshop/ops/ops'
 import { AppError, ErrorCodes } from '../../../utils/errors'
@@ -26,8 +27,8 @@ function isoOf(value: string | undefined, label: string): string | undefined {
 }
 
 export default defineApiHandler(async (event) => {
-  // 全局审计台账含跨产线运维信息,收权到 admin(普通用户走产线维度自己的记录)
-  requireRole(event)
+  const user = resolveUser(event)
+  const isAdmin = user.role === 'admin'
   const repo = getOps()?.audit
   if (!repo)
     throw new AppError(503, 'UNAVAILABLE', '产线日志仓储未就绪')
@@ -35,14 +36,23 @@ export default defineApiHandler(async (event) => {
   const scope = String(q.scope ?? 'line').trim() || 'line'
   if (scope !== 'line' && scope !== 'system' && scope !== 'all')
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `scope 只支持 line(默认)/system/all,收到: ${scope}`)
+  // 非 admin 只能查自己获授权产线的 line 域日志;全局审计(system/all)仍仅 admin。
+  if (!isAdmin) {
+    if (scope !== 'line') throw new AppError(403, 'FORBIDDEN', '全局审计日志查询需要管理员权限')
+    const lineId = q.lineId?.trim()
+    if (lineId) requireLineMode(user, lineId, 'readonly')
+  }
   const from = isoOf(q.from, 'from')
   const to = isoOf(q.to, 'to')
   if (from && to && Date.parse(from) > Date.parse(to))
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `时间区间无效:from(${q.from}) 晚于 to(${q.to})`)
   const limit = Math.max(1, Math.min(500, Number(q.limit ?? 200) || 200))
+  const lineIdFilter = q.lineId?.trim() || undefined
+  const allowedLines = isAdmin ? undefined : [...(visibleLineIds(user) ?? [])]
   const logs = repo.query({
     scope: scope === 'all' ? undefined : scope as 'line' | 'system',
-    lineId: q.lineId?.trim() || undefined,
+    lineId: lineIdFilter,
+    ...(allowedLines ? { lineIds: lineIdFilter ? [lineIdFilter] : allowedLines } : {}),
     productId: q.productId?.trim() || undefined,
     recipeId: q.recipeId?.trim() || undefined,
     actorKind: q.actorKind?.trim() || undefined,

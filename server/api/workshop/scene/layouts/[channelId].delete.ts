@@ -15,7 +15,7 @@ export default defineApiHandler(async (event) => {
   const manager = getWorkshopManager()
   const user = resolveUser(event)
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channel.id, user, 'channel')
   const ok = getSceneLayoutRepo().remove(channelId)
   if (!ok) throw new AppError(404, 'NOT_FOUND', `频道未放置: ${channelId}`)
   publishSceneLayoutEvent(manager, channelId, 'scene.layout.removed', { channelId })

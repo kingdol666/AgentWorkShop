@@ -4,12 +4,13 @@
  * {type:'Buffer',...} 文本 —— frames/content.get.ts 记录的 84 字节事故)。
  * path 白名单:manifest.json | README.md | merged.csv | nodes/<safeId>.csv。
  */
-import { getQuery, setHeader, defineEventHandler, createError } from 'h3'
+import { getQuery, setHeader, createError } from 'h3'
 import { readFileSync } from 'node:fs'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { resolveExportFile } from '@/server/services/workshop/eda/data-export'
+import { defineRawApiHandler } from '@/server/utils/response'
 
-export default defineEventHandler(async (event) => {
+export default defineRawApiHandler(async (event) => {
   const user = resolveUser(event)
   const q = getQuery(event)
   const jobId = String(q.job ?? '')

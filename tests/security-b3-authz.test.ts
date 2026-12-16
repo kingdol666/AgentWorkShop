@@ -110,15 +110,48 @@ test('P2-6 assertAssetManager:admin/editor 通过,user 403', () => {
   assert.throws(() => assertAssetManager({ id: 'u', role: 'user' }, '设备孪生操控'), (err: { status?: number }) => err.status === 403)
 })
 
-test('P2-6 四条资产路由都已接入守卫', () => {
+test('P2-6 资产/孪生路由(含角色素材与遥测)都已接入守卫', () => {
   for (const f of [
     'server/api/workshop/device-twins/[id]/control.post.ts',
     'server/api/workshop/device-twins/[id].patch.ts',
     'server/api/workshop/device-twins/[id].delete.ts',
     'server/api/workshop/assets/devices/index.post.ts',
+    'server/api/workshop/assets/character/index.post.ts',
+    'server/api/workshop/assets/character/[id].delete.ts',
+    'server/api/workshop/device-twins/index.post.ts',
+    'server/api/workshop/device-twins/[id]/telemetry.post.ts',
   ]) {
     assert.match(read(f), /assertAssetManager\(/, `${f} 仍只要求登录`)
   }
+  const twinValidation = read('server/services/workshop/assets/device-twin-validation.ts')
+  assert.match(twinValidation, /export function parseTelemetryObject\(/, '孪生遥测必须有形状校验入口')
+  assert.match(twinValidation, /字段过多\(上限 64\)/, '遥测字段数量必须有界')
+  assert.match(twinValidation, /仅支持 number\/string\/boolean/, '遥测值类型必须白名单')
+})
+
+test('P2-6 AML 训练计划触发必须具备 admin/editor 与产线 operate 权限', () => {
+  const src = read('server/api/workshop/aml/training-plans/[id]/train.post.ts')
+  assert.match(src, /user\.role !== 'admin' && user\.role !== 'editor'/, '训练计划触发需角色校验')
+  assert.match(src, /requireLineMode\(user, plan\.lineId, 'operate'\)/, '训练计划触发需产线 operate 权限')
+  const a2a = read('server/api/workshop/a2a/[agentId]/rpc/index.post.ts')
+  assert.match(a2a, /case 'UNAUTHORIZED':[\s\S]*case 'FORBIDDEN':[\s\S]*code: -32005/, 'A2A 鉴权失败必须映射 -32005 而非 -32603')
+})
+
+test('R53 异常边界不泄露内部信息:错误台账/日志/后台 worker/MCP', () => {
+  const response = read('server/utils/response.ts')
+  assert.match(response, /captureServerError\(event, error\)/, 'defineApiHandler 必须显式入错误台账')
+  assert.match(response, /if \(status >= 500 && !inner\)/, 'H3Error 5xx 不得透出内部 message')
+  assert.match(response, /export function defineRawApiHandler/, '裸成功路由必须有统一异常信封包装')
+  const middleware = read('server/middleware/request-log.ts')
+  assert.match(middleware, /console\.log\(`\[api-\$\{flag\}\] \$\{event\.method\} \$\{route\}/, '请求日志只记去 query 的 route')
+  const ledger = read('server/services/workshop/ops/error-ledger.ts')
+  assert.match(ledger, /split\('\?'\)\[0\]/, '错误台账路径必须剥离 query')
+  assert.match(ledger, /export function captureBackgroundError/, '后台 worker 故障必须有台账入口')
+  const worker = read('server/plugins/aml-twin-worker.ts')
+  assert.match(worker, /await processTrainingPlans\(\)/, 'worker 必须 await 异步训练编排')
+  assert.match(worker, /captureBackgroundError\('aml-twin-worker'/, 'worker 不得静默吞错')
+  const mcp = read('server/api/mcp/workshop.ts')
+  assert.ok(!/err instanceof Error \? err\.message : 'UNAUTHORIZED'/.test(mcp), 'MCP 鉴权未知异常不得透出原始 message')
 })
 
 // ═══════════════ P2-7 账号加固 ═══════════════

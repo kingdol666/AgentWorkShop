@@ -68,7 +68,7 @@ function flash(msg: string) {
 }
 
 function fail(err: unknown) {
-  error.value = err instanceof Error ? err.message : String(err)
+  error.value = apiErrorMessage(err)
 }
 
 /** configJson 行内校验:错误定位到字段旁,不再只进顶部 banner */

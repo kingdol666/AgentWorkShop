@@ -5,6 +5,7 @@
 import { getQuery, readBody } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { requireRole, resolveUser } from '@/server/api/workshop/caller'
+import { filterByLine, requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
 import { actorFromUser, createDraft, listDrafts, listOntologies } from '@/server/services/workshop/ontology/ontology.service'
 import { recordConfigAction } from '@/server/services/workshop/optimization/access'
@@ -16,7 +17,8 @@ export default defineApiHandler(async (event) => {
     const query = getQuery(event)
     const lineId = typeof query.lineId === 'string' && query.lineId ? query.lineId : undefined
     const productId = typeof query.productId === 'string' && query.productId ? query.productId : undefined
-    const ontologies = listOntologies(lineId, productId)
+    if (lineId) requireLineMode(user, lineId, 'readonly')
+    const ontologies = filterByLine(user, listOntologies(lineId, productId), o => o.lineId)
     const drafts = listDrafts(actorFromUser(user), typeof query.ontologyId === 'string' ? { ontologyId: query.ontologyId } : {})
     return {
       ontologies,
@@ -27,9 +29,11 @@ export default defineApiHandler(async (event) => {
   const body = await readBody<Record<string, unknown>>(event) ?? {}
   const ontologyId = String(body.ontologyId ?? '').trim()
   if (!ontologyId) throw new AppError(422, 'ONTOLOGY_ID_REQUIRED', 'ontologyId 必填(形如 ont-pva-line01)')
+  const lineId = typeof body.lineId === 'string' ? body.lineId : ''
+  requireLineMode(user, lineId, 'operate')
   const draft = createDraft(actorFromUser(user), {
     ontologyId,
-    lineId: typeof body.lineId === 'string' ? body.lineId : '',
+    lineId,
     productId: typeof body.productId === 'string' ? body.productId : '',
     name: typeof body.name === 'string' ? body.name : undefined,
     cloneFromVersion: body.cloneFromVersion === true,

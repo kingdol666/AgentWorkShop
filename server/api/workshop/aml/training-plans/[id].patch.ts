@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { getRouterParam, readValidatedBody } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
@@ -22,8 +23,10 @@ export default defineApiHandler(async (event) => {
   const id = getRouterParam(event, 'id') ?? ''
   const body = await readValidatedBody(event, zValidator(schema))
   if (!id) throw new AppError(400, 'VALIDATION_ERROR', 'plan id 必填')
-  if (!getTrainingPlan(id)) throw new AppError(404, 'AML_PLAN_MISSING', `建模任务 ${id} 不存在`)
+  const existing = getTrainingPlan(id)
+  if (!existing) throw new AppError(404, 'AML_PLAN_MISSING', `建模任务 ${id} 不存在`)
   if (user.role !== 'admin' && user.role !== 'editor') throw new AppError(403, 'FORBIDDEN', '建模任务更新需 admin/editor。')
+  requireLineMode(user, existing.lineId, 'operate')
   const plan = updateTrainingPlan(id, body)
   broadcastSceneEvent('aml.plan', { action: 'updated', planId: plan.id, name: plan.name, status: plan.lastStatus })
   return { plan }

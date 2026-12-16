@@ -8,6 +8,7 @@
 import { readMultipartFormData } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { AppError } from '@/server/utils/errors'
+import { assertAssetManager } from '@/server/utils/asset-auth'
 import { defineApiHandler } from '@/server/utils/response'
 import { getCharacterAssetRepo } from '@/server/services/workshop/assets/character-asset.repo'
 import fs from 'node:fs'
@@ -30,7 +31,8 @@ function is3dKind(type: string): boolean {
 }
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
+  assertAssetManager(user, '上传角色模型')
   const parts = await readMultipartFormData(event)
   if (!parts || parts.length === 0) throw new AppError(400, 'BAD_REQUEST', '缺少上传文件(multipart form-data)')
 

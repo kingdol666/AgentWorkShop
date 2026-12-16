@@ -11,7 +11,10 @@
  *   4. 原始 message(最后兜底,通常已可读)。
  * 永远返回非空字符串;message.error(messageError(err)) 即可替换一切裸 err.message 渲染。
  */
+import { httpStatusOf } from './backend-connectivity'
+
 interface ErrLike {
+  name?: string
   data?: unknown
   statusCode?: number
   status?: number
@@ -58,18 +61,22 @@ function statusKey(status: number): keyof typeof FALLBACK | null {
 
 export function apiErrorMessage(err: unknown, fallback?: string): string {
   const e = (err ?? {}) as ErrLike
+  // 0. apiFetch 的 ApiError 已把服务端 message / 网络友好文案放在 message 上(无 data/response)
+  if (e.name === 'ApiError' && typeof e.message === 'string' && e.message.trim()) {
+    return e.message.trim()
+  }
   // 1. 服务端信封(ofetch: err.data = {code,message};axios: err.response.data)
   const axiosData = (e.response?.data ?? null) as { message?: unknown } | null
   if (axiosData && typeof axiosData.message === 'string' && axiosData.message.trim()) return axiosData.message.trim()
   const data = (e.data ?? null) as { message?: unknown } | null
   if (data && typeof data.message === 'string' && data.message.trim()) return data.message.trim()
   // 2. HTTP 状态码 → 本地化映射
-  const status = Number(e.response?.status ?? e.statusCode ?? e.status ?? 0)
+  const status = httpStatusOf(e)
   const key = statusKey(status)
   if (key) return tt(`errors.${key}`) ?? FALLBACK[key]
   // 3. 网络层失败(fetch failed / ECONNREFUSED / 超时)
   const raw = String(e.message ?? '')
-  if (/fetch failed|network|ECONNREFUSED|ENOTFOUND|ECONNRESET|aborted|timeout/i.test(raw)) {
+  if (/fetch failed|failed to fetch|load failed|network|ECONNREFUSED|ENOTFOUND|ECONNRESET|aborted|timeout/i.test(raw)) {
     return tt('errors.network') ?? FALLBACK.network
   }
   // 4. 原始 message 兜底(裸 Error 等通常已可读;剥掉 "Error: " 前缀)
@@ -78,9 +85,10 @@ export function apiErrorMessage(err: unknown, fallback?: string): string {
   return fallback ?? tt('errors.fallback') ?? FALLBACK.fallback
 }
 
-/** 业务错误码(axios: response.data.code;ofetch: data.code;不把 Axios 的 ERR_* 当业务码)。 */
+/** 业务错误码(apiFetch: ApiError.code;axios: response.data.code;ofetch: data.code;不把 Axios 的 ERR_* 当业务码)。 */
 export function apiErrorCode(err: unknown): string {
   const e = (err ?? {}) as ErrLike
+  if (e.name === 'ApiError' && e.code !== undefined && e.code !== null) return String(e.code)
   const axiosCode = (e.response?.data as { code?: unknown } | undefined)?.code
   const fetchCode = (e.data as { code?: unknown } | undefined)?.code
   const code = axiosCode ?? fetchCode

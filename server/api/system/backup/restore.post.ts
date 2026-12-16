@@ -30,6 +30,8 @@ export default defineApiHandler(async (event) => {
     return { ...report, requestedBy: admin.id, confirmation: RESTORE_CONFIRMATION }
   }
   catch (err) {
-    throw new AppError(400, 'RESTORE_REJECTED', err instanceof Error ? err.message : String(err))
+    if (err instanceof AppError) throw err
+    console.error('[backup] 恢复失败:', err)
+    throw new AppError(500, 'RESTORE_FAILED', '恢复失败，请查看服务日志')
   }
 })

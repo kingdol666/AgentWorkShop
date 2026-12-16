@@ -14,7 +14,7 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(channel.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(channel.id, user.id, 'channel')
   const db = getAmlRuntime().db
   if ((event.method?.toUpperCase() ?? 'GET') === 'GET') {
     return { items: listBlocks(db, [scopeIdOfChannel(channelId)]) }

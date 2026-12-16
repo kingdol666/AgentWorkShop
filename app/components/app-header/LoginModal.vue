@@ -11,6 +11,7 @@ import { message } from 'ant-design-vue'
 import AuthGate from '@/app/components/workshop/workbench/AuthGate.vue'
 import type { AuthTab } from '@/app/pages/workshop/composables/useWorkbenchAuth'
 import { narrowFetch } from '@/app/stores/workshop/narrow-fetch'
+import { apiErrorMessage } from '@/app/utils/api-error'
 import { useUserStore } from '@/app/stores/workshop/user'
 import { useAuthUiStore } from '@/app/stores/workshop/auth-ui'
 
@@ -56,7 +57,7 @@ watch(() => authUi.open, (open) => {
 })
 
 const fail = (err: unknown): void => {
-  message.error(err instanceof Error ? err.message : String(err))
+  message.error(apiErrorMessage(err))
 }
 const succeed = (nameText: string): void => {
   message.success(`${nameText} 登录成功`)

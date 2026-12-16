@@ -12,8 +12,7 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const manager = getWorkshopManager()
   const user = resolveUser(event)
-  const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channelId, user, 'channel')
   // active 项目的办公室频道不可删：先 pause/archive 项目。
   getProjectService().assertOfficeChannelMutable(channelId)
   await manager.removeChannel(channelId)

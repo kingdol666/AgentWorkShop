@@ -28,7 +28,7 @@ export function isPrivilegedRole(user: { role?: string } | null | undefined): bo
 }
 
 /** 用户对某产线的有效访问模式 */
-export function lineMode(user: ResolvedUser | { id: string, role: string }, lineId: string | null | undefined): LineMode {
+export function lineMode(user: ResolvedUser | { id: string, role?: string }, lineId: string | null | undefined): LineMode {
   if (!lineId) return isPrivilegedRole(user) ? 'operate' : 'none'
   if (isPrivilegedRole(user)) return 'operate'
   const grant = userRepository.lineAccessMap(user.id).get(lineId)
@@ -52,7 +52,7 @@ export function filterByLine<T>(user: { id: string, role?: string }, items: T[],
 }
 
 /** 操控能力校验:need='operate' 时 readonly/none 均拒;need='readonly' 时 none 拒 */
-export function requireLineMode(user: { id: string, role: string }, lineId: string | null | undefined, need: 'readonly' | 'operate'): LineMode {
+export function requireLineMode(user: { id: string, role?: string }, lineId: string | null | undefined, need: 'readonly' | 'operate'): LineMode {
   const mode = lineMode(user, lineId)
   if (mode === 'operate' || (need === 'readonly' && mode === 'readonly')) return mode
   if (mode === 'readonly') {

@@ -7,13 +7,15 @@
 import { getRouterParam } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
 import { getTrainingPlan } from '@/server/services/workshop/aml/twin/training-plans'
 
 export default defineApiHandler((event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
   const id = getRouterParam(event, 'id') ?? ''
   const plan = getTrainingPlan(id)
   if (!plan) throw new AppError(404, 'TRAINING_PLAN_MISSING', `建模任务 ${id} 不存在`)
+  requireLineMode(user, plan.lineId, 'readonly')
   return { plan }
 })

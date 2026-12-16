@@ -20,7 +20,7 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const manager = getWorkshopManager()
   const ch = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(ch.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(ch.id, user, 'channel')
   if (!agentId) throw new AppError(400, 'BAD_REQUEST', 'agentId 必填')
   if (!manager.canReadWorkProjectAgent(channelId, agentId, user)) {
     throw new AppError(403, 'SESSION_FORBIDDEN', 'This work project agent is owner-private')

@@ -33,8 +33,9 @@ export default defineApiHandler(async (event) => {
   try {
     entries = readdirSync(cwd, { withFileTypes: true })
   }
-  catch (err) {
-    throw new AppError(400, 'FS_READ_FAILED', `目录不可读: ${cwd}(${err instanceof Error ? err.message : String(err)})`)
+  catch {
+    // 不把底层 errno/绝对路径细节回显给浏览器。
+    throw new AppError(400, 'FS_READ_FAILED', '目录不可读或无权访问')
   }
   const dirs = entries
     .filter(e => e.isDirectory() && !e.name.startsWith('.'))

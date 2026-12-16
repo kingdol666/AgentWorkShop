@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { readValidatedBody } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
@@ -37,6 +38,7 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(schema))
   if (user.role !== 'admin' && user.role !== 'editor') throw new AppError(403, 'FORBIDDEN', '建模任务创建需 admin/editor。')
+  requireLineMode(user, body.lineId, 'operate')
   const plan = createTrainingPlan({ ...body, datasetSpec: parseDatasetSpec(body.datasetSpec), createdBy: user.id })
   broadcastSceneEvent('aml.plan', { action: 'created', planId: plan.id, name: plan.name, status: plan.lastStatus })
   return { plan }

@@ -9,7 +9,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { ResolvedUser } from '@/server/api/workshop/caller'
-import { lineMode } from '../permissions'
+import { AppError } from '@/server/utils/errors'
+import { lineMode, requireLineMode } from '../permissions'
 import { recordOps } from '../ops/ops'
 import { edaDb } from './eda-db'
 import { buildLimits, cusum, ewma, nelsonHits } from './spc-math'
@@ -87,39 +88,66 @@ export async function createSpcChart(user: ResolvedUser, input: {
   params?: Record<string, unknown>
 }): Promise<SpcChartRow> {
   if (!SPC_KINDS.includes(input.kind as SpcKind)) {
-    throw new Error(`kind 只支持 ${SPC_KINDS.join('/')}(收到 ${input.kind})`)
+    throw new AppError(400, 'VALIDATION_ERROR', `kind 只支持 ${SPC_KINDS.join('/')}(收到 ${input.kind})`)
   }
-  if (lineMode(user, input.lineId) === 'none') {
-    throw new Error('产线不在你的可读范围内。')
+  if (!input.lineId || !input.nodeId) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'line_id 与 node_id 必填')
+  }
+  // 控制图注册/参数变更属于写操作,只读授权不可创建或覆盖控制图。
+  requireLineMode(user, input.lineId, 'operate')
+  const { getDaqNodeRepo } = await import('../daq/daq-node.repo')
+  const node = getDaqNodeRepo().byId(input.nodeId)
+  if (!node) throw new AppError(404, 'NOT_FOUND', `数采节点不存在: ${input.nodeId}`)
+  if (node.lineId !== input.lineId) {
+    throw new AppError(400, 'VALIDATION_ERROR', `节点 ${input.nodeId} 不属于产线 ${input.lineId}`)
   }
   // metric 缺省 = 节点 templateRef(与特征行的 metric 同源;留空会查不到任何特征序列)
-  let metric = input.metric ?? ''
-  if (!metric) {
-    try {
-      const { getDaqNodeRepo } = await import('../daq/daq-node.repo')
-      const n = getDaqNodeRepo().byId(input.nodeId)
-      metric = n?.templateRef ?? ''
+  const metric = input.metric || node.templateRef || ''
+  if (!metric) throw new AppError(422, 'VALIDATION_ERROR', 'metric 无法确定:请显式提供 metric 或为节点设置 templateRef')
+  const existing = edaDb().prepare('SELECT * FROM eda_spc_charts WHERE line_id = ? AND node_id = ? AND metric = ? AND kind = ?')
+    .get(input.lineId, input.nodeId, metric, input.kind) as Record<string, unknown> | undefined
+  if (existing) {
+    const prev = rowOf(existing)
+    if (prev.ownerUserId !== user.id && user.role !== 'admin') {
+      throw new AppError(403, 'SCOPE_VIOLATION', '同键控制图属于其他用户,不允许覆盖其参数')
     }
-    catch { /* 仓储不可用时保持空串,建限自然为 0 点 */ }
+    edaDb().prepare('UPDATE eda_spc_charts SET params_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(input.params ?? {}), new Date().toISOString(), prev.id)
+    const updated = edaDb().prepare('SELECT * FROM eda_spc_charts WHERE id = ?').get(prev.id) as Record<string, unknown>
+    return rowOf(updated)
   }
   const id = `spc-${randomUUID().slice(0, 8)}`
   const now = new Date().toISOString()
   edaDb().prepare(`INSERT INTO eda_spc_charts (id, line_id, node_id, metric, kind, params_json, n_points, enabled, owner_user_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
-    ON CONFLICT(line_id, node_id, metric, kind) DO UPDATE SET params_json = excluded.params_json, updated_at = excluded.updated_at`)
+    VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`)
     .run(id, input.lineId, input.nodeId, metric, input.kind, JSON.stringify(input.params ?? {}), user.id, now, now)
-  // 冲突路径更新的旧行 ≠ 新 id:按唯一键回查(否则返 null)
-  const row = edaDb().prepare('SELECT * FROM eda_spc_charts WHERE line_id = ? AND node_id = ? AND metric = ? AND kind = ?')
-    .get(input.lineId, input.nodeId, metric, input.kind) as Record<string, unknown>
+  const row = edaDb().prepare('SELECT * FROM eda_spc_charts WHERE id = ?').get(id) as Record<string, unknown>
   return rowOf(row)
 }
 
+function assertChartMutable(user: ResolvedUser, row: SpcChartRow): void {
+  requireLineMode(user, row.lineId, 'operate')
+  if (row.ownerUserId !== user.id && user.role !== 'admin') {
+    throw new AppError(403, 'SCOPE_VIOLATION', '控制图属于其他用户,仅属主或管理员可修改/删除')
+  }
+}
+
 export function deleteSpcChart(user: ResolvedUser, id: string): boolean {
-  const row = spcChartById(user, id)
-  if (!row) return false
+  const r = edaDb().prepare('SELECT * FROM eda_spc_charts WHERE id = ?').get(id) as Record<string, unknown> | undefined
+  if (!r) return false
+  const row = rowOf(r)
+  assertChartMutable(user, row)
   edaDb().prepare('DELETE FROM eda_spc_points WHERE chart_id = ?').run(id)
   edaDb().prepare('DELETE FROM eda_spc_charts WHERE id = ?').run(id)
   return true
+}
+
+/** 用户面重算:校验 operate + 属主/admin(限值/启停写入不能被只读或他人触发)。 */
+export function recomputeSpcChartForUser(user: ResolvedUser, id: string): SpcChartRow | null {
+  const r = edaDb().prepare('SELECT * FROM eda_spc_charts WHERE id = ?').get(id) as Record<string, unknown> | undefined
+  if (!r) return null
+  assertChartMutable(user, rowOf(r))
+  return recomputeSpcLimits(id)
 }
 
 /** 特征序列(run ASC):join eda_runs 取 started_at 排序,取末窗 WINDOW 点 */

@@ -64,6 +64,7 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     }
     this.requireChannelMember(channelId, actor, channelOptions)
     const channel = this.requireChannelRow(channelId)
+    const lineOperable = channel.lineId ? lineMode(actor, channel.lineId) === 'operate' : true
     const member = this.sessionMemberRepo().find(sessionId, actor.id)
     if (isWorkProjectSession(session)) {
       const owner = workProjectSessionOwner(this.deps.db, session) === actor.id
@@ -72,8 +73,8 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
         isMember: owner,
         role: owner ? 'owner' : null,
         canRead: owner,
-        canPost: owner && session.status === 'active' && !session.archivedAt,
-        canManage: owner,
+        canPost: owner && lineOperable && session.status === 'active' && !session.archivedAt,
+        canManage: owner && lineOperable,
         canJoin: false,
         invited: false,
         member: owner ? member : undefined,
@@ -87,10 +88,10 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     const isMember = isSystemAdmin || isOwner || activeMember
     const visibility = session.visibility ?? 'private'
     const canRead = isMember || visibility === 'channel'
-    const canManage = isSystemAdmin || isOwner
-    const canJoin = !isMember && visibility === 'channel' && session.status === 'active'
-    // 公开会话也要求先加入再发言（显式同意）；private 仅 active 成员。
-    const canPost = isMember && session.status === 'active'
+    const canManage = lineOperable && (isSystemAdmin || isOwner)
+    const canJoin = lineOperable && !isMember && visibility === 'channel' && session.status === 'active'
+    // 公开会话也要求先加入再发言（显式同意）；private 仅 active 成员；绑线频道还需 operate。
+    const canPost = lineOperable && isMember && session.status === 'active'
     const role: SessionActorRole = isSystemAdmin
       ? 'admin'
       : isOwner

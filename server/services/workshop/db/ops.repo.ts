@@ -227,6 +227,8 @@ export function createAuditRepo(db: DatabaseSync) {
       /** @deprecated 兼容旧调用:等价于 scope='line' */
       lineOnly?: boolean
       lineId?: string
+      /** 多产线可见集(非 admin 日志查询按授权产线过滤;空数组返回空结果) */
+      lineIds?: string[]
       productId?: string
       recipeId?: string
       actorKind?: string
@@ -266,6 +268,11 @@ export function createAuditRepo(db: DatabaseSync) {
         where.push('line_id = ?')
         args.push(opts.lineId)
       }
+      if (opts.lineIds) {
+        if (opts.lineIds.length === 0) return []
+        where.push(`line_id IN (${opts.lineIds.map(() => '?').join(',')})`)
+        args.push(...opts.lineIds)
+      }
       if (opts.productId) {
         where.push('product_id = ?')
         args.push(opts.productId)
@@ -300,7 +307,7 @@ export function createAuditRepo(db: DatabaseSync) {
         where.push('julianday(at) <= julianday(?)')
         args.push(opts.to)
       }
-      const key = `${where.join('|')}`
+      const key = `${where.join('|')}#${opts.lineIds?.length ?? 0}`
       let stmt = stmtCache.get(key)
       if (!stmt) {
         const sql = `SELECT ${AUDIT_COLS}

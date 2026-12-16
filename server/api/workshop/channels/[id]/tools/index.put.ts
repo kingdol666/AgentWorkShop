@@ -93,7 +93,8 @@ export default defineApiHandler(async (event) => {
     getToolRegistryRepo().savePolicy(id, mode, entries, user.id)
   }
   catch (err) {
-    throw new AppError(503, 'TOOL_REGISTRY_UNAVAILABLE', `工具策略保存失败: ${err instanceof Error ? err.message : String(err)}`)
+    console.error('[channel-tools] 保存工具策略失败:', err)
+    throw new AppError(503, 'TOOL_REGISTRY_UNAVAILABLE', '工具策略保存失败，请稍后重试')
   }
 
   // 在跑 omp 会话立即重发 set_host_tools;pi 下一回合;MCP 引擎由执行闸门兜底。

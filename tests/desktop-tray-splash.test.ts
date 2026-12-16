@@ -219,7 +219,7 @@ test('main process boots the splash before the backend and closes to the tray', 
   assert.match(main, /AW_DESKTOP_TEST_AUTOQUIT_MS/)
   assert.match(main, /AW_DESKTOP_TEST_TRAY_MENU_MS/)
   assert.match(main, /bootStage: splashState\?\.phase/)
-  assert.match(main, /event\.sender !== splashWindow\?\.webContents/)
+  assert.match(main, /const isSplashSender = event => isDesktopPageSender\(event, splashWindow\?\.webContents, pathToFileURL\(join\(here, 'chrome', 'splash\.html'\)\)\.href\)/)
   assert.match(main, /app\.on\('window-all-closed', quit\)/)
 })
 

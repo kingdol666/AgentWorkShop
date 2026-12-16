@@ -13,6 +13,7 @@
  */
 import { join } from 'node:path'
 import { ensureDataDir } from '@/shared/config/home.mjs'
+import { AppError } from '@/server/utils/errors'
 import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
 
 export interface MesSecretEntry {
@@ -72,9 +73,9 @@ class MesSecretsRepo {
 
   setSecret(ref: string, value: string, by: string): MesSecretEntry {
     const name = String(ref ?? '').trim()
-    if (!isValidSecretRef(name)) throw new Error('凭据引用名非法(1~64 位字母数字与 ._-)')
+    if (!isValidSecretRef(name)) throw new AppError(400, 'BAD_REQUEST', '凭据引用名非法(1~64 位字母数字与 ._-)')
     const v = String(value ?? '')
-    if (v.trim() === '') throw new Error('凭据值不能为空')
+    if (v.trim() === '') throw new AppError(400, 'BAD_REQUEST', '凭据值不能为空')
     const entry: SecretRow = { value: v, updatedAt: new Date().toISOString(), updatedBy: String(by ?? '') }
     this.data[name] = entry
     this.flush()

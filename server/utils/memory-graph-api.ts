@@ -4,7 +4,7 @@
  */
 import type { H3Event } from 'h3'
 import type { DatabaseSync } from 'node:sqlite'
-import { getRouterParam } from 'h3'
+import { getQuery, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { resolveUser } from '../api/workshop/caller'
 import { getWorkshopManager } from '../plugins/workshop'
@@ -26,8 +26,25 @@ export function graphContext(event: H3Event, write: boolean): GraphRequestContex
   const channelId = getRouterParam(event, 'id')
   if (!channelId) throw new AppError(404, 'CHANNEL_NOT_FOUND', '频道不存在')
   const manager = getWorkshopManager()
-  const channel = manager.getChannelForUser(channelId, user.id)
-  if (write) manager.requireOwned(channel.ownerUserId, user.id, 'channel')
+  // 读=频道成员(含产线 readonly);写=owner/admin 且绑线频道须 operate。
+  if (write) manager.requireChannelOwner(channelId, user, 'channel')
+  else manager.requireChannelMember(channelId, user)
+  if (!write) {
+    // 会话分区的读写必须经过平台会话权限($requireSessionRead),不能只看频道成员。
+    const q = getQuery(event) as Record<string, unknown>
+    const refs = new Set<string>()
+    const scope = String(q.scope ?? '').trim()
+    if (scope === 'session') {
+      const sid = String(q.sessionId ?? q.scopeKey ?? '').trim()
+      if (sid) refs.add(sid)
+    }
+    if (String(q.sessionId ?? '').trim()) refs.add(String(q.sessionId).trim())
+    const kinds = String(q.scopeKinds ?? '').split(',').map(s => s.trim()).filter(Boolean)
+    if (kinds.includes('session')) {
+      for (const key of String(q.scopeKeys ?? '').split(',').map(s => s.trim()).filter(Boolean)) refs.add(key)
+    }
+    for (const sid of refs) manager.requireSessionRead(channelId, sid, user)
+  }
   const service = createMemoryGraphService(manager.deps.db)
   if (!service.available) throw new AppError(503, 'GRAPH_UNAVAILABLE', '知识图谱尚未初始化')
   const row = manager.deps.db.prepare('SELECT owner_user_id AS ownerUserId, COALESCE(line_id, \'\') AS lineId FROM channels WHERE id = ?')
@@ -37,6 +54,23 @@ export function graphContext(event: H3Event, write: boolean): GraphRequestContex
     ownerUserId: row?.ownerUserId ?? null, lineId: row?.lineId ?? '',
     db: manager.deps.db,
   }
+}
+
+export function graphSessionReadable(ctx: Pick<GraphRequestContext, 'channelId' | 'user'>, sessionId: string): boolean {
+  try {
+    getWorkshopManager().requireSessionRead(ctx.channelId, sessionId, ctx.user)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+export function filterGraphBySessionAccess<T extends { scopeKind?: string, scopeKey?: string }>(
+  ctx: Pick<GraphRequestContext, 'channelId' | 'user'>,
+  items: T[],
+): T[] {
+  return items.filter(it => it.scopeKind !== 'session' || !it.scopeKey || graphSessionReadable(ctx, it.scopeKey))
 }
 
 const aliases = z.array(z.string().trim().min(1).max(80)).max(20).optional()

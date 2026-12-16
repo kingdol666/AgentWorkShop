@@ -160,6 +160,24 @@ test('listing authenticates before loading definitions or evaluating conditional
   assert.equal(definitionsRequested, before)
 })
 
+test('unexpected internal failure returns generic 500 envelope without leaking message', async () => {
+  const original = manager.hostToolDefsFor
+  manager.hostToolDefsFor = () => {
+    throw new Error('sqlite /secret/workshop.sqlite is locked')
+  }
+  try {
+    const response = await list({ authorization: `Bearer ${ownerToken}` })
+    assert.equal(response.status, 500)
+    const body = await response.json() as { code: string, message: string, data: unknown }
+    assert.equal(body.code, 'INTERNAL_ERROR')
+    assert.equal(body.message, '服务器内部错误')
+    assert.equal(body.data, null)
+  }
+  finally {
+    manager.hostToolDefsFor = original
+  }
+})
+
 test('agent-token list and ETag react to plugin risk changes', async () => {
   const headers = { 'x-aw-agent-token': 'agent-token' }
   const before = await list(headers)

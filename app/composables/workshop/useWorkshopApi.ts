@@ -768,7 +768,7 @@ export function useWorkshopApi() {
     deleteSchedule: (id: string) => http.delete<{ data: unknown }>(`/workshop/schedules/${id}`),
     /** 手动立即执行(与 timer 同路径;Channel 忙 → 409) */
     runSchedule: (id: string) => http.post<{ data: { runId: string, taskId?: string } }>(`/workshop/schedules/${id}/run`, {}),
-    listScheduleRuns: (id: string, limit = 50) => http.get<{ data: ScheduleRunDto[] }>(`/workshop/schedules/${id}/runs`, { params: { limit } }),
+    listScheduleRuns: (id: string, limit = 50) => http.get<{ data: ScheduleRunDto[] }>(`/workshop/schedules/${id}/runs`, { limit }),
     /** harness 注册表(引擎下拉/能力徽标;与 factory/manager 校验同源) */
     listHarnesses: () => http.get<{ data: { harnesses: HarnessMetaDto[] } }>('/workshop/harnesses'),
     /** harness 已配置的 LLM provider/model 目录(引擎官方目录面,5 分钟缓存) */
@@ -777,7 +777,7 @@ export function useWorkshopApi() {
     // tasks detail / lifecycle(P1 抽屉)
     /** §8:任务详情必须带 channelId —— 后端据此拒绝跨 Channel 串详情 */
     getTask: (taskId: string, channelId?: string) =>
-      http.get<{ data: TaskDto }>(`/workshop/tasks/${taskId}`, channelId ? { params: { channelId } } : undefined),
+      http.get<{ data: TaskDto }>(`/workshop/tasks/${taskId}`, channelId ? { channelId } : undefined),
     cancelTask: (taskId: string) => http.post<{ data: TaskDto }>(`/workshop/tasks/${taskId}/cancel`, {}),
     /** HITL:重试 FAILED 任务(优先原 assignee,否则队列最短空闲 worker) */
     retryTask: (taskId: string) => http.post<{ data: TaskDto }>(`/workshop/tasks/${taskId}/retry`, {}),

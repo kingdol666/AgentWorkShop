@@ -1,6 +1,6 @@
 import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
 import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAppUrl, startSidecar } from './sidecar.mjs'
@@ -1606,8 +1606,9 @@ function registerAppIpc() {
 }
 
 function registerChromeIpc() {
+  const isTitlebarSender = event => isDesktopPageSender(event, shell?.webContents, pathToFileURL(titlebarFile).href)
   ipcMain.on(CHROME_CHANNELS.action, (event, action) => {
-    if (!shell || event.sender !== shell.webContents || !isChromeAction(action)) return
+    if (!shell || !isTitlebarSender(event) || !isChromeAction(action)) return
     if (action === 'minimize') shell.minimize()
     else if (action === 'toggle-maximize') {
       if (shell.isMaximized()) shell.unmaximize()
@@ -1617,7 +1618,7 @@ function registerChromeIpc() {
     else shell.close()
   })
   ipcMain.on(CHROME_CHANNELS.hello, (event) => {
-    if (event.sender !== shell?.webContents) return
+    if (!isTitlebarSender(event)) return
     sendToChrome(CHROME_CHANNELS.state, windowState())
     sendToChrome(CHROME_CHANNELS.status, serviceState)
     sendToChrome(CHROME_CHANNELS.theme, theme)
@@ -1627,12 +1628,12 @@ function registerChromeIpc() {
     sendUpdateState()
   })
   ipcMain.on(CHROME_CHANNELS.update, (event, action) => {
-    if (action === 'open-center' && isDesktopPageSender(event, shell?.webContents, pathToFileURL(titlebarFile).href)) {
+    if (action === 'open-center' && isTitlebarSender(event)) {
       openUpdateCenter()
     }
   })
   ipcMain.on(CHROME_CHANNELS.serviceAction, (event, action) => {
-    if (!shell || event.sender !== shell.webContents || !isChromeServiceAction(action)) return
+    if (!shell || !isTitlebarSender(event) || !isChromeServiceAction(action)) return
     if (action === 'reconnect') void reconnectBackend({ source: 'titlebar' })
   })
   ipcMain.on(UPDATE_CENTER_CHANNELS.hello, (event) => {
@@ -1675,9 +1676,25 @@ function quit() {
   })()
 }
 
+function isChromeLocalUrl(url) {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'file:') return false
+    const target = resolve(fileURLToPath(parsed))
+    const root = resolve(here, 'chrome')
+    return target === root || target.startsWith(root + sep)
+  }
+  catch {
+    return false
+  }
+}
+
 function harden(contents, { origin, chrome = false }) {
+  // chrome 窗口(标题栏/启动页/更新中心)也只允许本地 chrome 目录文件,
+  // 不再对任意导航放行(preload 桥接存在时,放开导航等于放开桥)。
   const restrict = (event, url) => {
-    if (chrome || !isAppUrl(url, origin)) event.preventDefault()
+    const allowed = chrome ? isChromeLocalUrl(url) : isAppUrl(url, origin)
+    if (!allowed) event.preventDefault()
   }
   contents.on('will-navigate', restrict)
   contents.on('will-redirect', restrict)
@@ -1797,12 +1814,13 @@ function createSplash() {
 }
 
 function registerSplashIpc() {
+  const isSplashSender = event => isDesktopPageSender(event, splashWindow?.webContents, pathToFileURL(join(here, 'chrome', 'splash.html')).href)
   ipcMain.on(SPLASH_CHANNELS.hello, (event) => {
-    if (event.sender !== splashWindow?.webContents) return
+    if (!isSplashSender(event)) return
     sendSplashState()
   })
   ipcMain.on(SPLASH_CHANNELS.action, (event, action) => {
-    if (event.sender !== splashWindow?.webContents || !isSplashAction(action)) return
+    if (!isSplashSender(event) || !isSplashAction(action)) return
     if (action === 'retry') void retryStartup()
     else if (action === 'open-logs') openLogs()
     else quit()

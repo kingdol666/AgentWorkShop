@@ -66,6 +66,31 @@ function payloadLineId(payload: unknown): string | undefined {
   return typeof lid === 'string' && lid !== '' ? lid : undefined
 }
 
+/** 帧 workspace 归属:设备孪生事件带 workspaceId;''=全局;undefined=workspace 无关帧 */
+function payloadWorkspaceId(payload: unknown): string | undefined {
+  const wid = (payload as { workspaceId?: unknown } | null)?.workspaceId
+  return typeof wid === 'string' && wid !== '' ? wid : undefined
+}
+
+/** workspace 事件只发给 admin 或该 workspace 所有者(撤权/换主即时生效)。 */
+function peerSeesWorkspace(peer: WsPeer, workspaceId: string): boolean {
+  const u = (peer as WsPeer & { __awPeerUser?: { id: string, role: string } }).__awPeerUser
+  if (!u) return false
+  if (u.role === 'admin') return true
+  const manager = (globalThis as {
+    __workshopManager?: {
+      deps?: { repos?: { users?: { getWorkspace?: (id: string) => { ownerUserId?: string } | null } } }
+    }
+  }).__workshopManager
+  try {
+    const ws = manager?.deps?.repos?.users?.getWorkspace?.(workspaceId)
+    return ws?.ownerUserId === u.id
+  }
+  catch {
+    return false
+  }
+}
+
 export function registerScenePeer(peer: WsPeer): void {
   peers().add(peer)
 }
@@ -87,9 +112,11 @@ export function broadcastSceneEvent(type: string, payload: unknown): void {
   emitPluginEvent(type, payload)
   if (peers().size === 0) return
   const lineId = payloadLineId(payload)
+  const workspaceId = payloadWorkspaceId(payload)
   const frame = JSON.stringify({ v: AEP_VERSION, type, seq: 0, at: new Date().toISOString(), channelId: '', payload })
   for (const peer of peers()) {
     if (lineId !== undefined && !peerSeesLine(peer, lineId)) continue
+    if (workspaceId !== undefined && !peerSeesWorkspace(peer, workspaceId)) continue
     try {
       peer.send(frame)
     }

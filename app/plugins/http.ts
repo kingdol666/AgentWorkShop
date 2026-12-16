@@ -6,6 +6,7 @@ import axios, {
 } from 'axios'
 import { message } from 'ant-design-vue'
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
+import { authorizationHeaderToken } from '~/utils/auth-header'
 import { emitBackendSignal, isRequestCanceled, isTimeoutReason } from '~/utils/backend-connectivity'
 
 /**
@@ -58,7 +59,7 @@ export default defineNuxtPlugin(() => {
         // 仍 401 才认定凭据真的失效,进入收尾。__awRetry 挂在原 config 上防重试循环。
         const cfg = error?.config as (InternalAxiosRequestConfig & { __awRetry?: boolean }) | undefined
         const retryToken = readAuthToken()
-        const sentToken = cfg?.headers?.Authorization?.toString().replace(/^Bearer\s+/i, '')
+        const sentToken = authorizationHeaderToken(cfg?.headers)
         if (cfg && !cfg.__awRetry && retryToken && retryToken !== sentToken) {
           cfg.__awRetry = true
           cfg.headers = { ...(cfg.headers ?? {}), Authorization: `Bearer ${retryToken}` } as InternalAxiosRequestConfig['headers']

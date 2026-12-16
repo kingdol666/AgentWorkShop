@@ -11,6 +11,7 @@
  */
 import { useCookie, useRuntimeConfig } from '#imports'
 import { useHttp } from '~/composables/useHttp'
+import { readApiToken } from '~/utils/api-token'
 
 export interface SettingsDescriptor {
   key: string
@@ -229,7 +230,7 @@ export const useRuntimeConfigStore = defineStore('runtime-config', () => {
     if (!import.meta.client) return
     const rt = useRuntimeConfig().public
     const base = (rt.apiBase as string) || '/api'
-    const token = useCookie<string | null>('token').value ?? ''
+    const token = readApiToken() ?? useCookie<string | null>('token').value ?? ''
     controller = new AbortController()
 
     void (async () => {
