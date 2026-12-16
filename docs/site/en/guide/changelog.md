@@ -1,3 +1,9 @@
+## v0.32.3 — Packaged desktop project-scope plugins and acceptance refresh (2026-12-17)
+
+- **Packaged desktop project plugins**: `modePaths` now resolves the project-scope plugin directory to `<packageRoot>/.AgentWorkShop/plugins` when the process runs in a packaged desktop layout (`cwd = AW_HOME`, not a source checkout). Bundled project plugins such as the default-off RSI Beta read-only surface now load in the installed desktop when their explicit flags are enabled; source checkout behavior is unchanged.
+- **Regression guard**: added `tests/plugin-project-dir-packaged.test.ts` covering checkout-mode resolution, packaged fallback and end-to-end plugin discovery from a non-repo home directory.
+- **Verification**: full release gates, isolated Web acceptance, installed desktop 0.32.3 live acceptance, refreshed business screenshots and rendered demo video with voiceover/subtitles (see release report).
+
 ## v0.32.2 — Five-protocol plant integration, RSI closed loop and desktop copy fixes (2026-12-17)
 
 - **Protocol configuration parity**: the DCW driver catalog now exposes MQTT status readback (`readTopic`/`readJsonPath`) and TLS settings (`secure`/`caFile`/`rejectUnauthorized`), HTTP write-echo parsing and independent readback (`jsonPath`/`readUrl`/`readJsonPath`), and OPC UA client certificate/key paths; the DAQ MQTT catalog exposes TLS settings already supported by the driver whitelist. MQTT boolean configuration safely parses form strings so `"false"` is no longer treated as truthy.
