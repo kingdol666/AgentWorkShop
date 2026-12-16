@@ -21,7 +21,7 @@ Results follow the study selection rules and precision in the JMS manuscript. Th
 - [JMS manuscript PDF](../../paper/tii/REVISED-20261128/JMS-BOPET-submission-checked-20261203/upload/Manuscript-for-review.pdf) · Reference PDF for the checked numbers.
 - [Integration run A](../../bench/reports-archive/2026-11-01-perfect/pipeline-A/run.json) · Integration and portability record.
 - [Integration run B](../../bench/reports-archive/2026-11-01-perfect/pipeline-B/run.json) · Same-seed integration and portability record.
-- [November 1 scene-protocol probes](../../bench/reports-archive/2026-11-01-perfect/scenario-protocol-probes.csv) · Source archive for the selected Table 6 rows.
+- [November 1 scene-protocol probes](../../bench/reports-archive/2026-11-01-perfect/scenario-protocol-probes.csv) · Source archive for the configured scene–protocol probe matrix.
 - [PLC walk-through raw evidence](../../paper/tii/TII-SUBMISSION-FINAL-20261123/supplementary/live-runtime-20261124/evidence) · Seed, invocation, approval, and acquisition records underlying S1.
 - [BOPET run evidence](../../paper/tii/REVISED-20261128/JMS-BOPET-initial-submission-author-confirmed-20261201/evidence/run-2026-11-29T06-11-15-360Z) · Exact November 29 capture, time-series and ledger source for S2.
 - [BOPET case analysis summary](../../paper/tii/REVISED-20261128/JMS-BOPET-initial-submission-author-confirmed-20261201/data/summary.json) · Approval-card clock, batch confirmation, and window definitions.
@@ -29,7 +29,7 @@ Results follow the study selection rules and precision in the JMS manuscript. Th
 - [Injection-twin structured record](../../docs/audit/evidence/2026-11-03-full-acceptance-v094/real-scenario-optimization.json) · Baseline 31.503 g.
 - [Injection-twin narrative report](../../docs/audit/evidence/2026-11-03-full-acceptance-v094/REPORT.md) · Baseline 31.508 g.
 
-S3 includes source-member checksums. Its earlier-run and agent-pilot source archive was retained at paper/tii/TII-SUBMISSION-FINAL-20261123/supplementary/Supporting-Evidence-S7.zip. The November 5 probe source is inside its nested 07-source-archives/S7-followup.zip. Selected extracts are available in S3.
+S3 includes source-member checksums. The earlier-run and agent-pilot records originate in paper/tii/TII-SUBMISSION-FINAL-20261123/supplementary/Supporting-Evidence-S7.zip. The November 5 probe source is inside its nested 07-source-archives/S7-followup.zip. S3 provides selected extracts; the scripted injection rows are checked against a pinned reference ledger even when the historical ZIP is absent. Use --s3-source PATH to check the three original mission members from a separate local copy.
 
 ## Cast-film integration and preset checks (Section 6.1)
 
@@ -48,7 +48,7 @@ The November 1 matrix contains 55 endpoints, 220 of 220 admissions, 219 of 219 s
 
 The November 5 follow-up is a separate batch. Its 110 of 110 recipe-window probes were rejected across 55 endpoints.
 
-### Table 6 · November 1 matrix
+### November 1 scene–protocol probe matrix
 
 | Scene | Endpoints | Protocols | Accepted | Structural rejects | Matching readbacks |
 | --- | --- | --- | --- | --- | --- |
@@ -63,9 +63,9 @@ Nine of 11 later blocks had usable paired horizons. The two failed blocks have s
 
 Each IAE is recomputed at the precision shown in the manuscript. Contrasts subtract the displayed rounded arm values. Figure 5 uses the observed injection samples, with a break when a gap exceeds 1.5 seconds.
 
-The three script baselines and final post-settling means describe script records separately from the plotted observations.
+The seven setpoint requests and three baselines come from the later-batch scripted C1 mission logs (blocks 04, 07, and 10). The script baselines and final post-settling means are separate from the plotted observations. The logs do not provide independent device readbacks, a per-request server ledger, or request-to-acquisition timestamp alignment. For seed 46, the recorded starting pressure for the last request is 58 bar, not the earlier requested value of 57.97 bar.
 
-### Table 7 · Per-block IAE
+### Per-block retained-window IAE
 
 | Scene | Seed | Unit | No-write | Scripted | ΔIAE | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ The three script baselines and final post-settling means describe script records
 | Annealing | 45 | HV × s | 9488.150 | 1404.000 | 8084.150 | Valid |
 | Annealing | 46 | HV × s |  |  |  | Invalid (6-s no-write gap) |
 
-### Table 7 · Valid pair summaries
+### Valid paired IAE summaries
 
 | Scene | Median | Range | Valid / collected |
 | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ The three script baselines and final post-settling means describe script records
 | 46 | No-write | 120 | NR |
 | 46 | Scripted | 116 | 9.447 |
 
-### Table 8 · Injection setpoint requests
+### Archived scripted injection setpoint requests
 
 | Seed | Pressure (bar) | Hold time (s) | Pressure (bar) | Script baseline (g) | Final post-settling mean (g) |
 | --- | --- | --- | --- | --- | --- |
@@ -110,9 +110,9 @@ The three script baselines and final post-settling means describe script records
 
 ## Section 6.3 · Write-guard and approval fixtures
 
-Table 9 counts HTTP 400 and 200 responses in 144 fixture calls. The four Figure 6 calls have separate inputs. A successful transport response can carry a tool-level refusal.
+The guard-path comparison counts HTTP 400 and 200 responses in 144 fixture calls. The four approval-route calls have separate inputs. A successful transport response can carry a tool-level refusal.
 
-### Table 9 · HTTP 400 / 200
+### Guard-path comparison: HTTP 400 / 200
 
 | Configuration | Structural violations | Window violations | Legal | Boundary |
 | --- | --- | --- | --- | --- |
@@ -130,7 +130,7 @@ Table 9 counts HTTP 400 and 200 responses in 144 fixture calls. The four Figure 
 | Bypass 1 | 202 | 204.8 |
 | Bypass 2 | 216 | 218.8 |
 
-### Table 4 · Authorization fixtures
+### Authorization binding fixtures
 
 | Case | Verdict | HTTP |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ Four of nine requests stopped before dispatch, including three approved requests
 
 Part mass is the unweighted mean of four 15-second acquisition buckets. Event 4's window overlaps a refusal. N/A means no dispatch. NR means no retained event-specific mass window.
 
-### Table 10 · Requests and observations
+### PLC walk-through requests and observations
 
 | Event | Request (bar) | Outcome | Batch readback (bar) | Part mass (g) |
 | --- | --- | --- | --- | --- |
@@ -199,11 +199,11 @@ All three pilot tasks ended below the target band. The retained outcome records 
 | 2 | 31.87 | CANCELED | Pass |
 | 3 | 31.99 | CANCELED | Pass |
 
-## BOPET film-line twin case (Section 6.7, Figures 1, 7 and 8, Table 11)
+## BOPET film-line twin case (Section 6.7, Figures 1, 7 and 8)
 
 One scripted run on an uncalibrated simulator. The recorded process observations and the pump register readback are distinct.
 
-Figure 1 uses the twin journal clock for writes. Figures 7 and 8 use the runner clock for the logged pump-dispatch result. Table 11 gives the separately recorded twin and platform times. Their offsets do not measure network latency.
+Figure 1 uses the twin journal clock for writes. Figures 7 and 8 use the runner clock for the logged pump-dispatch result. The reconciled write ledger gives the separately recorded twin and platform times. Their offsets do not measure network latency.
 
 Figures 1 and 7 use the disturbance and recovered window means. Figure 8(d) uses 192 retained window-mean points. S2 provides 512 profile rows including the other retained profiles.
 
@@ -243,7 +243,7 @@ The configured alarm threshold, exact approval-card creation time and batch reco
 | Mean power (kW) | 3,169 | 3,257 |  |
 | Cross-direction 2σ (% of profile mean) | 1.32 | 1.10 |  |
 
-### BOPET reconciled writes (Table 11 with separate runner markers)
+### BOPET reconciled writes with separate runner markers
 
 | Event | Signal | Setpoint change | Runner (s) | Twin (s) | Platform (s) | Twin minus platform (ms) | Platform evidence | Readback (rpm) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
