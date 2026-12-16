@@ -38,7 +38,7 @@ export default defineApiHandler(async (event) => {
   const manager = getWorkshopManager()
   const user = resolveUser(event)
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channel.id, user, 'channel')
   const body = await readValidatedBody(event, zValidator(personalizationSchema))
   const member = manager.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
   if (!member) throw new AppError(404, 'NOT_FOUND', `成员不存在: ${agentId}`)

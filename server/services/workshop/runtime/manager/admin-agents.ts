@@ -78,6 +78,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
     }
     const channel = this.requireChannelRow(channelId)
+    if (channel.lineId) requireLineMode({ id: actor.id, role: actor.role ?? 'user' }, channel.lineId, 'readonly')
     const isOwner = channel.ownerUserId === actor.id
     const isAdmin = actor.role === 'admin'
     const channelMember = this.channelMemberRepo.findOne(channelId, actor.id)
@@ -100,6 +101,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
     }
     const channel = this.requireChannelRow(channelId)
+    if (channel.lineId) requireLineMode({ id: actor.id, role: actor.role ?? 'user' }, channel.lineId, 'operate')
     const isOwner = channel.ownerUserId === actor.id
     const isAdmin = actor.role === 'admin'
     const channelMember = this.channelMemberRepo.findOne(channelId, actor.id)
@@ -1668,7 +1670,8 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     input: { agentId?: string, reason?: string },
     user: ActingUser,
   ): { interrupted: boolean, agentId: string | null, messageId: string | null, taskId: string | null } {
-    const session = this.requireSessionReadable(channelId, sessionId, user)
+    // 中断回合会暂停任务/打断运行时,属于管理动作而非只读浏览。
+    const session = this.requireSessionManageable(channelId, sessionId, user)
     const clones = Object.values(parseJson<Record<string, string>>(session.memberMapJson, {}))
     const targets = input.agentId ? [input.agentId] : clones
     const reason = input.reason?.trim() || 'user interrupt'

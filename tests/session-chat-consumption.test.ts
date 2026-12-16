@@ -150,7 +150,7 @@ test('human sends, routed sends and task submissions preserve live turns after P
   const humanSend = f.chat.sendMessage('@Alice Hello')
   await f.liveDelta(agentId, 'new activity during human send')
   humanPost.resolve({ messageId: 'human' })
-  assert.deepEqual(await humanSend, { human: true })
+  assert.deepEqual(await humanSend, { human: true, sent: true })
   assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId, agentId])
 
   for (const operation of ['message', 'task']) {
@@ -161,7 +161,7 @@ test('human sends, routed sends and task submissions preserve live turns after P
     const count = f.chat.live.value.length
     pending.resolve({ toAgentId: agentId })
     const result = await sending
-    if (operation === 'message') assert.deepEqual(result, { human: false })
+    if (operation === 'message') assert.deepEqual(result, { human: false, sent: true })
     assert.equal(f.chat.live.value.length, count)
     assert.deepEqual(f.chat.liveAgents.value.map(agent => agent.agentId), [peerId, agentId])
   }

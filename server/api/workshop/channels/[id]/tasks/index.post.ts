@@ -31,7 +31,7 @@ export default defineApiHandler(async (event) => {
   }
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(channel.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(channel.id, user.id, 'channel')
   return manager.submitChannelConversationTask({
     channelId,
     actor: user,

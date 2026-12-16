@@ -141,7 +141,10 @@ test('main process uses a frameless window with a separate content view', () => 
   assert.match(main, /join\(here, 'chrome', 'preload\.cjs'\)/)
   assert.match(main, /join\(here, 'chrome', 'titlebar\.html'\)/)
   assert.match(main, /join\(here, 'build', 'icon\.png'\)/)
-  assert.match(main, /event\.sender !== shell\.webContents/)
+  // 0.32.x 加固:IPC 必须校验 sender frame URL(preload 桥不受跨页导航滥用),chrome 窗口也只允许本地 chrome 文件。
+  assert.match(main, /isDesktopPageSender\(event, shell\?\.webContents, pathToFileURL\(titlebarFile\)\.href\)/)
+  assert.match(main, /function isChromeLocalUrl\(/)
+  assert.match(main, /const allowed = chrome \? isChromeLocalUrl\(url\) : isAppUrl\(url, origin\)/)
   assert.match(main, /setWindowOpenHandler/)
   assert.match(main, /from '\.\/update\.mjs'/)
   assert.match(main, /checkForUpdate/)

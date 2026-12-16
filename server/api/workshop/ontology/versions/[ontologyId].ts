@@ -5,6 +5,7 @@
 import { getRouterParam, readBody } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { requireAdmin, resolveUser } from '@/server/api/workshop/caller'
+import { lineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
 import { actorFromUser, listVersions, retireVersion } from '@/server/services/workshop/ontology/ontology.service'
 
@@ -22,10 +23,15 @@ export default defineApiHandler(async (event) => {
   if (!ontologyId) throw new AppError(422, 'ONTOLOGY_ID_REQUIRED', 'ontologyId 缺失')
   const method = event.method?.toUpperCase() ?? 'GET'
   if (method === 'GET') {
-    resolveUser(event)
+    const user = resolveUser(event)
+    const all = listVersions(ontologyId)
+    const visible = all.filter(v => lineMode(user, v.lineId) !== 'none')
+    if (all.length > 0 && visible.length === 0) {
+      throw new AppError(404, 'VERSION_NOT_FOUND', `本体 ${ontologyId} 不存在或不可见`)
+    }
     return {
       ontologyId,
-      versions: listVersions(ontologyId).map(v => ({
+      versions: visible.map(v => ({
         version: v.version, status: v.status, name: v.name, lineId: v.lineId, productId: v.productId,
         parentVersion: v.parentVersion, contentHash: v.contentHash,
         publishedBy: v.publishedBy, createdAt: v.createdAt,

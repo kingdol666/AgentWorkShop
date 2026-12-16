@@ -55,8 +55,8 @@ async function loadAgentOptions(): Promise<void> {
   if (agentsLoading.value) return
   agentsLoading.value = true
   try {
-    const chans = await apiFetch<{ channels?: Array<{ id: string, name: string }> }>({ base: '/api/workshop/channels', path: '' })
-    const list = (chans.channels ?? []).slice(0, 20)
+    const channels = await apiFetch<Array<{ id: string, name: string }>>({ base: '/api/workshop/channels', path: '' })
+    const list = (Array.isArray(channels) ? channels : []).slice(0, 20)
     const out: AgentOption[] = []
     for (const c of list) {
       try {

@@ -22,6 +22,7 @@ export default defineApiHandler(async (event) => {
     }) }
   }
   catch (err) {
-    throw new AppError(400, 'VALIDATION_ERROR' as never, err instanceof Error ? err.message : String(err))
+    if (err instanceof AppError) throw err
+    throw new AppError(400, 'VALIDATION_ERROR', 'OCAP 参数无效或处置单创建失败')
   }
 })

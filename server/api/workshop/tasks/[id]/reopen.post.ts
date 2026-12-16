@@ -26,7 +26,7 @@ export default defineApiHandler(async (event) => {
   const task = (manager as unknown as { getTaskEngine?: () => { get: (id: string) => { channelId: string } | undefined } }).getTaskEngine?.().get(taskId)
   if (!task) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
   const ch = manager.getChannelForUser(task.channelId, user.id)
-  manager.requireOwned(ch.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(ch.id, user.id, 'channel')
   return manager.reopenTask({
     channelId: task.channelId,
     taskId,

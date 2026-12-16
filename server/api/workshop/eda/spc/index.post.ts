@@ -21,8 +21,8 @@ export default defineApiHandler(async (event) => {
     return { chart }
   }
   catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    const status = /可读范围/.test(msg) ? 403 : 400
-    throw new AppError(status, 'VALIDATION_ERROR' as never, msg)
+    if (err instanceof AppError) throw err
+    // 非业务异常不把内部细节回显给调用方。
+    throw new AppError(400, 'VALIDATION_ERROR', '控制图参数无效')
   }
 })

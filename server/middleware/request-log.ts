@@ -24,6 +24,6 @@ export default defineEventHandler((event) => {
     const status = event.node?.res?.statusCode ?? 0
     if (!LOG_ALL && ms < SLOW_REQUEST_MS && status < 500) return
     const flag = ms >= SLOW_REQUEST_MS ? 'slow' : 'err'
-    console.log(`[api-${flag}] ${event.method} ${event.path} - ${ms}ms${status >= 500 ? ` status=${status}` : ''}`)
+    console.log(`[api-${flag}] ${event.method} ${route} - ${ms}ms${status >= 500 ? ` status=${status}` : ''}`)
   })
 })

@@ -76,7 +76,7 @@ export function useDaqOptimizations() {
     }
     catch (err) {
       // 回退失败 / 202 待批核:给出可读文案(旧实现直接 reject,点击后没有任何反馈)
-      message.error(err instanceof Error ? err.message : String(err))
+      message.error(apiErrorMessage(err))
       return
     }
     await filterOpts()

@@ -32,7 +32,7 @@ export default defineApiHandler(async (event) => {
     if (who.caller.channelId !== channelId) throw new AppError(403, 'SCOPE_VIOLATION', '仅本 channel 成员可读/生成参数建议')
   }
   else {
-    manager.requireOwned(channel.ownerUserId, who.user.id, 'channel')
+    manager.requireChannelWritableForUser(channel.id, who.user.id, 'channel')
   }
   const db = manager.deps.db
   if ((event.method?.toUpperCase() ?? 'GET') === 'GET') {

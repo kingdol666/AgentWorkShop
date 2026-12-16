@@ -6,6 +6,7 @@
 import { getQuery, getRouterParam, setResponseHeader } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
 import { getOntologyRepo } from '@/server/services/workshop/ontology/repo'
 import { getVersion } from '@/server/services/workshop/ontology/ontology.service'
@@ -20,7 +21,7 @@ function parseCompiled(raw: string): unknown {
 }
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
   const ontologyId = getRouterParam(event, 'ontologyId') ?? ''
   if (!ontologyId) throw new AppError(422, 'ONTOLOGY_ID_REQUIRED', 'ontologyId 缺失')
   const query = getQuery(event)
@@ -29,6 +30,7 @@ export default defineApiHandler(async (event) => {
   const latest = Number.isInteger(requested) ? requested! : (repo.latestVersion(ontologyId, 'published')?.version ?? 0)
   if (!latest) throw new AppError(404, 'VERSION_NOT_FOUND', `本体 ${ontologyId} 还没有已发布版本`)
   const version = getVersion(ontologyId, latest)
+  requireLineMode(user, version.lineId, 'readonly')
   const bundle = {
     schemaVersion: 1,
     ontologyId,

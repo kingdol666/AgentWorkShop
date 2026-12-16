@@ -5,6 +5,7 @@
  * /mes-artifacts/file 内联预览(csv/json 新窗口打开)。组件自取数,页面零状态。
  */
 import { ref, watch } from 'vue'
+import { apiErrorMessage } from '~/utils/api-error'
 import { narrowFetch } from '~/stores/workshop/narrow-fetch'
 
 const props = defineProps<{
@@ -32,7 +33,7 @@ async function refresh(): Promise<void> {
     items.value = r.data?.artifacts ?? []
   }
   catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+    error.value = apiErrorMessage(err)
   }
   finally {
     loading.value = false

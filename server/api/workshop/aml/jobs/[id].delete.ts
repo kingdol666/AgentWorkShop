@@ -6,6 +6,7 @@
 import { getRouterParam } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { requireRole } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
 import { getAmlRuntime } from '@/server/services/workshop/aml/runtime'
 import { removeEntityDir } from '@/server/services/workshop/aml/entity'
@@ -24,12 +25,17 @@ export default defineApiHandler(async (event) => {
   }
   const ds = rt.repo.dataset.get(job.datasetId)
   if (ds) {
+    requireLineMode(user, ds.lineId, 'operate')
     const expIds = rt.repo.experiment.listByDataset(job.datasetId, 1000).filter(e => e.jobId === id).map(e => e.id)
     const models = rt.repo.model.list({ limit: 1000 }).filter(m => expIds.includes(m.experimentId))
     if (models.length > 0) {
       throw new AppError(409, 'AML_JOB_HAS_MODEL',
         `作业 ${id} 已产出模型 ${models.length} 个(${models.map(m => m.id).join(', ')}),拒绝删除:模型的可复现性溯源依赖该作业记录。请先删除对应模型。`)
     }
+  }
+  else if (user.role !== 'admin') {
+    // 数据集记录缺失时无法判定产线归属,仅管理员可清理孤儿作业。
+    throw new AppError(403, 'FORBIDDEN', '数据集已不存在,仅管理员可删除孤儿作业')
   }
   const ent = removeEntityDir(rt, 'job', id)
   const exps = rt.repo.job.removeExperimentsOf(id)

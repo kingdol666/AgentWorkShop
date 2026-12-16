@@ -32,6 +32,17 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
     if (patch.title === undefined && patch.description === undefined) {
       return task
     }
+    // 运行时类型/长度护栏:REST 与 host-tool 两条入口共用本服务边界,不能只依赖 TS 断言。
+    if (patch.title !== undefined) {
+      if (typeof patch.title !== 'string' || !patch.title.trim()) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'title 必须是非空字符串')
+      }
+      if (patch.title.length > 500) throw new AppError(400, 'VALIDATION_ERROR', 'title 超过 500 字符上限')
+    }
+    if (patch.description !== undefined) {
+      if (typeof patch.description !== 'string') throw new AppError(400, 'VALIDATION_ERROR', 'description 必须是字符串')
+      if (patch.description.length > 20_000) throw new AppError(400, 'VALIDATION_ERROR', 'description 超过 20000 字符上限')
+    }
     const updated = this.repos.tasks.update(taskId, {
       title: patch.title ?? task.title,
       description: patch.description !== undefined ? patch.description : task.description,

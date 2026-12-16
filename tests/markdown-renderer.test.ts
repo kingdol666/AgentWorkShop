@@ -38,6 +38,14 @@ test('sanitizes links/images and keeps safe external links', () => {
   assert.match(html, /<img src="https:\/\/example\.com\/a\.png" alt="safe"[^>]*loading="lazy" referrerpolicy="no-referrer">/)
 })
 
+test('rejects protocol-relative and backslash-obfuscated links/images', () => {
+  const html = renderRichMarkdown('[a](//evil.com) [b](/\\evil.com) [c](\\\\evil.com) ![d](/\\evil.com/x.png) ![e](\\\\evil.com/x.png)')
+  assert.equal(/href="[^"]*evil\.com/i.test(html), false, 'no link should resolve to evil.com')
+  assert.equal(/src="[^"]*evil\.com/i.test(html), false, 'no image should resolve to evil.com')
+  assert.equal(html.includes('evil.com'), false, 'rejected URLs must not leak into rendered HTML')
+  assert.match(html, /md-image-alt/)
+})
+
 test('wraps tables for horizontal scroll and renders task list checkboxes', () => {
   const table = renderRichMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |')
   assert.match(table, /<div class="md-table-scroll" tabindex="0"><table>/)

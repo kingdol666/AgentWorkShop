@@ -136,6 +136,14 @@ test('空维度不误伤:lineOnly + q 可搜摘要与操作者', () => {
   db.close()
 })
 
+test('lineIds: 非 admin 日志查询按授权产线集合过滤;空集返回空', () => {
+  const { db, run } = openFixture()
+  assert.deepEqual(run({ scope: 'line', lineIds: ['ln-a'], limit: 100 }).map(x => x.lineId).filter((v, i, a) => a.indexOf(v) === i), ['ln-a'])
+  assert.equal(run({ scope: 'line', lineIds: ['ln-a', 'ln-b'], limit: 100 }).length, 6)
+  assert.deepEqual(run({ scope: 'line', lineIds: [], limit: 100 }), [])
+  db.close()
+})
+
 test('fail-closed:scope=line 但无 lineId 的写入降级为 system', () => {
   const { db, run } = openFixture()
   const audit = createAuditRepo(db)

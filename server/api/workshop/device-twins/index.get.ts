@@ -6,11 +6,14 @@
 import { getQuery } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
+import { visibleTwinWorkspaceIds } from '@/server/utils/asset-auth'
 import { getDeviceTwinRepo } from '@/server/services/workshop/assets/device-twin.repo'
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
   const q = getQuery(event)
   const workspaceId = typeof q.workspaceId === 'string' ? q.workspaceId : ''
-  return { twins: getDeviceTwinRepo().listAll(workspaceId) }
+  const allowed = visibleTwinWorkspaceIds(user, workspaceId)
+  const twins = getDeviceTwinRepo().listAll(workspaceId).filter(t => allowed === null || allowed.has(t.workspaceId))
+  return { twins }
 })

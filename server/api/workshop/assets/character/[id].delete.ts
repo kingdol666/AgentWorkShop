@@ -6,13 +6,15 @@
 import { getRouterParam } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { AppError } from '@/server/utils/errors'
+import { assertAssetManager } from '@/server/utils/asset-auth'
 import { defineApiHandler } from '@/server/utils/response'
 import { getCharacterAssetRepo } from '@/server/services/workshop/assets/character-asset.repo'
 import fs from 'node:fs'
 import path from 'node:path'
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
+  assertAssetManager(user, '删除角色模型')
   const id = getRouterParam(event, 'id')!
   const repo = getCharacterAssetRepo()
   const asset = repo.findById(id)

@@ -167,6 +167,13 @@ export function classifyHealthResponse(httpOk: boolean, httpStatus: number, payl
   }
 }
 
+/** 从 fetch/ofetch/axios/ApiError 错误形态提取 HTTP 状态(无状态返回 0) */
+export function httpStatusOf(err: unknown): number {
+  if (!err || typeof err !== 'object') return 0
+  const e = err as { response?: { status?: number }, statusCode?: number, status?: number }
+  return Number(e.response?.status ?? e.statusCode ?? e.status ?? 0)
+}
+
 /** 哪些请求错误提示后端可能不可达(业务 4xx 不触发探活,避免误报) */
 export function isBackendFailureSignal(code: string | number | undefined, status: number | undefined): boolean {
   if (code === 'NETWORK' || code === 'TIMEOUT') return true

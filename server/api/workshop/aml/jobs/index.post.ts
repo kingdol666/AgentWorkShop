@@ -40,11 +40,18 @@ export default defineApiHandler(async (event) => {
     modelDescription?: string
   }>(event) ?? {}
   if (!body.datasetId) throw new AppError(422, 'AML_SPEC_INVALID', '缺少 datasetId')
+  if (body.code !== undefined && typeof body.code !== 'string') {
+    throw new AppError(422, 'AML_SPEC_INVALID', 'code 必须是字符串')
+  }
   if (body.code && body.code.length > 512_000) throw new AppError(422, 'AML_CODE_TOO_LARGE', '训练代码超过 500KB 上限')
+  if (body.code && user.role !== 'admin' && user.role !== 'editor') {
+    throw new AppError(403, 'FORBIDDEN', '内联训练代码提交需 admin/editor 权限')
+  }
   const rt = getAmlRuntime()
   const ds = rt.repo.dataset.get(body.datasetId)
   if (!ds) throw new AppError(404, 'AML_DATASET_MISSING', `数据集 ${body.datasetId} 不存在`)
-  requireLineMode(user, ds.lineId, 'readonly')
+  // 提交训练作业会触发算力/写入与工件产出(可携带内联代码),只读授权不能提交。
+  requireLineMode(user, ds.lineId, 'operate')
   const job = submitJob({
     datasetId: body.datasetId,
     purpose: body.purpose,

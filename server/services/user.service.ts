@@ -71,6 +71,19 @@ export const userService = {
         throw new AppError(409, ErrorCodes.CONFLICT, '邮箱已被占用')
       }
     }
+    const current = userRepository.findById(id)
+    if (!current) {
+      throw new AppError(404, ErrorCodes.NOT_FOUND, '用户不存在')
+    }
+    // 最后管理员不变量:降权/禁用最后一个活跃 admin 会让 bootstrap 注册重新开放(公开注册即获 admin)。
+    const removesActiveAdmin = current.role === 'admin' && current.status === 'active'
+      && ((input.role !== undefined && input.role !== 'admin') || (input.status !== undefined && input.status !== 'active'))
+    if (removesActiveAdmin) {
+      const activeAdmins = userRepository.listAll().filter(u => u.role === 'admin' && u.status === 'active')
+      if (activeAdmins.length <= 1) {
+        throw new AppError(409, 'LAST_ADMIN', '至少保留一个活跃管理员账号,不能降权或禁用最后一个管理员')
+      }
+    }
     // 管理面经 PUT 改密等同重置:置首登强制改密 + 吊销全部旧会话(旧 token 即死,
     // 与 resetPassword 同语义;e2e M8 实证此前漏吊销)
     const passwordChanged = input.password !== undefined
@@ -87,6 +100,16 @@ export const userService = {
   },
 
   remove(id: string) {
+    const current = userRepository.findById(id)
+    if (!current) {
+      throw new AppError(404, ErrorCodes.NOT_FOUND, '用户不存在')
+    }
+    if (current.role === 'admin' && current.status === 'active') {
+      const activeAdmins = userRepository.listAll().filter(u => u.role === 'admin' && u.status === 'active')
+      if (activeAdmins.length <= 1) {
+        throw new AppError(409, 'LAST_ADMIN', '至少保留一个活跃管理员账号,不能删除最后一个管理员')
+      }
+    }
     if (!userRepository.remove(id)) {
       throw new AppError(404, ErrorCodes.NOT_FOUND, '用户不存在')
     }

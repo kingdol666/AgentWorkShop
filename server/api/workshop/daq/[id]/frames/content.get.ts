@@ -5,12 +5,13 @@
  * 注意:二进制路由不走 defineApiHandler(JSON 信封会把 Buffer 序列化成
  * {type:'Buffer',data:[…]} 文本,84 字节 500 事故实录),h3 对 Buffer 原生二进制响应。
  */
-import { createError, defineEventHandler, getQuery, getRouterParam, setResponseHeader } from 'h3'
+import { createError, getQuery, getRouterParam, setResponseHeader } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { requireLineMode } from '@/server/services/workshop/permissions'
 import { getDaqController } from '@/server/services/workshop/daq/daq-controller'
+import { defineRawApiHandler } from '@/server/utils/response'
 
-export default defineEventHandler(async (event) => {
+export default defineRawApiHandler(async (event) => {
   const user = resolveUser(event)
   const id = getRouterParam(event, 'id') ?? ''
   // 产线权限:帧内容需「仅查看」及以上(H5:含 MES 桥接点位的帧命名空间)

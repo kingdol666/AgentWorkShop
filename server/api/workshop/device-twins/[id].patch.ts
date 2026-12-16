@@ -10,14 +10,18 @@ import { AppError } from '@/server/utils/errors'
 import { defineApiHandler } from '@/server/utils/response'
 import { getDeviceTwinRepo, deviceScenePayload } from '@/server/services/workshop/assets/device-twin.repo'
 import { broadcastSceneEvent } from '@/server/api/workshop/ws'
-import { assertAssetManager } from '@/server/utils/asset-auth'
+import { assertAssetManager, assertTwinWorkspaceAccess } from '@/server/utils/asset-auth'
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   assertAssetManager(user, '更新设备孪生')
   const id = getRouterParam(event, 'id')!
+  const repo = getDeviceTwinRepo()
+  const existing = repo.findById(id)
+  if (!existing) throw new AppError(404, 'NOT_FOUND', `设备不存在: ${id}`)
+  assertTwinWorkspaceAccess(user, existing.workspaceId)
   const body = await readBody<{ name?: string, modelRef?: string, posX?: number, posZ?: number, rotationY?: number, scale?: number }>(event)
-  const twin = getDeviceTwinRepo().update(id, {
+  const twin = repo.update(id, {
     name: typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : undefined,
     modelRef: typeof body?.modelRef === 'string' ? body.modelRef.trim() : undefined,
     posX: typeof body?.posX === 'number' && Number.isFinite(body.posX) ? Math.round(body.posX * 10) / 10 : undefined,

@@ -44,6 +44,9 @@ function hasControlChar(value: string): boolean {
 function safeUrl(raw: string): string | null {
   const url = String(raw ?? '').trim()
   if (!url || hasControlChar(url)) return null
+  // WHATWG URL 把反斜杠当路径分隔符(/\\evil.com、\\\\evil.com → https://evil.com/),
+  // 会绕过协议相对 URL 限制;链接/图片地址一律拒绝反斜杠。
+  if (url.includes('\\')) return null
   const scheme = schemeOf(url)
   if (scheme && scheme !== 'http' && scheme !== 'https' && scheme !== 'mailto') return null
   if (url.startsWith('//')) return null

@@ -12,7 +12,7 @@ import type { NotificationRepo } from '../../db/notification.repo'
 import type { OutboxRepo } from '../../db/outbox.repo'
 import { AppError } from '../../../../utils/errors'
 import { userRepository } from '../../../../repositories/user.repository'
-import { visibleLineIds } from '../../permissions'
+import { lineMode, requireLineMode, visibleLineIds } from '../../permissions'
 import { audit } from '../../ops/ops'
 import { createChannelMemberRepo } from '../../db/channel-member.repo'
 import { createChatMessageRepo } from '../../db/chat-message.repo'
@@ -97,6 +97,24 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   }
 
   /**
+   * 频道写守卫(旧 getChannelForUser + requireOwned 路由的补口):
+   * 保持原 owner-only 归属语义,同时绑线频道要求当前具有 operate 授权。
+   */
+  requireChannelWritableForUser(channelId: string, userId: string, what = 'channel'): ChannelRow {
+    const channel = this.requireChannelRow(channelId)
+    this.requireOwned(channel.ownerUserId, userId, what)
+    if (channel.lineId) {
+      let role = 'user'
+      try {
+        role = userRepository.findById(userId)?.role ?? 'user'
+      }
+      catch { /* 用户表不可用时按普通角色处理(无 operate) */ }
+      requireLineMode({ id: userId, role }, channel.lineId, 'operate')
+    }
+    return channel
+  }
+
+  /**
    * 模板可读守卫:属主 / public / admin 放行;他人 private → 403(不存在语义由调用方先判)。
    */
   requireTemplateReadable(tpl: { ownerUserId: string | null, visibility: string }, user: ActingUser, what: string): void {
@@ -118,8 +136,16 @@ export abstract class ManagerAccess extends ManagerWorkspace {
    */
   getChannelForUser(channelId: string, userId: string): ChannelRow {
     const channel = this.requireChannelRow(channelId)
-    if (channel.ownerUserId !== null && channel.ownerUserId !== userId && !isActiveAdmin(userId)) {
+    const isAdmin = isActiveAdmin(userId)
+    if (channel.ownerUserId !== null && channel.ownerUserId !== userId && !isAdmin) {
       throw new AppError(403, 'SCOPE_VIOLATION', 'channel 不属于当前用户')
+    }
+    // 产线授权在每次访问时实时判定:撤权/拒绝后即使仍有 owner/member 关系也不能再读取。
+    if (!isAdmin && channel.lineId) {
+      const mode = lineMode({ id: userId, role: 'user' }, channel.lineId)
+      if (mode === 'none') {
+        throw new AppError(403, 'LINE_FORBIDDEN', `无该产线权限:请联系管理员在「权限管理」中授予(产线 ${channel.lineId})`)
+      }
     }
     return channel
   }
@@ -214,6 +240,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   requireChannelOwner(channelId: string, user: ActingUser, what = 'channel'): ChannelRow {
     const channel = this.requireChannelRow(channelId)
     this.requireWritable(channel.ownerUserId, user, what)
+    if (channel.lineId) requireLineMode(user, channel.lineId, 'operate')
     return channel
   }
 
@@ -226,6 +253,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
    */
   requireChannelMember(channelId: string, user: ActingUser, { repairOwner = true } = {}): ChannelRow {
     const channel = this.requireChannelRow(channelId)
+    if (channel.lineId) requireLineMode(user, channel.lineId, 'readonly')
     if (user.role === 'admin') return channel
     if (channel.ownerUserId !== null && channel.ownerUserId === user.id) {
       // owner 成员记录自愈(迁移/异常删除后仍可群聊;幂等)
@@ -242,6 +270,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   /** 群聊**发言**守卫:成员资格 + 群聊已开启(未开启 → 409,与契约一致) */
   requireChannelChatEnabled(channelId: string, user: ActingUser): ChannelRow {
     const channel = this.requireChannelMember(channelId, user)
+    if (channel.lineId) requireLineMode(user, channel.lineId, 'operate')
     if (channel.chatEnabled !== 1) {
       throw new AppError(409, 'CHAT_DISABLED', '该 Channel 未开启群聊(需 owner 显式开启)')
     }
@@ -251,6 +280,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   /** 加入资格:公开 + 已开启群聊 + (open 直接加入 | owner_approve 转 pending) */
   requireCanJoinChannel(channelId: string, user: ActingUser): { channel: ChannelRow, status: 'active' | 'pending' } {
     const channel = this.requireChannelRow(channelId)
+    if (channel.lineId) requireLineMode(user, channel.lineId, 'readonly')
     if (channel.ownerUserId === null) {
       throw new AppError(403, 'FORBIDDEN_LEGACY', 'channel 为遗留公共数据(无归属),不可加入;需管理员先显式认领')
     }
@@ -292,6 +322,8 @@ export abstract class ManagerAccess extends ManagerWorkspace {
     opts: { policy?: string, snapshot?: { eligibleUserIds?: string[], memberGenerations?: Record<string, number> } } = {},
   ): ChannelRow {
     const channel = this.requireChannelMember(channelId, user)
+    // 审批会产生写向/运行后果,绑线频道必须当前仍具备 operate 授权(撤权/只读立即失去裁决权)。
+    if (channel.lineId) requireLineMode(user, channel.lineId, 'operate')
     if (user.role === 'admin') return channel
     const isOwner = channel.ownerUserId !== null && channel.ownerUserId === user.id
     const currentPolicy = channel.approvalPolicy ?? 'owner_only'
@@ -337,21 +369,24 @@ export abstract class ManagerAccess extends ManagerWorkspace {
     const channel = this.requireChannelRow(channelId)
     const isAdmin = user.role === 'admin'
     const isOwner = channel.ownerUserId !== null && channel.ownerUserId === user.id
+    const lm = channel.lineId ? lineMode(user, channel.lineId) : 'operate'
+    const lineReadable = lm !== 'none'
+    const lineOperable = lm === 'operate'
     const row = this.channelMemberRepo.findOne(channelId, user.id)
-    const isMember = isOwner || (!!row && row.status === 'active')
+    const isMember = lineReadable && (isOwner || (!!row && row.status === 'active'))
     const chatOn = channel.chatEnabled === 1
     const discoverable = channel.visibility === 'public' && chatOn && channel.ownerUserId !== null
     return {
       isOwner,
       isMember,
       isAdmin,
-      status: isOwner ? 'active' : (row?.status ?? null),
-      role: isOwner ? 'owner' : (row?.role ?? null),
-      canJoin: !isMember && discoverable && (channel.joinPolicy === 'open' || channel.joinPolicy === 'owner_approve'),
-      canPost: chatOn && (isMember || isAdmin),
-      canInvokeAgent: chatOn && (isMember || isAdmin),
-      canApprove: isAdmin || isOwner || (isMember && channel.approvalPolicy === 'any_member'),
-      canManage: isAdmin || isOwner,
+      status: isMember ? (isOwner ? 'active' : (row?.status ?? null)) : null,
+      role: isMember ? (isOwner ? 'owner' : (row?.role ?? null)) : null,
+      canJoin: lineReadable && !isMember && discoverable && (channel.joinPolicy === 'open' || channel.joinPolicy === 'owner_approve'),
+      canPost: lineOperable && chatOn && (isMember || isAdmin),
+      canInvokeAgent: lineOperable && chatOn && (isMember || isAdmin),
+      canApprove: lineReadable && lineOperable && (isAdmin || isOwner || (isMember && channel.approvalPolicy === 'any_member')),
+      canManage: lineOperable && (isAdmin || isOwner),
     }
   }
 
@@ -495,9 +530,18 @@ export abstract class ManagerAccess extends ManagerWorkspace {
     this.auditUserAction(action, 'channel-member', `${channelId}:${userId}`, userId, { channelId, ...detail })
   }
 
-  /** 用户视角 channel 列表(本人 + 遗留公共) */
+  /** 用户视角 channel 列表(本人 + 遗留公共;与 listChannelsVisibleTo 同口径按产线授权过滤) */
   listChannelsForUser(userId: string): ChannelRow[] {
-    return this.deps.repos.channels.listForOwner(userId)
+    const rows = this.deps.repos.channels.listForOwner(userId)
+    let role: string | undefined
+    try {
+      const u = userRepository.findById(userId)
+      role = u?.role
+    }
+    catch { /* 用户表不可用时按普通角色处理 */ }
+    if (role === 'admin') return rows
+    const visible = role ? visibleLineIds({ id: userId, role }) : new Set<string>()
+    return rows.filter(c => !c.lineId || visible === null || visible.has(c.lineId))
   }
 
   // ===== v17:群聊事实层(主计划 §5-§7)=====

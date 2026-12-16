@@ -10,6 +10,8 @@
  */
 import { readBody } from 'h3'
 import { requireRole, resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
+import { getDcwLineRepo } from '@/server/services/workshop/dcw/dcw-line.repo'
 import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
 import { tsdbLayoutInfo, tsdbSetLineRetention } from '@/server/services/workshop/daq/storage'
@@ -42,6 +44,12 @@ export default defineApiHandler(async (event) => {
   if (body.line_id == null || String(body.line_id).trim() === '') {
     throw new AppError(400, 'VALIDATION_ERROR', 'line_id 必填(未分配产线请显式传空串的语义请用专用接口,不支持在此误改)')
   }
+  const lineId = String(body.line_id)
+  if (!getDcwLineRepo().byId(lineId)) {
+    throw new AppError(404, 'LINE_NOT_FOUND', `产线不存在: ${lineId}`)
+  }
+  // 保留期覆写会改变/删除历史时序数据,必须是该产线的可操控授权。
+  requireLineMode(user, lineId, 'operate')
   const patch = {
     rawRetentionH: num(body.raw_retention_h, 'raw_retention_h', false),
     minuteRetentionH: num(body.minute_retention_h, 'minute_retention_h', false),

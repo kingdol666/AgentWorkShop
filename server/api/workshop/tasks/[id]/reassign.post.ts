@@ -24,7 +24,7 @@ export default defineApiHandler(async (event) => {
   }).getTaskEngine().get(taskId)
   if (!task) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
   const ch = manager.getChannelForUser(task.channelId, user.id)
-  manager.requireOwned(ch.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(ch.id, user.id, 'channel')
   const agents = await manager.listChannelAgents(task.channelId)
   const lead = agents.find(a => a.role === 'lead')
   if (!lead) throw new AppError(400, 'NO_LEAD_AGENT', `channel ${task.channelId} 无 lead,无法以系统身份改派`)

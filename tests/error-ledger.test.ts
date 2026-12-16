@@ -6,6 +6,7 @@
  */
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { AppError } from '../server/utils/errors'
 
 type AuditEntry = Record<string, unknown>
 
@@ -20,6 +21,7 @@ const stubRepos = {
 const { bindOpsRepos } = await import('../server/services/workshop/ops/ops')
 const {
   captureServerError,
+  captureBackgroundError,
   captureProcessFault,
   capturePluginError,
   resetErrorLedgerForTest,
@@ -104,6 +106,34 @@ test('插件故障入账(plugin.error)', () => {
   assert.match(String(appended[0]!.summary), /插件故障\[plugin-host-init\]/)
 })
 
+test('显式 AppError 5xx 也入台账并保留真实 status(不能因提前 return 绕过)', async () => {
+  const { createApp, createRouter, toWebHandler } = await import('h3')
+  const { defineApiHandler } = await import('../server/utils/response')
+  const app = createApp()
+  const router = createRouter()
+  router.post('/api/app-503', defineApiHandler(async () => {
+    throw new AppError(503, 'SERVICE_UNAVAILABLE', '服务暂不可用')
+  }))
+  app.use(router)
+  const res = await toWebHandler(app)(new Request('http://localhost/api/app-503?token=secret-query', { method: 'POST' }))
+  assert.equal(res.status, 503)
+  const body = await res.json() as { code: string, message: string, data: unknown }
+  assert.equal(body.code, 'SERVICE_UNAVAILABLE')
+  assert.equal(body.message, '服务暂不可用')
+  assert.equal(body.data, null)
+  assert.equal(appended.length, 1, 'AppError 5xx 必须写入错误台账')
+  const detail = appended[0]!.detail as Record<string, unknown>
+  assert.equal(detail.status, 503)
+  assert.equal(detail.path, '/api/app-503', '台账路径不含 query')
+})
+
+test('后台 worker 故障入账(server.error.background)', () => {
+  captureBackgroundError('aml-twin-worker', new Error('tick failed'))
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0]!.action, 'server.error.background')
+  assert.match(String(appended[0]!.summary), /后台任务\[aml-twin-worker\]/)
+})
+
 test('非 Error thrown 不炸台账', () => {
   captureServerError(fakeEvent('GET', '/api/weird'), 'a string thrown')
   captureProcessFault('uncaughtException', 42)
@@ -117,4 +147,26 @@ test('bindOpsRepos 未装配(启动早期)也不抛', () => {
   // 无仓储 → 静默零条,不抛
   assert.equal(appended.length, 0)
   bindOpsRepos(stubRepos as never)
+})
+
+test('defineApiHandler 捕获的未处理异常也必须入台账(不能因吞错绕过 Nitro error 钩子)', async () => {
+  const { createApp, createRouter, toWebHandler } = await import('h3')
+  const { defineApiHandler } = await import('../server/utils/response')
+  const app = createApp()
+  const router = createRouter()
+  router.post('/api/crash-test', defineApiHandler(async () => {
+    throw new Error('db secret at C:/secret.sqlite')
+  }))
+  app.use(router)
+  const res = await toWebHandler(app)(new Request('http://localhost/api/crash-test?token=secret-query', { method: 'POST' }))
+  assert.equal(res.status, 500)
+  const body = await res.json() as { code: string, message: string }
+  assert.equal(body.code, 'INTERNAL_ERROR')
+  assert.equal(body.message, '服务器内部错误')
+  assert.equal(appended.length, 1, 'defineApiHandler 返回 500 前应显式写错误台账')
+  assert.equal(appended[0]!.action, 'server.error')
+  const detail = appended[0]!.detail as Record<string, unknown>
+  assert.equal(detail.method, 'POST')
+  assert.match(String(detail.path), /^\/api\/crash-test/)
+  assert.match(String(detail.message), /secret\.sqlite/)
 })

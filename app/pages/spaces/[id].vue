@@ -101,7 +101,7 @@ async function uploadFiles(files: File[]): Promise<void> {
         const item = queue.value.find(entry => entry.name === files[i]!.name && entry.state === 'uploading')
         if (item) {
           item.state = 'error'
-          item.error = err instanceof Error ? err.message : '上传失败'
+          item.error = apiErrorMessage(err, '上传失败')
         }
       }
     }

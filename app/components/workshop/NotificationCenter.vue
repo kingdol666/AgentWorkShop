@@ -16,6 +16,7 @@ import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useWorkshopWs } from '@/app/composables/workshop/useWorkshopWs'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
+import { apiErrorMessage } from '@/app/utils/api-error'
 import { useCollapseOnOverlayAndResize } from '@/app/composables/workshop/useCollapsibleOverlay'
 import type { AepNotification, AepNotificationType } from '#shared/workshop-protocol'
 
@@ -102,8 +103,7 @@ async function openNotification(n: AepNotification): Promise<void> {
       message.success('已加入会话')
     }
     catch (err) {
-      const e = err as { data?: { message?: string }, message?: string }
-      message.error(e.data?.message ?? e.message ?? '接受会话邀请失败')
+      message.error(apiErrorMessage(err, '接受会话邀请失败'))
     }
   }
   if (n.hitlKind || n.hitlId || n.type === 'hitl_request') {
@@ -142,7 +142,7 @@ async function markAll(): Promise<void> {
     await notifications.markRead({ all: true })
   }
   catch (e) {
-    message.error(e instanceof Error ? e.message : t('notifications.markReadFailed'))
+    message.error(apiErrorMessage(e, t('notifications.markReadFailed')))
   }
   finally {
     markingAll.value = false

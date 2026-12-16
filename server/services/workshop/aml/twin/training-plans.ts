@@ -12,6 +12,10 @@ import { parseDatasetSpec, type AmlDatasetSpec } from '../spec'
 import { buildDataset } from '../dataset-builder'
 import { submitJob } from '../job-orchestrator/submit'
 import { getDcwController } from '../../dcw/dcw-controller'
+import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
+import { getDcwProductRepo } from '../../dcw/dcw-product.repo'
+import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
+import { AppError } from '@/server/utils/errors'
 
 export interface AmlTrainingPlanRow {
   id: string
@@ -94,6 +98,23 @@ export function createTrainingPlan(input: {
   minIntervalSec?: number
   createdBy?: string
 }): AmlTrainingPlanRow {
+  // 目标一致性护栏:建模任务绑定 line/product/recipe 必须真实存在且同线/同产品,
+  // 防止跨线挂载把某条产线的数据训练成另一条产线的模型(服务层同时覆盖 REST 与 host-tool)。
+  const line = getDcwLineRepo().byId(input.lineId)
+  if (!line) throw new AppError(404, 'LINE_NOT_FOUND', `产线 ${input.lineId} 不存在`)
+  const product = getDcwProductRepo().byId(input.productId)
+  if (!product) throw new AppError(404, 'PRODUCT_NOT_FOUND', `产品 ${input.productId} 不存在`)
+  if (product.lineId && product.lineId !== input.lineId) {
+    throw new AppError(400, 'VALIDATION_ERROR', `产品 ${input.productId} 属于产线 ${product.lineId},与建模任务产线 ${input.lineId} 不一致`)
+  }
+  const recipe = getDcwRecipeRepo().byId(input.recipeId)
+  if (!recipe) throw new AppError(404, 'RECIPE_NOT_FOUND', `配方 ${input.recipeId} 不存在`)
+  if (recipe.productId !== input.productId) {
+    throw new AppError(400, 'VALIDATION_ERROR', `配方 ${input.recipeId} 属于产品 ${recipe.productId},与建模任务产品 ${input.productId} 不一致`)
+  }
+  if (recipe.lineId && recipe.lineId !== input.lineId) {
+    throw new AppError(400, 'VALIDATION_ERROR', `配方 ${input.recipeId} 属于产线 ${recipe.lineId},与建模任务产线 ${input.lineId} 不一致`)
+  }
   const parsed = parseDatasetSpec(input.datasetSpec)
   const id = createId('aml-plan')
   const now = new Date().toISOString()

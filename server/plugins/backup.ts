@@ -186,6 +186,7 @@ async function runBackupOnce(dataDir: string): Promise<void> {
   mkdirSync(backupDir, { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const done: string[] = []
+  const failedDbs: string[] = []
   for (const file of DB_FILES) {
     const src = resolve(dataDir, file)
     if (!existsSync(src) || !backupRegistry.has(src)) continue
@@ -196,13 +197,14 @@ async function runBackupOnce(dataDir: string): Promise<void> {
       console.log('[backup]', file, '快照完成(serialize)')
     }
     catch (err) {
+      failedDbs.push(file)
       console.error(`[backup] ${file} 快照失败:`, err instanceof Error ? err.message : err)
     }
   }
   // JSON 仓储 + 配置面快照(三库之外的可重建性半边)
   await backupFlatFiles(dataDir, backupDir, stamp)
   // 对象面(图像帧对象存储 + 导出宽表;带体量上限,超限显式跳过)+ MANIFEST
-  const manifest: Record<string, unknown> = { stamp, dbs: done, infraNote: INFRA_VOLUMES_NOTE }
+  const manifest: Record<string, unknown> = { stamp, dbs: done, failedDbs, infraNote: INFRA_VOLUMES_NOTE }
   await backupObjects(dataDir, backupDir, stamp, manifest)
   try {
     writeFileSync(resolve(backupDir, `manifest-${stamp}.json`), JSON.stringify(manifest, null, 2))
@@ -246,8 +248,19 @@ async function runBackupOnce(dataDir: string): Promise<void> {
     }
   }
   catch { /* ignore */ }
+  if (failedDbs.length > 0) {
+    console.error(`[backup] 备份不完整:${failedDbs.join(', ')} 快照失败 → ${backupDir}`)
+    void import('../services/workshop/ops/ops').then(({ recordOps }) => {
+      recordOps({
+        actor: 'system', actorName: 'backup', actorKind: 'system', level: 'error',
+        action: 'system.backup.failed', kind: 'system',
+        summary: `数据库快照不完整(${failedDbs.join(', ')} 失败;${done.length} 库成功)→ ${backupDir}`,
+      })
+    }).catch(() => {})
+    throw new Error(`备份不完整:${failedDbs.join(', ')} 数据库快照失败`)
+  }
   console.log('[backup] 快照完成 →', backupDir)
-  // R4:记录最近一次成功备份时间,供 /api/metrics 观测
+  // R4:仅在全部数据库快照成功后记录时间,供 /api/metrics 观测
   g.__awBackupLastAt = new Date().toISOString()
   // 备份成败留痕(audit_log;动态导入避免插件装载期循环依赖)
   void import('../services/workshop/ops/ops').then(({ recordOps }) => {

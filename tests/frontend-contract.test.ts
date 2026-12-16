@@ -102,12 +102,45 @@ test('B5: apiFetch 与 axios 共用 401 收尾，浏览器凭据由 HttpOnly ses
   const http = read('app/plugins/http.ts')
   assert.match(http, /handleAuthExpired\(\)/, 'axios 侧应复用同一收尾(避免两份实现漂移)')
   assert.match(http, /readAuthToken\(\)/, 'axios 侧应复用显式 API token 读取')
+  assert.match(http, /authorizationHeaderToken\(cfg\?\.headers\)/, '401 重试比较必须取请求头 token 值,不能比较 AxiosHeaders#toString()')
+  assert.ok(!/Authorization\?\.toString\(\)/.test(http), 'AxiosHeaders#toString() 返回 "Authorization: Bearer ...", 会导致死 token 被重放')
 
   const util = read('app/utils/auth-session.ts')
   const apiToken = read('app/utils/api-token.ts')
   assert.doesNotMatch(util, /localStorage\.getItem\(['"]aw\.token['"]\)/, '浏览器长期 Bearer 不得从 localStorage 恢复')
   assert.match(apiToken, /__awApiToken/, '显式 API token 只能驻留内存')
   assert.match(util, /openLogin\('expired'\)/, '401 收尾必须给登录入口')
+})
+
+test('R53: 前端接口契约与发送/超时边界修复不回退', () => {
+  const modal = read('app/components/dcw/DcwRecipeEditModal.vue')
+  assert.match(modal, /apiFetch<Array<\{ id: string, name: string \}>>/, 'channels 接口 data 是数组,不能按 {channels} 解包')
+  assert.ok(!/chans\.channels/.test(modal), '频道下拉不得再读不存在的 channels 字段')
+
+  const api = read('app/composables/workshop/useWorkshopApi.ts')
+  assert.match(api, /listScheduleRuns:[^\n]*\{ limit \}/, 'limit 必须直接作为 axios params 传入')
+  assert.match(api, /getTask:[^\n]*\n[^\n]*\{ channelId \}/, 'channelId 必须直接作为 axios params 传入')
+  assert.ok(!/params: \{ (?:limit|channelId) \}/.test(api), '不得双层包裹 { params: { params: ... } }')
+
+  const client = read('app/composables/workshop/apiClient.ts')
+  assert.match(client, /timeoutMs\?: number/, 'apiFetch 必须允许调用方覆盖超时上限')
+  assert.match(client, /AbortSignal\.timeout\(timeoutMs \?\?/, '单请求超时应采用调用方 timeoutMs')
+  const composerTools = read('app/composables/workshop/useSessionComposerTools.ts')
+  assert.match(composerTools, /timeoutMs: command === 'compact' \? COMPACT_REQUEST_TIMEOUT_MS : undefined/, 'compact 必须把 630s 超时传给 apiFetch')
+
+  const chat = read('app/composables/workshop/useSessionChat.ts')
+  assert.match(chat, /await Promise\.all\(\[loadMessages\(\), loadTasks\(\)\]\)\s*\n\s*pendingSend = null/, '刷新成功后才清幂等键,避免重试重复发消息')
+  assert.match(chat, /stopPollOnAuthError/, '轮询遇到 401 必须停止,避免重复登录提示')
+  assert.match(chat, /if \(!sent\.sent\) return false/, '未真正发送时不得清掉被中断回合的续跑标记(向 Agent 续跑成功时 human=false,不能用 human 判断)')
+  assert.match(chat, /return \{ human: !res\.data\?\.toAgentId, sent: true \}/, 'sendMessage 必须显式区分“是否已发送”与“是否发给人类”')
+
+  const narrow = read('app/stores/workshop/narrow-fetch.ts')
+  assert.match(narrow, /httpStatusOf/, 'narrowFetch 必须复用统一 HTTP 状态提取并识别 401')
+  assert.match(narrow, /handleAuthExpired\(\)/, 'narrowFetch 遇到 401 必须走统一登录收尾')
+
+  const proxy = read('server/api/plugins/[name]/[...path].ts')
+  assert.match(proxy, /if \(err instanceof AppError\)/, '插件代理鉴权失败必须保留 AppError 的 401/403 语义')
+  assert.ok(!/statusMessage: `插件路由处理失败\(\$\{name\}\): \$\{reason\}`/.test(proxy), '插件代理不得把原始异常 reason 透给调用方')
 })
 
 test('B3: 会话清单用 Summary 类型(列表只回 4 字段),详情才用完整 brief', () => {

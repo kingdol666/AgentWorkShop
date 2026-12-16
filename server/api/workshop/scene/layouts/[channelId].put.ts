@@ -16,7 +16,7 @@ export default defineApiHandler(async (event) => {
   const manager = getWorkshopManager()
   const user = resolveUser(event)
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channel.id, user, 'channel')
 
   const layout = getSceneLayoutRepo().upsert(channelId, {
     x: typeof body?.x === 'number' && Number.isFinite(body.x) ? body.x : 0,

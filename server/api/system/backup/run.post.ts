@@ -15,7 +15,8 @@ export default defineApiHandler(async (event) => {
     await backupOnce(ensureDataDir())
   }
   catch (err) {
-    throw new AppError(500, 'BACKUP_FAILED', `备份失败: ${err instanceof Error ? err.message : String(err)}`)
+    console.error('[backup] 手动备份失败:', err)
+    throw new AppError(500, 'BACKUP_FAILED', '备份失败，请查看服务日志')
   }
   return { ok: true, at: new Date().toISOString() }
 })

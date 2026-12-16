@@ -23,6 +23,7 @@ import { createWorkshopMcpServer } from '../../mcp/workshop-server'
 import { assertSessionPrincipal, resolveIngressPrincipal } from '../../mcp/ingress-auth'
 import { getWorkshopManager } from '../../plugins/workshop'
 import { AppError } from '../../utils/errors'
+import { captureServerError } from '@/server/services/workshop/ops/error-ledger'
 
 /** 会话注册表:sessionId → transport(stateful 会话状态保留);上限防匿名刷爆内存 */
 const MAX_MCP_SESSIONS = 64
@@ -40,13 +41,18 @@ interface McpSession {
 }
 const sessions = new Map<string, McpSession>()
 
-/** 认证/会话主体失败:返回 JSON 错误响应(不进入 MCP transport) */
-function authFailureResponse(err: unknown): Response {
-  const status = err instanceof AppError ? err.status : 401
-  const code = err instanceof AppError ? err.code : 'UNAUTHORIZED'
-  const message = err instanceof Error ? err.message : 'UNAUTHORIZED'
-  return new Response(JSON.stringify({ code, message }), {
-    status,
+/** 认证/会话主体失败:返回 JSON 错误响应(不进入 MCP transport);未知异常不入 401、记日志与错误台账且不透出原始 message */
+function authFailureResponse(event: H3Event, err: unknown): Response {
+  if (!(err instanceof AppError)) {
+    console.error('[workshop-mcp] 鉴权解析异常:', err instanceof Error ? err.message : String(err))
+    captureServerError(event, err)
+    return new Response(JSON.stringify({ code: 'INTERNAL_ERROR', message: '服务器内部错误' }), {
+      status: 500,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  return new Response(JSON.stringify({ code: err.code, message: err.message }), {
+    status: err.status,
     headers: { 'content-type': 'application/json' },
   })
 }
@@ -93,7 +99,7 @@ export default defineEventHandler(async (event) => {
     principal = resolveIngressPrincipal(getWorkshopManager(), request.headers.get('authorization'))
   }
   catch (err) {
-    return authFailureResponse(err)
+    return authFailureResponse(event, err)
   }
 
   // DELETE:关闭会话（必须是绑定该会话的同一 Agent；主体不符时不得删除他人会话）
@@ -104,7 +110,7 @@ export default defineEventHandler(async (event) => {
         assertSessionPrincipal(session.principalAgentId, principal.id)
       }
       catch (err) {
-        return authFailureResponse(err)
+        return authFailureResponse(event, err)
       }
       try {
         await session.transport.handleRequest(request)
@@ -123,13 +129,32 @@ export default defineEventHandler(async (event) => {
       assertSessionPrincipal(session.principalAgentId, principal.id)
     }
     catch (err) {
-      return authFailureResponse(err)
+      return authFailureResponse(event, err)
     }
     session.lastSeen = Date.now()
   }
 
-  // 新会话:预生成 sessionId,transport 在 initialize 时把它写入响应头
+  // 新会话:只允许以 JSON-RPC initialize 创建(否则任意 POST/GET 都能占满全局会话配额)。
   if (!session) {
+    if (event.method !== 'POST') {
+      return new Response(JSON.stringify({ error: 'BAD_REQUEST', message: 'MCP 请求缺少会话;新会话必须先 POST initialize' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    let isInitialize = false
+    try {
+      const cloned = request.clone()
+      const parsed = await cloned.json() as { method?: unknown }
+      isInitialize = parsed?.method === 'initialize'
+    }
+    catch { /* 非 JSON 请求交给下面的 400 */ }
+    if (!isInitialize) {
+      return new Response(JSON.stringify({ error: 'BAD_REQUEST', message: 'MCP 新会话必须先调用 initialize' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
     if (sessions.size >= MAX_MCP_SESSIONS) {
       return new Response(JSON.stringify({ error: 'TOO_MANY_SESSIONS', message: `MCP 会话数已达上限 ${MAX_MCP_SESSIONS}` }), {
         status: 429,
@@ -144,6 +169,19 @@ export default defineEventHandler(async (event) => {
     await server.connect(transport)
     session = { transport, lastSeen: Date.now(), principalAgentId: principal.id }
     sessions.set(newSessionId, session)
+    try {
+      const response = await session.transport.handleRequest(request)
+      if (response.status >= 400) {
+        sessions.delete(newSessionId)
+        void session.transport.close?.().catch(() => {})
+      }
+      return response
+    }
+    catch (err) {
+      sessions.delete(newSessionId)
+      void session.transport.close?.().catch(() => {})
+      throw err
+    }
   }
 
   return session.transport.handleRequest(request)

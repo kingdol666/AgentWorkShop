@@ -18,6 +18,7 @@ export default defineApiHandler(async (event) => {
   const outcome = await solve(agentInstanceId, {
     bindingId: typeof body.bindingId === 'string' ? body.bindingId : undefined,
     timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
+    actor: user,
   })
   return outcome
 })

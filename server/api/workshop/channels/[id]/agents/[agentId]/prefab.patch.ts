@@ -19,7 +19,7 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channel.id, user, 'channel')
   const members = await manager.listChannelAgents(channelId)
   if (!members.some(a => a.id === agentId)) throw new AppError(404, 'NOT_FOUND', `成员不存在: ${agentId}`)
 

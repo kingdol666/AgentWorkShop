@@ -7,15 +7,21 @@
 import { getRouterParam, readBody } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { AppError } from '@/server/utils/errors'
+import { assertAssetManager, assertTwinWorkspaceAccess } from '@/server/utils/asset-auth'
 import { defineApiHandler } from '@/server/utils/response'
 import { getDeviceTwinRepo } from '@/server/services/workshop/assets/device-twin.repo'
+import { parseTelemetryObject } from '@/server/services/workshop/assets/device-twin-validation'
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
+  assertAssetManager(user, '更新设备孪生遥测')
   const id = getRouterParam(event, 'id')!
+  const repo = getDeviceTwinRepo()
+  const existing = repo.findById(id)
+  if (!existing) throw new AppError(404, 'NOT_FOUND', `设备不存在: ${id}`)
+  assertTwinWorkspaceAccess(user, existing.workspaceId)
   const body = await readBody<{ telemetry?: Record<string, unknown> }>(event)
-  if (!body?.telemetry || typeof body.telemetry !== 'object') throw new AppError(400, 'BAD_REQUEST', 'telemetry 必填(object)')
-  const twin = getDeviceTwinRepo().applyTelemetry(id, body.telemetry as Record<string, number | string | boolean>)
+  const twin = repo.applyTelemetry(id, parseTelemetryObject(body?.telemetry))
   if (!twin) throw new AppError(404, 'NOT_FOUND', `设备不存在: ${id}`)
   return { twin, derived: { state: twin.state } }
 })

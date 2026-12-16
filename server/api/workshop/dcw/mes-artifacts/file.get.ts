@@ -5,13 +5,14 @@
  * 注意:二进制路由不走 defineApiHandler(JSON 信封会把 Buffer 序列化成
  * {type:'Buffer',data:[…]} 文本),与 daq 帧内容路由同纪律。
  */
-import { createError, defineEventHandler, getQuery, setResponseHeader } from 'h3'
+import { createError, getQuery, setResponseHeader } from 'h3'
 import { readFileSync, statSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { mesArtifactsRoot } from '@/server/services/workshop/mes/mes-hook'
 import { getDcwController } from '@/server/services/workshop/dcw/dcw-controller'
 import { AppError, ErrorCodes } from '@/server/utils/errors'
+import { defineRawApiHandler } from '@/server/utils/response'
 import { requireLineForResource } from '@/server/services/workshop/line-scope'
 
 const MIME_OF = (name: string): string => {
@@ -24,7 +25,7 @@ const MIME_OF = (name: string): string => {
   return 'text/plain; charset=utf-8'
 }
 
-export default defineEventHandler(async (event) => {
+export default defineRawApiHandler(async (event) => {
   const user = resolveUser(event)
   const q = getQuery(event)
   const nodeId = String(q.node_id ?? '').trim().slice(0, 64)

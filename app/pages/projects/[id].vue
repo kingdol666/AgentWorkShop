@@ -10,6 +10,7 @@
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import MarkdownContent from '@/app/components/workshop/MarkdownContent.vue'
+import { apiErrorMessage } from '@/app/utils/api-error'
 import { approvalSummary } from '@/app/utils/project-approval'
 import { parseChatReceipt } from '@/app/utils/chat-receipt'
 import { useUserStore } from '~/stores/workshop/user'
@@ -78,9 +79,7 @@ const currentResults = computed(() => results.value)
 /** 任务实例绑定（每工作项一个专属 Channel）——与执行频道分开计数，避免"频道数"虚高。 */
 const taskInstanceCount = computed(() => channels.value.filter(c => c.bindingType === 'task_instance').length)
 
-const errMsg = (e: unknown): string =>
-  (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-  ?? (e instanceof Error ? e.message : '操作失败')
+const errMsg = (e: unknown): string => apiErrorMessage(e, '操作失败')
 
 async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
   loading.value = true

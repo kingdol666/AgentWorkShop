@@ -7,7 +7,6 @@
  * 会话仍走受管目录/频道目录策略。
  */
 import { message } from 'ant-design-vue'
-import { apiErrorCode } from '~/utils/api-error'
 import type { WorkProjectDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
 
@@ -106,7 +105,7 @@ async function addProject() {
     }
   }
   catch (err) {
-    error.value = apiErrorCode(err) || (err instanceof Error ? err.message : String(err))
+    error.value = apiErrorMessage(err)
   }
   finally {
     pending.value = false

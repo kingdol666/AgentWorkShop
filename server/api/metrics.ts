@@ -6,9 +6,10 @@
  * 但公网部署下不向匿名暴露运行面信息;采集器配 Token 头即可接入。
  * 只读 globalThis 单例(不主动实例化),服务未装配时输出 0 —— 首次抓取即合法。
  */
-import { defineEventHandler, setResponseHeader } from 'h3'
+import { setResponseHeader } from 'h3'
 import { getOps } from '../services/workshop/ops/ops'
 import { resolveUser } from './workshop/caller'
+import { defineRawApiHandler } from '../utils/response'
 
 interface MetricLine { name: string, help: string, value: number | string }
 
@@ -16,7 +17,7 @@ function fmt(lines: MetricLine[]): string {
   return lines.map(l => `# HELP ${l.name} ${l.help}\n# TYPE ${l.name} gauge\n${l.name} ${l.value}`).join('\n') + '\n'
 }
 
-export default defineEventHandler(async (event) => {
+export default defineRawApiHandler(async (event) => {
   resolveUser(event)
   const g = globalThis as typeof globalThis & {
     __daqController?: { controllerState(): Record<string, number | boolean>, running?: boolean }
@@ -85,8 +86,13 @@ export default defineEventHandler(async (event) => {
   // ---- 引擎装配(P1 生产审计:6/14 引擎构造崩溃曾潜伏 8 天,崩了没有任何信号) ----
   lines.push({ name: 'awshop_engine_activate_failures_total', help: 'Channel/engine activate failures or timeouts(since process start)', value: g.__awEngineActivateFailures ?? 0 })
 
-  // ---- 备份(S6) ----
-  lines.push({ name: 'awshop_backup_last_success_timestamp', help: 'Last successful backup ISO time(0=从未)', value: g.__awBackupLastAt ?? 0 })
+  // ---- 备份(S6):Prometheus 需要数值 epoch 秒(ISO 字符串不是合法样本值) ----
+  const backupAtMs = g.__awBackupLastAt ? Date.parse(g.__awBackupLastAt) : NaN
+  lines.push({
+    name: 'awshop_backup_last_success_timestamp',
+    help: 'Last successful backup unix timestamp seconds(0=从未)',
+    value: Number.isFinite(backupAtMs) ? Math.floor(backupAtMs / 1000) : 0,
+  })
 
   setResponseHeader(event, 'content-type', 'text/plain; charset=utf-8')
   return fmt(lines)

@@ -76,7 +76,7 @@ async function load(): Promise<void> {
     rows.value = (res?.logs ?? []).filter(r => /^recipe\./.test(r.action) || /^line\.(start|stop)$/.test(r.action) || /^dcw\.write\./.test(r.action))
   }
   catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+    error.value = apiErrorMessage(err)
     rows.value = []
   }
   finally {

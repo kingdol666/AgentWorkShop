@@ -2,10 +2,11 @@
 import { getQuery } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
-import { graphContext } from '@/server/utils/memory-graph-api'
+import { filterGraphBySessionAccess, graphContext } from '@/server/utils/memory-graph-api'
 
 export default defineApiHandler(async (event) => {
-  const { channelId, service, ownerUserId, lineId, db } = graphContext(event, false)
+  const ctx = graphContext(event, false)
+  const { channelId, service, ownerUserId, lineId, db } = ctx
   const q = getQuery(event)
   const list = (v: unknown): string[] | undefined => {
     const raw = String(v ?? '').trim()
@@ -47,7 +48,7 @@ export default defineApiHandler(async (event) => {
     scopeKinds = ['product']
     scopeKeys = [productId]
   }
-  return service.subgraph(channelId, {
+  const graph = service.subgraph(channelId, {
     q: String(q.q ?? '').trim() || undefined,
     entity: String(q.entity ?? '').trim() || undefined,
     depth: Number(q.depth ?? 2),
@@ -61,4 +62,9 @@ export default defineApiHandler(async (event) => {
     ownerUserId: ownerFilter,
     includeEpisodes: String(q.includeEpisodes ?? '') === '1',
   })
+  if (!graph) return graph
+  const nodes = filterGraphBySessionAccess(ctx, graph.nodes)
+  const nodeIds = new Set(nodes.map(n => n.id))
+  const edges = filterGraphBySessionAccess(ctx, graph.edges).filter(e => nodeIds.has(e.srcId) && nodeIds.has(e.dstId))
+  return { ...graph, nodes, edges }
 })

@@ -6,6 +6,7 @@
 import { message, Modal } from 'ant-design-vue'
 import { useUserStore } from '../stores/workshop/user'
 import { narrowFetch } from '../stores/workshop/narrow-fetch'
+import { apiErrorMessage } from '../utils/api-error'
 
 const { t } = useI18n()
 const userStore = useUserStore()
@@ -36,7 +37,7 @@ const load = async (): Promise<void> => {
     users.value = res.data?.items ?? []
   }
   catch (e) {
-    message.error(e instanceof Error ? e.message : t('users.k1br33vc006'))
+    message.error(apiErrorMessage(e, t('users.k1br33vc006')))
   }
   finally {
     loading.value = false
@@ -87,7 +88,7 @@ const applyRole = async (u: UserRecord, role: UserRecord['role']): Promise<void>
     void load()
   }
   catch (e) {
-    message.error(e instanceof Error ? e.message : t('users.k1enhqn3007'))
+    message.error(apiErrorMessage(e, t('users.k1enhqn3007')))
   }
 }
 
@@ -103,7 +104,7 @@ const toggleStatus = async (u: UserRecord): Promise<void> => {
     void load()
   }
   catch (e) {
-    message.error(e instanceof Error ? e.message : t('users.k1enhqn3007'))
+    message.error(apiErrorMessage(e, t('users.k1enhqn3007')))
   }
 }
 
@@ -117,7 +118,7 @@ const removeUser = async (u: UserRecord): Promise<void> => {
     void load()
   }
   catch (e) {
-    message.error(e instanceof Error ? e.message : t('users.k1bphrb3008'))
+    message.error(apiErrorMessage(e, t('users.k1bphrb3008')))
   }
 }
 

@@ -8,16 +8,18 @@
 import { getQuery } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
 import { sceneSubgraph } from '@/server/services/workshop/ontology/ontology.service'
 import { parseSubgraphOptions } from '@/server/services/workshop/ontology/subgraph.core'
 import { requireEntityKey, subgraphAroundForLine } from '@/server/services/workshop/ontology/subgraph.service'
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
   const query = getQuery(event)
   const lineId = typeof query.lineId === 'string' ? query.lineId : ''
   if (!lineId) throw new AppError(422, 'LINE_REQUIRED', 'lineId 必填')
+  requireLineMode(user, lineId, 'readonly')
   const productId = typeof query.productId === 'string' ? query.productId : ''
 
   // 子图模式:仅显式给出 entity 时启用,旧调用零漂移

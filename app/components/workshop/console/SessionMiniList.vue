@@ -6,6 +6,7 @@ import { useWorkspaceSessionPages } from '@/app/composables/workshop/useWorkspac
 import { useWorkspacesStore } from '@/app/stores/workshop/workspaces'
 import { useWorkProjects } from '@/app/composables/workshop/useWorkProjects'
 import { groupSessionsByWorkspace, loadWorkspaceGroupUiState, saveWorkspaceGroupUiState, type WorkspaceSessionGroup } from './session-directory-groups'
+import { apiErrorMessage } from '@/app/utils/api-error'
 
 interface SessionChannel {
   id: string
@@ -189,8 +190,7 @@ async function saveRename(): Promise<void> {
     await refresh(true)
   }
   catch (err) {
-    const e = err as { data?: { message?: string }, message?: string }
-    message.error(e.data?.message ?? e.message ?? t('chatSessions.renameFailed'))
+    message.error(apiErrorMessage(err, t('chatSessions.renameFailed')))
   }
   finally {
     renameSaving.value = false
@@ -231,8 +231,7 @@ async function accept(invite: SessionInviteDto): Promise<void> {
     if (ws) await router.push(sessionLocation(channel, invite.sessionId, ws.id))
   }
   catch (err) {
-    const e = err as { data?: { message?: string }, message?: string }
-    message.error(e.data?.message ?? e.message ?? t('chatSessions.inviteFailed'))
+    message.error(apiErrorMessage(err, t('chatSessions.inviteFailed')))
   }
 }
 
@@ -243,7 +242,7 @@ async function decline(invite: SessionInviteDto): Promise<void> {
     message.success(t('chatSessions.inviteDeclined'))
   }
   catch (err) {
-    message.error(err instanceof Error ? err.message : t('chatSessions.inviteFailed'))
+    message.error(apiErrorMessage(err, t('chatSessions.inviteFailed')))
   }
 }
 
@@ -282,7 +281,7 @@ async function archiveSession(channelId: string, s: ChannelSessionSummaryDto) {
     await refresh(true)
   }
   catch (err) {
-    message.error(err instanceof Error ? err.message : archiveLabels.value.failed)
+    message.error(apiErrorMessage(err, archiveLabels.value.failed))
   }
   finally {
     archiving.value = undefined

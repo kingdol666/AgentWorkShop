@@ -98,7 +98,12 @@ function quickLevel(level: string): void {
 
 /** 当前快照导出 CSV(事故报告/工单附件;客户端生成,不落服务端状态) */
 function exportCsv(): void {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`
+  const esc = (v: unknown) => {
+    let text = String(v ?? '').replace(/\r?\n/g, ' ')
+    // CSV 公式注入防护:Excel 会把 = + - @ 开头的单元格当公式执行。
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
+    return `"${text.replace(/"/g, '""')}"`
+  }
   const header = ['id', 'at', 'level', 'scope', 'actorKind', 'actorName', 'kind', 'action', 'summary', 'lineId', 'productId', 'recipeId']
   const lines = [header.join(',')]
   for (const r of opsLog.results as Array<Record<string, unknown>>) {

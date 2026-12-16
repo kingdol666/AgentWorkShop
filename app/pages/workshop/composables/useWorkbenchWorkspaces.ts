@@ -50,7 +50,7 @@ export function useWorkbenchWorkspaces() {
     }
     catch (e) {
       // SSR 安全:ant-design-vue message 依赖 DOM,服务端静默(客户端进入页面后可重试)
-      if (import.meta.client) message.error(e instanceof Error ? e.message : t('wsHome.k1br33vc023'))
+      if (import.meta.client) message.error(apiErrorMessage(e, t('wsHome.k1br33vc023')))
     }
   }, { immediate: true })
 

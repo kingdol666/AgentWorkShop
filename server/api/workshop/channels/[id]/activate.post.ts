@@ -30,8 +30,7 @@ export default defineApiHandler(async (event) => {
   const channelId = getRouterParam(event, 'id')!
   const manager = getWorkshopManager()
   const user = resolveUser(event)
-  const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireWritable(channel.ownerUserId, user, 'channel')
+  manager.requireChannelOwner(channelId, user, 'channel')
 
   const ms = activateTimeoutMs()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -52,12 +51,13 @@ export default defineApiHandler(async (event) => {
   catch (err) {
     bumpActivateFailure()
     const timeout = err instanceof Error && err.message === 'ACTIVATE_TIMEOUT'
+    if (!timeout) console.error('[channel-activate] 装配失败:', err instanceof Error ? err.message : String(err))
     throw new AppError(
       timeout ? 504 : 502,
       timeout ? 'ACTIVATE_TIMEOUT' : 'ACTIVATE_FAILED',
       timeout
         ? `Channel 装配超过 ${ms}ms 未完成(引擎构造/依赖注入异常?)。装配将在后台继续,稍后重试或查询 /api/metrics 的 awshop_engine_activate_failures_total;若持续失败请检查该 channel 成员的 harness 配置。`
-        : `Channel 装配失败: ${err instanceof Error ? err.message : String(err)}`,
+        : 'Channel 装配失败,请查看服务日志后重试',
     )
   }
   finally {

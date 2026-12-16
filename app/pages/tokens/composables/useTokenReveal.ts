@@ -9,6 +9,7 @@ import { ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useUserStore } from '@/app/stores/workshop/user'
 import type { TokenMeta } from '@/app/stores/workshop/user'
+import { apiErrorMessage } from '@/app/utils/api-error'
 import { useTokenClipboard } from './useTokenClipboard'
 
 /** 掩码映射里是否已存有该行明文(切换动作与列表显示共用同一判据) */
@@ -41,7 +42,7 @@ export function useTokenReveal() {
       if (plain) revealedPlain.value[t.id] = plain
     }
     catch (e) {
-      message.error(e instanceof Error ? e.message : tt('tokens.k1gj9ls019'))
+      message.error(apiErrorMessage(e, tt('tokens.k1gj9ls019')))
     }
     finally {
       revealingId.value = ''
@@ -62,7 +63,7 @@ export function useTokenReveal() {
         text = await userStore.revealToken(t.id)
       }
       catch (e) {
-        message.error(e instanceof Error ? e.message : tt('tokens.kubtby5021'))
+        message.error(apiErrorMessage(e, tt('tokens.kubtby5021')))
         return
       }
       finally {

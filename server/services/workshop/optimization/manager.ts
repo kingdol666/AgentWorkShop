@@ -28,11 +28,14 @@ import { assertRecommendationUsable, createRecommendation } from './recommendati
 import { inputDistance, isUqFresh, type ArtifactUq, type RecommendationUqEvidence } from './uq-evidence'
 import { deriveDualState } from './crosscheck.service'
 import { isRuntimeConditionChanged } from '../process-model/conditions'
+import { requireLineMode } from '../permissions'
 
 export interface SolveRequest {
   bindingId?: string
   /** 请求级超时(默认取配置) */
   timeoutMs?: number
+  /** 用户面调用者:提供后强制校验目标产线 readonly 授权(服务内部/测试调用可缺省)。 */
+  actor?: { id: string, role: string }
 }
 
 export interface SolveOutcome {
@@ -101,6 +104,7 @@ export async function solve(agentId: string, req: SolveRequest = {}): Promise<So
     if (profileRow.status === 'retired') throw new AppError(409, 'PROFILE_RETIRED', `Profile ${profileRow.id}@${profileRow.version} 已退役`)
     const profile = parseProfileRow(profileRow)
     const spec = loadSpec(profile.processSpecRef)
+    if (req.actor) requireLineMode(req.actor, spec.lineId, 'readonly')
     const { artifact, artifactHash } = loadArtifact(profile.modelRef.modelId, profile.modelRef.artifactHash)
 
     // 资格:必须存在通过的 optimizationEligible(A2/A3)。

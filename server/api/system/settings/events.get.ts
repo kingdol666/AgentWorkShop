@@ -5,11 +5,18 @@
  * 连接前先鉴权（无效 token 直接 401，不开流）。
  */
 import { createEventStream, defineEventHandler } from 'h3'
-import { resolveUser } from '../../workshop/caller'
+import { requireRole } from '../../workshop/caller'
 import { getSystemConfigService, type ConfigEventPayload } from '../../../services/system-config'
+import { apiErrorEnvelope } from '../../../utils/response'
 
 export default defineEventHandler(async (event) => {
-  resolveUser(event) // 开流前鉴权：无 token → 401
+  try {
+    // 设置快照/SSE 含运行参数(可能含插件连接信息):与 GET settings 同口径仅 admin/editor。
+    requireRole(event, ['admin', 'editor'])
+  }
+  catch (error) {
+    return apiErrorEnvelope(event, error)
+  }
   const service = getSystemConfigService()
   const stream = createEventStream(event)
 

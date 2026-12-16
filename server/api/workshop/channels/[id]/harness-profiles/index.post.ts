@@ -11,7 +11,7 @@
 import { z } from 'zod'
 import { getRouterParam, readValidatedBody } from 'h3'
 import { zValidator } from '../../../../../utils/validate'
-import { AppError, ErrorCodes } from '../../../../../utils/errors'
+import { AppError } from '../../../../../utils/errors'
 import { defineApiHandler } from '../../../../../utils/response'
 import { getWorkshopManager } from '../../../../../plugins/workshop'
 import { resolveUser } from '../../../caller'
@@ -29,7 +29,7 @@ export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
   const manager = getWorkshopManager()
   const ch = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(ch.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(ch.id, user.id, 'channel')
   const body = await readValidatedBody(event, zValidator(schema))
   const repo = createHarnessProfileRepo(getAmlRuntime().db)
   try {
@@ -43,6 +43,8 @@ export default defineApiHandler(async (event) => {
     return { profile: created }
   }
   catch (err) {
-    throw new AppError(400, ErrorCodes.BAD_REQUEST, err instanceof Error ? err.message : String(err))
+    if (err instanceof AppError) throw err
+    console.error('[harness-profiles] 创建失败:', err)
+    throw new AppError(500, 'HARNESS_PROFILE_CREATE_FAILED', '创建 Harness Profile 失败')
   }
 })

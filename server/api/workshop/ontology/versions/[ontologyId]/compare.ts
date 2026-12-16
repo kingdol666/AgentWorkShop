@@ -4,11 +4,12 @@
 import { getQuery, getRouterParam } from 'h3'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveUser } from '@/server/api/workshop/caller'
+import { requireLineMode } from '@/server/services/workshop/permissions'
 import { AppError } from '@/server/utils/errors'
-import { compareVersions } from '@/server/services/workshop/ontology/ontology.service'
+import { compareVersions, getVersion } from '@/server/services/workshop/ontology/ontology.service'
 
 export default defineApiHandler(async (event) => {
-  resolveUser(event)
+  const user = resolveUser(event)
   const ontologyId = getRouterParam(event, 'ontologyId') ?? ''
   if (!ontologyId) throw new AppError(422, 'ONTOLOGY_ID_REQUIRED', 'ontologyId 缺失')
   const query = getQuery(event)
@@ -17,5 +18,9 @@ export default defineApiHandler(async (event) => {
   if (!Number.isInteger(from) || !Number.isInteger(to)) {
     throw new AppError(422, 'VERSION_REQUIRED', 'from/to 必须是整数版本号')
   }
+  const fromVersion = getVersion(ontologyId, from)
+  const toVersion = getVersion(ontologyId, to)
+  requireLineMode(user, fromVersion.lineId, 'readonly')
+  requireLineMode(user, toVersion.lineId, 'readonly')
   return compareVersions(ontologyId, from, to)
 })

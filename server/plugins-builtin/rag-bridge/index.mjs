@@ -421,8 +421,29 @@ export default {
       return { ok: true, list }
     }
 
-    /** kb 参数(uuid 或名称)→ { kbId, name };缺省文档库 */
-    async function resolveKb(nameOrId) {
+    // 工作区知识库隔离:aw-ws-<workspaceId> 只能被绑定到同一 workspace 的会话访问,
+    // legacy/未绑定会话不得通过目录/搜索/读取碰到任何工作区私有库。
+    const WORKSPACE_KB_PREFIX = 'aw-ws-'
+    const isWorkspaceKbName = name => String(name ?? '').startsWith(WORKSPACE_KB_PREFIX)
+    function knownWorkspaceKbIds() {
+      const ids = new Set()
+      try {
+        for (const [k, v] of Object.entries(ctx.kv.all())) {
+          if (k.startsWith('ws.kb.id.') && v) ids.add(String(v))
+        }
+      }
+      catch { /* kv 不可用时仍按名称前缀拦截 */ }
+      return ids
+    }
+    function kbAllowedInScope(kb, scope) {
+      const name = String(kb?.name ?? '')
+      if (!isWorkspaceKbName(name)) return true
+      if (!scope) return false
+      return name === String(scope.libraryName ?? `aw-ws-${scope.workspaceId}`)
+    }
+
+    /** kb 参数(uuid 或名称)→ { kbId, name };缺省文档库。scope 为 null 时也禁止工作区库。 */
+    async function resolveKb(nameOrId, scope = null) {
       const want = String(nameOrId ?? '').trim()
       if (!want) {
         const id = await requireDocsKbId()
@@ -431,10 +452,18 @@ export default {
       const cat = await catalogList()
       if (cat.ok) {
         const hit = cat.list.find(kb => kb?.kbId === want || kb?.name === want || String(kb?.path ?? '').replace(/\\/g, '/') === want)
-        if (hit?.kbId) return { ok: true, kbId: hit.kbId, name: hit.name }
+        if (hit?.kbId) {
+          if (!kbAllowedInScope(hit, scope)) {
+            return { ok: false, error: `知识库「${hit.name}」属于其他/未绑定工作区,不在当前可用范围内。` }
+          }
+          return { ok: true, kbId: hit.kbId, name: hit.name }
+        }
         return { ok: false, error: `知识库「${want}」不存在。可用 kb_catalog 查看全部库名(缺省文档库=${docsKbName()})。` }
       }
-      // catalog 不可达:直接按名称交给服务端解析(kb_id 接受 UUID 或相对路径名,§4.2)
+      // catalog 不可达:工作区库(前缀或已知 id)不可安全判定归属 → 拒绝;其余按原逻辑交给服务端解析。
+      if (isWorkspaceKbName(want) || knownWorkspaceKbIds().has(want)) {
+        return { ok: false, error: `知识库「${want}」属于工作区私有库且目录不可达,无法确认访问范围,已拒绝。` }
+      }
       return { ok: true, kbId: want, name: want }
     }
 
@@ -548,6 +577,9 @@ export default {
       if (!hit?.kbId) {
         return { ok: false, error: `知识库「${want}」不在可用范围内。可用库: ${allowedNamesText(scope)}(可用 kb_catalog 查看)。` }
       }
+      if (!kbAllowedInScope(hit, scope)) {
+        return { ok: false, error: `知识库「${hit.name}」属于其他工作区,不在当前工作区的可用范围内。可用库: ${allowedNamesText(scope)}。` }
+      }
       if (scope.mode === 'workspace' && hit.name !== scope.libraryName) {
         return { ok: false, error: `知识库「${hit.name}」不在当前工作区的可用范围内(仅本工作区模式)。可用库: ${allowedNamesText(scope)}。` }
       }
@@ -653,7 +685,7 @@ export default {
         const permissionWalled = /权限墙|haven't granted|requested permissions|permission.*(denied|not granted)|kb-mcp.*(拦截|拒绝)|工具.*权限.*(拦截|拒绝)/i.test(reply)
         if (action !== 'ingest' && permissionWalled) {
           try {
-            const kbsel = await resolveKb(args.kb)
+            const kbsel = await resolveKb(args.kb, ksAgent.scope ?? null)
             if (kbsel.ok) {
               const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query: prompt, kb_id: kbsel.kbId, stage2_top_k: 5 }, { timeoutMs: READ_TIMEOUT_MS })
               const results = ts.ok && Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, 5) : []
@@ -770,7 +802,7 @@ export default {
           // R33 工作区知识作用域(服务端会话绑定推导):scoped 模式空 kb → 工作区库,越界库拒绝。
           const ksCreate = await knowledgeScopeOf(agent)
           if (ksCreate.unavailable) return { text: scopeUnavailableText(ksCreate.unavailable), isError: true }
-          const kbSel = ksCreate.scope ? await resolveKbScoped(args.kb, ksCreate.scope) : await resolveKb(args.kb)
+          const kbSel = ksCreate.scope ? await resolveKbScoped(args.kb, ksCreate.scope) : await resolveKb(args.kb, null)
           if (!kbSel.ok) return { text: kbSel.error, isError: true }
           // 文件名净化:Windows 非法字符(<>:"/\|?* 与控制字符)会让服务端写盘 500;
           // 在客户端先行替换为 '-' 并保留中文/空格,避免不可读的 500。
@@ -911,7 +943,7 @@ export default {
           // R33 工作区知识作用域(服务端会话绑定推导):scoped 模式空 kb → 工作区库,越界库拒绝。
           const ksSearch = await knowledgeScopeOf(agent)
           if (ksSearch.unavailable) return { text: scopeUnavailableText(ksSearch.unavailable), isError: true }
-          const kbSel = ksSearch.scope ? await resolveKbScoped(args.kb, ksSearch.scope) : await resolveKb(args.kb)
+          const kbSel = ksSearch.scope ? await resolveKbScoped(args.kb, ksSearch.scope) : await resolveKb(args.kb, null)
           if (!kbSel.ok) {
             await auditScopedKnowledgeCall('kb_doc_search', agent, ksSearch.scope, '知识库文档检索被拒(作用域外/目录不可达)')
             return { text: kbSel.error, isError: true }
@@ -998,7 +1030,7 @@ export default {
           // R33 工作区知识作用域(服务端会话绑定推导):scoped 模式空 kb → 工作区库,越界库拒绝。
           const ksRead = await knowledgeScopeOf(agent)
           if (ksRead.unavailable) return { text: scopeUnavailableText(ksRead.unavailable), isError: true }
-          let kbSel = ksRead.scope ? await resolveKbScoped(args.kb, ksRead.scope) : await resolveKb(args.kb)
+          let kbSel = ksRead.scope ? await resolveKbScoped(args.kb, ksRead.scope) : await resolveKb(args.kb, null)
           if (!kbSel.ok) {
             await auditScopedKnowledgeCall('kb_doc_read', agent, ksRead.scope, '知识库文档读取被拒(作用域外/目录不可达)')
             return { text: kbSel.error, isError: true }
@@ -1007,6 +1039,10 @@ export default {
           // R33:workspace 模式下前缀指向非工作区库一律拒绝(路径前缀也不能绕过作用域)。
           const byPath = await kbOfDocPath(docPath)
           if (byPath) {
+            if (byPath && !kbAllowedInScope(byPath, ksRead.scope ?? null)) {
+              await auditScopedKnowledgeCall('kb_doc_read', agent, ksRead.scope, `知识库文档读取被拒(doc_path 前缀指向作用域外库 ${byPath.name})`)
+              return { text: `doc_path 前缀指向知识库「${byPath.name}」,不在当前会话的可用范围内。`, isError: true }
+            }
             if (ksRead.scope?.mode === 'workspace' && byPath.name !== ksRead.scope.libraryName) {
               await auditScopedKnowledgeCall('kb_doc_read', agent, ksRead.scope, `知识库文档读取被拒(doc_path 前缀指向作用域外库 ${byPath.name})`)
               return { text: `doc_path 前缀指向知识库「${byPath.name}」,不在当前工作区的可用范围内(仅本工作区模式)。可用库: ${ksRead.scope.libraryName}。`, isError: true }
@@ -1076,6 +1112,9 @@ export default {
               }
             }
             scopedNote = `（当前会话为「仅本工作区」知识模式,仅列工作区库 ${ksCatalog.scope.libraryName}）`
+          }
+          else {
+            list = list.filter(kb => kbAllowedInScope(kb, ksCatalog.scope ?? null))
           }
           const shown = list.slice(0, 60)
           const lines = shown.map(kb => `- ${kb?.name ?? '?'} | ${kb?.kbId ?? '?'} | docs=${kb?.documentCount ?? '?'}${kb?.parentId ? ' (子库)' : ''}`)
@@ -1163,7 +1202,20 @@ export default {
       const query = String(q.q ?? '').trim()
       if (!query) return { success: false, error: '缺少参数 q(检索词)' }
       if (!state.outbound) return { success: false, error: outboundOff().error }
-      const kb = String(q.kb_id ?? '').trim() || kbId() || undefined
+      const requestedKb = String(q.kb_id ?? '').trim()
+      if (requestedKb) {
+        // HTTP 运维入口没有工作区会话上下文,不允许读取任何工作区私有库。
+        let denied = isWorkspaceKbName(requestedKb) || knownWorkspaceKbIds().has(requestedKb)
+        if (!denied) {
+          const cat = await catalogList()
+          if (cat.ok) {
+            const hit = cat.list.find(kb => kb?.kbId === requestedKb || kb?.name === requestedKb || String(kb?.path ?? '').replace(/\\/g, '/') === requestedKb)
+            if (hit && !kbAllowedInScope(hit, null)) denied = true
+          }
+        }
+        if (denied) return { success: false, error: '工作区私有知识库仅可通过绑定该工作区的会话工具访问' }
+      }
+      const kb = requestedKb || kbId() || undefined
       const topK = Math.min(Math.max(Math.round(Number(q.top_k) || 5), 1), 20)
       const r = await ragCall('POST', `${base()}/api/v1/search/two-stage`,
         { query, kb_id: kb, stage2_top_k: topK }, { timeoutMs: 30000 })

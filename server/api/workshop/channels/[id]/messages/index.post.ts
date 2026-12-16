@@ -41,7 +41,7 @@ export default defineApiHandler(async (event) => {
   assertNotMojibake(body.text, { source: '消息文本' })
   const manager = getWorkshopManager()
   const channel = manager.getChannelForUser(channelId, user.id)
-  manager.requireOwned(channel.ownerUserId, user.id, 'channel')
+  manager.requireChannelWritableForUser(channel.id, user.id, 'channel')
 
   // 跨 Channel 分支:lead 专属;目标解析(id/名字)与投递在 manager 内完成
   if (body.toChannelId) {
