@@ -922,7 +922,7 @@ export default {
     ctx.omp.registerTool({
       name: 'kb_doc_search',
       label: '检索知识库文档',
-      description: '检索 rag-knowledge 文档(two-stage 两段检索为主,失败自动关键词兜底)。query=检索词(自然语言);kb 缺省 aw-docs,top_k 缺省 5。返回每条 doc_path+分数+片段,可直接接 kb_doc_read 读全文。只读、秒级。',
+      description: '检索 rag-knowledge 文档(GHR v2 主路径 /api/search/hier;旧版本无该路由时回落 two-stage;均失败自动关键词兜底)。query=检索词(自然语言);kb 缺省 aw-docs,top_k 缺省 5。返回每条 doc_path+分数+片段,可直接接 kb_doc_read 读全文。只读、秒级。',
       parameters: {
         type: 'object',
         properties: {
@@ -950,6 +950,32 @@ export default {
           }
           await auditScopedKnowledgeCall('kb_doc_search', agent, ksSearch.scope, `知识库文档检索 kb=${kbSel.name} query=${query.slice(0, 80)}`)
           const topK = Math.min(Math.max(Math.round(Number(args.top_k) || 5), 1), 20)
+          // R61:检索协议适配。新 RAG(2.3+/GHR v2)Web 只保留 /api/search/hier(旧 two-stage 代理已移除,
+          // 未匹配的 /api 路径会落回 Nuxt HTML,不是 JSON);旧 RAG(<=2.2)无 hier → 回落 legacy two-stage。
+          // GHR 返回空(所有检索 lane 降级)或不可用/旧版 404 → 继续 legacy two-stage → 关键词兜底。
+          const ghr = await ragCall('POST', `${web()}/api/search/hier`,
+            { query, kb_scope: kbSel.kbId, top_k: topK, candidate_cap: topK, stage2_top_k: topK },
+            { timeoutMs: READ_TIMEOUT_MS })
+          if (ghr.ok) {
+            const results = Array.isArray(ghr.body?.results) ? ghr.body.results.slice(0, topK) : []
+            const total = Number(ghr.body?.count ?? ghr.body?.total_results ?? results.length)
+            if (results.length) {
+              const lines = results.map((r, i) => {
+                const snippet = String(r?.content ?? '').replace(/\s+/g, ' ').slice(0, 220)
+                return `${i + 1}. doc_path=${normSlashes(r?.doc_path ?? r?.path)} score=${Number(r?.score ?? 0).toFixed(4)}${r?.chunk_index != null ? ` chunk=${r.chunk_index}` : ''}\n   ${snippet}${snippet.length >= 220 ? '…' : ''}`
+              })
+              bump('kb_doc_search', true)
+              return {
+                text: [
+                  `status=ok mode=ghr-v2 hits=${results.length} kb=${kbSel.name} total=${total}`,
+                  ...lines,
+                  '',
+                  '读全文 → kb_doc_read(doc_path=<上面任一条>)。',
+                ].join('\n'),
+              }
+            }
+          }
+          const ghrErr = ghr.ok ? 'hits=0' : describeKbFailure(ghr)
           const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query, kb_id: kbSel.kbId, stage2_top_k: topK }, { timeoutMs: READ_TIMEOUT_MS })
           if (ts.ok) {
             const results = Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, topK) : []
@@ -976,27 +1002,27 @@ export default {
           // 扫描全部库,会泄漏工作区外的知识库,宁可如实报错(fail-closed)也不降级泄露。
           if (ksSearch.scope?.mode === 'workspace') {
             bump('kb_doc_search', false)
-            return { text: `文档检索失败(two-stage: ${describeKbFailure(ts)})。当前会话为「仅本工作区」知识模式,跨库关键词兜底已停用(避免泄漏工作区外的知识库);请稍后重试,或用 kb_catalog 确认工作区库 ${ksSearch.scope.libraryName} 状态。`, isError: true }
+            return { text: `文档检索失败(ghr-v2: ${ghrErr};two-stage: ${describeKbFailure(ts)})。当前会话为「仅本工作区」知识模式,跨库关键词兜底已停用(避免泄漏工作区外的知识库);请稍后重试,或用 kb_catalog 确认工作区库 ${ksSearch.scope.libraryName} 状态。`, isError: true }
           }
           const kw = await ragCall('GET', `${web()}/api/kb/search?query=${encodeURIComponent(query)}&top_k=${topK}`, null, { timeoutMs: READ_TIMEOUT_MS })
           if (kw.ok) {
             const hits = Array.isArray(kw.body?.hits) ? kw.body.hits.slice(0, topK) : []
             bump('kb_doc_search', hits.length > 0)
             if (!hits.length) {
-              return { text: `status=ok mode=keyword-degraded hits=0 kb=(跨库) total=0\n两段检索不可用(${ts.error}),关键词兜底也未命中。稍后重试两段检索,或换关键词。` }
+              return { text: `status=ok mode=keyword-degraded hits=0 kb=(跨库) total=0\n检索主路径不可用(ghr-v2: ${ghrErr};two-stage: ${describeKbFailure(ts)}),关键词兜底也未命中。稍后重试,或换关键词。` }
             }
             const lines = hits.map((h, i) => `${i + 1}. doc_path=${normSlashes(h?.path)} score=${Number(h?.score ?? 0).toFixed(2)} kb=${h?.kbName ?? '?'}\n   名称=${h?.docName ?? '?'} 描述=${String(h?.description ?? '').slice(0, 160)}`)
             return {
               text: [
-                `status=ok mode=keyword-degraded hits=${hits.length} kb=(跨库) degraded=two-stage(${ts.error})`,
+                `status=ok mode=keyword-degraded hits=${hits.length} kb=(跨库) degraded=ghr-v2(${ghrErr})+two-stage(${describeKbFailure(ts)})`,
                 ...lines,
                 '',
-                '注意:两段检索(向量)不可用,本次为关键词元数据兜底(仅名称/描述匹配,不扫正文);命中后一定要 kb_doc_read 核实。',
+                '注意:向量/两段检索不可用,本次为关键词元数据兜底(仅名称/描述匹配,不扫正文);命中后一定要 kb_doc_read 核实。',
               ].join('\n'),
             }
           }
           bump('kb_doc_search', false)
-          return { text: `文档检索失败(two-stage:${describeKbFailure(ts)};关键词兜底:${kw.error})。检查 web 地址/token 与 IDD/RAG 服务状态。`, isError: true }
+          return { text: `文档检索失败(ghr-v2:${ghrErr};two-stage:${describeKbFailure(ts)};关键词兜底:${kw.error})。检查 web 地址/token 与 IDD/RAG 服务状态。`, isError: true }
         }
         catch (err) {
           bump('kb_doc_search', false)

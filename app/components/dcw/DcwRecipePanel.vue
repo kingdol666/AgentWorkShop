@@ -358,7 +358,7 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
 .recipe-hd h3 { margin: 0; font-size: 16px; }
 .panel-tag { padding: 2px 8px; font-size: 11.5px; color: var(--ink-soft); border: 1px solid var(--line-strong); border-radius: var(--radius-chip); }
 .recipe-sub { margin: 0 0 14px; font-size: 12px; color: var(--ink-faint); }
-.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
 .recipe-item { padding: 12px 14px; background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-chip); }
 .recipe-name b { font-size: 13.5px; }
 .recipe-name small { margin-left: 8px; }
@@ -368,7 +368,8 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
 .recipe-actions { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
 
 .sec-label { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
-.runs { margin-top: 6px; }
+/* 批次账页在窄画布上比视口更宽：必须自带横扫卷轴，否则右侧列/操作按钮被裁掉且无法触达。 */
+.runs { min-width: 0; margin-top: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
 /* 失效配方参数:灰化 + 徽标 */
 .param-chip.stale { color: var(--ink-faint); background: color-mix(in srgb, var(--ink) 5%, transparent); border-color: var(--divider-hair); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-faint) 60%, transparent); }

@@ -216,10 +216,10 @@ select:focus-visible {
   border-radius: 6px;
 }
 /* ── 触摸目标:窄屏所有可点元件 ≥40px 高(与 .town-view button 同效) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   button { min-height: 40px; }
 }
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
     .stage-top { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
     .vp-title { padding: 6px 10px; gap: 8px; }
     .vp-title h2 { font-size: 14px; }
@@ -229,7 +229,7 @@ select:focus-visible {
     .angle-chip { top: 58px; left: 12px; min-height: 40px; padding: 4px 10px; font-size: 13px; }
     .angle-chip select { font-size: 13px; }
 }
-@media (max-width: 639px) {
+@container town (max-width: 639px) {
     .stage-top { padding: 8px 10px; }
     .vp-tools { gap: 6px; }
     .vp-tool { width: 40px; height: 40px; }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
+import { app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, net, screen, session, Tray, nativeImage, nativeTheme, Notification, shell as electronShell } from 'electron'
 import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -29,6 +29,7 @@ import {
   normalizeTheme,
 } from './chrome/contract.mjs'
 import { loadSettings, saveSettings } from './chrome/settings.mjs'
+import { MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, normalizeWindowState, resolveWindowBounds } from './chrome/window-bounds.mjs'
 import { buildTrayMenuModel, TRAY_SETTING_KEYS, TRAY_SETTINGS } from './chrome/tray-menu.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -44,6 +45,7 @@ const updatesDir = join(profile, 'updates')
 const titlebarFile = join(here, 'chrome', 'titlebar.html')
 const updateCenterFile = join(here, 'chrome', 'update-center.html')
 const statusFile = join(profile, 'desktop-status.json')
+const windowBoundsFile = join(profile, 'window-bounds.json')
 const logsDir = join(home, 'logs')
 mkdirSync(profile, { recursive: true })
 mkdirSync(logsDir, { recursive: true })
@@ -69,6 +71,8 @@ let log
 let tray
 let hideNoticeShown = false
 let pageTitle = ''
+/** 上次会话窗口是最大化状态：等主窗口真正 show 后再 maximize，避免隐藏窗口最大化触发异常布局 */
+let pendingStartMaximized = false
 let webBrandVisible = true
 let theme = 'dark'
 let serviceState = 'connecting'
@@ -1205,6 +1209,43 @@ function notify(title, content) {
   }
 }
 
+function applyPendingStartMaximize() {
+  if (!pendingStartMaximized || !shell || shell.isDestroyed()) return
+  pendingStartMaximized = false
+  if (!shell.isMaximized()) shell.maximize()
+  // 兜底：个别 Windows 会话从最小化/托盘恢复时只发一次状态变更，
+  // 显式补一次内容视图 bounds 同步，避免页面停留在旧尺寸（R62 桌面实测）。
+  setTimeout(() => {
+    if (!shell || shell.isDestroyed()) return
+    layout()
+    sendToChrome(CHROME_CHANNELS.state, windowState())
+  }, 80)
+}
+
+function loadWindowState() {
+  try {
+    return normalizeWindowState(JSON.parse(readFileSync(windowBoundsFile, 'utf8')))
+  }
+  catch {
+    return null
+  }
+}
+
+function persistWindowState(browser = shell) {
+  if (!browser || browser.isDestroyed()) return
+  try {
+    const bounds = browser.getNormalBounds()
+    const state = normalizeWindowState({ ...bounds, maximized: browser.isMaximized() })
+    if (!state) return
+    const temporary = `${windowBoundsFile}.tmp`
+    writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+    renameSync(temporary, windowBoundsFile)
+  }
+  catch {
+    // Window geometry persistence is best-effort and must never break the shell.
+  }
+}
+
 function showMain() {
   if (splashWindow && !splashWindow.isDestroyed()) {
     splashWindow.show()
@@ -1215,6 +1256,8 @@ function showMain() {
   if (shell.isMinimized()) shell.restore()
   shell.show()
   shell.focus()
+  layout()
+  applyPendingStartMaximize()
   statusPhase = 'ready'
   writeStatus()
   refreshTray()
@@ -1858,6 +1901,8 @@ async function revealMain() {
       shell.show()
       shell.focus()
       contentView?.webContents.focus()
+      layout()
+      applyPendingStartMaximize()
     }
     statusPhase = 'ready'
     splashState = { ...splashState, leaving: true }
@@ -1899,11 +1944,20 @@ function scheduleTestTrayMenu() {
 }
 
 async function createShell(origin) {
+  // 初始窗口跟随显示器工作区，并沿用上次关闭时的位置/大小/最大化状态。
+  const savedState = loadWindowState()
+  const display = savedState
+    ? screen.getDisplayMatching({ x: savedState.x, y: savedState.y, width: savedState.width, height: savedState.height })
+    : screen.getPrimaryDisplay()
+  const initialBounds = resolveWindowBounds({ saved: savedState, workArea: display.workArea })
+  pendingStartMaximized = initialBounds.maximized
   const browser = new BrowserWindow({
-    width: 1440,
-    height: 950,
-    minWidth: 800,
-    minHeight: 600,
+    x: initialBounds.x,
+    y: initialBounds.y,
+    width: initialBounds.width,
+    height: initialBounds.height,
+    minWidth: MIN_WINDOW_WIDTH,
+    minHeight: MIN_WINDOW_HEIGHT,
     show: false,
     frame: false,
     backgroundColor: '#070c14',
@@ -1926,15 +1980,27 @@ async function createShell(origin) {
   await contentView.webContents.session.setProxy({ mode: 'direct' })
   loadFailStreak = 0
 
-  for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
-    browser.on(event, () => {
-      layout()
-      sendToChrome(CHROME_CHANNELS.state, windowState())
-    })
+  let boundsTimer
+  const schedulePersistBounds = () => {
+    clearTimeout(boundsTimer)
+    boundsTimer = setTimeout(() => {
+      boundsTimer = undefined
+      persistWindowState(browser)
+    }, 350)
+    boundsTimer.unref?.()
+  }
+  const syncWindowGeometry = () => {
+    layout()
+    sendToChrome(CHROME_CHANNELS.state, windowState())
+    if (!browser.isMinimized() && !browser.isFullScreen()) schedulePersistBounds()
+  }
+  for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore', 'show']) {
+    browser.on(event, syncWindowGeometry)
   }
   browser.on('focus', () => sendToChrome(CHROME_CHANNELS.state, windowState()))
   browser.on('blur', () => sendToChrome(CHROME_CHANNELS.state, windowState()))
   browser.on('close', (event) => {
+    persistWindowState(browser)
     if (allowQuit) return
     event.preventDefault()
     if (settings.closeToTray) hideToTray()
@@ -1951,6 +2017,8 @@ async function createShell(origin) {
     refreshTray()
   })
   browser.on('closed', () => {
+    clearTimeout(boundsTimer)
+    boundsTimer = undefined
     clearInterval(themeTimer)
     themeTimer = undefined
     clearTimeout(recoveryTimer)
@@ -1962,6 +2030,7 @@ async function createShell(origin) {
     contentView = undefined
     contentOrigin = ''
     loadFailStreak = 0
+    pendingStartMaximized = false
     webBrandVisible = true
     writeStatus()
     refreshTray()

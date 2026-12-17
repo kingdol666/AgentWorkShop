@@ -339,6 +339,17 @@ defineExpose({ focusDrawerTrigger })
   }
   .chan-hash { display: none; }
 }
+/* 320px 级窄机：右侧 8 件套（服务态/审批/通知/两抽屉/A2A/命令面板）会把标题区挤出视口。
+   保留核心入口（返回、左侧频道抽屉、HITL、通知、服务态圆点）；检查器由视图切换条进入，
+   命令面板在左抽屉内，A2A 调试在窄机不是高频入口。 */
+@media (max-width: 420px) {
+  .topbar { gap: 6px; padding-inline: 10px; }
+  .left { flex: 1 1 4rem; gap: 4px; }
+  .right { gap: 2px; }
+  .right > .pane-toggle:not(.toggle-left-narrow) { display: none; }
+  .right :deep(.backend-status-btn .status-label) { display: none; }
+  .ws-state { padding-inline: 2px; }
+}
 @media (pointer: coarse) {
   .pane-toggle,
   .right :deep(.hitl-bell),

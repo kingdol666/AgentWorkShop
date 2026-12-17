@@ -179,10 +179,10 @@ select:focus-visible {
   border-radius: 6px;
 }
 /* ── 触摸目标:窄屏所有可点元件 ≥40px 高(与 .town-view button 同效) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   button { min-height: 40px; }
 }
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
     /* KPI 条:一行横滑,不再折成多行压住场景 */
     .kpi-strip {
       bottom: 10px;
@@ -201,7 +201,7 @@ select:focus-visible {
     .kpi-val { font-size: 13px; }
     .kpi-val small { font-size: 11.5px; }
 }
-@media (max-width: 639px) {
+@container town (max-width: 639px) {
     .kpi-strip { padding: 0 10px; }
 }
 </style>

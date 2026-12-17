@@ -27,6 +27,9 @@ interface HarnessOpts {
   createResult?: Record<string, unknown>
   createStatus?: number
   twoStageFail?: boolean
+  /** 新 RAG GHR v2 /api/search/hier:失败(旧版无此路由)或指定命中 */
+  ghrFail?: boolean
+  ghrResults?: Array<Record<string, unknown>>
   verifyBody?: Record<string, unknown>
   /** /api/kb/agent/chat 的 reply 覆盖（用于权限墙降级测试） */
   agentReply?: string
@@ -84,6 +87,10 @@ function makeHarness(opts: HarnessOpts = {}) {
       },
       post: async (url: string, body: unknown, o?: { timeoutMs?: number }) => {
         calls.push({ method: 'POST', url, body, timeoutMs: o?.timeoutMs })
+        if (url.includes('/api/search/hier')) {
+          if (opts.ghrFail) return json({ success: false, error: 'not found' }, 404)
+          return json({ success: true, policy: 'ghr-v2', count: opts.ghrResults?.length ?? 0, results: opts.ghrResults ?? [] })
+        }
         if (url.includes('/api/search/two-stage')) {
           if (opts.twoStageFail) return json({ success: false, error: 'vector down' }, 503)
           return json({
@@ -183,15 +190,38 @@ test('kb_doc_create:同名竞态 409 → 回查既有文档按幂等成功', asy
   assert.match(r.text, /幂等/)
 })
 
-test('kb_doc_search:two-stage 主路径解析 stage2.results', async () => {
-  const h = makeHarness()
+test('kb_doc_search:GHR v2 主路径解析 results(新 RAG 2.3 /api/search/hier)', async () => {
+  const h = makeHarness({
+    ghrResults: [
+      { doc_path: 'aw-docs/R60 报告.md', score: 0.5435, chunk_index: 1, content: '五协议产线快速筛查结论片段' },
+      { doc_path: 'aw-docs/其他.md', score: 0.2237, chunk_index: 0, content: '次要命中' },
+    ],
+  })
+  await plugin.setup(h.ctx)
+  const r = await h.tools.get('kb_doc_search')!.handler({ query: '五协议产线快速筛查', kb: 'aw-docs', top_k: 5 })
+  assert.ok(!r.isError, r.text)
+  const first = r.text.split('\n')[0]!
+  assert.match(first, /^status=ok mode=ghr-v2 hits=2 kb=aw-docs total=2/)
+  assert.match(r.text, /doc_path=aw-docs\/R60 报告\.md score=0\.5435 chunk=1/)
+  assert.match(r.text, /五协议产线快速筛查结论片段/)
+  const hierCall = h.calls.find(c => c.url.includes('/api/search/hier'))!
+  assert.ok(hierCall, '新 RAG 必须优先调用 /api/search/hier')
+  const hb = hierCall.body as { kb_scope?: string, top_k?: number }
+  assert.equal(hb.kb_scope, 'kb-docs', 'GHR 必须带 kb_scope 定向到解析后的 kbId')
+  assert.equal(hb.top_k, 5)
+  assert.ok(!h.calls.some(c => c.url.includes('/api/search/two-stage')), 'GHR 命中后不再走 legacy two-stage')
+})
+
+test('kb_doc_search:GHR 不可用(旧 RAG 404) → 回落 legacy two-stage 主路径', async () => {
+  const h = makeHarness({ ghrFail: true })
   await plugin.setup(h.ctx)
   const r = await h.tools.get('kb_doc_search')!.handler({ query: '主轴 热漂移 冷却', kb: 'aw-docs' })
   assert.ok(!r.isError, r.text)
   const first = r.text.split('\n')[0]!
   assert.match(first, /^status=ok mode=two-stage hits=1 kb=aw-docs total=1/)
   assert.match(r.text, /doc_path=aw-docs\/CNC-850 样例\.md score=0\.9100 chunk=2/)
-  assert.match(r.text, /主轴热漂移/)
+  assert.ok(h.calls.some(c => c.url.includes('/api/search/hier')), '先探测 GHR')
+  assert.ok(h.calls.some(c => c.url.includes('/api/search/two-stage')), 'GHR 不可用时回落 two-stage')
 })
 
 test('kb_doc_search:two-stage 失败 → 关键词兜底并如实标注 degraded', async () => {

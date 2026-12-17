@@ -18,15 +18,17 @@ export function setup(ctx) {
       .aw-rsi-beta-k { margin-bottom:4px; color:color-mix(in srgb, currentColor 62%, transparent); font-size:11px; }
       .aw-rsi-beta-v { overflow-wrap:anywhere; }
       .aw-rsi-beta-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0; list-style:none; }
-      .aw-rsi-beta-list li { display:flex; gap:8px; align-items:baseline; }
-      .aw-rsi-beta-list li::before { content:'•'; opacity:.55; }
-      .aw-rsi-beta-mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .aw-rsi-beta-list li { display:flex; gap:8px; align-items:baseline; min-width:0; }
+      .aw-rsi-beta-list li::before { content:'•'; opacity:.55; flex:none; }
+      .aw-rsi-beta-mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap:anywhere; }
+      .aw-rsi-beta-flag { display:block; line-height:1.55; }
       .aw-rsi-beta-muted { color:color-mix(in srgb, currentColor 62%, transparent); }
       .aw-rsi-beta-error { color:#c2554a; }
       .aw-rsi-beta-denied { padding:8px 10px; border:1px dashed color-mix(in srgb, #c9963f 55%, transparent); border-radius:8px; }
       .aw-rsi-beta-provenance { display:flex; flex-direction:column; gap:5px; }
       .aw-rsi-beta-provenance-row { display:grid; grid-template-columns:90px minmax(0, 1fr); gap:8px; }
-      @media (max-width:600px) { .aw-rsi-beta-provenance-row { grid-template-columns:1fr; gap:2px; } }
+      .aw-rsi-beta-provenance-row > * { min-width:0; overflow-wrap:anywhere; }
+      @media (max-width:600px) { .aw-rsi-beta-provenance-row { grid-template-columns:minmax(0, 1fr); gap:2px; } }
     `]))
   }
 
@@ -68,7 +70,9 @@ export function setup(ctx) {
       }
 
       function flagLine(name, value) {
-        return ctx.el('span', { class: 'aw-rsi-beta-mono' }, [`${name}=${value ? '1' : '0'}`])
+        // 每个 flag 独占一行：R58 的节点数组渲染修复了 [object HTMLSpanElement]，
+        // 但三个 inline span 仍会无间距连排（AW_RSI_BETA_ENABLED=1AW_RSI...）。
+        return ctx.el('span', { class: 'aw-rsi-beta-mono aw-rsi-beta-flag' }, [`${name}=${value ? '1' : '0'}`])
       }
 
       function render() {

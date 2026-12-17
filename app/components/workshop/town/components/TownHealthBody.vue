@@ -94,7 +94,7 @@ select:focus-visible {
   border-radius: 6px;
 }
 /* ── 触摸目标:窄屏所有可点元件 ≥40px 高(与 .town-view button 同效) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   button { min-height: 40px; }
 }
 </style>

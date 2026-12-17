@@ -417,10 +417,10 @@ select:focus-visible {
   border-radius: 6px;
 }
 /* ── 触摸目标:窄屏所有可点元件 ≥40px 高(与 .town-view button 同效) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   button { min-height: 40px; }
 }
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
     .dock-toggle {
       display: flex;
       align-items: center;
@@ -448,7 +448,7 @@ select:focus-visible {
     .dock-caret { margin-left: auto; flex: none; color: var(--hud-dim); transition: transform 0.2s var(--hud-ease); }
     .dock.dock-open .dock-caret { transform: rotate(180deg); }
 }
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
     .dock-hd h3 { font-size: 13px; }
     .dock-count,
     .dock-mode { font-size: 11.5px; }
@@ -464,7 +464,7 @@ select:focus-visible {
   .dock-caret { transition: none; }
 }
 
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   .ctl-val { font-size: 12.5px; }
   .dock-hd h3 { font-size: 13px; }
 }
