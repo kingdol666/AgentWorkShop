@@ -92,7 +92,7 @@ defineProps<{
 .statusbar .copy { margin-left: auto; color: var(--hud-faint); font-family: var(--font-mono); font-size: var(--fs-micro); }
 
 /* ── 窄屏(≤1023):留连接态 + 统计,FPS 贴右,版权行收起 ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   .statusbar {
     height: auto;
     min-height: 30px;

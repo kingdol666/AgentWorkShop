@@ -163,15 +163,15 @@ select:focus-visible {
   border-radius: 6px;
 }
 /* ── 触摸目标:窄屏所有可点元件 ≥40px 高(与 .town-view button 同效) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   button { min-height: 40px; }
 }
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
     .dock-hd h3 { font-size: 13px; }
     .dock-count,
     .dock-mode { font-size: 11.5px; }
 }
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
     .lg-chip { font-size: 11.5px; }
     .trend-empty { font-size: 11.5px; }
 }

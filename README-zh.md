@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.32.4（已发布 2026-12-17）**。最新已发布版本为 [GitHub v0.32.4 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.32.4)；以该页面实际提供的版本和资产为准。
+当前源码版本：**v0.32.5（已发布 2026-12-17）**。最新已发布版本为 [GitHub v0.32.5 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.32.5)；以该页面实际提供的版本和资产为准。
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 

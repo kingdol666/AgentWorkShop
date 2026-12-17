@@ -357,10 +357,13 @@ function toggleAgent(id: string): void {
 
 .f-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 
-.param-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
-.param-row .f { flex: 1; }
+/* 表单列必须 minmax(0, …)：select 的长选项文本会把 2fr 轨道的最小内容宽度撑到 >modal 宽，
+   1024px 视口下实测 scrollWidth=907 > 668，删除按钮被推出弹窗。 */
+.param-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+.param-row .f { flex: 1; min-width: 0; }
 .param-del { margin-bottom: 2px; }
-.f { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--ink-faint); }
+.f { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11.5px; color: var(--ink-faint); }
+.f .inp { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .f em { margin-left: 3px; font-style: normal; }
 
 .m-err { margin: 8px 0 0; font-size: 12px; color: var(--tone-danger-dot); }

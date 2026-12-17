@@ -505,6 +505,15 @@ const { ticker } = useTownHudTickers({ sceneRef, daq, drawTrend, drawBindSparks 
   --hud-r-sm: 8px;
   --hud-r-md: 10px;
   --hud-r-lg: 12px;
+  /* 按自身宽度（容器查询）自适应：/town 全屏时等于视口；嵌入控制台中心列时按列宽切换
+     「三栏仪表台 ↔ 单栏舞台 + 抽屉」，避免 1024 窗口下中心列 711px 仍按三栏把右轨/底坞挤出。
+     container-type 会让 flex 子项失去内容撑开宽度：必须显式铺满父容器（否则宽度塌成 0）。 */
+  container: town / inline-size;
+  position: relative;
+  overflow: hidden;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -536,7 +545,7 @@ const { ticker } = useTownHudTickers({ sceneRef, daq, drawTrend, drawBindSparks 
 .town-view ::-webkit-scrollbar-thumb { background: #1c2942; border-radius: 4px; border: 2px solid #080d16; }
 .town-view ::-webkit-scrollbar-thumb:hover { background: #2c4568; }
 .sheet-mask {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 69;
   background: rgba(3, 6, 12, 0.62);
@@ -552,7 +561,7 @@ const { ticker } = useTownHudTickers({ sceneRef, daq, drawTrend, drawBindSparks 
  *   · 刻度字号地板:标签 ≥11.5px、正文 ≥13px;可点目标 ≥40px。
  * 断点与 useResponsive(≥1024 桌面)同源;形态全部由 CSS 决定。
  * ═══════════════════════════════════════════════════════════════ */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   /* 窄屏对比度:--hud-faint 已随桌面档收口抬到 #8b9bb0(≥4.5:1),
    * 窄屏沿用同一值;此前的窄屏专属覆盖在 2026-11-06 对齐后成为 no-op,已删 */
   /* ── 三栏 → 单栏:舞台全宽、吃满高度 ── */

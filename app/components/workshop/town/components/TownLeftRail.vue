@@ -228,10 +228,10 @@ select:focus-visible {
  *   · 刻度字号地板:标签 ≥11.5px、正文 ≥13px;可点目标 ≥40px。
  * 断点与 useResponsive(≥1024 桌面)同源;形态全部由 CSS 决定。
  * ═══════════════════════════════════════════════════════════════ */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   /* ── 左右轨 → 底部抽屉页(sheet) ── */
   .rail {
-    position: fixed;
+    position: absolute;
     left: 0;
     right: 0;
     top: auto;
@@ -302,7 +302,7 @@ select:focus-visible {
 }
 
 /* ── 触摸目标:窄屏所有可点元件 ≥40px 高(与 .town-view button 同效) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   button { min-height: 40px; }
 }
 </style>

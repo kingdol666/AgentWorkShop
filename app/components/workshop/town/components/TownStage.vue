@@ -262,20 +262,22 @@ defineProps<TownStageProps>()
  *   · 刻度字号地板:标签 ≥11.5px、正文 ≥13px;可点目标 ≥40px。
  * 断点与 useResponsive(≥1024 桌面)同源;形态全部由 CSS 决定。
  * ═══════════════════════════════════════════════════════════════ */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   .stage-col { min-height: 0; }
   .stage { min-height: 0; }
-  /* ── 底部坞:可收起横条(默认收起,舞台优先) ── */
-  .dock { display: block; padding: 0; }
-  .dock .dock-card { display: none; }
-  .dock.dock-open { padding: 8px; max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; }
-  .dock.dock-open .dock-card { display: flex; min-height: 0; margin-bottom: 8px; }
-  .dock.dock-open .dock-card:last-child { margin-bottom: 0; }
-  .dock-card { padding: 12px; }
+  /* ── 底部坞:可收起横条(默认收起,舞台优先) ──
+     子组件是多根节点(折叠按钮 + dock-card),拿不到父组件 scope id；
+     必须经 :deep() 命中 .dock-card，否则控制卡会常驻把舞台压成 0 高（R62 实机复现）。 */
+  .dock { display: block; flex: 0 1 auto; min-height: 0; padding: 0; }
+  .dock :deep(.dock-card) { display: none; }
+  .dock.dock-open { padding: 8px; max-height: 58%; overflow-y: auto; overscroll-behavior: contain; }
+  .dock.dock-open :deep(.dock-card) { display: flex; min-height: 0; margin-bottom: 8px; }
+  .dock.dock-open :deep(.dock-card:last-child) { margin-bottom: 0; }
+  .dock :deep(.dock-card) { padding: 12px; }
 }
 
 /* ── <640 单列档:进一步让位给舞台(品牌文字收成徽记,名字收进头像) ── */
-@media (max-width: 639px) {
-  .dock.dock-open { max-height: 58dvh; }
+@container town (max-width: 639px) {
+  .dock.dock-open { max-height: 62%; }
 }
 </style>

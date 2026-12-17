@@ -21,6 +21,8 @@ test('RSI Beta panel renders element arrays (flags) without stringifying DOM nod
   const client = read('.AgentWorkShop/plugins/rsi-interface-beta/client.mjs')
   assert.match(client, /Array\.isArray\(value\) \? value : \[text\(value\)\]/, 'card() must render element arrays directly')
   assert.doesNotMatch(client, /\}, \[text\(value\)\]\)/, 'card() must not wrap arrays in text()')
+  assert.match(client, /aw-rsi-beta-flag/, 'each flag span needs a block class so flags do not concatenate inline (R61)')
+  assert.match(client, /\.aw-rsi-beta-flag\s*\{[^}]*display:\s*block/, 'flag CSS must stack each flag on its own line')
 })
 
 test('RSI Beta metadata contract is documented and keeps the legacy UI additive', () => {

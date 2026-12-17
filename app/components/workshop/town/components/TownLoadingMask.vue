@@ -25,7 +25,7 @@ defineProps<TownLoadingMaskProps>()
 <style scoped>
 /* ===== 加载遮罩 ===== */
 .loading-mask {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 90;
   display: flex;
@@ -55,7 +55,7 @@ defineProps<TownLoadingMaskProps>()
   .rpg-line.live .rpg-bubble, .ty-dot, .loading-spinner { animation: none; }
 }
 
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   .loading-text { font-size: 12px; }
 }
 </style>

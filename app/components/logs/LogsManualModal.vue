@@ -228,6 +228,7 @@ function onSubmit(): void {
 }
 .m-f { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--ink-faint); }
 .m-f textarea, .m-f .inp-sel {
+  width: 100%; min-width: 0; box-sizing: border-box;
   padding: 7px 9px; font-size: 13px; color: var(--ink);
   background: var(--frost-bg); border: 1px solid var(--glass-line); border-radius: 7px; outline: none;
   font-family: inherit; resize: vertical;
@@ -249,5 +250,13 @@ function onSubmit(): void {
     min-height: 40px;
     padding: 8px 14px;
   }
+}
+/* 三列级联（产线/产品/Recipe）在手持档落成一列，且弹窗宽度受遮罩内边距约束。 */
+@media (max-width: 640px) {
+  .modal-mask { padding: 10px; }
+  .modal { width: 100%; max-width: 100%; }
+  .m-grid { grid-template-columns: minmax(0, 1fr); }
+  .m-actions { flex-wrap: wrap; }
+  .m-actions > * { flex: 1 1 auto; }
 }
 </style>

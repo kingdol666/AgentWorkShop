@@ -293,7 +293,8 @@ const emit = defineEmits<{
 .dock-toggle,
 .sheet-hd { display: none; }
 .sheet-mask {
-  position: fixed;
+  /* 以孪生容器为定位基准：/town 全屏时等同视口，嵌入控制台视图时只盖住小镇画布 */
+  position: absolute;
   inset: 0;
   z-index: 65;
   background: rgba(4, 8, 14, 0.6);
@@ -301,7 +302,7 @@ const emit = defineEmits<{
 }
 
 /* ── 窄屏:顶栏折两行(品牌 + 告警 + 抽屉开关 / 模式段) ── */
-@media (max-width: 1023px) {
+@container town (max-width: 1023px) {
   /* ── 顶栏:折两行(品牌 + 告警 + 抽屉开关 / 模式段) ── */
   .topnav {
     height: auto;
@@ -359,7 +360,7 @@ const emit = defineEmits<{
 }
 
 /* ── <640 单列档:进一步让位给舞台(品牌文字收成徽记,名字收进头像) ── */
-@media (max-width: 639px) {
+@container town (max-width: 639px) {
   .brand { flex: none; }
   .brand > div { display: none; }
   .brand-glyph { width: 28px; height: 28px; }

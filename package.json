@@ -1,6 +1,6 @@
 {
   "name": "agentworkshop",
-  "version": "0.32.4",
+  "version": "0.32.5",
   "type": "module",
   "description": "AgentWorkShop — a configuration-driven industrial agent runtime: agent teams, Channel sessions, Project delivery and governed plant writes",
   "license": "Apache-2.0",
@@ -76,7 +76,9 @@
     "desktop/chrome/update-center-preload.cjs",
     "desktop/chrome/titlebar.html",
     "desktop/chrome/preload.cjs",
+    "desktop/chrome/app-preload.cjs",
     "desktop/chrome/contract.mjs",
+    "desktop/chrome/window-bounds.mjs",
     "desktop/chrome/settings.mjs",
     "desktop/chrome/tray-menu.mjs",
     "desktop/chrome/splash.html",

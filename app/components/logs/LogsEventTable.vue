@@ -216,7 +216,11 @@ watch(() => props.rows, () => {
   background: var(--surface-card);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
-  overflow: hidden;
+  /* 900–1100 区间仍走表格布局：表格列宽超过卡片时允许卡片内横扫，不能裁掉右侧“详情”列。
+     ≤899 时表格折成事件卡，此滚动条不会出现。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 /* 错误条:人工记录弹窗内的同名规则是逐字复制(样式随标记走,不抽公共 css) */
 .err { margin: 0; padding: 8px 14px; font-size: 13px; color: var(--tone-danger-dot); }
