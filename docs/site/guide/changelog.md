@@ -1,3 +1,9 @@
+## v0.32.6 — 全协议集成与 RSI 闭环实机验证（2026-12-18）
+
+- **协议覆盖验证**：实验产线以真实协议栈验证驱动矩阵：Modbus TCP、Modbus RTU over TCP 网关、OPC UA、MQTT、HTTP/REST 在写控与数采两侧均为 `real` 驱动，完成连接测试、独立读取、五路实时数采、真实 `ustc/qwen-flash` Agent `line_context`/`recipe_trial` + HITL 审批 + 独立回读/账本锚点 5/5（253℃/48℃/9.2s/28.5℃/19.5s）、`analysis_save` 证据外键及纯配置迁移产线复核。插件另提供 `serial` 串口（RS-232/485，serialport；本机枚举到 COM 口但无物理回环设备）与 DCW `mes-rest` 写桥；西门子 S7 仍为显式 `planned` 桩（未实现）；EtherNet/IP、PROFINET、OPC DA、CAN/CANopen、BACnet、IEC 104 等其他工业协议未内建。
+- **RSI 闭环验证**：实机验证一次完整受治理 RSI 优化闭环：已验证并部署的经验（64.8→66.6 bar，effect +0.1063 g，CI[0.0817,0.1308]）及其 exploit 建议（68.4→70.2 bar）驱动真实 `ustc/qwen-flash` Agent 执行 `optimization_explore` + 桌面 HITL 审批，PLC 写入/独立回读 68.4→70.2 bar，25s 响应窗后 `dcw_judge keep` 落新 `identifiable_effect` 主张（effect +0.0885 g，95% CI [0.0675,0.1112]，MDE 0.0356）并沉淀为候选经验；晋升门禁如实要求第二次独立观测才可升级为 `validated`/部署，同时生成下一轮 exploit 建议（70.2→72.0 bar，期望 +0.0944 g，置信度 0.667，2 个证据单元）。
+- **验证**：0.32.6 发布门禁（类型检查、ESLint/RSI 红线、docs 同步、README lint、CSS 变量、i18n、单测、插件生命周期、生产构建）；R65 实机验收于版本号更新前的安装版桌面执行：五协议矩阵 22/22 与 RSI 闭环 18/18（`qwen-flash`）。本次发布仅更新版本号/文档/changelog，运行时行为与 0.32.5 相同。
+
 ## v0.32.5 — RAG GHR v2 检索适配、分析证据外键与 RSI Beta 旗标排版（2026-12-17）
 
 - **RAG 检索适配**：`kb_doc_search` 先探测 GHR v2 端点（`POST /api/search/hier`，`kb_scope=kbId`）并返回 `mode=ghr-v2`；GHR 缺失（旧版 RAG）/空结果/失败时回落 legacy `/api/search/two-stage`，最后关键词 `/api/kb/search` 兜底并如实标注降级。修复新版 rag-knowledge 2.3 Web 移除 `/api/search/two-stage` 后 rag-bridge 只能走关键词降级的兼容缺口。
