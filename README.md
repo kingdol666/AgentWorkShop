@@ -30,7 +30,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.32.5 (released 2026-12-17)**. The latest published build is [v0.32.5](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.32.5); the release page lists its actual version and assets.
+Current source version: **v0.32.6 (released 2026-12-18)**. The latest published build is [v0.32.6](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.32.6); the release page lists its actual version and assets.
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 
