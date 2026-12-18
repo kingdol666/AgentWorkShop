@@ -45,18 +45,23 @@ export interface ChannelMail {
 }
 
 /**
- * 人类群聊投递消息(平台盖章 x-aw-source-chat-message-id;非 Agent 间协作)。
+ * 人类发起、需要消息回合回执(processMessage 收尾 platformReply)的消息:
+ *  - 人类群聊投递(平台盖章 x-aw-source-chat-message-id);
+ *  - 手工会话/人类 REST 的 require-reply 消息(x-aw-require-reply=true + x-aw-from-label,无 from-agent)。
  *
- * 这类消息必须走消息回合(processMessage)收尾的 platformReply 才能把答复回写群聊;
- * poll_messages 的「读即取」一旦认领,poll 轮次内的文本不会触发 platformReply,
- * 用户就永远收不到回答(实测:15:15 提问被 lead 的 poll 取走,15:50 群聊仍无回复)。
+ * 这类消息不得被 poll_messages「读即取」:poll 认领后当前回合不会为其触发 platformReply,
+ * 用户永远收不到答复/时间线缺终态回复(实测:15:15 群聊提问被 lead 的 poll 取走;
+ * R66 run 770f5ff2 的会话追问被 receipt 回合的 poll 取走,ROLE_AGENT 回复未落库)。
+ * 保留在 pending,由消息消费循环按 FIFO 起独立回合并回写。
  */
-export function isHumanChatDelivery(m: { metadata?: Record<string, unknown> }): boolean {
+export function isHumanReplyRequest(m: { metadata?: Record<string, unknown> }): boolean {
   const meta = m.metadata ?? {}
   const from = meta['x-aw-from-agent']
   if (typeof from === 'string' && from.length > 0) return false
   const sourceChatId = meta['x-aw-source-chat-message-id']
-  return typeof sourceChatId === 'string' && sourceChatId.length > 0
+  if (typeof sourceChatId === 'string' && sourceChatId.length > 0) return true
+  return meta['x-aw-require-reply'] === 'true'
+    && typeof meta['x-aw-from-label'] === 'string' && meta['x-aw-from-label'].length > 0
 }
 
 /** A2A 成果:任务作业产出的内容集合 */

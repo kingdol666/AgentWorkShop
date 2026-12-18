@@ -25,6 +25,7 @@ export function buildNotice(meta, id) {
       jobId: id,
       agentId: meta.agentId,
       ...(meta.channelId ? { channelId: meta.channelId } : {}),
+      ...(meta.sessionId ? { sessionId: meta.sessionId } : {}),
       ok: true,
       title: `${label}完成(产线 ${meta.line})`,
       summary: [
@@ -44,6 +45,7 @@ export function buildNotice(meta, id) {
     jobId: id,
     agentId: meta.agentId,
     ...(meta.channelId ? { channelId: meta.channelId } : {}),
+    ...(meta.sessionId ? { sessionId: meta.sessionId } : {}),
     ok: false,
     title: `${label}${statusText}(产线 ${meta.line})`,
     summary: meta.error

@@ -429,13 +429,14 @@ export abstract class ManagerState extends ManagerContracts {
         })
         this.platformNoticeSeen.add(key)
         this.prunePlatformNoticeSeen()
-        // 时间线可见(与 route 成功后的 onRouted 同构);已装配的 Agent 即时唤醒
+        // 时间线可见(与 route 成功后的 onRouted 同构);唤醒目标 Agent:
+        // 实例可能已空闲卸载(stopAndDetach 后不在 channels 中),必须走懒装配唤醒,
+        // 否则回执滞留 pending 到下一封人类消息才被处理(完成即唤醒失效)。
         try {
           this.buses.get(channelId)?.notifyMessage(rowToMessage(row))
         }
         catch { /* 广播失败不影响投递 */ }
-        const cr = this.channels.get(channelId)
-        cr?.getAgents().find(a => a.agentId === notice.agentId)?.wakeMailbox()
+        this.wakeAgent(channelId, notice.agentId)
         return true
       },
     }
