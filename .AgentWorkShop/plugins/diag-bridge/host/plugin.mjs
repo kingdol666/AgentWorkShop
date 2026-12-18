@@ -255,6 +255,8 @@ export default {
             // 归因(分发层注入的调用方上下文):诊断完成后平台据此把结果回执给发起 Agent
             agentId: agent?.agentId ?? '',
             channelId: agent?.channelId ?? '',
+            // 会话戳:回执落库时用于绑定会话并校验会话仍 active(与 HITL 回执同口径)
+            sessionId: agent?.sessionId ?? '',
           })
           if (!r.ok) return { text: r.error, isError: true }
           if (!via) via = dataPathDirect ? `离线数据 ${r.csvPath}` : `产线 ${line} 窗口 ${new Date(fromMs).toISOString()} ~ ${new Date(toMs).toISOString()} 快照 ${r.rows} 行 × ${r.nodes} 节点`

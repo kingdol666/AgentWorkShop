@@ -11,7 +11,7 @@ import { getCapabilities, mapV1Error, preflightCapabilities, resolveContract, v1
 
 export async function startDiagnosis(ctx, {
   line, lineScope, fromMs, toMs, question, scene, source, dataPath, dataPaths,
-  harness, agentId, channelId, analysisIntent, model, permissionMode,
+  harness, agentId, channelId, sessionId, analysisIntent, model, permissionMode,
   ontologyMode, ontologyScene, ontologySource, preprocessingMode, reportLanguage,
 }) {
   const base = baseOf(ctx)
@@ -139,6 +139,8 @@ export async function startDiagnosis(ctx, {
       runId,
       // 归因:发起 Agent 完成后的结果回执靠它寻址(平台通告面 deliver)
       agentId: agentId || '', channelId: channelId || '',
+      // 会话戳:回执按会话归属/校验(空=非会话调用,回执落会话外的 Agent 信箱)
+      sessionId: sessionId || '',
     })
     return {
       ok: true,

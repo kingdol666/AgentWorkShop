@@ -4,7 +4,7 @@
  */
 import { AgentRuntimeContracts } from './contracts'
 import type { A2AMessage } from '../../types/a2a'
-import { isHumanChatDelivery } from '../../types/a2a'
+import { isHumanReplyRequest } from '../../types/a2a'
 import type { AgentEvent, AgentInfo, AgentInterface, AgentWorkspace } from '../../agents/agent-interface'
 import type { AgentMemory } from '../memory'
 import type { AgentStatusView, AgentTaskQueueView, HarnessContinuityView, SupervisionAttemptView } from '../../types/task'
@@ -529,9 +529,10 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
       for (;;) {
         if (this.deps.runtimeReloadRequested?.()) return []
         // 人类群聊投递不交给 poll 认领:必须留给消息回合收尾的 platformReply 回写群聊。
-        // (poll 取走后文本只留在 Agent 会话里,用户永远收不到答复——实测故障。)
+        // (poll 取走后文本只留在 Agent 会话里,用户永远收不到答复——实测故障。
+        //  R66: 手工会话 require-reply 追问同理,不能在同一轮被 poll 读走。)
         const msgs = (await this.deps.mailbox.peek(Math.max(limit, 10)))
-          .filter(m => !isHumanChatDelivery(m))
+          .filter(m => !isHumanReplyRequest(m))
           .slice(0, limit)
         if (this.deps.runtimeReloadRequested?.()) return []
         if (msgs.length > 0 || Date.now() >= deadline) return msgs
