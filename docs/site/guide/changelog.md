@@ -1,3 +1,11 @@
+## v0.33.0 — 工作区 @ 路径选择气泡、AML IO 映射回退与 R69 实机验收（2026-12-20）
+
+- **工作区 `@` 路径选择**：会话 composer（以及选择工作项目后的新会话 composer）输入 `@` 时递归列出当前工作区文件/文件夹（仍保留 Agent/成员收件人）；选中项以精致气泡展示在输入框与消息/任务时间线，发送时注入服务端校验后的工作区相对路径（消息落 `x-aw-workspace-mentions` 元数据，任务写入任务正文 part）；继续排除绝对路径、敏感文件、符号链接与依赖缓存目录，递归列表有界且 fail-closed。
+- **AML 预测 IO 映射修复**：未携带 `manifest.variables` 的通用 v1 数据集在注册 `static_response@1`/`linear_state_space@1` 模型时回退使用训练作业的 `ProcessModelSpec.variables` 写入 `io_spec.variables`，what-if `/predict` 返回真实预测，不再报 `AML_IO_UNSUPPORTED`。
+- **i18n 占位符修复**：composer 占位文案中的 `@` 以 `{'@'}` 转义，消除 vue-i18n 运行时编译 `SyntaxError` 控制台错误。
+- **R69 实机验收（最新隔离构建 + `ustc/qwen-flash`）**：产线 Agent 五协议 `recipe_trial` 经 HITL `ap-538b7f1e` 批准（252.9/48/9.2/28.5/19.5，独立回读 5/5，账本锚点 5 个，批次 `rr-7b8bbbfe`，报告 `ar-341fe3c1` 且 `recipe_run_id` 正确，共享记忆可检索，五路数采新鲜 <30s）；本体 v2 运行时语义子图 active；AML 数据集/作业/模型训练以及 IO 映射修复后的模型 what-if 预测实机通过；非产线工作区通过 `@` 路径气泡按 `plan.md` + `docs/` 开发落地页：消息模式写盘 `landing/index.html`（12,840B），任务模式 COMPLETED 增量增强到 13,274B（meta description、FAQ、汉堡菜单、返回顶部），1440/390 渲染无控制台错误与横向溢出。
+- **验证**：类型检查、ESLint/RSI 红线、docs 同步、README lint、i18n、CSS 变量、全量单测（3,451 / 3,442 通过 / 0 失败 / 9 跳过）、unit-mjs、插件生命周期、SDK 出口面、skills、MCP、生产构建与启动冒烟；R69 证据与报告见 `D:/tmp/aw-r69/`。
+
 ## v0.32.7 — 人类追问路由、异步回执会话戳与平台通告唤醒修复；R68 全协议/RSI/非产线实机验收（2026-12-18）
 
 - **R66-F1 根因修复（运行缺陷）**：① `poll_messages` 读即取会抢走手工会话中人类 `require-reply` 追问（原 `isHumanChatDelivery` 仅保护带 `x-aw-source-chat-message-id` 的群聊投递），现泛化为 `isHumanReplyRequest`（无 `from-agent` 且群聊来源或 `require-reply+from-label`），运行时与 HostToolBridge 两处 `poll_messages` 统一跳过，人类追问保留自己的消息回合并走 `platformReply` 落时间线；② diag-bridge 异步回执在 `startDiagnosis`/run meta/`buildReceipt` 透传 `agent.sessionId`，回执按会话校验并落确定性 `pn-<runId>` + `session_id`（修复会话隔离与投递校验）；③ 平台通告 deliver 由仅唤醒已装配实例改为 `wakeAgent` 懒装配唤醒，空闲卸载后的异步回执/平台通告到达即自动起回合。

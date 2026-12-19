@@ -144,6 +144,24 @@ function mountSessionComposer(t: TestContext) {
     },
     '@/app/utils/api-error': { apiErrorMessage: String },
     '@/app/utils/session-commands': commands,
+    '@/app/composables/workshop/useWorkspaceMentionCatalog': {
+      useWorkspaceMentionCatalog: () => ({
+        entries: ref([]),
+        truncated: ref(false),
+        loading: ref(false),
+        loaded: ref(true),
+        error: ref(''),
+        load: async () => {},
+      }),
+    },
+    '@/app/composables/workshop/workspace-mentions': {
+      filterWorkspaceMentionEntries: () => [],
+      findWorkspaceMentionToken: () => undefined,
+      mergeWorkspaceMention: (current: unknown[]) => ({ list: current, added: false, limitReached: false }),
+      removeWorkspaceMentionToken: (text: string, start: number, caret: number) => ({ text: text.slice(0, start) + text.slice(caret), caret: start }),
+      withoutWorkspaceMention: (current: unknown[]) => current,
+      workspaceMentionParent: () => '',
+    },
     '@/app/composables/workshop/ide-types': {
       workspaceContextOf: (context: { path: string, lineStart?: number, lineEnd?: number } | null | undefined) => context
         ? { path: context.path, ...(context.lineStart ? { lineStart: context.lineStart } : {}), ...(context.lineEnd ? { lineEnd: context.lineEnd } : {}) }

@@ -30,19 +30,32 @@ const emit = defineEmits<{
       @mousedown.prevent="emit('pick', i)"
       @mouseenter="emit('hover', i)"
     >
-      <span
-        class="aw-avatar mention-ava"
-        :class="c.type === 'agent' ? 'is-agent' : 'is-user'"
-        :style="{ '--av': c.type === 'agent' ? agentHueColor(c.id) : 'var(--ink-faint)' }"
-      >{{ c.type === 'agent' ? 'A' : $t('chat.avatarHuman') }}</span>
-      <span class="mention-name">@{{ c.name }}</span>
-      <span class="mention-role">{{ c.role }}</span>
-      <span
-        v-if="c.type === 'agent'"
-        class="mention-state"
-        :class="c.state"
-        :title="c.state"
-      />
+      <template v-if="c.type === 'file' || c.type === 'directory'">
+        <span
+          class="mention-file-icon"
+          aria-hidden="true"
+        ><span :class="c.type === 'directory' ? 'i-tabler-folder' : 'i-tabler-file-text'" /></span>
+        <span class="mention-file-body">
+          <span class="mention-name">{{ c.name }}</span>
+          <span class="mention-sub">{{ c.parent || $t('sessionComposer.workspace.root') }}</span>
+        </span>
+        <span class="mention-role">{{ c.type === 'directory' ? $t('sessionComposer.workspace.folder') : $t('sessionComposer.workspace.file') }}</span>
+      </template>
+      <template v-else>
+        <span
+          class="aw-avatar mention-ava"
+          :class="c.type === 'agent' ? 'is-agent' : 'is-user'"
+          :style="{ '--av': c.type === 'agent' ? agentHueColor(c.id) : 'var(--ink-faint)' }"
+        >{{ c.type === 'agent' ? 'A' : $t('chat.avatarHuman') }}</span>
+        <span class="mention-name">@{{ c.name }}</span>
+        <span class="mention-role">{{ c.role }}</span>
+        <span
+          v-if="c.type === 'agent'"
+          class="mention-state"
+          :class="c.state"
+          :title="c.state"
+        />
+      </template>
     </button>
   </div>
 </template>
@@ -95,6 +108,32 @@ const emit = defineEmits<{
   color: var(--ink-faint);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+.mention-file-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
+  color: var(--accent);
+  background: var(--paper-deep);
+  border-radius: 7px;
+}
+.mention-file-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mention-file-body .mention-name { font-weight: 600; }
+.mention-sub {
+  overflow: hidden;
+  font: 11px/1.3 var(--font-mono);
+  color: var(--ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mention-title {

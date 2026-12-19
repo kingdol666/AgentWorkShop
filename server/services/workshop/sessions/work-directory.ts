@@ -264,6 +264,120 @@ export function listSessionWorkspaceEntries(root: string, inputPath: unknown, ca
   return { path, entries: entries.sort(entryOrder), truncated, canEdit }
 }
 
+const MAX_WORKSPACE_MENTION_ENTRIES = 400
+const MAX_WORKSPACE_MENTION_DEPTH = 8
+const MAX_WORKSPACE_MENTION_SCAN = 4000
+const MENTION_SKIP_DIRECTORIES = new Set(['node_modules', '.nuxt', '.output', '.next', '__pycache__'])
+
+/**
+ * Bounded recursive listing for composer @ workspace path selection.
+ * Uses the same visibility and symlink restrictions as immediate listing; heavy
+ * dependency/cache directories are skipped so source files remain reachable.
+ */
+export function listSessionWorkspaceEntriesRecursive(root: string, canEdit: boolean) {
+  const entries: Array<{ name: string, path: string, kind: 'file' | 'directory' }> = []
+  const state = { scanned: 0, truncated: false }
+
+  function walk(directoryPath: string, segments: string[], depth: number): void {
+    if (state.truncated || depth > MAX_WORKSPACE_MENTION_DEPTH) return
+    const { absolute } = lookupEntry(root, segments, 'directory')
+    const directory = opendirSync(absolute)
+    const children: Array<{ name: string, path: string, kind: 'file' | 'directory', segments: string[] }> = []
+    try {
+      for (let entry = directory.readSync(); entry; entry = directory.readSync()) {
+        if (++state.scanned > MAX_WORKSPACE_MENTION_SCAN) {
+          state.truncated = true
+          break
+        }
+        if (!validName(entry.name) || !visibleName(entry.name)) continue
+        if (!entry.isDirectory() && !entry.isFile()) continue
+        const childSegments = [...segments, entry.name]
+        const entryPath = directoryPath ? `${directoryPath}/${entry.name}` : entry.name
+        if (Buffer.byteLength(entryPath) > 1024 || childSegments.length > 32) continue
+        const entryStats = lstatSync(join(absolute, entry.name), { throwIfNoEntry: false })
+        if (!entryStats || (!entryStats.isDirectory() && !(entryStats.isFile() && entryStats.nlink === 1))) continue
+        if (entryStats.isDirectory()) {
+          try {
+            inspectDirectory(join(absolute, entry.name))
+          }
+          catch {
+            continue
+          }
+        }
+        children.push({
+          name: entry.name,
+          path: entryPath,
+          kind: entryStats.isDirectory() ? 'directory' : 'file',
+          segments: childSegments,
+        })
+      }
+    }
+    finally {
+      directory.closeSync()
+    }
+    children.sort(entryOrder)
+    for (const child of children) {
+      if (entries.length >= MAX_WORKSPACE_MENTION_ENTRIES) {
+        state.truncated = true
+        break
+      }
+      entries.push({ name: child.name, path: child.path, kind: child.kind })
+      if (child.kind === 'directory' && !MENTION_SKIP_DIRECTORIES.has(child.name.toLowerCase())) {
+        try {
+          walk(child.path, child.segments, depth + 1)
+        }
+        catch {
+          // An unreadable nested directory must not hide its reachable siblings.
+        }
+      }
+    }
+  }
+
+  walk('', [], 0)
+  return { path: '', entries, truncated: state.truncated, canEdit }
+}
+
+export interface WorkspaceMentionRef {
+  path: string
+  kind: 'file' | 'directory'
+}
+
+function invalidWorkspaceMentions() {
+  return new AppError(400, 'SESSION_WORKSPACE_INVALID_MENTIONS', 'Expected workspace-relative existing files or folders')
+}
+
+/** Validate composer workspace path selections against the session/project root. Never accepts host paths. */
+export function normalizeWorkspaceMentions(root: string, input: unknown): WorkspaceMentionRef[] | undefined {
+  if (input === undefined || input === null) return undefined
+  if (!Array.isArray(input) || input.length > 10) throw invalidWorkspaceMentions()
+  const mentions: WorkspaceMentionRef[] = []
+  const seen = new Set<string>()
+  for (const item of input) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw invalidWorkspaceMentions()
+    const row = item as Record<string, unknown>
+    if (row.kind !== 'file' && row.kind !== 'directory') throw invalidWorkspaceMentions()
+    let segments: string[]
+    try {
+      segments = parsePath(row.path, false)
+    }
+    catch {
+      throw invalidWorkspaceMentions()
+    }
+    const path = segments.join('/')
+    try {
+      lookupEntry(root, segments, row.kind)
+    }
+    catch {
+      throw invalidWorkspaceMentions()
+    }
+    if (!seen.has(path)) {
+      seen.add(path)
+      mentions.push({ path, kind: row.kind })
+    }
+  }
+  return mentions
+}
+
 export function createSessionWorkspaceEntry(root: string, input: { path: string, kind: 'file' | 'directory' }) {
   const { kind } = input
   const segments = parsePath(input.path, false)
