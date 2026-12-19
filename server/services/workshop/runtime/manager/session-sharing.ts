@@ -21,7 +21,7 @@ import { buildMessage } from './helpers'
 import { parseJson } from '../../db/database'
 import { userRepository } from '../../../../repositories/user.repository'
 import { lineMode } from '../../permissions'
-import { normalizeWorkspaceContext, requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
+import { normalizeWorkspaceContext, normalizeWorkspaceMentions, requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
 import { isWorkProjectSession, requireAllowedStoredWorkProjectRoot, requireBoundWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
 import { createSessionWorkProjectRepo } from '../../db/session-work-project.repo'
 
@@ -164,6 +164,11 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
   validateSessionWorkspaceContext(channelId: string, sessionId: string, actor: { id: string, role: string }, input: unknown) {
     const { root } = this.sessionWorkspaceAccess(channelId, sessionId, actor)
     return normalizeWorkspaceContext(root, input)
+  }
+
+  validateSessionWorkspaceMentions(channelId: string, sessionId: string, actor: { id: string, role: string }, input: unknown) {
+    const { root } = this.sessionWorkspaceAccess(channelId, sessionId, actor)
+    return normalizeWorkspaceMentions(root, input)
   }
 
   /**

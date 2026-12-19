@@ -23,6 +23,7 @@ import { httpStatusOf } from '@/app/utils/backend-connectivity'
 import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import type { IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
+import type { WorkspaceMentionRef } from '@/app/composables/workshop/workspace-mentions'
 
 export interface SessionActivityEntry {
   id: string
@@ -897,11 +898,12 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceContext?: IdeWorkspaceContext): Promise<{ human: boolean, sent: boolean }> {
+  async function sendMessage(text: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceContext?: IdeWorkspaceContext, workspaceMentions?: WorkspaceMentionRef[]): Promise<{ human: boolean, sent: boolean }> {
     const trimmed = text.trim()
-    if ((!trimmed && !attachmentIds?.length) || sending.value) return { human: false, sent: false }
+    const mentions = workspaceMentions?.length ? workspaceMentions.map(({ path, kind }) => ({ path, kind })) : undefined
+    if ((!trimmed && !attachmentIds?.length && !mentions?.length) || sending.value) return { human: false, sent: false }
     sending.value = true
-    const fingerprint = JSON.stringify([trimmed, toAgentId ?? null, resumeOf ?? null, attachmentIds ?? [], workspaceContext ?? null])
+    const fingerprint = JSON.stringify([trimmed, toAgentId ?? null, resumeOf ?? null, attachmentIds ?? [], workspaceContext ?? null, mentions ?? null])
     try {
       if (!pendingSend || pendingSend.fingerprint !== fingerprint) {
         pendingSend = { fingerprint, clientMessageId: newClientId() }
@@ -913,6 +915,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
         ...(resumeOf ? { resumeOf } : {}),
         ...(attachmentIds?.length ? { attachmentIds } : {}),
         ...(workspaceContext ? { workspaceContext } : {}),
+        ...(mentions ? { workspaceMentions: mentions } : {}),
         // Workspace 路由作用域随请求上报:服务端用于绑定仍未绑定的会话,忽略也无害
         ...(typeof route.params.wsId === 'string' && route.params.wsId ? { workspaceId: route.params.wsId } : {}),
       })
@@ -927,7 +930,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  async function sendTask(input: { title: string, description?: string, parts?: Array<{ text: string }>, assigneeId?: string, mode?: SessionTaskMode }): Promise<void> {
+  async function sendTask(input: { title: string, description?: string, parts?: Array<{ text: string }>, assigneeId?: string, mode?: SessionTaskMode, workspaceMentions?: WorkspaceMentionRef[] }): Promise<void> {
     if (taskSending.value) return
     taskSending.value = true
     try {

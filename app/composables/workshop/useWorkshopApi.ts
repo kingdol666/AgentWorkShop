@@ -361,6 +361,11 @@ export interface WorkspaceContextInput {
   lineEnd?: number
 }
 
+export interface WorkspaceMentionInput {
+  path: string
+  kind: 'file' | 'directory'
+}
+
 export interface StartSessionInput {
   kind: 'chat' | 'message' | 'task'
   text?: string
@@ -375,6 +380,7 @@ export interface StartSessionInput {
   clientMessageId?: string
   /** IDE 当前打开文件上下文（工作区相对路径 + 可选行号） */
   workspaceContext?: WorkspaceContextInput
+  workspaceMentions?: WorkspaceMentionInput[]
   task?: {
     title: string
     description?: string
@@ -383,6 +389,7 @@ export interface StartSessionInput {
     modeConfig?: Record<string, unknown>
     assigneeId?: string
     budget_minutes?: number
+    workspaceMentions?: WorkspaceMentionInput[]
   }
 }
 
@@ -694,13 +701,13 @@ export function useWorkshopApi() {
     /** Session Context 有界历史 */
     getSessionHistory: (id: string, sid: string, limit = 80) => http.get<{ data: SessionHistoryDto[] }>(`/workshop/channels/${id}/sessions/${sid}/history`, { limit }),
     /** 手工会话发送消息（投给 @ 指名的会话成员 clone，缺省 lead clone；requireReply；idempotency key scoped to actor/session） */
-    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceId?: string, workspaceContext?: WorkspaceContextInput }) =>
+    sendSessionMessage: (id: string, sid: string, body: { text: string, clientMessageId: string, toAgentId?: string, resumeOf?: string, attachmentIds?: string[], workspaceId?: string, workspaceContext?: WorkspaceContextInput, workspaceMentions?: WorkspaceMentionInput[] }) =>
       http.post<{ data: { messageId: string, toAgentId?: string, toAgentName?: string } }>(`/workshop/channels/${id}/sessions/${sid}/messages`, body),
     /** 开启对话：建会话 + 首条消息/任务（ChatGPT 式；失败自动回收空会话） */
     startSession: (id: string, body: StartSessionInput) =>
       http.post<{ data: StartSessionResult }>(`/workshop/channels/${id}/sessions/start`, body),
     /** 会话任务提交（任务行/assign 消息/子任务继承 session_id） */
-    submitSessionTask: (id: string, sid: string, body: { title: string, description?: string, parts?: Array<{ text: string }>, mode?: 'goal' | 'loop' | 'pipeline', modeConfig?: Record<string, unknown>, assigneeId?: string, fromLabel?: string, budget_minutes?: number }) =>
+    submitSessionTask: (id: string, sid: string, body: { title: string, description?: string, parts?: Array<{ text: string }>, mode?: 'goal' | 'loop' | 'pipeline', modeConfig?: Record<string, unknown>, assigneeId?: string, fromLabel?: string, budget_minutes?: number, workspaceMentions?: WorkspaceMentionInput[] }) =>
       http.post<{ data: TaskDto }>(`/workshop/channels/${id}/sessions/${sid}/tasks`, body),
     /** 人类收口会话任务：complete 级联取消子树 / terminate 取消整树 */
     resolveSessionTask: (id: string, sid: string, taskId: string, body: { action: 'complete' | 'terminate', note: string }) =>

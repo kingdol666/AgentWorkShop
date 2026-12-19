@@ -7,6 +7,7 @@
  */
 import { z } from 'zod'
 import type { Part } from '../services/workshop/types/a2a'
+import { workspaceMentionsInputSchema } from '../services/workshop/sessions/workspace-context'
 
 /** A2A 消息片段(Part):四种变体(text/data/url/raw) */
 export const partSchema = z.union([
@@ -60,4 +61,6 @@ export const submitTaskSchema = z.object({
    * 长链路（多阶段巡检/产线调优/HITL 等待）必须能显式给足；上限 6h 在 manager 处统一夹紧。
    */
   budget_minutes: z.number().int().min(1).max(360).optional(),
+  /** Composer @ 选中的工作区文件/文件夹（相对路径） */
+  workspaceMentions: workspaceMentionsInputSchema.optional(),
 })

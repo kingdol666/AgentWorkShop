@@ -51,6 +51,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     budgetMinutes?: number
     /** 可信 Agent 入口的发起者；用户提交保持空值。 */
     creatorAgentId?: string
+    /** 附加到直派 assign 消息的元数据（如 Composer 工作区路径选择）。 */
+    messageMetadata?: Record<string, unknown>
     /**
      * 会话归属（2026-12-02 会话驱动）：
      *  - 显式传入时任务行、assign 消息、后续子任务统一继承该 session；
@@ -163,6 +165,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     }
 
     const messageMetadata: Record<string, unknown> = {
+      ...(input.messageMetadata ?? {}),
       'x-aw-task-kind': 'assign',
       'x-aw-task-id': task.id,
       ...fenceToMetadata(task),

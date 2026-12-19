@@ -17,7 +17,7 @@ import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { assertNotMojibake } from '@/server/utils/mojibake-guard'
 import { submitTaskSchema } from '@/server/utils/task-submit-schema'
-import { workspaceContextInputSchema } from '@/server/services/workshop/sessions/workspace-context'
+import { workspaceContextInputSchema, workspaceMentionsInputSchema } from '@/server/services/workshop/sessions/workspace-context'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 
 const schema = z.object({
@@ -40,6 +40,8 @@ const schema = z.object({
   clientMessageId: z.string().min(1).max(200).optional(),
   /** IDE 当前打开文件上下文（工作区相对路径 + 可选行号） */
   workspaceContext: workspaceContextInputSchema.optional(),
+  /** Composer @ 选中的工作区文件/文件夹（相对路径） */
+  workspaceMentions: workspaceMentionsInputSchema.optional(),
   /** task 模式的首条任务 */
   task: submitTaskSchema.optional(),
 })
@@ -71,6 +73,7 @@ export default defineApiHandler(async (event) => {
     toAgentId: body.toAgentId,
     clientMessageId: body.clientMessageId,
     workspaceContext: body.workspaceContext,
+    workspaceMentions: body.workspaceMentions,
     fromLabel: user.name,
     task: body.task
       ? {
@@ -81,6 +84,7 @@ export default defineApiHandler(async (event) => {
           modeConfig: body.task.modeConfig,
           assigneeId: body.task.assigneeId,
           budgetMinutes: body.task.budget_minutes,
+          workspaceMentions: body.task.workspaceMentions,
         }
       : undefined,
   })

@@ -169,11 +169,12 @@ async function onSend(payload: SessionComposerSend): Promise<void> {
         parts: [{ text: payload.text }],
         assigneeId: payload.targetAgentId,
         mode: payload.taskMode,
+        workspaceMentions: payload.workspaceMentions,
       })
       if (isCurrent()) toast.success(t('sessionChat.taskDispatched'))
     }
     else {
-      const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds, payload.workspaceContext)
+      const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds, payload.workspaceContext, payload.workspaceMentions)
       if (isCurrent()) toast.success(result.human ? t('sessionChat.sentToSession') : t('sessionChat.sentToAgent'))
     }
     completeSend?.()

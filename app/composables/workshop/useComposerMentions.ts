@@ -12,11 +12,14 @@ export type ComposerMode = 'chat' | 'task' | 'message'
 
 export interface MentionCandidate {
   key: string
-  type: 'agent' | 'user'
+  type: 'agent' | 'user' | 'file' | 'directory'
   id: string
   name: string
   role: string
   state?: 'idle' | 'busy' | 'stopped'
+  kind?: 'file' | 'directory'
+  path?: string
+  parent?: string
 }
 
 export function useComposerMentions(ctx: {
@@ -24,8 +27,9 @@ export function useComposerMentions(ctx: {
   mentionCandidates: ComputedRef<MentionCandidate[]>
   mode: Ref<ComposerMode>
   toAgentId: Ref<string>
+  onPickWorkspace?: (candidate: MentionCandidate) => void
 }) {
-  const { input, mentionCandidates, mode, toAgentId } = ctx
+  const { input, mentionCandidates, mode, toAgentId, onPickWorkspace } = ctx
 
   // ===== @提及自动补全(任务/消息/群聊三模式通用) =====
   const mentionOpen = ref(false)
@@ -48,11 +52,23 @@ export function useComposerMentions(ctx: {
   }
   const mentionFiltered = computed(() => {
     const q = mentionQuery.value.toLowerCase()
-    return mentionCandidates.value.filter(c => !q || c.name.toLowerCase().includes(q)).slice(0, 8)
+    const isWorkspace = (c: MentionCandidate) => c.type === 'file' || c.type === 'directory'
+    const members = mentionCandidates.value
+      .filter(c => !isWorkspace(c) && (!q || c.name.toLowerCase().includes(q)))
+      .slice(0, 8)
+    const files = mentionCandidates.value
+      .filter(c => isWorkspace(c) && (!q || c.name.toLowerCase().includes(q) || (c.path ?? '').toLowerCase().includes(q)))
+      .slice(0, 120)
+    return [...files, ...members]
   })
   const pickMention = (idx: number): void => {
     const c = mentionFiltered.value[idx]
     if (!c) return
+    if (c.type === 'file' || c.type === 'directory') {
+      onPickWorkspace?.(c)
+      mentionOpen.value = false
+      return
+    }
     const el = document.activeElement as HTMLTextAreaElement | null
     const text = el?.value ?? input.value
     const caret = el?.selectionStart ?? text.length
@@ -106,6 +122,7 @@ export function useComposerMentions(ctx: {
     const seen = new Set<string>()
     const sorted = [...mentionCandidates.value].sort((a, b) => b.name.length - a.name.length)
     for (const c of sorted) {
+      if (c.type !== 'agent' && c.type !== 'user') continue
       const re = new RegExp(`(^|[\\s(])@${escapeRegExp(c.name)}(?=$|[\\s,.。,:;!?)\\]])`, 'm')
       if (!re.test(text)) continue
       const key = `${c.type}:${c.id}`

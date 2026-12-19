@@ -35,8 +35,8 @@ function steady(u1: number, u2: number): number[] {
     -2 - u1 + 4 * u2 - 0.4 * u1 ** 2 + 0.2 * u1 * u2 + 0.3 * u2 ** 2]
 }
 
-function registerFixture(kind: 'linear' | 'static', legacy = false) {
-  const suffix = `${kind}-${legacy ? 'legacy' : 'logical'}`
+function registerFixture(kind: 'linear' | 'static', legacy = false, specFallback = false) {
+  const suffix = `${kind}-${legacy ? 'legacy' : specFallback ? 'spec-fallback' : 'logical'}`
   const variables = [...controlNodes, ...targetNodes].map((nodeId, i) => ({
     id: legacy ? nodeId : ['mv1', 'mv2', 'cv1', 'cv2'][i]!, nodeId,
     role: i < 2 ? 'mv' : 'cv', unit: 'sensor', modelUnit: 'model', scale: 10, offset: 100, delayMs: 0,
@@ -69,14 +69,16 @@ function registerFixture(kind: 'linear' | 'static', legacy = false) {
   mkdirSync(join(datasetDir, 'arrays'), { recursive: true })
   for (const [name, values] of Object.entries({ x, u, y })) writeFileSync(join(datasetDir, 'arrays', `${name}.f32`), Buffer.from(new Float32Array(values).buffer))
   writeFileSync(join(datasetDir, 'manifest.json'), JSON.stringify({
-    version: 2, allNodes, controlNodes, targetNodes, variables, norm, beatMs: 1000,
+    version: specFallback ? 1 : 2,
+    allNodes, controlNodes, targetNodes, ...(specFallback ? {} : { variables }),
+    norm, beatMs: 1000,
     shapes: { x: [N, H, 4], u: [N, P, 2], y: [N, P, 2] },
     split: { train: 40, val: 10, test: 10, trainRunIds: ['train'], valRunIds: ['val'], testRunIds: ['test'] },
   }))
   const now = new Date().toISOString()
   rt.repo.dataset.insert({ id: datasetId, lineId: 'line', productId: 'product', recipeId: 'recipe', runIds: ['train', 'val', 'test'], specJson: '{}', sha256: 'fixture', rowCount: N * H, fromMs: 0, toMs: 1, path: datasetDir, createdBy: 'test', createdByKind: 'user', note: '', createdAt: now })
   const jobId = `job-${suffix}`
-  rt.repo.job.insert({ id: jobId, datasetId, purpose: 'mpc_surrogate', budget: {}, createdAt: now })
+  rt.repo.job.insert({ id: jobId, datasetId, purpose: 'mpc_surrogate', budget: specFallback ? { processModelSpec: { variables } } : {}, createdAt: now })
   const ref = kind === 'linear' ? 'linear_arx@1' : 'static_response@1'
   const config = kind === 'linear'
     ? { arOrder: 1, inputOrder: 1, ridgeLambda: 1e-10, standardize: true }
@@ -122,6 +124,21 @@ for (const legacy of [false, true]) {
     assert.equal(frozenState(row.id), before)
   })
 }
+
+test('v1 generic dataset falls back to ProcessModelSpec variables for static prediction', async () => {
+  const row = registerFixture('static', false, true)
+  const io = JSON.parse(row.ioSpecJson)
+  assert.deepEqual(io.variables.map((v: { id: string, nodeId: string, role: string }) => ({ id: v.id, nodeId: v.nodeId, role: v.role })), [
+    { id: 'mv1', nodeId: 'node-mv1', role: 'control' },
+    { id: 'mv2', nodeId: 'node-mv2', role: 'control' },
+    { id: 'cv1', nodeId: 'node-cv1', role: 'target' },
+    { id: 'cv2', nodeId: 'node-cv2', role: 'target' },
+  ])
+  const history = Array.from({ length: H }, () => [20, -3, 10, 7])
+  const result = await predictWithModel(row.id, { history, controls: [[2, -1]], steps: 1 })
+  assert.deepEqual(result.targetNodes, targetNodes)
+  result.forecast[0]!.forEach((value, j) => assert.ok(Math.abs(value - steady(2, -1)[j]!) < 1e-4))
+})
 
 test('typed prediction rejects missing, duplicate and ambiguous node mappings explicitly', async () => {
   const row = rt.repo.model.get('mdl-linear-logical')!

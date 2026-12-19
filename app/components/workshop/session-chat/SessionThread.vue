@@ -23,6 +23,7 @@ import { splitLiveAgentActivity, type LiveAgentView, type SessionActivityEntry }
 import { humanSenderOf, kindOf, metaString, taskIdOf, textOf, type SessionMessageKind } from './session-message'
 import SessionCommandChip from './SessionCommandChip.vue'
 import MessageFileContext from './MessageFileContext.vue'
+import MessageWorkspaceMentions from './MessageWorkspaceMentions.vue'
 import MarkdownContent from '@/app/components/workshop/MarkdownContent.vue'
 import type { CommandItem } from '@/app/utils/session-commands'
 import { scheduleHitlAnswerable } from '@/app/composables/workshop/useHitlAnswer'
@@ -372,6 +373,10 @@ defineExpose({ toBottom })
                   </button>
                   <span class="st-task-time">{{ timeOf(entry.message) }}</span>
                 </div>
+                <MessageWorkspaceMentions
+                  v-if="entry.message.metadata['x-aw-workspace-mentions']"
+                  :metadata="entry.message.metadata"
+                />
                 <MarkdownContent
                   class="st-task-body"
                   :source="messageBody(entry.message)"
@@ -446,6 +451,10 @@ defineExpose({ toBottom })
                       <MessageFileContext
                         v-if="entry.message.metadata['x-aw-workspace-context']"
                         class="st-file-context"
+                        :metadata="entry.message.metadata"
+                      />
+                      <MessageWorkspaceMentions
+                        v-if="entry.message.metadata['x-aw-workspace-mentions']"
                         :metadata="entry.message.metadata"
                       />
                       <SessionCommandChip

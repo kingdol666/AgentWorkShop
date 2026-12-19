@@ -24,7 +24,7 @@ import type { ModeConfig } from '../execution-mode'
 import { isSessionSkillReference, parseSessionSkillCommand, SESSION_SKILL_METADATA, SESSION_SKILL_PATH_REQUEST_HASH } from '../../skills/invocation'
 import { sessionSkillResolver } from './session-skills'
 import { sessionAttachmentMetadata } from '../../sessions/chat-attachments'
-import { workspaceContextMetadata } from '../../sessions/workspace-context'
+import { workspaceContextMetadata, workspaceMentionsMetadata, workspaceMentionsPrompt } from '../../sessions/workspace-context'
 
 /** 自动化入口复用的会话句柄（base→clone 成员映射 + 会话元数据）。 */
 export interface AutomationSessionHandle {
@@ -429,6 +429,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     workspaceId?: string | null
     /** IDE 当前打开文件（工作区相对路径 + 可选行号），服务端校验后注入提示词与消息元数据 */
     workspaceContext?: { path: string, lineStart?: number, lineEnd?: number }
+    /** Composer @ 选择的工作区文件/文件夹（相对路径），服务端校验后注入提示词与消息元数据 */
+    workspaceMentions?: Array<{ path: string, kind: 'file' | 'directory' }>
   }): Promise<{ messageId: string, toAgentId?: string, toAgentName?: string }> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
@@ -436,6 +438,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const access = this.requireSessionPost(input.channelId, input.sessionId, input.actor)
     const workspaceContext = input.workspaceContext
       ? this.validateSessionWorkspaceContext(input.channelId, input.sessionId, input.actor, input.workspaceContext)
+      : undefined
+    const workspaceMentions = input.workspaceMentions !== undefined
+      ? this.validateSessionWorkspaceMentions(input.channelId, input.sessionId, input.actor, input.workspaceMentions)
       : undefined
     // R33 工作区绑定(B2):单向、服务端校验(workspace 存在 + owner 匹配 + 频道已挂载);
     // 自动化会话(auto)永不绑定;已绑定会话重复携带同一 workspace 幂等,改绑一律拒绝。
@@ -464,8 +469,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       sessionId: input.sessionId,
       userId: input.actor.id,
     }, input.attachmentIds ?? [])
-    if (!input.text.trim() && !input.attachmentIds?.length) {
-      throw new AppError(400, 'BAD_REQUEST', 'Message text or attachments are required')
+    if (!input.text.trim() && !input.attachmentIds?.length && !workspaceMentions?.length) {
+      throw new AppError(400, 'BAD_REQUEST', 'Message text, attachments, or workspace references are required')
     }
     const memberMap = parseJson<Record<string, string>>(access.session.memberMapJson, {})
     // Skill arguments are literal. Only ordinary messages use body mentions for routing.
@@ -494,7 +499,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
           text: input.text,
           clientMessageId: input.clientMessageId,
           fromLabel,
-          metadata: { ...attachmentMetadata, ...workspaceContextMetadata(workspaceContext) },
+          metadata: { ...attachmentMetadata, ...workspaceContextMetadata(workspaceContext), ...workspaceMentionsMetadata(workspaceMentions) },
         })
         return { messageId: human.messageId }
       }
@@ -544,6 +549,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       metadata: {
         ...attachmentMetadata,
         ...workspaceContextMetadata(workspaceContext),
+        ...workspaceMentionsMetadata(workspaceMentions),
         ...(resumeOf ? { 'x-aw-resume-of': resumeOf } : {}),
         ...(skillRef ? { [SESSION_SKILL_METADATA]: skillRef } : {}),
         ...(skillRequestHash ? { [SESSION_SKILL_PATH_REQUEST_HASH]: skillRequestHash } : {}),
@@ -678,6 +684,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     fromLabel?: string
     budgetMinutes?: number
     creatorAgentId?: string
+    /** Composer @ 选择的工作区文件/文件夹（相对路径） */
+    workspaceMentions?: Array<{ path: string, kind: 'file' | 'directory' }>
   }): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
@@ -688,6 +696,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${input.sessionId}`)
     }
     if (session.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续下发任务')
+    const workspaceMentions = input.workspaceMentions !== undefined
+      ? this.validateSessionWorkspaceMentions(input.channelId, input.sessionId, input.actor, input.workspaceMentions)
+      : undefined
     const stripTask = (value: string | undefined): string => String(value ?? '').replace(/^\/task(?:\s+|$)/i, '').trim()
     const title = stripTask(input.title)
     if (!title) throw new AppError(400, 'BAD_REQUEST', '任务标题不能为空（/task 后需要标题）')
@@ -704,11 +715,13 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       throw new AppError(400, 'TASK_ASSIGNEE_AMBIGUOUS', `任务只能指定一个 Agent，当前命中 ${mentions.length} 个：${mentions.map(m => m.name).join('、')}`)
     }
     const assigneeId = input.assigneeId ?? mentions[0]?.agentId
+    const parts = [...(input.parts ?? [])]
+    if (workspaceMentions?.length) parts.push({ text: workspaceMentionsPrompt(workspaceMentions) })
     return this.submitChannelTask({
       channelId: input.channelId,
       title,
       description: description || undefined,
-      parts: input.parts,
+      parts: parts.length ? parts : input.parts,
       mode: input.mode,
       modeConfig: input.modeConfig,
       assigneeId,
@@ -716,6 +729,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       budgetMinutes: input.budgetMinutes,
       creatorAgentId: input.creatorAgentId,
       sessionId: input.sessionId,
+      messageMetadata: workspaceMentionsMetadata(workspaceMentions),
     })
   }
 
@@ -841,6 +855,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     clientMessageId?: string
     /** IDE 当前打开文件上下文（工作区相对路径 + 可选行号） */
     workspaceContext?: { path: string, lineStart?: number, lineEnd?: number }
+    /** Composer @ 选择的工作区文件/文件夹（相对路径） */
+    workspaceMentions?: Array<{ path: string, kind: 'file' | 'directory' }>
     /** 人类发送者显示名（任务 assign 行署名） */
     fromLabel?: string
     task?: {
@@ -851,6 +867,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       modeConfig?: ModeConfig
       assigneeId?: string
       budgetMinutes?: number
+      workspaceMentions?: Array<{ path: string, kind: 'file' | 'directory' }>
     }
   }): Promise<{
     sessionId: string
@@ -899,6 +916,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
           assigneeId: input.task.assigneeId,
           fromLabel: input.fromLabel,
           budgetMinutes: input.task.budgetMinutes,
+          workspaceMentions: input.task.workspaceMentions ?? input.workspaceMentions,
         })
         return { sessionId: created.sessionId, title: created.title, members: created.members, task }
       }
@@ -911,6 +929,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         toAgentId: input.toAgentId,
         fromLabel: input.fromLabel,
         workspaceContext: input.workspaceContext,
+        workspaceMentions: input.workspaceMentions,
       })
       return { sessionId: created.sessionId, title: created.title, members: created.members, ...sent }
     })

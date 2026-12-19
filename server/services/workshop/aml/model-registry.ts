@@ -83,6 +83,7 @@ export function registerModelFromJob(jobId: string, gates: GateReport, metricsJs
     providerVersion?: string
     providerHash?: string
     providerGeneration?: number
+    processModelSpec?: { variables?: unknown }
   }
   let lineageMetrics = metricsJson
   try {
@@ -158,7 +159,7 @@ export function registerModelFromJob(jobId: string, gates: GateReport, metricsJs
     throw err
   }
 
-  const ioSpec = buildIoSpecForKind(resolveAmlDatasetDir(rt, dataset.id, dataset.path), job.purpose, descriptor.kind, metricsJson, modelDir)
+  const ioSpec = buildIoSpecForKind(resolveAmlDatasetDir(rt, dataset.id, dataset.path), job.purpose, descriptor.kind, metricsJson, modelDir, budget.processModelSpec?.variables)
   try {
     writeFileSync(join(modelDir, 'io_spec.json'), JSON.stringify(ioSpec, null, 2))
   }
@@ -305,8 +306,52 @@ function buildIoSpec(datasetPath: string, purpose: string): Record<string, unkno
   }
 }
 
+export interface IoVariable {
+  id: string
+  nodeId: string
+  role: string
+  unit: string
+  modelUnit?: string
+  scale: number
+  offset: number
+  delayMs?: number
+}
+
+function normalizeIoVariables(value: unknown): IoVariable[] {
+  if (!Array.isArray(value)) return []
+  const out: IoVariable[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const row = item as Record<string, unknown>
+    const id = typeof row.id === 'string' ? row.id : ''
+    const nodeId = typeof row.nodeId === 'string' ? row.nodeId : ''
+    if (!id || !nodeId) continue
+    const role = row.role === 'mv' ? 'control' : row.role === 'cv' ? 'target' : typeof row.role === 'string' ? row.role : ''
+    const scale = Number(row.scale)
+    const offset = Number(row.offset)
+    out.push({
+      id,
+      nodeId,
+      role,
+      unit: typeof row.unit === 'string' ? row.unit : '',
+      ...(typeof row.modelUnit === 'string' ? { modelUnit: row.modelUnit } : {}),
+      scale: Number.isFinite(scale) && scale !== 0 ? scale : 1,
+      offset: Number.isFinite(offset) ? offset : 0,
+      ...(row.delayMs !== undefined && Number.isFinite(Number(row.delayMs)) ? { delayMs: Number(row.delayMs) } : {}),
+    })
+  }
+  return out
+}
+
+/** Prefer dataset manifest variables; fall back to ProcessModelSpec variables for v1 datasets. */
+export function resolveIoVariables(manifestVariables: unknown, specVariables: unknown): IoVariable[] {
+  const fromManifest = normalizeIoVariables(manifestVariables)
+  if (fromManifest.length > 0) return fromManifest
+  return normalizeIoVariables(specVariables)
+}
+
 /** 按工件类型生成 io_spec(G2.8 全链分派;旧 one_step 语义不动)。 */
-function buildIoSpecForKind(datasetPath: string, purpose: string, kind: ArtifactKind, metricsJson: string, modelDir: string): Record<string, unknown> & { modelInterface: string } {
+function buildIoSpecForKind(datasetPath: string, purpose: string, kind: ArtifactKind, metricsJson: string, modelDir: string, specVariables?: unknown): Record<string, unknown> & { modelInterface: string } {
   if (kind === 'onnx_one_step@1' || kind === 'hybrid_manifest@1') {
     return buildIoSpec(datasetPath, purpose) as Record<string, unknown> & { modelInterface: string }
   }
@@ -316,6 +361,7 @@ function buildIoSpecForKind(datasetPath: string, purpose: string, kind: Artifact
     norm: Record<string, { mean: number[], std: number[] }>; beatMs: number
     variables?: Array<{ id: string, nodeId: string, role: string, unit: string, modelUnit?: string, scale: number, offset: number, delayMs?: number }>
   }
+  const variables = resolveIoVariables(manifest.variables, specVariables)
   const metrics = safeParseMetrics(metricsJson)
   if (kind === 'linear_state_space@1') {
     const artifact = JSON.parse(readFileSync(join(modelDir, 'model.json'), 'utf8')) as { mvOrder: string[], cvOrder: string[], arOrder: number, inputOrder: number, delaysSteps: Record<string, number>, K: number }
@@ -335,7 +381,7 @@ function buildIoSpecForKind(datasetPath: string, purpose: string, kind: Artifact
       inputOrder: artifact.inputOrder,
       delaysSteps: artifact.delaysSteps,
       K: artifact.K,
-      variables: manifest.variables ?? [],
+      variables,
       norm: manifest.norm,
       beatMs: manifest.beatMs,
       assumptions: '状态空间 rollout:sy=y 历史寄存器,su=输入延迟线;y(k)=Cx(k);Δu 基准 uPrev',
@@ -357,7 +403,7 @@ function buildIoSpecForKind(datasetPath: string, purpose: string, kind: Artifact
     cvOrder: artifact.cvOrder,
     featureOrder: artifact.featureOrder,
     order: artifact.order,
-    variables: manifest.variables ?? [],
+    variables,
     norm: manifest.norm,
     beatMs: manifest.beatMs,
     assumptions: '稳态响应面:cv = f(MV);优化器按有界参数搜索',

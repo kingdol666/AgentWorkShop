@@ -10,7 +10,7 @@ import { zValidator } from '@/server/utils/validate'
 import { defineApiHandler } from '@/server/utils/response'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { sessionAttachmentIds } from '@/server/services/workshop/sessions/chat-attachments'
-import { workspaceContextInputSchema } from '@/server/services/workshop/sessions/workspace-context'
+import { workspaceContextInputSchema, workspaceMentionsInputSchema } from '@/server/services/workshop/sessions/workspace-context'
 
 const schema = z.object({
   text: z.string().trim().max(8000),
@@ -24,7 +24,9 @@ const schema = z.object({
   workspaceId: z.string().trim().min(1).max(80).optional(),
   /** IDE 当前打开文件（工作区相对路径 + 可选行号），服务端校验根内存在后注入提示词 */
   workspaceContext: workspaceContextInputSchema.optional(),
-}).refine(body => !!body.text || !!body.attachmentIds?.length, 'Message text or attachments are required')
+  /** Composer @ 选中的工作区文件/文件夹（相对路径），服务端校验根内存在后注入提示词 */
+  workspaceMentions: workspaceMentionsInputSchema.optional(),
+}).refine(body => !!body.text || !!body.attachmentIds?.length || !!body.workspaceMentions?.length, 'Message text, attachments, or workspace references are required')
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
@@ -42,6 +44,7 @@ export default defineApiHandler(async (event) => {
     resumeOf: body.resumeOf,
     workspaceId: body.workspaceId,
     workspaceContext: body.workspaceContext,
+    workspaceMentions: body.workspaceMentions,
     fromLabel: user.name,
   })
 })

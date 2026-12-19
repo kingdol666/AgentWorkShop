@@ -14,6 +14,18 @@ import type { SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composa
 import type { IdeFileContext, IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
 import { workspaceContextOf } from '@/app/composables/workshop/ide-types'
 import FileContextChip from '@/app/components/workshop/ide/FileContextChip.vue'
+import WorkspacePathBubble from './WorkspacePathBubble.vue'
+import { useWorkspaceMentionCatalog } from '@/app/composables/workshop/useWorkspaceMentionCatalog'
+import {
+  filterWorkspaceMentionEntries,
+  findWorkspaceMentionToken,
+  mergeWorkspaceMention,
+  removeWorkspaceMentionToken,
+  withoutWorkspaceMention,
+  workspaceMentionParent,
+  type WorkspaceMentionRef,
+  type WorkspaceMentionSource,
+} from '@/app/composables/workshop/workspace-mentions'
 import SessionRuntimeEditModal from '@/app/components/workshop/SessionRuntimeEditModal.vue'
 import { useSessionComposerTools, uploadChatAttachment, type ChatAttachment, type SessionComposerSend, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
 import { apiErrorMessage } from '@/app/utils/api-error'
@@ -50,11 +62,18 @@ const draft = useScopedChatDraft(useNuxtApp(), draftScope, {
   mode: 'message' as 'message' | 'task',
   targetAgent: null as { id: string, name: string } | null,
   selectedCommand: undefined as { item: CommandItem, agentId?: string } | undefined,
+  workspaceMentions: [] as WorkspaceMentionRef[],
 })
 const mode = draft.field('mode')
 const text = draft.field('text')
 /** 只在正文仍包含选中的提及时使用 ID，避免编辑后投递给旧收件人。 */
 const targetAgent = draft.field('targetAgent')
+const workspaceMentions = draft.field('workspaceMentions')
+const mentionCatalog = useWorkspaceMentionCatalog(computed<WorkspaceMentionSource | null>(() => ({
+  kind: 'session',
+  channelId: props.channelId,
+  sessionId: props.sessionId,
+})))
 const ta = ref<HTMLTextAreaElement | null>(null)
 const mentionOpen = ref(false)
 const mentionQuery = ref('')
@@ -117,16 +136,37 @@ onBeforeUnmount(() => {
   disposed = true
 })
 
-type Candidate = { key: string, name: string, kind: 'agent' | 'human' }
+type Candidate = {
+  key: string
+  name: string
+  kind: 'agent' | 'human' | 'file' | 'directory'
+  group: 'workspace' | 'members'
+  path?: string
+  parent?: string
+}
 const activeAgents = computed(() => props.agents.filter(agent => agent.enabled === 1))
-const candidates = computed<Candidate[]>(() => [
-  ...activeAgents.value.map(a => ({ key: `a:${a.agentId}`, name: a.name, kind: 'agent' as const })),
-  ...props.humans.filter(h => h.status === 'active').map(h => ({ key: `u:${h.userId}`, name: h.name, kind: 'human' as const })),
-])
-const mentionFiltered = computed(() => {
+const memberCandidates = computed<Candidate[]>(() => {
   const q = mentionQuery.value.trim().toLowerCase()
-  const list = q ? candidates.value.filter(c => c.name.toLowerCase().includes(q)) : candidates.value
-  return list.slice(0, 8)
+  const recipients: Candidate[] = [
+    ...activeAgents.value.map(a => ({ key: `a:${a.agentId}`, name: a.name, kind: 'agent' as const, group: 'members' as const })),
+    ...props.humans.filter(h => h.status === 'active').map(h => ({ key: `u:${h.userId}`, name: h.name, kind: 'human' as const, group: 'members' as const })),
+  ]
+  return (q ? recipients.filter(c => c.name.toLowerCase().includes(q)) : recipients).slice(0, 8)
+})
+const fileCandidates = computed<Candidate[]>(() => filterWorkspaceMentionEntries(mentionCatalog.entries.value, mentionQuery.value, 120).map(entry => ({
+  key: `f:${entry.kind}:${entry.path}`,
+  name: entry.name,
+  kind: entry.kind,
+  group: 'workspace' as const,
+  path: entry.path,
+  parent: workspaceMentionParent(entry.path),
+})))
+const mentionFiltered = computed<Candidate[]>(() => [...fileCandidates.value, ...memberCandidates.value])
+watch(mentionFiltered, (list) => {
+  if (mentionHi.value >= list.length) mentionHi.value = 0
+})
+watch(mentionOpen, (open) => {
+  if (open) void mentionCatalog.load()
 })
 
 const busy = computed(() => props.sending || props.taskSending)
@@ -141,7 +181,8 @@ const sendWorkspaceContext = computed<IdeWorkspaceContext | undefined>(() => sho
   ? workspaceContextOf(props.fileContext)
   : undefined)
 const canSend = computed(() => !!draftScope.value && props.canPost && !props.closed && !busy.value && !uploading.value
-  && (text.value.trim().length > 0 || !!selectedCommand.value?.item.skill || (mode.value === 'message' && attachments.value.length > 0)))
+  && (text.value.trim().length > 0 || !!selectedCommand.value?.item.skill
+    || (mode.value === 'message' && (attachments.value.length > 0 || workspaceMentions.value.length > 0))))
 const placeholder = computed(() => {
   if (props.closed) return t('sessionComposer.closed')
   if (props.canJoin) return t('sessionComposer.joinPrompt')
@@ -166,23 +207,40 @@ function detectMention(): void {
   const el = ta.value
   if (!el) return
   const pos = el.selectionStart ?? text.value.length
-  const before = text.value.slice(0, pos)
-  const match = /(?:^|[\s(])@([^\s@]*)$/.exec(before)
-  if (!match) {
+  const token = findWorkspaceMentionToken(text.value, pos)
+  if (!token) {
     mentionOpen.value = false
     return
   }
-  const token = match[1] ?? ''
-  mentionStart = pos - token.length - 1
-  mentionQuery.value = token
+  mentionStart = token.start
+  mentionQuery.value = token.query
   mentionHi.value = 0
-  mentionOpen.value = candidates.value.length > 0
+  mentionOpen.value = true
+}
+
+function dropWorkspaceMention(path: string): void {
+  workspaceMentions.value = withoutWorkspaceMention(workspaceMentions.value, path)
 }
 
 function pick(candidate: Candidate): void {
   if (mentionStart < 0) return
   const el = ta.value
   const pos = el?.selectionStart ?? text.value.length
+  if (candidate.kind === 'file' || candidate.kind === 'directory') {
+    const picked = mergeWorkspaceMention(workspaceMentions.value, { path: candidate.path!, kind: candidate.kind })
+    workspaceMentions.value = picked.list
+    if (picked.limitReached) tools.error.value = t('sessionComposer.workspace.limit')
+    else tools.error.value = ''
+    const next = removeWorkspaceMentionToken(text.value, mentionStart, pos)
+    text.value = next.text
+    mentionOpen.value = false
+    nextTick(() => {
+      el?.focus()
+      el?.setSelectionRange(next.caret, next.caret)
+      autoGrow()
+    })
+    return
+  }
   const before = text.value.slice(0, mentionStart)
   const after = text.value.slice(pos)
   text.value = `${before}@${candidate.name} ${after}`
@@ -395,6 +453,7 @@ function submit(): void {
   const selection = selectedCommand.value
   const args = text.value.trim()
   const recipient = selection?.agentId ?? explicitTarget.value
+  const workspaceRefs = workspaceMentions.value.map(({ path, kind }) => ({ path, kind }))
   // An explicitly picked Worker may be removed while this draft is open.
   if (recipient && !activeAgents.value.some(agent => agent.agentId === recipient)) {
     tools.error.value = t('sessionComposer.slash.targetUnavailable', 'The selected recipient is no longer available.')
@@ -410,6 +469,7 @@ function submit(): void {
       text: skillMessage(selection.item.skill, args),
       targetAgentId: selection.agentId,
       attachmentIds: attachments.value.map(file => file.id),
+      ...(workspaceRefs.length ? { workspaceMentions: workspaceRefs } : {}),
       ...(sendWorkspaceContext.value ? { workspaceContext: sendWorkspaceContext.value } : {}),
     })
     return
@@ -417,7 +477,7 @@ function submit(): void {
   const selectedTaskMode = taskModeFor(selection?.item.id)
   if (selectedTaskMode) {
     if (args && canSwitchToTask()) {
-      emit('send', { kind: 'task', text: args, taskMode: selectedTaskMode, targetAgentId: selection?.agentId ?? explicitTarget.value ?? undefined })
+      emit('send', { kind: 'task', text: args, taskMode: selectedTaskMode, targetAgentId: selection?.agentId ?? explicitTarget.value ?? undefined, ...(workspaceRefs.length ? { workspaceMentions: workspaceRefs } : {}) })
     }
     return
   }
@@ -440,7 +500,7 @@ function submit(): void {
     const taskText = taskMode ? taskMatch?.[2]?.trim() : text.value.trim()
     if (!taskText || !canSwitchToTask()) return
     slashQuery.value = undefined
-    emit('send', { kind: 'task', text: taskText, targetAgentId, taskMode: taskMode ?? 'goal' })
+    emit('send', { kind: 'task', text: taskText, targetAgentId, taskMode: taskMode ?? 'goal', ...(workspaceRefs.length ? { workspaceMentions: workspaceRefs } : {}) })
     return
   }
   if (skill && !tools.agent.value) {
@@ -454,6 +514,7 @@ function submit(): void {
     text: skill ? value : text.value.trim(),
     targetAgentId: skill ? tools.agent.value?.agentId : targetAgentId,
     attachmentIds: attachments.value.map(file => file.id),
+    ...(workspaceRefs.length ? { workspaceMentions: workspaceRefs } : {}),
     ...(sendWorkspaceContext.value ? { workspaceContext: sendWorkspaceContext.value } : {}),
   })
 }
@@ -491,7 +552,7 @@ function setMode(next: 'message' | 'task'): boolean {
 }
 
 function captureSend(): () => void {
-  const clearSentDraft = draft.captureClear({ text: '', selectedCommand: undefined, targetAgent: null })
+  const clearSentDraft = draft.captureClear({ text: '', selectedCommand: undefined, targetAgent: null, workspaceMentions: [] })
   return () => {
     clearSentDraft()
     if (disposed) return
@@ -560,30 +621,99 @@ defineExpose({ captureSend, focus, canLeaveDraft })
       </Transition>
       <Transition name="sc-pop">
         <div
-          v-if="activeMentionId"
+          v-if="mentionOpen"
           :id="mentionListId"
           class="sc-mention"
           role="listbox"
-          :aria-label="$t('sessionComposer.recipients')"
+          :aria-label="$t('sessionComposer.workspace.picker')"
         >
+          <div class="sc-mention-section">
+            <div class="sc-mention-head">
+              {{ $t('sessionComposer.workspace.files') }}
+            </div>
+            <div
+              v-for="(candidate, index) in fileCandidates"
+              :id="`${mentionListId}-${index}`"
+              :key="candidate.key"
+              class="sc-mention-item"
+              role="option"
+              :aria-selected="index === mentionHi"
+              @mousedown.prevent
+              @click="pick(candidate)"
+              @mouseenter="mentionHi = index"
+            >
+              <span
+                class="sc-mention-file-icon"
+                aria-hidden="true"
+              ><span :class="candidate.kind === 'directory' ? 'i-tabler-folder' : 'i-tabler-file-text'" /></span>
+              <span class="sc-mention-file-body">
+                <span class="sc-mention-name">{{ candidate.name }}</span>
+                <span class="sc-mention-sub">{{ candidate.parent || $t('sessionComposer.workspace.root') }}</span>
+              </span>
+              <span class="sc-mention-kind">{{ candidate.kind === 'directory' ? $t('sessionComposer.workspace.folder') : $t('sessionComposer.workspace.file') }}</span>
+            </div>
+            <div
+              v-if="mentionCatalog.loading.value && !fileCandidates.length"
+              class="sc-mention-state"
+              role="status"
+            >
+              {{ $t('sessionComposer.workspace.loading') }}
+            </div>
+            <div
+              v-else-if="mentionCatalog.error.value && !fileCandidates.length"
+              class="sc-mention-state is-error"
+              role="status"
+            >
+              {{ $t('sessionComposer.workspace.error') }}
+              <button
+                type="button"
+                @mousedown.prevent
+                @click="mentionCatalog.load(true)"
+              >
+                {{ $t('sessionComposer.workspace.retry') }}
+              </button>
+            </div>
+            <div
+              v-else-if="mentionCatalog.loaded.value && !fileCandidates.length"
+              class="sc-mention-state"
+              role="status"
+            >
+              {{ mentionCatalog.entries.value.length ? $t('sessionComposer.workspace.noMatch') : $t('sessionComposer.workspace.empty') }}
+            </div>
+            <div
+              v-if="mentionCatalog.truncated.value && fileCandidates.length"
+              class="sc-mention-state"
+              role="status"
+            >
+              {{ $t('sessionComposer.workspace.truncated') }}
+            </div>
+          </div>
           <div
-            v-for="(candidate, index) in mentionFiltered"
-            :id="`${mentionListId}-${index}`"
-            :key="candidate.key"
-            class="sc-mention-item"
-            role="option"
-            :aria-selected="index === mentionHi"
-            @mousedown.prevent
-            @click="pick(candidate)"
-            @mouseenter="mentionHi = index"
+            v-if="memberCandidates.length"
+            class="sc-mention-section"
           >
-            <span
-              class="sc-mention-avatar"
-              :class="candidate.kind"
-              aria-hidden="true"
-            >{{ candidate.name.charAt(0) }}</span>
-            <span class="sc-mention-name">{{ candidate.name }}</span>
-            <span class="sc-mention-kind">{{ candidate.kind === 'agent' ? 'Agent' : $t('sessionComposer.member') }}</span>
+            <div class="sc-mention-head">
+              {{ $t('sessionComposer.recipients') }}
+            </div>
+            <div
+              v-for="(candidate, index) in memberCandidates"
+              :id="`${mentionListId}-${fileCandidates.length + index}`"
+              :key="candidate.key"
+              class="sc-mention-item"
+              role="option"
+              :aria-selected="fileCandidates.length + index === mentionHi"
+              @mousedown.prevent
+              @click="pick(candidate)"
+              @mouseenter="mentionHi = fileCandidates.length + index"
+            >
+              <span
+                class="sc-mention-avatar"
+                :class="candidate.kind"
+                aria-hidden="true"
+              >{{ candidate.name.charAt(0) }}</span>
+              <span class="sc-mention-name">{{ candidate.name }}</span>
+              <span class="sc-mention-kind">{{ candidate.kind === 'agent' ? 'Agent' : $t('sessionComposer.member') }}</span>
+            </div>
           </div>
         </div>
       </Transition>
@@ -648,6 +778,21 @@ defineExpose({ captureSend, focus, canLeaveDraft })
         />
       </div>
       <div
+        v-if="workspaceMentions.length"
+        class="sc-workspace-refs"
+        :aria-label="$t('sessionComposer.workspace.selected')"
+      >
+        <WorkspacePathBubble
+          v-for="mention in workspaceMentions"
+          :key="`${mention.kind}:${mention.path}`"
+          :mention="mention"
+          dismissible
+          compact
+          :disabled="busy"
+          @remove="dropWorkspaceMention(mention.path)"
+        />
+      </div>
+      <div
         v-if="attachments.length"
         class="sc-files"
       >
@@ -700,7 +845,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
         :disabled="!canPost || closed"
         :aria-label="placeholder"
         aria-autocomplete="list"
-        :aria-controls="slashQuery !== undefined ? slashListId : activeMentionId ? mentionListId : undefined"
+        :aria-controls="slashQuery !== undefined ? slashListId : mentionOpen ? mentionListId : undefined"
         :aria-activedescendant="activeSlashId ?? activeMentionId"
         @input="onInput"
         @keydown="onKeydown"
@@ -882,6 +1027,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 .sc-context progress { width: 100%; height: 6px; accent-color: var(--chat-accent); }
 .sc-context > button { justify-self: start; }
 .sc-context-file { display: flex; min-width: 0; margin-block-end: 6px; }
+.sc-workspace-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 7px; }
 .sc-files { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 8px; }
 .sc-file { display: inline-flex; gap: 5px; align-items: center; max-width: 100%; min-width: 0; padding-inline-start: 7px; font-size: 13px; color: var(--chat-ink); background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .sc-file span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -987,9 +1133,9 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   inset-block-end: calc(100% + 8px);
   inset-inline-start: 0;
   z-index: 5;
-  width: min(340px, 100%);
-  max-height: min(330px, 38dvh);
-  padding: 5px;
+  width: min(430px, 100%);
+  max-height: min(420px, 42dvh);
+  padding: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--chat-material);
@@ -998,6 +1144,67 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   box-shadow: var(--chat-shadow);
   backdrop-filter: var(--ui-material-filter);
 }
+.sc-mention-section + .sc-mention-section {
+  padding-block-start: 4px;
+  margin-block-start: 4px;
+  border-block-start: 1px solid var(--chat-line);
+}
+.sc-mention-head {
+  padding: 5px 8px 3px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--chat-ink-faint);
+  text-transform: uppercase;
+}
+.sc-mention-file-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+  color: var(--chat-accent);
+  background: var(--chat-accent-soft);
+  border: 1px solid var(--chat-line);
+  border-radius: 9px;
+}
+.sc-mention-file-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.sc-mention-file-body .sc-mention-name { flex: none; font-weight: 600; }
+.sc-mention-sub {
+  overflow: hidden;
+  font: 11px/1.3 var(--font-mono);
+  color: var(--chat-ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-mention-state {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px;
+  font-size: 12.5px;
+  color: var(--chat-ink-soft);
+  text-align: center;
+}
+.sc-mention-state.is-error { color: var(--tone-danger-dot); }
+.sc-mention-state button {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--chat-accent);
+  cursor: pointer;
+  background: var(--chat-surface-raised);
+  border: 1px solid var(--chat-line);
+  border-radius: 7px;
+}
+.sc-mention-state button:hover { background: var(--hover-tint); }
 .sc-mention-item {
   display: flex;
   gap: 8px;

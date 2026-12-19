@@ -28,6 +28,17 @@ import { chatDraftKey, moveChatDraftScope, requestChatDraftFocus, useScopedChatD
 import { sessionComposerPath, sessionSkillItems, uploadChatAttachment, useComposerSkillCatalog } from '@/app/composables/workshop/useSessionComposerTools'
 import WorkProjectPicker from '@/app/components/workshop/WorkProjectPicker.vue'
 import FileContextChip from '@/app/components/workshop/ide/FileContextChip.vue'
+import WorkspacePathBubble from '@/app/components/workshop/session-chat/WorkspacePathBubble.vue'
+import { useWorkspaceMentionCatalog } from '@/app/composables/workshop/useWorkspaceMentionCatalog'
+import {
+  findWorkspaceMentionToken,
+  mergeWorkspaceMention,
+  removeWorkspaceMentionToken,
+  withoutWorkspaceMention,
+  workspaceMentionParent,
+  type WorkspaceMentionRef,
+  type WorkspaceMentionSource,
+} from '@/app/composables/workshop/workspace-mentions'
 import { workspaceContextOf, type IdeFileContext, type IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
 import ComposerToolbar from '@/app/components/workshop/composer/ComposerToolbar.vue'
 import MentionMenu from '@/app/components/workshop/composer/MentionMenu.vue'
@@ -75,12 +86,20 @@ const draft = useScopedChatDraft(nuxtApp, draftScope, {
   loopMaxIterations: null as number | null,
   budgetMinutes: null as number | null,
   selectedCommand: undefined as { item: CommandItem, agentId?: string } | undefined,
+  workspaceMentions: [] as WorkspaceMentionRef[],
 })
 const mode = draft.field('mode')
 /** 用户手动选过模式后不再自动切换(避免异步权限到达把界面从手里抢走) */
 const userPickedMode = draft.field('userPickedMode')
 const input = draft.field('text')
 const selectedCommand = draft.field('selectedCommand')
+const workspaceMentions = draft.field('workspaceMentions')
+const workspaceMentionCatalog = useWorkspaceMentionCatalog(computed<WorkspaceMentionSource | null>(() => (
+  workProjectId.value ? { kind: 'work-project', projectId: workProjectId.value } : null
+)))
+watch(() => workProjectId.value, (id) => {
+  if (id) void workspaceMentionCatalog.load(true)
+}, { immediate: true })
 
 const dismissedContextKey = ref('')
 const fileContextKey = computed(() => props.fileContext ? `${props.fileContext.sourceKey}:${props.fileContext.path}` : '')
@@ -243,8 +262,43 @@ const mentionCandidates = computed<MentionCandidate[]>(() => {
       role: m.role === 'owner' ? 'owner' : 'member',
     })
   }
+  if (workProjectId.value) {
+    for (const entry of workspaceMentionCatalog.entries.value) {
+      out.push({
+        key: `f:${entry.kind}:${entry.path}`,
+        type: entry.kind,
+        id: entry.path,
+        name: entry.name,
+        role: entry.kind,
+        kind: entry.kind,
+        path: entry.path,
+        parent: workspaceMentionParent(entry.path),
+      })
+    }
+  }
   return out
 })
+
+function pickWorkspaceMention(candidate: MentionCandidate): void {
+  if (!candidate.path || (candidate.kind !== 'file' && candidate.kind !== 'directory')) return
+  const picked = mergeWorkspaceMention(workspaceMentions.value, { path: candidate.path, kind: candidate.kind })
+  workspaceMentions.value = picked.list
+  if (picked.limitReached) message.warning(t('sessionComposer.workspace.limit'))
+  const caret = taEl.value?.selectionStart ?? input.value.length
+  const token = findWorkspaceMentionToken(input.value, caret)
+  if (!token) return
+  const next = removeWorkspaceMentionToken(input.value, token.start, caret)
+  input.value = next.text
+  nextTick(() => {
+    taEl.value?.focus()
+    taEl.value?.setSelectionRange(next.caret, next.caret)
+    autoGrow()
+  })
+}
+
+function dropWorkspaceMention(path: string): void {
+  workspaceMentions.value = withoutWorkspaceMention(workspaceMentions.value, path)
+}
 
 // @提及自动补全(状态机 + 候选过滤)见 useComposerMentions;此处只注入依赖
 const {
@@ -255,7 +309,10 @@ const {
   pickMention,
   onMentionKeydown,
   parseMentions,
-} = useComposerMentions({ input, mentionCandidates, mode, toAgentId })
+} = useComposerMentions({ input, mentionCandidates, mode, toAgentId, onPickWorkspace: pickWorkspaceMention })
+watch(mentionOpen, (open) => {
+  if (open) void workspaceMentionCatalog.load()
+})
 
 /** 当前文本将要触发的 Agent(0 = 纯群聊,无任何 Agent 执行) */
 const draftAgentMentions = computed(() => (mode.value === 'chat' ? parseMentions(input.value).filter(m => m.type === 'agent') : []))
@@ -510,7 +567,7 @@ async function createDraftSession(channelId: string, workProjectId: string | und
   }
 }
 
-async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, createSession: (title?: string) => Promise<string>, checkAccount: () => void, text: string, target?: string, title?: string, workspaceContext?: IdeWorkspaceContext) {
+async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, createSession: (title?: string) => Promise<string>, checkAccount: () => void, text: string, target?: string, title?: string, workspaceContext?: IdeWorkspaceContext, workspaceMentions?: WorkspaceMentionRef[]) {
   const sessionId = draft.sessionId ??= await createSession(title || firstLine(text) || undefined)
   const base = sessionComposerPath(channelId, sessionId)
   const attachmentIds: string[] = []
@@ -521,7 +578,7 @@ async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, cre
     attachmentIds.push(item.uploadedId)
   }
   checkAccount()
-  const fingerprint = JSON.stringify([text, target, attachmentIds, workspaceContext ?? null])
+  const fingerprint = JSON.stringify([text, target, attachmentIds, workspaceContext ?? null, workspaceMentions ?? null])
   if (draft.pending?.fingerprint !== fingerprint) draft.pending = { fingerprint, clientMessageId: newClientMessageId() }
   const result = await api.sendSessionMessage(channelId, sessionId, {
     text,
@@ -529,6 +586,7 @@ async function sendFirstMessage(channelId: string, draft: FirstMessageDraft, cre
     clientMessageId: draft.pending.clientMessageId,
     attachmentIds,
     ...(workspaceContext ? { workspaceContext } : {}),
+    ...(workspaceMentions?.length ? { workspaceMentions } : {}),
     workspaceId: workspaceScope(),
   })
   return { sessionId, toAgentName: result.data?.toAgentName }
@@ -545,6 +603,9 @@ async function send(): Promise<void> {
   const text = invocation ? skillMessage(invocation, rawInput.trim()) : rawInput.trim()
   const title = invocation ? `/skill ${invocation.name}` : firstLine(text)
   const workspaceContext = sendWorkspaceContext.value
+  const workspaceRefs = workspaceMentions.value.length
+    ? workspaceMentions.value.map(({ path, kind }) => ({ path, kind }))
+    : undefined
   const sendMode = mode.value
   const fileDraft = currentFileDraft.value
   const hasFiles = !!fileDraft?.files.length
@@ -573,7 +634,7 @@ async function send(): Promise<void> {
   }
   const sentFromRevision = scopeRevision
   const isCurrent = (): boolean => !disposed && scopeRevision === sentFromRevision
-  const clearSent = draft.captureClear({ text: '', selectedCommand: undefined, ...(sendMode !== 'chat' ? { toAgentId: '' } : {}) })
+  const clearSent = draft.captureClear({ text: '', selectedCommand: undefined, workspaceMentions: [], ...(sendMode !== 'chat' ? { toAgentId: '' } : {}) })
   const projectId = workProjectId.value || undefined
   function checkAccount(): void {
     if (userStore.user?.id !== userId) throw new Error('Account changed during send')
@@ -592,7 +653,7 @@ async function send(): Promise<void> {
       const mentionedName = mentionCandidates.value.find(c => c.type === 'agent' && c.id === agent?.id)?.name
       let data: { sessionId: string, toAgentName?: string }
       if (isAttachmentSend) {
-        data = await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, agent?.id, title, workspaceContext)
+        data = await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, agent?.id, title, workspaceContext, workspaceRefs)
       }
       else {
         const fp = fingerprintOf(text, null, parseMentions(text))
@@ -611,6 +672,7 @@ async function send(): Promise<void> {
           workProjectId: projectId,
           workspaceId: workspaceScope(),
           ...(workspaceContext ? { workspaceContext } : {}),
+          ...(workspaceRefs ? { workspaceMentions: workspaceRefs } : {}),
         })
         data = res.data!
       }
@@ -671,6 +733,7 @@ async function send(): Promise<void> {
           budget_minutes: budgetMinutes.value ?? undefined,
           // 任务全文随 assign 消息进时间线(人类提交内容在聊天界面可见)
           parts: [{ text: input.value.trim() }],
+          ...(workspaceRefs ? { workspaceMentions: workspaceRefs } : {}),
         },
       })
       const data = res.data!
@@ -683,7 +746,7 @@ async function send(): Promise<void> {
       const target = toAgentId.value
       const name = targetName.value
       const data = isAttachmentSend
-        ? await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, target, firstLine(text), workspaceContext)
+        ? await sendFirstMessage(channelId, fileDraft, createSession, checkAccount, text, target, firstLine(text), workspaceContext, workspaceRefs)
         : (await api.startSession(channelId, {
             kind: 'message',
             text,
@@ -692,6 +755,7 @@ async function send(): Promise<void> {
             workProjectId: projectId,
             workspaceId: workspaceScope(),
             ...(workspaceContext ? { workspaceContext } : {}),
+            ...(workspaceRefs ? { workspaceMentions: workspaceRefs } : {}),
           })).data!
       if (isCurrent()) {
         message.success(t('composer.sessionMessageStarted', { p0: name || data.toAgentName || 'Agent' }))
@@ -914,6 +978,22 @@ const placeholder = computed(() => {
         dismissible
         @dismiss="dismissedContextKey = fileContextKey"
       />
+
+      <div
+        v-if="workspaceMentions.length"
+        class="composer-workspace-refs"
+        :aria-label="$t('sessionComposer.workspace.selected')"
+      >
+        <WorkspacePathBubble
+          v-for="mention in workspaceMentions"
+          :key="`${mention.kind}:${mention.path}`"
+          :mention="mention"
+          dismissible
+          compact
+          :disabled="sendLoading"
+          @remove="dropWorkspaceMention(mention.path)"
+        />
+      </div>
 
       <StatusChip
         v-if="mode !== 'chat' || draftAgentMentions.length > 0"
@@ -1194,6 +1274,12 @@ const placeholder = computed(() => {
   padding: 0;
   margin: 0 0 6px;
   list-style: none;
+}
+.composer-workspace-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 7px;
 }
 .composer-file {
   display: flex;
