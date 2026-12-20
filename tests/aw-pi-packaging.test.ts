@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadPiFromVendor, PI_PACKAGE_NAME, PI_PACKAGE_VERSION, piVendorRoot } from '../server/services/workshop/agents/aw-pi-agent/kernel/load'
@@ -78,4 +78,19 @@ test('loadPiFromVendor：exports 字符串与 {import} 两种形态都能加载'
     rmSync(objectRoot, { recursive: true, force: true })
     rmSync(arrayRoot, { recursive: true, force: true })
   }
+})
+
+test('外部 harness 更新隔离：pi SDK 精确锁版 1.7.0，aw-pi 不依赖 PATH CLI 探测', async () => {
+  const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>
+    devDependencies?: Record<string, string>
+    optionalDependencies?: Record<string, string>
+  }
+  const declared = pkg.dependencies?.[PI_PACKAGE_NAME] ?? pkg.devDependencies?.[PI_PACKAGE_NAME] ?? pkg.optionalDependencies?.[PI_PACKAGE_NAME]
+  assert.equal(declared, PI_PACKAGE_VERSION, `${PI_PACKAGE_NAME} 必须精确锁版（无 ^/~ 范围）`)
+  assert.equal(PI_PACKAGE_VERSION, '1.7.0')
+  const registry = await import('../server/services/workshop/agents/registry') as { HARNESS_REGISTRY: Record<string, { probe?: { inprocess?: boolean, command?: unknown } }> }
+  const awpi = registry.HARNESS_REGISTRY['aw-pi']
+  assert.equal(awpi?.probe?.inprocess, true)
+  assert.equal(awpi?.probe?.command, undefined, 'aw-pi 不应有 PATH/CLI 探测命令')
 })

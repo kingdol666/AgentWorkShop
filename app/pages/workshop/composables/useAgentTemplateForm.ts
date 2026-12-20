@@ -2,8 +2,9 @@ import { message } from 'ant-design-vue'
 import { reactive, watch, type Ref } from 'vue'
 import { useWorkshopApi, type AgentTemplateDto, type HarnessMetaDto } from '@/app/composables/workshop/useWorkshopApi'
 import { apiErrorMessage } from '@/app/utils/api-error'
+import { DEFAULT_HARNESS_ID } from '#shared/harness-defaults'
 
-/** 弹窗表单视图态(字段与拆分前 agents.vue 的 form 一致;harness 默认 mock) */
+/** 弹窗表单视图态(字段与拆分前 agents.vue 的 form 一致;harness 默认内置 aw-pi) */
 export interface AgentTemplateFormState {
   name: string
   harness: string
@@ -39,7 +40,7 @@ export function useAgentTemplateForm(options: AgentTemplateFormOptions) {
   const api = useWorkshopApi()
   const { t: tt } = useI18n()
 
-  const form = reactive<AgentTemplateFormState>({ name: '', harness: 'mock', configJson: '{}', visibility: 'private', provider: '', model: '', effort: '', harnessTouched: false })
+  const form = reactive<AgentTemplateFormState>({ name: '', harness: DEFAULT_HARNESS_ID, configJson: '{}', visibility: 'private', provider: '', model: '', effort: '', harnessTouched: false })
 
   function fillProfile(config: Record<string, unknown>): void {
     form.provider = typeof config.provider === 'string' ? config.provider : ''
@@ -55,7 +56,7 @@ export function useAgentTemplateForm(options: AgentTemplateFormOptions) {
     const tpl = options.editing()
     if (!tpl) {
       form.name = ''
-      form.harness = 'mock'
+      form.harness = DEFAULT_HARNESS_ID
       form.configJson = '{}'
       form.visibility = 'private'
       form.provider = ''

@@ -21,7 +21,6 @@ import {
   type OneShotEngineSpec,
 } from './adapters/one-shot-cli-agent'
 import { resolveBridgePath } from './harness-env'
-import { toolArgsPreview } from './prompt-builder'
 
 const log = createLogger('workshop.crush')
 
@@ -88,7 +87,25 @@ const spec: OneShotEngineSpec = {
     }
     if (type === 'tool_use' || type === 'tool_call' || type === 'tool') {
       const part = (json.part ?? json.tool ?? json) as Record<string, unknown>
-      sink.status(`🔧 ${String(part.tool ?? part.name ?? part.type ?? 'tool')}${toolArgsPreview(part.input ?? part.arguments ?? part.args)}`)
+      const stateObj = (part.state ?? {}) as Record<string, unknown>
+      const name = String(part.tool ?? part.name ?? part.type ?? 'tool')
+      const callId = typeof part.id === 'string' && part.id
+        ? part.id
+        : typeof part.call_id === 'string' && part.call_id ? part.call_id : undefined
+      const args = part.input ?? part.arguments ?? part.args
+      const status = String(stateObj.status ?? part.status ?? json.status ?? '')
+      if (status === 'completed' || status === 'error' || status === 'failed') {
+        sink.toolEnd?.({
+          tool: name,
+          callId,
+          args,
+          result: stateObj.output ?? part.output ?? part.result ?? json.result,
+          isError: status === 'error' || status === 'failed' || stateObj.is_error === true,
+        })
+      }
+      else {
+        sink.toolStart?.({ tool: name, callId, args })
+      }
       return
     }
     if (type === 'step_finish' || type === 'step-finish') {

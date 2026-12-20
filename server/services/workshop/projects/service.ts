@@ -39,6 +39,7 @@ import { blindCheckForTask, blindMetricsForTask } from '../verify/blind-verifier
 import type { TaskRow } from '../db/database'
 import { withTransaction } from '../db/transaction'
 import { canonicalJson } from '../../../../shared/context/hash'
+import { DEFAULT_HARNESS_ID, TEST_FALLBACK_HARNESS_ID } from '../../../../shared/harness-defaults'
 import { parseJson } from '../db/database'
 import { workshopSettings } from '../settings'
 import { resolveDispatchLimits } from './dispatch-limits'
@@ -2828,7 +2829,11 @@ export class ProjectService {
         scenarioPrompt: def.charter,
         ownerUserId: actor.id,
         actor,
-        leadAgent: { name: `${def.name ?? def.key}·Lead`, harness: def.leadHarness ?? 'mock', config: def.leadConfig },
+        leadAgent: {
+          name: `${def.name ?? def.key}·Lead`,
+          harness: def.leadHarness ?? (process.env.NODE_TEST_CONTEXT !== undefined ? TEST_FALLBACK_HARNESS_ID : DEFAULT_HARNESS_ID),
+          config: def.leadConfig,
+        },
       })
       this.bindChannel(pid, ch.channelId, actor, def.charter ?? '')
       channelIdByKey[def.key] = ch.channelId
@@ -4300,7 +4305,9 @@ export class ProjectService {
           actor,
           leadAgent: {
             name: `${name}·Lead`,
-            harness: typeof config.leaderHarness === 'string' ? config.leaderHarness : 'mock',
+            harness: typeof config.leaderHarness === 'string' && config.leaderHarness.trim()
+              ? config.leaderHarness
+              : (process.env.NODE_TEST_CONTEXT !== undefined ? TEST_FALLBACK_HARNESS_ID : DEFAULT_HARNESS_ID),
           },
         })
         this.bindChannel(projectId, created.channelId, actor, String(args.charter ?? ''))

@@ -5,7 +5,7 @@ platform never knows which one drives an agent. They fall into three transport c
 
 | Transport class | Engines | Shape |
 |---|---|---|
-| In-process | `mock` / `claude` / `aw-pi` | No external CLI: `mock` is a scripted in-process engine, `claude` is a persistent Agent SDK session, `aw-pi` is the platform's own kernel (pi SDK in-process, host tools dispatched directly, resumable session; native write/exec tools disabled) |
+| In-process | `mock` / `claude` / `aw-pi` | No external CLI: `mock` is a scripted in-process engine, `claude` is a persistent Agent SDK session, `aw-pi` is the built-in default kernel (pi SDK 1.7.0 in-process, host tools dispatched directly, resumable session; native read/grep/find/ls/edit/write/bash and Windows PowerShell, Skills via pi ResourceLoader, MCP through the governed platform tool surface) |
 | Persistent session over a protocol | `omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode` | One long-lived child process per agent: `omp` = stdio RPC, `codex` = app-server JSON-RPC, `dsh` / `qwen` / `hermes` = ACP, `opencode` = serve + HTTP/SSE |
 | Headless one-shot CLI with a structured event stream | `gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi` | One process spawned per turn, resumed through the engine's own session id: `gemini` / `cursor` = stream-json, `copilot` = JSONL, `crush` = `run -q`, `goose` = stream-json, `pi` = `-p --mode json` |
 
@@ -35,6 +35,8 @@ the package so it lands under `<configRoot>/harness/aw-pi/vendor/node_modules`, 
 kernel automatically falls back to that copy when normal resolution fails; if both paths
 fail, the error message includes exact repair instructions.
 
+External harnesses (omp / codex / opencode / claude / qwen / hermes / gemini and others) come from local CLIs or separate SDKs and are integrated through PATH/availability probes plus their adapters; upgrading those tools does not replace or break aw-pi's pinned kernel. The platform does not auto-upgrade external CLIs; missing engines or protocol drift surface explicitly in `/api/workshop/harnesses` availability state and turn `error` events, while adapters normalize into the unified event interface (unknown fields are ignored instead of crashing the platform).
+
 Custom model gateways are registered in `<configRoot>/harness/aw-pi/models.json` (same file
 format as pi: `providers.<id>` with `baseUrl`, `api`, `models[]`). This file is also the
 source of the aw-pi provider/model choices shown in channel and member configuration; when
@@ -58,6 +60,7 @@ and the error points at this file.
 |---|---|---|---|---|---|
 | mock | in-process script (no LLM) | — | ✅ | — | for CI (full chain with no external dependency) |
 | claude | Agent SDK in-process persistent session (`query()` + AsyncIterable streaming input) | ✅ (ANTHROPIC_BASE_URL gateway; Zhipu Anthropic-compatible verified) | ✅ streaming input | ✅ canUseTool | ✅ green |
+| aw-pi | pi SDK 1.7.0 in-process (`createAgentSession`), host tools dispatched directly, native read/write/edit/bash + Skills | ✅ (managed `harness/aw-pi/models.json`) | ✅ kernel steer | ❌ (no native approval channel) | ✅ live qwen-flash native tools / Skill / landing page and task loop |
 
 ### Persistent session over a protocol
 

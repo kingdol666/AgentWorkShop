@@ -2,18 +2,19 @@
  * 内置 Agent 模板与内置编组常量
  * (由 server/services/workshop/db/database.ts 按职责拆出;内容逐行原文搬运)
  */
+import { DEFAULT_HARNESS_ID } from '../../../../../shared/harness-defaults'
 
 export const DEFAULT_AGENT_TEMPLATES: Array<{ id: string, name: string, harness: string, config: Record<string, unknown> }> = [
-  { id: 'tpl-default-lead', name: '开发主管', harness: 'mock', config: { role: 'lead', intro: '统筹任务拆解与进度调度,分配 worker 执行' } },
-  { id: 'tpl-default-backend', name: '后端工程师', harness: 'mock', config: { role: 'worker', intro: '负责服务端接口、数据与集成逻辑' } },
-  { id: 'tpl-default-frontend', name: '前端工程师', harness: 'mock', config: { role: 'worker', intro: '负责页面、交互与前端工程' } },
-  { id: 'tpl-default-qa', name: '测试工程师', harness: 'mock', config: { role: 'worker', intro: '负责用例设计与质量验证' } },
-  { id: 'tpl-default-docs', name: '文档撰写', harness: 'mock', config: { role: 'worker', intro: '负责说明、报告与文档沉淀' } },
+  { id: 'tpl-default-lead', name: '开发主管', harness: DEFAULT_HARNESS_ID, config: { role: 'lead', intro: '统筹任务拆解与进度调度,分配 worker 执行' } },
+  { id: 'tpl-default-backend', name: '后端工程师', harness: DEFAULT_HARNESS_ID, config: { role: 'worker', intro: '负责服务端接口、数据与集成逻辑' } },
+  { id: 'tpl-default-frontend', name: '前端工程师', harness: DEFAULT_HARNESS_ID, config: { role: 'worker', intro: '负责页面、交互与前端工程' } },
+  { id: 'tpl-default-qa', name: '测试工程师', harness: DEFAULT_HARNESS_ID, config: { role: 'worker', intro: '负责用例设计与质量验证' } },
+  { id: 'tpl-default-docs', name: '文档撰写', harness: DEFAULT_HARNESS_ID, config: { role: 'worker', intro: '负责说明、报告与文档沉淀' } },
   // 特定场景 lead 模板:带 systemPromptPrefix 预设,用户添加为 lead 时场景提示词自动注入 harness
   {
     id: 'tpl-scenario-payment-lead',
     name: '支付网关交付主管(场景:高并发支付)',
-    harness: 'omp',
+    harness: DEFAULT_HARNESS_ID,
     config: {
       role: 'lead',
       intro: '支付网关专项交付 lead;已预设高并发支付场景系统提示',

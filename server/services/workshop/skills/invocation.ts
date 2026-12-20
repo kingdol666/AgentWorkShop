@@ -57,7 +57,7 @@ export function isSessionSkillReference(value: unknown): value is SessionSkillRe
     && typeof ref.contentHash === 'string' && /^[a-f0-9]{64}$/.test(ref.contentHash)
 }
 
-function isLocalDesktop(env: NodeJS.ProcessEnv): boolean {
+export function isLocalDesktop(env: NodeJS.ProcessEnv): boolean {
   const loopback = (host: string | undefined) => host === '127.0.0.1' || host === '::1'
   return env.AW_MODE === 'home' && /^[a-f0-9]{64}$/.test(env.AW_DESKTOP_INSTANCE ?? '')
     && loopback(env.NITRO_HOST || env.HOST) && (!env.HOST || loopback(env.HOST)) && !env.NITRO_UNIX_SOCKET

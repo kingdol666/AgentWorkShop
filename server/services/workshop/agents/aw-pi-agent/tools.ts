@@ -6,7 +6,8 @@
  * fail-closed、dispatch_task 仅 lead + 活动根任务。工具失败一律转成 {isError}，
  * 不让异常穿透到内核（dispatchHostTool 的门控与部分处理器会原样上抛）。
  */
-import { isAbsolute, resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { hostToolsForAgent } from '../host-tool-bridge/per-agent'
 import { onPluginToolsChange } from '../plugin-tools'
 import { ompAgentTeamAuditFailure } from '../omp-agent/agentteam-audit'
@@ -18,20 +19,38 @@ import { awPiAgentDir, awPiSessionDirFor } from './kernel/paths'
 
 export const NATIVE_READ_TOOLS = ['read', 'grep', 'find', 'ls'] as const
 export const NATIVE_WRITE_EXEC_TOOLS = ['bash', 'powershell', 'write', 'edit'] as const
+export const NATIVE_ALL_TOOLS = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash', 'powershell'] as const
 
 export function isWriteOrExecTool(name: string): boolean {
   return (NATIVE_WRITE_EXEC_TOOLS as readonly string[]).includes(name)
 }
 
+export function isNativeTool(name: string): boolean {
+  return (NATIVE_ALL_TOOLS as readonly string[]).includes(name)
+}
+
+/** 当前平台可用的原生工具全集（powershell 仅 Windows 原生进程暴露） */
+export function nativeToolUniverse(platform: NodeJS.Platform = process.platform): string[] {
+  return [...NATIVE_READ_TOOLS, ...NATIVE_WRITE_EXEC_TOOLS.filter(name => name !== 'powershell' || platform === 'win32')]
+}
+
 /**
- * v1 只允许只读四件的子集；写/执行类与任何未知值一律忽略（fail-closed）。
- * 这是 spec §5.14 的决定：进程内继承服务账号权限，v1 不开放可写原生工具。
+ * 原生工具白名单：
+ *  - 无工作区 → 不暴露任何原生工具（fail-closed）；
+ *  - nativeTools 缺省/null → 完整工具集（读写/编辑/检索/bash，Windows 含 powershell）；
+ *  - 显式数组 → 仅保留已知且平台可用的工具（[] = 显式关闭原生工具）；
+ *  - 非数组/未知名称 → 忽略（fail-closed）。
  */
-export function resolveNativeToolNames(config: { nativeTools?: unknown, cwd?: unknown }): string[] {
+export function resolveNativeToolNames(
+  config: { nativeTools?: unknown, cwd?: unknown },
+  platform: NodeJS.Platform = process.platform,
+): string[] {
   if (!config.cwd) return []
-  const requested = Array.isArray(config.nativeTools) ? config.nativeTools.filter((x): x is string => typeof x === 'string') : []
-  if (requested.length === 0) return [...NATIVE_READ_TOOLS]
-  return requested.filter(name => (NATIVE_READ_TOOLS as readonly string[]).includes(name))
+  const allowed = nativeToolUniverse(platform)
+  if (config.nativeTools === undefined || config.nativeTools === null) return allowed
+  if (!Array.isArray(config.nativeTools)) return []
+  const requested = config.nativeTools.filter((x): x is string => typeof x === 'string')
+  return [...new Set(requested.filter(name => allowed.includes(name)))]
 }
 
 export function buildHostToolDefs(agentId: string, role: 'lead' | 'worker', channelId?: string): PiKernelHostToolDef[] {
@@ -62,6 +81,47 @@ export function isPathInside(roots: string[], target: string): boolean {
   })
 }
 
+function normForCompare(p: string): string {
+  const r = resolve(p)
+  return process.platform === 'win32' ? r.toLowerCase() : r
+}
+
+/** 解析最近存在祖先的真实路径，再接回不存在的尾段（写新文件时目标尚不存在） */
+function realPathOf(path: string): string {
+  const abs = resolve(path)
+  let current = abs
+  const tail: string[] = []
+  for (let i = 0; i < 64; i += 1) {
+    try {
+      const real = realpathSync.native(current)
+      return tail.length > 0 ? resolve(real, ...tail.reverse()) : real
+    }
+    catch {
+      const parent = dirname(current)
+      if (parent === current) return abs
+      tail.push(basename(current))
+      current = parent
+    }
+  }
+  return abs
+}
+
+/**
+ * 真实路径越界检查：先做词法检查，再用 realpath（最近存在祖先）拦住符号链接/junction 逃逸。
+ * 相对目标仍按首个 root 解析（与 pi 原生工具 cwd 语义一致）。
+ */
+export function isPathInsideReal(roots: string[], target: string): boolean {
+  if (!target || !isPathInside(roots, target)) return false
+  const base = roots[0] ? resolve(roots[0]) : process.cwd()
+  const absTarget = isAbsolute(target) ? target : resolve(base, target)
+  const t = normForCompare(realPathOf(absTarget))
+  return roots.some((root) => {
+    const r = normForCompare(realPathOf(root))
+    if (!r) return false
+    return t === r || t.startsWith(r.endsWith('\\') || r.endsWith('/') ? r : r + (process.platform === 'win32' ? '\\' : '/'))
+  })
+}
+
 /** 在跑实例表：插件工具热更的目标集（与 omp 的 liveAgents 同思路） */
 interface LiveAwPiAgent { refreshPluginTools(): void }
 const gLive = globalThis as typeof globalThis & { __awPiLiveAgents?: Set<LiveAwPiAgent> }
@@ -81,6 +141,11 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     const roots: string[] = []
     if (typeof this.config.cwd === 'string' && this.config.cwd) roots.push(this.config.cwd)
     return roots
+  }
+
+  /** 只读根：工作区 + 已解析的技能目录（技能目录仅允许 read/grep/find/ls） */
+  protected readableRoots(): string[] {
+    return [...new Set([...this.workspaceRoots(), ...this.kernelSkillRoots])]
   }
 
   /** 工具面装配（测试可覆盖以避免 DB/插件全局依赖） */
@@ -149,6 +214,7 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
       callTool: (name, args) => this.callHostTool(name, args),
       authorizeToolCall: (call: PiKernelToolCall) => this.authorizeToolCall(call),
       workspaceRoots: () => this.workspaceRoots(),
+      readableRoots: () => this.readableRoots(),
     }
   }
 

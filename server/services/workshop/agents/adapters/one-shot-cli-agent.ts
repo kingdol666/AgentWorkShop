@@ -25,10 +25,13 @@ import type {
 } from '../agent-interface'
 import type { AgentContextStats } from '../../types/task'
 import { registerHarnessProcess, bindHarnessProcess, markHarnessProcessExit, killHarnessProcess, isProcessAlive } from '../harness-process'
-import { workerPrompt, peerPrompt, systemManual } from '../prompt-builder'
+import { workerPrompt, peerPrompt, systemManual, toolArgsPreview } from '../prompt-builder'
 import { generateMcpBridgeEnv } from '../harness-env'
 import { spawnLineProcess } from './line-spawn'
 import { BaseAgentImpl } from '../base-agent'
+import { isPlanTool, toolCallFields, toolResultFields, toolStartTodos } from '../tool-block-fields'
+import { toolFileEndFields, toolFileStartFields } from '../tool-block-files'
+import { toolBlockDataPart } from '@/shared/agent-blocks'
 
 const log = createLogger('workshop.one-shot')
 
@@ -42,6 +45,12 @@ export interface OneShotEventSink {
   usage(u: { inputTokens?: number, outputTokens?: number }): void
   /** 会话 id 捕获(resume 用) */
   session(id: string): void
+  /** 思考增量/段落结束(可选；引擎有 reasoning 事件时接) */
+  thinking?(text: string, end?: boolean): void
+  /** 结构化工具块 start（与 omp/aw-pi 同形 AgentBlock v1；文本行并行） */
+  toolStart?(info: { tool: string, callId?: string, args?: unknown }): void
+  /** 结构化工具块 end */
+  toolEnd?(info: { tool: string, callId?: string, args?: unknown, result?: unknown, isError?: boolean }): void
 }
 
 /** 单回合引擎 spec:命令/参数/事件映射的引擎差异面 */
@@ -78,6 +87,10 @@ export interface OneShotTurnState {
   sessionId: string | null
   usage: { inputTokens: number, at: number } | null
   sawEngineFrame: boolean
+  /** 当前助手消息是否已通过增量帧流式输出（pi 等显式事件引擎防止 message_end 重复） */
+  messageStreamed?: boolean
+  /** 当前助手消息已流式输出的文本长度（text_end 补差额用） */
+  messageTextLen?: number
 }
 
 export interface OneShotCliConfig {
@@ -104,6 +117,93 @@ export interface OneShotCliConfig {
 /** arg 投递消毒:cmd 包装链拒绝引号/控制字符;prompt 为自由文本,此处降级替换 */
 export function sanitizePromptArg(prompt: string): string {
   return prompt.replace(/\r\n|\r|\n/g, ' ').replace(/"/g, '\'').replace(/[\0\b\t\v\f]/g, ' ')
+}
+
+function argsPreviewOf(argsText: string): string | null {
+  if (!argsText) return null
+  const inner = argsText.startsWith('(') && argsText.endsWith(')') ? argsText.slice(1, -1) : argsText
+  return inner.slice(0, 200) || null
+}
+
+/** 一次性 CLI 引擎的统一工具块 start 事件（🔧 文本行 + AgentBlock v1） */
+export function oneShotToolStartEvent(
+  harnessId: string,
+  channelId: string,
+  info: { tool: string, callId?: string, args?: unknown },
+): AgentEvent {
+  const tool = info.tool || 'tool'
+  const argsText = isPlanTool(tool) ? '' : toolArgsPreview(info.args)
+  const startLine = `🔧 ${tool}${argsText}`
+  return {
+    kind: 'status',
+    status: {
+      state: 'WORKING',
+      message: {
+        messageId: randomUUID(),
+        contextId: channelId,
+        role: 'ROLE_AGENT',
+        parts: [
+          { text: startLine },
+          toolBlockDataPart({
+            kind: 'agent.tool',
+            v: 1,
+            harness: harnessId,
+            tool,
+            phase: 'start',
+            ...toolCallFields(info.callId),
+            ...toolStartTodos(tool, info.args),
+            ...toolFileStartFields(tool, info.args),
+            argsPreview: argsPreviewOf(argsText),
+            text: startLine,
+          }),
+        ],
+      },
+      timestamp: new Date().toISOString(),
+    },
+  }
+}
+
+/** 一次性 CLI 引擎的统一工具块 end 事件（与 omp/aw-pi 同形） */
+export function oneShotToolEndEvent(
+  harnessId: string,
+  channelId: string,
+  info: { tool: string, callId?: string, args?: unknown, result?: unknown, isError?: boolean },
+): AgentEvent {
+  const tool = info.tool || 'tool'
+  const isError = info.isError === true
+  const fields = {
+    ...toolResultFields(tool, info.result, isError),
+    ...toolFileEndFields(tool, info.args, info.result, isError),
+  }
+  const summary = fields.resultPreview
+  const endLine = `🔧 ${tool} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`
+  return {
+    kind: 'status',
+    status: {
+      state: 'WORKING',
+      message: {
+        messageId: randomUUID(),
+        contextId: channelId,
+        role: 'ROLE_AGENT',
+        parts: [
+          { text: endLine },
+          toolBlockDataPart({
+            kind: 'agent.tool',
+            v: 1,
+            harness: harnessId,
+            tool,
+            phase: 'end',
+            status: isError ? 'error' : 'ok',
+            ...toolCallFields(info.callId),
+            ...fields,
+            errorText: null,
+            text: endLine,
+          }),
+        ],
+      },
+      timestamp: new Date().toISOString(),
+    },
+  }
 }
 
 function tryParse(line: string): Record<string, unknown> | null {
@@ -362,6 +462,15 @@ export class OneShotCliAgentImpl extends BaseAgentImpl implements AgentInterface
           state.sessionId = id
           this.lastSessionId = id
         }
+      },
+      thinking: (text, end) => {
+        enqueue({ kind: 'thinking', thinking: { text: text ?? '', ...(end === true ? { end: true } : {}) } })
+      },
+      toolStart: (info) => {
+        enqueue(oneShotToolStartEvent(this.spec.harnessId, this.channelId, info))
+      },
+      toolEnd: (info) => {
+        enqueue(oneShotToolEndEvent(this.spec.harnessId, this.channelId, info))
       },
     }
 

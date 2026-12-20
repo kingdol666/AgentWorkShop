@@ -14,9 +14,8 @@ const schema = z.object({
   objective: z.string().min(1),
   successCriteria: z.array(z.string()).optional(),
   mode: z.enum(['observe', 'supervised', 'auto']).optional(),
-  // 指控8(2026-11-08 生产审计):去默认 —— 曾 `?? 'mock'` 让用户不选就静默得到测试替身做
-  // 生产 Project Leader。现须显式声明;确需 mock(演示/验收)请显式传 'mock'。
-  leaderHarness: z.string().min(1, 'leaderHarness 必填:请显式声明项目 Leader 引擎(演示请传 "mock")'),
+  // R70：缺省使用内置默认执行引擎 aw-pi（不再静默落入 mock）；演示/测试仍可显式传 'mock'。
+  leaderHarness: z.string().min(1).optional(),
   leaderConfig: z.record(z.string(), z.unknown()).optional(),
   // PR20 Route 派发闭环：计划批准后按 dependsOn 就绪顺序自动派发（缺省 false）
   autoDispatch: z.boolean().optional(),

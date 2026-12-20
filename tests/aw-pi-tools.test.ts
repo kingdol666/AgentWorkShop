@@ -46,11 +46,25 @@ async function collect(impl: AwPiAgentImpl, request: AgentRunRequest, ctx: Agent
   return out
 }
 
-test('原生工具白名单：缺省只读四件，写/执行类一律剔除', () => {
-  assert.deepEqual(resolveNativeToolNames({ cwd: 'x' }), [...NATIVE_READ_TOOLS])
-  assert.deepEqual(resolveNativeToolNames({ cwd: 'x', nativeTools: ['read', 'bash', 'write', 'evil'] }), ['read'])
+test('原生工具白名单：缺省完整工具集，显式子集/空数组/未知名称按规则处理', () => {
+  assert.deepEqual(
+    resolveNativeToolNames({ cwd: 'x' }, 'win32'),
+    ['read', 'grep', 'find', 'ls', 'bash', 'powershell', 'write', 'edit'],
+  )
+  assert.deepEqual(
+    resolveNativeToolNames({ cwd: 'x' }, 'linux'),
+    ['read', 'grep', 'find', 'ls', 'bash', 'write', 'edit'],
+  )
+  assert.deepEqual(
+    resolveNativeToolNames({ cwd: 'x', nativeTools: ['read', 'bash', 'write', 'evil'] }, 'win32'),
+    ['read', 'bash', 'write'],
+  )
+  assert.deepEqual(resolveNativeToolNames({ cwd: 'x', nativeTools: [] }, 'win32'), [])
+  assert.deepEqual(resolveNativeToolNames({ cwd: 'x', nativeTools: 'read' }, 'win32'), [])
   assert.deepEqual(resolveNativeToolNames({ cwd: '' }), [])
   assert.equal(isWriteOrExecTool('bash'), true)
+  assert.equal(isWriteOrExecTool('powershell'), true)
+  assert.equal(isWriteOrExecTool('write'), true)
   assert.equal(isWriteOrExecTool('read'), false)
 })
 
@@ -107,7 +121,7 @@ test('lead 无活动根任务时 dispatch_task 被拒', async () => {
   await p
 })
 
-test('回合开始装配工具面：host 工具 + 只读原生工具，无写/执行类', async () => {
+test('回合开始装配工具面：host 工具 + 完整原生工具集（含写/执行）', async () => {
   const kernel = createFakePiKernel()
   const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
   const p = collect(impl, peerRequest(), ctxOf())
@@ -115,7 +129,8 @@ test('回合开始装配工具面：host 工具 + 只读原生工具，无写/�
   const tools = kernel.getActiveToolNames()
   assert.ok(tools.includes('list_agents'))
   for (const t of NATIVE_READ_TOOLS) assert.ok(tools.includes(t), `missing ${t}`)
-  for (const t of ['bash', 'write', 'edit', 'powershell']) assert.ok(!tools.includes(t), `must not include ${t}`)
+  for (const t of ['bash', 'write', 'edit']) assert.ok(tools.includes(t), `missing ${t}`)
+  if (process.platform === 'win32') assert.ok(tools.includes('powershell'), 'missing powershell')
   kernel.settle()
   await p
 })

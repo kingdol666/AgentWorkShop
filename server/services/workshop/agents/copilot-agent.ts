@@ -20,7 +20,6 @@ import {
   type OneShotEngineSpec,
 } from './adapters/one-shot-cli-agent'
 import { resolveBridgePath } from './harness-env'
-import { toolArgsPreview } from './prompt-builder'
 
 const log = createLogger('workshop.copilot')
 
@@ -118,7 +117,24 @@ const spec: OneShotEngineSpec = {
     }
     if (type === 'tool_call' || type === 'tool_use' || type === 'tool') {
       const tool = (json.tool_call ?? json.tool ?? json) as Record<string, unknown>
-      sink.status(`🔧 ${String(tool.name ?? tool.tool_name ?? type)}${toolArgsPreview(tool.input ?? tool.arguments ?? tool.args)}`)
+      const name = String(tool.name ?? tool.tool_name ?? type)
+      const callId = typeof tool.id === 'string' && tool.id
+        ? tool.id
+        : typeof json.call_id === 'string' && json.call_id ? json.call_id : undefined
+      const args = tool.input ?? tool.arguments ?? tool.args
+      const status = String(tool.status ?? json.status ?? json.subtype ?? '')
+      if (status === 'completed' || status === 'complete' || status === 'done' || status === 'failed' || status === 'error') {
+        sink.toolEnd?.({
+          tool: name,
+          callId,
+          args,
+          result: tool.result ?? tool.output,
+          isError: tool.is_error === true || status === 'failed' || status === 'error',
+        })
+      }
+      else {
+        sink.toolStart?.({ tool: name, callId, args })
+      }
       return
     }
     if (type === 'result' || type === 'done') {

@@ -10,6 +10,7 @@ import type { MaintenanceResult, MemorySnippet } from '../memory'
 import type { AgentRow, ChannelAgentCreationSource, ChannelAgentRow, MemoryRow } from '../../db/database/rows'
 import { AgentMemory, runMemoryMaintenance, segmentCJK, unsegmentCJK, vectorizeMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
+import { DEFAULT_HARNESS_ID } from '../../../../../shared/harness-defaults'
 import { TEAM_AGENT_ID } from '../../db/memory.repo'
 import { assertHarnessUsable } from '../../agents/harness-availability'
 import { HARNESS_REGISTRY, harnessToolSurface } from '../../agents/registry'
@@ -1414,7 +1415,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
         && (!member.sessionId || member.sessionId === sessionId))
       const leadId = this.requireChannelRow(channelId).leadAgentId
       const lead = roster.find(member => member.sessionRole === 'lead' || (leadId && map[leadId] === member.id))
-      harness = input.create.harness ?? lead?.harness ?? roster[0]?.harness ?? ''
+      harness = input.create.harness ?? lead?.harness ?? roster[0]?.harness ?? DEFAULT_HARNESS_ID
       if (!Object.hasOwn(HARNESS_REGISTRY, harness)) {
         throw new AppError(400, 'UNKNOWN_HARNESS', '请选择可用的 harness')
       }

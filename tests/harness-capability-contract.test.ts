@@ -37,8 +37,10 @@ describe('toolSurface 标注 ↔ 平台装配行为一致', () => {
     assert.equal(meta.toolSurface, 'bridge', '平台自动装配桥的引擎不得标 manual(与 hint 文案互相矛盾的根源)')
     assert.equal(read('server/services/workshop/agents/crush-agent.ts').includes('export function ensureCrushConfig'), true, '自动写入实现必须在位')
   })
-  it('pi / mock 发射面源码契约:pi 无 🔧 工具行发射点;mock 无工具面', () => {
-    assert.ok(!/sink\.status/.test(read('server/services/workshop/agents/pi-agent.ts')), 'pi 当前无工具行发射点;接入时必须同步 tests/agent-blocks.test.ts 发射矩阵')
+  it('pi / mock 发射面源码契约:pi 经 sink.toolStart/toolEnd 发射统一工具块;mock 无工具面', () => {
+    const pi = read('server/services/workshop/agents/pi-agent.ts')
+    assert.match(pi, /sink\.toolStart\?\./, 'pi 必须消费 tool_execution_start 发统一块')
+    assert.match(pi, /sink\.toolEnd\?\./, 'pi 必须消费 tool_execution_end 发统一块')
     assert.ok(!read('server/services/workshop/agents/mock-agent.ts').includes('🔧'), 'mock 不发工具行(设计)')
   })
 })

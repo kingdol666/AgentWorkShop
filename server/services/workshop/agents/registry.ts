@@ -6,6 +6,7 @@
  * AgentInterface,上层与前端零改动(下拉动态拉取)。
  */
 import { AppError } from '../../../utils/errors'
+import { DEFAULT_HARNESS_ID } from '../../../../shared/harness-defaults'
 import type { AgentInfo, AgentInterface } from './agent-interface'
 import { harnessSettings } from '../settings'
 import { MockAgentImpl } from './mock-agent'
@@ -126,10 +127,12 @@ const piCaps: HarnessCapabilities = {
 const hermesCaps: HarnessCapabilities = {
   steer: false, supervise: true, hitl: true, terminal: false, contextStats: true, compact: false,
 }
-// v1 未开放原生写/执行工具，也就没有原生审批请求：hitl 如实声明 false（接线见 permission.ts）
+// 原生工具无需 HITL（工作区内直放行、无审批通道）：hitl 如实声明 false（接线见 permission.ts）
 const awPiCaps: HarnessCapabilities = {
   steer: true, supervise: true, hitl: false, terminal: false, contextStats: true, compact: true,
 }
+
+export { DEFAULT_HARNESS_ID }
 
 /** 实例 config.command 覆盖提取(与各 impl 的 `config.command ?? 缺省` 同规则;空串回缺省) */
 const cmdFrom = (config: Record<string, unknown> | undefined): string =>
@@ -149,7 +152,7 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
   'omp': {
     id: 'omp',
     label: 'omp(真实 LLM)',
-    description: 'omp 子进程(RPC 模式),默认推荐引擎',
+    description: 'omp 子进程(RPC 模式),外部兼容引擎',
     homepage: 'https://github.com/can1357/oh-my-pi',
     capabilities: ompCaps,
     continuityMode: 'persistent',
@@ -278,14 +281,19 @@ export const HARNESS_REGISTRY: Record<string, HarnessDef> = {
   },
   'aw-pi': {
     id: 'aw-pi',
-    label: 'aw-pi(进程内内核)',
-    description: 'AgentWorkShop 原生内核:pi SDK 进程内运行,平台工具直调,session 可恢复;原生写/执行工具未开放',
+    label: 'aw-pi(内置默认内核)',
+    description: `AgentWorkShop 原生默认内核:pi SDK 进程内运行(锁版 1.7.0),平台工具直调,原生读写/编辑/检索/bash 与 Skills,MCP 走平台治理工具面,session 可恢复`,
     homepage: 'https://github.com/earendil-works/pi',
     capabilities: awPiCaps,
     continuityMode: 'persistent',
     probe: { inprocess: true },
     create: (config, agent) => new AwPiAgentImpl({ ...config, agentId: agent.id, name: agent.name, role: agent.role, sessionRole: agent.sessionRole ?? null, channelId: agent.channelId, token: agent.token }),
   },
+}
+
+/** 默认执行 harness（与 UI 表单/项目创建共用单一常量） */
+export function defaultHarnessId(): string {
+  return DEFAULT_HARNESS_ID
 }
 
 export function knownHarnesses(): string[] {

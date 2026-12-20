@@ -12,23 +12,21 @@ import assert from 'node:assert/strict'
 
 const { requireLeaderHarness } = await import('../server/services/workshop/projects/service.ts')
 
-describe('Project leaderHarness 去默认(指控8)', () => {
+describe('Project leaderHarness 缺省策略(R70: 缺省 aw-pi,不再静默 mock)', () => {
   it('显式值原样透传(含 mock,演示需显式)', () => {
     assert.equal(requireLeaderHarness('omp'), 'omp')
     assert.equal(requireLeaderHarness('mock'), 'mock')
+    assert.equal(requireLeaderHarness('aw-pi'), 'aw-pi')
     assert.equal(requireLeaderHarness('  codex  '), 'codex')
   })
 
-  it('生产语义(无 NODE_TEST_CONTEXT):缺省即 400 fail-loud', () => {
+  it('生产语义(无 NODE_TEST_CONTEXT):缺省/空串回落内置默认引擎 aw-pi', () => {
     const saved = process.env.NODE_TEST_CONTEXT
     try {
       delete process.env.NODE_TEST_CONTEXT
-      assert.throws(() => requireLeaderHarness(undefined), (e: unknown) => {
-        const err = e as { code?: string }
-        return err.code === 'LEADER_HARNESS_REQUIRED'
-      }, '缺省必须抛 LEADER_HARNESS_REQUIRED,不得静默 mock')
-      assert.throws(() => requireLeaderHarness(''), '空串同样拒绝')
-      assert.throws(() => requireLeaderHarness('   '), '纯空白同样拒绝')
+      assert.equal(requireLeaderHarness(undefined), 'aw-pi')
+      assert.equal(requireLeaderHarness(''), 'aw-pi')
+      assert.equal(requireLeaderHarness('   '), 'aw-pi')
     }
     finally {
       if (saved !== undefined) process.env.NODE_TEST_CONTEXT = saved

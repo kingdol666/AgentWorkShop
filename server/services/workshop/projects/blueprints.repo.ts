@@ -40,9 +40,9 @@ export interface ProjectBlueprint {
   planApprovalRequired?: boolean
   autoDispatch?: boolean
   mode?: 'observe' | 'supervised' | 'auto'
-  /** 项目总工 harness（默认 mock；'omp'=真实 LLM leader，可对话/消费队列） */
+  /** 项目总工 harness（缺省 aw-pi；mock 仅演示/测试显式指定） */
   leaderHarness?: string
-  /** leaderHarness='omp' 时的模型直选 */
+  /** leader provider/model 直选（aw-pi/omp 等 provider-model 引擎生效） */
   leaderProvider?: string
   leaderModel?: string
   channels: ProjectBlueprintChannelDef[]

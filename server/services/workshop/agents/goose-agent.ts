@@ -20,7 +20,6 @@ import {
   type OneShotEngineSpec,
 } from './adapters/one-shot-cli-agent'
 import { resolveBridgePath } from './harness-env'
-import { toolArgsPreview } from './prompt-builder'
 
 /** agentId 白名单化(作为 goose 会话名段) */
 function safeId(agentId: unknown): string {
@@ -80,7 +79,23 @@ const spec: OneShotEngineSpec = {
     }
     if (type === 'tool_call' || type === 'tool_use' || type === 'tool_output') {
       const tool = (json.tool_call ?? json.tool ?? json) as Record<string, unknown>
-      sink.status(`🔧 ${String(tool.name ?? tool.tool_name ?? type)}${toolArgsPreview(tool.input ?? tool.arguments ?? tool.args)}`)
+      const name = String(tool.name ?? tool.tool_name ?? (!tool.tool_name && !tool.name ? type : json.tool_name ?? 'tool'))
+      const callId = typeof tool.id === 'string' && tool.id
+        ? tool.id
+        : typeof json.call_id === 'string' && json.call_id ? json.call_id : undefined
+      const args = tool.input ?? tool.arguments ?? tool.args
+      if (type === 'tool_output') {
+        sink.toolEnd?.({
+          tool: name,
+          callId,
+          args,
+          result: json.output ?? json.result ?? json.tool_output ?? tool.result ?? tool.output,
+          isError: json.is_error === true || json.status === 'error' || json.status === 'failed',
+        })
+      }
+      else {
+        sink.toolStart?.({ tool: name, callId, args })
+      }
       return
     }
     if (type === 'complete' || type === 'result') {

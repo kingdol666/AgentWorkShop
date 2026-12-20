@@ -1,3 +1,13 @@
+## v0.34.0 — aw-pi 完整原生工具、Skills、默认项目执行 harness 与统一工具块渲染；R70 实机验收（2026-12-20）
+
+- **默认项目执行 harness 切到 aw-pi**：项目创建（REST/UI）、项目蓝图/办公室 Project Leader、频道/模板/成员表单、内置开发模板与蓝图频道 lead 默认均为 `aw-pi`（`shared/harness-defaults.ts`），`mock` 仅显式演示/测试用途。
+- **aw-pi 完整原生编码工具**：配置工作区后默认开放 read/grep/find/ls/edit/write/bash（Windows 含 PowerShell；`nativeTools: []` 可关闭）；写/编辑限工作区真实路径（阻断符号链接/junction 逃逸），只读允许工作区 + 技能根，bash/PowerShell 由 spawnHook 钉住工作区 cwd 并剥离平台/模型密钥，未知工具 fail-closed。
+- **aw-pi Skills 与 MCP**：平台内置技能、AgentPrefab 绑定且启用的受管 Skill、受控全局技能（本地桌面或 `AW_ENABLE_GLOBAL_SKILLS=1` 门控）映射到 pi ResourceLoader `Skill`；已审只读 MCP 工具与 prefab host 工具继续走平台治理工具面。
+- **外部 harness 适配器统一事件/工具块**：一次性 pi 适配器支持 pi 1.7 JSON 事件（流式文本不重复、思考流、工具 start/end、usage）并发射统一 `AgentBlock v1`；cursor/copilot/gemini/crush/goose 同步发射结构化工具块。
+- **外部 harness 更新韧性**：pi SDK 精确锁版 1.7.0 随包/桌面载荷携带并支持受管 vendor 回退；aw-pi 不做 PATH/CLI 探测，升级 omp/codex 等外部 CLI 不影响 aw-pi；外部引擎可用性/协议错误经 `/api/workshop/harnesses` 与 error 事件显式暴露。
+- **R70 实机验收（全新隔离 home + 真实 `ustc/qwen-flash`）**：默认 aw-pi Project Leader 无显式模型配置完成真实回合；工作区频道按 `plan.md` + `docs/brand.md` 与 `@` 路径气泡开发落地页——消息模式 12/12（12,218B，read/write/bash 统一块 harness=aw-pi，1440/390 无溢出无错误），任务模式 10/10（任务 `0e0c33fe-1c0f-4a38-b113-f06be78e7855` COMPLETED，语义 `<nav>`/meta/FAQ≥3/返回顶部，最终 14,698B，26 个 aw-pi 工具块），另完成真实原生工具与 Skill 探针。
+- **验证**：类型检查、ESLint/RSI 红线、docs 119/0、README lint、i18n 4572、CSS 变量 187、全量单测 3,462 / 3,453 通过 / 0 失败 / 9 跳过、unit-mjs 18/18、插件生命周期 22/22、SDK 出口面 0.34.0、skills 197/0、MCP 14/14、twin provider 5/5、前端生命周期 8/8、生产构建与启动冒烟；证据见 `D:/tmp/aw-r70/`。
+
 ## v0.33.0 — 工作区 @ 路径选择气泡、AML IO 映射回退与 R69 实机验收（2026-12-20）
 
 - **工作区 `@` 路径选择**：会话 composer（以及选择工作项目后的新会话 composer）输入 `@` 时递归列出当前工作区文件/文件夹（仍保留 Agent/成员收件人）；选中项以精致气泡展示在输入框与消息/任务时间线，发送时注入服务端校验后的工作区相对路径（消息落 `x-aw-workspace-mentions` 元数据，任务写入任务正文 part）；继续排除绝对路径、敏感文件、符号链接与依赖缓存目录，递归列表有界且 fail-closed。

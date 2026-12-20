@@ -10,7 +10,7 @@
  */
 import type { AgentSessionEvent } from '../adapters/omp-rpc-client/types'
 
-/** 配置面：只被 aw-pi 读取；写/执行类原生工具在 v1 不可由配置开启（见 spec §5.14） */
+/** 配置面：只被 aw-pi 读取；原生工具受工作区根与密钥净化约束 */
 export interface AwPiAgentConfig {
   provider?: string
   model?: string
@@ -19,9 +19,12 @@ export interface AwPiAgentConfig {
   thinkingLevel?: string
   /** per-agent 模型密钥；缺失时不回落操作员密钥（自定义凭据存储切断） */
   apiKey?: string
-  /** v1 只接受只读四件（read/grep/find/ls）的子集；写/执行类被忽略 */
+  /**
+   * 原生工具白名单。缺省 = 完整工具集（read/grep/find/ls/edit/write/bash，Windows 含 powershell）；
+   * 显式 [] = 关闭原生工具；未知/不可用名称一律忽略（fail-closed）。
+   */
   nativeTools?: string[]
-  /** 仅当显式允许时才登记 HITL 审批；v1 恒按 'never' 处理（保留键，不做行为） */
+  /** 原生审批策略：缺省 'never'（工作区内原生写/执行直接放行）；当前版本保留键，不登记 HITL */
   nativeApproval?: 'never' | 'writes' | 'always'
   promptTimeoutMs?: number
   superviseTimeoutMs?: number
@@ -54,6 +57,8 @@ export interface PiKernelSkill {
   description: string
   filePath: string
   baseDir: string
+  /** 技能来源（builtin/managed/global/configured）；仅用于 pi sourceInfo 诊断 */
+  source?: 'builtin' | 'managed' | 'global' | 'configured'
 }
 
 export interface PiKernelUsage {
@@ -80,11 +85,13 @@ export interface PiKernelToolCall {
   input: Record<string, unknown>
 }
 
-/** 内核回调宿主的面：工具执行、权限裁决与工作区根 */
+/** 内核回调宿主的面：工具执行、权限裁决、工作区根与只读根（工作区 + 技能目录） */
 export interface PiKernelHost {
   callTool(name: string, args: Record<string, unknown>): Promise<{ text: string, isError?: boolean }>
   authorizeToolCall(call: PiKernelToolCall): Promise<{ block: true, reason: string } | undefined>
   workspaceRoots(): string[]
+  /** 只读允许根（原生 read/grep/find/ls 可访问）；缺省回落到 workspaceRoots */
+  readableRoots?(): string[]
 }
 
 export interface PiKernelCreateInput {
@@ -128,6 +135,8 @@ export type PiKernelFactory = (input: PiKernelCreateInput) => Promise<PiKernelPo
 /** 测试注入点：缺省时生命周期层用 kernel/session.ts 的真工厂 */
 export interface AwPiAgentDeps {
   kernelFactory?: PiKernelFactory
+  /** 技能解析注入点（测试用）；缺省走平台技能目录（受控 + 受管/内置/全局门控） */
+  skillResolver?: () => Promise<{ skills: PiKernelSkill[], roots: string[] }>
 }
 
 /** pi 的 thinking 档位，作为 aw-pi 的 effort 取值 */

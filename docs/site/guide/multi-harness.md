@@ -5,7 +5,7 @@
 
 | 接入形态 | 引擎 | 形态说明 |
 |---|---|---|
-| 进程内 | `mock` / `claude` / `aw-pi` | 无外部 CLI:`mock` 是进程内剧本引擎,`claude` 是 Agent SDK 常驻会话,`aw-pi` 是平台自研内核(pi SDK 进程内运行,平台工具直调、会话可恢复;原生写/执行工具未开放) |
+| 进程内 | `mock` / `claude` / `aw-pi` | 无外部 CLI:`mock` 是进程内剧本引擎,`claude` 是 Agent SDK 常驻会话,`aw-pi` 是平台内置默认内核(pi SDK 1.7.0 进程内运行、平台工具直调、会话可恢复;原生 read/grep/find/ls/edit/write/bash 与 Windows PowerShell,Skills 经 pi ResourceLoader 注入,MCP 走平台治理工具面) |
 | 常驻会话(协议) | `omp` / `codex` / `dsh` / `qwen` / `hermes` / `opencode` | 每 Agent 一个长活子进程:`omp` = stdio RPC、`codex` = app-server JSON-RPC、`dsh` / `qwen` / `hermes` = ACP、`opencode` = serve + HTTP/SSE |
 | 无头 CLI(结构化事件流) | `gemini` / `copilot` / `cursor` / `crush` / `goose` / `pi` | 每回合 spawn 一个一次性进程,靠引擎自身 session id 续接:`gemini` / `cursor` = stream-json、`copilot` = JSONL、`crush` = `run -q`、`goose` = stream-json、`pi` = `-p --mode json` |
 
@@ -24,6 +24,8 @@
 离线或受控环境可预置受管副本：把它安装到 `<configRoot>/harness/aw-pi/vendor` 的
 上级目录（即 `vendor/node_modules` 内），常规解析失败时内核会自动回退到该副本加载；
 两路都失败时错误信息会给出精确的修复指引。
+
+外部 harness（omp / codex / opencode / claude / qwen / hermes / gemini 等）来自本机 CLI 或独立 SDK，平台仅通过 PATH/可用性探测与各适配器接入；升级这些外部工具不会替换或破坏 aw-pi 的锁版内核。平台不会自动升级外部 CLI；外部引擎未安装或协议行为变化时，`/api/workshop/harnesses` 的可用性状态与回合 `error` 事件会显式暴露，适配器按统一事件接口归一（无法映射的字段忽略，不导致平台崩溃）。
 
 自定义模型网关登记在 `<configRoot>/harness/aw-pi/models.json`（与 pi 的文件格式一致：
 `providers.<id>` 下含 `baseUrl`、`api`、`models[]`）。该文件同时是频道/成员配置里
@@ -46,6 +48,7 @@ aw-pi 的 provider/model 候选来源；未登记所需 provider/model 时回合
 |---|---|---|---|---|---|
 | mock | 进程内剧本(无 LLM) | — | ✅ | — | 联调用(无外部依赖全链路) |
 | claude | Agent SDK 进程内常驻会话(`query()` + AsyncIterable 流式输入) | ✅(ANTHROPIC_BASE_URL 网关,智谱 Anthropic 兼容实测) | ✅ 流式输入 | ✅ canUseTool | ✅ 全绿 |
+| aw-pi | pi SDK 1.7.0 进程内(`createAgentSession`),平台工具直调,原生 read/write/edit/bash + Skills | ✅(受管 `harness/aw-pi/models.json`) | ✅ 内核 steer | ❌(无原生审批通道) | ✅ 真实 qwen-flash 原生工具/Skill/落地页与任务闭环 |
 
 ### 常驻会话(协议)
 
