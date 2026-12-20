@@ -171,6 +171,23 @@ test('tagged frame adapter enforces line/product in SQL; untagged legacy frames 
   ], scope), [{ lineId: 'ln-product-scope', productId: 'prod-fixed', at: 1 }])
 })
 
+test('daq_frames layout uses node-configured range instead of incompatible template range', async () => {
+  const nodeRepo = getDaqNodeRepo()
+  nodeRepo.insert(new DaqNode({
+    id: 'dn-vector-range', templateRef: 'thickness-scan', name: '宽量程轮廓',
+    lineId: 'ln-product-scope', driver: 'mock', unit: 'mm', min: 1, max: 5, decimals: 3,
+  }))
+  getAgentNodeBindingRepo().bind(AGENT, 'dn-vector-range', 'daq', 'auto')
+  await tsdb.writeFrames([{
+    nodeId: 'dn-vector-range', tsMs: NOW - 1000, kind: 'vector', lineId: 'ln-product-scope',
+    productId: 'prod-fixed', points: 2, meta: { points: [2.1, 2.2] }, metrics: { avg: 2.15 },
+  }])
+  const r = await toolDaqFrames(AGENT, { node_id: 'dn-vector-range', from_ms: NOW - 60_000, to_ms: NOW })
+  assert.equal(r.isError, undefined, r.text)
+  assert.match(r.text, /量程 1~5/, 'layout must use node range 1–5')
+  assert.doesNotMatch(r.text, /0\.4~0\.65/, 'layout must not expose stale template range')
+})
+
 test('legacy scope=all without trusted scope still spans products', async () => {
   const r = await toolDaqQuery(AGENT, {
     node_id: 'dn-product-scope',

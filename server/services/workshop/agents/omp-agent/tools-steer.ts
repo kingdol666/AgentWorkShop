@@ -213,6 +213,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
   }
 
   private async superviseTurn(snapshot: SupervisionSnapshot, ctx: AgentRunContext, scope: ExecutionScope, opts?: SupervisionOptions): Promise<SupervisionDecision[]> {
+    this.resetOmpToolEventDedupe()
     const turnSignal = opts?.signal ? AbortSignal.any([scope.signal, opts.signal]) : scope.signal
     if (turnSignal.aborted) return []
     await this.retireEndedSupervisionClient(snapshot.activeRootId ?? null)
@@ -302,6 +303,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
         if (resolved) return
         const event = this.canonicalToolEvent(rawEvent)
         if (!event) return
+        if (this.isDuplicateOmpToolPhase(event)) return
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
           recordOmpAgentTeamToolEvent(event, {
             agentId: this.selfAgentId,
@@ -497,6 +499,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
     if (!client) {
       throw new Error('omp 客户端未就绪')
     }
+    this.resetOmpToolEventDedupe()
     // 上下文门控(≥70% 时在回合间隙先压缩再发 prompt;等待有界,失败放行)
     await this.contextGate('pre-prompt')
     const scope = this.currentTurnScope
@@ -625,6 +628,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
         && JSON.stringify(event.message.content).includes('[Host tool names for this turn]')) return
       const canonical = this.canonicalToolEvent(event)
       if (!canonical) return
+      if (this.isDuplicateOmpToolPhase(canonical)) return
       for (const mapped of this.mapOmpEvent(canonical, taskId, { runId, messageId })) {
         flushDelta()
         enqueue(mapped)

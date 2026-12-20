@@ -47,5 +47,7 @@ export interface HostToolBridgeContext {
    * 不携带任何工业授权(空 recipes/无 hash)。两字段都缺 → 工具面无会话身份。
    */
   trustedSessionId?: string | null
+  /** Trusted session working directory (runtime cwd); never populated from tool arguments. */
+  workspaceRoot?: string | null
   getWorkspace(): AgentWorkspace | null
 }

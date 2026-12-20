@@ -502,7 +502,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
     const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
       ? undefined
       : ctx.channelSessionScope
-    const run = () => dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined)
+    const run = () => dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined, ctx.workspaceRoot ?? undefined)
     const scope = currentExecutionScope()
     const manager = globalThis.__workshopManager
     const sessionId = ctx.channelSessionScope?.sessionId ?? ctx.trustedSessionId
@@ -667,7 +667,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
         const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
           ? undefined
           : ctx.channelSessionScope
-        return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined)
+        return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined, ctx.workspaceRoot ?? undefined)
       }
     }
     return { text: `未知工具: ${req.toolName}`, isError: true }

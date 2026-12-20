@@ -1,3 +1,13 @@
+## v0.34.1 — 审批/HITL 等待有界、跨频道优化锁预检、OMP 工具事件去重、AML 单长批次时间切分与 DAQ 导出/量程修复；R71–R73 实机验收（2026-12-20）
+
+- **审批与等待全链路有界**：hold 模式新增 `security.hitl_hold_max_ms` 上限（默认 24h，周期催办但到期自动取消并通知）；终端 HITL 对话框不再因有人观看而无限暂停；外部引擎 `harness.hitl_timeout_ms` 对 0/非法值回落 5 分钟默认值；超时/配方等待参数清洗非法值。延迟审批保持后台挂起：工具调用立即返回 `awaiting_approval`，批准后后台执行并发送异步回执自动唤醒 Agent；超时自动取消并送回收敛回执。REST `invoke` 新增 `async:true` 立即返回 `invocation_id`，支持轮询 `/api/workshop/agent-tools/invocations/:id` 查看结果与待审批摘要，长审批不再挂死 HTTP。
+- **跨频道优化锁预检**：`recipe_trial` / `recipe_apply` / `recipe_rollback(dispatch=true)` 在挂 HITL 卡前检测跨频道 open 优化锁，点名记录/发起方/频道并快速拒绝（不建卡、不碰设备）；rollback dispatch 统一写入 Agent 元数据。
+- **OMP 工具事件去重**：按回合内 `callId+phase` 合并 `host_tool_call` 合成事件与本机 session 事件，避免重复 `agent.block`/任务历史/审计，单次调用仅保留一对 start/end。
+- **AML 单长批次时间隔离切分**：批次数不足以按批切出非空 val/test 时回退时间顺序切分（`split.mode='by_time'`、三段 blocks、分界丢弃重叠滑窗；H=5/F=3 每界丢 7 窗），构建输出明确切分模式及丢弃原因，manifest/report 记录 `splitMode`/blocks。
+- **DAQ 模板量程/指标修复 + R71 工作区导出增强**：落在节点量程外的模板指标阈值被忽略（1–5mm 壁厚节点不再因模板 0.4–0.65mm 常驻误报）；`daq_frames` 布局与导出向量元数据改用节点配置量程/单位；并入 R71 工作区直出安全校验、标量/向量/图像统计、向量指标聚合、帧分页/`max_frames` 与 MES `in_workspace`。
+- **R71–R73 实机验收**（隔离 home、真实 deepseek-flash、五协议仿真）：aw-pi/omp 工作区对话任务各 5/5；产线查询含节点量程 1–5 输出；aw-pi 经真实 Computer Use UI 批准 `ap-21b80031`、omp 经 API 批准 `ap-bb0060aa`，均 5/5 独立回读+账本锚点+异步回执+自动唤醒回复；未处理停线审批 6 秒窗口超时自动取消；跨频道锁预检 21ms 拒绝且零卡零锚点；OMP 自主候选拒绝零设备变更；单长 run 43 分钟数据集 by_time 2546 窗（1782/382/382）；停线→数据集→再开线 12/12 verified；双 harness 导出 14 节点无截断含统计/宽表/向量/图像，OMP 事件无重复 phase；工具矩阵 12/12。
+- **验证**：类型检查、ESLint/RSI 红线、docs 119/0（147 设置项 / 49 live / 98 restart）、README lint、i18n 4573、CSS 变量 187、全量单测 3,477 / 3,468 通过 / 0 失败 / 9 跳过、unit-mjs 18/18、插件生命周期 22/22、SDK 出口面 0.34.1、skills 197/0、MCP 14/14、twin provider 5/5、前端生命周期 8/8、生产构建与启动冒烟 6/6；证据见 `D:/tmp/aw-r73/`。
+
 ## v0.34.0 — aw-pi 完整原生工具、Skills、默认项目执行 harness 与统一工具块渲染；R70 实机验收（2026-12-20）
 
 - **默认项目执行 harness 切到 aw-pi**：项目创建（REST/UI）、项目蓝图/办公室 Project Leader、频道/模板/成员表单、内置开发模板与蓝图频道 lead 默认均为 `aw-pi`（`shared/harness-defaults.ts`），`mock` 仅显式演示/测试用途。

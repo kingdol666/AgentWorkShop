@@ -30,10 +30,17 @@ const make = (metricRules?: Record<string, unknown>) => ctrl.create({
   ...(metricRules !== undefined ? { metricRules } : {}),
 })
 
-test('无覆盖：模板 0.62 仍会把 1.98 判 alarm（复现）', () => {
-  const node = make()
+test('无覆盖且节点量程不含模板阈值：越量程模板阈值被忽略，不误报', () => {
+  const node = make() // 节点量程 0.8–3mm，模板 alarmHigh 0.62mm 在量程之外
   ctrl.evaluateMetricAlarms(node, tpl, { avg: 1.98, max: 1.981 })
-  assert.equal(node.state, 'alarm')
+  assert.notEqual(node.state, 'alarm')
+  // 若节点量程确实包含模板阈值（0.4–3mm），模板语义继续生效，1.98 仍判 alarm（需要 metricRules 覆盖）
+  const wide = ctrl.create({
+    name: 'P5宽量程壁厚', templateRef: 'thickness-scan', driver: 'mock',
+    unit: 'mm', min: 0.4, max: 3, decimals: 3, intervalMs: 5000,
+  })
+  ctrl.evaluateMetricAlarms(wide, tpl, { avg: 1.98, max: 1.981 })
+  assert.equal(wide.state, 'alarm')
 })
 
 test('有覆盖：1.981 不 alarm；2.9 才 alarm', () => {

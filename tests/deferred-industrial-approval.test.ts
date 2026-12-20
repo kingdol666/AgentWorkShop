@@ -73,6 +73,49 @@ for (const outcome of ['approved', 'denied', 'expired', 'interrupted', 'turn-fai
   })
 }
 
+test('deferred approval stays pending in background, auto-cancels on timeout, and delivers an expired receipt', async () => {
+  const notices: PlatformNotice[] = []
+  const delivered = Promise.withResolvers<undefined>()
+  setPlatformNoticeSink({
+    claim: () => true,
+    deliver: (notice) => {
+      notices.push(notice)
+      if (notice.kind === 'tool-result') delivered.resolve(undefined)
+      return true
+    },
+  })
+  const runtime = new AbortController()
+  let writes = 0
+  const result = await runWithExecutionScope({
+    agentId: 'clone-expiry', channelId: 'channel-exp', runtimeSignal: runtime.signal, signal: runtime.signal, assertActive: () => {},
+  }, () => runWithDeferredIndustrialApproval({
+    tool: 'recipe_trial', sessionId: 'session-expiry', assertActive: () => {},
+  }, async () => {
+    const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+    const decision = await getToolApprovals().request('clone-expiry', 'recipe:rc-expiry', 'dcw', 'deferred expiry test', { timeoutMs: 60 })
+    if (decision.approved) writes += 1
+    return { text: `approved=${decision.approved};${decision.comment}`, isError: false }
+  }))
+  assert.equal(JSON.parse(result.text).status, 'awaiting_approval')
+  assert.equal(writes, 0)
+  assert.equal(notices.length, 0, 'no receipt until the human decision or timeout')
+  await Promise.race([
+    delivered.promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout receipt not delivered')), 2000)),
+  ])
+  assert.equal(writes, 0, 'expired approval must never execute')
+  const toolResults = notices.filter(n => n.kind === 'tool-result')
+  assert.equal(toolResults.length, 1)
+  const notice = toolResults[0]
+  assert.equal(notice?.ok, false)
+  const summary = JSON.parse(String(notice?.summary ?? '{}'))
+  assert.equal(summary.decision, 'expired')
+  assert.match(String(summary.feedback), /超时未处理/)
+  assert.match(String(summary.result), /approved=false/)
+  assert.ok(notices.some(n => n.kind === 'hitl-note'), 'expiry also emits an operator/agent hitl note')
+  runtime.abort(new ExecutionTurnSettled())
+})
+
 test('an invocation with no approval returns its original result without a callback', async () => {
   const runtime = new AbortController()
   const result = await runWithExecutionScope({

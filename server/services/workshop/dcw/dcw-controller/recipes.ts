@@ -497,6 +497,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     description?: string
     agentDispatch?: boolean
     agentApprovalId?: string
+    agentTrialMeta?: Omit<DcwWriteMeta, 'source' | 'approvalId'>
     executionScope?: ExecutionScope
     emergency?: boolean
   }): Promise<{ recipe: RecipeView, run: RecipeRunView, definitionNoop?: boolean }> {
@@ -516,6 +517,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     const run = await this.applyRecipe(recipeId, {
       agentDispatch: opts.agentDispatch,
       agentApprovalId: opts.agentApprovalId,
+      agentTrialMeta: opts.agentTrialMeta,
       executionScope: opts.executionScope,
       emergency: opts.emergency,
     })

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { alignSeriesToGridNearest } = await import('../server/services/workshop/aml/dataset-builder')
+const { alignSeriesToGridNearest, planTimeBlockSplit } = await import('../server/services/workshop/aml/dataset-builder')
 
 const G = 1_700_000_000_000
 const BEAT = 1_000
@@ -53,4 +53,33 @@ test('PR166: exact timestamps win, tolerance boundary is accepted, beyond tolera
   assert.deepEqual(boundary.values, [30], 'a sample exactly at tolerance remains valid')
   assert.equal(beyond.values[0], Number.NaN, 'a sample beyond tolerance is missing')
   assert.equal(beyond.missing, 1)
+})
+
+test('single-run time-block split keeps train/val/test non-empty with non-overlapping windows', () => {
+  const H = 5
+  const F = 3
+  const gap = H + F - 1
+  const plan = planTimeBlockSplit(100, 0.15, 0.15, gap)
+  assert.ok(plan)
+  assert.deepEqual([plan.train.count, plan.val.count, plan.test.count], [60, 13, 13])
+  assert.equal(plan.droppedWindows, 14)
+  assert.equal(plan.train.start, 0)
+  assert.equal(plan.val.start, plan.train.start + plan.train.count + gap)
+  assert.equal(plan.test.start, plan.val.start + plan.val.count + gap)
+  assert.equal(plan.test.start + plan.test.count, 100)
+  // 相邻段的窗口观测区间 [i, i+H+F-1] 不得重叠：起点差需 ≥ H+F
+  const trainLast = plan.train.start + plan.train.count - 1
+  const valLast = plan.val.start + plan.val.count - 1
+  assert.ok(plan.val.start - trainLast >= H + F)
+  assert.ok(plan.test.start - valLast >= H + F)
+})
+
+test('time-block split skips disabled splits and rejects insufficient windows', () => {
+  const plan = planTimeBlockSplit(50, 0, 0.2, 4)
+  assert.ok(plan)
+  assert.equal(plan.val.count, 0)
+  assert.ok(plan.train.count >= 1 && plan.test.count >= 1)
+  assert.equal(plan.test.start + plan.test.count, 50)
+  assert.equal(planTimeBlockSplit(2, 0.15, 0.15, 7), null, 'not enough windows for three disjoint splits')
+  assert.equal(planTimeBlockSplit(1, 0.15, 0.15, 7), null)
 })

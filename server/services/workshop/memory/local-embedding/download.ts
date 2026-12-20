@@ -187,7 +187,16 @@ export async function downloadFile(
           })
         })
         res.on('data', (chunk: Buffer) => relay.write(chunk))
-        await Promise.all([pipeline(relay, counter, createWriteStream(target)), completion])
+        const writeDone = pipeline(relay, counter, createWriteStream(target))
+        try {
+          await Promise.all([writeDone, completion])
+        }
+        catch (err) {
+          // 等写流真正关闭后再抛错，避免 Windows 上外层清理 .part 时文件仍被占用而残留
+          relay.destroy(err as Error)
+          await writeDone.catch(() => {})
+          throw err
+        }
         if (!res.complete) throw new Error('连接提前关闭')
         const size = (await stat(target)).size
         if (size === 0) throw new Error('下载内容为空')
@@ -206,12 +215,12 @@ export async function downloadFile(
       lastError = err
       // 失败/取消：进度回滚到本文件开始前（跨源重试时也不累计失败字节）
       job.received = receivedBefore
-      if (signal.aborted) throw err
-      // 换镜像重试；上一源的半截文件清掉
+      // 清理半截 .part（写流已关闭；Windows 上给少量重试避免瞬时占用）；取消时同样清理
       try {
-        rmSync(join(dir, `${file.name}.part`), { force: true })
+        rmSync(join(dir, `${file.name}.part`), { force: true, maxRetries: 3, retryDelay: 20 })
       }
-      catch { /* 清理失败不阻断换源 */ }
+      catch { /* 清理失败不阻断换源/取消 */ }
+      if (signal.aborted) throw err
     }
   }
   throw lastError instanceof Error ? lastError : new Error('所有下载源均失败')
@@ -278,7 +287,7 @@ export function startModelDownload(modelId: string): DownloadJob {
       for (const f of def.files) {
         for (const name of [`${f.name}.part`, f.name]) {
           try {
-            rmSync(join(dir, name), { force: true })
+            rmSync(join(dir, name), { force: true, maxRetries: 3, retryDelay: 20 })
           }
           catch { /* 忽略 */ }
         }

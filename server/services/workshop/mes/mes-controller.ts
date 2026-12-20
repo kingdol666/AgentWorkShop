@@ -24,6 +24,7 @@ import { mesDataHookCode, mesRequestHookCode, runMesDataHook, runMesRequestHook,
 import type { MesHookArtifact, MesHookData } from './mes-hook'
 import { archiveMesImageRows, bridgeMesHistory } from './mes-bridge'
 import type { MesBridgeOutcome } from './mes-bridge'
+import { resolveWorkspaceExportDir } from '../sessions/workspace-export'
 
 /** mes-rest 驱动 kind(并行工作流收编进 DcwDriverKind 联合;此处按字符串经注册表解析,不 import 驱动实现) */
 export const MES_REST_DRIVER_KIND = 'mes-rest'
@@ -298,8 +299,10 @@ export interface MesExportArgs {
   max_rows?: number | string
   /** 透传给 requestHook 的调用参数 */
   param?: unknown
-  /** 导出子目录(相对 <数据根>/mes-exports;绝对路径须落在 AW_MES_EXPORT_ROOT 内) */
+  /** 导出子目录(相对 <数据根>/mes-exports;绝对路径须落在 AW_MES_EXPORT_ROOT 内;in_workspace=true 时相对当前会话工作目录) */
   folder?: string
+  /** 导出到当前会话工作目录(需 runtime 注入可信 workspaceRoot;folder 为相对工作目录的子目录,缺省 mes-exports/<export_id>) */
+  in_workspace?: boolean | string
   title?: string
   note?: string
   /** 标量节点是否生成按时间对齐的 merged.csv(缺省 true) */
@@ -927,7 +930,7 @@ export function createMesController(deps: Partial<MesControllerDeps> = {}) {
    * 每个导出目录都写 manifest.json + README.md(字段含义/单位/量程/产线批次上下文),
    * Agent 与离线分析器都能直接读懂,不需要回读平台。
    */
-  async function exportData(agentId: string, args: MesExportArgs): Promise<MesToolResult & { dir?: string, manifestPath?: string, rows?: number }> {
+  async function exportData(agentId: string, args: MesExportArgs, workspaceRoot?: string): Promise<MesToolResult & { dir?: string, manifestPath?: string, rows?: number }> {
     const vis = await resolveVisibleIds(agentId, args.ids)
     if (!vis.ok) return { text: vis.text, isError: true }
     const from = String(args.from ?? '').trim()
@@ -947,13 +950,27 @@ export function createMesController(deps: Partial<MesControllerDeps> = {}) {
       return { text: `导出过于频繁:每 60 秒最多 ${MES_RATE_MAX_CALLS} 次。请稍后再试。`, isError: true }
     }
 
-    const root = process.env.AW_MES_EXPORT_ROOT
-      ? resolve(process.env.AW_MES_EXPORT_ROOT)
-      : join(ensureDataDir(), 'mes-exports')
     const exportId = `mesexp-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${randomUUID().slice(0, 6)}`
-    const where = resolveUnderRoot(root, String(args.folder ?? ''), exportId)
-    if (!where.ok) return { text: where.text, isError: true }
-    const dir = where.dir
+    const inWorkspace = args.in_workspace === true || args.in_workspace === 'true'
+    const folderArg = String(args.folder ?? '').trim()
+    let dir: string
+    let storageKind: 'workspace' | 'data' = 'data'
+    let workspaceRel = ''
+    if (inWorkspace) {
+      workspaceRel = folderArg || `mes-exports/${exportId}`
+      const resolved = resolveWorkspaceExportDir(workspaceRoot, workspaceRel, { label: 'MES 导出' })
+      if (!resolved.ok) return { text: resolved.error, isError: true }
+      dir = resolved.dir
+      storageKind = 'workspace'
+    }
+    else {
+      const root = process.env.AW_MES_EXPORT_ROOT
+        ? resolve(process.env.AW_MES_EXPORT_ROOT)
+        : join(ensureDataDir(), 'mes-exports')
+      const where = resolveUnderRoot(root, folderArg, exportId)
+      if (!where.ok) return { text: where.text, isError: true }
+      dir = where.dir
+    }
     mkdirSync(dir, { recursive: true })
 
     const title = String(args.title ?? '').trim() || `MES 数据导出 ${exportId}`
@@ -1219,6 +1236,7 @@ export function createMesController(deps: Partial<MesControllerDeps> = {}) {
     const manifest = {
       schema: 'aw.mes-export/1',
       export_id: exportId,
+      destination: storageKind,
       created_at: new Date().toISOString(),
       title,
       note,
@@ -1267,12 +1285,13 @@ export function createMesController(deps: Partial<MesControllerDeps> = {}) {
 
     const lines = manifestNodes.map(n => `- ${String(n.name)}(${String(n.id)}) [${String(n.format)}] ${String(n.rows)} 行 → ${String(n.file)}`)
     const failText = failures.length > 0 ? `\n失败节点(${failures.length}):\n${failures.map(f => `  - ${f}`).join('\n')}` : ''
+    const workspaceNote = storageKind === 'workspace' ? `\n工作目录直出: ${workspaceRel}(相对当前会话工作目录;可用 read/bash 直接分析)` : ''
     return {
       isError: failures.length > 0,
       dir,
       manifestPath,
       rows: totalRows,
-      text: `MES 数据已导出(${manifestNodes.length}/${vis.nodes.length} 个点位,共 ${totalRows} 行):\n${lines.join('\n')}${mergedFile ? `\n- 多参数宽表: ${mergedFile}` : ''}${failText}\n\n目录: ${dir}\n语义清单: ${manifestPath}\n说明: README.md\n\n离线分析请直接读取上述文件;在线继续取数用 mes_fetch/mes_dataset_read。`,
+      text: `MES 数据已导出(${manifestNodes.length}/${vis.nodes.length} 个点位,共 ${totalRows} 行):\n${lines.join('\n')}${mergedFile ? `\n- 多参数宽表: ${mergedFile}` : ''}${failText}\n\n目录: ${dir}${workspaceNote}\n语义清单: ${manifestPath}\n说明: README.md\n\n离线分析请直接读取上述文件;在线继续取数用 mes_fetch/mes_dataset_read。`,
     }
   }
 

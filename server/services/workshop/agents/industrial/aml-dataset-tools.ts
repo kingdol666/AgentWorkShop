@@ -289,12 +289,15 @@ export async function toolAmlDatasetBuild(agentId: string, args: {
     const lagLines = report.lagEstimates.map(l =>
       `- ${amlNodeName(l.controlId)} → ${amlNodeName(l.targetId)}:滞后 ${l.lagSteps} 拍(≈${fmtAmlNum((l.lagSteps * beatMs) / 1000, 1)}s),互相关 ${l.corr.toFixed(2)}`)
     const dropLines = report.runsDropped.map(d => `- ${d.runId}: ${d.reason}`)
+    const splitNote = report.splitMode === 'by_time'
+      ? '\n  切分模式: 批次不足，已采用时间隔离切分(按时间顺序 train→val→test，分界丢弃重叠滑窗防泄漏；单长 run 用例可用于内置线性/静态训练器)'
+      : ''
     return {
       text: [
         `数据集构建完成:`,
         `  dataset_id: ${dataset.id}`,
         `  三元组: 产线 ${dataset.lineId} / 产品 ${getDcwProductRepo().byId(dataset.productId)?.name ?? dataset.productId} / 配方 ${getDcwRecipeRepo().byId(dataset.recipeId)?.name ?? dataset.recipeId}(purpose=${purpose},beat=${beatMs}ms,history=${historySteps},horizon=${horizonSteps})`,
-        `  行数 ${dataset.rowCount} | 窗口 train ${report.windowCount.train} / val ${report.windowCount.val} / test ${report.windowCount.test} | 批次 ${report.runsUsed.length} 个参与构建`,
+        `  行数 ${dataset.rowCount} | 窗口 train ${report.windowCount.train} / val ${report.windowCount.val} / test ${report.windowCount.test} | 批次 ${report.runsUsed.length} 个参与构建${splitNote}`,
         cleanLines.length ? `\n逐节点清洗摘要:\n${cleanLines.join('\n')}` : null,
         lagLines.length ? `\n滞后估计(控制→目标,正 = 控制领先;训练/调参时参考):\n${lagLines.join('\n')}` : null,
         dropLines.length ? `\n丢弃批次(${dropLines.length}):\n${dropLines.join('\n')}` : null,
@@ -335,6 +338,7 @@ export async function toolAmlDatasetStats(_agentId: string, args: { dataset_id?:
     text: [
       `数据集 ${datasetId} 统计报告(beat=${beatMs}ms,history=${spec.window?.historySteps ?? '?'} 拍,horizon=${spec.window?.horizonSteps ?? '?'} 拍,purpose=${spec.purpose ?? '-'})`,
       `  三元组: ${dataset.lineId} / ${dataset.productId} / ${dataset.recipeId} | 行数 ${dataset.rowCount} | 批次 ${dataset.runIds.length}(${report.runsUsed.length} 参与构建)| 创建 ${dataset.createdAt.slice(0, 19).replace('T', ' ')}`,
+      report.splitMode === 'by_time' ? '  切分模式: by_time(单/少批次时间隔离切分，按时间顺序 train→val→test，分界丢弃重叠窗口防泄漏)' : null,
       statLines.length ? `\n逐节点统计(train 切分):\n${statLines.join('\n')}` : null,
       lagLines.length ? `\n控制→目标滞后(互相关峰值,正 = 控制领先):\n${lagLines.join('\n')}` : null,
       (report.actionCoverage ?? []).length

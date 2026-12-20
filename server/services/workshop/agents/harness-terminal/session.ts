@@ -120,5 +120,6 @@ export function handleUiRequest(session: TerminalSession, frame: Record<string, 
     options: view.options,
     message: view.message,
   })
-  if (session.listeners.size === 0) armParkTimer(session)
+  // 无论是否有终端观看者，对话框等待都要有界：后台挂起等待人工，超时自动取消。
+  armParkTimer(session)
 }

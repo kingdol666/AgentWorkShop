@@ -130,6 +130,14 @@ class MappingOmpAgent extends OmpRpcAgentImpl {
   map(event: PiKernelEvent) {
     return this.mapOmpEvent(event, undefined)
   }
+
+  resetDedupe() {
+    this.resetOmpToolEventDedupe()
+  }
+
+  duplicate(event: PiKernelEvent) {
+    return this.isDuplicateOmpToolPhase(event as never)
+  }
 }
 
 const omp = new MappingOmpAgent({ agentId: 'mapping-test', channelId: CH })
@@ -221,6 +229,22 @@ test('OMP native todo projects the returned full phase snapshot, not append argu
   ])
   assert.doesNotMatch(JSON.stringify(end), /private/)
   assert.deepEqual(toolFrame(omp.map({ type: 'tool_execution_end', toolName: 'todo', result: { details: { phases: [] } } })).todos, [])
+})
+
+test('OMP duplicate host/native tool phases are dropped once per callId+phase', () => {
+  const agent = new MappingOmpAgent({ agentId: 'dedupe-test', channelId: CH })
+  agent.resetDedupe()
+  const start = { type: 'tool_execution_start', toolName: 'daq_query', toolCallId: 'call_dup_1', args: {} } as never
+  const end = { type: 'tool_execution_end', toolName: 'daq_query', toolCallId: 'call_dup_1', result: 'ok' } as never
+  assert.equal(agent.duplicate(start), false, 'first start is kept')
+  assert.equal(agent.duplicate(start), true, 'duplicate start from the second event stream is dropped')
+  assert.equal(agent.duplicate(end), false, 'first end is kept')
+  assert.equal(agent.duplicate(end), true, 'duplicate end is dropped')
+  const noId = { type: 'tool_execution_start', toolName: 'legacy' } as never
+  assert.equal(agent.duplicate(noId), false, 'callId-less frames are not deduped')
+  assert.equal(agent.duplicate(noId), false)
+  agent.resetDedupe()
+  assert.equal(agent.duplicate(start), false, 'a new turn starts with a clean dedupe set')
 })
 
 test('agent_settled 记录 aborted 且不产出事件', () => {

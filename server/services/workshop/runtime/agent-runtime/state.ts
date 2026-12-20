@@ -199,6 +199,12 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
     if (typeof attach === 'function') attach.call(this.impl, deps.workspace)
   }
 
+  /** 可信会话工作目录(runtime 配置注入的 cwd);仅用于工作目录导出等可信定位。 */
+  get workspaceRoot(): string | null {
+    const cwd = this.agentConfig.cwd
+    return typeof cwd === 'string' && cwd.trim() ? cwd.trim() : null
+  }
+
   /** 投递消息;idle 时立即唤醒消费。返回 false = 信箱已关闭(停机窗口),消息未落地。 */
   enqueue(message: A2AMessage): boolean {
     return this.deps.mailbox.enqueue(message)

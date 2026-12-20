@@ -16,17 +16,11 @@ export function subscribeTerminal(
 ): (() => void) | null {
   const session = sessions.get(pid)
   if (!session) return null
-  const wasEmpty = session.listeners.size === 0
   session.listeners.add(listener)
-  if (wasEmpty && session.pendingHitl) {
-    // 有人观看:暂停 park 倒计时(真 HITL 等待无上限;观看者离开后重新计时)
-    clearParkTimer(session)
-    getHitlRegistry().setParkDeadline('omp-dialog', session.pendingHitl.id, null)
-  }
+  // 观看终端不会暂停/延长对话框等待上限：无人处理到点仍自动取消，避免永久挂起。
+  if (session.pendingHitl) armParkTimer(session)
   return () => {
     session.listeners.delete(listener)
-    // 订阅者归零时若还有待应答对话框:park 倒计时(超时自动取消;不再是秒取消)
-    if (session.listeners.size === 0 && session.pendingHitl) armParkTimer(session)
   }
 }
 

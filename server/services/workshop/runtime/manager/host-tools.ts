@@ -169,6 +169,7 @@ export abstract class ManagerHostTools extends ManagerA2A {
           state,
           channelSessionScope,
           trustedSessionId: state.sessionId,
+          workspaceRoot: runtime.workspaceRoot,
           getWorkspace: () => runtime.workspace,
         }, { toolName: input.tool, arguments: input.args ?? {} }))
       }
@@ -200,6 +201,7 @@ export abstract class ManagerHostTools extends ManagerA2A {
           state,
           channelSessionScope,
           trustedSessionId: state.sessionId,
+          workspaceRoot: runtime?.workspaceRoot ?? null,
           getWorkspace: () => workspace,
         }, { toolName: input.tool, arguments: input.args ?? {} }))
       }

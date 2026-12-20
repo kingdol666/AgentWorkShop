@@ -225,7 +225,13 @@ export interface DaqRuntimeSettings {
 
 export const memorySettings = (): MemorySettings => section<MemorySettings>('memory')
 export const ompSettings = (): OmpSettings => section<OmpSettings>('omp')
-export const harnessSettings = (): HarnessSettings => section<HarnessSettings>('harness')
+export const harnessSettings = (): HarnessSettings => {
+  const s = section<HarnessSettings>('harness')
+  // 无人应答的权限审批必须有界：0/非法值一律回落缺省 5min（禁止无限等待把回合挂死）。
+  const raw = Number(s.hitl_timeout_ms)
+  const hitlTimeout = Number.isFinite(raw) && raw > 0 ? Math.min(Math.max(Math.round(raw), 1000), 3_600_000) : 300_000
+  return { ...s, hitl_timeout_ms: hitlTimeout }
+}
 export const dcwSettings = (): DcwSettings => section<DcwSettings>('dcw')
 export const workshopSettings = (): WorkshopSettings => section<WorkshopSettings>('workshop')
 
@@ -316,16 +322,29 @@ export function daqRuntimeSettings(): DaqRuntimeSettings {
     },
   }
 }
+function positiveTimeoutMs(raw: unknown, fallback: number, max: number): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) return fallback
+  return Math.min(Math.max(Math.round(n), 1), max)
+}
+
 export function securityHitlTimeoutMs(): number {
-  return Number(effective()['security.hitl_timeout_ms'] ?? 180_000)
+  return positiveTimeoutMs(effective()['security.hitl_timeout_ms'], 180_000, 86_400_000)
+}
+
+/**
+ * hold 模式的最长等待时限：审批仍后台挂起等待人工，但长时间无人处理必须自动取消
+ * （默认 24h），避免 hold 把工具调用/回合永久挂死。
+ */
+export function securityHitlHoldMaxMs(): number {
+  return positiveTimeoutMs(effective()['security.hitl_hold_max_ms'], 86_400_000, 2_592_000_000)
 }
 
 /**
  * HITL 超时语义(2026-10-08 生产化):security.hitl_timeout_mode
  *  - 'reject'(缺省):超时按拒绝收敛(fail-closed,原行为);
- *  - 'hold':手动模式生产语义 —— 审批**不自动拒**,周期催办直至人工裁决
- *    (回合终止/解绑照旧收敛拒绝,不会悬挂)。真人在环的产线用 hold,
- *    无人值守环境保持 reject。
+ *  - 'hold':手动模式生产语义 —— 周期催办并等待人工裁决，但受 security.hitl_hold_max_ms
+ *    上限约束，超过最长等待时限仍自动取消并通知（回合终止/解绑照旧收敛拒绝，不会悬挂）。
  */
 export function securityHitlTimeoutMode(): 'reject' | 'hold' {
   const v = String(effective()['security.hitl_timeout_mode'] ?? 'reject').trim().toLowerCase()
@@ -334,7 +353,7 @@ export function securityHitlTimeoutMode(): 'reject' | 'hold' {
 
 /** 整包方案审批超时窗(security.recipe_dispatch_timeout_ms,默认 30min;超时按拒绝收敛;独立于单参数 HITL 超时) */
 export function securityRecipeDispatchTimeoutMs(): number {
-  return Number(effective()['security.recipe_dispatch_timeout_ms'] ?? 1_800_000)
+  return positiveTimeoutMs(effective()['security.recipe_dispatch_timeout_ms'], 1_800_000, 86_400_000)
 }
 
 export interface AmlSettings {

@@ -21,6 +21,7 @@ import { AppError } from '@/server/utils/errors'
 import { zValidator } from '@/server/utils/validate'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { validateSaveMemoryArgs } from '@/server/services/workshop/agents/host-tool-bridge/tools/memory-args'
+import { startAsyncInvocation } from '@/server/services/workshop/agents/tool-invocation-store'
 import type { AgentChannelManager } from '@/server/services/workshop/runtime/manager'
 
 /**
@@ -32,6 +33,8 @@ const invokeSchema = z.object({
   agentId: z.string().trim().min(1, 'agentId required'),
   tool: z.string().trim().min(1, 'tool required').regex(/^[a-z0-9_]{1,64}$/, 'tool 名只能是 [a-z0-9_] 且不超过 64 字符'),
   args: z.record(z.string(), z.unknown()).optional().default({}),
+  /** true = 不等待工具（含 HITL 审批/长任务）完成，立即返回 invocation_id 供轮询 */
+  async: z.boolean().optional(),
 })
 
 /**
@@ -51,7 +54,7 @@ export default defineApiHandler(async (event) => {
   // 用户路径:必须校验「该用户可支配该 agent」(桥路径由 token 自证兜底)
   let user = null
   if (!agentToken) user = resolveUser(event)
-  const { agentId, tool, args } = await readValidatedBody(event, zValidator(invokeSchema))
+  const { agentId, tool, args, async: asyncMode } = await readValidatedBody(event, zValidator(invokeSchema))
   // 工具级硬契约在 HTTP 边界先拒绝:参数不合法时不能进入运行时再以 200 + isError 返回,
   // 否则调用方(脚本/外部系统)会把“缺 title”误判为写入成功。
   if (tool === 'save_memory') {
@@ -76,6 +79,17 @@ export default defineApiHandler(async (event) => {
       }
     }
   }
-  const result = await manager.invokeHostTool({ agentId, tool, args, token: agentToken || undefined })
+  const run = () => manager.invokeHostTool({ agentId, tool, args, token: agentToken || undefined })
+  if (asyncMode === true) {
+    // 审批/长任务在后台挂起等待（审批超时由平台自动取消），HTTP 立即返回 invocation_id
+    const invocation = startAsyncInvocation({ agentId, tool }, run)
+    return {
+      invocation: {
+        ...invocation,
+        poll: `/api/workshop/agent-tools/invocations/${invocation.id}`,
+      },
+    }
+  }
+  const result = await run()
   return { result }
 })

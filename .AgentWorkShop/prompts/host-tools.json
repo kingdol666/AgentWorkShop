@@ -1042,7 +1042,7 @@
   {
     "name": "daq_export",
     "label": "DAQ Export",
-    "description": "Export the FULL raw time-series (no downsampling) of your BOUND daq nodes (仅限你绑定的数采节点或频道绑线产线的节点,越权 id 一律拒绝;可见性=绑定∪频道绑线) or read-only nodes of the channel-bound line to the platform data directory: one CSV per node plus manifest.json + README.md containing node mapping (name/unit/range/semantics), vector layout/point labels, line-product-recipe-run context and alarm statistics. Use when analysis needs complete waveforms rather than daq_query statistics: hand the export_id to diag_run or the absolute directory to other workers for offline analysis.",
+    "description": "Export the FULL raw time-series (no downsampling) of your BOUND daq nodes (仅限你绑定的数采节点或频道绑线产线的节点,越权 id 一律拒绝;可见性=绑定∪频道绑线) or read-only nodes of the channel-bound line: by default into the platform data directory, or directly into a relative subfolder of the current session work directory when folder is provided: one CSV per node plus manifest.json + README.md containing node mapping (name/unit/range/semantics), key stats, vector layout/point labels, line-product-recipe-run context and alarm statistics. Use when analysis needs complete waveforms rather than daq_query statistics: hand the export_id to diag_run or the absolute directory to other workers for offline analysis.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -1084,6 +1084,14 @@
         "with_context": {
           "type": "boolean",
           "description": "CSV 追加行级环境/工况列(line_id,run_id,product_id,recipe_id;缺省 false 保持 ts_iso,ts_ms,value,state 契约;manifest/README 始终带批次上下文)"
+        },
+        "folder": {
+          "type": "string",
+          "description": "导出到当前会话工作目录内的相对子目录(如 analysis/run-1)。指定后直接落 <工作目录>/<folder>,跳过平台数据目录与保留清理;缺省仍落平台数据目录 daq-exports/<export_id>。"
+        },
+        "max_frames": {
+          "type": "number",
+          "description": "帧节点(vector/image)单节点最多导出帧数(缺省 200,可显式提高;硬上限 2000)。帧按时间向过去分页取全,超过上限才截断并标记 truncated。"
         }
       },
       "required": [],
@@ -3554,7 +3562,7 @@
   {
     "name": "mes_export",
     "label": "MES Export",
-    "description": "把 MES 历史原样导出到指定目录,供离线分析/交给其他 worker(与 mes_fetch 的在线统计摘要互补)。支持标量(data.csv)、向量(宽表 data.csv v0..vN)、图像(frames/ + records.jsonl)、table/event(records.jsonl);每个导出目录自动生成 manifest.json 与 README.md,包含节点单位/量程/物理意义、字段级数据字典(向量逐点语义)、产线/产品/配方/批次上下文、文件列名与行数——拿到目录的人/Agent 不需要回读平台就能读懂。目录必须位于 <数据根>/mes-exports 下(folder 为相对路径;管理员可用 AW_MES_EXPORT_ROOT 指定根);单次 ≤200000 行、≤7 天窗、图像 ≤500 帧。权限与 mes_fetch 同源(仅绑定数控点位)。",
+    "description": "把 MES 历史原样导出到指定目录,供离线分析/交给其他 worker(与 mes_fetch 的在线统计摘要互补)。支持标量(data.csv)、向量(宽表 data.csv v0..vN)、图像(frames/ + records.jsonl)、table/event(records.jsonl);每个导出目录自动生成 manifest.json 与 README.md,包含节点单位/量程/物理意义、字段级数据字典(向量逐点语义)、产线/产品/配方/批次上下文、文件列名与行数——拿到目录的人/Agent 不需要回读平台就能读懂。默认目录位于 <数据根>/mes-exports 下(folder 为相对路径;管理员可用 AW_MES_EXPORT_ROOT 指定根);in_workspace=true 时直接导出到当前会话工作目录(folder 相对工作目录,缺省 mes-exports/<export_id>);单次 ≤200000 行、≤7 天窗、图像 ≤500 帧。权限与 mes_fetch 同源(仅绑定数控点位)。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -3583,7 +3591,11 @@
         },
         "folder": {
           "type": "string",
-          "description": "导出子目录(相对 <数据根>/mes-exports;如 line-a/recipe-1/2026-10-19);缺省=自动 mesexp-* 目录"
+          "description": "导出子目录:in_workspace=false 时相对 <数据根>/mes-exports(如 line-a/recipe-1/2026-10-19);in_workspace=true 时相对当前会话工作目录(缺省 mes-exports/<export_id>);缺省=自动 mesexp-* 目录"
+        },
+        "in_workspace": {
+          "type": "boolean",
+          "description": "true=导出到当前会话工作目录(folder 为相对工作目录子目录,缺省 mes-exports/<export_id>);缺省/false=导出到平台数据目录 <数据根>/mes-exports"
         },
         "title": {
           "type": "string",
