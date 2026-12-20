@@ -102,6 +102,27 @@ export abstract class OmpRpcAgentImplCore extends BaseAgentImpl {
   protected hostToolAliases: { client: OmpRpcClient, scope: ExecutionScope, nonce: string, revision: number, byAlias: Map<string, string>, byName: Map<string, string> } | null = null
   protected hostToolRegistration: Promise<void> = Promise.resolve()
   /**
+   * OMP 对同一宿主工具调用会同时产生两条 tool_execution 流：host_tool_call 合成事件
+   * 与本机 session 事件（同一 toolCallId，start/end 各两份）。按 callId+phase 去重，
+   * 保证 AgentBlock/任务历史/审计只记录一次；无 callId 的旧帧不去重。
+   */
+  protected readonly seenOmpToolPhases = new Set<string>()
+
+  protected resetOmpToolEventDedupe(): void {
+    this.seenOmpToolPhases.clear()
+  }
+
+  protected isDuplicateOmpToolPhase(event: AgentSessionEvent): boolean {
+    if (event.type !== 'tool_execution_start' && event.type !== 'tool_execution_end') return false
+    const callId = typeof event.toolCallId === 'string' ? event.toolCallId.trim() : ''
+    if (!callId) return false
+    const key = `${event.type === 'tool_execution_start' ? 'start' : 'end'}:${callId}`
+    if (this.seenOmpToolPhases.has(key)) return true
+    this.seenOmpToolPhases.add(key)
+    return false
+  }
+
+  /**
    * 会话回合状态(steer 可靠注入的依据):
    * omp 的 steer 仅在回合 streaming 中生效——prompt 已入列但尚未开始输出时,
    * steer 会"成功"返回但被静默丢弃。因此注入方轮询直到回合输出开始(streamingStarted)

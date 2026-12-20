@@ -23,7 +23,7 @@ Inside the root: `runtime-settings.json`, `data/` (SQLite / JSON repos / backups
 ## CLI
 
 ```bash
-aw config list                       # 146 settings (19 groups): 48 live / 98 restart · effective value + source + effect
+aw config list                       # 147 settings (19 groups): 49 live / 98 restart · effective value + source + effect
 aw config get server.prod.port       # single key (value + source)
 aw config set server.prod.port 8080  # schema-validated, atomic write
 aw config set theme.primaryColor '#41c8f4'
@@ -34,8 +34,8 @@ aw config validate                   # validate config.yml and the overrides
 
 ## Effect (live vs restart)
 
-There are **145 descriptors** in total, split by effect into **48 `live`** and
-**97 `restart`** keys:
+There are **147 descriptors** in total, split by effect into **49 `live`** and
+**98 `restart`** keys:
 
 - `live` keys take effect **as soon as they are saved** (theme, title, timeouts, DAQ
   sampling cadence, AML gate thresholds — pushed over the server event stream);

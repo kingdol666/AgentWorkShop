@@ -10,6 +10,22 @@ import { getActiveLineRun } from '../line-run'
 import { recordOps } from '../../ops/ops'
 
 export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerState {
+  /**
+   * 只读跨频道优化锁预检(供 HITL 挂卡前调用，不修改任何记录)：
+   * 与 beforeWrite 的跨频道互斥规则同源 —— 同频道新试验/超时孤儿/同属主不算冲突。
+   */
+  optimizationLockConflict(
+    node: { id: string, name: string },
+    meta?: Pick<DcwWriteMeta, 'source' | 'actor' | 'channelId'>,
+  ): { recordId: string, agentId: string, channelId: string, setAt: string } | null {
+    if (!meta || meta.source !== 'agent' || !meta.actor) return null
+    const open = this.repo.openRecordOf(node.id)
+    if (!open || !open.agentId || open.agentId === meta.actor) return null
+    const sameChannel = Boolean(open.channelId && meta.channelId && open.channelId === meta.channelId)
+    if (sameChannel || this.isStale(open)) return null
+    return { recordId: open.id, agentId: open.agentId, channelId: open.channelId ?? '', setAt: open.setAt }
+  }
+
   /** 写前护栏:Agent 互斥(open 记录他人持有)+ 回退冷却方向性检查。manual/recipe 不受限。
    *  孤儿治理:被阻塞的 open 记录若已超时未判定(属主 Agent 已消失/挂起),自动关闭后放行。 */
   beforeWrite(node: { id: string, name: string }, eng: number, meta?: DcwWriteMeta): void {

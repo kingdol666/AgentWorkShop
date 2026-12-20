@@ -307,20 +307,40 @@ test('timeout and all cancellation paths remove scope abort listeners', async ()
 test('hold-mode scope abort clears the reminder interval immediately', async () => {
   const globalConfig = globalThis as typeof globalThis & { __systemConfig?: unknown }
   const previous = globalConfig.__systemConfig
-  globalConfig.__systemConfig = { ready: true, snapshot: () => ({ effective: { 'security.hitl_timeout_mode': 'hold' } }) }
+  globalConfig.__systemConfig = { ready: true, snapshot: () => ({ effective: { 'security.hitl_timeout_mode': 'hold', 'security.hitl_hold_max_ms': 86_400_000 } }) }
   try {
     const approvals = getToolApprovals()
     const controller = new AbortController()
     const scope = makeScope('task-hold', 'ag-hold', 1, controller)
     const request = approvals.request('ag-hold', 'node', 'daq', 'hold', { executionScope: scope })
-    const id = approvals.listPending('ag-hold')[0]!.id
-    const entry = (approvals as unknown as { pending: Map<string, { timer?: NodeJS.Timeout, remindTimers: NodeJS.Timeout[] }> }).pending.get(id)!
-    assert.equal(entry.timer, undefined)
+    const pending = approvals.listPending('ag-hold')[0]!
+    const entry = (approvals as unknown as { pending: Map<string, { timer?: NodeJS.Timeout, remindTimers: NodeJS.Timeout[] }> }).pending.get(pending.id)!
+    assert.ok(entry.timer, 'hold 模式也必须有有限到期计时器，禁止永久挂起')
+    assert.ok(Date.parse(pending.expiresAt) > Date.now(), 'hold 模式应展示最长等待到期时间')
     assert.equal(entry.remindTimers.length, 1)
     controller.abort()
     assert.equal((await request).approved, false)
     assert.equal((entry.remindTimers[0] as unknown as { _destroyed: boolean })._destroyed, true)
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+  }
+  finally {
+    globalConfig.__systemConfig = previous
+  }
+})
+
+test('hold-mode approval without a human decision auto-cancels at hitl_hold_max_ms', async () => {
+  const globalConfig = globalThis as typeof globalThis & { __systemConfig?: unknown }
+  const previous = globalConfig.__systemConfig
+  globalConfig.__systemConfig = { ready: true, snapshot: () => ({ effective: { 'security.hitl_timeout_mode': 'hold', 'security.hitl_hold_max_ms': 80 } }) }
+  try {
+    const approvals = getToolApprovals()
+    const request = approvals.request('ag-hold-expire', 'node', 'daq', 'hold expiry')
+    const decision = await request
+    assert.equal(decision.approved, false)
+    assert.match(decision.comment, /超时未处理,默认拒绝/)
+    assert.equal(approvals.listPending('ag-hold-expire').length, 0)
+    const hist = approvals.historyList().find(a => a.id === decision.id)
+    assert.equal(hist?.status, 'expired')
   }
   finally {
     globalConfig.__systemConfig = previous

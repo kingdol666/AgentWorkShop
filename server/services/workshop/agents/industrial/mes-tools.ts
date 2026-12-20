@@ -82,14 +82,16 @@ export async function toolMesExport(agentId: string, args: {
   max_rows?: number | string
   param?: unknown
   folder?: string
+  /** 导出到当前会话工作目录(folder 为相对工作目录的子目录;缺省 mes-exports/<export_id>) */
+  in_workspace?: boolean | string
   title?: string
   note?: string
   merge?: boolean | string
   /** H3:CSV 追加行级环境/工况列(line_id,run_id,product_id,recipe_id) */
   with_context?: boolean | string
-} = {}): Promise<{ text: string, isError?: boolean }> {
+}, workspaceRoot?: string): Promise<{ text: string, isError?: boolean }> {
   try {
-    const r = await mesController().exportData(agentId, args)
+    const r = await mesController().exportData(agentId, args, workspaceRoot)
     return { text: r.text, isError: r.isError }
   }
   catch (err) {

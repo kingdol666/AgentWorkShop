@@ -530,9 +530,14 @@ export async function toolDaqFrames(agentId: string, args: {
         const prefix = vmeta?.pointLabelPrefix
         return prefix ? `${prefix}${i + base}` : `#${i + base}`
       }
+      // 布局量程/单位以节点实际配置为准（模板 vector 默认量程可能被节点自定义量程覆盖）
+      const rangeMin = Number.isFinite(Number(node.min)) ? Number(node.min) : vmeta?.min
+      const rangeMax = Number.isFinite(Number(node.max)) ? Number(node.max) : vmeta?.max
+      const rangeUnit = node.unit || tpl?.unit || ''
+      const actualPoints = frames.find(f => f.kind === 'vector' && Array.isArray(f.points) && f.points.length > 0)?.points?.length ?? vmeta?.points ?? 0
       const layout = vmeta
-        ? ` | 单位 ${node.unit};量程 ${vmeta.min}~${vmeta.max}${vmeta.axis ? `;轴 ${vmeta.axis}` : ''};点位 ${vmeta.points} 个(${labelOf(0)}…${labelOf(Math.max(0, vmeta.points - 1))})${vmeta.pointUnit ? `,点单位 ${vmeta.pointUnit}` : ''}`
-        : ` | 单位 ${node.unit};量程 ${node.min}~${node.max}`
+        ? ` | 单位 ${rangeUnit};量程 ${rangeMin}~${rangeMax}${vmeta.axis ? `;轴 ${vmeta.axis}` : ''};点位 ${actualPoints} 个(${labelOf(0)}…${labelOf(Math.max(0, (vmeta.points ?? actualPoints) - 1))})${vmeta.pointUnit ? `,点单位 ${vmeta.pointUnit}` : ''}`
+        : ` | 单位 ${rangeUnit};量程 ${rangeMin}~${rangeMax}`
       const head = `■ ${node.name}(${(node.semantics || '').trim().slice(0, 60) || tpl?.ch || node.templateKey})形态 ${signalKind},帧数 ${frames.length},时间窗 ${new Date(fromMs).toISOString().slice(0, 16)} ~ ${new Date(toMs).toISOString().slice(0, 16)}${layout}${(node.semantics || tpl?.semantics) ? `\n  物理意义: ${(node.semantics || tpl?.semantics || '').trim()}` : ''}`
       const lines = frames.slice(0, 10).map((f) => {
         const at = new Date(f.at).toISOString().slice(11, 19)

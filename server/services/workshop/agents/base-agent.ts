@@ -69,6 +69,8 @@ export interface BaseAgentConfigView {
   /** 工作区 / Agent 自定义指令（低信任附加段；由 wireMember 解析注入，不覆盖系统规则与授权边界） */
   workspaceInstructions?: string
   agentInstructions?: string
+  /** 运行时可信会话工作目录（wireMember 注入；仅用于工作目录导出落点） */
+  cwd?: string
 }
 
 export abstract class BaseAgentImpl implements AgentInterface {
@@ -111,6 +113,17 @@ export abstract class BaseAgentImpl implements AgentInterface {
 
   /** 引擎标识(日志/登记;如 'dsh'/'pi') */
   protected abstract get harnessId(): string
+
+  /** 运行时可信会话工作目录(来自 wireMember 注入的 config.cwd;绝不取自模型/工具参数)。 */
+  protected workspaceRootPath(): string | null {
+    try {
+      const cwd = (this.configRecord() as { cwd?: unknown }).cwd
+      return typeof cwd === 'string' && cwd.trim() ? cwd.trim() : null
+    }
+    catch {
+      return null
+    }
+  }
 
   /** 子类强类型配置的公共键视图(基类只读;子类 `return this.config` 即可) */
   protected abstract configRecord(): BaseAgentConfigView
@@ -170,6 +183,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
       state,
       channelSessionScope: channelScope ? { ...channelScope, recipes: channelScope.recipes.map(recipe => ({ ...recipe })) } : null,
       trustedSessionId: this.bridgeCtx.trustedSessionId,
+      workspaceRoot: this.workspaceRootPath(),
       getWorkspace: this.bridgeCtx.getWorkspace,
     }
     return runWithExecutionScope(undefined, () =>
@@ -240,8 +254,10 @@ export abstract class BaseAgentImpl implements AgentInterface {
     catch (error) {
       return Promise.resolve({ text: error instanceof Error ? error.message : String(error), isError: true })
     }
-    return runWithExecutionScope(scope, () =>
-      dispatchHostTool(this.bridgeCtx, { toolName, arguments: args }, activeRootTaskId))
+    return runWithExecutionScope(scope, () => {
+      this.bridgeCtx.workspaceRoot = this.workspaceRootPath()
+      return dispatchHostTool(this.bridgeCtx, { toolName, arguments: args }, activeRootTaskId)
+    })
   }
 
   setChannelSessionScope(scope: HostToolBridgeContext['channelSessionScope']): void {

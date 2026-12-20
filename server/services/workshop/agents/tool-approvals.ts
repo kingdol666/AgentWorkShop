@@ -8,7 +8,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { getOps } from '../ops/ops'
-import { securityHitlTimeoutMode, securityHitlTimeoutMs } from '../settings'
+import { securityHitlHoldMaxMs, securityHitlTimeoutMode, securityHitlTimeoutMs } from '../settings'
 import { AppError } from '@/server/utils/errors'
 import { getHitlRegistry, resolveHitlRuntime, SCHEDULE_HITL_POLICY } from './hitl-registry'
 import { signalDeferredIndustrialApproval } from './industrial/deferred-approval'
@@ -145,14 +145,14 @@ class ToolApprovalService {
   private expire(entry: PendingApproval): void {
     const { approval, lineId, title } = entry
     if (approval.status !== 'pending' || entry.committed) return
-    this.settleWithoutApproval(entry, 'expired', '审批超时未处理,默认拒绝,指令未执行')
-    const summary = `审批 ${approval.id}(${title ?? approval.nodeId})超过时限未裁决,已按默认拒绝收口,指令未执行。`
+    this.settleWithoutApproval(entry, 'expired', '审批超时未处理,默认拒绝(已自动取消),指令未执行')
+    const summary = `审批 ${approval.id}(${title ?? approval.nodeId})超过时限未裁决,已按默认拒绝/自动取消收口,指令未执行。`
     try {
-      sendHitlNote({ agentId: approval.agentId, title: '⛔ 审批已超时自动拒绝', summary })
+      sendHitlNote({ agentId: approval.agentId, title: '⛔ 审批已超时自动取消', summary })
       if (lineId) {
         notifyLineOperators(lineId, {
           eventId: `hitl_expired:dcw-approval:${approval.id}`,
-          title: '⛔ 审批已超时自动拒绝',
+          title: '⛔ 审批已超时自动取消',
           body: summary,
           hitlKind: 'dcw-approval',
           hitlId: approval.id,
@@ -179,8 +179,8 @@ class ToolApprovalService {
   /** 挂起一次执行审批(工具侧 await;批准/拒绝/超时三向落定)。
    *  opts.title 覆盖 HITL 待办标题(缺省 = 既有「XX 下发审批」,默认行为不变);
    *  opts.timeoutMs 覆盖本单超时窗(expiresAt 与 timer 两处同源取值;缺省 = 全局 hitl_timeout_ms);
-   *  opts.payload 携带结构化审批载荷(随 pending/history 落库,前端渲染结构化审批卡)。
-   *  不传 opts 的既有调用(param_control/manual-approval/recipe 门)行为不变。 */
+   *  hold 模式下非产线审批周期催办，但最长等待 security.hitl_hold_max_ms 后自动取消；
+   *  opts.payload 携带结构化审批载荷(随 pending/history 落库,前端渲染结构化审批卡)。 */
   request(agentId: string, nodeId: string, kind: 'dcw' | 'daq' | 'kb', detail: string, opts?: {
     title?: string
     timeoutMs?: number
@@ -191,9 +191,11 @@ class ToolApprovalService {
     const executionScope = opts?.executionScope ?? currentExecutionScope()
     const hold = kind !== 'dcw' && securityHitlTimeoutMode() === 'hold'
     const configuredTimeout = opts?.timeoutMs ?? TIMEOUT_MS()
+    const holdMaxMs = securityHitlHoldMaxMs()
+    const explicitTimeout = Number.isFinite(Number(opts?.timeoutMs)) && Number(opts?.timeoutMs) > 0 ? Math.ceil(Number(opts?.timeoutMs)) : 0
     const timeoutMs = kind === 'dcw'
       ? (Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? Math.ceil(configuredTimeout) : 1)
-      : hold ? 0 : configuredTimeout
+      : hold ? Math.min(explicitTimeout > 0 ? explicitTimeout : holdMaxMs, holdMaxMs) : Math.max(1, Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? Math.ceil(configuredTimeout) : 180_000)
     const createdAtMs = Date.now()
     const expiresAtMs = createdAtMs + Math.min(timeoutMs, 2 ** 31 - 1)
     const approval: ToolApproval = {
@@ -204,7 +206,7 @@ class ToolApprovalService {
       detail,
       ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
       createdAt: new Date(createdAtMs).toISOString(),
-      expiresAt: timeoutMs > 0 ? new Date(expiresAtMs).toISOString() : '',
+      expiresAt: new Date(expiresAtMs).toISOString(),
       status: 'pending',
       comment: '',
       choice: null,
@@ -213,7 +215,7 @@ class ToolApprovalService {
       decidedName: '',
     }
     // 全局 HITL 待办登记(channelId/agentName 由插件注入的 resolver 补全;
-    // expiresAt 与审批超时窗同源,前端可显示倒计时;hold 模式为空 = 等待中)
+    // expiresAt 与审批超时窗同源,前端可显示倒计时;任何模式都不存在永久待办)
     getHitlRegistry().register({
       kind: 'dcw-approval',
       id: approval.id,
@@ -247,7 +249,7 @@ class ToolApprovalService {
     return new Promise((resolve) => {
       const entry: PendingApproval = { approval, resolve, title: opts?.title, lineId, executionScope, remindTimers: [] }
       if (hold) {
-        // hold:无自动拒绝 timer;每 5 分钟催办一次(线域定向 + 频道通告),直至人工裁决
+        // hold:周期催办等待人工；但超过 hold 上限（expiresAt）仍自动取消，防止永久挂起
         const escalated = new Set<number>()
         const REMIND_EVERY_MS = 5 * 60_000
         const remind = () => {
@@ -255,7 +257,7 @@ class ToolApprovalService {
           const tick = Math.floor((Date.now() - Date.parse(approval.createdAt)) / REMIND_EVERY_MS)
           if (tick > 0 && !escalated.has(tick)) {
             escalated.add(tick)
-            const summary = `${approval.kind.toUpperCase()} 审批 ${approval.id}(${opts?.title ?? approval.nodeId})仍待人工裁决(hold 模式不自动拒绝)。请尽快在审批面板处置。`
+            const summary = `${approval.kind.toUpperCase()} 审批 ${approval.id}(${opts?.title ?? approval.nodeId})仍待人工裁决(hold 模式，最长等待至 ${approval.expiresAt}，到期自动取消)。请尽快在审批面板处置。`
             try {
               sendHitlNote({ agentId: approval.agentId, title: '⏰ 审批催办(hold 模式)', summary })
             }
@@ -273,6 +275,14 @@ class ToolApprovalService {
         }
         const remindTimer = setInterval(remind, REMIND_EVERY_MS)
         remindTimer.unref?.()
+        const remaining = () => expiresAtMs - Date.now()
+        const onHoldTimeout = () => {
+          if (approval.status !== 'pending' || entry.committed) return
+          if (remaining() > 0) entry.timer = setTimeout(onHoldTimeout, remaining())
+          else this.expire(entry)
+        }
+        entry.timer = setTimeout(onHoldTimeout, Math.max(1, remaining()))
+        entry.timer.unref?.()
         entry.remindTimers = [remindTimer]
         this.addPending(approval.id, entry)
         if (this.pending.has(approval.id)) this.notifyApprovalChange(agentId)

@@ -176,9 +176,25 @@ export abstract class DaqControllerIngest extends DaqControllerPush {
 
   /** 模板 metrics 规则评估:alarm 硬限沿 → handleAlarm/handleAlarmRecover;warn 只置节点态 */
   protected evaluateMetricAlarms(node: DaqNode, tpl: ReturnType<typeof findDaqTemplate>, metrics: Record<string, number>): void {
+    const lo = Number.isFinite(Number(node.min)) ? Number(node.min) : tpl?.min
+    const hi = Number.isFinite(Number(node.max)) ? Number(node.max) : tpl?.max
+    const inNodeRange = (value: number): boolean =>
+      (!Number.isFinite(lo) || !Number.isFinite(hi) || (value >= lo! && value <= hi!))
     for (const base of tpl?.metrics ?? []) {
       // 节点级覆盖优先(2026-11-29):模板阈值可能是别的工艺语义,节点量程/规格不同必须能改
-      const rule = { ...base, ...(node.metricRules?.[base.key] ?? {}) }
+      const merged = { ...base, ...(node.metricRules?.[base.key] ?? {}) }
+      // 阈值落在节点配置量程之外 = 与节点物理量纲/量程不兼容的模板默认阈值
+      // （如 thickness-scan 0.62mm 套到 1–5mm 节点会永久误报）：忽略该阈值，不污染节点态。
+      const keep = (value: number | undefined): number | undefined =>
+        value != null && inNodeRange(value) ? value : undefined
+      const rule = {
+        ...merged,
+        warnLow: keep(merged.warnLow),
+        warnHigh: keep(merged.warnHigh),
+        alarmLow: keep(merged.alarmLow),
+        alarmHigh: keep(merged.alarmHigh),
+      }
+      if (rule.alarmLow == null && rule.alarmHigh == null && rule.warnLow == null && rule.warnHigh == null) continue
       const v = metrics[rule.key]
       if (v == null || !Number.isFinite(v)) continue
       const key = `${node.id}::${rule.key}`

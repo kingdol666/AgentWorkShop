@@ -17,6 +17,7 @@ import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getDcwProductRepo } from '../../dcw/dcw-product.repo'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
 import { assertRecipeOpInterval } from '../../dcw/recipe-op-anchor'
+import { getRecipeRollBackManager } from '../../dcw/recipe-rollback-manager'
 import { getDcwParamRepo } from '../../dcw/param-map.repo'
 import { getOps, recordOps } from '../../ops/ops'
 import { settingOf } from '../../settings'
@@ -1045,6 +1046,8 @@ export async function toolRecipeRollback(agentId: string, args: {
   if (dispatch) {
     const cadence = recipeOpIntervalGate(recipe, emergency)
     if (cadence) return cadence
+    const lockPreflight = recipeOptimizationLockPreflight(agentId, recipe.params.map(p => p.nodeId))
+    if (lockPreflight) return lockPreflight
   }
   // HITL:manual 绑定(或全局开关)→ 回退前挂人工审批(定义回退与统一回退都改状态,同受门控)
   let hitlNote = ''
@@ -1078,6 +1081,7 @@ export async function toolRecipeRollback(agentId: string, args: {
         const staleAtDispatch = approvedContextError(agentId, recipe, 'rollback', gate.activeContext)
         if (staleAtDispatch) return staleAtDispatch
       }
+      const invocation = currentToolInvocation()
       const { recipe: updated, run, definitionNoop } = await getDcwController().rollbackRecipeAndDispatch(recipeId, {
         version: toLastGood ? undefined : version,
         toLastGood,
@@ -1089,6 +1093,13 @@ export async function toolRecipeRollback(agentId: string, args: {
         agentApprovalId: gateApprovalId,
         executionScope: currentExecutionScope(),
         emergency,
+        agentTrialMeta: {
+          actor: agentId,
+          actorName: agentBadgeLabel(agentId),
+          channelId: invocation?.channelId || channelIdOfAgent(agentId),
+          ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+          executionMode: executionModeOfAgent(agentId),
+        },
       })
       syncSessionRecipeScope(agentId, sessionScope, recipeId)
       try {
@@ -1338,6 +1349,35 @@ export function recipeTrialValuePreflight(params: Array<{ nodeId: string, value:
   }
 }
 
+/**
+ * 跨频道优化锁预检(HITL 挂卡前)。
+ * 与 DcwController.write → RecipeRollBackManager.beforeWrite 的跨频道互斥规则同源：
+ * 同频道新试验、同属主续作、超时孤儿记录都视为可通行；其余占用在人工审批之前即拒，
+ * 不消耗一次注定失败的审批，也不产生审批卡。
+ */
+function recipeOptimizationLockPreflight(agentId: string, nodeIds: string[]): { text: string, isError: true } | null {
+  const invocation = currentToolInvocation()
+  const meta = {
+    source: 'agent' as const,
+    actor: agentId,
+    channelId: invocation?.channelId || channelIdOfAgent(agentId),
+  }
+  const conflicts: string[] = []
+  for (const nodeId of [...new Set(nodeIds)]) {
+    const node = getDcwController().byId(nodeId)
+    if (!node) continue
+    const conflict = getRecipeRollBackManager().optimizationLockConflict(node, meta)
+    if (!conflict) continue
+    const setAt = conflict.setAt ? conflict.setAt.slice(0, 19).replace('T', ' ') : '?'
+    conflicts.push(`节点「${node.name}」被优化记录 ${conflict.recordId} 锁定(发起方 ${conflict.agentId}${conflict.channelId ? `，频道 ${conflict.channelId}` : ''}，设定时间 ${setAt}，未判定)`)
+  }
+  if (conflicts.length === 0) return null
+  return {
+    text: `跨频道优化锁占用，本次未创建审批卡、未下发、设备零变更:${conflicts.join(';')}。请先让锁定记录的属主或同配方/产线绑定的 lead 用 dcw_judge 判定(keep/rollback/uncertain)释放锁，或等待超时接管；同一频道的新试验可由平台接管旧记录。`,
+    isError: true,
+  }
+}
+
 function finiteTrialValue(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (typeof value !== 'string' || value.trim() === '') return null
@@ -1434,6 +1474,9 @@ export async function toolRecipeTrial(agentId: string, args: {
   // 试验节拍预检:与执行层同步判定同源,不把注定 429 的候选送入人工审批
   const trialCadenceError = getDcwController().trialCadenceError(recipe.lineId)
   if (trialCadenceError) return { text: trialCadenceError, isError: true }
+  // 跨频道优化锁预检：锁占用必须在人工审批前暴露，不能让审批通过后才 0/N 写入
+  const lockPreflight = recipeOptimizationLockPreflight(agentId, list.map(p => p.nodeId))
+  if (lockPreflight) return lockPreflight
   try {
     // HITL 门:manual 绑定(或全局开关)时,整批试验前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
     const expectedDefinition = recipeDefinitionSnapshot(recipe)
@@ -1616,6 +1659,9 @@ export async function toolRecipeApply(agentId: string, args: {
   // Recipe 级下发间隔卡控(提案早拒):距上次已批准下发不足 opIntervalMs 即拒,不建卡
   const cadence = recipeOpIntervalGate(recipe, emergency)
   if (cadence) return cadence
+  // 跨频道优化锁预检：在挂审批卡之前暴露占用，避免批准后写入被 409 拒绝
+  const lockPreflight = recipeOptimizationLockPreflight(agentId, recipe.params.map(p => p.nodeId))
+  if (lockPreflight) return lockPreflight
   // 审批展示与执行共用值副本;仓库会原地更新 recipe,不能把其引用当作已批准快照。
   const approvedDefinition = JSON.stringify(recipe)
   const dispatch = { name: recipe.name, version: recipe.version ?? 1, params: recipe.params.map(p => ({ ...p })) }

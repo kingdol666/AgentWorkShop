@@ -255,3 +255,65 @@ test('重复节点候选在挂卡前拒绝,控制器兜底同样拒绝且零写�
   assert.equal(writeSpy.mock.callCount(), 0)
   assert.equal(node.value, null)
 })
+
+test('跨频道优化锁在挂 HITL 卡之前即拒：零审批卡、零驱动写、不消耗人工审批', async (t) => {
+  const f = fixture('lock-preflight')
+  t.after(f.cleanup)
+  const g = globalThis as typeof globalThis & { __workshopManager?: unknown }
+  const previousManager = g.__workshopManager
+  const { getRecipeRollBackRepo } = await import('../server/services/workshop/dcw/recipe-rollback.repo')
+  const rollbackRepo = getRecipeRollBackRepo()
+  const node = f.nodes[0]!.node
+  const record = rollbackRepo.insertRecord({
+    id: `opt-lock-${Date.now()}`,
+    lineId: node.lineId,
+    nodeId: node.id,
+    nodeName: node.name,
+    recipeId: f.recipe.id,
+    agentId: 'ag-other-channel',
+    channelId: 'ch-other',
+    hypothesis: 'other channel optimization in flight',
+    params: [],
+    setAt: new Date().toISOString(),
+    status: 'open',
+    judge: null,
+    policy: 'observe_only',
+  } as never)
+  t.after(() => {
+    rollbackRepo.updateRecord(record.id, { status: 'superseded' })
+    g.__workshopManager = previousManager
+  })
+  // 当前 Agent 属于另一个频道：跨频道 open 记录未被判定 → 写入前预检即拒
+  g.__workshopManager = {
+    deps: { repos: { channelAgents: { findById: (id: string) => (id === f.agentId ? { channelId: 'ch-current' } : undefined) } } },
+  }
+  const writeSpy = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+  const out = await toolRecipeTrial(f.agentId, {
+    recipe_id: f.recipe.id,
+    hypothesis: '跨频道优化锁预检回归',
+    params: [{ node_id: node.id, value: 53 }],
+  })
+  assert.equal(out.isError, true)
+  assert.match(out.text, /跨频道优化锁占用/)
+  assert.match(out.text, new RegExp(record.id))
+  assert.match(out.text, /未创建审批卡/)
+  assert.equal(getToolApprovals().listPending(f.agentId).length, 0, '锁占用不得生成待审卡')
+  assert.equal(writeSpy.mock.callCount(), 0, '不得触碰设备驱动')
+
+  // 同频道（同 channelId）允许接管旧记录 → 预检放行，照常挂卡；测试拒绝收尾零写入
+  g.__workshopManager = {
+    deps: { repos: { channelAgents: { findById: () => ({ channelId: 'ch-other' }) } } },
+  }
+  const task = toolRecipeTrial(f.agentId, {
+    recipe_id: f.recipe.id,
+    hypothesis: '同频道新试验由平台接管旧记录',
+    params: [{ node_id: node.id, value: 53 }],
+  })
+  const card = await pendingCard(f.agentId)
+  assert.match(card.detail, /试验|候选|下发/)
+  getToolApprovals().decide(card.id, false, '仅验证同频道不被预检误拦', 'local-owner', 'Local owner')
+  const sameChannelOut = await task
+  assert.equal(sameChannelOut.isError, undefined)
+  assert.match(sameChannelOut.text, /人工未批准/)
+  assert.equal(writeSpy.mock.callCount(), 0)
+})

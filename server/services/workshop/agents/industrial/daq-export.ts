@@ -25,10 +25,12 @@ import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
 import { channelBoundLineId } from './ops-tools'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { settingOf } from '../../settings'
+import { resolveWorkspaceExportDir } from '../../sessions/workspace-export'
 import { PAGE_LIMIT, exportPagesPerNode, exportWindowMaxH, exportWindowMaxMs } from '../../daq/export-limits'
 
 const MAX_TOTAL_ROWS = 4_000_000 // 单次导出总行数护栏(磁盘与上传体量)
-const MAX_FRAMES_PER_NODE = 200 // 帧节点单次导出帧数上限(图像原文件体量大)
+const MAX_FRAMES_PER_NODE = 200 // 帧节点单次导出默认帧数上限(可用 max_frames 显式提高,≤硬上限)
+const MAX_FRAMES_HARD_CAP = 2000 // 单节点单次导出帧数硬上限(防图像原文件体量失控)
 const RETAIN_EXPORTS = 50 // 数据目录保留策略:只留最近 50 个导出(全量时序体量大,防无限增长)
 
 export interface ExportNodeMeta {
@@ -198,6 +200,60 @@ function mimeExt(mime: string): string {
   return 'bin'
 }
 
+/** 近零的 6 位小数取整(统计与 CSV 保持同一显示精度) */
+function round6(v: number): number {
+  return Number(v.toFixed(6))
+}
+
+interface Aggregate { count: number, min: number, max: number, mean: number, m2: number, last: number }
+
+function newAggregate(): Aggregate {
+  return { count: 0, min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY, mean: 0, m2: 0, last: 0 }
+}
+
+function pushAggregate(agg: Aggregate, value: number): void {
+  if (!Number.isFinite(value)) return
+  agg.count += 1
+  const delta = value - agg.mean
+  agg.mean += delta / agg.count
+  agg.m2 += delta * (value - agg.mean)
+  if (value < agg.min) agg.min = value
+  if (value > agg.max) agg.max = value
+  agg.last = value
+}
+
+/** Welford 汇总:min/max/mean/样本标准差(n-1)/last;count=0 返回 null */
+function aggregateSummary(agg: Aggregate): { count: number, min: number, max: number, mean: number, stddev: number, last: number } | null {
+  if (agg.count === 0) return null
+  return {
+    count: agg.count,
+    min: round6(agg.min),
+    max: round6(agg.max),
+    mean: round6(agg.mean),
+    stddev: agg.count > 1 ? round6(Math.sqrt(agg.m2 / (agg.count - 1))) : 0,
+    last: round6(agg.last),
+  }
+}
+
+function pushFrameMetrics(aggs: Map<string, Aggregate>, metrics: Record<string, number> | undefined): void {
+  if (!metrics) return
+  for (const [key, value] of Object.entries(metrics)) {
+    if (!Number.isFinite(value)) continue
+    let agg = aggs.get(key)
+    if (!agg) {
+      agg = newAggregate()
+      aggs.set(key, agg)
+    }
+    pushAggregate(agg, value)
+  }
+}
+
+function metricSummaryOf(aggs: Map<string, Aggregate>): Record<string, ReturnType<typeof aggregateSummary>> {
+  const out: Record<string, ReturnType<typeof aggregateSummary>> = {}
+  for (const [key, agg] of aggs) out[key] = aggregateSummary(agg)
+  return out
+}
+
 /**
  * 帧节点导出:向量 → 单 CSV 长表(ts_iso,ts_ms,point_index,value);
  * 图像 → frames/<nodeId>/ 下逐帧原文件(对象存储取回)+ 清单行。
@@ -217,31 +273,49 @@ async function exportFrames(
       ? 'ts_iso,ts_ms,point_index,value,line_id,run_id,product_id,recipe_id'
       : 'ts_iso,ts_ms,point_index,value']
     let n = 0
+    const pointAgg = newAggregate()
+    const metricAggs = new Map<string, Aggregate>()
+    let totalPoints = 0
+    let minPoints = Number.POSITIVE_INFINITY
+    let maxPoints = 0
     for (const f of frames) {
       const pts = f.points ?? []
+      if (pts.length > 0) {
+        totalPoints += pts.length
+        if (pts.length < minPoints) minPoints = pts.length
+        if (pts.length > maxPoints) maxPoints = pts.length
+      }
       const ctx = withContext
         ? [csvCell(f.lineId ?? meta.lineId), csvCell(f.runId ?? ''), csvCell(f.productId ?? ''), csvCell(f.recipeId ?? '')]
         : []
       for (let i = 0; i < pts.length; i++) {
-        rows.push([new Date(f.at).toISOString(), f.at, i, fmtNum(pts[i]), ...ctx].map(csvCell).join(','))
+        pushAggregate(pointAgg, pts[i]!)
+        rows.push([new Date(f.at).toISOString(), f.at, i, fmtNum(pts[i]!), ...ctx].map(csvCell).join(','))
       }
+      pushFrameMetrics(metricAggs, f.metrics)
       n += 1
     }
     const fileRel = `frames/${safeFileId(id)}.csv`
     const vectorBody = rows.join('\r\n')
     writeFileSync(join(dir, fileRel), vectorBody, 'utf8')
     const vectorSha256 = createHash('sha256').update(vectorBody, 'utf8').digest('hex')
-    const metricEntries = frames.flatMap(f => Object.entries(f.metrics ?? {}))
-    const metricSummary: Record<string, number> = {}
-    for (const [k, v] of metricEntries) if (Number.isFinite(v)) metricSummary[k] = v
+    const pointStats = aggregateSummary(pointAgg)
     return {
       id, name: meta.name, kind: 'vector', line_id: meta.lineId,
       semantics: meta.semantics || '', unit: meta.unit,
       file: fileRel, frames: n, points: rows.length - 1,
       sha256: vectorSha256,
-      value_range_observed: null, state_summary: {},
+      value_range_observed: pointStats ? { min: pointStats.min, max: pointStats.max } : null,
+      state_summary: {},
+      time_range: n > 0 ? { first_at: frames[0]!.at, last_at: frames[frames.length - 1]!.at } : null,
+      stats: {
+        frames: n,
+        points_total: totalPoints,
+        points_per_frame: n > 0 ? { min: minPoints === Number.POSITIVE_INFINITY ? 0 : minPoints, max: maxPoints, mean: round6(totalPoints / n) } : null,
+        point_values: pointStats,
+      },
       ...(meta.vector ? { vector: meta.vector } : {}),
-      metrics_summary: metricSummary,
+      metrics_summary: metricSummaryOf(metricAggs),
       ...(withContext ? { context_columns: ['line_id', 'run_id', 'product_id', 'recipe_id'] } : {}),
       ...(truncated ? { truncated: true } : {}),
     }
@@ -251,9 +325,13 @@ async function exportFrames(
   const nodeDir = join(dir, nodeDirRel)
   mkdirSync(nodeDir, { recursive: true })
   let saved = 0
+  let totalBytes = 0
   const files: string[] = []
   let mimeSeen = ''
+  const mimeCounts: Record<string, number> = {}
+  const metricAggs = new Map<string, Aggregate>()
   for (const f of frames) {
+    pushFrameMetrics(metricAggs, f.metrics)
     try {
       const content = await readFrameContent(id, f.at)
       if (!content || content.data.length === 0) continue
@@ -262,19 +340,29 @@ async function exportFrames(
       writeFileSync(join(dir, rel), content.data)
       files.push(rel)
       mimeSeen = mimeSeen || content.mime
+      mimeCounts[content.mime] = (mimeCounts[content.mime] ?? 0) + 1
+      totalBytes += content.data.length
       saved += 1
     }
     catch { /* 单帧取回失败不阻断导出 */ }
   }
-  const metricSummary: Record<string, number> = {}
-  for (const f of frames) for (const [k, v] of Object.entries(f.metrics ?? {})) if (Number.isFinite(v)) metricSummary[k] = v
   return {
     id, name: meta.name, kind: 'image', line_id: meta.lineId,
     semantics: meta.semantics || '', unit: meta.unit,
     dir: nodeDirRel, frames: frames.length, saved,
+    missing: frames.length - saved,
+    total_bytes: totalBytes,
     mime: mimeSeen || 'image/png',
-    files: files.slice(0, 8),
-    metrics_summary: metricSummary,
+    mime_counts: mimeCounts,
+    files,
+    time_range: frames.length > 0 ? { first_at: frames[0]!.at, last_at: frames[frames.length - 1]!.at } : null,
+    stats: {
+      frames: frames.length,
+      saved,
+      missing: frames.length - saved,
+      total_bytes: totalBytes,
+    },
+    metrics_summary: metricSummaryOf(metricAggs),
     ...(truncated ? { truncated: true } : {}),
   }
 }
@@ -293,7 +381,9 @@ export async function exportDaqDataset(opts: {
   title?: string
   note?: string
   lines?: ExportLineContext[]
-  rootDir: string
+  rootDir?: string
+  /** 指定绝对导出目录(工作目录直出):直接写入该目录,不追加 exportId 子目录、不做数据目录保留清理。 */
+  destDir?: string
   now?: () => number
   /** Merge mode: emit a multi-node aligned wide table. */
   merge?: boolean
@@ -312,7 +402,8 @@ export async function exportDaqDataset(opts: {
   /** Server-verified, immutable Session scope; never populated from tool arguments. */
   sessionScope?: Pick<ChannelSessionExecutionScope, 'sessionId' | 'lineId' | 'productId'>
 }): Promise<DaqExportResult> {
-  const { targets, nodeOf, readPoints, fromMs, toMs, title, note, lines, rootDir } = opts
+  const { targets, nodeOf, readPoints, fromMs, toMs, title, note, lines, rootDir, destDir } = opts
+  if (!rootDir && !destDir) throw new Error('EXPORT_DIR_REQUIRED')
   const sessionScope = opts.sessionScope
   if (sessionScope && (!sessionScope.sessionId || !sessionScope.lineId || !sessionScope.productId)) throw new Error('SESSION_EXPORT_SCOPE_INVALID')
   if (sessionScope && !opts.readTaggedPage) throw new Error('SESSION_EXPORT_TAGGED_QUERY_UNAVAILABLE')
@@ -330,7 +421,7 @@ export async function exportDaqDataset(opts: {
   const maxFrames = opts.caps?.framesPerNode ?? MAX_FRAMES_PER_NODE
   const now = opts.now ?? Date.now
   const exportId = `daqexp-${new Date(now()).toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`
-  const dir = join(rootDir, exportId)
+  const dir = destDir || join(rootDir!, exportId)
   const nodesDir = join(dir, 'nodes')
   mkdirSync(nodesDir, { recursive: true })
   const hasFrameReader = Boolean(opts.readFrames || opts.readTaggedFrames)
@@ -351,15 +442,37 @@ export async function exportDaqDataset(opts: {
         nodeMetas.push({ id: meta.id, name: meta.name, kind: meta.signalKind, line_id: meta.lineId, semantics: meta.semantics || '', file: '', frames: 0, note: '未提供帧取数器(readFrames),帧节点跳过' })
         continue
       }
-      const frameLimit = sessionScope ? MAX_FRAMES_PER_NODE : maxFrames
-      const framesRaw = sessionScope
-        ? opts.readTaggedFrames
-          ? await opts.readTaggedFrames(id, { fromMs, toMs, limit: frameLimit, lineId: sessionScope.lineId, productId: sessionScope.productId })
-          : null
-        : await (opts.readFrames?.(id, { fromMs, toMs, limit: frameLimit }) ?? Promise.resolve([]))
-      if (framesRaw === null) throw new Error('SESSION_EXPORT_TAGGED_FRAME_QUERY_UNAVAILABLE')
-      const frames = framesRaw
-      const hitFrameCap = framesRaw.length >= frameLimit
+      const frameLimit = maxFrames
+      const frames: ExportFrameRow[] = []
+      let hitFrameCap = false
+      let cursorTo = toMs
+      // tsdb.queryFrames 按时间 DESC 限流返回最新段;按 minAt-1 向过去翻页直到取尽窗口或触达 max_frames。
+      // 旧实现单次 limit=max_frames 只拿最新段,窗口大于上限时静默丢掉更早帧(含向量轮廓)。
+      const fetchFramePage = async (toMsArg: number, limitArg: number): Promise<ExportFrameRow[]> => {
+        const pageRaw = sessionScope
+          ? opts.readTaggedFrames
+            ? await opts.readTaggedFrames(id, { fromMs, toMs: toMsArg, limit: limitArg, lineId: sessionScope.lineId, productId: sessionScope.productId })
+            : null
+          : await (opts.readFrames?.(id, { fromMs, toMs: toMsArg, limit: limitArg }) ?? Promise.resolve([]))
+        if (pageRaw === null) throw new Error('SESSION_EXPORT_TAGGED_FRAME_QUERY_UNAVAILABLE')
+        return Array.isArray(pageRaw) ? pageRaw : []
+      }
+      while (frames.length < frameLimit) {
+        const reqLimit = Math.min(500, frameLimit - frames.length)
+        const pageRaw = await fetchFramePage(cursorTo, reqLimit)
+        if (pageRaw.length === 0) break
+        const page = pageRaw.slice(0, reqLimit)
+        frames.push(...page)
+        const minAt = page.reduce((m, f) => Math.min(m, f.at), Number.POSITIVE_INFINITY)
+        if (frames.length >= frameLimit) {
+          if (pageRaw.length > reqLimit) hitFrameCap = true
+          else if (Number.isFinite(minAt) && minAt > fromMs) hitFrameCap = (await fetchFramePage(minAt - 1, 1)).length > 0
+          break
+        }
+        if (pageRaw.length < reqLimit) break
+        if (!Number.isFinite(minAt) || minAt <= fromMs || minAt >= cursorTo) break
+        cursorTo = minAt - 1
+      }
       frames.sort((a, b) => a.at - b.at)
       if (hitFrameCap) truncated.push(id)
       const entry = await exportFrames(dir, meta, frames, opts.readFrameContent ?? (async () => null), hitFrameCap, withContext)
@@ -380,6 +493,8 @@ export async function exportDaqDataset(opts: {
     let headerWritten = false
     let lastRowAt = -Infinity
     const stateCount: Record<string, number> = {}
+    const valueAgg = newAggregate()
+    let firstRowAt: number | null = null
     let minV = Number.POSITIVE_INFINITY
     let maxV = Number.NEGATIVE_INFINITY
     const fd = openSync(join(dir, fileRel), 'w')
@@ -414,6 +529,7 @@ export async function exportDaqDataset(opts: {
           if (typeof p.value !== 'number' && !p.state) continue
           const state = p.state || 'ok'
           if (typeof p.value === 'number' && Number.isFinite(p.value)) {
+            pushAggregate(valueAgg, p.value)
             if (p.value < minV) minV = p.value
             if (p.value > maxV) maxV = p.value
           }
@@ -424,6 +540,7 @@ export async function exportDaqDataset(opts: {
           }
           const ctx = contextCellsOf(id, meta.lineId, p.at)
           writeLine([new Date(p.at).toISOString(), p.at, fmtNum(p.value), state, ...ctx].map(csvCell).join(','))
+          if (firstRowAt == null) firstRowAt = p.at
           lastRowAt = p.at
           rows++
         }
@@ -457,6 +574,13 @@ export async function exportDaqDataset(opts: {
       rows,
       value_range_observed: rows ? { min: Number(minV.toFixed(4)), max: Number(maxV.toFixed(4)) } : null,
       state_summary: stateCount,
+      stats: {
+        count: rows,
+        first_at: firstRowAt,
+        last_at: rows ? lastRowAt : null,
+        value: aggregateSummary(valueAgg),
+        state_summary: stateCount,
+      },
       ...(withContext ? { context_columns: ['line_id', 'run_id', 'product_id', 'recipe_id'] } : {}),
     })
   }
@@ -466,6 +590,7 @@ export async function exportDaqDataset(opts: {
   const manifest: Record<string, unknown> = {
     schema: 'aw.daq-export/1',
     export_id: exportId,
+    destination: destDir ? 'workspace' : 'data',
     created_at: new Date(now()).toISOString(),
     title: title || '',
     note: note || '',
@@ -514,6 +639,8 @@ export async function exportDaqDataset(opts: {
         }
       }
       if (n.kind === 'image') md.push(`- 图像目录: ${String(n.dir)}(逐帧原文件;manifest 有统计)`)
+      if (n.stats) md.push(`- 关键统计: ${JSON.stringify(n.stats)}`)
+      if (n.metrics_summary && Object.keys(n.metrics_summary as Record<string, unknown>).length > 0) md.push(`- 派生指标汇总: ${JSON.stringify(n.metrics_summary)}`)
       md.push('')
     }
     if (mergedFile) md.push(`多参数对齐宽表: ${mergedFile}`, '')
@@ -523,16 +650,18 @@ export async function exportDaqDataset(opts: {
   }
   catch { /* README 失败不影响数据 */ }
   // 保留策略:超出 RETAIN_EXPORTS 的最旧导出目录直接清理(mes-artifacts 同款思路)
-  try {
-    const siblings = readdirSync(rootDir, { withFileTypes: true })
-      .filter(e => e.isDirectory() && e.name.startsWith('daqexp-'))
-      .map(e => e.name)
-      .sort()
-    for (const old of siblings.slice(0, Math.max(0, siblings.length - RETAIN_EXPORTS))) {
-      rmSync(join(rootDir, old), { recursive: true, force: true })
+  if (!destDir && rootDir) {
+    try {
+      const siblings = readdirSync(rootDir, { withFileTypes: true })
+        .filter(e => e.isDirectory() && e.name.startsWith('daqexp-'))
+        .map(e => e.name)
+        .sort()
+      for (const old of siblings.slice(0, Math.max(0, siblings.length - RETAIN_EXPORTS))) {
+        rmSync(join(rootDir, old), { recursive: true, force: true })
+      }
     }
+    catch { /* 清理失败不阻断导出 */ }
   }
-  catch { /* 清理失败不阻断导出 */ }
   return { exportId, dir, manifest, files, totalRows: exactRows, truncated, mergedFile: mergedFile ?? undefined }
 }
 
@@ -552,12 +681,23 @@ export async function toolDaqExport(agentId: string, args: {
   merge?: boolean | string
   /** H3:CSV 追加环境/工况列(line_id,run_id,product_id,recipe_id;默认关闭保持列契约) */
   with_context?: boolean | string
-}, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
+  /** 导出到当前会话工作目录内的相对子目录(如 analysis/run-1);缺省仍落平台数据目录。 */
+  folder?: string
+  /** 帧节点(vector/image)单节点最多导出帧数(缺省 200;可显式提高,硬上限 2000)。 */
+  max_frames?: number | string
+}, sessionScope?: ChannelSessionExecutionScope, workspaceRoot?: string): Promise<{ text: string, isError?: boolean }> {
   if (sessionScope && (!sessionScope.sessionId || !sessionScope.productId || !sessionScope.lineId)) {
     return { text: 'Session 导出 scope 不完整,拒绝导出。', isError: true }
   }
   if (sessionScope && args.line_id && String(args.line_id).trim() !== sessionScope.lineId) {
     return { text: `line_id 与 Session 固定产线 ${sessionScope.lineId} 不一致,拒绝导出。`, isError: true }
+  }
+  const folderArg = args.folder == null ? '' : String(args.folder).trim()
+  let destDir: string | undefined
+  if (folderArg) {
+    const resolved = resolveWorkspaceExportDir(workspaceRoot, folderArg, { label: 'DAQ 导出' })
+    if (!resolved.ok) return { text: resolved.error, isError: true }
+    destDir = resolved.dir
   }
   const bindings = getAgentNodeBindingRepo().byAgent(agentId).filter(b => b.kind === 'daq')
   // 与 daq_query/daq_frames 同源:v28 频道绑线只读扩权同样覆盖全量导出
@@ -628,6 +768,11 @@ export async function toolDaqExport(agentId: string, args: {
   if (toMs - fromMs > exportWindowMaxMs()) {
     return { text: `时间窗超限(最大 ${exportWindowMaxH()} 小时):请缩小窗口(当前 ${(Math.round((toMs - fromMs) / 3600_000) / 10).toFixed(1)} 小时)。`, isError: true }
   }
+  let framesCap = MAX_FRAMES_PER_NODE
+  if (provided(args.max_frames) && (!Number.isFinite(Number(args.max_frames)) || Number(args.max_frames) < 1)) {
+    return { text: `max_frames 必须是正整数(收到 ${String(args.max_frames)})。`, isError: true }
+  }
+  if (provided(args.max_frames)) framesCap = Math.min(MAX_FRAMES_HARD_CAP, Math.round(Number(args.max_frames)))
 
   // 节点元数据(语义 = 节点级备注 > 模板语义)与产线上下文(产线/产品/配方/批次/监控窗)
   const nodeOf = (id: string): ExportNodeMeta | undefined => {
@@ -647,7 +792,7 @@ export async function toolDaqExport(agentId: string, args: {
       decimals: n.decimals,
       semantics: n.semantics || tpl?.semantics || tpl?.ch || '',
       signalKind: tpl?.signalKind === 'vector' || tpl?.signalKind === 'image' ? tpl.signalKind : 'scalar',
-      ...(tpl?.vector ? { vector: tpl.vector } : {}),
+      ...(tpl?.vector ? { vector: { ...tpl.vector, min: n.min, max: n.max } } : {}),
     }
   }
   const lineIds = [...new Set(targets.map(id => getDaqNodeRepo().byId(id)?.lineId ?? '').filter(Boolean))]
@@ -698,7 +843,8 @@ export async function toolDaqExport(agentId: string, args: {
       title: args.title ? String(args.title) : '',
       note: args.note ? String(args.note) : '',
       lines,
-      rootDir: join(ensureDataDir(), 'daq-exports'),
+      ...(destDir ? { destDir } : { rootDir: join(ensureDataDir(), 'daq-exports') }),
+      caps: { framesPerNode: framesCap },
       merge: args.merge === true || args.merge === 'true',
       withContext,
       ...(ctxResolver ? { contextOf: (nodeId: string, lineId: string, tsMs: number) => ctxResolver.of(lineId, nodeId, tsMs) } : {}),
@@ -722,28 +868,36 @@ export async function toolDaqExport(agentId: string, args: {
     ? `\n- 帧节点: ${frameNodes.map(n => `${n.id}[${n.kind}] ${n.frames} 帧${n.kind === 'image' ? `(已存 ${n.saved} 个原文件 → frames/${String(n.id).replace(/[^A-Za-z0-9_-]+/g, '_')}/)` : `(→ ${n.file})`}`).join(', ')}`
     : ''
   const truncNote = result.truncated.length > 0
-    ? `\n⚠ 以下节点触碰导出护栏(单节点分页/单次总行数)已截断:${result.truncated.join(', ')}(如需完整数据请拆小时间窗分批导出,或由管理员调升 daq.export.pagesPerNode)`
+    ? `\n⚠ 以下节点触碰导出护栏(单节点分页/单次总行数/帧数上限 max_frames=${framesCap})已截断:${result.truncated.join(', ')}(如需更完整数据请拆小时间窗分批导出、提高 max_frames(≤2000),或由管理员调升 daq.export.pagesPerNode)`
     : ''
   const mergeNote = result.mergedFile
     ? `\n- merged.csv(merge 模式): ${result.mergedFile} —— 多节点按秒对齐的多参数宽表,可直接作为 IDD sentinel_screen/watch 的 data_path(time_col=time)`
     : ''
   // IDD 交换目录免疫提示:配置了 exchange_dir 时直接给出可用的 data_path 落点,
   // 避免 Agent 把导出目录(平台数据区,在 IDD 沙箱外)当哨兵输入而首试被拒
-  const exchangeDir = String(settingOf('plugins.idd-closedloop-bridge.exchange_dir') ?? '').trim()
+  const exchangeDir = destDir ? '' : String(settingOf('plugins.idd-closedloop-bridge.exchange_dir') ?? '').trim()
   const exchangeNote = exchangeDir
     ? `\n- IDD 交换目录已配置: ${exchangeDir} —— 哨兵分析前把${result.mergedFile ? ' merged.csv' : ' 各 nodes/<node_id>.csv'}复制到该目录下,再以 <交换目录>/<文件名> 作为 data_path(平台导出目录在 IDD 允许根外,直接传会被路径沙箱拒绝)。`
     : ''
+  const workspaceNote = destDir
+    ? `\n- 落点: 当前会话工作目录下的 ${folderArg}(直出目录;可用相对路径读取/分析)`
+    : ''
+  const nextSteps = destDir
+    ? `下一步(工作目录直出):
+1. 用 read/bash 直接分析 ${folderArg}/ 下文件(相对当前工作目录):nodes/*.csv、frames/*(向量长表 CSV / 图像原文件)、manifest.json(含每节点 stats 与 frames metrics_summary)、README.md${result.mergedFile ? '、merged.csv' : ''}。
+2. 需要 diag_run/sentinel 等平台服务时,另行导出到平台数据目录或复制文件到其允许目录(工作目录导出不在平台 daq-exports 索引内)。`
+    : `下一步:
+1. 深度根因诊断:调用 diag_run(export_id="${result.exportId}", scene=<场景名>, question=<诊断问题>)——会把 manifest 与全部 CSV 上传诊断服务做多文件分析;mode=async 提交即返(缺省),mode=sync 同步等待结果。
+2. 哨兵筛查:把${result.mergedFile ? ' merged.csv 或' : ''} nodes/<node_id>.csv 的绝对路径交给 sentinel_baseline/sentinel_screen/sentinel_watch(注意数据须位于 IDD 允许根内${exchangeDir ? ';已配置的交换目录见上方' : ';可在 idd-closedloop-bridge 插件 settings 配置 exchange_dir'})。
+3. 图像/向量帧离线分析:frames/ 下图像原文件(PNG)与向量长表 CSV 直接交给 IDD/worker,manifest.nodes 里带各帧节点的语义、stats 与 metrics_summary。
+4. 交由其他 worker 离线分析:直接把目录绝对路径(${result.dir})交给对方,manifest.json 内含全部映射与语义说明。`
   return {
     text: `已导出 ${result.files.length} 个标量节点 + ${frameNodes.length} 个帧节点的数据(标量无降采样):
 - export_id: ${result.exportId}
-- 目录: ${result.dir}
-- 文件: manifest.json(节点映射/单位量程/语义描述/产线-产品-配方-批次上下文/报警统计)+ nodes/<node_id>.csv(逐样本时序,列 ts_iso,ts_ms,value,state)${frameNote}${mergeNote}${exchangeNote}
+- 目录: ${result.dir}${workspaceNote}
+- 文件: manifest.json(节点映射/单位量程/语义描述/产线-产品-配方-批次上下文/**每节点关键统计 stats 与派生指标 metrics_summary**)+ nodes/<node_id>.csv(逐样本时序,列 ts_iso,ts_ms,value,state)${frameNote}${mergeNote}${exchangeNote}
 - 明细: ${perNode};共 ${result.totalRows} 行/帧;窗口 ${new Date(fromMs).toISOString()} ~ ${new Date(toMs).toISOString()}${truncNote}
 
-下一步:
-1. 深度根因诊断:调用 diag_run(export_id="${result.exportId}", scene=<场景名>, question=<诊断问题>)——会把 manifest 与全部 CSV 上传诊断服务做多文件分析;mode=async 提交即返(缺省),mode=sync 同步等待结果。
-2. 哨兵筛查:把${result.mergedFile ? ' merged.csv 或' : ''} nodes/<node_id>.csv 的绝对路径交给 sentinel_baseline/sentinel_screen/sentinel_watch(注意数据须位于 IDD 允许根内${exchangeDir ? ';已配置的交换目录见上方' : ';可在 idd-closedloop-bridge 插件 settings 配置 exchange_dir'})。
-3. 图像/向量帧离线分析:frames/ 下图像原文件(PNG)与向量长表 CSV 直接交给 IDD/worker,manifest.nodes 里带各帧节点的语义与 metrics_summary。
-4. 交由其他 worker 离线分析:直接把目录绝对路径(${result.dir})交给对方,manifest.json 内含全部映射与语义说明。`,
+${nextSteps}`,
   }
 }

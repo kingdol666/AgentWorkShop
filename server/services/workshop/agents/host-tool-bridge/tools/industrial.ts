@@ -22,7 +22,7 @@ import { toolOperationProvenance } from '../../industrial/provenance-tools'
 import { toolParamExperienceQuery } from '../../industrial/param-experience-tools'
 import { toolParamProposal } from '../../industrial/parameter-tools'
 
-type IndustrialToolHandler = (agentId: string, args: Record<string, unknown>, channelId?: string, sessionScope?: ChannelSessionExecutionScope) => Promise<HostToolResult>
+type IndustrialToolHandler = (agentId: string, args: Record<string, unknown>, channelId?: string, sessionScope?: ChannelSessionExecutionScope, workspaceRoot?: string) => Promise<HostToolResult>
 
 /** 工具名 → 转发处理器(顺序与原 dispatch 首个 switch 的分支顺序一致) */
 const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
@@ -62,7 +62,7 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['dcw_control', (agentId, args, channelId) => toolDcwControl(agentId, args as { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId)],
   ['param_control', (agentId, args, channelId) => toolParamControl(agentId, args as { param?: string, value?: number | string, hypothesis?: string, task_id?: string, line_id?: string }, channelId)],
   ['daq_query', (agentId, args, _channelId, sessionScope) => toolDaqQuery(agentId, args as Parameters<typeof toolDaqQuery>[1], sessionScope as DaqQueryExecutionScope | undefined)],
-  ['daq_export', (agentId, args, _channelId, sessionScope) => toolDaqExport(agentId, args as Parameters<typeof toolDaqExport>[1], sessionScope)],
+  ['daq_export', (agentId, args, _channelId, sessionScope, workspaceRoot) => toolDaqExport(agentId, args as Parameters<typeof toolDaqExport>[1], sessionScope, workspaceRoot)],
   ['daq_frames', (agentId, args, _channelId, sessionScope) => toolDaqFrames(agentId, args as Parameters<typeof toolDaqFrames>[1], sessionScope)],
   // P1/P2(科学探索计划):可辨识性预检与干预台账查询(全只读)
   ['daq_identifiability', (agentId, args) => toolDaqIdentifiability(agentId, args as Parameters<typeof toolDaqIdentifiability>[1])],
@@ -89,7 +89,7 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['mes_catalog', (agentId, args) => toolMesCatalog(agentId, args as Parameters<typeof toolMesCatalog>[1])],
   ['mes_fetch', (agentId, args) => toolMesFetch(agentId, args as Parameters<typeof toolMesFetch>[1])],
   ['mes_bridge', (agentId, args) => toolMesBridge(agentId, args as Parameters<typeof toolMesBridge>[1])],
-  ['mes_export', (agentId, args) => toolMesExport(agentId, args as Parameters<typeof toolMesExport>[1])],
+  ['mes_export', (agentId, args, _channelId, _sessionScope, workspaceRoot) => toolMesExport(agentId, args as Parameters<typeof toolMesExport>[1], workspaceRoot)],
   ['mes_dataset_read', (agentId, args) => toolMesDatasetRead(agentId, args as Parameters<typeof toolMesDatasetRead>[1])],
   ['mes_datasets', (agentId, args) => toolMesDatasets(agentId, args as Parameters<typeof toolMesDatasets>[1])],
   ['exp_collect', (agentId, args, _channelId, sessionScope) => toolExpCollect(agentId, args as { line_id?: string, lineId?: string }, sessionScope ? { sessionId: sessionScope.sessionId } : undefined)],
@@ -131,8 +131,8 @@ export const INDUSTRIAL_TOOL_NAMES: ReadonlySet<string> = new Set(INDUSTRIAL_HAN
  * 调用方先经 INDUSTRIAL_TOOL_NAMES 判断,故「未登记的工具名」不可达 —— 仍然显式拒绝,
  * 避免静默返回与未知工具混淆。
  */
-export function dispatchIndustrialTool(agentId: string, toolName: string, args: Record<string, unknown>, channelId?: string, sessionScope?: ChannelSessionExecutionScope): Promise<HostToolResult> {
+export function dispatchIndustrialTool(agentId: string, toolName: string, args: Record<string, unknown>, channelId?: string, sessionScope?: ChannelSessionExecutionScope, workspaceRoot?: string): Promise<HostToolResult> {
   const handler = INDUSTRIAL_HANDLERS.get(toolName)
   if (!handler) return Promise.reject(new Error(`未知工业工具: ${toolName}`))
-  return handler(agentId, args, channelId, sessionScope)
+  return handler(agentId, args, channelId, sessionScope, workspaceRoot)
 }

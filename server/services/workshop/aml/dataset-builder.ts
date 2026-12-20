@@ -36,7 +36,12 @@ export interface AmlManifest {
   featureNodes: string[]
   shapes: { x: [number, number, number], u: [number, number, number], y: [number, number, number] }
   /** 连续存储切分段:[trainN, valN, testN];x.f32 = train|val|test 顺序拼接 */
-  split: { train: number, val: number, test: number, trainRunIds: string[], valRunIds: string[], testRunIds: string[] }
+  split: {
+    train: number, val: number, test: number, trainRunIds: string[], valRunIds: string[], testRunIds: string[]
+    /** by_run = 批次级切分；by_time = 单/少批次按时间顺序隔离切分（边界丢弃重叠窗口） */
+    mode?: 'by_run' | 'by_time'
+    blocks?: AmlSplitBlock[]
+  }
   /** train 切分逐列统计(顺序 = 对应张量最后一维) */
   norm: {
     x: { mean: number[], std: number[] }
@@ -59,6 +64,15 @@ export interface AmlManifest {
   }
 }
 
+export interface AmlSplitBlock {
+  blockId: string
+  runId: string
+  split: 'train' | 'val' | 'test'
+  purgeBeforeSteps: number
+  purgeAfterSteps: number
+  uniqueSteps: number
+}
+
 export interface AmlDatasetReport {
   builtAt: string
   nodeSummaries: SeriesSummary[]
@@ -68,6 +82,8 @@ export interface AmlDatasetReport {
   runsUsed: string[]
   runsDropped: { runId: string, reason: string }[]
   windowCount: { train: number, val: number, test: number }
+  /** 实际切分策略（by_time = 批次数不足时的单/少批次时间隔离切分） */
+  splitMode?: 'by_run' | 'by_time'
   /** P3:每个 role=control 节点的动作覆盖度(无控制列时为空数组) */
   actionCoverage?: ActionCoverage[]
 }
@@ -119,6 +135,51 @@ function mulberry32(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+export interface TimeBlockSlice { start: number, count: number }
+export interface TimeBlockSplitPlan { train: TimeBlockSlice, val: TimeBlockSlice, test: TimeBlockSlice, droppedWindows: number }
+
+/**
+ * 单/少批次时间隔离切分规划:
+ *  - 窗口按时间升序；train → val → test 顺序切分，分界丢弃 gap 个重叠窗口
+ *    （相邻窗口覆盖 H+F 步，窗口起点差需 ≥ H+F，故丢弃 H+F-1 个窗口即可无重叠/无泄漏）；
+ *  - valRatio/testRatio 为 0 时跳过对应段；每段至少 1 窗口；
+ *  - 数据不足返回 null（由调用方给出可操作错误/丢弃原因，不假装构建成功）。
+ */
+export function planTimeBlockSplit(windowCount: number, valRatio: number, testRatio: number, gap: number): TimeBlockSplitPlan | null {
+  if (!Number.isInteger(windowCount) || windowCount < 1) return null
+  const wantVal = Number(valRatio) > 0
+  const wantTest = Number(testRatio) > 0
+  const safeGap = Number.isFinite(gap) && gap > 0 ? Math.floor(gap) : 0
+  const boundaries = (wantVal ? 1 : 0) + (wantTest ? 1 : 0)
+  const usable = windowCount - boundaries * safeGap
+  const minNeeded = 1 + (wantVal ? 1 : 0) + (wantTest ? 1 : 0)
+  if (usable < minNeeded) return null
+  let valCount = wantVal ? Math.max(1, Math.round(usable * Number(valRatio))) : 0
+  let testCount = wantTest ? Math.max(1, Math.round(usable * Number(testRatio))) : 0
+  while (valCount + testCount > usable - 1) {
+    if (testCount > 1 && testCount >= valCount) testCount -= 1
+    else if (valCount > 1) valCount -= 1
+    else if (testCount > 1) testCount -= 1
+    else break
+  }
+  const trainCount = usable - valCount - testCount
+  if (trainCount < 1 || (wantVal && valCount < 1) || (wantTest && testCount < 1)) return null
+  const train: TimeBlockSlice = { start: 0, count: trainCount }
+  let cursor = trainCount
+  let val: TimeBlockSlice = { start: 0, count: 0 }
+  if (wantVal) {
+    cursor += safeGap
+    val = { start: cursor, count: valCount }
+    cursor += valCount
+  }
+  let test: TimeBlockSlice = { start: 0, count: 0 }
+  if (wantTest) {
+    cursor += safeGap
+    test = { start: cursor, count: testCount }
+  }
+  return { train, val, test, droppedWindows: windowCount - usable }
 }
 
 function f32Bytes(arr: Float32Array): Buffer {
@@ -483,7 +544,9 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
     throw new AppError(422, 'AML_DATASET_TOO_LARGE', `滑窗样本 ${winTotal} 超过上限 ${settings.dataset.maxRows}:建议加大 beatMs 或缩短时间窗`)
   }
 
-  // byRun 分层切分(seeded 洗牌;test/val 按 run 数比例,train 保底)
+  // 切分:优先 byRun 分层切分(seeded 洗牌;test/val 按 run 数比例,train 保底)。
+  // 当批次数不足导致 val/test 被取整为空时，回退到单/少批次时间隔离切分
+  // （按时间顺序 train→val→test + 分界丢弃重叠窗口），避免静默产出 val/test=0 的假成功数据集。
   const runIds = [...winsByRun.keys()]
   const rnd = mulberry32(spec.split.seed)
   for (let i = runIds.length - 1; i > 0; i--) {
@@ -493,37 +556,92 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
     if (a === undefined || b === undefined) continue
     ;[runIds[i], runIds[j]] = [b, a]
   }
-  // 切分配额:ratio>0 时至少 1 个 run(防 3 批次×0.33 取整为 0 → test 切分为空);train 保底
   const nTest = spec.split.testRatio > 0
     ? Math.min(Math.max(1, Math.round(runIds.length * spec.split.testRatio)), Math.max(0, runIds.length - 1))
     : 0
   const nVal = spec.split.valRatio > 0
     ? Math.min(Math.max(1, Math.round(runIds.length * spec.split.valRatio)), Math.max(0, runIds.length - 1 - nTest))
     : 0
-  const split = {
-    train: 0, val: 0, test: 0,
-    trainRunIds: runIds.slice(nTest + nVal),
-    valRunIds: runIds.slice(nTest, nTest + nVal),
-    testRunIds: runIds.slice(0, nTest),
-  }
+  const needsTimeSplit = (spec.split.testRatio > 0 && nTest === 0) || (spec.split.valRatio > 0 && nVal === 0)
   const bucketsPart: Record<'train' | 'val' | 'test', Win[]> = { train: [], val: [], test: [] }
-  for (const rid of split.testRunIds) bucketsPart.test.push(...winsByRun.get(rid)!)
-  for (const rid of split.valRunIds) bucketsPart.val.push(...winsByRun.get(rid)!)
-  for (const rid of split.trainRunIds) bucketsPart.train.push(...winsByRun.get(rid)!)
-  split.train = bucketsPart.train.length
-  split.val = bucketsPart.val.length
-  split.test = bucketsPart.test.length
-  // 切分块契约(SW2.3/IO 冻结):当前口径 = 每 run 1 块(块界 = run 界,无内部 purge);
-  // 单长 run 时间块切分在该契约上扩展,消费方(dataset-reader/trainer/互校)只认 blocks 元数据
-  const blocksOf = (rids: string[], part: 'train' | 'val' | 'test') => rids.map(rid => ({
-    blockId: `${rid}#0`, runId: rid, split: part, purgeBeforeSteps: 0, purgeAfterSteps: 0,
-    uniqueSteps: winsByRun.get(rid)?.length ?? 0,
-  }))
-  ;(split as Record<string, unknown>).blocks = [
-    ...blocksOf(split.trainRunIds, 'train'),
-    ...blocksOf(split.valRunIds, 'val'),
-    ...blocksOf(split.testRunIds, 'test'),
-  ]
+  let split: AmlManifest['split']
+  let usedRunIds: string[] = []
+  if (!needsTimeSplit) {
+    // 切分配额:ratio>0 时至少 1 个 run(防 3 批次×0.33 取整为 0 → test 切分为空);train 保底
+    const byRun = {
+      train: 0, val: 0, test: 0,
+      trainRunIds: runIds.slice(nTest + nVal),
+      valRunIds: runIds.slice(nTest, nTest + nVal),
+      testRunIds: runIds.slice(0, nTest),
+      mode: 'by_run' as const,
+      blocks: [] as AmlSplitBlock[],
+    }
+    for (const rid of byRun.testRunIds) bucketsPart.test.push(...winsByRun.get(rid)!)
+    for (const rid of byRun.valRunIds) bucketsPart.val.push(...winsByRun.get(rid)!)
+    for (const rid of byRun.trainRunIds) bucketsPart.train.push(...winsByRun.get(rid)!)
+    byRun.train = bucketsPart.train.length
+    byRun.val = bucketsPart.val.length
+    byRun.test = bucketsPart.test.length
+    // 切分块契约(SW2.3/IO 冻结):每 run 1 块(块界 = run 界)
+    const blocksOf = (rids: string[], part: 'train' | 'val' | 'test') => rids.map(rid => ({
+      blockId: `${rid}#0`, runId: rid, split: part, purgeBeforeSteps: 0, purgeAfterSteps: 0,
+      uniqueSteps: winsByRun.get(rid)?.length ?? 0,
+    }))
+    byRun.blocks = [
+      ...blocksOf(byRun.trainRunIds, 'train'),
+      ...blocksOf(byRun.valRunIds, 'val'),
+      ...blocksOf(byRun.testRunIds, 'test'),
+    ]
+    split = byRun
+    usedRunIds = [...runIds]
+  }
+  else {
+    const gap = H + F - 1
+    const blocksByPart: Record<'train' | 'val' | 'test', AmlSplitBlock[]> = { train: [], val: [], test: [] }
+    const runIdsByPart: Record<'train' | 'val' | 'test', string[]> = { train: [], val: [], test: [] }
+    for (const [rid, wins] of winsByRun) {
+      const plan = planTimeBlockSplit(wins.length, spec.split.valRatio, spec.split.testRatio, gap)
+      if (!plan) {
+        runsDropped.push({
+          runId: rid,
+          reason: `滑窗 ${wins.length} 个不足以按时间隔离切分 train/val/test(每个分界需丢弃 ${gap} 个重叠窗口;可延长批次或准备 ≥3 个独立批次)`,
+        })
+        continue
+      }
+      const take = (part: 'train' | 'val' | 'test', slice: TimeBlockSlice) => {
+        if (slice.count <= 0) return
+        bucketsPart[part].push(...wins.slice(slice.start, slice.start + slice.count))
+        if (!runIdsByPart[part].includes(rid)) runIdsByPart[part].push(rid)
+        blocksByPart[part].push({
+          blockId: `${rid}#${part}`,
+          runId: rid,
+          split: part,
+          purgeBeforeSteps: part === 'train' ? 0 : gap,
+          purgeAfterSteps: part === 'test' ? 0 : gap,
+          uniqueSteps: slice.count,
+        })
+      }
+      take('train', plan.train)
+      take('val', plan.val)
+      take('test', plan.test)
+      usedRunIds.push(rid)
+    }
+    if (usedRunIds.length === 0) {
+      throw new AppError(422, 'AML_NO_USABLE_RUNS', `没有可用于时间隔离切分的批次:${runsDropped.map(d => `${d.runId.slice(0, 8)}(${d.reason})`).join('; ')}`)
+    }
+    split = {
+      train: bucketsPart.train.length,
+      val: bucketsPart.val.length,
+      test: bucketsPart.test.length,
+      trainRunIds: runIdsByPart.train,
+      valRunIds: runIdsByPart.val,
+      testRunIds: runIdsByPart.test,
+      mode: 'by_time',
+      blocks: [...blocksByPart.train, ...blocksByPart.val, ...blocksByPart.test],
+    }
+  }
+  const storedWindows = split.train + split.val + split.test
+  if (storedWindows < 1) throw new AppError(422, 'AML_NO_USABLE_RUNS', '数据集切分后没有可用窗口')
 
   // 5. 归一化统计(train only)→ 应用
   const statCols = (wins: Win[], pick: (w: Win, i: number, j: number) => number, dim: number): { mean: number[], std: number[] } => {
@@ -550,7 +668,9 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
   const actionCoverage: ActionCoverage[] = extras?.trainerRef === 'static_response@1'
     ? []
     : ctrlIds.map((cid) => {
-        const perRun = [...runMatrices.values()]
+        const perRun = usedRunIds
+          .map(id => runMatrices.get(id))
+          .filter((m): m is NonNullable<typeof m> => Boolean(m))
           .map(m => (m.rows.get(cid) ?? []).filter(v => typeof v === 'number' && Number.isFinite(v)))
           .filter(v => v.length > 0)
         const merged = computeActionCoverage(cid, perRun.flat())
@@ -635,7 +755,7 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
       },
       provenance: {
         lineId: spec.lineId, productId: spec.productId, recipeId: spec.recipeId,
-        recipeVersion: extras.recipeVersion, runIds: [...runMatrices.keys()],
+        recipeVersion: extras.recipeVersion, runIds: usedRunIds,
         recipeContentHash: extras.recipeContentHash, evidenceSource: extras.evidenceSource,
         availabilityWatermark: extras.availabilityWatermark, capturedAt: new Date().toISOString(),
         lineageVerified: extras.runLineage && extras.runLineage.unknown.length === 0 && extras.runLineage.excluded.length === 0 && extras.runLineage.verified.length > 0 ? 1 : 0,
@@ -678,11 +798,12 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
     builtAt: new Date().toISOString(),
     nodeSummaries,
     lagEstimates,
-    runProfiles: runProfiles.filter(rp => split.trainRunIds.includes(rp.runId) || split.valRunIds.includes(rp.runId) || split.testRunIds.includes(rp.runId)),
+    runProfiles: runProfiles.filter(rp => usedRunIds.includes(rp.runId)),
     cleaning: cleaningReport,
-    runsUsed: [...runMatrices.keys()],
+    runsUsed: usedRunIds,
     runsDropped,
     windowCount: { train: split.train, val: split.val, test: split.test },
+    ...(split.mode ? { splitMode: split.mode } : {}),
     actionCoverage,
   }
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report, null, 2))
@@ -691,17 +812,18 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
   const sha256 = hashDatasetDir(dir, JSON.stringify(spec))
 
   const now = new Date().toISOString()
-  const firstAt = runMatrices.size ? Math.min(...[...runMatrices.values()].map(m => m.at[0] ?? 0)) : null
-  const lastAt = runMatrices.size ? Math.max(...[...runMatrices.values()].map(m => m.at[m.at.length - 1] ?? 0)) : null
+  const usedMatrices = usedRunIds.map(id => runMatrices.get(id)).filter((m): m is NonNullable<typeof m> => Boolean(m))
+  const firstAt = usedMatrices.length ? Math.min(...usedMatrices.map(m => m.at[0] ?? 0)) : null
+  const lastAt = usedMatrices.length ? Math.max(...usedMatrices.map(m => m.at[m.at.length - 1] ?? 0)) : null
   const row: AmlDatasetRow = {
     id: dsId,
     lineId: spec.lineId,
     productId: spec.productId,
     recipeId: spec.recipeId,
-    runIds: [...runMatrices.keys()],
+    runIds: usedRunIds,
     specJson: JSON.stringify(spec),
     sha256,
-    rowCount: winTotal,
+    rowCount: storedWindows,
     fromMs: firstAt,
     toMs: lastAt,
     path: dir,

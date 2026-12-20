@@ -391,4 +391,23 @@
       }
     }
   }
+,
+  "daq_export": {
+    "description": "Export the FULL raw time-series (no downsampling) of your BOUND daq nodes into the platform data directory or, when folder is set, directly into a relative subfolder of the current session work directory (requires runtime cwd). One CSV per node plus manifest.json + README.md with node mapping, key stats, vector layout, line-product-recipe-run context and alarm statistics.",
+    "parameters": {
+      "properties": {
+        "folder": { "description": "Relative subfolder inside the current session work directory (e.g. analysis/run-1). When set, files go directly to <workspace>/<folder>, skipping the platform daq-exports directory and retention cleanup; omit it to export to the platform data directory." },
+        "max_frames": { "description": "Max frames exported per vector/image node (default 200; may be raised explicitly, hard cap 2000). Frames are paged backwards through the window; truncated is set only when the cap is hit." }
+      }
+    }
+  },
+  "mes_export": {
+    "description": "Export MES history verbatim for offline analysis/other workers. Scalar/vector/image/table/event formats with manifest.json and README.md carrying units, ranges, semantics and point dictionaries. By default exports under <data root>/mes-exports; set in_workspace=true to export directly into the current session work directory.",
+    "parameters": {
+      "properties": {
+        "folder": { "description": "Export subfolder: relative to <data root>/mes-exports when in_workspace=false, or relative to the current session work directory when in_workspace=true (default mes-exports/<export_id>)." },
+        "in_workspace": { "description": "true=export directly into the current session work directory (folder is relative to the work directory, default mes-exports/<export_id>); default/false=platform data directory <data root>/mes-exports." }
+      }
+    }
+  }
 }
