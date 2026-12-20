@@ -85,7 +85,7 @@
 | qwen | Qwen Code | https://github.com/QwenLM/qwen-code （docs：https://qwenlm-qwen-code.mintlify.app/cli/overview ） | `qwen --experimental-acp`（**旧版 Zed ACP**：camelCase 方法、无 sessionId、单隐式会话） | 常驻子进程 | 全局 CLI `qwen` |
 | pi | pi coding agent | https://github.com/badlogic/pi-mono | `pi -p --mode json`（JSONL：session/message_end/message_update/turn_end）；prompt 经 **@临时文件** 投递（绕 Windows ~8K 命令行上限） | 一次性回合 | CLI `pi`（@mariozechner/pi-coding-agent） |
 | hermes | Hermes Agent | https://github.com/NousResearch/hermes-agent | `hermes acp` 标准 ACP v1（与 dsh 同型，方法名集中一处便于版本漂移修改） | 常驻子进程 | CLI `hermes` |
-| aw-pi | AgentWorkShop 原生内核 | https://github.com/earendil-works/pi | **进程内 SDK**：`createAgentSession()` + 事件订阅；平台工具直调（不走 MCP 桥）；原生写/执行工具未开放 | **进程内**（会话可持久化恢复） | **npm：`@earendil-works/pi-coding-agent`**（精确锁版 1.7.0；缺失时报 `HARNESS_NOT_CONFIGURED`） |
+| aw-pi | AgentWorkShop 内置默认内核 | https://github.com/earendil-works/pi | **进程内 SDK**：`createAgentSession()` + 事件订阅；平台工具直调（不走 MCP 桥）；原生 read/grep/find/ls/edit/write/bash (+Windows PowerShell) 与 Skills；MCP 走平台治理工具面；写/执行限工作区根、只读含技能只读根、shell 净化环境 | **进程内**（会话可持久化恢复） | **npm：`@earendil-works/pi-coding-agent`**（精确锁版 1.7.0；缺失时回退受管 vendor，仍缺失报 `HARNESS_NOT_CONFIGURED`） |
 
 通用协议参考：**MCP** https://modelcontextprotocol.io · **ACP（Agent Client Protocol）** https://agentclientprotocol.com
 
@@ -95,7 +95,15 @@
 
 ## 3. 每引擎集成卡片（鉴权 · 工具注入 · 审批 · steer）
 
-### omp（默认推荐引擎）
+### aw-pi（内置默认执行内核）
+- 协议：进程内 pi SDK 1.7.0（`createAgentSession` + 事件订阅）；宿主工具直调，session 文件可恢复。
+- 工具：平台 host tool 面 + 原生 `read/grep/find/ls/edit/write/bash`（Windows 另有 `powershell`）；原生工具缺省开放完整集，`nativeTools: []` 可关闭；写/编辑限工作区真实路径，只读可访问工作区与技能目录，bash/powershell 由 spawnHook 钉住工作区并剥离平台密钥。
+- Skills：平台内置技能、AgentPrefab 绑定且启用的受管 Skill、受控全局技能（本地桌面或 `AW_ENABLE_GLOBAL_SKILLS=1` 时开放）映射为 pi ResourceLoader `Skill`，模型按需读 `SKILL.md`。
+- MCP：经平台 host-tool 面注入已审 `shared-safe` 只读 MCP 工具（AgentPrefab 绑定/allowlist 同源），不绕过 MCP broker 审计。
+- 能力：steer/supervise/contextStats/compact 为 true；hitl=false（原生工具在受控工作区内直接放行，无审批通道）。
+- 默认：项目创建缺省 leaderHarness、项目蓝图频道、模板/成员/频道默认 LLM 表单与内置开发模板均为 aw-pi（`shared/harness-defaults.ts` 单一常量）。
+
+### omp（外部兼容引擎）
 - 协议：omp 自有 RPC（`--mode rpc`），每 Agent 一个子进程 lazy 启动；事件 `AgentSessionEvent → AgentEvent` 映射。
 - 工具：平台工具经 `set_host_tools` **进程内直调**（不回程），是最早的直连模型。
 - 审批：extension_ui 对话框 → HITL；steer：✅ 原生同轮注入；上下文：被动跟踪 + 平台 70% 阈值主动压缩（引擎原生 auto-compaction 摘要经 harvest 桥落库）。
@@ -193,9 +201,10 @@
 | qwen | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ |
 | pi | ❌ | ✅ | ❌ | ❌ | ✅ | ❌ |
 | hermes | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ |
+| aw-pi | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
 
 - `supervise`（lead 调度回合）是平台侧 prompt 驱动的，所有引擎都能做——所以全 ✅；它不属于引擎原生能力。
-- **无 HITL 引擎的安全姿态**（重要设计）：AW 桥工具是平台可信面、显式白名单放行；引擎 native 写/执行工具保持各引擎**最保守档**（gemini `--approval-mode default`、copilot 仅 `--allow-tool aw`、cursor 默认无 `--force`、goose headless fail-safe）。高危操作在这些引擎上**默认不发生**，而不是静默放行。
+- **无 HITL 引擎的安全姿态**（重要设计）：AW 桥工具是平台可信面、显式白名单放行；引擎 native 写/执行工具保持各引擎**最保守档**（gemini `--approval-mode default`、copilot 仅 `--allow-tool aw`、cursor 默认无 `--force`、goose headless fail-safe）。aw-pi 作为内置默认内核开放工作区内原生读写/编辑/bash/PowerShell，以工作区真实路径约束、技能只读根、shell cwd 钉死与密钥剥离为边界（并非 OS 级沙箱）。高危操作在这些引擎上默认不发生，而不是静默放行。
 
 ---
 
@@ -241,7 +250,8 @@
 | 一次性 CLI 基座 | `server/services/workshop/agents/adapters/one-shot-cli-agent.ts` |
 | 受控 spawn | `server/services/workshop/agents/adapters/line-spawn.ts` |
 | JSON-RPC 基座 | `server/services/workshop/agents/adapters/stdio-jsonrpc.ts` |
-| 各引擎 impl | 同目录 `{omp,codex,dsh,opencode,claude,gemini,qwen,copilot,cursor,crush,goose,pi,hermes,mock}-agent.ts` |
+| 各引擎 impl | 同目录 `{omp,codex,dsh,opencode,claude,gemini,qwen,copilot,cursor,crush,goose,pi,hermes,mock}-agent.ts` + `aw-pi-agent/` |
+| 默认 harness 常量 | `shared/harness-defaults.ts`（`DEFAULT_HARNESS_ID='aw-pi'`） |
 | MCP 回程桥 | `server/harness/aw-mcp-bridge.mjs`（零依赖）· pi 扩展 `server/harness/pi-aw-tools.mjs` |
 | 工具分发/权限/审批 | `host-tool-bridge.ts` · `tool-approvals.ts` · `hitl-registry.ts` |
 | 环境注入/进程治理/探测/模型目录 | `harness-env.ts` · `harness-process.ts` · `harness-availability.ts` · `harness-models.ts` |

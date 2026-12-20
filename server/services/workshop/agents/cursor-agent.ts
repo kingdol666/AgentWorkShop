@@ -24,7 +24,6 @@ import {
   type OneShotEngineSpec,
 } from './adapters/one-shot-cli-agent'
 import { resolveBridgePath } from './harness-env'
-import { toolArgsPreview } from './prompt-builder'
 
 /** aw 桥 mcp-config 固定路径(无 agent 段:身份走 env 继承,配置可共享) */
 function mcpConfigPath(): string {
@@ -84,9 +83,24 @@ const spec: OneShotEngineSpec = {
     }
     if (type === 'tool_call') {
       const tool = (json.tool_call ?? {}) as Record<string, unknown>
-      const name = String(tool.name ?? (tool as Record<string, unknown>).tool_name ?? json.tool_name ?? 'tool')
+      const name = String(tool.name ?? tool.tool_name ?? json.tool_name ?? 'tool')
       const status = String(json.subtype ?? '')
-      sink.status(`🔧 ${name}${status === 'completed' ? ' ✓' : ''}${status !== 'completed' ? toolArgsPreview(tool.input ?? tool.arguments) : ''}`)
+      const callId = typeof tool.id === 'string' && tool.id
+        ? tool.id
+        : typeof json.call_id === 'string' && json.call_id ? json.call_id : undefined
+      const args = tool.input ?? tool.arguments
+      if (status === 'completed') {
+        sink.toolEnd?.({
+          tool: name,
+          callId,
+          args,
+          result: tool.result ?? tool.output,
+          isError: tool.is_error === true || tool.error != null,
+        })
+      }
+      else {
+        sink.toolStart?.({ tool: name, callId, args })
+      }
       return
     }
     if (type === 'result') {

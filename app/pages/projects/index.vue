@@ -123,8 +123,9 @@ async function loadCreateSources(): Promise<void> {
   if (h.status === 'fulfilled') {
     harnesses.value = h.value.data?.harnesses ?? []
     if (!form.leaderHarness) {
+      const preferred = harnesses.value.find(x => x.available && x.id === 'aw-pi')
       const firstReal = harnesses.value.find(x => x.available && x.id !== 'mock')
-      form.leaderHarness = firstReal?.id ?? harnesses.value.find(x => x.available)?.id ?? 'mock'
+      form.leaderHarness = preferred?.id ?? firstReal?.id ?? harnesses.value.find(x => x.available)?.id ?? 'mock'
     }
   }
   if (b.status === 'fulfilled') blueprints.value = b.value.data ?? []

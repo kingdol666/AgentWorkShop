@@ -25,6 +25,8 @@ export abstract class AwPiAgentImplCore extends BaseAgentImpl {
 
   protected kernel: PiKernelPort | null = null
   protected kernelStarting: Promise<void> | null = null
+  /** 当前内核解析到的技能只读根（供权限门放行 read/grep/find/ls） */
+  protected kernelSkillRoots: string[] = []
   protected turnActive = false
   protected streaming = false
   /** 当前回合中尚未收到 tool_execution_end 的工具调用数（异常重建时用于清理断尾调用） */

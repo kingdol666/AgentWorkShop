@@ -7,6 +7,7 @@
 import { message } from 'ant-design-vue'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 import { useAgentHarnessOptions } from '@/app/pages/workshop/composables/useAgentHarnessOptions'
+import { DEFAULT_HARNESS_ID } from '#shared/harness-defaults'
 
 const props = defineProps<{ channelId: string }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -20,7 +21,7 @@ const memberSubmitting = ref(false)
 const addMode = ref<'create' | 'template' | 'team'>('create')
 const memberForm = reactive({
   name: '',
-  harness: 'omp',
+  harness: DEFAULT_HARNESS_ID,
   role: 'worker' as 'lead' | 'worker',
   systemPrompt: '',
   provider: '',
@@ -52,7 +53,7 @@ const loadCatalog = async (): Promise<void> => {
 watch(open, (v) => {
   if (!v) return
   memberForm.name = ''
-  memberForm.harness = 'omp'
+  memberForm.harness = DEFAULT_HARNESS_ID
   memberForm.role = 'worker'
   memberForm.systemPrompt = ''
   memberForm.provider = ''

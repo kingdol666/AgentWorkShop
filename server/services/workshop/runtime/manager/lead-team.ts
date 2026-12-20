@@ -5,6 +5,7 @@
 import { ManagerAdminAgents, assertPrefabBindingActiveAtWrite } from './admin-agents'
 import type { AgentInfo, CreateTeamMemberInput, TeamMemberView, UpdateTeamMemberPatch } from '../../agents/agent-interface'
 import { AppError } from '../../../../utils/errors'
+import { DEFAULT_HARNESS_ID } from '../../../../../shared/harness-defaults'
 import { instanceToAgentInfo, KNOWN_HARNESSES, log, rowToTask } from './helpers'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { workshopSettings } from '../../settings'
@@ -102,7 +103,7 @@ export abstract class ManagerLeadTeam extends ManagerAdminAgents {
         }
       }
       else {
-        const harness = input.harness ?? 'omp'
+        const harness = input.harness ?? DEFAULT_HARNESS_ID
         if (!KNOWN_HARNESSES.has(harness)) {
           throw new AppError(400, 'UNKNOWN_HARNESS', `未知 harness: ${harness}(可选 ${[...KNOWN_HARNESSES].join('/')})`)
         }

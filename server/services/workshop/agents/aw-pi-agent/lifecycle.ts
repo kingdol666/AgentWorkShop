@@ -7,7 +7,7 @@
 import type { AgentEvent, AgentRunContext } from '../agent-interface'
 import { awPiAgentDir } from './kernel/paths'
 import { AwPiAgentImplCore } from './core'
-import type { PiKernelCreateInput, PiKernelHost } from './types'
+import type { PiKernelCreateInput, PiKernelHost, PiKernelSkill } from './types'
 
 export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   /** 内核创建时实际下发的 host tool 名字集合（用于检测插件工具面变化后重建内核） */
@@ -57,10 +57,36 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   /** 工具层覆盖：内核已就绪后同步 host tool 面（缺省无操作） */
   protected async afterSessionEnsured(_ctx: AgentRunContext): Promise<void> {}
 
+  /** 技能解析：失败只降级为空技能；测试注入 kernelFactory 且无 skillResolver 时不触碰文件系统 */
+  private async resolveSkills(): Promise<{ skills: PiKernelSkill[], roots: string[] }> {
+    const resolver = this.deps.skillResolver
+      ?? (this.deps.kernelFactory
+        ? null
+        : async () => {
+          const mod = await import('./skills')
+          return mod.resolveAwPiSkillsForAgent(this.selfAgentId)
+        })
+    if (!resolver) return { skills: [], roots: [] }
+    try {
+      const resolved = await resolver()
+      return {
+        skills: Array.isArray(resolved?.skills) ? resolved.skills : [],
+        roots: Array.isArray(resolved?.roots) ? resolved.roots : [],
+      }
+    }
+    catch (err) {
+      console.warn(`[aw-pi/${this.selfAgentId}] 技能解析失败(降级为空技能): ${err instanceof Error ? err.message : String(err)}`)
+      return { skills: [], roots: [] }
+    }
+  }
+
   private async startKernel(ctx: AgentRunContext): Promise<void> {
     const factory = this.deps.kernelFactory
       ?? (await import('./kernel/session')).createPiKernel
     const input = this.buildKernelInput(ctx)
+    const resolvedSkills = await this.resolveSkills()
+    this.kernelSkillRoots = resolvedSkills.roots
+    input.skills = resolvedSkills.skills
     if (!this.deps.kernelFactory) {
       // 真内核：恢复上次会话；文件丢失/损坏时清指针并以新会话重试一次
       const store = await import('./kernel/session-store')
@@ -97,6 +123,7 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
     const interrupted = this.toolCallsInFlight > 0
     const kernel = this.kernel
     this.kernel = null
+    this.kernelSkillRoots = []
     this.turnActive = false
     this.streaming = false
     this.toolCallsInFlight = 0

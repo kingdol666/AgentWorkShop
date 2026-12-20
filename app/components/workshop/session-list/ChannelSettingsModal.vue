@@ -8,6 +8,7 @@
 import { message } from 'ant-design-vue'
 import { useWorkshopApi, type ChannelDto, type ChannelMode, type ChannelProductBindingsDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { ProductView } from '#shared/dcw-protocol'
+import { DEFAULT_HARNESS_ID } from '#shared/harness-defaults'
 import ChannelToolSettings from './ChannelToolSettings.vue'
 
 const { t } = useI18n()
@@ -145,7 +146,7 @@ interface CatalogProvider {
   id: string
   models: Array<{ id: string, efforts: string[], defaultEffort?: string }>
 }
-const llmForm = reactive({ harness: 'omp', provider: '', model: '', effort: '', enabled: false })
+const llmForm = reactive({ harness: DEFAULT_HARNESS_ID, provider: '', model: '', effort: '', enabled: false })
 const llmProviders = ref<CatalogProvider[]>([])
 const llmEffortMode = ref<'levels' | 'freetext' | 'unsupported'>('levels')
 const llmLoading = ref(false)
@@ -209,7 +210,7 @@ const openSettings = (): void => {
   }
   catch { saved = null }
   llmForm.enabled = !!saved?.model
-  llmForm.harness = 'omp'
+  llmForm.harness = DEFAULT_HARNESS_ID
   llmForm.provider = saved?.provider ?? ''
   llmForm.model = saved?.model ?? ''
   llmForm.effort = saved?.effort ?? ''

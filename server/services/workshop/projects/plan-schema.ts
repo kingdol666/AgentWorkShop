@@ -9,6 +9,7 @@
  */
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../../../shared/context/hash'
+import { DEFAULT_HARNESS_ID, TEST_FALLBACK_HARNESS_ID } from '../../../../shared/harness-defaults'
 import { parseJson } from '../db/database'
 import { AppError } from '../../../utils/errors'
 import { evaluateMetricCriterion } from './criteria-metrics'
@@ -557,19 +558,16 @@ export interface AutoDispatchResult {
 }
 
 /**
- * 指控8(2026-11-08 生产审计):Project Leader 引擎去默认。
- * 曾 `input.leaderHarness ?? 'mock'` —— 用户不选即静默把测试替身放进生产项目。
- * 现 fail-loud:缺省即 400;确需 mock(演示/验收)必须显式传 'mock'。
+ * Project Leader 引擎缺省策略（R70）：
+ *  - 显式值原样透传（mock 仅演示/测试显式选择）；
+ *  - 生产缺省使用内置默认执行引擎 aw-pi（不再静默落入 mock 替身）；
+ *  - 单测逃生阀：node:test 环境保留 mock，兼容既有直接调 service.create 的单测。
  */
 export function requireLeaderHarness(v: string | undefined | null): string {
   const s = String(v ?? '').trim()
   if (s) return s
-  // 单测逃生阀:node:test 运行器会设 NODE_TEST_CONTEXT(生产进程永不设),大量既有单测
-  // 直接调 service.create 不经 REST schema,它们按旧契约省略 leaderHarness。
-  // 生产路径(REST/工具/MCP)全部显式声明,此阀不影响 fail-loud 语义。
-  if (process.env.NODE_TEST_CONTEXT !== undefined) return 'mock'
-  throw new AppError(400, 'LEADER_HARNESS_REQUIRED',
-    'Project 必须显式声明 leaderHarness(项目 Leader 引擎);缺省 mock 替身已移除 —— 演示/验收请显式传 "mock",生产请传实际引擎(如 omp/codex/claude)。')
+  if (process.env.NODE_TEST_CONTEXT !== undefined) return TEST_FALLBACK_HARNESS_ID
+  return DEFAULT_HARNESS_ID
 }
 
 /**

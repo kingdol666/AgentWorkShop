@@ -5,9 +5,9 @@
  * 修复 = shared/agent-blocks.ts(块 schema + 文本签名归一) + omp 原生 data Part 并行发射
  * + ws 层 `agent.block` AEP 帧派生(原生优先/归一兜底) + 前端 ClusterTool 结构优先。
  *
- * 发射面真值(2026-11-11 H5 对齐):**发射者 = omp 原生 + 11 家文本(opencode/codex/claude/
- * cursor/dsh/hermes/crush/copilot/gemini/goose/qwen)= 12 家**;pi 当前无工具行发射点
- * (其 fixture 仅锁定解析器兼容,不代表发射);mock 无工具面(设计)。
+ * 发射面真值(R70 对齐):omp/aw-pi 原生结构化块；opencode/codex/claude/cursor/dsh/hermes/
+ * crush/copilot/gemini/goose/qwen/pi 均发射工具事件与统一 AgentBlock v1（一次性适配器经
+ * OneShotEventSink.toolStart/toolEnd）；mock 无工具面(设计)。
  * 发射面由 tests/harness-capability-contract.test.ts 源码契约锁定。
  */
 import { describe, it } from 'node:test'

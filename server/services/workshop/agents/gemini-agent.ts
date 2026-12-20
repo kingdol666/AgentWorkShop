@@ -26,7 +26,6 @@ import {
   type OneShotEventSink,
 } from './adapters/one-shot-cli-agent'
 import { resolveBridgePath, generateMcpBridgeEnv } from './harness-env'
-import { toolArgsPreview } from './prompt-builder'
 
 const log = createLogger('workshop.gemini')
 
@@ -94,7 +93,25 @@ const spec: OneShotEngineSpec = {
       return
     }
     if (type === 'tool_use' || type === 'tool_call') {
-      sink.status(`🔧 ${String(json.tool_name ?? json.name ?? 'tool')}${toolArgsPreview(json.args ?? json.arguments ?? json.input)}`)
+      const name = String(json.tool_name ?? json.name ?? 'tool')
+      const callId = typeof json.tool_id === 'string' && json.tool_id
+        ? json.tool_id
+        : typeof json.call_id === 'string' && json.call_id ? json.call_id : undefined
+      sink.toolStart?.({ tool: name, callId, args: json.args ?? json.arguments ?? json.input })
+      return
+    }
+    if (type === 'tool_result') {
+      const name = String(json.tool_name ?? json.name ?? 'tool')
+      const callId = typeof json.tool_id === 'string' && json.tool_id
+        ? json.tool_id
+        : typeof json.call_id === 'string' && json.call_id ? json.call_id : undefined
+      sink.toolEnd?.({
+        tool: name,
+        callId,
+        args: json.args ?? json.arguments ?? json.input,
+        result: json.result ?? json.output ?? json.content,
+        isError: json.is_error === true || json.status === 'error' || json.status === 'failed',
+      })
       return
     }
     if (type === 'result') {

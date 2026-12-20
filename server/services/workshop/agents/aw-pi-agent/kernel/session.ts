@@ -6,9 +6,10 @@
  *  - 设置用 SettingsManager.inMemory：不落盘、不读服务账号设置；
  *  - 凭据只认 per-agent 的 apiKey（自定义 CredentialStore 切断环境变量回落）；
  *  - 权限门在工具 execute 外层包装（不经扩展发现链），阻断即抛错给模型；
- *  - bash 子进程经 spawnHook 剥离平台密钥；文件工具默认不开启（见 resolveNativeToolNames）。
+ *  - bash/powershell 子进程经 spawnHook 剥离平台密钥并把 cwd 钉在工作区根内；
+ *  - 原生工具完整集（read/grep/find/ls/edit/write/bash[+powershell]）由 resolveNativeToolNames 控制。
  */
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { loadPi } from './load'
 import { scrubSpawnContext } from './scrub'
 import type {
@@ -41,7 +42,10 @@ function emptyResourceLoader(pi: Pi, systemPrompt: string, skills: PiKernelSkill
     description: s.description,
     filePath: s.filePath,
     baseDir: s.baseDir,
-    source: 'aw-pi',
+    sourceInfo: pi.createSyntheticSourceInfo(s.filePath, {
+      source: s.source ?? 'aw-pi',
+      baseDir: s.baseDir,
+    }),
     disableModelInvocation: false,
   }))
   return {
@@ -90,28 +94,41 @@ function createHostTools(pi: Pi, input: PiKernelCreateInput) {
   }))
 }
 
+function cwdWithinWorkspace(roots: string[], cwd: string): string {
+  const abs = resolve(cwd || roots[0] || process.cwd())
+  const inside = roots.some((root) => {
+    const rel = relative(resolve(root), abs)
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  })
+  return inside ? abs : resolve(roots[0] ?? cwd)
+}
+
 function createNativeTools(pi: Pi, input: PiKernelCreateInput) {
   const cwd = input.cwd
   const allowed = new Set(input.nativeToolNames)
   const tools: Array<{ name: string, label: string, description: string, parameters: unknown, execute: (...args: never[]) => Promise<unknown> }> = []
+  const shellSpawnHook = (ctx: unknown): unknown => {
+    const scrubbed = scrubSpawnContext(ctx as never) as { command: string, cwd: string, env: NodeJS.ProcessEnv }
+    const roots = input.host.workspaceRoots()
+    // 双保险：即使权限门或模型传入别的 cwd，shell 只能在配置工作区内执行，且不携带平台密钥
+    return { ...scrubbed, cwd: roots.length > 0 ? cwdWithinWorkspace(roots, scrubbed.cwd) : cwd }
+  }
   const factories: Record<string, () => unknown> = {
     read: () => pi.createReadTool(cwd),
     grep: () => pi.createGrepTool(cwd),
     find: () => pi.createFindTool(cwd),
     ls: () => pi.createLsTool(cwd),
+    bash: () => pi.createBashTool(cwd, { spawnHook: shellSpawnHook as never }),
+    write: () => pi.createWriteTool(cwd),
+    edit: () => pi.createEditTool(cwd),
+  }
+  if (process.platform === 'win32') {
+    factories.powershell = () => pi.createPowerShellTool(cwd, { spawnHook: shellSpawnHook as never })
   }
   for (const [name, make] of Object.entries(factories)) {
     if (!allowed.has(name)) continue
     tools.push(make() as never)
   }
-  if (allowed.has('bash')) {
-    tools.push(pi.createBashTool(cwd, {
-      // 子进程环境净化：平台密钥不进入模型可驱动的 shell
-      spawnHook: ctx => scrubSpawnContext(ctx as never) as never,
-    }) as never)
-  }
-  if (allowed.has('write')) tools.push(pi.createWriteTool(cwd) as never)
-  if (allowed.has('edit')) tools.push(pi.createEditTool(cwd) as never)
   return tools.map(tool => gated(tool, input))
 }
 
