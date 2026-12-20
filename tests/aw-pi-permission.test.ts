@@ -45,7 +45,7 @@ test('写/执行类原生工具：工作区内放行，路径越界与未知工�
   const outsideWrite = await impl.authorize({ toolName: 'write', input: { path: join(ROOT, '..', 'secret.txt') } })
   assert.equal(outsideWrite?.block, true)
   assert.match(String(outsideWrite?.reason), /工作区之外/)
-  const outsideEdit = await impl.authorize({ toolName: 'edit', input: { path: 'C:/outside.txt' } })
+  const outsideEdit = await impl.authorize({ toolName: 'edit', input: { path: join(ROOT, '..', 'outside.txt') } })
   assert.equal(outsideEdit?.block, true)
   const noPath = await impl.authorize({ toolName: 'write', input: {} })
   assert.equal(noPath?.block, true)
