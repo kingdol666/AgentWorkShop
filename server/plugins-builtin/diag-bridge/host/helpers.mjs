@@ -38,6 +38,52 @@ export const maxMinutesOf = ctx => Number(ctx.config?.get?.('plugins.diag-bridge
 export const autoEnabledOf = ctx => ctx.config?.get?.('plugins.diag-bridge.auto_enabled') === true || ctx.kv.get('auto_diag_enabled') === 'true'
 export const autoRulesOf = ctx => String(ctx.config?.get?.('plugins.diag-bridge.auto_rules') || ctx.kv.get('auto_rules') || '')
 
+/** R10/P-01: IDD data folder that receives line-mode snapshots.
+ *  Configurable (`plugins.diag-bridge.upload_folder`, default aw-snapshots); must be a
+ *  single folder segment writable by the bridge token's IDD user (IDD data folders are
+ *  per-user: a folder owned by another account answers 404 on upload). */
+export function uploadFolderOf(ctx) {
+  const raw = String(ctx.config?.get?.('plugins.diag-bridge.upload_folder') || ctx.kv.get('diag.upload_folder') || 'aw-snapshots').trim()
+  const seg = raw.replace(/[\\/]+/g, '_').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60)
+  return seg || 'aw-snapshots'
+}
+
+/** R10/P-02: AWS line id → IDD production-line UUID map.
+ *  Config `plugins.diag-bridge.line_map` holds a JSON object string {"ln-xxx":"<idd-line-uuid>"}.
+ *  When a line has a mapping, diag_run sends `lineId` to IDD so runs are attributed to the
+ *  IDD line (line memory / ontology / visibility); unmapped lines keep the old behaviour. */
+export function lineMapOf(ctx) {
+  const raw = ctx.config?.get?.('plugins.diag-bridge.line_map') ?? ctx.kv.get('diag.line_map')
+  if (!raw) return {}
+  try {
+    const obj = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {}
+    const out = {}
+    for (const [k, v] of Object.entries(obj)) {
+      const key = String(k ?? '').trim()
+      const val = String(v ?? '').trim()
+      if (key && val) out[key] = val
+    }
+    return out
+  }
+  catch {
+    return {}
+  }
+}
+
+/** IDD line id for an AWS line id ('' when unmapped). */
+export function iddLineIdOf(ctx, line) {
+  const key = String(line ?? '').trim()
+  if (!key) return ''
+  return lineMapOf(ctx)[key] || ''
+}
+
+/** Parse an IDD error body for the upload/visibility failure (P-01 guidance). */
+export function isFolderAccessError(status, body) {
+  const code = String(body?.code ?? body?.error?.code ?? '')
+  return status === 404 || status === 403 || code === 'NOT_FOUND' || code === 'DATA_FOLDER_FORBIDDEN'
+}
+
 export const runKey = id => `run:${id}`
 
 /** kv 中全部 run 记录 → [{ id, meta }] */

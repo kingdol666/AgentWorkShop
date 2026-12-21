@@ -2,8 +2,58 @@
  * 快照抽取(降采样 + 截断 + 上传附件)
  * (由 server/plugins-builtin/diag-bridge/index.mjs 按职责拆出;内容逐行原文搬运)
  */
-import { SNAPSHOT_BUCKET_MS, SNAPSHOT_LIMIT, UPLOAD_FOLDER } from './constants.mjs'
-import { authHeadersOf, baseOf, csvCell, fmtNum, safeName, short } from './helpers.mjs'
+import { SNAPSHOT_BUCKET_MS, SNAPSHOT_LIMIT } from './constants.mjs'
+import { authHeadersOf, baseOf, csvCell, fmtNum, safeName, short, uploadFolderOf } from './helpers.mjs'
+
+/** R10/P-03: human-readable, unique CSV column name for a DAQ node.
+ *  Header = node name (e.g. "R73·MeltTemp") so IDD's report/watch tables read as process
+ *  variables instead of opaque dn-* ids; duplicates get a `#2` suffix; falls back to id. */
+function columnNamesOf(lineNodes) {
+  const used = new Map()
+  return lineNodes.map((n) => {
+    let base = String(n?.name ?? '').replace(/[\r\n]+/g, ' ').trim() || String(n?.id ?? '')
+    const seen = used.get(base) ?? 0
+    used.set(base, seen + 1)
+    if (seen > 0) base = `${base}#${seen + 1}`
+    return base
+  })
+}
+
+/** R10/P-03: dataset context sidecar (`<csv-stem>.report_context.json`).
+ *  Same directory & naming convention as IDD's own data-source sidecars; records the
+ *  column → node id/name/unit/range mapping the semantic CSV header alone cannot carry. */
+function reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs }) {
+  return JSON.stringify({
+    schema: 'report_context/1.0',
+    source: 'agentworkshop-diag-bridge/snapshot',
+    generated_at: new Date().toISOString(),
+    line_id: line,
+    time_column: 'timestamp',
+    time_format: 'iso8601_utc',
+    window: { from_ms: fromMs, to_ms: toMs },
+    buckets: { bucket_ms: SNAPSHOT_BUCKET_MS, agg: 'avg' },
+    row_count: stamps.length,
+    columns: cols.map((c, i) => {
+      const n = lineNodes[i] ?? {}
+      const m = perNode.get(n.id)
+      let min = null
+      let max = null
+      if (m) {
+        for (const v of m.values()) {
+          if (min == null || v < min) min = v
+          if (max == null || v > max) max = v
+        }
+      }
+      return {
+        column: c,
+        node_id: String(n.id ?? ''),
+        name: String(n.name ?? n.id ?? ''),
+        unit: n.unit ?? null,
+        range: min == null ? null : { min, max },
+      }
+    }),
+  }, null, 2)
+}
 
 export async function snapshotCore(ctx, line, fromMs, toMs) {
   if (!ctx.daq || typeof ctx.daq.nodes !== 'function' || typeof ctx.daq.query !== 'function') {
@@ -55,32 +105,61 @@ export async function snapshotCore(ctx, line, fromMs, toMs) {
     return { ok: false, error: `唯一时间戳数(${stamps.length})≥ 上限 ${SNAPSHOT_LIMIT},数据可能被 limit 截断,请缩小时间窗口后重试。` }
   }
 
-  // 4) 组 CSV(timestamp 用平台本地时区 ISO;缺值留空)
-  const cols = lineNodes.map(n => n.id)
+  // 4) 组 CSV(timestamp 用平台本地时区 ISO;缺值留空;表头=节点名,R10/P-03)
+  const cols = columnNamesOf(lineNodes)
+  const nodeIds = lineNodes.map(n => n.id)
   const rowsCsv = ['timestamp,' + cols.map(csvCell).join(',')]
   for (const ts of stamps) {
     const row = [new Date(ts).toISOString()]
-    for (const id of cols) row.push(fmtNum(perNode.get(id)?.get(ts)))
+    for (const id of nodeIds) row.push(fmtNum(perNode.get(id)?.get(ts)))
     rowsCsv.push(row.map(csvCell).join(','))
   }
   const csv = rowsCsv.join('\r\n')
+  const csvName = safeName(line, toMs)
+  const sidecarName = csvName.replace(/\.csv$/i, '.report_context.json')
+  const sidecar = reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs })
 
   // 5) 原生 fetch + AbortController(60s)multipart 上传(ctx.http 仅 JSON,传文件必须原生)
+  //    同时上传 CSV 与 sidecar(P-03);folder 可由 plugins.diag-bridge.upload_folder 配置(P-01)
   const base = baseOf(ctx)
   if (!base) return { ok: false, error: 'diag.base_url 非法(仅允许 http/https 且 host 为 127.0.0.1/localhost)。' }
+  const folder = uploadFolderOf(ctx)
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), 60000)
   try {
+    // R10/P-01: IDD 数据目录按用户隔离 —— 先幂等创建自己的收件文件夹(POST /api/files/data/folder;
+    // 已存在返回 409,忽略,上传阶段再给出属主不符的指引),避免首跑因文件夹不存在/属于他人而 404。
+    // 产线归属 run(line_map 命中)还要求数据目录属于 token 属主,否则 IDD /v1/analyze 返回
+    // 404 LINE_INPUT_UNAVAILABLE,因此 upload_folder 应指向该 token 属主自己的文件夹。
+    try {
+      const mk = await fetch(`${base}/api/files/data/folder`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...authHeadersOf(ctx) },
+        body: JSON.stringify({ name: folder, description: 'AgentWorkShop diag-bridge snapshots (auto)' }),
+        signal: ac.signal,
+      })
+      if (!mk.ok && mk.status !== 409) await mk.text().catch(() => '')
+    }
+    catch { /* 目录已存在/接口不可用时交给上传阶段报错 */ }
     const fd = new FormData()
-    fd.append('folder', UPLOAD_FOLDER)
-    fd.append('files', new Blob([csv], { type: 'text/csv' }), safeName(line, toMs))
+    fd.append('folder', folder)
+    fd.append('files', new Blob([csv], { type: 'text/csv' }), csvName)
+    fd.append('files', new Blob([sidecar], { type: 'application/json' }), sidecarName)
     const res = await fetch(`${base}/api/files/data/upload`, { method: 'POST', body: fd, signal: ac.signal, headers: authHeadersOf(ctx) })
     const body = await res.json().catch(() => null)
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${short(body)}`)
+    if (!res.ok) {
+      const hint = (res.status === 404 || res.status === 403)
+        ? `(数据文件夹「${folder}」不可写:IDD 数据目录按用户隔离,请确认该文件夹属于当前 Token 属主,或把插件设置 upload_folder 改为该属主已有的文件夹)`
+        : ''
+      throw new Error(`HTTP ${res.status} ${short(body)}${hint}`)
+    }
     if (!body || body.success !== true) throw new Error(`success!=true ${short(body)}`)
-    const csvPath = String(body.data?.[0]?.path ?? '')
+    const uploaded = Array.isArray(body.data) ? body.data : []
+    const rowOf = f => uploaded.find(x => String(x?.path ?? '').toLowerCase().endsWith(f)) ?? null
+    const csvPath = String(rowOf('.csv')?.path ?? uploaded[0]?.path ?? '')
     if (!csvPath) throw new Error('上传响应缺少 data[0].path')
-    return { ok: true, csvPath, rows: stamps.length, nodes: lineNodes.length, fromMs, toMs }
+    const contextPath = String(rowOf('.report_context.json')?.path ?? '')
+    return { ok: true, csvPath, contextPath: contextPath || null, rows: stamps.length, nodes: lineNodes.length, fromMs, toMs }
   }
   catch (err) {
     return { ok: false, error: `快照上传失败: ${err?.message ?? err}` }

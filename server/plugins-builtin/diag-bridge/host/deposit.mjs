@@ -189,27 +189,52 @@ export async function depositRunToRag(ctx, { runId, meta, kb, title }) {
   const tags = ['diag', intent, String(meta?.line ?? 'offline'), runId].filter(Boolean).slice(0, 16)
   const tagRes = await ragReq(ctx, 'PATCH', `${web}/api/kb/documents/tags`, { kbId, docPath, tags }, token, 15000)
 
-  // ⑦ 检索自查(两段检索为主;可见性窗口 ≤3×5s)
+  // ⑦ 检索自查(R10/P-04:主路径 GHR v2 /api/search/hier —— 新 RAG 已移除 two-stage;旧版回落 two-stage;再不行关键词兜底;可见性窗口 ≤3×5s)
   const query = title || `${meta?.line ?? ''} ${intent} ${runId}`.trim()
   let hits = 0
   let verified = false
-  let searchMode = 'two-stage'
+  let searchMode = 'ghr-v2'
+  let ghrErr = ''
+  let tsErr = ''
   for (let i = 0; i < 3 && !verified; i++) {
     if (i > 0) await new Promise(resolve => ctx.timer.setTimeout(resolve, 5000))
-    const ts = await ragReq(ctx, 'POST', `${web}/api/search/two-stage`, { query, kb_id: kbId, stage2_top_k: 5 }, token, 15000)
-    if (ts.ok && ts.body?.success === true) {
-      const results = Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results : []
-      hits = results.length
-      verified = results.some(r => String(r?.doc_path ?? '').replace(/\\/g, '/') === docPath)
+    const ghr = await ragReq(ctx, 'POST', `${web}/api/search/hier`,
+      { query, kb_scope: kbId, top_k: 10, candidate_cap: 10 }, token, 20000)
+    if (ghr.ok && ghr.body?.success === true && Array.isArray(ghr.body?.results)) {
+      const results = ghr.body.results
+      hits = Number(ghr.body?.count ?? results.length)
+      verified = results.some(r => String(r?.doc_path ?? r?.path ?? '').replace(/\\/g, '/') === docPath)
+      ghrErr = ''
       continue
     }
-    // 两段检索不可用 → 关键词兜底(仅元数据)
-    searchMode = 'keyword-degraded'
-    const kw = await ragReq(ctx, 'GET', `${web}/api/kb/search?query=${encodeURIComponent(query)}&top_k=10`, undefined, token, 10000)
-    const khits = Array.isArray(kw.body?.hits) ? kw.body.hits : []
-    hits = khits.length
-    verified = khits.some(h => String(h?.path ?? '').replace(/\\/g, '/') === docPath)
+    ghrErr = ghr.ok ? `unexpected body:${short(ghr.body)}` : (ghr.error || `HTTP ${ghr?.status ?? '?'}`)
     break
+  }
+  if (ghrErr) {
+    // GHR 不可用/旧版无该路由 → 回落 legacy two-stage
+    searchMode = 'two-stage'
+    let tsOk = false
+    for (let i = 0; i < 3 && !verified; i++) {
+      if (i > 0) await new Promise(resolve => ctx.timer.setTimeout(resolve, 5000))
+      const ts = await ragReq(ctx, 'POST', `${web}/api/search/two-stage`, { query, kb_id: kbId, stage2_top_k: 5 }, token, 15000)
+      if (ts.ok && ts.body?.success === true && ts.body?.stage2 && Array.isArray(ts.body.stage2.results)) {
+        tsOk = true
+        const results = ts.body.stage2.results
+        hits = results.length
+        verified = results.some(r => String(r?.doc_path ?? r?.path ?? '').replace(/\\/g, '/') === docPath)
+        continue
+      }
+      tsErr = ts.ok ? `unexpected body:${short(ts.body)}` : (ts.error || `HTTP ${ts?.status ?? '?'}`)
+      break
+    }
+    if (!tsOk) {
+      // 两段检索不可用 → 关键词兜底(仅元数据)
+      searchMode = 'keyword-degraded'
+      const kw = await ragReq(ctx, 'GET', `${web}/api/kb/search?query=${encodeURIComponent(query)}&top_k=10`, undefined, token, 10000)
+      const khits = Array.isArray(kw.body?.hits) ? kw.body.hits : []
+      hits = khits.length
+      verified = khits.some(h => String(h?.path ?? '').replace(/\\/g, '/') === docPath)
+    }
   }
 
   return {
@@ -222,6 +247,8 @@ export async function depositRunToRag(ctx, { runId, meta, kb, title }) {
     hits,
     verified,
     searchMode,
+    ...(ghrErr ? { ghrError: ghrErr.slice(0, 200) } : {}),
+    ...(tsErr ? { twoStageError: tsErr.slice(0, 200) } : {}),
     indexState,
     tagsState: tagRes.ok ? 'ok' : `failed(${tagRes.error})`,
     reportChars: reportMd.length,

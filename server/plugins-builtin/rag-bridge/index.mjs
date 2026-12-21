@@ -19,8 +19,9 @@ const DOCS_KB_NAME = 'aw-docs'
 const DEFAULT_BASE = 'http://127.0.0.1:8770' // FastAPI 后端
 const DEFAULT_WEB = 'http://127.0.0.1:6789' // Nuxt web(文档写盘/检索)
 
-/** 读类调用超时(WS-0:读 ≤15s;两段检索允许 15s) */
-const READ_TIMEOUT_MS = 15000
+/** 读类调用超时(WS-0:读 ≤15s;R10/P-06:GHR v2 首查含向量/ES 冷启动可到 20-40s,默认 45s,
+ *  可用环境变量 RAG_READ_TIMEOUT_MS 覆盖;写类仍走 WRITE_TIMEOUT_MS) */
+const READ_TIMEOUT_MS = Number(process.env.RAG_READ_TIMEOUT_MS) > 0 ? Number(process.env.RAG_READ_TIMEOUT_MS) : 45000
 /** 写类调用超时(WS-0:写 ≤60s;create+reindex 合计预算) */
 const WRITE_TIMEOUT_MS = 20000
 
@@ -45,7 +46,7 @@ export default {
     { key: 'web_url', type: 'string', default: DEFAULT_WEB, group: 'default', labelKey: 'plugin.rag-bridge.settings.web_url', label: 'rag-knowledge Web 地址', description: 'Nuxt Web(文档写盘/目录);保存即热生效' },
     { key: 'docs_kb', type: 'string', default: DOCS_KB_NAME, group: 'default', labelKey: 'plugin.rag-bridge.settings.docs_kb', label: '文档知识库名', description: 'kb_doc_* 工具的缺省目标库(缺省 aw-docs;经验入库仍写 aw-industrial);保存即热生效' },
     { key: 'token', type: 'string', default: '', group: 'auth', labelKey: 'plugin.rag-bridge.settings.token', label: 'rag-knowledge API Token', description: '服务端开启鉴权时的 MCP/API Token(Authorization: Bearer);空=匿名;保存即热生效' },
-    { key: 'agent_harness', type: 'string', default: '', group: 'default', labelKey: 'plugin.rag-bridge.settings.agent_harness', label: '知识库 Agent 引擎', description: '可选:rag-knowledge chat 的 harness(如 omp/claude);空=使用 RAG 服务默认。仅选择知识库内部 Agent 引擎,不改变平台固定的权限档。' },
+    { key: 'agent_harness', type: 'string', default: 'omp', group: 'default', labelKey: 'plugin.rag-bridge.settings.agent_harness', label: '知识库 Agent 引擎', description: '可选:rag-knowledge chat 的 harness(如 omp/claude);空=omp(R10 起服务端默认也为 omp——claude 依赖本机 15721 代理,无该代理时回合会 27s 超时)。仅选择知识库内部 Agent 引擎,不改变平台固定的权限档。' },
   ],
   async setup(ctx) {
     // ---- 运行态 ----
@@ -59,9 +60,11 @@ export default {
     // 鉴权 token(系统配置优先,kv 兜底):rag-knowledge 开启 server.auth 时所有 /api/*
     // 要求 Bearer;backend 与 web 都认 Authorization: Bearer / X-KB-Token 两种头
     const kbToken = () => String(ctx.config?.get?.('plugins.rag-bridge.token') || ctx.kv.get('kb.token') || '').trim()
-    // 可选:知识库内部 Agent 引擎(空=RAG 服务默认 claude)。只影响 RAG 侧执行器,
+    // 可选:知识库内部 Agent 引擎(空=omp)。只影响 RAG 侧执行器,
     // 权限档仍由下方服务端固定为 default;便于与平台 omp 执行模型对齐/排障。
-    const agentHarness = () => String(ctx.config?.get?.('plugins.rag-bridge.agent_harness') || ctx.kv.get('kb.agent_harness') || '').trim()
+    // R10/P-07: 与 RAG 服务端默认(KB_AGENT_DEFAULT_HARNESS || 'omp')对齐——claude 引擎依赖
+    // 本机 15721 代理,未配置时 kb_agent 回合会以 stage:timeout 空转。
+    const agentHarness = () => String(ctx.config?.get?.('plugins.rag-bridge.agent_harness') || ctx.kv.get('kb.agent_harness') || 'omp').trim() || 'omp'
     const authHeaders = () => {
       const t = kbToken()
       return t ? { 'authorization': `Bearer ${t}`, 'x-kb-token': t } : {}
@@ -675,7 +678,7 @@ export default {
           bump('kb_agent', false)
           // 只读检索类失败 → 追加确定性兜底指引(api-web §7.9:two-stage 可作只读降级)
           const fallback = action !== 'ingest'
-            ? '\n\n降级方案:本次为只读检索,可直接改用 kb_doc_search(query=同一个问题,kb=目标库) 走两段检索(不依赖知识库内部 Agent 回合)。'
+            ? '\n\n降级方案:本次为只读检索,可直接改用 kb_doc_search(query=同一个问题,kb=目标库) 走知识库检索(不依赖知识库内部 Agent 回合)。'
             : ''
           return { text: '知识库 Agent 调用失败(本次调用即终态,失败结果已如实返回):' + describeKbFailure(r) + fallback, isError: true }
         }
@@ -687,18 +690,28 @@ export default {
           try {
             const kbsel = await resolveKb(args.kb, ksAgent.scope ?? null)
             if (kbsel.ok) {
-              const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query: prompt, kb_id: kbsel.kbId, stage2_top_k: 5 }, { timeoutMs: READ_TIMEOUT_MS })
-              const results = ts.ok && Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, 5) : []
+              // R10/P-04: GHR v2 (/api/search/hier) 是新 RAG(2.3+)唯一检索协议;two-stage 代理已移除,
+              // 仅作旧版回落。旧实现在这里调 two-stage 会落到 Nuxt HTML,导致降级路径永远失败。
+              const ghr = await ragCall('POST', `${web()}/api/search/hier`,
+                { query: prompt, kb_scope: kbsel.kbId, top_k: 5, candidate_cap: 5, stage2_top_k: 5 },
+                { timeoutMs: READ_TIMEOUT_MS })
+              let results = ghr.ok && Array.isArray(ghr.body?.results) ? ghr.body.results.slice(0, 5) : []
+              let mode = 'ghr-v2'
+              if (!results.length && !(ghr.ok && ghr.body?.success === true)) {
+                const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query: prompt, kb_id: kbsel.kbId, stage2_top_k: 5 }, { timeoutMs: READ_TIMEOUT_MS })
+                results = ts.ok && Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, 5) : []
+                mode = 'two-stage'
+              }
               if (results.length > 0) {
                 const lines = results.map((x, i) => {
                   const snippet = String(x?.content ?? '').replace(/\s+/g, ' ').slice(0, 220)
-                  return `${i + 1}. doc_path=${x?.doc_path ?? ''} score=${Number(x?.score ?? 0).toFixed(4)}${x?.chunk_index != null ? ` chunk=${x.chunk_index}` : ''}\n   ${snippet}${snippet.length >= 220 ? '…' : ''}`
+                  return `${i + 1}. doc_path=${x?.doc_path ?? x?.path ?? ''} score=${Number(x?.score ?? 0).toFixed(4)}${x?.chunk_index != null ? ` chunk=${x.chunk_index}` : ''}\n   ${snippet}${snippet.length >= 220 ? '…' : ''}`
                 })
                 bump('kb_agent', true)
                 return {
                   text: [
-                    `✅ 知识库 Agent 内部 kb-mcp 工具被权限墙拦截，已自动降级为平台直连 two-stage 检索（kb=${kbsel.name}，非 Agent 回合）：`,
-                    `status=ok mode=two-stage hits=${results.length}`,
+                    `✅ 知识库 Agent 内部 kb-mcp 工具被权限墙拦截，已自动降级为平台直连检索（kb=${kbsel.name}，非 Agent 回合）：`,
+                    `status=ok mode=${mode} hits=${results.length}`,
                     ...lines,
                     '',
                     '读全文 → kb_doc_read(doc_path=<上面任一条>)。',
@@ -974,8 +987,17 @@ export default {
                 ].join('\n'),
               }
             }
+            // R10/P-06: GHR 正常应答但 0 命中 = 无可靠命中(abstain)。旧实现会继续回落 two-stage,
+            // 新 RAG(2.3+)已移除该代理 → 误落 keyword-degraded。这里如实返回 abstain。
+            const abstain = ghr.body?.abstain_recommended === true
+            const confLevel = String(ghr.body?.confidence?.level ?? '')
+            bump('kb_doc_search', true)
+            return {
+              text: `status=ok mode=ghr-v2 hits=0 kb=${kbSel.name} total=${total} abstain=${abstain ? 'true' : 'false'}${confLevel ? ` confidence=${confLevel}` : ''}\n未命中可靠证据(abstain=true 时请勿据此断言)。可放宽关键词/去限定词后重试,或用 kb_catalog 确认文档是否已入库(documentCount)。`,
+            }
           }
-          const ghrErr = ghr.ok ? 'hits=0' : describeKbFailure(ghr)
+          const ghrErr = describeKbFailure(ghr)
+          // 仅 GHR 不可用/旧版无 /api/search/hier 时回落 legacy two-stage(旧 RAG ≤2.2)
           const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query, kb_id: kbSel.kbId, stage2_top_k: topK }, { timeoutMs: READ_TIMEOUT_MS })
           if (ts.ok) {
             const results = Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, topK) : []

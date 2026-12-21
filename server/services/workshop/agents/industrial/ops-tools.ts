@@ -446,7 +446,9 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     const myRecipes = myRecipeIds
       .map(id => getDcwController().listRecipes().find(r => r.id === id))
       .filter((r): r is NonNullable<typeof r> => !!r && r.lineId === lid)
-    parts.push(`  我绑定的节点:数控 [${myDcw.map(n => n!.name).join(', ') || '无'}];数采 [${myDaq.map(n => n!.name).join(', ') || '无'}]`)
+    // R10/P-11: 节点带 id 输出 —— 数采 dn-*/数控 dw-* 是 daq_identifiability / dcw_control /
+    // daq_query 等工具的参数;只给名称会让 Agent 无法把 line_context 与这些工具对接起来。
+    parts.push(`  我绑定的节点:数控 [${myDcw.map(n => `${n!.name}(${n!.id})`).join(', ') || '无'}];数采 [${myDaq.map(n => `${n!.name}(${n!.id})`).join(', ') || '无'}]`)
     if (myRecipes.length > 0) parts.push(`  我绑定的配方: [${myRecipes.map(r => `${r.name}(v${r.version ?? 1}${getDcwController().listRuns().some(x => x.recipeId === r.id && !x.endedAt) ? ',执行中' : ',未运行'})`).join('; ')}]`)
     if (recipe) {
       parts.push(`  配方「${recipe.name}」(${recipe.id}) v${recipe.version ?? 1}${recipe.description ? ` — ${recipe.description}` : ''}`)

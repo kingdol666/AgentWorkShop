@@ -1,3 +1,8 @@
+## v0.34.2 — R10 三系统联动修复：diag-bridge 产线归属/快照表头与上下文、rag-bridge 默认引擎与 GHR v2 检索、节点 id 展示与调度工具说明（2026-12-21）
+
+- **diag-bridge**: `plugins.diag-bridge.line_map` 将 AWS 产线映射到 IDD 产线 UUID，`diag_run` 传 `lineId`、`diag_status` 回显；快照 CSV 表头改为节点名并上传 `report_context/1.0` sidecar；`plugins.diag-bridge.upload_folder` 可配且须为 token 属主目录（否则 `LINE_INPUT_UNAVAILABLE`）。
+- **rag-bridge**: 默认 `agent_harness=omp`；读超时 45s（`RAG_READ_TIMEOUT_MS`）；`kb_doc_search`/`kb_agent` 走 GHR v2 `/api/search/hier`，空结果直接 abstain。
+- **工具与文档**: `line_context` 节点追加 id；`schedule_*` 标注仅限人类请求；`docs/plugin-idd-rag-contract.md` 新增第 9 节运维配置与已知边界。
 ## v0.34.1 — 审批/HITL 等待有界、跨频道优化锁预检、OMP 工具事件去重、AML 单长批次时间切分与 DAQ 导出/量程修复；R71–R73 实机验收（2026-12-20）
 
 - **审批与等待全链路有界**：hold 模式新增 `security.hitl_hold_max_ms` 上限（默认 24h，周期催办但到期自动取消并通知）；终端 HITL 对话框不再因有人观看而无限暂停；外部引擎 `harness.hitl_timeout_ms` 对 0/非法值回落 5 分钟默认值；超时/配方等待参数清洗非法值。延迟审批保持后台挂起：工具调用立即返回 `awaiting_approval`，批准后后台执行并发送异步回执自动唤醒 Agent；超时自动取消并送回收敛回执。REST `invoke` 新增 `async:true` 立即返回 `invocation_id`，支持轮询 `/api/workshop/agent-tools/invocations/:id` 查看结果与待审批摘要，长审批不再挂死 HTTP。

@@ -73,6 +73,8 @@ export default {
     { key: 'awaiting_max_minutes', type: 'number', default: 30, min: 1, max: 1440, group: 'run', labelKey: 'plugin.diag-bridge.settings.awaiting_max_minutes', label: '等待人工介入上限(分钟)', description: 'run 处于 awaiting_input 时保持产线单飞锁;超过该时长转 expired 并发送提示性回执' },
     { key: 'max_turns', type: 'number', default: 0, min: 0, max: 2000, group: 'run', labelKey: 'plugin.diag-bridge.settings.max_turns', label: '诊断最大轮数', description: 'diagnosis/start 的 maxTurns(0=取 kv/内置默认 220)' },
     { key: 'max_minutes', type: 'number', default: 0, min: 0, max: 720, group: 'run', labelKey: 'plugin.diag-bridge.settings.max_minutes', label: '诊断超时(分钟)', description: 'diagnosis/start 的 timeoutMinutes(0=取 kv/内置默认 40)' },
+    { key: 'upload_folder', type: 'string', default: '', group: 'run', labelKey: 'plugin.diag-bridge.settings.upload_folder', label: '快照上传文件夹', description: 'line 模式快照(CSV + report_context sidecar)上传到 IDD 的数据文件夹名(空=aw-snapshots);该文件夹需属于诊断 Token 属主(IDD 数据目录按用户隔离,上传前可在 IDD 数据页新建同名文件夹)' },
+    { key: 'line_map', type: 'string', default: '', group: 'run', labelKey: 'plugin.diag-bridge.settings.line_map', label: 'IDD 产线映射', description: 'AWS 产线 id → IDD 产线 UUID 的 JSON 映射,如 {"ln-xxxx":"06e8ee95-…"};映射后 diag_run 会带 lineId 提交,诊断运行归属到对应 IDD 产线(需该 Token 属主是 IDD 产线成员);空=不归属' },
     { key: 'auto_enabled', type: 'boolean', default: false, group: 'auto', labelKey: 'plugin.diag-bridge.settings.auto_enabled', label: '自动诊断', description: 'daq:sample 越限命中规则时自动发起深度诊断(每产线冷却 30 分钟)' },
     { key: 'results_enabled', type: 'boolean', default: false, group: 'results', labelKey: 'plugin.diag-bridge.settings.results_enabled', label: '结果库总开关', description: '开启后提供 diag_results / diag_result_get / diag_result_annotate 三工具与结果面板;结果可见面 = 诊断 API Token 属主的可见面(平台级,不按产线隔离)' },
     { key: 'results_allow_annotate', type: 'boolean', default: false, group: 'results', labelKey: 'plugin.diag-bridge.settings.results_allow_annotate', label: '允许元数据编辑', description: '允许 lead 角色编辑结果的 description/tags/title(PATCH;最终属主校验在 IDD 侧);只改元数据,不触产线' },
@@ -149,7 +151,7 @@ export default {
       parameters: {
         type: 'object',
         properties: {
-          line: { type: 'string', description: '产线 id(与 data_path/export_id 三选一;export/data_path 模式可填 any)' },
+          line: { type: 'string', description: '产线 id(与 data_path/export_id 三选一;export/data_path 模式可填 any)。IDD 产线归属由插件设置 plugins.diag-bridge.line_map 的映射决定(AWS 线 id → IDD 产线 UUID,不接受工具参数直接指定任意 IDD 产线,避免越权)' },
           export_id: { type: 'string', description: 'daq_export 返回的数据集 id(daqexp-…):上传 manifest+全部节点全量时序 CSV 做多文件分析' },
           data_path: { type: 'string', description: '可选:诊断服务内数据文件相对路径(如 data/aw-snapshots/x.csv;跳过快照导出,适合离线数据分析)' },
           from_ms: { type: 'number', description: '窗口起点(epoch 毫秒;仅 line 模式;缺省 now-60min)' },
@@ -429,6 +431,8 @@ export default {
             `状态=${status}`,
             `来源=${meta?.source ?? '?'}`,
           ]
+          if (meta?.lineId) parts.push(`IDD lineId=${meta.lineId}`)
+          else if (meta?.lineScope || meta?.line) parts.push('IDD lineId=(未映射:插件设置 line_map 未覆盖该产线)')
           if (meta?.fromMs && meta?.toMs) parts.push(`窗口=${new Date(meta.fromMs).toISOString()} ~ ${new Date(meta.toMs).toISOString()}`)
           if (meta?.question) parts.push(`问题=${meta.question}`)
           if (status === 'completed') {
