@@ -224,8 +224,8 @@ test('kb_doc_search:GHR 不可用(旧 RAG 404) → 回落 legacy two-stage 主�
   assert.ok(h.calls.some(c => c.url.includes('/api/search/two-stage')), 'GHR 不可用时回落 two-stage')
 })
 
-test('kb_doc_search:two-stage 失败 → 关键词兜底并如实标注 degraded', async () => {
-  const h = makeHarness({ twoStageFail: true })
+test('kb_doc_search:GHR 与 two-stage 均不可用 → 关键词兜底并如实标注 degraded', async () => {
+  const h = makeHarness({ ghrFail: true, twoStageFail: true })
   await plugin.setup(h.ctx)
   const r = await h.tools.get('kb_doc_search')!.handler({ query: '热漂移' })
   assert.ok(!r.isError, r.text)
@@ -274,15 +274,20 @@ test('kb_agent:只读 prompt 追加有界执行约束;ingest 不改写正文;syn
   assert.equal(ibody.prompt, '把《测试》正文入库:hello', 'ingest 不得改写业务正文')
 })
 
-test('kb_agent:内部 kb-mcp 权限墙 → 自动降级 two-stage 直连检索', async () => {
-  const h = makeHarness({ agentReply: '本会话 kb-mcp 只读工具全部被权限墙拦截（haven\'t granted it yet），改按直读文件兜底。' })
+test('kb_agent:内部 kb-mcp 权限墙 → 自动降级平台直连 GHR v2 检索', async () => {
+  const h = makeHarness({
+    agentReply: '本会话 kb-mcp 只读工具全部被权限墙拦截（haven\'t granted it yet），改按直读文件兜底。',
+    ghrResults: [{ doc_path: 'aw-docs/CNC-850 样例.md', score: 0.91, chunk_index: 2, content: '主轴热漂移:SP/PV 闭环治理,四步 HITL。' }],
+  })
   await plugin.setup(h.ctx)
   const r = await h.tools.get('kb_agent')!.handler({ prompt: '查一下 CNC-850 热漂移治理经验', action: 'query' })
   assert.ok(!r.isError, r.text)
-  assert.match(r.text, /自动降级为平台直连 two-stage/)
+  assert.match(r.text, /已自动降级为平台直连检索/)
+  assert.match(r.text, /status=ok mode=ghr-v2 hits=1/)
   assert.match(r.text, /doc_path=aw-docs\/CNC-850/)
-  const ts = h.calls.filter(c => c.method === 'POST' && c.url.includes('/api/search/two-stage')).at(-1)
-  assert.ok(ts, '必须发起平台 two-stage 检索')
+  const ghr = h.calls.filter(c => c.method === 'POST' && c.url.includes('/api/search/hier')).at(-1)
+  assert.ok(ghr, '必须发起平台 GHR v2 检索')
+  assert.ok(!h.calls.some(c => c.url.includes('/api/search/two-stage')), 'GHR v2 命中后不应再调 legacy two-stage')
 })
 
 test('health:token verify 三态(有效)与工具计数暴露', async () => {
