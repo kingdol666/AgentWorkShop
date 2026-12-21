@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 from urllib.parse import quote
+from zipfile import BadZipFile
 
 import jms_s1_s3
 import jms_s2
@@ -79,8 +80,9 @@ def section(title, notes, *tables):
 
 
 def verify_manuscript(text, *values):
+    normalized = " ".join(text.split())
     for value in values:
-        require(value in text, f"Manuscript text disagrees with the archived result: {value}")
+        require(value in normalized, f"Manuscript text disagrees with the archived result: {value}")
 
 
 def integration_result(manuscript):
@@ -192,7 +194,7 @@ def source_links():
         ("JMS manuscript PDF", FIGURES, "Reference PDF for the checked numbers."),
         ("Integration run A", INTEGRATION / "pipeline-A/run.json", "Integration and portability record."),
         ("Integration run B", INTEGRATION / "pipeline-B/run.json", "Same-seed integration and portability record."),
-        ("November 1 scene-protocol probes", INTEGRATION / "scenario-protocol-probes.csv", "Source archive for the selected Table 6 rows."),
+        ("November 1 scene-protocol probes", INTEGRATION / "scenario-protocol-probes.csv", "Source archive for the configured scene–protocol probe matrix."),
         ("PLC walk-through raw evidence", WALKTHROUGH, "Seed, invocation, approval, and acquisition records underlying S1."),
         ("BOPET run evidence", BOPET / "evidence" / BOPET_RUN, "Exact November 29 capture, time-series and ledger source for S2."),
         ("BOPET case analysis summary", BOPET / "data/summary.json", "Approval-card clock, batch confirmation, and window definitions."),
@@ -231,10 +233,11 @@ def markdown(sections):
 
 
 S3_ORIGINS = (
-    "S3 includes source-member checksums. Its earlier-run and agent-pilot source archive was retained at "
-    "paper/tii/TII-SUBMISSION-FINAL-20261123/supplementary/Supporting-Evidence-S7.zip. "
-    "The November 5 probe source is inside its nested 07-source-archives/S7-followup.zip. "
-    "Selected extracts are available in S3."
+    "S3 includes source-member checksums. The earlier-run and agent-pilot records originate in "
+    f"{jms_s1_s3.S3_SOURCE.as_posix()}. The November 5 probe source is inside its nested "
+    "07-source-archives/S7-followup.zip. S3 provides selected extracts; the scripted injection "
+    "rows are checked against a pinned reference ledger even when the historical ZIP is absent. "
+    "Use --s3-source PATH to check the three original mission members from a separate local copy."
 )
 
 
@@ -290,11 +293,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manuscript", type=Path, default=REPO / MANUSCRIPT)
     parser.add_argument("--check", action="store_true", help="verify committed reports without rewriting")
+    parser.add_argument("--s3-source", type=Path, help="local historical ZIP for direct S3 mission verification")
     args = parser.parse_args()
 
     verify_data()
     manuscript = args.manuscript.read_text(encoding="utf-8-sig")
-    s1_s3 = jms_s1_s3.analyze(DATA, manuscript)
+    source = args.s3_source
+    default_source = REPO / jms_s1_s3.S3_SOURCE
+    if source is None and default_source.exists():
+        source = default_source
+    s1_s3 = jms_s1_s3.analyze(DATA, manuscript, s3_source=source)
     sections = [integration_result(manuscript), *s1_s3[:-1], injection_twin_result(manuscript),
                 s1_s3[-1], *jms_s2.analyze(DATA, manuscript), retained_context(manuscript)]
     outputs = {"report.md": markdown(sections), "report.html": html(sections)}
@@ -310,6 +318,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, AssertionError, KeyError) as exc:
+    except (OSError, ValueError, AssertionError, KeyError, BadZipFile) as exc:
         print(f"JMS reproduction failed: {exc}", file=sys.stderr)
         sys.exit(1)

@@ -59,7 +59,7 @@ def verify_writes(ledger, table):
 
     table_lines = table.partition(r"\midrule")[2].partition(r"\bottomrule")[0]
     published = [line.strip() for line in table_lines.split(r"\\") if line.strip()]
-    require(len(published) == len(ledger), "Table 11 row count")
+    require(len(published) == len(ledger), "BOPET write ledger row count")
     rows = []
     previous_runner_time = Decimal("-Infinity")
     for event, latex_row in zip(ledger, published):
@@ -78,7 +78,7 @@ def verify_writes(ledger, table):
         change = event["old_value"] + r"\to" + event["new_value"]
         require(f"${change}$" in columns[0] and columns[1:] == [
             f"{twin:.3f}", platform_stamp or "N/A", f"{lag:.0f}" if lag is not None else "N/A",
-        ], f'{event["event_id"]} fields differ from Table 11')
+        ], f'{event["event_id"]} fields differ from BOPET write ledger')
         rows.append([
             event["event_id"], event["signal"], event["old_value"] + " → " + event["new_value"],
             f"{runner:.3f}", f"{twin:.3f}", platform_stamp or "N/A",
@@ -105,7 +105,12 @@ def analyze(data_dir: Path, manuscript: str) -> list[dict]:
     figure_8 = latex_block(manuscript, "figure", "fig:bopet-data")
     table = latex_block(manuscript, "table", "tab:bopet-ledgers")
     ledger_rows = verify_writes(ledger, table)
-    require_text(figure_1, "{Figure_1.pdf}", "mean of nine twin gauge samples", "from the twin journal")
+    require_text(figure_1, "{Figure_1.pdf}")
+    require(re.search(r"\b(?:mean of nine twin gauge samples|nine-sample (?:gauge )?means)\b", figure_1),
+            "cast-film schematic caption must identify the nine-sample thickness means")
+    require(re.search(r"\bwrite times (?:use|are(?: in)?) elapsed (?:wall-clock )?seconds from the twin journal\b",
+                      figure_1, re.IGNORECASE),
+            "cast-film schematic caption must identify the twin journal clock for the writes")
 
     times = [Decimal(r["t_wall_s"]) for r in samples]
     require(len(times) == 439 and times[0] == 0 and all(a < b for a, b in zip(times, times[1:])),
@@ -148,8 +153,14 @@ def analyze(data_dir: Path, manuscript: str) -> list[dict]:
         means[phase] = {key: fmean(float(r[key]) for r in rows) for key in MEASUREMENTS}
         window_rows.append([phase, f"{low:.3f}–{high:.3f}", len(rows),
                             f"{means[phase]['thickness_pv']:.2f}"])
-    require_text(section, ", ".join(str(count) for count in counts[:3]) + f", and {counts[-1]}",
-                 rf"{lower:.1f}--{upper:.1f}~$\mu$m")
+    # The manuscript states each inclusive window with its count rather than a bare count list.
+    window_labels = {"recovered": r"(?:recovered|post-pump, pre-band)"}
+    pattern = r", (?:and )?".join(
+        rf"(?<![\d.]){re.escape(start)}--{re.escape(end)}(?:~| )s \({window_labels.get(phase, phase)}, \$n\s*=\s*{count}\$\)"
+        for phase, start, end, count in records
+    )
+    require(re.search(pattern, section), "manuscript BOPET window bounds or sample counts differ")
+    require_text(section, rf"{lower:.1f}--{upper:.1f}~$\mu$m")
 
     hmi, pump, first_band, *later_bands = ledger
     step, dispatch, band = (Decimal(event["wall_s"]) for event in (hmi, pump, first_band))
@@ -216,10 +227,10 @@ def analyze(data_dir: Path, manuscript: str) -> list[dict]:
                  f"{pump['platform_readback']}~rpm (1/1 parameter)", "3--10~ms")
 
     return [{
-        "title": "BOPET film-line twin case (Section 6.7, Figures 1, 7 and 8, Table 11)",
+        "title": "BOPET film-line twin case (Section 6.7, Figures 1, 7 and 8)",
         "notes": [
             "One scripted run on an uncalibrated simulator. The recorded process observations and the pump register readback are distinct.",
-            "Figure 1 uses the twin journal clock for writes. Figures 7 and 8 use the runner clock for the logged pump-dispatch result. Table 11 gives the separately recorded twin and platform times. Their offsets do not measure network latency.",
+            "Figure 1 uses the twin journal clock for writes. Figures 7 and 8 use the runner clock for the logged pump-dispatch result. The reconciled write ledger gives the separately recorded twin and platform times. Their offsets do not measure network latency.",
             "Figures 1 and 7 use the disturbance and recovered window means. Figure 8(d) uses 192 retained window-mean points. S2 provides 512 profile rows including the other retained profiles.",
             "The case compares time windows after sequential interventions. It does not estimate the effect of individual writes or demonstrate a control advantage.",
             "The configured alarm threshold, exact approval-card creation time and batch record, onboarding counts, and per-tick raw profiles require the original evidence beyond S2.",
@@ -251,7 +262,7 @@ def analyze(data_dir: Path, manuscript: str) -> list[dict]:
                  ["Mean power (kW)", f"{power[0]:,.0f}", f"{power[1]:,.0f}", ""],
                  ["Cross-direction 2σ (% of profile mean)", f"{cd[0]:.2f}", f"{cd[1]:.2f}", ""],
              ]},
-            {"title": "BOPET reconciled writes (Table 11 with separate runner markers)",
+            {"title": "BOPET reconciled writes with separate runner markers",
              "columns": ["Event", "Signal", "Setpoint change", "Runner (s)", "Twin (s)", "Platform (s)",
                          "Twin minus platform (ms)", "Platform evidence", "Readback (rpm)"],
              "rows": ledger_rows},
