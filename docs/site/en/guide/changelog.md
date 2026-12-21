@@ -1,3 +1,10 @@
+## v0.34.3 — R12 plant semantic ontology and RSI evidence fixes: node semantics precedence, line-recipe end-to-end visibility, parameter-experience evidence resolution (2026-12-21)
+
+- **Node semantics precedence**: parameter descriptions and semantic-card physical quantities prefer node `semantics`; legacy template-derived mismatches are migrated idempotently at the view entry without overwriting custom descriptions.
+- **line-recipe management**: semantic cards, recipe operation face, `line_context`, `industrial_resources`, industrial context and optimization notes now recognize `line-recipe`, with `managedRecipes` and the `line-recipe` resource kind.
+- **Evidence resolution**: `queryParameterExperience` resolves `operation_daq_evidence.id` so claims with empty evidence ids still expose their DAQ evidence.
+- **Verification**: 70/70 related regression tests, typecheck, isolated config-driven provisioning 9/9, live R73 semantic cards/descriptions/evidence checks and RSI live e2e 32/32.
+
 ## v0.34.2 — R10 three-system linkage fixes: diag-bridge line attribution / snapshot header + context, rag-bridge default harness and GHR v2 retrieval, node ids and schedule-tool notes (2026-12-21)
 
 - **diag-bridge**: `plugins.diag-bridge.line_map` maps an AWS line to an IDD production-line UUID; `diag_run` forwards `lineId` and `diag_status` echoes it. Snapshot CSVs use node-name headers and upload a `report_context/1.0` sidecar; `plugins.diag-bridge.upload_folder` is configurable and must be a folder owned by the bridge token user (otherwise IDD returns `LINE_INPUT_UNAVAILABLE`).

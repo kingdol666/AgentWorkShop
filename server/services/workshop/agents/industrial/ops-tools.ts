@@ -91,6 +91,21 @@ export function agentOpsScope(agentId: string): { lineIds: string[], nodeIds: Se
       catch { /* 配方刚被删等情况忽略 */ }
       continue
     }
+    if (b.kind === 'line-recipe') {
+      // 产线配方管理权:整线进读面/负责集;该线现有配方的参数节点进可见节点集
+      try {
+        const line = getDcwLineRepo().byId(b.nodeId)
+        if (line) {
+          boundLineIds.add(line.id)
+          lineIds.add(line.id)
+          for (const recipe of getDcwController().listRecipes().filter(r => r.lineId === line.id)) {
+            for (const p of recipe.params) nodeIds.add(p.nodeId)
+          }
+        }
+      }
+      catch { /* 产线/配方刚被删等情况忽略 */ }
+      continue
+    }
     nodeIds.add(b.nodeId)
     try {
       const n = b.kind === 'dcw' ? getDcwController().byId(b.nodeId) : getDaqNodeRepo().byId(b.nodeId)
@@ -446,10 +461,18 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     const myRecipes = myRecipeIds
       .map(id => getDcwController().listRecipes().find(r => r.id === id))
       .filter((r): r is NonNullable<typeof r> => !!r && r.lineId === lid)
+    const managedLineBindings = getAgentNodeBindingRepo().byAgent(agentId)
+      .filter(b => b.kind === 'line-recipe' && b.nodeId === lid)
+    const managedLine = managedLineBindings.length > 0
     // R10/P-11: 节点带 id 输出 —— 数采 dn-*/数控 dw-* 是 daq_identifiability / dcw_control /
     // daq_query 等工具的参数;只给名称会让 Agent 无法把 line_context 与这些工具对接起来。
     parts.push(`  我绑定的节点:数控 [${myDcw.map(n => `${n!.name}(${n!.id})`).join(', ') || '无'}];数采 [${myDaq.map(n => `${n!.name}(${n!.id})`).join(', ') || '无'}]`)
     if (myRecipes.length > 0) parts.push(`  我绑定的配方: [${myRecipes.map(r => `${r.name}(v${r.version ?? 1}${getDcwController().listRuns().some(x => x.recipeId === r.id && !x.endedAt) ? ',执行中' : ',未运行'})`).join('; ')}]`)
+    if (managedLine) {
+      const managedCount = getDcwController().listRecipes().filter(r => r.lineId === lid).length
+      const modes = [...new Set(managedLineBindings.map(b => b.mode))].join('/')
+      parts.push(`  产线配方管理权: 已授予(mode=${modes}) —— 可查看/新建/修改/回退该线全部 ${managedCount} 个配方;下发范围仍受数控节点绑定约束(未绑定任何数控节点时默认可下发全部配方参数)`)
+    }
     if (recipe) {
       parts.push(`  配方「${recipe.name}」(${recipe.id}) v${recipe.version ?? 1}${recipe.description ? ` — ${recipe.description}` : ''}`)
       const product = recipe.productId ? getDcwProductRepo().byId(recipe.productId) : undefined
@@ -462,7 +485,9 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
         const reading = node ? describeDcwReading(node) : 'PLC 回读不可用（节点不存在）'
         const win = p.min != null || p.max != null ? `(窗口 ${p.min ?? '-∞'}~${p.max ?? '+∞'})` : ''
         const pv = getDcwParamRepo().listViews().find(v => v.nodeId === p.nodeId)
-        parts.push(`    · ${node?.name ?? p.nodeId} = ${p.value}${node?.unit ?? ''}${win} | ${reading}${mine ? ' [我负责]' : ''}${staleTag}${pv ? ` | 参数键 ${pv.key}` : ''}${pv?.desc ? ` | ${pv.desc.slice(0, 90)}` : ''}`)
+        // 物理语义以节点 semantics 为准(参数面 desc 可能来自旧模板派生)
+        const desc = (node?.semantics?.trim() || pv?.desc || '').trim()
+        parts.push(`    · ${node?.name ?? p.nodeId} = ${p.value}${node?.unit ?? ''}${win} | ${reading}${mine ? ' [我负责]' : managedLine ? ' [产线配方管理权]' : ''}${staleTag}${pv ? ` | 参数键 ${pv.key}` : ''}${desc ? ` | ${desc.slice(0, 120)}` : ''}`)
       }
       const good = recipe.lastGoodRunId ? getDcwRecipeRepo().runById(recipe.lastGoodRunId) : undefined
       parts.push(`  已知良好批次:${good ? `${good.id.slice(0, 8)}(${good.startedAt.slice(0, 19).replace('T', ' ')})` : '未标记'};当前参数版本 v${recipe.version ?? 1}`)
@@ -491,7 +516,7 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     sections.push(parts.join('\n'))
   }
   return {
-    text: `你控制的产线全景(${sections.length} 条):\n\n${sections.join('\n\n')}\n\n说明:配方目标=开跑批次冻结的工艺窗口;PLC 回读=新鲜的独立设备读数;下发值=平台设定值(不是回读);(频道绑定,只读)= 该线来自频道绑定的只读授权,可看日志/配方/状态,参数下发仍需节点授权。把验证过的最佳参数固化到配方用 recipe_update;回退配方到稳定版本用 recipe_rollback;逐节点参数变更史用 dcw_journal;配方版本史用 recipe_versions。`,
+    text: `你控制的产线全景(${sections.length} 条):\n\n${sections.join('\n\n')}\n\n说明:配方目标=开跑批次冻结的工艺窗口;PLC 回读=新鲜的独立设备读数;下发值=平台设定值(不是回读);(频道绑定,只读)= 该线来自频道绑定的只读授权,可看日志/配方/状态,参数下发仍需节点授权;产线配方管理权= 已授予该线全部配方操作权(下发范围受数控节点绑定约束)。把验证过的最佳参数固化到配方用 recipe_update;回退配方到稳定版本用 recipe_rollback;逐节点参数变更史用 dcw_journal;配方版本史用 recipe_versions。`,
   }
 }
 
