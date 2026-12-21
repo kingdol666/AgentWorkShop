@@ -306,7 +306,8 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
   const rows = db.prepare(
     `SELECT c.*, m.title, m.content, m.channel_id AS channelId, m.status AS memory_status,
             v.lifecycle, v.deployment,
-            d.pre_stats_json, d.post_stats_json, d.sample_count, d.raw_available, d.join_quality
+            d.pre_stats_json, d.post_stats_json, d.sample_count, d.raw_available, d.join_quality,
+            d.id AS resolved_daq_evidence_id
        FROM experience_claims c
        JOIN agent_memories m ON m.id = c.memory_id AND m.deleted_at IS NULL
        LEFT JOIN experience_heads h ON h.experience_id = c.memory_id
@@ -358,7 +359,7 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
       lifecycle: String(r.lifecycle ?? ''),
       deployment: String(r.deployment ?? 'none'),
       interventionId: String(r.intervention_id ?? ''),
-      daqEvidenceId: String(r.daq_evidence_id ?? ''),
+      daqEvidenceId: String(r.daq_evidence_id || r.resolved_daq_evidence_id || ''),
       runId: String(r.run_id ?? ''),
       observedAt: String(r.observed_at ?? ''),
       daq: r.intervention_id

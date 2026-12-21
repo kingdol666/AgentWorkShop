@@ -48,8 +48,8 @@ interface DcwParamRow {
   createdAt: string
 }
 
-/** 参数缺省描述:模板语义首句 + 物理量(确保参数面永远带一句"这是什么") */
-function deriveParamDesc(node: { templateRef?: string, name: string }): string | undefined {
+/** 旧模板派生描述(保留用于存量参数行迁移判定,避免误覆盖人工自定义 desc) */
+function templateParamDesc(node: { templateRef?: string, name: string }): string | undefined {
   try {
     const tpl = findDcwTemplate(node.templateRef ?? '')
     const ch = tpl?.ch ?? ''
@@ -60,6 +60,13 @@ function deriveParamDesc(node: { templateRef?: string, name: string }): string |
   catch {
     return undefined
   }
+}
+
+/** 参数缺省描述:节点语义首句优先(节点覆盖模板);无节点语义时回退模板语义 */
+function deriveParamDesc(node: { templateRef?: string, name: string, semantics?: string }): string | undefined {
+  const nodeSem = (node.semantics ?? '').trim().split(/[。\n]/)[0]?.trim() ?? ''
+  if (nodeSem) return `${nodeSem}(执行点:${node.name})`
+  return templateParamDesc(node)
 }
 
 function load(): DcwParamRow[] {
@@ -225,10 +232,17 @@ class DcwParamRepo {
     try {
       const existing = this.byNode(node.id)
       if (existing) {
-        // 升级回填:desc 特性问世前的存量行缺描述 —— 视图入口幂等补齐(参数面永远带一句"这是什么")
-        if (!existing.desc) {
-          existing.desc = deriveParamDesc(node)
-          this.flush()
+        // 升级回填:缺描述,或仍是「模板派生且节点语义已覆盖模板」的旧描述 —— 视图入口幂等补齐。
+        // 只替换严格等于旧模板产物的 desc,不覆盖用户/接口人工自定义的描述。
+        const nodeSem = (node.semantics ?? '').trim()
+        const legacyDesc = nodeSem ? templateParamDesc(node) : undefined
+        const staleTemplateDesc = !!nodeSem && existing.desc === legacyDesc
+        if (!existing.desc || staleTemplateDesc) {
+          const next = deriveParamDesc(node)
+          if (next && next !== existing.desc) {
+            existing.desc = next
+            this.flush()
+          }
         }
         return existing
       }

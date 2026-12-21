@@ -228,6 +228,18 @@ try {
   const cap2 = await addWorker(chA.channelId, 'RSI-Capture2', 60_000)
   const workerD = await addWorker(chD.channelId, 'RSI-WorkerD', 200)
   const workerE = await addWorker(chE.channelId, 'RSI-WorkerE', 200)
+  // 集成产线频道下发会话任务前必须先绑定产品(SESSION_PRODUCT_REQUIRED)
+  const bindChannelProduct = async (channelId, productId) => {
+    const cur = await api('GET', `/api/workshop/channels/${channelId}/products`, undefined, H())
+    const existing = Array.isArray(cur.data?.productIds) ? cur.data.productIds.map(String) : []
+    if (existing.includes(String(productId))) return
+    await api('PUT', `/api/workshop/channels/${channelId}/products`, {
+      expectedRevision: Number(cur.data?.revision ?? 0),
+      productIds: [...new Set([...existing, String(productId)])],
+    }, H())
+  }
+  for (const id of [chA.channelId, chB.channelId, chC.channelId, chE.channelId]) await bindChannelProduct(id, product)
+  await bindChannelProduct(chD.channelId, productB)
   for (const id of [chA.channelId, chB.channelId, chC.channelId, chD.channelId, chE.channelId]) await api('POST', `/api/workshop/channels/${id}/activate`, {}, H())
   facts.env = { lineA, lineB, tpl, nodeA, product, recipe, nodeB, productB, recipeB, chA: chA.channelId, chB: chB.channelId, chC: chC.channelId, chD: chD.channelId, chE: chE.channelId }
   ok('E3', '真实产线/节点/配方/五频道（A/B/C/E 同线，D 异线；项目频道 lead-only）',
@@ -236,8 +248,10 @@ try {
 
   const rotate = async (channelId, agentId) => (await api('POST', `/api/workshop/channels/${channelId}/agents/${agentId}/rotate-token`, {}, H())).data?.token
   const completeAs = async (channelId, agentId, taskId, text) => {
-    const token = await rotate(channelId, agentId)
     await waitTask(taskId, ['WORKING'], 90_000)
+    // 会话任务实际指派到 session clone,rotate 真正 assignee 的 token 才能完成任务
+    const assignee = q1('SELECT assignee_id FROM tasks WHERE id = ?', taskId)?.assignee_id ?? agentId
+    const token = await rotate(channelId, assignee)
     return api('POST', `/api/workshop/tasks/${taskId}/complete`, {
       artifacts: [{ artifactId: `art-${TAG}-${taskId.slice(0, 6)}`, name: 'result.md', parts: [{ text }] }],
     }, token)
@@ -250,8 +264,9 @@ try {
   const t1 = await submitTask(`Soak zone tuning round A ${TAG}`, 'Adjust soak zone target and report measured effect', cap1)
   const t2 = await submitTask(`Soak zone tuning round B ${TAG}`, 'Repeat soak zone adjustment on an independent work order', cap2)
   const c1Task = await completeAs(chA.channelId, cap1, t1, `Soak zone A ${TAG}: target 120C; IAE improved 8%; device readback 120.0C`)
-  const c2Task = await completeAs(chA.channelId, cap2, t2, `Soak zone B ${TAG}: repeat run target 120C; IAE improved 7%; device readback 120.0C`)
   const done1 = await waitTask(t1)
+  // 同频道 root 队列串行:t1 终态后 t2 才会进入 WORKING
+  const c2Task = await completeAs(chA.channelId, cap2, t2, `Soak zone B ${TAG}: repeat run target 120C; IAE improved 7%; device readback 120.0C`)
   const done2 = await waitTask(t2)
   ok('E4', '两个独立任务经真实调度完成（人工 artifact 交付）',
     c1Task.status === 200 && c2Task.status === 200 && done1.state === 'COMPLETED' && done2.state === 'COMPLETED', `${t1}/${t2}`)

@@ -1,3 +1,10 @@
+## v0.34.3 — R12 产线语义本体与 RSI 证据链路修复：节点物理语义优先、line-recipe 全链路可见、参数经验证据回填（2026-12-21）
+
+- **节点语义优先**: 参数描述与语义卡物理量以节点 `semantics` 为准；存量错配模板描述在视图入口幂等迁移，人工自定义描述不覆盖。
+- **line-recipe**: 语义卡、配方操作面、`line_context`、`industrial_resources`、工业上下文与优化经验统一支持产线配方管理权，新增 `managedRecipes` 与 `line-recipe` 资源类别。
+- **证据回填**: `queryParameterExperience` 解析 `operation_daq_evidence.id`，修复 claim 证据 id 为空的展示/查询缺口。
+- **验收**: 相关回归 70/70、typecheck、隔离配置驱动供给 9/9、live R73 语义卡/参数描述/经验证据实测通过，RSI live e2e 32/32。
+
 ## v0.34.2 — R10 三系统联动修复：diag-bridge 产线归属/快照表头与上下文、rag-bridge 默认引擎与 GHR v2 检索、节点 id 展示与调度工具说明（2026-12-21）
 
 - **diag-bridge**: `plugins.diag-bridge.line_map` 将 AWS 产线映射到 IDD 产线 UUID，`diag_run` 传 `lineId`、`diag_status` 回显；快照 CSV 表头改为节点名并上传 `report_context/1.0` sidecar；`plugins.diag-bridge.upload_folder` 可配且须为 token 属主目录（否则 `LINE_INPUT_UNAVAILABLE`）。

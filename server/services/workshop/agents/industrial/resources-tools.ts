@@ -10,7 +10,7 @@ import { agentToolResources } from '../host-tool-bridge/per-agent'
 import { listBindingsForAgent } from '../../optimization/binding.service'
 import { paginateResourceItems } from './resource-paging'
 
-type ResourceKind = 'daq' | 'line-daq' | 'recipe' | 'mes' | 'optimizer' | 'all'
+type ResourceKind = 'daq' | 'line-daq' | 'line-recipe' | 'recipe' | 'mes' | 'optimizer' | 'all'
 
 interface ResourceItem {
   kind: Exclude<ResourceKind, 'all'>
@@ -21,7 +21,7 @@ interface ResourceItem {
 
 export async function toolIndustrialResources(agentId: string, args: Record<string, unknown>): Promise<HostToolResult> {
   const kindRaw = String(args.kind ?? 'all').trim().toLowerCase()
-  const kind: ResourceKind = (['daq', 'line-daq', 'recipe', 'mes', 'optimizer', 'all'].includes(kindRaw) ? kindRaw : 'all') as ResourceKind
+  const kind: ResourceKind = (['daq', 'line-daq', 'line-recipe', 'recipe', 'mes', 'optimizer', 'all'].includes(kindRaw) ? kindRaw : 'all') as ResourceKind
   const q = String(args.query ?? '').trim().toLowerCase()
 
   const res = agentToolResources(agentId)
@@ -38,13 +38,31 @@ export async function toolIndustrialResources(agentId: string, args: Record<stri
       items.push({ kind: 'line-daq', id: n.id, name: n.name, detail: `频道绑线只读${n.unit ? `,单位 ${n.unit}` : ''}` })
     }
   }
+  if (want('line-recipe')) {
+    for (const l of res.managedLines) {
+      const count = res.managedRecipes.filter(r => r.lineId === l.id).length
+      items.push({ kind: 'line-recipe', id: l.id, name: l.name, detail: `产线配方管理权:查看/新建/修改/回退该线全部配方(当前 ${count} 个)` })
+    }
+  }
   if (want('recipe')) {
+    const seenRecipes = new Set<string>()
     for (const r of res.recipes) {
+      seenRecipes.add(r.id)
       items.push({
         kind: 'recipe',
         id: r.id,
         name: r.name,
         detail: `v${r.version};参数 ${r.params.length} 个${r.params.length ? `:${r.params.map(p => `${p.name}(${p.nodeId})`).join('、')}` : ''}`,
+      })
+    }
+    for (const r of res.managedRecipes) {
+      if (seenRecipes.has(r.id)) continue
+      seenRecipes.add(r.id)
+      items.push({
+        kind: 'recipe',
+        id: r.id,
+        name: r.name,
+        detail: `v${r.version};产线配方管理权;参数 ${r.params.length} 个${r.params.length ? `:${r.params.map(p => `${p.name}(${p.nodeId})`).join('、')}` : ''}`,
       })
     }
   }

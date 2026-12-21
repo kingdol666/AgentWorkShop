@@ -1,3 +1,11 @@
+## v0.34.3 — R12 产线语义本体与 RSI 证据链路修复：节点物理语义优先、line-recipe 全链路可见、参数经验证据回填（2026-12-21）
+
+- **节点物理语义优先**: 参数映射描述 `deriveParamDesc` 改为节点 `semantics` 优先（回退模板派生），视图入口幂等迁移「仍有旧模板错配描述」的存量行且不覆盖人工自定义描述；`dcwSemanticCard` / `daqSemanticCard` 的物理量短名取自节点语义首句，不再被错配模板（如 `pressure-sp`）覆盖。
+- **产线配方管理权(line-recipe)全链路**: `nodeSemanticCards` / `recipeOperationFace` / `buildIndustrialContext` / `industrialLoopGuide` / `recentOptimizationNotes` / `agentOpsScope` / `line_context` 统一识别 `line-recipe` 绑定，生成该线全部配方的 DCW 语义卡与操作面、正确标注「产线配方管理权」并将配方/line-recipe 排除出失效绑定清理；`agentToolResources` 增加 `managedRecipes`，`industrial_resources` 新增 `line-recipe` 类别并可按 recipe 枚举管理线配方；`host-tools.json` 描述与 enum 同步。
+- **参数经验证据回填**: `queryParameterExperience` 读取 `COALESCE(claim.daq_evidence_id, operation_daq_evidence.id)` 作为解析后的 `daqEvidenceId`，修复既有 claim 证据 id 为空导致前端/接口看不到关联 DAQ 证据的问题。
+- **验收脚本兼容**: `acceptance-rsi-live-e2e.mjs` 在集成产线频道下发任务前绑定产品（`SESSION_PRODUCT_REQUIRED`），并按同频道 root 队列串行与会话 clone 实际 assignee 完成任务。
+- **验证 / Verification**: 新增 `tests/r12-semantic-ontology.test.ts`；R12 相关回归 10 文件 70/70 通过；typecheck 通过；隔离生产构建配置驱动供给 9/9（line/2 DCW/1 DAQ/产品/配方/开跑/采集总控）；live R73 实测 `my_industrial_nodes` 12 张 DCW 语义卡、`line_context`/参数映射 desc 均来自节点语义且 0 条错误模板描述、`industrial_resources(recipe)` 可见管理线配方、15/15 参数经验返回解析后的 `daqEvidenceId`；真实 agent 对话按物理含义/量程/单步上限正确回答；RSI live e2e 32/32 通过、兼容矩阵与红线检查通过。
+
 ## v0.34.2 — R10 三系统联动修复：diag-bridge 产线归属/快照表头与上下文、rag-bridge 默认引擎与 GHR v2 检索、节点 id 展示与调度工具说明（2026-12-21）
 
 - **diag-bridge 产线归属与快照语义**: `plugins.diag-bridge.line_map`（AWS line → IDD 产线 UUID）驱动 `diag_run` 把 `lineId` 传给 IDD `/api/external/v1/analyze`，`diag_status` 显示 `IDD lineId=...`（未映射给出提示）；快照 CSV 表头改为节点名（重名 `#2`、空名回退节点 id），并在同目录上传 `snap-*.report_context.json`（`report_context/1.0`，含 line/window/row_count/columns 映射）；`plugins.diag-bridge.upload_folder` 可配上传目录，上传前幂等创建目录（`POST /api/files/data/folder`），产线绑定要求该目录属于 bridge token 属主（否则 IDD 返回 `404 LINE_INPUT_UNAVAILABLE`），`diag_run` 返回值新增 `contextPath` / `lineId`。

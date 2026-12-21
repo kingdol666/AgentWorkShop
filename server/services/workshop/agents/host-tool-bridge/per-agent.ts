@@ -49,6 +49,8 @@ export interface AgentToolResourceView {
   writeNodes: Array<{ id: string, name: string, unit: string }>
   /** 产线配方管理权(kind=line-recipe):该 Agent 可管理全部配方的产线 */
   managedLines: Array<{ id: string, name: string }>
+  /** 产线配方管理权覆盖的整线配方(供资源清单/按需查询使用;不改写显式绑定配方清单) */
+  managedRecipes: Array<{ id: string, name: string, version: number, lineId: string, params: Array<{ nodeId: string, name: string, unit: string }> }>
   recipes: Array<{ id: string, name: string, version: number, params: Array<{ nodeId: string, name: string, unit: string }> }>
   mesNodes: Array<{ id: string, name: string, unit: string }>
 }
@@ -68,7 +70,7 @@ function channelLineOf(agentId: string): string {
 
 /** 读取 Agent 的绑定面(只读;异常降级为空,绝不影响工具注入) */
 export function agentToolResources(agentId: string): AgentToolResourceView {
-  const out: AgentToolResourceView = { daqNodes: [], daqLineNodes: [], writeNodes: [], managedLines: [], recipes: [], mesNodes: [] }
+  const out: AgentToolResourceView = { daqNodes: [], daqLineNodes: [], writeNodes: [], managedLines: [], managedRecipes: [], recipes: [], mesNodes: [] }
   if (!agentId) return out
   try {
     const bindings = getAgentNodeBindingRepo().byAgent(agentId)
@@ -94,6 +96,19 @@ export function agentToolResources(agentId: string): AgentToolResourceView {
         // 产线配方管理权:该线全部配方(含未来新建)可 查看/新建/修改/回退
         const line = dcw.listLines().find(l => l.id === b.nodeId)
         if (line) out.managedLines.push({ id: line.id, name: line.name })
+        for (const r of dcw.listRecipes().filter(x => x.lineId === b.nodeId)) {
+          if (out.managedRecipes.some(x => x.id === r.id)) continue
+          out.managedRecipes.push({
+            id: r.id,
+            name: r.name,
+            version: r.version ?? 1,
+            lineId: r.lineId,
+            params: (r.params ?? []).map((p) => {
+              const n = dcw.byId(p.nodeId)
+              return { nodeId: p.nodeId, name: n?.name ?? p.nodeId, unit: n?.unit ?? '' }
+            }),
+          })
+        }
       }
       else if (b.kind === 'recipe') {
         const r = dcw.listRecipes().find(x => x.id === b.nodeId)

@@ -39,6 +39,13 @@ function describeTwins(node: { deviceIds?: string[], deviceBindingId?: string | 
   return ids.map(id => describeTwin(id)).filter((x): x is string => Boolean(x))
 }
 
+/** 语义首句中的物理量短名(如「进料段机筒温度(水冷…)」→「进料段机筒温度」),用于覆盖错配模板的物理量标签 */
+function semanticQuantityOf(semantics: string | undefined, fallback: string): string {
+  const first = (semantics ?? '').trim().split(/[。\n]/)[0]?.trim() ?? ''
+  const head = first.split(/[（(;；,，]|——/)[0]?.trim() ?? ''
+  return head || fallback
+}
+
 /** 数控节点语义卡:模板 semantics(或节点覆盖)× 实时数据合成 */
 function dcwSemanticCard(nodeId: string, mode: string, locale: PromptLocale = 'zh'): string | null {
   const node = getDcwController().byId(nodeId)
@@ -51,6 +58,8 @@ function dcwSemanticCard(nodeId: string, mode: string, locale: PromptLocale = 'z
   const tplSem = (tpl?.semantics ?? '').trim()
   const mesDesc = isMes ? String((node.driverConfig as Record<string, unknown>)?.desc ?? '').trim() : ''
   const sem = nodeSem || tplSem || mesDesc
+  // 物理量标签:节点语义优先(模板可能只是通用/历史绑定);无节点语义才用模板 ch
+  const qty = semanticQuantityOf(nodeSem, tpl?.ch ?? node.templateKey)
   const line = node.lineId ? getDcwLineRepo().byId(node.lineId) : undefined
   const run = node.lineId ? getActiveLineRun(node.lineId) : null
   const recipe = run ? getDcwController().listRecipes().find(r => r.id === run.recipeId) : undefined
@@ -66,10 +75,10 @@ function dcwSemanticCard(nodeId: string, mode: string, locale: PromptLocale = 'z
 
   const lines = [
     `#### ◆ ${node.name} [id=${nodeId}]${isMes ? tr(locale, '[MES 集成点位]', '[MES integration point]') : ''}`,
-    tr(locale, `- 物理量: ${tpl?.ch ?? node.templateKey},单位 ${node.unit},精度 ${node.decimals} 位小数`, `- Physical quantity: ${tpl?.ch ?? node.templateKey}, unit ${node.unit}, precision ${node.decimals} decimals`),
+    tr(locale, `- 物理量: ${qty},单位 ${node.unit},精度 ${node.decimals} 位小数`, `- Physical quantity: ${qty}, unit ${node.unit}, precision ${node.decimals} decimals`),
   ]
   if (sem) lines.push(tr(locale, `- 工艺语义: ${sem}${nodeSem ? '' : tplSem ? '(来自模板)' : '(来自 MES 点位描述)'}`, `- Process semantics: ${sem}${nodeSem ? '' : tplSem ? ' (from template)' : ' (from MES point description)'}`))
-  else lines.push(tr(locale, `- 工艺语义: (待补)该节点未填写工艺语义 —— 物理量 ${tpl?.ch ?? node.templateKey};请让用户在模板/节点语义中补充物理机理与调参守则后再做大幅调整`, `- Process semantics: (missing) no semantics configured for this node — physical quantity ${tpl?.ch ?? node.templateKey}; ask the user to add the physical mechanism and tuning rules before large adjustments`))
+  else lines.push(tr(locale, `- 工艺语义: (待补)该节点未填写工艺语义 —— 物理量 ${qty};请让用户在模板/节点语义中补充物理机理与调参守则后再做大幅调整`, `- Process semantics: (missing) no semantics configured for this node — physical quantity ${qty}; ask the user to add the physical mechanism and tuning rules before large adjustments`))
   lines.push(tr(locale, `- 安全量程: [${node.min}, ${node.max}] ${node.unit}(硬联锁,越界即拒)`, `- Safe range: [${node.min}, ${node.max}] ${node.unit} (hard interlock; out-of-range writes are rejected)`))
   if (param && (param.min != null || param.max != null)) {
     lines.push(tr(locale, `- 活动配方「${recipe!.name}」工艺窗口: [${param.min ?? '-∞'}, ${param.max ?? '+∞'}] ${node.unit}(软联锁,配方目标值 ${param.value}${node.unit ?? ''})`, `- Active recipe "${recipe!.name}" process window: [${param.min ?? '-∞'}, ${param.max ?? '+∞'}] ${node.unit} (soft interlock; recipe target ${param.value}${node.unit ?? ''})`))
@@ -89,7 +98,9 @@ function daqSemanticCard(nodeId: string, mode: string, locale: PromptLocale = 'z
   const node = getDaqNodeRepo().byId(nodeId)
   if (!node) return null
   const tpl = findDaqTemplate(node.templateKey)
-  const sem = (node.semantics ?? tpl?.semantics ?? '').trim()
+  const nodeSem = (node.semantics ?? '').trim()
+  const sem = (nodeSem || tpl?.semantics || '').trim()
+  const qty = semanticQuantityOf(nodeSem, tpl?.ch ?? node.templateKey)
   const line = node.lineId ? getDcwLineRepo().byId(node.lineId) : undefined
   const run = node.lineId ? getActiveLineRun(node.lineId) : null
   const recipe = run ? getDcwController().listRecipes().find(r => r.id === run.recipeId) : undefined
@@ -99,10 +110,10 @@ function daqSemanticCard(nodeId: string, mode: string, locale: PromptLocale = 'z
 
   const lines = [
     `#### ◇ ${node.name} [id=${nodeId}]`,
-    tr(locale, `- 物理量: ${tpl?.ch ?? node.templateKey},单位 ${node.unit},正常量程 [${node.min}, ${node.max}] ${node.unit}`, `- Physical quantity: ${tpl?.ch ?? node.templateKey}, unit ${node.unit}, normal range [${node.min}, ${node.max}] ${node.unit}`),
+    tr(locale, `- 物理量: ${qty},单位 ${node.unit},正常量程 [${node.min}, ${node.max}] ${node.unit}`, `- Physical quantity: ${qty}, unit ${node.unit}, normal range [${node.min}, ${node.max}] ${node.unit}`),
   ]
   if (sem) lines.push(tr(locale, `- 采集语义: ${sem}`, `- Measurement semantics: ${sem}`))
-  else lines.push(tr(locale, `- 采集语义: (待补)该节点未填写采集语义 —— 物理量 ${tpl?.ch ?? node.templateKey};请让用户在模板/节点语义中补充测点含义与判读方法`, `- Measurement semantics: (missing) no semantics configured — physical quantity ${tpl?.ch ?? node.templateKey}; ask the user to add the point meaning and interpretation method`))
+  else lines.push(tr(locale, `- 采集语义: (待补)该节点未填写采集语义 —— 物理量 ${qty};请让用户在模板/节点语义中补充测点含义与判读方法`, `- Measurement semantics: (missing) no semantics configured — physical quantity ${qty}; ask the user to add the point meaning and interpretation method`))
   if (node.warnLow != null || node.warnHigh != null) {
     lines.push(tr(locale, `- 预警带: [${node.warnLow ?? '-∞'}, ${node.warnHigh ?? '+∞'}] ${node.unit}(出带=warn,越量程=alarm)`, `- Warning band: [${node.warnLow ?? '-∞'}, ${node.warnHigh ?? '+∞'}] ${node.unit} (outside band = warn, outside range = alarm)`))
   }
@@ -134,26 +145,47 @@ export function nodeSemanticCards(agentId: string, localeInput?: PromptLocale): 
     modeCard = tr(locale, '### ⚙ 频道执行模式:auto(默认,频道不加额外约束)—— 是否人工批准由产线总闸与你的绑定模式决定;自动执行的下发必须附带 hypothesis 依据,四层限界/单步上限/运行门照常生效', '### ⚙ Channel execution mode: auto (default; no extra channel-level constraint) — human approval is decided by the line master switch and your binding mode; automatic dispatches must carry a hypothesis, and the four-layer limits / step cap / run gate still apply')
   }
   for (const b of bindings) {
-    const card = b.kind === 'dcw' ? dcwSemanticCard(b.nodeId, b.mode, locale) : b.kind === 'daq' ? daqSemanticCard(b.nodeId, b.mode, locale) : null
+    // recipe / line-recipe 不是节点绑定,统一在下方按配方参数展开,不计入失效绑定
+    if (b.kind !== 'dcw' && b.kind !== 'daq') continue
+    const card = b.kind === 'dcw' ? dcwSemanticCard(b.nodeId, b.mode, locale) : daqSemanticCard(b.nodeId, b.mode, locale)
     if (card) {
       cards.push(card)
       seen.add(b.nodeId)
     }
     else stale++
   }
-  // 权限模型 v2:recipe 绑定的 Agent 也应看到配方参数节点的语义卡(否则"知道要改
-  // 配方却不知道参数是什么物理量");来源标注「经绑定配方」,模式按配方绑定呈现
-  const recipeBindings = bindings.filter(b => b.kind === 'recipe')
+  // 权限模型 v2:配方绑定/产线配方管理权(line-recipe)的 Agent 也必须看到配方参数节点的
+  // 语义卡(否则"知道要改配方却不知道参数是什么物理量");来源标注授权来源,模式按配方操作面呈现
   const allRecipes = getDcwController().listRecipes()
-  for (const rb of recipeBindings) {
-    const recipe = allRecipes.find(r => r.id === rb.nodeId)
-    if (!recipe) continue
+  const allLines = getDcwController().listLines()
+  const recipeSources: Array<{ recipe: (typeof allRecipes)[number], sourceNote: string, enSourceNote: string }> = []
+  for (const b of bindings) {
+    if (b.kind === 'recipe') {
+      const recipe = allRecipes.find(r => r.id === b.nodeId)
+      if (!recipe) continue
+      recipeSources.push({
+        recipe,
+        sourceNote: `(来源:绑定配方「${recipe.name}」的参数)`,
+        enSourceNote: `(source: parameter of bound recipe "${recipe.name}")`,
+      })
+    }
+    else if (b.kind === 'line-recipe') {
+      const lineName = allLines.find(l => l.id === b.nodeId)?.name ?? b.nodeId
+      for (const recipe of allRecipes.filter(r => r.lineId === b.nodeId)) {
+        recipeSources.push({
+          recipe,
+          sourceNote: `(来源:产线配方管理权「${lineName}」的配方「${recipe.name}」的参数)`,
+          enSourceNote: `(source: parameter of recipe "${recipe.name}" under line-recipe management of "${lineName}")`,
+        })
+      }
+    }
+  }
+  for (const { recipe, sourceNote, enSourceNote } of recipeSources) {
     for (const p of recipe.params) {
       if (seen.has(p.nodeId)) continue
       seen.add(p.nodeId)
       const card = dcwSemanticCard(p.nodeId, 'recipe', locale)
-      if (card) cards.push(`${card}\n${tr(locale, `(来源:绑定配方「${recipe.name}」的参数)`, `(source: parameter of bound recipe "${recipe.name}")`)}`)
-      else stale++
+      if (card) cards.push(`${card}\n${tr(locale, sourceNote, enSourceNote)}`)
     }
   }
   return { text: `${modeCard}\n\n${cards.join('\n\n')}`, stale }
@@ -167,34 +199,52 @@ export function nodeSemanticCards(agentId: string, localeInput?: PromptLocale): 
 export function recipeOperationFace(agentId: string, localeInput?: PromptLocale): string {
   const locale = localeInput ?? promptLocaleOf(agentId)
   const repo = getAgentNodeBindingRepo()
-  const bindings = repo.byAgent(agentId).filter(b => b.kind === 'recipe')
-  if (bindings.length === 0) return ''
+  const agentBindings = repo.byAgent(agentId)
+  const recipeBindings = agentBindings.filter(b => b.kind === 'recipe')
+  const lineRecipeBindings = agentBindings.filter(b => b.kind === 'line-recipe')
+  if (recipeBindings.length === 0 && lineRecipeBindings.length === 0) return ''
   const allRecipes = getDcwController().listRecipes()
+  const allLines = getDcwController().listLines()
   const paramViews = new Map(getDcwParamRepoSafe().map(v => [v.nodeId, v]))
   const sections: string[] = []
-  for (const b of bindings) {
-    const recipe = allRecipes.find(r => r.id === b.nodeId)
-    if (!recipe) continue
+  const seenRecipes = new Set<string>()
+  const renderRecipe = (recipe: (typeof allRecipes)[number], mode: string, source?: { zh: string, en: string }) => {
+    if (seenRecipes.has(recipe.id)) return
+    seenRecipes.add(recipe.id)
     const run = getDcwController().listRuns().find(r => r.recipeId === recipe.id && !r.endedAt)
     const access = recipe.access
     const head = [
-      tr(locale, `#### ▣ 配方「${recipe.name}」[id=${recipe.id}] v${recipe.version ?? 1}`, `#### ▣ Recipe "${recipe.name}" [id=${recipe.id}] v${recipe.version ?? 1}`),
+      tr(locale, `#### ▣ 配方「${recipe.name}」[id=${recipe.id}] v${recipe.version ?? 1}${source ? `（${source.zh}）` : ''}`, `#### ▣ Recipe "${recipe.name}" [id=${recipe.id}] v${recipe.version ?? 1}${source ? ` (${source.en})` : ''}`),
       tr(locale, `- 运行状态: ${run ? `**执行中**(批次 ${run.id.slice(0, 8)},可操作)——参数写入/下发/试验/回退均已放行` : '**未运行**(运行门:未在执行的配方不可操作;请由用户开跑后再操作)'}`, `- Run state: ${run ? `**running** (batch ${run.id.slice(0, 8)}, operable) — parameter writes/dispatch/trials/rollback are allowed` : '**not running** (run gate: a recipe that is not executing cannot be operated; ask the user to start the line)'}`),
-      tr(locale, `- 绑定模式: ${b.mode === 'manual' ? '**manual** —— 你的每次参数写入/下发/试验/回退都会挂起等人工批准;reason 必填且要给出判断依据(数采/MES 证据),审批卡会向人类展示' : '**auto** —— 免人工批准直接执行,但仍受四层限界与运行门约束'}`, `- Binding mode: ${b.mode === 'manual' ? '**manual** — every parameter write/dispatch/trial/rollback waits for human approval; reason is required and must cite evidence; the approval card shows it to the human' : '**auto** — executes without human approval, still bounded by the four-layer limits and run gate'}`),
-      tr(locale, `- 二级认证: ${access?.requireAuth ? `已开启(授权清单 ${access.authorizedAgentIds?.length ?? 0} 人;你在清单内才能操作)` : '未开启(绑定即可操作)'}`, `- Secondary auth: ${access?.requireAuth ? `enabled (${access.authorizedAgentIds?.length ?? 0} authorized agents; you must be on the list)` : 'disabled (binding is sufficient)'}`),
+      tr(locale, `- 绑定模式: ${mode === 'manual' ? '**manual** —— 你的每次参数写入/下发/试验/回退都会挂起等人工批准;reason 必填且要给出判断依据(数采/MES 证据),审批卡会向人类展示' : '**auto** —— 免人工批准直接执行,但仍受四层限界与运行门约束'}`, `- Binding mode: ${mode === 'manual' ? '**manual** — every parameter write/dispatch/trial/rollback waits for human approval; reason is required and must cite evidence; the approval card shows it to the human' : '**auto** — executes without human approval, still bounded by the four-layer limits and run gate'}`),
+      tr(locale, `- 二级认证: ${access?.requireAuth ? `已开启(授权清单 ${access.authorizedAgentIds?.length ?? 0} 人;你在清单内才能操作)` : '未开启(绑定即可操作)'}`, `- Secondary auth: ${access?.requireAuth ? `enabled (${access?.authorizedAgentIds?.length ?? 0} authorized agents; you must be on the list)` : 'disabled (binding is sufficient)'}`),
       recipe.description ? tr(locale, `- 配方说明: ${recipe.description.slice(0, 160)}`, `- Recipe description: ${recipe.description.slice(0, 160)}`) : null,
     ].filter(Boolean) as string[]
     const rows = recipe.params.map((p) => {
       const node = getDcwController().byId(p.nodeId)
       const pv = paramViews.get(p.nodeId)
-      const desc = pv?.desc ?? node?.semantics ?? ''
+      // 物理语义以节点语义为准(参数面 desc 可能来自旧模板派生;节点 semantics 是权威)
+      const desc = (node?.semantics?.trim() || pv?.desc || '').trim()
       const win = (p.min != null || p.max != null) ? tr(locale, `,窗口 ${p.min ?? '-∞'}~${p.max ?? '+∞'}${node?.unit ?? ''}`, `, window ${p.min ?? '-∞'}~${p.max ?? '+∞'}${node?.unit ?? ''}`) : ''
-      return tr(locale, `  - ${node?.name ?? p.nodeId}:目标 ${p.value}${node?.unit ?? ''}${win} | 参数键 ${pv?.key ?? '-'}${desc ? ` | ${desc.slice(0, 80)}` : ''}`, `  - ${node?.name ?? p.nodeId}: target ${p.value}${node?.unit ?? ''}${win} | key ${pv?.key ?? '-'}${desc ? ` | ${desc.slice(0, 80)}` : ''}`)
+      return tr(locale, `  - ${node?.name ?? p.nodeId}:目标 ${p.value}${node?.unit ?? ''}${win} | 参数键 ${pv?.key ?? '-'}${desc ? ` | ${desc.slice(0, 100)}` : ''}`, `  - ${node?.name ?? p.nodeId}: target ${p.value}${node?.unit ?? ''}${win} | key ${pv?.key ?? '-'}${desc ? ` | ${desc.slice(0, 100)}` : ''}`)
     })
     sections.push([...head, tr(locale, '- 参数对照(目标值/窗口/参数键/描述):', '- Parameters (target/window/key/description):'), ...rows].join('\n'))
   }
+  for (const b of recipeBindings) {
+    const recipe = allRecipes.find(r => r.id === b.nodeId)
+    if (recipe) renderRecipe(recipe, b.mode)
+  }
+  for (const b of lineRecipeBindings) {
+    const lineName = allLines.find(l => l.id === b.nodeId)?.name ?? b.nodeId
+    for (const recipe of allRecipes.filter(r => r.lineId === b.nodeId)) {
+      renderRecipe(recipe, b.mode, {
+        zh: `产线配方管理权「${lineName}」`,
+        en: `line-recipe management: "${lineName}"`,
+      })
+    }
+  }
   if (sections.length === 0) return ''
-  return tr(locale, `### 你绑定的配方(操作面;动作入口 recipe_update/recipe_apply/recipe_trial/recipe_rollback)\n${sections.join('\n\n')}`, `### Your bound recipes (operation surface; entry points recipe_update/recipe_apply/recipe_trial/recipe_rollback)\n${sections.join('\n\n')}`)
+  return tr(locale, `### 你的配方操作面(绑定配方与产线配方管理权;动作入口 recipe_update/recipe_apply/recipe_trial/recipe_rollback)\n${sections.join('\n\n')}`, `### Your recipe operation surface (bound recipes and line-recipe grants; entry points recipe_update/recipe_apply/recipe_trial/recipe_rollback)\n${sections.join('\n\n')}`)
 }
 
 /** 参数面视图(参数面未就绪时返回空,不阻断语义卡) */
@@ -231,12 +281,22 @@ export function buildIndustrialContext(agentId: string, localeInput?: PromptLoca
       return ''
     }
   })
-  if (dcwIds.length === 0 && daqIds.length === 0 && recipeLineIds.every(x => !x)) return ''
+  // line-recipe 产线配方管理权也带来产线场景面(否则只绑管理权的 Agent 拿不到工况简报)
+  const managedLineIds = bindings.filter(b => b.kind === 'line-recipe').map((b) => {
+    try {
+      return getDcwLineRepo().byId(b.nodeId) ? b.nodeId : ''
+    }
+    catch {
+      return ''
+    }
+  })
+  if (dcwIds.length === 0 && daqIds.length === 0 && recipeLineIds.every(x => !x) && managedLineIds.every(x => !x)) return ''
 
   const lineIds = [...new Set([
     ...dcwIds.map(id => getDcwController().byId(id)?.lineId ?? ''),
     ...daqIds.map(id => getDaqNodeRepo().byId(id)?.lineId ?? ''),
     ...recipeLineIds,
+    ...managedLineIds,
   ])].filter(Boolean)
 
   const sections: string[] = []
@@ -327,9 +387,9 @@ export function industrialLoopGuide(agentId: string, localeInput?: PromptLocale)
   const locale = localeInput ?? promptLocaleOf(agentId)
   const bindings = getAgentNodeBindingRepo().byAgent(agentId)
   if (bindings.length === 0) return ''
-  // 权限模型 v2:写面收敛到 recipe(节点直写工具已摘除);hasDcw 仅剩存量兼容绑定
-  const hasRecipe = bindings.some(b => b.kind === 'recipe')
-  const hasManualRecipe = bindings.some(b => b.kind === 'recipe' && b.mode === 'manual')
+  // 权限模型 v2:写面收敛到 recipe(节点直写工具已摘除);line-recipe 同样授予整线配方操作权
+  const hasRecipe = bindings.some(b => b.kind === 'recipe' || b.kind === 'line-recipe')
+  const hasManualRecipe = bindings.some(b => (b.kind === 'recipe' || b.kind === 'line-recipe') && b.mode === 'manual')
   const steps: string[] = [
     tr(locale, '1. 观察:daq_query / mes_fetch 获取绑定产线的真实时序数据(数采/检测/MES 多源;支持按产品/配方/时间窗过滤),结合返回的工况判读理解当前状态。', '1. Observe: use daq_query / mes_fetch to obtain real time-series from the bound line (DAQ/inspection/MES; filterable by product/recipe/time window), and read the returned condition summary to understand the current state.'),
     tr(locale, '2. 理解:my_industrial_nodes 与 line_context 读取语义卡 —— 物理量含义/单位/安全量程/活动配方工艺窗口/单次调幅步进,以及调控闭环状态(进行中的优化记录/上次良好值/最近判定)。', '2. Understand: read semantic cards via my_industrial_nodes and line_context — physical meaning/unit/safe range/active recipe window/per-step cap, plus loop state (open optimization record/last good value/latest verdict).'),
@@ -360,10 +420,23 @@ function recentOptimizationNotes(agentId: string, locale: PromptLocale = 'zh'): 
     const rb = getRecipeRollBackManager()
     const bindings = getAgentNodeBindingRepo().byAgent(agentId)
     const dcwNodes = bindings.filter(b => b.kind === 'dcw').map(b => b.nodeId)
-    const recipes = bindings.filter(b => b.kind === 'recipe').map((b) => {
-      const r = getDcwController().listRecipes().find(x => x.id === b.nodeId)
-      return { recipeId: b.nodeId, name: r?.name ?? b.nodeId, paramNodeIds: (r?.params ?? []).map(p => p.nodeId) }
-    })
+    const recipes = (() => {
+      const allRecipes = getDcwController().listRecipes()
+      const picked: Array<{ recipeId: string, name: string, paramNodeIds: string[] }> = []
+      const seen = new Set<string>()
+      const add = (r: (typeof allRecipes)[number] | undefined) => {
+        if (!r || seen.has(r.id)) return
+        seen.add(r.id)
+        picked.push({ recipeId: r.id, name: r.name, paramNodeIds: r.params.map(p => p.nodeId) })
+      }
+      for (const b of bindings) {
+        if (b.kind === 'recipe') add(allRecipes.find(x => x.id === b.nodeId))
+        else if (b.kind === 'line-recipe') {
+          for (const r of allRecipes.filter(x => x.lineId === b.nodeId)) add(r)
+        }
+      }
+      return picked
+    })()
     if (dcwNodes.length === 0 && recipes.length === 0) return ''
     const lines = optimizationNoteLines({
       dcwNodes,
