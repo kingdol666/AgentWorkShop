@@ -83,10 +83,15 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
     }
   }
 
-  /** 产线停止:该产线全部节点置 offline(开跑后由采样自然恢复) */
+  /** 产线停止:该产线全部节点置 offline;质量同步降级,不得残留 quality=good 的陈旧快照(开跑后由采样自然恢复) */
   markLineOffline(lineId: string): void {
+    const now = new Date().toISOString()
     for (const n of this.repo.all()) {
-      if (n.enabled && n.lineId === lineId) n.state = 'offline'
+      if (n.enabled && n.lineId === lineId) {
+        n.state = 'offline'
+        if (n.quality !== 'offline') n.quality = 'stale'
+        n.staleSince = n.staleSince ?? now
+      }
     }
     this.emitController()
   }

@@ -42,7 +42,13 @@ export async function opcuaWriteOnce(conn: { session: import('node-opcua').Clien
   if (writeCode !== 0) {
     throw new Error(`写入状态异常: 0x${writeCode.toString(16)}`)
   }
-  const dv = await conn.session.read({ nodeId: node, attributeId: opcua.AttributeIds.Value }) as unknown as { value?: { value?: number } }
+  const dv = await conn.session.read({ nodeId: node, attributeId: opcua.AttributeIds.Value }) as unknown as { value?: { value?: number }, status?: { value?: number }, statusCode?: { value?: number } }
+  // R27-RES-2:回读帧状态码必须显式校验 —— Bad/Uncertain 帧可能仍携带陈旧缓存值,
+  // 忽略状态码会把断链/失效节点的缓存值拼成 readback-verified(假成功)。重读失败即失败。
+  const readCode = dv.status?.value ?? dv.statusCode?.value ?? 0
+  if (readCode !== 0) {
+    throw new Error(`OPC UA 回读状态异常: 0x${Number(readCode).toString(16)}`)
+  }
   const back = typeof dv.value?.value === 'number' ? dv.value.value : Number(dv.value?.value)
   return readbackAck(input, back, { raw: input.eng })
 }

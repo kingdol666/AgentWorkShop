@@ -123,7 +123,21 @@ export class DaqNodeRuntime {
         })
         return
       }
-      if (v == null || Number.isNaN(v)) return
+      if (v == null || Number.isNaN(v)) {
+        // R27-RES-1:驱动本轮拿不到读数(跳帧/不可用/非数值)时,不得保留旧 good 快照冒充新鲜值。
+        // 与抛错路径同口径降级:state=offline、staleSince 入账、lastError 记录;旧缓存值保留展示但带
+        // 降级质量,lastAt 不续新、不产新样本(视图/快照/TSDB 口径一致)。链路恢复由下一次新鲜读数自愈。
+        node.state = 'offline'
+        node.quality = v == null ? 'stale' : 'uncertain'
+        node.staleSince = node.staleSince ?? new Date(now).toISOString()
+        const msg = v == null ? '本轮采样无读数(链路不可用或驱动跳帧)' : '本轮采样为非数值'
+        node.lastError = msg
+        if (now - this.errAt > ERR_THROTTLE_MS) {
+          this.errAt = now
+          this.host.broadcastError(node, msg)
+        }
+        return
+      }
       // 数据语义标定钩子(decoder):PLC 采集值 → 真实物理参数。
       // 状态派生/入库/WS 下发全部使用物理值(节点元数据 transform 驱动)。
       const phys = applyTransform(v, node.transform)
