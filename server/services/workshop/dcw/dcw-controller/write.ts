@@ -96,11 +96,21 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     catch (err) {
       reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err instanceof Error ? err.message : err)))
     }
-    // 停线守卫(咽喉层兜底):Agent 路径(含实验激励等直接调用)在产线停止后一律不再落设备写。
+    // 停线守卫(咽喉层兜底):Agent/人工的参数设定在产线停止(无活动批次窗口)后一律不再落设备写。
     // 工具层与配方批内已各有早拒;这里封住"停线已在飞/绕过工具"的竞态剩余口。
+    // 控制命令(启停 controlCommand)除外:开/停线本身必须能在停线态发出。
+    // recipe/rollback 路径由其专用批次上下文管辖,不在本守卫拦截范围。
     // AW_BENCH_MODE=1 基准臂使用无 LineRun 的合成产线夹具,与其余联锁同口径旁路。
-    if (meta?.source === 'agent' && node.lineId && !getActiveLineRun(node.lineId) && !benchModeEnabled()) {
-      reject(new AppError(409, ErrorCodes.CONFLICT, `产线 ${node.lineId} 未在运行,Agent 下发被拒`))
+    const controlCommand = meta?.controlCommand === true
+    const stoppedLine = Boolean(node.lineId) && !getActiveLineRun(node.lineId)
+    const srcForGuard = meta?.source ?? (recipeRunId ? 'recipe' : 'manual')
+    if (
+      !controlCommand
+      && (srcForGuard === 'agent' || srcForGuard === 'manual')
+      && stoppedLine
+      && !benchModeEnabled()
+    ) {
+      reject(new AppError(409, ErrorCodes.CONFLICT, `产线 ${node.lineId} 未在运行,${srcForGuard === 'agent' ? 'Agent' : '人工'}参数设定被拒`))
     }
     // 写入限界分层联锁(param-limits):节点安全量程(结构层,驱动内 validateEng 结构性兜底)
     // ∩ 工艺参数基准限界 ∩ 活动产品限界 ∩ 活动配方工艺窗口 —— 逐层收窄取交集,
@@ -122,7 +132,6 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // 在线 Agent/人工控制都走安全小步与 60s 最小间隔:这是探索阶段的硬卡控，
     // 不依赖提示词也不依赖前端，驱动调用前完成拒绝。recipe/rollback 仍由其
     // 专用路径管理，避免启动批次时把整套配方误判为在线探索步。
-    const controlCommand = meta?.controlCommand === true
     if ((srcForLock === 'agent' || srcForLock === 'manual') && !benchBypass && !controlCommand) {
       const previous = typeof node.value === 'number'
         ? node.value
