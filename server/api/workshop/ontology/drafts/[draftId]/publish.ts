@@ -20,6 +20,7 @@ export default defineApiHandler(async (event) => {
   const body = await readBody<Record<string, unknown>>(event) ?? {}
   const result = publishDraft(draftId, actorFromUser(user), {
     currentBounds: body.currentBounds as CompileOptions['currentBounds'] | undefined,
+    allowEmpty: body.force === true || body.allowEmpty === true,
   })
   const draft = getDraft(draftId)
   recordConfigAction(user, 'ontology.publish', { kind: 'ontology_version', id: `${result.version.id}@${result.version.version}` },

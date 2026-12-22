@@ -1026,7 +1026,10 @@ export default {
             bump('kb_doc_search', false)
             return { text: `文档检索失败(ghr-v2: ${ghrErr};two-stage: ${describeKbFailure(ts)})。当前会话为「仅本工作区」知识模式,跨库关键词兜底已停用(避免泄漏工作区外的知识库);请稍后重试,或用 kb_catalog 确认工作区库 ${ksSearch.scope.libraryName} 状态。`, isError: true }
           }
-          const kw = await ragCall('GET', `${web()}/api/kb/search?query=${encodeURIComponent(query)}&top_k=${topK}`, null, { timeoutMs: READ_TIMEOUT_MS })
+          // AW-08:关键词兜底必须带上 kb_id(此前漏传 → 端点跨库扫描,会泄出作用域外文档);
+          // scope 已解析时 kbSel.kbId 即作用域库,回退限定到该库;workspace 模式已在上方 fail-closed。
+          const kwUrl = `${web()}/api/kb/search?query=${encodeURIComponent(query)}&top_k=${topK}&kb_id=${encodeURIComponent(kbSel.kbId)}`
+          const kw = await ragCall('GET', kwUrl, null, { timeoutMs: READ_TIMEOUT_MS })
           if (kw.ok) {
             const hits = Array.isArray(kw.body?.hits) ? kw.body.hits.slice(0, topK) : []
             bump('kb_doc_search', hits.length > 0)

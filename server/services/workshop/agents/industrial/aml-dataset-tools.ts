@@ -203,14 +203,16 @@ export async function toolAmlDatasetBuild(agentId: string, args: {
   const agentBindings = repo.byAgent(agentId)
   const daqBound = agentBindings.filter(b => b.kind === 'daq')
   const dcwBound = new Set(agentBindings.filter(b => b.kind === 'dcw').map(b => b.nodeId))
-  const mesSourceBound = (id: string): boolean => dcwBound.has(id) && getDcwNodeRepo().byId(id)?.driver === 'mes-rest'
+  // AW-03:控制值合法来源 = mes-rest 桥接 / modbus-tcp/rtu 直连 PLC 的 dcw 节点(需 dcw 绑定)
+  const controlSourceDriver = (driver?: string): boolean => driver === 'mes-rest' || driver === 'modbus-tcp' || driver === 'modbus-rtu'
+  const mesSourceBound = (id: string): boolean => dcwBound.has(id) && controlSourceDriver(getDcwNodeRepo().byId(id)?.driver)
   for (const n of nodes) {
     if (!daqBound.some(b => b.nodeId === n.nodeId) && !mesSourceBound(n.nodeId)) {
-      return amlErr(`无权使用节点 ${n.nodeId}(无你的 daq 绑定;mes-rest 点位需 dcw 绑定;绑定只缩不放)。你有权访问的数采节点:${daqBound.map(b => b.nodeId).join(', ') || '(无)'},可先 aml_node_catalog 查看语义。`)
+      return amlErr(`无权使用节点 ${n.nodeId}(无你的 daq 绑定;mes-rest/modbus 点位需 dcw 绑定;绑定只缩不放)。你有权访问的数采节点:${daqBound.map(b => b.nodeId).join(', ') || '(无)'},可先 aml_node_catalog 查看语义。`)
     }
     const daqNode = getDaqNodeRepo().byId(n.nodeId)
     const mesNode = daqNode ? undefined : getDcwNodeRepo().byId(n.nodeId)
-    const nodeLine = daqNode?.lineId ?? (mesNode?.driver === 'mes-rest' ? mesNode.lineId : '') ?? ''
+    const nodeLine = daqNode?.lineId ?? (mesNode && controlSourceDriver(mesNode.driver) ? mesNode.lineId : '') ?? ''
     if (nodeLine !== lineId) {
       return amlErr(`节点 ${amlNodeName(n.nodeId)}(${n.nodeId})归属产线 ${nodeLine || '未分配'},与 line_id=${lineId} 不一致;数据集节点必须全部归属同一条产线(绑定只缩不放)。`)
     }

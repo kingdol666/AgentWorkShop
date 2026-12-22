@@ -17,6 +17,9 @@ import type { IdentifiabilityVerdict } from './identifiability'
 import { captureOperationEvidence } from '../daq/provenance-evidence'
 import { attributeProposal } from '../experience/parameter-proposal'
 
+/** 默认判读窗(ms):干预落账未显式给 settleMs 时回退,与前置门口径一致 */
+export const DEFAULT_SETTLE_MS = 45_000
+
 /** 机器可读判据(随干预落库;不是散文) */
 export interface InterventionCriterion {
   metric?: string
@@ -33,6 +36,7 @@ export type InterventionVerdict = 'pending'
   | 'no_resolvable_effect'
   | 'underpowered'
   | 'confounded'
+  | 'superseded'
 
 export interface InterventionRecordInput {
   nodeId: string
@@ -354,6 +358,33 @@ export function recentBlockedVerdictEvent(nodeId: string): { row: InterventionEv
   return { row: last, suggestedWindowMs: windowMs }
 }
 
+/**
+ * 已到判读窗、仍待回填的干预行(调度器自动判定口径)。
+ * 只取 verdict=pending 且带目标观测节点;settleMs 缺省回退 45s。
+ */
+export function duePendingInterventions(nowMs: number = Date.now()): InterventionEventRow[] {
+  try {
+    const rows = listInterventionsStrict({ limit: 200 })
+    return rows.filter(r => {
+      if (r.verdict !== 'pending' || !r.targetNodeId) return false
+      const settle = r.settleMs ?? DEFAULT_SETTLE_MS
+      const elapsed = nowMs - Date.parse(r.ts)
+      return Number.isFinite(elapsed) && elapsed >= settle
+    })
+  }
+  catch {
+    return []
+  }
+}
+
+/** 同节点更新的干预已落账:旧记录标记 superseded,不再独立判定(幂等) */
+export function markSuperseded(id: string, supersededBy: string, reason: string): boolean {
+  return attachAssessment(id, {
+    verdict: 'superseded',
+    detail: { supersededBy, reason, supersededAt: new Date().toISOString() },
+  })
+}
+
 const VERDICT_LABEL: Record<string, string> = {
   pending: '判读待回填',
   unassessed: '未判定(无判读上下文)',
@@ -361,6 +392,7 @@ const VERDICT_LABEL: Record<string, string> = {
   no_resolvable_effect: '无可分辨效应(负结论)',
   underpowered: '欠功效(不可辨识)',
   confounded: '被混杂(不可辨识)',
+  superseded: '已被后续干预取代',
 }
 
 export function verdictLabel(verdict: string): string {

@@ -11,6 +11,7 @@ import { findDcwTemplate } from '../../dcw/dcw-templates'
 import { getActiveLineRun } from '../../dcw/line-run'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { scientificPayloadForWrite } from './identifiability-tools'
+import { DEFAULT_SETTLE_MS } from '../../aml/intervention-ledger'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
@@ -352,10 +353,12 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
       actorName: agentBadgeLabel(agentId),
       taskId: executionScope?.taskId,
       hypothesis: args.hypothesis ? String(args.hypothesis) : '',
-      targetNodeId: args.target_node_id ? String(args.target_node_id) : undefined,
+      // 未显式给目标观测节点 → 默认本控制节点;未显式给判读窗 → 策略默认窗(45s)落账,
+      // 调度器到期后据既有引擎回填,不再因缺字段长期挂 pending / unassessed。
+      targetNodeId: args.target_node_id ? String(args.target_node_id) : nodeId,
       settleMs: Number.isFinite(Number(args.settle_seconds)) && Number(args.settle_seconds) > 0
         ? Math.round(Number(args.settle_seconds) * 1000)
-        : undefined,
+        : DEFAULT_SETTLE_MS,
       approvalId: approvalId || undefined,
       // 干预台账/写账的会话归因（R21：dcw_write_attempts 有 session，intervention 缺失）
       sessionId: executionScope?.sessionId,

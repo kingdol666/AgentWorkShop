@@ -4,6 +4,7 @@
  */
 import { DcwControllerRecipes } from './recipes'
 import type { DcwWriteMeta, LineInput, LineQueryOpts, LineQueryResult, LineRunState, LineView } from '../../../../../shared/dcw-protocol'
+import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { clearActiveLineRun, getActiveLineRun, getAllActiveLineRuns, setActiveLineRun } from '../line-run'
 import { daqRuntimeSettings } from '../../settings'
@@ -17,6 +18,26 @@ import { summarizeAck } from './write-verify'
 export abstract class DcwControllerLines extends DcwControllerRecipes {
   listLines(): LineView[] {
     return getDcwLineRepo().all()
+  }
+
+  /**
+   * 解析产线的「运行命令」控制节点(MW0 运行字;1=运行 / 0=停机)。
+   * 不硬编码节点 id:按节点名称/语义备注关键字在本产线节点内解析
+   * (运行命令 / run cmd / run_cmd / cmd_run)。找不到返回 null(调用方按无命令节点降级)。
+   */
+  protected resolveRunCommandNode(lineId: string): DcwNode | null {
+    const re = /运行命令|run[ _-]?cmd|cmd_run|cmd-run/i
+    for (const n of this.repo.all()) {
+      if (n.lineId !== lineId) continue
+      if (re.test(n.name) || (n.semantics && re.test(n.semantics))) return n
+    }
+    return null
+  }
+
+  /** 运行字当前是否为「运行」(节点设定值优先,回读值兜底) */
+  protected runCommandOnline(node: DcwNode): boolean {
+    const current = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
+    return current === 1
   }
 
   createLine(input: LineInput): LineView {
@@ -142,7 +163,13 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       startedAt: run.startedAt,
       taggedSamples: 0,
     })
-    await this.writeRecipeParams(recipe, run, { requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope })
+    // AW-01 幂等开跑:产线运行字已在线(PLC 命令=1)时,不整批重写配方参数 ——
+    // 设定值已在设备上,重复下发只会刷新心跳/占用写间隔;仅收窗/未运行时才下发配方。
+    const runCmd = this.resolveRunCommandNode(lineId)
+    const alreadyOnline = runCmd ? this.runCommandOnline(runCmd) : false
+    if (!alreadyOnline) {
+      await this.writeRecipeParams(recipe, run, { requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope })
+    }
     try {
       executionScope?.assertActive()
     }
@@ -189,12 +216,39 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     }
     // 调控闭环封窗:该线 open 优化记录随批次窗口关闭(防跨批次污染)
     getRecipeRollBackManager().closeForLine(lineId)
+    // AW-01 停线必须落设备:向「运行命令」节点(MW0)写 0 停机命令(走 DCW 写入咽喉,
+    // 限界联锁/审计留痕同其余下发;无命令节点则按旧行为仅收窗)。写为异步驱动事务,
+    // 与数采离线联动同口径 detached;失败只记日志,不回滚批次收窗。
+    void this.stopRunCommand(lineId)
     this.broadcast?.('dcw.controller', this.controllerState())
     // 数采门控联动:该产线无活动配方即停止其节点采集,置 offline 并广播收敛
     void import('../../daq/daq-controller').then(({ getDaqController }) => {
       getDaqController().markLineOffline(lineId)
     }).catch(() => {})
     return run
+  }
+
+  /**
+   * 停线设备命令:运行字(MW0)写 0。经 write() 咽喉走限界/审计/授权同口径校验;
+   * 命令节点缺失或写入被联锁拒绝时返回 false 并留错误日志(不抛,避免阻断批次收窗)。
+   */
+  protected async stopRunCommand(lineId: string): Promise<boolean> {
+    const node = this.resolveRunCommandNode(lineId)
+    if (!node) return false
+    try {
+      await this.write(node.id, 0, null, {
+        source: 'manual',
+        actor: 'system',
+        actorName: 'line-stop',
+        hypothesis: `产线停线:运行命令(MW0)写 0 停机`,
+        controlCommand: true,
+      })
+      return true
+    }
+    catch (err) {
+      console.error(`[dcw] 停线命令写入失败(节点 ${node.id}):`, err instanceof Error ? err.message : err)
+      return false
+    }
   }
 
   /** 单条产线运行状态(活动窗口 + 打标计数) */

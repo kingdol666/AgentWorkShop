@@ -39,6 +39,8 @@ export interface DcwWriteMeta {
   executionMode?: 'observe' | 'manual' | 'auto'
   /** D8 基准消融臂(仅 AW_BENCH_MODE=1 时被 write() 识别;生产模式恒忽略) */
   benchArm?: 'no-interlock' | 'no-readback' | 'ungated'
+  /** 安全控制字写入(如产线停线 MW0=0):非探索性设定值,豁免单步/间隔/保持窗等探索护栏;量程与审计仍走咽喉点 */
+  controlCommand?: boolean
 }
 
 /** 参数变更锚点(append-only 账本;参数全量在册的最小单元) */

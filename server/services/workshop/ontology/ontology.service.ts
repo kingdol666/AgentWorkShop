@@ -563,12 +563,19 @@ export interface PublishResult {
 export function publishDraft(
   draftId: string,
   actor: Actor,
-  options: { currentBounds?: CompileOptions['currentBounds'] } = {},
+  options: { currentBounds?: CompileOptions['currentBounds'], allowEmpty?: boolean } = {},
 ): PublishResult {
   requireAdmin(actor, '发布本体版本')
   const draft = getDraft(draftId)
   requireDraftAccess(draft, actor, { write: true })
   const doc = parseDraftRow(draft)
+
+  // AW-04 空草稿门:实体与规则都为空 = 空本体,不得发布为版本(覆盖既有快照会把
+  // 已发布实体/守卫清空)。显式 allowEmpty 仅用于明确的空本体重建场景。
+  if (!options.allowEmpty && doc.entities.length === 0 && doc.rules.length === 0) {
+    throw new AppError(422, 'EMPTY_ONTOLOGY',
+      '本体草稿为空(无实体、无规则),不能发布;请先在草稿中添加实体/规则,或显式允许空本体。')
+  }
 
   const validation = validateDraftDoc(doc)
   if (!validation.ok) {

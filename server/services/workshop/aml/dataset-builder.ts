@@ -26,6 +26,11 @@ import { computeActionCoverage, type ActionCoverage } from './action-coverage'
 import { getAmlRuntime, resolveAmlDatasetDir } from './runtime'
 import type { AmlDatasetRow } from './aml.repo'
 
+/** 控制值合法来源驱动:mes-rest 桥接 / modbus-tcp / modbus-rtu 直连 PLC */
+function isControlSourceDcwDriver(driver?: string): boolean {
+  return driver === 'mes-rest' || driver === 'modbus-tcp' || driver === 'modbus-rtu'
+}
+
 export interface AmlManifest {
   version: 1 | 2
   spec: AmlDatasetSpec
@@ -312,13 +317,14 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
     throw new AppError(429, 'AML_DISK_QUOTA', `AML 磁盘配额已用 ${usedMb.toFixed(0)}MB(上限 ${settings.job.diskQuotaMb}MB),请清理旧数据集/作业后重试`)
   }
 
-  // 1. 批次解析:缺省 = 该配方全部已完结批次
-  const allRuns = getDcwRecipeRepo().listRuns().filter(r => r.recipeId === spec.recipeId && !!r.endedAt)
+  // 1. 批次解析:缺省 = 该配方全部批次;已完结批次按 endedAt 窗口,活动批次按 now 截断
+  //    (AW-03:活动 run 也可入数据集,样本截至当前时刻;后续补齐样本随下一次构建刷新)。
+  const allRuns = getDcwRecipeRepo().listRuns().filter(r => r.recipeId === spec.recipeId)
   const runs = spec.runIds?.length
     ? allRuns.filter(r => spec.runIds!.includes(r.id))
     : allRuns
   if (runs.length === 0) {
-    throw new AppError(422, 'AML_NO_RUNS', '该配方没有已完结的批次(run):先在产线开一批并跑完,或检查 recipeId')
+    throw new AppError(422, 'AML_NO_RUNS', '该配方没有批次(run):先在产线开一批,或检查 recipeId')
   }
   for (const r of runs) {
     if (r.lineId !== spec.lineId || r.productId !== spec.productId) {
@@ -335,8 +341,10 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
   for (const n of spec.nodes) {
     const node = nodeRepo.byId(n.nodeId)
     const mesNode = node ? undefined : dcwRepo.byId(n.nodeId)
-    if (!node && (!mesNode || mesNode.driver !== 'mes-rest')) {
-      throw new AppError(404, 'AML_NODE_MISSING', `数采节点 ${n.nodeId} 不存在(也不是可桥接的 mes-rest 点位)`)
+    // AW-03:控制值合法来源不再只限 mes-rest;modbus-tcp/rtu 直连 PLC 的 dcw 节点
+    // 同样入数据集(驱动轮询值已落 TSDB,按 run 打标口径一致)。其余不可桥接驱动拒绝。
+    if (!node && (!mesNode || !isControlSourceDcwDriver(mesNode.driver))) {
+      throw new AppError(404, 'AML_NODE_MISSING', `数采节点 ${n.nodeId} 不存在(也不是可桥接的 mes-rest/modbus 点位)`)
     }
     const nodeLine = node?.lineId ?? mesNode?.lineId ?? ''
     if (nodeLine !== spec.lineId) {
@@ -369,8 +377,10 @@ export async function buildDataset(spec: AmlDatasetSpec, by: { id: string, kind:
 
   for (const run of runs) {
     // C7/A1:spec 的 fromMs/toMs 真正生效(旧实现只取 run 窗口,规格里的时间窗被忽略)
+    // 活动 run 尚无 endedAt → 右端截断到当前时刻(样本只到 now,不编造未来点)。
     const fromMs = Math.max(Date.parse(run.startedAt), spec.fromMs ?? Number.NEGATIVE_INFINITY)
-    const toMs = Math.min(Date.parse(run.endedAt as string), spec.toMs ?? Number.POSITIVE_INFINITY)
+    const runEndMs = run.endedAt ? Date.parse(run.endedAt) : Date.now()
+    const toMs = Math.min(runEndMs, spec.toMs ?? Number.POSITIVE_INFINITY)
     let series: Map<string, { at: number, value: number }[]>
     try {
       series = new Map()

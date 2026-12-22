@@ -13,6 +13,7 @@ import { recipeDefinitionHash } from './recipe-snapshot'
 import { channelBoundLineId } from './ops-tools'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { queryLatest, queryTaggedLatest } from '../../daq/storage/latest-window'
+import { qualityPlausibility } from '../../daq/quality'
 
 /**
  * 数采目标集解析(工具共用鉴权面):
@@ -343,7 +344,8 @@ export async function toolDaqQuery(agentId: string, args: {
               ? '全量窗口(scope=all,不做配方过滤)'
               : '未过滤(该产线当前未开跑 → 无活动批次可限定)') + runWindowNote
       // 表头携带节点 id(2026-10-30):多节点查询时模型/人可把数值精确回指到节点
-      const head = `■ ${node.name}[id=${nodeId}](${ch})单位 ${node.unit},正常量程 ${node.min}~${node.max}${node.unit},当前状态 ${node.state},时间窗 ${new Date(fromMs).toISOString().slice(0, 16)} ~ ${new Date(toMs).toISOString().slice(0, 16)}(降采样 ${bucketMs}ms,聚合 ${agg})${physicalMeaning ? `\n  物理意义: ${physicalMeaning}` : ''}\n  ${scopeTag}${historyNote ? `\n  ${historyNote}` : ''}`
+      const qualityNote = `质量 ${node.quality}: ${qualityPlausibility(node.quality)}`
+      const head = `■ ${node.name}[id=${nodeId}](${ch})单位 ${node.unit},正常量程 ${node.min}~${node.max}${node.unit},当前状态 ${node.state},${qualityNote},时间窗 ${new Date(fromMs).toISOString().slice(0, 16)} ~ ${new Date(toMs).toISOString().slice(0, 16)}(降采样 ${bucketMs}ms,聚合 ${agg})${physicalMeaning ? `\n  物理意义: ${physicalMeaning}` : ''}\n  ${scopeTag}${historyNote ? `\n  ${historyNote}` : ''}`
       // 工况判读容器(具体判读在 values 计算后追加)
       const readout: string[] = []
       if (points.length === 0) {

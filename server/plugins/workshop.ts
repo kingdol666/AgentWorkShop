@@ -67,6 +67,7 @@ import { initToolRegistrySync } from '../services/workshop/tools/registry'
 import { initToolRegistryDb } from '../services/workshop/db/tool-registry.repo'
 import { initChannelPluginsDb } from '../services/workshop/db/channel-plugins.repo'
 import { startAmlRetentionTimer, stopAmlRetentionTimer } from '../services/workshop/aml/retention'
+import { startInterventionAssessmentScheduler } from '../services/workshop/aml/intervention-scheduler'
 import { configureMesDatasets, defaultDatasetsDir } from '../services/workshop/mes/mes-datasets'
 import { configureAnalysisRepo } from '../services/workshop/analysis/analysis.repo'
 import { configureMesHooks } from '../services/workshop/mes/mes-hook'
@@ -178,6 +179,8 @@ export default function workshopPlugin(nitroApp: {
   configureAmlRuntime(db, dataDir)
   recoverInterruptedJobs()
   startAmlRetentionTimer()
+  // AW-02:RSI 干预到期自动判定调度器(AML_SCHEDULER_INTERVAL_MS>0 开启;默认关闭)
+  startInterventionAssessmentScheduler()
   // 内置训练器/问题模板真实注册(G1.4):配置驱动训练与求解都在启动即可解析
   void import('@/server/services/workshop/process-model/trainers')
     .then(({ registerBuiltinOptimizerAdapters }) => registerBuiltinOptimizerAdapters())

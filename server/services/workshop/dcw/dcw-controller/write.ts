@@ -122,7 +122,8 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // 在线 Agent/人工控制都走安全小步与 60s 最小间隔:这是探索阶段的硬卡控，
     // 不依赖提示词也不依赖前端，驱动调用前完成拒绝。recipe/rollback 仍由其
     // 专用路径管理，避免启动批次时把整套配方误判为在线探索步。
-    if ((srcForLock === 'agent' || srcForLock === 'manual') && !benchBypass) {
+    const controlCommand = meta?.controlCommand === true
+    if ((srcForLock === 'agent' || srcForLock === 'manual') && !benchBypass && !controlCommand) {
       const previous = typeof node.value === 'number'
         ? node.value
         : (typeof node.readValue === 'number' ? node.readValue : null)
@@ -161,8 +162,8 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // 顺序在限界联锁之后:越量程/越窗是确定性非法(400),不得被暂时性限频(429)
     // 抢答,否则客户端会对非法值做 30s 的无谓重试。
     const configuredLockMs = Math.max(0, Math.round((node.writeLockSeconds ?? 30) * 1000))
-    const lockMs = (srcForLock === 'agent' || srcForLock === 'manual') && !benchBypass ? Math.max(60_000, configuredLockMs) : configuredLockMs
-    const lockable = (srcForLock === 'agent' || srcForLock === 'manual') && lockMs > 0 && !benchBypass
+    const lockMs = (srcForLock === 'agent' || srcForLock === 'manual') && !benchBypass && !controlCommand ? Math.max(60_000, configuredLockMs) : configuredLockMs
+    const lockable = (srcForLock === 'agent' || srcForLock === 'manual') && lockMs > 0 && !benchBypass && !controlCommand
     if (lockable) {
       const now = Date.now()
       const until = this.writeLocks.get(id) ?? 0

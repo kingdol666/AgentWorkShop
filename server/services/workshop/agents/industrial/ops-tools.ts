@@ -40,6 +40,25 @@ import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 // 运维日志 / Recipe 变更史查询(Agent 自查面:负责产线 scoped)
 // ================================================================
 
+/**
+ * AW-04 语义漂移校正:节点 semantics 备注可能残留旧配方设定值(如 TDO3 备注 199℃,
+ * 配方已更新为 196℃)。line_context 展示以配方当前值为准 —— 把备注里与配方值不一致的
+ * 设定值替换为配方值并标注;无 `键=数值` 形态的备注原样保留。
+ */
+function recipeSemanticsNote(nodeSemantics: string | undefined, recipeValue: number, unit: string | undefined): string {
+  const raw = (nodeSemantics ?? '').trim()
+  if (!raw || !Number.isFinite(recipeValue)) return raw
+  const re = /(\b[A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?)\s*([℃°%A-Za-z]*)/g
+  let changed = false
+  const out = raw.replace(re, (_m: string, key: string, num: string, uom: string) => {
+    const old = Number(num)
+    if (Math.abs(old - recipeValue) <= 1e-9) return _m
+    changed = true
+    return `${key}=${recipeValue}${uom || unit || ''}`
+  })
+  return changed ? `${out}(节点备注旧值已随配方更新)` : out
+}
+
 /** v18:频道绑定产线(只读扩权)——经全局 manager 读;manager 未装配/未绑定 = null
  *  (export 供 analysis-tools 等同族工具复用「频道绑线=默认目标产线」语义) */
 export function channelBoundLineId(agentId: string): string | null {
@@ -485,8 +504,9 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
         const reading = node ? describeDcwReading(node) : 'PLC 回读不可用（节点不存在）'
         const win = p.min != null || p.max != null ? `(窗口 ${p.min ?? '-∞'}~${p.max ?? '+∞'})` : ''
         const pv = getDcwParamRepo().listViews().find(v => v.nodeId === p.nodeId)
-        // 物理语义以节点 semantics 为准(参数面 desc 可能来自旧模板派生)
-        const desc = (node?.semantics?.trim() || pv?.desc || '').trim()
+        // 物理语义以节点 semantics 为准(参数面 desc 可能来自旧模板派生);
+        // 备注残留旧配方值时按配方当前值校正并标注(AW-04 语义漂移)。
+        const desc = recipeSemanticsNote(node?.semantics, p.value ?? Number.NaN, node?.unit) || (pv?.desc ?? '').trim()
         parts.push(`    · ${node?.name ?? p.nodeId} = ${p.value}${node?.unit ?? ''}${win} | ${reading}${mine ? ' [我负责]' : managedLine ? ' [产线配方管理权]' : ''}${staleTag}${pv ? ` | 参数键 ${pv.key}` : ''}${desc ? ` | ${desc.slice(0, 120)}` : ''}`)
       }
       const good = recipe.lastGoodRunId ? getDcwRecipeRepo().runById(recipe.lastGoodRunId) : undefined

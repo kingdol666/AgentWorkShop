@@ -57,7 +57,7 @@ export function cleanPoints(points: RawPoint[], opts: { range?: { min: number, m
         if (wv) win.push(wv.value)
       }
       const med = median(win)
-      const mad = median(win.map(v => Math.abs(v - med))) || 1e-12
+      const mad = hampelScale(win, med)
       if (Math.abs(cur.value - med) > 3 * 1.4826 * mad) {
         counts.droppedHampel++
         continue
@@ -117,4 +117,23 @@ export function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b)
   const mid = s.length >> 1
   return s.length % 2 ? (s[mid] ?? 0) : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2
+}
+
+/**
+ * Hampel 尺度稳健兜底(AW-03):窗口近似恒定时 MAD=0,旧实现回退 1e-12 会把
+ * 离群阈值压到 ~6e-10,正常小波动被误判尖峰。兜底顺序:MAD → IQR/1.349 → 工程容差
+ * (中位数量级 1e-3,绝对值下限 1e-6);全 0 序列返回 0(不放大虚假离群)。
+ * 不采用样本标准差兜底:标准差受离群点自身污染,会把离群窗口的阈值放大到放过尖峰。
+ */
+function hampelScale(win: number[], med: number): number {
+  if (win.length === 0) return 0
+  const mad = median(win.map(v => Math.abs(v - med)))
+  if (mad > 0) return mad
+  const s = [...win].sort((a, b) => a - b)
+  const q1 = s[Math.floor(s.length / 4)] ?? 0
+  const q3 = s[Math.floor((3 * s.length) / 4)] ?? 0
+  const iqr = Math.abs(q3 - q1) / 1.349
+  if (iqr > 0) return iqr
+  const engineering = Math.max(1e-6, Math.abs(med) * 1e-3)
+  return Number.isFinite(engineering) ? engineering : 0
 }
