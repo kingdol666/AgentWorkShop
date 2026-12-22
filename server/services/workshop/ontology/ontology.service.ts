@@ -34,6 +34,7 @@ import {
 import { dimensionOf } from '@/shared/dimensions'
 import { compileOntology, ontologyPackHash } from './compiler'
 import { evaluateGuards, extractGuardSet, type GuardEvaluationInput, type GuardEvaluationResult } from './guards'
+import { getActiveLineRun } from '../dcw/line-run'
 import {
   getOntologyRepo,
   parseDraftRow,
@@ -759,12 +760,38 @@ export interface ActiveOntology {
   guards: ControlGuard[]
   artifacts: OntologyCompileResult['artifacts']
   packHash: string
+  /** 作用域解析来源:explicit-product / active-run-product / line / global */
+  resolvedBy?: string
 }
 
-/** 取某产线当前生效的已发布本体(该线最新的 published 版本;无则 null) */
+/**
+ * 取某产线当前生效的已发布本体(无则 null)。
+ * productId 为空时按作用域保守回退:活动批次绑定产品 → 产线通用 → 全局,
+ * 并在 resolvedBy 标注实际命中层级;不跨产品猜测。
+ */
 export function resolveActiveOntology(lineId: string, productId = ''): ActiveOntology | null {
   const repo = getOntologyRepo()
-  const version = repo.latestPublishedForLine(lineId, productId)
+  let version: VersionRow | undefined
+  let resolvedBy = ''
+  if (productId) {
+    version = repo.latestPublishedForLine(lineId, productId)
+    resolvedBy = 'explicit-product'
+  }
+  else {
+    const run = getActiveLineRun(lineId)
+    if (run?.productId) {
+      version = repo.latestPublishedForLine(lineId, run.productId)
+      if (version) resolvedBy = 'active-run-product'
+    }
+    if (!version) {
+      version = repo.latestPublishedForLine(lineId, '')
+      if (version) resolvedBy = 'line'
+    }
+    if (!version) {
+      version = repo.latestPublishedGlobal()
+      if (version) resolvedBy = 'global'
+    }
+  }
   if (!version) return null
   const compiled = JSON.parse(version.compiledJson || '{}') as {
     artifacts?: OntologyCompileResult['artifacts']
@@ -773,7 +800,7 @@ export function resolveActiveOntology(lineId: string, productId = ''): ActiveOnt
   }
   const guards = extractGuardSet(compiled)
   const artifacts = compiled.artifacts ?? { processModel: { featureCandidates: [], delayPriors: [], monotonicity: [] }, problemIr: { templateRef: 'linear_mpc_quadratic@1', mvBounds: {}, cvBounds: {}, softRegularization: [] }, sceneContract: { variables: [], constraints: [], inferredRelations: [] }, controlGuard: { guards } }
-  return { version, guards, artifacts, packHash: compiled.packHash ?? version.contentHash }
+  return { version, guards, artifacts, packHash: compiled.packHash ?? version.contentHash, resolvedBy }
 }
 
 /** 运行时守卫求值(供求解/下发前置检查调用) */

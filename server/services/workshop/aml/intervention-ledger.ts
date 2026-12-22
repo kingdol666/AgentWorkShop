@@ -164,6 +164,26 @@ function mapRow(r: Record<string, unknown>): InterventionEventRow {
   }
 }
 
+/**
+ * 新写落账后,把同线同目标节点更早仍未收口(pending/unassessed)的行标 superseded。
+ * 幂等:已 superseded/已判定的行不在选择范围内;台账故障不改变写结果语义。
+ */
+function supersedeEarlierOpen(lineId: string, targetNodeId: string, newId: string): void {
+  try {
+    const db = getAmlRuntime().db
+    const rows = db.prepare(`SELECT id FROM intervention_events
+      WHERE line_id = ? AND target_node_id = ? AND id != ? AND verdict IN ('pending','unassessed')
+      ORDER BY ts ASC`).all(lineId, targetNodeId, newId) as Array<{ id: string }>
+    for (const row of rows) {
+      attachAssessment(row.id, {
+        verdict: 'superseded',
+        detail: { supersededBy: newId, reason: '同节点更新的受控写已落账,旧记录不再独立判定', supersededAt: new Date().toISOString() },
+      })
+    }
+  }
+  catch { /* 台账故障静默,不改写结果语义 */ }
+}
+
 /** 写入一行(失败返回 null 并打日志,绝不抛出 —— 调用方在写咽喉内) */
 export function recordIntervention(input: InterventionRecordInput): string | null {
   try {
@@ -181,6 +201,8 @@ export function recordIntervention(input: InterventionRecordInput): string | nul
         input.productId ?? '', input.recipeId ?? '', input.recipeRevision ?? '',
         input.contextSource ?? 'unknown', input.proposalId ?? '', now, now,
       )
+    // 同节点更早的未收口行由本次新写取代(superseded 链路在落账点闭环,不依赖调度器扫到 pending)
+    if (input.targetNodeId) supersedeEarlierOpen(input.lineId ?? '', input.targetNodeId, id)
     return id
   }
   catch (err) {

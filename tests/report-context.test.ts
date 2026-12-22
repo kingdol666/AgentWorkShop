@@ -138,4 +138,14 @@ describe('IN-02 report_context/2.0', () => {
     assert.equal(doc.columns[0].node_id, DAQ_NODE_ID)
     assert.ok(doc.spec_limits && doc.setpoints && doc.ontology, '三段字段必须存在')
   })
+
+  it('productId 为空:按活动批次产品回退到产品级已发布本体(resolved_by=active-run-product)', () => {
+    const prodDraft = svc.createDraft(OWNER, { ontologyId: 'ont-r21-prod', lineId: line.id, productId: product.id })
+    svc.publishDraft(prodDraft.id, ADMIN, { allowEmpty: true })
+    const active = svc.resolveActiveOntology(line.id, '')
+    assert.ok(active, '应回退到活动批次产品对应的已发布本体')
+    assert.equal(active.version.productId, product.id)
+    assert.equal(active.version.lineId, line.id)
+    assert.equal(active.resolvedBy, 'active-run-product')
+  })
 })

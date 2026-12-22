@@ -191,6 +191,7 @@ export async function seedRuntimeServices() {
           line_id: active.version.lineId,
           product_id: active.version.productId,
           pack_hash: active.packHash,
+          resolved_by: active.resolvedBy ?? '',
           entity_count: entities.length,
           rule_count: rules.length,
         }

@@ -199,6 +199,13 @@ export function createOntologyRepo(db: DatabaseSync) {
         .get(lineId, productId) as VersionRow | undefined
     },
 
+    /** 全局已发布版本(line_id='', product_id='');productId 为空且无产线/产品本体时的兜底 */
+    latestPublishedGlobal(): VersionRow | undefined {
+      return db.prepare(`SELECT ${VERSION_COLS} FROM ontology_versions
+        WHERE line_id = '' AND product_id = '' AND status = 'published' ORDER BY version DESC, updated_at DESC LIMIT 1`)
+        .get() as VersionRow | undefined
+    },
+
     /** 指定作用域的最近版本（草稿克隆/父版本）；productId 严格等值 */
     latestVersionForScope(ontologyId: string, lineId: string, productId = '', status?: VersionStatus): VersionRow | undefined {
       const sql = status

@@ -95,6 +95,42 @@ describe('AW-02 RSI 到期自动判定', () => {
     assert.equal(newerRow.verdict !== 'superseded', true)
   })
 
+  it('同节点连续两次写:首行未收口即在落账点被新写取代,第二条保留(superseded 在台账入口闭环)', async () => {
+    const first = ledger.recordIntervention({
+      nodeId: 'dw-r21-c',
+      lineId: 'ln-r21',
+      fromValue: 10,
+      toValue: 11,
+      actualValue: 11,
+      ack: 'readback-verified',
+      path: 'agent',
+      targetNodeId: 'daq-r21-c',
+      settleMs: 1,
+    })
+    // 首行经调度器回填:无 DAQ 样本 → unassessed(不造假结论)
+    await scheduler.runDueInterventionAssessments(Date.now() + 1000)
+    const firstBefore = ledger.interventionById(first!)!
+    assert.equal(firstBefore.verdict, 'unassessed')
+
+    const second = ledger.recordIntervention({
+      nodeId: 'dw-r21-c',
+      lineId: 'ln-r21',
+      fromValue: 11,
+      toValue: 12,
+      actualValue: 12,
+      ack: 'readback-verified',
+      path: 'agent',
+      targetNodeId: 'daq-r21-c',
+      settleMs: 1,
+    })
+
+    const firstRow = ledger.interventionById(first!)!
+    const secondRow = ledger.interventionById(second!)!
+    assert.equal(firstRow.verdict, 'superseded')
+    assert.equal(firstRow.verdictDetail?.supersededBy, second)
+    assert.notEqual(secondRow.verdict, 'superseded')
+  })
+
   it('调度器默认关闭:AML_SCHEDULER_INTERVAL_MS 未设/0 时不挂定时器', () => {
     delete process.env.AML_SCHEDULER_INTERVAL_MS
     scheduler.stopInterventionAssessmentScheduler()
