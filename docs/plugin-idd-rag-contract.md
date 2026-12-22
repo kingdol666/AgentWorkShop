@@ -109,8 +109,10 @@
   `PUT /api/lines/:lineId/members/:userId {role}`,需由该产线现有 manage 成员调用)后,`line_map`
   映射的 run 才能绑定 `line_id`。
 - **快照语义(P-03)**:CSV 表头使用**节点名**(重名追加 `#2`,空名回退节点 id),行数据按节点 id 取值;
-  同目录另存 `snap-<line>-<ts>.report_context.json`(`schema: report_context/1.0`,含
-  `line_id/time_column/window/buckets/row_count/columns[{column,node_id,name,unit,range}]`)。
+  同目录另存 `snap-<line>-<ts>.report_context.json`(`schema: report_context/2.0`,含
+  `line_id/time_column/window/buckets/row_count/columns[{column,node_id,name,unit,range}]`,
+  另含 `spec_limits`(测点规格上下限)、`setpoints`(活动批次现行设定值)、`ontology`(已发布本体引用);
+  取不到的段给 `status/reason`,字段始终存在)。
   `diag_run` 返回值新增 `contextPath`(上下文文件路径)与 `lineId`(映射到的 IDD 产线 id,可为空)。
 
 ### 9.2 rag-bridge:默认 Agent harness 与检索路径(P-06 / P-07)

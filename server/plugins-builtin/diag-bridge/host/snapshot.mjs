@@ -19,12 +19,13 @@ function columnNamesOf(lineNodes) {
   })
 }
 
-/** R10/P-03: dataset context sidecar (`<csv-stem>.report_context.json`).
- *  Same directory & naming convention as IDD's own data-source sidecars; records the
- *  column → node id/name/unit/range mapping the semantic CSV header alone cannot carry. */
-function reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs }) {
+/** IN-02: dataset context sidecar (`<csv-stem>.report_context.json`) 2.0.
+ *  保留 1.0 的 columns(node_id/name/unit/range)、window、line_id;新增
+ *  spec_limits(规格上下限)、setpoints(当前控制回路设定值)、ontology(已发布本体引用)。
+ *  取不到的段给 status/reason,字段始终存在,不编造数值。 */
+function reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs, specLimits, setpoints, ontology }) {
   return JSON.stringify({
-    schema: 'report_context/1.0',
+    schema: 'report_context/2.0',
     source: 'agentworkshop-diag-bridge/snapshot',
     generated_at: new Date().toISOString(),
     line_id: line,
@@ -52,7 +53,113 @@ function reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs 
         range: min == null ? null : { min, max },
       }
     }),
+    spec_limits: specLimits,
+    setpoints,
+    ontology,
   }, null, 2)
+}
+
+/**
+ * IN-02: 聚合 sidecar 的三段上下文(规格限界 / 设定值 / 本体引用)。
+ * 数据全部来自宿主服务注入的 DCW/本体聚合面;服务缺失或无活动批次时如实降级,
+ * 不回退到估算/占位数值。
+ */
+async function collectReportContext(ctx, line, lineNodes) {
+  let dcw = null
+  let ontology = null
+  try { dcw = await ctx.services.get('dcw.context') } catch { dcw = null }
+  try { ontology = await ctx.services.get('ontology.context') } catch { ontology = null }
+
+  // ── spec_limits:每个 DAQ 测点对应的 DCW 控制节点规格上下限 ──
+  const specItems = []
+  let specStatus = 'ok'
+  let specReason = ''
+  if (dcw) {
+    for (const n of lineNodes) {
+      const control = dcw.matchDcwByDaq(n.id)
+      if (control) {
+        const lim = dcw.specLimitsFor(control)
+        specItems.push({
+          node_id: String(n.id ?? ''),
+          name: String(n.name ?? n.id ?? ''),
+          unit: n.unit ?? null,
+          control_node_id: control.id,
+          effective: lim.effective,
+          layers: lim.layers,
+        })
+      }
+      else {
+        specItems.push({
+          node_id: String(n.id ?? ''),
+          name: String(n.name ?? n.id ?? ''),
+          unit: n.unit ?? null,
+          control_node_id: null,
+          status: 'unbound',
+          reason: '测点未绑定 DCW 控制节点,无规格限界可解析',
+        })
+      }
+    }
+  }
+  else {
+    specStatus = 'unavailable'
+    specReason = 'DCW 上下文服务未注入'
+  }
+
+  // ── setpoints:活动批次配方在各控制回路的当前设定值 ──
+  let setpoints = {
+    status: 'unavailable',
+    reason: 'DCW 上下文服务未注入',
+    recipe_id: null,
+    recipe_name: null,
+    items: [],
+  }
+  if (dcw) {
+    const active = dcw.activeRecipe(line)
+    if (!active.recipe) {
+      setpoints = {
+        status: 'no-active-run',
+        reason: '该产线当前无活动批次,无现行配方设定值',
+        recipe_id: null,
+        recipe_name: null,
+        items: [],
+      }
+    }
+    else {
+      const items = (active.recipe.params ?? [])
+        .map((p) => {
+          const control = dcw.nodeById(p.nodeId)
+          return {
+            node_id: control?.holdObserve?.daqId ?? null,
+            name: control?.name ?? null,
+            unit: control?.unit ?? null,
+            control_node_id: control?.id ?? p.nodeId,
+            value: typeof p.value === 'number' ? p.value : null,
+            source: 'active-recipe',
+          }
+        })
+        .filter((it) => it.value != null)
+      setpoints = {
+        status: 'active-recipe',
+        reason: '',
+        recipe_id: active.recipe.id,
+        recipe_name: active.recipe.name,
+        items,
+      }
+    }
+  }
+
+  // ── ontology:当前已发布本体引用;无则 null 段 + reason ──
+  let ontologyCtx = { available: false, reason: '本体上下文服务未注入' }
+  if (ontology) {
+    const active = ontology.active(line)
+    ontologyCtx = active ? { available: true, ...active } : { available: false, reason: '该产线无已发布本体' }
+  }
+
+  return {
+    specLimits: { status: specStatus, reason: specReason, items: specItems },
+    setpoints,
+    ontology: ontologyCtx,
+  }
 }
 
 export async function snapshotCore(ctx, line, fromMs, toMs) {
@@ -63,6 +170,8 @@ export async function snapshotCore(ctx, line, fromMs, toMs) {
   const all = await ctx.daq.nodes()
   const lineNodes = (Array.isArray(all) ? all : []).filter(n => n && n.lineId === line)
   if (!lineNodes.length) return { ok: false, error: `产线 ${line} 下无数采节点。` }
+  // IN-02:聚合规格限界 / 设定值 / 本体引用三段上下文(取不到如实降级,不编数值)
+  const reportCtx = await collectReportContext(ctx, line, lineNodes)
 
   // 2) 时序查询(bucket 点含 {at,avg,min,max,cnt},raw 点含 {at,value});
   //    打标查询空窗(LineRun 未开跑/空闲段样本无 line_id)时降级为按节点查询
@@ -117,7 +226,12 @@ export async function snapshotCore(ctx, line, fromMs, toMs) {
   const csv = rowsCsv.join('\r\n')
   const csvName = safeName(line, toMs)
   const sidecarName = csvName.replace(/\.csv$/i, '.report_context.json')
-  const sidecar = reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs })
+  const sidecar = reportContextOf({
+    line, cols, lineNodes, stamps, perNode, fromMs, toMs,
+    specLimits: reportCtx.specLimits,
+    setpoints: reportCtx.setpoints,
+    ontology: reportCtx.ontology,
+  })
 
   // 5) 原生 fetch + AbortController(60s)multipart 上传(ctx.http 仅 JSON,传文件必须原生)
   //    同时上传 CSV 与 sidecar(P-03);folder 可由 plugins.diag-bridge.upload_folder 配置(P-01)
@@ -168,5 +282,7 @@ export async function snapshotCore(ctx, line, fromMs, toMs) {
     clearTimeout(timer)
   }
 }
+
+export { reportContextOf, collectReportContext }
 
 // ── 发起诊断(快照 → start → execute → kv 登记;异步,绝不等待) ────────────

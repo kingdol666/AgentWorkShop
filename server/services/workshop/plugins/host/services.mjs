@@ -140,6 +140,63 @@ export async function seedRuntimeServices() {
       },
     }
   })
+  // IN-02 报告上下文 2.0:DCW 控制回路设定值/规格限界(供 diag-bridge 快照 sidecar)。
+  // 只读聚合面;取不到时由调用方在 sidecar 里记 status/reason,不编造数值。
+  servicesExt.register('dcw.context', async () => {
+    const { getDcwRecipeRepo } = await import('@/server/services/workshop/dcw/dcw-recipe.repo')
+    const { getDcwNodeRepo } = await import('@/server/services/workshop/dcw/dcw-node.repo')
+    const { getActiveLineRun } = await import('@/server/services/workshop/dcw/line-run')
+    const { limitsBreakdownOf } = await import('@/server/services/workshop/dcw/param-limits')
+    const recipeRepo = getDcwRecipeRepo()
+    const nodeRepo = getDcwNodeRepo()
+    return {
+      /** 按 holdObserve.daqId 反向定位绑定的 DCW 控制节点;未绑定返回 null */
+      matchDcwByDaq(daqId) {
+        return nodeRepo.all().find(n => n.holdObserve?.daqId === daqId) ?? null
+      },
+      /** 按控制节点 id 取节点(配方参数回指控制节点) */
+      nodeById(id) {
+        return nodeRepo.byId(id) ?? null
+      },
+      /** 产线活动批次 → 当前配方;无活动批次返回 null */
+      activeRecipe(lineId) {
+        const run = getActiveLineRun(lineId)
+        if (!run) return { run: null, recipe: null }
+        return { run, recipe: recipeRepo.byId(run.recipeId) ?? null }
+      },
+      /** 某控制节点当前生效的规格限界(分层交集 + 各层剖面) */
+      specLimitsFor(node) {
+        const breakdown = limitsBreakdownOf(node)
+        return { effective: breakdown.effective, layers: breakdown.layers }
+      },
+    }
+  })
+  // IN-02 报告上下文 2.0:当前已发布本体引用(版本/实体与规则摘要/产线关联)。
+  servicesExt.register('ontology.context', async () => {
+    const { resolveActiveOntology } = await import('@/server/services/workshop/ontology/ontology.service')
+    const { getOntologyRepo } = await import('@/server/services/workshop/ontology/repo')
+    const repo = getOntologyRepo()
+    return {
+      /** 产线当前生效本体摘要;无已发布本体返回 null */
+      active(lineId, productId = '') {
+        const active = resolveActiveOntology(lineId, productId)
+        if (!active) return null
+        const entities = repo.listEntities(active.version.id, active.version.version)
+        const rules = repo.listRules(active.version.id, active.version.version)
+        return {
+          ontology_id: active.version.id,
+          version: active.version.version,
+          name: active.version.name,
+          status: active.version.status,
+          line_id: active.version.lineId,
+          product_id: active.version.productId,
+          pack_hash: active.packHash,
+          entity_count: entities.length,
+          rule_count: rules.length,
+        }
+      },
+    }
+  })
 }
 
 // ---- 启停状态(单一事实源:<home>/plugins-state.json;CLI/Web/宿主三方读写) ----
