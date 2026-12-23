@@ -3,7 +3,7 @@
  * WS-2:主契约迁移 external v1(auto 提交前探测定轨,legacy 显式回退);
  * run meta 持久化 contract + task_id + run_id,轮询/状态/回执全链同契约。
  */
-import { baseOf, harnessOf, jpost, maxMinutesOf, maxTurnsOf, runKey, runningOfLine, short } from './helpers.mjs'
+import { baseOf, harnessOf, iddLineIdOf, jpost, maxMinutesOf, maxTurnsOf, runKey, runningOfLine, short } from './helpers.mjs'
 import { snapshotCore } from './snapshot.mjs'
 import { startingLines } from './constants.mjs'
 import { defaultQuestionFor, resolveBridgeIntent } from './intents.mjs'
@@ -46,6 +46,8 @@ export async function startDiagnosis(ctx, {
     const q = question || defaultQuestionFor(intent, { line, fromMs, toMs })
     const sceneName = scene || `${line}_diag`
     const engine = harness || harnessOf(ctx)
+    // R10/P-02: AWS line → IDD production-line UUID (plugins.diag-bridge.line_map); empty when unmapped
+    const iddLineId = iddLineIdOf(ctx, line)
     const notes = []
 
     let runId
@@ -60,6 +62,7 @@ export async function startDiagnosis(ctx, {
         : { dataPath: dataPath || snap.csvPath }
       const body = {
         ...payload,
+        ...(iddLineId ? { lineId: iddLineId } : {}),
         analysisIntent: intent,
         harness: engine,
         sceneName,
@@ -128,9 +131,12 @@ export async function startDiagnosis(ctx, {
       // 授权作用域(区别于 line 锁键):显式传入的产线才参与可读面校验;
       // 纯离线数据集为 ''(不按产线拒,读取面已由数据集归属/导出约束)。
       lineScope: String(lineScope ?? line ?? ''),
+      // IDD 产线归属(空=未映射;不归属任何 IDD 产线)
+      lineId: iddLineId || '',
       intent: intent || 'deep-diagnosis',
       status: initialStatus, createdAt: Date.now(), source,
       csvPath: snap.csvPath,
+      contextPath: snap.contextPath || '',
       files: Array.isArray(dataPaths) ? dataPaths.length : 0,
       name,
       // 契约路由字段:轮询/状态/回执/report 全链同契约(跨 sweep 与工具面)
@@ -150,6 +156,8 @@ export async function startDiagnosis(ctx, {
       name,
       status: initialStatus,
       csvPath: snap.csvPath,
+      contextPath: snap.contextPath || '',
+      lineId: iddLineId || '',
       rows: snap.rows,
       nodes: snap.nodes,
       files: Array.isArray(dataPaths) ? dataPaths.length : 0,
