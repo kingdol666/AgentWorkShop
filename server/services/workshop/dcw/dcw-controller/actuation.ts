@@ -3,7 +3,7 @@
  * (拆分层,承 DcwControllerState;方法体与原文件逐行一致)
  */
 import { DcwControllerState } from './state'
-import type { AepDcwNodeChange, WriteAckLevel } from '../../../../../shared/dcw-protocol'
+import type { AepDcwNodeChange, WriteAckLevel, DcwWriteMeta } from '../../../../../shared/dcw-protocol'
 import type { DcwWriteHistoryEntry } from '../dcw-recipe.repo'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import type { DcwNode } from '../dcw-node'
@@ -31,7 +31,7 @@ function normalizeAck(outcome: { ok: boolean, readback: number | null, ack?: Wri
 /** Task 8:治理库可用时登记写尝试;不可用(单测/降级)跳过,不阻断既有写路径 */
 function beginWriteAttemptLedger(
   node: DcwNode,
-  refs: { taskId?: string, executionLeaseId?: string, channelId?: string, agentId?: string, sessionId?: string },
+  refs: { taskId?: string, approvalId?: string, executionLeaseId?: string, channelId?: string, agentId?: string, sessionId?: string },
   payload: unknown,
   request: { eng: number, plcTolerance: number, recipeRunId: string | null },
 ): { attemptId: string, db: import('node:sqlite').DatabaseSync } | null {
@@ -48,6 +48,7 @@ function beginWriteAttemptLedger(
     const attemptId = recordWriteIntent(db, {
       nodeId: node.id,
       lineId: node.lineId ?? '',
+      approvalId: refs.approvalId,
       taskId: refs.taskId,
       executionLeaseId: refs.executionLeaseId,
       channelId: refs.channelId,
@@ -90,7 +91,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
    * 核心写执行:驱动写(工程量→原始值换算 + 回读校验在驱动内)
    * → ACK 记账(节点状态/写历史)→ WS 直推。真实/模拟驱动同一路径。
    */
-  protected async executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void): Promise<DcwWriteOutcome> {
+  protected async executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta): Promise<DcwWriteOutcome> {
     const at = new Date().toISOString()
     // 数据语义标定钩子(encode):物理值 → PLC 设定值。
     // 回读值再经 decoder 换算回物理量做死区校验(容差按标定比例同步缩放)。
@@ -131,6 +132,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     // 「未发送」或「结果未知」;未知一律不自动重发。无治理库(降级/单测)时跳过记账。
     const attemptLedger = beginWriteAttemptLedger(node, {
       taskId: executionScope?.taskId ?? undefined,
+      approvalId: meta?.approvalId,
       executionLeaseId: executionScope?.executionLeaseId ?? undefined,
       channelId: executionScope?.channelId,
       agentId: executionScope?.agentId,

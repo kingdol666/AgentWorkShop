@@ -38,6 +38,8 @@ export default defineApiHandler(async (event) => {
     providerGeneration?: number
     modelName?: string
     modelDescription?: string
+    trainerRef?: 'linear_arx@1' | 'static_response@1'
+    processModelSpec?: Record<string, unknown>
   }>(event) ?? {}
   if (!body.datasetId) throw new AppError(422, 'AML_SPEC_INVALID', '缺少 datasetId')
   if (body.code !== undefined && typeof body.code !== 'string') {
@@ -74,6 +76,8 @@ export default defineApiHandler(async (event) => {
     providerGeneration: body.providerGeneration,
     modelName: body.modelName,
     modelDescription: body.modelDescription,
+    trainerRef: body.trainerRef,
+    processModelSpec: body.processModelSpec,
     agent: { id: user.id },
     byKind: 'user',
   })

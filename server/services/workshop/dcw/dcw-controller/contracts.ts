@@ -11,8 +11,9 @@
 import type { DcwNode } from '../dcw-node'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import type { DcwWriteOutcome } from '../dcw-runtime'
+import type { DcwWriteMeta } from '../../../../../shared/dcw-protocol'
 
 export abstract class DcwControllerContracts {
   protected abstract executeRead(node: DcwNode): Promise<{ ok: boolean, value: number | null, raw: number | null, message: string, at: string }>
-  protected abstract executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void): Promise<DcwWriteOutcome>
+  protected abstract executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta): Promise<DcwWriteOutcome>
 }

@@ -194,7 +194,7 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     const benchNoReadback = benchModeEnabled() && (meta?.benchArm === 'no-readback' || meta?.benchArm === 'ungated')
     const benchToleranceOverride = benchNoReadback ? Number.MAX_VALUE : undefined
     const prevValue = typeof node.value === 'number' ? node.value : null
-    const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onDriverStart)
+    const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onDriverStart, meta)
     // Keep the cancelled task receipt separate from the eventual driver response.
     // An accepted driver write still needs the ordinary safety lock and ledgers.
     const driverOutcome = outcome.driverOutcome ?? outcome

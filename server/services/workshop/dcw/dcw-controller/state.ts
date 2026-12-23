@@ -13,6 +13,7 @@ import { getActiveLineRun } from '../line-run'
 import { hydrateWriteLocks } from './gate-persist'
 import { createLogger } from '../../logger'
 import type { ExecutionScope } from '../../agents/execution-scope'
+import type { DcwWriteMeta } from '../../../../../shared/dcw-protocol'
 
 const log = createLogger('dcw.controller')
 
@@ -82,8 +83,8 @@ export abstract class DcwControllerState extends DcwControllerContracts {
     running: () => this.running,
     defaults: () => ({ holdIntervalMs: 0, readIntervalMs: DEFAULT_READ_INTERVAL_MS }),
     lineActive: (lineId: string) => Boolean(getActiveLineRun(lineId)),
-    executeWrite: async (node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void) =>
-      this.executeWrite(node, eng, tolerance, recipeRunId, executionScope, onDriverStart),
+    executeWrite: async (node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta) =>
+      this.executeWrite(node, eng, tolerance, recipeRunId, executionScope, onDriverStart, meta),
     executeRead: async (node: DcwNode) => this.executeRead(node),
   }
 }
