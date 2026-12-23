@@ -260,6 +260,9 @@ test('session context is clone-scoped and compaction requires active participati
   const sessions = createChannelSessionRepo(db)
   const session = sessions.create({ channelId: channel.id, title: 'Context', visibility: 'channel', memberMap: { [base.id]: clone.id } })
   const privateSession = sessions.create({ channelId: channel.id, title: 'Other', memberMap: { [base.id]: foreignClone.id } })
+  // 回填 clone 会话归属:clone 属本会话,foreignClone 属另一会话(供 R34-06 预览守卫区分 base 成员与跨会话 clone)
+  channelAgents.setSessionScope(channel.id, [{ cloneId: clone.id, baseAgentId: base.id, role: 'worker' }], session.id)
+  channelAgents.setSessionScope(channel.id, [{ cloneId: foreignClone.id, baseAgentId: base.id, role: 'worker' }], privateSession.id)
   const channelMemberRepo = createChannelMemberRepo(db)
   const members = createSessionMemberRepo(db)
   for (const id of ['joined', 'reader']) channelMemberRepo.upsert({ channelId: channel.id, userId: id })
@@ -276,7 +279,9 @@ test('session context is clone-scoped and compaction requires active participati
   let live = false
   const manager = Object.assign(Object.create(ManagerAdminAgents.prototype), {
     deps: { db, repos: { channels, channelAgents } },
-    runtimeOf: () => live ? { getContextSnapshot: () => snapshot, compactSessionContext: compact } : undefined,
+    runtimeOf: (_channelId: string, agentId: string) => live && agentId === clone.id
+      ? { getContextSnapshot: () => snapshot, compactSessionContext: compact }
+      : undefined,
   }) as ManagerAdminAgents
 
   assert.deepEqual(manager.getSessionRuntimeContext(channel.id, session.id, clone.id, reader), {
@@ -289,10 +294,18 @@ test('session context is clone-scoped and compaction requires active participati
   assert.equal(members.find(session.id, reader.id), undefined)
   assert.throws(() => manager.getSessionRuntimeContext(channel.id, session.id, clone.id, { id: 'outsider' }), { code: 'NOT_CHANNEL_MEMBER' })
   assert.throws(() => manager.getSessionRuntimeContext(channel.id, privateSession.id, foreignClone.id, reader), { code: 'SESSION_FORBIDDEN' })
-  for (const wrongId of [foreignClone.id, base.id]) {
-    assert.throws(() => manager.getSessionRuntimeContext(channel.id, session.id, wrongId, active), { code: 'NOT_FOUND' })
-    await assert.rejects(manager.compactSessionRuntimeContext(channel.id, session.id, wrongId, active), { code: 'NOT_FOUND' })
-  }
+  // 其他会话 clone:仍 404 NOT_FOUND
+  assert.throws(() => manager.getSessionRuntimeContext(channel.id, session.id, foreignClone.id, active), { code: 'NOT_FOUND' })
+  await assert.rejects(manager.compactSessionRuntimeContext(channel.id, session.id, foreignClone.id, active), { code: 'NOT_FOUND' })
+  // R34-06:base 基础成员未物化 clone → 只读基线预览(pendingClone),无运行实例,compact 不可用
+  const basePreview = manager.getSessionRuntime(channel.id, session.id, base.id, active)
+  assert.equal(basePreview.pendingClone, true)
+  assert.equal(basePreview.manageable, false)
+  assert.deepEqual(basePreview.editableFields, [])
+  const baseCtx = manager.getSessionRuntimeContext(channel.id, session.id, base.id, active)
+  assert.equal(baseCtx.agentId, base.id)
+  assert.equal(baseCtx.capabilities.compact, false)
+  await assert.rejects(manager.compactSessionRuntimeContext(channel.id, session.id, base.id, active), { code: 'CONTEXT_UNAVAILABLE' })
   assert.equal(compact.mock.callCount(), 0)
   assert.deepEqual(await manager.compactSessionRuntimeContext(channel.id, session.id, clone.id, active), snapshot)
   assert.equal(compact.mock.callCount(), 1)
