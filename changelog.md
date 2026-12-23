@@ -1,3 +1,8 @@
+## v0.35.3 — R21–R34 三系统闭环修复汇总： 治理/写入安全、任务幂等与产物回显、运行时元数据校验、GHR 回落隔离与 host 协议韧性（2026-12-23）
+
+- **R34 修复收敛（18 FIX / 3 TEST-FIX）**: 运行中修改 Agent/provider/model 失败时返回结构化 409 `RUNTIME_PROFILE_UNSUPPORTED`（`updateChannelAgent` 目录校验）；RSI criterion 契约钉死为 `{metric,op,threshold,mde,basis,direction?,targetValue?}` 并落库 `criterion_json`；缺估计量 verdict/claim 降级与同源重算，补 `unassessed`/`superseded` 覆盖；任务产物经 `artifacts.parts` 回显；base agent 未物化 clone 时 runtime 内省返回只读预览（`pendingClone=true`、`manageable=false`、`editableFields=[]`）；频道可见性统一谓词；`ops-logs`/journal 游标分页；`clientTaskId` 幂等去重；rag-bridge 零命中结构化 abstain 元数据（默认不跨库回落，`RAG_GHR_FALLBACK_SAME_SCOPE` opt-in 同库两阶段回落）。
+- **R30/R33/R27 既有修复**: `/inject` 元数据补字段与 4xx 结构化错误；`line_api_calls` v19 迁移补录；停线写保护与离线质量降级；写入 attempt 回填 `approval_id`；diagnostic 路径与 ontology fallback 修复。
+- **验证 / Verification**: AWS 全套单测 3541 / 3530 pass / 0 fail / 0 cancelled / 11 skipped；typecheck 通过；R34 两次干净重启 + 真实 OpenPLC 工况全链路验收 PASS（实机 FAIL 0）；R35 最终三系统合并、版本构建、桌面更新与全量重启验收。
 ## v0.34.3 — R12 产线语义本体与 RSI 证据链路修复：节点物理语义优先、line-recipe 全链路可见、参数经验证据回填（2026-12-21）
 
 - **节点物理语义优先**: 参数映射描述 `deriveParamDesc` 改为节点 `semantics` 优先（回退模板派生），视图入口幂等迁移「仍有旧模板错配描述」的存量行且不覆盖人工自定义描述；`dcwSemanticCard` / `daqSemanticCard` 的物理量短名取自节点语义首句，不再被错配模板（如 `pressure-sp`）覆盖。
