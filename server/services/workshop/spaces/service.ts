@@ -278,6 +278,8 @@ export interface SessionSpacesView {
   bound: boolean
   sessionId: string
   workspaceId: string | null
+  /** unbound 结构化原因:channel_not_mounted / multiple_mounts / workspace_missing;bound 时为 null */
+  unboundReason: string | null
   shared: boolean
   droppedPrivate: number
   defaultSpaceId: string | null
@@ -289,7 +291,7 @@ export function sessionSpacesView(db: DatabaseSync, repo: SpacesRepo, channelId:
   const resolution = resolveSpaceScope(db, repo, channelId, sessionId)
   if (resolution.kind === 'none') throw new AppError(404, 'NOT_FOUND', '会话不存在或不属于该频道')
   if (resolution.kind === 'unbound') {
-    return { bound: false, sessionId, workspaceId: null, shared: false, droppedPrivate: 0, defaultSpaceId: null, effectiveSpaceIds: [], spaces: [] }
+    return { bound: false, sessionId, workspaceId: null, unboundReason: resolution.reason, shared: false, droppedPrivate: 0, defaultSpaceId: null, effectiveSpaceIds: [], spaces: [] }
   }
   const { scope } = resolution
   const users = createUserRepo(db)
@@ -303,6 +305,7 @@ export function sessionSpacesView(db: DatabaseSync, repo: SpacesRepo, channelId:
     bound: true,
     sessionId,
     workspaceId: scope.workspaceId,
+    unboundReason: null,
     shared: scope.shared,
     droppedPrivate: scope.droppedPrivate,
     defaultSpaceId: scope.effective.find(space => space.isDefault)?.id ?? null,

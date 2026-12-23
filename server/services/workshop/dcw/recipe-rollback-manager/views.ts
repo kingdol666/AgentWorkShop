@@ -184,8 +184,8 @@ export abstract class RecipeRollBackManagerViews extends RecipeRollBackManagerSw
     }
   }
 
-  /** 在册历史查询 */
-  journal(filter: { nodeId?: string, lineId?: string, source?: string, limit?: number }): DcwJournalAnchor[] {
+  /** 在册历史查询(R34-08:beforeAt/beforeId 游标分页) */
+  journal(filter: { nodeId?: string, lineId?: string, source?: string, limit?: number, beforeAt?: string, beforeId?: string }): DcwJournalAnchor[] {
     return this.repo.listAnchors(filter)
   }
 

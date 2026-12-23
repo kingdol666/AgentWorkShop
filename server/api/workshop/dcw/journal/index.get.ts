@@ -6,6 +6,7 @@
 import { getQuery } from 'h3'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
+import { AppError, ErrorCodes } from '@/server/utils/errors'
 import { getRecipeRollBackManager } from '@/server/services/workshop/dcw/recipe-rollback-manager'
 import { filterRowsByLine, requireLineForResource } from '@/server/services/workshop/line-scope'
 
@@ -14,12 +15,28 @@ export default defineApiHandler(async (event) => {
   const q = getQuery(event)
   const lineId = q.lineId ? String(q.lineId) : undefined
   if (lineId) requireLineForResource(user, lineId, '产线', 'readonly')
-  const limit = Number(q.limit ?? 100)
-  const anchors = getRecipeRollBackManager().journal({
+  const limit = Number.isFinite(Number(q.limit ?? 100)) ? Math.min(Number(q.limit ?? 100), 500) : 100
+  const beforeAt = q.before_at ? String(q.before_at) : (q.beforeAt ? String(q.beforeAt) : undefined)
+  const beforeId = q.before_id ? String(q.before_id) : (q.beforeId ? String(q.beforeId) : undefined)
+  if ((beforeAt && !beforeId) || (beforeId && !beforeAt)) {
+    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '游标 before_at 与 before_id 必须同时提供')
+  }
+  const filter = {
     nodeId: q.nodeId ? String(q.nodeId) : undefined,
     lineId,
     source: q.source ? String(q.source) : undefined,
-    limit: Number.isFinite(limit) ? Math.min(limit, 500) : 100,
-  })
-  return { anchors: filterRowsByLine(user, anchors, a => a.lineId) }
+  }
+  const manager = getRecipeRollBackManager()
+  const anchors = filterRowsByLine(user, manager.journal({ ...filter, limit, ...(beforeAt ? { beforeAt, beforeId } : {}) }), a => a.lineId)
+  const total = filterRowsByLine(user, manager.journal({ ...filter, limit: Number.MAX_SAFE_INTEGER }), a => a.lineId).length
+  const last = anchors[anchors.length - 1]
+  const nextCursor = last ? { beforeAt: last.at, beforeId: last.id } : null
+  return {
+    anchors,
+    /** count = 当前页长度(非总数);total 为同口径命中总数 */
+    count: anchors.length,
+    total,
+    hasMore: anchors.length === limit,
+    nextCursor,
+  }
 })

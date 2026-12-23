@@ -73,6 +73,8 @@ export interface SessionRuntimeView {
   overrides: SessionRuntimeOverrideView
   /** 该 harness 原生支持的 provider/model/effort 控件 */
   profileSupport: HarnessProfileSupport
+  /** true = 会话内尚未物化 clone 的频道基础成员,返回只读基线预览 */
+  pendingClone: boolean
   channelMode: 'generic' | 'production_line_integrated'
   warnings: Array<{ code: string, message: string }>
   updatedAt: string | null
@@ -271,6 +273,7 @@ function viewOne(
     teamManageable: session.instanceKind === 'manual',
     active: session.status === 'active' && !session.archivedAt,
     editableFields: manageable ? EDITABLE_FIELDS : [],
+    pendingClone: false,
   }
 }
 
@@ -398,30 +401,50 @@ function baseConfigWithChannelLlm(db: DatabaseSync, channelId: string, configJso
   return out
 }
 
+export interface ProfileSelectionInput {
+  harness?: string
+  provider?: string
+  model?: string
+  effort?: string
+}
+
+export interface ProfileSelectionDeps {
+  catalogOf?: (harness: string) => Promise<HarnessCatalog>
+  harnessUsable?: (harness: string, config: Record<string, unknown>) => void | Promise<void>
+}
+
 /**
- * 校验候选 profile：目标 harness（可能是覆盖后的）必须支持有效 provider/model/effort，
+ * 写前校验候选 profile：目标 harness（可能是覆盖后的）必须支持有效 provider/model/effort，
  * 且显式选择必须在目标 harness 的原生目录里。继承值同样参与校验 —— 切换 harness 时
  * 旧引擎的 provider/model 不能静默流进新引擎。
+ * 会话 runtime 覆盖路径与频道成员写入路径共用同一目录成员校验闸门，错误码复用既有
+ * 409 `RUNTIME_PROFILE_UNSUPPORTED` / 503 `HARNESS_CATALOG_UNAVAILABLE`。
  */
-async function validateProfileSelection(
+export async function assertModelCatalogAllowed(
   db: DatabaseSync,
   member: { harness: string, channelId: string, configJson: string },
-  overrides: SessionRuntimeOverrides,
-  catalogOf: (harness: string) => Promise<HarnessCatalog>,
-  harnessUsable: (harness: string, config: Record<string, unknown>) => void | Promise<void>,
+  selection: ProfileSelectionInput,
+  deps: ProfileSelectionDeps = {},
 ): Promise<void> {
-  const targetHarness = overrides.harness ?? member.harness
-  const harnessChanged = Boolean(overrides.harness && overrides.harness !== member.harness)
-  const explicitSelector = overrides.provider !== undefined || overrides.model !== undefined || overrides.effort !== undefined
+  const catalogOf = deps.catalogOf ?? (harnessModelCatalog as (harness: string) => Promise<HarnessCatalog>)
+  const harnessUsable = deps.harnessUsable ?? (async (harness: string, config: Record<string, unknown>) => {
+    // 动态加载：harness-availability → registry 会拉起全部引擎实现，静态 import 会与
+    // agent-prefabs/runtime 形成初始化环（曾出现 HARNESS_REGISTRY before initialization）。
+    const { assertHarnessUsable } = await import('../agents/harness-availability')
+    assertHarnessUsable(harness, config)
+  })
+  const targetHarness = selection.harness ?? member.harness
+  const harnessChanged = Boolean(selection.harness && selection.harness !== member.harness)
+  const explicitSelector = selection.provider !== undefined || selection.model !== undefined || selection.effort !== undefined
   // clone → 频道默认 LLM：与 wireMember 的继承顺序一致。
   const base = baseConfigWithChannelLlm(db, member.channelId, member.configJson)
   if (harnessChanged) await harnessUsable(targetHarness, base)
   if (!harnessChanged && !explicitSelector) return
 
   // 空串 = 抑制继承；缺省 = 继承 clone 值。
-  const provider = overrides.provider !== undefined ? (overrides.provider || undefined) : textOfConfig(base.provider)
-  const model = overrides.model !== undefined ? (overrides.model || undefined) : textOfConfig(base.model)
-  const effort = overrides.effort !== undefined ? (overrides.effort || undefined) : textOfConfig(base.effort)
+  const provider = selection.provider !== undefined ? (selection.provider || undefined) : textOfConfig(base.provider)
+  const model = selection.model !== undefined ? (selection.model || undefined) : textOfConfig(base.model)
+  const effort = selection.effort !== undefined ? (selection.effort || undefined) : textOfConfig(base.effort)
 
   // 先走 harness 支持矩阵（provider 是否被该引擎接受、opencode 限定名等）。
   applyPrefabProfile({ ...base }, targetHarness, { provider, model, effort }, {
@@ -465,6 +488,16 @@ async function validateProfileSelection(
     }
     // 没有 model 信息时交给 applyPrefabProfile 的 harness 值域校验（opencode 自由串等）。
   }
+}
+
+async function validateProfileSelection(
+  db: DatabaseSync,
+  member: { harness: string, channelId: string, configJson: string },
+  overrides: SessionRuntimeOverrides,
+  catalogOf: (harness: string) => Promise<HarnessCatalog>,
+  harnessUsable: (harness: string, config: Record<string, unknown>) => void | Promise<void>,
+): Promise<void> {
+  await assertModelCatalogAllowed(db, member, overrides, { catalogOf, harnessUsable })
 }
 
 function validateCandidate(
@@ -530,8 +563,14 @@ export function createSessionRuntimeService(db: DatabaseSync, options: SessionRu
   function get(channelId: string, sessionId: string, agentId: string): SessionRuntimeView {
     const session = findSession(channelId, sessionId)
     const baseAgentId = baseAgentIdOf(session, agentId)
-    if (!baseAgentId) throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${agentId}`)
-    return viewOne(db, session, baseAgentId, agentId, viewOpts)
+    if (baseAgentId) return viewOne(db, session, baseAgentId, agentId, viewOpts)
+    // R34-06:会话内尚未物化 clone 的频道基础成员 → 只读基线预览;真不存在/其他会话 clone 仍 404。
+    const baseMember = members.findByChannelAgent(session.channelId, agentId)
+    if (!baseMember || baseMember.sessionId || baseMember.cloneOfAgentId) {
+      throw new AppError(404, 'NOT_FOUND', `会话 runtime 不存在: ${agentId}`)
+    }
+    const preview = viewOne(db, session, baseMember.id, baseMember.id, viewOpts)
+    return { ...preview, pendingClone: true, manageable: false, teamManageable: false, editableFields: [] }
   }
 
   function requireEditableRuntime(session: ChannelSessionRow, agentId: string) {

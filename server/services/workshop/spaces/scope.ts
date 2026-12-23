@@ -44,7 +44,7 @@ export interface ResolvedSpaceScope {
 
 export type SpaceScopeResolution
   = | { kind: 'ok', scope: ResolvedSpaceScope }
-    | { kind: 'unbound', sessionId: string, channelId: string }
+    | { kind: 'unbound', sessionId: string, channelId: string, reason: 'channel_not_mounted' | 'multiple_mounts' | 'workspace_missing' }
     | { kind: 'none', reason: 'session_not_found' | 'channel_mismatch' }
 
 export function spaceScopeContext(db: DatabaseSync, channelId: string, sessionId: string): SpaceScopeContext | null {
@@ -95,7 +95,20 @@ export function resolveSpaceScope(
   const context = spaceScopeContext(db, channelId, sessionId)
   if (!context) return { kind: 'none', reason: 'session_not_found' }
   if (context.channelId !== channelId) return { kind: 'none', reason: 'channel_mismatch' }
-  if (!context.workspaceId || !context.ownerUserId) return { kind: 'unbound', sessionId, channelId }
+  if (!context.workspaceId || !context.ownerUserId) {
+    const mounted = db.prepare(
+      `SELECT COUNT(*) AS n FROM workspace_channels mc
+         JOIN workspaces w ON w.id = mc.workspace_id
+        WHERE mc.channel_id = ?`,
+    ).get(context.channelId) as { n: number } | undefined
+    const mountedCount = Number(mounted?.n ?? 0)
+    const reason = mountedCount === 0
+      ? 'channel_not_mounted'
+      : mountedCount > 1
+        ? 'multiple_mounts'
+        : 'workspace_missing'
+    return { kind: 'unbound', sessionId, channelId, reason }
+  }
 
   const all = repo.listSpaces(context.ownerUserId)
   const eligible = all.filter(space =>

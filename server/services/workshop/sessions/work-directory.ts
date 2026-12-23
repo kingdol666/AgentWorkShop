@@ -127,6 +127,28 @@ export function requireManagedSessionWorkDirectory(dataDir: string | undefined, 
 }
 
 /**
+ * legacy(非 project)会话的频道工作区根:data/workspaces/<channelId>。
+ * 与 harness-spawn-policy 既有目录收权口径一致;根不存在时按需 provision,
+ * 符号链接/非目录 fail-closed,不回退到会话托管目录。
+ */
+export function resolveLegacyChannelWorkspaceRoot(dataDir: string | undefined, channelId: string, provision = false): string {
+  if (!dataDir) throw unavailable()
+  const identifier = /^[a-z0-9][a-z0-9-]{0,79}$/
+  if (!isAbsolute(dataDir) || !identifier.test(channelId)) throw unavailable()
+  const root = join(realpathSync.native(dataDir), 'workspaces', channelId)
+  if (provision) {
+    try {
+      mkdirSync(root, { recursive: true, mode: 0o700 })
+    }
+    catch (error) {
+      if (filesystemCode(error) !== 'EEXIST') throw unavailable()
+    }
+  }
+  inspectDirectory(root)
+  return root
+}
+
+/**
  * 用户选择的工作目录：写入时 canonicalize，读取时再次校验。
  * 目录被移动、替换成符号链接或不再是目录时 fail-closed，绝不回退到频道目录。
  */
@@ -229,12 +251,31 @@ function entryOrder(a: { kind: string, name: string }, b: { kind: string, name: 
   return a.name < b.name ? -1 : Number(a.name > b.name)
 }
 
-export function listSessionWorkspaceEntries(root: string, inputPath: unknown, canEdit: boolean) {
+/** 任务已注册交付物(产物清单兜底):文件系统缺失时仍如实回显,标 missing 供前端提示。 */
+export interface RegisteredWorkspaceArtifact {
+  path: string
+  name: string
+  kind: 'file' | 'directory'
+  size?: number | null
+  revision?: string | null
+}
+
+/** 注册条目是否属于当前列出的相对目录层级(含嵌套后代,按完整相对路径回显) */
+function registeredForPath(registered: RegisteredWorkspaceArtifact[], segments: string[]): RegisteredWorkspaceArtifact[] {
+  const prefix = segments.join('/')
+  return registered.filter(item => {
+    const itemSegments = item.path.split('/').filter(Boolean)
+    if (itemSegments.length <= segments.length) return false
+    return prefix === '' || itemSegments.slice(0, segments.length).join('/') === prefix
+  })
+}
+
+export function listSessionWorkspaceEntries(root: string, inputPath: unknown, canEdit: boolean, registered: RegisteredWorkspaceArtifact[] = []) {
   const segments = parsePath(inputPath, true)
   const path = segments.join('/')
   const { absolute, stats } = lookupEntry(root, segments, 'directory')
   const directory = opendirSync(absolute)
-  const entries: Array<{ name: string, path: string, kind: 'file' | 'directory' }> = []
+  const entries: Array<{ name: string, path: string, kind: 'file' | 'directory', missing?: boolean, size?: number | null, revision?: string | null }> = []
   let scanned = 0
   let truncated = false
   try {
@@ -261,6 +302,12 @@ export function listSessionWorkspaceEntries(root: string, inputPath: unknown, ca
   finally {
     directory.closeSync()
   }
+  const onDisk = new Set(entries.map(entry => entry.path))
+  for (const item of registeredForPath(registered, segments)) {
+    if (onDisk.has(item.path)) continue
+    if (!validName(item.name) || !visibleName(item.name)) continue
+    entries.push({ name: item.name, path: item.path, kind: item.kind, missing: true, size: item.size ?? null, revision: item.revision ?? null })
+  }
   return { path, entries: entries.sort(entryOrder), truncated, canEdit }
 }
 
@@ -274,8 +321,8 @@ const MENTION_SKIP_DIRECTORIES = new Set(['node_modules', '.nuxt', '.output', '.
  * Uses the same visibility and symlink restrictions as immediate listing; heavy
  * dependency/cache directories are skipped so source files remain reachable.
  */
-export function listSessionWorkspaceEntriesRecursive(root: string, canEdit: boolean) {
-  const entries: Array<{ name: string, path: string, kind: 'file' | 'directory' }> = []
+export function listSessionWorkspaceEntriesRecursive(root: string, canEdit: boolean, registered: RegisteredWorkspaceArtifact[] = []) {
+  const entries: Array<{ name: string, path: string, kind: 'file' | 'directory', missing?: boolean, size?: number | null, revision?: string | null }> = []
   const state = { scanned: 0, truncated: false }
 
   function walk(directoryPath: string, segments: string[], depth: number): void {
@@ -334,6 +381,14 @@ export function listSessionWorkspaceEntriesRecursive(root: string, canEdit: bool
   }
 
   walk('', [], 0)
+  const onDisk = new Set(entries.map(entry => entry.path))
+  for (const item of registered) {
+    if (onDisk.has(item.path)) continue
+    const segments = item.path.split('/').filter(Boolean)
+    if (!segments.length || !validName(item.name) || !visibleName(item.name)) continue
+    entries.push({ name: item.name, path: item.path, kind: item.kind, missing: true, size: item.size ?? null, revision: item.revision ?? null })
+  }
+  entries.sort(entryOrder)
   return { path: '', entries, truncated: state.truncated, canEdit }
 }
 

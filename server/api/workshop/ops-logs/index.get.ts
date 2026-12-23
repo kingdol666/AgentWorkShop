@@ -46,10 +46,14 @@ export default defineApiHandler(async (event) => {
   const to = isoOf(q.to, 'to')
   if (from && to && Date.parse(from) > Date.parse(to))
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `时间区间无效:from(${q.from}) 晚于 to(${q.to})`)
+  const beforeTs = isoOf(q.before_ts ?? q.beforeTs, 'before_ts')
+  const beforeId = q.before_id?.trim() || q.beforeId?.trim() || undefined
+  if ((beforeTs && !beforeId) || (beforeId && !beforeTs))
+    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '游标 before_ts 与 before_id 必须同时提供')
   const limit = Math.max(1, Math.min(500, Number(q.limit ?? 200) || 200))
   const lineIdFilter = q.lineId?.trim() || undefined
   const allowedLines = isAdmin ? undefined : [...(visibleLineIds(user) ?? [])]
-  const logs = repo.query({
+  const queryOpts = {
     scope: scope === 'all' ? undefined : scope as 'line' | 'system',
     lineId: lineIdFilter,
     ...(allowedLines ? { lineIds: lineIdFilter ? [lineIdFilter] : allowedLines } : {}),
@@ -61,7 +65,21 @@ export default defineApiHandler(async (event) => {
     q: q.q?.trim() || undefined,
     from,
     to,
-    limit,
-  })
-  return { logs, count: logs.length, scope }
+    ...(beforeTs ? { beforeTs, beforeId } : {}),
+  }
+  const logs = repo.query({ ...queryOpts, limit })
+  const total = repo.count(queryOpts)
+  const last = logs[logs.length - 1] as Record<string, unknown> | undefined
+  const nextCursor = last?.at
+    ? { beforeTs: String(last.at), beforeId: String(last.id) }
+    : null
+  return {
+    logs,
+    /** count = 当前页长度(非总数);total 为同口径命中总数 */
+    count: logs.length,
+    total,
+    hasMore: logs.length === limit,
+    nextCursor,
+    scope,
+  }
 })

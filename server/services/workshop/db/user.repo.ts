@@ -47,6 +47,11 @@ export function createUserRepo(db: DatabaseSync) {
   const listMounts = db.prepare(
     `SELECT channel_id AS channelId FROM workspace_channels WHERE workspace_id = ? ORDER BY created_at ASC`,
   )
+  const listWsByChannel = db.prepare(
+    `SELECT w.id AS id FROM workspace_channels mc
+       JOIN workspaces w ON w.id = mc.workspace_id
+      WHERE mc.channel_id = ? ORDER BY mc.created_at ASC`,
+  )
 
   return {
     /** 注册用户(name 唯一;token 仅创建时生成返回,库中仅存明文哈希对照) */
@@ -104,6 +109,10 @@ export function createUserRepo(db: DatabaseSync) {
     },
     listMountedChannels(workspaceId: string): string[] {
       return (listMounts.all(workspaceId) as Array<{ channelId: string }>).map(r => r.channelId)
+    },
+    /** 反向:挂载到该频道的全部有效工作区 id(与 listMountedChannels 同一挂载表) */
+    listMountedWorkspaceIds(channelId: string): string[] {
+      return (listWsByChannel.all(channelId) as Array<{ id: string }>).map(r => r.id)
     },
   }
 }

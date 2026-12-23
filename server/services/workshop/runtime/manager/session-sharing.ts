@@ -13,7 +13,7 @@
 import { ManagerTasks } from './tasks'
 import { randomBytes } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { createChannelSessionRepo, type ChannelSessionRow } from '../../db/channel-session.repo'
 import { createSessionMemberRepo, type SessionMemberRow } from '../../db/session-member.repo'
 import { AppError } from '../../../../utils/errors'
@@ -21,7 +21,8 @@ import { buildMessage } from './helpers'
 import { parseJson } from '../../db/database'
 import { userRepository } from '../../../../repositories/user.repository'
 import { lineMode } from '../../permissions'
-import { normalizeWorkspaceContext, normalizeWorkspaceMentions, requireManagedSessionWorkDirectory } from '../../sessions/work-directory'
+import { normalizeWorkspaceContext, normalizeWorkspaceMentions, requireManagedSessionWorkDirectory, resolveLegacyChannelWorkspaceRoot, type RegisteredWorkspaceArtifact } from '../../sessions/work-directory'
+import type { A2AArtifact } from '../../types/a2a'
 import { isWorkProjectSession, requireAllowedStoredWorkProjectRoot, requireBoundWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
 import { createSessionWorkProjectRepo } from '../../db/session-work-project.repo'
 
@@ -151,14 +152,50 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
     if (!isMember || (write && !canManage)) {
       throw new AppError(403, 'SESSION_WORKSPACE_FORBIDDEN', 'You do not have permission to access session files')
     }
-    const root = isWorkProjectSession(session)
+    const projectBound = isWorkProjectSession(session)
+    const root = projectBound
       ? requireBoundWorkProjectRoot(this.deps.db, session, this.deps.dataDir)
-      : requireManagedSessionWorkDirectory(this.deps.dataDir, session)
-    const canEdit = canManage && session.status === 'active' && !session.archivedAt
+      : session.workDirectoryMode === 'managed'
+        ? requireManagedSessionWorkDirectory(this.deps.dataDir, session)
+        : resolveLegacyChannelWorkspaceRoot(this.deps.dataDir, session.channelId, true)
+    // legacy 频道共享根只做只读回显;写入仍走托管会话目录,不允许在共享根落新产物。
+    if (write && !projectBound && session.workDirectoryMode !== 'managed') {
+      throw new AppError(409, 'SESSION_WORKSPACE_NOT_MANAGED', 'This session uses a legacy channel workspace')
+    }
+    const canEdit = canManage && session.status === 'active' && !session.archivedAt && (projectBound || session.workDirectoryMode === 'managed')
     if (write && !canEdit) {
       throw new AppError(409, 'SESSION_WORKSPACE_READ_ONLY', 'Closed or archived session files are read-only')
     }
     return { root, canEdit }
+  }
+
+  /**
+   * 会话任务已注册交付物清单(产物兜底回显)。
+   * 只取工作区相对路径;绝对路径/越界段不展开;文件系统缺失时由列表层标 missing。
+   */
+  sessionWorkspaceRegisteredArtifacts(channelId: string, sessionId: string): RegisteredWorkspaceArtifact[] {
+    const seen = new Map<string, RegisteredWorkspaceArtifact>()
+    const tasks = this.deps.repos.tasks
+    if (!tasks) return []
+    for (const row of tasks.listByChannel(channelId)) {
+      if (row.sessionId !== sessionId) continue
+      const artifacts = parseJson<A2AArtifact[]>(row.artifactsJson, [])
+      for (const artifact of artifacts) {
+        for (const part of artifact.parts ?? []) {
+          const filename = ('filename' in part ? part.filename : undefined) ?? artifact.name
+          const metaPath = typeof part.metadata?.path === 'string' ? part.metadata.path : undefined
+          const urlPath = 'url' in part ? part.url : undefined
+          const rel = metaPath ?? (typeof urlPath === 'string' && !isAbsolute(urlPath) ? urlPath : filename)
+          if (!rel || typeof rel !== 'string') continue
+          if (rel.includes('..') || rel.includes('\\') || rel.startsWith('/')) continue
+          const segments = rel.split('/').filter(Boolean)
+          if (!segments.length || !segments.every(s => /^[^\\/:*?"<>|]+$/.test(s))) continue
+          const path = segments.join('/')
+          if (!seen.has(path)) seen.set(path, { path, name: filename ?? segments.at(-1)!, kind: 'file' })
+        }
+      }
+    }
+    return [...seen.values()]
   }
 
   validateSessionWorkspaceContext(channelId: string, sessionId: string, actor: { id: string, role: string }, input: unknown) {

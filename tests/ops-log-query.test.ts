@@ -144,6 +144,25 @@ test('lineIds: 非 admin 日志查询按授权产线集合过滤;空集返回空
   db.close()
 })
 
+test('游标分页:按 beforeTs/beforeId 翻页无重复无遗漏', () => {
+  const { db } = openFixture()
+  const audit = createAuditRepo(db)
+  const base = { actor: 'u', actorKind: 'user', action: 'line.start', kind: 'line', lineId: 'ln-c', summary: '游标' }
+  for (let i = 1; i <= 5; i++) {
+    audit.append({ ...base, at: `2026-10-20T0${i}:00:00.000+08:00`, targetId: `t${i}` })
+  }
+  const p1 = audit.query({ scope: 'line', lineId: 'ln-c', limit: 2 })
+  assert.equal(p1.length, 2)
+  const last1 = p1[p1.length - 1]!
+  const p2 = audit.query({ scope: 'line', lineId: 'ln-c', limit: 2, beforeTs: String(last1.at), beforeId: String(last1.id) })
+  const last2 = p2[p2.length - 1]!
+  const p3 = audit.query({ scope: 'line', lineId: 'ln-c', limit: 2, beforeTs: String(last2.at), beforeId: String(last2.id) })
+  const all = [...p1, ...p2, ...p3]
+  assert.equal(all.length, 5, '三页拼回应为全部 5 条')
+  assert.equal(new Set(all.map(r => r.id)).size, 5, '翻页不得重复行')
+  db.close()
+})
+
 test('fail-closed:scope=line 但无 lineId 的写入降级为 system', () => {
   const { db, run } = openFixture()
   const audit = createAuditRepo(db)

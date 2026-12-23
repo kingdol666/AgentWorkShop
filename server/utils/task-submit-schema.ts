@@ -63,4 +63,6 @@ export const submitTaskSchema = z.object({
   budget_minutes: z.number().int().min(1).max(360).optional(),
   /** Composer @ 选中的工作区文件/文件夹（相对路径） */
   workspaceMentions: workspaceMentionsInputSchema.optional(),
+  /** R34-09 客户端幂等键:同频道+同会话+同键重复提交返回既有任务 */
+  clientTaskId: z.string().min(1).max(128).optional(),
 })

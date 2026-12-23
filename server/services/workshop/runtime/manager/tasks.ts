@@ -60,6 +60,8 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
      *  - 传入 session 时 assignee 可为该会话的 clone 或基础成员（基础成员自动映射到 clone）。
      */
     sessionId?: string
+    /** R34-09 客户端幂等键:同频道+同会话+同键重复提交返回既有根任务;跨会话归属冲突 409 */
+    clientTaskId?: string
   }): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel || !channel.leadAgentId) {
@@ -100,6 +102,16 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     }
     else {
       sessionId = activeSessionOfMember(sessionRows, assigneeId)?.id ?? null
+    }
+    // R34-09 clientTaskId 幂等:同频道+同会话+同键 → 复用既有根;键被别的会话占用 → 409 归属冲突。
+    if (input.clientTaskId) {
+      const existing = this.deps.repos.tasks.findRootByClientTaskId(input.channelId, input.clientTaskId)
+      if (existing) {
+        if (existing.sessionId !== (sessionId ?? null)) {
+          throw new AppError(409, 'PROJECT_SOURCE_CONFLICT', 'clientTaskId 已绑定其他会话,拒绝复用')
+        }
+        return rowToTask(existing)
+      }
     }
     // 任务执行前强校验:收件引擎不可用直接 409(不留「已创建即失败」的幽灵任务)
     const assigneeRow = this.deps.repos.channelAgents.findByChannelAgent(input.channelId, assigneeId)
@@ -148,6 +160,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       rootQueueSeq: undefined,
       deadlineAt,
       sessionId,
+      clientTaskId: input.clientTaskId ?? undefined,
     })
     // 会话根由信箱在 FIFO 入场后转 WORKING；排队期间保持 SUBMITTED，执行预算从入场起算。
     if (!sessionId && assigneeId !== channel.leadAgentId) {

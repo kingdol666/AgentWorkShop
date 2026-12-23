@@ -9,8 +9,9 @@ export default defineApiHandler((event) => {
   const channelId = getRouterParam(event, 'id')!
   const sessionId = getRouterParam(event, 'sid')!
   const { root, canEdit } = getWorkshopManager().sessionWorkspaceAccess(channelId, sessionId, user)
+  const registered = getWorkshopManager().sessionWorkspaceRegisteredArtifacts(channelId, sessionId)
   const query = getQuery(event)
   return query.recursive === '1'
-    ? listSessionWorkspaceEntriesRecursive(root, canEdit)
-    : listSessionWorkspaceEntries(root, query.path ?? '', canEdit)
+    ? listSessionWorkspaceEntriesRecursive(root, canEdit, registered)
+    : listSessionWorkspaceEntries(root, query.path ?? '', canEdit, registered)
 })

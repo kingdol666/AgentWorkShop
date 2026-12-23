@@ -92,9 +92,9 @@ test('createChannelSession/startSessionConversation:workspaceId 落行 + 未挂�
     })
     assert.equal(createChannelSessionRepo(f.db).findById(created.sessionId)?.workspaceId, ws.id)
 
-    // 未携带 workspaceId(legacy 调用方)→ 行保持 NULL,行为不变
+    // R34-05:未显式传 workspaceId 时继承频道唯一挂载工作区并落行
     const legacy = await f.manager.createChannelSession({ channelId: ch.channelId, actor: owner, title: 'legacy' })
-    assert.equal(createChannelSessionRepo(f.db).findById(legacy.sessionId)?.workspaceId ?? null, null, '未提供 workspaceId 的存量调用必须保持未绑定')
+    assert.equal(createChannelSessionRepo(f.db).findById(legacy.sessionId)?.workspaceId, ws.id, '唯一挂载工作区必须被新会话继承')
 
     // 频道未挂载到该 workspace → 400 WORKSPACE_CHANNEL_NOT_MOUNTED
     const wsBare = f.users.createWorkspace(owner.id, 'WS-no-mount')

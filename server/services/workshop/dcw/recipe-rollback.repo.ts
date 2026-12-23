@@ -56,6 +56,35 @@ export function anchorsSince(all: DcwJournalAnchor[], lineId: string, sinceMs: n
   return out
 }
 
+/**
+ * R34-08 账本游标分页:倒序返回匹配锚,严格早于 (beforeAt, beforeId);同秒以 id 兜底防丢行。
+ * 纯过滤函数 hermetic,便于单测覆盖,不触碰真实账本文件。
+ */
+export function pageAnchors(
+  all: DcwJournalAnchor[],
+  filter: { nodeId?: string, lineId?: string, source?: string },
+  opts: { beforeAt?: string, beforeId?: string, limit?: number } = {},
+): DcwJournalAnchor[] {
+  const limit = opts.limit ?? 100
+  const out: DcwJournalAnchor[] = []
+  const beforeMs = opts.beforeAt ? Date.parse(opts.beforeAt) : NaN
+  for (let i = all.length - 1; i >= 0 && out.length < limit; i--) {
+    const a = all[i]!
+    if (filter.nodeId && a.nodeId !== filter.nodeId) continue
+    if (filter.lineId && a.lineId !== filter.lineId) continue
+    if (filter.source && a.source !== filter.source) continue
+    if (Number.isFinite(beforeMs)) {
+      const aMs = Date.parse(a.at)
+      if (Number.isFinite(aMs)) {
+        if (aMs > beforeMs) continue
+        if (aMs === beforeMs && opts.beforeId && a.id >= opts.beforeId) continue
+      }
+    }
+    out.push(a)
+  }
+  return out
+}
+
 export class RecipeRollBackRepo {
   private db: RollbackDb = loadDb()
   private flushTimer: NodeJS.Timeout | null = null
@@ -195,20 +224,10 @@ export class RecipeRollBackRepo {
   }
 
   /** 倒序查询锚。按 nodeId 时走索引子序列(避免全量拷贝);limit 提前短路,不再先 reverse 整个数组。 */
-  listAnchors(filter: { nodeId?: string, lineId?: string, source?: string, limit?: number }): DcwJournalAnchor[] {
-    const limit = filter.limit ?? 100
-    const out: DcwJournalAnchor[] = []
-    // 走索引:候选集已按 nodeId 收窄,且天然时间正序 → 倒序遍历
+  listAnchors(filter: { nodeId?: string, lineId?: string, source?: string, limit?: number, beforeAt?: string, beforeId?: string }): DcwJournalAnchor[] {
     const source = filter.nodeId ? this.nodeAnchors.get(filter.nodeId) : this.db.anchors
-    if (!source) return out
-    for (let i = source.length - 1; i >= 0 && out.length < limit; i--) {
-      const a = source[i]!
-      if (filter.nodeId && a.nodeId !== filter.nodeId) continue
-      if (filter.lineId && a.lineId !== filter.lineId) continue
-      if (filter.source && a.source !== filter.source) continue
-      out.push(a)
-    }
-    return out
+    if (!source) return []
+    return pageAnchors(source, filter, { limit: filter.limit ?? 100, beforeAt: filter.beforeAt, beforeId: filter.beforeId })
   }
 
   /** 最近一次回退锚(冷却判断用)。只扫该节点子序列,命中即返回 —— 绝大多数情况 O(1)。 */

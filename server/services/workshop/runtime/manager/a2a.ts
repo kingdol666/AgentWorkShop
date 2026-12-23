@@ -686,6 +686,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     creatorAgentId?: string
     /** Composer @ 选择的工作区文件/文件夹（相对路径） */
     workspaceMentions?: Array<{ path: string, kind: 'file' | 'directory' }>
+    /** R34-09 客户端幂等键 */
+    clientTaskId?: string
   }): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
@@ -729,6 +731,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       budgetMinutes: input.budgetMinutes,
       creatorAgentId: input.creatorAgentId,
       sessionId: input.sessionId,
+      clientTaskId: input.clientTaskId,
       messageMetadata: workspaceMentionsMetadata(workspaceMentions),
     })
   }

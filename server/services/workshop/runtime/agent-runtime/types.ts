@@ -121,6 +121,8 @@ export interface TaskEngine {
     parts?: Part[]
     sourceChatMessageId?: string
     sourceChatDeliveryId?: string
+    /** R34-09 客户端幂等键 */
+    clientTaskId?: string
     closeReason?: string
     deadlineAt?: string
     source?: string

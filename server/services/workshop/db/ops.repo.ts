@@ -204,6 +204,115 @@ export function createAuditRepo(db: DatabaseSync) {
   )
   const stmtCache = new Map<string, ReturnType<DatabaseSync['prepare']>>()
 
+  interface AuditQueryOpts {
+    actor?: string
+    targetId?: string
+    action?: string
+    /** 动作前缀(如 recipe. / dcw.write.):跨越 kind 归类取同一族事件 */
+    actionPrefix?: string
+    /** 显式域过滤:line=产线日志 / system=全局审计;省略=全部 */
+    scope?: 'line' | 'system'
+    /** @deprecated 兼容旧调用:等价于 scope='line' */
+    lineOnly?: boolean
+    lineId?: string
+    /** 多产线可见集(非 admin 日志查询按授权产线过滤;空数组返回空结果) */
+    lineIds?: string[]
+    productId?: string
+    recipeId?: string
+    actorKind?: string
+    kind?: string
+    level?: string
+    q?: string
+    from?: string
+    to?: string
+    limit?: number
+    /** R34-08 游标:取严格早于 (beforeTs, beforeId) 的行;同秒以 id 兜底防丢行 */
+    beforeTs?: string
+    beforeId?: string
+  }
+
+  function buildWhere(opts: AuditQueryOpts): { where: string[], args: SQLInputValue[] } {
+    const where: string[] = []
+    const args: SQLInputValue[] = []
+    if (opts.scope) {
+      where.push('scope = ?')
+      args.push(opts.scope)
+    }
+    else if (opts.lineOnly) {
+      where.push('scope = \'line\'')
+    }
+    if (opts.actor) {
+      where.push('actor = ?')
+      args.push(opts.actor)
+    }
+    if (opts.targetId) {
+      where.push('target_id = ?')
+      args.push(opts.targetId)
+    }
+    if (opts.action) {
+      where.push('action = ?')
+      args.push(opts.action)
+    }
+    if (opts.actionPrefix) {
+      where.push('action LIKE ? ESCAPE \'\\\'')
+      args.push(`${opts.actionPrefix.replace(/[\\%_]/g, m => `\\${m}`)}%`)
+    }
+    if (opts.lineId) {
+      where.push('line_id = ?')
+      args.push(opts.lineId)
+    }
+    if (opts.lineIds) {
+      if (opts.lineIds.length === 0) return { where, args }
+      where.push(`line_id IN (${opts.lineIds.map(() => '?').join(',')})`)
+      args.push(...opts.lineIds)
+    }
+    if (opts.productId) {
+      where.push('product_id = ?')
+      args.push(opts.productId)
+    }
+    if (opts.recipeId) {
+      where.push('recipe_id = ?')
+      args.push(opts.recipeId)
+    }
+    if (opts.actorKind) {
+      where.push('actor_kind = ?')
+      args.push(opts.actorKind)
+    }
+    if (opts.kind) {
+      where.push('kind = ?')
+      args.push(opts.kind)
+    }
+    if (opts.level) {
+      where.push('level = ?')
+      args.push(opts.level)
+    }
+    if (opts.q) {
+      where.push('(summary LIKE ? OR action LIKE ? OR actor_name LIKE ? OR detail_json LIKE ?)')
+      const like = `%${opts.q}%`
+      args.push(like, like, like, like)
+    }
+    if (opts.from) {
+      // 用 julianday 比较绝对时刻:at 是带偏移的本地 ISO,跨时区历史行不能按字符串比大小
+      where.push('julianday(at) >= julianday(?)')
+      args.push(opts.from)
+    }
+    if (opts.to) {
+      where.push('julianday(at) <= julianday(?)')
+      args.push(opts.to)
+    }
+    if (opts.beforeTs) {
+      if (opts.beforeId) {
+        where.push('(julianday(at) < julianday(?) OR (julianday(at) = julianday(?) AND id < ?))')
+        args.push(opts.beforeTs, opts.beforeTs, opts.beforeId)
+      }
+      else {
+        where.push('julianday(at) < julianday(?)')
+        args.push(opts.beforeTs)
+      }
+    }
+    return { where, args }
+  }
+
   return {
     append(e: AuditEntry): void {
       const lineId = String(e.lineId ?? '').trim()
@@ -216,97 +325,9 @@ export function createAuditRepo(db: DatabaseSync) {
         lineId, e.productId ?? '', e.recipeId ?? '', e.kind ?? '', e.summary ?? '', e.level ?? 'info', scope,
       )
     },
-    query(opts: {
-      actor?: string
-      targetId?: string
-      action?: string
-      /** 动作前缀(如 recipe. / dcw.write.):跨越 kind 归类取同一族事件 */
-      actionPrefix?: string
-      /** 显式域过滤:line=产线日志 / system=全局审计;省略=全部 */
-      scope?: 'line' | 'system'
-      /** @deprecated 兼容旧调用:等价于 scope='line' */
-      lineOnly?: boolean
-      lineId?: string
-      /** 多产线可见集(非 admin 日志查询按授权产线过滤;空数组返回空结果) */
-      lineIds?: string[]
-      productId?: string
-      recipeId?: string
-      actorKind?: string
-      kind?: string
-      level?: string
-      q?: string
-      from?: string
-      to?: string
-      limit?: number
-    }): Array<Record<string, unknown>> {
-      const where: string[] = []
-      const args: SQLInputValue[] = []
-      if (opts.scope) {
-        where.push('scope = ?')
-        args.push(opts.scope)
-      }
-      else if (opts.lineOnly) {
-        where.push('scope = \'line\'')
-      }
-      if (opts.actor) {
-        where.push('actor = ?')
-        args.push(opts.actor)
-      }
-      if (opts.targetId) {
-        where.push('target_id = ?')
-        args.push(opts.targetId)
-      }
-      if (opts.action) {
-        where.push('action = ?')
-        args.push(opts.action)
-      }
-      if (opts.actionPrefix) {
-        where.push('action LIKE ? ESCAPE \'\\\'')
-        args.push(`${opts.actionPrefix.replace(/[\\%_]/g, m => `\\${m}`)}%`)
-      }
-      if (opts.lineId) {
-        where.push('line_id = ?')
-        args.push(opts.lineId)
-      }
-      if (opts.lineIds) {
-        if (opts.lineIds.length === 0) return []
-        where.push(`line_id IN (${opts.lineIds.map(() => '?').join(',')})`)
-        args.push(...opts.lineIds)
-      }
-      if (opts.productId) {
-        where.push('product_id = ?')
-        args.push(opts.productId)
-      }
-      if (opts.recipeId) {
-        where.push('recipe_id = ?')
-        args.push(opts.recipeId)
-      }
-      if (opts.actorKind) {
-        where.push('actor_kind = ?')
-        args.push(opts.actorKind)
-      }
-      if (opts.kind) {
-        where.push('kind = ?')
-        args.push(opts.kind)
-      }
-      if (opts.level) {
-        where.push('level = ?')
-        args.push(opts.level)
-      }
-      if (opts.q) {
-        where.push('(summary LIKE ? OR action LIKE ? OR actor_name LIKE ? OR detail_json LIKE ?)')
-        const like = `%${opts.q}%`
-        args.push(like, like, like, like)
-      }
-      if (opts.from) {
-        // 用 julianday 比较绝对时刻:at 是带偏移的本地 ISO,跨时区历史行不能按字符串比大小
-        where.push('julianday(at) >= julianday(?)')
-        args.push(opts.from)
-      }
-      if (opts.to) {
-        where.push('julianday(at) <= julianday(?)')
-        args.push(opts.to)
-      }
+    query(opts: AuditQueryOpts): Array<Record<string, unknown>> {
+      if (opts.lineIds?.length === 0) return []
+      const { where, args } = buildWhere(opts)
       const key = `${where.join('|')}#${opts.lineIds?.length ?? 0}`
       let stmt = stmtCache.get(key)
       if (!stmt) {
@@ -318,6 +339,14 @@ export function createAuditRepo(db: DatabaseSync) {
       // limit 在仓储层再收一次口:调用方漏校验时也不产生负数/超大结果集
       const limit = Math.max(1, Math.min(1000, Number(opts.limit) || 200))
       return stmt.all(...args, limit as SQLInputValue) as Array<Record<string, unknown>>
+    },
+
+    /** R34-08:同口径命中总数(与 query 共用过滤条件;游标分页 total 字段来源) */
+    count(opts: Omit<AuditQueryOpts, 'limit'>): number {
+      const { where, args } = buildWhere(opts)
+      const sql = `SELECT COUNT(*) AS n FROM audit_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`
+      const row = db.prepare(sql).get(...args) as { n: number } | undefined
+      return Number(row?.n ?? 0)
     },
   }
 }

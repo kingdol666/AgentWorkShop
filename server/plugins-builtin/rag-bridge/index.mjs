@@ -25,6 +25,11 @@ const READ_TIMEOUT_MS = Number(process.env.RAG_READ_TIMEOUT_MS) > 0 ? Number(pro
 /** 写类调用超时(WS-0:写 ≤60s;create+reindex 合计预算) */
 const WRITE_TIMEOUT_MS = 20000
 
+/** R34-11: opt-in 同库同 scope 回落开关。默认关,与 RAG 仓 hier_search_bridge.py 环境变量
+ *  RAG_GHR_FALLBACK_SAME_SCOPE 对齐;仅在 GHR 200 零命中且 kb_id 非空时,允许在同一 kb_id 内
+ *  跑一次 two-stage;禁止父库放宽、跨库检索、balance_kbs 越界与 ACL/scope 放宽。 */
+const ghrFallbackSameScopeEnabled = () => /^(1|true|on|yes)$/i.test(String(process.env.RAG_GHR_FALLBACK_SAME_SCOPE ?? '').trim())
+
 export default {
   name: 'rag-bridge',
   version: '2.3.0',
@@ -697,8 +702,13 @@ export default {
                 { timeoutMs: READ_TIMEOUT_MS })
               let results = ghr.ok && Array.isArray(ghr.body?.results) ? ghr.body.results.slice(0, 5) : []
               let mode = 'ghr-v2'
-              if (!results.length && !(ghr.ok && ghr.body?.success === true)) {
-                const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query: prompt, kb_id: kbsel.kbId, stage2_top_k: 5 }, { timeoutMs: READ_TIMEOUT_MS })
+              // R34-11:401/403 鉴权/权限拒绝 fail-closed,不回落(不绕过 ACL);
+              // legacy two-stage 调用显式 allow_scope_fallback=false / balance_kbs=false,kb_id 强制同库。
+              const ghrDenied = ghr.status === 401 || ghr.status === 403
+              if (!results.length && !(ghr.ok && ghr.body?.success === true) && !ghrDenied) {
+                const ts = await ragCall('POST', `${web()}/api/search/two-stage`,
+                  { query: prompt, kb_id: kbsel.kbId, allow_scope_fallback: false, balance_kbs: false, stage2_top_k: 5 },
+                  { timeoutMs: READ_TIMEOUT_MS })
                 results = ts.ok && Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, 5) : []
                 mode = 'two-stage'
               }
@@ -989,16 +999,61 @@ export default {
             }
             // R10/P-06: GHR 正常应答但 0 命中 = 无可靠命中(abstain)。旧实现会继续回落 two-stage,
             // 新 RAG(2.3+)已移除该代理 → 误落 keyword-degraded。这里如实返回 abstain。
+            // R34-11: abstain 诊断元数据透出;opt-in 开关(RAG_GHR_FALLBACK_SAME_SCOPE,默认关)
+            // 且 kb_id 非空时,才在同一 kb_id 内跑一次 two-stage;禁止父库/跨库/balance_kbs。
             const abstain = ghr.body?.abstain_recommended === true
             const confLevel = String(ghr.body?.confidence?.level ?? '')
+            const fallbackOn = ghrFallbackSameScopeEnabled() && Boolean(kbSel.kbId)
+            const metaLine = [
+              'retrievalMode=ghr-v2',
+              'abstainReason=no_hits',
+              `fallbackAvailable=${fallbackOn ? 'true' : 'false'}`,
+              `abstainRecommended=${abstain ? 'true' : 'false'}`,
+              confLevel ? `confidence=${confLevel}` : '',
+              `scope=${kbSel.kbId}`,
+            ].filter(Boolean).join(' ')
+            if (fallbackOn) {
+              const ts = await ragCall('POST', `${web()}/api/search/two-stage`,
+                { query, kb_id: kbSel.kbId, allow_scope_fallback: false, balance_kbs: false, stage2_top_k: topK },
+                { timeoutMs: READ_TIMEOUT_MS })
+              if (ts.ok) {
+                const tsResults = Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, topK) : []
+                if (tsResults.length) {
+                  const tsTotal = Number(ts.body?.total_results ?? tsResults.length)
+                  const lines = tsResults.map((r, i) => {
+                    const snippet = String(r?.content ?? '').replace(/\s+/g, ' ').slice(0, 220)
+                    return `${i + 1}. doc_path=${normSlashes(r?.doc_path ?? r?.path)} score=${Number(r?.score ?? 0).toFixed(4)}${r?.chunk_index != null ? ` chunk=${r.chunk_index}` : ''}\n   ${snippet}${snippet.length >= 220 ? '…' : ''}`
+                  })
+                  bump('kb_doc_search', true)
+                  return {
+                    text: [
+                      `status=ok mode=two-stage hits=${tsResults.length} kb=${kbSel.name} total=${tsTotal} fallback=two_stage_same_scope ${metaLine}`,
+                      ...lines,
+                      '',
+                      '读全文 → kb_doc_read(doc_path=<上面任一条>)。',
+                    ].join('\n'),
+                  }
+                }
+              }
+              // 同库兜底失败:fail-closed,回落到下方 abstain 文本,不冒充命中。
+            }
             bump('kb_doc_search', true)
             return {
-              text: `status=ok mode=ghr-v2 hits=0 kb=${kbSel.name} total=${total} abstain=${abstain ? 'true' : 'false'}${confLevel ? ` confidence=${confLevel}` : ''}\n未命中可靠证据(abstain=true 时请勿据此断言)。可放宽关键词/去限定词后重试,或用 kb_catalog 确认文档是否已入库(documentCount)。`,
+              text: `status=ok mode=ghr-v2 hits=0 kb=${kbSel.name} total=${total} ${metaLine}\n未命中可靠证据(abstain=true 时请勿据此断言)。可放宽关键词/去限定词后重试,或用 kb_catalog 确认文档是否已入库(documentCount)。`,
             }
           }
           const ghrErr = describeKbFailure(ghr)
-          // 仅 GHR 不可用/旧版无 /api/search/hier 时回落 legacy two-stage(旧 RAG ≤2.2)
-          const ts = await ragCall('POST', `${web()}/api/search/two-stage`, { query, kb_id: kbSel.kbId, stage2_top_k: topK }, { timeoutMs: READ_TIMEOUT_MS })
+          // R34-11:401/403 鉴权/权限拒绝 fail-closed,不回落 two-stage/关键词兜底(不绕过 RAG ACL/scope)。
+          if (ghr.status === 401 || ghr.status === 403) {
+            bump('kb_doc_search', false)
+            await auditScopedKnowledgeCall('kb_doc_search', agent, ksSearch.scope, `GHR 权限拒绝(HTTP ${ghr.status}),未触发回落`)
+            return { text: `文档检索被权限拒绝(HTTP ${ghr.status}):${ghrErr}。为避免绕过知识范围,本次未触发任何回落检索;请在设置页轮换 token 或确认知识库授权后重试。`, isError: true }
+          }
+          // 仅旧版 RAG(≤2.2)无 /api/search/hier(404)或检索面不可用时回落 legacy two-stage;
+          // 隔离约束显式下传:allow_scope_fallback=false / balance_kbs=false,kb_id 强制同库。
+          const ts = await ragCall('POST', `${web()}/api/search/two-stage`,
+            { query, kb_id: kbSel.kbId, allow_scope_fallback: false, balance_kbs: false, stage2_top_k: topK },
+            { timeoutMs: READ_TIMEOUT_MS })
           if (ts.ok) {
             const results = Array.isArray(ts.body?.stage2?.results) ? ts.body.stage2.results.slice(0, topK) : []
             const total = Number(ts.body?.total_results ?? results.length)

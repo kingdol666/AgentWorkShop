@@ -25,6 +25,8 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
     parts?: Part[]
     sourceChatMessageId?: string
     sourceChatDeliveryId?: string
+    /** R34-09 客户端幂等键 */
+    clientTaskId?: string
     closeReason?: string
     deadlineAt?: string
     source?: string
@@ -55,6 +57,7 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
       history: [],
       sourceChatMessageId: input.sourceChatMessageId ?? null,
       sourceChatDeliveryId: input.sourceChatDeliveryId ?? null,
+      clientTaskId: input.clientTaskId ?? null,
       closeReason: input.closeReason ?? '',
       deadlineAt: input.deadlineAt ?? null,
       source: input.source ?? 'channel',

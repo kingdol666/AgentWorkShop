@@ -41,7 +41,7 @@ import { workshopSettings } from '../../settings'
 import { selectBroadcastTargets } from './broadcast-targets'
 import { ensurePrefabBindingVersion } from '../../db/channel-agent.repo'
 import { randomUUID } from 'node:crypto'
-import { createSessionRuntimeService, type SessionRuntimeView } from '../../sessions/runtime-service'
+import { assertModelCatalogAllowed, createSessionRuntimeService, type SessionRuntimeView } from '../../sessions/runtime-service'
 import { createSessionBindingService, type SessionBindingView } from '../../sessions/session-binding-service'
 import { requireLineMode } from '../../permissions'
 import type { ActingUser } from './types'
@@ -497,6 +497,17 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       ? applyProfileToConfig(targetHarness, patch.config ?? currentConfig)
       : (patch.config ?? currentConfig)
     const effectivePatch = changedProfile ? { ...patch, config: nextConfig } : patch
+    // provider/model/effort 目录成员校验（与会话 runtime 覆盖路径同一闸门）：
+    // 目录外选择在落库前 409，目录不可用 503；不造新错误码。
+    if (changedProfile) {
+      const selectorText = (v: unknown): string | undefined => (typeof v === 'string' && v) ? v : undefined
+      await assertModelCatalogAllowed(this.deps.db, m, {
+        harness: targetHarness,
+        provider: selectorText(nextConfig.provider),
+        model: selectorText(nextConfig.model),
+        effort: selectorText(nextConfig.effort),
+      }, { catalogOf: this.deps.catalogOf })
+    }
     assertSpawnConfigPatchAllowed(targetHarness, currentConfig, nextConfig, meta?.actor ?? { role: 'user' })
     if (patch.harness) assertHarnessUsable(patch.harness, nextConfig)
     if (patch.harness && patch.harness !== m.harness) {
@@ -641,12 +652,16 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     this.requireChannelMember(input.channelId, input.actor)
     // R33 工作区绑定(B2):自动化会话(instance_kind=auto)不绑定工作区(始终跟随频道策略);
     // 其余会话在创建前完成服务端校验(workspace 存在 + owner 匹配 + 频道已挂载)。
-    if (input.workspaceId) {
+    const explicitWorkspaceId = input.workspaceId ?? null
+    if (explicitWorkspaceId) {
       if (input.instanceKind === 'auto') {
         throw new AppError(400, 'WORKSPACE_BINDING_UNSUPPORTED', '自动化会话不绑定工作区(始终跟随频道策略)')
       }
-      this.assertWorkspaceChannelBinding(input.workspaceId, input.channelId, input.actor.id)
+      this.assertWorkspaceChannelBinding(explicitWorkspaceId, input.channelId, input.actor.id)
     }
+    // R34-05:未显式传 workspaceId 时回退频道唯一挂载工作区;多挂载/无挂载 fail-closed 留 null。
+    const resolvedWorkspaceId = explicitWorkspaceId
+      ?? (input.instanceKind === 'auto' ? null : this.resolveInheritedWorkspaceId(input.channelId))
     const channelMode = this.channelModeOf(input.channelId)
     const channelAgents = this.deps.repos.channelAgents.listByChannel(input.channelId)
     const bases = channelAgents.filter(isSessionCloneBaseMember)
@@ -748,7 +763,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
         visibility,
         instanceKind: input.instanceKind,
         workProjectId,
-        workspaceId: input.workspaceId ?? null,
+        workspaceId: resolvedWorkspaceId,
         sessionRepo,
       },
     )
@@ -775,7 +790,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       channelMode,
       visibility,
       ...(workProjectId ? { workProjectId } : {}),
-      ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+      ...(resolvedWorkspaceId ? { workspaceId: resolvedWorkspaceId } : {}),
       ...(snapshot ? { productId: snapshot.productId, lineId: snapshot.lineId, bindingSnapshotHash: snapshot.hash, bindingSnapshotRevision: snapshot.revision } : {}),
     }
   }

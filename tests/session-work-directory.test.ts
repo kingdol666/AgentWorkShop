@@ -319,8 +319,9 @@ test('workspace routes enforce membership, preserve revisions, and audit file ch
   assert.equal((await request('entries', 'visitor')).status, 403)
   assert.equal((await request('entries', 'owner', undefined, session.id, otherChannel.id)).status, 404)
   const legacyResult = await request('entries', 'owner', undefined, legacy.id)
-  assert.equal(legacyResult.status, 409)
-  assert.equal(legacyResult.payload.code, 'SESSION_WORKSPACE_NOT_MANAGED')
+  // R34-04: legacy 会话解析到频道工作区根只读回显;托管会话目录仍不存在。
+  assert.equal(legacyResult.status, 200)
+  assert.equal(legacyResult.payload.data.canEdit, false)
   assert.equal(existsSync(resolveSessionWorkDirectory(dataDir, channel.id, legacy.id)), false)
   const listed = await request('entries?path=', 'member')
   assert.deepEqual(listed, { status: 200, payload: { code: 0, message: 'ok', data: {

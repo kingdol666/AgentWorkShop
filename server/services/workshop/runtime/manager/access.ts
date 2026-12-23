@@ -81,6 +81,17 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   }
 
   /**
+   * R34-05 频道挂载工作区继承:未显式传 workspaceId 时,
+   * 频道恰好挂载一个工作区 → 继承该工作区;多挂载/无挂载 fail-closed 返回 null,不猜测。
+   */
+  protected resolveInheritedWorkspaceId(channelId: string): string | null {
+    const users = this.deps.repos.users
+    if (!users) return null
+    const mounted = users.listMountedWorkspaceIds(channelId)
+    return mounted.length === 1 ? mounted[0]! : null
+  }
+
+  /**
    * 模板/资源可写守卫(v10 权限系统):
    * - 内置模板(owner NULL)→ 任何人(含 admin)不可修改删除(TEMPLATE_BUILTIN);
    * - 属主 → 放行;
@@ -134,15 +145,28 @@ export abstract class ManagerAccess extends ManagerWorkspace {
    * 管理面后加载详情必然失败,TUI 更会因未捕获的 403 直接崩屏。
    * 非 admin 语义完全不变(owner 或遗留公共行)。
    */
+  /**
+   * R34-07 统一频道读谓词:列表 / 详情 / 会话 / 工作区同源使用。
+   * 可见口径(保守默认):admin 全量;遗留公共行(owner NULL)只读;owner;active 成员;
+   * 公开可发现(public + 群聊开启)。绑线频道对该线无授权者 fail-closed 不可见。
+   */
+  protected canViewChannel(channel: ChannelRow, user: ActingUser): boolean {
+    if (isActiveAdmin(user.id)) return true
+    if (channel.ownerUserId === null) return true
+    if (channel.ownerUserId === user.id) return true
+    if (this.channelMemberRepo.isActiveMember(channel.id, user.id)) return true
+    return channel.visibility === 'public' && channel.chatEnabled === 1
+  }
+
   getChannelForUser(channelId: string, userId: string): ChannelRow {
     const channel = this.requireChannelRow(channelId)
-    const isAdmin = isActiveAdmin(userId)
-    if (channel.ownerUserId !== null && channel.ownerUserId !== userId && !isAdmin) {
+    const user: ActingUser = { id: userId, role: 'user' }
+    if (!this.canViewChannel(channel, user)) {
       throw new AppError(403, 'SCOPE_VIOLATION', 'channel 不属于当前用户')
     }
     // 产线授权在每次访问时实时判定:撤权/拒绝后即使仍有 owner/member 关系也不能再读取。
-    if (!isAdmin && channel.lineId) {
-      const mode = lineMode({ id: userId, role: 'user' }, channel.lineId)
+    if (!isActiveAdmin(userId) && channel.lineId) {
+      const mode = lineMode(user, channel.lineId)
       if (mode === 'none') {
         throw new AppError(403, 'LINE_FORBIDDEN', `无该产线权限:请联系管理员在「权限管理」中授予(产线 ${channel.lineId})`)
       }
@@ -365,6 +389,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
     canInvokeAgent: boolean
     canApprove: boolean
     canManage: boolean
+    canViewDetail: boolean
   } {
     const channel = this.requireChannelRow(channelId)
     const isAdmin = user.role === 'admin'
@@ -387,6 +412,7 @@ export abstract class ManagerAccess extends ManagerWorkspace {
       canInvokeAgent: lineOperable && chatOn && (isMember || isAdmin),
       canApprove: lineReadable && lineOperable && (isAdmin || isOwner || (isMember && channel.approvalPolicy === 'any_member')),
       canManage: lineOperable && (isAdmin || isOwner),
+      canViewDetail: this.canViewChannel(channel, user),
     }
   }
 
@@ -399,8 +425,10 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   listChannelsVisibleTo(user: ActingUser): ChannelRow[] {
     const rows = user.role === 'admin' ? this.deps.repos.channels.list() : this.deps.repos.channels.listVisibleToUser(user.id)
     const visibleLines = visibleLineIds(user)
-    if (!visibleLines) return rows
-    return rows.filter(c => !c.lineId || visibleLines.has(c.lineId))
+    return rows.filter(c => {
+      if (c.lineId && (!visibleLines || !visibleLines.has(c.lineId))) return false
+      return this.canViewChannel(c, user)
+    })
   }
 
   /** 公开可发现清单(已开启群聊的 public Channel;owner=NULL 遗留行不在内) */

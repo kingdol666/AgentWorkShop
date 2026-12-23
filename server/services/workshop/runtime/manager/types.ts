@@ -25,6 +25,7 @@ import type { TaskRepo } from '../../db/task.repo'
 import type { TeamMemberRepo } from '../../db/team-member.repo'
 import type { TeamRepo } from '../../db/team.repo'
 import type { UserRepo } from '../../db/user.repo'
+import type { HarnessCatalog } from '../../agents/harness-models'
 
 export interface AllRepos {
   users: UserRepo
@@ -63,6 +64,8 @@ export interface ManagerDeps {
   db: DatabaseSync
   /** Boot-resolved data root; embeddings without one do not opt new sessions in. */
   dataDir?: string
+  /** 目录解析注入（测试/共享目录）；缺省走 harnessModelCatalog（5 分钟缓存）。 */
+  catalogOf?: (harness: string) => Promise<HarnessCatalog>
 }
 
 /** 权限主体(路由层 ResolvedUser 的子集;role 供 admin 判定) */

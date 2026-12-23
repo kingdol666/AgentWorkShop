@@ -184,6 +184,7 @@ export function createTaskRepo(db: DatabaseSync) {
   const selectByChannel = db.prepare(`SELECT ${COLS} FROM tasks WHERE channel_id = ? ORDER BY COALESCE(root_queue_seq, 2147483647) ASC, created_at ASC, rowid ASC`)
   const selectRoots = db.prepare(`SELECT ${COLS} FROM tasks WHERE channel_id = ? AND parent_id IS NULL AND root_queue_seq IS NOT NULL ORDER BY COALESCE(root_queue_seq, 2147483647) ASC, created_at ASC, rowid ASC`)
   const selectRootBySource = db.prepare(`SELECT ${COLS} FROM tasks WHERE channel_id = ? AND parent_id IS NULL AND source_chat_message_id = ? LIMIT 1`)
+  const selectRootByClient = db.prepare(`SELECT ${COLS} FROM tasks WHERE channel_id = ? AND parent_id IS NULL AND client_task_id = ? LIMIT 1`)
   const nextRootSeqStmt = db.prepare(`SELECT COALESCE(MAX(root_queue_seq), 0) + 1 AS nextSeq FROM tasks WHERE channel_id = ? AND parent_id IS NULL`)
   // Supervisor 只需审核未结束父任务下已完成子任务的交付物；不要为此把整条
   // task history_json/所有终态任务 artifacts_json 都加载进每一轮调度快照。
@@ -329,6 +330,10 @@ export function createTaskRepo(db: DatabaseSync) {
     },
     findRootBySource(channelId: string, sourceChatMessageId: string): TaskRow | undefined {
       return selectRootBySource.get(channelId, sourceChatMessageId) as unknown as TaskRow | undefined
+    },
+    /** R34-09:按 channel + clientTaskId 查根任务(幂等去重落点) */
+    findRootByClientTaskId(channelId: string, clientTaskId: string): TaskRow | undefined {
+      return selectRootByClient.get(channelId, clientTaskId) as unknown as TaskRow | undefined
     },
     listByChannel(channelId: string): TaskRow[] {
       return selectByChannel.all(channelId) as unknown as TaskRow[]
