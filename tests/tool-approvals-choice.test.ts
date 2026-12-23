@@ -335,6 +335,12 @@ test('hold-mode approval without a human decision auto-cancels at hitl_hold_max_
   try {
     const approvals = getToolApprovals()
     const request = approvals.request('ag-hold-expire', 'node', 'daq', 'hold expiry')
+    // 生产到期定时器 deliberately unref(不拖住进程退出);全套调度下 runner 可能在 80ms 到期前
+    // 判空事件循环,把仍 pending 的 promise cancelledByParent。测试侧把该到期句柄临时 ref 住保活,
+    // 不改变生产 unref 口径;到期落定后定时器在 removePending 内清理。
+    const entry = (approvals as unknown as { pending: Map<string, { timer?: NodeJS.Timeout }> })
+      .pending.get(approvals.listPending('ag-hold-expire')[0]!.id)!
+    entry.timer?.ref?.()
     const decision = await request
     assert.equal(decision.approved, false)
     assert.match(decision.comment, /超时未处理,默认拒绝/)

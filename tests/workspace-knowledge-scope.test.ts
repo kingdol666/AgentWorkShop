@@ -53,8 +53,8 @@ function readBody(req: IncomingMessage): Promise<string> {
   })
 }
 
-/** 本地假 rag-knowledge 上游:catalog/create/two-stage/关键词/documents/document/index-document。 */
-function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream> {
+/** 本地假 rag-knowledge 上游:catalog/create/hier(GHR v2 主路径)/two-stage/关键词/documents/document/index-document。 */
+function startUpstream(opts: { failTwoStage?: boolean, failHier?: boolean } = {}): Promise<Upstream> {
   const kbs = new Map<string, KbEntry>()
   const created: Array<{ name: string, description: string }> = []
   const requests: string[] = []
@@ -83,6 +83,16 @@ function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream>
       created.push({ name: b.name, description: b.description })
       const entry = addKb(b.name, [])
       send({ success: true, knowledgeBase: { id: entry.kbId, name: b.name, path: b.name } })
+    }
+    else if (req.method === 'POST' && p === '/api/search/hier') {
+      // GHR v2 主路径(R34-11 默认 abstain-only);故障注入时同 two-stage 一起打挂,供 fail-closed 用例
+      if (opts.failHier) return send({ success: false, error: 'ghr down' }, 503)
+      const b = JSON.parse(await readBody(req)) as { query: string, kb_scope: string, stage2_top_k?: number }
+      const entry = [...kbs.values()].find(k => k.kbId === b.kb_scope)
+      const hits = entry
+        ? [...entry.docs.values()].slice(0, b.stage2_top_k ?? 5).map(d => ({ doc_path: d.path, score: 0.9, chunk_index: 0, content: d.content }))
+        : []
+      send({ success: true, policy: 'ghr-v2', count: hits.length, results: hits })
     }
     else if (req.method === 'POST' && p === '/api/search/two-stage') {
       if (opts.failTwoStage) return send({ success: false, error: 'vector down' }, 503)
@@ -140,12 +150,13 @@ function startUpstream(opts: { failTwoStage?: boolean } = {}): Promise<Upstream>
 
 interface HarnessOpts {
   failTwoStage?: boolean
+  failHier?: boolean
   /** 'host' uses the real host service with this harness's in-memory DB. */
   serviceMode?: 'ok' | 'throw' | 'missing' | 'host'
 }
 
 async function makeHarness(opts: HarnessOpts = {}) {
-  const upstream = await startUpstream({ failTwoStage: opts.failTwoStage })
+  const upstream = await startUpstream({ failTwoStage: opts.failTwoStage, failHier: opts.failHier })
   const db = openWorkshopDb(':memory:')
   const NOW = new Date().toISOString()
   db.prepare(`INSERT INTO channels (id, name, description, scenario_prompt, llm_json, workspace, enabled, version, line_id, owner_user_id, memory_access_mode, created_at, updated_at)
@@ -242,7 +253,7 @@ test('legacy:未绑定会话字节级既有行为(空 kb → aw-docs、跨库兜
   const search = h.tools.get('kb_doc_search')!
   const r = await search.handler({ query: '泵振动' }, agentCtx(h, h.sLegacy.id))
   assert.ok(!r.isError, r.text)
-  assert.match(r.text.split('\n')[0]!, /^status=ok mode=two-stage hits=1 kb=aw-docs total=1/, '空 kb 必须仍解析到文档库 aw-docs')
+  assert.match(r.text.split('\n')[0]!, /^status=ok mode=ghr-v2 hits=1 kb=aw-docs total=1/, '空 kb 必须仍解析到文档库 aw-docs')
   assert.match(r.text, /doc_path=aw-docs\/公共文档\.md/)
 
   const read = await h.tools.get('kb_doc_read')!.handler({ doc_path: 'aw-docs/公共文档.md' }, agentCtx(h, h.sLegacy.id))
@@ -271,7 +282,7 @@ test('inherit:既有库 + 工作区库;空 kb → 工作区库(惰性 adopt-or-c
   const search = h.tools.get('kb_doc_search')!
   const r1 = await search.handler({ query: '泵振动' }, agentCtx(h, h.sWs.id))
   assert.ok(!r1.isError, r1.text)
-  assert.match(r1.text.split('\n')[0]!, new RegExp(`^status=ok mode=two-stage hits=0 kb=${h.libName} total=0`), 'inherit 空 kb 解析为工作区库')
+  assert.match(r1.text.split('\n')[0]!, new RegExp(`^status=ok mode=ghr-v2 hits=0 kb=${h.libName} total=0`), 'inherit 空 kb 解析为工作区库')
   assert.deepEqual(h.upstream.created, [{ name: h.libName, description: 'AgentWorkShop 工作区知识库' }], '工作区库必须经 /api/kb/create 以固定描述惰性创建')
 
   const doc = await h.tools.get('kb_doc_create')!.handler({ name: '工作区文档', content: '工作区私有知识' }, agentCtx(h, h.sWs.id))
@@ -327,7 +338,7 @@ test('workspace:越界库拒绝(search/read 前缀/create/catalog) + 跨库兜�
 })
 
 test('workspace:two-stage 失败 → 跨库关键词兜底停用(fail-closed,不泄漏)', async (t) => {
-  const h = await makeHarness({ failTwoStage: true })
+  const h = await makeHarness({ failHier: true, failTwoStage: true })
   t.after(() => h.close())
   h.settings.updateOwned(h.ws.id, 'u1', { ...(h.settings.byWorkspaceId(h.ws.id)!), knowledge: { enabled: true, mode: 'workspace' } })
   const search = h.tools.get('kb_doc_search')!

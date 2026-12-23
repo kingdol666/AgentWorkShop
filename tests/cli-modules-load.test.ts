@@ -72,11 +72,21 @@ test('CLI 运行时版本门槛与 engines.node 一致', () => {
 
 // ─── aw start 的数采前置检查(只探测,不拉起) ────────────────────────────────
 
-async function withListener(port: number, fn: (server: Server) => Promise<void>): Promise<void> {
+/**
+ * 借用一个系统分配的空闲回环端口起监听夹具。
+ * 不复用硬编码端口(18830 等):本机活服务可能已占用,硬编码监听会 EADDRINUSE 升级为
+ * uncaughtException。listen 失败(占用/无权限)显式 reject 给断言,不挂成未捕获异常。
+ */
+async function withListener(fn: (port: number) => Promise<void>): Promise<void> {
   const server = createServer()
-  await new Promise<void>(resolve => server.listen(port, '127.0.0.1', () => resolve()))
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      resolve((server.address() as { port: number }).port)
+    })
+  })
   try {
-    await fn(server)
+    await fn(port)
   }
   finally {
     await new Promise<void>(resolve => server.close(() => resolve()))
@@ -95,11 +105,11 @@ test('做过端口规划的实例:探的是规划后的端口;未全连通时交
   const { mkdirSync, writeFileSync, rmSync } = await import('node:fs')
   mkdirSync(dataDir, { recursive: true })
   t.after(() => rmSync(dataDir, { recursive: true, force: true }))
-  // 规划:MQTT 改到了 18830、Timescale 改到了 15432(配置仍是默认端口)
-  writeFileSync(join(dataDir, 'daq-infra-plan.json'), JSON.stringify({ version: 1, cfgPorts: { mqtt: 1883, timescale: 5432, objectstore: 9000 }, ports: { mqtt: 18830, timescale: 15432, objectstore: 9000 } }))
-  await withListener(18830, async () => {
+  await withListener(async (mqttPort) => {
+    // 规划:MQTT 落在系统分配的空闲回环端口(避免硬编码端口撞上本机活服务);Timescale 仍规划到另一端口
+    writeFileSync(join(dataDir, 'daq-infra-plan.json'), JSON.stringify({ version: 1, cfgPorts: { mqtt: 1883, timescale: 5432, objectstore: 9000 }, ports: { mqtt: mqttPort, timescale: 15432, objectstore: 9000 } }))
     const r = await daqPreflight({ daq: { 'daq.mode': 'auto' }, configRoot: ROOT, dataDir })
-    assert.equal(r.mqtt.port, 18830)
+    assert.equal(r.mqtt.port, mqttPort)
     assert.equal(r.mqtt.online, true)
     assert.equal(r.timescale.port, 15432)
     // 15432 上没人听(除非本机恰好有服务:那就当它在线,不影响下面的断言)
