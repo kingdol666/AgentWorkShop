@@ -103,6 +103,7 @@ export function recordDcwWriteOps(args: {
     // 收口前同节点新激励会被可辨识性前置门拦截。
     targetNodeId: args.meta?.targetNodeId ?? null,
     settleMs: args.meta?.settleMs ?? null,
+    criterion: args.meta?.criterion ?? null,
     // 批次 N：上下文随 accepted 写一次落库；读取面按 context_source 如实展示
     attemptId: args.attemptId ?? '',
     taskId: args.meta?.taskId ?? '',

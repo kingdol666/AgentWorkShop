@@ -14,6 +14,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { appendEvidenceVersion } from './versions'
 import type { EvidenceRef, ParameterClaim } from './types'
 import type { InterventionFact } from '../runtime/memory/reflector'
+import { hasStatisticalEstimate } from '../aml/intervention-ledger'
 
 export interface ParameterClaimInput {
   memoryId: string
@@ -40,14 +41,21 @@ function directionOf(from: number | null | undefined, to: number | null | undefi
 }
 
 function targetDirectionOf(criterion: Record<string, unknown> | null | undefined): ParameterClaim['targetDirection'] {
+  // §5.1 兼容读取:先按新键 direction(min/max/band),回落旧 op 枚举与历史比较符号。
+  const dir = typeof criterion?.direction === 'string' ? criterion.direction : ''
+  if (dir === 'max') return 'increase'
+  if (dir === 'min') return 'decrease'
+  if (dir === 'band') return 'unknown'
   const op = typeof criterion?.op === 'string' ? criterion.op : ''
-  if (op === '>' || op === '>=') return 'increase'
-  if (op === '<' || op === '<=') return 'decrease'
+  if (op === 'gt' || op === 'ge' || op === '>' || op === '>=') return 'increase'
+  if (op === 'lt' || op === 'le' || op === '<' || op === '<=') return 'decrease'
+  if (op === 'eq' || op === '=' || op === '==') return 'stable'
   return 'unknown'
 }
 
-function polarityOf(verdict: InterventionFact['verdict']): 'support' | 'refute' {
+function polarityOf(verdict: InterventionFact['verdict'], estimatePresent: boolean): 'support' | 'refute' | 'unknown' {
   if (verdict === 'no_resolvable_effect') return 'refute'
+  if (verdict === 'identifiable_effect' && !estimatePresent) return 'unknown'
   return 'support'
 }
 
@@ -68,7 +76,11 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
   ).get(fact.eventId) as { id?: string } | undefined
 
   const verdict = fact.verdict
-  const claimStatus: ParameterClaim['claimStatus'] = verdict === 'unassessed'
+  // §5.2 口径:effect 或 CI 任一为空即视为无统计估计量 —— 即便台账 verdict 被
+  // 粗粒度 keep 标成 identifiable_effect,claim 也不得标 structured/support,降级 unverified/unknown。
+  const estimatePresent = hasStatisticalEstimate(fact)
+  const identifiableWithoutEstimate = verdict === 'identifiable_effect' && !estimatePresent
+  const claimStatus: ParameterClaim['claimStatus'] = verdict === 'unassessed' || identifiableWithoutEstimate
     ? 'unverified'
     : 'structured'
   const scopeKind: ParameterClaim['domain'] = 'parameter'
@@ -88,7 +100,7 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
     unit: fact.unit ?? '',
     direction: directionOf(fact.fromValue, fact.toValue),
     condition: fact.hypothesis ?? '',
-    polarity: polarityOf(verdict),
+    polarity: polarityOf(verdict, estimatePresent) as ParameterClaim['polarity'],
     lineId,
     nodeId: fact.nodeId ?? '',
     nodeName: fact.nodeName ?? '',
@@ -114,7 +126,7 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
 
   const polarity: EvidenceRef['polarity'] = verdict === 'no_resolvable_effect'
     ? 'refute'
-    : (verdict === 'underpowered' || verdict === 'confounded' || verdict === 'unassessed')
+    : (verdict === 'underpowered' || verdict === 'confounded' || verdict === 'unassessed' || identifiableWithoutEstimate)
         ? 'unknown'
         : 'support'
   const evidence: EvidenceRef = {
@@ -419,4 +431,25 @@ export function buildParameterHandbook(db: DatabaseSync, filter: ParameterExperi
     claimCount: structured.length,
     sourceCount: new Set(structured.map(i => i.interventionId)).size,
   }
+}
+
+/**
+ * 台账 verdict/estimate 变更后,同源重算该干预在库未收口的既有 claim(§5.2)。
+ * 仅做防御降级:台账行无统计估计量却标 identifiable_effect 的,关联 claim 降为
+ * unverified/unknown;不重写有估计量的合法行。返回被降级的 claim 行数。
+ */
+export function resyncClaimsForIntervention(db: DatabaseSync, interventionId: string): number {
+  const evt = db.prepare(
+    'SELECT verdict, effect, ci_low, ci_high FROM intervention_events WHERE id = ?',
+  ).get(interventionId) as { verdict: string, effect: number | null, ci_low: number | null, ci_high: number | null } | undefined
+  if (!evt) return 0
+  const estimatePresent = typeof evt.effect === 'number' && Number.isFinite(evt.effect)
+    && typeof evt.ci_low === 'number' && Number.isFinite(evt.ci_low)
+    && typeof evt.ci_high === 'number' && Number.isFinite(evt.ci_high)
+  if (!(evt.verdict === 'identifiable_effect' && !estimatePresent)) return 0
+  const result = db.prepare(
+    `UPDATE experience_claims SET claim_status = 'unverified', polarity = 'unknown', updated_at = ?
+     WHERE intervention_id = ? AND valid_to IS NULL`,
+  ).run(new Date().toISOString(), interventionId)
+  return Number(result.changes ?? 0)
 }

@@ -22,6 +22,7 @@ import { requestManualApproval } from './manual-approval'
 import { guardTwinWrite } from '../../aml/twin/write-guard'
 import { executionModeOfChannel, observeWriteRejectedText } from '../execution-mode'
 import { currentExecutionScope } from '../execution-scope'
+import type { DcwWriteCriterion } from '../../../../../shared/dcw-protocol'
 
 export async function toolMyIndustrialNodes(agentId: string): Promise<{ text: string }> {
   const repo = getAgentNodeBindingRepo()
@@ -121,7 +122,7 @@ export async function toolDcwControl(agentId: string, args: { node_id?: string, 
  * 仍允许**平台内部治理工具**复用:optimization_explore(工艺优化 Channel 的闭环探索,
  * profile 门控)的写入委托它执行 —— Agent 可调用面依然收敛在配方面,此处非 Agent 入口。
  */
-export async function dcwControlGovernedInternal(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string, target_node_id?: string, settle_seconds?: number }, channelId?: string): Promise<{ text: string, isError?: boolean, dispatch: 'not_dispatched' | 'indeterminate' | 'accepted', recordId?: string }> {
+export async function dcwControlGovernedInternal(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string, target_node_id?: string, settle_seconds?: number, criterion?: Record<string, unknown> | null }, channelId?: string): Promise<{ text: string, isError?: boolean, dispatch: 'not_dispatched' | 'indeterminate' | 'accepted', recordId?: string }> {
   let driverStarted = false
   const result = await dcwControlGovernedLegacy(agentId, args, channelId, () => {
     driverStarted = true
@@ -218,7 +219,7 @@ async function waitForE17EpisodeCRelease(approvalId: string, channelId?: string)
 /** v2 前的直写实现(治理链完整:四层限界/HITL/60s 联锁/journal/open 记录)。
  *  非任何 Agent 工具入口 —— 仅由 dcwControlGovernedInternal 承载平台内部治理写
  *  (optimization_explore 闭环探索的写入委托),Agent 可调用面依然收敛在配方面。 */
-async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string, target_node_id?: string, settle_seconds?: number }, channelId?: string, onDriverStart?: () => void): Promise<{ text: string, isError?: boolean, recordId?: string }> {
+async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string, target_node_id?: string, settle_seconds?: number, criterion?: Record<string, unknown> | null }, channelId?: string, onDriverStart?: () => void): Promise<{ text: string, isError?: boolean, recordId?: string }> {
   const twinGuard = guardTwinWrite(agentId, channelId)
   if (!twinGuard.allowed) return { text: `${twinGuard.code}: ${twinGuard.message}`, isError: true }
   // 频道执行模式(2026-10-28 三模式计划 M2/M3):observe 兜底拒写(分发守卫之外的第二道
@@ -366,6 +367,8 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
       channelId: channelId ?? undefined,
       // 台账口径(三模式):该次写入发生时的频道生效执行模式(事后审计"这条写入当时是什么模式")
       executionMode: execMode,
+      // L3 判据透传(§5.1);无判读上下文为 null,由台账侧归一
+      criterion: args.criterion ? (args.criterion as unknown as DcwWriteCriterion) : null,
     }
     const outcome = await getDcwController().write(nodeId, value, null, meta, executionScope, () => {
       driverStarted = true

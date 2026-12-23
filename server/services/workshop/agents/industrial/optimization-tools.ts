@@ -142,6 +142,21 @@ export async function toolOptimizationExplore(agentId: string, args: {
     // 真实写入:复用 dcw_control 全治理链(手动绑定会挂 HITL,auto+bounded 走限界直写)
     const settleSec = Math.min(300, Math.max(10, Number(args.settle_seconds ?? 45)))
     const writeAtMs = Date.now()
+    // L3 判据(§5.1):metric=观测目标节点;op/direction 由显式探索方向归一;
+    // threshold 无显式阈值上下文保持 null;targetValue 取目标节点 objective 目标值;
+    // mde 仅当 goal 显式给出有限数值时落库,不填 0。
+    const goalTargets = (goal as { targets?: Record<string, number> }).targets ?? {}
+    const goalMde = (goal as { mde?: unknown }).mde
+    const goalTargetValue = goalTargets[targetNodeId]
+    const criterion = {
+      metric: targetNodeId,
+      op: direction > 0 ? 'gt' : 'lt',
+      threshold: null,
+      mde: typeof goalMde === 'number' && Number.isFinite(goalMde) ? goalMde : null,
+      basis: 'explore' as const,
+      direction: direction > 0 ? 'max' : 'min',
+      targetValue: typeof goalTargetValue === 'number' && Number.isFinite(goalTargetValue) ? goalTargetValue : null,
+    }
     // 写前窗(=settle 窗):均值走旧台账链,序列留给引擎判读 —— 同一次取数,不增读
     const preWindow = await readTargetWindow(targetNodeId, writeAtMs - settleSec * 1000, writeAtMs)
     const targetBefore = preWindow.mean
@@ -151,6 +166,7 @@ export async function toolOptimizationExplore(agentId: string, args: {
       target_node_id: targetNodeId,
       settle_seconds: settleSec,
       hypothesis: args.hypothesis ?? `探索激励(${direction > 0 ? 'up' : 'down'} ${Number(step).toFixed(3)};goal=${goalText.slice(0, 120)})`,
+      criterion,
     }, channelId)
     const writeOk = !write.isError
     if (writeOk) {

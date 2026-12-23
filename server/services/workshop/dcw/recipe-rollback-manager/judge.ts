@@ -7,7 +7,7 @@ import type { OptimizationRecord, OptimizationVerdict } from '../../../../../sha
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { OPEN_RECORD_STALE_MS } from './helpers'
 import { recordOps } from '../../ops/ops'
-import { attachAssessment, interventionById } from '../../aml/intervention-ledger'
+import { attachAssessment, interventionById, mapRecipeJudgeVerdict } from '../../aml/intervention-ledger'
 import { backfillInterventionEvidence } from '../../aml/ontology-learning'
 
 export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLock {
@@ -44,17 +44,16 @@ export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLo
         // 已有引擎判读(identifiable/underpowered/confounded 等,如 DoE 计划步)时不被
         // 粗粒度 keep/rollback 覆盖并冲掉 effect/CI/MDE;仅未判行由 recipe 判定回填。
         if (existing && (existing.verdict === 'pending' || existing.verdict === 'unassessed')) {
-          const mapped = verdict === 'keep'
-            ? 'identifiable_effect'
-            : verdict === 'rollback'
-              ? 'no_resolvable_effect'
-              : 'underpowered'
+          // §5.2:无统计估计量的粗粒度 keep/rollback 不得升级 identifiable/负结论;
+          // 仅 effect/CI 齐备时才落到可辨识/负结论,否则保持 unassessed 并留判定上下文。
+          const mapped = mapRecipeJudgeVerdict(existing, verdict)
           const ok = attachAssessment(record.interventionId, {
-            verdict: mapped,
+            verdict: mapped.verdict,
             targetNodeId: existing.targetNodeId,
             detail: {
               via: 'recipe-judge',
               judgeVerdict: verdict,
+              estimateUpgraded: mapped.estimateUpgraded,
               reason,
               by,
               actor,

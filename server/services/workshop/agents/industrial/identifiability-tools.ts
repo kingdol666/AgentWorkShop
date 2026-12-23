@@ -153,7 +153,8 @@ export function attachExplorationVerdict(controlNodeId: string, targetNodeId: st
       ciHigh: v.ciHigh,
       mde: v.mde,
       targetNodeId,
-      detail: verdictDetailOf(v),
+      // 判定快照带本次 L3 判据(§5.1);无判据上下文为 null,不外推
+      detail: { ...verdictDetailOf(v), criterion: ev.criterion ?? null },
     })
     // P6:判定回灌本体证据(幂等;无已发布本体则暂留在台账)
     const updated = latestIntervention(controlNodeId)

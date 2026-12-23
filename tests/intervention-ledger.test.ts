@@ -110,6 +110,64 @@ describe('前置门数据源(时间窗语义,短窗实测)', () => {
   })
 })
 
+describe('R34-02 criterion 契约(§5.1 schema)', () => {
+  it('explore 判据落库:新键 basis/direction/targetValue 透传,缺省阈值/MDE 保持 null', () => {
+    const id = ledger.recordIntervention({
+      nodeId: 'dw-crit-1', lineId: 'ln-crit', fromValue: 1, toValue: 1.2, actualValue: 1.2,
+      path: 'agent', actor: 'ag-c', targetNodeId: 'daq-c',
+      criterion: { metric: 'weight', op: 'gt', threshold: null, mde: 0.02, basis: 'explore', direction: 'max', targetValue: 32.5 },
+    })
+    assert.ok(id)
+    const row = ledger.latestIntervention('dw-crit-1')!
+    assert.equal(row.criterion?.metric, 'weight')
+    assert.equal(row.criterion?.op, 'gt')
+    assert.equal(row.criterion?.basis, 'explore')
+    assert.equal(row.criterion?.direction, 'max')
+    assert.equal(row.criterion?.targetValue, 32.5)
+    assert.equal(row.criterion?.threshold, null)
+    assert.equal(row.criterion?.mde, 0.02)
+  })
+
+  it('meta.criterion 经写咽喉透传到台账行', () => {
+    opsWriteMemo.clear()
+    recordDcwWriteOps({
+      id: 'dw-crit-2',
+      node: { name: '吹压', lineId: 'ln-crit' },
+      eng: 1.2, prevValue: 1,
+      outcome: { ok: true, message: 'ok', ack: 'readback-verified', readback: 1.2 },
+      src: 'agent',
+      meta: { source: 'agent', actor: 'ag-c', criterion: { metric: 'weight', op: 'lt', threshold: null, mde: null, basis: 'recipe' } },
+      recipeRunId: null,
+    })
+    const row = ledger.latestIntervention('dw-crit-2')!
+    assert.equal(row.criterion?.metric, 'weight')
+    assert.equal(row.criterion?.basis, 'recipe')
+    assert.equal(row.criterion?.threshold, null)
+    assert.equal(row.criterion?.mde, null)
+    opsWriteMemo.clear()
+  })
+
+  it('非法 op / 缺 metric 归一为 null,不臆造阈值', () => {
+    ledger.recordIntervention({
+      nodeId: 'dw-crit-3', lineId: 'ln-crit', fromValue: 1, toValue: 1.1, actualValue: null,
+      path: 'agent', actor: 'ag-c', targetNodeId: 'daq-c',
+      criterion: { metric: '', op: '~~', threshold: 0.1, mde: 0.01 },
+    })
+    const row = ledger.latestIntervention('dw-crit-3')!
+    assert.equal(row.criterion, null)
+  })
+
+  it('旧 op 符号(>=、<=)兼容映射到新枚举', () => {
+    ledger.recordIntervention({
+      nodeId: 'dw-crit-4', lineId: 'ln-crit', fromValue: 1, toValue: 1.1, actualValue: null,
+      path: 'agent', actor: 'ag-c', targetNodeId: 'daq-c',
+      criterion: { metric: 'x', op: '>=', threshold: 2, mde: null },
+    })
+    const row = ledger.latestIntervention('dw-crit-4')!
+    assert.equal(row.criterion?.op, 'ge')
+  })
+})
+
 describe('写咽喉挂钩(recordDcwWriteOps → 台账)', () => {
   it('成功路径落一行:ack/readback/path/channel 归因;同值 10s 去重不重复落行', () => {
     opsWriteMemo.clear()
@@ -136,5 +194,64 @@ describe('写咽喉挂钩(recordDcwWriteOps → 台账)', () => {
     const after = ledger.listInterventions({ nodeId: 'dw-hook-1', limit: 50 }).length
     assert.equal(after, before, '同值 10s 去重内不重复落行')
     opsWriteMemo.clear()
+  })
+})
+
+describe('R34-13 superseded / unassessed 覆盖(§6.12,TEST-FIX 不造样本)', () => {
+  it('同节点新干预落账 → 旧未收口行标 superseded,detail 带 supersededBy;新行仍 pending', () => {
+    const older = ledger.recordIntervention({
+      nodeId: 'dw-sup-old', lineId: 'ln-sup', fromValue: 1, toValue: 1.1, actualValue: 1.1,
+      path: 'agent', actor: 'ag-sup', targetNodeId: 'daq-sup',
+    })
+    assert.ok(older)
+    const newer = ledger.recordIntervention({
+      nodeId: 'dw-sup-new', lineId: 'ln-sup', fromValue: 1.1, toValue: 1.2, actualValue: 1.2,
+      path: 'agent', actor: 'ag-sup', targetNodeId: 'daq-sup',
+    })
+    assert.ok(newer)
+    const oldRow = ledger.listInterventions({ lineId: 'ln-sup', limit: 20 })
+      .find(r => r.id === older)!
+    assert.equal(oldRow.verdict, 'superseded')
+    assert.equal(oldRow.verdictDetail?.supersededBy, newer, 'superseded 详情必须记录取代方 id')
+    assert.match(String(oldRow.verdictDetail?.reason ?? ''), /同节点更新的受控写/)
+    const newRow = oldRow ? ledger.listInterventions({ lineId: 'ln-sup', limit: 20 }).find(r => r.id === newer)! : null!
+    assert.equal(newRow.verdict, 'pending')
+    // superseded 旧行不再进入待判定队列
+    assert.equal(ledger.duePendingInterventions(Number(new Date()) + 60_000).find(r => r.id === older), undefined)
+    // 标签可读
+    assert.equal(ledger.verdictLabel('superseded'), '已被后续干预取代')
+  })
+
+  it('已判定行不被新干预覆盖为 superseded(幂等选择范围只含 pending/unassessed)', () => {
+    const judged = ledger.recordIntervention({
+      nodeId: 'dw-sup-judged', lineId: 'ln-sup-j', fromValue: 1, toValue: 1.05, actualValue: 1.05,
+      path: 'agent', actor: 'ag-j', targetNodeId: 'daq-j',
+    })
+    assert.ok(ledger.attachAssessment(judged!, { verdict: 'underpowered', effect: 0.001, ciLow: -0.002, ciHigh: 0.004, mde: 0.0042 }))
+    ledger.recordIntervention({
+      nodeId: 'dw-sup-j-new', lineId: 'ln-sup-j', fromValue: 1.05, toValue: 1.1, actualValue: 1.1,
+      path: 'agent', actor: 'ag-j', targetNodeId: 'daq-j',
+    })
+    const row = ledger.listInterventions({ lineId: 'ln-sup-j', limit: 20 }).find(r => r.id === judged)!
+    assert.equal(row.verdict, 'underpowered', '已判定行不得被取代逻辑回写')
+  })
+
+  it('无判读上下文行标 unassessed,标签可识别,不臆造效应/CI/MDE 样本', () => {
+    const id = ledger.recordIntervention({
+      nodeId: 'dw-una', lineId: 'ln-una', fromValue: 1, toValue: 1.2, actualValue: null,
+      path: 'manual', actor: 'u-una',
+    })
+    const row = ledger.listInterventions({ lineId: 'ln-una', limit: 20 }).find(r => r.id === id)!
+    assert.equal(row.verdict, 'unassessed')
+    assert.equal(row.effect, null)
+    assert.equal(row.ciLow, null)
+    assert.equal(row.ciHigh, null)
+    assert.equal(row.mde, null)
+    assert.equal(ledger.verdictLabel('unassessed'), '未判定(无判读上下文)')
+    const line = ledger.interventionLines([row])[0]!
+    assert.match(line, /未判定/)
+    assert.doesNotMatch(line, /效应=/, '无估计量行不得出现效应样本')
+    // 无判读上下文行不参与前置门拦截
+    assert.equal(ledger.pendingUnclosedEvent('dw-una'), null)
   })
 })

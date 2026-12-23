@@ -93,7 +93,7 @@ export async function runDueInterventionAssessments(nowMs: number = Date.now()):
         pre,
         post,
         beatMs: 1000,
-        targetMde: row.criterion?.mde,
+        targetMde: row.criterion?.mde ?? undefined,
       })
       attachAssessment(row.id, {
         verdict: verdictCodeOf(v),

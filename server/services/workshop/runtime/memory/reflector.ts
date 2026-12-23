@@ -19,6 +19,7 @@ import type { ExperienceEvidence, MemoryRepo } from '../../db/memory.repo'
 import type { EmbeddingProvider } from '../embedding-provider'
 import { segmentCJK, vectorizeMemory } from './helpers'
 import { channelModeOf } from '../../channel-mode'
+import { hasStatisticalEstimate } from '../../aml/intervention-ledger'
 
 /** 任务终态事实（message.ts / supervise.ts / 调度器 bus 单点收口后采集） */
 export interface TaskFact {
@@ -258,7 +259,9 @@ export function distillInterventionFact(f: InterventionFact): DistilledExperienc
     num(f.mde) !== null ? `MDE=${num(f.mde)}` : '',
   ].filter(Boolean)
 
-  const positive = f.verdict === 'identifiable_effect' && (f.effect ?? 0) !== 0
+  // §5.2:无统计估计量(effect/CI 任一空)的 identifiable_effect 不得蒸馏为正效应经验。
+  const estimatePresent = hasStatisticalEstimate(f)
+  const positive = f.verdict === 'identifiable_effect' && estimatePresent && (f.effect ?? 0) !== 0
   const outcome = f.verdict === 'identifiable_effect'
     ? (positive ? 'positive' as const : 'neutral' as const)
     : f.verdict === 'no_resolvable_effect'

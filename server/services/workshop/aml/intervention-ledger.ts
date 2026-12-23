@@ -16,17 +16,79 @@ import { getAmlRuntime } from './runtime'
 import type { IdentifiabilityVerdict } from './identifiability'
 import { captureOperationEvidence } from '../daq/provenance-evidence'
 import { attributeProposal } from '../experience/parameter-proposal'
+import type { CriterionBasis, CriterionDirection, CriterionOp, DcwWriteCriterion } from '@/shared/dcw-protocol'
 
 /** 默认判读窗(ms):干预落账未显式给 settleMs 时回退,与前置门口径一致 */
 export const DEFAULT_SETTLE_MS = 45_000
 
-/** 机器可读判据(随干预落库;不是散文) */
-export interface InterventionCriterion {
-  metric?: string
-  op?: string
-  threshold?: number
-  /** 关心的效应量(判据 MDE):分辨率罩不住它 → underpowered */
-  mde?: number
+/** 机器可读判据(随干预落库;§5.1 结构化协议,不是散文) */
+export type InterventionCriterion = DcwWriteCriterion
+
+const CRITERION_OP_MAP: Record<string, CriterionOp> = {
+  gt: 'gt', lt: 'lt', ge: 'ge', le: 'le', eq: 'eq',
+  '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le', '=': 'eq', '==': 'eq',
+}
+const CRITERION_BASIS_SET: ReadonlySet<string> = new Set(['explore', 'recipe', 'rsi-config', 'hypothesis'])
+const CRITERION_DIRECTION_SET: ReadonlySet<string> = new Set(['min', 'max', 'band'])
+
+function finiteNumber(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+/**
+ * 归一 L3 判据(§5.1):metric 缺失 / op 不在白名单 → null(不臆造阈值/MDE);
+ * 旧比较符号(>/>=/</<=/=)映射到新枚举;threshold/mde 缺失保持 null。
+ */
+export function normalizeCriterion(input: unknown): InterventionCriterion | null {
+  if (!input || typeof input !== 'object') return null
+  const raw = input as Record<string, unknown>
+  const metric = typeof raw.metric === 'string' ? raw.metric.trim() : ''
+  if (!metric) return null
+  const opRaw = typeof raw.op === 'string' ? raw.op.trim() : ''
+  const op = CRITERION_OP_MAP[opRaw]
+  if (!op) return null
+  const basisRaw = typeof raw.basis === 'string' ? raw.basis : ''
+  const basis = CRITERION_BASIS_SET.has(basisRaw) ? (basisRaw as CriterionBasis) : null
+  const criterion: InterventionCriterion = {
+    metric,
+    op,
+    threshold: finiteNumber(raw.threshold),
+    mde: finiteNumber(raw.mde),
+    basis,
+  }
+  const dirRaw = typeof raw.direction === 'string' ? raw.direction : ''
+  if (CRITERION_DIRECTION_SET.has(dirRaw)) criterion.direction = dirRaw as CriterionDirection
+  const targetValue = finiteNumber(raw.targetValue)
+  if (targetValue !== null) criterion.targetValue = targetValue
+  return criterion
+}
+
+/** 统计估计量是否齐备:effect 与 CI 任一为空即视为无估计量(§5.2 回刷条件) */
+export function hasStatisticalEstimate(v: { effect?: number | null, ciLow?: number | null, ciHigh?: number | null }): boolean {
+  return typeof v.effect === 'number' && Number.isFinite(v.effect)
+    && typeof v.ciLow === 'number' && Number.isFinite(v.ciLow)
+    && typeof v.ciHigh === 'number' && Number.isFinite(v.ciHigh)
+}
+
+/** 人工/配方粗粒度判定(keep/rollback/uncertain)→ 台账 verdict 映射。
+ *  无统计估计量时 keep 不得升级 identifiable_effect、rollback 不得记负结论;
+ *  仅在 effect/CI 齐备时才允许落到可辨识/负结论。 */
+export function mapRecipeJudgeVerdict(
+  existing: { effect?: number | null, ciLow?: number | null, ciHigh?: number | null },
+  judge: 'keep' | 'rollback' | 'uncertain',
+): { verdict: Exclude<InterventionVerdict, 'pending'>, estimateUpgraded: boolean } {
+  const estimate = hasStatisticalEstimate(existing)
+  if (judge === 'keep') {
+    return estimate
+      ? { verdict: 'identifiable_effect', estimateUpgraded: true }
+      : { verdict: 'unassessed', estimateUpgraded: false }
+  }
+  if (judge === 'rollback') {
+    return estimate
+      ? { verdict: 'no_resolvable_effect', estimateUpgraded: true }
+      : { verdict: 'unassessed', estimateUpgraded: false }
+  }
+  return { verdict: 'underpowered', estimateUpgraded: false }
 }
 
 /** 台账判定态(DB 里是 TEXT;读取时收敛到该联合类型) */
@@ -58,7 +120,8 @@ export interface InterventionRecordInput {
   hypothesis?: string
   /** 判读目标节点(exploration 等带判读上下文的路径写入;写入者判 verdict 回填) */
   targetNodeId?: string | null
-  criterion?: InterventionCriterion | null
+  /** L3 判据;落库前经 normalizeCriterion 归一,非法/缺失上下文为 null */
+  criterion?: InterventionCriterion | Record<string, unknown> | null
   /** 判读窗长(ms);settle 后由调用方或回填判定 */
   settleMs?: number | null
   /** 写尝试账本 id（批次 N：accepted 操作 ↔ attempt/payload） */
@@ -189,13 +252,14 @@ export function recordIntervention(input: InterventionRecordInput): string | nul
   try {
     const id = createId('intv')
     const now = new Date().toISOString()
+    const criterion = normalizeCriterion(input.criterion)
     const verdict = input.targetNodeId ? 'pending' : 'unassessed'
     getAmlRuntime().db.prepare(`INSERT INTO intervention_events(id,ts,line_id,node_id,node_name,from_value,to_value,actual_value,ack,path,actor,actor_name,channel_id,approval_id,recipe_run_id,hypothesis,target_node_id,criterion_json,settle_ms,verdict,verdict_json,attempt_id,task_id,session_id,product_id,recipe_id,recipe_revision,context_source,proposal_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(
         id, now, input.lineId ?? '', input.nodeId, input.nodeName ?? '', input.fromValue, input.toValue,
         input.actualValue, input.ack ?? '', input.path, input.actor ?? '', input.actorName ?? '',
         input.channelId ?? '', input.approvalId ?? null, input.recipeRunId ?? null, input.hypothesis ?? '',
-        input.targetNodeId ?? null, input.criterion ? JSON.stringify(input.criterion) : null,
+        input.targetNodeId ?? null, criterion ? JSON.stringify(criterion) : null,
         input.settleMs ?? null, verdict, null,
         input.attemptId ?? '', input.taskId ?? '', input.sessionId ?? '',
         input.productId ?? '', input.recipeId ?? '', input.recipeRevision ?? '',
@@ -247,6 +311,15 @@ export function attachAssessment(
       assessmentReflectHook?.(id)
     }
     catch { /* 学习环故障不影响判定回填 */ }
+    // §5.2:台账变更同源重算关联 claim(无估计量降级 unverified/unknown);动态 import
+    // 避免 aml ↔ experience 模块环;失败静默,防御降级在 claims 读取侧仍生效。
+    try {
+      void (async () => {
+        const { resyncClaimsForIntervention } = await import('../experience/claims')
+        resyncClaimsForIntervention(getAmlRuntime().db, id)
+      })()
+    }
+    catch { /* 同步触发失败不阻断台账回填 */ }
     // 批次 N2：判定落地后异步采集 DAQ 前后窗证据（失败只影响快照，不改判定语义）
     try {
       const db = getAmlRuntime().db

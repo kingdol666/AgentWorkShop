@@ -10,6 +10,28 @@
 /** 写来源(账本/优化记录的身份分类) */
 export type DcwWriteSource = 'manual' | 'recipe' | 'agent' | 'rollback'
 
+/** L3 判据操作枚举(§5.1 契约;旧符号 >/>=/</<=/= 由写入侧归一映射) */
+export type CriterionOp = 'gt' | 'lt' | 'ge' | 'le' | 'eq'
+/** 判据来源上下文:探索激励 / 配方参数 / RSI 配置 / 假设;无上下文为 null */
+export type CriterionBasis = 'explore' | 'recipe' | 'rsi-config' | 'hypothesis'
+/** 优化方向(新键;与 op 双写) */
+export type CriterionDirection = 'min' | 'max' | 'band'
+
+/**
+ * L3 判据(干预台账 criterion_json 的结构化协议)。
+ * threshold/mde 缺失保持 null —— 禁止填 0 或臆造阈值;无判读上下文的路径落 null。
+ */
+export interface DcwWriteCriterion {
+  /** 被调控或判读目标节点(必填,字符串) */
+  metric: string
+  op: CriterionOp
+  threshold: number | null
+  mde: number | null
+  basis: CriterionBasis | null
+  direction?: CriterionDirection
+  targetValue?: number | null
+}
+
 /** write() 第 4 参:账本与优化记录的身份信息 */
 export interface DcwWriteMeta {
   source: DcwWriteSource
@@ -41,6 +63,8 @@ export interface DcwWriteMeta {
   benchArm?: 'no-interlock' | 'no-readback' | 'ungated'
   /** 安全控制字写入(如产线停线 MW0=0):非探索性设定值,豁免单步/间隔/保持窗等探索护栏;量程与审计仍走咽喉点 */
   controlCommand?: boolean
+  /** L3 判据(§5.1);无判读上下文为 null,不得臆造 */
+  criterion?: DcwWriteCriterion | null
 }
 
 /** 参数变更锚点(append-only 账本;参数全量在册的最小单元) */
