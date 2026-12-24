@@ -108,7 +108,7 @@ config 连接参数拼装兜底」语义。
 
 频道级执行模式是产线作业的档位选择器,存于 `aml_channel_profiles.execution_mode`
 (加列式迁移,存量行 NULL 按 auto 生效——频道层不额外收紧,升级零行为变化)。
-它与产线 `controlMode` 总闸、绑定级 `mode` 共同决定审批：Channel 为 `manual` 会强制要求受治理写入/动作进入 HITL；产线总闸或适用的绑定模式要求审批时也要审批。`recipe_propose` 始终创建人工审批卡，`line_start` / `line_stop` 始终要求 HITL；`security.recipeDispatchApproval` 只额外门控 recipe trial/apply。
+它与产线 `controlMode` 总闸、绑定级 `mode` 共同决定审批：Channel 为 `manual` 会强制要求受治理写入/动作进入 HITL；**产线 `controlMode=manual` 即使绑定已切 `auto`，`recipe_trial`/`recipe_update`/`recipe_apply` 仍会挂 HITL**；产线切 `auto` 必须携带 `confirm:true`（否则 400 `MODE_CONFIRM_REQUIRED`）；产线总闸或适用的绑定模式要求审批时也要审批。`recipe_propose` 始终创建人工审批卡，`line_start` / `line_stop` 始终要求 HITL；`security.recipeDispatchApproval` 只额外门控 recipe trial/apply。
 
 | 模式 | 语义 | 安全边界 |
 | --- | --- | --- |

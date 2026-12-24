@@ -1,3 +1,21 @@
+## v0.36.2 — 频道列表可见性修复、文档/站点刷新与发布一致性（2026-12-25）
+
+- **频道列表修复**: 管理员频道列表不再丢失绑定产线的频道（`listChannelsVisibleTo` 对 `visibleLines === null` 的过滤反转修复，含回归测试）。
+- **文档与站点**: README、VitePress 首页版本标签/要点、配置指南与更新日志同步；明确产线 `controlMode=manual` 高于绑定 `auto` 的叠加闸门与切 auto 的 `confirm:true` 确认。
+- **发布一致性**: npm tarball、Windows 桌面安装器、`package.json` 与 `/api/health` 统一 0.36.2，Release 三资产与校验清单同步。
+- **验证**: 完整发布门禁 + 真实 OpenPLC 控制器在环回归（接入 52/110/33/V1–V6 70/0；manual 2 张 HITL、产线 manual 3 张、绑定+产线 auto 0 张；非产线工作区页面 28.8 KB）。
+
+## v0.36.1 — 发布一致性与桌面分阶段更新探活修复（2026-12-24）
+
+- 桌面更新探活改用 Windows PowerShell 绝对路径，修复精简 PATH 下重复拉起安装器导致 staging 失败。
+- 优化器超时 taskkill 绝对路径修复；`.output` 从 v0.36.1 源码重建，打包后端与安装器版本一致。
+- 全套单测 3539 通过 / 0 失败 / 12 跳过；typecheck 通过；host 51 通过。
+
+## v0.36.0 — R21–R34 三系统闭环修复汇总（2026-12-23）
+
+- R34 修复收敛（18 FIX / 3 TEST-FIX）：运行中改 Agent/provider/model 结构化 409；RSI criterion 契约落库；缺估计量 verdict/claim 降级与同源重算；任务产物 `artifacts.parts` 回显；base agent 未物化 clone 只读预览；频道可见性统一谓词；`ops-logs`/`journal` 游标分页；`clientTaskId` 幂等去重；rag-bridge 零命中结构化 abstain。
+- 停线写保护、离线质量降级、写入 attempt 回填 `approval_id`、诊断路径与本体回落修复；写入防线与模式治理加固。
+
 ## v0.34.3 — R12 产线语义本体与 RSI 证据链路修复：节点物理语义优先、line-recipe 全链路可见、参数经验证据回填（2026-12-21）
 
 - **节点语义优先**: 参数描述与语义卡物理量以节点 `semantics` 为准；存量错配模板描述在视图入口幂等迁移，人工自定义描述不覆盖。

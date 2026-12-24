@@ -1,3 +1,10 @@
+## v0.36.2 — R50 频道可见性修复、文档/站点刷新与发布一致性（2026-12-25）
+
+- **频道列表可见性修复**: 修复 `listChannelsVisibleTo` 对 admin（`visibleLines === null` 表示不限产线）的过滤反转，管理员频道列表不再丢失绑定产线的频道；补充回归测试 `tests/channel-visibility-predicate.test.ts`（2/2）。
+- **文档与站点更新**: README 中/英版本与验证章节刷新为 v0.36.2 实机结果；VitePress 首页版本标签/更新要点、配置指南（产线 `controlMode` 总闸与绑定 `mode` 叠加语义、切 auto 需 `confirm:true`）与站点更新日志同步补齐 v0.36.0–v0.36.2 内容；站点验收边界更新为“真实控制器在环 + 过程模型，不是物理 PLC/HIL”。
+- **发布一致性**: `.output` 由 v0.36.2 源码重建；`package.json`、`/api/health`、npm tarball 与 Windows 桌面安装器统一报告 0.36.2；GitHub Release v0.36.2 三资产与 `SHA256SUMS.txt` 同步发布并校验下载安装启动。
+- **验证**: typecheck、ESLint/RSI 红线、全量单测、unit-mjs、i18n、CSS 变量、docs 同步、README lint、VitePress 构建、生产构建与启动冒烟；真机回归覆盖 OpenPLC 控制器在环接入、手工频道/Prefab/工具/节点绑定、运行时热切换、手动/产线总闸/自动三组受治理参数优化闭环、非产线工作区页面与 EDA/AML/配方/数采演示。
+
 ## v0.36.1 — R43 发布一致性修复与桌面分阶段更新探活修复（2026-12-24）
 
 - **Desktop updater staging fix**: `desktop/install-wait.mjs` now resolves Windows PowerShell by absolute path (`%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`) instead of relying on PATH. A stripped launch PATH made `detectRunningInstaller()` fail ENOENT, so the 30s staging heartbeat spawned a second helper/installer while the first NSIS extraction was still running; the second installer exited with code 2 on the NSIS single-instance mutex and the main process marked staging failed. Added regression test in `tests/desktop-install-wait.test.ts` (absolute path, no PATH dependency).

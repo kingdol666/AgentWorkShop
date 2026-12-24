@@ -1,3 +1,21 @@
+## v0.36.2 — channel list visibility fix, docs/site refresh and release consistency (2026-12-25)
+
+- **Channel list fix**: administrators no longer lose line-bound channels from the channel list (`listChannelsVisibleTo` no longer mis-filters when `visibleLines === null`); regression test added.
+- **Docs and site**: README, VitePress release label/highlights, configuration guide and changelogs refreshed; documents that line `controlMode=manual` outranks binding `auto` and that switching to auto requires `confirm:true`.
+- **Release consistency**: npm tarball, Windows desktop installer, `package.json` and `/api/health` all report 0.36.2; Release assets and checksums match.
+- **Verification**: full release gates plus controller-in-the-loop regression (connectivity 52/110/33/V1–V6 70/0; manual 2 HITL cards, line-manual 3 cards, binding+line auto 0 cards; non-line workspace page 28.8 KB).
+
+## v0.36.1 — release consistency and staged desktop updater probe fix (2026-12-24)
+
+- Desktop installer detection uses an absolute Windows PowerShell path, preventing duplicate helper/installer launches with a stripped PATH.
+- Optimizer timeout taskkill uses an absolute path; `.output` rebuilt from v0.36.1 sources so packaged backend and installer versions agree.
+- 3539 tests pass / 0 fail / 12 skipped; typecheck pass; host 51 pass.
+
+## v0.36.0 — R21–R34 three-system closure fixes (2026-12-23)
+
+- R34 fixes (18 FIX / 3 TEST-FIX): structured 409 when changing agent/provider/model at runtime; RSI criterion contract persisted; verdict/claim downgrade and same-source recomputation; `artifacts.parts` echo; read-only preview for unmaterialized base clones; unified channel visibility predicate; cursor-paged ops-logs/journal; `clientTaskId` idempotency; structured abstain on zero-hit rag-bridge.
+- Stop-line write guard, offline quality degradation, attempt `approval_id` backfill, diagnostic path and ontology fallback fixes; write defense and mode governance hardening.
+
 ## v0.34.3 — R12 plant semantic ontology and RSI evidence fixes: node semantics precedence, line-recipe end-to-end visibility, parameter-experience evidence resolution (2026-12-21)
 
 - **Node semantics precedence**: parameter descriptions and semantic-card physical quantities prefer node `semantics`; legacy template-derived mismatches are migrated idempotently at the view entry without overwriting custom descriptions.

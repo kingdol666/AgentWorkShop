@@ -30,7 +30,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.36.1 (released 2026-12-24)**. The latest published build is [v0.36.1](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.36.1); the release page lists its actual version and assets.
+Current source version: **v0.36.2 (released 2026-12-25)**. The latest published build is [v0.36.2](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.36.2); the release page lists its actual version and assets.
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 
@@ -177,11 +177,11 @@ The November 2026 film follows a real v0.20.1 desktop task on a simulated line: 
 
 Acceptance follows the **aw-system-acceptance six-layer flow**: T0 static gates → T1 unit and contract → T2 live core loops → T3 regression → T4 plugin/tool surface → T5 release-artifact smoke.
 
-**v0.26.1 release acceptance (2026-12-03).** Docs consistency **102/0**, VitePress build, and bilingual pages at 320–1440 px without horizontal overflow. The release gates (unit, typecheck, ESLint, boot smoke) follow the CI result for the release commit.
+**v0.36.2 release acceptance (2026-12-25).** Fixes the admin channel-list visibility inversion (line-bound channels were hidden from administrators) with a regression test, and refreshes README, the VitePress site and changelogs. Release gates (typecheck, ESLint/RSI redline, full unit suite, unit-mjs, i18n, CSS vars, docs sync, README lint, VitePress build, production build and boot smoke) follow the release commit's CI and local acceptance records.
 
-**v0.26.0 product acceptance.** The [release report](./evidence/2026-12-03-session-flatness-release/REPORT.md) records **2,788 unit tests: 2,784 passed, 0 failed, 4 skipped**, plus typecheck, ESLint, i18n, docs, production build and boot smoke. Isolated desktop and Web runs with local `aw-pi / Gemma-4-12B` verified message/task separation, private-session memory isolation and shared team summaries. A read-only inspection collected 120 samples at 48.7 °C and matched the simulator's 37% valve readback against an independent Modbus read. The line experience stayed a `candidate`.
+**Controller-in-the-loop acceptance (v0.36.1 / v0.36.2, 2026-12-24/25).** Against a real OpenPLC Runtime v4.4.1 (IEC 61131-3 program at 50 ms scan, Modbus TCP + OPC UA) and SIL process model in isolated homes: connectivity 52/52, provisioning 110/110, channel forging 33/33, V1–V6 70/0; a manually created channel/workers with a bound AgentPrefab, prompts, tool allow-list and 12 write nodes; runtime metadata hot switch effective on the next turn; manual (2 HITL cards), line-manual master gate (3 cards) and binding+line auto (0 cards) governed optimization loops with per-parameter readback; a 28.8 KB frontend page produced in a non-line workspace. EDA, AML dataset build, analysis reports, recipe versions and DAQ export ran to their real platform gates (a single-batch short AML dataset was honestly rejected by the G1/G4 quality gates after training).
 
-**Limits.** Simulator evidence only: no physical PLC/HIL acceptance and no control write. USTC turns stopped by external quota (`OMP_LLM_422`) were not counted as passes. No live HITL approval ran in the v0.26.0 round (persistence is covered by a deterministic test), and no complete Mimosa scan conclusion was obtained, so no security pass is claimed.
+**Limits.** Real controller-in-the-loop + SIL process model, not physical HIL; no claim of unattended physical PLC writes or replacement of hardwired safety interlocks; no complete Mimosa scan conclusion, so no security pass is claimed.
 
 <details>
 <summary><b>Historical acceptance evidence</b></summary>

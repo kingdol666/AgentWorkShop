@@ -122,7 +122,7 @@ in the browser are readable by the CLI: every writer converges on one point.
 The channel-level execution mode is the tier selector for line work, stored in
 `aml_channel_profiles.execution_mode` (additive-column migration; existing rows read as
 `auto` — the neutral tier adds no extra constraint, so upgrades change no behavior).
-It composes with the line `controlMode` master switch and per-binding `mode`: Channel `manual` forces HITL for governed writes/actions, and approval is also required when the line master switch or applicable binding mode requires it. `recipe_propose` always creates a human approval card; `line_start` / `line_stop` always require HITL. `security.recipeDispatchApproval` adds a gate only for recipe trial/apply.
+It composes with the line `controlMode` master switch and per-binding `mode`: Channel `manual` forces HITL for governed writes/actions; **with line `controlMode=manual`, `recipe_trial`/`recipe_update`/`recipe_apply` still require HITL even when bindings are `auto`**; switching the line to `auto` requires `confirm:true` (otherwise 400 `MODE_CONFIRM_REQUIRED`); approval is also required when the line master switch or applicable binding mode requires it. `recipe_propose` always creates a human approval card; `line_start` / `line_stop` always require HITL. `security.recipeDispatchApproval` adds a gate only for recipe trial/apply.
 
 | Mode | Semantics | Safety envelope |
 | --- | --- | --- |
