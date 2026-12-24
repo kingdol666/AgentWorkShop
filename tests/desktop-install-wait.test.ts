@@ -6,6 +6,7 @@ import {
   INSTALL_WAIT_TIMEOUT_MS,
   detectRunningInstaller,
   installerProbeArgs,
+  powershellProbePath,
   waitForInstallerExit,
 } from '../desktop/install-wait.mjs'
 
@@ -15,7 +16,14 @@ test('installer probe targets the fixed NSIS artifact prefix with a bounded call
   assert.equal(INSTALL_WAIT_POLL_MS, 3_000)
   assert.ok(INSTALL_WAIT_TIMEOUT_MS >= 15 * 60_000, 'wait budget must cover a slow NSIS extraction')
   const [file, ...args] = installerProbeArgs()
-  assert.equal(file, 'powershell.exe')
+  assert.equal(file, powershellProbePath())
+  if (process.platform === 'win32') {
+    // R43: bare `powershell.exe` depends on PATH; stripped launch envs made the
+    // heartbeat think no installer was running and spawn a conflicting second one.
+    assert.match(file, /^[A-Za-z]:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i)
+    assert.equal(powershellProbePath({ SystemRoot: 'Z:\\definitely-missing-root' }, 'win32'), 'powershell.exe')
+    assert.equal(powershellProbePath({}, 'linux'), 'powershell.exe')
+  }
   assert.match(args.join(' '), /-NoProfile/)
   assert.match(args.join(' '), /-NonInteractive/)
   assert.match(args.join(' '), /Get-Process -Name 'AgentWorkShop-Setup\*'/)

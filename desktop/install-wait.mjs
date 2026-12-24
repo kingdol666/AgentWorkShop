@@ -8,17 +8,33 @@
  * 不改变更新 consent 契约：这里等待的安装一定已经过用户明确同意。
  */
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { win32 } from 'node:path'
 
 /** electron-builder NSIS 安装包固定前缀（desktop/build.mjs artifactName）。 */
 export const INSTALLER_PROCESS_PREFIX = 'AgentWorkShop-Setup'
 export const INSTALL_WAIT_POLL_MS = 3_000
 export const INSTALL_WAIT_TIMEOUT_MS = 45 * 60_000
 
+/**
+ * Resolve Windows PowerShell by absolute path (R43). A bare `powershell.exe`
+ * depends on PATH; when the desktop process is started from a stripped shell,
+ * execFile fails ENOENT, the heartbeat believes no installer is running, and
+ * spawns a second helper whose NSIS installer exits with code 2 on the
+ * single-instance mutex while the first extraction is still in progress.
+ */
+export function powershellProbePath(env = process.env, platform = process.platform) {
+  if (platform !== 'win32') return 'powershell.exe'
+  const root = env.SystemRoot || env.WINDIR || 'C:\\Windows'
+  const absolute = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  return existsSync(absolute) ? absolute : 'powershell.exe'
+}
+
 /** 依赖系统 PowerShell 探测；仅安装在 boot 失败路径上调用，开销可接受。 */
 export function installerProbeArgs(prefix = INSTALLER_PROCESS_PREFIX) {
   const safe = String(prefix).replace(/['`]/, '')
   return [
-    'powershell.exe',
+    powershellProbePath(),
     '-NoProfile',
     '-NonInteractive',
     '-Command',

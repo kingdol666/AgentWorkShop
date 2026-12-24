@@ -109,10 +109,18 @@ describe('en 装配面不残留系统中文', () => {
   })
 })
 
-describe('无绑定 Agent 的注入面为空(不制造英文噪声)', () => {
-  it('buildIndustrialContext 无绑定 → 空串(zh/en 一致)', () => {
-    assert.equal(buildIndustrialContext('no-such-agent', 'zh'), '')
-    assert.equal(buildIndustrialContext('no-such-agent', 'en'), '')
+describe('无绑定 Agent 的注入面仅保留执行模式安全前缀(不制造工况噪声)', () => {
+  it('buildIndustrialContext 无绑定 → 只输出 MODE_POLICY_BLOCK v1(manual fail-closed，zh/en 各自本地化)', () => {
+    // R42: 即使没有任何节点/配方绑定，prompt 也必须携带有效模式安全前缀
+    // (无绑定 = 三层缺省 → manual fail-closed)，但不得注入任何产线工况内容。
+    const zh = buildIndustrialContext('no-such-agent', 'zh')
+    const en = buildIndustrialContext('no-such-agent', 'en')
+    assert.match(zh, /MODE_POLICY_BLOCK v1/)
+    assert.match(zh, /有效执行模式:manual/)
+    assert.match(en, /MODE_POLICY_BLOCK v1/)
+    assert.match(en, /manual/i)
+    assert.ok(!/产线「|Line "/.test(zh + en), 'no line context for unbound agent')
+    assert.ok(zh.length < 400 && en.length < 400, 'only the bounded mode prefix is injected')
   })
 
   it('industrialLoopGuide 无绑定 → 空串(zh/en 一致)', () => {

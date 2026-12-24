@@ -10,6 +10,20 @@
  */
 import { createLogger } from '../logger'
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { win32 } from 'node:path'
+
+/**
+ * R43: resolve System32\taskkill.exe absolutely. A stripped launch PATH made
+ * bare `spawn('taskkill')` fail ENOENT, leaving timed-out solver workers alive
+ * and retry slots permanently busy. Mirrors desktop/install-wait.mjs.
+ */
+export function windowsTaskkillPath(env = process.env, platform = process.platform): string {
+  if (platform !== 'win32') return 'taskkill'
+  const root = env.SystemRoot || env.WINDIR || 'C:\\Windows'
+  const absolute = win32.join(root, 'System32', 'taskkill.exe')
+  return existsSync(absolute) ? absolute : 'taskkill'
+}
 
 const log = createLogger('workshop.harness')
 
@@ -141,7 +155,7 @@ export function killHarnessProcess(pid: number): boolean {
   let ok = false
   try {
     if (process.platform === 'win32') {
-      const child = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      const child = spawn(windowsTaskkillPath(), ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
       child.on('exit', (code) => {
         if (code !== 0) log.warn(`[harness] taskkill pid=${pid} 退出码 ${code}`)
       })

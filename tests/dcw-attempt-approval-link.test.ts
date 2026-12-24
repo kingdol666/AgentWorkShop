@@ -54,6 +54,9 @@ test('批准写入路径产生的 attempt 行回填 approval_id，与审批 id �
   })
 
   const controller = getDcwController()
+  // R42: 写后鉴定改为独立 readNow 新鲜回读；此用例只验证 approval_id 回填，
+  // 故固定回读为本次写入目标值，避免测试依赖本机 502 上真实 OpenPLC 的读数。
+  controller.readNow = async () => ({ ok: true, value: 60, raw: 600, message: 'ok', at: new Date().toISOString() })
   const outcome = await controller.write('dw-appr-1', 60, null, { source: 'agent', actor: 'u1', approvalId: 'ap-123' })
 
   assert.equal(outcome.ok, true)

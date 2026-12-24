@@ -75,7 +75,9 @@ export async function daqPreflight({ daq, configRoot, dataDir }) {
 
   // persisted:端口来自落盘的规划;没有规划时端口通只是 TCP 可达(本机自己的 PostgreSQL、别的项目的
   // 容器都算通),归属由服务启动时核对,预检不据此报"就绪"
-  const result = { ok: allOnline, mqtt, timescale, docker, policy, composeDir, planned, persisted }
+  // R43: always expose explicit booleans so callers/tests do not rely on undefined
+  // meaning "not deferred"/"not pulled" (environment without Docker previously left them absent).
+  const result = { ok: allOnline, mqtt, timescale, docker, policy, composeDir, planned, persisted, deferred: false, pulled: false }
   if (allOnline) return result
 
   // 未全连通:本机有 Docker 且策略允许 → 服务端启动时规划空闲端口并拉起
