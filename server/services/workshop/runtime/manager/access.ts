@@ -425,8 +425,9 @@ export abstract class ManagerAccess extends ManagerWorkspace {
   listChannelsVisibleTo(user: ActingUser): ChannelRow[] {
     const rows = user.role === 'admin' ? this.deps.repos.channels.list() : this.deps.repos.channels.listVisibleToUser(user.id)
     const visibleLines = visibleLineIds(user)
-    return rows.filter(c => {
-      if (c.lineId && (!visibleLines || !visibleLines.has(c.lineId))) return false
+    return rows.filter((c) => {
+      // visibleLines === null 表示 admin/特权角色(不限产线);非 admin 才按 grant 集过滤
+      if (c.lineId && visibleLines && !visibleLines.has(c.lineId)) return false
       return this.canViewChannel(c, user)
     })
   }

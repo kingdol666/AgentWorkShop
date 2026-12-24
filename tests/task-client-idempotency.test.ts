@@ -66,7 +66,10 @@ function rootCount(f: ReturnType<typeof fixture>): number {
 
 test('REST 直发:同 clientTaskId 重复提交返回同一任务,仅一行根', async (t) => {
   const f = fixture()
-  t.after(async () => { await f.manager.shutdown(); f.db.close() })
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
   const first = await f.manager.submitChannelTask({
     channelId: f.channel.id, title: '同一键', description: 'probe', clientTaskId: 'cli-rest-1',
   })
@@ -79,7 +82,10 @@ test('REST 直发:同 clientTaskId 重复提交返回同一任务,仅一行根',
 
 test('对话链路:同会话同 clientTaskId 重复提交返回同一任务', async (t) => {
   const f = fixture()
-  t.after(async () => { await f.manager.shutdown(); f.db.close() })
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
   const session = await f.manager.createChannelSession({
     channelId: f.channel.id, actor: { id: 'user-1', role: 'user' }, title: '对话',
   })
@@ -97,7 +103,10 @@ test('对话链路:同会话同 clientTaskId 重复提交返回同一任务', as
 
 test('归属冲突:同 clientTaskId 落到不同会话 → 409', async (t) => {
   const f = fixture()
-  t.after(async () => { await f.manager.shutdown(); f.db.close() })
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
   const s1 = await f.manager.createChannelSession({ channelId: f.channel.id, actor: { id: 'user-1', role: 'user' }, title: 's1' })
   const s2 = await f.manager.createChannelSession({ channelId: f.channel.id, actor: { id: 'user-1', role: 'user' }, title: 's2' })
   await f.manager.submitChannelConversationTask({
@@ -115,7 +124,10 @@ test('归属冲突:同 clientTaskId 落到不同会话 → 409', async (t) => {
 
 test('不同 clientTaskId 正常新建;不传键行为不变', async (t) => {
   const f = fixture()
-  t.after(async () => { await f.manager.shutdown(); f.db.close() })
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
   await f.manager.submitChannelTask({ channelId: f.channel.id, title: '任务 A', clientTaskId: 'cli-a' })
   await f.manager.submitChannelTask({ channelId: f.channel.id, title: '任务 B', clientTaskId: 'cli-b' })
   await f.manager.submitChannelTask({ channelId: f.channel.id, title: '任务 C' })

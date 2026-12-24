@@ -25,7 +25,7 @@ export const DEFAULT_SETTLE_MS = 45_000
 export type InterventionCriterion = DcwWriteCriterion
 
 const CRITERION_OP_MAP: Record<string, CriterionOp> = {
-  gt: 'gt', lt: 'lt', ge: 'ge', le: 'le', eq: 'eq',
+  'gt': 'gt', 'lt': 'lt', 'ge': 'ge', 'le': 'le', 'eq': 'eq',
   '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le', '=': 'eq', '==': 'eq',
 }
 const CRITERION_BASIS_SET: ReadonlySet<string> = new Set(['explore', 'recipe', 'rsi-config', 'hypothesis'])
@@ -460,7 +460,7 @@ export function recentBlockedVerdictEvent(nodeId: string): { row: InterventionEv
 export function duePendingInterventions(nowMs: number = Date.now()): InterventionEventRow[] {
   try {
     const rows = listInterventionsStrict({ limit: 200 })
-    return rows.filter(r => {
+    return rows.filter((r) => {
       if (r.verdict !== 'pending' || !r.targetNodeId) return false
       const settle = r.settleMs ?? DEFAULT_SETTLE_MS
       const elapsed = nowMs - Date.parse(r.ts)

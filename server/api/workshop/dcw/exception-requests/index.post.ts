@@ -19,7 +19,7 @@ export default defineApiHandler(async (event) => {
   if (!recipe) throw new AppError(404, 'NOT_FOUND', `Recipe 不存在: ${recipeId}`)
   requireLineMode(user, recipe.lineId, 'operate')
   const overrides = Array.isArray(body.overrides) ? body.overrides : []
-  const effective = recipe.params.map(p => {
+  const effective = recipe.params.map((p) => {
     const o = overrides.find(x => x.nodeId === p.nodeId)
     return { nodeId: p.nodeId, value: o ? Number(o.value) : Number(p.value) }
   })

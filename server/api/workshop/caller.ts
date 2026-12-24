@@ -39,7 +39,10 @@ export function assertNotAgentToken(event: H3Event): void {
   const token = auth?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
   if (!token) return
   let agent: unknown
-  try { agent = getWorkshopManager().findByToken(token) } catch { agent = null }
+  try {
+    agent = getWorkshopManager().findByToken(token)
+  }
+  catch { agent = null }
   if (agent) throw new AppError(403, 'HUMAN_REQUIRED', '该治理操作仅允许人类会话（manual/operate）；Agent token 不可发起、裁决或执行例外/审批')
 }
 

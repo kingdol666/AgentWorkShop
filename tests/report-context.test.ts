@@ -35,7 +35,6 @@ const svc = await import('../server/services/workshop/ontology/ontology.service'
 const { resetOntologyRepo } = await import('../server/services/workshop/ontology/repo')
 const { reportContextOf, collectReportContext } = await import('../server/plugins-builtin/diag-bridge/host/snapshot.mjs')
 
-const LINE_ID = 'ln-r21-ctx'
 const DAQ_NODE_ID = 'dn-r21-sp'
 
 // 线 / 产品 / 控制节点(holdObserve.daqId 回指观测 DAQ 节点)

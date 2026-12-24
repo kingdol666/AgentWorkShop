@@ -66,11 +66,22 @@ export function effectiveModeOfAgent(agentId: string): EffectiveModeResult {
     const lineIds = new Set<string>()
     for (const b of bindings) {
       if (b.kind === 'line-recipe') lineIds.add(b.nodeId)
-      if (b.kind === 'dcw') { const n = getDcwController().byId(b.nodeId); if (n?.lineId) lineIds.add(n.lineId) }
-      if (b.kind === 'recipe') { const l = getDcwRecipeRepo().byId(b.nodeId)?.lineId; if (l) lineIds.add(l) }
+      if (b.kind === 'dcw') {
+        const n = getDcwController().byId(b.nodeId)
+        if (n?.lineId) lineIds.add(n.lineId)
+      }
+      if (b.kind === 'recipe') {
+        const l = getDcwRecipeRepo().byId(b.nodeId)?.lineId
+        if (l) lineIds.add(l)
+      }
     }
     if (lineIds.size > 0) {
-      const modes = [...lineIds].map(id => { try { return getDcwLineRepo().controlModeOf(id) } catch { return 'manual' } })
+      const modes = [...lineIds].map((id) => {
+        try {
+          return getDcwLineRepo().controlModeOf(id)
+        }
+        catch { return 'manual' }
+      })
       lineMode = modes.every(m => m === 'auto') ? 'auto' : 'manual'
     }
   }

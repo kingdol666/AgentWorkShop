@@ -24,7 +24,6 @@ import { lineIdOfBinding } from '@/server/services/workshop/agents/binding-authz
 import { getDcwLineRepo } from '@/server/services/workshop/dcw/dcw-line.repo'
 import { recordOps } from '@/server/services/workshop/ops/ops'
 import { recordModeAudit } from '@/server/services/workshop/dcw/recipe-exceptions'
-import { effectiveModeOfAgent, executionModeOfAgent } from '@/server/services/workshop/agents/execution-mode'
 
 const patchSchema = z.object({
   mode: z.enum(['observe', 'manual', 'auto']),

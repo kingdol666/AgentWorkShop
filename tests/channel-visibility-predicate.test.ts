@@ -86,3 +86,21 @@ test('公开频道在列表与详情同口径可见;私有频道对非成员两�
     f.db.close()
   }
 })
+
+test('admin 列表包含绑定产线的频道(visibleLines=null 不得误当无授权过滤)', () => {
+  const f = fixture()
+  try {
+    const admin = { id: 'u-admin', role: 'admin' }
+    const lineCh = f.channels.create({ name: 'Admin 产线频道', ownerUserId: admin.id })
+    f.db.prepare('UPDATE channels SET line_id = ? WHERE id = ?').run('ln-test', lineCh.id)
+
+    const adminIds = f.manager.listChannelsVisibleTo(admin).map(c => c.id)
+    assert.ok(adminIds.includes(lineCh.id), 'admin 列表必须包含绑线频道')
+
+    const daveIds = f.manager.listChannelsVisibleTo(dave).map(c => c.id)
+    assert.ok(!daveIds.includes(lineCh.id), '无产线授权的普通用户仍不可见绑线频道')
+  }
+  finally {
+    f.db.close()
+  }
+})

@@ -263,7 +263,7 @@ export interface RegisteredWorkspaceArtifact {
 /** 注册条目是否属于当前列出的相对目录层级(含嵌套后代,按完整相对路径回显) */
 function registeredForPath(registered: RegisteredWorkspaceArtifact[], segments: string[]): RegisteredWorkspaceArtifact[] {
   const prefix = segments.join('/')
-  return registered.filter(item => {
+  return registered.filter((item) => {
     const itemSegments = item.path.split('/').filter(Boolean)
     if (itemSegments.length <= segments.length) return false
     return prefix === '' || itemSegments.slice(0, segments.length).join('/') === prefix

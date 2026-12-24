@@ -30,7 +30,7 @@ registerHooks({
 })
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
-const { configureAmlRuntime, getAmlRuntime } = await import('../server/services/workshop/aml/runtime')
+const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { getDcwController } = await import('../server/services/workshop/dcw/dcw-controller')
 const { getDcwNodeRepo } = await import('../server/services/workshop/dcw/dcw-node.repo')
 const { DcwNode } = await import('../server/services/workshop/dcw/dcw-node')

@@ -159,7 +159,6 @@ export function assertRecipeOperation(
   //    (trial/apply 下发前挂起;update/rollback 不写设备,不受此闸影响)。
   const globalGate = (op === 'dispatch' || op === 'trial') && settingOf('security.recipeDispatchApproval') === true
   // dcw 点位轨的 manual 语义:覆盖本次批点的 dcw 绑定任一 manual 即挂审批(fail-safe)
-  const nodeManual = coveringBindings.some(b => b.mode === 'manual')
   const binding = recipeLevelGrant ?? coveringBindings[0]
   if (!binding) {
     // 理论上不可达(配方级授权或全部覆盖必有其一);fail-closed 防实现漂移
@@ -182,13 +181,11 @@ export function assertRecipeCreate(agentId: string, lineId: string): { ok: true,
   if (!lineId) return { ok: false, text: '新建配方需要明确产线(line_id 或 source_recipe_id 可推断)。' }
   const bindings = getAgentNodeBindingRepo().byAgent(agentId)
   let lineBound = false
-  let manualBound = false
   for (const b of bindings) {
     if (b.kind === 'line-recipe') {
       // 产线配方管理权:对该线全部配方(含新建)的管理授权锚
       if (b.nodeId === lineId) {
         lineBound = true
-        if (b.mode === 'manual') manualBound = true
       }
       continue
     }
@@ -196,7 +193,6 @@ export function assertRecipeCreate(agentId: string, lineId: string): { ok: true,
       const r = getDcwController().listRecipes().find(x => x.id === b.nodeId)
       if (r?.lineId === lineId) {
         lineBound = true
-        if (b.mode === 'manual') manualBound = true
       }
       continue
     }
@@ -204,7 +200,6 @@ export function assertRecipeCreate(agentId: string, lineId: string): { ok: true,
       const n = getDcwController().byId(b.nodeId)
       if (n?.lineId === lineId) {
         lineBound = true
-        if (b.mode === 'manual') manualBound = true
       }
     }
   }

@@ -120,7 +120,7 @@ export function startInterventionAssessmentScheduler(): void {
   if (!Number.isFinite(interval) || interval <= 0) return
   if (g.__awInterventionTimer) return
   const timer = setInterval(() => {
-    void runDueInterventionAssessments().catch(err => {
+    void runDueInterventionAssessments().catch((err) => {
       console.error('[intervention-scheduler] 定时判定失败:', err instanceof Error ? err.message : err)
     })
   }, interval)

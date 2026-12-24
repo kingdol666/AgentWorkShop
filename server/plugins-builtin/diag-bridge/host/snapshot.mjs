@@ -66,9 +66,15 @@ function reportContextOf({ line, cols, lineNodes, stamps, perNode, fromMs, toMs,
  */
 async function collectReportContext(ctx, line, lineNodes) {
   let dcw = null
-  let ontology = null
-  try { dcw = await ctx.services.get('dcw.context') } catch { dcw = null }
-  try { ontology = await ctx.services.get('ontology.context') } catch { ontology = null }
+  let ontology
+  try {
+    dcw = await ctx.services.get('dcw.context')
+  }
+  catch { dcw = null }
+  try {
+    ontology = await ctx.services.get('ontology.context')
+  }
+  catch { ontology = null }
 
   // ── spec_limits:每个 DAQ 测点对应的 DCW 控制节点规格上下限 ──
   const specItems = []
@@ -137,7 +143,7 @@ async function collectReportContext(ctx, line, lineNodes) {
             source: 'active-recipe',
           }
         })
-        .filter((it) => it.value != null)
+        .filter(it => it.value != null)
       setpoints = {
         status: 'active-recipe',
         reason: '',

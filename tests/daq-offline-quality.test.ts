@@ -16,13 +16,13 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { DaqNode } from '../server/services/workshop/daq/daq-node'
+import { DaqNodeRuntime, type DaqRuntimeHost } from '../server/services/workshop/daq/daq-runtime'
+
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
 process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-daq-offline-'))
 delete process.env.AW_BENCH_MODE
-
-import { DaqNode } from '../server/services/workshop/daq/daq-node'
-import { DaqNodeRuntime, type DaqRuntimeHost } from '../server/services/workshop/daq/daq-runtime'
 
 type SampleResult = number | null | undefined | { frame: unknown }
 
@@ -81,7 +81,9 @@ test('驱动返回 NaN(非数值)→ 质量降级,不得冒充有效读数', asy
 
 test('驱动抛错(连接拒绝/超时)→ offline/bad 并记录分类错误(既有路径锁定)', async () => {
   const node = makeNode(BASELINE)
-  const { host, published } = harness(() => { throw new Error('connect ECONNREFUSED 127.0.0.1:502') })
+  const { host, published } = harness(() => {
+    throw new Error('connect ECONNREFUSED 127.0.0.1:502')
+  })
   const rt = new DaqNodeRuntime(node, host)
 
   await rt.tick(T1)

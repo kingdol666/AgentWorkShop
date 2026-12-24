@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @stylistic/max-statements-per-line */
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { DcwNode } from '../server/services/workshop/dcw/dcw-node'

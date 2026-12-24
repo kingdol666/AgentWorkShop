@@ -19,7 +19,10 @@ export function getGovernanceDb(): DatabaseSync {
   }
   return db
 }
-export function __setGovernanceDbForTests(d: DatabaseSync): void { db = d; ensureGovernanceSchema(d) }
+export function __setGovernanceDbForTests(d: DatabaseSync): void {
+  db = d
+  ensureGovernanceSchema(d)
+}
 
 export function ensureGovernanceSchema(d: DatabaseSync): void {
   d.exec(`CREATE TABLE IF NOT EXISTS recipe_exception_requests (
@@ -62,17 +65,33 @@ export function ensureGovernanceSchema(d: DatabaseSync): void {
 
 export interface ExceptionParam { nodeId: string, value: number }
 export interface ExceptionRow {
-  id: string, recipeId: string, recipeVersion: number, lineId: string, params: ExceptionParam[], paramsHash: string,
-  limits: Record<string, unknown>, reason: string, risk: string, requestedBy: string, requestedAt: string, expiresAt: string,
-  status: 'pending' | 'approved' | 'denied' | 'expired' | 'consumed', decidedBy: string | null, decidedAt: string | null,
-  consumedAt: string | null, audit: Record<string, unknown>, tokenHash: string,
+  id: string
+  recipeId: string
+  recipeVersion: number
+  lineId: string
+  params: ExceptionParam[]
+  paramsHash: string
+  limits: Record<string, unknown>
+  reason: string
+  risk: string
+  requestedBy: string
+  requestedAt: string
+  expiresAt: string
+  status: 'pending' | 'approved' | 'denied' | 'expired' | 'consumed'
+  decidedBy: string | null
+  decidedAt: string | null
+  consumedAt: string | null
+  audit: Record<string, unknown>
+  tokenHash: string
 }
 
 export function hashParams(params: ExceptionParam[]): string {
   const norm = [...params].map(p => ({ nodeId: String(p.nodeId), value: Number(p.value) })).sort((a, b) => a.nodeId.localeCompare(b.nodeId))
   return createHash('sha256').update(JSON.stringify(norm)).digest('hex')
 }
-function hashToken(token: string): string { return createHash('sha256').update(token).digest('hex') }
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
 
 function rowToException(r: Record<string, unknown>): ExceptionRow {
   return {
@@ -87,8 +106,15 @@ function rowToException(r: Record<string, unknown>): ExceptionRow {
 }
 
 export function createExceptionRequest(input: {
-  recipeId: string, recipeVersion: number, lineId: string, params: ExceptionParam[], limits: Record<string, unknown>,
-  reason: string, risk: string, requestedBy: string, ttlMs?: number,
+  recipeId: string
+  recipeVersion: number
+  lineId: string
+  params: ExceptionParam[]
+  limits: Record<string, unknown>
+  reason: string
+  risk: string
+  requestedBy: string
+  ttlMs?: number
 }): { request: ExceptionRow, token: string } {
   if (!input.reason.trim()) throw new Error('例外申请必须填写原因')
   if (!input.risk.trim()) throw new Error('例外申请必须填写风险评估')
@@ -128,12 +154,12 @@ export function decideExceptionRequest(id: string, decide: { approved: boolean, 
   if (cur.status !== 'pending') return { ok: false, code: 'EXCEPTION_INVALID', message: `例外申请状态为 ${cur.status}，不可重复裁决` }
   const now = new Date()
   if (Date.parse(cur.expiresAt) <= now.getTime()) {
-    d.prepare("UPDATE recipe_exception_requests SET status='expired', decided_by=?, decided_at=?, audit_json=? WHERE id=? AND status='pending'")
+    d.prepare('UPDATE recipe_exception_requests SET status=\'expired\', decided_by=?, decided_at=?, audit_json=? WHERE id=? AND status=\'pending\'')
       .run(decide.decidedBy, now.toISOString(), JSON.stringify({ ...cur.audit, expiredBeforeDecision: true }), id)
     return { ok: false, code: 'EXCEPTION_INVALID', message: '例外申请已过期，默认拒绝' }
   }
   const status = decide.approved ? 'approved' : 'denied'
-  const info = d.prepare("UPDATE recipe_exception_requests SET status=?, decided_by=?, decided_at=?, audit_json=? WHERE id=? AND status='pending'")
+  const info = d.prepare('UPDATE recipe_exception_requests SET status=?, decided_by=?, decided_at=?, audit_json=? WHERE id=? AND status=\'pending\'')
     .run(status, decide.decidedBy, now.toISOString(), JSON.stringify({ ...cur.audit, decision: status, comment: decide.comment ?? '' }), id)
   if (Number(info.changes) !== 1) return { ok: false, code: 'EXCEPTION_INVALID', message: '裁决竞争失败（状态已变化）' }
   return { ok: true, request: getExceptionRequest(id)! }
@@ -141,8 +167,12 @@ export function decideExceptionRequest(id: string, decide: { approved: boolean, 
 
 /** 批次执行前只读校验（不消费）：绑定域/actor/hash/时效/状态；通过后由每参数 guard 原子消费。 */
 export function validateExceptionBatch(args: {
-  exceptionId: string, actor: string, recipeId: string, recipeVersion: number,
-  params: ExceptionParam[], nodes: ExceptionParam[],
+  exceptionId: string
+  actor: string
+  recipeId: string
+  recipeVersion: number
+  params: ExceptionParam[]
+  nodes: ExceptionParam[]
 }): { ok: true, row: ExceptionRow } | { ok: false, message: string } {
   const row = getExceptionRequest(args.exceptionId)
   if (!row) return { ok: false, message: `例外申请不存在: ${args.exceptionId}` }
@@ -160,8 +190,13 @@ const activeBatch = new Map<string, { paramsHash: string, actor: string, until: 
 
 /** 统一写守卫消费：仅 approved 且人类 actor/绑定/hash/时效全部一致才放行；单次原子消费。 */
 export function consumeApprovedException(args: {
-  exceptionId: string, recipeId?: string, recipeVersion?: number, actor?: string,
-  params: ExceptionParam[], target?: ExceptionParam, validateOnly?: boolean,
+  exceptionId: string
+  recipeId?: string
+  recipeVersion?: number
+  actor?: string
+  params: ExceptionParam[]
+  target?: ExceptionParam
+  validateOnly?: boolean
 }): { ok: true } | { ok: false, message: string } {
   const row = getExceptionRequest(args.exceptionId)
   if (!row) return { ok: false, message: `例外申请不存在: ${args.exceptionId}` }
@@ -170,7 +205,7 @@ export function consumeApprovedException(args: {
   if (args.recipeVersion != null && row.recipeVersion !== args.recipeVersion) return { ok: false, message: `例外绑定配方版本不匹配（审批 v${row.recipeVersion}，执行 v${args.recipeVersion}）` }
   if (!args.actor || row.requestedBy !== args.actor) return { ok: false, message: '例外仅限申请人本人在人类手动路径执行（actor 不匹配）' }
   if (Date.parse(row.expiresAt) <= now) {
-    getGovernanceDb().prepare("UPDATE recipe_exception_requests SET status='expired' WHERE id=? AND status IN ('pending','approved')").run(row.id)
+    getGovernanceDb().prepare('UPDATE recipe_exception_requests SET status=\'expired\' WHERE id=? AND status IN (\'pending\',\'approved\')').run(row.id)
     return { ok: false, message: '例外已过期' }
   }
   const wantHash = hashParams(args.params)
@@ -187,7 +222,7 @@ export function consumeApprovedException(args: {
   if (row.status !== 'approved') return { ok: false, message: `例外状态为 ${row.status}，未批准不可执行` }
   if (args.validateOnly) return { ok: true }
   const d = getGovernanceDb()
-  const info = d.prepare("UPDATE recipe_exception_requests SET status='consumed', consumed_at=? WHERE id=? AND status='approved' AND expires_at > ?")
+  const info = d.prepare('UPDATE recipe_exception_requests SET status=\'consumed\', consumed_at=? WHERE id=? AND status=\'approved\' AND expires_at > ?')
     .run(new Date(now).toISOString(), row.id, new Date(now).toISOString())
   if (Number(info.changes) !== 1) return { ok: false, message: '例外单次消费失败（并发/状态变化/过期）' }
   activeBatch.set(row.id, { paramsHash: wantHash, actor: args.actor, until: now + 60_000 })
@@ -197,9 +232,15 @@ export function consumeApprovedException(args: {
 /** 模式审计（每回合/每次切换）。 */
 export function recordModeAudit(entry: {
   scope: 'channel' | 'line' | 'binding' | 'session_binding' | 'turn'
-  scopeId: string, fromMode?: string | null, toMode?: string | null, actor: string,
-  confirm?: boolean, effectiveBefore?: string | null, effectiveAfter?: string | null,
-  promptVersion?: string | null, detail?: Record<string, unknown>,
+  scopeId: string
+  fromMode?: string | null
+  toMode?: string | null
+  actor: string
+  confirm?: boolean
+  effectiveBefore?: string | null
+  effectiveAfter?: string | null
+  promptVersion?: string | null
+  detail?: Record<string, unknown>
 }): void {
   try {
     getGovernanceDb().prepare(`INSERT INTO mode_audit
@@ -219,4 +260,3 @@ export function listModeAudit(filter?: { scope?: string, scopeId?: string }): Ar
     : getGovernanceDb().prepare('SELECT * FROM mode_audit ORDER BY at DESC LIMIT 200').all()
   return (rows as Record<string, unknown>[]).filter(r => !filter?.scope || r.scope === filter.scope)
 }
-

@@ -85,12 +85,21 @@ type LiveCacheEntry = { at: number, promise: Promise<{ ok: true, snapshot: Snaps
 const liveCache = new Map<string, LiveCacheEntry>()
 let liveFetcher: LiveStateFetcher | null = null
 
-export function __setLiveStateFetcherForTests(fn: LiveStateFetcher | null): void { liveFetcher = fn; liveCache.clear() }
-export function __resetLiveStateForTests(): void { liveFetcher = null; liveCache.clear() }
+export function __setLiveStateFetcherForTests(fn: LiveStateFetcher | null): void {
+  liveFetcher = fn
+  liveCache.clear()
+}
+export function __resetLiveStateForTests(): void {
+  liveFetcher = null
+  liveCache.clear()
+}
 
 function tsMs(ts: unknown): number {
   if (typeof ts === 'number' && Number.isFinite(ts)) return ts
-  if (typeof ts === 'string') { const n = Date.parse(ts); return Number.isFinite(n) ? n : Number.NaN }
+  if (typeof ts === 'string') {
+    const n = Date.parse(ts)
+    return Number.isFinite(n) ? n : Number.NaN
+  }
   return Number.NaN
 }
 
@@ -104,7 +113,9 @@ async function defaultFetchSnapshot(): Promise<{ snapshot: Snapshot }> {
   return { snapshot }
 }
 
-function cacheKey(lineId: string): string { return lineId || '_default' }
+function cacheKey(lineId: string): string {
+  return lineId || '_default'
+}
 
 async function fetchLiveSnapshot(lineId: string): Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> {
   const key = cacheKey(lineId)
@@ -159,8 +170,12 @@ export async function verifyWriteOutcome(args: {
   // R42 F-6：写后鉴定只信独立新鲜回读（readFresh），驱动器回声/缓存 readValue 不能冒充 ACK。
   // 即提供 outcome.ack='readback-verified' 也仍必须通过 readFresh 的独立回读一致性校验。
   let r: FreshReadResult
-  try { r = await readFresh(node.id) }
-  catch (err) { r = { ok: false, value: null, message: err instanceof Error ? err.message : String(err) } }
+  try {
+    r = await readFresh(node.id)
+  }
+  catch (err) {
+    r = { ok: false, value: null, message: err instanceof Error ? err.message : String(err) }
+  }
   if (!r.ok || typeof r.value !== 'number' || !Number.isFinite(r.value)) {
     return { ok: false, code: 'ACK_UNVERIFIED', message: `写后独立回读失败/无 ACK（驱动 ack=${outcome.ack ?? 'none'}；${r.message ?? '无读数'}）；不标记成功` }
   }
@@ -225,5 +240,3 @@ export async function evaluateRecipeWrite(args: {
 }
 
 export { ErrorCodes }
-
-
