@@ -23,6 +23,8 @@ import { getAgentNodeBindingRepo } from '@/server/services/workshop/agents/node-
 import { lineIdOfBinding } from '@/server/services/workshop/agents/binding-authz'
 import { getDcwLineRepo } from '@/server/services/workshop/dcw/dcw-line.repo'
 import { recordOps } from '@/server/services/workshop/ops/ops'
+import { recordModeAudit } from '@/server/services/workshop/dcw/recipe-exceptions'
+import { effectiveModeOfAgent, executionModeOfAgent } from '@/server/services/workshop/agents/execution-mode'
 
 const patchSchema = z.object({
   mode: z.enum(['observe', 'manual', 'auto']),
@@ -82,6 +84,11 @@ export default defineApiHandler(async (event) => {
       targetKind: 'channel',
       targetId: channelId,
       detail: { channelId, fromMode: current, toMode: body.mode, confirmed: body.confirm === true },
+    })
+    recordModeAudit({
+      scope: 'channel', scopeId: channelId, fromMode: current, toMode: body.mode, actor: user.id, confirm: body.confirm === true,
+      effectiveAfter: body.mode, promptVersion: 'MODE_POLICY_BLOCK v1',
+      detail: { channelId, lineId: channel.lineId ?? null, layers: effectiveSummary(channelId, channel.lineId ?? '') },
     })
     // 执行模式变更 → 回收成员运行时:下次装配由提示词注入新执行模式卡(与 twin-profile 同语义)
     try {

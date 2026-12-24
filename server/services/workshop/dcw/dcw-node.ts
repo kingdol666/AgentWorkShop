@@ -40,6 +40,8 @@ interface DcwNodeOptions {
   decimals?: number
   min?: number
   max?: number
+  absoluteMin?: number
+  absoluteMax?: number
   deviceBindingId?: string | null
   /** 多对多绑定(权威):deviceIds 去重列表 */
   deviceIds?: string[]
@@ -91,6 +93,9 @@ export class DcwNode {
   decimals: number
   min: number
   max: number
+  /** R42 可选设备绝对上限（缺省回退 min/max；与节点量程取交集，例外不可突破） */
+  absoluteMin?: number
+  absoluteMax?: number
   deviceBindingId: string | null
   /** 多对多设备绑定(权威字段;去重有序) */
   deviceIds: string[]
@@ -144,6 +149,8 @@ export class DcwNode {
     this.decimals = o.decimals ?? tpl?.decimals ?? 2
     this.min = o.min ?? tpl?.min ?? 0
     this.max = o.max ?? tpl?.max ?? 100
+    if (Number.isFinite(Number(o.absoluteMin))) this.absoluteMin = Number(o.absoluteMin)
+    if (Number.isFinite(Number(o.absoluteMax))) this.absoluteMax = Number(o.absoluteMax)
     const legacyD = o.deviceBindingId ?? null
     this.deviceIds = [...new Set([...(o.deviceIds ?? []), ...(legacyD ? [legacyD] : [])])].filter(Boolean)
     this.deviceBindingId = this.deviceIds[0] ?? legacyD ?? null
@@ -227,6 +234,8 @@ export class DcwNode {
       decimals: this.decimals,
       min: this.min,
       max: this.max,
+      ...(this.absoluteMin != null ? { absoluteMin: this.absoluteMin } : {}),
+      ...(this.absoluteMax != null ? { absoluteMax: this.absoluteMax } : {}),
       deviceBindingId: this.deviceBindingId,
       deviceIds: this.deviceIds,
       driverConfig: this.driverConfig,
@@ -262,6 +271,8 @@ export class DcwNode {
       decimals: row.decimals != null ? Number(row.decimals) : undefined,
       min: row.min != null ? Number(row.min) : undefined,
       max: row.max != null ? Number(row.max) : undefined,
+      ...(row.absoluteMin != null ? { absoluteMin: Number(row.absoluteMin) } : {}),
+      ...(row.absoluteMax != null ? { absoluteMax: Number(row.absoluteMax) } : {}),
       deviceBindingId: row.deviceBindingId === undefined ? undefined : (row.deviceBindingId == null ? null : String(row.deviceBindingId)),
       deviceIds: Array.isArray(row.deviceIds) ? row.deviceIds.map(String).filter(Boolean) : undefined,
       driverConfig: (row.driverConfig as Record<string, string | number | boolean>) ?? {},
@@ -318,6 +329,8 @@ export class DcwNode {
       decimals: this.decimals,
       min: this.min,
       max: this.max,
+      ...(this.absoluteMin != null ? { absoluteMin: this.absoluteMin } : {}),
+      ...(this.absoluteMax != null ? { absoluteMax: this.absoluteMax } : {}),
       deviceBindingId: this.deviceBindingId,
       deviceIds: this.deviceIds,
       // 凭据脱敏(同 daq 侧 toView;toRow 持久化不掩码)

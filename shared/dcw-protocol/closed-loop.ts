@@ -63,6 +63,12 @@ export interface DcwWriteMeta {
   benchArm?: 'no-interlock' | 'no-readback' | 'ungated'
   /** 安全控制字写入(如产线停线 MW0=0):非探索性设定值,豁免单步/间隔/保持窗等探索护栏;量程与审计仍走咽喉点 */
   controlCommand?: boolean
+  /** R42：人类已批准的超限例外（仅人类手动执行路径由服务端注入；agent/auto 不得设置） */
+  exceptionId?: string
+  exceptionActor?: string
+  exceptionRecipeId?: string
+  exceptionRecipeVersion?: number
+  exceptionParams?: Array<{ nodeId: string, value: number }>
   /** L3 判据(§5.1);无判读上下文为 null,不得臆造 */
   criterion?: DcwWriteCriterion | null
 }

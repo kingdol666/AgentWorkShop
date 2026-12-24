@@ -7,6 +7,7 @@ import { requireRole } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { getDcwController } from '@/server/services/workshop/dcw/dcw-controller'
 import { recordOps } from '@/server/services/workshop/ops/ops'
+import { recordModeAudit } from '@/server/services/workshop/dcw/recipe-exceptions'
 import type { LineInput } from '#shared/dcw-protocol'
 
 export default defineApiHandler(async (event) => {
@@ -15,6 +16,9 @@ export default defineApiHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const body = await readBody<Partial<LineInput>>(event) ?? {}
   const line = getDcwController().updateLine(id, body)
+  if (body.controlMode !== undefined) {
+    recordModeAudit({ scope: 'line', scopeId: id, toMode: line.controlMode, actor: user.id, confirm: (body as { confirm?: boolean }).confirm === true, promptVersion: 'MODE_POLICY_BLOCK v1' })
+  }
   // 改线名/描述/控制模式总闸都是产线域变更(controlMode 直接改变人工审批闸门)
   const changed = Object.keys(body)
   recordOps({

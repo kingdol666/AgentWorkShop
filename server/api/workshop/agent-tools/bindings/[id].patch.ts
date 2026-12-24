@@ -24,6 +24,7 @@ import { requireBindingAccess } from '@/server/services/workshop/agents/binding-
 import { resolveModeChange } from '@/server/services/workshop/agents/binding-mode'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { recordOps } from '@/server/services/workshop/ops/ops'
+import { recordModeAudit } from '@/server/services/workshop/dcw/recipe-exceptions'
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
@@ -49,6 +50,7 @@ export default defineApiHandler(async (event) => {
   }
   const fromMode = binding.mode
   const updated = repo.setMode(id, body.mode!)
+  recordModeAudit({ scope: 'binding', scopeId: id, fromMode, toMode: updated.mode, actor: user.id, confirm: body.confirm === true, promptVersion: 'MODE_POLICY_BLOCK v1', detail: { agentId: binding.agentId, kind: binding.kind } })
   // 模式切换留痕(产线 Co-Pilot P1:绑定 mode 切换此前无审计盲区)
   recordOps({
     actor: user.id,

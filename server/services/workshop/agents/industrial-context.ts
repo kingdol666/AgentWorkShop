@@ -23,7 +23,8 @@ import { limitsBreakdownOf } from '../dcw/param-limits'
 import { MES_REST_DRIVER_KIND, mesCatalogEntryOf } from '../mes/mes-controller'
 import { getDcwParamRepo } from '../dcw/param-map.repo'
 import { promptLocaleOf, tr, type PromptLocale } from './prompt-i18n'
-import { executionModeOfAgent } from './execution-mode'
+import { effectiveModeOfAgent, effectiveModePromptForAgent } from './execution-mode'
+import { promptBlockForMode } from '../shared/execution-mode-policy'
 
 /** 从属设备描述(名称/状态/实时遥测;数据驱动) */
 function describeTwin(bindId: string | null | undefined): string | null {
@@ -132,18 +133,9 @@ export function nodeSemanticCards(agentId: string, localeInput?: PromptLocale): 
   const cards: string[] = []
   let stale = 0
   const seen = new Set<string>()
-  // 执行模式卡(2026-10-28 三模式计划 M2):让 Agent 一开始就知道本频道的执行档位与后果
-  const execMode = executionModeOfAgent(agentId)
-  let modeCard: string
-  if (execMode === 'observe') {
-    modeCard = tr(locale, '### ⚙ 频道执行模式:observe(观察)—— 本频道为只读分析档:控制下发/配方操作/启停线工具均不可用,请专注数采集、台账查询与分析;若认为需要调整参数,请在结论中建议并由人执行', '### ⚙ Channel execution mode: observe (read-only) — control dispatch / recipe operations / line start-stop tools are unavailable; focus on data collection, ledger queries and analysis; suggest parameter changes in your conclusions and let a human execute them')
-  }
-  else if (execMode === 'manual') {
-    modeCard = tr(locale, '### ⚙ 频道执行模式:manual(手动)—— 本频道所有下发/配方/回退动作都会挂起等人工批准:下发前必须说明依据(数采/MES 证据),审批卡会向人类展示你的理由', '### ⚙ Channel execution mode: manual — every dispatch / recipe / rollback action waits for human approval: state your evidence (DAQ/MES) first; the approval card shows your rationale to the human')
-  }
-  else {
-    modeCard = tr(locale, '### ⚙ 频道执行模式:auto(默认,频道不加额外约束)—— 是否人工批准由产线总闸与你的绑定模式决定;自动执行的下发必须附带 hypothesis 依据,四层限界/单步上限/运行门照常生效', '### ⚙ Channel execution mode: auto (default; no extra channel-level constraint) — human approval is decided by the line master switch and your binding mode; automatic dispatches must carry a hypothesis, and the four-layer limits / step cap / run gate still apply')
-  }
+  // R42：统一 MODE_POLICY_BLOCK v1（三层有效模式 + manual/auto/observe 行为约束）
+  const effMode = effectiveModeOfAgent(agentId)
+  const modeCard = promptBlockForMode(effMode.mode, effMode.layers)
   for (const b of bindings) {
     // recipe / line-recipe 不是节点绑定,统一在下方按配方参数展开,不计入失效绑定
     if (b.kind !== 'dcw' && b.kind !== 'daq') continue
@@ -290,7 +282,8 @@ export function buildIndustrialContext(agentId: string, localeInput?: PromptLoca
       return ''
     }
   })
-  if (dcwIds.length === 0 && daqIds.length === 0 && recipeLineIds.every(x => !x) && managedLineIds.every(x => !x)) return ''
+  const modePrefix = effectiveModePromptForAgent(agentId)
+  if (dcwIds.length === 0 && daqIds.length === 0 && recipeLineIds.every(x => !x) && managedLineIds.every(x => !x)) return modePrefix
 
   const lineIds = [...new Set([
     ...dcwIds.map(id => getDcwController().byId(id)?.lineId ?? ''),
@@ -372,8 +365,8 @@ export function buildIndustrialContext(agentId: string, localeInput?: PromptLoca
     catch { /* MES 面未就绪(单测/降级)不阻断简报 */ }
     sections.push(lines.join('\n'))
   }
-  if (sections.length === 0) return ''
-  return tr(locale, `## 产线工况简报(实时;每次回合自动注入)\n${sections.join('\n\n')}`, `## Line condition brief (live; injected every turn)\n${sections.join('\n\n')}`)
+  if (sections.length === 0) return modePrefix
+  return `${modePrefix}\n\n${tr(locale, `## 产线工况简报(实时;每次回合自动注入)\n${sections.join('\n\n')}`, `## Line condition brief (live; injected every turn)\n${sections.join('\n\n')}`)}`
 }
 
 /**

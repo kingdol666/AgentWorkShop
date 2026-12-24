@@ -28,6 +28,7 @@ import { getDcwController } from '../../dcw/dcw-controller'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getActiveLineRun } from '../../dcw/line-run'
 import { executionModeOfAgent } from '../execution-mode'
+import { resolveEffectiveMode } from '../../shared/execution-mode-policy'
 import { settingOf } from '../../settings'
 
 export type RecipeOp = 'update' | 'dispatch' | 'trial' | 'rollback' | 'create'
@@ -151,8 +152,8 @@ export function assertRecipeOperation(
   //    auto 也强制人工审批 —— 手动模式下人类必须过目每一次写动作。
   //    频道层钳位(2026-10-28 三模式):Agent 所属频道 executionMode='manual' 时同理强制;
   //    'auto'(中性缺省)/'observe'(分发层已拒写,不可达)不改变本判定。
-  const lineManual = recipe.lineId ? getDcwLineRepo().controlModeOf(recipe.lineId) === 'manual' : false
-  const channelManual = executionModeOfAgent(agentId) === 'manual'
+  const lineMode = recipe.lineId ? getDcwLineRepo().controlModeOf(recipe.lineId) : 'manual'
+  const channelMode = executionModeOfAgent(agentId)
   // ⑤ 全局开关:security.recipeDispatchApproval(设置页「配方下发人工审批」)开启时,
   //    dispatch/trial 即便 auto 绑定也挂审批 —— 与设置项声明的语义一致
   //    (trial/apply 下发前挂起;update/rollback 不写设备,不受此闸影响)。
@@ -164,7 +165,13 @@ export function assertRecipeOperation(
     // 理论上不可达(配方级授权或全部覆盖必有其一);fail-closed 防实现漂移
     return { ok: false, text: `无权${opLabel}配方「${recipe.name}」:未找到有效授权绑定。` }
   }
-  return { ok: true, binding, hitlRequired: binding.mode === 'manual' || nodeManual || lineManual || channelManual || globalGate, activeContext: run }
+  const effective = resolveEffectiveMode({
+    channelMode,
+    lineMode,
+    bindingModes: (coveringBindings.length > 0 ? coveringBindings : [recipeLevelGrant!]).map(b => b.mode),
+  })
+  // 节点轨任一 manual / 频道 / line / 绑定缺失统一由共享策略合成；observe 同样强制人工（且分发层拒写）
+  return { ok: true, binding, hitlRequired: effective.mode === 'manual' || effective.mode === 'observe' || globalGate, activeContext: run }
 }
 
 /** 新建配方的授权门(尚无 recipe 可绑定):要求 Agent 在该线至少有一个授权锚
@@ -207,9 +214,10 @@ export function assertRecipeCreate(agentId: string, lineId: string): { ok: true,
       text: `无权在产线 ${lineId} 新建配方:你尚未持有该产线的任何授权锚(数控节点绑定、配方绑定或产线配方管理权)。新建配方会创建可下发的参数基线,必须由用户/lead 先授予 —— 绑定该线节点/配方,或授予产线配方管理权(kind='line-recipe';绑定首绑默认 manual,人工批准)。`,
     }
   }
-  const lineManual = getDcwLineRepo().controlModeOf(lineId) === 'manual'
-  const channelManual = executionModeOfAgent(agentId) === 'manual'
-  return { ok: true, hitlRequired: manualBound || lineManual || channelManual }
+  const lineMode = getDcwLineRepo().controlModeOf(lineId)
+  const channelMode = executionModeOfAgent(agentId)
+  const effective = resolveEffectiveMode({ channelMode, lineMode, bindingModes: bindings.filter(b => b.kind === 'dcw' || b.kind === 'recipe' || b.kind === 'line-recipe').map(b => b.mode) })
+  return { ok: true, hitlRequired: effective.mode === 'manual' || effective.mode === 'observe' }
 }
 
 /** 审批单载荷(结构化;前端审批卡渲染理由/参数/批次) */

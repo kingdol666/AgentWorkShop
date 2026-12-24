@@ -15,6 +15,11 @@
  * 仅类型引用(内联归一),无环。
  */
 import { getChannelTwinProfile } from '../aml/twin/channel-profile'
+import { getAgentNodeBindingRepo } from './node-bindings.repo'
+import { getDcwLineRepo } from '../dcw/dcw-line.repo'
+import { getDcwController } from '../dcw/dcw-controller'
+import { getDcwRecipeRepo } from '../dcw/dcw-recipe.repo'
+import { resolveEffectiveMode, promptBlockForMode, type EffectiveModeResult } from '../shared/execution-mode-policy'
 
 export type ExecutionMode = 'observe' | 'manual' | 'auto'
 
@@ -48,6 +53,35 @@ export function executionModeOfAgent(agentId: string): ExecutionMode {
     console.error(`[execution-mode] agent ${agentId} 归属解析失败,按 auto 兜底:`, err)
     return 'auto'
   }
+}
+
+/** R42：三层有效模式（channel × line 总闸 × 写相关绑定 mode），统一走共享纯函数。 */
+export function effectiveModeOfAgent(agentId: string): EffectiveModeResult {
+  const channelMode = executionModeOfAgent(agentId)
+  let lineMode: 'manual' | 'auto' = 'manual'
+  let bindingModes: Array<'manual' | 'auto'> = []
+  try {
+    const bindings = getAgentNodeBindingRepo().byAgent(agentId).filter(b => b.kind === 'dcw' || b.kind === 'recipe' || b.kind === 'line-recipe')
+    bindingModes = bindings.map(b => (b.mode === 'auto' ? 'auto' : 'manual'))
+    const lineIds = new Set<string>()
+    for (const b of bindings) {
+      if (b.kind === 'line-recipe') lineIds.add(b.nodeId)
+      if (b.kind === 'dcw') { const n = getDcwController().byId(b.nodeId); if (n?.lineId) lineIds.add(n.lineId) }
+      if (b.kind === 'recipe') { const l = getDcwRecipeRepo().byId(b.nodeId)?.lineId; if (l) lineIds.add(l) }
+    }
+    if (lineIds.size > 0) {
+      const modes = [...lineIds].map(id => { try { return getDcwLineRepo().controlModeOf(id) } catch { return 'manual' } })
+      lineMode = modes.every(m => m === 'auto') ? 'auto' : 'manual'
+    }
+  }
+  catch { /* 读取失败 fail-safe manual */ }
+  return resolveEffectiveMode({ channelMode, lineMode, bindingModes })
+}
+
+/** R42：统一 prompt 渲染块（MODE_POLICY_BLOCK v1）。 */
+export function effectiveModePromptForAgent(agentId: string): string {
+  const eff = effectiveModeOfAgent(agentId)
+  return promptBlockForMode(eff.mode, eff.layers)
 }
 
 /**

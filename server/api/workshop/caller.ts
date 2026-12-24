@@ -33,6 +33,16 @@ export function resolveCallerOrNull(event: H3Event): AgentInfo | null {
   }
 }
 
+/** R42：Agent token 访问人类专属治理端点时返回 403 HUMAN_REQUIRED（未认证仍由 resolveUser 返回 401）。 */
+export function assertNotAgentToken(event: H3Event): void {
+  const auth = getRequestHeader(event, 'authorization')
+  const token = auth?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
+  if (!token) return
+  let agent: unknown
+  try { agent = getWorkshopManager().findByToken(token) } catch { agent = null }
+  if (agent) throw new AppError(403, 'HUMAN_REQUIRED', '该治理操作仅允许人类会话（manual/operate）；Agent token 不可发起、裁决或执行例外/审批')
+}
+
 /**
  * 双域鉴权主体:Agent 实例 token(本 channel 成员语义)或用户 token(owner 语义)。
  * 记忆观察/策展等"agent 作业面 + 人类控制台"共用端点的统一入口:

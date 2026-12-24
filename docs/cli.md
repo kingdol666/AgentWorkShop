@@ -76,7 +76,7 @@ npx -p agentworkshop aw doctor     # 需要 aw 这个名字时用 -p 指定包
 | 包管理器 | `pnpm@11.9.0`（`packageManager`，仅源码开发需要） |
 | 模块形态 | ESM（`type: module`） |
 | 许可证 | `Apache-2.0` |
-| 当前版本 | 0.35.3（`package.json`） |
+| 当前版本 | 0.36.0（`package.json`） |
 
 ## 二、首次启动（Claude Code 式）
 
@@ -410,3 +410,4 @@ npm 安装的用户 `aw start` 直接启动，不会重新构建，也不需要 
 - **单实例**：运行实例在配置根写 `.runtime/aw.lock`（`{ pid, startedAt, mode, port }`），
   `aw stop` 据此终止进程树（Windows `taskkill /PID <pid> /T /F`，POSIX 先 SIGTERM 宽限 5s 再 SIGKILL）。
 - **窗口/Ctrl+C**：子进程 stdio inherit，SIGINT/SIGTERM 转发，Windows Git Bash / CMD / PS 均可。
+

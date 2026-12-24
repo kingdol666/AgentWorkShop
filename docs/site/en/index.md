@@ -11,9 +11,10 @@ import DocsHome from '../.vitepress/theme/DocsHome.vue'
 
 <DocsHome>
   <template #release-label>
-    <p class="aw-release-label">Version <i>v0.35.3 · released</i></p>
+    <p class="aw-release-label">Version <i>v0.36.0 · released</i></p>
   </template>
   <template #evidence-boundary>
     <p><strong>Simulator evidence, not physical PLC/HIL acceptance.</strong></p>
   </template>
 </DocsHome>
+

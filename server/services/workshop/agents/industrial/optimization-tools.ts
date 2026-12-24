@@ -25,6 +25,7 @@ import { attachExplorationVerdict, explorationIdentifiabilityPreflight, identGat
 import { preDispatchCrossCheck } from '../../aml/twin/cross-check-service'
 import { getActiveLineRun } from '../../dcw/line-run'
 import { currentExecutionScope } from '../execution-scope'
+import { currentProcessValue } from './readout'
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
@@ -69,11 +70,8 @@ export async function toolOptimizationExplore(agentId: string, args: {
     const tuneMin = binding?.tuning?.min ?? node.min
     const tuneMax = binding?.tuning?.max ?? node.max
     const direction = args.direction === 'down' ? -1 : 1
-    // u0 退化角修复(2026-11-17 fresh 环境 100% 复现):供给清值后 node.value=null,
-    // 旧逻辑 Number(node.value ?? 0)=0 → 提议值钳到量程下缘 → 步限 fail-closed。
-    // 改为「先读后探」:优先最近回读值,再实时只读回读锚定;都不可得才拒绝并给行动指引。
-    let controlBefore = node.value != null ? Number(node.value) : Number.NaN
-    if (!Number.isFinite(controlBefore) && node.readValue != null) controlBefore = Number(node.readValue)
+    // R39 I-01: 新鲜回读优先于陈旧的 AWS 下发值缓存（host 直写后 value 可能滞后）
+    let controlBefore = currentProcessValue(node).value ?? Number.NaN
     if (!Number.isFinite(controlBefore)) {
       const probe = await getDcwController().readNow(controlNodeId).catch(() => null)
       controlBefore = probe?.ok && probe.value != null ? Number(probe.value) : Number.NaN

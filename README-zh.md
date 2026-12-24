@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.35.3（已发布 2026-12-23）**。最新已发布版本为 [GitHub v0.35.3 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.35.3)；以该页面实际提供的版本和资产为准。
+当前源码版本：**v0.36.0（已发布 2026-12-23）**。最新已发布版本为 [GitHub v0.36.0 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.36.0)；以该页面实际提供的版本和资产为准。
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 
@@ -229,3 +229,4 @@ desktop/     Electron 外壳与安装器构建
 **内置模拟器例外：**`plc-node-simulator/` 单独采用 PolyForm Noncommercial License 1.0.0（见 [`plc-node-simulator/LICENSE`](./plc-node-simulator/LICENSE)），不适用 Apache-2.0，必须保留其 Required Notice，商业用途须先取得版权人的商业授权。
 
 <p align="center"><sub>简体中文 · <a href="./README.md">English</a> · <a href="https://kingdol666.github.io/AgentWorkShop/">文档站</a> · <a href="https://github.com/kingdol666/AgentWorkShop/releases">版本发布</a></sub></p>
+

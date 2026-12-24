@@ -79,7 +79,7 @@ npx -p agentworkshop aw doctor     # use -p when you want the name aw
 | Package manager | `pnpm@11.9.0` (`packageManager`, needed only for source development) |
 | Module format | ESM (`type: module`) |
 | License | `Apache-2.0` |
-| Current version | 0.35.3 (`package.json`) |
+| Current version | 0.36.0 (`package.json`) |
 
 ## 2. First start (the Claude Code experience)
 
@@ -445,3 +445,4 @@ and the TUI is `pnpm tui`.
   (Windows `taskkill /PID <pid> /T /F`; POSIX sends SIGTERM, waits 5 s, then SIGKILL).
 - **Window / Ctrl+C**: child processes inherit stdio and SIGINT/SIGTERM are forwarded, so Windows
   Git Bash / CMD / PS all work.
+

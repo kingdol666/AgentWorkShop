@@ -24,7 +24,7 @@
  */
 import { readValidatedBody } from 'h3'
 import { z } from 'zod'
-import { resolveUser } from '@/server/api/workshop/caller'
+import { resolveUser, assertNotAgentToken } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { zValidator } from '@/server/utils/validate'
 import { decideHitlRequest } from '@/server/services/workshop/agents/hitl-decision'
@@ -47,6 +47,7 @@ const respondSchema = z.object({
 })
 
 export default defineApiHandler(async (event) => {
+  assertNotAgentToken(event)
   const user = resolveUser(event)
   const body = await readValidatedBody(event, zValidator(respondSchema))
   const kind = body.kind

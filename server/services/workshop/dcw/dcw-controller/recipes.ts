@@ -295,6 +295,8 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     executionScope?: ExecutionScope
     /** 应急豁免:仅跳过 recipe 级频控(审批/四层限界/试验节拍照常) */
     emergency?: boolean
+    /** R42 人类已批准例外（仅由 human/manual 例外执行端点注入；agent/auto 不可设置） */
+    exception?: { id: string, actor: string, params: Array<{ nodeId: string, value: number }> }
   } = {}) {
     opts.executionScope?.assertActive()
     this.ensureLoop()
@@ -343,12 +345,19 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       agentTrialMeta?: Omit<DcwWriteMeta, 'source' | 'approvalId'>
       executionScope?: ExecutionScope
       emergency?: boolean
+      exception?: { id: string, actor: string, params: Array<{ nodeId: string, value: number }> }
     },
     overrides: Array<{ nodeId: string, value: number }>,
   ): Promise<RecipeRunView> {
     opts.executionScope?.assertActive()
     const repo = getDcwRecipeRepo()
     const recipeId = recipe.id
+    // R42：整批写前先做 live gate（停线/链路不可用/快照过期一律不创建成功写批次）
+    {
+      const { checkLiveGate } = await import('../recipe-write-guard')
+      const live = await checkLiveGate(recipe.lineId)
+      if (!live.ok) throw new AppError(409, live.code, live.message)
+    }
     // 声明式覆盖集:有 overrides 只写声明的节点(未声明参数保持现状,绝不顺带整批);
     // 无 overrides(手动应用/统一回退重下发)= 整批语义
     const effective = overrides.length > 0
@@ -364,14 +373,33 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           return o ? { ...p, value: o.value } : { ...p }
         })
       : effective
+    // R42 例外批次：在执行任何写之前校验绑定（human/manual/recipe/version/hash/expiry）与绝对上限。
+    if (opts.exception) {
+      const { validateExceptionBatch } = await import('../recipe-exceptions')
+      const v = validateExceptionBatch({
+        exceptionId: opts.exception.id, actor: opts.exception.actor,
+        recipeId: recipe.id, recipeVersion: recipe.version ?? 0, params: opts.exception.params, nodes: effective.map(p => ({ nodeId: p.nodeId, value: p.value })),
+      })
+      if (!v.ok) throw new AppError(400, ErrorCodes.EXCEPTION_INVALID, v.message)
+      const { checkHardLimits } = await import('../recipe-write-guard')
+      for (const p of effective) {
+        const node = this.repo.byId(p.nodeId)
+        if (!node) throw new AppError(404, ErrorCodes.NOT_FOUND, `例外执行节点不存在: ${p.nodeId}`)
+        const hard = checkHardLimits(node, p.value, { exceptionAllowed: true })
+        if (!hard.ok) throw new AppError(400, hard.code, `例外不可突破设备绝对上限/寄存器范围：${hard.message}`)
+      }
+    }
     const run = repo.createRun(recipe, effective, fullSnapshot)
     // Agent 下发族（trial 与非 trial 的 recipe_apply/propose）统一携带身份元数据：
     // 写账 source=agent → 审计归因 + Agent 互斥/回退冷却方向性对正式下发同样生效。
     // trial 曾是唯一入口，导致 recipe_apply 的非 trial 写入被记成 recipe（治理旁路）。
     const agentMeta: DcwWriteMeta | undefined = opts.agentDispatch && opts.agentTrialMeta
       ? { ...opts.agentTrialMeta, source: 'agent', ...(opts.agentApprovalId ? { approvalId: opts.agentApprovalId } : {}) }
-      : undefined
-    await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0, writeMeta: agentMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}) })
+      : (opts.exception ? { source: 'manual' as const, actor: opts.exception.actor } : undefined)
+    const writeMeta: DcwWriteMeta | undefined = opts.exception
+      ? { ...(agentMeta ?? { source: 'manual', actor: opts.exception.actor }), exceptionId: opts.exception.id, exceptionActor: opts.exception.actor, exceptionRecipeId: recipe.id, exceptionRecipeVersion: recipe.version ?? 0, exceptionParams: opts.exception.params }
+      : agentMeta
+    await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}) })
     let completedUnderLease = true
     try {
       opts.executionScope?.assertActive()
@@ -526,3 +554,4 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
 
   // ---------- 产线(实体 CRUD;节点/产品/配方挂载其下实现隔离) ----------
 }
+

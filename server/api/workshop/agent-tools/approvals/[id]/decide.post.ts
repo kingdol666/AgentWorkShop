@@ -1,11 +1,12 @@
 import { readBody, getRouterParam } from 'h3'
-import { resolveUser } from '@/server/api/workshop/caller'
+import { resolveUser, assertNotAgentToken } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { AppError } from '@/server/utils/errors'
 import { decideHitlRequest } from '@/server/services/workshop/agents/hitl-decision'
 import { sendHitlNote } from '@/server/services/workshop/runtime/platform-notice'
 
 export default defineApiHandler(async (event) => {
+  assertNotAgentToken(event)
   const user = resolveUser(event)
   const id = getRouterParam(event, 'id')!
   const body = await readBody<{ approved?: unknown, cancelled?: unknown, comment?: string, choice?: unknown }>(event) ?? {}

@@ -15,6 +15,9 @@ import { recordOps } from '../../ops/ops'
 import { getActiveLineRun } from '../line-run'
 import { benchModeEnabled } from '../../bench-mode'
 import type { ExecutionScope } from '../../agents/execution-scope'
+import { currentProcessValue } from '../../agents/industrial/readout'
+import { evaluateRecipeWrite, verifyWriteOutcome, guardError } from '../recipe-write-guard'
+import { writeTolerance } from '../dcw-runtime'
 
 // ================================================================
 // 只读预检谓词(产线 Co-Pilot P2:recipe_propose 整包方案的预审批校验)
@@ -112,6 +115,30 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     ) {
       reject(new AppError(409, ErrorCodes.CONFLICT, `产线 ${node.lineId} 未在运行,${srcForGuard === 'agent' ? 'Agent' : '人工'}参数设定被拒`))
     }
+    // R42 统一写守卫（所有非控制命令写路径，含 source=recipe/rollback/manual/agent）：
+    // 硬界限∩绝对上限∩寄存器范围 → 真实 host live gate → 仅人类例外可放宽软界限。
+    let exceptionUsed: string | undefined
+    if (!controlCommand) {
+      try {
+        const g = await evaluateRecipeWrite({
+          node,
+          eng,
+          lineId: node.lineId,
+          recipeId: meta?.exceptionRecipeId ?? recipeRunId ?? undefined,
+          recipeVersion: meta?.exceptionRecipeVersion,
+          exceptionId: meta?.exceptionId,
+          exceptionActor: meta?.exceptionActor,
+          skipRecipe: recipeRunId != null,
+          paramsSnapshot: meta?.exceptionParams,
+          commitException: false,
+        })
+        if (!g.ok) reject(guardError(g.code, g.message, g.code === 'RECIPE_HARD_LIMIT' || g.code === 'EXCEPTION_REQUIRED' ? 400 : 409))
+        else exceptionUsed = g.exceptionUsed
+      }
+      catch (err) {
+        reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err instanceof Error ? err.message : err)))
+      }
+    }
     // 写入限界分层联锁(param-limits):节点安全量程(结构层,驱动内 validateEng 结构性兜底)
     // ∩ 工艺参数基准限界 ∩ 活动产品限界 ∩ 活动配方工艺窗口 —— 逐层收窄取交集,
     // 手动 REST / Agent 工具 / 配方下发 / 回退四路共用本咽喉点,越界一律拒绝。
@@ -123,9 +150,12 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // 且中途应用新配方不应被旧批次配方窗口误伤;产品/参数基准层对配方下发照常约束。
     // 预检谓词(evaluateRecipeParamLimits)与本咽喉点共用同一断言:结果 ok=false 时
     // 复抛其捕获的原始错误 —— 拒绝语义/错误码/消息与原 inline throw 逐字节一致。
-    const limits = evaluateRecipeParamLimits(node, eng, { includeSoft: !benchNoInterlock, skipRecipe: recipeRunId != null })
-    if (!limits.ok) {
-      reject(limits.error ?? new AppError(400, ErrorCodes.VALIDATION_ERROR, limits.violations[0] ?? '写入限界校验失败'))
+    // R42：人类已批准例外时软层已由 guard 以例外模式校验，不再被旧断言二次拦截。
+    if (!exceptionUsed) {
+      const limits = evaluateRecipeParamLimits(node, eng, { includeSoft: !benchNoInterlock, skipRecipe: recipeRunId != null })
+      if (!limits.ok) {
+        reject(limits.error ?? new AppError(400, ErrorCodes.VALIDATION_ERROR, limits.violations[0] ?? '写入限界校验失败'))
+      }
     }
     const srcForLock = meta?.source ?? (recipeRunId ? 'recipe' : 'manual')
     const benchBypass = benchModeEnabled()
@@ -133,9 +163,8 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // 不依赖提示词也不依赖前端，驱动调用前完成拒绝。recipe/rollback 仍由其
     // 专用路径管理，避免启动批次时把整套配方误判为在线探索步。
     if ((srcForLock === 'agent' || srcForLock === 'manual') && !benchBypass && !controlCommand) {
-      const previous = typeof node.value === 'number'
-        ? node.value
-        : (typeof node.readValue === 'number' ? node.readValue : null)
+      // R39 I-01: 步长基准取新鲜回读优先，避免陈旧 value 导致步幅判断偏差
+      const previous = currentProcessValue(node).value
       try {
         assertStepLimit(node, eng, { includeSoft: !benchNoInterlock, skipRecipe: false }, previous)
       }
@@ -194,7 +223,38 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     const benchNoReadback = benchModeEnabled() && (meta?.benchArm === 'no-readback' || meta?.benchArm === 'ungated')
     const benchToleranceOverride = benchNoReadback ? Number.MAX_VALUE : undefined
     const prevValue = typeof node.value === 'number' ? node.value : null
+    // R42：例外 token 只在全部写前校验通过、即将驱动写入前原子消费（预检/步长/锁窗拒绝时不消费）。
+    if (!controlCommand && meta?.exceptionId) {
+      const mod = await import('../recipe-exceptions')
+      const c = mod.consumeApprovedException({
+        exceptionId: meta.exceptionId,
+        recipeId: meta.exceptionRecipeId,
+        recipeVersion: meta.exceptionRecipeVersion,
+        actor: meta.exceptionActor,
+        params: meta.exceptionParams ?? [{ nodeId: node.id, value: eng }],
+        target: { nodeId: node.id, value: eng },
+      })
+      if (!c.ok) reject(new AppError(409, ErrorCodes.EXCEPTION_INVALID, c.message))
+    }
     const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onDriverStart, meta)
+    // R42 写后独立新鲜回读鉴定：仅链路受理/回显/无回读 → readNow 新鲜回读，不通过不得标成功。
+    if (!controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
+      const fresh = await verifyWriteOutcome({
+        node, eng, outcome,
+        readFresh: async (nodeId) => {
+          const r = await this.readNow(nodeId)
+          return { ok: r.ok, value: r.value, message: r.message }
+        },
+        tolerance: writeTolerance(node),
+      })
+      if (!fresh.ok) {
+        outcome.ok = false
+        outcome.ack = 'unverified'
+        outcome.message = `${outcome.message}; ${fresh.message}`
+        node.state = 'error'
+        node.lastError = fresh.message
+      }
+    }
     // Keep the cancelled task receipt separate from the eventual driver response.
     // An accepted driver write still needs the ordinary safety lock and ledgers.
     const driverOutcome = outcome.driverOutcome ?? outcome
@@ -251,3 +311,5 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
 
   // ---------- 工艺参数映射面(用户/Agent 的唯一语义读写面)----------
 }
+
+

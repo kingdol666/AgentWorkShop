@@ -32,6 +32,7 @@ import { amlActivityForLine } from './aml-activity'
 import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, revalidateApprovedAction, sessionRecipeError } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
+import { currentProcessValue } from './readout'
 
 /** 候选包上限(防审批卡被刷屏;1~3 套) */
 const MAX_PACKAGES = 3
@@ -65,6 +66,16 @@ export interface RecipeProposePayloadParam {
   preflight: { ok: boolean, reason?: string }
 }
 
+/** R39 I-06: 预检被剔参数（结构化回传，便于 Agent/审批卡识别被过滤项与分步合规路径） */
+export interface RecipeProposeRejectedParam {
+  package: string
+  nodeId: string
+  paramName: string
+  from: number | null
+  to: number
+  reason: string
+}
+
 /** 审批单 payload(结构化审批卡与回执映射的共同事实源) */
 export interface RecipeProposePayload {
   schemaVersion: 1
@@ -73,6 +84,7 @@ export interface RecipeProposePayload {
   recipeVersion: number
   recipeParams: Array<{ nodeId: string, value: number }>
   packages: Array<{ name: string, rationale: string, params: RecipeProposePayloadParam[] }>
+  rejected?: RecipeProposeRejectedParam[]
 }
 
 /** 参数行的单行渲染(审批单 detail 文本降级 + 预检明细共用) */
@@ -215,6 +227,7 @@ export async function toolRecipePropose(agentId: string, args: {
   // Agent 配方下发在 write() 咽喉点按 source='agent' 执行单步上限,预检必须镜像同一判定。
   // 若需要放宽窗口,先由人通过 recipe_update 修改配方 min/max,再提交新提案。
   const preflightNotes: string[] = []
+  const rejectedParams: RecipeProposeRejectedParam[] = []
   for (const pkg of packages) {
     pkg.params = pkg.params.filter((p) => {
       const node = getDcwController().byId(p.nodeId)
@@ -223,6 +236,7 @@ export async function toolRecipePropose(agentId: string, args: {
         p.preflight = { ok: false, reason }
         p.paramName = label
         preflightNotes.push(`方案「${pkg.name}」${label}:${reason}(已剔除)`)
+        rejectedParams.push({ package: pkg.name, nodeId: p.nodeId, paramName: label, from: p.from ?? null, to: p.to, reason })
         return false
       }
       if (!node) return fail('节点已删除,参数不可下发')
@@ -231,8 +245,8 @@ export async function toolRecipePropose(agentId: string, args: {
       if (!recipe.params.some(rp => rp.nodeId === p.nodeId)) return fail('参数不在配方内(整包下发只能覆盖配方已有参数;新增参数请先走 recipe_update)')
       p.paramName = node.name
       if (p.from == null) {
-        // 服务端自取当前值:优先平台现值,其次读回值;都无则保持 null(审批卡显示 "?→to")
-        p.from = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
+        // R39 I-01: 新鲜回读优先；回读缺失/过期才退回 AWS 下发值缓存
+        p.from = currentProcessValue(node).value
       }
       if (!p.unit) p.unit = node.unit ?? ''
       // 提案预检必须含当前活动配方窗口;执行仍走 recipe 批量路径,但不得把越窗值带入审批。
@@ -279,6 +293,7 @@ export async function toolRecipePropose(agentId: string, args: {
     recipeVersion: recipe.version ?? 1,
     recipeParams: recipe.params.map(p => ({ nodeId: p.nodeId, value: p.value })),
     packages: alivePackages.map(pkg => ({ ...pkg, params: pkg.params.filter(p => p.preflight.ok) })),
+    ...(rejectedParams.length > 0 ? { rejected: rejectedParams } : {}),
   }
   const detail = [
     `整包方案审批:配方「${recipe.name}」v${recipe.version ?? 1}(产线 ${line?.name ?? recipe.lineId}),${alivePackages.length} 套候选方案。请在产线页结构化审批卡选择方案批准(或拒绝并附指导);未携带方案序号的批准按拒绝收敛。`,
@@ -289,7 +304,7 @@ export async function toolRecipePropose(agentId: string, args: {
       })
       return `方案「${pkg.name}」${pkg.rationale ? `:${pkg.rationale}` : ''}\n${rows.join('\n')}`
     }),
-    ...(preflightNotes.length > 0 ? [`预检剔除(不入下发集):`, ...preflightNotes.map(p => `  - ${p}`)] : []),
+    ...(preflightNotes.length > 0 ? [`预检剔除(不入下发集):`, ...preflightNotes.map(p => `  - ${p}`), '分步合规路径：被剔除参数不得绕过限界；请按节点单步上限拆成多个小步（每步步幅 ≤ stepLimit，温度≤2°C/速度≤5 m/min/张力≤5 N），分步提交 recipe_propose / recipe_trial 并逐小步等待 HITL 审批与回读。'] : []),
   ].join('\n')
 
   const approvalId = `recipe-propose:${recipeId}`
@@ -431,6 +446,9 @@ export async function toolRecipePropose(agentId: string, args: {
     return `- ${label} ${change}${node?.unit ?? ''}${ackTagOf(r)}${r.ok ? '' : r.verify?.verdict === 'unverified' ? ` 状态不确定:${String(r.message).slice(0, 80)}` : ` 被拒:${String(r.message).slice(0, 80)}`}`
   })
   const feedback = decision.comment ? `\n[人工反馈] ${decision.comment}` : ''
+  const rejectedNote = rejectedParams.length > 0
+    ? `\n[预检剔除 ${rejectedParams.length} 项，未下发] ${rejectedParams.map(r => `${r.paramName}:${r.reason}`).join('；')}。请勿绕行限界：按节点单步上限拆成多个小步（≤ stepLimit），分步提交 recipe_propose / recipe_trial 并逐次审批与回读。`
+    : ''
   // RSI WP-D1:回执附证据链(批次成效由 verdict 聚合,取代"自行回访"的提示词纪律)
   const evidenceBlock = recipeEvidenceText(recipeId, { limit: 3 })
   const runIdNote = evidenceBlock
@@ -440,7 +458,7 @@ export async function toolRecipePropose(agentId: string, args: {
   if (run.results.length > 0 && okN === 0 && acks.unverified === 0) {
     return {
       text: [
-        `整包下发失败:方案「${chosen.name}」已获批准,但整批下发 0/${run.results.length} 参数成功(典型:节点写入保持窗/节流未放行)。${runIdNote}${feedback}`,
+        `整包下发失败:方案「${chosen.name}」已获批准,但整批下发 0/${run.results.length} 参数成功(典型:节点写入保持窗/节流未放行)。${runIdNote}${feedback}${rejectedNote}`,
         `产线仍在运行原参数 —— 请${RECOVERY_RETRY_HINT},或用 recipe_rollback(recipe_id, to_last_good=true) 统一回退到已知良好版本;并把失败原因写入汇报提醒人类。`,
       ].join('\n'),
       isError: true,
@@ -452,7 +470,7 @@ export async function toolRecipePropose(agentId: string, args: {
       text: [
         `整批下发 ACK 鉴定未全绿:方案「${chosen.name}」已获批并下发,但设备证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified}(仅链路受理),失败 ${acks.failed}。${runIdNote}${feedback}`,
         ...rows,
-        `「未证实」=命令已发到链路但设备侧未确认生效(mqtt/http 等无回读驱动或回读超时);「失败」=写入被拒。请:①${RECOVERY_VERIFY_HINT};②${RECOVERY_TRACE_HINT};③把未证实/失败清单写入汇报提醒人类,劣化风险下用 recipe_rollback(recipe_id, dispatch=true) 统一回退。`,
+        `「未证实」=命令已发到链路但设备侧未确认生效(mqtt/http 等无回读驱动或回读超时);「失败」=写入被拒。请:①${RECOVERY_VERIFY_HINT};②${RECOVERY_TRACE_HINT};③把未证实/失败清单写入汇报提醒人类,劣化风险下用 recipe_rollback(recipe_id, dispatch=true) 统一回退。${rejectedNote}`,
       ].join('\n'),
       isError: true,
     }
@@ -462,6 +480,7 @@ export async function toolRecipePropose(agentId: string, args: {
       `方案「${chosen.name}」已获批准并整批下发,全部参数设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${runIdNote}${feedback}`,
       ...rows,
       '请等待工艺惯性后 daq_query 复测判读:有进步 → 效果回访时回写经验到知识库;劣化 → 立即 recipe_rollback(recipe_id, dispatch=true) 统一回退并通报。',
+      rejectedNote,
     ].filter(Boolean).join('\n'),
   }
 }

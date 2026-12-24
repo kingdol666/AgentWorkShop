@@ -12,7 +12,7 @@
 app:
   name: AgentWorkShop
   title: AgentWorkShop
-  version: 0.35.3
+  version: 0.36.0
   description: 基于 Nuxt 4 的配置驱动运行范式
 
 # 运行模式（dev/prod 实际由启动命令决定，此处仅作运行时展示）
@@ -218,3 +218,4 @@ aml:
     minRuns: 3
   uq:
     freshDays: 7    # 工件 UQ 校准保鲜天数(AW_AML_UQ_FRESH_DAYS),超期建议降级 unverified
+

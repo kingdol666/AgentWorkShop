@@ -30,7 +30,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.35.3 (released 2026-12-23)**. The latest published build is [v0.35.3](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.35.3); the release page lists its actual version and assets.
+Current source version: **v0.36.0 (released 2026-12-23)**. The latest published build is [v0.36.0](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.36.0); the release page lists its actual version and assets.
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 
@@ -227,3 +227,4 @@ Please **do not** open public issues for vulnerabilities — report privately vi
 **Bundled simulator exception:** `plc-node-simulator/` is licensed separately under the PolyForm Noncommercial License 1.0.0 (see [`plc-node-simulator/LICENSE`](./plc-node-simulator/LICENSE)); it is not covered by Apache-2.0, its required notice must be preserved, and commercial use requires a license from its copyright holder.
 
 <p align="center"><sub>English · <a href="./README-zh.md">简体中文</a> · <a href="https://kingdol666.github.io/AgentWorkShop/en/">Documentation</a> · <a href="https://github.com/kingdol666/AgentWorkShop/releases">Releases</a></sub></p>
+
