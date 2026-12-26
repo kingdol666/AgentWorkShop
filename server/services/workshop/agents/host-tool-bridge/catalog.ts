@@ -81,6 +81,7 @@ export const OBSERVER_READ_TOOL_NAMES = new Set([
   'line_context',
   'dcw_journal',
   'daq_query',
+  'daq_wait_stable',
   'daq_identifiability',
   'intervention_history',
   'operation_provenance',
