@@ -9,6 +9,10 @@ import { agentBadgeLabel } from '../agent-badge'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { getRecipeRollBackManager } from '../../dcw/recipe-rollback-manager'
+import { attachAssessment, interventionById, verdictDetailOf } from '../../aml/intervention-ledger'
+import { readTargetWindow } from './identifiability-tools'
+import { resolveRefFaces } from './tool-verify'
+import { assessJudgeWindows, formatJudgeStats } from './judge-statistics'
 import { requestManualApproval } from './manual-approval'
 
 /**
@@ -71,7 +75,15 @@ function resolveExplorationOptRecord(explorationId: string): OptimizationRecord 
  *  判定与执行分离:rollback 判定只入册,执行必须再调 dcw_rollback。
  *  鉴权:属主、同配方/产线配方绑定的 lead、或超时接管;跨配方仍拒绝。
  *  record_id 也接受 optimization_explore 回包的探索记录号(opt-exploration-*,解析为其所属优化记录)。 */
-export async function toolDcwJudge(agentId: string, args: { record_id?: string, verdict?: string, reason?: string }): Promise<{ text: string, isError?: boolean }> {
+export async function toolDcwJudge(agentId: string, args: {
+  record_id?: string
+  verdict?: string
+  reason?: string
+  /** 目标指标 DAQ 节点(R64):提供时对判读窗做统计判定并回填台账/参数经验 */
+  target_node_id?: string
+  /** 统计判读窗口秒数(10–300,缺省 60):前窗为写前 window,后窗为判定前最近 window */
+  window_seconds?: number | string
+}): Promise<{ text: string, isError?: boolean }> {
   const recordId = String(args.record_id ?? '').trim()
   const verdict = String(args.verdict ?? '').trim() as 'keep' | 'rollback' | 'uncertain'
   const reason = String(args.reason ?? '').trim()
@@ -107,17 +119,95 @@ export async function toolDcwJudge(agentId: string, args: { record_id?: string, 
   const owner = record.agentId === agentId
   const auth = requireDcwBinding(agentId, record.nodeId, '判定该记录')
   if ('error' in auth && !recipeJudge && !owner) return auth.error
+  const targetNodeId = String(args.target_node_id ?? '').trim()
+  let windowSeconds = 60
+  const rawWindow = args.window_seconds
+  if (rawWindow !== undefined && rawWindow !== null && String(rawWindow).trim() !== '') {
+    const n = Number(rawWindow)
+    if (!Number.isFinite(n) || n < 10 || n > 300) {
+      return { text: `window_seconds 必须是 10–300 之间的数字(秒)(收到 ${String(rawWindow)})。`, isError: true }
+    }
+    windowSeconds = Math.round(n)
+  }
+  if (targetNodeId) {
+    const faces = resolveRefFaces(agentId)
+    const readable = new Set([...faces.daqBoundNodes, ...faces.channelLineNodes])
+    if (!readable.has(targetNodeId)) {
+      return {
+        text: `无权读取目标指标节点 ${targetNodeId}。你可读的数采节点:${[...readable].join(', ') || '(无)'}（请绑定数采节点或让频道绑定产线）。`,
+        isError: true,
+      }
+    }
+    if ((verdict === 'keep' || verdict === 'rollback') && record.interventionId) {
+      const existing = interventionById(record.interventionId)
+      const writeAt = Date.parse(existing?.ts ?? record.setAt)
+      if (Number.isFinite(writeAt) && Date.now() - writeAt < windowSeconds * 1000) {
+        const elapsed = Math.max(0, Math.round((Date.now() - writeAt) / 1000))
+        return { text: `判读窗未满：距写入仅 ${elapsed}s，需至少 window_seconds=${windowSeconds}s 后再带 target_node_id 调 dcw_judge（可先用 daq_wait_stable 等稳定）。本次未落判定，记录保持 open。`, isError: true }
+      }
+    }
+  }
   try {
     const finalReason = takeover
       ? `[${staleTakeover ? '接管孤儿记录,原属主超时未判定' : '同配方绑定接管'}:原属主 ${record.agentId ?? '?'}] ${reason}`
       : reason
     const updated = rb.judge(record.id, verdict, finalReason, 'agent', agentId, { takeover, actorName: agentBadgeLabel(agentId) })
+    let statNote = ''
+    if (targetNodeId && (verdict === 'keep' || verdict === 'rollback')) {
+      if (!record.interventionId) {
+        statNote = '；该优化记录无干预台账关联，未做统计判读（仅粗粒度判定，不生成结构化参数经验）'
+      }
+      else {
+        try {
+          const existing = interventionById(record.interventionId)
+          const writeAt = Date.parse(existing?.ts ?? record.setAt)
+          const windowMs = windowSeconds * 1000
+          const nowMs = Date.now()
+          if (!Number.isFinite(writeAt)) {
+            statNote = '；优化记录缺少有效写入时间，未做统计判读（仅粗粒度判定）'
+          }
+          else {
+            const pre = await readTargetWindow(targetNodeId, writeAt - windowMs, writeAt)
+            const post = await readTargetWindow(targetNodeId, nowMs - windowMs, nowMs)
+            const assessment = assessJudgeWindows(pre.values, post.values)
+            if (!assessment.ok || !assessment.verdict || !assessment.code) {
+              statNote = `；统计判读未完成:${assessment.reason}（仅粗粒度判定，不生成结构化参数经验）`
+            }
+            else {
+              const v = assessment.verdict
+              const attached = attachAssessment(record.interventionId, {
+                verdict: assessment.code,
+                effect: v.effect,
+                ciLow: v.ciLow,
+                ciHigh: v.ciHigh,
+                mde: v.mde,
+                targetNodeId,
+                detail: {
+                  ...verdictDetailOf(v),
+                  via: 'dcw-judge-stat',
+                  judgeVerdict: verdict,
+                  recordId: record.id,
+                  reason,
+                },
+              })
+              statNote = `；统计判读${attached ? '已回填台账' : '回填失败'}:${formatJudgeStats(pre.mean, post.mean, v.effect, v.ciLow, v.ciHigh, v.mde, assessment.code)}${attached ? '（已进入参数经验/改进提案链，异步落库）' : ''}`
+            }
+          }
+        }
+        catch (err) {
+          statNote = `；统计判读取数失败:${err instanceof Error ? err.message : String(err)}（仅粗粒度判定）`
+        }
+      }
+    }
+    else if (verdict === 'keep' || verdict === 'rollback') {
+      statNote = '；未提供 target_node_id（及 window_seconds），仅粗粒度收口，不生成结构化参数经验；若需参数经验/改进提案，请在判读窗满后带 target_node_id 调用'
+    }
     const next = verdict === 'rollback'
       ? '判定已入册(判定不自动改 PLC)。节点级 dcw_rollback 在权限模型 v2 已停用:回退执行由用户在数采中心或数控节点详情页操作,配方整批恢复用 recipe_rollback;系统越窗兜底仍会自动回退。'
       : verdict === 'keep'
-        ? `已定档为已验证经验${updated.recipeId ? '(配方已标记 lastGood)' : ''}。`
+        ? `已定档为 keep${updated.recipeId ? '(配方可标记 lastGood)' : ''}。`
         : '记录保持 open,继续观察或等下次设定关闭。'
-    return { text: `判定已入册:记录 ${record.id}${record.id !== recordId ? `(探索记录 ${recordId} 所属)` : ''} → ${verdict}(${reason})。${next}` }
+    return { text: `判定已入册:记录 ${record.id}${record.id !== recordId ? `(探索记录 ${recordId} 所属)` : ''} → ${verdict}(${reason})。${next}${statNote}` }
   }
   catch (err) {
     return { text: `判定失败:${err instanceof Error ? err.message : String(err)}`, isError: true }

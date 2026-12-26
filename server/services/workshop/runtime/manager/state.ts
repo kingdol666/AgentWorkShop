@@ -738,7 +738,8 @@ export abstract class ManagerState extends ManagerContracts {
         lineId: fact.lineId ?? '',
         recipeId,
         sourceKind: 'intervention',
-        sourceId: fact.eventId,
+        // 同一次配方试验/下发(run)多节点事件共用一个提案，避免一批 5 节点生成 5 条重复候选
+        sourceId: fact.recipeRunId ? `run:${fact.recipeRunId}` : fact.eventId,
         title: `配方固化候选：${fact.nodeName ?? '节点'} ${fact.fromValue ?? '?'}→${fact.toValue ?? '?'}`,
         detail: `判定 ${fact.verdict}，effect=${fact.effect ?? '?'}；建议用 recipe_update 固化（需 HITL 审批）`,
         evidence: {

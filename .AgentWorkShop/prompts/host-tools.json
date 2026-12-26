@@ -955,13 +955,13 @@
   {
     "name": "dcw_judge",
     "label": "DCW Judge",
-    "description": "对你发起的优化记录(调控 step)落判定。keep=已验证经验(配方可标 lastGood);rollback=判定应回退(判定入册后必须再调 dcw_rollback 执行,判定不自动改 PLC);uncertain=证据不足保持观察。判定必须引用数采证据(daq_query 窗口数据),禁止无证据判定。",
+    "description": "对你发起的优化记录(调控 step)落判定。keep=粗粒度达标(配方可标 lastGood);rollback=判定应回退(判定入册后必须再调 dcw_rollback 执行,判定不自动改 PLC);uncertain=证据不足保持观察。判定必须引用数采证据(daq_query 窗口数据),禁止无证据判定。R64:若提供 target_node_id(目标指标 DAQ 节点,须在你的数采可见面内)与 window_seconds(10–300,缺省 60),且距写入已满一个窗,平台会取写前窗与判定前稳定窗序列做可辨识性统计判读(effect/CI/MDE/verdict)并回填台账,进而生成结构化参数经验/改进提案;不提供则只做粗粒度判定,不生成参数经验。",
     "parameters": {
       "type": "object",
       "properties": {
         "record_id": {
           "type": "string",
-          "description": "优化记录 id(dcw_control 下发成功后返回)"
+          "description": "优化记录 id(下发成功后返回,opt-*)"
         },
         "verdict": {
           "type": "string",
@@ -975,6 +975,14 @@
         "reason": {
           "type": "string",
           "description": "判定理由(必须引用具体数值/时间窗证据)"
+        },
+        "target_node_id": {
+          "type": "string",
+          "description": "目标指标 DAQ 节点 id(可选;提供时做统计判读并回填参数经验,须在数采可见面内)"
+        },
+        "window_seconds": {
+          "type": "number",
+          "description": "统计判读窗口秒数(10–300,缺省 60;前窗=写前 window,后窗=判定前最近 window)"
         }
       },
       "required": [
