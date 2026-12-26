@@ -33,6 +33,19 @@
       }
     }
   },
+  "dcw_judge": {
+    "description": "Record a verdict on your optimization record: keep (coarse pass; recipe may be marked lastGood), rollback (must be followed by the rollback execution tool; verdict never edits the PLC), or uncertain (keep observing). Cite concrete DAQ evidence; no evidence-free verdicts. R64: when target_node_id (target-metric DAQ node readable to you) and window_seconds (10–300, default 60) are provided and at least one window has elapsed since the write, the platform runs an identifiability assessment on pre-write and current stable windows (effect/CI/MDE/verdict), writes it back to the ledger and feeds structured parameter experience / improvement proposals. Without target_node_id the verdict stays coarse and creates no structured parameter experience.",
+    "parameters": {
+      "properties": {
+        "target_node_id": {
+          "description": "Target-metric DAQ node id (optional; enables statistical assessment and structured parameter experience; must be readable to you)"
+        },
+        "window_seconds": {
+          "description": "Assessment window in seconds (10–300, default 60; pre-window = window before write, post-window = latest window before judgment)"
+        }
+      }
+    }
+  },
   "daq_query": {
     "description": "Query historical/live data for DAQ nodes you can access. Access is granted either by direct node binding or by the channel's line binding (read-only for all DAQ nodes on that line). Filters: line/product/recipe/run/time window/downsampling (product and recipe filters use per-sample tags, so a specific batch can be selected precisely). Results carry physical meaning (semantics, unit, range, statistics, recent series). By default only the **current active batch (active recipe)** is queried; pass scope=all explicitly to compare across recipes or review full history.",
     "parameters": {
