@@ -17,6 +17,7 @@
 export { toolMyIndustrialNodes, toolDcwControl } from './dcw-tools'
 export { toolParamControl } from './param-tools'
 export { toolDaqQuery, toolDaqFrames } from './daq-tools'
+export { toolDaqWaitStable } from './stability-tools'
 export { toolDaqExport } from './daq-export'
 export { toolDcwJudge, toolDcwRollback, toolDcwJournal } from './dcw-judge-tools'
 export { toolOpsLog, toolRecipeLog, toolRecipeCatalog, toolRecipeCreate, toolLineContext, toolRecipeVersions, toolRecipeUpdate, toolRecipeRollback, toolRecipeTrial, toolRecipeApply } from './ops-tools'

@@ -19,6 +19,7 @@ import { toolOptimizerCancel, toolOptimizerCapabilities, toolOptimizerPlanGet, t
 import { toolIndustrialResources } from '../../industrial/resources-tools'
 import { toolOntologyCompilePreview, toolOntologyDraftAutofix, toolOntologyDraftCreate, toolOntologyDraftUpdate, toolOntologyDraftValidate, toolOntologyNodeNeighbors, toolOntologyPublishPropose, toolOntologyRuleExplain, toolOntologySceneInspect, toolOntologyVersionCompare } from '../../industrial/ontology-tools'
 import { toolOperationProvenance } from '../../industrial/provenance-tools'
+import { toolDaqWaitStable } from '../../industrial/stability-tools'
 import { toolParamExperienceQuery } from '../../industrial/param-experience-tools'
 import { toolParamProposal } from '../../industrial/parameter-tools'
 
@@ -62,6 +63,7 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['dcw_control', (agentId, args, channelId) => toolDcwControl(agentId, args as { node_id?: string, value?: number | string, hypothesis?: string, task_id?: string }, channelId)],
   ['param_control', (agentId, args, channelId) => toolParamControl(agentId, args as { param?: string, value?: number | string, hypothesis?: string, task_id?: string, line_id?: string }, channelId)],
   ['daq_query', (agentId, args, _channelId, sessionScope) => toolDaqQuery(agentId, args as Parameters<typeof toolDaqQuery>[1], sessionScope as DaqQueryExecutionScope | undefined)],
+  ['daq_wait_stable', (agentId, args, _channelId, sessionScope) => toolDaqWaitStable(agentId, args as Parameters<typeof toolDaqWaitStable>[1], sessionScope as DaqQueryExecutionScope | undefined)],
   ['daq_export', (agentId, args, _channelId, sessionScope, workspaceRoot) => toolDaqExport(agentId, args as Parameters<typeof toolDaqExport>[1], sessionScope, workspaceRoot)],
   ['daq_frames', (agentId, args, _channelId, sessionScope) => toolDaqFrames(agentId, args as Parameters<typeof toolDaqFrames>[1], sessionScope)],
   // P1/P2(科学探索计划):可辨识性预检与干预台账查询(全只读)
