@@ -46,6 +46,12 @@ export interface HarnessCapabilities {
    *  - per_turn    —— 下一回合装配(pi 工具文件)。
    */
   toolRefresh?: 'native' | 'list_changed' | 'per_turn'
+  /**
+   * 回合最终文本兜底收口：仅用于 MCP 桥未稳定就绪、无法保证调用 complete_task 的 harness
+   * （codex/dsh）。工具面可靠的引擎（aw-pi/omp 等）必须显式调用 complete_task，否则
+   * 中间状态说明会被误当交付物隐式收口（R63-3 实机缺陷）。
+   */
+  implicitCompletionFallback?: boolean
 }
 
 /**
@@ -92,9 +98,11 @@ const opencodeCaps: HarnessCapabilities = {
 }
 const codexCaps: HarnessCapabilities = {
   steer: true, supervise: true, hitl: true, terminal: false, contextStats: true, compact: true,
+  implicitCompletionFallback: true,
 }
 const dshCaps: HarnessCapabilities = {
   steer: false, supervise: true, hitl: true, terminal: false, contextStats: true, compact: false,
+  implicitCompletionFallback: true,
 }
 const claudeCaps: HarnessCapabilities = {
   // claude 没有 onTurnSettled(SDK 控制面只有 interrupt/setModel 等,无 compact API),
@@ -347,6 +355,11 @@ export function toolRefreshOf(harness: string): 'native' | 'list_changed' | 'per
 /** 某 harness 的连续性能力(§6.3;未知 harness 按 per_turn 最保守处理,不虚假承诺复用) */
 export function harnessContinuityMode(harness: string): HarnessContinuityMode {
   return HARNESS_REGISTRY[harness]?.continuityMode ?? 'per_turn'
+}
+
+/** 回合最终文本兜底收口能力(仅 codex/dsh 等桥不稳引擎开启;未知 harness 保守关闭) */
+export function harnessImplicitCompletionFallback(harness: string): boolean {
+  return HARNESS_REGISTRY[harness]?.capabilities.implicitCompletionFallback === true
 }
 
 /** 按 harness 装配 AgentInterface(未知 harness 抛 UNKNOWN_HARNESS) */

@@ -46,6 +46,7 @@ export async function handleCompleteTask(
   ws: AgentWorkspace,
   activeRootTaskId?: string,
   verifyGoal?: GoalCompletionVerifier,
+  role?: 'lead' | 'worker',
 ): Promise<HostToolResult> {
   const summary = args.summary as string
   const deliverable = args.deliverable as string | undefined
@@ -83,6 +84,16 @@ export async function handleCompleteTask(
     }
     catch {
       return { text: `任务 ${taskId} 已被平台${current.state === 'CANCELED' ? '取消' : '判定失败'},无需再完成,请继续处理队列下一项。` }
+    }
+  }
+  // R63-4 实机缺陷：worker 在普通消息回合用显式 task_id 把尚未进入执行回合的
+  // SUBMITTED/ASSIGNED 任务直接 complete_task，任务记账绕过 assign/lease（状态
+  // 长期停在 0% 直到聊天回合结束）。worker 只能在执行回合内收口已开工任务；
+  // 排队中的任务交给 assign 消息消费（lead 代收口/父任务验收不受此限）。
+  if (role === 'worker' && current && (current.state === 'SUBMITTED' || current.state === 'ASSIGNED')) {
+    return {
+      text: `任务 ${taskId} 仍处于排队/待接取(${current.state})，尚未进入执行回合，不能从普通消息回合直接完成。请等待该任务的 assign 消息推进状态后再 complete_task。`,
+      isError: true,
     }
   }
   // 完成门独立证据(P0,2026-11-13 实机 False-Done):

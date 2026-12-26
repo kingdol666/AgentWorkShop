@@ -60,9 +60,14 @@ const artifactEvent: AgentEvent = {
   artifact: { artifactId: 'artifact', name: 'output', parts: [{ text: 'Partial artifact output from the worker.' }] },
   lastChunk: true, totalChunks: 1,
 }
+const deliverableEvent: AgentEvent = {
+  kind: 'artifact',
+  artifact: { artifactId: 'deliverable', name: 'deliverable', parts: [{ text: 'Deliverable from the worker.' }] },
+  lastChunk: true, totalChunks: 1,
+}
 const lateError: AgentEvent = { kind: 'error', error: { code: 'LATE_ERROR', message: 'error after abort' } }
 
-function fixture(options: { runtimeReloadRequested?: () => boolean, hotReloadRuntime?: () => Promise<boolean>, initialState?: string, event?: AgentEvent, transitionGate?: Promise<void>, recallGate?: Promise<void>, lateError?: boolean, peer?: boolean, preflightError?: boolean, settlementError?: boolean, steerGate?: Promise<'steer' | 'deferred'>, recoveryHold?: boolean, invalidFence?: 'missing' | 'generation-only' | 'lease-only' | 'generation-mismatch' | 'lease-mismatch' | 'revoked', trustedSessionId?: string, messageSessionId?: string, sessionContextBlock?: string } = {}) {
+function fixture(options: { runtimeReloadRequested?: () => boolean, hotReloadRuntime?: () => Promise<boolean>, initialState?: string, event?: AgentEvent, extraEvent?: AgentEvent, transitionGate?: Promise<void>, recallGate?: Promise<void>, lateError?: boolean, peer?: boolean, preflightError?: boolean, settlementError?: boolean, steerGate?: Promise<'steer' | 'deferred'>, recoveryHold?: boolean, invalidFence?: 'missing' | 'generation-only' | 'lease-only' | 'generation-mismatch' | 'lease-mismatch' | 'revoked', trustedSessionId?: string, messageSessionId?: string, sessionContextBlock?: string } = {}) {
   const db = new DatabaseSync(':memory:')
   initWorkshopDb(db)
   db.exec('PRAGMA foreign_keys = OFF')
@@ -141,6 +146,7 @@ function fixture(options: { runtimeReloadRequested?: () => boolean, hotReloadRun
       await (context.workspace as unknown as { driverWrite: () => Promise<void> }).driverWrite()
       runStarted.resolve(context)
       if (options.event) yield options.event
+      if (options.extraEvent) yield options.extraEvent
       await finishRun.promise
       if (options.settlementError) failSettlement = true
       if (options.lateError) yield lateError
@@ -647,7 +653,7 @@ test('trusted clone session wins over stale message metadata', { timeout: 5000 }
 })
 
 test('an uninterrupted output still completes, relays, harvests and consumes', { timeout: 5000 }, async () => {
-  const f = fixture({ event: artifactEvent })
+  const f = fixture({ event: statusEvent, extraEvent: deliverableEvent })
   try {
     f.runtime.start()
     const context = await f.runStarted.promise
