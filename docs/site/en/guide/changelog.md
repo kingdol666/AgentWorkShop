@@ -1,3 +1,10 @@
+## v0.36.3 — DAQ query performance fix (2026-12-26)
+
+- **DAQ query P1 fix**: `tsdb.latest(nodeIds?)` now reads each requested node via the `(node_id, ts_ms DESC) LIMIT 1` index and `daq_query` passes its target nodes. Fixes the full-table `GROUP BY` that blocked the event loop, lost health probes and triggered backend restarts on large databases (R57 measured 18.5s → 11–19ms).
+- **Regression and live verification**: added a `latest(nodeIds)` regression test; the R57 OpenPLC performance-twin multi-agent loop completed two optimization rounds, recipe persistence with 14/14 readback verification and final retest on the fix.
+- **Release consistency**: version surfaces, `.output`, npm tarball, Windows desktop installer and GitHub Release assets/checksums all report 0.36.3.
+- **Verification**: full release gates (typecheck / ESLint / full unit suite / unit-mjs / i18n / CSS vars / docs / README lint / VitePress build / build / boot smoke); P2/P3 follow-ups remain recorded in the R57 report.
+
 ## v0.36.2 — channel list visibility fix, docs/site refresh and release consistency (2026-12-25)
 
 - **Channel list fix**: administrators no longer lose line-bound channels from the channel list (`listChannelsVisibleTo` no longer mis-filters when `visibleLines === null`); regression test added.

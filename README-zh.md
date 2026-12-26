@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.36.2（已发布 2026-12-25）**。最新已发布版本为 [GitHub v0.36.2 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.36.2)；以该页面实际提供的版本和资产为准。
+当前源码版本：**v0.36.3（已发布 2026-12-26）**。最新已发布版本为 [GitHub v0.36.3 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.36.3)；以该页面实际提供的版本和资产为准。
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 
@@ -177,9 +177,9 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 
 验收按 **aw-system-acceptance 六层流程**执行：T0 静态门禁 → T1 单元与契约 → T2 实机核心闭环 → T3 回归面 → T4 插件/工具面 → T5 发布产物冒烟。
 
-**v0.36.2 发布验收（2026-12-25）。** 修复管理员频道列表过滤反转缺陷（绑定产线的频道对 admin 不可见）并补回归测试；README、VitePress 站点与更新日志同步更新。发布门禁（typecheck、ESLint/RSI 红线、全量单测、unit-mjs、i18n、CSS 变量、docs 同步、README lint、VitePress 构建、生产构建与启动冒烟）以发布提交的 CI 与本地验收记录为准。
+**v0.36.3 发布验收（2026-12-26）。** 修复 R57 发现的 DAQ 查询 P1 性能缺陷：`daq_query` 在大库（476 万行 / 1.66 GB SQLite）上每次调用都对全表执行 `GROUP BY`（实测约 18.5s），阻塞事件循环并导致健康探针失联/后端重启；现通过 `TsdbPort.latest(nodeIds?)` 在 SQLite/Timescale 适配器按节点走 `(node_id, ts_ms DESC) LIMIT 1` 索引，并由 `daq_query` 传入目标节点（实测 11–19ms、6 并发 39ms、health 6ms），新增回归测试，保留无参兼容路径。R57 实机验证覆盖 OpenPLC 性能孪生、qwen-flash 多智能体两轮闭环优化、HITL 批准、配方固化 v2 及 14/14 参数回读。发布门禁（typecheck、ESLint/RSI 红线、全量单测、unit-mjs、i18n、CSS 变量、docs 同步、README lint、VitePress 构建、生产构建与启动冒烟）以发布提交的 CI 与本地验收记录为准。
 
-**真实控制器在环验收（v0.36.1 / v0.36.2，2026-12-24/25）。** 在隔离数据目录中连接真实 OpenPLC Runtime v4.4.1（IEC 61131-3 程序 50 ms 扫描，Modbus TCP + OPC UA）与 SIL 过程模型：连通性预检 52/52、产线供给 110/110、频道锻造 33/33、V1–V6 接入验收 70/0；手工创建频道/Worker 并绑定 AgentPrefab、提示词、工具白名单与 12 个写控节点；运行时元数据热切换下一回合生效；manual（2 张 HITL）/ 产线 manual 总闸（3 张 HITL）/ 产线+绑定全 auto（0 张 HITL）三组受治理参数优化作业闭环并逐参数回读；非产线工作区真实生成 28.8 KB 前端页面。EDA、AML 数据集构建、数据分析、配方版本与数采导出均实机跑通到平台门禁（AML 单批次短数据集训练后被 G1/G4 门槛如实拒绝注册）。
+**真实控制器在环验收（v0.36.1–v0.36.3，2026-12-24/26）。** 在隔离数据目录中连接真实 OpenPLC Runtime v4.4.1（IEC 61131-3 程序 50 ms 扫描，Modbus TCP + OPC UA）与 SIL 过程模型：连通性预检 52/52、产线供给 110/110、频道锻造 33/33、V1–V6 接入验收 70/0；手工创建频道/Worker 并绑定 AgentPrefab、提示词、工具白名单与 12 个写控节点；运行时元数据热切换下一回合生效；manual（2 张 HITL）/ 产线 manual 总闸（3 张 HITL）/ 产线+绑定全 auto（0 张 HITL）三组受治理参数优化作业闭环并逐参数回读；非产线工作区真实生成 28.8 KB 前端页面。EDA、AML 数据集构建、数据分析、配方版本与数采导出均实机跑通到平台门禁（AML 单批次短数据集训练后被 G1/G4 门槛如实拒绝注册）。
 
 **边界。** 真实控制器在环 + SIL 过程模型，不是物理 HIL；不宣称无人值守物理 PLC 写控或替代硬接线安全联锁；Mimosa 完整扫描未完成，不宣称安全通过。
 

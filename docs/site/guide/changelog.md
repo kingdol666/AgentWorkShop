@@ -1,3 +1,10 @@
+## v0.36.3 — DAQ 查询性能修复（2026-12-26）
+
+- **DAQ 查询 P1 修复**: `tsdb.latest(nodeIds?)` 按目标节点走 `(node_id, ts_ms DESC) LIMIT 1` 索引，`daq_query` 传入目标节点；修复大库下每次查询全表 `GROUP BY` 阻塞事件循环、健康探针失联并触发后端重启的问题（R57 实测 18.5s → 11–19ms）。
+- **回归与实机**: 新增 `latest(nodeIds)` 回归测试；R57 OpenPLC 性能孪生多智能体闭环在修复后完成 2 轮优化、配方固化 14/14 回读证实与最终复测。
+- **发布一致性**: 版本面、`.output`、npm tarball、Windows 桌面安装器与 GitHub Release 三资产/校验和同步 0.36.3。
+- **验证**: 完整发布门禁（typecheck / ESLint / 全量单测 / unit-mjs / i18n / CSS vars / docs / README lint / VitePress build / build / boot smoke）；P2/P3 后续项保留在 R57 报告。
+
 ## v0.36.2 — 频道列表可见性修复、文档/站点刷新与发布一致性（2026-12-25）
 
 - **频道列表修复**: 管理员频道列表不再丢失绑定产线的频道（`listChannelsVisibleTo` 对 `visibleLines === null` 的过滤反转修复，含回归测试）。

@@ -1,3 +1,11 @@
+## v0.36.3 — R57 DAQ 查询性能修复（2026-12-26）
+
+- **DAQ 查询性能 P1 修复**: `TsdbPort.latest(nodeIds?)` 新增目标节点参数；SQLite/Timescale 适配器在传入 `nodeIds` 时逐节点走 `(node_id, ts_ms DESC) LIMIT 1` 索引取最新样本，`daq_query` 工具传入本次查询目标节点，避免在 476 万行 / 1.66 GB SQLite 时序库上每次调用都执行全表 `GROUP BY`（R57 实测单次约 18.5s、阻塞事件循环并导致健康探针失联/后端重启）。无参调用保留兼容路径，调用方可由后续审计继续收敛。
+- **回归测试**: `tests/daq-storage-node-lookup.test.ts` 新增 `latest(nodeIds)` 仅返回指定节点且各自取最新值的用例；R57 实机复测单次查询 11–19ms、6 并发 39ms、`/api/health` 6ms，修复前后对比与补丁归档在 R57 验收目录。
+- **发布一致性**: `package.json`、`config.yml`、CLI/插件/SDK 文档、README 与站点版本标签统一 0.36.3；`.output`、npm tarball、Windows 桌面安装器与 GitHub Release 资产/校验和同步构建发布。
+- **已知后续项（未纳入本版本）**: R57 观察到的后端重启/取消后会话任务租约自动唤醒异常（P2）、`recipe_trial` 回执 run id 与活动批次号易混淆及 DAQ 单次漏采状态抖动（P3）继续记录在 R57 报告；P2 建议在下一轮长时多智能体实验前处理。
+- **验证**: typecheck、ESLint/RSI 红线、全量单测、unit-mjs、i18n、CSS 变量、docs 同步、README lint、VitePress 构建、生产构建与启动冒烟（以发布提交 CI 与本地验收记录为准）；R57 实机验证覆盖 OpenPLC 性能孪生、多智能体闭环、HITL 批准、配方固化和逐参数回读。
+
 ## v0.36.2 — R50 频道可见性修复、文档/站点刷新与发布一致性（2026-12-25）
 
 - **频道列表可见性修复**: 修复 `listChannelsVisibleTo` 对 admin（`visibleLines === null` 表示不限产线）的过滤反转，管理员频道列表不再丢失绑定产线的频道；补充回归测试 `tests/channel-visibility-predicate.test.ts`（2/2）。
