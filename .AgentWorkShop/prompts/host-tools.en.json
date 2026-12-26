@@ -86,6 +86,40 @@
       }
     }
   },
+  "daq_wait_stable": {
+    "description": "Wait adaptively until DAQ nodes are stable (read-only, never writes devices). Compares the means of two consecutive windows of window_seconds each from the last 2×window_seconds of 1s samples; returns only when every target node satisfies tolerance_pct for confirm_windows consecutive checks. Returns per-node means, relative diff %, range, sample counts, latest-sample age and verdict. Same authorization as daq_query (bound DAQ nodes or read-only channel line binding). Use after recipe_trial/recipe_apply instead of blind sleep plus repeated daq_query polling; returns as soon as stable and reports unstable nodes on timeout.",
+    "parameters": {
+      "properties": {
+        "node_ids": {
+          "description": "DAQ node ids to wait for (array; alternative to node_id; default all visible DAQ nodes)"
+        },
+        "node_id": {
+          "description": "Single DAQ node id (equivalent to one-item node_ids)"
+        },
+        "line_id": {
+          "description": "Filter nodes by line (data ownership)"
+        },
+        "window_seconds": {
+          "description": "Seconds per comparison window (10–300, default 60; compares the latest two equal windows)"
+        },
+        "confirm_windows": {
+          "description": "Consecutive stable confirmations required (integer 1–5, default 1)"
+        },
+        "tolerance_pct": {
+          "description": "Relative difference threshold between window means in percent (0–100, default 0.5; e.g. 0.2 for stricter)"
+        },
+        "timeout_seconds": {
+          "description": "Maximum wait seconds (10–900, default 300; must be at least 2×window_seconds)"
+        },
+        "poll_interval_seconds": {
+          "description": "Check interval seconds (2–60, default 10)"
+        },
+        "min_samples": {
+          "description": "Minimum samples per window (integer 2–120, default 8; fewer samples = insufficient)"
+        }
+      }
+    }
+  },
   "recipe_catalog": {
     "description": "List recipe definitions on lines you can read (find recipe_id / the currently running recipe / product ownership). Each entry includes recipe id, version, product, whether it is running, parameter count, each node's target and PLC value, and last good batch. Supports line_id/product_id/keyword filters. Use this first when unsure of a recipe_id; recipe_apply/recipe_trial/recipe_update can also take line_id and resolve the active recipe. Read-only.",
     "parameters": {

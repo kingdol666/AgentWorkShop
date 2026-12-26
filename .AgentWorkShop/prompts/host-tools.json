@@ -884,6 +884,75 @@
     "riskClass": "read"
   },
   {
+    "name": "daq_wait_stable",
+    "label": "DAQ Wait Stable",
+    "description": "自适应等待数采节点稳定(只读,不写设备)。按最近 window_seconds×2 的 1s 序列比较前后两窗均值相对差,全部目标节点连续 confirm_windows 次满足 tolerance_pct 才返回;返回逐节点前后均值、差值%、范围、样本数、最新样本滞后与稳定结论。授权与 daq_query 同源:绑定数采节点,或所在频道绑定产线(绑线后只读该线全部数采节点)。下发 trial/apply 后用它替代盲 sleep 与反复 daq_query 轮询:稳定后立刻返回,超时如实列出未稳定节点与原因。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "node_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "要等待稳定的数采节点 id 数组(与 node_id 二选一;缺省 = 你可见的全部数采节点)"
+        },
+        "node_id": {
+          "type": "string",
+          "description": "单个数采节点 id(等价于 node_ids 只含一个)"
+        },
+        "line_id": {
+          "type": "string",
+          "description": "按产线过滤节点(数据归属产线)"
+        },
+        "window_seconds": {
+          "type": "number",
+          "description": "每个对比窗口的长度秒数(10–300,缺省 60;比较最近两个等长窗)"
+        },
+        "confirm_windows": {
+          "type": "number",
+          "description": "连续稳定确认次数(1–5 整数,缺省 1;1=两个窗口对比通过即返回)"
+        },
+        "tolerance_pct": {
+          "type": "number",
+          "description": "两窗均值相对差阈值百分比(0–100,缺省 0.5;更严格如 0.2)"
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "description": "最长等待秒数(10–900,缺省 300;必须 ≥ 2×window_seconds)"
+        },
+        "poll_interval_seconds": {
+          "type": "number",
+          "description": "检查间隔秒数(2–60,缺省 10)"
+        },
+        "min_samples": {
+          "type": "number",
+          "description": "单个窗口最少样本拍数(2–120 整数,缺省 8;不足判为样本不足)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "references": {
+      "refs": [
+        {
+          "param": "node_id",
+          "kind": "node",
+          "mode": "read"
+        },
+        {
+          "param": "line_id",
+          "kind": "line",
+          "mode": "read"
+        }
+      ],
+      "nodeLists": [
+        "node_ids"
+      ],
+      "readableLineNodes": true
+    },
+    "riskClass": "read"
+  },
+  {
     "name": "dcw_judge",
     "label": "DCW Judge",
     "description": "对你发起的优化记录(调控 step)落判定。keep=粗粒度达标(配方可标 lastGood);rollback=判定应回退(判定入册后必须再调 dcw_rollback 执行,判定不自动改 PLC);uncertain=证据不足保持观察。判定必须引用数采证据(daq_query 窗口数据),禁止无证据判定。R64:若提供 target_node_id(目标指标 DAQ 节点,须在你的数采可见面内)与 window_seconds(10–300,缺省 60),且距写入已满一个窗,平台会取写前窗与判定前稳定窗序列做可辨识性统计判读(effect/CI/MDE/verdict)并回填台账,进而生成结构化参数经验/改进提案;不提供则只做粗粒度判定,不生成参数经验。",

@@ -14,11 +14,12 @@ const EXPECTED = [
   'ontology_publish_propose', 'ontology_version_compare',
 ]
 
-test('host-tools.json 含 10 条本体工具(全名唯一)且总数为 141', () => {
+test('host-tools.json 含 10 条本体工具(全名唯一)且总数为 142', () => {
   const names = TOOLS.map(t => String(t.name))
   for (const name of EXPECTED) assert.ok(names.includes(name), `缺少工具 ${name}`)
   assert.equal(new Set(names).size, names.length, '工具名必须唯一')
   assert.deepEqual(names.filter(n => n.startsWith('ontology_')).sort(), [...EXPECTED].sort(), '本体工具集合必须精确等于预期')
+  // 142 = 141 + daq_wait_stable（R64 自适应稳定等待）
   // 141 = 140 + kb_space_search（R34 资料空间只读检索）
   // 140 = 133 + schedule_create/list/update/pause/resume/run_now/delete（R33 定时任务对话工具）
   // 133 = 127 + operation_provenance + param_experience_query + param_proposal + memory_blocks + memory_files + memory_graph_query（批次 N/M/J/Graph）
@@ -27,7 +28,7 @@ test('host-tools.json 含 10 条本体工具(全名唯一)且总数为 141', () 
     ['schedule_create', 'schedule_delete', 'schedule_list', 'schedule_pause', 'schedule_resume', 'schedule_run_now', 'schedule_update'],
     '定时任务对话工具集合必须精确等于预期',
   )
-  assert.equal(TOOLS.length, 141, '宿主工具总数应为 141')
+  assert.equal(TOOLS.length, 142, '宿主工具总数应为 142')
   assert.ok(names.includes('improvement_list'), '缺少 improvement_list(RSI 改进提案读面)')
   assert.ok(names.includes('supersede_task'), '缺少 supersede_task(分支替代)')
   assert.ok(names.includes('mes_bridge'), '缺少 mes_bridge(MES 历史桥接)')

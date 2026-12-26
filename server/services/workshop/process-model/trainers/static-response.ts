@@ -67,19 +67,60 @@ function solveLinearSystem(matrix: number[][], rhs: number[]): number[] {
   return a.map(row => row[n] ?? 0)
 }
 
-function fitRidge(rows: number[][], y: number[], lambda: number): number[] {
+function fitRidge(rows: number[][], y: number[], lambda: number, standardize: boolean): number[] {
   const p = rows[0]?.length ?? 0
+  if (!standardize) {
+    const xtx: number[][] = Array.from({ length: p }, () => Array.from({ length: p }, () => 0))
+    const xty: number[] = Array.from({ length: p }, () => 0)
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!
+      for (let a = 0; a < p; a++) {
+        xty[a] = xty[a]! + row[a]! * y[i]!
+        for (let bb = 0; bb < p; bb++) xtx[a]![bb] = xtx[a]![bb]! + row[a]! * row[bb]!
+      }
+    }
+    for (let a = 1; a < p; a++) xtx[a]![a] = xtx[a]![a]! + lambda // 截距不正则
+    return solveLinearSystem(xtx, xty)
+  }
+  // R64：兑现 schema 的 standardize（此前被忽略，ridge 直接在物理量纲上施加）。
+  // 特征（除截距）与目标各自中心化/标准化后求解，再把系数精确反变换回物理单位，
+  // 下游 solver 仍按原始 featureOrder 求值。
+  const means = Array<number>(p).fill(0)
+  const stds = Array<number>(p).fill(1)
+  for (let k = 1; k < p; k++) {
+    let m = 0
+    for (let i = 0; i < rows.length; i++) m += rows[i]![k]!
+    m /= Math.max(1, rows.length)
+    let v = 0
+    for (let i = 0; i < rows.length; i++) v += (rows[i]![k]! - m) ** 2
+    means[k] = m
+    stds[k] = Math.sqrt(v / Math.max(1, rows.length - 1)) || 1
+  }
+  const yMean = y.reduce((a, b) => a + b, 0) / Math.max(1, y.length)
+  const yVar = y.reduce((a, b) => a + (b - yMean) ** 2, 0) / Math.max(1, y.length - 1)
+  const yStd = Math.sqrt(yVar) || 1
+  const zrows = rows.map(row => row.map((v, k) => k === 0 ? 1 : (v - means[k]!) / stds[k]!))
+  const zy = y.map(v => (v - yMean) / yStd)
   const xtx: number[][] = Array.from({ length: p }, () => Array.from({ length: p }, () => 0))
   const xty: number[] = Array.from({ length: p }, () => 0)
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!
+  for (let i = 0; i < zrows.length; i++) {
+    const row = zrows[i]!
     for (let a = 0; a < p; a++) {
-      xty[a] = xty[a]! + row[a]! * y[i]!
+      xty[a] = xty[a]! + row[a]! * zy[i]!
       for (let bb = 0; bb < p; bb++) xtx[a]![bb] = xtx[a]![bb]! + row[a]! * row[bb]!
     }
   }
-  for (let a = 1; a < p; a++) xtx[a]![a] = xtx[a]![a]! + lambda // 截距不正则
-  return solveLinearSystem(xtx, xty)
+  for (let a = 1; a < p; a++) xtx[a]![a] = xtx[a]![a]! + lambda
+  const zcoef = solveLinearSystem(xtx, xty)
+  const coef = Array<number>(p).fill(0)
+  let bias = yMean + yStd * (zcoef[0] ?? 0)
+  for (let k = 1; k < p; k++) {
+    const w = (zcoef[k] ?? 0) * yStd / stds[k]!
+    coef[k] = w
+    bias -= w * means[k]!
+  }
+  coef[0] = bias
+  return coef
 }
 
 function rmse(pred: number[], actual: number[]): number {
@@ -121,7 +162,7 @@ export function trainStaticResponse(ds: DatasetView, config: StaticResponseConfi
     const trainY: number[] = []
     for (let n = train.start; n < train.end; n++) { trainRows.push(rowsFor(n)); trainY.push(targetFor(n, j)) }
     if (trainRows.length < 3) throw new Error(`目标 ${cv[j]!.id} 训练样本不足(${trainRows.length})`)
-    const coef = fitRidge(trainRows, trainY, config.ridgeLambda)
+    const coef = fitRidge(trainRows, trainY, config.ridgeLambda, config.standardize)
     coefficients[cv[j]!.id] = coef
     for (let i = 0; i < trainRows.length; i++) allResiduals.push(trainY[i]! - trainRows[i]!.reduce((s, v, k) => s + v * coef[k]!, 0))
     // 留出:test 段(与预测同口径)
