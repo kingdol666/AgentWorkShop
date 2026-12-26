@@ -11,7 +11,7 @@ import DocsHome from './.vitepress/theme/DocsHome.vue'
 
 <DocsHome>
   <template #release-label>
-    <p class="aw-release-label">版本 <i>v0.36.3 · 已发布</i></p>
+    <p class="aw-release-label">版本 <i>v0.36.4 · 已发布</i></p>
   </template>
   <template #evidence-boundary>
     <p><strong>模拟器设备证据，不是物理 PLC/HIL 验收；真实 OpenPLC 控制器在环 + SIL 过程模型同样不构成物理 HIL 验收。</strong></p>

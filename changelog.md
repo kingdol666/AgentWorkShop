@@ -1,3 +1,13 @@
+## v0.36.4 — R64 任务收口/稳定等待/RSI 统计判读/AML 标准化（2026-12-27）
+
+- **任务完成证据与隐式收口修复**: 框架过程工件（`input`/`output`/`goal-summary`）不再计为实质交付物；aw-pi/omp 等工具型 harness 回合结束只输出中间状态文本时任务保持 WORKING，等待显式 `complete_task`；仅 codex/dsh 保留文本兜底；worker 不能在普通消息回合直接完成排队中的 SUBMITTED/ASSIGNED 任务；scheduler 停滞 didWork 同口径（PR #411）。
+- **任务指派信箱优先级**: assign/cancel/child-completed/guide 任务控制消息优先于普通 peer/群聊消息，同类内保持 FIFO，修复排队任务的 assign 被旧普通消息积压的问题（PR #412）。
+- **自适应稳定等待工具**: 新增只读 `daq_wait_stable`（两窗均值相对差 + 连续确认 + 超时/样本/陈旧判定 + 会话作用域与任务中止），工业调控提示词改为下发后先稳定等待再复测（PR #413）。
+- **RSI 参数经验闭环**: `dcw_judge` 新增可选 `target_node_id` + `window_seconds`，判读窗满后读取写前/判定前稳定窗做可辨识性统计判读（effect/CI/MDE/verdict）回填台账并进入参数经验/改进提案；样本不足/越权/窗未满 fail-closed；无 target 的粗粒度判定文案不再虚称“已验证经验”；改进提案按试验 run 去重（PR #414）。
+- **AML 内置训练器标准化**: `linear_arx` 与 `static_response` 真正兑现 schema `standardize`（非截距特征与目标标准化后拟合、系数精确反变换回物理单位；`standardize=false` 保留旧行为）（PR #415）。
+- **回归**: 新增 R64 五组单测套件（任务证据/信箱优先/稳定等待/RSI 统计判读/AML 标准化）；typecheck、ESLint/RSI 红线、全量单测、unit-mjs、i18n、CSS 变量、docs 同步、README lint、VitePress 构建、生产构建与启动冒烟以发布提交 CI 与本地验收记录为准；真实 OpenPLC + 智谱官方 GLM-5.3-Flash 实机验收记录在 R64 证据目录。
+- **发布一致性**: `package.json`、`config.yml`、CLI/插件/SDK 文档、README 与站点版本标签统一 0.36.4；`.output`、npm tarball、Windows 桌面安装器与 GitHub Release 资产/校验和同步构建发布。
+
 ## v0.36.3 — R57 DAQ 查询性能修复（2026-12-26）
 
 - **DAQ 查询性能 P1 修复**: `TsdbPort.latest(nodeIds?)` 新增目标节点参数；SQLite/Timescale 适配器在传入 `nodeIds` 时逐节点走 `(node_id, ts_ms DESC) LIMIT 1` 索引取最新样本，`daq_query` 工具传入本次查询目标节点，避免在 476 万行 / 1.66 GB SQLite 时序库上每次调用都执行全表 `GROUP BY`（R57 实测单次约 18.5s、阻塞事件循环并导致健康探针失联/后端重启）。无参调用保留兼容路径，调用方可由后续审计继续收敛。
