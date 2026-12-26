@@ -82,6 +82,16 @@ test('latest:各节点最新值(列表页兜底)', async () => {
   assert.equal(latest.get('dn-b')!.value, 20)
 })
 
+test('latest(nodeIds): 仅返回指定节点且各自取最新值(R57 避免全表 GROUP BY)', async () => {
+  const latest = await tsdb.latest(['dn-a'])
+  assert.equal(latest.size, 1)
+  assert.equal(latest.get('dn-a')!.value, 11)
+  assert.equal(latest.get('dn-a')!.tsMs, NOW - 2000)
+  assert.equal(latest.has('dn-b'), false)
+  const none = await tsdb.latest(['dn-missing'])
+  assert.equal(none.size, 0)
+})
+
 test('tsdbQueryHistory:无聚合后端退化为 raw,但有显式 coverage', async () => {
   const h = await tsdbQueryHistory('dn-a', {
     fromMs: NOW - 10_000,

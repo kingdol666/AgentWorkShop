@@ -249,9 +249,9 @@ export async function toolDaqQuery(agentId: string, args: {
   // 各节点库内最新样本(用于「库内滞后」;查询本身走 tail 取窗口末尾,末元素才是最新)
   const latestMap = new Map<string, { tsMs: number, value: number }>()
   try {
-    // 统一走 tsdb.latest()：queryTaggedLatest(fromMs=0, limit=1) 返回的是**最早**一条，
-    // 会话 trustedScope 分支曾因此把首样本当"最新"（R22 实测滞后 ~6000s）。
-    const latestRows = await tsdb.latest()
+    // R57 性能修复:只按目标节点取最新（索引 LIMIT 1），避免每次 daq_query 全表 GROUP BY。
+    // queryTaggedLatest(fromMs=0, limit=1) 返回的是**最早**一条，不能替代。
+    const latestRows = await tsdb.latest(targets)
     for (const nodeId of targets) {
       const row = latestRows.get(nodeId)
       if (row) latestMap.set(nodeId, { tsMs: row.tsMs, value: row.value })

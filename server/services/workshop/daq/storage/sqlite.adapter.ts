@@ -291,10 +291,28 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     return { nodeId, points, nextCursor: done ? null : points[points.length - 1]?.at ?? null, done }
   }
 
-  async latest(): Promise<Map<string, DaqSampleRow>> {
+  async latest(nodeIds?: string[]): Promise<Map<string, DaqSampleRow>> {
     if (!this.db) await this.init()
     const db = this.db as DatabaseSync
     const out = new Map<string, DaqSampleRow>()
+    // R57 性能修复:调用方传入目标节点时，逐节点命中 idx_daq_node_ts 索引取最新一条，
+    // 避免 4.7M 行大表上每次查询都执行全表 GROUP BY（实测 18-38s 阻塞事件循环）。
+    if (nodeIds && nodeIds.length > 0) {
+      const stmt = db.prepare(
+        'SELECT ts_ms, value, state, quality, ingested_at FROM daq_samples WHERE node_id = ? ORDER BY ts_ms DESC LIMIT 1',
+      )
+      for (const nodeId of nodeIds) {
+        const r = stmt.get(nodeId) as { ts_ms: number, value: number, state: string, quality?: string | null, ingested_at: number | null } | undefined
+        if (!r) continue
+        out.set(nodeId, {
+          nodeId, tsMs: Number(r.ts_ms), value: Number(r.value), state: String(r.state),
+          ...(r.quality == null ? {} : { quality: String(r.quality) }),
+          ...(r.ingested_at == null ? {} : { ingestedAt: Number(r.ingested_at) }),
+        })
+      }
+      return out
+    }
+    // 兼容旧调用:仍返回全部节点最新值(工具路径已改为显式传 nodeIds)。
     // SQLite 裸列保证:GROUP BY + MAX() 时裸列取自 max 所在行(命中 idx_daq_node_ts,免相关子查询)
     const rows = db.prepare(`
       SELECT node_id, MAX(ts_ms) AS ts_ms, value, state, ingested_at FROM daq_samples GROUP BY node_id

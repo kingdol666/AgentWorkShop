@@ -207,8 +207,10 @@ export interface TsdbPort {
   /** 逐节点分页 raw(新增;旧 queryTagged 零改动)。
    *  可选实现:后端不支持时调用方退化为逐节点 query()(见 dataset-builder)。 */
   queryTaggedPage?(nodeId: string, q?: TsdbPageQuery): Promise<TsdbPage>
-  /** 各节点最近一个样本(列表页值列兜底) */
-  latest(): Promise<Map<string, DaqSampleRow>>
+  /** 各节点最近一个样本(列表页值列兜底)。
+   *  R57 性能修复:传 nodeIds 时按节点走 (node_id, ts_ms DESC) 索引取最近一条,
+   *  避免每次 daq_query 都对全表做 GROUP BY 全扫描（大库下阻塞事件循环）。 */
+  latest(nodeIds?: string[]): Promise<Map<string, DaqSampleRow>>
   /** 运行观测(更正丢弃计数等;可选) */
   stats?(): TsdbStats
   // ===== 多形态帧(v2:向量/图像;像素 blob 在对象存储,这里只存元数据+派生指标)=====

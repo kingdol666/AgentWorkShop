@@ -353,9 +353,22 @@ export class TimescaleAdapter implements TsdbPort {
     return { nodeId, points, nextCursor: done ? null : points[points.length - 1]?.at ?? null, done }
   }
 
-  async latest(): Promise<Map<string, DaqSampleRow>> {
+  async latest(nodeIds?: string[]): Promise<Map<string, DaqSampleRow>> {
     const out = new Map<string, DaqSampleRow>()
     if (!this.pool) return out
+    // R57 性能修复:按目标节点逐个走 (node_id, ts DESC) 索引 LIMIT 1，避免大表 DISTINCT ON 全排序
+    if (nodeIds && nodeIds.length > 0) {
+      for (const nodeId of nodeIds) {
+        const { rows } = await this.pool.query(
+          `SELECT node_id, ts, value, state, quality FROM daq_samples WHERE node_id = $1 ORDER BY ts DESC LIMIT 1`,
+          [nodeId],
+        )
+        for (const r of rows) {
+          out.set(String(r.node_id), { nodeId: String(r.node_id), tsMs: tsToMs(r.ts), value: Number(r.value), state: String(r.state), quality: String(r.quality ?? 'good') })
+        }
+      }
+      return out
+    }
     const { rows } = await this.pool.query(
       `SELECT DISTINCT ON (node_id) node_id, ts, value, state, quality FROM daq_samples ORDER BY node_id, ts DESC`,
     )
