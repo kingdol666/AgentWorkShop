@@ -931,15 +931,7 @@
           ],
           "hint": "record_id 必填(优化记录 id,opt-*);配方面链路判定不用 dcw_judge,达标用 recipe_update 固化、劣化用 recipe_rollback。"
         }
-      ],
-      "refs": [
-        {
-          "param": "target_node_id",
-          "kind": "node",
-          "mode": "read"
-        }
-      ],
-      "readableLineNodes": true
+      ]
     },
     "riskClass": "read"
   },
