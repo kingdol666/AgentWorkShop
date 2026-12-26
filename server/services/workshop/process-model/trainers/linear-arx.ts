@@ -94,19 +94,60 @@ function buildRegressions(ds: DatasetView, targetIdx: number, mvIdx: number[], c
   return { y, rows }
 }
 
-function fitRidge(rows: number[][], y: number[], lambda: number): number[] {
+function fitRidge(rows: number[][], y: number[], lambda: number, standardize: boolean): number[] {
   const p = rows[0]?.length ?? 0
+  if (!standardize) {
+    const xtx: number[][] = Array.from({ length: p }, () => Array.from({ length: p }, () => 0))
+    const xty: number[] = Array.from({ length: p }, () => 0)
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!
+      for (let a = 0; a < p; a++) {
+        xty[a] = xty[a]! + row[a]! * y[i]!
+        for (let b = 0; b < p; b++) xtx[a]![b] = xtx[a]![b]! + row[a]! * row[b]!
+      }
+    }
+    for (let a = 0; a < p; a++) xtx[a]![a] = xtx[a]![a]! + lambda
+    return solveLinearSystem(xtx, xty)
+  }
+  // R64：兑现 schema 的 standardize（此前被忽略；物理量纲差异 + ridge 导致
+  // 小量纲 CV 系数被压向 0）。bias 在最后一列，单独保留不标准化/不正则。
+  const biasIdx = p - 1
+  const means = Array<number>(p).fill(0)
+  const stds = Array<number>(p).fill(1)
+  for (let k = 0; k < biasIdx; k++) {
+    let m = 0
+    for (let i = 0; i < rows.length; i++) m += rows[i]![k]!
+    m /= Math.max(1, rows.length)
+    let v = 0
+    for (let i = 0; i < rows.length; i++) v += (rows[i]![k]! - m) ** 2
+    means[k] = m
+    stds[k] = Math.sqrt(v / Math.max(1, rows.length - 1)) || 1
+  }
+  const yMean = y.reduce((a, b) => a + b, 0) / Math.max(1, y.length)
+  const yVar = y.reduce((a, b) => a + (b - yMean) ** 2, 0) / Math.max(1, y.length - 1)
+  const yStd = Math.sqrt(yVar) || 1
+  const zrows = rows.map(row => row.map((v, k) => k === biasIdx ? 1 : (v - means[k]!) / stds[k]!))
+  const zy = y.map(v => (v - yMean) / yStd)
   const xtx: number[][] = Array.from({ length: p }, () => Array.from({ length: p }, () => 0))
   const xty: number[] = Array.from({ length: p }, () => 0)
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!
+  for (let i = 0; i < zrows.length; i++) {
+    const row = zrows[i]!
     for (let a = 0; a < p; a++) {
-      xty[a] = xty[a]! + row[a]! * y[i]!
+      xty[a] = xty[a]! + row[a]! * zy[i]!
       for (let b = 0; b < p; b++) xtx[a]![b] = xtx[a]![b]! + row[a]! * row[b]!
     }
   }
-  for (let a = 0; a < p; a++) xtx[a]![a] = xtx[a]![a]! + lambda
-  return solveLinearSystem(xtx, xty)
+  for (let a = 0; a < biasIdx; a++) xtx[a]![a] = xtx[a]![a]! + lambda
+  const zcoef = solveLinearSystem(xtx, xty)
+  const coef = Array<number>(p).fill(0)
+  let bias = yMean + yStd * (zcoef[biasIdx] ?? 0)
+  for (let k = 0; k < biasIdx; k++) {
+    const w = (zcoef[k] ?? 0) * yStd / stds[k]!
+    coef[k] = w
+    bias -= w * means[k]!
+  }
+  coef[biasIdx] = bias
+  return coef
 }
 
 function rmse(pred: number[], actual: number[]): number {
@@ -148,7 +189,7 @@ export function trainLinearArx(ds: DatasetView, config: LinearArxConfig, spec: T
   for (let j = 0; j < C; j++) {
     const { y, rows } = buildRegressions(ds, cvIdx[j]!, mvIdx, config, delays, train)
     if (!y.length) throw new Error(`目标 ${cv[j]!.id} 没有可辨识样本;检查窗口/延迟配置`)
-    const coef = fitRidge(rows, y, config.ridgeLambda)
+    const coef = fitRidge(rows, y, config.ridgeLambda, config.standardize)
     const a = coef.slice(0, ar)
     const b: number[][] = []
     for (let m = 0; m < M; m++) b.push(coef.slice(ar + m * io, ar + (m + 1) * io))
