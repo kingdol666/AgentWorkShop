@@ -62,18 +62,28 @@ function blockedSafely(isBlocked: MessageBlocked, row: MessageRow): boolean {
   catch { return true }
 }
 
+/**
+ * R64-2：任务控制消息（assign/cancel/child-completed/guide）优先于普通 peer/群聊消息，
+ * 同类内仍按 createdAt + rowid 严格 FIFO。R63-4 实机：assign 21:53:54 排在更早的
+ * 普通消息 21:34:44 之后，20 分钟后才被消费，期间任务一直显示 SUBMITTED 0%。
+ * 表达式排序牺牲索引顺序（pending 队列通常很小）；过滤条件仍走 idx_messages_queue。
+ */
+const PENDING_ORDER_BY = `CASE WHEN json_valid(metadata_json) AND json_type(metadata_json) = 'object'
+  AND json_extract(metadata_json, '$."x-aw-task-kind"') IN ('assign','cancel','child-completed','guide')
+  THEN 0 ELSE 1 END, createdAt ASC, rowid ASC`
+
 export function createMessageRepo(db: DatabaseSync) {
   const insert = db.prepare(
     `INSERT INTO messages (id, channel_id, task_id, session_id, actor_user_id, client_message_id, from_agent_id, to_agent_id, role, parts_json, metadata_json, state, created_at, consumed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const selectPending = db.prepare(
-    // rowid 决胜:同一毫秒内批量入队(连发任务/调度批量派发)也保持严格入队顺序(FIFO)
-    `SELECT ${COLS} FROM messages WHERE channel_id = ? AND to_agent_id = ? AND state = 'pending' ORDER BY createdAt ASC, rowid ASC`,
+    // 任务控制消息优先；同类内 rowid 决胜,同一毫秒批量入队也保持严格入队顺序(FIFO)
+    `SELECT ${COLS} FROM messages WHERE channel_id = ? AND to_agent_id = ? AND state = 'pending' ORDER BY ${PENDING_ORDER_BY}`,
   )
-  /** 队头单条(dequeue 热路径;idx_messages_queue 覆盖,LIMIT 1 免全量拉取) */
+  /** 队头单条(dequeue 热路径;idx_messages_queue 覆盖过滤,LIMIT 1 免全量拉取) */
   const firstPending = db.prepare(
-    `SELECT ${COLS} FROM messages WHERE channel_id = ? AND to_agent_id = ? AND state = 'pending' ORDER BY createdAt ASC, rowid ASC LIMIT 1`,
+    `SELECT ${COLS} FROM messages WHERE channel_id = ? AND to_agent_id = ? AND state = 'pending' ORDER BY ${PENDING_ORDER_BY} LIMIT 1`,
   )
   const pendingById = db.prepare(`SELECT ${COLS} FROM messages WHERE id = ? AND state = 'pending'`)
   const consumingByClaim = db.prepare(`SELECT ${COLS} FROM messages WHERE id = ? AND state = 'consuming' AND claim_token = ?`)
@@ -265,7 +275,7 @@ export function createMessageRepo(db: DatabaseSync) {
       }
       if (limit != null) {
         return db.prepare(
-          `SELECT ${COLS} FROM messages WHERE channel_id = ? AND to_agent_id = ? AND state = 'pending' ORDER BY createdAt ASC, rowid ASC LIMIT ?`,
+          `SELECT ${COLS} FROM messages WHERE channel_id = ? AND to_agent_id = ? AND state = 'pending' ORDER BY ${PENDING_ORDER_BY} LIMIT ?`,
         ).all(channelId, toAgentId, limit) as unknown as MessageRow[]
       }
       return selectPending.all(channelId, toAgentId) as unknown as MessageRow[]

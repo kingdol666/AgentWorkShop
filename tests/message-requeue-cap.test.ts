@@ -313,13 +313,14 @@ test('eligibility skips blocked task messages but keeps chat and FIFO across pee
     create('child-blocked', 'earlier', { 'x-aw-task-kind': 'child-completed', 'x-aw-child-task-id': 'held' })
     create('earlier-task', 'earlier', { 'x-aw-task-kind': 'assign' })
     create('chat-second', null, {})
-    assert.deepEqual((await box.peek(2)).map(m => m.messageId), ['chat', 'earlier-task'])
-    assert.deepEqual(repo.listPendingByChannelAgent('ch-fix', 'ag-1', 2, blocked).map(m => m.id), ['chat', 'earlier-task'])
+    // R64-2：任务控制消息（assign/guide/child-completed）优先于普通 chat；同类内仍 FIFO
+    assert.deepEqual((await box.peek(2)).map(m => m.messageId), ['earlier-task', 'chat'])
+    assert.deepEqual(repo.listPendingByChannelAgent('ch-fix', 'ag-1', 2, blocked).map(m => m.id), ['earlier-task', 'chat'])
     assert.equal(box.claim('blocked-first'), null, 'steer claim must not bypass eligibility')
     assert.equal(repo.claim('metadata-blocked', blocked), null, 'direct ack claim must not bypass eligibility')
     assert.deepEqual({ ...db.prepare('SELECT state, attempts, claim_token AS token FROM messages WHERE id = ?').get('blocked-first') },
       { state: 'pending', attempts: 0, token: null })
-    for (const id of ['chat', 'earlier-task', 'chat-second']) {
+    for (const id of ['earlier-task', 'chat', 'chat-second']) {
       const delivery = (await box.dequeue())!
       assert.equal(delivery.messageId, id)
       assert.equal(box.markConsumed(id, box.claimToken(delivery)!), true)
