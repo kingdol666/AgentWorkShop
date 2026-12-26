@@ -13,6 +13,8 @@ import { log, partsToText } from './helpers'
 import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
+import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
+import { harnessImplicitCompletionFallback } from '../../agents/registry'
 import { assertRootBudgetActive, rootEntryBudgetMs } from '../task-engine/root-budget'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
@@ -361,7 +363,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             // 无原生工具面的 harness(codex/dsh 等)以 shell/文本方式作业:回合 error 收束
             // 但已有实质输出时,不落入 FAILED(交由回合结束后的交付兜底按最终输出隐式收口)——
             // 否则「工作已做完、流断在收尾」的任务全部 FAILED→重试→CANCELED(实测 dsh)。
-            if (event.kind === 'error' && taskId && replyText.trim().length >= 40) {
+            if (event.kind === 'error' && taskId && replyText.trim().length >= 40
+              && harnessImplicitCompletionFallback(this.harnessId)) {
               const cur = this.deps.taskEngine.get(taskId)
               if (cur && cur.state === 'WORKING') continue
             }
@@ -478,11 +481,12 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         repliedToRequester = true
       }
       // 交付兜底(harness 回合结束 ≠ 任务完成):
-      //  - 回合产出过实质 artifact(LLM 完成了工作但跳过 complete_task 工具)→ 隐式完成,
-      //    交付物即回合规避的输出,平台代为收口(进度 100)。
-      //  - 无 artifact 但回合有最终文本输出(部分 harness 不支持回合内调工具,只能把
-      //    结果写在答复里,如 codex/dsh 的 MCP 桥未就绪/未被模型使用)→ 同样隐式完成,
-      //    最终文本作为交付物;否则这类引擎的所有任务都会「工作做完了却停滞被回收」。
+      //  - 回合产出过实质交付 artifact(排除 input/output/goal-summary 等框架过程工件;
+      //    LLM 完成了工作但跳过 complete_task 工具)→ 隐式完成,平台代为收口(进度 100)。
+      //  - 无实质 artifact 时:只有显式声明 implicitCompletionFallback 的 harness
+      //    (codex/dsh 的 MCP 桥未就绪/未被模型使用)允许用回合最终文本代录交付物;
+      //    aw-pi/omp 等工具面可靠的引擎即使输出了文本也只保留 WORKING,等待显式
+      //    complete_task 或后续回合收口（中间状态说明不是交付物,R63-3 实机缺陷）。
       //  - 两者皆无(LLM 空转)→ FAILED 交给调度器 retry/reassign。
       // 仅 worker 的 assign 执行消息生效:lead 由 supervise 协调;WAITING 父任务不属此列。
       if (!interruptedWithoutSettlement(runSignal)
@@ -490,8 +494,12 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         && this.assignmentFenceOk(taskId, fence)) {
         const after = this.deps.taskEngine.get(taskId)
         if (after && after.assigneeId === this.agentId && after.state === 'WORKING') {
-          const deliverable = after.artifacts.find(a => a.name !== 'input' && a.parts.some(p => ('text' in p ? p.text.trim().length : 1) > 0))
-          const fallbackText = deliverable ? '' : replyText.trim()
+          const deliverable = after.artifacts.find(isSubstantiveTaskArtifact)
+          // 工具面可靠的 harness 不把最终文本当交付物；只有显式声明兜底能力的引擎
+          // （codex/dsh 的 MCP 桥不稳）才允许最终文本代录交付物。
+          const fallbackText = !deliverable && harnessImplicitCompletionFallback(this.harnessId)
+            ? replyText.trim()
+            : ''
           if (deliverable || fallbackText) {
             // 取消/超时可能在 harness 收尾期间先把任务推进到终态;终态任务不得隐式完成。
             const current = this.deps.taskEngine.get(taskId)
@@ -539,7 +547,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
               }
             }
           }
-          else {
+          else if (!replyText.trim()) {
             const current = this.deps.taskEngine.get(taskId)
             if (current && current.assigneeId === this.agentId && current.state === 'WORKING') {
               const at = new Date().toISOString()

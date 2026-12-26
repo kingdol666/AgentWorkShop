@@ -544,7 +544,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
         // 活动根任务透传(与 dispatch_task 同源);否则 lead 的进度/收口恒报无任务 ID。
         return await handleReportProgress(args, state, ws, activeRootTaskId)
       case 'complete_task':
-        return await handleCompleteTask(args, state, ws, activeRootTaskId, buildGoalCompletionVerifier(identity.agentId))
+        return await handleCompleteTask(args, state, ws, activeRootTaskId, buildGoalCompletionVerifier(identity.agentId), identity.role)
       case 'supersede_task':
         return await handleSupersedeTask(args, state, ws)
       case 'submit_task':

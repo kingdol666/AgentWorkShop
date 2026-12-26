@@ -12,7 +12,7 @@ import { workshopSettings } from '../../settings'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { rootEntryBudgetMs } from './root-budget'
 import { extractTaskMode, isGoalSummaryArtifact, synthesizeGoalSummary } from '../execution-mode'
-import { MAX_TASK_RESUME, rowToTask } from './helpers'
+import { MAX_TASK_RESUME, isSubstantiveTaskArtifact, rowToTask } from './helpers'
 import type { ExecutionFence } from './lease'
 import { fenceMatches, issueLeaseFields } from './lease'
 import type { TaskPatch } from '../../db/task.repo'
@@ -45,9 +45,8 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
       .filter(t => t.parentId === task.id)
     const allArtifacts = [...task.artifacts, ...(artifacts ?? [])]
     const modeInfo = extractTaskMode(task)
-    // 证据 = 非输入且非 goal-summary(goal-summary 是平台/lead 的收口记录,可自证,不作数)
-    const hasEvidence = allArtifacts.some(a => a.name !== 'input' && !isGoalSummaryArtifact(a)
-      && a.parts.some(p => 'text' in p ? p.text.trim().length > 0 : true))
+    // 证据 = 实质交付 artifact(排除 input/output/goal-summary 等框架过程工件)
+    const hasEvidence = allArtifacts.some(isSubstantiveTaskArtifact)
     if (children.length > 0) {
       // 父任务不是“所有子任务终态”就可完成：worker 的 COMPLETED 只是交付，
       // Leader 必须检查每个交付并提交自己的验收总结后，才可收口父任务。
@@ -62,16 +61,14 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
         const row = this.repos.tasks.findById(child.id)
         if (!row) return true
         const completed = rowToTask(row)
-        return !completed.artifacts.some(a => a.name !== 'input'
-          && a.parts.some(p => 'text' in p ? p.text.trim().length > 0 : true))
+        return !completed.artifacts.some(isSubstantiveTaskArtifact)
       })
       if (missingDeliverables.length > 0) {
         throw new AppError(400, 'WORKER_DELIVERABLE_MISSING', `子任务缺少可验收交付物: ${missingDeliverables.map(c => c.title).join(', ')}`)
       }
       // goal 模式的显式 complete 决策本身是 Lead 的接受动作；若未附总结，
       // 下方会合成 goal-summary(仅作记录)。普通分解任务必须附 Lead 验收总结。
-      const hasLeadAcceptance = allArtifacts.some(a => a.name !== 'input'
-        && a.parts.some(p => 'text' in p ? p.text.trim().length > 0 : true))
+      const hasLeadAcceptance = allArtifacts.some(isSubstantiveTaskArtifact)
       if (!hasLeadAcceptance && modeInfo?.mode !== 'goal') {
         throw new AppError(400, 'LEAD_ACCEPTANCE_REQUIRED', '父任务必须由 Lead 提交验收总结后才能完成')
       }

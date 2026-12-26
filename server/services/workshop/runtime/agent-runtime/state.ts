@@ -19,6 +19,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   readonly agentId: string
   readonly role: 'lead' | 'worker'
   readonly agentKind: string
+  /** harness id(能力判定用;父类构造期由 AgentInfo 固化) */
+  readonly harnessId: string
   readonly channelId: string
   readonly name: string
   protected state: 'idle' | 'busy' | 'stopped' = 'idle'
@@ -185,6 +187,7 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
     this.agentId = agent.id
     this.role = agent.role
     this.agentKind = agent.agentKind ?? 'channel_agent'
+    this.harnessId = agent.harness
     this.channelId = agent.channelId
     this.name = agent.name
     this.agentConfig = agent.config ?? {}

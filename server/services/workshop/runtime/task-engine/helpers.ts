@@ -28,6 +28,17 @@ export const TRANSITIONS: Record<TaskState, TaskState[]> = {
   CANCELED: [],
 }
 
+/** 框架过程工件：harness 回合终态 `output` 与平台 `goal-summary` 不是交付证据。
+ *  `input` 是任务输入快照；`output` 只是模型最终文本的镜像，可能只是等待/进度说明
+ *  （R63-3 实机：正文写“仍在执行中，等待 HITL 回执注入”却被当交付物隐式收口）。 */
+const FRAMEWORK_ARTIFACT_NAMES = new Set(['input', 'output', 'goal-summary'])
+
+export function isSubstantiveTaskArtifact(a: Pick<A2AArtifact, 'name' | 'parts'>): boolean {
+  const name = typeof a.name === 'string' ? a.name : ''
+  if (FRAMEWORK_ARTIFACT_NAMES.has(name)) return false
+  return (a.parts ?? []).some(p => ('text' in p ? p.text.trim().length > 0 : true))
+}
+
 /** 行 → 域对象:JSON 列展开(artifacts_json → artifacts,history_json → history) */
 export function rowToTask(row: TaskRow): WorkspaceTask {
   return {

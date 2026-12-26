@@ -6,6 +6,7 @@ import { SchedulerLoopSnapshot } from './snapshot'
 import type { SchedulerDecision } from './types'
 import type { SupervisionDecision, SupervisionSnapshot } from '../../agents/agent-interface'
 import { failedRetryReady, TERMINAL_TASK_STATES } from '../../types/task'
+import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
 
 export abstract class SchedulerLoopRules extends SchedulerLoopSnapshot {
   /** 内置规则引擎兜底(harness 无关) */
@@ -156,8 +157,7 @@ export abstract class SchedulerLoopRules extends SchedulerLoopSnapshot {
           continue
         }
         const fresh = (this.lead.taskEngine as { get?: (id: string) => typeof task | undefined }).get?.(task.id)
-        const didWork = ((fresh ?? task).artifacts ?? []).some(a => a.name !== 'input'
-          && (a.parts ?? []).some(p => 'text' in p ? p.text.trim().length > 0 : true))
+        const didWork = ((fresh ?? task).artifacts ?? []).some(isSubstantiveTaskArtifact)
         decisions.push(didWork ? { kind: 'complete', taskId: task.id } : { kind: 'cancel', taskId: task.id })
       }
     }
