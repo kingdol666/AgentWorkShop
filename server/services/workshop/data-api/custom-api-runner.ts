@@ -2,10 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ensureDataDir } from '@/shared/config/home.mjs'
-import { AppError, ErrorCodes } from '@/server/utils/errors'
+import { AppError } from '@/server/utils/errors'
 import { authHeadersOf, interpolateSecretBody, interpolateSecretHeader } from '../net/secret-auth'
 import { requestStrictHttp, type StrictHttpOptions, type StrictHttpResponse } from '../net/strict-http'
-import type { CustomApiNode, CustomApiParam, CustomApiOutputField } from './custom-api.types'
+import type { CustomApiNode, CustomApiOutputField } from './custom-api.types'
 
 export interface CustomApiParamValues {
   values: Record<string, string | number | boolean>
@@ -133,9 +133,11 @@ function getPathValue(obj: unknown, path: string): unknown {
     if (cur == null) return undefined
     if (part === '[*]') continue
     if (Array.isArray(cur)) {
-      if (/^\d+$/.test(part)) { cur = cur[Number(part)]; continue }
-      const mapped = (cur as unknown[]).map(x => getPathValue(x, parts.slice(parts.indexOf(part)).join('.')))
-      return mapped
+      if (/^\d+$/.test(part)) {
+        cur = cur[Number(part)]
+        continue
+      }
+      return (cur as unknown[]).map(x => getPathValue(x, parts.slice(parts.indexOf(part)).join('.')))
     }
     if (typeof cur !== 'object') return undefined
     cur = (cur as Record<string, unknown>)[part]
@@ -153,22 +155,33 @@ export function parseCsv(text: string): Array<Record<string, unknown>> {
     const c = text[i]!
     if (quoted) {
       if (c === '"') {
-        if (text[i + 1] === '"') { cell += '"'; i++ } else quoted = false
+        if (text[i + 1] === '"') {
+          cell += '"'
+          i++
+        }
+        else quoted = false
       }
       else cell += c
       continue
     }
     if (c === '"') quoted = true
-    else if (c === ',') { row.push(cell); cell = '' }
+    else if (c === ',') {
+      row.push(cell)
+      cell = ''
+    }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++
-      row.push(cell); cell = ''
+      row.push(cell)
+      cell = ''
       if (row.some(x => x.trim() !== '')) rows.push(row)
       row = []
     }
     else cell += c
   }
-  if (cell !== '' || row.length > 0) { row.push(cell); if (row.some(x => x.trim() !== '')) rows.push(row) }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell)
+    if (row.some(x => x.trim() !== '')) rows.push(row)
+  }
   if (rows.length < 2) return []
   const headers = rows[0]!.map(h => h.trim())
   return rows.slice(1).map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])))
@@ -212,7 +225,9 @@ export function parseCustomApiResponse(node: CustomApiNode, response: StrictHttp
   if (format === 'text') return { format, rows: [], rawText, json: null, parseError: '' }
   let json: unknown = null
   let parseError = ''
-  try { json = JSON.parse(rawText) }
+  try {
+    json = JSON.parse(rawText)
+  }
   catch (err) {
     parseError = err instanceof Error ? err.message : String(err)
   }
@@ -327,7 +342,7 @@ export function computeCustomApiStats(mapped: MappedCustomApiField[]): CustomApi
 
 export function formatCustomApiStats(stats: CustomApiFieldStat[]): string {
   if (stats.length === 0) return '(无数值字段可统计)'
-  return stats.map(s => {
+  return stats.map((s) => {
     const u = s.unit ? ` ${s.unit}` : ''
     const fmt = (n: number | null) => (n == null ? 'n/a' : String(Math.round(n * 1e6) / 1e6))
     return `${s.label || s.name}: n=${s.count} min=${fmt(s.min)} max=${fmt(s.max)} mean=${fmt(s.mean)} std=${fmt(s.std)} p50=${fmt(s.p50)} p95=${fmt(s.p95)} first=${fmt(s.first)} last=${fmt(s.last)} Δ=${fmt(s.delta)}${u}`
@@ -406,10 +421,3 @@ export function exportCustomApiResponse(node: CustomApiNode, response: StrictHtt
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
   return { exportId, dir, file, manifestPath, fileName: finalName, bytes: response.body.length, sha256, rowCount, format: parsed.format, stats }
 }
-
-
-
-
-
-
-

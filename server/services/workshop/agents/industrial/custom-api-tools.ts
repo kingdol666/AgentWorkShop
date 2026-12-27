@@ -20,11 +20,17 @@ export function customApiTargetsOf(agentId: string): CustomApiNode[] {
   const out: CustomApiNode[] = []
   for (const id of bound) {
     const node = repo.byId(id)
-    if (node && !seen.has(node.id)) { seen.add(node.id); out.push(node) }
+    if (node && !seen.has(node.id)) {
+      seen.add(node.id)
+      out.push(node)
+    }
   }
   if (lineId) {
     for (const node of repo.all()) {
-      if (node.lineId === lineId && !seen.has(node.id)) { seen.add(node.id); out.push(node) }
+      if (node.lineId === lineId && !seen.has(node.id)) {
+        seen.add(node.id)
+        out.push(node)
+      }
     }
   }
   return out
@@ -86,7 +92,7 @@ export async function toolCustomApiQuery(agentId: string, args: {
       return { text: `${header}\n已导出原始响应: ${exp.file}\n清单: ${exp.manifestPath}\n大小: ${exp.bytes}B sha256=${exp.sha256} 行数=${exp.rowCount} 格式=${exp.format}\n统计:\n${formatCustomApiStats(exp.stats)}\n样例(最多 3 行):\n${sampleRowsText(mapped.mappedRows, 3)}` }
     }
     if (parsed.parseError && parsed.format === 'json') {
-      return { text: `${header}\n响应不是合法 JSON: ${parsdErrorText(parsed.parseError)}；可用 action="raw" 查看原文或 action="export" 导出原始文件。`, isError: true }
+      return { text: `${header}\n响应不是合法 JSON: ${parseErrorText(parsed.parseError)}；可用 action="raw" 查看原文或 action="export" 导出原始文件。`, isError: true }
     }
     if (action === 'rows') {
       return { text: `${header}\n字段: ${mapped.fields.map(f => `${f.name}(${f.path},${f.type})`).join(', ') || '(无)'}\n行数据(最多 ${limit} 行, 总 ${mapped.mappedRows.length}):\n${sampleRowsText(mapped.mappedRows, limit)}` }
@@ -99,7 +105,9 @@ export async function toolCustomApiQuery(agentId: string, args: {
   }
 }
 
-function parsdErrorText(e: string): string { return e.slice(0, 200) }
+function parseErrorText(e: string): string {
+  return e.slice(0, 200)
+}
 
 export async function testCustomApiNode(node: CustomApiNode, params?: Record<string, unknown>): Promise<Record<string, unknown>> {
   const t0 = Date.now()

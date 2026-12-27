@@ -11,10 +11,9 @@ process.env.AW_DATA_DIR = join(process.env.AW_HOME, 'data')
 delete process.env.DAQ_TSDB_URL
 
 const { assertStrictUrl, resolveStrictTarget, requestStrictHttp } = await import('../server/services/workshop/net/strict-http')
-const { normalizeCustomApiInput } = await import('../server/services/workshop/data-api/custom-api.types')
 const { getCustomApiRepo, resetCustomApiRepoForTests } = await import('../server/services/workshop/data-api/custom-api.repo')
 const { buildCustomApiRequest, executeCustomApi, parseCustomApiResponse, mapCustomApiRows, computeCustomApiStats, exportCustomApiResponse, setCustomApiTestTransport, resolveCustomApiParams } = await import('../server/services/workshop/data-api/custom-api-runner')
-const { toolCustomApiQuery, customApiTargetsOf, testCustomApiNode } = await import('../server/services/workshop/agents/industrial/custom-api-tools')
+const { toolCustomApiQuery, customApiTargetsOf } = await import('../server/services/workshop/agents/industrial/custom-api-tools')
 const { getAgentNodeBindingRepo } = await import('../server/services/workshop/agents/node-bindings.repo')
 
 const PUBLIC_RESOLVE = async () => ['93.184.216.26']
@@ -148,6 +147,3 @@ test('R66 API: 绑定授权/list/stats/export/未绑定拒绝', async () => {
   assert.match(exported.text, /daily\.csv/)
   setCustomApiTestTransport(null)
 })
-
-
-

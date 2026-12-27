@@ -68,11 +68,13 @@ class ProxyHttpsAgent extends https.Agent {
   constructor(private readonly proxy: URL, private readonly target: URL) {
     super({ keepAlive: false })
   }
+
   override destroy(): void {
     for (const req of this.pending) req.destroy()
     this.pending.clear()
     super.destroy()
   }
+
   override createConnection(_options: Record<string, unknown>, callback: (err: Error | null, socket?: Duplex) => void): undefined {
     const target = this.target
     const authority = `${target.hostname}:${Number(target.port || 443)}`
@@ -84,7 +86,11 @@ class ProxyHttpsAgent extends https.Agent {
     this.pending.add(req)
     req.once('close', () => this.pending.delete(req))
     req.once('connect', (res, socket) => {
-      if (res.statusCode !== 200) { socket.destroy(); callback(new Error(`HTTPS proxy CONNECT failed (${res.statusCode})`)); return }
+      if (res.statusCode !== 200) {
+        socket.destroy()
+        callback(new Error(`HTTPS proxy CONNECT failed (${res.statusCode})`))
+        return
+      }
       const tlsSocket = tls.connect({ socket, servername: target.hostname, rejectUnauthorized: true } as Record<string, unknown>, () => callback(null, tlsSocket))
       tlsSocket.once('error', err => callback(err))
     })
@@ -101,8 +107,12 @@ function normalizeHostname(hostname: string): string {
 /** 校验协议/主机名/凭据（不做 DNS）；测试与所有请求共用。 */
 export function assertStrictUrl(raw: string | URL): URL {
   let url: URL
-  try { url = raw instanceof URL ? new URL(raw.toString()) : new URL(raw) }
-  catch { throw new AppError(400, 'STRICT_URL_INVALID', `API URL 非法: ${String(raw).slice(0, 200)}`) }
+  try {
+    url = raw instanceof URL ? new URL(raw.toString()) : new URL(raw)
+  }
+  catch {
+    throw new AppError(400, 'STRICT_URL_INVALID', `API URL 非法: ${String(raw).slice(0, 200)}`)
+  }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new AppError(400, 'STRICT_URL_PROTOCOL', `仅允许 http/https，拒绝 ${url.protocol}`)
   }
@@ -155,10 +165,18 @@ async function defaultPerform(url: URL, init: StrictRequestInit): Promise<Strict
       const chunks: Buffer[] = []
       let size = 0
       const tooLarge = () => reject(new AppError(413, 'STRICT_RESPONSE_TOO_LARGE', `API 响应超过 ${maxBytes} 字节上限`))
-      if (Number(res.headers['content-length'] ?? 0) > maxBytes) { tooLarge(); res.destroy(); return }
+      if (Number(res.headers['content-length'] ?? 0) > maxBytes) {
+        tooLarge()
+        res.destroy()
+        return
+      }
       res.on('data', (chunk: Buffer) => {
         size += chunk.length
-        if (size > maxBytes) { tooLarge(); res.destroy() } else chunks.push(chunk)
+        if (size > maxBytes) {
+          tooLarge()
+          res.destroy()
+        }
+        else chunks.push(chunk)
       })
       res.once('error', reject)
       res.once('end', () => resolve({
@@ -169,7 +187,7 @@ async function defaultPerform(url: URL, init: StrictRequestInit): Promise<Strict
         url: url.toString(),
       }))
     })
-    req.once('error', (err) => reject(err))
+    req.once('error', err => reject(err))
     if (init.body !== undefined) req.write(init.body)
     req.end()
   })

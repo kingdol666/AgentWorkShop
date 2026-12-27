@@ -129,7 +129,6 @@ function normalizeField(raw: unknown, idx: number): CustomApiOutputField {
 }
 
 export function normalizeCustomApiInput(input: CustomApiInput, existing?: CustomApiNode): CustomApiNode {
-  const pick = <T>(next: unknown, prev: T): T => (next === undefined ? prev : next as T)
   const name = input.name !== undefined ? str(input.name, 120) : existing?.name ?? ''
   if (!name) throw new AppError(400, ErrorCodes.VALIDATION_ERROR ?? 'VALIDATION_ERROR', '自定义 API 名称必填')
   const baseUrl = input.baseUrl !== undefined ? str(input.baseUrl, 1000) : existing?.baseUrl ?? ''
@@ -178,4 +177,3 @@ export function normalizeCustomApiInput(input: CustomApiInput, existing?: Custom
     updatedAt: now,
   }
 }
-
