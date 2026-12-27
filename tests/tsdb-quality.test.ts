@@ -97,11 +97,15 @@ test('A16 ③:迟到但新鲜的样本不被事件时间误删', async () => {
     { nodeId: 'n-late', tsMs: ancient, value: 1, state: 'ok', ingestedAt: now },
     { nodeId: 'n-late', tsMs: ancient - 1000, value: 2, state: 'ok', ingestedAt: ancient - 24 * 3600_000 },
   ])
-  // 重开触发 sweepRetention(启动清理)
+  // 重开触发保留期清理(启动清理):归档开启(默认)时先归档成功再删——两行都过期的旧行进归档后删除,
+  // 迟到但新鲜的行(ingestedAt=now)保留
   await adapter.close()
   await adapter.init()
+  await adapter.retentionSweepNow()
+  const { readArchiveManifest } = await import('../server/services/workshop/storage/maintenance')
+  assert.equal(readArchiveManifest().entries.filter(e => e.kind === 'daq_samples').length, 1, '过期旧行应已进归档')
   const points = await adapter.query('n-late', { fromMs: ancient - 10_000, toMs: now })
-  // 事件时间老但在期内入库 → 保留;两者都入库老 → 删除
+  // 事件时间老但在期内入库 → 保留;两者都入库老 → 归档后删除
   assert.equal(points.length, 1)
   assert.equal(points[0]!.value, 1)
 })

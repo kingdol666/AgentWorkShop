@@ -170,7 +170,13 @@ function storageDataDirOverride(configRoot) {
     const settingsPath = join(configRoot, 'runtime-settings.json')
     if (!existsSync(settingsPath)) return null
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'))
-    const raw = parsed && typeof parsed === 'object' ? parsed['storage.dataDir'] : null
+    if (!parsed || typeof parsed !== 'object') return null
+    // 正式结构是 { version, updatedAt, overrides: { 'storage.dataDir': ... } }（saveSettings / 设置页 / CLI 都写这一层）；
+    // R69 修复：此前只读顶层平铺键，设置页写入的 storage.dataDir 永远不生效。平铺写法保留兼容（手写/旧测试）。
+    const overrides = parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : null
+    const raw = overrides && typeof overrides['storage.dataDir'] === 'string'
+      ? overrides['storage.dataDir']
+      : parsed['storage.dataDir']
     if (typeof raw !== 'string' || !raw.trim()) return null
     return canonicalPath(resolve(configRoot, raw.trim()))
   }

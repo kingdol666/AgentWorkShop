@@ -13,13 +13,9 @@ process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
 process.env.AW_HOME = HOME
 process.env.AW_DATA_DIR = DATA_DIR
-writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({
-  'storage.archiveAfterDays': 30,
-  'storage.vacuumAfterArchive': false,
-  'storage.cacheRetentionDays': 7,
-  'storage.keepExports': 2,
-  'storage.archiveRetentionDays': 365,
-}))
+// runtime-settings.json 正式结构：覆盖项在 overrides 层（readSettings 只读这一层）
+const SETTINGS = { 'storage.archiveAfterDays': 30, 'storage.vacuumAfterArchive': false, 'storage.cacheRetentionDays': 7, 'storage.keepExports': 2, 'storage.archiveRetentionDays': 365 }
+writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), overrides: SETTINGS }))
 mkdirSync(DATA_DIR, { recursive: true })
 
 const { resolveRunMode, dataDirFor } = await import('../shared/config/home.mjs')
@@ -47,26 +43,24 @@ function seedTsdb(): void {
 
 test('R66 存储: storage.dataDir 设置可覆盖默认数据根，AW_DATA_DIR 环境变量优先', () => {
   const custom = resolve(HOME, 'custom-data')
-  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ 'storage.dataDir': custom, 'storage.archiveAfterDays': 30, 'storage.vacuumAfterArchive': false }))
+  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), overrides: { ...SETTINGS, 'storage.dataDir': custom } }))
   const rm = resolveRunMode({ cwd: HOME, env: { AW_MODE: 'home', AW_HOME: HOME } })
-  assert.equal(rm.dataDir, custom)
+  assert.equal(rm.dataDir, custom, 'overrides 层的 storage.dataDir 必须生效（R69：此前只读平铺键，设置页写入永不生效）')
   assert.equal(dataDirFor(HOME, { AW_MODE: 'home', AW_HOME: HOME }), custom)
   assert.equal(dataDirFor(HOME, { AW_MODE: 'home', AW_HOME: HOME, AW_DATA_DIR: resolve(HOME, 'forced') }), resolve(HOME, 'forced'))
-  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({
-    'storage.archiveAfterDays': 30, 'storage.vacuumAfterArchive': false, 'storage.cacheRetentionDays': 7, 'storage.keepExports': 2, 'storage.archiveRetentionDays': 365,
-  }))
+  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), overrides: SETTINGS }))
 })
 
-test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、旧行删除新行保留、幂等', () => {
+test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、旧行删除新行保留、幂等', async () => {
   seedTsdb()
-  const dry = archiveTsdb({ dryRun: true, olderThanDays: 30 })
+  const dry = await archiveTsdb({ dryRun: true, olderThanDays: 30 })
   assert.equal(dry.ok, true)
   assert.equal(dry.plan.find(p => p.kind === 'daq_samples')?.rows, 3)
   assert.equal(dry.plan.find(p => p.kind === 'daq_frames')?.rows, 1)
   assert.equal(dry.entries.length, 0)
   assert.equal(existsSync(archiveDirPath()), false)
 
-  const res = archiveTsdb({ olderThanDays: 30 })
+  const res = await archiveTsdb({ olderThanDays: 30 })
   assert.equal(res.ok, true, res.error)
   assert.equal(res.deleted.daq_samples, 3)
   assert.equal(res.deleted.daq_frames, 1)
@@ -91,7 +85,7 @@ test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、�
   assert.equal(remaining.n, 1)
   assert.equal(frames.n, 1)
 
-  const again = archiveTsdb({ olderThanDays: 30 })
+  const again = await archiveTsdb({ olderThanDays: 30 })
   assert.equal(again.ok, true)
   assert.equal(again.entries.length, 0)
   assert.equal(again.deleted.daq_samples, 0)
