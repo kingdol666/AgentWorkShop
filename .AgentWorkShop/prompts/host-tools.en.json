@@ -464,12 +464,12 @@
     }
   },
   "custom_api_query": {
-    "description": "Call a custom API data source bound to this agent (kind=api) or readable through the channel line binding. Uses user-defined params/output fields/description; not the built-in daq_query. Actions: stats (default numeric statistics + sample), rows, raw, export (writes raw response/file to data/api-exports with sha256 manifest), list (visible APIs and schemas). Read-only authorization; unauthorized/disabled/private-host/invalid params fail closed.",
+    "description": "Call a custom API data source bound to this agent (kind=api) or readable through the channel line binding (Postman-style standardized interface). You only call this tool and pass the API's agent params (listed by list/describe with descriptions and required marks); fixed params (auth tokens, tenant, etc.) are attached by the platform and must not be passed (passing them is rejected). Actions: stats (default numeric statistics + sample), rows, raw, export (writes raw response/file to data/api-exports with sha256 manifest), list (visible APIs with their agent params/output fields), describe (the standard input contract of one API). Read-only authorization; unauthorized/disabled/private-host/invalid params fail closed.",
     "parameters": {
       "properties": {
         "api_id": { "description": "Custom API id (omit to list visible APIs)" },
-        "action": { "description": "stats | rows | raw | export | list" },
-        "params": { "description": "Parameters validated against the API param schema" },
+        "action": { "description": "stats | rows | raw | export | list | describe" },
+        "params": { "description": "Only the API's agent params (query/path/header/body/form; names and descriptions from list/describe); fixed params are attached by the platform, undeclared params are rejected" },
         "limit": { "description": "Sample row limit (stats default 5, rows default 20, max 50)" },
         "file_name": { "description": "Export filename (sanitized; default response.<ext>)" },
         "raw_max_chars": { "description": "raw response char limit (default 4000, max 20000)" }

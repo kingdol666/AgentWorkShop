@@ -54,17 +54,24 @@ export interface AgentToolResourceView {
   managedRecipes: Array<{ id: string, name: string, version: number, lineId: string, params: Array<{ nodeId: string, name: string, unit: string }> }>
   recipes: Array<{ id: string, name: string, version: number, params: Array<{ nodeId: string, name: string, unit: string }> }>
   mesNodes: Array<{ id: string, name: string, unit: string }>
-  apiNodes: Array<{ id: string, name: string, description: string, lineId: string, params: string, fields: string }>
-  apiLineNodes: Array<{ id: string, name: string, description: string, lineId: string, params: string, fields: string }>
+  apiNodes: Array<{ id: string, name: string, description: string, lineId: string, params: string, fields: string, method?: string, bodyType?: string }>
+  apiLineNodes: Array<{ id: string, name: string, description: string, lineId: string, params: string, fields: string, method?: string, bodyType?: string }>
 }
 
 function apiResourceOf(n: import('../../data-api/custom-api.types').CustomApiNode) {
+  // 只向 Agent 暴露 agent 参数；固定参数仅报位置/名称（不报值）
+  const agent = n.params.filter(p => (p.source ?? 'agent') === 'agent')
+  const fixed = n.params.filter(p => p.source === 'fixed')
+  const params = agent.map(p => `${p.name}:${p.in}/${p.type}${p.required ? '*' : ''}${p.description ? `(${p.description})` : ''}`).join(', ') || '无'
+  const fixedText = fixed.length ? `; 固定(平台装配,勿传): ${fixed.map(p => `${p.name}:${p.in}`).join(', ')}` : ''
   return {
     id: n.id,
     name: n.name,
     description: n.description,
     lineId: n.lineId,
-    params: n.params.map(p => `${p.name}:${p.in}/${p.type}${p.required ? '*' : ''}`).join(', ') || '无参数',
+    method: n.method,
+    bodyType: n.bodyType,
+    params: `${params}${fixedText}`,
     fields: n.fields.map(f => `${f.name}=${f.path}`).join(', ') || '自动识别',
   }
 }
@@ -270,7 +277,7 @@ export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', chan
     : ''
   const apiAll = [...sortedApi, ...lineOnlyApi]
   const apiLine = apiAll.length > 0
-    ? `\n\n${tr(locale, '本 Agent 可见的自定义 API 数据源(优先用 custom_api_query 按需取数，参数/输出字段如下):', 'Custom API data sources visible to this agent (prefer custom_api_query; params/output fields below):')}\n${apiAll.map(x => `- ${x.name}(${x.id})${x.description ? `: ${x.description}` : ''}; 参数:[${x.params}]; 输出:[${x.fields}]`).join('\n')}`
+    ? `\n\n${tr(locale, '本 Agent 可见的自定义 API 数据源(标准化接口：你只需调用 custom_api_query 并传入下列「Agent 参数」，带 * 为必填；固定参数由平台装配、不要传入)。', 'Custom API data sources visible to this agent (standardized interface: call custom_api_query and pass only the listed agent params; * = required; fixed params are attached by the platform, do not pass them).')}\n${apiAll.map(x => `- ${x.name}(${x.id})${x.method ? ` [${x.method}${x.bodyType && x.bodyType !== 'none' ? `/${x.bodyType}` : ''}]` : ''}${x.description ? `: ${x.description}` : ''}; 参数:[${x.params}]; 输出:[${x.fields}]`).join('\n')}`
     : ''
   return filtered.map((t) => {
     if (t.name === 'custom_api_query' && apiAll.length === 0) return null

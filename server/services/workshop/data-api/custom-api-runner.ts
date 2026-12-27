@@ -5,7 +5,7 @@ import { ensureDataDir } from '@/shared/config/home.mjs'
 import { AppError } from '@/server/utils/errors'
 import { authHeadersOf, interpolateSecretBody, interpolateSecretHeader } from '../net/secret-auth'
 import { requestStrictHttp, type StrictHttpOptions, type StrictHttpResponse } from '../net/strict-http'
-import type { CustomApiNode, CustomApiOutputField } from './custom-api.types'
+import { agentParamsOf, isSensitiveName, type CustomApiNode, type CustomApiOutputField, type CustomApiParam } from './custom-api.types'
 
 export interface CustomApiParamValues {
   values: Record<string, string | number | boolean>
@@ -17,39 +17,71 @@ export function setCustomApiTestTransport(fn: StrictHttpOptions['perform'] | nul
   testTransport = fn
 }
 
-/** 校验并按 schema 填充参数（默认值、必填、类型、枚举）。 */
+let testResolveIps: StrictHttpOptions['resolveIps'] | null = null
+/** 单测注入：替代 DNS 解析（仍走严格的公网地址校验）。 */
+export function setCustomApiTestResolver(fn: StrictHttpOptions['resolveIps'] | null): void {
+  testResolveIps = fn
+}
+
+function coerceParam(p: CustomApiParam, raw: unknown): string | number | boolean {
+  if (p.type === 'number') {
+    const n = Number(raw)
+    if (!Number.isFinite(n)) throw new AppError(400, 'API_PARAM_TYPE', `参数 ${p.name} 必须是数字(收到 ${String(raw).slice(0, 40)})`)
+    return n
+  }
+  if (p.type === 'boolean') {
+    if (typeof raw === 'boolean') return raw
+    if (String(raw) === 'true' || String(raw) === '1') return true
+    if (String(raw) === 'false' || String(raw) === '0') return false
+    throw new AppError(400, 'API_PARAM_TYPE', `参数 ${p.name} 必须是布尔值`)
+  }
+  if (p.type === 'date') {
+    const ms = Date.parse(String(raw))
+    if (!Number.isFinite(ms)) throw new AppError(400, 'API_PARAM_TYPE', `参数 ${p.name} 必须是日期/ISO 时间`)
+    return String(raw)
+  }
+  return String(raw).slice(0, 2000)
+}
+
+/**
+ * 解析参数：固定参数(source=fixed)由平台直接装配且**忽略 Agent 传入的同名值**（Agent 无法
+ * 覆盖管理员写死的认证 token/租户等）；Agent 参数(source=agent)按 schema 校验（默认值/必填/类型/枚举）。
+ * Agent 传入未声明的参数名时 fail-closed 报错（避免拼写错误被静默忽略）。
+ */
 export function resolveCustomApiParams(node: CustomApiNode, raw: unknown): CustomApiParamValues {
   const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const values: Record<string, string | number | boolean> = {}
-  for (const p of node.params) {
+  const fixedNames = new Set<string>()
+  for (const p of fixedParamsList(node)) {
+    fixedNames.add(p.name)
+    values[p.name] = p.value as string | number | boolean
+  }
+  const declared = new Set<string>()
+  for (const p of agentParamsOf(node)) {
+    declared.add(p.name)
     let v = input[p.name]
     if (v === undefined || v === null || String(v).trim() === '') v = p.default
     if (v === undefined || v === null || String(v).trim() === '') {
       if (p.required) throw new AppError(400, 'API_PARAM_MISSING', `缺少必填参数 ${p.name}${p.description ? `(${p.description})` : ''}`)
       continue
     }
-    let out: string | number | boolean
-    if (p.type === 'number') {
-      const n = Number(v)
-      if (!Number.isFinite(n)) throw new AppError(400, 'API_PARAM_TYPE', `参数 ${p.name} 必须是数字(收到 ${String(v).slice(0, 40)})`)
-      out = n
-    }
-    else if (p.type === 'boolean') {
-      if (typeof v === 'boolean') out = v
-      else if (String(v) === 'true' || String(v) === '1') out = true
-      else if (String(v) === 'false' || String(v) === '0') out = false
-      else throw new AppError(400, 'API_PARAM_TYPE', `参数 ${p.name} 必须是布尔值`)
-    }
-    else if (p.type === 'date') {
-      const ms = Date.parse(String(v))
-      if (!Number.isFinite(ms)) throw new AppError(400, 'API_PARAM_TYPE', `参数 ${p.name} 必须是日期/ISO 时间`)
-      out = String(v)
-    }
-    else out = String(v).slice(0, 2000)
+    const out = coerceParam(p, v)
     if (p.enum && !p.enum.includes(String(out))) throw new AppError(400, 'API_PARAM_ENUM', `参数 ${p.name} 必须属于 [${p.enum.join(', ')}]`)
     values[p.name] = out
   }
+  for (const k of Object.keys(input)) {
+    if (fixedNames.has(k)) {
+      throw new AppError(400, 'API_PARAM_FIXED', `参数 ${k} 是平台固定参数，由平台装配，Agent 不能传入或覆盖`)
+    }
+    if (!declared.has(k)) {
+      throw new AppError(400, 'API_PARAM_UNKNOWN', `参数 ${k} 未在该 API 的 Agent 参数中声明`)
+    }
+  }
   return { values }
+}
+
+function fixedParamsList(node: CustomApiNode): CustomApiParam[] {
+  return node.params.filter(p => p.source === 'fixed')
 }
 
 function joinUrl(baseUrl: string, path: string): string {
@@ -58,8 +90,75 @@ function joinUrl(baseUrl: string, path: string): string {
   return `${base}${path.startsWith('/') ? '' : '/'}${path}`
 }
 
-/** 构造请求（URL/头/体），凭据只经 secret 引用解析，输出中不包含秘密。 */
-export async function buildCustomApiRequest(node: CustomApiNode, values: Record<string, string | number | boolean>): Promise<{ url: string, method: string, headers: Record<string, string>, body?: string }> {
+/** 脱敏请求头（认证/密钥类头只保留前后少量字符），供 Postman 式请求查看。 */
+export function maskHeaders(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(headers)) {
+    if (isSensitiveName(k) && v.length > 8) out[k] = `${v.slice(0, 4)}…${v.slice(-2)}(${v.length} 字符,已脱敏)`
+    else out[k] = v
+  }
+  return out
+}
+
+function maskValue(v: string | number | boolean, sensitive: boolean): string | number | boolean {
+  if (!sensitive || typeof v !== 'string' || v.length <= 8) return sensitive ? '***(已脱敏)' : v
+  return `${v.slice(0, 2)}…${v.slice(-1)}(${v.length} 字符,已脱敏)`
+}
+
+export interface CustomApiRequestSpec {
+  url: string
+  method: string
+  headers: Record<string, string>
+  body?: string
+  /** multipart 边界 */
+  boundary?: string
+}
+
+/** Postman 式请求快照（脱敏），供连通测试与 UI「请求/响应查看」。 */
+export interface CustomApiRequestView {
+  method: string
+  url: string
+  headers: Record<string, string>
+  bodyPreview?: string
+  bodyType: CustomApiNode['bodyType']
+  queryParams: Record<string, string>
+  fixedParams: Array<{ name: string, in: string, value: string | number | boolean | null }>
+  agentParams: Array<{ name: string, in: string, value: string | number | boolean | null }>
+}
+
+export function requestViewOf(node: CustomApiNode, spec: CustomApiRequestSpec, values: Record<string, string | number | boolean>): CustomApiRequestView {
+  const u = new URL(spec.url)
+  const queryParams: Record<string, string> = {}
+  for (const [k, v] of u.searchParams) queryParams[k] = v
+  const mk = (p: CustomApiParam) => ({
+    name: p.name,
+    in: p.in,
+    value: maskValue(values[p.name] as string ?? '', isSensitiveName(p.name)),
+  })
+  return {
+    method: spec.method,
+    url: maskUrlTokens(spec.url),
+    headers: maskHeaders(spec.headers),
+    ...(spec.body !== undefined ? { bodyPreview: spec.body.length > 4000 ? `${spec.body.slice(0, 4000)}…(已截断,共 ${spec.body.length} 字符)` : spec.body } : {}),
+    bodyType: node.bodyType,
+    queryParams,
+    fixedParams: fixedParamsList(node).map(mk),
+    agentParams: agentParamsOf(node).map(p => ({ ...mk(p), value: values[p.name] ?? null })),
+  }
+}
+
+/** URL 中 token/key 类查询参数脱敏 */
+function maskUrlTokens(url: string): string {
+  return url.replace(/([?&](?:api_?key|apikey|token|access_token|secret|sig|signature)=)([^&]{8})[^&]*/gi, (_m, pre: string, head: string) => `${pre}${head.slice(0, 2)}…(已脱敏)`)
+}
+
+/**
+ * 构造请求（URL/头/体）。固定参数与 Agent 参数在此合流装配；凭据只经 secret 引用解析。
+ */
+export async function buildCustomApiRequest(node: CustomApiNode, valuesIn: Record<string, string | number | boolean>): Promise<CustomApiRequestSpec> {
+  // 固定参数始终由平台装配（即使调用方只传了 Agent 参数，也不会丢固定参数/不会被覆盖）
+  const values: Record<string, string | number | boolean> = { ...valuesIn }
+  for (const p of fixedParamsList(node)) values[p.name] = p.value as string | number | boolean
   let path = node.path
   for (const p of node.params) {
     if (p.in !== 'path') continue
@@ -84,31 +183,64 @@ export async function buildCustomApiRequest(node: CustomApiNode, values: Record<
   for (const p of node.params) {
     if (p.in !== 'header') continue
     const v = values[p.name]
-    if (v !== undefined) headers[p.name] = String(v)
+    if (v !== undefined) {
+      const resolved = await interpolateSecretHeader(String(v))
+      if (resolved !== null) headers[p.name] = resolved
+    }
   }
   const auth = await authHeadersOf({ secretRef: node.secretRef, authType: node.authType, authHeaderName: node.authHeaderName })
   Object.assign(headers, auth)
   let body: string | undefined
-  if (node.method !== 'GET') {
-    const tpl = node.bodyTemplate || (Object.keys(values).length > 0 ? '{}' : '')
-    if (tpl) {
-      const bodyParams: Record<string, unknown> = {}
-      for (const p of node.params) if (p.in === 'body' && values[p.name] !== undefined) bodyParams[p.name] = values[p.name]
-      let text = tpl
-      for (const [k, v] of Object.entries(values)) {
-        const literal = typeof v === 'string' ? JSON.stringify(v).slice(1, -1) : String(v)
-        text = text.split(`{{${k}}}`).join(literal)
+  let boundary: string | undefined
+  if (node.method !== 'GET' && node.bodyType !== 'none') {
+    if (node.bodyType === 'form') {
+      const form = new URLSearchParams()
+      for (const p of node.params) {
+        if (p.in !== 'form') continue
+        const v = values[p.name]
+        if (v !== undefined) form.set(p.name, String(v))
       }
-      body = await interpolateSecretBody(text)
+      body = form.toString()
+      headers['content-type'] = 'application/x-www-form-urlencoded'
+    }
+    else if (node.bodyType === 'multipart') {
+      boundary = `----AWCustomApi${randomUUID().replace(/-/g, '').slice(0, 16)}`
+      const parts: string[] = []
+      for (const p of node.params) {
+        if (p.in !== 'form') continue
+        const v = values[p.name]
+        if (v === undefined) continue
+        parts.push(`--${boundary}\r\ncontent-disposition: form-data; name="${p.name}"\r\n\r\n${String(v)}\r\n`)
+      }
+      parts.push(`--${boundary}--\r\n`)
+      body = parts.join('')
+      headers['content-type'] = `multipart/form-data; boundary=${boundary}`
+    }
+    else {
+      const tpl = node.bodyTemplate || (Object.keys(values).length > 0 ? '{}' : '')
+      if (tpl) {
+        let text = tpl
+        for (const [k, v] of Object.entries(values)) {
+          const literal = typeof v === 'string' ? JSON.stringify(v).slice(1, -1) : String(v)
+          text = text.split(`{{${k}}}`).join(literal)
+        }
+        if (/\{\{[A-Za-z0-9_.-]+\}\}/.test(text)) {
+          const miss = text.match(/\{\{[A-Za-z0-9_.-]+\}\}/g)?.join(', ')
+          throw new AppError(400, 'API_BODY_PARAM_MISSING', `请求体模板占位符未填充: ${miss}`)
+        }
+        body = await interpolateSecretBody(text)
+        if (!headers['content-type'] && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) headers['content-type'] = 'application/json'
+      }
     }
   }
-  return { url: url.toString(), method: node.method, headers, ...(body !== undefined ? { body } : {}) }
+  return { url: url.toString(), method: node.method, headers, ...(body !== undefined ? { body } : {}), ...(boundary ? { boundary } : {}) }
 }
 
-export async function executeCustomApi(node: CustomApiNode, rawParams: unknown, opts: { timeoutMs?: number, maxBytes?: number, signal?: AbortSignal, resolveIps?: StrictHttpOptions['resolveIps'], perform?: StrictHttpOptions['perform'] } = {}): Promise<{ response: StrictHttpResponse, values: Record<string, string | number | boolean> }> {
+export async function executeCustomApi(node: CustomApiNode, rawParams: unknown, opts: { timeoutMs?: number, maxBytes?: number, signal?: AbortSignal, resolveIps?: StrictHttpOptions['resolveIps'], perform?: StrictHttpOptions['perform'] } = {}): Promise<{ response: StrictHttpResponse, values: Record<string, string | number | boolean>, requestView: CustomApiRequestView }> {
   if (!node.enabled) throw new AppError(400, 'API_DISABLED', `自定义 API 已停用: ${node.name}(${node.id})`)
   const { values } = resolveCustomApiParams(node, rawParams)
   const req = await buildCustomApiRequest(node, values)
+  const requestView = requestViewOf(node, req, values)
   const response = await requestStrictHttp(req.url, {
     method: req.method,
     headers: req.headers,
@@ -116,14 +248,14 @@ export async function executeCustomApi(node: CustomApiNode, rawParams: unknown, 
     timeoutMs: opts.timeoutMs ?? node.timeoutMs,
     maxBytes: opts.maxBytes ?? node.maxBytes,
     signal: opts.signal,
-    resolveIps: opts.resolveIps,
+    resolveIps: opts.resolveIps ?? testResolveIps ?? undefined,
     perform: opts.perform ?? testTransport ?? undefined,
   })
   if (response.status < 200 || response.status >= 300) {
     const preview = response.body.toString('utf8', 0, Math.min(300, response.body.length)).replace(/\s+/g, ' ')
     throw new AppError(response.status >= 500 ? 502 : 400, 'API_HTTP_ERROR', `自定义 API 返回 HTTP ${response.status}: ${preview}`)
   }
-  return { response, values }
+  return { response, values, requestView }
 }
 
 function getPathValue(obj: unknown, path: string): unknown {
@@ -371,7 +503,7 @@ function extensionOf(node: CustomApiNode, response: StrictHttpResponse, parsed: 
 function maskParams(values: Record<string, string | number | boolean>): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {}
   for (const [k, v] of Object.entries(values)) {
-    out[k] = /secret|token|password|passwd|key/i.test(k) ? '***' : v
+    out[k] = isSensitiveName(k) ? '***' : v
   }
   return out
 }
