@@ -1,3 +1,11 @@
+## v0.37.0 — 自定义API数据源 / 存储归档清理 / 观察模式与模式提示词 / 产线用户权限（2026-12-27）
+
+- **自定义 API 数据源与自定义工具**: 新增一等 CustomApiNode（参数 schema、输出字段映射、描述、方法/路径/头/凭据引用/超时/响应格式），管理 API + 数据管理台「自定义 API」页签；严格出网仅允许 http/https，拒绝 localhost/环回/私网/保留地址并做 DNS pin 与逐跳重定向重校验；绑定 kind=api 后自动向 Agent 注入 custom_api_query（list/stats/rows/raw/export，export 将原始响应/表单文件落 api-exports 并生成 sha256 manifest）。支持外部数据库/业务 REST 按需取数，区别于内置 daq_query。
+- **数据存储路径与归档清理**: 设置新增 storage.dataDir（重启生效，支持绝对/相对配置根路径）及归档阈值/归档目录/归档保留/缓存保留/导出保留/自动维护/VACUUM 设置；新增 storage 维护服务与 admin API：用量统计、按 UTC 日分块 gzip(JSONL) 归档旧 daq_samples/daq_frames（sha256+行数 manifest，先写临时文件校验后事务删除，失败保留源数据，幂等）、缓存/临时文件/旧导出/旧归档清理与 dry-run；后台定时维护；设置页新增存储与归档清理面板。
+- **observe 观察模式完善**: 产线 controlMode 扩展支持 observe（放开方向需显式 confirm:true），与频道 observe 共同合成为物理零写；配方授权门在授权/运行门前 fail-closed 拒绝写操作，dispatch 对线/频道 observe 拒绝全部写/下发/启停/授权工具，保留只读数采/MES/自定义API/分析工具。三模式提示词外置为 .AgentWorkShop/prompts/mode-auto.md / mode-manual.md / mode-observe.md（支持 {{version}}/{{layerText}} 热加载），新增提示词管理 API 与设置页编辑器。
+- **产线-用户权限管理**: 新增 manager「产线管理者」授权档位与产线 owner（创建者自动获得 manager 并可用/下发）；新增产线级权限 GET/PUT API；产线编辑/删除/权限管理允许超级管理员或该线管理者，非超级管理员管理者不能授予 manager 或修改自身权限；超级管理员(admin)拥有全部产线查看/操作/管理能力且不受 grant 限制；权限管理页支持 manager 选项与管理者范围视图。
+- **回归**: 新增 R66 单测（自定义 API/严格出网/导出、产线权限、观察模式与提示词 md、存储归档清理）；发布门禁以发布提交 CI 与本地验收记录为准；真实场景验收使用 qwen-flash 记录在 R66 证据目录。
+
 ## v0.36.5 — daq_wait_stable 写后保护修复（2026-12-27）
 
 - **写后保护**: `daq_wait_stable` 新增 `since`（写入完成时间 ISO 8601 / epoch ms）与 `min_wait_seconds` 参数；必须提供其一，否则拒绝。`since` 后强制凑满两个完整 `window_seconds` 窗口才开始前后窗比较，`min_wait_seconds` 强制开始检查前的最短等待，避免下发后立即调用时用写入前两窗误判“已稳定”并 0 秒返回（R64 0.36.4 实机复现）。
