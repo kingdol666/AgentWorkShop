@@ -34,9 +34,9 @@ export default defineApiHandler(async (event) => {
     const lineId = String(g.lineId ?? '').trim()
     if (!lineId) continue
     const line = lineRepo.byId(lineId)
-    if (!line) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${lineId}`)
-    if (!isLineManager(actor, lineId, line.ownerUserId)) {
-      throw new AppError(403, 'LINE_MANAGER_REQUIRED', `管理产线「${line.name}」权限需要超级管理员或该产线管理者权限`)
+    if (!line && !admin) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${lineId}`)
+    if (!admin && !isLineManager(actor, lineId, line?.ownerUserId)) {
+      throw new AppError(403, 'LINE_MANAGER_REQUIRED', `管理产线「${line?.name ?? lineId}」权限需要超级管理员或该产线管理者权限`)
     }
     if (!admin) {
       if (g.mode === 'manager') throw new AppError(403, 'ADMIN_REQUIRED', '只有超级管理员可以授予/撤销产线管理者(manager)权限')
