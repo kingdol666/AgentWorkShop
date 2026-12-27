@@ -46,5 +46,13 @@ export default defineApiHandler(async (event) => {
   }
   notifyGrantsChanged(userId)
   const all = userRepository.listGrants(userId)
-  return { userId, grants: admin ? all : all.filter(g => { const l = lineRepo.byId(g.lineId); return l ? isLineManager(actor, l.id, l.ownerUserId) : false }) }
+  return {
+    userId,
+    grants: admin
+      ? all
+      : all.filter((g) => {
+          const l = lineRepo.byId(g.lineId)
+          return l ? isLineManager(actor, l.id, l.ownerUserId) : false
+        }),
+  }
 })

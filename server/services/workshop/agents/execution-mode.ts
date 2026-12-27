@@ -101,7 +101,7 @@ export function effectiveModePromptForAgent(agentId: string): string {
  * observe 频道不会走到写动作(注入面摘除 + 分发守卫拒写),本函数无需处理 observe。
  */
 export function effectiveHitlRequired(channelMode: ExecutionMode, lineMode: 'auto' | 'manual' | 'observe', bindingMode: 'auto' | 'manual'): boolean {
-  return channelMode === 'manual' || channelMode === 'observe' || lineMode === 'manual' || lineMode === 'observe' || bindingMode === 'manual'
+  return channelMode === 'manual' || lineMode === 'manual' || bindingMode === 'manual'
 }
 
 export interface ExecutionModeDecision {

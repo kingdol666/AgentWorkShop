@@ -1,19 +1,58 @@
 <template>
   <div class="pep">
-    <h4 class="pep-title">模式提示词管理（配置目录 md 文件）</h4>
+    <h4 class="pep-title">
+      模式提示词管理（配置目录 md 文件）
+    </h4>
     <p class="pep-hint">
       三模式提示词事实源位于配置目录 prompts/ 下的 mode-auto.md / mode-manual.md / mode-observe.md（支持 &#123;&#123;version&#125;&#125; / &#123;&#123;layerText&#125;&#125; 变量）；修改后下一回合即时生效。仅管理员可编辑。
     </p>
-    <p v-if="error" class="pep-err">{{ error }}</p>
-    <div v-if="names.length" class="pep-row">
-      <select v-model="selected" class="pep-in" @change="pick">
-        <option v-for="n in names" :key="n" :value="n">{{ n }}.md</option>
+    <p
+      v-if="error"
+      class="pep-err"
+    >
+      {{ error }}
+    </p>
+    <div
+      v-if="names.length"
+      class="pep-row"
+    >
+      <select
+        v-model="selected"
+        class="pep-in"
+        @change="pick"
+      >
+        <option
+          v-for="n in names"
+          :key="n"
+          :value="n"
+        >
+          {{ n }}.md
+        </option>
       </select>
-      <button class="pep-btn" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存提示词' }}</button>
-      <span v-if="savedAt" class="pep-ok">已保存 {{ savedAt }}</span>
+      <button
+        class="pep-btn"
+        :disabled="saving"
+        @click="save"
+      >
+        {{ saving ? '保存中…' : '保存提示词' }}
+      </button>
+      <span
+        v-if="savedAt"
+        class="pep-ok"
+      >已保存 {{ savedAt }}</span>
     </div>
-    <textarea v-model="content" class="pep-ta" rows="10" spellcheck="false" />
-    <p v-if="dir" class="pep-hint">目录: {{ dir }}</p>
+    <textarea
+      v-model="content"
+      class="pep-ta"
+      rows="10"
+      spellcheck="false"
+    />
+    <p
+      v-if="dir"
+      class="pep-hint"
+    >
+      目录: {{ dir }}
+    </p>
   </div>
 </template>
 

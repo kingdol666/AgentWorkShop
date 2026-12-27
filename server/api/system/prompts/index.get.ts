@@ -9,7 +9,14 @@ export default defineApiHandler(async (event) => {
     dir: promptsDir(),
     prompts: names.map(name => ({
       name,
-      content: (() => { try { return loadPrompt(name) } catch { return '' } })(),
+      content: (() => {
+        try {
+          return loadPrompt(name)
+        }
+        catch {
+          return ''
+        }
+      })(),
     })),
   }
 })

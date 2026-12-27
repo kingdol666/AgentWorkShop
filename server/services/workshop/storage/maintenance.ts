@@ -107,7 +107,10 @@ export function storageUsage(): Record<string, unknown> {
   try {
     for (const e of readdirSync(dataDir, { withFileTypes: true })) {
       const p = join(dataDir, e.name)
-      try { top[e.name] = e.isDirectory() ? dirBytes(p) : statSync(p).size } catch { /* ignore */ }
+      try {
+        top[e.name] = e.isDirectory() ? dirBytes(p) : statSync(p).size
+      }
+      catch { /* ignore */ }
     }
   }
   catch { /* 数据目录尚不存在 */ }
@@ -265,7 +268,10 @@ export function archiveTsdb(opts: ArchiveOptions = {}): ArchiveResult {
       }
     }
     if (!dryRun && result.entries.length > 0) {
-      try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)') } catch { /* ignore */ }
+      try {
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+      }
+      catch { /* ignore */ }
       const wantVacuum = opts.vacuum ?? boolSetting('storage.vacuumAfterArchive', true)
       if (wantVacuum) {
         db.close()
@@ -282,7 +288,10 @@ export function archiveTsdb(opts: ArchiveOptions = {}): ArchiveResult {
     return { ...result, ok: false, error: err instanceof Error ? err.message : String(err) }
   }
   finally {
-    try { db?.close() } catch { /* ignore */ }
+    try {
+      db?.close()
+    }
+    catch { /* ignore */ }
   }
 }
 
@@ -313,7 +322,10 @@ export function cleanupStorage(opts: CleanupOptions = {}): CleanupResult {
   const doRemove = (p: string, bytes: number, reason: string): void => {
     removed.push({ path: p, bytes, reason })
     if (!dryRun) {
-      try { rmSync(p, { recursive: true, force: true }) } catch { /* 已不存在/占用 */ }
+      try {
+        rmSync(p, { recursive: true, force: true })
+      }
+      catch { /* 已不存在/占用 */ }
     }
   }
   try {
@@ -340,7 +352,10 @@ export function cleanupStorage(opts: CleanupOptions = {}): CleanupResult {
       const entries = readdirSync(dir, { withFileTypes: true }).map((e) => {
         const p = join(dir, e.name)
         let st: ReturnType<typeof statSync> | null = null
-        try { st = statSync(p) } catch { /* ignore */ }
+        try {
+          st = statSync(p)
+        }
+        catch { /* ignore */ }
         return { p, e, mtimeMs: st?.mtimeMs ?? 0, size: e.isDirectory() ? dirBytes(p) : (st?.size ?? 0) }
       }).sort((a, b) => b.mtimeMs - a.mtimeMs)
       entries.forEach((it, idx) => {

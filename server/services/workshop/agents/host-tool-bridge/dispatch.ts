@@ -466,8 +466,12 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
   const observeBlocked = OBSERVE_BLOCKED_TOOL_NAMES
   const observeActive = (): boolean => {
     if (executionModeOfChannel(identity.channelId) === 'observe') return true
-    try { return effectiveModeOfAgent(identity.agentId).mode === 'observe' }
-    catch { return false }
+    try {
+      return effectiveModeOfAgent(identity.agentId).mode === 'observe'
+    }
+    catch {
+      return false
+    }
   }
   if (observeBlocked.has(req.toolName) && observeActive()) {
     return { text: observeWriteRejectedText(req.toolName), isError: true }

@@ -1,24 +1,64 @@
 <template>
   <div class="smp">
-    <h4 class="smp-title">数据存储与归档/清理</h4>
+    <h4 class="smp-title">
+      数据存储与归档/清理
+    </h4>
     <p class="smp-hint">
       存储根路径在下方设置项「storage.dataDir」中指定（重启生效）。旧 DAQ 原始数据按归档阈值压缩为 gzip JSONL（含 sha256/行数 manifest）后从热库删除；缓存/旧导出/旧归档按保留策略清理。
     </p>
-    <div v-if="summary" class="smp-grid">
+    <div
+      v-if="summary"
+      class="smp-grid"
+    >
       <div><span>数据根</span><b>{{ summary.dataDir }}</b></div>
       <div><span>时序库</span><b>{{ fmtBytes(summary.tsdb.bytes) }} · samples {{ summary.tsdb.samples ?? '-' }} / frames {{ summary.tsdb.frames ?? '-' }}</b></div>
       <div><span>归档</span><b>{{ summary.archives.count }} 个 · {{ fmtBytes(summary.archives.bytes) }} · {{ summary.archives.dir }}</b></div>
       <div><span>缓存合计</span><b>{{ fmtBytes(cacheTotal) }}</b></div>
     </div>
     <div class="smp-row">
-      <button class="smp-btn" :disabled="busy" @click="refresh">刷新用量</button>
-      <button class="smp-btn" :disabled="busy" @click="run('archive', true)">归档预演(dry-run)</button>
-      <button class="smp-btn" :disabled="busy" @click="run('archive', false)">立即归档旧数据</button>
-      <button class="smp-btn" :disabled="busy" @click="run('cleanup', false)">清理缓存/旧导出</button>
-      <span v-if="msg" class="smp-msg">{{ msg }}</span>
+      <button
+        class="smp-btn"
+        :disabled="busy"
+        @click="refresh"
+      >
+        刷新用量
+      </button>
+      <button
+        class="smp-btn"
+        :disabled="busy"
+        @click="run('archive', true)"
+      >
+        归档预演(dry-run)
+      </button>
+      <button
+        class="smp-btn"
+        :disabled="busy"
+        @click="run('archive', false)"
+      >
+        立即归档旧数据
+      </button>
+      <button
+        class="smp-btn"
+        :disabled="busy"
+        @click="run('cleanup', false)"
+      >
+        清理缓存/旧导出
+      </button>
+      <span
+        v-if="msg"
+        class="smp-msg"
+      >{{ msg }}</span>
     </div>
-    <p v-if="error" class="smp-err">{{ error }}</p>
-    <pre v-if="last" class="smp-pre">{{ last }}</pre>
+    <p
+      v-if="error"
+      class="smp-err"
+    >
+      {{ error }}
+    </p>
+    <pre
+      v-if="last"
+      class="smp-pre"
+    >{{ last }}</pre>
   </div>
 </template>
 
@@ -51,8 +91,12 @@ function fmtBytes(n: number): string {
 
 async function refresh(): Promise<void> {
   error.value = ''
-  try { summary.value = await apiFetch<Usage>({ base: '/api/workshop/storage/summary' }) }
-  catch (err) { error.value = apiErrorMessage(err) }
+  try {
+    summary.value = await apiFetch<Usage>({ base: '/api/workshop/storage/summary' })
+  }
+  catch (err) {
+    error.value = apiErrorMessage(err)
+  }
 }
 
 async function run(kind: 'archive' | 'cleanup', dryRun: boolean): Promise<void> {
