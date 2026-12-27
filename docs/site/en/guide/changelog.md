@@ -1,3 +1,7 @@
+## v0.38.1 — settle budget-exhausted tasks on resume (2026-12-28)
+
+- **Live-found fix**: a resumed task whose root budget already expired could never start and stayed WORKING at 0%; it now settles as FAILED with the reason recorded, ready to be re-dispatched after extending the budget (PR #426).
+
 ## v0.38.0 — Postman-style custom API interface / full memory recall / lead dispatch fix (2026-12-27)
 
 - **Custom API Postman-style interface**: fixed vs agent params (fixed auth headers/tenant attached by the platform, hidden from agents and not overridable; agent params with required/description); POST/GET with JSON/form/multipart bodies; `describe` standard input contract; connectivity test request/response viewer with masking; Data Management param table and viewer (PR #423).
