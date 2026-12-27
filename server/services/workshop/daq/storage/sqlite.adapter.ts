@@ -12,10 +12,20 @@ import { DatabaseSync } from 'node:sqlite'
 import { ensureDataDir } from '@/shared/config/home.mjs'
 import type { DaqQueryOpts, DaqSampleRow, TsdbPoint, TsdbPort } from './tsdb-port'
 import { daqRuntimeSettings } from '../../settings'
+import { archiveBeforeRetention, retentionArchiveEnabled } from '../../storage/maintenance'
+import { consumeTsdbPersistedDirty } from './persisted-signal'
 
 const log = createLogger('daq.tsdb.sqlite')
 
 const DB_PATH = join(ensureDataDir(), 'daq-timeseries.sqlite')
+
+/** 已持久化总量的进程内缓存：首次全表读一次，之后写入走增量、删除后对账 */
+interface PersistedTotals {
+  samples: number
+  frames: number | null
+  firstTsMs: number | null
+  lastTsMs: number | null
+}
 
 export class SqliteTimeSeriesAdapter implements TsdbPort {
   readonly backend = 'sqlite-emulated'
@@ -25,6 +35,12 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
   private retentionTimer: NodeJS.Timeout | null = null
   /** 同键不同值被丢弃的帧数(C6 可观测计数,不静默) */
   private correctionDropped = 0
+  private sweepInflight: Promise<void> | null = null
+  private persisted: PersistedTotals | null = null
+  private persistedDirty = false
+  private sampleDelta = 0
+  private frameDelta = 0
+  private maxWrittenTs: number | null = null
 
   async init(): Promise<void> {
     this.db = new DatabaseSync(DB_PATH)
@@ -80,14 +96,11 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       )
     `)
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_daq_frames_node_ts ON daq_frames (node_id, ts_ms DESC)')
-    // 保留窗口:启动清一次 + 后台周期任务(30min,防长会话磁盘无限涨)
+    // 保留窗口:启动清一次 + 后台周期任务(30min,防长会话磁盘无限涨)。
+    // 归档开启(默认)时先归档成功再删,过期样本不再被清理抢在归档之前直接删除(R69)。
     this.sweepRetention()
-    this.sweepFrameRetention()
     if (!this.retentionTimer) {
-      this.retentionTimer = setInterval(() => {
-        this.sweepRetention()
-        this.sweepFrameRetention()
-      }, 30 * 60_000)
+      this.retentionTimer = setInterval(() => this.sweepRetention(), 30 * 60_000)
       this.retentionTimer.unref?.()
     }
   }
@@ -99,31 +112,6 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     return this.db!
   }
 
-  /** 保留期清理:分批 DELETE(单批 5000 行,避免长事务锁库)
-   *  C6:迟到但新鲜的点不能被事件时间误删 —— 需要 ts_ms 与 ingested_at 都过期才删。 */
-  private sweepRetention(): void {
-    if (!this.db) return
-    const cutoff = Date.now() - this.retentionH * 3600_000
-    try {
-      let removed = 0
-      for (;;) {
-        const r = this.db.prepare(
-          `DELETE FROM daq_samples WHERE rowid IN (
-             SELECT rowid FROM daq_samples
-             WHERE ts_ms < ? AND (ingested_at IS NULL OR ingested_at < ?)
-             LIMIT 5000
-           )`,
-        ).run(cutoff, cutoff)
-        removed += Number(r.changes)
-        if (Number(r.changes) < 5000) break
-      }
-      if (removed > 0) log.info(`[daq-tsdb] 保留期清理 ${removed} 行(>${this.retentionH}h)`)
-    }
-    catch (err) {
-      log.error('[daq-tsdb] 保留期清理失败:', err instanceof Error ? err.message : err)
-    }
-  }
-
   async writeSamples(rows: DaqSampleRow[]): Promise<void> {
     if (rows.length === 0) return
     const db = await this.ensureDb()
@@ -133,16 +121,21 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     )
     const existing = db.prepare('SELECT value, state, quality FROM daq_samples WHERE node_id = ? AND ts_ms = ?')
     const now = Date.now()
+    let inserted = 0
+    let maxTs = 0
     db.exec('BEGIN')
     try {
       for (const r of rows) {
         const res = ins.run(r.nodeId, r.tsMs, r.value, r.state, r.quality ?? 'good', r.lineId ?? null, r.productId ?? null, r.recipeId ?? null, r.runId ?? null, r.ingestedAt ?? now)
+        if (Number(res.changes) > 0) {
+          inserted++
+          if (r.tsMs > maxTs) maxTs = r.tsMs
+          continue
+        }
         // 首写胜出:同键二次写入被忽略。若值/状态不同,计数使丢弃可观测(不静默更正)。
-        if (Number(res.changes) === 0) {
-          const prev = existing.get(r.nodeId, r.tsMs) as { value: number, state: string } | undefined
-          if (prev && (Math.abs(Number(prev.value) - Number(r.value)) > 1e-9 || String(prev.state) !== String(r.state))) {
-            this.correctionDropped++
-          }
+        const prev = existing.get(r.nodeId, r.tsMs) as { value: number, state: string } | undefined
+        if (prev && (Math.abs(Number(prev.value) - Number(r.value)) > 1e-9 || String(prev.state) !== String(r.state))) {
+          this.correctionDropped++
         }
       }
       db.exec('COMMIT')
@@ -154,28 +147,57 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       catch { /* 事务已终结 */ }
       throw err
     }
+    // 已持久化总量走增量(真实入库行数,而非请求行数)
+    this.sampleDelta += inserted
+    if (inserted > 0) this.maxWrittenTs = this.maxWrittenTs === null ? maxTs : Math.max(this.maxWrittenTs, maxTs)
   }
 
   stats(): import('./tsdb-port').TsdbStats {
     return { correctionDropped: this.correctionDropped }
   }
 
-  /** 已持久化样本/帧总量(跨进程重启累计):直接读库的真实行数,重启后从旧数据恢复而不是从 0 开始 */
+  /**
+   * 已持久化样本/帧总量(跨进程重启累计):重启后从旧数据恢复而不是从 0 开始。
+   * 首次全表读一次建立基线;之后写入走增量、删除(本进程清理或其它连接归档)后对账一次,
+   * 不再每 30s 全表 COUNT——R57 规模(数百万行)的库上那会变成周期性事件循环停顿。
+   */
   async persistedStats(): Promise<import('./tsdb-port').TsdbPersistedStats> {
     const db = await this.ensureDb()
-    const s = db.prepare('SELECT COUNT(*) AS c, MIN(ts_ms) AS mn, MAX(ts_ms) AS mx FROM daq_samples')
-      .get() as { c: number, mn: number | null, mx: number | null }
-    let totalFrames: number | null = null
-    try {
-      const f = db.prepare('SELECT COUNT(*) AS c FROM daq_frames').get() as { c: number } | undefined
-      totalFrames = Number(f?.c ?? 0)
+    if (consumeTsdbPersistedDirty()) this.persistedDirty = true
+    if (!this.persisted || this.persistedDirty || (this.sampleDelta > 0 && this.persisted.firstTsMs === null)) {
+      const s = db.prepare('SELECT COUNT(*) AS c, MIN(ts_ms) AS mn, MAX(ts_ms) AS mx FROM daq_samples')
+        .get() as { c: number, mn: number | null, mx: number | null }
+      let totalFrames: number | null = null
+      try {
+        const f = db.prepare('SELECT COUNT(*) AS c FROM daq_frames').get() as { c: number } | undefined
+        totalFrames = Number(f?.c ?? 0)
+      }
+      catch { /* 旧库无帧表 → null(不回退报错) */ }
+      this.persisted = {
+        samples: Number(s.c ?? 0),
+        frames: totalFrames,
+        firstTsMs: s.mn == null ? null : Number(s.mn),
+        lastTsMs: s.mx == null ? null : Number(s.mx),
+      }
+      this.sampleDelta = 0
+      this.frameDelta = 0
+      this.persistedDirty = false
+      this.maxWrittenTs = null
     }
-    catch { /* 旧库无帧表 → null(不回退报错) */ }
+    else {
+      this.persisted.samples = Math.max(0, this.persisted.samples + this.sampleDelta)
+      this.sampleDelta = 0
+      if (this.persisted.frames !== null) this.persisted.frames = Math.max(0, this.persisted.frames + this.frameDelta)
+      this.frameDelta = 0
+      if (this.maxWrittenTs !== null && (this.persisted.lastTsMs === null || this.maxWrittenTs > this.persisted.lastTsMs)) this.persisted.lastTsMs = this.maxWrittenTs
+      this.maxWrittenTs = null
+    }
+    const p = this.persisted
     return {
-      totalSamples: Number(s.c ?? 0),
-      firstTsMs: s.mn == null ? null : Number(s.mn),
-      lastTsMs: s.mx == null ? null : Number(s.mx),
-      totalFrames,
+      totalSamples: p.samples,
+      firstTsMs: p.firstTsMs,
+      lastTsMs: p.lastTsMs,
+      totalFrames: p.frames,
     }
   }
 
@@ -354,9 +376,11 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       'INSERT OR IGNORE INTO daq_frames (node_id, ts_ms, kind, template_key, device_binding_id, line_id, product_id, recipe_id, run_id, points, meta, metrics) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     db.exec('BEGIN')
+    let inserted = 0
     try {
       for (const r of rows) {
-        ins.run(r.nodeId, r.tsMs, r.kind, r.templateKey ?? null, r.deviceBindingId ?? null, r.lineId ?? null, r.productId ?? null, r.recipeId ?? null, r.runId ?? null, r.points, JSON.stringify(r.meta ?? {}), JSON.stringify(r.metrics ?? {}))
+        const res = ins.run(r.nodeId, r.tsMs, r.kind, r.templateKey ?? null, r.deviceBindingId ?? null, r.lineId ?? null, r.productId ?? null, r.recipeId ?? null, r.runId ?? null, r.points, JSON.stringify(r.meta ?? {}), JSON.stringify(r.metrics ?? {}))
+        if (Number(res.changes) > 0) inserted++
       }
       db.exec('COMMIT')
     }
@@ -367,6 +391,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       catch { /* 事务已终结 */ }
       throw err
     }
+    this.frameDelta += inserted
   }
 
   async queryFrames(nodeId: string, opts: import('./tsdb-port').DaqFrameQueryOpts): Promise<import('./tsdb-port').DaqFrameRecord[]> {
@@ -432,11 +457,66 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     }))
   }
 
-  private sweepFrameRetention(): void {
-    if (!this.db) return
-    const cutoff = Date.now() - daqRuntimeSettings().frameRetentionH * 3600_000
+  /** 保留期清理入口(启动 + 每 30min);同一时刻只跑一轮,返回可等待的 Promise */
+  retentionSweepNow(): Promise<void> {
+    if (this.sweepInflight) return this.sweepInflight
+    this.sweepInflight = this.runRetentionSweep()
+      .catch(err => log.error('[daq-tsdb] 保留期清理失败:', err instanceof Error ? err.message : err))
+      .finally(() => {
+        this.sweepInflight = null
+      })
+    return this.sweepInflight
+  }
+
+  private sweepRetention(): void {
+    void this.retentionSweepNow()
+  }
+
+  /**
+   * 归档开启(storage.archiveAfterDays > 0,默认):先把「完整早于保留截止」的 UTC 日归档成功,
+   * 再由归档器删除;归档失败的日留在热库等下一轮——过期数据不再被清理抢在归档前静默删除。
+   * 归档关闭:维持原语义,按保留期直接分批删除(此分支不含 await,启动清理仍同步完成)。
+   * C6:迟到但新鲜的点不能被事件时间误删——样本需要 ts_ms 与 ingested_at 都过期才算过期(归档与直接删除同口径)。
+   */
+  private async runRetentionSweep(): Promise<void> {
+    const db = this.db
+    if (!db) return
+    const now = Date.now()
+    const samplesCutoff = now - this.retentionH * 3600_000
+    const framesCutoff = now - daqRuntimeSettings().frameRetentionH * 3600_000
+    if (retentionArchiveEnabled()) {
+      const archive = await archiveBeforeRetention({ samplesCutoffMs: samplesCutoff, framesCutoffMs: framesCutoff }, db)
+      if (!archive.ok) {
+        log.error(`[daq-tsdb] 保留期归档失败,过期数据暂不删除(下一轮重试): ${archive.error ?? 'unknown'}`)
+      }
+      else if (archive.deleted > 0) {
+        log.info(`[daq-tsdb] 保留期归档 ${archive.days} 个日块 ${archive.deleted} 行(样本保留 ${this.retentionH}h)`)
+        this.persistedDirty = true
+      }
+      return
+    }
     try {
-      this.db.prepare('DELETE FROM daq_frames WHERE ts_ms < ?').run(cutoff)
+      let removed = 0
+      for (;;) {
+        const r = db.prepare(
+          `DELETE FROM daq_samples WHERE rowid IN (
+             SELECT rowid FROM daq_samples
+             WHERE ts_ms < ? AND (ingested_at IS NULL OR ingested_at < ?)
+             LIMIT 5000
+           )`,
+        ).run(samplesCutoff, samplesCutoff)
+        removed += Number(r.changes)
+        if (Number(r.changes) < 5000) break
+      }
+      if (removed > 0) log.info(`[daq-tsdb] 保留期清理 ${removed} 行(>${this.retentionH}h)`)
+      if (removed > 0) this.persistedDirty = true
+    }
+    catch (err) {
+      log.error('[daq-tsdb] 保留期清理失败:', err instanceof Error ? err.message : err)
+    }
+    try {
+      const r = db.prepare('DELETE FROM daq_frames WHERE ts_ms < ?').run(framesCutoff)
+      if (Number(r.changes) > 0) this.persistedDirty = true
     }
     catch (err) {
       log.error('[daq-tsdb] 帧保留期清理失败:', err instanceof Error ? err.message : err)

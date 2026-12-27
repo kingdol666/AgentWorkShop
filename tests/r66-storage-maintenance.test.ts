@@ -57,16 +57,16 @@ test('R66 存储: storage.dataDir 设置可覆盖默认数据根，AW_DATA_DIR �
   }))
 })
 
-test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、旧行删除新行保留、幂等', () => {
+test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、旧行删除新行保留、幂等', async () => {
   seedTsdb()
-  const dry = archiveTsdb({ dryRun: true, olderThanDays: 30 })
+  const dry = await archiveTsdb({ dryRun: true, olderThanDays: 30 })
   assert.equal(dry.ok, true)
   assert.equal(dry.plan.find(p => p.kind === 'daq_samples')?.rows, 3)
   assert.equal(dry.plan.find(p => p.kind === 'daq_frames')?.rows, 1)
   assert.equal(dry.entries.length, 0)
   assert.equal(existsSync(archiveDirPath()), false)
 
-  const res = archiveTsdb({ olderThanDays: 30 })
+  const res = await archiveTsdb({ olderThanDays: 30 })
   assert.equal(res.ok, true, res.error)
   assert.equal(res.deleted.daq_samples, 3)
   assert.equal(res.deleted.daq_frames, 1)
@@ -91,7 +91,7 @@ test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、�
   assert.equal(remaining.n, 1)
   assert.equal(frames.n, 1)
 
-  const again = archiveTsdb({ olderThanDays: 30 })
+  const again = await archiveTsdb({ olderThanDays: 30 })
   assert.equal(again.ok, true)
   assert.equal(again.entries.length, 0)
   assert.equal(again.deleted.daq_samples, 0)

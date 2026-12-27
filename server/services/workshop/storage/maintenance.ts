@@ -1,14 +1,22 @@
 /**
  * 数据存储维护：用量统计、旧时序归档（gzip JSONL + sha256 manifest + 归档后删除）、缓存/旧导出/旧归档清理。
- * 归档按 UTC 日分块流式处理，失败保留源数据（先写临时文件→校验→写 manifest→事务删除）。
+ * 归档按 UTC 日分块流式处理，失败保留源数据（先写临时文件→校验→写 manifest→删除）。
+ *
+ * R69（2026-12-28）：
+ * - 只归档「完整早于截止」的 UTC 日（截止落在一天中间时该日留待完整后再归档，避免半天被 manifest 标成已归档
+ *   后其余部分永远不再归档）；已归档日后到达的旧行走增量归档（.late 文件）再删除。
+ * - 分页之间让出事件循环、gzip 走线程池：大日块归档不阻塞采集写入与健康探针。
+ * - 保留期清理先经 archiveBeforeRetention 归档成功再删（见 SqliteTimeSeriesAdapter），不再出现
+ *   「30 分钟一次的保留期清理抢在 6 小时一次的归档之前把过期样本直接删掉」。
  */
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { gzip } from 'node:zlib'
 import { dataDirFor, awHome } from '@/shared/config/home.mjs'
 import { settingOf } from '../settings'
+import { markTsdbPersistedDirty } from '../daq/storage/persisted-signal'
 
 const DAY_MS = 86_400_000
 
@@ -143,6 +151,8 @@ export function storageUsage(): Record<string, unknown> {
       autoMaintenanceEnabled: boolSetting('storage.autoMaintenanceEnabled', true),
       maintenanceIntervalMs: numSetting('storage.maintenanceIntervalMs', 21_600_000),
       vacuumAfterArchive: boolSetting('storage.vacuumAfterArchive', true),
+      sampleRetentionH: numSetting('daq.tsRetentionH', 720),
+      frameRetentionH: numSetting('daq.frameRetentionH', 720),
     },
   }
 }
@@ -169,7 +179,146 @@ export interface ArchiveResult {
   error?: string
 }
 
-export function archiveTsdb(opts: ArchiveOptions = {}): ArchiveResult {
+interface ArchiveTable {
+  name: 'daq_samples' | 'daq_frames'
+  hasIngested: boolean
+}
+
+const ARCHIVE_TABLES: ArchiveTable[] = [
+  { name: 'daq_samples', hasIngested: true },
+  { name: 'daq_frames', hasIngested: false },
+]
+
+interface ArchiveContext {
+  archiveDir: string
+  manifest: StorageManifest
+  dryRun: boolean
+  maxDays: number
+}
+
+const condOf = (table: ArchiveTable) => (table.hasIngested
+  ? 'ts_ms < ? AND (ingested_at IS NULL OR ingested_at < ?)'
+  : 'ts_ms < ?')
+const bindOf = (table: ArchiveTable, cutoffMs: number) => (table.hasIngested ? [cutoffMs, cutoffMs] : [cutoffMs])
+
+const gzipAsync = (buf: Buffer): Promise<Buffer> => new Promise((resolveP, reject) => {
+  gzip(buf, { level: 9 }, (err, out) => (err ? reject(err) : resolveP(out)))
+})
+const yieldToEventLoop = () => new Promise<void>(resolveP => setImmediate(resolveP))
+
+/** 归档一个完整 UTC 日内早于截止的行：分页 5000 行 → gzip 追加 → 返回 manifest 条目（无行返回 null）。 */
+async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
+  dayStartMs: number
+  dayEndMs: number
+  cutoffMs: number
+  archiveDir: string
+  date: string
+  late: boolean
+}): Promise<StorageArchiveEntry | null> {
+  // 目录不可用等 → 直接抛出，由调用方记 ok:false；此时源数据一行未动
+  mkdirSync(o.archiveDir, { recursive: true })
+  const stem = `${table.name}-${o.date}`
+  const finalFile = join(o.archiveDir, o.late ? `${stem}.late-${Date.now().toString(36)}.jsonl.gz` : `${stem}.jsonl.gz`)
+  const tmpFile = `${finalFile}.tmp`
+  const cond = condOf(table)
+  const hash = createHash('sha256')
+  const select = db.prepare(`SELECT rowid AS __rowid, * FROM ${table.name} WHERE rowid > ? AND ts_ms >= ? AND ts_ms < ? AND ${cond} ORDER BY rowid ASC LIMIT 5000`)
+  let rows = 0
+  let lastRowid = 0
+  let bytes = 0
+  const fd = openSync(tmpFile, 'w')
+  try {
+    for (;;) {
+      const chunk = select.all(lastRowid, o.dayStartMs, o.dayEndMs, ...bindOf(table, o.cutoffMs)) as Array<Record<string, unknown>>
+      if (chunk.length === 0) break
+      const lines = chunk.map((r) => {
+        const copy = { ...r }
+        delete copy.__rowid
+        return JSON.stringify(copy)
+      }).join('\n') + '\n'
+      lastRowid = Number(chunk[chunk.length - 1]!.__rowid)
+      // gzip 走线程池、每页让出事件循环：采集写入与健康探针在归档期间照常运行
+      const gz = await gzipAsync(Buffer.from(lines, 'utf8'))
+      writeSync(fd, gz)
+      hash.update(gz)
+      bytes += gz.length
+      rows += chunk.length
+      await yieldToEventLoop()
+    }
+  }
+  catch (err) {
+    rmSync(tmpFile, { force: true })
+    throw err
+  }
+  finally {
+    closeSync(fd)
+  }
+  if (rows === 0) {
+    rmSync(tmpFile, { force: true })
+    return null
+  }
+  renameSync(tmpFile, finalFile)
+  return {
+    id: `arc-${table.name}-${o.date}-${o.late ? 'late-' : ''}${Date.now().toString(36)}`,
+    kind: table.name,
+    dayStartMs: o.dayStartMs,
+    dayEndMs: o.dayEndMs,
+    cutoffMs: o.cutoffMs,
+    file: finalFile,
+    rows,
+    bytes,
+    sha256: hash.digest('hex'),
+    createdAt: new Date().toISOString(),
+  }
+}
+
+/** 归档某张表里「完整早于 cutoffMs」的 UTC 日：先写文件+manifest，再删同一批行。 */
+async function archiveCutoffRange(db: DatabaseSync, table: ArchiveTable, cutoffMs: number, ctx: ArchiveContext): Promise<{
+  plan: ArchiveResult['plan']
+  entries: StorageArchiveEntry[]
+  deleted: number
+  bytes: number
+}> {
+  const out = { plan: [], entries: [], deleted: 0, bytes: 0 } as { plan: ArchiveResult['plan'], entries: StorageArchiveEntry[], deleted: number, bytes: number }
+  const cond = condOf(table)
+  const bind = bindOf(table, cutoffMs)
+  let days: number[] = []
+  try {
+    // 多取一天：返回的最新那天可能尚未完整过期，过滤后仍能凑满 maxDays 个可归档日
+    const rows = db.prepare(`SELECT DISTINCT CAST(ts_ms / ${DAY_MS} AS INTEGER) AS d FROM ${table.name} WHERE ${cond} ORDER BY d ASC LIMIT ?`)
+      .all(...bind, ctx.maxDays + 1) as Array<{ d: number }>
+    days = rows.map(r => Number(r.d))
+  }
+  catch {
+    return out // 旧库无帧表等：该表无事可做
+  }
+  for (const day of days) {
+    const dayStartMs = day * DAY_MS
+    const dayEndMs = dayStartMs + DAY_MS
+    // 当日尚未完整过期：留待完整后再整日归档，不删
+    if (dayEndMs > cutoffMs) continue
+    const date = new Date(dayStartMs).toISOString().slice(0, 10)
+    if (ctx.dryRun) {
+      const countRow = db.prepare(`SELECT COUNT(*) AS n FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND ${cond}`).get(dayStartMs, dayEndMs, ...bind) as { n: number }
+      if (Number(countRow.n) > 0) out.plan.push({ kind: table.name, dayStartMs, dayEndMs, rows: Number(countRow.n) })
+      continue
+    }
+    // 已归档日里后来到达的旧行（离线补采回放等）→ 增量归档后再删，同样不丢数
+    const late = ctx.manifest.entries.some(e => e.kind === table.name && e.dayStartMs === dayStartMs)
+    const entry = await archiveDay(db, table, { dayStartMs, dayEndMs, cutoffMs, archiveDir: ctx.archiveDir, date, late })
+    if (!entry) continue
+    ctx.manifest.entries.push(entry)
+    writeArchiveManifest(ctx.manifest, ctx.archiveDir)
+    out.entries.push(entry)
+    out.bytes += entry.bytes
+    const del = db.prepare(`DELETE FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND rowid IN (SELECT rowid FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND ${cond})`)
+      .run(dayStartMs, dayEndMs, dayStartMs, dayEndMs, ...bind)
+    out.deleted += Number(del.changes || 0)
+  }
+  return out
+}
+
+export async function archiveTsdb(opts: ArchiveOptions = {}): Promise<ArchiveResult> {
   const olderThanDays = opts.olderThanDays ?? numSetting('storage.archiveAfterDays', 30)
   const dryRun = opts.dryRun === true
   const archiveDir = archiveDirPath()
@@ -187,85 +336,13 @@ export function archiveTsdb(opts: ArchiveOptions = {}): ArchiveResult {
   try {
     db = new DatabaseSync(dbPath)
     db.exec('PRAGMA busy_timeout = 5000')
-    const tables = [
-      { name: 'daq_samples', hasIngested: true },
-      { name: 'daq_frames', hasIngested: false },
-    ] as const
-    for (const table of tables) {
-      const cond = table.hasIngested
-        ? 'ts_ms < ? AND (ingested_at IS NULL OR ingested_at < ?)'
-        : 'ts_ms < ?'
-      const bind = table.hasIngested ? [cutoffMs, cutoffMs] : [cutoffMs]
-      let days: number[] = []
-      try {
-        const rows = db.prepare(`SELECT DISTINCT CAST(ts_ms / ${DAY_MS} AS INTEGER) AS d FROM ${table.name} WHERE ${cond} ORDER BY d ASC LIMIT ?`).all(...bind, maxDays) as Array<{ d: number }>
-        days = rows.map(r => r.d)
-      }
-      catch { continue }
-      for (const day of days) {
-        const dayStartMs = day * DAY_MS
-        const dayEndMs = dayStartMs + DAY_MS
-        const date = new Date(dayStartMs).toISOString().slice(0, 10)
-        const already = manifest.entries.find(e => e.kind === table.name && e.dayStartMs === dayStartMs)
-        if (already) continue
-        if (dryRun) {
-          const countRow = db.prepare(`SELECT COUNT(*) AS n FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND ${cond}`).get(dayStartMs, dayEndMs, ...bind) as { n: number }
-          result.plan.push({ kind: table.name, dayStartMs, dayEndMs, rows: countRow.n })
-          continue
-        }
-        mkdirSync(archiveDir, { recursive: true })
-        const finalFile = join(archiveDir, `${table.name}-${date}.jsonl.gz`)
-        const tmpFile = `${finalFile}.tmp`
-        const hash = createHash('sha256')
-        let rows = 0
-        let lastRowid = 0
-        let bytes = 0
-        const fd = openSync(tmpFile, 'w')
-        try {
-          for (;;) {
-            const chunk = db.prepare(`SELECT rowid AS __rowid, * FROM ${table.name} WHERE rowid > ? AND ts_ms >= ? AND ts_ms < ? AND ${cond} ORDER BY rowid ASC LIMIT 5000`).all(lastRowid, dayStartMs, dayEndMs, ...bind) as Array<Record<string, unknown>>
-            if (chunk.length === 0) break
-            const lines = chunk.map((r) => {
-              const copy = { ...r }
-              delete copy.__rowid
-              return JSON.stringify(copy)
-            }).join('\n') + '\n'
-            lastRowid = Number(chunk[chunk.length - 1]!.__rowid)
-            const gz = gzipSync(Buffer.from(lines, 'utf8'), { level: 9 })
-            writeSync(fd, gz)
-            hash.update(gz)
-            bytes += gz.length
-            rows += chunk.length
-          }
-        }
-        finally {
-          closeSync(fd)
-        }
-        if (rows === 0) {
-          rmSync(tmpFile, { force: true })
-          continue
-        }
-        renameSync(tmpFile, finalFile)
-        const sha256 = hash.digest('hex')
-        const entry: StorageArchiveEntry = {
-          id: `arc-${table.name}-${date}-${Date.now().toString(36)}`,
-          kind: table.name,
-          dayStartMs,
-          dayEndMs,
-          cutoffMs,
-          file: finalFile,
-          rows,
-          bytes,
-          sha256,
-          createdAt: new Date().toISOString(),
-        }
-        manifest.entries.push(entry)
-        writeArchiveManifest(manifest, archiveDir)
-        result.entries.push(entry)
-        result.bytes += bytes
-        const del = db.prepare(`DELETE FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND rowid IN (SELECT rowid FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND ${cond})`).run(dayStartMs, dayEndMs, dayStartMs, dayEndMs, ...bind)
-        result.deleted[table.name] += Number(del.changes || 0)
-      }
+    const ctx: ArchiveContext = { archiveDir, manifest, dryRun, maxDays }
+    for (const table of ARCHIVE_TABLES) {
+      const part = await archiveCutoffRange(db, table, cutoffMs, ctx)
+      result.plan.push(...part.plan)
+      result.entries.push(...part.entries)
+      result.deleted[table.name] = part.deleted
+      result.bytes += part.bytes
     }
     if (!dryRun && result.entries.length > 0) {
       try {
@@ -282,6 +359,8 @@ export function archiveTsdb(opts: ArchiveOptions = {}): ArchiveResult {
         result.vacuumed = true
       }
     }
+    // 本连接删除过行：适配器的已持久化总量缓存需要对账
+    if (!dryRun && result.deleted.daq_samples + result.deleted.daq_frames > 0) markTsdbPersistedDirty()
     return result
   }
   catch (err) {
@@ -292,6 +371,62 @@ export function archiveTsdb(opts: ArchiveOptions = {}): ArchiveResult {
       db?.close()
     }
     catch { /* ignore */ }
+  }
+}
+
+export interface RetentionArchiveResult {
+  enabled: boolean
+  ok: boolean
+  days: number
+  deleted: number
+  error?: string
+}
+
+/** 归档开关（storage.archiveAfterDays > 0）。保留期清理在同步路径上先行判断，归档关闭时不引入任何 await。 */
+export function retentionArchiveEnabled(): boolean {
+  return numSetting('storage.archiveAfterDays', 30) > 0
+}
+
+const RETENTION_ARCHIVE_MAX_DAYS = 7
+
+/**
+ * 保留期清理前的归档钩子（SQLite 后端）：把「完整早于保留截止」的 UTC 日归档成功后再删除。
+ * 归档阈值晚于保留期时以保留期为准——保留期是硬上限，到期的数据必须先归档。
+ * 每次最多处理 7 个日块，其余留到下一轮清理（期间不会被删除）。ok=false 表示本次归档失败，调用方必须保留源数据。
+ */
+export async function archiveBeforeRetention(cutoffs: { samplesCutoffMs: number, framesCutoffMs: number }, conn?: DatabaseSync): Promise<RetentionArchiveResult> {
+  if (!retentionArchiveEnabled()) return { enabled: false, ok: true, days: 0, deleted: 0 }
+  const dbPath = tsdbPath()
+  if (!existsSync(dbPath)) return { enabled: true, ok: true, days: 0, deleted: 0 }
+  const done = { days: 0, deleted: 0 }
+  let db = conn ?? null
+  let opened = false
+  try {
+    if (!db) {
+      db = new DatabaseSync(dbPath)
+      db.exec('PRAGMA busy_timeout = 5000')
+      opened = true
+    }
+    const ctx: ArchiveContext = { archiveDir: archiveDirPath(), manifest: readArchiveManifest(), dryRun: false, maxDays: RETENTION_ARCHIVE_MAX_DAYS }
+    const samples = await archiveCutoffRange(db, ARCHIVE_TABLES[0]!, cutoffs.samplesCutoffMs, ctx)
+    done.days += samples.entries.length
+    done.deleted += samples.deleted
+    const frames = await archiveCutoffRange(db, ARCHIVE_TABLES[1]!, cutoffs.framesCutoffMs, ctx)
+    done.days += frames.entries.length
+    done.deleted += frames.deleted
+    return { enabled: true, ok: true, ...done }
+  }
+  catch (err) {
+    return { enabled: true, ok: false, ...done, error: err instanceof Error ? err.message : String(err) }
+  }
+  finally {
+    if (opened) {
+      try {
+        db?.close()
+      }
+      catch { /* ignore */ }
+    }
+    else if (done.deleted > 0) markTsdbPersistedDirty()
   }
 }
 
@@ -395,8 +530,8 @@ export function cleanupStorage(opts: CleanupOptions = {}): CleanupResult {
   }
 }
 
-export function runStorageMaintenance(opts: { dryRun?: boolean, olderThanDays?: number, maxDays?: number } = {}): Record<string, unknown> {
-  const archive = archiveTsdb({ olderThanDays: opts.olderThanDays, dryRun: opts.dryRun, maxDays: opts.maxDays })
+export async function runStorageMaintenance(opts: { dryRun?: boolean, olderThanDays?: number, maxDays?: number } = {}): Promise<Record<string, unknown>> {
+  const archive = await archiveTsdb({ olderThanDays: opts.olderThanDays, dryRun: opts.dryRun, maxDays: opts.maxDays })
   const cleanup = cleanupStorage({ dryRun: opts.dryRun })
   return { at: new Date().toISOString(), dryRun: opts.dryRun === true, archive, cleanup, usage: storageUsage() }
 }
@@ -406,13 +541,10 @@ export function startStorageMaintenanceTimer(): void {
   if (g.__awStorageMaintenanceTimer) return
   const interval = Math.min(86_400_000, Math.max(600_000, numSetting('storage.maintenanceIntervalMs', 21_600_000)))
   g.__awStorageMaintenanceTimer = setInterval(() => {
-    try {
-      if (!boolSetting('storage.autoMaintenanceEnabled', true)) return
-      runStorageMaintenance({ dryRun: false })
-    }
-    catch (err) {
+    if (!boolSetting('storage.autoMaintenanceEnabled', true)) return
+    void runStorageMaintenance({ dryRun: false }).catch((err: unknown) => {
       console.warn('[storage] 自动维护失败:', err instanceof Error ? err.message : String(err))
-    }
+    })
   }, interval)
   g.__awStorageMaintenanceTimer.unref?.()
 }
