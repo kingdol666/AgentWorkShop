@@ -1,3 +1,11 @@
+## v0.36.4 — R64 task accounting, stability wait, RSI statistical judging and AML standardize (2026-12-27)
+
+- **Task evidence/dispatch**: framework artifacts such as `output` no longer count as deliverable evidence; tool-capable harnesses no longer implicitly complete tasks from intermediate status text; workers cannot close queued tasks outside an assign turn; task-control mailbox messages take priority over ordinary messages (PR #411/#412).
+- **Adaptive stability wait**: new read-only `daq_wait_stable` compares consecutive windows with confirmation, timeout, sample and staleness checks instead of blind sleep/repeated daq_query polling (PR #413).
+- **RSI parameter experience**: `dcw_judge` accepts `target_node_id` + `window_seconds`, runs a pre/post stable-window identifiability assessment and feeds the ledger, parameter experience and improvement proposals (PR #414).
+- **AML trainers**: `linear_arx` and `static_response` now honor the `standardize` config and transform coefficients exactly back to physical units (PR #415).
+- **Release consistency**: version surfaces, `.output`, npm tarball, Windows desktop installer and GitHub Release assets/checksums all report 0.36.4.
+
 ## v0.36.3 — DAQ query performance fix (2026-12-26)
 
 - **DAQ query P1 fix**: `tsdb.latest(nodeIds?)` now reads each requested node via the `(node_id, ts_ms DESC) LIMIT 1` index and `daq_query` passes its target nodes. Fixes the full-table `GROUP BY` that blocked the event loop, lost health probes and triggered backend restarts on large databases (R57 measured 18.5s → 11–19ms).

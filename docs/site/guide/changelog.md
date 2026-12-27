@@ -1,3 +1,11 @@
+## v0.36.4 — R64 任务收口/稳定等待/RSI 统计判读/AML 标准化（2026-12-27）
+
+- **任务收口/指派**: output 等框架过程工件不再算交付证据；工具型 harness 中间状态文本不再触发隐式 COMPLETED；worker 不能绕过 assign 收口排队任务；任务指派消息优先于普通消息（PR #411/#412）。
+- **自适应稳定等待**: 新增只读 `daq_wait_stable`，两窗相对差 + 连续确认 + 超时/样本/陈旧判定，替代盲 sleep/反复 daq_query（PR #413）。
+- **RSI 参数经验**: `dcw_judge` 支持 `target_node_id`+`window_seconds`，做前后稳定窗统计判读并回填台账/参数经验/改进提案（PR #414）。
+- **AML 训练器**: `linear_arx`/`static_response` 兑现 `standardize` 配置并精确反变换回物理单位（PR #415）。
+- **发布一致性**: 版本面、`.output`、npm tarball、Windows 桌面安装器与 GitHub Release 三资产/校验和同步 0.36.4。
+
 ## v0.36.3 — DAQ 查询性能修复（2026-12-26）
 
 - **DAQ 查询 P1 修复**: `tsdb.latest(nodeIds?)` 按目标节点走 `(node_id, ts_ms DESC) LIMIT 1` 索引，`daq_query` 传入目标节点；修复大库下每次查询全表 `GROUP BY` 阻塞事件循环、健康探针失联并触发后端重启的问题（R57 实测 18.5s → 11–19ms）。
