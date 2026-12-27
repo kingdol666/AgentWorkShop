@@ -3,17 +3,25 @@
  * controlMode:manual→auto 摘人工审批闸门,须显式 confirm:true(服务端强制;MODE_CONFIRM_REQUIRED)。
  */
 import { getRouterParam, readBody } from 'h3'
-import { requireRole } from '@/server/api/workshop/caller'
+import { resolveUser } from '@/server/api/workshop/caller'
 import { defineApiHandler } from '@/server/utils/response'
 import { getDcwController } from '@/server/services/workshop/dcw/dcw-controller'
+import { getDcwLineRepo } from '@/server/services/workshop/dcw/dcw-line.repo'
 import { recordOps } from '@/server/services/workshop/ops/ops'
 import { recordModeAudit } from '@/server/services/workshop/dcw/recipe-exceptions'
+import { isLineManager } from '@/server/services/workshop/permissions'
+import { AppError, ErrorCodes } from '@/server/utils/errors'
 import type { LineInput } from '#shared/dcw-protocol'
 
 export default defineApiHandler(async (event) => {
-  // 权限模型 v3:产线元数据编辑仅 admin(operate 用户可启停/写控,但不能改线)
-  const user = requireRole(event)
+  // 产线元数据编辑：超级管理员或产线管理者(owner/manager grant)；普通 operate 仅可启停/写控
+  const user = resolveUser(event)
   const id = getRouterParam(event, 'id')!
+  const current = getDcwLineRepo().byId(id)
+  if (!current) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${id}`)
+  if (!isLineManager(user, id, current.ownerUserId)) {
+    throw new AppError(403, 'LINE_MANAGER_REQUIRED', `编辑产线「${current.name}」需要超级管理员或该产线管理者权限`)
+  }
   const body = await readBody<Partial<LineInput>>(event) ?? {}
   const line = getDcwController().updateLine(id, body)
   if (body.controlMode !== undefined) {

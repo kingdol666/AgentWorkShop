@@ -94,7 +94,7 @@ export function resolveUser(event: H3Event): ResolvedUser {
 /** admin 守卫:非 admin → 403(用户管理/越权管理面) */
 export function requireAdmin(event: H3Event): ResolvedUser {
   const user = resolveUser(event)
-  if (user.role !== 'admin') {
+  if (user.role !== 'admin' && user.role !== 'super_admin') {
     throw new AppError(403, 'ADMIN_REQUIRED', '该操作需要管理员权限')
   }
   return user
@@ -104,7 +104,7 @@ export function requireAdmin(event: H3Event): ResolvedUser {
  *  editor 已收紧为普通角色(线域操作走 requireLineMode 的产线 grant 制,不再天然全权) */
 export function requireRole(event: H3Event, roles: string[] = ['admin']): ResolvedUser {
   const user = resolveUser(event)
-  if (!roles.includes(user.role)) {
+  if (!roles.includes(user.role) && !(user.role === 'super_admin' && roles.includes('admin'))) {
     throw new AppError(403, 'FORBIDDEN_ROLE', `该操作需要 ${roles.join('/')} 权限(当前角色 ${user.role})`)
   }
   return user
@@ -112,7 +112,7 @@ export function requireRole(event: H3Event, roles: string[] = ['admin']): Resolv
 
 /** admin 判定(仅角色检查,不做认证;认证由 resolveUser 先行) */
 export function isAdmin(user: { role: string }): boolean {
-  return user.role === 'admin'
+  return user.role === 'admin' || user.role === 'super_admin'
 }
 
 /** 模板/资源列表归属名注入:ownerUserId → ownerName(内置 NULL → 'system');就地补齐供前端呈现创建者 */

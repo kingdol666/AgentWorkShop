@@ -192,7 +192,7 @@ export interface SessionRuntimeDto {
   editableFields: string[]
 }
 
-export type RuntimeBindingKindDto = 'daq' | 'dcw' | 'recipe' | 'line-recipe'
+export type RuntimeBindingKindDto = 'daq' | 'dcw' | 'recipe' | 'line-recipe' | 'api'
 
 export interface SessionRuntimeBindingDto {
   id: string
@@ -220,6 +220,7 @@ export interface SessionRuntimeBindingsDto {
   resources: {
     daqNodes: Array<{ id: string, name: string, unit: string, lineId: string | null }>
     dcwNodes: Array<{ id: string, name: string, unit: string, lineId: string | null }>
+    apiNodes: Array<{ id: string, name: string, unit: string, lineId: string | null }>
     recipes: Array<{ id: string, name: string, version: number, lineId: string | null, productId: string | null }>
     lines: Array<{ id: string, name: string }>
   }

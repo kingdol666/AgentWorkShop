@@ -10,6 +10,7 @@ import { getWorkshopManager } from '@/server/plugins/workshop'
 import { createSessionRuntimeBindingService } from '@/server/services/workshop/sessions/runtime-bindings'
 import { getDaqController } from '@/server/services/workshop/daq/daq-controller'
 import { getDcwController } from '@/server/services/workshop/dcw/dcw-controller'
+import { getCustomApiRepo } from '@/server/services/workshop/data-api/custom-api.repo'
 import { getAgentNodeBindingRepo } from '@/server/services/workshop/agents/node-bindings.repo'
 import { lineMode } from '@/server/services/workshop/permissions'
 import { toolRefreshOf } from '@/server/services/workshop/agents/registry'
@@ -43,6 +44,12 @@ export default defineApiHandler(async (event) => {
       productId: r.productId ?? null,
     })),
     listLines: () => getDcwController().listLines().map(l => ({ id: l.id, name: l.name })),
+    listApis: () => getCustomApiRepo().all().map(a => ({
+      id: a.id,
+      name: a.name,
+      unit: '',
+      lineId: a.lineId || null,
+    })),
     lineMode: (u, lineId) => lineMode(u, lineId),
     bindingsOf: id => getAgentNodeBindingRepo().byAgent(id).map(b => ({
       id: b.id,

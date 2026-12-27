@@ -16,7 +16,7 @@ import { resolveTrustedSessionBinding } from '../agents/session-snapshot'
 import { getDcwRecipeRepo } from '../dcw/dcw-recipe.repo'
 import { readSessionRuntimeOverrides } from './runtime-overrides'
 
-export type RuntimeBindingKind = 'daq' | 'dcw' | 'recipe' | 'line-recipe'
+export type RuntimeBindingKind = 'daq' | 'dcw' | 'recipe' | 'line-recipe' | 'api'
 export type RuntimeBindingMode = 'auto' | 'manual'
 
 export interface RuntimeBindingNodeResource {
@@ -42,6 +42,7 @@ export interface RuntimeBindingLineResource {
 export interface SessionRuntimeBindingDeps {
   listDaqNodes: () => RuntimeBindingNodeResource[]
   listDcwNodes: () => RuntimeBindingNodeResource[]
+  listApis?: () => RuntimeBindingNodeResource[]
   listRecipes: () => RuntimeBindingRecipeResource[]
   listLines: () => RuntimeBindingLineResource[]
   lineMode: (user: { id: string, role: string }, lineId: string | null) => 'none' | 'readonly' | 'operate'
@@ -77,6 +78,7 @@ export interface SessionRuntimeBindingSummary {
   resources: {
     daqNodes: RuntimeBindingNodeResource[]
     dcwNodes: RuntimeBindingNodeResource[]
+    apiNodes: RuntimeBindingNodeResource[]
     recipes: RuntimeBindingRecipeResource[]
     lines: RuntimeBindingLineResource[]
   }
@@ -103,7 +105,7 @@ function memberMapOf(raw: string): Record<string, string> {
 }
 
 function kindOf(raw: string): RuntimeBindingKind | null {
-  return raw === 'daq' || raw === 'dcw' || raw === 'recipe' || raw === 'line-recipe' ? raw : null
+  return raw === 'daq' || raw === 'dcw' || raw === 'recipe' || raw === 'line-recipe' || raw === 'api' ? raw : null
 }
 
 export function createSessionRuntimeBindingService(db: DatabaseSync, deps: SessionRuntimeBindingDeps) {
@@ -132,10 +134,12 @@ export function createSessionRuntimeBindingService(db: DatabaseSync, deps: Sessi
 
     const daqNodes = deps.listDaqNodes()
     const dcwNodes = deps.listDcwNodes()
+    const apiNodes = deps.listApis?.() ?? []
     const recipes = deps.listRecipes()
     const lines = deps.listLines()
     const daqById = new Map(daqNodes.map(n => [n.id, n]))
     const dcwById = new Map(dcwNodes.map(n => [n.id, n]))
+    const apiById = new Map(apiNodes.map(n => [n.id, n]))
     const recipeById = new Map(recipes.map(r => [r.id, r]))
     const lineById = new Map(lines.map(l => [l.id, l]))
 
@@ -146,6 +150,7 @@ export function createSessionRuntimeBindingService(db: DatabaseSync, deps: Sessi
       let node: RuntimeBindingNodeResource | RuntimeBindingRecipeResource | RuntimeBindingLineResource | undefined
       if (kind === 'daq') node = daqById.get(binding.nodeId)
       else if (kind === 'dcw') node = dcwById.get(binding.nodeId)
+      else if (kind === 'api') node = apiById.get(binding.nodeId)
       else if (kind === 'recipe') node = recipeById.get(binding.nodeId)
       else node = lineById.get(binding.nodeId)
       const lineId = kind === 'line-recipe' ? binding.nodeId : (node && 'lineId' in node ? node.lineId : null)
@@ -164,6 +169,7 @@ export function createSessionRuntimeBindingService(db: DatabaseSync, deps: Sessi
     const inScope = (lineId: string | null): boolean => (!scopeLine || lineId === scopeLine) && visible(lineId)
     const filteredDaq = daqNodes.filter(n => inScope(n.lineId))
     const filteredDcw = dcwNodes.filter(n => inScope(n.lineId))
+    const filteredApis = apiNodes.filter(n => inScope(n.lineId))
     const filteredRecipes = recipes.filter(r => inScope(r.lineId))
     const filteredLines = lines.filter(l => (!scopeLine || l.id === scopeLine) && visible(l.id))
 
@@ -199,6 +205,7 @@ export function createSessionRuntimeBindingService(db: DatabaseSync, deps: Sessi
       resources: {
         daqNodes: filteredDaq,
         dcwNodes: filteredDcw,
+        apiNodes: filteredApis,
         recipes: filteredRecipes,
         lines: filteredLines,
       },

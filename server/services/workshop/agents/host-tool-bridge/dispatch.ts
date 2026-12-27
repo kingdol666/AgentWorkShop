@@ -24,7 +24,7 @@ import { INDUSTRIAL_TOOL_NAMES, dispatchIndustrialTool } from './tools/industria
 import { runWithDeferredIndustrialApproval } from '../industrial/deferred-approval'
 import { guardIndustrialToolGrant } from '../industrial/grant-guard'
 import { verifyIndustrialToolCall } from '../industrial/tool-verify'
-import { executionModeOfChannel, observeWriteRejectedText } from '../execution-mode'
+import { executionModeOfChannel, effectiveModeOfAgent, observeWriteRejectedText } from '../execution-mode'
 import { checkToolAgainstScope } from '../../runtime/permission-scope'
 import { optimizerDispatchGate, legacyMpcAliasGate } from './optimizer-gate'
 import { channelToolGate } from '../../tools/policy'
@@ -464,8 +464,20 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
   // 清单单一源(tool-classes.ts):此前此处内联了第三份 8 项数组,已与单一源漂移风险并存
   // (tool-classes 注释明令禁止再抄一份)。治理写/整包方案/启停线在观察模式一并拒绝。
   const observeBlocked = OBSERVE_BLOCKED_TOOL_NAMES
-  if (observeBlocked.has(req.toolName) && executionModeOfChannel(identity.channelId) === 'observe') {
+  const observeActive = (): boolean => {
+    if (executionModeOfChannel(identity.channelId) === 'observe') return true
+    try {
+      return effectiveModeOfAgent(identity.agentId).mode === 'observe'
+    }
+    catch {
+      return false
+    }
+  }
+  if (observeBlocked.has(req.toolName) && observeActive()) {
     return { text: observeWriteRejectedText(req.toolName), isError: true }
+  }
+  if (req.toolName === 'dispatch_task' && (args.grant_node_ids || args.grantNodeIds) && observeActive()) {
+    return { text: observeWriteRejectedText('dispatch_task(grant_node_ids)'), isError: true }
   }
   if (HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES.has(req.toolName)) {
     // Profile 级写面(2026-10-18):观察面零写、训练面无产线写、优化面只认 optimization_explore。
@@ -514,7 +526,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
       sourceMessageId: scope.sourceMessageId,
       assertActive: () => {
         assertSession()
-        if (executionModeOfChannel(identity.channelId) === 'observe') throw new Error(observeWriteRejectedText(req.toolName))
+        if (observeActive()) throw new Error(observeWriteRejectedText(req.toolName))
         if (HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES.has(req.toolName)) {
           const guard = twinWriteGuard(identity.channelId, getChannelTwinProfile(identity.channelId))
           if (!guard.allowed) throw new Error(guard.message)

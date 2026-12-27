@@ -373,7 +373,7 @@ export const userRepository = {
   /** 单条授权(mode 非 readonly/operate → 撤销);返回是否发生变化 */
   setGrant(userId: string, lineId: string, mode: string | null, grantedBy: string | null): boolean {
     const d = getDb()
-    if (mode !== 'readonly' && mode !== 'operate') {
+    if (mode !== 'readonly' && mode !== 'operate' && mode !== 'manager') {
       return d.prepare('DELETE FROM user_line_grants WHERE user_id = ? AND line_id = ?').run(userId, lineId).changes > 0
     }
     d.prepare(`INSERT INTO user_line_grants (user_id, line_id, mode, granted_by, granted_at) VALUES (?, ?, ?, ?, ?)

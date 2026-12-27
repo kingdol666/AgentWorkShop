@@ -36,11 +36,19 @@
       >
         {{ $t('data.tab.ledger') }}
       </button>
+      <button
+        class="tab"
+        :class="{ on: tab === 'apis' }"
+        @click="tab = 'apis'"
+      >
+        自定义 API
+      </button>
     </nav>
 
     <DataMirrorPanel v-if="tab === 'mirror'" />
     <DataMesPanel v-else-if="tab === 'mes'" />
-    <DataLedgerPanel v-else />
+    <DataLedgerPanel v-else-if="tab === 'ledger'" />
+    <DataCustomApiPanel v-else />
   </div>
 </template>
 
@@ -52,7 +60,7 @@
  *  - 台账:导出任务 + 批次 run 台账。
  * 与 /daq(监控控制台)分工:/data 面向业务取数与分析准备。
  */
-const tab = ref<'mirror' | 'mes' | 'ledger'>('mirror')
+const tab = ref<'mirror' | 'mes' | 'ledger' | 'apis'>('mirror')
 </script>
 
 <style scoped>

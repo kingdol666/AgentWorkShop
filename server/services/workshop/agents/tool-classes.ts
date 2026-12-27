@@ -42,6 +42,7 @@ export const OBSERVE_BLOCKED_TOOL_NAMES: ReadonlySet<string> = new Set([
   'recipe_propose',
   'line_start',
   'line_stop',
+  'team_grant_nodes',
 ])
 
 // These tools can change node grants or the channel's authorized membership.

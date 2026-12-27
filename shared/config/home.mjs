@@ -10,7 +10,7 @@
 //   home  模式：npm -g / npx 全局安装后任意目录 → 配置根 = ~/.AgentWorkShop
 //               （AW_HOME 可重定向），应用载荷来自本包
 // ============================================================
-import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, relative, resolve } from 'node:path'
 
@@ -164,6 +164,21 @@ export function findLocalConfigRoot(startDir = process.cwd()) {
  *   dataDir: string,         // 运行数据目录(两种模式都在配置根)
  * }}
  */
+/** 用户设置的存储根路径：runtime-settings.json 的 storage.dataDir（可绝对/相对配置根） */
+function storageDataDirOverride(configRoot) {
+  try {
+    const settingsPath = join(configRoot, 'runtime-settings.json')
+    if (!existsSync(settingsPath)) return null
+    const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'))
+    const raw = parsed && typeof parsed === 'object' ? parsed['storage.dataDir'] : null
+    if (typeof raw !== 'string' || !raw.trim()) return null
+    return canonicalPath(resolve(configRoot, raw.trim()))
+  }
+  catch {
+    return null
+  }
+}
+
 export function resolveRunMode({ cwd, packageRoot, env = process.env } = {}) {
   const home = awHome(env)
   const startDir = cwd ?? process.cwd()
@@ -184,7 +199,7 @@ export function resolveRunMode({ cwd, packageRoot, env = process.env } = {}) {
           ? join(repoRoot, 'config.yml')
           : (existsSync(join(localConfigRoot, 'config.yml')) ? join(localConfigRoot, 'config.yml') : join(packageRoot ?? '', 'config.yml')),
         settingsPath: join(localConfigRoot, 'runtime-settings.json'),
-        dataDir: join(localConfigRoot, 'data'),
+        dataDir: storageDataDirOverride(localConfigRoot) ?? join(localConfigRoot, 'data'),
       }
     }
   }
@@ -199,7 +214,7 @@ export function resolveRunMode({ cwd, packageRoot, env = process.env } = {}) {
       configRoot: home,
       configPath: join(repoRoot, 'config.yml'),
       settingsPath: join(home, 'runtime-settings.json'),
-      dataDir: join(home, 'data'),
+      dataDir: storageDataDirOverride(home) ?? join(home, 'data'),
     }
   }
 
@@ -211,7 +226,7 @@ export function resolveRunMode({ cwd, packageRoot, env = process.env } = {}) {
     configRoot: home,
     configPath: existsSync(join(home, 'config.yml')) ? join(home, 'config.yml') : join(packageRoot ?? '', 'config.yml'),
     settingsPath: join(home, 'runtime-settings.json'),
-    dataDir: join(home, 'data'),
+    dataDir: storageDataDirOverride(home) ?? join(home, 'data'),
   }
 }
 

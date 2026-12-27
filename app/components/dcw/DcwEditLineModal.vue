@@ -21,9 +21,15 @@ const emit = defineEmits<{ submit: [id: string, patch: Partial<LineView> & { con
 
 const open = defineModel<boolean>('open', { required: true })
 
-const form = reactive({ name: '', description: '', color: '', controlMode: 'manual' as 'auto' | 'manual' })
-/** manual→auto 二次确认态(两段式:先弹确认条,再点"仍要切换") */
-const pendingAuto = ref(false)
+type LineControlMode = 'auto' | 'manual' | 'observe'
+const form = reactive({ name: '', description: '', color: '', controlMode: 'manual' as LineControlMode })
+/** 放开方向（manual→auto 或 observe→auto/manual）二次确认目标 */
+const confirmTarget = ref<'auto' | 'manual' | null>(null)
+
+function currentMode(): LineControlMode {
+  const m = props.card?.line.controlMode
+  return m === 'auto' || m === 'observe' ? m : 'manual'
+}
 
 // 目标变化 → 以产线现值填充表单(失败的编辑保留上次输入,与页面原行为一致)
 watch(() => props.card, (card) => {
@@ -31,34 +37,41 @@ watch(() => props.card, (card) => {
   form.name = card.line.name
   form.description = card.line.description
   form.color = card.line.color
-  form.controlMode = card.line.controlMode === 'auto' ? 'auto' : 'manual'
-  pendingAuto.value = false
+  form.controlMode = card.line.controlMode === 'auto' ? 'auto' : card.line.controlMode === 'observe' ? 'observe' : 'manual'
+  confirmTarget.value = null
 })
 
-function pickMode(m: 'auto' | 'manual'): void {
+function pickMode(m: LineControlMode): void {
   if (m === form.controlMode) return
-  if (m === 'auto') {
-    // 摘审批闸门必须显式二次确认(fail-safe;与后端 confirm:true 守卫同语义)
-    pendingAuto.value = true
+  if (m === 'observe') {
+    form.controlMode = 'observe'
+    confirmTarget.value = null
+    return
+  }
+  if (m === 'auto' || form.controlMode === 'observe') {
+    confirmTarget.value = m
     return
   }
   form.controlMode = 'manual'
-  pendingAuto.value = false
+  confirmTarget.value = null
 }
 
-function confirmAuto(): void {
-  form.controlMode = 'auto'
-  pendingAuto.value = false
+function confirmEscalate(): void {
+  if (!confirmTarget.value) return
+  form.controlMode = confirmTarget.value
+  confirmTarget.value = null
 }
 
 function submit(): void {
   if (!props.card) return
+  const cur = currentMode()
+  const escalate = form.controlMode !== cur && (form.controlMode === 'auto' || cur === 'observe')
   emit('submit', props.card.line.id, {
     name: form.name.trim(),
     description: form.description.trim(),
     color: form.color || undefined,
-    ...(form.controlMode !== (props.card.line.controlMode === 'auto' ? 'auto' : 'manual')
-      ? { controlMode: form.controlMode, ...(form.controlMode === 'auto' ? { confirm: true } : {}) }
+    ...(form.controlMode !== cur
+      ? { controlMode: form.controlMode, ...(escalate ? { confirm: true } : {}) }
       : {}),
   })
 }
@@ -124,24 +137,32 @@ function submit(): void {
             >
               自动(按绑定模式)
             </button>
+            <button
+              class="mode-opt"
+              :class="{ on: form.controlMode === 'observe' }"
+              type="button"
+              @click="pickMode('observe')"
+            >
+              观察(只读分析)
+            </button>
           </div>
-          <small class="dim">手动:本线全部配方写动作强制人工批准(缺省);自动:按各节点/配方绑定的模式执行(auto 免批)。</small>
+          <small class="dim">观察:本线物理零写，只允许读取/分析/查台账，所有配方下发与写设备工具均拒绝；手动:逐动作人工批准(缺省)；自动:按绑定模式执行(auto 免批)。</small>
           <div
-            v-if="pendingAuto"
+            v-if="confirmTarget"
             class="confirm-strip"
           >
-            <span>切换为「自动」将摘除本线人工审批总闸(auto 绑定不再逐次审批)。确定?</span>
+            <span>切换为「{{ confirmTarget === 'auto' ? '自动' : '手动' }}」将开放本线写入或摘除人工审批闸门。确定?</span>
             <button
               class="mini-btn"
               type="button"
-              @click="pendingAuto = false"
+              @click="confirmTarget = null"
             >
               取消
             </button>
             <button
               class="pill-btn danger-btn"
               type="button"
-              @click="confirmAuto"
+              @click="confirmEscalate"
             >
               仍要切换(需显式确认)
             </button>

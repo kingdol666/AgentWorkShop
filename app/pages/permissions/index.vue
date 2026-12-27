@@ -72,7 +72,7 @@ function draftClear(u: UserRow) {
   for (const k of Object.keys(draft)) Reflect.deleteProperty(draft, k)
   for (const l of lines.value) {
     const g = u.grants.find(x => x.lineId === l.id)
-    draft[l.id] = (g?.mode === 'readonly' || g?.mode === 'operate') ? g.mode : 'none'
+    draft[l.id] = (g?.mode === 'readonly' || g?.mode === 'operate' || g?.mode === 'manager') ? g.mode : 'none'
   }
 }
 
@@ -81,7 +81,7 @@ const dirtyCount = computed(() => {
   let n = 0
   for (const l of lines.value) {
     const g = current.value.grants.find(x => x.lineId === l.id)
-    const cur = (g?.mode === 'readonly' || g?.mode === 'operate') ? g.mode : 'none'
+    const cur = (g?.mode === 'readonly' || g?.mode === 'operate' || g?.mode === 'manager') ? g.mode : 'none'
     if ((draft[l.id] ?? 'none') !== cur) n++
   }
   return n
@@ -142,13 +142,10 @@ async function save() {
 }
 
 function modeTag(mode: string): string {
-  return mode === 'operate' ? t('permissions.operate') : mode === 'readonly' ? t('permissions.readonly') : t('permissions.none')
+  return mode === 'manager' ? t('permissions.manager') : mode === 'operate' ? t('permissions.operate') : mode === 'readonly' ? t('permissions.readonly') : t('permissions.none')
 }
 
-// admin 专属页:非 admin 直接回仪表盘(后端 API 亦有 admin 拦截)
-watch(() => userStore.isLoggedIn, (ok) => {
-  if (ok && !userStore.isAdmin) navigateTo('/')
-}, { immediate: true })
+// 超级管理员看全部产线；产线管理者仅看自己管理的产线（后端 API 同源鉴权）
 
 onMounted(load)
 </script>
@@ -334,6 +331,9 @@ onMounted(load)
               </a-radio-button>
               <a-radio-button value="operate">
                 {{ $t('permissions.operate') }}
+              </a-radio-button>
+              <a-radio-button value="manager">
+                {{ $t('permissions.manager') }}
               </a-radio-button>
             </a-radio-group>
           </div>
