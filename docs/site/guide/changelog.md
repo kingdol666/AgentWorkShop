@@ -1,3 +1,9 @@
+## v0.36.5 — daq_wait_stable 写后保护修复（2026-12-27）
+
+- **写后保护**: `daq_wait_stable` 必须传 `since`（写入完成时间）或 `min_wait_seconds>0`；`since` 后强制满两个完整对比窗，`min_wait_seconds` 强制最短等待，避免下发后立即调用拿写入前两窗误判稳定（0.36.4 实机复现）。
+- **校验与提示**: 拒绝非法/未来 `since` 与覆盖不足的 timeout；工具 schema 与工业调控提示改为传 `since`（PR #417）。
+- **发布一致性**: 版本面、`.output`、npm tarball、Windows 桌面安装器与 GitHub Release 三资产/校验和同步 0.36.5。
+
 ## v0.36.4 — R64 任务收口/稳定等待/RSI 统计判读/AML 标准化（2026-12-27）
 
 - **任务收口/指派**: output 等框架过程工件不再算交付证据；工具型 harness 中间状态文本不再触发隐式 COMPLETED；worker 不能绕过 assign 收口排队任务；任务指派消息优先于普通消息（PR #411/#412）。
