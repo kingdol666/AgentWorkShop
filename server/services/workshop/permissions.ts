@@ -20,19 +20,35 @@ import { AppError } from '@/server/utils/errors'
 import type { ResolvedUser } from '@/server/api/workshop/caller'
 
 export type LineMode = 'none' | 'readonly' | 'operate'
-export type GrantMode = 'readonly' | 'operate'
+export type GrantMode = 'readonly' | 'operate' | 'manager'
 
-/** 管理角色(admin)不受产线 grant 约束;editor 已收紧为普通角色(与 user 同受 grant 约束) */
+/** 超级管理员(admin；兼容 super_admin 别名)不受产线 grant 约束，拥有全部产线管理/操作/查看能力 */
 export function isPrivilegedRole(user: { role?: string } | null | undefined): boolean {
-  return user?.role === 'admin'
+  return user?.role === 'admin' || user?.role === 'super_admin'
 }
 
-/** 用户对某产线的有效访问模式 */
+/** 原始产线授权档位：readonly / operate / manager / none */
+export function lineGrantOf(user: { id: string, role?: string }, lineId: string | null | undefined): GrantMode | 'none' {
+  if (!lineId) return isPrivilegedRole(user) ? 'manager' : 'none'
+  if (isPrivilegedRole(user)) return 'manager'
+  const grant = userRepository.lineAccessMap(user.id).get(lineId)
+  return grant === 'manager' ? 'manager' : grant === 'operate' ? 'operate' : grant === 'readonly' ? 'readonly' : 'none'
+}
+
+/** 产线管理者判定（超级管理员 / 产线授权 manager / 产线创建者 owner） */
+export function isLineManager(user: { id: string, role?: string }, lineId: string | null | undefined, ownerUserId?: string | null): boolean {
+  if (isPrivilegedRole(user)) return true
+  if (!lineId) return false
+  if (ownerUserId && user.id === ownerUserId) return true
+  return lineGrantOf(user, lineId) === 'manager'
+}
+
+/** 用户对某产线的有效访问模式（manager 视为 operate） */
 export function lineMode(user: ResolvedUser | { id: string, role?: string }, lineId: string | null | undefined): LineMode {
   if (!lineId) return isPrivilegedRole(user) ? 'operate' : 'none'
   if (isPrivilegedRole(user)) return 'operate'
   const grant = userRepository.lineAccessMap(user.id).get(lineId)
-  return grant === 'operate' ? 'operate' : grant === 'readonly' ? 'readonly' : 'none'
+  return grant === 'operate' || grant === 'manager' ? 'operate' : grant === 'readonly' ? 'readonly' : 'none'
 }
 
 /** 可见产线集合:null = 不限(admin);否则为授权产线 id 集(editor/user 等普通角色) */

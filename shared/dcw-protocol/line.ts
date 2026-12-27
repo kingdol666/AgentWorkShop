@@ -23,6 +23,8 @@ export interface LineView {
   color: string
   description: string
   createdAt: string
+  /** 创建者用户 id（产线所有者；权限仍由产线授权表与超级管理员统一管理） */
+  ownerUserId?: string
   /**
    * 线级控制模式总闸(HITL 生产化,2026-10-08):
    *  - 'manual'(缺省,fail-safe):本线全部配方写族动作(recipe_update/apply/trial/rollback/propose)
@@ -42,6 +44,7 @@ export interface LineView {
 
 export interface LineInput {
   name: string
+  ownerUserId?: string
   color?: string
   description?: string
   simulated?: boolean

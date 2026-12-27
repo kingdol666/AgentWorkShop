@@ -53,6 +53,7 @@ export class DcwLineRepo {
       // 缺省按创建序取光晕色板(1号蓝 2号黄…);用户可显式指定
       color: String(input.color ?? '').trim() || dcwLineColorFor(this.list.length),
       description: String(input.description ?? '').trim(),
+      ...(String(input.ownerUserId ?? '').trim() ? { ownerUserId: String(input.ownerUserId).trim() } : {}),
       controlMode: mode,
       // 模拟产线标记(C9):仅显式 true 生效;真实线缺省 false
       simulated: input.simulated === true,
