@@ -160,6 +160,25 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     return { correctionDropped: this.correctionDropped }
   }
 
+  /** 已持久化样本/帧总量(跨进程重启累计):直接读库的真实行数,重启后从旧数据恢复而不是从 0 开始 */
+  async persistedStats(): Promise<import('./tsdb-port').TsdbPersistedStats> {
+    const db = await this.ensureDb()
+    const s = db.prepare('SELECT COUNT(*) AS c, MIN(ts_ms) AS mn, MAX(ts_ms) AS mx FROM daq_samples')
+      .get() as { c: number, mn: number | null, mx: number | null }
+    let totalFrames: number | null = null
+    try {
+      const f = db.prepare('SELECT COUNT(*) AS c FROM daq_frames').get() as { c: number } | undefined
+      totalFrames = Number(f?.c ?? 0)
+    }
+    catch { /* 旧库无帧表 → null(不回退报错) */ }
+    return {
+      totalSamples: Number(s.c ?? 0),
+      firstTsMs: s.mn == null ? null : Number(s.mn),
+      lastTsMs: s.mx == null ? null : Number(s.mx),
+      totalFrames,
+    }
+  }
+
   async query(nodeId: string, opts: DaqQueryOpts): Promise<TsdbPoint[]> {
     if (!this.db) await this.init()
     const db = this.db as DatabaseSync

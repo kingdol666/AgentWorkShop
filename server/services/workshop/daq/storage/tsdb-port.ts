@@ -101,6 +101,18 @@ export interface TsdbStats {
   correctionDropped: number
 }
 
+/** 已持久化数据统计(读自时序库真实行数;跨进程重启累计,不是进程内计数器)。 */
+export interface TsdbPersistedStats {
+  /** 已持久化样本总行数(daq_samples) */
+  totalSamples: number
+  /** 最早样本时间(epoch ms;null = 无样本) */
+  firstTsMs: number | null
+  /** 最新样本时间(epoch ms;null = 无样本) */
+  lastTsMs: number | null
+  /** 已持久化帧总行数(daq_frames;null = 后端不支持/无帧表) */
+  totalFrames: number | null
+}
+
 // ===== 按产线分表(生产布局)=====
 
 /** 布局形态:single = 升级前的单表;per-line = 一产线一表(物理隔离 + 独立保留期) */
@@ -213,6 +225,9 @@ export interface TsdbPort {
   latest(nodeIds?: string[]): Promise<Map<string, DaqSampleRow>>
   /** 运行观测(更正丢弃计数等;可选) */
   stats?(): TsdbStats
+  /** 已持久化样本/帧总量(跨进程重启累计,直接读持久化存储而非进程内存计数)。
+   *  可选实现:后端不支持时调用方回退为进程内计数。 */
+  persistedStats?(): Promise<TsdbPersistedStats>
   // ===== 多形态帧(v2:向量/图像;像素 blob 在对象存储,这里只存元数据+派生指标)=====
   writeFrames(rows: DaqFrameRow[]): Promise<void>
   queryFrames(nodeId: string, opts: DaqFrameQueryOpts): Promise<DaqFrameRecord[]>

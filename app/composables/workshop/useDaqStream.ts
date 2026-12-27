@@ -52,7 +52,10 @@ interface DaqControllerState {
   produced?: number
   consumed?: number
   dropped?: number
+  /** 时序库已持久化样本累计总量(跨进程重启累计,读自时序库真实行数) */
   samplesStored?: number
+  /** 本次运行进程入库的样本数(与 produced/consumed 同口径,供管线漏斗对比) */
+  samplesStoredSession?: number
 }
 
 /** 后端能力自描述(REST meta;采集管线不可见的部分在这里诚实可见) */
@@ -64,7 +67,10 @@ interface DaqBackendMeta {
   produced: number
   consumed: number
   dropped: number
+  /** 时序库已持久化样本累计总量(跨进程重启累计) */
   samplesStored: number
+  /** 本次运行进程入库样本数(与 produced/consumed 同口径) */
+  samplesStoredSession?: number
   /** 协议栈可用性(包缺失 false) */
   driverAvailable?: Record<string, boolean>
   infra?: DaqInfraState

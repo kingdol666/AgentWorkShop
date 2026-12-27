@@ -47,6 +47,8 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
           try {
             await getTsdb().writeSamples(batch)
             this.storedCount += batch.length
+            // 已持久化累计总量同步递增(尚未从时序库加载时保持 null,由 refreshPersistedStats 恢复)
+            if (this.persistedSampleTotal !== null) this.persistedSampleTotal += batch.length
             ok = true
           }
           catch (err) {
@@ -71,6 +73,7 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
           try {
             await getTsdb().writeFrames(batch)
             this.framesStored += batch.length
+            if (this.persistedFramesTotal !== null) this.persistedFramesTotal += batch.length
             ok = true
           }
           catch (err) {
