@@ -1,3 +1,9 @@
+## v0.36.5 — daq_wait_stable post-write guard (2026-12-27)
+
+- **Post-write guard**: `daq_wait_stable` requires `since` (write completion time) or `min_wait_seconds>0`; `since` forces two full post-write windows and `min_wait_seconds` enforces a minimum wait, preventing immediate post-dispatch calls from comparing pre-write windows and falsely returning stable (reproduced live on 0.36.4).
+- **Validation/prompt**: reject invalid/future `since` and insufficient timeouts; tool schemas and the industrial loop prompt now pass `since` (PR #417).
+- **Release consistency**: version surfaces, `.output`, npm tarball, Windows desktop installer and GitHub Release assets/checksums all report 0.36.5.
+
 ## v0.36.4 — R64 task accounting, stability wait, RSI statistical judging and AML standardize (2026-12-27)
 
 - **Task evidence/dispatch**: framework artifacts such as `output` no longer count as deliverable evidence; tool-capable harnesses no longer implicitly complete tasks from intermediate status text; workers cannot close queued tasks outside an assign turn; task-control mailbox messages take priority over ordinary messages (PR #411/#412).

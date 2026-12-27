@@ -1,3 +1,9 @@
+## v0.36.5 — daq_wait_stable 写后保护修复（2026-12-27）
+
+- **写后保护**: `daq_wait_stable` 新增 `since`（写入完成时间 ISO 8601 / epoch ms）与 `min_wait_seconds` 参数；必须提供其一，否则拒绝。`since` 后强制凑满两个完整 `window_seconds` 窗口才开始前后窗比较，`min_wait_seconds` 强制开始检查前的最短等待，避免下发后立即调用时用写入前两窗误判“已稳定”并 0 秒返回（R64 0.36.4 实机复现）。
+- **校验**: 拒绝无法解析 / 晚于当前时间 5 秒以上的 `since`，拒绝无法覆盖 since 后两个完整窗口的 `timeout_seconds`；提示词与中英文工具 schema 更新为传 `since=<写入完成时间>`（PR #417）。
+- **回归**: `tests/r64-daq-wait-stable.test.ts` 新增写后保护、最小等待与参数校验用例；发布门禁以发布提交 CI 与本地验收记录为准。
+
 ## v0.36.4 — R64 任务收口/稳定等待/RSI 统计判读/AML 标准化（2026-12-27）
 
 - **任务完成证据与隐式收口修复**: 框架过程工件（`input`/`output`/`goal-summary`）不再计为实质交付物；aw-pi/omp 等工具型 harness 回合结束只输出中间状态文本时任务保持 WORKING，等待显式 `complete_task`；仅 codex/dsh 保留文本兜底；worker 不能在普通消息回合直接完成排队中的 SUBMITTED/ASSIGNED 任务；scheduler 停滞 didWork 同口径（PR #411）。
