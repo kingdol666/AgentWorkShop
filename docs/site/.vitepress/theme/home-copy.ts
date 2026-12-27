@@ -127,6 +127,15 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
+      version: 'v0.38.3',
+      date: '2026-12-28',
+      title: '先归档再清理 · 入库计数按真实插入行',
+      points: [
+        '保留期清理前先把完整 UTC 日归档为 gzip JSONL（含迟到行增量块），归档失败保留源数据；设置页的存储路径写入即生效。',
+        '累计入库量按时序库真实插入行数递增，队列重投的重复样本不再让计数虚高；仪表盘量规并排显示「+N 本次运行」。',
+      ],
+    },
+    {
       version: 'v0.38.2',
       date: '2026-12-28',
       title: '数采样本统计持久化',
@@ -141,15 +150,6 @@ const zh: Copy = {
       title: '断线续跑任务收口修复',
       points: [
         '预算已到期的续跑任务不再滞留「执行中」，按失败收口并记录原因，可延长预算后重派。',
-      ],
-    },
-    {
-      version: 'v0.38.0',
-      date: '2026-12-27',
-      title: '自定义 API 标准化接口',
-      points: [
-        'Postman 式：固定参数与 Agent 参数分离，支持 POST/GET 与 JSON/form/multipart 请求体。',
-        '连通测试提供请求/响应查看器；修复主管任务回合派发被误拒与长记忆正文截断。',
       ],
     },
   ],
@@ -241,6 +241,15 @@ const en: Copy = {
   ],
   releaseTitle: 'Source changes and downloads',
   releases: [
+    {
+      version: 'v0.38.3',
+      date: '2026-12-28',
+      title: 'Archive before the retention sweep · inserted-row sample totals',
+      points: [
+        'Before the retention sweep deletes expired samples, complete UTC days are archived as gzip JSONL (with .late blocks for late rows); a failed archive keeps the source data. The storage data path from Settings now takes effect.',
+        'The cumulative stored count increments by the rows actually inserted, so redelivered duplicate samples no longer inflate it; the dashboard gauge shows “+N this run” beside the persisted total.',
+      ],
+    },
     {
       version: 'v0.38.2',
       date: '2026-12-28',
