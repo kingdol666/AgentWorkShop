@@ -10,6 +10,8 @@
  *  - 相对差 = |mean2-mean1| / max(|mean1|,|mean2|,1e-9) × 100% ≤ tolerance_pct;
  *  - 两窗均需 ≥ min_samples 拍且最新样本不过期;全部节点同时稳定才计一次确认;
  *  - 连续 confirm_windows 次确认(默认 1 = 60s 稳定窗 + 60s 确认窗)才返回;
+ *  - 下发后调用必须带 since(写入完成时间)或 min_wait_seconds: since 后强制凑满
+ *    两个完整窗口才开始比较,避免拿写入前的两窗误判“已稳定”立即返回;
  *  - 超时如实返回未稳定节点与原因,不编造结论;只读,绝不写设备。
  */
 import { getDaqController } from '../../daq/daq-controller'
@@ -66,6 +68,10 @@ export interface StabilityWaitOptions {
   timeoutSeconds: number
   pollIntervalSeconds: number
   minSamples: number
+  /** 写后保护:至少等待秒数(缺省 0,由 since 或工具参数提供) */
+  minWaitSeconds?: number
+  /** 写后保护:写入完成时间(epoch ms);到期后还要凑满两个完整对比窗 */
+  sinceMs?: number | null
 }
 
 function mean(values: number[]): number {
@@ -153,6 +159,9 @@ export async function waitForStability(input: {
   const maxStaleSec = Math.max(15, opts.pollIntervalSeconds * 3)
   const startedAt = now()
   const deadline = startedAt + opts.timeoutSeconds * 1000
+  const minWaitMs = Math.max(0, Math.round((opts.minWaitSeconds ?? 0) * 1000))
+  const sinceMs = typeof opts.sinceMs === 'number' && Number.isFinite(opts.sinceMs) ? opts.sinceMs : null
+  const guardUntilMs = Math.max(startedAt + minWaitMs, sinceMs != null ? sinceMs + 2 * windowMs : 0)
   let checks = 0
   let stableStreak = 0
   let nodes: NodeWindowStat[] = []
@@ -163,6 +172,10 @@ export async function waitForStability(input: {
       return { stable: false, aborted: true, elapsedMs: Math.max(0, now() - startedAt), checks, nodes, reason: aborted }
     }
     const t = now()
+    if (t < guardUntilMs) {
+      await sleep(Math.min(Math.max(1000, pollIntervalMs), guardUntilMs - t))
+      continue
+    }
     checks += 1
     nodes = []
     for (const target of targets) {
@@ -226,8 +239,12 @@ function fmtNum(v: number | null): string {
 }
 
 function renderWaitResult(result: StabilityWaitResult, opts: StabilityWaitOptions): string {
+  const guard = [
+    opts.sinceMs != null ? `since ${new Date(opts.sinceMs).toISOString()} 后强制满 2 窗` : '',
+    opts.minWaitSeconds ? `至少等待 ${opts.minWaitSeconds}s` : '',
+  ].filter(Boolean).join('，')
   const lines = [
-    `${result.stable ? '稳定等待完成' : '稳定等待未通过'}（用时 ${(result.elapsedMs / 1000).toFixed(1)}s，检查 ${result.checks} 次；窗口 ${opts.windowSeconds}s×2，阈值 ${opts.tolerancePct}%，确认 ${opts.confirmWindows} 次）:`,
+    `${result.stable ? '稳定等待完成' : '稳定等待未通过'}（用时 ${(result.elapsedMs / 1000).toFixed(1)}s，检查 ${result.checks} 次；窗口 ${opts.windowSeconds}s×2，阈值 ${opts.tolerancePct}%，确认 ${opts.confirmWindows} 次${guard ? `；写后保护：${guard}` : ''}）:`,
   ]
   for (const n of result.nodes) {
     const diff = n.diffPct == null ? 'n/a' : `${n.diffPct.toFixed(3)}%`
@@ -235,6 +252,18 @@ function renderWaitResult(result: StabilityWaitResult, opts: StabilityWaitOption
   }
   lines.push(`结论: ${result.reason}。本工具只读，不写设备。`)
   return lines.join('\n')
+}
+
+function parseSinceMs(raw: unknown): { value: number | null, error?: string } {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return { value: null }
+  const text = String(raw).trim()
+  const numeric = Number(text)
+  let ms: number
+  if (text !== '' && Number.isFinite(numeric)) ms = numeric < 1e11 ? numeric * 1000 : numeric
+  else ms = Date.parse(text)
+  if (!Number.isFinite(ms)) return { value: null, error: `since 无法解析为 ISO 8601 时间或 epoch 毫秒(收到 ${text.slice(0, 60)})` }
+  if (ms > Date.now() + 5000) return { value: null, error: 'since 晚于当前时间超过 5 秒，拒绝等待(请传写入完成时间)' }
+  return { value: Math.round(ms) }
 }
 
 export async function toolDaqWaitStable(agentId: string, args: {
@@ -247,6 +276,8 @@ export async function toolDaqWaitStable(agentId: string, args: {
   timeout_seconds?: number | string
   poll_interval_seconds?: number | string
   min_samples?: number | string
+  since?: string | number
+  min_wait_seconds?: number | string
 }, scope?: DaqQueryExecutionScope): Promise<{ text: string, isError?: boolean }> {
   const provided = (v: unknown): boolean => v !== undefined && v !== null && String(v).trim() !== ''
   const trustedScope = scope
@@ -269,9 +300,12 @@ export async function toolDaqWaitStable(agentId: string, args: {
   const timeoutSeconds = parseNum(args.timeout_seconds, 'timeout_seconds', 10, 900, 300)
   const pollIntervalSeconds = parseNum(args.poll_interval_seconds, 'poll_interval_seconds', 2, 60, 10)
   const minSamples = parseNum(args.min_samples, 'min_samples', 2, 120, 8, true)
-  for (const v of [windowSeconds, confirmWindows, tolerancePct, timeoutSeconds, pollIntervalSeconds, minSamples]) {
+  const minWaitSeconds = parseNum(args.min_wait_seconds, 'min_wait_seconds', 0, 900, 0)
+  for (const v of [windowSeconds, confirmWindows, tolerancePct, timeoutSeconds, pollIntervalSeconds, minSamples, minWaitSeconds]) {
     if (typeof v === 'string') return { text: v, isError: true }
   }
+  const sinceParsed = parseSinceMs(args.since)
+  if (sinceParsed.error) return { text: sinceParsed.error, isError: true }
   const opts: StabilityWaitOptions = {
     windowSeconds: windowSeconds as number,
     confirmWindows: confirmWindows as number,
@@ -279,9 +313,23 @@ export async function toolDaqWaitStable(agentId: string, args: {
     timeoutSeconds: timeoutSeconds as number,
     pollIntervalSeconds: pollIntervalSeconds as number,
     minSamples: minSamples as number,
+    minWaitSeconds: minWaitSeconds as number,
+    sinceMs: sinceParsed.value,
   }
   if (opts.timeoutSeconds * 1000 < 2 * opts.windowSeconds * 1000) {
     return { text: `timeout_seconds(${opts.timeoutSeconds}s) 必须至少是 2×window_seconds(${opts.windowSeconds}s × 2)，否则永远凑不齐对比窗口。`, isError: true }
+  }
+  if (sinceParsed.value == null && (minWaitSeconds as number) <= 0) {
+    return { text: '写后稳定等待必须提供 since(写入完成时间，ISO 8601 或 epoch ms)或 min_wait_seconds>0，避免拿写入前的两窗误判“已稳定”立即返回。', isError: true }
+  }
+  if (minWaitSeconds as number > opts.timeoutSeconds) {
+    return { text: `min_wait_seconds(${minWaitSeconds}s) 不能大于 timeout_seconds(${opts.timeoutSeconds}s)。`, isError: true }
+  }
+  if (sinceParsed.value != null) {
+    const neededMs = Math.max(0, sinceParsed.value + 2 * opts.windowSeconds * 1000 - Date.now())
+    if (neededMs > opts.timeoutSeconds * 1000 + 1000) {
+      return { text: `timeout_seconds(${opts.timeoutSeconds}s) 不足以覆盖 since 之后两个完整对比窗(还需约 ${Math.ceil(neededMs / 1000)}s)，请增大 timeout_seconds。`, isError: true }
+    }
   }
   const auth = daqTargetsOf(agentId, args.node_ids ?? args.node_id, trustedScope?.lineId ?? args.line_id)
   if ('error' in auth) return auth.error

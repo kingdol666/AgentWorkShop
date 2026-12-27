@@ -115,6 +115,44 @@ test('R64-3: 任务中止时立即退出等待', async () => {
   assert.match(result.reason, /task aborted/)
 })
 
+test('R64-3B: since 后强制凑满两个窗口才采样判定，避免写入前窗口误判立即稳定', async () => {
+  let clock = 1_000_000
+  let firstSampleAt: number | null = null
+  const result = await waitForStability({
+    targets: [TARGET],
+    options: { windowSeconds: 60, confirmWindows: 1, tolerancePct: 0.2, timeoutSeconds: 300, pollIntervalSeconds: 10, minSamples: 8, sinceMs: 1_000_000 - 90_000 },
+    sample: async (_id, opts) => {
+      if (firstSampleAt == null) firstSampleAt = clock
+      return series(opts.fromMs, opts.toMs, () => 83.9)
+    },
+    now: () => clock,
+    sleep: async (ms: number) => { clock += ms },
+  })
+  assert.equal(result.stable, true, result.reason)
+  assert.ok(firstSampleAt != null && firstSampleAt >= 1_030_000, `首个采样时刻应 ≥ since+2×window，实际 +${((firstSampleAt ?? 0) - 1_000_000) / 1000}s`)
+  assert.equal(result.checks, 1)
+  assert.equal(result.elapsedMs, 30_000)
+})
+
+test('R64-3B: min_wait_seconds 生效，检查前至少等待指定秒数', async () => {
+  let clock = 0
+  let firstSampleAt: number | null = null
+  const result = await waitForStability({
+    targets: [TARGET],
+    options: { windowSeconds: 10, confirmWindows: 1, tolerancePct: 0.2, timeoutSeconds: 120, pollIntervalSeconds: 10, minSamples: 8, minWaitSeconds: 45 },
+    sample: async (_id, opts) => {
+      if (firstSampleAt == null) firstSampleAt = clock
+      return series(opts.fromMs, opts.toMs, () => 100)
+    },
+    now: () => clock,
+    sleep: async (ms: number) => { clock += ms },
+  })
+  assert.equal(result.stable, true, result.reason)
+  assert.ok(firstSampleAt != null && firstSampleAt >= 45_000)
+  assert.equal(result.checks, 1)
+  assert.equal(result.elapsedMs, 45_000)
+})
+
 test('R64-3: 参数校验（timeout < 2×window / 非法窗口）', async () => {
   const tooShort = await toolDaqWaitStable('ag-x', { node_id: 'dn-x', window_seconds: 60, timeout_seconds: 100 })
   assert.equal(tooShort.isError, true)
@@ -124,11 +162,26 @@ test('R64-3: 参数校验（timeout < 2×window / 非法窗口）', async () => 
   assert.match(bad.text, /window_seconds/)
 })
 
+test('R64-3B: 工具校验必须提供 since 或 min_wait_seconds，并拒绝非法/未来/不覆盖窗口的 since', async () => {
+  const missing = await toolDaqWaitStable('ag-x', { node_id: 'dn-x' })
+  assert.equal(missing.isError, true)
+  assert.match(missing.text, /since|min_wait_seconds/)
+  const invalid = await toolDaqWaitStable('ag-x', { node_id: 'dn-x', since: 'not-a-date' })
+  assert.equal(invalid.isError, true)
+  assert.match(invalid.text, /since/)
+  const future = await toolDaqWaitStable('ag-x', { node_id: 'dn-x', since: Date.now() + 60_000 })
+  assert.equal(future.isError, true)
+  assert.match(future.text, /晚于当前时间/)
+  const tooShortForSince = await toolDaqWaitStable('ag-x', { node_id: 'dn-x', since: new Date(Date.now() + 4000).toISOString(), window_seconds: 60, timeout_seconds: 120 })
+  assert.equal(tooShortForSince.isError, true)
+  assert.match(tooShortForSince.text, /since 之后两个完整对比窗/)
+})
+
 test('R64-3: 越权节点拒绝（与 daq_query 同源授权）', async () => {
   const repo = getDaqNodeRepo()
   repo.insert(new DaqNode({ id: 'dn-bound', templateRef: 'daq-temp-tc', name: '绑定温度', lineId: 'ln-1', driver: 'mock' }))
   getAgentNodeBindingRepo().bind('ag-bound', 'dn-bound', 'daq', 'auto')
-  const denied = await toolDaqWaitStable('ag-bound', { node_id: 'dn-unbound' })
+  const denied = await toolDaqWaitStable('ag-bound', { node_id: 'dn-unbound', min_wait_seconds: 10 })
   assert.equal(denied.isError, true)
   assert.match(denied.text, /无权查询节点|无权访问|未绑定/)
 })
