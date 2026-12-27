@@ -1,3 +1,8 @@
+## v0.38.0 — Postman-style custom API interface / full memory recall / lead dispatch fix (2026-12-27)
+
+- **Custom API Postman-style interface**: fixed vs agent params (fixed auth headers/tenant attached by the platform, hidden from agents and not overridable; agent params with required/description); POST/GET with JSON/form/multipart bodies; `describe` standard input contract; connectivity test request/response viewer with masking; Data Management param table and viewer (PR #423).
+- **Live-found fixes**: aw-pi lead `dispatch_task` rejected in task turns (currentTaskId fallback matching omp); `search_memory` long-body truncation at 500 display chars and ~400 CJK chars at store time fixed to original-text 800-char limit with full recall (PR #424).
+
 ## v0.37.1 — settings panel registration fix (2026-12-27)
 
 - Explicitly import the prompt editor and storage maintenance panels in RuntimePane so both render on the settings page; adds a source-contract test (PR #422).
