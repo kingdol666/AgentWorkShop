@@ -539,7 +539,10 @@ export abstract class AgentMemoryRecall extends AgentMemoryState {
         id: s.row.id,
         kind: s.row.kind,
         title: s.row.title,
-        content: unsegmentCJK(s.row.content).slice(0, 500),
+        // R67 修复：search_memory 工具按需抓取必须返回完整记忆正文。此前误 slice(0,500)
+        // 把长记忆（如历史数据集/经验卡）在正文中段截断，Agent 无法读全；工具输出总量
+        // 由 dispatchHostTool 的 16,000 字符上限统一兜底。
+        content: unsegmentCJK(s.row.content),
         importance: s.row.importance,
         createdAt: s.row.createdAt,
         score: Math.round(s.score * 1000) / 1000,

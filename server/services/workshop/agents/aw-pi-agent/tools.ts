@@ -236,11 +236,15 @@ export abstract class AwPiAgentImplTools extends AwPiAgentImplLifecycle {
     if (toolName === 'dispatch_task' && this.identityRole() !== 'lead') {
       return { text: '拒绝:dispatch_task 仅对 lead 开放。', isError: true }
     }
-    if (this.identityRole() === 'lead' && toolName === 'dispatch_task' && !this.activeRootTaskId) {
+    // R67 修复（与 omp-agent tools-steer 同口径）：lead 在普通任务回合中持有已验证的
+    // currentTaskId（该任务即派发父任务），此前只认监督回合的 activeRootTaskId，导致
+    // lead 处理任务时 dispatch_task 被「需要已验证的活动根任务」误拒，只能退回私信派工。
+    const rootTaskId = this.activeRootTaskId ?? this.toolState.currentTaskId ?? undefined
+    if (this.identityRole() === 'lead' && toolName === 'dispatch_task' && !rootTaskId) {
       return { text: '拒绝:dispatch_task 需要已验证的活动根任务；请在监督回合内派发。', isError: true }
     }
     try {
-      return await this.dispatchTurnHostTool(toolName, args, scope, this.activeRootTaskId ?? undefined)
+      return await this.dispatchTurnHostTool(toolName, args, scope, rootTaskId)
     }
     catch (err) {
       return { text: `工具执行异常(${toolName}): ${err instanceof Error ? err.message : String(err)}`, isError: true }

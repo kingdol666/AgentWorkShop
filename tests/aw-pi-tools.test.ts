@@ -121,6 +121,29 @@ test('lead 无活动根任务时 dispatch_task 被拒', async () => {
   await p
 })
 
+test('R67: lead 在任务回合持有 currentTaskId 时 dispatch_task 以该任务为根放行（与 omp 同口径）', async () => {
+  class DispatchProbeAgent extends TestAgent {
+    seenRoot: string | undefined
+    setCurrentTask(id: string): void { this.toolState.currentTaskId = id }
+    protected override async dispatchTurnHostTool(_toolName: string, _args: Record<string, unknown>, _scope: unknown, activeRootTaskId?: string): Promise<{ text: string, isError?: boolean }> {
+      this.seenRoot = activeRootTaskId
+      return { text: ' dispatched-probe' }
+    }
+  }
+  const kernel = createFakePiKernel()
+  const impl = new DispatchProbeAgent({ agentId: AGENT, name: 'aw', role: 'lead', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
+  const p = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 20))
+  impl.setCurrentTask('task-root-r67')
+  const host = kernel.submittedInputs!.host
+  const res = await host.callTool('dispatch_task', { assigneeId: 'x', title: 't' })
+  assert.equal(res.isError, undefined)
+  assert.equal(res.text, ' dispatched-probe')
+  assert.equal(impl.seenRoot, 'task-root-r67')
+  kernel.settle()
+  await p
+})
+
 test('回合开始装配工具面：host 工具 + 完整原生工具集（含写/执行）', async () => {
   const kernel = createFakePiKernel()
   const impl = new TestAgent({ agentId: AGENT, name: 'aw', role: 'worker', channelId: CH, cwd: process.cwd() }, { kernelFactory: fakeKernelFactory(kernel) })
