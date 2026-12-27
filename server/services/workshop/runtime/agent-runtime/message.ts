@@ -15,7 +15,7 @@ import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
 import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
 import { harnessImplicitCompletionFallback } from '../../agents/registry'
-import { assertRootBudgetActive, rootEntryBudgetMs } from '../task-engine/root-budget'
+import { assertRootBudgetActive, RootBudgetExhaustedError, rootEntryBudgetMs } from '../task-engine/root-budget'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
 import { ExecutionTurnSettled, type ExecutionScope } from '../../agents/execution-scope'
@@ -48,6 +48,29 @@ function interruptedWithoutSettlement(signal: AbortSignal | null): boolean {
 }
 
 export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
+  /**
+   * 回合启动门(根预算)被拒后的收口。返回 true = 本回合不得开工。
+   *
+   * 2026-12-28 R67 实机:服务重启后断线续跑把一个 WORKING 任务重新投递,但它的执行预算
+   * deadline 早已过期(恢复重投对 WORKING 任务不走入场刷新)→ 回合在启动前被
+   * RootBudgetExhaustedError 拒绝。此前只 return:任务永远停在 WORKING(0%),恢复器重试到
+   * 上限后既不转 FAILED 也不释放,会话里一直显示“执行中”。预算到期是永久性失败 → 走引擎
+   * error 事件就地落 FAILED(原因入 history,人工可见可重派);租约类错误(他人持有/代次过期)
+   * 仍只跳过,由现持有者收口。
+   */
+  protected settleExhaustedBeforeTurn(taskId: string, err: unknown, fence?: ExecutionFence): void {
+    if (!(err instanceof RootBudgetExhaustedError)) return
+    const current = this.deps.taskEngine.get(taskId)
+    if (!current || current.state !== 'WORKING' || current.pausedAt) return
+    this.deps.taskEngine.applyEvent(taskId, {
+      kind: 'error',
+      error: {
+        code: err.code,
+        message: `回合未能启动:${err.message}(断线续跑重投时预算已到期,需延长预算后重新派发)`,
+      },
+    }, fence)
+  }
+
   protected async processMessage(msg: A2AMessage, claimToken: string): Promise<void> {
     const taskId = this.taskIdOf(msg)
     const taskKind = msg.metadata?.['x-aw-task-kind']
@@ -262,6 +285,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         }
         catch (err) {
           log.warn(`[AgentRuntime:${this.agentId}] 回合启动前执行租约失效:`, err)
+          const scopedTaskId = executionScope.taskId
+          if (scopedTaskId) this.settleExhaustedBeforeTurn(scopedTaskId, err, fence)
           return
         }
       }
