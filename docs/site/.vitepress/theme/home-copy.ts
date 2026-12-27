@@ -105,9 +105,9 @@ const zh: Copy = {
     { mark: '02', title: '跟踪交付', detail: '用任务模式指派明确的工作；需要依赖、评审和交付物时，使用 Project。', link: '/guide/projects', action: '组织 Project 交付' },
     { mark: '03', title: '接入产线', detail: '读取设备数据，依据节点权限与审批策略治理变更，区分传输确认和设备回读。', link: '/guide/line-integration', action: '配置产线集成' },
   ],
-  captureAlt: '真实工作台：左侧为频道和会话，右侧可见 Agent 任务回复与会话输入框',
+  captureAlt: '真实工作台：OpenPLC 产线频道会话——左侧频道与会话，中间工作区文件树，右侧任务线与主管的下发验收结论',
   captureLink: '参阅工作台操作指南',
-  captureCaption: 'v0.38.2 桌面端实机截图：会话侧栏、对话时间线与任务结果。',
+  captureCaption: 'v0.38.2 桌面端实机截图：OpenPLC 产线频道会话，任务线含本轮单参数实体 trial（judge keep → 配方 v4）。',
   docTitle: '按工作场景查文档',
   docIntro: '把常用入口和技术参考分开；已有的指南地址不变。',
   docs: [
@@ -220,9 +220,9 @@ const en: Copy = {
     { mark: '02', title: 'Track a deliverable', detail: 'Assign explicit work in task mode. Use Projects when you need dependencies, reviews and artifacts.', link: '/guide/projects', action: 'Organize a Project' },
     { mark: '03', title: 'Connect a line', detail: 'Read telemetry, govern changes by scope and approval policy, and distinguish an acknowledgement from device readback.', link: '/guide/line-integration', action: 'Set up line integration' },
   ],
-  captureAlt: 'AgentWorkShop capture with Channels and sessions on the left, and an agent reply and composer on the right',
+  captureAlt: 'Live workbench: an OpenPLC line channel session — channel and session rail on the left, workspace file tree in the middle, task lines and the lead’s dispatch acceptance note on the right',
   captureLink: 'Read the Workbench guide',
-  captureCaption: 'Live capture from the v0.38.2 desktop app: session rail, conversation timeline and a task result.',
+  captureCaption: 'Live capture from the v0.38.2 desktop app: the OpenPLC line channel session, with the task line of this round’s single-parameter physical trial (judge keep → recipe v4).',
   docTitle: 'Documentation by workflow',
   docIntro: 'Find the user guides or go straight to the developer reference.',
   docs: [

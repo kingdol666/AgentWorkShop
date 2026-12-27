@@ -1,0 +1,247 @@
+{
+  "at": "2026-12-27T18:29:03.356Z",
+  "dataDir": "D:/tmp/aw-r66/live-home/data",
+  "steps": [
+    {
+      "name": "health 0.38.2",
+      "ok": true,
+      "detail": {
+        "version": "0.38.2",
+        "status": "ok",
+        "workshop": "ready",
+        "uptimeMs": 322698,
+        "daq": {
+          "degraded": false,
+          "mqttOnline": true,
+          "tsdbOnline": true
+        }
+      }
+    },
+    {
+      "name": "controller.samplesStored == persisted DB rows (cross-restart cumulative)",
+      "ok": false,
+      "detail": {
+        "samplesStored": 463491,
+        "dbTotal": 463470,
+        "drift": -21,
+        "session": 5772
+      }
+    },
+    {
+      "name": "samplesStoredSession is this-run count (<= cumulative total)",
+      "ok": true,
+      "detail": {
+        "session": 5772,
+        "total": 463491
+      }
+    },
+    {
+      "name": "DAQ nodes persisted (60 nodes)",
+      "ok": true,
+      "detail": {
+        "nodes": 60
+      }
+    },
+    {
+      "name": "old persisted samples queryable via API (2026-12-27 12:00-13:00)",
+      "ok": true,
+      "detail": {
+        "node": "OpenPLC·干燥温度",
+        "nodeId": "dn-7b0d3851",
+        "from": "2026-12-27T04:00:00.000Z",
+        "to": "2026-12-27T05:00:00.000Z",
+        "buckets": 32,
+        "samplesInWindow": 887
+      }
+    },
+    {
+      "name": "workshop.sqlite persisted (channels/messages/memories/audit_log > 0) && API returns channels",
+      "ok": true,
+      "detail": {
+        "counts": {
+          "channels": 12,
+          "channel_agents": 55,
+          "channel_sessions": 11,
+          "messages": 167,
+          "agent_memories": 302,
+          "analysis_reports": 19,
+          "audit_log": 976,
+          "approval_history": 17,
+          "session_runtime_overrides": 1
+        },
+        "channelsViaApi": 12
+      }
+    },
+    {
+      "name": "agent-node bindings persisted",
+      "ok": true,
+      "detail": {
+        "count": 771,
+        "sample": [
+          {
+            "agentId": "817c6d88-cd39-4932-9826-cd6adf0881bb",
+            "nodeId": "dn-92e22d8b",
+            "kind": "daq"
+          },
+          {
+            "agentId": "817c6d88-cd39-4932-9826-cd6adf0881bb",
+            "nodeId": "dn-25c08eef",
+            "kind": "daq"
+          }
+        ]
+      }
+    },
+    {
+      "name": "recipe + dispatch runs persisted (v3 + 6 runs incl. rollback/apply)",
+      "ok": true,
+      "detail": {
+        "recipe": {
+          "id": "rc-5fd3765f",
+          "name": "R57·OpenPLC·高通量性能优化基准配方",
+          "version": 4,
+          "params": 14
+        },
+        "runs": 20,
+        "keptRuns": [
+          "rr-312450b6",
+          "rr-af618469",
+          "rr-4af980f8",
+          "rr-db6422aa",
+          "rr-72a7a140",
+          "rr-aa003bb4"
+        ],
+        "writes": 0
+      }
+    },
+    {
+      "name": "HITL history persisted",
+      "ok": true,
+      "detail": {
+        "rows": 17
+      }
+    },
+    {
+      "name": "desktop-server.log appended across restarts (old launch entries retained)",
+      "ok": true,
+      "detail": {
+        "path": "D:/tmp/aw-r66/live-home/logs/desktop-server.log",
+        "sizeBytes": 70223,
+        "mtime": "2026-12-27T18:24:06.986Z",
+        "firstLaunchRetained": true
+      }
+    },
+    {
+      "name": "line run window persisted after restart",
+      "ok": true,
+      "detail": {
+        "active": true,
+        "runId": "rr-09d8b5f9",
+        "recipeId": "rc-5fd3765f"
+      }
+    }
+  ],
+  "health": {
+    "version": "0.38.2",
+    "status": "ok",
+    "workshop": "ready",
+    "uptimeMs": 322698,
+    "daq": {
+      "degraded": false,
+      "mqttOnline": true,
+      "tsdbOnline": true
+    }
+  },
+  "tsdb": {
+    "path": "D:/tmp/aw-r66/live-home/data/daq-timeseries.sqlite",
+    "sizeBytes": 159002624,
+    "totalSamples": 463470,
+    "firstTs": "2026-12-27T03:35:39.107Z",
+    "lastTs": "2026-12-27T18:29:02.425Z",
+    "frames": 0
+  },
+  "daq": {
+    "controller": {
+      "samplesStored": 463491,
+      "samplesStoredSession": 5772,
+      "produced": 5774,
+      "consumed": 5773,
+      "nodesTotal": 60,
+      "running": true
+    },
+    "meta": {
+      "samplesStored": 463491,
+      "samplesStoredSession": 5772
+    },
+    "nodes": 60
+  },
+  "history": {
+    "node": "OpenPLC·干燥温度",
+    "nodeId": "dn-7b0d3851",
+    "from": "2026-12-27T04:00:00.000Z",
+    "to": "2026-12-27T05:00:00.000Z",
+    "buckets": 32,
+    "samplesInWindow": 887
+  },
+  "workshopDb": {
+    "counts": {
+      "channels": 12,
+      "channel_agents": 55,
+      "channel_sessions": 11,
+      "messages": 167,
+      "agent_memories": 302,
+      "analysis_reports": 19,
+      "audit_log": 976,
+      "approval_history": 17,
+      "session_runtime_overrides": 1
+    },
+    "channelsViaApi": 12
+  },
+  "bindings": {
+    "count": 771,
+    "sample": [
+      {
+        "agentId": "817c6d88-cd39-4932-9826-cd6adf0881bb",
+        "nodeId": "dn-92e22d8b",
+        "kind": "daq"
+      },
+      {
+        "agentId": "817c6d88-cd39-4932-9826-cd6adf0881bb",
+        "nodeId": "dn-25c08eef",
+        "kind": "daq"
+      }
+    ]
+  },
+  "dcw": {
+    "recipe": {
+      "id": "rc-5fd3765f",
+      "name": "R57·OpenPLC·高通量性能优化基准配方",
+      "version": 4,
+      "params": 14
+    },
+    "runs": 20,
+    "keptRuns": [
+      "rr-312450b6",
+      "rr-af618469",
+      "rr-4af980f8",
+      "rr-db6422aa",
+      "rr-72a7a140",
+      "rr-aa003bb4"
+    ],
+    "writes": 0
+  },
+  "hitl": {
+    "rows": 17
+  },
+  "logFile": {
+    "path": "D:/tmp/aw-r66/live-home/logs/desktop-server.log",
+    "sizeBytes": 70223,
+    "mtime": "2026-12-27T18:24:06.986Z",
+    "firstLaunchRetained": true
+  },
+  "lineState": {
+    "active": true,
+    "runId": "rr-09d8b5f9",
+    "recipeId": "rc-5fd3765f"
+  },
+  "allOk": false
+}
