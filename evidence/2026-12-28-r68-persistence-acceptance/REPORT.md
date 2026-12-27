@@ -105,3 +105,17 @@
 - 真实 OpenPLC Runtime v4.4.1 软件控制器在环 + SIL 过程/性能模型，不是物理 HIL，不是实验室标定；
 - Mimosa 完整扫描未完成，不宣称安全通过；
 - 自定义 API 实机连通使用公网 httpbin.org 回显，业务接口的真实连通取决于目标服务。
+
+## 8. 发布与升级复证（v0.38.2 → v0.38.3）
+
+| 项 | 结果 |
+|---|---|
+| PR #430 / #431 / #432 / #433 | 全部合并 main（`53b4bd1d` / `f7b452bd` / `12646b74` / `70c392fb`）；PR #433 CI quick-gate + build-smoke 绿 |
+| tag / GitHub Release | `v0.38.3`（19:36:12Z；`agentworkshop-0.38.3.tgz` 59,944,416 B、`AgentWorkShop-Setup-0.38.3-win-x64.exe` 438,982,365 B、`SHA256SUMS-0383.txt`） |
+| npm | `agentworkshop@0.38.3`：8,672 文件 / 59.9 MB / shasum `f7dbf85c…`；`latest` 已传播 |
+| 桌面静默升级 | 0.38.2 → 0.38.3，`/S` 安装 exit 0（03:21:09 开始 → 03:34:24 结束；DisplayVersion 0.38.3），03:34:26 启动，16 s 后 health `0.38.3 ready` |
+| 持久化审计（`r69-persistence-audit.mjs`） | **14/14 PASS**：`samplesStored` 528,206 == 库 528,206（drift 0，无虚高）、`samplesStoredSession` 95、60 节点、旧样本可查（32 桶 / 887）、摘要含 `sampleRetentionH` 720 / `frameRetentionH` 720、`POST /api/workshop/storage/archive {dryRun:true}` → `ok:true, dryRun:true, plan:[]` 删行 0（528,206 = 528,206）、workshop.sqlite（12 频道 / 167 消息 / 302 记忆 / 977 审计）、771 绑定、配方 v4 + 20 run（7 个核对 run 含 `rr-f511f4b3`）、HITL 17 行、日志首启条目保留、运行窗 `rr-09d8b5f9` 活动 |
+| 快照 | C0（0.38.2，uptime 3,436 s）`samplesStored` 527,905 / 库 527,915 / 本次运行 70,186 → D（0.38.3，uptime 22 s）528,196 == 库 528,196（drift 0）/ 本次运行 85；最早样本 2026-12-27T03:35:39Z 仍在 |
+| 仪表盘（CDP 实拍） | 侧栏 `v0.38.3`；量规「累计采集样本 **528393** `+282 本次运行`」（`shots/dashboard-0383.png`、`data/dashboard-check-0383.json`） |
+
+数据：`data/snapshot-C0-before-upgrade-0382.json`、`data/snapshot-D-after-upgrade-0383.json`、`data/persistence-audit-AFTER-0383.json`、`data/dashboard-check-0383.json`。
