@@ -1,3 +1,8 @@
+## v0.38.0 — 自定义 API 标准化接口（Postman 式）/ 记忆全文召回 / 主管任务回合派发修复（2026-12-27）
+
+- **自定义 API 标准化接口（Postman 式）**: 参数新增 source 区分「固定参数（管理员写死，如认证头/租户，由平台装配且 Agent 不可见、传入即拒绝）」与「Agent 参数（按 schema 由 Agent 每次调用传入，带必填/类型/枚举/描述）」；请求体支持 bodyType none/json/form(x-www-form-urlencoded)/multipart，GET 不允许请求体；新增 custom_api_query action=describe 标准入参契约；list/describe/工具描述仅暴露 Agent 参数且不泄露固定值；连通测试升级为请求/响应查看器（方法/URL/脱敏请求头/固定与 Agent 参数/请求体/响应状态/响应头/响应体预览/统计，非 2xx 如实回显）；数据管理台提供参数来源表格与 Postman 式请求响应查看界面（PR #423）。
+- **修复（实机验收发现）**: ① aw-pi lead 在普通任务回合持有已验证 currentTaskId 时 dispatch_task 被「需要已验证的活动根任务」误拒，现与 omp-agent 同口径将该任务作为派发父任务（无任何根任务时仍拒绝）（PR #424）；② search_memory 长记忆召回正文被截断：移除 recallRows 的 500 字符显示截断，并将记忆写入的 800 字上限改为施加于原文（此前在 CJK 切分后截断导致中文仅 ~400 字），新增回归测试（PR #424）。
+
 ## v0.37.1 — 设置页提示词/存储面板注册修复（2026-12-27）
 
 - **修复**: 0.37.0 实机 UI 验证发现设置页 RuntimePane 中 `PromptEditorPanel` / `StorageMaintenancePanel` 未显式导入，Nuxt 自动导入名为 `SettingsPromptEditorPanel` / `SettingsStorageMaintenancePanel`，导致两个面板在页面中未渲染；现显式导入并新增源码契约测试（PR #422）。
