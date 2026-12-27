@@ -8,10 +8,10 @@ Data_S1_walkthrough_records.csv
   holding-pressure setpoints in bar. batch_readback_bar is from the accepted
   batch's verification record and is separate from any later acquisition poll.
   A blank means no write was dispatched and a batch readback is not applicable
-  (N/A in Table 10). Event 2 has a batch ID but its only parameter was rejected.
+  (N/A in Table 6). Event 2 has a batch ID but its only parameter was rejected.
   part_weight_g is the unweighted mean of four retained 15-s bucket means,
   rounded to 0.01 g. Events 1-3 lack separate retained mass windows and have
-  blank values (NR in Table 10). Event 4's mean describes an observation around
+  blank values (NR in Table 6). Event 4's mean describes an observation around
   a refusal; it is not a response to a write.
   previous_trial_age_s reports the cadence-check age for the two refusals
   (minimum interval 300 s), not time since a successful write. Event 3's age
@@ -37,7 +37,7 @@ Data_S1_part_mass_windows.csv
 
 The proposal rationale stated a part-mass target of 32.00-32.30 g. The
 configured part-mass output window was 32.15-32.85 g. All six means reported
-in Table 10 fall below both ranges.
+in Table 6 fall below both ranges.
 
 The production console recorded the operator decisions. The process and setpoint
 values came from a warm-started PLC simulator. This walk-through documents the

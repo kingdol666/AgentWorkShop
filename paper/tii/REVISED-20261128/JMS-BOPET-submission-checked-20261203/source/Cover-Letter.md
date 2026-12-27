@@ -8,7 +8,7 @@ Please consider “Production-aware admission and traceability for agent-initiat
 
 We implemented a manufacturing runtime that verifies write authority and production limits before dispatching an agent-proposed setpoint. It records dispatch, readback, and subsequent process measurements separately.
 
-In benchmark mode, with step and timing guards suspended, all 220 admissible and 219 collected out-of-range requests returned the configured responses across 55 writable endpoints and five protocols in simulation. In a separate programmable logic controller simulator walk-through, four of nine requests stopped before dispatch. Three had operator approval but failed step or cadence checks. The five dispatched requests returned matching batch readbacks.
+In operator-side HTTP probes run in benchmark mode, with step and timing guards suspended, 220 in-range and 219 collected out-of-range probes returned the configured responses across 55 writable endpoints and five protocols in simulation. In a separate programmable logic controller simulator walk-through, four of nine requests stopped before dispatch. Three had operator approval but failed step or cadence checks. The five dispatched requests returned matching batch readbacks.
 
 In the BOPET film-line case, the twin journal corroborated four platform writes in a scripted run. The pump write had a matching setpoint readback and the three later die-control band writes had transport acknowledgments. A separate gauge window recorded the simulated film response.
 

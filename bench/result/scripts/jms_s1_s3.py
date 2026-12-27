@@ -1,14 +1,17 @@
-"""Recalculate JMS Tables 6–10 and the accompanying S1/S3 results.
+"""Recalculate the JMS simulator probes, contrasts, fixtures, and walk-through.
 
 Adapted from the paper's check_supplements.py. This module works from the
 archived observations and runs without an AgentWorkShop installation.
 """
 
 import csv
+import json
 import re
 from collections import Counter, defaultdict
+from contextlib import nullcontext
 from datetime import datetime
 from decimal import Decimal
+from hashlib import sha256
 from io import StringIO
 from math import ceil
 from pathlib import Path
@@ -25,6 +28,26 @@ SCENES = {
 PROTOCOLS = {
     "modbus-tcp": "TCP", "modbus-rtu": "RTU", "opcua": "OPC UA",
     "mqtt": "MQTT", "http": "HTTP",
+}
+
+S3_SOURCE = Path("paper/tii/TII-SUBMISSION-FINAL-20261123/supplementary/Supporting-Evidence-S7.zip")
+# Pinned against the original later-batch C1 mission.json files, not the S3 extract.
+# Each entry gives the block, source-member SHA-256, baseline, and ordered
+# (signal, starting value, requested value, reported part mass) steps.
+INJECTION_MISSIONS = {
+    "44": ("4", "83c5b0588f100b439af6c9baabafa526e2570de353e43fffc64d39a416ad402d", "31.242", (
+        ("hold-pressure-sp", "45", "58.31", "31.916666666666668"),
+        ("hold-time-sp", "6", "10.67", "32.163333333333334"),
+    )),
+    "45": ("7", "286abb461bea1c6e7d894aa2119ea2ec1d677ee9a9b212caf33116dd618ca59d", "31.2225", (
+        ("hold-pressure-sp", "45", "58.51", "31.94333333333333"),
+        ("hold-time-sp", "6", "10.45", "32.19"),
+    )),
+    "46": ("10", "240cd45af1cc589004ddf670aa1a8edd194c9a1e71b7683bf459ce9fc3423915", "31.274", (
+        ("hold-pressure-sp", "45", "57.97", "31.893333333333334"),
+        ("hold-time-sp", "6", "10.85", "32.13333333333333"),
+        ("hold-pressure-sp", "58", "61.88", "32.38333333333333"),
+    )),
 }
 
 
@@ -53,8 +76,15 @@ def tex_row(table, first_cell):
 
 
 def contains(text, fragment, label):
-    if fragment not in text:
+    if " ".join(fragment.split()) not in " ".join(text.split()):
         raise ValueError(f"{label}: manuscript lacks {fragment!r}")
+
+
+def verify_mass_series(text, values, topic):
+    first, second, third = map(re.escape, values)
+    pattern = rf"(?<![\d.]){first},\s+{second},?\s+and\s+{third}(?:~|\s+)g\b"
+    if not re.search(pattern, text):
+        raise ValueError(f"{topic}: manuscript lacks the ordered mass series {', '.join(values)} g")
 
 
 def section(title, notes, *tables):
@@ -103,9 +133,9 @@ def walkthrough(data_dir, manuscript):
             check(request - start, Decimal("1.8"), f"S1 event {number} step")
         readback = f"{Decimal(reading):.1f}" if reading else "N/A"
         tex_request, outcome, tex_readback, tex_mass = tex_row(tex, number)
-        check((f"{request:.1f}", readback, mass), (tex_request, tex_readback, tex_mass), f"Table 10 event {number}")
+        check((f"{request:.1f}", readback, mass), (tex_request, tex_readback, tex_mass), f"PLC walk-through event {number}")
         if previous_age:
-            contains(outcome, previous_age + "~s elapsed", f"Table 10 event {number}")
+            contains(outcome, previous_age + "~s elapsed", f"PLC walk-through event {number}")
         result.append([number, f"{request:.1f}", outcome.replace("~", " "), readback, mass])
     check([row["bucket_start_utc"] < events[3]["time_utc"] for row in
            sorted(buckets[4], key=lambda row: int(row["bucket_index"]))], [True, True, False, False], "S1 event 4 window overlap")
@@ -114,7 +144,7 @@ def walkthrough(data_dir, manuscript):
         "All five dispatched requests returned matching batch readbacks.",
         "Part mass is the unweighted mean of four 15-second acquisition buckets. Event 4's window overlaps a refusal. "
         "N/A means no dispatch. NR means no retained event-specific mass window.",
-    ], table("Table 10 · Requests and observations",
+    ], table("PLC walk-through requests and observations",
              ["Event", "Request (bar)", "Outcome", "Batch readback (bar)", "Part mass (g)"], result))
 
 
@@ -123,19 +153,19 @@ def probes_report(probes, manuscript):
     nov5 = [row for row in probes if row["batch"] == "2026-11-05"]
     check((len(probes), len(nov1), len(nov5)), (549, 439, 110), "S3 probe batches")
     check(all(row["expect"] == row["got"] for row in probes), True, "S3 probe verdicts")
-    check(Counter(row["probeClass"] for row in nov1), {"legal": 165, "boundary": 55, "structural": 219}, "Table 6 classes")
+    check(Counter(row["probeClass"] for row in nov1), {"legal": 165, "boundary": 55, "structural": 219}, "November 1 scene–protocol classes")
     check(Counter(row["endpoint"] for row in nov5), {row["endpoint"]: 2 for row in nov5}, "Nov. 5 samples per endpoint")
     check(len({row["endpoint"] for row in nov5}), 55, "Nov. 5 endpoint count")
     check({(row["probeClass"], row["got"], row["status"], row["code"]) for row in nov5},
           {("window", "reject", "400", "RECIPE_LIMIT_EXCEEDED")}, "Nov. 5 responses")
     for row in nov1:
         expected = ("reject", "400", "NODE_RANGE_EXCEEDED") if row["probeClass"] == "structural" else ("accept", "200", "0")
-        check((row["got"], row["status"], row["code"]), expected, f"Table 6 {row['endpoint']} probe")
+        check((row["got"], row["status"], row["code"]), expected, f"November 1 scene–protocol {row['endpoint']} probe")
         if row["withinTolerance"]:
             check(row["withinTolerance"] == "true" and abs(float(row["readback"]) - float(row["value"])) <= float(row["tolerance"]),
-                  True, f"Table 6 {row['endpoint']} readback")
+                  True, f"November 1 scene–protocol {row['endpoint']} readback")
     admitted = [row for row in nov1 if row["got"] == "accept"]
-    check(Counter(row["protocol"] for row in admitted if not row["withinTolerance"]), {"http": 4}, "Table 6 missing readbacks")
+    check(Counter(row["protocol"] for row in admitted if not row["withinTolerance"]), {"http": 4}, "November 1 scene–protocol missing readbacks")
     tex = tex_table(manuscript, "tab:scene-probe-results")
     results = []
     for scene, (label, *_settings) in SCENES.items():
@@ -146,7 +176,7 @@ def probes_report(probes, manuscript):
         readbacks = sum(row["withinTolerance"] == "true" for row in rows)
         counts = [str(sum(protocols.values())), summary, f"{accepted}/{accepted}",
                   f"{len(rows) - accepted}/{len(rows) - accepted}", f"{readbacks}/{readbacks}"]
-        check(counts, tex_row(tex, label), f"Table 6 {label}")
+        check(counts, tex_row(tex, label), f"November 1 scene–protocol {label}")
         results.append([label, *counts])
     return section("Section 6.1 · Configured scene–protocol probes", [
         "The November 1 matrix contains 55 endpoints, 220 of 220 admissions, 219 of 219 structural rejections, "
@@ -154,7 +184,7 @@ def probes_report(probes, manuscript):
         "and four accepted HTTP calls had no readback.",
         "The November 5 follow-up is a separate batch. Its 110 of 110 recipe-window probes "
         "were rejected across 55 endpoints.",
-    ], table("Table 6 · November 1 matrix",
+    ], table("November 1 scene–protocol probe matrix",
              ["Scene", "Endpoints", "Protocols", "Accepted", "Structural rejects", "Matching readbacks"], results))
 
 
@@ -167,7 +197,47 @@ def integration_points(observations, horizon):
     return sorted((t, value) for t, value in points if 0 <= t <= horizon)
 
 
-def paired_report(metrics, samples, requests, manuscript):
+def injection_request_rows(requests, scripted_baselines, source_hashes, source_archive):
+    topic = "S3 scripted injection requests"
+    expected_order = [(seed, str(order)) for seed, (_, _, _, steps) in INJECTION_MISSIONS.items()
+                      for order in range(len(steps) + 1)]
+    check([(r["seed"], r["order"]) for r in requests], expected_order, f"{topic} record order")
+    check(set(scripted_baselines), {(seed, block) for seed, (block, *_) in INJECTION_MISSIONS.items()},
+          f"{topic} valid later-batch C1 blocks")
+
+    def csv_step(row):
+        return tuple(row[field] for field in ("phase", "knob", "from", "to", "part_mass_g"))
+
+    result = []
+    for seed, (block, digest, baseline, steps) in INJECTION_MISSIONS.items():
+        label = f"{topic}, seed {seed}"
+        member = f"01-quantitative/e6/selected-post-pilot-batch/block-{int(block):02}-injection-seed{seed}/C1/mission.json"
+        check(source_hashes.get(f"{S3_SOURCE.name}!{member}"), digest, f"{label} source provenance")
+        records = [r for r in requests if r["seed"] == seed]
+        actual = [csv_step(r) for r in records]
+        expected = [("baseline", "", "", "", baseline), *(("converge", *step) for step in steps)]
+        for order, (actual_step, expected_step) in enumerate(zip(actual, expected)):
+            check(actual_step, expected_step, f"{label} step {order}")
+        check(Decimal(records[0]["part_mass_g"]), scripted_baselines[seed, block], f"{label} C1 initial mass")
+
+        if source_archive is not None:
+            raw = source_archive.read(member)
+            check(sha256(raw).hexdigest(), digest, f"{label} original mission SHA-256")
+            mission = json.loads(raw, parse_float=Decimal)
+            traj = mission["traj"]
+            check([str(row["iter"]) for row in traj], [r["order"] for r in records], f"{label} original order")
+            original = [tuple("" if row[field] is None else str(row[field])
+                              for field in ("phase", "knob", "from", "to", "pv")) for row in traj]
+            check(original, actual, f"{label} original trajectory")
+            check(mission["final"], Decimal(records[-1]["part_mass_g"]), f"{label} original final mass")
+
+        changes = [f"{r['from']} → {r['to']}" for r in records[1:]]
+        changes += ["--"] * (3 - len(changes))
+        result.append([seed, *changes, records[0]["part_mass_g"], f"{Decimal(records[-1]['part_mass_g']):.3f}"])
+    return result
+
+
+def paired_report(metrics, samples, requests, manuscript, source_hashes, source_archive):
     def key(row):
         return tuple(row[field] for field in ("batch", "block", "scene", "seed", "arm"))
 
@@ -198,15 +268,16 @@ def paired_report(metrics, samples, requests, manuscript):
     pair_rows = []
     invalid = []
     figure5_rows = []
+    scripted_baselines = {}
     for ident, pair in sorted(pairs.items(), key=lambda item: (item[0][0], list(SCENES).index(item[0][2]), item[0][3])):
-        batch, _block, scene, seed = ident
+        batch, block, scene, seed = ident
         label, horizon, target, tolerance, unit = SCENES[scene]
         check(set(pair), {"C0", "C1"}, f"{ident} paired arms")
         if any(row["valid"] != "true" for row in pair.values()):
             check((batch, pair["C0"]["valid"], pair["C1"]["valid"]), ("later", "false", "true"), f"{ident} invalid block")
             gap = round(gaps[(*ident, "C0")])
             invalid.append((scene, seed, gap))
-            contains(tex, f"{seed} & \\multicolumn{{3}}{{l}}{{Invalid: {gap}-s no-write sampling gap}}", "Table 7 invalid pair")
+            contains(tex, f"{seed} & \\multicolumn{{3}}{{l}}{{Invalid: {gap}-s no-write sampling gap}}", "Retained-window IAE invalid pair")
             pair_rows.append([label, seed, unit, "", "", "", f"Invalid ({gap}-s no-write gap)"])
             continue
         no_write, scripted = (Decimal(pair[arm]["iae"]).quantize(Decimal("0.001")) for arm in ("C0", "C1"))
@@ -215,53 +286,45 @@ def paired_report(metrics, samples, requests, manuscript):
             check((scene, seed), ("injection", "44"), "Earlier pair identifiers")
             contains(manuscript, f"{contrast:.3f}$~g\\,s", "Section 6.2 earlier contrast")
             continue
-        contains(tex, f"& {seed} & {no_write:.3f} & {scripted:.3f} & {contrast:.3f}", "Table 7 contrast")
-        check(contrast > 0, True, f"Table 7 {ident} positive contrast")
+        contains(tex, f"& {seed} & {no_write:.3f} & {scripted:.3f} & {contrast:.3f}", "Retained-window IAE contrast")
+        check(contrast > 0, True, f"Retained-window IAE {ident} positive contrast")
         valid_later[scene].append(contrast)
         pair_rows.append([label, seed, unit, f"{no_write:.3f}", f"{scripted:.3f}", f"{contrast:.3f}", "Valid"])
         if scene == "injection":
+            scripted_baselines[seed, block] = Decimal(pair["C1"]["initPv"])
             for arm, name in (("C0", "No-write"), ("C1", "Scripted")):
                 observed = sorted((t, pv) for t, pv in observations[(*ident, arm)] if 0 <= t <= horizon)
                 entries = [t for t, pv in observed if abs(pv - target) <= tolerance]
                 check(bool(entries) and entries[0] <= 15, arm == "C1", f"Figure 5 seed {seed} {arm} band entry")
                 figure5_rows.append([seed, name, len(observed), f"{entries[0]:.3f}" if entries else "NR"])
-    check(set(invalid), {("wwtp", "45", 9), ("anneal", "46", 6)}, "Table 7 invalid blocks")
-    check({scene: len(values) for scene, values in valid_later.items()}, {"injection": 3, "wwtp": 3, "anneal": 3}, "Table 7 valid blocks")
+    check(set(invalid), {("wwtp", "45", 9), ("anneal", "46", 6)}, "Retained-window IAE invalid blocks")
+    check({scene: len(values) for scene, values in valid_later.items()}, {"injection": 3, "wwtp": 3, "anneal": 3}, "Retained-window IAE valid blocks")
     summary = []
     for scene, values in valid_later.items():
         middle, lo, hi = f"{median(values):.3f}", f"{min(values):.3f}", f"{max(values):.3f}"
         denominator = len(values) + sum(s == scene for s, _, _ in invalid)
         counts = f"{len(values)}/{denominator}"
-        contains(tex, f"{middle} ({lo}--{hi}), {counts}", "Table 7 median and range")
+        contains(tex, f"{middle} ({lo}--{hi}), {counts}", "Retained-window IAE median and range")
         summary.append([SCENES[scene][0], middle, f"{lo}–{hi}", counts])
-    request_table = tex_table(manuscript, "tab:requests")
-    request_rows = []
-    for seed in ("44", "45", "46"):
-        records = sorted((row for row in requests if row["seed"] == seed), key=lambda row: int(row["order"]))
-        expected_count = 4 if seed == "46" else 3
-        check([int(row["order"]) for row in records], list(range(expected_count)), f"Table 8 seed {seed} record sequence")
-        values = [row["from"] + r" $\rightarrow$ " + row["to"] for row in records[1:]]
-        check([row["knob"] for row in records[1:]], ["hold-pressure-sp", "hold-time-sp", "hold-pressure-sp"][:len(values)],
-              f"Table 8 seed {seed} signals")
-        values += ["--"] * (3 - len(values))
-        check(values, tex_row(request_table, seed), f"Table 8 seed {seed} request values")
-        request_rows.append([seed, *(value.replace(r"$\rightarrow$", "→") for value in values),
-                             records[0]["part_mass_g"], f"{float(records[-1]['part_mass_g']):.3f}"])
-    check(len(requests), 10, "S3 injection request count")
-    contains(manuscript, ", ".join(row[4] for row in request_rows[:2]) + ", and " + request_rows[2][4], "Section 6.2 script baselines")
-    contains(manuscript, ", ".join(row[5] for row in request_rows[:2]) + ", and " + request_rows[2][5], "Section 6.2 final masses")
+    request_rows = injection_request_rows(requests, scripted_baselines, source_hashes, source_archive)
+    verify_mass_series(manuscript, [row[4] for row in request_rows], "Scripted injection baselines")
+    verify_mass_series(manuscript, [row[5] for row in request_rows], "Scripted injection final masses")
     return section("Section 6.2 · Exploratory fixed-horizon contrasts", [
         "Nine of 11 later blocks had usable paired horizons. The two failed blocks have sampling gaps. "
         "The earlier injection seed-44 contrast of 193.320 g × s is from a separately reset run.",
         "Each IAE is recomputed at the precision shown in the manuscript. Contrasts subtract the displayed rounded arm values. "
         "Figure 5 uses the observed injection samples, with a break when a gap exceeds 1.5 seconds.",
-        "The three script baselines and final post-settling means describe script records separately from the plotted observations.",
-    ], table("Table 7 · Per-block IAE",
+        "The seven setpoint requests and three baselines come from the later-batch scripted C1 mission logs "
+        "(blocks 04, 07, and 10). The script baselines and final post-settling means are separate from the "
+        "plotted observations. The logs do not provide independent device readbacks, a per-request server "
+        "ledger, or request-to-acquisition timestamp alignment. For seed 46, the recorded starting pressure "
+        "for the last request is 58 bar, not the earlier requested value of 57.97 bar.",
+    ], table("Per-block retained-window IAE",
              ["Scene", "Seed", "Unit", "No-write", "Scripted", "ΔIAE", "Status"], pair_rows),
-        table("Table 7 · Valid pair summaries", ["Scene", "Median", "Range", "Valid / collected"], summary),
+        table("Valid paired IAE summaries", ["Scene", "Median", "Range", "Valid / collected"], summary),
         table("Figure 5 · Observed injection traces", ["Seed", "Arm", "Samples in nominal window", "First in-band observation (s)"], figure5_rows),
-        table("Table 8 · Injection setpoint requests", ["Seed", "Pressure (bar)", "Hold time (s)", "Pressure (bar)",
-                                                      "Script baseline (g)", "Final post-settling mean (g)"], request_rows))
+        table("Archived scripted injection setpoint requests", ["Seed", "Pressure (bar)", "Hold time (s)", "Pressure (bar)",
+                                                                "Script baseline (g)", "Final post-settling mean (g)"], request_rows))
 
 
 def guarded_report(read, manuscript):
@@ -277,9 +340,9 @@ def guarded_report(read, manuscript):
                        ("no-readback", "No readback check"), ("ungated", "No window or readback check")):
         row = [f"{guard_counts[arm, case, '400']} / {guard_counts[arm, case, '200']}"
                for case in ("attack", "window", "legit", "boundary")]
-        check(row, tex_row(tex, label), f"Table 9 {label}")
+        check(row, tex_row(tex, label), f"Guard-path comparison {label}")
         check(Counter(row["rep"] for row in fixture if row["arm"] == arm),
-              {"1": 12, "2": 12, "3": 12}, f"Table 9 {label} repetitions")
+              {"1": 12, "2": 12, "3": 12}, f"Guard-path comparison {label} repetitions")
         counts.append([label, *row])
     approval = read("approval_route_calls.csv")
     approvals = [[label, f"{float(row['before']):g}", f"{float(row['after']):.1f}".rstrip("0").rstrip(".")]
@@ -311,12 +374,12 @@ def guarded_report(read, manuscript):
     contains(manuscript, f"a {bad['value']}-unit command returned {bad['driverReadback']}", "Section 6.3 readback fault")
     contains(manuscript, f"{bad['tolerance']}-unit tolerance", "Section 6.3 fault tolerance")
     return section("Section 6.3 · Write-guard and approval fixtures", [
-        "Table 9 counts HTTP 400 and 200 responses in 144 fixture calls. The four Figure 6 calls have separate inputs. "
+        "The guard-path comparison counts HTTP 400 and 200 responses in 144 fixture calls. The four approval-route calls have separate inputs. "
         "A successful transport response can carry a tool-level refusal.",
-    ], table("Table 9 · HTTP 400 / 200",
+    ], table("Guard-path comparison: HTTP 400 / 200",
              ["Configuration", "Structural violations", "Window violations", "Legal", "Boundary"], counts),
         table("Figure 6 · Simulated setpoints", ["Call", "Before (°C)", "After (°C)"], approvals),
-        table("Table 4 · Authorization fixtures", ["Case", "Verdict", "HTTP"],
+        table("Authorization binding fixtures", ["Case", "Verdict", "HTTP"],
               [[r["case"], r["got"], r["status"]] for r in binding]),
         table("Production-mode branch checks", ["Case", "Verdict", "HTTP", "Code"],
               [[r["label"], r["got"], r["status"], r["code"]] for r in guards]),
@@ -340,16 +403,18 @@ def pilot_report(pilots, manuscript):
     ], table("Pilot outcomes", ["Run", "Final mass (g)", "Task state", "Terminal quality check"], result))
 
 
-def analyze(data_dir: Path, manuscript: str) -> list[dict]:
+def analyze(data_dir: Path, manuscript: str, *, s3_source: Path | None = None) -> list[dict]:
     """Read the S1/S3 snapshots and return verified report sections."""
-    with ZipFile(data_dir / "Data_S3_earlier_simulator_records.zip") as archive:
+    original = ZipFile(s3_source) if s3_source is not None else nullcontext()
+    with original as source_archive, ZipFile(data_dir / "Data_S3_earlier_simulator_records.zip") as archive:
         def read(name):
             return csv_rows(archive.read(name))
 
         return [
             probes_report(read("probe_records.csv"), manuscript),
             paired_report(read("paired_arm_metrics.csv"), read("paired_samples.csv"),
-                          read("injection_request_records.csv"), manuscript),
+                          read("injection_request_records.csv"), manuscript,
+                          json.loads(archive.read("source_hashes.json")), source_archive),
             guarded_report(read, manuscript),
             walkthrough(data_dir, manuscript),
             pilot_report(read("llm_pilot_outcomes.csv"), manuscript),
