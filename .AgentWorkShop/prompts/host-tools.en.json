@@ -87,7 +87,7 @@
     }
   },
   "daq_wait_stable": {
-    "description": "Wait adaptively until DAQ nodes are stable (read-only, never writes devices). Compares the means of two consecutive windows of window_seconds each from the last 2×window_seconds of 1s samples; returns only when every target node satisfies tolerance_pct for confirm_windows consecutive checks. Returns per-node means, relative diff %, range, sample counts, latest-sample age and verdict. Same authorization as daq_query (bound DAQ nodes or read-only channel line binding). Use after recipe_trial/recipe_apply instead of blind sleep plus repeated daq_query polling; returns as soon as stable and reports unstable nodes on timeout.",
+    "description": "Wait adaptively until DAQ nodes are stable (read-only, never writes devices). Compares the means of two consecutive windows of window_seconds each from the last 2×window_seconds of 1s samples; returns only when every target node satisfies tolerance_pct for confirm_windows consecutive checks. Returns per-node means, relative diff %, range, sample counts, latest-sample age and verdict. After recipe_trial/recipe_apply you MUST pass since (write completion time) or min_wait_seconds>0: the guard forces two full windows after since before comparing, preventing pre-write windows from falsely reporting stable immediately. Same authorization as daq_query (bound DAQ nodes or read-only channel line binding). Use after dispatch instead of blind sleep plus repeated daq_query polling; returns as soon as stable and reports unstable nodes on timeout.",
     "parameters": {
       "properties": {
         "node_ids": {
@@ -116,6 +116,12 @@
         },
         "min_samples": {
           "description": "Minimum samples per window (integer 2–120, default 8; fewer samples = insufficient)"
+        },
+        "since": {
+          "description": "Write completion time (ISO 8601 string or epoch ms). Forces two full windows after since before comparing, preventing pre-write windows from falsely reporting stable; provide since or min_wait_seconds"
+        },
+        "min_wait_seconds": {
+          "description": "Minimum seconds to wait before checking (0–900, default 0; provide since or this; if both given the later guard wins)"
         }
       }
     }

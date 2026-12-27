@@ -886,7 +886,7 @@
   {
     "name": "daq_wait_stable",
     "label": "DAQ Wait Stable",
-    "description": "自适应等待数采节点稳定(只读,不写设备)。按最近 window_seconds×2 的 1s 序列比较前后两窗均值相对差,全部目标节点连续 confirm_windows 次满足 tolerance_pct 才返回;返回逐节点前后均值、差值%、范围、样本数、最新样本滞后与稳定结论。授权与 daq_query 同源:绑定数采节点,或所在频道绑定产线(绑线后只读该线全部数采节点)。下发 trial/apply 后用它替代盲 sleep 与反复 daq_query 轮询:稳定后立刻返回,超时如实列出未稳定节点与原因。",
+    "description": "自适应等待数采节点稳定(只读,不写设备)。按最近 window_seconds×2 的 1s 序列比较前后两窗均值相对差,全部目标节点连续 confirm_windows 次满足 tolerance_pct 才返回;返回逐节点前后均值、差值%、范围、样本数、最新样本滞后与稳定结论。下发 trial/apply 后必须传 since=写入完成时间(或 min_wait_seconds>0):since 之后强制凑满两个完整窗口才开始比较,避免拿写入前的两窗误判“已稳定”立即返回。授权与 daq_query 同源:绑定数采节点,或所在频道绑定产线(绑线后只读该线全部数采节点)。下发后用它替代盲 sleep 与反复 daq_query 轮询:稳定后立刻返回,超时如实列出未稳定节点与原因。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -928,6 +928,21 @@
         "min_samples": {
           "type": "number",
           "description": "单个窗口最少样本拍数(2–120 整数,缺省 8;不足判为样本不足)"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "写入完成时间(ISO 8601 字符串或 epoch 毫秒)。提供后强制从 since 起满 2×window_seconds 才开始比较,避免写入前窗口误判稳定;与 min_wait_seconds 至少提供其一"
+        },
+        "min_wait_seconds": {
+          "type": "number",
+          "description": "开始检查前至少等待秒数(0–900,缺省 0;与 since 至少提供其一;若同时提供取更晚的保护时刻)"
         }
       },
       "additionalProperties": false
