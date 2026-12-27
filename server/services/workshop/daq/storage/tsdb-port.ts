@@ -212,7 +212,9 @@ export interface TsdbPort {
   /** 单批建议行数(生产者攒批上限;缺省由调用方决定) */
   readonly writeBatchHint?: number
   init(): Promise<void>
-  writeSamples(rows: DaqSampleRow[]): Promise<void>
+  /** 写样本；同键首写胜出。返回真实插入行数（重复键不计），调用方据此累计入库计数；
+   *  不支持返回计数的实现返回 void，调用方回退为请求行数。 */
+  writeSamples(rows: DaqSampleRow[]): Promise<number | undefined>
   query(nodeId: string, opts: DaqQueryOpts): Promise<TsdbPoint[]>
   /** 按产线打标跨通道查询(产品/配方隔离) */
   queryTagged(q: TsdbTagQuery): Promise<Map<string, TsdbPoint[]>>

@@ -194,7 +194,7 @@ export class TimescaleAdapter implements TsdbPort {
     }
   }
 
-  async writeSamples(rows: DaqSampleRow[]): Promise<void> {
+  async writeSamples(rows: DaqSampleRow[]): Promise<number | undefined> {
     if (rows.length === 0) return
     if (!this.pool || !this.initialized) throw new Error('TSDB_NOT_READY: Timescale adapter has not completed initialization')
     const now = Date.now()
@@ -229,6 +229,7 @@ export class TimescaleAdapter implements TsdbPort {
       const row = prev.rows[0]
       if (row && (Math.abs(Number(row.value) - Number(r.value)) > 1e-9 || String(row.state) !== String(r.state))) this.correctionDropped++
     }
+    return inserted.rows.length
   }
 
   async query(nodeId: string, opts: DaqQueryOpts): Promise<TsdbPoint[]> {
