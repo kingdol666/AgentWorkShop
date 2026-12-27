@@ -1,3 +1,10 @@
+## v0.37.0 — 自定义API / 存储归档清理 / 观察模式 / 产线用户权限（2026-12-27）
+
+- **自定义 API**: 参数/输出字段/描述可配置的外部 API 数据源，严格公网出网与 DNS/重定向校验；绑定后自动注入 custom_api_query，支持 stats/raw/export 文件与 sha256 manifest（PR #419）。
+- **存储治理**: storage.dataDir 可配置；旧时序按天 gzip JSONL 归档 + manifest + 安全删除；缓存/旧导出/旧归档清理、dry-run、定时维护与设置面板。
+- **observe 与提示词**: 产线/频道 observe 物理零写 fail-closed；mode-auto/manual/observe.md 外置可编辑与提示词管理 API/UI。
+- **产线-用户权限**: manager 产线管理者档、创建者自动授权、产线级权限 API 与页面、超级管理员全权；权限变更受控不可自提权。
+
 ## v0.36.5 — daq_wait_stable 写后保护修复（2026-12-27）
 
 - **写后保护**: `daq_wait_stable` 必须传 `since`（写入完成时间）或 `min_wait_seconds>0`；`since` 后强制满两个完整对比窗，`min_wait_seconds` 强制最短等待，避免下发后立即调用拿写入前两窗误判稳定（0.36.4 实机复现）。

@@ -1,3 +1,10 @@
+## v0.37.0 — custom API / storage archive cleanup / observe mode / line-user permissions (2026-12-27)
+
+- **Custom API**: configurable external data connectors with param/output schema and description, strict public egress and DNS/redirect validation; bound agents get custom_api_query with stats/raw/export and sha256 manifest (PR #419).
+- **Storage governance**: configurable storage.dataDir; per-day gzip JSONL archive with manifest and safe delete; cache/export/archive cleanup, dry-run and panel.
+- **observe & prompts**: line/channel observe zero-write fail-closed; external mode-auto/manual/observe.md prompts with management API/UI.
+- **Line-user permissions**: manager tier, creator auto-grant, line-scoped permission APIs/UI, super admin full access, no self-escalation.
+
 ## v0.36.5 — daq_wait_stable post-write guard (2026-12-27)
 
 - **Post-write guard**: `daq_wait_stable` requires `since` (write completion time) or `min_wait_seconds>0`; `since` forces two full post-write windows and `min_wait_seconds` enforces a minimum wait, preventing immediate post-dispatch calls from comparing pre-write windows and falsely returning stable (reproduced live on 0.36.4).
