@@ -1,3 +1,7 @@
+## v0.37.1 — settings panel registration fix (2026-12-27)
+
+- Explicitly import the prompt editor and storage maintenance panels in RuntimePane so both render on the settings page; adds a source-contract test (PR #422).
+
 ## v0.37.0 — custom API / storage archive cleanup / observe mode / line-user permissions (2026-12-27)
 
 - **Custom API**: configurable external data connectors with param/output schema and description, strict public egress and DNS/redirect validation; bound agents get custom_api_query with stats/raw/export and sha256 manifest (PR #419).
