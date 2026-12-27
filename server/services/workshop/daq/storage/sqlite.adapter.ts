@@ -112,7 +112,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     return this.db!
   }
 
-  async writeSamples(rows: DaqSampleRow[]): Promise<void> {
+  async writeSamples(rows: DaqSampleRow[]): Promise<number | undefined> {
     if (rows.length === 0) return
     const db = await this.ensureDb()
     // 批内单事务:一次 fsync 落整批(逐行 run 会每行一次 WAL fsync,写放大)
@@ -150,6 +150,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     // 已持久化总量走增量(真实入库行数,而非请求行数)
     this.sampleDelta += inserted
     if (inserted > 0) this.maxWrittenTs = this.maxWrittenTs === null ? maxTs : Math.max(this.maxWrittenTs, maxTs)
+    return inserted
   }
 
   stats(): import('./tsdb-port').TsdbStats {

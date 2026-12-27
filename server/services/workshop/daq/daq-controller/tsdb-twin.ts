@@ -45,10 +45,12 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
         let ok = false
         for (let attempt = 0; attempt < TSDB_WRITE_RETRIES && !ok; attempt++) {
           try {
-            await getTsdb().writeSamples(batch)
-            this.storedCount += batch.length
+            const written = await getTsdb().writeSamples(batch)
+            // 按真实插入行数累计（同键首写胜出：重启后队列重投的重复样本不计）；不返回计数的实现回退请求行数
+            const stored = typeof written === 'number' ? written : batch.length
+            this.storedCount += stored
             // 已持久化累计总量同步递增(尚未从时序库加载时保持 null,由 refreshPersistedStats 恢复)
-            if (this.persistedSampleTotal !== null) this.persistedSampleTotal += batch.length
+            if (this.persistedSampleTotal !== null) this.persistedSampleTotal += stored
             ok = true
           }
           catch (err) {
