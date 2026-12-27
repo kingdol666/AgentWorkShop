@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-28T00:48:00+08:00",
+  "note": "修复前基线（桌面 0.38.0 后端，进程于 2026-12-27 23:48 启动，运行约 1 小时）",
+  "desktopVersion": "0.38.0",
+  "controller": {
+    "samplesStored": 72723,
+    "produced": 72734,
+    "consumed": 72734,
+    "dropped": 0,
+    "nodesTotal": 60,
+    "nodesOnline": 60
+  },
+  "meta": {
+    "samplesStored": 72723
+  },
+  "persistedTsdb": {
+    "file": "D:/tmp/aw-r66/live-home/data/daq-timeseries.sqlite",
+    "sizeBytes": 130945024,
+    "totalSamples": 386968,
+    "firstTs": "2026-12-27T03:35:39.107Z",
+    "lastTs": "2026-12-27T16:49:13.790Z"
+  },
+  "gap": "显示 72,723（进程内计数，每次启动归零） vs 持久化 386,968 行（跨重启可用）",
+  "oldDataStillQueryable": {
+    "node": "OpenPLC·干燥温度 (dn-7b0d3851)",
+    "window": "2026-12-27T12:00:00+08:00 → 2026-12-27T13:00:00+08:00",
+    "bucketMs": 15000,
+    "result": "返回桶数据（avg 160.0 / min 159.4 / max 160.3 / cnt 7 …），证明重启前 12:00 的样本仍可查"
+  }
+}

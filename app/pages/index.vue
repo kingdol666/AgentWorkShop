@@ -37,6 +37,7 @@ const { trendOpt, lineStateOpt, pipelineOpt, writeOpt, nodeStateOpt } = useDashb
 const daqReady = computed(() => daq.loaded && !daq.error)
 const dcwReady = computed(() => dcw.loaded && !dcw.error)
 const samplesStored = computed(() => daqReady.value ? daq.meta.samplesStored ?? null : null)
+const samplesStoredSession = computed(() => daqReady.value ? daq.meta.samplesStoredSession ?? null : null)
 const hasWrites = computed(() => dcwReady.value && dcw.controller.writesTotal > 0)
 const hasPipelineData = computed(() => daqReady.value && [daq.meta.produced, daq.meta.consumed, samplesStored.value].some(n => (n ?? 0) > 0))
 const { locale } = useI18n()
@@ -117,6 +118,7 @@ async function onAckAlarm(id: string): Promise<void> {
       :daq-online="daqReady ? daqOnline : null"
       :daq-total="daqReady ? daqTotal : null"
       :samples-stored="samplesStored"
+      :samples-stored-session="samplesStoredSession"
       :write-rate="hasWrites ? writeRate : null"
       :alarm-count="daq.alarmsLoaded && !daq.alarmsFailed ? alarmCount : null"
     />

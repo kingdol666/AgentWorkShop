@@ -99,7 +99,7 @@ curl -X POST $API/api/workshop/dcw \
 curl -X POST $API/api/workshop/daq/controller \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"action":"start"}'
-# data.controller: running / nodesOnline / samplesStored / dropped
+# data.controller: running / nodesOnline / samplesStored(cumulative in the time-series store, survives restarts) / samplesStoredSession(this run) / dropped
 
 curl -s "$API/api/workshop/daq/$DAQ_ID/samples?bucketMs=1000&limit=5" -H "Authorization: Bearer $TOKEN"
 # data.points: [{"at":1796662366000,"avg":149.5,"min":149.5,"max":149.5,"cnt":1},...]

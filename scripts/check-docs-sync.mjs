@@ -77,6 +77,8 @@ const LANG_PAIRS = [
   ['docs/site/guide/rsi.md', 'docs/site/en/guide/rsi.md'],
   ['docs/site/guide/first-session.md', 'docs/site/en/guide/first-session.md'],
   ['docs/site/guide/license.md', 'docs/site/en/guide/license.md'],
+  ['docs/site/guide/custom-api.md', 'docs/site/en/guide/custom-api.md'],
+  ['docs/site/guide/storage.md', 'docs/site/en/guide/storage.md'],
 ]
 
 /** 已知陈旧/错误断言(曾在文档里真实出现过,禁止回归) */
@@ -161,12 +163,12 @@ for (const { re, why } of BANNED) {
 }
 
 section('[3b/6] 站点配置与新增页面存在性')
-for (const f of ['docs/site/guide/aml.md', 'docs/site/en/guide/aml.md', 'docs/site/guide/line-integration.md', 'docs/site/en/guide/line-integration.md', 'docs/site/guide/connection-protocol.md', 'docs/site/en/guide/connection-protocol.md']) {
+for (const f of ['docs/site/guide/aml.md', 'docs/site/en/guide/aml.md', 'docs/site/guide/line-integration.md', 'docs/site/en/guide/line-integration.md', 'docs/site/guide/connection-protocol.md', 'docs/site/en/guide/connection-protocol.md', 'docs/site/guide/custom-api.md', 'docs/site/en/guide/custom-api.md', 'docs/site/guide/storage.md', 'docs/site/en/guide/storage.md']) {
   if (existsSync(join(ROOT, f))) ok(`${f} 存在`)
   else bad(`${f} 缺失(导航已指向它)`)
 }
 const cfg = read('docs/site/.vitepress/config.mts') ?? ''
-for (const [needle, why] of [['/guide/aml', '中文侧栏缺少 AML 条目'], ['/en/guide/aml', '英文侧栏缺少 AML 条目'], ['/guide/connection-protocol', '中文侧栏缺少连接协议条目'], ['/en/guide/connection-protocol', '英文侧栏缺少连接协议条目']]) {
+for (const [needle, why] of [['/guide/aml', '中文侧栏缺少 AML 条目'], ['/en/guide/aml', '英文侧栏缺少 AML 条目'], ['/guide/connection-protocol', '中文侧栏缺少连接协议条目'], ['/en/guide/connection-protocol', '英文侧栏缺少连接协议条目'], ['/guide/custom-api', '中文侧栏缺少自定义 API 指南'], ['/en/guide/custom-api', '英文侧栏缺少自定义 API 指南'], ['/guide/storage', '中文侧栏缺少数据持久化与存储指南'], ['/en/guide/storage', '英文侧栏缺少数据持久化与存储指南']]) {
   if (cfg.includes(needle)) ok(`config.mts 含 ${needle}`)
   else bad(`config.mts 缺 ${needle} —— ${why}`)
 }

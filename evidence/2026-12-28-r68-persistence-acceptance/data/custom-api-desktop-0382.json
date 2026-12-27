@@ -1,0 +1,243 @@
+{
+  "at": "2026-12-27T17:59:39.667Z",
+  "base": "http://127.0.0.1:59650",
+  "suffix": "·桌面0.38.2",
+  "steps": [
+    {
+      "name": "create custom API (fixed/agent + form)",
+      "ok": true,
+      "detail": {
+        "id": "api-3a15d4ad",
+        "params": [
+          "tenant:query:fixed",
+          "X-Tenant-Id:header:fixed",
+          "channel:form:fixed",
+          "line_id:form:agent",
+          "window:form:agent",
+          "limit:query:agent",
+          "X-Trace-Id:header:agent"
+        ]
+      }
+    },
+    {
+      "name": "connectivity test: Postman request/response + form + fixed params",
+      "ok": true,
+      "detail": {
+        "ok": true,
+        "status": 200,
+        "url": "https://httpbin.org/post?tenant=plant-3&limit=50",
+        "headers": {
+          "X-Tenant-Id": "plant-3",
+          "X-Trace-Id": "trace-r67-001",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "bodyPreview": "channel=r67-api&line_id=L46&window=24h",
+        "fixedParams": [
+          {
+            "name": "tenant",
+            "in": "query",
+            "value": "plant-3"
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "value": "plant-3"
+          },
+          {
+            "name": "channel",
+            "in": "form",
+            "value": "r67-api"
+          }
+        ],
+        "respHeadersSample": {
+          "access-control-allow-credentials": "true",
+          "access-control-allow-origin": "*",
+          "access-control-expose-headers": "Retry-After, RateLimit, RateLimit-Policy, WWW-Authenticate",
+          "content-length": "500",
+          "content-type": "application/json",
+          "x-content-type-options": "nosniff"
+        },
+        "preview": "{\n  \"args\": {\n    \"limit\": \"50\",\n    \"tenant\": \"plant-3\"\n  },\n  \"headers\": {\n    \"Content-Length\": \"38\",\n    \"Content-Type\": \"application/x-www-form-urlencoded\",\n    \"Host\": \"httpbin.org\",\n    \"X-Tenant-Id\": \"plant-3\",\n "
+      }
+    },
+    {
+      "name": "httpbin echo proves fixed+agent assembled correctly",
+      "ok": true,
+      "detail": {
+        "form": {
+          "channel": "r67-api",
+          "line_id": "L46",
+          "window": "24h"
+        },
+        "headers": {
+          "X-Tenant-Id": "plant-3",
+          "X-Trace-Id": "trace-r67-001"
+        },
+        "args": {
+          "limit": "50",
+          "tenant": "plant-3"
+        }
+      }
+    },
+    {
+      "name": "fixed param override rejected",
+      "ok": true,
+      "detail": "参数 tenant 是平台固定参数，由平台装配，Agent 不能传入或覆盖"
+    },
+    {
+      "name": "channel+agent+binding api",
+      "ok": true,
+      "detail": {
+        "channelId": "1a251624-7003-41c5-807f-314f981fe102",
+        "agentId": "8df463bf-b576-4156-af8c-9ed38f352c09"
+      }
+    },
+    {
+      "name": "agent describe contract hides fixed params/values",
+      "ok": true,
+      "detail": "API「R67 Postman 标准化外部接口·桌面0.38.2」(api-3a15d4ad) · POST https://httpbin.org/post\n说明: Postman 式标准化接口验收：固定租户/固定表单字段/固定头由平台装配，Agent 只传 line_id、window、limit、X-Trace-Id；POST form 回显接口 httpbin /post\n请求体类型: form\nAgent 需传入参数(4): line_id(form/string)，必填，产线编号（Agent 必传）; "
+    },
+    {
+      "name": "agent list hides fixed values",
+      "ok": true,
+      "detail": "可见的自定义 API 数据源(1):\n- R67 Postman 标准化外部接口·桌面0.38.2(api-3a15d4ad): Postman 式标准化接口验收：固定租户/固定表单字段/固定头由平台装配，Agent 只传 line_id、window、limit、X-Trace-Id；POST form 回显接口 httpbin /post; 参数: line_id:form/string*(产线编号（Agent 必传）), window:form/string*(统计窗口"
+    },
+    {
+      "name": "agent custom_api_query stats call",
+      "ok": true,
+      "detail": "自定义 API「R67 Postman 标准化外部接口·桌面0.38.2」(api-3a15d4ad) 调用成功: HTTP 200，content-type=application/json，响应 465B，格式=json，解析行数=1，参数=[\"line_id\",\"window\",\"limit\"]\n统计:\n(无数值字段可统计)\n字段: echo_line(form.line_id,string), echo_window(form.window,string), echo_channel(form.channe"
+    },
+    {
+      "name": "agent fixed param override rejected",
+      "ok": true,
+      "detail": "自定义 API「R67 Postman 标准化外部接口·桌面0.38.2」(api-3a15d4ad) 调用失败: 参数 tenant 是平台固定参数，由平台装配，Agent 不能传入或覆盖"
+    },
+    {
+      "name": "agent rows mapped fields",
+      "ok": true,
+      "detail": "自定义 API「R67 Postman 标准化外部接口·桌面0.38.2」(api-3a15d4ad) 调用成功: HTTP 200，content-type=application/json，响应 465B，格式=json，解析行数=1，参数=[\"line_id\",\"window\",\"limit\"]\n字段: echo_line(form.line_id,string), echo_window(form.window,string), echo_channel(form.c"
+    }
+  ],
+  "testResult": {
+    "ok": true,
+    "latencyMs": 761,
+    "request": {
+      "method": "POST",
+      "url": "https://httpbin.org/post?tenant=plant-3&limit=50",
+      "headers": {
+        "X-Tenant-Id": "plant-3",
+        "X-Trace-Id": "trace-r67-001",
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "bodyPreview": "channel=r67-api&line_id=L46&window=24h",
+      "bodyType": "form",
+      "queryParams": {
+        "tenant": "plant-3",
+        "limit": "50"
+      },
+      "fixedParams": [
+        {
+          "name": "tenant",
+          "in": "query",
+          "value": "plant-3"
+        },
+        {
+          "name": "X-Tenant-Id",
+          "in": "header",
+          "value": "plant-3"
+        },
+        {
+          "name": "channel",
+          "in": "form",
+          "value": "r67-api"
+        }
+      ],
+      "agentParams": [
+        {
+          "name": "line_id",
+          "in": "form",
+          "value": "L46"
+        },
+        {
+          "name": "window",
+          "in": "form",
+          "value": "24h"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "value": 50
+        },
+        {
+          "name": "X-Trace-Id",
+          "in": "header",
+          "value": "trace-r67-001"
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "Retry-After, RateLimit, RateLimit-Policy, WWW-Authenticate",
+        "content-length": "500",
+        "content-type": "application/json",
+        "x-content-type-options": "nosniff",
+        "date": "Sun, 27 Dec 2026 17:59:40 GMT",
+        "connection": "close"
+      },
+      "bytes": 500,
+      "contentType": "application/json",
+      "bodyPreview": "{\n  \"args\": {\n    \"limit\": \"50\",\n    \"tenant\": \"plant-3\"\n  },\n  \"headers\": {\n    \"Content-Length\": \"38\",\n    \"Content-Type\": \"application/x-www-form-urlencoded\",\n    \"Host\": \"httpbin.org\",\n    \"X-Tenant-Id\": \"plant-3\",\n    \"X-Trace-Id\": \"trace-r67-001\"\n  },\n  \"method\": \"POST\",\n  \"origin\": \"103.151.172.31\",\n  \"url\": \"https://httpbin.org/post?tenant=plant-3&limit=50\",\n  \"data\": \"\",\n  \"files\": {},\n  \"form\": {\n    \"channel\": \"r67-api\",\n    \"line_id\": \"L46\",\n    \"window\": \"24h\"\n  },\n  \"json\": null\n}\n",
+      "truncated": false
+    },
+    "format": "json",
+    "rowCount": 1,
+    "fields": [
+      {
+        "name": "echo_line",
+        "path": "form.line_id",
+        "type": "string",
+        "label": "回显产线"
+      },
+      {
+        "name": "echo_window",
+        "path": "form.window",
+        "type": "string",
+        "label": "回显窗口"
+      },
+      {
+        "name": "echo_channel",
+        "path": "form.channel",
+        "type": "string",
+        "label": "回显固定表单字段"
+      },
+      {
+        "name": "echo_tenant_header",
+        "path": "headers.X-Tenant-Id",
+        "type": "string",
+        "label": "回显固定头"
+      },
+      {
+        "name": "echo_tenant_query",
+        "path": "args.tenant",
+        "type": "string",
+        "label": "回显固定 query"
+      },
+      {
+        "name": "echo_trace",
+        "path": "headers.X-Trace-Id",
+        "type": "string",
+        "label": "回显 Agent 头"
+      }
+    ],
+    "stats": [],
+    "preview": "{\n  \"args\": {\n    \"limit\": \"50\",\n    \"tenant\": \"plant-3\"\n  },\n  \"headers\": {\n    \"Content-Length\": \"38\",\n    \"Content-Type\": \"application/x-www-form-urlencoded\",\n    \"Host\": \"httpbin.org\",\n    \"X-Tenant-Id\": \"plant-3\",\n    \"X-Trace-Id\": \"trace-r67-001\"\n  },\n  \"method\": \"POST\",\n  \"origin\": \"103.151.172.31\",\n  \"url\": \"https://httpbin.org/post?tenant=plant-3&limit=50\",\n  \"data\": \"\",\n  \"files\": {},\n  \"form\": {\n    \"channel\": \"r67-api\",\n    \"line_id\": \"L46\",\n    \"window\": \"24h\"\n  },\n  \"json\": null\n}\n"
+  },
+  "apiId": "api-3a15d4ad",
+  "channelId": "1a251624-7003-41c5-807f-314f981fe102",
+  "agentId": "8df463bf-b576-4156-af8c-9ed38f352c09",
+  "allOk": true
+}
