@@ -72,12 +72,21 @@ export abstract class DaqControllerState extends DaqControllerContracts {
   protected storedCount = 0
   /** 帧入库计数(v2:daq_frames 行数) */
   protected framesStored = 0
+  /** 已持久化样本/帧总量(跨进程重启累计;读自时序库真实行数,不是进程内计数)。null = 尚未从时序库加载 */
+  protected persistedSampleTotal: number | null = null
+  protected persistedFramesTotal: number | null = null
+  /** 持久化统计最近一次成功刷新的时刻(ms;TTL 内复用,避免每次状态读取都 COUNT 全表) */
+  protected persistedStatsAt = 0
+  /** 刷新在飞复用(并发请求只查一次时序库) */
+  protected persistedStatsInflight: Promise<void> | null = null
 
   // ---------- 生命周期 ----------
 
   protected ensureLoop(): void {
     this.applyRuntimeSettings()
     this.syncRuntimes()
+    // 已持久化样本累计统计:启动/首次访问即从时序库恢复真实总量(跨重启不归零;TTL 复用,失败保留上次值)
+    void this.refreshPersistedStats()
     if (!this.queueInit) {
       this.queueInit = (async () => {
         const queue = await getDaqQueue()

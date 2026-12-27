@@ -7,10 +7,13 @@ import { DaqControllerTsdbTwin } from './tsdb-twin'
 import type { AepDaqControllerState, AepDaqNodeChange, DaqNodeView } from '../../../../../shared/daq-protocol'
 import type { BroadcastFn } from './types'
 import type { DaqNode } from '../daq-node'
-import { g_queueLost } from './helpers'
+import { g_queueLost, log } from './helpers'
 import { getDaqQueue } from '../bus'
 import { getTsdb, waitForTsdb } from '../storage'
 import { queryLatest } from '../storage/latest-window'
+
+/** 持久化样本统计的复用窗(ms):30s 内重复读取状态不重复 COUNT 全表 */
+const PERSISTED_STATS_TTL_MS = 30_000
 
 export abstract class DaqControllerViews extends DaqControllerTsdbTwin {
   protected emitNodeChanged(op: AepDaqNodeChange['op'], node: DaqNode | null): void {
@@ -30,7 +33,7 @@ export abstract class DaqControllerViews extends DaqControllerTsdbTwin {
   /** minIntervalMs / alarmsRaised / framesStored 都是本方法**实际返回**的字段,但 AepDaqControllerState
    *  未收录(协议类型与实现漂移):minIntervalMs 被前端 useDaqStream 消费,alarmsRaised 被
    *  server/api/metrics.ts 消费(framesStored 供管线指标展示)。这里按实现补齐返回面 —— 见报告。 */
-  controllerState(): AepDaqControllerState & { minIntervalMs: number, alarmsRaised: number, framesStored: number, produced?: number, consumed?: number, dropped?: number, samplesStored?: number, tsdbDropped?: number } {
+  controllerState(): AepDaqControllerState & { minIntervalMs: number, alarmsRaised: number, framesStored: number, produced?: number, consumed?: number, dropped?: number, samplesStored?: number, samplesStoredSession?: number, tsdbDropped?: number } {
     // 丢弃 = 队列层真实丢弃(inproc 拥塞/mqtt 断连)+ 消费侧乱序迟到帧(诚实可见)
     const queueLost = g_queueLost()
     // 单次遍历(hardening PERF-1):status 高频路径不再对全表多次 all()
@@ -48,11 +51,40 @@ export abstract class DaqControllerViews extends DaqControllerTsdbTwin {
       produced: this.producedCount,
       consumed: this.consumedCount,
       dropped: Math.max(0, this.producedCount - this.consumedCount) + queueLost + this.lateDropped,
-      samplesStored: this.storedCount,
+      // samplesStored/framesStored = 已持久化累计总量(重启后从时序库真实行数恢复,不从 0 开始);
+      // 时序库尚未加载完成时回退为进程内计数,加载后即跨重启累计。
+      samplesStored: this.persistedSampleTotal ?? this.storedCount,
+      samplesStoredSession: this.storedCount,
       tsdbDropped: this.tsdbDropped,
       alarmsRaised: this.alarmsRaised,
-      framesStored: this.framesStored,
+      framesStored: this.persistedFramesTotal ?? this.framesStored,
     }
+  }
+
+  /** 从时序库刷新「已持久化样本/帧总量」(跨进程重启累计;仪表盘「累计采集样本」/控制卡「入库」口径)。
+   *  TTL 内复用上次结果(force 强制刷新);失败只记日志并保留上次值,不阻塞采集。 */
+  async refreshPersistedStats(opts: { force?: boolean } = {}): Promise<void> {
+    if (this.persistedStatsInflight) return this.persistedStatsInflight
+    if (!opts.force && this.persistedStatsAt > 0 && Date.now() - this.persistedStatsAt < PERSISTED_STATS_TTL_MS) return
+    const run = (async () => {
+      try {
+        await waitForTsdb()
+        const tsdb = getTsdb()
+        if (typeof tsdb.persistedStats !== 'function') return
+        const st = await tsdb.persistedStats()
+        this.persistedSampleTotal = st.totalSamples
+        this.persistedFramesTotal = st.totalFrames
+        this.persistedStatsAt = Date.now()
+      }
+      catch (err) {
+        log.warn('[daq] 持久化样本统计刷新失败(保留上次值):', err instanceof Error ? err.message : err)
+      }
+      finally {
+        this.persistedStatsInflight = null
+      }
+    })()
+    this.persistedStatsInflight = run
+    return run
   }
 
   /** infra 重连后重挂消费者到新队列实例(MQTT↔进程内切换) */

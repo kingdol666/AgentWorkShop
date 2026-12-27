@@ -83,7 +83,7 @@ export function useDashboardCharts(data: DashboardData) {
     }],
   }))
 
-  // ---------- 图 3:数采管线吞吐(累计) ----------
+  // ---------- 图 3:数采管线吞吐(本次运行) ----------
   const pipelineOpt = computed<EChartsOption>(() => ({
     backgroundColor: 'transparent',
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, ...baseTooltip.value },
@@ -103,7 +103,9 @@ export function useDashboardCharts(data: DashboardData) {
       type: 'bar',
       barWidth: 10,
       data: [
-        { value: daq.meta.samplesStored ?? 0, itemStyle: { color: pal.value.amber } },
+        // 已入库(本次运行):与已消费/已发布同为本次进程计数,漏斗可比;
+        // 跨重启累计入库总量见仪表盘 KPI「累计采集样本」与 meta.samplesStored。
+        { value: daq.meta.samplesStoredSession ?? daq.meta.samplesStored ?? 0, itemStyle: { color: pal.value.amber } },
         { value: daq.meta.consumed ?? 0, itemStyle: { color: pal.value.cyan } },
         { value: daq.meta.produced ?? 0, itemStyle: { color: pal.value.accent } },
       ],

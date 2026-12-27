@@ -15,6 +15,7 @@
  *   handleAlarmRecover  → 由 sweep-alarms.ts 实现
  *   onSampleFromQueue  → 由 tsdb-twin.ts 实现
  *   pushFrame  → 由 frames.ts 实现
+ *   refreshPersistedStats  → 由 views.ts 实现
  *   sweep  → 由 sweep-alarms.ts 实现
  *   syncRuntimes  → 由 sweep-alarms.ts 实现
  *   writeBackTelemetry  → 由 tsdb-twin.ts 实现
@@ -36,6 +37,8 @@ export abstract class DaqControllerContracts {
   protected abstract handleAlarmRecover(node: DaqNode, value: number): void
   protected abstract onSampleFromQueue(env: DaqSampleEnvelope): void
   protected abstract pushFrame(row: DaqFrameRow): void
+  /** 从时序库刷新「已持久化样本/帧总量」(跨进程重启累计;TTL 复用,失败保留上次值) */
+  abstract refreshPersistedStats(opts?: { force?: boolean }): Promise<void>
   protected abstract sweep(): void
   protected abstract syncRuntimes(): void
   protected abstract writeBackTelemetry(node: DaqNode): void

@@ -173,6 +173,27 @@ export class TimescaleAdapter implements TsdbPort {
     this.pool = null
   }
 
+  /** 已持久化样本/帧总量(跨进程重启累计):直接读库的真实行数,重启后从旧数据恢复而不是从 0 开始 */
+  async persistedStats(): Promise<import('./tsdb-port').TsdbPersistedStats> {
+    if (!this.pool || !this.initialized) throw new Error('TSDB_NOT_READY: Timescale adapter has not completed initialization')
+    const s = await this.pool.query(
+      `SELECT COUNT(*)::bigint AS c, MIN(ts) AS mn, MAX(ts) AS mx FROM daq_samples`,
+    ) as { rows: Array<{ c: string, mn: string | Date | null, mx: string | Date | null }> }
+    const row = s.rows[0]
+    let totalFrames: number | null = null
+    try {
+      const f = await this.pool.query(`SELECT COUNT(*)::bigint AS c FROM daq_frames`) as { rows: Array<{ c: string }> }
+      totalFrames = Number(f.rows[0]?.c ?? 0)
+    }
+    catch { /* 帧表缺失 → null */ }
+    return {
+      totalSamples: Number(row?.c ?? 0),
+      firstTsMs: row?.mn ? tsToMs(row.mn) : null,
+      lastTsMs: row?.mx ? tsToMs(row.mx) : null,
+      totalFrames,
+    }
+  }
+
   async writeSamples(rows: DaqSampleRow[]): Promise<void> {
     if (rows.length === 0) return
     if (!this.pool || !this.initialized) throw new Error('TSDB_NOT_READY: Timescale adapter has not completed initialization')

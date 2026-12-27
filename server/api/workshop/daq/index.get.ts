@@ -20,6 +20,8 @@ export default defineApiHandler(async (event) => {
   await Promise.all([waitForTsdb(), getDaqQueue()])
   const ctrl = getDaqController()
   ctrl.provisionLegacyTwins()
+  // 已持久化样本累计统计:刷新后 samplesStored 为时序库真实累计总量(跨重启不归零)
+  await ctrl.refreshPersistedStats()
   const state = ctrl.controllerState()
   return {
     controller: state,
@@ -31,6 +33,7 @@ export default defineApiHandler(async (event) => {
       consumed: state.consumed ?? 0,
       dropped: state.dropped ?? 0,
       samplesStored: state.samplesStored ?? 0,
+      samplesStoredSession: state.samplesStoredSession ?? 0,
     },
     // 驱动协议栈可用性(包缺失 → UI 显示"未安装";含插件驱动)
     driverAvailable: await ctrl.driverAvailability(),
