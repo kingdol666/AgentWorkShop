@@ -23,6 +23,7 @@ import type { AgentNodeBinding } from './node-bindings.repo'
 import { getDaqController } from '../daq/daq-controller'
 import { getDcwController } from '../dcw/dcw-controller'
 import { getDcwLineRepo } from '../dcw/dcw-line.repo'
+import { getCustomApiRepo } from '../data-api/custom-api.repo'
 import { lineMode } from '../permissions'
 import { AppError, ErrorCodes } from '../../../utils/errors'
 
@@ -33,6 +34,7 @@ export function lineIdOfBinding(binding: Pick<AgentNodeBinding, 'nodeId' | 'kind
   if (binding.kind === 'recipe') {
     return getDcwController().listRecipes().find(r => r.id === binding.nodeId)?.lineId ?? null
   }
+  if (binding.kind === 'api') return getCustomApiRepo().byId(binding.nodeId)?.lineId ?? null
   if (binding.kind === 'line-recipe') {
     // 产线管理权:nodeId 即产线 id;产线已删除 → 悬空(404,不构成任何授权)
     return getDcwLineRepo().byId(binding.nodeId) ? binding.nodeId : null
@@ -50,13 +52,14 @@ export function requireBindingAccess(
   what = '绑定',
 ): void {
   const lineId = lineIdOfBinding(binding)
+  if (binding.kind === 'api' && lineId === '') return
   if (lineId === undefined || lineId === null) {
     // 悬空绑定:节点已删除。它不授予任何权限,也不该被任何人改写。
     throw new AppError(404, ErrorCodes.NOT_FOUND, `${what} ${binding.id} 指向的节点已不存在: ${binding.nodeId}`)
   }
   const mode = lineMode(user, lineId)
   // 写向绑定(dcw 直写存量 + recipe 配方操作)需「可操控」;daq 只读绑定「仅查看」即可
-  const needOperate = binding.kind !== 'daq'
+  const needOperate = binding.kind !== 'daq' && binding.kind !== 'api'
   if (mode === 'operate' || (needOperate === false && mode === 'readonly')) return
   const need = needOperate ? '可操控' : '仅查看'
   if (mode === 'readonly') {

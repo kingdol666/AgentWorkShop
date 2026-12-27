@@ -20,7 +20,7 @@ import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
 
 const log = createLogger('workshop.node-bindings')
 
-export type AgentNodeBindingKind = 'dcw' | 'daq' | 'recipe' | 'line-recipe'
+export type AgentNodeBindingKind = 'dcw' | 'daq' | 'recipe' | 'line-recipe' | 'api'
 export type AgentNodeBindingMode = 'auto' | 'manual'
 
 /** 绑定级调试元数据(工况提示词组装与探索步长来源;优先于节点自带元数据) */
@@ -94,7 +94,7 @@ export class AgentNodeBindingRepo {
   bind(agentId: string, nodeId: string, kind: AgentNodeBindingKind, mode: AgentNodeBindingMode, tuning?: AgentNodeBindingTuning, provenance?: { grantedByAgentId?: string }): AgentNodeBinding {
     if (!agentId) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'agentId 必填')
     if (!nodeId) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'nodeId 必填')
-    if (kind !== 'dcw' && kind !== 'daq' && kind !== 'recipe' && kind !== 'line-recipe') throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `未知节点类型: ${kind}`)
+    if (kind !== 'dcw' && kind !== 'daq' && kind !== 'recipe' && kind !== 'line-recipe' && kind !== 'api') throw new AppError(400, ErrorCodes.VALIDATION_ERROR ?? ErrorCodes.VALIDATION_ERROR, `未知节点类型: ${kind}`)
     if (mode !== 'auto' && mode !== 'manual') throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `未知控制模式: ${mode}`)
     const prev = this.find(agentId, nodeId, kind)
     if (prev) {

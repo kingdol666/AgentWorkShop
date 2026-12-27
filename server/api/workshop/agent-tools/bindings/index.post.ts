@@ -24,12 +24,13 @@ import { getAgentNodeBindingRepo } from '@/server/services/workshop/agents/node-
 import { lineMode } from '@/server/services/workshop/permissions'
 import { getDaqController } from '@/server/services/workshop/daq/daq-controller'
 import { getDcwController } from '@/server/services/workshop/dcw/dcw-controller'
+import { getCustomApiRepo } from '@/server/services/workshop/data-api/custom-api.repo'
 import { getWorkshopManager } from '@/server/plugins/workshop'
 import { AppError, ErrorCodes } from '@/server/utils/errors'
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
-  const body = await readBody<{ agentId?: string, nodeId?: string, kind?: 'dcw' | 'daq' | 'recipe' | 'line-recipe', mode?: 'auto' | 'manual' }>(event) ?? {}
+  const body = await readBody<{ agentId?: string, nodeId?: string, kind?: 'dcw' | 'daq' | 'recipe' | 'line-recipe' | 'api', mode?: 'auto' | 'manual' }>(event) ?? {}
   const kind = body.kind ?? 'daq'
   const nodeId = String(body.nodeId ?? '')
   const agentId = String(body.agentId ?? '')
@@ -54,9 +55,10 @@ export default defineApiHandler(async (event) => {
 
   // 权限模型 v3:绑线 channel 的产线一致性 —— channel 绑了产线后,其成员 agent 只能
   // 绑定同产线的节点/配方/产线管理权(产线隔离的工作空间语义;未绑线的纯协作频道不受此限)。
-  const nodeLineOf = (nid: string, k: 'daq' | 'dcw' | 'recipe' | 'line-recipe'): string | null | undefined => {
+  const nodeLineOf = (nid: string, k: 'daq' | 'dcw' | 'recipe' | 'line-recipe' | 'api'): string | null | undefined => {
     if (k === 'recipe') return getDcwController().listRecipes().find(r => r.id === nid)?.lineId
     if (k === 'line-recipe') return nid
+    if (k === 'api') return getCustomApiRepo().byId(nid)?.lineId ?? null
     return k === 'daq' ? getDaqController().byId(nid)?.lineId : getDcwController().byId(nid)?.lineId
   }
   const targetLine = nodeLineOf(nodeId, kind)
@@ -64,7 +66,7 @@ export default defineApiHandler(async (event) => {
   manager.requireChannelOwner(memberRow.channelId, user, 'Agent 绑定')
   // P2 加固：targetLine 为空（未挂线节点/配方）同样拒绝——绑线频道只接受本线对象，
   // 未挂线对象曾是绕过产线隔离的口子。
-  if (channelRow?.lineId && targetLine !== channelRow.lineId) {
+  if (channelRow?.lineId && targetLine !== channelRow.lineId && !(kind === 'api' && !targetLine)) {
     throw new AppError(403, 'LINE_SCOPE_MISMATCH',
       `该频道已绑定产线「${channelRow.lineId}」,成员 agent 只能绑定同产线的节点/配方(目标 ${nodeId} ${targetLine ? `属于产线「${targetLine}」` : '未挂产线'})。请改绑同产线对象,或将频道解绑/换绑。`)
   }
@@ -110,6 +112,19 @@ export default defineApiHandler(async (event) => {
       }
     }
     return { binding }
+  }
+
+  if (kind === 'api') {
+    const api = getCustomApiRepo().byId(nodeId)
+    if (!api) throw new AppError(404, ErrorCodes.NOT_FOUND, `自定义 API 数据源不存在: ${nodeId}`)
+    if (api.lineId && channelRow?.lineId && api.lineId !== channelRow.lineId) {
+      throw new AppError(403, 'LINE_SCOPE_MISMATCH', `自定义 API ${api.id} 属于产线 ${api.lineId}，与频道产线 ${channelRow.lineId} 不一致`)
+    }
+    if (api.lineId) {
+      const mode = lineMode(user, api.lineId)
+      if (mode === 'none') throw new AppError(403, 'LINE_FORBIDDEN', `无该产线权限:绑定自定义 API 需对产线「${api.lineId}」拥有仅查看及以上权限`)
+    }
+    return { binding: getAgentNodeBindingRepo().bind(agentId, nodeId, 'api', 'auto') }
   }
 
   // 绑定前置:节点必须存在,且用户对其所属产线有足额权限
