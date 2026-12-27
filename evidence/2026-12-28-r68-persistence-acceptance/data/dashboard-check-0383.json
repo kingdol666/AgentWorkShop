@@ -1,0 +1,50 @@
+{
+  "url": "http://127.0.0.1:59650/",
+  "title": "仪表盘 · AgentWorkShop",
+  "gauges": [
+    {
+      "label": "运行产线",
+      "value": "1/1",
+      "title": "",
+      "smallTitle": ""
+    },
+    {
+      "label": "控制节点",
+      "value": "14/14",
+      "title": "",
+      "smallTitle": ""
+    },
+    {
+      "label": "数采通道",
+      "value": "60/60",
+      "title": "",
+      "smallTitle": ""
+    },
+    {
+      "label": "累计采集样本",
+      "value": "528393 +282 本次运行",
+      "title": "时序库累计入库样本，跨重启保持（不是本次运行的计数）",
+      "smallTitle": "本次运行新增入库；累计值来自时序库，重启后不归零"
+    },
+    {
+      "label": "写命令成功率",
+      "value": "—",
+      "title": "",
+      "smallTitle": ""
+    },
+    {
+      "label": "活跃告警",
+      "value": "11",
+      "title": "",
+      "smallTitle": ""
+    }
+  ],
+  "samplesMatch": {
+    "total": "528393",
+    "session": "282",
+    "label": "本次运行"
+  },
+  "hasThisRun": true,
+  "chars": 1028,
+  "version": "0.38.3"
+}

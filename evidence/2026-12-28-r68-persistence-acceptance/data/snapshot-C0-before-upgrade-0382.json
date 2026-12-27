@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-27T19:20:56.806Z",
+  "version": "0.38.2",
+  "uptimeSec": 3436,
+  "samplesStored": 527905,
+  "samplesStoredSession": 70186,
+  "produced": 70196,
+  "consumed": 70191,
+  "metaSamplesStored": 527905,
+  "metaSamplesStoredSession": 70186,
+  "dbTotal": 527915,
+  "dbFirstAt": "2026-12-27T03:35:39.107Z",
+  "dbLastAt": "2026-12-27T19:20:56.310Z",
+  "drift": 10,
+  "match": true
+}
