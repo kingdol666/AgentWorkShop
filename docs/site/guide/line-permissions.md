@@ -12,6 +12,20 @@ AgentWorkShop 对工业数据（数采/数控）实施**产线级**访问控制�
 
 创建产线、数采节点、写控节点仅限 `admin`（其他角色返回 403 `FORBIDDEN_ROLE`）；修改节点的接入与安全限界同样仅限管理员：数采节点的 `driver`、`driverConfig`，写控节点的 `driver`、`driverConfig`、`transform`、`min`、`max`、`decimals`、`stepLimit`、`writeLockSeconds`、`lineId`。普通用户即使被授予「可操控」也只能下发与操作，不能改接入拓扑。
 
+## 管理者与所有者（v0.37.0 起）
+
+授权档位在「仅查看 / 可操控」之上增加了 **manager（产线管理者）**：创建产线的用户自动成为该线的 owner 并拥有 manager；超级管理员（`admin`）不受产线授权约束。
+
+| 档位 | 数采节点 | 写控节点 | 产线管理（编辑 / 删除 / 授权） |
+|---|---|---|---|
+| 无权 | 隐藏 | 隐藏 | ✕ |
+| 仅查看 | 只读 | ✕ | ✕ |
+| 可操控 | 读取 | 读写 | ✕ |
+| manager | 读取 | 读写 | 本线：编辑 / 删除 / 查看与分配权限（不能授予 manager，不能改自己的授权） |
+| 超级管理员 | 全部产线 | 全部产线 | 全部产线，不受授权限制 |
+
+有效访问模式仍是 none / readonly / operate（manager 视为 operate）。产线级权限接口：`GET` / `PUT /api/workshop/dcw/lines/:id/permissions`；非超级管理员的管理者只能分配「仅查看 / 可操控」，越权返回 403（`ADMIN_REQUIRED` / `LINE_SELF_GRANT_DENIED`）。
+
 ## 管理入口
 
 管理员登录后，侧边栏出现「**权限管理**」（`/permissions`，仅 admin 可见）：

@@ -118,6 +118,8 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
   │  my_industrial_nodes  ◀── 语义卡：物理含义 · 单位 · 安全量程 · 配方窗口
   │  daq_query             ◀── 标量历史、统计 + 语义
   │  daq_frames            ◀── 向量/图像帧
+  │  daq_wait_stable       ◀── 写后稳定窗等待（写入后先凑满两个窗口再比较）
+  │  custom_api_query      ──▶ Postman 式契约调用外部 REST（固定参数 / Agent 参数分离）
   │  recipe_propose        ──▶ 结构化候选 + 提案审批卡
   │  recipe_trial/apply    ──▶ 有效策略闸门（含可选下发审批）
   │  line_start/stop       ──▶ HITL 审批
@@ -132,7 +134,7 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 
 **认证：**邮箱 + 密码签发 bearer token（多 token、可单独吊销）；`POST /api/users/register` 后以 `Authorization: Bearer <token>` 调用 `/api/workshop/**`。
 
-**产线三态权限：**无权（默认，后端不返回数据）/ 仅查看 / 可操控（读 + 写）。Agent 写授权三轨：`dcw` 点位绑定（写授权兼下发收窄）、`recipe`（单配方操作权）、`line-recipe`（产线全部配方管理权）。直写恒拒；所有写入经过量程、配方、步长、运行门与 ACK。`manual` 按策略等待 HITL，`auto` 不等同于绕过联锁或审计。
+**产线权限：**每个用户对每条产线处于无权（默认，后端不返回数据）/ 仅查看 / 可操控（读 + 写）三态之一，其上还有 `manager` 档（产线创建者自动成为 owner 并持有 manager，可在本线编辑 / 删除 / 分配权限）和不受授权约束的超级管理员。Agent 写授权三轨：`dcw` 点位绑定（写授权兼下发收窄）、`recipe`（单配方操作权）、`line-recipe`（产线全部配方管理权）。直写恒拒；所有写入经过量程、配方、步长、运行门与 ACK。`manual` 按策略等待 HITL，`auto` 不等同于绕过联锁或审计。
 
 **执行模式：**`goal`（lead 分解 → 判定 → 补发至满意）/ `loop`（固定间隔重放）/ `pipeline`（有序阶段）。
 
@@ -154,6 +156,8 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 | **RSI 经验演化** | 任务/评审证据沉淀 → fail-closed 晋升门 → 同产线经验共享 → 配对评测 Harness Profile（`pin → shadow → active`）→ 回读验证的 L1 门与回滚 | [RSI 指南](https://kingdol666.github.io/AgentWorkShop/guide/rsi.html) |
 | **记忆生命周期** | 存储 / 整理 / 注入三分离，分层预算（L0 简报 → L0.4 核心块 → L0.5 手册+图谱 → L2 共享区 → L1 引子），任务后 45 秒汇整、Curator/图谱巡检、注入留痕与效果归因 | [记忆生命周期](https://kingdol666.github.io/AgentWorkShop/guide/memory-lifecycle.html) |
 | **工业栈** | 五族现场协议（Modbus TCP/RTU · OPC UA · MQTT · HTTP）+ 串口插件 + MES REST（镜像/直连双路径）；数采三节拍、写控四层限界、逐参数 ACK | [协议指南](https://kingdol666.github.io/AgentWorkShop/guide/daq-protocols.html) |
+| **自定义 API 集成** | Postman 式标准化接口：管理员写死的固定参数（认证头、租户等，Agent 不可见不可改）与带类型/必填/枚举/描述的 Agent 参数分离；POST/GET + JSON/form/multipart；`custom_api_query`（list / describe / stats / rows / raw / export）走严格公网出网；连通测试提供请求/响应查看器 | [自定义 API 指南](https://kingdol666.github.io/AgentWorkShop/guide/custom-api.html) |
+| **持久化与存储** | 每类数据都落在数据目录并跨重启保留：频道/会话/消息/记忆/审计进 SQLite，遥测进时序库且累计样本统计从库中恢复，配方/批次/写 journal/HITL 历史进 JSON + SQLite；可配置 `storage.dataDir`，保留期清理前先按 UTC 日分块 gzip 归档，缓存/导出清理与自动备份 | [数据持久化与存储](https://kingdol666.github.io/AgentWorkShop/guide/storage.html) |
 | **Agent × 设备绑定** | 节点级授权三轨（dcw 点位收窄 / recipe 单配方 / line-recipe 产线管理权），语义卡注入提示词，直写恒拒；是否要求 HITL 取决于有效产线、Channel 与绑定策略 | [HITL 指南](https://kingdol666.github.io/AgentWorkShop/guide/hitl.html) · [产线集成](https://kingdol666.github.io/AgentWorkShop/guide/line-integration.html) |
 | **模型闭环** | AML 自动建模（物理先验 + 残差 + conformal UQ）→ 晋级门禁 → 按策略采纳 → 模型驱动试验 | [AML 手册](./docs/aml.md) |
 | **优化器** | 过程模型 → OSQP 求解 → `recipe_trial` 试验 → 进步才固化 → 统一回退（PLC 整批恢复） | [配方版本](https://kingdol666.github.io/AgentWorkShop/guide/recipe-versions.html) |
@@ -209,8 +213,8 @@ desktop/     Electron 外壳与安装器构建
 
 | 上手 | 开发 | 运维 |
 |---|---|---|
-| [快速开始](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html) · [第一次会话](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html) | [插件 API](./docs/plugins.md) · [SDK](./docs/sdk.md) · [CLI](./docs/cli.md) | [配置系统](https://kingdol666.github.io/AgentWorkShop/guide/configuration.html) · [HITL](https://kingdol666.github.io/AgentWorkShop/guide/hitl.html) · [产线权限](https://kingdol666.github.io/AgentWorkShop/guide/line-permissions.html) |
-| [Harness UI](https://kingdol666.github.io/AgentWorkShop/guide/harness-ui.html) · [Channel 多会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions.html) · [Project 模式](https://kingdol666.github.io/AgentWorkShop/guide/projects.html) | [DAQ 协议](https://kingdol666.github.io/AgentWorkShop/guide/daq-protocols.html) · [DCW 读写](https://kingdol666.github.io/AgentWorkShop/guide/dcw-read-write.html) · [连接协议与频道绑定](https://kingdol666.github.io/AgentWorkShop/guide/connection-protocol.html) · [配方版本](https://kingdol666.github.io/AgentWorkShop/guide/recipe-versions.html) | [AML](./docs/aml.md) · [本体](https://kingdol666.github.io/AgentWorkShop/guide/ontology.html) · [AgentPrefab / Skill / MCP](https://kingdol666.github.io/AgentWorkShop/guide/agent-prefabs.html) |
+| [快速开始](https://kingdol666.github.io/AgentWorkShop/guide/getting-started.html) · [第一次会话](https://kingdol666.github.io/AgentWorkShop/guide/first-session.html) | [插件 API](./docs/plugins.md) · [SDK](./docs/sdk.md) · [CLI](./docs/cli.md) | [配置系统](https://kingdol666.github.io/AgentWorkShop/guide/configuration.html) · [HITL](https://kingdol666.github.io/AgentWorkShop/guide/hitl.html) · [产线权限](https://kingdol666.github.io/AgentWorkShop/guide/line-permissions.html) · [数据持久化与存储](https://kingdol666.github.io/AgentWorkShop/guide/storage.html) |
+| [Harness UI](https://kingdol666.github.io/AgentWorkShop/guide/harness-ui.html) · [Channel 多会话](https://kingdol666.github.io/AgentWorkShop/guide/channels-sessions.html) · [Project 模式](https://kingdol666.github.io/AgentWorkShop/guide/projects.html) | [DAQ 协议](https://kingdol666.github.io/AgentWorkShop/guide/daq-protocols.html) · [DCW 读写](https://kingdol666.github.io/AgentWorkShop/guide/dcw-read-write.html) · [连接协议与频道绑定](https://kingdol666.github.io/AgentWorkShop/guide/connection-protocol.html) · [配方版本](https://kingdol666.github.io/AgentWorkShop/guide/recipe-versions.html) · [自定义 API](https://kingdol666.github.io/AgentWorkShop/guide/custom-api.html) | [AML](./docs/aml.md) · [本体](https://kingdol666.github.io/AgentWorkShop/guide/ontology.html) · [AgentPrefab / Skill / MCP](https://kingdol666.github.io/AgentWorkShop/guide/agent-prefabs.html) |
 
 完整双语站点：**[kingdol666.github.io/AgentWorkShop](https://kingdol666.github.io/AgentWorkShop/)**。版本变更见[更新日志](./changelog.md)。
 

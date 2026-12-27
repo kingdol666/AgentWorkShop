@@ -10,8 +10,8 @@ const copy = computed(() => isEnglish.value ? homeCopy.en : homeCopy.zh)
 const mode = ref<'task' | 'message'>('task')
 const record = computed(() => copy.value.cases[mode.value])
 const repo = 'https://github.com/kingdol666/AgentWorkShop'
-const evidence = `${repo}/blob/d5bae1814e58b94438f59b3ee46985c6501eabed/evidence/2026-12-03-session-flatness-release/REPORT.md`
 const release = `${repo}/releases/latest`
+const capture = (file: string) => withBase(`/workbench/${file}`)
 const local = (path: string) => withBase(`${isEnglish.value ? '/en' : ''}${path}${path.endsWith('/') ? '' : '.html'}`)
 const media = (file: string) => withBase(`/demo/${file}`)
 </script>
@@ -22,7 +22,7 @@ const media = (file: string) => withBase(`/demo/${file}`)
       class="aw-hero"
       aria-labelledby="aw-hero-title"
     >
-      <div class="aw-wrap">
+      <div class="aw-wrap aw-hero-grid">
         <div class="aw-hero-copy">
           <p class="aw-category">
             {{ copy.category }}
@@ -54,6 +54,23 @@ const media = (file: string) => withBase(`/demo/${file}`)
             aria-hidden="true"
           />{{ copy.versionLink }}<span aria-hidden="true">↘</span></a>
         </div>
+        <figure class="aw-hero-visual">
+          <a
+            class="aw-capture"
+            :href="local('/guide/harness-ui')"
+            :aria-label="copy.captureLink"
+          >
+            <img
+              :src="capture('workbench-0382.webp')"
+              :alt="copy.heroAlt"
+              width="1280"
+              height="720"
+              fetchpriority="high"
+              decoding="async"
+            >
+          </a>
+          <figcaption>{{ copy.heroCaption }}</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -105,7 +122,7 @@ const media = (file: string) => withBase(`/demo/${file}`)
               :aria-label="copy.captureLink"
             >
               <img
-                :src="withBase('/workbench/session-console.webp')"
+                :src="capture('session-console-0382.webp')"
                 :alt="copy.captureAlt"
                 width="1280"
                 height="720"
@@ -177,14 +194,33 @@ const media = (file: string) => withBase(`/demo/${file}`)
           </div>
         </div>
         <div class="aw-release-details">
-          <ul>
+          <ol class="aw-release-list">
             <li
-              v-for="point in copy.releasePoints"
-              :key="point"
+              v-for="entry in copy.releases"
+              :key="entry.version"
             >
-              {{ point }}
+              <p class="aw-release-head">
+                <span class="aw-release-version">{{ entry.version }}</span><time>{{ entry.date }}</time>
+              </p>
+              <h3>{{ entry.title }}</h3>
+              <ul>
+                <li
+                  v-for="point in entry.points"
+                  :key="point"
+                >
+                  {{ point }}
+                </li>
+              </ul>
             </li>
-          </ul>
+          </ol>
+          <dl class="aw-release-principles">
+            <template
+              v-for="item in copy.releasePrinciples"
+              :key="item.title"
+            >
+              <dt>{{ item.title }}</dt><dd>{{ item.detail }}</dd>
+            </template>
+          </dl>
         </div>
       </div>
     </section>
@@ -201,8 +237,16 @@ const media = (file: string) => withBase(`/demo/${file}`)
           </h2>
           <div class="aw-evidence">
             <slot name="evidence-boundary" />
+            <p>{{ copy.evidenceLatest }}</p>
+            <ul class="aw-evidence-links">
+              <li
+                v-for="item in copy.evidenceLinks"
+                :key="item.href"
+              >
+                <a :href="item.href">{{ item.title }} <span aria-hidden="true">↗</span></a>
+              </li>
+            </ul>
             <p>{{ copy.evidenceContext }}</p>
-            <a :href="evidence">{{ copy.evidence }} <span aria-hidden="true">↗</span></a>
           </div>
         </div>
         <div

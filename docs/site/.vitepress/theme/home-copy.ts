@@ -1,9 +1,71 @@
-const zh = {
+interface ReleaseEntry {
+  version: string
+  date: string
+  title: string
+  points: string[]
+}
+
+interface EvidenceLink {
+  title: string
+  href: string
+}
+
+interface Copy {
+  category: string
+  intro: string
+  start: string
+  workbench: string
+  firstRun: string
+  heroAlt: string
+  heroCaption: string
+  watch: string
+  versionLink: string
+  example: string
+  replay: string
+  readOnly: string
+  flowLabel: string
+  flow: string[]
+  console: string
+  message: string
+  task: string
+  cases: Record<'task' | 'message', { request: string; source: string; label: string; value: string; unit: string; result: string; boundary: string }>
+  workflows: string
+  workspacePath: string[]
+  workspaceNote: string
+  workflowIntro: string
+  routes: { mark: string; title: string; detail: string; link: string; action: string }[]
+  captureAlt: string
+  captureLink: string
+  captureCaption: string
+  docTitle: string
+  docIntro: string
+  docs: { title: string; detail: string; link: string }[]
+  reference: string
+  references: { title: string; link: string }[]
+  releaseTitle: string
+  releases: ReleaseEntry[]
+  releasePrinciples: { title: string; detail: string }[]
+  distribution: string
+  releaseNotes: string
+  releaseAssets: string
+  evidenceTitle: string
+  evidenceLatest: string
+  evidenceLinks: EvidenceLink[]
+  evidenceContext: string
+  filmTitle: string
+  filmIntro: string
+  filmIndex: string
+  filmLabel: string
+}
+
+const zh: Copy = {
   category: '开源多智能体工作台',
   intro: '在自己的环境里运行 Agent 团队。从会话中提问，把明确的交付派成任务；接入产线后，按授权读取遥测、提出变更并核验回读。',
   start: '快速开始',
   workbench: '了解工作台',
   firstRun: '首次对话可用 mock 引擎，无需模型凭据、Docker 或设备。',
+  heroAlt: 'AgentWorkShop 0.38.2 桌面端工作台：左侧为频道与会话，中间是 Agent 回复与工具调用过程，右侧为打开的文件',
+  heroCaption: 'v0.38.2 桌面端实机截图：非产线工作区里由 Agent 完成的小游戏开发会话。',
   watch: '观看产品演示',
   versionLink: '源码版本与发布资产',
   example: '模拟产线 · 验收记录',
@@ -45,13 +107,15 @@ const zh = {
   ],
   captureAlt: '真实工作台：左侧为频道和会话，右侧可见 Agent 任务回复与会话输入框',
   captureLink: '参阅工作台操作指南',
-  captureCaption: '历史验收截图（v0.25.0 阶段）。能看到对话时间线与任务结果，不代表当前侧栏布局。',
+  captureCaption: 'v0.38.2 桌面端实机截图：会话侧栏、对话时间线与任务结果。',
   docTitle: '按工作场景查文档',
   docIntro: '把常用入口和技术参考分开；已有的指南地址不变。',
   docs: [
     { title: '安装与首次启动', detail: '运行要求、离线包与第一次作业', link: '/guide/getting-started' },
     { title: '记忆与知识', detail: '私有记忆、团队知识整理与经验范围', link: '/guide/memory-lifecycle' },
     { title: '审批与读写', detail: 'HITL、控制策略、设备回读与留痕', link: '/guide/hitl' },
+    { title: '自定义 API 集成', detail: 'Postman 式接口：固定参数与 Agent 参数分离、连通测试', link: '/guide/custom-api' },
+    { title: '数据持久化与存储', detail: '每类数据落在哪里、重启后如何恢复、归档与清理', link: '/guide/storage' },
     { title: '数据分析与建模', detail: 'EDA、AML 与本体能力', link: '/guide/eda' },
   ],
   reference: '开发参考',
@@ -61,25 +125,62 @@ const zh = {
     { title: '插件', link: '/plugins/' },
   ],
   releaseTitle: '源码更新与安装包',
-  releasePoints: ['v0.38.2：数采样本统计持久化——仪表盘「累计采集样本」/数采控制卡「入库」改为读取时序库已持久化真实行数（跨重启累计恢复，写库成功递增、30s 刷新）；本次运行入库计数保留为 samplesStoredSession 供管线漏斗对比；v0.38.0：自定义 API 标准化接口（Postman 式：固定参数/Agent 参数分离、POST/GET、JSON/form/multipart、describe 契约、连通测试请求/响应查看）；修复 aw-pi 主管任务回合 dispatch_task 误拒与 search_memory 长记忆截断。', '治理双闸门：频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。', '按「工作流工作区 → 频道 → 会话」进入作业；真实 OpenPLC 控制器在环 + SIL 性能模型验收记录到 v0.38.2，不宣称物理 HIL。'],
+  releases: [
+    {
+      version: 'v0.38.2',
+      date: '2026-12-28',
+      title: '数采样本统计持久化',
+      points: [
+        '仪表盘「累计采集样本」与数采控制卡「入库」读取时序库真实行数，重启后保持。',
+        '本次运行入库量单独保留，数采管线漏斗三根柱同为本次运行口径。',
+      ],
+    },
+    {
+      version: 'v0.38.1',
+      date: '2026-12-28',
+      title: '断线续跑任务收口修复',
+      points: [
+        '预算已到期的续跑任务不再滞留「执行中」，按失败收口并记录原因，可延长预算后重派。',
+      ],
+    },
+    {
+      version: 'v0.38.0',
+      date: '2026-12-27',
+      title: '自定义 API 标准化接口',
+      points: [
+        'Postman 式：固定参数与 Agent 参数分离，支持 POST/GET 与 JSON/form/multipart 请求体。',
+        '连通测试提供请求/响应查看器；修复主管任务回合派发被误拒与长记忆正文截断。',
+      ],
+    },
+  ],
+  releasePrinciples: [
+    { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
+    { title: '验收边界', detail: '按「工作流工作区 → 频道 → 会话」进入作业；真实 OpenPLC 控制器在环 + SIL 性能模型的验收记录到 v0.38.2，不宣称物理 HIL。' },
+  ],
   distribution: '源码版本与已发布版本分开显示。安装时以 GitHub 发布页列出的资产与校验清单为准；npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
-  evidenceTitle: '历史验收回放',
-  evidence: '阅读 v0.26.0 验收报告',
-  evidenceContext: '本轮未写入设备，未用真实 harness 审批单验收，也未取得完整安全审计结论。',
+  evidenceTitle: '验收记录与回放',
+  evidenceLatest: '最新一轮（v0.38.2，2026-12-28）：真实 OpenPLC Runtime 在环 + PlantSim SIL 性能孪生，桌面端静默升级后复测持久化、自定义 API、非产线游戏任务与产线受治理下发。',
+  evidenceLinks: [
+    { title: '阅读 v0.38.2 持久化与全链路验收报告', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r68-persistence-acceptance/REPORT.md' },
+    { title: '阅读 v0.26.0 验收报告（下方回放的来源）', href: 'https://github.com/kingdol666/AgentWorkShop/blob/d5bae1814e58b94438f59b3ee46985c6501eabed/evidence/2026-12-03-session-flatness-release/REPORT.md' },
+  ],
+  evidenceContext: '回放取自 v0.26.0 的只读巡检：未写入设备，未用真实 harness 审批单验收，也未取得完整安全审计结论。',
   filmTitle: '90 秒看作业流程',
   filmIntro: '历史录制：v0.20.1 桌面应用在隔离模拟产线上完成取数、统计与交付。影片不代表当前界面或物理设备验收。',
   filmIndex: '查看分镜与字幕',
   filmLabel: 'AgentWorkShop 历史系统片，中文字幕',
 }
 
-const en: typeof zh = {
+const en: Copy = {
   category: 'Open-source agent workbench',
   intro: 'Run agent teams in your own environment. Ask in a session, assign work as a task, or connect a line to read telemetry, propose changes and verify readback under policy.',
   start: 'Quick start',
   workbench: 'Explore the Workbench',
   firstRun: 'Start with the mock engine. No model credentials, Docker, or devices required.',
+  heroAlt: 'AgentWorkShop 0.38.2 desktop workbench: Channels and sessions on the left, an agent reply with its tool calls in the middle, and an open file on the right',
+  heroCaption: 'Live capture from the v0.38.2 desktop app: a non-line workspace session where an agent builds a small game.',
   watch: 'Watch the demo',
   versionLink: 'Source version and downloads',
   example: 'Simulated line · Acceptance record',
@@ -121,13 +222,15 @@ const en: typeof zh = {
   ],
   captureAlt: 'AgentWorkShop capture with Channels and sessions on the left, and an agent reply and composer on the right',
   captureLink: 'Read the Workbench guide',
-  captureCaption: 'Historical acceptance capture (v0.25.0 era). It shows the timeline and task result, not the current sidebar layout.',
+  captureCaption: 'Live capture from the v0.38.2 desktop app: session rail, conversation timeline and a task result.',
   docTitle: 'Documentation by workflow',
   docIntro: 'Find the user guides or go straight to the developer reference.',
   docs: [
     { title: 'Install and run', detail: 'Requirements, offline package and first run', link: '/guide/getting-started' },
     { title: 'Memory and knowledge', detail: 'Private memory, team curation and experience scope', link: '/guide/memory-lifecycle' },
     { title: 'Approvals and device I/O', detail: 'HITL, control policies, device readback and audit', link: '/guide/hitl' },
+    { title: 'Custom API integration', detail: 'Postman-style interface: fixed vs agent params, connectivity test', link: '/guide/custom-api' },
+    { title: 'Data persistence and storage', detail: 'Where each kind of data lives, restart recovery, archive and cleanup', link: '/guide/storage' },
     { title: 'Data analysis and models', detail: 'EDA, AML and ontology', link: '/guide/eda' },
   ],
   reference: 'Developer reference',
@@ -137,13 +240,48 @@ const en: typeof zh = {
     { title: 'Plugins', link: '/plugins/' },
   ],
   releaseTitle: 'Source changes and downloads',
-  releasePoints: ['v0.38.2: DAQ sample statistics persistence — the dashboard cumulative-samples KPI and DAQ control-card stored counter now read the real persisted rows from the time-series DB (restored across restarts, incremented on writes, 30s refresh); per-run stored count kept as samplesStoredSession for the this-run pipeline funnel; v0.38.0: Postman-style custom API interface (fixed vs agent params, POST/GET, JSON/form/multipart, describe contract, connectivity request/response viewer); fixes aw-pi lead task-turn dispatch_task rejection and search_memory long-body truncation.', 'Dual governance gates: channel/line controlMode composes with per-binding mode, line manual outranks binding auto; switching to auto requires explicit confirm:true.', 'Follow Workflow Workspace → Channel → Session. Controller-in-the-loop + SIL performance-model acceptance is recorded through v0.38.2; it is not physical HIL.'],
+  releases: [
+    {
+      version: 'v0.38.2',
+      date: '2026-12-28',
+      title: 'DAQ sample statistics persistence',
+      points: [
+        'The dashboard cumulative-samples KPI and the DAQ control-card stored counter read real persisted rows from the time-series DB and survive restarts.',
+        'The per-run stored count is kept separately, so all three pipeline funnel bars share the this-run basis.',
+      ],
+    },
+    {
+      version: 'v0.38.1',
+      date: '2026-12-28',
+      title: 'Resumed-task settlement fix',
+      points: [
+        'A resumed task whose root budget already expired no longer stays “working”: it settles as failed with the reason recorded and can be re-dispatched after extending the budget.',
+      ],
+    },
+    {
+      version: 'v0.38.0',
+      date: '2026-12-27',
+      title: 'Postman-style custom API interface',
+      points: [
+        'Fixed params are separated from agent params; POST/GET with JSON/form/multipart bodies.',
+        'The connectivity test shows the request and response; fixes a lead task-turn dispatch rejection and long-memory truncation.',
+      ],
+    },
+  ],
+  releasePrinciples: [
+    { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
+    { title: 'Acceptance boundary', detail: 'Follow Workflow Workspace → Channel → Session. Controller-in-the-loop + SIL performance-model acceptance is recorded through v0.38.2; it is not physical HIL.' },
+  ],
   distribution: 'The source version is shown separately from published builds. Check GitHub for available assets and checksums; npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
-  evidenceTitle: 'Historical acceptance replay',
-  evidence: 'Read the v0.26.0 acceptance report',
-  evidenceContext: 'This run issued no control writes, did not exercise a live harness approval, and did not produce a complete security audit conclusion.',
+  evidenceTitle: 'Acceptance records and replay',
+  evidenceLatest: 'Latest round (v0.38.2, 2026-12-28): real OpenPLC Runtime in the loop with a PlantSim SIL performance twin; after a silent desktop upgrade, persistence, custom API, a non-line game task and a governed line dispatch were re-verified.',
+  evidenceLinks: [
+    { title: 'Read the v0.38.2 persistence and full-chain acceptance report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r68-persistence-acceptance/REPORT.md' },
+    { title: 'Read the v0.26.0 acceptance report (source of the replay below)', href: 'https://github.com/kingdol666/AgentWorkShop/blob/d5bae1814e58b94438f59b3ee46985c6501eabed/evidence/2026-12-03-session-flatness-release/REPORT.md' },
+  ],
+  evidenceContext: 'The replay is a read-only inspection from v0.26.0: it issued no control writes, did not exercise a live harness approval, and did not produce a complete security audit conclusion.',
   filmTitle: 'A workflow in 90 seconds',
   filmIntro: 'A historical recording: the v0.20.1 desktop app reads telemetry, computes statistics and delivers a report on an isolated simulated line. It does not depict the current UI or verify physical equipment.',
   filmIndex: 'Read the scene index and captions',

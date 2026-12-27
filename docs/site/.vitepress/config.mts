@@ -44,6 +44,8 @@ const zhGuide = [
   { text: 'IDD / RAG 插件集成', link: '/guide/idd-rag-plugins' },
   { text: '数据分析台账', link: '/guide/analysis-reports' },
   { text: '数据管理台与 EDA 工坊', link: '/guide/eda' },
+  { text: '自定义 API 集成', link: '/guide/custom-api' },
+  { text: '数据持久化与存储', link: '/guide/storage' },
   { text: '产线级权限', link: '/guide/line-permissions' },
   { text: '第一次 Agent × 产线会话', link: '/guide/first-session' },
   { text: '版本历史', link: '/guide/changelog' },
@@ -72,6 +74,8 @@ const enGuide = [
   { text: 'IDD / RAG plugin integration', link: '/en/guide/idd-rag-plugins' },
   { text: 'Data-analysis ledger', link: '/en/guide/analysis-reports' },
   { text: 'Data workbench & EDA studio', link: '/en/guide/eda' },
+  { text: 'Custom API integration', link: '/en/guide/custom-api' },
+  { text: 'Data persistence & storage', link: '/en/guide/storage' },
   { text: 'Line-level permissions', link: '/en/guide/line-permissions' },
   { text: 'Your first agent × line session', link: '/en/guide/first-session' },
   { text: 'Version history', link: '/en/guide/changelog' },
@@ -81,7 +85,7 @@ const guideSections = [
   { zh: '快速开始', en: 'Get started', pages: ['getting-started', 'first-session', 'configuration'] },
   { zh: 'Agent 工作台', en: 'Agent Workbench', pages: ['harness-ui', 'channels-sessions', 'multi-harness', 'projects', 'agent-prefabs', 'memory-lifecycle', 'memory-graph', 'rsi', 'governed-learning', 'idd-rag-plugins'] },
   { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'connection-protocol', 'line-permissions', 'hitl', 'recipe-versions'] },
-  { zh: '数据与建模', en: 'Data and modeling', pages: ['eda', 'analysis-reports', 'aml', 'ontology'] },
+  { zh: '数据与建模', en: 'Data and modeling', pages: ['eda', 'custom-api', 'storage', 'analysis-reports', 'aml', 'ontology'] },
   { zh: '版本与许可', en: 'Releases and license', pages: ['changelog', 'license'] },
 ]
 

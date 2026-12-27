@@ -11,6 +11,8 @@ defineProps<{
   daqOnline: number | null
   daqTotal: number | null
   samplesStored: number | null
+  /** 本次运行新增入库数(累计值来自时序库、跨重启保持;并排显示免得重启后被误读成归零) */
+  samplesStoredSession?: number | null
   writeRate: number | null
   /** null = 告警快照未成功加载;0 = 已确认无告警(不能把确认零显示成未知) */
   alarmCount: number | null
@@ -40,10 +42,16 @@ const { t } = useI18n()
         <span class="aw-readout">{{ daqOnline ?? "—" }}<small v-if="daqTotal !== null">/{{ daqTotal }}</small></span>
       </span>
     </div>
-    <div class="aw-gauge">
+    <div
+      class="aw-gauge"
+      :title="samplesStored !== null || samplesStoredSession != null ? t('home.kpi.samplesTip') : undefined"
+    >
       <span class="aw-gauge-label">{{ t('home.kpi.samples') }}</span>
       <span class="aw-gauge-value">
-        <span class="aw-readout">{{ samplesStored ?? "—" }}</span>
+        <span class="aw-readout">{{ samplesStored ?? "—" }}<small
+          v-if="samplesStoredSession != null"
+          :title="t('home.kpi.samplesSessionTip')"
+        > +{{ samplesStoredSession }} {{ t('home.kpi.samplesSession') }}</small></span>
       </span>
     </div>
     <div class="aw-gauge">

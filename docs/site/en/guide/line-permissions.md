@@ -19,6 +19,20 @@ Creating lines, DAQ nodes or DCW nodes is `admin`-only (other roles get 403
 `decimals`, `stepLimit`, `writeLockSeconds` and `lineId` on DCW nodes. A regular user
 granted 'Operate' can dispatch and operate, but cannot change the connection topology.
 
+## Managers and owners (since v0.37.0)
+
+Above 'Read-only' / 'Operate' there is a **manager** grant tier. The user who creates a line becomes its owner and holds manager on it; the super administrator (`admin`) is not constrained by line grants.
+
+| Tier | DAQ nodes | DCW nodes | Line management (edit / delete / grants) |
+|---|---|---|---|
+| None | hidden | hidden | ✕ |
+| Read-only | read | ✕ | ✕ |
+| Operate | read | read + write | ✕ |
+| manager | read | read + write | Own line: edit / delete / view and assign grants (cannot grant manager, cannot change own grants) |
+| Super administrator | all lines | all lines | all lines, unconstrained by grants |
+
+The effective access mode is still none / readonly / operate (manager counts as operate). Line-grant endpoints: `GET` / `PUT /api/workshop/dcw/lines/:id/permissions`; a manager who is not a super administrator can only assign 'Read-only' / 'Operate', and overreach returns 403 (`ADMIN_REQUIRED` / `LINE_SELF_GRANT_DENIED`).
+
 ## Management entry
 
 After an administrator signs in, the sidebar shows **Permissions** (`/permissions`,
