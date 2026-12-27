@@ -1,3 +1,9 @@
+## v0.38.3 — Archive before the retention sweep, inserted-row sample totals (2026-12-28)
+
+- **Live-found fix**: the retention sweep (every 30 min) deleted expired samples ahead of the archive job (every 6 h); complete UTC days are now archived as gzip JSONL before deletion (paged with event-loop yields, .late blocks for late rows, source kept on failure). The storage data path from Settings takes effect; persisted statistics use a cache plus write deltas (PR #430).
+- **Live-found fix**: the stored-sample total increments by the rows actually inserted, so redelivered duplicate samples no longer inflate it (PR #431); the dashboard samples gauge shows "+N this run".
+- **Docs**: new "Custom API integration" and "Data persistence & storage" guides; site home layout refreshed with the v0.38.2 acceptance report (PR #432).
+
 ## v0.38.2 — DAQ sample statistics persistence: cumulative stored count restored across restarts (2026-12-28)
 
 - **Live-found fix**: the dashboard "累计采集样本" / DAQ control card "入库" counters reset on restart; they now read the real persisted row count from the time-series DB (cumulative across restarts, incremented on writes, 30s refresh). The per-run stored count is kept as `samplesStoredSession` for the this-run pipeline funnel (PR #428).
