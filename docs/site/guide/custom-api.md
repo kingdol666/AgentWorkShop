@@ -22,17 +22,17 @@
 | 方法 | GET / POST / PUT / PATCH / DELETE；GET 不能带请求体 |
 | Base URL + 路径 | 路径里的 `{name}` 由 path 参数填充，未填会被拒绝（`API_PATH_PARAM_MISSING`） |
 | 参数（Postman 式） | 见上节，最多 80 个 |
-| 请求头 | JSON 对象；值里可写 `{{SECRET:REF}}` 引用凭据，不落明文 |
+| 请求头 | JSON 对象；值里可写 <span v-pre>`{{SECRET:REF}}`</span> 引用凭据，不落明文 |
 | 认证 | none / bearer（`Authorization: Bearer <token>`）/ header（自定义头名，默认 `X-Api-Token`）；token 来自凭据引用名 |
 | 请求体类型 | 无 / JSON / Form（x-www-form-urlencoded）/ Multipart |
-| JSON 请求体模板 | JSON，`{{param}}` 由 Agent 参数填充，缺参会拒绝（`API_BODY_PARAM_MISSING`） |
+| JSON 请求体模板 | JSON，<span v-pre>`{{param}}`</span> 由 Agent 参数填充，缺参会拒绝（`API_BODY_PARAM_MISSING`） |
 | 超时 / 最大响应 | 默认 15 000 ms（1–60 s）、8 MiB（1 KiB–32 MiB） |
 | 响应格式与 dataPath | auto / json / csv / text；`dataPath` 指向 JSON 响应里行数组的点路径 |
 | 输出字段 | 最多 100 个：name、path（点路径，支持 `[*]`）、type、unit、description、aggregate |
 | 描述 | 注入 Agent 的工具/资源说明——写清楚这个接口返回什么、适合回答什么问题 |
 | 绑定产线（可选） | 绑定后该产线的频道成员只读可见这个 API |
 
-凭据只从环境变量或凭据库读取：`{{SECRET:REF}}` 依次查环境变量 `AW_SECRET_<REF>`（大写，非字母数字换成 `_`）、运行时凭据库、旧版 `secret.<name>` 设置。解析不到时，请求头整个不发送；请求体里的占位符解析不到则直接返回 400——占位符永远不会原样发出去。
+凭据只从环境变量或凭据库读取：<span v-pre>`{{SECRET:REF}}`</span> 依次查环境变量 `AW_SECRET_<REF>`（大写，非字母数字换成 `_`）、运行时凭据库、旧版 `secret.<name>` 设置。解析不到时，请求头整个不发送；请求体里的占位符解析不到则直接返回 400——占位符永远不会原样发出去。
 
 ### 请求体类型
 

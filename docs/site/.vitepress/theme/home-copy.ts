@@ -28,23 +28,23 @@ interface Copy {
   console: string
   message: string
   task: string
-  cases: Record<'task' | 'message', { request: string; source: string; label: string; value: string; unit: string; result: string; boundary: string }>
+  cases: Record<'task' | 'message', { request: string, source: string, label: string, value: string, unit: string, result: string, boundary: string }>
   workflows: string
   workspacePath: string[]
   workspaceNote: string
   workflowIntro: string
-  routes: { mark: string; title: string; detail: string; link: string; action: string }[]
+  routes: { mark: string, title: string, detail: string, link: string, action: string }[]
   captureAlt: string
   captureLink: string
   captureCaption: string
   docTitle: string
   docIntro: string
-  docs: { title: string; detail: string; link: string }[]
+  docs: { title: string, detail: string, link: string }[]
   reference: string
-  references: { title: string; link: string }[]
+  references: { title: string, link: string }[]
   releaseTitle: string
   releases: ReleaseEntry[]
-  releasePrinciples: { title: string; detail: string }[]
+  releasePrinciples: { title: string, detail: string }[]
   distribution: string
   releaseNotes: string
   releaseAssets: string

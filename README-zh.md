@@ -69,9 +69,9 @@ pnpm dev
 桌面端默认进入 IDE 工作区视图：左侧文件树自动展开当前会话目录或已登记项目文件夹（可切换项目或登记其他文件夹），中间多标签编辑器支持搜索、面包屑、保存与 revision 冲突保护，右侧 Agent 对话 dock 会把当前打开文件的工作区相对路径与选区行号注入会话提示词。除文本与代码外，IDE 还支持真实文档：DOCX/PPTX 原生 OOXML 编辑、PDF 页面编辑（旋转/增删/调整顺序）、XLSX 单元格与公式编辑，以及 PNG/JPEG/GIF/WebP/BMP 预览，所有格式保存都带 revision 冲突保护。工具调用汇总已读取/已执行/已修改项，并可点击查看带行号的文件内容或差异。
 
 <p align="center">
-  <img src="./docs/site/public/workbench/session-console.webp" alt="AgentWorkShop 工作台：频道与会话侧栏、对话时间线、任务结果块" width="92%">
+  <img src="./docs/site/public/workbench/workbench-0382.webp" alt="AgentWorkShop 桌面工作台（v0.38.2）：频道与会话侧栏、IDE 文件树中打开的 Agent 开发的小游戏、带任务线与主管验收说明的 Agent 对话 dock" width="92%">
 </p>
-<p align="center"><sub>历史验收截图（v0.25.0 阶段，不代表当前侧栏）：左侧为频道与会话，中间是对话时间线与已完成的任务结果。<a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">证据</a></sub></p>
+<p align="center"><sub>v0.38.2 桌面端实机截图（非产线工作区）：Agent 团队在会话工作目录里开发出 <code>game2/index.html</code>（单文件 Canvas 小游戏），主管核对文件后把验收结论沉淀到频道共享记忆。<a href="./evidence/2026-12-28-r68-persistence-acceptance/REPORT.md">证据</a></sub></p>
 
 ## 目录
 

@@ -22,17 +22,17 @@ Each parameter has a name, a location (query / path / header / body / form), a t
 | Method | GET / POST / PUT / PATCH / DELETE; GET cannot carry a body |
 | Base URL + path | `{name}` placeholders in the path are filled from path params; a missing one is rejected (`API_PATH_PARAM_MISSING`) |
 | Parameters (Postman-style) | See above; up to 80 |
-| Headers | JSON object; values may use `{{SECRET:REF}}` to reference a credential, never plaintext |
+| Headers | JSON object; values may use <span v-pre>`{{SECRET:REF}}`</span> to reference a credential, never plaintext |
 | Auth | none / bearer (`Authorization: Bearer <token>`) / header (custom header name, default `X-Api-Token`); the token comes from the credential reference |
 | Body type | none / JSON / Form (x-www-form-urlencoded) / Multipart |
-| JSON body template | JSON; `{{param}}` is filled from agent params, a missing one is rejected (`API_BODY_PARAM_MISSING`) |
+| JSON body template | JSON; <span v-pre>`{{param}}`</span> is filled from agent params, a missing one is rejected (`API_BODY_PARAM_MISSING`) |
 | Timeout / max response | Default 15 000 ms (1–60 s) and 8 MiB (1 KiB–32 MiB) |
 | Response format and dataPath | auto / json / csv / text; `dataPath` is the dot-path to the rows array in a JSON response |
 | Output fields | Up to 100: name, path (dot-path, `[*]` supported), type, unit, description, aggregate |
 | Description | Injected into the agent as the tool/resource description — say what the endpoint returns and which questions it answers |
 | Line binding (optional) | Members of channels bound to that line see the API read-only |
 
-Credentials come only from environment variables or the credential store: `{{SECRET:REF}}` resolves in order from the environment variable `AW_SECRET_<REF>` (upper-cased, non-alphanumerics become `_`), the runtime credential store, then the legacy `secret.<name>` setting. If it cannot be resolved, the header is not sent at all, and an unresolved placeholder in a body template returns 400 — a placeholder is never sent as-is.
+Credentials come only from environment variables or the credential store: <span v-pre>`{{SECRET:REF}}`</span> resolves in order from the environment variable `AW_SECRET_<REF>` (upper-cased, non-alphanumerics become `_`), the runtime credential store, then the legacy `secret.<name>` setting. If it cannot be resolved, the header is not sent at all, and an unresolved placeholder in a body template returns 400 — a placeholder is never sent as-is.
 
 ### Body types
 

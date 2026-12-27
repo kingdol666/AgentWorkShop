@@ -17,7 +17,9 @@ const en = read('i18n/locales/en.ts')
 
 test('R69 量规带声明 samplesStoredSession 并与累计值并排渲染', () => {
   assert.match(gauge, /samplesStoredSession\?: number \| null/)
-  assert.match(gauge, /\{\{ samplesStored \?\? "—" \}\}<small[\s\S]{0,200}v-if="samplesStoredSession != null"[\s\S]{0,400}\+ \{\{ samplesStoredSession \}\} \{\{ t\('home\.kpi\.samplesSession'\) \}\}/)
+  // 累计读数后面紧跟同一个 aw-readout 里的 <small v-if="samplesStoredSession != null">
+  assert.match(gauge, /\{\{ samplesStored \?\? [^}]+\}\}<small\s+v-if="samplesStoredSession != null"/)
+  assert.match(gauge, />\s*\+\{\{ samplesStoredSession \}\} \{\{ t\('home\.kpi\.samplesSession'\) \}\}<\/small>/)
   // 累计值与本次运行各自有口径提示
   assert.match(gauge, /t\('home\.kpi\.samplesTip'\)/)
   assert.match(gauge, /t\('home\.kpi\.samplesSessionTip'\)/)

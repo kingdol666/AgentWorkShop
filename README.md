@@ -69,9 +69,9 @@ The [simulated-line walkthrough](https://kingdol666.github.io/AgentWorkShop/en/g
 The desktop Workbench opens in an IDE workspace view by default: the explorer auto-expands the current session directory or registered project folder (switch projects or register another folder), the middle multi-tab editor provides file search, breadcrumbs, save and revision conflict protection, and the right Agent chat dock injects the open file’s workspace-relative path and selected line range into the session prompt. Beyond text and code, the IDE opens and edits real documents: DOCX and PPTX with native OOXML editing, PDF page editing (rotate, add/delete/reorder pages), XLSX workbook cells and formulas, plus PNG/JPEG/GIF/WebP/BMP previews; each format saves back with revision conflict protection. Tool calls summarize read/run/edited items and open line-numbered file content or diffs on click.
 
 <p align="center">
-  <img src="./docs/site/public/workbench/session-console.webp" alt="The AgentWorkShop Workbench: channel and session rail, conversation timeline, and task result block" width="92%">
+  <img src="./docs/site/public/workbench/workbench-0382.webp" alt="The AgentWorkShop desktop workbench (v0.38.2): channel and session rail, IDE file tree with an agent-built game open in the editor, and the Agent dock with task lines and the lead's acceptance note" width="92%">
 </p>
-<p align="center"><sub>Historical acceptance capture (v0.25.0-era; not the current sidebar): sessions on the left, the conversation timeline, and a completed task result. <a href="./evidence/2026-12-03-session-sharing-ui/REPORT.md">Evidence</a></sub></p>
+<p align="center"><sub>Live capture from the v0.38.2 desktop app in a non-line workspace: the agent team built <code>game2/index.html</code> (a single-file canvas game) in the session's working directory, and the lead verified the files and recorded the acceptance in the shared channel memory. <a href="./evidence/2026-12-28-r68-persistence-acceptance/REPORT.md">Evidence</a></sub></p>
 
 ## Contents
 
