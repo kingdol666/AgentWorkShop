@@ -5310,13 +5310,13 @@
   {
     "name": "custom_api_query",
     "label": "Custom API Query",
-    "description": "调用你绑定（kind=api）或频道绑线只读可见的自定义 API 数据源（外部数据库/业务系统 REST 接口），按用户自定义参数 schema、描述与输出字段映射取数；不是内置 daq_query。action=stats（默认，返回结构化字段数值统计/样例）、rows（行样例）、raw（原始响应截断）、export（原始响应/表单文件导出到数据目录 api-exports 并写 manifest sha256，返回文件路径）、list（列出可见 API 及参数/输出定义）。授权只读；未绑定/越权/停用/私有地址/非法参数 fail-closed 拒绝。",
+    "description": "调用你绑定（kind=api）或频道绑线只读可见的自定义 API 数据源（外部数据库/业务系统 REST 接口，Postman 式标准化接口）。你只需调用本工具并传入该 API 的「Agent 参数」（在 list/describe 或工具描述中列出，带描述与必填标记）；固定参数（认证 token、租户等）由平台装配、不要传入（传入会被拒绝）。action=stats（默认，返回结构化字段数值统计/样例）、rows（行样例）、raw（原始响应截断）、export（原始响应/表单文件导出到数据目录 api-exports 并写 manifest sha256，返回文件路径）、list（列出可见 API 及其 Agent 参数/输出定义）、describe（查看某个 API 的标准入参契约）。授权只读；未绑定/越权/停用/私有地址/非法参数 fail-closed 拒绝。",
     "parameters": {
       "type": "object",
       "properties": {
         "api_id": { "type": "string", "description": "自定义 API 数据源 id（来自列表/绑定描述；缺省列出可见 API）" },
-        "action": { "type": "string", "enum": ["stats", "rows", "raw", "export", "list"], "description": "stats 统计摘要（默认）；rows 行样例；raw 原始响应；export 导出原始文件；list 列出可见 API" },
-        "params": { "type": "object", "description": "按该 API 参数 schema 传参（query/path/header/body）；必填/类型/枚举在平台校验" },
+        "action": { "type": "string", "enum": ["stats", "rows", "raw", "export", "list", "describe"], "description": "stats 统计摘要（默认）；rows 行样例；raw 原始响应；export 导出原始文件；list 列出可见 API；describe 查看标准入参契约" },
+        "params": { "type": "object", "description": "只传该 API 的 Agent 参数（query/path/header/body/form，名称与描述见 list/describe）；固定参数由平台装配，传入未声明的参数会被拒绝" },
         "limit": { "type": "number", "description": "返回/样例行数上限（stats 默认 5，rows 默认 20，最大 50）" },
         "file_name": { "type": "string", "description": "export 导出文件名（安全化处理；缺省 response.<ext>）" },
         "raw_max_chars": { "type": "number", "description": "raw 动作返回的字符上限（默认 4000，最大 20000）" }
