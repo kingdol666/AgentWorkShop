@@ -272,6 +272,18 @@ async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
   }
 }
 
+/** 早于截止的样本分布在哪些 UTC 日（按日升序，最多 limit 个）；表不存在等读取失败返回 null */
+function listExpiredDays(db: DatabaseSync, table: ArchiveTable, cutoffMs: number, limit: number): number[] | null {
+  try {
+    const rows = db.prepare(`SELECT DISTINCT CAST(ts_ms / ${DAY_MS} AS INTEGER) AS d FROM ${table.name} WHERE ${condOf(table)} ORDER BY d ASC LIMIT ?`)
+      .all(...bindOf(table, cutoffMs), limit) as Array<{ d: number }>
+    return rows.map(r => Number(r.d))
+  }
+  catch {
+    return null
+  }
+}
+
 /** 归档某张表里「完整早于 cutoffMs」的 UTC 日：先写文件+manifest，再删同一批行。 */
 async function archiveCutoffRange(db: DatabaseSync, table: ArchiveTable, cutoffMs: number, ctx: ArchiveContext): Promise<{
   plan: ArchiveResult['plan']
@@ -282,16 +294,9 @@ async function archiveCutoffRange(db: DatabaseSync, table: ArchiveTable, cutoffM
   const out = { plan: [], entries: [], deleted: 0, bytes: 0 } as { plan: ArchiveResult['plan'], entries: StorageArchiveEntry[], deleted: number, bytes: number }
   const cond = condOf(table)
   const bind = bindOf(table, cutoffMs)
-  let days: number[] = []
-  try {
-    // 多取一天：返回的最新那天可能尚未完整过期，过滤后仍能凑满 maxDays 个可归档日
-    const rows = db.prepare(`SELECT DISTINCT CAST(ts_ms / ${DAY_MS} AS INTEGER) AS d FROM ${table.name} WHERE ${cond} ORDER BY d ASC LIMIT ?`)
-      .all(...bind, ctx.maxDays + 1) as Array<{ d: number }>
-    days = rows.map(r => Number(r.d))
-  }
-  catch {
-    return out // 旧库无帧表等：该表无事可做
-  }
+  // 多取一天：返回的最新那天可能尚未完整过期，过滤后仍能凑满 maxDays 个可归档日；旧库无帧表等 → null
+  const days = listExpiredDays(db, table, cutoffMs, ctx.maxDays + 1)
+  if (!days) return out
   for (const day of days) {
     const dayStartMs = day * DAY_MS
     const dayEndMs = dayStartMs + DAY_MS

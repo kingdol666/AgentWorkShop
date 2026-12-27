@@ -13,13 +13,9 @@ process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
 process.env.AW_HOME = HOME
 process.env.AW_DATA_DIR = DATA_DIR
-writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({
-  'storage.archiveAfterDays': 30,
-  'storage.vacuumAfterArchive': false,
-  'storage.cacheRetentionDays': 7,
-  'storage.keepExports': 2,
-  'storage.archiveRetentionDays': 365,
-}))
+// runtime-settings.json 正式结构：覆盖项在 overrides 层（readSettings 只读这一层）
+const SETTINGS = { 'storage.archiveAfterDays': 30, 'storage.vacuumAfterArchive': false, 'storage.cacheRetentionDays': 7, 'storage.keepExports': 2, 'storage.archiveRetentionDays': 365 }
+writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), overrides: SETTINGS }))
 mkdirSync(DATA_DIR, { recursive: true })
 
 const { resolveRunMode, dataDirFor } = await import('../shared/config/home.mjs')
@@ -47,14 +43,12 @@ function seedTsdb(): void {
 
 test('R66 存储: storage.dataDir 设置可覆盖默认数据根，AW_DATA_DIR 环境变量优先', () => {
   const custom = resolve(HOME, 'custom-data')
-  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ 'storage.dataDir': custom, 'storage.archiveAfterDays': 30, 'storage.vacuumAfterArchive': false }))
+  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), overrides: { ...SETTINGS, 'storage.dataDir': custom } }))
   const rm = resolveRunMode({ cwd: HOME, env: { AW_MODE: 'home', AW_HOME: HOME } })
-  assert.equal(rm.dataDir, custom)
+  assert.equal(rm.dataDir, custom, 'overrides 层的 storage.dataDir 必须生效（R69：此前只读平铺键，设置页写入永不生效）')
   assert.equal(dataDirFor(HOME, { AW_MODE: 'home', AW_HOME: HOME }), custom)
   assert.equal(dataDirFor(HOME, { AW_MODE: 'home', AW_HOME: HOME, AW_DATA_DIR: resolve(HOME, 'forced') }), resolve(HOME, 'forced'))
-  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({
-    'storage.archiveAfterDays': 30, 'storage.vacuumAfterArchive': false, 'storage.cacheRetentionDays': 7, 'storage.keepExports': 2, 'storage.archiveRetentionDays': 365,
-  }))
+  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), overrides: SETTINGS }))
 })
 
 test('R66 存储: 预演不落盘；归档 gzip JSONL 可读、sha256 校验、旧行删除新行保留、幂等', async () => {
