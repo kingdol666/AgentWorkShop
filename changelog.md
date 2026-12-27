@@ -1,3 +1,8 @@
+## v0.37.1 — 设置页提示词/存储面板注册修复（2026-12-27）
+
+- **修复**: 0.37.0 实机 UI 验证发现设置页 RuntimePane 中 `PromptEditorPanel` / `StorageMaintenancePanel` 未显式导入，Nuxt 自动导入名为 `SettingsPromptEditorPanel` / `SettingsStorageMaintenancePanel`，导致两个面板在页面中未渲染；现显式导入并新增源码契约测试（PR #422）。
+- **验证**: `tests/r66-settings-panels.test.ts` 通过；0.37.1 重新构建后 UI 访问设置页可见「模式提示词管理」「数据存储与归档/清理」面板。
+
 ## v0.37.0 — 自定义API数据源 / 存储归档清理 / 观察模式与模式提示词 / 产线用户权限（2026-12-27）
 
 - **自定义 API 数据源与自定义工具**: 新增一等 CustomApiNode（参数 schema、输出字段映射、描述、方法/路径/头/凭据引用/超时/响应格式），管理 API + 数据管理台「自定义 API」页签；严格出网仅允许 http/https，拒绝 localhost/环回/私网/保留地址并做 DNS pin 与逐跳重定向重校验；绑定 kind=api 后自动向 Agent 注入 custom_api_query（list/stats/rows/raw/export，export 将原始响应/表单文件落 api-exports 并生成 sha256 manifest）。支持外部数据库/业务 REST 按需取数，区别于内置 daq_query。

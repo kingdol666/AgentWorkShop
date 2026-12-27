@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import RuntimeGroupSection from './RuntimeGroupSection.vue'
 import PluginsSection from './PluginsSection.vue'
+import PromptEditorPanel from './PromptEditorPanel.vue'
+import StorageMaintenancePanel from './StorageMaintenancePanel.vue'
 import { provideRuntimeConfigDraft } from '@/app/composables/workshop/useRuntimeConfigDraft'
 import { provideSettingsGroups } from '@/app/composables/workshop/useSettingsGroups'
 import { providePluginAdmin } from '@/app/composables/workshop/usePluginAdmin'
