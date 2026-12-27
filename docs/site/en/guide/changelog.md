@@ -1,3 +1,7 @@
+## v0.38.2 — DAQ sample statistics persistence: cumulative stored count restored across restarts (2026-12-28)
+
+- **Live-found fix**: the dashboard "累计采集样本" / DAQ control card "入库" counters reset on restart; they now read the real persisted row count from the time-series DB (cumulative across restarts, incremented on writes, 30s refresh). The per-run stored count is kept as `samplesStoredSession` for the this-run pipeline funnel (PR #428).
+
 ## v0.38.1 — settle budget-exhausted tasks on resume (2026-12-28)
 
 - **Live-found fix**: a resumed task whose root budget already expired could never start and stayed WORKING at 0%; it now settles as FAILED with the reason recorded, ready to be re-dispatched after extending the budget (PR #426).
