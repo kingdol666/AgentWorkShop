@@ -27,7 +27,7 @@ import { getAgentNodeBindingRepo, type AgentNodeBinding } from '../node-bindings
 import { getDcwController } from '../../dcw/dcw-controller'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getActiveLineRun } from '../../dcw/line-run'
-import { executionModeOfAgent } from '../execution-mode'
+import { executionModeOfAgent, observeWriteRejectedText } from '../execution-mode'
 import { resolveEffectiveMode } from '../../shared/execution-mode-policy'
 import { settingOf } from '../../settings'
 
@@ -83,6 +83,13 @@ export function assertRecipeOperation(
   targetNodeIds?: string[],
 ): RecipeGateResult {
   const opLabel = op === 'update' ? '参数写入' : op === 'dispatch' ? '下发' : op === 'trial' ? '试验下发' : '回退'
+  // 观察模式（频道或产线级）物理零写：在授权/运行门之前直接 fail-closed 拒绝，不产生 HITL 卡
+  const gateLineId = recipe.lineId ?? ''
+  const gateLineMode = gateLineId ? getDcwLineRepo().controlModeOf(gateLineId) : 'manual'
+  const gateChannelMode = executionModeOfAgent(agentId)
+  if (gateChannelMode === 'observe' || gateLineMode === 'observe') {
+    return { ok: false, text: observeWriteRejectedText(opLabel) }
+  }
   // ① 绑定门(三轨):recipe=单配方操作权;line-recipe=产线配方管理权;dcw=点位写授权(兼下发收窄器)
   const bindings = getAgentNodeBindingRepo().byAgent(agentId)
   const recipeBinding = bindings.find(b => b.kind === 'recipe' && b.nodeId === recipe.id)
@@ -152,8 +159,8 @@ export function assertRecipeOperation(
   //    auto 也强制人工审批 —— 手动模式下人类必须过目每一次写动作。
   //    频道层钳位(2026-10-28 三模式):Agent 所属频道 executionMode='manual' 时同理强制;
   //    'auto'(中性缺省)/'observe'(分发层已拒写,不可达)不改变本判定。
-  const lineMode = recipe.lineId ? getDcwLineRepo().controlModeOf(recipe.lineId) : 'manual'
-  const channelMode = executionModeOfAgent(agentId)
+  const lineMode = gateLineMode
+  const channelMode = gateChannelMode
   // ⑤ 全局开关:security.recipeDispatchApproval(设置页「配方下发人工审批」)开启时,
   //    dispatch/trial 即便 auto 绑定也挂审批 —— 与设置项声明的语义一致
   //    (trial/apply 下发前挂起;update/rollback 不写设备,不受此闸影响)。
@@ -211,6 +218,7 @@ export function assertRecipeCreate(agentId: string, lineId: string): { ok: true,
   }
   const lineMode = getDcwLineRepo().controlModeOf(lineId)
   const channelMode = executionModeOfAgent(agentId)
+  if (lineMode === 'observe' || channelMode === 'observe') return { ok: false, text: observeWriteRejectedText('新建配方') }
   const effective = resolveEffectiveMode({ channelMode, lineMode, bindingModes: bindings.filter(b => b.kind === 'dcw' || b.kind === 'recipe' || b.kind === 'line-recipe').map(b => b.mode) })
   return { ok: true, hitlRequired: effective.mode === 'manual' || effective.mode === 'observe' }
 }

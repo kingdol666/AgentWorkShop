@@ -58,7 +58,7 @@ export function executionModeOfAgent(agentId: string): ExecutionMode {
 /** R42：三层有效模式（channel × line 总闸 × 写相关绑定 mode），统一走共享纯函数。 */
 export function effectiveModeOfAgent(agentId: string): EffectiveModeResult {
   const channelMode = executionModeOfAgent(agentId)
-  let lineMode: 'manual' | 'auto' = 'manual'
+  let lineMode: 'manual' | 'auto' | 'observe' = 'manual'
   let bindingModes: Array<'manual' | 'auto'> = []
   try {
     const bindings = getAgentNodeBindingRepo().byAgent(agentId).filter(b => b.kind === 'dcw' || b.kind === 'recipe' || b.kind === 'line-recipe')
@@ -82,7 +82,7 @@ export function effectiveModeOfAgent(agentId: string): EffectiveModeResult {
         }
         catch { return 'manual' }
       })
-      lineMode = modes.every(m => m === 'auto') ? 'auto' : 'manual'
+      lineMode = modes.some(m => m === 'observe') ? 'observe' : (modes.every(m => m === 'auto') ? 'auto' : 'manual')
     }
   }
   catch { /* 读取失败 fail-safe manual */ }
@@ -100,8 +100,8 @@ export function effectiveModePromptForAgent(agentId: string): string {
  * 频道 manual 或产线 manual 或绑定 manual 任一成立即挂审批 —— 三层全 auto 才免批。
  * observe 频道不会走到写动作(注入面摘除 + 分发守卫拒写),本函数无需处理 observe。
  */
-export function effectiveHitlRequired(channelMode: ExecutionMode, lineMode: 'auto' | 'manual', bindingMode: 'auto' | 'manual'): boolean {
-  return channelMode === 'manual' || lineMode === 'manual' || bindingMode === 'manual'
+export function effectiveHitlRequired(channelMode: ExecutionMode, lineMode: 'auto' | 'manual' | 'observe', bindingMode: 'auto' | 'manual'): boolean {
+  return channelMode === 'manual' || channelMode === 'observe' || lineMode === 'manual' || lineMode === 'observe' || bindingMode === 'manual'
 }
 
 export interface ExecutionModeDecision {

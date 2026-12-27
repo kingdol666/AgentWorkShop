@@ -39,6 +39,7 @@ let loadSeq = 0
 const kindOptions = computed(() => [
   { value: 'daq', label: t('sessionManage.runtime.bindingKindDaq') },
   { value: 'dcw', label: t('sessionManage.runtime.bindingKindDcw') },
+  { value: 'api', label: t('sessionManage.runtime.bindingKindApi') },
   { value: 'recipe', label: t('sessionManage.runtime.bindingKindRecipe') },
   { value: 'line-recipe', label: t('sessionManage.runtime.bindingKindLineRecipe') },
 ])
@@ -52,6 +53,9 @@ const resourceOptions = computed(() => {
   }
   if (kind.value === 'dcw') {
     return data.resources.dcwNodes.filter(n => !bound.has(n.id)).map(n => ({ value: n.id, label: `${n.name} · ${n.id}` }))
+  }
+  if (kind.value === 'api') {
+    return (data.resources.apiNodes ?? []).filter(n => !bound.has(n.id)).map(n => ({ value: n.id, label: `${n.name} · ${n.id}` }))
   }
   if (kind.value === 'recipe') {
     return data.resources.recipes.filter(r => !bound.has(r.id)).map(r => ({ value: r.id, label: `${r.name} · v${r.version}` }))

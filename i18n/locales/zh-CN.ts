@@ -2225,6 +2225,7 @@ export default {
       bindingKind: '类型',
       bindingKindDaq: '数采节点',
       bindingKindDcw: '写控节点',
+      bindingKindApi: '自定义 API 数据源',
       bindingKindRecipe: '单个配方',
       bindingKindLineRecipe: '产线配方管理',
       bindingResource: '对象',

@@ -32,7 +32,7 @@ export interface LineView {
    *  - 'auto':按各绑定的 mode 语义(auto 免批);manual→auto 切换须显式 confirm:true。
    * 存量数据无此字段时按 'manual' 生效(读侧归一,见 DcwLineRepo.controlModeOf)。
    */
-  controlMode?: 'auto' | 'manual'
+  controlMode?: 'auto' | 'manual' | 'observe'
   /**
    * 是否为模拟器产线(C9/A9):只有 simulated=true 的线允许发起"模拟参数试验";
    * 真实线缺失该字段 = false(默认拒绝)。建线时由 seed/bench 脚本显式置位。
@@ -50,7 +50,7 @@ export interface LineInput {
   simulated?: boolean
   simSceneId?: string
   /** 线级控制模式总闸;缺省 'manual';manual→auto 须 confirm:true(服务端强制) */
-  controlMode?: 'auto' | 'manual'
+  controlMode?: 'auto' | 'manual' | 'observe'
   /** manual→auto 的显式风险确认(严格 === true;仅 patch 入参用,不落盘) */
   confirm?: boolean
 }

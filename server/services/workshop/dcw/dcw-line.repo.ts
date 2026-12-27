@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { dcwLineColorFor, type LineInput, type LineView } from '../../../../shared/dcw-protocol'
 import { ensureDataDir } from '@/shared/config/home.mjs'
 import { AppError, ErrorCodes } from '../../../utils/errors'
-import { resolveModeChange } from '../agents/binding-mode'
 import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
 
 // 配置根 .AgentWorkShop/data（ensureDataDir 自动迁移旧 cwd/server/data 位置）
@@ -36,9 +35,10 @@ export class DcwLineRepo {
     return this.list.find(l => l.id === id)
   }
 
-  /** 线级控制模式总闸(读侧归一):存量数据无字段按 'manual'(fail-safe)生效 */
-  controlModeOf(id: string): 'auto' | 'manual' {
-    return this.byId(id)?.controlMode === 'auto' ? 'auto' : 'manual'
+  /** 线级控制模式总闸(读侧归一):auto / manual / observe；存量无字段按 manual(fail-safe) */
+  controlModeOf(id: string): 'auto' | 'manual' | 'observe' {
+    const m = this.byId(id)?.controlMode
+    return m === 'auto' || m === 'observe' ? m : 'manual'
   }
 
   create(input: LineInput): LineView {
@@ -46,7 +46,7 @@ export class DcwLineRepo {
     if (!name) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '产线名称必填')
     // 新线缺省 manual(fail-safe):宁多批一次,不可漏批一次;显式 controlMode='auto'
     // 视为建线即知悉(带确认语义的调用方使用;REST 建线不透传该字段)。
-    const mode = input.controlMode === 'auto' ? 'auto' : 'manual'
+    const mode = input.controlMode === 'auto' ? 'auto' : input.controlMode === 'observe' ? 'observe' : 'manual'
     const line: LineView = {
       id: `ln-${randomUUID().slice(0, 8)}`,
       name,
@@ -76,10 +76,14 @@ export class DcwLineRepo {
     if (patch.color !== undefined) line.color = String(patch.color).trim() || line.color
     if (patch.description !== undefined) line.description = String(patch.description).trim()
     if (patch.controlMode !== undefined) {
-      // 复用绑定模式守卫:manual→auto 等于摘掉人工审批闸门,必须显式 confirm:true
-      const decision = resolveModeChange(this.controlModeOf(id), patch.controlMode, patch.confirm)
-      if (!decision.ok) throw new AppError(400, 'MODE_CONFIRM_REQUIRED', decision.error ?? '切换控制模式需显式风险确认')
-      if (!decision.noop) line.controlMode = patch.controlMode
+      // 线级三模式：manual→auto / observe→auto/manual 等放开方向须显式 confirm:true；收紧到 observe 自由
+      const current = this.controlModeOf(id)
+      const target = patch.controlMode
+      const escalate = (current === 'observe' && target !== 'observe') || (current === 'manual' && target === 'auto')
+      if (escalate && patch.confirm !== true) {
+        throw new AppError(400, 'MODE_CONFIRM_REQUIRED', '放开产线控制模式可能开放写入或免除人工审批，请求体须携带 confirm: true(布尔)')
+      }
+      if (target !== current) line.controlMode = target
     }
     // simulated 修正:V2/V3 写验收要求目标线显式 simulated=true(接入供给可对齐)
     if (patch.simulated !== undefined) line.simulated = patch.simulated === true

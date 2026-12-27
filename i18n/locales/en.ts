@@ -2224,6 +2224,7 @@ export default {
       bindingKind: 'Kind',
       bindingKindDaq: 'DAQ node',
       bindingKindDcw: 'Write node',
+      bindingKindApi: 'Custom API source',
       bindingKindRecipe: 'Single recipe',
       bindingKindLineRecipe: 'Line recipe admin',
       bindingResource: 'Resource',

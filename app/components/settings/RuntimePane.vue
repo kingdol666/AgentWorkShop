@@ -124,6 +124,9 @@ const { plugins } = providePluginAdmin(computed(() => props.activeTab))
       <span class="rt-path aw-mono">{{ rcStore.settingsPath }}</span>
     </div>
 
+    <PromptEditorPanel />
+    <StorageMaintenancePanel />
+
     <!-- 插件管理:清单 / 启停(admin) / 健康检测 -->
     <h4 class="rt-group-title plugin-group-title">
       {{ t('plugins.title') }}
