@@ -13,6 +13,7 @@ import { hostToolsForRole, OPTIMIZER_TOOL_NAMES } from './catalog'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqController } from '../../daq/daq-controller'
 import { getDcwController } from '../../dcw/dcw-controller'
+import { getCustomApiRepo } from '../../data-api/custom-api.repo'
 import { listBindingsForAgent } from '../../optimization/binding.service'
 import { foldList as foldListImpl, sortedById } from './description-budget'
 import { promptLocaleOf, tr, type PromptLocale } from '../prompt-i18n'
@@ -39,7 +40,7 @@ function projectToolModeOfAgent(agentId: string): ProjectToolMode {
 const DAQ_TOOLS = new Set(['daq_query', 'daq_frames', 'daq_export', 'daq_wait_stable'])
 const RECIPE_TOOLS = new Set(['recipe_catalog', 'recipe_log', 'recipe_versions', 'recipe_update', 'recipe_rollback', 'recipe_trial', 'recipe_apply', 'recipe_propose'])
 const MES_TOOLS = new Set(['mes_catalog', 'mes_fetch', 'mes_bridge', 'mes_export', 'mes_dataset_read', 'mes_datasets'])
-
+const CUSTOM_API_TOOLS = new Set(['custom_api_query'])
 export interface AgentToolResourceView {
   /** Agent 显式绑定的数采节点(kind=daq) */
   daqNodes: Array<{ id: string, name: string, unit: string }>
@@ -53,6 +54,19 @@ export interface AgentToolResourceView {
   managedRecipes: Array<{ id: string, name: string, version: number, lineId: string, params: Array<{ nodeId: string, name: string, unit: string }> }>
   recipes: Array<{ id: string, name: string, version: number, params: Array<{ nodeId: string, name: string, unit: string }> }>
   mesNodes: Array<{ id: string, name: string, unit: string }>
+  apiNodes: Array<{ id: string, name: string, description: string, lineId: string, params: string, fields: string }>
+  apiLineNodes: Array<{ id: string, name: string, description: string, lineId: string, params: string, fields: string }>
+}
+
+function apiResourceOf(n: import('../../data-api/custom-api.types').CustomApiNode) {
+  return {
+    id: n.id,
+    name: n.name,
+    description: n.description,
+    lineId: n.lineId,
+    params: n.params.map(p => `${p.name}:${p.in}/${p.type}${p.required ? '*' : ''}`).join(', ') || '无参数',
+    fields: n.fields.map(f => `${f.name}=${f.path}`).join(', ') || '自动识别',
+  }
 }
 
 /** 频道绑线(与 daqTargetsOf 同源;globalThis 单例避免 per-agent → manager 循环依赖) */
@@ -70,7 +84,7 @@ function channelLineOf(agentId: string): string {
 
 /** 读取 Agent 的绑定面(只读;异常降级为空,绝不影响工具注入) */
 export function agentToolResources(agentId: string): AgentToolResourceView {
-  const out: AgentToolResourceView = { daqNodes: [], daqLineNodes: [], writeNodes: [], managedLines: [], managedRecipes: [], recipes: [], mesNodes: [] }
+  const out: AgentToolResourceView = { daqNodes: [], daqLineNodes: [], writeNodes: [], managedLines: [], managedRecipes: [], recipes: [], mesNodes: [], apiNodes: [], apiLineNodes: [] }
   if (!agentId) return out
   try {
     const bindings = getAgentNodeBindingRepo().byAgent(agentId)
@@ -81,7 +95,21 @@ export function agentToolResources(agentId: string): AgentToolResourceView {
       for (const n of daq.listViews()) {
         if (n.lineId === lineId) out.daqLineNodes.push({ id: n.id, name: n.name, unit: n.unit ?? '' })
       }
+      try {
+        for (const api of getCustomApiRepo().all()) {
+          if (api.lineId === lineId) out.apiLineNodes.push(apiResourceOf(api))
+        }
+      }
+      catch { /* API 仓不可用 → 空 */ }
     }
+    try {
+      for (const b of bindings) {
+        if (b.kind !== 'api') continue
+        const api = getCustomApiRepo().byId(b.nodeId)
+        if (api) out.apiNodes.push(apiResourceOf(api))
+      }
+    }
+    catch { /* API 仓不可用 → 空 */ }
     for (const b of bindings) {
       if (b.kind === 'daq') {
         const n = daq.byId(b.nodeId)
@@ -210,8 +238,10 @@ export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', chan
   const sortedManaged = sortedById(res.managedLines)
   const sortedRecipes = sortedById(res.recipes)
   const sortedMes = sortedById(res.mesNodes)
+  const sortedApi = sortedById(res.apiNodes)
   const lineOnlyDaq = sortedById(res.daqLineNodes.filter(n => !sortedDaq.some(x => x.id === n.id)))
-  if (sortedDaq.length === 0 && lineOnlyDaq.length === 0 && sortedWrite.length === 0 && sortedManaged.length === 0 && sortedRecipes.length === 0 && !bindings.length) return filtered
+  const lineOnlyApi = sortedById(res.apiLineNodes.filter(n => !sortedApi.some(x => x.id === n.id)))
+  if (sortedDaq.length === 0 && lineOnlyDaq.length === 0 && sortedWrite.length === 0 && sortedManaged.length === 0 && sortedRecipes.length === 0 && sortedMes.length === 0 && sortedApi.length === 0 && lineOnlyApi.length === 0 && !bindings.length) return filtered
   const daqParts = [
     sortedDaq.length > 0 ? foldList(tr(locale, `本 Agent 直接绑定的数采节点(仅这些可查):`, `DAQ nodes bound directly to this agent (queryable):`), sortedDaq.map(x => `${x.name}(${x.id}${x.unit ? `,${x.unit}` : ''})`)) : '',
     lineOnlyDaq.length > 0 ? foldList(tr(locale, `频道绑线只读数采节点(可查):`, `Read-only DAQ nodes from the channel line binding:`), lineOnlyDaq.map(x => `${x.name}(${x.id}${x.unit ? `,${x.unit}` : ''})`)) : '',
@@ -238,15 +268,21 @@ export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', chan
   const mesLine = sortedMes.length > 0
     ? foldList(tr(locale, `\n\n本 Agent 可经配方参数面取数的 MES 点位:`, `\n\nMES points this agent can read through its recipe parameters:`), sortedMes.map(x => `${x.name}(${x.id}${x.unit ? `,${x.unit}` : ''})`))
     : ''
+  const apiAll = [...sortedApi, ...lineOnlyApi]
+  const apiLine = apiAll.length > 0
+    ? `\n\n${tr(locale, '本 Agent 可见的自定义 API 数据源(优先用 custom_api_query 按需取数，参数/输出字段如下):', 'Custom API data sources visible to this agent (prefer custom_api_query; params/output fields below):')}\n${apiAll.map(x => `- ${x.name}(${x.id})${x.description ? `: ${x.description}` : ''}; 参数:[${x.params}]; 输出:[${x.fields}]`).join('\n')}`
+    : ''
   return filtered.map((t) => {
+    if (t.name === 'custom_api_query' && apiAll.length === 0) return null
     let suffix = ''
     if (DAQ_TOOLS.has(t.name)) suffix = daqLine
     else if (RECIPE_TOOLS.has(t.name)) suffix = `${recipeLine}${writeLine}${managedLine}`
     else if (MES_TOOLS.has(t.name)) suffix = mesLine
+    else if (CUSTOM_API_TOOLS.has(t.name)) suffix = apiLine
     else if (OPTIMIZER_TOOL_NAMES.has(t.name)) suffix = optimizerLine
     if (!suffix) return t
     return { ...t, description: `${t.description ?? ''}${suffix}` }
-  })
+  }).filter((t): t is NonNullable<typeof t> => Boolean(t))
 }
 
 /** 优化器中必须绑定才能注入/调用的四个工具(capabilities 始终保留)。 */

@@ -10,7 +10,7 @@ import { agentToolResources } from '../host-tool-bridge/per-agent'
 import { listBindingsForAgent } from '../../optimization/binding.service'
 import { paginateResourceItems } from './resource-paging'
 
-type ResourceKind = 'daq' | 'line-daq' | 'line-recipe' | 'recipe' | 'mes' | 'optimizer' | 'all'
+type ResourceKind = 'daq' | 'line-daq' | 'line-recipe' | 'recipe' | 'mes' | 'api' | 'optimizer' | 'all'
 
 interface ResourceItem {
   kind: Exclude<ResourceKind, 'all'>
@@ -21,7 +21,7 @@ interface ResourceItem {
 
 export async function toolIndustrialResources(agentId: string, args: Record<string, unknown>): Promise<HostToolResult> {
   const kindRaw = String(args.kind ?? 'all').trim().toLowerCase()
-  const kind: ResourceKind = (['daq', 'line-daq', 'line-recipe', 'recipe', 'mes', 'optimizer', 'all'].includes(kindRaw) ? kindRaw : 'all') as ResourceKind
+  const kind: ResourceKind = (['daq', 'line-daq', 'line-recipe', 'recipe', 'mes', 'api', 'optimizer', 'all'].includes(kindRaw) ? kindRaw : 'all') as ResourceKind
   const q = String(args.query ?? '').trim().toLowerCase()
 
   const res = agentToolResources(agentId)
@@ -68,6 +68,14 @@ export async function toolIndustrialResources(agentId: string, args: Record<stri
   }
   if (want('mes')) {
     for (const n of res.mesNodes) items.push({ kind: 'mes', id: n.id, name: n.name, detail: `MES 点位(经配方参数面取数)${n.unit ? `,单位 ${n.unit}` : ''}` })
+  }
+  if (want('api')) {
+    const bound = new Set(res.apiNodes.map(n => n.id))
+    for (const n of res.apiNodes) items.push({ kind: 'api', id: n.id, name: n.name, detail: `自定义 API 数据源${n.description ? `: ${n.description}` : ''}；参数[${n.params}] 输出[${n.fields}]` })
+    for (const n of res.apiLineNodes) {
+      if (bound.has(n.id)) continue
+      items.push({ kind: 'api', id: n.id, name: n.name, detail: `频道绑线只读自定义 API${n.description ? `: ${n.description}` : ''}；参数[${n.params}] 输出[${n.fields}]` })
+    }
   }
   if (want('optimizer')) {
     let bindings: ReturnType<typeof listBindingsForAgent> = []

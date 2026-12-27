@@ -462,5 +462,18 @@
         "in_workspace": { "description": "true=export directly into the current session work directory (folder is relative to the work directory, default mes-exports/<export_id>); default/false=platform data directory <data root>/mes-exports." }
       }
     }
+  },
+  "custom_api_query": {
+    "description": "Call a custom API data source bound to this agent (kind=api) or readable through the channel line binding. Uses user-defined params/output fields/description; not the built-in daq_query. Actions: stats (default numeric statistics + sample), rows, raw, export (writes raw response/file to data/api-exports with sha256 manifest), list (visible APIs and schemas). Read-only authorization; unauthorized/disabled/private-host/invalid params fail closed.",
+    "parameters": {
+      "properties": {
+        "api_id": { "description": "Custom API id (omit to list visible APIs)" },
+        "action": { "description": "stats | rows | raw | export | list" },
+        "params": { "description": "Parameters validated against the API param schema" },
+        "limit": { "description": "Sample row limit (stats default 5, rows default 20, max 50)" },
+        "file_name": { "description": "Export filename (sanitized; default response.<ext>)" },
+        "raw_max_chars": { "description": "raw response char limit (default 4000, max 20000)" }
+      }
+    }
   }
 }

@@ -22,6 +22,7 @@ import { toolOperationProvenance } from '../../industrial/provenance-tools'
 import { toolDaqWaitStable } from '../../industrial/stability-tools'
 import { toolParamExperienceQuery } from '../../industrial/param-experience-tools'
 import { toolParamProposal } from '../../industrial/parameter-tools'
+import { toolCustomApiQuery } from '../../industrial/custom-api-tools'
 
 type IndustrialToolHandler = (agentId: string, args: Record<string, unknown>, channelId?: string, sessionScope?: ChannelSessionExecutionScope, workspaceRoot?: string) => Promise<HostToolResult>
 
@@ -123,6 +124,7 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['ontology_publish_propose', (agentId, args) => toolOntologyPublishPropose(agentId, args)],
   ['ontology_version_compare', (agentId, args) => toolOntologyVersionCompare(agentId, args)],
   ['optimizer_plan_get', (agentId, args) => toolOptimizerPlanGet(agentId, args)],
+  ['custom_api_query', (agentId, args, _channelId, sessionScope) => toolCustomApiQuery(agentId, args as Parameters<typeof toolCustomApiQuery>[1], sessionScope ? { sessionId: sessionScope.sessionId, lineId: sessionScope.lineId, productId: sessionScope.productId } : undefined)],
 ])
 
 /** 工业工具名集合(与 INDUSTRIAL_HANDLERS 同源;dispatch 据此在 workspace 门控前分流) */
