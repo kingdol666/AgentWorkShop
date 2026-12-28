@@ -43,6 +43,11 @@ export abstract class DcwControllerState extends DcwControllerContracts {
     this.timer.unref?.()
   }
 
+  /** R70：启动后即挂只读漂移巡检；不依赖首个页面/写请求触发。 */
+  ensureDriftMonitor(): void {
+    this.ensureLoop()
+  }
+
   /** 网关统一调度:保写心跳在各运行时内部自治(单节点写事务不波及邻居);
    *  调控闭环:open 优化记录的系统兜底评估复用本节拍(F1,不建新定时器) */
   protected sweep(): void {
