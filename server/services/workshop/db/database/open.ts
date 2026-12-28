@@ -30,6 +30,7 @@ import { migrateMemoryGraph } from './migrations-memory-graph'
 import { migrateOntologyProductScope } from './migrations-ontology-product'
 import { migrateOntologyEvidenceVocabulary } from './migrations-ontology-evidence'
 import { migrateOperationProvenance } from './migrations-provenance'
+import { migrateTuningHistory } from './migrations-tuning'
 import { migrateHitlExecutionRefColumns } from './migrations-hitl-ref'
 import { migrateHitlPlatformSession } from './migrations-hitl-session'
 import { migrateImprovementProposals } from './migrations-improvement'
@@ -125,6 +126,8 @@ export function initWorkshopDb(db: DatabaseSync): void {
   // 批次 N/M(2026-11-26):操作台账上下文/写尝试载荷/DAQ 证据快照/结构化参数主张。
   // 必须在 experience_versions 建表之后（claims 侧表引用版本维度），且在写路径使用前。
   migrateOperationProvenance(db)
+  // R70 调控历史事件账/投影/refs/lookup（只建表，幂等）。
+  migrateTuningHistory(db)
   // 批次 E(2026-11-27):Curator 汇整运行/来源/水位表（只建表，幂等）。
   migrateMemoryCuration(db)
   // 批次 H(2026-11-27):注入留痕/效果统计/归因（只建表，幂等）。

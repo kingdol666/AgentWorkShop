@@ -44,7 +44,7 @@ export async function verifyRecipeWrite(
   const ack: WriteAckLevel = outcome.ack ?? (outcome.readback != null ? 'readback-verified' : 'transport-ack')
   // ② 驱动内已独立回读且一致:免补验
   if (ack === 'readback-verified') {
-    return { verdict: 'verified', ack, attempts: 0, message: '设备回读证实' }
+    return { verdict: 'verified', ack, attempts: 0, message: '设备回读证实', readbackValue: outcome.readback }
   }
   const configuredAttempts = process.env.AW_WRITE_VERIFY_ATTEMPTS
   if (configuredAttempts !== undefined && Number(configuredAttempts) <= 0) {
@@ -75,6 +75,7 @@ export async function verifyRecipeWrite(
         ack: 'readback-verified',
         attempts: attempt,
         message: `写后验证证实(第 ${attempt} 次回读 ${Number(r.value.toFixed(node.decimals))} 在容差内)`,
+        readbackValue: r.value,
       }
     }
     lastMsg = `回读 ${r.value ?? '无读数'} ≠ 设定 ${eng}(容差 ${opts.tolerance})`

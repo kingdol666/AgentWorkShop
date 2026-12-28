@@ -9,6 +9,7 @@ import { OPEN_RECORD_STALE_MS } from './helpers'
 import { recordOps } from '../../ops/ops'
 import { attachAssessment, interventionById, mapRecipeJudgeVerdict } from '../../aml/intervention-ledger'
 import { backfillInterventionEvidence } from '../../aml/ontology-learning'
+import { captureOptimizationJudge } from '../tuning-history'
 
 export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLock {
   /** 孤儿判定:open 记录超时未判定(属主可能已消失)→ 可被后续 Agent 接管 */
@@ -83,6 +84,21 @@ export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLo
       recipeId: record.recipeId ?? '',
       detail: { verdict, reason, takeover: opts?.takeover ?? false },
     })
+    try {
+      captureOptimizationJudge({
+        optRecordId: record.id,
+        runId: record.recipeRunId ?? null,
+        interventionId: record.interventionId ?? null,
+        nodeId: record.nodeId,
+        nodeName: record.nodeName,
+        verdict,
+        reason: record.judge.reason,
+        by: record.judge.by,
+        actor: record.judge.actor,
+        at: record.judge.at,
+      })
+    }
+    catch { /* tuning history must not affect judgment */ }
     return record
   }
 

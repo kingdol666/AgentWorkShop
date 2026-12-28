@@ -9,6 +9,7 @@ import { COOLDOWN_MS } from './helpers'
 import { getDcwNodeRepo } from '../dcw-node.repo'
 import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { recordOps } from '../../ops/ops'
+import { captureRollbackExecuted } from '../tuning-history'
 
 export abstract class RecipeRollBackManagerRollback extends RecipeRollBackManagerJudge {
   /** 回退一条优化记录:目标 = 该记录的 from 值(设定前基线) */
@@ -170,6 +171,11 @@ export abstract class RecipeRollBackManagerRollback extends RecipeRollBackManage
         recipeId: (record as { recipeId?: string }).recipeId ?? '',
         detail: { recordId: record.id, target },
       })
+      try {
+        const link = record as typeof record & { recipeRunId?: string | null, interventionId?: string | null }
+        captureRollbackExecuted({ optRecordId: record.id, runId: link.recipeRunId ?? null, interventionId: link.interventionId ?? null, reason: 'rolled-back', sourceId: `rolledback:${record.id}` })
+      }
+      catch { /* history must not affect rollback */ }
     }
     const fresh = this.repo.listRecords({ nodeId: record.nodeId, limit: 1 })[0]
     return fresh!

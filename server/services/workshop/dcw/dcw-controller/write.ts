@@ -254,6 +254,9 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         node.state = 'error'
         node.lastError = fresh.message
       }
+      else if (fresh.readback != null && Number.isFinite(Number(fresh.readback))) {
+        outcome.readback = Number(fresh.readback)
+      }
     }
     // Keep the cancelled task receipt separate from the eventual driver response.
     // An accepted driver write still needs the ordinary safety lock and ledgers.

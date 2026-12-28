@@ -160,6 +160,8 @@ export interface WriteVerifyOutcome {
   attempts: number
   /** 人读结论(进批次结果与回执) */
   message: string
+  /** 独立回读值（若有；仅用于证实后的审计记录） */
+  readbackValue?: number | null
 }
 
 /** dcw.node.changed 帧载荷 */

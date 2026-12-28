@@ -17,6 +17,7 @@ import type { IdentifiabilityVerdict } from './identifiability'
 import { captureOperationEvidence } from '../daq/provenance-evidence'
 import { attributeProposal } from '../experience/parameter-proposal'
 import type { CriterionBasis, CriterionDirection, CriterionOp, DcwWriteCriterion } from '@/shared/dcw-protocol'
+import { captureAssessmentAttached } from '../dcw/tuning-history'
 
 /** 默认判读窗(ms):干预落账未显式给 settleMs 时回退,与前置门口径一致 */
 export const DEFAULT_SETTLE_MS = 45_000
@@ -311,6 +312,10 @@ export function attachAssessment(
       assessmentReflectHook?.(id)
     }
     catch { /* 学习环故障不影响判定回填 */ }
+    try {
+      captureAssessmentAttached(id)
+    }
+    catch { /* 调控历史投影失败不影响台账回填 */ }
     // §5.2:台账变更同源重算关联 claim(无估计量降级 unverified/unknown);动态 import
     // 避免 aml ↔ experience 模块环;失败静默,防御降级在 claims 读取侧仍生效。
     try {

@@ -16,6 +16,22 @@ import { notifyLineOperators } from '../../runtime/line-notify'
 import { assertWithinLimits } from '../param-limits'
 import { getActiveLineRun } from '../line-run'
 import type { ExecutionScope } from '../../agents/execution-scope'
+import {
+  beginRollbackAction,
+  captureAttemptStarted,
+  captureDefinitionChange,
+  captureDispatchFinish,
+  captureDispatchStart,
+  captureRollbackDefinition,
+  type TuningCaptureHandle,
+  type TuningExpected,
+  type TuningHistoryRef,
+  type TuningOrigin,
+} from '../tuning-history'
+
+function cloneRecipe(review: RecipeView): RecipeView {
+  return JSON.parse(JSON.stringify(review)) as RecipeView
+}
 
 /**
  * 试验节拍 env 解析(显式 0 = 关闭;空/非法 = 默认 5 分钟)。
@@ -43,7 +59,20 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
   }
 
   updateRecipe(id: string, patch: Partial<RecipeInput>, meta?: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }) {
+    const before = getDcwRecipeRepo().byId(id)
+    const beforeSnapshot = before ? cloneRecipe(before) : null
     const recipe = getDcwRecipeRepo().update(id, patch, meta)
+    // 每次真实定义版本变更记一条事实档案；无版本变化不创建 update 记录。
+    if (beforeSnapshot && (recipe.version ?? 1) !== (beforeSnapshot.version ?? 1)) {
+      captureDefinitionChange({
+        kind: 'update',
+        recipeBefore: beforeSnapshot,
+        recipeAfter: cloneRecipe(recipe),
+        actor: meta,
+        rationale: meta?.description ?? '',
+        trigger: meta?.by ?? 'system',
+      })
+    }
     // 配方参数版本变更 → 运维日志(版本号 + 归因;与版本历史同点入册)
     if (patch.params !== undefined) {
       try {
@@ -68,8 +97,20 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
   }
 
   /** 回退配方参数到历史版本/lastGood(生成新版本;非破坏)。allowNoop:定义已在目标态时原样返回(统一回退的 PLC 恢复腿仍要执行) */
-  revertRecipe(id: string, target: { version?: number, toLastGood?: boolean }, meta: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { allowNoop?: boolean }) {
+  revertRecipe(id: string, target: { version?: number, toLastGood?: boolean }, meta: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { allowNoop?: boolean, skipTuningCapture?: boolean }) {
+    const before = getDcwRecipeRepo().byId(id)
+    const beforeSnapshot = before ? cloneRecipe(before) : null
     const recipe = getDcwRecipeRepo().revertToVersion(id, target, meta, opts)
+    if (!opts?.skipTuningCapture && beforeSnapshot && (recipe.version ?? 1) !== (beforeSnapshot.version ?? 1)) {
+      captureDefinitionChange({
+        kind: 'rollback',
+        recipeBefore: beforeSnapshot,
+        recipeAfter: cloneRecipe(recipe),
+        actor: meta,
+        rationale: meta.description,
+        trigger: meta.by,
+      })
+    }
     try {
       recordOps({
         actor: meta.actor,
@@ -114,7 +155,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 2026-10-08 ACK 鉴定:每参数写后经 verifyRecipeWrite 补验(链路受理→独立回读
    * 证实),结果行携带 ack/verify —— 「ok」不再被当成「设备已生效」。
    */
-  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope } = {}): Promise<void> {
+  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null } = {}): Promise<void> {
     const results: RecipeRunView['results'] = []
     // 本体运行时守卫在控制器层兜底(REST 人工应用/回退/开跑/Agent 共用):只增拒不放行,
     // 无已发布本体或无守卫时零开销。动态 import 避免 dcw-controller ↔ ontology.service 循环。
@@ -197,6 +238,8 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         opts.executionScope?.assertActive()
         const outcome = await this.write(node.id, param.value, run.id, opts.writeMeta ?? { source: 'recipe', actor: 'recipe' }, opts.executionScope, () => {
           driverStarted = true
+          // Only mark an attempt started once the write has reached the driver boundary.
+          captureAttemptStarted(opts.tuningCapture, { nodeId: node.id, requestedValue: param.value })
         })
         opts.executionScope?.assertActive()
         // ACK 鉴定:命令 ok 但仅链路受理(mqtt/http-no-echo/mock)→ 独立回读补验
@@ -211,6 +254,9 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           value: param.value,
           ack: v.ack,
           verify: { verdict: v.verdict, attempts: v.attempts },
+          readback: v.readbackValue != null && Number.isFinite(Number(v.readbackValue))
+            ? Number(v.readbackValue)
+            : (outcome.readback != null && Number.isFinite(Number(outcome.readback)) ? Number(outcome.readback) : null),
         })
       }
       catch (err) {
@@ -297,6 +343,19 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     emergency?: boolean
     /** R42 人类已批准例外（仅由 human/manual 例外执行端点注入；agent/auto 不可设置） */
     exception?: { id: string, actor: string, params: Array<{ nodeId: string, value: number }> }
+    /** R70 调控历史捕获元数据（不改变控制/审批语义） */
+    tuningMeta?: {
+      actionId?: string
+      hypothesis?: string
+      rationale?: string
+      proposalId?: string
+      rollback?: boolean
+      baselineSnapshot?: RecipeView['params']
+      baselineVersion?: number | null
+      historyRefs?: TuningHistoryRef[]
+      expected?: TuningExpected | null
+      origin?: TuningOrigin
+    }
   } = {}) {
     opts.executionScope?.assertActive()
     this.ensureLoop()
@@ -346,6 +405,18 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       executionScope?: ExecutionScope
       emergency?: boolean
       exception?: { id: string, actor: string, params: Array<{ nodeId: string, value: number }> }
+      tuningMeta?: {
+        actionId?: string
+        hypothesis?: string
+        rationale?: string
+        proposalId?: string
+        rollback?: boolean
+        baselineSnapshot?: RecipeView['params']
+        baselineVersion?: number | null
+        historyRefs?: TuningHistoryRef[]
+        expected?: TuningExpected | null
+        origin?: TuningOrigin
+      }
     },
     overrides: Array<{ nodeId: string, value: number }>,
   ): Promise<RecipeRunView> {
@@ -399,7 +470,48 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     const writeMeta: DcwWriteMeta | undefined = opts.exception
       ? { ...(agentMeta ?? { source: 'manual', actor: opts.exception.actor }), exceptionId: opts.exception.id, exceptionActor: opts.exception.actor, exceptionRecipeId: recipe.id, exceptionRecipeVersion: recipe.version ?? 0, exceptionParams: opts.exception.params }
       : agentMeta
-    await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}) })
+    // R70：在首次设备写入前持久化动作意图；历史失败不得阻断既有控制/安全链。
+    const tuningCapture = captureDispatchStart({
+      actionId: opts.tuningMeta?.actionId,
+      recipe,
+      baselineSnapshot: opts.tuningMeta?.baselineSnapshot ?? recipe.params,
+      baselineVersion: opts.tuningMeta?.baselineVersion ?? recipe.version ?? null,
+      overrides,
+      trial: opts.trial,
+      rollback: opts.tuningMeta?.rollback,
+      actor: writeMeta,
+      approvalIds: opts.agentApprovalId ? [opts.agentApprovalId] : [],
+      hypothesis: opts.tuningMeta?.hypothesis ?? writeMeta?.hypothesis,
+      rationale: opts.tuningMeta?.rationale,
+      proposalId: opts.tuningMeta?.proposalId ?? writeMeta?.proposalId,
+      historyRefs: opts.tuningMeta?.historyRefs,
+      expected: opts.tuningMeta?.expected,
+      origin: opts.tuningMeta?.origin,
+    })
+    try {
+      await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}), tuningCapture })
+    }
+    catch (err) {
+      if (run.results?.length) {
+        captureDispatchFinish(tuningCapture, {
+          run,
+          approvalIds: opts.agentApprovalId ? [opts.agentApprovalId] : [],
+          hypothesis: opts.tuningMeta?.hypothesis ?? writeMeta?.hypothesis,
+          rationale: opts.tuningMeta?.rationale,
+          expected: opts.tuningMeta?.expected ?? null,
+          historyRefs: opts.tuningMeta?.historyRefs,
+        })
+      }
+      throw err
+    }
+    captureDispatchFinish(tuningCapture, {
+      run,
+      approvalIds: opts.agentApprovalId ? [opts.agentApprovalId] : [],
+      hypothesis: opts.tuningMeta?.hypothesis ?? writeMeta?.hypothesis,
+      rationale: opts.tuningMeta?.rationale,
+      expected: opts.tuningMeta?.expected ?? null,
+      historyRefs: opts.tuningMeta?.historyRefs,
+    })
     let completedUnderLease = true
     try {
       opts.executionScope?.assertActive()
@@ -530,7 +642,22 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     emergency?: boolean
   }): Promise<{ recipe: RecipeView, run: RecipeRunView, definitionNoop?: boolean }> {
     opts.executionScope?.assertActive()
-    const versionBefore = getDcwRecipeRepo().byId(recipeId)?.version ?? 1
+    const beforeRecipe = getDcwRecipeRepo().byId(recipeId)
+    const beforeSnapshot = beforeRecipe ? cloneRecipe(beforeRecipe) : null
+    const versionBefore = beforeRecipe?.version ?? 1
+    const rollbackReason = opts.description ?? '统一回退(定义回退+PLC 整批恢复)'
+    const rollbackCapture = beforeSnapshot
+      ? beginRollbackAction({
+          recipeBefore: beforeSnapshot,
+          actor: {
+            by: opts.by ?? (opts.agentDispatch ? 'agent' : 'system'),
+            actor: opts.actor ?? 'system',
+            actorName: opts.actorName ?? 'Agent',
+          },
+          rationale: rollbackReason,
+          origin: 'recovery',
+        })
+      : null
     const updated = this.revertRecipe(recipeId, {
       version: opts.toLastGood ? undefined : opts.version,
       toLastGood: opts.toLastGood === true,
@@ -538,8 +665,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       by: opts.by ?? 'agent',
       actorName: opts.actorName ?? 'Agent',
       actor: opts.actor ?? 'system',
-      description: opts.description ?? '统一回退(定义回退+PLC 整批恢复)',
-    }, { allowNoop: true })
+      description: rollbackReason,
+    }, { allowNoop: true, skipTuningCapture: true })
+    if (rollbackCapture && beforeSnapshot) {
+      captureRollbackDefinition(rollbackCapture, {
+        recipeBefore: beforeSnapshot,
+        recipeAfter: cloneRecipe(updated),
+        rationale: rollbackReason,
+      })
+    }
     // 定义已在目标态(allowNoop)≠PLC 已在目标态:整批恢复照常执行
     const definitionNoop = (updated.version ?? 1) === versionBefore
     const run = await this.applyRecipe(recipeId, {
@@ -548,6 +682,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       agentTrialMeta: opts.agentTrialMeta,
       executionScope: opts.executionScope,
       emergency: opts.emergency,
+      tuningMeta: {
+        actionId: rollbackCapture?.actionId,
+        rollback: true,
+        rationale: rollbackReason,
+        hypothesis: opts.agentTrialMeta?.hypothesis,
+        proposalId: opts.agentTrialMeta?.proposalId,
+        baselineSnapshot: beforeSnapshot?.params ?? updated.params,
+        baselineVersion: beforeSnapshot?.version ?? versionBefore,
+      },
     })
     return { recipe: updated, run, definitionNoop }
   }
