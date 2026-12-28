@@ -12,8 +12,9 @@
  *  4) persistedStats 进程内缓存 + 写入增量，不再每 30s 全表 COUNT（R57 规模时序库上会周期性卡顿）。
  */
 import { test } from 'node:test'
+import { syncBuiltinESMExports } from 'node:module'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import fs, { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -144,11 +145,52 @@ test('R69-A2 已归档日后到达的旧行走增量归档（.late 文件）再�
   assert.equal(countRows('daq_samples'), 0)
 })
 
+test('归档仅删除已经写入归档的行，发布时到达的旧帧留待补归档', async () => {
+  const adapter = await freshAdapter()
+  resetStore()
+  await adapter.close()
+  const writer = new DatabaseSync(tsdbPath())
+  const insert = writer.prepare('INSERT INTO daq_frames (node_id, ts_ms, kind) VALUES (?, ?, ?)')
+  insert.run('archived-frame', OLD_DAY + HOUR, 'profile')
+  const rename = fs.renameSync
+  let lateWrites = 0
+  try {
+    fs.renameSync = (from, to) => {
+      if (!lateWrites && String(to).endsWith('.jsonl.gz')) {
+        lateWrites = Number(insert.run('late-frame', OLD_DAY + 2 * HOUR, 'profile').changes)
+      }
+      return rename(from, to)
+    }
+    syncBuiltinESMExports()
+    const first = await archiveTsdb({ olderThanDays: 30, nowMs: NOW, vacuum: false })
+    assert.equal(first.ok, true, first.error)
+    assert.equal(lateWrites, 1)
+    assert.equal(first.entries[0]?.rows, 1)
+    assert.equal(first.deleted.daq_frames, 1)
+    assert.equal(countRows('daq_frames'), 1)
+    assert.equal(writer.prepare('SELECT node_id FROM daq_frames').get()?.node_id, 'late-frame')
+    fs.renameSync = rename
+    syncBuiltinESMExports()
+    const second = await archiveTsdb({ olderThanDays: 30, nowMs: NOW, vacuum: false })
+    assert.equal(second.ok, true, second.error)
+    assert.equal(second.deleted.daq_frames, 1)
+    assert.match(second.entries[0]!.file, /.late-/)
+    assert.equal(JSON.parse(gunzipSync(readFileSync(second.entries[0]!.file)).toString()).node_id, 'late-frame')
+    assert.equal(countRows('daq_frames'), 0)
+  }
+  finally {
+    fs.renameSync = rename
+    syncBuiltinESMExports()
+    writer.close()
+  }
+})
+
 test('R69-A3 归档分页让出事件循环：大日块归档期间定时器仍在运行', async () => {
   const a = await freshAdapter()
   resetStore()
   const rows: Row[] = []
-  for (let i = 0; i < 30_000; i++) rows.push(sample('n-a3', OLD_DAY + (i % 80_000) * 1000, i % 97))
+  // 同一时间戳跨多个归档页，游标必须用第二排序键续页。
+  for (let i = 0; i < 30_000; i++) rows.push(sample(`n-a3-${i}`, OLD_DAY + HOUR, i % 97))
   await a.writeSamples(rows)
   await a.close()
   let ticks = 0
