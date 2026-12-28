@@ -277,6 +277,9 @@ export interface DefinitionCaptureInput {
   actionId?: string
   definitionStatus?: 'committed' | 'unchanged'
   triggerOrigin?: BeginTuningActionInput['origin']
+  channelId?: string
+  sessionId?: string
+  taskId?: string
 }
 
 /** 记录定义变更（update / 仅定义回退）。没有真实版本变化时由调用方跳过。 */
@@ -304,6 +307,9 @@ export function captureDefinitionChange(input: DefinitionCaptureInput): string |
         recipeId: after.id,
         recipeName: after.name,
         environment: env,
+        channelId: input.channelId ?? '',
+        sessionId: input.sessionId ?? '',
+        taskId: input.taskId ?? '',
         actor: { by: trigger, actor: input.actor?.actor ?? 'system', actorName: input.actor?.actorName ?? '' },
         baseRecipeVersion: before.version ?? null,
         dispatchRecipeVersion: null,
@@ -351,6 +357,9 @@ export function beginRollbackAction(input: {
   environment?: TuningEnvironment
   lineRunId?: string | null
   historyRefs?: TuningHistoryRef[]
+  channelId?: string
+  sessionId?: string
+  taskId?: string
 }): TuningCaptureHandle | null {
   const db = dbOrNull()
   if (!db || isTuningHistoryDisabled()) return null
@@ -370,6 +379,9 @@ export function beginRollbackAction(input: {
       recipeId: before.id,
       recipeName: before.name,
       environment: env,
+      channelId: input.channelId ?? '',
+      sessionId: input.sessionId ?? '',
+      taskId: input.taskId ?? '',
       actor: { by: trigger, actor: input.actor?.actor ?? 'system', actorName: input.actor?.actorName ?? '' },
       lineRunId: input.lineRunId ?? getActiveLineRun(before.lineId)?.runId ?? null,
       baseRecipeVersion: before.version ?? null,

@@ -29,7 +29,7 @@ import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
-import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError } from './ops-tools'
+import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError, trustedTaskIdOf } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
 import { currentProcessValue } from './readout'
@@ -383,6 +383,7 @@ export async function toolRecipePropose(agentId: string, args: {
     // Agent 下发族标记 + 审批单 id 透传(recipe 级下发间隔执行兜底与成功计锚);
     // 身份元数据与 recipe_trial 对齐(写账归因 + Agent 互斥/回退冷却方向性)。
     const invocation = currentToolInvocation()
+    const taskId = trustedTaskIdOf(agentId)
     run = await getDcwController().applyRecipe(recipeId, {
       overrides,
       trial: true,
@@ -401,7 +402,7 @@ export async function toolRecipePropose(agentId: string, args: {
         actorName: agentBadgeLabel(agentId),
         hypothesis: chosen.name,
         channelId: invocation?.channelId || channelIdOfAgent(agentId),
-        ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+        ...(taskId ? { taskId } : {}),
         ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
         executionMode: executionModeOfAgent(agentId),
       },

@@ -58,7 +58,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     return getDcwRecipeRepo().create(input)
   }
 
-  updateRecipe(id: string, patch: Partial<RecipeInput>, meta?: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { historyRefs?: TuningHistoryRef[] }) {
+  updateRecipe(id: string, patch: Partial<RecipeInput>, meta?: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { historyRefs?: TuningHistoryRef[], channelId?: string, sessionId?: string, taskId?: string }) {
     const before = getDcwRecipeRepo().byId(id)
     const beforeSnapshot = before ? cloneRecipe(before) : null
     const recipe = getDcwRecipeRepo().update(id, patch, meta)
@@ -72,6 +72,9 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         rationale: meta?.description ?? '',
         historyRefs: opts?.historyRefs,
         trigger: meta?.by ?? 'system',
+        channelId: opts?.channelId,
+        sessionId: opts?.sessionId,
+        taskId: opts?.taskId,
       })
     }
     // 配方参数版本变更 → 运维日志(版本号 + 归因;与版本历史同点入册)
@@ -98,7 +101,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
   }
 
   /** 回退配方参数到历史版本/lastGood(生成新版本;非破坏)。allowNoop:定义已在目标态时原样返回(统一回退的 PLC 恢复腿仍要执行) */
-  revertRecipe(id: string, target: { version?: number, toLastGood?: boolean }, meta: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { allowNoop?: boolean, skipTuningCapture?: boolean, historyRefs?: TuningHistoryRef[] }) {
+  revertRecipe(id: string, target: { version?: number, toLastGood?: boolean }, meta: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { allowNoop?: boolean, skipTuningCapture?: boolean, historyRefs?: TuningHistoryRef[], channelId?: string, sessionId?: string, taskId?: string }) {
     const before = getDcwRecipeRepo().byId(id)
     const beforeSnapshot = before ? cloneRecipe(before) : null
     const recipe = getDcwRecipeRepo().revertToVersion(id, target, meta, opts)
@@ -111,6 +114,9 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         rationale: meta.description,
         historyRefs: opts?.historyRefs,
         trigger: meta.by,
+        channelId: opts?.channelId,
+        sessionId: opts?.sessionId,
+        taskId: opts?.taskId,
       })
     }
     try {
@@ -660,6 +666,9 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           rationale: rollbackReason,
           historyRefs: opts.historyRefs,
           origin: 'recovery',
+          channelId: opts.agentTrialMeta?.channelId,
+          sessionId: opts.agentTrialMeta?.sessionId,
+          taskId: opts.agentTrialMeta?.taskId,
         })
       : null
     const updated = this.revertRecipe(recipeId, {

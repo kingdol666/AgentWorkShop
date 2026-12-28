@@ -22,8 +22,9 @@ const { getAgentNodeBindingRepo } = await import('../server/services/workshop/ag
 const { beginTuningAction, appendDispatch, appendJudgmentToRecords, appendAssessmentToRecords, getLookup, getRecordById } = await import('../server/services/workshop/dcw/tuning-history/store')
 const { captureDefinitionChange } = await import('../server/services/workshop/dcw/tuning-history')
 const { toolTuningHistoryQuery, validateTuningHistoryRefs } = await import('../server/services/workshop/agents/industrial/tuning-history-tools')
-const { resolveRecipeHistoryRefs } = await import('../server/services/workshop/agents/industrial/ops-tools')
+const { resolveRecipeHistoryRefs, trustedTaskIdOf } = await import('../server/services/workshop/agents/industrial/ops-tools')
 const { industrialLoopGuide } = await import('../server/services/workshop/agents/industrial-context')
+const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
 
 const db = openWorkshopDb(join(process.env.AW_HOME!, 'r70-tool.sqlite'))
 configureAmlRuntime(db)
@@ -183,10 +184,48 @@ test('有效历史引用随后续调控档案持久化', async () => {
     actor: { by: 'agent', actor: agentId, actorName: 'Tool Agent' },
     rationale: '引用历史后更新定义',
     historyRefs: resolved.refs,
+    channelId: channel.id,
+    sessionId: 'cs-r70-update',
+    taskId: 'task-r70-update',
   })
   assert.ok(actionId)
   const rec = getRecordById(db, actionId!)
   assert.deepEqual(rec?.historyRefs, [{ lookupId, recordId: currentId }])
+  assert.equal(rec?.channelId, channel.id)
+  assert.equal(rec?.sessionId, 'cs-r70-update')
+  assert.equal(rec?.taskId, 'task-r70-update')
+})
+
+test('查询回执与历史引用绑定可信执行租约任务归属，伪造任务不通过', async () => {
+  const execScope = {
+    taskId: 'task-r70-provenance',
+    agentId,
+    channelId: channel.id,
+    sessionId: 'cs-r70-provenance',
+    signal: new AbortController().signal,
+    assertActive() {},
+  }
+  assert.equal(trustedTaskIdOf(agentId), undefined, '无执行租约时不伪造任务归属')
+  assert.equal(trustedTaskIdOf('ag-other'), undefined)
+  assert.equal(runWithExecutionScope(execScope, () => trustedTaskIdOf(agentId)), 'task-r70-provenance')
+  assert.equal(runWithExecutionScope(execScope, () => trustedTaskIdOf('ag-other')), undefined)
+  const out = await runWithExecutionScope(execScope, () => toolTuningHistoryQuery(agentId, { limit: 20 }, scopeCtx))
+  assert.equal(out.isError, undefined)
+  const lookup = getLookup(db, out.lookupId!)
+  assert.equal(lookup?.taskId, 'task-r70-provenance')
+  assert.equal(lookup?.sessionId, 'cs-r70-provenance')
+  const ctx = { channelId: channel.id, lineId: line.id, productId: product.id, recipeId: recipe.id, taskId: 'task-r70-provenance', sessionId: 'cs-r70-provenance' }
+  const valid = validateTuningHistoryRefs(agentId, { history_lookup_id: out.lookupId!, history_record_ids: [currentId] }, ctx)
+  assert.equal(valid.status, 'valid', valid.message)
+  assert.equal(validateTuningHistoryRefs(agentId, { history_lookup_id: out.lookupId!, history_record_ids: [currentId] }, { ...ctx, taskId: 'task-forged' }).status, 'invalid')
+  const viaExec = runWithExecutionScope(execScope, () => resolveRecipeHistoryRefs(
+    agentId,
+    { history_lookup_id: out.lookupId!, history_record_ids: [currentId] },
+    recipe,
+    { sessionId: 'cs-r70-provenance' } as never,
+  ))
+  assert.equal(viaExec.refs.length, 1)
+  assert.equal(viaExec.warning, '')
 })
 
 test('历史引用校验：有效回执通过，缺回执/跨域/伪造/过期/换工况不通过且不回传 refs', async () => {
