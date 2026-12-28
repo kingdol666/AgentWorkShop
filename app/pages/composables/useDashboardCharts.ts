@@ -23,52 +23,74 @@ export function useDashboardCharts(data: DashboardData) {
   const baseTooltip = computed(() => ({
     backgroundColor: tipBg.value,
     borderColor: splitC.value,
-    textStyle: { color: inkC.value, fontSize: 11 },
+    textStyle: { color: inkC.value, fontSize: 13 },
   }))
 
-  // ---------- 图 1:实时工况趋势(多通道量程归一化) ----------
-  const trendOpt = computed<EChartsOption>(() => ({
-    backgroundColor: 'transparent',
-    tooltip: { trigger: 'axis', ...baseTooltip.value },
-    legend: {
-      top: 0, right: 4, icon: 'roundRect', itemWidth: 10, itemHeight: 4,
-      textStyle: { color: dimC.value, fontSize: 10.5 },
-    },
-    grid: { left: 42, right: 14, top: 30, bottom: 24 },
-    xAxis: {
-      type: 'time',
-      axisLabel: { color: dimC.value, fontSize: 10, formatter: '{HH}:{mm}:{ss}', hideOverlap: true, showMinLabel: false, showMaxLabel: false },
-      axisLine: { lineStyle: { color: splitC.value } },
-      splitLine: { show: false },
-    },
-    yAxis: {
-      // 轴名移到面板头 meta:贴在轴端会和刻度数字挤在一起(见 aw-bench-meta)
-      type: 'value', min: 0, max: 100,
-      axisLabel: { color: dimC.value, fontSize: 10 },
-      splitLine: { lineStyle: { color: splitC.value } },
-    },
-    series: trendNodes.value.map((n, i) => {
-      const color = [pal.value.accent, pal.value.cyan, pal.value.amber, pal.value.violet][i % 4]
-      return {
-        name: n.name,
-        type: 'line',
-        smooth: true,
-        showSymbol: false,
-        connectNulls: true,
-        lineStyle: { width: 1.6, color },
-        itemStyle: { color },
-        data: trendBuf.value.map(p => [p.t, p.m[n.id] ?? null]),
-      }
-    }),
-  }))
+  // 工程量只取本节点的时序样本。桶不连续就断开，不将未测的时段补零。
+  const trendOpt = computed<EChartsOption>(() => {
+    const node = data.selectedNode.value
+    const points = data.history.value
+    const readings: Array<[number, number | null]> = []
+    const maxGap = Math.max(data.bucketMs.value, node?.intervalMs ?? daq.controller.defaultIntervalMs)
+    for (const point of points) {
+      const prev = readings.at(-1)
+      if (prev && point.at - prev[0] > maxGap * 1.5) readings.push([prev[0] + maxGap, null])
+      const value = point.value ?? point.avg
+      readings.push([point.at, value != null && Number.isFinite(value) ? value : null])
+    }
+    const end = node ? data.trendEnd.value : trendBuf.value.at(-1)?.t
+    const width = (node ? data.minutes.value : 3) * 60_000
+    const precision = node?.decimals ?? 1
+    return {
+      animation: false,
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis', ...baseTooltip.value, confine: true,
+        valueFormatter: v => typeof v === 'number' ? `${v.toFixed(precision)} ${node ? node.unit : '%'}` : '—',
+      },
+      legend: {
+        show: !node, type: 'scroll', left: 0, top: 0, icon: 'roundRect', itemWidth: 14, itemHeight: 3,
+        textStyle: { color: dimC.value, fontSize: 12, width: 118, overflow: 'truncate' },
+      },
+      grid: { containLabel: true, left: 2, right: 10, top: node ? 14 : 40, bottom: 4 },
+      xAxis: {
+        type: 'time', min: end ? end - width : undefined, max: end,
+        axisLabel: { color: dimC.value, fontSize: 12, formatter: width <= 180_000 ? '{HH}:{mm}:{ss}' : '{HH}:{mm}', hideOverlap: true },
+        axisLine: { lineStyle: { color: splitC.value } },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value', scale: true, splitNumber: 4,
+        axisLabel: { color: dimC.value, fontSize: 12 },
+        splitLine: { lineStyle: { color: splitC.value } },
+      },
+      series: node
+        ? [{
+            id: node.id, name: node.name, type: 'line', data: readings,
+            smooth: false, showSymbol: true, symbol: 'circle', symbolSize: readings.length < 20 ? 6 : 2,
+            connectNulls: false, lineStyle: { width: 2.2 }, itemStyle: { color: pal.value.accent },
+            areaStyle: { color: pal.value.accent, opacity: 0.08 },
+          }]
+        : trendNodes.value.map((n, i) => {
+            const color = [pal.value.accent, pal.value.cyan, pal.value.amber, pal.value.violet][i % 4]
+            return {
+              id: n.id, name: n.name, type: 'line' as const, smooth: false,
+              showSymbol: true, symbol: 'circle', symbolSize: 4, connectNulls: false,
+              lineStyle: { width: 2, color }, itemStyle: { color },
+              data: trendBuf.value.map(p => [p.t, p.m[n.id] ?? null]),
+            }
+          }),
+    }
+  })
 
   // ---------- 图 2:产线运行状态(donut) ----------
   const lineStateOpt = computed<EChartsOption>(() => ({
+    animation: false,
     backgroundColor: 'transparent',
     tooltip: { trigger: 'item', ...baseTooltip.value },
     legend: {
       bottom: 0, left: 'center', icon: 'roundRect', itemWidth: 10, itemHeight: 4,
-      textStyle: { color: dimC.value, fontSize: 10.5 },
+      textStyle: { color: dimC.value, fontSize: 12 },
     },
     series: [{
       type: 'pie',
@@ -85,18 +107,19 @@ export function useDashboardCharts(data: DashboardData) {
 
   // ---------- 图 3:数采管线吞吐(本次运行) ----------
   const pipelineOpt = computed<EChartsOption>(() => ({
+    animation: false,
     backgroundColor: 'transparent',
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, ...baseTooltip.value },
     grid: { left: 70, right: 34, top: 10, bottom: 24 },
     xAxis: {
       type: 'value',
-      axisLabel: { color: dimC.value, fontSize: 10, formatter: (v: number) => v >= 1000 ? `${Math.round(v / 1000)}k` : String(v) },
+      axisLabel: { color: dimC.value, fontSize: 12, formatter: (v: number) => v >= 1000 ? `${Math.round(v / 1000)}k` : String(v) },
       splitLine: { lineStyle: { color: splitC.value } },
     },
     yAxis: {
       type: 'category',
       data: [t('home.pipelineSeries.stored'), t('home.pipelineSeries.consumed'), t('home.pipelineSeries.produced')],
-      axisLabel: { color: dimC.value, fontSize: 10.5 },
+      axisLabel: { color: dimC.value, fontSize: 12 },
       axisLine: { lineStyle: { color: splitC.value } },
     },
     series: [{
@@ -105,9 +128,9 @@ export function useDashboardCharts(data: DashboardData) {
       data: [
         // 已入库(本次运行):与已消费/已发布同为本次进程计数,漏斗可比;
         // 跨重启累计入库总量见仪表盘 KPI「累计采集样本」与 meta.samplesStored。
-        { value: daq.meta.samplesStoredSession ?? daq.meta.samplesStored ?? 0, itemStyle: { color: pal.value.amber } },
-        { value: daq.meta.consumed ?? 0, itemStyle: { color: pal.value.cyan } },
-        { value: daq.meta.produced ?? 0, itemStyle: { color: pal.value.accent } },
+        { value: daq.meta.samplesStoredSession ?? null, itemStyle: { color: pal.value.amber } },
+        { value: daq.meta.consumed ?? null, itemStyle: { color: pal.value.cyan } },
+        { value: daq.meta.produced ?? null, itemStyle: { color: pal.value.accent } },
       ],
       itemStyle: { borderRadius: [0, 5, 5, 0] },
     }],
@@ -117,6 +140,7 @@ export function useDashboardCharts(data: DashboardData) {
   const writeOpt = computed<EChartsOption>(() => {
     const failing = dcw.controller.writesFailed > 0
     return {
+      animation: false,
       backgroundColor: 'transparent',
       series: [{
         type: 'gauge',
@@ -135,14 +159,14 @@ export function useDashboardCharts(data: DashboardData) {
         anchor: { show: false },
         title: { show: false },
         detail: {
-          valueAnimation: true,
+          valueAnimation: false,
           formatter: '{value}%',
           color: failing ? pal.value.danger : inkC.value,
           fontSize: 26,
           fontFamily: 'monospace',
           offsetCenter: [0, '4%'],
         },
-        data: [{ value: writeRate.value }],
+        data: writeRate.value == null ? [] : [{ value: writeRate.value }],
       }],
     }
   })
@@ -170,18 +194,18 @@ export function useDashboardCharts(data: DashboardData) {
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, ...baseTooltip.value },
       legend: {
         top: 0, left: 'center', icon: 'roundRect', itemWidth: 10, itemHeight: 4,
-        textStyle: { color: dimC.value, fontSize: 10 },
+        textStyle: { color: dimC.value, fontSize: 12 },
       },
       grid: { left: 56, right: 14, top: 30, bottom: 24 },
       xAxis: {
         type: 'value',
-        axisLabel: { color: dimC.value, fontSize: 10 },
+        axisLabel: { color: dimC.value, fontSize: 12 },
         splitLine: { lineStyle: { color: splitC.value } },
       },
       yAxis: {
         type: 'category',
         data: [t('home.stateDcw'), t('home.stateDaq')],
-        axisLabel: { color: dimC.value, fontSize: 10.5 },
+        axisLabel: { color: dimC.value, fontSize: 12 },
         axisLine: { lineStyle: { color: splitC.value } },
       },
       series: states.map(s => ({

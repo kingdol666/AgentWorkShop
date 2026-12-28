@@ -8,7 +8,7 @@
  *  - 任务线 = GET /sessions/:sid/tasks，WS task.* 防抖重拉；
  *  - HITL = 全局 hitl store，按本会话 clone 过滤。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { AepEnvelope, AepHitlItem } from '#shared/workshop-protocol'
 import { useWorkshopApi, type ChannelMessageDto, type ChannelSessionSummaryDto, type SessionBriefDto, type SessionMembersView, type TaskDto } from '@/app/composables/workshop/useWorkshopApi'
 import { sessionLoopDefaults, type SessionTaskMode } from '@/app/composables/workshop/useSessionComposerTools'
@@ -17,7 +17,7 @@ import { useHitlStore } from '@/app/stores/workshop/hitl'
 import { useChatStore } from '@/app/stores/workshop/chat'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
 import { useUserStore } from '@/app/stores/workshop/user'
-import { BlockClusterer, buildStreamText, isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { BlockClusterer, blockHasVisibleContent, buildStreamText, isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { apiErrorMessage } from '@/app/utils/api-error'
 import { httpStatusOf } from '@/app/utils/backend-connectivity'
 import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
@@ -49,6 +49,26 @@ export function splitLiveAgentActivity(entries: SessionActivityEntry[], agents: 
     else history.push(entry)
   }
   return { history, live: [...groups.values()] }
+}
+
+/** Only the live block renderer reads individual deltas. Keep the sorted history stable across draft updates. */
+export function useThreadActivity(source: { activity: SessionActivityEntry[], live: EventBlock[], liveAgents: LiveAgentView[] }) {
+  const persisted = computed(() => source.activity.filter(entry => blockHasVisibleContent(entry.block)))
+  const recovered = computed(() => new Set(persisted.value.filter(entry => entry.block.kind === 'stream').map(entry => entry.seq)))
+  const groups = computed(() => {
+    const drafts = source.live
+      .filter(block => !recovered.value.size || !block.events.some(event => recovered.value.has(event.seq)))
+      .map(block => ({ id: block.id, at: block.firstAt, seq: block.events[0]!.seq, block }))
+    return splitLiveAgentActivity([...persisted.value, ...drafts], source.liveAgents)
+  })
+  const history = computed<SessionActivityEntry[]>((previous) => {
+    const next = groups.value.history
+    return previous?.length === next.length && next.every((entry, i) => previous[i] === entry) ? previous : next
+  })
+  const live = computed(() => groups.value.live.map(group => ({
+    agent: group.agent, entries: group.entries.sort((a, b) => a.seq - b.seq),
+  })))
+  return { history, live }
 }
 
 const PAGE = 200
@@ -242,6 +262,11 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const hasMoreActivity = ref(false)
   const hasMore = computed(() => hasMoreMessages.value || hasMoreActivity.value)
   const error = ref('')
+  const lastSync = ref(0)
+  const syncState = computed(() => wsConn.sessionSync?.channelId === channelId && wsConn.sessionSync.sessionId === sessionId
+    ? wsConn.sessionSync.status
+    : 'ready')
+  let syncRequest = 0
   const sending = ref(false)
   const taskSending = ref(false)
   const joining = ref(false)
@@ -300,11 +325,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
     return orderedActivity
   }
-  const draftStatusSeqs = computed<ReadonlySet<number>>((previous) => {
-    const seqs = liveBlocks.value.flatMap(block => block.events.filter(e => e.type === 'agent.status.message').map(e => e.seq))
-    const next = new Set(seqs)
-    return previous?.size === next.size && seqs.every(seq => previous.has(seq)) ? previous : next
-  })
+  const draftStatusSeqs = shallowRef<ReadonlySet<number>>(new Set())
   const activity = computed<SessionActivityEntry[]>((previous) => {
     void activityChange.value
     const frames = activityFrames()
@@ -342,10 +363,12 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const rootTasks = computed(() => tasks.value.filter(task => !task.parentId))
   const sessionHitl = computed<AepHitlItem[]>(() => {
     const ids = cloneIds.value
-    return hitl.items.filter(item => item.channelId === channelId && ids.has(item.agentId))
+    return hitl.items.filter(item => item.channelId === channelId && ids.has(item.agentId)
+      && (!item.platformSessionId || item.platformSessionId === sessionId))
   })
 
   function scopedFrame(env: AepEnvelope): AepEnvelope | undefined {
+    if (env.channelId && env.channelId !== channelId) return
     if (!env.payload || typeof env.payload !== 'object') return
     const payload = env.payload as MessagePayload & { sessionId?: string, agentId?: string, assigneeId?: string }
     const meta = payload.metadata
@@ -395,9 +418,16 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
   }
 
-  function flushLive(): void {
-    const next = clusterer.blocks.filter(block => block.kind === 'stream' && !block.coveredBy && !isNoiseText(buildStreamText(block)))
-    if (liveBlocks.value.length !== next.length || next.some((block, index) => block !== liveBlocks.value[index])) liveBlocks.value = next
+  function flushLive(delta = false): void {
+    const visible = new Set(liveBlocks.value)
+    const next = clusterer.blocks.filter(block => block.kind === 'stream' && !block.coveredBy
+      && ((delta && visible.has(block)) || !isNoiseText(buildStreamText(block))))
+    const changed = liveBlocks.value.length !== next.length || next.some((block, index) => block !== liveBlocks.value[index])
+    if (changed) liveBlocks.value = next
+    if (delta && !changed) return
+    const seqs = next.flatMap(block => block.events.filter(e => e.type === 'agent.status.message').map(e => e.seq))
+    const previous = draftStatusSeqs.value
+    if (previous.size !== seqs.length || seqs.some(seq => !previous.has(seq))) draftStatusSeqs.value = new Set(seqs)
   }
 
   function hideLiveAgent(agentId: string): void {
@@ -508,7 +538,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   function appendLive(env: AepEnvelope): void {
     const frame = env.sessionId ? env : { ...env, sessionId }
     clusterer.push(frame)
-    flushLive()
+    flushLive(frame.type === 'agent.delta')
   }
 
   async function loadSessionSummary(): Promise<void> {
@@ -603,7 +633,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
     let more = false
     for (;;) {
       const page = await events.loadSessionHistory(channelId, sessionId, PAGE, beforeSeq)
-      if (!page || disposed || epoch !== activityEpoch) return
+      if (disposed || epoch !== activityEpoch) return
+      if (!page) throw new Error('Session history unavailable')
       const oldest = page.items[0]?.seq
       if (oldest === undefined) break
       mergeActivity(page.items)
@@ -704,8 +735,10 @@ export function useSessionChat(channelId: string, sessionId: string) {
       brief.value = br.data ?? null
       blockPreview.value = blk.data?.block ?? null
       if (!session.value) throw new Error('会话不可见或已被归档')
+      if (disposed) return
+      lastSync.value = Date.now()
       await chat.loadMembers(channelId).catch(() => {})
-      if (!hitl.snapshotLoaded) void hitl.loadSnapshot()
+      if (!hitl.snapshotLoaded && !hitl.snapshotEdits) void hitl.loadSnapshot()
       startPoll()
     }
     catch (err) {
@@ -772,6 +805,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     for (const frame of events.liveEventsAfter(channelId, seenSeq)) {
       const env = scopedFrame(frame)
       if (!env) continue
+      lastSync.value = Math.max(lastSync.value, timestampMs(env.at) || 0)
       rememberActivity(env)
       if (env.type === 'a2a.message') {
         const payload = env.payload as MessagePayload
@@ -872,7 +906,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
     }
     seenSeq = Math.max(seenSeq, ring.lastSeq)
     if (messagesChanged) publishMessages()
-    if (hitlChanged && !hitl.snapshotLoaded) void hitl.loadSnapshot()
+    if (hitlChanged && !hitl.snapshotLoaded && !hitl.snapshotEdits) void hitl.loadSnapshot()
   }
 
   watch([() => events.rings[channelId], () => events.lastSeq(channelId)], ingest)
@@ -998,15 +1032,20 @@ export function useSessionChat(channelId: string, sessionId: string) {
 
   /** Reconcile durable rows while the WebSocket replays any missed frames. */
   async function resync(): Promise<void> {
+    const request = ++syncRequest
+    wsConn.sessionSync = { channelId, sessionId, status: 'syncing' }
     ingest()
-    await Promise.all([
-      loadMessages().catch(() => {}),
-      loadTasks().catch(() => {}),
-      loadMembers().catch(() => {}),
-      loadSessionSummary().catch(() => {}),
-      loadActivity().catch(() => {}),
-      hitl.loadSnapshot().catch(() => {}),
+    const checks = await Promise.allSettled([
+      loadMessages(), loadTasks(), loadMembers(), loadSessionSummary(), loadActivity(),
+      hitl.loadSnapshot(), chat.loadPermissions(channelId),
     ])
+    if (disposed || request !== syncRequest) return
+    const permissions = checks[6]
+    const complete = permissions.status === 'fulfilled' && permissions.value !== null
+      && checks.every(check => check.status === 'fulfilled')
+      && hitl.snapshotLoaded && session.value && members.value
+    wsConn.sessionSync = complete ? null : { channelId, sessionId, status: 'failed' }
+    if (complete) lastSync.value = Date.now()
   }
 
   watch(() => wsConn.state, (state, prev) => {
@@ -1043,6 +1082,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
 
   function dispose(): void {
     disposed = true
+    if (syncState.value !== 'ready') wsConn.sessionSync = null
     stopPoll()
     for (const timer of liveAgentTimers.values()) clearTimeout(timer)
     liveAgentTimers.clear()
@@ -1069,6 +1109,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
     loadingOlder,
     hasMore,
     error,
+    syncState,
+    lastSync,
     sending,
     taskSending,
     joining,

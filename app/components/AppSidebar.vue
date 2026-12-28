@@ -7,98 +7,64 @@ const route = useRoute()
 const site = useSiteConfig()
 const store = useAppStore()
 
-interface MenuItem {
-  key: string
-  icon: string
-  label: string
-  /** 图标微动效类(im-*) */
-  motion?: string
-  /** 仅 admin 可见(权限管理) */
-  adminOnly?: boolean
-}
-
-interface MenuGroup {
-  id: string
-  label: string
-  items: MenuItem[]
-}
-
-/**
- * 是否已完成客户端水合。
- * 服务端拿不到会话(cookie 里的 workshop.user 只在浏览器可读),
- * 任何"按身份增删 DOM"的渲染都必须由它门控,否则 SSR 与客户端首帧结构不一致。
- */
+const { metaFor } = useRouteMeta()
+const trail = useRouteTrailStore()
 const navHydrated = ref(false)
+const selected = ref<string>()
 
-/**
- * 导航信息架构:12 个平铺条目 → 三组语义分区(控制台 / 运维 / 系统)。
- * 分组的价值不在多一层容器,而在"扫视成本":同组内的入口是同一件事的不同面,
- * 组与组之间才是真正的语境切换。空组自动折叠,权限过滤后不残留空标题。
- */
-const menuGroups = computed<MenuGroup[]>(() => [
-  {
-    id: 'console',
-    label: t('menu.groups.console'),
-    items: [
-      { key: '/', icon: 'i-tabler-layout-dashboard', label: t('menu.dashboard'), motion: 'im-pop' },
-      { key: '/workshop', icon: 'i-tabler-box', label: t('menu.workshop'), motion: 'im-pop' },
-      // 项目中心：Project 层入口（工作台管"频道会话"，项目中心管"目标→交付→验收"）
-      { key: '/projects', icon: 'i-tabler-briefcase', label: t('menu.projects'), motion: 'im-pop' },
-      { key: '/town', icon: 'i-tabler-map-2', label: t('menu.town'), motion: 'im-pop' },
-      { key: '/daq', icon: 'i-tabler-activity', label: t('menu.daq'), motion: 'im-pop' },
-      { key: '/dcw', icon: 'i-tabler-settings-automation', label: t('menu.dcw'), motion: 'im-pop' },
-      { key: '/data', icon: 'i-tabler-database-export', label: t('menu.dataManagement'), motion: 'im-pop' },
-      { key: '/studio', icon: 'i-tabler-chart-dots', label: t('menu.studio'), motion: 'im-pop' },
-      { key: '/aml', icon: 'i-tabler-flask', label: t('menu.aml'), motion: 'im-pop' },
-      { key: '/optimizer', icon: 'i-tabler-math-function', label: t('menu.optimizer'), motion: 'im-pop' },
-      { key: '/ontology', icon: 'i-tabler-sitemap', label: t('menu.ontology'), motion: 'im-pop' },
-      { key: '/memory', icon: 'i-tabler-brain', label: t('menu.memory'), motion: 'im-pop' },
-      { key: '/spaces', icon: 'i-tabler-stack-2', label: t('menu.spaces'), motion: 'im-pop' },
-    ],
-  },
-  {
-    id: 'ops',
-    label: t('menu.groups.ops'),
-    items: [
-      { key: '/operations', icon: 'i-tabler-broadcast', label: t('menu.operations'), motion: 'im-pop' },
-      { key: '/analysis', icon: 'i-tabler-report-analytics', label: t('menu.analysis'), motion: 'im-pop' },
-      { key: '/monitor', icon: 'i-tabler-cpu', label: t('menu.monitor'), motion: 'im-pulse' },
-      { key: '/logs', icon: 'i-tabler-list-details', label: t('menu.logs'), motion: 'im-pop' },
-    ],
-  },
-  {
-    id: 'system',
-    label: t('menu.groups.system'),
-    items: [
-      { key: '/tokens', icon: 'i-tabler-key', label: t('menu.tokens'), motion: 'im-nudge-up' },
-      { key: '/users', icon: 'i-tabler-users-group', label: t('menu.users'), motion: 'im-pop' },
-      { key: '/permissions', icon: 'i-tabler-shield-lock', label: t('menu.permissions'), motion: 'im-pop', adminOnly: true },
-      { key: '/plugins', icon: 'i-tabler-puzzle', label: t('menu.plugins'), motion: 'im-pop' },
-      { key: '/tools', icon: 'i-tabler-tools', label: t('menu.tools'), motion: 'im-pop', adminOnly: true },
-      { key: '/settings', icon: 'i-tabler-settings', label: t('menu.settings'), motion: 'im-rotate' },
-    ],
-  },
+// The same route labels and icons are used in the header trail and in both sidebar modes.
+const sections = [
+  { id: 'runtime', icon: 'i-tabler-layout-dashboard', paths: ['/', '/operations', '/monitor'] },
+  { id: 'collaboration', icon: 'i-tabler-messages', paths: ['/workshop', '/projects', '/workshop/agents', '/workshop/teams', '/workshop/channel-templates', '/workshop/schedules'] },
+  { id: 'production', icon: 'i-tabler-building-factory-2', paths: ['/daq', '/dcw', '/town'] },
+  { id: 'analytics', icon: 'i-tabler-chart-dots', paths: ['/data', '/analysis', '/studio', '/studio/board', '/studio/pipeline', '/aml', '/optimizer', '/ontology'] },
+  { id: 'knowledge', icon: 'i-tabler-book', paths: ['/memory', '/spaces'] },
+  { id: 'management', icon: 'i-tabler-settings', paths: ['/logs', '/tokens', '/users', '/permissions', '/plugins', '/tools', '/settings'] },
 ]
-  /* ⚠️ admin-only 条目必须等挂载后再放行:服务端没有会话(读不到 cookie 里的
-   * workshop.user),SSR 会少渲染「权限管理」这一条 → 客户端多一条 →
-   * 实测触发 Hydration 链式 mismatch(插件管理/系统设置的图标与文案整体错位一格)。
-   * 用 navHydrated 门控后,服务端与客户端首帧的 v-for 长度一致,水合干净。 */
-  .map(g => ({ ...g, items: g.items.filter(m => !m.adminOnly || (navHydrated.value && userStore.isAdmin)) }))
-  .filter(g => g.items.length > 0))
+const adminPaths = new Set(['/users', '/permissions', '/tools'])
+const menuGroups = computed(() => sections.map(section => ({
+  ...section,
+  label: t(`menu.groups.${section.id}`),
+  paths: section.paths.filter(path => !adminPaths.has(path) || (navHydrated.value && userStore.isAdmin)),
+})))
+// Only mark the closest parent of a detail page. A parent link must still navigate back to its list.
+const activePath = computed(() => menuGroups.value.flatMap(group => group.paths)
+  .filter(path => route.path === path || route.path.startsWith(`${path}/`))
+  .sort((a, b) => b.length - a.length)[0])
+const currentGroup = computed(() => menuGroups.value.find(group => group.paths.includes(activePath.value ?? '')))
+const panel = computed(() => menuGroups.value.find(group => group.id === selected.value) ?? currentGroup.value ?? menuGroups.value[0]!)
+const visibleGroups = computed(() => {
+  if (!showLabels.value) return menuGroups.value
+  const main = panel.value
+  const shortcuts = main.id === 'runtime'
+    ? ['/daq', '/dcw', '/town']
+    : ['/', '/workshop', '/daq', '/dcw'].filter(path => !main.paths.includes(path))
+  const available = new Set(menuGroups.value.flatMap(group => group.paths))
+  const recent = navHydrated.value
+    ? [...trail.waypoints].reverse().map(w => w.path)
+        .filter(path => available.has(path) && !main.paths.includes(path) && !shortcuts.includes(path)).slice(0, 3)
+    : []
+  return [
+    main,
+    { id: 'shortcuts', label: t('menu.groups.shortcuts'), paths: shortcuts },
+    { id: 'recent', label: t('menu.groups.recent'), paths: recent },
+  ].filter(section => section.paths.length)
+})
+const groupsWithItems = computed(() => visibleGroups.value.map(group => ({
+  ...group,
+  items: group.paths.map(path => ({ path, ...metaFor(path) })),
+})))
 
-const isActive = (key: string): boolean =>
-  key === '/' ? route.path === '/' : route.path.startsWith(key)
-
-const go = (key: string) => {
-  // 抽屉是浮层:点完必须收起来,否则用户看到的是"导航没反应"(内容被浮层盖着)
+function go(path: string) {
   if (isDrawer.value) store.closeMobileNav()
-  if (!isActive(key)) navigateTo(key)
+  selected.value = undefined
+  if (route.path !== path) navigateTo(path)
 }
 
 /* ── 响应式形态 ──────────────────────────────────────────────────────────
  * 同一份导航有三种形态,由视口决定,不新增组件(避免三份 IA 各自漂移):
  *   ≥1024      三栏仪表台:跟随用户的折叠偏好
- *   900–1023   双栏:强制图标轨 —— 228px 文字轨会把画布压到不可用
+ *   900–1023   双栏:强制图标轨 —— 258px 文字轨会把画布压到不可用
  *   <900       抽屉:强制展开(抽屉关着时展开与否无意义),汉堡开合 */
 const { isDrawer, isTablet } = useResponsive()
 
@@ -112,14 +78,22 @@ const navMode = computed(() =>
   navHydrated.value ? (isDrawer.value ? 'drawer' : (isTablet.value ? 'rail' : 'full')) : undefined)
 
 const effectiveCollapsed = computed(() =>
-  isDrawer.value ? false : isTablet.value ? true : store.sidebarCollapsed)
+  navHydrated.value && !isDrawer.value && (isTablet.value || store.sidebarCollapsed))
 
 const showLabels = computed(() => !effectiveCollapsed.value)
+
+const links = ref<HTMLElement | null>(null)
+
+function selectGroup(id: string) {
+  selected.value = id
+  links.value?.scrollTo({ top: 0 })
+}
 
 const drawerOpen = computed(() => isDrawer.value && store.mobileNavOpen)
 
 /** 路由变化即收抽屉:抽屉是"去别处"的中转,不是常驻面板 */
 watch(() => route.path, () => {
+  selected.value = undefined
   if (store.mobileNavOpen) store.closeMobileNav()
 })
 
@@ -169,6 +143,7 @@ function lockBodyScroll() {
 watch([navHydrated, drawerOpen], async ([hydrated, open]) => {
   if (!hydrated) return
   if (open) {
+    selected.value = undefined
     const active = document.activeElement
     returnFocus = active instanceof HTMLElement && active !== document.body && !nav.value?.contains(active)
       ? active
@@ -192,7 +167,7 @@ function onKeydown(e: KeyboardEvent) {
     store.closeMobileNav()
   }
   else if (e.key === 'Tab') {
-    const buttons = nav.value?.querySelectorAll<HTMLElement>('.menu-item')
+    const buttons = nav.value?.querySelectorAll<HTMLElement>('button')
     const first = buttons?.[0]
     const last = buttons?.[buttons.length - 1]
     const active = document.activeElement
@@ -225,94 +200,112 @@ onBeforeUnmount(() => {
     :collapsed="effectiveCollapsed"
     :trigger="null"
     collapsible
-    :width="228"
+    :width="258"
     :collapsed-width="64"
     class="app-sider"
     :data-nav-mode="navMode"
     :inert="navHydrated && isDrawer && !drawerOpen"
     :aria-hidden="navHydrated && isDrawer && !drawerOpen ? 'true' : undefined"
   >
-    <!-- 品牌区:AwLogo 门架 A 字标(单一实心剪影,currentColor 随主题;与 favicon/桌面图标同源) -->
-    <div
-      class="logo"
-      data-aw-shell-brand
-    >
-      <div
-        class="logo-mark"
-        aria-hidden="true"
-      >
-        <AwLogo :size="26" />
-      </div>
-      <transition name="slide-fade">
-        <div
-          v-show="showLabels"
-          class="logo-text"
-        >
-          <span class="logo-title">{{ site.name }}</span>
-          <span class="logo-sub">digital twin</span>
-        </div>
-      </transition>
-    </div>
-
     <nav
-      class="app-menu"
+      ref="nav"
+      class="sidebar-nav"
+      :class="{ compact: effectiveCollapsed }"
       :aria-label="t('header.openNav')"
     >
-      <div
-        v-for="group in menuGroups"
-        :key="group.id"
-        class="menu-group"
-      >
-        <!-- 分组标:mono 微字 + 收尾 hairline(仪器命名牌 + 刻度线的同一语言) -->
+      <div class="section-rail">
         <div
-          v-show="showLabels"
-          class="menu-group-label"
+          class="logo-mark"
+          data-aw-shell-brand
+          aria-hidden="true"
         >
-          <span class="menu-group-text">{{ group.label }}</span>
-          <span
-            class="menu-group-rule"
-            aria-hidden="true"
-          />
+          <AwLogo :size="30" />
+        </div>
+        <template v-if="showLabels">
+          <button
+            v-for="group in menuGroups"
+            :key="group.id"
+            type="button"
+            class="section-tab"
+            :aria-pressed="panel.id === group.id"
+            aria-controls="sidebar-links"
+            :title="group.label"
+            @click="selectGroup(group.id)"
+          >
+            <span
+              :class="group.icon"
+              aria-hidden="true"
+            />
+            <span>{{ group.label }}</span>
+          </button>
+        </template>
+      </div>
+      <div class="sidebar-content">
+        <div
+          v-if="showLabels"
+          class="logo"
+        >
+          <span class="logo-title">{{ site.name }}</span>
+          <button
+            v-if="navHydrated && isDrawer"
+            class="drawer-close"
+            type="button"
+            :aria-label="t('header.closeNav')"
+            @click="store.closeMobileNav()"
+          >
+            <span class="i-tabler-x" />
+          </button>
         </div>
         <div
-          v-show="!showLabels"
-          class="menu-group-sep"
-          aria-hidden="true"
-        />
-        <button
-          v-for="item in group.items"
-          :key="item.key"
-          type="button"
-          class="menu-item im"
-          :class="{ active: isActive(item.key) }"
-          :aria-current="isActive(item.key) ? 'page' : undefined"
-          :title="!showLabels ? item.label : undefined"
-          @click="go(item.key)"
+          id="sidebar-links"
+          ref="links"
+          class="app-menu"
         >
-          <span
-            class="menu-icon"
-            :class="[item.icon, item.motion]"
-          />
-          <span
-            v-show="showLabels"
-            class="menu-label"
-          >{{ item.label }}</span>
-        </button>
+          <div
+            v-for="group in groupsWithItems"
+            :key="group.id"
+            class="menu-group"
+            role="group"
+            :aria-label="group.label"
+          >
+            <div
+              v-if="showLabels"
+              class="menu-group-text"
+            >
+              {{ group.label }}
+            </div>
+            <button
+              v-for="item in group.items"
+              :key="item.path"
+              type="button"
+              class="menu-item"
+              :class="{ active: activePath === item.path }"
+              :aria-current="activePath === item.path ? 'page' : undefined"
+              :aria-label="item.title"
+              :title="item.title"
+              @click="go(item.path)"
+            >
+              <span
+                class="menu-icon"
+                :class="item.icon"
+                aria-hidden="true"
+              />
+              <span
+                v-if="showLabels"
+                class="menu-label"
+              >{{ item.title }}</span>
+            </button>
+          </div>
+        </div>
+        <div
+          v-if="showLabels"
+          class="sider-footer"
+        >
+          <span>v{{ site.version }}</span>
+          <span>{{ site.mode }}</span>
+        </div>
       </div>
     </nav>
-
-    <!-- 底部铭牌:版本与运行模式(上缘刻度收边,与画布分节同语言) -->
-    <div
-      v-show="showLabels"
-      class="sider-footer"
-    >
-      <div class="footer-rule" />
-      <div class="footer-line">
-        <span>v{{ site.version }}</span>
-        <span class="sep">/</span>
-        <span>{{ site.mode }}</span>
-      </div>
-    </div>
   </a-layout-sider>
 
   <!-- 抽屉遮罩:点空白处关闭(与 esc-close 的 @click.self 契约一致) -->
@@ -328,248 +321,236 @@ onBeforeUnmount(() => {
 .app-sider {
   position: sticky;
   top: 0;
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
-  background: var(--ui-chrome);
-  border-inline-end: 1px solid var(--chat-line);
   z-index: 20;
+  height: 100dvh;
+  background: var(--paper-raised);
+  border-inline-end: 1px solid var(--line);
 }
 
-/* antd Sider 的真实子容器:flex 必须落在这一层,否则 .app-menu 的 flex:1
- * 不生效,内容会被 .app-sider 直接裁掉(实测「工具管理」不可达)。 */
-.app-sider :deep(.ant-layout-sider-children) {
-  display: flex;
-  flex-direction: column;
+.app-sider :deep(.ant-layout-sider-children),
+.sidebar-nav {
   height: 100%;
   min-height: 0;
 }
 
-/* 只有导航主体滚动:品牌与底部铭牌固定,900px 视口也能滚到「工具管理」 */
-.app-sider .logo,
-.app-sider .sider-footer {
-  flex: 0 0 auto;
+.sidebar-nav {
+  display: flex;
+  overflow: hidden;
+  background: var(--paper-raised);
 }
 
-.app-sider::-webkit-scrollbar {
-  width: 0;
+.sidebar-nav button {
+  font-family: var(--font-body);
+  cursor: pointer;
+  border: none;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
+.sidebar-nav button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.section-rail {
+  display: flex;
+  flex: 0 0 64px;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 12px;
+  overflow: hidden auto;
+  color: #d3e3eb;
+  background: #192f3d;
+  scrollbar-width: thin;
+}
+
+:global(html.dark .section-rail) {
+  background: #101921;
+}
+
+.logo-mark,
 .logo {
   display: flex;
+  flex: 0 0 56px;
   align-items: center;
-  gap: 12px;
-  height: 58px;
-  padding: 0 16px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
 }
 
-/* 品牌标志:门架 A 字标直接以 currentColor 渲染(亮阶墨色/暗阶纸白),不加辉光——
- * 品牌时刻靠字形与留白,不靠发光装饰。 */
 .logo-mark {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  color: var(--ink);
+  width: 44px;
+  margin-bottom: 6px;
+  color: #86e4d4;
+  border-bottom: 1px solid #3a505e;
 }
 
-.logo-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-  white-space: nowrap;
+.section-tab {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  width: 54px;
+  min-height: 55px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: inherit;
+  background: transparent;
+  border-radius: 10px;
 }
 
-.logo-title {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.075em;
-  text-transform: uppercase;
-  color: var(--ink);
+.section-tab > :first-child {
+  font-size: 22px;
 }
 
-.logo-sub {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--sider-ink-faint);
+.section-tab:hover {
+  background: #253e4f;
 }
 
-/* ---------- 分组导航 ---------- */
-.app-menu {
+.section-tab[aria-pressed='true'] {
+  color: #a0f3e2;
+  background: #315361;
+}
+
+.section-rail .section-tab:focus-visible {
+  outline-color: #a0f3e2;
+}
+
+.sidebar-content {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 14px;
+  min-width: 0;
   min-height: 0;
-  padding: 16px 10px 24px;
+}
+
+.logo {
+  justify-content: space-between;
+  padding: 0 10px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.logo-title {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.drawer-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+  color: var(--ink-soft);
+  background: transparent;
+}
+
+.app-menu {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding: 22px 10px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
 .menu-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-/* 分组标题与导航条目对齐。 */
-.menu-group-label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  height: 22px;
-  padding: 0 10px;
-  margin-bottom: 3px;
+  display: grid;
+  flex: none;
+  gap: 4px;
 }
 
 .menu-group-text {
-  flex: none;
-  font-family: var(--font-body);
-  font-size: 12px;
+  padding: 0 10px 5px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--chat-ink-faint);
-}
-
-.menu-group-rule {
-  flex: 1 1 auto;
-  height: 1px;
-  background: linear-gradient(90deg, var(--divider-hair), transparent);
-}
-
-/* 折叠态:用一道短刻度代替文字分组标(保留分区语义) */
-.menu-group-sep {
-  width: 18px;
-  height: 1px;
-  margin: 6px 0 6px 13px;
-  background: var(--line-strong);
+  color: var(--ink-faint);
 }
 
 .menu-item {
-  position: relative;
   display: flex;
+  gap: 10px;
   align-items: center;
   width: 100%;
-  min-height: 38px;
-  padding: 0 10px;
-  font-family: var(--font-body);
-  font-size: 13px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 7px 10px;
+  font-size: 14px;
   font-weight: 500;
-  color: var(--chat-ink-soft);
-  text-align: left;
-  cursor: pointer;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  text-align: start;
   background: transparent;
-  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast),
-    transform var(--transition-fast);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .menu-item:hover {
-    color: var(--ink);
-    background: var(--paper-deep);
-  }
-}
-
-.menu-item:active {
-  transform: scale(0.985);
+.menu-item:hover {
+  color: var(--ink);
+  background: var(--paper-deep);
 }
 
 .menu-item.active {
   font-weight: 600;
-  color: var(--chat-accent);
-  background: var(--chat-accent-soft);
-  border-color: color-mix(in srgb, var(--chat-accent) 18%, transparent);
-}
-
-.menu-item.active:hover {
-  background: var(--chat-accent-soft);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
 }
 
 .menu-icon {
-  flex: 0 0 20px;
-  font-size: 16px;
-}
-
-.menu-item .menu-icon {
-  color: var(--sider-ink-faint);
-  transition: color var(--transition-fast);
-}
-
-.menu-item:hover .menu-icon {
-  color: var(--ink);
-}
-
-.menu-item.active .menu-icon {
-  color: currentColor;
+  flex: none;
+  font-size: 19px;
 }
 
 .menu-label {
-  overflow: hidden;
-  padding-left: 10px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  transition: opacity var(--transition-fast);
+  overflow-wrap: anywhere;
 }
 
 .sider-footer {
-  position: static;
-  flex: 0 0 auto;
-  width: 100%;
-  padding: 8px 18px 14px;
-  background: linear-gradient(180deg, transparent, var(--frost-bg) 42%);
-}
-
-/* 底部收边刻度:把侧栏内容与铭牌分开(与画布分节同语言) */
-.footer-rule {
-  height: 1px;
-  margin-bottom: 12px;
-  background:
-    repeating-linear-gradient(90deg, var(--tick-c-fine) 0 1px, transparent 1px 9px),
-    var(--divider-hair);
-  opacity: 0.9;
-}
-
-.footer-line {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--sider-ink-faint);
-}
-
-.footer-line .sep {
+  font-size: 12px;
   color: var(--ink-faint);
+  border-top: 1px solid var(--line);
 }
 
-.slide-fade-enter-active,
-.slide-fade-leave-active {
-  transition:
-    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+.compact {
+  flex-direction: column;
 }
 
-.slide-fade-enter-from,
-.slide-fade-leave-to {
-  opacity: 0;
-  transform: translateX(-8px);
+.compact .section-rail {
+  flex: 0 0 56px;
+  overflow: hidden;
 }
 
-/* 抽屉形态的定位/位移样式在 main.css 响应式层(body.nav-drawer)—— 见那里的说明。 */
+.compact .app-menu {
+  gap: 10px;
+  padding: 8px;
+}
+
+.compact .menu-group + .menu-group {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.compact .menu-item {
+  justify-content: center;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .menu-item { min-height: 44px; }
+}
 
 .nav-scrim {
   position: fixed;

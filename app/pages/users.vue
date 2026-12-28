@@ -125,6 +125,9 @@ const removeUser = async (u: UserRecord): Promise<void> => {
 const isSelf = (u: UserRecord): boolean => u.id === userStore.user?.id
 
 useHead({ title: () => t('titles.users') })
+
+// The browser restores its session before hydration. Keep both initial trees identical.
+const mounted = useMounted()
 </script>
 
 <template>
@@ -159,7 +162,7 @@ useHead({ title: () => t('titles.users') })
 
     <!-- 会话恢复中:骨架;SSR 与客户端首帧一致,避免 admin 分支水合错位把门禁卡样式套到表格上 -->
     <a-card
-      v-if="!userStore.sessionReady"
+      v-if="!mounted || !userStore.sessionReady"
       :bordered="false"
       :loading="true"
       class="table-card"

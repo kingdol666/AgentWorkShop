@@ -7,6 +7,7 @@
  * 写控 / 数采 / 建模 / 配方 / 回退 / 告警 / 产线 / 人工 / 系统。
  */
 import { computed, reactive, ref, watch } from 'vue'
+import type { WriteAckLevel } from '#shared/dcw-protocol'
 import { useOpsLog, type OpsLogRow } from '@/app/composables/workshop/useOpsLog'
 
 /** 流水分类(渲染配色/图标的唯一键;文案走 operations.cat.*) */
@@ -48,20 +49,26 @@ export const CATEGORY_ICONS: Record<OperationCategory, string> = {
 export interface OperationDiff {
   prev: number | null
   next: number | null
-  ok: boolean
+  ok: boolean | undefined
   message: string
+  unit: string
 }
 
 /** 写控 ACK 分级（detailJson.ack；仅四档合法值，其余忽略） */
-export function ackOf(row: OpsLogRow): string | null {
+export function ackOf(row: OpsLogRow): WriteAckLevel | null {
   if (!row.detailJson) return null
   try {
-    const ack = String((JSON.parse(row.detailJson) as Record<string, unknown>).ack ?? '')
-    return ['readback-verified', 'echo-ack', 'transport-ack', 'unverified'].includes(ack) ? ack : null
+    const ack = (JSON.parse(row.detailJson) as Record<string, unknown>).ack
+    return ack === 'readback-verified' || ack === 'echo-ack' || ack === 'transport-ack' || ack === 'unverified' ? ack : null
   }
   catch {
     return null
   }
+}
+
+function numericValue(value: unknown): number | null {
+  if (typeof value === 'string' && value.trim()) value = Number(value)
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 /** 写控行的结构化变更(detailJson.eng/prevValue;其余动作无 diff) */
@@ -69,13 +76,14 @@ export function diffOf(row: OpsLogRow): OperationDiff | null {
   if (!row.detailJson) return null
   try {
     const d = JSON.parse(row.detailJson) as Record<string, unknown>
-    const eng = Number(d.eng)
-    const prev = Number(d.prevValue)
-    if (!Number.isFinite(eng) && !Number.isFinite(prev)) return null
+    const next = numericValue(d.eng)
+    const prev = numericValue(d.prevValue)
+    if (next === null && prev === null && d.ok !== false) return null
     return {
-      prev: Number.isFinite(prev) ? prev : null,
-      next: Number.isFinite(eng) ? eng : null,
-      ok: d.ok !== false,
+      prev,
+      next,
+      unit: typeof d.unit === 'string' ? d.unit : '',
+      ok: typeof d.ok === 'boolean' ? d.ok : undefined,
       message: String(d.message ?? ''),
     }
   }
@@ -84,51 +92,73 @@ export function diffOf(row: OpsLogRow): OperationDiff | null {
   }
 }
 
+export const operationKey = (r: OpsLogRow) => JSON.stringify([r.lineId, r.targetId, r.at, r.actor, r.action, r.summary])
+
 export function useOperationsFeed() {
   const opsLog = useOpsLog()
 
-  const q = reactive({ lineId: '', kind: '', actorKind: '', text: '' })
-  const hasFilter = computed(() => Boolean(q.lineId || q.kind || q.actorKind || q.text.trim()))
+  const q = reactive({ lineId: '', kind: '', actorKind: '', text: '', from: '', to: '' })
+  const hasFilter = computed(() => Boolean(q.lineId || q.kind || q.actorKind || q.text.trim() || q.from || q.to))
 
   /** 统一流水(新→旧):REST 快照为底,WS 实时帧按当前筛选合并前插 */
   const rows = ref<OpsLogRow[]>([])
-  const rowKey = (r: OpsLogRow) => `${r.at}|${r.actor}|${r.action}|${r.summary}`
+  const queryVersion = ref(0)
+  let querySequence = 0
+  let incoming: OpsLogRow[] | undefined
   let seen = new Set<string>()
 
   function reindex(): void {
-    seen = new Set(rows.value.map(rowKey))
+    seen = new Set(rows.value.map(operationKey))
   }
 
   /** 实时帧入流水:过当前筛选;容量封顶防长跑膨胀 */
   function acceptFrame(r: OpsLogRow): void {
     // 产线操作流:只接收 scope=line 的产线域事件(登录/设置/备份不得进入)
     if (r.scope !== 'line' || !r.lineId) return
-    const key = rowKey(r)
+    const key = operationKey(r)
     if (seen.has(key)) return
+    if ((q.from && r.at < q.from) || (q.to && r.at > q.to)) return
     if (q.lineId && r.lineId !== q.lineId) return
     if (q.kind && r.kind !== q.kind) return
     if (q.actorKind && r.actorKind !== q.actorKind) return
     const needle = q.text.trim().toLowerCase()
     if (needle && !`${r.summary} ${r.action} ${r.actorName}`.toLowerCase().includes(needle)) return
     seen.add(key)
-    rows.value.unshift(r)
-    if (rows.value.length > 300) rows.value.splice(300)
+    const index = rows.value.findIndex(row => row.at < r.at)
+    rows.value.splice(index < 0 ? rows.value.length : index, 0, r)
+    if (rows.value.length > 300) seen.delete(operationKey(rows.value.pop()!))
   }
 
-  watch(() => opsLog.recent.length, () => {
-    for (const r of opsLog.recent) acceptFrame(r)
-  })
+  // A full ring still changes its head. Observe each push, including a synchronous burst.
+  watch(() => opsLog.recent[0], (row) => {
+    if (!row) return
+    if (incoming) {
+      incoming.push(row)
+      if (incoming.length > 300) incoming.shift()
+    }
+    acceptFrame(row)
+  }, { flush: 'sync' })
 
   async function doQuery(): Promise<void> {
+    const sequence = ++querySequence
+    incoming = []
     await opsLog.fetchLogs({
+      from: q.from || undefined,
+      to: q.to || undefined,
       lineId: q.lineId || undefined,
       kind: q.kind || undefined,
       actorKind: q.actorKind || undefined,
       q: q.text.trim() || undefined,
       limit: 200,
     })
-    rows.value.splice(0, rows.value.length, ...opsLog.results)
+    if (sequence !== querySequence) return
+    const frames = incoming
+    incoming = undefined
+    if (opsLog.error.list) return
+    rows.value.splice(0, rows.value.length, ...opsLog.results.filter(r => r.scope === 'line' && r.lineId))
     reindex()
+    queryVersion.value++
+    for (const row of frames) acceptFrame(row)
   }
 
   function resetFilters(): void {
@@ -136,6 +166,8 @@ export function useOperationsFeed() {
     q.kind = ''
     q.actorKind = ''
     q.text = ''
+    q.from = ''
+    q.to = ''
     void doQuery()
   }
 
@@ -149,5 +181,5 @@ export function useOperationsFeed() {
     return out
   })
 
-  return { q, hasFilter, rows, stats, doQuery, resetFilters, acceptFrame }
+  return { q, hasFilter, rows, stats, queryVersion, doQuery, resetFilters, acceptFrame }
 }

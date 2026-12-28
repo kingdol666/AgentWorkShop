@@ -45,7 +45,9 @@ const load = async (): Promise<void> => {
   }
 }
 // SSR 安全:axios 相对 baseURL 仅客户端有效(同 agents/channel-templates 页)
-if (import.meta.client) void load()
+onMounted(() => {
+  void load().catch(err => message.error(apiErrorMessage(err)))
+})
 
 // 轻量轮询:runtime 状态(waiting/running)与 next_run_at 由服务端推进,5s 静默对齐
 let pollTimer: ReturnType<typeof setInterval> | null = null

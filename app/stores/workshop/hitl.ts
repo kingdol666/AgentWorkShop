@@ -15,6 +15,7 @@
  */
 import { defineStore } from 'pinia'
 import { scheduleHitlPolicy, type AepEnvelope, type AepHitlItem } from '#shared/workshop-protocol'
+import { useWsConnectionStore } from './connection'
 import { useUserStore } from './user'
 import { narrowFetch } from './narrow-fetch'
 import { apiErrorMessage } from '@/app/utils/api-error'
@@ -88,12 +89,19 @@ function outcomeOf(err: unknown): HitlAnswerOutcome {
   return { ok: false, code, message: apiErrorMessage(err) }
 }
 
+// Pinia stores are per application. Do not serialize pending Promises into the page payload.
+const pendingSnapshots = new WeakMap<object, Promise<void>>()
+
 export const useHitlStore = defineStore('workshop.hitl', {
   state: () => ({
     /** 当前待人工处理条目(kind+id 幂等;v17 可选字段 method/options/questions/policy 原样透传) */
     items: [] as AepHitlItem[],
     /** 快照已加载(防重复拉取;WS 掉线重连后由 invalidate 重置) */
     snapshotLoaded: false,
+    // Keep only the changes made while the latest pending-list request is in flight.
+    snapshotEdits: null as Map<string, AepHitlItem | null> | null,
+    // A channel replay may repeat a resolved notification. A reused id with a new creation time is valid.
+    resolved: new Map<string, string>(),
     /** 正在提交的条目 `${kind}:${id}`(按钮 loading / 防重复点击) */
     answering: null as string | null,
   }),
@@ -114,6 +122,22 @@ export const useHitlStore = defineStore('workshop.hitl', {
       state.items.find(i => i.kind === kind && i.id === id),
   },
   actions: {
+    synchronized(item: AepHitlItem): boolean {
+      const connection = useWsConnectionStore()
+      const sync = connection.sessionSync
+      if (!this.snapshotLoaded || connection.state !== 'open') return false
+      if (sync && sync.channelId === item.channelId && (!item.platformSessionId || sync.sessionId === item.platformSessionId)) return false
+      return this.byKey(item.kind, item.id)?.createdAt === item.createdAt
+    },
+    removePending(key: string): void {
+      const item = this.items.find(row => keyOf(row) === key)
+      if (item) {
+        this.resolved.set(key, item.createdAt)
+        if (this.resolved.size > 500) this.resolved.delete(this.resolved.keys().next().value!)
+      }
+      this.snapshotEdits?.set(key, null)
+      this.items = this.items.filter(row => keyOf(row) !== key)
+    },
     /** AEP 帧消费(hitl.request / hitl.resolved;幂等 upsert/remove) */
     applyEnvelope(e: AepEnvelope): void {
       if (e.type === 'hitl.request') {
@@ -121,6 +145,8 @@ export const useHitlStore = defineStore('workshop.hitl', {
         // 定时任务审批的频道审计帧已脱敏，不应创建或覆盖权威待办。
         if (e.seq !== 0 && scheduleHitlPolicy(item.kind, item)) return
         const key = keyOf(item)
+        if (this.resolved.get(key) === item.createdAt) return
+        this.snapshotEdits?.set(key, item)
         const idx = this.items.findIndex(i => keyOf(i) === key)
         // 整对象替换(不 merge):服务端帧携带权威的新可选字段(questions/method/policy),
         // merge 会让旧值黏附;缺字段时以帧为准(节流快照会补齐)
@@ -129,12 +155,26 @@ export const useHitlStore = defineStore('workshop.hitl', {
       }
       else if (e.type === 'hitl.resolved') {
         const r = e.payload as { kind: AepHitlItem['kind'], id: string }
-        this.items = this.items.filter(i => keyOf(i) !== keyOf(r))
+        this.removePending(keyOf(r))
       }
     },
     /** 快照对齐(挂载/重连;替换式 —— 以 REST 为准收敛 WS 期间的可能漂移) */
     async loadSnapshot(): Promise<void> {
       if (typeof window === 'undefined') return
+      const pending = pendingSnapshots.get(this)
+      if (pending && this.snapshotEdits) return pending
+      const request = this.refreshSnapshot()
+      pendingSnapshots.set(this, request)
+      try {
+        await request
+      }
+      finally {
+        if (pendingSnapshots.get(this) === request) pendingSnapshots.delete(this)
+      }
+    },
+    async refreshSnapshot(): Promise<void> {
+      this.snapshotEdits = new Map()
+      const edits = this.snapshotEdits
       const token = useUserStore().token
       try {
         // 浏览器登录是 HttpOnly 会话(cookie)，没有 bearer token 也必须能拉快照；
@@ -142,20 +182,30 @@ export const useHitlStore = defineStore('workshop.hitl', {
         const res = await narrowFetch<HitlPendingRes>('/api/workshop/hitl/pending', {
           headers: token ? { authorization: `Bearer ${token}` } : {},
         })
-        if (res.code === 0 && res.data) {
-          this.items = res.data.items
+        if (this.snapshotEdits === edits && res.code === 0 && res.data) {
+          const pending = new Map(res.data.items.map(item => [keyOf(item), item]))
+          for (const [key, item] of edits) {
+            if (item) pending.set(key, item)
+            else pending.delete(key)
+          }
+          this.items = [...pending.values()].filter(item => this.resolved.get(keyOf(item)) !== item.createdAt)
           this.snapshotLoaded = true
         }
       }
       catch { /* 快照失败不阻塞实时帧 */ }
+      finally {
+        if (this.snapshotEdits === edits) this.snapshotEdits = null
+      }
     },
     /**
      * 统一应答(REST;页头 ask/审批表单与任何非终端入口共用)。
      * 409/403 不抛出:调用方按 code 渲染"已被他人处理 / 无审批权限"专用提示。
      */
-    async answer(item: Pick<AepHitlItem, 'kind' | 'id'>, payload: HitlAnswerPayload): Promise<HitlAnswerOutcome> {
+    async answer(item: AepHitlItem, payload: HitlAnswerPayload): Promise<HitlAnswerOutcome> {
       const key = keyOf(item)
       if (this.answering) return { ok: false, code: 'BUSY', message: '已有应答提交中' }
+      if (!this.byKey(item.kind, item.id)) return { ok: false, code: 'ALREADY_RESOLVED', message: '该请求已不在待办中' }
+      if (!this.synchronized(item)) return { ok: false, code: 'STALE', message: '待办尚未同步，请刷新后复核' }
       this.answering = key
       const token = useUserStore().token
       try {
@@ -170,7 +220,7 @@ export const useHitlStore = defineStore('workshop.hitl', {
           return { ok: false, code: String(res.code ?? ''), message: res.message ?? '应答失败' }
         }
         // 应答成功 → 本地先行摘除,再以快照收敛(防止按钮可重复点击)
-        this.items = this.items.filter(i => keyOf(i) !== key)
+        this.removePending(key)
         await this.loadSnapshot()
         return { ok: true, code: '', message: res.message ?? 'ok', dispatch: res.data?.dispatch }
       }
@@ -188,10 +238,13 @@ export const useHitlStore = defineStore('workshop.hitl', {
     },
     /** WS 断线重连后重新对齐 */
     invalidate(): void {
+      this.snapshotEdits = null
       this.snapshotLoaded = false
     },
     clear(): void {
       this.items = []
+      this.resolved.clear()
+      this.snapshotEdits = null
       this.snapshotLoaded = false
       this.answering = null
     },

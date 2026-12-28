@@ -9,7 +9,7 @@ import { apiErrorMessage } from '../../utils/api-error'
 import { useTownBus } from './useTownBus'
 import { apiFetch, ApiError, isPendingApproval } from './apiClient'
 import type { AepEnvelope } from '#shared/workshop-protocol'
-import { DCW_TEMPLATES, DCW_DRIVERS, type AepDcwControllerState, type AepDcwNodeChange, type AepDcwRead, type AepDcwWritten, type DcwNodeView, type DcwParamLedger, type DcwTemplateDef, type DcwTemplateInput, type LineInput, type LineQueryOpts, type LineQueryResult, type LineRunState, type LineView, type OptimizationRecord, type OptimizationVerdict, type ProductInput, type ProductView, type RecipeInput, type RecipeParam, type RecipeRunView, type RecipeView, type RecipeRunData } from '#shared/dcw-protocol'
+import { DCW_TEMPLATES, DCW_DRIVERS, type AepDcwControllerState, type AepDcwNodeChange, type AepDcwRead, type AepDcwWritten, type WriteAckLevel, type DcwNodeView, type DcwParamLedger, type DcwTemplateDef, type DcwTemplateInput, type LineInput, type LineQueryOpts, type LineQueryResult, type LineRunState, type LineView, type OptimizationRecord, type OptimizationVerdict, type ProductInput, type ProductView, type RecipeInput, type RecipeParam, type RecipeRunView, type RecipeView, type RecipeRunData } from '#shared/dcw-protocol'
 import type { DaqDriverCatalogEntry } from '#shared/daq-protocol'
 
 export type { DcwNodeView }
@@ -32,9 +32,9 @@ function rejectPending(data: unknown): void {
   )
 }
 
-export interface DcwWriteOutcomeView { ok: boolean, message: string, raw: number | null, readback: number | null }
+export interface DcwWriteOutcomeView { ok: boolean, ack?: WriteAckLevel, message: string, raw: number | null, readback: number | null }
 export interface DcwReadOutcomeView { ok: boolean, value: number | null, raw: number | null, message: string, at: string }
-export interface DcwWriteHistoryEntry { id: string, nodeId: string, nodeName: string, param: string, eng: number, raw: number | null, ok: boolean, message: string, recipeRunId: string | null, at: string }
+export interface DcwWriteHistoryEntry { id: string, ack?: WriteAckLevel, simulated?: boolean, lineId?: string | null, nodeId: string, nodeName: string, param: string, eng: number, raw: number | null, ok: boolean, message: string, recipeRunId: string | null, at: string }
 
 function createStore() {
   const nodes = reactive<DcwNodeView[]>([])
@@ -93,13 +93,30 @@ function createStore() {
     }
   }
 
+  // Keep only the most recent node changes and bounded write history during a slow snapshot.
+  let pendingFrames: Map<string, AepEnvelope> | undefined
   function handler(e: AepEnvelope) {
+    if (pendingFrames) {
+      if (e.type === 'dcw.written') {
+        const p = e.payload as AepDcwWritten
+        pendingFrames.set(`write:${p.nodeId}:${p.at}:${p.recipeRunId ?? ''}:${p.value}`, e)
+      }
+      else if (e.type === 'dcw.node.changed') pendingFrames.set(`node:${(e.payload as AepDcwNodeChange).node?.id}`, e)
+      else if (e.type === 'dcw.read') pendingFrames.set(`read:${(e.payload as AepDcwRead).nodeId}`, e)
+      else if (e.type === 'dcw.controller') pendingFrames.set('controller', e)
+    }
     {
       if (e.type === 'dcw.written') {
         const p = e.payload as AepDcwWritten
         const n = nodeIndex.get(p.nodeId)
-        if (n) {
-          n.value = p.value
+        if (n && p.lineId && p.lineId !== n.lineId) return
+        const prior = history.find(h => h.nodeId === p.nodeId && h.at === p.at && h.recipeRunId === p.recipeRunId && h.eng === p.value)
+        if (prior) {
+          prior.ack ??= p.ack
+          return
+        }
+        if (n && (!n.lastAttemptAt || p.at > n.lastAttemptAt)) {
+          if (p.ok) n.value = p.value
           n.state = p.ok ? 'ok' : 'error'
           n.lastAttemptAt = p.at
           if (p.ok) {
@@ -107,13 +124,20 @@ function createStore() {
             n.lastAckAt = p.at
           }
         }
-        history.unshift({ id: `${p.nodeId}-${p.at}`, nodeId: p.nodeId, nodeName: n?.name ?? p.nodeId, param: '', eng: p.value, raw: p.raw, ok: p.ok, message: p.message, recipeRunId: p.recipeRunId, at: p.at })
-        if (history.length > 60) history.splice(60)
+        const template = templates.find(t => t.key === p.templateRef?.replace(/^dcw-/, ''))
+        const index = history.findIndex(h => h.at < p.at)
+        history.splice(index < 0 ? history.length : index, 0, {
+          id: `${p.nodeId}-${p.at}-${p.recipeRunId ?? ''}-${p.value}`,
+          lineId: p.lineId, simulated: p.simulated, nodeId: p.nodeId, nodeName: n?.name ?? p.nodeId,
+          param: template?.ch ?? p.templateRef, eng: p.value, raw: p.raw,
+          ok: p.ok, ack: p.ack, message: p.message, recipeRunId: p.recipeRunId, at: p.at,
+        })
+        if (history.length > 100) history.splice(100)
       }
       else if (e.type === 'dcw.read') {
         const p = e.payload as AepDcwRead
         const n = nodeIndex.get(p.nodeId)
-        if (n) {
+        if (n && (!n.lastReadAt || p.at > n.lastReadAt)) {
           if (p.ok) n.readValue = p.value
           n.lastReadAt = p.at
           n.lastReadError = p.ok ? null : p.message
@@ -142,6 +166,7 @@ function createStore() {
     // SSR 期间未认证的 load 会把 error 分支污染给后续请求)
     if (import.meta.server) return
     const sequence = ++loadSequence
+    pendingFrames = new Map()
     store.snapshotStatus = 'refreshing'
     try {
       const data = await api<{ controller: AepDcwControllerState, nodes: DcwNodeView[], templates?: DcwTemplateDef[], drivers?: DaqDriverCatalogEntry[], recipes?: RecipeView[], runs?: RecipeRunView[], history?: DcwWriteHistoryEntry[], products?: ProductView[], lines?: LineView[], lineStates?: LineRunState[] }>('')
@@ -160,12 +185,16 @@ function createStore() {
       lines.splice(0, lines.length, ...(data.lines ?? []))
       for (const k of Object.keys(lineStates)) Reflect.deleteProperty(lineStates, k)
       for (const st of data.lineStates ?? []) lineStates[st.lineId] = st
+      const frames = pendingFrames
+      pendingFrames = undefined
+      for (const event of frames.values()) handler(event)
       store.loaded = true
       store.error = ''
       store.snapshotStatus = 'fresh'
     }
     catch (err) {
       if (sequence !== loadSequence) return
+      pendingFrames = undefined
       store.error = apiErrorMessage(err)
       store.snapshotStatus = 'stale'
     }

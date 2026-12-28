@@ -21,6 +21,7 @@ const seedScenario = (t: { id: string, scenarioPrompt: string }): string =>
 definePageMeta({ layout: 'default' })
 
 const api = useWorkshopApi()
+const mounted = useMounted()
 const userStore = useUserStore()
 const templates = ref<ChannelTemplateDto[]>([])
 const agentTemplates = ref<AgentTemplateDto[]>([])
@@ -38,7 +39,9 @@ const load = async (): Promise<void> => {
   }
 }
 // SSR 安全:setup 期 $http(axios)无法在服务端发相对地址请求(同 agents 页注释)
-if (import.meta.client) void load()
+onMounted(() => {
+  void load().catch(err => message.error(apiErrorMessage(err)))
+})
 
 type Filter = 'all' | 'mine' | 'public' | 'builtin'
 const filter = ref<Filter>('all')
@@ -220,7 +223,7 @@ useHead({ title: () => tt('titles.ctpl') })
       />
       <ClientOnly>
         <span
-          v-if="userStore.isAdmin"
+          v-if="mounted && userStore.isAdmin"
           class="admin-note"
         ><span class="i-tabler-shield-check" /> {{ $t('ctpl.ka1gpdj014') }}</span>
       </ClientOnly>

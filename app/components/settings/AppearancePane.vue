@@ -14,7 +14,7 @@ const selectedDensity = computed({ get: () => readingDensity.value, set: setRead
 const selectedLocale = computed({ get: () => locale.value, set: switchLocale })
 
 const colorPresets = [
-  { key: 'ink', value: null, swatch: 'var(--ink)', label: 'settings.accentInk' },
+  { key: 'ink', value: null, swatch: 'var(--accent-default)', label: 'settings.accentInk' },
   { key: 'amber', value: '#c9963f', swatch: '#c9963f', label: 'settings.accentStone' },
   { key: 'moss', value: '#44615a', swatch: '#44615a', label: 'settings.accentMoss' },
   { key: 'slate', value: '#3f6094', swatch: '#3f6094', label: 'settings.accentSlate' },

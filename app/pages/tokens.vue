@@ -50,12 +50,19 @@ const {
 const { renameOpen, renameLabel, renameLoading, openRename, doRename } = useTokenRename({ onRenamed: load })
 
 useHead({ title: () => tt('titles.tokens') })
+
+// The browser restores its session before hydration. Keep both initial trees identical.
+const mounted = useMounted()
 </script>
 
 <template>
   <div class="page">
     <!-- 未登录:引导回 workshop 登录门 -->
-    <TokensAuthGate v-if="!userStore.isLoggedIn" />
+    <AwStateBlock
+      v-if="!mounted"
+      state="loading"
+    />
+    <TokensAuthGate v-else-if="!userStore.isLoggedIn" />
 
     <template v-else>
       <TokensPageHead

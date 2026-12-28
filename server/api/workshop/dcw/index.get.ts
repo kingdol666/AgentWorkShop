@@ -34,7 +34,7 @@ export default defineApiHandler(async (event) => {
     recipes: visible ? ctrl.listRecipes().filter(r => inLine(r.lineId)) : ctrl.listRecipes(),
     runs: visible ? ctrl.listRuns().filter(r => inLine(r.lineId)) : ctrl.listRuns(),
     history: visible
-      ? ctrl.listHistory(400).filter(h => inLine(nodeLine(h.nodeId))).slice(0, 60)
+      ? ctrl.listHistory(400).filter(h => inLine(h.lineId === undefined ? nodeLine(h.nodeId) : h.lineId)).slice(0, 60)
       : ctrl.listHistory(60),
     products: visible ? ctrl.listProducts().filter(p => inLine(p.lineId)) : ctrl.listProducts(),
     lines: visible ? ctrl.listLines().filter(l => visible.has(l.id)) : ctrl.listLines(),

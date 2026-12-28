@@ -166,7 +166,7 @@ def main() -> int:
     workspace = unwrap(payload)
     workspace_id = str(workspace.get('id') or (workspace.get('workspace') or {}).get('id') or '')
     check('I0', '夹具:创建工作区', status == 200 and bool(workspace_id), f'{status} {workspace_id}')
-    status, payload = http('POST', '/api/workshop/daq', {'name': '系统验收数采节点', 'templateRef': 'temp-tc', 'lineId': line_id}, token)
+    status, payload = http('POST', '/api/workshop/daq', {'name': '系统验收数采节点', 'templateRef': 'temp-tc', 'driver': 'mock', 'lineId': line_id}, token)
     daq_node = unwrap(payload).get('node') or {}
     daq_node_id = str(daq_node.get('id') or '')
     check('I0', '夹具:创建数采节点', status == 200 and bool(daq_node_id), f'{status} {daq_node_id}')

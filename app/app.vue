@@ -56,39 +56,32 @@ function mixBlack(hex: string, ratio: number): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`
 }
 
-/**
- * Agent Harness · Quiet Harness 主题(2026-11-29):
- *  - 默认不再用高饱和品牌色做全局主交互 —— 主操作 = 墨色(亮)/墨白(暗),
- *    与 Claude Desktop / Codex 这类 harness 的"安静外壳"一致;
- *  - 只有用户在设置页显式选择主题色(store.accent)时才回落到品牌色推导;
- *  - antd token 与 main.css 的暖纸/石墨令牌同源,避免两套灰阶并存。
- */
+// Keep Ant Design, the app shell and the session renderer in sync, including custom colors.
 const accentBase = computed(() => store.accent ?? String(runtimeCfg.effective['theme.primaryColor'] ?? config.primaryColor))
-/** 是否用户显式选色(否则走中性墨色主交互) */
-const hasCustomAccent = computed(() => Boolean(store.accent))
+const primary = computed(() => {
+  if (!store.accent) return store.isDark ? '#6dd8ca' : '#08766e'
+  return store.isDark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46)
+})
 
 const themeConfig = computed(() => {
   const dark = store.isDark
-  // 自定义品牌色:亮压深/暗提亮保证对比;默认中性:亮墨色/暗墨白。
-  const accent = hasCustomAccent.value
-    ? (dark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46))
-    : (dark ? '#e7e4dc' : '#1f1d1a')
-  const paper = dark ? '#121211' : '#f7f6f3' // colorBgLayout(canvas)
-  const raised = dark ? '#1b1b19' : '#ffffff' // colorBgContainer(surface card)
-  const elevated = dark ? '#1e1e1c' : '#ffffff' // 弹层
-  const inkText = dark ? '#eceae5' : '#171614'
-  const inkSoft = dark ? '#b9b5ac' : '#55524b'
-  const borderLine = dark ? '#3d3d39' : '#d3cec4'
-  const borderSoft = dark ? '#2d2d2a' : '#e6e2da'
-  const fillDeep = dark ? '#0e0e0d' : '#f1efeb'
-  const fillFaint = dark ? 'rgba(236, 234, 229, 0.045)' : 'rgba(23, 22, 20, 0.04)'
+  const accent = primary.value
+  const paper = dark ? '#141a20' : '#f5f8fa' // colorBgLayout(canvas)
+  const raised = dark ? '#1c252d' : '#ffffff' // colorBgContainer(surface card)
+  const elevated = dark ? '#23303a' : '#ffffff' // 弹层
+  const inkText = dark ? '#eef3f6' : '#192b36'
+  const inkSoft = dark ? '#c2cfd9' : '#405767'
+  const borderLine = dark ? '#50616e' : '#c3d0d9'
+  const borderSoft = dark ? '#35444f' : '#dee6eb'
+  const fillDeep = dark ? '#10171e' : '#ecf2f5'
+  const fillFaint = dark ? 'rgba(225, 237, 245, 0.045)' : 'rgba(25, 43, 54, 0.04)'
 
   return {
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: {
       colorPrimary: accent,
-      colorInfo: dark ? '#7fa8ce' : '#3e5c7e',
-      colorError: dark ? '#e8897c' : '#a83f34',
+      colorInfo: dark ? '#9ec9ff' : '#2c639f',
+      colorError: dark ? '#ffa398' : '#ad3d33',
       colorLink: accent,
       borderRadius: 8,
       // 与 main.css --font-body 同源:Geist Variable(实际加载的字体;中文回退系统栈)
@@ -98,14 +91,14 @@ const themeConfig = computed(() => {
       colorBgElevated: elevated,
       colorText: inkText,
       colorTextSecondary: inkSoft,
-      colorTextPlaceholder: dark ? 'rgba(148, 143, 133, 0.7)' : 'rgba(111, 107, 98, 0.7)',
+      colorTextPlaceholder: dark ? '#9ab1c0' : '#607584',
       colorBorder: borderLine,
       colorBorderSecondary: borderSoft,
       colorFillQuaternary: fillFaint,
       colorSplit: borderSoft,
-      // 实心主按钮文字色:亮=墨底白字;暗=墨白底墨字
-      colorTextLightSolid: dark ? '#131312' : '#ffffff',
-      controlOutline: dark ? 'rgba(236, 234, 229, 0.22)' : 'rgba(31, 29, 26, 0.16)',
+      // 实心主按钮文字色:深色按钮配浅字，浅色按钮配深字
+      colorTextLightSolid: dark ? '#12262b' : '#ffffff',
+      controlOutline: dark ? 'rgba(225, 237, 245, 0.22)' : 'rgba(8, 118, 110, 0.16)',
       lineWidth: 1,
     },
     components: {
@@ -148,26 +141,19 @@ watchEffect(() => {
   }
 })
 
-// 强调色注入为 CSS 变量,供自定义样式消费(实时响应设置页换色)。
-// 默认(未显式选色)注入中性墨色,与 main.css 的 --accent/--accent-strong 同值,
-// 不再让 config.yml 的品牌色覆盖全局主交互。
-const accentStrong = computed(() =>
-  hasCustomAccent.value
-    ? (store.isDark ? mixWhite(accentBase.value, 0.3) : mixBlack(accentBase.value, 0.58))
-    : (store.isDark ? '#ffffff' : '#0b0b0a'),
-)
-
 useHead({
   htmlAttrs: {
     'lang': locale,
     'data-reading-density': readingDensity,
     'class': computed(() => store.isDark ? 'dark' : ''),
-    'style': computed(() => [
-      `--color-primary: ${hasCustomAccent.value ? accentBase.value : (store.isDark ? '#e7e4dc' : '#1f1d1a')}`,
-      `--accent: ${hasCustomAccent.value ? (store.isDark ? mixWhite(accentBase.value, 0.16) : mixBlack(accentBase.value, 0.46)) : (store.isDark ? '#e7e4dc' : '#1f1d1a')}`,
-      `--accent-strong: ${accentStrong.value}`,
-      `--on-accent: ${store.isDark ? '#131312' : '#ffffff'}`,
-    ]),
+    'style': computed(() => store.accent
+      ? {
+          '--color-primary': accentBase.value,
+          '--accent': primary.value,
+          '--accent-strong': store.isDark ? mixWhite(accentBase.value, 0.3) : mixBlack(accentBase.value, 0.58),
+          '--accent-soft': 'color-mix(in srgb, var(--accent) 10%, var(--paper-raised))',
+        }
+      : undefined),
   },
 })
 </script>

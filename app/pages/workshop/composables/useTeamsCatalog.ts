@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { message } from 'ant-design-vue'
 import { useWorkshopApi, type AgentTemplateDto, type ChannelDto, type TeamDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useUserStore } from '@/app/stores/workshop/user'
 
@@ -28,6 +29,7 @@ export interface TeamMemberOption {
  */
 export function useTeamsCatalog() {
   const api = useWorkshopApi()
+  const mounted = useMounted()
   const userStore = useUserStore()
   const { t } = useI18n()
 
@@ -49,7 +51,9 @@ export function useTeamsCatalog() {
     }
   }
   // SSR 安全:setup 期 $http(axios)无法在服务端发相对地址请求(同 agents 页注释)
-  if (import.meta.client) void load()
+  onMounted(() => {
+    void load().catch(err => message.error(apiErrorMessage(err)))
+  })
 
   // ===== harness 可用性(成员选择禁用引擎未安装的模板;deploy 由后端 assert 兜底) =====
   const harnessAvail = ref<Record<string, boolean>>({})
@@ -65,7 +69,7 @@ export function useTeamsCatalog() {
     }
     catch { /* 探测不可得时不限制选项(后端仍有强校验) */ }
   }
-  if (import.meta.client) void loadHarnessAvail()
+  onMounted(loadHarnessAvail)
   const tplUnavailable = (tpl: AgentTemplateDto): boolean => harnessAvail.value[tpl.harness] === false
   const memberOptions = computed<TeamMemberOption[]>(() => templates.value.map((tpl) => {
     const un = tplUnavailable(tpl)
@@ -94,7 +98,7 @@ export function useTeamsCatalog() {
   }
 
   /** admin 全量视图提示条(页面工具栏右侧) */
-  const isAdmin = computed(() => userStore.isAdmin)
+  const isAdmin = computed(() => mounted.value && userStore.isAdmin)
 
   return { teams, channels, loading, load, memberOptions, filter, shown, canWrite, visTag, isAdmin }
 }

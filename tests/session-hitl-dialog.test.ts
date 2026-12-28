@@ -18,6 +18,7 @@ import { test, type TestContext } from 'node:test'
 import { createPinia, defineStore } from 'pinia'
 import { createSSRApp, ref } from 'vue'
 import type { AepEnvelope, AepHitlItem } from '../shared/workshop-protocol'
+import { useWsConnectionStore } from '../app/stores/workshop/connection'
 import { useHitlStore } from '../app/stores/workshop/hitl'
 import type { ChatPermissions } from '../app/stores/workshop/chat'
 
@@ -127,6 +128,34 @@ test('a channel hitl.resolved frame clears an owner-targeted schedule item', () 
     },
   })
   assert.equal(hitl.count, 0)
+  hitl.applyEnvelope(ownerRequest)
+  assert.equal(hitl.count, 0, 'a replay of a resolved request must not re-open the dialog')
+  const next = { ...fullScheduleCard, createdAt: '2026-12-13T00:00:00Z' }
+  hitl.applyEnvelope({ ...ownerRequest, payload: next })
+  assert.deepEqual(hitl.items, [next], 'a new request reusing the id remains actionable')
+})
+
+test('header and dialog answers stay blocked until the connection, request and session agree', async () => {
+  const pinia = createPinia()
+  const hitl = useHitlStore(pinia)
+  const ws = useWsConnectionStore(pinia)
+  const item = { ...fullScheduleCard, platformSessionId: 'cs-current' }
+  hitl.applyEnvelope({ ...ownerRequest, payload: item })
+  ws.state = 'open'
+  assert.equal(hitl.synchronized(item), false)
+  hitl.snapshotLoaded = true
+  assert.equal(hitl.synchronized(item), true)
+  ws.sessionSync = { channelId: item.channelId, sessionId: 'cs-current', status: 'failed' }
+  assert.equal(hitl.synchronized(item), false)
+  ws.sessionSync.sessionId = 'cs-other'
+  assert.equal(hitl.synchronized(item), true)
+  ws.state = 'closed'
+  assert.equal((await hitl.answer(item, { confirmed: true })).ok, false)
+  assert.equal(hitl.answering, null)
+  hitl.invalidate()
+  ws.state = 'open'
+  assert.equal(hitl.synchronized(item), false)
+  assert.equal(hitl.count, 1)
 })
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))

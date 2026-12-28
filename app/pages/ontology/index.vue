@@ -23,6 +23,7 @@ import type {
 } from './types'
 
 const { t } = useI18n()
+const mounted = useMounted()
 const userStore = useUserStore()
 
 type TabKey = 'overview' | 'graph' | 'rules' | 'bindings' | 'versions' | 'compile'
@@ -40,7 +41,7 @@ const preview = ref<CompileDto | null>(null)
 const diffFrom = ref<number | undefined>(undefined)
 const diffTo = ref<number | undefined>(undefined)
 
-const isAdmin = computed(() => userStore.isAdmin)
+const isAdmin = computed(() => mounted.value && userStore.isAdmin)
 const doc = computed(() => detail.value?.doc ?? null)
 const issues = computed<IssueDto[]>(() => detail.value?.validation.issues ?? [])
 const errors = computed(() => issues.value.filter(i => i.severity === 'error'))

@@ -153,6 +153,10 @@ function clock(iso: string | null | undefined): string {
                 </button>
               </span>
               <span class="nc-sub mono">{{ clock(n.lastReadAt) || '—' }}</span>
+              <span
+                v-if="n.lastReadError"
+                class="nc-hold-warning"
+              >{{ $t('dcwDetail.readFailed') }} · {{ n.lastReadError }}</span>
             </div>
 
             <div class="nc-metric">
@@ -207,7 +211,7 @@ function clock(iso: string | null | undefined): string {
             >
             <button
               class="mini-btn write-btn"
-              :disabled="!snapshotFresh || !n.enabled || writingId === n.id || setInputs[n.id] == null || setInputs[n.id] === ''"
+              :disabled="!snapshotFresh || !n.enabled || !!writingId || setInputs[n.id] == null || setInputs[n.id] === ''"
               :title="!n.enabled ? $t('dcwDetail.pausedTip') : $t('dcwDetail.writeTip')"
               @click="emit('write', n.id, Number(setInputs[n.id]))"
             >

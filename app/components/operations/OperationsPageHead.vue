@@ -6,6 +6,7 @@
 defineProps<{
   /** 实时轨当前条数(useOpsLog.recent) */
   recentCount: number
+  synced: boolean
 }>()
 </script>
 
@@ -23,8 +24,9 @@ defineProps<{
     <div class="head-actions">
       <span
         class="live-dot"
-        :title="$t('operations.liveHint')"
-      /><span class="live-txt mono">{{ $t('operations.live') }} {{ recentCount }}</span>
+        :class="{ syncing: !synced }"
+        :title="synced ? $t('operations.liveHint') : undefined"
+      /><span class="live-txt mono">{{ synced ? $t('operations.live') : $t('operations.reconnecting') }} {{ recentCount }}</span>
     </div>
   </header>
 </template>
@@ -36,12 +38,8 @@ defineProps<{
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--tone-success-dot);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone-success-dot) 45%, transparent);
-  animation: opsLivePulse 2s ease-out infinite;
+
 }
-@keyframes opsLivePulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone-success-dot) 45%, transparent); }
-  70% { box-shadow: 0 0 0 8px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-.live-txt { font-size: 11.5px; color: var(--ink-faint); }
+.live-dot.syncing { background: var(--tone-warning-dot); }
+.live-txt { font-size: 13px; color: var(--ink-faint); }
 </style>

@@ -330,7 +330,7 @@ export interface RecipeRunData {
   /** 数采通道汇总(批次窗口内;按 DAQ 模板聚合) */
   daq: Array<{ templateRef: string, nodeId: string, nodeName: string, ch: string, unit: string, latest: number | null, avg: number | null, min: number | null, max: number | null, cnt: number }>
   /** 批次窗口内的写历史 */
-  writes: Array<{ nodeId: string, nodeName: string, param: string, eng: number, raw: number | null, ok: boolean, at: string }>
+  writes: Array<{ simulated?: boolean, ack?: WriteAckLevel, nodeId: string, nodeName: string, param: string, eng: number, raw: number | null, ok: boolean, at: string }>
 }
 
 /** 产线数据查询(产品/配方/工艺参数/时间/间隔 五维;lineId 限定产线通道) */

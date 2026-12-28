@@ -17,7 +17,6 @@ const props = defineProps<{
   canPost: boolean
   isMember: boolean
   canLeave: boolean
-  liveOpen: boolean
   /** R34：本会话生效的资料空间数量（0/未加载 → 不显示计数） */
   spaceCount?: number
 }>()
@@ -145,13 +144,6 @@ function toggleVisibility(): void {
         <span>{{ humanCount }} 位成员</span>
         <span class="sh-dot">·</span>
         <span>{{ agentCount }} 个 Agent</span>
-        <span
-          class="sh-live"
-          :class="{ 'is-off': !liveOpen }"
-        >
-          <span class="sh-live-dot" />
-          {{ liveOpen ? '实时' : '重连中' }}
-        </span>
       </div>
     </div>
 
@@ -346,7 +338,7 @@ function toggleVisibility(): void {
   justify-content: space-between;
   min-height: 58px;
   padding: 8px var(--ws-gutter, 16px);
-  background: var(--chat-canvas);
+  background: var(--chat-surface);
   border-bottom: 1px solid var(--chat-line);
 }
 .sh-main { min-width: 0; }
@@ -367,7 +359,7 @@ function toggleVisibility(): void {
   max-width: min(46vw, 560px);
   margin: 0;
   overflow: hidden;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--chat-ink);
@@ -421,18 +413,15 @@ function toggleVisibility(): void {
 .sh-vis.is-static { cursor: default; }
 .sh-sub {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   align-items: center;
   margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--chat-ink-faint);
+  font-size: 13px;
+  color: var(--chat-ink-soft);
 }
-.sh-owner { color: var(--chat-ink-soft); font-weight: 500; }
+.sh-owner { max-width: 18ch; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .sh-dot { display: none; }
-.sh-live { display: inline-flex; gap: 4px; align-items: center; margin-left: 4px; }
-.sh-live-dot { width: 5px; height: 5px; background: var(--tone-success-dot); border-radius: 50%; }
-.sh-live.is-off { color: var(--tone-warning-dot); }
-.sh-live.is-off .sh-live-dot { background: var(--tone-warning-dot); }
 
 .sh-actions { display: flex; flex: 0 0 auto; gap: 4px; align-items: center; }
 .sh-members {
@@ -455,7 +444,7 @@ function toggleVisibility(): void {
   font-weight: 650;
   color: var(--chat-ink-soft);
   background: color-mix(in srgb, var(--chat-ink) 12%, var(--chat-surface));
-  border: 2px solid var(--chat-canvas);
+  border: 2px solid var(--chat-surface);
   border-radius: 50%;
 }
 .sh-avatar:first-child { margin-left: 0; }

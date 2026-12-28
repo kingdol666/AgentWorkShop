@@ -178,6 +178,7 @@ export function useHitlAnswer() {
 
   return {
     HITL_KINDS,
+    synchronized: hitl.synchronized,
     hitlKindLabel,
     hitlGo,
     permsKnown,

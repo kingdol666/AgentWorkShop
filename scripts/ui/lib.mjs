@@ -34,6 +34,8 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const ROUTES = [
   { path: '/', name: 'dashboard', title: '仪表盘' },
   { path: '/workshop', name: 'workshop', title: 'Agent 工作台' },
+  { path: '/memory', name: 'memory', title: '记忆' },
+  { path: '/spaces', name: 'spaces', title: '知识空间' },
   { path: '/projects', name: 'projects', title: '项目' },
   { path: '/workshop/agents', name: 'agents', title: 'Agent 管理' },
   { path: '/workshop/teams', name: 'teams', title: '团队/频道' },
@@ -59,6 +61,16 @@ export const ROUTES = [
   { path: '/settings', name: 'settings', title: '设置' },
   { path: '/tokens', name: 'tokens', title: 'API Token' },
   { path: '/users', name: 'users', title: '用户' },
+  // 详情页仅访问显式指定的测试对象，避免误把 404 当成页面通过。
+  ...[
+    ['/workshop/w', 'workspace', '工作区', process.env.AW_UI_WORKSPACE_ID],
+    ['/projects', 'project', '项目详情', process.env.AW_UI_PROJECT_ID],
+    ['/spaces', 'space', '空间详情', process.env.AW_UI_SPACE_ID],
+    ['/daq', 'node', '数采节点', process.env.AW_UI_DAQ_ID],
+    ['/dcw', 'line', '产线详情', process.env.AW_UI_LINE_ID],
+  ].flatMap(([prefix, name, title, id]) => id
+    ? [{ path: `${prefix}/${encodeURIComponent(id)}`, name, title }]
+    : []),
 ]
 
 /** 自适应验收视口矩阵:从 iPhone SE 到超宽屏,含横屏与平板 */

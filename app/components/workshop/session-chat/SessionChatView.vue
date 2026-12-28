@@ -15,6 +15,7 @@ import { useChatStore, chatErrorMessage } from '@/app/stores/workshop/chat'
 import { useWorkshopApi } from '@/app/composables/workshop/useWorkshopApi'
 import { useSessionChat } from '@/app/composables/workshop/useSessionChat'
 import { useWsConnectionStore } from '@/app/stores/workshop/connection'
+import { useBackendConnectionStore } from '@/app/stores/workshop/backend'
 import SessionHeader from './SessionHeader.vue'
 import SessionTaskPanel from './SessionTaskPanel.vue'
 import SessionThread from './SessionThread.vue'
@@ -51,6 +52,7 @@ const emit = defineEmits<{
 const api = useWorkshopApi()
 const chat = useChatStore()
 const wsConn = useWsConnectionStore()
+const backend = useBackendConnectionStore()
 const { t } = useI18n()
 const sc = useSessionChat(props.channelId, props.sessionId)
 provide('aw:session-scope', { channelId: props.channelId, sessionId: props.sessionId })
@@ -111,7 +113,12 @@ function startLoadSpaceCount(): void {
 onMounted(startLoadSpaceCount)
 watch(() => props.sessionId, startLoadSpaceCount)
 
-const liveOpen = computed(() => wsConn.state === 'open')
+const offline = computed(() => backend.status === 'offline')
+const syncNotice = computed(() => {
+  if (offline.value || wsConn.state !== 'open') return t('sessionThread.control.interrupted')
+  if (sc.syncState.value === 'failed') return t('sessionThread.control.incomplete')
+  return sc.syncState.value === 'syncing' ? t('sessionThread.control.restoring') : ''
+})
 const sessionTitle = computed(() => sc.session.value?.title ?? '会话')
 const inviteCandidates = computed(() => {
   const inSession = new Set((sc.members.value?.humans ?? []).map(h => h.userId))
@@ -152,7 +159,7 @@ defineExpose({ canLeaveDraft })
 
 async function onSend(payload: SessionComposerSend): Promise<void> {
   const scope = draftScope.value
-  if (!scope || sc.sending.value || sc.taskSending.value) return
+  if (!scope || offline.value || sc.sending.value || sc.taskSending.value) return
   const completeSend = composerRef.value?.captureSend()
   const isCurrent = () => !disposed && draftScope.value === scope
   try {
@@ -175,6 +182,7 @@ async function onSend(payload: SessionComposerSend): Promise<void> {
     }
     else {
       const result = await sc.sendMessage(payload.text, payload.targetAgentId, undefined, payload.attachmentIds, payload.workspaceContext, payload.workspaceMentions)
+      if (!result.sent) return
       if (isCurrent()) toast.success(result.human ? t('sessionChat.sentToSession') : t('sessionChat.sentToAgent'))
     }
     completeSend?.()
@@ -367,12 +375,6 @@ function onOpenHitlRuntime(item: AepHitlItem): void {
   void navigateTo({ path: '/monitor', query: { agentId: item.agentId, channelId: props.channelId } })
 }
 
-function onHitlClosed(): void {
-  if (sc.canPost.value && !sc.error.value) {
-    void nextTick(() => composerRef.value?.focus())
-  }
-}
-
 function retry(): void {
   void sc.loadAll()
 }
@@ -390,7 +392,6 @@ function retry(): void {
       :can-post="sc.canPost.value"
       :is-member="sc.members.value?.isMember === true"
       :can-leave="sc.members.value?.isMember === true && sc.members.value?.role !== 'owner' && sc.members.value?.role !== 'admin'"
-      :live-open="liveOpen"
       :space-count="spaceCount"
       @invite="inviteOpen = true"
       @add-agent="agentAddOpen = true"
@@ -405,12 +406,27 @@ function retry(): void {
     />
 
     <div
-      v-if="wsConn.state !== 'open'"
+      v-if="syncNotice"
       class="scv-offline"
       role="status"
     >
-      <span class="i-tabler-plug-off" />
-      <span>实时连接{{ wsConn.state === 'connecting' ? '恢复中' : '已中断' }}；任务仍在服务端执行，重连后按会话补齐消息与任务状态。</span>
+      <span
+        :class="sc.syncState.value === 'syncing' ? 'i-tabler-refresh' : 'i-tabler-plug-off'"
+        aria-hidden="true"
+      />
+      <span>{{ syncNotice }}</span>
+      <span
+        v-if="sc.lastSync.value"
+        class="scv-sync-time"
+      >{{ t('sessionThread.control.synced', { time: new Date(sc.lastSync.value).toLocaleTimeString() }) }}</span>
+      <button
+        v-if="!offline && wsConn.state === 'open' && sc.syncState.value === 'failed'"
+        type="button"
+        class="scv-sync"
+        @click="sc.resync()"
+      >
+        {{ t('sessionThread.control.refresh') }}
+      </button>
     </div>
 
     <SessionTaskPanel
@@ -496,8 +512,8 @@ function retry(): void {
     <SessionHitlDialog
       ref="hitlDialogRef"
       :items="sc.sessionHitl.value"
+      :paused="!!syncNotice"
       @open-runtime="onOpenHitlRuntime"
-      @closed="onHitlClosed"
     />
 
     <SessionComposer
@@ -508,6 +524,8 @@ function retry(): void {
       :session-id="sessionId"
       :file-context="fileContext"
       :draft-scope="draftScope"
+      :offline="offline"
+      :recovering="!!syncNotice"
       :can-post="sc.canPost.value"
       :can-manage="sc.members.value?.canManage === true"
       :can-join="sc.canJoin.value"
@@ -569,7 +587,7 @@ function retry(): void {
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-  background: var(--chat-canvas);
+  background: var(--chat-surface);
 }
 .scv-error {
   display: flex;
@@ -585,14 +603,18 @@ function retry(): void {
 .scv-error-icon { color: var(--tone-danger-dot); font-size: 18px; }
 .scv-offline {
   display: flex;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   align-items: center;
-  padding: 6px max(var(--ws-gutter), calc((100% - var(--ws-content-width)) / 2));
-  font-size: 11px;
+  padding: 8px var(--ws-gutter, 16px);
+  font-size: 13px;
   color: var(--tone-warning-dot);
   background: color-mix(in srgb, var(--tone-warning-dot) 8%, var(--chat-canvas));
   border-bottom: 1px solid color-mix(in srgb, var(--tone-warning-dot) 25%, var(--chat-line));
-}.scv-error-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+}
+.scv-sync-time { font-variant-numeric: tabular-nums; }
+.scv-sync { min-height: 36px; margin-inline-start: auto; font-weight: 600; color: inherit; cursor: pointer; background: transparent; border: 0; }
+.scv-error-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .scv-error-main strong { font-size: 12.5px; color: var(--chat-ink); }
 .scv-error-main span { overflow: hidden; font-size: 11.5px; color: var(--chat-ink-soft); text-overflow: ellipsis; white-space: nowrap; }
 .scv-turn-actions {

@@ -1,3 +1,4 @@
+// @unocss-include
 /**
  * 路径 → 航迹元数据(标题/图标):
  *  - 静态路由按菜单表;i18n 响应式派生,语言切换即时生效
@@ -63,10 +64,14 @@ export function useRouteMeta() {
     if (wsMatch) {
       const id = wsMatch[1]!
       const name = workspaces.workspaces.find(w => w.id === id)?.name
-      return { title: name ?? t('header.workspace'), icon: 'i-tabler-console' }
+      return { title: name ?? t('header.workspace'), icon: 'i-tabler-terminal-2' }
     }
 
     // 动态详情页:标题用"短类型 + 短 id",不把裸 id 直接塞进顶栏页签
+    const projectMatch = path.match(/^\/projects\/([^/]+)$/)
+    if (projectMatch) {
+      return { title: `${t('menu.projects')} ${projectMatch[1]!.slice(0, 8)}`, icon: 'i-tabler-briefcase' }
+    }
     const spacesMatch = path.match(/^\/spaces\/([^/]+)$/)
     if (spacesMatch) {
       return { title: `${t('menu.spaces')} ${spacesMatch[1]!.slice(0, 8)}`, icon: 'i-tabler-stack-2' }

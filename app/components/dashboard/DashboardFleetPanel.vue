@@ -1,236 +1,209 @@
 <script setup lang="ts">
-/**
- * 仪表盘产线清单 —— 运行中优先的产线卡栅格 + 余量聚合入口。
- * 纯呈现:清单已由页面派生并裁剪(最多 8 卡),组件只负责画。
- */
+import type { AepHitlItem } from '#shared/workshop-protocol'
 import type { DashboardFleetLine } from '@/app/pages/composables/useDashboardData'
 
-defineProps<{
-  /** 展示用清单(已按运行中 → 打标量排序并截断) */
-  lines: DashboardFleetLine[]
-  /** 全部产线数(面板头 meta 与空态判据都用它,不是展示条数) */
-  total: number
-  /** 清单外余量(>0 时出聚合入口卡) */
-  overflow: number
-}>()
-
-const { t } = useI18n()
+defineProps<{ lines: DashboardFleetLine[], total: number, overflow: number }>()
+const emit = defineEmits<{ review: [item: AepHitlItem] }>()
+const { t, locale } = useI18n()
 </script>
 
 <template>
-  <!-- 产线清单(运行中优先,最多 8 卡;余量聚合入口) -->
-  <section class="fleet aw-bench aw-stagger">
+  <section class="fleet aw-bench">
     <header class="aw-bench-hd">
-      <h3 class="aw-bench-title">
+      <h2 class="aw-bench-title">
         {{ t('home.charts.lines') }}
-      </h3>
-      <small class="aw-bench-sub">{{ t('home.fleetHint') }}</small>
-      <span class="aw-bench-meta">
-        <span><b>{{ total }}</b></span>
-      </span>
+      </h2>
+      <NuxtLink to="/dcw">
+        {{ t('home.ctaLine') }}
+        <i class="i-tabler-arrow-right" />
+      </NuxtLink>
     </header>
-    <div class="fleet-grid">
-      <NuxtLink
-        v-for="l in lines"
-        :key="l.id"
-        class="line-card"
-        :class="{ on: l.active }"
-        :style="{ '--lc': l.color }"
-        :to="`/dcw/${l.id}`"
-      >
-        <div class="lc-head">
-          <span class="lc-dot" />
-          <b>{{ l.name }}</b>
-          <span
-            class="lc-state"
-            :class="{ on: l.active }"
-          >{{ l.active ? t('home.runNow') : t('home.standBy') }}</span>
-        </div>
-        <div
-          v-if="l.active"
-          class="lc-run mono"
-        >
-          <span>{{ l.product }} · {{ l.recipe }}</span>
-          <small>{{ t('home.batch') }} {{ l.runId?.slice(0, 8) }} · {{ t('home.tagged') }} {{ l.tagged }}</small>
-        </div>
-        <div class="lc-meta mono">
-          <span>{{ t('home.nodesUnit') }} {{ l.dcwCount }}</span>
-          <span>{{ t('home.daqUnit') }} {{ l.daqCount }}</span>
-        </div>
-      </NuxtLink>
-      <NuxtLink
-        v-if="overflow > 0"
-        class="line-card fleet-all im"
-        to="/dcw"
-      >
-        <span class="fa-n mono">+{{ overflow }}</span>
-        <span class="fa-label">{{ t('home.fleetAll') }}</span>
-        <span class="i-tabler-arrow-right fa-arrow" />
-      </NuxtLink>
-      <p
-        v-if="total === 0"
-        class="fleet-empty"
-      >
-        {{ t('home.noLine') }}
-      </p>
+    <div
+      v-if="total"
+      class="table-wrap"
+      role="region"
+      :aria-label="t('home.charts.lines')"
+      tabindex="0"
+    >
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">
+              {{ t('home.overview.line') }}
+            </th>
+            <th scope="col">
+              {{ t('home.overview.status') }}
+            </th>
+            <th scope="col">
+              {{ t('home.batch') }}
+            </th>
+            <th
+              scope="col"
+              class="numeric"
+            >
+              {{ t('home.overview.count') }}
+            </th>
+            <th
+              scope="col"
+              class="numeric"
+            >
+              {{ t('home.overview.lastReading') }}
+            </th>
+            <th scope="col">
+              {{ t('home.overview.attention') }}
+            </th>
+            <th scope="col">
+              <span class="sr-only">{{ t('home.ctaLine') }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="l in lines"
+            :key="l.id"
+          >
+            <th scope="row">
+              <NuxtLink
+                :to="`/dcw/${encodeURIComponent(l.id)}`"
+                :title="l.name"
+              >
+                {{ l.name }}
+              </NuxtLink>
+              <small>{{ t('home.nodesUnit') }} {{ l.dcwCount }}</small>
+            </th>
+            <td>
+              <span
+                class="state"
+                :class="{ active: l.active }"
+              >
+                <i :class="l.active ? 'i-tabler-player-play' : 'i-tabler-player-pause'" />
+                {{ l.active ? t('home.runNow') : t('home.standBy') }}
+              </span>
+            </td>
+            <td>
+              <span
+                v-if="l.runId"
+                :title="l.runId"
+              >{{ l.runId.slice(0, 8) }}</span>
+              <template v-else>
+                —
+              </template>
+              <small v-if="l.product || l.recipe">{{ [l.product, l.recipe].filter(Boolean).join(' · ') }}</small>
+            </td>
+            <td class="numeric">
+              {{ l.daqCount == null ? '—' : `${l.online} / ${l.daqCount}` }}
+              <small v-if="l.active">{{ t('home.tagged') }} {{ l.tagged }}</small>
+            </td>
+            <td class="numeric">
+              <time
+                v-if="l.latest"
+                :datetime="new Date(l.latest).toISOString()"
+                :title="new Date(l.latest).toLocaleString(locale)"
+              >{{ new Date(l.latest).toLocaleTimeString(locale, { hour12: false }) }}</time>
+              <template v-else>
+                —
+              </template>
+            </td>
+            <td>
+              <NuxtLink
+                v-if="l.alarm"
+                class="danger"
+                :to="`/daq/${encodeURIComponent(l.alarm.nodeId)}`"
+              >
+                {{ t('home.kpi.alarms') }}
+              </NuxtLink>
+              <button
+                v-if="l.approval"
+                type="button"
+                @click="emit('review', l.approval)"
+              >
+                {{ t('home.overview.approval') }}
+              </button>
+              <NuxtLink
+                v-if="l.issue"
+                :class="l.issue.reason === 'failed' || l.issue.reason === 'overLimit' ? 'danger' : 'info'"
+                :to="`/daq/${encodeURIComponent(l.issue.node.id)}`"
+              >
+                {{ t(`home.overview.${l.issue.reason}`) }}
+              </NuxtLink>
+              <template v-if="!l.attention">
+                —
+              </template>
+            </td>
+            <td>
+              <NuxtLink
+                :to="`/dcw/${encodeURIComponent(l.id)}`"
+                :aria-label="`${t('home.ctaLine')} · ${l.name}`"
+              >
+                <i class="i-tabler-chevron-right" />
+              </NuxtLink>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <NuxtLink
+      v-if="overflow > 0"
+      class="more"
+      to="/dcw"
+    >
+      {{ t('home.fleetAll') }} ({{ total }})
+      <i class="i-tabler-arrow-right" />
+    </NuxtLink>
+    <div
+      v-if="!total"
+      class="empty"
+    >
+      <i class="i-tabler-building-factory-2" />
+      {{ t('home.overview.noLine') }}
     </div>
   </section>
 </template>
 
 <style scoped>
-/* ---------- 产线清单(基座 = aw-bench) ---------- */
-.fleet { margin-bottom: var(--gap-block); }
-.fleet-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+.fleet { --pad: clamp(12px, 1.4vw, 20px); --name-width: 18%; }
+.fleet .aw-bench-hd { gap: 8px; align-items: center; justify-content: space-between; }
+.fleet a, .fleet button { display: inline-flex; gap: 4px; align-items: center; min-height: 36px; font-size: 14px; color: var(--accent); }
+.fleet button { padding: 0; text-align: left; cursor: pointer; background: none; border: 0; }
+.fleet a:hover, .fleet button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fleet header a { font-weight: 600; }
+.table-wrap { margin-inline: calc(-1 * var(--pad)); overflow-x: auto; }
+table { width: 100%; min-width: 800px; font-size: 14px; text-align: left; border-spacing: 0; border-collapse: separate; table-layout: fixed; }
+th, td { padding: 8px 12px; font-weight: 400; vertical-align: middle; background: var(--surface-card); overflow-wrap: anywhere; }
+thead th { padding-block: 7px; color: var(--ink-soft); background: var(--paper); }
+thead th:first-child { width: var(--name-width); padding-left: var(--pad); }
+th:nth-child(2) { width: 15%; }
+th:nth-child(3) { width: 20%; }
+thead th:last-child, td:last-child { width: 48px; padding: 0; }
+th:nth-child(6), td:nth-child(6) { width: 16%; }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+tbody tr:hover > *, tbody tr:focus-within > * { background: var(--paper); }
+.fleet tbody th a { min-height: 24px; font-weight: 650; color: var(--ink); }
+.fleet tbody td a, .fleet tbody td button { display: flex; }
+tbody td:last-child a { justify-content: center; color: var(--ink-soft); }
+tbody small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-soft); }
+.state { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-soft); }
+.state i { flex: none; }
+.state.active { color: var(--accent); }
+.numeric { text-align: right; }
+.fleet a.danger { color: var(--tone-danger-dot); }
+.fleet a.info { color: var(--tone-info-dot); }
+.fleet td button { color: var(--tone-warning-dot); }
+.more { justify-content: center; width: 100%; padding-top: 8px; }
+.empty { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 24px 0; font-size: 14px; color: var(--ink-soft); }
+.empty i { flex: none; font-size: 22px; }
+@media (max-width: 1023px) {
+  .fleet { --name-width: 124px; }
+  th:first-child, tr > :nth-child(2) { position: sticky; left: 0; z-index: 1; }
+  tr > :nth-child(2) { left: var(--name-width); width: 112px; border-right: 1px solid var(--line); }
 }
-.line-card {
-  padding: 13px 15px;
-  cursor: pointer;
-  background: var(--frost-bg);
-  border: 1px solid var(--glass-line);
-  border-radius: var(--radius-panel-sm);
-  transition:
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    transform var(--transition-base),
-    box-shadow var(--transition-base);
+@media (max-width: 767px), (pointer: coarse) {
+  .fleet a, .fleet button { min-height: 44px; }
+  .fleet tbody th a { min-height: 44px; }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .line-card:hover {
-    border-color: var(--line-strong);
-    transform: translateY(-1px);
-    box-shadow: var(--glass-edge), var(--shadow-float);
-  }
-}
-.line-card.on {
-  background: var(--paper-deep);
-  border-color: var(--line-strong);
-}
-.lc-head {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.lc-dot {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--lc);
-  border-radius: 50%;
-}
-.line-card.on .lc-dot {
-  background: var(--lc);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--lc) 70%, transparent);
-}
-.lc-head b { font-size: 13px; color: var(--ink); }
-.lc-state {
-  margin-left: auto;
-  padding: 1px 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  color: var(--ink-faint);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-}
-.lc-state.on {
-  color: var(--tone-success-dot);
-  border-color: color-mix(in srgb, var(--tone-success-dot) 45%, transparent);
-}
-.lc-run {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 8px;
-  font-size: 11.5px;
-  color: color-mix(in srgb, var(--lc) 70%, var(--ink));
-}
-.lc-run small { font-size: 11px; color: var(--ink-faint); }
-.lc-meta {
-  display: flex;
-  gap: 14px;
-  margin-top: 9px;
-  padding-top: 8px;
-  font-size: 11px;
-  color: var(--ink-faint);
-  border-top: 1px solid var(--divider-hair);
-}
-
-@media (max-width: 640px) {
-  .fleet-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* 手持档字号地板:本页所有"铭牌级"微字(引擎命令名、产线状态、产线指标行、
-   跳转箭头)统一抬到 11.5px。它们在桌面是仪器铭牌语言,在手机上就是读不了的小字。
-   ⚠️ 此块与 DashboardHarnessPanel 的 scoped 块有意重复:同一条"页面级字号地板"
-   同时管住两个组件的微字,scoped 样式无法共享,只能逐字复制到各自组件
-   (改一处必须同步另一处;落在这里的引擎选择器在本组件内是空转,刻意保留原文以便对照)。 */
-@media (max-width: 900px) {
-  .h-cmd,
-  .h-go,
-  .lc-state,
-  .lc-run small,
-  .lc-meta,
-  .lc-meta span,
-  .fleet-all small {
-    font-size: 11.5px;
-  }
-}
-/* 全部产线入口:虚线幽灵卡,聚合清单外的余量 */
-.fleet-all {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  min-height: 86px;
-  color: var(--ink-faint);
-  background: transparent;
-  border-style: dashed;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-.fleet-all:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-.fa-n {
-  font-size: 22px;
-  line-height: 1;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-.fleet-all:hover .fa-n { color: var(--accent); }
-.fa-label { font-size: 12px; }
-.fa-arrow {
-  font-size: 15px;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.fleet-all:hover .fa-arrow { transform: translateX(3px); }
-.fleet-empty {
-  box-sizing: border-box;
-  max-width: 100%;
-  padding: 18px 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-  color: var(--ink-faint);
-  text-align: center;
-}
-
-/* 面板题注:一句话说明这张图在看什么;窄屏让位给读数本身
-   ⚠️ 与 DashboardHarnessPanel / DashboardTrendPanel 的 scoped 块有意重复(同上)。 */
-.aw-bench-sub {
-  overflow: hidden;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 1500px) {
-  .aw-bench-sub { display: none; }
+@media (max-width: 480px) {
+  .fleet { --name-width: 92px; }
+  tr > :nth-child(2) { width: 86px; }
+  th, td { padding: 6px 8px; }
 }
 </style>

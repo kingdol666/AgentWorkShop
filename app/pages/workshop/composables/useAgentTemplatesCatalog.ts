@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { message } from 'ant-design-vue'
 import { useWorkshopApi, type AgentTemplateDto } from '@/app/composables/workshop/useWorkshopApi'
 import { useUserStore } from '@/app/stores/workshop/user'
 import { seedName } from '@/app/utils/builtin-catalog'
@@ -28,6 +29,7 @@ export interface AgentTemplateVisTag {
  */
 export function useAgentTemplatesCatalog() {
   const api = useWorkshopApi()
+  const mounted = useMounted()
   const userStore = useUserStore()
   const { t: tt } = useI18n()
 
@@ -48,7 +50,9 @@ export function useAgentTemplatesCatalog() {
   }
   // SSR 安全:setup 期 $http(axios)无法在服务端发相对地址请求,拒绝会变成未处理
   // rejection 直杀渲染进程;页面数据一律客户端装载
-  if (import.meta.client) void load()
+  onMounted(() => {
+    void load().catch(err => message.error(apiErrorMessage(err)))
+  })
 
   // ===== 过滤(全部/我的/公开/内置;admin 另有"他人私有") =====
   const filter = ref<AgentTemplateFilter>('all')
@@ -59,7 +63,7 @@ export function useAgentTemplatesCatalog() {
       { value: 'public', label: tt('chips.chipPublic', { n: templates.value.filter(t => t.visibility === 'public').length }) },
       { value: 'builtin', label: tt('chips.chipBuiltin', { n: templates.value.filter(t => t.isBuiltin).length }) },
     ]
-    if (userStore.isAdmin) {
+    if (mounted.value && userStore.isAdmin) {
       opts.push({ value: 'others', label: tt('chips.chipOthers', { n: templates.value.filter(t => t.ownerUserId !== null && t.ownerUserId !== userStore.user?.id && t.visibility === 'private').length }) })
     }
     return opts
@@ -86,7 +90,7 @@ export function useAgentTemplatesCatalog() {
   }
 
   /** admin 全量视图提示条(页面工具栏右侧) */
-  const isAdmin = computed(() => userStore.isAdmin)
+  const isAdmin = computed(() => mounted.value && userStore.isAdmin)
 
   return { loading, load, tplName, filter, filterOptions, shown, canWrite, visTag, isAdmin }
 }

@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue'
+import { countReceipts } from './writeReceipt'
 import { useDcwStream } from '~/composables/workshop/useDcwStream'
 import { isPendingApproval } from '~/composables/workshop/apiClient'
 import type { useDcwDetailScope } from './useDcwDetailScope'
@@ -112,7 +113,7 @@ export function useDcwRecipes(
     accessRequireAuth: false,
     accessAgentIds: [] as string[],
   })
-  const applyResult = ref<{ runId: string, ok: number, total: number } | null>(null)
+  const applyResult = ref<({ runId: string } & ReturnType<typeof countReceipts>) | null>(null)
   const runDataView = ref<{ runId: string, data: RecipeRunData } | null>(null)
   const runDataLoading = ref(false)
 
@@ -212,9 +213,9 @@ export function useDcwRecipes(
         writeError.value = `整批下发已提交复核(${run.requestId.slice(0, 8)}…),待另一管理员批准后重试`
         return
       }
-      const ok = run.results.filter(r => r.ok).length
-      applyResult.value = { runId: run.id, ok, total: run.results.length }
-      if (ok < run.results.length) writeError.value = t('dcwDetail.ks7szkt188', { p0: run.results.filter(r => !r.ok).map(r => r.message).join(';') })
+      const counts = countReceipts(run.results)
+      applyResult.value = { runId: run.id, ...counts }
+      if (counts.failed) writeError.value = t('dcwDetail.ks7szkt188', { p0: run.results.filter(r => !r.ok).map(r => r.message).join(';') })
     }
     catch (err) {
       writeError.value = apiErrorMessage(err)

@@ -6,10 +6,12 @@
  * 写控行带结构化变更(prevValue → eng),行内可展开完整详情 JSON。
  * 数据由页面传入(REST 快照 + WS 实时帧合并后的同一数组)。
  */
-import { computed, ref } from 'vue'
-import { ackOf, classifyOpsRow, CATEGORY_ICONS, diffOf, type OperationCategory } from '@/app/pages/operations/composables/useOperationsFeed'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { receiptOf } from '@/app/pages/dcw/composables/writeReceipt'
+import { useLogsScope } from '@/app/pages/logs/composables/useLogsScope'
+import { ackOf, classifyOpsRow, CATEGORY_ICONS, diffOf, operationKey, type OperationCategory } from '@/app/pages/operations/composables/useOperationsFeed'
 import type { OpsLogRow } from '@/app/composables/workshop/useOpsLog'
-import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
+import { formatLocalClock, formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 
 const props = defineProps<{
   rows: OpsLogRow[]
@@ -17,21 +19,70 @@ const props = defineProps<{
   error: string
   /** 当前激活的分类筛选(统计 chip 高亮;空 = 未筛选) */
   activeKind?: string
+  queryVersion: number
 }>()
 
-const expandedId = ref<number | null>(null)
+const expandedId = ref('')
+const { lineName } = useLogsScope()
+const top = ref<HTMLElement>()
+const history = shallowRef<OpsLogRow[]>()
+const visibleRows = computed(() => history.value ?? props.rows)
+const pendingCount = computed(() => {
+  if (!history.value) return 0
+  const seen = new Set(history.value.map(operationKey))
+  return props.rows.filter(r => !seen.has(operationKey(r))).length
+})
+let observer: IntersectionObserver | undefined
 
 /* 操作流水一次合并 200 条(快照 + WS),整条直出是 1.2 万像素的单页。
  * 25 条/页:保留"最近发生了什么"的密度,同时给出稳定的翻页参照。 */
 const PAGE_SIZE = 25
 const page = ref(1)
 const pagedRows = computed(() =>
-  props.rows.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+  visibleRows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE).map((row) => {
+    const write = row.action.startsWith('dcw.write.')
+    const diff = write ? diffOf(row) : null
+    const receipt = write
+      ? receiptOf({
+          ack: ackOf(row) ?? undefined,
+          ok: row.action === 'dcw.write.rejected' ? false : diff?.ok,
+        })
+      : null
+    return { row, key: operationKey(row), diff, receipt }
+  }),
 )
 
-function toggle(row: OpsLogRow): void {
-  expandedId.value = expandedId.value === row.id ? null : row.id
+function freeze() {
+  if (!history.value && props.rows.length) history.value = props.rows.slice()
 }
+
+function showLatest() {
+  page.value = 1
+  expandedId.value = ''
+  history.value = undefined
+}
+
+function toggle(key: string) {
+  expandedId.value = expandedId.value === key ? '' : key
+  if (expandedId.value) freeze()
+  else if (page.value === 1 && !pendingCount.value) history.value = undefined
+}
+
+watch(page, (n) => {
+  if (n > 1) freeze()
+  else showLatest()
+})
+watch(() => props.queryVersion, showLatest)
+onMounted(() => {
+  if (!top.value || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver(([entry]) => {
+    if (!entry) return
+    if (entry.boundingClientRect.bottom < 0) freeze()
+    else if (entry.isIntersecting && page.value === 1 && !expandedId.value && !pendingCount.value) history.value = undefined
+  })
+  observer.observe(top.value)
+})
+onUnmounted(() => observer?.disconnect())
 
 function catOf(row: OpsLogRow): OperationCategory {
   return classifyOpsRow(row)
@@ -50,7 +101,7 @@ function detailOf(row: OpsLogRow): string {
 const CAT_ORDER: OperationCategory[] = ['write', 'daq', 'aml', 'recipe', 'rollback', 'alarm', 'line', 'manual', 'analysis', 'system']
 function statsPairs(): Array<{ key: OperationCategory, count: number }> {
   const out: Record<string, number> = {}
-  for (const r of props.rows) {
+  for (const r of visibleRows.value) {
     const c = catOf(r)
     out[c] = (out[c] ?? 0) + 1
   }
@@ -66,7 +117,16 @@ function onStatClick(key: OperationCategory): void {
 
 <template>
   <section class="ops-stream">
-    <!-- 分类统计:当前流水的构成(点击即按该分类筛选语义留待后续;此处只读) -->
+    <div ref="top" />
+    <button
+      v-if="pendingCount"
+      class="new-records pill-btn"
+      type="button"
+      @click="showLatest(); top?.scrollIntoView({ block: 'start' })"
+    >
+      <span class="i-tabler-arrow-up" />
+      {{ $t('operations.newRecords', { n: pendingCount }) }}
+    </button>
     <div
       v-if="rows.length > 0"
       class="stream-stats"
@@ -94,14 +154,14 @@ function onStatClick(key: OperationCategory): void {
       {{ error }}
     </div>
     <div
-      v-else-if="loading && rows.length === 0"
+      v-if="!error && loading && rows.length === 0"
       class="stream-state"
     >
       <span class="i-tabler-loader-2 spin" />
       {{ $t('operations.loading') }}
     </div>
     <div
-      v-else-if="rows.length === 0"
+      v-else-if="!error && rows.length === 0"
       class="stream-state"
     >
       <span class="i-tabler-activity-heartbeat" />
@@ -109,19 +169,20 @@ function onStatClick(key: OperationCategory): void {
     </div>
 
     <ol
-      v-else
+      v-if="visibleRows.length"
       class="stream-list"
     >
       <li
-        v-for="row in pagedRows"
-        :key="`${row.id}-${row.at}-${row.action}`"
+        v-for="{ row, key, diff, receipt } in pagedRows"
+        :key="key"
         class="op-row"
-        :class="[catOf(row), { open: expandedId === row.id }]"
+        :class="[catOf(row), { open: expandedId === key }]"
       >
         <button
           class="op-main"
           :disabled="!row.detailJson"
-          @click="toggle(row)"
+          :aria-expanded="expandedId === key"
+          @click="toggle(key)"
         >
           <span class="op-icon">
             <span :class="CATEGORY_ICONS[catOf(row)]" />
@@ -129,12 +190,11 @@ function onStatClick(key: OperationCategory): void {
           <span class="op-body">
             <span class="op-top">
               <span class="op-cat">{{ $t(`operations.cat.${catOf(row)}`) }}</span>
-              <span
-                v-if="ackOf(row)"
-                class="op-ack"
-                :class="ackOf(row)"
-                :title="$t('operations.ackTitle')"
-              >{{ $t(`operations.ack.${ackOf(row)}`) }}</span>
+              <strong class="op-line">{{ lineName(row.lineId) || row.lineId }}</strong>
+              <DcwReceiptBadge
+                v-if="receipt"
+                :receipt="receipt"
+              >{{ $t(`operations.ack.${receipt}`) }}</DcwReceiptBadge>
               <span
                 class="op-summary"
                 :title="row.summary"
@@ -145,26 +205,27 @@ function onStatClick(key: OperationCategory): void {
                 class="op-actor"
                 :class="row.actorKind"
               >{{ row.actorKind === 'agent' ? $t('operations.actorAgent') : row.actorKind === 'user' ? $t('operations.actorUser') : $t('operations.actorSystem') }} · {{ row.actorName }}</span>
-              <template v-if="diffOf(row)">
-                <span class="op-diff mono">
-                  <del v-if="diffOf(row)!.prev != null">{{ diffOf(row)!.prev }}</del>
-                  <template v-if="diffOf(row)!.prev != null"> → </template>
-                  <ins>{{ diffOf(row)!.next }}</ins>
-                  <span
-                    v-if="!diffOf(row)!.ok"
-                    class="op-diff-bad"
-                  >✕</span>
-                </span>
-              </template>
-              <span class="op-action mono">{{ row.action }}</span>
+              <span
+                v-if="diff && (diff.prev != null || diff.next != null)"
+                class="op-diff"
+              >
+                <span>{{ diff.prev ?? $t('operations.previousUnknown') }}</span>
+                <span aria-hidden="true">→</span>
+                <b>{{ $t('dcwDetail.target') }} {{ diff.next ?? '—' }} {{ diff.unit }}</b>
+              </span>
+              <span v-if="diff?.message && receipt !== 'readback-verified'">{{ diff.message }}</span>
             </span>
           </span>
-          <time class="op-time mono">{{ formatLocalClock(row.at, true) }}</time>
+          <time
+            class="op-time mono"
+            :datetime="row.at"
+          >{{ formatLocalStamp(row.at).slice(0, 10) }} <b>{{ formatLocalClock(row.at) }}</b></time>
         </button>
         <pre
-          v-if="expandedId === row.id && row.detailJson"
+          v-if="expandedId === key && row.detailJson"
           class="op-detail mono"
-        >{{ detailOf(row) || $t('operations.noDetail') }}</pre>
+        >{{ row.action }} · {{ row.targetId }}
+        {{ detailOf(row) || $t('operations.noDetail') }}</pre>
       </li>
     </ol>
 
@@ -172,11 +233,11 @@ function onStatClick(key: OperationCategory): void {
       v-if="rows.length > 0"
       class="stream-foot"
     >
-      <span class="stream-total">{{ $t('operations.totalCount', { n: rows.length }) }}</span>
+      <span class="stream-total">{{ $t('operations.totalCount', { n: visibleRows.length }) }}</span>
       <a-pagination
         v-model:current="page"
         :page-size="PAGE_SIZE"
-        :total="rows.length"
+        :total="visibleRows.length"
         :show-size-changer="false"
         :show-less-items="true"
         size="small"
@@ -195,15 +256,15 @@ function onStatClick(key: OperationCategory): void {
 .stream-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .stream-stat {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 9px; font-size: 11.5px; color: var(--ink-soft);
+  min-height: 36px; padding: 6px 10px; font-size: 13px; color: var(--ink-soft);
   background: var(--paper-deep);
   border: 1px solid var(--line); border-radius: var(--radius-chip);
   cursor: pointer; font-family: inherit;
 }
 .stream-stat:hover { border-color: var(--line-strong); color: var(--ink); }
 .stream-stat.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--paper-deep)); }
-.stream-stat b { font-size: 12.5px; color: var(--ink); }
-.stream-stat small { font-size: 11px; color: var(--ink-faint); }
+.stream-stat b { font-size: 14px; color: var(--ink); }
+.stream-stat small { font-size: 13px; color: var(--ink-faint); }
 .stream-stat.write span:first-child { color: var(--accent-amber); }
 .stream-stat.daq span:first-child { color: var(--accent-moss); }
 .stream-stat.aml span:first-child { color: var(--accent-violet); }
@@ -225,7 +286,7 @@ function onStatClick(key: OperationCategory): void {
 .op-row.rollback { border-left-color: var(--accent-vermilion); }
 .op-row.alarm { border-left-color: var(--tone-danger-dot); background: color-mix(in srgb, var(--tone-danger-dot) 7%, transparent); }
 
-.op-main { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; color: inherit; text-align: left; background: transparent; border: 0; cursor: default; }
+.op-main { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 12px; color: inherit; text-align: left; background: transparent; border: 0; cursor: default; }
 .op-main:not(:disabled) { cursor: pointer; }
 .op-main:not(:disabled):hover { background: var(--hover-tint); }
 .op-icon { display: grid; place-items: center; width: 22px; height: 22px; font-size: 14px; color: var(--ink-faint); }
@@ -236,28 +297,19 @@ function onStatClick(key: OperationCategory): void {
 .op-row.rollback .op-icon { color: var(--accent-vermilion); }
 .op-row.alarm .op-icon { color: var(--tone-danger-dot); }
 
-.op-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.op-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .op-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.op-cat { flex: none; padding: 1px 7px; font: 11px var(--font-mono); letter-spacing: .06em; color: var(--ink-soft); background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: var(--radius-chip); }
-.op-ack {
-  flex: none; padding: 1px 7px; font: 11px var(--font-mono); letter-spacing: .04em;
-  color: var(--ink-soft); background: color-mix(in srgb, var(--ink) 5%, transparent);
-  border: 1px solid var(--line); border-radius: var(--radius-chip);
-}
-.op-ack.readback-verified { color: var(--tone-success-dot); border-color: color-mix(in srgb, var(--tone-success-dot) 45%, var(--line)); }
-.op-ack.echo-ack { color: var(--tone-warning-dot); border-color: color-mix(in srgb, var(--tone-warning-dot) 45%, var(--line)); }
-.op-ack.transport-ack { color: var(--tone-info-dot); border-color: color-mix(in srgb, var(--tone-info-dot) 45%, var(--line)); }
-.op-ack.unverified { color: var(--tone-danger-dot); border-color: color-mix(in srgb, var(--tone-danger-dot) 45%, var(--line)); }
-.op-summary { overflow: hidden; font-size: 12.5px; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
-.op-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-faint); }
+.op-cat { flex: none; padding: 1px 7px; font-size: 13px; letter-spacing: .06em; color: var(--ink-soft); background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: var(--radius-chip); }
+.op-line { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.new-records { position: sticky; top: 8px; z-index: 2; display: flex; margin: 0 auto; }
+.op-summary { overflow: hidden; font-size: 14px; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.op-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-faint); }
 .op-actor.agent { color: var(--tone-info-dot); }
 .op-actor.user { color: var(--ink-soft); }
-.op-diff { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
-.op-diff del { color: var(--ink-faint); }
-.op-diff ins { color: var(--tone-success-dot); text-decoration: none; }
-.op-diff-bad { color: var(--tone-danger-dot); }
-.op-action { overflow: hidden; max-width: 260px; text-overflow: ellipsis; white-space: nowrap; }
-.op-time { flex: none; font-size: 11px; color: var(--ink-faint); }
+.op-diff { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.op-diff b { color: var(--ink); }
+.op-time { display: grid; justify-items: end; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+.op-time b { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* 流水页脚:总数 + 分页 */
 .stream-foot {
@@ -265,26 +317,24 @@ function onStatClick(key: OperationCategory): void {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   padding-top: 10px;
   margin-top: 6px;
   border-top: 1px solid var(--divider-hair);
 }
-.stream-total { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.stream-total { font-family: var(--font-mono); font-size: 13px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 
-.op-detail { overflow: auto; max-height: 220px; margin: 0 10px 10px 44px; padding: 8px 10px; font-size: 11.5px; line-height: 1.5; color: var(--ink-soft); background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.op-detail { overflow: auto; max-height: 220px; margin: 0 10px 10px 44px; padding: 8px 10px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-control); }
 
 @media (max-width: 640px) {
-  /* 时间线没有时间 = 审计不可信:窄屏保留时间列,压缩图标列宽度(2026-11-06 修复);
-   * 摘要改两行折行:单行省略号在窄屏会截掉批次号等关键信息 */
-  .op-main { grid-template-columns: 18px minmax(0, 1fr) auto; }
+  .ops-stream { padding: 8px; }
+  .op-main { grid-template-columns: 18px minmax(0, 1fr); padding: 10px 8px; }
   .op-icon { width: 18px; }
-  .op-time { font-size: var(--fs-micro); }
-  .op-summary {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
+  .op-time { grid-row: 1; grid-column: 2; display: flex; gap: 8px; }
+  .op-body { grid-column: 1 / -1; }
+  .op-summary { white-space: normal; }
   .op-detail { margin-left: 10px; }
+  .stream-stat { min-height: 44px; }
 }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>

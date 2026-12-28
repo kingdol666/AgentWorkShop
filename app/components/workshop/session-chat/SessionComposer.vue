@@ -37,6 +37,8 @@ const props = defineProps<{
   channelId: string
   sessionId: string
   draftScope?: string
+  offline?: boolean
+  recovering?: boolean
   canPost: boolean
   canManage: boolean
   canJoin: boolean
@@ -130,7 +132,7 @@ watch([() => slashQuery.value !== undefined, () => tools.agent.value?.agentId], 
   if (open) void tools.loadSkills()
 })
 const activeSlashId = computed(() => slashQuery.value !== undefined && slashItems.value[slashHi.value] ? `${slashListId}-${slashHi.value}` : undefined)
-const canAttach = computed(() => !!draftScope.value && props.canPost && !props.closed && mode.value === 'message' && !busy.value && !uploading.value)
+const canAttach = computed(() => !!draftScope.value && props.canPost && !props.closed && !props.offline && mode.value === 'message' && !busy.value && !uploading.value)
 let disposed = false
 onBeforeUnmount(() => {
   disposed = true
@@ -180,7 +182,7 @@ const showFileContext = computed(() => !!props.fileContext && mode.value === 'me
 const sendWorkspaceContext = computed<IdeWorkspaceContext | undefined>(() => showFileContext.value
   ? workspaceContextOf(props.fileContext)
   : undefined)
-const canSend = computed(() => !!draftScope.value && props.canPost && !props.closed && !busy.value && !uploading.value
+const canSend = computed(() => !!draftScope.value && props.canPost && !props.closed && !props.offline && !busy.value && !uploading.value
   && (text.value.trim().length > 0 || !!selectedCommand.value?.item.skill
     || (mode.value === 'message' && (attachments.value.length > 0 || workspaceMentions.value.length > 0))))
 const placeholder = computed(() => {
@@ -390,7 +392,7 @@ function blurInput(): void {
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.isComposing) return
+  if (ev.isComposing || ev.keyCode === 229) return
   if (ev.key === 'Backspace' && selectedCommand.value && !text.value.trim()) {
     ev.preventDefault()
     removeCommand()
@@ -852,6 +854,16 @@ defineExpose({ captureSend, focus, canLeaveDraft })
         @blur="blurInput"
       />
 
+      <div
+        v-if="recovering && canPost && !closed && text.trim()"
+        class="sc-draft-note"
+      >
+        <span
+          class="i-tabler-file-text"
+          aria-hidden="true"
+        />
+        {{ $t('sessionThread.control.draft') }}
+      </div>
       <div class="sc-bottom">
         <input
           ref="fileInput"
@@ -870,7 +882,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
           @click="fileInput?.click()"
         >
           <span
-            :class="uploading ? 'i-tabler-loader-2 spin' : 'i-tabler-plus'"
+            :class="uploading ? 'i-tabler-loader-2 spin' : 'i-tabler-paperclip'"
             aria-hidden="true"
           />
         </button>
@@ -990,8 +1002,9 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 .sc-wrap {
   flex: 0 0 auto;
   padding: 6px var(--ws-gutter, 16px) max(14px, env(safe-area-inset-bottom));
-  background: var(--chat-canvas);
+  background: var(--chat-surface);
 }
+.sc-draft-note { display: flex; gap: 6px; align-items: center; padding: 4px; font-size: 13px; color: var(--chat-ink-soft); }
 .sc-card {
   position: relative;
   width: min(var(--chat-column), 100%);
@@ -999,8 +1012,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   margin: 0 auto;
   background: var(--chat-surface);
   border: 1px solid var(--chat-line-strong);
-  border-radius: 17px;
-  box-shadow: var(--ui-control-edge), 0 5px 16px color-mix(in srgb, var(--chat-ink) 6%, transparent);
+  border-radius: 12px;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .sc-card:focus-within {
@@ -1086,8 +1098,8 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   padding: 4px 4px 2px;
   overflow-y: auto;
   font-family: var(--font-body);
-  font-size: 15px;
-  line-height: 1.7;
+  font-size: 16px;
+  line-height: 26px;
   color: var(--chat-ink);
   resize: none;
   background: transparent;
@@ -1122,7 +1134,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   cursor: pointer;
   background: var(--chat-accent);
   border: 0;
-  border-radius: 11px;
+  border-radius: 8px;
   transition: transform var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
 }
 .sc-send:hover:not(:disabled) { background: var(--chat-accent-strong); }
@@ -1236,10 +1248,17 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
   .sc-wrap { padding: 6px var(--ws-gutter, 12px) calc(8px + env(safe-area-inset-bottom)); }
-  .sc-input { font-size: 16px; }
+  .sc-hint { display: none; }
+  .sc-bottom { flex-wrap: wrap; gap: 4px; }
+  .sc-tools { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .sc-tools { order: 1; flex: 1 0 100%; }
+  .sc-tools + .sc-send { margin-inline-start: auto; }
 }
 @media (pointer: coarse) {
   .sc-send { width: 44px; height: 44px; }
+  .sc-icon, .sc-action { min-width: 44px; min-height: 44px; }
   .sc-seg button, .sc-mention-item, .sc-join { min-height: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {

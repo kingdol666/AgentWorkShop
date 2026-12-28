@@ -66,6 +66,9 @@ watch(
     openFromQuery()
   },
 )
+
+// The browser restores its session before hydration. Keep both initial trees identical.
+const mounted = useMounted()
 </script>
 
 <template>
@@ -79,7 +82,11 @@ watch(
     />
 
     <!-- 未登录门 -->
-    <MonitorLoginGate v-if="!userStore.isLoggedIn" />
+    <AwStateBlock
+      v-if="!mounted"
+      state="loading"
+    />
+    <MonitorLoginGate v-else-if="!userStore.isLoggedIn" />
 
     <template v-else>
       <!-- 概要统计 -->

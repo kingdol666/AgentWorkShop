@@ -42,6 +42,8 @@ function saveJson(file: string, data: unknown): void {
 }
 
 export interface DcwWriteHistoryEntry {
+  lineId?: string | null
+  simulated?: boolean
   id: string
   nodeId: string
   nodeName: string
@@ -561,10 +563,10 @@ class DcwRecipeRepo {
     return this.history.slice(-limit).reverse()
   }
 
-  /** 批次窗口内的写历史(产品隔离查询;runId 直属优先,窗口兜底覆盖保写帧) */
+  /** 仅展示明确关联本批次的写入。无批次的写入保留在产线写历史中。 */
   historyInWindow(startedAt: string, endedAt: string | null, runId: string): DcwWriteHistoryEntry[] {
     const end = endedAt ?? new Date().toISOString()
-    return this.history.filter(h => h.at >= startedAt && h.at <= end && (h.recipeRunId === runId || h.recipeRunId === null))
+    return this.history.filter(h => h.at >= startedAt && h.at <= end && h.recipeRunId === runId)
   }
 
   private flushRecipes(): void {

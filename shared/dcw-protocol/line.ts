@@ -124,6 +124,8 @@ export interface DcwNodeView {
 
 /** dcw.written 帧载荷(每次写命令 ACK 直推) */
 export interface AepDcwWritten {
+  lineId?: string | null
+  simulated?: boolean
   nodeId: string
   templateRef: string
   /** 工程值(用户语义) */

@@ -75,7 +75,7 @@ const { t } = useI18n()
         class="app-footer"
         :style="{ color: token?.colorTextSecondary }"
       >
-        <span class="footer-title aw-serif-accent">{{ site.title }}</span>
+        <span class="footer-title">{{ site.title }}</span>
         <span class="sep">/</span>
         <span>mode={{ site.mode }}</span>
         <!-- 右下角:版本 + 开源地址 + 文档(弱化铭牌,hover 才现交互态) -->
@@ -98,12 +98,6 @@ const { t } = useI18n()
         </span>
       </a-layout-footer>
     </a-layout>
-
-    <!-- 全局噪点:抵消数字平面冷感(固定覆盖,不挡交互) -->
-    <span
-      class="aw-noise"
-      aria-hidden="true"
-    />
 
     <!-- 全局登录对话框(F2 修复):主壳任何页面均可原地登录 -->
     <AppHeaderLoginModal />
@@ -170,7 +164,8 @@ const { t } = useI18n()
 
 .app-content {
   flex: 1;
-  margin: 16px 20px 0;
+  min-width: 0;
+  margin: 18px clamp(14px, 1.8vw, 32px) 16px;
   padding: 4px;
 }
 
@@ -188,7 +183,7 @@ const { t } = useI18n()
   padding: 0 50px;
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: normal;
   text-align: center;
 }
 

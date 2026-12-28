@@ -9,6 +9,7 @@ import { AppError, ErrorCodes } from '../../../../utils/errors'
 import type { DcwNode } from '../dcw-node'
 import { applyTransform, inverseTransform } from '../../../../../shared/dcw-protocol'
 import { findDcwTemplate } from '../dcw-templates'
+import { getDcwLineRepo } from '../dcw-line.repo'
 import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { randomUUID } from 'node:crypto'
 import { resolveDcwDriver } from '../drivers'
@@ -93,6 +94,10 @@ export abstract class DcwControllerActuation extends DcwControllerState {
    */
   protected async executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta): Promise<DcwWriteOutcome> {
     const at = new Date().toISOString()
+    // Capture provenance before asynchronous I/O. A later node rebind must not relabel a receipt.
+    const lineId = node.lineId ?? null
+    const line = lineId ? getDcwLineRepo().byId(lineId) : undefined
+    const simulated = line ? line.simulated === true : undefined
     // 数据语义标定钩子(encode):物理值 → PLC 设定值。
     // 回读值再经 decoder 换算回物理量做死区校验(容差按标定比例同步缩放)。
     const t = node.transform
@@ -222,6 +227,8 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     // 旧写法 `node.value ?? eng` 在失败行会记成旧确认值,丢失失败尝试的证据。
     const attemptEng = outcome.ok ? (node.value ?? eng) : eng
     const entry: DcwWriteHistoryEntry = {
+      lineId,
+      simulated,
       id: `wh-${randomUUID().slice(0, 8)}`,
       nodeId: node.id,
       nodeName: node.name,
@@ -238,7 +245,8 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     this.broadcast?.('dcw.written', {
       nodeId: node.id,
       templateRef: node.templateRef,
-      lineId: node.lineId ?? null,
+      lineId,
+      simulated,
       value: attemptEng,
       raw: outcome.raw,
       ok: reported.ok,
