@@ -1,0 +1,348 @@
+{
+  "id": "f2d250f9-c3f1-4514-8034-e97da6f4de64",
+  "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+  "rootQueueSeq": 10,
+  "assigneeId": "9bf84a45-b142-4cbb-ac1f-bffeae3253cc",
+  "creatorId": "",
+  "title": "R70 final L2/L4 single-param trial with history refs 2026-12-28T16:04:20",
+  "description": "[mode:goal] 你在隔离 SIL 产线（真实 OpenPLC Runtime + PlantSim SIL）执行一次受治理的单参数试验。所有写入必须经人工审批和独立回读。\n\n要求：\n1. 先调用 tuning_history_query 查询当前工况的调控历史（recipe_id=rc-5fd3765f，limit=5，detail=brief）。记录工具返回的 lookupId 和 items 中的记录 ID；不要编造任何 ID。\n2. 调用 line_context 读取当前活动批次、配方版本和节点实测值。\n3. 基于查到的历史记录，提出一个单参数小步试验：只调整节点 dw-690b60b7（横拉Z2温度设定），从当前值 198°C 调整到 197°C（-1°C，单步限内），不要修改其他参数。说明历史记录如何影响你的假设或停止条件。\n4. 调用 recipe_trial 时必须把第 1 步工具返回的 history_lookup_id 和 history_record_ids 传给 trial 参数（使用工具实际返回的 lookupId 和返回记录 ID，不要猜测）。\n5. 提交后等待人工审批；收到批准回执后 trial 会执行整批下发和独立回读。不要调用其他写工具，不要修改配方定义。\n6. 完成后用 complete_task 提交交付物，包含：lookupId、查询返回记录 ID、你引用的历史记录如何影响假设、审批卡 ID、试验批次 ID、逐参数回读结果与结论。",
+  "state": "COMPLETED",
+  "progress": 100,
+  "retryCount": 0,
+  "artifacts": [
+    {
+      "artifactId": "cbc608ee-f5bb-4e0b-964f-42121afa55bb",
+      "name": "deliverable",
+      "parts": [
+        {
+          "text": "# R70 最终 L2/L4 单参数试验交付物\n\n## 1. 调控历史查询（tuning_history_query 真实回执）\n- **lookupId**: `tlookup-f00d0aee-afa`（status=ok，共 1 条匹配）\n- **命中记录 ID**: `th-90303098`（2026-12-28T16:53:52+08:00，trial，dw-42926931 Z4 189→190，判定 pending，下发证实 1/1）\n- 作用域：ln-46b49cc0 / pd-77d5c6b6 / rc-5fd3765f / sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32\n\n## 2. 产线全景（line_context 真实回执）\n- 活动批次 rr-dfbe2，配方 R57·高通量性能优化基准配方 **v4**，运行中，已打标 23538 样本\n- 横拉Z2温度设定(dw-690b60b7)：下发 198°C，PLC 独立回读 198°C（4s 前），窗口 140~220°C\n\n## 3. 历史如何影响假设与停止条件\n- th-90303098 显示同工况此前仅做过 Z4 方向试验（判定 pending），**无 Z2 相关负结果** → 支持以冷启动方式做 Z2 小步试验；\n- 因该历史判定未定、统计效果未回填 → 保持**单参数、-1°C 小步幅**，不与 Z4 方向叠加，保证独立归因；\n- 停止条件（写入 hypothesis）：稳定窗内任一指标（指数83.9/膜厚26.1/Δn0.1325/Haze1.41/TS232.7）越限、出现报警或明显劣化 → dcw_judge 判 rollback 并经 recipe_rollback(dispatch=true) 回退。\n\n## 4. 试验提案与审批\n- 候选：仅 dw-690b60b7 198→197°C（-1°C，单步限内），其他 13 个参数不动\n- **审批卡 ID**: `ap-fae1401f`（manual 模式，HITL）\n- 人工裁决：**approved**，附言「核对历史引用与单参数小步候选后批准试调并等待独立回读」\n- history_lookup_id=tlookup-f00d0aee-afa、history_record_ids=[th-90303098] 已随 recipe_trial 传递\n\n## 5. 试验批次与逐参数回读结果\n- **试验批次 ID**: `rr-6cce1`\n- 平台回执：试验已整批下发并**全部设备证实 (1/1)**：OpenPLC·横拉Z2温度设定 → 197°C [证实✓]，完整性 complete\n- 本次试验**未写入配方版本**（recipe_trial 仅候选下发）\n\n## 6. 结论\n单参数 Z2 198→197°C 试验已完成下发与独立回读证实，链路全程受治理（历史引用→假设→人工审批→下发→回读）。后续按平台指引等待工艺惯性后用 daq_query 复测判读：有进步/达标 → recipe_update 固化；劣化 → recipe_rollback(dispatch=true) 统一回退。本会话未调用任何额外写工具，未修改配方定义。"
+        }
+      ]
+    },
+    {
+      "artifactId": "a1cdd11c-ff83-43c5-a0af-a9ef4074dd60",
+      "name": "goal-summary",
+      "parts": [
+        {
+          "text": "【目标完成总结】\n目标: R70 final L2/L4 single-param trial with history refs 2026-12-28T16:04:20\n判定标准: 任务描述中的需求已全部完成\n完成过程: (单任务达成) 全部完成\n最终成果: (交付物见任务 artifacts)\n结论: 目标已达成,全部任务完成。"
+        },
+        {
+          "text": "标准:任务描述中的需求已全部完成"
+        },
+        {
+          "text": "子任务:R70 final L2/L4 single-param trial with history refs 2026-12-28T16:04:20"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "messageId": "7f4e62ce-c98b-4ce8-a779-378c54a64044",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 tuning_history_query(recipe_id=rc-5fd3765f, limit=5)"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "tuning_history_query",
+            "phase": "start",
+            "callId": "call_631b45772ba9d25b3f98e47c",
+            "argsPreview": "recipe_id=rc-5fd3765f, limit=5",
+            "text": "🔧 tuning_history_query(recipe_id=rc-5fd3765f, limit=5)"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "d256168f-10e7-4c8c-9111-8be9d3d4848e",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 line_context(line_id=ln-46b49cc0)"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "line_context",
+            "phase": "start",
+            "callId": "call_631b45772ba9d25b3f98e47d",
+            "argsPreview": "line_id=ln-46b49cc0",
+            "text": "🔧 line_context(line_id=ln-46b49cc0)"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "446f0ca9-e2c6-4ce0-9575-39b830a927ad",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 tuning_history_query ✅ 完成: 结果条目：1 项"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "tuning_history_query",
+            "phase": "end",
+            "status": "ok",
+            "callId": "call_631b45772ba9d25b3f98e47c",
+            "resultPreview": "结果条目：1 项",
+            "resultSummary": {
+              "kind": "items",
+              "count": 1
+            },
+            "errorText": null,
+            "text": "🔧 tuning_history_query ✅ 完成: 结果条目：1 项"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "4b2102a4-1728-4083-a20f-14e96e5be4ab",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 line_context ✅ 完成: 结果条目：1 项"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "line_context",
+            "phase": "end",
+            "status": "ok",
+            "callId": "call_631b45772ba9d25b3f98e47d",
+            "resultPreview": "结果条目：1 项",
+            "resultSummary": {
+              "kind": "items",
+              "count": 1
+            },
+            "errorText": null,
+            "text": "🔧 line_context ✅ 完成: 结果条目：1 项"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "35114a1e-9abf-42c6-8ccd-934fc2ef17b3",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "历史查询与产线全景已完成；准备提交 Z2 单参数试验提案"
+        }
+      ]
+    },
+    {
+      "messageId": "fe8c12c7-ce46-48da-a19e-207670590726",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 report_progress(progress=30, message=历史查询与产线全景已完成；准备提交 Z2 单参数试验提案)"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "report_progress",
+            "phase": "start",
+            "callId": "call_c80c9df39a279208e5c9312c",
+            "argsPreview": "progress=30, message=历史查询与产线全景已完成；准备提交 Z2 单参数试验提案",
+            "text": "🔧 report_progress(progress=30, message=历史查询与产线全景已完成；准备提交 Z2 单参数试验提案)"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "f3057aaa-74ae-45d2-84ab-1de16a61d035",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 report_progress ✅ 完成: 结果条目：1 项"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "report_progress",
+            "phase": "end",
+            "status": "ok",
+            "callId": "call_c80c9df39a279208e5c9312c",
+            "resultPreview": "结果条目：1 项",
+            "resultSummary": {
+              "kind": "items",
+              "count": 1
+            },
+            "errorText": null,
+            "text": "🔧 report_progress ✅ 完成: 结果条目：1 项"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "7fb21f5a-95f6-4535-afc6-0f683fede9d8",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 recipe_trial(recipe_id=rc-5fd3765f, hypothesis=R70 L2/L4 单参数受治理试验（SIL 隔离，批次 r…)"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "recipe_trial",
+            "phase": "start",
+            "callId": "call_8193aa46a4e2349a5a13eae5",
+            "argsPreview": "recipe_id=rc-5fd3765f, hypothesis=R70 L2/L4 单参数受治理试验（SIL 隔离，批次 r…",
+            "text": "🔧 recipe_trial(recipe_id=rc-5fd3765f, hypothesis=R70 L2/L4 单参数受治理试验（SIL 隔离，批次 r…)"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "f8370497-563f-4b17-96c4-624a53afc849",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 recipe_trial ✅ 完成: 结果条目：1 项"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "recipe_trial",
+            "phase": "end",
+            "status": "ok",
+            "callId": "call_8193aa46a4e2349a5a13eae5",
+            "resultPreview": "结果条目：1 项",
+            "resultSummary": {
+              "kind": "items",
+              "count": 1
+            },
+            "errorText": null,
+            "text": "🔧 recipe_trial ✅ 完成: 结果条目：1 项"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "8eb969ae-2ecf-4c70-a5fd-baab62d31084",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "试验已提交，审批单 **ap-fae1401f** 待人工批准。等待回执。"
+        }
+      ],
+      "metadata": {
+        "x-aw-assistant-final": "true"
+      }
+    },
+    {
+      "messageId": "99873c7a-dd3f-4e44-a186-e2b59084f755",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 poll_messages(wait_seconds=180)"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "poll_messages",
+            "phase": "start",
+            "callId": "call_666dd4ce84ed7bac838e8c86",
+            "argsPreview": "wait_seconds=180",
+            "text": "🔧 poll_messages(wait_seconds=180)"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "9e3afcee-f353-48c3-866a-282cddc41363",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "🔧 poll_messages ✅ 完成: 结果条目：1 项"
+        },
+        {
+          "data": {
+            "kind": "agent.tool",
+            "v": 1,
+            "harness": "aw-pi",
+            "tool": "poll_messages",
+            "phase": "end",
+            "status": "ok",
+            "callId": "call_666dd4ce84ed7bac838e8c86",
+            "resultPreview": "结果条目：1 项",
+            "resultSummary": {
+              "kind": "items",
+              "count": 1
+            },
+            "errorText": null,
+            "text": "🔧 poll_messages ✅ 完成: 结果条目：1 项"
+          },
+          "mediaType": "application/x-agent-block+json"
+        }
+      ]
+    },
+    {
+      "messageId": "f839c681-be68-41f5-b627-c0b4ee102ad7",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "审批已批准且试验执行成功。提交交付物。"
+        }
+      ],
+      "metadata": {
+        "x-aw-assistant-final": "true"
+      }
+    }
+  ],
+  "deadlineAt": "2026-12-29T00:19:20.850+08:00",
+  "resumeCount": 0,
+  "source": "channel",
+  "sessionId": "cs-fb932ad1",
+  "assignmentGeneration": 0,
+  "executionLeaseId": "ae44b1a6-21c5-4d0e-999c-0c5a8b994efb",
+  "executionLeaseAgentId": "9bf84a45-b142-4cbb-ac1f-bffeae3253cc",
+  "executionLeaseStartedAt": "2026-12-29T00:04:20.806+08:00",
+  "executionLeaseRevokedAt": "2026-12-29T00:05:10.026+08:00",
+  "createdAt": "2026-12-29T00:04:20.807+08:00",
+  "updatedAt": "2026-12-29T00:05:10.026+08:00",
+  "progressDerived": null
+}

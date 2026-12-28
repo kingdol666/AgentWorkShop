@@ -1,0 +1,189 @@
+{
+  "at": "2026-12-28T16:31:25.705Z",
+  "version": "0.39.0",
+  "steps": [
+    {
+      "name": "health 0.39.0 ready",
+      "ok": true,
+      "detail": {
+        "version": "0.39.0",
+        "status": "ok",
+        "workshop": "ready"
+      }
+    },
+    {
+      "name": "duplicate ingest accepted idempotently",
+      "ok": true,
+      "detail": {
+        "first": true,
+        "second": true,
+        "at": "2026-12-28T16:31:25.955Z",
+        "node": "dn-7b0d3851"
+      }
+    },
+    {
+      "name": "samplesStored increments by inserted rows (no duplicate overshoot)",
+      "ok": true,
+      "detail": {
+        "api": 43441,
+        "db": 43441,
+        "before": 43417
+      }
+    },
+    {
+      "name": "paused boundary samplesStored == COUNT(*)",
+      "ok": true,
+      "detail": {
+        "api": 43441,
+        "session": 1157,
+        "dbTotal": 43441
+      }
+    },
+    {
+      "name": "TSDB has persisted samples and range",
+      "ok": true,
+      "detail": {
+        "dbTotal": 43441,
+        "frames": 0,
+        "first": "2026-12-28T15:13:37.254Z",
+        "last": "2026-12-28T16:31:27.948Z"
+      }
+    },
+    {
+      "name": "persisted samples queryable via API",
+      "ok": true,
+      "detail": {
+        "node": "dn-7b0d3851",
+        "points": 29
+      }
+    },
+    {
+      "name": "storage settings exposed",
+      "ok": true,
+      "detail": {
+        "archiveAfterDays": 30,
+        "archiveRetentionDays": 365,
+        "cacheRetentionDays": 7,
+        "keepExports": 50,
+        "autoMaintenanceEnabled": true,
+        "maintenanceIntervalMs": 21600000,
+        "vacuumAfterArchive": true,
+        "sampleRetentionH": 720,
+        "frameRetentionH": 720
+      }
+    },
+    {
+      "name": "archive dry-run plan without deletion",
+      "ok": true,
+      "detail": {
+        "plan": 0,
+        "deleted": {
+          "daq_samples": 0,
+          "daq_frames": 0
+        },
+        "beforeDry": 43441,
+        "afterDry": 43441
+      }
+    },
+    {
+      "name": "non-empty real archive positive (gzip file, row removed)",
+      "ok": true,
+      "detail": {
+        "inserted": 1,
+        "deleted": {
+          "daq_samples": 1,
+          "daq_frames": 0
+        },
+        "rowLeft": 0,
+        "archiveFiles": [
+          {
+            "f": "daq_samples-2026-11-18-my7gue3w-1fb1age.jsonl.gz",
+            "bytes": 175
+          },
+          {
+            "f": "daq_samples-2026-11-18.late-my7guodu-l44xyu.jsonl.gz",
+            "bytes": 175
+          },
+          {
+            "f": "daq_samples-2026-11-18.late-my7guv9r-1sz76m5.jsonl.gz",
+            "bytes": 175
+          },
+          {
+            "f": "daq_samples-2026-11-18.late-my7hvcxf-6ybts.jsonl.gz",
+            "bytes": 176
+          }
+        ]
+      }
+    },
+    {
+      "name": "workshop tables persisted",
+      "ok": true,
+      "detail": {
+        "channels": 14,
+        "channel_agents": 80,
+        "channel_sessions": 18,
+        "messages": 188,
+        "agent_memories": 365,
+        "audit_log": 1283,
+        "approval_history": 19,
+        "session_runtime_overrides": 1
+      }
+    },
+    {
+      "name": "channel API returns persisted channels",
+      "ok": true,
+      "detail": {
+        "api": 14,
+        "db": 14
+      }
+    },
+    {
+      "name": "agent bindings persisted",
+      "ok": true,
+      "detail": {
+        "count": 826
+      }
+    },
+    {
+      "name": "recipe/run/active line window persisted",
+      "ok": true,
+      "detail": {
+        "recipeVersion": 4,
+        "runId": "rr-7f79d13e",
+        "active": true,
+        "runs": 31
+      }
+    },
+    {
+      "name": "HITL history persisted",
+      "ok": true,
+      "detail": {
+        "rows": 19
+      }
+    },
+    {
+      "name": "log file retained across runs",
+      "ok": true,
+      "detail": {
+        "bytes": 35090,
+        "oldEntry": true
+      }
+    },
+    {
+      "name": "settings endpoint readable",
+      "ok": true,
+      "detail": {
+        "keys": [
+          "descriptors",
+          "groups",
+          "effective",
+          "overrides",
+          "sources",
+          "settingsPath",
+          "configPath"
+        ]
+      }
+    }
+  ],
+  "allOk": true
+}

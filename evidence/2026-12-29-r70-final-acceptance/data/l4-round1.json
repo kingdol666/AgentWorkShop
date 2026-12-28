@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-28T16:04:22.725Z",
+  "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+  "productId": "pd-77d5c6b6",
+  "recipeId": "rc-5fd3765f",
+  "sessionId": "cs-fb932ad1",
+  "cloneId": "9bf84a45-b142-4cbb-ac1f-bffeae3253cc",
+  "title": "R70 final L2/L4 single-param trial with history refs 2026-12-28T16:04:20",
+  "taskId": "f2d250f9-c3f1-4514-8034-e97da6f4de64",
+  "approvals": [
+    {
+      "id": "ap-fae1401f",
+      "detail": "配方试验候选(整批 1 参数):OpenPLC·横拉Z2温度设定 198→197°C | 假设:R70 L2/L4 单参数受治理试验（SIL 隔离，批次 rr-dfbe2）。假设：横拉Z2温度 198→197°C（-1°C，窗口 140~220 内，单步限内）微调可降低横拉区过热倾向，预期对成品膜厚/双折射率Δn/收缩率无劣化或轻微改善；预期最小有意义效应：Δn 或 Shrink 出现可分辨变化，否则视为 no_resolvable_effect。停止条件：若下发后任一指标（指数83.9/膜厚26.1/Δn0.1325/Haze1.41/TS232.7）越限或出现报警，或稳定窗数据显示明显劣化，则 dcw_judge 判 rollback 并经 recipe_rollback(dispatch=true) 回退。历史记录影响：tuning_history_query 真实回执 lookupId=tlookup-f00d0aee-afa 返回同工况 1 条 th-90303098（Z4 189→190，判定 pending，未见 Z2 相关劣化记录），说明同工况无已知 Z2 负结果，可安全冷启动小步试验；同时因该历史判定未定，本轮保持单参数小步幅（-1°C）以便独立归因，不与 Z4 方向叠加。 | 批准=整批下发试验(不写版本);拒绝可附指导",
+      "approvedAt": "2026-12-28T16:04:45.666Z"
+    }
+  ]
+}

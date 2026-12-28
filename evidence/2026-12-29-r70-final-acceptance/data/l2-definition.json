@@ -1,0 +1,251 @@
+{
+  "at": "2026-12-28T16:35:14.921Z",
+  "steps": [
+    {
+      "name": "definition update/revert only changed definition versions",
+      "ok": true,
+      "detail": {
+        "created": {
+          "id": "rc-baee2424",
+          "version": 1,
+          "params": [
+            189
+          ]
+        },
+        "updated": {
+          "version": 2,
+          "params": [
+            190
+          ]
+        },
+        "reverted": {
+          "version": 3,
+          "params": [
+            189
+          ]
+        }
+      }
+    },
+    {
+      "name": "definition-only actions did not write devices",
+      "ok": true,
+      "detail": {
+        "before": 372,
+        "after": 372
+      }
+    },
+    {
+      "name": "tuning projection records definition-only as closed/not_applicable/complete",
+      "ok": true,
+      "detail": {
+        "kinds": [
+          "update:closed:not_applicable:committed:complete",
+          "rollback:closed:not_applicable:committed:complete"
+        ]
+      }
+    }
+  ],
+  "testRecipeId": "rc-baee2424",
+  "created": {
+    "id": "rc-baee2424",
+    "version": 1,
+    "params": [
+      189
+    ]
+  },
+  "updated": {
+    "version": 2,
+    "params": [
+      190
+    ]
+  },
+  "reverted": {
+    "version": 3,
+    "params": [
+      189
+    ]
+  },
+  "attempts": {
+    "before": 372,
+    "after": 372,
+    "recs": [
+      {
+        "id": "th-cfe963f0",
+        "schemaVersion": 1,
+        "kind": "update",
+        "trigger": "user",
+        "origin": "normal",
+        "lineId": "ln-46b49cc0",
+        "productId": "pd-77d5c6b6",
+        "recipeId": "rc-baee2424",
+        "recipeName": "R70 final definition-only 20261228163514",
+        "environment": "sil",
+        "channelId": "",
+        "sessionId": "",
+        "taskId": "",
+        "actor": {
+          "by": "user",
+          "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+          "actorName": "admin"
+        },
+        "lineRunId": null,
+        "contextSegmentId": null,
+        "conditionId": null,
+        "baseRecipeVersion": 1,
+        "dispatchRecipeVersion": null,
+        "resultRecipeVersion": 2,
+        "conditionKey": "ck_v1_448b39fc1adb5370a4e51ba6",
+        "conditionLabel": "R70 final definition-only 20261228163514 / v1 / 1 参数 / 0 窗口",
+        "conditionSnapshot": {
+          "params": [
+            {
+              "nodeId": "dw-42926931",
+              "value": 189,
+              "templateRef": "cw-ae897d9d"
+            }
+          ],
+          "windows": []
+        },
+        "changes": [
+          {
+            "nodeId": "dw-42926931",
+            "fromValue": 189,
+            "toValue": 190,
+            "delta": 1,
+            "templateRef": "cw-ae897d9d"
+          }
+        ],
+        "hypothesis": "",
+        "rationale": "界面编辑配方",
+        "expected": null,
+        "historyRefs": [],
+        "executionRequired": false,
+        "definitionStatus": "committed",
+        "executionStatus": "not_applicable",
+        "verificationStatus": "not_applicable",
+        "dispatch": null,
+        "judgments": [],
+        "assessments": [],
+        "judgeSummary": {
+          "keep": 0,
+          "rollback": 0,
+          "uncertain": 0,
+          "pending": 0,
+          "latest": null
+        },
+        "outcome": "unassessed",
+        "completeness": "complete",
+        "lessons": [],
+        "refs": {
+          "runIds": [],
+          "approvalIds": [],
+          "optRecordIds": [],
+          "interventionIds": [],
+          "claimIds": [],
+          "memoryIds": [],
+          "reportIds": [],
+          "nodeIds": [
+            "dw-42926931"
+          ],
+          "proposalId": null,
+          "improvementProposalId": null
+        },
+        "links": {},
+        "status": "closed",
+        "sourceEventKey": "definition:update:rc-baee2424:v2",
+        "createdAt": "2026-12-29T00:35:14.990+08:00",
+        "updatedAt": "2026-12-29T00:35:14.994+08:00",
+        "closedAt": "2026-12-29T00:35:14.994+08:00"
+      },
+      {
+        "id": "th-fdd3a147",
+        "schemaVersion": 1,
+        "kind": "rollback",
+        "trigger": "user",
+        "origin": "normal",
+        "lineId": "ln-46b49cc0",
+        "productId": "pd-77d5c6b6",
+        "recipeId": "rc-baee2424",
+        "recipeName": "R70 final definition-only 20261228163514",
+        "environment": "sil",
+        "channelId": "",
+        "sessionId": "",
+        "taskId": "",
+        "actor": {
+          "by": "user",
+          "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+          "actorName": "admin"
+        },
+        "lineRunId": null,
+        "contextSegmentId": null,
+        "conditionId": null,
+        "baseRecipeVersion": 2,
+        "dispatchRecipeVersion": null,
+        "resultRecipeVersion": 3,
+        "conditionKey": "ck_v1_026e9ee5448c97c52df41fb6",
+        "conditionLabel": "R70 final definition-only 20261228163514 / v2 / 1 参数 / 0 窗口",
+        "conditionSnapshot": {
+          "params": [
+            {
+              "nodeId": "dw-42926931",
+              "value": 190,
+              "templateRef": "cw-ae897d9d"
+            }
+          ],
+          "windows": []
+        },
+        "changes": [
+          {
+            "nodeId": "dw-42926931",
+            "fromValue": 190,
+            "toValue": 189,
+            "delta": -1,
+            "templateRef": "cw-ae897d9d"
+          }
+        ],
+        "hypothesis": "",
+        "rationale": "R70 final L2 definition-only rollback check",
+        "expected": null,
+        "historyRefs": [],
+        "executionRequired": false,
+        "definitionStatus": "committed",
+        "executionStatus": "not_applicable",
+        "verificationStatus": "not_applicable",
+        "dispatch": null,
+        "judgments": [],
+        "assessments": [],
+        "judgeSummary": {
+          "keep": 0,
+          "rollback": 0,
+          "uncertain": 0,
+          "pending": 0,
+          "latest": null
+        },
+        "outcome": "unassessed",
+        "completeness": "complete",
+        "lessons": [],
+        "refs": {
+          "runIds": [],
+          "approvalIds": [],
+          "optRecordIds": [],
+          "interventionIds": [],
+          "claimIds": [],
+          "memoryIds": [],
+          "reportIds": [],
+          "nodeIds": [
+            "dw-42926931"
+          ],
+          "proposalId": null,
+          "improvementProposalId": null
+        },
+        "links": {},
+        "status": "closed",
+        "sourceEventKey": "definition:rollback:rc-baee2424:v3",
+        "createdAt": "2026-12-29T00:35:15.346+08:00",
+        "updatedAt": "2026-12-29T00:35:15.346+08:00",
+        "closedAt": "2026-12-29T00:35:15.346+08:00"
+      }
+    ]
+  },
+  "allOk": true
+}

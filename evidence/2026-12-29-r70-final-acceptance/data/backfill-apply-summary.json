@@ -1,0 +1,23 @@
+{
+  "backupPath": "workshop.sqlite.r70-backup-2026-12-28T08-23-20-296Z",
+  "before": {
+    "records": 0,
+    "legacy": 0,
+    "events": 0
+  },
+  "afterBackfillAndLive": {
+    "records": 20,
+    "legacy": 18,
+    "events": 98
+  },
+  "idempotentDryRun": {
+    "dryRun": true,
+    "scannedRuns": 11,
+    "scannedVersions": 9,
+    "createdRuns": 0,
+    "createdVersions": 0,
+    "skippedExisting": 19,
+    "skippedIncomplete": 0,
+    "createdRecordIds": []
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "at": "2026-12-28T16:08:52.383Z",
+  "steps": [
+    {
+      "name": "crash point 1: approval confirmed but intent only -> not_sent, no device replay",
+      "ok": true,
+      "detail": {
+        "actionId": "th-69ec952c",
+        "report": {
+          "notSent": [
+            "th-69ec952c"
+          ],
+          "unknown": []
+        },
+        "record": {
+          "executionStatus": "not_sent",
+          "dispatch": null,
+          "completeness": "partial"
+        },
+        "writes": 0
+      }
+    },
+    {
+      "name": "crash point 2: definition committed + rollback dispatch missing -> not_sent, definition retained",
+      "ok": true,
+      "detail": {
+        "actionId": "th-7d983ced",
+        "definitionStatus": "committed",
+        "executionStatus": "not_sent",
+        "writes": 0,
+        "beforeDefinition": "\"committed\""
+      }
+    },
+    {
+      "name": "crash point 3: send boundary crossed without result -> unknown, no dispatch fabricated",
+      "ok": true,
+      "detail": {
+        "actionId": "th-083db958",
+        "executionStatus": "unknown",
+        "status": "unknown",
+        "completeness": "partial",
+        "writes": 0,
+        "preStatus": "pending"
+      }
+    },
+    {
+      "name": "crash point 4: assessment append idempotent and projection rebuild stable",
+      "ok": true,
+      "detail": {
+        "actionId": "th-3c220469",
+        "first": {
+          "inserted": true,
+          "duplicate": false,
+          "conflict": false,
+          "eventSeq": 9
+        },
+        "second": {
+          "inserted": false,
+          "duplicate": true,
+          "conflict": false,
+          "eventSeq": 9
+        },
+        "assessments": 1,
+        "rebuilt": 4,
+        "hashEqual": true,
+        "outcome": "inconclusive"
+      }
+    }
+  ],
+  "allOk": true,
+  "writeAttemptsDelta": 0
+}

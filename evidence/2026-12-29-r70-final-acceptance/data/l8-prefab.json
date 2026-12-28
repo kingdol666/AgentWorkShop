@@ -1,0 +1,86 @@
+{
+  "at": "2026-12-28T16:33:36.252Z",
+  "steps": [
+    {
+      "name": "template catalog lists 2 bilingual draft templates without creating",
+      "ok": true,
+      "detail": {
+        "zh": [
+          {
+            "zh": "RSI 闭环工艺专家",
+            "en": "RSI Closed-Loop Specialist"
+          },
+          {
+            "zh": "RSI 闭环主管",
+            "en": "RSI Closed-Loop Lead"
+          }
+        ],
+        "en": [
+          {
+            "zh": "RSI 闭环工艺专家",
+            "en": "RSI Closed-Loop Specialist"
+          },
+          {
+            "zh": "RSI 闭环主管",
+            "en": "RSI Closed-Loop Lead"
+          }
+        ],
+        "before": 3,
+        "afterGet": 3
+      }
+    },
+    {
+      "name": "explicit create draft succeeds",
+      "ok": true,
+      "detail": {
+        "id": "prefab-e4fd92d4",
+        "head": 0,
+        "name": "RSI 工艺优化专家"
+      }
+    },
+    {
+      "name": "publish immutable revision 1",
+      "ok": true,
+      "detail": {
+        "prefabId": "prefab-e4fd92d4",
+        "revision": 1,
+        "hash": "d1ecb7e173c01d4d"
+      }
+    },
+    {
+      "name": "published prefab binds with fixed revision/content hash",
+      "ok": true,
+      "detail": {
+        "binding": {
+          "prefabId": "prefab-e4fd92d4",
+          "revision": 1,
+          "slotValues": {
+            "focus_params": "仅调绑定配方内的已授权参数",
+            "target_metric": "由主管任务指定（默认无明确目标时只观察不调参）",
+            "stop_condition": "越界、回读未证实、证据不足或增益趋零时停止并回报"
+          },
+          "contentHash": "d1ecb7e173c01d4dffdbea124ffbcf2238917280422a1c254619507119dda09f"
+        },
+        "bindingVersion": "44c0e67d-6f16-4667-be51-d855f6b9cca4"
+      }
+    },
+    {
+      "name": "new session loads published prefab binding",
+      "ok": true,
+      "detail": {
+        "sessionId": "cs-20ec1103-4b49-4f8e-b94c-fcfe86c08e07",
+        "smAgents": [
+          {
+            "name": "R70 Prefab Lead·session·1"
+          }
+        ],
+        "rtKeys": [
+          "sessionId",
+          "items"
+        ],
+        "bound": true
+      }
+    }
+  ],
+  "allOk": true
+}

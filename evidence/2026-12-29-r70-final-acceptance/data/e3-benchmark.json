@@ -1,0 +1,1558 @@
+{
+  "commit": "4ba5961bf444fcd0c3d964abbe85fad0290e6fe9",
+  "node": "v24.19.0",
+  "runAt": "2026-12-28T16:37:35.024Z",
+  "fixture": {
+    "synthetic": true,
+    "samples": 500000,
+    "frames": 500000,
+    "perVariantPerRoundAddedRowsPerTable": 50000,
+    "batch": 1000,
+    "first": 1793491200000,
+    "cut": 1793581200000,
+    "priorCompleteDayEnd": 1793577600000,
+    "pairedRepetitions": 5,
+    "cache": "warm query, alternating pair order",
+    "startupScope": "exact adapter SQLite open/PRAGMA/DDL from source; excludes application startup, retention and unrelated services",
+    "disk": "main database after checkpoint; excludes transient WAL"
+  },
+  "metrics": {
+    "daq_samples": {
+      "narrowIndex": "PASS",
+      "equalRowsetsAndCutoff": "PASS",
+      "queries": {
+        "narrow": {
+          "beforeMs": 25.662500000002183,
+          "afterMs": 0.08539999999629799,
+          "changePct": -99.66721870434957,
+          "threshold": null,
+          "verdict": "MEASURED_ONLY"
+        },
+        "archive_day_discovery": {
+          "beforeMs": 52.42269999999917,
+          "afterMs": 3.096400000002177,
+          "changePct": -94.09339847050566,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "archive_dry_count": {
+          "beforeMs": 55.018199999998615,
+          "afterMs": 2.4849000000031083,
+          "changePct": -95.48349455270588,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "archive_page": {
+          "beforeMs": 56.186499999999796,
+          "afterMs": 2.675200000001496,
+          "changePct": -95.23871392594039,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "retention_candidates": {
+          "beforeMs": 53.15179999999964,
+          "afterMs": 2.5758000000023458,
+          "changePct": -95.15388001911062,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "retention_delete": {
+          "beforeMs": 66.13220000000001,
+          "afterMs": 14.943900000002031,
+          "changePct": -77.40298976897483,
+          "threshold": null,
+          "verdict": "MEASURED_ONLY"
+        }
+      },
+      "insert": {
+        "beforeMs": 1422.6893000000018,
+        "afterMs": 564.4264000000039,
+        "changePct": -60.326797987445104,
+        "threshold": 10,
+        "verdict": "PASS"
+      }
+    },
+    "daq_frames": {
+      "narrowIndex": "PASS",
+      "equalRowsetsAndCutoff": "PASS",
+      "queries": {
+        "narrow": {
+          "beforeMs": 33.29119999999966,
+          "afterMs": 0.0812999999980093,
+          "changePct": -99.75579132023475,
+          "threshold": null,
+          "verdict": "MEASURED_ONLY"
+        },
+        "archive_day_discovery": {
+          "beforeMs": 30.70679999999993,
+          "afterMs": 0.0433999999986554,
+          "changePct": -99.85866322769336,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "archive_dry_count": {
+          "beforeMs": 34.52559999999721,
+          "afterMs": 0.02509999999892898,
+          "changePct": -99.92730032208294,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "archive_page": {
+          "beforeMs": 79.24749999999767,
+          "afterMs": 3.5835000000006403,
+          "changePct": -95.47809079150667,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "retention_candidates": {
+          "beforeMs": 30.830500000003667,
+          "afterMs": 0.08610000000044238,
+          "changePct": -99.72073109420727,
+          "threshold": 20,
+          "verdict": "PASS"
+        },
+        "retention_delete": {
+          "beforeMs": 77.9406999999992,
+          "afterMs": 7.088999999999942,
+          "changePct": -90.90462364335961,
+          "threshold": null,
+          "verdict": "MEASURED_ONLY"
+        }
+      },
+      "insert": {
+        "beforeMs": 646.5941999999995,
+        "afterMs": 437.04799999999886,
+        "changePct": -32.40768321151053,
+        "threshold": 10,
+        "verdict": "PASS"
+      }
+    }
+  },
+  "migration": {
+    "beforeMs": 2.384699999998702,
+    "afterMs": 533.6650000000009,
+    "changePct": 22278.705916899038,
+    "threshold": null,
+    "verdict": "BLOCKED",
+    "budget": {
+      "state": "BLOCKED",
+      "registeredStartupMaintenanceBudgetMs": null,
+      "reason": "no pre-registered numeric budget in source"
+    },
+    "description": "Legacy schema startup versus first indexed startup on fresh identical legacy clones"
+  },
+  "subsequentSqliteOpen": {
+    "beforeMs": 1.3607999999985623,
+    "afterMs": 1.895700000000943,
+    "changePct": 39.30776014130994,
+    "threshold": null,
+    "verdict": "MEASURED_ONLY"
+  },
+  "bytesWith500kEach": {
+    "before": 283824128,
+    "after": 283824128,
+    "delta": 0
+  },
+  "rounds": [
+    {
+      "before": {
+        "migrationOrLegacyOpenMs": 1.540499999999156,
+        "subsequentOpenMs": 1.172099999999773,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 312324096,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 25.662500000002183,
+              "plan": [
+                "SCAN daq_samples USING COVERING INDEX idx_daq_page"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 55.036199999998644,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 54.96060000000216,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 56.186499999999796,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 64.11970000000292,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 62.72609999999986,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SCAN daq_samples"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 32.805599999999686,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 30.680899999999383,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 35.21180000000095,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 74.48229999999967,
+              "plan": [
+                "SCAN daq_frames",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 32.914600000000064,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 84.44440000000031,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SCAN daq_frames"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 1422.6893000000018,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 642.3435000000027,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      },
+      "after": {
+        "migrationOrLegacyOpenMs": 526.6137999999992,
+        "subsequentOpenMs": 2.0037999999985914,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 283824128,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 0.07639999999810243,
+              "plan": [
+                "SEARCH daq_samples USING COVERING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 3.096400000002177,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 2.4849000000031083,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 2.675200000001496,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 2.4923999999991793,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 14.943900000002031,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 0.0812999999980093,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 0.04369999999835272,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 0.015800000001036096,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 3.5835000000006403,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 0.07140000000072177,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 6.456099999999424,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 552.2087000000029,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 437.04799999999886,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      }
+    },
+    {
+      "after": {
+        "migrationOrLegacyOpenMs": 542.3078000000023,
+        "subsequentOpenMs": 1.5563999999976659,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 283824128,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 0.07489999999961583,
+              "plan": [
+                "SEARCH daq_samples USING COVERING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 2.925699999999779,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 2.353399999999965,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 2.6555000000007567,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 2.5758000000023458,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 13.485599999999977,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 0.098599999997532,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 0.0433999999986554,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 0.03169999999954598,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 3.6689000000005763,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 0.15100000000165892,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 7.305200000002515,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 524.4238000000005,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 412.8852999999981,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      },
+      "before": {
+        "migrationOrLegacyOpenMs": 2.1105999999999767,
+        "subsequentOpenMs": 1.3607999999985623,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 312324096,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 26.758700000002136,
+              "plan": [
+                "SCAN daq_samples USING COVERING INDEX idx_daq_page"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 52.42269999999917,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 62.13000000000102,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 58.74079999999958,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 51.61379999999917,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 66.18229999999676,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SCAN daq_samples"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 32.61209999999846,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 33.943499999997584,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 32.38620000000083,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 73.33200000000215,
+              "plan": [
+                "SCAN daq_frames",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 30.576700000001438,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 77.9406999999992,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SCAN daq_frames"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 1391.0993999999992,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 646.5941999999995,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      }
+    },
+    {
+      "before": {
+        "migrationOrLegacyOpenMs": 2.384699999998702,
+        "subsequentOpenMs": 1.12590000000273,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 312324096,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 23.27260000000024,
+              "plan": [
+                "SCAN daq_samples USING COVERING INDEX idx_daq_page"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 51.47750000000087,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 54.798900000001595,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 58.54449999999997,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 57.660100000000966,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 64.85499999999956,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SCAN daq_samples"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 34.04239999999845,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 30.70679999999993,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 34.52559999999721,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 80.53680000000168,
+              "plan": [
+                "SCAN daq_frames",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 30.66189999999915,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 85.89680000000226,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SCAN daq_frames"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 1386.5527000000002,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 627.4831999999988,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      },
+      "after": {
+        "migrationOrLegacyOpenMs": 533.4680999999982,
+        "subsequentOpenMs": 1.8847999999998137,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 283824128,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 0.08539999999629799,
+              "plan": [
+                "SEARCH daq_samples USING COVERING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 3.3004000000000815,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 2.7269999999989523,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 3.2210999999952037,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 3.066899999997986,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 14.605500000005122,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 0.09180000000196742,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 0.04250000000320142,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 0.05529999999998836,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 2.9729999999981374,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 0.08610000000044238,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 7.6555999999982305,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 564.4264000000039,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 727.925900000002,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      }
+    },
+    {
+      "after": {
+        "migrationOrLegacyOpenMs": 533.6650000000009,
+        "subsequentOpenMs": 1.895700000000943,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 283824128,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 0.10869999999704305,
+              "plan": [
+                "SEARCH daq_samples USING COVERING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 3.8519999999989523,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 2.46480000000156,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 2.666900000003807,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 2.54840000000695,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 15.420900000004622,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 0.07920000000012806,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 0.07329999999637948,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 0.02509999999892898,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 3.4187000000019907,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 0.07549999999901047,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 7.088999999999942,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 579.828300000001,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 409.6684000000023,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      },
+      "before": {
+        "migrationOrLegacyOpenMs": 2.645600000003469,
+        "subsequentOpenMs": 1.529499999996915,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 312324096,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 32.26060000000143,
+              "plan": [
+                "SCAN daq_samples USING COVERING INDEX idx_daq_page"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 52.03570000000036,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 55.018199999998615,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 55.29230000000098,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 53.15179999999964,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 86.12380000000121,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SCAN daq_samples"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 33.29119999999966,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 29.294000000001688,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 33.452799999999115,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 80.74259999999776,
+              "plan": [
+                "SCAN daq_frames",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 31.218699999997625,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 75.0309999999954,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SCAN daq_frames"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 1439.4865999999965,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 646.9484999999986,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      }
+    },
+    {
+      "before": {
+        "migrationOrLegacyOpenMs": 2.41019999999844,
+        "subsequentOpenMs": 1.5420999999987544,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 312324096,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 25.643700000000536,
+              "plan": [
+                "SCAN daq_samples USING COVERING INDEX idx_daq_page"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 53.50359999999637,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 56.74580000000424,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 54.6504000000059,
+              "plan": [
+                "SCAN daq_samples",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 52.031599999994796,
+              "plan": [
+                "SCAN daq_samples"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 66.13220000000001,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SCAN daq_samples"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 35.78199999999924,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 37.70660000000498,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 34.7870999999941,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 79.24749999999767,
+              "plan": [
+                "SCAN daq_frames",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 30.830500000003667,
+              "plan": [
+                "SCAN daq_frames USING COVERING INDEX idx_daq_frames_node_ts"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 76.55490000000282,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SCAN daq_frames"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 1474.1598000000013,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 701.2582000000039,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      },
+      "after": {
+        "migrationOrLegacyOpenMs": 848.3563999999969,
+        "subsequentOpenMs": 2.496099999996659,
+        "pragmas": {
+          "journal": "wal",
+          "synchronous": 1
+        },
+        "sqlite": {
+          "version": "3.53.3",
+          "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62"
+        },
+        "bytesWith500kEach": 283824128,
+        "bytesAfterWrites": 283824128,
+        "measurements": {
+          "daq_samples": {
+            "narrow": {
+              "ms": 0.1838999999963562,
+              "plan": [
+                "SEARCH daq_samples USING COVERING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 2.6749999999956344,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 2.6481999999959953,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 502,
+              "digest": "3cf681132400e839442f80060bbf986841d49d151d2bd49e9e630fd878bc675d"
+            },
+            "archive_page": {
+              "ms": 3.6195000000006985,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 502,
+              "digest": "cb36232bf24e7ddc29932919582a5be2fff2bbe4d31160d7579ab7e70e7e9e70"
+            },
+            "retention_candidates": {
+              "ms": 3.583700000002864,
+              "plan": [
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "336b97603748b75ab4823e1482e963f8a32b37296fbf690a638f24f8c5c7fac2"
+            },
+            "retention_delete": {
+              "ms": 15.420100000003004,
+              "deleted": 503,
+              "remaining": 499497,
+              "plan": [
+                "SEARCH daq_samples USING INTEGER PRIMARY KEY (rowid=?)",
+                "LIST SUBQUERY 1",
+                "SEARCH daq_samples USING INDEX idx_daq_samples_ts (ts_ms<?)"
+              ]
+            }
+          },
+          "daq_frames": {
+            "narrow": {
+              "ms": 0.07960000000457512,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "f70456e294266402f96400b36eebb51120208ef39c13b55d7e6d2ff9a4a9f010"
+            },
+            "archive_day_discovery": {
+              "ms": 0.04200000000128057,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)",
+                "USE TEMP B-TREE FOR DISTINCT"
+              ],
+              "rows": 2,
+              "digest": "f6402f28174e1f0cdae20e7d5017a7218bb65aee424906e67683692cde973408"
+            },
+            "archive_dry_count": {
+              "ms": 0.015800000001036096,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 1,
+              "resultCount": 503,
+              "digest": "3757e50f9d0e2706a63bd6a140b5753eaf8a7ddf53224b780eb9c0920094738d"
+            },
+            "archive_page": {
+              "ms": 4.060100000002421,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms>? AND ts_ms<?)"
+              ],
+              "rows": 503,
+              "digest": "96cbdb290e9d8723fbb0ad18c6d3b41dd3308bf5f7042a0d3a36f46aec1bd424"
+            },
+            "retention_candidates": {
+              "ms": 0.08820000000559958,
+              "plan": [
+                "SEARCH daq_frames USING COVERING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ],
+              "rows": 505,
+              "digest": "cf1d92e9e09ef7ed6df19532f215de8a22dd255601e487666550fe67942aaf51"
+            },
+            "retention_delete": {
+              "ms": 6.206999999994878,
+              "deleted": 505,
+              "remaining": 499495,
+              "plan": [
+                "SEARCH daq_frames USING INDEX idx_daq_frames_ts (ts_ms<?)"
+              ]
+            }
+          }
+        },
+        "insert": {
+          "daq_samples": {
+            "ms": 579.3323000000019,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          },
+          "daq_frames": {
+            "ms": 505.52189999999973,
+            "inserted": 50000,
+            "duplicateRowsRetried": 25,
+            "duplicateRowsInserted": 0,
+            "total": 550000
+          }
+        }
+      }
+    }
+  ]
+}

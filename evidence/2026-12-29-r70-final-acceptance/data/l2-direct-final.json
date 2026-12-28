@@ -1,0 +1,27 @@
+{
+  "at": "2026-12-28T16:35:20.344Z",
+  "write": {
+    "ok": true,
+    "ack": "readback-verified",
+    "readback": 77,
+    "attemptId": "wat-a7cc8b2d-7d2",
+    "value": 77
+  },
+  "direct": {
+    "id": "th-ef43a227",
+    "kind": "direct",
+    "trigger": "user",
+    "status": "dispatched"
+  },
+  "restore": {
+    "runId": "rr-df9cff79",
+    "ack": {
+      "verified": 14,
+      "unverified": 0,
+      "failed": 0,
+      "total": 14
+    },
+    "allOk": true
+  },
+  "allOk": true
+}

@@ -1,0 +1,41 @@
+{
+  "id": "468dc875-f775-41c8-816b-36981b1f66a1",
+  "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+  "rootQueueSeq": 11,
+  "assigneeId": "ac50d5ea-2c59-4cfb-a662-60de750696e4",
+  "creatorId": "",
+  "title": "R70 final merged L2/L4 single-param trial 2026-12-28T16:33:58",
+  "description": "[mode:goal] 你在隔离 SIL 产线（真实 OpenPLC Runtime + PlantSim SIL）执行一次受治理的单参数试验。所有写入必须经人工审批和独立回读。\n\n要求：\n1. 先调用 tuning_history_query 查询当前工况的调控历史（recipe_id=rc-5fd3765f，limit=5，detail=brief）。记录工具返回的 lookupId 和 items 中的记录 ID；不要编造任何 ID。\n2. 调用 line_context 读取当前活动批次、配方版本和节点实测值。\n3. 基于查到的历史记录，提出一个单参数小步试验：只调整节点 dw-690b60b7（横拉Z2温度设定），从当前值 198°C 调整到 197°C（-1°C，单步限内），不要修改其他参数。说明历史记录如何影响你的假设或停止条件。\n4. 调用 recipe_trial 时必须把第 1 步工具返回的 history_lookup_id 和 history_record_ids 传给 trial 参数（使用工具实际返回的 lookupId 和返回记录 ID，不要猜测）。\n5. 提交后等待人工审批；收到批准回执后 trial 会执行整批下发和独立回读。不要调用其他写工具，不要修改配方定义。\n6. 完成后用 complete_task 提交交付物，包含：lookupId、查询返回记录 ID、你引用的历史记录如何影响假设、审批卡 ID、试验批次 ID、逐参数回读结果与结论。",
+  "state": "FAILED",
+  "progress": 0,
+  "retryCount": 0,
+  "artifacts": [],
+  "history": [
+    {
+      "messageId": "7498a25f-c9a8-4b92-b700-25476a721089",
+      "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "执行失败(AWPI_LLM_ERROR): 404 status code (no body)"
+        }
+      ],
+      "metadata": {
+        "x-aw-system": "task-failure",
+        "x-aw-error-code": "AWPI_LLM_ERROR"
+      }
+    }
+  ],
+  "deadlineAt": "2026-12-29T00:48:58.786+08:00",
+  "resumeCount": 0,
+  "source": "channel",
+  "sessionId": "cs-0c6db5f9",
+  "assignmentGeneration": 0,
+  "executionLeaseId": "122761d9-ec5b-4af9-a62a-d4d38060cec2",
+  "executionLeaseAgentId": "ac50d5ea-2c59-4cfb-a662-60de750696e4",
+  "executionLeaseStartedAt": "2026-12-29T00:33:58.736+08:00",
+  "executionLeaseRevokedAt": "2026-12-29T00:33:59.922+08:00",
+  "createdAt": "2026-12-29T00:33:58.736+08:00",
+  "updatedAt": "2026-12-29T00:33:59.922+08:00",
+  "progressDerived": null
+}

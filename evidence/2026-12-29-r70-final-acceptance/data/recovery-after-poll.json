@@ -1,0 +1,25 @@
+{
+  "at": "2026-12-28T16:01:14.707Z",
+  "lineState": {
+    "lineId": "ln-46b49cc0",
+    "active": true,
+    "runId": "rr-dfbe26e3",
+    "recipeId": "rc-5fd3765f",
+    "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+    "productId": "pd-77d5c6b6",
+    "productName": "OpenPLC·BOPET P25 25µm 基准膜",
+    "startedAt": "2026-12-28T23:40:12.895+08:00",
+    "taggedSamples": 19994,
+    "drift": {
+      "lineId": "ln-46b49cc0",
+      "status": "in_sync",
+      "checkedAt": "2026-12-29T00:01:13.184+08:00",
+      "recipeId": "rc-5fd3765f",
+      "recipeVersion": 4,
+      "runId": "rr-dfbe26e3",
+      "drifted": [],
+      "unknown": [],
+      "controlled": []
+    }
+  }
+}
