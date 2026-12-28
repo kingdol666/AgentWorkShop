@@ -1215,6 +1215,7 @@ export async function toolRecipeRollback(agentId: string, args: {
           actorName: agentBadgeLabel(agentId),
           channelId: invocation?.channelId || channelIdOfAgent(agentId),
           ...(taskId ? { taskId } : {}),
+          ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
           executionMode: executionModeOfAgent(agentId),
         },
       })
