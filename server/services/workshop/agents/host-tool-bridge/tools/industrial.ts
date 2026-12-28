@@ -21,6 +21,7 @@ import { toolOntologyCompilePreview, toolOntologyDraftAutofix, toolOntologyDraft
 import { toolOperationProvenance } from '../../industrial/provenance-tools'
 import { toolDaqWaitStable } from '../../industrial/stability-tools'
 import { toolParamExperienceQuery } from '../../industrial/param-experience-tools'
+import { toolTuningHistoryQuery } from '../../industrial/tuning-history-tools'
 import { toolParamProposal } from '../../industrial/parameter-tools'
 import { toolCustomApiQuery } from '../../industrial/custom-api-tools'
 
@@ -73,6 +74,7 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   // 批次 N3:操作+数采全量追溯(只读;设定/上下文/DAQ 前后值/判定/拒绝尝试)
   ['operation_provenance', (agentId, args, _channelId, sessionScope) => toolOperationProvenance(agentId, args as Parameters<typeof toolOperationProvenance>[1], sessionScope as DaqQueryExecutionScope | undefined)],
   ['param_experience_query', (agentId, args, _channelId, sessionScope) => toolParamExperienceQuery(agentId, args as Parameters<typeof toolParamExperienceQuery>[1], sessionScope as DaqQueryExecutionScope | undefined)],
+  ['tuning_history_query', (agentId, args, channelId, sessionScope) => toolTuningHistoryQuery(agentId, args, { channelId, sessionScope: sessionScope ?? null })],
   ['param_proposal', (agentId, args, _channelId, sessionScope) => toolParamProposal(agentId, args as Parameters<typeof toolParamProposal>[1], sessionScope as DaqQueryExecutionScope | undefined)],
   ['dcw_judge', (agentId, args) => toolDcwJudge(agentId, args as Parameters<typeof toolDcwJudge>[1])],
   ['dcw_rollback', (agentId, args) => toolDcwRollback(agentId, args as { record_id?: string, node_id?: string, to?: string })],

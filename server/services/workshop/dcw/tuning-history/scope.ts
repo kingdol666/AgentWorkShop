@@ -53,10 +53,11 @@ function validateEnvironment(value: unknown): TuningEnvironment | undefined {
 export function resolveUserTuningScope(
   user: { id: string, role: string },
   selection: TuningSelection,
+  need: 'readonly' | 'operate' = 'readonly',
 ): ResolvedTuningScope {
   requireBasicSelection(selection)
   const requestedEnv = validateEnvironment(selection.environment)
-  requireLineMode(user, selection.lineId, 'readonly')
+  requireLineMode(user, selection.lineId, need)
   const product = getDcwProductRepo().byId(selection.productId)
   if (product && product.lineId !== selection.lineId) {
     throw new AppError(403, 'SCOPE_VIOLATION', '产品不属于所选产线')

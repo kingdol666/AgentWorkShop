@@ -402,6 +402,11 @@ export function appendTuningNote(db: DatabaseSync, actionId: string, lesson: {
   clientRequestId?: string
   at?: string
 }): AppendResult {
+  if (lesson.clientRequestId) {
+    const key = `${actionId}:note:${lesson.clientRequestId}`
+    const existing = db.prepare('SELECT event_seq FROM tuning_events WHERE event_key = ?').get(key) as { event_seq: number } | undefined
+    if (existing) return { inserted: false, duplicate: true, conflict: false, eventSeq: Number(existing.event_seq) }
+  }
   return appendTuningEvent(db, {
     actionId,
     type: 'note',

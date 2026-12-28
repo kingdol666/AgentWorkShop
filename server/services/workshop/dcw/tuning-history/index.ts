@@ -273,6 +273,7 @@ export interface DefinitionCaptureInput {
   hypothesis?: string
   rationale?: string
   expected?: TuningExpected | null
+  historyRefs?: TuningHistoryRef[]
   actionId?: string
   definitionStatus?: 'committed' | 'unchanged'
   triggerOrigin?: BeginTuningActionInput['origin']
@@ -313,6 +314,7 @@ export function captureDefinitionChange(input: DefinitionCaptureInput): string |
         hypothesis: input.hypothesis ?? '',
         rationale: input.rationale ?? '',
         expected: normalizeExpected(input.expected),
+        historyRefs: input.historyRefs,
         definitionStatus: input.definitionStatus ?? (changes.length > 0 ? 'committed' : 'unchanged'),
         sourceEventKey: `definition:${input.kind}:${after.id}:v${after.version ?? 0}`,
       } as BeginTuningActionInput)
@@ -327,6 +329,7 @@ export function captureDefinitionChange(input: DefinitionCaptureInput): string |
       hypothesis: input.hypothesis,
       rationale: input.rationale,
       expected: input.expected,
+      historyRefs: input.historyRefs,
       sourceId: `v${after.version ?? 0}:${changes.map(c => `${c.nodeId}:${c.fromValue}->${c.toValue}`).join(',')}`,
     })
     return handleId
@@ -347,6 +350,7 @@ export function beginRollbackAction(input: {
   origin?: BeginTuningActionInput['origin']
   environment?: TuningEnvironment
   lineRunId?: string | null
+  historyRefs?: TuningHistoryRef[]
 }): TuningCaptureHandle | null {
   const db = dbOrNull()
   if (!db || isTuningHistoryDisabled()) return null
@@ -376,6 +380,7 @@ export function beginRollbackAction(input: {
       changes: diffParams(before.params, after.params),
       hypothesis: '',
       rationale: input.rationale ?? '',
+      historyRefs: input.historyRefs,
       definitionStatus: 'unchanged',
       sourceEventKey: `rollback-intent:${before.id}`,
     } as BeginTuningActionInput)

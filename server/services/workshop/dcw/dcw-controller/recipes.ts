@@ -58,7 +58,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     return getDcwRecipeRepo().create(input)
   }
 
-  updateRecipe(id: string, patch: Partial<RecipeInput>, meta?: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }) {
+  updateRecipe(id: string, patch: Partial<RecipeInput>, meta?: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { historyRefs?: TuningHistoryRef[] }) {
     const before = getDcwRecipeRepo().byId(id)
     const beforeSnapshot = before ? cloneRecipe(before) : null
     const recipe = getDcwRecipeRepo().update(id, patch, meta)
@@ -70,6 +70,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         recipeAfter: cloneRecipe(recipe),
         actor: meta,
         rationale: meta?.description ?? '',
+        historyRefs: opts?.historyRefs,
         trigger: meta?.by ?? 'system',
       })
     }
@@ -97,7 +98,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
   }
 
   /** 回退配方参数到历史版本/lastGood(生成新版本;非破坏)。allowNoop:定义已在目标态时原样返回(统一回退的 PLC 恢复腿仍要执行) */
-  revertRecipe(id: string, target: { version?: number, toLastGood?: boolean }, meta: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { allowNoop?: boolean, skipTuningCapture?: boolean }) {
+  revertRecipe(id: string, target: { version?: number, toLastGood?: boolean }, meta: { by: 'user' | 'agent' | 'system', actorName: string, actor: string, description: string }, opts?: { allowNoop?: boolean, skipTuningCapture?: boolean, historyRefs?: TuningHistoryRef[] }) {
     const before = getDcwRecipeRepo().byId(id)
     const beforeSnapshot = before ? cloneRecipe(before) : null
     const recipe = getDcwRecipeRepo().revertToVersion(id, target, meta, opts)
@@ -108,6 +109,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         recipeAfter: cloneRecipe(recipe),
         actor: meta,
         rationale: meta.description,
+        historyRefs: opts?.historyRefs,
         trigger: meta.by,
       })
     }
@@ -640,6 +642,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     agentTrialMeta?: Omit<DcwWriteMeta, 'source' | 'approvalId'>
     executionScope?: ExecutionScope
     emergency?: boolean
+    historyRefs?: TuningHistoryRef[]
   }): Promise<{ recipe: RecipeView, run: RecipeRunView, definitionNoop?: boolean }> {
     opts.executionScope?.assertActive()
     const beforeRecipe = getDcwRecipeRepo().byId(recipeId)
@@ -655,6 +658,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
             actorName: opts.actorName ?? 'Agent',
           },
           rationale: rollbackReason,
+          historyRefs: opts.historyRefs,
           origin: 'recovery',
         })
       : null
@@ -690,6 +694,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         proposalId: opts.agentTrialMeta?.proposalId,
         baselineSnapshot: beforeSnapshot?.params ?? updated.params,
         baselineVersion: beforeSnapshot?.version ?? versionBefore,
+        historyRefs: opts.historyRefs,
       },
     })
     return { recipe: updated, run, definitionNoop }
