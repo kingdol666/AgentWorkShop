@@ -7,6 +7,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
+import { currentExecutionScope } from '../execution-scope'
 import { getAmlRuntime } from '../../aml/runtime'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
 import { getActiveLineRun } from '../../dcw/line-run'
@@ -28,6 +29,7 @@ const LOOKUP_TTL_MS = 30 * 60_000
 export interface TuningHistoryToolContext {
   channelId?: string
   sessionScope?: ChannelSessionExecutionScope | null
+  taskId?: string
   workspaceRoot?: string
 }
 
@@ -250,11 +252,15 @@ export async function toolTuningHistoryQuery(
       return makeQueryError(`历史调控记录查询不可用（status=unavailable）：${err instanceof Error ? err.message : String(err)}。请以当前实测数据继续，不要假定历史为空。`)
     }
 
+    const executionScope = currentExecutionScope()
+    const trustedScope = executionScope?.agentId === agentId ? executionScope : undefined
+    const sessionId = ctx.sessionScope?.sessionId ?? trustedScope?.sessionId ?? ''
+    const taskId = ctx.taskId ?? trustedScope?.taskId ?? ''
     const contextFingerprint = tuningQueryContextFingerprint({
       agentId,
       channelId: resolved.scope.channelId ?? '',
-      sessionId: ctx.sessionScope?.sessionId ?? '',
-      taskId: '',
+      sessionId,
+      taskId,
       lineId: resolved.lineId,
       productId: resolved.productId,
       recipeId: resolved.recipeId,
@@ -265,8 +271,8 @@ export async function toolTuningHistoryQuery(
     const lookupId = createLookup(db, {
       actorId: agentId,
       channelId: resolved.scope.channelId ?? '',
-      sessionId: ctx.sessionScope?.sessionId ?? '',
-      taskId: '',
+      sessionId,
+      taskId,
       contextFingerprint,
       status: page.items.length ? 'ok' : 'empty',
       recordIds: page.items.map(i => i.id),

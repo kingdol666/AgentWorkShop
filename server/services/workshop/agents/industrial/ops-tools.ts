@@ -89,6 +89,15 @@ export function channelIdOfAgent(agentId: string): string {
   }
 }
 
+/** R70：可信任务归属（工具调用上下文优先；缺省回退已验证执行租约作用域；不接受参数自报）。 */
+export function trustedTaskIdOf(agentId: string): string | undefined {
+  const invocation = currentToolInvocation()
+  if (invocation?.agentId === agentId && invocation.taskId) return invocation.taskId
+  const scope = currentExecutionScope()
+  if (scope?.agentId === agentId && scope.taskId) return scope.taskId
+  return undefined
+}
+
 /**
  * R70：校验调控工具携带的历史查询回执/记录引用。
  * 校验失败不阻断既有控制门，只返回 warning 且不回传 refs（不记为已复用历史）。
@@ -101,13 +110,14 @@ export function resolveRecipeHistoryRefs(
 ): { refs: TuningHistoryRef[], warning: string } {
   const invocation = currentToolInvocation()
   const executionScope = currentExecutionScope()
+  const taskId = trustedTaskIdOf(agentId)
   const result = validateTuningHistoryRefs(agentId, {
     history_lookup_id: args.history_lookup_id,
     history_record_ids: args.history_record_ids,
   }, {
     channelId: invocation?.channelId || channelIdOfAgent(agentId),
     sessionScope: sessionScope ?? null,
-    ...(invocation?.taskId ? { taskId: invocation.taskId } : {}),
+    ...(taskId ? { taskId } : {}),
     ...(sessionScope?.sessionId || executionScope?.sessionId ? { sessionId: sessionScope?.sessionId ?? executionScope?.sessionId } : {}),
     lineId: recipe.lineId,
     productId: recipe.productId,
@@ -1174,6 +1184,7 @@ export async function toolRecipeRollback(agentId: string, args: {
         if (staleAtDispatch) return staleAtDispatch
       }
       const invocation = currentToolInvocation()
+      const taskId = trustedTaskIdOf(agentId)
       const { recipe: updated, run, definitionNoop } = await getDcwController().rollbackRecipeAndDispatch(recipeId, {
         version: toLastGood ? undefined : version,
         toLastGood,
@@ -1190,7 +1201,7 @@ export async function toolRecipeRollback(agentId: string, args: {
           actor: agentId,
           actorName: agentBadgeLabel(agentId),
           channelId: invocation?.channelId || channelIdOfAgent(agentId),
-          ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+          ...(taskId ? { taskId } : {}),
           executionMode: executionModeOfAgent(agentId),
         },
       })
@@ -1653,6 +1664,7 @@ export async function toolRecipeTrial(agentId: string, args: {
       }
     }
     const invocation = currentToolInvocation()
+    const taskId = trustedTaskIdOf(agentId)
     const run = await getDcwController().applyRecipe(recipeId, {
       overrides: list, trial: true, agentDispatch: true, agentApprovalId: gateApprovalId, emergency,
       ...(currentExecutionScope() ? { executionScope: currentExecutionScope() } : {}),
@@ -1665,7 +1677,7 @@ export async function toolRecipeTrial(agentId: string, args: {
       agentTrialMeta: {
         actor: agentId, actorName: agentBadgeLabel(agentId), hypothesis,
         channelId: invocation?.channelId || channelIdOfAgent(agentId),
-        ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+        ...(taskId ? { taskId } : {}),
         ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
         executionMode: executionModeOfAgent(agentId),
         ...(proposalId ? { proposalId } : {}),
@@ -1845,6 +1857,7 @@ export async function toolRecipeApply(agentId: string, args: {
     // 身份元数据与 recipe_trial 对齐:非 trial 的 Agent 正式下发同样需要写账归因 +
     // Agent 互斥/回退冷却方向性(此前只传 agentDispatch → write() 记成 recipe)。
     const invocation = currentToolInvocation()
+    const taskId = trustedTaskIdOf(agentId)
     const run = await getDcwController().applyRecipe(recipeId, {
       overrides: dispatch.params,
       agentDispatch: true,
@@ -1861,7 +1874,7 @@ export async function toolRecipeApply(agentId: string, args: {
         actor: agentId,
         actorName: agentBadgeLabel(agentId),
         channelId: invocation?.channelId || channelIdOfAgent(agentId),
-        ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+        ...(taskId ? { taskId } : {}),
         ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
         executionMode: executionModeOfAgent(agentId),
         ...(proposalId ? { proposalId } : {}),

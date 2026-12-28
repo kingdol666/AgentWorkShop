@@ -10,12 +10,12 @@
  */
 import { getToolApprovals } from '../tool-approvals'
 import { agentBadgeLabel } from '../agent-badge'
-import { currentToolInvocation } from '../governance-harness-audit'
 import { currentExecutionScope } from '../execution-scope'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { recordOps } from '../../ops/ops'
 import { resolveRefFaces } from './tool-verify'
+import { trustedTaskIdOf } from './ops-tools'
 
 export interface LineStartInput { recipe_id?: string, reason?: string }
 export interface LineStopInput { reason?: string }
@@ -120,13 +120,13 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
     // 归因：line_start 的逐参数写入必须携带频道/任务锚点，否则干预台账 channel 为空，
     // C1 独立回读的任务终态补扫（按 channel 取 pending）永远看不到这批写入。
     currentExecutionScope()?.assertActive()
-    const invocation = currentToolInvocation()
+    const taskId = trustedTaskIdOf(agentId)
     const run = await ctrl.lineStart(lineId, recipeId, {
       source: 'recipe',
       actor: agentId,
       actorName: agentBadgeLabel(agentId),
       channelId: channelId ?? '',
-      ...(invocation?.taskId ? { taskId: invocation.taskId } : {}),
+      ...(taskId ? { taskId } : {}),
     }, currentExecutionScope())
     try {
       currentExecutionScope()?.assertActive()
