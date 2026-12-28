@@ -63,7 +63,6 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
         ingested_at INTEGER,
         PRIMARY KEY (node_id, ts_ms)
       );
-      CREATE INDEX IF NOT EXISTS idx_daq_node_ts ON daq_samples (node_id, ts_ms DESC);
     `)
     // 存量库迁移:先补打标列(幂等),再建依赖列的索引
     const cols = new Set((this.db.prepare('PRAGMA table_info(daq_samples)').all() as Array<{ name: string }>).map(c => c.name))
@@ -74,10 +73,13 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     if (!cols.has('run_id')) this.db.exec('ALTER TABLE daq_samples ADD COLUMN run_id TEXT')
     // 到达时间(首次入库);旧行为 NULL = unknown,不得用于严格在线回放
     if (!cols.has('ingested_at')) this.db.exec('ALTER TABLE daq_samples ADD COLUMN ingested_at INTEGER')
+    // 主键 (node_id, ts_ms) 已覆盖按节点前缀/时间范围的正反向扫描;移除同列重复二级索引,
+    // 为新增的 ts_ms 索引抵消写放大(E3: 样本插入中位数退化需 ≤10%)。
     this.db.exec(`
+      DROP INDEX IF EXISTS idx_daq_node_ts;
+      DROP INDEX IF EXISTS idx_daq_page;
       CREATE INDEX IF NOT EXISTS idx_daq_tag ON daq_samples (product_id, recipe_id, ts_ms DESC);
       CREATE INDEX IF NOT EXISTS idx_daq_run ON daq_samples (run_id, ts_ms DESC);
-      CREATE INDEX IF NOT EXISTS idx_daq_page ON daq_samples (node_id, ts_ms ASC);
       CREATE INDEX IF NOT EXISTS idx_daq_samples_ts ON daq_samples (ts_ms);
     `)
     // 帧表(v2:向量/图像;meta/metrics JSON 序列化 TEXT,与 Timescale 契约对齐)
