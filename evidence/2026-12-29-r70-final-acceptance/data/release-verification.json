@@ -1,0 +1,42 @@
+{
+  "at": "2026-12-28T17:34:54.778Z",
+  "release": {
+    "repo": "kingdol666/AgentWorkShop",
+    "tag": "v0.39.0",
+    "commit": "4e58e5a7559a6ef2f4d6be1119d911e8a71826bf",
+    "assets": {
+      "tarball": "agentworkshop-0.39.0.tgz",
+      "installer": "AgentWorkShop-Setup-0.39.0-win-x64.exe",
+      "checksums": "SHA256SUMS.txt"
+    }
+  },
+  "npm": {
+    "version": "0.39.0",
+    "latest": "0.39.0",
+    "shasum": "736d06d3c5e2e8526a4a4541186cb90f694db0c1",
+    "integrity": "sha512-NZUsatD07uGYgHgO+WqSTd6yFRpKvQOm8guaa0NliB696bnQJKhcLgMhoMHxYBYDXprWw66Nb99z0HrRrZyNag=="
+  },
+  "installer": {
+    "startedAt": "2026-12-29T01:06:07.7671369+08:00",
+    "completedAt": "2026-12-29T01:31:46.6534812+08:00",
+    "exitCode": 0,
+    "sha256": "b001708bf446931129066c5ed3d31cbe35251f48189babd695b29b7ccc1c986f",
+    "sizeBytes": 439049884
+  },
+  "desktop": {
+    "version": "0.39.0",
+    "backendVersion": "0.39.0",
+    "phase": "ready",
+    "service": "online",
+    "origin": "http://127.0.0.1:50950",
+    "pid": 15768
+  },
+  "updaterProbe": {
+    "currentVersion": "0.38.3",
+    "seesVersion": "0.39.0",
+    "installerName": "AgentWorkShop-Setup-0.39.0-win-x64.exe",
+    "sumsName": "SHA256SUMS.txt",
+    "probeRoute": "direct",
+    "probeStatus": "ok"
+  }
+}

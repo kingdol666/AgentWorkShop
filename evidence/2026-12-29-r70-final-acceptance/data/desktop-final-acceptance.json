@@ -1,0 +1,59 @@
+{
+  "at": "2026-12-28T17:34:10.273Z",
+  "steps": [
+    {
+      "name": "installed desktop ready with 0.39.0 sidecar",
+      "ok": true,
+      "detail": {
+        "phase": "ready",
+        "version": "0.39.0",
+        "origin": "http://127.0.0.1:50950",
+        "service": "online"
+      }
+    },
+    {
+      "name": "installed sidecar health 0.39.0",
+      "ok": true,
+      "detail": {
+        "version": "0.39.0",
+        "workshop": "ready"
+      }
+    },
+    {
+      "name": "installed desktop line page renders tuning history",
+      "ok": true,
+      "detail": {
+        "rows": 20,
+        "title": "调控历史"
+      }
+    },
+    {
+      "name": "installed desktop note saved through UI",
+      "ok": true,
+      "detail": {
+        "noteSeen": true
+      }
+    },
+    {
+      "name": "installed desktop English tuning history",
+      "ok": true,
+      "detail": {
+        "title": "Tuning history"
+      }
+    },
+    {
+      "name": "installed desktop Data Studio English Custom API tab",
+      "ok": true,
+      "detail": {
+        "hasCustom": true
+      }
+    }
+  ],
+  "status": {
+    "phase": "ready",
+    "version": "0.39.0",
+    "origin": "http://127.0.0.1:50950",
+    "service": "online"
+  },
+  "allOk": true
+}

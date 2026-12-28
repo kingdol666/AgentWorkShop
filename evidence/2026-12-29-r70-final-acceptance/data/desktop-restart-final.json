@@ -1,0 +1,23 @@
+{
+  "at": "2026-12-28T17:34:39.297Z",
+  "pid": 15768,
+  "origin": "http://127.0.0.1:50950",
+  "version": "0.39.0",
+  "backendVersion": "0.39.0",
+  "phase": "ready",
+  "service": "online",
+  "healthVersion": "0.39.0",
+  "recordId": "th-f1d141e0",
+  "historyRefs": [
+    {
+      "lookupId": "tlookup-f00d0aee-afa",
+      "recordId": "th-90303098"
+    }
+  ],
+  "notePersisted": true,
+  "notesCount": 1,
+  "lineActive": true,
+  "lineRunId": "rr-7f79d13e",
+  "allOk": true,
+  "noteRecord": "th-4886fcb6"
+}
