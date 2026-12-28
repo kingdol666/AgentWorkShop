@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "product": "AgentWorkShop",
+  "pid": 129252,
+  "version": "0.39.0",
+  "phase": "ready",
+  "bootStage": "ready",
+  "service": "online",
+  "port": 50950,
+  "origin": "http://127.0.0.1:50950",
+  "windowVisible": true,
+  "windowFocused": true,
+  "trayCreated": true,
+  "settings": {
+    "closeToTray": true,
+    "launchAtLogin": false,
+    "startHidden": false,
+    "trayNotifications": true,
+    "autoCheckUpdates": true,
+    "autoUpdate": false,
+    "updateProxyMode": "system"
+  },
+  "backend": {
+    "latencyMs": 3,
+    "consecutiveFailures": 0,
+    "lastOkAt": 1798479262283,
+    "lastError": null,
+    "version": "0.39.0",
+    "uptimeMs": 112120,
+    "lagMs": 11,
+    "checkedAt": 1798479262283,
+    "restartCount": 0
+  },
+  "startedAt": "2026-12-28T17:32:14.308Z",
+  "updatedAt": "2026-12-28T17:34:22.283Z",
+  "lastError": null
+}

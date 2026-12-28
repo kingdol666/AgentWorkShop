@@ -23,8 +23,12 @@
 
 ## 3. 发布与桌面更新
 
+- **npm**：`agentworkshop@0.39.0` 已发布到官方 registry，回读 `dist-tags.latest=0.39.0`、`dist.shasum=736d06d3c5e2e8526a4a4541186cb90f694db0c1`、`dist.integrity=sha512-NZUsatD07uGYgHgO+WqSTd6yFRpKvQOm8guaa0NliB696bnQJKhcLgMhoMHxYBYDXprWw66Nb99z0HrRrZyNag==`，与本地打包 tarball 一致。
+- **GitHub Release**：`v0.39.0`（tag `4e58e5a7559a6ef2f4d6be1119d911e8a71826bf`）已发布，资产 `agentworkshop-0.39.0.tgz`（60,135,798 B，SHA256 `8fa8a574…5951fb`）、`AgentWorkShop-Setup-0.39.0-win-x64.exe`（439,049,884 B，SHA256 `b001708b…c986f`）、`SHA256SUMS.txt`；GitHub API 资产 digest 与本地校验一致（[release-verification.json](data/release-verification.json)）。
+- **桌面静默升级**：使用最终安装器 `AgentWorkShop-Setup-0.39.0-win-x64.exe /S`，2026-12-29T01:06:07+08:00 启动 → 01:31:46 完成，退出码 **0**；注册表 `DisplayName=AgentWorkShop 0.39.0`、`DisplayVersion=0.39.0`。
+- **安装版桌面实机复验**：以隔离 home `D:/tmp/aw-r70-final/home` 启动 `%LOCALAPPDATA%\Programs\agentworkshop\AgentWorkShop.exe`，sidecar 健康 `version=0.39.0`、`workshop=ready`；通过安装版 Electron CDP 实际操作 `/dcw/ln-46b49cc0` 调控历史（20 行列表、详情、通过 UI 输入并保存人工备注）、切换英文验证 `Tuning history` 与 Data Studio `Custom API`，并保存 1440 视口截图（[desktop-final-acceptance.json](data/desktop-final-acceptance.json)、[shots/desktop-01-tuning-history-1440-zh.png](shots/desktop-01-tuning-history-1440-zh.png)、[shots/desktop-02-note-saved.png](shots/desktop-02-note-saved.png)、[shots/desktop-03-tuning-history-en.png](shots/desktop-03-tuning-history-en.png)、[shots/desktop-04-custom-api-en.png](shots/desktop-04-custom-api-en.png)、[shots/desktop-05-dashboard-en.png](shots/desktop-05-dashboard-en.png)）。
+- **桌面重启持久化**：重启安装版桌面后新 pid 恢复 `ready/online/0.39.0`，sidecar origin 稳定为 `http://127.0.0.1:50950`；UI 保存的备注、`th-f1d141e0` 的非空 `historyRefs`、活动产线窗口 `rr-7f79d13e` 均保留（[desktop-restart-final.json](data/desktop-restart-final.json)）；桌面更新中心契约探测确认能看到 `v0.39.0` 安装器与 `SHA256SUMS.txt`。
 - 0.39.0 版本面与发布说明已同步到 README/README-zh、CHANGELOG、VitePress 站点与 CLI/插件/SDK 文档。
-- 桌面安装版更新与最终实机复验记录将在发布产物上传后补记到本节（安装退出码、健康版本、页面操作与截图）。
 
 ## 4. 明确边界与未完成项
 
