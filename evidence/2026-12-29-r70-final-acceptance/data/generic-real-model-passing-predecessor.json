@@ -1,0 +1,483 @@
+{
+  "startedAt": "2026-12-28T12:34:15.302Z",
+  "source": "D:/tmp/aw-r70-wake",
+  "revision": "bf33582b1d2063d15c7a1653aef997215fb52b69",
+  "branch": "fix/r70-base-id-dispatch-wake",
+  "home": "D:/tmp/aw-r70-post-fix-private/run-home-9gqWB6",
+  "sourceStatusBefore": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "buildEntrySha256": "ec28a99f757f6bc76efe12a55a5bd91c9e51468bc000a1c80618d9b6b958e6cd",
+  "harness": "aw-pi",
+  "provider": "ustc/qwen-flash",
+  "transport": "loopback REST",
+  "checks": [
+    {
+      "id": "pinned source",
+      "pass": true
+    },
+    {
+      "id": "approved model available",
+      "pass": true
+    },
+    {
+      "id": "isolated server ready",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "version": "0.38.3",
+        "activeChannels": 0,
+        "wiredAgents": 0
+      }
+    },
+    {
+      "id": "fresh home and empty channels",
+      "pass": true,
+      "detail": {
+        "needsSetup": true,
+        "databaseInHome": true
+      }
+    },
+    {
+      "id": "first isolated admin",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "new workspace",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "new generic channel",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "generic channel without a bound line",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0,
+        "mode": "generic",
+        "lineBound": false
+      }
+    },
+    {
+      "id": "provision Catalog Worker",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "provision Review Worker",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "three separate real agent identities",
+      "pass": true
+    },
+    {
+      "id": "lead-only dispatch and worker completion surface",
+      "pass": true
+    },
+    {
+      "id": "generic tool surface omits industrial tools",
+      "pass": true
+    },
+    {
+      "id": "agent token self-only at list and invoke",
+      "pass": true
+    },
+    {
+      "id": "three distinct base-to-session clone mappings",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "single human root submission",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "Catalog live BASE ID resolves and promptly wakes its clone",
+      "pass": true,
+      "detail": {
+        "baseIdArgument": true,
+        "resolvedClonePersisted": true,
+        "prompt": true,
+        "consumedByClone": true,
+        "realWorkerModel": true
+      }
+    },
+    {
+      "id": "Review live BASE ID resolves and promptly wakes its clone",
+      "pass": true,
+      "detail": {
+        "baseIdArgument": true,
+        "resolvedClonePersisted": true,
+        "prompt": true,
+        "consumedByClone": true,
+        "realWorkerModel": true
+      }
+    },
+    {
+      "id": "only model dispatch calls for the two requested BASE IDs",
+      "pass": true
+    },
+    {
+      "id": "no native shell or filesystem tools executed",
+      "pass": true
+    },
+    {
+      "id": "two children created by lead and assigned to distinct workers",
+      "pass": true
+    },
+    {
+      "id": "all three complete",
+      "pass": true,
+      "detail": [
+        {
+          "id": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+          "state": "COMPLETED",
+          "closeReason": ""
+        },
+        {
+          "id": "10e27cda-b0da-49e3-8385-56c70d618142",
+          "state": "COMPLETED",
+          "closeReason": ""
+        },
+        {
+          "id": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+          "state": "COMPLETED",
+          "closeReason": ""
+        }
+      ]
+    },
+    {
+      "id": "three distinct deliverables",
+      "pass": true
+    },
+    {
+      "id": "persisted result passed to second worker before synthesis",
+      "pass": true
+    },
+    {
+      "id": "completion timeline attributed to each assignee",
+      "pass": true
+    },
+    {
+      "id": "no HITL event",
+      "pass": true
+    },
+    {
+      "id": "source git status fingerprint unchanged",
+      "pass": true
+    },
+    {
+      "id": "owned instance stopped and loopback port closed",
+      "pass": true
+    }
+  ],
+  "port": 61889,
+  "childPid": 81668,
+  "ownerId": "75cfcd8f-bfa9-487c-a2c1-a5b8d3491099",
+  "workspaceId": "b80d099a-2ca2-46f4-9a11-99ce80e14141",
+  "channelId": "26626e4c-9894-425d-b51c-043bfd76897b",
+  "leadId": "0e53be13-ce8a-40fd-80cb-673391c4044f",
+  "agents": [
+    {
+      "id": "0e53be13-ce8a-40fd-80cb-673391c4044f",
+      "name": "Library Lead",
+      "role": "lead",
+      "harness": "aw-pi"
+    },
+    {
+      "id": "1548b6ba-1008-452f-91b4-f40434f02bbd",
+      "name": "Catalog Worker",
+      "role": "worker",
+      "harness": "aw-pi"
+    },
+    {
+      "id": "e38210a1-31d1-4715-bd65-91a568e48f41",
+      "name": "Review Worker",
+      "role": "worker",
+      "harness": "aw-pi"
+    }
+  ],
+  "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+  "sessionAgents": [
+    {
+      "baseAgentId": "0e53be13-ce8a-40fd-80cb-673391c4044f",
+      "cloneId": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+      "name": "Library Lead·session·1",
+      "role": "worker"
+    },
+    {
+      "baseAgentId": "1548b6ba-1008-452f-91b4-f40434f02bbd",
+      "cloneId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+      "name": "Catalog Worker·session·2",
+      "role": "worker"
+    },
+    {
+      "baseAgentId": "e38210a1-31d1-4715-bd65-91a568e48f41",
+      "cloneId": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+      "name": "Review Worker·session·3",
+      "role": "worker"
+    }
+  ],
+  "rootTaskId": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+  "updatedAt": "2026-12-28T12:35:49.134Z",
+  "eventEndpoint": {
+    "status": 200,
+    "code": 0,
+    "total": 150,
+    "included": 61,
+    "hasMore": false
+  },
+  "liveModel": [
+    {
+      "cloneId": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+      "modelTurns": 17,
+      "otherModelTurns": 0
+    },
+    {
+      "cloneId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+      "modelTurns": 3,
+      "otherModelTurns": 0
+    },
+    {
+      "cloneId": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+      "modelTurns": 3,
+      "otherModelTurns": 0
+    }
+  ],
+  "dispatchCalls": [
+    {
+      "callId": "call_b1b57048a135c1b277a6aa2e",
+      "parentId": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+      "requestedAssigneeId": "1548b6ba-1008-452f-91b4-f40434f02bbd",
+      "realModel": true
+    },
+    {
+      "callId": "call_cef17f4b3d5f552b24170dea",
+      "parentId": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+      "requestedAssigneeId": "e38210a1-31d1-4715-bd65-91a568e48f41",
+      "realModel": true
+    }
+  ],
+  "assignments": [
+    {
+      "id": "0e58f453-db55-466a-8a53-fb7a5b24f764",
+      "taskId": "10e27cda-b0da-49e3-8385-56c70d618142",
+      "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+      "sender": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+      "recipient": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+      "state": "consumed",
+      "attempts": 0,
+      "createdAt": "2026-12-28T20:34:42.097+08:00",
+      "consumedAt": "2026-12-28T20:34:59.993+08:00",
+      "generation": 0
+    },
+    {
+      "id": "edec3e53-7ae9-4ba7-be4b-0bac85c9d91b",
+      "taskId": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+      "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+      "sender": null,
+      "recipient": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+      "state": "consuming",
+      "attempts": 0,
+      "createdAt": "2026-12-28T20:34:25.023+08:00",
+      "consumedAt": null,
+      "generation": 0
+    },
+    {
+      "id": "dff36a45-3f3e-42c4-b73e-d790994f78be",
+      "taskId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+      "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+      "sender": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+      "recipient": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+      "state": "consumed",
+      "attempts": 0,
+      "createdAt": "2026-12-28T20:35:05.839+08:00",
+      "consumedAt": "2026-12-28T20:35:32.817+08:00",
+      "generation": 0
+    }
+  ],
+  "baseline": {
+    "baseIdSeconds": 383.903,
+    "explicitCloneSeconds": 0.044,
+    "metric": "task.status ASSIGNED to first WORKING in the same session",
+    "promptThresholdSeconds": 5
+  },
+  "wake": [
+    {
+      "worker": "Catalog",
+      "taskId": "10e27cda-b0da-49e3-8385-56c70d618142",
+      "requestedBaseId": "1548b6ba-1008-452f-91b4-f40434f02bbd",
+      "resolvedSessionCloneId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+      "dispatch": [
+        {
+          "callId": "call_b1b57048a135c1b277a6aa2e",
+          "parentId": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+          "requestedAssigneeId": "1548b6ba-1008-452f-91b4-f40434f02bbd",
+          "realModel": true,
+          "startSequence": 30,
+          "endSequence": 37
+        }
+      ],
+      "assigned": {
+        "seq": 34,
+        "at": "2026-12-28T20:34:42.102+08:00",
+        "type": "task.status",
+        "taskId": "10e27cda-b0da-49e3-8385-56c70d618142",
+        "agentId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "state": "ASSIGNED",
+        "assigneeId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2"
+      },
+      "working": {
+        "seq": 36,
+        "at": "2026-12-28T20:34:42.121+08:00",
+        "type": "task.status",
+        "taskId": "10e27cda-b0da-49e3-8385-56c70d618142",
+        "agentId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "state": "WORKING",
+        "assigneeId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2"
+      },
+      "completed": {
+        "seq": 65,
+        "at": "2026-12-28T20:34:56.548+08:00",
+        "type": "task.status",
+        "taskId": "10e27cda-b0da-49e3-8385-56c70d618142",
+        "agentId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "state": "COMPLETED",
+        "assigneeId": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2"
+      },
+      "delivery": {
+        "id": "0e58f453-db55-466a-8a53-fb7a5b24f764",
+        "taskId": "10e27cda-b0da-49e3-8385-56c70d618142",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "sender": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+        "recipient": "21a9f1cf-68ab-48f2-9de6-fbcff5235ab2",
+        "state": "consumed",
+        "attempts": 0,
+        "createdAt": "2026-12-28T20:34:42.097+08:00",
+        "consumedAt": "2026-12-28T20:34:59.993+08:00",
+        "generation": 0
+      },
+      "assignmentToWorkingSeconds": 0.019,
+      "proofs": {
+        "baseIdArgument": true,
+        "resolvedClonePersisted": true,
+        "prompt": true,
+        "consumedByClone": true,
+        "realWorkerModel": true
+      },
+      "pass": true
+    },
+    {
+      "worker": "Review",
+      "taskId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+      "requestedBaseId": "e38210a1-31d1-4715-bd65-91a568e48f41",
+      "resolvedSessionCloneId": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+      "dispatch": [
+        {
+          "callId": "call_cef17f4b3d5f552b24170dea",
+          "parentId": "5627e48d-a2c2-4d5e-a470-f140dfd013cf",
+          "requestedAssigneeId": "e38210a1-31d1-4715-bd65-91a568e48f41",
+          "realModel": true,
+          "startSequence": 103,
+          "endSequence": 110
+        }
+      ],
+      "assigned": {
+        "seq": 107,
+        "at": "2026-12-28T20:35:05.843+08:00",
+        "type": "task.status",
+        "taskId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+        "agentId": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "state": "ASSIGNED",
+        "assigneeId": "d2228f15-6c15-4d2a-b6db-91019ec90d07"
+      },
+      "working": {
+        "seq": 109,
+        "at": "2026-12-28T20:35:05.853+08:00",
+        "type": "task.status",
+        "taskId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+        "agentId": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "state": "WORKING",
+        "assigneeId": "d2228f15-6c15-4d2a-b6db-91019ec90d07"
+      },
+      "completed": {
+        "seq": 210,
+        "at": "2026-12-28T20:35:27.984+08:00",
+        "type": "task.status",
+        "taskId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+        "agentId": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "state": "COMPLETED",
+        "assigneeId": "d2228f15-6c15-4d2a-b6db-91019ec90d07"
+      },
+      "delivery": {
+        "id": "dff36a45-3f3e-42c4-b73e-d790994f78be",
+        "taskId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+        "sessionId": "cs-36e86205-533a-4129-9e0d-47e003b3c0e4",
+        "sender": "51054c6a-dd94-45ed-a239-7be9280b32b7",
+        "recipient": "d2228f15-6c15-4d2a-b6db-91019ec90d07",
+        "state": "consumed",
+        "attempts": 0,
+        "createdAt": "2026-12-28T20:35:05.839+08:00",
+        "consumedAt": "2026-12-28T20:35:32.817+08:00",
+        "generation": 0
+      },
+      "assignmentToWorkingSeconds": 0.01,
+      "proofs": {
+        "baseIdArgument": true,
+        "resolvedClonePersisted": true,
+        "prompt": true,
+        "consumedByClone": true,
+        "realWorkerModel": true
+      },
+      "pass": true
+    }
+  ],
+  "catalogImprovementSeconds": 383.884,
+  "handoff": {
+    "batch": "QVEXT",
+    "catalogId": "10e27cda-b0da-49e3-8385-56c70d618142",
+    "reviewId": "e0ebfc52-aabd-4bb0-94a1-e7377c89d2d8",
+    "catalogCompletedAt": "2026-12-28T20:34:56.548+08:00",
+    "reviewCreatedAt": "2026-12-28T20:35:05.828+08:00"
+  },
+  "logSignals": [],
+  "sourceStatusAfter": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "ownedCommandVerified": true,
+  "acceptanceProcessStopped": true,
+  "ownPortStillListening": false,
+  "finishedAt": "2026-12-28T12:35:49.134Z",
+  "result": "PASS"
+}

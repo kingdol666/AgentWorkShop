@@ -1,0 +1,54 @@
+{
+  "at": "2026-12-28T16:33:22.919Z",
+  "steps": [
+    {
+      "name": "history panel renders with product/recipe filters",
+      "ok": true,
+      "detail": {
+        "selects": 2
+      }
+    },
+    {
+      "name": "history list shows records for selected recipe",
+      "ok": true,
+      "detail": {
+        "rows": 20,
+        "title": "调控历史"
+      }
+    },
+    {
+      "name": "history detail opens with readback/status/assessment fields",
+      "ok": true,
+      "detail": {
+        "detail": "调控档案 th-49618c84\n关闭\n变更\n\n无参数值变化\n\n定义状态: 不适用 · 执行状态: 已受理 · 验证状态: 已证实\n\n下发与独立回读\ndw-1fb45e27 160 → 160 · 已证实 / 独立回读证实 独立回读 写入并回读一致:160 → raw 1600,回读 160(标定后物理值 160)\ndw-d282ebf3 280 → 280 · 已证实 / 独立回读证实 独立回读 写入并回读一致:280 → raw 2"
+      }
+    },
+    {
+      "name": "390px layout has no page horizontal overflow",
+      "ok": true,
+      "detail": {
+        "sw": 390,
+        "iw": 390
+      }
+    },
+    {
+      "name": "English locale renders tuning history",
+      "ok": true,
+      "detail": {
+        "title": "Tuning history"
+      }
+    },
+    {
+      "name": "custom API panel english labels present",
+      "ok": true,
+      "detail": {
+        "hasCustom": true,
+        "tabs": [
+          "MES APIs",
+          "Custom API"
+        ]
+      }
+    }
+  ],
+  "allOk": true
+}

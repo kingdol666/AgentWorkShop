@@ -1,0 +1,99 @@
+{
+  "at": "2026-12-28T16:31:30.398Z",
+  "steps": [
+    {
+      "name": "admin authorized list 200",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "total": 20
+      }
+    },
+    {
+      "name": "missing required scope selection 400",
+      "ok": true,
+      "detail": {
+        "status": 400,
+        "code": "VALIDATION_ERROR"
+      }
+    },
+    {
+      "name": "tampered cursor rejected 400",
+      "ok": true,
+      "detail": {
+        "status": 400,
+        "code": "VALIDATION_ERROR"
+      }
+    },
+    {
+      "name": "invalid environment rejected 400",
+      "ok": true,
+      "detail": {
+        "status": 400,
+        "code": "VALIDATION_ERROR"
+      }
+    },
+    {
+      "name": "create outsider user",
+      "ok": true,
+      "detail": {
+        "id": "ba9b1130-ad62-4471-9caf-4af4612ee8fa"
+      }
+    },
+    {
+      "name": "outsider login",
+      "ok": true,
+      "detail": {
+        "token": true
+      }
+    },
+    {
+      "name": "outsider list denied 403/404",
+      "ok": true,
+      "detail": {
+        "status": 403,
+        "code": "LINE_FORBIDDEN"
+      }
+    },
+    {
+      "name": "outsider detail hidden 404",
+      "ok": true,
+      "detail": {
+        "status": 404,
+        "code": "NOT_FOUND"
+      }
+    },
+    {
+      "name": "outsider note denied 403/404",
+      "ok": true,
+      "detail": {
+        "status": 404,
+        "code": "NOT_FOUND"
+      }
+    },
+    {
+      "name": "note append idempotent on same clientRequestId",
+      "ok": true,
+      "detail": {
+        "first": 200,
+        "second": 200
+      }
+    },
+    {
+      "name": "note same id with different text conflicts 409",
+      "ok": true,
+      "detail": {
+        "status": 409,
+        "code": "IDEMPOTENCY_CONFLICT"
+      }
+    },
+    {
+      "name": "human note persisted with audit actor",
+      "ok": true,
+      "detail": {
+        "notes": 4
+      }
+    }
+  ],
+  "allOk": true
+}

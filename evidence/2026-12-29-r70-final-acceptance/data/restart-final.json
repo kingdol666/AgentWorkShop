@@ -1,0 +1,98 @@
+{
+  "at": "2026-12-28T16:34:58.534Z",
+  "before": {
+    "at": "2026-12-28T16:34:43.513Z",
+    "samplesStored": 47390,
+    "session": 5106,
+    "dbRows": 47390,
+    "load": "th-49618c84",
+    "runId": "rr-7f79d13e",
+    "active": true
+  },
+  "samplesStored": 47543,
+  "session": 136,
+  "dbRows": 47543,
+  "runId": "rr-7f79d13e",
+  "active": true,
+  "drift": {
+    "status": "in_sync",
+    "checkedAt": "2026-12-29T00:34:51.288+08:00",
+    "runId": "rr-7f79d13e"
+  },
+  "recordIds": [
+    "th-49618c84",
+    "th-90a8242f",
+    "th-2af9b8e2",
+    "th-d3e4d57f",
+    "th-f1d141e0"
+  ],
+  "l4Record": true,
+  "l4HistoryRefs": [
+    {
+      "lookupId": "tlookup-f00d0aee-afa",
+      "recordId": "th-90303098"
+    }
+  ],
+  "steps": [
+    {
+      "name": "persisted samples count restored across restart",
+      "ok": true,
+      "detail": {
+        "api": 47543,
+        "db": 47543,
+        "before": 47390,
+        "newAfterRestart": 153,
+        "note": "API equals DB count; ingestion resumed after restart"
+      }
+    },
+    {
+      "name": "session counter reset while cumulative restored",
+      "ok": true,
+      "detail": {
+        "session": 136,
+        "beforeSession": 5106
+      }
+    },
+    {
+      "name": "active line window persists",
+      "ok": true,
+      "detail": {
+        "runId": "rr-7f79d13e",
+        "active": true
+      }
+    },
+    {
+      "name": "boot drift polling ran automatically before first read",
+      "ok": true,
+      "detail": {
+        "drift": {
+          "status": "in_sync",
+          "checkedAt": "2026-12-29T00:34:51.288+08:00",
+          "runId": "rr-7f79d13e"
+        }
+      }
+    },
+    {
+      "name": "tuning history and L4 record with historyRefs persist",
+      "ok": true,
+      "detail": {
+        "load": "th-49618c84",
+        "historyRefs": [
+          {
+            "lookupId": "tlookup-f00d0aee-afa",
+            "recordId": "th-90303098"
+          }
+        ]
+      }
+    },
+    {
+      "name": "prior real-model L4 task persisted terminal COMPLETED",
+      "ok": true,
+      "detail": {
+        "state": "COMPLETED",
+        "found": true
+      }
+    }
+  ],
+  "allOk": true
+}

@@ -1,0 +1,328 @@
+{
+  "startedAt": "2026-12-28T16:35:10.915Z",
+  "source": "D:/tmp/r21-aw",
+  "revision": "4ba5961bf444fcd0c3d964abbe85fad0290e6fe9",
+  "branch": "main",
+  "home": "D:/tmp/aw-r70-final/generic-private/run-home-rgq3AI",
+  "sourceStatusBefore": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "buildEntrySha256": "904b6116b933aff45644e4c971019020a6d0730f924669f5940b17b62abf02c2",
+  "harness": "aw-pi",
+  "provider": "ustc/qwen-flash",
+  "transport": "loopback REST",
+  "checks": [
+    {
+      "id": "pinned source",
+      "pass": true
+    },
+    {
+      "id": "approved model available",
+      "pass": true
+    },
+    {
+      "id": "isolated server ready",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "version": "0.39.0",
+        "activeChannels": 0,
+        "wiredAgents": 0
+      }
+    },
+    {
+      "id": "fresh home and empty channels",
+      "pass": true,
+      "detail": {
+        "needsSetup": true,
+        "databaseInHome": true
+      }
+    },
+    {
+      "id": "first isolated admin",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "new workspace",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "new generic channel",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "generic channel without a bound line",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0,
+        "mode": "generic",
+        "lineBound": false
+      }
+    },
+    {
+      "id": "provision Catalog Worker",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "provision Review Worker",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "three separate real agent identities",
+      "pass": true
+    },
+    {
+      "id": "lead-only dispatch and worker completion surface",
+      "pass": true
+    },
+    {
+      "id": "generic tool surface omits industrial tools",
+      "pass": true
+    },
+    {
+      "id": "agent token self-only at list and invoke",
+      "pass": true
+    },
+    {
+      "id": "three distinct base-to-session clone mappings",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "single human root submission",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "code": 0
+      }
+    },
+    {
+      "id": "Catalog live BASE ID resolves and promptly wakes its clone",
+      "pass": false,
+      "detail": {
+        "baseIdArgument": false,
+        "resolvedClonePersisted": false,
+        "prompt": false,
+        "consumedByClone": false,
+        "realWorkerModel": false
+      }
+    },
+    {
+      "id": "Review live BASE ID resolves and promptly wakes its clone",
+      "pass": false,
+      "detail": {
+        "baseIdArgument": false,
+        "resolvedClonePersisted": false,
+        "prompt": false,
+        "consumedByClone": false,
+        "realWorkerModel": false
+      }
+    },
+    {
+      "id": "only model dispatch calls for the two requested BASE IDs",
+      "pass": false
+    },
+    {
+      "id": "no native shell or filesystem tools executed",
+      "pass": true
+    },
+    {
+      "id": "two children created by lead and assigned to distinct workers",
+      "pass": false
+    },
+    {
+      "id": "all three complete",
+      "pass": false,
+      "detail": [
+        {
+          "id": "998dc942-b0c2-43e1-8497-27e4986c9ecc",
+          "state": "FAILED",
+          "closeReason": ""
+        }
+      ]
+    },
+    {
+      "id": "three distinct deliverables",
+      "pass": false
+    },
+    {
+      "id": "persisted result passed to second worker before synthesis",
+      "pass": false
+    },
+    {
+      "id": "completion timeline attributed to each assignee",
+      "pass": false
+    },
+    {
+      "id": "no HITL event",
+      "pass": true
+    },
+    {
+      "id": "source git status fingerprint unchanged",
+      "pass": true
+    },
+    {
+      "id": "owned instance stopped and loopback port closed",
+      "pass": true
+    }
+  ],
+  "port": 59251,
+  "childPid": 47048,
+  "ownerId": "3b85a7aa-a17a-49e8-a1cb-8b1fd5f129da",
+  "workspaceId": "298bc4ed-4cbb-419f-b628-55e83ea803b2",
+  "channelId": "0e8b98ff-a094-4c54-9a58-4b9c9f728ab4",
+  "leadId": "1daac960-f71d-4255-a8bc-d4ca2f1c21a4",
+  "agents": [
+    {
+      "id": "1daac960-f71d-4255-a8bc-d4ca2f1c21a4",
+      "name": "Library Lead",
+      "role": "lead",
+      "harness": "aw-pi"
+    },
+    {
+      "id": "1c50e1b6-51a7-4499-a5ae-e733622c40f9",
+      "name": "Catalog Worker",
+      "role": "worker",
+      "harness": "aw-pi"
+    },
+    {
+      "id": "f4e16117-ef64-46e7-bf18-4c770be1e618",
+      "name": "Review Worker",
+      "role": "worker",
+      "harness": "aw-pi"
+    }
+  ],
+  "sessionId": "cs-21cce26e-c9ab-462b-b53e-0d4c74f3f26e",
+  "sessionAgents": [
+    {
+      "baseAgentId": "1daac960-f71d-4255-a8bc-d4ca2f1c21a4",
+      "cloneId": "be851e5a-1a5e-4818-b9ab-5131724de273",
+      "name": "Library Lead·session·1",
+      "role": "worker"
+    },
+    {
+      "baseAgentId": "1c50e1b6-51a7-4499-a5ae-e733622c40f9",
+      "cloneId": "885793a0-84f2-4ba0-9456-f8b455f3c33a",
+      "name": "Catalog Worker·session·2",
+      "role": "worker"
+    },
+    {
+      "baseAgentId": "f4e16117-ef64-46e7-bf18-4c770be1e618",
+      "cloneId": "f2c5fe2d-0828-42ac-8c82-d2350aae91fa",
+      "name": "Review Worker·session·3",
+      "role": "worker"
+    }
+  ],
+  "rootTaskId": "998dc942-b0c2-43e1-8497-27e4986c9ecc",
+  "updatedAt": "2026-12-28T16:35:25.572Z",
+  "eventEndpoint": {
+    "status": 200,
+    "code": 0,
+    "total": 21,
+    "included": 3,
+    "hasMore": false
+  },
+  "liveModel": [
+    {
+      "cloneId": "be851e5a-1a5e-4818-b9ab-5131724de273",
+      "modelTurns": 1,
+      "otherModelTurns": 0
+    },
+    {
+      "cloneId": "885793a0-84f2-4ba0-9456-f8b455f3c33a",
+      "modelTurns": 0,
+      "otherModelTurns": 0
+    },
+    {
+      "cloneId": "f2c5fe2d-0828-42ac-8c82-d2350aae91fa",
+      "modelTurns": 0,
+      "otherModelTurns": 0
+    }
+  ],
+  "dispatchCalls": [],
+  "assignments": [
+    {
+      "id": "cb607e7c-fce4-487a-9521-6a3c0e315a6c",
+      "taskId": "998dc942-b0c2-43e1-8497-27e4986c9ecc",
+      "sessionId": "cs-21cce26e-c9ab-462b-b53e-0d4c74f3f26e",
+      "sender": null,
+      "recipient": "be851e5a-1a5e-4818-b9ab-5131724de273",
+      "state": "consumed",
+      "attempts": 0,
+      "createdAt": "2026-12-29T00:35:20.716+08:00",
+      "consumedAt": "2026-12-29T00:35:22.135+08:00",
+      "generation": 0
+    }
+  ],
+  "baseline": {
+    "baseIdSeconds": 383.903,
+    "explicitCloneSeconds": 0.044,
+    "metric": "task.status ASSIGNED to first WORKING in the same session",
+    "promptThresholdSeconds": 5
+  },
+  "wake": [
+    {
+      "worker": "Catalog",
+      "taskId": null,
+      "requestedBaseId": "1c50e1b6-51a7-4499-a5ae-e733622c40f9",
+      "resolvedSessionCloneId": "885793a0-84f2-4ba0-9456-f8b455f3c33a",
+      "dispatch": [],
+      "assignmentToWorkingSeconds": null,
+      "proofs": {
+        "baseIdArgument": false,
+        "resolvedClonePersisted": false,
+        "prompt": false,
+        "consumedByClone": false,
+        "realWorkerModel": false
+      },
+      "pass": false
+    },
+    {
+      "worker": "Review",
+      "taskId": null,
+      "requestedBaseId": "f4e16117-ef64-46e7-bf18-4c770be1e618",
+      "resolvedSessionCloneId": "f2c5fe2d-0828-42ac-8c82-d2350aae91fa",
+      "dispatch": [],
+      "assignmentToWorkingSeconds": null,
+      "proofs": {
+        "baseIdArgument": false,
+        "resolvedClonePersisted": false,
+        "prompt": false,
+        "consumedByClone": false,
+        "realWorkerModel": false
+      },
+      "pass": false
+    }
+  ],
+  "catalogImprovementSeconds": null,
+  "handoff": {},
+  "logSignals": [],
+  "sourceStatusAfter": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "ownedCommandVerified": true,
+  "acceptanceProcessStopped": true,
+  "ownPortStillListening": false,
+  "finishedAt": "2026-12-28T16:35:25.572Z",
+  "result": "FAIL"
+}

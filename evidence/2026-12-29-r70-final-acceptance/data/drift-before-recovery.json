@@ -1,0 +1,68 @@
+{
+  "lineId": "ln-46b49cc0",
+  "active": true,
+  "runId": "rr-dfbe26e3",
+  "recipeId": "rc-5fd3765f",
+  "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+  "productId": "pd-77d5c6b6",
+  "productName": "OpenPLC·BOPET P25 25µm 基准膜",
+  "startedAt": "2026-12-28T23:40:12.895+08:00",
+  "taggedSamples": 166,
+  "drift": {
+    "lineId": "ln-46b49cc0",
+    "status": "drifted",
+    "checkedAt": "2026-12-28T23:40:17.929+08:00",
+    "recipeId": "rc-5fd3765f",
+    "recipeVersion": 4,
+    "runId": "rr-dfbe26e3",
+    "drifted": [
+      {
+        "nodeId": "dw-690b60b7",
+        "nodeName": "OpenPLC·横拉Z2温度设定",
+        "expected": 198,
+        "actual": 185,
+        "delta": -13,
+        "tolerance": 0.4,
+        "source": "readback"
+      },
+      {
+        "nodeId": "dw-d549f7b0",
+        "nodeName": "OpenPLC·横拉Z3温度设定",
+        "expected": 216,
+        "actual": 195,
+        "delta": -21,
+        "tolerance": 0.4,
+        "source": "readback"
+      },
+      {
+        "nodeId": "dw-42926931",
+        "nodeName": "OpenPLC·横拉Z4温度设定",
+        "expected": 189,
+        "actual": 180,
+        "delta": -9,
+        "tolerance": 0.4,
+        "source": "readback"
+      },
+      {
+        "nodeId": "dw-9b1a0486",
+        "nodeName": "OpenPLC·主线速度设定",
+        "expected": 322.5,
+        "actual": 300,
+        "delta": -22.5,
+        "tolerance": 1.7,
+        "source": "readback"
+      },
+      {
+        "nodeId": "dw-b23306d9",
+        "nodeName": "OpenPLC·收卷张力设定",
+        "expected": 100,
+        "actual": 120,
+        "delta": 20,
+        "tolerance": 1,
+        "source": "readback"
+      }
+    ],
+    "unknown": [],
+    "controlled": []
+  }
+}

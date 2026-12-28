@@ -129,11 +129,11 @@ const zh: Copy = {
   releases: [
     {
       version: 'v0.39.0',
-      date: '2026-12-28',
-      title: 'R70 调控历史与 RSI v3（未发布）',
+      date: '2026-12-29',
+      title: 'R70 调控历史、RSI v3 与统一工业工作台',
       points: [
-        '按工况浏览调控档案、独立回读和人工备注。Agent 可在可信作用域内只读查史。',
-        '新增双语 RSI v3 提示词、预制件草稿模板与只读漂移检测。恢复须经人工确认。',
+        '按工况浏览调控档案、独立回读和人工备注；Agent 在可信作用域只读查史，恢复须人工确认。',
+        '统一工业工作台导航、明暗主题、响应式布局、流式会话与写入回执来源，明确区分回读/回显/传输确认/未知。',
       ],
     },
     {
@@ -165,14 +165,15 @@ const zh: Copy = {
   ],
   releasePrinciples: [
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
-    { title: '验收边界', detail: 'R70 证据仅覆盖隔离 SIL 与本地 Windows 候选的部分验证。完整 L1–L8 验收及 Mimosa 安全扫描仍未完成。' },
+    { title: '验收边界', detail: 'v0.39.0 证据覆盖隔离 OpenPLC + SIL 的 L1–L8 实机项与本地 Windows 候选；最终候选模型重试受上游 404 阻断，Mimosa 仍未完成，且非物理 HIL/生产准入。' },
   ],
-  distribution: 'v0.38.3 是最近一次公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
+  distribution: 'v0.39.0 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
-  evidenceLatest: 'R70 隔离 OpenPLC / PlantSim SIL 验证了获批试调与查史后不写入的决策。本地 Windows 0.39.0 候选验证了双语界面、只读查史与重启持久化。',
+  evidenceLatest: 'v0.39.0 最终候选完成隔离 OpenPLC / PlantSim SIL 的 L1–L8 实机验收、真实漂移恢复与统一工作台 UI 检查；真实模型 L4 在前序构建产出非空 historyRefs 获批试调，最终重试受上游 404 阻断。',
   evidenceLinks: [
+    { title: '阅读 v0.39.0 最终验收报告', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r70-final-acceptance/REPORT.md' },
     { title: '阅读 R70 隔离 SIL 作业记录', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-acceptance/REPORT.md' },
     { title: '阅读 R70 Windows 候选验证记录', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-desktop-acceptance/REPORT.md' },
     { title: '阅读 v0.38.2 持久化与全链路验收报告', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r68-persistence-acceptance/REPORT.md' },
@@ -256,11 +257,11 @@ const en: Copy = {
   releases: [
     {
       version: 'v0.39.0',
-      date: '2026-12-28',
-      title: 'R70 tuning history and RSI v3 (unreleased)',
+      date: '2026-12-29',
+      title: 'R70 tuning history, RSI v3 and unified industrial workbench',
       points: [
-        'Browse tuning records, independent readbacks, and operator notes by operating condition. Agents can query history within their trusted scope using a read-only tool.',
-        'Adds bilingual RSI v3 prompts, draft-only prefab templates, and read-only drift detection with operator-confirmed recovery.',
+        'Browse tuning records, independent readbacks, and operator notes by condition; agents query history within trusted scope and recovery needs operator confirmation.',
+        'Unified workbench navigation, dark/light themes, responsive layout, streaming session recovery, and write receipt provenance separating readback/echo/transport/unknown.',
       ],
     },
     {
@@ -301,14 +302,15 @@ const en: Copy = {
   ],
   releasePrinciples: [
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
-    { title: 'Acceptance boundary', detail: 'R70 evidence covers partial isolated SIL and local Windows candidate verification. Full L1–L8 acceptance and the Mimosa security scan remain incomplete.' },
+    { title: 'Acceptance boundary', detail: 'v0.39.0 evidence covers isolated OpenPLC + SIL L1–L8 live checks and a local Windows candidate; the final model retry hit an upstream 404, Mimosa remains incomplete, and this is not physical HIL or production admission.' },
   ],
-  distribution: 'v0.38.3 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
+  distribution: 'v0.39.0 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',
-  evidenceLatest: 'R70 verification on isolated OpenPLC / PlantSim SIL covered an approved trial and a decision to make no write after checking history. The local Windows 0.39.0 candidate verified bilingual UI, read-only history lookup, and persistence after restart.',
+  evidenceLatest: 'The v0.39.0 merged candidate completed isolated OpenPLC / PlantSim SIL L1–L8 live checks, real drift recovery and unified workbench UI checks; real-model L4 produced a non-empty-historyRefs approved trial on the preceding build while the final retry hit an upstream 404.',
   evidenceLinks: [
+    { title: 'Read the v0.39.0 final acceptance report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r70-final-acceptance/REPORT.md' },
     { title: 'Read the R70 isolated SIL report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-acceptance/REPORT.md' },
     { title: 'Read the R70 Windows candidate report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-desktop-acceptance/REPORT.md' },
     { title: 'Read the v0.38.2 persistence and full-chain acceptance report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r68-persistence-acceptance/REPORT.md' },

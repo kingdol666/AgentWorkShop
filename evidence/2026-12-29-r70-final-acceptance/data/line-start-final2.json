@@ -1,0 +1,358 @@
+{
+  "at": "2026-12-28T16:31:21.660Z",
+  "start": {
+    "run": {
+      "id": "rr-7f79d13e",
+      "recipeId": "rc-5fd3765f",
+      "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+      "productId": "pd-77d5c6b6",
+      "lineId": "ln-46b49cc0",
+      "recipeVersion": 4,
+      "startedAt": "2026-12-29T00:31:21.688+08:00",
+      "endedAt": null,
+      "results": [
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-1fb45e27",
+          "ok": true,
+          "message": "写入并回读一致:160 → raw 1600,回读 160(标定后物理值 160)",
+          "value": 160,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 160,
+          "attemptId": "wat-3e4eaaad-134"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-d282ebf3",
+          "ok": true,
+          "message": "写入并回读一致:280 → raw 2800,回读 280(标定后物理值 280)",
+          "value": 280,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 280,
+          "attemptId": "wat-c695e683-a7b"
+        },
+        {
+          "templateRef": "cw-787c2864",
+          "nodeId": "dw-b8cbb700",
+          "ok": true,
+          "message": "写入并回读一致:78 → raw 78,回读 78(标定后物理值 78)",
+          "value": 78,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 78,
+          "attemptId": "wat-31f772e0-214"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-1a7e5be6",
+          "ok": true,
+          "message": "写入并回读一致:25 → raw 250,回读 25(标定后物理值 25)",
+          "value": 25,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 25,
+          "attemptId": "wat-4039f605-a73"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-ad3990d1",
+          "ok": true,
+          "message": "写入并回读一致:130 → raw 1300,回读 130(标定后物理值 130)",
+          "value": 130,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 130,
+          "attemptId": "wat-a3f10ed2-29b"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-85f4dd59",
+          "ok": true,
+          "message": "写入并回读一致:170 → raw 1700,回读 170(标定后物理值 170)",
+          "value": 170,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 170,
+          "attemptId": "wat-c9baf9f1-fd6"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-690b60b7",
+          "ok": true,
+          "message": "写入并回读一致:198 → raw 1980,回读 198(标定后物理值 198)",
+          "value": 198,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 198,
+          "attemptId": "wat-3e7503be-c06"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-d549f7b0",
+          "ok": true,
+          "message": "写入并回读一致:216 → raw 2160,回读 216(标定后物理值 216)",
+          "value": 216,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 216,
+          "attemptId": "wat-c8933e93-d96"
+        },
+        {
+          "templateRef": "cw-ae897d9d",
+          "nodeId": "dw-42926931",
+          "ok": true,
+          "message": "写入并回读一致:189 → raw 1890,回读 189(标定后物理值 189)",
+          "value": 189,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 189,
+          "attemptId": "wat-9447c312-d6d"
+        },
+        {
+          "templateRef": "cw-485ffd08",
+          "nodeId": "dw-9b1a0486",
+          "ok": true,
+          "message": "写入并回读一致:322.5 → raw 3225,回读 322.5(标定后物理值 322.5)",
+          "value": 322.5,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 322.5,
+          "attemptId": "wat-941696da-cca"
+        },
+        {
+          "templateRef": "cw-e94fe7fd",
+          "nodeId": "dw-b23306d9",
+          "ok": true,
+          "message": "写入并回读一致:100 → raw 1000,回读 100(标定后物理值 100)",
+          "value": 100,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 100,
+          "attemptId": "wat-e121b62e-544"
+        },
+        {
+          "templateRef": "cw-96e71293",
+          "nodeId": "dw-de3f0e55",
+          "ok": true,
+          "message": "写入并回读一致:26 → raw 260,回读 26(标定后物理值 26)",
+          "value": 26,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 26,
+          "attemptId": "wat-c784adfa-77f"
+        },
+        {
+          "templateRef": "cw-619b53b3",
+          "nodeId": "dw-f7d1bc72",
+          "ok": true,
+          "message": "写入并回读一致:125 → raw 1250,回读 125(标定后物理值 125)",
+          "value": 125,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 125,
+          "attemptId": "wat-fb887f4d-173"
+        },
+        {
+          "templateRef": "cw-1664a3d2",
+          "nodeId": "dw-1076a02f",
+          "ok": true,
+          "message": "写入并回读一致:4200 → raw 4200,回读 4200(标定后物理值 4200)",
+          "value": 4200,
+          "ack": "readback-verified",
+          "verify": {
+            "verdict": "verified",
+            "attempts": 0
+          },
+          "readback": 4200,
+          "attemptId": "wat-da501b7c-af6"
+        }
+      ],
+      "paramsSnapshot": [
+        {
+          "nodeId": "dw-1fb45e27",
+          "templateRef": "cw-ae897d9d",
+          "value": 160,
+          "min": 120,
+          "max": 180,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-d282ebf3",
+          "templateRef": "cw-ae897d9d",
+          "value": 280,
+          "min": 230,
+          "max": 310,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-b8cbb700",
+          "templateRef": "cw-787c2864",
+          "value": 78,
+          "min": 30,
+          "max": 120,
+          "stepLimit": 10
+        },
+        {
+          "nodeId": "dw-1a7e5be6",
+          "templateRef": "cw-ae897d9d",
+          "value": 25,
+          "min": 15,
+          "max": 45,
+          "stepLimit": 1
+        },
+        {
+          "nodeId": "dw-ad3990d1",
+          "templateRef": "cw-ae897d9d",
+          "value": 130,
+          "min": 90,
+          "max": 160,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-85f4dd59",
+          "templateRef": "cw-ae897d9d",
+          "value": 170,
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-690b60b7",
+          "templateRef": "cw-ae897d9d",
+          "value": 198,
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "value": 216,
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-42926931",
+          "templateRef": "cw-ae897d9d",
+          "value": 189,
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-9b1a0486",
+          "templateRef": "cw-485ffd08",
+          "value": 322.5,
+          "min": 80,
+          "max": 420,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "value": 100,
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-de3f0e55",
+          "templateRef": "cw-96e71293",
+          "value": 26,
+          "min": 10,
+          "max": 150,
+          "stepLimit": 1
+        },
+        {
+          "nodeId": "dw-f7d1bc72",
+          "templateRef": "cw-619b53b3",
+          "value": 125,
+          "min": 30,
+          "max": 200,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-1076a02f",
+          "templateRef": "cw-1664a3d2",
+          "value": 4200,
+          "min": 3000,
+          "max": 5500,
+          "stepLimit": 50
+        }
+      ],
+      "ackSummary": {
+        "verified": 14,
+        "unverified": 0,
+        "failed": 0,
+        "total": 14
+      }
+    },
+    "line": {
+      "lineId": "ln-46b49cc0",
+      "active": true,
+      "runId": "rr-7f79d13e",
+      "recipeId": "rc-5fd3765f",
+      "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+      "productId": "pd-77d5c6b6",
+      "productName": "OpenPLC·BOPET P25 25µm 基准膜",
+      "startedAt": "2026-12-29T00:31:21.688+08:00",
+      "taggedSamples": 0,
+      "drift": null
+    }
+  },
+  "startMs": 147,
+  "lineState": {
+    "lineId": "ln-46b49cc0",
+    "active": true,
+    "runId": "rr-7f79d13e",
+    "recipeId": "rc-5fd3765f",
+    "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+    "productId": "pd-77d5c6b6",
+    "productName": "OpenPLC·BOPET P25 25µm 基准膜",
+    "startedAt": "2026-12-29T00:31:21.688+08:00",
+    "taggedSamples": 0,
+    "drift": null
+  }
+}

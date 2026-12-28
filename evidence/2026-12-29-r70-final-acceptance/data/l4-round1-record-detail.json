@@ -1,0 +1,253 @@
+{
+  "id": "th-f1d141e0",
+  "schemaVersion": 1,
+  "kind": "trial",
+  "trigger": "agent",
+  "origin": "normal",
+  "lineId": "ln-46b49cc0",
+  "productId": "pd-77d5c6b6",
+  "recipeId": "rc-5fd3765f",
+  "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+  "environment": "sil",
+  "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+  "sessionId": "cs-fb932ad1",
+  "taskId": "f2d250f9-c3f1-4514-8034-e97da6f4de64",
+  "actor": {
+    "by": "agent",
+    "actor": "9bf84a45-b142-4cbb-ac1f-bffeae3253cc",
+    "actorName": "R66·OpenPLC·qwen-flash 治理修复与自定义API验收/R66 工艺专家·session·7"
+  },
+  "lineRunId": "rr-dfbe26e3",
+  "contextSegmentId": null,
+  "conditionId": null,
+  "baseRecipeVersion": 4,
+  "dispatchRecipeVersion": 4,
+  "resultRecipeVersion": null,
+  "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+  "conditionLabel": "R57·OpenPLC·高通量性能优化基准配方 / v4 / 14 参数 / 0 窗口",
+  "conditionSnapshot": {
+    "params": [
+      {
+        "nodeId": "dw-1076a02f",
+        "value": 4200,
+        "templateRef": "cw-1664a3d2",
+        "min": 3000,
+        "max": 5500,
+        "stepLimit": 50
+      },
+      {
+        "nodeId": "dw-1a7e5be6",
+        "value": 25,
+        "templateRef": "cw-ae897d9d",
+        "min": 15,
+        "max": 45,
+        "stepLimit": 1
+      },
+      {
+        "nodeId": "dw-1fb45e27",
+        "value": 160,
+        "templateRef": "cw-ae897d9d",
+        "min": 120,
+        "max": 180,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-42926931",
+        "value": 189,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-690b60b7",
+        "value": 198,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-85f4dd59",
+        "value": 170,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-9b1a0486",
+        "value": 322.5,
+        "templateRef": "cw-485ffd08",
+        "min": 80,
+        "max": 420,
+        "stepLimit": 5
+      },
+      {
+        "nodeId": "dw-ad3990d1",
+        "value": 130,
+        "templateRef": "cw-ae897d9d",
+        "min": 90,
+        "max": 160,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-b23306d9",
+        "value": 100,
+        "templateRef": "cw-e94fe7fd",
+        "min": 50,
+        "max": 250,
+        "stepLimit": 5
+      },
+      {
+        "nodeId": "dw-b8cbb700",
+        "value": 78,
+        "templateRef": "cw-787c2864",
+        "min": 30,
+        "max": 120,
+        "stepLimit": 10
+      },
+      {
+        "nodeId": "dw-d282ebf3",
+        "value": 280,
+        "templateRef": "cw-ae897d9d",
+        "min": 230,
+        "max": 310,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-d549f7b0",
+        "value": 216,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-de3f0e55",
+        "value": 26,
+        "templateRef": "cw-96e71293",
+        "min": 10,
+        "max": 150,
+        "stepLimit": 1
+      },
+      {
+        "nodeId": "dw-f7d1bc72",
+        "value": 125,
+        "templateRef": "cw-619b53b3",
+        "min": 30,
+        "max": 200,
+        "stepLimit": 5
+      }
+    ],
+    "windows": []
+  },
+  "changes": [
+    {
+      "nodeId": "dw-690b60b7",
+      "fromValue": 198,
+      "toValue": 197,
+      "delta": -1,
+      "templateRef": "cw-ae897d9d",
+      "min": 140,
+      "max": 220,
+      "stepLimit": 2
+    }
+  ],
+  "hypothesis": "R70 L2/L4 单参数受治理试验（SIL 隔离，批次 rr-dfbe2）。假设：横拉Z2温度 198→197°C（-1°C，窗口 140~220 内，单步限内）微调可降低横拉区过热倾向，预期对成品膜厚/双折射率Δn/收缩率无劣化或轻微改善；预期最小有意义效应：Δn 或 Shrink 出现可分辨变化，否则视为 no_resolvable_effect。停止条件：若下发后任一指标（指数83.9/膜厚26.1/Δn0.1325/Haze1.41/TS232.7）越限或出现报警，或稳定窗数据显示明显劣化，则 dcw_judge 判 rollback 并经 recipe_rollback(dispatch=true) 回退。历史记录影响：tuning_history_query 真实回执 lookupId=tlookup-f00d0aee-afa 返回同工况 1 条 th-90303098（Z4 189→190，判定 pending，未见 Z2 相关劣化记录），说明同工况无已知 Z2 负结果，可安全冷启动小步试验；同时因该历史判定未定，本轮保持单参数小步幅（-1°C）以便独立归因，不与 Z4 方向叠加。",
+  "rationale": "",
+  "expected": null,
+  "historyRefs": [
+    {
+      "lookupId": "tlookup-f00d0aee-afa",
+      "recordId": "th-90303098"
+    }
+  ],
+  "executionRequired": true,
+  "definitionStatus": "not_applicable",
+  "executionStatus": "accepted",
+  "verificationStatus": "verified",
+  "dispatch": {
+    "at": "2026-12-29T00:04:45.713+08:00",
+    "total": 1,
+    "verified": 1,
+    "unverified": 0,
+    "failed": 0,
+    "runIds": [
+      "rr-6cce1178"
+    ],
+    "approvalIds": [
+      "ap-fae1401f"
+    ],
+    "perNode": [
+      {
+        "attemptId": "wat-6469b29c-339",
+        "nodeId": "dw-690b60b7",
+        "templateRef": "cw-ae897d9d",
+        "requestedValue": 197,
+        "baselineValue": 198,
+        "actualValue": 197,
+        "readbackValue": 197,
+        "transportAck": "readback-verified",
+        "independentReadback": true,
+        "ok": true,
+        "status": "verified",
+        "message": "写入并回读一致:197 → raw 1970,回读 197(标定后物理值 197)",
+        "runId": "rr-6cce1178",
+        "at": "2026-12-29T00:04:45.713+08:00"
+      }
+    ]
+  },
+  "judgments": [],
+  "assessments": [],
+  "judgeSummary": {
+    "keep": 0,
+    "rollback": 0,
+    "uncertain": 0,
+    "pending": 1,
+    "latest": null
+  },
+  "outcome": "unassessed",
+  "completeness": "complete",
+  "lessons": [],
+  "refs": {
+    "runIds": [
+      "rr-6cce1178"
+    ],
+    "approvalIds": [
+      "ap-fae1401f"
+    ],
+    "optRecordIds": [],
+    "interventionIds": [
+      "intv-my7gwzkc-xpe3l8"
+    ],
+    "claimIds": [],
+    "memoryIds": [],
+    "reportIds": [],
+    "nodeIds": [
+      "dw-1fb45e27",
+      "dw-d282ebf3",
+      "dw-b8cbb700",
+      "dw-1a7e5be6",
+      "dw-ad3990d1",
+      "dw-85f4dd59",
+      "dw-690b60b7",
+      "dw-d549f7b0",
+      "dw-42926931",
+      "dw-9b1a0486",
+      "dw-b23306d9",
+      "dw-de3f0e55",
+      "dw-f7d1bc72",
+      "dw-1076a02f"
+    ],
+    "proposalId": null,
+    "improvementProposalId": null
+  },
+  "links": {},
+  "status": "dispatched",
+  "sourceEventKey": "run-intent:trial:rc-5fd3765f",
+  "createdAt": "2026-12-29T00:04:45.677+08:00",
+  "updatedAt": "2026-12-29T00:04:45.714+08:00",
+  "closedAt": null,
+  "dispatchedAt": "2026-12-29T00:04:45.713+08:00"
+}
