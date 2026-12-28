@@ -27,6 +27,7 @@
 - 国际化：`_i18n-verify-keys.mjs` 通过（zh/en 键数一致、无未解析 key；合并后为 4610/4610，具体以运行输出为准）。
 - 文档一致性：`check-docs-sync.mjs` 通过（130/0）。
 - 各 PR 的 CI 记录：`quick-gate`（typecheck/lint/全量单测/unit-mjs/i18n/CSS/前端生命周期）与 `build-smoke`（生产构建/启动冒烟/dev 冒烟）。
+- 合并后 `main` push CI（run `52235955050`，基于 `a0e09795`）：`quick-gate` 与 `build-smoke` **success**；Deploy Docs run `52235955325` success。
 
 ## 3. 本次实际修复范围
 
