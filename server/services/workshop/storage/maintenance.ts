@@ -206,7 +206,9 @@ const gzipAsync = (buf: Buffer): Promise<Buffer> => new Promise((resolveP, rejec
 })
 const yieldToEventLoop = () => new Promise<void>(resolveP => setImmediate(resolveP))
 
-/** 归档一个完整 UTC 日内早于截止的行：分页 5000 行 → gzip 追加 → 返回 manifest 条目（无行返回 null）。 */
+type ArchivedKey = [number, string, number]
+
+/** 归档一个完整 UTC 日内早于截止的行：分页 gzip 追加，并记录实际写入的行键。 */
 async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
   dayStartMs: number
   dayEndMs: number
@@ -214,7 +216,7 @@ async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
   archiveDir: string
   date: string
   late: boolean
-}): Promise<StorageArchiveEntry | null> {
+}): Promise<{ entry: StorageArchiveEntry, keys: ArchivedKey[][] } | null> {
   // 目录不可用等 → 直接抛出，由调用方记 ok:false；此时源数据一行未动
   mkdirSync(o.archiveDir, { recursive: true })
   const stem = `${table.name}-${o.date}`
@@ -222,21 +224,22 @@ async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
   const tmpFile = `${finalFile}.tmp`
   const cond = condOf(table)
   const hash = createHash('sha256')
-  const select = db.prepare(`SELECT rowid AS __rowid, * FROM ${table.name} WHERE rowid > ? AND ts_ms >= ? AND ts_ms < ? AND ${cond} ORDER BY rowid ASC LIMIT 5000`)
+  const select = db.prepare(`SELECT rowid AS __rowid, * FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND (ts_ms, rowid) > (?, ?) AND ${cond} ORDER BY ts_ms, rowid LIMIT 5000`)
+  const keys: ArchivedKey[][] = []
   let rows = 0
+  let lastTs = o.dayStartMs - 1
   let lastRowid = 0
   let bytes = 0
   const fd = openSync(tmpFile, 'w')
   try {
     for (;;) {
-      const chunk = select.all(lastRowid, o.dayStartMs, o.dayEndMs, ...bindOf(table, o.cutoffMs)) as Array<Record<string, unknown>>
+      const chunk = select.all(o.dayStartMs, o.dayEndMs, lastTs, lastRowid, ...bindOf(table, o.cutoffMs)) as Array<Record<string, unknown> & { __rowid: number, node_id: string, ts_ms: number }>
       if (chunk.length === 0) break
-      const lines = chunk.map((r) => {
-        const copy = { ...r }
-        delete copy.__rowid
-        return JSON.stringify(copy)
-      }).join('\n') + '\n'
-      lastRowid = Number(chunk[chunk.length - 1]!.__rowid)
+      const lines = chunk.map(({ __rowid, ...row }) => JSON.stringify(row)).join('\n') + '\n'
+      const last = chunk[chunk.length - 1]!
+      lastTs = last.ts_ms
+      lastRowid = last.__rowid
+      keys.push(chunk.map(r => [r.__rowid, r.node_id, r.ts_ms]))
       // gzip 走线程池、每页让出事件循环：采集写入与健康探针在归档期间照常运行
       const gz = await gzipAsync(Buffer.from(lines, 'utf8'))
       writeSync(fd, gz)
@@ -259,16 +262,19 @@ async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
   }
   renameSync(tmpFile, finalFile)
   return {
-    id: `arc-${table.name}-${o.date}-${o.late ? 'late-' : ''}${Date.now().toString(36)}`,
-    kind: table.name,
-    dayStartMs: o.dayStartMs,
-    dayEndMs: o.dayEndMs,
-    cutoffMs: o.cutoffMs,
-    file: finalFile,
-    rows,
-    bytes,
-    sha256: hash.digest('hex'),
-    createdAt: new Date().toISOString(),
+    entry: {
+      id: `arc-${table.name}-${o.date}-${o.late ? 'late-' : ''}${Date.now().toString(36)}`,
+      kind: table.name,
+      dayStartMs: o.dayStartMs,
+      dayEndMs: o.dayEndMs,
+      cutoffMs: o.cutoffMs,
+      file: finalFile,
+      rows,
+      bytes,
+      sha256: hash.digest('hex'),
+      createdAt: new Date().toISOString(),
+    },
+    keys,
   }
 }
 
@@ -310,15 +316,20 @@ async function archiveCutoffRange(db: DatabaseSync, table: ArchiveTable, cutoffM
     }
     // 已归档日里后来到达的旧行（离线补采回放等）→ 增量归档后再删，同样不丢数
     const late = ctx.manifest.entries.some(e => e.kind === table.name && e.dayStartMs === dayStartMs)
-    const entry = await archiveDay(db, table, { dayStartMs, dayEndMs, cutoffMs, archiveDir: ctx.archiveDir, date, late })
-    if (!entry) continue
+    const archived = await archiveDay(db, table, { dayStartMs, dayEndMs, cutoffMs, archiveDir: ctx.archiveDir, date, late })
+    if (!archived) continue
+    const { entry, keys } = archived
     ctx.manifest.entries.push(entry)
     writeArchiveManifest(ctx.manifest, ctx.archiveDir)
     out.entries.push(entry)
     out.bytes += entry.bytes
-    const del = db.prepare(`DELETE FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND rowid IN (SELECT rowid FROM ${table.name} WHERE ts_ms >= ? AND ts_ms < ? AND ${cond})`)
-      .run(dayStartMs, dayEndMs, dayStartMs, dayEndMs, ...bind)
-    out.deleted += Number(del.changes || 0)
+    // 只删实际写入的行；归档分页期间新到达的行不一定在文件里。
+    const remove = db.prepare(`DELETE FROM ${table.name} WHERE (node_id, ts_ms) IN (SELECT value ->> 1, value ->> 2 FROM json_each(?)) AND (rowid, node_id, ts_ms) IN (SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?))`)
+    for (const page of keys) {
+      const serialized = JSON.stringify(page)
+      out.deleted += Number(remove.run(serialized, serialized).changes)
+      await yieldToEventLoop()
+    }
   }
   return out
 }
