@@ -374,7 +374,9 @@ for (const scoped of [true, false]) {
     for (const id of [worker.id, cloneId]) {
       const runtime = manager.ensureAgentRuntime(channelId, id)
       assert.ok(runtime)
-      t.mock.method(runtime, 'wakeMailbox', () => { woken.push(id) })
+      t.mock.method(runtime, 'wakeMailbox', () => {
+        woken.push(id)
+      })
     }
     const child = await f.manager.dispatchTask(channelId, parent.assigneeId, {
       parentTaskId: parent.id, assigneeId: worker.id, title: 'Child work',
