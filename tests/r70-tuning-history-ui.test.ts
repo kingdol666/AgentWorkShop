@@ -17,13 +17,18 @@ test('R70-D 调控历史面板契约：按工况分组、详情/回读/统计/�
   assert.match(panel, /clientRequestId/)
   assert.match(panel, /t\('tuningHistory\./)
   const page = read('app/pages/dcw/[id].vue')
-  assert.match(page, /<TuningHistoryPanel/)
+  assert.match(page, /<DcwTuningHistoryPanel/)
+  assert.doesNotMatch(page, /<(?:\/?)TuningHistoryPanel\b/, '必须使用 Nuxt 注册的 DcwTuningHistoryPanel 名称')
   const zh = read('i18n/locales/zh-CN.ts')
   const en = read('i18n/locales/en.ts')
   for (const key of ['title', 'hint', 'empty', 'detail', 'addNote', 'noteSaved', 'verified']) {
     assert.ok(zh.includes(`${key}:`), `zh tuningHistory.${key}`)
     assert.ok(en.includes(`${key}:`), `en tuningHistory.${key}`)
   }
+  assert.match(zh, /apis:\s*'自定义 API'/)
+  assert.match(en, /apis:\s*'Custom API'/)
+  assert.match(read('app/pages/data/index.vue'), /\$t\('data\.tab\.apis'\)/)
+  assert.doesNotMatch(read('app/pages/data/index.vue'), />\s*自定义 API\s*</)
 })
 
 test('R70-D 用户文档、站点导航与文档同步检查已挂接', () => {

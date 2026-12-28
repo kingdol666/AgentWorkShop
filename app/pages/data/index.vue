@@ -41,7 +41,7 @@
         :class="{ on: tab === 'apis' }"
         @click="tab = 'apis'"
       >
-        自定义 API
+        {{ $t('data.tab.apis') }}
       </button>
     </nav>
 
