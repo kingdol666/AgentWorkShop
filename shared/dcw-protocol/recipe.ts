@@ -288,6 +288,8 @@ export interface RecipeRunView {
     ack?: WriteAckLevel
     /** 写后验证结论(readback-verified 不再补验;transport-ack/unverified 经补验归一) */
     verify?: { verdict: 'verified' | 'unverified' | 'failed', attempts: number }
+    /** 设备独立回读值（若有）；不得把写回显值写入此字段 */
+    readback?: number | null
   }>
   /** 批次 ACK 鉴定汇总(2026-10-08;历史批次缺省) */
   ackSummary?: { verified: number, unverified: number, failed: number, total: number }

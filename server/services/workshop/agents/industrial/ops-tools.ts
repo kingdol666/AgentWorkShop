@@ -1607,10 +1607,16 @@ export async function toolRecipeTrial(agentId: string, args: {
     const run = await getDcwController().applyRecipe(recipeId, {
       overrides: list, trial: true, agentDispatch: true, agentApprovalId: gateApprovalId, emergency,
       ...(currentExecutionScope() ? { executionScope: currentExecutionScope() } : {}),
+      tuningMeta: {
+        hypothesis,
+        proposalId: proposalId || undefined,
+        origin: proposalId ? 'proposal' : 'normal',
+      },
       agentTrialMeta: {
         actor: agentId, actorName: agentBadgeLabel(agentId), hypothesis,
         channelId: invocation?.channelId || channelIdOfAgent(agentId),
         ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+        ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
         executionMode: executionModeOfAgent(agentId),
         ...(proposalId ? { proposalId } : {}),
       },
@@ -1792,11 +1798,17 @@ export async function toolRecipeApply(agentId: string, args: {
       agentApprovalId: gateApprovalId,
       emergency,
       ...(currentExecutionScope() ? { executionScope: currentExecutionScope() } : {}),
+      tuningMeta: {
+        rationale: reason,
+        proposalId: proposalId || undefined,
+        origin: proposalId ? 'proposal' : 'normal',
+      },
       agentTrialMeta: {
         actor: agentId,
         actorName: agentBadgeLabel(agentId),
         channelId: invocation?.channelId || channelIdOfAgent(agentId),
         ...(invocation?.agentId === agentId && invocation.taskId ? { taskId: invocation.taskId } : {}),
+        ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
         executionMode: executionModeOfAgent(agentId),
         ...(proposalId ? { proposalId } : {}),
       },

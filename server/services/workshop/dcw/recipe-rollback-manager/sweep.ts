@@ -6,6 +6,7 @@ import { RecipeRollBackManagerRollback } from './rollback'
 import type { OptimizationRecord } from '../../../../../shared/dcw-protocol'
 import { BREACH_THRESHOLD, MAX_AUTO_ROLLBACKS, MIN_WINDOW_MS, RECHECK_MS } from './helpers'
 import { recordOps } from '../../ops/ops'
+import { captureOptimizationJudge } from '../tuning-history'
 
 export abstract class RecipeRollBackManagerSweep extends RecipeRollBackManagerRollback {
   evaluateOpenRecords(now: number): void {
@@ -71,6 +72,21 @@ export abstract class RecipeRollBackManagerSweep extends RecipeRollBackManagerRo
           recipeId: record.recipeId ?? '',
           detail: { breaches: totalBreaches, policy: record.policy },
         })
+        try {
+          captureOptimizationJudge({
+            optRecordId: record.id,
+            runId: record.recipeRunId ?? null,
+            interventionId: record.interventionId ?? null,
+            nodeId: record.nodeId,
+            nodeName: record.nodeName,
+            verdict: 'rollback',
+            reason: record.judge.reason,
+            by: 'system',
+            actor: 'system',
+            at: record.judge.at,
+          })
+        }
+        catch { /* history must not affect sweep */ }
         await this.rollbackRecord(record.id, 'system', 'system')
       }
       else {
@@ -84,6 +100,21 @@ export abstract class RecipeRollBackManagerSweep extends RecipeRollBackManagerRo
         }
         this.repo.updateRecord(record.id, { judge: record.judge, evaluatedAt: record.evaluatedAt })
         this.emit('judged', record)
+        try {
+          captureOptimizationJudge({
+            optRecordId: record.id,
+            runId: record.recipeRunId ?? null,
+            interventionId: record.interventionId ?? null,
+            nodeId: record.nodeId,
+            nodeName: record.nodeName,
+            verdict: 'rollback',
+            reason: record.judge.reason,
+            by: 'system',
+            actor: 'system',
+            at: record.judge.at,
+          })
+        }
+        catch { /* history must not affect sweep */ }
       }
     }
     catch (err) {

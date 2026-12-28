@@ -387,6 +387,11 @@ export async function toolRecipePropose(agentId: string, args: {
       agentApprovalId: decision.id,
       emergency: args.emergency === true || args.emergency === 'true',
       ...(currentExecutionScope() ? { executionScope: currentExecutionScope() } : {}),
+      tuningMeta: {
+        hypothesis: chosen.name,
+        rationale: chosen.rationale,
+        origin: 'proposal',
+      },
       agentTrialMeta: {
         actor: agentId,
         actorName: agentBadgeLabel(agentId),
