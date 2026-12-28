@@ -80,7 +80,7 @@ async function load(): Promise<void> {
     const r = await apiFetch<{ dir: string, prompts: Array<{ name: string, content: string }> }>({ base: '/api/system/prompts' })
     prompts.value = r.prompts || []
     dir.value = r.dir || ''
-    names.value = prompts.value.map(p => p.name).filter(n => n.startsWith('mode-') || ['worker-workflow', 'lead-supervise', 'system-manual'].includes(n))
+    names.value = prompts.value.map(p => p.name).filter(n => n.startsWith('mode-') || ['worker-workflow', 'lead-supervise', 'system-manual', 'rsi-loop', 'rsi-loop.en'].includes(n))
     if (!selected.value && names.value.length) {
       selected.value = names.value.includes('mode-observe') ? 'mode-observe' : names.value[0]!
       pick()

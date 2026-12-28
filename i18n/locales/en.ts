@@ -322,6 +322,8 @@ export default {
       desc: 'Compose role/scenario prompts, multi-dimensional slots, supported harness model settings, and tool/Skill/MCP capability switches; publish immutable revisions and bind them to Channel members. Switches only select; invocation remains constrained by system, Channel/Project, role and harness.',
       refresh: 'Refresh',
       create: 'New prefab',
+      template: 'Internal template',
+      fromTemplate: 'Load template draft',
       created: 'Draft created',
       saved: 'Draft saved',
       empty: 'No AgentPrefabs',
