@@ -1,0 +1,21 @@
+{
+  "builtFrom": "main 254490ed + local version override 0.39.0",
+  "baseMain": "254490ed",
+  "candidateVersion": "0.39.0",
+  "installer": "D:/tmp/aw-r70/desktop-release/out-0390/AgentWorkShop-Setup-0.39.0-win-x64.exe",
+  "installerBytes": 438968383,
+  "installerSha256": "0474d1143229f924be3f23f1c9ef35aaf7cb2a6201ebfcd9156a819098fa30be",
+  "tgzSha256": "a8415bbfb45718395fc719979d58d2d564300569510c12b441567132129b716b",
+  "node": "v24.19.0",
+  "installLog": [
+    "start 18:48:12",
+    "exitcode 0 at 19:11:55",
+    "installed DisplayVersion 0.39.0",
+    "install-done"
+  ],
+  "registry": {
+    "displayName": "AgentWorkShop 0.39.0",
+    "displayVersion": "0.39.0"
+  },
+  "installedExe": "C:/Users/87287/AppData/Local/Programs/agentworkshop/AgentWorkShop.exe"
+}

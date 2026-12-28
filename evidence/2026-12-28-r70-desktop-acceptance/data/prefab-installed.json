@@ -1,0 +1,15 @@
+{
+  "opts": [
+    "RSI 闭环工艺专家",
+    "RSI 闭环主管"
+  ],
+  "lead": "RSI 闭环主管",
+  "selected": "RSI 闭环主管",
+  "rowsBefore": 1,
+  "rows": 15,
+  "hasForm": true,
+  "tuning": true,
+  "historyRefs": true,
+  "name": "RSI 闭环主管",
+  "promptSnip": "主管作业：1) line_context 与 daq_query 核实工况/指标；2) 调 tuning_history_query 记录 lookupId/th-*，任务单中明确同工况、其它工况不可直接迁移与历史为不可信参考；3) dispatch_task 派发时要求 worker 查史、声明 hypothesis、给出停止条件，并要求后续工具传 history_lookup_id 与 history_record_ids；4) 复核 worker 的调度只认先于候选/审批的记录查询回执与真实 th-* 引用，并核对独立回读、统计效果与处置；5) 汇总共享记忆/报告，必要时请人类裁决，不绕过 HITL/单步/运行门，不宣布未经证实的改善。"
+}
