@@ -3,7 +3,7 @@
  * 产线运行控制 —— 开跑必设配方;窗口内数采逐样本打标。
  * 运行态 ls 由页面(server 权威)下发;产品/配方选择经 v-model 就地读写页面状态。
  */
-import { computed, ref } from 'vue'
+import { computed, getCurrentInstance, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import type { LineRunState, ProductView, RecipeView } from '#shared/dcw-protocol'
 import { apiFetch } from '@/app/composables/workshop/apiClient'
@@ -21,7 +21,10 @@ const props = defineProps<{
   lineMsg: string
   lineErr: string
 }>()
-const { t } = useI18n()
+function t(key: string): string {
+  const fn = getCurrentInstance()?.appContext?.config?.globalProperties?.$t as ((k: string) => string) | undefined
+  return typeof fn === 'function' ? fn(key) : key
+}
 
 const snapshotUnknown = computed(() => props.snapshotStatus === 'refreshing' || props.snapshotStatus === 'stale')
 
