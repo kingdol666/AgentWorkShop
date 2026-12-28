@@ -14,6 +14,8 @@ export const useWsConnectionStore = defineStore('workshop.connection', {
     cursors: {} as Record<string, number>,
     lastDataAt: 0,
     pendingReplay: false,
+    // The socket can reopen before the active conversation has refreshed its history and requests.
+    sessionSync: null as { channelId: string, sessionId: string, status: 'syncing' | 'failed' } | null,
     lastError: '' as string,
     retryCount: 0,
   }),

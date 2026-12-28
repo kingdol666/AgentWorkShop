@@ -10,6 +10,7 @@
  * 弹窗与面板经 v-model 就地读写 composable 持有的同一份状态,不产生第二副本。
  */
 import { useDcwAddNode } from './composables/useDcwAddNode'
+import { countReceipts, receiptOf } from './composables/writeReceipt'
 import { useDcwDetailScope } from './composables/useDcwDetailScope'
 import { useDcwDetailTemplates } from './composables/useDcwDetailTemplates'
 import { useDcwLedger } from './composables/useDcwLedger'
@@ -67,7 +68,7 @@ function openMesArtifacts(nodeId: string): void {
   mesArtifactsOpen.value = true
 }
 const { tplOpen, tplSaving, tplError, tplOk, tplForm, tplIcons, builtinCount, customCount, openTplModal, doCreateTemplate } = tplCtl
-const { approvalItems, approvalComments, approvalDecidingId, approvalRemainingSec, approvalAgentName, approvalNodeName, loadError: approvalLoadError, decisionError: approvalDecisionError, decideApproval } = approvals
+const { canApprove, uncertain, decisions, recheck, approvalItems, approvalComments, approvalDecidingId, approvalRemainingSec, approvalAgentName, approvalNodeName, loadError: approvalLoadError, decisionError: approvalDecisionError, decideApproval } = approvals
 const { items: expItems, decidingId: expDecidingId, decideError: expDecideError, decide: decideExp } = expConfirms
 const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, decideGate: decideRecipeGate } = recipeDispatch
 </script>
@@ -231,11 +232,53 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       {{ approvalLoadError }}
     </p>
 
+    <div
+      v-if="(approvalItems.length || rdItems.length || rdGateItems.length || approvalLoadError) && (!canApprove || uncertain.size)"
+      class="approval-refresh"
+      role="status"
+    >
+      <span>{{ $t(uncertain.size ? 'dcwDetail.approvalUnknown' : 'dcwDetail.checkContext') }}</span>
+      <button
+        type="button"
+        class="mini-btn"
+        :disabled="!!approvalDecidingId"
+        @click="recheck"
+      >
+        {{ $t('sessionThread.control.refresh') }}
+      </button>
+    </div>
+    <section
+      v-for="result in decisions"
+      :key="result.id"
+      class="aw-tile decision-result"
+      role="status"
+    >
+      <b>{{ result.label }} · {{ $t(result.status) }}</b>
+      <span v-if="result.execution?.message">{{ result.execution.message }}</span>
+      <span v-if="result.execution?.results?.length">
+        {{ $t('dcwDetail.receiptSummary', countReceipts(result.execution.results)) }}
+      </span>
+      <div
+        v-for="(entry, index) in result.execution?.results"
+        :key="index"
+      >
+        {{ entry.nodeId ? dcw.nodeById(entry.nodeId)?.name ?? entry.nodeId : '—' }}
+        <DcwReceiptBadge
+          :receipt="receiptOf(entry)"
+          :simulated="result.simulated"
+        />
+        {{ entry.message }}
+      </div>
+    </section>
+
     <!-- 本产线参数写入及启停审批 -->
     <DcwParamApprovalCard
       v-if="approvalItems.length"
       v-model:comments="approvalComments"
+      :uncertain="uncertain"
       :items="approvalItems"
+      :node-by-id="dcw.nodeById"
+      :can-approve="canApprove"
       :deciding-id="approvalDecidingId"
       :remaining-sec="approvalRemainingSec"
       :agent-name="approvalAgentName"
@@ -247,7 +290,10 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
     <DcwRecipeDispatchApprovalCard
       v-if="rdItems.length"
       v-model:comments="approvalComments"
+      :uncertain="uncertain"
       :items="rdItems"
+      :simulated="line.simulated === true"
+      :ready="canApprove"
       :deciding-id="approvalDecidingId"
       :remaining-sec="approvalRemainingSec"
       @decide="decideRecipeDispatch"
@@ -257,7 +303,9 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
     <DcwRecipeGateApprovalCard
       v-if="rdGateItems.length"
       v-model:comments="approvalComments"
+      :uncertain="uncertain"
       :items="rdGateItems"
+      :ready="canApprove"
       :deciding-id="approvalDecidingId"
       :remaining-sec="approvalRemainingSec"
       @decide="decideRecipeGate"
@@ -404,7 +452,8 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
 
     <!-- 写历史 -->
     <DcwWriteHistoryCard
-      v-if="lineHistory.length"
+      :line="line"
+      :line-nodes="lineNodes"
       :line-history="lineHistory"
     />
 
@@ -445,6 +494,24 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
 </template>
 
 <style scoped>
+.decision-result, .approval-refresh {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.approval-refresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-dot);
+  border-radius: var(--radius-panel);
+}
+
 .gateway-scope { min-width: 0; border-inline-start: 3px solid var(--line-strong); padding-inline-start: 10px; }
 .gateway-scope h2 { margin: 0 0 6px; font-size: var(--fs-title); color: var(--ink); }
 .page { min-width: 0; }

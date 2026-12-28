@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue'
+import { receiptOf } from './writeReceipt'
 import { useDcwStream } from '~/composables/workshop/useDcwStream'
 
 /**
@@ -16,13 +17,14 @@ export function useDcwWrites() {
   const writeOk = ref('')
 
   async function doWrite(nodeId: string, value: number): Promise<void> {
+    if (writingId.value) return
     writingId.value = nodeId
     writeError.value = ''
     writeOk.value = ''
     try {
       const outcome = await dcw.writeFromSnapshot(nodeId, value)
       if (outcome.ok) {
-        writeOk.value = t('dcwDetail.k1alcbyu182', { p0: dcw.nodeById(nodeId)?.name ?? nodeId, p1: outcome.message })
+        writeOk.value = [dcw.nodeById(nodeId)?.name ?? nodeId, t(`operations.ack.${receiptOf(outcome)}`), outcome.message].filter(Boolean).join(' · ')
         setInputs[nodeId] = ''
       }
       else {

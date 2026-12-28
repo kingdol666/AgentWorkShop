@@ -141,7 +141,12 @@ export function useWorkshopWs() {
         conn.state = state
         conn.retryCount = retry
         // 重连成功 → 通知按游标补拉(REST 是事实源;与直播帧按 eventId 合并,幂等)
-        if (state === 'open') void useNotificationsStore().backfill()
+        const pending = useHitlStore()
+        if (state === 'open') {
+          void useNotificationsStore().backfill()
+          if (userStore.isLoggedIn) void pending.loadSnapshot()
+        }
+        else pending.invalidate()
       },
       // 断线且有订阅游标 → 重连后待对齐(状态条"同步中"提示)
       () => { conn.pendingReplay = true },

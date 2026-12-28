@@ -10,7 +10,7 @@
  * 不持有第二份状态(切换条的双向绑定直接写回页面持有的 view)。
  */
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
-import type { WsState } from '@/app/stores/workshop/connection'
+import { useWsConnectionStore, type WsState } from '@/app/stores/workshop/connection'
 import type { CenterView } from '@/app/pages/workshop/composables/useWorkspaceShell'
 import WorkbenchNotificationBell from './WorkbenchNotificationBell.vue'
 import BackendStatusButton from '@/app/components/backend/BackendStatusButton.vue'
@@ -47,6 +47,17 @@ const emit = defineEmits<{
 }>()
 
 const entities = useEntitiesStore()
+const connection = useWsConnectionStore()
+const { t } = useI18n()
+const detailsOpen = ref(false)
+const recovering = computed(() => connection.sessionSync?.channelId === props.channelId && connection.sessionSync?.status)
+const status = computed(() => {
+  if (props.connState !== 'open' && (connection.retryCount || connection.pendingReplay)) return t('sessionThread.control.reconnecting')
+  if (props.connState === 'open' && (recovering.value || connection.pendingReplay)) {
+    return t(recovering.value === 'failed' ? 'sessionThread.control.stale' : 'sessionThread.control.syncing')
+  }
+  return t(`wsView.connection.${props.connState}`)
+})
 /** 标题文字:实体基线未到时退化为 id 前 8 位(可读占位,不是第二个名字来源) */
 const channelLabel = computed(() => {
   const id = props.channelId
@@ -110,20 +121,37 @@ defineExpose({ focusDrawerTrigger })
       >
         <span class="i-tabler-list-details im-pop" />
       </button>
-      <span
+      <a-popover
         v-if="channelId"
-        class="ws-state"
-        :class="{ 'is-live': connState === 'open' }"
-        :title="$t('wsView.eventSequence', { seq: lastSeq })"
-        role="status"
+        v-model:open="detailsOpen"
+        trigger="click"
+        placement="bottomRight"
+        :title="$t('sessionThread.control.details')"
       >
-        <span
-          class="dot"
-          :style="{ background: stateColor }"
-          aria-hidden="true"
-        />
-        <span class="state-label">{{ $t(`wsView.connection.${connState}`) }}</span>
-      </span>
+        <template #content>
+          <div>{{ channelLabel }} · {{ status }}</div>
+          <div>{{ $t('wsView.eventSequence', { seq: lastSeq }) }}</div>
+        </template>
+        <button
+          type="button"
+          class="ws-state"
+          :aria-expanded="detailsOpen"
+          :aria-label="`${status} · ${$t('sessionThread.control.details')}`"
+          :title="$t('sessionThread.control.details')"
+          @keydown.esc="detailsOpen = false"
+        >
+          <span
+            class="dot"
+            :style="{ background: recovering || connection.pendingReplay ? 'var(--tone-warning-dot)' : stateColor }"
+            aria-hidden="true"
+          />
+          <span class="state-label">{{ status }}</span>
+          <span
+            class="i-tabler-chevron-down"
+            aria-hidden="true"
+          />
+        </button>
+      </a-popover>
       <button
         class="pane-toggle im"
         :class="{ off: !rightOpen }"
@@ -235,12 +263,17 @@ defineExpose({ focusDrawerTrigger })
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  min-height: 30px;
+  min-height: 36px;
   padding-inline: 8px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--chat-ink-soft);
   white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
 }
+.ws-state:hover, .ws-state[aria-expanded='true'] { background: var(--ws-hover); }
 .pane-toggle {
   display: inline-grid;
   flex: none;
@@ -271,6 +304,7 @@ defineExpose({ focusDrawerTrigger })
 @media (prefers-reduced-motion: no-preference) {
   .pane-toggle:active { transform: scale(0.96); }
 }
+.ws-state:focus-visible,
 .pane-toggle:focus-visible,
 .right :deep(.hitl-bell:focus-visible),
 .right :deep(.wb-bell:focus-visible) {
@@ -330,13 +364,8 @@ defineExpose({ focusDrawerTrigger })
 }
 @media (max-width: 640px) {
   .ws-state { padding-inline: 4px; }
-  .ws-state.is-live .state-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+  .ws-state { gap: 4px; }
+  .ws-state .i-tabler-chevron-down { display: none; }
   .chan-hash { display: none; }
 }
 /* 320px 级窄机：右侧 8 件套（服务态/审批/通知/两抽屉/A2A/命令面板）会把标题区挤出视口。
@@ -345,12 +374,13 @@ defineExpose({ focusDrawerTrigger })
 @media (max-width: 420px) {
   .topbar { gap: 6px; padding-inline: 10px; }
   .left { flex: 1 1 4rem; gap: 4px; }
-  .right { gap: 2px; }
+  .right { flex-wrap: wrap; gap: 2px; justify-content: flex-end; max-width: 100%; }
   .right > .pane-toggle:not(.toggle-left-narrow) { display: none; }
   .right :deep(.backend-status-btn .status-label) { display: none; }
   .ws-state { padding-inline: 2px; }
 }
 @media (pointer: coarse) {
+  .ws-state { min-height: 44px; }
   .pane-toggle,
   .right :deep(.hitl-bell),
   .right :deep(.wb-bell) { width: 44px; height: 44px; }

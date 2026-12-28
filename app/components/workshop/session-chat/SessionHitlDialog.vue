@@ -37,6 +37,7 @@ interface ApprovalRow {
 
 const props = defineProps<{
   items: AepHitlItem[]
+  paused?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -47,6 +48,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const {
   HITL_KINDS,
+  synchronized,
   hitlKindLabel,
   permsKnown,
   canAnswer,
@@ -96,9 +98,10 @@ const queueIndex = computed(() => {
 const isQuestionCurrent = computed(() => (current.value ? isQuestion(current.value) : false))
 const questions = computed<AepHitlQuestion[]>(() => (current.value ? questionsOf(current.value) : []))
 const permsLoading = computed(() => (current.value ? !permsKnown(current.value) : false))
+const waitingForSync = computed(() => props.paused || (!!current.value && !synchronized(current.value)))
 const answerable = computed(() => {
   const item = current.value
-  if (!item || !HITL_KINDS.includes(item.kind) || !permsKnown(item)) return false
+  if (waitingForSync.value || !item || !HITL_KINDS.includes(item.kind) || !permsKnown(item)) return false
   return canAnswer(item)
 })
 const unknownEngine = computed(() => (current.value ? !HITL_KINDS.includes(current.value.kind) : false))
@@ -278,7 +281,7 @@ function chooseFor(question: AepHitlQuestion, label: string): void {
 
 async function onSubmitQuestion(): Promise<void> {
   const item = current.value
-  if (!item || submitting.value) return
+  if (!item || !answerable.value || submitting.value || expired.value) return
   submitting.value = true
   try {
     if (await submitQuestion(item)) advanceAfterAnswer()
@@ -290,7 +293,7 @@ async function onSubmitQuestion(): Promise<void> {
 
 async function onApproval(confirmed: boolean): Promise<void> {
   const item = current.value
-  if (!item || submitting.value || expired.value) return
+  if (!item || !answerable.value || submitting.value || expired.value) return
   if (confirmed && structuredApproval.value && !choiceReady.value) return
   const choice = confirmed && structuredApproval.value ? selectedChoice.value : undefined
   const comment = item.kind === 'dcw-approval' ? comments.value[keyOf(item)]?.trim() : undefined
@@ -305,7 +308,7 @@ async function onApproval(confirmed: boolean): Promise<void> {
 
 async function onNativeOption(response: string): Promise<void> {
   const item = current.value
-  if (!item || submitting.value) return
+  if (!item || !answerable.value || submitting.value || expired.value) return
   submitting.value = true
   try {
     if (await submitNativeOption(item, response)) advanceAfterAnswer()
@@ -317,7 +320,7 @@ async function onNativeOption(response: string): Promise<void> {
 
 async function onCancelRequest(): Promise<void> {
   const item = current.value
-  if (!item || submitting.value) return
+  if (!item || !answerable.value || submitting.value || expired.value) return
   submitting.value = true
   try {
     if (await submitCancel(item)) advanceAfterAnswer()
@@ -441,7 +444,14 @@ defineExpose({ open: openItem, close })
         </div>
 
         <div
-          v-if="permsLoading"
+          v-if="waitingForSync"
+          class="shd-note"
+          role="status"
+        >
+          {{ t('sessionThread.control.incomplete') }}
+        </div>
+        <div
+          v-else-if="permsLoading"
           class="shd-note"
         >
           {{ t('chatSessions.hitl.permissionsLoading') }}

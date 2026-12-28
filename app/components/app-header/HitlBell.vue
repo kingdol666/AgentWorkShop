@@ -173,6 +173,12 @@ const {
             {{ t('appHeader.hitlEngineNote') }}
           </div>
           <div
+            v-else-if="!hitl.synchronized(item)"
+            class="hitl-answer-note"
+          >
+            {{ t('sessionThread.control.incomplete') }}
+          </div>
+          <div
             v-else-if="!permsKnown(item)"
             class="hitl-answer-note"
           >

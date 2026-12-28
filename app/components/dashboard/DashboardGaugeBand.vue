@@ -1,87 +1,118 @@
 <script setup lang="ts">
-/**
- * 仪表盘量规统计带 —— 一排 6 格仪表读数(KPI)。
- * 纯呈现:读数由页面下发,组件不取数;列数按可用宽度收敛靠 .aw-gauge-band 的 --cols。
- */
 defineProps<{
-  linesActive: number | null
-  linesTotal: number | null
-  dcwOnline: number | null
-  dcwTotal: number | null
-  daqOnline: number | null
-  daqTotal: number | null
-  samplesStored: number | null
-  /** 本次运行新增入库数(累计值来自时序库、跨重启保持;并排显示免得重启后被误读成归零) */
+  secondary?: boolean
+  loading?: boolean
+  linesActive?: number | null
+  linesTotal?: number | null
+  dcwOnline?: number | null
+  dcwTotal?: number | null
+  daqOnline?: number | null
+  daqTotal?: number | null
+  samplesStored?: number | null
   samplesStoredSession?: number | null
-  writeRate: number | null
-  /** null = 告警快照未成功加载;0 = 已确认无告警(不能把确认零显示成未知) */
-  alarmCount: number | null
+  writeRate?: number | null
+  alarmCount?: number | null
+  approvalCount?: number | null
 }>()
-
 const { t } = useI18n()
 </script>
 
 <template>
-  <!-- 量规统计带:一块仪表盘,不是一排各自为政的卡(底部量程刻度是签名) -->
-  <div class="aw-gauge-band aw-stagger">
-    <div class="aw-gauge">
-      <span class="aw-gauge-label">{{ t('home.kpi.lines') }}</span>
-      <span class="aw-gauge-value">
-        <span class="aw-readout">{{ linesActive ?? "—" }}<small v-if="linesTotal !== null">/{{ linesTotal }}</small></span>
-      </span>
-    </div>
-    <div class="aw-gauge">
-      <span class="aw-gauge-label">{{ t('home.kpi.dcwNodes') }}</span>
-      <span class="aw-gauge-value">
-        <span class="aw-readout">{{ dcwOnline ?? "—" }}<small v-if="dcwTotal !== null">/{{ dcwTotal }}</small></span>
-      </span>
-    </div>
-    <div class="aw-gauge">
-      <span class="aw-gauge-label">{{ t('home.kpi.daqNodes') }}</span>
-      <span class="aw-gauge-value">
-        <span class="aw-readout">{{ daqOnline ?? "—" }}<small v-if="daqTotal !== null">/{{ daqTotal }}</small></span>
-      </span>
-    </div>
-    <div
-      class="aw-gauge"
-      :title="samplesStored !== null || samplesStoredSession != null ? t('home.kpi.samplesTip') : undefined"
+  <section
+    v-if="!secondary"
+    class="readings"
+    :class="{ loading }"
+    :aria-busy="loading"
+    :aria-label="t('home.overview.title')"
+  >
+    <NuxtLink to="/dcw">
+      <span><i class="i-tabler-building-factory-2" />{{ t('home.kpi.lines') }}</span>
+      <strong>{{ linesActive ?? "—" }}<small v-if="linesTotal != null"> / {{ linesTotal }}</small></strong>
+    </NuxtLink>
+    <NuxtLink to="/daq">
+      <span><i class="i-tabler-activity" />{{ t('home.overview.count') }}</span>
+      <strong>{{ daqOnline ?? "—" }}<small v-if="daqTotal != null"> / {{ daqTotal }}</small></strong>
+    </NuxtLink>
+    <a href="#dashboard-queue">
+      <span><i class="i-tabler-alert-circle" />{{ t('home.kpi.alarms') }}</span>
+      <strong :class="{ danger: (alarmCount ?? 0) > 0 }">{{ alarmCount ?? "—" }}</strong>
+    </a>
+    <a href="#dashboard-queue">
+      <span><i class="i-tabler-clipboard-check" />{{ t('home.overview.approval') }}</span>
+      <strong :class="{ warning: (approvalCount ?? 0) > 0 }">{{ approvalCount ?? "—" }}</strong>
+    </a>
+  </section>
+  <section
+    v-else
+    class="readings secondary"
+    :aria-label="t('home.overview.diagnostics')"
+  >
+    <NuxtLink to="/dcw">
+      <span>{{ t('home.kpi.dcwNodes') }}</span>
+      <strong>{{ dcwOnline ?? "—" }}<small v-if="dcwTotal != null"> / {{ dcwTotal }}</small></strong>
+    </NuxtLink>
+    <NuxtLink
+      to="/daq"
+      :title="t('home.kpi.samplesTip')"
     >
-      <span class="aw-gauge-label">{{ t('home.kpi.samples') }}</span>
-      <span class="aw-gauge-value">
-        <span class="aw-readout">{{ samplesStored ?? "—" }}<small
-          v-if="samplesStoredSession != null"
-          :title="t('home.kpi.samplesSessionTip')"
-        > +{{ samplesStoredSession }} {{ t('home.kpi.samplesSession') }}</small></span>
-      </span>
-    </div>
-    <div class="aw-gauge">
-      <span class="aw-gauge-label">{{ t('home.kpi.writeRate') }}</span>
-      <span class="aw-gauge-value">
-        <span class="aw-readout">{{ writeRate ?? "—" }}<small v-if="writeRate !== null">%</small></span>
-      </span>
-    </div>
-    <div
-      class="aw-gauge"
-      :class="{ 'is-alarm': (alarmCount ?? 0) > 0 }"
-    >
-      <span class="aw-gauge-label">{{ t('home.kpi.alarms') }}</span>
-      <span class="aw-gauge-value">
-        <span class="aw-readout">{{ alarmCount ?? "—" }}</span>
-      </span>
-    </div>
-  </div>
+      <span>{{ t('home.kpi.samples') }}</span>
+      <strong>{{ samplesStored ?? "—" }}<small
+        v-if="samplesStoredSession != null"
+        :title="t('home.kpi.samplesSessionTip')"
+      > +{{ samplesStoredSession }} {{ t('home.kpi.samplesSession') }}</small></strong>
+    </NuxtLink>
+    <NuxtLink to="/operations">
+      <span>{{ t('home.kpi.writeRate') }}</span>
+      <strong>{{ writeRate ?? "—" }}<small v-if="writeRate != null">%</small></strong>
+    </NuxtLink>
+  </section>
 </template>
 
 <style scoped>
-/* ---------- 量规统计带:列数按可用宽度收敛(6 → 3 → 2,永不挤成一条) ---------- */
-.aw-gauge-band {
-  --cols: 6;
-  margin-bottom: var(--gap-block);
+.readings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 16px 0;
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
 }
-@media (max-width: 1240px) {
-  .aw-gauge-band { --cols: 3; }
+.readings > a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 clamp(16px, 2vw, 32px);
+  color: var(--ink);
+  text-decoration: none;
 }
-@media (max-width: 720px) {
-  .aw-gauge-band { --cols: 2; }
+.readings > a + a::before {
+  position: absolute;
+  inset: 4px auto 4px 0;
+  width: 1px;
+  content: '';
+  background: var(--line);
+}
+.readings a:hover > span { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.readings a:focus-visible { outline-offset: -2px; }
+.readings span { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-soft); }
+.readings i { flex: 0 0 auto; font-size: 17px; }
+.readings strong { margin-top: auto; font-size: 32px; font-weight: 600; line-height: 1.16; overflow-wrap: anywhere; }
+.readings small { font-size: 15px; font-weight: 450; color: var(--ink-soft); }
+.danger { color: var(--tone-danger-dot); }
+.warning { color: var(--tone-warning-dot); }
+.loading strong { width: 72px; color: transparent; background: var(--paper-deep); border-radius: 6px; }
+.secondary { grid-template-columns: 1fr 1.55fr 1fr; }
+.secondary strong { font-size: 24px; }
+.secondary small { font-size: 13px; }
+@media (max-width: 767px) {
+  .readings { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; padding: 12px 0; }
+  .readings > a { gap: 4px; padding: 0 12px; }
+  .readings > a:nth-child(odd)::before { display: none; }
+  .readings span { gap: 4px; font-size: 13px; }
+  .readings strong { font-size: 25px; }
+  .secondary > a:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .secondary > a:nth-child(2)::before { display: none; }
+  .secondary > a:nth-child(3)::before { display: block; }
 }
 </style>

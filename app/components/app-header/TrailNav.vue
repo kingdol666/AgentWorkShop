@@ -121,15 +121,15 @@ const closeWaypoint = (path: string) => {
   flex: 0 0 auto;
   gap: 6px;
   align-items: center;
-  height: 30px;
+  height: 34px;
   padding: 0 11px;
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--app-text, var(--ink-soft));
   cursor: pointer;
-  background: var(--paper-deep);
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
@@ -151,9 +151,10 @@ const closeWaypoint = (path: string) => {
 }
 
 .trail-node.active {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .node-icon {
@@ -170,7 +171,7 @@ const closeWaypoint = (path: string) => {
 }
 
 /* 标签关闭钮:槽位常驻(零布局抖动),悬停标签时图标淡入展开(浏览器页签交互);
- * 当前页签(朱砂底)用白色保证对比 */
+ * 当前页签沿用强调色 */
 .node-close {
   display: inline-flex;
   flex: 0 0 auto;
@@ -210,11 +211,11 @@ const closeWaypoint = (path: string) => {
 }
 
 .trail-node.active .node-close {
-  color: color-mix(in srgb, var(--on-accent) 85%, transparent);
+  color: var(--accent-strong);
 }
 
 .trail-node.active .node-close:hover {
-  color: var(--on-accent);
+  color: var(--accent-strong);
   background: color-mix(in srgb, var(--on-accent) 18%, transparent);
 }
 

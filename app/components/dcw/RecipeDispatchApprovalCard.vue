@@ -1,10 +1,14 @@
 <script setup lang="ts">
 /** 配方整包方案与优化器下发审批。批准时提交选中方案的下标。 */
 import { computed, ref } from 'vue'
+import { approvalLabel } from '../../pages/dcw/composables/writeReceipt'
 import { isApprovablePackage, type RecipeDispatchApprovalRow, type RecipeProposePayload } from '../../pages/dcw/composables/useRecipeDispatchApprovals'
 
 const props = defineProps<{
   items: RecipeDispatchApprovalRow[]
+  ready: boolean
+  uncertain: Set<string>
+  simulated?: boolean
   decidingId: string
   remainingSec: (row: RecipeDispatchApprovalRow) => number
 }>()
@@ -15,7 +19,7 @@ const selected = ref<Record<string, number>>({})
 const rows = computed(() => props.items.map((row) => {
   const payload = row.proposal
   const choice = selected.value[row.id]
-  const canApprove = choice !== undefined && isApprovablePackage(payload?.packages[choice])
+  const canApprove = props.ready && choice !== undefined && isApprovablePackage(payload?.packages[choice])
   return { row, payload, choice, canApprove }
 }))
 
@@ -179,15 +183,15 @@ function totalParams(payload: RecipeProposePayload): number {
             v-if="payload"
             class="mini-btn rp-ok"
             type="button"
-            :disabled="!!decidingId || remainingSec(row) === 0 || !canApprove"
+            :disabled="!!decidingId || uncertain.has(row.id) || remainingSec(row) === 0 || !canApprove"
             @click="emit('decide', row.id, true, choice)"
           >
-            {{ $t('recipePropose.approveBtn') }}
+            {{ $t(row.optimizer ? approvalLabel(true, simulated) : 'recipePropose.approveBtn') }}
           </button>
           <button
             class="mini-btn danger"
             type="button"
-            :disabled="!!decidingId || remainingSec(row) === 0"
+            :disabled="!!decidingId || uncertain.has(row.id) || remainingSec(row) === 0"
             @click="emit('decide', row.id, false)"
           >
             {{ $t('recipePropose.rejectBtn') }}

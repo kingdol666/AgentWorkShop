@@ -163,6 +163,28 @@ function setupDaqAlarms() {
   return { useDaq, requests, emit }
 }
 
+test('DAQ drops late and foreign samples and clears the previous error on recovery', async (t) => {
+  const { useDaq, emit } = setupDaqAlarms()
+  const daq = useDaq()
+  t.after(daq.ensureWsFeed())
+  const source = { nodeId: 'n1', lineId: 'l1', templateRef: 'temp-tc' }
+  const at = '2026-12-12T00:00:02Z'
+  emit('daq.node.changed', { op: 'added', node: { ...source, id: 'n1', lastError: 'offline', state: 'offline' } })
+  emit('daq.reading', { ...source, at, value: 0, quality: 'good', state: 'ok' })
+  emit('daq.reading', { ...source, at, value: 8, lineId: 'l2' })
+  await new Promise(resolve => setTimeout(resolve, 550))
+  assert.equal(daq.nodeById('n1')?.lastError, null)
+  assert.equal(daq.nodeById('n1')?.value, 0)
+  const frame = { ...source, kind: 'vector', metrics: { avg: 16 }, state: 'ok', at: '2026-12-12T00:00:03Z' }
+  emit('daq.frame', { ...frame, at: '2026-12-12T00:00:01Z' })
+  emit('daq.frame', { ...frame, lineId: null })
+  emit('daq.frame', { ...frame, templateRef: 'other' })
+  assert.equal(daq.nodeById('n1')?.value, 0)
+  assert.equal(daq.frames.n1, undefined)
+  emit('daq.frame', frame)
+  assert.equal(daq.nodeById('n1')?.value, 16)
+})
+
 function mountDashboard(t: { after: (fn: () => void) => void }, source = setupDaqAlarms()) {
   const queue = loadSource('app/components/dashboard/DashboardAlarmQueue.vue', {
     '@/app/utils/alarm-presentation': { alarmAge, alarmRuleView, splitAlarmNode },
@@ -173,7 +195,8 @@ function mountDashboard(t: { after: (fn: () => void) => void }, source = setupDa
   let poll = noop
   const dcw = { lines: [], controller: {}, load: noop, ensureWsFeed: () => noop }
   const { default: page } = loadSource('app/pages/index.vue', {
-    './composables/useDashboardData': { useDashboardData: () => ({ site: {}, daq, dcw, linesActive: [], lineCards: [], pushTrend: noop, loadHarnesses: noop, harnesses: [], alarmCount: Vue.computed(() => daq.alarms.length) }) },
+    '~/stores/workshop/connection': { useWsConnectionStore: () => ({ state: 'open' }) },
+    './composables/useDashboardData': { useDashboardData: () => ({ site: {}, daq, dcw, hitl: { snapshotLoaded: true }, pending: Vue.computed(() => []), approvalCount: 0, issues: [], lineNames: {}, linesActive: [], lineCards: [], pushTrend: noop, loadHarnesses: noop, harnesses: [], alarmCount: Vue.computed(() => daq.alarms.length) }) },
     './composables/useDashboardCharts': { useDashboardCharts: () => ({}) },
     '@/app/composables/workshop/useVisibleInterval': { useVisibleInterval: (cb: () => void) => { poll = cb } },
     '@/app/components/dashboard/DashboardAlarmQueue.vue': { ...queue, __esModule: true },

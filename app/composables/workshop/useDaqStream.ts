@@ -168,9 +168,12 @@ const createStore = () => {
     // hist 逐帧入账(趋势连续性);value/state/lastAt 取每节点最新帧,一次响应式提交
     const latest = new Map<string, AepDaqReading>()
     for (const r of batch) {
-      latest.set(r.nodeId, r)
       const n = nodeIndex.get(r.nodeId)
-      if (!n) continue
+      if (!n || r.templateRef !== n.templateRef || (r.lineId !== undefined && r.lineId !== (n.lineId ?? null))) continue
+      if (!Number.isFinite(Date.parse(r.at))) continue
+      const at = latest.get(r.nodeId)?.at ?? n.lastAt
+      if (at && Date.parse(r.at) < Date.parse(at)) continue
+      latest.set(r.nodeId, r)
       n.hist.push(r.value)
       if (n.hist.length > HIST_CAP) n.hist.splice(0, n.hist.length - HIST_CAP)
     }
@@ -180,6 +183,8 @@ const createStore = () => {
       n.value = r.value
       n.state = r.state
       n.lastAt = r.at
+      if (r.quality) n.quality = r.quality
+      if (r.quality === 'good' && r.state !== 'offline') n.lastError = null
     }
   }
 
@@ -222,6 +227,10 @@ const createStore = () => {
    *  标量 daq.reading 同源,列表页/数字孪生面板因此零轮询可见。 */
   function applyFrame(p: AepDaqFrame): void {
     const at = Date.parse(p.at)
+    const n = nodeIndex.get(p.nodeId)
+    if (!n || !Number.isFinite(at) || p.templateRef !== n.templateRef) return
+    if (p.lineId !== undefined && p.lineId !== (n.lineId ?? null)) return
+    if (n.lastAt && at < Date.parse(n.lastAt)) return
     const list = frames[p.nodeId] ?? (frames[p.nodeId] = [])
     if (!list.some(f => f.at === at)) {
       list.unshift({
@@ -235,12 +244,12 @@ const createStore = () => {
       })
       if (list.length > FRAMES_CAP) list.splice(FRAMES_CAP)
     }
-    const n = nodeIndex.get(p.nodeId)
-    if (n) {
-      n.value = p.metrics?.avg ?? n.value
-      if (p.state) n.state = p.state
-      n.lastAt = p.at
+    n.value = p.metrics?.avg ?? n.value
+    if (p.state) {
+      n.state = p.state
+      if (p.state !== 'offline') n.lastError = null
     }
+    n.lastAt = p.at
   }
 
   /** 挂 WS 帧(townBus)。引用计数:首个调用建立真实订阅,计数归零才退订
@@ -295,7 +304,13 @@ const createStore = () => {
       for (const raw of data.nodes) {
         const old = prev.get(raw.id)
         if (old) {
-          Object.assign(old, raw)
+          // A slow HTTP response must not overwrite a newer sample from the same source.
+          const newer = old.lineId === raw.lineId && old.templateRef === raw.templateRef
+            && old.lastAt && (!raw.lastAt || Date.parse(old.lastAt) > Date.parse(raw.lastAt))
+          const sample = newer
+            ? { value: old.value, lastAt: old.lastAt, state: old.state, quality: old.quality, lastError: old.lastError }
+            : {}
+          Object.assign(old, raw, sample)
           next.push(old)
           prev.delete(raw.id)
         }

@@ -48,6 +48,9 @@ const openWorkspace = (id: string): void => {
 }
 
 useHead({ title: () => t('titles.workshop') })
+
+// The browser restores its session before hydration. Keep both initial trees identical.
+const mounted = useMounted()
 </script>
 
 <template>
@@ -55,8 +58,12 @@ useHead({ title: () => t('titles.workshop') })
     <!-- 首登强制改密门:admin 建号/重置后弹出,改密成功前不得进入工作台 -->
     <ChangePasswordModal />
     <!-- 登录门 -->
+    <AwStateBlock
+      v-if="!mounted"
+      state="loading"
+    />
     <AuthGate
-      v-if="!userStore.isLoggedIn"
+      v-else-if="!userStore.isLoggedIn"
       v-model:active-tab="authTab"
       v-model:name="authName"
       v-model:email="authEmail"

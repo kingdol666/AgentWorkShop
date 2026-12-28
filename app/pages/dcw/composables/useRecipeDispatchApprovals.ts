@@ -99,12 +99,12 @@ export function useRecipeDispatchApprovals(scope: ReturnType<typeof useDcwDetail
   async function decide(id: string, approved: boolean, choice?: number): Promise<void> {
     const row = items.value.find(item => item.id === id)
     if (!row || (approved && (choice === undefined || !isApprovablePackage(row.proposal?.packages[choice])))) return
-    await approvals.submitDecision(row, approved, choice)
+    await approvals.submitDecision(row, approved, () => items.value, choice)
   }
 
   async function decideGate(id: string, approved: boolean): Promise<void> {
     const row = gateItems.value.find(item => item.id === id)
-    if (row) await approvals.submitDecision(row, approved)
+    if (row) await approvals.submitDecision(row, approved, () => gateItems.value)
   }
 
   return { items, gateItems, decide, decideGate }

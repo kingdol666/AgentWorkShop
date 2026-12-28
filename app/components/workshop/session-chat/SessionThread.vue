@@ -16,10 +16,10 @@ import { useCodeCopy } from '@/app/composables/useCodeCopy'
 import { normText, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { artifactTextFromEvents, artifactsFromEvents, isOutputArtifact } from '@/app/composables/workshop/event-blocks/artifacts'
 import { useCopyFeedback } from '@/app/composables/workshop/useCopyFeedback'
-import { agentHueColor, blockHasVisibleContent, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
+import { agentHueColor, type EventBlock as EventBlockModel, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import type { ChannelMessageDto, ChannelSessionSummaryDto, SessionAgentMemberDto, SessionHumanMemberDto } from '@/app/composables/workshop/useWorkshopApi'
 import type { AepHitlItem } from '#shared/workshop-protocol'
-import { splitLiveAgentActivity, type LiveAgentView, type SessionActivityEntry } from '@/app/composables/workshop/useSessionChat'
+import { useThreadActivity, type LiveAgentView, type SessionActivityEntry } from '@/app/composables/workshop/useSessionChat'
 import { humanSenderOf, kindOf, metaString, taskIdOf, textOf, type SessionMessageKind } from './session-message'
 import SessionCommandChip from './SessionCommandChip.vue'
 import MessageFileContext from './MessageFileContext.vue'
@@ -59,17 +59,24 @@ useCodeCopy()
 const scroller = ref<HTMLElement | null>(null)
 const thread = ref<HTMLElement | null>(null)
 const stick = ref(true)
+const unread = ref(0)
 const announcement = ref('')
 const runningNames = computed(() => props.liveAgents.map(a => a.name.replace(/·session·\d+$/, '')).join('、'))
 let sizeObserver: ResizeObserver | undefined
 
 const agentById = computed(() => new Map(props.agents.map(agent => [agent.agentId, agent])))
 const humanById = computed(() => new Map(props.humans.map(human => [human.userId, human])))
-const mentionMembers = computed<MentionMember[]>(() => props.agents.map(agent => ({ agentId: agent.agentId, name: agent.name })))
+const mentionMembers = computed<MentionMember[]>((previous) => {
+  const next = props.agents.map(agent => ({ agentId: agent.agentId, name: agent.name }))
+  return previous?.length === next.length && next.every((agent, i) =>
+    previous[i]?.agentId === agent.agentId && previous[i]?.name === agent.name)
+    ? previous
+    : next
+})
 
 function agentName(agentId: string | null | undefined): string {
-  if (!agentId) return 'Agent'
-  const raw = agentById.value.get(agentId)?.name ?? agentId.slice(0, 8)
+  if (!agentId) return t('sessionThread.control.agent')
+  const raw = agentById.value.get(agentId)?.name ?? t('sessionThread.control.agent')
   // 展示层去掉内部会话克隆后缀（·session·N），寻址/提及仍用完整 clone 名
   return raw.replace(/·session·\d+$/, '')
 }
@@ -139,17 +146,10 @@ function timeOf(m: ChannelMessageDto): string {
 
 type ThreadEntry = { id: string, at: number, seq: number } & ({ activity: SessionActivityEntry } | { message: ChannelMessageDto })
 
-const processEntries = computed(() => {
-  const recovered = new Set(props.activity.filter(entry => entry.block.kind === 'stream').map(entry => entry.seq))
-  const drafts = props.live.filter(block => !block.events.some(event => recovered.has(event.seq)))
-    .map(block => ({ id: block.id, at: block.firstAt, seq: block.events[0]!.seq, block }))
-  const visible = [...props.activity, ...drafts].filter(entry => blockHasVisibleContent(entry.block))
-    .sort((a, b) => a.seq - b.seq)
-  return splitLiveAgentActivity(visible, props.liveAgents)
-})
+const { history, live: liveGroups } = useThreadActivity(props)
 
 const entries = computed<ThreadEntry[]>(() => {
-  const entries = processEntries.value.history.map(activity => ({ id: activity.id, at: timestampMs(activity.at), seq: activity.seq, activity }))
+  const entries = history.value.map(activity => ({ id: activity.id, at: timestampMs(activity.at), seq: activity.seq, activity }))
   return [
     ...props.messages.map((message) => {
       const event = props.messageEventTimes.get(message.id)
@@ -163,7 +163,6 @@ const entries = computed<ThreadEntry[]>(() => {
 function entryVisible(entry: ThreadEntry): boolean {
   if (!('activity' in entry)) return true
   const block = entry.activity.block
-  if (!blockHasVisibleContent(block)) return false
   // 与同 Agent 最终回复正文一致的 output 工件只渲染回复本身；命名交付物保持可见。
   if (block.kind === 'artifact' && block.agentId) {
     const artifacts = artifactsFromEvents(block.events)
@@ -204,7 +203,12 @@ function isHitlQuestion(item: AepHitlItem): boolean {
 }
 
 function hitlAgentName(item: AepHitlItem): string {
-  return (item.agentName || 'Agent').replace(/·session·\d+$/, '')
+  return (item.agentName || t('sessionThread.control.agent')).replace(/·session·\d+$/, '')
+}
+
+function hitlExpiry(item: AepHitlItem): string {
+  const ms = item.expiresAt && timestampMs(item.expiresAt)
+  return ms ? t('sessionThread.control.expires', { time: new Date(ms).toLocaleString() }) : ''
 }
 
 const { copied: copiedId, copyText } = useCopyFeedback<string>(1500)
@@ -225,6 +229,7 @@ function toBottom(smooth = false): void {
 function onScroll(): void {
   const el = scroller.value
   if (el) stick.value = el.scrollHeight - el.scrollTop - el.clientHeight < 56
+  if (stick.value) unread.value = 0
 }
 
 function jumpToLatest(): void {
@@ -245,10 +250,18 @@ watch(() => entries.value[0]?.id, async (first, oldFirst) => {
   if (anchor.isConnected) el.scrollTop += anchor.getBoundingClientRect().top - before
 })
 
-watch(() => props.messages.at(-1), (latest, previous) => {
-  if (!latest || !previous || latest.id === previous.id || mine(latest)) return
-  if (!props.messages.some(m => m.id === previous.id)) return
-  announcement.value = t('sessionThread.newMessage', { name: senderName(latest) })
+watch(() => props.messages.at(-1)?.id, (latest, previous) => {
+  if (!latest || !previous || props.loading) return
+  // A single render can receive many mailbox rows. A prepend, a delta or an updated REST copy adds none.
+  const boundary = props.messages.findLastIndex(message => message.id === previous)
+  if (boundary < 0) return
+  const incoming = props.messages.slice(boundary + 1).filter(message => !mine(message))
+  const last = incoming.at(-1)
+  if (!last) return
+  if (!stick.value) unread.value += incoming.length
+  announcement.value = incoming.length > 1
+    ? t('sessionThread.control.unread', { n: incoming.length })
+    : t('sessionThread.newMessage', { name: senderName(last) })
 })
 watch(runningNames, (name) => {
   if (name) announcement.value = t('sessionThread.running', { name })
@@ -287,7 +300,7 @@ defineExpose({ toBottom })
         class="st-thread"
       >
         <div
-          v-if="loading"
+          v-if="loading && !entries.length"
           class="st-skeleton"
           aria-label="加载会话"
         >
@@ -327,7 +340,6 @@ defineExpose({ toBottom })
           v-for="(entry, index) in entries"
           :key="entry.id"
         >
-          <!-- 空过程块(纯 phase/纯标点)不占行;数据层保留,这里只是不渲染 -->
           <template v-if="entryVisible(entry)">
             <div
               v-if="'activity' in entry"
@@ -369,7 +381,7 @@ defineExpose({ toBottom })
                     class="st-task-ref"
                     @click="emit('openTask', taskIdOf(entry.message))"
                   >
-                    任务 {{ taskIdOf(entry.message).slice(0, 8) }}
+                    {{ $t('sessionThread.control.viewTask') }}
                   </button>
                   <span class="st-task-time">{{ timeOf(entry.message) }}</span>
                 </div>
@@ -413,7 +425,7 @@ defineExpose({ toBottom })
                     <span
                       v-if="entry.message.fromAgentId"
                       class="st-role"
-                    >Agent</span>
+                    >{{ $t('sessionThread.control.agent') }}</span>
                     <span
                       v-else-if="mine(entry.message)"
                       class="st-role is-me"
@@ -497,7 +509,7 @@ defineExpose({ toBottom })
         </template>
 
         <section
-          v-for="{ agent, entries: liveEntries } in processEntries.live"
+          v-for="{ agent, entries: liveEntries } in liveGroups"
           :key="agent.agentId"
           class="st-live-agent"
           :aria-label="$t('sessionThread.running', { name: agent.name })"
@@ -508,7 +520,7 @@ defineExpose({ toBottom })
               aria-hidden="true"
             />
             <span class="st-name">{{ agent.name }}</span>
-            <span class="st-role">Agent</span>
+            <span class="st-role">{{ $t('sessionThread.control.agent') }}</span>
             <span v-if="!liveEntries.length">{{ $t('sessionThread.waiting') }}</span>
           </div>
           <div
@@ -536,6 +548,11 @@ defineExpose({ toBottom })
             <span class="st-hitl-title">{{ item.title || (isHitlQuestion(item) ? '等待回答' : '等待审批') }}</span>
             <span class="st-hitl-badge">{{ isHitlQuestion(item) ? '提问' : '审批' }}</span>
             <span class="st-hitl-agent">{{ hitlAgentName(item) }}</span>
+            <time
+              v-if="item.expiresAt && hitlExpiry(item)"
+              class="st-hitl-expiry"
+              :datetime="item.expiresAt"
+            >{{ hitlExpiry(item) }}</time>
           </div>
           <p
             v-if="item.detail || item.message"
@@ -553,7 +570,11 @@ defineExpose({ toBottom })
               class="st-btn is-primary"
               @click="emit('openHitl', item)"
             >
-              处理
+              <span
+                class="i-tabler-clipboard-check"
+                aria-hidden="true"
+              />
+              {{ $t(isHitlQuestion(item) ? 'sessionThread.control.respond' : 'sessionThread.control.review') }}
             </button>
           </div>
           <span
@@ -574,7 +595,11 @@ defineExpose({ toBottom })
           class="i-tabler-arrow-down"
           aria-hidden="true"
         />
-        {{ $t('sessionThread.latest') }}
+        {{ unread ? $t('sessionThread.control.unread', { n: unread }) : $t('sessionThread.latest') }}
+        <span
+          v-if="hitlItems.length"
+          class="st-latest-pending"
+        >{{ $t('sessionThread.control.pending', { n: hitlItems.length }) }}</span>
       </button>
     </Transition>
     <span
@@ -598,12 +623,12 @@ defineExpose({ toBottom })
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
-  background: var(--chat-canvas);
+  background: var(--chat-surface);
 }
 .st-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .st-thread {
-  width: min(840px, calc(100% - 2 * var(--ws-gutter, 24px)));
-  padding: clamp(20px, 4vh, 40px) 0 28px;
+  width: min(var(--chat-column), calc(100% - 2 * var(--ws-gutter, 24px)));
+  padding: clamp(16px, 3vh, 32px) 0 28px;
   margin: 0 auto;
 }
 .st-latest {
@@ -614,9 +639,9 @@ defineExpose({ toBottom })
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  min-height: 34px;
+  min-height: 36px;
   padding-inline: 12px;
-  font: 500 12px var(--font-body);
+  font: 500 13px var(--font-body);
   color: var(--chat-ink);
   white-space: nowrap;
   cursor: pointer;
@@ -628,6 +653,8 @@ defineExpose({ toBottom })
   translate: -50% 0;
 }
 .st-latest:hover { color: var(--chat-accent); }
+.st-latest-pending { padding-inline-start: 8px; font-weight: 600; color: var(--tone-warning-dot); border-inline-start: 1px solid var(--chat-line); }
+.st-viewport button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .st-announcement {
   position: absolute;
   width: 1px;
@@ -663,9 +690,10 @@ defineExpose({ toBottom })
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 5px 12px;
+  min-height: 36px;
+  padding: 6px 12px;
   margin: 0 auto 20px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: var(--chat-surface);
@@ -685,23 +713,22 @@ defineExpose({ toBottom })
 /* turn */
 .st-turn {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  column-gap: 14px;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: 12px;
   padding: 16px 0;
 }
 .st-turn.compact { padding-top: 4px; }
 .st-avatar {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   margin-top: 1px;
-  font-size: 11.5px;
+  font-size: 14px;
   font-weight: 650;
   color: var(--chat-surface);
   background: color-mix(in srgb, var(--chat-ink) 52%, var(--chat-surface));
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--chat-ink) 8%, transparent);
+  border-radius: 10px;
   user-select: none;
 }
 .st-avatar.is-agent { color: #fff; }
@@ -711,12 +738,13 @@ defineExpose({ toBottom })
   display: flex;
   gap: 8px;
   align-items: center;
-  min-height: 20px;
-  margin-bottom: 3px;
+  min-height: 28px;
+  margin-bottom: 6px;
 }
-.st-name { font-size: 14px; font-weight: 650; color: var(--chat-ink); overflow-wrap: anywhere; }
+.st-name { font-size: 16px; font-weight: 650; color: var(--chat-ink); overflow-wrap: anywhere; }
 .st-role,
-.st-time { font-size: 11.5px; color: var(--chat-ink-faint); }
+.st-time { font-size: 13px; color: var(--chat-ink-soft); }
+.st-role { flex: none; }
 .st-time { flex: none; font-variant-numeric: tabular-nums; }
 .st-content { display: flex; flex-direction: column; align-items: flex-start; }
 .st-turn.is-mine .st-content { align-items: flex-end; }
@@ -726,22 +754,21 @@ defineExpose({ toBottom })
   gap: 5px;
   align-items: center;
   align-self: flex-start;
-  min-height: 26px;
+  min-height: 32px;
   padding: 2px 8px;
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1;
-  color: var(--chat-ink-faint);
+  color: var(--chat-ink-soft);
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 7px;
-  opacity: 0.78;
   transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
 }
 .st-turn.is-mine .st-copy { align-self: flex-end; }
-.st-copy > span:first-child { font-size: 13px; }
+.st-copy > span:first-child { font-size: 16px; }
 .st-copy:hover,
 .st-copy:focus-visible {
   color: var(--chat-ink);
@@ -754,17 +781,17 @@ defineExpose({ toBottom })
 .st-bubble {
   min-width: 0;
   max-width: 100%;
-  font-size: 15px;
-  line-height: 1.72;
+  font-size: 16px;
+  line-height: 26px;
   color: var(--chat-ink);
 }
 .st-bubble.is-human {
   width: fit-content;
   max-width: min(78%, 620px);
-  padding: 10px 15px;
+  padding: 12px 16px;
   background: var(--chat-surface-raised);
   border: 1px solid var(--chat-line);
-  border-radius: 18px;
+  border-radius: 12px;
 }
 .st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
 .st-turn.is-mine .st-avatar { display: none; }
@@ -772,8 +799,7 @@ defineExpose({ toBottom })
 .st-turn.is-mine .st-bubble.is-human {
   color: var(--chat-user-ink);
   background: var(--chat-user-bubble);
-  border-color: color-mix(in srgb, var(--chat-ink) 7%, var(--chat-line));
-  border-end-end-radius: 6px;
+  border-color: transparent;
 }
 .st-bubble.is-agent { width: 100%; padding-top: 1px; }
 .st-turn .st-copy { margin-block-start: 5px; }
@@ -781,6 +807,7 @@ defineExpose({ toBottom })
 .st-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 3px; }
 .st-attachments > span { max-width: 100%; padding: 3px 7px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .st-text { display: block; min-width: 0; overflow-wrap: anywhere; }
+.st-thread :deep(.aw-md:not(.is-compact) .aw-md-body) { font-size: 16px; line-height: 26px; }
 .st-turn.is-mine .st-text :deep(.aw-md-actions) { justify-content: flex-end; }
 .st-pending {
   display: inline-block;
@@ -856,7 +883,7 @@ defineExpose({ toBottom })
   overflow-wrap: anywhere;
 }
 
-.st-activity { min-width: 0; }
+.st-activity { min-width: 0; overflow-wrap: anywhere; }
 .st-activity :deep(.event-block) { padding-block: 0; }
 .st-activity :deep(.event-block[data-kind='tool']),
 .st-activity :deep(.event-block[data-kind='status']),
@@ -864,8 +891,8 @@ defineExpose({ toBottom })
 .st-live-agent {
   min-width: 0;
   margin-block: 12px;
-  padding-inline-start: 10px;
-  border-inline-start: 2px solid var(--chat-line);
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--chat-accent);
 }
 .st-live-head {
   display: flex;
@@ -873,8 +900,8 @@ defineExpose({ toBottom })
   gap: 8px;
   align-items: center;
   margin-block-end: 4px;
-  font-size: 12px;
-  color: var(--chat-ink-faint);
+  font-size: 13px;
+  color: var(--chat-ink-soft);
 }
 .st-live-dot {
   width: 6px;
@@ -885,33 +912,36 @@ defineExpose({ toBottom })
 
 /* HITL（需要人处理：中性卡 + 琥珀左轨） */
 .st-hitl {
-  padding: 12px 14px;
-  margin: 12px 0;
-  background: var(--chat-surface);
-  border: 1px solid var(--chat-line);
-  border-left: 3px solid color-mix(in srgb, var(--tone-warning-dot) 60%, var(--chat-line));
+  --request-tone: var(--tone-warning-dot);
+  padding: 16px 20px;
+  margin: 12px 0 12px 48px;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--request-tone) 4%, var(--chat-surface));
+  border: 1px solid color-mix(in srgb, var(--request-tone) 36%, var(--chat-line));
   border-radius: 12px;
 }
-.st-hitl.is-question { border-left-color: color-mix(in srgb, var(--tone-info-dot) 60%, var(--chat-line)); }
-.st-hitl-head { display: flex; gap: 8px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--chat-ink); }
-.st-hitl-icon { font-size: 14px; color: var(--tone-warning-dot); }
-.st-hitl.is-question .st-hitl-icon { color: var(--tone-info-dot); }
+.st-hitl.is-question { --request-tone: var(--tone-info-dot); }
+.st-hitl-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; font-weight: 600; color: var(--chat-ink); }
+.st-hitl-icon { font-size: 18px; color: var(--request-tone); }
 .st-hitl-badge {
-  padding: 0 6px;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--chat-ink-faint);
-  border: 1px solid var(--chat-line);
-  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: var(--request-tone);
+  background: color-mix(in srgb, var(--request-tone) 10%, transparent);
+  border-radius: 6px;
 }
-.st-hitl-agent { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--chat-ink-faint); }
-.st-hitl-detail { margin: 6px 0 10px; font-size: 12.5px; line-height: 1.65; color: var(--chat-ink-soft); white-space: pre-wrap; }
-.st-hitl-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
-.st-hitl-wait { margin-right: auto; font-size: 11px; color: var(--chat-ink-faint); }
+.st-hitl-agent { font-size: 13px; font-weight: 400; color: var(--chat-ink-soft); }
+.st-hitl-expiry { margin-inline-start: auto; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--request-tone); }
+.st-hitl-detail { margin: 12px 0; font-size: 14px; line-height: 1.65; color: var(--chat-ink); white-space: pre-wrap; }
+.st-hitl-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px; }
+.st-hitl-wait { margin-right: auto; font-size: 13px; color: var(--chat-ink-soft); }
 .st-btn {
-  height: 28px;
-  padding: 0 12px;
-  font-size: 12px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--chat-ink-soft);
   cursor: pointer;
@@ -932,6 +962,9 @@ defineExpose({ toBottom })
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 760px) {
+  .st-hitl { padding: 12px; margin-inline-start: 0; }
+  .st-hitl-expiry { margin-inline-start: 0; }
+  .st-latest { max-width: calc(100% - 24px); white-space: normal; }
   .st-thread { width: calc(100% - 24px); padding-top: 16px; }
   .st-turn { grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; }
   .st-avatar { width: 26px; height: 26px; font-size: 10.5px; }
@@ -939,7 +972,7 @@ defineExpose({ toBottom })
   .st-bubble.is-human { max-width: 82%; }
 }
 @media (pointer: coarse) {
-  .st-copy { min-height: 40px; padding: 4px 10px; }
+  .st-copy { min-height: 44px; padding: 4px 10px; }
   .st-latest, .st-task-ref, .st-older, .st-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

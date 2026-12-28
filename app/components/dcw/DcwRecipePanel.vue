@@ -5,6 +5,7 @@
  * 配方清单与运行数据由页面派生下发,动作一律回抛页面。
  */
 import type { ProductView, RecipeRunView, RecipeView, RecipeRunData } from '#shared/dcw-protocol'
+import { countReceipts } from '../../pages/dcw/composables/writeReceipt'
 import type { StaleRef } from '../../pages/dcw/composables/useDcwDetailScope'
 
 defineProps<{
@@ -12,7 +13,7 @@ defineProps<{
   lineProducts: ProductView[]
   visibleRecipes: RecipeView[]
   lineRuns: RecipeRunView[]
-  applyResult: { runId: string, ok: number, total: number } | null
+  applyResult: ({ runId: string } & ReturnType<typeof countReceipts>) | null
   runDataView: { runId: string, data: RecipeRunData } | null
   runDataLoading: boolean
   productName: (id: string) => string
@@ -222,9 +223,11 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
 
     <div
       v-if="applyResult"
-      class="banner good"
+      class="banner"
+      role="status"
+      :class="applyResult.failed ? 'bad' : applyResult.unverified || !applyResult.total ? 'warn' : 'good'"
     >
-      {{ $t('dcwDetail.k1l3hrvp144') }} {{ applyResult.runId }} {{ $t('dcwDetail.k1g3lh2v167') }}{{ applyResult.ok }}/{{ applyResult.total }} {{ $t('dcwDetail.k1bqci06149') }}
+      {{ $t('dcwDetail.k6vgks7181', { p0: applyResult.runId }) }} · {{ $t('dcwDetail.receiptSummary', applyResult) }}
       <button
         class="mini-btn"
         style="margin-left: 10px;"
@@ -268,10 +271,7 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
               {{ run.startedAt.slice(5, 19) }} ~ {{ run.endedAt ? run.endedAt.slice(5, 19) : $t('dcwDetail.k3vpfg9162') }}
             </td>
             <td>
-              <span
-                class="st-pill"
-                :class="run.results.every(r => r.ok) ? 'ok' : 'warn'"
-              >{{ run.results.filter(r => r.ok).length }}/{{ run.results.length }}</span>
+              {{ $t('dcwDetail.receiptSummary', countReceipts(run.results)) }}
             </td>
             <td class="right">
               <button
@@ -313,6 +313,7 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
 .dim { opacity: 0.55; }
 
 .banner { padding: 9px 14px; margin: 0 0 12px; font-size: 12.5px; border-radius: var(--radius-chip); }
+.banner.warn { color: var(--tone-warning-dot); background: var(--tone-warning-bg); }
 .banner.bad { color: var(--tone-danger-dot); background: var(--tone-danger-bg); border: 1px solid color-mix(in srgb, var(--tone-danger-dot) 40%, transparent); }
 .banner.good { color: var(--tone-success-dot); background: var(--tone-success-bg); border: 1px solid color-mix(in srgb, var(--tone-success-dot) 40%, transparent); }
 

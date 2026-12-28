@@ -1,7 +1,10 @@
 <template>
   <div class="page">
     <!-- 页头(aw-page-head 规范)+ WS 实时轨计数 -->
-    <OperationsPageHead :recent-count="opsLog.recent.length" />
+    <OperationsPageHead
+      :recent-count="opsLog.recent.length"
+      :synced="ws.conn.state === 'open' && !ws.conn.pendingReplay && !opsLog.loading.list && !opsLog.error.list && feed.queryVersion.value > 0"
+    />
 
     <!-- 筛选:产线 / 分类 / 来源 / 关键词 -->
     <OperationsFilterCard
@@ -15,9 +18,14 @@
       @reset="feed.resetFilters"
     />
 
+    <span v-if="feed.q.from || feed.q.to">
+      {{ formatLocalStamp(feed.q.from) || '—' }} – {{ formatLocalStamp(feed.q.to) || '—' }}
+    </span>
+
     <!-- 统一操作流水:REST 快照为底 + WS 实时帧合并(全产线操作一屏) -->
     <OperationsTimeline
       :rows="feed.rows.value"
+      :query-version="feed.queryVersion.value"
       :loading="opsLog.loading.list"
       :error="opsLog.error.list"
       :active-kind="feed.q.kind"
@@ -35,7 +43,9 @@
  * 数据面在 composables/useOperationsFeed,展示在 components/operations/*
  * (app/pages 下任何 .vue 都会成为路由,页面私有子组件不放这里)。
  */
-import { onMounted } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
+import { useDcwStream } from '@/app/composables/workshop/useDcwStream'
+import { formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 import { useOpsLog } from '@/app/composables/workshop/useOpsLog'
 import { useWorkshopWs } from '@/app/composables/workshop/useWorkshopWs'
 import { useOperationsFeed } from './operations/composables/useOperationsFeed'
@@ -46,11 +56,28 @@ import OperationsTimeline from '~/components/operations/OperationsTimeline.vue'
 const opsLog = useOpsLog()
 const ws = useWorkshopWs()
 const feed = useOperationsFeed()
+const dcw = useDcwStream()
+const route = useRoute()
+let release: (() => void) | undefined
+
+function applyQuery() {
+  const { lineId, from, to } = route.query
+  feed.q.lineId = typeof lineId === 'string' ? lineId : ''
+  feed.q.from = typeof from === 'string' && Number.isFinite(Date.parse(from)) ? new Date(from).toISOString() : ''
+  feed.q.to = typeof to === 'string' && Number.isFinite(Date.parse(to)) ? new Date(to).toISOString() : ''
+  void feed.doQuery()
+}
 
 onMounted(() => {
   ws.ensureConnected()
-  opsLog.ensureLive()
-  void feed.doQuery()
+  release = opsLog.ensureLive()
+  if (!dcw.loaded) void dcw.load()
+  applyQuery()
+})
+onUnmounted(() => release?.())
+watch(() => route.query, applyQuery)
+watch(() => ws.conn.state, (state) => {
+  if (state === 'open' && feed.queryVersion.value > 0) void feed.doQuery()
 })
 
 /** 统计 chip 点击筛选:同 key 再点 = 取消(与快捷级别筛选交互一致) */
@@ -101,7 +128,6 @@ export default { name: 'OperationsPage' }
 .page > .ops-stream { min-width: 0; border-color: var(--line); border-radius: var(--radius-panel); }
 .ops-stream :deep(.op-top) { flex-wrap: wrap; gap: 3px 8px; }
 .ops-stream :deep(.op-summary) { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
-.ops-stream :deep(.op-ack) { font-weight: 600; }
 .ops-stream :deep(.op-time) { font-variant-numeric: tabular-nums; }
 .ops-stream :deep(.op-detail) { color: var(--ink); }
 @media (max-width: 640px) {

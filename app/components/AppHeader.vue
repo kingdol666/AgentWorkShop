@@ -308,19 +308,10 @@ onBeforeUnmount(() => {
   border-color: color-mix(in srgb, var(--ink) 12%, transparent);
   box-shadow: 0 3px 12px color-mix(in srgb, var(--ink) 8%, transparent);
 }
-
-.header-right {
-  padding: 3px 4px 3px 8px;
-  background: color-mix(in srgb, var(--paper-raised) 52%, transparent);
-  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
-  border-radius: var(--radius-pill);
-}
-
-@media (max-width: 639px) {
-  .header-right {
-    padding-left: 2px;
-    background: transparent;
-    border-color: transparent;
+/* This range always uses the compact rail. Only the drawer and desktop can be toggled. */
+@media (min-width: 900px) and (max-width: 1023.98px) {
+  .app-header .header-left .collapse-btn {
+    display: none;
   }
 }
 </style>

@@ -74,10 +74,11 @@ export function useDcwDetailScope() {
   const lineRecipesAll = computed(() => dcw.recipes.filter(r => r.lineId === lineId.value))
   /** 本产线批次 */
   const lineRuns = computed(() => dcw.runs.filter(r => r.lineId === lineId.value))
-  /** 本产线写历史(按本产线节点过滤) */
+  /** 按写入时的产线归属筛选。旧记录只接受可核对的批次。 */
   const lineHistory = computed(() => {
-    const ids = new Set(lineNodes.value.map(n => n.id))
-    return dcw.history.filter(h => ids.has(h.nodeId))
+    const runs = new Set(lineRuns.value.map(run => run.id))
+    return dcw.history.filter(h => h.lineId === lineId.value
+      || (h.lineId === undefined && h.recipeRunId && runs.has(h.recipeRunId)))
   })
   /** 未分配节点/产品(可收编进本产线) */
   const unassignedNodes = computed(() => dcw.nodes.filter(n => !n.lineId))

@@ -89,7 +89,9 @@ const wsStore = useWorkspacesStore()
 const selection = shallowRef<{ channelId: string, id: string | null }>()
 /** 新会话默认工作目录（侧栏项目「+」或上次选择；首条消息建会话时绑定） */
 const newChatProjectId = ref<string | null>(null)
+const mounted = ref(false)
 onMounted(() => {
+  mounted.value = true
   if (typeof window === 'undefined') return
   const saved = window.localStorage.getItem('aw:new-chat-project')
   if (saved) newChatProjectId.value = saved
@@ -397,6 +399,8 @@ watch(leftOpen, (open) => {
   if (open) leftPaneRef.value?.focusDrawer()
   else topbarRef.value?.focusDrawerTrigger()
 }, { flush: 'post' })
+
+// The browser restores its session before hydration. Keep both initial trees identical.
 </script>
 
 <template>
@@ -405,7 +409,14 @@ watch(leftOpen, (open) => {
     tabindex="-1"
     @keydown="onViewKey"
   >
-    <div class="main">
+    <AwStateBlock
+      v-if="!mounted"
+      state="loading"
+    />
+    <div
+      v-else
+      class="main"
+    >
       <!-- @提及悬停信息卡(文档级委托;时间线/lanes 全树生效) -->
       <workshop-mention-hover-card />
 

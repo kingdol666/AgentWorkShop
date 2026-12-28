@@ -2,6 +2,7 @@
 /**
  * 批次数据视图 —— 数采通道聚合表(最新/均值/min~max/点数)+ 写记录表(工程值/原始值/ACK)。
  */
+import { receiptOf } from '../../pages/dcw/composables/writeReceipt'
 import type { RecipeRunData } from '#shared/dcw-protocol'
 
 defineProps<{
@@ -91,13 +92,13 @@ const emit = defineEmits<{ close: [] }>()
               {{ w.eng }}
             </td>
             <td class="mono dim">
-              {{ w.raw }}
+              {{ w.raw ?? '—' }}
             </td>
             <td>
-              <span
-                class="st-pill"
-                :class="w.ok ? 'ok' : 'alarm'"
-              >{{ w.ok ? 'ACK' : $t('dcwDetail.k3yit7139') }}</span>
+              <DcwReceiptBadge
+                :receipt="receiptOf(w)"
+                :simulated="w.simulated"
+              />
             </td>
             <td class="mono dim">
               {{ w.at.slice(5, 19) }}

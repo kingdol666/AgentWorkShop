@@ -4,6 +4,8 @@ import type { RecipeGateApprovalRow } from '../../pages/dcw/composables/useRecip
 
 const props = defineProps<{
   items: RecipeGateApprovalRow[]
+  ready: boolean
+  uncertain: Set<string>
   decidingId: string
   remainingSec: (row: RecipeGateApprovalRow) => number
 }>()
@@ -108,7 +110,7 @@ function remainLabelOf(row: RecipeGateApprovalRow): string {
         <button
           class="mini-btn good"
           type="button"
-          :disabled="!!decidingId || remainingSec(a) === 0"
+          :disabled="!ready || !!decidingId || uncertain.has(a.id) || remainingSec(a) === 0"
           @click="emit('decide', a.id, true)"
         >
           {{ $t('dcwDetail.recipeGateApprove') }}
@@ -116,7 +118,7 @@ function remainLabelOf(row: RecipeGateApprovalRow): string {
         <button
           class="mini-btn danger"
           type="button"
-          :disabled="!!decidingId || remainingSec(a) === 0"
+          :disabled="!!decidingId || uncertain.has(a.id) || remainingSec(a) === 0"
           @click="emit('decide', a.id, false)"
         >
           {{ $t('dcwDetail.recipeGateReject') }}
