@@ -13,7 +13,7 @@ import { AppError } from '../../../../utils/errors'
 import { assertProjectRootCancelAllowed } from '../../projects/root-cancel-guard'
 
 import { assertHarnessUsable } from '../../agents/harness-availability'
-import { buildMessage, rowToTask } from './helpers'
+import { buildMessage, rowToTask, resolveSessionClone } from './helpers'
 import { assertRootBudgetActive, declaredRootBudgetMs, resolveRootTask, ROOT_APPROVAL_GRACE_MS, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
 import { audit } from '../../ops/ops'
 import { encodeTaskMode, isGoalSummaryArtifact } from '../execution-mode'
@@ -278,7 +278,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         'ROLE_USER',
         [{ text: brief || input.title }],
         {
-          'x-aw-target-agent': assigneeId,
+          'x-aw-target-agent': task.assigneeId,
           'x-aw-msg-priority': 'immediate',
           'x-aw-task-kind': 'assign',
           'x-aw-task-id': task.id,
@@ -289,7 +289,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       )
       assign.taskId = task.id
       this.route(input.channelId, assign)
-      this.wakeAgent(input.channelId, assigneeId)
+      this.wakeAgent(input.channelId, task.assigneeId)
     }
     return { task, created }
   }
@@ -319,11 +319,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     currentExecutionScope()?.assertActive()
     let task: WorkspaceTask
     if (input.parentTaskId) {
-      const parent = this.getTaskEngine().get(input.parentTaskId)
-      if (!parent) throw new AppError(404, 'NOT_FOUND', `父任务不存在: ${input.parentTaskId}`)
-      if (parent.channelId !== channelId) {
-        throw new AppError(403, 'SCOPE_VIOLATION', '父任务不在本 channel')
-      }
+      const parent = this.requireTaskInScope(channelId, callerAgentId, input.parentTaskId)
       // 预算租约:过期根不得再派发新子任务(2026-11-29 实测:到期 52s 后仍派子任务)
       try {
         assertRootBudgetActive(id => this.getTaskEngine().get(id), parent.id)
@@ -385,13 +381,25 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       this.wakeAgent(channelId, task.assigneeId)
     }
     else {
+      let rootAssignee = input.assigneeId
+      if (caller.sessionId) {
+        const session = createChannelSessionRepo(this.deps.db).findById(caller.sessionId)
+        if (session) {
+          try {
+            const map = JSON.parse(session.memberMapJson || '{}') as Record<string, string>
+            rootAssignee = resolveSessionClone(map, input.assigneeId) ?? input.assigneeId
+          }
+          catch { /* invalid member map falls through to validated channel member */ }
+        }
+      }
       task = this.getTaskEngine().create({
         channelId,
         creatorId: callerAgentId,
-        assigneeId: input.assigneeId,
+        assigneeId: rootAssignee,
         title: input.title,
         description: input.description,
         parts: input.parts,
+        sessionId: caller.sessionId ?? null,
       })
       task = this.getTaskEngine().transition(task.id, 'ASSIGNED', callerAgentId)
       // 简报兜底(与 submitChannelTask 直派同口径):lead 派发若只给 title/description
@@ -404,14 +412,15 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         'x-aw-task-kind': 'assign',
         'x-aw-task-id': task.id,
         'x-aw-from-agent': callerAgentId,
+        ...(caller.sessionId ? { 'x-aw-session-id': caller.sessionId } : {}),
         ...fenceToMetadata(task),
       })
       message.taskId = task.id
       const delivered = this.route(channelId, message)
-      if (!delivered.includes(input.assigneeId)) {
+      if (!delivered.includes(task.assigneeId)) {
         // 投递失败补偿:子任务回收终态(父任务等全部子任务终态后由调度器重新决策)
         this.getTaskEngine().transition(task.id, 'CANCELED', callerAgentId)
-        throw new AppError(502, 'DELIVERY_FAILED', `子任务指派未能投递到 ${input.assigneeId.slice(0, 8)} 的信箱,请重试或改派`)
+        throw new AppError(502, 'DELIVERY_FAILED', `子任务指派未能投递到 ${task.assigneeId.slice(0, 8)} 的信箱,请重试或改派`)
       }
     }
     return task
@@ -757,13 +766,15 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       target = this.deps.repos.channelAgents.findByChannelAgent(channelId, receiver)!
     }
     const updated = this.getTaskEngine().reassign(taskId, target.id)
-    this.wakeAgent(channelId, target.id)
+    this.wakeAgent(channelId, updated.assigneeId)
     return updated
   }
 
   async listTasks(channelId: string, callerAgentId: string): Promise<WorkspaceTask[]> {
-    this.requireMember(channelId, callerAgentId)
-    return this.deps.repos.tasks.listByChannel(channelId).map(rowToTask)
+    const caller = this.requireMember(channelId, callerAgentId)
+    return this.deps.repos.tasks.listByChannel(channelId)
+      .filter(row => !caller.sessionId || row.sessionId === caller.sessionId)
+      .map(rowToTask)
   }
 
   async getTask(channelId: string, callerAgentId: string, taskId: string): Promise<WorkspaceTask> {
@@ -853,11 +864,11 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         }
         catch { /* 审批面未装配时仍保留重派语义 */ }
       }
-      this.wakeAgent(channelId, target.id)
+      this.wakeAgent(channelId, task.assigneeId)
       return task
     }
     const updated = this.getTaskEngine().reassign(taskId, target.id, 'LEAD_REASSIGN')
-    this.wakeAgent(channelId, target.id)
+    this.wakeAgent(channelId, updated.assigneeId)
     return updated
   }
 

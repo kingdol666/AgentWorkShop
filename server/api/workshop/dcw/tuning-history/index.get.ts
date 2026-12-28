@@ -8,9 +8,23 @@ import { AppError, ErrorCodes } from '@/server/utils/errors'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveCallerOrNull, resolveUser } from '@/server/api/workshop/caller'
 import { getAmlRuntime } from '@/server/services/workshop/aml/runtime'
-import { queryTuningHistory } from '@/server/services/workshop/dcw/tuning-history/store'
+import { assertTuningHistoryEnabled, queryTuningHistory } from '@/server/services/workshop/dcw/tuning-history/store'
 import { resolveAgentTuningScope, resolveUserTuningScope } from '@/server/services/workshop/dcw/tuning-history/scope'
+import { getWorkshopManager } from '@/server/plugins/workshop'
+import type { ChannelSessionExecutionScope } from '@/server/services/workshop/agents/host-tool-bridge/types'
 import type { TuningEnvironment, TuningKind, TuningOutcome } from '@/server/services/workshop/dcw/tuning-history/types'
+
+function trustedAgentSessionScope(caller: { id: string, channelId: string }): ChannelSessionExecutionScope | null {
+  try {
+    const mgr = getWorkshopManager() as unknown as {
+      channelSessionScopeOfAgent?: (channelId: string, agentId: string) => ChannelSessionExecutionScope | null
+    }
+    return mgr.channelSessionScopeOfAgent?.(caller.channelId, caller.id) ?? null
+  }
+  catch {
+    return null
+  }
+}
 
 function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v.trim() : undefined
@@ -28,6 +42,7 @@ function principalOf(event: Parameters<typeof resolveUser>[0]) {
 }
 
 export default defineApiHandler(async (event) => {
+  assertTuningHistoryEnabled()
   const q = getQuery(event)
   const who = principalOf(event)
   const lineId = str(q.lineId) ?? str(q.line_id) ?? ''
@@ -45,9 +60,10 @@ export default defineApiHandler(async (event) => {
   const from = str(q.from) ?? str(q.since)
   const to = str(q.to)
   const cursor = str(q.cursor)
-  const limit = q.limit === undefined ? undefined : Number(q.limit)
-  if (limit !== undefined && (!Number.isFinite(limit) || limit < 1 || limit > 100)) {
-    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'limit 必须为 1–100')
+  const limitRaw = q.limit === undefined ? undefined : String(q.limit).trim()
+  const limit = limitRaw === undefined ? undefined : Number(limitRaw)
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'limit 必须为 1–100 的整数')
   }
   const includeOther = q.includeOtherConditions ?? q.include_other_conditions
   const includeOtherConditions = !(String(includeOther) === 'false' || String(includeOther) === '0')
@@ -72,7 +88,7 @@ export default defineApiHandler(async (event) => {
       product_id: productId,
       recipe_id: recipeId,
       ...(environment ? { environment } : {}),
-    }, { channelId: who.caller.channelId, sessionScope: null })
+    }, { channelId: who.caller.channelId, sessionScope: trustedAgentSessionScope(who.caller) })
     if (!scopeRes.ok) {
       throw new AppError(403, 'SCOPE_VIOLATION', scopeRes.text)
     }

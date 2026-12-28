@@ -86,6 +86,8 @@ export interface TuningAssessment {
   targetNodeId?: string | null
   targetMetric?: string | null
   windowSeconds?: number | null
+  windowStartMs?: number | null
+  windowEndMs?: number | null
   baselineMean?: number | null
   postMean?: number | null
   effect?: number | null
@@ -93,6 +95,10 @@ export interface TuningAssessment {
   ciHigh?: number | null
   mde?: number | null
   sampleCount?: number | null
+  preSampleCount?: number | null
+  postSampleCount?: number | null
+  dataQuality?: string | null
+  evidenceStatus?: string | null
   statisticalVerdict: string
   method?: string | null
 }
@@ -189,6 +195,8 @@ export interface TuningRecordV1 {
   rationale: string
   expected?: TuningExpected | null
   historyRefs?: TuningHistoryRef[]
+  /** 此动作是否包含独立设备执行阶段（定义-only update/rollback 为 false；rollback+dispatch 为 true） */
+  executionRequired?: boolean
   definitionStatus: DefinitionStatus
   executionStatus: ExecutionStatus
   verificationStatus: VerificationStatus
@@ -244,6 +252,7 @@ export interface BeginTuningActionInput {
   rationale?: string
   expected?: TuningExpected | null
   historyRefs?: TuningHistoryRef[]
+  executionRequired?: boolean
   sourceEventKey?: string
   proposalId?: string | null
   links?: TuningRecordV1['links']

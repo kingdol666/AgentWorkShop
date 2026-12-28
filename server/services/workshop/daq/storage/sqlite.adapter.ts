@@ -30,8 +30,6 @@ interface PersistedTotals {
 export class SqliteTimeSeriesAdapter implements TsdbPort {
   readonly backend = 'sqlite-emulated'
   private db: DatabaseSync | null = null
-  /** 启动清理水位(daq.tsRetentionH;env DAQ_TS_RETENTION_H 兼容) */
-  private readonly retentionH = daqRuntimeSettings().tsRetentionH
   private retentionTimer: NodeJS.Timeout | null = null
   /** 同键不同值被丢弃的帧数(C6 可观测计数,不静默) */
   private correctionDropped = 0
@@ -41,6 +39,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
   private sampleDelta = 0
   private frameDelta = 0
   private maxWrittenTs: number | null = null
+  private minWrittenTs: number | null = null
 
   async init(): Promise<void> {
     this.db = new DatabaseSync(DB_PATH)
@@ -125,6 +124,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     const now = Date.now()
     let inserted = 0
     let maxTs = 0
+    let minTs = Number.POSITIVE_INFINITY
     db.exec('BEGIN')
     try {
       for (const r of rows) {
@@ -132,6 +132,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
         if (Number(res.changes) > 0) {
           inserted++
           if (r.tsMs > maxTs) maxTs = r.tsMs
+          if (r.tsMs < minTs) minTs = r.tsMs
           continue
         }
         // 首写胜出:同键二次写入被忽略。若值/状态不同,计数使丢弃可观测(不静默更正)。
@@ -151,7 +152,10 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     }
     // 已持久化总量走增量(真实入库行数,而非请求行数)
     this.sampleDelta += inserted
-    if (inserted > 0) this.maxWrittenTs = this.maxWrittenTs === null ? maxTs : Math.max(this.maxWrittenTs, maxTs)
+    if (inserted > 0) {
+      this.maxWrittenTs = this.maxWrittenTs === null ? maxTs : Math.max(this.maxWrittenTs, maxTs)
+      this.minWrittenTs = this.minWrittenTs === null ? minTs : Math.min(this.minWrittenTs, minTs)
+    }
     return inserted
   }
 
@@ -186,6 +190,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       this.frameDelta = 0
       this.persistedDirty = false
       this.maxWrittenTs = null
+      this.minWrittenTs = null
     }
     else {
       this.persisted.samples = Math.max(0, this.persisted.samples + this.sampleDelta)
@@ -193,7 +198,9 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       if (this.persisted.frames !== null) this.persisted.frames = Math.max(0, this.persisted.frames + this.frameDelta)
       this.frameDelta = 0
       if (this.maxWrittenTs !== null && (this.persisted.lastTsMs === null || this.maxWrittenTs > this.persisted.lastTsMs)) this.persisted.lastTsMs = this.maxWrittenTs
+      if (this.minWrittenTs !== null && (this.persisted.firstTsMs === null || this.minWrittenTs < this.persisted.firstTsMs)) this.persisted.firstTsMs = this.minWrittenTs
       this.maxWrittenTs = null
+      this.minWrittenTs = null
     }
     const p = this.persisted
     return {
@@ -372,7 +379,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
 
   // ===== 帧(daq_frames;与 Timescale 同契约)=====
 
-  async writeFrames(rows: import('./tsdb-port').DaqFrameRow[]): Promise<void> {
+  async writeFrames(rows: import('./tsdb-port').DaqFrameRow[]): Promise<number | undefined> {
     if (rows.length === 0) return
     const db = await this.ensureDb()
     const ins = db.prepare(
@@ -395,6 +402,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       throw err
     }
     this.frameDelta += inserted
+    return inserted
   }
 
   async queryFrames(nodeId: string, opts: import('./tsdb-port').DaqFrameQueryOpts): Promise<import('./tsdb-port').DaqFrameRecord[]> {
@@ -485,15 +493,17 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     const db = this.db
     if (!db) return
     const now = Date.now()
-    const samplesCutoff = now - this.retentionH * 3600_000
-    const framesCutoff = now - daqRuntimeSettings().frameRetentionH * 3600_000
+    const runtimeSettings = daqRuntimeSettings()
+    const sampleRetentionH = runtimeSettings.tsRetentionH
+    const samplesCutoff = now - sampleRetentionH * 3600_000
+    const framesCutoff = now - runtimeSettings.frameRetentionH * 3600_000
     if (retentionArchiveEnabled()) {
       const archive = await archiveBeforeRetention({ samplesCutoffMs: samplesCutoff, framesCutoffMs: framesCutoff }, db)
       if (!archive.ok) {
         log.error(`[daq-tsdb] 保留期归档失败,过期数据暂不删除(下一轮重试): ${archive.error ?? 'unknown'}`)
       }
       else if (archive.deleted > 0) {
-        log.info(`[daq-tsdb] 保留期归档 ${archive.days} 个日块 ${archive.deleted} 行(样本保留 ${this.retentionH}h)`)
+        log.info(`[daq-tsdb] 保留期归档 ${archive.days} 个日块 ${archive.deleted} 行(样本保留 ${sampleRetentionH}h)`)
         this.persistedDirty = true
       }
       return
@@ -511,7 +521,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
         removed += Number(r.changes)
         if (Number(r.changes) < 5000) break
       }
-      if (removed > 0) log.info(`[daq-tsdb] 保留期清理 ${removed} 行(>${this.retentionH}h)`)
+      if (removed > 0) log.info(`[daq-tsdb] 保留期清理 ${removed} 行(>${sampleRetentionH}h)`)
       if (removed > 0) this.persistedDirty = true
     }
     catch (err) {

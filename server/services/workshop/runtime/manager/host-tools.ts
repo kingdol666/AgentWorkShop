@@ -17,6 +17,7 @@ import { channelToolGate } from '../../tools/policy'
 import { recordOps } from '../../ops/ops'
 import { rowToMessage } from '../mailbox'
 import { isRecoveryBlockedMessage } from '../../db/message.repo'
+import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { allowedWithoutTurnProvenance } from '../../agents/tool-classes'
 import type { DeviceAccessScope } from '../../../../mcp/ingress-auth'
 
@@ -371,9 +372,25 @@ export abstract class ManagerHostTools extends ManagerA2A {
       throw new AppError(403, 'SCOPE_VIOLATION', '仅 lead 可查看 Channel 全部邮件')
     }
     const limit = Math.max(1, Math.min(500, opts.limit ?? 200))
-    const mails = this.deps.repos.messages
-      .listRecentByChannel(channelId, limit)
-      .map(rowToChannelMail)
+    let rows
+    if (caller.sessionId) {
+      // 会话 lead clone 只能看本会话消息；基础频道 lead 仍可查看全频道协作面。
+      const session = createChannelSessionRepo(this.deps.db).findById(caller.sessionId)
+      if (!session || session.channelId !== channelId) {
+        throw new AppError(403, 'SCOPE_VIOLATION', '会话作用域无效或不属于本频道')
+      }
+      let cloneIds: string[]
+      try {
+        const map = JSON.parse(session.memberMapJson || '{}') as Record<string, string>
+        cloneIds = Object.values(map).filter(id => typeof id === 'string' && id.length > 0)
+      }
+      catch { cloneIds = [] }
+      rows = this.deps.repos.messages.listBySession(channelId, caller.sessionId, cloneIds, limit)
+    }
+    else {
+      rows = this.deps.repos.messages.listRecentByChannel(channelId, limit)
+    }
+    const mails = rows.map(rowToChannelMail)
     if (opts.agentId) {
       return mails.filter(m => m.fromAgentId === opts.agentId || m.toAgentId === opts.agentId)
     }

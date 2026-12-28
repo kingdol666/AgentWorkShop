@@ -7,9 +7,21 @@ import { AppError, ErrorCodes } from '@/server/utils/errors'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveCallerOrNull, resolveUser } from '@/server/api/workshop/caller'
 import { getAmlRuntime } from '@/server/services/workshop/aml/runtime'
-import { getRecordById, getTuningRecordScoped } from '@/server/services/workshop/dcw/tuning-history/store'
+import { assertTuningHistoryEnabled, getRecordById, getTuningRecordScoped } from '@/server/services/workshop/dcw/tuning-history/store'
 import { resolveAgentTuningScope, resolveUserTuningScope } from '@/server/services/workshop/dcw/tuning-history/scope'
+import { getWorkshopManager } from '@/server/plugins/workshop'
+import type { ChannelSessionExecutionScope } from '@/server/services/workshop/agents/host-tool-bridge/types'
 import type { TuningEnvironment } from '@/server/services/workshop/dcw/tuning-history/types'
+
+function trustedAgentSessionScope(caller: { id: string, channelId: string }): ChannelSessionExecutionScope | null {
+  try {
+    const mgr = getWorkshopManager() as unknown as {
+      channelSessionScopeOfAgent?: (channelId: string, agentId: string) => ChannelSessionExecutionScope | null
+    }
+    return mgr.channelSessionScopeOfAgent?.(caller.channelId, caller.id) ?? null
+  }
+  catch { return null }
+}
 
 function principalOf(event: Parameters<typeof resolveUser>[0]) {
   try {
@@ -27,6 +39,7 @@ function notFound(): never {
 }
 
 export default defineApiHandler(async (event) => {
+  assertTuningHistoryEnabled()
   const id = String(getRouterParam(event, 'id') ?? '').trim()
   if (!id) notFound()
   const who = principalOf(event)
@@ -55,7 +68,7 @@ export default defineApiHandler(async (event) => {
       product_id: record.productId,
       recipe_id: record.recipeId,
       environment: record.environment,
-    }, { channelId: who.caller.channelId, sessionScope: null })
+    }, { channelId: who.caller.channelId, sessionScope: trustedAgentSessionScope(who.caller) })
     if (!scopeRes.ok) notFound()
     scope = scopeRes.resolved.scope
   }

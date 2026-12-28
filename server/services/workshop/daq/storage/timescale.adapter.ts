@@ -402,26 +402,29 @@ export class TimescaleAdapter implements TsdbPort {
 
   // ===== 帧(daq_frames;元数据+JSONB,像素在对象存储)=====
 
-  async writeFrames(rows: import('./tsdb-port').DaqFrameRow[]): Promise<void> {
-    if (rows.length === 0) return
+  async writeFrames(rows: import('./tsdb-port').DaqFrameRow[]): Promise<number | undefined> {
+    if (rows.length === 0) return 0
     if (!this.pool || !this.initialized) throw new Error('TSDB_NOT_READY: Timescale adapter has not completed initialization')
     // 固定占位符逐行插入 + 客户端事务(帧量级 ≤ 每节点每周期 1 条,无需动态 VALUES)
     const client = await this.pool.connect()
+    let inserted = 0
     try {
       await client.query('BEGIN')
       for (const r of rows) {
-        await client.query(
+        const result = await client.query(
           `INSERT INTO daq_frames (node_id, ts, kind, template_key, device_binding_id, line_id, product_id, recipe_id, run_id, points, meta, metrics)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)
-           ON CONFLICT (node_id, ts) DO NOTHING`,
+           ON CONFLICT (node_id, ts) DO NOTHING RETURNING 1`,
           [
             r.nodeId, new Date(r.tsMs).toISOString(), r.kind, r.templateKey ?? null, r.deviceBindingId ?? null,
             r.lineId ?? null, r.productId ?? null, r.recipeId ?? null, r.runId ?? null,
             r.points, JSON.stringify(r.meta ?? {}), JSON.stringify(r.metrics ?? {}),
           ],
-        )
+        ) as { rows?: unknown[] }
+        inserted += result.rows?.length ?? 0
       }
       await client.query('COMMIT')
+      return inserted
     }
     catch (err) {
       await client.query('ROLLBACK').catch(() => {})

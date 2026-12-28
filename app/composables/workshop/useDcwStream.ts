@@ -120,6 +120,11 @@ function createStore() {
         }
       }
       else if (e.type === 'dcw.node.changed') applyChange(e.payload as AepDcwNodeChange)
+      else if (e.type === 'dcw.line.drift') {
+        const p = e.payload as { lineId?: string, drift?: LineRunState['drift'] }
+        const state = p.lineId ? lineStates[p.lineId] : undefined
+        if (state) state.drift = p.drift ?? null
+      }
       else if (e.type === 'dcw.controller') Object.assign(controller, e.payload as AepDcwControllerState)
       else if (e.type === 'dcw.optimization.changed') {
         const p = (e.payload as { event: string, record: OptimizationRecord }).record

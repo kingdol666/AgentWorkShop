@@ -179,8 +179,8 @@ export abstract class ManagerLeadTeam extends ManagerAdminAgents {
       if (task.state === 'SUBMITTED' || task.state === 'ASSIGNED') {
         const receiver = this.pickReceiverWorker(channelId, agentId)
         if (receiver) {
-          this.getTaskEngine().reassign(task.id, receiver)
-          this.wakeAgent(channelId, receiver)
+          const reassigned = this.getTaskEngine().reassign(task.id, receiver)
+          this.wakeAgent(channelId, reassigned.assigneeId)
         }
         else {
           this.getTaskEngine().cancel(task.id, callerAgentId)

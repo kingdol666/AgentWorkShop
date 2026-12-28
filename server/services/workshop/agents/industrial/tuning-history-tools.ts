@@ -8,11 +8,12 @@
 import { createHash } from 'node:crypto'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { currentExecutionScope } from '../execution-scope'
+import { currentToolInvocation } from '../governance-harness-audit'
 import { getAmlRuntime } from '../../aml/runtime'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
 import { getActiveLineRun } from '../../dcw/line-run'
 import { computeConditionKey } from '../../dcw/tuning-history/assemble'
-import { createLookup, getLookup, getTuningRecordScoped, queryTuningHistory } from '../../dcw/tuning-history/store'
+import { createLookup, getLookup, getTuningRecordScoped, queryTuningHistory, tuningHistoryDisabled } from '../../dcw/tuning-history/store'
 import { resolveAgentTuningScope, type ResolvedTuningScope } from '../../dcw/tuning-history/scope'
 import type { TuningHistoryRef, TuningQueryInput, TuningRecordSummary } from '../../dcw/tuning-history/types'
 
@@ -101,6 +102,9 @@ function parseLimit(value: unknown): number {
 function parseSince(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined
   if (typeof value !== 'string') throw new Error('since 必须是 ISO 时间字符串')
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value.trim())) {
+    throw new Error('since 必须是带时区偏移的 ISO-8601 时间')
+  }
   const ms = Date.parse(value)
   if (!Number.isFinite(ms)) throw new Error('since 必须是带有效日期的 ISO 时间')
   return new Date(ms).toISOString()
@@ -171,6 +175,9 @@ export async function toolTuningHistoryQuery(
   ctx: TuningHistoryToolContext = {},
 ): Promise<{ text: string, isError?: boolean, lookupId?: string | null }> {
   try {
+    if (tuningHistoryDisabled()) {
+      return makeQueryError('历史调控记录查询不可用（status=unavailable）：调控历史维护中，当前不可查询；请以当前数采与治理链继续，并将历史视为不可用。')
+    }
     const unknownKeys = Object.keys(args ?? {}).filter(k => !ALLOWED_QUERY_KEYS.has(k))
     if (unknownKeys.length > 0) {
       return makeQueryError(`tuning_history_query 参数非法：未知字段 ${unknownKeys.join(', ')}（只读查询不接受执行/授权字段）。`)
@@ -188,6 +195,7 @@ export async function toolTuningHistoryQuery(
         if (args.detail !== 'brief' && args.detail !== 'full') throw new Error('detail 仅支持 brief / full')
         detail = args.detail
       }
+      if (detail === 'full' && limit > 5) throw new Error('detail=full 时 limit 最多为 5')
       if (args.kind !== undefined && args.kind !== null && args.kind !== '') {
         if (typeof args.kind !== 'string' || !ALLOWED_KINDS.has(args.kind)) throw new Error('kind 取值非法')
       }
@@ -254,8 +262,10 @@ export async function toolTuningHistoryQuery(
 
     const executionScope = currentExecutionScope()
     const trustedScope = executionScope?.agentId === agentId ? executionScope : undefined
+    const invocation = currentToolInvocation()
+    const invocationTaskId = invocation?.agentId === agentId ? invocation.taskId ?? undefined : undefined
     const sessionId = ctx.sessionScope?.sessionId ?? trustedScope?.sessionId ?? ''
-    const taskId = ctx.taskId ?? trustedScope?.taskId ?? ''
+    const taskId = ctx.taskId ?? invocationTaskId ?? trustedScope?.taskId ?? ''
     const contextFingerprint = tuningQueryContextFingerprint({
       agentId,
       channelId: resolved.scope.channelId ?? '',
@@ -381,20 +391,30 @@ export function validateTuningHistoryRefs(
     if (!currentKey) return { status: 'invalid', refs: [], message: '当前无有效工况，不能复用旧历史回执。' }
     const sessionId = ctx.sessionId ?? ctx.sessionScope?.sessionId ?? ''
     const taskId = ctx.taskId ?? ''
-    if (lookup.channelId && lookup.channelId !== (resolved.scope.channelId ?? '')) {
+    if (lookup.channelId !== (resolved.scope.channelId ?? '')) {
       return { status: 'invalid', refs: [], message: '历史查询回执来自其它频道，不能复用。' }
     }
-    if (lookup.sessionId && sessionId && lookup.sessionId !== sessionId) {
-      return { status: 'invalid', refs: [], message: '历史查询回执来自其它会话，不能复用。' }
+    // 会话/任务必须逐字相等；缺少当前上下文不能借回执自身的 ID 通过校验。
+    if (lookup.sessionId !== sessionId) {
+      return { status: 'invalid', refs: [], message: '历史查询回执来自其它会话或缺少当前会话上下文，不能复用。' }
     }
-    if (lookup.taskId && taskId && lookup.taskId !== taskId) {
-      return { status: 'invalid', refs: [], message: '历史查询回执来自其它任务，不能复用。' }
+    if (lookup.taskId !== taskId) {
+      return { status: 'invalid', refs: [], message: '历史查询回执来自其它任务或缺少当前任务上下文，不能复用。' }
+    }
+    if (lookup.taskId) {
+      try {
+        const task = db.prepare('SELECT state FROM tasks WHERE id = ?').get(lookup.taskId) as { state?: string } | undefined
+        if (task?.state && ['COMPLETED', 'CANCELED', 'FAILED', 'REFUSED', 'TIMEOUT'].includes(String(task.state))) {
+          return { status: 'invalid', refs: [], message: '历史查询回执所属任务已终态，引用已失效；请重新查询。' }
+        }
+      }
+      catch { /* tasks table may be absent in reduced fixtures */ }
     }
     const expectedFingerprint = tuningQueryContextFingerprint({
       agentId,
       channelId: resolved.scope.channelId ?? '',
       sessionId,
-      taskId: lookup.taskId ?? taskId,
+      taskId,
       lineId: resolved.lineId,
       productId: resolved.productId,
       recipeId: resolved.recipeId,

@@ -73,9 +73,10 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
         let ok = false
         for (let attempt = 0; attempt < TSDB_WRITE_RETRIES && !ok; attempt++) {
           try {
-            await getTsdb().writeFrames(batch)
-            this.framesStored += batch.length
-            if (this.persistedFramesTotal !== null) this.persistedFramesTotal += batch.length
+            const written = await getTsdb().writeFrames(batch)
+            const stored = typeof written === 'number' ? written : batch.length
+            this.framesStored += stored
+            if (this.persistedFramesTotal !== null) this.persistedFramesTotal += stored
             ok = true
           }
           catch (err) {

@@ -37,6 +37,28 @@ export interface AutomationSessionHandle {
   members: Array<{ baseAgentId: string, cloneId: string, name: string, role: string }>
 }
 
+const INTERNAL_A2A_METADATA_KEYS = new Set([
+  'x-aw-agent-token', 'x-aw-daq-token', 'x-aw-task-kind', 'x-aw-task-id', 'x-aw-child-task-id',
+  'x-aw-assignment-generation', 'x-aw-execution-lease-id', 'x-aw-msg-priority', 'x-aw-msg-kind',
+  'x-aw-from-agent', 'x-aw-target-agent', 'x-aw-session-id', 'x-aw-system', 'x-aw-require-reply',
+  'x-aw-in-reply-to', 'x-aw-reply-to', 'x-aw-task-result', 'x-aw-task-artifacts', 'x-aw-interrupted',
+  'x-aw-interrupt-reason', 'x-aw-hitl-answers', 'x-aw-human-resolution', 'x-aw-source-chat-message-id',
+  'x-aw-from-user-id', 'x-aw-requester-user-id', 'x-aw-client-message-id', 'x-aw-delivery-id',
+  'x-aw-related-task', 'x-aw-tool', 'x-aw-from-channel', 'x-aw-chat-attachments',
+  'x-aw-workspace-context', 'x-aw-workspace-mentions', 'x-aw-session-skill',
+  'x-aw-session-skill-path-request-hash', 'x-aw-assistant-final', 'x-aw-relayed',
+])
+
+/** Caller-supplied metadata cannot forge task/lease/priority/framework control markers. */
+function sanitizeCallerA2AMetadata(input: Record<string, unknown> | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(input ?? {})) {
+    if (INTERNAL_A2A_METADATA_KEYS.has(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
 export abstract class ManagerA2A extends ManagerSessionSharing {
   async sendA2A(
     channelId: string,
@@ -70,9 +92,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       || (senderSession && targetSession && senderSession.id !== targetSession.id)) {
       throw new AppError(403, 'SESSION_MEMBER_SCOPE_MISMATCH', '成员不在同一可用会话，不能投递该消息')
     }
-    // 归属由目标会话成员关系决定；基础成员仍收频道级邮件。
-    const metadata = { ...input.metadata }
-    delete metadata['x-aw-session-id']
+    // 归属由目标会话成员关系决定；基础成员仍收频道级邮件。调用方不能带入任务/租约/优先级等内部控制元数据。
+    const metadata = sanitizeCallerA2AMetadata(input.metadata)
     if (targetSession) metadata['x-aw-session-id'] = targetSession.id
     // ── 委派链传播(§13.3「子任务和 Agent 间委派必须传播 permissionScope」)─────────
     // 调用者若正在服务一次人类发起的调用,其委派必须继承**同一个**(并只收紧)作用域:

@@ -46,32 +46,39 @@ export abstract class DcwControllerState extends DcwControllerContracts {
   /** 网关统一调度:保写心跳在各运行时内部自治(单节点写事务不波及邻居);
    *  调控闭环:open 优化记录的系统兜底评估复用本节拍(F1,不建新定时器) */
   protected sweep(): void {
-    if (!this.running) return
     const now = Date.now()
-    // 500ms 定时器回调:逐 runtime 兜底,单个节点 tick 抛错不得跳过其余节点、
-    // 也不得升级为进程级 uncaughtException(与 runtime/manager/state.ts 同口径)。
-    for (const rt of this.runtimes.values()) {
+    // 暂停全部控制时停止写控/保写心跳，但漂移看门狗是只读观测，仍需保持监控。
+    if (this.running) {
+      // 500ms 定时器回调:逐 runtime 兜底,单个节点 tick 抛错不得跳过其余节点、
+      // 也不得升级为进程级 uncaughtException(与 runtime/manager/state.ts 同口径)。
+      for (const rt of this.runtimes.values()) {
+        try {
+          rt.tick(now)
+        }
+        catch (err) {
+          log.error(`[dcw] 节点 ${rt.node.id} tick 异常(已隔离):`, err)
+        }
+      }
       try {
-        rt.tick(now)
+        getRecipeRollBackManager().evaluateOpenRecords(now)
       }
       catch (err) {
-        log.error(`[dcw] 节点 ${rt.node.id} tick 异常(已隔离):`, err)
+        log.error('[dcw] 回退评估异常(已隔离):', err)
       }
-    }
-    try {
-      getRecipeRollBackManager().evaluateOpenRecords(now)
-    }
-    catch (err) {
-      log.error('[dcw] 回退评估异常(已隔离):', err)
     }
     if (now - this.lastDriftPollAt >= 30_000) {
       this.lastDriftPollAt = now
       // 延迟加载避免状态基类/看门狗之间循环依赖；只读检测，绝不写设备。
       void import('../drift-watchdog')
-        .then(({ pollDriftWatchdog }) => pollDriftWatchdog({
-          byId: id => this.repo.byId(id),
-          readNow: (id: string) => (this as unknown as { readNow: (nodeId: string) => Promise<{ ok: boolean, value: number | null, message: string }> }).readNow(id),
-        }, now))
+        .then(async ({ pollDriftWatchdog, getAllLineDriftStates }) => {
+          await pollDriftWatchdog({
+            byId: id => this.repo.byId(id),
+            readNow: (id: string) => (this as unknown as { readNow: (nodeId: string) => Promise<{ ok: boolean, value: number | null, message: string }> }).readNow(id),
+          }, now)
+          for (const drift of Object.values(getAllLineDriftStates())) {
+            this.broadcast?.('dcw.line.drift', { lineId: drift.lineId, drift })
+          }
+        })
         .catch((err: unknown) => log.error('[dcw] 漂移看门狗异常(已隔离):', err))
     }
   }

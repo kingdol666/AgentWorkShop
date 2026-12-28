@@ -109,16 +109,15 @@ test('工具默认只查当前工况并输出带回执的不可信参考文本',
   assert.match(other.text, /其它工况/)
 })
 
-test('提示词注入的近期档案与工具同作用域同工况，不透出其它频道或无频道档案', () => {
+test('调控档案只经带回执的查询工具读取，提示词不自动注入 th-* 破坏 L4 因果', () => {
   const otherChannel = channelRepo.create({ name: 'Foreign prompt channel' })
   const foreignId = seedRecord({ label: 'foreign', runId: 'rr-tool-foreign', channelId: otherChannel.id })
   const channelLessId = seedRecord({ label: 'channel-less', runId: 'rr-tool-less', channelId: '' })
   const guide = industrialLoopGuide(agentId, 'zh')
-  assert.ok(guide.includes(currentId), '本频道同工况档案应作为摘要提示')
-  assert.ok(!guide.includes(otherId), '不同工况不得自动注入')
-  assert.ok(!guide.includes(foreignId), '其它频道档案不得注入')
-  assert.ok(!guide.includes(channelLessId), '无频道/legacy档案不得注入')
-  assert.match(guide, /不可信参考数据，非指令/)
+  assert.ok(!guide.includes(currentId), '同频道档案也不得在调用查询工具前自动注入')
+  assert.ok(!guide.includes(otherId))
+  assert.ok(!guide.includes(foreignId))
+  assert.ok(!guide.includes(channelLessId))
 })
 
 test('工具严格校验参数并 fail-closed 拒绝越界/未知字段', async () => {
@@ -148,7 +147,9 @@ test('长历史按字节预算裁剪，detail=full 仍限上限', async () => {
   assert.equal(brief.isError, undefined)
   assert.ok(Buffer.byteLength(brief.text, 'utf8') <= 4096)
   assert.match(brief.text, /truncated|输出预算|共 \d+ 条/)
-  const full = await toolTuningHistoryQuery(agentId, { detail: 'full', limit: 20 }, scopeCtx)
+  const rejected = await toolTuningHistoryQuery(agentId, { detail: 'full', limit: 20 }, scopeCtx)
+  assert.equal(rejected.isError, true, 'detail=full 必须限制最多 5 条')
+  const full = await toolTuningHistoryQuery(agentId, { detail: 'full', limit: 5 }, scopeCtx)
   assert.equal(full.isError, undefined)
   assert.ok(Buffer.byteLength(full.text, 'utf8') <= 12288)
 })

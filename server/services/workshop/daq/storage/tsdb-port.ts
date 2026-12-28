@@ -231,7 +231,8 @@ export interface TsdbPort {
    *  可选实现:后端不支持时调用方回退为进程内计数。 */
   persistedStats?(): Promise<TsdbPersistedStats>
   // ===== 多形态帧(v2:向量/图像;像素 blob 在对象存储,这里只存元数据+派生指标)=====
-  writeFrames(rows: DaqFrameRow[]): Promise<void>
+  /** 写帧；同键首写胜出。返回真实插入行数（重复键不计）；不支持的实现返回 void。 */
+  writeFrames(rows: DaqFrameRow[]): Promise<number | undefined>
   queryFrames(nodeId: string, opts: DaqFrameQueryOpts): Promise<DaqFrameRecord[]>
   /** Trusted batch-scoped frame query. Optional for legacy adapters; Session tools fail closed when absent. */
   queryTaggedFrames?(nodeId: string, opts: DaqFrameQueryOpts & { lineId: string, productId: string }): Promise<DaqFrameRecord[]>

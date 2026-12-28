@@ -14,7 +14,8 @@ import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { getRecipeRollBackManager } from '../recipe-rollback-manager'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { summarizeAck } from './write-verify'
-import { getLineDriftState } from '../drift-watchdog'
+import { captureDispatchFinish, captureDispatchStart } from '../tuning-history'
+import { clearDriftState, getLineDriftState } from '../drift-watchdog'
 
 export abstract class DcwControllerLines extends DcwControllerRecipes {
   listLines(): LineView[] {
@@ -153,6 +154,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       repo.closeRun(run.id)
       throw err
     }
+    clearDriftState(lineId)
     setActiveLineRun({
       lineId,
       runId: run.id,
@@ -164,12 +166,48 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       startedAt: run.startedAt,
       taggedSamples: 0,
     })
-    // AW-01 幂等开跑:产线运行字已在线(PLC 命令=1)时,不整批重写配方参数 ——
-    // 设定值已在设备上,重复下发只会刷新心跳/占用写间隔;仅收窗/未运行时才下发配方。
+    // AW-01 幂等开跑:仅凭本次独立回读运行字=1 才跳过整批写；持久化/缓存的旧 value
+    // 不能证明 PLC 仍在线（控制器重启后常见假在线）。读失败按未知处理并走受治理下发。
     const runCmd = this.resolveRunCommandNode(lineId)
-    const alreadyOnline = runCmd ? this.runCommandOnline(runCmd) : false
+    let alreadyOnline = false
+    if (runCmd) {
+      try {
+        const freshRun = await this.readNow(runCmd.id)
+        alreadyOnline = freshRun.ok && Number(freshRun.value) === 1
+      }
+      catch { alreadyOnline = false }
+    }
+    const tuningCapture = alreadyOnline
+      ? null
+      : captureDispatchStart({
+          recipe,
+          baselineSnapshot: recipe.params,
+          baselineVersion: recipe.version ?? null,
+          actor: writeMeta ?? { source: 'recipe', actor: 'system' },
+          hypothesis: writeMeta?.hypothesis ?? '',
+          rationale: writeMeta?.hypothesis ?? '产线开跑下发活动配方',
+          origin: 'normal',
+        })
     if (!alreadyOnline) {
-      await this.writeRecipeParams(recipe, run, { requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope })
+      try {
+        await this.writeRecipeParams(recipe, run, { requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope, tuningCapture })
+        captureDispatchFinish(tuningCapture, {
+          run,
+          hypothesis: writeMeta?.hypothesis ?? '',
+          rationale: writeMeta?.hypothesis ?? '产线开跑下发活动配方',
+        })
+      }
+      catch (err) {
+        try {
+          captureDispatchFinish(tuningCapture, {
+            run,
+            hypothesis: writeMeta?.hypothesis ?? '',
+            rationale: writeMeta?.hypothesis ?? '产线开跑下发活动配方',
+          })
+        }
+        catch { /* history must not mask control error */ }
+        throw err
+      }
     }
     try {
       executionScope?.assertActive()
@@ -202,6 +240,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     if (!line) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${lineId}`)
     const prev = clearActiveLineRun(lineId)
     if (!prev) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `产线「${line.name}」未在运行`)
+    clearDriftState(lineId)
     const run = getDcwRecipeRepo().closeRun(prev.runId)
     // 谱系关段(时间窗闭合;失败不阻断停线)
     void import('../../process-model/context').then(({ closeContextSegment }) => {
@@ -255,9 +294,10 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
   /** 单条产线运行状态(活动窗口 + 打标计数) */
   lineState(lineId: string): LineRunState {
     const base: LineRunState = { lineId, active: false, runId: null, recipeId: null, recipeName: null, productId: null, productName: null, startedAt: null, taggedSamples: 0, drift: null }
-    const drift = getLineDriftState(lineId)
     const r = getActiveLineRun(lineId)
-    if (!r) return { ...base, drift }
+    if (!r) return base
+    const driftState = getLineDriftState(lineId)
+    const drift = driftState && driftState.runId === r.runId ? driftState : null
     return {
       ...base,
       active: true,

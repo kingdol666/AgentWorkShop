@@ -42,7 +42,7 @@ export interface LineDriftState {
 }
 
 export interface DriftControllerPort {
-  byId(id: string): { id: string, name: string, lineId?: string, enabled?: boolean, value?: number | null, readValue?: number | null, lastReadAt?: string | null, decimals?: number, tolerance?: number } | undefined
+  byId(id: string): { id: string, name: string, lineId?: string, enabled?: boolean, value?: number | null, readValue?: number | null, lastReadAt?: string | null, decimals?: number, tolerance?: number, state?: string, holdBlocked?: boolean } | undefined
   readNow(id: string): Promise<{ ok: boolean, value: number | null, message: string }>
 }
 
@@ -58,11 +58,28 @@ export function getAllLineDriftStates(): Record<string, LineDriftState> {
   return Object.fromEntries(STATES.entries())
 }
 
-function freshCacheValue(node: DriftControllerPort extends never ? never : NonNullable<ReturnType<DriftControllerPort['byId']>>, now: number, staleMs: number): number | null {
-  if (node.readValue == null || !Number.isFinite(Number(node.readValue))) return null
-  const at = node.lastReadAt ? Date.parse(node.lastReadAt) : NaN
-  if (!Number.isFinite(at) || now - at > staleMs || at - now > 60_000) return null
-  return Number(node.readValue)
+/** 停线、换窗或测试清理时丢弃旧检查结果；迟到读数不得重新发布。 */
+export function clearDriftState(lineId?: string): void {
+  if (lineId) {
+    STATES.delete(lineId)
+    ALERT_SIG.delete(lineId)
+  }
+  else {
+    STATES.clear()
+    ALERT_SIG.clear()
+  }
+}
+
+function sameRun(
+  active: ReturnType<typeof getActiveLineRun>,
+  expected: NonNullable<ReturnType<typeof getActiveLineRun>>,
+): boolean {
+  return Boolean(active
+    && active.lineId === expected.lineId
+    && active.runId === expected.runId
+    && active.recipeId === expected.recipeId
+    && (active.recipeVersion ?? null) === (expected.recipeVersion ?? null)
+    && active.startedAt === expected.startedAt)
 }
 
 function toleranceOf(node: { decimals?: number } & Record<string, unknown>): number {
@@ -86,22 +103,27 @@ export async function detectLineDrift(
   const checkedAt = new Date(now).toISOString()
   const active = getActiveLineRun(lineId)
   if (!active) {
+    clearDriftState(lineId)
     return { lineId, status: 'unknown', checkedAt, reason: 'no_active_run', drifted: [], unknown: [], controlled: [] }
   }
   const recipe = getDcwRecipeRepo().byId(active.recipeId)
   if (!recipe) {
-    return { lineId, status: 'unknown', checkedAt, runId: active.runId, recipeId: active.recipeId, reason: 'recipe_missing', drifted: [], unknown: [], controlled: [] }
+    const out = { lineId, status: 'unknown' as const, checkedAt, runId: active.runId, recipeId: active.recipeId, reason: 'recipe_missing', drifted: [], unknown: [], controlled: [] }
+    STATES.set(lineId, out)
+    return out
   }
   const history = (recipe.paramsHistory ?? []).find(h => h.version === active.recipeVersion)
   const expectedParams = history?.params?.length
     ? history.params
     : (active.recipeVersion == null || active.recipeVersion === recipe.version ? recipe.params : null)
   if (!expectedParams || expectedParams.length === 0) {
-    return { lineId, status: 'unknown', checkedAt, runId: active.runId, recipeId: active.recipeId, recipeVersion: active.recipeVersion ?? null, reason: 'baseline_missing', drifted: [], unknown: [], controlled: [] }
+    const out = { lineId, status: 'unknown' as const, checkedAt, runId: active.runId, recipeId: active.recipeId, recipeVersion: active.recipeVersion ?? null, reason: 'baseline_missing', drifted: [], unknown: [], controlled: [] }
+    STATES.set(lineId, out)
+    return out
   }
   const openTargets = new Map<string, number>()
   try {
-    const open = getRecipeRollBackManager().records({ lineId, status: 'open', limit: 100 })
+    const open = getRecipeRollBackManager().records({ lineId, recipeId: active.recipeId, status: 'open', limit: 100 })
     for (const o of open) {
       const target = o.params?.[0]?.to
       if (typeof target === 'number' && Number.isFinite(target)) openTargets.set(o.nodeId, target)
@@ -112,8 +134,12 @@ export async function detectLineDrift(
   const drifted: DriftNodeIssue[] = []
   const unknown: DriftNodeIssue[] = []
   const controlled: DriftNodeIssue[] = []
-  const staleMs = opts.staleMs ?? 60_000
   for (const p of expectedParams as RecipeParam[]) {
+    // 每次 await 前都确认检查仍属于同一活动窗口；旧窗口的迟到读不得发布状态。
+    if (!sameRun(getActiveLineRun(lineId), active)) {
+      const late = { lineId, status: 'unknown' as const, checkedAt, reason: 'run_changed', drifted: [], unknown: [], controlled: [] }
+      return late
+    }
     const node = port.byId(p.nodeId)
     if (!node) {
       unknown.push({ nodeId: p.nodeId, nodeName: p.nodeId, expected: p.value, actual: null, delta: null, tolerance: 0, reason: 'node_missing' })
@@ -127,16 +153,21 @@ export async function detectLineDrift(
       unknown.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual: null, delta: null, tolerance: 0, reason: 'node_line_mismatch' })
       continue
     }
+    if (node.holdBlocked === true || node.state === 'writing') {
+      unknown.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual: null, delta: null, tolerance: 0, reason: 'write_in_flight' })
+      continue
+    }
     const tolerance = toleranceOf(node as never)
     let actual: number | null = null
-    let source: DriftNodeIssue['source']
     let readReason = ''
     if (opts.read !== false) {
       try {
         const r = await port.readNow(node.id)
+        if (!sameRun(getActiveLineRun(lineId), active)) {
+          return { lineId, status: 'unknown', checkedAt, reason: 'run_changed', drifted: [], unknown: [], controlled: [] }
+        }
         if (r.ok && r.value != null && Number.isFinite(Number(r.value))) {
           actual = Number(r.value)
-          source = 'readback'
         }
         else readReason = r.message || 'readback_failed'
       }
@@ -144,30 +175,30 @@ export async function detectLineDrift(
         readReason = err instanceof Error ? err.message : String(err)
       }
     }
-    if (actual == null) {
-      const cached = freshCacheValue(node, now, staleMs)
-      if (cached != null) {
-        actual = cached
-        source = 'cached'
-      }
+    else {
+      readReason = 'readback_disabled'
     }
+    // 缓存/旧 readValue 只是诊断快照，不能替代本次独立回读证明同步或漂移。
     if (actual == null) {
-      unknown.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual: null, delta: null, tolerance, ...(readReason ? { reason: readReason.slice(0, 160) } : { reason: 'no_fresh_readback' }) })
+      unknown.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual: null, delta: null, tolerance, reason: (readReason || 'no_fresh_readback').slice(0, 160) })
       continue
     }
     const delta = Number((actual - p.value).toFixed(6))
     if (Math.abs(actual - p.value) <= tolerance) continue
     const openTarget = openTargets.get(node.id)
     if (openTarget != null && Math.abs(actual - openTarget) <= tolerance) {
-      controlled.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual, delta, tolerance, ...(source ? { source } : {}), reason: 'active_optimization_offset' })
+      controlled.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual, delta, tolerance, source: 'readback', reason: 'active_optimization_offset' })
       continue
     }
-    drifted.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual, delta, tolerance, ...(source ? { source } : {}) })
+    drifted.push({ nodeId: node.id, nodeName: node.name, expected: p.value, actual, delta, tolerance, source: 'readback' })
   }
-  const status: DriftStatus = drifted.length > 0 ? 'drifted' : unknown.length > 0 ? 'unknown' : openTargets.size > 0 ? 'unknown' : 'in_sync'
+  if (!sameRun(getActiveLineRun(lineId), active)) {
+    return { lineId, status: 'unknown', checkedAt, reason: 'run_changed', drifted: [], unknown: [], controlled: [] }
+  }
+  const status: DriftStatus = drifted.length > 0 ? 'drifted' : unknown.length > 0 ? 'unknown' : controlled.length > 0 ? 'unknown' : 'in_sync'
   const out: LineDriftState = {
     lineId, status, checkedAt, recipeId: active.recipeId, recipeVersion: active.recipeVersion ?? null, runId: active.runId,
-    ...(status === 'unknown' && drifted.length === 0 && unknown.length === 0 && openTargets.size > 0 ? { reason: 'active_operation' } : {}),
+    ...(status === 'unknown' && drifted.length === 0 && unknown.length === 0 && controlled.length > 0 ? { reason: 'active_operation' } : {}),
     drifted, unknown, controlled,
   }
   STATES.set(lineId, out)
@@ -175,11 +206,14 @@ export async function detectLineDrift(
 }
 
 function signatureOf(state: LineDriftState): string {
+  // 只按逻辑状态去重；读数抖动（52→53）不应每轮触发新告警。
   return JSON.stringify({
     s: state.status,
     v: state.recipeVersion ?? null,
-    d: state.drifted.map(x => [x.nodeId, x.actual, x.expected]),
-    u: state.unknown.map(x => [x.nodeId, x.reason]),
+    r: state.runId ?? null,
+    d: state.drifted.map(x => x.nodeId).sort(),
+    u: state.unknown.map(x => [x.nodeId, x.reason ?? '']).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    c: state.controlled.map(x => x.nodeId).sort(),
   })
 }
 

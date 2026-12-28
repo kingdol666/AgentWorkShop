@@ -199,7 +199,7 @@ test('人工备注需 operate grant、Agent token 拒绝、幂等追加并审计
   const agentDenied = await request(path, agentToken, { method: 'POST', body: { text: 'Agent 不可写人工备注' } })
   assert.equal(agentDenied.status, 403)
   const outsiderDenied = await request(path, outsiderToken, { method: 'POST', body: { text: '越权备注' } })
-  assert.equal(outsiderDenied.status, 403)
+  assert.equal(outsiderDenied.status, 404, '无产线权限与不存在同码，避免存在性探测')
   const empty = await request(path, ownerToken, { method: 'POST', body: { text: '   ' } })
   assert.equal(empty.status, 400)
   const overlong = await request(path, ownerToken, { method: 'POST', body: { text: '长'.repeat(501) } })
@@ -211,6 +211,23 @@ test('人工备注需 operate grant、Agent token 拒绝、幂等追加并审计
   const replay = await request(path, ownerToken, { method: 'POST', body: { text: '人工复核：该轮 keep 不代表改善', clientRequestId: 'note-r70-1' } })
   assert.equal(replay.status, 200)
   assert.equal(replay.body.data.item!.lessons!.length, 1, '相同 clientRequestId 幂等')
+  const conflict = await request(path, ownerToken, { method: 'POST', body: { text: '不同内容复用同一 clientRequestId', clientRequestId: 'note-r70-1' } })
+  assert.equal(conflict.status, 409, '相同幂等键不同内容必须冲突而非静默重放')
   const audit = db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = \'tuning.record.note\'').get() as { n: number }
   assert.ok(audit.n >= 1)
+})
+
+test('维护开关下 REST 列表/详情/备注一致 503 且不写备注', async () => {
+  process.env.AW_TUNING_HISTORY_DISABLED = '1'
+  try {
+    assert.equal((await request(q())).status, 503)
+    assert.equal((await request(`/api/workshop/dcw/tuning-history/${idA}`)).status, 503)
+    const note = await request(`/api/workshop/dcw/tuning-history/${idA}/notes`, ownerToken, { method: 'POST', body: { text: '维护期不应追加' } })
+    assert.equal(note.status, 503)
+    const item = db.prepare('SELECT record_json FROM tuning_records WHERE id = ?').get(idA) as { record_json: string }
+    assert.ok(!String(JSON.parse(item.record_json).lessons).includes('维护期不应追加'))
+  }
+  finally {
+    delete process.env.AW_TUNING_HISTORY_DISABLED
+  }
 })

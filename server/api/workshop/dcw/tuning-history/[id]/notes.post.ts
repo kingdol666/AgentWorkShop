@@ -7,12 +7,14 @@ import { AppError, ErrorCodes } from '@/server/utils/errors'
 import { defineApiHandler } from '@/server/utils/response'
 import { assertNotAgentToken, resolveUser } from '@/server/api/workshop/caller'
 import { getAmlRuntime } from '@/server/services/workshop/aml/runtime'
-import { getRecordById, recordTuningNote } from '@/server/services/workshop/dcw/tuning-history/store'
+import { assertTuningHistoryEnabled, getRecordById, recordTuningNote } from '@/server/services/workshop/dcw/tuning-history/store'
 import { resolveUserTuningScope } from '@/server/services/workshop/dcw/tuning-history/scope'
+import { lineMode } from '@/server/services/workshop/permissions'
 import { recordOps } from '@/server/services/workshop/ops/ops'
 import type { TuningEnvironment } from '@/server/services/workshop/dcw/tuning-history/types'
 
 export default defineApiHandler(async (event) => {
+  assertTuningHistoryEnabled()
   assertNotAgentToken(event)
   const user = resolveUser(event)
   const id = String(getRouterParam(event, 'id') ?? '').trim()
@@ -28,6 +30,10 @@ export default defineApiHandler(async (event) => {
   const db = getAmlRuntime().db
   const record = getRecordById(db, id)
   if (!record) throw new AppError(404, ErrorCodes.NOT_FOUND, '调控历史记录不存在或不可见')
+  // 无任何产线访问权与不存在同等 404，避免通过备注 POST 探测记录存在性。
+  if (lineMode(user, record.lineId) === 'none') {
+    throw new AppError(404, ErrorCodes.NOT_FOUND, '调控历史记录不存在或不可见')
+  }
   resolveUserTuningScope(user, {
     lineId: record.lineId,
     productId: record.productId,

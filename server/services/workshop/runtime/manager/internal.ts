@@ -65,11 +65,15 @@ export abstract class ManagerInternal extends ManagerSchedules {
   }
 
   protected requireTaskInScope(channelId: string, callerAgentId: string, taskId: string): WorkspaceTask {
-    this.requireMember(channelId, callerAgentId)
+    const caller = this.requireMember(channelId, callerAgentId)
     const row = this.deps.repos.tasks.findById(taskId)
     if (!row) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
     if (row.channelId !== channelId) {
       throw new AppError(403, 'SCOPE_VIOLATION', '任务不在本 channel')
+    }
+    // 会话型调用方只能触达本会话任务；频道基础 lead 保持频道级协作面。
+    if (caller.sessionId && row.sessionId !== caller.sessionId) {
+      throw new AppError(403, 'SCOPE_VIOLATION', '任务不在当前会话作用域')
     }
     return rowToTask(row)
   }

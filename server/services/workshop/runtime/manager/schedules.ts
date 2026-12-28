@@ -128,6 +128,8 @@ export abstract class ManagerSchedules extends ManagerHostTools {
       if ((task as { pausedAt?: string | null }).pausedAt) continue
       if (task.state !== 'ASSIGNED' && task.state !== 'WORKING') continue
       if (parentIds.has(task.id)) continue
+      // 毒任务/死信已耗尽投递预算：启动恢复不得重新投放 assign 将其复活。
+      if (this.deps.repos.messages.hasDeadByTask(task.id)) continue
       if (this.deps.repos.messages.hasPendingAssign(task.id)) continue
       this.getTaskEngine().redeliverAssign(task.id)
     }

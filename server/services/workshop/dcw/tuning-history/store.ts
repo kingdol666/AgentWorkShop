@@ -6,7 +6,7 @@
  * - 查询全部 SQL 参数绑定；授权作用域由服务端 principal 解析后传入。
  * - 所有读取 fail-closed：作用域不完整返回空，不把“未指定过滤”解释成全库。
  */
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import {
@@ -63,6 +63,13 @@ export interface AppendResult {
 
 export function tuningHistoryDisabled(): boolean {
   return process.env.AW_TUNING_HISTORY_DISABLED === '1'
+}
+
+/** REST 维护开关：显式 503，绝不把禁用状态伪装成空历史。 */
+export function assertTuningHistoryEnabled(): void {
+  if (tuningHistoryDisabled()) {
+    throw new AppError(503, 'TUNING_HISTORY_DISABLED', '调控历史维护中（AW_TUNING_HISTORY_DISABLED=1），当前不可查询或追加；既有控制链路不受影响')
+  }
 }
 
 function nowIso(): string {
@@ -172,20 +179,39 @@ export function rebuildProjectionForAction(db: DatabaseSync, actionId: string): 
 export function appendTuningEvent(db: DatabaseSync, input: TuningEventInput): AppendResult {
   if (tuningHistoryDisabled()) return { inserted: false, duplicate: false, conflict: false, eventSeq: null }
   const key = eventKeyOf(input)
-  const existing = db.prepare('SELECT event_seq, payload_json FROM tuning_events WHERE event_key = ?').get(key) as { event_seq: number, payload_json: string } | undefined
-  if (existing) {
-    const conflict = payloadHash(JSON.parse(existing.payload_json)) !== payloadHash(input.payload)
+  const duplicateResult = (existing: { event_seq: number, payload_json: string }): AppendResult => {
+    let conflict: boolean
+    try {
+      conflict = payloadHash(JSON.parse(existing.payload_json)) !== payloadHash(input.payload)
+    }
+    catch {
+      conflict = true
+    }
     if (conflict) console.warn(`[tuning-history] event key conflict (kept first): ${key}`)
+    // 投影损坏/丢失是可由事件账修复的派生状态；重复事件也顺手补投影。
+    try {
+      const exists = db.prepare('SELECT 1 AS hit FROM tuning_records WHERE id = ?').get(input.actionId)
+      if (!exists) rebuildProjectionForAction(db, input.actionId)
+    }
+    catch { /* projection repair must not mask duplicate result */ }
     return { inserted: false, duplicate: true, conflict, eventSeq: Number(existing.event_seq) }
   }
+  const existingBefore = db.prepare('SELECT event_seq, payload_json FROM tuning_events WHERE event_key = ?').get(key) as { event_seq: number, payload_json: string } | undefined
+  if (existingBefore) return duplicateResult(existingBefore)
   const occurredAt = input.occurredAt ?? nowIso()
   const writtenAt = nowIso()
   try {
     return withTransaction(db, () => {
       const res = db.prepare(
         `INSERT INTO tuning_events(event_key, action_id, source_id, type, occurred_at, written_at, payload_json)
-         VALUES (?,?,?,?,?,?,?)`,
+         VALUES (?,?,?,?,?,?,?)
+         ON CONFLICT(event_key) DO NOTHING`,
       ).run(key, input.actionId, input.sourceId, input.type, occurredAt, writtenAt, JSON.stringify(input.payload ?? {}))
+      if (Number(res.changes) === 0) {
+        const raced = db.prepare('SELECT event_seq, payload_json FROM tuning_events WHERE event_key = ?').get(key) as { event_seq: number, payload_json: string } | undefined
+        if (!raced) throw new Error('tuning event unique conflict without row')
+        return duplicateResult(raced)
+      }
       const seq = Number(res.lastInsertRowid)
       rebuildProjectionForAction(db, input.actionId)
       return { inserted: true, duplicate: false, conflict: false, eventSeq: seq }
@@ -312,8 +338,13 @@ export function appendDefinition(
 
 export function findRecordIdsByRef(db: DatabaseSync, kind: string, refId: string): string[] {
   if (!refId) return []
-  const rows = db.prepare('SELECT record_id FROM tuning_record_refs WHERE ref_kind = ? AND ref_id = ?').all(kind, refId) as Array<{ record_id: string }>
-  return rows.map(r => r.record_id)
+  try {
+    const rows = db.prepare('SELECT record_id FROM tuning_record_refs WHERE ref_kind = ? AND ref_id = ?').all(kind, refId) as Array<{ record_id: string }>
+    return rows.map(r => r.record_id)
+  }
+  catch {
+    return []
+  }
 }
 
 export function appendJudgmentToRecords(
@@ -453,10 +484,11 @@ export function listAllRecords(db: DatabaseSync): TuningRecordV1[] {
  * - 有 attempt.started 无 dispatch：已进入动作边界，标 unknown；
  * - 只有 intent（无 attempt.started/dispatch）：可证明尚未进入动作边界，标 not_sent。
  */
-export function reconcilePendingTuning(db: DatabaseSync): { notSent: string[], unknown: string[] } {
+export function reconcilePendingTuning(db: DatabaseSync, opts: { limit?: number } = {}): { notSent: string[], unknown: string[] } {
   if (tuningHistoryDisabled()) return { notSent: [], unknown: [] }
   const report = { notSent: [] as string[], unknown: [] as string[] }
-  const rows = db.prepare('SELECT id FROM tuning_records WHERE status IN (\'pending\',\'unknown\') OR completeness = \'partial\' ORDER BY created_at').all() as Array<{ id: string }>
+  const limit = Math.min(2000, Math.max(1, Math.floor(Number(opts.limit) || 500)))
+  const rows = db.prepare('SELECT id FROM tuning_records WHERE status IN (\'pending\',\'unknown\') OR completeness = \'partial\' ORDER BY created_at LIMIT ?').all(limit) as Array<{ id: string }>
   for (const row of rows) {
     const events = readEventsForAction(db, row.id)
     if (events.length === 0) continue
@@ -464,9 +496,9 @@ export function reconcilePendingTuning(db: DatabaseSync): { notSent: string[], u
     if (types.has('dispatch')) continue
     const record = getRecordById(db, row.id)
     if (!record) continue
-    if (record.kind === 'update' || (record.kind === 'rollback' && record.definitionStatus === 'committed')) {
-      if (record.definitionStatus === 'committed') continue
-    }
+    // 仅定义变更（无设备执行阶段）在中止后没有待执行设备动作；rollback+dispatch 即使定义已
+    // committed 仍必须继续判断设备腿，不能提前跳过。
+    if (record.kind === 'update' || (record.kind === 'rollback' && record.executionRequired !== true)) continue
     if (types.has('attempt.started')) {
       if (record.executionStatus !== 'unknown') {
         appendTuningEvent(db, {
@@ -484,7 +516,6 @@ export function reconcilePendingTuning(db: DatabaseSync): { notSent: string[], u
       report.unknown.push(row.id)
     }
     else if (record.executionStatus === 'pending' || record.status === 'pending') {
-      if (record.kind === 'update') continue
       appendTuningEvent(db, {
         actionId: row.id,
         type: 'reconcile',
@@ -525,6 +556,9 @@ function sha256Short(value: unknown): string {
 function parseIso(name: string, value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined
   const s = String(value).trim()
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)) {
+    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `${name} 必须是带时区偏移的 ISO-8601 时间`)
+  }
   const ms = Date.parse(s)
   if (!Number.isFinite(ms)) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `${name} 必须是带有效日期的 ISO 时间`)
   return new Date(ms).toISOString()
@@ -685,16 +719,31 @@ function queryFingerprint(scope: TuningReadScope, input: TuningQueryInput): stri
 }
 
 interface CursorPayload { v: 1, q: string, c: string, id: string, m: number }
+interface SignedCursorPayload extends CursorPayload { g: string }
+
+// 游标签名密钥仅存在于服务端进程；浏览器只能回传，不能修改边界/排序键后重签。
+const CURSOR_SIGNING_KEY = createHash('sha256')
+  .update(process.env.AW_CURSOR_SECRET || process.env.NUXT_SESSION_PASSWORD || randomUUID())
+  .digest()
+
+function cursorSignature(p: CursorPayload): string {
+  return createHmac('sha256', CURSOR_SIGNING_KEY)
+    .update(JSON.stringify({ v: p.v, q: p.q, c: p.c, id: p.id, m: p.m }))
+    .digest('base64url')
+}
 
 function encodeCursor(c: CursorPayload): string {
-  return Buffer.from(JSON.stringify(c), 'utf8').toString('base64url')
+  return Buffer.from(JSON.stringify({ ...c, g: cursorSignature(c) }), 'utf8').toString('base64url')
 }
 
 function decodeCursor(raw: string): CursorPayload {
   try {
-    const p = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as CursorPayload
-    if (p?.v !== 1 || typeof p.q !== 'string' || typeof p.c !== 'string' || typeof p.id !== 'string' || !Number.isFinite(p.m)) throw new Error('bad cursor')
-    return p
+    const p = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as SignedCursorPayload
+    if (p?.v !== 1 || typeof p.q !== 'string' || typeof p.c !== 'string' || typeof p.id !== 'string'
+      || !Number.isInteger(p.m) || p.m < 0 || typeof p.g !== 'string' || p.g !== cursorSignature(p)) {
+      throw new Error('bad cursor')
+    }
+    return { v: p.v, q: p.q, c: p.c, id: p.id, m: p.m }
   }
   catch {
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '游标无效')
@@ -705,6 +754,7 @@ export function queryTuningHistory(db: DatabaseSync, scope: TuningReadScope, inp
   const limit = Number.isFinite(Number(input.limit)) ? Math.min(100, Math.max(1, Math.floor(Number(input.limit)))) : 20
   if (!input.lineId || !input.productId || !input.recipeId) {
     if (!scope.unrestricted) return { items: [], nextCursor: null, total: 0, conditions: [] }
+    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '查询调控历史必须指定 lineId、productId、recipeId')
   }
   const fingerprint = queryFingerprint(scope, input)
   const cursor = input.cursor ? decodeCursor(input.cursor) : null
@@ -781,11 +831,21 @@ export function recordTuningNote(db: DatabaseSync, id: string, input: {
   if (!text || [...text].length > 500) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '备注需为 1–500 个字符')
   const record = getRecordById(db, id)
   if (!record) return null
+  const clientRequestId = input.clientRequestId ? input.clientRequestId.trim().slice(0, 120) : undefined
+  if (clientRequestId) {
+    const existing = record.lessons?.find(l => l.clientRequestId === clientRequestId)
+    if (existing) {
+      if (existing.actor !== input.actor || existing.by !== input.by || existing.text !== text) {
+        throw new AppError(409, 'IDEMPOTENCY_CONFLICT', '相同 clientRequestId 已用于不同的备注内容或操作者')
+      }
+      return { record, inserted: false }
+    }
+  }
   const result = appendTuningNote(db, id, {
     text,
     by: input.by,
     actor: input.actor,
-    ...(input.clientRequestId ? { clientRequestId: input.clientRequestId.trim().slice(0, 120) } : {}),
+    ...(clientRequestId ? { clientRequestId } : {}),
   })
   const fresh = getRecordById(db, id)
   return fresh ? { record: fresh, inserted: result.inserted } : null
@@ -800,6 +860,7 @@ export function createLookup(db: DatabaseSync, input: {
   status: string
   recordIds: string[]
 }): string {
+  if (tuningHistoryDisabled()) throw new AppError(503, 'TUNING_HISTORY_DISABLED', '调控历史维护中，不能创建查询回执')
   const id = `tlookup-${randomUUID().slice(0, 12)}`
   db.prepare(
     `INSERT INTO tuning_history_lookups(lookup_id, actor_id, channel_id, session_id, task_id, context_fingerprint, started_at, completed_at, status, record_ids_json)
