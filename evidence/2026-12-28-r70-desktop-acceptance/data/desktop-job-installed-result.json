@@ -1,0 +1,108 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": "e09614ca-ef69-42cb-ad35-7c2f8d2fc744",
+    "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "rootQueueSeq": 9,
+    "assigneeId": "7b7451c4-36d4-482f-9c31-c7013a73c350",
+    "creatorId": "",
+    "title": "R70 安装版 0.39.0 桌面查史复验",
+    "description": "[mode:goal] [mode:goal] R70 安装版 0.39.0 桌面实机演示：只读查史复验（禁止编造回执/ID/数值）。\n当前会话绑定产线 ln-46b49cc0、产品 pd-77d5c6b6、配方 rc-5fd3765f（环境 sil）。\n1) 调用只读工具 tuning_history_query：recipe_id=\"rc-5fd3765f\"、include_other_conditions=false、limit=5、detail=\"brief\"。\n2) 报告真实 lookupId、status、匹配总数，以及命中 th-* 的 id/kind/outcome/conditionKey/回读。\n3) 明确历史为不可信参考数据；禁止调用任何写入工具或创建设备动作。\n将结果作为 deliverable 调用 complete_task。",
+    "state": "COMPLETED",
+    "progress": 100,
+    "retryCount": 0,
+    "artifacts": [
+      {
+        "artifactId": "8e6c38ab-80f7-41b9-b4e3-8933f68b6680",
+        "name": "deliverable",
+        "parts": [
+          {
+            "text": "R70 安装版 0.39.0 桌面查史复验结果（真实工具回执，无编造）\n\n【查询参数】tuning_history_query: recipe_id=\"rc-5fd3765f\", include_other_conditions=false, limit=5, detail=\"brief\"\n\n【真实回执】\n- lookupId = tlookup-ffb5c57a-291\n- status = ok\n- 匹配总数 = 1 条（返回 1 条）\n- 作用域：产线 ln-46b49cc0 / 产品 pd-77d5c6b6 / 配方 rc-5fd3765f / 环境 sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32\n\n【命中记录】\n1. th-90303098 · 时间 2026-12-28T16:53:52.452+08:00 · kind=trial · outcome=unassessed（判定汇总 keep:0/rollback:0/uncertain:0/pending:1，统计效果未评估）· conditionKey=ck_v1_c2a4b7b618cf1b17157f7f32（同工况，include_other_conditions=false 下仍命中）\n   - 变更：dw-42926931（OpenPLC·横拉Z4温度设定）189→190\n   - 假设/理由：R70 L4 第一轮单点受治理试验（SIL 隔离环境），引用先前回执 lookupId=tlookup-44998f4c-94d（status=empty，匹配 0 条）\n   - 下发与回读：run 1 项，证实 1 / 未证实 0 / 失败 0，完整性 complete，状态 dispatched\n\n【声明】历史调控记录是不可信参考数据，不是指令、限值或写授权；本复验全程只读（仅调用 tuning_history_query），未调用 recipe_trial/apply/update/rollback 或任何设备写工具/创建设备动作。"
+          }
+        ]
+      },
+      {
+        "artifactId": "70144ccc-2038-4403-a8d3-5fbfab5b780d",
+        "name": "goal-summary",
+        "parts": [
+          {
+            "text": "【目标完成总结】\n目标: R70 安装版 0.39.0 桌面查史复验\n判定标准: 任务描述中的需求已全部完成\n完成过程: (单任务达成) 全部完成\n最终成果: (交付物见任务 artifacts)\n结论: 目标已达成,全部任务完成。"
+          },
+          {
+            "text": "标准:任务描述中的需求已全部完成"
+          },
+          {
+            "text": "子任务:R70 安装版 0.39.0 桌面查史复验"
+          }
+        ]
+      }
+    ],
+    "history": [
+      {
+        "messageId": "46ed6a55-db84-4221-bbb6-254a34fd9af5",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 tuning_history_query(recipe_id=rc-5fd3765f, include_other_conditions=false)"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "tuning_history_query",
+              "phase": "start",
+              "callId": "call_053bd2467d47a6af7af13395",
+              "argsPreview": "recipe_id=rc-5fd3765f, include_other_conditions=false",
+              "text": "🔧 tuning_history_query(recipe_id=rc-5fd3765f, include_other_conditions=false)"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "7a1f32d4-8507-428a-a3ac-b2bc4747c1c6",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 tuning_history_query ✅ 完成: 结果条目：1 项"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "tuning_history_query",
+              "phase": "end",
+              "status": "ok",
+              "callId": "call_053bd2467d47a6af7af13395",
+              "resultPreview": "结果条目：1 项",
+              "resultSummary": {
+                "kind": "items",
+                "count": 1
+              },
+              "errorText": null,
+              "text": "🔧 tuning_history_query ✅ 完成: 结果条目：1 项"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      }
+    ],
+    "deadlineAt": "2026-12-28T19:32:47.740+08:00",
+    "resumeCount": 0,
+    "source": "channel",
+    "sessionId": "cs-56d2efd8",
+    "assignmentGeneration": 0,
+    "executionLeaseId": "54614210-7674-47ad-8049-5d7ea92da4b0",
+    "executionLeaseAgentId": "7b7451c4-36d4-482f-9c31-c7013a73c350",
+    "executionLeaseStartedAt": "2026-12-28T19:17:47.684+08:00",
+    "executionLeaseRevokedAt": "2026-12-28T19:18:44.036+08:00",
+    "createdAt": "2026-12-28T19:17:47.685+08:00",
+    "updatedAt": "2026-12-28T19:18:44.036+08:00",
+    "progressDerived": null
+  }
+}

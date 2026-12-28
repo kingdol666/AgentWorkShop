@@ -1,0 +1,133 @@
+{
+  "lookups": [
+    {
+      "lookup_id": "tlookup-58018687-68d",
+      "actor_id": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+      "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "session_id": "cs-db4409e6",
+      "task_id": "b1d2bfa7-b932-4a92-816e-e118e487f2f2",
+      "status": "ok",
+      "record_ids_json": "[\"th-90303098\"]",
+      "started_at": "2026-12-28T17:15:11.176+08:00",
+      "completed_at": "2026-12-28T17:15:11.176+08:00",
+      "context_fingerprint": "d22c9043dd3c6e8c7c6268415a95cdff632876fae866c49645666da9767088d6"
+    },
+    {
+      "lookup_id": "tlookup-6ff20d0a-3c2",
+      "actor_id": "7b7451c4-36d4-482f-9c31-c7013a73c350",
+      "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "session_id": "cs-56d2efd8",
+      "task_id": "ece99759-b8a1-4bf8-9e06-9ce9978f6d71",
+      "status": "ok",
+      "record_ids_json": "[\"th-90303098\"]",
+      "started_at": "2026-12-28T18:16:33.362+08:00",
+      "completed_at": "2026-12-28T18:16:33.362+08:00",
+      "context_fingerprint": "a7a53d86d6e6360a2f30aa948f026ed9bab6a74b05e84694113f4f50df3f2a28"
+    },
+    {
+      "lookup_id": "tlookup-ffb5c57a-291",
+      "actor_id": "7b7451c4-36d4-482f-9c31-c7013a73c350",
+      "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "session_id": "cs-56d2efd8",
+      "task_id": "e09614ca-ef69-42cb-ad35-7c2f8d2fc744",
+      "status": "ok",
+      "record_ids_json": "[\"th-90303098\"]",
+      "started_at": "2026-12-28T19:18:33.603+08:00",
+      "completed_at": "2026-12-28T19:18:33.603+08:00",
+      "context_fingerprint": "07df421156b0aad1cbcc4a5849a29ab570b14304b2362c46cf7c4a657bc066d4"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "b1d2bfa7-b932-4a92-816e-e118e487f2f2",
+      "title": "R70 L4 第二轮：同频道历史复用与决策",
+      "state": "COMPLETED",
+      "progress": 100,
+      "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "assignee_id": "89692a2a-741b-4c41-9094-d2f4b51c2b67"
+    },
+    {
+      "id": "e09614ca-ef69-42cb-ad35-7c2f8d2fc744",
+      "title": "R70 安装版 0.39.0 桌面查史复验",
+      "state": "COMPLETED",
+      "progress": 100,
+      "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "assignee_id": "7b7451c4-36d4-482f-9c31-c7013a73c350"
+    },
+    {
+      "id": "ece99759-b8a1-4bf8-9e06-9ce9978f6d71",
+      "title": "R70 桌面实机演示：真实查史作业",
+      "state": "COMPLETED",
+      "progress": 100,
+      "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "assignee_id": "7b7451c4-36d4-482f-9c31-c7013a73c350"
+    }
+  ],
+  "record": {
+    "id": "th-90303098",
+    "kind": "trial",
+    "status": "dispatched",
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+    "changes": [
+      {
+        "nodeId": "dw-42926931",
+        "fromValue": 189,
+        "toValue": 190,
+        "delta": 1,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      }
+    ],
+    "dispatch": {
+      "at": "2026-12-28T16:53:52.501+08:00",
+      "total": 1,
+      "verified": 1,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-d1fdb255"
+      ],
+      "approvalIds": [
+        "ap-ce9150ce"
+      ],
+      "perNode": [
+        {
+          "attemptId": null,
+          "nodeId": "dw-42926931",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 190,
+          "baselineValue": 189,
+          "actualValue": 190,
+          "readbackValue": 190,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:190 → raw 1900,回读 190(标定后物理值 190)",
+          "runId": "rr-d1fdb255",
+          "at": "2026-12-28T16:53:52.501+08:00"
+        }
+      ]
+    },
+    "lessons": [
+      {
+        "text": "R70 桌面实机验收备注 2026-12-28T10:13:55.136Z — 已核对独立回读 1/1 与未评估状态",
+        "by": "user",
+        "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+        "clientRequestId": "3d31a7b0-5b70-4789-b4e2-610d68e82236",
+        "at": "2026-12-28T18:13:55.366+08:00"
+      },
+      {
+        "text": "R70 安装版 0.39.0 桌面实机复验备注 2026-12-28T11:12:38.394Z — 独立回读 1/1 / 未评估状态已核对",
+        "by": "user",
+        "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+        "clientRequestId": "87d0ebf8-bf95-4cd5-8cea-1118efe564e1",
+        "at": "2026-12-28T19:12:38.628+08:00"
+      }
+    ]
+  }
+}

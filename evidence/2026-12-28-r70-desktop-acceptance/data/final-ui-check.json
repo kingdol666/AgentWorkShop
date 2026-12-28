@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-28T11:19:59.487Z",
+  "pid": 71464,
+  "version": "0.39.0",
+  "zh": {
+    "version": "v0.39.0",
+    "panel": true,
+    "hasRecord": true,
+    "total": "共 11 条"
+  },
+  "en": {
+    "tabs": [
+      "Mirror Data",
+      "MES APIs",
+      "Ledgers",
+      "Custom API"
+    ]
+  }
+}

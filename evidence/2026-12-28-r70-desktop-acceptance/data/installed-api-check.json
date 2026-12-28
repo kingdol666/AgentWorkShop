@@ -1,0 +1,120 @@
+{
+  "checkedAt": "2026-12-28T11:18:31.710Z",
+  "health": {
+    "status": "ok",
+    "app": "AgentWorkShop",
+    "version": "0.39.0",
+    "mode": "dev",
+    "uptimeMs": 389601,
+    "timestamp": "2026-12-28T19:18:31.539+08:00",
+    "workshop": "ready",
+    "lagMs": 10,
+    "wiredAgents": 2,
+    "activeChannels": 1,
+    "daq": {
+      "degraded": false,
+      "mqttOnline": true,
+      "tsdbOnline": true
+    },
+    "memory": {
+      "heapUsedMb": 164,
+      "heapLimitMb": 4288,
+      "rssMb": 379,
+      "externalMb": 26,
+      "heapRatio": 0.0383
+    }
+  },
+  "record": {
+    "id": "th-90303098",
+    "kind": "trial",
+    "status": "dispatched",
+    "outcome": "unassessed",
+    "dispatch": {
+      "at": "2026-12-28T16:53:52.501+08:00",
+      "total": 1,
+      "verified": 1,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-d1fdb255"
+      ],
+      "approvalIds": [
+        "ap-ce9150ce"
+      ],
+      "perNode": [
+        {
+          "attemptId": null,
+          "nodeId": "dw-42926931",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 190,
+          "baselineValue": 189,
+          "actualValue": 190,
+          "readbackValue": 190,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:190 → raw 1900,回读 190(标定后物理值 190)",
+          "runId": "rr-d1fdb255",
+          "at": "2026-12-28T16:53:52.501+08:00"
+        }
+      ]
+    },
+    "lessons": [
+      {
+        "text": "R70 桌面实机验收备注 2026-12-28T10:13:55.136Z — 已核对独立回读 1/1 与未评估状态",
+        "by": "user",
+        "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+        "clientRequestId": "3d31a7b0-5b70-4789-b4e2-610d68e82236",
+        "at": "2026-12-28T18:13:55.366+08:00"
+      },
+      {
+        "text": "R70 安装版 0.39.0 桌面实机复验备注 2026-12-28T11:12:38.394Z — 独立回读 1/1 / 未评估状态已核对",
+        "by": "user",
+        "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+        "clientRequestId": "87d0ebf8-bf95-4cd5-8cea-1118efe564e1",
+        "at": "2026-12-28T19:12:38.628+08:00"
+      }
+    ]
+  },
+  "lineState": {
+    "lineId": "ln-46b49cc0",
+    "active": true,
+    "runId": "rr-09d8b5f9",
+    "recipeId": "rc-5fd3765f",
+    "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+    "productId": "pd-77d5c6b6",
+    "productName": "OpenPLC·BOPET P25 25µm 基准膜",
+    "startedAt": "2026-12-27T17:36:08.653+08:00",
+    "taggedSamples": 1362986,
+    "drift": {
+      "lineId": "ln-46b49cc0",
+      "status": "unknown",
+      "checkedAt": "2026-12-28T19:18:05.188+08:00",
+      "recipeId": "rc-5fd3765f",
+      "recipeVersion": 4,
+      "runId": "rr-09d8b5f9",
+      "reason": "active_operation",
+      "drifted": [],
+      "unknown": [],
+      "controlled": [
+        {
+          "nodeId": "dw-42926931",
+          "nodeName": "OpenPLC·横拉Z4温度设定",
+          "expected": 189,
+          "actual": 190,
+          "delta": 1,
+          "tolerance": 0.4,
+          "source": "readback",
+          "reason": "active_optimization_offset"
+        }
+      ]
+    }
+  },
+  "node": {
+    "id": "dw-42926931",
+    "value": 190,
+    "readValue": 190,
+    "lastReadAt": "2026-12-28T19:18:30.742+08:00"
+  }
+}
