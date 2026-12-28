@@ -16,6 +16,7 @@
  *   registry.ts            驱动注册表与旧命名归一解析
  */
 export type { DaqSampleCtx, DaqDriverInput, DaqFrameSample, DaqDriver, DaqPushInput, DaqPushSample } from './shared'
+export { DaqSampleBackpressureError, isDaqSampleBackpressure } from './shared'
 export { mockDaqDriver } from './mock'
 export { evictModbusConn, closeModbusSafely, withModbusConn, modbusKey, getModbusConn, decodeRegisters, registerOffset, classifyCommError, WORDS_OF, modbusTcpDriver } from './modbus-tcp'
 export type { ModbusConn, ModbusTransport } from './modbus-tcp'

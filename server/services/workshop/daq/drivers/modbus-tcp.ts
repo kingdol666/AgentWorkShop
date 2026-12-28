@@ -3,7 +3,7 @@
  * (由 server/services/workshop/daq/drivers.ts 按职责拆出;内容逐行原文搬运)
  */
 import type { DaqDriver } from './shared'
-import { reqNative } from './shared'
+import { DaqSampleBackpressureError, reqNative } from './shared'
 
 // ============================================================
 // Modbus TCP 真实驱动(modbus-serial;连接池按 host:port:unitId 复用)
@@ -260,7 +260,9 @@ export const modbusTcpDriver: DaqDriver = {
     // 连接级串行队列:读 ~20ms、采样周期 >=120ms,正常排队深度 1~2;仅当队列深积
     // (PLC 慢/离线,单读逼近超时)时跳帧保护,阈值 pending>8 防雪崩。
     // (不用 busy>0 一票跳帧:同链路多节点同节拍会互相跳帧,新节点长期出不了首值)
-    if (conn.pending > 8) return null
+    // 注意:这里必须抛背压而非 return null —— null 在运行时是"驱动无读数/链路不可用",
+    // 会把健康的节点误降级 offline/stale(R71 P-1)。背压交由运行时跳过并在下一拍重试。
+    if (conn.pending > 8) throw new DaqSampleBackpressureError()
     conn.lastUsed = Date.now()
     return withModbusConn(conn, async () => {
       try {

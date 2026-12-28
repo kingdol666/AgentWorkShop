@@ -8,6 +8,23 @@ import { createRequire } from 'node:module'
 
 export const log = createLogger('daq.drivers')
 
+/**
+ * 驱动侧背压跳帧(非链路故障):同链路共享连接上并发在飞请求超过阈值时主动跳过本轮采样,
+ * 交由调度器下一拍重试。运行时必须把它与"驱动返回 null / 抛错"区分开 ——
+ * 跳过既不代表 PLC 不可达,也不得把节点降级为 offline/stale 或续写 lastAt。
+ */
+export class DaqSampleBackpressureError extends Error {
+  constructor(message = 'DAQ_BACKPRESSURE_SKIP') {
+    super(message)
+    this.name = 'DaqSampleBackpressureError'
+  }
+}
+
+export function isDaqSampleBackpressure(err: unknown): err is DaqSampleBackpressureError {
+  return err instanceof DaqSampleBackpressureError
+    || (err instanceof Error && err.name === 'DaqSampleBackpressureError')
+}
+
 /** createRequire 加载原生/重型协议栈(nitro Windows 动态 import external 的 'd:' scheme 规避) */
 export const reqNative = createRequire(import.meta.url)
 
