@@ -6,7 +6,7 @@ import { DcwControllerRecipes } from './recipes'
 import type { DcwWriteMeta, LineInput, LineQueryOpts, LineQueryResult, LineRunState, LineView } from '../../../../../shared/dcw-protocol'
 import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
-import { clearActiveLineRun, getActiveLineRun, getAllActiveLineRuns, setActiveLineRun } from '../line-run'
+import { clearActiveLineRun, countPersistedRunSamples, getActiveLineRun, getAllActiveLineRuns, setActiveLineRun } from '../line-run'
 import { daqRuntimeSettings } from '../../settings'
 import { getDcwLineRepo } from '../dcw-line.repo'
 import { getDcwProductRepo } from '../dcw-product.repo'
@@ -14,6 +14,7 @@ import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { getRecipeRollBackManager } from '../recipe-rollback-manager'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { summarizeAck } from './write-verify'
+import { getLineDriftState } from '../drift-watchdog'
 
 export abstract class DcwControllerLines extends DcwControllerRecipes {
   listLines(): LineView[] {
@@ -253,9 +254,10 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
 
   /** 单条产线运行状态(活动窗口 + 打标计数) */
   lineState(lineId: string): LineRunState {
-    const base: LineRunState = { lineId, active: false, runId: null, recipeId: null, recipeName: null, productId: null, productName: null, startedAt: null, taggedSamples: 0 }
+    const base: LineRunState = { lineId, active: false, runId: null, recipeId: null, recipeName: null, productId: null, productName: null, startedAt: null, taggedSamples: 0, drift: null }
+    const drift = getLineDriftState(lineId)
     const r = getActiveLineRun(lineId)
-    if (!r) return base
+    if (!r) return { ...base, drift }
     return {
       ...base,
       active: true,
@@ -265,7 +267,9 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       productId: r.productId,
       productName: r.productName,
       startedAt: r.startedAt,
-      taggedSamples: r.taggedSamples,
+      // 优先以 TSDB 实际带 run_id 的持久行数为准；无 TSDB/不可读时回退已落盘的内存值。
+      taggedSamples: countPersistedRunSamples(r.runId) ?? r.taggedSamples,
+      drift,
     }
   }
 

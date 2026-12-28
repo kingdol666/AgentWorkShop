@@ -3,8 +3,11 @@
  * 产线运行控制 —— 开跑必设配方;窗口内数采逐样本打标。
  * 运行态 ls 由页面(server 权威)下发;产品/配方选择经 v-model 就地读写页面状态。
  */
-import { computed } from 'vue'
+import { computed, getCurrentInstance, ref } from 'vue'
+import { message, Modal } from 'ant-design-vue'
 import type { LineRunState, ProductView, RecipeView } from '#shared/dcw-protocol'
+import { apiFetch } from '@/app/composables/workshop/apiClient'
+import { apiErrorMessage } from '@/app/utils/api-error'
 
 type DcwSnapshotStatus = 'unloaded' | 'refreshing' | 'fresh' | 'stale'
 
@@ -18,13 +21,45 @@ const props = defineProps<{
   lineMsg: string
   lineErr: string
 }>()
+function t(key: string): string {
+  const fn = getCurrentInstance()?.appContext?.config?.globalProperties?.$t as ((k: string) => string) | undefined
+  return typeof fn === 'function' ? fn(key) : key
+}
 
 const snapshotUnknown = computed(() => props.snapshotStatus === 'refreshing' || props.snapshotStatus === 'stale')
 
-const emit = defineEmits<{ start: [], stop: [] }>()
+const emit = defineEmits<{ start: [], stop: [], refresh: [] }>()
 
 const lineProductId = defineModel<string>('productId', { required: true })
 const lineRecipeId = defineModel<string>('recipeId', { required: true })
+const driftRecoverBusy = ref(false)
+const drift = computed(() => props.ls.drift ?? null)
+const driftedNodes = computed(() => drift.value?.status === 'drifted' ? drift.value.drifted : [])
+
+function confirmDriftRecovery(): void {
+  if (!props.ls.recipeId || driftedNodes.value.length === 0 || driftRecoverBusy.value) return
+  Modal.confirm({
+    title: t('dcwDetail.driftRecoverConfirm'),
+    content: `${t('dcwDetail.driftDesc')} ${driftedNodes.value.map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ')}`,
+    okText: t('dcwDetail.driftRecover'),
+    cancelText: t('common.cancel'),
+    okButtonProps: { danger: true },
+    onOk: async () => {
+      driftRecoverBusy.value = true
+      try {
+        await apiFetch({ base: `/api/workshop/dcw/recipes/${encodeURIComponent(props.ls.recipeId!)}/apply`, init: { method: 'POST', body: JSON.stringify({}) } })
+        message.success(t('dcwDetail.driftRecoverRequested'))
+        emit('refresh')
+      }
+      catch (err) {
+        message.error(apiErrorMessage(err))
+      }
+      finally {
+        driftRecoverBusy.value = false
+      }
+    },
+  })
+}
 </script>
 
 <template>
@@ -46,6 +81,28 @@ const lineRecipeId = defineModel<string>('recipeId', { required: true })
         >{{ $t('dcwDetail.k19pof14024') }}</small>
       </div>
     </div>
+    <div
+      v-if="drift?.status === 'drifted'"
+      class="drift-banner bad"
+    >
+      <div>
+        <b>{{ $t('dcwDetail.driftTitle') }} ({{ driftedNodes.length }})</b>
+        <small>{{ $t('dcwDetail.driftDesc') }} {{ driftedNodes.map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ') }}</small>
+      </div>
+      <button
+        class="pill-btn stop"
+        :disabled="driftRecoverBusy || lineBusy"
+        @click="confirmDriftRecovery"
+      >
+        {{ $t('dcwDetail.driftRecover') }}
+      </button>
+    </div>
+    <p
+      v-else-if="drift?.status === 'unknown'"
+      class="drift-banner"
+    >
+      {{ $t('dcwDetail.driftUnknown') }}{{ drift.reason ? ` (${drift.reason})` : '' }}
+    </p>
     <div class="line-ctl">
       <!-- 运行中不再展示“开跑表单”:两个空下拉会让人误以为还要选产品/配方。
            运行态只保留停线入口,参数在上方摘要里只读呈现。 -->
@@ -157,6 +214,9 @@ const lineRecipeId = defineModel<string>('recipeId', { required: true })
 .line-info b { font-size: 14px; }
 .line-info small { display: block; margin-top: 2px; font-size: 11px; }
 .line-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.drift-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--tone-warning-dot) 40%, transparent); background: color-mix(in srgb, var(--tone-warning-dot) 8%, transparent); font-size: 12px; }
+.drift-banner.bad { border-color: color-mix(in srgb, var(--tone-danger-dot) 45%, transparent); background: color-mix(in srgb, var(--tone-danger-dot) 8%, transparent); }
+.drift-banner small { display: block; margin-top: 3px; color: var(--ink-faint); }
 .ctl-sel { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--ink-faint); }
 .ctl-sel .inp { min-width: 150px; }
 

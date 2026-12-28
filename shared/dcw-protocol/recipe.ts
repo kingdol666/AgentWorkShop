@@ -310,6 +310,16 @@ export interface LineRunState {
   startedAt: string | null
   /** 本窗口已入库的打标样本数 */
   taggedSamples: number
+  /** R70：设备设定漂移看门狗最近一次只读核对快照（缺失=尚未检查） */
+  drift?: {
+    status: 'in_sync' | 'drifted' | 'unknown'
+    checkedAt: string
+    reason?: string
+    recipeVersion?: number | null
+    drifted: Array<{ nodeId: string, nodeName: string, expected: number, actual: number | null, delta: number | null, tolerance: number, source?: string }>
+    unknown: Array<{ nodeId: string, nodeName: string, expected: number, actual: number | null, delta: number | null, tolerance: number, reason?: string }>
+    controlled?: Array<{ nodeId: string, nodeName: string, expected: number, actual: number | null, delta: number | null, tolerance: number, reason?: string }>
+  } | null
 }
 
 /** 运行批次数据视图(数采汇总 + 写历史,按批次窗口隔离) */

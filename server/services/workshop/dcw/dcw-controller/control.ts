@@ -7,6 +7,7 @@ import type { BroadcastFn } from './types'
 import type { DcwNodeView } from '../../../../../shared/dcw-protocol'
 import type { DcwNode } from '../dcw-node'
 import { getRecipeRollBackManager } from '../recipe-rollback-manager'
+import { getAmlRuntime } from '../../aml/runtime'
 
 export abstract class DcwControllerControl extends DcwControllerActuation {
   setBroadcast(fn: BroadcastFn | null): void {
@@ -29,12 +30,27 @@ export abstract class DcwControllerControl extends DcwControllerActuation {
   controllerState() {
     // 单次遍历(hardening PERF-1):status 高频路径不再对全表多次 all()
     const nodes = this.repo.all()
+    const persisted = this.persistedWriteCounts()
     return {
       running: this.running,
       nodesTotal: nodes.length,
       nodesOnline: this.running ? nodes.filter(n => n.enabled).length : 0,
-      writesTotal: this.writesTotal,
-      writesFailed: this.writesFailed,
+      writesTotal: persisted?.total ?? this.writesTotal,
+      writesFailed: persisted?.failed ?? this.writesFailed,
+    }
+  }
+
+  /** R70：写计数从持久写尝试账派生的权威快照；不可用时回退进程内计数(不伪装完整累计)。 */
+  private persistedWriteCounts(): { total: number, failed: number } | null {
+    try {
+      const row = getAmlRuntime().db.prepare(
+        `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN state = 'rejected' THEN 1 ELSE 0 END), 0) AS failed FROM dcw_write_attempts`,
+      ).get() as { total?: number, failed?: number } | undefined
+      if (!row) return null
+      return { total: Number(row.total ?? 0), failed: Number(row.failed ?? 0) }
+    }
+    catch {
+      return null
     }
   }
 
