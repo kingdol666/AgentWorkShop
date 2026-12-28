@@ -1,0 +1,56 @@
+{
+  "at": "2026-12-28T18:12:28.544Z",
+  "base": "http://127.0.0.1:50950",
+  "steps": [
+    {
+      "name": "/",
+      "ok": false,
+      "detail": {
+        "timeout": ".dash"
+      }
+    },
+    {
+      "name": "/dcw/ln-46b49cc0",
+      "ok": true,
+      "detail": {
+        "found": true
+      }
+    },
+    {
+      "name": "/dcw/ln-46b49cc0",
+      "ok": true,
+      "detail": {
+        "found": true
+      }
+    },
+    {
+      "name": "/workshop/w/x?channel=25aa0353-1a68-4d35-955e-3b68566a3442&view=chat&session=cs-eed8e76d-ac3a-4eac-915f-d68390b63234",
+      "ok": true,
+      "detail": {
+        "found": true
+      }
+    },
+    {
+      "name": "industrial session page",
+      "ok": false,
+      "detail": {
+        "hasR71": false
+      }
+    },
+    {
+      "name": "game session page",
+      "ok": false,
+      "detail": {
+        "hasGame": false
+      }
+    },
+    {
+      "name": "/data",
+      "ok": true,
+      "detail": {
+        "found": true
+      }
+    }
+  ],
+  "allOk": false
+}

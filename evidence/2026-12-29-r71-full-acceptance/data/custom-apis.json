@@ -1,0 +1,198 @@
+{
+  "tag": "b5a7ddb4",
+  "post": "api-30a8dc96",
+  "get": "api-8cdb0913",
+  "testPost": {
+    "ok": true,
+    "latencyMs": 933,
+    "request": {
+      "method": "POST",
+      "url": "https://httpbin.org/post?tenant=r71",
+      "headers": {
+        "X-Auth-Token": "r71-…21(22 字符,已脱敏)",
+        "X-Tenant": "r71-tenant-01",
+        "Accept": "application/json",
+        "content-type": "application/json"
+      },
+      "bodyPreview": "{\"batch_code\":\"KQXZF\",\"thickness_um\":\"26.1\",\"delta_n\":\"0.1325\",\"verdict\":\"pass\",\"source\":\"agentworkshop-r71\"}",
+      "bodyType": "json",
+      "queryParams": {
+        "tenant": "r71"
+      },
+      "fixedParams": [
+        {
+          "name": "X-Auth-Token",
+          "in": "header",
+          "value": "r7…1(22 字符,已脱敏)"
+        },
+        {
+          "name": "X-Tenant",
+          "in": "header",
+          "value": "r71-tenant-01"
+        },
+        {
+          "name": "tenant",
+          "in": "query",
+          "value": "r71"
+        }
+      ],
+      "agentParams": [
+        {
+          "name": "batch_code",
+          "in": "body",
+          "value": "KQXZF"
+        },
+        {
+          "name": "thickness_um",
+          "in": "body",
+          "value": 26.1
+        },
+        {
+          "name": "delta_n",
+          "in": "body",
+          "value": 0.1325
+        },
+        {
+          "name": "verdict",
+          "in": "body",
+          "value": "pass"
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "Retry-After, RateLimit, RateLimit-Policy, WWW-Authenticate",
+        "content-length": "692",
+        "content-type": "application/json",
+        "x-content-type-options": "nosniff",
+        "date": "Mon, 28 Dec 2026 18:05:22 GMT",
+        "connection": "close"
+      },
+      "bytes": 692,
+      "contentType": "application/json",
+      "bodyPreview": "{\n  \"args\": {\n    \"tenant\": \"r71\"\n  },\n  \"headers\": {\n    \"Accept\": \"application/json\",\n    \"Content-Length\": \"109\",\n    \"Content-Type\": \"application/json\",\n    \"Host\": \"httpbin.org\",\n    \"X-Auth-Token\": \"r71-fixed-token-8f3c21\",\n    \"X-Tenant\": \"r71-tenant-01\"\n  },\n  \"method\": \"POST\",\n  \"origin\": \"103.151.172.31\",\n  \"url\": \"https://httpbin.org/post?tenant=r71\",\n  \"data\": \"{\\\"batch_code\\\":\\\"KQXZF\\\",\\\"thickness_um\\\":\\\"26.1\\\",\\\"delta_n\\\":\\\"0.1325\\\",\\\"verdict\\\":\\\"pass\\\",\\\"source\\\":\\\"agentworkshop-r71\\\"}\",\n  \"files\": {},\n  \"form\": {},\n  \"json\": {\n    \"batch_code\": \"KQXZF\",\n    \"delta_n\": \"0.1325\",\n    \"source\": \"agentworkshop-r71\",\n    \"thickness_um\": \"26.1\",\n    \"verdict\": \"pass\"\n  }\n}\n",
+      "truncated": false
+    },
+    "format": "json",
+    "rowCount": 1,
+    "fields": [
+      {
+        "name": "echo_batch",
+        "path": "json.batch_code",
+        "type": "string",
+        "label": "Echo batch"
+      },
+      {
+        "name": "echo_thickness",
+        "path": "json.thickness_um",
+        "type": "number",
+        "label": "Echo thickness"
+      },
+      {
+        "name": "echo_token",
+        "path": "headers.X-Auth-Token",
+        "type": "string",
+        "label": "Echo fixed token"
+      },
+      {
+        "name": "origin",
+        "path": "origin",
+        "type": "string",
+        "label": "Origin url"
+      }
+    ],
+    "stats": [
+      {
+        "name": "echo_thickness",
+        "label": "Echo thickness",
+        "type": "number",
+        "count": 1,
+        "min": 26.1,
+        "max": 26.1,
+        "mean": 26.1,
+        "std": null,
+        "p50": 26.1,
+        "p95": 26.1,
+        "first": 26.1,
+        "last": 26.1,
+        "delta": null
+      }
+    ],
+    "preview": "{\n  \"args\": {\n    \"tenant\": \"r71\"\n  },\n  \"headers\": {\n    \"Accept\": \"application/json\",\n    \"Content-Length\": \"109\",\n    \"Content-Type\": \"application/json\",\n    \"Host\": \"httpbin.org\",\n    \"X-Auth-Token\": \"r71-fixed-token-8f3c21\",\n    \"X-Tenant\": \"r71-tenant-01\"\n  },\n  \"method\": \"POST\",\n  \"origin\": \"103.151.172.31\",\n  \"url\": \"https://httpbin.org/post?tenant=r71\",\n  \"data\": \"{\\\"batch_code\\\":\\\"KQXZF\\\",\\\"thickness_um\\\":\\\"26.1\\\",\\\"delta_n\\\":\\\"0.1325\\\",\\\"verdict\\\":\\\"pass\\\",\\\"source\\\":\\\"agentworkshop-r"
+  },
+  "testGet": {
+    "ok": true,
+    "latencyMs": 780,
+    "request": {
+      "method": "GET",
+      "url": "https://httpbin.org/get?line=ln-46b49cc0&window_min=15",
+      "headers": {
+        "X-Auth-Token": "r71-…21(22 字符,已脱敏)"
+      },
+      "bodyType": "none",
+      "queryParams": {
+        "line": "ln-46b49cc0",
+        "window_min": "15"
+      },
+      "fixedParams": [
+        {
+          "name": "X-Auth-Token",
+          "in": "header",
+          "value": "r7…1(22 字符,已脱敏)"
+        }
+      ],
+      "agentParams": [
+        {
+          "name": "line",
+          "in": "query",
+          "value": "ln-46b49cc0"
+        },
+        {
+          "name": "window_min",
+          "in": "query",
+          "value": 15
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "Retry-After, RateLimit, RateLimit-Policy, WWW-Authenticate",
+        "content-length": "278",
+        "content-type": "application/json",
+        "x-content-type-options": "nosniff",
+        "date": "Mon, 28 Dec 2026 18:05:22 GMT",
+        "connection": "close"
+      },
+      "bytes": 278,
+      "contentType": "application/json",
+      "bodyPreview": "{\n  \"args\": {\n    \"line\": \"ln-46b49cc0\",\n    \"window_min\": \"15\"\n  },\n  \"headers\": {\n    \"Host\": \"httpbin.org\",\n    \"X-Auth-Token\": \"r71-fixed-token-8f3c21\"\n  },\n  \"method\": \"GET\",\n  \"origin\": \"103.151.172.31\",\n  \"url\": \"https://httpbin.org/get?line=ln-46b49cc0&window_min=15\"\n}\n",
+      "truncated": false
+    },
+    "format": "json",
+    "rowCount": 1,
+    "fields": [
+      {
+        "name": "echo_line",
+        "path": "args.line",
+        "type": "string",
+        "label": "Echo line"
+      },
+      {
+        "name": "echo_token",
+        "path": "headers.X-Auth-Token",
+        "type": "string",
+        "label": "Echo fixed token"
+      }
+    ],
+    "stats": [],
+    "preview": "{\n  \"args\": {\n    \"line\": \"ln-46b49cc0\",\n    \"window_min\": \"15\"\n  },\n  \"headers\": {\n    \"Host\": \"httpbin.org\",\n    \"X-Auth-Token\": \"r71-fixed-token-8f3c21\"\n  },\n  \"method\": \"GET\",\n  \"origin\": \"103.151.172.31\",\n  \"url\": \"https://httpbin.org/get?line=ln-46b49cc0&window_min=15\"\n}\n"
+  }
+}

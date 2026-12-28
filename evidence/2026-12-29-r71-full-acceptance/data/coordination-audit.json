@@ -1,0 +1,128 @@
+{
+  "at": "2026-12-28T19:23:20.256Z",
+  "steps": [
+    {
+      "name": "assignment mail rows exist for industrial channel",
+      "ok": true,
+      "detail": {
+        "count": 15
+      }
+    },
+    {
+      "name": "assignment messages consumed by clones (clone wake proof)",
+      "ok": true,
+      "detail": {
+        "consumed": 14
+      }
+    },
+    {
+      "name": "game channel assignment mail present",
+      "ok": true,
+      "detail": {
+        "count": 10
+      }
+    },
+    {
+      "name": "r71-prefixed memories persisted",
+      "ok": true,
+      "detail": {
+        "count": 8,
+        "sample": [
+          {
+            "agent": "__team__",
+            "title": "根任务激活执行 · R71 电晕功率筛选 v15（131k 已验证）"
+          },
+          {
+            "agent": "__team__",
+            "title": "根任务创建 · R71 电晕功率筛选 v15（131k 已验证）"
+          },
+          {
+            "agent": "0de95ca4-3234-4a84-a5d0-bcd5ec9a2861",
+            "title": "R71 电晕功率筛选 v14（本地算力独占）"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tool blocks and task status events recorded",
+      "ok": true,
+      "detail": {
+        "kinds": {
+          "agent.tool": 23
+        }
+      }
+    },
+    {
+      "name": "L4 historyRefs/direct/recovery tuning records persisted",
+      "ok": true,
+      "detail": {
+        "records": [
+          {
+            "id": "th-49618c84",
+            "kind": "apply",
+            "status": "dispatched"
+          },
+          {
+            "id": "th-ef43a227",
+            "kind": "direct",
+            "status": "dispatched"
+          },
+          {
+            "id": "th-f1d141e0",
+            "kind": "trial",
+            "status": "dispatched"
+          }
+        ]
+      }
+    },
+    {
+      "name": "th-f1d141e0 historyRefs refs rows",
+      "ok": true,
+      "detail": {
+        "count": 17,
+        "kinds": [
+          "approval",
+          "intervention",
+          "node",
+          "run"
+        ]
+      }
+    },
+    {
+      "name": "custom apis live via API (Postman-style fixed+agent params)",
+      "ok": true,
+      "detail": {
+        "r71": [
+          {
+            "id": "api-30a8dc96",
+            "name": "r71_batch_submit_b5a7ddb4",
+            "method": "POST",
+            "bodyType": "json",
+            "params": [
+              "X-Auth-Token:header:fixed",
+              "X-Tenant:header:fixed",
+              "tenant:query:fixed",
+              "batch_code:body:agent",
+              "thickness_um:body:agent",
+              "delta_n:body:agent",
+              "verdict:body:agent"
+            ]
+          },
+          {
+            "id": "api-8cdb0913",
+            "name": "r71_line_status_b5a7ddb4",
+            "method": "GET",
+            "bodyType": "none",
+            "params": [
+              "X-Auth-Token:header:fixed",
+              "line:query:agent",
+              "window_min:query:agent"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "eventRows": 120,
+  "allOk": true
+}
