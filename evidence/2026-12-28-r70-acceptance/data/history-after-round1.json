@@ -1,0 +1,70 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [
+      {
+        "id": "th-90303098",
+        "kind": "trial",
+        "trigger": "agent",
+        "origin": "normal",
+        "lineId": "ln-46b49cc0",
+        "productId": "pd-77d5c6b6",
+        "recipeId": "rc-5fd3765f",
+        "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+        "environment": "sil",
+        "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "sessionId": "cs-f7c87f5d",
+        "taskId": "",
+        "baseRecipeVersion": 4,
+        "dispatchRecipeVersion": 4,
+        "resultRecipeVersion": null,
+        "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+        "conditionLabel": "R57·OpenPLC·高通量性能优化基准配方 / v4 / 14 参数 / 0 窗口",
+        "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+        "rationale": "",
+        "changes": [
+          {
+            "nodeId": "dw-42926931",
+            "fromValue": 189,
+            "toValue": 190,
+            "delta": 1,
+            "templateRef": "cw-ae897d9d",
+            "min": 140,
+            "max": 220,
+            "stepLimit": 2
+          }
+        ],
+        "outcome": "unassessed",
+        "completeness": "complete",
+        "status": "dispatched",
+        "judgeSummary": {
+          "keep": 0,
+          "rollback": 0,
+          "uncertain": 0,
+          "pending": 1,
+          "latest": null
+        },
+        "dispatchSummary": {
+          "verified": 1,
+          "unverified": 0,
+          "failed": 0,
+          "total": 1,
+          "at": "2026-12-28T16:53:52.501+08:00"
+        },
+        "createdAt": "2026-12-28T16:53:52.452+08:00",
+        "updatedAt": "2026-12-28T16:53:52.502+08:00",
+        "closedAt": null
+      }
+    ],
+    "nextCursor": null,
+    "total": 1,
+    "conditions": [
+      {
+        "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+        "conditionLabel": "R57·OpenPLC·高通量性能优化基准配方 / v4 / 14 参数 / 0 窗口",
+        "count": 1
+      }
+    ]
+  }
+}
