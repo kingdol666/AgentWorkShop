@@ -4399,7 +4399,7 @@ export default {
       title: 'Data Studio',
       sub: 'Line-scoped mirror data / MES APIs / export and run ledgers',
     },
-    tab: { mirror: 'Mirror Data', mes: 'MES APIs', ledger: 'Ledgers' },
+    tab: { mirror: 'Mirror Data', mes: 'MES APIs', ledger: 'Ledgers', apis: 'Custom API' },
     line: { label: 'Line', any: '(All lines)' },
     mirror: {
       window: 'Window',

@@ -409,7 +409,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
     />
 
     <!-- R70 调控历史（按工况分组 / 下发回读 / 判定效果 / 人工备注） -->
-    <TuningHistoryPanel
+    <DcwTuningHistoryPanel
       v-if="line"
       :line-id="lineId"
     />

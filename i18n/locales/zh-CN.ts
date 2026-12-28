@@ -4400,7 +4400,7 @@ export default {
     page: {
       title: '数据管理',
       sub: '产线维度的镜像数据 / MES 接口 / 导出与批次台账',
-    }, tab: { mirror: '镜像数据', mes: 'MES 接口', ledger: '台账' },
+    }, tab: { mirror: '镜像数据', mes: 'MES 接口', ledger: '台账', apis: '自定义 API' },
     line: { label: '产线', any: '(全部产线)' },
     mirror: {
       window: '时间窗',
