@@ -382,7 +382,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         parts: input.parts,
         routeReason: input.routeReason,
       })
-      this.wakeAgent(channelId, input.assigneeId)
+      this.wakeAgent(channelId, task.assigneeId)
     }
     else {
       task = this.getTaskEngine().create({

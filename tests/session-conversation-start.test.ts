@@ -346,6 +346,45 @@ test('reopen keeps the session lineage and never produces sessionless roots', as
   assert.ok(retriedClones.has(retried.assigneeId!), 'old clone assignee is mapped to the new session clone')
 })
 
+for (const scoped of [true, false]) {
+  test(`dispatchTask with a base worker ID wakes only the ${scoped ? 'session clone' : 'unscoped worker'}`, async (t) => {
+    const f = fixture()
+    t.after(async () => {
+      await f.manager.shutdown()
+      f.db.close()
+    })
+    const { channelId, leadAgentId } = await f.manager.createChannel({
+      name: 'Dispatch wake', ownerUserId: owner.id, leadAgent: { name: 'Lead', harness: 'mock' },
+    })
+    const template = await f.manager.createAgent({ name: 'Worker', harness: 'mock', ownerUserId: owner.id })
+    const worker = await f.manager.addAgentToChannel({
+      channelId, agentId: template.id, name: 'Worker', harness: 'mock', role: 'worker',
+    })
+    const { sessionId } = await f.manager.createChannelSession({ channelId, actor: owner, title: 'Dispatch' })
+    const map = JSON.parse(f.manager.getChannelSession(sessionId)!.memberMapJson) as Record<string, string>
+    const cloneId = map[worker.id]
+    assert.ok(cloneId && cloneId !== worker.id)
+    const parent = await f.manager.submitChannelTask({
+      channelId, sessionId: scoped ? sessionId : undefined, assigneeId: leadAgentId!, title: 'Root work',
+    })
+    const manager = f.manager as unknown as {
+      ensureAgentRuntime(channelId: string, agentId: string): { wakeMailbox(): void } | undefined
+    }
+    const woken: string[] = []
+    for (const id of [worker.id, cloneId]) {
+      const runtime = manager.ensureAgentRuntime(channelId, id)
+      assert.ok(runtime)
+      t.mock.method(runtime, 'wakeMailbox', () => { woken.push(id) })
+    }
+    const child = await f.manager.dispatchTask(channelId, parent.assigneeId, {
+      parentTaskId: parent.id, assigneeId: worker.id, title: 'Child work',
+    })
+    const expected = scoped ? cloneId : worker.id
+    assert.equal(child.assigneeId, expected)
+    assert.deepEqual(woken, [expected])
+  })
+}
+
 test('session lead clone can dispatch and reassign within its own session', async (t) => {
   const f = fixture()
   t.after(async () => {
