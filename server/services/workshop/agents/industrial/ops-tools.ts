@@ -35,6 +35,8 @@ import { canonicalHash, canonicalJson } from '@/shared/context/hash'
 import { createSessionBindingOverrideRepo } from '../../db/session-binding.repo'
 import { assertStepLimit } from '../../dcw/param-limits'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
+import { historyRefWarning, validateTuningHistoryRefs } from './tuning-history-tools'
+import type { TuningHistoryRef } from '../../dcw/tuning-history/types'
 
 // ================================================================
 // 运维日志 / Recipe 变更史查询(Agent 自查面:负责产线 scoped)
@@ -84,6 +86,33 @@ export function channelIdOfAgent(agentId: string): string {
   catch {
     return ''
   }
+}
+
+/**
+ * R70：校验调控工具携带的历史查询回执/记录引用。
+ * 校验失败不阻断既有控制门，只返回 warning 且不回传 refs（不记为已复用历史）。
+ */
+export function resolveRecipeHistoryRefs(
+  agentId: string,
+  args: { history_lookup_id?: unknown, history_record_ids?: unknown },
+  recipe: Pick<RecipeView, 'id' | 'lineId' | 'productId'>,
+  sessionScope?: ChannelSessionExecutionScope,
+): { refs: TuningHistoryRef[], warning: string } {
+  const invocation = currentToolInvocation()
+  const executionScope = currentExecutionScope()
+  const result = validateTuningHistoryRefs(agentId, {
+    history_lookup_id: args.history_lookup_id,
+    history_record_ids: args.history_record_ids,
+  }, {
+    channelId: invocation?.channelId || channelIdOfAgent(agentId),
+    sessionScope: sessionScope ?? null,
+    ...(invocation?.taskId ? { taskId: invocation.taskId } : {}),
+    ...(sessionScope?.sessionId || executionScope?.sessionId ? { sessionId: sessionScope?.sessionId ?? executionScope?.sessionId } : {}),
+    lineId: recipe.lineId,
+    productId: recipe.productId,
+    recipeId: recipe.id,
+  })
+  return { refs: result.refs, warning: historyRefWarning(result) }
 }
 
 /** Agent 负责范围 = 绑定节点的全集(节点 id 集 + 这些节点所属产线集)
@@ -918,6 +947,8 @@ export async function toolRecipeUpdate(agentId: string, args: {
   params?: Array<{ node_id?: string, value?: number | string, min?: number | string, max?: number | string }>
   reason?: string
   task_id?: string
+  history_lookup_id?: string
+  history_record_ids?: string[] | string
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
   const reason = String(args.reason ?? '').trim()
   if (!reason) return { text: 'reason 必填:保存参数必须说明依据(如数采证据/判定结论),便于版本史追溯与人工审批判断。', isError: true }
@@ -932,6 +963,7 @@ export async function toolRecipeUpdate(agentId: string, args: {
   // 权限模型 v2 + 2026-10-28 双轨:版本操作只认 recipe 绑定(节点绑定不授予版本权)
   const gate = assertRecipeOperation(agentId, recipe, 'update', list.map(p => String(p.node_id).trim()))
   if (!gate.ok) return { text: gate.text, isError: true }
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   for (const p of list) {
     const nodeId = String(p.node_id).trim()
     const node = getDcwController().byId(nodeId)
@@ -1034,7 +1066,7 @@ export async function toolRecipeUpdate(agentId: string, args: {
       actorName: agentBadgeLabel(agentId),
       actor: agentId,
       description: reason,
-    })
+    }, { historyRefs: historyRefs.refs })
     const changedNodes = list.map((p) => {
       const node = getDcwController().byId(String(p.node_id).trim())
       const before = beforeOf.get(String(p.node_id).trim())
@@ -1051,7 +1083,7 @@ export async function toolRecipeUpdate(agentId: string, args: {
     }
     catch { /* 提案收口失败不影响配方保存 */ }
     return {
-      text: `已保存为 v${updated.version ?? 1}:「${updated.name}」参数 ${changedNodes};原因:${reason}。${droppedNote}${hitlNote}${scopeNote}\n注意:配方定义已更新,运行中批次仍按开跑时冻结的参数生产;要把新参数推到运行中的产线(经治理联锁整批下发),用 recipe_apply。回退用 recipe_rollback。`,
+      text: `已保存为 v${updated.version ?? 1}:「${updated.name}」参数 ${changedNodes};原因:${reason}。${droppedNote}${hitlNote}${scopeNote}${historyRefs.warning}\n注意:配方定义已更新,运行中批次仍按开跑时冻结的参数生产;要把新参数推到运行中的产线(经治理联锁整批下发),用 recipe_apply。回退用 recipe_rollback。`,
     }
   }
   catch (err) {
@@ -1069,6 +1101,8 @@ export async function toolRecipeRollback(agentId: string, args: {
   dispatch?: boolean | string
   reason?: string
   emergency?: boolean | string
+  history_lookup_id?: string
+  history_record_ids?: string[] | string
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError: true } | { text: string, isError?: boolean }> {
   const recipeId = String(args.recipe_id ?? '').trim()
   const reason = String(args.reason ?? '').trim()
@@ -1086,6 +1120,7 @@ export async function toolRecipeRollback(agentId: string, args: {
   // 权限模型 v2:绑定 → 二级认证 → 运行门(未在执行的配方不可回退)
   const gate = assertRecipeOperation(agentId, recipe, 'rollback')
   if (!gate.ok) return { text: gate.text, isError: true }
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   if (!toLastGood && Number.isFinite(version) && version >= (recipe.version ?? 1)) {
     return { text: `不能回退到 v${version}(当前已是 v${recipe.version ?? 1};回退目标是更早的版本)。`, isError: true }
   }
@@ -1140,6 +1175,7 @@ export async function toolRecipeRollback(agentId: string, args: {
         agentApprovalId: gateApprovalId,
         executionScope: currentExecutionScope(),
         emergency,
+        historyRefs: historyRefs.refs,
         agentTrialMeta: {
           actor: agentId,
           actorName: agentBadgeLabel(agentId),
@@ -1190,10 +1226,10 @@ export async function toolRecipeRollback(agentId: string, args: {
       actorName: agentBadgeLabel(agentId),
       actor: agentId,
       description: reason,
-    })
+    }, { historyRefs: historyRefs.refs })
     syncSessionRecipeScope(agentId, sessionScope, recipeId)
     return {
-      text: `回退完成:配方「${updated.name}」已生成 v${updated.version ?? 1},参数恢复为目标版本(${toLastGood ? '已知良好批次冻结' : `v${version}`});原因:${reason}。${hitlNote}\n注意:仅回退了配方定义,运行中 PLC 未变动;要把恢复参数写入产线(统一回退),用 recipe_rollback 并带 dispatch=true。版本史用 recipe_versions 复核。`,
+      text: `回退完成:配方「${updated.name}」已生成 v${updated.version ?? 1},参数恢复为目标版本(${toLastGood ? '已知良好批次冻结' : `v${version}`});原因:${reason}。${hitlNote}${historyRefs.warning}\n注意:仅回退了配方定义,运行中 PLC 未变动;要把恢复参数写入产线(统一回退),用 recipe_rollback 并带 dispatch=true。版本史用 recipe_versions 复核。`,
     }
   }
   catch (err) {
@@ -1444,6 +1480,8 @@ export async function toolRecipeTrial(agentId: string, args: {
   hypothesis?: string
   emergency?: boolean | string
   proposal_id?: string
+  history_lookup_id?: string
+  history_record_ids?: string[] | string
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean, approval_bypassed?: true }> {
   const hypothesis = String(args.hypothesis ?? '').trim()
   const emergency = args.emergency === true || args.emergency === 'true'
@@ -1477,6 +1515,7 @@ export async function toolRecipeTrial(agentId: string, args: {
   // 权限模型 v2 + 2026-10-28 双轨:recipe 绑定 ∨ 本次候选覆盖集 ⊆ dcw 节点绑定面
   const gate = assertRecipeOperation(agentId, recipe, 'trial', list.map(p => p.nodeId))
   if (!gate.ok) return { text: gate.text, isError: true }
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   if (process.env.AW_BENCH_APPROVAL_ONLY === '1' && !gate.hitlRequired) {
     return { text: 'Approval-only trial refused: the normal manual approval gate must remain enabled', isError: true }
   }
@@ -1610,6 +1649,7 @@ export async function toolRecipeTrial(agentId: string, args: {
       tuningMeta: {
         hypothesis,
         proposalId: proposalId || undefined,
+        historyRefs: historyRefs.refs,
         origin: proposalId ? 'proposal' : 'normal',
       },
       agentTrialMeta: {
@@ -1660,7 +1700,7 @@ export async function toolRecipeTrial(agentId: string, args: {
     if (acks.failed > 0 || acks.unverified > 0) {
       return {
         text: [
-          `试验下发 ACK 鉴定未全绿(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed},批次 ${run.id.slice(0, 8)}):${changed}。假设:${hypothesis}。${hitlNote}`,
+          `试验下发 ACK 鉴定未全绿(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed},批次 ${run.id.slice(0, 8)}):${changed}。假设:${hypothesis}。${hitlNote}${historyRefs.warning}`,
           '「未证实」=命令已发到链路但设备侧未确认生效;请用 daq_query 复测这些参数的真实状态后再判读试验效果,必要时对未证实参数单独重发或 recipe_rollback 统一回退,并写入汇报提醒人类。',
         ].join('\n'),
         isError: true,
@@ -1668,7 +1708,7 @@ export async function toolRecipeTrial(agentId: string, args: {
       }
     }
     return {
-      text: `试验已整批下发并全部设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)}):${changed}。假设:${hypothesis}。${hitlNote}注意:本次试验**未写入配方版本** —— 等待工艺惯性后 daq_query 复测判读:有进步/达标 → recipe_update 把候选值固化进配方(同 id 版本+1);无进步/劣化 → recipe_rollback(recipe_id, dispatch=true, reason=…) 统一回退(定义回退+PLC 整批恢复)。`,
+      text: `试验已整批下发并全部设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)}):${changed}。假设:${hypothesis}。${hitlNote}${historyRefs.warning}注意:本次试验**未写入配方版本** —— 等待工艺惯性后 daq_query 复测判读:有进步/达标 → recipe_update 把候选值固化进配方(同 id 版本+1);无进步/劣化 → recipe_rollback(recipe_id, dispatch=true, reason=…) 统一回退(定义回退+PLC 整批恢复)。`,
       ...(approvalBypassed ? { approval_bypassed: true as const } : {}),
     }
   }
@@ -1685,6 +1725,8 @@ export async function toolRecipeApply(agentId: string, args: {
   reason?: string
   emergency?: boolean | string
   proposal_id?: string
+  history_lookup_id?: string
+  history_record_ids?: string[] | string
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
   const emergency = args.emergency === true || args.emergency === 'true'
   const target = resolveRecipeTarget(args.recipe_id, args.line_id)
@@ -1709,6 +1751,7 @@ export async function toolRecipeApply(agentId: string, args: {
   // 权限模型 v2:绑定 → 二级认证 → 运行门
   const gate = assertRecipeOperation(agentId, recipe, 'dispatch')
   if (!gate.ok) return { text: gate.text, isError: true }
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   // Recipe 级下发间隔卡控(提案早拒):距上次已批准下发不足 opIntervalMs 即拒,不建卡
   const cadence = recipeOpIntervalGate(recipe, emergency)
   if (cadence) return cadence
@@ -1801,6 +1844,7 @@ export async function toolRecipeApply(agentId: string, args: {
       tuningMeta: {
         rationale: reason,
         proposalId: proposalId || undefined,
+        historyRefs: historyRefs.refs,
         origin: proposalId ? 'proposal' : 'normal',
       },
       agentTrialMeta: {
@@ -1864,7 +1908,7 @@ export async function toolRecipeApply(agentId: string, args: {
       }
     }
     return {
-      text: `配方「${dispatch.name}」v${dispatch.version} 已整批下发并全部设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${skippedNote}${hitlNote}用 daq_query 复测确认工艺响应。`,
+      text: `配方「${dispatch.name}」v${dispatch.version} 已整批下发并全部设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${skippedNote}${hitlNote}${historyRefs.warning}用 daq_query 复测确认工艺响应。`,
     }
   }
   catch (err) {

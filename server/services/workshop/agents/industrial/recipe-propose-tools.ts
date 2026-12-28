@@ -29,7 +29,7 @@ import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
-import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, revalidateApprovedAction, sessionRecipeError } from './ops-tools'
+import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
 import { currentProcessValue } from './readout'
@@ -99,6 +99,8 @@ export async function toolRecipePropose(agentId: string, args: {
   recipe_id?: string
   packages?: RecipeProposePackageInput[]
   emergency?: boolean | string
+  history_lookup_id?: string
+  history_record_ids?: string[] | string
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
   // ---------- ① 参数校验(packages 1..3;每参数 node_id/to/basis/exp_ref 必填) ----------
   const recipeId = String(args.recipe_id ?? '').trim()
@@ -186,6 +188,7 @@ export async function toolRecipePropose(agentId: string, args: {
     return { text: `无权提交配方 ${recipeId} 的整包方案(需持有该配方的绑定或其产线的配方管理权;找 lead 授予)。`, isError: true }
   }
   const line = getDcwLineRepo().byId(recipe.lineId)
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
 
   // ---------- ③ AML 活动硬闸(时间互斥:活动期间禁止整包下发,降级为建议报告) ----------
   const activity = amlActivityForLine(recipe.lineId)
@@ -390,6 +393,7 @@ export async function toolRecipePropose(agentId: string, args: {
       tuningMeta: {
         hypothesis: chosen.name,
         rationale: chosen.rationale,
+        historyRefs: historyRefs.refs,
         origin: 'proposal',
       },
       agentTrialMeta: {
@@ -482,7 +486,7 @@ export async function toolRecipePropose(agentId: string, args: {
   }
   return {
     text: [
-      `方案「${chosen.name}」已获批准并整批下发,全部参数设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${runIdNote}${feedback}`,
+      `方案「${chosen.name}」已获批准并整批下发,全部参数设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${runIdNote}${feedback}${historyRefs.warning}`,
       ...rows,
       '请等待工艺惯性后 daq_query 复测判读:有进步 → 效果回访时回写经验到知识库;劣化 → 立即 recipe_rollback(recipe_id, dispatch=true) 统一回退并通报。',
       rejectedNote,

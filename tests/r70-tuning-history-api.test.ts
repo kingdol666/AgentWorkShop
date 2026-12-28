@@ -26,11 +26,20 @@ const { createChannelProductBindingRepo } = await import('../server/services/wor
 const { getAgentNodeBindingRepo } = await import('../server/services/workshop/agents/node-bindings.repo')
 const { userRepository } = await import('../server/repositories/user.repository')
 const { AppError } = await import('../server/utils/errors')
+const { createAlarmEventRepo, createApprovalHistoryRepo, createApprovalRequestRepo, createAuditRepo } = await import('../server/services/workshop/db/ops.repo')
+const { bindOpsRepos } = await import('../server/services/workshop/ops/ops')
 const { default: listRoute } = await import('../server/api/workshop/dcw/tuning-history/index.get')
 const { default: detailRoute } = await import('../server/api/workshop/dcw/tuning-history/[id].get')
+const { default: notesRoute } = await import('../server/api/workshop/dcw/tuning-history/[id]/notes.post')
 
 const db = openWorkshopDb(join(process.env.AW_HOME!, 'r70-api.sqlite'))
 configureAmlRuntime(db)
+bindOpsRepos({
+  approvalHistory: createApprovalHistoryRepo(db),
+  alarmEvents: createAlarmEventRepo(db),
+  audit: createAuditRepo(db),
+  approvalRequests: createApprovalRequestRepo(db),
+})
 const channelRepo = createChannelRepo(db)
 const productBindingRepo = createChannelProductBindingRepo(db)
 const line = getDcwLineRepo().create({ name: 'API line', simulated: false })
@@ -91,17 +100,22 @@ const app = createApp()
 const router = createRouter()
 router.get('/api/workshop/dcw/tuning-history', listRoute as never)
 router.get('/api/workshop/dcw/tuning-history/:id', detailRoute as never)
+router.post('/api/workshop/dcw/tuning-history/:id/notes', notesRoute as never)
 app.use(router)
 const web = toWebHandler(app)
 
-interface ApiItem { id: string, productId: string, channelId: string }
+interface ApiItem { id: string, productId: string, channelId: string, lessons?: unknown[] }
 interface ApiBody {
   code: unknown
   message: string
-  data: { total?: number, items?: ApiItem[], item?: { id: string, productId: string }, nextCursor?: string | null }
+  data: { total?: number, items?: ApiItem[], item?: { id: string, productId: string, lessons?: unknown[] }, nextCursor?: string | null }
 }
-async function request(path: string, token = ownerToken): Promise<{ status: number, body: ApiBody }> {
-  const res = await web(new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${token}` } }))
+async function request(path: string, token = ownerToken, init: { method?: string, body?: unknown } = {}): Promise<{ status: number, body: ApiBody }> {
+  const res = await web(new Request(`http://localhost${path}`, {
+    method: init.method ?? 'GET',
+    headers: { authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  }))
   return { status: res.status, body: await res.json() as ApiBody }
 }
 const q = (extra = '') => `/api/workshop/dcw/tuning-history?lineId=${line.id}&productId=${product.id}&recipeId=${recipe.id}&environment=production${extra}`
@@ -175,4 +189,28 @@ test('Agent 只能读本频道绑定、同线/产品/配方/节点范围内的�
   // Agent 详情不能读其他频道 404
   const otherDetail = await request(`/api/workshop/dcw/tuning-history/${foreign}`, agentToken)
   assert.equal(otherDetail.status, 404)
+})
+
+test('人工备注需 operate grant、Agent token 拒绝、幂等追加并审计', async () => {
+  const path = `/api/workshop/dcw/tuning-history/${idA}/notes`
+  const readonlyDenied = await request(path, ownerToken, { method: 'POST', body: { text: '只读用户不可写备注' } })
+  assert.equal(readonlyDenied.status, 403)
+  userRepository.setGrant(owner.id, line.id, 'operate', null)
+  const agentDenied = await request(path, agentToken, { method: 'POST', body: { text: 'Agent 不可写人工备注' } })
+  assert.equal(agentDenied.status, 403)
+  const outsiderDenied = await request(path, outsiderToken, { method: 'POST', body: { text: '越权备注' } })
+  assert.equal(outsiderDenied.status, 403)
+  const empty = await request(path, ownerToken, { method: 'POST', body: { text: '   ' } })
+  assert.equal(empty.status, 400)
+  const overlong = await request(path, ownerToken, { method: 'POST', body: { text: '长'.repeat(501) } })
+  assert.equal(overlong.status, 400)
+
+  const first = await request(path, ownerToken, { method: 'POST', body: { text: '人工复核：该轮 keep 不代表改善', clientRequestId: 'note-r70-1' } })
+  assert.equal(first.status, 200)
+  assert.equal(first.body.data.item!.lessons!.length, 1)
+  const replay = await request(path, ownerToken, { method: 'POST', body: { text: '人工复核：该轮 keep 不代表改善', clientRequestId: 'note-r70-1' } })
+  assert.equal(replay.status, 200)
+  assert.equal(replay.body.data.item!.lessons!.length, 1, '相同 clientRequestId 幂等')
+  const audit = db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = \'tuning.record.note\'').get() as { n: number }
+  assert.ok(audit.n >= 1)
 })
