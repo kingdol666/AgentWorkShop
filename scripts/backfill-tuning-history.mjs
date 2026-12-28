@@ -4,16 +4,28 @@
  * 只从既有 DCW JSON 权威记录生成 legacy 档案，不触设备、不生成建议/审批。
  *
  * 用法：
- *   node --import tsx scripts/backfill-tuning-history.mjs --home D:/aw-home --dry-run
- *   node --import tsx scripts/backfill-tuning-history.mjs --home D:/aw-home --apply
- *   node --import tsx scripts/backfill-tuning-history.mjs --db D:/aw-home/data/workshop.sqlite --dry-run
+ *   node scripts/backfill-tuning-history.mjs --home D:/aw-home --dry-run
+ *   node scripts/backfill-tuning-history.mjs --home D:/aw-home --apply
+ *   node scripts/backfill-tuning-history.mjs --db D:/aw-home/data/workshop.sqlite --dry-run
+ *   可选 --tsconfig <path> 指定 tsconfig；默认自动使用 .nuxt/tsconfig.server.json。
  */
 import { existsSync, mkdirSync, copyFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 function arg(name) {
   const i = process.argv.indexOf(name)
   return i >= 0 ? process.argv[i + 1] : undefined
+}
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+function resolveTsconfig() {
+  const explicit = arg('--tsconfig')
+  if (explicit) return resolve(explicit)
+  for (const rel of ['tsconfig.server.json', 'tsconfig.json']) {
+    const candidate = join(repoRoot, '.nuxt', rel)
+    if (existsSync(candidate)) return candidate
+  }
+  return undefined
 }
 const apply = process.argv.includes('--apply')
 const dryRun = !apply
@@ -29,7 +41,9 @@ if (!homeArg && !dbArg && !process.env.AW_HOME) {
 }
 
 const { register } = await import('tsx/esm/api')
-register()
+const tsconfig = resolveTsconfig()
+if (tsconfig) register({ tsconfig })
+else register()
 
 const { ensureDataDir } = await import('../shared/config/home.mjs')
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
