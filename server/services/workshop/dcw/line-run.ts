@@ -12,8 +12,10 @@
  */
 
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { ensureDataDir } from '@/shared/config/home.mjs'
 import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
+import { tsdbPath } from '../storage/maintenance'
 
 export interface ActiveLineRun {
   lineId: string
@@ -35,6 +37,7 @@ const PERSIST_PATH = join(ensureDataDir(), 'line-runs.json')
 const g = globalThis as typeof globalThis & {
   __activeLineRuns?: Map<string, ActiveLineRun>
   __lineRunsLoaded?: boolean
+  __lineRunsPersistTimer?: NodeJS.Timeout | null
 }
 
 /** 从磁盘恢复活动窗口(幂等;首次访问触发;文件缺失/损坏 → 空窗口) */
@@ -97,5 +100,36 @@ export function clearActiveLineRun(lineId: string): ActiveLineRun | null {
 
 export function bumpTaggedSamples(lineId: string, n = 1): void {
   const run = registry().get(lineId)
-  if (run) run.taggedSamples += n
+  if (!run) return
+  run.taggedSamples += n
+  // R70：展示计数防抖落盘（结构性变更仍立即 persist）；权威读取优先对账 TSDB 实际行数，
+  // 防止异常退出丢掉最后一个防抖窗。计时器 unref 不阻止进程退出。
+  if (!g.__lineRunsPersistTimer) {
+    g.__lineRunsPersistTimer = setTimeout(() => {
+      g.__lineRunsPersistTimer = null
+      persist()
+    }, 2_000)
+    g.__lineRunsPersistTimer.unref?.()
+  }
+}
+
+/**
+ * R70：运行窗打标样本的持久权威行数（TSDB 实际带 run_id 的行，重复键只计一行）。
+ * 归档/保留删除后此值随保留数据下降；TSDB 不可用返回 null，由调用方回退已落盘/内存计数。
+ */
+export function countPersistedRunSamples(runId: string): number | null {
+  if (!runId) return null
+  try {
+    const db = new DatabaseSync(tsdbPath(), { readOnly: true })
+    try {
+      const row = db.prepare('SELECT COUNT(*) AS n FROM daq_samples WHERE run_id = ?').get(runId) as { n?: number } | undefined
+      return Number(row?.n ?? 0)
+    }
+    finally {
+      db.close()
+    }
+  }
+  catch {
+    return null
+  }
 }

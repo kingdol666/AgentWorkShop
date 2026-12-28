@@ -27,6 +27,8 @@ export abstract class DcwControllerState extends DcwControllerContracts {
   running = true
   protected writesTotal = 0
   protected writesFailed = 0
+  /** R70 漂移看门狗节拍（30 s；只读回读，不触发任何写） */
+  private lastDriftPollAt = 0
   /** 写入保持窗注册表(nodeId → lockUntil epoch ms;P1-5 落盘:重启读盘续算,防"重启即绕保持窗") */
   protected writeLocks = new Map<string, number>(
     Object.entries(hydrateWriteLocks()).map(([k, v]) => [k, Number(v)]),
@@ -61,6 +63,16 @@ export abstract class DcwControllerState extends DcwControllerContracts {
     }
     catch (err) {
       log.error('[dcw] 回退评估异常(已隔离):', err)
+    }
+    if (now - this.lastDriftPollAt >= 30_000) {
+      this.lastDriftPollAt = now
+      // 延迟加载避免状态基类/看门狗之间循环依赖；只读检测，绝不写设备。
+      void import('../drift-watchdog')
+        .then(({ pollDriftWatchdog }) => pollDriftWatchdog({
+          byId: id => this.repo.byId(id),
+          readNow: (id: string) => (this as unknown as { readNow: (nodeId: string) => Promise<{ ok: boolean, value: number | null, message: string }> }).readNow(id),
+        }, now))
+        .catch((err: unknown) => log.error('[dcw] 漂移看门狗异常(已隔离):', err))
     }
   }
 

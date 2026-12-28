@@ -2,16 +2,16 @@
   <div class="cap">
     <div class="cap-head">
       <div>
-        <h3>自定义 API 数据源</h3>
+        <h3>{{ t('data.customApi.title') }}</h3>
         <p class="hint">
-          Postman 式标准化接口：管理员定义固定参数（认证 token、租户等，Agent 不可见不可改）与 Agent 参数（请求体/表单/查询等，需 Agent 传入并带描述）。Agent 只需调用 custom_api_query 传入 Agent 参数；平台装配固定参数并按本配置发请求。出网仅允许 http/https 且拒绝私网/环回/保留地址。
+          {{ t('data.customApi.hint') }}
         </p>
       </div>
       <button
         class="btn"
         @click="openNew"
       >
-        新建 API
+        {{ t('data.customApi.create') }}
       </button>
     </div>
 
@@ -25,7 +25,7 @@
       v-if="!apis.length"
       class="empty"
     >
-      尚未配置自定义 API 数据源
+      {{ t('data.customApi.empty') }}
     </div>
     <div class="cards">
       <div
@@ -40,134 +40,134 @@
           <span
             v-if="!a.enabled"
             class="tag off"
-          >已停用</span>
+          >{{ t('data.customApi.disabled') }}</span>
         </div>
         <div class="meta">
           {{ a.id }} · {{ a.baseUrl }}{{ a.path }}<template v-if="a.lineId">
-            · 产线 {{ a.lineId }}
+            · {{ t('data.customApi.line') }} {{ a.lineId }}
           </template>
         </div>
         <p class="desc">
-          {{ a.description || '(无描述)' }}
+          {{ a.description || t('data.customApi.noDesc') }}
         </p>
         <div class="schema">
-          Agent 参数: {{ agentParams(a).map(p => `${p.name}:${p.in}/${p.type}${p.required ? '*' : ''}`).join(', ') || '无' }}
+          {{ t('data.customApi.agentParams') }}: {{ agentParams(a).map(p => `${p.name}:${p.in}/${p.type}${p.required ? '*' : ''}`).join(', ') || t('data.customApi.none') }}
         </div>
         <div class="schema">
-          固定参数: {{ fixedParams(a).map(p => `${p.name}:${p.in}`).join(', ') || '无' }}
+          {{ t('data.customApi.fixedParams') }}: {{ fixedParams(a).map(p => `${p.name}:${p.in}`).join(', ') || t('data.customApi.none') }}
         </div>
         <div class="schema">
-          输出: {{ (a.fields || []).map(f => `${f.name}=${f.path}`).join(', ') || '自动识别' }}
+          {{ t('data.customApi.output') }}: {{ (a.fields || []).map(f => `${f.name}=${f.path}`).join(', ') || t('data.customApi.autoDetect') }}
         </div>
         <div class="actions">
           <button
             class="btn sm"
             @click="edit(a)"
           >
-            编辑
+            {{ t('data.customApi.edit') }}
           </button>
           <button
             class="btn sm"
             @click="openTest(a)"
           >
-            连通测试
+            {{ t('data.customApi.test') }}
           </button>
           <button
             class="btn sm danger"
             @click="remove(a)"
           >
-            删除
+            {{ t('data.customApi.remove') }}
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Postman 式参数编辑器 -->
+    <!-- Postman-style parameter editor -->
     <div
       v-if="editing"
       class="editor"
     >
-      <h4>{{ editing.id ? '编辑自定义 API' : '新建自定义 API' }}</h4>
+      <h4>{{ editing.id ? t('data.customApi.editTitle') : t('data.customApi.newTitle') }}</h4>
       <div class="grid">
-        <label>名称<input
+        <label>{{ t('data.customApi.name') }}<input
           v-model="editing.name"
           class="in"
-          placeholder="外部产量统计 API"
+          :placeholder="t('data.customApi.namePlaceholder')"
         ></label>
-        <label>产线（可选）<select
+        <label>{{ t('data.customApi.lineOptional') }}<select
           v-model="editing.lineId"
           class="in"
-        ><option value="">全局（需显式绑定 Agent）</option><option
+        ><option value="">{{ t('data.customApi.globalOption') }}</option><option
           v-for="l in lines"
           :key="l.id"
           :value="l.id"
         >{{ l.name }} · {{ l.id }}</option></select></label>
-        <label>请求方法<select
+        <label>{{ t('data.customApi.method') }}<select
           v-model="editing.method"
           class="in"
         ><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></label>
-        <label>请求体类型<select
+        <label>{{ t('data.customApi.bodyType') }}<select
           v-model="editing.bodyType"
           class="in"
           :disabled="editing.method === 'GET'"
-        ><option value="none">无</option><option value="json">JSON</option><option value="form">Form (urlencoded)</option><option value="multipart">Multipart</option></select></label>
+        ><option value="none">{{ t('data.customApi.bodyNone') }}</option><option value="json">JSON</option><option value="form">Form (urlencoded)</option><option value="multipart">Multipart</option></select></label>
         <label>Base URL<input
           v-model="editing.baseUrl"
           class="in"
           placeholder="https://api.example.com"
         ></label>
-        <label>路径（路径参数用 &#123;name&#125;）<input
+        <label>{{ t('data.customApi.path') }}<input
           v-model="editing.path"
           class="in"
-          placeholder="/v1/production/{line}"
+          :placeholder="t('data.customApi.pathPlaceholder')"
         ></label>
-        <label>dataPath（响应行数组路径）<input
+        <label>{{ t('data.customApi.dataPath') }}<input
           v-model="editing.dataPath"
           class="in"
-          placeholder="data.rows"
+          :placeholder="t('data.customApi.dataPathPlaceholder')"
         ></label>
-        <label>响应格式<select
+        <label>{{ t('data.customApi.responseFormat') }}<select
           v-model="editing.responseFormat"
           class="in"
         ><option value="auto">auto</option><option value="json">json</option><option value="csv">csv</option><option value="text">text</option></select></label>
-        <label>凭据引用名（如 ext-api-token）<input
+        <label>{{ t('data.customApi.secretRef') }}<input
           v-model="editing.secretRef"
           class="in"
-          placeholder="secretRef（可选；用环境变量 AW_SECRET_<REF> 提供）"
+          :placeholder="t('data.customApi.secretRefPlaceholder')"
         ></label>
-        <label>认证方式<select
+        <label>{{ t('data.customApi.authType') }}<select
           v-model="editing.authType"
           class="in"
         ><option value="none">none</option><option value="bearer">bearer</option><option value="header">header</option></select></label>
-        <label>认证头名<input
+        <label>{{ t('data.customApi.authHeaderName') }}<input
           v-model="editing.authHeaderName"
           class="in"
-          placeholder="X-Api-Key（header 模式）"
+          :placeholder="t('data.customApi.authHeaderNamePlaceholder')"
         ></label>
-        <label>超时 ms<input
+        <label>{{ t('data.customApi.timeoutMs') }}<input
           v-model.number="editing.timeoutMs"
           type="number"
           class="in"
         ></label>
-        <label>最大响应字节<input
+        <label>{{ t('data.customApi.maxBytes') }}<input
           v-model.number="editing.maxBytes"
           type="number"
           class="in"
         ></label>
       </div>
-      <label class="full">描述（注入 Agent 的工具/资源说明）<textarea
+      <label class="full">{{ t('data.customApi.desc') }}<textarea
         v-model="editing.description"
         class="ta"
         rows="2"
       /></label>
 
       <div class="sec-title">
-        参数（Postman 式）
-        <span class="hint-inline">固定参数由平台装配且 Agent 不可见；Agent 参数由 Agent 传入并出现在工具契约中</span>
+        {{ t('data.customApi.params') }}
+        <span class="hint-inline">{{ t('data.customApi.paramsHint') }}</span>
       </div>
       <table class="ptable">
         <thead>
-          <tr><th>来源</th><th>名称</th><th>位置</th><th>类型</th><th>必填</th><th>值 / 默认</th><th>枚举</th><th>描述</th><th /></tr>
+          <tr><th>{{ t('data.customApi.colSource') }}</th><th>{{ t('data.customApi.colName') }}</th><th>{{ t('data.customApi.colIn') }}</th><th>{{ t('data.customApi.colType') }}</th><th>{{ t('data.customApi.colRequired') }}</th><th>{{ t('data.customApi.colValue') }}</th><th>{{ t('data.customApi.colEnum') }}</th><th>{{ t('data.customApi.colDesc') }}</th><th /></tr>
         </thead>
         <tbody>
           <tr
@@ -181,9 +181,9 @@
                 @change="onSourceChange(p)"
               >
                 <option value="agent">
-                  Agent 传入
+                  {{ t('data.customApi.srcAgent') }}
                 </option><option value="fixed">
-                  固定
+                  {{ t('data.customApi.srcFixed') }}
                 </option>
               </select>
             </td>
@@ -247,13 +247,13 @@
                 v-if="p.source === 'fixed'"
                 v-model="p.value"
                 class="in sm"
-                placeholder="固定值"
+                :placeholder="t('data.customApi.fixedPlaceholder')"
               >
               <input
                 v-else
                 v-model="p.default"
                 class="in sm"
-                placeholder="默认值(可选)"
+                :placeholder="t('data.customApi.defaultPlaceholder')"
               >
             </td>
             <td>
@@ -267,7 +267,7 @@
               <input
                 v-model="p.description"
                 class="in sm"
-                placeholder="参数说明（Agent 可见）"
+                :placeholder="t('data.customApi.descPlaceholder')"
               >
             </td>
             <td>
@@ -285,11 +285,11 @@
         class="btn sm"
         @click="addParam"
       >
-        + 添加参数
+        {{ t('data.customApi.addParam') }}
       </button>
 
       <div class="grid2">
-        <label class="full">请求头（JSON 对象，固定头如 X-Auth-Token；值可用 &#123;&#123;SECRET:REF&#125;&#125; 引用凭据）<textarea
+        <label class="full">{{ t('data.customApi.headers') }}<textarea
           v-model="headersText"
           class="ta mono"
           rows="3"
@@ -298,7 +298,7 @@
         <label
           v-if="editing.bodyType === 'json'"
           class="full"
-        >JSON 请求体模板（&#123;&#123;param&#125;&#125; 占位由 Agent 参数填充）<textarea
+        >{{ t('data.customApi.bodyTemplate') }}<textarea
           v-model="editing.bodyTemplate"
           class="ta mono"
           rows="3"
@@ -317,31 +317,31 @@
           :disabled="saving"
           @click="save"
         >
-          {{ saving ? '保存中…' : '保存' }}
+          {{ saving ? t('data.customApi.saving') : t('data.customApi.save') }}
         </button>
         <button
           class="btn sm"
           @click="editing = null"
         >
-          取消
+          {{ t('data.customApi.cancel') }}
         </button>
       </div>
     </div>
 
-    <!-- Postman 式连通测试 -->
+    <!-- Postman-style connection test -->
     <div
       v-if="testing"
       class="editor"
     >
-      <h4>连通测试 · {{ testing.name }}</h4>
+      <h4>{{ t('data.customApi.testTitle') }} · {{ testing.name }}</h4>
       <p class="hint">
-        只需填 Agent 参数；固定参数、认证头由平台自动装配。下方显示实际发出的请求（认证信息脱敏）与收到的响应。
+        {{ t('data.customApi.testHint') }}
       </p>
       <div class="grid">
         <label
           v-for="p in agentParams(testing)"
           :key="p.name"
-        >{{ p.label || p.name }} <span class="hint-inline">{{ p.in }}/{{ p.type }}{{ p.required ? ' · 必填' : '' }}{{ p.description ? ` · ${p.description}` : '' }}</span><input
+        >{{ p.label || p.name }} <span class="hint-inline">{{ p.in }}/{{ p.type }}{{ p.required ? ` · ${t('data.customApi.required')}` : '' }}{{ p.description ? ` · ${p.description}` : '' }}</span><input
           v-model="testParams[p.name]"
           class="in"
           :placeholder="String(p.default ?? '')"
@@ -351,7 +351,7 @@
         v-if="!agentParams(testing).length"
         class="hint"
       >
-        该 API 无 Agent 参数，直接发送即可。
+        {{ t('data.customApi.noAgentParams') }}
       </p>
       <div class="actions">
         <button
@@ -359,13 +359,13 @@
           :disabled="testBusy"
           @click="sendTest"
         >
-          {{ testBusy ? '发送中…' : '发送' }}
+          {{ testBusy ? t('data.customApi.sending') : t('data.customApi.send') }}
         </button>
         <button
           class="btn sm"
           @click="testing = null; testResult = null"
         >
-          关闭
+          {{ t('data.customApi.close') }}
         </button>
       </div>
       <div
@@ -373,7 +373,7 @@
         class="pm"
       >
         <div class="pm-head">
-          <span :class="['pill', testResult.ok ? 'ok' : 'bad']">{{ testResult.ok ? '成功' : '失败' }}</span>
+          <span :class="['pill', testResult.ok ? 'ok' : 'bad']">{{ testResult.ok ? t('data.customApi.success') : t('data.customApi.failed') }}</span>
           <span
             v-if="testResult.response"
             class="mono"
@@ -388,29 +388,29 @@
           class="pm-block"
         >
           <div class="pm-title">
-            请求 <span class="hint-inline">{{ testResult.request.method }} {{ testResult.request.url }}</span>
+            {{ t('data.customApi.request') }} <span class="hint-inline">{{ testResult.request.method }} {{ testResult.request.url }}</span>
           </div>
           <div class="pm-cols">
             <div>
               <div class="pm-sub">
-                请求头
+                {{ t('data.customApi.requestHeaders') }}
               </div>
               <pre class="pm-pre">{{ fmtHeaders(testResult.request.headers) }}</pre>
               <div class="pm-sub">
-                固定参数（平台装配）
+                {{ t('data.customApi.fixedParamsPlatform') }}
               </div>
               <pre class="pm-pre">{{ fmtKv(testResult.request.fixedParams) }}</pre>
             </div>
             <div>
               <div class="pm-sub">
-                Agent 参数（本次传入）
+                {{ t('data.customApi.agentParamsSent') }}
               </div>
               <pre class="pm-pre">{{ fmtKv(testResult.request.agentParams) }}</pre>
               <div
                 v-if="testResult.request.bodyPreview"
                 class="pm-sub"
               >
-                请求体（{{ testResult.request.bodyType }}）
+                {{ t('data.customApi.bodyPreview') }} ({{ testResult.request.bodyType }})
               </div>
               <pre
                 v-if="testResult.request.bodyPreview"
@@ -424,18 +424,18 @@
           class="pm-block"
         >
           <div class="pm-title">
-            响应 <span class="hint-inline">{{ testResult.response.contentType || '未知类型' }} · 解析 {{ testResult.rowCount ?? 0 }} 行 · 格式 {{ testResult.format }}</span>
+            {{ t('data.customApi.response') }} <span class="hint-inline">{{ testResult.response.contentType || t('data.customApi.unknownType') }} · {{ t('data.customApi.parsedRows') }} {{ testResult.rowCount ?? 0 }} {{ t('data.customApi.rows') }} · {{ t('data.customApi.format') }} {{ testResult.format }}</span>
           </div>
           <details>
-            <summary>响应头</summary>
+            <summary>{{ t('data.customApi.responseHeaders') }}</summary>
             <pre class="pm-pre">{{ fmtHeaders(testResult.response.headers) }}</pre>
           </details>
-          <pre class="pm-pre body">{{ testResult.response.bodyPreview }}<span v-if="testResult.response.truncated">…(已截断)</span></pre>
+          <pre class="pm-pre body">{{ testResult.response.bodyPreview }}<span v-if="testResult.response.truncated">{{ t('data.customApi.truncated') }}</span></pre>
           <div
             v-if="(testResult.stats || []).length"
             class="pm-sub"
           >
-            字段统计
+            {{ t('data.customApi.fieldStats') }}
           </div>
           <pre
             v-if="(testResult.stats || []).length"
@@ -451,6 +451,8 @@
 import { ref } from 'vue'
 import { apiFetch } from '@/app/composables/workshop/apiClient'
 import { apiErrorMessage } from '@/app/utils/api-error'
+
+const { t } = useI18n()
 
 interface ApiParam {
   name: string
@@ -618,7 +620,7 @@ function parseJson(label: string, text: string): unknown {
     return JSON.parse(text || 'null')
   }
   catch {
-    throw new Error(`${label} 不是合法 JSON`)
+    throw new Error(t('data.customApi.jsonInvalid', { label }))
   }
 }
 
@@ -649,8 +651,8 @@ async function save(): Promise<void> {
     const body = {
       ...editing.value,
       params: buildParams(),
-      fields: parseJson('输出字段映射', fieldsText.value),
-      headers: parseJson('请求头', headersText.value),
+      fields: parseJson(t('data.customApi.output'), fieldsText.value),
+      headers: parseJson(t('data.customApi.requestHeaders'), headersText.value),
     }
     if (editing.value.id) {
       await apiFetch({ base: `/api/workshop/custom-apis/${editing.value.id}`, init: { method: 'PATCH', body: JSON.stringify(body) } })
@@ -666,7 +668,7 @@ async function save(): Promise<void> {
 }
 
 async function remove(a: CustomApi): Promise<void> {
-  if (!window.confirm(`删除自定义 API「${a.name}」并移除其绑定？`)) return
+  if (!window.confirm(t('data.customApi.confirmDelete', { name: a.name }))) return
   try {
     await apiFetch({ base: `/api/workshop/custom-apis/${a.id}`, init: { method: 'DELETE' } })
     await load()
@@ -698,12 +700,12 @@ async function sendTest(): Promise<void> {
 }
 
 function fmtHeaders(h: Record<string, string> | undefined): string {
-  if (!h) return '(无)'
-  return Object.entries(h).map(([k, v]) => `${k}: ${v}`).join('\n') || '(无)'
+  if (!h) return t('data.customApi.noneParen')
+  return Object.entries(h).map(([k, v]) => `${k}: ${v}`).join('\n') || t('data.customApi.noneParen')
 }
 function fmtKv(rows: Array<{ name: string, in: string, value: unknown }> | undefined): string {
-  if (!rows || !rows.length) return '(无)'
-  return rows.map(r => `${r.name} (${r.in}) = ${r.value === null || r.value === undefined ? '(未提供)' : String(r.value)}`).join('\n')
+  if (!rows || !rows.length) return t('data.customApi.noneParen')
+  return rows.map(r => `${r.name} (${r.in}) = ${r.value === null || r.value === undefined ? t('data.customApi.notProvided') : String(r.value)}`).join('\n')
 }
 function fmtStats(stats: TestStat[] | undefined): string {
   if (!stats) return ''

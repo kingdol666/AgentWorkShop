@@ -8,7 +8,8 @@ import { agentBadgeLabel } from '../agent-badge'
 import { recipeDefinitionHash } from './recipe-snapshot'
 import { describeDcwReading } from './readout'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
-import { getActiveLineRun } from '../../dcw/line-run'
+import { countPersistedRunSamples, getActiveLineRun } from '../../dcw/line-run'
+import { getLineDriftState } from '../../dcw/drift-watchdog'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
@@ -464,7 +465,16 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     // 场景描述(产线/产品的本体说明;不透出则 Agent 不知道这条线是干什么的)
     if (line?.description?.trim()) parts.push(`  场景说明: ${line.description.trim().slice(0, 220)}`)
     if (run) {
-      parts.push(`  活动批次 ${run.runId.slice(0, 8)} · 产品「${run.productName}」(${run.productId}) · 开跑 ${run.startedAt.slice(11, 19)} · 已打标 ${run.taggedSamples} 样本`)
+      const tagged = countPersistedRunSamples(run.runId) ?? run.taggedSamples
+      parts.push(`  活动批次 ${run.runId.slice(0, 8)} · 产品「${run.productName}」(${run.productId}) · 开跑 ${run.startedAt.slice(11, 19)} · 已打标 ${tagged} 样本`)
+      const drift = getLineDriftState(lid)
+      if (drift?.status === 'drifted') {
+        const list = drift.drifted.slice(0, 6).map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ')
+        parts.push(`  ⚠ 设备设定漂移（只读看门狗，未自动写）${drift.drifted.length} 项：${list}。请先核实，按既有 stepLimit 多轮渐进（每轮都经审批/联锁/回读）或由操作员在产线页确认人工恢复；不得绕过单步联锁。`)
+      }
+      else if (drift?.status === 'unknown') {
+        parts.push(`  设备漂移核对暂不可判定（${drift.reason ?? '无新鲜读数/活动操作中'}）；不要假定设备与配方一致，先读取真实工况。`)
+      }
     }
     const myDcw = getAgentNodeBindingRepo().byAgent(agentId)
       .filter(b => b.kind === 'dcw')
@@ -1836,6 +1846,24 @@ export async function toolRecipeApply(agentId: string, args: {
       })
     const skippedNote = skipped.length > 0 ? `\n未生效参数(${skipped.length}):\n  - ${skipped.join('\n  - ')}` : ''
     const unverifiedNote = unverified.length > 0 ? `\n未证实参数(${unverified.length};可能已下发,设备状态须核实):\n  - ${unverified.join('\n  - ')}` : ''
+    const stepFailures = run.results.filter(r => !r.ok && /单步|步长|step/i.test(String(r.message)))
+    let progressiveNote = ''
+    if (stepFailures.length > 0) {
+      const plan = stepFailures.slice(0, 8).map((r) => {
+        const node = r.nodeId ? getDcwController().byId(r.nodeId) : undefined
+        const target = dispatch.params.find(p => p.nodeId === r.nodeId)?.value
+        const current = typeof node?.readValue === 'number' ? node.readValue : (typeof node?.value === 'number' ? node.value : null)
+        const recipeLimit = recipe.params.find(p => p.nodeId === r.nodeId)?.stepLimit
+        const limit = recipeLimit != null ? recipeLimit : (node?.stepLimit ?? null)
+        if (!node || target == null || current == null || limit == null || limit <= 0) return `${node?.name ?? r.nodeId}: 缺少当前值/目标值/步长上限，请操作员核实后走人工恢复`
+        const delta = target - current
+        const rounds = Math.ceil(Math.abs(delta) / limit)
+        const seq: number[] = []
+        for (let i = 1; i <= Math.min(rounds, 6); i++) seq.push(Number((current + Math.sign(delta) * Math.min(Math.abs(delta), limit * i)).toFixed(node.decimals)))
+        return `${node.name}: ${current}→${target}${node.unit ?? ''}，按 stepLimit=${limit} 约 ${rounds} 轮渐进：${seq.join(' → ')}${rounds > 6 ? ' → …' : ''}`
+      })
+      progressiveNote = `\n检测到 Agent 整批下发被既有单步联锁拒绝（${stepFailures.length} 项）；治理门未放宽。恢复建议：\n  - ${plan.join('\n  - ')}\n每轮仍须经既有审批/运行门/联锁与独立回读；也可由具备权限的操作员在产线页核对漂移并确认既有整批恢复路径。`
+    }
     try {
       const { recordOps } = await import('../../ops/ops')
       recordOps({
@@ -1857,7 +1885,7 @@ export async function toolRecipeApply(agentId: string, args: {
       return {
         text: [
           `配方「${dispatch.name}」v${dispatch.version} 整批下发 ACK 鉴定未全绿(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed},批次 ${run.id.slice(0, 8)})。${hitlNote}`,
-          `${skippedNote}${unverifiedNote}`,
+          `${skippedNote}${unverifiedNote}${progressiveNote}`,
           `${RECOVERY_VERIFY_HINT};必要时用 recipe_rollback(dispatch=true) 统一回退,${RECOVERY_TRACE_HINT},并把清单写入汇报提醒人类。`,
         ].filter(Boolean).join('\n'),
         isError: true,

@@ -81,6 +81,10 @@ admin-only):
 - The digital twin's entity baseline comes from the same REST endpoints, so unauthorized
   lines are equally invisible in the twin view.
 
+## Deployment isolation boundary (single-host same-user)
+
+Desktop and default local deployments assume one trusted user on the host: a user with shell access and Agent subprocesses may share the same OS account, so the Agent `bash` tool is not a multi-tenant isolation boundary. For multi-user or shared-host deployments, operations must allocate a separate `AW_HOME`/data directory, OS account and process isolation per environment, and restrict network and credential access. Do not expose a shell that can write the database or control processes to untrusted users. The platform does not claim that a same-user local deployment provides multi-user security isolation.
+
 ## Programmatic access (SDK / plugins)
 
 ```js

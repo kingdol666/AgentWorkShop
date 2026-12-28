@@ -167,6 +167,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
       :line-err="lineErr"
       @start="doLineStart"
       @stop="doLineStop"
+      @refresh="dcw.load"
     />
 
     <!-- 添加控制节点模板(自定义创建) -->

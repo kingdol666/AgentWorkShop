@@ -79,6 +79,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       CREATE INDEX IF NOT EXISTS idx_daq_tag ON daq_samples (product_id, recipe_id, ts_ms DESC);
       CREATE INDEX IF NOT EXISTS idx_daq_run ON daq_samples (run_id, ts_ms DESC);
       CREATE INDEX IF NOT EXISTS idx_daq_page ON daq_samples (node_id, ts_ms ASC);
+      CREATE INDEX IF NOT EXISTS idx_daq_samples_ts ON daq_samples (ts_ms);
     `)
     // 帧表(v2:向量/图像;meta/metrics JSON 序列化 TEXT,与 Timescale 契约对齐)
     this.db.exec(`
@@ -96,6 +97,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       )
     `)
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_daq_frames_node_ts ON daq_frames (node_id, ts_ms DESC)')
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_daq_frames_ts ON daq_frames (ts_ms)')
     // 保留窗口:启动清一次 + 后台周期任务(30min,防长会话磁盘无限涨)。
     // 归档开启(默认)时先归档成功再删,过期样本不再被清理抢在归档之前直接删除(R69)。
     this.sweepRetention()
