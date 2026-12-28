@@ -98,6 +98,19 @@ export function trustedTaskIdOf(agentId: string): string | undefined {
   return undefined
 }
 
+/** R70：定义变更/回退等写账使用的可信频道/会话/任务归属。 */
+export function trustedTuningAttribution(agentId: string): { channelId: string, sessionId?: string, taskId?: string } {
+  const invocation = currentToolInvocation()
+  const scope = currentExecutionScope()
+  const taskId = trustedTaskIdOf(agentId)
+  const scopedSession = scope?.agentId === agentId ? scope.sessionId : undefined
+  return {
+    channelId: invocation?.channelId || (scope?.agentId === agentId ? scope.channelId : '') || channelIdOfAgent(agentId),
+    ...(scopedSession ? { sessionId: scopedSession } : {}),
+    ...(taskId ? { taskId } : {}),
+  }
+}
+
 /**
  * R70：校验调控工具携带的历史查询回执/记录引用。
  * 校验失败不阻断既有控制门，只返回 warning 且不回传 refs（不记为已复用历史）。
@@ -1086,7 +1099,7 @@ export async function toolRecipeUpdate(agentId: string, args: {
       actorName: agentBadgeLabel(agentId),
       actor: agentId,
       description: reason,
-    }, { historyRefs: historyRefs.refs })
+    }, { historyRefs: historyRefs.refs, ...trustedTuningAttribution(agentId) })
     const changedNodes = list.map((p) => {
       const node = getDcwController().byId(String(p.node_id).trim())
       const before = beforeOf.get(String(p.node_id).trim())
@@ -1247,7 +1260,7 @@ export async function toolRecipeRollback(agentId: string, args: {
       actorName: agentBadgeLabel(agentId),
       actor: agentId,
       description: reason,
-    }, { historyRefs: historyRefs.refs })
+    }, { historyRefs: historyRefs.refs, ...trustedTuningAttribution(agentId) })
     syncSessionRecipeScope(agentId, sessionScope, recipeId)
     return {
       text: `回退完成:配方「${updated.name}」已生成 v${updated.version ?? 1},参数恢复为目标版本(${toLastGood ? '已知良好批次冻结' : `v${version}`});原因:${reason}。${hitlNote}${historyRefs.warning}\n注意:仅回退了配方定义,运行中 PLC 未变动;要把恢复参数写入产线(统一回退),用 recipe_rollback 并带 dispatch=true。版本史用 recipe_versions 复核。`,

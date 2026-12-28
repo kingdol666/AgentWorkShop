@@ -184,10 +184,16 @@ test('有效历史引用随后续调控档案持久化', async () => {
     actor: { by: 'agent', actor: agentId, actorName: 'Tool Agent' },
     rationale: '引用历史后更新定义',
     historyRefs: resolved.refs,
+    channelId: channel.id,
+    sessionId: 'cs-r70-update',
+    taskId: 'task-r70-update',
   })
   assert.ok(actionId)
   const rec = getRecordById(db, actionId!)
   assert.deepEqual(rec?.historyRefs, [{ lookupId, recordId: currentId }])
+  assert.equal(rec?.channelId, channel.id)
+  assert.equal(rec?.sessionId, 'cs-r70-update')
+  assert.equal(rec?.taskId, 'task-r70-update')
 })
 
 test('查询回执与历史引用绑定可信执行租约任务归属，伪造任务不通过', async () => {
