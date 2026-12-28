@@ -6,7 +6,7 @@ import { listPromptNames, promptsDir } from '@/server/services/workshop/prompts/
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const NAME_RE = /^(mode-(auto|manual|observe)|[a-z0-9][a-z0-9-]{0,63})$/
+const NAME_RE = /^(mode-(auto|manual|observe)|rsi-loop(?:\.en)?|[a-z0-9][a-z0-9-]{0,63})$/
 
 export default defineApiHandler(async (event) => {
   const admin = requireAdmin(event)

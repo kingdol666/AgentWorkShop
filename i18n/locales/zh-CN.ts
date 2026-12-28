@@ -322,6 +322,8 @@ export default {
       desc: '组合角色/场景提示、多维插槽、现有 harness 的模型配置与工具/Skill/MCP 能力，发布为不可变 revision，并绑定到 Channel 成员。能力开关只做选择，实际调用仍受系统、Channel/Project、角色与 harness 约束。',
       refresh: '刷新',
       create: '新建预制件',
+      template: '从内置模板',
+      fromTemplate: '载入模板草稿',
       created: '已创建草稿',
       saved: '草稿已保存',
       empty: '暂无 AgentPrefab',

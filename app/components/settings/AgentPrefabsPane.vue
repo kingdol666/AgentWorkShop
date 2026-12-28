@@ -6,7 +6,7 @@ import { useUserStore } from '@/app/stores/workshop/user'
 
 defineProps<{ activeTab: string }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const userStore = useUserStore()
 const prefabApi = '/api/workshop/agent-prefabs'
 const channelApi = '/api/workshop/channels'
@@ -55,6 +55,14 @@ const busy = ref(false)
 const error = ref('')
 const conflict = ref(false)
 const catalog = ref<CatalogEntry[]>([])
+interface TemplateItem { templateId: string, title: { zh: string, en: string }, description: { zh: string, en: string }, draft: Draft }
+const templates = ref<TemplateItem[]>([])
+const templateId = ref<string>()
+const selectedTemplate = computed(() => templates.value.find(item => item.templateId === templateId.value))
+
+function templateName(item: TemplateItem): string {
+  return locale.value.startsWith('zh') ? item.title.zh : item.title.en
+}
 
 function formFromDraft(draft?: Draft) {
   return {
@@ -153,6 +161,29 @@ function reportWriteError(err: unknown): void {
     error.value = err.status === 403 ? errorText(err) : t('settings.prefabs.conflict')
   }
   else error.value = errorText(err)
+}
+
+async function loadTemplates(): Promise<void> {
+  try {
+    const res = await apiFetch<{ items: TemplateItem[] }>({ base: prefabApi, path: `/templates?locale=${locale.value.startsWith('zh') ? 'zh' : 'en'}` })
+    templates.value = res.items ?? []
+    if (!templateId.value && templates.value.length) templateId.value = templates.value[0]!.templateId
+  }
+  catch {
+    templates.value = []
+  }
+}
+
+function createFromTemplate(): void {
+  const item = selectedTemplate.value
+  if (!item || busy.value || loading.value) return
+  confirmDiscard(() => {
+    selected.value = null
+    editorMode.value = 'new'
+    Object.assign(form, formFromDraft(item.draft))
+    baseline.value = JSON.stringify(form)
+    void nextTick(() => editorHeading.value?.focus())
+  })
 }
 
 async function load(preserveEditor = false): Promise<void> {
@@ -531,7 +562,7 @@ function addSlot(): void {
 }
 
 onMounted(async () => {
-  await Promise.all([load(), loadChannels(), loadCatalog()])
+  await Promise.all([load(), loadChannels(), loadCatalog(), loadTemplates()])
 })
 </script>
 
@@ -559,6 +590,21 @@ onMounted(async () => {
       >
         {{ t('settings.prefabs.refresh') }}
       </a-button>
+      <template v-if="userStore.isLoggedIn && templates.length">
+        <a-select
+          v-model:value="templateId"
+          class="pf-template-select"
+          :aria-label="t('settings.prefabs.template')"
+          :options="templates.map(item => ({ value: item.templateId, label: templateName(item) }))"
+          :disabled="busy || loading || editorMode !== null"
+        />
+        <a-button
+          :disabled="busy || loading || !selectedTemplate || editorMode !== null"
+          @click="createFromTemplate"
+        >
+          {{ t('settings.prefabs.fromTemplate') }}
+        </a-button>
+      </template>
       <a-button
         v-if="userStore.isLoggedIn"
         type="primary"
@@ -1155,6 +1201,10 @@ onMounted(async () => {
   gap: 10px;
   align-items: center;
   margin-bottom: 12px;
+}
+
+.pf-template-select {
+  min-width: 200px;
 }
 
 .pf-card {
