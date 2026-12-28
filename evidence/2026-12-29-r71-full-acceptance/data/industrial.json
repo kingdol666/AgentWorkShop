@@ -1,0 +1,70 @@
+{
+  "channel": "25aa0353-1a68-4d35-955e-3b68566a3442",
+  "lead": "fa9f7eab-23a1-46d4-98af-8170f186f254",
+  "leadClone": "876ca5b8-67ae-40c2-a6bd-8cf60cd835f8",
+  "proc": "d7433ce7-79ea-48c3-84a6-a272466a81ca",
+  "procClone": "1dfa1ab0-7c2f-47e5-b822-13b3f66f8096",
+  "rep": "bee19015-b516-4613-9e51-3f960cc15c68",
+  "repClone": "31bc5316-6714-4621-b834-204823ccb74f",
+  "session": "cs-f54e7bf1-53f2-4415-bdfe-1ce8dc68ca72",
+  "recipe": "rc-8e63f14c",
+  "corona": "dw-83faa51d",
+  "coronaDaq": "dn-b0478549",
+  "apiPost": "api-30a8dc96",
+  "apiGet": "api-8cdb0913",
+  "cloneBinds": [
+    {
+      "agent": "17f5303f-a268-4b8a-b326-072d78c76050",
+      "kind": "dcw",
+      "node": "dw-83faa51d",
+      "id": "nb-6dd19d09"
+    },
+    {
+      "agent": "17f5303f-a268-4b8a-b326-072d78c76050",
+      "kind": "recipe",
+      "node": "rc-8e63f14c",
+      "id": "nb-b4197293"
+    },
+    {
+      "agent": "17f5303f-a268-4b8a-b326-072d78c76050",
+      "kind": "daq",
+      "node": "dn-b0478549",
+      "id": "nb-2d38c42e"
+    },
+    {
+      "agent": "104ca362-369f-4aca-a8d8-157669b59487",
+      "kind": "api",
+      "node": "api-30a8dc96",
+      "id": "nb-045d1b5d"
+    },
+    {
+      "agent": "104ca362-369f-4aca-a8d8-157669b59487",
+      "kind": "api",
+      "node": "api-8cdb0913",
+      "id": "nb-d1f3be26"
+    },
+    {
+      "agent": "104ca362-369f-4aca-a8d8-157669b59487",
+      "kind": "daq",
+      "node": "dn-b0478549",
+      "id": "nb-0349084d"
+    }
+  ],
+  "screenTaskId": "8b8d9a03-9def-4234-9359-3c4412c85465",
+  "screenAt": "2026-12-28T19:15:09.282Z",
+  "session2": "cs-4e7a2852-c77d-44b0-8958-fb9dddfd254f",
+  "procClone2": "0de95ca4-3234-4a84-a5d0-bcd5ec9a2861",
+  "repClone2": "81d407ad-31cc-4c44-a71a-37ae3163cc8b",
+  "leadClone2": "876ca5b8-67ae-40c2-a6bd-8cf60cd835f8",
+  "procCloneOld": "17f5303f-a268-4b8a-b326-072d78c76050",
+  "repCloneOld": "104ca362-369f-4aca-a8d8-157669b59487",
+  "leadCloneOld": "fb39713c-5056-4d60-b286-d628072e42ab",
+  "sessionOld": "cs-eed8e76d-ac3a-4eac-915f-d68390b63234",
+  "session3": "cs-f54e7bf1-53f2-4415-bdfe-1ce8dc68ca72",
+  "procClone3": "1dfa1ab0-7c2f-47e5-b822-13b3f66f8096",
+  "repClone3": "31bc5316-6714-4621-b834-204823ccb74f",
+  "completeTaskId": "c910581d-9269-45ea-a926-4c67c29cbd57",
+  "apiTaskId": "f8470eb1-27c7-4393-a7b7-d83a2251989a",
+  "apiSession": "cs-7a533167-6cc1-4101-b67f-a2eab111321d",
+  "repClone4": "10769812-0855-4ca6-842e-278123ac7959"
+}

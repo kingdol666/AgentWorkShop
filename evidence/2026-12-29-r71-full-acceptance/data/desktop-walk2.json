@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-28T19:59:16.264Z",
+  "steps": [
+    {
+      "name": "industrial session timeline",
+      "ok": true,
+      "detail": {
+        "hasR71": true,
+        "len": 5000
+      }
+    },
+    {
+      "name": "game session timeline",
+      "ok": true,
+      "detail": {
+        "hasGame": true,
+        "len": 5000
+      }
+    }
+  ]
+}

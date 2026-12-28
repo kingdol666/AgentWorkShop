@@ -1,0 +1,66 @@
+{
+  "id": "rc-8e63f14c",
+  "v1": 1,
+  "v2": 2,
+  "versions": {
+    "versions": [
+      {
+        "version": 1,
+        "at": "2026-12-29T02:07:26.391+08:00",
+        "by": "system",
+        "actorName": "system",
+        "description": "初始版本",
+        "params": [
+          {
+            "nodeId": "dw-83faa51d",
+            "templateRef": "cw-ae897d9d",
+            "value": 80
+          },
+          {
+            "nodeId": "dw-b23306d9",
+            "templateRef": "cw-e94fe7fd",
+            "value": 100
+          },
+          {
+            "nodeId": "dw-f7d1bc72",
+            "templateRef": "cw-619b53b3",
+            "value": 125
+          }
+        ],
+        "ledger": true
+      },
+      {
+        "version": 2,
+        "at": "2026-12-29T02:07:26.422+08:00",
+        "by": "user",
+        "actorName": "admin",
+        "description": "界面编辑配方",
+        "params": [
+          {
+            "nodeId": "dw-83faa51d",
+            "templateRef": "cw-ae897d9d",
+            "value": 80,
+            "min": 0,
+            "max": 100
+          },
+          {
+            "nodeId": "dw-b23306d9",
+            "templateRef": "cw-e94fe7fd",
+            "value": 100,
+            "min": 60,
+            "max": 140
+          },
+          {
+            "nodeId": "dw-f7d1bc72",
+            "templateRef": "cw-619b53b3",
+            "value": 125,
+            "min": 80,
+            "max": 160
+          }
+        ],
+        "ledger": true,
+        "current": true
+      }
+    ]
+  }
+}
