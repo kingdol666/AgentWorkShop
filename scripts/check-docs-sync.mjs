@@ -79,6 +79,7 @@ const LANG_PAIRS = [
   ['docs/site/guide/license.md', 'docs/site/en/guide/license.md'],
   ['docs/site/guide/custom-api.md', 'docs/site/en/guide/custom-api.md'],
   ['docs/site/guide/storage.md', 'docs/site/en/guide/storage.md'],
+  ['docs/site/guide/tuning-history.md', 'docs/site/en/guide/tuning-history.md'],
 ]
 
 /** 已知陈旧/错误断言(曾在文档里真实出现过,禁止回归) */
