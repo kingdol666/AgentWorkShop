@@ -27,6 +27,9 @@ import { effectiveModeOfAgent, effectiveModePromptForAgent } from './execution-m
 import { promptBlockForMode } from '../shared/execution-mode-policy'
 import { renderPrompt } from '../prompts/loader'
 import { getAmlRuntime } from '../aml/runtime'
+import { queryTuningHistory } from '../dcw/tuning-history/store'
+import { resolveAgentTuningScope } from '../dcw/tuning-history/scope'
+import { currentConditionKeyForScope } from './industrial/tuning-history-tools'
 
 /** 从属设备描述(名称/状态/实时遥测;数据驱动) */
 function describeTwin(bindId: string | null | undefined): string | null {
@@ -454,7 +457,7 @@ function recentOptimizationNotes(agentId: string, locale: PromptLocale = 'zh'): 
   }
 }
 
-/** R70：绑定配方最近 3 条调控档案摘要（不可信参考；详情引导 tuning_history_query） */
+/** R70：绑定配方当前工况最近 3 条调控档案摘要（不可信参考；与 tuning_history_query 同授权/同频道/同工况口径） */
 function recentTuningRecordNotes(agentId: string, locale: PromptLocale = 'zh'): string {
   try {
     const bindings = getAgentNodeBindingRepo().byAgent(agentId)
@@ -468,15 +471,26 @@ function recentTuningRecordNotes(agentId: string, locale: PromptLocale = 'zh'): 
     const db = getAmlRuntime().db
     const rows: string[] = []
     for (const recipeId of [...recipeIds].slice(0, 3)) {
-      const found = db.prepare('SELECT record_json FROM tuning_records WHERE recipe_id = ? ORDER BY created_at DESC, id DESC LIMIT 3').all(recipeId) as Array<{ record_json: string }>
-      for (const row of found) {
-        try {
-          const r = JSON.parse(row.record_json) as { id?: string, kind?: string, outcome?: string, conditionKey?: string | null, hypothesis?: string, changes?: Array<{ nodeId: string, fromValue: number | null, toValue: number }> }
-          const change = (r.changes ?? []).slice(0, 2).map(c => `${c.nodeId}:${c.fromValue ?? '?'}→${c.toValue}`).join(',')
-          const hyp = String(r.hypothesis ?? '').replace(/\s+/g, ' ').slice(0, 50)
-          rows.push(`- ${r.id} [${r.kind}] 结果=${r.outcome} 工况=${r.conditionKey?.slice(0, 16) ?? 'null'} ${change}${hyp ? `「${hyp}」` : ''}`)
-        }
-        catch { /* skip corrupt projection */ }
+      // 不接受调用方/模型自报身份或频道：复用 Agent 工具同一套可信作用域解析。
+      const scopeRes = resolveAgentTuningScope(agentId, { recipe_id: recipeId }, { sessionScope: null }, { requireRecipe: true })
+      if (!scopeRes.ok) continue
+      const resolved = scopeRes.resolved
+      const currentConditionKey = currentConditionKeyForScope(resolved)
+      if (!currentConditionKey) continue
+      const page = queryTuningHistory(db, resolved.scope, {
+        lineId: resolved.lineId,
+        productId: resolved.productId,
+        recipeId: resolved.recipeId,
+        environment: resolved.environment,
+        includeOtherConditions: false,
+        currentConditionKey,
+        limit: 3,
+        detail: 'brief',
+      })
+      for (const r of page.items) {
+        const change = r.changes.slice(0, 2).map(c => `${c.nodeId}:${c.fromValue ?? '?'}→${c.toValue}`).join(',')
+        const hyp = String(r.hypothesis ?? '').replace(/\s+/g, ' ').slice(0, 50)
+        rows.push(`- ${r.id} [${r.kind}] 结果=${r.outcome} 工况=${r.conditionKey?.slice(0, 16) ?? 'null'} ${change}${hyp ? `「${hyp}」` : ''}`)
       }
     }
     if (rows.length === 0) return ''

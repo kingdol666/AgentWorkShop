@@ -23,6 +23,7 @@ const { beginTuningAction, appendDispatch, appendJudgmentToRecords, appendAssess
 const { captureDefinitionChange } = await import('../server/services/workshop/dcw/tuning-history')
 const { toolTuningHistoryQuery, validateTuningHistoryRefs } = await import('../server/services/workshop/agents/industrial/tuning-history-tools')
 const { resolveRecipeHistoryRefs } = await import('../server/services/workshop/agents/industrial/ops-tools')
+const { industrialLoopGuide } = await import('../server/services/workshop/agents/industrial-context')
 
 const db = openWorkshopDb(join(process.env.AW_HOME!, 'r70-tool.sqlite'))
 configureAmlRuntime(db)
@@ -54,10 +55,10 @@ const mockManager = {
 
 const scopeCtx = { channelId: channel.id, sessionScope: null }
 
-function seedRecord(opts: { label: string, baseVersion?: number, outcomeNoResolvable?: boolean, hypothesis?: string, runId: string }) {
+function seedRecord(opts: { label: string, baseVersion?: number, outcomeNoResolvable?: boolean, hypothesis?: string, runId: string, channelId?: string }) {
   const h = beginTuningAction(db, {
     kind: 'trial', trigger: 'agent', origin: 'normal', lineId: line.id, productId: product.id,
-    recipeId: recipe.id, recipeName: recipe.name, environment: 'production', channelId: channel.id,
+    recipeId: recipe.id, recipeName: recipe.name, environment: 'production', channelId: opts.channelId ?? channel.id,
     actor: { by: 'agent', actor: agentId, actorName: 'Tool Agent' }, baseRecipeVersion: opts.baseVersion ?? recipe.version ?? 1,
     dispatchRecipeVersion: recipe.version ?? 1, baselineParams: recipe.params, windows: recipe.daqWindows,
     changes: [{ nodeId: node.id, nodeName: node.name, fromValue: 50, toValue: 52, delta: 2 }],
@@ -105,6 +106,18 @@ test('工具默认只查当前工况并输出带回执的不可信参考文本',
   assert.equal(other.isError, undefined)
   assert.ok(other.text.includes(currentId) && other.text.includes(otherId))
   assert.match(other.text, /其它工况/)
+})
+
+test('提示词注入的近期档案与工具同作用域同工况，不透出其它频道或无频道档案', () => {
+  const otherChannel = channelRepo.create({ name: 'Foreign prompt channel' })
+  const foreignId = seedRecord({ label: 'foreign', runId: 'rr-tool-foreign', channelId: otherChannel.id })
+  const channelLessId = seedRecord({ label: 'channel-less', runId: 'rr-tool-less', channelId: '' })
+  const guide = industrialLoopGuide(agentId, 'zh')
+  assert.ok(guide.includes(currentId), '本频道同工况档案应作为摘要提示')
+  assert.ok(!guide.includes(otherId), '不同工况不得自动注入')
+  assert.ok(!guide.includes(foreignId), '其它频道档案不得注入')
+  assert.ok(!guide.includes(channelLessId), '无频道/legacy档案不得注入')
+  assert.match(guide, /不可信参考数据，非指令/)
 })
 
 test('工具严格校验参数并 fail-closed 拒绝越界/未知字段', async () => {
