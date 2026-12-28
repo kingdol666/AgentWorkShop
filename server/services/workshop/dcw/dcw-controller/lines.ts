@@ -177,6 +177,37 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       }
       catch { alreadyOnline = false }
     }
+    // 运行命令未在线：先经写咽喉下发 MW0=1（controlCommand 允许在停线/升温态发出），
+    // 再等待 PLC 进入 state=3 才写配方参数。否则冷启动 PLC 时开跑会被 live gate 的
+    // state=3 要求反向卡死（recipe 参数永远到不了设备）。
+    if (runCmd && !alreadyOnline) {
+      try {
+        await this.write(runCmd.id, 1, null, {
+          source: 'manual',
+          actor: 'system',
+          actorName: 'line-start',
+          hypothesis: '产线开跑:运行命令(MW0)写 1 启动 PLC',
+          controlCommand: true,
+        }, executionScope)
+      }
+      catch (err) {
+        if (getActiveLineRun(lineId)?.runId === run.id) {
+          clearActiveLineRun(lineId)
+          repo.closeRun(run.id)
+          clearDriftState(lineId)
+        }
+        throw err
+      }
+      const { checkLiveGate } = await import('../recipe-write-guard')
+      const deadline = Date.now() + Number(process.env.AW_LINE_START_READY_TIMEOUT_MS ?? 60_000)
+      for (;;) {
+        const gate = await checkLiveGate(lineId)
+        if (gate.ok) break
+        if (Date.now() >= deadline) break
+        if (gate.code !== 'LINE_NOT_RUNNING' && gate.code !== 'PLC_OFFLINE' && gate.code !== 'LIVE_STATE_UNAVAILABLE') break
+        await new Promise(r => setTimeout(r, 300))
+      }
+    }
     const tuningCapture = alreadyOnline
       ? null
       : captureDispatchStart({
