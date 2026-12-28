@@ -1,0 +1,962 @@
+[
+  {
+    "id": 981,
+    "at": "2026-12-28T16:22:25.432+08:00",
+    "action": "recipe.drift.detected",
+    "actor": "system",
+    "actor_kind": "system",
+    "target_kind": "line",
+    "target_id": "ln-46b49cc0",
+    "line_id": "ln-46b49cc0",
+    "product_id": "",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "检测到设备设定漂移 8 项（只读告警，不自动写）:OpenPLC·螺杆转速设定 78→70; OpenPLC·横拉Z2温度设定 198→185; OpenPLC·横拉Z3温度设定 216→195; OpenPLC·横拉Z4温度设定 191→180; OpenPLC·主线速度设定 322.5→300; OpenPLC·收卷张力设定 100→120; OpenPLC·目标膜厚设定 26→25; OpenPLC·纵拉速度设定 125→120",
+    "detail_json": {
+      "runId": "rr-09d8b5f9",
+      "recipeVersion": 3,
+      "drifted": [
+        {
+          "nodeId": "dw-b8cbb700",
+          "nodeName": "OpenPLC·螺杆转速设定",
+          "expected": 78,
+          "actual": 70,
+          "delta": -8,
+          "tolerance": 0.5,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-690b60b7",
+          "nodeName": "OpenPLC·横拉Z2温度设定",
+          "expected": 198,
+          "actual": 185,
+          "delta": -13,
+          "tolerance": 0.4,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "nodeName": "OpenPLC·横拉Z3温度设定",
+          "expected": 216,
+          "actual": 195,
+          "delta": -21,
+          "tolerance": 0.4,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-42926931",
+          "nodeName": "OpenPLC·横拉Z4温度设定",
+          "expected": 191,
+          "actual": 180,
+          "delta": -11,
+          "tolerance": 0.4,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-9b1a0486",
+          "nodeName": "OpenPLC·主线速度设定",
+          "expected": 322.5,
+          "actual": 300,
+          "delta": -22.5,
+          "tolerance": 1.7,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "nodeName": "OpenPLC·收卷张力设定",
+          "expected": 100,
+          "actual": 120,
+          "delta": 20,
+          "tolerance": 1,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-de3f0e55",
+          "nodeName": "OpenPLC·目标膜厚设定",
+          "expected": 26,
+          "actual": 25,
+          "delta": -1,
+          "tolerance": 0.7000000000000001,
+          "source": "readback"
+        },
+        {
+          "nodeId": "dw-f7d1bc72",
+          "nodeName": "OpenPLC·纵拉速度设定",
+          "expected": 125,
+          "actual": 120,
+          "delta": -5,
+          "tolerance": 0.85,
+          "source": "readback"
+        }
+      ],
+      "unknown": [],
+      "controlled": []
+    },
+    "level": "warn",
+    "scope": "line"
+  },
+  {
+    "id": 982,
+    "at": "2026-12-28T16:25:44.484+08:00",
+    "action": "daq.alarm.raise",
+    "actor": "system",
+    "actor_kind": "system",
+    "target_kind": "daq-node",
+    "target_id": "dn-e76ad917",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "告警:「OPC·收卷张力」ct-5e7f6ca3 高于上限阈值 320(当前 424.5)",
+    "detail_json": {
+      "alarmId": "al-c2dac0cb",
+      "metric": "ct-5e7f6ca3",
+      "value": 424.5,
+      "rule": "gt-max",
+      "threshold": 320
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 983,
+    "at": "2026-12-28T16:25:53.811+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-1fb45e27",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·干燥温度设定」→ 160°C(配方)",
+    "detail_json": {
+      "eng": 160,
+      "prevValue": 160,
+      "ok": true,
+      "message": "写入并回读一致:160 → raw 1600,回读 160(标定后物理值 160)",
+      "ack": "readback-verified",
+      "readback": 160,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 984,
+    "at": "2026-12-28T16:25:53.817+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-d282ebf3",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·挤出机温度设定」→ 280°C(配方)",
+    "detail_json": {
+      "eng": 280,
+      "prevValue": 280,
+      "ok": true,
+      "message": "写入并回读一致:280 → raw 2800,回读 280(标定后物理值 280)",
+      "ack": "readback-verified",
+      "readback": 280,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 985,
+    "at": "2026-12-28T16:25:53.821+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-b8cbb700",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·螺杆转速设定」→ 78rpm(配方)",
+    "detail_json": {
+      "eng": 78,
+      "prevValue": 78,
+      "ok": true,
+      "message": "写入并回读一致:78 → raw 78,回读 78(标定后物理值 78)",
+      "ack": "readback-verified",
+      "readback": 78,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 986,
+    "at": "2026-12-28T16:25:53.825+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-1a7e5be6",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·冷辊温度设定」→ 25°C(配方)",
+    "detail_json": {
+      "eng": 25,
+      "prevValue": 25,
+      "ok": true,
+      "message": "写入并回读一致:25 → raw 250,回读 25(标定后物理值 25)",
+      "ack": "readback-verified",
+      "readback": 25,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 987,
+    "at": "2026-12-28T16:25:53.829+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-ad3990d1",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·纵拉辊温度设定」→ 130°C(配方)",
+    "detail_json": {
+      "eng": 130,
+      "prevValue": 130,
+      "ok": true,
+      "message": "写入并回读一致:130 → raw 1300,回读 130(标定后物理值 130)",
+      "ack": "readback-verified",
+      "readback": 130,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 988,
+    "at": "2026-12-28T16:25:53.833+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-85f4dd59",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·横拉Z1温度设定」→ 170°C(配方)",
+    "detail_json": {
+      "eng": 170,
+      "prevValue": 170,
+      "ok": true,
+      "message": "写入并回读一致:170 → raw 1700,回读 170(标定后物理值 170)",
+      "ack": "readback-verified",
+      "readback": 170,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 989,
+    "at": "2026-12-28T16:25:53.838+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-690b60b7",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·横拉Z2温度设定」→ 198°C(配方)",
+    "detail_json": {
+      "eng": 198,
+      "prevValue": 198,
+      "ok": true,
+      "message": "写入并回读一致:198 → raw 1980,回读 198(标定后物理值 198)",
+      "ack": "readback-verified",
+      "readback": 198,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 990,
+    "at": "2026-12-28T16:25:53.842+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-d549f7b0",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·横拉Z3温度设定」→ 216°C(配方)",
+    "detail_json": {
+      "eng": 216,
+      "prevValue": 216,
+      "ok": true,
+      "message": "写入并回读一致:216 → raw 2160,回读 216(标定后物理值 216)",
+      "ack": "readback-verified",
+      "readback": 216,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 991,
+    "at": "2026-12-28T16:25:53.846+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-42926931",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·横拉Z4温度设定」→ 189°C(配方)",
+    "detail_json": {
+      "eng": 189,
+      "prevValue": 189,
+      "ok": true,
+      "message": "写入并回读一致:189 → raw 1890,回读 189(标定后物理值 189)",
+      "ack": "readback-verified",
+      "readback": 189,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 992,
+    "at": "2026-12-28T16:25:53.850+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-9b1a0486",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·主线速度设定」→ 322.5m/min(配方)",
+    "detail_json": {
+      "eng": 322.5,
+      "prevValue": 322.5,
+      "ok": true,
+      "message": "写入并回读一致:322.5 → raw 3225,回读 322.5(标定后物理值 322.5)",
+      "ack": "readback-verified",
+      "readback": 322.5,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 993,
+    "at": "2026-12-28T16:25:53.853+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-b23306d9",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·收卷张力设定」→ 100N(配方)",
+    "detail_json": {
+      "eng": 100,
+      "prevValue": 100,
+      "ok": true,
+      "message": "写入并回读一致:100 → raw 1000,回读 100(标定后物理值 100)",
+      "ack": "readback-verified",
+      "readback": 100,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 994,
+    "at": "2026-12-28T16:25:53.857+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-de3f0e55",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·目标膜厚设定」→ 26µm(配方)",
+    "detail_json": {
+      "eng": 26,
+      "prevValue": 26,
+      "ok": true,
+      "message": "写入并回读一致:26 → raw 260,回读 26(标定后物理值 26)",
+      "ack": "readback-verified",
+      "readback": 26,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 995,
+    "at": "2026-12-28T16:25:53.860+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-f7d1bc72",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·纵拉速度设定」→ 125m/min(配方)",
+    "detail_json": {
+      "eng": 125,
+      "prevValue": 125,
+      "ok": true,
+      "message": "写入并回读一致:125 → raw 1250,回读 125(标定后物理值 125)",
+      "ack": "readback-verified",
+      "readback": 125,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 996,
+    "at": "2026-12-28T16:25:53.886+08:00",
+    "action": "dcw.write.recipe",
+    "actor": "recipe",
+    "actor_kind": "system",
+    "target_kind": "dcw-node",
+    "target_id": "dw-1076a02f",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·铗宽设定」→ 4200mm(配方)",
+    "detail_json": {
+      "eng": 4200,
+      "prevValue": 4200,
+      "ok": true,
+      "message": "写入并回读一致:4200 → raw 4200,回读 4200(标定后物理值 4200)",
+      "ack": "readback-verified",
+      "readback": 4200,
+      "taskId": null,
+      "hypothesis": "",
+      "approvalId": null,
+      "executionMode": null
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 997,
+    "at": "2026-12-28T16:25:53.891+08:00",
+    "action": "recipe.dispatch.ack",
+    "actor": "system",
+    "actor_kind": "system",
+    "target_kind": "recipe",
+    "target_id": "rc-5fd3765f",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "批次 rr-cf0b2 ACK 鉴定:证实 14/14,未证实 0,失败 0",
+    "detail_json": {
+      "runId": "rr-cf0b2b67",
+      "ackSummary": {
+        "verified": 14,
+        "unverified": 0,
+        "failed": 0,
+        "total": 14
+      },
+      "trial": false,
+      "agentDispatch": false
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 998,
+    "at": "2026-12-28T16:25:53.891+08:00",
+    "action": "recipe.apply",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "recipe",
+    "target_id": "rc-5fd3765f",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "一键下发配方批次 rr-cf0b2b67,逐参数写命令已执行",
+    "detail_json": {
+      "runId": "rr-cf0b2b67"
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 999,
+    "at": "2026-12-28T16:25:57.175+08:00",
+    "action": "recipe.drift.cleared",
+    "actor": "system",
+    "actor_kind": "system",
+    "target_kind": "line",
+    "target_id": "ln-46b49cc0",
+    "line_id": "ln-46b49cc0",
+    "product_id": "",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "设备设定已与活动配方一致（独立新鲜回读/受控偏移核对通过）",
+    "detail_json": {
+      "runId": "rr-09d8b5f9",
+      "recipeVersion": 4
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 1000,
+    "at": "2026-12-28T16:26:46.918+08:00",
+    "action": "channel.session.create",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "channel",
+    "target_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "line_id": "",
+    "product_id": "",
+    "recipe_id": "",
+    "summary": "创建会话 cs-ef0b7（克隆 3 个成员实例）",
+    "detail_json": {
+      "sessionId": "cs-ef0b781b",
+      "members": [
+        {
+          "baseAgentId": "09f92b35-7fe3-4eca-a6a9-8e505687c589",
+          "cloneId": "ba029ef5-c291-40df-954d-456859e7978b",
+          "name": "R66 生产主管·session·2",
+          "role": "worker"
+        },
+        {
+          "baseAgentId": "6b7d96ae-0665-4f71-bdc9-a86e0afae061",
+          "cloneId": "b62d6426-0256-4e33-b396-b54130261296",
+          "name": "R66 工艺专家·session·3",
+          "role": "worker"
+        },
+        {
+          "baseAgentId": "dd6cf7e0-a614-4d8c-9073-42a73d4e03b8",
+          "cloneId": "721f8598-c512-4fa1-af81-643bbf3663d3",
+          "name": "R66 质量专家·session·4",
+          "role": "worker"
+        }
+      ]
+    },
+    "level": "info",
+    "scope": "system"
+  },
+  {
+    "id": 1001,
+    "at": "2026-12-28T16:33:57.805+08:00",
+    "action": "tool_policy.update",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "channel",
+    "target_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "line_id": "",
+    "product_id": "",
+    "recipe_id": "",
+    "summary": "Channel 工具策略已更新: mode=selected, 启用=35, 停用=0",
+    "detail_json": {
+      "mode": "selected",
+      "tools": [
+        {
+          "name": "analysis_query",
+          "enabled": true
+        },
+        {
+          "name": "analysis_save",
+          "enabled": true
+        },
+        {
+          "name": "custom_api_query",
+          "enabled": true
+        },
+        {
+          "name": "daq_export",
+          "enabled": true
+        },
+        {
+          "name": "daq_query",
+          "enabled": true
+        },
+        {
+          "name": "daq_wait_stable",
+          "enabled": true
+        },
+        {
+          "name": "dcw_journal",
+          "enabled": true
+        },
+        {
+          "name": "dcw_judge",
+          "enabled": true
+        },
+        {
+          "name": "industrial_resources",
+          "enabled": true
+        },
+        {
+          "name": "line_context",
+          "enabled": true
+        },
+        {
+          "name": "line_log",
+          "enabled": true
+        },
+        {
+          "name": "line_status",
+          "enabled": true
+        },
+        {
+          "name": "save_memory",
+          "enabled": true
+        },
+        {
+          "name": "search_memory",
+          "enabled": true
+        },
+        {
+          "name": "broadcast_message",
+          "enabled": true
+        },
+        {
+          "name": "poll_messages",
+          "enabled": true
+        },
+        {
+          "name": "send_message_to_agent",
+          "enabled": true
+        },
+        {
+          "name": "my_industrial_nodes",
+          "enabled": true
+        },
+        {
+          "name": "recipe_apply",
+          "enabled": true
+        },
+        {
+          "name": "recipe_catalog",
+          "enabled": true
+        },
+        {
+          "name": "recipe_log",
+          "enabled": true
+        },
+        {
+          "name": "recipe_propose",
+          "enabled": true
+        },
+        {
+          "name": "recipe_rollback",
+          "enabled": true
+        },
+        {
+          "name": "recipe_trial",
+          "enabled": true
+        },
+        {
+          "name": "recipe_update",
+          "enabled": true
+        },
+        {
+          "name": "recipe_versions",
+          "enabled": true
+        },
+        {
+          "name": "complete_task",
+          "enabled": true
+        },
+        {
+          "name": "dispatch_task",
+          "enabled": true
+        },
+        {
+          "name": "get_my_task_queue",
+          "enabled": true
+        },
+        {
+          "name": "get_task_details",
+          "enabled": true
+        },
+        {
+          "name": "report_progress",
+          "enabled": true
+        },
+        {
+          "name": "list_channel_tasks",
+          "enabled": true
+        },
+        {
+          "name": "list_team_agents",
+          "enabled": true
+        },
+        {
+          "name": "team_grant_nodes",
+          "enabled": true
+        },
+        {
+          "name": "tuning_history_query",
+          "enabled": true
+        }
+      ]
+    },
+    "level": "info",
+    "scope": "system"
+  },
+  {
+    "id": 1003,
+    "at": "2026-12-28T16:53:22.038+08:00",
+    "action": "channel.session.create",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "channel",
+    "target_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "line_id": "",
+    "product_id": "",
+    "recipe_id": "",
+    "summary": "创建会话 cs-f7c87（克隆 3 个成员实例）",
+    "detail_json": {
+      "sessionId": "cs-f7c87f5d",
+      "members": [
+        {
+          "baseAgentId": "09f92b35-7fe3-4eca-a6a9-8e505687c589",
+          "cloneId": "0ebcb680-cc40-4fc9-a793-e4fa329d817c",
+          "name": "R66 生产主管·session·3",
+          "role": "worker"
+        },
+        {
+          "baseAgentId": "6b7d96ae-0665-4f71-bdc9-a86e0afae061",
+          "cloneId": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+          "name": "R66 工艺专家·session·4",
+          "role": "worker"
+        },
+        {
+          "baseAgentId": "dd6cf7e0-a614-4d8c-9073-42a73d4e03b8",
+          "cloneId": "613e39e5-9ae2-4be4-bf90-ce43bd6f9d87",
+          "name": "R66 质量专家·session·5",
+          "role": "worker"
+        }
+      ]
+    },
+    "level": "info",
+    "scope": "system"
+  },
+  {
+    "id": 1004,
+    "at": "2026-12-28T16:53:52.434+08:00",
+    "action": "approval.approve",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "tool-approval",
+    "target_id": "ap-ce9150ce",
+    "line_id": "",
+    "product_id": "",
+    "recipe_id": "",
+    "summary": "",
+    "detail_json": {
+      "decisionId": "b52da716-49c9-4eac-8e14-21c54d53dc61",
+      "via": "agent-tools/decide",
+      "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "agentId": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+      "requestType": "approval",
+      "comment": "R70 隔离 SIL 人工批准（r1）：通读卡片后确认单点小步试验，批准整批下发并等待独立回读。",
+      "policy": "owner_only",
+      "approvalPolicyVersion": 0,
+      "nativeRequestId": "",
+      "status": "approved",
+      "nativeConfirmed": true,
+      "cancelled": false,
+      "confirmed": true
+    },
+    "level": "info",
+    "scope": "system"
+  },
+  {
+    "id": 1005,
+    "at": "2026-12-28T16:53:52.494+08:00",
+    "action": "optimization.open",
+    "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+    "actor_kind": "agent",
+    "target_kind": "optimization",
+    "target_id": "opt-3a8dc05f",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "Agent 开优化记录:「OpenPLC·横拉Z4温度设定」→ 190°C(假设:R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。)",
+    "detail_json": {
+      "recordId": "opt-3a8dc05f",
+      "eng": 190,
+      "prevValue": 189,
+      "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。"
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 1006,
+    "at": "2026-12-28T16:53:52.495+08:00",
+    "action": "dcw.write.agent",
+    "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+    "actor_kind": "agent",
+    "target_kind": "dcw-node",
+    "target_id": "dw-42926931",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "下发设定「OpenPLC·横拉Z4温度设定」→ 190°C(Agent)",
+    "detail_json": {
+      "eng": 190,
+      "prevValue": 189,
+      "ok": true,
+      "message": "写入并回读一致:190 → raw 1900,回读 190(标定后物理值 190)",
+      "ack": "readback-verified",
+      "readback": 190,
+      "taskId": null,
+      "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+      "approvalId": "ap-ce9150ce",
+      "executionMode": "auto"
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 1007,
+    "at": "2026-12-28T16:53:52.513+08:00",
+    "action": "recipe.dispatch.ack",
+    "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+    "actor_kind": "agent",
+    "target_kind": "recipe",
+    "target_id": "rc-5fd3765f",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "批次 rr-d1fdb ACK 鉴定:证实 1/1,未证实 0,失败 0",
+    "detail_json": {
+      "runId": "rr-d1fdb255",
+      "ackSummary": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1
+      },
+      "trial": true,
+      "agentDispatch": true
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 1008,
+    "at": "2026-12-28T16:53:52.522+08:00",
+    "action": "recipe.trial",
+    "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+    "actor_kind": "agent",
+    "target_kind": "recipe",
+    "target_id": "rc-5fd3765f",
+    "line_id": "ln-46b49cc0",
+    "product_id": "pd-77d5c6b6",
+    "recipe_id": "rc-5fd3765f",
+    "summary": "配方试验整批下发(证实 1/1,未证实 0,失败 0,批次 rr-d1fdb):dw-42926→190 | 假设:R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+    "detail_json": {
+      "runId": "rr-d1fdb255",
+      "ackSummary": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1
+      }
+    },
+    "level": "info",
+    "scope": "line"
+  },
+  {
+    "id": 1009,
+    "at": "2026-12-28T16:54:26.133+08:00",
+    "action": "channel.session.create",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "channel",
+    "target_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "line_id": "",
+    "product_id": "",
+    "recipe_id": "",
+    "summary": "创建会话 cs-db440（克隆 3 个成员实例）",
+    "detail_json": {
+      "sessionId": "cs-db4409e6",
+      "members": [
+        {
+          "baseAgentId": "09f92b35-7fe3-4eca-a6a9-8e505687c589",
+          "cloneId": "246e1d12-7462-4e00-b36c-2c704b00f14f",
+          "name": "R66 生产主管·session·4",
+          "role": "worker"
+        },
+        {
+          "baseAgentId": "6b7d96ae-0665-4f71-bdc9-a86e0afae061",
+          "cloneId": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+          "name": "R66 工艺专家·session·5",
+          "role": "worker"
+        },
+        {
+          "baseAgentId": "dd6cf7e0-a614-4d8c-9073-42a73d4e03b8",
+          "cloneId": "d78a0586-47f0-4238-b58d-292192d68b58",
+          "name": "R66 质量专家·session·6",
+          "role": "worker"
+        }
+      ]
+    },
+    "level": "info",
+    "scope": "system"
+  }
+]

@@ -1,0 +1,173 @@
+{
+  "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+  "before": {
+    "mode": "selected",
+    "enabled": 34,
+    "tuning_history_query": false
+  },
+  "after": {
+    "mode": "selected",
+    "enabled": 35,
+    "tuning_history_query": true
+  },
+  "auditRow": {
+    "id": 1001,
+    "at": "2026-12-28T16:33:57.805+08:00",
+    "action": "tool_policy.update",
+    "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+    "actor_kind": "user",
+    "target_kind": "channel",
+    "target_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "line_id": "",
+    "product_id": "",
+    "recipe_id": "",
+    "summary": "Channel 工具策略已更新: mode=selected, 启用=35, 停用=0",
+    "detail_json": {
+      "mode": "selected",
+      "tools": [
+        {
+          "name": "analysis_query",
+          "enabled": true
+        },
+        {
+          "name": "analysis_save",
+          "enabled": true
+        },
+        {
+          "name": "custom_api_query",
+          "enabled": true
+        },
+        {
+          "name": "daq_export",
+          "enabled": true
+        },
+        {
+          "name": "daq_query",
+          "enabled": true
+        },
+        {
+          "name": "daq_wait_stable",
+          "enabled": true
+        },
+        {
+          "name": "dcw_journal",
+          "enabled": true
+        },
+        {
+          "name": "dcw_judge",
+          "enabled": true
+        },
+        {
+          "name": "industrial_resources",
+          "enabled": true
+        },
+        {
+          "name": "line_context",
+          "enabled": true
+        },
+        {
+          "name": "line_log",
+          "enabled": true
+        },
+        {
+          "name": "line_status",
+          "enabled": true
+        },
+        {
+          "name": "save_memory",
+          "enabled": true
+        },
+        {
+          "name": "search_memory",
+          "enabled": true
+        },
+        {
+          "name": "broadcast_message",
+          "enabled": true
+        },
+        {
+          "name": "poll_messages",
+          "enabled": true
+        },
+        {
+          "name": "send_message_to_agent",
+          "enabled": true
+        },
+        {
+          "name": "my_industrial_nodes",
+          "enabled": true
+        },
+        {
+          "name": "recipe_apply",
+          "enabled": true
+        },
+        {
+          "name": "recipe_catalog",
+          "enabled": true
+        },
+        {
+          "name": "recipe_log",
+          "enabled": true
+        },
+        {
+          "name": "recipe_propose",
+          "enabled": true
+        },
+        {
+          "name": "recipe_rollback",
+          "enabled": true
+        },
+        {
+          "name": "recipe_trial",
+          "enabled": true
+        },
+        {
+          "name": "recipe_update",
+          "enabled": true
+        },
+        {
+          "name": "recipe_versions",
+          "enabled": true
+        },
+        {
+          "name": "complete_task",
+          "enabled": true
+        },
+        {
+          "name": "dispatch_task",
+          "enabled": true
+        },
+        {
+          "name": "get_my_task_queue",
+          "enabled": true
+        },
+        {
+          "name": "get_task_details",
+          "enabled": true
+        },
+        {
+          "name": "report_progress",
+          "enabled": true
+        },
+        {
+          "name": "list_channel_tasks",
+          "enabled": true
+        },
+        {
+          "name": "list_team_agents",
+          "enabled": true
+        },
+        {
+          "name": "team_grant_nodes",
+          "enabled": true
+        },
+        {
+          "name": "tuning_history_query",
+          "enabled": true
+        }
+      ]
+    },
+    "level": "info",
+    "scope": "system"
+  }
+}

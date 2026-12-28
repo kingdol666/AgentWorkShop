@@ -1,0 +1,264 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": "b1d2bfa7-b932-4a92-816e-e118e487f2f2",
+    "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "rootQueueSeq": 7,
+    "assigneeId": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+    "creatorId": "",
+    "title": "R70 L4 第二轮：同频道历史复用与决策",
+    "description": "[mode:goal] [mode:goal] R70 L4 第二轮同频道历史复用（仅隔离 SIL；禁止编造任何回执、ID 或数值）。\n\n当前会话绑定产线 ln-46b49cc0、产品 pd-77d5c6b6、配方 rc-5fd3765f（环境 sil）。请严格按以下顺序执行，在决定任何写入/不写入之前必须先完成第 1 步：\n\n1) 调用只读工具 tuning_history_query：recipe_id=\"rc-5fd3765f\"、include_other_conditions=false、limit=5、detail=\"brief\"（不要先调用任何 write/update/apply/trial/rollback 工具）。如实记录真实返回的 lookupId 与 status。\n2) 若 status=ok，逐条报告命中的真实 th-* 记录（id/kind/outcome/conditionKey/变更/下发回读/判定），并说明其中哪条历史改变了或约束了你的下一步假设、停止条件或是否继续执行；若 status=empty/unavailable，如实报告原因，不得编造命中。\n3) 基于当前实测与第 1 步真实历史证据，做出明确决策：\n   - 如判断仍有安全的单点小步可试：调用 recipe_trial（recipe_id=\"rc-5fd3765f\"），只允许单点小步候选（例如对 dw-42926931 在当前读数基础上 ±1°C，stepLimit=2），hypothesis 必须写明第 1 步的 lookupId/status 以及历史如何影响你的假设；并携带真实 history_lookup_id 与 history_record_ids=[\"命中的真实 th-*\"]。该配方为 manual 绑定，提交后等待人工审批，绝不绕过审批。\n   - 如判断证据不足或历史表明应停止：不要调用写工具，给出明确的不执行理由，并引用第 1 步真实 lookupId 与历史记录 ID。\n4) 不要调用 recipe_update；完成后将完整证据与决策作为 deliverable 调用 complete_task。",
+    "state": "COMPLETED",
+    "progress": 100,
+    "retryCount": 0,
+    "artifacts": [
+      {
+        "artifactId": "eb027017-deab-4b10-93f0-96a744a40814",
+        "name": "deliverable",
+        "parts": [
+          {
+            "text": "【R70 L4 第二轮：同频道历史复用与决策 · 证据与决策报告】\n\n## 1) tuning_history_query 真实回执（第 1 步，先于任何写决策）\n- 调用参数：recipe_id=\"rc-5fd3765f\", include_other_conditions=false, limit=5, detail=\"brief\"\n- 真实回执：lookupId=**tlookup-58018687-68d** · **status=ok** · 共 1 条匹配，返回 1 条\n- 作用域：产线 ln-46b49cc0 / 产品 pd-77d5c6b6 / 配方 rc-5fd3765f / 环境 sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32（同工况）\n\n## 2) 命中历史记录逐条报告\n- **th-90303098**（2026-12-28T16:53:52.452+08:00）\n  - kind=trial；工况=ck_v1_c2a4b7b618cf1b17157f7f32（同工况）\n  - 变更：dw-42926931（横拉Z4温度设定）189→190°C（+1°C 单点小步）\n  - 下发与回读：run 1 项，证实 1 / 未证实 0 / 失败 0，完整性 complete，状态 dispatched\n  - 判定：keep 0 / rollback 0 / uncertain 0 / **pending 1**；统计效果未评估（unassessed）\n\n**历史如何影响我的下一步假设**：该记录是同工况下对同一节点（dw-42926931）的 +1°C 试验，已下发但判定仍 pending、效果未评估。line_context 实时佐证：Z4 配方目标值=189°C，而**下发值=190°C**——即上一轮试验参数仍挂在产线上未回收。此时再发起新的单点 trial（无论 ±1 与否）都会在同一节点上叠加未归因变更，污染因果判定，违反 RSI「不盲目重复未验证方向、处置/统计效果分开」的原则。\n\n## 3) 决策：不执行（零写入）\n不调用 recipe_trial / recipe_update / 任何写工具。理由：\n1. **证据不足**：唯一同工况历史 th-90303098 的统计效果 unassessed、判定 pending（lookupId=tlookup-58018687-68d）。在上一试验未被判定前，无法判断 189→190 的方向与幅度是否有效，缺少继续单点小步的依据。\n2. **当前设定未回收**：line_context 显示 Z4 下发值 190°C ≠ 配方目标 189°C，产线处于「试验中」状态；新 trial 会与在飞变更混淆。\n3. **停止条件**：待 th-90303098 经 dcw_judge/统计回填得到 keep/rollback 处置后，再据其效果决定下一步（keep→考虑同方向小步；rollback→走 recipe_rollback(dispatch=true)）。\n\n## 4) 遵守项\n- 未调用 recipe_update；未绕过审批；未编造任何 ID/数值（所有 lookupId、th-*、数值均来自真实工具回执）。\n- 备注：dw-42926931 为数控节点，daq_query 无权限（真实拒绝回执已确认），当前设定状态以 line_context 只读全景为准。\n- 决策已沉淀至频道共享记忆（dedupKey=agent:89692a2a-…:fd6e46f4）。"
+          }
+        ]
+      },
+      {
+        "artifactId": "a3cab42a-9da9-4991-aa45-b3143f8cb7e3",
+        "name": "goal-summary",
+        "parts": [
+          {
+            "text": "【目标完成总结】\n目标: R70 L4 第二轮：同频道历史复用与决策\n判定标准: 任务描述中的需求已全部完成\n完成过程: (单任务达成) 全部完成\n最终成果: (交付物见任务 artifacts)\n结论: 目标已达成,全部任务完成。"
+          },
+          {
+            "text": "标准:任务描述中的需求已全部完成"
+          },
+          {
+            "text": "子任务:R70 L4 第二轮：同频道历史复用与决策"
+          }
+        ]
+      }
+    ],
+    "history": [
+      {
+        "messageId": "b0e5be4e-0cd2-4956-a8fd-4119451d51fe",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 tuning_history_query(recipe_id=rc-5fd3765f, include_other_conditions=false)"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "tuning_history_query",
+              "phase": "start",
+              "callId": "call_fb35bd1fc6c8c0141eb171d2",
+              "argsPreview": "recipe_id=rc-5fd3765f, include_other_conditions=false",
+              "text": "🔧 tuning_history_query(recipe_id=rc-5fd3765f, include_other_conditions=false)"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "4a03279a-e9ef-419d-930a-c9c80eb5335c",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 tuning_history_query ✅ 完成: 结果条目：1 项"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "tuning_history_query",
+              "phase": "end",
+              "status": "ok",
+              "callId": "call_fb35bd1fc6c8c0141eb171d2",
+              "resultPreview": "结果条目：1 项",
+              "resultSummary": {
+                "kind": "items",
+                "count": 1
+              },
+              "errorText": null,
+              "text": "🔧 tuning_history_query ✅ 完成: 结果条目：1 项"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "cbcfac2b-415d-404b-a57b-05a36a7038a5",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 daq_query(node_id=dw-42926931, last_minutes=30)"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "daq_query",
+              "phase": "start",
+              "callId": "call_1852291288fec2c0c33d3f68",
+              "argsPreview": "node_id=dw-42926931, last_minutes=30",
+              "text": "🔧 daq_query(node_id=dw-42926931, last_minutes=30)"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "a46c12da-bc80-4d80-b643-f8af0d28ee36",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 daq_query ❌ 失败: 结果条目：1 项"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "daq_query",
+              "phase": "end",
+              "status": "error",
+              "callId": "call_1852291288fec2c0c33d3f68",
+              "resultPreview": "结果条目：1 项",
+              "resultSummary": {
+                "kind": "items",
+                "count": 1
+              },
+              "errorText": null,
+              "text": "🔧 daq_query ❌ 失败: 结果条目：1 项"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "fda1ee25-1fb9-41ff-a0c4-7f4feeeddd63",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 line_context(line_id=ln-46b49cc0)"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "line_context",
+              "phase": "start",
+              "callId": "call_9a221e92547224e295132ee0",
+              "argsPreview": "line_id=ln-46b49cc0",
+              "text": "🔧 line_context(line_id=ln-46b49cc0)"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "b34898bf-ee02-4fd4-a0bf-c1bf56a5eda5",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 line_context ✅ 完成: 结果条目：1 项"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "line_context",
+              "phase": "end",
+              "status": "ok",
+              "callId": "call_9a221e92547224e295132ee0",
+              "resultPreview": "结果条目：1 项",
+              "resultSummary": {
+                "kind": "items",
+                "count": 1
+              },
+              "errorText": null,
+              "text": "🔧 line_context ✅ 完成: 结果条目：1 项"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "71a9d335-9e08-429c-b56b-f7427e6c1079",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 save_memory(title=R70 L4 第二轮：历史复用决策（不执行 trial）, content=R70 L4 第二轮（会话 cs-db4…)"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "save_memory",
+              "phase": "start",
+              "callId": "call_830c90af5330a685c581de02",
+              "argsPreview": "title=R70 L4 第二轮：历史复用决策（不执行 trial）, content=R70 L4 第二轮（会话 cs-db4…",
+              "text": "🔧 save_memory(title=R70 L4 第二轮：历史复用决策（不执行 trial）, content=R70 L4 第二轮（会话 cs-db4…)"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      },
+      {
+        "messageId": "30313ef4-92c8-45a5-a961-aa55a0a63968",
+        "contextId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "role": "ROLE_AGENT",
+        "parts": [
+          {
+            "text": "🔧 save_memory ✅ 完成: 结果条目：1 项"
+          },
+          {
+            "data": {
+              "kind": "agent.tool",
+              "v": 1,
+              "harness": "aw-pi",
+              "tool": "save_memory",
+              "phase": "end",
+              "status": "ok",
+              "callId": "call_830c90af5330a685c581de02",
+              "resultPreview": "结果条目：1 项",
+              "resultSummary": {
+                "kind": "items",
+                "count": 1
+              },
+              "errorText": null,
+              "text": "🔧 save_memory ✅ 完成: 结果条目：1 项"
+            },
+            "mediaType": "application/x-agent-block+json"
+          }
+        ]
+      }
+    ],
+    "deadlineAt": "2026-12-28T17:30:06.079+08:00",
+    "resumeCount": 0,
+    "source": "channel",
+    "sessionId": "cs-db4409e6",
+    "assignmentGeneration": 0,
+    "executionLeaseId": "162902cf-eebf-41a2-a994-97429fa57963",
+    "executionLeaseAgentId": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+    "executionLeaseStartedAt": "2026-12-28T17:15:06.045+08:00",
+    "executionLeaseRevokedAt": "2026-12-28T17:20:58.531+08:00",
+    "createdAt": "2026-12-28T17:15:06.045+08:00",
+    "updatedAt": "2026-12-28T17:20:58.531+08:00",
+    "progressDerived": null
+  }
+}

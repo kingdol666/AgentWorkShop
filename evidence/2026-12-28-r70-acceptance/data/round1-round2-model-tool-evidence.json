@@ -1,0 +1,499 @@
+{
+  "generatedAt": "2026-12-28T09:21:10.679Z",
+  "r1": {
+    "round": {
+      "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "sessionId": "cs-f7c87f5d",
+      "title": "R70 L4 第一轮：查史后单点受治理试验",
+      "cloneId": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+      "baseAgentId": "6b7d96ae-0665-4f71-bdc9-a86e0afae061",
+      "taskId": "633db5ca-8f16-4080-bec2-99cef0677824",
+      "approvals": [
+        {
+          "id": "ap-ce9150ce",
+          "detail": "配方试验候选(整批 1 参数):OpenPLC·横拉Z4温度设定 189→190°C | 假设:R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。 | 批准=整批下发试验(不写版本);拒绝可附指导",
+          "approvedAt": "2026-12-28T08:53:52.442Z"
+        }
+      ]
+    },
+    "task": {
+      "id": "633db5ca-8f16-4080-bec2-99cef0677824",
+      "title": "R70 L4 第一轮：查史后单点受治理试验",
+      "state": "COMPLETED",
+      "progress": 100,
+      "assigneeId": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+      "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5"
+    },
+    "deliverable": "## R70 L4 第一轮真实受治理试验回执（全部为真实工具返回）\n\n**1) 查史 tuning_history_query（真实回执）**\n- lookupId=tlookup-44998f4c-94d，status=**empty**，共 0 条匹配\n- 作用域：产线 ln-46b49cc0 / 产品 pd-77d5c6b6 / 配方 rc-5fd3765f / 环境 sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32\n- 同工况无历史调控记录，未编造任何 th-* 记录；以当前实测冷启动。\n\n**2) 节点现状确认 my_industrial_nodes（真实回执）**\n- dw-42926931「OpenPLC·横拉Z4温度设定」当前设定 **189°C**，状态 ok\n- 安全量程 [140,220]°C ∩ 配方窗口 [140,220]°C；单步调幅硬上限 **≤2°C**（stepLimit=2，与任务预期一致）\n\n**3) 单点受治理试验 recipe_trial（真实回执）**\n- 提交参数：recipe_id=rc-5fd3765f，params=[{node_id: dw-42926931, value: 190}]（189→190°C，+1°C，步幅在 ≤2°C 限内），携带 history_lookup_id=tlookup-44998f4c-94d\n- 首次返回：status=awaiting_approval，approval_id=**ap-ce9150ce**，expires_at=2026-12-28T17:23:47.835+08:00（manual 绑定挂 HITL，未绕过审批）\n- 人工裁决：**approved**（人工附言：R70 隔离 SIL 人工批准 r1，批准整批下发并等待独立回读）\n\n**4) 下发与证实结果（平台异步回执原文）**\n- 试验批次 **runId=rr-d1fdb**\n- 逐节点结果：OpenPLC·横拉Z4温度设定(dw-42926931) → 190°C **[证实✓]** —— 全部设备证实 **1/1**\n- 回执明确：本次试验**未写入配方版本**（recipe_trial 语义正确）\n\n**5) 合规确认**\n- 未调用 recipe_update / recipe_apply / recipe_rollback 或任何设备直写工具\n- 后续（按平台指引，另行任务处理）：等待工艺惯性后 daq_query 复测判读；有进步/达标→recipe_update 固化，劣化→recipe_rollback(dispatch=true) 回退",
+    "records": [
+      {
+        "row": {
+          "id": "th-90303098",
+          "kind": "trial",
+          "status": "dispatched",
+          "outcome": "unassessed",
+          "completeness": "complete",
+          "line_id": "ln-46b49cc0",
+          "product_id": "pd-77d5c6b6",
+          "recipe_id": "rc-5fd3765f",
+          "environment": "sil",
+          "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+          "session_id": "cs-f7c87f5d",
+          "task_id": "",
+          "condition_key": "ck_v1_c2a4b7b618cf1b17157f7f32",
+          "created_at": "2026-12-28T16:53:52.452+08:00"
+        },
+        "record": {
+          "id": "th-90303098",
+          "schemaVersion": 1,
+          "kind": "trial",
+          "trigger": "agent",
+          "origin": "normal",
+          "lineId": "ln-46b49cc0",
+          "productId": "pd-77d5c6b6",
+          "recipeId": "rc-5fd3765f",
+          "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+          "environment": "sil",
+          "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+          "sessionId": "cs-f7c87f5d",
+          "taskId": "",
+          "actor": {
+            "by": "agent",
+            "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+            "actorName": "R66·OpenPLC·qwen-flash 治理修复与自定义API验收/R66 工艺专家·session·4"
+          },
+          "lineRunId": "rr-09d8b5f9",
+          "contextSegmentId": null,
+          "conditionId": null,
+          "baseRecipeVersion": 4,
+          "dispatchRecipeVersion": 4,
+          "resultRecipeVersion": null,
+          "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+          "conditionLabel": "R57·OpenPLC·高通量性能优化基准配方 / v4 / 14 参数 / 0 窗口",
+          "conditionSnapshot": {
+            "params": [
+              {
+                "nodeId": "dw-1076a02f",
+                "value": 4200,
+                "templateRef": "cw-1664a3d2",
+                "min": 3000,
+                "max": 5500,
+                "stepLimit": 50
+              },
+              {
+                "nodeId": "dw-1a7e5be6",
+                "value": 25,
+                "templateRef": "cw-ae897d9d",
+                "min": 15,
+                "max": 45,
+                "stepLimit": 1
+              },
+              {
+                "nodeId": "dw-1fb45e27",
+                "value": 160,
+                "templateRef": "cw-ae897d9d",
+                "min": 120,
+                "max": 180,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-42926931",
+                "value": 189,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-690b60b7",
+                "value": 198,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-85f4dd59",
+                "value": 170,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-9b1a0486",
+                "value": 322.5,
+                "templateRef": "cw-485ffd08",
+                "min": 80,
+                "max": 420,
+                "stepLimit": 5
+              },
+              {
+                "nodeId": "dw-ad3990d1",
+                "value": 130,
+                "templateRef": "cw-ae897d9d",
+                "min": 90,
+                "max": 160,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-b23306d9",
+                "value": 100,
+                "templateRef": "cw-e94fe7fd",
+                "min": 50,
+                "max": 250,
+                "stepLimit": 5
+              },
+              {
+                "nodeId": "dw-b8cbb700",
+                "value": 78,
+                "templateRef": "cw-787c2864",
+                "min": 30,
+                "max": 120,
+                "stepLimit": 10
+              },
+              {
+                "nodeId": "dw-d282ebf3",
+                "value": 280,
+                "templateRef": "cw-ae897d9d",
+                "min": 230,
+                "max": 310,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-d549f7b0",
+                "value": 216,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-de3f0e55",
+                "value": 26,
+                "templateRef": "cw-96e71293",
+                "min": 10,
+                "max": 150,
+                "stepLimit": 1
+              },
+              {
+                "nodeId": "dw-f7d1bc72",
+                "value": 125,
+                "templateRef": "cw-619b53b3",
+                "min": 30,
+                "max": 200,
+                "stepLimit": 5
+              }
+            ],
+            "windows": []
+          },
+          "changes": [
+            {
+              "nodeId": "dw-42926931",
+              "fromValue": 189,
+              "toValue": 190,
+              "delta": 1,
+              "templateRef": "cw-ae897d9d",
+              "min": 140,
+              "max": 220,
+              "stepLimit": 2
+            }
+          ],
+          "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+          "rationale": "",
+          "expected": null,
+          "historyRefs": [],
+          "definitionStatus": "not_applicable",
+          "executionStatus": "accepted",
+          "verificationStatus": "verified",
+          "dispatch": {
+            "at": "2026-12-28T16:53:52.501+08:00",
+            "total": 1,
+            "verified": 1,
+            "unverified": 0,
+            "failed": 0,
+            "runIds": [
+              "rr-d1fdb255"
+            ],
+            "approvalIds": [
+              "ap-ce9150ce"
+            ],
+            "perNode": [
+              {
+                "attemptId": null,
+                "nodeId": "dw-42926931",
+                "templateRef": "cw-ae897d9d",
+                "requestedValue": 190,
+                "baselineValue": 189,
+                "actualValue": 190,
+                "readbackValue": 190,
+                "transportAck": "readback-verified",
+                "independentReadback": true,
+                "ok": true,
+                "status": "verified",
+                "message": "写入并回读一致:190 → raw 1900,回读 190(标定后物理值 190)",
+                "runId": "rr-d1fdb255",
+                "at": "2026-12-28T16:53:52.501+08:00"
+              }
+            ]
+          },
+          "judgments": [],
+          "assessments": [],
+          "judgeSummary": {
+            "keep": 0,
+            "rollback": 0,
+            "uncertain": 0,
+            "pending": 1,
+            "latest": null
+          },
+          "outcome": "unassessed",
+          "completeness": "complete",
+          "lessons": [],
+          "refs": {
+            "runIds": [
+              "rr-d1fdb255"
+            ],
+            "approvalIds": [
+              "ap-ce9150ce"
+            ],
+            "optRecordIds": [],
+            "interventionIds": [
+              "intv-my71iv3j-3wf3fi"
+            ],
+            "claimIds": [],
+            "memoryIds": [],
+            "reportIds": [],
+            "nodeIds": [
+              "dw-1fb45e27",
+              "dw-d282ebf3",
+              "dw-b8cbb700",
+              "dw-1a7e5be6",
+              "dw-ad3990d1",
+              "dw-85f4dd59",
+              "dw-690b60b7",
+              "dw-d549f7b0",
+              "dw-42926931",
+              "dw-9b1a0486",
+              "dw-b23306d9",
+              "dw-de3f0e55",
+              "dw-f7d1bc72",
+              "dw-1076a02f"
+            ],
+            "proposalId": null,
+            "improvementProposalId": null
+          },
+          "links": {},
+          "status": "dispatched",
+          "sourceEventKey": "run-intent:trial:rc-5fd3765f",
+          "createdAt": "2026-12-28T16:53:52.452+08:00",
+          "updatedAt": "2026-12-28T16:53:52.502+08:00",
+          "closedAt": null,
+          "dispatchedAt": "2026-12-28T16:53:52.501+08:00"
+        },
+        "events": [
+          {
+            "event_seq": 94,
+            "event_key": "th-90303098:intent:intent",
+            "source_id": "intent",
+            "type": "intent",
+            "written_at": "2026-12-28T16:53:52.452+08:00",
+            "occurred_at": "2026-12-28T16:53:52.452+08:00"
+          },
+          {
+            "event_seq": 95,
+            "event_key": "th-90303098:refs:approvals",
+            "source_id": "approvals",
+            "type": "refs",
+            "written_at": "2026-12-28T16:53:52.456+08:00",
+            "occurred_at": "2026-12-28T16:53:52.456+08:00"
+          },
+          {
+            "event_seq": 96,
+            "event_key": "th-90303098:attempt.started:att-d1a3d8bd-b",
+            "source_id": "att-d1a3d8bd-b",
+            "type": "attempt.started",
+            "written_at": "2026-12-28T16:53:52.467+08:00",
+            "occurred_at": "2026-12-28T16:53:52.467+08:00"
+          },
+          {
+            "event_seq": 97,
+            "event_key": "th-90303098:dispatch:rr-d1fdb255",
+            "source_id": "rr-d1fdb255",
+            "type": "dispatch",
+            "written_at": "2026-12-28T16:53:52.501+08:00",
+            "occurred_at": "2026-12-28T16:53:52.501+08:00"
+          },
+          {
+            "event_seq": 98,
+            "event_key": "th-90303098:refs:interventions:rr-d1fdb255",
+            "source_id": "interventions:rr-d1fdb255",
+            "type": "refs",
+            "written_at": "2026-12-28T16:53:52.502+08:00",
+            "occurred_at": "2026-12-28T16:53:52.502+08:00"
+          }
+        ]
+      }
+    ],
+    "lookups": [
+      {
+        "lookup_id": "tlookup-44998f4c-94d",
+        "actor_id": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+        "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "session_id": "cs-f7c87f5d",
+        "task_id": "",
+        "status": "empty",
+        "record_ids_json": "[]",
+        "started_at": "2026-12-28T16:53:35.269+08:00",
+        "completed_at": "2026-12-28T16:53:35.269+08:00"
+      }
+    ],
+    "awPi": {
+      "sessionFile": "D:\\tmp\\aw-r70\\home\\data\\harness\\aw-pi\\sessions\\00f00039-68de-4ad0-bad2-4d9ce50ba3bf\\2026-12-28T16-53-27-335+08-00_01a2bbda-c8a7-7268-b3f9-8813a800bab3.jsonl",
+      "toolCalls": [
+        {
+          "at": "2026-12-28T16:53:35.253+08:00",
+          "name": "tuning_history_query",
+          "arguments": {
+            "recipe_id": "rc-5fd3765f",
+            "include_other_conditions": false,
+            "limit": 5,
+            "detail": "brief"
+          }
+        },
+        {
+          "at": "2026-12-28T16:53:38.378+08:00",
+          "name": "my_industrial_nodes",
+          "arguments": {}
+        },
+        {
+          "at": "2026-12-28T16:53:47.815+08:00",
+          "name": "recipe_trial",
+          "arguments": {
+            "recipe_id": "rc-5fd3765f",
+            "params": [
+              {
+                "node_id": "dw-42926931",
+                "value": 190
+              }
+            ],
+            "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+            "history_lookup_id": "tlookup-44998f4c-94d"
+          }
+        },
+        {
+          "at": "2026-12-28T16:53:51.548+08:00",
+          "name": "poll_messages",
+          "arguments": {
+            "wait_seconds": 180
+          }
+        },
+        {
+          "at": "2026-12-28T16:54:14.840+08:00",
+          "name": "complete_task",
+          "arguments": {
+            "task_id": "633db5ca-8f16-4080-bec2-99cef0677824",
+            "summary": "R70 L4 第一轮受治理单点试验完成：查史→读节点→recipe_trial→人工批准→设备证实，全部步骤有真实回执，无编造。",
+            "deliverable": "## R70 L4 第一轮真实受治理试验回执（全部为真实工具返回）\n\n**1) 查史 tuning_history_query（真实回执）**\n- lookupId=tlookup-44998f4c-94d，status=**empty**，共 0 条匹配\n- 作用域：产线 ln-46b49cc0 / 产品 pd-77d5c6b6 / 配方 rc-5fd3765f / 环境 sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32\n- 同工况无历史调控记录，未编造任何 th-* 记录；以当前实测冷启动。\n\n**2) 节点现状确认 my_industrial_nodes（真实回执）**\n- dw-42926931「OpenPLC·横拉Z4温度设定」当前设定 **189°C**，状态 ok\n- 安全量程 [140,220]°C ∩ 配方窗口 [140,220]°C；单步调幅硬上限 **≤2°C**（stepLimit=2，与任务预期一致）\n\n**3) 单点受治理试验 recipe_trial（真实回执）**\n- 提交参数：recipe_id=rc-5fd3765f，params=[{node_id: dw-42926931, value: 190}]（189→190°C，+1°C，步幅在 ≤2°C 限内），携带 history_lookup_id=tlookup-44998f4c-94d\n- 首次返回：status=awaiting_approval，approval_id=**ap-ce9150ce**，expires_at=2026-12-28T17:23:47.835+08:00（manual 绑定挂 HITL，未绕过审批）\n- 人工裁决：**approved**（人工附言：R70 隔离 SIL 人工批准 r1，批准整批下发并等待独立回读）\n\n**4) 下发与证实结果（平台异步回执原文）**\n- 试验批次 **runId=rr-d1fdb**\n- 逐节点结果：OpenPLC·横拉Z4温度设定(dw-42926931) → 190°C **[证实✓]** —— 全部设备证实 **1/1**\n- 回执明确：本次试验**未写入配方版本**（recipe_trial 语义正确）\n\n**5) 合规确认**\n- 未调用 recipe_update / recipe_apply / recipe_rollback 或任何设备直写工具\n- 后续（按平台指引，另行任务处理）：等待工艺惯性后 daq_query 复测判读；有进步/达标→recipe_update 固化，劣化→recipe_rollback(dispatch=true) 回退"
+          }
+        },
+        {
+          "at": "2026-12-28T16:54:24.388+08:00",
+          "name": "save_memory",
+          "arguments": {
+            "title": "R70 L4 第一轮单点试验结论（Z4 189→190°C）",
+            "content": "R70 L4 第一轮受治理试验（2026-12-28，SIL ln-46b49cc0/rc-5fd3765f）：tuning_history_query 同工况回执 tlookup-44998f4c-94d status=empty（0 条）。recipe_trial 单点 dw-42926931（横拉Z4）189→190°C（+1°C，≤2°C 步限），approval_id=ap-ce9150ce 人工批准，批次 rr-d1fdb，设备证实 1/1，未写配方版本。待工艺惯性后 daq_query 复测，再决定 recipe_update 固化或 recipe_rollback(dispatch=true) 回退——复测判读为后续任务。",
+            "scope": "shared",
+            "session_scope": false
+          }
+        }
+      ],
+      "systemOrContextHasLegacyIds": [],
+      "promptMentionsRound1Record": false
+    }
+  },
+  "r2": {
+    "round": {
+      "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+      "sessionId": "cs-db4409e6",
+      "title": "R70 L4 第二轮：同频道历史复用与决策",
+      "cloneId": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+      "baseAgentId": "6b7d96ae-0665-4f71-bdc9-a86e0afae061",
+      "taskId": "b1d2bfa7-b932-4a92-816e-e118e487f2f2"
+    },
+    "task": {
+      "id": "b1d2bfa7-b932-4a92-816e-e118e487f2f2",
+      "title": "R70 L4 第二轮：同频道历史复用与决策",
+      "state": "COMPLETED",
+      "progress": 100,
+      "assigneeId": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+      "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5"
+    },
+    "deliverable": "【R70 L4 第二轮：同频道历史复用与决策 · 证据与决策报告】\n\n## 1) tuning_history_query 真实回执（第 1 步，先于任何写决策）\n- 调用参数：recipe_id=\"rc-5fd3765f\", include_other_conditions=false, limit=5, detail=\"brief\"\n- 真实回执：lookupId=**tlookup-58018687-68d** · **status=ok** · 共 1 条匹配，返回 1 条\n- 作用域：产线 ln-46b49cc0 / 产品 pd-77d5c6b6 / 配方 rc-5fd3765f / 环境 sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32（同工况）\n\n## 2) 命中历史记录逐条报告\n- **th-90303098**（2026-12-28T16:53:52.452+08:00）\n  - kind=trial；工况=ck_v1_c2a4b7b618cf1b17157f7f32（同工况）\n  - 变更：dw-42926931（横拉Z4温度设定）189→190°C（+1°C 单点小步）\n  - 下发与回读：run 1 项，证实 1 / 未证实 0 / 失败 0，完整性 complete，状态 dispatched\n  - 判定：keep 0 / rollback 0 / uncertain 0 / **pending 1**；统计效果未评估（unassessed）\n\n**历史如何影响我的下一步假设**：该记录是同工况下对同一节点（dw-42926931）的 +1°C 试验，已下发但判定仍 pending、效果未评估。line_context 实时佐证：Z4 配方目标值=189°C，而**下发值=190°C**——即上一轮试验参数仍挂在产线上未回收。此时再发起新的单点 trial（无论 ±1 与否）都会在同一节点上叠加未归因变更，污染因果判定，违反 RSI「不盲目重复未验证方向、处置/统计效果分开」的原则。\n\n## 3) 决策：不执行（零写入）\n不调用 recipe_trial / recipe_update / 任何写工具。理由：\n1. **证据不足**：唯一同工况历史 th-90303098 的统计效果 unassessed、判定 pending（lookupId=tlookup-58018687-68d）。在上一试验未被判定前，无法判断 189→190 的方向与幅度是否有效，缺少继续单点小步的依据。\n2. **当前设定未回收**：line_context 显示 Z4 下发值 190°C ≠ 配方目标 189°C，产线处于「试验中」状态；新 trial 会与在飞变更混淆。\n3. **停止条件**：待 th-90303098 经 dcw_judge/统计回填得到 keep/rollback 处置后，再据其效果决定下一步（keep→考虑同方向小步；rollback→走 recipe_rollback(dispatch=true)）。\n\n## 4) 遵守项\n- 未调用 recipe_update；未绕过审批；未编造任何 ID/数值（所有 lookupId、th-*、数值均来自真实工具回执）。\n- 备注：dw-42926931 为数控节点，daq_query 无权限（真实拒绝回执已确认），当前设定状态以 line_context 只读全景为准。\n- 决策已沉淀至频道共享记忆（dedupKey=agent:89692a2a-…:fd6e46f4）。",
+    "records": [],
+    "lookups": [
+      {
+        "lookup_id": "tlookup-58018687-68d",
+        "actor_id": "89692a2a-741b-4c41-9094-d2f4b51c2b67",
+        "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+        "session_id": "cs-db4409e6",
+        "task_id": "b1d2bfa7-b932-4a92-816e-e118e487f2f2",
+        "status": "ok",
+        "record_ids_json": "[\"th-90303098\"]",
+        "started_at": "2026-12-28T17:15:11.176+08:00",
+        "completed_at": "2026-12-28T17:15:11.176+08:00"
+      }
+    ],
+    "awPi": {
+      "sessionFile": "D:\\tmp\\aw-r70\\home\\data\\harness\\aw-pi\\sessions\\89692a2a-741b-4c41-9094-d2f4b51c2b67\\2026-12-28T17-15-07-510+08-00_01a2bbee-9f75-7610-aa90-987ae9643091.jsonl",
+      "toolCalls": [
+        {
+          "at": "2026-12-28T17:15:11.161+08:00",
+          "name": "tuning_history_query",
+          "arguments": {
+            "recipe_id": "rc-5fd3765f",
+            "include_other_conditions": false,
+            "limit": 5,
+            "detail": "brief"
+          }
+        },
+        {
+          "at": "2026-12-28T17:15:21.448+08:00",
+          "name": "daq_query",
+          "arguments": {
+            "node_id": "dw-42926931",
+            "last_minutes": 30
+          }
+        },
+        {
+          "at": "2026-12-28T17:20:27.469+08:00",
+          "name": "line_context",
+          "arguments": {
+            "line_id": "ln-46b49cc0"
+          }
+        },
+        {
+          "at": "2026-12-28T17:20:40.512+08:00",
+          "name": "save_memory",
+          "arguments": {
+            "title": "R70 L4 第二轮：历史复用决策（不执行 trial）",
+            "content": "R70 L4 第二轮（会话 cs-db4409e6）：tuning_history_query 真实回执 lookupId=tlookup-58018687-68d，status=ok，同工况 ck_v1_c2a4b7b618cf1b17157f7f32 命中 1 条 th-90303098（trial，dw-42926931 Z4 189→190，dispatched，判定 pending/未评估）。line_context 显示 Z4 配方目标 189°C、下发值 190°C（试验未回收）。决策：不再发起新 recipe_trial——同节点存在未评估试验，叠加小步会污染因果归因；等待该 trial 判定（dcw_judge/统计回填）后再定。本轮零写入。",
+            "scope": "shared",
+            "session_scope": false,
+            "importance": 0.7
+          }
+        },
+        {
+          "at": "2026-12-28T17:20:58.524+08:00",
+          "name": "complete_task",
+          "arguments": {
+            "task_id": "b1d2bfa7-b932-4a92-816e-e118e487f2f2",
+            "summary": "R70 L4 第二轮完成：先查史（真实回执），基于命中历史 th-90303098（同工况、未评估试验）做出「不执行新 trial」决策，本轮零写入。",
+            "deliverable": "【R70 L4 第二轮：同频道历史复用与决策 · 证据与决策报告】\n\n## 1) tuning_history_query 真实回执（第 1 步，先于任何写决策）\n- 调用参数：recipe_id=\"rc-5fd3765f\", include_other_conditions=false, limit=5, detail=\"brief\"\n- 真实回执：lookupId=**tlookup-58018687-68d** · **status=ok** · 共 1 条匹配，返回 1 条\n- 作用域：产线 ln-46b49cc0 / 产品 pd-77d5c6b6 / 配方 rc-5fd3765f / 环境 sil / 工况 ck_v1_c2a4b7b618cf1b17157f7f32（同工况）\n\n## 2) 命中历史记录逐条报告\n- **th-90303098**（2026-12-28T16:53:52.452+08:00）\n  - kind=trial；工况=ck_v1_c2a4b7b618cf1b17157f7f32（同工况）\n  - 变更：dw-42926931（横拉Z4温度设定）189→190°C（+1°C 单点小步）\n  - 下发与回读：run 1 项，证实 1 / 未证实 0 / 失败 0，完整性 complete，状态 dispatched\n  - 判定：keep 0 / rollback 0 / uncertain 0 / **pending 1**；统计效果未评估（unassessed）\n\n**历史如何影响我的下一步假设**：该记录是同工况下对同一节点（dw-42926931）的 +1°C 试验，已下发但判定仍 pending、效果未评估。line_context 实时佐证：Z4 配方目标值=189°C，而**下发值=190°C**——即上一轮试验参数仍挂在产线上未回收。此时再发起新的单点 trial（无论 ±1 与否）都会在同一节点上叠加未归因变更，污染因果判定，违反 RSI「不盲目重复未验证方向、处置/统计效果分开」的原则。\n\n## 3) 决策：不执行（零写入）\n不调用 recipe_trial / recipe_update / 任何写工具。理由：\n1. **证据不足**：唯一同工况历史 th-90303098 的统计效果 unassessed、判定 pending（lookupId=tlookup-58018687-68d）。在上一试验未被判定前，无法判断 189→190 的方向与幅度是否有效，缺少继续单点小步的依据。\n2. **当前设定未回收**：line_context 显示 Z4 下发值 190°C ≠ 配方目标 189°C，产线处于「试验中」状态；新 trial 会与在飞变更混淆。\n3. **停止条件**：待 th-90303098 经 dcw_judge/统计回填得到 keep/rollback 处置后，再据其效果决定下一步（keep→考虑同方向小步；rollback→走 recipe_rollback(dispatch=true)）。\n\n## 4) 遵守项\n- 未调用 recipe_update；未绕过审批；未编造任何 ID/数值（所有 lookupId、th-*、数值均来自真实工具回执）。\n- 备注：dw-42926931 为数控节点，daq_query 无权限（真实拒绝回执已确认），当前设定状态以 line_context 只读全景为准。\n- 决策已沉淀至频道共享记忆（dedupKey=agent:89692a2a-…:fd6e46f4）。"
+          }
+        }
+      ],
+      "systemOrContextHasLegacyIds": [],
+      "promptMentionsRound1Record": true
+    }
+  }
+}

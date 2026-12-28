@@ -1,0 +1,590 @@
+{
+  "task": {
+    "id": "633db5ca-8f16-4080-bec2-99cef0677824",
+    "title": "R70 L4 第一轮：查史后单点受治理试验",
+    "state": "COMPLETED",
+    "progress": 100,
+    "assignee_id": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+    "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5"
+  },
+  "lookup": {
+    "lookup_id": "tlookup-44998f4c-94d",
+    "actor_id": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+    "channel_id": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "session_id": "cs-f7c87f5d",
+    "task_id": "",
+    "context_fingerprint": "2b0f598277f9687715a0c78a3e1a05d06ddc622730dcbbc76cb6956aa4202155",
+    "started_at": "2026-12-28T16:53:35.269+08:00",
+    "completed_at": "2026-12-28T16:53:35.269+08:00",
+    "status": "empty",
+    "record_ids_json": "[]"
+  },
+  "record": {
+    "id": "th-90303098",
+    "schemaVersion": 1,
+    "kind": "trial",
+    "trigger": "agent",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-5fd3765f",
+    "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+    "environment": "sil",
+    "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+    "sessionId": "cs-f7c87f5d",
+    "taskId": "",
+    "actor": {
+      "by": "agent",
+      "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+      "actorName": "R66·OpenPLC·qwen-flash 治理修复与自定义API验收/R66 工艺专家·session·4"
+    },
+    "lineRunId": "rr-09d8b5f9",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 4,
+    "dispatchRecipeVersion": 4,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+    "conditionLabel": "R57·OpenPLC·高通量性能优化基准配方 / v4 / 14 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-1076a02f",
+          "value": 4200,
+          "templateRef": "cw-1664a3d2",
+          "min": 3000,
+          "max": 5500,
+          "stepLimit": 50
+        },
+        {
+          "nodeId": "dw-1a7e5be6",
+          "value": 25,
+          "templateRef": "cw-ae897d9d",
+          "min": 15,
+          "max": 45,
+          "stepLimit": 1
+        },
+        {
+          "nodeId": "dw-1fb45e27",
+          "value": 160,
+          "templateRef": "cw-ae897d9d",
+          "min": 120,
+          "max": 180,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-42926931",
+          "value": 189,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-690b60b7",
+          "value": 198,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-85f4dd59",
+          "value": 170,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-9b1a0486",
+          "value": 322.5,
+          "templateRef": "cw-485ffd08",
+          "min": 80,
+          "max": 420,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-ad3990d1",
+          "value": 130,
+          "templateRef": "cw-ae897d9d",
+          "min": 90,
+          "max": 160,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b8cbb700",
+          "value": 78,
+          "templateRef": "cw-787c2864",
+          "min": 30,
+          "max": 120,
+          "stepLimit": 10
+        },
+        {
+          "nodeId": "dw-d282ebf3",
+          "value": 280,
+          "templateRef": "cw-ae897d9d",
+          "min": 230,
+          "max": 310,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-de3f0e55",
+          "value": 26,
+          "templateRef": "cw-96e71293",
+          "min": 10,
+          "max": 150,
+          "stepLimit": 1
+        },
+        {
+          "nodeId": "dw-f7d1bc72",
+          "value": 125,
+          "templateRef": "cw-619b53b3",
+          "min": 30,
+          "max": 200,
+          "stepLimit": 5
+        }
+      ],
+      "windows": []
+    },
+    "changes": [
+      {
+        "nodeId": "dw-42926931",
+        "fromValue": 189,
+        "toValue": 190,
+        "delta": 1,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      }
+    ],
+    "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+    "rationale": "",
+    "expected": null,
+    "historyRefs": [],
+    "definitionStatus": "not_applicable",
+    "executionStatus": "accepted",
+    "verificationStatus": "verified",
+    "dispatch": {
+      "at": "2026-12-28T16:53:52.501+08:00",
+      "total": 1,
+      "verified": 1,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-d1fdb255"
+      ],
+      "approvalIds": [
+        "ap-ce9150ce"
+      ],
+      "perNode": [
+        {
+          "attemptId": null,
+          "nodeId": "dw-42926931",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 190,
+          "baselineValue": 189,
+          "actualValue": 190,
+          "readbackValue": 190,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:190 → raw 1900,回读 190(标定后物理值 190)",
+          "runId": "rr-d1fdb255",
+          "at": "2026-12-28T16:53:52.501+08:00"
+        }
+      ]
+    },
+    "judgments": [],
+    "assessments": [],
+    "judgeSummary": {
+      "keep": 0,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 1,
+      "latest": null
+    },
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-d1fdb255"
+      ],
+      "approvalIds": [
+        "ap-ce9150ce"
+      ],
+      "optRecordIds": [],
+      "interventionIds": [
+        "intv-my71iv3j-3wf3fi"
+      ],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-1fb45e27",
+        "dw-d282ebf3",
+        "dw-b8cbb700",
+        "dw-1a7e5be6",
+        "dw-ad3990d1",
+        "dw-85f4dd59",
+        "dw-690b60b7",
+        "dw-d549f7b0",
+        "dw-42926931",
+        "dw-9b1a0486",
+        "dw-b23306d9",
+        "dw-de3f0e55",
+        "dw-f7d1bc72",
+        "dw-1076a02f"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "dispatched",
+    "sourceEventKey": "run-intent:trial:rc-5fd3765f",
+    "createdAt": "2026-12-28T16:53:52.452+08:00",
+    "updatedAt": "2026-12-28T16:53:52.502+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-28T16:53:52.501+08:00"
+  },
+  "events": [
+    {
+      "event_seq": 94,
+      "event_key": "th-90303098:intent:intent",
+      "action_id": "th-90303098",
+      "source_id": "intent",
+      "type": "intent",
+      "written_at": "2026-12-28T16:53:52.452+08:00",
+      "occurred_at": "2026-12-28T16:53:52.452+08:00",
+      "payload_json": {
+        "record": {
+          "id": "th-90303098",
+          "schemaVersion": 1,
+          "kind": "trial",
+          "trigger": "agent",
+          "origin": "normal",
+          "lineId": "ln-46b49cc0",
+          "productId": "pd-77d5c6b6",
+          "recipeId": "rc-5fd3765f",
+          "recipeName": "R57·OpenPLC·高通量性能优化基准配方",
+          "environment": "sil",
+          "channelId": "739ea878-b9c4-4c60-9bc5-e51003930ea5",
+          "sessionId": "cs-f7c87f5d",
+          "taskId": "",
+          "actor": {
+            "by": "agent",
+            "actor": "00f00039-68de-4ad0-bad2-4d9ce50ba3bf",
+            "actorName": "R66·OpenPLC·qwen-flash 治理修复与自定义API验收/R66 工艺专家·session·4"
+          },
+          "lineRunId": "rr-09d8b5f9",
+          "contextSegmentId": null,
+          "conditionId": null,
+          "baseRecipeVersion": 4,
+          "dispatchRecipeVersion": 4,
+          "resultRecipeVersion": null,
+          "conditionKey": "ck_v1_c2a4b7b618cf1b17157f7f32",
+          "conditionLabel": "R57·OpenPLC·高通量性能优化基准配方 / v4 / 14 参数 / 0 窗口",
+          "conditionSnapshot": {
+            "params": [
+              {
+                "nodeId": "dw-1076a02f",
+                "value": 4200,
+                "templateRef": "cw-1664a3d2",
+                "min": 3000,
+                "max": 5500,
+                "stepLimit": 50
+              },
+              {
+                "nodeId": "dw-1a7e5be6",
+                "value": 25,
+                "templateRef": "cw-ae897d9d",
+                "min": 15,
+                "max": 45,
+                "stepLimit": 1
+              },
+              {
+                "nodeId": "dw-1fb45e27",
+                "value": 160,
+                "templateRef": "cw-ae897d9d",
+                "min": 120,
+                "max": 180,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-42926931",
+                "value": 189,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-690b60b7",
+                "value": 198,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-85f4dd59",
+                "value": 170,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-9b1a0486",
+                "value": 322.5,
+                "templateRef": "cw-485ffd08",
+                "min": 80,
+                "max": 420,
+                "stepLimit": 5
+              },
+              {
+                "nodeId": "dw-ad3990d1",
+                "value": 130,
+                "templateRef": "cw-ae897d9d",
+                "min": 90,
+                "max": 160,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-b23306d9",
+                "value": 100,
+                "templateRef": "cw-e94fe7fd",
+                "min": 50,
+                "max": 250,
+                "stepLimit": 5
+              },
+              {
+                "nodeId": "dw-b8cbb700",
+                "value": 78,
+                "templateRef": "cw-787c2864",
+                "min": 30,
+                "max": 120,
+                "stepLimit": 10
+              },
+              {
+                "nodeId": "dw-d282ebf3",
+                "value": 280,
+                "templateRef": "cw-ae897d9d",
+                "min": 230,
+                "max": 310,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-d549f7b0",
+                "value": 216,
+                "templateRef": "cw-ae897d9d",
+                "min": 140,
+                "max": 220,
+                "stepLimit": 2
+              },
+              {
+                "nodeId": "dw-de3f0e55",
+                "value": 26,
+                "templateRef": "cw-96e71293",
+                "min": 10,
+                "max": 150,
+                "stepLimit": 1
+              },
+              {
+                "nodeId": "dw-f7d1bc72",
+                "value": 125,
+                "templateRef": "cw-619b53b3",
+                "min": 30,
+                "max": 200,
+                "stepLimit": 5
+              }
+            ],
+            "windows": []
+          },
+          "changes": [
+            {
+              "nodeId": "dw-42926931",
+              "fromValue": 189,
+              "toValue": 190,
+              "delta": 1,
+              "templateRef": "cw-ae897d9d",
+              "min": 140,
+              "max": 220,
+              "stepLimit": 2
+            }
+          ],
+          "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+          "rationale": "",
+          "expected": null,
+          "historyRefs": [],
+          "definitionStatus": "not_applicable",
+          "executionStatus": "pending",
+          "verificationStatus": "not_applicable",
+          "dispatch": null,
+          "judgments": [],
+          "assessments": [],
+          "judgeSummary": {
+            "keep": 0,
+            "rollback": 0,
+            "uncertain": 0,
+            "pending": 0,
+            "latest": null
+          },
+          "outcome": "unassessed",
+          "completeness": "partial",
+          "lessons": [],
+          "refs": {
+            "runIds": [],
+            "approvalIds": [],
+            "optRecordIds": [],
+            "interventionIds": [],
+            "claimIds": [],
+            "memoryIds": [],
+            "reportIds": [],
+            "nodeIds": [
+              "dw-1fb45e27",
+              "dw-d282ebf3",
+              "dw-b8cbb700",
+              "dw-1a7e5be6",
+              "dw-ad3990d1",
+              "dw-85f4dd59",
+              "dw-690b60b7",
+              "dw-d549f7b0",
+              "dw-42926931",
+              "dw-9b1a0486",
+              "dw-b23306d9",
+              "dw-de3f0e55",
+              "dw-f7d1bc72",
+              "dw-1076a02f"
+            ],
+            "proposalId": null,
+            "improvementProposalId": null
+          },
+          "links": {},
+          "status": "pending",
+          "sourceEventKey": "run-intent:trial:rc-5fd3765f",
+          "createdAt": "2026-12-28T16:53:52.452+08:00",
+          "updatedAt": "2026-12-28T16:53:52.452+08:00",
+          "closedAt": null
+        },
+        "sourceEventKey": "run-intent:trial:rc-5fd3765f"
+      }
+    },
+    {
+      "event_seq": 95,
+      "event_key": "th-90303098:refs:approvals",
+      "action_id": "th-90303098",
+      "source_id": "approvals",
+      "type": "refs",
+      "written_at": "2026-12-28T16:53:52.456+08:00",
+      "occurred_at": "2026-12-28T16:53:52.456+08:00",
+      "payload_json": {
+        "approvalIds": [
+          "ap-ce9150ce"
+        ]
+      }
+    },
+    {
+      "event_seq": 96,
+      "event_key": "th-90303098:attempt.started:att-d1a3d8bd-b",
+      "action_id": "th-90303098",
+      "source_id": "att-d1a3d8bd-b",
+      "type": "attempt.started",
+      "written_at": "2026-12-28T16:53:52.467+08:00",
+      "occurred_at": "2026-12-28T16:53:52.467+08:00",
+      "payload_json": {
+        "attempt": {
+          "attemptId": "att-d1a3d8bd-b",
+          "nodeId": "dw-42926931",
+          "requestedValue": 190,
+          "baselineValue": null
+        }
+      }
+    },
+    {
+      "event_seq": 97,
+      "event_key": "th-90303098:dispatch:rr-d1fdb255",
+      "action_id": "th-90303098",
+      "source_id": "rr-d1fdb255",
+      "type": "dispatch",
+      "written_at": "2026-12-28T16:53:52.501+08:00",
+      "occurred_at": "2026-12-28T16:53:52.501+08:00",
+      "payload_json": {
+        "runId": "rr-d1fdb255",
+        "runIds": [
+          "rr-d1fdb255"
+        ],
+        "approvalIds": [
+          "ap-ce9150ce"
+        ],
+        "dispatch": {
+          "at": "2026-12-28T16:53:52.501+08:00",
+          "total": 1,
+          "verified": 1,
+          "unverified": 0,
+          "failed": 0,
+          "runIds": [
+            "rr-d1fdb255"
+          ],
+          "approvalIds": [
+            "ap-ce9150ce"
+          ],
+          "perNode": [
+            {
+              "attemptId": null,
+              "nodeId": "dw-42926931",
+              "templateRef": "cw-ae897d9d",
+              "requestedValue": 190,
+              "baselineValue": 189,
+              "actualValue": 190,
+              "readbackValue": 190,
+              "transportAck": "readback-verified",
+              "independentReadback": true,
+              "ok": true,
+              "status": "verified",
+              "message": "写入并回读一致:190 → raw 1900,回读 190(标定后物理值 190)",
+              "runId": "rr-d1fdb255",
+              "at": "2026-12-28T16:53:52.501+08:00"
+            }
+          ]
+        },
+        "hypothesis": "R70 L4 第一轮单点受治理试验（SIL 隔离环境）。依据：1) tuning_history_query 真实回执 lookupId=tlookup-44998f4c-94d、status=empty、匹配 0 条（同工况 ck_v1_c2a4b7b618cf1b17157f7f32 无历史，无可复用记录，以当前实测冷启动）；2) my_industrial_nodes 实测：dw-42926931（横拉Z4温度设定）当前 189°C，安全量程∩配方窗口 [140,220]°C，单步硬上限 ≤2°C。假设：将 Z4 从 189°C 小步 +1°C 至 190°C（步幅在 ≤2°C 限内、远离窗口边界），预期对双折射率Δn/Shrink 等指标无劣化扰动；停止条件：若出现报警或指标劣化即按治理链回退。本试验为 manual 绑定，提交后等待人工审批，不绕过任何写门。",
+        "expected": null,
+        "historyRefs": []
+      }
+    },
+    {
+      "event_seq": 98,
+      "event_key": "th-90303098:refs:interventions:rr-d1fdb255",
+      "action_id": "th-90303098",
+      "source_id": "interventions:rr-d1fdb255",
+      "type": "refs",
+      "written_at": "2026-12-28T16:53:52.502+08:00",
+      "occurred_at": "2026-12-28T16:53:52.502+08:00",
+      "payload_json": {
+        "interventionIds": [
+          "intv-my71iv3j-3wf3fi"
+        ]
+      }
+    }
+  ]
+}
