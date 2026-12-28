@@ -114,6 +114,7 @@ const zh: Copy = {
     { title: '安装与首次启动', detail: '运行要求、离线包与第一次作业', link: '/guide/getting-started' },
     { title: '记忆与知识', detail: '私有记忆、团队知识整理与经验范围', link: '/guide/memory-lifecycle' },
     { title: '审批与读写', detail: 'HITL、控制策略、设备回读与留痕', link: '/guide/hitl' },
+    { title: '调控历史', detail: '按工况查阅档案、独立回读与人工备注', link: '/guide/tuning-history' },
     { title: '自定义 API 集成', detail: 'Postman 式接口：固定参数与 Agent 参数分离、连通测试', link: '/guide/custom-api' },
     { title: '数据持久化与存储', detail: '每类数据落在哪里、重启后如何恢复、归档与清理', link: '/guide/storage' },
     { title: '数据分析与建模', detail: 'EDA、AML 与本体能力', link: '/guide/eda' },
@@ -126,6 +127,15 @@ const zh: Copy = {
   ],
   releaseTitle: '源码更新与安装包',
   releases: [
+    {
+      version: 'v0.39.0',
+      date: '2026-12-28',
+      title: 'R70 调控历史与 RSI v3（未发布）',
+      points: [
+        '按工况浏览调控档案、独立回读和人工备注。Agent 可在可信作用域内只读查史。',
+        '新增双语 RSI v3 提示词、预制件草稿模板与只读漂移检测。恢复须经人工确认。',
+      ],
+    },
     {
       version: 'v0.38.3',
       date: '2026-12-28',
@@ -155,14 +165,16 @@ const zh: Copy = {
   ],
   releasePrinciples: [
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
-    { title: '验收边界', detail: '按「工作流工作区 → 频道 → 会话」进入作业；真实 OpenPLC 控制器在环 + SIL 性能模型的验收记录到 v0.38.2，不宣称物理 HIL。' },
+    { title: '验收边界', detail: 'R70 证据仅覆盖隔离 SIL 与本地 Windows 候选的部分验证。完整 L1–L8 验收及 Mimosa 安全扫描仍未完成。' },
   ],
-  distribution: '源码版本与已发布版本分开显示。安装时以 GitHub 发布页列出的资产与校验清单为准；npm 的版本可能与 GitHub 不同。',
+  distribution: 'v0.38.3 是最近一次公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
-  evidenceLatest: '最新一轮（v0.38.2，2026-12-28）：真实 OpenPLC Runtime 在环 + PlantSim SIL 性能孪生，桌面端静默升级后复测持久化、自定义 API、非产线游戏任务与产线受治理下发。',
+  evidenceLatest: 'R70 隔离 OpenPLC / PlantSim SIL 验证了获批试调与查史后不写入的决策。本地 Windows 0.39.0 候选验证了双语界面、只读查史与重启持久化。',
   evidenceLinks: [
+    { title: '阅读 R70 隔离 SIL 作业记录', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-acceptance/REPORT.md' },
+    { title: '阅读 R70 Windows 候选验证记录', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-desktop-acceptance/REPORT.md' },
     { title: '阅读 v0.38.2 持久化与全链路验收报告', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r68-persistence-acceptance/REPORT.md' },
     { title: '阅读 v0.26.0 验收报告（下方回放的来源）', href: 'https://github.com/kingdol666/AgentWorkShop/blob/d5bae1814e58b94438f59b3ee46985c6501eabed/evidence/2026-12-03-session-flatness-release/REPORT.md' },
   ],
@@ -229,6 +241,7 @@ const en: Copy = {
     { title: 'Install and run', detail: 'Requirements, offline package and first run', link: '/guide/getting-started' },
     { title: 'Memory and knowledge', detail: 'Private memory, team curation and experience scope', link: '/guide/memory-lifecycle' },
     { title: 'Approvals and device I/O', detail: 'HITL, control policies, device readback and audit', link: '/guide/hitl' },
+    { title: 'Tuning history', detail: 'Records by operating condition, independent readbacks, and operator notes', link: '/guide/tuning-history' },
     { title: 'Custom API integration', detail: 'Postman-style interface: fixed vs agent params, connectivity test', link: '/guide/custom-api' },
     { title: 'Data persistence and storage', detail: 'Where each kind of data lives, restart recovery, archive and cleanup', link: '/guide/storage' },
     { title: 'Data analysis and models', detail: 'EDA, AML and ontology', link: '/guide/eda' },
@@ -241,6 +254,15 @@ const en: Copy = {
   ],
   releaseTitle: 'Source changes and downloads',
   releases: [
+    {
+      version: 'v0.39.0',
+      date: '2026-12-28',
+      title: 'R70 tuning history and RSI v3 (unreleased)',
+      points: [
+        'Browse tuning records, independent readbacks, and operator notes by operating condition. Agents can query history within their trusted scope using a read-only tool.',
+        'Adds bilingual RSI v3 prompts, draft-only prefab templates, and read-only drift detection with operator-confirmed recovery.',
+      ],
+    },
     {
       version: 'v0.38.3',
       date: '2026-12-28',
@@ -279,14 +301,16 @@ const en: Copy = {
   ],
   releasePrinciples: [
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
-    { title: 'Acceptance boundary', detail: 'Follow Workflow Workspace → Channel → Session. Controller-in-the-loop + SIL performance-model acceptance is recorded through v0.38.2; it is not physical HIL.' },
+    { title: 'Acceptance boundary', detail: 'R70 evidence covers partial isolated SIL and local Windows candidate verification. Full L1–L8 acceptance and the Mimosa security scan remain incomplete.' },
   ],
-  distribution: 'The source version is shown separately from published builds. Check GitHub for available assets and checksums; npm may offer a different version.',
+  distribution: 'v0.38.3 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',
-  evidenceLatest: 'Latest round (v0.38.2, 2026-12-28): real OpenPLC Runtime in the loop with a PlantSim SIL performance twin; after a silent desktop upgrade, persistence, custom API, a non-line game task and a governed line dispatch were re-verified.',
+  evidenceLatest: 'R70 verification on isolated OpenPLC / PlantSim SIL covered an approved trial and a decision to make no write after checking history. The local Windows 0.39.0 candidate verified bilingual UI, read-only history lookup, and persistence after restart.',
   evidenceLinks: [
+    { title: 'Read the R70 isolated SIL report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-acceptance/REPORT.md' },
+    { title: 'Read the R70 Windows candidate report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r70-desktop-acceptance/REPORT.md' },
     { title: 'Read the v0.38.2 persistence and full-chain acceptance report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-28-r68-persistence-acceptance/REPORT.md' },
     { title: 'Read the v0.26.0 acceptance report (source of the replay below)', href: 'https://github.com/kingdol666/AgentWorkShop/blob/d5bae1814e58b94438f59b3ee46985c6501eabed/evidence/2026-12-03-session-flatness-release/REPORT.md' },
   ],
