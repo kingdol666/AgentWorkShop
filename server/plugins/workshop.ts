@@ -198,6 +198,10 @@ export default function workshopPlugin(nitroApp: {
   catch (err) {
     console.warn('[workshop] R70 调控历史启动对账失败(不阻断启动):', err instanceof Error ? err.message : err)
   }
+  // R70：重启后即使无人打开页面，也启动只读漂移巡检（30s 首轮；不写设备）。
+  void import('../services/workshop/dcw/dcw-controller')
+    .then(({ getDcwController }) => getDcwController().ensureDriftMonitor())
+    .catch((err) => { console.warn('[workshop] R70 漂移巡检启动失败(不阻断启动):', err instanceof Error ? err.message : err) })
   recoverInterruptedJobs()
   startAmlRetentionTimer()
   // AW-02:RSI 干预到期自动判定调度器(AML_SCHEDULER_INTERVAL_MS>0 开启;默认关闭)
