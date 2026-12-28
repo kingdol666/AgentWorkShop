@@ -95,7 +95,9 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
         PRIMARY KEY (node_id, ts_ms)
       )
     `)
-    this.db.exec('CREATE INDEX IF NOT EXISTS idx_daq_frames_node_ts ON daq_frames (node_id, ts_ms DESC)')
+    // 主键 (node_id, ts_ms) 已覆盖按节点前缀与时间范围查询;移除重复的 node_ts 二级索引,
+    // 为新增的 ts_ms 索引抵消写放大(E3: 帧插入中位数退化需 ≤10%)。
+    this.db.exec('DROP INDEX IF EXISTS idx_daq_frames_node_ts')
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_daq_frames_ts ON daq_frames (ts_ms)')
     // 保留窗口:启动清一次 + 后台周期任务(30min,防长会话磁盘无限涨)。
     // 归档开启(默认)时先归档成功再删,过期样本不再被清理抢在归档之前直接删除(R69)。
