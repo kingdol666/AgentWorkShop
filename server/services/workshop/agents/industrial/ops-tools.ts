@@ -37,7 +37,31 @@ import { createSessionBindingOverrideRepo } from '../../db/session-binding.repo'
 import { assertStepLimit } from '../../dcw/param-limits'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { historyRefWarning, validateTuningHistoryRefs } from './tuning-history-tools'
-import type { TuningHistoryRef } from '../../dcw/tuning-history/types'
+import type { TuningExpected, TuningHistoryRef } from '../../dcw/tuning-history/types'
+
+/** 候选预注册目标（可选；未知字段拒绝由调用方校验）。只保留已知的数值/方向字段。 */
+export function parseTuningExpected(raw: unknown): TuningExpected | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const v = raw as Record<string, unknown>
+  const out: TuningExpected = {}
+  const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim() : undefined
+  const num = (value: unknown): number | undefined => value === null || value === undefined || value === '' ? undefined : (Number.isFinite(Number(value)) ? Number(value) : undefined)
+  const targetNodeId = text(v.target_node_id) ?? text(v.targetNodeId)
+  const targetMetric = text(v.target_metric) ?? text(v.targetMetric)
+  if (targetNodeId) out.targetNodeId = targetNodeId
+  if (targetMetric) out.targetMetric = targetMetric
+  if (v.direction === 'increase' || v.direction === 'decrease' || v.direction === 'band') out.direction = v.direction
+  const mde = num(v.mde)
+  if (mde !== undefined && mde > 0) out.mde = mde
+  const lower = num(v.lower)
+  if (lower !== undefined) out.lower = lower
+  const upper = num(v.upper)
+  if (upper !== undefined) out.upper = upper
+  return Object.keys(out).length ? out : null
+}
+
+// 人工审批回执到达模型前，同任务同候选的重复请求不得再次生成审批/执行。
+const recentHitlDecisions = new Map<string, { at: number, id: string }>()
 
 // ================================================================
 // 运维日志 / Recipe 变更史查询(Agent 自查面:负责产线 scoped)
@@ -996,7 +1020,6 @@ export async function toolRecipeUpdate(agentId: string, args: {
   // 权限模型 v2 + 2026-10-28 双轨:版本操作只认 recipe 绑定(节点绑定不授予版本权)
   const gate = assertRecipeOperation(agentId, recipe, 'update', list.map(p => String(p.node_id).trim()))
   if (!gate.ok) return { text: gate.text, isError: true }
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   for (const p of list) {
     const nodeId = String(p.node_id).trim()
     const node = getDcwController().byId(nodeId)
@@ -1094,6 +1117,8 @@ export async function toolRecipeUpdate(agentId: string, args: {
   for (const p of extra) merged.push({ nodeId: String(p.node_id).trim(), value: Number(p.value) })
   try {
     currentExecutionScope()?.assertActive()
+    // 审批/等待可能跨越 30 分钟或工况/权限变化：提交定义前重新校验引用，旧回执不得写成已复用。
+    const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
     const updated = getDcwController().updateRecipe(recipeId, { params: merged }, {
       by: 'agent',
       actorName: agentBadgeLabel(agentId),
@@ -1153,7 +1178,6 @@ export async function toolRecipeRollback(agentId: string, args: {
   // 权限模型 v2:绑定 → 二级认证 → 运行门(未在执行的配方不可回退)
   const gate = assertRecipeOperation(agentId, recipe, 'rollback')
   if (!gate.ok) return { text: gate.text, isError: true }
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   if (!toLastGood && Number.isFinite(version) && version >= (recipe.version ?? 1)) {
     return { text: `不能回退到 v${version}(当前已是 v${recipe.version ?? 1};回退目标是更早的版本)。`, isError: true }
   }
@@ -1191,6 +1215,7 @@ export async function toolRecipeRollback(agentId: string, args: {
     currentExecutionScope()?.assertActive()
     const finalSessionRecipe = sessionRecipeError(sessionScope, getDcwRecipeRepo().byId(recipeId) ?? recipe)
     if (finalSessionRecipe) return finalSessionRecipe
+    const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
     if (dispatch) {
       if (gate.hitlRequired) {
         const staleAtDispatch = approvedContextError(agentId, recipe, 'rollback', gate.activeContext)
@@ -1312,14 +1337,31 @@ async function hitlDispatchGate(agentId: string, recipeId: string, detail: strin
     }
   }
   const { getToolApprovals } = await import('../tool-approvals')
+  const approvals = getToolApprovals()
+  const requestKey = `${agentId}:${recipeId}:${detail}`
+  const pendingSame = approvals.listPending().find(a => a.agentId === agentId && a.nodeId === `recipe:${recipeId}` && a.detail === detail)
+  if (pendingSame) {
+    return { approved: false, comment: '相同候选已有待处理审批，请等待该审批收敛，未重复下发。', id: pendingSame.id }
+  }
+  const recent = recentHitlDecisions.get(requestKey)
+  if (recent && Date.now() - recent.at < 120_000) {
+    return { approved: false, comment: `相同候选审批刚刚已收敛(${recent.id})，请核对已有回执，未重复下发。`, id: recent.id }
+  }
   const timeoutMs = Number(settingOf('security.recipe_dispatch_timeout_ms')) || undefined
   // nodeId = `recipe:<id>`:审批卡分流键(与 recipe-propose:<id> 平行;kind 保持 'dcw' 兼容既有裁决端点)
-  const decision = await getToolApprovals().request(agentId, `recipe:${recipeId}`, 'dcw', detail, {
+  const decision = await approvals.request(agentId, `recipe:${recipeId}`, 'dcw', detail, {
     title,
     ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
     ...(timeoutMs ? { timeoutMs } : {}),
     ...(currentExecutionScope() ? { executionScope: currentExecutionScope() } : {}),
   })
+  if (decision.id) {
+    recentHitlDecisions.set(requestKey, { at: Date.now(), id: decision.id })
+    if (recentHitlDecisions.size > 500) {
+      const cutoff = Date.now() - 120_000
+      for (const [k, v] of recentHitlDecisions) if (v.at < cutoff) recentHitlDecisions.delete(k)
+    }
+  }
   return { approved: decision.approved, comment: decision.comment, id: decision.id }
 }
 
@@ -1517,6 +1559,7 @@ export async function toolRecipeTrial(agentId: string, args: {
   proposal_id?: string
   history_lookup_id?: string
   history_record_ids?: string[] | string
+  expected?: unknown
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean, approval_bypassed?: true }> {
   const hypothesis = String(args.hypothesis ?? '').trim()
   const emergency = args.emergency === true || args.emergency === 'true'
@@ -1550,7 +1593,6 @@ export async function toolRecipeTrial(agentId: string, args: {
   // 权限模型 v2 + 2026-10-28 双轨:recipe 绑定 ∨ 本次候选覆盖集 ⊆ dcw 节点绑定面
   const gate = assertRecipeOperation(agentId, recipe, 'trial', list.map(p => p.nodeId))
   if (!gate.ok) return { text: gate.text, isError: true }
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   if (process.env.AW_BENCH_APPROVAL_ONLY === '1' && !gate.hitlRequired) {
     return { text: 'Approval-only trial refused: the normal manual approval gate must remain enabled', isError: true }
   }
@@ -1677,6 +1719,7 @@ export async function toolRecipeTrial(agentId: string, args: {
         return { text: 'Approval-only qualification changed or was consumed before dispatch; write was refused.', isError: true, approval_bypassed: true }
       }
     }
+    const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
     const invocation = currentToolInvocation()
     const taskId = trustedTaskIdOf(agentId)
     const run = await getDcwController().applyRecipe(recipeId, {
@@ -1686,6 +1729,7 @@ export async function toolRecipeTrial(agentId: string, args: {
         hypothesis,
         proposalId: proposalId || undefined,
         historyRefs: historyRefs.refs,
+        expected: parseTuningExpected(args.expected),
         origin: proposalId ? 'proposal' : 'normal',
       },
       agentTrialMeta: {
@@ -1763,6 +1807,7 @@ export async function toolRecipeApply(agentId: string, args: {
   proposal_id?: string
   history_lookup_id?: string
   history_record_ids?: string[] | string
+  expected?: unknown
 }, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
   const emergency = args.emergency === true || args.emergency === 'true'
   const target = resolveRecipeTarget(args.recipe_id, args.line_id)
@@ -1787,7 +1832,6 @@ export async function toolRecipeApply(agentId: string, args: {
   // 权限模型 v2:绑定 → 二级认证 → 运行门
   const gate = assertRecipeOperation(agentId, recipe, 'dispatch')
   if (!gate.ok) return { text: gate.text, isError: true }
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   // Recipe 级下发间隔卡控(提案早拒):距上次已批准下发不足 opIntervalMs 即拒,不建卡
   const cadence = recipeOpIntervalGate(recipe, emergency)
   if (cadence) return cadence
@@ -1870,6 +1914,7 @@ export async function toolRecipeApply(agentId: string, args: {
     // 完整覆盖集让控制器复制每个已批准值,逐参数异步写期间也不再共享可变配方参数。
     // 身份元数据与 recipe_trial 对齐:非 trial 的 Agent 正式下发同样需要写账归因 +
     // Agent 互斥/回退冷却方向性(此前只传 agentDispatch → write() 记成 recipe)。
+    const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
     const invocation = currentToolInvocation()
     const taskId = trustedTaskIdOf(agentId)
     const run = await getDcwController().applyRecipe(recipeId, {
@@ -1882,6 +1927,7 @@ export async function toolRecipeApply(agentId: string, args: {
         rationale: reason,
         proposalId: proposalId || undefined,
         historyRefs: historyRefs.refs,
+        expected: parseTuningExpected(args.expected),
         origin: proposalId ? 'proposal' : 'normal',
       },
       agentTrialMeta: {

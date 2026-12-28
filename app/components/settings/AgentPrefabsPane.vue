@@ -181,7 +181,8 @@ function createFromTemplate(): void {
     selected.value = null
     editorMode.value = 'new'
     Object.assign(form, formFromDraft(item.draft))
-    baseline.value = JSON.stringify(form)
+    // 模板预填即是一个待显式创建的草稿：不能因未改动就被 dirty 门禁禁用。
+    baseline.value = `__template__:${item.templateId}:${locale.value}`
     void nextTick(() => editorHeading.value?.focus())
   })
 }
@@ -561,6 +562,10 @@ function addSlot(): void {
   form.slots.push({ key: `slot${index}`, label: '', defaultValue: '', allowMemberOverride: true, maxLength: 4000 })
 }
 
+watch(locale, () => {
+  // 仅无未保存编辑时刷新模板草稿语言；正在编辑的用户输入不被覆盖。
+  if (!editorMode.value || (editorMode.value === 'view') || !dirty.value) void loadTemplates()
+})
 onMounted(async () => {
   await Promise.all([load(), loadChannels(), loadCatalog(), loadTemplates()])
 })

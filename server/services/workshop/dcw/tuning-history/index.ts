@@ -22,7 +22,9 @@ import {
 import type {
   BeginTuningActionInput,
   TuningAssessment,
+  TuningAttempt,
   TuningChange,
+  TuningDispatch,
   TuningEnvironment,
   TuningExpected,
   TuningHistoryRef,
@@ -82,6 +84,7 @@ export interface DispatchCaptureInput {
   baselineVersion?: number | null
   overrides?: Array<{ nodeId: string, value: number }>
   trial?: boolean
+  direct?: boolean
   rollback?: boolean
   trigger?: TuningTrigger
   origin?: BeginTuningActionInput['origin']
@@ -115,7 +118,7 @@ export function captureDispatchStart(input: DispatchCaptureInput): TuningCapture
     const effective = effectiveParams(input.recipe, input.overrides)
     const changes: TuningChange[] = diffParams(baseline, effective)
     const lineRun = input.lineRun === undefined ? getActiveLineRun(input.recipe.lineId) : input.lineRun
-    const kind: TuningKind = input.rollback ? 'rollback' : input.trial ? 'trial' : 'apply'
+    const kind: TuningKind = input.rollback ? 'rollback' : input.trial ? 'trial' : input.direct ? 'direct' : 'apply'
     const actionId = input.actionId
     const meta = input.actor
     const existing = actionId ? db.prepare('SELECT id FROM tuning_records WHERE id = ?').get(actionId) : undefined
@@ -207,10 +210,10 @@ export function captureDispatchFinish(handle: TuningCaptureHandle | null | undef
         ? 'verified'
         : verdict === 'failed'
           ? 'failed'
-          : r.ok ? 'unverified' : 'failed'
-      const readback = (r as { readback?: number | null }).readback
+          : (!r.ok || r.ack === 'unverified') ? 'unknown' : 'unverified'
+      const readback = status === 'verified' ? (r as { readback?: number | null }).readback : null
       return {
-        attemptId: null,
+        attemptId: (r as { attemptId?: string | null }).attemptId ?? null,
         nodeId: r.nodeId,
         ...(r.templateRef ? { templateRef: r.templateRef } : {}),
         requestedValue: Number(r.value),
@@ -264,6 +267,56 @@ export function captureDispatchFinish(handle: TuningCaptureHandle | null | undef
   }
 }
 
+/** 单点 direct/rollback 写的执行结果（无配方 run，使用写尝试账本 id 关联）。 */
+export function captureDirectFinish(handle: TuningCaptureHandle | null | undefined, input: {
+  nodeId: string | null
+  requestedValue: number
+  ok: boolean
+  ack?: string | null
+  readback?: number | null
+  message?: string
+  attemptId?: string | null
+  at?: string
+}): void {
+  if (!handle) return
+  const db = dbOrNull()
+  if (!db || isTuningHistoryDisabled()) return
+  try {
+    const baselineValue = input.nodeId ? handle.baseline.find(p => p.nodeId === input.nodeId)?.value ?? null : null
+    const verified = input.ok && (input.ack === 'readback-verified') && input.readback != null && Number.isFinite(Number(input.readback))
+    const status: TuningAttempt['status'] = verified ? 'verified' : input.ok ? (input.ack === 'unverified' ? 'unknown' : 'unverified') : 'failed'
+    const at = input.at ?? new Date().toISOString()
+    const attempt: TuningAttempt = {
+      attemptId: input.attemptId ?? null,
+      nodeId: input.nodeId,
+      requestedValue: input.requestedValue,
+      baselineValue,
+      actualValue: verified ? Number(input.readback) : null,
+      readbackValue: verified ? Number(input.readback) : null,
+      transportAck: input.ack ?? null,
+      independentReadback: verified ? true : status === 'unverified' ? null : false,
+      ok: input.ok,
+      status,
+      ...(input.message ? { message: input.message.slice(0, 500) } : {}),
+      at,
+    }
+    const dispatch: TuningDispatch = {
+      at,
+      total: 1,
+      verified: status === 'verified' ? 1 : 0,
+      unverified: status === 'unverified' ? 1 : 0,
+      failed: status === 'failed' ? 1 : 0,
+      runIds: [],
+      approvalIds: [],
+      perNode: [attempt],
+    }
+    appendDispatch(db, handle.actionId, { runId: null, dispatch, sourceId: `direct:${input.attemptId ?? at}` })
+  }
+  catch (err) {
+    console.warn('[tuning-history] captureDirectFinish failed (control unaffected):', err instanceof Error ? err.message : String(err))
+  }
+}
+
 export interface DefinitionCaptureInput {
   kind: 'update' | 'rollback'
   recipeBefore: RecipeView
@@ -296,6 +349,7 @@ export function captureDefinitionChange(input: DefinitionCaptureInput): string |
     let handleId = actionId
     const existing = actionId ? db.prepare('SELECT id FROM tuning_records WHERE id = ?').get(actionId) : undefined
     const trigger: TuningTrigger = input.trigger ?? input.actor?.by ?? 'system'
+    const definitionStatus = input.definitionStatus ?? ((after.version ?? 1) !== (before.version ?? 1) ? 'committed' : 'unchanged')
     if (!existing) {
       const handle = beginTuningAction(db, {
         actionId,
@@ -321,7 +375,8 @@ export function captureDefinitionChange(input: DefinitionCaptureInput): string |
         rationale: input.rationale ?? '',
         expected: normalizeExpected(input.expected),
         historyRefs: input.historyRefs,
-        definitionStatus: input.definitionStatus ?? (changes.length > 0 ? 'committed' : 'unchanged'),
+        executionRequired: input.kind === 'update' ? false : undefined,
+        definitionStatus,
         sourceEventKey: `definition:${input.kind}:${after.id}:v${after.version ?? 0}`,
       } as BeginTuningActionInput)
       if (!handle) return null
@@ -329,7 +384,7 @@ export function captureDefinitionChange(input: DefinitionCaptureInput): string |
     }
     if (!handleId) return null
     appendDefinition(db, handleId, {
-      definitionStatus: input.definitionStatus ?? (changes.length > 0 ? 'committed' : 'unchanged'),
+      definitionStatus,
       resultRecipeVersion: after.version ?? null,
       changes,
       hypothesis: input.hypothesis,
@@ -393,7 +448,8 @@ export function beginRollbackAction(input: {
       hypothesis: '',
       rationale: input.rationale ?? '',
       historyRefs: input.historyRefs,
-      definitionStatus: 'unchanged',
+      executionRequired: true,
+      definitionStatus: 'unknown',
       sourceEventKey: `rollback-intent:${before.id}`,
     } as BeginTuningActionInput)
     return handle ? { actionId: handle.actionId, baseline: cloneParams(before.params), token: handle.actionId } : null
@@ -414,7 +470,7 @@ export function captureRollbackDefinition(handle: TuningCaptureHandle | null, in
   if (!db) return
   try {
     const changes = diffParams(input.recipeBefore.params, input.recipeAfter.params)
-    const status = changes.length > 0 ? 'committed' : 'unchanged'
+    const status = (input.recipeAfter.version ?? 1) !== (input.recipeBefore.version ?? 1) ? 'committed' : 'unchanged'
     appendDefinition(db, handle.actionId, {
       definitionStatus: status,
       resultRecipeVersion: input.recipeAfter.version ?? null,
@@ -444,14 +500,20 @@ function assessmentFromIntervention(db: NonNullable<ReturnType<typeof dbOrNull>>
       interventionId,
       targetNodeId: row.target_node_id == null ? null : String(row.target_node_id),
       targetMetric: detail.targetMetric == null ? null : String(detail.targetMetric),
-      windowSeconds: num(detail.windowSeconds),
+      windowSeconds: num(detail.windowSeconds ?? detail.windowMs),
+      windowStartMs: num(detail.windowStartMs ?? detail.postStartMs ?? detail.preStartMs),
+      windowEndMs: num(detail.windowEndMs ?? detail.postEndMs),
       baselineMean: num(detail.baselineMean ?? detail.preMean),
       postMean: num(detail.postMean),
       effect: num(row.effect),
       ciLow: num(row.ci_low),
       ciHigh: num(row.ci_high),
       mde: num(row.mde),
-      sampleCount: num(detail.sampleCount),
+      sampleCount: num(detail.sampleCount ?? detail.postSampleCount),
+      preSampleCount: num(detail.preSampleCount),
+      postSampleCount: num(detail.postSampleCount),
+      dataQuality: detail.dataQuality == null ? null : String(detail.dataQuality),
+      evidenceStatus: detail.evidenceStatus == null ? null : String(detail.evidenceStatus),
       statisticalVerdict: String(row.verdict ?? 'unassessed'),
       method: detail.via == null ? null : String(detail.via),
     }
@@ -459,6 +521,17 @@ function assessmentFromIntervention(db: NonNullable<ReturnType<typeof dbOrNull>>
   catch {
     return null
   }
+}
+
+/** 只有真实统计引擎结论才进入 assessments；粗粒度 keep/rollback 不是统计评估。 */
+function isStatisticalAssessment(a: TuningAssessment | null): a is TuningAssessment {
+  if (!a) return false
+  if (a.statisticalVerdict === 'unassessed' || a.statisticalVerdict === 'superseded') return false
+  if (a.statisticalVerdict === 'identifiable_effect' || a.statisticalVerdict === 'no_resolvable_effect') return true
+  // 其他统计引擎结论（如 underpowered）仅当带有效估计量时才保存，避免空壳污染。
+  return typeof a.effect === 'number' && Number.isFinite(a.effect)
+    && typeof a.ciLow === 'number' && Number.isFinite(a.ciLow)
+    && typeof a.ciHigh === 'number' && Number.isFinite(a.ciHigh)
 }
 
 export function captureOptimizationJudge(input: {
@@ -477,7 +550,8 @@ export function captureOptimizationJudge(input: {
   if (!db || isTuningHistoryDisabled()) return 0
   try {
     const at = input.at ?? new Date().toISOString()
-    const assessment = input.interventionId ? assessmentFromIntervention(db, input.interventionId) : null
+    const rawAssessment = input.interventionId ? assessmentFromIntervention(db, input.interventionId) : null
+    const assessment = isStatisticalAssessment(rawAssessment) ? rawAssessment : null
     const judgment: TuningJudgment = {
       id: `j:${input.optRecordId}:${at}`,
       optRecordId: input.optRecordId,
@@ -512,7 +586,7 @@ export function captureAssessmentAttached(interventionId: string): number {
   if (!db || isTuningHistoryDisabled()) return 0
   try {
     const assessment = assessmentFromIntervention(db, interventionId)
-    if (!assessment) return 0
+    if (!isStatisticalAssessment(assessment)) return 0
     return appendAssessmentToRecords(db, { interventionId }, assessment)
   }
   catch (err) {

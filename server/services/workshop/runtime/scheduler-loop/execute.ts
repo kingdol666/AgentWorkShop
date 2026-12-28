@@ -118,13 +118,13 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
             engine.refreshDeadline?.(parent.id, new Date(Date.now() + budgetMs).toISOString())
           }
         }
-        this.lead.taskEngine.dispatch(parent, {
+        const childTask = this.lead.taskEngine.dispatch(parent, {
           assigneeId: decision.assigneeId,
           title: decision.title,
           description: decision.description,
           parts: decision.parts,
         })
-        this.wakeAgent(decision.assigneeId)
+        this.wakeAgent(childTask.assigneeId)
         break
       }
       case 'reassign': {
@@ -137,22 +137,24 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
           log.warn(`[SchedulerLoop:${this.lead.agentId}] reassign 目标成员已不存在/禁用,跳过: ${decision.toAgentId}`)
           break
         }
+        let reassignedTask: { assigneeId: string }
         if (current.state === 'WORKING' || current.state === 'WAITING') {
           // §5.2 运行中重分配:撤销旧 lease + generation+1 + 新 assign,
           // 再对旧 worker 执行 task-local abort(只中它这一条任务,不误杀其它任务)。
-          const { previousAssigneeId } = this.lead.taskEngine.reassignRunning(
+          const { task: reassigned, previousAssigneeId } = this.lead.taskEngine.reassignRunning(
             decision.taskId,
             decision.toAgentId,
             this.lead.agentId,
             decision.reason ?? 'LEAD_REASSIGN',
           )
+          reassignedTask = reassigned
           this.channelRuntime.getAgents().find(a => a.agentId === previousAssigneeId)?.abortTask?.(decision.taskId)
-          log.info(`[SchedulerLoop:${this.lead.agentId}] 运行中重分配 task=${decision.taskId.slice(0, 8)} ${previousAssigneeId.slice(0, 8)} → ${decision.toAgentId.slice(0, 8)}`)
+          log.info(`[SchedulerLoop:${this.lead.agentId}] 运行中重分配 task=${decision.taskId.slice(0, 8)} ${previousAssigneeId.slice(0, 8)} → ${reassigned.assigneeId.slice(0, 8)}`)
         }
         else {
-          this.lead.taskEngine.reassign(decision.taskId, decision.toAgentId, decision.reason)
+          reassignedTask = this.lead.taskEngine.reassign(decision.taskId, decision.toAgentId, decision.reason)
         }
-        this.wakeAgent(decision.toAgentId)
+        this.wakeAgent(reassignedTask.assigneeId)
         this.noteLeadDecision({ decision: 'reassign', taskId: decision.taskId, toAgentId: decision.toAgentId, reason: decision.reason })
         break
       }

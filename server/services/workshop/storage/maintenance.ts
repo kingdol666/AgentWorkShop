@@ -11,7 +11,7 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gzip } from 'node:zlib'
 import { dataDirFor, awHome } from '@/shared/config/home.mjs'
@@ -75,8 +75,26 @@ export function readArchiveManifest(dir = archiveDirPath()): StorageManifest {
 function writeArchiveManifest(manifest: StorageManifest, dir = archiveDirPath()): void {
   mkdirSync(dir, { recursive: true })
   const tmp = `${manifestPath(dir)}.tmp`
-  writeFileSync(tmp, JSON.stringify(manifest, null, 2), 'utf8')
+  const fd = openSync(tmp, 'w')
+  try {
+    writeSync(fd, JSON.stringify(manifest, null, 2), 0, 'utf8')
+    try {
+      fsyncSync(fd)
+    }
+    catch { /* some filesystems do not support fsync on files */ }
+  }
+  finally {
+    closeSync(fd)
+  }
   renameSync(tmp, manifestPath(dir))
+}
+
+// 同一进程内管理员归档、保留期清理与手动维护必须串行读写 manifest，避免丢条目/重复归档。
+let archiveTail: Promise<void> = Promise.resolve()
+function serializeArchive<T>(work: () => Promise<T>): Promise<T> {
+  const run = archiveTail.then(work, work)
+  archiveTail = run.then(() => undefined, () => undefined)
+  return run
 }
 
 function dirBytes(dir: string): number {
@@ -220,7 +238,8 @@ async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
   // 目录不可用等 → 直接抛出，由调用方记 ok:false；此时源数据一行未动
   mkdirSync(o.archiveDir, { recursive: true })
   const stem = `${table.name}-${o.date}`
-  const finalFile = join(o.archiveDir, o.late ? `${stem}.late-${Date.now().toString(36)}.jsonl.gz` : `${stem}.jsonl.gz`)
+  const nonce = `${Date.now().toString(36)}-${Math.floor(Math.random() * 0x100000000).toString(36)}`
+  const finalFile = join(o.archiveDir, o.late ? `${stem}.late-${nonce}.jsonl.gz` : `${stem}-${nonce}.jsonl.gz`)
   const tmpFile = `${finalFile}.tmp`
   const cond = condOf(table)
   const hash = createHash('sha256')
@@ -254,6 +273,10 @@ async function archiveDay(db: DatabaseSync, table: ArchiveTable, o: {
     throw err
   }
   finally {
+    try {
+      fsyncSync(fd)
+    }
+    catch { /* best effort durable file bytes before publish */ }
     closeSync(fd)
   }
   if (rows === 0) {
@@ -330,11 +353,12 @@ async function archiveCutoffRange(db: DatabaseSync, table: ArchiveTable, cutoffM
       out.deleted += Number(remove.run(serialized, serialized).changes)
       await yieldToEventLoop()
     }
+    if (out.deleted > 0) markTsdbPersistedDirty()
   }
   return out
 }
 
-export async function archiveTsdb(opts: ArchiveOptions = {}): Promise<ArchiveResult> {
+async function archiveTsdbUnlocked(opts: ArchiveOptions = {}): Promise<ArchiveResult> {
   const olderThanDays = opts.olderThanDays ?? numSetting('storage.archiveAfterDays', 30)
   const dryRun = opts.dryRun === true
   const archiveDir = archiveDirPath()
@@ -390,6 +414,10 @@ export async function archiveTsdb(opts: ArchiveOptions = {}): Promise<ArchiveRes
   }
 }
 
+export function archiveTsdb(opts: ArchiveOptions = {}): Promise<ArchiveResult> {
+  return serializeArchive(() => archiveTsdbUnlocked(opts))
+}
+
 export interface RetentionArchiveResult {
   enabled: boolean
   ok: boolean
@@ -410,7 +438,7 @@ const RETENTION_ARCHIVE_MAX_DAYS = 7
  * 归档阈值晚于保留期时以保留期为准——保留期是硬上限，到期的数据必须先归档。
  * 每次最多处理 7 个日块，其余留到下一轮清理（期间不会被删除）。ok=false 表示本次归档失败，调用方必须保留源数据。
  */
-export async function archiveBeforeRetention(cutoffs: { samplesCutoffMs: number, framesCutoffMs: number }, conn?: DatabaseSync): Promise<RetentionArchiveResult> {
+async function archiveBeforeRetentionUnlocked(cutoffs: { samplesCutoffMs: number, framesCutoffMs: number }, conn?: DatabaseSync): Promise<RetentionArchiveResult> {
   if (!retentionArchiveEnabled()) return { enabled: false, ok: true, days: 0, deleted: 0 }
   const dbPath = tsdbPath()
   if (!existsSync(dbPath)) return { enabled: true, ok: true, days: 0, deleted: 0 }
@@ -444,6 +472,10 @@ export async function archiveBeforeRetention(cutoffs: { samplesCutoffMs: number,
     }
     else if (done.deleted > 0) markTsdbPersistedDirty()
   }
+}
+
+export function archiveBeforeRetention(cutoffs: { samplesCutoffMs: number, framesCutoffMs: number }, conn?: DatabaseSync): Promise<RetentionArchiveResult> {
+  return serializeArchive(() => archiveBeforeRetentionUnlocked(cutoffs, conn))
 }
 
 export interface CleanupOptions {

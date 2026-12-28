@@ -587,6 +587,20 @@ export abstract class ManagerState extends ManagerContracts {
           if (e.task && (e.state === 'FAILED' || e.state === 'CANCELED')) {
             harvestTerminalTaskMemory(this.channels.get(e.channelId)?.getAgents(), e.task, e.state)
           }
+          // 任何终态（含 ROOT_TIMEOUT/内部树取消）都撤销该任务的待审批卡，避免已结束
+          // 任务的迟到回执被误当成仍可执行；按原租约匹配，不碰重派后的新审批。
+          if (e.state && TERMINAL_TASK_STATES[e.state]) {
+            const task = e.task ?? this.getTaskEngine().get(e.taskId)
+            if (task) {
+              void import('../../agents/tool-approvals').then(({ getToolApprovals }) => {
+                getToolApprovals().cancelPendingForTask(task.id, `任务已收口(${e.state}),审批失效,指令未执行`, {
+                  agentId: task.assigneeId,
+                  ...(task.assignmentGeneration != null ? { assignmentGeneration: task.assignmentGeneration } : {}),
+                  ...(task.executionLeaseId ? { executionLeaseId: task.executionLeaseId } : {}),
+                })
+              }).catch(() => { /* approval service may be absent in reduced test spaces */ })
+            }
+          }
           // 知识汇整的"最佳时机"（2026-11-28）：任务成功收口后 45s 内安排一次去抖的
           // 即时汇整 —— 默认 Curator 30 分钟一轮 + 图谱 60s 首轮延迟意味着首个真实
           // 任务之后的下一次作业拿不到 L0.5 手册。代价有界：单频道去抖、仅当无手册或

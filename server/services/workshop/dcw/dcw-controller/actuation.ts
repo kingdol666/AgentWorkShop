@@ -117,7 +117,6 @@ export abstract class DcwControllerActuation extends DcwControllerState {
         throw new AppError(503, ErrorCodes.CONFLICT, '无法持久化保写安全锁,拒绝驱动下发')
       }
       executionScope?.assertActive()
-      onDriverStart?.()
     }
     catch (preFlightError) {
       endGovernanceDriverCall(driverAudit, {
@@ -138,6 +137,19 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       agentId: executionScope?.agentId,
       sessionId: executionScope?.sessionId,
     }, { eng, tolerance: plcTolerance, min: node.min, max: node.max }, { eng, plcTolerance, recipeRunId })
+    try {
+      ;(onDriverStart as ((attemptId?: string) => void) | undefined)?.(attemptLedger?.attemptId)
+    }
+    catch (hookError) {
+      settleWriteAttemptLedger(attemptLedger, 'rejected', `驱动启动前回调失败,驱动未调用:${hookError instanceof Error ? hookError.message : String(hookError)}`)
+      endGovernanceDriverCall(driverAudit, {
+        ok: false,
+        message: `驱动启动前回调失败,驱动未调用:${hookError instanceof Error ? hookError.message : String(hookError)}`,
+        raw: null,
+        readback: null,
+      })
+      throw hookError
+    }
     try {
       outcome = await driver.write({
         eng: plcValue,
@@ -162,12 +174,13 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     }
     if (attemptLedger) reported = { ...reported, attemptId: attemptLedger.attemptId }
     // 结果落账:readback-verified 才是「已验证」;transport-ack 只代表链路受理(未知),
-    // 失败明确为 rejected —— 三者分开,避免把受理当设备生效。
-    settleWriteAttemptLedger(attemptLedger, outcome.ok
-      ? (outcome.ack === 'readback-verified' ? 'verified' : 'unknown')
-      : 'rejected', outcome.message)
+    // 失败明确为 rejected；租约丢失后驱动可能已生效，必须置 unknown（不得伪装失败或成功）。
+    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !outcome.ok
+      ? 'rejected'
+      : (!reported.ok ? 'unknown' : outcome.ack === 'readback-verified' ? 'verified' : 'unknown')
+    settleWriteAttemptLedger(attemptLedger, ledgerOutcome, reported.message)
     this.writesTotal++
-    if (!outcome.ok) this.writesFailed++
+    if (!reported.ok) this.writesFailed++
     // set 后 hook:节点暴露值 = PLC 回读经 decoder 解码的**真实物理值**(而非指令值);
     // 回读缺失(驱动不支持)才回退指令值。节点对外呈现的始终是处理后的工艺参数。
     node.applyWriteResult(outcome.readback ?? eng, outcome.ok, outcome.message, at)
@@ -237,6 +250,15 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     this.emitNodeChanged('updated', node)
     endGovernanceDriverCall(driverAudit, outcome)
     return reported
+  }
+
+  /** 独立回读等写后鉴定改变结论时，修正持久尝试账（不改变已发生的设备动作）。 */
+  protected resettleWriteAttempt(attemptId: string | undefined, outcome: 'verified' | 'unknown' | 'rejected', detail: string): void {
+    if (!attemptId) return
+    try {
+      settleWriteAttempt(getAmlRuntime().db, attemptId, outcome, detail.slice(0, 400))
+    }
+    catch { /* 账本修正失败不得掩盖真实设备结果 */ }
   }
 
   protected emitNodeChanged(op: AepDcwNodeChange['op'], node: DcwNode | null): void {

@@ -244,10 +244,10 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       let driverStarted = false
       try {
         opts.executionScope?.assertActive()
-        const outcome = await this.write(node.id, param.value, run.id, opts.writeMeta ?? { source: 'recipe', actor: 'recipe' }, opts.executionScope, () => {
+        const outcome = await this.write(node.id, param.value, run.id, opts.writeMeta ?? { source: 'recipe', actor: 'recipe' }, opts.executionScope, (attemptId?: string) => {
           driverStarted = true
           // Only mark an attempt started once the write has reached the driver boundary.
-          captureAttemptStarted(opts.tuningCapture, { nodeId: node.id, requestedValue: param.value })
+          captureAttemptStarted(opts.tuningCapture, { attemptId, nodeId: node.id, requestedValue: param.value })
         })
         opts.executionScope?.assertActive()
         // ACK 鉴定:命令 ok 但仅链路受理(mqtt/http-no-echo/mock)→ 独立回读补验
@@ -262,9 +262,11 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           value: param.value,
           ack: v.ack,
           verify: { verdict: v.verdict, attempts: v.attempts },
-          readback: v.readbackValue != null && Number.isFinite(Number(v.readbackValue))
+          // 只有独立回读证实才写 readback；写回显/链路 ACK 不得冒充设备回读。
+          readback: v.verdict === 'verified' && v.readbackValue != null && Number.isFinite(Number(v.readbackValue))
             ? Number(v.readbackValue)
-            : (outcome.readback != null && Number.isFinite(Number(outcome.readback)) ? Number(outcome.readback) : null),
+            : null,
+          ...(outcome.attemptId ? { attemptId: outcome.attemptId } : {}),
         })
       }
       catch (err) {
@@ -351,6 +353,8 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     emergency?: boolean
     /** R42 人类已批准例外（仅由 human/manual 例外执行端点注入；agent/auto 不可设置） */
     exception?: { id: string, actor: string, params: Array<{ nodeId: string, value: number }> }
+    /** 经认证的人类控制面操作者（manual REST/界面下发）；仅用于写账与历史归因 */
+    humanMeta?: Omit<DcwWriteMeta, 'source' | 'approvalId'>
     /** R70 调控历史捕获元数据（不改变控制/审批语义） */
     tuningMeta?: {
       actionId?: string
@@ -413,6 +417,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       executionScope?: ExecutionScope
       emergency?: boolean
       exception?: { id: string, actor: string, params: Array<{ nodeId: string, value: number }> }
+      humanMeta?: Omit<DcwWriteMeta, 'source' | 'approvalId'>
       tuningMeta?: {
         actionId?: string
         hypothesis?: string
@@ -475,15 +480,27 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     const agentMeta: DcwWriteMeta | undefined = opts.agentDispatch && opts.agentTrialMeta
       ? { ...opts.agentTrialMeta, source: 'agent', ...(opts.agentApprovalId ? { approvalId: opts.agentApprovalId } : {}) }
       : (opts.exception ? { source: 'manual' as const, actor: opts.exception.actor } : undefined)
+    const humanMeta: DcwWriteMeta | undefined = !opts.agentDispatch && !opts.exception && opts.humanMeta
+      ? { ...opts.humanMeta, source: 'manual' }
+      : undefined
     const writeMeta: DcwWriteMeta | undefined = opts.exception
       ? { ...(agentMeta ?? { source: 'manual', actor: opts.exception.actor }), exceptionId: opts.exception.id, exceptionActor: opts.exception.actor, exceptionRecipeId: recipe.id, exceptionRecipeVersion: recipe.version ?? 0, exceptionParams: opts.exception.params }
-      : agentMeta
+      : (agentMeta ?? humanMeta)
+    // R70：基准冻结到活动窗口当时版本（而非可变定义）；否则活动 v3 + 定义 v4 场景会把
+    // 两版混成同一 base/dispatch，破坏工况键与变更来源。
+    const activeLineRun = getActiveLineRun(recipe.lineId)
+    const activeRecipeVersion = activeLineRun && activeLineRun.recipeId === recipe.id ? activeLineRun.recipeVersion ?? null : null
+    const activeBaselineHistory = activeRecipeVersion != null
+      ? (recipe.paramsHistory ?? []).find(h => h.version === activeRecipeVersion)
+      : undefined
+    const baselineSnapshot = opts.tuningMeta?.baselineSnapshot ?? activeBaselineHistory?.params ?? recipe.params
+    const baselineVersion = opts.tuningMeta?.baselineVersion ?? activeRecipeVersion ?? recipe.version ?? null
     // R70：在首次设备写入前持久化动作意图；历史失败不得阻断既有控制/安全链。
     const tuningCapture = captureDispatchStart({
       actionId: opts.tuningMeta?.actionId,
       recipe,
-      baselineSnapshot: opts.tuningMeta?.baselineSnapshot ?? recipe.params,
-      baselineVersion: opts.tuningMeta?.baselineVersion ?? recipe.version ?? null,
+      baselineSnapshot,
+      baselineVersion,
       overrides,
       trial: opts.trial,
       rollback: opts.tuningMeta?.rollback,

@@ -10,9 +10,11 @@ import { assertWithinLimits, assertStepLimit } from '../param-limits'
 import { getRecipeRollBackManager } from '../recipe-rollback-manager'
 import { requireDcwDriverKind, resolveDcwDriver } from '../drivers'
 import { recordDcwWriteOps } from './write-audit'
+import { captureDirectFinish, captureDispatchStart } from '../tuning-history'
 import { setWriteLockUntil } from './gate-persist'
 import { recordOps } from '../../ops/ops'
 import { getActiveLineRun } from '../line-run'
+import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { benchModeEnabled } from '../../bench-mode'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { currentProcessValue } from '../../agents/industrial/readout'
@@ -236,6 +238,28 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
       })
       if (!c.ok) reject(new AppError(409, ErrorCodes.EXCEPTION_INVALID, c.message))
     }
+    // 非配方批次的单点写入（Agent 探索/人工点控）也进入 R70 唯一档案；批次写由 applyRecipe
+    // 在其统一入口捕获，不能在这里重复生成 direct 记录。
+    let directCapture: ReturnType<typeof captureDispatchStart> = null
+    if (!controlCommand && recipeRunId == null && meta?.source !== 'rollback' && node.lineId) {
+      const active = getActiveLineRun(node.lineId)
+      const recipeRepo = getDcwRecipeRepo()
+      const recipe = (active?.recipeId ? recipeRepo.byId(active.recipeId) : undefined)
+        ?? recipeRepo.list().find(r => r.lineId === node.lineId && r.params.some(p => p.nodeId === node.id))
+      if (recipe) {
+        directCapture = captureDispatchStart({
+          recipe,
+          baselineSnapshot: recipe.params,
+          baselineVersion: active?.recipeVersion ?? recipe.version ?? null,
+          overrides: [{ nodeId: node.id, value: eng }],
+          direct: true,
+          actor: meta ?? { source: 'manual', actor: 'user' },
+          hypothesis: meta?.hypothesis ?? '',
+          rationale: meta?.hypothesis ?? '',
+          approvalIds: meta?.approvalId ? [meta.approvalId] : [],
+        })
+      }
+    }
     const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onDriverStart, meta)
     // R42 写后独立新鲜回读鉴定：仅链路受理/回显/无回读 → readNow 新鲜回读，不通过不得标成功。
     if (!controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
@@ -251,13 +275,27 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         outcome.ok = false
         outcome.ack = 'unverified'
         outcome.message = `${outcome.message}; ${fresh.message}`
+        // 写响应回显不是独立回读；fresh 验证失败后不得把 echo 留在 readback 字段。
+        outcome.readback = null
         node.state = 'error'
         node.lastError = fresh.message
+        this.resettleWriteAttempt(outcome.attemptId, 'rejected', outcome.message)
       }
       else if (fresh.readback != null && Number.isFinite(Number(fresh.readback))) {
         outcome.readback = Number(fresh.readback)
+        outcome.ack = 'readback-verified'
+        this.resettleWriteAttempt(outcome.attemptId, 'verified', outcome.message)
       }
     }
+    captureDirectFinish(directCapture, {
+      nodeId: id,
+      requestedValue: eng,
+      ok: outcome.ok,
+      ack: outcome.ack ?? null,
+      readback: outcome.readback,
+      message: outcome.message,
+      attemptId: outcome.attemptId ?? null,
+    })
     // Keep the cancelled task receipt separate from the eventual driver response.
     // An accepted driver write still needs the ordinary safety lock and ledgers.
     const driverOutcome = outcome.driverOutcome ?? outcome

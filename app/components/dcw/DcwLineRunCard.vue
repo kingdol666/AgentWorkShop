@@ -33,22 +33,48 @@ const emit = defineEmits<{ start: [], stop: [], refresh: [] }>()
 const lineProductId = defineModel<string>('productId', { required: true })
 const lineRecipeId = defineModel<string>('recipeId', { required: true })
 const driftRecoverBusy = ref(false)
-const drift = computed(() => props.ls.drift ?? null)
+const drift = computed(() => props.ls.active ? props.ls.drift ?? null : null)
 const driftedNodes = computed(() => drift.value?.status === 'drifted' ? drift.value.drifted : [])
+const unknownNodes = computed(() => drift.value?.unknown ?? [])
+const controlledNodes = computed(() => drift.value?.controlled ?? [])
 
 function confirmDriftRecovery(): void {
   if (!props.ls.recipeId || driftedNodes.value.length === 0 || driftRecoverBusy.value) return
+  const evidence = [
+    `${t('dcwDetail.driftDesc')} ${driftedNodes.value.map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ')}`,
+    unknownNodes.value.length ? `${t('dcwDetail.driftUnknown')}: ${unknownNodes.value.map(d => `${d.nodeName}:${d.reason ?? 'unknown'}`).join('; ')}` : '',
+    controlledNodes.value.length ? `controlled: ${controlledNodes.value.map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ')}` : '',
+  ].filter(Boolean).join('\n')
   Modal.confirm({
     title: t('dcwDetail.driftRecoverConfirm'),
-    content: `${t('dcwDetail.driftDesc')} ${driftedNodes.value.map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ')}`,
+    content: evidence,
     okText: t('dcwDetail.driftRecover'),
     cancelText: t('common.cancel'),
     okButtonProps: { danger: true },
     onOk: async () => {
       driftRecoverBusy.value = true
       try {
-        await apiFetch({ base: `/api/workshop/dcw/recipes/${encodeURIComponent(props.ls.recipeId!)}/apply`, init: { method: 'POST', body: JSON.stringify({}) } })
-        message.success(t('dcwDetail.driftRecoverRequested'))
+        const result = await apiFetch<{ pending?: boolean, run?: { results?: Array<{ ok: boolean, verify?: { verdict?: string } }> } }>({
+          base: `/api/workshop/dcw/recipes/${encodeURIComponent(props.ls.recipeId!)}/apply`,
+          init: {
+            method: 'POST',
+            body: JSON.stringify({
+              recovery: true,
+              runId: props.ls.runId,
+              expectedCheckedAt: drift.value?.checkedAt,
+              reason: '操作员在漂移页核对证据后确认恢复活动批次冻结基线',
+            }),
+          },
+        })
+        if (result.pending) {
+          message.info(t('dcwDetail.driftRecoverRequested'))
+        }
+        else {
+          const results = result.run?.results ?? []
+          const green = results.filter(r => r.ok && (r.verify?.verdict === 'verified' || r.verify?.verdict === undefined)).length
+          if (results.length > 0 && green === results.length) message.success(t('dcwDetail.driftRecoverRequested'))
+          else message.warning(`${t('dcwDetail.driftRecoverRequested')} (${green}/${results.length})`)
+        }
         emit('refresh')
       }
       catch (err) {

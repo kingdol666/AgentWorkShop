@@ -72,6 +72,8 @@ import { configureMesDatasets, defaultDatasetsDir } from '../services/workshop/m
 import { configureAnalysisRepo } from '../services/workshop/analysis/analysis.repo'
 import { configureMesHooks } from '../services/workshop/mes/mes-hook'
 import { reconcileDispatchCards } from '../services/workshop/optimization/dispatch.service'
+import { reconcilePendingTuning } from '../services/workshop/dcw/tuning-history/store'
+import { reconcileOpenWriteAttempts } from '../services/workshop/dcw/write-attempt-ledger'
 
 declare global {
 
@@ -177,6 +179,25 @@ export default function workshopPlugin(nitroApp: {
 
   // AML 自动建模平台:装配仓储 + 中断作业恢复 + GC 定时器(见 services/workshop/aml)
   configureAmlRuntime(db, dataDir)
+  // R70 启动对账：不触碰控制器、不自动重发；写尝试与调控投影各自独立收口。
+  try {
+    const writeReport = reconcileOpenWriteAttempts(db)
+    if (writeReport.notSent.length || writeReport.unknown.length) {
+      console.warn(`[workshop] R70 写尝试启动对账:not_sent=${writeReport.notSent.length} unknown=${writeReport.unknown.length}(不自动重发)`)
+    }
+  }
+  catch (err) {
+    console.warn('[workshop] R70 写尝试启动对账失败(不阻断启动):', err instanceof Error ? err.message : err)
+  }
+  try {
+    const tuningReport = reconcilePendingTuning(db)
+    if (tuningReport.notSent.length || tuningReport.unknown.length) {
+      console.warn(`[workshop] R70 调控历史启动对账:not_sent=${tuningReport.notSent.length} unknown=${tuningReport.unknown.length}(不自动重发)`)
+    }
+  }
+  catch (err) {
+    console.warn('[workshop] R70 调控历史启动对账失败(不阻断启动):', err instanceof Error ? err.message : err)
+  }
   recoverInterruptedJobs()
   startAmlRetentionTimer()
   // AW-02:RSI 干预到期自动判定调度器(AML_SCHEDULER_INTERVAL_MS>0 开启;默认关闭)

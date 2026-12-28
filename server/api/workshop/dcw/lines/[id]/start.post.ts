@@ -20,7 +20,9 @@ export default defineApiHandler(async (event) => {
   // 产线权限:开跑会向真实 PLC 下发全部配方参数,需「可操控」
   requireLineMode(user, id, 'operate')
   const body = await readBody<{ recipeId?: string }>(event) ?? {}
-  const run = await getDcwController().lineStart(id, String(body.recipeId ?? ''))
+  const run = await getDcwController().lineStart(id, String(body.recipeId ?? ''), {
+    source: 'manual', actor: user.id, actorName: user.name, hypothesis: '操作员人工开跑产线并下发活动配方',
+  })
   const failed = run.results.filter(r => !r.ok)
   if (run.results.length > 0 && failed.length === run.results.length) {
     const active = getDcwController().lineState(id)

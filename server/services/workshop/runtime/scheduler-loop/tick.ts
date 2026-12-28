@@ -6,7 +6,7 @@ import { SchedulerLoopState } from './state'
 import type { SupervisionSnapshot } from '../../agents/agent-interface'
 import { IDLE_TICK_CAP_MS, LEAD_DECISION_RETRY_MS, log } from './helpers'
 import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
-import { rootBudgetRenewal, rootEntryBudgetMs, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
+import { resolveRootTask, rootBudgetRenewal, rootEntryBudgetMs, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
 import { recordOrphanWriteAudit } from '../manager/orphan-write-audit'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { findModeTask } from '../execution-mode'
@@ -117,13 +117,22 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
     // 2026-10-28:此前的 listPending() 无任何过滤 —— 任意 channel 的一张待批单都会让
     // 本 channel 的每个超期根每 tick 顺延并提前 return(不派发/不判超时);hold 模式下
     // 一张无人处理的单可让全平台调度永久停摆。现在只统计本 channel 成员的待批。
-    const hitlPending = await (async () => {
+    const hitlRootIds = await (async () => {
+      const roots = new Set<string>()
       try {
         const { getToolApprovals } = await import('../../agents/tool-approvals')
         const memberIds = new Set(snapshot.members.map(m => m.agentId))
-        return getToolApprovals().listPending().some(a => memberIds.has(a.agentId))
+        const approvals = getToolApprovals()
+        for (const approval of approvals.listPending()) {
+          if (!memberIds.has(approval.agentId)) continue
+          const taskId = approvals.taskIdOf(approval.id)
+          if (!taskId) continue
+          const root = resolveRootTask(id => this.lead.taskEngine.get(id), taskId)
+          if (root) roots.add(root.id)
+        }
       }
-      catch { return false }
+      catch { /* no approval service: no deferral */ }
+      return roots
     })()
     if (generation !== this.lifecycleGeneration) return false
     const engine = this.lead.taskEngine
@@ -139,9 +148,8 @@ export abstract class SchedulerLoopTick extends SchedulerLoopState {
     }
     if (expiredRoots.length === 0) return false
     const MAX_HITL_DEFERRALS = 3
-    const deferrable = hitlPending
-      ? expiredRoots.filter(r => (this.hitlDeferrals.get(r.id) ?? 0) < MAX_HITL_DEFERRALS)
-      : []
+    const deferrable = expiredRoots.filter(r => hitlRootIds.has(r.id)
+      && (this.hitlDeferrals.get(r.id) ?? 0) < MAX_HITL_DEFERRALS)
     if (deferrable.length > 0) {
       // 2026-10-30 修复:原实现要求「全部可顺延」(deferrable.length === expiredRoots.length)
       // 才顺延 —— 只要有一根达顺延上限,连仍受审批保护的根一起 ROOT_TIMEOUT 处决,

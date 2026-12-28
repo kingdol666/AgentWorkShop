@@ -412,6 +412,7 @@ const { items: rdItems, gateItems: rdGateItems, decide: decideRecipeDispatch, de
     <DcwTuningHistoryPanel
       v-if="line"
       :line-id="lineId"
+      :recipe-id="lineRecipeId || undefined"
     />
 
     <!-- 新建产品弹窗 -->

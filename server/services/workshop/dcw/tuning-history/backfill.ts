@@ -12,7 +12,7 @@ import { getDcwLineRepo } from '../dcw-line.repo'
 import { environmentFromLine, diffParams, summarizeDispatchFromResults } from './assemble'
 import {
   appendAssessmentToRecords, appendDefinition, appendDispatch, appendJudgmentToRecords,
-  appendRollbackEvent, appendTuningRefs, beginTuningAction, findRecordIdsByRef, getRecordById,
+  appendRollbackEvent, appendTuningEvent, appendTuningRefs, beginTuningAction, findRecordIdsByRef, getRecordById,
 } from './store'
 import type { TuningAssessment, TuningChange, TuningJudgment } from './types'
 
@@ -29,6 +29,29 @@ export interface BackfillReport {
 
 function legacyId(key: string): string {
   return `th-${createHash('sha256').update(key).digest('hex').slice(0, 8)}`
+}
+
+function legacyComplete(db: DatabaseSync, actionId: string): boolean {
+  try {
+    return Boolean(db.prepare('SELECT 1 AS hit FROM tuning_events WHERE action_id = ? AND type = \'legacy.complete\' LIMIT 1').get(actionId))
+  }
+  catch { return false }
+}
+
+function alreadyCovered(db: DatabaseSync, actionId: string): boolean {
+  const record = getRecordById(db, actionId)
+  if (!record) return false
+  // 真实在线写入产生的同源版本/批次档案优先于 legacy 回填，不能被回填复制一份。
+  return record.origin !== 'legacy' || legacyComplete(db, actionId)
+}
+
+function markLegacyComplete(db: DatabaseSync, actionId: string): void {
+  appendTuningEvent(db, {
+    actionId,
+    type: 'legacy.complete',
+    sourceId: 'complete',
+    payload: { completed: true },
+  })
 }
 
 function baselineForRun(recipe: RecipeView, run: RecipeRunView, opts: OptimizationRecord[]): RecipeView['params'] {
@@ -110,7 +133,8 @@ export function backfillTuningHistory(db: DatabaseSync, opts: { dryRun?: boolean
       report.skippedIncomplete++
       continue
     }
-    if (findRecordIdsByRef(db, 'run', runId).length > 0) {
+    const existingRunIds = findRecordIdsByRef(db, 'run', runId)
+    if (existingRunIds.some(id => alreadyCovered(db, id))) {
       report.skippedExisting++
       continue
     }
@@ -213,6 +237,7 @@ export function backfillTuningHistory(db: DatabaseSync, opts: { dryRun?: boolean
       }
     }
     if (getRecordById(db, handle.actionId)) {
+      markLegacyComplete(db, handle.actionId)
       report.createdRuns++
       report.createdRecordIds.push(handle.actionId)
     }
@@ -226,7 +251,7 @@ export function backfillTuningHistory(db: DatabaseSync, opts: { dryRun?: boolean
       const existing = db.prepare(
         'SELECT id FROM tuning_records WHERE recipe_id = ? AND result_recipe_version = ? AND kind IN (\'update\',\'rollback\')',
       ).get(recipe.id, row.version) as { id: string } | undefined
-      if (existing) {
+      if (existing && alreadyCovered(db, existing.id)) {
         report.skippedExisting++
         continue
       }
@@ -279,6 +304,7 @@ export function backfillTuningHistory(db: DatabaseSync, opts: { dryRun?: boolean
         rationale: String(row.description ?? ''),
         sourceId: `legacy-definition:${recipe.id}:v${row.version}`,
       })
+      markLegacyComplete(db, handle.actionId)
       report.createdVersions++
       report.createdRecordIds.push(handle.actionId)
     }

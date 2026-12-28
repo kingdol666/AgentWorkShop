@@ -14,7 +14,6 @@
 import { createId } from './twin/contracts'
 import { getAmlRuntime } from './runtime'
 import type { IdentifiabilityVerdict } from './identifiability'
-import { captureOperationEvidence } from '../daq/provenance-evidence'
 import { attributeProposal } from '../experience/parameter-proposal'
 import type { CriterionBasis, CriterionDirection, CriterionOp, DcwWriteCriterion } from '@/shared/dcw-protocol'
 import { captureAssessmentAttached } from '../dcw/tuning-history'
@@ -328,7 +327,10 @@ export function attachAssessment(
     // 批次 N2：判定落地后异步采集 DAQ 前后窗证据（失败只影响快照，不改判定语义）
     try {
       const db = getAmlRuntime().db
-      void captureOperationEvidence(db, id).catch(() => {})
+      // 延迟导入：dry-run/回填等只读调用不应在导入台账模块时拉起 TSDB 适配器。
+      void import('../daq/provenance-evidence')
+        .then(({ captureOperationEvidence }) => captureOperationEvidence(db, id))
+        .catch(() => {})
       // 批次 M3：建议归因（只有显式挂 proposal_id 的干预）
       const row = db.prepare('SELECT proposal_id AS proposalId FROM intervention_events WHERE id = ?').get(id) as { proposalId?: string } | undefined
       if (row?.proposalId) {

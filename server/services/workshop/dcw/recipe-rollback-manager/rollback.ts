@@ -9,7 +9,8 @@ import { COOLDOWN_MS } from './helpers'
 import { getDcwNodeRepo } from '../dcw-node.repo'
 import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { recordOps } from '../../ops/ops'
-import { captureRollbackExecuted } from '../tuning-history'
+import { captureRollbackExecuted, beginRollbackAction, captureDirectFinish } from '../tuning-history'
+import { getActiveLineRun } from '../line-run'
 
 export abstract class RecipeRollBackManagerRollback extends RecipeRollBackManagerJudge {
   /** 回退一条优化记录:目标 = 该记录的 from 值(设定前基线) */
@@ -183,7 +184,51 @@ export abstract class RecipeRollBackManagerRollback extends RecipeRollBackManage
 
   protected async writeViaController(nodeId: string, eng: number, meta: DcwWriteMeta & { rollbackOf?: string }, approvalId?: string, toAnchorId?: string): Promise<void> {
     const { getDcwController } = await import('../dcw-controller')
-    const outcome = await getDcwController().write(nodeId, eng, null, meta)
+    let handle = null
+    try {
+      const node = getDcwNodeRepo().byId(nodeId)
+      const active = node?.lineId ? getActiveLineRun(node.lineId) : null
+      const repo = getDcwRecipeRepo()
+      const recipe = (active?.recipeId ? repo.byId(active.recipeId) : undefined)
+        ?? repo.list().find(r => r.params.some(p => p.nodeId === nodeId))
+      if (recipe) {
+        handle = beginRollbackAction({
+          recipeBefore: recipe,
+          actor: {
+            by: meta.source === 'agent' ? 'agent' : meta.source === 'manual' ? 'user' : 'system',
+            actor: meta.actor,
+            actorName: meta.actorName,
+          },
+          rationale: meta.hypothesis ?? '回退恢复设备基线',
+          origin: 'recovery',
+        })
+      }
+    }
+    catch { /* history must not block rollback */ }
+    let outcome: Awaited<ReturnType<ReturnType<typeof getDcwController>['write']>>
+    try {
+      outcome = await getDcwController().write(nodeId, eng, null, meta)
+    }
+    catch (err) {
+      captureDirectFinish(handle, {
+        nodeId,
+        requestedValue: eng,
+        ok: false,
+        ack: 'unverified',
+        readback: null,
+        message: err instanceof Error ? err.message : String(err),
+      })
+      throw err
+    }
+    captureDirectFinish(handle, {
+      nodeId,
+      requestedValue: eng,
+      ok: outcome.ok,
+      ack: outcome.ack ?? null,
+      readback: outcome.readback,
+      message: outcome.message,
+      attemptId: outcome.attemptId ?? null,
+    })
     if (outcome.ok === false)
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `回退下发未通过回读校验: ${outcome.message}`)
     if (toAnchorId || approvalId) {

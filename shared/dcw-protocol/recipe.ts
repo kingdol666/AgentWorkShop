@@ -290,6 +290,8 @@ export interface RecipeRunView {
     verify?: { verdict: 'verified' | 'unverified' | 'failed', attempts: number }
     /** 设备独立回读值（若有）；不得把写回显值写入此字段 */
     readback?: number | null
+    /** 持久写尝试账本 id（与 tuning attempt.started / 审计同源） */
+    attemptId?: string
   }>
   /** 批次 ACK 鉴定汇总(2026-10-08;历史批次缺省) */
   ackSummary?: { verified: number, unverified: number, failed: number, total: number }

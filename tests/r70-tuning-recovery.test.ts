@@ -12,7 +12,7 @@ delete process.env.AW_BENCH_MODE
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const {
-  beginTuningAction, appendTuningEvent, getRecordById, listAllRecords,
+  beginTuningAction, appendTuningEvent, appendDispatch, getRecordById, listAllRecords,
   reconcilePendingTuning, rebuildTuningProjection, queryTuningHistory,
 } = await import('../server/services/workshop/dcw/tuning-history/store')
 const { captureDispatchStart, captureAttemptStarted } = await import('../server/services/workshop/dcw/tuning-history')
@@ -117,4 +117,57 @@ test('关闭开关不创建新事件，读取旧记录仍可用；恢复后不�
   finally {
     delete process.env.AW_TUNING_HISTORY_DISABLED
   }
+})
+
+test('定义-only 记录完整收口；rollback+dispatch 在设备腿未执行时由启动对账标 not_sent', () => {
+  const upd = beginTuningAction(db, {
+    kind: 'update', lineId: line.id, productId: 'pd-rec', recipeId: 'rc-rec', environment: 'sil',
+    baselineParams: recipe.params, resultRecipeVersion: 4, definitionStatus: 'committed', rationale: '定义更新',
+  })!
+  const u = getRecordById(db, upd.actionId)!
+  assert.equal(u.status, 'closed')
+  assert.equal(u.executionStatus, 'not_applicable')
+  assert.equal(u.completeness, 'complete')
+
+  const rb = beginTuningAction(db, {
+    kind: 'rollback', lineId: line.id, productId: 'pd-rec', recipeId: 'rc-rec', environment: 'sil',
+    baselineParams: recipe.params, resultRecipeVersion: 3, definitionStatus: 'committed',
+    executionRequired: true, rationale: '定义已回退但尚未下发设备',
+  })!
+  assert.notEqual(getRecordById(db, rb.actionId)!.status, 'closed', 'rollback+dispatch 定义提交后仍等待设备腿')
+  const report = reconcilePendingTuning(db)
+  assert.ok(report.notSent.includes(rb.actionId))
+  const after = getRecordById(db, rb.actionId)!
+  assert.equal(after.executionStatus, 'not_sent')
+  assert.equal(after.dispatch, null)
+
+  const disp = beginTuningAction(db, {
+    kind: 'rollback', lineId: line.id, productId: 'pd-rec', recipeId: 'rc-rec', environment: 'sil',
+    baselineParams: recipe.params, resultRecipeVersion: 3, definitionStatus: 'committed',
+    executionRequired: true,
+  })!
+  appendDispatch(db, disp.actionId, {
+    runId: 'rr-rollback-test', dispatch: {
+      at: new Date().toISOString(), total: 1, verified: 1, unverified: 0, failed: 0,
+      runIds: ['rr-rollback-test'], approvalIds: ['ap-test'],
+      perNode: [{ attemptId: 'wat-test', nodeId: 'dw-rec', requestedValue: 10, readbackValue: 10, transportAck: 'readback-verified', independentReadback: true, ok: true, status: 'verified' }],
+    },
+  })
+  const d = getRecordById(db, disp.actionId)!
+  assert.equal(d.executionStatus, 'accepted')
+  assert.equal(d.verificationStatus, 'verified')
+  assert.equal(d.dispatch?.perNode[0]?.attemptId, 'wat-test')
+})
+
+test('重复事件可修复丢失的派生投影，不改变事件账本', () => {
+  const h = beginTuningAction(db, { kind: 'update', lineId: line.id, productId: 'pd-rec', recipeId: 'rc-rec', environment: 'sil', baselineParams: recipe.params, rationale: '投影修复' })!
+  db.prepare('DELETE FROM tuning_record_refs WHERE record_id = ?').run(h.actionId)
+  db.prepare('DELETE FROM tuning_records WHERE id = ?').run(h.actionId)
+  assert.equal(getRecordById(db, h.actionId), null)
+  const dup = appendTuningEvent(db, {
+    actionId: h.actionId, type: 'intent', sourceId: 'intent',
+    payload: { record: h.record, sourceEventKey: h.record.sourceEventKey },
+  })
+  assert.equal(dup.duplicate, true)
+  assert.ok(getRecordById(db, h.actionId), '重复事件应顺带修复投影')
 })

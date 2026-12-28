@@ -188,7 +188,6 @@ export async function toolRecipePropose(agentId: string, args: {
     return { text: `无权提交配方 ${recipeId} 的整包方案(需持有该配方的绑定或其产线的配方管理权;找 lead 授予)。`, isError: true }
   }
   const line = getDcwLineRepo().byId(recipe.lineId)
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
 
   // ---------- ③ AML 活动硬闸(时间互斥:活动期间禁止整包下发,降级为建议报告) ----------
   const activity = amlActivityForLine(recipe.lineId)
@@ -377,6 +376,7 @@ export async function toolRecipePropose(agentId: string, args: {
   }
 
   // ---------- ⑦b 仅下发审批选定包中的节点 ----------
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
   let run
   try {
     // mirror toolRecipeApply 实际下发路径:trial 语义(整批候选、不写配方版本),overrides 限配方内节点;

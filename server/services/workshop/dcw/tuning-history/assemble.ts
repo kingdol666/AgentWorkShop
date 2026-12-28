@@ -239,8 +239,9 @@ export function buildInitialRecord(input: BeginTuningActionInput): TuningRecordV
     rationale: String(input.rationale ?? ''),
     expected: normalizeExpected(input.expected),
     historyRefs: normalizeHistoryRefs(input.historyRefs),
+    executionRequired: input.executionRequired ?? (kind === 'trial' || kind === 'apply' || kind === 'direct'),
     definitionStatus: input.definitionStatus ?? (kind === 'trial' || kind === 'apply' || kind === 'direct' ? 'not_applicable' : 'unknown'),
-    executionStatus: kind === 'update' ? 'not_applicable' : 'pending',
+    executionStatus: kind === 'update' || (kind === 'rollback' && input.executionRequired === false) ? 'not_applicable' : 'pending',
     verificationStatus: 'not_applicable',
     dispatch: null,
     judgments: [],
@@ -362,9 +363,16 @@ export function deriveOutcome(record: Pick<TuningRecordV1, 'assessments' | 'expe
 function recompute(record: TuningRecordV1): TuningRecordV1 {
   record.judgeSummary = summarizeJudges(record.judgments, Boolean(record.dispatch))
   record.outcome = deriveOutcome(record)
+  const definitionOnly = (record.kind === 'update' || record.kind === 'rollback') && record.executionRequired !== true
   if (record.rolledBack) {
     record.status = 'rolled-back'
     record.closedAt ??= record.updatedAt
+  }
+  else if (definitionOnly && (record.definitionStatus === 'committed' || record.definitionStatus === 'unchanged')) {
+    record.status = 'closed'
+    record.closedAt ??= record.updatedAt
+    record.executionStatus = 'not_applicable'
+    record.completeness = record.origin === 'legacy' ? 'legacy' : 'complete'
   }
   else if (record.judgments.length > 0 || record.assessments.length > 0) {
     record.status = 'judged'
@@ -374,10 +382,6 @@ function recompute(record: TuningRecordV1): TuningRecordV1 {
   }
   else if (record.dispatch) {
     record.status = record.executionStatus === 'failed' ? 'failed' : 'dispatched'
-  }
-  else if (record.definitionStatus === 'committed' || record.definitionStatus === 'unchanged') {
-    record.status = record.kind === 'update' || record.kind === 'rollback' ? 'closed' : record.status
-    record.closedAt ??= (record.kind === 'update' || record.kind === 'rollback') ? record.updatedAt : record.closedAt
   }
   if (record.dispatch) {
     const total = record.dispatch.total
@@ -446,7 +450,12 @@ export function foldTuningEvents(events: TuningEventRow[]): TuningRecordV1 | nul
         record.dispatch = dispatch
         record.dispatchedAt ??= dispatch.at
         const total = dispatch.total
-        if (total > 0 && dispatch.verified === total) {
+        const unknownCount = dispatch.perNode.filter(a => a.status === 'unknown').length
+        if (unknownCount > 0) {
+          record.executionStatus = 'unknown'
+          record.verificationStatus = 'unknown'
+        }
+        else if (total > 0 && dispatch.verified === total) {
           record.executionStatus = 'accepted'
           record.verificationStatus = 'verified'
         }
