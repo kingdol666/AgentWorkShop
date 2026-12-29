@@ -128,7 +128,7 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
-      version: 'v0.39.1',
+      version: 'v0.39.2',
       date: '2026-12-29',
       title: '内置 MCP 插件、R72 实机闭环与采集调度修复',
       points: [
@@ -174,13 +174,13 @@ const zh: Copy = {
   ],
   releasePrinciples: [
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
-    { title: '验收边界', detail: 'v0.39.1 R72 在真实 OpenPLC + PlantSim SIL 上完成闭环优化/历史记录/Agent 学习全链；统计 underpowered/uncertain 如实记录，桌面重启待批 HITL 为 fail-closed 清账边界；Mimosa 未执行，且非物理 HIL/生产准入。' },
+    { title: '验收边界', detail: 'v0.39.2 R72 在真实 OpenPLC + PlantSim SIL 上完成闭环优化/历史记录/Agent 学习全链；统计 underpowered/uncertain 如实记录，桌面重启待批 HITL 为 fail-closed 清账边界；Mimosa 未执行，且非物理 HIL/生产准入。' },
   ],
-  distribution: 'v0.39.1 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
+  distribution: 'v0.39.2 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
-  evidenceLatest: 'v0.39.1 R72 在真实 OpenPLC Runtime v4.4.1 + PlantSim SIL 上完成两轮真实模型闭环试验（第 2 轮携带非空 historyRefs）、人工裁决固化 v2 与整批 3/3 独立回读；调控档案/回执/7 条语义记忆可检索，HITL 经桌面 Computer Use 完成。',
+  evidenceLatest: 'v0.39.2 R72 在真实 OpenPLC Runtime v4.4.1 + PlantSim SIL 上完成两轮真实模型闭环试验（第 2 轮携带非空 historyRefs）、人工裁决固化 v2 与整批 3/3 独立回读；调控档案/回执/7 条语义记忆可检索，HITL 经桌面 Computer Use 完成。',
   evidenceLinks: [
     { title: '阅读 R72 真实场景闭环优化实机验收报告', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md' },
     { title: '阅读 v0.39.0 最终验收报告', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r70-final-acceptance/REPORT.md' },
@@ -266,7 +266,7 @@ const en: Copy = {
   releaseTitle: 'Source changes and downloads',
   releases: [
     {
-      version: 'v0.39.1',
+      version: 'v0.39.2',
       date: '2026-12-29',
       title: 'Built-in MCP plugin, R72 closed loop and DAQ fixes',
       points: [
@@ -321,13 +321,13 @@ const en: Copy = {
   ],
   releasePrinciples: [
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
-    { title: 'Acceptance boundary', detail: 'v0.39.1 R72 completed the closed-loop optimization / tuning-history / agent-learning chain on real OpenPLC + PlantSim SIL; statistical underpowered/uncertain results are reported honestly, pending-HITL restart fail-closed cleanup is documented, Mimosa is not run, and this is not physical HIL or production admission.' },
+    { title: 'Acceptance boundary', detail: 'v0.39.2 R72 completed the closed-loop optimization / tuning-history / agent-learning chain on real OpenPLC + PlantSim SIL; statistical underpowered/uncertain results are reported honestly, pending-HITL restart fail-closed cleanup is documented, Mimosa is not run, and this is not physical HIL or production admission.' },
   ],
-  distribution: 'v0.39.1 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
+  distribution: 'v0.39.2 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',
-  evidenceLatest: 'v0.39.1 R72 completed two governed real-model trials on real OpenPLC Runtime v4.4.1 + PlantSim SIL (round 2 carried non-empty historyRefs), an operator-adjudicated v2 update and full-batch 3/3 independent readback; tuning records/receipts/7 semantic memories were retrievable and HITL ran via desktop Computer Use.',
+  evidenceLatest: 'v0.39.2 R72 completed two governed real-model trials on real OpenPLC Runtime v4.4.1 + PlantSim SIL (round 2 carried non-empty historyRefs), an operator-adjudicated v2 update and full-batch 3/3 independent readback; tuning records/receipts/7 semantic memories were retrievable and HITL ran via desktop Computer Use.',
   evidenceLinks: [
     { title: 'Read the R72 real-scenario closed-loop acceptance report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md' },
     { title: 'Read the v0.39.0 final acceptance report', href: 'https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r70-final-acceptance/REPORT.md' },

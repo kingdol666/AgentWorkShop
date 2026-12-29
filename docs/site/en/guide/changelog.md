@@ -1,10 +1,14 @@
-## v0.39.1 — Built-in MCP plugin, R72 acceptance and DAQ/simulator fixes (2026-12-29)
+## v0.39.2 — Built-in MCP plugin, R72 acceptance and DAQ/simulator fixes (2026-12-29)
 
 - **Built-in MCP adapter plugin (#459)**: built-in `mcp-adapter` starts a Streamable HTTP MCP server (default `127.0.0.1:3920/mcp`) with access-token or platform user-token auth, `mcp.enabled` master switch and hot-reload session handoff; shares a 297-tool catalog with stdio, and all 9 built-in skills are MCP-first with export to a standalone skills repo. Simulator evidence, not physical HIL.
 - **DAQ scheduling and live readings**: rotating scan start with longest-waiting due points prioritized; late snapshots/frames no longer overwrite newer readings; line/template switches clear old caches.
 - **PLC simulator fixes**: fixed RTU FC16 fragmented-write length parsing and disconnect/rebind socket cleanup on fault windows and preset switches; MQTT broker passes binary frames only.
 
 - **Real-scenario closed loop**: installed 0.39.0 desktop + real OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash`: PLC node creation, recipe start with 3/3 readback, two governed trials (cold-start history → Z3 216→218 keep; history/shared-memory learning + non-empty historyRefs → 218→219 uncertain), operator-adjudicated v2 update and full-batch 3/3 independent readback; records/receipts/memories retrievable during and after execution; HITL via desktop Computer Use. SIL evidence only. [Report](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
+
+## v0.39.1 — R72 real-scenario closed-loop acceptance and desktop CUA operations (2026-12-29)
+
+- **R72 acceptance (#458)**: real OpenPLC + PlantSim SIL + `ustc/qwen-flash`: governed trials, operator-adjudicated v2 solidification and full-batch 3/3 independent readback; records/receipts/semantic memories retrievable; HITL via desktop Computer Use. Built-in MCP plugin (#459) and DAQ scheduling/reading/RTU fixes (#460) ship together in v0.39.2. [Report](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
 
 ## v0.39.0 — R70 tuning history, RSI v3 and unified industrial workbench (2026-12-29)
 

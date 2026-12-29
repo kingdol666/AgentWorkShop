@@ -1,10 +1,14 @@
-## v0.39.1 — 内置 MCP 插件、R72 实机验收与采集/模拟器修复（2026-12-29）
+## v0.39.2 — 内置 MCP 插件、R72 实机验收与采集/模拟器修复（2026-12-29）
 
 - **内置 MCP 适配插件（#459）**：内置 `mcp-adapter` 自启 Streamable HTTP MCP（默认 `127.0.0.1:3920/mcp`），接入令牌或平台用户 token 鉴权、`mcp.enabled` 总闸与热重载会话交接；与 stdio 共享 297 工具面，9 个内置 skills 适配纯 MCP 驱动并可导出独立 skills 仓库。模拟器证据，非物理 HIL。
 - **采集调度与实时读数**：扫描轮换与等待最久优先调度；迟到快照/历史帧不覆盖更新实时值，换线或换模板清理旧缓存。
 - **PLC 模拟器修复**：修复 RTU FC16 分片写长度计算与断链重连/预设切换连接清理；MQTT broker 仅传二进制帧。
 
 - **真实场景闭环**：安装版桌面 0.39.0 + 真实 OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash`：PLC 节点创建、配方开跑 3/3 回读、两轮受治理试验（冷启动查史 → Z3 216→218 keep；查史/记忆学习 + 非空 historyRefs → 218→219 uncertain）、人工裁决固化 v2 与整批 3/3 独立回读；档案/回执/记忆可检索，HITL 经桌面 Computer Use 完成。仅 SIL 证据。 [报告](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
+
+## v0.39.1 — R72 真实场景闭环优化实机验收与桌面 CUA 作业（2026-12-29）
+
+- **R72 实机验收（#458）**：真实 OpenPLC + PlantSim SIL + `ustc/qwen-flash`：受治理闭环试验、人工裁决固化 v2 与整批 3/3 独立回读；档案/回执/语义记忆可检索，HITL 经桌面 Computer Use 完成。内置 MCP 插件（#459）与采集调度/读数/RTU 修复（#460）在 v0.39.2 一并发布。 [报告](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
 
 ## v0.39.0 — R70 调控历史、RSI v3 与统一工业工作台（2026-12-29）
 
