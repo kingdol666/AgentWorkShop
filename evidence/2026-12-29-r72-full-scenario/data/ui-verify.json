@@ -1,0 +1,54 @@
+{
+  "at": "2026-12-29T04:55:09.300Z",
+  "base": "http://127.0.0.1:59660",
+  "steps": [
+    {
+      "name": "dashboard renders",
+      "ok": true,
+      "detail": {
+        "len": 3732
+      }
+    },
+    {
+      "name": "line console shows R72 recipe",
+      "ok": true,
+      "detail": {
+        "hasRecipe": true,
+        "hasHistory": true
+      }
+    },
+    {
+      "name": "tuning history panel",
+      "ok": true,
+      "detail": {
+        "scrolled": true,
+        "hasRecord": true,
+        "sample": "跳到主要内容\n运行\n协作\n生产\n分析\n知识\n管理\nAgentWorkShop\n生产\n数采中心\n产线运营\n数字孪生\n快捷入口\n仪表盘\nAgent 工作台\nv0.39.0\ndev\n数采中心\n仪表盘\n产线作业 ln-46b49\n后端正常\n3ms\n63\n语言\n简体中文\nA\nadmin\nADMIN\n\nAGENTWORKSHOP / LINE OPERATIONS\n\nOpenPLC·BOPET-1 双向拉伸薄"
+      }
+    },
+    {
+      "name": "daq page shows R72 node",
+      "ok": true,
+      "detail": {
+        "len": 14423
+      }
+    },
+    {
+      "name": "session round1",
+      "ok": true,
+      "detail": {
+        "hasDeliverable": true,
+        "sample": "跳到主要内容\nA\n默认工作区\n频道会话列表 · 19\nOpenPLC·BOPET-1 闭环调优频道\n4 成员 · 0 会话\nR50·非产线·随机前端页面频道\n1 成员 · 1 会话（1 进行中）\nR50·OpenPLC 手动团队·参数优化频道\n3 成员 · 5 会话（5 进行中）\nR64·OpenPLC·GLM-5.3"
+      }
+    },
+    {
+      "name": "session round2",
+      "ok": true,
+      "detail": {
+        "hasDeliverable": true,
+        "sample": "跳到主要内容\nA\n默认工作区\n频道会话列表 · 19\nOpenPLC·BOPET-1 闭环调优频道\n4 成员 · 0 会话\nR50·非产线·随机前端页面频道\n1 成员 · 1 会话（1 进行中）\nR50·OpenPLC 手动团队·参数优化频道\n3 成员 · 5 会话（5 进行中）\nR64·OpenPLC·GLM-5.3"
+      }
+    }
+  ],
+  "allOk": true
+}

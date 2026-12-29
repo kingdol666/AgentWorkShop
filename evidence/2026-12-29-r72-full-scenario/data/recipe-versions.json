@@ -1,0 +1,73 @@
+{
+  "versions": [
+    {
+      "version": 1,
+      "at": "2026-12-29T12:00:03.615+08:00",
+      "by": "system",
+      "actorName": "system",
+      "description": "初始版本",
+      "params": [
+        {
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "value": 216,
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-02f6c69d",
+          "templateRef": "cw-ae897d9d",
+          "value": 80,
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "value": 100,
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        }
+      ],
+      "ledger": true
+    },
+    {
+      "version": 2,
+      "at": "2026-12-29T12:49:29.624+08:00",
+      "by": "agent",
+      "actorName": "R72 真实场景闭环优化/R72 工艺调优员·session·7",
+      "description": "人工裁决固化最佳 Z3=218°C。依据同工况调控史（lookupId=tlookup-a91e1f3f-c79）：th-615993da（trial 216→218°C，回读证实 1/1，判定 keep，雾度 1.18~1.24%→1.16%，降 ~0.04~0.05%，超 MDE=0.02%）；th-28b7996b（218→219°C，判定 uncertain，雾度无下降 Δ≈0.000%，+1°C 增益趋零）。故 218°C 为已验证有效最佳点，219°C 无额外收益，固化 218 并将设备从 219 拉回验证点。当前设备回读 219°C、配方定义仍 v1=216°C，不一致需消除。",
+      "params": [
+        {
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "value": 218,
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        },
+        {
+          "nodeId": "dw-02f6c69d",
+          "templateRef": "cw-ae897d9d",
+          "value": 80,
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "value": 100,
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        }
+      ],
+      "ledger": true,
+      "current": true
+    }
+  ]
+}

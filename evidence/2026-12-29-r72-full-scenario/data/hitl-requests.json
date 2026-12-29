@@ -1,0 +1,74 @@
+[
+  {
+    "id": "ap-bf642898",
+    "kind": "dcw-approval",
+    "title": "配方试验(整批候选)下发审批",
+    "status": "failed",
+    "session_id": "",
+    "task_id": "",
+    "agent_id": "5f2f2e89-3fe1-46b3-a363-6ba4a53be736",
+    "created_at": "2026-12-29T12:10:41.298+08:00",
+    "resolved_at": "2026-12-29T12:25:31.073+08:00",
+    "decision_json": "{}"
+  },
+  {
+    "id": "ap-ac8dbfab",
+    "kind": "dcw-approval",
+    "title": "配方试验(整批候选)下发审批",
+    "status": "approved",
+    "session_id": "",
+    "task_id": "",
+    "agent_id": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+    "created_at": "2026-12-29T12:37:19.236+08:00",
+    "resolved_at": "2026-12-29T12:38:27.379+08:00",
+    "decision_json": "{\"decisionId\":\"96f1b94f-23ee-441a-9e9a-b1ba2cebd479\",\"via\":\"hitl/respond\",\"by\":\"a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0\",\"byName\":\"admin\",\"requestType\":\"approval\",\"approved\":true,\"confirmed\":true,\"cancelled\":false,\"answers\":[{\"id\":\"\",\"answer\":\"R72 人工审批：核对冷启动查史回执 tlookup-8168d9b8-f03(empty) 与单步 Z3 +2C(216->218，窗口/步限内)，批准试验下发并等待独立回读与雾度复测。\"}],\"comment\":\"R72 人工审批：核对冷启动查史回执 tlookup-8168d9b8-f03(empty) 与单步 Z3 +2C(216->218，窗口/步限内)，批准试验下发并等待独立回读与雾度复测。\"}"
+  },
+  {
+    "id": "ap-d5709a91",
+    "kind": "dcw-approval",
+    "title": "配方试验(整批候选)下发审批",
+    "status": "approved",
+    "session_id": "",
+    "task_id": "",
+    "agent_id": "e2378a6b-a15b-420d-a058-673616edcaa6",
+    "created_at": "2026-12-29T12:43:49.895+08:00",
+    "resolved_at": "2026-12-29T12:44:24.524+08:00",
+    "decision_json": "{\"decisionId\":\"b51f38e9-a225-4fa6-80fd-536116c71b4a\",\"via\":\"hitl/respond\",\"by\":\"a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0\",\"byName\":\"admin\",\"requestType\":\"approval\",\"approved\":true,\"confirmed\":true,\"cancelled\":false,\"answers\":[{\"id\":\"\",\"answer\":\"R72 第2轮人工审批：核对历史回执 tlookup-e6bc92ed-16f 与记录 th-615993da，批准 Z3 218->219 小步同向试验并等待独立回读与雾度复测。\"}],\"comment\":\"R72 第2轮人工审批：核对历史回执 tlookup-e6bc92ed-16f 与记录 th-615993da，批准 Z3 218->219 小步同向试验并等待独立回读与雾度复测。\"}"
+  },
+  {
+    "id": "ap-5f829d50",
+    "kind": "dcw-approval",
+    "title": "配方参数写入审批",
+    "status": "approved",
+    "session_id": "",
+    "task_id": "",
+    "agent_id": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+    "created_at": "2026-12-29T12:48:51.775+08:00",
+    "resolved_at": "2026-12-29T12:49:29.612+08:00",
+    "decision_json": "{\"decisionId\":\"d06547ce-4e4f-46bd-9bcb-446c15762849\",\"via\":\"hitl/respond\",\"by\":\"a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0\",\"byName\":\"admin\",\"requestType\":\"approval\",\"approved\":true,\"confirmed\":true,\"cancelled\":false,\"answers\":[{\"id\":\"\",\"answer\":\"R72 第3轮人工裁决：依据 th-615993da(216->218 keep) 与 th-28b7996b(219 无效 uncertain)，批准将 Z3=218 固化到配方新版本 v2。\"}],\"comment\":\"R72 第3轮人工裁决：依据 th-615993da(216->218 keep) 与 th-28b7996b(219 无效 uncertain)，批准将 Z3=218 固化到配方新版本 v2。\"}"
+  },
+  {
+    "id": "ap-155c0ddc",
+    "kind": "dcw-approval",
+    "title": "配方下发审批",
+    "status": "approved",
+    "session_id": "",
+    "task_id": "",
+    "agent_id": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+    "created_at": "2026-12-29T12:50:52.588+08:00",
+    "resolved_at": "2026-12-29T12:51:34.406+08:00",
+    "decision_json": "{\"decisionId\":\"fc8a4c6c-3835-4917-9ff1-3cd050dce6fc\",\"via\":\"hitl/respond\",\"by\":\"a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0\",\"byName\":\"admin\",\"requestType\":\"approval\",\"approved\":true,\"confirmed\":true,\"cancelled\":false,\"answers\":[{\"id\":\"\",\"answer\":\"R72 第3轮人工审批：批准将 v2 配方（Z3=218/电晕80/张力100）整批下发到运行产线，核对 3/3 独立回读并消除设备 219 与配方 218 的偏差。\"}],\"comment\":\"R72 第3轮人工审批：批准将 v2 配方（Z3=218/电晕80/张力100）整批下发到运行产线，核对 3/3 独立回读并消除设备 219 与配方 218 的偏差。\"}"
+  },
+  {
+    "id": "ap-567f6622",
+    "kind": "dcw-approval",
+    "title": "配方下发审批",
+    "status": "rejected",
+    "session_id": "",
+    "task_id": "",
+    "agent_id": "a49e2ced-04e5-4dcc-96dc-7c44f991721e",
+    "created_at": "2026-12-29T12:51:04.223+08:00",
+    "resolved_at": "2026-12-29T12:53:17.226+08:00",
+    "decision_json": "{\"decisionId\":\"deb327d5-e481-4bf7-94a9-86a00dc6bc77\",\"via\":\"agent-tools/decide\",\"by\":\"a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0\",\"byName\":\"admin\",\"requestType\":\"approval\",\"approved\":false,\"confirmed\":false,\"cancelled\":false,\"answers\":[{\"id\":\"\",\"answer\":\"R72：v2 配方已由并行任务完成整批下发并 3/3 独立回读证实（批次 rr-1f48a0c7，审批 ap-155c0ddc，Z3=218），为避免重复下发拒绝本卡。\"}],\"comment\":\"R72：v2 配方已由并行任务完成整批下发并 3/3 独立回读证实（批次 rr-1f48a0c7，审批 ap-155c0ddc，Z3=218），为避免重复下发拒绝本卡。\"}"
+  }
+]

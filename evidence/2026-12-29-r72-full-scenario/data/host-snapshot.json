@@ -1,0 +1,1132 @@
+{
+  "ok": true,
+  "snapshot": {
+    "ts": 1798520239462,
+    "iso": "2026-12-29T04:57:19.462Z",
+    "timeMode": "accelerated",
+    "timeLabel": "accelerated soft-in-the-loop process model",
+    "simSpeed": 1,
+    "line": {
+      "id": "BOPET-OPENPLC-1",
+      "name": "BOPET-1 双向拉伸薄膜产线",
+      "controller": "OpenPLC Runtime v4.4.1 (native Windows)",
+      "program": "BopetLinePLC",
+      "scanMs": 50
+    },
+    "state": 3,
+    "stateName": "运行",
+    "tripCode": 0,
+    "tripName": "无",
+    "alarmWord1": 0,
+    "alarmWord2": 80,
+    "alarms": [],
+    "alarmsLatched": [
+      {
+        "name": "露点偏高",
+        "word": "word1",
+        "bit": 7,
+        "assertedAt": 1798518958196,
+        "lastSeenAt": 1798518959951,
+        "count": 18
+      },
+      {
+        "name": "膜厚超差",
+        "word": "word1",
+        "bit": 4,
+        "assertedAt": 1798518968250,
+        "lastSeenAt": 1798518970911,
+        "count": 28
+      },
+      {
+        "name": "膜厚偏薄",
+        "word": "word2",
+        "bit": 2,
+        "assertedAt": 1798518968250,
+        "lastSeenAt": 1798518971546,
+        "count": 34
+      },
+      {
+        "name": "张力过高",
+        "word": "word1",
+        "bit": 6,
+        "assertedAt": 1798518969538,
+        "lastSeenAt": 1798518970160,
+        "count": 7
+      },
+      {
+        "name": "温度偏差",
+        "word": "word1",
+        "bit": 3,
+        "assertedAt": 1798518982286,
+        "lastSeenAt": 1798518982783,
+        "count": 6
+      }
+    ],
+    "alarmEvents": [
+      {
+        "seq": 1044,
+        "ts": "2026-12-29T04:35:42.230Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "通信中断",
+        "word": "word1",
+        "bit": 8
+      },
+      {
+        "seq": 1045,
+        "ts": "2026-12-29T04:35:56.970Z",
+        "category": "alarm",
+        "type": "alarm-latch-reset",
+        "reason": "host-api",
+        "held": [
+          "通信中断"
+        ]
+      },
+      {
+        "seq": 1050,
+        "ts": "2026-12-29T04:35:58.196Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "露点偏高",
+        "word": "word1",
+        "bit": 7
+      },
+      {
+        "seq": 1054,
+        "ts": "2026-12-29T04:36:08.259Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "膜厚超差",
+        "word": "word1",
+        "bit": 4
+      },
+      {
+        "seq": 1055,
+        "ts": "2026-12-29T04:36:08.259Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "膜厚偏薄",
+        "word": "word2",
+        "bit": 2
+      },
+      {
+        "seq": 1058,
+        "ts": "2026-12-29T04:36:09.538Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "张力过高",
+        "word": "word1",
+        "bit": 6
+      },
+      {
+        "seq": 1062,
+        "ts": "2026-12-29T04:36:22.286Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "温度偏差",
+        "word": "word1",
+        "bit": 3
+      }
+    ],
+    "recipe": 1,
+    "recipeName": "P25 (25 µm 基准)",
+    "heatReadyPct": 99.80000000000001,
+    "thicknessErrorUm": 0.4,
+    "oeePct": 96.60000000000001,
+    "pv": {
+      "fld_dryer_temp_x10": 160,
+      "fld_dryer_dewpoint_x10": -42.1,
+      "fld_extruder_temp_x10": 279.90000000000003,
+      "fld_melt_temp_x10": 271.90000000000003,
+      "fld_melt_pressure_x10": 125.30000000000001,
+      "fld_screw_speed_rpm": 70,
+      "fld_chill_temp_x10": 24.900000000000002,
+      "fld_cast_thickness_x10": 284,
+      "fld_mdo_temp_x10": 130,
+      "fld_mdo_speed_x10": 120,
+      "fld_mdo_thickness_x10": 71,
+      "fld_tdo_z1_temp_x10": 170,
+      "fld_tdo_z2_temp_x10": 185,
+      "fld_tdo_z3_temp_x10": 218,
+      "fld_tdo_z4_temp_x10": 180,
+      "fld_rail_width_mm": 4200,
+      "fld_final_thickness_x10": 25.400000000000002,
+      "fld_line_speed_x10": 330.1,
+      "fld_winder_tension_x10": 99.9,
+      "fld_roll_diameter_mm_x10": 546,
+      "fld_wound_length_m": 963,
+      "fld_winder_speed_x10": 339.1,
+      "fld_corona_power_w": 960,
+      "fld_ambient_temp_x10": 24.900000000000002,
+      "fld_energy_kwh_x10": 1253.5,
+      "fld_output_tph_x100": 2.95,
+      "fld_yield_pct_x10": 99,
+      "fld_film_break_flag": 0,
+      "fld_comm_counter": 12020,
+      "fld_sim_time_s": 1332,
+      "fld_draw_ratio_x100": 11.200000000000001,
+      "fld_quality_score_x10": 97.5,
+      "fld_bits": 4031,
+      "fld_birefringence_dn_x10000": 0.1328,
+      "fld_tensile_md_mpa_x10": 224.70000000000002,
+      "fld_tensile_td_mpa_x10": 214.8,
+      "fld_elong_md_pct_x10": 130.3,
+      "fld_elong_td_pct_x10": 121.7,
+      "fld_haze_pct_x100": 1.16,
+      "fld_shrinkage_pct_x100": 0.84,
+      "fld_md_draw_x100": 100,
+      "fld_td_draw_x100": 100,
+      "fld_perf_index_x10": 63.2
+    },
+    "sp": {
+      "cmd_run": 1,
+      "cmd_reset": 0,
+      "cmd_estop": 0,
+      "cmd_recipe": 1,
+      "cmd_roll_change": 0,
+      "sp_dryer_temp_x10": 160,
+      "sp_dryer_dewpoint_x10": -40,
+      "sp_extruder_temp_x10": 280,
+      "sp_melt_pressure_limit_x10": 180,
+      "sp_screw_speed_rpm": 70,
+      "sp_chill_temp_x10": 25,
+      "sp_mdo_temp_x10": 130,
+      "sp_mdo_speed_x10": 120,
+      "sp_tdo_z1_temp_x10": 170,
+      "sp_tdo_z2_temp_x10": 185,
+      "sp_tdo_z3_temp_x10": 218,
+      "sp_tdo_z4_temp_x10": 180,
+      "sp_line_speed_x10": 300,
+      "sp_winder_tension_x10": 100,
+      "sp_thickness_x10": 25,
+      "sp_rail_width_mm": 4200,
+      "sp_corona_power_pct_x10": 80,
+      "sp_winder_roll_len_m": 6000
+    },
+    "derived": {
+      "birefringence_dn": 0.1328,
+      "birefringence_dn_x10000": 1328,
+      "birefringence": {
+        "key": "derived_birefringence_dn",
+        "label": "双折射率 Δn（性能孪生模型软测量，非实验室实测）",
+        "dn": 0.1328,
+        "dnX10000": 1328,
+        "unit": "Δn",
+        "modelOnly": true,
+        "method": "twin-model-soft-sensor",
+        "source": "plant performance twin mirrored via real PLC PV (Modbus/OPC-UA); model-computed, not laboratory measurement",
+        "inputs": {
+          "z2": 185,
+          "z3": 218,
+          "z4": 180,
+          "rail": 4200,
+          "speed": 330.1,
+          "tension": 99.9,
+          "thickness": 25.400000000000002,
+          "draw": 11.200000000000001,
+          "screw": 70,
+          "mdoSpeed": 120
+        },
+        "formula": "R57 performance twin (shared/performance-model.mjs): anchor Z3=199°C/rail=4200mm/300m/min/120N/26µm -> 0.1450; Z3↑ lowers Δn; rail/tension/thickness/speed/MDO/screw↑ raises Δn",
+        "baseline": {
+          "dn": 0.145,
+          "z3": 199,
+          "rail": 4200,
+          "speed": 300,
+          "tension": 120,
+          "thickness": 26
+        },
+        "ts": 1798520239462
+      },
+      "performance": {
+        "modelOnly": true,
+        "method": "sil-performance-twin",
+        "source": "PlantSim performance twin via real OpenPLC field mirror %MW97..106 (Modbus holding 161..170) + PLC OPC UA mirrors",
+        "valid": true,
+        "dn": 0.1328,
+        "dnX10000": 1328,
+        "tensileMd": 224.70000000000002,
+        "tensileTd": 214.8,
+        "elongationMd": 130.3,
+        "elongationTd": 121.7,
+        "haze": 1.16,
+        "shrinkage": 0.84,
+        "mdDraw": 100,
+        "tdDraw": 100,
+        "performanceIndex": 63.2,
+        "throughput": 2.95,
+        "note": "性能孪生模型计算值（非实验室实测）；写入真实 OpenPLC 现场镜像，供 Modbus/OPC UA/上位机/AWS DAQ 同源读取"
+      },
+      "performance_index": 63.2,
+      "note": "模型软测量/性能孪生计算值，非实验室实测；由真实 PLC PV 经 Modbus/OPC-UA 驱动"
+    },
+    "outputs": {
+      "ao_dryer_heater_x10": 56.300000000000004,
+      "ao_dryer_airflow_x10": 80.10000000000001,
+      "ao_extruder_heater_x10": 79.9,
+      "ao_screw_speed_rpm": 70,
+      "ao_chill_valve_x10": 30.700000000000003,
+      "ao_mdo_heater_x10": 61.800000000000004,
+      "ao_mdo_speed_x10": 120,
+      "ao_tdo_z1_heater_x10": 60.5,
+      "ao_tdo_z2_heater_x10": 66.7,
+      "ao_tdo_z3_heater_x10": 80.5,
+      "ao_tdo_z4_heater_x10": 64.60000000000001,
+      "ao_tdo_fan_x10": 85.10000000000001,
+      "ao_line_speed_x10": 330.1,
+      "ao_winder_tension_sp_x10": 100,
+      "ao_winder_speed_x10": 339.1,
+      "ao_corona_power_x10": 80
+    },
+    "status": {
+      "stat_plc_state": 3,
+      "stat_alarm_word1": 0,
+      "stat_alarm_word2": 80,
+      "stat_trip_code": 0,
+      "stat_scan_counter": 26067,
+      "stat_heartbeat": 0,
+      "stat_active_recipe": 1,
+      "stat_heat_ready_x10": 998,
+      "stat_thickness_error_x10": 4,
+      "stat_good_rolls": 1,
+      "stat_uptime_s": 1303,
+      "stat_cycle_time_ms_x10": 500,
+      "stat_comm_ok": 1,
+      "stat_yield_pct_x10": 990,
+      "stat_draw_ratio_x100": 1119,
+      "stat_oee_x10": 966,
+      "stat_pressure_margin_x10": 547,
+      "stat_heater_energy_pct_x10": 672,
+      "stat_roll_progress_x10": 161
+    },
+    "coils": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "fieldBits": {
+      "raw": 4031,
+      "flags": [
+        {
+          "name": "estop_ok",
+          "on": true
+        },
+        {
+          "name": "drive_ready",
+          "on": true
+        },
+        {
+          "name": "film_present",
+          "on": true
+        },
+        {
+          "name": "dancer_ok",
+          "on": true
+        },
+        {
+          "name": "cooling_water_ok",
+          "on": true
+        },
+        {
+          "name": "air_flow_ok",
+          "on": true
+        },
+        {
+          "name": "fire_alarm",
+          "on": false
+        },
+        {
+          "name": "door_closed",
+          "on": true
+        },
+        {
+          "name": "comm_ok",
+          "on": true
+        },
+        {
+          "name": "heater_ready",
+          "on": true
+        },
+        {
+          "name": "corona_ready",
+          "on": true
+        },
+        {
+          "name": "winder_ready",
+          "on": true
+        }
+      ]
+    },
+    "plant": {
+      "ts": "2026-12-29T04:57:19.471Z",
+      "timeMode": "accelerated",
+      "timeLabel": "accelerated soft-in-the-loop process model",
+      "simSpeed": 1,
+      "tau": {
+        "label": "accelerated soft-in-the-loop process model",
+        "simSpeed": 1,
+        "thermal": 5,
+        "extruder": 6,
+        "mdo": 5,
+        "tdo": 5,
+        "chill": 3,
+        "dewpoint": 4,
+        "screw": 0.8,
+        "mdoSpeed": 1,
+        "lineSpeed": 1.2,
+        "winderSpeed": 0.6,
+        "meltTemp": 3,
+        "pressure": 1.5,
+        "tdoThkLag": 3,
+        "thickness": 2,
+        "tension": 1.2,
+        "quality": 1.5,
+        "yield": 4,
+        "perf": 2.2,
+        "draw": 1.2
+      },
+      "connected": true,
+      "linkDown": false,
+      "stats": {
+        "ticks": 12020,
+        "fieldWrites": 11958,
+        "outputReads": 11958,
+        "errors": 124,
+        "consecutiveErrors": 0,
+        "lastLatencyMs": 0,
+        "lastFieldWriteAt": "2026-12-29T04:57:19.383Z",
+        "lastReadAt": "2026-12-29T04:57:19.382Z",
+        "connected": true,
+        "linkDown": false,
+        "startedAt": 1798518807836,
+        "lastFieldWriteError": "stale generation epoch"
+      },
+      "faults": {
+        "estop": false,
+        "fire": false,
+        "overpressure": false,
+        "film_break": false,
+        "cooling_loss": false,
+        "air_loss": false,
+        "comm_loss": false,
+        "sensor_bias_dryer": false,
+        "thickness_bias": false
+      },
+      "plant": {
+        "dryerTemp": 160.01,
+        "dryerTrue": 160.01,
+        "dewpoint": -42.11,
+        "extruderTemp": 279.95,
+        "meltTemp": 271.95,
+        "meltPressure": 125.34,
+        "screwSpeed": 70,
+        "chillTemp": 24.88,
+        "castThickness": 284,
+        "mdoTemp": 130.02,
+        "mdoSpeed": 120,
+        "mdoThickness": 71,
+        "tdoTemps": [
+          169.95,
+          185.04,
+          218.04,
+          179.98
+        ],
+        "tdoZ1": 169.95,
+        "tdoZ2": 185.04,
+        "tdoZ3": 218.04,
+        "tdoZ4": 179.98,
+        "finalThickness": 25.361,
+        "thicknessTrue": 25.356,
+        "thicknessMeasured": 25.361,
+        "sensorBias": {
+          "dryer": false,
+          "thickness": false
+        },
+        "lineSpeed": 330.1,
+        "winderTension": 99.94,
+        "rollDiameter": 546,
+        "woundLength": 963,
+        "winderSpeed": 339.14,
+        "coronaPower": 960,
+        "ambientTemp": 24.87,
+        "energyKwh": 1253.5,
+        "outputTph": 2.953,
+        "yieldPct": 99,
+        "qualityScore": 97.5,
+        "simTime": 1332.3,
+        "commCounter": 12020
+      },
+      "performance": {
+        "dn": 0.1328,
+        "tsMd": 224.74,
+        "tsTd": 214.75,
+        "elMd": 130.35,
+        "elTd": 121.72,
+        "haze": 1.163,
+        "shrink": 0.842,
+        "mdDraw": 100,
+        "tdDraw": 100,
+        "index": 63.24,
+        "outputTph": 2.9528965548688095,
+        "thicknessError": 0.3556140383901685,
+        "mdoTemp": 130.66,
+        "valid": true,
+        "note": "SIL performance twin model (not lab measurement)"
+      },
+      "outputs": {
+        "state": 3,
+        "tripCode": 0,
+        "alarmWord1": 0,
+        "alarmWord2": 80,
+        "heatReadyPct": 99.6,
+        "dryerDuty": 56.3,
+        "extruderDuty": 79.9,
+        "mdoDuty": 61.6,
+        "tdoDuty": [
+          60.7,
+          66.7,
+          80.5,
+          64.6
+        ],
+        "chillValve": 30.7,
+        "screwCmd": 70,
+        "mdoSpeedCmd": 120,
+        "lineSpeedCmd": 330.1,
+        "tensionSp": 100,
+        "winderSpeedCmd": 339.2,
+        "coronaCmd": 80,
+        "coils": {
+          "lineRun": true,
+          "heaterEnable": true,
+          "driveEnable": true,
+          "alarmHorn": false,
+          "tripLatch": false,
+          "windingEnable": true,
+          "coolingEnable": true,
+          "heartbeatOk": false
+        }
+      }
+    },
+    "link": {
+      "state": "ok",
+      "modbus": "ok",
+      "opcua": "ok",
+      "reason": "fresh"
+    },
+    "boundaryPolicy": {
+      "loaded": true,
+      "version": "r42-v1",
+      "hash": "9aeda6d5f5564a48f02c87ac661a9d75ad693f3f36b6a93554b0c9544afd178d"
+    },
+    "protocols": {
+      "modbus": {
+        "reads": 20854,
+        "writes": 0,
+        "errors": 1263,
+        "consecutiveErrors": 0,
+        "consecutiveTimeouts": 0,
+        "timeoutCount": 0,
+        "reconnects": 849,
+        "lastLatencyMs": 1,
+        "lastError": null,
+        "lastOkAt": "2026-12-29T04:57:19.462Z",
+        "connected": true,
+        "linkState": "ok",
+        "endpoint": "127.0.0.1:502"
+      },
+      "opcua": {
+        "reads": 2550,
+        "writes": 2,
+        "errors": 0,
+        "consecutiveErrors": 0,
+        "consecutiveTimeouts": 0,
+        "timeoutCount": 0,
+        "reconnects": 1,
+        "lastLatencyMs": 9,
+        "lastError": null,
+        "lastOkAt": "2026-12-29T04:57:19.471Z",
+        "connected": true,
+        "linkState": "ok",
+        "endpoint": "opc.tcp://127.0.0.1:4840/openplc/opcua",
+        "namespaceIndex": 2
+      },
+      "compare": {
+        "compared": 29,
+        "ok": 29,
+        "rows": [
+          {
+            "node": "pv_dryer_temp",
+            "label": "干燥温度",
+            "opcValue": 160,
+            "modbusValue": 160,
+            "match": true
+          },
+          {
+            "node": "pv_extruder_temp",
+            "label": "挤出温度",
+            "opcValue": 279.8999938964844,
+            "modbusValue": 279.90000000000003,
+            "match": true
+          },
+          {
+            "node": "pv_mdo_temp",
+            "label": "纵拉温度",
+            "opcValue": 130,
+            "modbusValue": 130,
+            "match": true
+          },
+          {
+            "node": "pv_tdo_z3_temp",
+            "label": "横拉 Z3 温度",
+            "opcValue": 218,
+            "modbusValue": 218,
+            "match": true
+          },
+          {
+            "node": "pv_final_thickness",
+            "label": "成品膜厚",
+            "opcValue": 25.399999618530273,
+            "modbusValue": 25.400000000000002,
+            "match": true
+          },
+          {
+            "node": "pv_line_speed",
+            "label": "主线速度",
+            "opcValue": 330.1000061035156,
+            "modbusValue": 330.1,
+            "match": true
+          },
+          {
+            "node": "pv_winder_tension",
+            "label": "收卷张力",
+            "opcValue": 99.9000015258789,
+            "modbusValue": 99.9,
+            "match": true
+          },
+          {
+            "node": "pv_melt_pressure",
+            "label": "熔体压力",
+            "opcValue": 125.30000305175781,
+            "modbusValue": 125.30000000000001,
+            "match": true
+          },
+          {
+            "node": "opc_dryer_duty",
+            "label": "干燥加热输出",
+            "opcValue": 56.20561599731445,
+            "modbusValue": 56.300000000000004,
+            "match": true
+          },
+          {
+            "node": "opc_extruder_duty",
+            "label": "挤出加热输出",
+            "opcValue": 79.84713745117188,
+            "modbusValue": 79.9,
+            "match": true
+          },
+          {
+            "node": "opc_line_speed_cmd",
+            "label": "主线速度指令",
+            "opcValue": 330,
+            "modbusValue": 330.1,
+            "match": true
+          },
+          {
+            "node": "plc_state",
+            "label": "PLC 状态",
+            "opcValue": 3,
+            "modbusValue": 3,
+            "match": true
+          },
+          {
+            "node": "trip_code",
+            "label": "跳车代码",
+            "opcValue": 0,
+            "modbusValue": 0,
+            "match": true
+          },
+          {
+            "node": "alarm_word1",
+            "label": "报警字1",
+            "opcValue": 0,
+            "modbusValue": 0,
+            "match": true
+          },
+          {
+            "node": "alarm_word2",
+            "label": "报警字2",
+            "opcValue": 80,
+            "modbusValue": 80,
+            "match": true
+          },
+          {
+            "node": "heat_ready_pct",
+            "label": "升温就绪度",
+            "opcValue": 99.74999237060547,
+            "modbusValue": 99.80000000000001,
+            "match": true
+          },
+          {
+            "node": "thickness_error_um",
+            "label": "膜厚偏差",
+            "opcValue": 0.39999961853027344,
+            "modbusValue": 0.4,
+            "match": true
+          },
+          {
+            "node": "oee_pct",
+            "label": "OEE",
+            "opcValue": 96.5250015258789,
+            "modbusValue": 96.60000000000001,
+            "match": true
+          },
+          {
+            "node": "sp_dryer_temp_x10",
+            "label": "干燥温度设定(原始)",
+            "opcValue": 1600,
+            "modbusValue": 1600,
+            "match": true
+          },
+          {
+            "node": "sp_tdo_z3_temp_x10",
+            "label": "横拉 Z3 设定(原始)",
+            "opcValue": 2180,
+            "modbusValue": 2180,
+            "match": true
+          },
+          {
+            "node": "opc_thickness_target",
+            "label": "目标膜厚(OPC)",
+            "opcValue": 25,
+            "modbusValue": 25,
+            "match": true
+          },
+          {
+            "node": "pv_birefringence_dn",
+            "label": "双折射率 Δn",
+            "opcValue": 0.13279999792575836,
+            "modbusValue": 0.1328,
+            "match": true
+          },
+          {
+            "node": "pv_tensile_md_mpa",
+            "label": "MD 拉伸强度",
+            "opcValue": 224.6999969482422,
+            "modbusValue": 224.70000000000002,
+            "match": true
+          },
+          {
+            "node": "pv_tensile_td_mpa",
+            "label": "TD 拉伸强度",
+            "opcValue": 214.8000030517578,
+            "modbusValue": 214.8,
+            "match": true
+          },
+          {
+            "node": "pv_elong_md_pct",
+            "label": "MD 断裂伸长率",
+            "opcValue": 130.3000030517578,
+            "modbusValue": 130.3,
+            "match": true
+          },
+          {
+            "node": "pv_elong_td_pct",
+            "label": "TD 断裂伸长率",
+            "opcValue": 121.70000457763672,
+            "modbusValue": 121.7,
+            "match": true
+          },
+          {
+            "node": "pv_haze_pct",
+            "label": "雾度",
+            "opcValue": 1.159999966621399,
+            "modbusValue": 1.16,
+            "match": true
+          },
+          {
+            "node": "pv_shrinkage_pct",
+            "label": "热收缩率",
+            "opcValue": 0.8399999737739563,
+            "modbusValue": 0.84,
+            "match": true
+          },
+          {
+            "node": "pv_perf_index",
+            "label": "综合性能指数",
+            "opcValue": 63.20000076293945,
+            "modbusValue": 63.2,
+            "match": true
+          }
+        ],
+        "error": null,
+        "at": 1798520239471
+      }
+    },
+    "opcValues": {
+      "pv_dryer_temp": 160,
+      "pv_extruder_temp": 279.8999938964844,
+      "pv_mdo_temp": 130,
+      "pv_tdo_z3_temp": 218,
+      "pv_final_thickness": 25.399999618530273,
+      "pv_line_speed": 330.1000061035156,
+      "pv_winder_tension": 99.9000015258789,
+      "pv_melt_pressure": 125.30000305175781,
+      "opc_dryer_duty": 56.20561599731445,
+      "opc_extruder_duty": 79.84713745117188,
+      "opc_line_speed_cmd": 330,
+      "plc_state": 3,
+      "trip_code": 0,
+      "alarm_word1": 0,
+      "alarm_word2": 80,
+      "heat_ready_pct": 99.74999237060547,
+      "thickness_error_um": 0.39999961853027344,
+      "oee_pct": 96.5250015258789,
+      "sp_dryer_temp_x10": 1600,
+      "sp_tdo_z3_temp_x10": 2180,
+      "opc_thickness_target": 25,
+      "pv_birefringence_dn": 0.13279999792575836,
+      "pv_tensile_md_mpa": 224.6999969482422,
+      "pv_tensile_td_mpa": 214.8000030517578,
+      "pv_elong_md_pct": 130.3000030517578,
+      "pv_elong_td_pct": 121.70000457763672,
+      "pv_haze_pct": 1.159999966621399,
+      "pv_shrinkage_pct": 0.8399999737739563,
+      "pv_perf_index": 63.20000076293945
+    },
+    "floor": {
+      "mqttBroker": "mqtt://127.0.0.1:18830",
+      "telemetryTopic": "bopet/openplc/telemetry",
+      "commandTopic": "bopet/openplc/cmd/setpoint",
+      "mqttConnected": true
+    },
+    "journalTail": [
+      {
+        "seq": 1071,
+        "ts": "2026-12-29T04:54:23.493Z",
+        "type": "roll-reset",
+        "previousLength": 5999.9
+      },
+      {
+        "seq": 1069,
+        "ts": "2026-12-29T04:51:34.868Z",
+        "type": "setpoint-changed-externally",
+        "key": "sp_tdo_z3_temp_x10",
+        "label": "横拉定型区温度",
+        "fromRaw": 2190,
+        "toRaw": 2180,
+        "fromEng": 219,
+        "toEng": 218,
+        "note": "detected by host polling; not written by host SCADA"
+      },
+      {
+        "seq": 1068,
+        "ts": "2026-12-29T04:44:24.968Z",
+        "type": "setpoint-changed-externally",
+        "key": "sp_tdo_z3_temp_x10",
+        "label": "横拉定型区温度",
+        "fromRaw": 2180,
+        "toRaw": 2190,
+        "fromEng": 218,
+        "toEng": 219,
+        "note": "detected by host polling; not written by host SCADA"
+      },
+      {
+        "seq": 1067,
+        "ts": "2026-12-29T04:38:27.832Z",
+        "type": "setpoint-changed-externally",
+        "key": "sp_tdo_z3_temp_x10",
+        "label": "横拉定型区温度",
+        "fromRaw": 2160,
+        "toRaw": 2180,
+        "fromEng": 216,
+        "toEng": 218,
+        "note": "detected by host polling; not written by host SCADA"
+      },
+      {
+        "seq": 1066,
+        "ts": "2026-12-29T04:36:23.024Z",
+        "type": "alarm-word-change",
+        "from": 8,
+        "to": 0,
+        "alarms": []
+      },
+      {
+        "seq": 1065,
+        "ts": "2026-12-29T04:36:22.514Z",
+        "type": "alarm-word-change",
+        "from": 0,
+        "to": 8,
+        "alarms": [
+          "温度偏差"
+        ]
+      },
+      {
+        "seq": 1064,
+        "ts": "2026-12-29T04:36:22.505Z",
+        "type": "setpoint-changed-externally",
+        "key": "sp_winder_tension_x10",
+        "label": "收卷张力设定",
+        "fromRaw": 1200,
+        "toRaw": 1000,
+        "fromEng": 120,
+        "toEng": 100,
+        "note": "detected by host polling; not written by host SCADA"
+      },
+      {
+        "seq": 1063,
+        "ts": "2026-12-29T04:36:22.505Z",
+        "type": "setpoint-changed-externally",
+        "key": "sp_tdo_z3_temp_x10",
+        "label": "横拉定型区温度",
+        "fromRaw": 1950,
+        "toRaw": 2160,
+        "fromEng": 195,
+        "toEng": 216,
+        "note": "detected by host polling; not written by host SCADA"
+      },
+      {
+        "seq": 1061,
+        "ts": "2026-12-29T04:36:11.326Z",
+        "type": "alarm-word-change",
+        "from": 16,
+        "to": 0,
+        "alarms": [
+          "膜厚偏薄"
+        ]
+      },
+      {
+        "seq": 1060,
+        "ts": "2026-12-29T04:36:10.306Z",
+        "type": "alarm-word-change",
+        "from": 80,
+        "to": 16,
+        "alarms": [
+          "膜厚超差",
+          "膜厚偏薄"
+        ]
+      },
+      {
+        "seq": 1059,
+        "ts": "2026-12-29T04:36:09.798Z",
+        "type": "alarm-word-change",
+        "from": 16,
+        "to": 80,
+        "alarms": [
+          "膜厚超差",
+          "张力过高",
+          "膜厚偏薄"
+        ]
+      },
+      {
+        "seq": 1057,
+        "ts": "2026-12-29T04:36:08.259Z",
+        "type": "alarm-word-change",
+        "from": 0,
+        "to": 16,
+        "alarms": [
+          "膜厚超差",
+          "膜厚偏薄"
+        ]
+      },
+      {
+        "seq": 1056,
+        "ts": "2026-12-29T04:36:08.259Z",
+        "type": "state-change",
+        "from": 2,
+        "to": 3,
+        "fromName": "升温",
+        "toName": "运行",
+        "tripCode": 0,
+        "tripName": "无"
+      },
+      {
+        "seq": 1053,
+        "ts": "2026-12-29T04:36:00.105Z",
+        "type": "alarm-word-change",
+        "from": 128,
+        "to": 0,
+        "alarms": []
+      },
+      {
+        "seq": 1052,
+        "ts": "2026-12-29T04:35:58.579Z",
+        "type": "alarm-word-change",
+        "from": 0,
+        "to": 128,
+        "alarms": [
+          "露点偏高"
+        ]
+      },
+      {
+        "seq": 1051,
+        "ts": "2026-12-29T04:35:58.579Z",
+        "type": "state-change",
+        "from": 1,
+        "to": 2,
+        "fromName": "就绪",
+        "toName": "升温",
+        "tripCode": 0,
+        "tripName": "无"
+      },
+      {
+        "seq": 1049,
+        "ts": "2026-12-29T04:35:57.342Z",
+        "type": "state-change",
+        "from": 0,
+        "to": 1,
+        "fromName": "停机",
+        "toName": "就绪",
+        "tripCode": 0,
+        "tripName": "无"
+      },
+      {
+        "seq": 1048,
+        "ts": "2026-12-29T04:35:57.142Z",
+        "type": "hmi-write",
+        "source": "host-command",
+        "protocol": "opcua",
+        "key": "cmd_run",
+        "label": "运行请求",
+        "requestedEng": 1,
+        "policyVersion": null,
+        "ok": true,
+        "raw": 1,
+        "readbackRaw": 1,
+        "readbackEng": 1,
+        "latencyMs": 97
+      },
+      {
+        "seq": 1047,
+        "ts": "2026-12-29T04:35:57.045Z",
+        "type": "hmi-write",
+        "source": "host-command",
+        "protocol": "opcua",
+        "key": "cmd_estop",
+        "label": "操作员急停",
+        "requestedEng": 0,
+        "policyVersion": null,
+        "ok": true,
+        "raw": 0,
+        "readbackRaw": 0,
+        "readbackEng": 0,
+        "latencyMs": 48
+      },
+      {
+        "seq": 1046,
+        "ts": "2026-12-29T04:35:56.996Z",
+        "type": "hmi-command",
+        "command": "start",
+        "protocol": "opcua",
+        "payload": {}
+      },
+      {
+        "seq": 1043,
+        "ts": "2026-12-29T04:35:39.467Z",
+        "type": "alarm-tick-error",
+        "message": "stale generation epoch"
+      },
+      {
+        "seq": 1042,
+        "ts": "2026-12-29T04:35:39.464Z",
+        "type": "alarm-tick-error",
+        "message": "stale generation epoch"
+      },
+      {
+        "seq": 1041,
+        "ts": "2026-12-29T04:35:39.459Z",
+        "type": "alarm-tick-error",
+        "message": "stale generation epoch"
+      },
+      {
+        "seq": 1040,
+        "ts": "2026-12-29T04:35:39.457Z",
+        "type": "alarm-tick-error",
+        "message": "stale generation epoch"
+      },
+      {
+        "seq": 1039,
+        "ts": "2026-12-29T04:35:39.454Z",
+        "type": "alarm-tick-error",
+        "message": "stale generation epoch"
+      }
+    ],
+    "recentEvents": [
+      {
+        "seq": 1070,
+        "ts": "2026-12-29T04:54:23.493Z",
+        "category": "plant",
+        "type": "roll-reset",
+        "previousLength": 5999.9
+      },
+      {
+        "seq": 1062,
+        "ts": "2026-12-29T04:36:22.286Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "温度偏差",
+        "word": "word1",
+        "bit": 3
+      },
+      {
+        "seq": 1058,
+        "ts": "2026-12-29T04:36:09.538Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "张力过高",
+        "word": "word1",
+        "bit": 6
+      },
+      {
+        "seq": 1055,
+        "ts": "2026-12-29T04:36:08.259Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "膜厚偏薄",
+        "word": "word2",
+        "bit": 2
+      },
+      {
+        "seq": 1054,
+        "ts": "2026-12-29T04:36:08.259Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "膜厚超差",
+        "word": "word1",
+        "bit": 4
+      },
+      {
+        "seq": 1050,
+        "ts": "2026-12-29T04:35:58.196Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "露点偏高",
+        "word": "word1",
+        "bit": 7
+      },
+      {
+        "seq": 1045,
+        "ts": "2026-12-29T04:35:56.970Z",
+        "category": "alarm",
+        "type": "alarm-latch-reset",
+        "reason": "host-api",
+        "held": [
+          "通信中断"
+        ]
+      },
+      {
+        "seq": 1044,
+        "ts": "2026-12-29T04:35:42.230Z",
+        "category": "alarm",
+        "type": "alarm-latch-assert",
+        "name": "通信中断",
+        "word": "word1",
+        "bit": 8
+      }
+    ]
+  }
+}

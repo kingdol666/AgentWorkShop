@@ -1,0 +1,35 @@
+{
+  "at": "2026-12-29T04:42:43.767Z",
+  "cid": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+  "sid": "cs-ef5272c3-fefd-465b-910b-60f488600e95",
+  "title": "R72 第2轮：查史学习与固化",
+  "worker1Clone": "e2378a6b-a15b-420d-a058-673616edcaa6",
+  "worker2Clone": "4f902c73-a2eb-4caf-a1a6-32f548fe425a",
+  "leadClone": "8274e11e-4187-4a32-88d1-2e8e932ddeb8",
+  "clones": [
+    {
+      "id": "8274e11e-4187-4a32-88d1-2e8e932ddeb8",
+      "name": "R72 生产主管·session·5",
+      "orig": "3eaad8ea-4c66-4b1c-ac56-eb325d25afda"
+    },
+    {
+      "id": "e2378a6b-a15b-420d-a058-673616edcaa6",
+      "name": "R72 工艺调优员·session·6",
+      "orig": "e94a8cae-512c-4b12-91b0-980786487e4c"
+    },
+    {
+      "id": "4f902c73-a2eb-4caf-a1a6-32f548fe425a",
+      "name": "R72 质量复核员·session·7",
+      "orig": "8f2a7755-e99a-429f-890b-088869351905"
+    }
+  ],
+  "binds": [
+    "recipe:rc-99a7b3e4:ok",
+    "dcw:dw-d549f7b0:ok",
+    "dcw:dw-02f6c69d:ok",
+    "daq:dn-98f68bd2:ok",
+    "daq:dn-3086212e:ok",
+    "daq:dn-98f68bd2:ok",
+    "daq:dn-3086212e:ok"
+  ]
+}

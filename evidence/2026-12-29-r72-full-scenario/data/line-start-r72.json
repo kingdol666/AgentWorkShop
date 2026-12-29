@@ -1,0 +1,100 @@
+{
+  "run": {
+    "id": "rr-c69d4e33",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "productId": "pd-77d5c6b6",
+    "lineId": "ln-46b49cc0",
+    "recipeVersion": 1,
+    "startedAt": "2026-12-29T12:36:22.074+08:00",
+    "endedAt": null,
+    "results": [
+      {
+        "templateRef": "cw-ae897d9d",
+        "nodeId": "dw-d549f7b0",
+        "ok": true,
+        "message": "写入并回读一致:216 → raw 2160,回读 216(标定后物理值 216)",
+        "value": 216,
+        "ack": "readback-verified",
+        "verify": {
+          "verdict": "verified",
+          "attempts": 0
+        },
+        "readback": 216,
+        "attemptId": "wat-d9d072a8-b5a"
+      },
+      {
+        "templateRef": "cw-ae897d9d",
+        "nodeId": "dw-02f6c69d",
+        "ok": true,
+        "message": "写入并回读一致:80 → raw 800,回读 80(标定后物理值 80)",
+        "value": 80,
+        "ack": "readback-verified",
+        "verify": {
+          "verdict": "verified",
+          "attempts": 0
+        },
+        "readback": 80,
+        "attemptId": "wat-fcf73d41-bba"
+      },
+      {
+        "templateRef": "cw-e94fe7fd",
+        "nodeId": "dw-b23306d9",
+        "ok": true,
+        "message": "写入并回读一致:100 → raw 1000,回读 100(标定后物理值 100)",
+        "value": 100,
+        "ack": "readback-verified",
+        "verify": {
+          "verdict": "verified",
+          "attempts": 0
+        },
+        "readback": 100,
+        "attemptId": "wat-ef1a92b9-1c3"
+      }
+    ],
+    "paramsSnapshot": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "templateRef": "cw-ae897d9d",
+        "value": 216,
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-02f6c69d",
+        "templateRef": "cw-ae897d9d",
+        "value": 80,
+        "min": 0,
+        "max": 100,
+        "stepLimit": 5
+      },
+      {
+        "nodeId": "dw-b23306d9",
+        "templateRef": "cw-e94fe7fd",
+        "value": 100,
+        "min": 50,
+        "max": 250,
+        "stepLimit": 5
+      }
+    ],
+    "ackSummary": {
+      "verified": 3,
+      "unverified": 0,
+      "failed": 0,
+      "total": 3
+    }
+  },
+  "line": {
+    "lineId": "ln-46b49cc0",
+    "active": true,
+    "runId": "rr-c69d4e33",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "productId": "pd-77d5c6b6",
+    "productName": "OpenPLC·BOPET P25 25µm 基准膜",
+    "startedAt": "2026-12-29T12:36:22.074+08:00",
+    "taggedSamples": 0,
+    "drift": null
+  }
+}

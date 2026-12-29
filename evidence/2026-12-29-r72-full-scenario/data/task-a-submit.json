@@ -1,0 +1,33 @@
+{
+  "at": "2026-12-29T04:37:01.716Z",
+  "cid": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+  "sid": "cs-5eddba7d-987b-492a-98fd-6bde7eaaaa52",
+  "worker": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+  "taskId": "23dfdd95-9384-4e55-8028-59c497cbbe2e",
+  "title": "R72 第1轮：冷启动查史→Z3 小步试验→HITL→独立回读→雾度判定",
+  "description": "[mode:goal] 你在隔离 SIL 产线（真实 OpenPLC Runtime v4.4.1 + PlantSim SIL）执行一次受治理的单参数闭环优化试验。所有设备写入必须经人工审批与独立回读。严格按步骤调用工具，不要长篇空想，禁止编造任何 ID 或数值；工具回执是你唯一的事实来源。\n\n1. 先调用 tuning_history_query（recipe_id=rc-99a7b3e4, limit=10, detail=brief）查询当前工况的历史调控档案，如实记录返回的 lookupId 与记录 ID（冷启动为空就如实说明为空，禁止编造 th-*）。\n2. 调用 line_context 读取当前活动批次、配方版本与节点实测。\n3. 调用 daq_query（node_id=dn-3086212e, minutes=5）读取当前雾度；再调用 daq_query（node_id=dn-98f68bd2, minutes=5）读取当前电晕功率。\n4. 调用 recipe_trial：recipe_id=rc-99a7b3e4，params=[{\"node_id\":\"dw-d549f7b0\",\"value\":218}]（横拉 Z3 定型温度 216°C → 218°C，+2°C 在步限内），reason 写明依据（当前雾度实测 + 第 1 步历史查询结果），expected={\"direction\":\"decrease\",\"metric\":\"haze\",\"mde\":0.02}。第 1 步返回了有效 lookupId/记录 ID 时必须原样传给 history_lookup_id 与 history_record_ids；若查询为空则不要传这两个字段。\n5. 等待人工审批回执；批准后 trial 会自动整批下发并独立回读。不要调用其他写工具，不要修改配方定义。\n6. 审批执行后等待工艺稳定：可调用 daq_wait_stable（node_id=dn-3086212e）或等待至少 60 秒（可分次等待），然后 daq_query（node_id=dn-3086212e, minutes=10）复测后窗雾度；用 dcw_judge 对本次 recipe_trial 返回的优化记录号（opt-*）落判定：带 target_node_id=\"dn-3086212e\"、window_seconds=60；若前窗→后窗雾度下降则 verdict=keep（reason 引用前后实测），否则如实 rollback/uncertain。若 dcw_judge 提示判读窗未满，等待后重试。\n7. 调用 save_memory（key 以 r72-round1 开头），记录本次试验的配方、工况、前/后雾度、历史回执、审批卡、批次、优化记录、判定与统计结果。\n8. 调用 complete_task 提交交付物：lookupId、查询返回记录 ID（没有则写 empty）、审批卡 ID、批次 ID、优化记录 ID、逐参数独立回读结果、试验前/后雾度实测、dcw_judge 判定与统计结果、下一步建议。",
+  "response": {
+    "id": "23dfdd95-9384-4e55-8028-59c497cbbe2e",
+    "channelId": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "rootQueueSeq": 5,
+    "assigneeId": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+    "creatorId": "",
+    "title": "R72 第1轮：冷启动查史→Z3 小步试验→HITL→独立回读→雾度判定",
+    "description": "[mode:goal] 你在隔离 SIL 产线（真实 OpenPLC Runtime v4.4.1 + PlantSim SIL）执行一次受治理的单参数闭环优化试验。所有设备写入必须经人工审批与独立回读。严格按步骤调用工具，不要长篇空想，禁止编造任何 ID 或数值；工具回执是你唯一的事实来源。\n\n1. 先调用 tuning_history_query（recipe_id=rc-99a7b3e4, limit=10, detail=brief）查询当前工况的历史调控档案，如实记录返回的 lookupId 与记录 ID（冷启动为空就如实说明为空，禁止编造 th-*）。\n2. 调用 line_context 读取当前活动批次、配方版本与节点实测。\n3. 调用 daq_query（node_id=dn-3086212e, minutes=5）读取当前雾度；再调用 daq_query（node_id=dn-98f68bd2, minutes=5）读取当前电晕功率。\n4. 调用 recipe_trial：recipe_id=rc-99a7b3e4，params=[{\"node_id\":\"dw-d549f7b0\",\"value\":218}]（横拉 Z3 定型温度 216°C → 218°C，+2°C 在步限内），reason 写明依据（当前雾度实测 + 第 1 步历史查询结果），expected={\"direction\":\"decrease\",\"metric\":\"haze\",\"mde\":0.02}。第 1 步返回了有效 lookupId/记录 ID 时必须原样传给 history_lookup_id 与 history_record_ids；若查询为空则不要传这两个字段。\n5. 等待人工审批回执；批准后 trial 会自动整批下发并独立回读。不要调用其他写工具，不要修改配方定义。\n6. 审批执行后等待工艺稳定：可调用 daq_wait_stable（node_id=dn-3086212e）或等待至少 60 秒（可分次等待），然后 daq_query（node_id=dn-3086212e, minutes=10）复测后窗雾度；用 dcw_judge 对本次 recipe_trial 返回的优化记录号（opt-*）落判定：带 target_node_id=\"dn-3086212e\"、window_seconds=60；若前窗→后窗雾度下降则 verdict=keep（reason 引用前后实测），否则如实 rollback/uncertain。若 dcw_judge 提示判读窗未满，等待后重试。\n7. 调用 save_memory（key 以 r72-round1 开头），记录本次试验的配方、工况、前/后雾度、历史回执、审批卡、批次、优化记录、判定与统计结果。\n8. 调用 complete_task 提交交付物：lookupId、查询返回记录 ID（没有则写 empty）、审批卡 ID、批次 ID、优化记录 ID、逐参数独立回读结果、试验前/后雾度实测、dcw_judge 判定与统计结果、下一步建议。",
+    "state": "SUBMITTED",
+    "progress": 0,
+    "retryCount": 0,
+    "artifacts": [],
+    "history": [],
+    "deadlineAt": "2026-12-29T13:22:01.277+08:00",
+    "resumeCount": 0,
+    "source": "channel",
+    "sessionId": "cs-5eddba7d-987b-492a-98fd-6bde7eaaaa52",
+    "assignmentGeneration": 0,
+    "executionLeaseId": "60837d32-c4ac-4136-9b4c-a9e4566bb919",
+    "executionLeaseAgentId": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+    "executionLeaseStartedAt": "2026-12-29T12:37:01.277+08:00",
+    "createdAt": "2026-12-29T12:37:01.278+08:00",
+    "updatedAt": "2026-12-29T12:37:01.278+08:00"
+  }
+}

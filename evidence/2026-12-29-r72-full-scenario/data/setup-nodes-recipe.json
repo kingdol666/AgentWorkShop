@@ -1,0 +1,84 @@
+{
+  "at": "2026-12-29T04:00:01.381Z",
+  "steps": [],
+  "daq": {
+    "id": "dn-98f68bd2",
+    "name": "R72·电晕功率监测",
+    "driver": "modbus-tcp",
+    "driverConfig": {
+      "host": "127.0.0.1",
+      "port": 502,
+      "unitId": 1,
+      "register": 40089,
+      "registerType": "holding",
+      "dataType": "int16",
+      "byteOrder": "big",
+      "scale": 0.1
+    },
+    "lineId": "ln-46b49cc0"
+  },
+  "dcw": {
+    "id": "dw-02f6c69d",
+    "name": "R72·电晕功率设定",
+    "templateRef": "cw-ae897d9d",
+    "driverConfig": {
+      "host": "127.0.0.1",
+      "port": 502,
+      "unitId": 1,
+      "register": 40089,
+      "registerType": "holding",
+      "dataType": "int16",
+      "byteOrder": "big",
+      "engMin": 0,
+      "engMax": 100,
+      "rawMin": 0,
+      "rawMax": 1000
+    },
+    "stepLimit": 5
+  },
+  "recipe": {
+    "id": "rc-99a7b3e4",
+    "version": 1,
+    "name": "R72 闭环优化基线配方",
+    "params": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "templateRef": "cw-ae897d9d",
+        "value": 216,
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-02f6c69d",
+        "templateRef": "cw-ae897d9d",
+        "value": 80,
+        "min": 0,
+        "max": 100,
+        "stepLimit": 5
+      },
+      {
+        "nodeId": "dw-b23306d9",
+        "templateRef": "cw-e94fe7fd",
+        "value": 100,
+        "min": 50,
+        "max": 250,
+        "stepLimit": 5
+      }
+    ]
+  },
+  "samples": {
+    "daq": {
+      "value": 80,
+      "state": "offline",
+      "quality": "good",
+      "lastError": null
+    },
+    "dcw": {
+      "value": null,
+      "readValue": 80,
+      "state": "idle",
+      "lastReadError": null
+    }
+  }
+}

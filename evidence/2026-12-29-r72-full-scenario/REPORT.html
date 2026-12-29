@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>R72 真实场景闭环优化实机验收 · 2026-12-29</title>
+<style>
+  :root {
+    --bg: #f4f6f4; --surface: #ffffff; --ink: #17211d; --muted: #5d6b64;
+    --line: #dfe6e1; --accent: #0f766e; --accent-2: #0d9488; --accent-soft: #e6f4f1;
+    --warn: #b45309; --warn-soft: #fff7ed; --ok: #15803d; --ok-soft: #ecfdf3;
+    --danger: #b91c1c; --danger-soft: #fef2f2; --radius: 14px;
+    --shadow: 0 1px 2px rgba(16,24,20,.05), 0 8px 24px rgba(16,24,20,.06);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    line-height: 1.6; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 22px 80px; }
+  header.hero {
+    background:
+      radial-gradient(1100px 420px at 90% -10%, rgba(13,148,136,.22), transparent 60%),
+      linear-gradient(135deg, #0b2f2b 0%, #0f766e 58%, #115e59 100%);
+    color: #ecfdf9; border-radius: 22px; padding: 34px 34px 30px; position: relative; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(11,47,43,.25);
+  }
+  header.hero::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 26px 26px; pointer-events: none;
+  }
+  .hero-kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; opacity: .8; }
+  .hero h1 { margin: 8px 0 10px; font-size: clamp(24px, 3.4vw, 36px); line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+  .hero p.lead { margin: 0; max-width: 880px; color: #cfeee8; font-size: 14.5px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; position: relative; z-index: 1; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); font-size: 12.5px; color: #ecfdf9;
+  }
+  .badge.good { background: rgba(34,197,94,.18); border-color: rgba(134,239,172,.35); }
+  .hero-meta { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 18px; font-size: 12.5px; color: #b6e3dc; position: relative; z-index: 1; }
+  .hero-meta b { color: #fff; font-weight: 600; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 20px 0 8px; }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 16px 14px; box-shadow: var(--shadow); }
+  .kpi .num { font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .kpi .num small { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .kpi .label { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  @media (max-width: 860px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 4px; }
+  nav.toc a {
+    text-decoration: none; color: var(--ink); font-size: 12.5px; padding: 6px 11px; border-radius: 999px;
+    background: #fff; border: 1px solid var(--line);
+  }
+  nav.toc a:hover { border-color: var(--accent-2); color: var(--accent); }
+
+  section.card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+    padding: 23px 24px; margin-top: 18px; box-shadow: var(--shadow);
+  }
+  section.card h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -.01em; }
+  section.card h2 .idx { color: var(--accent-2); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+
+  .flow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 9px; margin: 14px 0 4px; }
+  .flow .step {
+    background: var(--accent-soft); border: 1px solid #c7e6e0; border-radius: 12px; padding: 11px 10px; position: relative;
+  }
+  .flow .step .n { font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: .06em; }
+  .flow .step .t { font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+  .flow .step .d { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .flow .step.done { background: var(--ok-soft); border-color: #bbf7d0; }
+  .flow .step.done .n { color: var(--ok); }
+  @media (max-width: 980px) { .flow { grid-template-columns: repeat(2, 1fr); } }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .round { border: 1px solid var(--line); border-radius: 14px; padding: 16px 17px; background: #fcfdfc; }
+  .round h3 { margin: 0 0 4px; font-size: 15px; }
+  .round .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #bbf7d0; }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #fed7aa; }
+  .tag.info { background: var(--accent-soft); color: var(--accent); border: 1px solid #c7e6e0; }
+  .tag.bad { background: var(--danger-soft); color: var(--danger); border: 1px solid #fecaca; }
+  .kv { font-size: 12.5px; color: var(--muted); margin: 7px 0 0; }
+  .kv b { color: var(--ink); font-weight: 600; }
+  code, .mono { font-family: "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace; font-size: 12px; }
+  .pill-id { background: #eef3f0; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.8px; }
+  th, td { text-align: left; padding: 8px 9px; border-bottom: 1px solid #e8eeea; vertical-align: top; }
+  th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: #fafcfb; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .scroll-x { overflow-x: auto; }
+  .status { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+  .status.ok { background: var(--ok-soft); color: var(--ok); }
+  .status.warn { background: var(--warn-soft); color: var(--warn); }
+  .status.bad { background: var(--danger-soft); color: var(--danger); }
+  .status.info { background: var(--accent-soft); color: var(--accent); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+  .stat { background: #fafcfb; border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px; }
+  .stat .k { font-size: 11px; color: var(--muted); }
+  .stat .v { font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  @media (max-width: 780px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  @media (max-width: 900px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .gallery { grid-template-columns: 1fr; } }
+  figure.shot { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(16,24,20,.04); cursor: zoom-in; }
+  figure.shot img { display: block; width: 100%; height: 168px; object-fit: cover; object-position: top left; background: #eef3f0; transition: transform .25s ease; }
+  figure.shot:hover img { transform: scale(1.015); }
+  figure.shot figcaption { padding: 8px 10px 9px; font-size: 12px; color: var(--muted); }
+  figure.shot figcaption b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 1px; font-size: 12.5px; }
+
+  ul.clean { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+  ul.clean li { margin: 4px 0; }
+  .note { background: #f8faf9; border-left: 3px solid var(--accent-2); padding: 10px 12px; border-radius: 0 10px 10px 0; font-size: 12.8px; color: #33443d; margin-top: 12px; }
+  .note.warn { border-left-color: #f59e0b; background: #fffbf5; }
+  a { color: var(--accent); }
+  footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
+
+  .lightbox { position: fixed; inset: 0; background: rgba(8,15,13,.88); display: none; align-items: center; justify-content: center; z-index: 100; padding: 24px; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 88vh; border-radius: 10px; box-shadow: 0 20px 70px rgba(0,0,0,.45); background: #fff; }
+  .lightbox .cap { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); color: #e6f4f1; font-size: 12.5px; background: rgba(0,0,0,.45); padding: 5px 12px; border-radius: 999px; }
+  .lightbox .close { position: absolute; top: 16px; right: 20px; color: #fff; font-size: 28px; cursor: pointer; line-height: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-kicker">AgentWorkShop · R72 Real-scenario Acceptance</div>
+    <h1>真实场景闭环优化实机作业：桌面端 + OpenPLC + 参数下发 / 调控历史 / Agent 学习</h1>
+    <p class="lead">从 PLC 连接、新建节点与配方、开跑 3/3 独立回读，到两轮真实 qwen-flash 闭环试验（历史检索、非空 historyRefs、统计判定与跨会话记忆学习），再到人工裁决固化最佳参数 v2 并整批 3/3 下发——全流程由真实 OpenPLC Runtime v4.4.1 + PlantSim SIL 承担设备侧，桌面端与 Computer Use 完成审批作业。</p>
+    <div class="badges">
+      <span class="badge good">● 全部主链 PASS</span>
+      <span class="badge">OpenPLC Runtime v4.4.1</span>
+      <span class="badge">Modbus TCP :502 · OPC UA :4840</span>
+      <span class="badge">PlantSim SIL :5080</span>
+      <span class="badge">安装版桌面 0.39.0 · 隔离 home</span>
+      <span class="badge">真实模型 ustc/qwen-flash</span>
+      <span class="badge">Computer Use 实机审批</span>
+    </div>
+    <div class="hero-meta">
+      <span>日期 <b>2026-12-29</b></span>
+      <span>代码基线 <b>main @ bfcf4e6d (v0.39.0)</b></span>
+      <span>产线 <b>ln-46b49cc0</b> · 产品 <b>pd-77d5c6b6</b></span>
+      <span>性质 <b>软件控制器在环 / SIL（非物理 HIL、非生产准入）</b></span>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="num">3/3</div><div class="label">开跑 &amp; v2 整批下发独立回读证实</div></div>
+    <div class="kpi"><div class="num">2 <small>轮试验</small> + 1 <small>固版</small> + 1 <small>整批</small></div><div class="label">真实模型受治理闭环动作</div></div>
+    <div class="kpi"><div class="num">4 <small>批准</small> / 1 <small>拒绝</small></div><div class="label">HITL 审批（CUA 桌面实机操作）</div></div>
+    <div class="kpi"><div class="num">7 <small>条档案</small> · 5 <small>回执</small></div><div class="label">R72 调控历史记录 / 查询回执</div></div>
+    <div class="kpi"><div class="num">3 <small>条非空</small></div><div class="label">带真实 historyRefs 的 trial/update/apply 档案</div></div>
+    <div class="kpi"><div class="num">7 <small>条</small></div><div class="label">Agent 语义记忆（channel scope，可跨会话）</div></div>
+    <div class="kpi"><div class="num">6/6</div><div class="label">桌面 UI 走查断言 PASS</div></div>
+    <div class="kpi"><div class="num">2 <small>个</small></div><div class="label">新建 PLC 节点（DAQ + DCW，真实寄存器）</div></div>
+  </div>
+
+  <nav class="toc">
+    <a href="#flow">作业总览</a>
+    <a href="#rounds">三轮闭环</a>
+    <a href="#records">调控档案</a>
+    <a href="#learning">记录与学习</a>
+    <a href="#gallery">实机截图</a>
+    <a href="#findings">问题与边界</a>
+    <a href="#files">产物</a>
+  </nav>
+
+  <section class="card" id="flow">
+    <h2><span class="idx">01</span>作业总览：一条完整的真实闭环</h2>
+    <p class="sub">真实 OpenPLC 寄存器、真实模型回合、真实 HITL 审批与独立回读；不是 mock 演示。</p>
+    <div class="flow">
+      <div class="step done"><div class="n">01 CONNECT</div><div class="t">PLC 连接</div><div class="d">Modbus :502 / OPC UA :4840 在线；SCADA HMI start 进入 state=3</div></div>
+      <div class="step done"><div class="n">02 NODES</div><div class="t">DR 节点</div><div class="d">dn-98f68bd2 电晕监测(40089×0.1)；dw-02f6c69d 设定 raw 0–1000</div></div>
+      <div class="step done"><div class="n">03 RECIPE</div><div class="t">配方与开跑</div><div class="d">rc-99a7b3e4 v1：Z3=216/电晕80/张力100；rr-c69d4e33 3/3</div></div>
+      <div class="step done"><div class="n">04 ROUND 1</div><div class="t">冷启动试验</div><div class="d">查史 empty → Z3 216→218 → HITL → 回读 1/1 → keep</div></div>
+      <div class="step done"><div class="n">05 ROUND 2</div><div class="t">查史学习</div><div class="d">lookup ok + 记忆 → historyRefs → 218→219 → 回读 1/1 → uncertain</div></div>
+      <div class="step done"><div class="n">06 SOLIDIFY</div><div class="t">人工裁决固化</div><div class="d">recipe_update → v2 Z3=218（refs 2 条）→ HITL</div></div>
+      <div class="step done"><div class="n">07 APPLY</div><div class="t">整批下发</div><div class="d">recipe_apply v2 → 3/3 独立回读 → refs 3 条 → 设备一致</div></div>
+    </div>
+    <div class="note"><b>设备侧最终读数（PlantSim Host 快照）</b>：PLC 状态 <b>state=3 运行</b>，横拉 Z3 <b>218 °C</b>（回读 218），雾度 <b>1.16 %</b>，成品膜厚 <b>25.4 µm</b>，主线速度 <b>330.1 m/min</b>，电晕功率 <b>960 W</b>；配方 <b>rc-99a7b3e4 v2</b>（Z3=218 / 电晕 80 / 张力 100）与设备一致。</div>
+  </section>
+
+  <section class="card" id="rounds">
+    <h2><span class="idx">02</span>三轮真实模型闭环作业</h2>
+    <p class="sub">每轮使用独立会话（新克隆 + 绑定点位授权），严格经手工审批、独立回读与 dcw_judge。</p>
+    <div class="grid2">
+      <div class="round">
+        <h3><span class="tag ok">COMPLETED</span>第 1 轮：冷启动查史 → Z3 216→218</h3>
+        <div class="kv">会话 <code>cs-5eddba7d…</code> · 任务 <code>23dfdd95…</code> · 克隆 <code>5df904c6…</code></div>
+        <div class="kv"><b>查史</b>：<code>tuning_history_query</code> → <code>tlookup-8168d9b8-f03</code>（status=empty，如实上报，不编造 th-*）</div>
+        <div class="kv"><b>试验</b>：<code>recipe_trial</code> Z3 216→218 °C（+2，窗口 140–220、步限 2 内）；<code>expected=direction:decrease, metric:haze, mde:0.02</code></div>
+        <div class="kv"><b>审批/回读</b>：<code>ap-ac8dbfab</code> 批准（CUA 中文意见）→ 批次 <code>rr-d2bdb690</code>，独立回读 <b>1/1</b>（218→raw 2180）；优化记录 <code>opt-6598602c</code></div>
+        <div class="kv"><b>判定/统计</b>：<code>dcw_judge</code> keep；档案 <code>th-615993da</code> outcome=inconclusive；前窗 1.17947 → 后窗 1.16056，effect <b>−0.018918</b>，CI [−0.020526, −0.016784]，MDE 0.002887，统计 verdict <code>underpowered</code></div>
+        <div class="kv"><b>记忆</b>：<code>save_memory</code> shared「r72-round1 冷启动 Z3 试验结论」等</div>
+      </div>
+      <div class="round">
+        <h3><span class="tag ok">COMPLETED</span>第 2 轮：查史 + 记忆学习 → Z3 218→219</h3>
+        <div class="kv">会话 <code>cs-ef5272c3…</code> · 任务 <code>0f5255da…</code> · 克隆 <code>e2378a6b…</code></div>
+        <div class="kv"><b>学习</b>：<code>tuning_history_query</code> → <code>tlookup-e6bc92ed-16f</code>（ok，命中 <code>th-615993da</code>）；<code>search_memory(shared)</code> 命中 r72-round1 经验；Agent 明确总结「方向有效、功效不足、+1 °C 小步且以雾度实降为固化前提」</div>
+        <div class="kv"><b>治理正例</b>：首次 trial 因 282 s &lt; 300 s 试验节拍频控被拒 → 等待后重试成功</div>
+        <div class="kv"><b>试验/引用</b>：Z3 218→219；<b>historyRefs=[{lookupId:tlookup-e6bc92ed-16f, recordId:th-615993da}]</b>；审批 <code>ap-d5709a91</code> → 批次 <code>rr-d48a649e</code> 回读 <b>1/1</b>；优化记录 <code>opt-8055ca34</code></div>
+        <div class="kv"><b>判定</b>：<code>daq_wait_stable</code> 60 s×2 稳定 1.16%（Δ 0.000%，前窗均值 1.163%）；<code>dcw_judge</code> <b>uncertain</b>（无可分辨效应）→ 按规则<b>不固化</b>；档案 <code>th-28b7996b</code>（judged、outcome=unassessed）</div>
+        <div class="kv"><b>记忆</b>：<code>r72-round2 Z3 218→219 试验结论与固化决策</code>；交付建议人工裁决 218 °C 固化</div>
+      </div>
+      <div class="round" style="grid-column: 1 / -1;">
+        <h3><span class="tag ok">已闭环</span>第 3 轮（人工裁决）：recipe_update v2 + recipe_apply 整批 3/3</h3>
+        <div class="kv">会话 <code>cs-6f1782e1…</code> · 克隆 <code>91034efc…</code> · 历史回执 <code>tlookup-a91e1f3f-c79</code>（命中 th-28b7996b + th-615993da）→ <code>tlookup-66cbb63a-47e</code>（命中 th-697b4a3d + th-28b7996b + th-615993da）</div>
+        <div class="kv"><b>固化定义</b>：<code>recipe_update</code> Z3=218 °C → 审批 <code>ap-5f829d50</code> 经 CUA 批准；配方 <b>v1 → v2</b>（12:49:29）；档案 <code>th-697b4a3d</code>（update, closed, v1→v2, refs 2 条）</div>
+        <div class="kv"><b>授权面收窄正例</b>：首次 <code>recipe_apply</code> 因 <code>dw-b23306d9</code> 不在 worker 的 dcw 绑定面被拒（只对已绑定节点下发）；补绑后重试成功</div>
+        <div class="kv"><b>整批下发</b>：<code>recipe_apply</code> → 审批 <code>ap-155c0ddc</code> 经 CUA 批准 → 批次 <b><code>rr-1f48a0c7</code></b>，<b>3/3 独立回读证实</b>（Z3 218→raw 2180；电晕 80→raw 800；张力 100→raw 1000）；档案 <code>th-fa387541</code>（apply/judged/no_resolvable_effect，dispatchRecipeVersion=2，<b>historyRefs 3 条</b>），写后复测 1.16% 稳定判 keep</div>
+        <div class="kv"><b>防重</b>：并发会话审批卡 <code>ap-567f6622</code> 在确认已有 3/3 下发后由人工<b>拒绝</b>（<code>approval.reject</code>），避免重复写设备</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="records">
+    <h2><span class="idx">03</span>调控历史：记录、回执与按需检索</h2>
+    <p class="sub">执行中与事后均可在产线「调控历史」面板/API/Agent 工具检索；下表为 R72 配方 7 条档案（按时间倒序）。</p>
+    <div class="scroll-x">
+      <table>
+        <thead><tr><th>记录</th><th>类型</th><th>状态 / 结果</th><th>变更</th><th>独立回读</th><th>historyRefs</th></tr></thead>
+        <tbody>
+          <tr><td><code>th-fa387541</code></td><td>apply</td><td><span class="status ok">judged</span> no_resolvable_effect</td><td>v2 三参数（Z3 218 / 电晕 80 / 张力 100）；消除设备 219 与配方 218 不一致</td><td><span class="status ok">3/3 verified</span> rr-1f48a0c7</td><td>3 条（lookup tlookup-66cbb63a-47e → th-615993da / th-28b7996b / th-697b4a3d）</td></tr>
+          <tr><td><code>th-697b4a3d</code></td><td>update</td><td><span class="status info">closed</span> 定义 v1→v2</td><td>dw-d549f7b0 216→218</td><td>不适用（定义变更）</td><td>2 条（lookup tlookup-a91e1f3f-c79 → th-615993da / th-28b7996b）</td></tr>
+          <tr><td><code>th-28b7996b</code></td><td>trial</td><td><span class="status warn">judged</span> uncertain</td><td>216→219（第 2 轮 +1 °C）</td><td><span class="status ok">1/1 verified</span> rr-d48a649e</td><td>1 条（lookup tlookup-e6bc92ed-16f → th-615993da）</td></tr>
+          <tr><td><code>th-615993da</code></td><td>trial</td><td><span class="status warn">judged</span> inconclusive（keep；统计 underpowered）</td><td>216→218（第 1 轮 +2 °C）</td><td><span class="status ok">1/1 verified</span> rr-d2bdb690</td><td>空（冷启动 lookup tlookup-8168d9b8-f03 empty）</td></tr>
+          <tr><td><code>th-8c26d550</code></td><td>apply</td><td><span class="status ok">dispatched</span> 3/3</td><td>v1 三参数（216/80/100）</td><td><span class="status ok">3/3 verified</span> rr-c69d4e33</td><td>—</td></tr>
+          <tr><td><code>th-b174c4b0</code></td><td>apply</td><td><span class="status ok">dispatched</span> 3/3</td><td>v1 三参数</td><td><span class="status ok">3/3 verified</span></td><td>—</td></tr>
+          <tr><td><code>th-35e128f7</code></td><td>apply</td><td><span class="status bad">failed</span> 0/3</td><td>PLC 停机时首次开跑（live gate 拒绝）</td><td>3 failed；自动停线收窗</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">第 1 轮前窗均值</div><div class="v">1.17947 %</div></div>
+      <div class="stat"><div class="k">第 1 轮后窗均值</div><div class="v">1.16056 %</div></div>
+      <div class="stat"><div class="k">Effect / CI / MDE</div><div class="v" style="font-size:13.5px">−0.018918 / [−0.020526, −0.016784] / 0.002887</div></div>
+      <div class="stat"><div class="k">统计判读</div><div class="v" style="font-size:15px">underpowered（处置 keep 分开）</div></div>
+    </div>
+    <div class="note"><b>历史引用校验</b>：所有 history_lookup_id 均来自同会话、同任务、同工况的真实 tuning_history_query 回执（30 分钟内有效）；回执把 taskId/sessionId/channelId 与查询时间落库，伪造或跨域引用不记为复用。</div>
+  </section>
+
+  <section class="card" id="learning">
+    <h2><span class="idx">04</span>Agent 学习经验：从上一轮作业与下发得到什么</h2>
+    <div class="grid2">
+      <div>
+        <h3 style="margin:0 0 4px;font-size:14.5px">查询回执（tuning_history_lookups，R72 相关）</h3>
+        <div class="scroll-x"><table>
+          <thead><tr><th>lookupId</th><th>status</th><th>records</th><th>session / task</th></tr></thead>
+          <tbody>
+            <tr><td><code>tlookup-8168d9b8-f03</code></td><td><span class="status warn">empty</span></td><td>[]</td><td>cs-5edd… / 23dfdd95（第 1 轮冷启动）</td></tr>
+            <tr><td><code>tlookup-e6bc92ed-16f</code></td><td><span class="status ok">ok</span></td><td>[th-615993da]</td><td>cs-ef52… / 0f5255da（第 2 轮学习）</td></tr>
+            <tr><td><code>tlookup-a91e1f3f-c79</code></td><td><span class="status ok">ok</span></td><td>[th-28b7996b, th-615993da]</td><td>cs-6f17… / 41241aa5（第 3 轮固化）</td></tr>
+            <tr><td><code>tlookup-66cbb63a-47e</code></td><td><span class="status ok">ok</span></td><td>[th-697b4a3d, th-28b7996b, th-615993da]</td><td>cs-6f17…（整批下发）</td></tr>
+            <tr><td><code>tlookup-3e70bfa6-c9e</code></td><td><span class="status ok">ok</span></td><td>[th-697b4a3d, th-28b7996b, th-615993da]</td><td>cs-5584… / a832f451（并发核对）</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 4px;font-size:14.5px">已沉淀记忆（semantic，channel scope）</h3>
+        <ul class="clean">
+          <li><b>r72-round1 冷启动 Z3 试验结论</b> — lookup empty；Z3 216→218 回读 1/1；keep；effect −0.0189，CI 不含 0，underpowered；教训：启动爬升污染前窗、勿未固化连续多步</li>
+          <li><b>r72-round1 结果：Z3 216→218°C 试验 keep（雾度 1.185→1.160%）</b></li>
+          <li><b>r72-round2 Z3 218→219 试验结论与固化决策</b> — 雾度 1.16% 平台期无下降，uncertain，不固化；建议人工裁决 218 °C 固化</li>
+          <li><b>r72-round3 Z3=218 固化 v2 并整批下发收口结论</b> — v2 获批、3/3 独立回读、设备与配方一致</li>
+          <li><b>R72 防重复试验：提案前先查 ops_log/recipe_log 写入台账</b></li>
+          <li><b>r72-round1 教训：DAQ 离线时 trial 判读只能 uncertain</b></li>
+          <li><b>R72 配方下发权限链：无节点绑定则 A/B 双阻塞</b></li>
+        </ul>
+        <div class="note">第 2 轮在**全新会话**（不共享聊天上下文）中仅凭「调控历史 + 共享记忆」即还原第 1 轮假设、效果与统计不足，并据此选择 +1 °C 步幅与停止条件；下行工具调用实际携带了真实 `history_lookup_id` 与 `history_record_ids`。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="gallery">
+    <h2><span class="idx">05</span>实机执行截图（点击可放大）</h2>
+    <p class="sub">Computer Use 登录/审批过程 + 安装版桌面 0.39.0 的产线/调控历史/数采/会话页面（隔离 home）。</p>
+    <div class="gallery">
+      <figure class="shot" data-cap="CUA 登录桌面端工作台">
+        <img src="shots/cua-login.png" alt="CUA 登录" />
+        <figcaption><b>CUA 登录桌面端</b>隔离 home / 安装版 0.39.0</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 1 轮 HITL 审批卡：Z3 216→218，核对 lookupId=tlookup-8168d9b8-f03(empty) 与单步/窗口">
+        <img src="shots/cua-hitl-detail.png" alt="HITL 审批详情" />
+        <figcaption><b>HITL 审批卡（第 1 轮）</b>Z3 216→218 °C · 查史 empty · 单步/窗口核对</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 1 轮 CUA 批准后：审批通过并自动下发回读">
+        <img src="shots/cua-hitl-approved.png" alt="第 1 轮批准" />
+        <figcaption><b>第 1 轮批准</b>人工批准 + 独立回读 1/1 → rr-d2bdb690</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 2 轮 CUA 批准 Z3 218→219（historyRefs 命中 th-615993da）">
+        <img src="shots/cua-hitl-approved-round2.png" alt="第 2 轮批准" />
+        <figcaption><b>第 2 轮批准</b>Z3 218→219 · historyRefs 引用第 1 轮记录</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 3 轮 CUA 批准 recipe_update 固化 Z3=218 到配方 v2">
+        <img src="shots/cua-hitl-approved-update.png" alt="固版审批" />
+        <figcaption><b>第 3 轮 recipe_update 审批</b>v1→v2，固化 Z3=218</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 3 轮 CUA 批准 recipe_apply 整批下发 v2 并核对 3/3 独立回读">
+        <img src="shots/cua-hitl-approved-apply.png" alt="整批下发审批" />
+        <figcaption><b>第 3 轮 recipe_apply 审批</b>整批 3/3 回读 → rr-1f48a0c7</figcaption>
+      </figure>
+      <figure class="shot" data-cap="桌面端仪表盘：产线运行中（R72 闭环优化基线配方）">
+        <img src="shots/desktop-01-dashboard.png" alt="仪表盘" />
+        <figcaption><b>仪表盘</b>运行总览 / 产线运行中 / 待审批队列</figcaption>
+      </figure>
+      <figure class="shot" data-cap="产线运营页：R72 配方 + 运行状态 + 控制网关">
+        <img src="shots/desktop-02-line-console.png" alt="产线运营" />
+        <figcaption><b>产线运营</b>R72 闭环优化基线配方 · 运行中</figcaption>
+      </figure>
+      <figure class="shot" data-cap="调控历史面板：选择 R72 配方后显示 7 条档案（th-fa387541 3/3 / th-697b4a3d / th-28b7996b / th-615993da 等）">
+        <img src="shots/desktop-03-tuning-history.png" alt="调控历史面板" />
+        <figcaption><b>调控历史面板</b>R72 配方 7 条档案 · 独立回读/统计/引用</figcaption>
+      </figure>
+      <figure class="shot" data-cap="数采中心：R72 电晕功率监测节点（真实 Modbus 寄存器采样）">
+        <img src="shots/desktop-04-daq-nodes.png" alt="数采中心" />
+        <figcaption><b>数采中心</b>R72 电晕功率监测节点 · 在线采样</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 1 轮会话工作台：COMPLETED 100% 与交付物摘要（lookupId/审批卡/回读/判定/记忆）">
+        <img src="shots/desktop-05-round1-session.png" alt="第 1 轮会话" />
+        <figcaption><b>第 1 轮会话交付</b>COMPLETED 100% · 摘要与记忆</figcaption>
+      </figure>
+      <figure class="shot" data-cap="第 2 轮会话工作台：查史学习 + historyRefs + uncertain 决策与人工固化建议">
+        <img src="shots/desktop-06-round2-session.png" alt="第 2 轮会话" />
+        <figcaption><b>第 2 轮会话交付</b>学习历史 → historyRefs → uncertain → 建议固化</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="card" id="findings">
+    <h2><span class="idx">06</span>治理正例、问题与诚实边界</h2>
+    <div class="scroll-x"><table>
+      <thead><tr><th>#</th><th>类别</th><th>事实</th><th>处置 / 归因</th></tr></thead>
+      <tbody>
+        <tr><td>O-1</td><td>环境前置</td><td>OpenPLC 冷启动 state=0；BOPET 线未配置名称含“运行命令”的 DCW 节点，首次 line_start 全部被 live gate 拒绝（th-35e128f7 0/3 自动收窗）</td><td>经 SCADA HMI start 进入 state=3 后 line_start 3/3 成功；治理 fail-closed 正确未旁路</td></tr>
+        <tr><td>O-2</td><td>治理正例</td><td>第 2 轮 trial 触发 300 s 节拍频控（282 s &lt; 300 s）被拒</td><td>Agent 等待约 20 s 后重试成功，证明节拍门有效</td></tr>
+        <tr><td>O-3</td><td>治理正例</td><td>第 3 轮 recipe_apply 因 dw-b23306d9 不在 worker dcw 绑定面被拒</td><td>补绑后重试；授权面收窄 + Agent→Lead 协作升级有效</td></tr>
+        <tr><td>O-4</td><td>并发治理</td><td>并发会话产生重复下发卡 ap-567f6622</td><td>人工确认已有 3/3 下发后拒绝（approval.reject），避免重复写设备</td></tr>
+        <tr><td>O-5</td><td>统计诚实</td><td>第 1 轮 keep 但统计 underpowered（outcome=inconclusive）；第 2 轮 1.16%→1.16% 判 uncertain 不固化</td><td>处置与效果分列；不伪造改善；人工裁决固化已验证 218 °C</td></tr>
+        <tr><td>O-6</td><td>稳健性边界</td><td>HITL 待批期间重启桌面端：启动清账将残留待批 ap-bf642898 置 failed（fail-closed 未自动批准），任务滞留 WORKING 且占 FIFO；人工取消并重提恢复</td><td>未修复；建议后续为平台工具审批单补 taskId/sessionId 并让清账联动任务收口/重投</td></tr>
+        <tr><td>O-7</td><td>轻微观察</td><td>新建 DAQ 初期曾短暂 state=offline / quality=good（类似 R71 P-1），随后恢复 ok/good</td><td>如实记录，未定位稳定复现路径</td></tr>
+        <tr><td>O-8</td><td>环境</td><td>桌面端长时运行曾退出一次（无明确 crash 证据）；OpenPLC/host 后台进程曾退出一次</td><td>重启后稳定完成全部作业与审批；记为环境/编排观察</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note warn"><b>边界声明</b>：以上全部为 OpenPLC Runtime v4.4.1 软件控制器 + PlantSim SIL 在环证据，<b>不是物理 HIL、实验室计量标定或生产安全准入</b>；Mimosa 安全扫描本轮未执行。统计结论（underpowered / no_resolvable_effect / inconclusive）按平台真实口径展示，不宣称统计显著改善。</div>
+  </section>
+
+  <section class="card" id="files">
+    <h2><span class="idx">07</span>证据产物与复现入口</h2>
+    <div class="grid2">
+      <div>
+        <ul class="clean">
+          <li>完整文字报告：<a href="REPORT.md">REPORT.md</a></li>
+          <li>环境/节点/配方/开跑：<a href="data/setup-nodes-recipe.json">setup-nodes-recipe.json</a> · <a href="data/line-start-r72.json">line-start-r72.json</a> · <a href="data/recipe-versions.json">recipe-versions.json</a></li>
+          <li>任务结果：<a href="data/task-taskA.json">task-taskA.json</a> · <a href="data/task-taskB.json">task-taskB.json</a></li>
+          <li>调控档案与回执：<a href="data/tuning-history-details.json">tuning-history-details.json</a> · <a href="data/lookups.json">lookups.json</a> · <a href="data/tuning-record-refs.json">tuning-record-refs.json</a></li>
+          <li>记忆与审计：<a href="data/memories.json">memories.json</a> · <a href="data/audit-log.json">audit-log.json</a> · <a href="data/hitl-requests.json">hitl-requests.json</a></li>
+          <li>桌面走查：<a href="data/ui-verify.json">ui-verify.json</a> · <a href="shots/">shots/</a>（14 张截图）</li>
+        </ul>
+      </div>
+      <div>
+        <div class="note">
+          <b>复现要素</b><br />
+          OpenPLC Runtime v4.4.1（`%LOCALAPPDATA%\OpenPLC Runtime`，Modbus :502 / OPC UA :4840）<br />
+          PlantSim host：`D:/codes/ABO/openplc-bopet-case`（`node src/host-server.mjs`，:5080）<br />
+          隔离桌面 home：`D:/tmp/aw-r72/home2`（安装版 0.39.0，sidecar :59660，CDP :9350）<br />
+          关键 ID：频道 `d457b911` / 配方 `rc-99a7b3e4` v2 / 批次 `rr-c69d4e33`、`rr-d2bdb690`、`rr-d48a649e`、`rr-1f48a0c7` / 档案 `th-615993da`、`th-28b7996b`、`th-697b4a3d`、`th-fa387541`
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>AgentWorkShop R72 · 2026-12-29 · 本页为真实作业证据的静态可视化汇总（无外部脚本/字体依赖）。</footer>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <span class="close" id="lbClose">×</span>
+  <img id="lbImg" src="" alt="" />
+  <div class="cap" id="lbCap"></div>
+</div>
+<script>
+  (function () {
+    const lb = document.getElementById('lightbox');
+    const img = document.getElementById('lbImg');
+    const cap = document.getElementById('lbCap');
+    document.querySelectorAll('figure.shot').forEach(fig => {
+      fig.addEventListener('click', () => {
+        const im = fig.querySelector('img');
+        img.src = im.getAttribute('src');
+        cap.textContent = fig.getAttribute('data-cap') || fig.querySelector('figcaption')?.innerText || '';
+        lb.classList.add('open');
+      });
+    });
+    function close() { lb.classList.remove('open'); img.src = ''; }
+    document.getElementById('lbClose').addEventListener('click', close);
+    lb.addEventListener('click', e => { if (e.target === lb) close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  })();
+</script>
+</body>
+</html>

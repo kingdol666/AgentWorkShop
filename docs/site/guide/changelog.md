@@ -1,3 +1,7 @@
+## v0.39.1 — R72 真实场景闭环优化实机验收与桌面 CUA 作业（2026-12-29）
+
+- **真实场景闭环**：安装版桌面 0.39.0 + 真实 OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash`：PLC 节点创建、配方开跑 3/3 回读、两轮受治理试验（冷启动查史 → Z3 216→218 keep；查史/记忆学习 + 非空 historyRefs → 218→219 uncertain）、人工裁决固化 v2 与整批 3/3 独立回读；档案/回执/记忆可检索，HITL 经桌面 Computer Use 完成。仅 SIL 证据。 [报告](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
+
 ## v0.39.0 — R70 调控历史、RSI v3 与统一工业工作台（2026-12-29）
 
 - **调控历史（#435、#436、#439、#448）**：持久化记录受治理的配方变更、下发、独立回读、判定、评估与回退，区分写入证据、处置和统计效果。产线详情按工况分组展示档案，授权操作员可追加人工备注。只读工具 `tuning_history_query` 按可信作用域查询并保存回执，仅将通过校验的历史引用写入档案。合并后补齐冻结基准恢复、定义-only 收口、批次写不误触发单点步长/保持窗、产线开跑运行命令、启动对账与投影修复、签名游标、会话任务/mail 隔离与受护栏的漂移恢复。
