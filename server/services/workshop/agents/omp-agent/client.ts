@@ -47,7 +47,7 @@ export abstract class OmpRpcAgentImplClient extends OmpRpcAgentImplEventMapping 
           }
         },
       })
-      await client.start()
+      await client.start(ctx.signal)
 
       // 登记 + 绑定 agent 身份(harness 进程监控的事实源)
       const pid = client.pid

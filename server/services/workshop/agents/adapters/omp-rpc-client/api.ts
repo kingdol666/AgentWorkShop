@@ -73,6 +73,7 @@ export abstract class OmpRpcClientApi extends OmpRpcClientStart {
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    this.cancelStart?.(new Error('omp RPC 客户端已 dispose'))
 
     // 尝试优雅关闭(stdin close → omp 排空后 exit 0)
     try {

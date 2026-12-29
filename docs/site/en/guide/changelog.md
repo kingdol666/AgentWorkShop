@@ -1,6 +1,7 @@
 ## v0.39.7 — Memory Center startup (2026-12-30)
 
 - The browser loads ECharts when you open the memory graph. Rendering the default list on the server skips the chart modules, reducing the risk of delays to sampling and health checks during the first visit.
+- **Optional OMP engine.** Cold starts allow up to 30 seconds for the initial handshake. On timeout the client requests termination of that child process and ignores late messages. The handshake does not retry tool calls.
 
 ## v0.39.6 — Reviewing tuning evidence and desktop upgrades (2026-12-30)
 
