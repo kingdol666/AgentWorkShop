@@ -2,11 +2,9 @@
  * Office 文档解析：DOCX（mammoth → HTML）、XLSX（exceljs）、PPTX（fflate 解包 + OOXML 文本）。
  * 全部纯 JS，不启动外部进程。
  */
-import ExcelJS from 'exceljs'
+import type { Buffer as ExcelBuffer, CellValue } from 'exceljs'
 import { strFromU8, unzipSync } from 'fflate'
-import mammoth from 'mammoth'
 import { ParseError, PARSER_VERSION, type ParsedDocument, type ParsedSection } from './types'
-import { sectionsFromHtml } from './html'
 
 /** ZIP 容器（DOCX/XLSX/PPTX）解压上限：防 zip bomb 在同步解压阶段打爆进程。 */
 const MAX_ZIP_ENTRIES = 2000
@@ -40,18 +38,20 @@ export async function parseDocx(bytes: Uint8Array): Promise<ParsedDocument> {
   assertZipSafe(bytes)
   let html: string
   try {
+    const { default: mammoth } = await import('mammoth')
     const result = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) })
     html = result.value
   }
   catch (err) {
     throw new ParseError('PARSE_FAILED', `DOCX 解析失败: ${err instanceof Error ? err.message : String(err)}`)
   }
+  const { sectionsFromHtml } = await import('./html')
   const { sections } = sectionsFromHtml(html)
   if (sections.length === 0) throw new ParseError('EMPTY_DOCUMENT', 'DOCX 没有可提取的文本')
   return { sections, pageCount: 1, parser: 'docx', parserVersion: PARSER_VERSION }
 }
 
-function cellText(value: ExcelJS.CellValue): string {
+function cellText(value: CellValue): string {
   if (value === null || value === undefined) return ''
   if (value instanceof Date) return value.toISOString().slice(0, 10)
   if (typeof value === 'object') {
@@ -67,9 +67,10 @@ function cellText(value: ExcelJS.CellValue): string {
 
 export async function parseXlsx(bytes: Uint8Array): Promise<ParsedDocument> {
   assertZipSafe(bytes)
+  const { default: ExcelJS } = await import('exceljs')
   const workbook = new ExcelJS.Workbook()
   try {
-    await workbook.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer)
+    await workbook.xlsx.load(Buffer.from(bytes) as unknown as ExcelBuffer)
   }
   catch (err) {
     throw new ParseError('PARSE_FAILED', `XLSX 解析失败: ${err instanceof Error ? err.message : String(err)}`)
@@ -79,7 +80,7 @@ export async function parseXlsx(bytes: Uint8Array): Promise<ParsedDocument> {
     const matrix: string[][] = []
     sheet.eachRow({ includeEmpty: false }, (row) => {
       const values = Array.isArray(row.values) ? row.values.slice(1) : []
-      const cells = values.map(v => cellText(v as ExcelJS.CellValue))
+      const cells = values.map(v => cellText(v as CellValue))
       if (cells.some(cell => cell.trim() !== '')) matrix.push(cells)
     })
     if (matrix.length === 0) return
