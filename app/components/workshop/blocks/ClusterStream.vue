@@ -3,6 +3,7 @@
 import { computed, inject } from 'vue'
 import { buildStreamText, type EventBlock, type MentionMember } from '@/app/composables/workshop/useEventBlocks'
 import { useEntitiesStore } from '@/app/stores/workshop/entities'
+import { useFrameText } from '@/app/composables/workshop/useFrameText'
 import MarkdownContent from '../MarkdownContent.vue'
 
 const props = defineProps<{ block: EventBlock }>()
@@ -32,7 +33,7 @@ const onBodyClick = (ev: MouseEvent): void => {
 
 // Use the text already received. Replaying it character by character can leave
 // short fragments visible after the source has finished or the view is reopened.
-const full = computed(() => buildStreamText(props.block))
+const full = useFrameText(() => buildStreamText(props.block), () => !props.block.settled)
 </script>
 
 <template>

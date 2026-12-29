@@ -32,6 +32,13 @@ const emit = defineEmits<{ start: [], stop: [], refresh: [] }>()
 
 const lineProductId = defineModel<string>('productId', { required: true })
 const lineRecipeId = defineModel<string>('recipeId', { required: true })
+const setupHint = computed(() => {
+  if (!props.lineProducts.length) return 'dcw.setupProduct'
+  if (!lineProductId.value) return ''
+  if (!props.lineRecipes.length) return 'dcw.setupRecipe'
+  return props.lineRecipes.some(r => r.params.length) ? '' : 'dcw.setupParams'
+})
+const validRecipe = computed(() => props.lineRecipes.some(r => r.id === lineRecipeId.value && r.params.length))
 const driftRecoverBusy = ref(false)
 const drift = computed(() => props.ls.active ? props.ls.drift ?? null : null)
 const driftedNodes = computed(() => drift.value?.status === 'drifted' ? drift.value.drifted : [])
@@ -101,6 +108,11 @@ function confirmDriftRecovery(): void {
           v-if="ls.active"
           class="mono dim"
         >{{ ls.productName }} · {{ ls.recipeName }} · {{ $t('dcwDetail.k400lb075') }} {{ ls.runId }} · {{ $t('dcwDetail.k3zkt2166') }} {{ ls.startedAt?.slice(11, 19) }} {{ $t('dcwDetail.k69vag8168') }} {{ ls.taggedSamples }} {{ $t('dcwDetail.k4118o085') }}</small>
+        <a
+          v-else-if="setupHint && !snapshotUnknown"
+          href="#line-recipes"
+          class="setup-link"
+        >{{ $t(setupHint) }} <i class="i-tabler-arrow-down" /></a>
         <small
           v-else
           class="dim"
@@ -138,6 +150,7 @@ function confirmDriftRecovery(): void {
           <select
             v-model="lineProductId"
             class="inp"
+            :disabled="!lineProducts.length"
             @change="lineRecipeId = ''"
           >
             <option value="">
@@ -157,7 +170,7 @@ function confirmDriftRecovery(): void {
           <select
             v-model="lineRecipeId"
             class="inp"
-            :disabled="!lineProductId"
+            :disabled="!lineProductId || !lineRecipes.length"
           >
             <option value="">
               {{ $t('dcwDetail.kutxzsz028') }}
@@ -174,7 +187,7 @@ function confirmDriftRecovery(): void {
         </label>
         <button
           class="pill-btn"
-          :disabled="!snapshotFresh || lineBusy || !lineRecipeId"
+          :disabled="!snapshotFresh || lineBusy || !lineProductId || !validRecipe"
           :title="!lineRecipeId ? $t('dcwDetail.startNeedRecipe') : $t('dcwDetail.startTip')"
           @click="emit('start')"
         >
@@ -237,8 +250,10 @@ function confirmDriftRecovery(): void {
 .line-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--tone-neutral-dot); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone-neutral-dot) 20%, transparent); }
 .line-dot.on { background: var(--tone-success-dot); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone-success-dot) 22%, transparent); animation: linePulse 1.6s infinite; }
 @keyframes linePulse { 0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-success-dot) 25%, transparent); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--tone-success-dot) 8%, transparent); } }
-.line-info b { font-size: 14px; }
-.line-info small { display: block; margin-top: 2px; font-size: 11px; }
+.line-info { min-width: 0; overflow-wrap: anywhere; }
+.line-info b { font-size: 16px; }
+.setup-link { display: flex; gap: 6px; align-items: center; color: var(--accent); font-size: 14px; font-weight: 550; }
+.line-info small { display: block; margin-top: 4px; font-size: 13px; }
 .line-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .drift-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--tone-warning-dot) 40%, transparent); background: color-mix(in srgb, var(--tone-warning-dot) 8%, transparent); font-size: 12px; }
 .drift-banner.bad { border-color: color-mix(in srgb, var(--tone-danger-dot) 45%, transparent); background: color-mix(in srgb, var(--tone-danger-dot) 8%, transparent); }
@@ -259,7 +274,7 @@ function confirmDriftRecovery(): void {
   /* 触摸目标:手持命中区 ≥40px(main.css 只在 pointer:coarse 下兜底) */
   .pill-btn,
   .inp {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 </style>

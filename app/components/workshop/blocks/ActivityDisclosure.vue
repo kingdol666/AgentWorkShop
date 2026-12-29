@@ -50,47 +50,56 @@ watch(() => props.open, (value) => {
 </template>
 
 <style scoped>
-.activity-disclosure { min-width: 0; }
+.activity-disclosure {
+  min-width: 0;
+  margin-block: 6px;
+  background: color-mix(in srgb, var(--chat-surface-raised) 55%, var(--chat-surface));
+  border: 1px solid var(--chat-line);
+  border-radius: var(--radius-shell);
+}
 .activity-summary {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 12px;
+  grid-template-columns: 16px minmax(0, 1fr) 16px;
   gap: 8px;
   align-items: center;
-  min-height: 30px;
-  padding: 3px 6px;
-  font-size: 12px;
+  min-height: 38px;
+  padding: 6px 11px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-soft);
   cursor: pointer;
   list-style: none;
-  border-radius: var(--radius-chip);
+  border-radius: inherit;
 }
 .activity-summary::-webkit-details-marker { display: none; }
 .activity-summary:hover { background: var(--hover-tint); }
 .activity-summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
-.activity-icon { font-size: 14px; }
+.activity-icon { font-size: 16px; color: var(--chat-ink-soft); }
 .activity-heading {
   display: flex;
   flex-wrap: wrap;
   gap: 0 9px;
   align-items: baseline;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .activity-label { font-weight: 600; }
 .activity-detail {
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-faint);
 }
-.activity-chevron { font-size: 12px; color: var(--ink-faint); transition: transform 150ms ease; }
+.activity-chevron { font-size: 15px; color: var(--ink-faint); transition: transform 150ms ease; }
 .activity-disclosure[open] > .activity-summary .activity-chevron { transform: rotate(90deg); }
 .activity-content {
   min-width: 0;
-  margin-block: 1px 5px;
-  margin-inline-start: 13px;
-  padding-inline-start: 12px;
-  border-inline-start: 1px solid var(--line);
+  margin: 0 12px 10px 19px;
+  padding-inline-start: 15px;
+  border-inline-start: 1px solid var(--chat-line-strong);
+}
+@media (pointer: coarse) {
+  .activity-summary { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-chevron { transition: none; }

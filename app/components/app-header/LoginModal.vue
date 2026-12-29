@@ -46,13 +46,20 @@ const probeGate = async (): Promise<void> => {
     }
   }
 }
-onMounted(() => {
-  void probeGate()
+const route = useRoute()
+onMounted(async () => {
+  if (userStore.isLoggedIn || route.path !== '/') return
+  await probeGate()
+  if (needsSetup.value && !userStore.isLoggedIn && route.path === '/' && !authUi.open) authUi.openLogin('anonymous')
 })
 watch(() => authUi.open, (open) => {
-  if (!open) return
+  if (!open) {
+    password.value = ''
+    tokenInput.value = ''
+    return
+  }
   loading.value = false
-  tab.value = 'login'
+  tab.value = needsSetup.value ? 'register' : 'login'
   void probeGate()
 })
 
@@ -117,7 +124,7 @@ const doToken = async (): Promise<void> => {
   <a-modal
     :open="authUi.open"
     :footer="null"
-    :width="480"
+    :width="448"
     :closable="true"
     :mask-closable="true"
     :body-style="{ padding: '8px 8px 0' }"
@@ -146,6 +153,9 @@ const doToken = async (): Promise<void> => {
   padding-top: 4px;
 }
 :deep(.auth-card) {
+  width: 100%;
+  padding: 0;
+  border: none !important;
   box-shadow: none;
 }
 </style>

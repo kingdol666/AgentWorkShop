@@ -25,13 +25,10 @@ const { t } = useI18n()
 <template>
   <div class="aw-page-head">
     <div>
-      <p class="aw-kicker">
-        {{ t('menu.system') }} / runtime ledger
-      </p>
       <h1>
         {{ t('monitor.title') }}
         <a-tag
-          :color="scope === 'admin' ? 'volcano' : 'blue'"
+          v-if="scope"
           class="scope-tag"
         >
           <span :class="scope === 'admin' ? 'i-tabler-shield-check' : 'i-tabler-user'" />
@@ -42,11 +39,10 @@ const { t } = useI18n()
     <div class="head-right">
       <a-switch
         v-model:checked="autoRefresh"
-        size="small"
+        :aria-label="t('monitor.autoRefresh')"
       />
       <span class="toggle-label">{{ t('monitor.autoRefresh') }}</span>
       <a-button
-        size="small"
         :loading="loading"
         @click="$emit('refresh')"
       >
@@ -68,7 +64,10 @@ const { t } = useI18n()
 
 .scope-tag {
   margin-left: 10px;
-  font-size: 11.5px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  border-color: var(--line);
   vertical-align: 3px;
 }
 
@@ -84,6 +83,8 @@ const { t } = useI18n()
     flex-wrap: wrap;
     gap: 8px;
   }
+
+  .head-right :deep(.ant-btn) { min-height: 44px; padding-inline: 14px; }
 
   .toggle-label {
     font-size: 13px;

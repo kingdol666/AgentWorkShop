@@ -20,7 +20,7 @@ import { useUserStore } from '@/app/stores/workshop/user'
 import { BlockClusterer, blockHasVisibleContent, buildStreamText, isNoiseText, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { apiErrorMessage } from '@/app/utils/api-error'
 import { httpStatusOf } from '@/app/utils/backend-connectivity'
-import { isAssistantFinal, normText, statusPhaseOf, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
+import { isAssistantFinal, normText, statusPhaseOf, streamScope, textOf, timestampMs } from '@/app/composables/workshop/event-blocks/text-utils'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import type { IdeWorkspaceContext } from '@/app/composables/workshop/ide-types'
 import type { WorkspaceMentionRef } from '@/app/composables/workshop/workspace-mentions'
@@ -182,6 +182,9 @@ function createActivityProjection(frames: AepEnvelope[], messages: ChannelMessag
       clusterer.breakGroup()
       return
     }
+    if (frame.type === 'agent.delta' || isAssistantFinal(frame) || frame.type === 'agent.message' || frame.type === 'a2a.message') {
+      clusterer.endThinking(streamScope(frame))
+    }
     if (frame.type === 'agent.message') {
       const payload = frame.payload as MessagePayload
       const replyTo = relayReplyTo(payload)
@@ -195,7 +198,7 @@ function createActivityProjection(frames: AepEnvelope[], messages: ChannelMessag
       clusterer.breakGroup()
       return
     }
-    if (frame.type === 'a2a.message' || isAssistantFinal(frame) || draftStatusSeqs.has(frame.seq)) {
+    if (frame.type === 'agent.delta' || frame.type === 'a2a.message' || isAssistantFinal(frame) || draftStatusSeqs.has(frame.seq)) {
       clusterer.breakGroup()
       return
     }
@@ -286,6 +289,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
   const wsMessages = new Map<string, ChannelMessageDto>()
   let oldestRestPage: Pick<ChannelMessageDto, 'createdAt' | 'id'> | null | undefined
   const activityBySeq = new Map<number, AepEnvelope>()
+  const pendingThinking = new Set<string>()
   const savedRelays = new Set<number>()
   const activityChange = ref(0)
   const routeChange = ref(0)
@@ -390,13 +394,27 @@ export function useSessionChat(channelId: string, sessionId: string) {
   }
 
   function rememberActivity(frame: AepEnvelope, persisted = false): void {
-    if (!ACTIVITY_EVENTS.has(frame.type)) return
+    // A gap-buffered chunk does not end reasoning until the renderer can show it.
+    if (frame.type === 'agent.delta') {
+      if (!pendingThinking.has(streamScope(frame))
+        || !liveBlocks.value.some(block => block.events.some(event => event.seq === frame.seq))) return
+    }
+    else if (!ACTIVITY_EVENTS.has(frame.type)) return
     if (persisted && frame.type === 'agent.message' && relayReplyTo(frame.payload as MessagePayload) && !savedRelays.has(frame.seq)) {
       savedRelays.add(frame.seq)
       projectionVersion += 1
       activityChange.value += 1
     }
     if (activityBySeq.has(frame.seq)) return
+    if (frame.type === 'agent.thinking') {
+      if ((frame.payload as { done?: boolean }).done) pendingThinking.delete(streamScope(frame))
+      else pendingThinking.add(streamScope(frame))
+    }
+    // Transient status text and discarded tool markers cannot finish reasoning.
+    else if (pendingThinking.size && (frame.type === 'agent.delta' || frame.type === 'agent.message'
+      || frame.type === 'a2a.message' || frame.type === 'agent.interrupted' || frame.type === 'error')) {
+      pendingThinking.delete(streamScope(frame))
+    }
     activityBySeq.set(frame.seq, frame)
     if (frame.seq > (orderedActivity.at(-1)?.seq ?? 0)) orderedActivity.push(frame)
     else {
@@ -539,6 +557,8 @@ export function useSessionChat(channelId: string, sessionId: string) {
     const frame = env.sessionId ? env : { ...env, sessionId }
     clusterer.push(frame)
     flushLive(frame.type === 'agent.delta')
+    // Retain just the first visible delta as a boundary for a missing thinking.done.
+    if (frame.type === 'agent.delta' && pendingThinking.size) rememberActivity(frame)
   }
 
   async function loadSessionSummary(): Promise<void> {
@@ -776,6 +796,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
         if (ring && snapshotSeq < seenSeq) {
           // On a sequence rewind, the unflushed tail can be reused by the restarted publisher.
           activityEpoch += 1
+          pendingThinking.clear()
           activityRequest = undefined
           for (const seq of activityBySeq.keys()) {
             if (seq <= snapshotSeq) continue
@@ -806,7 +827,7 @@ export function useSessionChat(channelId: string, sessionId: string) {
       const env = scopedFrame(frame)
       if (!env) continue
       lastSync.value = Math.max(lastSync.value, timestampMs(env.at) || 0)
-      rememberActivity(env)
+      if (env.type !== 'agent.delta') rememberActivity(env)
       if (env.type === 'a2a.message') {
         const payload = env.payload as MessagePayload
         const row = liveMessageRow(payload, env, channelId)

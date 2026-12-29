@@ -44,7 +44,10 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
 </script>
 
 <template>
-  <section class="aw-tile recipe-card">
+  <section
+    id="line-recipes"
+    class="aw-tile recipe-card"
+  >
     <div class="recipe-hd">
       <h3>{{ $t('dcwDetail.k1j8w3hd065') }}</h3>
       <span class="panel-tag mono">{{ lineProducts.length }} {{ $t('dcwDetail.k1av3wgs143') }} {{ visibleRecipes.length }} {{ $t('dcwDetail.k48grv027') }}</span>
@@ -406,4 +409,6 @@ const filterProductId = defineModel<string>('filterProductId', { required: true 
   .recipe-hd .pill-btn,
   .recipe-hd .mini-btn { min-height: 40px; }
 }
+#line-recipes { scroll-margin-top: 82px; }
+#line-recipes:target { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

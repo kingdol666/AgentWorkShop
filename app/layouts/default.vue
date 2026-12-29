@@ -9,6 +9,7 @@ import { useAuthUiStore } from '~/stores/workshop/auth-ui'
 // 响应式 token:随 ConfigProvider 算法(亮/暗)自动切换,注入 CSS 变量供布局子组件消费
 const { token } = theme.useToken()
 const site = useSiteConfig()
+const route = useRoute()
 const userStore = useUserStore()
 const authUi = useAuthUiStore()
 const { t } = useI18n()
@@ -49,7 +50,7 @@ const { t } = useI18n()
       <!-- 访客横幅(F2 修复):匿名可浏览(数据隔离为 0),但给出进门通道 -->
       <ClientOnly>
         <div
-          v-if="!userStore.isLoggedIn && !authUi.open"
+          v-if="!userStore.isLoggedIn && !authUi.open && route.path !== '/' && route.path !== '/workshop'"
           class="guest-banner"
         >
           <span>{{ t('header.guestBanner') }}</span>
@@ -76,8 +77,6 @@ const { t } = useI18n()
         :style="{ color: token?.colorTextSecondary }"
       >
         <span class="footer-title">{{ site.title }}</span>
-        <span class="sep">/</span>
-        <span>mode={{ site.mode }}</span>
         <!-- 右下角:版本 + 开源地址 + 文档(弱化铭牌,hover 才现交互态) -->
         <span class="footer-corner">
           <span>v{{ site.version }}</span>

@@ -156,6 +156,8 @@ export interface ToolSummary {
   searchCount: number
   errorCount: number
   runningCount: number
+  unknownCount: number
+  otherCount: number
   total: number
 }
 
@@ -165,8 +167,16 @@ export function summarizeToolCalls(calls: ToolCallRow[]): ToolSummary {
   let searchCount = 0
   let errorCount = 0
   let runningCount = 0
+  let unknownCount = 0
+  let otherCount = 0
   const editedFiles = new Set<string>()
   for (const call of calls) {
+    if (call.state !== 'ok') {
+      if (call.state === 'running') runningCount++
+      else if (call.state === 'error') errorCount++
+      else unknownCount++
+      continue
+    }
     const category = toolCategoryOf(call)
     if (category === 'read') readCount++
     else if (category === 'exec') commandCount++
@@ -175,8 +185,7 @@ export function summarizeToolCalls(calls: ToolCallRow[]): ToolSummary {
       const path = toolViewOf(call).filePath
       editedFiles.add(path ?? `call:${call.seq}`)
     }
-    if (call.state === 'running') runningCount++
-    if (call.state === 'error') errorCount++
+    else otherCount++
   }
   return {
     readCount,
@@ -185,6 +194,8 @@ export function summarizeToolCalls(calls: ToolCallRow[]): ToolSummary {
     searchCount,
     errorCount,
     runningCount,
+    unknownCount,
+    otherCount,
     total: calls.length,
   }
 }

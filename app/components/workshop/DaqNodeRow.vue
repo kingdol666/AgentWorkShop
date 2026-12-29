@@ -13,37 +13,17 @@ import { useDaqStream, type DaqNodeLive } from '@/app/composables/workshop/useDa
 import { useDcwStream } from '@/app/composables/workshop/useDcwStream'
 import { useDeviceTwins } from '@/app/composables/workshop/useDeviceTwins'
 import { apiErrorMessage } from '@/app/utils/api-error'
-import { daqKeyFromRef, type DaqNodeState } from '#shared/daq-protocol'
+import { daqStateLabel, isLiveReading, type RowState } from '@/app/utils/daq-state'
+import { formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
+import { daqKeyFromRef } from '#shared/daq-protocol'
 
-const props = defineProps<{ n: DaqNodeLive }>()
+const props = defineProps<{ n: DaqNodeLive, rowStateOf: (node: DaqNodeLive) => RowState }>()
+const state = computed(() => props.rowStateOf(props.n))
 
 const { t } = useI18n()
 const daq = useDaqStream()
 const dcw = useDcwStream()
 const deviceTwins = useDeviceTwins()
-
-// ---------- 行级展示状态(与页面筛选同源的诚实状态机) ----------
-type RowState = DaqNodeState | 'idle' | 'disabled' | 'unassigned'
-
-/** 数据新鲜度:超过 max(4×有效周期, 12s) 无新样本视为「采不到数据」(容忍 5s REST 刷新拍与时钟偏差) */
-function staleOf(n: DaqNodeLive): boolean {
-  if (!n.lastAt) return true
-  const iv = n.intervalMs ?? daq.controller.defaultIntervalMs
-  return Date.now() - Date.parse(n.lastAt) > Math.max(iv * 4, 12_000)
-}
-
-function rowStateOf(n: DaqNodeLive): RowState {
-  if (!n.enabled) return 'disabled'
-  if (!n.lineId) return 'unassigned'
-  if (!dcw.lineStateOf(n.lineId).active) return 'idle'
-  if (!daq.controller.running || staleOf(n)) return 'offline'
-  return n.state
-}
-
-function isLive(n: DaqNodeLive): boolean {
-  const s = rowStateOf(n)
-  return s === 'ok' || s === 'warn' || s === 'alarm'
-}
 
 /** 活动配方对该节点的数采监控窗口(本线活动批次;不同 Recipe 不同窗口) */
 function recipeWinOf(n: { lineId: string, id: string }): { min?: number, max?: number } | null {
@@ -95,30 +75,18 @@ function limitY(hist: number[], limit: number | undefined | null): number | null
 
 /** 状态 pill(含诚实的原因提示;配方越限标签仅在数据新鲜时展示) */
 function statePillOf(n: DaqNodeLive): { key: RowState, label: string, tip: string } {
-  const s = rowStateOf(n)
-  const offlineLabel = t('daq.k44c2n065')
-  if (s === 'offline') {
-    if (n.lastError) return { key: s, label: offlineLabel, tip: n.lastError }
-    const tip = !daq.controller.running
-      ? t('daq.k1gateoff140')
-      : t('daq.k1staled129', { p0: Math.round(Math.max((n.intervalMs ?? daq.controller.defaultIntervalMs) * 4, 12_000) / 1000) })
-    return { key: s, label: offlineLabel, tip }
+  const s = state.value
+  const label = t(daqStateLabel[s])
+  if (s === 'idle') return { key: s, label, tip: t('daq.k1idlehin139') }
+  if (!isLiveReading(s)) {
+    const tip = s === 'offline' && !daq.controller.running ? t('daq.k1gateoff140') : n.lastError || ''
+    return { key: s, label, tip }
   }
-  const labels: Record<RowState, string> = {
-    ok: t('daq.k41k5c062'),
-    warn: t('daq.k49z8v063'),
-    alarm: t('daq.k3xmid064'),
-    offline: offlineLabel,
-    idle: t('daq.k3ozyqz117'),
-    disabled: t('daq.k1disabl130'),
-    unassigned: t('daq.k3ootr6053'),
-  }
-  if (s === 'idle') return { key: s, label: labels.idle, tip: t('daq.k1idlehin139') }
-  if ((s === 'ok' || s === 'warn' || s === 'alarm') && recipeAlarm(n)) {
+  if (recipeAlarm(n)) {
     const w = recipeWinOf(n)
     return { key: 'alarm', label: t('daq.k1l3pt51104'), tip: t('daq.k1hrrqa1122', { p0: w?.min ?? '-∞', p1: w?.max ?? '+∞', p2: '' }) }
   }
-  return { key: s, label: labels[s], tip: '' }
+  return { key: s, label, tip: '' }
 }
 
 /** 模板通道语义(server 目录为唯一事实源;模板已删除 → 显示 templateRef 原文降级) */
@@ -167,8 +135,8 @@ const ctx = computed(() => {
   return {
     tpl: daqTemplateRefCh(n.templateRef),
     pill: statePillOf(n),
-    alarm: recipeAlarm(n),
-    live: isLive(n),
+    alarm: isLiveReading(state.value) && recipeAlarm(n),
+    live: isLiveReading(state.value),
     trend: trendPath(n.hist),
     limMin: limitY(n.hist, lim.min),
     limMax: limitY(n.hist, lim.max),
@@ -239,7 +207,10 @@ async function removeNodeDevice(deviceId: string): Promise<void> {
   <tr :class="{ 'row-recipe-alarm': ctx.alarm }">
     <td>
       <span class="mono dim">{{ n.id.slice(0, 8) }}</span>
-      <b>{{ n.name }}</b>
+      <NuxtLink
+        :to="`/daq/${n.id}`"
+        class="node-name"
+      >{{ n.name }}</NuxtLink>
       <small class="mono ch">{{ ctx.tpl }}</small>
     </td>
     <td>
@@ -251,11 +222,15 @@ async function removeNodeDevice(deviceId: string): Promise<void> {
     </td>
     <td
       class="mono val"
-      :class="{ 'stale': !ctx.live, 'val-alarm': n.state === 'alarm' || ctx.alarm }"
+      :class="{ 'stale': !ctx.live, 'val-alarm': state === 'alarm' || ctx.alarm }"
       :title="ctx.live ? undefined : ctx.pill.tip"
     >
-      {{ n.value != null ? n.value.toFixed(n.decimals) : '--' }}
+      {{ n.value != null && Number.isFinite(n.value) ? n.value.toFixed(n.decimals) : '—' }}
       <small>{{ n.unit }}</small>
+      <small
+        v-if="!ctx.live && n.lastAt"
+        class="last-at"
+      >{{ formatLocalStamp(n.lastAt) }}</small>
     </td>
     <td class="trend-cell">
       <svg
@@ -283,7 +258,7 @@ async function removeNodeDevice(deviceId: string): Promise<void> {
         <polyline
           v-if="ctx.trend"
           class="trace"
-          :class="{ alarm: n.state === 'alarm' || ctx.alarm }"
+          :class="{ alarm: state === 'alarm' || ctx.alarm }"
           :points="ctx.trend"
         />
         <!-- 无足够样本(<2 个有效值)时给一道基线,而不是留一条 points="" 的空 polyline:
@@ -441,10 +416,13 @@ async function removeNodeDevice(deviceId: string): Promise<void> {
 
 .ch { display: block; margin-top: 2px; font-size: 11px; color: var(--ink-faint); }
 
-.val { font-size: 13px; }
-.val small { margin-left: 3px; color: var(--ink-faint); }
+.node-name { margin-left: 6px; color: var(--accent); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.node-name:hover { text-decoration: underline; }
+.val { font-size: 15px; font-weight: 600; }
+.val small { font-size: 12px; font-weight: 400; margin-left: 3px; color: var(--ink-faint); }
 /* 数据静默(停用/未运行/采不到数据):最后值置灰呈现,不再冒充实时值 */
-.val.stale { opacity: 0.45; }
+.val.stale { color: var(--ink-soft); }
+.val .last-at { display: block; font-size: 11px; line-height: 1.4; white-space: normal; }
 /* 越限实时值:红字(与行红底叠加仍可读) */
 .val.val-alarm { color: var(--tone-danger-dot); font-weight: 700; }
 
@@ -481,12 +459,12 @@ async function removeNodeDevice(deviceId: string): Promise<void> {
   border-radius: var(--radius-chip);
 }
 .st-pill.ok { color: var(--tone-success-dot); background: var(--tone-success-bg); }
-.st-pill.warn { color: var(--tone-warning-dot); background: var(--tone-warning-bg); }
-.st-pill.alarm { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
+.st-pill.stale, .st-pill.uncertain, .st-pill.warn { color: var(--tone-warning-dot); background: var(--tone-warning-bg); }
+.st-pill.bad, .st-pill.alarm { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
 /* 配方越限行:整行淡红底 + 左缘警示条 */
 tr.row-recipe-alarm { background: color-mix(in srgb, var(--tone-danger-dot, #ff6b6b) 8%, transparent); }
 tr.row-recipe-alarm td:first-child { box-shadow: inset 3px 0 0 var(--tone-danger-dot, #ff6b6b); }
-.st-pill.offline { color: var(--tone-neutral-dot); background: var(--tone-neutral-bg); }
+.st-pill.unknown, .st-pill.offline { color: var(--tone-neutral-dot); background: var(--tone-neutral-bg); }
 /* 非故障的静止态(停用/未分配/未运行):同为中性灰,与故障离线区分靠文案与提示 */
 .st-pill.idle, .st-pill.disabled, .st-pill.unassigned { color: var(--tone-neutral-dot); background: var(--tone-neutral-bg); }
 

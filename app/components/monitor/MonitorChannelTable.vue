@@ -27,7 +27,7 @@ const channelColumns = useChannelColumns()
     :title="t('monitor.channelRuntimes')"
   >
     <template #extra>
-      <span class="aw-mono count-extra">{{ rows.length }} wired</span>
+      <span class="aw-mono count-extra">{{ t('monitor.wired') }} {{ rows.length }}</span>
     </template>
     <a-table
       :columns="channelColumns"
@@ -45,7 +45,7 @@ const channelColumns = useChannelColumns()
         <template v-else-if="column.key === 'hasScheduler'">
           <a-tag
             v-if="record.hasScheduler"
-            color="purple"
+            color="success"
           >
             {{ t('monitor.scheduling') }}
           </a-tag>

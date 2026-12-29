@@ -8,7 +8,7 @@
  */
 import type { AuthTab } from '@/app/pages/workshop/composables/useWorkbenchAuth'
 
-defineProps<{
+const props = defineProps<{
   /** 提交中(按钮 loading) */
   loading: boolean
   /** 系统尚无管理员:切换为"注册管理员"文案并隐藏登录/Token 页签 */
@@ -31,6 +31,10 @@ const password = defineModel<string>('password', { required: true })
 const tokenInput = defineModel<string>('tokenInput', { required: true })
 
 /** a-tabs 的 active-key 载荷是 string | number;本组件只有三个 key(见下方 a-tab-pane),原样收下 */
+const submitOnEnter = (event: KeyboardEvent, action: () => void): void => {
+  if (!event.isComposing && !props.loading) action()
+}
+
 const onTabChange = (key: string | number): void => {
   activeTab.value = key as AuthTab
 }
@@ -40,7 +44,7 @@ const onTabChange = (key: string | number): void => {
   <div class="auth-gate aw-orbs">
     <a-card class="auth-card">
       <p class="aw-kicker">
-        agentworkshop / sign in
+        AgentWorkShop
       </p>
       <h2>{{ needsSetup ? $t('wsHome.setupTitle') : $t('wsHome.kr0vzqu008') }}</h2>
       <p class="sub">
@@ -63,14 +67,18 @@ const onTabChange = (key: string | number): void => {
           >
             <a-input
               v-model:value="email"
-              type="email"
+              inputmode="email"
+              autocomplete="username"
+              :aria-label="$t('wsHome.k48h2c001')"
               :placeholder="$t('wsHome.k48h2c001')"
-              @keydown.enter="emit('login')"
+              @keydown.enter="submitOnEnter($event, () => emit('login'))"
             />
             <a-input-password
               v-model:value="password"
+              autocomplete="current-password"
+              :aria-label="$t('wsHome.k3yvgs002')"
               :placeholder="$t('wsHome.k3yvgs002')"
-              @keydown.enter="emit('login')"
+              @keydown.enter="submitOnEnter($event, () => emit('login'))"
             />
             <a-button
               type="primary"
@@ -96,17 +104,23 @@ const onTabChange = (key: string | number): void => {
           >
             <a-input
               v-model:value="name"
+              autocomplete="nickname"
+              :aria-label="$t('wsHome.kwgbai9003')"
               :placeholder="$t('wsHome.kwgbai9003')"
             />
             <a-input
               v-model:value="email"
               type="email"
+              autocomplete="email"
+              :aria-label="$t('wsHome.kizjkbo004')"
               :placeholder="$t('wsHome.kizjkbo004')"
             />
             <a-input-password
               v-model:value="password"
+              autocomplete="new-password"
+              :aria-label="$t('wsHome.kh3cqfn005')"
               :placeholder="$t('wsHome.kh3cqfn005')"
-              @keydown.enter="emit('register')"
+              @keydown.enter="submitOnEnter($event, () => emit('register'))"
             />
             <a-button
               type="primary"
@@ -132,8 +146,10 @@ const onTabChange = (key: string | number): void => {
           >
             <a-input-password
               v-model:value="tokenInput"
+              autocomplete="off"
+              :aria-label="$t('wsHome.k15qunld006')"
               :placeholder="$t('wsHome.k15qunld006')"
-              @keydown.enter="emit('loginWithToken')"
+              @keydown.enter="submitOnEnter($event, () => emit('loginWithToken'))"
             />
             <a-button
               type="primary"
@@ -157,15 +173,15 @@ const onTabChange = (key: string | number): void => {
 .auth-gate {
   display: flex;
   justify-content: center;
-  padding-top: 8vh;
+  padding: clamp(20px, 8vh, 88px) 0;
 }
 
 /* 登录卡:open-tag auth 声部(hairline-strong + 柔投影 + serif 标题) */
 .auth-card {
   position: relative;
   width: 420px;
-  max-width: 92vw;
-  padding: 26px 26px 18px;
+  max-width: 100%;
+  padding: clamp(0px, 1vw, 12px);
   border: 1px solid var(--line-strong) !important;
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-float);
@@ -178,6 +194,10 @@ const onTabChange = (key: string | number): void => {
   font-size: 24px;
 }
 
-.sub { margin: 0 0 14px; font-size: 12.5px; color: var(--ink-faint); }
-.hint { margin: 8px 0 0; font-size: 11px; color: var(--ink-faint); }
+.auth-card :deep(.ant-card-body) { padding: clamp(12px, 4vw, 22px); }
+.auth-card :deep(.ant-space-vertical) { row-gap: 12px !important; }
+.auth-card :deep(.ant-btn), .auth-card :deep(.ant-input-affix-wrapper),
+.auth-card :deep(.ant-space-item > .ant-input) { min-height: 42px; }
+.sub { margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: var(--ink-faint); }
+.hint { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
 </style>

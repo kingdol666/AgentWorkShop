@@ -7,7 +7,7 @@
  *  - 统一的阅读排版与代码块头栏（语言 + 复制），支持流式光标；
  *  - 内建复制按钮（传入 show-copy）；代码块复制由 useCodeCopy 事件委托处理。
  */
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useCodeCopy } from '@/app/composables/useCodeCopy'
 import { renderRichMarkdown } from '@/app/composables/workshop/event-blocks/markdown-rich'
 import type { MentionMember } from '@/app/composables/workshop/event-blocks/mentions'
@@ -36,6 +36,19 @@ const html = computed(() => renderRichMarkdown(props.source, {
   members: props.members,
   copyLabel: copyText.value,
 }))
+const body = ref<HTMLElement>()
+// v-html replaces the code/table DOM. Keep the reader's horizontal position during a burst.
+watch(html, async () => {
+  if (!body.value || !props.streaming) return
+  const selector = '.code-block pre, .md-table-scroll'
+  const offsets = Array.from(body.value.querySelectorAll(selector), el => el.scrollLeft)
+  if (!offsets.some(Boolean)) return
+  await nextTick()
+  body.value?.querySelectorAll(selector).forEach((el, i) => {
+    const left = offsets[i]
+    if (left) el.scrollLeft = left
+  })
+})
 
 async function copySource(): Promise<void> {
   await writeClipboard(props.source, true)
@@ -49,15 +62,11 @@ async function copySource(): Promise<void> {
   >
     <!-- eslint-disable vue/no-v-html -- renderRichMarkdown escapes raw HTML and restricts links -->
     <div
+      ref="body"
       class="aw-md-body"
       v-html="html"
     />
     <!-- eslint-enable vue/no-v-html -->
-    <span
-      v-if="streaming"
-      class="aw-md-cursor"
-      aria-hidden="true"
-    />
     <div
       v-if="showCopy"
       class="aw-md-actions"
@@ -83,10 +92,12 @@ async function copySource(): Promise<void> {
 <style scoped>
 .aw-md {
   min-width: 0;
+  max-width: 100%;
   color: var(--chat-ink);
 }
 .aw-md-body {
   min-width: 0;
+  max-width: 100%;
   font-size: 15px;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -212,6 +223,7 @@ async function copySource(): Promise<void> {
 }
 .aw-md-body :deep(.code-head) {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px 6px 12px;
@@ -219,17 +231,23 @@ async function copySource(): Promise<void> {
   border-bottom: 1px solid var(--chat-line);
 }
 .aw-md-body :deep(.code-lang) {
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--chat-ink-faint);
 }
 .aw-md-body :deep(.code-copy) {
-  padding: 2px 8px;
+  flex: none;
+  min-height: 28px;
+  padding: 3px 9px;
   font-family: var(--font-body);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--chat-ink-soft);
   cursor: pointer;
   background: var(--chat-surface);
@@ -246,7 +264,7 @@ async function copySource(): Promise<void> {
   margin: 0;
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 12.4px;
+  font-size: 13px;
   line-height: 1.62;
   color: var(--chat-ink);
   background: transparent;
@@ -271,13 +289,13 @@ async function copySource(): Promise<void> {
 }
 .aw-md-body :deep(table) {
   width: 100%;
-  min-width: max-content;
   border-collapse: collapse;
-  font-size: 0.86em;
+  font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
 .aw-md-body :deep(th),
 .aw-md-body :deep(td) {
+  min-width: 6em;
   padding: 8px 12px;
   text-align: start;
   border-bottom: 1px solid var(--chat-line);
@@ -315,22 +333,27 @@ async function copySource(): Promise<void> {
 }
 .aw-md-body :deep(.md-image-alt) { color: var(--chat-ink-faint); font-size: 0.9em; }
 
-/* Streaming caret */
-.aw-md-cursor {
+/* Keep the live indicator on the last line, including inside a fenced block. */
+.aw-md.is-streaming .aw-md-body :deep(> :is(p, h1, h2, h3, h4, h5, h6):last-child::after),
+.aw-md.is-streaming .aw-md-body :deep(> :is(ul, ol):last-child > li:last-child::after),
+.aw-md.is-streaming .aw-md-body :deep(> blockquote:last-child > p:last-child::after),
+.aw-md.is-streaming .aw-md-body :deep(> .code-block:last-child pre code::after),
+.aw-md.is-streaming .aw-md-body :deep(> .md-table-scroll:last-child tr:last-child > td:last-child::after) {
   display: inline-block;
-  width: 7px;
-  height: 1.05em;
-  margin-inline-start: 3px;
-  vertical-align: -0.16em;
+  width: 0.5em;
+  height: 0.5em;
+  margin-inline-start: 0.25em;
+  vertical-align: 0.05em;
+  content: '';
   background: var(--chat-accent);
-  border-radius: 2px;
-  animation: aw-md-caret 1s steps(2, start) infinite;
+  border-radius: 50%;
+  animation: aw-md-caret 1.2s ease-in-out var(--aw-caret-repeat, infinite);
 }
 @keyframes aw-md-caret {
-  to { visibility: hidden; }
+  50% { opacity: 0.4; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .aw-md-cursor { animation: none; }
+  .aw-md { --aw-caret-repeat: 0; }
 }
 
 /* Copy footer */
@@ -365,8 +388,8 @@ async function copySource(): Promise<void> {
 .aw-md-copy.is-copied { color: var(--tone-success-dot); }
 
 /* Narrow IDE dock */
-@media (max-width: 560px) {
-  .aw-md-body { font-size: 14px; line-height: 1.7; }
-  .aw-md-body :deep(.code-block pre) { font-size: 11.8px; padding: 10px 12px; }
+@media (pointer: coarse) {
+  .aw-md-copy,
+  .aw-md-body :deep(.code-copy) { min-height: 44px; }
 }
 </style>

@@ -7,11 +7,14 @@
  * 行内编辑仍在桌面表与 /daq/[id] 专业控制台完成(不复制写路径)。
  */
 import type { DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
+import { daqStateLabel, isLiveReading, type RowState } from '@/app/utils/daq-state'
+import { formatLocalClock, formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 import type { LineView } from '#shared/dcw-protocol'
 import { useDeviceTwins } from '@/app/composables/workshop/useDeviceTwins'
 
 const props = defineProps<{
   nodes: DaqNodeLive[]
+  rowStateOf: (node: DaqNodeLive) => RowState
   lines: LineView[]
   loaded: boolean
 }>()
@@ -21,22 +24,15 @@ const deviceTwins = useDeviceTwins()
 
 /** 34 张卡 ≈ 4000px;先给 10 张,其余按需展开 */
 const showAll = ref(false)
-const shown = computed(() => showAll.value ? props.nodes : props.nodes.slice(0, 10))
+const shown = computed(() => (showAll.value ? props.nodes : props.nodes.slice(0, 10)).map((n) => {
+  const state = props.rowStateOf(n)
+  const live = isLiveReading(state)
+  return { n, state, live, stamp: live ? formatLocalClock(n.lastAt) : formatLocalStamp(n.lastAt) }
+}))
 
 function lineName(id: string | null | undefined): string {
   if (!id) return t('daq.k3ootr6053')
   return props.lines.find(l => l.id === id)?.name ?? t('daq.unassignedLine')
-}
-
-function qualityLabel(n: DaqNodeLive): string {
-  const labels: Record<string, string> = {
-    good: t('daq.qualityGood'),
-    uncertain: t('daq.qualityUncertain'),
-    bad: t('daq.qualityBad'),
-    stale: t('daq.qualityStale'),
-    offline: t('daq.qualityOffline'),
-  }
-  return labels[n.quality] ?? labels.uncertain ?? t('daq.qualityUncertain')
 }
 
 function valueOf(n: DaqNodeLive): string {
@@ -56,7 +52,7 @@ function deviceOf(n: DaqNodeLive): string {
   <div class="dn-list">
     <template v-if="nodes.length > 0">
       <NuxtLink
-        v-for="n in shown"
+        v-for="{ n, state, live, stamp } in shown"
         :key="n.id"
         class="dn-card"
         data-testid="daq-node-mobile-card"
@@ -67,14 +63,21 @@ function deviceOf(n: DaqNodeLive): string {
           <b class="dn-name">{{ n.name }}</b>
           <span
             class="dn-quality"
-            :data-quality="n.quality"
-          >{{ qualityLabel(n) }}</span>
+            :data-state="state"
+          >{{ $t(daqStateLabel[state]) }}</span>
         </div>
-        <div class="dn-value mono">
+        <div
+          class="dn-value mono"
+          :class="{ muted: !live }"
+        >
           <b>{{ valueOf(n) }}</b>
           <small>{{ n.unit }}</small>
           <span class="dn-interval">{{ n.intervalMs == null ? $t('daq.followGlobal') : `${n.intervalMs}ms` }}</span>
         </div>
+        <time
+          v-if="stamp"
+          :datetime="n.lastAt || undefined"
+        >{{ $t('home.overview.lastReading') }} {{ stamp }}</time>
         <div class="dn-meta">
           <span>{{ lineName(n.lineId) }}</span>
           <span>{{ $t('daq.boundDevices') }} {{ deviceOf(n) }}</span>
@@ -132,7 +135,7 @@ function deviceOf(n: DaqNodeLive): string {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 15px;
   font-weight: 650;
   line-height: 1.4;
   color: var(--ink);
@@ -141,16 +144,26 @@ function deviceOf(n: DaqNodeLive): string {
   -webkit-line-clamp: 2;
 }
 
-.dn-quality { color: var(--ink-soft); background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 1px 7px; font-family: var(--font-mono); font-size: 10px; }
-.dn-quality[data-quality='good'] { color: var(--tone-success-dot); background: var(--tone-success-bg); border-color: transparent; }
-.dn-quality[data-quality='stale'], .dn-quality[data-quality='uncertain'] { color: var(--tone-warning-dot); background: var(--tone-warning-bg); border-color: transparent; }
-.dn-quality[data-quality='bad'] { color: var(--tone-danger-dot); background: var(--tone-danger-bg); border-color: transparent; }
-.dn-quality[data-quality='offline'] { color: var(--tone-neutral-dot); background: var(--tone-neutral-bg); border-color: transparent; }
+.dn-quality {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  border-radius: var(--radius-chip);
+}
+.dn-quality[data-state='ok'] { color: var(--tone-success-dot); background: var(--tone-success-bg); }
+.dn-quality:is([data-state='stale'], [data-state='uncertain'], [data-state='warn']) { color: var(--tone-warning-dot); background: var(--tone-warning-bg); }
+.dn-quality:is([data-state='bad'], [data-state='alarm']) { color: var(--tone-danger-dot); background: var(--tone-danger-bg); }
+.dn-value.muted b, time { color: var(--ink-soft); }
+time { font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .dn-value {
   display: flex;
   gap: 3px;
+  flex-wrap: wrap;
   align-items: baseline;
+  overflow-wrap: anywhere;
 }
 
 .dn-value b {
@@ -160,11 +173,11 @@ function deviceOf(n: DaqNodeLive): string {
   color: var(--ink);
 }
 
-.dn-value small { font-size: 10.5px; color: var(--ink-soft); }
+.dn-value small { font-size: 12px; color: var(--ink-soft); }
 
 .dn-interval {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink-faint);
 }
 
@@ -173,7 +186,7 @@ function deviceOf(n: DaqNodeLive): string {
   flex-wrap: wrap;
   gap: 4px 10px;
   align-items: center;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--ink-faint);
 }
 

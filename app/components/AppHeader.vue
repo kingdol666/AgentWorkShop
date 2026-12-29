@@ -105,7 +105,10 @@ onBeforeUnmount(() => {
       <!-- 窄屏:当前页标题(替代被撤掉的页签轨) -->
       <span class="mobile-title">{{ currentTitle }}</span>
 
-      <span class="rail-mark i-tabler-route" />
+      <span
+        class="rail-mark"
+        aria-hidden="true"
+      />
 
       <TrailNav :hydrated="hydrated" />
     </div>
@@ -151,9 +154,8 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--chat-material);
+  background: var(--paper-raised);
   border-bottom: 1px solid var(--chat-line);
-  backdrop-filter: var(--ui-material-filter);
 }
 
 .header-left,
@@ -178,8 +180,9 @@ onBeforeUnmount(() => {
 /* ── 航迹标绘轨 ── */
 .rail-mark {
   flex: 0 0 auto;
-  font-size: 15px;
-  color: var(--ink-faint);
+  width: 1px;
+  height: 18px;
+  background: var(--line);
 }
 
 /* 路由切换进度线:墨色细扫过(替换原天青→蜜桃粉彩渐变,色锁:温灰下仅墨色动线) */

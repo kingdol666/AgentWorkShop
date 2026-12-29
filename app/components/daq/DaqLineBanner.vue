@@ -39,9 +39,18 @@ defineProps<{
   </div>
   <div
     v-else-if="loaded && !anyLineActive"
-    class="infra-banner"
+    class="infra-banner standby"
   >
     <span class="i-tabler-info-circle" />
-    <span class="txt">{{ $t('daq.k19onw5w013') }}<NuxtLink to="/dcw">{{ $t('daq.k1b2tk5c014') }}</NuxtLink>{{ $t('daq.k1u9wnlg015') }}</span>
+    <span class="txt">{{ $t('daq.linesIdle') }}</span>
+    <NuxtLink to="/dcw">{{ $t('daq.checkLine') }} <i class="i-tabler-arrow-right" /></NuxtLink>
   </div>
 </template>
+
+<style scoped>
+.infra-banner.standby { flex-wrap: wrap; gap: 6px 10px; color: var(--ink-soft); background: var(--paper-raised); border-color: var(--line); }
+.standby > a { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
+@media (max-width: 640px) {
+  .standby > a { min-height: 40px; margin-left: 24px; }
+}
+</style>

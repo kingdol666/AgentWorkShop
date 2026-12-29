@@ -215,7 +215,7 @@ const { copied: copiedId, copyText } = useCopyFeedback<string>(1500)
 
 async function copy(m: ChannelMessageDto): Promise<void> {
   const ok = await copyText(messageBody(m), m.id)
-  if (ok) toast.success(t('common.copied'))
+  if (ok) announcement.value = t('common.copied')
   else toast.error(t('sessionThread.copyFailed'))
 }
 
@@ -302,7 +302,7 @@ defineExpose({ toBottom })
         <div
           v-if="loading && !entries.length"
           class="st-skeleton"
-          aria-label="加载会话"
+          :aria-label="$t('sessionThread.loading')"
         >
           <div class="sk-row">
             <span class="sk-avatar" /><span class="sk-lines"><i /><i class="short" /></span>
@@ -316,12 +316,15 @@ defineExpose({ toBottom })
           v-else-if="entries.length === 0 && live.length === 0 && liveAgents.length === 0"
           class="st-empty"
         >
-          <span class="i-tabler-message-chatbot st-empty-icon" />
+          <span
+            class="i-tabler-messages st-empty-icon"
+            aria-hidden="true"
+          />
           <p class="st-empty-title">
-            会话已就绪
+            {{ $t('sessionThread.start') }}
           </p>
           <p class="st-empty-sub">
-            发一条消息开始协作；无 @ 默认发给 Leader 并触发执行；@人类成员 进入人类群聊。
+            {{ $t('sessionThread.startHint') }}
           </p>
         </div>
 
@@ -333,7 +336,7 @@ defineExpose({ toBottom })
           @click="emit('loadOlder')"
         >
           <span :class="loadingOlder ? 'i-tabler-loader-2 spin' : 'i-tabler-chevrons-up'" />
-          {{ loadingOlder ? '加载中…' : '加载更早的消息' }}
+          {{ $t(loadingOlder ? 'sessionThread.loading' : 'sessionThread.loadOlder') }}
         </button>
 
         <template
@@ -408,28 +411,21 @@ defineExpose({ toBottom })
                   'compact': compact(index, entry.message),
                 }"
               >
-                <div
-                  class="st-avatar"
-                  :class="{ 'is-agent': !!entry.message.fromAgentId }"
-                  :style="entry.message.fromAgentId ? { background: agentHueColor(entry.message.fromAgentId) } : undefined"
-                  aria-hidden="true"
-                >
-                  <span v-if="!compact(index, entry.message)">{{ senderInitial(entry.message) }}</span>
-                </div>
                 <div class="st-turn-main">
                   <div
-                    v-if="!compact(index, entry.message)"
+                    v-if="!mine(entry.message) && !compact(index, entry.message)"
                     class="st-turn-head"
                   >
+                    <span
+                      class="st-avatar"
+                      :style="entry.message.fromAgentId ? { background: agentHueColor(entry.message.fromAgentId) } : undefined"
+                      aria-hidden="true"
+                    >{{ senderInitial(entry.message) }}</span>
                     <span class="st-name">{{ senderName(entry.message) }}</span>
                     <span
                       v-if="entry.message.fromAgentId"
                       class="st-role"
                     >{{ $t('sessionThread.control.agent') }}</span>
-                    <span
-                      v-else-if="mine(entry.message)"
-                      class="st-role is-me"
-                    >你</span>
                     <time
                       class="st-time"
                       :datetime="entry.message.createdAt"
@@ -485,22 +481,31 @@ defineExpose({ toBottom })
                         class="st-pending"
                       >待回复</span>
                     </div>
-                    <button
-                      type="button"
-                      class="st-copy"
-                      :class="{ 'is-copied': copiedId === entry.message.id }"
-                      :aria-label="copiedId === entry.message.id ? $t('common.copied') : $t('common.copy')"
-                      :title="copiedId === entry.message.id ? $t('common.copied') : $t('common.copy')"
-                      @click="copy(entry.message)"
-                    >
-                      <span
-                        :class="copiedId === entry.message.id ? 'i-tabler-check' : 'i-tabler-copy'"
-                        aria-hidden="true"
-                      />
-                      <span class="st-copy-text">
-                        {{ copiedId === entry.message.id ? $t('common.copied') : $t('common.copy') }}
-                      </span>
-                    </button>
+                    <div class="st-actions">
+                      <time
+                        v-if="mine(entry.message)"
+                        class="st-time"
+                        :datetime="entry.message.createdAt"
+                      >{{ $t('sessionThread.you') }} · {{ timeOf(entry.message) }}</time>
+                      <button
+                        v-if="messageBody(entry.message)"
+                        type="button"
+                        class="st-copy"
+                        :class="{ 'is-copied': copiedId === entry.message.id }"
+                        :aria-label="copiedId === entry.message.id ? $t('common.copied') : $t('common.copy')"
+                        :title="copiedId === entry.message.id ? $t('common.copied') : $t('common.copy')"
+                        @click="copy(entry.message)"
+                      >
+                        <span
+                          :class="copiedId === entry.message.id ? 'i-tabler-check' : 'i-tabler-copy'"
+                          aria-hidden="true"
+                        />
+                        <span
+                          v-if="copiedId === entry.message.id"
+                          class="st-copy-text"
+                        >{{ $t('common.copied') }}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -514,13 +519,18 @@ defineExpose({ toBottom })
           class="st-live-agent"
           :aria-label="$t('sessionThread.running', { name: agent.name })"
         >
-          <div class="st-live-head">
+          <div class="st-turn-head st-live-head">
+            <span
+              class="st-avatar"
+              :style="{ background: agentHueColor(agent.agentId) }"
+              aria-hidden="true"
+            >{{ agent.name.charAt(0).toUpperCase() }}</span>
+            <span class="st-name">{{ agent.name }}</span>
+            <span class="st-role">{{ $t('sessionThread.control.agent') }}</span>
             <span
               class="st-live-dot"
               aria-hidden="true"
             />
-            <span class="st-name">{{ agent.name }}</span>
-            <span class="st-role">{{ $t('sessionThread.control.agent') }}</span>
             <span v-if="!liveEntries.length">{{ $t('sessionThread.waiting') }}</span>
           </div>
           <div
@@ -611,10 +621,12 @@ defineExpose({ toBottom })
 
 <style scoped>
 .st-viewport {
+  container: thread / inline-size;
   position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 .st-scroll {
@@ -628,7 +640,8 @@ defineExpose({ toBottom })
 .st-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .st-thread {
   width: min(var(--chat-column), calc(100% - 2 * var(--ws-gutter, 24px)));
-  padding: clamp(16px, 3vh, 32px) 0 28px;
+  max-width: var(--chat-column);
+  padding: clamp(14px, 2vh, 24px) 0 16px;
   margin: 0 auto;
 }
 .st-latest {
@@ -669,20 +682,20 @@ defineExpose({ toBottom })
   .st-jump-leave-to { opacity: 0; transform: translateY(5px); }
 }
 .st-empty {
-  padding: 54px 12px 36px;
+  padding: clamp(36px, 14dvh, 140px) 12px 36px;
   text-align: center;
 }
-.st-empty-icon { font-size: 24px; color: var(--chat-ink-faint); }
+.st-empty-icon { font-size: 30px; color: var(--chat-accent); }
 .st-empty-title {
-  margin: 12px 0 4px;
-  font-size: 14px;
+  margin: 12px 0 8px;
+  font-size: clamp(20px, 4cqi, 26px);
   font-weight: 600;
   color: var(--chat-ink);
 }
 .st-empty-sub {
   max-width: 360px;
   margin: 0 auto;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.65;
   color: var(--chat-ink-faint);
 }
@@ -712,50 +725,48 @@ defineExpose({ toBottom })
 
 /* turn */
 .st-turn {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  column-gap: 12px;
-  padding: 16px 0;
+  min-width: 0;
+  padding: 15px 0 8px;
 }
-.st-turn.compact { padding-top: 4px; }
+.st-turn.compact { padding-top: 0; }
 .st-avatar {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-top: 1px;
-  font-size: 14px;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
   font-weight: 650;
-  color: var(--chat-surface);
-  background: color-mix(in srgb, var(--chat-ink) 52%, var(--chat-surface));
-  border-radius: 10px;
+  color: #fff;
+  background: var(--chat-accent);
+  border-radius: 50%;
   user-select: none;
 }
-.st-avatar.is-agent { color: #fff; }
-.st-turn.compact .st-avatar { visibility: hidden; }
 .st-turn-main { min-width: 0; }
 .st-turn-head {
   display: flex;
   gap: 8px;
   align-items: center;
   min-height: 28px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
-.st-name { font-size: 16px; font-weight: 650; color: var(--chat-ink); overflow-wrap: anywhere; }
+.st-name { min-width: 0; font-size: 14px; font-weight: 650; color: var(--chat-ink); overflow-wrap: anywhere; }
 .st-role,
-.st-time { font-size: 13px; color: var(--chat-ink-soft); }
+.st-time { font-size: 12px; color: var(--chat-ink-soft); }
 .st-role { flex: none; }
 .st-time { flex: none; font-variant-numeric: tabular-nums; }
 .st-content { display: flex; flex-direction: column; align-items: flex-start; }
 .st-turn.is-mine .st-content { align-items: flex-end; }
-/* ChatGPT 式消息动作：复制按钮始终可见（轻微弱化，悬停/聚焦增强） */
+.st-actions { display: flex; gap: 6px; align-items: center; margin-block-start: 4px; }
+.st-actions:empty { display: none; }
 .st-copy {
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  align-self: flex-start;
-  min-height: 32px;
-  padding: 2px 8px;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 2px 5px;
   font-family: var(--font-body);
   font-size: 13px;
   font-weight: 500;
@@ -767,7 +778,6 @@ defineExpose({ toBottom })
   border-radius: 7px;
   transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
 }
-.st-turn.is-mine .st-copy { align-self: flex-end; }
 .st-copy > span:first-child { font-size: 16px; }
 .st-copy:hover,
 .st-copy:focus-visible {
@@ -788,26 +798,22 @@ defineExpose({ toBottom })
 .st-bubble.is-human {
   width: fit-content;
   max-width: min(78%, 620px);
-  padding: 12px 16px;
+  padding: 10px 16px;
   background: var(--chat-surface-raised);
   border: 1px solid var(--chat-line);
-  border-radius: 12px;
+  border-radius: 18px;
 }
-.st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
-.st-turn.is-mine .st-avatar { display: none; }
-.st-turn.is-mine .st-turn-head { justify-content: flex-end; }
 .st-turn.is-mine .st-bubble.is-human {
   color: var(--chat-user-ink);
   background: var(--chat-user-bubble);
   border-color: transparent;
 }
 .st-bubble.is-agent { width: 100%; padding-top: 1px; }
-.st-turn .st-copy { margin-block-start: 5px; }
 .st-file-context { display: flex; min-width: 0; margin-block: 2px 5px; }
 .st-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 3px; }
 .st-attachments > span { max-width: 100%; padding: 3px 7px; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
 .st-text { display: block; min-width: 0; overflow-wrap: anywhere; }
-.st-thread :deep(.aw-md:not(.is-compact) .aw-md-body) { font-size: 16px; line-height: 26px; }
+.st-thread :deep(.aw-md:not(.is-compact) .aw-md-body) { font-size: 16px; line-height: 1.72; }
 .st-turn.is-mine .st-text :deep(.aw-md-actions) { justify-content: flex-end; }
 .st-pending {
   display: inline-block;
@@ -885,21 +891,19 @@ defineExpose({ toBottom })
 
 .st-activity { min-width: 0; overflow-wrap: anywhere; }
 .st-activity :deep(.event-block) { padding-block: 0; }
+.st-activity :deep(.event-block.compact) { display: block; padding-inline: 0; }
+.st-activity :deep(.event-block.compact .agent-avatar),
+.st-activity :deep(.event-block.compact .ghost-time) { display: none; }
+.st-activity :deep(.event-block[data-kind='stream']) { background: transparent; }
 .st-activity :deep(.event-block[data-kind='tool']),
 .st-activity :deep(.event-block[data-kind='status']),
 .st-activity :deep(.event-block[data-kind='thinking']) { background: transparent; box-shadow: none; }
 .st-live-agent {
   min-width: 0;
-  margin-block: 12px;
-  padding-inline-start: 12px;
-  border-inline-start: 2px solid var(--chat-accent);
+  margin-block: 15px 8px;
 }
 .st-live-head {
-  display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-block-end: 4px;
   font-size: 13px;
   color: var(--chat-ink-soft);
 }
@@ -961,15 +965,16 @@ defineExpose({ toBottom })
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-@media (max-width: 760px) {
+@container thread (max-width: 600px) {
   .st-hitl { padding: 12px; margin-inline-start: 0; }
   .st-hitl-expiry { margin-inline-start: 0; }
   .st-latest { max-width: calc(100% - 24px); white-space: normal; }
   .st-thread { width: calc(100% - 24px); padding-top: 16px; }
-  .st-turn { grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; }
-  .st-avatar { width: 26px; height: 26px; font-size: 10.5px; }
-  .st-turn.is-mine { grid-template-columns: minmax(0, 1fr); }
-  .st-bubble.is-human { max-width: 82%; }
+  .st-turn { padding-block: 10px 5px; }
+  .st-turn-head { margin-bottom: 5px; }
+  .st-avatar { width: 24px; height: 24px; }
+  .st-bubble.is-human { max-width: 90%; padding: 9px 13px; }
+  .st-thread :deep(.aw-md:not(.is-compact) .aw-md-body) { font-size: 15px; }
 }
 @media (pointer: coarse) {
   .st-copy { min-height: 44px; padding: 4px 10px; }

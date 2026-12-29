@@ -6,7 +6,9 @@ import * as Vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import * as DaqProtocol from '../shared/daq-protocol'
 import { alarmAge, alarmRuleView, splitAlarmNode } from '../app/utils/alarm-presentation'
-import type { DaqAlarmRow, DaqTsdbPoint, useDaqStream } from '../app/composables/workshop/useDaqStream'
+import type { DaqAlarmRow, DaqNodeLive, DaqTsdbPoint, useDaqStream } from '../app/composables/workshop/useDaqStream'
+import type { AgentView, ProcessView } from '../app/pages/monitor/types'
+import type { useMonitorData } from '../app/pages/monitor/composables/useMonitorData'
 import type { useDaqDetailHistory } from '../app/pages/daq/composables/useDaqDetailHistory'
 
 test('alarm KPI shows a confirmed zero instead of an unknown dash', () => {
@@ -81,7 +83,7 @@ function mount(component: Vue.Component, t: { after: (fn: () => void) => void })
       return Vue.h('a', this.$slots.default?.())
     },
   })
-  for (const name of ['AwStateBlock', 'ClientOnly', 'workshop-plugin-slot']) {
+  for (const name of ['AwStateBlock', 'ClientOnly', 'workshop-plugin-slot', 'a-button']) {
     app.component(name, { render: () => null })
   }
   app.mount(root)
@@ -130,7 +132,7 @@ const alarm: DaqAlarmRow = {
 const backupAlarm = { ...alarm, id: 'alarm-b', nodeName: 'Backup press' }
 
 type AlarmResponse = { alarms: DaqAlarmRow[] } | { acked: boolean, id: string }
-  | { nodes: object[], controller: object } | { frames: object[] }
+  | { nodes: object[], controller: object } | { frames: object[] } | { points: DaqTsdbPoint[], bucketMs: number }
 
 function setupDaqAlarms() {
   const requests: Array<ReturnType<typeof deferred<AlarmResponse>> & { path: string, method?: string }> = []
@@ -253,7 +255,13 @@ test('DAQ drops late and foreign samples and clears the previous error on recove
   assert.equal(daq.nodeById('n1')?.value, 16)
 })
 
-function mountDashboard(t: { after: (fn: () => void) => void }, source = setupDaqAlarms()) {
+function mountDashboard(t: { after: (fn: () => void) => void }, source = setupDaqAlarms(), userId: string | null = 'user-a') {
+  const user = Vue.reactive({
+    user: userId ? { id: userId } : null,
+    sessionReady: true,
+    get isLoggedIn() { return this.user !== null },
+  })
+  const calls = { dcwFeeds: 0, daqFeeds: 0, timers: 0, dcwLoads: 0 }
   const queue = loadSource('app/components/dashboard/DashboardAlarmQueue.vue', {
     '@/app/utils/alarm-presentation': { alarmAge, alarmRuleView, splitAlarmNode },
   })
@@ -261,23 +269,80 @@ function mountDashboard(t: { after: (fn: () => void) => void }, source = setupDa
   const noop = () => {}
   const daq = useDaq()
   let poll = noop
-  const dcw = { lines: [], controller: {}, load: noop, ensureWsFeed: () => noop }
+  const ensureDaq = daq.ensureWsFeed
+  daq.ensureWsFeed = () => {
+    const release = ensureDaq()
+    calls.daqFeeds++
+    return () => {
+      calls.daqFeeds--
+      release()
+    }
+  }
+  const dcw = {
+    lines: [],
+    controller: {},
+    load() { calls.dcwLoads++ },
+    ensureWsFeed() {
+      calls.dcwFeeds++
+      return () => {
+        calls.dcwFeeds--
+      }
+    },
+  }
   const { default: page } = loadSource('app/pages/index.vue', {
+    '~/stores/workshop/auth-ui': { useAuthUiStore: () => ({ openLogin: noop }) },
+    '~/stores/workshop/user': { useUserStore: () => user },
     '~/stores/workshop/connection': { useWsConnectionStore: () => ({ state: 'open' }) },
     './composables/useDashboardData': { useDashboardData: () => ({ site: {}, daq, dcw, hitl: { snapshotLoaded: true }, pending: Vue.computed(() => []), approvalCount: 0, issues: [], lineNames: {}, linesActive: [], lineCards: [], pushTrend: noop, loadHarnesses: noop, harnesses: [], alarmCount: Vue.computed(() => daq.alarms.length) }) },
     './composables/useDashboardCharts': { useDashboardCharts: () => ({}) },
-    '@/app/composables/workshop/useVisibleInterval': { useVisibleInterval: (cb: () => void) => { poll = cb } },
+    '@/app/composables/workshop/useVisibleInterval': { useVisibleInterval: (cb: () => void) => {
+      calls.timers++
+      poll = cb
+    } },
     '@/app/components/dashboard/DashboardAlarmQueue.vue': { ...queue, __esModule: true },
     'ant-design-vue': { message: { error: noop } },
-  }, { useHead: noop }) as { default: Vue.Component }
-  const { root } = mount(page, t)
+  }, { useHead: noop, useMounted: () => Vue.ref(true), watch: Vue.watch }) as { default: Vue.Component }
+  const { root, unmount } = mount(page, t)
   const ack = () => {
     const handler = findAck(root)?.props?.onClick
     assert.ok(typeof handler === 'function')
     handler()
   }
-  return { text: () => textOf(root), requests, poll: () => poll(), emit, ack }
+  return { text: () => textOf(root), requests, poll: () => poll(), emit, ack, user, calls, unmount }
 }
+
+test('dashboard subscribes when a late browser session arrives and releases feeds on logout and unmount', async (t) => {
+  const { user, calls, requests, poll, unmount, text } = mountDashboard(t, setupDaqAlarms(), null)
+  poll()
+  assert.deepEqual(calls, { dcwFeeds: 0, daqFeeds: 0, timers: 1, dcwLoads: 0 })
+  assert.equal(requests.length, 0)
+  user.user = { id: 'restored' }
+  await flush()
+  assert.deepEqual(calls, { dcwFeeds: 1, daqFeeds: 1, timers: 1, dcwLoads: 1 })
+  assert.equal(requests.length, 1)
+  user.user = { id: 'restored' }
+  await flush()
+  assert.equal(calls.dcwLoads, 1)
+  user.user = null
+  await flush()
+  poll()
+  assert.deepEqual(calls, { dcwFeeds: 0, daqFeeds: 0, timers: 1, dcwLoads: 1 })
+  assert.equal(requests.length, 1)
+  user.user = { id: 'new-login' }
+  await flush()
+  assert.deepEqual(calls, { dcwFeeds: 1, daqFeeds: 1, timers: 1, dcwLoads: 2 })
+  requests[1]!.resolve({ alarms: [backupAlarm] })
+  requests[0]!.resolve({ alarms: [alarm] })
+  await flush()
+  assert.match(text(), /Backup press/)
+  assert.doesNotMatch(text(), /Test press/)
+  poll()
+  assert.equal(calls.dcwLoads, 3)
+  unmount()
+  assert.deepEqual(calls, { dcwFeeds: 0, daqFeeds: 0, timers: 1, dcwLoads: 3 })
+  requests[2]!.resolve({ alarms: [] })
+  await flush()
+})
 
 test('dashboard waits for a successful alarm snapshot before confirming an empty queue', async (t) => {
   const { text, requests, poll } = mountDashboard(t)
@@ -407,29 +472,72 @@ test('dashboard keeps an unconfirmed acknowledgment visible when the follow-up s
   assert.doesNotMatch(text(), /home\.shift\.empty/)
 })
 
-function mountHistory(t: { after: (fn: () => void) => void }) {
+function mountHistory(t: { after: (fn: () => void) => void }, intervalMs = 2000, actualBucketMs?: number) {
   const requests: Array<ReturnType<typeof deferred<DaqTsdbPoint[]>> & { id: string, bucketMs?: number }> = []
   const daq = {
     controller: {},
-    samplesOf(id: string, options: { bucketMs?: number }) {
+    sampleWindowOf(id: string, options: { bucketMs?: number }) {
       const request = deferred<DaqTsdbPoint[]>()
       requests.push({ ...request, id, bucketMs: options.bucketMs })
-      return request.promise
+      return request.promise.then(points => ({ points, bucketMs: actualBucketMs ?? options.bucketMs }))
     },
   }
   const { useDaqDetailHistory: useHistory } = loadSource('app/pages/daq/composables/useDaqDetailHistory.ts', {
     '@/app/composables/workshop/useDaqStream': { useDaqStream: () => daq },
   }, {
+    window: { devicePixelRatio: 1 },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
     document: { addEventListener() {}, removeEventListener() {} },
   }) as { useDaqDetailHistory: typeof useDaqDetailHistory }
   const id = Vue.ref('node-a')
   let history!: ReturnType<typeof useDaqDetailHistory>
   const { unmount } = mount(Vue.defineComponent({ setup() {
-    history = useHistory(Vue.computed(() => id.value), Vue.computed(() => null))
+    history = useHistory(Vue.computed(() => id.value), Vue.computed(() => ({ intervalMs } as DaqNodeLive)))
     return () => null
   } }), t)
   return { id, history, requests, unmount }
 }
+
+test('DAQ history exposes the effective server bucket and keeps the point-only interface', async () => {
+  const { useDaq, requests } = setupDaqAlarms()
+  const data = { bucketMs: 5000, points: [{ at: 1000, avg: 0 }] }
+  const first = useDaq().sampleWindowOf('n1', { bucketMs: 1000 })
+  requests[0]!.resolve(data)
+  assert.deepEqual(await first, data)
+  const second = useDaq().samplesOf('n1')
+  requests[1]!.resolve(data)
+  assert.deepEqual(await second, data.points)
+})
+
+test('history draws sparse samples at their native cadence, preserves gaps and marks isolated points', async (t) => {
+  for (const [bucket, cadence] of [[1000, 2000], [5000, 5000]] as const) {
+    const { history, requests, unmount } = mountHistory(t, 2000, bucket)
+    const path: string[] = []
+    const ctx = {
+      strokeStyle: '',
+      setTransform() {}, clearRect() {}, beginPath() {}, fillText() {}, stroke() {}, fill() {},
+      moveTo() { if (this.strokeStyle === '#08776e') path.push('start') },
+      lineTo() { if (this.strokeStyle === '#08776e') path.push('line') },
+      arc() { path.push('dot') },
+    }
+    history.chartCanvas.value = { clientWidth: 240, clientHeight: 140, getContext: () => ctx } as unknown as HTMLCanvasElement
+    history.bucketMs.value = 1000
+    await Vue.nextTick()
+    requests[1]!.resolve([
+      { at: 0, avg: 0 }, { at: cadence, avg: 1 }, { at: cadence * 2, avg: 2 },
+      { at: cadence * 6, avg: 3 }, { at: cadence * 7 }, { at: cadence * 8, avg: 5 },
+    ])
+    await flush()
+    assert.equal(history.effectiveBucketMs.value, bucket)
+    assert.deepEqual(path, ['start', 'line', 'line', 'dot', 'dot'])
+    path.length = 0
+    const reload = history.loadHistory()
+    requests[2]!.resolve([{ at: cadence, avg: 0 }])
+    await reload
+    assert.deepEqual(path, ['dot'])
+    unmount()
+  }
+})
 
 test('history follows node and bucket changes and ignores superseded results and errors', async (t) => {
   const { id, history, requests } = mountHistory(t)
@@ -488,4 +596,94 @@ test('unmount invalidates history requests and prevents further loads', async (t
   assert.deepEqual(history.historyPoints.value, [])
   assert.equal(history.histError.value, '')
   assert.equal(history.histLoading.value, false)
+})
+
+test('monitor ignores superseded polls and labels the last snapshot until recovery', async (t) => {
+  const requests: ReturnType<typeof deferred<{ data: { serverPid: number } }>>[] = []
+  const user = Vue.reactive({ isLoggedIn: true, authHeaders: () => ({}) })
+  const { useMonitorData: useData } = loadSource('app/pages/monitor/composables/useMonitorData.ts', {
+    'ant-design-vue': { message: {} },
+    '../../../stores/workshop/narrow-fetch': {
+      narrowFetch: () => {
+        const pending = deferred<{ data: { serverPid: number } }>()
+        requests.push(pending)
+        return pending.promise
+      },
+    },
+    '../../../stores/workshop/user': { useUserStore: () => user },
+    '@/app/composables/workshop/useLocalTime': { formatLocalClock: () => '12:34:56' },
+    '@/app/utils/api-error': { apiErrorMessage: (e: Error) => e.message },
+  }, { watch: Vue.watch }) as { useMonitorData: typeof useMonitorData }
+  let monitor!: ReturnType<typeof useMonitorData>
+  mount(Vue.defineComponent({ setup() {
+    monitor = useData()
+    monitor.autoRefresh.value = false
+    return () => null
+  } }), t)
+  const refresh = monitor.poll()
+  requests[1]!.resolve({ data: { serverPid: 45 } })
+  await refresh
+  requests[0]!.resolve({ data: { serverPid: 11 } })
+  await flush()
+  assert.equal(monitor.snapshot.value?.serverPid, 45)
+  const failed = monitor.poll()
+  requests[2]!.reject(new Error('offline'))
+  await failed
+  assert.equal(monitor.snapshot.value?.serverPid, 45)
+  assert.equal(monitor.lastUpdated.value, '12:34:56')
+  assert.equal(monitor.pollError.value, 'offline')
+  const retry = monitor.poll()
+  requests[3]!.resolve({ data: { serverPid: 46 } })
+  await retry
+  assert.equal(monitor.pollError.value, '')
+  assert.equal(monitor.snapshot.value?.serverPid, 46)
+  const late = monitor.poll()
+  user.isLoggedIn = false
+  await Vue.nextTick()
+  requests[4]!.resolve({ data: { serverPid: 47 } })
+  await late
+  assert.equal(monitor.snapshot.value, null)
+  assert.equal(monitor.lastUpdated.value, '')
+})
+
+test('monitor reports acceptance, unconfirmed termination and failures separately, then reloads status', async (t) => {
+  const notices: string[] = []
+  const record = (level: string) => (text: string) => notices.push(`${level} ${text}`)
+  const replies: unknown[] = [
+    { code: 0, data: { stopped: true } }, { code: 0, data: { killed: true } },
+    { code: 0, data: { stopped: false } }, { code: 0, data: { killed: false } },
+    { code: 1, data: { stopped: true }, message: 'rejected' }, { code: 0, data: null },
+  ]
+  let polls = 0
+  const { useMonitorData: useData } = loadSource('app/pages/monitor/composables/useMonitorData.ts', {
+    'ant-design-vue': { message: { info: record('info'), warning: record('warning'), error: record('error') } },
+    '../../../stores/workshop/narrow-fetch': {
+      narrowFetch: async (path: string) => {
+        if (path === '/api/system/monitor/terminate') return replies.shift()
+        assert.equal(path, '/api/system/monitor')
+        polls++
+        return { code: 0, data: { serverPid: 45 } }
+      },
+    },
+    '../../../stores/workshop/user': { useUserStore: () => ({ isLoggedIn: true, authHeaders: () => ({}) }) },
+    '@/app/composables/workshop/useLocalTime': { formatLocalClock: () => '12:34:56' },
+    '@/app/utils/api-error': { apiErrorMessage: (e: Error) => e.message },
+  }, { watch: Vue.watch }) as { useMonitorData: typeof useMonitorData }
+  let monitor!: ReturnType<typeof useMonitorData>
+  mount(Vue.defineComponent({ setup() {
+    monitor = useData()
+    monitor.autoRefresh.value = false
+    return () => null
+  } }), t)
+  await flush()
+  for (let i = 0; i < 3; i++) {
+    await monitor.doTerminateAgent({ agentId: 'a', channelId: 'c', name: 'Agent' } as AgentView)
+    await monitor.doTerminatePid({ pid: 42 } as ProcessView)
+  }
+  assert.equal(polls, 7)
+  assert.deepEqual(notices, [
+    'info Agent · monitor.terminateAccepted', 'info PID 42 · monitor.terminateAccepted',
+    'warning Agent · monitor.terminateUnconfirmed', 'warning PID 42 · monitor.terminateUnconfirmed',
+    'error rejected', 'warning PID 42 · monitor.terminateUnconfirmed',
+  ])
 })

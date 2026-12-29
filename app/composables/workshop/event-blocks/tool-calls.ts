@@ -45,7 +45,7 @@ export function pendingLegacyCalls(rows: ToolCallRow[], tool: AgentToolBlock): T
 }
 
 /** Replay and live frames pass through the same invocation reducer. */
-export function projectToolCalls(events: AepEnvelope[]): ToolCallRow[] {
+export function projectToolCalls(events: AepEnvelope[], settled = false): ToolCallRow[] {
   const rows: ToolCallRow[] = []
   const calls = new Map<string, ToolCallRow>()
   for (const event of events) {
@@ -77,6 +77,12 @@ export function projectToolCalls(events: AepEnvelope[]): ToolCallRow[] {
       row.resultSummary = block.resultSummary ?? row.resultSummary
     }
     if (block.todos) row.todos = block.todos
+  }
+  // A terminal turn without a matching tool result cannot establish success.
+  if (settled) {
+    for (const row of rows) {
+      if (row.state === 'running') row.state = 'unknown'
+    }
   }
   return rows
 }

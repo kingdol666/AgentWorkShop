@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createPinia } from 'pinia'
+import { useUserStore } from '../app/stores/workshop/user'
 import { consumeWsTicket, issueWsTicket, sessionCookieOptions } from '../server/services/auth/browser-session'
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..')
@@ -40,4 +42,25 @@ test('browser UI does not persist the API bearer token', () => {
 test('browser WS URL does not carry a long-lived user token', () => {
   const connection = source('app/stores/workshop/connection.ts')
   assert.doesNotMatch(connection, /\?token=/)
+})
+
+test('a late browser restore cannot replace a newer login or clear it on failure', async (t) => {
+  const store = useUserStore(createPinia())
+  const current = { id: 'new', name: 'New', email: '', role: 'operator', createdAt: '' }
+  const previous = { ...current, id: 'old' }
+  const payload = t.mock.method(store, 'restoreBrowserSessionPayload')
+  for (const result of [{ user: previous }, null, new Error('late failure')]) {
+    let finish!: () => void
+    payload.mock.mockImplementation(() => new Promise((resolve, reject) => {
+      finish = () => result instanceof Error ? reject(result) : resolve(result)
+    }))
+    const pending = store.restoreBrowserSession()
+    store.setUser(current)
+    finish()
+    await pending
+    assert.equal(store.user?.id, 'new')
+  }
+  payload.mock.mockImplementation(async () => ({ user: previous }))
+  await store.restoreBrowserSession()
+  assert.equal(store.user?.id, 'old')
 })

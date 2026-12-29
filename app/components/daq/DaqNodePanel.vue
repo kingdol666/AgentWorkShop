@@ -5,6 +5,7 @@
  * 筛选态是页面的唯一副本(按引用下发并就地读写),窗口切片与占位高度由页面下发。
  */
 import type { DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
+import { daqStateLabel, type RowState } from '@/app/utils/daq-state'
 import type { LineView } from '#shared/dcw-protocol'
 
 /** 筛选态(reactive 对象;useDaqFilters 持有) */
@@ -20,6 +21,7 @@ interface DaqFilters {
 }
 
 defineProps<{
+  rowStateOf: (node: DaqNodeLive) => RowState
   hasFilters: boolean
   lines: LineView[]
   boundDevices: Array<{ id: string, name: string, count: number }>
@@ -225,17 +227,12 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
               <option value="">
                 {{ $t('daq.k3x4t1058') }}
               </option>
-              <option value="ok">
-                {{ $t('daq.k41k5c062') }}
-              </option>
-              <option value="warn">
-                {{ $t('daq.k49z8v063') }}
-              </option>
-              <option value="alarm">
-                {{ $t('daq.k3xmid064') }}
-              </option>
-              <option value="offline">
-                {{ $t('daq.k44c2n065') }}
+              <option
+                v-for="(label, key) in daqStateLabel"
+                :key="key"
+                :value="key"
+              >
+                {{ $t(label) }}
               </option>
             </select>
           </label>
@@ -363,6 +360,7 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
             v-for="n in visibleNodes"
             :key="n.id"
             :n="n"
+            :row-state-of="rowStateOf"
           />
           <!-- 下占位行 -->
           <tr
@@ -384,6 +382,7 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
       >
         <DaqNodeMobileList
           :nodes="mobileNodes"
+          :row-state-of="rowStateOf"
           :lines="lines"
           :loaded="loaded"
         />
@@ -447,12 +446,17 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
 .filter-primary .flt-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 4px 9px; color: var(--ink); background: var(--paper-deep); border: 1px solid var(--line); border-radius: var(--radius-chip); cursor: pointer; }
 .filter-primary .inp-sel { min-height: 32px; width: 100%; }
 .filter-primary .flt { flex: 0 1 290px; min-width: 0; max-width: 100%; }
+.node-workspace .daq-node-table th { font-size: 12px; letter-spacing: 0; color: var(--ink-soft); background: var(--paper-deep); }
+.node-workspace .daq-node-table :deep(td), .node-workspace .daq-node-table th { padding-inline: 9px; }
 .node-events { padding: 8px 14px; border-top: 1px solid var(--line); }
 .node-events summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .node-workspace :is(button, summary):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (max-width: 700px) {
   .node-head, .node-events { padding-inline: 12px; }
-  .filter-primary .flt { flex-basis: 100%; }
-  .node-actions .aw-pill, .filter-primary .flt-toggle, .filter-primary .inp-sel { min-height: 40px; max-width: 100%; white-space: normal; }
+  .filter-primary .flt { flex: 1 1 128px; }
+  .filter-primary .clear-btn { min-height: 44px; }
+  .node-head .node-actions { flex: 1 1 auto; }
+  .node-actions .aw-pill { flex: 1; }
+  .node-actions .aw-pill, .filter-primary .flt-toggle, .filter-primary .inp-sel { min-height: 44px; max-width: 100%; white-space: normal; }
 }
 </style>

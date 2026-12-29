@@ -96,11 +96,11 @@ test('B2: 四个 202 端点消费点都判 pending,不再当成功', () => {
 
 test('B5: apiFetch 与 axios 共用 401 收尾，浏览器凭据由 HttpOnly session 承载', () => {
   const client = read('app/composables/workshop/apiClient.ts')
-  assert.match(client, /handleAuthExpired\(\)/, 'apiFetch 401 必须触发统一收尾')
+  assert.match(client, /handleAuthExpired\(requestRevision\)/, 'apiFetch 401 必须触发统一收尾')
   assert.match(client, /readAuthToken\(\)/, 'apiFetch 必须与显式 API token 读取同源')
 
   const http = read('app/plugins/http.ts')
-  assert.match(http, /handleAuthExpired\(\)/, 'axios 侧应复用同一收尾(避免两份实现漂移)')
+  assert.match(http, /handleAuthExpired\(requestRevision\)/, 'axios 侧应复用同一收尾(避免两份实现漂移)')
   assert.match(http, /readAuthToken\(\)/, 'axios 侧应复用显式 API token 读取')
   assert.match(http, /authorizationHeaderToken\(cfg\?\.headers\)/, '401 重试比较必须取请求头 token 值,不能比较 AxiosHeaders#toString()')
   assert.ok(!/Authorization\?\.toString\(\)/.test(http), 'AxiosHeaders#toString() 返回 "Authorization: Bearer ...", 会导致死 token 被重放')
@@ -109,6 +109,8 @@ test('B5: apiFetch 与 axios 共用 401 收尾，浏览器凭据由 HttpOnly ses
   const apiToken = read('app/utils/api-token.ts')
   assert.doesNotMatch(util, /localStorage\.getItem\(['"]aw\.token['"]\)/, '浏览器长期 Bearer 不得从 localStorage 恢复')
   assert.match(apiToken, /__awApiToken/, '显式 API token 只能驻留内存')
+  assert.match(util, /requestRevision !== sessionRevision\(\)/, '旧请求不能踢掉新会话')
+  assert.match(util, /if \(!user\.isLoggedIn && !readAuthToken\(\)\) return/, '匿名访问不得误报过期')
   assert.match(util, /openLogin\('expired'\)/, '401 收尾必须给登录入口')
 })
 
@@ -136,7 +138,7 @@ test('R53: 前端接口契约与发送/超时边界修复不回退', () => {
 
   const narrow = read('app/stores/workshop/narrow-fetch.ts')
   assert.match(narrow, /httpStatusOf/, 'narrowFetch 必须复用统一 HTTP 状态提取并识别 401')
-  assert.match(narrow, /handleAuthExpired\(\)/, 'narrowFetch 遇到 401 必须走统一登录收尾')
+  assert.match(narrow, /handleAuthExpired\(requestRevision\)/, 'narrowFetch 遇到 401 必须走统一登录收尾')
 
   const proxy = read('server/api/plugins/[name]/[...path].ts')
   assert.match(proxy, /if \(err instanceof AppError\)/, '插件代理鉴权失败必须保留 AppError 的 401/403 语义')
@@ -176,6 +178,8 @@ test('W1: console「新建并挂载」把 workspaceId 随创建提交,不再二�
   // 服务端对缺省的 POST /api/workshop/channels 会把频道挂到 owner 的默认工作区;
   // 前端若先建再补挂,频道会同时出现在默认区与目标区(多工作区用户必现串区)。
   const modal = read('app/components/workshop/session-list/MountChannelModal.vue')
+  assert.match(modal, /lineId: integrated\.value \? lineId\.value : undefined/, '通用模式不可携带上一次的产线')
+  assert.match(modal, /if \(request !== requestId\) return/, '迟到的产线列表不能覆盖新工作区')
   assert.match(modal, /workspaceId: props\.wsId/, '创建请求必须携带当前 workspaceId')
   assert.ok(!/wsStore\.mountChannel\(/.test(modal), '创建后不得再发第二次挂载请求')
   const store = read('app/stores/workshop/workspaces.ts')

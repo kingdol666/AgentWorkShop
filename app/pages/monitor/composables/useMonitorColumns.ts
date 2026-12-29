@@ -16,6 +16,13 @@ function useOwnerColumn() {
     isAdmin.value ? [{ title: t('monitor.k1dg9sr8001'), dataIndex: 'ownerName', key: 'ownerName', width: 110 }] : [])
 }
 
+function labeledColumn<T extends { title: string, key: string }>(column: T) {
+  return {
+    ...column,
+    customCell: () => ({ 'class': 'monitor-cell', 'data-label': column.title, 'data-field': column.key }),
+  }
+}
+
 /** ChannelRuntime 表列 */
 export function useChannelColumns() {
   const { t } = useI18n()
@@ -28,7 +35,7 @@ export function useChannelColumns() {
     { title: t('monitor.scheduler'), dataIndex: 'hasScheduler', key: 'hasScheduler', width: '14%' },
     { title: t('monitor.lead'), dataIndex: 'leadAgentId', key: 'leadAgentId', width: '26%' },
     ...ownerColumn.value,
-  ])
+  ].map(labeledColumn))
 }
 
 /** AgentRuntime 表列 */
@@ -37,17 +44,17 @@ export function useAgentColumns() {
   const ownerColumn = useOwnerColumn()
 
   return computed(() => [
-    { title: t('monitor.name'), dataIndex: 'name', key: 'name' },
+    { title: t('monitor.name'), dataIndex: 'name', key: 'name', width: 145 },
     { title: t('monitor.role'), dataIndex: 'role', key: 'role', width: 90 },
     { title: t('monitor.harness'), dataIndex: 'harness', key: 'harness', width: 90 },
     { title: t('monitor.state'), dataIndex: 'state', key: 'state', width: 110 },
-    { title: t('monitor.currentTask'), dataIndex: 'currentTaskId', key: 'currentTaskId' },
+    { title: t('monitor.currentTask'), dataIndex: 'currentTaskId', key: 'currentTaskId', width: 105 },
     { title: t('monitor.queue'), dataIndex: 'queuedCount', key: 'queuedCount', width: 90 },
     { title: 'PID', dataIndex: 'process', key: 'pid', width: 130 },
     { title: t('monitor.channel'), dataIndex: 'channelId', key: 'channelId', width: 130 },
     ...ownerColumn.value,
-    { title: t('monitor.actions'), key: 'actions', width: 190, fixed: 'right' as const },
-  ])
+    { title: t('monitor.actions'), key: 'actions', width: 164, fixed: 'right' as const },
+  ].map(labeledColumn))
 }
 
 /** harness 进程表列 */
@@ -65,5 +72,5 @@ export function useProcessColumns() {
     { title: t('monitor.state'), dataIndex: 'alive', key: 'alive', width: 100 },
     ...ownerColumn.value,
     { title: t('monitor.actions'), key: 'actions', width: 170, fixed: 'right' as const },
-  ])
+  ].map(labeledColumn))
 }

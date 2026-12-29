@@ -20,15 +20,19 @@ defineProps<{
         <span
           class="line-chip"
           :style="{ background: line?.color ?? '#3aa0ff' }"
-        />AGENTWORKSHOP / LINE OPERATIONS
+        />
+        <NuxtLink to="/dcw">{{ $t('dcw.k1b2tk5c009') }}</NuxtLink>
       </p>
       <h1>{{ line?.name ?? $t('dcwDetail.k1b2snna151') }} · {{ $t('dcwDetail.k1l0iow1137') }}</h1>
-      <p class="sub">
-        {{ line?.description || $t('dcwDetail.kzcbfki152') }}
+      <p
+        v-if="line?.description"
+        class="sub"
+      >
+        {{ line.description }}
       </p>
     </div>
     <div class="badges mono">
-      <span class="badge">{{ $t('dcwDetail.k45uio082') }} {{ nodesCount }}</span>
+      <span class="badge">{{ $t('dcw.controlsCount') }} {{ nodesCount }}</span>
       <span class="badge">{{ $t('dcwDetail.k3waz1025') }} {{ productsCount }}</span>
       <span class="badge">{{ $t('dcwDetail.k48grv027') }} {{ recipesCount }}</span>
     </div>
@@ -47,7 +51,7 @@ defineProps<{
   margin-right: 8px;
   vertical-align: -1px;
   border-radius: 3px;
-  box-shadow: 0 0 10px currentColor;
+
 }
 
 h1 { margin: 2px 0 4px; font-size: 28px; font-weight: 600; letter-spacing: -0.022em; }
@@ -55,7 +59,7 @@ h1 { margin: 2px 0 4px; font-size: 28px; font-weight: 600; letter-spacing: -0.02
 .sub { margin: 0; font-size: 13px; color: var(--ink-faint); }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-.badges { display: flex; gap: 8px; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
 .badge { padding: 3px 10px; font-size: 11.5px; letter-spacing: 0.05em; color: var(--ink-soft); border: 1px solid var(--line-strong); border-radius: var(--radius-chip); }
 
 @media (max-width: 640px) {

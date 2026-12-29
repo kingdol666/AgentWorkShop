@@ -33,11 +33,11 @@ html.dark {
   --accent-default: #08766e;
   --accent: var(--accent-default);
   --accent-strong: #07625d;
-  --accent-soft: #e4f4f1;
+  --accent-soft: #def3ef;
   --on-accent: #ffffff;
 
   /* 工作区、面板、表格与会话共用一组中性色 */
-  --ink: #192b36;
+  --ink: #152e39;
   --ink-soft: #405767;
   /* 文字最淡一档(≥4.5:1 @画布与卡片,达 AA) */
   --ink-faint: #566b79;
@@ -46,13 +46,13 @@ html.dark {
    * 全站文字用法已收敛到 --ink-faint;此处保留令牌是因为"装饰线就该淡",
    * 把发丝线拉到 4.5:1 会让界面布满抢眼的线条(装饰变噪音)。 */
   --ink-fainter: #8da0ad;
-  --paper: #f5f8fa;
+  --paper: #f2f6f8;
   /* 键盘焦点环:工业蓝,画布/卡片上均 ≥ 3:1 */
   --focus-ring: #2f6feb;
   --paper-raised: #ffffff;
   --paper-deep: #ecf2f5;
   --paper-tint: #e3ebf0;
-  --line: #dee6eb;
+  --line: #dce5ea;
   /* 纸面网格:默认关闭 —— 现代 harness 用留白与发丝线分层,不再用蓝图网格做装饰 */
   --grid-ink: transparent;
   --line-strong: #c3d0d9;
@@ -3278,9 +3278,9 @@ body.nav-drawer .app-sider .app-menu {
  * ============================================================ */
 
 :root {
-  --aw-v6-panel-edge: 0 1px 2px rgb(12 10 9 / 5%);
+  --aw-v6-panel-edge: 0 1px 2px rgb(22 47 66 / 4%), 0 4px 14px rgb(22 47 66 / 2%);
   --aw-v6-table-head: color-mix(in srgb, var(--paper-raised) 54%, var(--paper-deep));
-  --aw-v6-table-hover: color-mix(in srgb, var(--ink) 5%, var(--paper-raised));
+  --aw-v6-table-hover: color-mix(in srgb, var(--accent) 6%, var(--paper-raised));
   --aw-v6-float: var(--paper-raised);
 }
 
@@ -3297,12 +3297,20 @@ html.dark body {
 
 /* 01 · 信息层级：量程线留作仪表签名，标题和读数优先。 */
 .aw-page-head h1 {
-  letter-spacing: -0.03em;
+  letter-spacing: -0.018em;
+  font-weight: 650;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
+.aw-page-head > :where(div, header, section) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .aw-page-head :where(.pg-sub) {
-  max-inline-size: 68ch;
+  text-wrap: pretty;
+  max-inline-size: 72ch;
   line-height: 1.6;
 }
 
@@ -3325,6 +3333,7 @@ html.dark body {
 /* 02 · 账页：保持列、横滚和首列定位；仅调整常规表格的阅读密度。 */
 .ant-table .ant-table-thead > tr > th {
   font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--ink-soft);
   text-transform: none;
@@ -3337,7 +3346,7 @@ html.dark body {
   font-variant-numeric: tabular-nums;
 }
 
-.ant-table .ant-table-tbody > .ant-table-row:focus-within:where(:not(.ant-table-row-selected)) > td:where(:not(.ant-table-cell-fix-left, .ant-table-cell-fix-right, .ant-table-column-sort)) {
+.ant-table .ant-table-tbody > .ant-table-row:is(:hover, :focus-within):where(:not(.ant-table-row-selected)) > td:where(:not(.ant-table-cell-fix-left, .ant-table-cell-fix-right, .ant-table-column-sort)) {
   background-color: var(--aw-v6-table-hover);
 }
 

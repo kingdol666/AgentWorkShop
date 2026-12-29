@@ -6,6 +6,7 @@ import axios, {
 } from 'axios'
 import { message } from 'ant-design-vue'
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
+import { sessionRevision } from '~/utils/api-token'
 import { authorizationHeaderToken } from '~/utils/auth-header'
 import { emitBackendSignal, isRequestCanceled, isTimeoutReason } from '~/utils/backend-connectivity'
 
@@ -24,8 +25,10 @@ export default defineNuxtPlugin(() => {
   })
 
   // 请求拦截：注入鉴权头(token 多通道读取见 app/utils/auth-session.ts,与 apiFetch 共用)
+  const revisions = new WeakMap<InternalAxiosRequestConfig, number>()
   instance.interceptors.request.use(
     (req: InternalAxiosRequestConfig) => {
+      revisions.set(req, sessionRevision())
       const token = readAuthToken()
       if (token) {
         req.headers.Authorization = `Bearer ${token}`
@@ -58,6 +61,8 @@ export default defineNuxtPlugin(() => {
         // 单次自愈重试:cookie 罐驱逐/上下文时序导致的瞬时 401,重读 token 重放一次;
         // 仍 401 才认定凭据真的失效,进入收尾。__awRetry 挂在原 config 上防重试循环。
         const cfg = error?.config as (InternalAxiosRequestConfig & { __awRetry?: boolean }) | undefined
+        const requestRevision = cfg && revisions.get(cfg)
+        if (requestRevision !== sessionRevision()) return Promise.reject(error)
         const retryToken = readAuthToken()
         const sentToken = authorizationHeaderToken(cfg?.headers)
         if (cfg && !cfg.__awRetry && retryToken && retryToken !== sentToken) {
@@ -66,7 +71,7 @@ export default defineNuxtPlugin(() => {
           return instance.request(cfg)
         }
         // 死 token 收尾(与 apiFetch 共用同一实现:清登录态 + 去重 toast + 登录框)
-        handleAuthExpired()
+        handleAuthExpired(requestRevision)
       }
       else if (networkFailure || status >= 500) {
         emitBackendSignal({

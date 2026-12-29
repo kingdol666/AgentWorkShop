@@ -40,8 +40,7 @@ const processColumns = useProcessColumns()
   >
     <template #extra>
       <span class="aw-mono count-extra">
-        {{ rows.length }} spawned ·
-        {{ orphanCount ?? 0 }} orphan
+        {{ rows.length }} · {{ t('monitor.orphan') }} {{ orphanCount ?? '—' }}
       </span>
     </template>
     <a-table

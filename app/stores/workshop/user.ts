@@ -3,7 +3,7 @@
  * 保留，供外部 API/Agent 兼容路径使用，绝不写入 cookie 或 localStorage。
  */
 import { defineStore } from 'pinia'
-import { readApiToken, setApiToken } from '~/utils/api-token'
+import { readApiToken, sessionRevision, setApiToken } from '~/utils/api-token'
 
 export interface CurrentUser {
   id: string
@@ -74,7 +74,17 @@ export const useUserStore = defineStore('workshop.user', {
     },
 
     async restoreBrowserSession(): Promise<void> {
-      const session = await this.restoreBrowserSessionPayload()
+      const revision = sessionRevision()
+      let session: BrowserSessionPayload | null
+      try {
+        session = await this.restoreBrowserSessionPayload()
+      }
+      catch (err) {
+        // An obsolete error must not reach the restore plugin's reset handler.
+        if (revision !== sessionRevision()) return
+        throw err
+      }
+      if (revision !== sessionRevision()) return
       if (!session?.user) {
         this.user = null
         setApiToken(null)

@@ -98,6 +98,9 @@ export function useOperationsFeed() {
   const opsLog = useOpsLog()
 
   const q = reactive({ lineId: '', kind: '', actorKind: '', text: '', from: '', to: '' })
+  // Editing a filter does not change the active snapshot or its live stream.
+  const applied = ref({ ...q })
+  const dirty = computed(() => Object.keys(q).some(key => q[key as keyof typeof q] !== applied.value[key as keyof typeof q]))
   const hasFilter = computed(() => Boolean(q.lineId || q.kind || q.actorKind || q.text.trim() || q.from || q.to))
 
   /** 统一流水(新→旧):REST 快照为底,WS 实时帧按当前筛选合并前插 */
@@ -117,14 +120,15 @@ export function useOperationsFeed() {
     if (r.scope !== 'line' || !r.lineId) return
     const key = operationKey(r)
     if (seen.has(key)) return
-    if ((q.from && r.at < q.from) || (q.to && r.at > q.to)) return
+    const q = applied.value
+    if ((q.from && Date.parse(r.at) < Date.parse(q.from)) || (q.to && Date.parse(r.at) > Date.parse(q.to))) return
     if (q.lineId && r.lineId !== q.lineId) return
     if (q.kind && r.kind !== q.kind) return
     if (q.actorKind && r.actorKind !== q.actorKind) return
     const needle = q.text.trim().toLowerCase()
     if (needle && !`${r.summary} ${r.action} ${r.actorName}`.toLowerCase().includes(needle)) return
     seen.add(key)
-    const index = rows.value.findIndex(row => row.at < r.at)
+    const index = rows.value.findIndex(row => Date.parse(row.at) < Date.parse(r.at))
     rows.value.splice(index < 0 ? rows.value.length : index, 0, r)
     if (rows.value.length > 300) seen.delete(operationKey(rows.value.pop()!))
   }
@@ -136,10 +140,11 @@ export function useOperationsFeed() {
       incoming.push(row)
       if (incoming.length > 300) incoming.shift()
     }
-    acceptFrame(row)
+    if (queryVersion.value) acceptFrame(row)
   }, { flush: 'sync' })
 
-  async function doQuery(): Promise<void> {
+  async function runQuery(filters: typeof q): Promise<void> {
+    const q = { ...filters }
     const sequence = ++querySequence
     incoming = []
     await opsLog.fetchLogs({
@@ -155,11 +160,15 @@ export function useOperationsFeed() {
     const frames = incoming
     incoming = undefined
     if (opsLog.error.list) return
+    applied.value = q
     rows.value.splice(0, rows.value.length, ...opsLog.results.filter(r => r.scope === 'line' && r.lineId))
     reindex()
     queryVersion.value++
     for (const row of frames) acceptFrame(row)
   }
+
+  const doQuery = () => runQuery(q)
+  const resync = () => runQuery(queryVersion.value ? applied.value : q)
 
   function resetFilters(): void {
     q.lineId = ''
@@ -181,5 +190,5 @@ export function useOperationsFeed() {
     return out
   })
 
-  return { q, hasFilter, rows, stats, queryVersion, doQuery, resetFilters, acceptFrame }
+  return { q, applied, dirty, hasFilter, rows, stats, queryVersion, doQuery, resync, resetFilters, acceptFrame }
 }
