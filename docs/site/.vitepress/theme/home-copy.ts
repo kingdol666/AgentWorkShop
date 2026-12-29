@@ -128,6 +128,15 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
+      version: 'v0.39.8',
+      date: '2026-12-30',
+      title: '任务状态与项目权限',
+      points: [
+        '使用任务 ID 核对执行结果，分页查看长任务列表。',
+        '任务详情沿用列表的项目可见性检查。',
+      ],
+    },
+    {
       version: 'v0.39.7',
       date: '2026-12-30',
       title: '记忆中心首次加载',
@@ -230,7 +239,7 @@ const zh: Copy = {
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
     { title: '验收边界', detail: 'v0.39.1 R72 在真实 OpenPLC + PlantSim SIL 上完成闭环优化/历史记录/Agent 学习全链；统计 underpowered/uncertain 如实记录，桌面重启待批 HITL 为 fail-closed 清账边界；Mimosa 未执行，且非物理 HIL/生产准入。' },
   ],
-  distribution: 'v0.39.7 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
+  distribution: '当前源码为 v0.39.8。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
@@ -319,6 +328,15 @@ const en: Copy = {
   ],
   releaseTitle: 'Source changes and downloads',
   releases: [
+    {
+      version: 'v0.39.8',
+      date: '2026-12-30',
+      title: 'Task status and project access',
+      points: [
+        'Check a task by ID or page through long lists.',
+        'Task details use the same project visibility checks as the channel list.',
+      ],
+    },
     {
       version: 'v0.39.7',
       date: '2026-12-30',
@@ -431,7 +449,7 @@ const en: Copy = {
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
     { title: 'Acceptance boundary', detail: 'v0.39.1 R72 completed the closed-loop optimization / tuning-history / agent-learning chain on real OpenPLC + PlantSim SIL; statistical underpowered/uncertain results are reported honestly, pending-HITL restart fail-closed cleanup is documented, Mimosa is not run, and this is not physical HIL or production admission.' },
   ],
-  distribution: 'v0.39.7 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
+  distribution: 'The current source version is v0.39.8. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',

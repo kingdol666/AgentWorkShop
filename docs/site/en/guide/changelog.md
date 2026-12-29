@@ -1,3 +1,9 @@
+## v0.39.8 — Task status and project visibility (2026-12-30)
+
+- Pass a channel and task ID to `aw_task_list` to confirm a specific outcome. With `limit` and `offset`, follow `nextOffset` until it is `null`. Large entries may be returned as status summaries. Rescan and deduplicate by ID if the queue changes.
+- Before retrying an operation, check its original task and readback. An incomplete list does not prove a write failed.
+- The channel-wide task list and the user detail endpoint check both the project session and the assigned agent. An inaccessible project task returns 404.
+
 ## v0.39.7 — Memory Center startup (2026-12-30)
 
 - The browser loads ECharts when you open the memory graph. Rendering the default list on the server skips the chart modules, reducing the risk of delays to sampling and health checks during the first visit.

@@ -30,9 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.7 (released 2026-12-30)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.7).
+Current source version: **v0.39.8 (released 2026-12-30)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.8).
 
-**New in 0.39.7**  Memory Center loads the chart in your browser when you open the [memory graph](./docs/site/en/guide/memory-graph.md). This reduces the risk of sampling delays when you first visit the list. [Read the changelog](./docs/site/en/guide/changelog.md)
+**New in 0.39.8**  Track long-running tasks by ID. The MCP task list can now page through large histories. The list and detail views share the same project visibility checks. [See the lookup examples](./docs/mcp.en.md) · [Changelog](./docs/site/en/guide/changelog.md)
 
 **The desktop app runs without Docker.** The Windows installer bundles Node.js and defaults to SQLite, an in-process queue and local files. Schedule a sampling interruption for upgrades, then check the active run, online count and latest sample times. Restore the original service if an external database goes offline. Switching stores does not migrate history. External models need their own provider. Python training requires its runtime and model files. [Choose a deployment mode](./docs/site/en/guide/getting-started.md)
 
