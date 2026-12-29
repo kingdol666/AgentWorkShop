@@ -35,6 +35,7 @@ const {
   loading,
   autoRefresh,
   lastUpdated,
+  pollError,
   terminating,
   poll,
   doTerminateAgent,
@@ -89,6 +90,18 @@ const mounted = useMounted()
     <MonitorLoginGate v-else-if="!userStore.isLoggedIn" />
 
     <template v-else>
+      <div
+        v-if="pollError"
+        class="snapshot-warning"
+        role="status"
+      >
+        <i
+          class="i-tabler-alert-triangle"
+          aria-hidden="true"
+        />
+        <span>{{ $t('monitor.loadFailed') }} · {{ pollError }}</span>
+        <span v-if="snapshot">{{ $t('monitor.showingSnapshot', { time: lastUpdated }) }}</span>
+      </div>
       <!-- 概要统计 -->
       <MonitorStatGrid
         :counts="snapshot?.counts"
@@ -101,13 +114,13 @@ const mounted = useMounted()
       <!-- ChannelRuntime 表 -->
       <MonitorChannelTable
         :rows="snapshot?.channels ?? []"
-        :loading="loading"
+        :loading="loading && !snapshot"
       />
 
       <!-- AgentRuntime 表 -->
       <MonitorAgentTable
         :rows="snapshot?.agents ?? []"
-        :loading="loading"
+        :loading="loading && !snapshot"
         :terminating="terminating"
         @open-terminal="openTerminal"
         @terminate="doTerminateAgent"
@@ -116,7 +129,7 @@ const mounted = useMounted()
       <!-- harness 进程表 -->
       <MonitorProcessTable
         :rows="snapshot?.processes ?? []"
-        :loading="loading"
+        :loading="loading && !snapshot"
         :terminating="terminating"
         :orphan-count="snapshot?.counts.orphanProcesses"
         @open-terminal="openTerminal"
@@ -137,6 +150,12 @@ const mounted = useMounted()
 
 <style scoped>
 .monitor { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
+.snapshot-warning {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
+  padding: 10px 14px; color: var(--tone-warning-dot); background: var(--tone-warning-bg);
+  border-inline-start: 3px solid currentColor; overflow-wrap: anywhere;
+}
+.snapshot-warning span:last-child { font-weight: 600; }
 .monitor > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
 .monitor > .aw-page-head::after { content: none; }
 .monitor > .aw-panel { min-width: 0; border-radius: var(--radius-panel); }
@@ -147,6 +166,39 @@ const mounted = useMounted()
 .monitor > .aw-panel :deep(.aw-mono) { font-variant-numeric: tabular-nums; }
 .monitor > .stat-grid { gap: 10px; min-width: 0; }
 .stat-grid :deep(.stat-value), .stat-grid :deep(.stat-updated) { overflow-wrap: anywhere; }
+/* Keep one set of controls and confirmations. Stacked cells use the same
+   localized labels as the header, including optional admin-only columns. */
+@media (max-width: 900px) {
+  .monitor > .aw-panel :deep(.ant-card-body) { padding: 0 14px; }
+  .monitor :deep(.ant-table-content table) { display: block; width: 100% !important; min-width: 0 !important; }
+  .monitor :deep(.ant-table-content colgroup), .monitor :deep(.ant-table-measure-row) { display: none; }
+  .monitor :deep(.ant-table-thead) { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  .monitor :deep(.ant-table-tbody) { display: block; }
+  .monitor :deep(.ant-table-row) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+    padding: 14px 0;
+  }
+  .monitor :deep(.ant-table-row + .ant-table-row) { border-top: 1px solid var(--line); }
+  .monitor :deep(.ant-table-row > td[data-label]) {
+    position: static !important;
+    display: block; min-width: 0; padding: 0; font-size: 14px; color: var(--ink);
+    white-space: normal; overflow-wrap: anywhere; background: transparent; border: none;
+  }
+  .monitor :deep(.ant-table-row > td[data-label]::before) {
+    display: block; margin-bottom: 2px; font-size: 12px; color: var(--ink-soft); content: attr(data-label);
+  }
+  .monitor :deep(.ant-table-row > td[data-field="name"]),
+  .monitor :deep(.ant-table-row > td[data-field="command"]),
+  .monitor :deep(.ant-table-row > td[data-field="actions"]) { grid-column: 1 / -1; }
+  .monitor :deep(.ant-table-row > td[data-field="name"]) { font-size: 16px; font-weight: 600; }
+  .monitor :deep(.ant-table-row > td[data-field="actions"]::after),
+  .monitor :deep(.ant-table-row > td[data-field="actions"]::before) { display: none; }
+  .monitor :deep(.ant-table-row .ant-space) { flex-wrap: wrap; }
+  .monitor :deep(.ant-table-row button) { min-height: 44px; padding-inline: 14px; }
+  .monitor :deep(.ant-card-head-wrapper) { flex-wrap: wrap; gap: 4px 12px; }
+}
 @media (max-width: 640px) {
   .monitor { gap: 10px; }
   .monitor > .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

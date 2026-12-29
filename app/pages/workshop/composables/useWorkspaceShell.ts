@@ -60,12 +60,12 @@ export function useWorkspaceShell(
   /** 窄屏:左右侧栏都不再占位(收成覆盖式抽屉 / 并入切换条) */
   const applyTier = (desktop: boolean): void => {
     leftOpen.value = desktop
-    // IDE 是桌面默认视图：文件树/编辑器 + Agent dock 同屏；其他视图保留安静阅读列。
-    if (!desktop && !explicitView && view.value === 'ide') view.value = 'chat'
+    // 默认以对话为主。显式打开的文件协作深链在窄屏切换后仍然保留。
+    if (!desktop && !explicitView && view.value === 'ide' && canSwitchView()) view.value = 'chat'
     rightOpen.value = desktop && view.value === 'ide'
     // 检查器只是窄屏的第 4 区:回桌面后它回到右栏,中部得有自己的区(否则中部空白)
     // 视图改写与 onViewKey 同一守卫:页面注入的 canSwitchView 会校验草稿守卫
-    if (desktop && view.value === 'inspector' && canSwitchView()) view.value = 'timeline'
+    if (desktop && view.value === 'inspector' && canSwitchView()) view.value = 'chat'
   }
   onMounted(() => {
     if (!isDesktop.value) applyTier(false)
@@ -105,7 +105,7 @@ export function useWorkspaceShell(
       ? 'chat'
       : typeof initView === 'string' && VIEW_VALUES.has(initView)
         ? initView as CenterView
-        : isDesktop.value ? 'ide' : 'chat',
+        : 'chat',
   )
   if (isDesktop.value && view.value === 'ide') rightOpen.value = true
   watch(view, (next, previous) => {

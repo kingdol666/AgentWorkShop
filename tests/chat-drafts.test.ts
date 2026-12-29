@@ -179,6 +179,7 @@ function mountSessionComposer(t: TestContext) {
   const setup = component.setup!
   interface ComposerControls {
     text: Vue.Ref<string>
+    onKeydown: (event: KeyboardEvent) => void
     selectedCommand: Vue.Ref<{ item: commands.CommandItem } | undefined>
     addAttachments: (files: File[]) => Promise<void>
     canLeaveDraft: () => boolean
@@ -234,6 +235,22 @@ function mountSessionComposer(t: TestContext) {
     },
   }
 }
+
+test('Enter used for IME confirmation, a line break or key-repeat never submits the composer', (t) => {
+  const { editor, sends } = mountSessionComposer(t)
+  editor().text.value = '检查温度趋势'
+  const enter = (options: Partial<KeyboardEvent> = {}) => {
+    editor().onKeydown({ key: 'Enter', preventDefault() {}, ...options } as KeyboardEvent)
+  }
+  enter({ isComposing: true })
+  enter({ keyCode: 229 })
+  enter({ shiftKey: true })
+  enter({ repeat: true })
+  assert.equal(sends.length, 0)
+  enter()
+  assert.equal(sends.length, 1)
+  assert.equal(sends[0]?.text, '检查温度趋势')
+})
 
 test('restored @skill and @workflow drafts still send to the picked agent with the original semantics', async (t) => {
   const { editor, open, sends } = mountSessionComposer(t)

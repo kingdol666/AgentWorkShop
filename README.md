@@ -30,9 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.3 (released 2026-12-29)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.3).
+Current source version: **v0.39.4 (released 2026-12-29)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.4).
 
-**New in 0.39.3.** Inspect subtasks and loop iterations in the same mock team session. Late readings no longer carry over to a new batch, and image and vector history stays within the current line. [Read the changelog](./docs/site/en/guide/changelog.md)
+**New in 0.39.4**  Workspaces open in Chat with a separate Files & IDE view. Link a production line when creating an integrated channel. Inspect tool outcomes and sample freshness, and refresh your MCP client to get the corrected input types. [Read the changelog](./docs/site/en/guide/changelog.md)
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 

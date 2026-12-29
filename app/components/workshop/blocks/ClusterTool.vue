@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, effectScope, inject, ref, watch } from 'vue'
 import { isAgentToolBlock } from '#shared/agent-blocks'
 import { TOOL_META, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
 import { projectToolCalls, type ToolCallRow } from '@/app/composables/workshop/event-blocks/tool-calls'
@@ -28,16 +28,14 @@ const events = computed(() => props.block.events.filter((event) => {
   return isAgentToolBlock((event.payload as { block?: unknown }).block)
 }))
 
-const calls = computed<CallRow[]>(() => projectToolCalls(events.value).map((call) => {
+const calls = computed<CallRow[]>(() => projectToolCalls(events.value, props.block.settled).map((call) => {
   const summary = call.resultSummary
   const result = summary
     ? t(`workshopActivity.resultSummary.${summary.kind}`, { n: 'count' in summary ? summary.count : 0 })
     : (call.state === 'error' ? (call.errorText ?? call.result) : call.result)
-  const state = call.state === 'running' && props.block.settled ? 'unknown' as const : call.state
   const view = toolViewOf(call)
   return {
     ...call,
-    state,
     view,
     result,
     hasDetails: Boolean(call.args || result || call.errorText || view.filePath || call.diff),
@@ -45,29 +43,33 @@ const calls = computed<CallRow[]>(() => projectToolCalls(events.value).map((call
 }))
 
 const summary = computed(() => summarizeToolCalls(calls.value))
+const state = computed(() => {
+  if (summary.value.errorCount) return 'error'
+  if (summary.value.runningCount) return 'running'
+  if (summary.value.unknownCount) return 'unknown'
+  return 'ok'
+})
 const summaryParts = computed(() => {
   const items: string[] = []
+  if (summary.value.errorCount) items.push(t('workshopActivity.toolCounts.error', { n: summary.value.errorCount }))
+  if (summary.value.unknownCount) items.push(t('workshopActivity.toolCounts.unknown', { n: summary.value.unknownCount }))
+  if (summary.value.runningCount) items.push(t('workshopActivity.toolCounts.running', { n: summary.value.runningCount }))
   const lookedAt = summary.value.readCount + summary.value.searchCount
   if (lookedAt) items.push(t('workshopActivity.summaryRead', { n: lookedAt }))
   if (summary.value.commandCount) items.push(t('workshopActivity.summaryCommand', { n: summary.value.commandCount }))
   if (summary.value.editedFileCount) items.push(t('workshopActivity.summaryEdited', { n: summary.value.editedFileCount }))
-  if (!items.length) items.push(`${t('workshopActivity.tools')} ${summary.value.total}`)
-  if (summary.value.errorCount) items.push(t('workshopActivity.summaryFailed', { n: summary.value.errorCount }))
+  if (summary.value.otherCount) items.push(t('workshopActivity.toolCounts.ok', { n: summary.value.otherCount }))
   return items
 })
 const summaryText = computed(() => summaryParts.value.join(locale.value.startsWith('zh') ? '，' : ', '))
 
-const expanded = ref(false)
-let expandedInitialized = false
-watch(calls, (list) => {
-  if (expandedInitialized || !list.length) return
-  expandedInitialized = true
-  expanded.value = list.some(call => call.state === 'running' || !!call.view.filePath) || list.length <= 3
-}, { immediate: true })
+const preference = ref<boolean>()
+const expanded = computed(() => preference.value ?? (state.value !== 'ok' || calls.value.some(call => !!call.view.filePath || !!call.todos?.length)))
 
 const detailSeq = ref<number | null>(null)
 function toggleDetails(call: CallRow): void {
   if (!call.hasDetails) return
+  preference.value = true
   detailSeq.value = detailSeq.value === call.seq ? null : call.seq
 }
 
@@ -103,9 +105,14 @@ const eventScope = computed(() => {
 const latestPlan = computed(() => calls.value.findLast(call => call.todos && call.state !== 'error'))
 
 const now = ref(Date.now())
-useVisibleInterval(() => {
-  if (calls.value.some(call => call.state === 'running')) now.value = Date.now()
-}, 1000, { bgMs: 30_000 })
+watch(() => summary.value.runningCount > 0, (running, _, onCleanup) => {
+  if (!running) return
+  const clock = effectScope()
+  clock.run(() => useVisibleInterval(() => {
+    now.value = Date.now()
+  }, 1000, { bgMs: 30_000 }))
+  onCleanup(() => clock.stop())
+}, { immediate: true })
 const startedAt = computed(() => new Map(events.value.map(event => [event.seq, timestampMs(event.at)])))
 function elapsedOf(call: { seq: number, state: string, endSeq?: number }): string {
   const started = startedAt.value.get(call.seq)
@@ -147,6 +154,7 @@ function isWriteCall(call: CallRow): boolean {
 }
 
 function actionLabel(call: CallRow): string {
+  if (call.state === 'error' || call.state === 'unknown') return call.tool
   const running = call.state === 'running'
   if (call.view.category === 'read') return t(running ? 'workshopActivity.actionReadRunning' : 'workshopActivity.actionRead')
   if (call.view.category === 'edit') {
@@ -186,24 +194,20 @@ async function copyResult(call: CallRow): Promise<void> {
   <div
     v-if="calls.length"
     class="tool-cluster"
-    :data-state="summary.runningCount ? 'running' : summary.errorCount ? 'error' : 'ok'"
+    :data-state="state"
   >
     <button
       type="button"
       class="tool-summary"
       :aria-expanded="expanded"
-      @click="expanded = !expanded"
+      @click="preference = !expanded"
     >
       <span
         class="tool-summary-icon"
-        :class="summary.runningCount ? 'i-tabler-loader-2 spin' : 'i-tabler-pencil'"
+        :class="stateIcon[state]"
         aria-hidden="true"
       />
       <span class="tool-summary-text">{{ summaryText }}</span>
-      <span
-        v-if="summary.runningCount"
-        class="tool-summary-running"
-      >{{ $t('workshopActivity.toolState.running') }}</span>
       <span
         class="i-tabler-chevron-right tool-summary-chevron"
         :class="{ 'is-open': expanded }"
@@ -225,6 +229,8 @@ async function copyResult(call: CallRow): Promise<void> {
           <button
             type="button"
             class="tool-main-btn"
+            :disabled="!call.hasDetails"
+            :aria-expanded="!call.view.filePath && call.hasDetails ? detailSeq === call.seq : undefined"
             :title="call.view.filePath ? $t('workshopActivity.viewFile') : undefined"
             @click="call.view.filePath ? openViewer(call) : toggleDetails(call)"
           >
@@ -241,11 +247,11 @@ async function copyResult(call: CallRow): Promise<void> {
                 :title="call.view.filePath"
               >{{ call.view.fileName }}</span>
               <span
-                v-else
+                v-else-if="call.state === 'running' || call.state === 'ok'"
                 class="tool-other-name"
               >{{ call.tool }}</span>
               <span
-                v-if="hasDiffStat(call)"
+                v-if="call.state === 'ok' && hasDiffStat(call)"
                 class="tool-diffstat"
               >
                 <span class="is-add">+{{ call.view.add }}</span>
@@ -405,47 +411,52 @@ async function copyResult(call: CallRow): Promise<void> {
 
 <style scoped>
 .tool-cluster {
+  container: calls / inline-size;
   min-width: 0;
-  padding: 2px 0;
-  color: var(--ink-soft);
+  margin-block: 6px;
+  color: var(--chat-ink-soft);
+  background: color-mix(in srgb, var(--chat-surface-raised) 55%, var(--chat-surface));
+  border: 1px solid var(--chat-line);
+  border-radius: var(--radius-shell);
 }
 .tool-summary {
   display: flex;
   gap: 7px;
   align-items: center;
   width: 100%;
-  min-height: 30px;
-  padding: 2px 6px;
-  font: 500 12.5px/1.45 var(--font-body);
+  min-height: 38px;
+  padding: 6px 11px;
+  font: 500 13px/1.5 var(--font-body);
   color: var(--chat-ink-soft, var(--ink-soft));
   text-align: start;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: inherit;
 }
 .tool-summary:hover { color: var(--chat-ink, var(--ink)); background: var(--hover-tint, color-mix(in srgb, var(--chat-ink) 5%, transparent)); }
 .tool-summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
-.tool-summary-icon { flex: none; font-size: 14px; color: var(--chat-ink-faint, var(--ink-faint)); }
+.tool-summary-icon { flex: none; font-size: 16px; color: var(--chat-ink-soft); }
+.tool-cluster[data-state='ok'] .tool-summary-icon { color: var(--tone-success-dot); }
+.tool-cluster[data-state='error'] .tool-summary-icon { color: var(--tone-danger-dot); }
+.tool-cluster[data-state='unknown'] .tool-summary-icon { color: var(--tone-warning-dot); }
+.tool-cluster[data-state='running'] .tool-summary-icon { color: var(--tone-info-dot); }
 .tool-summary-text {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.tool-summary-running { flex: none; font-size: 11px; font-weight: 400; color: var(--tone-info-dot); }
-.tool-summary-chevron { flex: none; font-size: 12px; color: var(--chat-ink-faint, var(--ink-faint)); transition: transform 140ms ease; }
+.tool-summary-chevron { flex: none; font-size: 15px; color: var(--chat-ink-faint); transition: transform 140ms ease; }
 .tool-summary-chevron.is-open { transform: rotate(90deg); }
-.tool-list { min-width: 0; padding: 2px 0 2px 3px; }
+.tool-list { min-width: 0; padding: 4px 7px 7px; border-top: 1px solid var(--chat-line); }
 .tool-call { min-width: 0; }
 .tool-row {
   display: flex;
   gap: 2px;
   align-items: center;
-  min-height: 28px;
+  min-height: 34px;
   border-radius: 6px;
 }
 .tool-row:hover { background: var(--hover-tint); }
@@ -456,7 +467,7 @@ async function copyResult(call: CallRow): Promise<void> {
   gap: 7px;
   align-items: center;
   min-width: 0;
-  min-height: 28px;
+  min-height: 34px;
   padding: 2px 5px;
   font: inherit;
   color: inherit;
@@ -466,11 +477,12 @@ async function copyResult(call: CallRow): Promise<void> {
   border: 0;
   border-radius: 6px;
 }
+.tool-main-btn:disabled { cursor: default; }
 .tool-main-btn:focus-visible, .tool-detail-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 .tool-icon { flex: none; font-size: 14px; color: var(--chat-ink-faint, var(--ink-faint)); }
 .tool-call[data-state='error'] .tool-icon { color: var(--tone-danger-dot); }
 .tool-label { display: flex; gap: 5px; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
-.tool-action { flex: none; font-size: 12.5px; color: var(--chat-ink-faint, var(--ink-faint)); }
+.tool-action { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 13px; color: var(--chat-ink-soft); text-overflow: ellipsis; }
 .tool-file-name {
   flex: 0 1 auto;
   min-width: 0;
@@ -502,18 +514,19 @@ async function copyResult(call: CallRow): Promise<void> {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tool-state { display: inline-flex; flex: none; gap: 4px; align-items: center; font-size: 11px; color: var(--chat-ink-faint, var(--ink-faint)); }
-.tool-state > span:first-child { font-size: 12px; color: var(--call-tone, var(--ink-faint)); }
+.tool-state { display: inline-flex; gap: 4px; align-items: center; min-width: 0; font-size: 12px; color: var(--chat-ink-soft); }
+.tool-state > span:first-child { flex: none; font-size: 14px; color: var(--call-tone, var(--ink-faint)); }
 .tool-call[data-state='ok'] .tool-state { --call-tone: var(--tone-success-dot); }
 .tool-call[data-state='error'] .tool-state { --call-tone: var(--tone-danger-dot); }
 .tool-call[data-state='running'] .tool-state { --call-tone: var(--tone-info-dot); }
-.tool-state-text { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tool-call[data-state='unknown'] .tool-state { --call-tone: var(--tone-warning-dot); }
+.tool-state-text { min-width: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .tool-detail-toggle {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 24px;
-  height: 26px;
+  width: 30px;
+  height: 32px;
   padding: 0;
   font-size: 12px;
   color: var(--chat-ink-faint, var(--ink-faint));
@@ -527,17 +540,18 @@ async function copyResult(call: CallRow): Promise<void> {
 .tool-detail-toggle .i-tabler-chevron-right.is-open { transform: rotate(90deg); }
 .tool-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
   padding: 10px 12px;
   margin: 2px 4px 8px 22px;
-  background: color-mix(in srgb, var(--chat-surface) 78%, var(--chat-ink) 2%);
+  background: var(--chat-surface);
   border: 1px solid var(--chat-line, var(--line));
   border-radius: 10px;
 }
 .tool-detail-block { display: grid; gap: 4px; min-width: 0; }
 .tool-detail-label {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -564,7 +578,7 @@ async function copyResult(call: CallRow): Promise<void> {
 }
 .tool-result-label {
   display: block;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -603,7 +617,7 @@ async function copyResult(call: CallRow): Promise<void> {
 .tool-result-copy:hover { color: var(--chat-ink); background: var(--hover-tint); border-color: var(--chat-line); }
 .tool-result-copy.is-copied { color: var(--tone-success-dot); }
 .tool-result-inline {
-  max-width: 15em;
+  max-width: min(15em, 34cqi);
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--chat-ink-faint);
@@ -633,6 +647,16 @@ async function copyResult(call: CallRow): Promise<void> {
 .tool-checklist [data-status='in_progress'] > :first-child { color: var(--tone-info-dot); }
 .tool-checklist [data-status='completed'] > :first-child { color: var(--tone-success-dot); }
 .todo-state { font-size: 11px; color: var(--ink-faint, var(--chat-ink-faint)); }
+@container calls (max-width: 470px) {
+  .tool-main-btn { grid-template-columns: 15px minmax(0, 1fr); gap: 2px 7px; padding-block: 6px; }
+  .tool-state { grid-column: 2; }
+  .tool-result-inline { max-width: 100%; }
+  .tool-detail { padding: 9px; margin-inline: 0; }
+}
+@media (pointer: coarse) {
+  .tool-summary, .tool-detail-toggle, .tool-main-btn, .tool-result-copy, .tool-detail-actions button { min-height: 44px; }
+  .tool-detail-toggle { min-width: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .tool-summary-chevron, .tool-detail-toggle .i-tabler-chevron-right { transition: none; }
 }

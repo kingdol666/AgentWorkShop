@@ -53,9 +53,6 @@ const tplOpen = ref(false)
   <div class="page">
     <div class="aw-page-head">
       <div>
-        <p class="aw-kicker">
-          AGENTWORKSHOP / LINE OPERATIONS
-        </p>
         <h1>{{ $t('dcw.k1b2tk5c009') }}</h1>
         <p class="sub">
           {{ zh ? '管理产线运行、产品配方与控制节点。' : 'Line runs, product recipes, and control nodes.' }}
@@ -192,7 +189,6 @@ const tplOpen = ref(false)
       >
         <span class="i-tabler-plus" />
         {{ $t('dcw.k1efe391017') }}
-        <small>{{ $t('dcw.k19dlbli053') }}</small>
       </button>
     </div>
 
@@ -233,9 +229,10 @@ const tplOpen = ref(false)
 .page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
 .page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
 .page > .aw-page-head::after { content: none; }
+.aw-page-head .sub { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
 .aw-page-head .badges { max-width: 100%; flex-wrap: wrap; }
 .no-matches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0; }
-.fleet-filter { gap: 8px; padding: 10px 12px; background: var(--paper-raised); border-radius: var(--radius-panel); }
+.fleet-filter { margin-bottom: 0; gap: 8px; padding: 10px 12px; background: var(--paper-raised); border-radius: var(--radius-panel); }
 .fleet-filter .aw-seg { max-width: 100%; }
 .fleet-filter .aw-seg button, .badges { font-variant-numeric: tabular-nums; }
 .fleet-search { max-width: 100%; min-height: 34px; background: var(--paper); }
@@ -243,7 +240,7 @@ const tplOpen = ref(false)
 .line-grid > .line-card { min-width: 0; }
 .line-grid :deep(.lc-name) { overflow-wrap: anywhere; }
 .line-grid :deep(.lc-stats) { font-variant-numeric: tabular-nums; }
-.line-grid > .new-card { background: var(--paper-raised); border-color: var(--line-strong); }
+.line-grid > .new-card { min-height: 96px; font-size: 15px; color: var(--accent); background: var(--paper-raised); border-color: var(--line-strong); }
 @media (max-width: 640px) {
   .page, .line-grid { gap: 10px; }
   .fleet-filter { padding: 10px; }

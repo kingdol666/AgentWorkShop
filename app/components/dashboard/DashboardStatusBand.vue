@@ -70,7 +70,7 @@ const { t, locale } = useI18n()
 }
 .status-band { flex-wrap: wrap; gap: 8px 20px; }
 h1 { margin: 0; font-size: 26px; font-weight: 650; line-height: 1.35; color: var(--ink); }
-.updated { font-size: 14px; color: var(--ink-soft); }
+.updated { font-size: 13px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .controls { flex-wrap: wrap; gap: 12px; margin-left: auto; }
 .range { position: relative; }
 .range span { position: absolute; left: 12px; font-size: 17px; color: var(--ink-soft); pointer-events: none; }
@@ -87,7 +87,7 @@ button, select {
   border-radius: var(--radius-control);
 }
 select { padding-left: 36px; }
-button:enabled:hover, select:enabled:hover { border-color: var(--accent); }
+button:enabled:hover, select:enabled:hover { color: var(--accent-strong); border-color: var(--accent); }
 button:disabled, select:disabled { cursor: default; }
 button:disabled { opacity: 0.7; }
 .warning { flex-basis: 100%; font-size: 14px; color: var(--tone-warning-dot); }

@@ -6,17 +6,27 @@
  *  - 正文按 mdLite 渲染(段落/列表/行内代码/围栏代码),整体低对比、可滚动;
  *  - 空/纯标点快照不占行(调用方已用 isNoiseText 过滤,这里再兜一层)。
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ActivityDisclosure from './ActivityDisclosure.vue'
 import { isNoiseText, mdLite, type EventBlock } from '@/app/composables/workshop/useEventBlocks'
+import { useFrameText } from '@/app/composables/workshop/useFrameText'
 
 const props = defineProps<{ block: EventBlock }>()
 
-const text = computed(() => props.block.overrideText ?? '')
+const running = computed(() => !props.block.settled)
+const text = useFrameText(() => props.block.overrideText ?? '', () => running.value)
 const visible = computed(() => !isNoiseText(text.value))
 const rendered = computed(() => mdLite(text.value))
 const chars = computed(() => text.value.trim().length)
-const running = computed(() => !props.block.settled)
+const viewport = ref<HTMLElement>()
+let follow = true
+function trackScroll(): void {
+  const el = viewport.value
+  if (el?.clientHeight) follow = el.scrollHeight - el.clientHeight - el.scrollTop < 24
+}
+watch([viewport, text], ([el]) => {
+  if (el && running.value && follow) el.scrollTop = el.scrollHeight
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -24,7 +34,7 @@ const running = computed(() => !props.block.settled)
     v-if="visible"
     class="thinking-cluster"
     icon="i-tabler-brain"
-    :label="$t('workshopActivity.thinking')"
+    :label="$t(running ? 'workshopActivity.thinkingRunning' : 'workshopActivity.thinking')"
     :open="running"
   >
     <template #detail>
@@ -36,13 +46,15 @@ const running = computed(() => !props.block.settled)
           class="thinking-pulse"
           aria-hidden="true"
         />
-        {{ $t('workshopActivity.thinkingRunning') }}
       </span>
-      <span v-else>{{ $t('workshopActivity.thinkingChars', { n: chars }) }}</span>
+      <span>{{ $t('workshopActivity.thinkingChars', { n: chars }) }}</span>
     </template>
     <!-- eslint-disable vue/no-v-html -- mdLite escapes text before adding markup -->
     <div
+      ref="viewport"
       class="thinking-text"
+      tabindex="0"
+      @scroll.passive="trackScroll"
       v-html="rendered"
     />
     <!-- eslint-enable vue/no-v-html -->
@@ -56,8 +68,9 @@ const running = computed(() => !props.block.settled)
 
 .thinking-live {
   display: inline-flex;
-  gap: 5px;
+  margin-inline-end: 6px;
   align-items: center;
+  vertical-align: middle;
 }
 
 .thinking-pulse {
@@ -69,14 +82,16 @@ const running = computed(() => !props.block.settled)
 }
 
 .thinking-text {
-  max-block-size: 340px;
+  max-block-size: min(280px, 34dvh);
   padding-block: 2px 6px;
   overflow: auto;
-  font-size: 12.5px;
-  line-height: 1.68;
-  color: var(--ink-soft);
+  scrollbar-width: thin;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--chat-ink-soft);
   overflow-wrap: anywhere;
 }
+.thinking-text:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .thinking-text :deep(p) { margin: 0 0 6px; }
 .thinking-text :deep(p:last-child) { margin-bottom: 0; }

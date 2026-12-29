@@ -137,8 +137,27 @@ test('frontend tool projection merges file fields and summarizes read/command/ed
     searchCount: 0,
     errorCount: 0,
     runningCount: 0,
+    unknownCount: 0,
+    otherCount: 0,
     total: 3,
   })
+})
+
+test('a failed write and missing tool results never count as completed actions, including after interruption', () => {
+  const events = [
+    frame(1, block('edit', 'start', { callId: 'e1', filePath: 'README.md', fileOp: 'edit' })),
+    frame(2, block('edit', 'end', { callId: 'e1', status: 'error' })),
+    frame(3, block('read', 'start', { callId: 'r1' })),
+    frame(4, block('bash', 'end', { callId: 'b1', status: 'unknown' })),
+  ]
+  const live = summarizeToolCalls(projectToolCalls(events))
+  assert.equal(live.runningCount, 1)
+  assert.equal(live.unknownCount, 1)
+  const settled = summarizeToolCalls(projectToolCalls(events, true))
+  assert.equal(settled.runningCount, 0)
+  assert.equal(settled.unknownCount, 2)
+  assert.equal(settled.errorCount, 1)
+  assert.equal(settled.editedFileCount + settled.readCount + settled.commandCount, 0)
 })
 
 test('legacy tool args provide clickable paths for read/edit calls', () => {

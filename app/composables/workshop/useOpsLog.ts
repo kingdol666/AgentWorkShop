@@ -107,7 +107,7 @@ const createStore = () => {
       const row = ingestFrame(e.payload as AepOpsLog)
       // 产线日志实时轨:服务端只广播 scope=line;客户端再兜一层,防旧版本/旁路污染
       if (row.scope !== 'line' || !row.lineId) return
-      if (!recent.some(r => r.at === row.at && r.actor === row.actor && r.action === row.action)) {
+      if (!recent.some(r => r.at === row.at && r.actor === row.actor && r.action === row.action && r.lineId === row.lineId && r.targetId === row.targetId && r.summary === row.summary)) {
         recent.unshift(row)
         if (recent.length > RECENT_CAP) recent.splice(RECENT_CAP)
       }
@@ -124,16 +124,19 @@ const createStore = () => {
       for (const raw of (data.logs ?? []).reverse()) {
         const row = withScope(raw)
         if (row.scope !== 'line') continue
-        if (!recent.some(r => r.at === row.at && r.actor === row.actor && r.action === row.action))
+        if (!recent.some(r => r.at === row.at && r.actor === row.actor && r.action === row.action && r.lineId === row.lineId && r.targetId === row.targetId && r.summary === row.summary))
           recent.unshift(row)
       }
+      if (recent.length > RECENT_CAP) recent.splice(RECENT_CAP)
     }
     catch {
       // 预取失败不阻塞实时轨(下一帧事件照常入列)
     }
   }
 
+  let querySequence = 0
   async function fetchLogs(query: OpsLogQuery = {}): Promise<void> {
+    const request = ++querySequence
     loading.list = true
     error.list = ''
     try {
@@ -142,13 +145,14 @@ const createStore = () => {
         if (v != null && v !== '') qs.set(k, String(v))
       }
       const data = await api<{ logs: OpsLogRow[], count: number }>(`?${qs.toString()}`)
+      if (request !== querySequence) return
       results.splice(0, results.length, ...(data.logs ?? []).map(withScope))
     }
     catch (err) {
-      error.list = apiErrorMessage(err)
+      if (request === querySequence) error.list = apiErrorMessage(err)
     }
     finally {
-      loading.list = false
+      if (request === querySequence) loading.list = false
     }
   }
 

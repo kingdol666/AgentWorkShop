@@ -99,6 +99,8 @@ export interface DaqInfraState {
 
 export interface DaqTsdbPoint { at: number, value?: number, avg?: number, min?: number, max?: number, cnt?: number, state?: string }
 
+interface DaqSampleQuery { fromMs?: number, toMs?: number, bucketMs?: number, limit?: number }
+
 /** S5:报警事件(未确认/历史) */
 export interface DaqAlarmRow {
   id: string
@@ -493,14 +495,19 @@ const createStore = () => {
   }
 
   /** 节点历史(时序库查询;bucketMs 给出则返回桶聚合) */
-  async function samplesOf(id: string, opts: { fromMs?: number, toMs?: number, bucketMs?: number, limit?: number } = {}): Promise<DaqTsdbPoint[]> {
+  async function sampleWindowOf(id: string, opts: DaqSampleQuery = {}) {
     const qs = new URLSearchParams()
     if (opts.fromMs != null) qs.set('from', String(opts.fromMs))
     if (opts.toMs != null) qs.set('to', String(opts.toMs))
     if (opts.bucketMs != null) qs.set('bucketMs', String(opts.bucketMs))
     if (opts.limit != null) qs.set('limit', String(opts.limit))
-    const data = await api<{ points: DaqTsdbPoint[] }>(`/${id}/samples?${qs.toString()}`)
-    return data.points ?? []
+    const data = await api<{ points: DaqTsdbPoint[], bucketMs: number }>(`/${id}/samples?${qs.toString()}`)
+    // The server can clamp the requested aggregation interval.
+    return { points: data.points ?? [], bucketMs: data.bucketMs ?? opts.bucketMs ?? 0 }
+  }
+
+  async function samplesOf(id: string, opts: DaqSampleQuery = {}): Promise<DaqTsdbPoint[]> {
+    return (await sampleWindowOf(id, opts)).points
   }
 
   /** 帧历史(REST 分页;WS daq.frame 只补增量,刷新后由此重建基线) */
@@ -587,6 +594,7 @@ const createStore = () => {
     ackAlarm,
     nodeById: (id: string): DaqNodeLive | undefined => nodeIndex.get(id) ?? nodes.find(n => n.id === id),
     samplesOf,
+    sampleWindowOf,
     fetchFrames,
     frames,
     framesOf: (id: string): DaqFrameLive[] => frames[id] ?? [],

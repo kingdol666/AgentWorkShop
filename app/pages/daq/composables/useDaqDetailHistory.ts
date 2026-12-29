@@ -16,6 +16,7 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
   type ChartRow = DaqTsdbPoint
   const historyPoints = ref<ChartRow[]>([])
   const bucketMs = ref<number>(15000)
+  const effectiveBucketMs = ref(0)
   const histLoading = ref(false)
   const histError = ref('')
   const BUCKETS = computed(() => [
@@ -39,13 +40,16 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
 
     const isCurrent = () => !disposed && request === historyRequest && id === nodeId.value && bucket === bucketMs.value
     try {
-      const pts = await daq.samplesOf(id, {
+      const window = await daq.sampleWindowOf(id, {
         toMs: Date.now(),
         bucketMs: bucket || undefined,
         limit: 400,
       })
       // 时序库契约:时间正序(ASC,queryTagged 同款);图表直接绘制
-      if (isCurrent()) historyPoints.value = pts
+      if (isCurrent()) {
+        effectiveBucketMs.value = window.bucketMs
+        historyPoints.value = window.points
+      }
     }
     catch (err) {
       if (isCurrent()) histError.value = apiErrorMessage(err)
@@ -61,9 +65,6 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
   }
 
   const chartCanvas = ref<HTMLCanvasElement | null>(null)
-  const trendColor = '#35e0a0'
-  const gridColor = 'rgba(120,135,160,0.18)'
-  const inkColor = 'rgba(140,155,175,0.8)'
   function drawChart(): void {
     const cv = chartCanvas.value
     if (!cv) return
@@ -76,40 +77,59 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
     }
     const ctx = cv.getContext('2d')
     if (!ctx) return
+    const style = getComputedStyle(cv)
+    const inkColor = style.getPropertyValue('--ink-soft').trim() || '#637382'
+    const trendColor = style.getPropertyValue('--accent').trim() || '#08776e'
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, w, h)
     for (let i = 1; i < 4; i++) {
-      ctx.strokeStyle = gridColor
+      ctx.strokeStyle = style.getPropertyValue('--line').trim() || '#dae2ea'
       ctx.beginPath()
       ctx.moveTo(0, (h / 4) * i)
       ctx.lineTo(w, (h / 4) * i)
       ctx.stroke()
     }
     const rows = historyPoints.value
-    if (rows.length < 2) return
-    let lo = Number.POSITIVE_INFINITY
-    let hi = Number.NEGATIVE_INFINITY
-    for (const r of rows) {
-      const v = r.value ?? r.avg ?? r.min ?? 0
-      lo = Math.min(lo, v)
-      hi = Math.max(hi, v)
-    }
-    const span = Math.max(hi - lo, 1e-9)
-    ctx.strokeStyle = inkColor
-    ctx.font = '10px monospace'
+    if (!rows.length) return
+    const values = rows.map(row => row.value ?? row.avg)
+    const valid = values.filter((v): v is number => v != null && Number.isFinite(v))
+    if (!valid.length) return
+    const lo = Math.min(...valid)
+    const hi = Math.max(...valid)
+    const span = hi - lo
+    ctx.font = '12px monospace'
     ctx.fillStyle = inkColor
-    ctx.fillText(hi.toFixed(2), 4, 11)
-    ctx.fillText(lo.toFixed(2), 4, h - 4)
+    ctx.fillText(hi.toFixed(2), 4, 13)
+    if (span) ctx.fillText(lo.toFixed(2), 4, h - 5)
     ctx.strokeStyle = trendColor
-    ctx.lineWidth = 1.6
+    ctx.lineWidth = 1.8
     ctx.beginPath()
+    const start = rows[0]!.at
+    const duration = rows[rows.length - 1]!.at - start
+    const sampleMs = node.value?.intervalMs ?? daq.controller.defaultIntervalMs ?? 0
+    const maxGap = 1.5 * Math.max(effectiveBucketMs.value, sampleMs)
+    const isolated: Array<[number, number]> = []
+    // A one-second bucket cannot make a two-second sensor sample more often.
+    function connected(i: number): boolean {
+      return i > 0 && i < rows.length && Number.isFinite(values[i - 1]) && Number.isFinite(values[i])
+        && rows[i]!.at - rows[i - 1]!.at <= maxGap
+    }
     rows.forEach((r, i) => {
-      const x = (i / (rows.length - 1)) * w
-      const y = h - (((r.value ?? r.avg ?? 0) - lo) / span) * (h - 16) - 8
-      if (i === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
+      const v = values[i]
+      if (v == null || !Number.isFinite(v)) return
+      const x = duration > 0 ? 4 + ((r.at - start) / duration) * (w - 8) : w / 2
+      const y = span ? h - ((v - lo) / span) * (h - 38) - 19 : h / 2
+      if (connected(i)) ctx.lineTo(x, y)
+      else if (connected(i + 1)) ctx.moveTo(x, y)
+      else isolated.push([x, y])
     })
     ctx.stroke()
+    ctx.fillStyle = trendColor
+    for (const [x, y] of isolated) {
+      ctx.beginPath()
+      ctx.arc(x, y, 2.5, 0, 2 * Math.PI)
+      ctx.fill()
+    }
   }
 
   /** live 趋势(WS hist 环形缓冲;独立小画布,与历史图互补)。
@@ -120,8 +140,11 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
   function drawLive(): void {
     const cv = liveCanvas.value
     const n = node.value
-    if (!cv || !n || n.hist.length < 2) return
-    const sig = `${n.hist.length}:${n.hist[n.hist.length - 1]}:${n.hist[0]}`
+    if (!cv || !n || n.hist.length < 2) {
+      liveSig = ''
+      return
+    }
+    const sig = `${n.id}:${n.lastAt}:${n.hist.length}:${n.hist[n.hist.length - 1]}:${n.hist[0]}`
     if (sig === liveSig) return
     liveSig = sig
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -137,13 +160,13 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
     ctx.clearRect(0, 0, w, h)
     const hi = Math.max(...n.hist)
     const lo = Math.min(...n.hist)
-    const span = Math.max(hi - lo, 1e-9)
-    ctx.strokeStyle = 'rgba(65,200,244,0.9)'
+    const span = hi - lo
+    ctx.strokeStyle = getComputedStyle(cv).getPropertyValue('--accent').trim() || '#08776e'
     ctx.lineWidth = 1.5
     ctx.beginPath()
     n.hist.forEach((v, i) => {
       const x = (i / (n.hist.length - 1)) * w
-      const y = h - ((v - lo) / span) * (h - 6) - 3
+      const y = span ? h - ((v - lo) / span) * (h - 6) - 3 : h / 2
       if (i === 0) ctx.moveTo(x, y)
       else ctx.lineTo(x, y)
     })
@@ -151,6 +174,13 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
   }
   /** resize 后历史图与 live 图都需补绘(尺寸变化不触发数据变化,原实现会错位) */
   let resizeObs: ResizeObserver | null = null
+  function observeCharts() {
+    resizeObs?.disconnect()
+    if (liveCanvas.value) resizeObs?.observe(liveCanvas.value as unknown as Element)
+    if (chartCanvas.value) resizeObs?.observe(chartCanvas.value as unknown as Element)
+  }
+  // The detail grid may mount after the first REST snapshot.
+  watch([liveCanvas, chartCanvas], observeCharts, { flush: 'post' })
   let liveHidden = false
   function onVisChange(): void {
     liveHidden = document.hidden
@@ -198,7 +228,7 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
         drawLive()
         drawChart()
       })
-      if (liveCanvas.value) resizeObs.observe(liveCanvas.value as unknown as Element)
+      observeCharts()
     }
     armHistTimer()
   })
@@ -214,9 +244,10 @@ export function useDaqDetailHistory(nodeId: ComputedRef<string>, node: ComputedR
 
   watch([nodeId, bucketMs], () => {
     historyPoints.value = []
+    effectiveBucketMs.value = 0
     void loadHistory()
   })
   watch(effectiveRefreshMs, () => armHistTimer())
 
-  return { historyPoints, bucketMs, histLoading, histError, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs }
+  return { historyPoints, bucketMs, effectiveBucketMs, histLoading, histError, BUCKETS, loadHistory, chartCanvas, liveCanvas, refreshOverrideMs }
 }

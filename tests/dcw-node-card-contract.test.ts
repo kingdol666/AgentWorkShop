@@ -83,6 +83,23 @@ test('stale snapshot keeps confirmed stop/pause reachable and blocks starting', 
   }
 })
 
+test('a missing product, missing recipe or empty parameter set explains why a line cannot start', async () => {
+  const fleet = loadDcwComponent('DcwLineCard')
+  for (const [products, recipes, hint] of [
+    [0, [], 'dcw.setupProduct'],
+    [1, [], 'dcw.setupRecipe'],
+    [1, [{ id: 'r', params: [] }], 'dcw.setupParams'],
+  ] as const) {
+    const html = await renderDcw(fleet, {
+      card: { line: { id: 'line', name: 'Line' }, products, recipes: recipes.length, nodes: 0 },
+      state: { active: false }, recipes, pick: 'r', quickBusy: '', snapshotFresh: true, snapshotStatus: 'fresh',
+    })
+    assert.ok(html.includes(hint))
+    assert.match(html, /<button class="pill-btn" disabled/)
+    assert.ok(html.includes(recipes.length ? 'dcw.kutxzsz057' : 'dcw.k1elczt9060'))
+  }
+})
+
 test('节点清单不再使用横向宽表', () => {
   assert.equal(/<table[\s>]/.test(SOURCE), false)
   assert.match(SOURCE, /data-testid="dcw-node-card"/)

@@ -2,10 +2,27 @@
 import { ConfigProvider, message, theme } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import enUS from 'ant-design-vue/es/locale/en_US'
+import { useUserStore } from '~/stores/workshop/user'
 import BackendConnectionBanner from '~/components/backend/BackendConnectionBanner.vue'
 
 const { locale, readingDensity } = useUiPreferences()
 const store = useAppStore()
+// DAQ/DCW and task stores are shared for the lifetime of the tab. Never paint
+// the previous user's cached views while a different account is signing in.
+const identity = useUserStore()
+const switchingAccount = ref(false)
+const reloadAccount = () => window.location.reload()
+if (import.meta.client) {
+  let owner: string | undefined
+  watch(() => identity.user?.id, (id) => {
+    if (!id || switchingAccount.value) return
+    if (owner && owner !== id) {
+      switchingAccount.value = true
+      reloadAccount()
+    }
+    owner = id
+  }, { immediate: true, flush: 'sync' })
+}
 const config = useRuntimeConfig().public
 const runtimeCfg = useRuntimeConfigStore()
 
@@ -164,9 +181,24 @@ useHead({
     :theme="themeConfig"
     :auto-insert-space-in-button="false"
   >
-    <NuxtLayout>
+    <NuxtLayout v-if="!switchingAccount">
       <NuxtPage />
     </NuxtLayout>
+    <main
+      v-else
+      class="account-reload"
+    >
+      <a-button
+        type="primary"
+        @click="reloadAccount"
+      >
+        {{ $t('common.reloadAccount') }}
+      </a-button>
+    </main>
     <BackendConnectionBanner />
   </a-config-provider>
 </template>
+
+<style scoped>
+.account-reload { display: grid; min-height: 100dvh; place-items: center; }
+</style>

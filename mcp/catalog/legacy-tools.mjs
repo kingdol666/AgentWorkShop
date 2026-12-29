@@ -2,7 +2,7 @@
  * mcp/catalog/legacy-tools.mjs —— 既有 aw 工业 MCP 工具的无损迁移(原名/原参/原返回契约)。
  * 统一以 rt(会话 state 扩展)访问平台,与 stdio 和插件 Streamable HTTP 共用同一实现。
  */
-import { queryOf, omit, obj, s, ok, fail } from './helpers.mjs'
+import { queryOf, omit, obj, s, b, n, arr, rec, en, ok, fail } from './helpers.mjs'
 import { INVOKE_TIMEOUT_MS } from './http.mjs'
 
 /** legacy REST 工具片段(原行为:GET 不带 body;非 GET body 默认透传 args) */
@@ -24,6 +24,19 @@ function lr(method, pathOf, opts = {}) {
     return ok(r.data)
   }
   return { run, ...(routes.length ? { routes } : {}) }
+}
+
+// The DAQ REST endpoint accepts epoch milliseconds only. Preserve ISO inputs
+// from older clients without silently widening an invalid window to all time.
+function sampleTime(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : NaN
+  if (typeof value !== 'string') return NaN
+  const text = value.trim()
+  if (/^-?\d+$/.test(text)) return sampleTime(Number(text))
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return NaN
+  const day = Date.parse(text.slice(0, 10))
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== text.slice(0, 10)) return NaN
+  return Date.parse(text)
 }
 
 function buildLegacyTools() {
@@ -92,7 +105,7 @@ function buildLegacyTools() {
     {
       name: 'aw_line_create',
       description: '新建产线。{ name, color?, description? } → 返回 { line }。',
-      inputSchema: obj({ name: s('产线名', 'string'), color: s('颜色,如 #35e0a0'), description: s('描述') }, ['name']),
+      inputSchema: obj({ name: s('产线名'), color: s('颜色,如 #35e0a0'), description: s('描述') }, ['name']),
       ...lr('POST', '/api/workshop/dcw/lines'),
     },
     {
@@ -118,7 +131,7 @@ function buildLegacyTools() {
     {
       name: 'aw_product_create',
       description: '创建产品(产线隔离顶层归属)。{ lineId, name, description?, paramLimits? }(paramLimits: 参数 key → {min,max},仅可收窄)。',
-      inputSchema: obj({ lineId: s('产线 id'), name: s('产品名'), description: s('描述'), paramLimits: s('参数限界对象', 'object') }, ['lineId', 'name']),
+      inputSchema: obj({ lineId: s('产线 id'), name: s('产品名'), description: s('描述'), paramLimits: rec('参数限界对象') }, ['lineId', 'name']),
       run: async (args, rt) => {
         const { lineId, ...body } = args
         const r = await rt.callPlatform('POST', '/api/workshop/dcw/products', { ...body, lineId })
@@ -133,8 +146,8 @@ function buildLegacyTools() {
         productId: s('产品 id'),
         name: s('配方名'),
         description: s('配方描述(元字段):优化目标/工况要点/来源,建议一句话讲清"这个配方是为了什么"'),
-        params: s('参数绑定数组', 'array'),
-        daqWindows: s('数采监控窗口数组', 'array'),
+        params: arr('参数绑定数组', rec('配置项')),
+        daqWindows: arr('数采监控窗口数组', rec('配置项')),
       }, ['name']),
       ...lr('POST', '/api/workshop/dcw/recipes'),
     },
@@ -159,7 +172,7 @@ function buildLegacyTools() {
         id: s('配方 id'),
         name: s('新名称'),
         description: s('新描述(元字段)'),
-        params: s('新参数绑定数组(自动版本化)', 'array'),
+        params: arr('新参数绑定数组(自动版本化)', rec('配置项')),
       }, ['id']),
       run: async (args, rt) => {
         const { id, ...body } = args
@@ -194,18 +207,18 @@ function buildLegacyTools() {
         name: s('节点名'),
         lineId: s('所属产线 id'),
         driver: s('驱动:modbus-tcp | modbus-rtu | opcua | mqtt | http'),
-        driverConfig: s('驱动配置对象(取自设备 export)', 'object'),
-        unit: s('工程单位'), min: s('量程下限', 'number'), max: s('量程上限', 'number'), decimals: s('小数位(量化精度)', 'number'),
-        holdIntervalMs: s('保持周期 ms', 'number'), readIntervalMs: s('回读周期 ms', 'number'), writeLockSeconds: s('写锁秒数', 'number'), stepLimit: s('单步限幅', 'number'),
+        driverConfig: rec('驱动配置对象(取自设备 export)'),
+        unit: s('工程单位'), min: n('量程下限'), max: n('量程上限'), decimals: n('小数位(量化精度)'),
+        holdIntervalMs: n('保持周期 ms'), readIntervalMs: n('回读周期 ms'), writeLockSeconds: n('写锁秒数'), stepLimit: n('单步限幅'),
         semantics: s('工艺语义文案'),
-        transform: s('量程变换 {kind,scale,offset}', 'object'),
+        transform: rec('量程变换 {kind,scale,offset}'),
       }, ['templateRef']),
       ...lr('POST', '/api/workshop/dcw'),
     },
     {
       name: 'aw_dcw_write',
       description: '节点直写(核心写命令,四层限界联锁生效,越界 400 并点名约束层)。{ id, value }。',
-      inputSchema: obj({ id: s('节点 id'), value: s('工程量纲目标值', 'number') }, ['id', 'value']),
+      inputSchema: obj({ id: s('节点 id'), value: n('工程量纲目标值') }, ['id', 'value']),
       run: async (args, rt) => {
         const r = await rt.callPlatform('POST', `/api/workshop/dcw/${args.id}/write`, { value: args.value })
         if (!r.ok) return fail(`写入被拒 → HTTP ${r.status}: ${r.message}`)
@@ -235,7 +248,7 @@ function buildLegacyTools() {
     {
       name: 'aw_param_write',
       description: '参数映射标准写入口(工程量纲;四层限界联锁:参数基准 ∩ 产品限界 ∩ 配方窗 ∩ 节点量程)。{ id, value }。',
-      inputSchema: obj({ id: s('参数映射 id'), value: s('工程量纲目标值', 'number') }, ['id', 'value']),
+      inputSchema: obj({ id: s('参数映射 id'), value: n('工程量纲目标值') }, ['id', 'value']),
       run: async (args, rt) => {
         const r = await rt.callPlatform('POST', `/api/workshop/dcw/params/${args.id}/write`, { value: args.value })
         if (!r.ok) return fail(`写入被拒 → HTTP ${r.status}: ${r.message}`)
@@ -260,9 +273,9 @@ function buildLegacyTools() {
       inputSchema: obj({
         templateRef: s('数采模板 ref(如 daq-temp-tc)'),
         name: s('节点名'), lineId: s('所属产线 id'),
-        driver: s('驱动'), driverConfig: s('驱动配置对象', 'object'),
-        unit: s('单位'), min: s('量程下限', 'number'), max: s('量程上限', 'number'), decimals: s('小数位', 'number'),
-        warnLow: s('低警线', 'number'), warnHigh: s('高警线', 'number'), intervalMs: s('采样周期 ms', 'number'),
+        driver: s('驱动'), driverConfig: rec('驱动配置对象'),
+        unit: s('单位'), min: n('量程下限'), max: n('量程上限'), decimals: n('小数位'),
+        warnLow: n('低警线'), warnHigh: n('高警线'), intervalMs: n('采样周期 ms'),
         semantics: s('语义标注(场景编译 target 词表推断依据,建议写明"…质量输出")'),
       }, ['templateRef']),
       ...lr('POST', '/api/workshop/daq'),
@@ -270,16 +283,22 @@ function buildLegacyTools() {
     {
       name: 'aw_daq_controller',
       description: '数采采集总控。{ action: start|stop|pause|resume|config, defaultIntervalMs? }。重启实例后必须显式 start;未开产线不采样是设计。',
-      inputSchema: obj({ action: s('start | stop | pause | resume | config'), defaultIntervalMs: s('默认采样周期 ms', 'number') }, ['action']),
+      inputSchema: obj({ action: s('start | stop | pause | resume | config'), defaultIntervalMs: n('默认采样周期 ms') }, ['action']),
       ...lr('POST', '/api/workshop/daq/controller'),
     },
     {
       name: 'aw_daq_samples',
       description: '数采时序历史(点序旧→新,末元素=最新!)。{ id, bucketMs?, limit?, from?, to? }。窗口截断时保留的是最新 limit 个点,取「最新值」读末元素。',
-      inputSchema: obj({ id: s('数采节点 id'), bucketMs: s('桶化毫秒', 'number'), limit: s('条数上限', 'number'), from: s('起始 ISO 时间'), to: s('结束 ISO 时间') }, ['id']),
+      inputSchema: obj({ id: s('数采节点 id'), bucketMs: n('桶化毫秒'), limit: n('条数上限'), from: { type: ['string', 'integer'], description: '起始时间，含时区的 ISO 时间或毫秒时间戳' }, to: { type: ['string', 'integer'], description: '结束时间，含时区的 ISO 时间或毫秒时间戳' } }, ['id']),
       run: async (args, rt) => {
         const { id, ...query } = args
-        const r = await rt.callPlatform('GET', `/api/workshop/daq/${id}/samples${queryOf(query)}`, undefined)
+        for (const key of ['from', 'to']) {
+          if (query[key] === undefined) continue
+          query[key] = sampleTime(query[key])
+          if (!Number.isFinite(query[key])) return fail(`${key} 必须为带时区的 ISO 时间或毫秒时间戳`)
+        }
+        if (query.from > query.to) return fail('起始时间不得晚于结束时间')
+        const r = await rt.callPlatform('GET', `/api/workshop/daq/${encodeURIComponent(id)}/samples${queryOf(query)}`, undefined)
         if (!r.ok) return fail(`HTTP ${r.status}: ${r.message}`)
         return ok(r.data)
       },
@@ -294,8 +313,15 @@ function buildLegacyTools() {
     },
     {
       name: 'aw_channel_create',
-      description: '直接创建频道。{ name, scenarioPrompt?, workspace? } → { channelId }。要建「优化闭环频道」优先用 aw_channel_template_instantiate。',
-      inputSchema: obj({ name: s('频道名'), scenarioPrompt: s('场景纪律 prompt'), workspace: s('工作目录') }, ['name']),
+      description: '直接创建频道。{ name, channelMode?, lineId?, workspaceId?, scenarioPrompt?, workspace? } → { channelId }。要建「优化闭环频道」优先用 aw_channel_template_instantiate。',
+      inputSchema: obj({
+        name: s('频道名'),
+        channelMode: en('频道模式', ['generic', 'production_line_integrated']),
+        lineId: s('绑定的产线 id'),
+        workspaceId: s('挂载的工作区 id'),
+        scenarioPrompt: s('场景纪律 prompt'),
+        workspace: s('工作目录'),
+      }, ['name']),
       ...lr('POST', '/api/workshop/channels'),
     },
     {
@@ -314,8 +340,8 @@ function buildLegacyTools() {
         controlPolicy: s('recommendation_only | hitl_governed | bounded_auto'),
         optimizationMode: s('exploration | aml'),
         boundModelId: s('绑定 AML 模型 id(可选)'),
-        objective: s('优化目标对象', 'object'),
-        scene: s('场景对象 {sceneId,sceneVersion,lineId,productId,recipeId}', 'object'),
+        objective: rec('优化目标对象'),
+        scene: rec('场景对象 {sceneId,sceneVersion,lineId,productId,recipeId}'),
       }, ['id']),
       ...lr('POST', args => `/api/workshop/channel-templates/${args.id}/instantiate`, { bodyOf: args => omit(args, 'id') }),
     },
@@ -324,8 +350,8 @@ function buildLegacyTools() {
       description: '组装频道剧组(组合工具):建 lead+worker 两个 agent → 建 team → 加成员 → deploy 到频道 → 返回频道内实例 agent 列表(绑定节点工具用实例 id)。',
       inputSchema: obj({
         channelId: s('目标频道 id'),
-        lead: s('lead 定义 {name, harness, config?}', 'object'),
-        worker: s('worker 定义 {name, harness, config?}', 'object'),
+        lead: rec('lead 定义 {name, harness, config?}'),
+        worker: rec('worker 定义 {name, harness, config?}'),
         teamName: s('团队名(缺省自动)'),
       }, ['channelId', 'lead', 'worker']),
       run: async (args, rt) => {
@@ -370,7 +396,7 @@ function buildLegacyTools() {
     {
       name: 'aw_agent_tool_invoke',
       description: '以频道成员实例身份调用宿主工具(optimization_explore / mpc_optimize / twin_* / dcw_control / param_control / daq_query 等,面见 GET /api/workshop/agent-tools/list)。可能阻塞(HITL 审批)。',
-      inputSchema: obj({ agentId: s('实例 id'), tool: s('工具名'), args: s('工具参数对象', 'object') }, ['agentId', 'tool']),
+      inputSchema: obj({ agentId: s('实例 id'), tool: s('工具名'), args: rec('工具参数对象') }, ['agentId', 'tool']),
       timeoutMs: INVOKE_TIMEOUT_MS,
       run: async (args, rt) => {
         const r = await rt.callPlatform('POST', '/api/workshop/agent-tools/invoke', { agentId: args.agentId, tool: args.tool, args: args.args ?? {} }, { timeoutMs: INVOKE_TIMEOUT_MS })
@@ -400,8 +426,8 @@ function buildLegacyTools() {
         channelId: s('频道 id'),
         optimizationMode: s('exploration | aml'),
         controlPolicy: s('recommendation_only | hitl_governed | bounded_auto'),
-        objective: s('优化目标对象', 'object'),
-        boundModelId: s('绑定模型 id;null=解绑回落 exploration'),
+        objective: rec('优化目标对象'),
+        boundModelId: { type: ['string', 'null'], description: '绑定模型 id，传 null 解绑并回到 exploration' },
       }, ['channelId']),
       ...lr('PATCH', args => `/api/workshop/channels/${args.channelId}/twin-profile`, { bodyOf: args => omit(args, 'channelId') }),
     },
@@ -410,9 +436,9 @@ function buildLegacyTools() {
       description: '向频道下达任务。{ channelId, title, parts: [{text}], mode: goal|..., modeConfig? } (goal 模式配 goalCriteria 验收判据)。',
       inputSchema: obj({
         channelId: s('频道 id'), title: s('任务标题'),
-        parts: s('任务书分段 [{text}]', 'array'),
+        parts: arr('任务书分段 [{text}]', rec('任务分段')),
         mode: s('执行模式(如 goal)'),
-        modeConfig: s('模式配置,如 {goalCriteria}', 'object'),
+        modeConfig: rec('模式配置,如 {goalCriteria}'),
       }, ['channelId', 'title', 'parts']),
       run: async (args, rt) => {
         const { channelId, ...body } = args
@@ -473,8 +499,9 @@ function buildLegacyTools() {
     {
       name: 'aw_plugin_toggle',
       description: '启用/停用插件(写 plugins-state.json,宿主 ~1s 热重载,无需重启)。{ name, enabled }。',
-      inputSchema: obj({ name: s('插件名'), enabled: s('true=启用 false=停用', 'boolean') }, ['name', 'enabled']),
+      inputSchema: obj({ name: s('插件名'), enabled: b('true=启用 false=停用') }, ['name', 'enabled']),
       run: async (args, rt) => {
+        if (typeof args.enabled !== 'boolean') return fail('enabled 必须为布尔值')
         const action = args.enabled ? 'enable' : 'disable'
         const r = await rt.callPlatform('POST', `/api/workshop/plugins/${encodeURIComponent(args.name)}/${action}`, {})
         if (!r.ok) return fail(`${action} 失败 → HTTP ${r.status}: ${r.message}`)
@@ -491,7 +518,7 @@ function buildLegacyTools() {
       description: '只读查询某产线的已发布工业本体:实体/语义绑定/已验证影响关系/约束规则编译决策/运行时守卫。用于确认变量语义、单位、受哪条规则限制及其来源版本。',
       inputSchema: obj({
         lineId: s('产线 id(必填)'),
-        limit: s('每页实体数(1-200,缺省 50)', 'number'),
+        limit: n('每页实体数(1-200,缺省 50)'),
       }, ['lineId']),
       ...lr('GET', args => `/api/workshop/ontology/scene${queryOf({ lineId: args.lineId, limit: args.limit })}`),
     },
@@ -501,7 +528,7 @@ function buildLegacyTools() {
       inputSchema: obj({
         lineId: s('产线 id(必填)'),
         entityKey: s('中心实体 key(必填,可先用 ontology_scene_inspect 查)'),
-        hops: s('跳数 1-3(缺省 1)', 'number'),
+        hops: n('跳数 1-3(缺省 1)'),
         direction: s('both | out | in(缺省 both)'),
         kinds: s('关系类型过滤,逗号分隔(缺省=全部)'),
       }, ['lineId', 'entityKey']),
@@ -519,7 +546,7 @@ function buildLegacyTools() {
       inputSchema: obj({
         ontologyId: s('本体 id(必填)'),
         ruleId: s('规则 id 或 key(必填)'),
-        version: s('本体版本号(缺省=最近版本)', 'number'),
+        version: n('本体版本号(缺省=最近版本)'),
       }, ['ontologyId', 'ruleId']),
       ...lr('GET', args => `/api/workshop/ontology/traces/${encodeURIComponent(args.ontologyId)}${queryOf({ ruleId: args.ruleId, version: args.version })}`),
     },
@@ -528,8 +555,8 @@ function buildLegacyTools() {
       description: '只读比较本体两个已发布版本的差异(实体/关系/规则/绑定四段:新增/删除/变更)。用于回答「这份本体改了什么、为什么控制行为变了」。',
       inputSchema: obj({
         ontologyId: s('本体 id(必填)'),
-        from: s('起始版本号', 'number'),
-        to: s('目标版本号', 'number'),
+        from: n('起始版本号'),
+        to: n('目标版本号'),
       }, ['ontologyId', 'from', 'to']),
       ...lr('GET', args => `/api/workshop/ontology/versions/${encodeURIComponent(args.ontologyId)}/compare${queryOf({ from: args.from, to: args.to })}`),
     },
@@ -541,10 +568,11 @@ function buildLegacyTools() {
       inputSchema: obj({
         method: s('GET | POST | PATCH | PUT | DELETE'),
         path: s('路径,必须 /api/ 开头,可含 query'),
-        body: s('请求体对象', 'object'),
-        auth: s('是否携带鉴权(缺省 true)', 'boolean'),
+        body: rec('请求体对象'),
+        auth: b('是否携带鉴权(缺省 true)'),
       }, ['method', 'path']),
       run: async (args, rt) => {
+        if (args.auth !== undefined && typeof args.auth !== 'boolean') return fail('auth 必须为布尔值')
         const path = String(args.path ?? '')
         if (!path.startsWith('/api/')) return fail('path 必须以 /api/ 开头(本工具只访问平台 API,不代理任意外网)。')
         if (path.split('?')[0] === '/api/system/shutdown') return fail('出于安全考虑,MCP 不开放远程关闭宿主进程的端点(/api/system/shutdown)。')
@@ -574,7 +602,7 @@ const EXTRA_ROUTES = {
   aw_task_list: [{ method: 'GET', path: '/api/workshop/channels/:id/tasks' }],
   aw_model_promote: [{ method: 'POST', path: '/api/workshop/aml/models/:id/promote' }],
   aw_optimization_judge: [{ method: 'POST', path: '/api/workshop/dcw/optimizations/:id/judge' }],
-  aw_plugin_toggle: [{ method: 'POST', path: '/api/workshop/plugins/:name/enable' }],
+  aw_plugin_toggle: [{ method: 'POST', path: '/api/workshop/plugins/:name/enable' }, { method: 'POST', path: '/api/workshop/plugins/:name/disable' }],
   ontology_scene_inspect: [{ method: 'GET', path: '/api/workshop/ontology/scene' }],
   ontology_node_neighbors: [{ method: 'GET', path: '/api/workshop/ontology/scene' }],
   ontology_rule_explain: [{ method: 'GET', path: '/api/workshop/ontology/traces/:ontologyId' }],
@@ -594,16 +622,7 @@ const EXTRA_ROUTES = {
 }
 
 export function buildLegacyToolDefs() {
-  return buildLegacyTools().map((d) => {
-    let def = d
-    if (def.name === 'aw_plugin_toggle') {
-      def = { ...def, run: async (args, rt) => {
-        const action = args.enabled ? 'enable' : 'disable'
-        const r = await rt.callPlatform('POST', `/api/workshop/plugins/${encodeURIComponent(args.name)}/${action}`, {})
-        if (!r.ok) return fail(`${action} 失败 → HTTP ${r.status}: ${r.message}`)
-        return ok(r.data)
-      }, routes: [{ method: 'POST', path: '/api/workshop/plugins/:name/enable' }, { method: 'POST', path: '/api/workshop/plugins/:name/disable' }] }
-    }
+  return buildLegacyTools().map((def) => {
     const routes = EXTRA_ROUTES[def.name] ?? def.routes ?? []
     if (def.name === 'aw_request') return { group: 'core', risk: 'write', ...def, genericEscapeHatch: true, routes: [] }
     const group = def.name.startsWith('ontology_')

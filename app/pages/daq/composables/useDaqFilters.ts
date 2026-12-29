@@ -2,12 +2,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useDaqStream } from '@/app/composables/workshop/useDaqStream'
 import { useDcwStream } from '@/app/composables/workshop/useDcwStream'
 import { useDeviceTwins } from '@/app/composables/workshop/useDeviceTwins'
-import { DAQ_DRIVERS, daqKeyFromRef, type DaqNodeState, type DaqNodeView, type DaqDriverCatalogEntry } from '#shared/daq-protocol'
-
-/** 行级展示状态(真实场景语义;筛选用,pill 呈现在 DaqNodeRow 行组件)
- *  状态机:disabled(人为停用) → unassigned(未挂产线,永不采集) → idle(产线未开跑,采集门控)
- *  → offline(网关暂停,或产线运行中却采不到新数据) → ok/warn/alarm(新鲜数据按量程/预警带/配方窗口派生) */
-export type RowState = DaqNodeState | 'idle' | 'disabled' | 'unassigned'
+import { DAQ_DRIVERS, daqKeyFromRef, type DaqNodeView, type DaqDriverCatalogEntry } from '#shared/daq-protocol'
+import { useDaqPresentation } from './useDaqPresentation'
 
 /** 数据时间语义桶:最后采样距 now 的新鲜度(与行级 stale 判定同源的诚实时间观) */
 export type TimeBucket = 'live' | 'hour' | 'day' | 'old' | 'never'
@@ -18,6 +14,7 @@ export type TimeBucket = 'live' | 'hour' | 'day' | 'old' | 'never'
  */
 export function useDaqFilters() {
   const daq = useDaqStream()
+  const { now, rowStateOf } = useDaqPresentation()
   const dcw = useDcwStream()
   const deviceTwins = useDeviceTwins()
   const { t: tt } = useI18n()
@@ -55,7 +52,7 @@ export function useDaqFilters() {
 
   function timeBucketOf(n: DaqNodeView): TimeBucket {
     if (!n.lastAt) return 'never'
-    const age = Date.now() - Date.parse(n.lastAt)
+    const age = now.value - Date.parse(n.lastAt)
     if (age <= 5 * 60_000) return 'live'
     if (age <= 3_600_000) return 'hour'
     if (age <= 86_400_000) return 'day'
@@ -68,21 +65,6 @@ export function useDaqFilters() {
     const q = filters.search.trim().toLowerCase()
     if (!q) return true
     return n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)
-  }
-
-  /** 数据新鲜度:超过 max(4×有效周期, 12s) 无新样本视为「采不到数据」(容忍 5s REST 刷新拍与时钟偏差) */
-  function staleOf(n: DaqNodeView): boolean {
-    if (!n.lastAt) return true
-    const iv = n.intervalMs ?? daq.controller.defaultIntervalMs
-    return Date.now() - Date.parse(n.lastAt) > Math.max(iv * 4, 12_000)
-  }
-
-  function rowStateOf(n: DaqNodeView): RowState {
-    if (!n.enabled) return 'disabled'
-    if (!n.lineId) return 'unassigned'
-    if (!dcw.lineStateOf(n.lineId).active) return 'idle'
-    if (!daq.controller.running || staleOf(n)) return 'offline'
-    return n.state
   }
 
   /** 产线运行态筛选语义:on = 节点所属产线开跑中;off = 待机或未分配(均未采集) */
@@ -148,7 +130,6 @@ export function useDaqFilters() {
     timeBucketOf,
     rowStateOf,
     lineRunMatch,
-    staleOf,
     daqTemplateRefCh,
   }
 }

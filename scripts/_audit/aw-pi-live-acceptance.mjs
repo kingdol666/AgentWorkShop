@@ -164,7 +164,13 @@ async function main() {
       token,
     })
     const deliveries = sent?.data?.deliveries ?? []
-    check('群聊 @ 点名投递', Array.isArray(deliveries) && deliveries.some(d => d.agentId === memberId), `deliveries=${deliveries.length}`)
+    // 会话使用频道成员的独立实例。投递、工具与回复都必须来自同一个实例。
+    const sessionId = sent?.data?.sessionId
+    if (!sessionId) throw new Error(`群聊未返回会话 ID (HTTP ${sent.status})`)
+    const detail = await api('GET', `/api/workshop/channels/${channelId}/sessions/${sessionId}`, { token })
+    const instanceId = detail.data?.memberMap?.[memberId]
+    if (!instanceId) throw new Error('当前会话未装配 aw-pi 成员')
+    check('群聊 @ 点名投递', Array.isArray(deliveries) && deliveries.some(d => d.agentId === instanceId), `deliveries=${deliveries.length}`)
 
     const deadline = Date.now() + 120_000
     let reply = null
@@ -173,20 +179,24 @@ async function main() {
       const msgs = await api('GET', `/api/workshop/channels/${channelId}/chat/messages?limit=50`, { token })
       for (const msg of msgs?.data?.messages ?? []) {
         const sender = msg.senderAgentId ?? msg.senderId
-        if (sender === memberId && msg.senderType === 'agent' && String(msg.text ?? '').trim()) {
+        if (sender === instanceId && msg.senderType === 'agent' && String(msg.text ?? '').trim()) {
           reply = String(msg.text)
         }
       }
-      // 工具调用行可能以事件形式记录在频道事件流
-      const events = await api('GET', `/api/workshop/channels/${channelId}/events?limit=200`, { token })
-      const evText = JSON.stringify(events?.data ?? {})
-      if (evText.includes('🔧 list_team_agents') || evText.includes('list_team_agents')) sawTool = true
-      if (reply) break
+      // 用户消息本身也含有工具名。只接受对应会话中执行成功的工具事件。
+      const events = await api('GET', `/api/workshop/channels/${channelId}/events?sessionId=${sessionId}&agentId=${instanceId}&limit=200`, { token })
+      sawTool ||= (events.data?.items ?? []).some((event) => {
+        const block = event.payload?.block
+        return event.type === 'agent.block' && event.sessionId === sessionId && event.agentId === instanceId
+          && block?.kind === 'agent.tool' && block.harness === 'aw-pi'
+          && block.tool === 'list_team_agents' && block.phase === 'end' && block.status === 'ok'
+      })
+      if (reply && sawTool) break
       await sleep(1000)
     }
     check('aw-pi 成员产生真实回复（USTC deepseek-flash）', Boolean(reply), reply ? reply.slice(0, 80) : 'no reply in 120s')
     check('回复内容包含成员信息线索', Boolean(reply && (reply.includes('accept-lead') || reply.includes('awpi-worker') || reply.includes('成员'))))
-    check('事件流出现 aw-pi/工具痕迹', sawTool)
+    check('aw-pi 在当前会话成功调用 list_team_agents', sawTool)
 
     const after = await api('GET', `/api/health`)
     check('服务在作业后仍健康', after.status === 200)

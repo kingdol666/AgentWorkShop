@@ -204,6 +204,18 @@ function autoGrow(): void {
   el.style.height = `${Math.min(el.scrollHeight, 180)}px`
 }
 watch([ta, text], autoGrow, { flush: 'post' })
+watch(ta, (el, _, onCleanup) => {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  // Wrapping can change when the split pane moves without a text input event.
+  let width = el.clientWidth
+  const observer = new ResizeObserver(() => {
+    if (width === el.clientWidth) return
+    width = el.clientWidth
+    autoGrow()
+  })
+  observer.observe(el)
+  onCleanup(() => observer.disconnect())
+})
 
 function detectMention(): void {
   const el = ta.value
@@ -256,8 +268,9 @@ function pick(candidate: Candidate): void {
   })
 }
 
-function onInput(): void {
+function onInput(event?: Event): void {
   autoGrow()
+  if (event && 'isComposing' in event && event.isComposing) return
   const body = commandDraft.value?.body ?? ''
   const search = selectedCommand.value ? undefined : slashSearch(body)
   if (search) {
@@ -393,6 +406,10 @@ function blurInput(): void {
 
 function onKeydown(ev: KeyboardEvent): void {
   if (ev.isComposing || ev.keyCode === 229) return
+  if (ev.key === 'Enter' && ev.repeat && !ev.shiftKey && (mode.value === 'message' || ev.ctrlKey || ev.metaKey)) {
+    ev.preventDefault()
+    return
+  }
   if (ev.key === 'Backspace' && selectedCommand.value && !text.value.trim()) {
     ev.preventDefault()
     removeCommand()
@@ -1000,25 +1017,29 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 
 <style scoped>
 .sc-wrap {
+  container: composer / inline-size;
   flex: 0 0 auto;
-  padding: 6px var(--ws-gutter, 16px) max(14px, env(safe-area-inset-bottom));
+  min-width: 0;
+  padding: 8px var(--ws-gutter, 16px) max(18px, env(safe-area-inset-bottom));
   background: var(--chat-surface);
 }
 .sc-draft-note { display: flex; gap: 6px; align-items: center; padding: 4px; font-size: 13px; color: var(--chat-ink-soft); }
 .sc-card {
   position: relative;
   width: min(var(--chat-column), 100%);
-  padding: 11px 12px 9px;
+  padding: 12px 12px 10px;
   margin: 0 auto;
   background: var(--chat-surface);
-  border: 1px solid var(--chat-line-strong);
-  border-radius: 12px;
+  border: 1px solid var(--chat-line);
+  border-radius: 21px;
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--chat-ink) 7%, transparent);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .sc-card:focus-within {
-  border-color: var(--chat-accent);
-  box-shadow: 0 0 0 3px var(--chat-accent-soft), var(--ui-control-edge);
+  border-color: color-mix(in srgb, var(--chat-accent) 56%, var(--chat-line));
+  box-shadow: 0 0 0 2px var(--chat-accent-soft), 0 4px 16px color-mix(in srgb, var(--chat-ink) 6%, transparent);
 }
+.sc-card button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .sc-card.is-disabled { box-shadow: none; }
 .sc-card.is-disabled .sc-bottom:empty { display: none; }
 .sc-card.is-dragging { border-color: var(--chat-accent); }
@@ -1028,7 +1049,8 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 .sc-icon:hover:not(:disabled), .sc-action:hover:not(:disabled) { color: var(--chat-ink); background: var(--hover-tint); }
 .sc-icon:disabled { opacity: 0.55; cursor: default; }
 .sc-attach { flex: 0 0 auto; font-size: 17px; }
-.sc-model { min-width: 0; max-width: min(180px, 30vw); }
+.sc-model { min-width: 32px; max-width: min(180px, 28cqi); }
+.sc-model span:last-child { flex: none; }
 .sc-model span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-tools + .sc-send { margin-inline-start: 0; }
 .sc-context { display: grid; gap: 7px; min-width: 0; padding: 7px 9px; margin-block-end: 6px; font-size: 13px; color: var(--chat-ink-soft); background: var(--chat-surface-raised); border: 1px solid var(--chat-line); border-radius: var(--radius-control); }
@@ -1052,8 +1074,8 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   align-items: center;
   padding: 2px;
   background: var(--chat-surface-raised);
-  border: 1px solid var(--chat-line);
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
 }
 .sc-seg button {
   height: 28px;
@@ -1064,7 +1086,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: 999px;
   transition: color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 .sc-seg button:hover { color: var(--chat-ink); background: var(--hover-tint); }
@@ -1093,9 +1115,9 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 .sc-input {
   display: block;
   width: 100%;
-  max-height: 180px;
-  min-height: 48px;
-  padding: 4px 4px 2px;
+  max-height: min(180px, 32dvh);
+  min-height: 40px;
+  padding: 3px 6px 4px;
   overflow-y: auto;
   font-family: var(--font-body);
   font-size: 16px;
@@ -1134,7 +1156,7 @@ defineExpose({ captureSend, focus, canLeaveDraft })
   cursor: pointer;
   background: var(--chat-accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   transition: transform var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
 }
 .sc-send:hover:not(:disabled) { background: var(--chat-accent-strong); }
@@ -1248,18 +1270,30 @@ defineExpose({ captureSend, focus, canLeaveDraft })
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
   .sc-wrap { padding: 6px var(--ws-gutter, 12px) calc(8px + env(safe-area-inset-bottom)); }
-  .sc-hint { display: none; }
-  .sc-bottom { flex-wrap: wrap; gap: 4px; }
-  .sc-tools { flex-wrap: wrap; }
 }
-@media (max-width: 480px) {
-  .sc-tools { order: 1; flex: 1 0 100%; }
+@container composer (max-width: 600px) {
+  .sc-card { padding: 9px 10px 8px; border-radius: 18px; }
+  .sc-hint { display: none; }
+  .sc-bottom { gap: 4px; }
+  .sc-seg button { padding: 0 8px; }
+  .sc-input { padding-inline: 4px; }
+}
+@container composer (max-width: 350px) {
+  .sc-bottom { flex-wrap: wrap; }
+  .sc-tools { order: 1; flex: 1 0 100%; flex-wrap: wrap; }
+  .sc-model { max-width: 54cqi; }
   .sc-tools + .sc-send { margin-inline-start: auto; }
 }
 @media (pointer: coarse) {
   .sc-send { width: 44px; height: 44px; }
   .sc-icon, .sc-action { min-width: 44px; min-height: 44px; }
   .sc-seg button, .sc-mention-item, .sc-join { min-height: 44px; }
+  @container composer (max-width: 430px) {
+    .sc-bottom { flex-wrap: wrap; }
+    .sc-tools { order: 1; flex: 1 0 100%; flex-wrap: wrap; }
+    .sc-model { max-width: 54cqi; }
+    .sc-tools + .sc-send { margin-inline-start: auto; }
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sc-pop-enter-active,

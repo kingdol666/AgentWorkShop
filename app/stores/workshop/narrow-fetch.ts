@@ -16,6 +16,7 @@
  *
  * 用法:`import { narrowFetch } from './narrow-fetch'` → `const res = await narrowFetch<MyEnvelope>(url, { ... })`
  */
+import { sessionRevision } from '../../utils/api-token'
 import { httpStatusOf } from '~/utils/backend-connectivity'
 
 export type NarrowFetch = <T>(url: string, opts?: Record<string, unknown>) => Promise<T>
@@ -28,6 +29,7 @@ const rawFetch = (globalThis as unknown as { $fetch: NarrowFetch }).$fetch
  * 内存 store 走 ofetch 时遇到会话过期,也必须清登录态并打开登录框,而不是静默失败。
  */
 export const narrowFetch: NarrowFetch = async <T>(url: string, opts?: Record<string, unknown>): Promise<T> => {
+  const requestRevision = sessionRevision()
   try {
     return await rawFetch<T>(url, opts)
   }
@@ -36,7 +38,7 @@ export const narrowFetch: NarrowFetch = async <T>(url: string, opts?: Record<str
       try {
         // 动态导入避免 narrow-fetch ← store ← auth-session 的静态循环依赖
         const { handleAuthExpired } = await import('~/utils/auth-session')
-        handleAuthExpired()
+        handleAuthExpired(requestRevision)
       }
       catch { /* 无 Nuxt 上下文的测试/极端时序 */ }
     }

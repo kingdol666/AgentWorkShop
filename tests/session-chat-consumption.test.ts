@@ -219,6 +219,46 @@ test('concurrent Agent blocks show silent starts and keep each worker’s activi
   assert.equal(grouped().history.filter(entry => entry.block.id === call?.id).length, 1)
 })
 
+test('first visible answer closes only its own reasoning and preserves independent reasoning rounds', async (t) => {
+  const f = fixture(t)
+  await f.chat.loadAll()
+  const scope = { agentId, sessionId, taskId: 'analysis' }
+  const other = { agentId: peerId, sessionId, taskId: 'analysis' }
+  const thoughts = () => f.chat.activity.value.filter(entry => entry.block.kind === 'thinking').map(entry => entry.block)
+  await f.emit('agent.thinking', { text: 'First check' }, scope)
+  await f.emit('agent.thinking', { text: 'Separate check' }, other)
+  await f.emit('agent.status.message', { text: '🔧' }, scope)
+  await f.liveDelta(agentId, 'other task', 'inspect')
+  await f.liveDelta(agentId, '…', scope.taskId)
+  assert.deepEqual(thoughts().map(block => block.settled), [false, false])
+  await f.liveDelta(agentId, 'Answer', scope.taskId)
+  assert.deepEqual(thoughts().map(block => block.settled), [true, false])
+  const history = f.chat.activity.value
+  await f.liveDelta(agentId, ' continued', scope.taskId)
+  assert.equal(f.chat.activity.value, history)
+  await f.emit('agent.thinking', { text: 'Second check' }, scope)
+  await f.emit('agent.status.message', { text: 'Done', assistantFinal: true }, scope)
+  assert.deepEqual(thoughts().map(block => [block.overrideText, block.settled]), [
+    ['First check', true], ['Separate check', false], ['Second check', true],
+  ])
+  await f.emit('a2a.message', a2a('Peer answer', { 'x-aw-from-agent': peerId }), other)
+  assert.equal(thoughts()[1]?.settled, true)
+})
+
+test('buffered out-of-order chunks leave reasoning open until the first visible text', async (t) => {
+  const f = fixture(t)
+  await f.chat.loadAll()
+  const scope = { agentId, sessionId }
+  const output = { runId: 'run', messageId: 'reply' }
+  await f.emit('agent.thinking', { text: 'Checking…' }, scope)
+  await f.emit('agent.delta', { ...output, chunkIndex: 1, delta: 'answer' }, scope)
+  assert.equal(f.chat.live.value.length, 0)
+  assert.equal(f.chat.activity.value[0]?.block.settled, false)
+  await f.emit('agent.delta', { ...output, chunkIndex: 0, delta: '…' }, scope)
+  assert.equal(buildStreamText(f.chat.live.value[0]!), '…answer')
+  assert.equal(f.chat.activity.value[0]?.block.settled, true)
+})
+
 test('a silent Agent indicator expires independently of other workers without disabling Stop', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const f = fixture(t)

@@ -80,7 +80,11 @@ const { t, locale } = useI18n()
                 {{ l.active ? t('home.runNow') : t('home.standBy') }}
               </span>
             </td>
-            <td>
+            <td
+              class="run-info"
+              :data-label="t('home.batch')"
+              :class="{ vacant: !l.runId && !l.product && !l.recipe }"
+            >
               <span
                 v-if="l.runId"
                 :title="l.runId"
@@ -90,11 +94,17 @@ const { t, locale } = useI18n()
               </template>
               <small v-if="l.product || l.recipe">{{ [l.product, l.recipe].filter(Boolean).join(' · ') }}</small>
             </td>
-            <td class="numeric">
+            <td
+              class="numeric"
+              :data-label="t('home.overview.count')"
+            >
               {{ l.daqCount == null ? '—' : `${l.online} / ${l.daqCount}` }}
               <small v-if="l.active">{{ t('home.tagged') }} {{ l.tagged }}</small>
             </td>
-            <td class="numeric">
+            <td
+              class="numeric"
+              :data-label="t('home.overview.lastReading')"
+            >
               <time
                 v-if="l.latest"
                 :datetime="new Date(l.latest).toISOString()"
@@ -104,7 +114,11 @@ const { t, locale } = useI18n()
                 —
               </template>
             </td>
-            <td>
+            <td
+              class="attention"
+              :class="{ vacant: !l.attention }"
+              :data-label="t('home.overview.attention')"
+            >
               <NuxtLink
                 v-if="l.alarm"
                 class="danger"
@@ -193,17 +207,30 @@ tbody small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink
 .empty { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 24px 0; font-size: 14px; color: var(--ink-soft); }
 .empty i { flex: none; font-size: 22px; }
 @media (max-width: 1023px) {
-  .fleet { --name-width: 124px; }
-  th:first-child, tr > :nth-child(2) { position: sticky; left: 0; z-index: 1; }
-  tr > :nth-child(2) { left: var(--name-width); width: 112px; border-right: 1px solid var(--line); }
+  .table-wrap { margin: 0; overflow: visible; }
+  table, tbody { display: block; min-width: 0; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 10px 12px;
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+  }
+  tbody tr + tr > * { border: none; }
+  tbody tr > * { padding: 0; background: transparent; }
+  tbody tr > td:nth-child(2) { align-self: center; justify-self: end; }
+  tbody small { margin: 0; }
+  tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--ink-soft); font-size: 12px; }
+  tbody .run-info, tbody td.attention { grid-column: 1 / -1; width: auto; }
+  tbody td.attention { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; }
+  tbody td.vacant, tbody td:last-child { display: none; }
+  tbody td.numeric { font-family: var(--font-mono); text-align: left; }
+  tbody td.numeric:nth-child(5) { text-align: right; }
+  .fleet tbody th a { font-size: 16px; }
 }
 @media (max-width: 767px), (pointer: coarse) {
   .fleet a, .fleet button { min-height: 44px; }
   .fleet tbody th a { min-height: 44px; }
-}
-@media (max-width: 480px) {
-  .fleet { --name-width: 92px; }
-  tr > :nth-child(2) { width: 86px; }
-  th, td { padding: 6px 8px; }
 }
 </style>

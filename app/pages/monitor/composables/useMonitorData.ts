@@ -26,29 +26,32 @@ export function useMonitorData(hooks: MonitorDataHooks = {}) {
   const loading = ref(false)
   const autoRefresh = ref(true)
   const lastUpdated = ref('')
-  // 轮询失败去抖:服务宕机时每 5s 一条 toast 刷屏(此前无去抖,2026-11-06 修复)
-  let pollFailStreak = 0
+  const pollError = ref('')
+  let sequence = 0
+  let disposed = false
 
   const poll = async (): Promise<void> => {
-    if (!userStore.isLoggedIn) return
+    if (disposed || !userStore.isLoggedIn) return
+    const request = ++sequence
     loading.value = true
     try {
       const res = await narrowFetch<ApiEnvelope<MonitorSnapshot>>('/api/system/monitor', {
         headers: userStore.authHeaders(),
+        signal: AbortSignal.timeout(15000),
+        retry: 0,
       })
+      if (request !== sequence) return
+      if (!res.data) throw new Error(res.message || t('monitor.loadFailed'))
       snapshot.value = res.data
       lastUpdated.value = formatLocalClock(new Date().toISOString())
-      pollFailStreak = 0
+      pollError.value = ''
     }
     catch (e) {
-      pollFailStreak++
-      // 连续 3 次失败才提示一次,此后每 12 次(≈1 分钟)提醒,避免告警洪水
-      if (pollFailStreak === 3 || pollFailStreak % 12 === 0) {
-        message.error(apiErrorMessage(e, t('monitor.loadFailed')))
-      }
+      // Keep the last successful snapshot visible with a persistent warning.
+      if (request === sequence) pollError.value = apiErrorMessage(e, t('monitor.loadFailed'))
     }
     finally {
-      loading.value = false
+      if (request === sequence) loading.value = false
     }
   }
 
@@ -60,71 +63,73 @@ export function useMonitorData(hooks: MonitorDataHooks = {}) {
       timer = null
     }
     if (autoRefresh.value && userStore.isLoggedIn) {
-      timer = setInterval(() => void poll(), 5000)
+      timer = setInterval(() => {
+        if (!loading.value) void poll()
+      }, 5000)
     }
   }
   watch(autoRefresh, () => applyTimer())
   watch(() => userStore.isLoggedIn, () => {
     if (userStore.isLoggedIn) void poll()
-    else snapshot.value = null
+    else {
+      sequence++
+      snapshot.value = null
+      loading.value = false
+      lastUpdated.value = ''
+      pollError.value = ''
+    }
     applyTimer()
   })
 
   onMounted(() => {
     if (userStore.isLoggedIn) {
-      void poll().then(() => hooks.onInitialPoll?.())
+      void poll().then(() => {
+        if (!disposed && userStore.isLoggedIn) hooks.onInitialPoll?.()
+      })
     }
     applyTimer()
   })
   onBeforeUnmount(() => {
+    disposed = true
+    sequence++
     if (timer) clearInterval(timer)
   })
 
   // ===== 终止动作 =====
   const terminating = ref(false)
-  const doTerminateAgent = async (a: AgentView): Promise<void> => {
+  type TerminateBody = Pick<AgentView, 'channelId' | 'agentId'> | Pick<ProcessView, 'pid'>
+  async function terminate(body: TerminateBody, target: string): Promise<void> {
+    if (terminating.value || disposed || !userStore.isLoggedIn) return
     terminating.value = true
     try {
-      const res = await narrowFetch<ApiEnvelope<{ agentId: string, stopped: boolean }>>('/api/system/monitor/terminate', {
+      const res = await narrowFetch<ApiEnvelope<{ stopped?: boolean, killed?: boolean }>>('/api/system/monitor/terminate', {
         method: 'POST',
         headers: userStore.authHeaders(),
-        body: { channelId: a.channelId, agentId: a.agentId },
+        body,
       })
-      message.success(res.code === 0 ? `${a.name} ${t('monitor.terminated')}` : (res.message ?? t('monitor.failed')))
-      await poll()
+      const accepted = 'pid' in body ? res.data?.killed : res.data?.stopped
+      if (res.code !== 0) message.error(res.message || t('monitor.failed'))
+      else if (accepted === true) message.info(`${target} · ${t('monitor.terminateAccepted')}`)
+      else message.warning(`${target} · ${t('monitor.terminateUnconfirmed')}`)
     }
     catch (e) {
       message.error(apiErrorMessage(e, t('monitor.failed')))
     }
     finally {
-      terminating.value = false
-    }
-  }
-
-  const doTerminatePid = async (p: ProcessView): Promise<void> => {
-    terminating.value = true
-    try {
-      const res = await narrowFetch<ApiEnvelope<{ pid: number, killed: boolean }>>('/api/system/monitor/terminate', {
-        method: 'POST',
-        headers: userStore.authHeaders(),
-        body: { pid: p.pid },
-      })
-      message.success(res.code === 0 ? `PID ${p.pid} ${t('monitor.terminated')}` : (res.message ?? t('monitor.failed')))
+      // The OS may have accepted the request while the process is still running.
       await poll()
-    }
-    catch (e) {
-      message.error(apiErrorMessage(e, t('monitor.failed')))
-    }
-    finally {
       terminating.value = false
     }
   }
+  const doTerminateAgent = (a: AgentView) => terminate({ channelId: a.channelId, agentId: a.agentId }, a.name)
+  const doTerminatePid = (p: ProcessView) => terminate({ pid: p.pid }, `PID ${p.pid}`)
 
   return {
     snapshot,
     loading,
     autoRefresh,
     lastUpdated,
+    pollError,
     terminating,
     poll,
     doTerminateAgent,

@@ -7,6 +7,7 @@
  * - 幂等 GET 默认最多重试 2 次(5xx/网络错误/超时;指数退避+抖动);写操作永不重试
  * - 调用方取消(AbortSignal)→ ApiError('CANCELED'),不广播失败信号、不重试、不提示
  */
+import { sessionRevision } from '../../utils/api-token'
 import { readAuthToken, handleAuthExpired } from '~/utils/auth-session'
 import { emitBackendSignal, isBackendFailureSignal, isRequestCanceled, isTimeoutReason, jitteredDelay } from '~/utils/backend-connectivity'
 
@@ -74,6 +75,7 @@ function isIdempotent(init?: RequestInit): boolean {
 
 /** 单次请求:信封解析 + 错误归一化(所有失败路径都抛 ApiError) */
 async function attemptOnce<T>(base: string, path: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
+  const requestRevision = sessionRevision()
   const callerSignal = init?.signal ?? undefined
   // 调用方可用 timeoutMs 放宽单请求上限(如 compact 需要数分钟),否则用默认值防连接黑洞挂起。
   const timeoutSignal = AbortSignal.timeout(timeoutMs ?? (init?.method && init.method.toUpperCase() !== 'GET' ? 30_000 : 15_000))
@@ -116,7 +118,7 @@ async function attemptOnce<T>(base: string, path: string, init?: RequestInit, ti
   if (callerSignal?.aborted) throw abortError(callerSignal)
   // 401 与 axios 路径共用同一收尾:清登录态 + 去重 toast + 打开登录框。
   // 旧实现只抛 ApiError,65 处 apiFetch 调用点在凭据过期时不会自愈。
-  if (res.status === 401) handleAuthExpired()
+  if (res.status === 401) handleAuthExpired(requestRevision)
   if (!res.ok) {
     if (isBackendFailureSignal(json?.code, res.status)) {
       emitBackendSignal({ type: 'request-failed', code: String(json?.code ?? `HTTP_${res.status}`), status: res.status })

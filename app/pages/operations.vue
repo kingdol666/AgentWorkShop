@@ -1,9 +1,8 @@
 <template>
   <div class="page">
-    <!-- 页头(aw-page-head 规范)+ WS 实时轨计数 -->
     <OperationsPageHead
-      :recent-count="opsLog.recent.length"
-      :synced="ws.conn.state === 'open' && !ws.conn.pendingReplay && !opsLog.loading.list && !opsLog.error.list && feed.queryVersion.value > 0"
+      :count="feed.rows.value.length"
+      :status="status"
     />
 
     <!-- 筛选:产线 / 分类 / 来源 / 关键词 -->
@@ -12,14 +11,20 @@
       v-model:kind="feed.q.kind"
       v-model:actor-kind="feed.q.actorKind"
       v-model:text="feed.q.text"
-      :has-filter="feed.hasFilter.value"
+      :has-filter="feed.hasFilter.value || feed.dirty.value"
       :loading="opsLog.loading.list"
       @query="feed.doQuery"
       @reset="feed.resetFilters"
     />
 
-    <span v-if="feed.q.from || feed.q.to">
-      {{ formatLocalStamp(feed.q.from) || '—' }} – {{ formatLocalStamp(feed.q.to) || '—' }}
+    <span
+      v-if="feed.dirty.value && !opsLog.loading.list"
+      class="query-hint"
+      role="status"
+    >{{ $t('operations.unapplied') }}</span>
+
+    <span v-if="feed.applied.value.from || feed.applied.value.to">
+      {{ formatLocalStamp(feed.applied.value.from) || '—' }} – {{ formatLocalStamp(feed.applied.value.to) || '—' }}
     </span>
 
     <!-- 统一操作流水:REST 快照为底 + WS 实时帧合并(全产线操作一屏) -->
@@ -28,7 +33,7 @@
       :query-version="feed.queryVersion.value"
       :loading="opsLog.loading.list"
       :error="opsLog.error.list"
-      :active-kind="feed.q.kind"
+      :active-kind="feed.applied.value.kind"
       @filter="onStatFilter"
     />
   </div>
@@ -43,7 +48,7 @@
  * 数据面在 composables/useOperationsFeed,展示在 components/operations/*
  * (app/pages 下任何 .vue 都会成为路由,页面私有子组件不放这里)。
  */
-import { onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useDcwStream } from '@/app/composables/workshop/useDcwStream'
 import { formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 import { useOpsLog } from '@/app/composables/workshop/useOpsLog'
@@ -56,6 +61,12 @@ import OperationsTimeline from '~/components/operations/OperationsTimeline.vue'
 const opsLog = useOpsLog()
 const ws = useWorkshopWs()
 const feed = useOperationsFeed()
+const status = computed(() => {
+  if (opsLog.error.list) return 'failed'
+  if (ws.conn.state !== 'open' || ws.conn.pendingReplay) return 'reconnecting'
+  if (opsLog.loading.list || !feed.queryVersion.value) return 'loading'
+  return 'live'
+})
 const dcw = useDcwStream()
 const route = useRoute()
 let release: (() => void) | undefined
@@ -77,12 +88,12 @@ onMounted(() => {
 onUnmounted(() => release?.())
 watch(() => route.query, applyQuery)
 watch(() => ws.conn.state, (state) => {
-  if (state === 'open' && feed.queryVersion.value > 0) void feed.doQuery()
+  if (state === 'open' && (feed.queryVersion.value || opsLog.error.list)) void feed.resync()
 })
 
 /** 统计 chip 点击筛选:同 key 再点 = 取消(与快捷级别筛选交互一致) */
 function onStatFilter(key: string): void {
-  feed.q.kind = feed.q.kind === key ? '' : key
+  feed.q.kind = feed.applied.value.kind === key ? '' : key
   void feed.doQuery()
 }
 </script>
@@ -97,6 +108,7 @@ export default { name: 'OperationsPage' }
 .page > .aw-page-head::after { content: none; }
 .aw-page-head :deep(h1), .aw-page-head :deep(.sub) { overflow-wrap: anywhere; }
 
+.query-hint { font-size: 13px; color: var(--ink-soft); }
 .page > .filter-card {
   padding: 10px 12px;
   background: var(--paper-raised);
@@ -120,9 +132,10 @@ export default { name: 'OperationsPage' }
     gap: 8px;
     padding: 10px;
   }
-  .page > .filter-card :deep(.flt-grow) { grid-column: 1 / -1; }
-  .page > .filter-card :deep(button) { grid-column: auto; }
-  .filter-card :deep(.inp-sel) { min-height: 40px; }
+  .page > .filter-card :deep(.flt-grow) { grid-column: auto; }
+  .page > .filter-card :deep(button) { grid-column: auto; min-height: 44px; }
+  .page > .filter-card :deep(button:only-of-type) { grid-column: 1 / -1; }
+  .filter-card :deep(.inp-sel) { min-height: 44px; }
 }
 
 .page > .ops-stream { min-width: 0; border-color: var(--line); border-radius: var(--radius-panel); }

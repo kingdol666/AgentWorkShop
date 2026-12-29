@@ -21,7 +21,10 @@ const { t, locale } = useI18n()
 </script>
 
 <template>
-  <section class="trend aw-bench">
+  <section
+    class="trend aw-bench"
+    :class="{ compact: !hasData && !loading }"
+  >
     <header class="aw-bench-hd">
       <h2 class="aw-bench-title">
         <NuxtLink
@@ -115,6 +118,8 @@ const { t, locale } = useI18n()
 
 <style scoped>
 .trend { display: flex; flex-direction: column; min-height: 312px; }
+.trend.compact { min-height: 194px; }
+.trend.compact .empty { min-height: 104px; gap: 4px; }
 .trend .aw-bench-hd { flex-wrap: wrap; gap: 8px; align-items: center; }
 h2 { min-width: 0; max-width: 100%; }
 h2 a { display: block; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
@@ -149,5 +154,7 @@ select {
   select { width: 100%; max-width: none; }
   .trend { min-height: 280px; }
   .empty { min-height: 152px; }
+  .trend.compact .empty { flex-direction: row; flex-wrap: wrap; gap: 4px 8px; min-height: 78px; }
+  .trend.compact .empty > span:first-child { font-size: 24px; }
 }
 </style>

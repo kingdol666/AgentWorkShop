@@ -302,7 +302,6 @@ onBeforeUnmount(() => {
           class="sider-footer"
         >
           <span>v{{ site.version }}</span>
-          <span>{{ site.mode }}</span>
         </div>
       </div>
     </nav>
@@ -360,7 +359,7 @@ onBeforeUnmount(() => {
   padding-bottom: 12px;
   overflow: hidden auto;
   color: #d3e3eb;
-  background: #192f3d;
+  background: #142e39;
   scrollbar-width: thin;
 }
 
@@ -409,8 +408,9 @@ onBeforeUnmount(() => {
 }
 
 .section-tab[aria-pressed='true'] {
-  color: #a0f3e2;
-  background: #315361;
+  color: #e2fff8;
+  background: #23505a;
+  box-shadow: inset 3px 0 #64e0c8;
 }
 
 .section-rail .section-tab:focus-visible {
@@ -456,9 +456,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   min-height: 0;
-  padding: 22px 10px;
+  padding: 18px 10px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -471,7 +471,8 @@ onBeforeUnmount(() => {
 }
 
 .menu-group-text {
-  padding: 0 10px 5px;
+  padding: 0 10px 4px;
+  letter-spacing: 0.03em;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-faint);
@@ -503,15 +504,22 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: var(--accent-strong);
   background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .menu-icon {
   flex: none;
-  font-size: 19px;
+  font-size: 18px;
 }
 
 .menu-label {
   overflow-wrap: anywhere;
+}
+
+@media (max-height: 780px) and (pointer: fine) {
+  .menu-item { min-height: 36px; padding-block: 6px; }
+  .app-menu { gap: 14px; padding-block: 12px; }
+  .menu-group { gap: 2px; }
 }
 
 .sider-footer {

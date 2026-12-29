@@ -39,7 +39,7 @@ const agentColumns = useAgentColumns()
     :title="t('monitor.agentRuntimes')"
   >
     <template #extra>
-      <span class="aw-mono count-extra">{{ rows.length }} wired</span>
+      <span class="aw-mono count-extra">{{ t('monitor.wired') }} {{ rows.length }}</span>
     </template>
     <a-table
       :columns="agentColumns"
@@ -48,7 +48,7 @@ const agentColumns = useAgentColumns()
       :loading="loading"
       row-key="agentId"
       size="small"
-      :scroll="{ x: 980 }"
+      :scroll="{ x: 1090 }"
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'role'">

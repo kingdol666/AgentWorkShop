@@ -83,13 +83,14 @@ async function ackAll(): Promise<void> {
   else message.success(tt('daq.k1acked144'))
 }
 
+let releaseOps: (() => void) | undefined
 let unsub: (() => void) | null = null
 onMounted(() => {
   // WS 会话建连(连接层即注册 scene peer):daq.reading 实时帧直达,不再等 5s 轮询
   ws.ensureConnected()
   unsub = daq.ensureWsFeed()
   // 运维日志实时事件轨(ops.log 帧;越限告警亦入轨 —— server 权威,详情在 /logs)
-  opsLog.ensureLive()
+  releaseOps = opsLog.ensureLive()
   void daq.load()
   // 未确认报警首轮拉取(S5;WS daq.alarm 直推 + 此后随低频刷新拍轮询兜底)
   void daq.fetchAlarms()
@@ -113,10 +114,11 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   unsub?.()
+  releaseOps?.()
 })
 
 // ---------- 节点筛选 + 行级展示状态(模板/驱动选项、绑定设备、窗口前全量过滤) ----------
-const { filters, hasFilters, clearFilters, templateOptions, driverOptions, boundDevices, filteredNodes, filteredLine, filteredLineState } = useDaqFilters()
+const { filters, rowStateOf, hasFilters, clearFilters, templateOptions, driverOptions, boundDevices, filteredNodes, filteredLine, filteredLineState } = useDaqFilters()
 const deviceTwins = useDeviceTwins()
 const { driverCatalog, driverReady } = useDaqDriverCatalog()
 const { reconnecting, doReconnect } = useDaqControllerForm()
@@ -152,9 +154,6 @@ const opt = useDaqOptimizations()
   <div class="page">
     <div class="aw-page-head">
       <div>
-        <p class="aw-kicker">
-          AGENTWORKSHOP / DAQ CONSOLE
-        </p>
         <h1>{{ $t('daq.k1emg364011') }}</h1>
         <p class="sub">
           {{ daqDescription }}
@@ -217,6 +216,7 @@ const opt = useDaqOptimizations()
       :ops-recent="opsLog.recent"
       :ops-kind-label="opsKindLabel"
       :ops-time="opsTime"
+      :row-state-of="rowStateOf"
       :visible-nodes="visibleNodes"
       :mobile-nodes="filteredNodes"
       :pad-top-px="padTopPx"
@@ -298,6 +298,7 @@ const opt = useDaqOptimizations()
 .page { display: flex; flex-direction: column; gap: var(--gap-block); min-width: 0; }
 .page > .aw-page-head { gap: 10px 16px; padding-bottom: 12px; margin-bottom: 0; }
 .page > .aw-page-head::after { content: none; }
+.aw-page-head .sub { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
 .aw-page-head h1, .aw-page-head .badge { overflow-wrap: anywhere; }
 .aw-page-head .badges { max-width: 100%; flex-wrap: wrap; }
 .page > :is(.infra-banner, .ctrl-card, .table-card) { min-width: 0; }

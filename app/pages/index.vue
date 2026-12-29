@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useAuthUiStore } from '~/stores/workshop/auth-ui'
+import { useUserStore } from '~/stores/workshop/user'
 import { useWsConnectionStore } from '~/stores/workshop/connection'
 import type { AepHitlItem } from '#shared/workshop-protocol'
 import SessionHitlDialog from '@/app/components/workshop/session-chat/SessionHitlDialog.vue'
 import { useDashboardCharts } from './composables/useDashboardCharts'
 import { useDashboardData } from './composables/useDashboardData'
-import { nextTick, onBeforeUnmount } from 'vue'
+import { nextTick, onBeforeUnmount, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useVisibleInterval } from '@/app/composables/workshop/useVisibleInterval'
 import DashboardFleetPanel from '@/app/components/dashboard/DashboardFleetPanel.vue'
@@ -22,6 +24,9 @@ const { t } = useI18n()
 // 注意:useHead 的函数 title 在 prod SSR 下立即求值,必须在 useI18n 之后注册
 useHead({ title: () => t('titles.dashboard') })
 
+const mounted = useMounted()
+const authUi = useAuthUiStore()
+const userStore = useUserStore()
 const connection = useWsConnectionStore()
 const data = useDashboardData()
 const {
@@ -41,37 +46,49 @@ const refreshing = ref(false)
 const ackPending = ref(new Set<string>())
 const alarmUnits = computed(() => Object.fromEntries(daq.nodes.map(n => [n.id, n.unit])))
 let disposed = false
+let feedRevision = 0
 
 // 仅获取快照。手动刷新、轮询和重连均不重发确认或审批。
-async function refresh(manual = false): Promise<void> {
-  const alarms = daq.fetchAlarms()
+async function refresh(manual = false, supersede = false): Promise<void> {
+  if (disposed || !userStore.isLoggedIn) return
+  const revision = feedRevision
+  const alarms = daq.fetchAlarms({ supersede })
   if (manual) void hitl.loadSnapshot()
   if (refreshing.value) return
   refreshing.value = true
   void loadHarnesses()
   try {
     await Promise.all([daq.load(), dcw.load()])
-    if (!disposed) pushTrend()
+    if (!disposed && revision === feedRevision && userStore.isLoggedIn) pushTrend()
     await alarms
-    if (!disposed && !degraded.value && daq.loaded && dcw.loaded) updatedAt.value = Date.now()
+    if (!disposed && revision === feedRevision && userStore.isLoggedIn && !degraded.value && daq.loaded && dcw.loaded) updatedAt.value = Date.now()
   }
   finally {
-    refreshing.value = false
+    if (revision === feedRevision) refreshing.value = false
   }
 }
 
-let releaseDaqFeed: (() => void) | null = null
-let releaseDcwFeed: (() => void) | null = null
 onMounted(() => {
-  releaseDaqFeed = daq.ensureWsFeed()
-  releaseDcwFeed = dcw.ensureWsFeed()
-  void refresh()
+  // Session restore may complete after the login screen has already mounted.
   useVisibleInterval(() => void refresh(), 5000, { bgMs: 30000 })
+  watch(() => userStore.user?.id, (userId, _previous, onCleanup) => {
+    if (!userId) return
+    const releaseDaq = daq.ensureWsFeed()
+    const releaseDcw = dcw.ensureWsFeed()
+    onCleanup(() => {
+      feedRevision++
+      releaseDaq()
+      releaseDcw()
+      updatedAt.value = 0
+      refreshing.value = false
+      review.value = null
+    })
+    // Initial mount shares an in-flight alarm GET. A changed login needs its own snapshot.
+    void refresh(false, feedRevision > 0)
+  }, { immediate: true })
 })
 onBeforeUnmount(() => {
   disposed = true
-  releaseDaqFeed?.()
-  releaseDcwFeed?.()
 })
 
 async function onAckAlarm(id: string): Promise<void> {
@@ -105,7 +122,32 @@ function onClosed(): void {
 </script>
 
 <template>
-  <div class="home">
+  <AwStateBlock
+    v-if="!mounted || !userStore.sessionReady"
+    state="loading"
+  />
+  <section
+    v-else-if="!userStore.isLoggedIn"
+    class="guest-overview"
+  >
+    <span
+      class="i-tabler-building-factory-2"
+      aria-hidden="true"
+    />
+    <h1>{{ t('home.overview.title') }}</h1>
+    <p>{{ t('header.guestBanner') }}</p>
+    <a-button
+      size="large"
+      type="primary"
+      @click="authUi.openLogin('anonymous')"
+    >
+      {{ t('header.login') }}
+    </a-button>
+  </section>
+  <div
+    v-else
+    class="home"
+  >
     <DashboardStatusBand
       :updated-at="updatedAt"
       :degraded="degraded"
@@ -247,15 +289,27 @@ function onClosed(): void {
 </template>
 
 <style scoped>
+.guest-overview {
+  display: grid;
+  min-height: 64dvh;
+  padding: 24px;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.guest-overview > span { font-size: 36px; color: var(--accent); }
+.guest-overview h1 { margin: 16px 0 6px; color: var(--ink); font-size: 26px; }
+.guest-overview p { margin: 0 0 24px; }
 .home {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   min-width: 0;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.primary, .metrics { display: grid; gap: 20px; min-width: 0; }
+.primary, .metrics { display: grid; gap: 16px; min-width: 0; }
 .primary { grid-template-columns: minmax(0, 1.56fr) minmax(320px, 1fr); }
 .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .home :deep(.aw-bench) { min-width: 0; padding: 16px 20px; margin-bottom: 0; }

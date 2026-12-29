@@ -26,7 +26,44 @@ const mountForm = reactive({ name: '', description: '', workspace: '', scenarioP
 const mountSubmitting = ref(false)
 /** FileSelector 弹窗(选择服务器目录作为 workspace) */
 const fileSelectorOpen = ref(false)
+const lineId = ref<string>()
+const lines = ref<Array<{ value: string, label: string }>>([])
+const loadingLines = ref(false)
+const lineError = ref('')
+const integrated = computed(() => mountForm.channelMode === 'production_line_integrated')
+let requestId = 0
+
+async function loadLines(): Promise<void> {
+  const request = ++requestId
+  lineError.value = ''
+  loadingLines.value = true
+  try {
+    const result = await api.listDcwLines()
+    if (request !== requestId) return
+    lines.value = result.data.lines.map(line => ({ value: line.id, label: line.name }))
+  }
+  catch (error) {
+    if (request === requestId) lineError.value = apiErrorMessage(error)
+  }
+  finally {
+    if (request === requestId) loadingLines.value = false
+  }
+}
+
+watch([open, integrated, () => props.wsId], () => {
+  requestId++
+  lineId.value = undefined
+  lines.value = []
+  loadingLines.value = false
+  lineError.value = ''
+  if (open.value && integrated.value) void loadLines()
+})
+onBeforeUnmount(() => {
+  requestId++
+})
+
 const createAndMount = async (): Promise<void> => {
+  if (mountSubmitting.value) return
   if (!mountForm.name.trim()) {
     message.warning(t('channelSessionList.nameRequired'))
     return
@@ -36,6 +73,7 @@ const createAndMount = async (): Promise<void> => {
     const res = await api.createChannel({
       name: mountForm.name.trim(),
       channelMode: mountForm.channelMode,
+      lineId: integrated.value ? lineId.value : undefined,
       description: mountForm.description || undefined,
       scenarioPrompt: mountForm.scenarioPrompt.trim() || undefined,
       workspace: mountForm.workspace.trim() || undefined,
@@ -82,11 +120,19 @@ const createAndMount = async (): Promise<void> => {
     v-model:open="open"
     :title="$t('channelSessionList.k1qjyl6l002')"
     :confirm-loading="mountSubmitting"
+    :mask-closable="!mountSubmitting"
+    :closable="!mountSubmitting"
+    :keyboard="!mountSubmitting"
+    :cancel-button-props="{ disabled: mountSubmitting }"
     :ok-text="$t('common.create')"
     :cancel-text="$t('common.cancel')"
     @ok="createAndMount"
   >
-    <a-form layout="vertical">
+    <a-form
+      class="mount-form"
+      layout="vertical"
+      :disabled="mountSubmitting"
+    >
       <a-form-item :label="$t('channelSessionList.channelMode')">
         <a-select
           v-model:value="mountForm.channelMode"
@@ -97,7 +143,45 @@ const createAndMount = async (): Promise<void> => {
         />
       </a-form-item>
       <a-form-item :label="$t('channelSessionList.nameLabel')">
-        <a-input v-model:value="mountForm.name" />
+        <a-input
+          v-model:value="mountForm.name"
+          :aria-label="$t('channelSessionList.nameLabel')"
+        />
+      </a-form-item>
+      <a-form-item
+        v-if="integrated"
+        :label="$t('channelSessionList.createLineLabel')"
+      >
+        <a-select
+          v-model:value="lineId"
+          allow-clear
+          show-search
+          option-filter-prop="label"
+          :aria-label="$t('channelSessionList.createLineLabel')"
+          :placeholder="$t('channelSessionList.createLinePlaceholder')"
+          :options="lines"
+          :loading="loadingLines"
+          :disabled="mountSubmitting || loadingLines || !!lineError"
+        />
+        <div
+          v-if="lineError"
+          role="alert"
+          class="ws-hint"
+        >
+          {{ lineError }}
+          <a-button
+            type="link"
+            @click="loadLines"
+          >
+            {{ $t('channelSessionList.retryLines') }}
+          </a-button>
+        </div>
+        <div
+          v-else-if="!loadingLines && !lines.length"
+          class="ws-hint"
+        >
+          {{ $t('channelSessionList.emptyLines') }}
+        </div>
       </a-form-item>
       <a-form-item :label="$t('channelSessionList.k40gkk003')">
         <a-input v-model:value="mountForm.description" />
@@ -105,7 +189,7 @@ const createAndMount = async (): Promise<void> => {
       <a-form-item :label="$t('channelSessionList.k1wj4f38004')">
         <a-textarea
           v-model:value="mountForm.scenarioPrompt"
-          :rows="4"
+          :rows="3"
           :placeholder="$t('channelSessionList.k1098zie005')"
         />
         <template #extra>
@@ -148,5 +232,7 @@ const createAndMount = async (): Promise<void> => {
 </template>
 
 <style scoped>
-.ws-hint { font-size: 11px; color: var(--ink-faint); }
+.mount-form :deep(.ant-form-item) { margin-bottom: 16px; }
+.mount-form :deep(.ant-form-item:last-child) { margin-bottom: 0; }
+.ws-hint { line-height: 1.5; font-size: 13px; color: var(--ink-faint); }
 </style>

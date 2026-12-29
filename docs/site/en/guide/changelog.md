@@ -1,3 +1,11 @@
+## v0.39.4 — Industrial monitoring and live conversations (2026-12-29)
+
+- **Workspaces.** Open directly in Chat. Choose Files & IDE to work with files alongside the conversation. You can link a line when creating an integrated channel. Switching back to generic clears the line selection.
+- **Streaming.** Text updates are batched per frame. The first visible response ends the reasoning phase. Missing tool results remain unconfirmed and failed operations are excluded from completion counts. Improved composition with an IME, narrow screens and code blocks.
+- **Monitoring.** Node lists and details share stopped, stale and online states. The monitor keeps the last snapshot time visible after a failed refresh. Live operations respect active filters and an empty recipe selector points to recipe creation.
+- **Sessions.** First-time setup no longer reports an expired login. A late 401 cannot clear a newer session.
+- **MCP.** Corrected 42 parameter schemas, including plugin switches, driver configuration, task parts and numeric inputs. Refresh the tool list after updating and pass JSON booleans. Channel creation accepts a workspace and a line.
+
 ## v0.39.3 — Session tasks, bounded loops and sample isolation (2026-12-29)
 
 - **Team tasks.** The mock lead can delegate complex work to members of the same session and collect the results. Task ownership and completion checks use the session member's identity.

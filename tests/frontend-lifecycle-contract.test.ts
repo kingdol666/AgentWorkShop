@@ -16,8 +16,9 @@ test('SSR theme emits the same dark class that the client plugin toggles', () =>
 
 test('dashboard and Town release DAQ/DCW feed references on unmount', () => {
   const dashboard = read('app/pages/index.vue')
-  assert.match(dashboard, /releaseDaqFeed = daq\.ensureWsFeed\(\)/)
-  assert.match(dashboard, /releaseDaqFeed\?\.\(\)/)
+  assert.match(dashboard, /const releaseDaq = daq\.ensureWsFeed\(\)/)
+  assert.match(dashboard, /const releaseDcw = dcw\.ensureWsFeed\(\)/)
+  assert.match(dashboard, /onCleanup\(\(\) => \{[\s\S]*?releaseDaq\(\)[\s\S]*?releaseDcw\(\)/)
   const town = read('app/composables/workshop/town/useTownRailData.ts')
   assert.match(town, /releaseDaqFeed = daq\.ensureWsFeed\(\)/)
   assert.match(town, /releaseDcwFeed = dcw\.ensureWsFeed\(\)/)

@@ -7,8 +7,9 @@
 import type { DaqTsdbPoint } from '@/app/composables/workshop/useDaqStream'
 import { formatLocalClock } from '@/app/composables/workshop/useLocalTime'
 
-defineProps<{
+const props = defineProps<{
   tsdb: string
+  effectiveBucketMs: number
   buckets: Array<{ label: string, ms: number }>
   historyPoints: DaqTsdbPoint[]
   loading: boolean
@@ -19,6 +20,9 @@ defineProps<{
   /** 服务端缺省拉取间隔(ms;输入框 placeholder 用) */
   defaultQueryMs: number
 }>()
+
+const lastPoints = computed(() => props.historyPoints
+  .filter(p => Number.isFinite(p.value ?? p.avg)).slice(-12).reverse())
 
 const emit = defineEmits<{ reload: [] }>()
 
@@ -83,30 +87,36 @@ const canvasEl = defineModel<HTMLCanvasElement | null>('canvasEl', { required: t
       compact
     />
     <AwStateBlock
-      v-else-if="!historyPoints.length"
+      v-else-if="!lastPoints.length"
       state="empty"
       compact
     />
+    <p
+      v-if="lastPoints.length && effectiveBucketMs && effectiveBucketMs !== bucketMs"
+      class="bucket-note"
+    >
+      {{ $t('home.overview.summary', { p0: effectiveBucketMs / 1000 }) }}
+    </p>
     <canvas
-      v-show="historyPoints.length > 1"
+      v-show="lastPoints.length > 0"
       ref="canvasEl"
       class="hist-canvas"
     />
     <table
-      v-if="historyPoints.some(p => p.value != null)"
+      v-if="lastPoints.length"
       class="raw-table mono"
     >
       <thead>
-        <tr><th>{{ $t('daqDetail.k40vsf023') }}</th><th>{{ $t('daqDetail.k48v5024') }}</th><th>{{ $t('daqDetail.k4bza025') }}</th></tr>
+        <tr><th>{{ $t('daqDetail.k40vsf023') }}</th><th>{{ bucketMs ? $t('daq.bucketMean') : $t('daqDetail.k48v5024') }}</th><th>{{ bucketMs ? $t('daq.bucketCount') : $t('daqDetail.k4bza025') }}</th></tr>
       </thead>
       <tbody>
         <tr
-          v-for="(p, i) in historyPoints.filter(r => r.value != null).slice(-12).reverse()"
+          v-for="(p, i) in lastPoints"
           :key="i"
         >
           <td>{{ formatLocalClock(new Date(p.at).toISOString()) }}</td>
-          <td>{{ p.value!.toFixed(decimals ?? 2) }}</td>
-          <td>{{ p.state }}</td>
+          <td>{{ (p.value ?? p.avg)?.toFixed(decimals ?? 2) }}</td>
+          <td>{{ bucketMs ? p.cnt ?? '—' : p.state }}</td>
         </tr>
       </tbody>
     </table>
@@ -147,6 +157,7 @@ const canvasEl = defineModel<HTMLCanvasElement | null>('canvasEl', { required: t
   border-radius: var(--radius-chip);
 }
 .refresh-ctl input:focus { outline: none; border-color: var(--accent); }
+.bucket-note { margin: 0 0 8px; color: var(--ink-soft); font-size: 13px; }
 .hist-canvas {
   width: 100%; height: 130px;
   border: 1px solid var(--line);
@@ -156,7 +167,12 @@ const canvasEl = defineModel<HTMLCanvasElement | null>('canvasEl', { required: t
     linear-gradient(90deg, var(--divider-hair) 1px, transparent 1px) 0 0 / 44px 100%,
     var(--paper-deep);
 }
-.raw-table { width: 100%; margin-top: 10px; font-size: 11px; border-collapse: collapse; }
-.raw-table th, .raw-table td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--divider-hair); }
+.raw-table { width: 100%; margin-top: 10px; font-size: 12px; table-layout: fixed; overflow-wrap: anywhere; border-collapse: collapse; }
+.raw-table th, .raw-table td { padding: 6px 3px; text-align: right; border-bottom: 1px solid var(--divider-hair); }
 .raw-table th { font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-faint); }
+.raw-table :is(td, th):first-child { width: 36%; text-align: left; }
+@media (max-width: 800px) {
+  .raw-table { font-size: 13px; }
+  .refresh-ctl input { min-height: 40px; width: 78px; font-size: 14px; }
+}
 </style>

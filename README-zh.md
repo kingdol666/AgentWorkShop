@@ -30,9 +30,9 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.3（已发布 2026-12-29）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.3)。
+当前源码版本：**v0.39.4（已发布 2026-12-29）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.4)。
 
-**升级到 0.39.3 后**，可在同一会话核对模拟团队的子任务与循环记录。产线换批时，系统会丢弃迟到的旧读数，图像和向量历史只显示当前产线。[查看变更记录](./changelog.md)
+**0.39.4 更新**　工作区默认进入对话，可切换到文件协作。新建工业 Channel 时可直接绑定产线。工具结果和采集状态分开展示，MCP 参数已按实际类型修正。[查看变更记录](./changelog.md)
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 

@@ -70,6 +70,7 @@ function metricPlaceholder(metric: DaqMetricRule, field: typeof METRIC_FIELDS[nu
           type="button"
           class="toggle"
           :class="{ on: form.enabled }"
+          :aria-pressed="form.enabled"
           @click="form.enabled = !form.enabled"
         >
           {{ form.enabled ? $t('daqDetail.k3w3j8f037') : $t('daqDetail.k3n5aaj045') }}
@@ -429,4 +430,13 @@ function metricPlaceholder(metric: DaqMetricRule, field: typeof METRIC_FIELDS[nu
 .test-out { font-size: 11px; }
 .test-out.ok { color: var(--tone-success-dot); }
 .test-out.bad { color: var(--tone-danger-dot); }
+.field, .metric-field, .field .input, .bind-row .input { min-width: 0; }
+@media (max-width: 800px) {
+  .metric-fields, .field-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .field.row, .bind-row { flex-wrap: wrap; }
+  .field.row .input { flex-basis: 72px; }
+  .field { font-size: 13px; }
+  .field .toggle { padding-inline: 9px; }
+  .bind-row .input { flex: 1 1 148px; }
+}
 </style>

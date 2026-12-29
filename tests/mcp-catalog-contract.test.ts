@@ -145,3 +145,45 @@ test('stdio buildToolDefs 与插件共享 catalog 工具面完全一致;tool_gro
   assert.ok(core.length >= 50 && core.length < all.length)
   assert.equal(filterToolsByGroups(all, 'all').length, all.length)
 })
+
+test('MCP 工具公布真实 JSON 参数类型，拒绝把字符串 false 当成启用', async () => {
+  const tools = buildCatalogTools()
+  for (const t of tools) {
+    for (const [key, schema] of Object.entries(t.inputSchema.properties ?? {})) {
+      assert.equal(Object.hasOwn(schema as object, '0'), false, t.name + '.' + key)
+    }
+  }
+  const tool = (name: string) => tools.find(t => t.name === name)!
+  for (const [name, key, type] of [
+    ['aw_plugin_toggle', 'enabled', 'boolean'],
+    ['aw_daq_create', 'driverConfig', 'object'],
+    ['aw_dcw_write', 'value', 'number'],
+    ['aw_agent_tool_invoke', 'args', 'object'],
+    ['aw_task_create', 'parts', 'array'],
+    ['aw_request', 'auth', 'boolean'],
+    ['aw_channel_create', 'lineId', 'string'],
+  ] as const) {
+    assert.equal(tool(name).inputSchema.properties[key].type, type)
+  }
+  const paths: string[] = []
+  const rt = {
+    callPlatform: async (_method: string, path: string) => {
+      paths.push(path)
+      return { ok: true, status: 200, data: {}, message: 'ok' }
+    },
+    request: async () => { throw new Error('unexpected request') },
+  }
+  const toggle = tool('aw_plugin_toggle')
+  assert.equal((await toggle.run({ name: 'test', enabled: 'false' }, rt)).isError, true)
+  assert.equal((await tool('aw_request').run({ method: 'GET', path: '/api/health', auth: 'false' }, rt)).isError, true)
+  assert.deepEqual(paths, [])
+  await toggle.run({ name: 'test', enabled: false }, rt)
+  assert.deepEqual(paths, ['/api/workshop/plugins/test/disable'])
+  const history = tool('aw_daq_samples')
+  for (const from of ['2026-02-30T00:00:00Z', '2026-12-01T12:00:00', '', 'abc', null, 1001]) {
+    assert.equal((await history.run({ id: 'test', from, to: 1000 }, rt)).isError, true)
+  }
+  assert.equal(paths.length, 1)
+  await history.run({ id: 'test', from: '1970-01-01T08:00:00+08:00', to: '1000' }, rt)
+  assert.equal(paths[1], '/api/workshop/daq/test/samples?from=0&to=1000')
+})

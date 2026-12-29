@@ -53,6 +53,14 @@ export class BlockClusterer {
     this.toolTwin = null
   }
 
+  /** A reply may be rendered by the mailbox instead of being pushed as a stream. */
+  endThinking(scope: string): void {
+    const block = this.thinkingBlocks.get(scope)
+    if (!block) return
+    block.settled = true
+    this.thinkingBlocks.delete(scope)
+  }
+
   /** Chat removes a finished preview without rebuilding the other agents' blocks. */
   removeAgent(agentId: string, taskId?: string | null): void {
     const matches = (block: EventBlock) => block.agentId === agentId && (taskId === undefined || taskId === block.taskId)
@@ -169,11 +177,7 @@ export class BlockClusterer {
       this.pushThinking(e, scope)
       return
     }
-    const openThinking = this.thinkingBlocks.get(scope)
-    if (openThinking) {
-      openThinking.settled = true
-      this.thinkingBlocks.delete(scope)
-    }
+    this.endThinking(scope)
 
     const text = textOf(e)
     if (kind === 'status' && isInternalAgentStatus(text)) return
