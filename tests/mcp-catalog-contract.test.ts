@@ -147,6 +147,35 @@ test('stdio buildToolDefs 与插件共享 catalog 工具面完全一致;tool_gro
   assert.equal(filterToolsByGroups(all, 'all').length, all.length)
 })
 
+test('aw_task_create 可选复用会话，透传任务参数且不会把无效会话回退为新会话', async () => {
+  const create = buildCatalogTools().find((t: { name: string }) => t.name === 'aw_task_create')!
+  const schema = create.inputSchema
+  assert.equal(schema.properties.sessionId.type, 'string')
+  assert.equal(schema.properties.sessionId.minLength, 1)
+  assert.ok(!schema.required.includes('sessionId'))
+  const calls: unknown[] = []
+  const rt = {
+    callPlatform: async (method: string, path: string, body: { sessionId?: string }) => {
+      calls.push({ method, path, body })
+      if (body.sessionId === 'missing') return { ok: false, status: 404, message: '会话不可用' }
+      return { ok: true, data: { id: 't', sessionId: body.sessionId ?? 'new' } }
+    },
+  }
+  const task = { title: '验收', parts: [{ text: '复用测试' }], mode: 'goal', modeConfig: { goalCriteria: '完成' } }
+  const args = { channelId: 'c', ...task }
+  for (const sessionId of ['', '  ', null, false, 1]) {
+    assert.equal((await create.run({ ...args, sessionId }, rt)).isError, true)
+  }
+  assert.equal(calls.length, 0)
+  assert.equal(JSON.parse((await create.run(args, rt)).content[0].text).sessionId, 'new')
+  assert.equal(JSON.parse((await create.run({ ...args, sessionId: 's' }, rt)).content[0].text).sessionId, 's')
+  const denied = await create.run({ ...args, sessionId: 'missing' }, rt)
+  assert.equal(denied.isError, true)
+  assert.match(denied.content[0].text, /HTTP 404/)
+  assert.deepEqual(calls, [task, { ...task, sessionId: 's' }, { ...task, sessionId: 'missing' }]
+    .map(body => ({ method: 'POST', path: '/api/workshop/channels/c/tasks', body })))
+})
+
 const taskList = buildCatalogTools().find((t: { name: string }) => t.name === 'aw_task_list')!
 const channelTasks = Array.from({ length: 25 }, (_, index) => ({
   id: `task-${index}`, channelId: 'c', sessionId: 's', title: `任务 ${index}`,

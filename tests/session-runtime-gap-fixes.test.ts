@@ -120,6 +120,16 @@ test('invokeHostTool stamps generic-session memory with the trusted session id a
   assert.equal(savedMemory.length, 1)
   assert.equal(savedMemory[0]?.sessionId, sessionA.id, 'memory must be stamped with the trusted generic-session id')
 
+  const ownerSave = await (manager as {
+    invokeHostTool: (input: { agentId: string, tool: string, args: Record<string, unknown> }) => Promise<{ text: string, isError?: boolean }>
+  }).invokeHostTool({
+    agentId: cloneA, tool: 'save_memory',
+    args: { title: 'session-required', content: 'must not persist', scope: 'private', session_scope: true },
+  })
+  assert.equal(ownerSave.isError, true)
+  assert.match(ownerSave.text, /未写入/)
+  assert.equal(savedMemory.length, 1, 'a clone alone cannot authorize an owner call to stamp the session')
+
   // 歧义防护：同一克隆同时出现在两个会话 → activeSessionOfMember fail-closed → 不戳
   sessions.create({ channelId: channel.id, title: 'A2', memberMap: { [base.id]: cloneA } })
   savedMemory.length = 0

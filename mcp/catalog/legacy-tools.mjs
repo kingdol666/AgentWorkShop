@@ -460,15 +460,17 @@ function buildLegacyTools() {
     },
     {
       name: 'aw_task_create',
-      description: '向频道下达任务。{ channelId, title, parts: [{text}], mode: goal|..., modeConfig? } (goal 模式配 goalCriteria 验收判据)。',
+      description: '向频道下达任务。传 sessionId 复用本频道已有可写会话，省略则新建会话。goal 模式通过 modeConfig.goalCriteria 指定验收判据。',
       inputSchema: obj({
         channelId: s('频道 id'), title: s('任务标题'),
+        sessionId: s('可选：本频道已有可写会话 id，可从 aw_sessions_list 获取', { minLength: 1, pattern: '\\S' }),
         parts: arr('任务书分段 [{text}]', rec('任务分段')),
         mode: s('执行模式(如 goal)'),
         modeConfig: rec('模式配置,如 {goalCriteria}'),
       }, ['channelId', 'title', 'parts']),
       run: async (args, rt) => {
         const { channelId, ...body } = args
+        if (body.sessionId !== undefined && (typeof body.sessionId !== 'string' || !body.sessionId.trim())) return fail('sessionId 必须为非空字符串')
         const r = await rt.callPlatform('POST', `/api/workshop/channels/${channelId}/tasks`, body)
         if (!r.ok) return fail(`下达失败 → HTTP ${r.status}: ${r.message}`)
         return ok(r.data)

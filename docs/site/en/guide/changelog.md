@@ -1,5 +1,7 @@
 ## v0.39.8 — Task status and project visibility (2026-12-30)
 
+- `aw_task_create` now advertises `sessionId` for follow-up tasks in a writable session in the same channel. Blank IDs are rejected.
+- `save_memory` rejects an explicit `session_scope=true` request without a trusted session before writing. Session tags support retrieval filters. Memory scope determines access.
 - Pass a channel and task ID to `aw_task_list` to confirm a specific outcome. With `limit` and `offset`, follow `nextOffset` until it is `null`. Large entries may be returned as status summaries. Rescan and deduplicate by ID if the queue changes.
 - Before retrying an operation, check its original task and readback. An incomplete list does not prove a write failed.
 - The channel-wide task list and the user detail endpoint check both the project session and the assigned agent. An inaccessible project task returns 404.
