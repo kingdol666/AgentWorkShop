@@ -441,8 +441,9 @@ export class TimescaleAdapter implements TsdbPort {
     const { rows } = await this.pool.query(
       `SELECT ts, kind, points, meta, metrics, device_binding_id, line_id, product_id, recipe_id, run_id
        FROM daq_frames WHERE node_id = $1 AND ($2::text IS NULL OR kind = $2) AND ts >= $3 AND ts <= $4
+         AND ($6::text IS NULL OR COALESCE(line_id, '') = $6)
        ORDER BY ts DESC LIMIT $5`,
-      [nodeId, opts.kind ?? null, new Date(opts.fromMs ?? 0).toISOString(), new Date(opts.toMs ?? Date.now()).toISOString(), limit],
+      [nodeId, opts.kind ?? null, new Date(opts.fromMs ?? 0).toISOString(), new Date(opts.toMs ?? Date.now()).toISOString(), limit, opts.lineId ?? null],
     )
     return rows.map(r => ({
       at: tsToMs(r.ts),

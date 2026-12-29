@@ -94,6 +94,7 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
     const now = new Date().toISOString()
     for (const n of this.repo.all()) {
       if (n.enabled && n.lineId === lineId) {
+        this.runtimes.get(n.id)?.rearm()
         n.state = 'offline'
         if (n.quality !== 'offline') n.quality = 'stale'
         n.staleSince = n.staleSince ?? now
@@ -119,7 +120,11 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
   /** runtime host:网关注入的服务面(采样/入队/管线/告警/全局缺省) */
   protected host: DaqRuntimeHost = {
     defaults: () => this.runtimeDefaults(),
-    sample: (node, now) => this.sampleNode(node, now),
+    activeRunId: (node) => {
+      if (!this.running || !node.lineId || this.runtimes.get(node.id)?.node !== node) return null
+      return getDaqHostPorts()?.lineRun.activeRun(node.lineId)?.runId ?? null
+    },
+    sample: (node, now, scope) => this.sampleNode(node, now, scope),
     publishSample: env => this.publishSample(env),
     ingest: (node, env, allowPublish) => this.ingestNode(node, env, allowPublish),
     broadcastError: (node, message) => this.broadcastDriverError(node, message),

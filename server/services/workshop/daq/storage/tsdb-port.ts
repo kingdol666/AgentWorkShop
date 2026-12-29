@@ -277,6 +277,8 @@ export interface DaqFrameRow {
 }
 
 export interface DaqFrameQueryOpts {
+  /** 缺省为跨线查询；空串只查尚未分配产线的帧（含旧版 NULL）。 */
+  lineId?: string
   fromMs?: number
   toMs?: number
   kind?: 'vector' | 'image'

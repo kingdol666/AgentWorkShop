@@ -124,43 +124,48 @@ export abstract class DaqControllerFrames extends DaqControllerViews {
   /** 节点帧历史(v2:向量/图像元数据;像素按需经 frameContent 从对象存储取) */
   async frames(id: string, opts: { fromMs?: number, toMs?: number, kind?: 'vector' | 'image', limit?: number }) {
     this.ensureLoop()
-    await waitForTsdb()
     const node = this.nodeOfFrames(id)
     if (!node) throw new AppError(404, 'NOT_FOUND', `数采节点不存在: ${id}`)
-    const rows = await getTsdb().queryFrames(id, opts)
-    // 未刷盘的帧补进结果集:同 (nodeId, tsMs) 以落库行为准(去重),按 at 降序
-    const seen = new Set(rows.map(r => r.at))
     const toMs = opts.toMs ?? Date.now()
     const fromMs = opts.fromMs ?? 0
-    // 只扫本节点的桶(而非整条缓冲),再按范围/类型过滤;映射用纯函数,无二次扫描
-    const pending = (this.frameByNode.get(id) ?? [])
-      .filter(r => (opts.kind == null || r.kind === opts.kind)
-        && r.tsMs >= fromMs && r.tsMs <= toMs
-        && !seen.has(r.tsMs))
-      .sort((a, b) => b.tsMs - a.tsMs)
-      .map(DaqControllerFrames.toFrameRecord)
-    return [...rows, ...pending].slice(0, Math.min(Math.max(opts.limit ?? 100, 1), 1000))
+    const limit = Math.min(Math.max(opts.limit ?? 100, 1), 1000)
+    // 先取本线缓冲快照，避免等待查询期间刷盘清空；同毫秒重复帧以落库记录为准。
+    const byTime = new Map<number, DaqFrameRecord>()
+    for (const r of this.frameByNode.get(id) ?? []) {
+      if ((r.lineId ?? '') !== node.lineId || (opts.kind != null && r.kind !== opts.kind)
+        || r.tsMs < fromMs || r.tsMs > toMs || byTime.has(r.tsMs)) continue
+      byTime.set(r.tsMs, DaqControllerFrames.toFrameRecord(r))
+    }
+    await waitForTsdb()
+    const rows = await getTsdb().queryFrames(id, { ...opts, lineId: node.lineId, fromMs, toMs, limit })
+    if (this.nodeOfFrames(id)?.lineId !== node.lineId) throw new AppError(404, 'NOT_FOUND', `数采节点已变更: ${id}`)
+    for (const r of rows) {
+      if ((r.lineId ?? '') === node.lineId) byTime.set(r.at, r)
+    }
+    return [...byTime.values()].sort((a, b) => b.at - a.at).slice(0, limit)
   }
 
   /** 帧内容(图像主图/缩略图;从对象存储读取后由 REST 流式返回) */
   async frameContent(id: string, tsMs: number, thumb: boolean): Promise<{ data: Buffer, mime: string }> {
     this.ensureLoop()
-    await waitForTsdb()
     const node = this.nodeOfFrames(id)
     if (!node) throw new AppError(404, 'NOT_FOUND', `数采节点不存在: ${id}`)
     // 读穿透:先查内存攒批缓冲(帧刚 ingest、尚未刷盘时命中),未命中再查 TSDB
     const buffered = this.bufferedFrameAt(id, tsMs)
-    const rows = buffered
-      ? [DaqControllerFrames.toFrameRecord(buffered)]
-      : await getTsdb().queryFrames(id, { fromMs: tsMs - 1, toMs: tsMs + 1, limit: 5 })
-    if (rows.length === 0) rows.push(...await getTsdb().queryFrames(id, { fromMs: tsMs - 1, toMs: tsMs + 1, limit: 5 }))
-    const row = rows.find(r => r.at === tsMs)
-    if (!row || row.kind !== 'image') throw new AppError(404, 'NOT_FOUND', `帧不存在: ${id}@${tsMs}`)
+    let row: DaqFrameRecord | undefined
+    if (buffered && (buffered.lineId ?? '') === node.lineId) row = DaqControllerFrames.toFrameRecord(buffered)
+    else {
+      await waitForTsdb()
+      const rows = await getTsdb().queryFrames(id, { lineId: node.lineId, fromMs: tsMs - 1, toMs: tsMs + 1, limit: 5 })
+      row = rows.find(r => r.at === tsMs && (r.lineId ?? '') === node.lineId)
+    }
+    if (!row || row.kind !== 'image' || this.nodeOfFrames(id)?.lineId !== node.lineId) throw new AppError(404, 'NOT_FOUND', `帧不存在: ${id}@${tsMs}`)
     // H5:外部归档帧(MES 图像)没有缩略图 —— thumb=1 时回退主图,
     // 不让"缩略图缺失"把可用的主图变成 404。
     const key = (thumb ? (row.meta.thumbKey ?? row.meta.objectKey) : row.meta.objectKey) as string | undefined
     if (!key) throw new AppError(404, 'NOT_FOUND', `帧对象缺失: ${id}@${tsMs}`)
     const data = await getObjectStore().get(String(key))
+    if (this.nodeOfFrames(id)?.lineId !== node.lineId) throw new AppError(404, 'NOT_FOUND', `帧不存在: ${id}@${tsMs}`)
     return { data, mime: typeof row.meta.mime === 'string' ? row.meta.mime : 'image/png' }
   }
 }

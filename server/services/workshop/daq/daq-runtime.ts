@@ -9,11 +9,12 @@
  * 节拍状态独立 → 单节点慢驱动/停用/重配不波及邻居;网关只做统一调度与管线汇聚。
  */
 
+import { randomUUID } from 'node:crypto'
 import { applyTransform } from '../../../../shared/daq-protocol'
 import { classifyCommError, isDaqSampleBackpressure, type DaqFrameSample } from './drivers'
 import { ingestFutureSkewMs } from './ingest-policy'
 import type { DaqNode } from './daq-node'
-import type { DaqSampleEnvelope } from './bus/queue-port'
+import type { DaqSampleEnvelope, DaqSampleScope } from './bus/queue-port'
 
 /** 驱动故障广播节流(ms;每运行时独立计时) */
 const ERR_THROTTLE_MS = 30_000
@@ -25,9 +26,11 @@ export const PUBLISH_INTERVAL_MAX = 60_000
 export interface DaqRuntimeHost {
   /** 网关全局缺省(节点元数据为 null 时回退);minIntervalMs = 采样节拍下限(daq.sampling 配置) */
   defaults(): { intervalMs: number, publishIntervalMs: number, minIntervalMs?: number }
+  /** 网关提供活动批次；独立运行时可不装配产线。 */
+  activeRunId?(node: DaqNode): string | null
   /** 生产面:驱动采样一次(网关实现协议解析与模板域;多形态模板返回帧信封 ——
    *  驱动原生形态或 controller 生产侧处理形态[图像已落对象存储]) */
-  sample(node: DaqNode, now: number): Promise<number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null> | number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null
+  sample(node: DaqNode, now: number, scope?: DaqSampleScope): Promise<number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null> | number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null
   /** 生产面:样本帧入队 */
   publishSample(env: DaqSampleEnvelope): void
   /**
@@ -59,6 +62,7 @@ export class DaqNodeRuntime {
   private errAt = 0
   /** 采样在飞互斥(本节点串行;慢驱动不叠采也不阻塞邻居) */
   private sampling = false
+  private generation = randomUUID()
 
   constructor(
     /** 绑定的领域节点(元数据权威:enabled/intervalMs/publishIntervalMs/decimals 等) */
@@ -73,9 +77,21 @@ export class DaqNodeRuntime {
 
   /** 元数据变更/网关重配后重置节拍(变化即刻生效,不等旧周期到期) */
   rearm(): void {
+    this.generation = randomUUID()
+    this.errAt = 0
     this.lastSampleAt = Number.NEGATIVE_INFINITY
     this.lastPublishAt = 0
     this.lastIngestAt = 0
+  }
+
+  captureScope(): DaqSampleScope | undefined {
+    const runId = this.host.activeRunId?.(this.node)
+    if (runId) return { lineId: this.node.lineId, runId, generation: this.generation }
+  }
+
+  accepts(scope: DaqSampleScope): boolean {
+    return this.node.enabled && this.generation === scope.generation
+      && this.node.lineId === scope.lineId && this.host.activeRunId?.(this.node) === scope.runId
   }
 
   /**
@@ -98,32 +114,23 @@ export class DaqNodeRuntime {
     if (this.sampling || !node.enabled) return
     const defs = this.host.defaults()
     if (now < this.lastSampleAt + node.effectiveInterval(defs.intervalMs, defs.minIntervalMs)) return
+    const scope = this.captureScope()
+    if (this.host.activeRunId && !scope) return
     this.sampling = true
     try {
       // 生产面可能返回三种形态:标量 / 驱动原生帧(DaqFrameSample)/ 生产侧已剥离 blob 的帧信封
       // (与 DaqRuntimeHost.sample 的返回面一致 —— 后者不能丢,否则帧信封分支拿不到 kind/points)
-      let v: number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null = null
-      let backpressured = false
-      try {
-        v = await this.host.sample(node, now)
-      }
-      catch (err) {
-        if (!isDaqSampleBackpressure(err)) throw err
-        // 共享链路背压跳帧(在飞请求超阈值):不是链路故障 —— 不改 state/quality/lastError/staleSince,
-        // 也不推进 lastSampleAt(节点保持到期态,下一拍扫描立即重试,不再误报 offline/stale)
-        backpressured = true
-        return
-      }
-      finally {
-        // 采样完成时刻入账:采样耗时计入周期,慢驱动自然降频(背压跳过不推进)
-        if (!backpressured) this.lastSampleAt = Date.now()
-      }
+      const v = await this.host.sample(node, now, scope)
+      // 慢驱动返回时批次或配置可能已改变。旧结果（包括空读数）不得覆盖新节点状态。
+      if (scope && !this.accepts(scope)) return
+      this.lastSampleAt = Date.now()
       // 多形态帧(v2):驱动已产出帧信封(vector 点列 / image 已落对象存储的引用);
       // 值语义 = avg 派生指标(无则 0),状态由网关按指标阈值告警链路派生
       if (v != null && typeof v === 'object' && 'frame' in v) {
         const f = v.frame
         const metrics = f.metrics ?? {}
         this.host.publishSample({
+          scope,
           nodeId: node.id,
           templateRef: node.templateRef,
           value: Number((metrics.avg ?? 0).toFixed(node.decimals)),
@@ -155,6 +162,7 @@ export class DaqNodeRuntime {
       // 状态派生/入库/WS 下发全部使用物理值(节点元数据 transform 驱动)。
       const phys = applyTransform(v, node.transform)
       this.host.publishSample({
+        scope,
         nodeId: node.id,
         templateRef: node.templateRef,
         value: Number(phys.toFixed(node.decimals)),
@@ -163,6 +171,9 @@ export class DaqNodeRuntime {
       })
     }
     catch (err) {
+      // 共享链路背压或旧批次的迟到故障不影响当前质量，也不延后下一拍。
+      if (isDaqSampleBackpressure(err) || (scope && !this.accepts(scope))) return
+      this.lastSampleAt = Date.now()
       // 驱动故障(mock 不应发生;PLC 未接入走这里):置 offline + 分类错误落节点(lastError)
       // + 独立节流广播 —— API/前端/Agent 均可读到失败原因与处理提示
       node.state = 'offline'
@@ -185,6 +196,8 @@ export class DaqNodeRuntime {
    * 入库与遥测回写不受门控(每帧必达);仅实时展示按 publishIntervalMs 限频。
    */
   onSample(env: DaqSampleEnvelope): ConsumeVerdict {
+    // 队列可能延迟投递，校验必须先于乱序游标、质量变更、告警和所有回写。
+    if (env.scope && !this.accepts(env.scope)) return 'late'
     const node = this.node
     const tsMs = Date.parse(env.at)
     // 2026-10-28(S12):未来时间戳必须拒绝且**不推进游标** —— 否则一条未来样本会把

@@ -7,7 +7,7 @@ import type { BroadcastFn } from './types'
 import type { DaqFrameRow } from '../storage/tsdb-port'
 import type { DaqFrameSample } from '../drivers'
 import type { DaqFrameWorking } from '../frames'
-import type { DaqSampleEnvelope } from '../bus/queue-port'
+import type { DaqSampleEnvelope, DaqSampleScope } from '../bus/queue-port'
 import type { DaqNode } from '../daq-node'
 import type { DaqNodeRuntime } from '../daq-runtime'
 import { createHash } from 'node:crypto'
@@ -155,7 +155,7 @@ export abstract class DaqControllerState extends DaqControllerContracts {
   /** 生产面:驱动采样一次(模板域 + 协议参数解析;mock/PLC 统一走驱动注册表)。
    *  多形态模板(vector/image)在采样后执行 sink 下沉管线;图像 blob 就地落
    *  对象存储(blob 不进队列 —— MQTT 256KB 上限不可承载像素,队列只传引用)。 */
-  protected async sampleNode(node: DaqNode, now: number): Promise<number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null> {
+  protected async sampleNode(node: DaqNode, now: number, scope?: DaqSampleScope): Promise<number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null> {
     const tpl = findDaqTemplate(node.templateKey)
     const signalKind = normalizeSignalKind(tpl?.signalKind)
     const res = await resolveDaqDriver(node.driver).sample({
@@ -171,6 +171,7 @@ export abstract class DaqControllerState extends DaqControllerContracts {
       vector: tpl?.vector,
     })
     if (res == null || typeof res !== 'object' || !('frame' in res) || res.frame == null) return res
+    if (scope && !this.runtimes.get(node.id)?.accepts(scope)) return null
     return this.processFrameSample(node, res.frame, now)
   }
 

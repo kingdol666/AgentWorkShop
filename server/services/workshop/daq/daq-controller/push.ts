@@ -11,7 +11,7 @@
  */
 import { DaqControllerState } from './state'
 import type { DaqNode } from '../daq-node'
-import type { DaqSampleEnvelope } from '../bus/queue-port'
+import type { DaqSampleEnvelope, DaqSampleScope } from '../bus/queue-port'
 import type { DaqDriver, DaqPushSample } from '../drivers'
 import { resolveDaqDriver } from '../drivers'
 import { getDaqHostPorts } from '../host-ports'
@@ -160,8 +160,12 @@ export abstract class DaqControllerPush extends DaqControllerState {
     try {
       const stop = await drv.subscribe!({
         ...this.pushInputOf(node, Date.now()),
-        onSample: sample => this.onPushSample(nodeId, sample),
-        onError: err => this.onPushError(nodeId, err),
+        onSample: (sample) => {
+          if (this.pushBindings.get(nodeId) === provisional) this.onPushSample(nodeId, sample)
+        },
+        onError: (err) => {
+          if (this.pushBindings.get(nodeId) === provisional) this.onPushError(nodeId, err)
+        },
       })
       provisional.stop = stop
       const live = this.repo.byId(nodeId)
@@ -184,6 +188,7 @@ export abstract class DaqControllerPush extends DaqControllerState {
       log.info(`[daq-push] ${live.name}(${nodeId}) ${live.driver} 被动订阅已建立`)
     }
     catch (err) {
+      if (this.pushBindings.get(nodeId) !== provisional) return
       this.pushBindings.delete(nodeId)
       const msg = err instanceof Error ? err.message : String(err)
       const now = Date.now()
@@ -211,7 +216,7 @@ export abstract class DaqControllerPush extends DaqControllerState {
       }
     }
     finally {
-      this.pushPending.delete(nodeId)
+      if (!this.pushBindings.has(nodeId) || this.pushBindings.get(nodeId) === provisional) this.pushPending.delete(nodeId)
     }
   }
 
@@ -291,9 +296,14 @@ export abstract class DaqControllerPush extends DaqControllerState {
         }
         return
       }
+      const rt = this.runtimes.get(node.id)
+      const scope = rt?.captureScope()
+      if (!scope) return
       bind.frameBusy = true
-      void this.publishPushFrame(node, sample.frame, bind.lastAt, bind, run.runId).catch((err) => {
-        this.onPushError(nodeId, err instanceof Error ? err : new Error(String(err)))
+      void this.publishPushFrame(node, sample.frame, bind.lastAt, bind, scope).catch((err) => {
+        if (this.pushBindings.get(nodeId) === bind && rt?.accepts(scope)) {
+          this.onPushError(nodeId, err instanceof Error ? err : new Error(String(err)))
+        }
       }).finally(() => {
         bind.frameBusy = false
       })
@@ -317,21 +327,20 @@ export abstract class DaqControllerPush extends DaqControllerState {
   }
 
   /** 推送帧经统一后处理(模板 sink + 对象存储)后入队;完成时复核绑定/批次/最新性 */
-  private async publishPushFrame(node: DaqNode, frame: NonNullable<DaqPushSample['frame']>, atMs: number, bind: PushBinding, runId: string): Promise<void> {
+  private async publishPushFrame(node: DaqNode, frame: NonNullable<DaqPushSample['frame']>, atMs: number, bind: PushBinding, scope: DaqSampleScope): Promise<void> {
     if (!this.running) return
     const processed = await this.processFrameSample(node, frame, atMs)
     if (!processed) return
     if (!this.running || this.pushBindings.get(node.id) !== bind) return
-    const host = getDaqHostPorts()
-    const liveRun = host?.lineRun.activeRun(node.lineId)
     // 异步处理期间批次已切换:该帧不能打上新区批次的标签(宁丢不错标)
-    if (!liveRun || liveRun.runId !== runId) return
+    if (!this.runtimes.get(node.id)?.accepts(scope)) return
     // 只有最新一帧完成才清错误;慢帧晚到不能抹掉新帧的错误
     if (bind.lastAt === atMs && node.lastError) node.lastError = null
     const metrics = processed.frame.metrics ?? {}
     // 与轮询帧口径一致(runtime 帧分支 = metrics.avg ?? 0),避免推送/轮询展示值分叉
     const value = Number(metrics.avg ?? 0)
     this.publishSample({
+      scope,
       nodeId: node.id,
       templateRef: node.templateRef,
       value: Number(value.toFixed(node.decimals)),
@@ -344,8 +353,11 @@ export abstract class DaqControllerPush extends DaqControllerState {
 
   /** 推送值经队列进入统一管线(物理量标定 + 节点精度) */
   private publishPushValue(node: DaqNode, value: number, atMs: number): void {
+    const scope = this.runtimes.get(node.id)?.captureScope()
+    if (!scope) return
     const phys = applyTransform(value, node.transform)
     this.publishSample({
+      scope,
       nodeId: node.id,
       templateRef: node.templateRef,
       value: Number(phys.toFixed(node.decimals)),

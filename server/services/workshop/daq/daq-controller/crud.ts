@@ -107,11 +107,13 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     if (metaErrors.length > 0) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `节点元数据非法: ${metaErrors.join('; ')}`)
     }
-    if (patch.name !== undefined) node.name = patch.name
-    if (patch.driver !== undefined) node.driver = requireDriverKind(patch.driver)
+    // 所有可能失败的配置校验先于节点赋值，避免拒绝 PATCH 后留下未换代的半套新配置。
+    const lid = patch.lineId === undefined ? node.lineId : String(patch.lineId)
+    if (lid && lid !== node.lineId && !getDaqHostPorts()?.lineRun.lineExists(lid)) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${lid}`)
+    const driver = patch.driver === undefined ? node.driver : requireDriverKind(patch.driver)
     // P0-2(2026-10-28 审查):GET 投影的 `******` 可能是整包 PATCH 回来的回显,
     // 入口单点剔除,绝不让掩码覆盖真实凭据(新明文照常写入)。
-    let driverConfigChanged = false
+    let driverConfig = node.driverConfig
     if (patch.driverConfig !== undefined) {
       // P2-12：PATCH 只拒绝“新增的未知键”；节点上已有的历史未知键允许继续携带。
       const unknownConfig = unknownDriverConfigKeys(
@@ -125,29 +127,35 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
       const merged = { ...node.driverConfig, ...stripMaskedSecrets(patch.driverConfig) }
       const sinkErr = validateSinkOverrides(merged as Record<string, unknown>)
       if (sinkErr) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, sinkErr)
-      node.driverConfig = merged
-      driverConfigChanged = true
+      driverConfig = merged
     }
     if (patch.transform !== undefined) {
       if (patch.transform.kind === 'linear' && (!Number.isFinite(Number(patch.transform.scale)) || Number(patch.transform.scale) === 0)) {
         throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '标定系数 scale 必须为非零数字(物理值 = scale × PLC值 + offset)')
       }
-      node.transform = normalizeDataTransform(patch.transform)
     }
+    const metricRules = patch.metricRules === undefined
+      ? node.metricRules
+      : normalizeMetricRuleOverrides(patch.metricRules, {
+          min: patch.min ?? node.min,
+          max: patch.max ?? node.max,
+          templateMetrics: findDaqTemplate(node.templateKey)?.metrics,
+        })
+    const driverConfigChanged = driverConfig !== node.driverConfig || driver !== node.driver
+    if (patch.transform !== undefined) node.transform = normalizeDataTransform(patch.transform)
+    if (patch.name !== undefined) node.name = patch.name
+    node.driver = driver
+    node.driverConfig = driverConfig
+    node.metricRules = metricRules
     if (patch.unit !== undefined) node.unit = patch.unit
     if (patch.decimals !== undefined) node.decimals = patch.decimals
     if (patch.min !== undefined) node.min = patch.min
     if (patch.max !== undefined) node.max = patch.max
     if (patch.warnLow !== undefined) node.warnLow = patch.warnLow
     if (patch.warnHigh !== undefined) node.warnHigh = patch.warnHigh
-    if (patch.metricRules !== undefined) {
-      node.metricRules = normalizeMetricRuleOverrides(patch.metricRules, {
-        min: node.min,
-        max: node.max,
-        templateMetrics: findDaqTemplate(node.templateKey)?.metrics,
-      })
-    }
-    let rearm = false
+    let rearm = driverConfigChanged || patch.transform !== undefined
+      || patch.unit !== undefined || patch.decimals !== undefined || patch.min !== undefined || patch.max !== undefined
+      || patch.warnLow !== undefined || patch.warnHigh !== undefined || patch.metricRules !== undefined
     if (patch.intervalMs !== undefined) {
       node.intervalMs = patch.intervalMs == null ? null : Math.max(this.minIntervalMs, Math.min(60_000, Math.round(patch.intervalMs)))
       rearm = true
@@ -165,7 +173,21 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
       if (!patch.enabled) node.state = 'offline'
       rearm = true
     }
-    if (rearm) this.runtimes.get(id)?.rearm() // 元数据变更即刻生效(独立运行时节拍重置)
+    if (lid !== node.lineId) {
+      node.lineId = lid
+      node.clearReading()
+      this.clearMetricStates(id)
+      const binding = this.pushBindings.get(id)
+      if (binding) {
+        binding.lastValue = null
+        binding.lastAt = 0
+        binding.startedAt = Date.now()
+        binding.runId = null
+        binding.runSeeded = false
+      }
+      rearm = true
+    }
+    if (rearm) this.runtimes.get(id)?.rearm() // 旧配置在飞读数与队列帧同时失效
     // R-2(2026-11-01):driverConfig 变更与轮询路径 rearm 对齐 —— 清推送订阅重试
     // 退避并即刻对账订阅。旧行为:退避(map 值)跨 driverConfig 变更存续,broker
     // 长时间死亡后修好配置仍要等满退避窗(实测"Mqtt 拒连后修配置必须重建节点");
@@ -174,11 +196,6 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     // mqtt.js 重连循环不再推进 —— 驱逐让下一次订阅全新建连)。
     if (driverConfigChanged) this.daqPushRearm(id)
     if (patch.posZ !== undefined) node.posZ = patch.posZ
-    if (patch.lineId !== undefined) {
-      const lid = String(patch.lineId)
-      if (lid && !getDaqHostPorts()?.lineRun.lineExists(lid)) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${lid}`)
-      node.lineId = lid
-    }
     if (patch.semantics !== undefined) node.semantics = String(patch.semantics)
     if (patch.chamber !== undefined) node.chamber = String(patch.chamber)
     if (patch.unitPath !== undefined) node.unitPath = String(patch.unitPath)
@@ -186,6 +203,13 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     this.repo.flushNow()
     this.emitNodeChanged('updated', node)
     return node
+  }
+
+  private clearMetricStates(id: string): void {
+    const prefix = `${id}::`
+    for (const key of this.metricStates.keys()) {
+      if (key.startsWith(prefix)) this.metricStates.delete(key)
+    }
   }
 
   remove(id: string): void {
@@ -198,10 +222,7 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     void getObjectStore().removePrefix?.(`daq/${id}/`).catch(() => {})
     // 键为 `${nodeId}::${metricKey}` 的告警态:节点删除后必须一并清理,
     // 否则「建-删节点」循环会让该 Map 单调增长(长跑内存泄漏),且重建同名节点会继承陈旧告警态。
-    const prefix = `${id}::`
-    for (const key of this.metricStates.keys()) {
-      if (key.startsWith(prefix)) this.metricStates.delete(key)
-    }
+    this.clearMetricStates(id)
     // 级联清理:该节点的 Agent 绑定移除
     void import('../../agents/node-bindings.repo').then(({ getAgentNodeBindingRepo }) => {
       getAgentNodeBindingRepo().removeNode(id)

@@ -16,8 +16,7 @@ import { getDcwNodeRepo } from '../../dcw/dcw-node.repo'
 
 export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
   /** 网关消费泵:队列帧按节点分发回其运行时(乱序防御/状态派生/下发门控在 runtime)。
-   *  只校验网关运行态:外部 /ingest 是文档化的入库入口,产线门控由来源侧/路由自身判定,
-   *  不能在这里静默丢弃(否则 /ingest 返回 accepted 却没有行)。 */
+   *  内部采样由运行时复核发起时的归属，外部 /ingest 仍按路由契约接收无批次样本。 */
   protected onSampleFromQueue(env: DaqSampleEnvelope): void {
     this.consumedCount++
     if (!this.running) return
