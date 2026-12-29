@@ -128,12 +128,21 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
-      version: 'v0.39.1',
+      version: 'v0.39.2',
       date: '2026-12-29',
-      title: '内置 MCP 插件、R72 实机闭环与采集调度修复',
+      title: '内置 MCP 适配插件与采集调度/模拟器修复',
       points: [
         '内置 mcp-adapter 自启 Streamable HTTP MCP 服务（297 工具与 stdio 同源），支持外部 Agent harness 控制 Agent 与产线节点配置；9 个内置 skills 适配纯 MCP 驱动。',
-        '真实 OpenPLC 寄存器节点与两轮受治理闭环试验、人工裁决固化 v2；共享链路扫描轮转与实时读数迟到覆盖保护；RTU 分片写与断链恢复修复。',
+        '共享链路扫描轮转与最长等待优先、实时读数迟到覆盖保护；Modbus RTU 分片写与断链恢复修复。',
+      ],
+    },
+    {
+      version: 'v0.39.1',
+      date: '2026-12-29',
+      title: 'R72 真实场景闭环优化验收与桌面 CUA 作业',
+      points: [
+        '真实 OpenPLC 寄存器节点与配方开跑 3/3 回读；两轮真实模型受治理试验（冷启动查史 → Z3 216→218 keep；查史/记忆学习 + 非空 historyRefs → 218→219 uncertain）；人工裁决固化 v2 并整批 3/3 独立回读。',
+        '调控档案、查询回执与跨会话语义记忆执行中可检索；HITL 经桌面端 Computer Use 批准/拒绝。仅软件控制器在环/SIL 证据。',
       ],
     },
     {
@@ -266,12 +275,21 @@ const en: Copy = {
   releaseTitle: 'Source changes and downloads',
   releases: [
     {
-      version: 'v0.39.1',
+      version: 'v0.39.2',
       date: '2026-12-29',
-      title: 'Built-in MCP plugin, R72 closed loop and DAQ fixes',
+      title: 'Built-in MCP adapter plugin and DAQ/simulator fixes',
       points: [
         'Built-in mcp-adapter starts a Streamable HTTP MCP server (297 shared tools) for external agent harnesses; all 9 skills are MCP-first.',
-        'Real OpenPLC governed trials and operator-adjudicated v2 update; rotating DAQ scan scheduling and stale-snapshot protection; RTU fragmented-write and reconnect fixes.',
+        'Rotating longest-waiting DAQ scheduling and stale-snapshot protection; RTU fragmented-write and reconnect fixes.',
+      ],
+    },
+    {
+      version: 'v0.39.1',
+      date: '2026-12-29',
+      title: 'R72 real-scenario closed-loop acceptance and desktop CUA operations',
+      points: [
+        'Real OpenPLC register nodes and recipe start with 3/3 readback; two governed real-model trials (cold-start history → Z3 216→218 keep; history/memory learning with non-empty historyRefs → 218→219 uncertain); operator-adjudicated v2 update and full-batch 3/3 independent readback.',
+        'Tuning records, lookup receipts and cross-session semantic memories retrievable during execution; HITL approved/rejected via desktop Computer Use. SIL/software-controller evidence only.',
       ],
     },
     {
