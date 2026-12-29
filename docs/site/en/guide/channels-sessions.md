@@ -6,6 +6,15 @@
 
 In the Workbench, follow **Workflow Workspace → Channel → Session**. The selected Channel’s sidebar groups sessions by registered working directory and appends another page only when you select **Load more sessions**. The Workspace is a navigation layer; it does not change the runtime model or permissions below. See the [Workbench guide](./harness-ui.md).
 
+## Inspect a production line from Chat
+
+1. Create a channel in integrated mode and select a line you can access. Leave it blank to link one later in channel settings.
+2. Add members and configure their tools and product scope. Check units, sample times, data quality and the active batch. Linking a line grants no device write access by itself.
+3. Workspaces open in Chat. Press 7 for Files & IDE or 2 to return to Chat. Shortcuts pause in text inputs. You can also open the workspace with `?view=ide` or `?view=chat`.
+4. Expand tool activity to inspect results. Check the journal and independent readback before taking further action on an unconfirmed write. Avoid automatic retries.
+
+For an OpenPLC demonstration, check that the service’s `AW_HOST_BASE_URL` points to your local process simulator. Inspect the timestamp, link, operating state and trip status in `/api/snapshot`. If a missing snapshot blocks a write, keep the denial record and diagnose the connection. Align sampling times when comparing Modbus and OPC UA values.
+
 ## The three-layer object model
 
 | Layer | Role | Key fact |
