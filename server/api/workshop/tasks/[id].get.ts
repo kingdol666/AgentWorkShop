@@ -37,5 +37,8 @@ export default defineApiHandler(async (event) => {
     throw new AppError(404, 'NOT_FOUND', `任务 ${taskId} 不属于 channel ${expectChannelId}`)
   }
   manager.getChannelForUser(task.channelId, user.id)
+  if (!manager.canReadWorkProjectTask(task.channelId, task, user)) {
+    throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
+  }
   return task
 })

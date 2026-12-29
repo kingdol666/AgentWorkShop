@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { peerCanReceiveSession, peerSessionScopes, type WsPeer } from '../server/api/workshop/ws/shared'
+import { createChannelAgentRepo } from '../server/services/workshop/db/channel-agent.repo'
 import { createChannelEventRepo } from '../server/services/workshop/db/channel-event.repo'
 import { createChannelMemberRepo } from '../server/services/workshop/db/channel-member.repo'
 import { createChannelRepo } from '../server/services/workshop/db/channel.repo'
@@ -67,7 +68,7 @@ test('legacy public/member state cannot grant project access or dispatch, and ma
     channelMembers.upsert({ channelId: channel.id, userId: actor.id, role: 'member', status: 'active' })
   }
   const project = createSessionWorkProjectRepo(db).create({ ownerId: owner.id, name: 'Project', rootPath: '/unused-fixture' })
-  const bound = sessions.create({ channelId: channel.id, memberMap: {}, createdBy: owner.id, workProjectId: project.id, visibility: 'channel' })
+  const bound = sessions.create({ channelId: channel.id, memberMap: { base: 'private-clone' }, createdBy: owner.id, workProjectId: project.id, visibility: 'channel' })
   assert.equal(bound.visibility, 'private')
   assert.equal(sessions.setVisibility(bound.id, 'channel'), false)
   // Model persisted state from before owner-only access was enforced.
@@ -78,7 +79,7 @@ test('legacy public/member state cannot grant project access or dispatch, and ma
   const missing = sessions.create({ channelId: channel.id, memberMap: {}, createdBy: owner.id, workProjectId: 'missing' })
   const managed = sessions.create({ channelId: channel.id, memberMap: {}, createdBy: owner.id, workDirectoryMode: 'managed', visibility: 'channel' })
   const manager = Object.assign(Object.create(ManagerA2A.prototype) as ManagerA2A, {
-    deps: { db, repos: { channels, channelMembers } },
+    deps: { db, repos: { channels, channelMembers, channelAgents: createChannelAgentRepo(db) } },
     sessionMemberRepo: () => members,
     sessionRepo: () => sessions,
   })
@@ -92,7 +93,14 @@ test('legacy public/member state cannot grant project access or dispatch, and ma
   assert.throws(() => manager.inviteSessionMembers({ channelId: channel.id, sessionId: bound.id, actor: owner, userIds: [member.id] }), { code: 'WORK_PROJECT_PRIVATE' })
   assert.throws(() => manager.acceptSessionInvite(bound.id, invited), { code: 'INVITE_NOT_FOUND' })
   assert.deepEqual(manager.listSessionInvites(invited.id), [])
+  const privateSessionTask = { sessionId: bound.id, assigneeId: 'ordinary-agent' }
+  const privateAgentTask = { assigneeId: 'private-clone' }
+  assert.equal(manager.canReadWorkProjectTask(channel.id, privateSessionTask, owner), true)
+  assert.equal(manager.canReadWorkProjectTask(channel.id, privateAgentTask, owner), true)
   for (const actor of [channelOwner, member, invited, admin]) {
+    assert.equal(manager.canReadWorkProjectTask(channel.id, privateSessionTask, actor), false)
+    assert.equal(manager.canReadWorkProjectTask(channel.id, privateAgentTask, actor), false)
+    assert.equal(manager.canReadWorkProjectTask(channel.id, { sessionId: managed.id, assigneeId: 'ordinary-agent' }, actor), true)
     const access = manager.sessionAccessOf(channel.id, bound.id, actor)
     assert.deepEqual([access.canRead, access.canPost, access.canManage, access.canJoin], [false, false, false, false])
     assert.throws(() => manager.sessionWorkspaceAccess(channel.id, bound.id, actor), { code: 'SESSION_WORKSPACE_FORBIDDEN' })

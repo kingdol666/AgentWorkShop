@@ -45,6 +45,17 @@ test('资源详情与任务 handler 先验身份再查资源', () => {
   }
 })
 
+test('用户任务详情在频道检查后复用列表的项目可见性，隐藏任务按 404 处理', () => {
+  const list = read('server/api/workshop/channels/[id]/tasks/index.get.ts')
+  const detail = read('server/api/workshop/tasks/[id].get.ts')
+  assert.match(list, /\.filter\(task => manager\.canReadWorkProjectTask\(channelId, task, user\)\)/)
+  const agent = firstIndex(detail, /return manager\.getTask\(caller\.channelId, caller\.id, taskId\)/)
+  const auth = firstIndex(detail, /resolveUser\(event\)/)
+  const channel = firstIndex(detail, /manager\.getChannelForUser\(task\.channelId, user\.id\)/)
+  const guard = firstIndex(detail, /if \(!manager\.canReadWorkProjectTask\(task\.channelId, task, user\)\)\s*\{\s*throw new AppError\(404, 'NOT_FOUND'/)
+  assert.ok(agent < auth && auth < channel && channel < guard && guard < firstIndex(detail, /return task\b/))
+})
+
 test('A2A RPC message/send 先验发送方 token 再判目标;agent/getCard 与 HTTP card 共用公开开关', () => {
   const rpc = read('server/api/workshop/a2a/[agentId]/rpc/index.post.ts')
   const send = rpc.slice(rpc.indexOf('case \'message/send\':'), rpc.indexOf('case \'agent/getCard\':'))
