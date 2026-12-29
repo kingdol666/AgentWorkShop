@@ -39,7 +39,10 @@ const form = defineModel<DaqAddNodeForm>('form', { required: true })
         {{ $t('daq.k19rioqa024') }}
       </h3>
 
-      <div class="seg-row">
+      <div
+        class="seg-row"
+        :inert="form.saving"
+      >
         <button
           class="seg"
           :class="{ on: form.scenario === 'mock' }"
@@ -56,7 +59,10 @@ const form = defineModel<DaqAddNodeForm>('form', { required: true })
         </button>
       </div>
 
-      <div class="f-grid">
+      <div
+        class="f-grid"
+        :inert="form.saving"
+      >
         <label class="f">
           <span>{{ $t('daq.k1fsgerc027') }}</span>
           <select
@@ -125,7 +131,10 @@ const form = defineModel<DaqAddNodeForm>('form', { required: true })
         >
           {{ lineMissing ? $t('daq.addLineMissing') : $t('daq.addLineHint') }}
         </p>
-        <div class="f-grid">
+        <div
+          class="f-grid"
+          :inert="form.saving"
+        >
           <label class="f">
             <span>{{ $t('daq.k1kt87rx030') }}</span>
             <select
@@ -146,6 +155,7 @@ const form = defineModel<DaqAddNodeForm>('form', { required: true })
         <div
           v-if="form.fields.length"
           class="f-grid driver-form"
+          :inert="form.saving"
         >
           <label
             v-for="f in form.fields"
