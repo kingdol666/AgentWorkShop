@@ -31,6 +31,14 @@ See [docs/mcp.md](../mcp.md) (Chinese, authoritative) for the full reference. Su
 - **Agent-token bridge compatibility (unreleased, unmerged, under review)**: the separate `aw-mcp-bridge.mjs` token identifies an agent, not a trusted turn. Its list filters and invocation rejects observe-blocked hazardous tools and `team_grant_nodes`, `team_revoke_nodes`, `dispatch_task`, `create_team_agent`, `update_team_agent`, and `remove_team_agent`. Plugin tools pass this layer only with explicit `riskClass: 'read'`; omitted, `write`, and `admin` are filtered and denied. Do not mislabel tools with side effects as read-only; role, channel and other governance checks still apply. The user-token industrial MCP path is distinct and remains subject to its own permissions and gates.
 - **Delegation (unreleased, unmerged source under review)**: on a supported lead path, explicitly call `team_grant_nodes` first when needed, then `dispatch_task` without `grant_node_ids` or `grantNodeIds`; a non-null combined grant is rejected. These are not atomic: a failed dispatch does not roll back an earlier grant, which should be reviewed and revoked if appropriate. Grants default to `manual`; explicit `auto` requires `confirm: true`.
 - **OMP boundary (unreleased, unmerged source under review)**: an aborted native work or supervision turn retires its process. Reliable per-turn provenance for late frames after normal completion on a reused process remains unresolved. These current-source details are not evidence of physical HIL or a security pass.
+- **Task lookup**. Check `tools/list` for `taskId`, `limit` and `offset` in `aw_task_list`.
+  When available, pass `channelId` and `taskId` to find one visible task. For a list, start with
+  `{"channelId":"…","limit":20,"offset":0}` and pass back `nextOffset` until it is `null`.
+  The limit is 1–100. A page can be shorter for large records. Pages are not snapshots.
+  If tasks are added, removed or reordered, rescan and deduplicate by ID.
+  Passing only `channelId` still returns an array. Entries with `_summary: true` contain status summaries.
+  In 0.39.7 a long list may omit trailing tasks. Save the task ID and verify the status by ID in an
+  authorized channel or project session before retrying. A missing entry does not establish failure.
 - **Skills**: all nine skills in `skills/` (`aw-node-bind`, `aw-opt-channel`, `aw-plugin-dev`,
   `aw-line-onboarding`, `aw-protocol-onboarding`, `aw-plc-sim-twin`, `aw-doc-to-project`,
   `aw-system-acceptance`, `aw-live-acceptance-round`) are MCP-plugin-adapted and mirrored to

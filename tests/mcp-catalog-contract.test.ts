@@ -8,6 +8,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildCatalogTools, filterToolsByGroups } from '../mcp/catalog/index.mjs'
+import { ok, truncateToolResult } from '../mcp/catalog/helpers.mjs'
 import { buildToolDefs } from '../mcp/aw-mcp-server.mjs'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -144,6 +145,87 @@ test('stdio buildToolDefs 与插件共享 catalog 工具面完全一致;tool_gro
   const core = filterToolsByGroups(all, 'core')
   assert.ok(core.length >= 50 && core.length < all.length)
   assert.equal(filterToolsByGroups(all, 'all').length, all.length)
+})
+
+const taskList = buildCatalogTools().find((t: { name: string }) => t.name === 'aw_task_list')!
+const channelTasks = Array.from({ length: 25 }, (_, index) => ({
+  id: `task-${index}`, channelId: 'c', sessionId: 's', title: `任务 ${index}`,
+  state: index === 24 ? 'COMPLETED' : 'WORKING', progress: index === 24 ? 100 : 0,
+  createdAt: '2026-01-01T12:00:00Z', updatedAt: '2026-01-02T12:00:00Z',
+  history: [{ text: 'x'.repeat(3900) }],
+}))
+
+async function listTasks(data: unknown[], args: Record<string, unknown> = {}) {
+  const raw = await taskList.run({ channelId: 'c', ...args }, {
+    callPlatform: async (method: string, path: string) => {
+      assert.equal(method, 'GET')
+      assert.equal(path, '/api/workshop/channels/c/tasks')
+      return { ok: true, data }
+    },
+  })
+  const result = truncateToolResult(raw, 100_000)
+  assert.ok(!result.isError, result.content[0].text.slice(0, 120))
+  assert.ok(result.content[0].text.length <= 100_000)
+  return JSON.parse(result.content[0].text)
+}
+
+test('aw_task_list 保留小数组，超限时仍能看到末尾完成任务并按 id 提取详情', async () => {
+  assert.equal(JSON.parse(truncateToolResult(ok(channelTasks)).content[0].text).length, 24)
+  assert.deepEqual(await listTasks(channelTasks.slice(0, 2)), channelTasks.slice(0, 2))
+  const summaries = await listTasks(channelTasks)
+  assert.equal(summaries.length, 25)
+  const { history: _history, ...last } = channelTasks[24]!
+  assert.deepEqual(summaries[24], { ...last, _summary: true })
+  assert.deepEqual(await listTasks(channelTasks, { taskId: 'task-24' }), [channelTasks[24]])
+  assert.deepEqual(await listTasks(channelTasks, { taskId: 'task-1' }), [channelTasks[1]])
+  assert.deepEqual(await listTasks(channelTasks, { taskId: 'missing' }), [])
+})
+
+test('aw_task_list 大页及超大单条经过传输截断保护后仍可无遗漏连续翻页', async () => {
+  const huge = { ...channelTasks[4]!, history: [{ text: 'x'.repeat(110_000) }] }
+  const data = channelTasks.with(4, huge)
+  const seen: string[] = []
+  let offset = 0
+  for (;;) {
+    const page = await listTasks(data, { limit: 25, offset })
+    assert.equal(page.total, data.length)
+    assert.ok(page.items.length > 0 && page.items.length <= 25)
+    for (const task of page.items) seen.push(task.id)
+    if (page.nextOffset === null) break
+    assert.equal(page.nextOffset, seen.length)
+    assert.ok(page.nextOffset < data.length)
+    offset = page.nextOffset
+  }
+  assert.deepEqual(seen, data.map(t => t.id))
+  const [summary] = await listTasks(data, { taskId: huge.id })
+  assert.equal(summary._summary, true)
+  assert.equal(summary.state, huge.state)
+  assert.deepEqual(await listTasks([], { paged: '1' }), { items: [], total: 0, nextOffset: null })
+  assert.deepEqual(await listTasks(data, { offset: 24 }), { items: [data[24]], total: 25, nextOffset: null })
+})
+
+test('aw_task_list 拒绝非法参数，遵守频道授权，摘要仍过大时明确提示分页', async () => {
+  let calls = 0
+  const denied = { callPlatform: async () => {
+    calls++
+    return { ok: false, status: 403, message: 'forbidden', data: channelTasks }
+  } }
+  for (const args of [
+    { taskId: ' ' }, { taskId: 'x'.repeat(257) }, { taskId: 1 }, { paged: true }, { paged: '2' },
+    { limit: 0 }, { limit: 101 }, { limit: 1.5 }, { limit: '1' }, { offset: -1 }, { offset: null }, { offset: Number.MAX_SAFE_INTEGER + 1 },
+  ]) {
+    assert.equal((await taskList.run({ channelId: 'c', ...args }, denied)).isError, true)
+  }
+  assert.equal(calls, 0)
+  const refused = await taskList.run({ channelId: 'c', taskId: 'task-24' }, denied)
+  assert.equal(calls, 1)
+  assert.equal(refused.isError, true)
+  assert.equal(refused.content[0].text, 'HTTP 403: forbidden')
+  const data = Array.from({ length: 1000 }, (_, index) => ({ ...channelTasks[0], history: [], id: String(index) }))
+  const big = await taskList.run({ channelId: 'c' }, { callPlatform: async () => ({ ok: true, data }) })
+  assert.equal(big.isError, true)
+  assert.match(big.content[0].text, /paged/)
+  assert.equal((await listTasks(data, { paged: '1' })).nextOffset, 30)
 })
 
 test('MCP 工具公布真实 JSON 参数类型，拒绝把字符串 false 当成启用', async () => {

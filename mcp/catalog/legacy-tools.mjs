@@ -2,7 +2,7 @@
  * mcp/catalog/legacy-tools.mjs —— 既有 aw 工业 MCP 工具的无损迁移(原名/原参/原返回契约)。
  * 统一以 rt(会话 state 扩展)访问平台,与 stdio 和插件 Streamable HTTP 共用同一实现。
  */
-import { queryOf, omit, obj, s, b, n, arr, rec, en, ok, fail } from './helpers.mjs'
+import { queryOf, omit, pick, obj, s, b, n, i, arr, rec, en, ok, fail } from './helpers.mjs'
 import { INVOKE_TIMEOUT_MS } from './http.mjs'
 
 /** legacy REST 工具片段(原行为:GET 不带 body;非 GET body 默认透传 args) */
@@ -37,6 +37,33 @@ function sampleTime(value) {
   const day = Date.parse(text.slice(0, 10))
   if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== text.slice(0, 10)) return NaN
   return Date.parse(text)
+}
+
+// Both transports truncate at 100k characters. A top-level array cannot carry
+// truncation metadata, so fit the whole list or explicitly ask for pagination.
+function taskListResult(tasks, args) {
+  const { limit = 30, offset = 0 } = args
+  const paged = args.paged === '1' || args.limit !== undefined || args.offset !== undefined
+  const render = (items) => {
+    const end = offset + items.length
+    return ok(paged ? { items, total: tasks.length, nextOffset: end < tasks.length ? end : null } : items)
+  }
+  const fits = result => result.content[0].text.length <= 100_000
+  let items = paged ? tasks.slice(offset, offset + limit) : tasks
+  let result = render(items)
+  // Shorten only the tail, computing nextOffset from the actual page length.
+  while (paged && !fits(result) && items.length > 1) {
+    items = items.slice(0, Math.ceil(items.length / 2))
+    result = render(items)
+  }
+  if (fits(result)) return result
+  const summaries = render(items.map(task => ({
+    ...pick(task, ['id', 'channelId', 'sessionId', 'parentId', 'assigneeId', 'state', 'progress', 'progressDerived', 'pausedAt', 'createdAt', 'updatedAt']),
+    title: task.title?.slice(0, 256),
+    _summary: true,
+  })))
+  if (fits(summaries)) return summaries
+  return fail(items.length > 1 ? '任务摘要超出单次返回上限，请传 paged="1" 分页或 taskId 精确查询。' : '单条任务摘要超出单次返回上限。')
 }
 
 function buildLegacyTools() {
@@ -449,12 +476,25 @@ function buildLegacyTools() {
     },
     {
       name: 'aw_task_list',
-      description: '频道任务列表(轮询状态用)。{ channelId }。',
-      inputSchema: obj({ channelId: s('频道 id') }, ['channelId']),
+      description: '频道任务列表。默认返回数组，可按 taskId 精确筛选。传 paged="1" 或 limit/offset 返回 {items,total,nextOffset}，按 nextOffset 续查至 null。超限时缩短分页或返回 _summary=true 的任务摘要。',
+      inputSchema: obj({
+        channelId: s('频道 id'),
+        taskId: s('仅返回指定任务，未匹配则为空数组', { minLength: 1, maxLength: 256 }),
+        paged: en('传 "1" 启用分页', ['0', '1']),
+        limit: i('每页最多条数(默认 30)', { minimum: 1, maximum: 100 }),
+        offset: i('起始位置(默认 0)，续查传上一页 nextOffset', { minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+      }, ['channelId']),
       run: async (args, rt) => {
-        const r = await rt.callPlatform('GET', `/api/workshop/channels/${args.channelId}/tasks`, undefined)
+        const { channelId, taskId, paged, limit, offset } = args
+        if (typeof channelId !== 'string' || !channelId.trim() || channelId === '.' || channelId === '..') return fail('无效的 channelId')
+        if (taskId !== undefined && (typeof taskId !== 'string' || !taskId.trim() || taskId.length > 256)) return fail('taskId 必须为 1–256 字符的非空字符串')
+        if (paged !== undefined && paged !== '0' && paged !== '1') return fail('paged 必须为 "0" 或 "1"')
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) return fail('limit 必须为 1–100 的整数')
+        if (offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0)) return fail('offset 必须为非负安全整数')
+        const r = await rt.callPlatform('GET', `/api/workshop/channels/${encodeURIComponent(channelId)}/tasks`, undefined)
         if (!r.ok) return fail(`HTTP ${r.status}: ${r.message}`)
-        return ok(r.data)
+        if (!Array.isArray(r.data)) return fail('频道任务列表响应格式异常')
+        return taskListResult(taskId === undefined ? r.data : r.data.filter(task => task.id === taskId), args)
       },
     },
     {
