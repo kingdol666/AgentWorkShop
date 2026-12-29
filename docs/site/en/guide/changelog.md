@@ -1,8 +1,13 @@
+## v0.39.7 — Memory Center startup (2026-12-30)
+
+- The browser loads ECharts when you open the memory graph. Rendering the default list on the server skips the chart modules, reducing the risk of delays to sampling and health checks during the first visit.
+
 ## v0.39.6 — Reviewing tuning evidence and desktop upgrades (2026-12-30)
 
 - **Parameter experience.** Underpowered, confounded and unassessed trials no longer count as supporting evidence. The same rule applies to historical results. Queries distinguish missing DAQ evidence from expired raw samples.
 - **Direct writes.** History uses a fresh readback when available, then a labeled cached setpoint, otherwise an unknown value. Returning to the recipe setpoint remains visible. Expand a live write in Operations to retrieve the matching audit detail with your current access rights.
 - **Operating guide.** Follow a simulated trial through readback and review, then cite it in a later task. Both languages now link to Tuning history from Industrial operations.
+- **Document spaces.** Startup maintenance invokes the parser only when documents are queued. The parser loads the libraries required for each file format on demand.
 - **Desktop maintenance.** Check a Docker-free installation before and after restart and identify which project plugins need separate deployment.
 
 ## v0.39.5 — Docker-free operation and acquisition recovery (2026-12-29)
