@@ -18,6 +18,8 @@ import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
 import { tsdbPath } from '../storage/maintenance'
 
 export interface ActiveLineRun {
+  /** 开线下发中的临时占位，仅供控制联锁和停线使用，不得采集或在重启后恢复。 */
+  starting?: true
   lineId: string
   runId: string
   recipeId: string
@@ -48,7 +50,7 @@ function restore(): void {
     const arr: unknown = loadJsonFile(PERSIST_PATH, null)
     if (!Array.isArray(arr)) return
     for (const run of arr as ActiveLineRun[]) {
-      if (run?.lineId && run.runId && run.recipeId) registry().set(run.lineId, run)
+      if (run?.lineId && run.runId && run.recipeId && !run.starting) registry().set(run.lineId, run)
     }
   }
   catch {
@@ -59,7 +61,7 @@ function restore(): void {
 /** 结构性变更落盘(开跑/停线;非热路径) */
 function persist(): void {
   try {
-    saveJsonFileAtomic(PERSIST_PATH, getAllActiveLineRuns())
+    saveJsonFileAtomic(PERSIST_PATH, getAllActiveLineRuns().filter(run => !run.starting))
   }
   catch {
     // 落盘失败不阻断主流程:内存窗口仍是权威;下次结构性变更再试
@@ -79,6 +81,12 @@ function registry(): Map<string, ActiveLineRun> {
 export function getActiveLineRun(lineId?: string): ActiveLineRun | null {
   if (!lineId) return null
   return registry().get(lineId) ?? null
+}
+
+/** 单独收紧采集窗口，开线写入仍须按原批次做联锁和审计。 */
+export function getSamplingLineRun(lineId?: string): ActiveLineRun | null {
+  const run = getActiveLineRun(lineId)
+  return run?.starting ? null : run
 }
 
 export function getAllActiveLineRuns(): ActiveLineRun[] {

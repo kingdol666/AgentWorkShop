@@ -175,6 +175,11 @@ const opt = useDaqOptimizations()
           {{ zh ? "采集控制器" : "DAQ controller" }}
         </a>
         <span
+          v-if="daq.loaded && !daq.error && daq.meta.infra?.mode === 'embedded' && !daq.meta.infra.degraded"
+          class="badge"
+          :title="$t('daq.embeddedDetails')"
+        >{{ $t('daq.embeddedMode') }}</span>
+        <span
           v-if="daq.loaded && !daq.error"
           class="badge"
           :title="$t('daq.k1tsdbtip133')"

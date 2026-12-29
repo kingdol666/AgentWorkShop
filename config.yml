@@ -12,7 +12,7 @@
 app:
   name: AgentWorkShop
   title: AgentWorkShop
-  version: 0.39.4
+  version: 0.39.5
   description: 基于 Nuxt 4 的配置驱动运行范式
 
 # 运行模式（dev/prod 实际由启动命令决定，此处仅作运行时展示）
@@ -65,12 +65,13 @@ daq:
   #   embedded = 内置后端(SQLite 时序库 + 进程内队列 + 磁盘对象存储),零外部依赖,
   #              不需要 Docker/MQTT/Timescale,桌面端与单机演示默认;
   #   external = 必须使用外部 MQTT/Timescale(设置 DAQ_TSDB_URL/DAQ_MQTT_URL 环境变量时强制);
-  #   auto     = 探测外部地址,不通则按 startInfrastructure 尝试 Docker,仍不通 → 降级停采。
+  #   auto     = 仅新建的默认本机栈在 Docker 或编排文件缺失时回退并保留内置库。已有外置库断线时报告故障。
   mode: embedded
   startInfrastructure: auto
   mqtt:
     host: 127.0.0.1
     port: 1883
+    secure: false # 启用 TLS 时同时配置对应的服务端口
   timescale:
     host: 127.0.0.1
     port: 5432

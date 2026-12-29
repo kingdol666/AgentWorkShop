@@ -281,15 +281,15 @@ const PS_FORMAT = '{{.Names}}|{{.State}}|{{.Label "com.docker.compose.project"}}
 
 /** Docker 命令行适配(可注入,单测用假的替代) */
 export function createDockerCli({ exec = execFileAsync } = {}) {
-  const run = (args, timeout) => exec('docker', args, { timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
+  const run = (args, timeout) => exec('docker', args, { timeout, killSignal: 'SIGKILL', windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
   const cli = {
     lastError: null,
     /** 一次 ps + 一次 volume ls 取全量清单;守护进程没起来等失败时返回 null */
     async inventory() {
       try {
         const [ps, volumes] = await Promise.all([
-          run(['ps', '-a', '--format', PS_FORMAT], 20_000),
-          run(['volume', 'ls', '--format', '{{.Name}}'], 20_000),
+          run(['ps', '-a', '--format', PS_FORMAT], 4000),
+          run(['volume', 'ls', '--format', '{{.Name}}'], 4000),
         ])
         return parseInventory(ps.stdout, volumes.stdout)
       }
@@ -301,7 +301,7 @@ export function createDockerCli({ exec = execFileAsync } = {}) {
     /** 读容器的环境变量(停止的容器也读得到);读不到返回 null */
     async containerEnv(name) {
       try {
-        const { stdout } = await run(['inspect', name, '--format', '{{json .Config.Env}}'], 10_000)
+        const { stdout } = await run(['inspect', name, '--format', '{{json .Config.Env}}'], 3000)
         const env = {}
         for (const kv of JSON.parse(stdout)) {
           const i = kv.indexOf('=')
@@ -344,6 +344,15 @@ export function startComposeDetached({ args, cwd, env, logFile }) {
 
 export function planFilePath(dataDir) {
   return join(dataDir, PLAN_FILE)
+}
+
+export function embeddedFallbackPath(dataDir) {
+  return join(dataDir, 'daq-embedded-fallback.json')
+}
+
+/** 自动回退后保留本机采集历史。已明确规划外置栈时以外置规划为准。 */
+export function hasEmbeddedFallback(dataDir) {
+  return existsSync(embeddedFallbackPath(dataDir)) && !existsSync(planFilePath(dataDir))
 }
 
 /** 读上次的规划;不存在、损坏或版本不符都按"没有"处理,不影响启动 */

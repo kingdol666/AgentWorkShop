@@ -1,4 +1,4 @@
-import type { DaqNodeView } from '#shared/daq-protocol'
+import type { DaqNodeView } from './daq-protocol'
 
 export const daqStateLabel = {
   ok: 'daq.k41k5c062',

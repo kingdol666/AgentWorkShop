@@ -5,7 +5,7 @@
  * 绘制指令的唯一所有者仍是那个 composable,本组件只负责把 <canvas> 挂上去。
  */
 import { formatLocalClock, formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
-import { isLiveReading, type RowState } from '@/app/utils/daq-state'
+import { isLiveReading, type RowState } from '#shared/daq-state'
 import type { DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
 import type { DaqTemplateDef } from '#shared/daq-protocol'
 

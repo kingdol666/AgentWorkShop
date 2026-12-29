@@ -39,10 +39,10 @@ export default defineRawApiHandler(async (event) => {
     lines.push(
       { name: 'awshop_daq_running', help: 'DAQ controller running(1=运行中)', value: s.running ? 1 : 0 },
       { name: 'awshop_daq_nodes_total', help: 'DAQ nodes registered', value: num(s.nodesTotal) },
-      { name: 'awshop_daq_nodes_online', help: 'DAQ nodes enabled', value: num(s.nodesOnline) },
+      { name: 'awshop_daq_nodes_online', help: 'DAQ nodes with live readings on active lines', value: num(s.nodesOnline) },
       { name: 'awshop_daq_produced_total', help: 'Samples produced by runtimes', value: num(s.produced) },
       { name: 'awshop_daq_consumed_total', help: 'Samples consumed from queue', value: num(s.consumed) },
-      { name: 'awshop_daq_dropped_total', help: 'Samples dropped(queue lost + late frames)', value: num(s.dropped) },
+      { name: 'awshop_daq_dropped_total', help: 'Samples lost in transport or rejected on receipt', value: num(s.dropped) },
       { name: 'awshop_daq_samples_stored_total', help: 'Samples persisted to tsdb', value: num(s.samplesStored) },
       { name: 'awshop_daq_tsdb_dropped_total', help: 'Samples dropped by tsdb writer', value: num(s.tsdbDropped) },
       { name: 'awshop_daq_alarms_raised_total', help: 'Alarms raised(edge-trigger, idempotent)', value: num(s.alarmsRaised) },

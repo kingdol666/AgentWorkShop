@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   INSTALL_WAIT_POLL_MS,
   INSTALL_WAIT_TIMEOUT_MS,
+  confirmStageIdle,
   detectRunningInstaller,
   installerProbeArgs,
   powershellProbePath,
@@ -62,6 +63,24 @@ test('a failed probe resolves to "no installer" so boot stays fail-closed', asyn
   assert.equal(await detectRunningInstaller({ execFileImpl: (file, args, opts, cb) => cb(new Error('no powershell'), '', '') }), false)
   assert.equal(await detectRunningInstaller({ execFileImpl: (file, args, opts, cb) => cb(null, '', '') }), false)
   assert.equal(await detectRunningInstaller({ execFileImpl: (file, args, opts, cb) => cb(null, '  79144\n', '') }), true)
+})
+
+test('failed stage isolation requires an affirmative idle probe covering NSIS, helpers and reparse points', async () => {
+  assert.equal(await confirmStageIdle({ execFileImpl: (file, args, opts, cb) => cb(new Error('timeout'), 'idle', '') }), false)
+  assert.equal(await confirmStageIdle({ execFileImpl: (file, args, opts, cb) => cb(null, '', '') }), false)
+  assert.equal(await confirmStageIdle({ execFileImpl: (file, args, opts, cb) => cb(null, 'busy', '') }), false)
+  assert.equal(await confirmStageIdle({
+    execFileImpl: (file, args, opts, cb) => {
+      assert.equal(file, powershellProbePath())
+      assert.equal(opts.timeout, 15_000)
+      assert.equal(opts.windowsHide, true)
+      const command = args.at(-1)
+      assert.match(command, /Get-CimInstance Win32_Process .*AgentWorkShop-Setup%.*wscript\.exe.*cscript\.exe/)
+      assert.match(command, /update-\(stage\|apply\)-helper-/)
+      assert.match(command, /FileAttributes\]::ReparsePoint/)
+      cb(null, 'idle\r\n', '')
+    },
+  }), true)
 })
 
 test('boot waits for a running installer and resumes main only when files are complete', () => {

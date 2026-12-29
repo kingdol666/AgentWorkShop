@@ -13,7 +13,7 @@ import { useDaqStream, type DaqNodeLive } from '@/app/composables/workshop/useDa
 import { useDcwStream } from '@/app/composables/workshop/useDcwStream'
 import { useDeviceTwins } from '@/app/composables/workshop/useDeviceTwins'
 import { apiErrorMessage } from '@/app/utils/api-error'
-import { daqStateLabel, isLiveReading, type RowState } from '@/app/utils/daq-state'
+import { daqStateLabel, isLiveReading, type RowState } from '#shared/daq-state'
 import { formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 import { daqKeyFromRef } from '#shared/daq-protocol'
 

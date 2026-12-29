@@ -9,7 +9,7 @@
  * daq REST 路由装配点统一改为调用它(端口先于控制器任何使用就位)。
  */
 import { deviceScenePayload, getDeviceTwinRepo } from '../assets/device-twin.repo'
-import { bumpTaggedSamples, getActiveLineRun, getAllActiveLineRuns } from '../dcw/line-run'
+import { bumpTaggedSamples, getAllActiveLineRuns, getSamplingLineRun } from '../dcw/line-run'
 import { getDcwLineRepo } from '../dcw/dcw-line.repo'
 import { getDcwRecipeRepo } from '../dcw/dcw-recipe.repo'
 import { bindDaqBroadcast } from './daq-controller'
@@ -43,11 +43,11 @@ const telemetryImpl: DaqHostPorts['telemetry'] = {
 
 const lineRunImpl: DaqHostPorts['lineRun'] = {
   activeRun(lineId): ActiveRunSnapshot | null {
-    const run = getActiveLineRun(lineId ?? undefined)
+    const run = getSamplingLineRun(lineId ?? undefined)
     return run ? { lineId: run.lineId, runId: run.runId, recipeId: run.recipeId, productId: run.productId } : null
   },
   hasAnyActiveRun() {
-    return getAllActiveLineRuns().length > 0
+    return getAllActiveLineRuns().some(run => !run.starting)
   },
   recipeWindow(recipeId, nodeId) {
     const w = getDcwRecipeRepo().byId(recipeId)?.daqWindows?.find(x => x.nodeId === nodeId)

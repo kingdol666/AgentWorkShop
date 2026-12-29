@@ -40,6 +40,81 @@ test('runtime TSDB write failure is surfaced as degraded infra (reconnect trigge
   assert.match(status.lastError ?? '', /simulated pool disconnect/)
 })
 
+test('失联后重试和待刷帧仍写原库,停采换装要等待写入完成', async (t) => {
+  const state = globalThis as unknown as { __daqTsdbState: { current: ReturnType<typeof getTsdb> } }
+  const original = getTsdb()
+  const ctrl = getDaqController() as unknown as {
+    tsdbBuffer: unknown[]
+    frameBuffer: unknown[]
+    flushTsdb: () => Promise<void>
+    flushBufferedWrites: () => Promise<void>
+  }
+  t.after(() => {
+    state.__daqTsdbState.current = original
+  })
+  const writes: string[] = []
+  const placeholder = {
+    backend: 'sqlite-emulated',
+    writeSamples: async () => writes.push('placeholder-sample'),
+    writeFrames: async () => writes.push('placeholder-frame'),
+  } as unknown as ReturnType<typeof getTsdb>
+  state.__daqTsdbState.current = {
+    backend: 'timescale',
+    writeSamples: async () => {
+      writes.push('external-sample')
+      if (writes.length === 1) {
+        state.__daqTsdbState.current = placeholder
+        throw new Error('simulated outage during live write')
+      }
+      return 1
+    },
+    writeFrames: async () => writes.push('external-frame'),
+  } as unknown as ReturnType<typeof getTsdb>
+  ctrl.tsdbBuffer.push({ nodeId: 'test', tsMs: Date.now(), value: 42, state: 'ok' })
+  ctrl.frameBuffer.push({ nodeId: 'test', tsMs: Date.now() })
+  const writing = ctrl.flushTsdb()
+  await ctrl.flushBufferedWrites()
+  assert.deepEqual(writes, ['external-sample', 'external-sample', 'external-frame'])
+  await writing
+})
+
+test('外置库离线时禁止用占位 SQLite 做图像 GC、保留期清理', async (t) => {
+  const { sweepObjectGcOnce } = await import('../server/services/workshop/daq/objectstore/gc')
+  const { tsdbSweepAll } = await import('../server/services/workshop/daq/storage')
+  const state = globalThis as unknown as {
+    __daqInfra: { status: ReturnType<typeof daqInfraStatus> }
+    __daqTsdbState: { current: ReturnType<typeof getTsdb> }
+    __daqObjectStoreState?: { current?: unknown }
+  }
+  const original = getTsdb()
+  const previous = daqInfraStatus()
+  const os = state.__daqObjectStoreState
+  t.after(() => {
+    state.__daqTsdbState.current = original
+    state.__daqObjectStoreState = os
+    state.__daqInfra.status = previous
+  })
+  state.__daqInfra.status = { ...previous, mode: 'external', degraded: true, tsdbOnline: false }
+  let deleted = false
+  state.__daqObjectStoreState = {
+    current: {
+      backend: 'disk',
+      listDayDirs: async () => [{ prefix: 'daq/test/2000/01/01', dayStartMs: 0, dayEndMs: 1000 }],
+      removePrefix: async () => {
+        deleted = true
+      },
+    },
+  }
+  state.__daqTsdbState.current = {
+    backend: 'sqlite-emulated',
+    queryFrames: async () => [],
+    sweepNow: async () => assert.fail('占位库不能执行清理'),
+  } as unknown as ReturnType<typeof getTsdb>
+  await tsdbSweepAll()
+  assert.deepEqual(await sweepObjectGcOnce(), { dirs: 0, skippedByDb: 0 })
+  assert.equal(deleted, false)
+})
+
 test('a dead TSDB connection increments drop counters, marks infra degraded, and recovers after swap-back', async () => {
   bindDaqHostPorts({
     telemetry: {

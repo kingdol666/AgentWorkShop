@@ -23,6 +23,7 @@ interface DaqMetaState {
   produced: number
   consumed: number
   dropped: number
+  tsdbDropped?: number
   samplesStored: number
   infra?: DaqInfraState
 }
@@ -193,6 +194,10 @@ function applyCycles(): void {
               :class="{ warn: (meta.dropped ?? 0) > 0 }"
               :title="$t('daq.k1droptip135')"
             >{{ $t('daq.k3w8go089') }} {{ meta.dropped }}</span>
+            <template v-if="meta.tsdbDropped">
+              <span class="sep">·</span>
+              <span class="warn">{{ $t('daq.storageDrops') }} {{ meta.tsdbDropped }}</span>
+            </template>
             <span class="sep">·</span>
             <span :title="$t('daq.kj1jbmw004')">{{ $t('daq.k3wusd090') }} {{ meta.samplesStored }}</span>
           </span>

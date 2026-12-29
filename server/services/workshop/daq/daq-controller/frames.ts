@@ -150,11 +150,16 @@ export abstract class DaqControllerFrames extends DaqControllerViews {
     this.ensureLoop()
     const node = this.nodeOfFrames(id)
     if (!node) throw new AppError(404, 'NOT_FOUND', `数采节点不存在: ${id}`)
-    // 读穿透:先查内存攒批缓冲(帧刚 ingest、尚未刷盘时命中),未命中再查 TSDB
+    // 内置模式下图像文件和索引是分开写入的。首次返回内容前确认索引已提交，
+    // 否则只读到内存里的元数据，进程异常退出后同一 URL 会立即变成 404。
     const buffered = this.bufferedFrameAt(id, tsMs)
+    const local = getTsdb().backend === 'sqlite-emulated'
+    const sameLine = buffered && (buffered.lineId ?? '') === node.lineId
     let row: DaqFrameRecord | undefined
-    if (buffered && (buffered.lineId ?? '') === node.lineId) row = DaqControllerFrames.toFrameRecord(buffered)
+    if (!local && sameLine) row = DaqControllerFrames.toFrameRecord(buffered)
     else {
+      // 刷盘期间行已经从内存索引取走，等共享的写入结束再回查，避免短暂的空窗。
+      if (local && (sameLine || this.tsdbWriting)) await this.flushBufferedWrites()
       await waitForTsdb()
       const rows = await getTsdb().queryFrames(id, { lineId: node.lineId, fromMs: tsMs - 1, toMs: tsMs + 1, limit: 5 })
       row = rows.find(r => r.at === tsMs && (r.lineId ?? '') === node.lineId)

@@ -23,7 +23,7 @@ Inside the root: `runtime-settings.json`, `data/` (SQLite / JSON repos / backups
 ## CLI
 
 ```bash
-aw config list                       # 156 settings (19 groups): 57 live / 99 restart · effective value + source + effect
+aw config list                       # 157 settings (19 groups): 57 live / 100 restart · effective value + source + effect
 aw config get server.prod.port       # single key (value + source)
 aw config set server.prod.port 8080  # schema-validated, atomic write
 aw config set theme.primaryColor '#41c8f4'
@@ -34,8 +34,8 @@ aw config validate                   # validate config.yml and the overrides
 
 ## Effect (live vs restart)
 
-There are **156 descriptors** in total, split by effect into **57 `live`** and
-**99 `restart`** keys:
+There are **157 descriptors** in total, split by effect into **57 `live`** and
+**100 `restart`** keys:
 
 - `live` keys take effect **as soon as they are saved** (theme, title, timeouts, DAQ
   sampling cadence, AML gate thresholds — pushed over the server event stream);
@@ -92,7 +92,7 @@ So `dcw.*` / `workshop.*` / `memory.*` / `omp.*` only accept the prefixed standa
 | `retention.*` | `retention.disabled` / `events_days` / `messages_days` / `audit_days` / `approval_days` | declared aliases `RETENTION_DISABLED` / `AW_RETENTION_DISABLED` / `AW_EVENTS_RETENTION_D`; the rest are standard mapping only | data retention sweeps |
 | `log.*` | `log.level` | declared alias `AWSHOP_LOG_LEVEL` | server log level |
 | `security.*` | `security.hitl_timeout_ms` | declared alias `HITL_TIMEOUT_MS` | HITL approval timeout |
-| `daq.*` | `daq.mqtt.qos` / `mqtt.username` / `mqtt.password` / `mqtt.caFile` / `mqtt.rejectUnauthorized` / `daq.tsRetentionH` / `daq.frameRetentionH` / `daq.alarmWebhookUrl` / `daq.alarmEscalateMinutes` | declared aliases `DAQ_MQTT_QOS` / `DAQ_MQTT_USERNAME` / `DAQ_MQTT_CA_FILE` / `DAQ_TS_RETENTION_H` / `DAQ_FRAME_RETENTION_H` / `ALARM_WEBHOOK_URL` / … | DAQ bus / retention / alarm egress |
+| `daq.*` | `daq.mqtt.secure` / `daq.mqtt.qos` / `mqtt.username` / `mqtt.password` / `mqtt.caFile` / `mqtt.rejectUnauthorized` / `daq.tsRetentionH` / `daq.frameRetentionH` / `daq.alarmWebhookUrl` / `daq.alarmEscalateMinutes` | declared aliases `DAQ_MQTT_QOS` / `DAQ_MQTT_USERNAME` / `DAQ_MQTT_CA_FILE` / `DAQ_TS_RETENTION_H` / `DAQ_FRAME_RETENTION_H` / `ALARM_WEBHOOK_URL` / … | DAQ bus / retention / alarm egress |
 | `aml.*` | `aml.job.timeoutMs` / `maxConcurrent` / `diskQuotaMb` / `stallMs`, `aml.python.*` and 16 keys in total | declared aliases `AML_PYTHON_BIN` / `AML_UV_BIN` / `AML_PYTHON_INDEX_URL` / `AML_JOB_TIMEOUT_MS` / `AML_JOB_MAX_CONCURRENT` / `AML_DISK_QUOTA_MB` / `AML_JOB_STALL_MS` | see [AML auto-modeling](/en/guide/aml) |
 
 The conventional variables `PORT` / `NITRO_PORT` / `NUXT_PORT` (mapped to the port of the

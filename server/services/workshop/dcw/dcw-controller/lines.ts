@@ -3,7 +3,7 @@
  * (拆分层,承 DcwControllerRecipes;方法体与原文件逐行一致)
  */
 import { DcwControllerRecipes } from './recipes'
-import type { DcwWriteMeta, LineInput, LineQueryOpts, LineQueryResult, LineRunState, LineView } from '../../../../../shared/dcw-protocol'
+import type { DcwWriteMeta, LineInput, LineQueryOpts, LineQueryResult, LineRunState, LineView, RecipeRunView, RecipeView } from '../../../../../shared/dcw-protocol'
 import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { clearActiveLineRun, countPersistedRunSamples, getActiveLineRun, getAllActiveLineRuns, setActiveLineRun } from '../line-run'
@@ -149,13 +149,18 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     catch { /* 谱系不可用只降级 */ }
     try {
       executionScope?.assertActive()
+      if (run.endedAt || getActiveLineRun(lineId)) {
+        throw new AppError(409, ErrorCodes.CONFLICT, '开线期间批次已结束或被替换')
+      }
     }
     catch (err) {
       repo.closeRun(run.id)
       throw err
     }
     clearDriftState(lineId)
+    // 控制联锁需要先占位，但下发尚未完成时不能采集、打标或持久化为可恢复的活动窗口。
     setActiveLineRun({
+      starting: true,
       lineId,
       runId: run.id,
       recipeId: recipe.id,
@@ -166,6 +171,21 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       startedAt: run.startedAt,
       taggedSamples: 0,
     })
+    try {
+      await this.dispatchLineStart(recipe, run, writeMeta, executionScope)
+    }
+    catch (err) {
+      if (getActiveLineRun(lineId)?.runId === run.id) this.lineStop(lineId)
+      else if (!run.endedAt) repo.closeRun(run.id)
+      throw err
+    }
+    this.broadcast?.('dcw.controller', this.controllerState())
+    return run
+  }
+
+  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope) {
+    const lineId = recipe.lineId
+    const repo = getDcwRecipeRepo()
     // AW-01 幂等开跑:仅凭本次独立回读运行字=1 才跳过整批写；持久化/缓存的旧 value
     // 不能证明 PLC 仍在线（控制器重启后常见假在线）。读失败按未知处理并走受治理下发。
     const runCmd = this.resolveRunCommandNode(lineId)
@@ -181,6 +201,9 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     // 再等待 PLC 进入 state=3 才写配方参数。否则冷启动 PLC 时开跑会被 live gate 的
     // state=3 要求反向卡死（recipe 参数永远到不了设备）。
     if (runCmd && !alreadyOnline) {
+      if (getActiveLineRun(lineId)?.runId !== run.id) {
+        throw new AppError(409, ErrorCodes.CONFLICT, '开线期间批次已结束或被替换')
+      }
       try {
         await this.write(runCmd.id, 1, null, {
           source: 'manual',
@@ -261,8 +284,15 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
         repo.closeRun(run.id)
       }
     }
-    this.broadcast?.('dcw.controller', this.controllerState())
-    return run
+    const active = getActiveLineRun(lineId)
+    if (active?.runId !== run.id || run.endedAt) return
+    // 沿用开线策略：独立回读到运行字，或至少一个配方参数已受理。全部失败时主动收窗。
+    if (!alreadyOnline && !run.results.some(r => r.ok)) {
+      this.lineStop(lineId)
+      return
+    }
+    delete active.starting
+    setActiveLineRun(active)
   }
 
   /** 产线停止:关闭该产线批次窗口(此后样本不再打标;数据保留可查)+ 该产线数采停摆 */

@@ -23,6 +23,7 @@ import type {
   TsdbRollupResult,
 } from './tsdb-port'
 import { daqRuntimeSettings } from '../../settings'
+import { daqInfraStatus } from '../infra'
 import { rawCutoffMs } from './retention'
 
 const log = createLogger('daq.tsdb')
@@ -48,7 +49,7 @@ function trackInitialization(st: DaqTsdbState, initialization: Promise<void>): P
 }
 
 function makeFallback(reason: string, embedded = false): SqliteTimeSeriesAdapter {
-  const dev = new SqliteTimeSeriesAdapter()
+  const dev = new SqliteTimeSeriesAdapter(embedded)
   if (embedded) log.info('[daq-tsdb] 内置 SQLite 时序库就绪(embedded, data/daq-timeseries.sqlite)')
   else log.warn(`[daq-tsdb] ${reason} → 已降级 SQLite 时序仿真`)
   return dev
@@ -68,7 +69,7 @@ function initializeTsdb(): Promise<void> {
   const url = process.env.DAQ_TSDB_URL
   if (!url) {
     // 无配置(启动插件尚未装配):先占位仿真库;插件随后按 infra 状态 rebuild
-    const dev = new SqliteTimeSeriesAdapter()
+    const dev = new SqliteTimeSeriesAdapter(false)
     st.current = dev
     return trackInitialization(st, dev.init())
   }
@@ -103,7 +104,7 @@ export function getTsdb(): TsdbPort {
   const st: DaqTsdbState = g.__daqTsdbState ??= {}
   let cur = st.current
   if (!cur) {
-    cur = new SqliteTimeSeriesAdapter()
+    cur = new SqliteTimeSeriesAdapter(false)
     st.current = cur
     trackInitialization(st, cur.init())
     log.info('[daq-tsdb] SQLite 时序仿真就绪(data/daq-timeseries.sqlite)')
@@ -125,6 +126,7 @@ export async function rebuildTsdb(online: boolean, url?: string | null, opts: { 
       try {
         if (st.initialization) await st.initialization
         else await trackInitialization(st, st.current.init())
+        if (st.current instanceof SqliteTimeSeriesAdapter) st.current.setRetentionEnabled(opts.embedded === true)
         return
       }
       catch {
@@ -141,24 +143,13 @@ export async function rebuildTsdb(online: boolean, url?: string | null, opts: { 
   }
 
   const adapter = new TimescaleAdapter(url)
-  // PG/Timescale 初始化窗口:Docker 的端口代理在数据库就绪前就接受 TCP("端口通 ≠ 可用")——
-  // 建连即断(Connection terminated)或建连一直不响应(连接池自带 10s 超时)都走这 5 次有限重试;
-  // 超出窗口才判失败,由调用方降级并交给 30s 自动重连。
-  let lastErr: unknown
-  for (let i = 0; i < 5; i++) {
-    try {
-      await adapter.init()
-      lastErr = null
-      break
-    }
-    catch (err) {
-      lastErr = err
-      await new Promise(r => setTimeout(r, 2500))
-    }
+  // infra 已校验协议和就绪状态。建表/扩展失败交给定时重连,不在启动插件内重复执行 DDL。
+  try {
+    await adapter.init()
   }
-  if (lastErr) {
+  catch (err) {
     await adapter.close?.().catch(() => {})
-    throw lastErr
+    throw err
   }
   void detachRollupStore().catch((err) => {
     log.error('[daq-tsdb] 历史治理旁路释放失败:', err instanceof Error ? err.message : err)
@@ -312,8 +303,16 @@ export async function tsdbLayoutInfo(): Promise<TsdbLayoutInfo> {
   }
 }
 
+/** 降级和换装窗口不能用占位时序库执行清理或判断对象已无引用。 */
+export function storageMaintenanceAllowed(): boolean {
+  const status = daqInfraStatus()
+  if (!status.mode || status.degraded || !status.tsdbOnline) return false
+  return (getTsdb().backend === 'sqlite-emulated') === (status.mode === 'embedded')
+}
+
 /** 手动触发一轮增量聚合(插件定时器之外的运维入口) */
 export async function tsdbRunRollup(): Promise<TsdbRollupResult | null> {
+  if (!storageMaintenanceAllowed()) return null
   const store = getRollupStore()
   if (store) return store.runRollup()
   const tsdb = getTsdb()
@@ -331,8 +330,10 @@ export async function tsdbSetLineRetention(lineId: string, patch: TsdbRetentionP
 
 /** 立即执行一轮清理(样本按线 + 聚合按分辨率) */
 export async function tsdbSweepAll(): Promise<void> {
+  if (!storageMaintenanceAllowed()) return
   const tsdb = getTsdb()
   if (typeof tsdb.sweepNow === 'function') await tsdb.sweepNow()
+  if (getTsdb() !== tsdb || !storageMaintenanceAllowed()) return
   const store = getRollupStore()
   if (store) await store.sweepNow()
 }

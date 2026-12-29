@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectScope } from 'vue'
-import { isLiveReading, readingState } from '../app/utils/daq-state'
+import { isLiveReading, readingState } from '../shared/daq-state'
 import { useOpsLog, type OpsLogRow } from '../app/composables/workshop/useOpsLog'
 import { useOperationsFeed } from '../app/pages/operations/composables/useOperationsFeed'
 

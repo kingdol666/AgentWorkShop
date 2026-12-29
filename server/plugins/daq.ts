@@ -10,11 +10,11 @@
  * 后端初始化失败时显式置 degraded 并停采(不再"端口通=健康")。
  */
 import { useRuntimeConfig } from '#imports'
-import { daqInfraConfig, daqInfraSourceConfig, daqInfraStatus, daqUrls, ensureDaqInfrastructure, markDaqInfraFailure, scheduleAutoReconnect, type DaqInfraConfig } from '../services/workshop/daq/infra'
+import { daqInfraConfig, daqInfraSourceConfig, daqInfraStatus, daqUrls, ensureDaqInfrastructure, markDaqInfraFailure, markObjectStoreFallback, scheduleAutoReconnect, type DaqInfraConfig } from '../services/workshop/daq/infra'
 import { rebuildTsdb, tsdbRunRollup, tsdbSweepAll } from '../services/workshop/daq/storage'
-import { rebuildObjectStore } from '../services/workshop/daq/objectstore'
+import { getObjectStore, rebuildObjectStore } from '../services/workshop/daq/objectstore'
 import { startDaqObjectGc } from '../services/workshop/daq/objectstore/gc'
-import { rebuildDaqQueue } from '../services/workshop/daq/bus'
+import { getDaqQueue, rebuildDaqQueue } from '../services/workshop/daq/bus'
 import { getDaqController } from '../services/workshop/daq/daq-controller'
 import { daqRuntimeSettings } from '../services/workshop/settings'
 
@@ -28,31 +28,36 @@ interface DaqBootState {
  * @param bootCfg 仅启动插件首次调用时传入;之后的重连从 daqInfraSourceConfig() 取原始配置
  */
 async function applyInfra(bootCfg?: DaqInfraConfig): Promise<void> {
-  const status = await ensureDaqInfrastructure(bootCfg ?? daqInfraSourceConfig(), process.cwd())
-  // 连规划后的端点:默认端口被占用时,依赖容器已改到空闲端口
-  const urls = daqUrls(daqInfraConfig())
-  // embedded = 内置后端一等公民:按 status.mode 直接选中 SQLite/进程内/磁盘,
-  // 而不是把它们当"降级占位"(否则 30s 重连会把它们再换掉)。
-  const embedded = status.mode === 'embedded'
+  let backend: 'tsdbOnline' | 'objectStoreOnline' | 'mqttOnline' | undefined
   try {
-    await rebuildTsdb(embedded ? false : status.tsdbOnline, embedded ? null : urls.tsdbUrl, { embedded })
-    await rebuildObjectStore(embedded ? false : status.objectStoreOnline, embedded ? null : urls.objectStoreUrl, { embedded })
-    await rebuildDaqQueue(embedded ? false : status.mqttOnline, embedded ? null : urls.mqttUrl, { embedded })
+    const status = await ensureDaqInfrastructure(bootCfg ?? daqInfraSourceConfig(), process.cwd())
+    const embedded = status.mode === 'embedded'
+    // 内置不触发凭据生成。外置故障时先停采,避免换装期间把采样写入占位库。
+    const urls = embedded ? undefined : daqUrls(daqInfraConfig())
+    const ctrl = getDaqController()
+    if (!bootCfg || status.degraded) {
+      ;(await getDaqQueue()).drain?.()
+      ctrl.stopAll()
+      await ctrl.flushBufferedWrites()
+    }
+    backend = 'tsdbOnline'
+    await rebuildTsdb(!embedded && status.tsdbOnline, urls?.tsdbUrl, { embedded })
+    backend = 'objectStoreOnline'
+    await rebuildObjectStore(!embedded && status.objectStoreOnline, urls?.objectStoreUrl, { embedded })
+    if (!embedded && status.objectStoreOnline && getObjectStore().backend !== 'minio') markObjectStoreFallback()
+    backend = 'mqttOnline'
+    await rebuildDaqQueue(!embedded && status.mqttOnline, urls?.mqttUrl, { embedded })
+    await ctrl.reattachQueue()
+    backend = undefined
+    if (!daqInfraStatus().degraded) ctrl.startAll()
   }
   catch (err) {
-    // 端口可达 ≠ 后端可用(密码错/库缺失/扩展未装)。装配失败一律降级并停采,
-    // 由 30s 重连继续尝试;绝不让采样写进占位后端后"看起来正常"。
-    markDaqInfraFailure(err)
-    getDaqController().stopAll()
-    return
-  }
-  const ctrl = getDaqController()
-  await ctrl.reattachQueue()
-  if (daqInfraStatus().degraded) {
-    ctrl.stopAll() // 在线数采停用(降级可见)
-  }
-  else {
-    ctrl.startAll()
+    // 端口可达 ≠ 后端可用(密码错/库缺失/扩展未装)。装配失败显式降级并停采。
+    markDaqInfraFailure(err, backend)
+    try {
+      getDaqController().stopAll()
+    }
+    catch { /* 控制器未就绪 */ }
   }
 }
 
@@ -61,9 +66,9 @@ async function applyInfra(bootCfg?: DaqInfraConfig): Promise<void> {
 export default async function daqPlugin() {
   const raw = useRuntimeConfig().daq as DaqInfraConfig
   const cfg: DaqInfraConfig = {
-    // 部署模式:env > config.yml daq.mode > auto(桌面端 config 默认 embedded);
+    // 部署模式:env > config.yml daq.mode > embedded;
     // aw config set / 设置页的运行时覆盖在 ensureDaqInfrastructure 里叠加(此处取的是启动时的快照)
-    mode: (process.env.AW_DAQ_MODE as DaqInfraConfig['mode']) || raw?.mode || 'auto',
+    mode: raw?.mode ?? 'embedded',
     startInfrastructure: raw?.startInfrastructure ?? 'auto',
     mqtt: {
       host: raw?.mqtt?.host ?? '127.0.0.1',
@@ -78,15 +83,15 @@ export default async function daqPlugin() {
       host: raw?.timescale?.host ?? '127.0.0.1',
       port: Number(raw?.timescale?.port ?? 5432),
       user: raw?.timescale?.user ?? 'postgres',
-      password: raw?.timescale?.password ?? 'awshop',
+      password: raw?.timescale?.password ?? '',
       database: raw?.timescale?.database ?? 'awshop',
     },
     objectstore: raw?.objectstore
       ? {
           host: raw.objectstore.host ?? '127.0.0.1',
           port: raw.objectstore.port ?? 9000,
-          accessKey: raw.objectstore.accessKey ?? 'awshop',
-          secretKey: raw.objectstore.secretKey ?? 'awshop-secret',
+          accessKey: raw.objectstore.accessKey ?? '',
+          secretKey: raw.objectstore.secretKey ?? '',
           bucket: raw.objectstore.bucket ?? 'daq',
         }
       : undefined,
@@ -101,27 +106,22 @@ export default async function daqPlugin() {
   try {
     await applyInfra(cfg)
   }
-  catch (err) {
-    markDaqInfraFailure(err)
-    try {
-      getDaqController().stopAll()
-    }
-    catch { /* 控制器未就绪 */ }
-  }
   finally {
     resolveReady()
   }
-  // 后台自动重连:恢复后重走装配路径(从原始配置重新规划端口)
-  scheduleAutoReconnect(() => {
-    void applyInfra().catch(markDaqInfraFailure)
+  // 自动与手动重连共享正在执行的装配,防止同一组端口和连接池被并发替换。
+  let pending: Promise<void> | undefined
+  const reconnect = () => pending ??= applyInfra().finally(() => {
+    pending = undefined
   })
+  scheduleAutoReconnect(reconnect)
   // 分层保留:增量聚合调度(1m/1h;只处理已闭合窗口)。与采集解耦 —— 失败只告警,
   // 不阻断数采;积压会在下一轮继续追平(水位落库)。
   startRollupScheduler()
   // P0-2 对象存储 GC:帧行出清后像素文件孤儿回收(90s 首轮 + 24h 周期;disk 后端)
   startDaqObjectGc()
   // 重连端点复用同一装配函数
-  ;(globalThis as unknown as { __daqApplyInfra?: () => Promise<void> }).__daqApplyInfra = () => applyInfra()
+  ;(globalThis as unknown as { __daqApplyInfra?: () => Promise<void> }).__daqApplyInfra = reconnect
 }
 
 /** 增量聚合 + 保留期清理调度(幂等:全局各挂一个定时器;配置变更需重启生效) */

@@ -5,29 +5,23 @@
  * 因此本插件写入的 `AW_DAQ_*` 环境变量会被 system-config 的 env 覆盖解析捕获。
  *
  * 凭据来源优先级(见 infra-credentials.ts):运维显式配置 > 本机凭据文件 >
- * 存量容器自省 > 随机生成。`daq.startInfrastructure=never`(隔离测试实例)
- * 跳过容器自省,避免每次冷启动多花 docker inspect 的时间。
+ * 存量容器自省 > 随机生成。内置模式和显式直连不访问 Docker。
  */
-import { loadEffective, findUp, settingsPathFor } from '@/shared/config/engine.mjs'
+import { loadEffective } from '@/shared/config/engine.mjs'
+import { dataDirFor, resolveRunMode } from '@/shared/config/home.mjs'
+import { DAQ_DEPENDENCIES, hasEmbeddedFallback, isLoopbackHost } from '@/shared/daq/infra-plan.mjs'
 import { loadOrCreateCredentials, publishCredentialsToEnv } from '@/server/services/workshop/daq/infra-credentials'
-import { dirname } from 'node:path'
-
-function startInfrastructurePolicy(): unknown {
-  try {
-    const configPath = findUp(process.cwd(), 'config.yml')
-    const root = configPath ? dirname(configPath) : process.cwd()
-    const eff = loadEffective({ configPath: configPath ?? undefined, settingsPath: settingsPathFor(root) }) as {
-      effective: Record<string, unknown>
-    }
-    return eff.effective['daq.startInfrastructure']
-  }
-  catch {
-    return 'auto'
-  }
-}
 
 export default defineNitroPlugin(() => {
-  const policy = startInfrastructurePolicy()
-  const creds = loadOrCreateCredentials({ adopt: policy !== 'never' })
+  if (process.env.DAQ_TSDB_URL || process.env.DAQ_MQTT_URL) return
+  const { configPath, settingsPath } = resolveRunMode({ cwd: process.cwd(), packageRoot: process.env.AW_PACKAGE_ROOT ?? process.cwd(), env: process.env })
+  const { effective } = loadEffective({ configPath, settingsPath }) as { effective: Record<string, unknown> }
+  const mode = process.env.AW_DAQ_MODE?.trim().toLowerCase() || effective['daq.mode']
+  const policy = process.env.AW_DAQ_STARTINFRASTRUCTURE?.trim().toLowerCase() || effective['daq.startInfrastructure']
+  if (mode !== 'auto' && mode !== 'external') return
+  if (mode === 'auto' && policy === 'auto' && hasEmbeddedFallback(dataDirFor())) return
+  const adopt = !process.env.DAQ_OS_URL && (policy === 'auto' || policy === 'always')
+    && DAQ_DEPENDENCIES.every(d => isLoopbackHost(String(effective[`daq.${d.key}.host`] ?? '127.0.0.1')))
+  const creds = loadOrCreateCredentials({ adopt })
   publishCredentialsToEnv(creds)
 })

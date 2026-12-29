@@ -136,6 +136,8 @@ export declare function createDockerCli(o?: { exec?: (...args: any[]) => Promise
 export declare function runCompose(o: { args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number }): Promise<{ ok: boolean, stdout?: string, stderr?: string, timedOut?: boolean, error?: string }>
 export declare function startComposeDetached(o: { args: string[], cwd: string, env: NodeJS.ProcessEnv, logFile: string }): import('node:child_process').ChildProcess
 export declare function planFilePath(dataDir: string): string
+export declare function embeddedFallbackPath(dataDir: string): string
+export declare function hasEmbeddedFallback(dataDir: string): boolean
 export declare function readPlanFile(file: string): { version: number, cfgPorts: Record<DepKey, number>, ports?: Record<DepKey, number>, stack?: string | null, identityReason?: string | null } | null
 export declare function writePlanFile(file: string, plan: object): void
 export declare function planEnvContent(env: Record<string, string>): string

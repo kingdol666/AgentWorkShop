@@ -66,3 +66,24 @@ export function detectRunningInstaller({ execFileImpl = execFile } = {}) {
     })
   })
 }
+
+/** 隔离旧树比启动探测更严格。安装器与分离助手都必须确认退出，探测失败时保留原树。 */
+export function confirmStageIdle({ execFileImpl = execFile } = {}) {
+  const command = `
+$ErrorActionPreference = 'Stop'
+$programs = Join-Path $env:LOCALAPPDATA 'Programs'
+foreach ($dir in @($env:LOCALAPPDATA, $programs, (Join-Path $programs 'agentworkshop'), (Join-Path $programs 'agentworkshop-staged'))) {
+  $item = Get-Item -Force -LiteralPath $dir
+  if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }
+}
+$workers = Get-CimInstance Win32_Process -Filter "Name LIKE '${INSTALLER_PROCESS_PREFIX}%' OR Name='wscript.exe' OR Name='cscript.exe'"
+foreach ($worker in $workers) {
+  if ($worker.Name -like '${INSTALLER_PROCESS_PREFIX}*' -or !$worker.CommandLine -or $worker.CommandLine -match 'update-(stage|apply)-helper-.*[.]vbs') { exit 1 }
+}
+Write-Output 'idle'`
+  return new Promise((resolve) => {
+    execFileImpl(powershellProbePath(), ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, timeout: 15_000 }, (err, stdout) => {
+      resolve(!err && String(stdout).trim() === 'idle')
+    })
+  })
+}

@@ -79,7 +79,7 @@ npx -p agentworkshop aw doctor     # use -p when you want the name aw
 | Package manager | `pnpm@11.9.0` (`packageManager`, needed only for source development) |
 | Module format | ESM (`type: module`) |
 | License | `Apache-2.0` |
-| Current version | 0.39.4 (`package.json`) |
+| Current version | 0.39.5 (`package.json`) |
 
 ## 2. First start (the Claude Code experience)
 
@@ -167,17 +167,17 @@ are never overwritten:
 - Precedence (the CLI, the web settings page and the dev/prod launch scripts all share one engine,
   `shared/config/engine.mjs`):
   `config.yml defaults < runtime-settings.json runtime overrides < environment variables / explicit CLI flags`.
-- There are **156 setting descriptors across 19 groups** (`aw config list` prints exactly 156 rows):
+- There are **157 setting descriptors across 19 groups** (`aw config list` prints exactly 157 rows):
 
 | Group | Count | Group | Count | Group | Count | Group | Count |
 |---|---:|---|---:|---|---:|---|---:|
 | `server` | 3 | `app` | 2 | `api` | 4 | `theme` | 2 |
-| `i18n` | 1 | `time` | 1 | `security` | 9 | `daq` | 47 |
-| `memory` | 10 | `omp` | 4 | `harness` | 12 | `dcw` | 4 |
+| `i18n` | 1 | `time` | 1 | `security` | 9 | `daq` | 49 |
+| `memory` | 11 | `omp` | 4 | `harness` | 12 | `dcw` | 4 |
 | `workshop` | 19 | `backup` | 3 | `retention` | 8 | `log` | 1 |
 | `aml` | 19 | `mcp` | 1 | `optimizer` | 4 | | |
 
-  49 of them are `live` (effective as soon as they are saved) and 98 are `restart` (effective after
+  57 of them are `live` (effective as soon as they are saved) and 100 are `restart` (effective after
   restarting the corresponding mode); `aw config list` marks every row with `live` or `restart`.
 - Environment-variable mapping: `AW_<KEY uppercased, dots turned into underscores>`
   (for example `AW_SERVER_DEV_PORT`), plus the legacy `aliases` a descriptor declares explicitly
@@ -258,7 +258,7 @@ the CLI's `--json`.
 aw config set server.prod.port 8080     # change the production port (effective after restart)
 aw config set theme.primaryColor '#41c8f4'
 aw config get server.dev.port           # value + source
-aw config list                          # 156 settings (19 groups) + source + when they apply
+aw config list                          # 157 settings (19 groups) + source + when they apply
 aw config validate                      # validate config.yml and the runtime overrides
 aw start --port 3002                    # CLI flags win; the output marks 端口来源: CLI
 aw doctor                               # health check: Node/pnpm/AW Home/Docker/MQTT/ports/secrets/build

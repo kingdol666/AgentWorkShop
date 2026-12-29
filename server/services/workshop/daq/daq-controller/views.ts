@@ -5,10 +5,12 @@
 import { AppError } from '../../../../utils/errors'
 import { DaqControllerTsdbTwin } from './tsdb-twin'
 import type { AepDaqControllerState, AepDaqNodeChange, DaqNodeView } from '../../../../../shared/daq-protocol'
+import { isLiveReading, readingState } from '../../../../../shared/daq-state'
 import type { BroadcastFn } from './types'
 import type { DaqNode } from '../daq-node'
 import { g_queueLost, log } from './helpers'
 import { getDaqQueue } from '../bus'
+import { getDaqHostPorts } from '../host-ports'
 import { getTsdb, waitForTsdb } from '../storage'
 import { queryLatest } from '../storage/latest-window'
 
@@ -34,10 +36,16 @@ export abstract class DaqControllerViews extends DaqControllerTsdbTwin {
    *  未收录(协议类型与实现漂移):minIntervalMs 被前端 useDaqStream 消费,alarmsRaised 被
    *  server/api/metrics.ts 消费(framesStored 供管线指标展示)。这里按实现补齐返回面 —— 见报告。 */
   controllerState(): AepDaqControllerState & { minIntervalMs: number, alarmsRaised: number, framesStored: number, produced?: number, consumed?: number, dropped?: number, samplesStored?: number, samplesStoredSession?: number, tsdbDropped?: number } {
-    // 丢弃 = 队列层真实丢弃(inproc 拥塞/mqtt 断连)+ 消费侧乱序迟到帧(诚实可见)
-    const queueLost = g_queueLost()
-    // 单次遍历(hardening PERF-1):status 高频路径不再对全表多次 all()
     const nodes = this.repo.all()
+    const lineRun = getDaqHostPorts()?.lineRun
+    const now = Date.now()
+    let nodesOnline = 0
+    if (this.running && lineRun) {
+      for (const node of nodes) {
+        if (!node.enabled || !node.lineId) continue
+        if (isLiveReading(readingState(node, !!lineRun.activeRun(node.lineId), this, now))) nodesOnline++
+      }
+    }
     return {
       running: this.running,
       defaultIntervalMs: this.defaultIntervalMs,
@@ -47,10 +55,11 @@ export abstract class DaqControllerViews extends DaqControllerTsdbTwin {
       queryDisplayIntervalMs: this.queryDisplayIntervalMs,
       minQueryDisplayIntervalMs: this.minQueryDisplayIntervalMs,
       nodesTotal: nodes.length,
-      nodesOnline: this.running ? nodes.filter(n => n.enabled).length : 0,
+      nodesOnline,
       produced: this.producedCount,
       consumed: this.consumedCount,
-      dropped: Math.max(0, this.producedCount - this.consumedCount) + queueLost + this.lateDropped,
+      // 产消差包含在途帧，也可能混入其他 MQTT 发布者；只统计已确认丢弃，写库失败另列。
+      dropped: this.publishFailed + g_queueLost() + this.lateDropped,
       // samplesStored/framesStored = 已持久化累计总量(重启后从时序库真实行数恢复,不从 0 开始);
       // 时序库尚未加载完成时回退为进程内计数,加载后即跨重启累计。
       samplesStored: this.persistedSampleTotal ?? this.storedCount,

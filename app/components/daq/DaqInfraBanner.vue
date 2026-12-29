@@ -23,7 +23,8 @@ const relocatedText = computed(() =>
 
 <template>
   <div
-    v-if="infra?.degraded || infra?.objectStoreOnline === false"
+    v-if="infra?.degraded || infra?.mqttOnline === false || infra?.tsdbOnline === false || infra?.objectStoreOnline === false"
+    role="status"
     class="infra-banner"
   >
     <span class="i-tabler-alert-triangle" />
@@ -35,6 +36,22 @@ const relocatedText = computed(() =>
     >
       {{ reconnecting ? $t('daq.k1ld43ur094') : $t('daq.kzg9805110') }}
     </button>
+  </div>
+  <div
+    v-else-if="infra?.mode === 'embedded' && infra.fallbackReason"
+    class="infra-banner"
+    role="status"
+  >
+    <span
+      class="i-tabler-database"
+      aria-hidden="true"
+    />
+    <span class="txt">
+      <b>{{ $t('daq.autoEmbedded') }}</b>
+      <template v-if="infra.fallbackReason === 'previous-fallback'">{{ $t('daq.previousFallback') }}</template>
+      <template v-else>{{ infra.fallbackReason === 'compose-missing' ? $t('daq.composeAbsent') : $t('daq.dockerAbsent') }}</template>
+      {{ $t('daq.localStoreNotice') }}
+    </span>
   </div>
   <div
     v-else-if="relocatedText"

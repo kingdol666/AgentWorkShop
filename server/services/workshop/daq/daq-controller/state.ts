@@ -10,7 +10,7 @@ import type { DaqFrameWorking } from '../frames'
 import type { DaqSampleEnvelope, DaqSampleScope } from '../bus/queue-port'
 import type { DaqNode } from '../daq-node'
 import type { DaqNodeRuntime } from '../daq-runtime'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { daqObjectKey } from '../objectstore/objectstore-port'
 import { daqRuntimeSettings } from '../../settings'
 import { findDaqTemplate } from '../daq-templates'
@@ -196,7 +196,9 @@ export abstract class DaqControllerState extends DaqControllerContracts {
     // 图像:主图 + 缩略图落对象存储(失败抛出 → tick 按驱动故障节流,采集不中断)
     const os = getObjectStore()
     const ext = wf.mime === 'image/jpeg' ? '.jpg' : wf.mime === 'image/webp' ? '.webp' : wf.mime === 'image/gif' ? '.gif' : wf.mime === 'image/bmp' ? '.bmp' : wf.mime === 'image/tiff' ? '.tiff' : '.png'
-    const objectKey = daqObjectKey(node.id, now, ext)
+    // 同一毫秒的重传会被时序库去重。每次写入使用独立键，避免后到图像改写已提交的帧。
+    const suffix = '-' + randomUUID()
+    const objectKey = daqObjectKey(node.id, now, suffix + ext)
     await os.put(objectKey, wf.blob!, wf.mime ?? 'image/png')
     // P0-2 像素完整性:sha256+size 随帧入 daq_frames.meta(blob 就手计算,1Hz 下开销可忽略;
     // 存量文件不回填 —— 保留期内自然出清)
@@ -204,7 +206,7 @@ export abstract class DaqControllerState extends DaqControllerContracts {
     const size = wf.blob!.length
     let thumbKey: string | undefined
     if (wf.thumbBlob) {
-      thumbKey = daqObjectKey(node.id, now, '.thumb.png')
+      thumbKey = daqObjectKey(node.id, now, suffix + '.thumb.png')
       await os.put(thumbKey, wf.thumbBlob, 'image/png')
     }
     return {

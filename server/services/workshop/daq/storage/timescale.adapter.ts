@@ -37,16 +37,18 @@ export class TimescaleAdapter implements TsdbPort {
     // 连接池/语句超时来自 daq.timescale.*(生产调优;异常查询不得长期占用连接)
     const s = daqRuntimeSettings()
     const timeoutMs = Math.max(1000, Math.min(300_000, Number(s.timescale.statementTimeoutMs)))
-    // pg 运行期支持 statement_timeout(连接参数),但 @types/pg 未声明 → 收窄后传入
-    const poolConfig = {
+    const poolConfig: import('pg').PoolConfig = {
       connectionString: this.url,
       max: Math.max(1, Math.min(32, Number(s.timescale.poolMax))),
       statement_timeout: timeoutMs,
+      query_timeout: timeoutMs + 1000,
       // 建连超时:Docker 的端口代理在容器刚起、数据库还没就绪时就会接受 TCP,不设超时的建连
       // 会永远挂着,整个启动插件跟着卡死(2026-12-08 docker 模式实测:端口"通"比数据库就绪早 4 秒)
       connectionTimeoutMillis: PG_CONNECT_TIMEOUT_MS,
-    } as unknown as import('pg').PoolConfig
+    }
     const pool = poolOverride ?? new mod.Pool(poolConfig)
+    // 空闲连接被服务端断开时 pg 通过池的 error 事件通知,无监听会终止整个进程。
+    if (!poolOverride) pool.on('error', err => console.warn('[daq-tsdb] 空闲连接断开', err.message))
     this.pool = pool
     try {
       await this.applySchema(pool)

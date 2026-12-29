@@ -32,6 +32,7 @@ export default defineApiHandler(async (event) => {
       produced: state.produced ?? 0,
       consumed: state.consumed ?? 0,
       dropped: state.dropped ?? 0,
+      tsdbDropped: state.tsdbDropped ?? 0,
       samplesStored: state.samplesStored ?? 0,
       samplesStoredSession: state.samplesStoredSession ?? 0,
     },

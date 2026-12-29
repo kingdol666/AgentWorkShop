@@ -47,6 +47,8 @@ export class InProcQueueAdapter implements DaqQueuePort {
 
   /** 释放消费泵(rebuild 换装前调用,防定时器泄漏) */
   close(): void {
+    this.dropped += this.queue.length
+    this.queue.length = 0
     if (this.pump) {
       clearInterval(this.pump)
       this.pump = null
@@ -54,7 +56,7 @@ export class InProcQueueAdapter implements DaqQueuePort {
     this.consumers.clear()
   }
 
-  private drain(): void {
+  drain(): void {
     if (this.queue.length === 0 || this.consumers.size === 0) return
     const batch = this.queue.splice(0, this.queue.length)
     for (const env of batch) {

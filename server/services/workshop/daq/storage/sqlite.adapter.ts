@@ -41,6 +41,8 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
   private maxWrittenTs: number | null = null
   private minWrittenTs: number | null = null
 
+  constructor(private retentionEnabled = true) {}
+
   async init(): Promise<void> {
     this.db = new DatabaseSync(DB_PATH)
     // 主连接登记(备份 serialize 用)
@@ -101,13 +103,19 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
     // 为新增的 ts_ms 索引抵消写放大(E3: 帧插入中位数退化需 ≤10%)。
     this.db.exec('DROP INDEX IF EXISTS idx_daq_frames_node_ts')
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_daq_frames_ts ON daq_frames (ts_ms)')
+    this.setRetentionEnabled(this.retentionEnabled)
+  }
+
+  /** 外置装配前的占位库和外置失联后的降级库不得清理内置采集历史。 */
+  setRetentionEnabled(enabled: boolean): void {
+    this.retentionEnabled = enabled
+    if (!enabled) return this.sweepRetentionTimerStop()
+    if (this.retentionTimer) return
     // 保留窗口:启动清一次 + 后台周期任务(30min,防长会话磁盘无限涨)。
     // 归档开启(默认)时先归档成功再删,过期样本不再被清理抢在归档之前直接删除(R69)。
     this.sweepRetention()
-    if (!this.retentionTimer) {
-      this.retentionTimer = setInterval(() => this.sweepRetention(), 30 * 60_000)
-      this.retentionTimer.unref?.()
-    }
+    this.retentionTimer = setInterval(() => this.sweepRetention(), 30 * 60_000)
+    this.retentionTimer.unref?.()
   }
 
   /** 惰性自愈:占位适配器的浮空 init(未 await)若失败/未完成,读路径在此补初始化。
@@ -476,6 +484,7 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
 
   /** 保留期清理入口(启动 + 每 30min);同一时刻只跑一轮,返回可等待的 Promise */
   retentionSweepNow(): Promise<void> {
+    if (!this.retentionEnabled) return Promise.resolve()
     if (this.sweepInflight) return this.sweepInflight
     this.sweepInflight = this.runRetentionSweep()
       .catch(err => log.error('[daq-tsdb] 保留期清理失败:', err instanceof Error ? err.message : err))

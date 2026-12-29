@@ -376,6 +376,8 @@ async function run() {
       ? {
           win: { executableName: variant ? `AgentWorkShop-Test-${variant}` : 'AgentWorkShop', icon: 'build/icon.ico', signExecutable: false },
           nsis: {
+            // Test variants use a different app id and must never touch the release stage.
+            ...(!variant && { include: join(desktop, 'stage-only.nsh') }),
             artifactName: `AgentWorkShop-Setup-\${version}-win-\${arch}${variant ? `-test-${variant}` : ''}.\${ext}`,
             installerIcon: 'build/icon.ico',
             uninstallerIcon: 'build/icon.ico',

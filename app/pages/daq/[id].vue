@@ -9,7 +9,7 @@
  * 样式随标记进各组件自己的 scoped 样式块(scoped 的 data-v 不跨组件,共享工具类各自持有一份)。
  * 画布 ref 由 composable 持有、子组件经 defineModel 反写,绘制指令只有一个所有者。
  */
-import { daqStateLabel } from '@/app/utils/daq-state'
+import { daqStateLabel } from '#shared/daq-state'
 import { useDaqDetailBinding } from './composables/useDaqDetailBinding'
 import { useDaqDetailFrames } from './composables/useDaqDetailFrames'
 import { useDaqDetailHistory } from './composables/useDaqDetailHistory'

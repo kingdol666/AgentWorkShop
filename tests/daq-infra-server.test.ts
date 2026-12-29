@@ -15,17 +15,18 @@ import {
   daqInfraConfig,
   daqInfraSourceConfig,
   daqInfraStatus,
+  daqUrls,
   ensureDaqInfrastructure,
   scheduleAutoReconnect,
   setDaqComposeRunnerForTests,
   setDaqReadinessProbesForTests,
   type DaqInfraConfig,
 } from '../server/services/workshop/daq/infra'
-import { LEGACY_STACK, parseInventory } from '../shared/daq/infra-plan.mjs'
+import { LEGACY_STACK, parseInventory, planFilePath } from '../shared/daq/infra-plan.mjs'
 
 const ROOT = process.cwd()
 const SECRET = 'ts-secret-server-1'
-const ENV_KEYS = ['AW_MODE', 'AW_HOME', 'AW_DAQ_MODE', 'DAQ_TSDB_URL', 'DAQ_MQTT_URL'] as const
+const ENV_KEYS = ['AW_MODE', 'AW_HOME', 'AW_PACKAGE_ROOT', 'AW_DAQ_MODE', 'AW_DAQ_STARTINFRASTRUCTURE', 'AW_DAQ_MQTT_SECURE', 'DAQ_TSDB_URL', 'DAQ_MQTT_URL', 'DAQ_OS_URL'] as const
 const savedEnv: Partial<Record<typeof ENV_KEYS[number], string | undefined>> = {}
 
 type Call = { args: string[], env: NodeJS.ProcessEnv }
@@ -47,8 +48,11 @@ function home(t: TestContext): string {
   process.env.AW_MODE = 'home'
   process.env.AW_HOME = dir
   process.env.AW_DAQ_MODE = 'auto'
+  delete process.env.AW_DAQ_STARTINFRASTRUCTURE
+  delete process.env.AW_DAQ_MQTT_SECURE
   delete process.env.DAQ_TSDB_URL
   delete process.env.DAQ_MQTT_URL
+  delete process.env.DAQ_OS_URL
   mkdirSync(join(dir, 'data'), { recursive: true })
   writeFileSync(join(dir, 'data', 'daq-infra-credentials.json'), JSON.stringify({ tsSecret: SECRET, osAccessId: 'awshop-s1', osSecret: 'os-secret-server-1', origin: 'file' }))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -391,6 +395,7 @@ test('aw config set 写下的运行时覆盖对服务端生效:命令行与服�
 
 test('只直连(never)与内置(embedded):不规划、不调 docker', async (t) => {
   home(t)
+  readyProbes()
   const compose = fakeCompose(async () => ({ ok: true }))
   setDaqComposeRunnerForTests(compose.runner, compose.detacher)
   let inventories = 0
@@ -416,6 +421,110 @@ test('只直连(never)与内置(embedded):不规划、不调 docker', async (t) 
   assert.equal(embedded.degraded, false)
   assert.equal(embedded.startedBy, 'embedded')
   assert.equal(inventories, 0)
+})
+
+test('auto 首启无 Docker 走内置,已有规划或强制 Docker 时不切库', async (t) => {
+  const dir = home(t)
+  daqInfraStatus()
+  const g = globalThis as unknown as { __daqInfra: { docker?: unknown } }
+  g.__daqInfra.docker = { inventory: async () => null }
+  const first = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(first.mode, 'embedded')
+  assert.equal(first.startedBy, 'embedded')
+  assert.equal(first.fallbackReason, 'docker-unavailable')
+  assert.equal(first.degraded, false)
+  assert.match(first.warning, /Docker/)
+  delete (globalThis as unknown as { __daqInfra?: unknown }).__daqInfra
+  daqInfraStatus()
+  g.__daqInfra.docker = { inventory: async () => assert.fail('重启后不应重新探测 Docker') }
+  const restart = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(restart.mode, 'embedded')
+  assert.equal(restart.fallbackReason, 'previous-fallback')
+  g.__daqInfra.docker = { inventory: async () => null }
+  const forced = await ensureDaqInfrastructure(cfg('always'), ROOT)
+  assert.equal(forced.degraded, true)
+  assert.equal(forced.fallbackReason, undefined)
+  writeFileSync(planFilePath(join(dir, 'data')), '{}')
+  const existing = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(existing.degraded, true)
+  assert.equal(existing.startedBy, 'none')
+  assert.equal(existing.fallbackReason, undefined)
+})
+
+test('缺少 compose 文件时 auto 保留 SQLite,用户明确选择 external 仍可切换', async (t) => {
+  const dir = home(t)
+  process.env.AW_PACKAGE_ROOT = dir
+  const status = await ensureDaqInfrastructure(cfg(), dir)
+  assert.equal(status.mode, 'embedded')
+  assert.equal(status.fallbackReason, 'compose-missing')
+  process.env.AW_DAQ_MODE = 'external'
+  useDocker([])
+  const compose = fakeCompose(async () => ({ ok: false, error: 'offline test' }))
+  setDaqComposeRunnerForTests(compose.runner, compose.detacher)
+  const external = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(external.mode, 'external')
+  assert.equal(external.fallbackReason, undefined)
+  assert.equal(external.degraded, true)
+  assert.equal(compose.calls.length, 1)
+})
+
+test('显式 URL 不调 Docker,端点和真实探测一致,地址错误不泄露凭据或改用内置', async (t) => {
+  home(t)
+  daqInfraStatus()
+  const g = globalThis as unknown as { __daqInfra: { docker?: unknown } }
+  g.__daqInfra.docker = { inventory: async () => assert.fail('不应检查 Docker') }
+  const server = createServer(socket => socket.destroy())
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())))
+  const endpoint = `127.0.0.1:${(server.address() as { port: number }).port}`
+  process.env.DAQ_MQTT_URL = `mqtt://user:secret@${endpoint}`
+  process.env.DAQ_TSDB_URL = `postgres://user:secret@${endpoint}/db`
+  process.env.DAQ_OS_URL = `https://user:secret@${endpoint}/bucket`
+  const probes = readyProbes()
+  const status = await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(status.mode, 'external')
+  assert.equal(status.startedBy, 'direct')
+  assert.deepEqual(probes.seen, [process.env.DAQ_TSDB_URL])
+  assert.deepEqual(status.endpoints, { mqtt: endpoint, timescale: endpoint, objectstore: endpoint })
+  assert.doesNotMatch(JSON.stringify(status), /secret/)
+  process.env.DAQ_TSDB_URL = 'http://user:secret@127.0.0.1'
+  await assert.rejects(ensureDaqInfrastructure(cfg(), ROOT), { message: 'DAQ_TSDB_URL 地址或协议无效' })
+  delete process.env.DAQ_TSDB_URL
+  delete process.env.DAQ_MQTT_URL
+  delete process.env.DAQ_OS_URL
+  g.__daqInfra.docker = { inventory: async () => null }
+  assert.equal((await ensureDaqInfrastructure(cfg(), ROOT)).degraded, true)
+})
+
+test('无效环境模式不能覆盖外置库切到内置', async (t) => {
+  home(t)
+  readyProbes()
+  process.env.AW_DAQ_MODE = 'externla'
+  await assert.rejects(ensureDaqInfrastructure({ ...cfg(), mode: 'external' }, ROOT), /daq.mode/)
+  process.env.AW_DAQ_MODE = '   '
+  process.env.AW_DAQ_STARTINFRASTRUCTURE = 'never'
+  const g = globalThis as unknown as { __daqInfra: { docker?: unknown } }
+  g.__daqInfra.docker = { inventory: async () => assert.fail('never 不应检查 Docker') }
+  const external = await ensureDaqInfrastructure({ ...cfg(), mode: 'external' }, ROOT)
+  assert.equal(external.mode, 'external')
+  assert.equal(daqInfraConfig().startInfrastructure, 'never')
+})
+
+test('MQTT TLS 配置支持布尔环境变量和运行时覆盖,显式 URL 优先', async (t) => {
+  const dir = home(t)
+  readyProbes()
+  writeFileSync(join(dir, 'runtime-settings.json'), JSON.stringify({ version: 1, overrides: { 'daq.mqtt.secure': true } }))
+  await ensureDaqInfrastructure(cfg('never'), ROOT)
+  assert.match(daqUrls().mqttUrl ?? '', /^mqtts:/)
+  process.env.AW_DAQ_MQTT_SECURE = 'false'
+  await ensureDaqInfrastructure(cfg('never'), ROOT)
+  assert.match(daqUrls().mqttUrl ?? '', /^mqtt:/)
+  process.env.AW_DAQ_MQTT_SECURE = 'yes'
+  await ensureDaqInfrastructure(cfg('never'), ROOT)
+  assert.match(daqUrls().mqttUrl ?? '', /^mqtts:/)
+  process.env.DAQ_MQTT_URL = 'mqtt://127.0.0.1:18830'
+  await ensureDaqInfrastructure(cfg(), ROOT)
+  assert.equal(daqUrls().mqttUrl, process.env.DAQ_MQTT_URL)
 })
 
 test('scheduleAutoReconnect 幂等:重复调用不叠加定时器', () => {
