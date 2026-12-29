@@ -114,11 +114,15 @@ async function main(): Promise<void> {
   const recipeId = await create('/api/workshop/dcw/recipes', 'recipe', {
     productId, name: `${tag} recipe`, params: [{ nodeId: dcwId, value: 175, min: 150, max: 200 }],
   })
-  const daq = (label: string, templateRef: string) => create('/api/workshop/daq', 'node', {
-    name: `${tag}-${label}`, driver: 'mock', lineId, templateRef, intervalMs: BEAT_MS,
+  // Mock excursion depth scales with the node range. Use a nominal pressure range
+  // and independent sensors to limit the impact of one excursion on a held-out run.
+  const pressure = (label: string) => create('/api/workshop/daq', 'node', {
+    name: `${tag}-${label}`, driver: 'mock', lineId, templateRef: 'daq-pressure-tx', intervalMs: BEAT_MS,
+    min: 0.73, max: 0.91, decimals: 3,
   })
-  const ctrlId = await daq('control', 'daq-temp-tc')
-  const targetId = await daq('target', 'daq-pressure-tx')
+  const ctrlId = await pressure('control')
+  const targetIds = await Promise.all([1, 2, 3, 4].map(i => pressure(`target-${i}`)))
+  const sampleIds = [ctrlId, ...targetIds]
   const foreignLineId = await create('/api/workshop/dcw/lines', 'line', { name: `${tag} isolation line` })
   const foreignNode = await create('/api/workshop/daq', 'node', {
     name: `${tag}-isolation`, driver: 'mock', lineId: foreignLineId, templateRef: 'daq-temp-tc',
@@ -144,10 +148,10 @@ async function main(): Promise<void> {
         if (!r.ok || !isRun(r.data?.run, runId) || r.data?.run?.endedAt !== null || !Array.isArray(r.data?.daq)) {
           throw new Error(`batch ${i}: active run data missing or mismatched (${statusOf(r)})`)
         }
-        counts = [ctrlId, targetId].map(id => r.data.daq.find((node: any) => node.nodeId === id)?.cnt ?? 0)
+        counts = sampleIds.map(id => r.data.daq.find((node: any) => node.nodeId === id)?.cnt ?? 0)
         return counts.every(n => typeof n === 'number' && n >= SAMPLES_PER_NODE) ? true : undefined
       })
-      check(`batch ${i} has persisted tagged samples for both nodes`, ready === true,
+      check(`batch ${i} has persisted tagged samples for every node`, ready === true,
         `need ${SAMPLES_PER_NODE}/node; observed ${counts.map(n => Number.isSafeInteger(n) ? n : '?').join('/')}`)
     }
     finally {
@@ -165,7 +169,7 @@ async function main(): Promise<void> {
 
   const dsSpec = {
     lineId, productId, recipeId, runIds,
-    nodes: [{ nodeId: ctrlId, role: 'control' }, { nodeId: targetId, role: 'target' }],
+    nodes: [{ nodeId: ctrlId, role: 'control' }, ...targetIds.map(nodeId => ({ nodeId, role: 'target' }))],
     beatMs: BEAT_MS, window: { historySteps: HISTORY_STEPS, horizonSteps: HORIZON_STEPS },
     cleaning: { hampelK: 0, maxInterpMs: 3000, maxDropRatio: 0.25 },
     split: { valRatio: 0.25, testRatio: 0.25, seed: 42 }, purpose: 'mpc_surrogate', note: tag,
@@ -179,7 +183,7 @@ async function main(): Promise<void> {
   const list = await api('GET', `/api/workshop/aml/datasets?recipeId=${recipeId}`)
   check('exact dataset is listed', list.ok && Array.isArray(list.data?.datasets)
   && list.data.datasets.some((d: any) => d.id === datasetId && d.recipeId === recipeId), statusOf(list))
-  const badNode = await api('POST', '/api/workshop/aml/datasets', { ...dsSpec, nodes: [{ nodeId: foreignNode, role: 'control' }, dsSpec.nodes[1]] })
+  const badNode = await api('POST', '/api/workshop/aml/datasets', { ...dsSpec, nodes: [{ nodeId: foreignNode, role: 'control' }, ...dsSpec.nodes.slice(1)] })
   check('cross-line source node rejected', badNode.status === 403 && badNode.code === 'AML_NODE_LINE_MISMATCH', statusOf(badNode))
   const badProduct = await api('POST', '/api/workshop/aml/datasets', { ...dsSpec, productId: `missing-${tag}` })
   check('wrong product for the same batches rejected', badProduct.status === 422 && badProduct.code === 'AML_RUN_MISMATCH', statusOf(badProduct))
@@ -188,7 +192,7 @@ async function main(): Promise<void> {
     ? readFileSync(new URL('../server/services/workshop/aml/python/train-example.py', import.meta.url), 'utf8')
     : STUB_TRAIN_PY
   const submit = await api('POST', '/api/workshop/aml/jobs', {
-    datasetId, code, changeNote: tag, seed: 42, params: REAL ? { epochs: 80 } : {},
+    datasetId, code, changeNote: tag, seed: 42, params: REAL ? { epochs: 160 } : {},
   })
   const jobId = submit.data?.job?.id
   check('new training job submitted for the dataset', submit.ok && isId(jobId) && submit.data.job.datasetId === datasetId, statusOf(submit))
@@ -204,9 +208,11 @@ async function main(): Promise<void> {
   check('job reached a terminal state within the budget', terminal, `job=${jobId}; last=${lastStatus}`)
   const finalJob = terminal.job
   const modelId = finalJob.modelId
+  // Rejected jobs store the gate summary in error and have no gatesJson.
+  const gateError = typeof finalJob.error === 'string' && finalJob.error.startsWith('评测门未通过:') ? `; ${finalJob.error}` : ''
   check('this job completed successfully and registered a model', finalJob.status === 'done' && finalJob.progress === 100
   && Number.isFinite(Date.parse(finalJob.endedAt)) && isId(modelId) && typeof finalJob.artifactsPath === 'string'
-  && finalJob.artifactsPath.length > 0, `job=${jobId}; status=${lastStatus}`)
+  && finalJob.artifactsPath.length > 0, `job=${jobId}; status=${lastStatus}${gateError}`)
   const gates = terminal.gates
   check('platform passed all gates, including the expected artifact type', gates?.passed === true
   && Array.isArray(gates.checks) && gates.checks.every((g: any) => g.pass === true)
@@ -231,7 +237,7 @@ async function main(): Promise<void> {
   const promote = await api('POST', `${modelPath}/promote`, { toStage: 'production' }, 60_000)
   const prods = await api('GET', `/api/workshop/aml/models?recipeId=${recipeId}&stage=production`)
   const prodRows = prods.data?.models
-  const input = { history: Array.from({ length: HISTORY_STEPS }, () => [168, 0.82]), steps: HORIZON_STEPS }
+  const input = { history: Array.from({ length: HISTORY_STEPS }, () => sampleIds.map(() => 0.82)), steps: HORIZON_STEPS }
   if (REAL) {
     check('ONNX passed deep validation and promotion', promote.ok && promote.data?.ok === true && promote.data.from === 'candidate', statusOf(promote))
     check('only the current model is production for the recipe', prods.ok && Array.isArray(prodRows) && prodRows.length === 1
@@ -239,8 +245,8 @@ async function main(): Promise<void> {
     const r = await api('POST', `${modelPath}/predict`, input, 60_000)
     const p = r.data?.prediction
     check('real prediction from this production model has finite forecasts', r.ok && p?.modelId === modelId && p.stage === 'production'
-    && p.beatMs === BEAT_MS && sameIds(p.targetNodes, [targetId]) && Array.isArray(p.forecast) && p.forecast.length === HORIZON_STEPS
-    && p.forecast.every((row: unknown) => Array.isArray(row) && row.length === 1 && Number.isFinite(row[0])), statusOf(r))
+    && p.beatMs === BEAT_MS && sameIds(p.targetNodes, targetIds) && Array.isArray(p.forecast) && p.forecast.length === HORIZON_STEPS
+    && p.forecast.every((row: unknown) => Array.isArray(row) && row.length === targetIds.length && row.every(Number.isFinite)), statusOf(r))
   }
   else {
     check('stub rejected by the production artifact guard', promote.status === 422 && promote.code === 'AML_ARTIFACT_INVALID'
