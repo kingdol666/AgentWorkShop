@@ -1,0 +1,424 @@
+{
+  "ok": false,
+  "desktopExe": "C:\\Users\\87287\\AppData\\Local\\Programs\\agentworkshop\\AgentWorkShop.exe",
+  "installedVersion": "0.39.2",
+  "backendBase": "http://127.0.0.1:54079",
+  "mcpUrl": "http://127.0.0.1:3920/mcp",
+  "snapshotRequests": 3,
+  "bypassFlagsUsed": {
+    "AGENTWORKSHOP_TEST": false,
+    "AW_BENCH_MODE": false
+  },
+  "pass": 32,
+  "fail": 1,
+  "checks": [
+    {
+      "name": "开始前安装目录无运行中进程",
+      "pass": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "MCP 默认端口 3920 空闲",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "安装版 0.39.2 桌面后端健康就绪(全新隔离 AW_HOME)",
+      "pass": true,
+      "detail": "base=http://127.0.0.1:54079"
+    },
+    {
+      "name": "sidecar 进程无测试/bench 绕过环境变量(验证真实 R42 live gate)",
+      "pass": true,
+      "detail": "AGENTWORKSHOP_TEST/AW_BENCH_MODE explicitly deleted from env; AW_HOST_BASE_URL=http://127.0.0.1:55713"
+    },
+    {
+      "name": "管理员注册与密码登录均可用",
+      "pass": true,
+      "detail": "email=mclean-0839822@example.com"
+    },
+    {
+      "name": "内置 mcp-adapter 默认自启并运行",
+      "pass": true,
+      "detail": "url=http://127.0.0.1:3920/mcp, totalTools=297"
+    },
+    {
+      "name": "MCP tools/list 297 工具",
+      "pass": true,
+      "detail": "tools=297"
+    },
+    {
+      "name": "初始总闸关闭时 aw_status 免闸可用且业务工具 fail-closed 拒绝",
+      "pass": true,
+      "detail": "mcpEnabled0=false, lineListBlocked=true"
+    },
+    {
+      "name": "开启总闸后同一 MCP 会话热生效且自环指向桌面自身后端",
+      "pass": true,
+      "detail": "{\"mcpEnabled\":true,\"port\":54079,\"base\":\"http://127.0.0.1:54079\",\"transport\":\"streamable-http\",\"plugin\":\"mcp-adapter\"}"
+    },
+    {
+      "name": "MCP 会话内 aw_login 绑定用户身份",
+      "pass": true,
+      "detail": "\"MCP-Clean-Admin\""
+    },
+    {
+      "name": "MCP 拉起托管影子模拟器并生成蓝图孪生(活性自检 pass)",
+      "pass": true,
+      "detail": "simPort=4011, liveness={\"devices\":1,\"moved\":1,\"deadIds\":[],\"pass\":true}, err="
+    },
+    {
+      "name": "影子模拟器归属自证通过(managed running, attested)",
+      "pass": true,
+      "detail": "{\"port\":4011,\"status\":\"running\",\"attested\":true}"
+    },
+    {
+      "name": "DAQ Modbus 驱动连通预检通过(真实 Modbus 读寄存器)",
+      "pass": true,
+      "detail": "{\n  \"test\": {\n    \"ok\": true,\n    \"message\": \"连接成功,读取 40003 = 129.0500030517578\",\n    \"sampleValue\": 129.0500030517578,\n    \"latencyMs\": 13\n  }\n}"
+    },
+    {
+      "name": "DCW Modbus 写控连通预检通过",
+      "pass": true,
+      "detail": "{\n  \"test\": {\n    \"ok\": true,\n    \"message\": \"连接成功,写寄存器可访问(offset=0), 9ms\"\n  }\n}"
+    },
+    {
+      "name": "aw_onboarding_provision 建线/DCW/DAQ/产品/配方并开跑与开总控全部成功",
+      "pass": true,
+      "detail": "lineId=ln-f13c840c, recipeId=rc-4181d6a0, dcwSpId=dw-d4b1eefe, daqTempId=dn-2f758141, lineStarted=true, controllerStarted=true"
+    },
+    {
+      "name": "R42 live gate 真实 HTTP 拉取了本地 /api/snapshot 快照(未用测试绕过开关)",
+      "pass": true,
+      "detail": "snapshotRequests=1"
+    },
+    {
+      "name": "HITL 审批门:人工批准前目标值未下发到设备(未越权自动写)",
+      "pass": true,
+      "detail": "curVal=120, target=122, beforeApproveRead=120"
+    },
+    {
+      "name": "aw_hitl_respond 经 MCP 批准后提案卡离列且整批下发设备证实",
+      "pass": true,
+      "detail": "cardId=ap-d7df33c7, stillPending=false, 回执={\"code\":0,\"message\":\"ok\",\"data\":{\"result\":{\"text\":\"方案「CLEAN-MCP-76795」已获批准并整批下发,全部参数设备证实(1/1,批次 rr-681ab)。runId:rr-681ab876(后续轮次按此回访效果并回写经验)\\n\\n## 配方证据链（按批次；成效结论由 verdict 聚合，非 Agent 自述）\\n- 批次 rr-681ab876（2026-12-29 15:54）成效=inconclusive · ACK verified=1 unveri"
+    },
+    {
+      "name": "审批下发后独立回读 DCW 设定值已落在目标值(真实 Modbus 回读证实)",
+      "pass": true,
+      "detail": "target=122, readAfter=122"
+    },
+    {
+      "name": "MCP 创建 supervised Project 与执行频道",
+      "pass": true,
+      "detail": "projectId=4d0abb20-e3e8-46a4-8991-ac696be990d6, ch2Id=593d6c0b-5f70-40b1-b426-bdd54bf927c9"
+    },
+    {
+      "name": "MCP 编组交付物与 W1→W2 dependsOn 依赖工作项",
+      "pass": true,
+      "detail": "wid1=f07aed29-1ce8-41d9-88a6-78b5fe452933, wid2=43465270-c4ed-445c-a480-a6d9ec4c542d"
+    },
+    {
+      "name": "Project 计划审批门经 MCP 请求并批准",
+      "pass": true,
+      "detail": "apprId=5031f8e4-03c7-4dd4-a72d-cef8516670ac"
+    },
+    {
+      "name": "依赖治理负例:W1 未完结时派发 W2 被平台 409 拒绝",
+      "pass": true,
+      "detail": "POST /api/workshop/projects/4d0abb20-e3e8-46a4-8991-ac696be990d6/work-items/43465270-c4ed-445c-a480-a6d9ec4c542d/dispatch → HTTP 409: 工作项未就绪(DEPENDENCY_RUNNING)：依赖工作项「W1-采集基线确认」未完成"
+    },
+    {
+      "name": "审批与依赖就绪后 MCP 派发 W1 工作项成功",
+      "pass": true,
+      "detail": "{\n  \"id\": \"f07aed29-1ce8-41d9-88a6-78b5fe452933\",\n  \"projectId\": \"4d0abb20-e3e8-46a4-8991-ac696be990d6\",\n  \"deliverableId\": \"69c5e2cd-0a0c-45d4-980b-046e1a0cf70"
+    },
+    {
+      "name": "aw_project_observability 返回编排全景",
+      "pass": true,
+      "detail": "workItems=W1-采集基线确认:undefined,W2-温度SP寻优:undefined"
+    },
+    {
+      "name": "反应温度 PV 时序样本真实落库(aw_daq_samples 非空点列)",
+      "pass": true,
+      "detail": "points=2, sample0={\"at\":1798530870000,\"avg\":110.99333333333334,\"min\":110.55,\"max\":111.42,\"cnt\":6}"
+    },
+    {
+      "name": "aw_line_verify 模拟线 V1–V6 结构化验收 overallPass=true",
+      "pass": true,
+      "detail": "overallPass=true, summary={\"pass\":5,\"fail\":0,\"skipped\":1}, checks=V1:pass,V2:pass,V3:skipped,V4:pass,V5:pass,V6:pass"
+    },
+    {
+      "name": "独立 REST 核对产线存在且 simulated=true",
+      "pass": true,
+      "detail": "status=200, name=DESKTOP-CLEAN-LINE-57471, simulated=true"
+    },
+    {
+      "name": "独立 REST 核对 DCW/DAQ 节点均为 modbus-tcp 真实驱动且挂在该线",
+      "pass": true,
+      "detail": "dcwDriver=modbus-tcp, daqDriver=modbus-tcp, daqName=反应温度PV"
+    },
+    {
+      "name": "桌面 Electron 内 MCP 面板运行中、297 工具、显示真实端点且桌面桥在线",
+      "pass": true,
+      "detail": "{\"status\":\"MCP 服务运行中MCP 集成总闸已开启\",\"urlText\":\"http://127.0.0.1:3920/mcp\",\"toolLabel\":\"297 / 297\",\"rowCount\":297,\"desktopBridge\":true,\"versionLabel\":true}"
+    },
+    {
+      "name": "桌面 Electron 数采页真实展示已接入的「反应温度PV」节点(非下拉框产线名)",
+      "pass": true,
+      "detail": " TCP(PLC/网关)(2) | 数据时间 | 全部时间 | 5 分钟内 | 1 小时内 | 24 小时内 | 24 小时前 | 从未上报 | 节点\t状态\t实时值\t趋势\t采样周期\tWS 下发\t驱动\t产线\t产线运行\t产品 / RECIPE\t绑定设备\t操作 | dn-2f758反应温度PV | 温度传感器 · 熔体/箱体温度 | \t正常\t110.50 ℃\t | \t1500ms\t全局 1000ms\tmodbus-tcp\t | 未分配 | DESKTOP-CLEAN-LINE-57471 | \t | 运行中\t | MCP"
+    },
+    {
+      "name": "收尾经 MCP aw_sim_stop 按归属证明安全停止托管影子并释放端口",
+      "pass": false,
+      "detail": "simPort=4011"
+    },
+    {
+      "name": "测试桌面已优雅退出且安装目录 0 残留进程(含 sidecar node.exe)",
+      "pass": true,
+      "detail": "remainingInstallProcs=0"
+    }
+  ],
+  "mcpTrace": [
+    {
+      "tool": "aw_status",
+      "ok": true,
+      "isError": false,
+      "ms": 103
+    },
+    {
+      "tool": "aw_line_list",
+      "ok": false,
+      "isError": true,
+      "ms": 21
+    },
+    {
+      "tool": "aw_status",
+      "ok": true,
+      "isError": false,
+      "ms": 180
+    },
+    {
+      "tool": "aw_login",
+      "ok": true,
+      "isError": false,
+      "ms": 83
+    },
+    {
+      "tool": "aw_sim_twin_build",
+      "ok": true,
+      "isError": false,
+      "ms": 14709
+    },
+    {
+      "tool": "aw_sim_status",
+      "ok": true,
+      "isError": false,
+      "ms": 529
+    },
+    {
+      "tool": "aw_daq_test_driver",
+      "ok": true,
+      "isError": false,
+      "ms": 400
+    },
+    {
+      "tool": "aw_dcw_test_driver",
+      "ok": true,
+      "isError": false,
+      "ms": 60
+    },
+    {
+      "tool": "aw_onboarding_provision",
+      "ok": true,
+      "isError": false,
+      "ms": 18930
+    },
+    {
+      "tool": "aw_channel_template_list",
+      "ok": true,
+      "isError": false,
+      "ms": 29
+    },
+    {
+      "tool": "aw_channel_template_instantiate",
+      "ok": true,
+      "isError": false,
+      "ms": 57
+    },
+    {
+      "tool": "aw_channel_update",
+      "ok": true,
+      "isError": false,
+      "ms": 41
+    },
+    {
+      "tool": "aw_channel_line_bind",
+      "ok": true,
+      "isError": false,
+      "ms": 92
+    },
+    {
+      "tool": "aw_channel_agents",
+      "ok": true,
+      "isError": false,
+      "ms": 37
+    },
+    {
+      "tool": "aw_agent_tool_bind",
+      "ok": true,
+      "isError": false,
+      "ms": 50
+    },
+    {
+      "tool": "aw_agent_tool_bind",
+      "ok": true,
+      "isError": false,
+      "ms": 26
+    },
+    {
+      "tool": "aw_dcw_read",
+      "ok": true,
+      "isError": false,
+      "ms": 58
+    },
+    {
+      "tool": "aw_hitl_pending",
+      "ok": true,
+      "isError": false,
+      "ms": 34
+    },
+    {
+      "tool": "aw_hitl_pending",
+      "ok": true,
+      "isError": false,
+      "ms": 35
+    },
+    {
+      "tool": "aw_dcw_read",
+      "ok": true,
+      "isError": false,
+      "ms": 28
+    },
+    {
+      "tool": "aw_hitl_respond",
+      "ok": true,
+      "isError": false,
+      "ms": 70
+    },
+    {
+      "tool": "aw_hitl_pending",
+      "ok": true,
+      "isError": false,
+      "ms": 23
+    },
+    {
+      "tool": "aw_dcw_read",
+      "ok": true,
+      "isError": false,
+      "ms": 22
+    },
+    {
+      "tool": "aw_harness_list",
+      "ok": true,
+      "isError": false,
+      "ms": 126
+    },
+    {
+      "tool": "aw_channel_create",
+      "ok": true,
+      "isError": false,
+      "ms": 39
+    },
+    {
+      "tool": "aw_project_create",
+      "ok": true,
+      "isError": false,
+      "ms": 44
+    },
+    {
+      "tool": "aw_project_channel_add",
+      "ok": true,
+      "isError": false,
+      "ms": 45
+    },
+    {
+      "tool": "aw_project_deliverable_add",
+      "ok": true,
+      "isError": false,
+      "ms": 32
+    },
+    {
+      "tool": "aw_project_work_item_add",
+      "ok": true,
+      "isError": false,
+      "ms": 32
+    },
+    {
+      "tool": "aw_project_work_item_add",
+      "ok": true,
+      "isError": false,
+      "ms": 22
+    },
+    {
+      "tool": "aw_project_lifecycle",
+      "ok": true,
+      "isError": false,
+      "ms": 38
+    },
+    {
+      "tool": "aw_project_get",
+      "ok": true,
+      "isError": false,
+      "ms": 16
+    },
+    {
+      "tool": "aw_project_plan_request_approval",
+      "ok": true,
+      "isError": false,
+      "ms": 36
+    },
+    {
+      "tool": "aw_project_approval_decide",
+      "ok": true,
+      "isError": false,
+      "ms": 33
+    },
+    {
+      "tool": "aw_project_work_item_dispatch",
+      "ok": false,
+      "isError": true,
+      "ms": 43
+    },
+    {
+      "tool": "aw_project_work_item_dispatch",
+      "ok": true,
+      "isError": false,
+      "ms": 99
+    },
+    {
+      "tool": "aw_project_observability",
+      "ok": true,
+      "isError": false,
+      "ms": 50
+    },
+    {
+      "tool": "aw_daq_samples",
+      "ok": true,
+      "isError": false,
+      "ms": 25
+    },
+    {
+      "tool": "aw_line_verify",
+      "ok": true,
+      "isError": false,
+      "ms": 326
+    }
+  ],
+  "finishedAt": "2026-12-29T07:55:16.712Z",
+  "cleanupNote": "Original run recorded 32 PASS / 1 FAIL solely because the harness script called client.close() before invoking aw_sim_stop, so the MCP stop call was never sent by the script. Desktop was then closed gracefully via CDP Browser.close; post-run TCP connect to 127.0.0.1:4011 was refused (no listener, child shadow simulator reclaimed by desktop shutdown) and 0 processes remained running from the install directory. Original pass/fail counts preserved verbatim; postRunVerification records the independent check below.",
+  "postRunVerification": {
+    "method": "independent TCP connect probe to 127.0.0.1:4011 and Win32_Process path scan after Browser.close completed",
+    "port4011AcceptingConnections": false,
+    "remainingProcessesFromInstallDir": 0
+  }
+}
