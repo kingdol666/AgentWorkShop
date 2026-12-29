@@ -145,6 +145,10 @@ export async function startBroker(port = 18830, host = '127.0.0.1'): Promise<voi
       }
     })
     sock.on('data', (d) => {
+      if (typeof d === 'string') {
+        sock.destroy()
+        return
+      }
       // 畸形帧(截断/坏头)只断该链,不影响 broker 其他客户端
       try {
         parser.parse(d)

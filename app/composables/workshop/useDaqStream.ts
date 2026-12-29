@@ -136,6 +136,9 @@ const createStore = () => {
   const templates = reactive<DaqTemplateDef[]>(DAQ_TEMPLATES.map(t => ({ ...t })))
   // 帧缓冲(v2 多形态信号:nodeId → 最近 FRAMES_CAP 帧,新帧头插)
   const frames = reactive<Record<string, DaqFrameLive[]>>({})
+  // 仅跟踪当前快照在途期间的变更。新请求替代旧请求，避免迟到的响应回滚界面。
+  let nodeChanges: Set<string> | undefined
+  const frameLoads = new Map<string, DaqFrameLive[]>()
 
   /** 重建 O(1) 索引(load 级联重建;push/splice 单键维护) */
   function rebuildIndex(): void {
@@ -143,12 +146,29 @@ const createStore = () => {
     for (const n of nodes) nodeIndex.set(n.id, n)
   }
 
-  function upsert(node: DaqNodeView): void {
-    const i = nodes.findIndex(x => x.id === node.id)
-    if (i >= 0) {
-      // 就地合并:保留客户端 hist(WS 读数连续性优于服务端重建)
-      nodes[i] = Object.assign(nodes[i]!, node)
+  function clearHistory(id: string): void {
+    frameLoads.delete(id)
+    Reflect.deleteProperty(frames, id)
+    readingBuf = readingBuf.filter(r => r.nodeId !== id)
+  }
+
+  function mergeNode(old: DaqNodeLive, raw: DaqNodeView): void {
+    const sameSource = old.lineId === raw.lineId && old.templateRef === raw.templateRef
+    if (!sameSource) {
+      clearHistory(old.id)
+      old.hist = []
     }
+    const newer = sameSource && old.lastAt && (!raw.lastAt || Date.parse(old.lastAt) > Date.parse(raw.lastAt))
+    const sample = newer
+      ? { value: old.value, lastAt: old.lastAt, state: old.state, quality: old.quality, staleSince: old.staleSince, lastError: old.lastError }
+      : {}
+    Object.assign(old, raw, sample)
+  }
+
+  function upsert(node: DaqNodeView): void {
+    nodeChanges?.add(node.id)
+    const old = nodeIndex.get(node.id)
+    if (old) mergeNode(old, node)
     else {
       nodes.push({ ...node, hist: [] })
       nodeIndex.set(node.id, nodes[nodes.length - 1]!)
@@ -184,7 +204,10 @@ const createStore = () => {
       n.state = r.state
       n.lastAt = r.at
       if (r.quality) n.quality = r.quality
-      if (r.quality === 'good' && r.state !== 'offline') n.lastError = null
+      if (r.quality === 'good' && r.state !== 'offline') {
+        n.lastError = null
+        n.staleSince = null
+      }
     }
   }
 
@@ -193,18 +216,18 @@ const createStore = () => {
     if (!readingFlushTimer) readingFlushTimer = setTimeout(flushReadings, 500)
   }
 
+  function forgetNode(id: string): void {
+    nodeChanges?.add(id)
+    const i = nodes.findIndex(x => x.id === id)
+    if (i >= 0) nodes.splice(i, 1)
+    nodeIndex.delete(id)
+    clearHistory(id)
+  }
+
   function applyChange(p: AepDaqNodeChange): void {
-    if (p.node) {
-      if (p.op === 'removed') {
-        const i = nodes.findIndex(x => x.id === p.node!.id)
-        if (i >= 0) nodes.splice(i, 1)
-        nodeIndex.delete(p.node.id)
-        // 孤儿帧缓冲同步清理(每节点 ≤30 帧 × 预览点;不清理则常驻内存)
-        Reflect.deleteProperty(frames, p.node.id)
-        return
-      }
-      upsert(p.node)
-    }
+    if (!p.node) return
+    if (p.op === 'removed') forgetNode(p.node.id)
+    else upsert(p.node)
   }
 
   function applyTemplates(list: DaqTemplateDef[]): void {
@@ -233,7 +256,7 @@ const createStore = () => {
     if (n.lastAt && at < Date.parse(n.lastAt)) return
     const list = frames[p.nodeId] ?? (frames[p.nodeId] = [])
     if (!list.some(f => f.at === at)) {
-      list.unshift({
+      const frame = {
         at,
         kind: p.kind,
         lineId: p.lineId ?? null,
@@ -241,13 +264,21 @@ const createStore = () => {
         metrics: p.metrics ?? {},
         thumbUrl: p.thumbUrl,
         contentUrl: p.thumbUrl ? p.thumbUrl.replace('thumb=1', 'thumb=0') : undefined,
-      })
+      }
+      list.unshift(frame)
       if (list.length > FRAMES_CAP) list.splice(FRAMES_CAP)
+      const pending = frameLoads.get(p.nodeId)
+      if (pending && pending.unshift(frame) > FRAMES_CAP) pending.pop()
     }
     n.value = p.metrics?.avg ?? n.value
     if (p.state) {
       n.state = p.state
-      if (p.state !== 'offline') n.lastError = null
+      // 服务端 DaqNodeRuntime 在帧解析成功后恢复质量，告警状态仍由指标规则决定。
+      if (p.state !== 'offline') {
+        n.quality = 'good'
+        n.lastError = null
+        n.staleSince = null
+      }
     }
     n.lastAt = p.at
   }
@@ -295,8 +326,11 @@ const createStore = () => {
     // 快照属于已登录的浏览器,不属于 SSR 进程(store 是 globalThis 单例,
     // SSR 期间未认证的 load 会把 error 分支污染给后续请求)
     if (import.meta.server) return
+    const changes = new Set<string>()
+    nodeChanges = changes
     try {
       const data = await api<{ controller: DaqControllerState, nodes: DaqNodeView[], meta: DaqBackendMeta, driverAvailable?: Record<string, boolean>, drivers?: DaqDriverCatalogEntry[], infra?: DaqInfraState, templates?: DaqTemplateDef[] }>('')
+      if (nodeChanges !== changes) return
       // 快照合并:hist 是客户端读数流资产,轮询重载不得清零;
       // 已有节点就地 assign(保留对象身份 → Vue 只补丁变化字段,不触发整表数组级失效),hist 自然保留
       const prev = new Map(nodes.map(n => [n.id, n]))
@@ -304,26 +338,20 @@ const createStore = () => {
       for (const raw of data.nodes) {
         const old = prev.get(raw.id)
         if (old) {
-          // A slow HTTP response must not overwrite a newer sample from the same source.
-          const newer = old.lineId === raw.lineId && old.templateRef === raw.templateRef
-            && old.lastAt && (!raw.lastAt || Date.parse(old.lastAt) > Date.parse(raw.lastAt))
-          const sample = newer
-            ? { value: old.value, lastAt: old.lastAt, state: old.state, quality: old.quality, lastError: old.lastError }
-            : {}
-          Object.assign(old, raw, sample)
+          if (!changes.has(raw.id)) mergeNode(old, raw)
           next.push(old)
           prev.delete(raw.id)
         }
-        else {
+        else if (!changes.has(raw.id)) {
           next.push({ ...raw, hist: [] })
         }
       }
-      // 服务端权威:本轮未出现的节点移除(其 hist 随之丢弃,与原语义一致);孤儿帧缓冲同拍清理
+      for (const [id, node] of prev) {
+        if (changes.has(id)) next.push(node)
+        else clearHistory(id)
+      }
       nodes.splice(0, nodes.length, ...next)
       rebuildIndex()
-      for (const k of Object.keys(frames)) {
-        if (!nodeIndex.has(k)) Reflect.deleteProperty(frames, k)
-      }
       Object.assign(controller, data.controller)
       Object.assign(meta, data.meta ?? {})
       meta.driverAvailable = data.driverAvailable ?? {}
@@ -335,7 +363,10 @@ const createStore = () => {
       store.error = ''
     }
     catch (err) {
-      store.error = apiErrorMessage(err)
+      if (nodeChanges === changes) store.error = apiErrorMessage(err)
+    }
+    finally {
+      if (nodeChanges === changes) nodeChanges = undefined
     }
   }
 
@@ -358,10 +389,7 @@ const createStore = () => {
 
   async function removeNode(id: string): Promise<void> {
     await api(`/${id}`, { method: 'DELETE' })
-    const i = nodes.findIndex(x => x.id === id)
-    if (i >= 0) nodes.splice(i, 1)
-    nodeIndex.delete(id)
-    Reflect.deleteProperty(frames, id)
+    forgetNode(id)
   }
 
   async function bindNode(id: string, deviceId: string | null): Promise<void> {
@@ -482,9 +510,27 @@ const createStore = () => {
     if (opts.toMs != null) qs.set('to', String(opts.toMs))
     if (opts.kind) qs.set('kind', opts.kind)
     if (opts.limit != null) qs.set('limit', String(opts.limit))
-    const data = await api<{ frames: Array<DaqFrameLive & { lineId?: string | null }> }>(`/${id}/frames?${qs.toString()}`)
-    frames[id] = (data.frames ?? []).map(frame => ({ ...frame, lineId: frame.lineId ?? null }))
-    return frames[id]!
+    const pending: DaqFrameLive[] = []
+    frameLoads.set(id, pending)
+    try {
+      const data = await api<{ frames: DaqFrameLive[] }>(`/${id}/frames?${qs.toString()}`)
+      if (frameLoads.get(id) !== pending) return frames[id] ?? []
+      const node = nodeIndex.get(id)
+      const records = new Map<number, DaqFrameLive>()
+      // 同一时刻以包含完整点列的 REST 帧为准，WS 只补请求期间新到的帧。
+      for (const frame of [...pending, ...data.frames]) {
+        if (node && (frame.lineId || null) !== (node.lineId || null)) continue
+        if (opts.kind && opts.kind !== frame.kind) continue
+        if (frame.at < (opts.fromMs ?? 0) || frame.at > (opts.toMs ?? Infinity)) continue
+        records.set(frame.at, { ...frame, lineId: frame.lineId ?? null })
+      }
+      const limit = Math.min(Math.max(opts.limit ?? 100, 1), 1000)
+      frames[id] = [...records.values()].sort((a, b) => b.at - a.at).slice(0, limit)
+      return frames[id]!
+    }
+    finally {
+      if (frameLoads.get(id) === pending) frameLoads.delete(id)
+    }
   }
 
   // ---------- 自定义模板 CRUD(server 权威;WS daq.template.changed 收敛其余客户端) ----------
