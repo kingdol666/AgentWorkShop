@@ -1,4 +1,8 @@
-## v0.39.1 — R72 真实场景闭环优化实机验收与桌面 CUA 作业（2026-12-29）
+## v0.39.1 — 内置 MCP 插件、R72 实机验收与采集/模拟器修复（2026-12-29）
+
+- **内置 MCP 适配插件（#459）**：内置 `mcp-adapter` 自启 Streamable HTTP MCP（默认 `127.0.0.1:3920/mcp`），接入令牌或平台用户 token 鉴权、`mcp.enabled` 总闸与热重载会话交接；与 stdio 共享 297 工具面，9 个内置 skills 适配纯 MCP 驱动并可导出独立 skills 仓库。模拟器证据，非物理 HIL。
+- **采集调度与实时读数**：扫描轮换与等待最久优先调度；迟到快照/历史帧不覆盖更新实时值，换线或换模板清理旧缓存。
+- **PLC 模拟器修复**：修复 RTU FC16 分片写长度计算与断链重连/预设切换连接清理；MQTT broker 仅传二进制帧。
 
 - **真实场景闭环**：安装版桌面 0.39.0 + 真实 OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash`：PLC 节点创建、配方开跑 3/3 回读、两轮受治理试验（冷启动查史 → Z3 216→218 keep；查史/记忆学习 + 非空 historyRefs → 218→219 uncertain）、人工裁决固化 v2 与整批 3/3 独立回读；档案/回执/记忆可检索，HITL 经桌面 Computer Use 完成。仅 SIL 证据。 [报告](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
 
@@ -240,7 +244,6 @@
 - **验收状态**：最终候选（隔离构建）已完成全链验收——门禁（unit **3,277 中 3,268 pass / 0 fail / 9 skip**；typecheck、ESLint、i18n、CSS 变量、文档同步）；隔离实例 API 48/48（记忆中心 CRUD、人工覆写 CAS、批注、置顶、回滚、恢复、硬删、导入导出、重启持久化、跨用户 404；资料空间默认空间、上传即解析、去重、失败码、分块、会话默认全开与排除、重启持久化）；真实 aw-pi + `ustc/qwen-flash` 27/27（资料空间检索并引用、记忆检索命中、人类修订后再次检索生效、闲聊不误触发检索）；隔离 Chromium 14/14（新建空间、上传、分块抽屉、重命名、删除取消零变更、会话资料空间抽屉应用、记忆中心可读、零页面错误）。已知边界：ima 未直连（仅预留适配接口）；未安装嵌入模型时资料空间退化为纯 FTS；扫描件 PDF 需 OCR（返回 `NO_TEXT_LAYER`）。
 
 ## v0.28.1 — 会话 Worker 操作、定时审批与隐私加固（2026-12-13）
-
 
 - **运行时要求**：应用需要 Node.js `^24.11.0 || >=26.0.0`，推荐使用 Node.js 24 的最新补丁版。原声明的 Node.js 23.4.0 官方 Windows 构建缺少数据库所需的 SQLite FTS5，无法初始化工作区数据库。此调整不改变纯 SDK 的兼容性。
 - **工作区策略**。通用会话和产线会话均按可信会话身份解析记忆与知识范围。工作区绑定失效时拒绝访问。数据库重开后，损坏的记忆策略仍按受限处理。
@@ -589,7 +592,6 @@
 - **Retire the standalone sessions view**: `Rail`, view options and number shortcuts no longer offer sessions; `?view=sessions` maps to `chat`; old session surfaces become embedded detail or are removed. Project task and session directories open `?view=chat&channel=…&session=…` and select the target once. 独立多会话视图移除，旧深链落到 chat，项目深链只选中目标一次。
 - **Verification (2026-11-26)**: an isolated production build and real Chrome UI — group chat → create session → auto-selected detail → message → back to group chat → sidebar session → rename → archive → group chat; channel unmount and archived purge confirm/cancel; 760 px no overflow, 0 page errors / 0 failed requests. Session contract **7/7**, full unit suite **2,371 tests / 2,370 pass / 0 fail / 1 skip**, eslint 0, typecheck, i18n 3,577/3,577 unresolved 0, docs 101/0 and build green. The Mimosa scan was not run this round and is **not** reported as a security pass. 隔离生产构建与真实 Chrome 验收全绿；Mimosa 本轮未运行，不冒充通过。
 
-
 ## v0.20.1 — DAQ readiness barrier, fail-closed Timescale schema and harness secret scrubbing（2026-11-25）
 
 - **DAQ time-series readiness is a real barrier**: storage reports ready only after the adapter has finished initializing, or explicitly degraded to SQLite. Collectors, flush paths and acceptance scripts wait on it; online recovery, offline retry, stale initialization and stale rollup attaches are guarded by generation checks, so a late initialization can no longer overwrite a recovered adapter or silently drop samples. If the barrier itself rejects (Timescale and SQLite both failed), the flush records the failure and still attempts the batch instead of freezing the buffer until restart. 时序库就绪门对齐真实初始化/降级；旧初始化与旧旁路装配由代次守卫；屏障拒绝只记录、不再冻结刷盘。
@@ -762,7 +764,6 @@
 - No approve, promote, actuate, control-write, or profile activation controls were added; existing UI/runtime behavior remains unchanged when Beta is absent or disabled.
 - Release notes and operational boundaries: `docs/rsi-beta-management.md`.
 
-
 ## v0.11.2 — final acceptance closeout（2026-11-12）
 
 - `recipe_trial` now rejects deterministic out-of-range and active recipe-window-invalid candidates before HITL, with no approval card, driver write, execution batch, or device mutation.
@@ -770,7 +771,6 @@
 - The PR #166 nearest-neighbor production helper has independent regression coverage for offset timestamps, exact timestamp precedence, tolerance boundary and beyond-tolerance missing values.
 - Final main `6af25a8b`: unit 1516/1516, PLC 11/11, Agent 9/9, REST/WS/MCP 75/75, Project 14/14, RSI 32/32, multi-round RSI 10/10; UI screenshots captured from the isolated production-style instance.
 - Boundaries are explicit: PLC is a digital twin, orchestration uses deterministic mock harnesses, and Mimosa full scan remained incomplete (`scanner_enobufs`); no security-pass claim is made.
-
 
 完整发布产物与逐版本说明见 GitHub Releases:<https://github.com/kingdol666/AgentWorkShop/releases>
 

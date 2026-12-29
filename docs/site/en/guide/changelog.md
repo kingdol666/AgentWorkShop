@@ -1,4 +1,8 @@
-## v0.39.1 — R72 real-scenario closed-loop acceptance and desktop CUA operations (2026-12-29)
+## v0.39.1 — Built-in MCP plugin, R72 acceptance and DAQ/simulator fixes (2026-12-29)
+
+- **Built-in MCP adapter plugin (#459)**: built-in `mcp-adapter` starts a Streamable HTTP MCP server (default `127.0.0.1:3920/mcp`) with access-token or platform user-token auth, `mcp.enabled` master switch and hot-reload session handoff; shares a 297-tool catalog with stdio, and all 9 built-in skills are MCP-first with export to a standalone skills repo. Simulator evidence, not physical HIL.
+- **DAQ scheduling and live readings**: rotating scan start with longest-waiting due points prioritized; late snapshots/frames no longer overwrite newer readings; line/template switches clear old caches.
+- **PLC simulator fixes**: fixed RTU FC16 fragmented-write length parsing and disconnect/rebind socket cleanup on fault windows and preset switches; MQTT broker passes binary frames only.
 
 - **Real-scenario closed loop**: installed 0.39.0 desktop + real OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash`: PLC node creation, recipe start with 3/3 readback, two governed trials (cold-start history → Z3 216→218 keep; history/shared-memory learning + non-empty historyRefs → 218→219 uncertain), operator-adjudicated v2 update and full-batch 3/3 independent readback; records/receipts/memories retrievable during and after execution; HITL via desktop Computer Use. SIL evidence only. [Report](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML](https://github.com/kingdol666/AgentWorkShop/blob/main/evidence/2026-12-29-r72-full-scenario/REPORT.html)
 
@@ -239,7 +243,6 @@
 
 ## v0.28.1 — Conversation worker operations, scheduled approvals, and privacy hardening (2026-12-13)
 
-
 - **Runtime requirement**: The app requires Node.js `^24.11.0 || >=26.0.0`. We recommend the latest patched Node.js 24 release. The official Windows build of the previously documented Node.js 23.4.0 lacks the SQLite FTS5 support needed to initialize the Workspace database. This does not change SDK-only compatibility.
 - **Workspace policy**: Generic and production-line conversations resolve memory and knowledge scope through trusted session identity. A stale Workspace binding denies access. Invalid memory policies remain restrictive when the database is reopened.
 - **Scheduled approvals**: The channel owner reviews the complete executable definition before approving creation, redefinition, or deletion. Concurrent changes to the definition invalidate the matching pending approval — for creation, redefinition, and deletion alike. The channel audit keeps the approval activity, with the detailed request available to the owner.
@@ -454,7 +457,6 @@ The English changelog skipped these ten releases; the Chinese changelog has the 
 - PR #166 nearest-neighbor production-helper coverage locks offset timestamps, exact timestamp precedence, tolerance boundary and beyond-tolerance missing behavior.
 - Final main `6af25a8b`: unit 1516/1516, PLC 11/11, Agent 9/9, REST/WS/MCP 75/75, Project 14/14, RSI 32/32, multi-round RSI 10/10; UI screenshots came from the isolated production-style instance.
 - Boundaries: PLC is a digital twin, orchestration uses deterministic mock harnesses, and Mimosa full scan remained incomplete (`scanner_enobufs`); no security-pass claim is made.
-
 
 > Full release artifacts and per-version notes live on [GitHub Releases](https://github.com/kingdol666/AgentWorkShop/releases).
 > The milestones below each mark an acceptance-verified capability jump; evidence is archived under `docs/audit/`.
