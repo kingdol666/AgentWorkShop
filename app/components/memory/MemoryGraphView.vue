@@ -51,6 +51,7 @@ const depth = ref(2)
 const types = ref<string[]>([])
 const relations = ref<string[]>([])
 const statuses = ref<string[]>(['active', 'provisional'])
+const graphHeight = 560
 const viewMode = ref<'graph' | 'table'>('graph')
 const tab = ref<'graph' | 'communities' | 'candidates' | 'runs'>('graph')
 
@@ -700,16 +701,26 @@ watch([scopeMode, sessionId, productId], () => {
 
     <a-spin :spinning="loading">
       <template v-if="tab === 'graph'">
-        <MemoryGraphCanvas
-          v-if="viewMode === 'graph'"
-          :nodes="nodes"
-          :edges="edges"
-          :selected-node-id="entityDetail?.entity.id ?? null"
-          :selected-edge-id="edgeDetail?.edge.id ?? null"
-          :height="560"
-          @select-node="openEntity($event.id)"
-          @select-edge="openEdge($event.id)"
-        />
+        <Suspense v-if="viewMode === 'graph'">
+          <LazyMemoryGraphCanvas
+            :nodes="nodes"
+            :edges="edges"
+            :selected-node-id="entityDetail?.entity.id ?? null"
+            :selected-edge-id="edgeDetail?.edge.id ?? null"
+            :height="graphHeight"
+            @select-node="openEntity($event.id)"
+            @select-edge="openEdge($event.id)"
+          />
+          <template #fallback>
+            <div
+              class="graph-placeholder"
+              :style="{ height: graphHeight + 'px' }"
+              role="status"
+            >
+              {{ t(gkey('rendering')) }}
+            </div>
+          </template>
+        </Suspense>
         <div
           v-else
           class="tables"
@@ -1048,6 +1059,14 @@ watch([scopeMode, sessionId, productId], () => {
   color: var(--ink-faint);
 }
 .tabbar { display: flex; justify-content: space-between; align-items: center; }
+.graph-placeholder {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--ink-faint);
+  font-size: 12px;
+}
 .tables { display: flex; flex-direction: column; gap: 16px; }
 .cards {
   display: grid;

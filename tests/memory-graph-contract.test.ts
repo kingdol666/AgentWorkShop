@@ -20,8 +20,16 @@ test('memory page exposes four views and graph components', () => {
   assert.ok(!page.includes('--aw-text-3'), '不应残留 ghost token')
 })
 
+test('memory SSR excludes ECharts and loads the canvas only in graph mode', () => {
+  const view = read('app/components/memory/MemoryGraphView.vue')
+  assert.ok(!existsSync(join(root, 'app/components/memory/MemoryGraphCanvas.vue')), '图谱画布不应进入服务端构建')
+  assert.ok(existsSync(join(root, 'app/components/memory/MemoryGraphCanvas.client.vue')))
+  assert.match(view, /v-if="viewMode === 'graph'"[\s\S]*?<LazyMemoryGraphCanvas\b/)
+  assert.ok(view.includes(`gkey('rendering')`))
+})
+
 test('graph components carry testids and drawers are editable', () => {
-  const canvas = read('app/components/memory/MemoryGraphCanvas.vue')
+  const canvas = read('app/components/memory/MemoryGraphCanvas.client.vue')
   assert.ok(canvas.includes('data-testid="memory-graph"'))
   assert.ok(canvas.includes('GraphChart'))
   const entity = read('app/components/memory/MemoryGraphEntityDrawer.vue')

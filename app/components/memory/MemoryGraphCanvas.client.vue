@@ -186,25 +186,15 @@ function onClick(raw: unknown): void {
 </script>
 
 <template>
-  <ClientOnly>
-    <VChart
-      ref="chartRef"
-      class="memory-graph-canvas"
-      :option="option"
-      :style="{ height: typeof height === 'number' ? `${height}px` : height, width: '100%' }"
-      autoresize
-      data-testid="memory-graph"
-      @click="onClick"
-    />
-    <template #fallback>
-      <div
-        class="graph-placeholder"
-        :style="{ height: typeof height === 'number' ? `${height}px` : height }"
-      >
-        {{ $t('memoryCenter.graph.rendering') }}
-      </div>
-    </template>
-  </ClientOnly>
+  <VChart
+    ref="chartRef"
+    class="memory-graph-canvas"
+    :option="option"
+    :style="{ height: typeof height === 'number' ? `${height}px` : height, width: '100%' }"
+    autoresize
+    data-testid="memory-graph"
+    @click="onClick"
+  />
 </template>
 
 <style scoped>
@@ -214,13 +204,5 @@ function onClick(raw: unknown): void {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--paper-raised);
-}
-.graph-placeholder {
-  display: grid;
-  place-items: center;
-  border: 1px dashed var(--line);
-  border-radius: 10px;
-  color: var(--ink-faint);
-  font-size: 12px;
 }
 </style>
