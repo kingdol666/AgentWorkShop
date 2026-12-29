@@ -90,6 +90,14 @@ test('budget_minutes 边界：1..360，非法值拒绝', () => {
   assert.throws(() => submitTaskSchema.parse({ title: 't', budget_minutes: '90' }))
 })
 
+test('loop 时限从 REST 进入运行时，不能静默剥离或放宽', () => {
+  const request = { title: 'loop', mode: 'loop', modeConfig: { maxIterations: 5, maxDurationMs: 1_500 } }
+  assert.deepEqual(submitTaskSchema.parse(request).modeConfig, request.modeConfig)
+  for (const maxDurationMs of [0, 999, 86_400_001]) {
+    assert.throws(() => submitTaskSchema.parse({ ...request, modeConfig: { maxDurationMs } }))
+  }
+})
+
 test('运行时接线：message/supervise/execute/manager 都调用了预算闸门', () => {
   const files = [
     '../server/services/workshop/runtime/agent-runtime/message.ts',

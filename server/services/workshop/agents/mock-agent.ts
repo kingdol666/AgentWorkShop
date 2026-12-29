@@ -30,6 +30,8 @@ import { toolBlockDataPart } from '../../../../shared/agent-blocks'
 /** 终态(§2.2):COMPLETED / FAILED / CANCELED */
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELED'])
 
+export const MOCK_SESSION_DISPATCH = 'mock-session-delegation'
+
 /** 成员管理决策(spawn/update/remove;mock lead 经 teamOps 配置在首个 supervise tick 发出) */
 type MemberOp = Extract<SupervisionDecision, { kind: 'spawn_agent' | 'update_agent' | 'remove_agent' }>
 
@@ -97,6 +99,11 @@ export class MockAgentImpl implements AgentInterface {
 
   async* run(request: AgentRunRequest, ctx: AgentRunContext): AsyncIterable<AgentEvent> {
     const kind = request.message.metadata?.['x-aw-task-kind']
+    // 会话 lead 在频道内仍为 worker，其根任务和子任务回执走信箱，不由基础 lead 代管。
+    if (ctx.role === 'worker' && ctx.session && (kind === 'assign' || kind === 'child-completed')) {
+      const taskId = request.taskId ?? request.message.taskId
+      if (taskId && await this.sessionLeadTurn(taskId, ctx)) return
+    }
     // worker: assign 消息 → 执行任务剧本;lead: 主任务由 supervise 调度循环处理,assign 消息 no-op
     if (kind === 'assign' && ctx.role === 'worker') {
       yield* this.workerScript(request, ctx)
@@ -231,6 +238,41 @@ export class MockAgentImpl implements AgentInterface {
     yield { kind: 'done' }
   }
 
+  /** 复用确定性决策，实际派发和验收仍经过会话权限、FIFO、预算及租约校验。 */
+  private async sessionLeadTurn(taskId: string, ctx: AgentRunContext): Promise<boolean> {
+    const sessionId = ctx.session?.id
+    if (!sessionId) return false
+    const root = await ctx.workspace.getTask(taskId)
+    if (root.parentId || root.assigneeId !== ctx.agentId || root.sessionId !== sessionId || root.source === 'project') return false
+    const members = (await ctx.workspace.listAgents()).filter(m => m.sessionId === sessionId && m.enabled !== 0)
+    if (!members.some(m => m.id === ctx.agentId && m.sessionRole === 'lead')) return false
+    // 模拟负责人不得自动唤醒实际模型或其他会话。无模拟同事时保持单人成果路径。
+    const workers = members.filter(m => m.sessionRole === 'worker' && m.harness === 'mock')
+    if (!workers.length || (!extractTaskMode(root) && !this.mockRequiresDelegation(root))) return false
+    const children = (await ctx.workspace.listTasks()).filter(t => t.parentId === root.id && t.sessionId === sessionId)
+    const now = Date.now()
+    const snapshot: SupervisionSnapshot = {
+      tick: 0, now, activeRootId: root.id, tasks: [root, ...children], pendingChildren: {},
+      members: workers.map(m => ({ agentId: m.id, name: m.name, role: 'worker', state: 'idle' })),
+    }
+    const decisions: SupervisionDecision[] = []
+    this.planRoot(root, snapshot, [...snapshot.members], now, decisions)
+    for (const decision of decisions) {
+      if (ctx.signal.aborted) break
+      if (decision.kind === 'dispatch') await ctx.workspace.dispatchTask({ ...decision, routeReason: MOCK_SESSION_DISPATCH })
+      else if (decision.kind === 'complete') await ctx.workspace.completeTask(root.id, decision.artifacts)
+    }
+    return true
+  }
+
+  private planRoot(task: WorkspaceTask, snapshot: SupervisionSnapshot, pool: SupervisionSnapshot['members'], now: number, decisions: SupervisionDecision[]): void {
+    const mode = extractTaskMode(task)?.mode
+    if (mode === 'goal') this.goalScript(task, snapshot, pool, now, decisions)
+    else if (mode === 'pipeline') this.pipelineScript(task, snapshot, pool, now, decisions)
+    else if (mode === 'loop') this.loopScript(task, snapshot, pool, now, decisions)
+    else this.defaultScript(task, snapshot, pool, now, decisions)
+  }
+
   /** lead 调度决策:观察快照 → 返回决策(模式感知;goal/pipeline 专属剧本,loop/默认共用剧本) */
   async supervise(snapshot: SupervisionSnapshot, ctx: AgentRunContext): Promise<SupervisionDecision[]> {
     const decisions: SupervisionDecision[] = []
@@ -246,21 +288,7 @@ export class MockAgentImpl implements AgentInterface {
     // 模式感知调度:只处理 assignee 自己的任务(lead 名下的主任务)
     for (const task of snapshot.tasks) {
       if (task.assigneeId !== ctx.agentId) continue
-      const modeInfo = extractTaskMode(task)
-      if (modeInfo?.mode === 'goal') {
-        this.goalScript(task, snapshot, pool, now, decisions)
-      }
-      else if (modeInfo?.mode === 'pipeline') {
-        this.pipelineScript(task, snapshot, pool, now, decisions)
-      }
-      else if (modeInfo?.mode === 'loop') {
-        // 显式 loop 每一轮仍由现有 worker 执行；循环重放由 LoopController 接管。
-        this.loopScript(task, snapshot, pool, now, decisions)
-      }
-      else {
-        // 普通作业按请求本身分流：简单项 Lead 直接给结果；复杂项才拆给 worker。
-        this.defaultScript(task, snapshot, pool, now, decisions)
-      }
+      this.planRoot(task, snapshot, pool, now, decisions)
     }
 
     // FAILED 且重试次数 < 3 → reassign 给空闲 worker(模式无关)

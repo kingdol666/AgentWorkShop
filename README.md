@@ -30,7 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.2 (released 2026-12-29)**. The latest published build is [v0.39.2](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.2); the release page lists its actual version and assets.
+Current source version: **v0.39.3 (released 2026-12-29)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.3).
+
+**New in 0.39.3.** Inspect subtasks and loop iterations in the same mock team session. Late readings no longer carry over to a new batch, and image and vector history stays within the current line. [Read the changelog](./docs/site/en/guide/changelog.md)
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 

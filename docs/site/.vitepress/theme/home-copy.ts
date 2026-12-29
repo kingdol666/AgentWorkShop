@@ -128,6 +128,15 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
+      version: 'v0.39.3',
+      date: '2026-12-29',
+      title: '会话任务派发与产线数据隔离',
+      points: [
+        '用模拟团队派发复杂任务，在同一会话查看子任务、交付物和每轮循环。',
+        '切线或换批时拦截迟到读数。图像和向量历史按当前产线筛选，最新帧排在前面。',
+      ],
+    },
+    {
       version: 'v0.39.2',
       date: '2026-12-29',
       title: '内置 MCP 适配插件与采集调度/模拟器修复',
@@ -185,7 +194,7 @@ const zh: Copy = {
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
     { title: '验收边界', detail: 'v0.39.1 R72 在真实 OpenPLC + PlantSim SIL 上完成闭环优化/历史记录/Agent 学习全链；统计 underpowered/uncertain 如实记录，桌面重启待批 HITL 为 fail-closed 清账边界；Mimosa 未执行，且非物理 HIL/生产准入。' },
   ],
-  distribution: 'v0.39.1 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
+  distribution: 'v0.39.3 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
@@ -275,6 +284,15 @@ const en: Copy = {
   releaseTitle: 'Source changes and downloads',
   releases: [
     {
+      version: 'v0.39.3',
+      date: '2026-12-29',
+      title: 'Session tasks and production data isolation',
+      points: [
+        'Run a complex task with a mock team and inspect its subtasks, deliverables and loop iterations in one session.',
+        'Late readings stay out of the next batch. Image and vector history shows the current line’s newest frames first.',
+      ],
+    },
+    {
       version: 'v0.39.2',
       date: '2026-12-29',
       title: 'Built-in MCP adapter plugin and DAQ/simulator fixes',
@@ -341,7 +359,7 @@ const en: Copy = {
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
     { title: 'Acceptance boundary', detail: 'v0.39.1 R72 completed the closed-loop optimization / tuning-history / agent-learning chain on real OpenPLC + PlantSim SIL; statistical underpowered/uncertain results are reported honestly, pending-HITL restart fail-closed cleanup is documented, Mimosa is not run, and this is not physical HIL or production admission.' },
   ],
-  distribution: 'v0.39.1 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
+  distribution: 'v0.39.3 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',

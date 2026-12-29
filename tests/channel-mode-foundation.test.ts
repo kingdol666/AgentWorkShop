@@ -47,12 +47,16 @@ test('legacy channels and sessions are backfilled once, not on subsequent mode c
   finally { db.close() }
 })
 
-test('Channel mode changes recycle cached base runtimes while Session snapshots remain stored', async () => {
+test('Channel mode changes recycle cached base runtimes while Session snapshots remain stored', async (t) => {
   const { ManagerAdminChannel } = await import('../server/services/workshop/runtime/manager/admin-channel')
   let channel = { id: 'ch', name: 'mode', description: '', scenarioPrompt: '', workspace: '', enabled: 1, channelMode: 'generic', leadAgentId: 'lead', llmJson: '' } as never
+  const { SessionLoops } = await import('../server/services/workshop/runtime/session-loop')
+  const sessionLoops = new SessionLoops()
+  const stop = t.mock.method(sessionLoops, 'stop')
   let unloads = 0
   const manager = Object.create(ManagerAdminChannel.prototype) as Record<string, unknown>
   Object.assign(manager, {
+    sessionLoops,
     deps: { repos: { channels: { findById: () => channel, update: (_id: string, patch: Record<string, unknown>) => (channel = { ...channel, ...patch } as never) } } },
     requireChannelRow: () => channel,
     unloadChannelAgents: async () => { unloads++ },
@@ -60,6 +64,7 @@ test('Channel mode changes recycle cached base runtimes while Session snapshots 
   })
   await (manager.updateChannel as (id: string, patch: { channelMode: 'generic' | 'production_line_integrated' }) => Promise<unknown>).call(manager, 'ch', { channelMode: 'production_line_integrated' })
   assert.equal(unloads, 1)
+  assert.deepEqual(stop.mock.calls.map(call => call.arguments), [['ch']])
 })
 
 test('new channels default to generic and session mode stays frozen after channel changes', () => {

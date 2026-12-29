@@ -353,6 +353,29 @@ export default {
 
     // ================= ensureKB(catalog 查找 → 建库 → 可选 experience init) =================
 
+    // 目录读取失败无法证明库不存在。拒绝盲建，待连接或鉴权恢复后由正常调用重试。
+    async function fetchCatalog(opts = {}) {
+      const r = await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 10000, ...opts })
+      if (!r.ok) {
+        const hint = r.status === 401 || r.status === 403
+          ? '请检查 rag-bridge 的 API Token 与目录权限'
+          : '请检查 rag-knowledge Web 服务与插件的 Web 地址'
+        return { ...r, error: `目录读取失败(${r.error})，${hint}` }
+      }
+      if (r.body?.success !== true || !Array.isArray(r.body.knowledgeBases)) {
+        return { ok: false, status: r.status, error: '目录响应无效，要求 success=true 且 knowledgeBases 为数组' }
+      }
+      const { count, knowledgeBases } = r.body
+      if (count !== undefined && count !== knowledgeBases.length) {
+        return { ok: false, status: r.status, error: '目录响应无效，count 与知识库条数不一致' }
+      }
+      if (knowledgeBases.some(kb => typeof kb?.name !== 'string' || !kb.name.trim()
+        || typeof kb.kbId !== 'string' || !kb.kbId.trim())) {
+        return { ok: false, status: r.status, error: '目录响应无效，知识库 name 和 kbId 必须为非空字符串' }
+      }
+      return r
+    }
+
     /**
      * 幂等确保某知识库存在并返回 kbId。
      * ① catalog 查找同名库;② 无则建库;③ experience=true 时初始化经验文件夹(仅告警)。
@@ -362,25 +385,21 @@ export default {
     async function ensureKbByName(name, idKey, { experience = false, description } = {}) {
       if (!state.outbound) throw new Error('出站调用已禁用')
       // ① catalog 查找同名库(响应 {success,count,knowledgeBases:[{kbId,name,...}]})
-      const cat = await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 10000 })
-      if (cat.ok) {
-        const list = Array.isArray(cat.body?.knowledgeBases) ? cat.body.knowledgeBases : []
-        const hit = list.find(kb => kb?.name === name)
-        if (hit?.kbId) ctx.kv.set(idKey, hit.kbId)
-      }
-      else {
-        ctx.logger.warn(`catalog 不可达(${cat.error}),跳过查找直接尝试建库`)
-      }
+      const cat = await fetchCatalog()
+      if (!cat.ok) throw new Error(cat.error)
+      const hit = cat.body.knowledgeBases.find(kb => kb.name === name)
+      if (hit) ctx.kv.set(idKey, hit.kbId)
       // ② 无则建库(响应 {success,knowledgeBase:{id,name,path,...}};description 缺省保持原口径)
-      if (!ctx.kv.get(idKey)) {
+      if (!hit) {
         const desc = description ?? `AgentWorkShop ${name === DOCS_KB_NAME ? '文档库(报告/规范/协议)' : '工业知识库(诊断报告/经验教训/操作规范)'}`
         const created = await ragCall('POST', `${web()}/api/kb/create`, { name, description: desc }, { timeoutMs: WRITE_TIMEOUT_MS })
         // 并发建库:重名 409 时按 catalog 回查一次(其他实例已建好)
         if (!created.ok) {
           if (created.status === 409) {
-            const again = await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 10000 })
-            const hit = (again.body?.knowledgeBases ?? []).find(kb => kb?.name === name)
-            if (hit?.kbId) ctx.kv.set(idKey, hit.kbId)
+            const again = await fetchCatalog()
+            if (!again.ok) throw new Error(again.error)
+            const concurrent = again.body.knowledgeBases.find(kb => kb?.name === name)
+            if (concurrent?.kbId) ctx.kv.set(idKey, concurrent.kbId)
             else throw new Error(`创建知识库 ${name} 返回 409 但 catalog 查不到同名库`)
           }
           else {
@@ -422,9 +441,9 @@ export default {
     let catalogCache = { at: 0, list: [] }
     async function catalogList(force = false) {
       if (!force && Date.now() - catalogCache.at < 30_000 && catalogCache.list.length) return { ok: true, list: catalogCache.list }
-      const r = await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 10000 })
+      const r = await fetchCatalog()
       if (!r.ok) return { ok: false, error: r.error, status: r.status }
-      const list = Array.isArray(r.body?.knowledgeBases) ? r.body.knowledgeBases : []
+      const list = r.body.knowledgeBases
       catalogCache = { at: Date.now(), list }
       return { ok: true, list }
     }
@@ -1266,7 +1285,7 @@ export default {
         ? await callJson('GET', `${base()}/api/v1/health`, null, { timeoutMs: 5000, retries: 0 })
         : { ok: false, error: '出站已禁用' }
       const webR = state.outbound
-        ? await callJson('GET', `${web()}/api/kb/catalog`, null, { timeoutMs: 5000, retries: 0 })
+        ? await fetchCatalog({ timeoutMs: 5000, retries: 0 })
         : { ok: false, error: '出站已禁用' }
       if ((!kbId() || !docsKbId()) && state.outbound && webR.ok) {
         // 装载期 401/不可达导致 kb.id 缺失 → 探活时自愈(经验库与文档库各自独立)
@@ -1276,7 +1295,10 @@ export default {
       // token 三态实测(api-web §3:Web 层 POST /api/auth/verify {token});未配 token 时按匿名
       const verify = await (async () => {
         if (!state.outbound) return { configured: Boolean(kbToken()), accepted: null, reason: '出站已禁用' }
-        if (!kbToken()) return { configured: false, accepted: true, reason: 'anonymous' }
+        if (!kbToken()) {
+          const rejected = webR.status === 401 || webR.status === 403
+          return { configured: false, accepted: webR.ok ? true : (rejected ? false : null), reason: 'anonymous' }
+        }
         const v = await callJson('POST', `${web()}/api/auth/verify`, { token: kbToken() }, { timeoutMs: 5000, retries: 0 })
         if (v.ok) return { configured: true, accepted: v.body?.valid === true, reason: 'verify' }
         // verify 端点不可用(旧后端)→ 回退到受保护 GET /auth/me

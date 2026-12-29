@@ -130,6 +130,11 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
       case 'reassign': {
         const current = this.lead.taskEngine.get(decision.taskId)
         if (!current || current.state === 'COMPLETED' || current.state === 'CANCELED' || current.closeReason === 'ROOT_TIMEOUT') break
+        if (current.sessionId && current.parentId) {
+          // 决策与执行之间会话根可能已收口，禁止重新唤醒孤立子任务。
+          const parent = this.lead.taskEngine.get(current.parentId)
+          if (!parent || parent.sessionId !== current.sessionId || parent.pausedAt || TERMINAL_TASK_STATES[parent.state]) break
+        }
         // HITL 竞态守卫:目标成员被移除/禁用时跳过重派(任务保持 FAILED,留待 lead/用户重试)
         // listChannelAgents 仅返回 enabled=1 成员,存在即可用
         const target = this.channelRuntime.listChannelAgents().find(a => a.agentId === decision.toAgentId)

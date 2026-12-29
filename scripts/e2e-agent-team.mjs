@@ -5,9 +5,11 @@
  *  3. 批量部署 AgentTeam → Channel(一次部署 3 实例,免逐个放置)
  *  4. 向 channel 提交任务 → lead 分发 → worker 真实执行 → COMPLETED
  *  5. 成员移除 / team 更新 / 删除
- * 运行: node scripts/e2e-agent-team.mjs [--base http://127.0.0.1:3000]
+ * 运行: node scripts/e2e-agent-team.mjs [--base=http://127.0.0.1:3000]
  */
-const BASE = (process.argv.find(a => a.startsWith('--base='))?.slice(7) ?? 'http://127.0.0.1:3000') + '/api/workshop'
+import { randomBytes } from 'node:crypto'
+
+const BASE = (process.argv.find(a => a.startsWith('--base='))?.slice(7) ?? process.env.AW_BASE ?? 'http://127.0.0.1:3000') + '/api/workshop'
 // 注册走平台 origin 的 /api/users/register(不在 /api/workshop 下;注册现要求 email+password)
 const ORIGIN = BASE.slice(0, BASE.indexOf('/api'))
 
@@ -23,13 +25,12 @@ function check(name, ok, detail = '') {
 }
 
 // 用户级隔离:注册测试用户;管理面 API 全程携带用户 token
-const __user = await fetch(ORIGIN + '/api/users/register', {
+const __userToken = process.env.AW_E2E_TOKEN || await fetch(ORIGIN + '/api/users/register', {
   method: 'POST', headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ name: 'e2e-' + Math.random().toString(36).slice(2, 10), email: `e2e-team-${Date.now()}@test.local`, password: 'Passw0rd!123' }),
-}).then(r => r.json()).catch(() => null)
-const __userToken = __user?.data?.token
+  body: JSON.stringify({ name: 'e2e-' + Math.random().toString(36).slice(2, 10), email: `e2e-team-${Date.now()}@test.local`, password: `A7!${randomBytes(24).toString('hex')}` }),
+}).then(r => r.json()).then(r => r.data?.token).catch(() => null)
 if (!__userToken) {
-  console.error('用户注册失败')
+  console.error('用户注册失败。已关闭自助注册的实例请使用 AW_E2E_TOKEN。')
   process.exit(1)
 }
 
@@ -138,10 +139,21 @@ async function main() {
   if (t) {
     console.log(`  task: state=${t.state} progress=${t.progress} artifacts=${t.artifacts.length} history=${t.history.length}`)
   }
-  // 部署的 worker 实例应消费了子任务:channel 内应有 COMPLETED 的子任务且 assignee 非 lead
+  // 通过已部署成员与会话实例的映射证明分工，不能把频道里任意已完成任务算作子任务。
+  const members = await req('GET', `/channels/${CH}/agents`)
+  const clones = members.json.data.filter(a => t?.sessionId && a.sessionId === t.sessionId)
+  const taskLead = clones.find(a => a.cloneOfAgentId === chLead.id)
+  const workers = clones.filter(a => agents.some(base => base.role === 'worker' && base.id === a.cloneOfAgentId))
+  check('会话负责人和两名执行成员对应已部署团队', taskLead?.sessionRole === 'lead' && t?.assigneeId === taskLead.id
+  && workers.length === 2 && workers.every(a => a.sessionRole === 'worker')
+  && new Set(workers.map(a => a.cloneOfAgentId)).size === 2)
   const chTasks = await req('GET', `/channels/${CH}/tasks`)
-  const childDone = (chTasks.json.data ?? []).filter(x => x.state === 'COMPLETED' && x.id !== TASK)
-  check('lead 分发子任务且 worker 完成', childDone.length >= 1, `completed children=${childDone.length}`)
+  const children = (chTasks.json.data ?? []).filter(x => x.parentId === TASK)
+  check('lead 分发子任务且同会话 worker 全部完成', children.length === 2
+  && new Set(children.map(x => x.assigneeId)).size === 2 && children.every(x =>
+    x.state === 'COMPLETED' && x.sessionId === t?.sessionId && workers.some(a => a.id === x.assigneeId)
+    && x.artifacts?.some(a => a.name === 'result')),
+  `children=${children.length}`)
 
   console.log('━━━ 5. 成员移除 + team 更新/删除 ━━━')
   const rm = await req('DELETE', `/teams/${TEAM}/members/${W2}`)

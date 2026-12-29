@@ -10,13 +10,15 @@ import { ManagerContracts } from './contracts'
 import type { A2AArtifact } from '../../types/a2a'
 import type { ChannelBus, TaskEngine, TaskEventTask, AgentRuntime } from '../agent-runtime'
 import type { ManagerDeps } from './types'
-import type { TaskState } from '../../types/task'
+import type { TaskState, WorkspaceTask } from '../../types/task'
 import type { WorkshopPermissionScope } from '../../../../../shared/workshop-protocol'
 import { AgentMemory, runMemoryMaintenance, unsegmentCJK } from '../memory'
 import { ChannelRuntime } from '../channel-runtime'
 import type { ScheduleRuntime } from '../schedule-runtime'
 import { TEAM_AGENT_ID } from '../../db/memory.repo'
 import { TERMINAL_TASK_STATES } from '../../types/task'
+import { SessionLoops } from '../session-loop'
+import { MOCK_SESSION_DISPATCH } from '../../agents/mock-agent'
 import { TaskEngine as TaskEngineImpl } from '../task-engine'
 import { getEmbeddingProvider } from '../embedding-provider'
 import { log, buildMessage, resolveSessionClone } from './helpers'
@@ -107,6 +109,7 @@ export abstract class ManagerState extends ManagerContracts {
   protected buses = new Map<string, ChannelBus>()
   protected abstract ensureChannelBus(channelId: string): ChannelBus | undefined
   protected taskEngine: TaskEngine | null = null
+  protected readonly sessionLoops = new SessionLoops()
   /** 频道创建后的录制流挂接(插件装配):MCP/Project/模板等所有 createChannel 路径共用 */
   channelCreatedSink?: (channelId: string) => void
   /**
@@ -544,6 +547,33 @@ export abstract class ManagerState extends ManagerContracts {
    */
   protected abstract publishSessionTaskResult(channelId: string, taskId: string): { messageId: string } | null
 
+  /** 会话模拟领队走信箱，没有基础 lead 的失败重试回合。等待兄弟任务收口，避免误停人工增派的任务。 */
+  private settleMockSessionParent(channelId: string, sessionId: string, parentId: string, humanCompletion?: WorkspaceTask): void {
+    const engine = this.getTaskEngine()
+    const parent = engine.get(parentId)
+    if (!parent || parent.parentId || parent.channelId !== channelId || parent.sessionId !== sessionId
+      || parent.source === 'project' || parent.pausedAt || (parent.state !== 'WAITING' && parent.state !== 'WORKING')) return
+    const lead = this.deps.repos.channelAgents.findByChannelAgent(channelId, parent.assigneeId)
+    if (lead?.harness !== 'mock' || lead.sessionId !== sessionId || lead.sessionRole !== 'lead') return
+    const children = this.deps.repos.tasks.listChildrenMeta(channelId, parentId).filter(child => !child.supersededByTaskId)
+    if (children.some(child => !TERMINAL_TASK_STATES[child.state as TaskState] || child.closeReason === 'HUMAN_COMPLETE_CASCADE')) return
+    const rejected = children.find(child => child.routeReason === MOCK_SESSION_DISPATCH
+      && child.sessionId === sessionId && child.creatorId === parent.assigneeId
+      && (child.state === 'FAILED' || child.state === 'CANCELED'))
+    if (!rejected) {
+      // 人工完成子任务直接走 transition，须补发模拟领队的验收回合。
+      if (humanCompletion && children.some(child => child.routeReason === MOCK_SESSION_DISPATCH)) {
+        engine.onChildCompleted(humanCompletion)
+        this.wakeAgent(channelId, parent.assigneeId)
+      }
+      return
+    }
+    const worker = this.deps.repos.channelAgents.findByChannelAgent(channelId, rejected.assigneeId)
+    if (worker?.harness !== 'mock' || worker.sessionId !== sessionId || worker.sessionRole !== 'worker') return
+    if (rejected.state === 'FAILED') engine.timeoutTree(parentId, 'system', 'MOCK_CHILD_FAILED')
+    else engine.cancel(parentId, 'system', 'MOCK_CHILD_CANCELED')
+  }
+
   protected getTaskEngine(): TaskEngine {
     if (!this.taskEngine) {
       const factory = this.deps.taskEngineFactory ?? (r => new TaskEngineImpl(r, {
@@ -587,9 +617,26 @@ export abstract class ManagerState extends ManagerContracts {
           if (e.task && (e.state === 'FAILED' || e.state === 'CANCELED')) {
             harvestTerminalTaskMemory(this.channels.get(e.channelId)?.getAgents(), e.task, e.state)
           }
+          // 子任务可能在暂停时终止，恢复根时也要重新检查。等整棵树同步迁移完毕再处理，避免递归收口。
+          const parentId = e.reason === 'TASK_RESUMED' && !e.task?.parentId
+            ? e.taskId
+            : e.state && TERMINAL_TASK_STATES[e.state] ? e.task?.parentId : undefined
+          if (parentId && e.task?.sessionId && e.task.source !== 'project' && e.task.closeReason !== 'HUMAN_COMPLETE_CASCADE') {
+            const { sessionId } = e.task
+            const humanCompletion = e.task.parentId && e.state === 'COMPLETED' && e.task.closeReason === 'HUMAN_COMPLETE' ? e.task : undefined
+            queueMicrotask(() => {
+              try {
+                this.settleMockSessionParent(e.channelId, sessionId, parentId, humanCompletion)
+              }
+              catch (err) {
+                log.error('[session] 模拟子任务收口失败:', err)
+              }
+            })
+          }
           // 任何终态（含 ROOT_TIMEOUT/内部树取消）都撤销该任务的待审批卡，避免已结束
           // 任务的迟到回执被误当成仍可执行；按原租约匹配，不碰重派后的新审批。
           if (e.state && TERMINAL_TASK_STATES[e.state]) {
+            this.sessionLoops.settle(e.taskId, e.state)
             const task = e.task ?? this.getTaskEngine().get(e.taskId)
             if (task) {
               void import('../../agents/tool-approvals').then(({ getToolApprovals }) => {

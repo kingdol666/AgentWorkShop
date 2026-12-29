@@ -19,6 +19,7 @@ const { Mailbox } = await import('../server/services/workshop/runtime/mailbox')
 const { ChannelRuntime } = await import('../server/services/workshop/runtime/channel-runtime')
 const { ManagerRuntimeWiring } = await import('../server/services/workshop/runtime/manager/runtime-wiring')
 const { ManagerAdminChannel } = await import('../server/services/workshop/runtime/manager/admin-channel')
+const { SessionLoops } = await import('../server/services/workshop/runtime/session-loop')
 const { TaskEngineViews } = await import('../server/services/workshop/runtime/task-engine/views')
 const { runtimeKey } = await import('../server/services/workshop/runtime/manager/helpers')
 const { settleInvocationScope } = await import('../server/services/workshop/runtime/permission-scope')
@@ -202,6 +203,7 @@ test('channel removal stays fenced across an overlapping unload and cascades onl
   let exists = true
   const manager = Object.create(ManagerAdminChannel.prototype) as RuntimeTestManager
   Object.assign(manager, {
+    sessionLoops: new SessionLoops(),
     channelUnloads: new Map(), channelRemovals: new Map(), channelAgentStops: new Map(),
     stoppingAgents: new Set(), channels: new Map([['ch-1', cr]]),
     buses: new Map([['ch-1', {}]]), agentIndex: new Map([[runtimeKey('ch-1', 'ag-1'), agent]]),
@@ -241,7 +243,9 @@ test('channel removal stays fenced across an overlapping unload and cascades onl
   assert.equal(manager.ensureAgentRuntime('ch-1', 'ag-1'), undefined)
 })
 
-test('direct channel removal detaches all agents synchronously before stopping', async () => {
+test('direct channel removal detaches all agents synchronously before stopping', async (t) => {
+  const sessionLoops = new SessionLoops()
+  const stop = t.mock.method(sessionLoops, 'stop')
   const cr = new ChannelRuntime('ch-1', {
     taskEngine: { get: () => undefined } as never,
     subscriptionRepo: {} as never,
@@ -259,6 +263,7 @@ test('direct channel removal detaches all agents synchronously before stopping',
   cr.addAgent(agent as never)
   const manager = Object.create(ManagerAdminChannel.prototype) as RuntimeTestManager
   Object.assign(manager, {
+    sessionLoops,
     channelUnloads: new Map(), channelRemovals: new Map(), channelAgentStops: new Map(),
     stoppingAgents: new Set(), channels: new Map([['ch-1', cr]]),
     buses: new Map([['ch-1', {}]]), agentIndex: new Map([[runtimeKey('ch-1', 'ag-1'), agent]]),
@@ -267,6 +272,7 @@ test('direct channel removal detaches all agents synchronously before stopping',
   })
   cr.setLoader(id => manager.ensureAgentRuntime('ch-1', id))
   const removing = manager.removeChannel('ch-1') as Promise<void>
+  assert.deepEqual(stop.mock.calls.map(call => call.arguments), [['ch-1']])
   assert.deepEqual(cr.route(msg('ag-1')), [])
   assert.deepEqual(cr.route(msg('new-agent')), [])
   finishAgent()
@@ -291,6 +297,7 @@ test('failed channel removal keeps database rows and can be retried', async () =
   const events: string[] = []
   const manager = Object.create(ManagerAdminChannel.prototype) as RuntimeTestManager
   Object.assign(manager, {
+    sessionLoops: new SessionLoops(),
     channelUnloads: new Map(), channelRemovals: new Map(), channelAgentStops: new Map(),
     stoppingAgents: new Set(), channels: new Map([['ch-1', cr]]),
     buses: new Map([['ch-1', {}]]), agentIndex: new Map([[runtimeKey('ch-1', 'ag-1'), agent]]),
@@ -331,6 +338,7 @@ test('channel removal waits for an already detached agent stop', async () => {
   cr.addAgent(agent as never)
   const manager = Object.create(ManagerAdminChannel.prototype) as RuntimeTestManager
   Object.assign(manager, {
+    sessionLoops: new SessionLoops(),
     channelUnloads: new Map(), channelRemovals: new Map(), channelAgentStops: new Map(),
     stoppingAgents: new Set(), channels: new Map([['ch-1', cr]]),
     buses: new Map([['ch-1', {}]]), agentIndex: new Map([[runtimeKey('ch-1', 'ag-1'), agent]]),

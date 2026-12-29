@@ -23,6 +23,12 @@ description: diag-bridge v2.4 and rag-bridge v2.3 — tool surface, external/v1 
 
 Default document KB = `plugins.rag-bridge.docs_kb` (default `aw-docs`); the experience surface (`kb_agent`) still writes `aw-industrial`. Passing `aw-industrial` to `kb_doc_create` emits a **drift warning** without blocking.
 
+#### Check the connection before writing
+
+The plugin uses two local services. Set `base_url` to the FastAPI backend (default `http://127.0.0.1:8770`) and `web_url` to the Nuxt service (default `http://127.0.0.1:6789`). If access is restricted, enter the token in the plugin settings. Keep it out of messages and screenshots.
+
+Run `kb_catalog` first. A connection error calls for checking the Web service and its port. HTTP 401 or 403 calls for checking the token and catalog access. If the catalog cannot be read, the plugin stops before creating a knowledge base. Once access is restored, retry the query, then read a known document with `kb_doc_read` to verify the connection.
+
 ### diag-bridge (v2.4, external v1 primary)
 
 | Tool | Roles | riskClass | Purpose | Key args | First line |

@@ -62,6 +62,9 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     sessionId?: string
     /** R34-09 客户端幂等键:同频道+同会话+同键重复提交返回既有根任务;跨会话归属冲突 409 */
     clientTaskId?: string
+  }, loop?: {
+    replay: boolean
+    submitNext: (assigneeId: string, clientTaskId: string) => Promise<WorkspaceTask>
   }): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel || !channel.leadAgentId) {
@@ -107,6 +110,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     if (input.clientTaskId) {
       const existing = this.deps.repos.tasks.findRootByClientTaskId(input.channelId, input.clientTaskId)
       if (existing) {
+        if (loop?.replay) throw new AppError(409, 'LOOP_ROOT_CONFLICT', '循环重放不能复用已有任务键')
         if (existing.sessionId !== (sessionId ?? null)) {
           throw new AppError(409, 'PROJECT_SOURCE_CONFLICT', 'clientTaskId 已绑定其他会话,拒绝复用')
         }
@@ -145,7 +149,10 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       !TERMINAL_TASK_STATES[r.state as TaskState]
       && r.assigneeId === assigneeId
       && normTitle(r.title) === normTitle(input.title))
-    if (dupRoot) return rowToTask(dupRoot)
+    if (dupRoot) {
+      if (loop?.replay) throw new AppError(409, 'LOOP_ROOT_CONFLICT', '循环重放不能复用同名活动任务')
+      return rowToTask(dupRoot)
+    }
     let task = this.getTaskEngine().create({
       channelId: input.channelId,
       creatorId: input.creatorAgentId ?? '',
@@ -204,6 +211,10 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       // 投递失败补偿:任务回收终态(不留幽灵任务,用户重试不再累积重复任务)
       this.getTaskEngine().transition(task.id, 'CANCELED', 'system')
       throw new AppError(502, 'DELIVERY_FAILED', `任务指派未能投递到 ${assigneeId.slice(0, 8)} 的信箱,请重试`)
+    }
+    // 仅为已成功投递的新根登记循环，幂等命中、同名复用、文本中的模式标记都不能启动循环。
+    if (sessionId && input.mode === 'loop' && !input.creatorAgentId && loop && !loop.replay) {
+      this.sessionLoops.register(task, input.modeConfig ?? {}, loop.submitNext)
     }
     this.wakeAgent(input.channelId, assigneeId)
     this.ensureChannelRuntime(input.channelId).wakeScheduler()

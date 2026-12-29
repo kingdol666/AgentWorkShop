@@ -11,6 +11,7 @@ import type { ChannelMode } from '../../db/database/rows'
 import { parseJson } from '../../db/database'
 import { formatBriefText, type SessionBrief, type SessionCatalogItem, type SessionHistoryItem } from '../../sessions/context'
 import { AppError } from '../../../../utils/errors'
+import { userRepository } from '../../../../repositories/user.repository'
 import { WORKSHOP_PERMISSION_SCOPE_HEADER, intersectWorkshopPermissionScope, parseWorkshopPermissionScope } from '../../../../../shared/workshop-protocol'
 import { buildMessage, resolveSessionClone, rowToTask } from './helpers'
 import { buildMatchQuery, unsegmentCJK } from '../memory'
@@ -709,7 +710,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     workspaceMentions?: Array<{ path: string, kind: 'file' | 'directory' }>
     /** R34-09 客户端幂等键 */
     clientTaskId?: string
-  }): Promise<WorkspaceTask> {
+  }, replay = false): Promise<WorkspaceTask> {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     // 会话成员才能下发任务；公开会话需先加入（SESSION_JOIN_REQUIRED）
@@ -754,6 +755,20 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       sessionId: input.sessionId,
       clientTaskId: input.clientTaskId,
       messageMetadata: workspaceMentionsMetadata(workspaceMentions),
+    }, {
+      replay,
+      submitNext: (assigneeId, clientTaskId) => {
+        // 不能沿用上轮的 admin 身份，也不能把原频道属主的写权限降格为普通会话权限继续执行。
+        const actor = userRepository.findById(input.actor.id)
+        if (!actor || actor.status !== 'active' || actor.role !== input.actor.role) {
+          throw new AppError(403, 'SESSION_FORBIDDEN', '循环提交者已停用或角色发生变化')
+        }
+        if (channel.ownerUserId === actor.id) this.requireChannelWritableForUser(channel.id, actor.id)
+        if (this.deps.repos.channelAgents.findByChannelAgent(channel.id, assigneeId)?.enabled !== 1) {
+          throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '循环任务目标已停用')
+        }
+        return this.submitSessionTask({ ...input, actor, assigneeId, clientTaskId }, true)
+      },
     })
   }
 
