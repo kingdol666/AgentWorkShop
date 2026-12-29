@@ -26,6 +26,12 @@ A Session does not replace a Channel. The Channel remains the source of team ide
 
 Stopping a turn preserves its partial output so you can continue. Pausing does not add a task lifecycle state. Resuming rotates the execution lease to invalidate stale deliveries and puts root tasks at the back of the queue. The reconciler runs every 30 seconds by default: it retries eligible stalled session tasks within a limit and does not replay dead-letter deliveries. The session recovery endpoint reports task and reconciliation status; it is not a complete history or approval snapshot.
 
+### Check delegation and bounded loops
+
+Create a test channel with a `mock` lead and at least one `mock` worker. Open a session and submit `[mock:complex] Summarize two inspection results` in task mode. Expand the parent task to find a child task and its deliverable from a member of that session. A chat message does not start this test.
+
+For a task with `mode=loop`, set `maxIterations` or `maxDurationMs` in `modeConfig`, or set both. The first iteration counts. With `maxIterations=2`, look for two completed root tasks and exclude any children with the same title. Each replay keeps its session and assignee and checks permissions again. Failure, cancellation or session closure stops replay. Restarting the service clears pending in-memory timers.
+
 ## Integrated Sessions and product scope
 
 A `production_line_integrated` Channel differs from a generic collaboration Channel: it needs an explicit line binding before industrial context, line-scoped DAQ reads or governed recipe tools are available. Creating a Session never widens those grants.

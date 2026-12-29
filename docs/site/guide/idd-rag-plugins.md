@@ -24,6 +24,12 @@ description: diag-bridge v2.4 与 rag-bridge v2.3 的工具面、external v1 契
 缺省文档库 = `plugins.rag-bridge.docs_kb`(默认 `aw-docs`);经验面(`kb_agent`)仍写 `aw-industrial`。
 `kb_doc_create` 显式指定 `aw-industrial` 时输出**漂移警告**,不硬拦。
 
+#### 写入前检查连接
+
+插件依赖两个本机服务。在插件设置中，将 `base_url` 指向 FastAPI 后端（默认 `http://127.0.0.1:8770`），将 `web_url` 指向 Nuxt 服务（默认 `http://127.0.0.1:6789`）。如已开启鉴权，请在插件设置中填写令牌，避免把令牌放入消息或截图。
+
+先运行 `kb_catalog`。连接失败时检查 Web 服务和端口，返回 401 或 403 时检查令牌与目录权限。目录不可读时插件会停止建库。恢复连接后重新查询，再用 `kb_doc_read` 回读已知文档，确认可以取回正文。
+
 ### diag-bridge(v2.4,external v1 主契约)
 
 | 工具 | 角色 | riskClass | 用途 | 关键参数 | 首行输出 |

@@ -1,3 +1,11 @@
+## v0.39.3 — Session tasks, bounded loops and sample isolation (2026-12-29)
+
+- **Team tasks.** The mock lead can delegate complex work to members of the same session and collect the results. Task ownership and completion checks use the session member's identity.
+- **Bounded loops.** Each iteration stays in its original session with its assigned member. The scheduler checks the session and the remaining budget before replay.
+- **Samples and images.** Polling and push delivery check the line, batch and configuration before applying a reading. Image and vector history filters by line and merges buffered and stored frames in descending time order.
+- **Knowledge base.** If the catalog is unavailable or access is denied, the plugin stops before creating a library and reports which connection or permission to check.
+- **Acceptance.** Isolated checks cover offline write refusal, readback after recovery and absolute equipment limits. The permission matrix uses an administrator-created account when public registration is closed.
+
 ## v0.39.2 — Built-in MCP plugin and DAQ/simulator fixes (2026-12-29)
 
 - **Built-in MCP adapter plugin (#459)**: built-in `mcp-adapter` starts a Streamable HTTP MCP server (default `127.0.0.1:3920/mcp`) with access-token or platform user-token auth, `mcp.enabled` master switch and hot-reload session handoff; shares a 297-tool catalog with stdio, and all 9 built-in skills are MCP-first with export to a standalone skills repo. Simulator evidence, not physical HIL.
