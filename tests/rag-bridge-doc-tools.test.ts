@@ -21,6 +21,7 @@ interface Tool {
 }
 
 interface HarnessOpts {
+  catalog?: { status: number, body: Record<string, unknown> }
   /** 是否已有 aw-docs 库 */
   docsKb?: boolean
   /** documents/create 响应覆盖(默认成功) */
@@ -70,6 +71,7 @@ function makeHarness(opts: HarnessOpts = {}) {
     http: {
       get: async (url: string, o?: { timeoutMs?: number }) => {
         calls.push({ method: 'GET', url, timeoutMs: o?.timeoutMs })
+        if (url.includes('/api/kb/catalog') && opts.catalog) return json(opts.catalog.body, opts.catalog.status)
         if (url.includes('/api/kb/catalog')) return json({ success: true, count: kb.length, knowledgeBases: kb })
         if (url.includes('/api/kb/documents?')) {
           return json({ success: true, kbId: 'kb-docs', count: docs.length, documents: docs })
@@ -126,6 +128,48 @@ function makeHarness(opts: HarnessOpts = {}) {
   }
   return { ctx, tools, routes, calls, docs, created, kv }
 }
+
+for (const [name, status, body, accepted] of [
+  ['服务离线', 503, {}, null],
+  ['拒绝匿名访问', 401, {}, false],
+  ['业务失败', 200, { success: false, knowledgeBases: [] }, null],
+  ['目录格式错误', 200, { success: true }, null],
+  ['含 null', 200, { success: true, knowledgeBases: [null] }, null],
+  ['含空条目', 200, { success: true, knowledgeBases: [{}] }, null],
+  ['含空白名称', 200, { success: true, knowledgeBases: [{ name: ' ', kbId: 'kb' }] }, null],
+  ['含空白 ID', 200, { success: true, knowledgeBases: [{ name: '其他库', kbId: ' ' }] }, null],
+  ['含数字 ID', 200, { success: true, knowledgeBases: [{ name: '其他库', kbId: 1 }] }, null],
+  ['数量不符', 200, { success: true, count: 2, knowledgeBases: [] }, null],
+] as const) {
+  test(`rag-bridge 目录${name}时不盲建，恢复后自动重试`, async () => {
+    const opts: HarnessOpts = { catalog: { status, body } }
+    const h = makeHarness(opts)
+    await plugin.setup(h.ctx)
+    const probe = h.routes.get('GET /health')!
+    const health = await probe() as { web: { ok: boolean }, token: { accepted: boolean | null } }
+    assert.equal(health.web.ok, false)
+    assert.equal(health.token.accepted, accepted)
+    const create = h.tools.get('kb_doc_create')!
+    const failed = await create.handler({ name: '示例', content: '目录未就绪' })
+    assert.equal(failed.isError, true)
+    assert.match(failed.text, /目录/)
+    assert.equal(h.calls.some(c => c.method !== 'GET'), false)
+    delete opts.catalog
+    const recovered = await probe() as { web: { ok: boolean }, docs: { id: string } }
+    assert.equal(recovered.web.ok, true)
+    assert.equal(recovered.docs.id, 'kb-docs')
+    assert.equal(h.calls.some(c => c.url.includes('/api/kb/create')), false)
+  })
+}
+
+test('rag-bridge 目录确认空库时允许创建文档库', async () => {
+  const h = makeHarness({ catalog: { status: 200, body: { success: true, count: 0, knowledgeBases: [] } } })
+  await plugin.setup(h.ctx)
+  const result = await h.tools.get('kb_doc_create')!.handler({ name: '示例', content: '正文' })
+  assert.ok(!result.isError, result.text)
+  assert.equal(h.kv.get('docs.kb.id'), 'kb-new')
+  assert.equal(h.calls.filter(c => c.url.includes('/api/kb/create') && (c.body as { name: string }).name === 'aw-docs').length, 1)
+})
 
 test('WS-0 工具声明:文档工具 roles/riskClass/schema 完整', async () => {
   const h = makeHarness()
