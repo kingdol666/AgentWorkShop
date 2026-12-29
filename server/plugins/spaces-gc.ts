@@ -20,45 +20,55 @@ import { removeSpaceBlob } from '../services/workshop/spaces/storage'
 const g = globalThis as typeof globalThis & { __awSpacesGcTimer?: NodeJS.Timeout }
 const require = createRequire(import.meta.url)
 
-async function sweepOnce(dataDir: string): Promise<void> {
+async function wakeParser() {
+  const { getWorkshopManager } = await import('../plugins/workshop')
+  const { spacesPipelineOf } = await import('../services/workshop/spaces/service')
+  spacesPipelineOf(getWorkshopManager().deps.db).kick()
+}
+
+export async function sweepOnce(dataDir: string, wake = wakeParser): Promise<void> {
   const dbPath = resolve(dataDir, 'workshop.sqlite')
   if (!existsSync(dbPath)) return
   const db = new DatabaseSync(dbPath, { allowExtension: true })
-  db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('PRAGMA foreign_keys = ON')
   try {
-    // 向量表清理需要扩展；加载失败时 deleteVectorsForDocument 会静默跳过（FTS 不受影响）。
-    try {
-      const { getLoadablePath } = require('sqlite-vec') as typeof sqliteVec
-      db.loadExtension(getLoadablePath())
-    }
-    catch { /* 扩展不可用 */ }
+    db.exec('PRAGMA busy_timeout = 5000')
+    db.exec('PRAGMA foreign_keys = ON')
     const repo = createSpacesRepo(db)
     const staleBefore = new Date(Date.now() - 15 * 60_000).toISOString()
-    const requeued = repo.requeueStaleJobs(staleBefore, 3)
-    // 先取待清理 blob 路径（purgeExpired 会把行删掉）
+    // 空闲维护只读，避免无效 UPDATE 竞争主库写锁。
+    const stale = db.prepare(`SELECT 1 FROM parse_jobs WHERE status = 'running' AND claimed_at < ? LIMIT 1`).get(staleBefore)
+    const requeued = stale ? repo.requeueStaleJobs(staleBefore, 3) : 0
+    // 清理和文件清单使用同一截止时间，避免漏删跨过窗口边界的文件。
+    const cutoff = new Date().toISOString()
     const expiring = db.prepare(
       `SELECT blob_path AS blobPath FROM space_documents
        WHERE deleted_at IS NOT NULL AND purge_after IS NOT NULL AND purge_after <= ?`,
-    ).all(new Date().toISOString()) as Array<{ blobPath: string }>
-    const purged = repo.purgeExpired(new Date().toISOString())
-    for (const row of expiring) {
-      if (row.blobPath) removeSpaceBlob(row.blobPath, dataDir)
+    ).all(cutoff) as Array<{ blobPath: string }>
+    let purged = 0
+    if (expiring.length) {
+      try {
+        const { getLoadablePath } = require('sqlite-vec') as typeof sqliteVec
+        db.loadExtension(getLoadablePath())
+      }
+      catch { /* 扩展不可用时沿用 FTS 清理 */ }
+      purged = repo.purgeExpired(cutoff)
+      for (const row of expiring) {
+        if (row.blobPath) removeSpaceBlob(row.blobPath, dataDir)
+      }
     }
     if (requeued > 0 || purged > 0) {
       console.log(`[spaces-gc] 恢复解析任务 ${requeued} 个，清理过期资料 ${purged} 份`)
     }
-    // 唤醒主进程解析泵（重启前 queued 的任务需要有消费者）
-    try {
-      const { getWorkshopManager } = await import('../plugins/workshop')
-      const { spacesPipelineOf } = await import('../services/workshop/spaces/service')
-      spacesPipelineOf(getWorkshopManager().deps.db).kick()
-    }
-    catch { /* 启动早期 manager 未就绪：下次 tick 再试 */ }
+    // 回收会重新排队，清理会删除任务。仅在最终队列非空时加载解析服务。
+    if (!db.prepare(`SELECT 1 FROM parse_jobs WHERE status = 'queued' LIMIT 1`).get()) return
   }
   finally {
     db.close()
   }
+  try {
+    await wake()
+  }
+  catch { /* 启动早期 manager 未就绪：下次 tick 再试 */ }
 }
 
 export default function spacesGcPlugin() {

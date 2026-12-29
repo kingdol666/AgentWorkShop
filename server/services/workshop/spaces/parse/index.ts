@@ -6,9 +6,6 @@
  */
 import { ParseError, type ParsedDocument, type ParsedSection } from './types'
 import { parseTextLike } from './text'
-import { parseHtml } from './html'
-import { parseDocx, parsePptx, parseXlsx } from './office'
-import { parsePdf } from './pdf'
 
 export const SUPPORTED_EXTS: readonly string[] = ['pdf', 'docx', 'md', 'markdown', 'txt', 'text', 'html', 'htm', 'xlsx', 'pptx', 'csv']
 
@@ -28,13 +25,14 @@ export function isFastPath(ext: string, sizeBytes: number): boolean {
 }
 
 export async function parseDocument(ext: string, bytes: Uint8Array): Promise<ParsedDocument> {
+  // 导入资料服务或处理纯文本时，避免在采集线程同步初始化各格式的解析依赖。
   switch (ext) {
-    case 'pdf': return parsePdf(bytes)
-    case 'docx': return parseDocx(bytes)
-    case 'xlsx': return parseXlsx(bytes)
-    case 'pptx': return parsePptx(bytes)
+    case 'pdf': return (await import('./pdf')).parsePdf(bytes)
+    case 'docx': return (await import('./office')).parseDocx(bytes)
+    case 'xlsx': return (await import('./office')).parseXlsx(bytes)
+    case 'pptx': return (await import('./office')).parsePptx(bytes)
     case 'html':
-    case 'htm': return parseHtml(bytes)
+    case 'htm': return (await import('./html')).parseHtml(bytes)
     case 'txt':
     case 'text':
     case 'md':
