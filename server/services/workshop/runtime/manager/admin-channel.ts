@@ -218,6 +218,7 @@ export abstract class ManagerAdminChannel extends ManagerNotifications {
     const nextLlm = patch.llm !== undefined ? JSON.stringify(patch.llm) : undefined
     const llmChanged = nextLlm !== undefined && nextLlm !== prevLlm
     const updated = this.deps.repos.channels.update(channelId, patch)!
+    if (disabling || modeChanged || workspaceChanged) this.sessionLoops.stop(channelId)
     if (disabling) {
       // 停用是管理动作:立即收敛(即使有在途回合);消息保留在信箱,重新启用后可继续。
       await this.unloadChannelAgents(channelId)
@@ -256,6 +257,8 @@ export abstract class ManagerAdminChannel extends ManagerNotifications {
     }
     if (next === channel.lineId) return channel
     const updated = this.deps.repos.channels.setLine(channelId, next)!
+    // 产线变更后，在任何异步清理前撤销旧授权下等待重放的任务。
+    this.sessionLoops.stop(channelId)
     // 换线即失效:旧产线的启停审批单按拒绝收敛,避免批准后仍按旧线语义执行
     if (channel.lineId) {
       try {
@@ -402,6 +405,7 @@ export abstract class ManagerAdminChannel extends ManagerNotifications {
   }
 
   removeChannel(channelId: string): Promise<void> {
+    this.sessionLoops.stop(channelId)
     const pending = this.channelRemovals.get(channelId)
     if (pending) return pending
 

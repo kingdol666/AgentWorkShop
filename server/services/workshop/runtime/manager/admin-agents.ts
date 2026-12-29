@@ -851,6 +851,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     const channel = this.deps.repos.channels.findById(input.channelId)
     if (!channel) throw new AppError(404, 'NOT_FOUND', `Channel 不存在: ${input.channelId}`)
     this.requireSessionManageable(input.channelId, input.sessionId, input.actor)
+    this.sessionLoops.stop(input.channelId, input.sessionId)
     const result = await closeChannelSession(
       {
         channelAgents: this.deps.repos.channelAgents as unknown as SessionCloneDeps['channelAgents'],
@@ -1603,6 +1604,11 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
     if (!note) throw new AppError(400, 'BAD_REQUEST', '人工收口必须填写说明')
     if (task.state === 'COMPLETED' || task.state === 'CANCELED') {
       if (input.action === 'terminate' && task.state === 'CANCELED') return task
+      if (input.action === 'terminate' && task.sessionId === sessionId && this.sessionLoops.stopTask(taskId)) {
+        // 已完成的一轮保留原结果，只停止尚未派出的下一轮。
+        ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 终止了任务「${task.title}」的后续循环：${note}`)
+        return task
+      }
       throw new AppError(409, 'TASK_TERMINAL', `任务已处于终态 ${task.state}`)
     }
     if (input.action === 'complete' && task.state === 'FAILED') {
@@ -1633,6 +1639,8 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       return engine.get(taskId) ?? task
     }
 
+    // 人工收口不应触发下一轮自动执行。
+    this.sessionLoops.stopTask(taskId)
     // complete：取消未终态子树（逐层找直接子任务，cancelTree 处理各自后代）
     const all = engine.list(channelId)
     const childRoots = all.filter(t => t.parentId === taskId && !['COMPLETED', 'FAILED', 'CANCELED'].includes(t.state))

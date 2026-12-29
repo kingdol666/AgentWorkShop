@@ -34,7 +34,7 @@ const { createOutboxRepo } = await import('../server/services/workshop/db/outbox
 const { createAgentChannelManager } = await import('../server/services/workshop/runtime/manager')
 const { createAgentImpl } = await import('../server/services/workshop/agents/factory')
 
-function fixture() {
+function fixture(ownerUserId = 'user-1') {
   const db = openWorkshopDb(':memory:')
   const repos = {
     users: createUserRepo(db),
@@ -53,7 +53,7 @@ function fixture() {
     chatMessages: createChatMessageRepo(db),
     outbox: createOutboxRepo(db),
   }
-  const channel = repos.channels.create({ name: 'client idem', ownerUserId: 'user-1' })
+  const channel = repos.channels.create({ name: 'client idem', ownerUserId })
   const lead = repos.channelAgents.create({ channelId: channel.id, templateId: null, name: 'lead', harness: 'mock', role: 'lead' })
   repos.channels.update(channel.id, { leadAgentId: lead.id })
   const manager = createAgentChannelManager({ db, repos, implFactory: createAgentImpl })
@@ -132,4 +132,160 @@ test('不同 clientTaskId 正常新建;不传键行为不变', async (t) => {
   await f.manager.submitChannelTask({ channelId: f.channel.id, title: '任务 B', clientTaskId: 'cli-b' })
   await f.manager.submitChannelTask({ channelId: f.channel.id, title: '任务 C' })
   assert.equal(rootCount(f), 3)
+})
+
+test('会话领队自动派发仅用本会话成员，loop 重试幂等，提交人降权后停止', async (t) => {
+  const { userRepository } = await import('../server/repositories/user.repository')
+  const actor = userRepository.create({
+    name: 'loop owner', email: 'loop-owner@example.invalid', password: 'test-loop-123', role: 'admin', status: 'active',
+  })
+  const f = fixture(actor.id)
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const channelId = f.channel.id
+  const worker = f.repos.channelAgents.create({
+    channelId, templateId: null, name: 'worker', harness: 'mock', role: 'worker', config: { delayMs: 5 },
+  })
+  const other = await f.manager.createChannelSession({ channelId, actor, title: '另一会话' })
+  const session = await f.manager.createChannelSession({ channelId, actor, title: '当前会话' })
+  const sessionId = session.sessionId
+  const tasks = () => f.manager.listSessionTasks(channelId, sessionId)
+  const roots = () => tasks().filter(task => !task.parentId)
+  const request = {
+    channelId, sessionId, actor, title: '会话循环', mode: 'loop' as const,
+    modeConfig: { maxIterations: 3, intervalMs: 300 }, clientTaskId: 'first',
+  }
+  const first = await f.manager.submitSessionTask(request)
+  assert.equal((await f.manager.submitSessionTask(request)).id, first.id)
+  const deadline = Date.now() + 8_000
+  while (roots().filter(task => task.state === 'COMPLETED').length < 2 && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  assert.equal(roots().length, 2)
+  assert.ok(roots().every(task => task.state === 'COMPLETED' && task.assigneeId === first.assigneeId))
+  const children = tasks().filter(task => task.parentId)
+  assert.equal(children.length, 2)
+  const clone = session.members.find(m => m.baseAgentId === worker.id)!.cloneId
+  assert.ok(children.every(task => task.assigneeId === clone && task.state === 'COMPLETED'))
+  assert.equal(f.manager.listSessionTasks(channelId, other.sessionId).length, 0)
+  userRepository.update(actor.id, { role: 'user' })
+  await new Promise(resolve => setTimeout(resolve, 450))
+  assert.equal(roots().length, 2, '角色已变化，旧管理员的后续轮必须停止')
+})
+
+test('内部重放遇到既有键或同名活动根均拒绝，正常用户重提保持幂等', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const actor = { id: 'user-1', role: 'user' }
+  const channelId = f.channel.id
+  const { sessionId } = await f.manager.createChannelSession({ channelId, actor })
+  const request = { actor, channelId, sessionId, title: '现有活动任务', clientTaskId: 'claimed' }
+  const root = await f.manager.submitSessionTask(request)
+  const replay = { ...request, mode: 'loop' as const, modeConfig: { maxIterations: 3 } }
+  await assert.rejects(f.manager.submitSessionTask({ ...replay, title: '另一任务' }, true), { code: 'LOOP_ROOT_CONFLICT' })
+  await assert.rejects(f.manager.submitSessionTask({ ...replay, clientTaskId: 'new-key' }, true), { code: 'LOOP_ROOT_CONFLICT' })
+  assert.equal((await f.manager.submitSessionTask(request)).id, root.id)
+  assert.equal(rootCount(f), 1)
+})
+
+test('换线、解绑在异步清理前同步停止频道循环，无变化不停止', async (t) => {
+  const { getDcwLineRepo } = await import('../server/services/workshop/dcw/dcw-line.repo')
+  const { SessionLoops } = await import('../server/services/workshop/runtime/session-loop')
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const line = getDcwLineRepo().create({ name: '隔离验收线', simulated: true })
+  const stop = t.mock.method(SessionLoops.prototype, 'stop')
+  const channelId = f.channel.id
+  f.repos.channels.setLine(channelId, 'old')
+  await f.manager.bindChannelLine(channelId, 'old')
+  assert.equal(stop.mock.callCount(), 0)
+  const change = f.manager.bindChannelLine(channelId, line.id)
+  assert.deepEqual(stop.mock.calls[0]?.arguments, [channelId])
+  await change
+  const unbind = f.manager.bindChannelLine(channelId, null)
+  assert.deepEqual(stop.mock.calls[1]?.arguments, [channelId])
+  await unbind
+})
+
+for (const action of ['fail', 'cancel', 'pause-cancel-resume', 'human-complete', 'human-child'] as const) {
+  test(`会话模拟 loop 子任务 ${action} 收口后队列继续，不重试孤立子任务`, async (t) => {
+    const f = fixture()
+    t.after(async () => {
+      await f.manager.shutdown()
+      f.db.close()
+    })
+    const actor = { id: 'user-1', role: 'user' }
+    const channelId = f.channel.id
+    f.repos.channelAgents.create({
+      channelId, templateId: null, name: 'worker', harness: 'mock', role: 'worker', config: { delayMs: action === 'fail' ? 5 : 2_000 },
+    })
+    const { sessionId } = await f.manager.createChannelSession({ channelId, actor })
+    const request = { actor, channelId, sessionId }
+    const first = await f.manager.submitSessionTask({
+      ...request, title: action === 'fail' ? '[mock:fail]' : '待处置',
+      mode: 'loop', modeConfig: { maxIterations: action === 'human-child' ? 1 : 2, intervalMs: 100 },
+    })
+    const second = await f.manager.submitSessionTask({ ...request, title: '[mock:simple] 下一根' })
+    const tasks = () => f.manager.listSessionTasks(channelId, sessionId)
+    const deadline = Date.now() + 8_000
+    const waitUntil = async (predicate: () => boolean) => {
+      while (!predicate() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+      assert.ok(predicate(), JSON.stringify(tasks().map(t => [t.title, t.state])))
+    }
+    await waitUntil(() => tasks().some(task => task.parentId === first.id))
+    const child = tasks().find(task => task.parentId === first.id)!
+    if (action === 'cancel') await f.manager.cancelTask(channelId, first.assigneeId, { taskId: child.id })
+    if (action === 'pause-cancel-resume') {
+      await f.manager.pauseSessionTask(channelId, sessionId, first.id, {}, actor)
+      await f.manager.cancelTask(channelId, first.assigneeId, { taskId: child.id })
+      assert.equal(f.repos.tasks.findById(first.id)?.state, 'WAITING')
+      await f.manager.resumeSessionTask(channelId, sessionId, first.id, actor)
+    }
+    if (action === 'human-complete' || action === 'human-child') {
+      const target = action === 'human-child' ? child.id : first.id
+      await f.manager.resolveSessionTask(channelId, sessionId, target, { action: 'complete', note: '人工验收已完成' }, actor)
+    }
+    await waitUntil(() => tasks().some(task => task.id === second.id && task.state === 'COMPLETED'))
+    const expected = { 'fail': 'FAILED', 'cancel': 'CANCELED', 'pause-cancel-resume': 'CANCELED', 'human-complete': 'COMPLETED', 'human-child': 'COMPLETED' }[action]
+    assert.equal(f.repos.tasks.findById(first.id)?.state, expected)
+    assert.equal(f.repos.tasks.findById(child.id)?.state, action === 'human-complete' ? 'CANCELED' : expected)
+    assert.equal(f.repos.tasks.findById(child.id)?.retryCount, 0)
+    assert.equal(rootCount(f), 2)
+  })
+}
+
+test('重放等待期间仅会话管理者可终止后续轮，保留已完成的一轮', async (t) => {
+  const { userRepository } = await import('../server/repositories/user.repository')
+  const actor = userRepository.create({
+    name: 'loop manager', email: 'loop-manager@example.invalid', password: 'test-loop-321', role: 'user', status: 'active',
+  })
+  const f = fixture(actor.id)
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const channelId = f.channel.id
+  const { sessionId } = await f.manager.createChannelSession({ channelId, actor })
+  const root = await f.manager.submitSessionTask({
+    actor, channelId, sessionId, title: '检查循环取消', mode: 'loop', modeConfig: { maxIterations: 2, intervalMs: 350 },
+  })
+  const deadline = Date.now() + 8_000
+  while (f.repos.tasks.findById(root.id)?.state !== 'COMPLETED' && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  assert.equal(f.repos.tasks.findById(root.id)?.state, 'COMPLETED')
+  const request = { action: 'terminate' as const, note: '停止后续轮' }
+  await assert.rejects(f.manager.resolveSessionTask(channelId, sessionId, root.id, request, { id: 'stranger', role: 'user' }))
+  const result = await f.manager.resolveSessionTask(channelId, sessionId, root.id, request, actor)
+  assert.equal(result.state, 'COMPLETED')
+  await new Promise(resolve => setTimeout(resolve, 500))
+  assert.equal(rootCount(f), 1)
 })

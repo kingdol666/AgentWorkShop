@@ -36,5 +36,6 @@ export default defineApiHandler(async (event) => {
     fromLabel: body.fromLabel ?? user.name,
     budgetMinutes: body.budget_minutes,
     workspaceMentions: body.workspaceMentions,
+    clientTaskId: body.clientTaskId,
   })
 })

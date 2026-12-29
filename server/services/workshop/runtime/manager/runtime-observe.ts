@@ -276,6 +276,7 @@ export abstract class ManagerRuntimeObserve extends ManagerRuntimeWiring {
   async shutdown(): Promise<void> {
     // 先置停机标记:此后任何懒装配都不再挂新 SchedulerLoop(见 attachScheduler 注释)
     this.shutdownStarted = true
+    this.sessionLoops.stop()
     if (this.idleSweeperTimer) {
       clearInterval(this.idleSweeperTimer)
       this.idleSweeperTimer = null
