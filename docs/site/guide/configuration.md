@@ -22,7 +22,7 @@ config.yml(默认值)  <  .AgentWorkShop/runtime-settings.json(运行时)  <  �
 ## CLI 操作
 
 ```bash
-aw config list                       # 156 个设置项(19 组):57 live / 99 restart · 有效值 + 来源 + 生效方式
+aw config list                       # 157 个设置项(19 组):57 live / 100 restart · 有效值 + 来源 + 生效方式
 aw config get server.prod.port       # 单键(值 + 来源)
 aw config set server.prod.port 8080  # schema 校验 + 原子写盘
 aw config set theme.primaryColor '#41c8f4'
@@ -33,7 +33,7 @@ aw config validate                   # 校验 config.yml 与覆盖合法性
 
 ## 生效方式
 
-描述符共 **156 个**,按生效方式分为 **57 个 `live`** 与 **99 个 `restart`**:
+描述符共 **157 个**,按生效方式分为 **57 个 `live`** 与 **100 个 `restart`**:
 
 - `live` 键:**保存即生效**(主题、标题、超时、DAQ 采集节拍、AML 门禁阈值等,经服务端事件流推送);
 - `restart` 键(端口、监听地址、AML Python 路径等):落盘持久化,下一次对应模式启动时生效
@@ -83,7 +83,7 @@ v0.7 起,全部运行语义旋钮收编进描述符体系 —— **每个环境�
 | `retention.*` | `retention.disabled` / `events_days` / `messages_days` / `audit_days` / `approval_days` | 显式别名 `RETENTION_DISABLED` / `AW_RETENTION_DISABLED` / `AW_EVENTS_RETENTION_D`;其余只有标准映射 | 数据保留清理 |
 | `log.*` | `log.level` | 显式别名 `AWSHOP_LOG_LEVEL` | 服务端日志级别 |
 | `security.*` | `security.hitl_timeout_ms` | 显式别名 `HITL_TIMEOUT_MS` | HITL 审批超时 |
-| `daq.*` | `daq.mqtt.qos` / `mqtt.username` / `mqtt.password` / `mqtt.caFile` / `mqtt.rejectUnauthorized` / `daq.tsRetentionH` / `daq.frameRetentionH` / `daq.alarmWebhookUrl` / `daq.alarmEscalateMinutes` | 显式别名 `DAQ_MQTT_QOS` / `DAQ_MQTT_USERNAME` / `DAQ_MQTT_CA_FILE` / `DAQ_TS_RETENTION_H` / `DAQ_FRAME_RETENTION_H` / `ALARM_WEBHOOK_URL` / … | 数采总线/保留期/告警外送 |
+| `daq.*` | `daq.mqtt.secure` / `daq.mqtt.qos` / `mqtt.username` / `mqtt.password` / `mqtt.caFile` / `mqtt.rejectUnauthorized` / `daq.tsRetentionH` / `daq.frameRetentionH` / `daq.alarmWebhookUrl` / `daq.alarmEscalateMinutes` | 显式别名 `DAQ_MQTT_QOS` / `DAQ_MQTT_USERNAME` / `DAQ_MQTT_CA_FILE` / `DAQ_TS_RETENTION_H` / `DAQ_FRAME_RETENTION_H` / `ALARM_WEBHOOK_URL` / … | 数采总线/保留期/告警外送 |
 | `aml.*` | `aml.job.timeoutMs` / `maxConcurrent` / `diskQuotaMb` / `stallMs`、`aml.python.*` 等 16 键 | 显式别名 `AML_PYTHON_BIN` / `AML_UV_BIN` / `AML_PYTHON_INDEX_URL` / `AML_JOB_TIMEOUT_MS` / `AML_JOB_MAX_CONCURRENT` / `AML_DISK_QUOTA_MB` / `AML_JOB_STALL_MS` | 见 [AML 自动建模](/guide/aml) |
 
 惯例变量 `PORT` / `NITRO_PORT` / `NUXT_PORT`(映射到当前 mode 的端口)与
