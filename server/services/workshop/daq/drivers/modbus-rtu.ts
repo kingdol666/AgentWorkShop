@@ -4,7 +4,7 @@
  */
 import type { DaqDriver } from './shared'
 import { closeModbusSafely, evictModbusConn, getModbusConn, modbusKey, modbusPool, modbusRead, withModbusConn } from './modbus-tcp'
-import { reqNative } from './shared'
+import { DaqSampleBackpressureError, reqNative } from './shared'
 
 // ============================================================
 // Modbus RTU over TCP 真实驱动(串口网关透传;connectTcpRTUBuffered,CRC16 帧)
@@ -23,7 +23,8 @@ export const modbusRtuDriver: DaqDriver = {
   },
   async sample({ driverConfig }) {
     const conn = await getModbusConn(driverConfig, 'rtu-tcp')
-    if (conn.pending > 8) return null
+    // 背压跳过 ≠ 链路不可用:抛专用错误由运行时跳过并下一拍重试(见 modbus-tcp 同口径说明)
+    if (conn.pending > 8) throw new DaqSampleBackpressureError()
     conn.lastUsed = Date.now()
     return withModbusConn(conn, async () => {
       try {

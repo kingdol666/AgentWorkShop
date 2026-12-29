@@ -10,7 +10,7 @@
  */
 
 import { applyTransform } from '../../../../shared/daq-protocol'
-import { classifyCommError, type DaqFrameSample } from './drivers'
+import { classifyCommError, isDaqSampleBackpressure, type DaqFrameSample } from './drivers'
 import { ingestFutureSkewMs } from './ingest-policy'
 import type { DaqNode } from './daq-node'
 import type { DaqSampleEnvelope } from './bus/queue-port'
@@ -98,12 +98,20 @@ export class DaqNodeRuntime {
       // 生产面可能返回三种形态:标量 / 驱动原生帧(DaqFrameSample)/ 生产侧已剥离 blob 的帧信封
       // (与 DaqRuntimeHost.sample 的返回面一致 —— 后者不能丢,否则帧信封分支拿不到 kind/points)
       let v: number | DaqFrameSample | { frame: NonNullable<DaqSampleEnvelope['frame']> } | null = null
+      let backpressured = false
       try {
         v = await this.host.sample(node, now)
       }
+      catch (err) {
+        if (!isDaqSampleBackpressure(err)) throw err
+        // 共享链路背压跳帧(在飞请求超阈值):不是链路故障 —— 不改 state/quality/lastError/staleSince,
+        // 也不推进 lastSampleAt(节点保持到期态,下一拍扫描立即重试,不再误报 offline/stale)
+        backpressured = true
+        return
+      }
       finally {
-        // 采样完成时刻入账:采样耗时计入周期,慢驱动自然降频
-        this.lastSampleAt = Date.now()
+        // 采样完成时刻入账:采样耗时计入周期,慢驱动自然降频(背压跳过不推进)
+        if (!backpressured) this.lastSampleAt = Date.now()
       }
       // 多形态帧(v2):驱动已产出帧信封(vector 点列 / image 已落对象存储的引用);
       // 值语义 = avg 派生指标(无则 0),状态由网关按指标阈值告警链路派生
