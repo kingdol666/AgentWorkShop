@@ -1,9 +1,11 @@
-## v0.39.1 — 内置 MCP 适配插件、R72 实机验收与采集调度/模拟器修复（2026-12-29）
+## v0.39.2 — 内置 MCP 适配插件与采集调度/模拟器修复（2026-12-29）
 
 - **内置 MCP 适配插件（#459）**：新增随包内置插件 `mcp-adapter` 自启 Streamable HTTP MCP 服务（默认 `http://127.0.0.1:3920/mcp`），支持接入令牌与平台用户 token 预检、会话主体防劫持、`mcp.enabled` 总闸热生效与热重载监听/会话交接（重载不掉线）；与 stdio `aw mcp` 共享 297 工具 `mcp/catalog`（Agent/Prefab/Skill/提示词配置、产线/DAQ/DCW/参数/配方/MES 配置、托管影子模拟器与孪生、供给/锻造/验收组合、Project/HITL/权限治理、AML 与只读本体、受控插件开发热重载）。9 个内置 skills 适配为纯 MCP 主路径并支持导出独立 skills 仓库。隔离实机 70/70 与外部 Claude Code harness 14/14 通过（模拟器证据，非物理 HIL）。
 - **共享链路采集与调度**：共享 Modbus 链路背压跳过本轮不误报离线（#457 已在基线）；扫描轮换起点、部分扫描续位，到期点中优先调度等待最久者，避免繁忙链路后排点位长期采不到数据。
 - **实时读数与帧状态**：迟到快照与历史帧不再覆盖更新的实时数据；节点换线或切换采集模板清理旧来源读数缓存；帧恢复后同步质量与错误态。
 - **PLC 模拟器修复**：修复 Modbus RTU FC16 `byteCount` 多乘字宽及分片写入解析，断链故障窗断开既有连接并串行恢复监听、切预设时彻底销毁客户端连接；MQTT 代理只向解析器传二进制数据。
+
+## v0.39.1 — R72 真实场景闭环优化实机验收与桌面 CUA 作业（2026-12-29）
 
 - **真实场景闭环验收**：在安装版桌面 0.39.0（隔离 home）+ 真实 OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash` 下完成 PLC 真实寄存器节点创建、配方 v1 开跑 3/3 独立回读、两轮真实模型受治理试验（第 1 轮冷启动查史 → Z3 216→218 keep；第 2 轮查史 + 共享记忆学习 + 非空 `historyRefs` → 218→219 无可分辨效应 uncertain）、人工裁决 `recipe_update` 固化 v2（Z3=218）与 `recipe_apply` 整批 3/3 独立回读；调控档案/查询回执/7 条语义记忆在执行中与事后可检索，全部 HITL 审批经桌面端 Computer Use 完成。 [报告](evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML 可视化](evidence/2026-12-29-r72-full-scenario/REPORT.html)
 - **诚实口径与边界**：统计判读 underpowered / uncertain / no_resolvable_effect 如实记录，未宣称统计显著改善；记录冷启动 HMI 前置条件、节点授权面收窄与并发审批防重等治理正例，以及桌面重启中断待批 HITL 的 fail-closed 清账边界；全部为软件控制器在环/SIL，非物理 HIL/生产准入，Mimosa 未执行。
