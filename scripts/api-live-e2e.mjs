@@ -70,7 +70,7 @@ else {
 }
 const __userToken = __user?.data?.token
 if (!__userToken) {
-  console.error('用户注册失败')
+  console.error('用户注册失败。已关闭自助注册的实例请使用 AW_E2E_TOKEN。')
   process.exit(1)
 }
 
@@ -109,26 +109,8 @@ const ids = {
   channelB: null, leadB: null, leadBToken: null,
 }
 
-/** 日志脱敏:token 只露前 4 位,全量 token 严禁出现在输出里 */
-const maskToken = t => (typeof t === 'string' && t.length > 0 ? `${t.slice(0, 4)}***` : '(empty)')
-
 async function main() {
-  console.log(`目标: ${BASE} (生产构建 .output + scripts/start.mjs)\n`)
-
-  // 幂等预清理:移除上次异常中止遗留的 api-e2e-* / api-tpl* 数据
-  const staleCh = await api('GET', '/api/workshop/channels')
-  for (const c of (staleCh.data ?? []).filter(c => String(c.name).startsWith('api-e2e'))) {
-    await api('DELETE', `/api/workshop/channels/${c.id}`)
-  }
-  const staleAg = await api('GET', '/api/workshop/agents')
-  for (const a of (staleAg.data ?? []).filter(a => String(a.name).startsWith('api-tpl'))) {
-    await api('DELETE', `/api/workshop/agents/${a.id}`)
-  }
-  const preCh = await api('GET', '/api/workshop/channels')
-  if (preCh.data?.some(c => String(c.name).startsWith('api-e2e'))) {
-    throw new Error('预清理失败:api-e2e channel 仍存在')
-  }
-  console.log(`  预清理完成(遗留 api-e2e/api-tpl 数据已移除)`)
+  console.log(`目标: ${BASE}\n`)
 
   // ═══════════ 1. 持久化恢复 ═══════════
   section('持久化恢复 — 重启前数据经 API 可见')
@@ -169,11 +151,11 @@ async function main() {
 
   // ═══════════ 2. AGENT 模板 CRUD ═══════════
   section('AGENT 模板 CRUD(全局定义)')
-  const tpl = await api('POST', '/api/workshop/agents', { body: { name: `api-tpl-${tag}`, harness: 'mock', config: { delayMs: 120 } } })
+  const tpl = await api('POST', '/api/workshop/agents', { body: { name: `api-tpl-${tag}`, harness: 'mock', config: { delayMs: 1000 } } })
   check('POST /agents 创建模板', tpl.code === 0 && tpl.data?.id, `id=${tpl.data?.id?.slice(0, 8)}`)
   ids.template = tpl.data.id
 
-  const tpl2 = await api('POST', '/api/workshop/agents', { body: { name: `api-tpl2-${tag}`, harness: 'mock' } })
+  const tpl2 = await api('POST', '/api/workshop/agents', { body: { name: `api-tpl2-${tag}`, harness: 'mock', config: { delayMs: 1000 } } })
   check('POST /agents 第二个模板', tpl2.code === 0)
 
   const listA = await api('GET', '/api/workshop/agents')
@@ -194,40 +176,55 @@ async function main() {
     body: {
       name: `api-e2e-${tag}`,
       description: 'API live e2e',
-      leadAgent: { name: 'api-lead', harness: 'mock', config: { delayMs: 80 } },
+      // 会话 lead 的 mock 也执行 worker 剧本。预留 REST 显式收口窗口，避免自动交付先到。
+      leadAgent: { name: 'api-lead', harness: 'mock', config: { delayMs: 1000 } },
     },
   })
   check('POST /channels 创建(含 lead)', ch.code === 0 && ch.data?.leadAgentId, `channel=${ch.data?.channelId?.slice(0, 8)}`)
   ids.channel = ch.data.channelId
   ids.lead = ch.data.leadAgentId
 
-  // lead token 轮换提前到 worker 装配前:下方 goal 用例要以 lead 身份经 REST complete
-  // 显式收口(2026-10-30 证据闸,见下)。轮换端点一次性返回,整个生命周期只轮换这一次。
+  // 基础 lead 与会话 lead 是两个独立身份，轮换端点仅一次性返回各自的凭据。
   const rotLead = await api('POST', `/api/workshop/channels/${ids.channel}/agents/${ids.lead}/rotate-token`)
   ids.leadToken = rotLead?.data?.token
-  check('lead token 经轮换端点一次性获取', Boolean(ids.leadToken), `rot=${rotLead.status} token=${maskToken(ids.leadToken)}`)
+  check('lead token 经轮换端点一次性获取', Boolean(ids.leadToken), `rot=${rotLead.status}`)
 
   // ── goal 模式提交与显式收口(2026-10-30 证据闸:完成必须附真实交付物,平台合成的
   //    goal-summary 只是记录、不再算证据)──
-  // 刻意安排在 worker 克隆【之前】:频道此时尚无 worker,mock lead 的 goal 剧本找不到
-  // 可派发的空闲 worker,只能原地等待 —— 由此确定性消除「脚本 REST complete vs mock lead
-  // 自动派发+收口」的竞态(自动收口只会附 goal-summary,新契约下不算证据)。任务一旦
-  // COMPLETED 即终态,后续 worker 装配不会再触发对该 goal 的任何派发。
+  // 先建立仅含 lead 的会话，在派发前拿到该会话实例的凭据。用创建结果的基础成员
+  // 映射独立核验收件人，不能直接拿被测任务返回的 assigneeId 作为预期值。
+  const goalSession = await api('POST', `/api/workshop/channels/${ids.channel}/sessions`, {
+    body: { title: `goal-session-${tag}` },
+  })
+  const goalSessionId = goalSession.data?.sessionId
+  const goalLead = goalSession.data?.members?.find(m => m.baseAgentId === ids.lead)?.cloneId
+  check('goal 会话仅克隆基础 lead', goalSession.code === 0 && goalSessionId && goalLead && goalLead !== ids.lead
+  && goalSession.data.members.length === 1)
+  if (!goalSessionId || !goalLead) throw new Error('goal 会话缺少 lead 实例')
+  const goalRot = await api('POST', `/api/workshop/channels/${ids.channel}/agents/${goalLead}/rotate-token`)
+  const goalToken = goalRot.data?.token
+  check('会话 lead 独立身份', goalRot.code === 0 && goalRot.data?.agentId === goalLead && goalToken && goalToken !== ids.leadToken)
+  if (!goalToken) throw new Error('未取得会话 lead 凭据')
   const gtask = await api('POST', `/api/workshop/channels/${ids.channel}/tasks`, {
-    body: { title: `goal-${tag}`, description: '验证 goal 模式全链路', mode: 'goal', modeConfig: { goalCriteria: '全部完成' } },
+    body: { sessionId: goalSessionId, title: `goal-${tag}`, description: '验证 goal 模式全链路', mode: 'goal', modeConfig: { goalCriteria: '全部完成' } },
   })
   check('POST /channels/:id/tasks 提交(goal)', gtask.code === 0 && gtask.data?.id && gtask.data?.state === 'SUBMITTED', `state=${gtask.data?.state}`)
   ids.goalTask = gtask.data.id
-  check('任务路由到 lead', gtask.data?.assigneeId === ids.lead)
+  check('任务路由到对应会话 lead', gtask.data?.sessionId === goalSessionId && gtask.data?.assigneeId === goalLead)
 
   // 真实交付物(evidence):name 非 input、非 goal-summary、parts 带非空文本 —— 新证据闸唯一认账的形态
   const goalDeliverable = {
     artifactId: 'e2e-evidence-1',
     name: 'report',
-    parts: [{ text: `跨频道验收实测结论(goal-${tag}):主频道 lead 任务列表可见本 goal;异频道 lead 列表不含本 goal;异频道 lead 读本 goal 详情 → 403 SCOPE_VIOLATION。` }],
+    parts: [{ text: `goal-${tag} 任务路由记录：任务 ${ids.goalTask} 归属会话 ${gtask.data.sessionId}，实际负责人 ${gtask.data.assigneeId}。` }],
   }
-  const goalComplete = await api('POST', `/api/workshop/tasks/${ids.goalTask}/complete`, {
+  const wrongOwner = await api('POST', `/api/workshop/tasks/${ids.goalTask}/complete`, {
     token: ids.leadToken,
+    body: { artifacts: [goalDeliverable] },
+  })
+  check('基础 lead 不得代替会话 lead 收口', wrongOwner.status === 403 && wrongOwner.code === 'SCOPE_VIOLATION')
+  const goalComplete = await api('POST', `/api/workshop/tasks/${ids.goalTask}/complete`, {
+    token: goalToken,
     body: { artifacts: [goalDeliverable] },
   })
   check('goal REST complete 附真实交付物 → COMPLETED(新证据闸)', goalComplete.code === 0 && goalComplete.data?.state === 'COMPLETED',
@@ -242,16 +239,21 @@ async function main() {
   check('POST 第二个 worker', w2.code === 0)
 
   const members = await api('GET', `/api/workshop/channels/${ids.channel}/agents`)
-  check('GET /channels/:id/agents 成员列表', members.code === 0 && members.data.length === 3, `members=${members.data?.length}`)
+  const baseMembers = members.data.filter(a => !a.sessionId && !a.cloneOfAgentId)
+  const sessionLead = members.data.find(a => a.id === goalLead)
+  check('GET /channels/:id/agents 基础成员精确匹配', members.code === 0 && baseMembers.length === 3
+  && baseMembers.some(a => a.id === ids.lead && a.role === 'lead')
+  && [ids.worker, w2.data?.id].every(id => baseMembers.some(a => a.id === id && a.role === 'worker')),
+  `base=${baseMembers.length}`)
+  check('唯一新增成员是 goal 会话 lead', members.data.length === 4 && sessionLead?.sessionId === goalSessionId
+  && sessionLead.cloneOfAgentId === ids.lead && sessionLead.sessionRole === 'lead', `members=${members.data.length}`)
   // 2026-10-28 安全修复:列表不再回显 agent token(防 worker 冒充 lead);
   // 套件改经"轮换端点一次性取全量 token"(owner/admin 可调,响应只此一次)
-  const leadInfo = members.data.find(a => a.id === ids.lead)
-  const workerInfo = members.data.find(a => a.id === ids.worker)
-  check('成员列表不回显 token(防冒充)', Boolean(leadInfo) && !('token' in leadInfo) && !('token' in workerInfo))
+  check('成员列表不回显 token(防冒充)', members.data.every(a => !('token' in a)))
   const rotWorker = await api('POST', `/api/workshop/channels/${ids.channel}/agents/${ids.worker}/rotate-token`)
   ids.workerToken = rotWorker?.data?.token
   check('worker token 经轮换端点一次性获取(auth 基础)', Boolean(ids.workerToken),
-    `workerRot=${rotWorker.status} token=${maskToken(ids.workerToken)}`)
+    `workerRot=${rotWorker.status}`)
 
   const dupLead = await api('POST', `/api/workshop/channels/${ids.channel}/agents`, { body: { agentId: tpl2.data.id, role: 'lead' } })
   check('第二个 lead → 409 LEAD_EXISTS', dupLead.status === 409 || dupLead.code === 'LEAD_EXISTS', `code=${dupLead.code}`)
@@ -271,7 +273,7 @@ async function main() {
   // 2026-10-30 证据闸后不再有「自动执行至终态」可等:mock lead 自动收口只会附平台同构的
   // goal-summary,新契约下不算证据 —— 断言改为复核显式收口结果与提交的真实 artifact 在场。
   const goalDone = await api('GET', `/api/workshop/tasks/${ids.goalTask}`)
-  check('GET /tasks/:id 详情(管理面,无 token)', goalDone.code === 0 && goalDone.data?.id === ids.goalTask)
+  check('GET /tasks/:id 详情(管理面,用户 token)', goalDone.code === 0 && goalDone.data?.id === ids.goalTask)
   check('goal 任务终态 COMPLETED(lead 显式收口)', goalDone.data?.state === 'COMPLETED', `state=${goalDone.data?.state} progress=${goalDone.data?.progress}`)
   check('goal 任务含成果 artifacts', Array.isArray(goalDone.data?.artifacts) && goalDone.data.artifacts.length > 0, `artifacts=${goalDone.data?.artifacts?.length}`)
   check('goal 真实交付物在 artifacts(平台 goal-summary 只是记录)', goalDone.data?.artifacts?.some(a => a.artifactId === 'e2e-evidence-1' && a.name === 'report'))
@@ -301,7 +303,7 @@ async function main() {
   ids.leadB = chB.data.leadAgentId
   const rotLeadB = await api('POST', `/api/workshop/channels/${ids.channelB}/agents/${ids.leadB}/rotate-token`)
   ids.leadBToken = rotLeadB?.data?.token
-  check('B lead token 经轮换端点一次性获取', Boolean(ids.leadBToken), `rot=${rotLeadB.status} token=${maskToken(ids.leadBToken)}`)
+  check('B lead token 经轮换端点一次性获取', Boolean(ids.leadBToken), `rot=${rotLeadB.status}`)
 
   // ① A(主频道)lead token 列表 → 200 且包含 A 自己的 goal task id(同 channel 可见)
   const scopeA = await api('GET', '/api/workshop/tasks', { token: ids.leadToken })
@@ -318,45 +320,77 @@ async function main() {
   check('跨 channel 读任务详情 → 精确 403 SCOPE_VIOLATION', crossed.status === 403 && crossed.code === 'SCOPE_VIOLATION',
     `status=${crossed.status} code=${crossed.code}`)
 
-  // dispatch 状态机:提交新父任务 → 等 lead 自动派发第 1 个子任务(父转 WAITING)
-  // → API 手工 dispatch 第 2 个子任务(WAITING 父上允许) → 全部完成后父汇总
-  //
-  // 必须显式要求委派:平台的既定行为是「简单任务 Lead 直接完成」(见设计文档 §10 Real OMP 第 1 项),
-  // 一步就能做完的父任务不会被派发子任务 —— 断言不能依赖模型的一次性判断。
+  // mock lead 最多自动派两名成员，预留一名空闲 worker 用于验证手工增派。
+  const extra = await api('POST', '/api/workshop/agents', {
+    body: { name: `api-tpl3-${tag}`, harness: 'mock', config: { delayMs: 1000 } },
+  })
+  const w3 = await api('POST', `/api/workshop/channels/${ids.channel}/agents`, {
+    body: { agentId: extra.data.id, role: 'worker' },
+  })
+  const session = await api('POST', `/api/workshop/channels/${ids.channel}/sessions`, {
+    body: { title: `dispatch-${tag}` },
+  })
+  const sessionId = session.data?.sessionId
+  const clone = id => session.data?.members?.find(m => m.baseAgentId === id)?.cloneId
+  const leadId = clone(ids.lead)
+  const workers = [ids.worker, w2.data.id, w3.data.id].map(clone)
+  if (!sessionId || !leadId || workers.some(id => !id) || new Set([leadId, ...workers]).size !== 4) {
+    throw new Error('分工会话缺少独立的 lead 或 worker 实例')
+  }
+  const rotate = async (id) => {
+    const res = await api('POST', `/api/workshop/channels/${ids.channel}/agents/${id}/rotate-token`)
+    if (!res.data?.token || res.data.agentId !== id) throw new Error('未取得对应会话实例的凭据')
+    return res.data.token
+  }
+  const dispatchToken = await rotate(leadId)
+  const workerTokens = new Map()
+  for (const id of workers) workerTokens.set(id, await rotate(id))
+  const listTasks = async () => {
+    const res = await api('GET', `/api/workshop/channels/${ids.channel}/tasks`)
+    if (res.code !== 0 || !Array.isArray(res.data)) throw new Error(`拉取频道任务失败: ${res.code}`)
+    return res.data
+  }
+  const completedByWorker = t => t.state === 'COMPLETED' && t.sessionId === sessionId
+    && workers.includes(t.assigneeId) && t.artifacts?.some(a => a.name === 'result')
+  const sessionRoot = t => !t.parentId && t.sessionId === sessionId && t.assigneeId === leadId
   const ptask = await api('POST', `/api/workshop/channels/${ids.channel}/tasks`, {
     body: {
-      title: `parent-${tag}`,
+      sessionId,
+      title: `[mock:complex] parent-${tag}`,
       description: '父任务聚合验证:本任务必须分解为可并行的子任务,先派发给 worker 执行,等待子任务全部完成后由 lead 汇总收口。不要自己直接完成。',
     },
   })
-  check('提交父任务(用于 dispatch)', ptask.code === 0 && ptask.data?.id)
+  check('父任务由本会话 lead 负责', ptask.code === 0 && ptask.data?.id && sessionRoot(ptask.data))
   ids.parentTask = ptask.data.id
 
-  const autoChild = await waitUntil('lead 自动派发第 1 个子任务(父→WAITING)', async () => {
+  const autoChild = await waitUntil('lead 自动派发两个子任务(父→WAITING)', async () => {
     const t = await api('GET', `/api/workshop/tasks/${ids.parentTask}`)
-    const children = await api('GET', `/api/workshop/channels/${ids.channel}/tasks`)
-    const kids = (children.data ?? []).filter(x => x.parentId === ids.parentTask)
-    return kids.length > 0 && t.data?.state === 'WAITING' ? kids : null
+    const kids = (await listTasks()).filter(x => x.parentId === ids.parentTask)
+    return kids.length >= 2 && t.data?.state === 'WAITING' ? kids : null
   }, 15_000)
-  // mock/真实 lead 可能一次派发多个子任务(空闲 worker 数决定),断言只要求"至少一个自动子任务"
-  check('lead 自动派发子任务', autoChild.length >= 1, `autoChild=${autoChild.length}(${autoChild[0]?.id?.slice(0, 8)})`)
+  check('lead 自动派发两个子任务给不同成员', autoChild.length === 2 && new Set(autoChild.map(t => t.assigneeId)).size === 2,
+    `autoChild=${autoChild.length}`)
 
+  const manualWorker = workers.find(id => !autoChild.some(c => c.assigneeId === id))
+  if (!manualWorker) throw new Error('没有可增派的会话成员')
+  const manualToken = workerTokens.get(manualWorker)
   const subtask = await api('POST', `/api/workshop/tasks/${ids.parentTask}/dispatch`, {
-    token: ids.leadToken,
-    body: { assigneeId: ids.worker, title: `manual-child-${tag}`, description: 'API 手工派发' },
+    token: dispatchToken,
+    body: { assigneeId: manualWorker, title: `manual-child-${tag}`, description: 'API 手工派发' },
   })
-  check('POST /tasks/:id/dispatch 手工派发第 2 个子任务', subtask.code === 0 && subtask.data?.parentId === ids.parentTask, `child=${subtask.data?.id?.slice(0, 8)}`)
+  check('POST /tasks/:id/dispatch 手工增派同会话子任务', subtask.code === 0 && subtask.data?.parentId === ids.parentTask
+  && subtask.data.sessionId === sessionId && subtask.data.assigneeId === manualWorker, `code=${subtask.code} child=${subtask.data?.id?.slice(0, 8)}`)
   ids.childTask = subtask.data.id
 
   // worker 上报进度(带 message → 写入 history)
   const rep = await api('POST', `/api/workshop/tasks/${ids.childTask}/report`, {
-    token: ids.workerToken,
+    token: manualToken,
     body: { progress: 42, message: `人工上报-${tag}` },
   })
   check('POST /tasks/:id/report 上报进度', rep.code === 0 && typeof rep.data?.progress === 'number' && rep.data.progress <= 100, `progress=${rep.data?.progress}`)
 
   const childDone = await waitUntil('子任务 COMPLETED(worker 剧本)', async () => {
-    const t = await api('GET', `/api/workshop/tasks/${ids.childTask}`, { token: ids.workerToken })
+    const t = await api('GET', `/api/workshop/tasks/${ids.childTask}`, { token: manualToken })
     return t.data && (t.data.state === 'COMPLETED' || t.data.state === 'FAILED') ? t.data : null
   }, 15_000)
   check('子任务执行至 COMPLETED', childDone.state === 'COMPLETED', `state=${childDone.state}`)
@@ -364,17 +398,20 @@ async function main() {
   check('上报 message 已写入任务 history', (childDetail.data?.history ?? []).some(h => JSON.stringify(h.parts).includes(`人工上报-${tag}`)), `history=${childDetail.data?.history?.length}`)
 
   // 完成父任务(lead 剧本:子任务全完成 → complete 父)
-  const parentDone = await waitUntil('父任务汇总 COMPLETED(两个子任务)', async () => {
+  const parentDone = await waitUntil('父任务汇总 COMPLETED(自动和手工派发)', async () => {
     const t = await api('GET', `/api/workshop/tasks/${ids.parentTask}`)
     return t.data && (t.data.state === 'COMPLETED' || t.data.state === 'FAILED') ? t.data : null
   }, 15_000)
   check('父任务自动汇总 COMPLETED', parentDone.state === 'COMPLETED', `state=${parentDone.state}`)
+  const completedChildren = (await listTasks()).filter(t => t.parentId === ids.parentTask)
+  check('自动和手工增派的所有子任务由本会话 worker 实际交付', completedChildren.length === 3 && completedChildren.every(completedByWorker)
+  && [...autoChild, childDone].every(t => completedChildren.some(c => c.id === t.id)), `children=${completedChildren.length}`)
 
   // complete 状态机:已完成任务再次 complete → 终态幂等(产品刻意支持:防御 Agent/重试重复收口,
   // 与 omp-agent complete_task 的"任务可能已被平台收口,不可重复完成"引导一致):
   // 或 400 INVALID_TRANSITION(旧语义)或 200 code=0 返回原已终态任务(新语义)。
   const reComplete = await api('POST', `/api/workshop/tasks/${ids.childTask}/complete`, {
-    token: ids.workerToken,
+    token: manualToken,
     body: { artifacts: [{ artifactId: 'a1', name: 'x', parts: [{ text: 'y' }] }] },
   })
   check('终态重复 complete → 幂等成功或 400', reComplete.status === 400
@@ -385,9 +422,9 @@ async function main() {
   // ═══════════ 6. cancel 状态机 ═══════════
   section('TASK cancel(系统身份回收)')
   const ctask = await api('POST', `/api/workshop/channels/${ids.channel}/tasks`, {
-    body: { title: `cancel-me-${tag}`, description: '将被取消' },
+    body: { sessionId, title: `cancel-me-${tag}`, description: '将被取消' },
   })
-  check('提交待取消任务', ctask.code === 0)
+  check('提交待取消任务', ctask.code === 0 && sessionRoot(ctask.data))
   // 时序现实:mock lead 对一步任务会在首个监督回合直接收口(设计行为),取消请求可能
   // 输掉这场竞态。两种结局都必须正确 —— 仍在途 → CANCELED;已终态 → 终态护栏拒绝
   // (绝不能把 COMPLETED 静默改写为 CANCELED)。断言按实际到场状态分支。
@@ -409,9 +446,10 @@ async function main() {
   }
 
   // ═══════════ 7. loop 模式(限次) ═══════════
-  section('TASK loop 模式(LoopController 限次重放)')
+  section('TASK loop 模式(会话内限次重放)')
   const loop = await api('POST', `/api/workshop/channels/${ids.channel}/tasks`, {
     body: {
+      sessionId,
       title: `loop-${tag}`,
       description: 'loop 模式限次验证',
       mode: 'loop',
@@ -421,19 +459,29 @@ async function main() {
   check('POST 提交(loop, max=2)', loop.code === 0 && loop.data?.id, `id=${loop.data?.id?.slice(0, 8)}`)
   ids.loopTask = loop.data.id
 
-  // loop 重放 = 同标题新任务被再次创建;等 2 次迭代后所有 loop 任务终态
-  const loopDone = await waitUntil('loop 迭代重放并全部完成', async () => {
-    const t = await api('GET', `/api/workshop/channels/${ids.channel}/tasks`)
-    const loops = (t.data ?? []).filter(x => x.title === `loop-${tag}`)
-    if (loops.length < 2) return null
-    return loops.every(x => x.state === 'COMPLETED' || x.state === 'FAILED') ? loops : null
-  }, 25_000)
-  check('loop 重放 ≥2 次且全部终态', Array.isArray(loopDone) && loopDone.length >= 2, `iterations=${loopDone?.length}`)
+  // loop 子任务与根同名。先按父子关系分组，再检查每轮归属、执行证据和限次。
+  const loopRoots = tasks => tasks.filter(t => !t.parentId && t.title === `loop-${tag}`)
+  await waitUntil('loop 两轮重放完成', async () => {
+    const roots = loopRoots(await listTasks())
+    return roots.length >= 2 && roots.every(t => ['COMPLETED', 'FAILED', 'CANCELED'].includes(t.state))
+  }, 30_000).catch(err => check('loop 在截止时间内重放两轮', false, err.message))
+  // 等待超过三个重放间隔，捕捉意外的第三轮。
+  await sleep(1200)
+  const loopTasks = await listTasks()
+  const roots = loopRoots(loopTasks)
+  check('loop 仅执行两轮，同会话、同负责人且均已完成', roots.length === 2
+  && new Set(roots.map(t => t.id)).size === 2 && roots.some(t => t.id === ids.loopTask)
+  && roots.every(t => sessionRoot(t) && t.state === 'COMPLETED'), `iterations=${roots.length}`)
+  check('每轮 loop 有一个实际交付的子任务', roots.length === 2 && roots.every((root) => {
+    const children = loopTasks.filter(t => t.parentId === root.id)
+    return children.length === 1 && completedByWorker(children[0])
+  }))
 
-  // ═══════════ 8. pipeline 模式(提交与元数据) ═══════════
-  section('TASK pipeline 模式(提交 + 模式元数据)')
+  // ═══════════ 8. pipeline 模式 ═══════════
+  section('TASK pipeline 模式(元数据与逐阶段交付)')
   const pipe = await api('POST', `/api/workshop/channels/${ids.channel}/tasks`, {
     body: {
+      sessionId,
       title: `pipe-${tag}`,
       description: '流水线验证',
       mode: 'pipeline',
@@ -442,13 +490,19 @@ async function main() {
   })
   check('POST 提交(pipeline)', pipe.code === 0 && pipe.data?.id)
   const pipeDetail = await api('GET', `/api/workshop/tasks/${pipe.data.id}`)
-  const meta = pipeDetail.data?.metadata ?? {}
-  check('pipeline 模式元数据编码(mode/stages)', meta['x-aw-exec-mode'] === 'pipeline' || String(pipeDetail.data?.description ?? '').includes('pipeline'), `desc=${String(pipeDetail.data?.description ?? '').slice(0, 80)}`)
+  check('pipeline 模式和阶段顺序已持久化', pipeDetail.data?.description?.startsWith('[mode:pipeline][stages:stage-A->stage-B]'),
+    `desc=${String(pipeDetail.data?.description ?? '').slice(0, 80)}`)
   const pipeDone = await waitUntil('pipeline 任务执行至终态', async () => {
     const t = await api('GET', `/api/workshop/tasks/${pipe.data.id}`)
     return t.data && (t.data.state === 'COMPLETED' || t.data.state === 'FAILED') ? t.data : null
   }, 20_000)
-  check('pipeline 执行至 COMPLETED', pipeDone.state === 'COMPLETED', `state=${pipeDone.state}`)
+  check('pipeline 执行至 COMPLETED', sessionRoot(pipeDone) && pipeDone.state === 'COMPLETED', `state=${pipeDone.state}`)
+  const stages = (await listTasks()).filter(t => t.parentId === pipe.data.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  check('pipeline 两个阶段按顺序执行并交付', stages.length === 2 && stages.every(completedByWorker)
+  && stages[0].title === 'Stage 1: stage-A' && stages[1].title === 'Stage 2: stage-B'
+  && Date.parse(stages[0].updatedAt) <= Date.parse(stages[1].createdAt), `stages=${stages.map(t => t.title).join(',')}`)
+  check('pipeline 完成后 loop 没有继续重放', loopRoots(await listTasks()).length === 2)
 
   // ═══════════ 9. a2a + mailbox + 消息 ═══════════
   section('A2A 点对点 + mailbox + channel 消息历史')
@@ -460,11 +514,14 @@ async function main() {
 
   // mock lead 空闲即消费(consumeLoop),pending 队列瞬时清空属正常;
   // 持久化证据 = channel 消息历史(含 from/to 路由)
-  const mb = await api('GET', '/api/workshop/mailbox?limit=20', { token: ids.leadToken })
+  // 基础成员凭据通过 active 会话发信，消息的实际收发双方及收件箱均属于会话实例。
+  const mb = await api('GET', '/api/workshop/mailbox?limit=20', { token: dispatchToken })
   check('GET /mailbox 端点形状(可拉取队列)', mb.code === 0 && Array.isArray(mb.data), `pending=${mb.data?.length}`)
   const a2aHistory = await api('GET', `/api/workshop/channels/${ids.channel}/messages?limit=50`)
   const a2aMsg = (a2aHistory.data ?? []).find(m => JSON.stringify(m.parts).includes(`hello-lead-${tag}`))
-  check('a2a 消息持久化到 channel 历史(from/to 正确)', Boolean(a2aMsg && a2aMsg.fromAgentId === ids.worker && a2aMsg.toAgentId === ids.lead), `from=${a2aMsg?.fromAgentId?.slice(0, 8)} to=${a2aMsg?.toAgentId?.slice(0, 8)}`)
+  check('a2a 消息持久化到同会话历史(from/to 正确)', a2aMsg?.sessionId === sessionId
+  && a2aMsg.fromAgentId === clone(ids.worker) && a2aMsg.toAgentId === leadId,
+  `from=${a2aMsg?.fromAgentId?.slice(0, 8)} to=${a2aMsg?.toAgentId?.slice(0, 8)}`)
   check('API messageId == 历史 id(可关联)', a2aMsg?.id === a2a.data.messageId, `api=${a2a.data.messageId?.slice(0, 8)} hist=${a2aMsg?.id?.slice(0, 8)}`)
 
   const badA2a = await api('POST', '/api/workshop/a2a/send', {
@@ -490,7 +547,9 @@ async function main() {
   // ═══════════ 10. WebSocket Hub 增量广播 ═══════════
   section('WebSocket Hub — 前端观察入口')
   const wsEvents = []
-  const ws = new WebSocket(`${WS_BASE}/api/workshop/ws?channelId=${ids.channel}&token=${encodeURIComponent(__userToken)}`)
+  const ticket = await api('POST', '/api/workshop/ws/ticket')
+  check('WS 签发一次性票据', ticket.code === 0 && ticket.data?.ticket)
+  const ws = new WebSocket(`${WS_BASE}/api/workshop/ws`)
   const wsReady = new Promise((resolve, reject) => {
     ws.onopen = () => resolve(true)
     ws.onerror = e => reject(new Error(`ws error: ${JSON.stringify(e.message ?? e)}`))
@@ -503,12 +562,18 @@ async function main() {
       }
     }
   })
-  await Promise.race([wsReady, sleep(4000).then(() => Promise.reject(new Error('ws open timeout')))])
-  check('WS 连接成功', true)
+  const connected = await Promise.race([wsReady, sleep(4000).then(() => Promise.reject(new Error('ws open timeout')))])
+  check('WS 连接成功', connected)
+  ws.send(JSON.stringify({ type: 'auth', ticket: ticket.data.ticket }))
+  const authenticated = await waitUntil('WS auth.ok', () => wsEvents.find(e => e.type === 'auth.ok'), 5000)
+  check('WS 票据绑定身份', authenticated.payload.userId === ticket.data.userId)
+  ws.send(JSON.stringify({ type: 'sub', channelId: ids.channel }))
+  const snapshot = await waitUntil('WS channel.snapshot', () => wsEvents.find(e => e.type === 'channel.snapshot' && e.channelId === ids.channel), 5000)
+  check('WS 订阅本频道收到快照', Boolean(snapshot.payload))
 
   // 提交新任务观察广播
   const wsTask = await api('POST', `/api/workshop/channels/${ids.channel}/tasks`, {
-    body: { title: `ws-${tag}`, description: 'ws 广播验证' },
+    body: { sessionId, title: `ws-${tag}`, description: 'ws 广播验证' },
   })
   await waitUntil('WS 收到 task.status/progress 事件', async () => {
     return wsEvents.some(e => (e.type === 'task.status' || e.type === 'task.progress') && JSON.stringify(e.payload).includes(wsTask.data.id)) ? true : null
@@ -528,7 +593,7 @@ async function main() {
     const t = await api('GET', `/api/workshop/tasks/${wsTask.data.id}`)
     return t.data && (t.data.state === 'COMPLETED' || t.data.state === 'FAILED') ? t.data : null
   }, 20_000)
-  check('ws 任务执行完成', wsTaskDone.state === 'COMPLETED', `state=${wsTaskDone.state}`)
+  check('ws 任务执行完成', sessionRoot(wsTaskDone) && wsTaskDone.state === 'COMPLETED', `state=${wsTaskDone.state}`)
   ws.close()
 
   // ═══════════ 11. MCP Streamable HTTP(Agent harness 作业面) ═══════════
@@ -605,8 +670,10 @@ async function main() {
   const delTpl = await api('DELETE', `/api/workshop/agents/${ids.template}`)
   check('DELETE /agents/:id', delTpl.code === 0)
   await api('DELETE', `/api/workshop/agents/${tpl2.data.id}`)
+  await api('DELETE', `/api/workshop/agents/${extra.data.id}`)
   const afterCh = await api('GET', '/api/workshop/channels')
-  check('删除后 channel 列表回退(旧数据保留)', afterCh.code === 0 && !afterCh.data.some(c => c.id === ids.channel), `count=${afterCh.data?.length}`)
+  check('删除后 channel 列表回退(旧数据保留)', afterCh.code === 0 && !afterCh.data.some(c => c.id === ids.channel)
+  && persisted.every(c => afterCh.data.some(row => row.id === c.id)), `count=${afterCh.data?.length}`)
   check('B 频道已从列表移除', afterCh.code === 0 && !afterCh.data.some(c => c.id === ids.channelB))
 
   // ═══════════ 结果 ═══════════

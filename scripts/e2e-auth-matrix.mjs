@@ -8,10 +8,13 @@
  *  2. 业务面(无 token → 401 USER_UNAUTHORIZED / ADMIN_REQUIRED):
  *     - workshop: agents/teams/channel-templates/channels/workspaces/runtime/fs
  *     - system: config/monitor
- *     - game: brain/cmd
+ *     - 3D 场景布局、设备孪生列表、WS 一次性票据
  *     - users: 管理面(admin 门,无 token 同样 401)
  *  3. 有效 token 下抽检关键路由返回 200/预期
+ * 只在隔离实例执行。首个账号引导管理员；已有管理员时通过 AW_E2E_TOKEN 提供其凭据。
  */
+import { randomBytes } from 'node:crypto'
+
 const BASE = process.env.AW_BASE ?? process.env.BASE_URL ?? 'http://127.0.0.1:3000'
 
 let pass = 0
@@ -57,8 +60,10 @@ const BUSINESS_ROUTES = [
   ['GET', '/api/workshop/workspaces', 200],
   ['GET', '/api/workshop/runtime', 200],
   ['GET', '/api/workshop/fs/dirs', 200],
+  ['GET', '/api/workshop/scene/layouts', 200],
+  ['GET', '/api/workshop/device-twins', 200],
+  ['POST', '/api/workshop/ws/ticket', 200],
   ['GET', '/api/users', 403], // 有 token 但非 admin → ADMIN_REQUIRED(无 token 401)
-  // 注:game/* 端点已随 2D RPG → 3D 小镇重构移除(2026),其鉴权语义由 town/device 域承担,此处不再断言
 ]
 
 async function main() {
@@ -67,7 +72,10 @@ async function main() {
   // ===== 1. 公开面 =====
   console.log('=== 公开路由(免 token) ===')
   const legacyReg = await api('POST', '/api/workshop/users/register', { body: { name: `authmx-legacy-${stamp}` } })
-  check('P1 workshop 遗留注册免 token 可达', legacyReg.status === 200 && legacyReg.code === 0, legacyReg.message)
+  const registrationClosed = r => r.status === 403 && r.code === 'REGISTRATION_CLOSED'
+  check('P1 workshop 免 token 引导或明确拒绝自助注册',
+    (legacyReg.status === 200 && legacyReg.code === 0 && !!legacyReg.data?.token)
+    || (registrationClosed(legacyReg) && !!process.env.AW_E2E_TOKEN), legacyReg.message)
 
   const login = await api('POST', '/api/users/login', { body: { email: 'nonexistent@x.test', password: 'x' } })
   check('P2 login 免 token 进入认证逻辑(凭据错误 401 而非拦截)', login.status === 401 && login.code === 'UNAUTHORIZED', login.message)
@@ -86,9 +94,29 @@ async function main() {
   // ===== 3. 有效 token 下抽检 =====
   console.log('\n=== 有效 token 行为抽检 ===')
   const email = `authmx-user-${stamp}@test.local`
-  const reg = await api('POST', '/api/users/register', { body: { name: `authmx-main-${stamp}`, email, password: 'Passw0rd!123' } })
-  const token = reg.data?.token
+  const account = { name: `authmx-main-${stamp}`, email, password: `A7!${randomBytes(24).toString('hex')}` }
+  const reg = await api('POST', '/api/users/register', { body: account })
+  let token = reg.data?.token
+  if (registrationClosed(reg)) {
+    const adminToken = process.env.AW_E2E_TOKEN || legacyReg.data?.token
+    const me = await api('GET', '/api/users/me', { token: adminToken })
+    if (!adminToken || me.data?.role !== 'admin') throw new Error('自助注册关闭，需要隔离实例的管理员 AW_E2E_TOKEN')
+    const legacyRetry = await api('POST', '/api/workshop/users/register', { body: { name: `authmx-retry-${stamp}` } })
+    check('两个注册入口在引导后都拒绝自助注册', registrationClosed(legacyRetry))
+    const created = await api('POST', '/api/users', { token: adminToken, body: { ...account, role: 'user' } })
+    check('管理员建立普通用户', created.status === 200 && created.data?.role === 'user', created.message)
+    const signedIn = await api('POST', '/api/users/login', { body: { email, password: account.password } })
+    token = signedIn.data?.token
+    if (!token) throw new Error(`普通用户登录失败: ${signedIn.message}`)
+    check('管理面新建用户首登须改密', signedIn.data.user?.mustChangePassword === true)
+    const changed = await api('POST', '/api/users/change-password', {
+      token, body: { currentPassword: account.password, newPassword: `B8!${randomBytes(24).toString('hex')}` },
+    })
+    check('本人改密解除首登标记', changed.status === 200 && changed.data?.mustChangePassword === false)
+  }
   if (!token) throw new Error(`注册失败: ${reg.message}`)
+  const who = await api('GET', '/api/users/me', { token })
+  check('业务请求使用独立普通用户身份', who.data?.role === 'user' && who.data.email === email)
 
   for (const [method, path, expectStatus] of BUSINESS_ROUTES) {
     const body = method === 'POST' && (path.includes('/agents') || path.includes('/channels'))
@@ -97,10 +125,6 @@ async function main() {
     const r = await api(method, path, { token, body })
     check(`${expectStatus} ${method} ${path}(带 token)`, r.status === expectStatus, `status=${r.status} code=${r.code}`)
   }
-
-  // game/cmd 与 game/ws:游戏域端点已随 2D→3D 小镇重构移除(2026),check 从略。
-  // 等价鉴权语义由 workshop/town/device 域用例覆盖(见 test-dual-drive / e2e-rest-robustness)。
-  console.log('SKIP  game/cmd + game/ws(游戏域端点已移除,鉴权语义由 town/device 域覆盖)')
 
   // ===== 4. users 管理面:无 token 401;普通 token 403 =====
   console.log('\n=== 用户管理面分层 ===')
