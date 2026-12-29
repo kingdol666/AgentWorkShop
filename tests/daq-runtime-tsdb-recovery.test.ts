@@ -47,7 +47,7 @@ test('失联后重试和待刷帧仍写原库,停采换装要等待写入完成'
     tsdbBuffer: unknown[]
     frameBuffer: unknown[]
     flushTsdb: () => Promise<void>
-    flushBeforeBackendSwap: () => Promise<void>
+    flushBufferedWrites: () => Promise<void>
   }
   t.after(() => {
     state.__daqTsdbState.current = original
@@ -73,7 +73,7 @@ test('失联后重试和待刷帧仍写原库,停采换装要等待写入完成'
   ctrl.tsdbBuffer.push({ nodeId: 'test', tsMs: Date.now(), value: 42, state: 'ok' })
   ctrl.frameBuffer.push({ nodeId: 'test', tsMs: Date.now() })
   const writing = ctrl.flushTsdb()
-  await ctrl.flushBeforeBackendSwap()
+  await ctrl.flushBufferedWrites()
   assert.deepEqual(writes, ['external-sample', 'external-sample', 'external-frame'])
   await writing
 })

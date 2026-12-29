@@ -38,7 +38,7 @@ async function applyInfra(bootCfg?: DaqInfraConfig): Promise<void> {
     if (!bootCfg || status.degraded) {
       ;(await getDaqQueue()).drain?.()
       ctrl.stopAll()
-      await ctrl.flushBeforeBackendSwap()
+      await ctrl.flushBufferedWrites()
     }
     backend = 'tsdbOnline'
     await rebuildTsdb(!embedded && status.tsdbOnline, urls?.tsdbUrl, { embedded })

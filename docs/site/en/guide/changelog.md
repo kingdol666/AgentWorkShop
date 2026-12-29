@@ -1,7 +1,7 @@
 ## v0.39.5 — Docker-free operation and acquisition recovery (2026-12-29)
 
 - **Desktop.** Embedded mode skips Docker checks. New local installations in auto mode retain their fallback store across restarts if Docker or the Compose file was unavailable. Explicit external connections and existing managed stacks report outages and keep their original targets. Changing stores does not migrate history.
-- **Acquisition.** Only fresh, live readings count as online. Separate transport and storage drops exclude in-flight samples. One-sided alarms can now clear when the value returns to zero.
+- **Acquisition.** Only fresh, live readings count as online. Separate transport and storage drops exclude in-flight samples. One-sided alarms can now clear when the value returns to zero. Embedded image reads verify the frame index has committed so the same image remains accessible after a process crash.
 - **Line starts.** Acquisition waits for a confirmed start. A rejected start leaves no active run, scalar samples or frames for the attempted run.
 - **Diagnostics.** Health reports the build mode, DAQ backend and fallback reason. External connections have tighter timeouts and disconnect handling. Select MQTT TLS in Settings. A new production test verifies samples and image recovery after an abrupt stop without Docker.
 - **Updates.** The installer prepares a separate tree before switching versions. Failed staging cannot silently reuse an old directory.

@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -235,13 +236,30 @@ async function test() {
     assert.equal(tsdbDropped, 0, '持久化失败')
     return produced > 0 && consumed === produced && nodesOnline === 2
   }, 10_000, '队列排空')
-  assert.ok(existsSync(join(home, 'data/daq-timeseries.sqlite')))
+  const dbPath = join(home, 'data/daq-timeseries.sqlite')
+  assert.ok(existsSync(dbPath))
   stage = 'image'
   const frame = await until(async () => {
-    const { frames } = await workshop('daq/' + camera + '/frames?kind=image&limit=5')
-    return frames.find(f => f.runId === runId)
+    const { frames } = await workshop('daq/' + camera + '/frames?kind=image&limit=1')
+    return frames[0]
   }, 30_000, '图像帧')
-  result.frameSha256 = await frameHash(camera, frame.at)
+  assert.equal(frame.runId, runId)
+  assert.equal(frame.lineId, lineId)
+  // 列表会合并内存缓冲。首次 GET 成功后立即从独立只读连接确认提交，不等下一轮刷盘。
+  const db = new DatabaseSync(dbPath, { readOnly: true })
+  try {
+    const lookup = db.prepare(`
+      SELECT 1 FROM daq_frames
+      WHERE node_id = ? AND ts_ms = ? AND line_id = ? AND run_id = ? AND kind = 'image'
+    `)
+    result.frameSha256 = await frameHash(camera, frame.at)
+    const committed = !!lookup.get(camera, frame.at, lineId, runId)
+    result.imageCommit = { nodeId: camera, at: frame.at, lineId, runId, committed }
+    assert.ok(committed, '图像首次 GET 成功后 SQLite 尚未提交对应帧')
+  }
+  finally {
+    db.close()
+  }
 
   stage = 'crash'
   await stop(true)

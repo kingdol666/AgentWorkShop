@@ -53,6 +53,23 @@ test('未绑线仅返回 NULL / 空串，不得读取历史产线帧', async () 
   assert.deepEqual((await g.frames('free', {})).map(r => r.at), [30, 15, 10])
 })
 
+test('SQLite 缓冲图像首次读取成功时，该帧元数据必须已提交', async () => {
+  const g = new Gateway()
+  const db = getTsdb()
+  assert.equal(db.backend, 'sqlite-emulated')
+  const row = { ...frame('live-cam', 55, g.lineId, 'live.png'), runId: 'live-run' }
+  const query = () => db.queryFrames(row.nodeId, { lineId: g.lineId, kind: 'image', fromMs: row.tsMs, toMs: row.tsMs })
+  await getObjectStore().put('live.png', Buffer.from('live-image'), 'image/png')
+  g.buffer(row)
+  assert.deepEqual(await query(), [])
+  const content = await g.frameContent(row.nodeId, row.tsMs, false)
+  assert.equal(content.data.toString(), 'live-image')
+  const stored = await query()
+  assert.equal(stored.length, 1, '成功读取图像后 SQLite 中仍然缺少该帧')
+  assert.equal(stored[0]?.runId, row.runId)
+  assert.equal(stored[0]?.meta.objectKey, 'live.png')
+})
+
 test('换线后缓冲及落盘图像均不可访问，读取途中换线也返回 404', async () => {
   const g = new Gateway()
   await getTsdb().writeFrames([frame('ccd', 10, 'a'), frame('ccd', 30, 'b')])

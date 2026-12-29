@@ -34,8 +34,8 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
     })
   }
 
-  /** 停采后等待正在写入的批次和尾批落到原库,然后才允许替换后端。 */
-  async flushBeforeBackendSwap(): Promise<void> {
+  /** 等待当前写入与已排队的尾批，供切库和内置图像读取共享。 */
+  async flushBufferedWrites(): Promise<void> {
     if (this.flushing) await this.flushing
     if (this.tsdbBuffer.length || this.frameBuffer.length) await this.flushTsdb()
   }
