@@ -150,7 +150,9 @@ test('MQTT 重订阅后旧回调与迟到的建连失败不影响新绑定', asy
   const { mqttDaqDriver } = await import('../server/services/workshop/daq/drivers/mqtt')
   const calls: DaqPushInput[] = []
   const old = Promise.withResolvers<() => void>()
-  t.mock.method(mqttDaqDriver, 'subscribe', (input: DaqPushInput) => {
+  assert.equal(typeof mqttDaqDriver.subscribe, 'function')
+  const driver = mqttDaqDriver as Required<Pick<typeof mqttDaqDriver, 'subscribe'>>
+  t.mock.method(driver, 'subscribe', (input: DaqPushInput) => {
     calls.push(input)
     return calls.length === 1 ? old.promise : Promise.resolve(() => {})
   })
