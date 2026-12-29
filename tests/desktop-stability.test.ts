@@ -43,10 +43,12 @@ test('持久化端口被占用时顺延，不回退到旧端口', async () => {
 
 test('AW_DESKTOP_PORT 优先于持久化端口', async () => {
   const home = mkdtempSync(join(tmpdir(), 'aw-desktop-port-env-'))
-  const persisted = await resolveStablePort(home, {})
-  persistDesktopPort(home, persisted)
-  const override = await resolveStablePort(home, { AW_DESKTOP_PORT: String(persisted + 7) })
-  assert.equal(override, persisted + 7)
+  // 显式端口由系统分配，持久化值与其错开顺延扫描范围。
+  const override = await resolveStablePort(home, {})
+  const persisted = override > 4000 ? 3000 : 5000
+  assert.equal(persistDesktopPort(home, persisted), true)
+  const picked = await resolveStablePort(home, { AW_DESKTOP_PORT: String(override) })
+  assert.equal(picked, override)
 })
 
 test('did-fail-load 策略：只接管主 frame、非 -3、本 origin', () => {
