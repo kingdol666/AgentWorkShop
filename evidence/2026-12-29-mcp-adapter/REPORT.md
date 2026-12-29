@@ -3,7 +3,7 @@
 - 隔离方式：`AW_MODE=home` + 全新临时 `AW_HOME`（不碰共享库与真实产线）；独立平台端口与独立 MCP Streamable HTTP 端口。
 - 验收工具链：真实 MCP SDK `Client`（Streamable HTTP 与 stdio 子进程）+ 真实 Chrome（Puppeteer）UI 走查。
 - 本轮结果：**70 PASS / 0 FAIL / 0 SKIP**（`overallPass=true`）。
-- 外部 Agent Harness（Claude Code CLI 真实模型回合 + 干净工作区 skills 安装 + 禁用 Bash/文件写入）结果随最终 `external-harness-report.json` 一并入库。
+- 外部 Agent Harness（Claude Code CLI 真实模型回合 + 干净工作区用独立仓库 `install.mjs` 安装 skills + `--disallowedTools` 禁 Bash/写文件）实测：**14 PASS / 0 FAIL**（详见 `external-harness-report.json` 与下方外部 harness 章节）。
 
 ## 已实机验证面
 
@@ -23,3 +23,11 @@
 ## 证据文件
 - `report.json` / `ui-check.json`：逐项断言与 MCP 调用轨迹（已脱敏）。
 - `panel-full.png` / `plugins-page-viewport.png`：面板与插件页截图。
+
+
+## 外部 Agent Harness（Claude Code CLI）实测明细
+
+- 工作区：全新系统临时目录（无任何 AWS 源码或 `scripts/onboarding` 脚本），通过 `aw-mcp-skills` 独立仓库的 `scripts/install.mjs` 安装 9 个 skills 到 `.claude/skills`。
+- 权限约束：`--strict-mcp-config` 只挂插件 MCP；`--allowedTools "mcp__aw__*" Skill`、`--disallowedTools Bash Write Edit ...` 强制纯 MCP 业务操作；`stream-json` 抓真实 `tool_use` 轨迹核验 `bashCalls=0`。
+- **Run A（插件接入令牌 + `aw_login` + 影子孪生与供给开线）**：Claude Code 自主经 `ToolSearch` 发现 MCP 工具、经 `Skill` 加载内置 skills，共 5 次 `mcp__aw__*` 工具调用（mcp__aw__aw_status, mcp__aw__aw_login, mcp__aw__aw_sim_twin_build, mcp__aw__aw_onboarding_provision, mcp__aw__aw_line_list）、0 次 Bash 调用、is_error=false；平台 REST 独立复核创建产线真实在库且 `simulated=true`、DCW/DAQ 均为 `modbus-tcp` 非 mock、炉温 PV 已真实采集到时序样本（`pvSamplesVerified=true`）、托管影子模拟器归属自证有效。
+- **Run B（平台用户 token 透传 + Agent 配置）**：Claude Code 调用 `aw_user_me`/`aw_agent_create`/`aw_agent_get` 等 MCP 工具创建全局 Agent 配置；平台 REST 独立复核 Agent 真实落库且 `config.model` 正确（`agentCreatedVerified=true`）。
