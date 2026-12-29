@@ -287,7 +287,7 @@ export const modbusTcpDriver: DaqDriver = {
       const v = await withModbusConn(conn, () => modbusRead(conn, driverConfig))
       return {
         ok: true,
-        message: `连接成功,读取 ${driverConfig.register} = ${v}`,
+        message: `连接成功,读取 ${driverConfig.register} = ${Number(v.toPrecision(15))}`,
         sampleValue: v,
         latencyMs: Date.now() - t0,
       }

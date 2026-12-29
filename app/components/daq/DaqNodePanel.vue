@@ -86,7 +86,7 @@ const tableEl = defineModel<HTMLTableElement | null>('tableEl', { required: true
           <h2 id="daq-nodes-title">
             {{ zh ? "采集节点" : "Acquisition nodes" }}
           </h2>
-          <span class="count mono">{{ loaded && !error ? `${filteredCount} / ${totalCount}` : '—' }}</span>
+          <span class="count mono">{{ loaded && !error ? $t('daq.nodeCount', { shown: filteredCount, total: totalCount }) : '—' }}</span>
         </div>
         <div class="node-actions">
           <button
