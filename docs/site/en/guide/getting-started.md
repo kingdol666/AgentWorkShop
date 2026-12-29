@@ -104,6 +104,13 @@ aw update
 
 For a version available only on GitHub, download and verify its tarball from the [release page](https://github.com/kingdol666/AgentWorkShop/releases/latest), then use the local install command above. The Windows desktop app uses a separate GitHub Releases update channel. Back up runtime data before upgrading.
 
+### Verify acquisition across a desktop update
+
+1. **Before updating**, back up the data directory. Record its path, the line, active run, expected online count and latest sample times. The default Windows desktop installation runs without Docker. Check that `/api/health` reports `daq.mode` as `embedded` and `daq.degraded` as `false`.
+2. **Schedule a maintenance window.** The current app can keep running while the installer stages files. Switching versions restarts the service and interrupts sampling. Finish active trials, verify readbacks and save approval records. Postpone the update if a control action is pending.
+3. **After restart**, check the active run in the same data directory. On the DAQ page, wait for the expected nodes to come online and watch each timestamp advance over two sampling cycles. Review transport and storage drops, then inspect the historical trace for the gap across restart. The dashboard may load before acquisition resumes.
+4. **Before resuming work**, check the [plugin list](/en/plugins/guide) and [tuning history](./tuning-history.md). Pause trials if samples are stale, nodes are offline or readbacks differ from the requested values. Verify connectivity and current settings first.
+
 ## Next steps
 
 - [Configuration](/en/guide/configuration) — four-layer precedence and the config root

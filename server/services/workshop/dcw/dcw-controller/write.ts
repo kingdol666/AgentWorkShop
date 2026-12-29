@@ -11,15 +11,26 @@ import { getRecipeRollBackManager } from '../recipe-rollback-manager'
 import { requireDcwDriverKind, resolveDcwDriver } from '../drivers'
 import { recordDcwWriteOps } from './write-audit'
 import { captureDirectFinish, captureDispatchStart } from '../tuning-history'
+import { tuningRecipeSnapshot } from '../tuning-history/assemble'
 import { setWriteLockUntil } from './gate-persist'
 import { recordOps } from '../../ops/ops'
 import { getActiveLineRun } from '../line-run'
 import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { benchModeEnabled } from '../../bench-mode'
 import type { ExecutionScope } from '../../agents/execution-scope'
-import { currentProcessValue } from '../../agents/industrial/readout'
+import { currentProcessValue, READBACK_FRESH_MS } from '../../agents/industrial/readout'
 import { evaluateRecipeWrite, verifyWriteOutcome, guardError } from '../recipe-write-guard'
 import { writeTolerance } from '../dcw-runtime'
+
+/** 仅供调控档案使用。失败读保留旧值，旧时间戳和早于最近一次写入的读数均不能充作现场前值。 */
+function directWriteBaseline(node: DcwNode) {
+  const now = Date.now()
+  const readAt = Date.parse(node.lastReadAt ?? '')
+  const age = now - readAt
+  const fresh = node.lastReadError == null && age >= 0 && age <= READBACK_FRESH_MS
+    && (!node.lastWriteAt || readAt >= Date.parse(node.lastWriteAt))
+  return currentProcessValue(fresh ? node : { value: node.value }, now)
+}
 
 // ================================================================
 // 只读预检谓词(产线 Co-Pilot P2:recipe_propose 整包方案的预审批校验)
@@ -242,18 +253,26 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // 非配方批次的单点写入（Agent 探索/人工点控）也进入 R70 唯一档案；批次写由 applyRecipe
     // 在其统一入口捕获，不能在这里重复生成 direct 记录。
     let directCapture: ReturnType<typeof captureDispatchStart> = null
+    let auditPrevValue = prevValue
     if (!controlCommand && recipeRunId == null && meta?.source !== 'rollback' && node.lineId) {
       const active = getActiveLineRun(node.lineId)
       const recipeRepo = getDcwRecipeRepo()
       const recipe = (active?.recipeId ? recipeRepo.byId(active.recipeId) : undefined)
         ?? recipeRepo.list().find(r => r.lineId === node.lineId && r.params.some(p => p.nodeId === node.id))
       if (recipe) {
+        const before = directWriteBaseline(node)
+        // 写审计和干预证据沿用调参前值；回退锚点仍由 afterWrite 使用原设定值。
+        auditPrevValue = before.value
+        const snapshot = tuningRecipeSnapshot(recipe, active)
+        const param = snapshot.params.find(p => p.nodeId === node.id)
         directCapture = captureDispatchStart({
-          recipe,
-          baselineSnapshot: recipe.params,
-          baselineVersion: active?.recipeVersion ?? recipe.version ?? null,
-          overrides: [{ nodeId: node.id, value: eng }],
-          direct: true,
+          recipe: snapshot,
+          direct: {
+            nodeId: node.id, templateRef: node.templateRef, unit: node.unit,
+            fromValue: before.value, fromSource: before.source, toValue: eng,
+            delta: before.value == null ? null : eng - before.value,
+            min: param?.min, max: param?.max, stepLimit: param?.stepLimit,
+          },
           actor: meta ?? { source: 'manual', actor: 'user' },
           hypothesis: meta?.hypothesis ?? '',
           rationale: meta?.hypothesis ?? '',
@@ -324,7 +343,7 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
       }
       // 运维日志 + 插件钩子:所有下发路径(manual/recipe/agent/rollback)单点入册(write-audit)
       try {
-        const interventionId = recordDcwWriteOps({ id, node, eng, prevValue, outcome: driverOutcome, src: srcForLock as DcwWriteMeta['source'], meta, recipeRunId, attemptId: outcome.attemptId })
+        const interventionId = recordDcwWriteOps({ id, node, eng, prevValue: auditPrevValue, outcome: driverOutcome, src: srcForLock as DcwWriteMeta['source'], meta, recipeRunId, attemptId: outcome.attemptId })
         if (interventionId && outcome.recordId) {
           try {
             getRecipeRollBackManager().linkRecordIntervention(outcome.recordId, interventionId)

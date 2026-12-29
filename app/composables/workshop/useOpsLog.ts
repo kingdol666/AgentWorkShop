@@ -134,19 +134,24 @@ const createStore = () => {
     }
   }
 
+  async function queryLogs(query: OpsLogQuery): Promise<OpsLogRow[]> {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(query)) {
+      if (v != null && v !== '') qs.set(k, String(v))
+    }
+    const data = await api<{ logs: OpsLogRow[] }>(`?${qs.toString()}`)
+    return (data.logs ?? []).map(withScope)
+  }
+
   let querySequence = 0
   async function fetchLogs(query: OpsLogQuery = {}): Promise<void> {
     const request = ++querySequence
     loading.list = true
     error.list = ''
     try {
-      const qs = new URLSearchParams()
-      for (const [k, v] of Object.entries(query)) {
-        if (v != null && v !== '') qs.set(k, String(v))
-      }
-      const data = await api<{ logs: OpsLogRow[], count: number }>(`?${qs.toString()}`)
+      const rows = await queryLogs(query)
       if (request !== querySequence) return
-      results.splice(0, results.length, ...(data.logs ?? []).map(withScope))
+      results.splice(0, results.length, ...rows)
     }
     catch (err) {
       if (request === querySequence) error.list = apiErrorMessage(err)
@@ -178,6 +183,7 @@ const createStore = () => {
     loading,
     error,
     ensureLive,
+    queryLogs,
     fetchLogs,
     postManual,
   })

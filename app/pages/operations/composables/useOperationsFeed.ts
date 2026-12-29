@@ -8,6 +8,7 @@
  */
 import { computed, reactive, ref, watch } from 'vue'
 import type { WriteAckLevel } from '#shared/dcw-protocol'
+import { sessionRevision } from '@/app/utils/api-token'
 import { useOpsLog, type OpsLogRow } from '@/app/composables/workshop/useOpsLog'
 
 /** 流水分类(渲染配色/图标的唯一键;文案走 operations.cat.*) */
@@ -129,8 +130,33 @@ export function useOperationsFeed() {
     if (needle && !`${r.summary} ${r.action} ${r.actorName}`.toLowerCase().includes(needle)) return
     seen.add(key)
     const index = rows.value.findIndex(row => Date.parse(row.at) < Date.parse(r.at))
-    rows.value.splice(index < 0 ? rows.value.length : index, 0, r)
+    // 展开后补齐的审计详情仅属于当前页面，不能写回全局 WS 摘要。
+    rows.value.splice(index < 0 ? rows.value.length : index, 0, { ...r })
     if (rows.value.length > 300) seen.delete(operationKey(rows.value.pop()!))
+  }
+
+  const pendingDetails = new WeakSet<OpsLogRow>()
+  async function loadWriteDetail(row: OpsLogRow): Promise<void> {
+    if (row.id !== 0 || row.scope !== 'line' || !row.lineId || !row.at || !row.action.startsWith('dcw.write.') || pendingDetails.has(row)) return
+    const revision = sessionRevision()
+    pendingDetails.add(row)
+    try {
+      const logs = await opsLog.queryLogs({ lineId: row.lineId, kind: row.kind, from: row.at, to: row.at, limit: 50 })
+      if (revision !== sessionRevision() || logs.length >= 50) return
+      const key = operationKey(row)
+      const matches = logs.filter(r => r.scope === 'line' && operationKey(r) === key)
+      const match = matches[0]
+      if (matches.length === 1 && match?.detailJson) {
+        row.id = match.id
+        row.detailJson = match.detailJson
+      }
+    }
+    catch {
+      // 断网或授权变更时保留原始摘要，重新展开可重试。
+    }
+    finally {
+      pendingDetails.delete(row)
+    }
   }
 
   // A full ring still changes its head. Observe each push, including a synchronous burst.
@@ -190,5 +216,5 @@ export function useOperationsFeed() {
     return out
   })
 
-  return { q, applied, dirty, hasFilter, rows, stats, queryVersion, doQuery, resync, resetFilters, acceptFrame }
+  return { q, applied, dirty, hasFilter, rows, stats, queryVersion, doQuery, resync, resetFilters, acceptFrame, loadWriteDetail }
 }

@@ -128,6 +128,15 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
+      version: 'v0.39.6',
+      date: '2026-12-30',
+      title: '调参经验复核与桌面升级',
+      points: [
+        '从产线导航打开调控历史。复用参数前，核对工况、独立回读与效果证据。',
+        '查阅无 Docker 桌面升级清单，检查采集恢复和项目插件。',
+      ],
+    },
+    {
       version: 'v0.39.5',
       date: '2026-12-29',
       title: '无 Docker 运行与采集恢复',
@@ -212,7 +221,7 @@ const zh: Copy = {
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
     { title: '验收边界', detail: 'v0.39.1 R72 在真实 OpenPLC + PlantSim SIL 上完成闭环优化/历史记录/Agent 学习全链；统计 underpowered/uncertain 如实记录，桌面重启待批 HITL 为 fail-closed 清账边界；Mimosa 未执行，且非物理 HIL/生产准入。' },
   ],
-  distribution: 'v0.39.5 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
+  distribution: 'v0.39.6 是最新公开发布。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
@@ -301,6 +310,15 @@ const en: Copy = {
   ],
   releaseTitle: 'Source changes and downloads',
   releases: [
+    {
+      version: 'v0.39.6',
+      date: '2026-12-30',
+      title: 'Tuning evidence and desktop upgrades',
+      points: [
+        'Open Tuning history from Industrial operations to check conditions, readback and effects before reusing a setting.',
+        'Use the Docker-free desktop upgrade checklist to verify sampling and project plugins.',
+      ],
+    },
     {
       version: 'v0.39.5',
       date: '2026-12-29',
@@ -395,7 +413,7 @@ const en: Copy = {
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
     { title: 'Acceptance boundary', detail: 'v0.39.1 R72 completed the closed-loop optimization / tuning-history / agent-learning chain on real OpenPLC + PlantSim SIL; statistical underpowered/uncertain results are reported honestly, pending-HITL restart fail-closed cleanup is documented, Mimosa is not run, and this is not physical HIL or production admission.' },
   ],
-  distribution: 'v0.39.5 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
+  distribution: 'v0.39.6 is the most recent public release. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',

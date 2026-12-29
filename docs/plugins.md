@@ -6,7 +6,7 @@
 > 本文是唯一权威参考;`docs/site/plugins/` 的分页文档与本文同源。
 >
 > 适用版本:插件系统 v2 自 **v0.7.29** 起可用(前端组件注入 / 插件设置 / 插件 i18n /
-> 运行时服务面);本文档对应当前版本 **v0.39.5**。`ctx.sdkVersion` 当前为 `0.3.0`。
+> 运行时服务面);本文档对应当前版本 **v0.39.6**。`ctx.sdkVersion` 当前为 `0.3.0`。
 
 ## 一、目录结构与快速开始
 
@@ -40,6 +40,12 @@ aw plugin enable my-plugin          # 重新启用
 | `user` | `$AW_HOME/plugins/<name>/index.mjs`(默认 `~/.AgentWorkShop/plugins`) | 用户级,跨项目生效 |
 
 同名优先级 **builtin > project > user**(宿主先扫先占,`seen` 集合去重)。注意方向:CLI 指令注册表(`cli/core/registry.mjs`)是**后扫覆盖**,即 project > user > builtin —— 两者相反,不可互相类推。`aw plugin list` / `aw plugin enable|disable` 用的也是这同一顺序,所以启停一定打到你看到的那个插件上。
+
+### 从源码项目迁到桌面端
+
+桌面包包含上表中的五个内置插件，并随包分发项目插件 `rsi-interface-beta`。源码中的其他项目插件需要单独部署。例如，`daq-vector-demo` 和 `twin-thermal-demo` 是示例插件，`idd-closedloop-bridge` 需要项目自己的配置。
+
+使用同一数据目录时，旧工具的登记记录可能仍然可见。先在桌面端插件管理页确认插件来源、版本和加载状态。确需使用时，把经过审查的插件目录及其依赖部署到该实例的 `$AW_HOME/plugins/<name>/`，重启后复查并执行一次只读调用。仅看到 MCP 工具名称无法确认对应的项目插件已可用。
 
 ### 启停状态文件
 

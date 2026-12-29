@@ -35,6 +35,7 @@
       :error="opsLog.error.list"
       :active-kind="feed.applied.value.kind"
       @filter="onStatFilter"
+      @expand="feed.loadWriteDetail"
     />
   </div>
 </template>

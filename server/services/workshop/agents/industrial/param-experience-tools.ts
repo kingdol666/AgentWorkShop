@@ -70,7 +70,7 @@ export async function toolParamExperienceQuery(agentId: string, args: {
       const daq = item.daq
         ? ` DAQ前=${fmt(item.daq.preMean)} 后=${fmt(item.daq.postMean)} n=${item.daq.sampleCount}${item.daq.rawAvailable ? '' : '(raw过期)'}`
         : ' DAQ=未采集'
-      lines.push(`- ${item.observedAt} ${item.nodeName || item.nodeId}/${item.variable || '参数'} ${item.direction} ${fmt(item.fromValue)}→${fmt(item.toValue)} verdict=${item.verdict}${effect}${daq}`)
+      lines.push(`- ${item.observedAt} ${item.nodeName || item.nodeId}/${item.variable || '参数'} ${item.direction} ${fmt(item.fromValue)}→${fmt(item.toValue)} verdict=${item.verdict} polarity=${item.polarity}${effect}${daq}`)
       lines.push(`  状态：${item.memoryStatus || '?'} / ${item.lifecycle || '?'} / deployment=${item.deployment || 'none'} / 主张=${item.claimStatus}；证据 intervention=${item.interventionId} daq=${item.daqEvidenceId || '—'} run=${item.runId || '—'} recipe=${item.recipeId || '—'}@v${item.recipeRevision || '?'}`)
     }
     return { text: lines.join('\n') }

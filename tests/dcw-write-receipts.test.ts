@@ -87,3 +87,47 @@ test('operations keep arrivals beyond the live ring size and across a slow REST 
   assert.equal(feed.rows.value[0]?.targetId, '99')
   assert.equal(feed.rows.value.at(-1)?.targetId, '0')
 })
+
+test('expanding a live write loads only its unique authorised audit row without replacing the feed', async (t) => {
+  const logs = useOpsLog()
+  const feed = useOperationsFeed()
+  const live = {
+    ...row({ ack: 'readback-verified' }), id: 0, lineId: 'L', scope: 'line' as const, targetId: 'speed',
+    actor: 'operator', at: '2026-01-01T00:00:00.012Z', summary: 'speed set',
+  }
+  const stored = { ...live, id: 41, detailJson: JSON.stringify({ ack: 'readback-verified', prevValue: 300.8, eng: 301.8 }) }
+  const snapshots = logs.results.slice()
+  const responses = [
+    Response.json({ code: 'FORBIDDEN' }, { status: 403 }),
+    Response.json({ code: 0, data: { logs: [stored, { ...stored, id: 42 }] } }),
+    Response.json({ code: 0, data: { logs: [{ ...stored, targetId: 'other' }, { ...stored, lineId: 'other' }, stored] } }),
+  ]
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests.push(url)
+    return responses.shift()
+  })
+  feed.acceptFrame(live)
+  const current = feed.rows.value[0]!
+  await feed.loadWriteDetail({ ...live, scope: 'system' })
+  await feed.loadWriteDetail(stored)
+  assert.equal(requests.length, 0)
+  await feed.loadWriteDetail(current)
+  assert.equal(diffOf(current), null)
+  await feed.loadWriteDetail(current)
+  assert.equal(diffOf(current), null)
+  await Promise.all([feed.loadWriteDetail(current), feed.loadWriteDetail(current)])
+  await feed.loadWriteDetail(current)
+  assert.equal(requests.length, 3)
+  const query = new URL(requests[0]!, 'http://localhost').searchParams
+  assert.equal(query.get('lineId'), 'L')
+  assert.equal(query.get('from'), current.at)
+  assert.equal(query.get('to'), current.at)
+  assert.equal(diffOf(current)?.prev, 300.8)
+  assert.equal(diffOf(current)?.next, 301.8)
+  assert.equal(ackOf(current), 'readback-verified')
+  assert.equal(diffOf(live), null)
+  assert.deepEqual(logs.results, snapshots)
+  feed.acceptFrame(live)
+  assert.equal(feed.rows.value.length, 1)
+})

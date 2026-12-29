@@ -155,7 +155,8 @@ test('启动核对不重发：intent 无 attempt 判未发，已进入驱动边�
 test('控制器 updateRecipe 真实版本变化自动生成记录，无变化不重复建档', () => {
   const lineId = getDcwLineRepo().create({ name: 'Ctl line', simulated: false }).id
   const product = getDcwProductRepo().create({ name: 'Ctl product', lineId })
-  const node = new DcwNode({ id: 'dw-ctl-1', name: 'Ctl温度', templateRef: 'dcw-temp-sp', lineId, min: 0, max: 100, stepLimit: 5, unit: '℃', decimals: 1, value: 50 })
+  const node = new DcwNode({ id: 'dw-ctl-1', name: 'Ctl温度', templateRef: 'dcw-temp-sp', lineId, min: 0, max: 100, stepLimit: 5, unit: '℃', decimals: 1 })
+  node.value = 50
   getDcwNodeRepo().insert(node)
   const recipeRepo = getDcwRecipeRepo()
   const recipe = recipeRepo.create({ name: 'Ctl recipe', productId: product.id, params: [{ nodeId: node.id, value: 50, min: 0, max: 100, stepLimit: 5 }] })
@@ -177,8 +178,9 @@ test('控制器 applyRecipe 写前落意图，写后补证实/回读与版本冻
   const product = getDcwProductRepo().create({ name: 'Disp product', lineId })
   const node = new DcwNode({
     id: 'dw-disp-1', name: 'Disp温度', templateRef: 'dcw-temp-sp', driver: 'mock', driverConfig: { key: 'r70-disp' },
-    lineId, min: 0, max: 100, stepLimit: 5, unit: '℃', decimals: 1, value: 50, readIntervalMs: 0, holdIntervalMs: null,
+    lineId, min: 0, max: 100, stepLimit: 5, unit: '℃', decimals: 1, readIntervalMs: 0, holdIntervalMs: null,
   })
+  node.value = 50
   getDcwNodeRepo().insert(node)
   const recipeRepo = getDcwRecipeRepo()
   const recipe = recipeRepo.create({ name: 'Disp recipe', productId: product.id, opIntervalMs: 0, params: [{ nodeId: node.id, value: 50, min: 0, max: 100, stepLimit: 5 }] })
@@ -212,6 +214,105 @@ test('控制器 applyRecipe 写前落意图，写后补证实/回读与版本冻
     clearActiveLineRun(lineId)
     recipeRepo.closeRun(activeRun.id)
     for (const r of recipeRepo.listRuns().filter(x => x.recipeId === recipe.id && !x.endedAt)) recipeRepo.closeRun(r.id)
+  }
+})
+
+test('单点试调按写前读数记步幅，恢复配方值不丢记录，未知前值不借用配方', async () => {
+  const lineId = getDcwLineRepo().create({ name: 'Direct line', simulated: true }).id
+  const product = getDcwProductRepo().create({ name: 'Direct product', lineId })
+  const cases = [
+    { id: 'adjust', cache: 300, read: 300.8, target: 301.8, from: 300.8, source: 'readback' },
+    { id: 'restore', cache: 301.8, read: 301.8, target: 300, from: 301.8, source: 'readback' },
+    { id: 'failed', cache: 301.8, read: 300.8, target: 300, from: 301.8, source: 'setpoint' },
+    { id: 'stale', cache: null, read: 300.8, target: 301, from: null, source: null },
+  ] as const
+  const nodes = cases.map((c) => {
+    const node = new DcwNode({
+      id: `dw-direct-${c.id}`, name: c.id, templateRef: 'dcw-temp-sp', driver: 'mock',
+      driverConfig: { key: `r70-direct-${c.id}` }, lineId, min: 80, max: 420, stepLimit: 5,
+      unit: 'm/min', decimals: 1, readIntervalMs: 0, holdIntervalMs: null,
+    })
+    node.value = c.cache
+    getDcwNodeRepo().insert(node)
+    return node
+  })
+  const repo = getDcwRecipeRepo()
+  const recipe = repo.create({ name: 'Direct recipe', productId: product.id, opIntervalMs: 0,
+    params: nodes.map(node => ({ nodeId: node.id, value: 300, min: 80, max: 420, stepLimit: 5 })) })
+  const run = repo.createRun(recipe)
+  setActiveLineRun({ lineId, runId: run.id, recipeId: recipe.id, recipeName: recipe.name, productId: product.id, productName: product.name, startedAt: run.startedAt, taggedSamples: 0 })
+  try {
+    for (const [i, c] of cases.entries()) {
+      const node = nodes[i]!
+      const nodeId = node.id
+      node.applyReadResult(c.read, null, true, '', new Date(c.id === 'stale' ? 0 : Date.now()).toISOString())
+      if (c.id === 'failed') node.applyReadResult(null, null, false, 'offline', new Date().toISOString())
+      const result = await getDcwController().write(nodeId, c.target, null, { source: 'manual', actor: 'operator' })
+      assert.equal(result.ok, true)
+      const rec = listAllRecords(db).find(r => r.recipeId === recipe.id && r.dispatch?.perNode[0]?.nodeId === nodeId)!
+      assert.equal(rec.kind, 'direct')
+      assert.equal(rec.conditionSnapshot.params.find(p => p.nodeId === nodeId)?.value, 300)
+      assert.equal(rec.changes.length, 1)
+      const change = rec.changes[0]!
+      assert.equal(change.fromValue, c.from)
+      assert.equal(change.fromSource, c.source)
+      assert.equal(change.toValue, c.target)
+      assert.equal(change.delta, c.from === null ? null : c.target - c.from)
+      assert.equal(rec.dispatch!.perNode[0]!.baselineValue, c.from)
+      assert.equal(rec.dispatch!.perNode[0]!.baselineSource, c.source)
+      const audit = db.prepare('SELECT detail_json FROM audit_log WHERE target_id = ? AND action = ?').get(nodeId, 'dcw.write.manual')!
+      const intervention = db.prepare('SELECT from_value FROM intervention_events WHERE node_id = ?').get(nodeId)!
+      assert.equal(JSON.parse(String(audit.detail_json)).prevValue, c.from)
+      assert.equal(intervention.from_value, c.from)
+    }
+  }
+  finally {
+    clearActiveLineRun(lineId)
+    repo.closeRun(run.id)
+  }
+})
+
+test('单点档案按活动版本冻结参数和限界，历史缺失时使用同版定义与版本号', async () => {
+  const { currentConditionKeyForScope } = await import('../server/services/workshop/agents/industrial/tuning-history-tools')
+  const lineId = getDcwLineRepo().create({ name: 'Direct version line', simulated: true }).id
+  const product = getDcwProductRepo().create({ name: 'Version product', lineId })
+  const nodes = ['retained', 'pruned'].map((key) => {
+    const node = new DcwNode({
+      id: `dw-version-${key}`, templateRef: 'dcw-temp-sp', driver: 'mock', driverConfig: { key },
+      lineId, min: 0, max: 100, stepLimit: 5, readIntervalMs: 0, holdIntervalMs: null,
+    })
+    node.value = 50
+    getDcwNodeRepo().insert(node)
+    return node
+  })
+  const repo = getDcwRecipeRepo()
+  const recipe = repo.create({
+    name: 'Active v1', productId: product.id, opIntervalMs: 0,
+    params: nodes.map(node => ({ nodeId: node.id, value: 50, min: 20, max: 80, stepLimit: 5 })),
+  })
+  const run = repo.createRun(recipe)
+  setActiveLineRun({ lineId, runId: run.id, recipeId: recipe.id, recipeVersion: 1, recipeName: recipe.name, productId: product.id, productName: product.name, startedAt: run.startedAt, taggedSamples: 0 })
+  try {
+    const edited = repo.update(recipe.id, { params: nodes.map(node => ({ nodeId: node.id, value: 53, min: 30, max: 70, stepLimit: 4 })) })
+    assert.equal(edited.version, 2)
+    for (const [i, node] of nodes.entries()) {
+      if (i === 1) edited.paramsHistory = edited.paramsHistory?.filter(h => h.version !== 1)
+      const result = await getDcwController().write(node.id, 51, null, { source: 'manual', actor: 'operator' })
+      assert.equal(result.ok, true)
+      const rec = listAllRecords(db).find(r => r.recipeId === recipe.id && r.dispatch?.perNode[0]?.nodeId === node.id)!
+      assert.equal(currentConditionKeyForScope({ lineId, productId: product.id, recipeId: recipe.id, environment: 'sil' }), rec.conditionKey)
+      assert.equal(rec.baseRecipeVersion, i + 1)
+      assert.equal(rec.dispatchRecipeVersion, i + 1)
+      assert.equal(rec.conditionSnapshot.params.find(p => p.nodeId === node.id)?.value, i === 0 ? 50 : 53)
+      const { min, max, stepLimit, fromValue } = rec.changes[0]!
+      assert.deepEqual([min, max, stepLimit], i === 0 ? [20, 80, 5] : [30, 70, 4])
+      assert.equal(fromValue, 50)
+      assert.equal(repo.byId(recipe.id)!.version, 2)
+    }
+  }
+  finally {
+    clearActiveLineRun(lineId)
+    repo.closeRun(run.id)
   }
 })
 

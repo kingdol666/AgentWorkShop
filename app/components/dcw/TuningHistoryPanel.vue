@@ -10,7 +10,7 @@ import { apiErrorMessage } from '@/app/utils/api-error'
 const props = defineProps<{ lineId: string, recipeId?: string }>()
 const { t } = useI18n()
 
-interface Change { nodeId: string, nodeName?: string, fromValue: number | null, toValue: number, unit?: string }
+interface Change { nodeId: string, nodeName?: string, fromValue: number | null, fromSource?: 'readback' | 'setpoint' | null, toValue: number, unit?: string }
 interface Summary {
   id: string
   kind: string
@@ -94,9 +94,17 @@ function stamp(value: string | null | undefined): string {
   return Number.isFinite(d.getTime()) ? d.toLocaleString() : value
 }
 
-function changesText(changes: Change[]): string {
-  if (!changes.length) return t('tuningHistory.noValueChange')
-  return changes.map(c => `${c.nodeName || c.nodeId} ${fmt(c.fromValue)}→${fmt(c.toValue)}${c.unit ? ` ${c.unit}` : ''}`).join('; ')
+function changesText({ changes, kind }: Summary): string {
+  if (!changes.length) return t(kind === 'direct' ? 'tuningHistory.unrecordedChange' : 'tuningHistory.noValueChange')
+  return changes.map((c) => {
+    const source = c.fromSource === 'readback'
+      ? t('tuningHistory.fromReadback')
+      : c.fromSource === 'setpoint'
+        ? t('tuningHistory.fromCache')
+        : kind === 'direct' ? t('tuningHistory.fromUnknown') : ''
+    const before = source ? `${fmt(c.fromValue)} (${source})` : fmt(c.fromValue)
+    return `${c.nodeName || c.nodeId} ${before} → ${fmt(c.toValue)}${c.unit ? ` ${c.unit}` : ''}`
+  }).join('; ')
 }
 
 function clearScope(): void {
@@ -333,7 +341,7 @@ onMounted(() => {
             <span class="th-time">{{ stamp(item.createdAt) }}</span>
           </div>
           <div class="th-change">
-            {{ changesText(item.changes) }}
+            {{ changesText(item) }}
           </div>
           <div class="th-meta">
             {{ t('tuningHistory.outcome') }}: {{ enumLabel('outcomeMap', item.outcome) }} · {{ t('tuningHistory.status') }}: {{ enumLabel('statusMap', item.status) }} · {{ t('tuningHistory.completeness') }}: {{ enumLabel('completenessMap', item.completeness) }}
@@ -382,7 +390,7 @@ onMounted(() => {
       <div class="th-grid">
         <div>
           <b>{{ t('tuningHistory.changes') }}</b>
-          <p>{{ changesText(selected.changes) }}</p>
+          <p>{{ changesText(selected) }}</p>
           <p class="th-meta">
             {{ t('tuningHistory.definitionStatus') }}: {{ enumLabel('definitionStatusMap', selected.definitionStatus) }} ·
             {{ t('tuningHistory.executionStatus') }}: {{ enumLabel('executionStatusMap', selected.executionStatus) }} ·
