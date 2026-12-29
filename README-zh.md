@@ -30,9 +30,9 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.7（已发布 2026-12-30）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.7)。
+当前源码版本：**v0.39.8（已发布 2026-12-30）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.8)。
 
-**0.39.7 更新**　记忆中心默认列表跳过图表加载。打开[记忆知识网络](./docs/site/guide/memory-graph.md)时，浏览器再加载图表，减少首次访问对数据采集的影响。[查看变更记录](./changelog.md)
+**0.39.8 更新**　复核任务可通过 `sessionId` 复用已有会话，长任务可以按 ID 核对状态。MCP 支持分页查询，任务列表与详情使用相同的项目可见性检查。[查看查询示例](./docs/mcp.md#长任务列表与状态核对) · [变更记录](./changelog.md)
 
 **桌面端无需 Docker。** Windows 安装包自带 Node.js，默认用 SQLite、进程内队列和磁盘文件存储数据。更新时请预留采集中断窗口，重启后核对运行批次、在线点数和最新采样时间。已有外置库断线时请先恢复原服务。切换存储不会迁移历史数据。外部模型仍需对应服务，Python 训练任务需另备运行环境和模型文件。[选择部署模式](./docs/site/guide/getting-started.md)
 

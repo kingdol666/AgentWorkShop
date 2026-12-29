@@ -123,6 +123,32 @@ test('工具桥透传:handleSearchMemory/handleSaveMemory 使用会话态 sessio
   }
 })
 
+test('save_memory 明确要求会话归属时必须有可信会话，无效参数不会触发写入', async () => {
+  const writes: Array<Record<string, unknown>> = []
+  const ws = {
+    saveMemory: async (input: Record<string, unknown>) => {
+      writes.push(input)
+      return { scope: 'private', dedupKey: 'k' }
+    },
+  } as never
+  const args = { title: '复核', content: '试调记录', scope: 'private' }
+  for (const sessionId of [undefined, null, '', '   ']) {
+    const result = await handleSaveMemory({ ...args, session_scope: true, sessionId: 'untrusted' }, ws, sessionId)
+    assert.equal(result.isError, true)
+    assert.match(result.text, /未写入/)
+  }
+  for (const value of [null, 'true', 'false', 0, 1, {}]) {
+    const result = await handleSaveMemory({ ...args, session_scope: value }, ws, 'sess-1')
+    assert.equal(result.isError, true)
+    assert.match(result.text, /session_scope/)
+  }
+  assert.equal(writes.length, 0)
+  await handleSaveMemory({ ...args, session_scope: true }, ws, 'sess-1')
+  await handleSaveMemory({ ...args, session_scope: false }, ws, 'sess-1')
+  await handleSaveMemory(args, ws, null)
+  assert.deepEqual(writes.map(w => w.sessionId), ['sess-1', null, null])
+})
+
 test('共享域行不串会话:team 行 session 戳只影响 session 档,auto/shared 不受影响', async () => {
   const f = fixture()
   try {

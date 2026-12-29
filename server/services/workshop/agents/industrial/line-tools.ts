@@ -12,6 +12,7 @@ import { getToolApprovals } from '../tool-approvals'
 import { agentBadgeLabel } from '../agent-badge'
 import { currentExecutionScope } from '../execution-scope'
 import { getDcwController } from '../../dcw/dcw-controller'
+import { batchReceipt, verifiedWrite } from './recipe-ack'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { recordOps } from '../../ops/ops'
 import { resolveRefFaces } from './tool-verify'
@@ -135,8 +136,9 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
       return { text: `开线批次 ${run.id} 执行后租约失效,设备可能已变化;请立即核实产线与设备状态。${run.results.map(r => `${r.nodeId ?? r.templateRef}:${r.message}`).join(';')}`, isError: true }
     }
     const results = run.results ?? []
+    const { acks, complete, simulationNote } = batchReceipt(run)
     const failed = results.filter(r => !r.ok && r.verify?.verdict !== 'unverified')
-    const unverified = results.filter(r => r.verify?.verdict === 'unverified' || (r.ok && r.verify?.verdict !== 'verified' && r.ack !== 'readback-verified'))
+    const unverified = results.filter(r => r.verify?.verdict === 'unverified' || (r.ok && !verifiedWrite(r)))
     const detailOf = (r: typeof results[number]): string => {
       const node = r.nodeId ? ctrl.byId(r.nodeId) : undefined
       return `${node?.name ?? r.templateRef ?? r.nodeId ?? '?'}: ${String(r.message).slice(0, 100)}`
@@ -209,21 +211,20 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
         recipeId: recipe.id,
         productId: run.productId ?? '',
         summary: `Agent 开线:「${lineName}」以配方「${recipe.name}」开跑(批次 ${run.id.slice(0, 8)};失败 ${failed.length},未证实 ${unverified.length});理由:${reason}`,
-        level: failed.length > 0 ? 'error' : unverified.length > 0 ? 'warn' : 'info',
+        level: failed.length > 0 ? 'error' : complete ? 'info' : 'warn',
       })
     }
     catch { /* 审计失败不影响执行 */ }
-    if (failed.length > 0 || unverified.length > 0) {
-      const acks = run.ackSummary
+    if (!complete) {
       const parts = [
-        `产线「${lineName}」已开跑(批次 ${run.id.slice(0, 8)},配方「${recipe.name}」),但参数下发未全部证实${acks ? `(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed})` : ''}:`,
+        `产线「${lineName}」已开跑(批次 ${run.id.slice(0, 8)},配方「${recipe.name}」),但参数下发未全部证实${results.length ? `(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed})` : '(无参数回执)'}:`,
         ...(failed.length > 0 ? [`失败参数:`, ...failed.map(r => `  - ${detailOf(r)}`)] : []),
         ...(unverified.length > 0 ? [`未证实参数(可能已下发,设备状态须核实):`, ...unverified.map(r => `  - ${detailOf(r)}`)] : []),
         '请先用 daq_query 复测实际工况;未生效参数需人工处置或 line_stop 后重试,禁止把本次开线当作全量生效。',
       ]
       return { text: parts.join('\n'), isError: true }
     }
-    return { text: `产线「${lineName}」已开跑(批次 ${run.id.slice(0, 8)},配方「${recipe.name}」参数已全部设备证实)。用 daq_query 复测确认数采窗口激活。` }
+    return { text: `${simulationNote}产线「${lineName}」已开跑(批次 ${run.id.slice(0, 8)},配方「${recipe.name}」参数已全部设备证实)。用 daq_query 复测确认数采窗口激活。` }
   }
   catch (err) {
     // lineStart 可能已在创建批次后抛错:不能固定宣称「产线未变更」,按当前状态如实说明

@@ -511,10 +511,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
         && channelModeForAgent(identity.agentId) === 'production_line_integrated')) {
       return { text: '当前 Session 缺少可信产品快照,工业工具拒绝执行。', isError: true }
     }
-    const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
-      ? undefined
-      : ctx.channelSessionScope
-    const run = () => dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined, ctx.workspaceRoot ?? undefined)
+    const run = () => dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, ctx.channelSessionScope ?? undefined, ctx.workspaceRoot ?? undefined)
     const scope = currentExecutionScope()
     const manager = globalThis.__workshopManager
     const sessionId = ctx.channelSessionScope?.sessionId ?? ctx.trustedSessionId
@@ -676,10 +673,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
             && channelModeForAgent(identity.agentId) === 'production_line_integrated')) {
           return { text: '当前 Session 缺少可信产品快照,工业工具拒绝执行。', isError: true }
         }
-        const sessionScope = RECIPE_TOOLS_WITHOUT_PRODUCT_SNAPSHOT.has(req.toolName) && ctx.channelSessionScope?.productId === ''
-          ? undefined
-          : ctx.channelSessionScope
-        return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, sessionScope ?? undefined, ctx.workspaceRoot ?? undefined)
+        return await dispatchIndustrialTool(identity.agentId, req.toolName, args, identity.channelId, ctx.channelSessionScope ?? undefined, ctx.workspaceRoot ?? undefined)
       }
     }
     return { text: `未知工具: ${req.toolName}`, isError: true }

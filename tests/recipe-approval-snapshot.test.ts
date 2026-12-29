@@ -300,6 +300,36 @@ test('recipe_apply rejects an active-context change before the post-approval dis
   assert.equal(getDcwRecipeRepo().listRuns().length, runsBefore)
 })
 
+for (const mode of ['empty', 'transport', 'legacy', 'readback', 'conflict'] as const) {
+  test(`recipe_apply uses explicit write evidence with missing or stale ACK summary: ${mode}`, async (t) => {
+    const f = fixture(`ack-${mode}`)
+    t.after(f.cleanup)
+    const run = getDcwRecipeRepo().listRuns().find(r => r.recipeId === f.recipe.id)!
+    run.results = f.nodes.map(({ node, value }) => ({
+      nodeId: node.id, templateRef: node.templateRef, value, ok: true, message: 'accepted',
+      ...(mode === 'readback' ? { ack: 'readback-verified' as const, readback: value } : {}),
+      ...(mode === 'transport' ? { ack: 'transport-ack' as const } : {}),
+    }))
+    if (mode === 'empty') run.results = []
+    delete run.ackSummary
+    if (mode === 'conflict') run.ackSummary = { verified: 2, unverified: 0, failed: 0, total: 2 }
+    t.mock.method(getDcwController(), 'applyRecipe', async () => run)
+    const request = toolRecipeApply(f.agentId, { recipe_id: f.recipe.id, reason: 'Verify batch receipt' })
+    const card = await pendingCard(f.agentId)
+    getToolApprovals().decide(card.id, true, 'Checked', 'local-owner')
+    const out = await request
+    if (mode === 'readback') {
+      assert.equal(out.isError, undefined)
+      assert.match(out.text, /全部设备证实\(2\/2/)
+    }
+    else {
+      assert.equal(out.isError, true)
+      assert.doesNotMatch(out.text, /全部设备证实/)
+      assert.match(out.text, mode === 'empty' ? /无参数回执/ : /未证实 2/)
+    }
+  })
+}
+
 test('recipe_apply dispatches the unchanged approved batch through the mock driver and readback', async (t) => {
   const f = fixture('unchanged')
   t.after(f.cleanup)
@@ -312,6 +342,7 @@ test('recipe_apply dispatches the unchanged approved batch through the mock driv
   const out = await result
   assert.equal(out.isError, undefined)
   assert.match(out.text, /v1.*全部设备证实\(2\/2/)
+  assert.match(out.text, /模拟驱动仅验证模拟状态回读/)
   assert.match(out.text, /Checked the displayed batch/)
   assert.deepEqual(driverWrite.mock.calls.map(c => c.arguments[0].eng), [50, 60])
   assert.deepEqual(f.nodes.map(({ node }) => node.value), [50, 60])

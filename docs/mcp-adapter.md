@@ -542,7 +542,7 @@ node scripts/install.mjs --preset agents --global --yes
 
 | 工具名 | 风险级别 | 说明 |
 | --- | --- | --- |
-| `aw_task_create` | write | 向频道下达任务。{ channelId, title, parts: [{text}], mode: goal\|..., modeConfig? } (goal 模式配 goalCriteria 验收判据)。 |
+| `aw_task_create` | write | 向频道下达任务。传 sessionId 复用本频道已有可写会话，省略则新建会话。goal 模式通过 modeConfig.goalCriteria 指定验收判据。 |
 | `aw_task_list` | read | 频道任务列表。默认返回数组，可按 taskId 精确筛选。传 paged="1" 或 limit/offset 返回 {items,total,nextOffset}，按 nextOffset 续查至 null。超限时缩短分页或返回 _summary=true 的任务摘要。 |
 | `aw_model_list` | read | AML 模型列表(含 stage: candidate\|shadow\|production\|retired 与门禁摘要)。{ lineId?, stage? } 等 query 透传。 |
 | `aw_model_promote` | write | 模型阶段晋升(candidate→shadow→production;production 前做 ONNX 深检)。{ id, toStage }。 |

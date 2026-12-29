@@ -15,13 +15,13 @@
  */
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { agentBadgeLabel } from '../agent-badge'
-import { currentToolInvocation } from '../governance-harness-audit'
 import { executionModeOfAgent } from '../execution-mode'
 import { getToolApprovals } from '../tool-approvals'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { securityRecipeDispatchTimeoutMs } from '../../settings'
 import { assertRecipeOperation } from './recipe-gate'
 import { getDcwController } from '../../dcw/dcw-controller'
+import { batchReceipt, verifiedWrite } from './recipe-ack'
 import { assertRecipeOpInterval } from '../../dcw/recipe-op-anchor'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { recordOps } from '../../ops/ops'
@@ -29,7 +29,7 @@ import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
-import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError, trustedTaskIdOf } from './ops-tools'
+import { agentOpsScope, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError, trustedTuningAttribution } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
 import { currentProcessValue } from './readout'
@@ -101,7 +101,7 @@ export async function toolRecipePropose(agentId: string, args: {
   emergency?: boolean | string
   history_lookup_id?: string
   history_record_ids?: string[] | string
-}, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
+}, sessionScope?: ChannelSessionExecutionScope, historySessionId = sessionScope?.sessionId): Promise<{ text: string, isError?: boolean }> {
   // ---------- ① 参数校验(packages 1..3;每参数 node_id/to/basis/exp_ref 必填) ----------
   const recipeId = String(args.recipe_id ?? '').trim()
   if (!recipeId) return { text: 'recipe_id 必填(line_context 可看到当前配方 id)。', isError: true }
@@ -376,14 +376,12 @@ export async function toolRecipePropose(agentId: string, args: {
   }
 
   // ---------- ⑦b 仅下发审批选定包中的节点 ----------
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope, historySessionId)
   let run
   try {
     // mirror toolRecipeApply 实际下发路径:trial 语义(整批候选、不写配方版本),overrides 限配方内节点;
     // Agent 下发族标记 + 审批单 id 透传(recipe 级下发间隔执行兜底与成功计锚);
     // 身份元数据与 recipe_trial 对齐(写账归因 + Agent 互斥/回退冷却方向性)。
-    const invocation = currentToolInvocation()
-    const taskId = trustedTaskIdOf(agentId)
     run = await getDcwController().applyRecipe(recipeId, {
       overrides,
       trial: true,
@@ -401,9 +399,7 @@ export async function toolRecipePropose(agentId: string, args: {
         actor: agentId,
         actorName: agentBadgeLabel(agentId),
         hypothesis: chosen.name,
-        channelId: invocation?.channelId || channelIdOfAgent(agentId),
-        ...(taskId ? { taskId } : {}),
-        ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
+        ...trustedTuningAttribution(agentId, historySessionId),
         executionMode: executionModeOfAgent(agentId),
       },
     })
@@ -427,14 +423,14 @@ export async function toolRecipePropose(agentId: string, args: {
   // ---------- ⑦c ACK 鉴定回执(2026-10-08):三段口径 + 未证实/失败一律 isError ----------
   // 「ok」只是命令受理;回执按 设备证实(verified)/未证实(unverified)/失败(failed) 三段计,
   // 只要有 unverified 或 failed 就 isError —— Agent 必须如实知道哪个参数未获设备确认。
-  const acks = run.ackSummary ?? { verified: run.results.filter(r => r.ok).length, unverified: 0, failed: run.results.filter(r => !r.ok).length, total: run.results.length }
+  const { acks, complete, simulationNote } = batchReceipt(run)
   const okN = run.results.filter(r => r.ok).length
   // 批准下发留痕(mirror toolRecipeApply 的 recipe.apply 审计;附审批单与选定包溯源)
   try {
     recordOps({
       actor: agentId, actorName: agentBadgeLabel(agentId), actorKind: 'agent',
       action: 'recipe.apply', kind: 'recipe', targetKind: 'recipe', targetId: recipeId, recipeId, lineId: recipe.lineId, productId: recipe.productId,
-      level: acks.failed > 0 ? 'error' : acks.unverified > 0 ? 'warn' : 'info',
+      level: acks.failed > 0 ? 'error' : complete ? 'info' : 'warn',
       summary: `整包方案审批后下发(证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified},失败 ${acks.failed},批次 ${run.id.slice(0, 8)},单 ${decision.id},选定方案「${chosen.name}」#${chosenIdx})`,
       detail: { approvalId: decision.id, choice: chosenIdx, runId: run.id, ackSummary: acks },
     })
@@ -445,7 +441,7 @@ export async function toolRecipePropose(agentId: string, args: {
   const chosenByNode = new Map(chosen.params.map(p => [p.nodeId, p]))
   const ackTagOf = (r: typeof run.results[number]): string => {
     if (!r.ok) return ''
-    if (r.verify?.verdict === 'verified' || r.ack === 'readback-verified') return ' [设备证实✓]'
+    if (verifiedWrite(r)) return ' [设备证实✓]'
     return ' [未证实⚠ 仅链路受理]'
   }
   const rows = run.results.map((r) => {
@@ -475,9 +471,10 @@ export async function toolRecipePropose(agentId: string, args: {
     }
   }
   // 部分未证实/失败(2026-10-08 ACK 鉴定铁律):一律 isError 如实上报,不得报成成功
-  if (acks.failed > 0 || acks.unverified > 0) {
+  if (!complete) {
     return {
       text: [
+        ...(run.results.length ? [] : ['无参数回执，请先核对批次和实际状态，避免重复下发。']),
         `整批下发 ACK 鉴定未全绿:方案「${chosen.name}」已获批并下发,但设备证实 ${acks.verified}/${acks.total},未证实 ${acks.unverified}(仅链路受理),失败 ${acks.failed}。${runIdNote}${feedback}`,
         ...rows,
         `「未证实」=命令已发到链路但设备侧未确认生效(mqtt/http 等无回读驱动或回读超时);「失败」=写入被拒。请:①${RECOVERY_VERIFY_HINT};②${RECOVERY_TRACE_HINT};③把未证实/失败清单写入汇报提醒人类,劣化风险下用 recipe_rollback(recipe_id, dispatch=true) 统一回退。${rejectedNote}`,
@@ -487,7 +484,7 @@ export async function toolRecipePropose(agentId: string, args: {
   }
   return {
     text: [
-      `方案「${chosen.name}」已获批准并整批下发,全部参数设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${runIdNote}${feedback}${historyRefs.warning}`,
+      `${simulationNote}方案「${chosen.name}」已获批准并整批下发,全部参数设备证实(${acks.verified}/${acks.total},批次 ${run.id.slice(0, 8)})。${runIdNote}${feedback}${historyRefs.warning}`,
       ...rows,
       '请等待工艺惯性后 daq_query 复测判读:有进步 → 效果回访时回写经验到知识库;劣化 → 立即 recipe_rollback(recipe_id, dispatch=true) 统一回退并通报。',
       rejectedNote,

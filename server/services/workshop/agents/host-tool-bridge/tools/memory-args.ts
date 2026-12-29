@@ -7,5 +7,8 @@ export function validateSaveMemoryArgs(args: Record<string, unknown>): string | 
   if (!title) return 'save_memory 参数校验失败:title 必填,且必须是非空字符串。'
   const content = typeof args.content === 'string' ? args.content.trim() : ''
   if (!content) return 'save_memory 参数校验失败:content 必填,且必须是非空字符串。'
+  if (args.session_scope !== undefined && typeof args.session_scope !== 'boolean') {
+    return 'save_memory 参数校验失败:session_scope 必须是布尔值。'
+  }
   return null
 }

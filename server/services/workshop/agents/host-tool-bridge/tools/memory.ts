@@ -77,9 +77,11 @@ export async function handleSaveMemory(args: Record<string, unknown>, ws: AgentW
   const title = (args.title as string).trim()
   const content = (args.content as string).trim()
   const scope = args.scope as 'private' | 'shared' | 'line' | 'global'
-  // session_scope=false 显式声明频道级记忆;默认(缺省/true)落当前会话作用域
-  const sessionScope = args.session_scope === undefined ? true : args.session_scope === true
-  const sessionIdToStamp = sessionScope ? (sessionId ?? null) : null
+  // 会话标记只取自可信回合。显式请求不能静默退回无会话标记的写入。
+  const sessionIdToStamp = args.session_scope !== false && sessionId?.trim() ? sessionId : null
+  if (args.session_scope === true && !sessionIdToStamp) {
+    return { text: '未写入：当前回合没有可信的会话上下文，无法满足 session_scope=true。请在目标会话的运行回合内保存。', isError: true }
+  }
   // WP-A4:跨频道经验必须带证据锚点(任务 id),无锚点自述不得进入共享经验层
   const taskId = typeof args.task_id === 'string' && args.task_id.trim() ? args.task_id.trim() : null
   let saved: { scope: 'private' | 'shared' | 'line' | 'global', dedupKey: string, outcome?: string }
