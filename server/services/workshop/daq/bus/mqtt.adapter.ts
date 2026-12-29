@@ -32,6 +32,7 @@ type MqttQos = 0 | 1 | 2
 export class MqttQueueAdapter implements DaqQueuePort {
   readonly backend = 'mqtt' as const
   private client: MqttClient | null = null
+  private subscribed = false
   private consumers = new Set<DaqConsumer>()
   published = 0
   received = 0
@@ -42,7 +43,7 @@ export class MqttQueueAdapter implements DaqQueuePort {
   /** 断连离线缓冲(重连后按原序补发;带上限防内存无限涨) */
   private offline: DaqSampleEnvelope[] = []
 
-  constructor(private readonly url: string) {}
+  constructor(private readonly url: string, private readonly onConnection?: (online: boolean) => void) {}
 
   get lost(): number {
     return this.lostCount
@@ -58,6 +59,8 @@ export class MqttQueueAdapter implements DaqQueuePort {
     const opts: Record<string, unknown> = {
       clientId: `aw-daq-${process.pid}-${Math.random().toString(36).slice(2, 6)}`,
       reconnectPeriod: 2000,
+      connectTimeout: 6000,
+      resubscribe: false, // 每次连接都等 SUBACK 后再补发离线数据
       keepalive: 20,
     }
     if (mqttCfg.username) opts.username = mqttCfg.username
@@ -70,18 +73,15 @@ export class MqttQueueAdapter implements DaqQueuePort {
     if (this.url.startsWith('mqtts://') && !mqttCfg.username && process.env.NODE_ENV === 'production') {
       log.warn('[daq-mqtt] WARN:生产环境 MQTT 连接未配置凭据(mqtts 仅加密传输,建议同时启用 username/password)')
     }
-    this.client = mod.connect(this.url, opts)
-    this.client.on('connect', () => {
-      this.client?.subscribe(TOPIC_WILDCARD, { qos })
-      log.info('[daq-mqtt] 已连接', this.url, '· 订阅', TOPIC_WILDCARD)
-      // 断连窗口积压补发(消费侧 lastIngestAt 乱序防御兜底)
-      if (this.offline.length > 0) {
-        const backlog = this.offline.splice(0, this.offline.length)
-        for (const env of backlog) this.publish(env)
-        log.info('[daq-mqtt] 断连积压补发:', backlog.length)
-      }
+    const client = this.client = mod.connect(this.url, opts)
+    let subscriptionTimer: NodeJS.Timeout | undefined
+    client.on('close', () => {
+      clearTimeout(subscriptionTimer)
+      this.subscribed = false
+      if (this.client === client) this.onConnection?.(false)
     })
-    this.client.on('message', (topic, payload) => {
+    client.on('error', err => log.error('[daq-mqtt]', err.message))
+    client.on('message', (topic, payload) => {
       try {
         const env = JSON.parse(payload.toString()) as DaqSampleEnvelope
         // 2026-10-28(S13):topic 的 nodeId 与 payload.nodeId 必须一致 ——
@@ -101,11 +101,49 @@ export class MqttQueueAdapter implements DaqQueuePort {
         log.error('[daq-mqtt] 坏帧:', topic, err instanceof Error ? err.message : err)
       }
     })
-    this.client.on('error', err => log.error('[daq-mqtt]', err.message))
+    // TCP 接通不能证明 broker 鉴权成功、或允许订阅。首次握手失败交给基础设施重连。
+    let timer: NodeJS.Timeout | undefined
+    try {
+      await new Promise<void>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('MQTT 连接或订阅超时')), 5000)
+        client.once('error', reject)
+        client.on('connect', () => {
+          // 断线后重新握手也可能永远收不到 SUBACK。销毁本次流让 mqtt.js 再试。
+          const stream = client.stream
+          subscriptionTimer = setTimeout(() => stream.destroy(), 5000)
+          subscriptionTimer.unref?.()
+          client.subscribe(TOPIC_WILDCARD, { qos }, (err, grants) => {
+            if (this.client !== client || !client.connected || client.stream !== stream) return
+            clearTimeout(subscriptionTimer)
+            if (err || !grants?.length || grants.some(g => g.qos === 128)) {
+              const failure = err ?? new Error('MQTT 订阅被拒绝')
+              log.error('[daq-mqtt]', failure.message)
+              this.onConnection?.(false)
+              reject(failure)
+              stream.destroy()
+              return
+            }
+            this.subscribed = true
+            this.onConnection?.(true)
+            log.info('[daq-mqtt] 已订阅', TOPIC_WILDCARD)
+            for (const env of this.offline.splice(0)) this.publish(env)
+            resolve()
+          })
+        })
+      })
+    }
+    catch (err) {
+      await this.close()
+      throw err
+    }
+    finally {
+      clearTimeout(timer)
+    }
   }
 
   publish(env: DaqSampleEnvelope): void {
-    if (!this.client || !this.client.connected) {
+    if (!this.client) throw new Error('MQTT 队列已关闭')
+    if (!this.client.connected || !this.subscribed) {
       // 断连窗口:入离线缓冲(满丢最旧),lost 只计溢出部分
       if (this.offline.length >= OFFLINE_CAP) {
         this.offline.shift()
@@ -128,21 +166,28 @@ export class MqttQueueAdapter implements DaqQueuePort {
   /** 断开 MQTT 连接并清理订阅(rebuild 换装前调用,防 socket/keepalive 泄漏) */
   async close(): Promise<void> {
     this.consumers.clear()
+    this.lostCount += this.offline.length
+    this.offline.length = 0
     const c = this.client
     this.client = null
     if (c) {
       try {
-        await new Promise<void>(r => c.end(false, () => r()))
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => {
+            c.stream?.destroy()
+            resolve()
+          }, 1000)
+          c.end(!c.connected, () => {
+            clearTimeout(timer)
+            resolve()
+          })
+        })
       }
       catch { /* 已断连等场景:尽力而为 */ }
       finally {
-        // end() 回调在某些断连路径下不触发,旧 client 的 connect/message/error 监听器
-        // 会连同 socket 一起滞留(client 对象被闭包引用,GC 不可达)。
-        // rebuildDaqQueue 反复换装时会累积;显式摘除是唯一确定性的清理点。
-        try {
-          c.removeAllListeners()
-        }
-        catch { /* 已销毁等场景:尽力而为 */ }
+        // 保留 mqtt.js 内部 close 监听清理 connackTimer,以及迟到 error 的处理器。
+        c.removeAllListeners('connect')
+        c.removeAllListeners('message')
       }
     }
   }

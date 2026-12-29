@@ -1,6 +1,6 @@
 {
   "name": "agentworkshop",
-  "version": "0.39.4",
+  "version": "0.39.5",
   "type": "module",
   "description": "AgentWorkShop — a configuration-driven industrial agent runtime: agent teams, Channel sessions, Project delivery and governed plant writes",
   "license": "Apache-2.0",
@@ -128,6 +128,7 @@
     "test:twin-provider": "tsx --test tests/aml-twin-provider-registry.test.ts",
     "test:unit": "tsx --tsconfig .nuxt/tsconfig.server.json --test --test-force-exit --import ./tests/helpers/tmp-cleanup.mjs tests/*.test.ts",
     "test:unit-mjs": "node --test --import ./tests/helpers/tmp-cleanup.mjs tests/*.test.mjs",
+    "test:embedded-smoke": "node scripts/ci-embedded-smoke.mjs",
     "test:boot-smoke": "node scripts/ci-boot-smoke.mjs",
     "test:dev-smoke": "node scripts/ci-dev-smoke.mjs",
     "test:acceptance-context": "node --test tests/context-learning-acceptance.test.mjs",

@@ -15,7 +15,7 @@
  */
 import { createLogger } from '../../logger'
 import { daqRuntimeSettings } from '../../settings'
-import { getTsdb } from '../storage'
+import { getTsdb, storageMaintenanceAllowed } from '../storage'
 import { getObjectStore } from './index'
 
 const log = createLogger('daq.objectstore.gc')
@@ -28,6 +28,7 @@ const g = globalThis as typeof globalThis & { __daqObjectGcStarted?: boolean }
 
 /** 单轮清扫:返回删除的天目录数 */
 export async function sweepObjectGcOnce(now = Date.now()): Promise<{ dirs: number, skippedByDb: number }> {
+  if (!storageMaintenanceAllowed()) return { dirs: 0, skippedByDb: 0 }
   const os = getObjectStore()
   if (os.backend !== 'disk' || !os.listDayDirs || !os.removePrefix) return { dirs: 0, skippedByDb: 0 }
   const horizonMs = now - daqRuntimeSettings().frameRetentionH * 3600_000
@@ -61,6 +62,7 @@ export async function sweepObjectGcOnce(now = Date.now()): Promise<{ dirs: numbe
       continue
     }
     try {
+      if (!storageMaintenanceAllowed() || getTsdb() !== tsdb || getObjectStore() !== os) break
       await os.removePrefix(e.prefix)
       dirs++
       log.info(`[gc] 已出清过期帧对象目录 ${e.prefix}/(${new Date(e.dayStartMs).toISOString().slice(0, 10)})`)

@@ -19,7 +19,7 @@ import {
   setContainerEnvReaderForTests,
 } from '../server/services/workshop/daq/infra-credentials'
 
-const ENV_KEYS = ['AW_MODE', 'AW_HOME', 'AW_DAQ_TIMESCALE_PASSWORD', 'AW_DAQ_OBJECTSTORE_ACCESSKEY', 'AW_DAQ_OBJECTSTORE_SECRETKEY'] as const
+const ENV_KEYS = ['AW_MODE', 'AW_HOME', 'AW_DAQ_TIMESCALE_PASSWORD', 'AW_DAQ_OBJECTSTORE_ACCESSKEY', 'AW_DAQ_OBJECTSTORE_SECRETKEY', 'AW_DAQ_MODE', 'DAQ_TSDB_URL', 'DAQ_MQTT_URL'] as const
 const savedEnv: Partial<Record<typeof ENV_KEYS[number], string | undefined>> = {}
 
 /** 隔离 home:凭据文件落在 <home>/data 下 */
@@ -52,6 +52,26 @@ afterEach(() => {
     if (savedEnv[key] === undefined) Reflect.deleteProperty(process.env, key)
     else process.env[key] = savedEnv[key]
   }
+})
+
+test('凭据启动插件:embedded 和显式 URL 均不访问 Docker、不生成本机栈凭据', async (t) => {
+  const dir = home(t)
+  const asked = fakeDocker({})
+  const g = globalThis as unknown as { defineNitroPlugin?: (fn: () => void) => () => void }
+  const original = g.defineNitroPlugin
+  g.defineNitroPlugin = fn => fn
+  t.after(() => {
+    if (original) g.defineNitroPlugin = original
+    else delete g.defineNitroPlugin
+  })
+  const { default: boot } = await import('../server/plugins/00-daq-credentials')
+  process.env.AW_DAQ_MODE = 'embedded'
+  await boot({} as never)
+  process.env.AW_DAQ_MODE = 'auto'
+  process.env.DAQ_MQTT_URL = 'mqtt://127.0.0.1:18830'
+  await boot({} as never)
+  assert.deepEqual(asked, [])
+  assert.equal(existsSync(join(dir, 'data', 'daq-infra-credentials.json')), false)
 })
 
 test('默认名字的栈在:凭据文件缺失时从它采纳,不重新生成', (t) => {

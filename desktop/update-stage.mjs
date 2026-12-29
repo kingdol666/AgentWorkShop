@@ -10,8 +10,11 @@
  *  - 暂存安装绝不触碰正在运行的旧版本目录（先摘除注册表旧记录，装完恢复）；
  *  - 应用退出不中断暂存（wscript 分离进程），重开后旧版照常服务。
  */
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { confirmStageIdle } from './install-wait.mjs'
 
 export const STAGE_STATE_FILE = 'update-stage.json'
 export const STAGE_EXIT_FILE = 'update-stage-helper-exit.txt'
@@ -73,9 +76,11 @@ export function normalizeStageState(raw) {
   }
 }
 
-export function readStageState(profile) {
+export function readStageState(profile, execPath = process.execPath) {
   try {
-    return normalizeStageState(JSON.parse(readFileSync(stageFilePath(profile), 'utf8')))
+    const stage = normalizeStageState(JSON.parse(readFileSync(stageFilePath(profile), 'utf8')))
+    // 恢复、清理、换名都只能作用于当前安装的固定相邻目录。
+    return stage?.stagingDir === stagingDirFor(execPath) ? stage : null
   }
   catch {
     return null
@@ -107,23 +112,76 @@ export function clearStageState(profile) {
   }
 }
 
-/** 暂存树完整性：exe 在且足够大 + backend 版本与目标一致，两者都过才算 staged。 */
+// Electron 的 fs 会把 app.asar 当成虚拟目录；校验磁盘上的普通文件本身。
+const diskStat = process.versions.electron ? createRequire(import.meta.url)('original-fs').lstatSync : lstatSync
+
+/** 下载复核后、写入新阶段标记前调用。只改名隔离本次更新留下的失败目录，保留原始内容。 */
+export async function prepareStageTarget({
+  profile, version, installerPath, execPath = process.execPath, localAppData = process.env.LOCALAPPDATA, isIdle = confirmStageIdle,
+}) {
+  const stagingDir = stagingDirFor(execPath)
+  const manual = { ok: false, reason: `无法确认暂存目录可用，已保留原内容。请人工检查并移走遗留目录后重试：${stagingDir}` }
+  try {
+    const root = diskStat(stagingDir, { throwIfNoEntry: false, bigint: true })
+    if (!root) return { ok: true }
+    const main = mainInstallDir(execPath)
+    if (!localAppData || join(localAppData, 'Programs', 'agentworkshop', APP_EXECUTABLE).toLowerCase() !== execPath.toLowerCase()) return manual
+    const safeDirs = () => [localAppData, dirname(main), main, stagingDir].every(dir => diskStat(dir).isDirectory())
+    if (!safeDirs()) return manual
+    if (!readdirSync(stagingDir).length) return { ok: true }
+    const stage = readStageState(profile, execPath)
+    if (stage?.stage !== 'staging-failed' || stage.version !== version || !installerPath || stage.installerPath !== installerPath
+      || !Number.isFinite(Date.parse(stage.startedAt))) return manual
+    if (!await isIdle()) {
+      return { ok: false, reason: `无法确认安装器与更新助手均已退出或目录安全。已保留暂存目录，请稍后重试：${stagingDir}` }
+    }
+    // 探测期间其他实例可能完成了安装或替换了目录，禁止挪走别人的新树。
+    const current = diskStat(stagingDir, { bigint: true })
+    if (!safeDirs() || current.dev !== root.dev || current.ino !== root.ino
+      || JSON.stringify(readStageState(profile, execPath)) !== JSON.stringify(stage)) return manual
+    const isolatedDir = `${stagingDir}.failed-${randomUUID()}`
+    renameSync(stagingDir, isolatedDir)
+    return { ok: true, isolatedDir }
+  }
+  catch {
+    return manual
+  }
+}
+
+/** 只接受完整的本地暂存树，禁止把目录链接或残缺的解压结果晋升为可切换状态。 */
 export function verifyStagedInstall(stagingDir, expectedVersion) {
   const exePath = join(stagingDir, APP_EXECUTABLE)
   if (!existsSync(exePath)) return { ok: false, reason: `缺少 ${APP_EXECUTABLE}` }
   try {
-    if (statSync(exePath).size < 32 * 1024 * 1024) return { ok: false, reason: '主程序体积异常，解压未完成' }
+    for (const dir of ['', 'resources', 'resources/backend']) {
+      if (!diskStat(join(stagingDir, dir)).isDirectory()) return { ok: false, reason: '暂存目录异常或存在链接' }
+    }
+    const exe = diskStat(exePath)
+    if (!exe.isFile() || exe.size < 32 * 1024 * 1024) return { ok: false, reason: '主程序体积异常，解压未完成' }
   }
   catch {
     return { ok: false, reason: '主程序不可读' }
   }
   const pkgPath = join(stagingDir, 'resources', 'backend', 'package.json')
   try {
+    if (!diskStat(pkgPath).isFile()) return { ok: false, reason: '暂存版本清单异常' }
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
     if (pkg?.version !== expectedVersion) return { ok: false, reason: `版本不匹配：暂存 ${pkg?.version ?? '未知'} ≠ 目标 ${expectedVersion}` }
   }
   catch {
     return { ok: false, reason: '无法读取暂存版本清单' }
+  }
+  try {
+    for (const dir of ['resources/node', 'resources/backend/.output', 'resources/backend/.output/server']) {
+      if (!diskStat(join(stagingDir, dir)).isDirectory()) return { ok: false, reason: '暂存目录异常或存在链接' }
+    }
+    for (const file of ['Uninstall AgentWorkShop.exe', 'uninstallerIcon.ico', 'resources/app.asar', 'resources/node/node.exe', 'resources/backend/.output/server/index.mjs']) {
+      const stat = diskStat(join(stagingDir, file))
+      if (!stat.isFile() || !stat.size) return { ok: false, reason: `暂存文件异常：${file}` }
+    }
+  }
+  catch {
+    return { ok: false, reason: '暂存组件不完整，请重新检查更新' }
   }
   return { ok: true }
 }

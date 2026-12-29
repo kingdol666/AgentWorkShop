@@ -10,7 +10,7 @@ import { DaqNodeRuntime } from '../daq-runtime'
 import { SWEEP_MAX_CONCURRENCY, log } from './helpers'
 import { getDaqHostPorts } from '../host-ports'
 import { getOps, recordOps } from '../../ops/ops'
-import { getActiveLineRun } from '../../dcw/line-run'
+import { getSamplingLineRun } from '../../dcw/line-run'
 import { newAlarmId, notifyAlarm } from '../alarm-notify'
 import { resolveDaqDriver } from '../drivers'
 
@@ -170,7 +170,7 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
     // 运维日志:越限告警入实时事件轨(恢复/详情在告警面板与日志管理);
     // 告警发生在活动批次内时带上该批次的 product/recipe,产线日志才能按配方检索
     const zh = rule === 'gt-max' ? '高于上限' : '低于下限'
-    const run = getActiveLineRun(node.lineId)
+    const run = getSamplingLineRun(node.lineId)
     recordOps({
       actor: 'system',
       actorName: 'system',
@@ -202,7 +202,7 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
       // 确认是人对产线告警的处置动作:回填报警所属节点/产线/活动批次,避免落成无归属条目
       const nodeId = repo.nodeIdById(id) ?? ''
       const node = nodeId ? this.repo.byId(nodeId) : undefined
-      const run = node ? getActiveLineRun(node.lineId) : null
+      const run = node ? getSamplingLineRun(node.lineId) : null
       recordOps({
         actor: byUserId,
         actorName: byName,

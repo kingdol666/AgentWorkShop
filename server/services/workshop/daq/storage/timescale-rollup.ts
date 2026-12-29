@@ -88,7 +88,9 @@ export class TimescaleRollupStore {
       max: Math.max(1, Math.min(8, Number(this.options.poolMax ?? 4))),
       // 与主连接池同一口径:数据库未就绪时建连不得无限挂起
       connectionTimeoutMillis: PG_CONNECT_TIMEOUT_MS,
+      query_timeout: 60_000,
     })
+    this.pool.on('error', err => console.warn('[daq-rollup] 空闲连接断开', err.message))
     await this.initSchema()
     await this.loadPolicies()
     await this.backfillLines()

@@ -19,8 +19,8 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { dataDirFor } from '@/shared/config/home.mjs'
-import { findUp, loadEffective, settingsPathFor } from '@/shared/config/engine.mjs'
+import { dataDirFor, resolveRunMode } from '@/shared/config/home.mjs'
+import { loadEffective } from '@/shared/config/engine.mjs'
 import { deriveStackId, planFilePath, readPlanFile } from '@/shared/daq/infra-plan.mjs'
 
 /** 三个凭据的持有形状(值均为运行时获得) */
@@ -69,7 +69,9 @@ function dockerContainerEnv(name: string): Record<string, string> | null {
   try {
     const out = execFileSync('docker', ['inspect', name, '--format', '{{json .Config.Env}}'], {
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 4000,
+      windowsHide: true,
+      timeout: 1200,
+      killSignal: 'SIGKILL',
     }).toString()
     const arr = JSON.parse(out) as string[]
     const env: Record<string, string> = {}
@@ -138,10 +140,8 @@ function operatorSetKeys(env: NodeJS.ProcessEnv): Set<CredField> {
     if (env[envNameOf(cfgKey)] !== undefined) out.add(field)
   }
   try {
-    const cwd = process.cwd()
-    const configPath = findUp(cwd, 'config.yml')
-    const root = configPath ? dirname(configPath) : cwd
-    const eff = loadEffective({ configPath: configPath ?? undefined, settingsPath: settingsPathFor(root), env }) as {
+    const { configPath, settingsPath } = resolveRunMode({ cwd: process.cwd(), packageRoot: env.AW_PACKAGE_ROOT ?? process.cwd(), env })
+    const eff = loadEffective({ configPath, settingsPath, env }) as {
       effective: Record<string, unknown>
       sources: Record<string, string>
     }

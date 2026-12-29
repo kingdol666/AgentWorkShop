@@ -16,9 +16,13 @@ import { sanitizeFrameMeta, sanitizeFrameMetrics } from '../frame-meta'
 import type { DaqFrameSample } from '../drivers'
 
 export abstract class DaqControllerIngest extends DaqControllerPush {
+  protected publishFailed = 0
+
   /** 生产面:样本帧入队 */
   protected publishSample(env: DaqSampleEnvelope): void {
-    void getDaqQueue().then(q => q.publish(env)).catch(() => {})
+    void getDaqQueue().then(q => q.publish(env)).catch(() => {
+      this.publishFailed++
+    })
     this.producedCount++
   }
 

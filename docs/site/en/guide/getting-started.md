@@ -68,7 +68,12 @@ The DAQ data path (sink queue + time-series store + object store) has two backen
 | Mode | Backend | Use |
 |---|---|---|
 | `embedded` (default) | SQLite time-series store + in-process queue + on-disk object store | Single machine, desktop app; no external dependency, no Docker |
-| `auto` / `external` | MQTT (Mosquitto) + TimescaleDB + MinIO, started through Docker Compose | Deployments that need a stand-alone time-series store and object store |
+| `auto` | New local stacks fall back to embedded storage when Docker or the Compose file is unavailable and keep that choice on restart | Automatic local setup |
+| `external` | Independent MQTT, TimescaleDB and object storage | Dedicated services |
+
+**Offline installation.** The Windows installer includes Node.js. Keep `embedded` for local sampling, history and images. Remote models need their providers. Prepare the Python environment and model files before offline training. A sudden power loss may discard samples still in the in-process queue.
+
+Fallback applies to default local addresses with automatic startup. Restore the original service for explicit external URLs, existing external plans or external mode. Check the DAQ page or the `daq` field in `/api/health` for the effective mode. Back up before switching stores. History is not migrated automatically.
 
 Switch with `aw config set daq.mode auto` (or edit `config.yml` / the `AW_DAQ_MODE` environment variable), then restart.
 

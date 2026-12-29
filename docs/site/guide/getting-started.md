@@ -64,7 +64,12 @@ pnpm start        # 端口取自 config.yml → server.prod.port
 | 模式 | 后端 | 适用 |
 |---|---|---|
 | `embedded`(默认) | SQLite 时序库 + 进程内队列 + 磁盘对象存储 | 单机、桌面端;零外部依赖,不需要 Docker |
-| `auto` / `external` | MQTT(Mosquitto)+ TimescaleDB + MinIO,经 Docker Compose 拉起 | 需要独立时序库与对象存储的部署 |
+| `auto` | 新建默认本机栈优先按策略编排。缺少 Docker 或编排文件时回退到内置存储，重启后沿用 | 希望自动配置的单机 |
+| `external` | 独立 MQTT、TimescaleDB 和对象存储 | 已有外置服务或需要专用数据库的部署 |
+
+**离线安装**　Windows 安装包自带 Node.js。保持默认的 `embedded` 即可使用本地采集、历史查询和图像存储。接入远程模型需要对应服务，使用 Python 训练需预先安装相应环境和模型。进程内队列不保证断电时尚未写入的样本能够恢复。
+
+自动回退只适用于默认本机地址和自动启动策略。显式外部 URL、既有外部规划或指定外置模式下，断线时请恢复原服务。可在数采中心或 `/api/health` 的 `daq` 字段确认实际模式。切换库前先备份，历史数据不会自动搬迁。
 
 切换:`aw config set daq.mode auto`(或改 `config.yml` / 环境变量 `AW_DAQ_MODE`),重启生效。
 

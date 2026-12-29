@@ -37,6 +37,7 @@
   "runtime.retention.approvalDays": "审批历史保留(天)",
   "runtime.log.level": "日志级别",
   "runtime.daq.mqttQos": "MQTT QoS",
+  "runtime.daq.mqttSecure": "MQTT 启用 TLS",
   "runtime.daq.mqttUsername": "MQTT 用户名",
   "runtime.daq.mqttPassword": "MQTT 密码",
   "runtime.daq.mqttCaFile": "MQTT CA 证书",

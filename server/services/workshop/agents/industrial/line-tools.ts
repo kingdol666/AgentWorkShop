@@ -143,7 +143,8 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
     }
     // 写参期间人工可能停线并重开:本批次不再活动时,不能把本次结果报成「当前已开跑」
     const activeAfter = ctrl.lineState(lineId)
-    if (!activeAfter.active || activeAfter.runId !== run.id) {
+    const closedOnFailure = !activeAfter.active && !!run.endedAt && results.length > 0 && failed.length === results.length
+    if (!closedOnFailure && (!activeAfter.active || activeAfter.runId !== run.id)) {
       try {
         recordOps({
           actor: agentId, actorName: agentBadgeLabel(agentId), actorKind: 'agent',
@@ -164,7 +165,7 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
     // 只停「本次刚开的批次」:写参数期间人工可能已停线并重开,不能误停新批次。
     if (results.length > 0 && failed.length === results.length) {
       const activeNow = ctrl.lineState(lineId)
-      let stopped = false
+      let stopped = closedOnFailure
       let stopNote = ''
       if (activeNow.active && activeNow.runId === run.id) {
         try {
@@ -173,7 +174,7 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
         }
         catch { /* 已停/停线失败在文案中如实说明 */ }
       }
-      else {
+      else if (!stopped) {
         stopNote = `本批次已被替代或已停止(当前批次 ${activeNow.runId ?? '无'}),未执行自动停线`
       }
       try {

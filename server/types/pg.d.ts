@@ -32,6 +32,8 @@ declare module 'pg' {
     min?: number
     idleTimeoutMillis?: number
     connectionTimeoutMillis?: number
+    query_timeout?: number
+    statement_timeout?: number
   }
 
   /** 池借出的连接:复合语句事务(BEGIN/COMMIT/ROLLBACK)与参数化查询 */
@@ -42,6 +44,7 @@ declare module 'pg' {
 
   export class Pool {
     constructor(config?: PoolConfig)
+    on(event: 'error', listener: (error: Error) => void): this
     query<R extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<R>>
     connect(): Promise<PoolClient>
     end(): Promise<void>
@@ -51,12 +54,14 @@ declare module 'pg' {
   export interface ClientConfig {
     connectionString?: string
     connectionTimeoutMillis?: number
+    query_timeout?: number
     /** pg 运行期支持,官方类型同样要求收窄后传入 */
     statement_timeout?: number
   }
 
   export class Client {
     constructor(config?: ClientConfig)
+    on(event: 'error', listener: (error: Error) => void): this
     connect(): Promise<void>
     query<R extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<QueryResult<R>>
     end(): Promise<void>

@@ -30,6 +30,9 @@ export default defineApiHandler(async (event) => {
     throw new AppError(409, 'LINE_START_FAILED', `产线开跑失败:全部 ${failed.length} 个配方参数未下发成功,已自动停线收窗`)
   }
   const active = getActiveLineRun(id)
+  if (!active || active.starting || active.runId !== run.id) {
+    throw new AppError(409, 'LINE_START_FAILED', '产线开跑期间批次已结束或被替换')
+  }
   recordOps({
     actor: user.id,
     actorName: user.name,

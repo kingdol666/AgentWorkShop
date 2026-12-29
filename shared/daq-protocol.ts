@@ -559,7 +559,7 @@ export interface AepDaqControllerState {
   minQueryDisplayIntervalMs?: number
   nodesTotal: number
   nodesOnline: number
-  /** 管线指标:生产/消费/队列丢失(produced-consumed)/时序库入库数 */
+  /** 管线指标:生产/消费/已确认丢弃(不含在途样本)/时序库入库数 */
   produced?: number
   consumed?: number
   dropped?: number

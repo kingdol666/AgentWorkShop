@@ -7,7 +7,7 @@ import { isAppUrl, startSidecar } from './sidecar.mjs'
 import { recoveryDelayMs, shouldRebuildAfterFailures, shouldRecoverLoad } from './recovery.mjs'
 import { checkForUpdate, discardUpdate, downloadUpdate, inspectUpdate, probeUpdateConnection, UPDATE_REPO } from './update.mjs'
 import { createSystemUpdateTransport, manualProxyRules, pinnedFetch } from './update-network.mjs'
-import { launchApplyHelper, launchStageHelper, readApplyResult, readStageResult } from './install-update.mjs'
+import { launchApplyHelper, launchVerifiedStageHelper, readApplyResult, readStageResult } from './install-update.mjs'
 import { detectRunningInstaller } from './install-wait.mjs'
 import { clearStageMarkers, clearStageState, INSTALL_REGISTRY_KEY, mainInstallDir, prevDirFor, readStageExitCode, readStageState, removeStageState, resolveStageRecovery, stageIsStale, stagingDirFor, UNINSTALL_REGISTRY_KEY, verifyStagedInstall, writeStageState } from './update-stage.mjs'
 import {
@@ -879,7 +879,9 @@ function discardStaleStageRow(stage, notice) {
 async function startStaging() {
   if (!app.isPackaged || process.platform !== 'win32' || !updateInstaller || !updateRelease || stopping || restarting) return
   const existing = readStageState(profile)
-  const version = updateRelease.version
+  const release = updateRelease
+  const installer = updateInstaller
+  const version = release.version
   if (existing && ['staging', 'staged'].includes(existing.stage) && existing.version === version) {
     stageState = existing
     if (existing.stage === 'staged') setUpdateState({ status: 'staged', stagedVersion: existing.version })
@@ -896,15 +898,22 @@ async function startStaging() {
   await discardStaleStage(version)
   const stagingDir = stagingDirFor(process.execPath)
   const mainDir = mainInstallDir(process.execPath)
+  let prepared = false
   try {
     // 上一轮可能因旧退出标记误判失败，而安装器其实还在解压：此时直接接管现有
     // 安装进程，绝不再拉起第二个（NSIS 单实例互斥会让新进程立刻退出）。
     if (await detectRunningInstaller()) {
+      // 进程名只能证明存在安装器，不能为来源不明的旧树补造阶段记录。
+      if (existing?.stage !== 'staging-failed' || existing.version !== version || existing.installerPath !== installer.path
+        || !Number.isFinite(Date.parse(existing.startedAt)) || existing.exitCode) {
+        setUpdateState({ status: 'error', errorStage: 'staging', error: '检测到其他安装器正在运行，已保留暂存目录。请在安装结束后重新检查更新。' })
+        return
+      }
       stageState = writeStageState(profile, {
         stage: 'staging',
         version,
         stagingDir,
-        installerPath: updateInstaller.path,
+        installerPath: installer.path,
         startedAt: new Date().toISOString(),
         exitCode: null,
         error: null,
@@ -919,21 +928,26 @@ async function startStaging() {
       })
       return
     }
-    clearStageMarkers(profile)
-    stageState = writeStageState(profile, {
-      stage: 'staging',
-      version,
-      stagingDir,
-      installerPath: updateInstaller.path,
-      startedAt: new Date().toISOString(),
-      exitCode: null,
-      error: null,
-      respawnCount: 0,
-      checkedAt: null,
-    })
-    await launchStageHelper({
+    await launchVerifiedStageHelper({
       profile,
-      installerPath: updateInstaller.path,
+      release,
+      installer,
+      onPrepared({ isolatedDir }) {
+        if (isolatedDir) console.info('[update] 旧暂存已隔离:', isolatedDir)
+        clearStageMarkers(profile)
+        stageState = writeStageState(profile, {
+          stage: 'staging',
+          version,
+          stagingDir,
+          installerPath: installer.path,
+          startedAt: new Date().toISOString(),
+          exitCode: null,
+          error: null,
+          respawnCount: 0,
+          checkedAt: null,
+        })
+        prepared = true
+      },
       stagingDir,
       mainDir,
       registryInstallKey: INSTALL_REGISTRY_KEY,
@@ -946,8 +960,9 @@ async function startStaging() {
     notify('正在后台安装更新', `AgentWorkShop v${version} 下载校验完成，正在后台安装。完成后会提示重启切换，期间可正常使用或关闭应用。`)
   }
   catch (err) {
-    stageState = writeStageState(profile, { stage: 'staging-failed', error: err.message })
-    setUpdateState({ status: 'error', errorStage: 'staging', error: '无法启动后台安装，当前版本未受影响，可稍后重试。' })
+    if (prepared) stageState = writeStageState(profile, { stage: 'staging-failed', exitCode: -1, error: err.message })
+    const error = err.code === 'STAGE_TARGET_UNSAFE' ? err.message : '无法启动后台安装，当前版本未受影响，可稍后重试。'
+    setUpdateState({ status: 'error', errorStage: 'staging', error })
   }
 }
 
@@ -992,17 +1007,27 @@ async function pollStage() {
           promoteStageExit(0)
           return
         }
-        if ((stage.respawnCount ?? 0) < 3 && stage.installerPath && existsSync(stage.installerPath)) {
+        if ((stage.respawnCount ?? 0) < 3 && updateRelease?.version === stage.version && updateInstaller?.sha256) {
           stageState = writeStageState(profile, { respawnCount: (stage.respawnCount ?? 0) + 1 })
-          await launchStageHelper({
-            profile,
-            installerPath: stage.installerPath,
-            stagingDir: stage.stagingDir,
-            mainDir: mainInstallDir(process.execPath),
-            registryInstallKey: INSTALL_REGISTRY_KEY,
-            registryUninstallKey: UNINSTALL_REGISTRY_KEY,
-          })
-          return
+          try {
+            await launchVerifiedStageHelper({
+              profile,
+              release: updateRelease,
+              installer: updateInstaller,
+              stagingDir: stage.stagingDir,
+              mainDir: mainInstallDir(process.execPath),
+              registryInstallKey: INSTALL_REGISTRY_KEY,
+              registryUninstallKey: UNINSTALL_REGISTRY_KEY,
+            })
+            return
+          }
+          catch (err) {
+            console.warn('[update] 无法校验或重启暂存助手:', err?.message ?? err)
+            stageState = writeStageState(profile, { stage: 'staging-failed', exitCode: -1, error: err.message })
+            const error = err.code === 'STAGE_TARGET_UNSAFE' ? err.message : '暂存重试失败，请重新检查更新。当前版本未受影响。'
+            setUpdateState({ status: 'error', errorStage: 'staging', error })
+            return
+          }
         }
         stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })
         setUpdateState({ status: 'error', errorStage: 'staging', error: `后台安装中断：${verdict.reason}。当前版本未受影响，可重试。` })
@@ -1012,6 +1037,8 @@ async function pollStage() {
   }
   // 误判「失败」自愈：安装器其实还在解压，或解压已悄悄完成 —— 不把用户困在错误页。
   if (stage.stage === 'staging-failed') {
+    // 明确的安装/校验失败不能被同版本旧树覆盖。只恢复丢失的退出标记或延迟的文件。
+    if (stage.exitCode !== null && stage.exitCode !== 0) return
     const verdict = verifyStagedInstall(stage.stagingDir, stage.version)
     if (verdict.ok) {
       stageState = writeStageState(profile, { stage: 'staged', exitCode: 0, verifiedAt: new Date().toISOString(), error: null })
@@ -1071,7 +1098,7 @@ function startStageWatcher() {
   stageTimer.unref()
 }
 
-/** 启动恢复：暂存完成但未晋升→复检；助手死亡→续跑；staged→直接出重启按钮；applied→清状态。 */
+/** 启动恢复：暂存完成但未晋升→复检；助手死亡→等待重新校验；staged→直接出重启按钮；applied→清状态。 */
 async function resumeStageAtBoot() {
   if (!app.isPackaged || process.platform !== 'win32') return
   const stage = readStageState(profile)
@@ -1117,9 +1144,9 @@ async function resumeStageAtBoot() {
       setUpdateState({ status: 'staged', stagedVersion: stage.version })
       return
     }
-    // 助手与安装器都不在了且树不完整：重新拉起续跑（下载缓存仍在，不重新下载）。
-    updateInstaller = updateInstaller ?? { path: stage.installerPath }
-    await startStaging()
+    // 启动恢复时还没有可信的摘要。下一次检查更新会重新校验下载缓存。
+    stageState = writeStageState(profile, { stage: 'staging-failed', error: verdict.reason })
+    setUpdateState({ status: 'error', errorStage: 'staging', error: '后台安装中断，请重新检查更新以验证下载包。当前版本未受影响。' })
     return
   }
   if (stage.stage === 'staged') {

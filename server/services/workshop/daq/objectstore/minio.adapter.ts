@@ -10,6 +10,8 @@
  * the server's time is too large"。2026-12-08 docker 模式实测:对象存储因此一直落到本地磁盘。
  */
 import { createRequire } from 'node:module'
+import { Agent as HttpAgent } from 'node:http'
+import { Agent as HttpsAgent } from 'node:https'
 import { withNativeIso } from '@/shared/local-time.mjs'
 import type { DaqObjectStore } from './objectstore-port'
 
@@ -18,6 +20,7 @@ const reqOs = createRequire(import.meta.url)
 export interface MinioConnectOpts {
   endPoint: string
   port: number
+  useSSL?: boolean
   accessKey: string
   secretKey: string
   bucket: string
@@ -28,6 +31,7 @@ type MinioClient = import('minio').Client
 export class MinioObjectAdapter implements DaqObjectStore {
   readonly backend = 'minio'
   private client: MinioClient | null = null
+  private agent?: HttpAgent
 
   constructor(private readonly opts: MinioConnectOpts) {}
 
@@ -39,14 +43,16 @@ export class MinioObjectAdapter implements DaqObjectStore {
 
   async init(): Promise<void> {
     const mod = reqOs('minio') as unknown as { Client: new (o: Record<string, unknown>) => MinioClient }
+    this.agent = this.opts.useSSL ? new HttpsAgent({ keepAlive: true }) : new HttpAgent({ keepAlive: true })
     this.client = new mod.Client({
       endPoint: this.opts.endPoint,
       port: this.opts.port,
-      useSSL: false,
+      useSSL: this.opts.useSSL ?? false,
+      transportAgent: this.agent,
       accessKey: this.opts.accessKey,
       secretKey: this.opts.secretKey,
     })
-    const exists = await this.call(client => client.bucketExists(this.opts.bucket)).catch(() => false)
+    const exists = await this.call(client => client.bucketExists(this.opts.bucket))
     if (!exists) await this.call(client => client.makeBucket(this.opts.bucket, 'us-east-1'))
   }
 
@@ -68,5 +74,6 @@ export class MinioObjectAdapter implements DaqObjectStore {
 
   async close(): Promise<void> {
     this.client = null
+    this.agent?.destroy()
   }
 }

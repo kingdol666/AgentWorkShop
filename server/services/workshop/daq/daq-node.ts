@@ -144,11 +144,15 @@ export class DaqNode {
   deriveState(v: number): DaqNodeState {
     if (!this.enabled) return 'offline'
     if (v < this.min || v > this.max) return 'alarm'
-    const margin = (this.max - this.min) * 0.02
     if (this.state === 'warn') {
-      // 已在预警:回到"内缩边界内"才算恢复
-      if (this.warnLow != null && v < this.warnLow + margin) return 'warn'
-      if (this.warnHigh != null && v > this.warnHigh - margin) return 'warn'
+      // 报警字可能只有 0 是正常值。将滞回限制在可恢复区内，
+      // 保留硬限立即告警与三帧去抖。窄带保留原区间，避免整数测点必须到达小数中点。
+      const low = this.warnLow ?? this.min
+      const high = this.warnHigh ?? this.max
+      const margin = (this.max - this.min) * 0.02
+      const narrow = this.warnLow != null && this.warnHigh != null && high - low <= 2 * margin
+      if (this.warnLow != null && v < (narrow ? low : Math.min(high, low + margin))) return 'warn'
+      if (this.warnHigh != null && v > (narrow ? high : Math.max(low, high - margin))) return 'warn'
       return 'ok'
     }
     if ((this.warnLow != null && v < this.warnLow) || (this.warnHigh != null && v > this.warnHigh)) return 'warn'

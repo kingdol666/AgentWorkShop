@@ -26,8 +26,21 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
   }
 
   /** 单 in-flight 写 + 有限重试:写库中攒批继续,失败保留批退避重试,耗尽丢弃并计数 */
-  protected async flushTsdb(): Promise<void> {
-    if (this.tsdbWriting) return
+  private flushing?: Promise<void>
+
+  protected flushTsdb(): Promise<void> {
+    return this.flushing ??= this.flushPending().finally(() => {
+      this.flushing = undefined
+    })
+  }
+
+  /** 停采后等待正在写入的批次和尾批落到原库,然后才允许替换后端。 */
+  async flushBeforeBackendSwap(): Promise<void> {
+    if (this.flushing) await this.flushing
+    if (this.tsdbBuffer.length || this.frameBuffer.length) await this.flushTsdb()
+  }
+
+  private async flushPending(): Promise<void> {
     this.tsdbWriting = true
     try {
       try {
@@ -39,12 +52,14 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
         // 或 fail-closed(Timescale TSDB_NOT_READY),因此记录失败后继续尝试。
         markDaqRuntimeFailure(err, '时序库就绪')
       }
+      // 失败重试期间即便发生重连,本次刷盘也不得跨库重投。
+      const tsdb = getTsdb()
       while (this.tsdbBuffer.length > 0) {
         const batch = this.tsdbBuffer.splice(0, this.tsdbBuffer.length)
         let ok = false
         for (let attempt = 0; attempt < TSDB_WRITE_RETRIES && !ok; attempt++) {
           try {
-            const written = await getTsdb().writeSamples(batch)
+            const written = await tsdb.writeSamples(batch)
             // 按真实插入行数累计（同键首写胜出：重启后队列重投的重复样本不计）；不返回计数的实现回退请求行数
             const stored = typeof written === 'number' ? written : batch.length
             this.storedCount += stored
@@ -72,7 +87,7 @@ export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
         let ok = false
         for (let attempt = 0; attempt < TSDB_WRITE_RETRIES && !ok; attempt++) {
           try {
-            const written = await getTsdb().writeFrames(batch)
+            const written = await tsdb.writeFrames(batch)
             const stored = typeof written === 'number' ? written : batch.length
             this.framesStored += stored
             if (this.persistedFramesTotal !== null) this.persistedFramesTotal += stored

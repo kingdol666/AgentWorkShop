@@ -124,6 +124,7 @@ try {
   // 启动失败时首尾都要看:崩溃原因(如原生断言)在日志末尾,只打头部会把它截掉
   if (!health) console.log(`  INFO  child log:\n${headTail(started.log(), 1500, 2500)}`)
   if (health) {
+    check('health mode=prod', health.data?.mode === 'prod', `mode=${health.data?.mode}`)
     check('health status=ok 且 workshop=ready', health.data?.status === 'ok' && health.data?.workshop === 'ready', `status=${health.data?.status} workshop=${health.data?.workshop}`)
   }
   // 服务未起来/中途退出时 fetch 会抛 ECONNREFUSED:必须落成 FAIL 并继续跑完其余断言,不能让冒烟脚本自己崩掉

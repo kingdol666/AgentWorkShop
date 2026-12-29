@@ -31,7 +31,7 @@ test('staging never trusts a stale exit marker and adopts an already-running ins
   assert.match(main, /clearStageMarkers\(profile\)/)
   assert.equal((main.match(/readStageExitCode\(profile, \{ since: Date\.parse\(stage\.startedAt/g) ?? []).length, 2, 'poll and boot both gate on startedAt')
   // 已有安装器在跑时接管而不是再拉一个（NSIS 单实例互斥会把新进程立刻打回）
-  assert.match(main, /if \(await detectRunningInstaller\(\)\) \{\r?\n\s+stageState = writeStageState\(profile, \{\r?\n\s+stage: 'staging'/)
+  assert.match(main, /if \(await detectRunningInstaller\(\)\) \{[\s\S]*?existing\.installerPath !== installer\.path[\s\S]*?return\s+\}\s+stageState = writeStageState\(profile, \{\s+stage: 'staging'/)
   // 误判失败后的自愈：暂存树已完整→staged；安装器仍在→回到 staging
   assert.match(main, /stage\.stage === 'staging-failed'[\s\S]{0,400}?verifyStagedInstall\(stage\.stagingDir, stage\.version\)/)
   assert.match(main, /writeStageState\(profile, \{ stage: 'staging', startedAt: new Date\(\)\.toISOString\(\), exitCode: null, error: null \}\)/)

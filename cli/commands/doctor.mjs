@@ -27,7 +27,7 @@ export async function run(argv, ctx) {
   const { spawnSync } = await import('node:child_process')
   // Windows 下需经 shell 才能spawn pnpm.cmd(Node ≥18.20 对无 shell 的 .cmd spawn 返回 EINVAL)
   const pmBin = 'pnpm'
-  const pm = spawnSync(pmBin, ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' })
+  const pm = spawnSync(pmBin, ['--version'], { encoding: 'utf8', timeout: 3000, windowsHide: true, killSignal: 'SIGKILL', shell: process.platform === 'win32' })
   if (ctx.root) {
     add('pnpm 可用', pm.status === 0, pm.status === 0 ? `v${(pm.stdout ?? '').trim()}` : '未找到 pnpm')
   }
@@ -43,37 +43,29 @@ export async function run(argv, ctx) {
   add('AW Home .env 密钥', existsSync(homeEnv), existsSync(homeEnv) ? '已生成(含随机 session 密钥)' : '未生成(aw home 可初始化)')
 
   // ── Docker 与数采基础设施（MQTT/Timescale 连通性;doctor 只探测不拉起） ──
-  const { detectDocker, daqPreflight } = await import('../../cli/infra.mjs')
-  const dockerInfo = detectDocker()
-  let daqChecked = false
+  const { daqPreflight } = await import('../../cli/infra.mjs')
   try {
     const eff = ctx.config.load().effective ?? {}
     // 探的是规划后的端口:默认端口被占用时,依赖实际在别的端口上
     const infra = await daqPreflight({ daq: eff, configRoot: ctx.configRoot, dataDir: ctx.dataDir })
-    daqChecked = true
     if (infra.embedded) {
       add('数采后端', true, '内置(embedded):SQLite 时序库 + 进程内队列,不依赖 Docker / MQTT / Timescale')
     }
     else {
-      const online = infra.mqtt.online && infra.timescale.online
-      if (online) {
-        add('Docker', true, dockerInfo.ok ? dockerInfo.version : '外部依赖已连通，无需本机 Docker')
+      if (!infra.ok && infra.composeDir) {
+        add('Docker CLI（可选）', true, infra.docker.ok ? infra.docker.version : '不可用。单机可选择 embedded 模式，外置连接需单独核对')
       }
-      else {
-        add('Docker', dockerInfo.ok, dockerInfo.ok ? dockerInfo.version : '未安装(依赖容器编排不可用,可改配外部依赖)')
+      const note = infra.deferred ? ' — 由服务端按策略尝试拉起' : ' — 无法连接，请核对配置'
+      for (const [name, entry] of [['MQTT', infra.mqtt], ['TimescaleDB', infra.timescale]]) {
+        add(`${name} 连通`, entry.online, `${entry.host}:${entry.port}${entry.online ? ' — TCP 可达，服务端将验证协议' : note}`)
       }
-      // 端口来自落盘的规划才算"我方依赖在线";否则只是 TCP 可达,归属由服务启动时核对
-      const note = infra.persisted ? '' : ' — TCP 可达,归属由服务启动时核对(被占用则自动改用空闲端口)'
-      add('MQTT 连通', infra.mqtt.online, `${infra.mqtt.host}:${infra.mqtt.port}${infra.mqtt.online ? note : ' — aw start 启动时自动规划端口并拉起'}`)
-      add('TimescaleDB 连通', infra.timescale.online, `${infra.timescale.host}:${infra.timescale.port}${infra.timescale.online ? note : ' — aw start 启动时自动规划端口并拉起'}`)
       if (infra.planned) {
         add('数采依赖端口规划', true, `默认端口被占用,已改用 MQTT ${infra.mqtt.configuredPort}→${infra.mqtt.port} · Timescale ${infra.timescale.configuredPort}→${infra.timescale.port}`)
       }
     }
   }
-  catch { /* 配置不可用(未初始化)时跳过 */ }
-  if (!daqChecked) {
-    add('Docker (可选)', dockerInfo.ok, dockerInfo.ok ? dockerInfo.version : '未安装 — 默认内置数采后端不需要 Docker')
+  catch {
+    add('数采配置', false, '无法读取配置或探测连接，请先检查 aw config 和数据目录权限')
   }
 
   // ── 项目上下文 ──

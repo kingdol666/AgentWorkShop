@@ -4,12 +4,12 @@
  */
 import { createLogger } from '../../logger'
 import { DiskObjectAdapter } from './disk.adapter'
-import { MinioObjectAdapter } from './minio.adapter'
+import { MinioObjectAdapter, type MinioConnectOpts } from './minio.adapter'
 import type { DaqObjectStore } from './objectstore-port'
 
 const log = createLogger('daq.objectstore')
 
-/** 单次 MinIO 初始化尝试的时限(ms):服务未就绪时请求不得无限挂起,超时按失败进入下一轮重试 */
+/** 容器启动等待在 infra 完成。可选对象存储不得长期阻塞其余采集。 */
 const OS_INIT_ATTEMPT_TIMEOUT_MS = 8_000
 
 interface DaqOsState { current?: DaqObjectStore }
@@ -19,15 +19,16 @@ const g = globalThis as typeof globalThis & { __daqObjectStoreState?: DaqOsState
  * 解析对象存储连接(DAQ_OS_URL 显式覆盖优先):
  *   http://accessKey:secretKey@host:port/bucket
  */
-export function parseObjectStoreUrl(url: string): { endPoint: string, port: number, accessKey: string, secretKey: string, bucket: string } | null {
+export function parseObjectStoreUrl(url: string): MinioConnectOpts | null {
   try {
     const u = new URL(url)
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
     return {
       endPoint: u.hostname,
+      useSSL: u.protocol === 'https:',
       port: Number(u.port || (u.protocol === 'https:' ? 443 : 80)),
       accessKey: decodeURIComponent(u.username || ''),
-      secretKey: decodeURIComponent(u.password || 'awshop'),
+      secretKey: decodeURIComponent(u.password),
       bucket: decodeURIComponent(u.pathname.replace(/^\//, '')) || 'daq',
     }
   }
@@ -36,9 +37,9 @@ export function parseObjectStoreUrl(url: string): { endPoint: string, port: numb
   }
 }
 
-function makeFallback(reason: string, embedded = false): DaqObjectStore {
+async function makeFallback(reason: string, embedded = false): Promise<DaqObjectStore> {
   const dev = new DiskObjectAdapter()
-  void dev.init()
+  await dev.init()
   if (embedded) log.info('[daq-objectstore] 内置磁盘对象存储就绪(embedded, data/daq-objects/)')
   else log.warn(`[daq-objectstore] ${reason} → 已降级本地磁盘(data/daq-objects/)`)
   return dev
@@ -49,15 +50,14 @@ export function getObjectStore(): DaqObjectStore {
   let cur = st.current
   if (!cur) {
     cur = new DiskObjectAdapter()
-    void cur.init()
-    log.info('[daq-objectstore] 本地磁盘对象存储就绪(data/daq-objects/)')
+    void cur.init().catch(err => log.error('[daq-objectstore] 磁盘初始化失败', err))
     st.current = cur
   }
   return cur
 }
 
 /**
- * 重连/初始装配:online 且 url 可解析 → MinIO(5×2.5s 重试扛容器初始化窗口,每次尝试限时);否则磁盘降级
+ * 重连/初始装配:online 且 url 可解析 → MinIO;否则磁盘降级
  */
 export async function rebuildObjectStore(online: boolean, url?: string | null, opts: { embedded?: boolean } = {}): Promise<void> {
   const st: DaqOsState = g.__daqObjectStoreState ??= {}
@@ -68,30 +68,27 @@ export async function rebuildObjectStore(online: boolean, url?: string | null, o
   }
   const parsed = url ? parseObjectStoreUrl(url) : null
   if (!online || !parsed) {
-    if (st.current?.backend !== 'disk') swap(makeFallback('infra 判定离线或未配置', opts.embedded === true))
+    if (st.current?.backend === 'disk') await st.current.init()
+    else swap(await makeFallback('infra 判定离线或未配置', opts.embedded === true))
     return
   }
   const adapter = new MinioObjectAdapter(parsed)
-  let lastErr: unknown
-  for (let i = 0; i < 5; i++) {
-    try {
-      // minio 客户端没有请求超时:端口被 Docker 代理接受而服务未就绪时,请求会一直挂着 → 每次尝试限时
-      lastErr = await Promise.race([
-        adapter.init().then(() => null, (err: unknown) => err),
-        new Promise<Error>(resolve => setTimeout(() => resolve(new Error('MinIO 初始化超时(服务未就绪)')), OS_INIT_ATTEMPT_TIMEOUT_MS)),
-      ])
-      if (!lastErr) break
-      await new Promise(r => setTimeout(r, 2500))
-    }
-    catch (err) {
-      lastErr = err
-      await new Promise(r => setTimeout(r, 2500))
-    }
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([
+      adapter.init(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('MinIO 初始化超时')), OS_INIT_ATTEMPT_TIMEOUT_MS)
+      }),
+    ])
   }
-  if (lastErr) {
+  catch (err) {
     await adapter.close?.().catch(() => {})
-    swap(makeFallback(lastErr instanceof Error ? lastErr.message : String(lastErr)))
+    swap(await makeFallback(err instanceof Error ? err.message : String(err)))
     return
+  }
+  finally {
+    clearTimeout(timer)
   }
   swap(adapter)
   log.info(`[daq-objectstore] MinIO 就绪(${parsed.endPoint}:${parsed.port}/${parsed.bucket})`)

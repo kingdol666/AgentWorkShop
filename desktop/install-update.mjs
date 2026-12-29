@@ -15,6 +15,8 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
+import { verifyDownloadedUpdate } from './update.mjs'
+import { prepareStageTarget } from './update-stage.mjs'
 
 const WAIT_PARENT_EXIT = [
   'On Error Resume Next',
@@ -61,7 +63,9 @@ export const STAGE_HELPER_SCRIPT = [
   'backup.Close',
   'If uninstallString <> "" Then sh.RegDelete env("AW_REG_UNINSTALL") & "\\UninstallString"',
   'If quietUninstallString <> "" Then sh.RegDelete env("AW_REG_UNINSTALL") & "\\QuietUninstallString"',
+  'Err.Clear',
   'exitCode = sh.Run("""" & env("AW_STAGE_INSTALLER") & """ /S /D=" & env("AW_STAGE_DIR"), 0, True)',
+  'If Err.Number <> 0 Then exitCode = -1',
   'If installLocation <> "" Then sh.RegWrite env("AW_REG_INSTALL") & "\\InstallLocation", installLocation, "REG_SZ"',
   'If uninstallString <> "" Then sh.RegWrite env("AW_REG_UNINSTALL") & "\\UninstallString", uninstallString, "REG_SZ"',
   'If quietUninstallString <> "" And InStr(1, quietUninstallString, env("AW_STAGE_DIR") & "\\", vbTextCompare) = 0 Then',
@@ -112,6 +116,14 @@ export const APPLY_HELPER_SCRIPT = [
   'End Sub',
   'On Error Resume Next',
   ...WAIT_PARENT_EXIT,
+  'For Each folderPath In Array(env("AW_MAIN_DIR"), env("AW_STAGE_DIR"), env("AW_PREV_DIR"))',
+  '  If folderPath <> env("AW_PREV_DIR") Or fs.FolderExists(folderPath) Then',
+  '    Err.Clear',
+  '    attrs = fs.GetFolder(folderPath).Attributes',
+  '    If Err.Number <> 0 Then Finish "staged-incomplete", 1',
+  '    If (attrs And 1024) <> 0 Then Finish "staged-incomplete", 1',
+  '  End If',
+  'Next',
   'expected = env("AW_APPLY_PKG_PROBE")',
   'pkg = ""',
   'On Error Resume Next',
@@ -119,6 +131,9 @@ export const APPLY_HELPER_SCRIPT = [
   'On Error Resume Next',
   'If InStr(pkg, expected) = 0 Then Finish "staged-version-mismatch", 1',
   'If Not fs.FileExists(env("AW_STAGE_DIR") & "\\AgentWorkShop.exe") Then Finish "staged-incomplete", 1',
+  'For Each required In Array("\\Uninstall AgentWorkShop.exe", "\\uninstallerIcon.ico", "\\resources\\app.asar", "\\resources\\node\\node.exe", "\\resources\\backend\\.output\\server\\index.mjs")',
+  '  If Not fs.FileExists(env("AW_STAGE_DIR") & required) Then Finish "staged-incomplete", 1',
+  'Next',
   'On Error Resume Next',
   'If fs.FolderExists(env("AW_PREV_DIR")) Then fs.DeleteFolder env("AW_PREV_DIR"), True',
   'On Error Resume Next',
@@ -132,6 +147,7 @@ export const APPLY_HELPER_SCRIPT = [
   '  Finish "staged-rename-failed", 1',
   'End If',
   'sh.RegWrite env("AW_REG_INSTALL") & "\\InstallLocation", env("AW_MAIN_DIR"), "REG_SZ"',
+  'sh.RegWrite env("AW_REG_UNINSTALL") & "\\DisplayVersion", env("AW_APPLY_VERSION"), "REG_SZ"',
   'sh.RegWrite env("AW_REG_UNINSTALL") & "\\UninstallString", """" & env("AW_MAIN_DIR") & "\\Uninstall AgentWorkShop.exe"" /currentuser", "REG_SZ"',
   'sh.RegWrite env("AW_REG_UNINSTALL") & "\\QuietUninstallString", """" & env("AW_MAIN_DIR") & "\\Uninstall AgentWorkShop.exe"" /currentuser /S", "REG_SZ"',
   'sh.RegWrite env("AW_REG_UNINSTALL") & "\\DisplayIcon", env("AW_MAIN_DIR") & "\\uninstallerIcon.ico", "REG_SZ"',
@@ -194,6 +210,18 @@ async function spawnHiddenHelper(scriptPath, envPairs) {
     child.once('error', reject)
   })
   child.unref()
+}
+
+/**
+ * 每次启动（含心跳重试）复核本次已验证的摘要，绝不执行状态文件指定的路径。
+ * @param {{ release: object, installer: object, onPrepared?: (target: { isolatedDir?: string }) => void, [key: string]: unknown }} options
+ */
+export async function launchVerifiedStageHelper({ release, installer, onPrepared = undefined, ...options }) {
+  const verified = await verifyDownloadedUpdate(release, installer)
+  const target = await prepareStageTarget({ profile: options.profile, version: release.version, installerPath: verified.path })
+  if (!target.ok) throw Object.assign(new Error(target.reason), { code: 'STAGE_TARGET_UNSAFE' })
+  onPrepared?.(target)
+  return launchStageHelper({ ...options, installerPath: verified.path })
 }
 
 /** 拉起暂存助手：写入脚本与标记文件后分离运行（应用退出不影响）。 */

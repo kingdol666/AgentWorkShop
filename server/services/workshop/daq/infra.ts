@@ -2,8 +2,7 @@
  * DAQ 基础设施编排 —— 配置驱动的真实 MQTT/Timescale 生命周期。
  *
  * 启动策略(config.yml daq.startInfrastructure):
- *   auto   = 探测配置地址;未就绪且宿主有 Docker → docker compose 自动拉起,
- *            拉起后等待就绪;无 Docker → 直连失败即降级;
+ *   auto   = 本机由 Docker 规划并拉起。全默认 auto 首启无 Docker 时使用内置后端。
  *   always = 仅经 Docker 拉起(每次启动都对账一次容器);
  *   never  = 只按配置直连。
  *
@@ -17,16 +16,15 @@
  * 后台每 30s 自动重试,恢复后自动重启采集并切回真实后端。
  */
 import { createLogger } from '../logger'
-import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { createRequire } from 'node:module'
 import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
-import { promisify } from 'node:util'
-import type { Client as PgClient, ClientConfig as PgClientConfig } from 'pg'
-import { readSettings } from '@/shared/config/engine.mjs'
-import { dataDirFor, resolveRunMode } from '@/shared/config/home.mjs'
+import type { Client as PgClient } from 'pg'
+import { coerceValue, loadDescriptors, readSettings } from '@/shared/config/engine.mjs'
+import { dataDirFor, ensureDataDir, resolveRunMode } from '@/shared/config/home.mjs'
 import {
   DAQ_DEPENDENCIES,
   LEGACY_STACK,
@@ -35,7 +33,10 @@ import {
   composeUpArgs,
   createDockerCli,
   deriveStackId,
+  embeddedFallbackPath,
   failedComposeService,
+  hasEmbeddedFallback,
+  isLoopbackHost,
   OPTIONAL_SERVICES,
   planDaqInfrastructure,
   runCompose,
@@ -44,11 +45,9 @@ import {
   type DockerCli,
   type InfraPlan,
 } from '@/shared/daq/infra-plan.mjs'
-import { composeEnvFor, credentialsEnvFilePath, credentialsWereGenerated, loadOrCreateCredentials, operatorSetCredentialKeys } from './infra-credentials'
+import { composeEnvFor, credentialsEnvFilePath, credentialsWereGenerated, envNameOf, loadOrCreateCredentials, operatorSetCredentialKeys } from './infra-credentials'
 
 const log = createLogger('daq.infra')
-
-const execFileAsync = promisify(execFile)
 
 export interface DaqInfraConfig {
   /**
@@ -56,7 +55,7 @@ export interface DaqInfraConfig {
    *  - embedded = 内置后端(SQLite 时序库 + 进程内队列 + 磁盘对象存储),零外部依赖,
    *               不探测端口、不拉起 Docker、不算降级,采集可直接运行(桌面端默认);
    *  - external = 必须使用外部 MQTT/Timescale(原行为);
-   *  - auto     = 探测外部地址,不通且允许则 Docker 拉起,仍不通 → 降级停采。
+   *  - auto     = 自动编排。仅默认本机配置且没有已规划的外部栈时允许回退内置。
    * 设置了 DAQ_TSDB_URL / DAQ_MQTT_URL 环境变量时强制 external(bench/托管场景)。
    */
   mode?: 'auto' | 'embedded' | 'external'
@@ -72,6 +71,8 @@ export interface DaqInfraStatus {
    * 当前部署模式(embedded 时后端为内置实现)
    */
   mode?: 'auto' | 'embedded' | 'external'
+  /** 仅自动模式回退时设置,与用户主动选择内置模式区分 */
+  fallbackReason?: 'docker-unavailable' | 'compose-missing' | 'previous-fallback'
   /** 真实 MQTT 是否在线(离线 → 进程内队列降级) */
   mqttOnline: boolean
   /** Timescale 是否在线(离线 → SQLite 时序仿真降级) */
@@ -113,8 +114,8 @@ const g = globalThis as typeof globalThis & {
     src: DaqInfraConfig
     status: DaqInfraStatus
     retryTimer?: NodeJS.Timeout
-    projectRoot?: string
     docker?: DockerCli
+    externalConnected?: boolean
     /** 后台 compose 进行中 */
     bringingUp?: { startedAt: string }
   }
@@ -131,12 +132,13 @@ function state() {
 /** TCP 端口探测(2s 超时;Docker 端口映射即代表服务可连 —— 但不代表服务已可用,见下方就绪探测) */
 function probePort(host: string, port: number, timeoutMs = 2000): Promise<boolean> {
   return new Promise((resolve) => {
-    const sock = createConnection({ host, port })
+    const sock = createConnection({ host: host.replace(/^\[|\]$/g, ''), port })
     const done = (ok: boolean): void => {
+      clearTimeout(timer)
       sock.destroy()
       resolve(ok)
     }
-    sock.setTimeout(timeoutMs, () => done(false))
+    const timer = setTimeout(() => done(false), timeoutMs)
     sock.once('connect', () => done(true))
     sock.once('error', () => done(false))
   })
@@ -165,9 +167,11 @@ export async function waitTimescaleReady(url: string, budgetMs = READINESS_BUDGE
       const mod = requirePg('pg') as typeof import('pg')
       client = new mod.Client({
         connectionString: url,
-        connectionTimeoutMillis: 3000,
+        connectionTimeoutMillis: Math.max(1, Math.min(3000, deadline - Date.now())),
         statement_timeout: 3000,
-      } as unknown as PgClientConfig)
+        query_timeout: 3000,
+      })
+      client.on('error', () => { /* query / connect 会报告断开,防止空闲期 error 终止进程 */ })
       await client.connect()
       await client.query('SELECT 1')
       return { ready: true }
@@ -180,23 +184,25 @@ export async function waitTimescaleReady(url: string, budgetMs = READINESS_BUDGE
     finally {
       void client?.end().catch(() => {})
     }
-    if (Date.now() > deadline) {
-      return { ready: false, reason: last }
-    }
-    await new Promise(r => setTimeout(r, READY_POLL_MS))
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return { ready: false, reason: last }
+    await new Promise(r => setTimeout(r, Math.min(remaining, READY_POLL_MS)))
+    if (Date.now() >= deadline) return { ready: false, reason: last }
   }
 }
 
-function httpResponds(target: URL): Promise<boolean> {
+function httpResponds(target: URL, timeout: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = request(target, { method: 'GET', timeout: 2500 }, (res) => {
-      res.resume()
-      resolve((res.statusCode ?? 500) < 500)
+    const get = target.protocol === 'https:' ? httpsRequest : request
+    const req = get(target, { method: 'GET' }, (res) => {
+      res.destroy()
+      resolve(res.statusCode === 200)
     })
-    req.once('timeout', () => {
+    const timer = setTimeout(() => {
       req.destroy()
       resolve(false)
-    })
+    }, timeout)
+    req.once('close', () => clearTimeout(timer))
     req.once('error', () => resolve(false))
     req.end()
   })
@@ -216,9 +222,10 @@ export async function waitMinioReady(url: string, budgetMs = READINESS_BUDGET_MS
   }
   const deadline = Date.now() + budgetMs
   for (;;) {
-    if (await httpResponds(live)) return true
-    if (Date.now() > deadline) return false
-    await new Promise(r => setTimeout(r, READY_POLL_MS))
+    if (await httpResponds(live, Math.max(1, Math.min(2500, deadline - Date.now())))) return true
+    if (Date.now() >= deadline) return false
+    await new Promise(r => setTimeout(r, Math.min(READY_POLL_MS, deadline - Date.now())))
+    if (Date.now() >= deadline) return false
   }
 }
 
@@ -231,46 +238,23 @@ export function setDaqReadinessProbesForTests(probes: Partial<ReadinessProbes> |
   readinessProbes = probes ? { timescale: waitTimescaleReady, minio: waitMinioReady, ...probes } : null
 }
 
-async function dockerAvailable(): Promise<boolean> {
-  try {
-    await execFileAsync('docker', ['--version'], { timeout: 5000 })
-    return true
-  }
-  catch {
-    return false
-  }
-}
-
-/** 只直连(不规划)时的拉起:按启动目录里的 compose 文件、默认端口与容器名 */
-async function dockerComposeUp(projectRoot: string): Promise<{ ok: boolean, error?: string }> {
-  try {
-    // 凭据由服务端生成/采纳后经环境注入(仓库零口令字面量,audit P0-5);
-    // 已落盘时额外给 --env-file,便于 compose 在子进程 env 被裁剪时仍能解析。
-    const envFile = credentialsEnvFilePath()
-    const args = ['compose', '-f', join(projectRoot, 'docker-compose.yml'), 'up', '-d', 'daq-mosquitto', 'daq-timescale', 'daq-minio']
-    const finalArgs = existsSync(envFile) ? ['compose', '--env-file', envFile, ...args.slice(1)] : args
-    await execFileAsync('docker', finalArgs, { timeout: 180_000, cwd: projectRoot, env: composeEnvFor() })
-    return { ok: true }
-  }
-  catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
-  }
-}
-
-/** 等待三个端口就绪(拉起后服务初始化需要数秒;最长 waitMs)。skipObjectStore:这次没拉对象存储,不必等它 */
+/** 三个端口并行探测,仅容器拉起时轮询。显式直连只检查一次。 */
 async function waitPorts(cfg: DaqInfraConfig, waitMs: number, { skipObjectStore = false } = {}): Promise<PortsReady> {
   const deadline = Date.now() + waitMs
   let mqtt = false
   let tsdb = false
-  let os = false
-  while (Date.now() < deadline && !(mqtt && tsdb && os)) {
-    mqtt = mqtt || await probePort(cfg.mqtt.host, cfg.mqtt.port, 1200)
-    tsdb = tsdb || await probePort(cfg.timescale.host, cfg.timescale.port, 1200)
-    os = skipObjectStore || os || await probePort(cfg.objectstore?.host ?? '127.0.0.1', cfg.objectstore?.port ?? 9000, 1200)
-    if (!(mqtt && tsdb && os)) await new Promise(r => setTimeout(r, 1500))
-  }
-  if (skipObjectStore) os = false
-  return { mqtt, tsdb, os }
+  let os = skipObjectStore
+  do {
+    const timeout = Math.min(1200, Math.max(1, deadline - Date.now()))
+    ;[mqtt, tsdb, os] = await Promise.all([
+      mqtt || probePort(cfg.mqtt.host, cfg.mqtt.port, timeout),
+      tsdb || probePort(cfg.timescale.host, cfg.timescale.port, timeout),
+      os || probePort(cfg.objectstore?.host ?? '127.0.0.1', cfg.objectstore?.port ?? 9000, timeout),
+    ])
+    if ((mqtt && tsdb && os) || deadline - Date.now() <= READY_POLL_MS) break
+    await new Promise(r => setTimeout(r, READY_POLL_MS))
+  } while (Date.now() < deadline)
+  return { mqtt, tsdb, os: !skipObjectStore && os }
 }
 
 /** 前台拉起的时间预算:镜像都在本机时几秒到十几秒;超过多半是在下载镜像,转后台 */
@@ -321,12 +305,13 @@ const NO_PORTS: PortsReady = { mqtt: false, tsdb: false, os: false }
  */
 type PlanOutcome = InfraPlan & { bringUp: BringUp, objectStoreNote: string | null }
 
-async function planAndBringUp(st: NonNullable<typeof g.__daqInfra>, cfg: DaqInfraConfig): Promise<PlanOutcome> {
+async function planAndBringUp(st: NonNullable<typeof g.__daqInfra>, cfg: DaqInfraConfig, projectRoot: string): Promise<PlanOutcome> {
   const dataDir = dataDirFor()
   st.docker ??= createDockerCli()
   const creds = safeCredentials()
   const owned = operatorSetCredentialKeys()
   const input = {
+    cwd: projectRoot,
     cfg,
     policy: cfg.startInfrastructure,
     dataDir,
@@ -424,13 +409,32 @@ export function daqInfraStatus(): DaqInfraStatus {
  * 后端装配失败(S10):端口探测通过但 TSDB/队列/对象存储 init 失败时,
  * 必须把状态显式置为 degraded —— 否则 30s 自动重连永不触发,采样会写进占位后端。
  */
-export function markDaqInfraFailure(err: unknown): void {
+export function markDaqInfraFailure(err: unknown, backend?: 'mqttOnline' | 'tsdbOnline' | 'objectStoreOnline'): void {
   const s = state().status
+  if (backend) s[backend] = false
   s.degraded = true
   s.lastCheckAt = new Date().toISOString()
   s.lastError = err instanceof Error ? err.message : String(err)
   s.warning = `数采后端初始化失败,已降级并停采:${s.lastError}`
   log.error('[daq-infra]', s.warning)
+}
+
+/** MinIO 不可用但磁盘已真正初始化成功。该降级不影响 MQTT 和时序采集。 */
+export function markObjectStoreFallback(): void {
+  const s = state().status
+  s.objectStoreOnline = false
+  s.objectStoreNote = 'MinIO 初始化失败,图像帧已切换到本地磁盘'
+  s.warning = [s.warning, s.objectStoreNote].filter(Boolean).join('。')
+}
+
+/** 运行期 MQTT 客户端自己重连,保留离线缓冲。只有重新订阅成功才恢复在线标识。 */
+export function markMqttConnection(online: boolean): void {
+  const s = state().status
+  if (s.mode === 'embedded') return
+  const warning = 'MQTT 已断开,样本暂存于有限离线缓冲,正在重连。'
+  s.mqttOnline = online
+  s.lastCheckAt = new Date().toISOString()
+  s.warning = (online ? '' : warning) + s.warning.replace(warning, '')
 }
 
 /** 运行期写入失败的日志节流窗口(30s;连接池坏死时每批都失败,不能每批刷日志) */
@@ -497,13 +501,13 @@ export function daqUrls(cfg = state().cfg): { mqttUrl: string | null, tsdbUrl: s
   const { user, password, database, host, port } = cfg.timescale
   // 优先级:显式环境变量(外部托管) > config.yml > 本机凭据文件(compose 同一份)
   const tsPassword = process.env.AW_DAQ_TIMESCALE_PASSWORD || password || local?.tsSecret || ''
-  const tsdbUrl = process.env.DAQ_TSDB_URL ?? `postgres://${encodeURIComponent(user)}:${encodeURIComponent(tsPassword)}@${host}:${port}/${database}`
+  const tsdbUrl = process.env.DAQ_TSDB_URL || `postgres://${encodeURIComponent(user)}:${encodeURIComponent(tsPassword)}@${host}:${port}/${database}`
   // 对象存储(v2):DAQ_OS_URL 覆盖;未配置 objectstore 段 → null(磁盘降级)
   const osCfg = cfg.objectstore
   const osAccess = process.env.AW_DAQ_OBJECTSTORE_ACCESSKEY || osCfg?.accessKey || local?.osAccessId || ''
   const osSecret = process.env.AW_DAQ_OBJECTSTORE_SECRETKEY || osCfg?.secretKey || local?.osSecret || ''
   const objectStoreUrl = process.env.DAQ_OS_URL
-    ?? (osCfg
+    || (osCfg
       ? `http://${encodeURIComponent(osAccess)}:${encodeURIComponent(osSecret)}@${osCfg.host}:${osCfg.port}/${osCfg.bucket}`
       : null)
   return { mqttUrl, tsdbUrl, objectStoreUrl }
@@ -538,12 +542,31 @@ const portOf = (value: unknown, fallback: number) => {
 /** 把运行时覆盖叠加到启动时的配置快照上(只认编排相关的键;非法值忽略) */
 export function applyDaqSettingOverrides(cfg: DaqInfraConfig): DaqInfraConfig {
   const ov = daqSettingOverrides()
+  for (const key of ['daq.startInfrastructure', 'daq.mqtt.host', 'daq.mqtt.port', 'daq.mqtt.username', 'daq.mqtt.password', 'daq.mqtt.caFile', 'daq.mqtt.secure', 'daq.timescale.host', 'daq.timescale.port', 'daq.objectstore.host', 'daq.objectstore.port', 'daq.objectstore.bucket']) {
+    const value = process.env[envNameOf(key)]
+    if (value !== undefined) ov[key] = value
+  }
   if (Object.keys(ov).length === 0) return cfg
+  let secure = cfg.mqtt.secure
+  if (ov['daq.mqtt.secure'] !== undefined && !process.env.DAQ_MQTT_URL) {
+    const desc = loadDescriptors().find(d => d.key === 'daq.mqtt.secure')
+    const value = desc && coerceValue(desc, ov['daq.mqtt.secure'])
+    if (typeof value !== 'boolean') throw new Error('daq.mqtt.secure 无效,应为 true 或 false')
+    secure = value
+  }
   return {
     ...cfg,
     mode: oneOf(ov['daq.mode'], DAQ_MODES) ?? cfg.mode,
     startInfrastructure: oneOf(ov['daq.startInfrastructure'], DAQ_POLICIES) ?? cfg.startInfrastructure,
-    mqtt: { ...cfg.mqtt, host: hostOf(ov['daq.mqtt.host'], cfg.mqtt.host), port: portOf(ov['daq.mqtt.port'], cfg.mqtt.port) },
+    mqtt: {
+      ...cfg.mqtt,
+      secure,
+      host: hostOf(ov['daq.mqtt.host'], cfg.mqtt.host),
+      port: portOf(ov['daq.mqtt.port'], cfg.mqtt.port),
+      username: String(ov['daq.mqtt.username'] ?? cfg.mqtt.username ?? '') || undefined,
+      password: String(ov['daq.mqtt.password'] ?? cfg.mqtt.password ?? '') || undefined,
+      caFile: String(ov['daq.mqtt.caFile'] ?? cfg.mqtt.caFile ?? '') || undefined,
+    },
     timescale: { ...cfg.timescale, host: hostOf(ov['daq.timescale.host'], cfg.timescale.host), port: portOf(ov['daq.timescale.port'], cfg.timescale.port) },
     objectstore: cfg.objectstore
       ? {
@@ -556,17 +579,47 @@ export function applyDaqSettingOverrides(cfg: DaqInfraConfig): DaqInfraConfig {
   }
 }
 
+/** 探测地址必须与实际客户端一致。错误和状态均不得带出 URL 里的凭据。 */
+function urlEndpoint(key: string, raw: string, defaults: Record<string, number>) {
+  try {
+    const url = new URL(raw)
+    const port = Number(url.port) || defaults[url.protocol]
+    if (url.hostname && defaults[url.protocol] && port && url.port !== '0') return { host: url.hostname, port }
+  }
+  catch { /* 报错只含配置键 */ }
+  throw new Error(`${key} 地址或协议无效`)
+}
+
+function externalEndpoints(cfg: DaqInfraConfig): DaqInfraConfig {
+  const { DAQ_TSDB_URL: tsdb, DAQ_MQTT_URL: mqtt, DAQ_OS_URL: os } = process.env
+  return {
+    ...cfg,
+    timescale: tsdb ? { ...cfg.timescale, ...urlEndpoint('DAQ_TSDB_URL', tsdb, { 'postgres:': 5432, 'postgresql:': 5432 }) } : cfg.timescale,
+    mqtt: mqtt ? { ...cfg.mqtt, ...urlEndpoint('DAQ_MQTT_URL', mqtt, { 'mqtt:': 1883, 'mqtts:': 8883, 'ws:': 80, 'wss:': 443 }) } : cfg.mqtt,
+    objectstore: os ? { accessKey: '', secretKey: '', bucket: 'daq', ...cfg.objectstore, ...urlEndpoint('DAQ_OS_URL', os, { 'http:': 80, 'https:': 443 }) } : cfg.objectstore,
+  }
+}
+
+/** 自动回退只针对未接入外部数据的默认本机栈。不能把配置错误或历史库失联解释成首次启动。 */
+function isDefaultStack(cfg: DaqInfraConfig): boolean {
+  return !process.env.AW_DAQ_STACK && !operatorSetCredentialKeys().size
+    && !cfg.mqtt.username && !cfg.mqtt.password && !cfg.mqtt.secure && !cfg.mqtt.caFile
+    && !process.env.DAQ_MQTT_USERNAME && !process.env.DAQ_MQTT_PASSWORD && !process.env.DAQ_MQTT_CA_FILE
+    && cfg.timescale.user === 'postgres' && cfg.timescale.database === 'awshop' && !cfg.timescale.password
+    && !cfg.objectstore?.accessKey && !cfg.objectstore?.secretKey && (cfg.objectstore?.bucket ?? 'daq') === 'daq'
+    && DAQ_DEPENDENCIES.every(d => (cfg[d.key]?.port ?? d.defaultPort) === d.defaultPort)
+}
+
 /**
  * 探测/规划/拉起/降级判定主流程(幂等;启动插件与重连端点共用)。
  * 返回最终状态;真实后端在线时由调用方(插件)按 daqInfraConfig() 的端点重建 queue/tsdb 单例并恢复采集。
  */
 export async function ensureDaqInfrastructure(bootCfg: DaqInfraConfig, projectRoot: string): Promise<DaqInfraStatus> {
   // 启动时的 runtimeConfig 快照 + 运行时覆盖 = 与命令行/aw doctor 同一条有效配置链
-  const cfg = applyDaqSettingOverrides(bootCfg)
+  let cfg = applyDaqSettingOverrides(bootCfg)
   const st = state()
   st.cfg = cfg
-  st.src = cfg
-  st.projectRoot = projectRoot
+  st.src = bootCfg
   const s = st.status
   s.lastCheckAt = new Date().toISOString()
   s.lastError = undefined
@@ -575,14 +628,40 @@ export async function ensureDaqInfrastructure(bootCfg: DaqInfraConfig, projectRo
   s.stack = undefined
   s.bringingUp = undefined
   s.objectStoreNote = undefined
+  s.fallbackReason = undefined
 
   // 0) 部署模式判定(env > 运行时覆盖 > config.yml;显式外部 URL = 强制 external,bench/托管不受影响)
-  const envMode = (process.env.AW_DAQ_MODE ?? '').trim().toLowerCase()
-  const declared = (envMode || cfg.mode || 'auto') as 'auto' | 'embedded' | 'external'
   const envExternal = Boolean(process.env.DAQ_TSDB_URL || process.env.DAQ_MQTT_URL)
-  const mode = envExternal ? 'external' : declared
+  const mode = envExternal ? 'external' : oneOf(process.env.AW_DAQ_MODE?.trim() || (cfg.mode ?? 'embedded'), DAQ_MODES)
+  if (!mode) throw new Error('daq.mode 无效,应为 embedded、auto 或 external')
   s.mode = mode
-  if (mode === 'embedded') {
+  if (mode !== 'embedded') {
+    if (!oneOf(process.env.AW_DAQ_STARTINFRASTRUCTURE?.trim() || cfg.startInfrastructure, DAQ_POLICIES)) throw new Error('daq.startInfrastructure 无效,应为 auto、always 或 never')
+    cfg = externalEndpoints(cfg)
+    st.cfg = cfg
+    s.endpoints = endpointsOf(cfg)
+  }
+
+  const local = DAQ_DEPENDENCIES.every(d => isLoopbackHost(cfg[d.key]?.host ?? '127.0.0.1'))
+  const canPlan = mode !== 'embedded' && !envExternal && !process.env.DAQ_OS_URL && cfg.startInfrastructure !== 'never' && local
+  const canFallback = canPlan && mode === 'auto' && cfg.startInfrastructure === 'auto' && !st.externalConnected && isDefaultStack(cfg)
+  const pinned = canFallback && hasEmbeddedFallback(dataDirFor())
+  const planned = canPlan && !pinned
+    ? await planAndBringUp(st, cfg, projectRoot)
+    : undefined
+  const previousStack = planned && (st.externalConnected || existsSync(planned.planFile))
+  if (pinned) {
+    s.mode = 'embedded'
+    s.fallbackReason = 'previous-fallback'
+  }
+  else if (canFallback && planned && !planned.managed && !previousStack) {
+    s.fallbackReason = planned.composeFile ? 'docker-unavailable' : 'compose-missing'
+    // 先持久化选择,再启用采集。下次重启即使 Docker 恢复也不能静默切换数据库。
+    writeFileSync(embeddedFallbackPath(ensureDataDir()), JSON.stringify({ reason: s.fallbackReason, at: s.lastCheckAt }), { flag: 'wx' })
+    s.mode = 'embedded'
+  }
+  if (s.mode === 'embedded') {
+    s.endpoints = undefined
     // 内置后端:不探测、不拉 Docker、不算降级。SQLite/进程内队列/磁盘对象存储由装配层按
     // status.mode==='embedded' 直接选中(见 plugins/daq.ts applyInfra)。
     s.mqttOnline = true
@@ -593,17 +672,17 @@ export async function ensureDaqInfrastructure(bootCfg: DaqInfraConfig, projectRo
     s.degraded = false
     s.startedBy = 'embedded'
     s.warning = '内置后端:SQLite 时序库 + 进程内队列 + 磁盘对象存储(零外部依赖,数据落 data/daq-timeseries.sqlite)'
-    log.info('[daq-infra] 内置后端模式(embedded):跳过外部 MQTT/Timescale 探测')
+    if (pinned) s.warning = `保留上次自动回退的数据,如需切换请显式选择 external。当前使用${s.warning}`
+    else if (s.fallbackReason) s.warning = `${planned?.reason},自动使用${s.warning}`
+    log.info('[daq-infra]', s.warning)
     return daqInfraStatus()
   }
 
   let probe: PortsReady
   const unavailable: Partial<Record<DepKey, string | null>> = {}
-  // 1) 规划:本机回环 + Docker 可用时逐个依赖找空闲端口、定容器身份(显式外部 URL 不规划)
-  const planned = envExternal ? { managed: false as const } : await planAndBringUp(st, cfg)
   // 对象存储镜像没拉下来:如实告诉运维为什么图像帧落在本地磁盘
-  if (planned.managed && planned.objectStoreNote) s.objectStoreNote = planned.objectStoreNote
-  if (planned.managed) {
+  if (planned?.managed && planned.objectStoreNote) s.objectStoreNote = planned.objectStoreNote
+  if (planned?.managed) {
     st.cfg = applyPlanToConfig(cfg, planned)
     s.stack = planned.stack ?? LEGACY_STACK
     s.endpoints = endpointsOf(st.cfg)
@@ -655,35 +734,32 @@ export async function ensureDaqInfrastructure(bootCfg: DaqInfraConfig, projectRo
       if (reason) s.lastError = `${key === 'mqtt' ? 'MQTT' : key === 'timescale' ? 'Timescale' : 'MinIO'}:${reason}`
     }
   }
-  else {
-    // 2) 不规划(运维要求只直连 / 地址不是回环 / 没有 compose 文件 / Docker 不可用):按配置地址探测
-    probe = await waitPorts(cfg, 3000)
+  else if (planned && (previousStack || cfg.startInfrastructure === 'always')) {
+    // 无法确认容器身份时禁止绕过端口规划,避免误连其他进程的数据库。
     s.startedBy = 'none'
-    // 不通 → 按策略 Docker 拉起
-    if (!(probe.mqtt && probe.tsdb) && cfg.startInfrastructure !== 'never') {
-      const canDocker = await dockerAvailable()
-      if (canDocker) {
-        log.info('[daq-infra] 配置地址未就绪,经 Docker Compose 拉起(daq-mosquitto + daq-timescale + daq-minio)…')
-        const up = await dockerComposeUp(projectRoot)
-        if (up.ok) {
-          probe = await waitPorts(cfg, 60_000)
-          if (probe.mqtt || probe.tsdb) s.startedBy = 'docker'
-        }
-        else {
-          s.lastError = `docker compose 拉起失败: ${up.error?.slice(0, 200)}`
-          log.error('[daq-infra]', s.lastError)
-        }
-      }
-      else if (cfg.startInfrastructure === 'auto') {
-        s.lastError = '宿主机无 Docker,直接连接配置地址'
-      }
-    }
-
-    if (probe.mqtt && probe.tsdb) {
-      if (s.startedBy === 'none') s.startedBy = 'direct'
-    }
+    s.lastError = planned.reason
+    probe = NO_PORTS
+  }
+  else {
+    // 显式直连不调用 Docker。规划未通过时也绝不再执行未规划的 compose up。
+    probe = await waitPorts(cfg, 1200, { skipObjectStore: !cfg.objectstore })
+    s.startedBy = probe.mqtt && probe.tsdb ? 'direct' : 'none'
+    if (s.startedBy === 'none') s.lastError = planned?.reason
   }
 
+  // 直连的数据库也可能是只接受 TCP 的端口代理,快速校验协议和凭据,避免反复装配阻塞启动。
+  if (probe.tsdb && (!planned?.managed || planned.deps.timescale?.state === 'external')) {
+    const url = daqUrls(st.cfg).tsdbUrl
+    if (url) {
+      const result = await (readinessProbes?.timescale ?? waitTimescaleReady)(url, 3000)
+      if (!result.ready) {
+        probe = { ...probe, tsdb: false }
+        s.lastError = `Timescale 未就绪:${result.reason ?? '连接超时'}`
+      }
+    }
+  }
+  if (probe.tsdb || probe.mqtt) st.externalConnected = true
+  if (s.startedBy === 'direct' && !probe.tsdb) s.startedBy = 'none'
   s.mqttOnline = probe.mqtt
   s.tsdbOnline = probe.tsdb
   s.objectStoreOnline = probe.os
@@ -714,18 +790,12 @@ export async function ensureDaqInfrastructure(bootCfg: DaqInfraConfig, projectRo
 }
 
 /** 后台自动重连(降级期间每 30s 重试;恢复后 rebuild + 恢复采集) */
-export function scheduleAutoReconnect(onRestored: () => void): void {
+export function scheduleAutoReconnect(reconnect: () => void | Promise<void>): void {
   const st = state()
   if (st.retryTimer) return
   st.retryTimer = setInterval(() => {
-    const s = st.status
-    if (!s.degraded) return
-    void ensureDaqInfrastructure(st.src ?? st.cfg, st.projectRoot ?? process.cwd()).then((fresh) => {
-      if (!fresh.degraded) {
-        log.info('[daq-infra] 自动重连成功,恢复真实链路')
-        onRestored()
-      }
-    }).catch(() => { /* 下个周期再试 */ })
+    // 重连回调与手动重连共享一次规划和装配,此处不再额外规划或拉起容器。
+    if (st.status.degraded) void Promise.resolve().then(reconnect).catch(markDaqInfraFailure)
   }, 30_000)
   st.retryTimer.unref?.()
 }

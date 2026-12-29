@@ -52,6 +52,7 @@ interface DaqControllerState {
   produced?: number
   consumed?: number
   dropped?: number
+  tsdbDropped?: number
   /** 时序库已持久化样本累计总量(跨进程重启累计,读自时序库真实行数) */
   samplesStored?: number
   /** 本次运行进程入库的样本数(与 produced/consumed 同口径,供管线漏斗对比) */
@@ -67,6 +68,7 @@ interface DaqBackendMeta {
   produced: number
   consumed: number
   dropped: number
+  tsdbDropped?: number
   /** 时序库已持久化样本累计总量(跨进程重启累计) */
   samplesStored: number
   /** 本次运行进程入库样本数(与 produced/consumed 同口径) */
@@ -80,6 +82,8 @@ export interface DaqDriverTestResult { ok: boolean, message: string, sampleValue
 
 /** 基础设施状态(MQTT/Timescale 在线;降级 → 横幅 + 重连) */
 export interface DaqInfraState {
+  mode?: 'auto' | 'embedded' | 'external'
+  fallbackReason?: 'docker-unavailable' | 'compose-missing' | 'previous-fallback'
   mqttOnline: boolean
   tsdbOnline: boolean
   /** false = 图像帧降级本地磁盘(采集不中断) */
@@ -132,7 +136,7 @@ const createStore = () => {
   const meta = reactive<DaqBackendMeta>({
     tsdb: '…', queue: '…', drivers: DAQ_DRIVERS.map(d => ({ kind: d.kind, label: d.label, status: d.status, configFields: d.configFields })), driverAvailable: {},
     infra: undefined,
-    produced: 0, consumed: 0, dropped: 0, samplesStored: 0,
+    produced: 0, consumed: 0, dropped: 0, tsdbDropped: 0, samplesStored: 0,
   })
   // 模板目录:内置 6 种先行(SEO 首帧即有),REST 快照与 WS 帧收敛为 server 权威
   const templates = reactive<DaqTemplateDef[]>(DAQ_TEMPLATES.map(t => ({ ...t })))
@@ -309,7 +313,14 @@ const createStore = () => {
     if (e.type === 'daq.reading') applyReading(e.payload as AepDaqReading)
     else if (e.type === 'daq.frame') applyFrame(e.payload as unknown as AepDaqFrame)
     else if (e.type === 'daq.node.changed') applyChange(e.payload as AepDaqNodeChange)
-    else if (e.type === 'daq.controller') Object.assign(controller, e.payload as AepDaqControllerState)
+    else if (e.type === 'daq.controller') {
+      const update = e.payload as AepDaqControllerState
+      Object.assign(controller, update)
+      for (const key of ['produced', 'consumed', 'dropped', 'tsdbDropped', 'samplesStored'] as const) {
+        const count = update[key]
+        if (typeof count === 'number') meta[key] = count
+      }
+    }
     else if (e.type === 'daq.template.changed') applyTemplateChange(e.payload as AepDaqTemplateChange)
     // S5 实时告警:server 权威事件直推(报警进入轨插入;ack 确认后移出未确认列表)
     else if (e.type === 'daq.alarm') {
