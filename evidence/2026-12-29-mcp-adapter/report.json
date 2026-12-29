@@ -1,0 +1,1050 @@
+{
+  "startedAt": "2026-12-29T05:11:05.091Z",
+  "finishedAt": "2026-12-29T05:14:13.402Z",
+  "gitCommit": "bfcf4e6d",
+  "base": "http://127.0.0.1:58296",
+  "mcpUrl": "http://127.0.0.1:58297/mcp",
+  "isolatedHome": "(已清理)",
+  "summary": {
+    "total": 70,
+    "pass": 70,
+    "fail": 0,
+    "skipped": 0,
+    "overallPass": true
+  },
+  "checks": [
+    {
+      "name": "隔离实例 /api/health 就绪",
+      "status": "pass",
+      "pass": true,
+      "detail": "BASE=http://127.0.0.1:58296;日志见证据目录 instance-tail.log"
+    },
+    {
+      "name": "隔离实例首注册 admin 成功",
+      "status": "pass",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "mcp-adapter 管理路由与宿主就绪",
+      "status": "pass",
+      "pass": true,
+      "detail": "running=true,url=http://127.0.0.1:58297/mcp"
+    },
+    {
+      "name": "MCP 监听器按配置收敛到指定端口",
+      "status": "pass",
+      "pass": true,
+      "detail": "port=58297,期望=58297,url=http://127.0.0.1:58297/mcp"
+    },
+    {
+      "name": "开启 enable_plugin_file_write 设置热生效",
+      "status": "pass",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "mcp-adapter 在插件 manifest 中为 builtin 且含前端面板与设置",
+      "status": "pass",
+      "pass": true,
+      "detail": "scope=builtin,hasClient=true,settingsCount=18"
+    },
+    {
+      "name": "宿主插件清单无 mcp-adapter 装载失败",
+      "status": "pass",
+      "pass": true,
+      "detail": "running=true,failures=0"
+    },
+    {
+      "name": "无 Authorization Bearer 的 MCP initialize 返回 HTTP 401",
+      "status": "pass",
+      "pass": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "伪造 Bearer token 在 initialize 阶段被平台预检拒绝(401)",
+      "status": "pass",
+      "pass": true,
+      "detail": "HTTP 401 Bearer 既不是插件 MCP 接入令牌,也不是有效的平台用户 token:请传 MCP 接入令牌(插件面板复制),或传有效平台用户 token(ut-...)"
+    },
+    {
+      "name": "MCP tools/list 返回完整共享工具目录且 Schema 均为 object",
+      "status": "pass",
+      "pass": true,
+      "detail": "listTools=297,catalogTotal=297"
+    },
+    {
+      "name": "aw_status 返回 plugin=mcp-adapter、Streamable HTTP 传输、mcpEnabled=false 且自环指向本实例",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"mcpEnabled\":false,\"port\":58296,\"platformPort\":58296,\"transport\":\"streamable-http\"}"
+    },
+    {
+      "name": "总闸关闭时业务工具 fail-closed 拒绝并给开启指引",
+      "status": "pass",
+      "pass": true,
+      "detail": "MCP 集成已停用:请到平台「系统设置 → MCP 集成」打开「启动 MCP 集成」(或在 MCP 适配插件面板一键开启),或为 MCP 进程设置环境变量 AW_MCP_ENABLED=true。"
+    },
+    {
+      "name": "管理控制接口一键开启 mcp.enabled 总闸",
+      "status": "pass",
+      "pass": true,
+      "detail": "平台 MCP 集成总闸(mcp.enabled)已开启"
+    },
+    {
+      "name": "同一 MCP 会话内总闸热传导为 mcpEnabled=true(≤3s,无需重连)",
+      "status": "pass",
+      "pass": true,
+      "detail": "mcpEnabled=true"
+    },
+    {
+      "name": "接入令牌会话内调用 aw_login 绑定平台用户身份",
+      "status": "pass",
+      "pass": true,
+      "detail": "\"MCP-E2E-Admin\""
+    },
+    {
+      "name": "跨 Bearer 主体盗用同一会话 Mcp-Session-Id 返回 HTTP 403",
+      "status": "pass",
+      "pass": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "name": "URL ?groups=sim 仅给该会话暴露模拟器分组且不影响主会话",
+      "status": "pass",
+      "pass": true,
+      "detail": "lean=16,main=297"
+    },
+    {
+      "name": "端口安全闸拒绝 4010 共享端口与 4060 broker 溢出端口",
+      "status": "pass",
+      "pass": true,
+      "detail": "4010:true,4060:true"
+    },
+    {
+      "name": "aw_sim_stop 拒绝停止非托管共享模拟器 4010",
+      "status": "pass",
+      "pass": true,
+      "detail": "拒绝停止共享 4010 模拟器"
+    },
+    {
+      "name": "坏蓝图(未解析 follows)预检失败且不拉起任何模拟器进程(零副作用)",
+      "status": "pass",
+      "pass": true,
+      "detail": "isError=true,端口未占用=true"
+    },
+    {
+      "name": "aw_sim_twin_build 自动拉起托管影子并生成孪生、活性自检与 export 返回",
+      "status": "pass",
+      "pass": true,
+      "detail": "simPort=4011,liveness={\"devices\":1,\"moved\":1,\"deadIds\":[],\"pass\":true},exportItems=3,msg={\n  \"simBase\": \"http://127.0.0.1:4011\",\n  \"managed\": true,\n  \"port\": 4011,\n  \"brokerPort\": 19830,\n  \"devices\": [\n    {\n      \"id\": \"e2e-heat\",\n      \"name\": \"e2e-heat(孪生)\",\n      \"protocol\": \"modbus-t"
+    },
+    {
+      "name": "托管影子模拟器在管理列表中为 running 且归属已自证(nonce 不外泄完整值)",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"status\":\"running\",\"attested\":true}"
+    },
+    {
+      "name": "aw_daq_test_driver 对模拟器 Modbus export driverConfig 连通预检通过",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\n  \"test\": {\n    \"ok\": true,\n    \"message\": \"连接成功,读取 40003 = 129.1300048828125\",\n    \"sampleValue\": 129.1300048828125,\n    \"latencyMs\": 98\n  }\n}"
+    },
+    {
+      "name": "aw_dcw_test_driver 对模拟器写控 driverConfig 连通预检通过",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\n  \"test\": {\n    \"ok\": true,\n    \"message\": \"连接成功,写寄存器可访问(offset=0), 8ms\"\n  }\n}"
+    },
+    {
+      "name": "aw_onboarding_provision 组合供给建线/节点/产品/配方并开跑与开总控",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"lineId\":\"ln-c0f15805\",\"recipeId\":\"rc-5cb0e483\",\"dcw\":{\"反应温度SP\":\"dw-e441be7f\"},\"daq\":{\"反应温度PV\":\"dn-8e616f5d\",\"反应压力PV\":\"dn-e4aa6535\"},\"lineStarted\":true}"
+    },
+    {
+      "name": "开跑后 DAQ 时序样本真实落库(aw_daq_samples 返回非空点列)",
+      "status": "pass",
+      "pass": true,
+      "detail": "samples=1"
+    },
+    {
+      "name": "节点配置工具 aw_daq_update 与 aw_daq_get 读写闭环(报警线与语义落库)",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"warnHigh\":285,\"semantics\":\"E2E更新后的反应温度质量输出\"}"
+    },
+    {
+      "name": "aw_line_verify 在模拟线上执行并返回 V1-V6 结构化逐项报告",
+      "status": "pass",
+      "pass": true,
+      "detail": "overallPass=true,summary={\"pass\":5,\"fail\":0,\"skipped\":1},checks=V1:pass,V2:pass,V3:skipped,V4:pass,V5:pass,V6:pass"
+    },
+    {
+      "name": "非 simulated 线即使 mode=test-write 也代码级跳过 V2/V3 测试写",
+      "status": "pass",
+      "pass": true,
+      "detail": "V2=skipped,V3=skipped"
+    },
+    {
+      "name": "删除类 MCP 工具未传 confirm:true 硬拒执行(零平台删除请求)",
+      "status": "pass",
+      "pass": true,
+      "detail": "删除产线(尤其 purge 级联清理不可恢复)属于高危或不可逆操作:确认执行请显式传 confirm: true(如误触请勿确认)。"
+    },
+    {
+      "name": "aw_harness_list 返回真实执行引擎注册表",
+      "status": "pass",
+      "pass": true,
+      "detail": "count=15,选用支持 provider/model 的 harness=omp"
+    },
+    {
+      "name": "Agent 全局模板创建→更新→读取闭环(名称与 LLM config 生效)",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"id\":\"21a989d8-9a5b-471e-8e38-f3bc3b8a46c9\",\"name\":\"E2E-Agent-模板A-改\",\"model\":\"model-2\"}"
+    },
+    {
+      "name": "创建带 lead 的测试频道成功",
+      "status": "pass",
+      "pass": true,
+      "detail": "channelId=5da25299-f882-4633-b2ec-5703d82a4231,err="
+    },
+    {
+      "name": "向频道添加成员并取到成员实例 id",
+      "status": "pass",
+      "pass": true,
+      "detail": "workerInstanceId=e90d92d6-5fb9-4af5-a53f-e79119b52c28,成员数=2,err="
+    },
+    {
+      "name": "aw_member_llm_bind 用真实模型目录 provider/model 绑定并保留 modelRef/homeX",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"harness\":\"omp\",\"provider\":\"ark\",\"model\":\"kimi-k3\",\"modelRef\":\"asset-keep-123\",\"homeX\":3.5}"
+    },
+    {
+      "name": "成员个性化 personalization 读-合并-写通过平台 strict zod 校验",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"customInstructions\":{\"enabled\":true,\"text\":\"E2E自定义指令:说明当前为模拟环境\"},\"memory\":true,\"knowledge\":true,\"disabledTools\":[]}"
+    },
+    {
+      "name": "频道工具治理策略 selected → all 切换与 reset 生效(选对硬规则允许的工具)",
+      "status": "pass",
+      "pass": true,
+      "detail": "picked=improvement_list,putErr=false,modeAfter=selected,modeReset=all"
+    },
+    {
+      "name": "平台受管 Skill 列表与发现目录只读可用",
+      "status": "pass",
+      "pass": true,
+      "detail": "managed={\"managed\":[],\"roots\":[{\"id\":\"builtin\",\"path\":\"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\skills\",\"sou"
+    },
+    {
+      "name": "MCP 全链 HITL:新提案卡出现在 pending → MCP aw_hitl_respond 批准 → 卡片离列并落历史",
+      "status": "pass",
+      "pass": true,
+      "detail": "cardId=ap-d9af4f44,respondErr=false,stillPending=false,提案回执={\"status\":200,\"json\":{\"code\":0,\"message\":\"ok\",\"data\":{\"result\":{\"text\":\"方案「SM-MCP-E2E-136859」已获批准并整批下发,全部参数设备证实(1/1,批次 rr-b998f)。runId:rr-b998fe48(后续轮次按此回访效果并回写经验)\\n\\n## 配方证据链（按批次；成效结论由 verdict 聚合，非 Agent 自述）\\n- 批次 rr-b998fe48（2026-12-29 13:12）成效=inconclusive "
+    },
+    {
+      "name": "aw_project_create 创建 supervised 项目",
+      "status": "pass",
+      "pass": true,
+      "detail": "projectId=4e0df683-a9db-4358-8ca0-8739c6d790db,msg={\n  \"id\": \"4e0df683-a9db-4358-8ca0-8739c6d790db\",\n  \"name\": \"E2E-MCP-Project\",\n  \"description\": \"\",\n  \"objective\": \"验证 MCP Project 编组与依赖治理\",\n  \"successCriteriaJ"
+    },
+    {
+      "name": "项目频道编组、交付物与 dependsOn 依赖链工作项创建",
+      "status": "pass",
+      "pass": true,
+      "detail": "pc=true,pcErr=,dAdd=true(deliverableId=1790a38e-9bf3-47b6-84cb-014b0efff0db),w1={\n  \"id\": \"27530a76-aff6-44d6-bae0-b1d35386af15\",\n  \"projectId\": \"4e0df683-a9db-4358-8ca0-8739c6d790db\",\n  \"deliverableId\": \"1790a38e-9bf3-47b6-84cb-014b0efff0d,w2={\n  \"id\": \"ecdbfb33-0a8b-4b98-8859-c9c316c02157\",\n  \"projectId\": \"4e0df683-a9db-4358-8ca0-8739c6d790db\",\n  \"deliverableId\": \"1790a38e-9bf3-47b6-84cb-014b0efff0d"
+    },
+    {
+      "name": "Project 计划审批门(request-approval → 计划 owner approve 通过)",
+      "status": "pass",
+      "pass": true,
+      "detail": "reqErr=false,decErr=false,dec={\n  \"id\": \"364d66b0-b758-44ce-8fe7-0617a06aecd1\",\n  \"projectId\": \"4e0df683-a9db-4358-8ca0-8739c6d790db\",\n  \"kind\": \"plan_approval\",\n  \"subjectType\": \"plan\",\n  \"subjectId\": \"plan:4e0df683-a9db-4358-8ca0-8739c6d790db:1\",\n "
+    },
+    {
+      "name": "依赖门负例(计划已批准后):上游 W1 未完结时派发下游 W2 被依赖治理拒绝",
+      "status": "pass",
+      "pass": true,
+      "detail": "POST /api/workshop/projects/4e0df683-a9db-4358-8ca0-8739c6d790db/work-items/ecdbfb33-0a8b-4b98-8859-c9c316c02157/dispatch → HTTP 409: 工作项未就绪(DEPENDENCY_RUNNING)：依赖工作项「W1-基线分析」未完成(DRAFT)"
+    },
+    {
+      "name": "计划批准且依赖就绪后派发首项 W1 成功(不伪造任务终态)",
+      "status": "pass",
+      "pass": true,
+      "detail": "activateErr=false,dispatch={\n  \"id\": \"27530a76-aff6-44d6-bae0-b1d35386af15\",\n  \"projectId\": \"4e0df683-a9db-4358-8ca0-8739c6d790db\",\n  \"deliverableId\": \"1790a38e-9bf3-47b6-84cb-014b0efff0db\",\n  \"channelId\": \"5da25299-f882-4633-b2ec-5703d82a4231\",\n  \"title\": \"W1-基线分析\",\n  \"brief\": \"分析模拟基线工"
+    },
+    {
+      "name": "aw_project_observability 返回项目编排全景",
+      "status": "pass",
+      "pass": true,
+      "detail": "obsKeys=project,planProgress,access,dispatchLimits,summary,channels,deliverables,workItems,route,kernel,generatedAt"
+    },
+    {
+      "name": "测试插件名在 project 插件目录内不存在(零污染前提)",
+      "status": "pass",
+      "pass": true,
+      "detail": "D:\\codes\\ABO\\AgentWorkShop\\.AgentWorkShop\\plugins\\mcp-e2e-p3748"
+    },
+    {
+      "name": "aw_plugin_scaffold 生成插件并触发热重载",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\n  \"name\": \"mcp-e2e-p3748\",\n  \"dir\": \"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\.AgentWorkShop\\\\plugins\\\\mcp-e2e-p3748\",\n  \"files\": [\n    \"index.mjs\",\n    \"i18n.json\",\n    \"README.md\"\n  ],\n  \"hotReloadTriggered\": true,\n  \"plugin\":"
+    },
+    {
+      "name": "aw_plugin_write_file 写入合规插件代码并原子替换+热重载",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\n  \"name\": \"mcp-e2e-p3748\",\n  \"file\": \"index.mjs\",\n  \"bytes\": 438,\n  \"hotReloadTriggered\": true,\n  \"plugin\": {\n    \"name\": \"mcp-e2e-p3748\",\n    \"version\": \"0.1.0\",\n    \"descriptio"
+    },
+    {
+      "name": "插件文件安全负例:路径逃逸、写 mcp-adapter 自身、坏语法全部拒绝且原代码零污染",
+      "status": "pass",
+      "pass": true,
+      "detail": "path=true,self=true,syntax=true,v1保留=true"
+    },
+    {
+      "name": "热重载后宿主工具注册表出现插件工具 e2e_probe_ping",
+      "status": "pass",
+      "pass": true,
+      "detail": "found=true"
+    },
+    {
+      "name": "MCP 自举插件工具经热重载执行最新 v2 代码并返回预期文本",
+      "status": "pass",
+      "pass": true,
+      "detail": "isError=false,text={\n  \"result\": {\n    \"text\": \"{\\\"pong\\\":\\\"mcp-e2e-v2\\\"}\"\n  }\n}"
+    },
+    {
+      "name": "自举插件在宿主插件清单中为 enabled 且无装载失败",
+      "status": "pass",
+      "pass": true,
+      "detail": "entries=1"
+    },
+    {
+      "name": "临时探针插件目录清理后热重载从清单移除,主插件 mcp-adapter 无恙",
+      "status": "pass",
+      "pass": true,
+      "detail": "probeGone=true"
+    },
+    {
+      "name": "停用 mcp-adapter 插件后旧 MCP 监听端口立即关闭(监听已回收)",
+      "status": "pass",
+      "pass": true,
+      "detail": "disableHttp=200,portListening=false"
+    },
+    {
+      "name": "重新启用 mcp-adapter 后自动恢复监听与工具目录",
+      "status": "pass",
+      "pass": true,
+      "detail": "url=http://127.0.0.1:58297/mcp"
+    },
+    {
+      "name": "插件热重载后新会话 mcp.enabled 保持开启且业务工具正常(建好的测试线仍在)",
+      "status": "pass",
+      "pass": true,
+      "detail": "mcpEnabled=true,linePresent=true"
+    },
+    {
+      "name": "stdio(aw mcp)与内置插件 Streamable HTTP 暴露的工具名集合完全一致(共享 catalog)",
+      "status": "pass",
+      "pass": true,
+      "detail": "stdio=297,http=297"
+    },
+    {
+      "name": "stdio 客户端在零端口提示下仅给 AW_BASE_URL 或端口自发现可调用业务(aw_line_list)",
+      "status": "pass",
+      "pass": true,
+      "detail": "stdio mcpEnabled=true"
+    },
+    {
+      "name": "[UI] 换取浏览器 aw.session cookie",
+      "status": "pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[UI] 插件页面注入 .awmcp 控制台面板",
+      "status": "pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[UI] 面板自动拉取并展示真实 MCP 监听 URL",
+      "status": "pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[UI] 面板几何布局无横向视口溢出",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"width\":1092,\"left\":303,\"right\":1395,\"viewportWidth\":1440,\"scrollWidth\":1440,\"statusText\":\"MCP 服务运行中MCP 集成总闸已开启\",\"metricTools\":\"297/297\",\"toolCountLabel\":\"297 / 297\"}"
+    },
+    {
+      "name": "[UI] 状态徽标显示运行中与总闸状态",
+      "status": "pass",
+      "pass": true,
+      "detail": "MCP 服务运行中MCP 集成总闸已开启"
+    },
+    {
+      "name": "[UI] 工具目录实时搜索过滤准确",
+      "status": "pass",
+      "pass": true,
+      "detail": "{\"count\":1,\"firstText\":\"aw_sim_startsimwrite启动托管隔离影子模拟器(自动分配或指定 4006..4056 非 4010 端口;影子复制、端口重映射、nonce 归属自证与 broker 端口守卫)。\",\"label\":\"1 / 297\"}"
+    },
+    {
+      "name": "[UI] 多行工具卡片真实渲染行高正常(未被 flex 压缩成空细条)",
+      "status": "pass",
+      "pass": true,
+      "detail": "[38,38,38,38,38,38,38,71,38,54]"
+    },
+    {
+      "name": "[UI] 点击工具展开 inputSchema JSON",
+      "status": "pass",
+      "pass": true,
+      "detail": "schemaText.len=75"
+    },
+    {
+      "name": "[UI] Codex TOML 配置 Tab 切换渲染真实端点",
+      "status": "pass",
+      "pass": true,
+      "detail": "# ~/.codex/config.toml 追加片段(Streamable HTTP) [mcp_servers.aw] url = \"http://127.0.0.1:58297/mcp\" bearer_token_env_var = "
+    },
+    {
+      "name": "[UI] 保存面板截图与整页视口截图",
+      "status": "pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[UI] 面板运行期零 pageerror JS 异常",
+      "status": "pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "收尾 aw_sim_stop 按 nonce+pid 归属证明安全停止托管影子并释放端口",
+      "status": "pass",
+      "pass": true,
+      "detail": "stopErr=false,portStillListening=false"
+    }
+  ],
+  "mcpTrace": [
+    {
+      "stage": "S1",
+      "tool": "aw_status",
+      "ok": true,
+      "ms": 59,
+      "summary": "{\"base\":\"http://127.0.0.1:58296\",\"port\":58296,\"discoveredVia\":\"lock(AW_HOME):C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-mcp-adapter-e2e-9D72pC\",\"health\":{\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.39.0\",\"mode\":\"dev"
+    },
+    {
+      "stage": "S1",
+      "tool": "aw_line_list",
+      "ok": false,
+      "ms": 20,
+      "summary": "MCP 集成已停用:请到平台「系统设置 → MCP 集成」打开「启动 MCP 集成」(或在 MCP 适配插件面板一键开启),或为 MCP 进程设置环境变量 AW_MCP_ENABLED=true。"
+    },
+    {
+      "stage": "S1",
+      "tool": "aw_status",
+      "ok": true,
+      "ms": 83,
+      "summary": "{\"base\":\"http://127.0.0.1:58296\",\"port\":58296,\"discoveredVia\":\"lock(AW_HOME):C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-mcp-adapter-e2e-9D72pC\",\"health\":{\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.39.0\",\"mode\":\"dev"
+    },
+    {
+      "stage": "S1",
+      "tool": "aw_login",
+      "ok": true,
+      "ms": 120,
+      "summary": "{\"user\":{\"id\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"name\":\"MCP-E2E-Admin\",\"email\":\"mcp-e2e-admin@aw-test.local\",\"role\":\"admin\",\"createdAt\":\"2026-12-29 13:11:17\",\"mustChangePassword\":false},\"authed\":true}"
+    },
+    {
+      "stage": "S2",
+      "tool": "aw_sim_start",
+      "ok": false,
+      "ms": 9,
+      "summary": "托管影子端口校验失败: 4010 是共享默认模拟器端口,禁止作为托管影子端口"
+    },
+    {
+      "stage": "S2",
+      "tool": "aw_sim_start",
+      "ok": false,
+      "ms": 9,
+      "summary": "托管影子端口校验失败: 端口 4060 超出安全窗口 [4006, 4056](broker=68830;4057 起 broker 溢出 65535)"
+    },
+    {
+      "stage": "S2",
+      "tool": "aw_sim_stop",
+      "ok": false,
+      "ms": 5,
+      "summary": "拒绝停止共享 4010 模拟器"
+    },
+    {
+      "stage": "S2",
+      "tool": "aw_sim_twin_build",
+      "ok": false,
+      "ms": 11,
+      "summary": "孪生预检失败(零设备写入、未启动新进程): 存在未解析的 follows.sp 动力学引用(拒绝物化死动力学设备): twin-modbus-tcp-1:x-pv→不存在的SP"
+    },
+    {
+      "stage": "S2",
+      "tool": "aw_sim_twin_build",
+      "ok": true,
+      "ms": 31726,
+      "summary": "{\"simBase\":\"http://127.0.0.1:4011\",\"managed\":true,\"port\":4011,\"brokerPort\":19830,\"devices\":[{\"id\":\"e2e-heat\",\"name\":\"e2e-heat(孪生)\",\"protocol\":\"modbus-tcp\",\"port\":61925,\"signals\":3,\"signalIds\":[\"temp-sp\",\"temp-pv\",\"pres-p"
+    },
+    {
+      "stage": "S2",
+      "tool": "aw_sim_status",
+      "ok": true,
+      "ms": 596,
+      "summary": "{\"simBase\":\"http://127.0.0.1:4010\",\"port\":4010,\"managed\":false,\"reachable\":false,\"attestationOk\":false,\"attested\":false,\"noncePrefix\":null,\"simPid\":null,\"simPort\":null,\"nodesApiOk\":false,\"nodes\":null,\"nodesError\":\"fetch "
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_daq_test_driver",
+      "ok": true,
+      "ms": 138,
+      "summary": "{\"test\":{\"ok\":true,\"message\":\"连接成功,读取 40003 = 129.1300048828125\",\"sampleValue\":129.1300048828125,\"latencyMs\":98}}"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_dcw_test_driver",
+      "ok": true,
+      "ms": 25,
+      "summary": "{\"test\":{\"ok\":true,\"message\":\"连接成功,写寄存器可访问(offset=0), 8ms\"}}"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_onboarding_provision",
+      "ok": true,
+      "ms": 6048,
+      "summary": "{\"lineId\":\"ln-c0f15805\",\"lineReused\":false,\"dcw\":{\"反应温度SP\":\"dw-e441be7f\"},\"daq\":{\"反应温度PV\":\"dn-8e616f5d\",\"反应压力PV\":\"dn-e4aa6535\"},\"paramIds\":{\"反应温度SP\":\"pp-4a61da5c\"},\"productId\":\"pd-fc2d8706\",\"recipeId\":\"rc-5cb0e483\",\"cont"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_daq_samples",
+      "ok": true,
+      "ms": 31,
+      "summary": "{\"points\":[{\"at\":1798521120000,\"avg\":116.6525,\"min\":114.91,\"max\":118.58,\"cnt\":4}],\"bucketMs\":15000}"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_daq_update",
+      "ok": true,
+      "ms": 29,
+      "summary": "{\"node\":{\"id\":\"dn-8e616f5d\",\"templateRef\":\"daq-temp-tc\",\"name\":\"反应温度PV\",\"driver\":\"modbus-tcp\",\"enabled\":true,\"intervalMs\":1500,\"publishIntervalMs\":null,\"unit\":\"℃\",\"decimals\":2,\"min\":0,\"max\":320,\"warnLow\":5,\"warnHigh\":285"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_daq_get",
+      "ok": true,
+      "ms": 22,
+      "summary": "{\"node\":{\"id\":\"dn-8e616f5d\",\"templateRef\":\"daq-temp-tc\",\"name\":\"反应温度PV\",\"driver\":\"modbus-tcp\",\"enabled\":true,\"intervalMs\":1500,\"publishIntervalMs\":null,\"unit\":\"℃\",\"decimals\":2,\"min\":0,\"max\":320,\"warnLow\":5,\"warnHigh\":285"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_line_verify",
+      "ok": true,
+      "ms": 602,
+      "summary": "{\"lineId\":\"ln-c0f15805\",\"lineName\":\"PROTO-MCP-E2E-115490\",\"simulated\":true,\"mode\":\"test-write\",\"summary\":{\"pass\":5,\"fail\":0,\"skipped\":1},\"checks\":[{\"id\":\"V1\",\"name\":\"数采活性与落库\",\"verdict\":\"pass\",\"detail\":\"本线 2 个 DAQ 节点在最近 1"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_line_create",
+      "ok": true,
+      "ms": 25,
+      "summary": "{\"line\":{\"id\":\"ln-6fcf7de4\",\"name\":\"E2E-非模拟保护线-28257\",\"color\":\"#f4c542\",\"description\":\"\",\"ownerUserId\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"controlMode\":\"manual\",\"simulated\":false,\"createdAt\":\"2026-12-29T13:12:08.275+"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_line_update",
+      "ok": true,
+      "ms": 49,
+      "summary": "{\"line\":{\"id\":\"ln-6fcf7de4\",\"name\":\"E2E-非模拟保护线-28257\",\"color\":\"#f4c542\",\"description\":\"\",\"ownerUserId\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"controlMode\":\"manual\",\"simulated\":false,\"createdAt\":\"2026-12-29T13:12:08.275+"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_line_verify",
+      "ok": true,
+      "ms": 425,
+      "summary": "{\"lineId\":\"ln-6fcf7de4\",\"lineName\":\"E2E-非模拟保护线-28257\",\"simulated\":false,\"mode\":\"test-write\",\"summary\":{\"pass\":2,\"fail\":0,\"skipped\":4},\"checks\":[{\"id\":\"V1\",\"name\":\"数采活性与落库\",\"verdict\":\"skipped\",\"detail\":\"本线未挂载 DAQ 数采节点(采集总"
+    },
+    {
+      "stage": "S3",
+      "tool": "aw_line_delete",
+      "ok": false,
+      "ms": 8,
+      "summary": "删除产线(尤其 purge 级联清理不可恢复)属于高危或不可逆操作:确认执行请显式传 confirm: true(如误触请勿确认)。"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_harness_list",
+      "ok": true,
+      "ms": 267,
+      "summary": "{\"harnesses\":[{\"id\":\"mock\",\"label\":\"mock(测试)\",\"description\":\"进程内模拟引擎:联调/测试,无 LLM 调用\",\"continuityMode\":\"persistent\",\"homepage\":\"\",\"capabilities\":{\"steer\":false,\"supervise\":true,\"hitl\":false,\"terminal\":false,\"contextStats\""
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_agent_create",
+      "ok": true,
+      "ms": 35,
+      "summary": "{\"id\":\"21a989d8-9a5b-471e-8e38-f3bc3b8a46c9\",\"name\":\"E2E-Agent-模板A\",\"harness\":\"omp\",\"config\":{\"provider\":\"prov-a\",\"model\":\"model-1\"},\"enabled\":1,\"visibility\":\"private\",\"isBuiltin\":false,\"ownerUserId\":\"c29df8ee-adb7-4ddd-"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_agent_update",
+      "ok": true,
+      "ms": 32,
+      "summary": "{\"id\":\"21a989d8-9a5b-471e-8e38-f3bc3b8a46c9\",\"name\":\"E2E-Agent-模板A-改\",\"harness\":\"omp\",\"config\":{\"provider\":\"prov-a\",\"model\":\"model-2\"},\"enabled\":1,\"visibility\":\"private\",\"isBuiltin\":false,\"ownerUserId\":\"c29df8ee-adb7-4dd"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_agent_get",
+      "ok": true,
+      "ms": 29,
+      "summary": "{\"id\":\"21a989d8-9a5b-471e-8e38-f3bc3b8a46c9\",\"name\":\"E2E-Agent-模板A-改\",\"harness\":\"omp\",\"config\":{\"provider\":\"prov-a\",\"model\":\"model-2\"},\"enabled\":1,\"visibility\":\"private\",\"isBuiltin\":false,\"ownerUserId\":\"c29df8ee-adb7-4dd"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_create",
+      "ok": true,
+      "ms": 47,
+      "summary": "{\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"leadAgentId\":\"ec6d11bd-f3b7-4e37-a00f-606d6875b313\",\"workspace\":\"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\data\\\\workspaces\\\\5da25299-f882-4633-b2ec-5703d82a4231\",\"workspaceId\":\""
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_harness_models",
+      "ok": true,
+      "ms": 4483,
+      "summary": "{\"catalog\":{\"providers\":[{\"id\":\"ark\",\"models\":[{\"id\":\"kimi-k3\",\"efforts\":[\"low\",\"high\",\"max\"],\"defaultEffort\":\"low\"}]},{\"id\":\"DeepSeek\",\"models\":[{\"id\":\"deepseek-flash\",\"efforts\":[\"low\",\"high\",\"max\"],\"defaultEffort\":\"low"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_agent_add",
+      "ok": true,
+      "ms": 27,
+      "summary": "{\"id\":\"e90d92d6-5fb9-4af5-a53f-e79119b52c28\",\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"name\":\"E2E-Worker\",\"harness\":\"omp\",\"role\":\"worker\",\"agentKind\":\"channel_agent\",\"config\":{\"modelRef\":\"asset-keep-123\",\"homeX"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_agents",
+      "ok": true,
+      "ms": 19,
+      "summary": "[{\"id\":\"ec6d11bd-f3b7-4e37-a00f-606d6875b313\",\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"name\":\"E2E-Lead\",\"harness\":\"omp\",\"role\":\"lead\",\"agentKind\":\"channel_agent\",\"enabled\":1,\"templateId\":\"5361ecde-918f-44e5-8f"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_member_llm_bind",
+      "ok": true,
+      "ms": 42,
+      "summary": "{\"agentId\":\"e90d92d6-5fb9-4af5-a53f-e79119b52c28\",\"name\":\"E2E-Worker\",\"harness\":\"omp\",\"role\":\"worker\"}"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_agents",
+      "ok": true,
+      "ms": 33,
+      "summary": "[{\"id\":\"ec6d11bd-f3b7-4e37-a00f-606d6875b313\",\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"name\":\"E2E-Lead\",\"harness\":\"omp\",\"role\":\"lead\",\"agentKind\":\"channel_agent\",\"enabled\":1,\"templateId\":\"5361ecde-918f-44e5-8f"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_member_personalization_patch",
+      "ok": true,
+      "ms": 50,
+      "summary": "{\"agentId\":\"e90d92d6-5fb9-4af5-a53f-e79119b52c28\",\"personalization\":{\"customInstructions\":{\"enabled\":true,\"text\":\"E2E自定义指令:说明当前为模拟环境\"},\"memory\":true,\"knowledge\":true,\"disabledTools\":[]},\"availableTools\":[{\"name\":\"report_"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_member_personalization_get",
+      "ok": true,
+      "ms": 36,
+      "summary": "{\"agentId\":\"e90d92d6-5fb9-4af5-a53f-e79119b52c28\",\"personalization\":{\"customInstructions\":{\"enabled\":true,\"text\":\"E2E自定义指令:说明当前为模拟环境\"},\"memory\":true,\"knowledge\":true,\"disabledTools\":[]},\"availableTools\":[{\"name\":\"report_"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_tools_get",
+      "ok": true,
+      "ms": 75,
+      "summary": "{\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"mode\":\"all\",\"source\":\"default\",\"updatedBy\":\"\",\"updatedAt\":null,\"stats\":{\"total\":172,\"available\":172,\"eligibleLead\":72,\"eligibleWorker\":63,\"effectiveLead\":72,\"effective"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_tools_put",
+      "ok": true,
+      "ms": 66,
+      "summary": "{\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"mode\":\"selected\",\"source\":\"explicit\",\"updatedBy\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"updatedAt\":\"2026-12-29T13:12:13.979+08:00\",\"stats\":{\"total\":172,\"available\":17"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_tools_get",
+      "ok": true,
+      "ms": 47,
+      "summary": "{\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"mode\":\"selected\",\"source\":\"explicit\",\"updatedBy\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"updatedAt\":\"2026-12-29T13:12:13.979+08:00\",\"stats\":{\"total\":172,\"available\":17"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_tools_reset",
+      "ok": true,
+      "ms": 54,
+      "summary": "{\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"mode\":\"all\",\"source\":\"default\",\"updatedBy\":\"\",\"updatedAt\":null,\"stats\":{\"total\":172,\"available\":172,\"eligibleLead\":72,\"eligibleWorker\":63,\"effectiveLead\":72,\"effective"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_channel_tools_get",
+      "ok": true,
+      "ms": 35,
+      "summary": "{\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"mode\":\"all\",\"source\":\"default\",\"updatedBy\":\"\",\"updatedAt\":null,\"stats\":{\"total\":172,\"available\":172,\"eligibleLead\":72,\"eligibleWorker\":63,\"effectiveLead\":72,\"effective"
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_skill_list",
+      "ok": true,
+      "ms": 25,
+      "summary": "{\"managed\":[],\"roots\":[{\"id\":\"builtin\",\"path\":\"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\skills\",\"source\":\"builtin\",\"managed\":false},{\"id\":\"managed\",\"path\":\"C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-mcp-adapter-e2e-9D72pC\\\\skills\""
+    },
+    {
+      "stage": "S4",
+      "tool": "aw_skill_discover",
+      "ok": true,
+      "ms": 2407,
+      "summary": "{\"discovered\":[{\"id\":\"8925045acaa599c4\",\"name\":\"aw-doc-to-project\",\"description\":\"AgentWorkShop 人审编排 skill——从产线工况文档到可作业 Project。当用户给出产线工况文档/需求说明,需要\\\"一键搭建\\\"整套作业系统但仍保留意图澄清/蓝图审签/投用裁决时使用:先模拟 PLC 节点协议(影子模拟器),再连接建节点/产线,按需创建多个 "
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_channel_template_list",
+      "ok": true,
+      "ms": 21,
+      "summary": "[{\"id\":\"chtpl-default-fullstack\",\"name\":\"全栈交付通道\",\"description\":\"内置模板:主管带队 + 后端/前端/测试,适合常规交付任务\",\"scenarioPrompt\":\"团队按主管调度协作交付;每个子任务完成后由主管复核,产出统一沉淀为 artifact。\",\"workspace\":\"\",\"lead\":null,\"members\":[{\"templateId\":\"tpl-defau"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_channel_template_instantiate",
+      "ok": true,
+      "ms": 51,
+      "summary": "{\"channelId\":\"be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"workspace\":\"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\data\\\\workspaces\\\\be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"agentCount\":4,\"agents\":[{\"id\":\"6d644ab2-fb1e-410e-8618-1b9f3fc257b3"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_channel_update",
+      "ok": true,
+      "ms": 50,
+      "summary": "{\"id\":\"be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"name\":\"E2E-HITL频道-36606\",\"description\":\"标准 goal 驱动闭环优化团队,适配任意已建模产线(注塑/污水/退火/流延/双拉等):lead 统一编排(知识检索/节点授权/回退决策),数据分析师持续读数判读,知识调优工程师把知识与数据转化为调优方案,工艺工程师治理下发。实例化时可开知识库集成(enableKno"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_channel_line_bind",
+      "ok": true,
+      "ms": 18,
+      "summary": "{\"ok\":true,\"lineId\":\"ln-c0f15805\",\"channel\":{\"id\":\"be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"name\":\"E2E-HITL频道-36606\",\"description\":\"标准 goal 驱动闭环优化团队,适配任意已建模产线(注塑/污水/退火/流延/双拉等):lead 统一编排(知识检索/节点授权/回退决策),数据分析师持续读数判读,知识调优工程师把"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_channel_agents",
+      "ok": true,
+      "ms": 31,
+      "summary": "[{\"id\":\"6d644ab2-fb1e-410e-8618-1b9f3fc257b3\",\"channelId\":\"be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"name\":\"生产主管\",\"harness\":\"omp\",\"role\":\"lead\",\"agentKind\":\"channel_agent\",\"enabled\":1,\"templateId\":\"24920e8d-882e-4ac4-8905-0"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_agent_tool_bind",
+      "ok": true,
+      "ms": 16,
+      "summary": "{\"binding\":{\"id\":\"nb-ee39ed01\",\"agentId\":\"84a2df36-6052-4ee3-98ea-1c96dc97cb47\",\"nodeId\":\"dw-e441be7f\",\"kind\":\"dcw\",\"mode\":\"manual\",\"createdAt\":\"2026-12-29T13:12:16.766+08:00\"}}"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_agent_tool_bind",
+      "ok": true,
+      "ms": 43,
+      "summary": "{\"binding\":{\"id\":\"nb-07ab02a3\",\"agentId\":\"84a2df36-6052-4ee3-98ea-1c96dc97cb47\",\"nodeId\":\"rc-5cb0e483\",\"kind\":\"recipe\",\"mode\":\"manual\",\"createdAt\":\"2026-12-29T13:12:16.798+08:00\"}}"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_dcw_read",
+      "ok": true,
+      "ms": 44,
+      "summary": "{\"read\":{\"ok\":true,\"value\":120,\"raw\":120,\"message\":\"读回 raw 120 → eng 120\",\"at\":\"2026-12-29T13:12:16.848+08:00\"}}"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_hitl_pending",
+      "ok": true,
+      "ms": 24,
+      "summary": "{\"items\":[]}"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_hitl_pending",
+      "ok": true,
+      "ms": 102,
+      "summary": "{\"items\":[{\"kind\":\"dcw-approval\",\"id\":\"ap-d9af4f44\",\"channelId\":\"be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"agentId\":\"84a2df36-6052-4ee3-98ea-1c96dc97cb47\",\"agentName\":\"数据分析师\",\"title\":\"整包方案审批:E2E-基线配方\",\"detail\":\"整包方案审批:配方「E2"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_hitl_respond",
+      "ok": true,
+      "ms": 168,
+      "summary": "{\"ok\":true,\"kind\":\"dcw-approval\",\"id\":\"ap-d9af4f44\",\"status\":\"approved\",\"nativeConfirmed\":true,\"decisionId\":\"9ba8f52f-da8b-4031-8075-1386fdf25497\",\"approval\":{\"id\":\"ap-d9af4f44\",\"agentId\":\"84a2df36-6052-4ee3-98ea-1c96dc9"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_hitl_pending",
+      "ok": true,
+      "ms": 50,
+      "summary": "{\"items\":[]}"
+    },
+    {
+      "stage": "S5",
+      "tool": "aw_hitl_history",
+      "ok": true,
+      "ms": 11,
+      "summary": "{\"rows\":[{\"id\":\"ap-d9af4f44\",\"kind\":\"dcw-approval\",\"requestType\":\"approval\",\"nativeRequestId\":\"\",\"channelId\":\"be487566-f5e3-4ef3-9bf4-5c4c7a318a3d\",\"agentId\":\"84a2df36-6052-4ee3-98ea-1c96dc97cb47\",\"agentName\":\"数据分析师\",\"se"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_channel_create",
+      "ok": true,
+      "ms": 25,
+      "summary": "{\"channelId\":\"567a7af2-b8fa-44fa-9f40-d650b437ee80\",\"leadAgentId\":\"4d6332f1-e45f-4b5f-8b2c-6fd00f8bb9de\",\"workspace\":\"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\data\\\\workspaces\\\\567a7af2-b8fa-44fa-9f40-d650b437ee80\",\"workspaceId\":\""
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_create",
+      "ok": true,
+      "ms": 32,
+      "summary": "{\"id\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"name\":\"E2E-MCP-Project\",\"description\":\"\",\"objective\":\"验证 MCP Project 编组与依赖治理\",\"successCriteriaJson\":\"[]\",\"status\":\"draft\",\"mode\":\"supervised\",\"ownerUserId\":\"c29df8ee-adb7-4dd"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_channel_add",
+      "ok": true,
+      "ms": 31,
+      "summary": "{\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"bindingType\":\"user_bound\",\"charter\":\"分析与基线\",\"status\":\"active\",\"addedBy\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"adde"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_channel_add",
+      "ok": true,
+      "ms": 50,
+      "summary": "{\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"channelId\":\"567a7af2-b8fa-44fa-9f40-d650b437ee80\",\"bindingType\":\"user_bound\",\"charter\":\"调优执行\",\"status\":\"active\",\"addedBy\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"added"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_deliverable_add",
+      "ok": true,
+      "ms": 51,
+      "summary": "{\"id\":\"1790a38e-9bf3-47b6-84cb-014b0efff0db\",\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"name\":\"E2E交付物A\",\"description\":\"\",\"ownerChannelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"required\":1,\"acceptanceCriteriaJs"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_work_item_add",
+      "ok": true,
+      "ms": 14,
+      "summary": "{\"id\":\"27530a76-aff6-44d6-bae0-b1d35386af15\",\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"deliverableId\":\"1790a38e-9bf3-47b6-84cb-014b0efff0db\",\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"title\":\"W1-基线分析\","
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_work_item_add",
+      "ok": true,
+      "ms": 33,
+      "summary": "{\"id\":\"ecdbfb33-0a8b-4b98-8859-c9c316c02157\",\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"deliverableId\":\"1790a38e-9bf3-47b6-84cb-014b0efff0db\",\"channelId\":\"567a7af2-b8fa-44fa-9f40-d650b437ee80\",\"title\":\"W2-参数调优\","
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_lifecycle",
+      "ok": true,
+      "ms": 34,
+      "summary": "{\"id\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"name\":\"E2E-MCP-Project\",\"description\":\"\",\"objective\":\"验证 MCP Project 编组与依赖治理\",\"successCriteriaJson\":\"[]\",\"status\":\"active\",\"mode\":\"supervised\",\"ownerUserId\":\"c29df8ee-adb7-4d"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_get",
+      "ok": true,
+      "ms": 18,
+      "summary": "{\"id\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"name\":\"E2E-MCP-Project\",\"description\":\"\",\"objective\":\"验证 MCP Project 编组与依赖治理\",\"successCriteriaJson\":\"[]\",\"status\":\"active\",\"mode\":\"supervised\",\"ownerUserId\":\"c29df8ee-adb7-4d"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_plan_request_approval",
+      "ok": true,
+      "ms": 31,
+      "summary": "{\"id\":\"364d66b0-b758-44ce-8fe7-0617a06aecd1\",\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"kind\":\"plan_approval\",\"subjectType\":\"plan\",\"subjectId\":\"plan:4e0df683-a9db-4358-8ca0-8739c6d790db:1\",\"subjectVersion\":1,\"st"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_approval_decide",
+      "ok": true,
+      "ms": 16,
+      "summary": "{\"id\":\"364d66b0-b758-44ce-8fe7-0617a06aecd1\",\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"kind\":\"plan_approval\",\"subjectType\":\"plan\",\"subjectId\":\"plan:4e0df683-a9db-4358-8ca0-8739c6d790db:1\",\"subjectVersion\":1,\"st"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_work_item_dispatch",
+      "ok": false,
+      "ms": 31,
+      "summary": "POST /api/workshop/projects/4e0df683-a9db-4358-8ca0-8739c6d790db/work-items/ecdbfb33-0a8b-4b98-8859-c9c316c02157/dispatch → HTTP 409: 工作项未就绪(DEPENDENCY_RUNNING)：依赖工作项「W1-基线分析」未完成(DRAFT)"
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_work_item_dispatch",
+      "ok": true,
+      "ms": 108,
+      "summary": "{\"id\":\"27530a76-aff6-44d6-bae0-b1d35386af15\",\"projectId\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"deliverableId\":\"1790a38e-9bf3-47b6-84cb-014b0efff0db\",\"channelId\":\"5da25299-f882-4633-b2ec-5703d82a4231\",\"title\":\"W1-基线分析\","
+    },
+    {
+      "stage": "S6",
+      "tool": "aw_project_observability",
+      "ok": true,
+      "ms": 139,
+      "summary": "{\"project\":{\"id\":\"4e0df683-a9db-4358-8ca0-8739c6d790db\",\"name\":\"E2E-MCP-Project\",\"description\":\"\",\"objective\":\"验证 MCP Project 编组与依赖治理\",\"successCriteria\":[],\"status\":\"active\",\"mode\":\"supervised\",\"ownerUserId\":\"c29df8ee-ad"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_scaffold",
+      "ok": true,
+      "ms": 1901,
+      "summary": "{\"name\":\"mcp-e2e-p3748\",\"dir\":\"D:\\\\codes\\\\ABO\\\\AgentWorkShop\\\\.AgentWorkShop\\\\plugins\\\\mcp-e2e-p3748\",\"files\":[\"index.mjs\",\"i18n.json\",\"README.md\"],\"hotReloadTriggered\":true,\"plugin\":{\"name\":\"mcp-e2e-p3748\",\"version\":\"0."
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_write_file",
+      "ok": true,
+      "ms": 1613,
+      "summary": "{\"name\":\"mcp-e2e-p3748\",\"file\":\"index.mjs\",\"bytes\":438,\"hotReloadTriggered\":true,\"plugin\":{\"name\":\"mcp-e2e-p3748\",\"version\":\"0.1.0\",\"description\":\"\",\"scope\":\"project\",\"builtin\":true,\"enabled\":true,\"hasClient\":false,\"clie"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_write_file",
+      "ok": false,
+      "ms": 388,
+      "summary": "非法插件文件名: ../evil.mjs（仅允许 index.mjs / client.mjs / i18n.json / README.md，拒绝 ../、/、\\ 与其它后缀）"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_write_file",
+      "ok": false,
+      "ms": 331,
+      "summary": "禁止修改 MCP 适配插件自身(mcp-adapter)，防止自断 MCP 服务通道"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_write_file",
+      "ok": false,
+      "ms": 806,
+      "summary": "语法检查失败(node --check): C:\\Users\\87287\\AppData\\Local\\Temp\\aw-pg-check-YpKgsx\\check.mjs:1\r\nexport default { broken: ;;;(\r\n                         ^\r\n\r\nSyntaxError: Unexpected token ';'\r\n    at checkSyntax (node:internal/ma"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_read_file",
+      "ok": true,
+      "ms": 11,
+      "summary": "{\"name\":\"mcp-e2e-p3748\",\"file\":\"index.mjs\",\"content\":\"export default {\\n  name: 'mcp-e2e-p3748',\\n  version: '0.1.0',\\n  auth: 'user',\\n  async setup(ctx) {\\n    ctx.route('GET', '/ping', () => ({ ok: true, tag: 'mcp-e2e"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_tools_list",
+      "ok": true,
+      "ms": 179,
+      "summary": "{\"lastSyncedAt\":\"2026-12-29T13:12:27.207+08:00\",\"stats\":{\"total\":173,\"builtin\":144,\"plugin\":29,\"available\":173,\"disabledByChannels\":0},\"summary\":{\"total\":173,\"builtin\":144,\"plugin\":29,\"available\":173,\"disabledByChannels\""
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_write_file",
+      "ok": true,
+      "ms": 1475,
+      "summary": "{\"name\":\"mcp-e2e-p3748\",\"file\":\"index.mjs\",\"bytes\":438,\"hotReloadTriggered\":true,\"plugin\":{\"name\":\"mcp-e2e-p3748\",\"version\":\"0.1.0\",\"description\":\"\",\"scope\":\"project\",\"builtin\":true,\"enabled\":true,\"hasClient\":false,\"clie"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_channel_plugins_get",
+      "ok": true,
+      "ms": 99,
+      "summary": "{\"plugins\":[{\"name\":\"aw-matrix-plugin\",\"description\":\"自定义数据控制模板全链路:自定义驱动(连模拟工况)+降额处理器+节点模板+Agent 工具+观测路由\",\"builtin\":true,\"enabled\":true},{\"name\":\"daq-sink-verify\",\"description\":\"插件扩展全栈验证:一次性 vector 驱动 + ×2 标定 sink + 节点模板"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_channel_plugins_put",
+      "ok": true,
+      "ms": 29,
+      "summary": "{\"saved\":14,\"plugins\":[{\"name\":\"aw-matrix-plugin\",\"enabled\":true},{\"name\":\"daq-sink-verify\",\"enabled\":true},{\"name\":\"daq-vector-demo\",\"enabled\":true},{\"name\":\"idd-closedloop-bridge\",\"enabled\":true},{\"name\":\"omp-sensor-to"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_agent_tool_invoke",
+      "ok": true,
+      "ms": 27,
+      "summary": "{\"result\":{\"text\":\"{\\\"pong\\\":\\\"mcp-e2e-v2\\\"}\"}}"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_list",
+      "ok": true,
+      "ms": 37,
+      "summary": "{\"plugins\":[{\"name\":\"aw-matrix-plugin\",\"version\":\"1.0.0\",\"description\":\"自定义数据控制模板全链路:自定义驱动(连模拟工况)+降额处理器+节点模板+Agent 工具+观测路由\",\"scope\":\"project\",\"builtin\":true,\"enabled\":true,\"hasClient\":false,\"clientAvailable\":false,\"hasI1"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_reload",
+      "ok": true,
+      "ms": 1557,
+      "summary": "{\"hotReloadTriggered\":true,\"plugins\":[{\"name\":\"aw-matrix-plugin\",\"scope\":\"project\",\"enabled\":true},{\"name\":\"daq-sink-verify\",\"scope\":\"project\",\"enabled\":true},{\"name\":\"daq-vector-demo\",\"scope\":\"project\",\"enabled\":true},{"
+    },
+    {
+      "stage": "S7",
+      "tool": "aw_plugin_list",
+      "ok": true,
+      "ms": 76,
+      "summary": "{\"plugins\":[{\"name\":\"aw-matrix-plugin\",\"version\":\"1.0.0\",\"description\":\"自定义数据控制模板全链路:自定义驱动(连模拟工况)+降额处理器+节点模板+Agent 工具+观测路由\",\"scope\":\"project\",\"builtin\":true,\"enabled\":true,\"hasClient\":false,\"clientAvailable\":false,\"hasI1"
+    },
+    {
+      "stage": "S8",
+      "tool": "aw_status",
+      "ok": true,
+      "ms": 32,
+      "summary": "{\"base\":\"http://127.0.0.1:58296\",\"port\":58296,\"discoveredVia\":\"lock(AW_HOME):C:\\\\Users\\\\87287\\\\AppData\\\\Local\\\\Temp\\\\aw-mcp-adapter-e2e-9D72pC\",\"health\":{\"status\":\"ok\",\"app\":\"AgentWorkShop\",\"version\":\"0.39.0\",\"mode\":\"dev"
+    },
+    {
+      "stage": "S8",
+      "tool": "aw_line_list",
+      "ok": true,
+      "ms": 25,
+      "summary": "{\"lines\":[{\"id\":\"ln-c0f15805\",\"name\":\"PROTO-MCP-E2E-115490\",\"color\":\"#3aa0ff\",\"description\":\"\",\"ownerUserId\":\"c29df8ee-adb7-4ddd-a959-73948d37c566\",\"controlMode\":\"manual\",\"simulated\":true,\"createdAt\":\"2026-12-29T13:11:55"
+    },
+    {
+      "stage": "cleanup",
+      "tool": "aw_sim_stop",
+      "ok": true,
+      "ms": 1732,
+      "summary": "{\"port\":4011,\"stopped\":true,\"pid\":121080,\"portClosed\":true,\"managed\":true}"
+    },
+    {
+      "stage": "",
+      "tool": "aw_sim_status",
+      "ok": true,
+      "ms": 535,
+      "summary": "{\"simBase\":\"http://127.0.0.1:4010\",\"port\":4010,\"managed\":false,\"reachable\":false,\"attestationOk\":false,\"attested\":false,\"noncePrefix\":null,\"simPid\":null,\"simPort\":null,\"nodesApiOk\":false,\"nodes\":null,\"nodesError\":\"fetch "
+    },
+    {
+      "stage": "",
+      "tool": "aw_sim_stop",
+      "ok": true,
+      "ms": 31,
+      "summary": "{\"port\":4011,\"stopped\":true,\"alreadyDown\":true,\"managed\":true}"
+    }
+  ],
+  "ui": {
+    "pass": 11,
+    "fail": 0,
+    "consoleErrors": [],
+    "screenshots": [
+      "D:\\codes\\ABO\\AgentWorkShop\\evidence\\2026-12-29-mcp-adapter\\panel-full.png",
+      "D:\\codes\\ABO\\AgentWorkShop\\evidence\\2026-12-29-mcp-adapter\\plugins-page-viewport.png"
+    ]
+  }
+}

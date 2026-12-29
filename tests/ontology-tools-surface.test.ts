@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { buildToolDefs } from '../mcp/aw-mcp-server.mjs'
 
 const TOOLS = JSON.parse(readFileSync('.AgentWorkShop/prompts/host-tools.json', 'utf8')) as Array<Record<string, unknown>>
 
@@ -94,13 +95,23 @@ test('INDUSTRIAL_HANDLERS 登记 10 条(钩子存在性,避免"注入但不可�
   for (const name of EXPECTED) assert.ok(src.includes(`['${name}',`), `INDUSTRIAL_HANDLERS 缺 ${name}`)
 })
 
-test('外置 MCP 只暴露 4 个只读本体工具,写面绝不外泄', () => {
-  const src = readFileSync('mcp/aw-mcp-server.mjs', 'utf8')
+test('外置 MCP 只暴露只读本体面,写/草稿状态变更面绝不外泄(按运行时工具表断言)', () => {
+  // 校验真实运行时注册表(共享 catalog 供 stdio 与内置插件 Streamable HTTP 共同使用),不受源文件拆分布局影响。
+  const names = new Set(buildToolDefs().map(t => t.name))
   for (const name of ['ontology_scene_inspect', 'ontology_node_neighbors', 'ontology_rule_explain', 'ontology_version_compare']) {
-    assert.ok(src.includes(`name: '${name}'`), `外置 MCP 缺只读工具 ${name}`)
+    assert.ok(names.has(name), `外置 MCP 缺只读工具 ${name}`)
   }
   for (const name of ['ontology_draft_create', 'ontology_draft_update', 'ontology_draft_validate', 'ontology_draft_autofix', 'ontology_compile_preview', 'ontology_publish_propose']) {
-    assert.equal(src.includes(`name: '${name}'`), false, `外置 MCP 不得暴露写/状态工具 ${name}`)
+    assert.equal(names.has(name), false, `外置 MCP 不得暴露写/状态工具 ${name}`)
+  }
+  // 同语义的外置草稿状态变更工具也不允许;本体写治理必须走带 channel 上下文的 aw_agent_tool_invoke。
+  for (const name of ['aw_ontology_draft_create', 'aw_ontology_draft_update', 'aw_ontology_draft_delete', 'aw_ontology_draft_publish']) {
+    assert.equal(names.has(name), false, `外置 MCP 不得暴露草稿状态变更工具 ${name}(写面走 aw_agent_tool_invoke)`)
+  }
+  for (const t of buildToolDefs()) {
+    if (t.name.startsWith('ontology_') || t.name.startsWith('aw_ontology_')) {
+      assert.equal(t.annotations?.readOnlyHint, true, `外置本体工具必须 readOnlyHint=true: ${t.name}`)
+    }
   }
 })
 

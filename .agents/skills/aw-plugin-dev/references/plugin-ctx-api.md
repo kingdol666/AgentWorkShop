@@ -70,18 +70,22 @@ ctx.daq.nodes()                             // 节点元数据快照(含 lineId)
 
 - `key` 匹配 `^[A-Za-z0-9_-]+$`;支持 `string/number/boolean/select`。
 - 平台设置键是 `plugins.<name>.<key>`;GET 出口会打码含 password/secret/token 的键。
-- 插件内部读有效配置用 `ctx.config.get(key)`,不要直接读 `plugins-state.json`。
+- 插件内部读有效配置用 `ctx.config.get('plugins.<name>.<key>')`(传完整编址键,不自动补前缀),不要直接读 `plugins-state.json`。
 - 运行期可 `ctx.config.defineGroup/defineField` 动态加;`removeGroup/removeField` 只移除声明。
 
-## 6. 路由与鉴权
+## 6. 路由与鉴权(按 host/load.mjs 与 server/api/plugins/[name]/[...path].ts 实测)
 
 ```js
-routes: [{ method: 'GET', path: '/health', auth: 'user', handler: () => ({ ok: true }) }]
+// 方式一:manifest 声明式(在 setup 前注册,先 await setup(ctx) 再注册 routes[])
+routes: [{ method: 'GET', path: '/health', handler: (event) => ({ ok: true }) }]
+// 方式二:setup 里 ctx.route('GET', '/health', handler) 注册
 ```
 
-- 挂载路径 `/api/plugins/<name><path>`;精确匹配,不支持 `/detail/:id`,用查询串。
-- `auth` 逐路由声明:`none|user|admin|agent-or-user`;默认跟随插件 `auth`。
-- 返回对象会被平台包成信封;需要透传字段就嵌进返回体。
+- 挂载路径 `/api/plugins/<name><path>`;精确匹配,不支持 `/:id` 动态段,用查询串。
+- **鉴权只有插件级 `auth` 生效**(`none|user|admin|agent-or-user`,缺省 `'user'` default-deny);manifest `routes[]` 里写单路由 `auth` 字段会被宿主忽略,高危操作须在 handler 内自行复核角色。
+- **返回值为裸 JSON 直返,平台不再包 `{code:0,data}` 信封**;注意前端 `ctx.fetch` 对含顶层 `data` 键的对象会只取 `data`,所以插件管理接口顶层避免单独放 `data` 键。
+- 转发层已预读请求体到 `event.awBody`(插件 handler 直接读 `event.awBody`);query 从 `event.node.req.url` 用 `new URL(url, 'http://127.0.0.1')` 解析;抛错会被统一成 HTTP 500 笼统文案,业务错误优先 `return { ok:false, message }`。
+- `auth:'admin'` 时浏览器 cookie 会话转发鉴权走宿主转发层,handler 内如需自环调平台 API 应透传 `authorization` 与 `cookie` 两个头。
 
 ## 7. 工具注册
 
@@ -91,13 +95,17 @@ ctx.omp.registerTool({
   description: '…',
   parameters: { type: 'object', properties: { ... }, required: [...] },
   roles: ['lead', 'worker'],
-  handler: async (args, ctx2) => ({ ... }),
+  riskClass: 'read',   // read | write | admin(影响治理与回程桥过滤,有副作用绝不标 read)
+  noRefs: true,        // 无需引用核验时为 true;需要证据核验时给 references
+  handler: async (args, agentCtx) => ({ text: JSON.stringify({ ok: true, agentId: agentCtx.agentId }) }),
 })
 ```
 
 - 工具进 `tool_registry`,`GET /api/workshop/tools` 可查;插件停用后 `available=false`,Channel 调用会被拒。
 - `roles` 在注册时冻结;需要热切换的闸门在 handler 里现读 `ctx.config`,不要靠重注册。
-- 名字避免与内置/其它插件冲突;前缀化命名更安全。
+- **handler 必须返回 `{ text: string, isError?: boolean }`**(返回非 text 对象会破坏宿主工具结果契约);`handler` 第二参数为 `{ agentId, channelId, role, name, sessionId }`。
+- 名字避免与内置/其它插件冲突(内置同名优先);前缀化命名更安全。
+- `ctx.http.get/post` 的 SSRF 守卫 `safeUrl` 默认拦截 127.0.0.1/内网地址(需服务端 `AW_ALLOW_PRIVATE_OUTBOUND=1` 才放行),不是白名单机制;不要拿它做管理面内网回环请求。
 
 ## 8. 浏览器增强(client.mjs)
 

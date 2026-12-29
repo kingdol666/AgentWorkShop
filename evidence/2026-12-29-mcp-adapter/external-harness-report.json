@@ -1,0 +1,136 @@
+{
+  "harness": "Claude Code CLI",
+  "mcpUrl": "http://127.0.0.1:56126/mcp",
+  "workspaceHadAwsScripts": false,
+  "runA": {
+    "exitCode": 0,
+    "finalInfo": {
+      "is_error": false,
+      "num_turns": 9,
+      "duration_ms": 25706,
+      "total_cost_usd": 0.33844500000000005
+    },
+    "mcpToolCallCount": 5,
+    "uniqueMcpTools": [
+      "mcp__aw__aw_status",
+      "mcp__aw__aw_login",
+      "mcp__aw__aw_sim_twin_build",
+      "mcp__aw__aw_onboarding_provision",
+      "mcp__aw__aw_line_list"
+    ],
+    "bashCalls": 0,
+    "toolSequence": [
+      "ToolSearch",
+      "mcp__aw__aw_status",
+      "mcp__aw__aw_login",
+      "Skill",
+      "mcp__aw__aw_sim_twin_build",
+      "mcp__aw__aw_onboarding_provision",
+      "mcp__aw__aw_line_list"
+    ],
+    "resultTail": "设备端口 37542）包含 temp-sp、temp-pv 两个信号；**liveness.pass=true**（moved=1，deadIds=[]）。\n- 已从 exports[\"claude-heat\"] 原样取用 driver/driverConfig：炉温SP 用 register 40001，炉温PV 用 register 40003，二者均为 holding/float32/big。\n- `aw_onboarding_provision`：产线 EXT-CLAUDE-LINE-633024 已创建（simulated=true），DCW 节点为炉温SP（dw-d783c9ba），DAQ 节点为炉温PV（dn-197a6fbc），产品为 EXT-产品，配方为 EXT-配方，controllerStarted=true，lineStarted=true。\n- `aw_line_list`：确认 ln-f028bef5 在列表中且 active=true。\n\nEXT_RESULT lineId=ln-f028bef5 simPort=4011 pvId=dn-197a6fbc"
+  },
+  "runB": {
+    "exitCode": 0,
+    "finalInfo": {
+      "is_error": false,
+      "num_turns": 5,
+      "duration_ms": 4682,
+      "total_cost_usd": 0.187427
+    },
+    "mcpToolCallCount": 3,
+    "uniqueMcpTools": [
+      "mcp__aw__aw_user_me",
+      "mcp__aw__aw_agent_create",
+      "mcp__aw__aw_agent_get"
+    ],
+    "resultTail": "1. 当前平台用户：`Ext-Harness-Admin`（角色 admin，email: ext-harness-admin@aw-test.local）\n2. 已用 `omp` 引擎创建全局 Agent：name 为 `EXT-CLAUDE-AGENT-633024`，visibility 为 `private`，config 为 `{\"provider\":\"test-provider\",\"model\":\"test-model-v1\"}`。创建 agent 的调用一次成功，因此没有走 harness_list 的 fallback 路径。\n3. 已通过 aw_agent_get 读取确认：该 Agent 已写入数据库，config 中的 provider/model 与我的创建参数一致，harness 为 omp，owner 为当前用户。\n\nEXT2_RESULT agentId=58678c43-a750-4c3b-8f5c-757a642afa6e"
+  },
+  "independentRestVerification": {
+    "lineCreated": true,
+    "lineSimulated": true,
+    "dcwNodesOnLine": 1,
+    "pvSamplesVerified": true,
+    "managedShadowSimCount": 1,
+    "agentCreatedVerified": true
+  },
+  "checks": [
+    {
+      "name": "独立 skills 仓库已存在",
+      "pass": true,
+      "detail": "D:\\codes\\ABO\\aw-mcp-skills"
+    },
+    {
+      "name": "install.mjs 把 9 个 skills 完整安装到干净工作区(无 AWS 源码)",
+      "pass": true,
+      "detail": "skills=9,code=0"
+    },
+    {
+      "name": "干净工作区不含 AWS 仓库脚本(scripts/onboarding 不存在)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "隔离实例健康就绪",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "隔离实例注册 admin",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp-adapter 监听已就绪且 mcp.enabled 已开启",
+      "pass": true,
+      "detail": "http://127.0.0.1:56126/mcp"
+    },
+    {
+      "name": "Run A 外部 Claude Code 正常退出并输出结构化结果",
+      "pass": true,
+      "detail": "exit=0,turns=9,err={\"is_error\":false,\"num_turns\":9,\"duration_ms\":25706,\"total_cost_usd\":0.33844500000000005}"
+    },
+    {
+      "name": "Run A 全程通过 mcp__aw__* MCP 工具操作(无 Bash 绕过调用)",
+      "pass": true,
+      "detail": "mcpToolCalls=5(aw_status,aw_login,aw_sim_twin_build,aw_onboarding_provision,aw_line_list),bashCalls=0"
+    },
+    {
+      "name": "平台 REST 独立复核:外部 harness 创建的产线真实存在于平台且为模拟测试线",
+      "pass": true,
+      "detail": "id=ln-f028bef5,name=EXT-CLAUDE-LINE-633024,simulated=true"
+    },
+    {
+      "name": "平台 REST 复核:DCW 与 DAQ 节点均真实创建且使用 modbus-tcp(非 mock 假接)",
+      "pass": true,
+      "detail": "dcw=1(drivers=modbus-tcp),daq=1(drivers=modbus-tcp)"
+    },
+    {
+      "name": "平台 REST 复核:炉温PV 已从影子模拟器真实采集到时序样本(闭环采集发生)",
+      "pass": true,
+      "detail": "samples=2"
+    },
+    {
+      "name": "影子模拟器由内置插件 mcp-adapter 托管且归属证明有效",
+      "pass": true,
+      "detail": "[{\"port\":4011,\"status\":\"running\",\"attested\":true}]"
+    },
+    {
+      "name": "Run B 外部 Claude Code 通过 MCP 完成 Agent 查询与创建",
+      "pass": true,
+      "detail": "exit=0,mcpCalls=3,result=_list 的 fallback 路径。\n3. 已通过 aw_agent_get 读取确认：该 Agent 已写入数据库，config 中的 provider/model 与我的创建参数一致，harness 为 omp，owner 为当前用户。\n\nEXT2_RESULT agentId=58678c43-a750-4c3b-8f5c-757a642afa6e"
+    },
+    {
+      "name": "平台 REST 独立复核:外部 harness 配置的 Agent 真实落库且 config 参数正确",
+      "pass": true,
+      "detail": "id=58678c43-a750-4c3b-8f5c-757a642afa6e,harness=omp,model=test-model-v1"
+    }
+  ],
+  "summary": {
+    "pass": 14,
+    "fail": 0
+  },
+  "startedAt": "2026-12-29T05:20:18.996Z",
+  "finishedAt": "2026-12-29T05:21:12.267Z",
+  "instanceGracefulShutdown": true
+}

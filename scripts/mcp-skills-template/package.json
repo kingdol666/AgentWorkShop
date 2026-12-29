@@ -1,0 +1,15 @@
+{
+  "name": "aw-mcp-skills",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AgentWorkShop built-in skills adapted for the built-in mcp-adapter MCP plugin and stdio industrial MCP",
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/validate-skills.mjs",
+    "validate": "node scripts/validate-skills.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,8 @@
+# 追加到 ~/.codex/config.toml
+# 然后在 shell 环境设置环境变量 AW_MCP_TOKEN=<插件 MCP 接入令牌 或 平台用户 token ut-...>
+# PowerShell 持久设置: setx AW_MCP_TOKEN "<你的令牌>" (设置后重开终端)
+# bash/zsh: export AW_MCP_TOKEN="<你的令牌>"
+
+[mcp_servers.aw]
+url = "http://127.0.0.1:3920/mcp"
+bearer_token_env_var = "AW_MCP_TOKEN"

@@ -58,6 +58,8 @@
     "docs/aml.md",
     "docs/mcp.md",
     "docs/mcp.en.md",
+    "docs/mcp-adapter-design.md",
+    "docs/mcp-adapter.md",
     "docs/tui.md",
     "docs/full-test-plan.md",
     "docs/multi-harness-architecture.md",
@@ -160,7 +162,8 @@
     "game:build-models": "node scripts/build-character-models.mjs",
     "game:build-world": "node scripts/build-world-map.mjs",
     "game:build-model3d": "node scripts/build-model-3d.mjs",
-    "migrate:sessions": "node scripts/migrate-sessionless-conversations.mjs"
+    "migrate:sessions": "node scripts/migrate-sessionless-conversations.mjs",
+    "test:mcp-adapter": "tsx --tsconfig .nuxt/tsconfig.server.json --test --test-force-exit tests/mcp-adapter-server.test.ts tests/mcp-catalog-contract.test.ts tests/mcp-safety-unit.test.ts"
   },
   "lint-staged": {
     "*.{js,mjs,cjs,ts,vue}": "eslint --fix"
@@ -261,4 +264,3 @@
     ]
   }
 }
-

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "aw": {
+      "command": "node",
+      "args": ["<AGENTWORKSHOP_PACKAGE_ROOT>/mcp/aw-mcp-server.mjs"],
+      "env": {
+        "AW_BASE_URL": "http://127.0.0.1:3001",
+        "AW_MCP_ENABLED": "true",
+        "AW_TOKEN": "<REPLACE_WITH_PLATFORM_USER_TOKEN_ut_...>"
+      }
+    }
+  }
+}
