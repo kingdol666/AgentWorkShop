@@ -1,3 +1,10 @@
+## v0.39.6 — Reviewing tuning evidence and desktop upgrades (2026-12-30)
+
+- **Parameter experience.** Underpowered, confounded and unassessed trials no longer count as supporting evidence. The same rule applies to historical results. Queries distinguish missing DAQ evidence from expired raw samples.
+- **Direct writes.** History uses a fresh readback when available, then a labeled cached setpoint, otherwise an unknown value. Returning to the recipe setpoint remains visible. Expand a live write in Operations to retrieve the matching audit detail with your current access rights.
+- **Operating guide.** Follow a simulated trial through readback and review, then cite it in a later task. Both languages now link to Tuning history from Industrial operations.
+- **Desktop maintenance.** Check a Docker-free installation before and after restart and identify which project plugins need separate deployment.
+
 ## v0.39.5 — Docker-free operation and acquisition recovery (2026-12-29)
 
 - **Desktop.** Embedded mode skips Docker checks. New local installations in auto mode retain their fallback store across restarts if Docker or the Compose file was unavailable. Explicit external connections and existing managed stacks report outages and keep their original targets. Changing stores does not migrate history.

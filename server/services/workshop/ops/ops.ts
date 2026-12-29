@@ -70,11 +70,12 @@ export function recordOps(entry: Parameters<ReturnType<typeof createAuditRepo>['
     const lineId = String(entry.lineId ?? '').trim()
     // 显式域不变量:line 必须有产线锚点;缺锚点 fail-closed 降级 system,不得静默混入产线日志
     const scope = normalizeAuditScope(lineId, entry.scope)
-    const normalized = { ...entry, lineId, scope }
+    // 审计落库与后续 WS 摘要须共用同一毫秒，展开时按此时刻精确查回。
+    const normalized = { ...entry, lineId, scope, at: entry.at ?? new Date().toISOString() }
     getOps()?.audit.append(normalized)
     if (scope !== 'line') return
     broadcastSceneEvent('ops.log', {
-      at: normalized.at ?? new Date().toISOString(),
+      at: normalized.at,
       actor: normalized.actor,
       actorName: normalized.actorName ?? '',
       actorKind: normalized.actorKind ?? 'user',

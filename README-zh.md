@@ -30,11 +30,11 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.5（已发布 2026-12-29）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.5)。
+当前源码版本：**v0.39.6（已发布 2026-12-30）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.6)。
 
-**0.39.5 更新**　桌面版自带 Node.js，默认用 SQLite、进程内队列和磁盘文件完成本机采集，无需 Docker。新建单机的自动回退会跨重启保留。采集页面区分传输丢弃和写库丢弃。[查看变更记录](./changelog.md)
+**0.39.6 更新**　[复核调控历史](./docs/site/guide/tuning-history.md)，追溯每次试验的参数、回读和效果。证据不足时，Agent 应保留不确定性。[查看变更记录](./changelog.md)
 
-已有外置库断线时请先恢复原服务。切换存储不会迁移历史数据。外部模型仍需对应服务，Python 训练任务需另备运行环境和模型文件。[选择部署模式](./docs/site/guide/getting-started.md)
+**桌面端无需 Docker。** Windows 安装包自带 Node.js，默认用 SQLite、进程内队列和磁盘文件存储数据。更新时请预留采集中断窗口，重启后核对运行批次、在线点数和最新采样时间。已有外置库断线时请先恢复原服务。切换存储不会迁移历史数据。外部模型仍需对应服务，Python 训练任务需另备运行环境和模型文件。[选择部署模式](./docs/site/guide/getting-started.md)
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 

@@ -43,7 +43,7 @@ export interface ExperienceClaim {
   unit: string
   direction: 'increase' | 'decrease' | 'stable' | 'nonmonotonic'
   condition: string
-  polarity: 'support' | 'refute'
+  polarity: 'support' | 'refute' | 'unknown'
 }
 
 /**

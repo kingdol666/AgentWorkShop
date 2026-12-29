@@ -9,7 +9,7 @@
 >
 > Applies to: plugin system v2 has been available since **v0.7.29** (frontend component
 > injection / plugin settings / plugin i18n / runtime services surface); this document
-> describes **v0.39.5**. `ctx.sdkVersion` is currently `0.3.0`.
+> describes **v0.39.6**. `ctx.sdkVersion` is currently `0.3.0`.
 
 ## 1. Folder layout & quick start
 
@@ -43,6 +43,12 @@ The host scans `builtin` → `project` → `user` and keeps the **first** match 
 | `user` | `$AW_HOME/plugins/<name>/index.mjs` (default `~/.AgentWorkShop/plugins`) | user-level, shared across projects |
 
 Precedence is **builtin > project > user** (the host scans first-wins and de-duplicates through a `seen` set). Mind the direction: the CLI command registry (`cli/core/registry.mjs`) is **last-wins**, i.e. project > user > builtin — the two are opposite and must not be inferred from each other. `aw plugin list` and `aw plugin enable|disable` use this same order, so a toggle always hits the plugin you see.
+
+### Moving from a source checkout to the desktop app
+
+The desktop package includes the five built-in plugins above and the `rsi-interface-beta` project plugin. Deploy other project plugins separately. For example, `daq-vector-demo` and `twin-thermal-demo` are samples. The `idd-closedloop-bridge` plugin requires project-specific configuration.
+
+A reused data directory can retain old tool registrations. Check each plugin's source, version and load status in the desktop plugin manager. If needed, install the reviewed plugin directory and its dependencies under the instance's `$AW_HOME/plugins/<name>/`. Restart, check the plugin status again and run a read-only call. An MCP tool name alone cannot confirm that its project plugin is available.
 
 ### Enable/disable state file
 

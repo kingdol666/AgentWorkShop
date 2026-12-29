@@ -62,9 +62,12 @@ function showLatest() {
   history.value = undefined
 }
 
-function toggle(key: string) {
+function toggle(key: string, row: OpsLogRow) {
   expandedId.value = expandedId.value === key ? '' : key
-  if (expandedId.value) freeze()
+  if (expandedId.value) {
+    freeze()
+    emit('expand', row)
+  }
   else if (page.value === 1 && !pendingCount.value) history.value = undefined
 }
 
@@ -108,7 +111,7 @@ function statsPairs(): Array<{ key: OperationCategory, count: number }> {
   return CAT_ORDER.filter(c => out[c]).map(c => ({ key: c, count: out[c] ?? 0 }))
 }
 
-const emit = defineEmits<{ filter: [key: OperationCategory] }>()
+const emit = defineEmits<{ filter: [key: OperationCategory], expand: [row: OpsLogRow] }>()
 /** 统计 chip 点击 = 按该分类筛选(此前注释自认"留待后续"的死交互,2026-11-06 启用) */
 function onStatClick(key: OperationCategory): void {
   emit('filter', key)
@@ -180,9 +183,9 @@ function onStatClick(key: OperationCategory): void {
       >
         <button
           class="op-main"
-          :disabled="!row.detailJson"
+          :disabled="!row.detailJson && !(row.id === 0 && receipt)"
           :aria-expanded="expandedId === key"
-          @click="toggle(key)"
+          @click="toggle(key, row)"
         >
           <span class="op-icon">
             <span :class="CATEGORY_ICONS[catOf(row)]" />
@@ -222,7 +225,7 @@ function onStatClick(key: OperationCategory): void {
           >{{ formatLocalStamp(row.at).slice(0, 10) }} <b>{{ formatLocalClock(row.at) }}</b></time>
         </button>
         <pre
-          v-if="expandedId === key && row.detailJson"
+          v-if="expandedId === key"
           class="op-detail mono"
         >{{ row.action }} · {{ row.targetId }}
         {{ detailOf(row) || $t('operations.noDetail') }}</pre>

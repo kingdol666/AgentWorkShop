@@ -124,3 +124,55 @@ test('parameter handbook is structured and cites interventions', () => {
   assert.ok(handbook.markdown.includes('intervention='))
   assert.ok(handbook.sourceCount >= 1)
 })
+
+test('inconclusive interventions remain unknown in the claim, version and evidence', () => {
+  for (const verdict of ['underpowered', 'confounded', 'unassessed', 'no_resolvable_effect'] as const) {
+    const eventId = `intv-${verdict}`
+    const memoryId = makeExperience(`exp:int:${eventId}`)
+    const out = recordParameterClaim(db, { memoryId, fact: { ...fact, eventId, verdict } })
+    assert.ok(out?.versionId)
+    const expected = verdict === 'no_resolvable_effect' ? 'refute' : 'unknown'
+    const item = queryParameterExperience(db, { scopeLineIds: ['L1'], verdict })[0]!
+    assert.equal(item.polarity, expected)
+    assert.equal(getVersion(db, out.versionId)!.claim.polarity, expected)
+    const row = db.prepare('SELECT evidence_json FROM experience_versions WHERE version_id = ?').get(out.versionId)!
+    assert.equal(JSON.parse(String(row.evidence_json))[0].polarity, expected)
+  }
+})
+
+test('legacy inconclusive support is corrected on read without inventing DAQ evidence', () => {
+  const memoryId = makeExperience('exp:int:intv-old')
+  recordParameterClaim(db, { memoryId, fact: { ...fact, eventId: 'intv-old', verdict: 'confounded', nodeId: 'old' } })
+  db.prepare(`UPDATE experience_claims SET polarity = 'support' WHERE memory_id = ?`).run(memoryId)
+  const [item] = queryParameterExperience(db, { scopeLineIds: ['L1'], nodeId: 'old' })
+  assert.equal(item?.polarity, 'unknown')
+  assert.equal(item?.daq, null)
+})
+
+test('non-integer and non-numeric limits cannot break parameter retrieval', () => {
+  const filter = { scopeLineIds: ['L1'], nodeId: 'limit-probe' }
+  for (const eventId of ['intv-limit-1', 'intv-limit-2']) {
+    const memoryId = makeExperience(`exp:int:${eventId}`)
+    recordParameterClaim(db, { memoryId, fact: { ...fact, eventId, nodeId: filter.nodeId } })
+  }
+  assert.equal(queryParameterExperience(db, { ...filter, limit: 1.5 }).length, 1)
+  assert.equal(queryParameterExperience(db, { ...filter, limit: Number.NaN }).length, 2)
+})
+
+test('legacy incomplete estimates are downgraded in the view only', () => {
+  const filter = { scopeLineIds: ['L1'], nodeId: 'missing-ci' }
+  const memoryId = makeExperience('exp:int:intv-missing-ci')
+  const out = recordParameterClaim(db, { memoryId, fact: { ...fact, eventId: 'intv-missing-ci', nodeId: filter.nodeId } })
+  assert.ok(out?.versionId)
+  db.prepare('UPDATE experience_claims SET ci_high = NULL WHERE memory_id = ?').run(memoryId)
+  const raw = () => db.prepare('SELECT * FROM experience_claims WHERE memory_id = ?').get(memoryId)
+  const before = raw()
+  assert.equal(before?.claim_status, 'structured')
+  const [item] = queryParameterExperience(db, filter)
+  assert.equal(item?.polarity, 'unknown')
+  assert.equal(item?.claimStatus, 'unverified')
+  assert.deepEqual(raw(), before)
+  assert.equal(getVersion(db, out.versionId)!.claim.polarity, 'support')
+  db.prepare(`UPDATE experience_claims SET claim_status = 'legacy-unverified' WHERE memory_id = ?`).run(memoryId)
+  assert.equal(queryParameterExperience(db, { ...filter, includeLegacy: true })[0]?.claimStatus, 'legacy-unverified')
+})

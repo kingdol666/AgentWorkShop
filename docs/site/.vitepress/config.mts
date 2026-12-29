@@ -4,7 +4,7 @@ import { defineConfig } from 'vitepress'
 const zhNav = [
   { text: '开始', link: '/guide/getting-started', activeMatch: '/guide/(getting-started|first-session|configuration)' },
   { text: '工作台', link: '/guide/harness-ui', activeMatch: '/guide/(harness-ui|channels-sessions|projects|memory-|multi-harness|agent-prefabs|rsi|governed-learning)' },
-  { text: '产线', link: '/guide/line-integration', activeMatch: '/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-)' },
+  { text: '产线', link: '/guide/line-integration', activeMatch: '/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-|tuning-history)' },
   { text: '开发', items: [
     { text: 'CLI', link: '/cli/' }, { text: 'SDK', link: '/sdk/' }, { text: '插件', link: '/plugins/' },
     { text: '配置参考', link: '/guide/configuration' },
@@ -14,7 +14,7 @@ const zhNav = [
 const enNav = [
   { text: 'Start', link: '/en/guide/getting-started', activeMatch: '/en/guide/(getting-started|first-session|configuration)' },
   { text: 'Workbench', link: '/en/guide/harness-ui', activeMatch: '/en/guide/(harness-ui|channels-sessions|projects|memory-|multi-harness|agent-prefabs|rsi|governed-learning)' },
-  { text: 'Industrial', link: '/en/guide/line-integration', activeMatch: '/en/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-)' },
+  { text: 'Industrial', link: '/en/guide/line-integration', activeMatch: '/en/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-|tuning-history)' },
   { text: 'Developers', items: [
     { text: 'CLI', link: '/en/cli/' }, { text: 'SDK', link: '/en/sdk/' }, { text: 'Plugins', link: '/en/plugins/' },
     { text: 'Configuration', link: '/en/guide/configuration' },
@@ -86,7 +86,7 @@ const enGuide = [
 const guideSections = [
   { zh: '快速开始', en: 'Get started', pages: ['getting-started', 'first-session', 'configuration'] },
   { zh: 'Agent 工作台', en: 'Agent Workbench', pages: ['harness-ui', 'channels-sessions', 'multi-harness', 'projects', 'agent-prefabs', 'memory-lifecycle', 'memory-graph', 'rsi', 'governed-learning', 'idd-rag-plugins'] },
-  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'connection-protocol', 'line-permissions', 'hitl', 'recipe-versions'] },
+  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'connection-protocol', 'line-permissions', 'hitl', 'recipe-versions', 'tuning-history'] },
   { zh: '数据与建模', en: 'Data and modeling', pages: ['eda', 'custom-api', 'storage', 'analysis-reports', 'aml', 'ontology'] },
   { zh: '版本与许可', en: 'Releases and license', pages: ['changelog', 'license'] },
 ]

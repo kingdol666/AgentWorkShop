@@ -45,6 +45,8 @@ export interface TuningChange {
   templateRef?: string
   unit?: string
   fromValue: number | null
+  /** 单点写前来源；旧档案和配方差异无此字段。 */
+  fromSource?: 'readback' | 'setpoint' | null
   toValue: number
   delta: number | null
   min?: number | null
@@ -59,6 +61,7 @@ export interface TuningAttempt {
   templateRef?: string
   requestedValue: number
   baselineValue?: number | null
+  baselineSource?: TuningChange['fromSource']
   actualValue?: number | null
   readbackValue?: number | null
   transportAck?: string | null

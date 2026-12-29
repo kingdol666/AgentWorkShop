@@ -53,10 +53,9 @@ function targetDirectionOf(criterion: Record<string, unknown> | null | undefined
   return 'unknown'
 }
 
-function polarityOf(verdict: InterventionFact['verdict'], estimatePresent: boolean): 'support' | 'refute' | 'unknown' {
+function polarityOf(verdict: string, estimatePresent: boolean): ParameterClaim['polarity'] {
   if (verdict === 'no_resolvable_effect') return 'refute'
-  if (verdict === 'identifiable_effect' && !estimatePresent) return 'unknown'
-  return 'support'
+  return verdict === 'identifiable_effect' && estimatePresent ? 'support' : 'unknown'
 }
 
 /**
@@ -100,7 +99,7 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
     unit: fact.unit ?? '',
     direction: directionOf(fact.fromValue, fact.toValue),
     condition: fact.hypothesis ?? '',
-    polarity: polarityOf(verdict, estimatePresent) as ParameterClaim['polarity'],
+    polarity: polarityOf(verdict, estimatePresent),
     lineId,
     nodeId: fact.nodeId ?? '',
     nodeName: fact.nodeName ?? '',
@@ -124,11 +123,6 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
     claimStatus,
   }
 
-  const polarity: EvidenceRef['polarity'] = verdict === 'no_resolvable_effect'
-    ? 'refute'
-    : (verdict === 'underpowered' || verdict === 'confounded' || verdict === 'unassessed' || identifiableWithoutEstimate)
-        ? 'unknown'
-        : 'support'
   const evidence: EvidenceRef = {
     id: `intv:${fact.eventId}`,
     sourceKind: 'task',
@@ -138,7 +132,7 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
     supportUnitId: fact.recipeRunId ? `run:${fact.recipeRunId}` : `event:${fact.eventId}`,
     ...(fact.taskId ? { taskId: fact.taskId } : {}),
     ...(fact.recipeRunId ? { runId: fact.recipeRunId } : {}),
-    polarity,
+    polarity: claim.polarity,
   }
 
   let versionId = ''
@@ -314,7 +308,8 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
     }
     where.push(ors.length > 0 ? `(${ors.join(' OR ')})` : '(1=0)')
   }
-  const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200)
+  const requested = filter.limit ?? 50
+  const limit = Number.isFinite(requested) ? Math.min(Math.max(Math.trunc(requested), 1), 200) : 50
   const rows = db.prepare(
     `SELECT c.*, m.title, m.content, m.channel_id AS channelId, m.status AS memory_status,
             v.lifecycle, v.deployment,
@@ -340,6 +335,17 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
     }
     const pre = parse(r.pre_stats_json)
     const post = parse(r.post_stats_json)
+    const verdict = String(r.verdict ?? 'unassessed')
+    const estimate = {
+      effect: typeof r.effect === 'number' ? r.effect : null,
+      ciLow: typeof r.ci_low === 'number' ? r.ci_low : null,
+      ciHigh: typeof r.ci_high === 'number' ? r.ci_high : null,
+    }
+    // 旧记录可能把欠功效或混杂标为支持。只降级冲突的投影，保留原始不可变版本。
+    const estimatePresent = hasStatisticalEstimate(estimate)
+    const expected = polarityOf(verdict, estimatePresent)
+    const status = String(r.claim_status ?? 'unverified')
+    const unverified = verdict === 'unassessed' || (verdict === 'identifiable_effect' && !estimatePresent)
     return {
       claimId: String(r.claim_id ?? ''),
       memoryId: String(r.memory_id ?? ''),
@@ -360,13 +366,11 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
       direction: String(r.direction ?? 'stable'),
       targetMetric: String(r.target_metric ?? ''),
       targetDirection: String(r.target_direction ?? 'unknown'),
-      effect: typeof r.effect === 'number' ? r.effect : null,
-      ciLow: typeof r.ci_low === 'number' ? r.ci_low : null,
-      ciHigh: typeof r.ci_high === 'number' ? r.ci_high : null,
+      ...estimate,
       mde: typeof r.mde === 'number' ? r.mde : null,
-      verdict: String(r.verdict ?? 'unassessed'),
-      polarity: String(r.polarity ?? 'support'),
-      claimStatus: String(r.claim_status ?? 'structured'),
+      verdict,
+      polarity: r.polarity === expected ? expected : 'unknown',
+      claimStatus: unverified && status === 'structured' ? 'unverified' : status,
       memoryStatus: String(r.memory_status ?? ''),
       lifecycle: String(r.lifecycle ?? ''),
       deployment: String(r.deployment ?? 'none'),
@@ -374,7 +378,7 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
       daqEvidenceId: String(r.daq_evidence_id || r.resolved_daq_evidence_id || ''),
       runId: String(r.run_id ?? ''),
       observedAt: String(r.observed_at ?? ''),
-      daq: r.intervention_id
+      daq: r.resolved_daq_evidence_id
         ? {
             preMean: typeof pre.mean === 'number' ? pre.mean : null,
             postMean: typeof post.mean === 'number' ? post.mean : null,

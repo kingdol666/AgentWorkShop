@@ -84,7 +84,7 @@ export interface DispatchCaptureInput {
   baselineVersion?: number | null
   overrides?: Array<{ nodeId: string, value: number }>
   trial?: boolean
-  direct?: boolean
+  direct?: TuningChange
   rollback?: boolean
   trigger?: TuningTrigger
   origin?: BeginTuningActionInput['origin']
@@ -104,6 +104,7 @@ export interface DispatchCaptureInput {
 export interface TuningCaptureHandle {
   actionId: string
   baseline: TuningParamSnapshot[]
+  direct?: TuningChange
   token: string
 }
 
@@ -115,15 +116,17 @@ export function captureDispatchStart(input: DispatchCaptureInput): TuningCapture
     const line = getDcwLineRepo().byId(input.recipe.lineId)
     const environment = input.environment ?? environmentFromLine(line)
     const baseline = cloneParams(input.baselineSnapshot ?? input.recipe.params)
-    const effective = effectiveParams(input.recipe, input.overrides)
-    const changes: TuningChange[] = diffParams(baseline, effective)
+    // 单点写的前态与配方基准各自冻结。回到配方值也可能是一次真实调整。
+    const changes = input.direct
+      ? [input.direct]
+      : diffParams(baseline, effectiveParams(input.recipe, input.overrides))
     const lineRun = input.lineRun === undefined ? getActiveLineRun(input.recipe.lineId) : input.lineRun
     const kind: TuningKind = input.rollback ? 'rollback' : input.trial ? 'trial' : input.direct ? 'direct' : 'apply'
     const actionId = input.actionId
     const meta = input.actor
     const existing = actionId ? db.prepare('SELECT id FROM tuning_records WHERE id = ?').get(actionId) : undefined
     if (existing && actionId) {
-      return { actionId, baseline, token: actionId }
+      return { actionId, baseline, direct: input.direct, token: actionId }
     }
     const begin: BeginTuningActionInput = {
       actionId,
@@ -159,7 +162,7 @@ export function captureDispatchStart(input: DispatchCaptureInput): TuningCapture
     if (input.approvalIds?.length) {
       appendTuningRefs(db, handle.actionId, { approvalIds: input.approvalIds }, 'approvals')
     }
-    return { actionId: handle.actionId, baseline, token: handle.actionId }
+    return { actionId: handle.actionId, baseline, direct: input.direct, token: handle.actionId }
   }
   catch (err) {
     console.warn('[tuning-history] captureDispatchStart failed (control unaffected):', err instanceof Error ? err.message : String(err))
@@ -282,7 +285,9 @@ export function captureDirectFinish(handle: TuningCaptureHandle | null | undefin
   const db = dbOrNull()
   if (!db || isTuningHistoryDisabled()) return
   try {
-    const baselineValue = input.nodeId ? handle.baseline.find(p => p.nodeId === input.nodeId)?.value ?? null : null
+    const baselineValue = handle.direct
+      ? handle.direct.fromValue
+      : handle.baseline.find(p => p.nodeId === input.nodeId)?.value ?? null
     const verified = input.ok && (input.ack === 'readback-verified') && input.readback != null && Number.isFinite(Number(input.readback))
     const status: TuningAttempt['status'] = verified ? 'verified' : input.ok ? (input.ack === 'unverified' ? 'unknown' : 'unverified') : 'failed'
     const at = input.at ?? new Date().toISOString()
@@ -291,6 +296,7 @@ export function captureDirectFinish(handle: TuningCaptureHandle | null | undefin
       nodeId: input.nodeId,
       requestedValue: input.requestedValue,
       baselineValue,
+      ...(handle.direct ? { baselineSource: handle.direct.fromSource } : {}),
       actualValue: verified ? Number(input.readback) : null,
       readbackValue: verified ? Number(input.readback) : null,
       transportAck: input.ack ?? null,

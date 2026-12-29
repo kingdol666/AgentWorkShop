@@ -30,11 +30,11 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.5 (released 2026-12-29)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.5).
+Current source version: **v0.39.6 (released 2026-12-30)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.6).
 
-**New in 0.39.5**  The desktop app bundles Node.js and uses SQLite, an in-process queue and local files by default. No Docker is required. Automatic fallback on a new machine persists across restarts. DAQ reports transport and storage drops separately. [Read the changelog](./docs/site/en/guide/changelog.md)
+**New in 0.39.6**  [Review tuning history](./docs/site/en/guide/tuning-history.md) to trace each trial from its requested values through readback and effect assessment. Agents should flag inconclusive evidence when reusing prior work. [Read the changelog](./docs/site/en/guide/changelog.md)
 
-Restore the original service if an external database goes offline. Switching stores does not migrate history. External models need their own provider. Python training requires its runtime and model files. [Choose a deployment mode](./docs/site/en/guide/getting-started.md)
+**The desktop app runs without Docker.** The Windows installer bundles Node.js and defaults to SQLite, an in-process queue and local files. Schedule a sampling interruption for upgrades, then check the active run, online count and latest sample times. Restore the original service if an external database goes offline. Switching stores does not migrate history. External models need their own provider. Python training requires its runtime and model files. [Choose a deployment mode](./docs/site/en/guide/getting-started.md)
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
 
