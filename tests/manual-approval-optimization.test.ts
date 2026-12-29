@@ -118,14 +118,14 @@ for (const decision of ['denied', 'expired', 'approved'] as const) {
     const approvals = getToolApprovals()
     const request = approvals.request.bind(approvals)
     t.mock.method(approvals, 'request', (id, nodeId, kind, detail) => {
-      const result = request(id, nodeId, kind, detail, { timeoutMs: 20 })
+      const result = request(id, nodeId, kind, detail, { timeoutMs: decision === 'expired' ? 20 : 5_000 })
       if (decision !== 'expired') {
         const pending = approvals.listPending(id).find(a => a.nodeId === nodeId)!
         approvals.decide(pending.id, decision === 'approved', decision === 'approved' ? '允许测试' : '不同意测试')
       }
       return result
     })
-    // Fast-forward only the process-settling delay; approval timers use their real 20 ms timeout.
+    // Keep the expiry case at 20 ms. Only the settling delay is accelerated.
     const setTimeout = globalThis.setTimeout
     let settleWaits = 0
     t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) => {
@@ -191,13 +191,15 @@ for (const failure of ['cancelled', 'driver-failure', 'post-dispatch-exception']
     const approvals = getToolApprovals()
     const request = approvals.request.bind(approvals)
     t.mock.method(approvals, 'request', (id, nodeId, kind, detail) => {
-      const result = request(id, nodeId, kind, detail, { timeoutMs: 20 })
+      const result = request(id, nodeId, kind, detail, { timeoutMs: 10_000 })
       const pending = approvals.listPending(id).find(a => a.nodeId === nodeId)!
       approvals.decide(pending.id, true, '允许测试')
       return result
     })
     const pending = runWithExecutionScope(scope, () => toolOptimizationExplore(agentId, { control_node_id: node.id, target_node_id: `dq-${failure}`, direction: 'up', step: 1, settle_seconds: 10 }))
-    await started
+    // Fail on an early approval error instead of waiting forever for a driver that never ran.
+    await Promise.race([started, pending])
+    assert.equal(write.mock.callCount(), 1, 'exploration ended before driver entry')
     if (failure === 'cancelled') abort.abort()
     release()
     const result = await pending

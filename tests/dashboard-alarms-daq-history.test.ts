@@ -130,6 +130,7 @@ const alarm: DaqAlarmRow = {
 const backupAlarm = { ...alarm, id: 'alarm-b', nodeName: 'Backup press' }
 
 type AlarmResponse = { alarms: DaqAlarmRow[] } | { acked: boolean, id: string }
+  | { nodes: object[], controller: object } | { frames: object[] }
 
 function setupDaqAlarms() {
   const requests: Array<ReturnType<typeof deferred<AlarmResponse>> & { path: string, method?: string }> = []
@@ -154,14 +155,81 @@ function setupDaqAlarms() {
     },
   }, { globalThis: {} }) as { useDaqStream: typeof useDaqStream }
   const daq = useDaq()
+  const loadNodes = daq.load
   daq.load = async () => {}
   daq.loaded = true
   const emit = (type: string, payload: unknown) => {
     assert.ok(handler, 'DAQ must subscribe before receiving updates')
     handler({ type, payload })
   }
-  return { useDaq, requests, emit }
+  return { useDaq, requests, emit, loadNodes }
 }
+
+test('DAQ snapshots preserve concurrent node additions, removals and line changes', async (t) => {
+  const { useDaq, requests, emit, loadNodes } = setupDaqAlarms()
+  const daq = useDaq()
+  t.after(daq.ensureWsFeed())
+  const original = { id: 'n', lineId: 'a', templateRef: 'test' }
+  const removed = { ...original, id: 'removed' }
+  const added = { ...original, id: 'added' }
+  emit('daq.node.changed', { op: 'added', node: original })
+  daq.nodeById('n')!.hist.push(19)
+  emit('daq.frame', { ...original, nodeId: 'n', kind: 'vector', at: '2026-12-12T00:00:00Z' })
+  const load = loadNodes()
+  const history = daq.fetchFrames('n')
+  emit('daq.node.changed', { op: 'updated', node: { ...original, lineId: 'b' } })
+  emit('daq.node.changed', { op: 'added', node: added })
+  emit('daq.node.changed', { op: 'removed', node: removed })
+  requests[0]!.resolve({ nodes: [original, removed], controller: {} })
+  requests[1]!.resolve({ frames: [{ at: 1, lineId: 'a' }] })
+  await Promise.all([load, history])
+  assert.equal(daq.nodeById('removed'), undefined)
+  assert.equal(daq.nodeById('added')?.lineId, 'a')
+  assert.equal(daq.nodeById('n')?.lineId, 'b')
+  assert.deepEqual(daq.nodeById('n')?.hist, [])
+  assert.deepEqual(daq.framesOf('n'), [])
+})
+
+test('DAQ frame refresh merges live frames, respects line and limit, and cannot repopulate a removed node', async (t) => {
+  const { useDaq, requests, emit } = setupDaqAlarms()
+  const daq = useDaq()
+  t.after(daq.ensureWsFeed())
+  const node = { id: 'n', lineId: 'a', templateRef: 'test', quality: 'stale', staleSince: '2026-12-11T00:00:00Z' }
+  emit('daq.node.changed', { op: 'added', node })
+  const history = daq.fetchFrames('n', { limit: 2 })
+  const at = '2026-12-12T00:00:00Z'
+  emit('daq.frame', { ...node, nodeId: 'n', kind: 'vector', at, state: 'warn', metrics: { avg: 0 } })
+  requests[0]!.resolve({ frames: [{ at: 3, lineId: 'b' }, { at: 2, lineId: 'a' }, { at: 1, lineId: 'a' }] })
+  assert.deepEqual((await history).map(frame => frame.at), [Date.parse(at), 2])
+  assert.equal(daq.nodeById('n')?.quality, 'good')
+  assert.equal(daq.nodeById('n')?.staleSince, null)
+  assert.equal(daq.nodeById('n')?.state, 'warn')
+  const deleted = daq.fetchFrames('n')
+  emit('daq.node.changed', { op: 'removed', node })
+  requests[1]!.resolve({ frames: [{ at: 1, lineId: 'a' }] })
+  await deleted
+  assert.deepEqual(daq.framesOf('n'), [])
+})
+
+test('DAQ ignores superseded snapshot failures and stale frame responses', async (t) => {
+  const { useDaq, requests, loadNodes } = setupDaqAlarms()
+  const daq = useDaq()
+  t.after(daq.ensureWsFeed())
+  const oldLoad = loadNodes()
+  const newLoad = loadNodes()
+  requests[1]!.resolve({ nodes: [{ id: 'n', lineId: '' }], controller: {} })
+  await newLoad
+  requests[0]!.reject(new Error('stale failure'))
+  await oldLoad
+  assert.equal(daq.error, '')
+  const oldHistory = daq.fetchFrames('n')
+  const newHistory = daq.fetchFrames('n')
+  requests[3]!.resolve({ frames: [{ at: 2, lineId: null }] })
+  await newHistory
+  requests[2]!.resolve({ frames: [{ at: 1, lineId: null }] })
+  await oldHistory
+  assert.deepEqual(daq.framesOf('n').map(frame => frame.at), [2])
+})
 
 test('DAQ drops late and foreign samples and clears the previous error on recovery', async (t) => {
   const { useDaq, emit } = setupDaqAlarms()

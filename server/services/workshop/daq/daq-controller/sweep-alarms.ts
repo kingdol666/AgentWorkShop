@@ -45,12 +45,12 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
     }
     const total = rts.length
     if (!total) return
-    let started = 0
+    const ready: DaqNodeRuntime[] = []
     let examined = 0
     // 轮转游标 + 到期预判:派发额度有限时,固定从表头遍历会让表尾节点永久饿死
     // (新入表节点排在最后 → 永远轮不到)。游标保证有限拍内覆盖全表,isDue 保证
     // 未到期节点不占用额度(否则表头节点每拍吃满额度,即便它们无样本可采)。
-    for (let i = 0; i < total && started < budget; i++) {
+    for (let i = 0; i < total && ready.length < budget; i++) {
       const rt = rts[(this.sweepCursor + i) % total]!
       examined = i + 1
       try {
@@ -65,12 +65,18 @@ export abstract class DaqControllerSweepAlarms extends DaqControllerIngest {
         log.error(`[daq] 节点 ${rt.node.id} 到期判定异常(已隔离):`, err)
         continue
       }
+      ready.push(rt)
+    }
+    // 部分扫描接着未检查的位置，全表扫描也轮换起点，打破同一时点的固定先后顺序。
+    this.sweepCursor = (this.sweepCursor + (examined === total ? 1 : examined)) % total
+    // 共享连接的并发额度可能远小于网关预算。只对本拍到期候选稳定排序，
+    // 让背压跳过的节点优先于刚采过的节点，不依赖驱动阈值或异步入库时点。
+    ready.sort((a, b) => a.lastSampleCompletedAt === b.lastSampleCompletedAt ? 0 : a.lastSampleCompletedAt - b.lastSampleCompletedAt)
+    for (const rt of ready) {
       this.samplingInFlight += 1
-      started += 1
       void rt.tick(now).catch(() => { /* 单节点采样异常已在 runtime 内隔离 */ })
         .finally(() => { this.samplingInFlight -= 1 })
     }
-    this.sweepCursor = (this.sweepCursor + examined) % total
   }
 
   /** 定时器回调内的安全包裹:异常只记日志,绝不冒泡到进程级 */

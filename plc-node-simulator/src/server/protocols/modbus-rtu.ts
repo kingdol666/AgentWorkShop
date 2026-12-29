@@ -29,7 +29,9 @@ function parseFrame(mode: string, buf: Buffer): { frame: Pending, consumed: numb
     // slaveAddr(1) + fc(1) + data + crc(2);读请求最小 8 字节
     if (buf.length < 4) return null
     const fc = buf[1]
-    const need = (fc === 0x03 || fc === 0x04 || fc === 0x06) ? 8 : fc === 0x10 ? 9 + (buf[6] ?? 0) * 2 : 4
+    if (fc === 0x10 && buf.length < 7) return null
+    // FC16 的 byteCount 已是数据字节数,不再乘寄存器字宽。
+    const need = (fc === 0x03 || fc === 0x04 || fc === 0x06) ? 8 : fc === 0x10 ? 9 + buf[6] : 4
     if (buf.length < need) return null
     const payload = buf.subarray(0, need - 2)
     const crc = buf.readUInt16LE(need - 2)
@@ -50,6 +52,8 @@ function parseFrame(mode: string, buf: Buffer): { frame: Pending, consumed: numb
 }
 
 function parsePdu(unitId: number, fc: number, pdu: Buffer): Pending {
+  const invalid = { unitId, fc: 0, start: 0, count: 0 }
+  if (pdu.length < 4) return invalid
   if (fc === 0x03 || fc === 0x04) {
     return { unitId, fc, start: (pdu[0] << 8) | pdu[1], count: (pdu[2] << 8) | pdu[3] }
   }
@@ -59,6 +63,7 @@ function parsePdu(unitId: number, fc: number, pdu: Buffer): Pending {
   if (fc === 0x10) {
     const start = (pdu[0] << 8) | pdu[1]
     const count = (pdu[2] << 8) | pdu[3]
+    if (count === 0 || pdu[4] !== count * 2 || pdu.length !== 5 + pdu[4]) return invalid
     const values: number[] = []
     // FC16 PDU: start(2)+count(2)+byteCount(1)+data —— data 从 pdu[5] 起;
     // 曾错用 pdu[6](把 byteCount 当数据高位字的高字节)→ RTU 写恒写入错值/0
@@ -109,12 +114,24 @@ export async function startModbusRtu(node: DeviceNode): Promise<ProtocolHandle> 
   const port = node.config.port ?? 15041
   const mode = (node.config as Record<string, unknown>).rtuMode === 'raw-rtu' ? 'raw-rtu' : 'mbap'
   const unitId = node.config.unitId ?? 1
+  const clients = new Set<net.Socket>()
+  let stopped = false
 
   const listenOnce = (): Promise<net.Server> => new Promise((resolve, reject) => {
     const server = net.createServer((sock) => {
+      if (stopped || faultWindowActive(node)) {
+        sock.destroy()
+        return
+      }
+      clients.add(sock)
+      sock.once('close', () => clients.delete(sock))
       let buf = Buffer.alloc(0)
       sock.on('error', (err) => console.error(`[modbus-rtu ${node.name}] socket error:`, (err as Error).message))
       sock.on('data', (d) => {
+        if (stopped || faultWindowActive(node) || typeof d === 'string') {
+          sock.destroy()
+          return
+        }
         buf = Buffer.concat([buf, d])
         while (buf.length >= 4) {
           const parsed = parseFrame(mode, buf)
@@ -141,43 +158,46 @@ export async function startModbusRtu(node: DeviceNode): Promise<ProtocolHandle> 
         }
       })
     })
-    server.once('error', reject)
-    server.listen(port, host, () => resolve(server))
-    setTimeout(() => reject(new Error(`RTU 从站 ${host}:${port} 监听超时`)), 8000)
+    const timeout = setTimeout(() => {
+      server.close()
+      reject(new Error(`RTU 从站 ${host}:${port} 监听超时`))
+    }, 8000)
+    server.once('error', (err) => {
+      clearTimeout(timeout)
+      reject(err)
+    })
+    server.listen(port, host, () => {
+      clearTimeout(timeout)
+      resolve(server)
+    })
   })
 
   let server = await listenOnce()
-  const closeAll = () => (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.()
+  // net.Server.close 仅停止接受新连接,必须显式销毁已经连接的客户端。
+  const disconnect = () => new Promise<void>((resolve) => {
+    server.close(() => resolve())
+    for (const sock of clients) sock.destroy()
+  })
 
-  // 断链注入:故障窗内关端口,窗后重启
-  const guard = setInterval(async () => {
+  // 断链和恢复串行执行,切预设时等待正在进行的重绑,再关闭最终的监听器。
+  let transition: Promise<void> | undefined
+  const guard = setInterval(() => {
+    if (transition || stopped) return
     if (faultWindowActive(node)) {
-      if (server.listening) {
-        server.close(() => {})
-        closeAll()
-      }
+      if (server.listening) transition = disconnect()
     }
     else if (!server.listening) {
-      try {
-        server = await listenOnce()
-      }
-      catch { /* 端口仍被占,下一拍再试 */ }
+      transition = listenOnce().then((next) => { server = next }).catch(() => { /* 端口仍被占,下一拍再试 */ })
     }
+    void transition?.finally(() => { transition = undefined })
   }, 1000)
 
   return {
     close: async () => {
+      stopped = true
       clearInterval(guard)
-      // 等 close 回调(端口真正释放)再返回,否则预设切换立刻重绑同端口会 EADDRINUSE
-      await new Promise<void>((resolve) => {
-        let done = false
-        const finish = () => { if (!done) { done = true; resolve() } }
-        try {
-          closeAll()
-          server.close(() => finish())
-          setTimeout(finish, 2500)
-        } catch { finish() }
-      })
+      await transition
+      if (server.listening) await disconnect()
     },
     summary: () => ({ protocol: 'modbus-rtu', host, port, unitId, mode, signals: node.signals.length, listening: server.listening }),
   }

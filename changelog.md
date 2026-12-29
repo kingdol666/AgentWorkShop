@@ -1,4 +1,9 @@
-## v0.39.1 — R72 真实场景闭环优化实机验收与桌面 CUA 作业（2026-12-29）
+## v0.39.1 — 内置 MCP 适配插件、R72 实机验收与采集调度/模拟器修复（2026-12-29）
+
+- **内置 MCP 适配插件（#459）**：新增随包内置插件 `mcp-adapter` 自启 Streamable HTTP MCP 服务（默认 `http://127.0.0.1:3920/mcp`），支持接入令牌与平台用户 token 预检、会话主体防劫持、`mcp.enabled` 总闸热生效与热重载监听/会话交接（重载不掉线）；与 stdio `aw mcp` 共享 297 工具 `mcp/catalog`（Agent/Prefab/Skill/提示词配置、产线/DAQ/DCW/参数/配方/MES 配置、托管影子模拟器与孪生、供给/锻造/验收组合、Project/HITL/权限治理、AML 与只读本体、受控插件开发热重载）。9 个内置 skills 适配为纯 MCP 主路径并支持导出独立 skills 仓库。隔离实机 70/70 与外部 Claude Code harness 14/14 通过（模拟器证据，非物理 HIL）。
+- **共享链路采集与调度**：共享 Modbus 链路背压跳过本轮不误报离线（#457 已在基线）；扫描轮换起点、部分扫描续位，到期点中优先调度等待最久者，避免繁忙链路后排点位长期采不到数据。
+- **实时读数与帧状态**：迟到快照与历史帧不再覆盖更新的实时数据；节点换线或切换采集模板清理旧来源读数缓存；帧恢复后同步质量与错误态。
+- **PLC 模拟器修复**：修复 Modbus RTU FC16 `byteCount` 多乘字宽及分片写入解析，断链故障窗断开既有连接并串行恢复监听、切预设时彻底销毁客户端连接；MQTT 代理只向解析器传二进制数据。
 
 - **真实场景闭环验收**：在安装版桌面 0.39.0（隔离 home）+ 真实 OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash` 下完成 PLC 真实寄存器节点创建、配方 v1 开跑 3/3 独立回读、两轮真实模型受治理试验（第 1 轮冷启动查史 → Z3 216→218 keep；第 2 轮查史 + 共享记忆学习 + 非空 `historyRefs` → 218→219 无可分辨效应 uncertain）、人工裁决 `recipe_update` 固化 v2（Z3=218）与 `recipe_apply` 整批 3/3 独立回读；调控档案/查询回执/7 条语义记忆在执行中与事后可检索，全部 HITL 审批经桌面端 Computer Use 完成。 [报告](evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML 可视化](evidence/2026-12-29-r72-full-scenario/REPORT.html)
 - **诚实口径与边界**：统计判读 underpowered / uncertain / no_resolvable_effect 如实记录，未宣称统计显著改善；记录冷启动 HMI 前置条件、节点授权面收窄与并发审批防重等治理正例，以及桌面重启中断待批 HITL 的 fail-closed 清账边界；全部为软件控制器在环/SIL，非物理 HIL/生产准入，Mimosa 未执行。
@@ -153,7 +158,6 @@
 - **R66-F1 runtime fixes**: (1) `poll_messages` read-and-take could consume human `require-reply` messages in manual sessions (the old `isHumanChatDelivery` only protected group-chat deliveries carrying `x-aw-source-chat-message-id`); it is generalized to `isHumanReplyRequest` (no `from-agent` and either group-chat source or `require-reply+from-label`) and filtered in both the runtime and HostToolBridge poll paths so human follow-ups keep their own turn and land via `platformReply`; (2) diag-bridge async receipts now carry `agent.sessionId` through `startDiagnosis`/run meta/`buildReceipt`, so notices are session-validated and persisted with deterministic `pn-<runId>` + `session_id`; (3) platform-notice delivery now uses `wakeAgent` lazy rehydration instead of waking only mounted instances, so receipts/notices arriving after an idle unload start a turn automatically.
 - **R68 live acceptance**: 17/17 protocol/plugin/framework checks on the latest isolated build (Modbus TCP/RTU, OPC UA, MQTT and HTTP write/read/DAQ live 5/5, R61 config-migrated line 5/5 reads, MES REST loopback stub read/write/readback/cursor-paginated history 5 rows, S7 explicit `planned` rejection, serial plugin ready and probe honestly times out without hardware, all three plugins healthy); real `ustc/qwen-flash` production Agent job completed five-protocol `recipe_trial` batch tuning (HITL `ap-5036a893` approved, readback 252/47.5/9/29/20, five ledger anchors, run `rr-c5a57c6f`, `analysis_save` report `ar-500727d4` + shared memory, R66-F1 follow-up turn regression passed); two governed RSI exploration steps (25 s window honestly `underpowered` and retained; 40 s window ≥3× dominant period `identifiable_effect`: hold pressure 72.0→72.9 bar, effect +0.0570 g, 95% CI [0.0363,0.0777], `dcw_judge keep`, `opt-3e4c9fa3`, experience stats 5 / 1 validated+active, experience memory persisted and next 72.9→74.7 proposal generated); real TSDB batch dataset (11,298 rows) and AML `static_response@1` training job `job-mxsvv8e9-7hdtj5` done with registered candidate model `mdl-mxsvv8e9-7hdtj5`; non-line workspace landing page built by `omp` + `qwen-flash` in message mode (`landing/index.html`, 20,259 B) and extended in task mode with FAQ + mobile nav (23,831 B, task `a45bbf12` COMPLETED), rendering clean at 1440 and 390 with no console errors or horizontal overflow.
 - **Verification**: release gates (typecheck, lint/RSI redline, docs sync, README lint, CSS vars, i18n, full unit, unit-mjs, plugin lifecycle, SDK surface, skills, MCP, production build and boot smoke); R68 live evidence/report in `D:/tmp/aw-r68/`.
-
 
 ## v0.32.7 — 人类追问路由、异步回执会话戳与平台通告唤醒修复；R68 全协议/RSI/非产线实机验收（2026-12-18）
 
@@ -428,7 +432,6 @@
 - **Retire the standalone sessions view**: `Rail`, view options and number shortcuts no longer offer sessions; `?view=sessions` maps to `chat`; old session surfaces become embedded detail or are removed. Project task and session directories open `?view=chat&channel=…&session=…` and select the target once. 独立多会话视图移除，旧深链落到 chat，项目深链只选中目标一次。
 - **Verification (2026-11-26)**: an isolated production build and real Chrome UI — group chat → create session → auto-selected detail → message → back to group chat → sidebar session → rename → archive → group chat; channel unmount and archived purge confirm/cancel; 760 px no overflow, 0 page errors / 0 failed requests. Session contract **7/7**, full unit suite **2,371 tests / 2,370 pass / 0 fail / 1 skip**, eslint 0, typecheck, i18n 3,577/3,577 unresolved 0, docs 101/0 and build green. The Mimosa scan was not run this round and is **not** reported as a security pass. 隔离生产构建与真实 Chrome 验收全绿；Mimosa 本轮未运行，不冒充通过。
 
-
 ## v0.20.1 — DAQ readiness barrier, fail-closed Timescale schema and harness secret scrubbing（2026-11-25）
 
 - **DAQ time-series readiness is a real barrier**: storage reports ready only after the adapter has finished initializing, or explicitly degraded to SQLite. Collectors, flush paths and acceptance scripts wait on it; online recovery, offline retry, stale initialization and stale rollup attaches are guarded by generation checks, so a late initialization can no longer overwrite a recovered adapter or silently drop samples. If the barrier itself rejects (Timescale and SQLite both failed), the flush records the failure and still attempts the batch instead of freezing the buffer until restart. 时序库就绪门对齐真实初始化/降级；旧初始化与旧旁路装配由代次守卫；屏障拒绝只记录、不再冻结刷盘。
@@ -601,7 +604,6 @@
 - No approve, promote, actuate, control-write, or profile activation controls were added; existing UI/runtime behavior remains unchanged when Beta is absent or disabled.
 - Release notes and operational boundaries: `docs/rsi-beta-management.md`.
 
-
 ## v0.11.2 — final acceptance closeout（2026-11-12）
 
 - `recipe_trial` now rejects deterministic out-of-range and active recipe-window-invalid candidates before HITL, with no approval card, driver write, execution batch, or device mutation.
@@ -609,7 +611,6 @@
 - The PR #166 nearest-neighbor production helper has independent regression coverage for offset timestamps, exact timestamp precedence, tolerance boundary and beyond-tolerance missing values.
 - Final main `6af25a8b`: unit 1516/1516, PLC 11/11, Agent 9/9, REST/WS/MCP 75/75, Project 14/14, RSI 32/32, multi-round RSI 10/10; UI screenshots captured from the isolated production-style instance.
 - Boundaries are explicit: PLC is a digital twin, orchestration uses deterministic mock harnesses, and Mimosa full scan remained incomplete (`scanner_enobufs`); no security-pass claim is made.
-
 
 完整发布产物与逐版本说明见 GitHub Releases:<https://github.com/kingdol666/AgentWorkShop/releases>
 

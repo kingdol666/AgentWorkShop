@@ -66,6 +66,11 @@ export class DaqNodeRuntime {
     private readonly host: DaqRuntimeHost,
   ) {}
 
+  /** 供网关在到期节点间排序。真实采样完成（含通信故障）才推进，背压跳过保留原时点。 */
+  get lastSampleCompletedAt(): number {
+    return this.lastSampleAt
+  }
+
   /** 元数据变更/网关重配后重置节拍(变化即刻生效,不等旧周期到期) */
   rearm(): void {
     this.lastSampleAt = Number.NEGATIVE_INFINITY
