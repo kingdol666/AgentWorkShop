@@ -1,0 +1,147 @@
+// mcp/catalog 工具事实源契约测试:
+// 1) 命名/schema/唯一性/危险确认闸;
+// 2) 每个声明的平台 routes 必须命中 server/api 下真实非 catch-all 路由文件与 HTTP method;
+// 3) stdio(buildToolDefs)与共享 catalog 工具名集合完全一致(防双传输漂移)。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, statSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { buildCatalogTools, filterToolsByGroups } from '../mcp/catalog/index.mjs'
+import { buildToolDefs } from '../mcp/aw-mcp-server.mjs'
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const API_DIR = join(ROOT, 'server', 'api')
+
+type RouteEntry = { method: string | '*', segs: string[], source: string }
+
+function walk(dir: string): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) out.push(...walk(p))
+    else if (name.endsWith('.ts')) out.push(p)
+  }
+  return out
+}
+
+function buildRouteIndex(): RouteEntry[] {
+  const entries: RouteEntry[] = []
+  for (const file of walk(API_DIR)) {
+    const rel = relative(API_DIR, file).replace(/\\/g, '/')
+    if (rel.includes('[...path]')) continue // 兜底 404 / 插件转发 catch-all 不算具体业务路由
+    const withoutExt = rel.replace(/\.ts$/, '')
+    const parts = withoutExt.split('/')
+    const last = parts[parts.length - 1]
+    const m = last.match(/^(.*?)\.(get|post|patch|put|delete)$/)
+    if (m) {
+      const segs = m[1] && m[1] !== 'index' ? [...parts.slice(0, -1), m[1]] : parts.slice(0, -1)
+      entries.push({ method: m[2].toUpperCase(), segs, source: rel })
+      continue
+    }
+    // 无方法后缀 .ts 为 defineApiHandler 多方法处理器(常见 fall-through POST 无字面量):
+    // 路径仍须精确命中真实文件,方法标记 '*' 由平台路由分发器负责。
+    const segs = parts[parts.length - 1] === 'index' ? parts.slice(0, -1) : parts
+    entries.push({ method: '*', segs, source: rel })
+  }
+  return entries
+}
+
+function segsMatch(routeSegs: string[], toolSegs: string[]): boolean {
+  if (routeSegs.length !== toolSegs.length) return false
+  for (let i = 0; i < routeSegs.length; i++) {
+    const r = routeSegs[i]
+    const t = toolSegs[i]
+    const rParam = r.startsWith('[') && r.endsWith(']')
+    const tParam = t.startsWith(':') || (t.startsWith('[') && t.endsWith(']'))
+    if (rParam || tParam) {
+      if (t === '' || r === '') return false
+      continue
+    }
+    if (r !== t) return false
+  }
+  return true
+}
+
+const LOCAL_FILE_TOOLS = new Set(['aw_plugin_scaffold', 'aw_plugin_write_file', 'aw_plugin_read_file', 'aw_plugin_reload'])
+
+test('catalog 工具命名/schema/routes 元数据基础合法性', () => {
+  const tools = buildCatalogTools()
+  assert.ok(tools.length >= 120, `工具总数 ${tools.length} 应 ≥120`)
+  const names = tools.map(t => t.name)
+  assert.equal(new Set(names).size, names.length, '工具名必须唯一')
+  for (const t of tools) {
+    assert.match(t.name, /^(aw|ontology)_[a-z_]+$/, `工具名非法(禁数字/非 snake_case): ${t.name}`)
+    assert.equal(t.inputSchema?.type, 'object', `${t.name} inputSchema.type 必须 object`)
+    assert.ok(typeof t.description === 'string' && t.description.length >= 8, `${t.name} 描述过短`)
+    for (const r of t.inputSchema.required ?? []) {
+      assert.ok(Object.prototype.hasOwnProperty.call(t.inputSchema.properties ?? {}, r), `${t.name} required 字段 ${r} 不在 properties`)
+    }
+    assert.ok(t.annotations && typeof t.annotations.readOnlyHint === 'boolean', `${t.name} 缺 annotations.readOnlyHint`)
+    if (t.risk === 'read') assert.equal(t.annotations.readOnlyHint, true, `${t.name} read 风险须 readOnlyHint=true`)
+  }
+})
+
+test('每个工具的 routes 均命中真实 Nitro 路由文件(排除 catch-all)且 method 匹配', () => {
+  const routeIndex = buildRouteIndex()
+  assert.ok(routeIndex.length > 300, `路由索引数量异常: ${routeIndex.length}`)
+  const tools = buildCatalogTools()
+  const misses: string[] = []
+  for (const t of tools) {
+    if (t.genericEscapeHatch || t.group === 'sim' || (LOCAL_FILE_TOOLS.has(t.name) && !(t.routes ?? []).length)) continue
+    const routes = t.routes ?? []
+    if (!routes.length) {
+      misses.push(`${t.name}: routes 为空`)
+      continue
+    }
+    for (const r of routes) {
+      const p = String(r.path || '').split('?')[0]
+      assert.ok(p.startsWith('/api/'), `${t.name} 非法路由路径 ${r.path}`)
+      assert.ok(!p.includes('${'), `${t.name} 路由路径含未模板化占位: ${p}`)
+      const toolSegs = p.replace(/^\/api\//, '').split('/').filter(Boolean)
+      const hit = routeIndex.find(e => (e.method === r.method || e.method === '*') && segsMatch(e.segs, toolSegs))
+      if (!hit) misses.push(`${t.name} → ${r.method} ${p} 未命中真实路由`)
+    }
+  }
+  assert.deepEqual(misses, [], `路由契约不匹配(${misses.length}):\n` + misses.slice(0, 60).join('\n'))
+})
+
+test('删除类与 destructive 风险工具必须强制 confirm 参数', () => {
+  const tools = buildCatalogTools()
+  const bad: string[] = []
+  for (const t of tools) {
+    const isDestructive = t.risk === 'destructive' || t.name.includes('delete')
+    if (!isDestructive) continue
+    if (!(t.inputSchema.required ?? []).includes('confirm')) bad.push(`${t.name}(risk=${t.risk})`)
+  }
+  assert.deepEqual(bad, [], `以下高危工具未在 inputSchema.required 声明 confirm: ${bad.join(', ')}`)
+})
+
+test('aw_request 逃生舱守卫:拒绝外网与远程 shutdown,不发平台请求', async () => {
+  const def = buildCatalogTools().find(t => t.name === 'aw_request')!
+  let called = 0
+  const rt = {
+    callPlatform: async () => {
+      called++
+      return { ok: true, status: 200, data: {}, message: 'ok' }
+    },
+    request: async () => {
+      called++
+      return { ok: true, status: 200, data: {}, message: 'ok' }
+    },
+  }
+  const r1 = await def.run({ method: 'GET', path: 'http://evil.example/api/x' }, rt)
+  assert.equal(r1.isError, true)
+  const r2 = await def.run({ method: 'POST', path: '/api/system/shutdown' }, rt)
+  assert.equal(r2.isError, true)
+  assert.equal(called, 0, '被拦截的逃生舱请求绝不应触达平台')
+})
+
+test('stdio buildToolDefs 与插件共享 catalog 工具面完全一致;tool_groups 过滤有效', () => {
+  const all = buildCatalogTools()
+  const stdioNames = buildToolDefs().map(t => t.name).sort()
+  assert.deepEqual(stdioNames, all.map(t => t.name).sort())
+  const core = filterToolsByGroups(all, 'core')
+  assert.ok(core.length >= 50 && core.length < all.length)
+  assert.equal(filterToolsByGroups(all, 'all').length, all.length)
+})

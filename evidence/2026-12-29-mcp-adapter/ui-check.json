@@ -1,0 +1,67 @@
+{
+  "pass": 11,
+  "fail": 0,
+  "checks": [
+    {
+      "name": "换取浏览器 aw.session cookie",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "插件页面注入 .awmcp 控制台面板",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "面板自动拉取并展示真实 MCP 监听 URL",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "面板几何布局无横向视口溢出",
+      "pass": true,
+      "detail": "{\"width\":1092,\"left\":303,\"right\":1395,\"viewportWidth\":1440,\"scrollWidth\":1440,\"statusText\":\"MCP 服务运行中MCP 集成总闸已开启\",\"metricTools\":\"297/297\",\"toolCountLabel\":\"297 / 297\"}"
+    },
+    {
+      "name": "状态徽标显示运行中与总闸状态",
+      "pass": true,
+      "detail": "MCP 服务运行中MCP 集成总闸已开启"
+    },
+    {
+      "name": "工具目录实时搜索过滤准确",
+      "pass": true,
+      "detail": "{\"count\":1,\"firstText\":\"aw_sim_startsimwrite启动托管隔离影子模拟器(自动分配或指定 4006..4056 非 4010 端口;影子复制、端口重映射、nonce 归属自证与 broker 端口守卫)。\",\"label\":\"1 / 297\"}"
+    },
+    {
+      "name": "多行工具卡片真实渲染行高正常(未被 flex 压缩成空细条)",
+      "pass": true,
+      "detail": "[38,38,38,38,38,38,38,71,38,54]"
+    },
+    {
+      "name": "点击工具展开 inputSchema JSON",
+      "pass": true,
+      "detail": "schemaText.len=75"
+    },
+    {
+      "name": "Codex TOML 配置 Tab 切换渲染真实端点",
+      "pass": true,
+      "detail": "# ~/.codex/config.toml 追加片段(Streamable HTTP) [mcp_servers.aw] url = \"http://127.0.0.1:58297/mcp\" bearer_token_env_var = "
+    },
+    {
+      "name": "保存面板截图与整页视口截图",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "面板运行期零 pageerror JS 异常",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "screenshots": [
+    "D:\\codes\\ABO\\AgentWorkShop\\evidence\\2026-12-29-mcp-adapter\\panel-full.png",
+    "D:\\codes\\ABO\\AgentWorkShop\\evidence\\2026-12-29-mcp-adapter\\plugins-page-viewport.png"
+  ]
+}

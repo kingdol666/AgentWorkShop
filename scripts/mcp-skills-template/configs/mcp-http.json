@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aw": {
+      "type": "http",
+      "url": "http://127.0.0.1:3920/mcp",
+      "headers": {
+        "Authorization": "Bearer <REPLACE_WITH_MCP_ACCESS_TOKEN_OR_UT_USER_TOKEN>"
+      }
+    }
+  }
+}

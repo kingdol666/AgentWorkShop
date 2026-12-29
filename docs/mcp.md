@@ -5,16 +5,22 @@
 
 ## 一、它解决什么
 
-平台已有两个 MCP 面,分工如下:
+平台共有四个 MCP 面,分工如下:
 
 | MCP 面 | 位置 | 面向 | 鉴权 |
 | --- | --- | --- | --- |
-| **aw 工业 MCP**(本文) | `mcp/aw-mcp-server.mjs`(stdio) | 外部 skill、桌面 MCP 客户端、CI 脚本 | 用户 token(AW_TOKEN 或 AW_EMAIL/AW_PASSWORD) |
+| **内置插件 MCP 适配服务**(推荐外部接入) | `server/plugins-builtin/mcp-adapter/`(进程内自启 Streamable HTTP,默认 `http://127.0.0.1:3920/mcp`) | 外部 Agent harness(Claude Code/Codex/Qoder/Cursor…)、桌面 MCP 客户端 | 插件接入令牌 `access_token` 或平台用户 token Bearer |
+| **aw 工业 MCP stdio**(共享工具面) | `mcp/aw-mcp-server.mjs`(stdio,`aw mcp`) | 本地 stdio MCP 客户端、CI 脚本 | 用户 token(`AW_TOKEN` 或 `AW_EMAIL`/`AW_PASSWORD`,或 `aw_login`) |
 | host tools 回程桥 | `server/harness/aw-mcp-bridge.mjs`(stdio) | 频道内 harness 引擎(codex/dsh/opencode…) | agent 实例 token |
-| Workshop MCP(Streamable HTTP) | `POST /api/mcp/workshop` | 平台侧任务/消息/设备孪生 | Bearer token |
+| Workshop MCP(Streamable HTTP) | `POST /api/mcp/workshop` | 平台内任务/消息/协作 | Agent Bearer token |
 
-工业 MCP 暴露的是**工程操作面**(产线/节点绑定/参数映射/配方/优化闭环频道/插件),
-与频道内 agent 的 host tool 面(`.AgentWorkShop/prompts/host-tools.json`)互补。
+**单一工具事实源 `mcp/catalog/`**:内置插件 `mcp-adapter` 的 Streamable HTTP 与 stdio `mcp/aw-mcp-server.mjs`
+**共用同一个 297 工具目录**(Agent 配置、产线与节点配置、模拟器托管与影子孪生、供给/锻造/验收组合、
+Project 编排、HITL/权限/审批、AML/本体生命周期、受控插件开发热重载等),工具名、参数 Schema 与返回结构完全一致。
+外部 harness 接入内置插件与 skills 的完整手册见 **`docs/mcp-adapter.md`**(设计文档见 `docs/mcp-adapter-design.md`);
+配套外部化 skills 可用 `node scripts/export-mcp-skills.mjs --dest <独立目录> --commit` 同步到独立 git 仓库。
+
+工业 MCP 暴露的是**业务与工程配置操作面**,与频道内 agent 的 host tool 面(`.AgentWorkShop/prompts/host-tools.json`)互补。
 
 ## 二、快速开始
 
@@ -66,17 +72,25 @@ aw mcp                 # 启动 stdio 服务(由 MCP 客户端作为子进程拉
 - 注意:设置页出现「MCP 集成」分组需要实例运行带该描述符的构建(`shared/config/schema.json`,
   2026-09-27 加入);文件路径(写 `<configRoot>/runtime-settings.json`)与 env 路径不依赖构建。
 
-## 五、工具面(38 个)
+## 五、工具面(共享目录 297 个;下表为核心经典子集,完整分组与全量清单见 `docs/mcp-adapter.md` 与 `mcp-tools.json`)
 
-| 分组 | 工具 |
+内置插件默认 `tool_groups='all'` 暴露全部 297 个工具;stdio 同样暴露全部 297 个工具。除下表经典工具外,
+还包含:Agent CRUD/Prefab/受管 Skill/系统提示词、Team/成员/个性化/LLM 绑定/频道工具白名单、节点 PATCH/连通预检/参数限界、
+模拟器托管(`aw_sim_start/stop/twin_build` 等 16 个)、供给/锻造/验收组合(`aw_onboarding_provision`/`aw_channel_forge`/`aw_line_verify`)、
+Project 全生命周期与工作项依赖链、HITL/审批/权限/审计、AML 数据集/训练/门禁与本体草稿生命周期、受控插件文件写入与热重载等。
+
+| 分组 | 代表工具 |
 | --- | --- |
-| 连接 | `aw_status`(发现+健康+鉴权状态)、`aw_login` |
-| 产线/产品/配方 | `aw_line_list/create/start/stop`、`aw_product_create`、`aw_recipe_create/list/update/mark_good` |
-| DCW 节点与参数映射 | `aw_dcw_snapshot/create/write/read`、`aw_param_list/write/read` |
-| DAQ 数采 | `aw_daq_create`、`aw_daq_controller`、`aw_daq_samples` |
-| 优化闭环频道 | `aw_channel_list/create`、`aw_channel_template_list/instantiate`、`aw_team_provision`(组合:建 agent→team→成员→deploy)、`aw_agent_tool_bind/invoke`、`aw_twin_profile_get/patch`、`aw_task_create/list`、`aw_model_list/promote`、`aw_optimization_judge` |
-| 插件 | `aw_plugin_list`、`aw_plugin_toggle` |
-| 逃生舱 | `aw_request`(通用 REST,path 必须以 `/api/` 开头) |
+| 连接 | `aw_status`(发现+健康+鉴权状态+传输信息)、`aw_login`、`aw_user_me`、`aw_token_create` |
+| 产线/产品/配方 | `aw_line_list/create/start/stop`、`aw_line_get/update/delete`、`aw_product_create/list/update`、`aw_recipe_create/list/update/mark_good/apply/versions` |
+| DCW 节点与参数映射 | `aw_dcw_snapshot/create/read/write`、`aw_dcw_get/update/delete/test/test_driver/journal`、`aw_param_list/write/read/create/update` |
+| DAQ 数采 | `aw_daq_create/list/get/update/delete/test/test_driver/samples/frames/alarms`、`aw_daq_controller` |
+| 模拟器与影子孪生 | `aw_sim_start/stop/status/twin_build/export/nodes_list/node_create/node_update/preset_apply` 等 16 个(端口窗口 `4006..4056` 非 4010,nonce+pid 归属自证) |
+| 组合接入 | `aw_onboarding_provision`、`aw_channel_forge`、`aw_line_verify`(代码强制仅 `simulated` 线做测试写) |
+| Agent/团队/频道 | `aw_agent_list/get/create/update/delete`、`aw_harness_list/models`、`aw_prefab_*`、`aw_skill_*`、`aw_team_*`、`aw_channel_update/tools/products/plugins/line_bind`、`aw_member_llm_bind/personalization_patch` |
+| Project 与治理 | `aw_project_create/channels/deliverables/work_items/lifecycle/dispatch/observability/results…` 40 个;`aw_hitl_pending/respond`、`aw_approvals_list`、`aw_permissions_put` 等 |
+| 插件与系统 | `aw_plugin_list/get/toggle/scaffold/write_file/reload`、`aw_tools_list`、`aw_system_health` |
+| 逃生舱 | `aw_request`(通用 REST,path 必须以 `/api/` 开头;拒绝 `/api/system/shutdown`) |
 
 `aw_agent_tool_invoke` 使用用户鉴权调用频道成员实例的宿主工具；工具是否可执行仍取决于用户权限、角色、Channel 策略及相应治理门，不能假定全部工具均可用。
 
@@ -119,8 +133,9 @@ aw mcp                 # 启动 stdio 服务(由 MCP 客户端作为子进程拉
 ## 七、测试
 
 ```bash
-npm run test:mcp        # 单测(14 断言组):锁解析/发现优先级/RPC 面/懒登录/断线重发现/逃生舱守卫
-npm run test:mcp-live   # 真实实例 e2e(34 断言):隔离 home 实例 + 零端口提示自发现 + 全链业务
+npm run test:mcp         # stdio 单测(14 断言组):锁解析/发现优先级/RPC 面/懒登录/断线重发现/逃生舱守卫
+npm run test:mcp-adapter # 插件与共享目录测试:Streamable HTTP 传输/鉴权/会话隔离/总闸/?groups= + 全工具路由映射 + 安全单测
+npm run test:mcp-live    # 真实实例 e2e(34 断言):隔离 home 实例 + 零端口提示自发现 + 全链业务
 ```
 
 live e2e 的隔离纪律:临时 `AW_HOME` + 端口 3461,结束 `taskkill //T` 清场,不碰真实库。
@@ -128,5 +143,5 @@ live e2e 的隔离纪律:临时 `AW_HOME` + 端口 3461,结束 `taskkill //T` �
 ## 八、已知边界(有意为之)
 
 - `GET /api/workshop/plugins` 等少数端点是裸 `defineEventHandler`(无统一信封),服务端已做信封嗅探兼容。
-- MCP 不代理模拟器 REST(presets/export);skill 流程里对模拟器的访问走直连(默认 `http://127.0.0.1:4010`)。
-- `aw_request` 限制 method 白名单与 `/api/` 前缀,不代理任意外网。
+- 模拟器访问现在**通过 `aw_sim_*` 16 个 MCP 工具暴露**(`aw_sim_export`/`aw_sim_preset_blueprint`/`aw_sim_twin_build` 等),外部 Agent 不再需要直连 `:4010`;托管影子模拟器与共享 `4010` 隔离(端口窗口与 nonce 归属硬保护)。非托管共享模拟器默认只读。
+- `aw_request` 限制 method 白名单与 `/api/` 前缀,不代理任意外网,并拒绝 `/api/system/shutdown`。
