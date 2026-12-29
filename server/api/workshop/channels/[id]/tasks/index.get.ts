@@ -31,6 +31,5 @@ export default defineApiHandler(async (event) => {
   else manager.getChannelForUser(channelId, user.id)
   if (q.sessionId) return manager.listSessionTasks(channelId, q.sessionId)
   return taskEngineOf(manager).list(channelId)
-    .filter(task => manager.canReadWorkProjectSession(channelId, task.sessionId, user)
-      && manager.canReadWorkProjectAgent(channelId, task.assigneeId, user))
+    .filter(task => manager.canReadWorkProjectTask(channelId, task, user))
 })

@@ -23,6 +23,7 @@ import { userRepository } from '../../../../repositories/user.repository'
 import { lineMode } from '../../permissions'
 import { normalizeWorkspaceContext, normalizeWorkspaceMentions, requireManagedSessionWorkDirectory, resolveLegacyChannelWorkspaceRoot, type RegisteredWorkspaceArtifact } from '../../sessions/work-directory'
 import type { A2AArtifact } from '../../types/a2a'
+import type { WorkspaceTask } from '../../types/task'
 import { isWorkProjectSession, requireAllowedStoredWorkProjectRoot, requireBoundWorkProjectRoot, workProjectSessionOwner } from '../../sessions/work-project-policy'
 import { createSessionWorkProjectRepo } from '../../db/session-work-project.repo'
 
@@ -307,6 +308,12 @@ export abstract class ManagerSessionSharing extends ManagerTasks {
 
   canReadWorkProjectAgent(channelId: string, agentId: string | null | undefined, actor: { id: string, role: string }): boolean {
     return this.canReadWorkProjectSession(channelId, this.sessionIdOfAgent(channelId, agentId), actor)
+  }
+
+  /** 用户已通过频道读取检查；任务未标注会话时，受派 Agent 仍可能来自私有项目。 */
+  canReadWorkProjectTask(channelId: string, task: Pick<WorkspaceTask, 'sessionId' | 'assigneeId'>, actor: { id: string, role: string }): boolean {
+    return this.canReadWorkProjectSession(channelId, task.sessionId, actor)
+      && this.canReadWorkProjectAgent(channelId, task.assigneeId, actor)
   }
 
   /** 频道会话分页（访问谓词在 SQL 内完成；返回行 + 同口径计数）。 */
