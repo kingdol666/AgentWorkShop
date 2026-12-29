@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch, type ComputedRef } from 'vue'
-import { useDaqStream } from '@/app/composables/workshop/useDaqStream'
+import type { useDaqStream } from '@/app/composables/workshop/useDaqStream'
 import { DAQ_TEMPLATES, type DaqDriverCatalogEntry, type DriverConfigField, type DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
 
 /** 添加节点表单(单一 reactive 对象:向导各字段在同一副本上就地更新) */
@@ -8,6 +8,7 @@ export interface DaqAddNodeForm {
   template: string
   driver: string
   name: string
+  lineId: string
   interval: number | null
   cfg: Record<string, string | number>
   transform: { kind: 'none' | 'linear', scale: number, offset: number }
@@ -26,15 +27,16 @@ export interface DaqAddNodeForm {
 export function useDaqAddNode(
   driverCatalog: ComputedRef<DaqDriverCatalogEntry[]>,
   t: (key: string, named?: Record<string, unknown>) => string,
+  lines: ComputedRef<{ id: string }[]>,
+  daq: Pick<ReturnType<typeof useDaqStream>, 'templates' | 'testDriver' | 'createFromTemplate'>,
 ) {
-  const daq = useDaqStream()
-
   const open = ref(false)
   const form = reactive<DaqAddNodeForm>({
     scenario: 'mock',
     template: DAQ_TEMPLATES[0]?.key ?? 'temp-tc',
     driver: 'modbus-tcp',
     name: '',
+    lineId: '',
     interval: null,
     cfg: {},
     transform: { kind: 'none', scale: 1, offset: 0 },
@@ -56,28 +58,49 @@ export function useDaqAddNode(
     }
     form.cfg = cfg
     form.test = null
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
 
   // 参数字段随协议刷新进表单本体(向导模板按 form.fields 渲染动态表单)
   watch(fields, (list) => {
     form.fields = list
   }, { immediate: true })
 
+  // 连接测试只证明当时的配置可用。同步失效，避免切换后迟到的响应恢复旧结果。
+  let testRun = 0
+  watch([open, () => form.scenario], () => {
+    form.lineId = ''
+  }, { flush: 'sync' })
+  watch([open, () => form.scenario, () => form.driver, () => form.cfg, () => form.template, () => form.interval], () => {
+    testRun++
+    form.test = null
+    form.testing = false
+    form.error = ''
+  }, { deep: true, flush: 'sync' })
+
+  const lineMissing = computed(() => Boolean(form.lineId) && !lines.value.some(l => l.id === form.lineId))
+  const canSubmit = computed(() => open.value && !form.saving && (form.scenario === 'mock'
+    || (!lineMissing.value && !form.testing && form.test?.ok === true)))
+
   async function doTestConnection(): Promise<void> {
+    if (!open.value || form.scenario !== 'real' || form.testing || form.saving) return
+    const run = ++testRun
     form.testing = true
     form.test = null
+    form.error = ''
     try {
-      form.test = await daq.testDriver(form.driver, form.cfg)
+      const result = await daq.testDriver(form.driver, { ...form.cfg })
+      if (run === testRun) form.test = result
     }
     catch (err) {
-      form.test = { ok: false, message: apiErrorMessage(err) }
+      if (run === testRun) form.test = { ok: false, message: apiErrorMessage(err) }
     }
     finally {
-      form.testing = false
+      if (run === testRun) form.testing = false
     }
   }
 
   async function doAddNode(): Promise<void> {
+    if (!canSubmit.value) return
     form.saving = true
     form.error = ''
     try {
@@ -86,7 +109,7 @@ export function useDaqAddNode(
         : undefined
       if (form.scenario === 'mock') {
         await daq.createFromTemplate(`daq-${form.template}`, {
-          name: form.name ? { name: form.name }.name : undefined,
+          name: form.name || undefined,
           transform,
         })
       }
@@ -100,7 +123,8 @@ export function useDaqAddNode(
         const tpl = daq.templates.find(tp => tp.key === form.template)
         await daq.createFromTemplate(`daq-${form.template}`, {
           name: form.name || undefined,
-          driver: form.driver as never,
+          lineId: form.lineId || undefined,
+          driver: form.driver,
           driverConfig: { ...form.cfg },
           transform,
           intervalMs: form.interval,
@@ -108,7 +132,7 @@ export function useDaqAddNode(
           min: tpl?.min,
           max: tpl?.max,
           decimals: tpl?.decimals,
-        } as never)
+        })
       }
       open.value = false
       form.name = ''
@@ -122,5 +146,5 @@ export function useDaqAddNode(
     }
   }
 
-  return { open, form, fields, doTestConnection, doAddNode }
+  return { open, form, fields, lineMissing, canSubmit, doTestConnection, doAddNode }
 }

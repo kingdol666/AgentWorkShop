@@ -10,6 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useDaqStream } from '@/app/composables/workshop/useDaqStream'
+import { useUserStore } from '~/stores/workshop/user'
 import { useDcwStream } from '@/app/composables/workshop/useDcwStream'
 import { useWorkshopWs } from '@/app/composables/workshop/useWorkshopWs'
 import { useDeviceTwins } from '@/app/composables/workshop/useDeviceTwins'
@@ -136,7 +137,10 @@ watch(() => filteredNodes.value.length, () => {
 })
 
 // ---------- 添加节点向导(目录与缺省字段由页面注入) ----------
-const addNode = useDaqAddNode(driverCatalog, tt)
+const userStore = useUserStore()
+// 创建节点由服务端校验管理员权限。产线列表未就绪时不得沿用旧选项。
+const addLines = computed(() => userStore.isAdmin && dcw.loaded && !dcw.error ? dcw.lines : [])
+const addNode = useDaqAddNode(driverCatalog, tt, addLines, daq)
 
 // ---------- 自定义信号模板管理 ----------
 const tpl = useDaqTemplates(tt)
@@ -244,6 +248,10 @@ const opt = useDaqOptimizations()
     <DaqAddNodeModal
       v-model:open="addNode.open.value"
       v-model:form="addNode.form"
+      :lines="addLines"
+      :line-active="id => dcw.lineStateOf(id).active"
+      :line-missing="addNode.lineMissing.value"
+      :can-submit="addNode.canSubmit.value"
       :templates="daq.templates"
       :driver-catalog="driverCatalog"
       :driver-ready="driverReady"

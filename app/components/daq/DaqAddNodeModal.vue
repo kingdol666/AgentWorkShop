@@ -5,25 +5,14 @@
  * 与拆分前的模板写法一致;字段数组由页面把 addFields 注入同一对象),
  * 组件只负责呈现。
  */
-import type { DaqDriverCatalogEntry, DaqTemplateDef, DriverConfigField, DriverTestResult as DaqDriverTestResult } from '#shared/daq-protocol'
-
-/** 表单模型 = useDaqAddNode 的表单对象 + 页面注入的驱动参数字段 */
-export interface DaqAddNodeFormModel {
-  scenario: 'mock' | 'real'
-  template: string
-  driver: string
-  name: string
-  interval: number | null
-  cfg: Record<string, string | number>
-  transform: { kind: 'none' | 'linear', scale: number, offset: number }
-  testing: boolean
-  test: DaqDriverTestResult | null
-  saving: boolean
-  error: string
-  fields: DriverConfigField[]
-}
+import type { DaqDriverCatalogEntry, DaqTemplateDef } from '#shared/daq-protocol'
+import type { DaqAddNodeForm } from '@/app/pages/daq/composables/useDaqAddNode'
 
 defineProps<{
+  lines: { id: string, name: string }[]
+  lineActive: (id: string) => boolean
+  lineMissing: boolean
+  canSubmit: boolean
   templates: DaqTemplateDef[]
   driverCatalog: DaqDriverCatalogEntry[]
   driverReady: (kind: string) => boolean
@@ -36,16 +25,16 @@ const emit = defineEmits<{
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
-const form = defineModel<DaqAddNodeFormModel>('form', { required: true })
+const form = defineModel<DaqAddNodeForm>('form', { required: true })
 </script>
 
 <template>
   <div
     v-if="open"
     class="modal-mask"
-    @click.self="emit('close')"
+    @click.self="!form.saving && emit('close')"
   >
-    <div class="modal">
+    <div class="modal add-node-modal">
       <h3 class="m-title">
         {{ $t('daq.k19rioqa024') }}
       </h3>
@@ -106,10 +95,36 @@ const form = defineModel<DaqAddNodeFormModel>('form', { required: true })
             :placeholder="$t('daq.k1eg1000a136')"
           >
         </label>
+        <label
+          v-if="form.scenario === 'real'"
+          class="f"
+        >
+          <span>{{ $t('daq.addLine') }}</span>
+          <select
+            v-model="form.lineId"
+            class="inp"
+            :aria-invalid="lineMissing"
+          >
+            <option value="">{{ $t('daq.k3ootr6053') }}</option>
+            <option
+              v-for="line in lines"
+              :key="line.id"
+              :value="line.id"
+            >
+              {{ line.name }} · {{ lineActive(line.id) ? $t('daq.k3vp67i096') : $t('daq.k3ozyqz117') }}
+            </option>
+          </select>
+        </label>
       </div>
 
       <!-- 真实场景:协议选择 + 动态参数表单 + 测试连接 -->
       <template v-if="form.scenario === 'real'">
+        <p
+          class="line-hint"
+          role="status"
+        >
+          {{ lineMissing ? $t('daq.addLineMissing') : $t('daq.addLineHint') }}
+        </p>
         <div class="f-grid">
           <label class="f">
             <span>{{ $t('daq.k1kt87rx030') }}</span>
@@ -118,7 +133,7 @@ const form = defineModel<DaqAddNodeFormModel>('form', { required: true })
               class="inp"
             >
               <option
-                v-for="d in driverCatalog.filter(x => x.status !== 'planned')"
+                v-for="d in driverCatalog.filter(x => x.kind !== 'mock' && x.status !== 'planned')"
                 :key="d.kind"
                 :value="d.kind"
               >
@@ -168,7 +183,7 @@ const form = defineModel<DaqAddNodeFormModel>('form', { required: true })
         <div class="test-row">
           <button
             class="pill-btn"
-            :disabled="form.testing"
+            :disabled="form.testing || form.saving"
             @click="emit('test')"
           >
             {{ form.testing ? $t('daq.k1fsh720099') : $t('daq.k1fstglk112') }}
@@ -178,6 +193,10 @@ const form = defineModel<DaqAddNodeFormModel>('form', { required: true })
             class="test-result"
             :class="form.test.ok ? 'ok' : 'bad'"
           >{{ form.test.ok ? '✓' : '✗' }} {{ form.test.message }}<template v-if="form.test.latencyMs != null">({{ form.test.latencyMs }}ms)</template></span>
+          <span
+            v-else-if="!form.testing"
+            class="hint"
+          >{{ $t('daq.k1needtst137') }}</span>
         </div>
       </template>
 
@@ -191,19 +210,30 @@ const form = defineModel<DaqAddNodeFormModel>('form', { required: true })
       <div class="m-actions">
         <button
           class="aw-pill outline"
+          :disabled="form.saving"
           @click="emit('close')"
         >
           {{ $t('daq.k3xdnn031') }}
         </button>
         <button
           class="aw-pill"
-          :disabled="form.saving || (form.scenario === 'real' && form.test != null && !form.test.ok)"
+          :disabled="!canSubmit"
           :title="form.scenario === 'real' && !(form.test && form.test.ok) ? $t('daq.k1needtst137') : ''"
           @click="emit('submit')"
         >
-          {{ form.saving ? $t('daq.k1bg4759100') : (form.scenario === 'real' ? $t('daq.k7pxjxo113') : $t('daq.k1bge46t118')) }}
+          {{ form.saving ? $t('daq.k1bg4759100') : (form.lineId ? $t('daq.k7pxjxo113') : $t('daq.k1bge46t118')) }}
         </button>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.add-node-modal .f { min-width: 0; }
+.line-hint { margin: 0 0 12px; font-size: 12px; color: var(--ink-soft); }
+.test-row { flex-wrap: wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .add-node-modal .f-grid { grid-template-columns: minmax(0, 1fr); }
+  .add-node-modal .inp, .add-node-modal button { min-height: 40px; }
+}
+</style>
