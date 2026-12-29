@@ -1,0 +1,35 @@
+{
+  "at": "2026-12-29T04:36:50.900Z",
+  "cid": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+  "sid": "cs-5eddba7d-987b-492a-98fd-6bde7eaaaa52",
+  "title": "R72 第1轮：冷启动查史与Z3试验",
+  "worker1Clone": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+  "worker2Clone": "26207a21-890f-419e-b944-2155871b59a8",
+  "leadClone": "36280996-e357-46d9-b97d-e4368ab71c60",
+  "clones": [
+    {
+      "id": "36280996-e357-46d9-b97d-e4368ab71c60",
+      "name": "R72 生产主管·session·4",
+      "orig": "3eaad8ea-4c66-4b1c-ac56-eb325d25afda"
+    },
+    {
+      "id": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+      "name": "R72 工艺调优员·session·5",
+      "orig": "e94a8cae-512c-4b12-91b0-980786487e4c"
+    },
+    {
+      "id": "26207a21-890f-419e-b944-2155871b59a8",
+      "name": "R72 质量复核员·session·6",
+      "orig": "8f2a7755-e99a-429f-890b-088869351905"
+    }
+  ],
+  "binds": [
+    "recipe:rc-99a7b3e4:ok",
+    "dcw:dw-d549f7b0:ok",
+    "dcw:dw-02f6c69d:ok",
+    "daq:dn-98f68bd2:ok",
+    "daq:dn-3086212e:ok",
+    "daq:dn-98f68bd2:ok",
+    "daq:dn-3086212e:ok"
+  ]
+}

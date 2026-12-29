@@ -1,0 +1,587 @@
+{
+  "recipe": {
+    "id": "rc-99a7b3e4",
+    "name": "R72 闭环优化基线配方",
+    "version": 2,
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "params": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "templateRef": "cw-ae897d9d",
+        "value": 218,
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      },
+      {
+        "nodeId": "dw-02f6c69d",
+        "templateRef": "cw-ae897d9d",
+        "value": 80,
+        "min": 0,
+        "max": 100,
+        "stepLimit": 5
+      },
+      {
+        "nodeId": "dw-b23306d9",
+        "templateRef": "cw-e94fe7fd",
+        "value": 100,
+        "min": 50,
+        "max": 250,
+        "stepLimit": 5
+      }
+    ]
+  },
+  "snapshot": {
+    "state": 3,
+    "stateName": "运行",
+    "z3": 217.9,
+    "haze": 1.16,
+    "thickness": 25.400000000000002,
+    "lineSpeed": 330.1,
+    "coronaW": 960
+  },
+  "records": [
+    {
+      "id": "th-fa387541",
+      "kind": "apply",
+      "status": "judged",
+      "outcome": "no_resolvable_effect",
+      "completeness": "complete",
+      "judge": {
+        "keep": 1,
+        "rollback": 0,
+        "uncertain": 0,
+        "pending": 0,
+        "latest": {
+          "verdict": "keep",
+          "reason": "Z3 219→218°C 固化下发（12:51:34，审批卡 ap-155c0ddc 人工批准，批次 rr-1f48a，整批独立回读证实 3/3：Z3=218°C/电晕=80%/张力=100N，line_context 12:53 PLC 回读一致）。目的为把已验证最佳点 218°C（th-615993da 判 keep，雾度降 ~0.04~0.05%）固化并消除设备 219 与配方 v2=218 的偏差。写后复测：daq_wait_stable（since=12:51:34，60s×2 窗）雾度 dn-3086212e 稳定 1.16%（Δ0.205%，范围 1.16~1.17），与写前 12:48~12:51 的 1.16% 持平——回到验证点无质量劣化，且与配方定义一致，判 keep。统计效果由平台单列回填。",
+          "at": "2026-12-29T12:54:02.587+08:00"
+        }
+      },
+      "dispatch": {
+        "verified": 3,
+        "unverified": 0,
+        "failed": 0,
+        "total": 3,
+        "at": "2026-12-29T12:51:34.617+08:00"
+      },
+      "changes": [
+        {
+          "nodeId": "dw-d549f7b0",
+          "fromValue": 216,
+          "toValue": 218,
+          "delta": 2,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ]
+    },
+    {
+      "id": "th-697b4a3d",
+      "kind": "update",
+      "status": "closed",
+      "outcome": "unassessed",
+      "completeness": "complete",
+      "judge": {
+        "keep": 0,
+        "rollback": 0,
+        "uncertain": 0,
+        "pending": 0,
+        "latest": null
+      },
+      "dispatch": null,
+      "changes": [
+        {
+          "nodeId": "dw-d549f7b0",
+          "fromValue": 216,
+          "toValue": 218,
+          "delta": 2,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ]
+    },
+    {
+      "id": "th-28b7996b",
+      "kind": "trial",
+      "status": "judged",
+      "outcome": "unassessed",
+      "completeness": "complete",
+      "judge": {
+        "keep": 0,
+        "rollback": 0,
+        "uncertain": 1,
+        "pending": 0,
+        "latest": {
+          "verdict": "uncertain",
+          "reason": "Z3 218→219°C（12:44:24 下发，审批卡 ap-d5709a91 人工批准，批次 rr-d48a6，独立回读证实 1/1）。前窗（写前，12:42~12:44）雾度 dn-3086212e 稳定 ≈1.16%（窗口均值 1.163，min 1.156/max 1.20）；后窗（daq_wait_stable 60s×2 确认稳定，Δ0.000%，范围 1.16~1.16）仍 ≈1.16%。雾度无下降（Δ≈0.000%，远低于预设 MDE=0.02%），未达 keep 条件；亦无回升/劣化，不满足 rollback 条件，判 uncertain（无可分辨效应）。对比第1轮 th-615993da（216→218 判 keep，降 ~0.04~0.05%）：+1°C 增益趋零，符合 r72-round1 记忆\"增益趋零时如实汇报而非盲目加码\"。不固化配方版本。",
+          "at": "2026-12-29T12:47:27.604+08:00"
+        }
+      },
+      "dispatch": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1,
+        "at": "2026-12-29T12:44:24.636+08:00"
+      },
+      "changes": [
+        {
+          "nodeId": "dw-d549f7b0",
+          "fromValue": 216,
+          "toValue": 219,
+          "delta": 3,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ]
+    },
+    {
+      "id": "th-615993da",
+      "kind": "trial",
+      "status": "judged",
+      "outcome": "inconclusive",
+      "completeness": "complete",
+      "judge": {
+        "keep": 1,
+        "rollback": 0,
+        "uncertain": 0,
+        "pending": 0,
+        "latest": {
+          "verdict": "keep",
+          "reason": "Z3 216→218°C（12:38:27 下发，独立回读证实，批次 rr-d2bdb）。前窗（写入前 60s，12:37:30~12:38:27）雾度 dn-3086212e 实测 1.18~1.24%（均值≈1.2）；后窗（daq_wait_stable 两窗 60s 确认稳定，Δ0.000%，范围 1.16~1.17）稳定在 1.16%。雾度下降约 0.04~0.05%，超过预设 MDE=0.02%，方向与假设一致（decrease）。判定 keep，候选值暂不固化配方版本，按平台提示等待进一步观察。",
+          "at": "2026-12-29T12:41:08.422+08:00"
+        }
+      },
+      "dispatch": {
+        "verified": 1,
+        "unverified": 0,
+        "failed": 0,
+        "total": 1,
+        "at": "2026-12-29T12:38:27.487+08:00"
+      },
+      "changes": [
+        {
+          "nodeId": "dw-d549f7b0",
+          "fromValue": 216,
+          "toValue": 218,
+          "delta": 2,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ]
+    },
+    {
+      "id": "th-8c26d550",
+      "kind": "apply",
+      "status": "dispatched",
+      "outcome": "unassessed",
+      "completeness": "complete",
+      "judge": {
+        "keep": 0,
+        "rollback": 0,
+        "uncertain": 0,
+        "pending": 1,
+        "latest": null
+      },
+      "dispatch": {
+        "verified": 3,
+        "unverified": 0,
+        "failed": 0,
+        "total": 3,
+        "at": "2026-12-29T12:36:22.156+08:00"
+      },
+      "changes": []
+    },
+    {
+      "id": "th-b174c4b0",
+      "kind": "apply",
+      "status": "dispatched",
+      "outcome": "unassessed",
+      "completeness": "complete",
+      "judge": {
+        "keep": 0,
+        "rollback": 0,
+        "uncertain": 0,
+        "pending": 1,
+        "latest": null
+      },
+      "dispatch": {
+        "verified": 3,
+        "unverified": 0,
+        "failed": 0,
+        "total": 3,
+        "at": "2026-12-29T12:03:39.327+08:00"
+      },
+      "changes": []
+    },
+    {
+      "id": "th-35e128f7",
+      "kind": "apply",
+      "status": "failed",
+      "outcome": "unassessed",
+      "completeness": "complete",
+      "judge": {
+        "keep": 0,
+        "rollback": 0,
+        "uncertain": 0,
+        "pending": 1,
+        "latest": null
+      },
+      "dispatch": {
+        "verified": 0,
+        "unverified": 0,
+        "failed": 3,
+        "total": 3,
+        "at": "2026-12-29T12:01:50.575+08:00"
+      },
+      "changes": []
+    }
+  ],
+  "daq": [
+    {
+      "id": "dn-7b0d3851",
+      "name": "OpenPLC·干燥温度",
+      "driver": "modbus-tcp",
+      "driverConfig": {
+        "host": "127.0.0.1",
+        "port": 502,
+        "unitId": 1,
+        "register": 40129,
+        "registerType": "holding",
+        "dataType": "int16",
+        "byteOrder": "big",
+        "scale": 0.1
+      },
+      "value": 160.2,
+      "unit": "°C",
+      "state": "ok",
+      "quality": "good",
+      "lastAt": "2026-12-29T12:57:39.499+08:00"
+    },
+    {
+      "id": "dn-3086212e",
+      "name": "OpenPLC·雾度",
+      "driver": "modbus-tcp",
+      "driverConfig": {
+        "host": "127.0.0.1",
+        "port": 502,
+        "unitId": 1,
+        "register": 40167,
+        "registerType": "holding",
+        "dataType": "int16",
+        "byteOrder": "big",
+        "scale": 0.01
+      },
+      "value": 1.16,
+      "unit": "%",
+      "state": "ok",
+      "quality": "good",
+      "lastAt": "2026-12-29T12:57:39.244+08:00"
+    },
+    {
+      "id": "dn-98f68bd2",
+      "name": "R72·电晕功率监测",
+      "driver": "modbus-tcp",
+      "driverConfig": {
+        "host": "127.0.0.1",
+        "port": 502,
+        "unitId": 1,
+        "register": 40089,
+        "registerType": "holding",
+        "dataType": "int16",
+        "byteOrder": "big",
+        "scale": 0.1
+      },
+      "value": 80,
+      "unit": "%",
+      "state": "ok",
+      "quality": "good",
+      "lastAt": "2026-12-29T12:57:39.499+08:00"
+    }
+  ],
+  "channel": {
+    "id": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "name": "R72 真实场景闭环优化",
+    "lead": "3eaad8ea-4c66-4b1c-ac56-eb325d25afda",
+    "worker1": "e94a8cae-512c-4b12-91b0-980786487e4c",
+    "worker2": "8f2a7755-e99a-429f-890b-088869351905",
+    "session1": {
+      "id": "cs-a882a6a3-4975-4ead-a83f-0c056e13c69d",
+      "worker1Clone": "5f2f2e89-3fe1-46b3-a363-6ba4a53be736",
+      "leadClone": "7e9f4e96-630b-4734-b115-a6c2558402e2"
+    }
+  },
+  "lookupsR72": [
+    {
+      "lookup_id": "tlookup-bd2963c1-976",
+      "status": "empty",
+      "record_ids_json": "[]",
+      "session_id": "cs-a882a6a3-4975-4ead-a83f-0c056e13c69d",
+      "task_id": "2db9dd7f-a5b6-4e65-916d-7139578be8d7",
+      "started_at": "2026-12-29T12:10:23.132+08:00"
+    },
+    {
+      "lookup_id": "tlookup-8168d9b8-f03",
+      "status": "empty",
+      "record_ids_json": "[]",
+      "session_id": "cs-5eddba7d-987b-492a-98fd-6bde7eaaaa52",
+      "task_id": "23dfdd95-9384-4e55-8028-59c497cbbe2e",
+      "started_at": "2026-12-29T12:37:04.447+08:00"
+    },
+    {
+      "lookup_id": "tlookup-e6bc92ed-16f",
+      "status": "ok",
+      "record_ids_json": "[\"th-615993da\"]",
+      "session_id": "cs-ef5272c3-fefd-465b-910b-60f488600e95",
+      "task_id": "0f5255da-858d-4b20-a1f8-a045993c7e30",
+      "started_at": "2026-12-29T12:42:47.425+08:00"
+    },
+    {
+      "lookup_id": "tlookup-a91e1f3f-c79",
+      "status": "ok",
+      "record_ids_json": "[\"th-28b7996b\",\"th-615993da\"]",
+      "session_id": "cs-6f1782e1-ce17-4461-848d-1b68a41f0d6d",
+      "task_id": "41241aa5-610c-49ca-94a1-fd741f3a4d3b",
+      "started_at": "2026-12-29T12:48:36.738+08:00"
+    },
+    {
+      "lookup_id": "tlookup-66cbb63a-47e",
+      "status": "ok",
+      "record_ids_json": "[\"th-697b4a3d\",\"th-28b7996b\",\"th-615993da\"]",
+      "session_id": "cs-6f1782e1-ce17-4461-848d-1b68a41f0d6d",
+      "task_id": "",
+      "started_at": "2026-12-29T12:50:45.210+08:00"
+    },
+    {
+      "lookup_id": "tlookup-3e70bfa6-c9e",
+      "status": "ok",
+      "record_ids_json": "[\"th-697b4a3d\",\"th-28b7996b\",\"th-615993da\"]",
+      "session_id": "cs-5584f7d7-2524-494a-b4cb-98192bfd2512",
+      "task_id": "a832f451-22bb-4d70-8140-5b9cce2d198f",
+      "started_at": "2026-12-29T12:50:47.749+08:00"
+    }
+  ],
+  "memories": [
+    {
+      "id": "b23f3b16-1c22-4f4d-84bc-b96c8cc97d99",
+      "kind": "semantic",
+      "title": "r72-round1 教训：DAQ 离线时 trial 判读只能 uncertain",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "",
+      "content": "R72  第 1 轮 （2026-12-29） 教 训 ：①  提 交  recipe_trial  前 必 须 先 确 认 判 读 指 标  DAQ  链 路 健 康 （ 本 轮 雾 度  dn-3086212e  与 电 晕  dn-98f68bd2  在  trial  提 交 后 自  12:21:09  起 驱 动 回 读 异 常  offline）， 否 则 即 使 审 批 批 准 执 行 写 入 ，dcw_judge  也 只 能 记  uncertain（ 证 据 缺 失 ）。② manual  模 式 下 审 批 卡 可 能 长 期 无 人 裁 决 （ap-bf642898  挂 起 约  30  分 钟 至 超 时 ）； 等 待 期 间 禁 止 重 复 提 交  trial（ 同 线 节 拍 ≥5  分 钟 会 拒 且 造 成 审 批 卡 堆 积 ）， 应 沿 用 原 "
+    },
+    {
+      "id": "a1c46c5a-a246-433f-8806-a5e41c228410",
+      "kind": "semantic",
+      "title": "R72 防重复试验：提案前先查 ops_log/recipe_log 写入台账",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "",
+      "content": " 多  session  并 行 执 行 同 一 轮 试 验 时 （R72  频 道 出 现  session·5  成 员 抢 先 提 交  Z3 216→218 recipe_trial  并 获  HITL  批 准 ）， 任 何 成 员 在 提 交  recipe_trial/recipe_update  前 必 须 先 查  ops_log(kind=write)  与  recipe_log  近  30  分 钟 记 录 ： 若 已 有 同 参 数 试 验 下 发 /ACK  回 执 （recipe.dispatch.ack  证 实  n/n）， 则 禁 止 重 复 提 交 ， 转 入 观 察 +dcw_judge  判 定 阶 段 （ 用  dcw_journal(recipe_id=…)  找  opt-*  记 录 ）。 另 ：DAQ  链 路 停 摆 恢 复 初 期"
+    },
+    {
+      "id": "fef8568a-dd3e-4b23-a52d-ab81f8ce05ac",
+      "kind": "semantic",
+      "title": "r72-round1 冷启动 Z3 试验结论",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "cs-5eddba7d-987b-492a-98fd-6bde7eaaaa52",
+      "content": "R72  第 1 轮 闭 环 试 验 （ 批 次  rr-d2bdb，2026-12-29）： 冷 启 动 （tuning_history_query lookupId=tlookup-8168d9b8-f03, status=empty）。recipe_trial rc-99a7b3e4  单 参 数  Z3 216→218°C， 审 批 卡  ap-ac8dbfab  人 工 批 准 ， 独 立 回 读 证 实  1/1。 优 化 记 录  opt-6598602c，dcw_judge verdict=keep（target dn-3086212e, window 60s）。 统 计 判 读 ： 雾 度 前 窗 均 值  1.17947% →  后 窗  1.16056%，effect=-0.0189181，CI[-0.0205263,-0.0167836]，MDE=0.0028871"
+    },
+    {
+      "id": "29f33878-89c8-4801-ad53-06037fef2d72",
+      "kind": "semantic",
+      "title": "r72-round1 结果：Z3 216→218°C 试验 keep（雾度 1.185→1.160%）",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "cs-e02ef285-463c-4db0-af29-b021f1b132af",
+      "content": "R72  第 1 轮 闭 环 试 验 结 果 （2026-12-29， 产 线  ln-46b49cc0， 配 方  rc-99a7b3e4）：Z3  定 型 温 度  216→218°C  于  12:38:27  经 人 工 批 准 下 发 （opt-6598602c， 独 立 回 读 证 实 ， 批 次  rr-d2bdb→ 活 动 批 次  rr-c69d4），12:41:08  判 定  keep。 雾 度  dn-3086212e： 前 窗 (12:37–12:38) avg 1.18–1.19%， 后 窗 (12:39–12:45)  稳 定  avg 1.16%（daq_wait_stable Δ0.091%），Δ≈−0.025pp， 方 向  decrease， 达  MDE 0.02。 第 2 轮 已 由  session·5  发 起 同 向 小 步  218→219"
+    },
+    {
+      "id": "87b72258-dad6-408c-82b3-94ac721955d9",
+      "kind": "semantic",
+      "title": "r72-round2 Z3 218→219 试验结论与固化决策",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "cs-ef5272c3-fefd-465b-910b-60f488600e95",
+      "content": "R72  第  2  轮 （ 批 次  rr-d48a6，2026-12-29）： 查 史  tlookup-e6bc92ed-16f  命 中 第 1 轮 记 录  th-615993da（216→218 keep， 雾 度  1.18~1.24%→1.16%）。 第 2 轮  trial Z3 218→219°C（+1°C）， 审 批 卡  ap-d5709a91  人 工 批 准 ， 独 立 回 读 证 实  1/1， 优 化 记 录  opt-8055ca34。 复 测 ： 前 窗  12:42~12:44  雾 度  ≈1.16%（ 均 值  1.163）， 后 窗  daq_wait_stable 60s×2  稳 定  1.16%（Δ0.000%）—— 无 下 降 ，dcw_judge verdict=uncertain（ 无 可 分 辨 效 应 ）。 结 论 ：+2°C  "
+    },
+    {
+      "id": "2c268782-698d-415d-85a3-bee48ce81313",
+      "kind": "semantic",
+      "title": "R72 配方下发权限链：无节点绑定则 A/B 双阻塞",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "cs-6f1782e1-ce17-4461-848d-1b68a41f0d6d",
+      "content": "R72  第 3 轮 实 测 ： 频 道 绑 线 = 只 读 授 权 ， 不 赋 予  recipe_apply  能 力 。session Lead  若 本 人 未 绑 定 数 控 节 点 （dw-*），recipe_apply  会 因 \" 覆 盖 节 点 不 在 绑 定 面 \" 被 拒 ；team_grant_nodes  也 要 求 授 予 者 本 人 已 绑 定 该 节 点 ， 无 法 转 授 。 因 此 当  worker  缺  dw-b23306d9  时 ，A（lead  转 授 ） 与  B（lead  代 下 发 ） 都 会 阻 塞 ， 唯 一 出 路 是 人 类 补 绑 数 控 节 点 或 授 予 配 方 绑 定 。 多  session  并 行 时 收 到 此 类 阻 塞 消 息 ， 先 核 对 自 己 绑 定 面 再 回 复 ， 避 免 空 承 诺 。"
+    },
+    {
+      "id": "87dddf9c-d9d8-40df-97e1-b6cb458f7b92",
+      "kind": "semantic",
+      "title": "r72-round3 Z3=218 固化 v2 并整批下发收口结论",
+      "scope_kind": "channel",
+      "scope_key": "",
+      "status": "active",
+      "session_id": "cs-6f1782e1-ce17-4461-848d-1b68a41f0d6d",
+      "content": "R72  第  3  轮 （2026-12-29， 批 次  rr-c69d4）： 人 工 裁 决 固 化 最 佳  Z3=218°C  并 完 成 整 批 下 发 收 口 。①  查 史  lookupId=tlookup-66cbb63a-47e（ 前 次  tlookup-a91e1f3f-c79）， 命 中  th-615993da（216→218 keep， 雾 度 降  ~0.04~0.05%）、th-28b7996b（218→219 uncertain， 增 益 趋 零 ）、th-697b4a3d（v2  固 化  update）。② recipe_update  固 化 ： 审 批 卡  ap-5f829d50  人 工 批 准 ， 配 方  rc-99a7b3e4  生 成  v2（Z3 216→218°C，12:49:29）。③ recipe_apply  整 批 下 "
+    }
+  ],
+  "hitl": [
+    {
+      "id": "ap-ac8dbfab",
+      "kind": "dcw-approval",
+      "title": "配方试验(整批候选)下发审批",
+      "status": "approved",
+      "agent_id": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+      "created_at": "2026-12-29T12:37:19.236+08:00",
+      "resolved_at": "2026-12-29T12:38:27.379+08:00"
+    },
+    {
+      "id": "ap-d5709a91",
+      "kind": "dcw-approval",
+      "title": "配方试验(整批候选)下发审批",
+      "status": "approved",
+      "agent_id": "e2378a6b-a15b-420d-a058-673616edcaa6",
+      "created_at": "2026-12-29T12:43:49.895+08:00",
+      "resolved_at": "2026-12-29T12:44:24.524+08:00"
+    },
+    {
+      "id": "ap-5f829d50",
+      "kind": "dcw-approval",
+      "title": "配方参数写入审批",
+      "status": "approved",
+      "agent_id": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+      "created_at": "2026-12-29T12:48:51.775+08:00",
+      "resolved_at": "2026-12-29T12:49:29.612+08:00"
+    },
+    {
+      "id": "ap-155c0ddc",
+      "kind": "dcw-approval",
+      "title": "配方下发审批",
+      "status": "approved",
+      "agent_id": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+      "created_at": "2026-12-29T12:50:52.588+08:00",
+      "resolved_at": "2026-12-29T12:51:34.406+08:00"
+    },
+    {
+      "id": "ap-567f6622",
+      "kind": "dcw-approval",
+      "title": "配方下发审批",
+      "status": "rejected",
+      "agent_id": "a49e2ced-04e5-4dcc-96dc-7c44f991721e",
+      "created_at": "2026-12-29T12:51:04.223+08:00",
+      "resolved_at": "2026-12-29T12:53:17.226+08:00"
+    }
+  ],
+  "auditByAction": [
+    {
+      "action": "channel.session.create",
+      "c": 7
+    },
+    {
+      "action": "dcw.write.rejected",
+      "c": 6
+    },
+    {
+      "action": "dcw.write.manual",
+      "c": 6
+    },
+    {
+      "action": "dcw.write.agent",
+      "c": 5
+    },
+    {
+      "action": "fdc.violate",
+      "c": 4
+    },
+    {
+      "action": "approval.approve",
+      "c": 4
+    },
+    {
+      "action": "recipe.dispatch.ack",
+      "c": 3
+    },
+    {
+      "action": "optimization.open",
+      "c": 3
+    },
+    {
+      "action": "optimization.judge",
+      "c": 3
+    },
+    {
+      "action": "recipe.trial",
+      "c": 2
+    },
+    {
+      "action": "recipe.drift.detected",
+      "c": 2
+    },
+    {
+      "action": "line.stop",
+      "c": 2
+    },
+    {
+      "action": "line.start",
+      "c": 2
+    },
+    {
+      "action": "auth.login",
+      "c": 2
+    },
+    {
+      "action": "analysis.save",
+      "c": 2
+    },
+    {
+      "action": "tool.call.denied",
+      "c": 1
+    },
+    {
+      "action": "recipe.update.agent",
+      "c": 1
+    },
+    {
+      "action": "recipe.create",
+      "c": 1
+    },
+    {
+      "action": "recipe.apply",
+      "c": 1
+    },
+    {
+      "action": "dcw.create",
+      "c": 1
+    },
+    {
+      "action": "daq.node.create",
+      "c": 1
+    },
+    {
+      "action": "daq.alarm.raise",
+      "c": 1
+    },
+    {
+      "action": "approval.reject",
+      "c": 1
+    }
+  ]
+}

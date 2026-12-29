@@ -1,0 +1,24 @@
+{
+  "status": "ok",
+  "app": "AgentWorkShop",
+  "version": "0.39.0",
+  "mode": "dev",
+  "uptimeMs": 1660817,
+  "timestamp": "2026-12-29T12:57:19.890+08:00",
+  "workshop": "ready",
+  "lagMs": 10,
+  "wiredAgents": 3,
+  "activeChannels": 1,
+  "daq": {
+    "degraded": false,
+    "mqttOnline": true,
+    "tsdbOnline": true
+  },
+  "memory": {
+    "heapUsedMb": 177,
+    "heapLimitMb": 4288,
+    "rssMb": 342,
+    "externalMb": 25,
+    "heapRatio": 0.0413
+  }
+}

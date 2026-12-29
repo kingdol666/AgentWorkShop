@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.0（已发布 2026-12-29）**。最新已发布版本为 [GitHub v0.39.0 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.0)；以该页面实际提供的版本和资产为准。
+当前源码版本：**v0.39.1（未发布）**。最新已发布版本为 [GitHub v0.39.0 发布页](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.0)；以该页面实际提供的版本和资产为准。
 
 1. **安装并启动。** CLI 需要 Node.js 24.x（24.11.0 起）或 26.0.0+，且内置的 `node:sqlite` 须支持 FTS5。从同一发布页下载 tarball 和 `SHA256SUMS.txt`。先核对 SHA-256，再运行下列命令，把 `X.Y.Z` 替换为下载文件上的版本号。
 
@@ -181,6 +181,7 @@ agent ──绑定──▶ 节点（DAQ 取数 / 受治理写入）
 
 验收按 **aw-system-acceptance 六层流程**执行：T0 静态门禁 → T1 单元与契约 → T2 实机核心闭环 → T3 回归面 → T4 插件/工具面 → T5 发布产物冒烟。
 
+- **R72 / v0.39.1 真实场景闭环优化实机验收（2026-12-29）。** 在安装版桌面 0.39.0（隔离 home）+ 真实 OpenPLC Runtime v4.4.1 + PlantSim SIL + `ustc/qwen-flash` 下完成真实寄存器 PLC 节点创建、配方 v1 开跑 3/3 独立回读、两轮受治理闭环试验（冷启动查史 → Z3 216→218 keep；查史与共享记忆学习 + 非空 `historyRefs` → 218→219 诚实 uncertain）、人工裁决 `recipe_update` 固化 v2 与 `recipe_apply` 3/3 独立回读；调控档案/查询回执/7 条语义记忆在执行中与事后可检索，HITL 审批通过桌面端 Computer Use 完成。仅为 SIL 软件控制器在环证据，不是物理 HIL 或生产准入。[报告](evidence/2026-12-29-r72-full-scenario/REPORT.md) · [HTML 可视化](evidence/2026-12-29-r72-full-scenario/REPORT.html)
 - **v0.39.0 发布验收（2026-12-29）。** R70 新增按工况分组的调控档案、独立回读、处置与人工备注，以及受限只读查史工具 `tuning_history_query`；RSI v3 新增中英提示词与仅载入草稿的预制件模板；可靠性修复补齐只读漂移检测与人工确认恢复、归档/索引与计数持久化、签名游标、会话任务/mail 隔离、产线开跑与恢复批次门控。统一工业工作台刷新导航、明暗主题、响应式布局、流式会话恢复、审批复核与写回执来源。合并候选在隔离 OpenPLC Runtime v4.4.1 + PlantSim SIL 上完成 L1 16/16、E3 基准、L2 定义-only/direct/整批回读、L5 四断点与重启、L6 授权、L7 真实漂移与 14/14 恢复、L8 中英 390/1440 UI 与模板生命周期；真实模型 L4 在前序构建完成带非空 `historyRefs` 的获批试调（`th-f1d141e0`），最终候选模型重试受阻于上游 404，Mimosa 扫描仍未完成。以上仅为软件控制器在环/SIL 证据，不是物理 HIL 或生产准入。[最终验收报告](evidence/2026-12-29-r70-final-acceptance/REPORT.md) · [调控历史指南](docs/site/guide/tuning-history.md) · [隔离 SIL 作业记录](evidence/2026-12-28-r70-acceptance/REPORT.md) · [Windows 候选验证记录](evidence/2026-12-28-r70-desktop-acceptance/REPORT.md)
 - **v0.38.3 发布修复（2026-12-28）。** 存储保留期清理先归档再删除：默认配置下每 30 min 的保留期清理抢在每 6 h 的归档之前删除过期样本，现先把完整 UTC 日归档为 gzip JSONL（分页让出事件循环、迟到行增量块、归档失败保留源数据）再删，并修正归档 manifest 只看日起点导致当日剩余部分永不归档的问题；设置页写入的存储路径（storage.dataDir）生效；persistedStats 改为进程内缓存 + 写入增量，不再每 30 s 全表 COUNT（PR #430）。入库计数按时序库真实插入行数累计，队列重投的重复样本不再让累计量虚高（PR #431）；仪表盘样本量规并排显示「+N 本次运行」；新增中英指南「自定义 API 集成」「数据持久化与存储」并收录 v0.38.2 验收报告（PR #432）。新增回归测试 11 项（旧代码 0/11）。
 - **v0.38.2 发布修复（2026-12-28）。** 数采样本统计持久化：仪表盘「累计采集样本」与数采控制卡「入库」此前读进程内计数器（每次启动归零），重启后显示值变化；现改为读取时序库已持久化真实行数（跨重启累计恢复，写库成功递增、30s TTL 刷新），本次运行入库计数保留为 samplesStoredSession 供管线漏斗对比（PR #428）。

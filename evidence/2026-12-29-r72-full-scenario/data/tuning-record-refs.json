@@ -1,0 +1,77 @@
+[
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "approval",
+    "ref_id": "ap-d5709a91"
+  },
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "intervention",
+    "ref_id": "intv-my881whg-7etxjj"
+  },
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "node",
+    "ref_id": "dw-02f6c69d"
+  },
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "node",
+    "ref_id": "dw-b23306d9"
+  },
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "node",
+    "ref_id": "dw-d549f7b0"
+  },
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "opt",
+    "ref_id": "opt-8055ca34"
+  },
+  {
+    "record_id": "th-28b7996b",
+    "ref_kind": "run",
+    "ref_id": "rr-d48a649e"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "approval",
+    "ref_id": "ap-ac8dbfab"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "intervention",
+    "ref_id": "intv-my87u8wm-qiau82"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "node",
+    "ref_id": "dn-3086212e"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "node",
+    "ref_id": "dw-02f6c69d"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "node",
+    "ref_id": "dw-b23306d9"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "node",
+    "ref_id": "dw-d549f7b0"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "opt",
+    "ref_id": "opt-6598602c"
+  },
+  {
+    "record_id": "th-615993da",
+    "ref_kind": "run",
+    "ref_id": "rr-d2bdb690"
+  }
+]

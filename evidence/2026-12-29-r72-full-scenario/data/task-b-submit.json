@@ -1,0 +1,33 @@
+{
+  "at": "2026-12-29T04:42:44.372Z",
+  "cid": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+  "sid": "cs-ef5272c3-fefd-465b-910b-60f488600e95",
+  "worker": "e2378a6b-a15b-420d-a058-673616edcaa6",
+  "taskId": "0f5255da-858d-4b20-a1f8-a045993c7e30",
+  "title": "R72 第2轮：查史学习→Z3 218→219 试验→判定→recipe_update 固化 v2",
+  "description": "[mode:goal] 你是第二轮闭环优化作业（学习历史与固化最佳参数）。不要依赖其他会话的聊天上下文；必须先查调控历史与记忆再决策。严格按步骤调用工具，不要长篇空想，禁止编造任何 ID 或数值；工具回执是你唯一的事实来源。\n\n1. 调用 tuning_history_query（recipe_id=rc-99a7b3e4, limit=10, detail=brief）查询当前工况调控历史。记录返回的 lookupId 与真实记录 ID（应包含第一轮记录 th-*）。在回复中说明：该记录的假设、变更、下发回读、判定、统计结果/outcome 如何影响你的第二轮决策。\n2. 调用 search_memory（query=\"R72 第1轮 Z3 雾度 参数下发 经验\", scope=\"shared\", limit=5）检索第一轮保存的经验；总结从历史与记忆中学到的经验。\n3. 调用 line_context 与 daq_query（node_id=dn-3086212e, minutes=10；node_id=dn-98f68bd2, minutes=5）确认当前工况与实测雾度（当前设备 Z3 已在 218°C，配方定义仍为 v1=216°C）。\n4. 基于第 1 步真实历史记录与第 2 步经验，提出第二步受治理试验：recipe_trial（recipe_id=rc-99a7b3e4，params=[{\"node_id\":\"dw-d549f7b0\",\"value\":219}]，+1°C 步限内），reason 明确引用第 1 步记录 ID 及第一轮效果/不足；history_lookup_id 与 history_record_ids 必须原样传第 1 步返回的真实 lookupId 与记录 ID（不得为空或编造）；expected={\"direction\":\"decrease\",\"metric\":\"haze\",\"mde\":0.02}。\n5. 等待人工审批与独立回读；审批执行后 daq_wait_stable + daq_query 复测雾度，并用 dcw_judge（target_node_id=\"dn-3086212e\", window_seconds=60）对本次 trial 返回的优化记录号（opt-*）判定（雾度下降则 keep，否则如实 rollback/uncertain）。\n6. 若判定 keep：调用 recipe_update（recipe_id=rc-99a7b3e4, params=[{\"node_id\":\"dw-d549f7b0\",\"value\":219}], reason 引用第一轮与第二轮证据，history_lookup_id 与 history_record_ids 继续使用第 1 步真实回执与记录 ID），把验证后的最佳 Z3 固化到新配方版本；等待人工审批并确认新版本号。若判定非 keep，则不要 recipe_update，如实说明停止/回退建议。\n7. 调用 save_memory（scope=\"shared\"，title 以 r72-round2 开头）记录从第一轮学到的经验与本轮结果、配方版本；调用 complete_task 交付：lookupId、引用的历史记录 ID（必须非空）、从历史与记忆学到的经验总结、审批卡 ID、批次 ID、优化记录 ID、独立回读、前后雾度、判定/统计、recipe_update 审批卡与配方新版本号、下一步建议。",
+  "response": {
+    "id": "0f5255da-858d-4b20-a1f8-a045993c7e30",
+    "channelId": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "rootQueueSeq": 6,
+    "assigneeId": "e2378a6b-a15b-420d-a058-673616edcaa6",
+    "creatorId": "",
+    "title": "R72 第2轮：查史学习→Z3 218→219 试验→判定→recipe_update 固化 v2",
+    "description": "[mode:goal] 你是第二轮闭环优化作业（学习历史与固化最佳参数）。不要依赖其他会话的聊天上下文；必须先查调控历史与记忆再决策。严格按步骤调用工具，不要长篇空想，禁止编造任何 ID 或数值；工具回执是你唯一的事实来源。\n\n1. 调用 tuning_history_query（recipe_id=rc-99a7b3e4, limit=10, detail=brief）查询当前工况调控历史。记录返回的 lookupId 与真实记录 ID（应包含第一轮记录 th-*）。在回复中说明：该记录的假设、变更、下发回读、判定、统计结果/outcome 如何影响你的第二轮决策。\n2. 调用 search_memory（query=\"R72 第1轮 Z3 雾度 参数下发 经验\", scope=\"shared\", limit=5）检索第一轮保存的经验；总结从历史与记忆中学到的经验。\n3. 调用 line_context 与 daq_query（node_id=dn-3086212e, minutes=10；node_id=dn-98f68bd2, minutes=5）确认当前工况与实测雾度（当前设备 Z3 已在 218°C，配方定义仍为 v1=216°C）。\n4. 基于第 1 步真实历史记录与第 2 步经验，提出第二步受治理试验：recipe_trial（recipe_id=rc-99a7b3e4，params=[{\"node_id\":\"dw-d549f7b0\",\"value\":219}]，+1°C 步限内），reason 明确引用第 1 步记录 ID 及第一轮效果/不足；history_lookup_id 与 history_record_ids 必须原样传第 1 步返回的真实 lookupId 与记录 ID（不得为空或编造）；expected={\"direction\":\"decrease\",\"metric\":\"haze\",\"mde\":0.02}。\n5. 等待人工审批与独立回读；审批执行后 daq_wait_stable + daq_query 复测雾度，并用 dcw_judge（target_node_id=\"dn-3086212e\", window_seconds=60）对本次 trial 返回的优化记录号（opt-*）判定（雾度下降则 keep，否则如实 rollback/uncertain）。\n6. 若判定 keep：调用 recipe_update（recipe_id=rc-99a7b3e4, params=[{\"node_id\":\"dw-d549f7b0\",\"value\":219}], reason 引用第一轮与第二轮证据，history_lookup_id 与 history_record_ids 继续使用第 1 步真实回执与记录 ID），把验证后的最佳 Z3 固化到新配方版本；等待人工审批并确认新版本号。若判定非 keep，则不要 recipe_update，如实说明停止/回退建议。\n7. 调用 save_memory（scope=\"shared\"，title 以 r72-round2 开头）记录从第一轮学到的经验与本轮结果、配方版本；调用 complete_task 交付：lookupId、引用的历史记录 ID（必须非空）、从历史与记忆学到的经验总结、审批卡 ID、批次 ID、优化记录 ID、独立回读、前后雾度、判定/统计、recipe_update 审批卡与配方新版本号、下一步建议。",
+    "state": "SUBMITTED",
+    "progress": 0,
+    "retryCount": 0,
+    "artifacts": [],
+    "history": [],
+    "deadlineAt": "2026-12-29T13:27:43.924+08:00",
+    "resumeCount": 0,
+    "source": "channel",
+    "sessionId": "cs-ef5272c3-fefd-465b-910b-60f488600e95",
+    "assignmentGeneration": 0,
+    "executionLeaseId": "16f1b6e4-0da4-432f-91b0-69f819b81fd9",
+    "executionLeaseAgentId": "e2378a6b-a15b-420d-a058-673616edcaa6",
+    "executionLeaseStartedAt": "2026-12-29T12:42:43.925+08:00",
+    "createdAt": "2026-12-29T12:42:43.925+08:00",
+    "updatedAt": "2026-12-29T12:42:43.925+08:00"
+  }
+}

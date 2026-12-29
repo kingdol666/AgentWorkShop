@@ -1,0 +1,76 @@
+{
+  "ok": true,
+  "service": "bopet-openplc-host",
+  "version": "1.0.0",
+  "line": {
+    "id": "BOPET-OPENPLC-1",
+    "name": "BOPET-1 双向拉伸薄膜产线",
+    "controller": "OpenPLC Runtime v4.4.1 (native Windows)",
+    "program": "BopetLinePLC",
+    "scanMs": 50
+  },
+  "pid": 58756,
+  "uptimeMs": 1432054,
+  "lastFatalAt": null,
+  "supervised": false,
+  "snapshotAgeMs": 422,
+  "plc": {
+    "modbus": {
+      "reads": 20857,
+      "writes": 0,
+      "errors": 1263,
+      "consecutiveErrors": 0,
+      "consecutiveTimeouts": 0,
+      "timeoutCount": 0,
+      "reconnects": 849,
+      "lastLatencyMs": 1,
+      "lastError": null,
+      "lastOkAt": "2026-12-29T04:57:19.802Z",
+      "connected": true,
+      "linkState": "ok"
+    },
+    "opcua": {
+      "reads": 2550,
+      "writes": 2,
+      "errors": 0,
+      "consecutiveErrors": 0,
+      "consecutiveTimeouts": 0,
+      "timeoutCount": 0,
+      "reconnects": 1,
+      "lastLatencyMs": 9,
+      "lastError": null,
+      "lastOkAt": "2026-12-29T04:57:19.471Z",
+      "connected": true,
+      "linkState": "ok"
+    }
+  },
+  "plant": {
+    "connected": true,
+    "ticks": 12024
+  },
+  "links": {
+    "top": "ok",
+    "modbus": {
+      "state": "ok",
+      "lastOkAgeMs": 82,
+      "reason": "fresh",
+      "linkState": "ok"
+    },
+    "opcua": {
+      "state": "ok",
+      "lastOkAgeMs": 413,
+      "reason": "fresh",
+      "linkState": "ok"
+    }
+  },
+  "mqtt": {
+    "lastConnectAt": "2026-12-29T04:33:27.909Z",
+    "lastDisconnectAt": null,
+    "reconnectCount": 0,
+    "connected": true
+  },
+  "ws": {
+    "alive": false,
+    "missed": 95
+  }
+}

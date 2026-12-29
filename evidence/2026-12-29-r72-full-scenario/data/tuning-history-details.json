@@ -1,0 +1,1268 @@
+[
+  {
+    "id": "th-fa387541",
+    "schemaVersion": 1,
+    "kind": "apply",
+    "trigger": "agent",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "sessionId": "cs-6f1782e1-ce17-4461-848d-1b68a41f0d6d",
+    "taskId": "",
+    "actor": {
+      "by": "agent",
+      "actor": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+      "actorName": "R72 真实场景闭环优化/R72 工艺调优员·session·7"
+    },
+    "lineRunId": "rr-c69d4e33",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": 2,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "fromValue": 216,
+        "toValue": 218,
+        "delta": 2,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      }
+    ],
+    "hypothesis": "",
+    "rationale": "R72 第3轮收口：将已人工批准固化的 v2 配方（审批卡 ap-5f829d50，Z3=218°C）整批下发到运行产线批次 rr-c69d4。依据同工况调控史 lookupId=tlookup-66cbb63a-47e：th-615993da（216→218°C 判 keep，雾度 1.18~1.24%→1.16%，降 ~0.04~0.05% 超 MDE=0.02%）；th-28b7996b（218→219°C 判 uncertain，增益趋零）；th-697b4a3d（v2 固化 update 记录）。当前设备 Z3 回读 219°C 与配方 v2 定义 218°C 不一致，本次下发消除不一致并回到已验证最佳点；电晕 80%、张力 100N 与 v2 定义一致。下发后核对整批独立回读（预期 3/3 证实）。",
+    "expected": null,
+    "historyRefs": [
+      {
+        "lookupId": "tlookup-66cbb63a-47e",
+        "recordId": "th-615993da"
+      },
+      {
+        "lookupId": "tlookup-66cbb63a-47e",
+        "recordId": "th-28b7996b"
+      },
+      {
+        "lookupId": "tlookup-66cbb63a-47e",
+        "recordId": "th-697b4a3d"
+      }
+    ],
+    "executionRequired": true,
+    "definitionStatus": "not_applicable",
+    "executionStatus": "accepted",
+    "verificationStatus": "verified",
+    "dispatch": {
+      "at": "2026-12-29T12:51:34.617+08:00",
+      "total": 3,
+      "verified": 3,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-1f48a0c7"
+      ],
+      "approvalIds": [
+        "ap-155c0ddc"
+      ],
+      "perNode": [
+        {
+          "attemptId": "wat-e264334f-7b0",
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 218,
+          "baselineValue": 216,
+          "actualValue": 218,
+          "readbackValue": 218,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:218 → raw 2180,回读 218(标定后物理值 218)",
+          "runId": "rr-1f48a0c7",
+          "at": "2026-12-29T12:51:34.617+08:00"
+        },
+        {
+          "attemptId": "wat-58d2c9b7-170",
+          "nodeId": "dw-02f6c69d",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 80,
+          "baselineValue": 80,
+          "actualValue": 80,
+          "readbackValue": 80,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:80 → raw 800,回读 80(标定后物理值 80)",
+          "runId": "rr-1f48a0c7",
+          "at": "2026-12-29T12:51:34.617+08:00"
+        },
+        {
+          "attemptId": "wat-d52be714-56f",
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "requestedValue": 100,
+          "baselineValue": 100,
+          "actualValue": 100,
+          "readbackValue": 100,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:100 → raw 1000,回读 100(标定后物理值 100)",
+          "runId": "rr-1f48a0c7",
+          "at": "2026-12-29T12:51:34.617+08:00"
+        }
+      ]
+    },
+    "judgments": [
+      {
+        "id": "j:opt-b9829815:2026-12-29T12:54:02.587+08:00",
+        "optRecordId": "opt-b9829815",
+        "interventionId": "intv-my88b46h-oxn7io",
+        "nodeId": "dw-d549f7b0",
+        "nodeName": "OpenPLC·横拉Z3温度设定",
+        "verdict": "keep",
+        "reason": "Z3 219→218°C 固化下发（12:51:34，审批卡 ap-155c0ddc 人工批准，批次 rr-1f48a，整批独立回读证实 3/3：Z3=218°C/电晕=80%/张力=100N，line_context 12:53 PLC 回读一致）。目的为把已验证最佳点 218°C（th-615993da 判 keep，雾度降 ~0.04~0.05%）固化并消除设备 219 与配方 v2=218 的偏差。写后复测：daq_wait_stable（since=12:51:34，60s×2 窗）雾度 dn-3086212e 稳定 1.16%（Δ0.205%，范围 1.16~1.17），与写前 12:48~12:51 的 1.16% 持平——回到验证点无质量劣化，且与配方定义一致，判 keep。统计效果由平台单列回填。",
+        "by": "agent",
+        "actor": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+        "at": "2026-12-29T12:54:02.587+08:00",
+        "assessment": {
+          "interventionId": "intv-my88b46h-oxn7io",
+          "targetNodeId": "dn-3086212e",
+          "targetMetric": "dn-3086212e",
+          "windowSeconds": 60,
+          "windowStartMs": 1798519982639,
+          "windowEndMs": 1798520042639,
+          "baselineMean": 1.16,
+          "postMean": 1.16,
+          "effect": 0,
+          "ciLow": 0,
+          "ciHigh": 0,
+          "mde": 0,
+          "sampleCount": 20,
+          "preSampleCount": 20,
+          "postSampleCount": 20,
+          "dataQuality": "available",
+          "evidenceStatus": null,
+          "statisticalVerdict": "no_resolvable_effect",
+          "method": "dcw-judge-stat"
+        }
+      }
+    ],
+    "assessments": [
+      {
+        "interventionId": "intv-my88b46h-oxn7io",
+        "targetNodeId": "dn-3086212e",
+        "targetMetric": "dn-3086212e",
+        "windowSeconds": 60,
+        "windowStartMs": 1798519982639,
+        "windowEndMs": 1798520042639,
+        "baselineMean": 1.16,
+        "postMean": 1.16,
+        "effect": 0,
+        "ciLow": 0,
+        "ciHigh": 0,
+        "mde": 0,
+        "sampleCount": 20,
+        "preSampleCount": 20,
+        "postSampleCount": 20,
+        "dataQuality": "available",
+        "evidenceStatus": null,
+        "statisticalVerdict": "no_resolvable_effect",
+        "method": "dcw-judge-stat"
+      }
+    ],
+    "judgeSummary": {
+      "keep": 1,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 0,
+      "latest": {
+        "verdict": "keep",
+        "reason": "Z3 219→218°C 固化下发（12:51:34，审批卡 ap-155c0ddc 人工批准，批次 rr-1f48a，整批独立回读证实 3/3：Z3=218°C/电晕=80%/张力=100N，line_context 12:53 PLC 回读一致）。目的为把已验证最佳点 218°C（th-615993da 判 keep，雾度降 ~0.04~0.05%）固化并消除设备 219 与配方 v2=218 的偏差。写后复测：daq_wait_stable（since=12:51:34，60s×2 窗）雾度 dn-3086212e 稳定 1.16%（Δ0.205%，范围 1.16~1.17），与写前 12:48~12:51 的 1.16% 持平——回到验证点无质量劣化，且与配方定义一致，判 keep。统计效果由平台单列回填。",
+        "at": "2026-12-29T12:54:02.587+08:00"
+      }
+    },
+    "outcome": "no_resolvable_effect",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-1f48a0c7"
+      ],
+      "approvalIds": [
+        "ap-155c0ddc"
+      ],
+      "optRecordIds": [
+        "opt-b9829815"
+      ],
+      "interventionIds": [
+        "intv-my88b46h-oxn7io",
+        "intv-my88b490-hf19yr",
+        "intv-my88b49h-rdquar"
+      ],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9",
+        "dn-3086212e"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "judged",
+    "sourceEventKey": "run-intent:apply:rc-99a7b3e4",
+    "createdAt": "2026-12-29T12:51:34.429+08:00",
+    "updatedAt": "2026-12-29T12:54:02.673+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-29T12:51:34.617+08:00"
+  },
+  {
+    "id": "th-697b4a3d",
+    "schemaVersion": 1,
+    "kind": "update",
+    "trigger": "agent",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "sessionId": "cs-6f1782e1-ce17-4461-848d-1b68a41f0d6d",
+    "taskId": "41241aa5-610c-49ca-94a1-fd741f3a4d3b",
+    "actor": {
+      "by": "agent",
+      "actor": "91034efc-c518-4cef-83c6-6b22c8c0373a",
+      "actorName": "R72 真实场景闭环优化/R72 工艺调优员·session·7"
+    },
+    "lineRunId": null,
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": null,
+    "resultRecipeVersion": 2,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "fromValue": 216,
+        "toValue": 218,
+        "delta": 2,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      }
+    ],
+    "hypothesis": "",
+    "rationale": "人工裁决固化最佳 Z3=218°C。依据同工况调控史（lookupId=tlookup-a91e1f3f-c79）：th-615993da（trial 216→218°C，回读证实 1/1，判定 keep，雾度 1.18~1.24%→1.16%，降 ~0.04~0.05%，超 MDE=0.02%）；th-28b7996b（218→219°C，判定 uncertain，雾度无下降 Δ≈0.000%，+1°C 增益趋零）。故 218°C 为已验证有效最佳点，219°C 无额外收益，固化 218 并将设备从 219 拉回验证点。当前设备回读 219°C、配方定义仍 v1=216°C，不一致需消除。",
+    "expected": null,
+    "historyRefs": [
+      {
+        "lookupId": "tlookup-a91e1f3f-c79",
+        "recordId": "th-615993da"
+      },
+      {
+        "lookupId": "tlookup-a91e1f3f-c79",
+        "recordId": "th-28b7996b"
+      }
+    ],
+    "executionRequired": false,
+    "definitionStatus": "committed",
+    "executionStatus": "not_applicable",
+    "verificationStatus": "not_applicable",
+    "dispatch": null,
+    "judgments": [],
+    "assessments": [],
+    "judgeSummary": {
+      "keep": 0,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 0,
+      "latest": null
+    },
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [],
+      "approvalIds": [],
+      "optRecordIds": [],
+      "interventionIds": [],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "closed",
+    "sourceEventKey": "definition:update:rc-99a7b3e4:v2",
+    "createdAt": "2026-12-29T12:49:29.626+08:00",
+    "updatedAt": "2026-12-29T12:49:29.628+08:00",
+    "closedAt": "2026-12-29T12:49:29.628+08:00"
+  },
+  {
+    "id": "th-28b7996b",
+    "schemaVersion": 1,
+    "kind": "trial",
+    "trigger": "agent",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "sessionId": "cs-ef5272c3-fefd-465b-910b-60f488600e95",
+    "taskId": "0f5255da-858d-4b20-a1f8-a045993c7e30",
+    "actor": {
+      "by": "agent",
+      "actor": "e2378a6b-a15b-420d-a058-673616edcaa6",
+      "actorName": "R72 真实场景闭环优化/R72 工艺调优员·session·6"
+    },
+    "lineRunId": "rr-c69d4e33",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": 1,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "fromValue": 216,
+        "toValue": 219,
+        "delta": 3,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      }
+    ],
+    "hypothesis": "第2轮同向小步试验：横拉Z3定型温度 218→219°C（+1°C，在窗口140~220°C与单步限内）。依据：第1轮记录 th-615993da（tuning_history_query lookupId=tlookup-e6bc92ed-16f，批次 rr-d2bdb）Z3 216→218°C 判 keep，雾度前窗≈1.18~1.24%→后窗稳定 1.16%；共享记忆 r72-round1：统计 effect=-0.0189（CI[-0.0205,-0.0168]，verdict=underpowered），方向 decrease 成立但功效不足。预期：雾度继续下降，目标方向 decrease、指标 haze、MDE=0.02%；当前实测雾度稳定 1.16%（12:40~12:42，dn-3086212e，质量 good）。不足与风险：第1轮未固化（配方仍 v1=216），本轮以 219 验证并拟固化 v2；若雾度回升或无降则 rollback。",
+    "rationale": "",
+    "expected": null,
+    "historyRefs": [
+      {
+        "lookupId": "tlookup-e6bc92ed-16f",
+        "recordId": "th-615993da"
+      }
+    ],
+    "executionRequired": true,
+    "definitionStatus": "not_applicable",
+    "executionStatus": "accepted",
+    "verificationStatus": "verified",
+    "dispatch": {
+      "at": "2026-12-29T12:44:24.636+08:00",
+      "total": 1,
+      "verified": 1,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-d48a649e"
+      ],
+      "approvalIds": [
+        "ap-d5709a91"
+      ],
+      "perNode": [
+        {
+          "attemptId": "wat-4415287e-07b",
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 219,
+          "baselineValue": 216,
+          "actualValue": 219,
+          "readbackValue": 219,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:219 → raw 2190,回读 219(标定后物理值 219)",
+          "runId": "rr-d48a649e",
+          "at": "2026-12-29T12:44:24.636+08:00"
+        }
+      ]
+    },
+    "judgments": [
+      {
+        "id": "j:opt-8055ca34:2026-12-29T12:47:27.604+08:00",
+        "optRecordId": "opt-8055ca34",
+        "interventionId": "intv-my881whg-7etxjj",
+        "nodeId": "dw-d549f7b0",
+        "nodeName": "OpenPLC·横拉Z3温度设定",
+        "verdict": "uncertain",
+        "reason": "Z3 218→219°C（12:44:24 下发，审批卡 ap-d5709a91 人工批准，批次 rr-d48a6，独立回读证实 1/1）。前窗（写前，12:42~12:44）雾度 dn-3086212e 稳定 ≈1.16%（窗口均值 1.163，min 1.156/max 1.20）；后窗（daq_wait_stable 60s×2 确认稳定，Δ0.000%，范围 1.16~1.16）仍 ≈1.16%。雾度无下降（Δ≈0.000%，远低于预设 MDE=0.02%），未达 keep 条件；亦无回升/劣化，不满足 rollback 条件，判 uncertain（无可分辨效应）。对比第1轮 th-615993da（216→218 判 keep，降 ~0.04~0.05%）：+1°C 增益趋零，符合 r72-round1 记忆\"增益趋零时如实汇报而非盲目加码\"。不固化配方版本。",
+        "by": "agent",
+        "actor": "e2378a6b-a15b-420d-a058-673616edcaa6",
+        "at": "2026-12-29T12:47:27.604+08:00",
+        "assessment": null
+      }
+    ],
+    "assessments": [],
+    "judgeSummary": {
+      "keep": 0,
+      "rollback": 0,
+      "uncertain": 1,
+      "pending": 0,
+      "latest": {
+        "verdict": "uncertain",
+        "reason": "Z3 218→219°C（12:44:24 下发，审批卡 ap-d5709a91 人工批准，批次 rr-d48a6，独立回读证实 1/1）。前窗（写前，12:42~12:44）雾度 dn-3086212e 稳定 ≈1.16%（窗口均值 1.163，min 1.156/max 1.20）；后窗（daq_wait_stable 60s×2 确认稳定，Δ0.000%，范围 1.16~1.16）仍 ≈1.16%。雾度无下降（Δ≈0.000%，远低于预设 MDE=0.02%），未达 keep 条件；亦无回升/劣化，不满足 rollback 条件，判 uncertain（无可分辨效应）。对比第1轮 th-615993da（216→218 判 keep，降 ~0.04~0.05%）：+1°C 增益趋零，符合 r72-round1 记忆\"增益趋零时如实汇报而非盲目加码\"。不固化配方版本。",
+        "at": "2026-12-29T12:47:27.604+08:00"
+      }
+    },
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-d48a649e"
+      ],
+      "approvalIds": [
+        "ap-d5709a91"
+      ],
+      "optRecordIds": [
+        "opt-8055ca34"
+      ],
+      "interventionIds": [
+        "intv-my881whg-7etxjj"
+      ],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "judged",
+    "sourceEventKey": "run-intent:trial:rc-99a7b3e4",
+    "createdAt": "2026-12-29T12:44:24.563+08:00",
+    "updatedAt": "2026-12-29T12:47:27.607+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-29T12:44:24.636+08:00"
+  },
+  {
+    "id": "th-615993da",
+    "schemaVersion": 1,
+    "kind": "trial",
+    "trigger": "agent",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "sessionId": "cs-5eddba7d-987b-492a-98fd-6bde7eaaaa52",
+    "taskId": "23dfdd95-9384-4e55-8028-59c497cbbe2e",
+    "actor": {
+      "by": "agent",
+      "actor": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+      "actorName": "R72 真实场景闭环优化/R72 工艺调优员·session·5"
+    },
+    "lineRunId": "rr-c69d4e33",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": 1,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [
+      {
+        "nodeId": "dw-d549f7b0",
+        "fromValue": 216,
+        "toValue": 218,
+        "delta": 2,
+        "templateRef": "cw-ae897d9d",
+        "min": 140,
+        "max": 220,
+        "stepLimit": 2
+      }
+    ],
+    "hypothesis": "冷启动单参数小步试验：横拉Z3定型温度 216°C→218°C（+2°C，在窗口140~220°C与步限内）。依据：批次 rr-c69d4 前窗（12:32~12:37）雾度 dn-3086212e 最新实测 1.215%、近 5 分钟均值 0.782%（批末段稳定在 ~1.2~1.35%），批次刚启动仍在爬升；tuning_history_query（lookupId=tlookup-8168d9b8-f03）返回 status=empty 无历史，属冷启动。预期：Z3 升温促进定型、雾度朝 decrease 方向变化，最小有意义效应 MDE=0.02%；停止条件：后窗雾度不降或越限即判 rollback。",
+    "rationale": "",
+    "expected": null,
+    "historyRefs": [],
+    "executionRequired": true,
+    "definitionStatus": "not_applicable",
+    "executionStatus": "accepted",
+    "verificationStatus": "verified",
+    "dispatch": {
+      "at": "2026-12-29T12:38:27.487+08:00",
+      "total": 1,
+      "verified": 1,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-d2bdb690"
+      ],
+      "approvalIds": [
+        "ap-ac8dbfab"
+      ],
+      "perNode": [
+        {
+          "attemptId": "wat-2a2d876f-af8",
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 218,
+          "baselineValue": 216,
+          "actualValue": 218,
+          "readbackValue": 218,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:218 → raw 2180,回读 218(标定后物理值 218)",
+          "runId": "rr-d2bdb690",
+          "at": "2026-12-29T12:38:27.487+08:00"
+        }
+      ]
+    },
+    "judgments": [
+      {
+        "id": "j:opt-6598602c:2026-12-29T12:41:08.422+08:00",
+        "optRecordId": "opt-6598602c",
+        "interventionId": "intv-my87u8wm-qiau82",
+        "nodeId": "dw-d549f7b0",
+        "nodeName": "OpenPLC·横拉Z3温度设定",
+        "verdict": "keep",
+        "reason": "Z3 216→218°C（12:38:27 下发，独立回读证实，批次 rr-d2bdb）。前窗（写入前 60s，12:37:30~12:38:27）雾度 dn-3086212e 实测 1.18~1.24%（均值≈1.2）；后窗（daq_wait_stable 两窗 60s 确认稳定，Δ0.000%，范围 1.16~1.17）稳定在 1.16%。雾度下降约 0.04~0.05%，超过预设 MDE=0.02%，方向与假设一致（decrease）。判定 keep，候选值暂不固化配方版本，按平台提示等待进一步观察。",
+        "by": "agent",
+        "actor": "5df904c6-3dae-44a1-ab68-ae5581e5a59e",
+        "at": "2026-12-29T12:41:08.422+08:00",
+        "assessment": {
+          "interventionId": "intv-my87u8wm-qiau82",
+          "targetNodeId": "dn-3086212e",
+          "targetMetric": "dn-3086212e",
+          "windowSeconds": 60,
+          "windowStartMs": 1798519208428,
+          "windowEndMs": 1798519268428,
+          "baselineMean": 1.1794736842105262,
+          "postMean": 1.1605555555555556,
+          "effect": -0.018918128654970667,
+          "ciLow": -0.020526315789473726,
+          "ciHigh": -0.016783625730994123,
+          "mde": 0.0028871652789923203,
+          "sampleCount": 18,
+          "preSampleCount": 19,
+          "postSampleCount": 18,
+          "dataQuality": "available",
+          "evidenceStatus": null,
+          "statisticalVerdict": "underpowered",
+          "method": "dcw-judge-stat"
+        }
+      }
+    ],
+    "assessments": [
+      {
+        "interventionId": "intv-my87u8wm-qiau82",
+        "targetNodeId": "dn-3086212e",
+        "targetMetric": "dn-3086212e",
+        "windowSeconds": 60,
+        "windowStartMs": 1798519208428,
+        "windowEndMs": 1798519268428,
+        "baselineMean": 1.1794736842105262,
+        "postMean": 1.1605555555555556,
+        "effect": -0.018918128654970667,
+        "ciLow": -0.020526315789473726,
+        "ciHigh": -0.016783625730994123,
+        "mde": 0.0028871652789923203,
+        "sampleCount": 18,
+        "preSampleCount": 19,
+        "postSampleCount": 18,
+        "dataQuality": "available",
+        "evidenceStatus": null,
+        "statisticalVerdict": "underpowered",
+        "method": "dcw-judge-stat"
+      }
+    ],
+    "judgeSummary": {
+      "keep": 1,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 0,
+      "latest": {
+        "verdict": "keep",
+        "reason": "Z3 216→218°C（12:38:27 下发，独立回读证实，批次 rr-d2bdb）。前窗（写入前 60s，12:37:30~12:38:27）雾度 dn-3086212e 实测 1.18~1.24%（均值≈1.2）；后窗（daq_wait_stable 两窗 60s 确认稳定，Δ0.000%，范围 1.16~1.17）稳定在 1.16%。雾度下降约 0.04~0.05%，超过预设 MDE=0.02%，方向与假设一致（decrease）。判定 keep，候选值暂不固化配方版本，按平台提示等待进一步观察。",
+        "at": "2026-12-29T12:41:08.422+08:00"
+      }
+    },
+    "outcome": "inconclusive",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-d2bdb690"
+      ],
+      "approvalIds": [
+        "ap-ac8dbfab"
+      ],
+      "optRecordIds": [
+        "opt-6598602c"
+      ],
+      "interventionIds": [
+        "intv-my87u8wm-qiau82"
+      ],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9",
+        "dn-3086212e"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "judged",
+    "sourceEventKey": "run-intent:trial:rc-99a7b3e4",
+    "createdAt": "2026-12-29T12:38:27.410+08:00",
+    "updatedAt": "2026-12-29T12:41:08.442+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-29T12:38:27.487+08:00"
+  },
+  {
+    "id": "th-8c26d550",
+    "schemaVersion": 1,
+    "kind": "apply",
+    "trigger": "user",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "",
+    "sessionId": "",
+    "taskId": "",
+    "actor": {
+      "by": "user",
+      "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+      "actorName": "admin"
+    },
+    "lineRunId": "rr-c69d4e33",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": 1,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [],
+    "hypothesis": "操作员人工开跑产线并下发活动配方",
+    "rationale": "操作员人工开跑产线并下发活动配方",
+    "expected": null,
+    "historyRefs": [],
+    "executionRequired": true,
+    "definitionStatus": "not_applicable",
+    "executionStatus": "accepted",
+    "verificationStatus": "verified",
+    "dispatch": {
+      "at": "2026-12-29T12:36:22.156+08:00",
+      "total": 3,
+      "verified": 3,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-c69d4e33"
+      ],
+      "approvalIds": [],
+      "perNode": [
+        {
+          "attemptId": "wat-d9d072a8-b5a",
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 216,
+          "baselineValue": 216,
+          "actualValue": 216,
+          "readbackValue": 216,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:216 → raw 2160,回读 216(标定后物理值 216)",
+          "runId": "rr-c69d4e33",
+          "at": "2026-12-29T12:36:22.156+08:00"
+        },
+        {
+          "attemptId": "wat-fcf73d41-bba",
+          "nodeId": "dw-02f6c69d",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 80,
+          "baselineValue": 80,
+          "actualValue": 80,
+          "readbackValue": 80,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:80 → raw 800,回读 80(标定后物理值 80)",
+          "runId": "rr-c69d4e33",
+          "at": "2026-12-29T12:36:22.156+08:00"
+        },
+        {
+          "attemptId": "wat-ef1a92b9-1c3",
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "requestedValue": 100,
+          "baselineValue": 100,
+          "actualValue": 100,
+          "readbackValue": 100,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:100 → raw 1000,回读 100(标定后物理值 100)",
+          "runId": "rr-c69d4e33",
+          "at": "2026-12-29T12:36:22.156+08:00"
+        }
+      ]
+    },
+    "judgments": [],
+    "assessments": [],
+    "judgeSummary": {
+      "keep": 0,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 1,
+      "latest": null
+    },
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-c69d4e33"
+      ],
+      "approvalIds": [],
+      "optRecordIds": [],
+      "interventionIds": [
+        "intv-my87rk6z-3ajo92",
+        "intv-my87rk77-2k2epz",
+        "intv-my87rk7e-tztrry"
+      ],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "dispatched",
+    "sourceEventKey": "run-intent:apply:rc-99a7b3e4",
+    "createdAt": "2026-12-29T12:36:22.088+08:00",
+    "updatedAt": "2026-12-29T12:36:22.158+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-29T12:36:22.156+08:00"
+  },
+  {
+    "id": "th-b174c4b0",
+    "schemaVersion": 1,
+    "kind": "apply",
+    "trigger": "user",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "",
+    "sessionId": "",
+    "taskId": "",
+    "actor": {
+      "by": "user",
+      "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+      "actorName": "admin"
+    },
+    "lineRunId": "rr-74b2e12d",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": 1,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [],
+    "hypothesis": "操作员人工开跑产线并下发活动配方",
+    "rationale": "操作员人工开跑产线并下发活动配方",
+    "expected": null,
+    "historyRefs": [],
+    "executionRequired": true,
+    "definitionStatus": "not_applicable",
+    "executionStatus": "accepted",
+    "verificationStatus": "verified",
+    "dispatch": {
+      "at": "2026-12-29T12:03:39.327+08:00",
+      "total": 3,
+      "verified": 3,
+      "unverified": 0,
+      "failed": 0,
+      "runIds": [
+        "rr-74b2e12d"
+      ],
+      "approvalIds": [],
+      "perNode": [
+        {
+          "attemptId": "wat-838fd18c-c92",
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 216,
+          "baselineValue": 216,
+          "actualValue": 216,
+          "readbackValue": 216,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:216 → raw 2160,回读 216(标定后物理值 216)",
+          "runId": "rr-74b2e12d",
+          "at": "2026-12-29T12:03:39.326+08:00"
+        },
+        {
+          "attemptId": "wat-c5b74448-b90",
+          "nodeId": "dw-02f6c69d",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 80,
+          "baselineValue": 80,
+          "actualValue": 80,
+          "readbackValue": 80,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:80 → raw 800,回读 80(标定后物理值 80)",
+          "runId": "rr-74b2e12d",
+          "at": "2026-12-29T12:03:39.327+08:00"
+        },
+        {
+          "attemptId": "wat-dd6c09ad-960",
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "requestedValue": 100,
+          "baselineValue": 100,
+          "actualValue": 100,
+          "readbackValue": 100,
+          "transportAck": "readback-verified",
+          "independentReadback": true,
+          "ok": true,
+          "status": "verified",
+          "message": "写入并回读一致:100 → raw 1000,回读 100(标定后物理值 100)",
+          "runId": "rr-74b2e12d",
+          "at": "2026-12-29T12:03:39.327+08:00"
+        }
+      ]
+    },
+    "judgments": [],
+    "assessments": [],
+    "judgeSummary": {
+      "keep": 0,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 1,
+      "latest": null
+    },
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-74b2e12d"
+      ],
+      "approvalIds": [],
+      "optRecordIds": [],
+      "interventionIds": [
+        "intv-my86lhnp-vpiocp",
+        "intv-my86lho1-eh44qy",
+        "intv-my86lhoc-b2mk8o"
+      ],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "dispatched",
+    "sourceEventKey": "run-intent:apply:rc-99a7b3e4",
+    "createdAt": "2026-12-29T12:03:39.268+08:00",
+    "updatedAt": "2026-12-29T12:03:39.335+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-29T12:03:39.327+08:00"
+  },
+  {
+    "id": "th-35e128f7",
+    "schemaVersion": 1,
+    "kind": "apply",
+    "trigger": "user",
+    "origin": "normal",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6",
+    "recipeId": "rc-99a7b3e4",
+    "recipeName": "R72 闭环优化基线配方",
+    "environment": "sil",
+    "channelId": "",
+    "sessionId": "",
+    "taskId": "",
+    "actor": {
+      "by": "user",
+      "actor": "a9ddb0f1-ed26-4645-8b2f-0d82ef0fcce0",
+      "actorName": "admin"
+    },
+    "lineRunId": "rr-6d8f1ae6",
+    "contextSegmentId": null,
+    "conditionId": null,
+    "baseRecipeVersion": 1,
+    "dispatchRecipeVersion": 1,
+    "resultRecipeVersion": null,
+    "conditionKey": "ck_v1_edcb9d7391c6a7ac43151069",
+    "conditionLabel": "R72 闭环优化基线配方 / v1 / 3 参数 / 0 窗口",
+    "conditionSnapshot": {
+      "params": [
+        {
+          "nodeId": "dw-02f6c69d",
+          "value": 80,
+          "templateRef": "cw-ae897d9d",
+          "min": 0,
+          "max": 100,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-b23306d9",
+          "value": 100,
+          "templateRef": "cw-e94fe7fd",
+          "min": 50,
+          "max": 250,
+          "stepLimit": 5
+        },
+        {
+          "nodeId": "dw-d549f7b0",
+          "value": 216,
+          "templateRef": "cw-ae897d9d",
+          "min": 140,
+          "max": 220,
+          "stepLimit": 2
+        }
+      ],
+      "windows": []
+    },
+    "changes": [],
+    "hypothesis": "操作员人工开跑产线并下发活动配方",
+    "rationale": "操作员人工开跑产线并下发活动配方",
+    "expected": null,
+    "historyRefs": [],
+    "executionRequired": true,
+    "definitionStatus": "not_applicable",
+    "executionStatus": "failed",
+    "verificationStatus": "not_applicable",
+    "dispatch": {
+      "at": "2026-12-29T12:01:50.575+08:00",
+      "total": 3,
+      "verified": 0,
+      "unverified": 0,
+      "failed": 3,
+      "runIds": [
+        "rr-6d8f1ae6"
+      ],
+      "approvalIds": [],
+      "perNode": [
+        {
+          "attemptId": null,
+          "nodeId": "dw-d549f7b0",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 216,
+          "baselineValue": 216,
+          "actualValue": null,
+          "readbackValue": null,
+          "transportAck": null,
+          "independentReadback": false,
+          "ok": false,
+          "status": "failed",
+          "message": "产线不在运行态（state=0, tripCode=0；要求 state=3 且 tripCode=0），拒绝写设备",
+          "runId": "rr-6d8f1ae6",
+          "at": "2026-12-29T12:01:50.575+08:00"
+        },
+        {
+          "attemptId": null,
+          "nodeId": "dw-02f6c69d",
+          "templateRef": "cw-ae897d9d",
+          "requestedValue": 80,
+          "baselineValue": 80,
+          "actualValue": null,
+          "readbackValue": null,
+          "transportAck": null,
+          "independentReadback": false,
+          "ok": false,
+          "status": "failed",
+          "message": "产线不在运行态（state=0, tripCode=0；要求 state=3 且 tripCode=0），拒绝写设备",
+          "runId": "rr-6d8f1ae6",
+          "at": "2026-12-29T12:01:50.575+08:00"
+        },
+        {
+          "attemptId": null,
+          "nodeId": "dw-b23306d9",
+          "templateRef": "cw-e94fe7fd",
+          "requestedValue": 100,
+          "baselineValue": 100,
+          "actualValue": null,
+          "readbackValue": null,
+          "transportAck": null,
+          "independentReadback": false,
+          "ok": false,
+          "status": "failed",
+          "message": "产线不在运行态（state=0, tripCode=0；要求 state=3 且 tripCode=0），拒绝写设备",
+          "runId": "rr-6d8f1ae6",
+          "at": "2026-12-29T12:01:50.575+08:00"
+        }
+      ]
+    },
+    "judgments": [],
+    "assessments": [],
+    "judgeSummary": {
+      "keep": 0,
+      "rollback": 0,
+      "uncertain": 0,
+      "pending": 1,
+      "latest": null
+    },
+    "outcome": "unassessed",
+    "completeness": "complete",
+    "lessons": [],
+    "refs": {
+      "runIds": [
+        "rr-6d8f1ae6"
+      ],
+      "approvalIds": [],
+      "optRecordIds": [],
+      "interventionIds": [],
+      "claimIds": [],
+      "memoryIds": [],
+      "reportIds": [],
+      "nodeIds": [
+        "dw-d549f7b0",
+        "dw-02f6c69d",
+        "dw-b23306d9"
+      ],
+      "proposalId": null,
+      "improvementProposalId": null
+    },
+    "links": {},
+    "status": "failed",
+    "sourceEventKey": "run-intent:apply:rc-99a7b3e4",
+    "createdAt": "2026-12-29T12:01:50.543+08:00",
+    "updatedAt": "2026-12-29T12:01:50.575+08:00",
+    "closedAt": null,
+    "dispatchedAt": "2026-12-29T12:01:50.575+08:00"
+  }
+]

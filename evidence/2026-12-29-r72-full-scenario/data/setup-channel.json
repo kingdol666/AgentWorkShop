@@ -1,0 +1,122 @@
+{
+  "at": "2026-12-29T04:07:25.992Z",
+  "steps": [
+    {
+      "name": "channel ready",
+      "ok": true,
+      "detail": {
+        "id": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+        "name": "R72 真实场景闭环优化",
+        "lineId": "ln-46b49cc0"
+      }
+    },
+    {
+      "name": "agents ready",
+      "ok": true,
+      "detail": {
+        "lead": "3eaad8ea-4c66-4b1c-ac56-eb325d25afda",
+        "worker1": "e94a8cae-512c-4b12-91b0-980786487e4c",
+        "worker2": "8f2a7755-e99a-429f-890b-088869351905"
+      }
+    },
+    {
+      "name": "product bound",
+      "ok": true,
+      "detail": {
+        "productId": "pd-77d5c6b6"
+      }
+    },
+    {
+      "name": "base bindings",
+      "ok": true,
+      "detail": [
+        "recipe:rc-99a7b3e4:ok",
+        "dcw:dw-d549f7b0:ok",
+        "dcw:dw-02f6c69d:ok",
+        "daq:dn-98f68bd2:ok",
+        "daq:dn-3086212e:ok",
+        "daq:dn-98f68bd2:ok",
+        "daq:dn-3086212e:ok"
+      ]
+    },
+    {
+      "name": "tuning_history_query available",
+      "ok": true,
+      "detail": {
+        "mode": "all",
+        "found": true,
+        "worker": true
+      }
+    },
+    {
+      "name": "session1 ready",
+      "ok": true,
+      "detail": {
+        "sessionId": "cs-a882a6a3-4975-4ead-a83f-0c056e13c69d",
+        "keys": [
+          "sessionId",
+          "title",
+          "productId",
+          "lineId",
+          "bindingSnapshotHash",
+          "bindingSnapshotRevision",
+          "members",
+          "channelMode",
+          "visibility",
+          "workspaceId"
+        ]
+      }
+    },
+    {
+      "name": "session1 clone resolution",
+      "ok": true,
+      "detail": {
+        "clones": [
+          "7e9f4e96-630b-4734-b115-a6c2558402e2:R72 生产主管·session·1:3eaad8ea-4c66-4b1c-ac56-eb325d25afda",
+          "5f2f2e89-3fe1-46b3-a363-6ba4a53be736:R72 工艺调优员·session·2:e94a8cae-512c-4b12-91b0-980786487e4c",
+          "3f33c97b-308f-45f5-b461-d3aa9b918bb0:R72 质量复核员·session·3:8f2a7755-e99a-429f-890b-088869351905"
+        ],
+        "membersShape": [
+          "undefined:R72 生产主管·session·1",
+          "undefined:R72 工艺调优员·session·2",
+          "undefined:R72 质量复核员·session·3"
+        ]
+      }
+    },
+    {
+      "name": "session1 clone bindings",
+      "ok": true,
+      "detail": [
+        "recipe:rc-99a7b3e4:ok",
+        "dcw:dw-d549f7b0:ok",
+        "dcw:dw-02f6c69d:ok",
+        "daq:dn-98f68bd2:ok",
+        "daq:dn-3086212e:ok",
+        "daq:dn-98f68bd2:ok",
+        "daq:dn-3086212e:ok"
+      ]
+    }
+  ],
+  "channel": {
+    "id": "d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "name": "R72 真实场景闭环优化",
+    "workspace": "D:\\tmp\\aw-r72\\home2\\data\\workspaces\\d457b911-4176-4f21-b9e4-4841ef1d0a88",
+    "lead": "3eaad8ea-4c66-4b1c-ac56-eb325d25afda",
+    "worker1": "e94a8cae-512c-4b12-91b0-980786487e4c",
+    "worker2": "8f2a7755-e99a-429f-890b-088869351905"
+  },
+  "ids": {
+    "recipeId": "rc-99a7b3e4",
+    "dcwZ3": "dw-d549f7b0",
+    "dcwCorona": "dw-02f6c69d",
+    "daqCorona": "dn-98f68bd2",
+    "daqHaze": "dn-3086212e",
+    "lineId": "ln-46b49cc0",
+    "productId": "pd-77d5c6b6"
+  },
+  "session1": {
+    "id": "cs-a882a6a3-4975-4ead-a83f-0c056e13c69d",
+    "worker1Clone": "5f2f2e89-3fe1-46b3-a363-6ba4a53be736",
+    "leadClone": "7e9f4e96-630b-4734-b115-a6c2558402e2"
+  }
+}
