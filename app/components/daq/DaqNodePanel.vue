@@ -5,7 +5,7 @@
  * 筛选态是页面的唯一副本(按引用下发并就地读写),窗口切片与占位高度由页面下发。
  */
 import type { DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
-import { daqStateLabel, type RowState } from '@/app/utils/daq-state'
+import { daqStateLabel, type RowState } from '#shared/daq-state'
 import type { LineView } from '#shared/dcw-protocol'
 
 /** 筛选态(reactive 对象;useDaqFilters 持有) */

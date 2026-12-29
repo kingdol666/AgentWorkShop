@@ -7,7 +7,7 @@
  * 行内编辑仍在桌面表与 /daq/[id] 专业控制台完成(不复制写路径)。
  */
 import type { DaqNodeLive } from '@/app/composables/workshop/useDaqStream'
-import { daqStateLabel, isLiveReading, type RowState } from '@/app/utils/daq-state'
+import { daqStateLabel, isLiveReading, type RowState } from '#shared/daq-state'
 import { formatLocalClock, formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 import type { LineView } from '#shared/dcw-protocol'
 import { useDeviceTwins } from '@/app/composables/workshop/useDeviceTwins'
