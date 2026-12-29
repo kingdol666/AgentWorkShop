@@ -49,3 +49,11 @@ test('R70-D 用户文档、站点导航与文档同步检查已挂接', () => {
   const sync = read('scripts/check-docs-sync.mjs')
   assert.match(sync, /tuning-history\.md/)
 })
+
+test('R70-D 单点前值在操作员和 Agent 两侧区分来源，旧空档案不宣称无变化', () => {
+  for (const source of [read('app/components/dcw/TuningHistoryPanel.vue'), read('server/services/workshop/agents/industrial/tuning-history-tools.ts')]) {
+    assert.match(source, /fromSource === 'readback'/)
+    assert.match(source, /fromSource === 'setpoint'/)
+    assert.match(source, /kind === 'direct' \? '(?:tuningHistory.unrecordedChange|（未记录变更明细）)'/)
+  }
+})

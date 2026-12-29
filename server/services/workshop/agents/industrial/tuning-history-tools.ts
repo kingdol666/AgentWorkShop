@@ -12,7 +12,7 @@ import { currentToolInvocation } from '../governance-harness-audit'
 import { getAmlRuntime } from '../../aml/runtime'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
 import { getActiveLineRun } from '../../dcw/line-run'
-import { computeConditionKey } from '../../dcw/tuning-history/assemble'
+import { computeConditionKey, tuningRecipeSnapshot } from '../../dcw/tuning-history/assemble'
 import { createLookup, getLookup, getTuningRecordScoped, queryTuningHistory, tuningHistoryDisabled } from '../../dcw/tuning-history/store'
 import { resolveAgentTuningScope, type ResolvedTuningScope } from '../../dcw/tuning-history/scope'
 import type { TuningHistoryRef, TuningQueryInput, TuningRecordSummary } from '../../dcw/tuning-history/types'
@@ -61,26 +61,19 @@ export function tuningQueryContextFingerprint(input: {
 }
 
 /** 当前可信作用域的工况：有活动批次时优先冻结版本参数，避免拿未来版本覆盖历史。 */
-export function currentConditionKeyForScope(resolved: ResolvedTuningScope): string | null {
+export function currentConditionKeyForScope(resolved: Omit<ResolvedTuningScope, 'scope'>): string | null {
   const recipe = getDcwRecipeRepo().byId(resolved.recipeId)
   if (!recipe) return null
-  const active = getActiveLineRun(resolved.lineId)
-  let baseVersion: number | null = recipe.version ?? null
-  let params = recipe.params
-  if (active && active.recipeId === recipe.id && active.recipeVersion != null) {
-    baseVersion = active.recipeVersion
-    const snapshot = (recipe.paramsHistory ?? []).find(h => h.version === active.recipeVersion)
-    if (snapshot?.params?.length) params = snapshot.params
-  }
+  const snapshot = tuningRecipeSnapshot(recipe, getActiveLineRun(resolved.lineId))
   return computeConditionKey({
     lineId: resolved.lineId,
     productId: resolved.productId,
     environment: resolved.environment,
     recipeId: resolved.recipeId,
-    baseRecipeVersion: baseVersion,
+    baseRecipeVersion: snapshot.version ?? null,
     conditionId: null,
-    params,
-    windows: recipe.daqWindows,
+    params: snapshot.params,
+    windows: snapshot.daqWindows,
   })
 }
 
@@ -142,9 +135,14 @@ function truncateBytes(text: string, maxBytes: number): { text: string, truncate
 
 function formatRecordBrief(r: TuningRecordSummary, currentKey: string | null): string {
   const same = currentKey && r.conditionKey === currentKey ? '同工况' : '其它工况（不可直接迁移）'
-  const changes = r.changes.length
-    ? r.changes.map(c => `${sanitizeInline(c.nodeName || c.nodeId, 40)} ${fmtNum(c.fromValue)}→${fmtNum(c.toValue)}`).join('；')
-    : '（无参数值变化）'
+  const changes = r.changes.map((c) => {
+    const source = c.fromSource === 'readback'
+      ? '（写前回读）'
+      : c.fromSource === 'setpoint'
+        ? '（缓存设定）'
+        : r.kind === 'direct' ? '（前值来源未知）' : ''
+    return `${sanitizeInline(c.nodeName || c.nodeId, 40)} ${fmtNum(c.fromValue)}${source}→${fmtNum(c.toValue)}`
+  }).join('；') || (r.kind === 'direct' ? '（未记录变更明细）' : '（无参数值变化）')
   const ds = r.dispatchSummary
   const dispatch = ds ? `run ${ds.total} 项：证实 ${ds.verified} / 未证实 ${ds.unverified} / 失败 ${ds.failed}` : '未下发/无下发记录'
   const effectText = r.outcome === 'no_resolvable_effect'

@@ -233,8 +233,6 @@ test('单点试调按写前读数记步幅，恢复配方值不丢记录，未�
       unit: 'm/min', decimals: 1, readIntervalMs: 0, holdIntervalMs: null,
     })
     node.value = c.cache
-    node.applyReadResult(c.read, null, true, '', new Date(c.id === 'stale' ? 0 : Date.now()).toISOString())
-    if (c.id === 'failed') node.applyReadResult(null, null, false, 'offline', new Date().toISOString())
     getDcwNodeRepo().insert(node)
     return node
   })
@@ -245,7 +243,10 @@ test('单点试调按写前读数记步幅，恢复配方值不丢记录，未�
   setActiveLineRun({ lineId, runId: run.id, recipeId: recipe.id, recipeName: recipe.name, productId: product.id, productName: product.name, startedAt: run.startedAt, taggedSamples: 0 })
   try {
     for (const [i, c] of cases.entries()) {
-      const nodeId = nodes[i]!.id
+      const node = nodes[i]!
+      const nodeId = node.id
+      node.applyReadResult(c.read, null, true, '', new Date(c.id === 'stale' ? 0 : Date.now()).toISOString())
+      if (c.id === 'failed') node.applyReadResult(null, null, false, 'offline', new Date().toISOString())
       const result = await getDcwController().write(nodeId, c.target, null, { source: 'manual', actor: 'operator' })
       assert.equal(result.ok, true)
       const rec = listAllRecords(db).find(r => r.recipeId === recipe.id && r.dispatch?.perNode[0]?.nodeId === nodeId)!
@@ -259,6 +260,54 @@ test('单点试调按写前读数记步幅，恢复配方值不丢记录，未�
       assert.equal(change.delta, c.from === null ? null : c.target - c.from)
       assert.equal(rec.dispatch!.perNode[0]!.baselineValue, c.from)
       assert.equal(rec.dispatch!.perNode[0]!.baselineSource, c.source)
+      const audit = db.prepare('SELECT detail_json FROM audit_log WHERE target_id = ? AND action = ?').get(nodeId, 'dcw.write.manual')!
+      const intervention = db.prepare('SELECT from_value FROM intervention_events WHERE node_id = ?').get(nodeId)!
+      assert.equal(JSON.parse(String(audit.detail_json)).prevValue, c.from)
+      assert.equal(intervention.from_value, c.from)
+    }
+  }
+  finally {
+    clearActiveLineRun(lineId)
+    repo.closeRun(run.id)
+  }
+})
+
+test('单点档案按活动版本冻结参数和限界，历史缺失时使用同版定义与版本号', async () => {
+  const { currentConditionKeyForScope } = await import('../server/services/workshop/agents/industrial/tuning-history-tools')
+  const lineId = getDcwLineRepo().create({ name: 'Direct version line', simulated: true }).id
+  const product = getDcwProductRepo().create({ name: 'Version product', lineId })
+  const nodes = ['retained', 'pruned'].map((key) => {
+    const node = new DcwNode({
+      id: `dw-version-${key}`, templateRef: 'dcw-temp-sp', driver: 'mock', driverConfig: { key },
+      lineId, min: 0, max: 100, stepLimit: 5, readIntervalMs: 0, holdIntervalMs: null,
+    })
+    node.value = 50
+    getDcwNodeRepo().insert(node)
+    return node
+  })
+  const repo = getDcwRecipeRepo()
+  const recipe = repo.create({
+    name: 'Active v1', productId: product.id, opIntervalMs: 0,
+    params: nodes.map(node => ({ nodeId: node.id, value: 50, min: 20, max: 80, stepLimit: 5 })),
+  })
+  const run = repo.createRun(recipe)
+  setActiveLineRun({ lineId, runId: run.id, recipeId: recipe.id, recipeVersion: 1, recipeName: recipe.name, productId: product.id, productName: product.name, startedAt: run.startedAt, taggedSamples: 0 })
+  try {
+    const edited = repo.update(recipe.id, { params: nodes.map(node => ({ nodeId: node.id, value: 53, min: 30, max: 70, stepLimit: 4 })) })
+    assert.equal(edited.version, 2)
+    for (const [i, node] of nodes.entries()) {
+      if (i === 1) edited.paramsHistory = edited.paramsHistory?.filter(h => h.version !== 1)
+      const result = await getDcwController().write(node.id, 51, null, { source: 'manual', actor: 'operator' })
+      assert.equal(result.ok, true)
+      const rec = listAllRecords(db).find(r => r.recipeId === recipe.id && r.dispatch?.perNode[0]?.nodeId === node.id)!
+      assert.equal(currentConditionKeyForScope({ lineId, productId: product.id, recipeId: recipe.id, environment: 'sil' }), rec.conditionKey)
+      assert.equal(rec.baseRecipeVersion, i + 1)
+      assert.equal(rec.dispatchRecipeVersion, i + 1)
+      assert.equal(rec.conditionSnapshot.params.find(p => p.nodeId === node.id)?.value, i === 0 ? 50 : 53)
+      const { min, max, stepLimit, fromValue } = rec.changes[0]!
+      assert.deepEqual([min, max, stepLimit], i === 0 ? [20, 80, 5] : [30, 70, 4])
+      assert.equal(fromValue, 50)
+      assert.equal(repo.byId(recipe.id)!.version, 2)
     }
   }
   finally {

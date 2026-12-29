@@ -3,7 +3,7 @@
  * 不读设备、不做 IO；全部输入来自事件或权威记录快照。
  */
 import { createHash, randomUUID } from 'node:crypto'
-import type { RecipeDaqWindow, RecipeParam } from '@/shared/dcw-protocol'
+import type { RecipeDaqWindow, RecipeParam, RecipeView } from '@/shared/dcw-protocol'
 import type {
   BeginTuningActionInput,
   TuningAssessment,
@@ -30,6 +30,16 @@ import type {
 /** 新动作动作号（调用方不可指定 record id 以外的身份；actionId 仅内部重试/复用作稳定键） */
 export function newTuningActionId(): string {
   return `th-${randomUUID().slice(0, 8)}`
+}
+
+/**
+ * 写入与同工况查询必须冻结同一版本的参数和限界。
+ * 活动版本已被裁剪时按现有定义记账，避免把新参数标成旧版本。
+ */
+export function tuningRecipeSnapshot(recipe: RecipeView, active?: { recipeId: string, recipeVersion?: number } | null): RecipeView {
+  const version = active?.recipeId === recipe.id ? active.recipeVersion : undefined
+  const history = version ? recipe.paramsHistory?.find(h => h.version === version) : undefined
+  return history ? { ...recipe, version: history.version, params: history.params } : recipe
 }
 
 export function environmentFromLine(line: { simulated?: boolean } | null | undefined): TuningEnvironment {
