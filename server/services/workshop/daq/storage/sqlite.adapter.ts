@@ -417,9 +417,11 @@ export class SqliteTimeSeriesAdapter implements TsdbPort {
       SELECT ts_ms, kind, meta, metrics, device_binding_id, line_id, product_id, recipe_id, run_id
       FROM daq_frames
       WHERE node_id = :id AND (:kind IS NULL OR kind = :kind) AND ts_ms >= :from AND ts_ms <= :to
+        AND (:line IS NULL OR COALESCE(line_id, '') = :line)
       ORDER BY ts_ms DESC LIMIT :lim
     `).all({
       ':id': nodeId,
+      ':line': opts.lineId ?? null,
       ':kind': opts.kind ?? null,
       ':from': opts.fromMs ?? 0,
       ':to': opts.toMs ?? Date.now(),

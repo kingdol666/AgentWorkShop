@@ -13,7 +13,16 @@
  *    保持"发→排队→拉取"同构语义(mock 环境)。
  */
 
+/** 内部采样发起时的归属。配置代次可跨 MQTT 序列化，换线再换回也不能复用。 */
+export interface DaqSampleScope {
+  lineId: string
+  runId: string
+  generation: string
+}
+
 export interface DaqSampleEnvelope {
+  /** 外部 /ingest 不依赖活动批次，不带此字段。 */
+  scope?: DaqSampleScope
   nodeId: string
   templateRef: string
   value: number

@@ -155,6 +155,18 @@ export class DaqNode {
     return 'ok'
   }
 
+  /** 换线时清掉旧产线的快照和去抖历史，等首个新读数。 */
+  clearReading(): void {
+    this.value = null
+    this.state = 'offline'
+    this.quality = 'offline'
+    this.lastAt = null
+    this.staleSince = null
+    this.lastError = null
+    this.stateCand = null
+    this.stateCandN = 0
+  }
+
   /** 记录一次采样(controller 采样循环调用):去抖 + 滞回后落状态 */
   applyReading(v: number, at: string): void {
     this.value = v

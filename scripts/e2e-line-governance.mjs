@@ -14,24 +14,26 @@
  *  L11 Agent token 自证路径(频道成员直调工具)
  *  L12 DAQ 实采 + DCW 写/回读/单步/60s/量程
  *
- * 运行:node scripts/e2e-line-governance.mjs
+ * 运行:node scripts/e2e-line-governance.mjs（优先使用 pnpm run build 产物，缺失时使用 dev）
+ * 默认使用独立临时目录、mock 驱动和回环快照源。AW_E2E_BASE 指定已有测试实例时，
+ * 由调用方提供实际快照源、AW_E2E_HOME 和 AW_E2E_TOKEN，不注入模拟快照。
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, openSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const EXTERNAL_BASE = process.env.AW_E2E_BASE ?? ''
-const ROOT = join(tmpdir(), 'aw-line-mgmt-e2e')
-const HOME = process.env.AW_E2E_HOME ?? join(ROOT, 'home')
-if (!EXTERNAL_BASE) {
-  rmSync(ROOT, { recursive: true, force: true })
-  mkdirSync(join(ROOT, 'home'), { recursive: true })
-}
-mkdirSync(HOME, { recursive: true })
+const EXTERNAL_BASE = process.env.AW_E2E_BASE?.trim() ?? ''
+const HOST = '127.0.0.1'
+const ROOT = EXTERNAL_BASE ? null : mkdtempSync(join(tmpdir(), 'aw-line-mgmt-e2e-'))
+const HOME = ROOT ? join(ROOT, 'home') : process.env.AW_E2E_HOME?.trim()
+const externalToken = process.env.AW_E2E_TOKEN?.trim()
 const TAG = `lm${Date.now().toString(36).slice(-4)}`
 const results = []
 const ok = (id, name, cond, detail = '') => {
@@ -43,36 +45,57 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 let port = 0
 let BASE = EXTERNAL_BASE
 let child = null
-if (!BASE) {
-  for (const p of [3997, 3996, 3995, 3994]) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${p}/api/health`, { signal: AbortSignal.timeout(1200) })
-      if (r.ok) continue
-    }
-    catch { /* 空闲 */ }
-    port = p
-    break
-  }
-  if (!port) {
-    console.error('无空闲端口')
-    process.exit(1)
-  }
-  BASE = `http://127.0.0.1:${port}`
-  process.env.NO_PROXY = '127.0.0.1,localhost'
-  const logFd = openSync(join(ROOT, 'dev.log'), 'a')
-  child = spawn(process.execPath, [join(REPO, 'bin', 'aw.mjs'), 'dev', '--port', String(port)], {
-    cwd: REPO,
-    env: {
-      ...process.env,
-      AW_MODE: 'home',
-      AW_HOME: join(ROOT, 'home'),
-      AW_RATE_LIMIT_OFF: '1',
-      NUXT_SESSION_PASSWORD: 'LineMgmt#2026-e2e-session-key',
-      NO_PROXY: '127.0.0.1,localhost',
-    },
-    stdio: ['ignore', logFd, logFd],
-    windowsHide: true,
+let snapshotServer = null
+let plcOnline = true
+
+async function listenLocal(server) {
+  server.listen(0, HOST)
+  await once(server, 'listening')
+  return server.address().port
+}
+
+async function startIsolated() {
+  mkdirSync(HOME)
+  writeFileSync(join(HOME, 'runtime-settings.json'), JSON.stringify({
+    version: 1, updatedAt: new Date().toISOString(), overrides: { 'plugins.mcp-adapter.port': 0 },
+  }))
+  snapshotServer = createServer((req, res) => {
+    if (req.method !== 'GET' || req.url !== '/api/snapshot') return res.writeHead(404).end()
+    const snapshot = { ts: Date.now(), state: 3, tripCode: 0, link: { state: plcOnline ? 'connected' : 'offline' } }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ snapshot }))
   })
+  const snapshotPort = await listenLocal(snapshotServer)
+  const probe = createServer()
+  port = await listenLocal(probe)
+  await new Promise(resolveClose => probe.close(resolveClose))
+  BASE = `http://${HOST}:${port}`
+  process.env.NO_PROXY = '127.0.0.1,localhost'
+  const entry = join(REPO, '.output', 'server', 'index.mjs')
+  const built = existsSync(entry)
+  const args = built ? [entry] : [join(REPO, 'bin', 'aw.mjs'), 'dev', '--port', String(port), '--host', HOST]
+  const env = {
+    ...process.env,
+    AW_MODE: 'home',
+    AW_HOME: HOME,
+    AW_HOST_BASE_URL: `http://${HOST}:${snapshotPort}`,
+    AW_RATE_LIMIT_OFF: '1',
+    BACKUP_DISABLED: '1',
+    HOST,
+    PORT: String(port),
+    NITRO_HOST: HOST,
+    NITRO_PORT: String(port),
+    NODE_ENV: built ? 'production' : 'development',
+    NUXT_SESSION_PASSWORD: randomBytes(32).toString('hex'),
+  }
+  for (const key of ['DAQ_TSDB_URL', 'AW_DATA_DIR', 'AW_STOP_TOKEN', 'AW_PARENT_PID', 'AW_BENCH_MODE', 'AGENTWORKSHOP_TEST']) delete env[key]
+  const logFd = openSync(join(ROOT, 'server.log'), 'a')
+  try {
+    child = spawn(process.execPath, args, { cwd: REPO, env, stdio: ['ignore', logFd, logFd], windowsHide: true })
+    await once(child, 'spawn')
+  }
+  finally {
+    closeSync(logFd)
+  }
 }
 
 async function api(method, path, body, token, timeoutMs = 120_000) {
@@ -87,7 +110,7 @@ async function api(method, path, body, token, timeoutMs = 120_000) {
     json = await res.json()
   }
   catch { /* 非 JSON */ }
-  return { status: res.status, ...json }
+  return { ...json, status: res.status }
 }
 const invText = r => String(r?.data?.result?.text ?? r?.data?.text ?? '')
 const invErr = r => Boolean(r?.data?.result?.isError ?? r?.data?.isError)
@@ -97,9 +120,31 @@ const timeoutError = (label, ms) => new Promise((_, reject) => {
 const withTimeout = (p, ms, label) => Promise.race([p, timeoutError(label, ms)])
 
 try {
+  if (ROOT) await startIsolated()
+  else {
+    if (!HOME || !externalToken) throw new Error('外部实例必须指定 AW_E2E_HOME 和 AW_E2E_TOKEN')
+    // 写入前检查本机数据库和远端身份一致。只读打开，避免目录填错时生成空库。
+    const db = new DatabaseSync(join(HOME, 'data', 'workshop.sqlite'), { readOnly: true })
+    try {
+      db.prepare('SELECT id FROM channel_agents LIMIT 0').all()
+    }
+    finally {
+      db.close()
+    }
+    const me = await api('GET', '/api/users/me', undefined, externalToken)
+    if (me.status !== 200 || !me.data?.id) throw new Error('外部实例 AW_E2E_TOKEN 无效')
+    const users = new DatabaseSync(join(HOME, 'data', 'users.sqlite'), { readOnly: true })
+    try {
+      if (!users.prepare('SELECT 1 FROM users WHERE id = ?').get(me.data.id)) throw new Error('AW_E2E_HOME 与外部实例用户不匹配')
+    }
+    finally {
+      users.close()
+    }
+  }
   let healthy = false
   for (let i = 0; i < 90; i++) {
     await sleep(2000)
+    if (child && (child.exitCode !== null || child.signalCode !== null)) throw new Error('隔离实例提前退出')
     try {
       const h = await api('GET', '/api/health', undefined, undefined, 3000)
       if (h?.data?.status === 'ok' && h?.data?.workshop === 'ready') {
@@ -113,8 +158,13 @@ try {
   if (!healthy) throw new Error('实例未就绪')
 
   const email = `lm-${TAG}@awshop.local`
-  const token = process.env.AW_E2E_TOKEN || (await api('POST', '/api/workshop/users/register', { name: `lm-admin-${TAG}`, email, password: 'LmAdmin#2026' })).data?.token
+  const token = EXTERNAL_BASE
+    ? externalToken
+    : (await api('POST', '/api/users/register', {
+        name: `lm-admin-${TAG}`, email, password: `Lm7!${randomBytes(24).toString('hex')}`,
+      })).data?.token
   ok('L1b', 'admin 注册/登录', Boolean(token))
+  if (!token) throw new Error('未取得测试管理员身份，请检查注册结果或 AW_E2E_TOKEN')
   const H = () => token
 
   // ── L2 场景 ──
@@ -285,10 +335,15 @@ try {
 
   // ── L11 Agent token 自证路径:不经 admin user token,由频道成员执行工具 ──
   {
-    const db = new DatabaseSync(join(HOME, 'data', 'workshop.sqlite'))
-    const row = db.prepare('SELECT token FROM channel_agents WHERE id = ?').get(lead)
-    db.close()
-    const agentToken = String(row?.token ?? '')
+    const db = new DatabaseSync(join(HOME, 'data', 'workshop.sqlite'), { readOnly: true })
+    let agentToken
+    try {
+      const row = db.prepare('SELECT token FROM channel_agents WHERE id = ?').get(lead)
+      agentToken = String(row?.token ?? '')
+    }
+    finally {
+      db.close()
+    }
     ok('L11a', '读取频道成员 agent token', Boolean(agentToken), `len=${agentToken.length}`)
     const callAsAgent = async (tool, args) => {
       const r = await fetch(BASE + '/api/workshop/agent-tools/invoke', {
@@ -332,6 +387,15 @@ try {
     const dq = await invokeAsync(lead, 'daq_query', { node_id: daqD, last_minutes: 2, bucket_ms: 1000, limit: 50 })
     ok('L12b', 'DAQ 实采样本可查', !invErr(dq) && /样本 [1-9]/.test(invText(dq)), invText(dq).slice(0, 240))
 
+    if (snapshotServer) {
+      // 先验证离线拒写，再等快照缓存（1s）失效，由 L12c/d 验证同一节点恢复后可写、可回读。
+      plcOnline = false
+      await sleep(1200)
+      const offline = await api('POST', `/api/workshop/dcw/${nodeW}/write`, { value: 110 }, H())
+      ok('L12-live', '模拟 PLC 离线拒写', offline.status === 409 && offline.code === 'PLC_OFFLINE', JSON.stringify(offline).slice(0, 220))
+      plcOnline = true
+      await sleep(1200)
+    }
     const w1 = await api('POST', `/api/workshop/dcw/${nodeW}/write`, { value: 110 }, H())
     const o1 = w1.data?.outcome
     ok('L12c', 'DCW 写入受理 + ACK 等级如实', w1.status === 200 && o1?.ok === true && ['transport-ack', 'readback-verified'].includes(o1?.ack), JSON.stringify(o1 ?? {}).slice(0, 200))
@@ -342,7 +406,7 @@ try {
     const interval = await api('POST', `/api/workshop/dcw/${nodeW}/write`, { value: 115 }, H())
     ok('L12f', '60s 写间隔被拒', interval.status >= 400 && /60s|间隔|WRITE_INTERVAL|频繁/i.test(JSON.stringify(interval)), JSON.stringify(interval).slice(0, 220))
     const limit = await api('POST', `/api/workshop/dcw/${nodeW}/write`, { value: 999 }, H())
-    ok('L12g', '越节点量程被拒', limit.status >= 400 && /量程|限界|VALIDATION|范围/i.test(JSON.stringify(limit)), JSON.stringify(limit).slice(0, 220))
+    ok('L12g', '越节点量程被拒', limit.status === 409 && limit.code === 'ABSOLUTE_LIMIT', JSON.stringify(limit).slice(0, 220))
     await api('POST', `/api/workshop/dcw/lines/${lineA}/stop`, undefined, H())
   }
 }
@@ -350,11 +414,17 @@ catch (err) {
   ok('LX', '执行异常', false, err instanceof Error ? err.stack ?? err.message : String(err))
 }
 finally {
-  if (child) {
-    try {
-      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
-    }
-    catch { /* 已退出 */ }
+  if (child?.pid && child.exitCode === null && child.signalCode === null) {
+    const closed = once(child, 'close')
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+    else child.kill('SIGTERM')
+    await Promise.race([closed, sleep(5000)])
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+  }
+  snapshotServer?.close()
+  if (ROOT) {
+    if (results.every(r => r.pass)) rmSync(ROOT, { recursive: true, force: true, maxRetries: 3 })
+    else console.error(`已保留失败现场: ${ROOT}`)
   }
   const passed = results.filter(r => r.pass).length
   const failed = results.filter(r => !r.pass)
