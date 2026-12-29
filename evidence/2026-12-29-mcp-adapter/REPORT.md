@@ -31,3 +31,8 @@
 - 权限约束：`--strict-mcp-config` 只挂插件 MCP；`--allowedTools "mcp__aw__*" Skill`、`--disallowedTools Bash Write Edit ...` 强制纯 MCP 业务操作；`stream-json` 抓真实 `tool_use` 轨迹核验 `bashCalls=0`。
 - **Run A（插件接入令牌 + `aw_login` + 影子孪生与供给开线）**：Claude Code 自主经 `ToolSearch` 发现 MCP 工具、经 `Skill` 加载内置 skills，共 5 次 `mcp__aw__*` 工具调用（mcp__aw__aw_status, mcp__aw__aw_login, mcp__aw__aw_sim_twin_build, mcp__aw__aw_onboarding_provision, mcp__aw__aw_line_list）、0 次 Bash 调用、is_error=false；平台 REST 独立复核创建产线真实在库且 `simulated=true`、DCW/DAQ 均为 `modbus-tcp` 非 mock、炉温 PV 已真实采集到时序样本（`pvSamplesVerified=true`）、托管影子模拟器归属自证有效。
 - **Run B（平台用户 token 透传 + Agent 配置）**：Claude Code 调用 `aw_user_me`/`aw_agent_create`/`aw_agent_get` 等 MCP 工具创建全局 Agent 配置；平台 REST 独立复核 Agent 真实落库且 `config.model` 正确（`agentCreatedVerified=true`）。
+
+
+## 桌面在线升级与安装版 MCP 闭环验收（v0.39.2，2026-12-29）
+
+详见 [desktop-update/REPORT.md](desktop-update/REPORT.md)：`0.39.1 → 0.39.2` 更新中心真实在线升级 17/17 通过（原子换目录、`.prev` 回滚备份、注册表与卸载器一致）；桌面 0.39.2 内置 `mcp-adapter` 默认自启，经外部 MCP 完成影子孪生与产线供给、HITL 审批前后真实 Modbus 回读 120→122、Project 依赖门与 W1 派发、DAQ 样本与 V1–V6 `overallPass=true` 及桌面 Electron UI 截图验收。

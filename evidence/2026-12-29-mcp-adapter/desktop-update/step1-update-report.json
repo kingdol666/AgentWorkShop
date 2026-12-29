@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "mainVersionAfter": "0.39.2",
+  "prevVersionBefore": "0.39.1",
+  "prevVersionAfter": "0.39.1",
+  "applyResult": "applied",
+  "steps": [
+    {
+      "name": "升级前安装目录版本为 0.39.1",
+      "ok": true
+    },
+    {
+      "name": "升级前未包含 mcp-adapter 内置插件目录",
+      "ok": true
+    },
+    {
+      "name": "0.39.1 桌面后端在隔离 AW_HOME 下健康就绪",
+      "ok": true
+    },
+    {
+      "name": "桌面壳桥 awDesktop.get() 返回当前版本与更新状态",
+      "ok": true
+    },
+    {
+      "name": "隔离桌面 home 管理员账号就绪(全程不碰生产库)",
+      "ok": true
+    },
+    {
+      "name": "0.39.1 插件清单中无 mcp-adapter(升级后新增对照)",
+      "ok": true
+    },
+    {
+      "name": "主界面通过 awDesktop 桥打开更新中心",
+      "ok": true
+    },
+    {
+      "name": "更新中心完成检查、下载、SHA256 校验与后台暂存(状态 staged)",
+      "ok": true
+    },
+    {
+      "name": "暂存目标版本为 0.39.2",
+      "ok": true
+    },
+    {
+      "name": "暂存目录 package.json 版本为 0.39.2 且包含内置 mcp-adapter 插件",
+      "ok": true
+    },
+    {
+      "name": "apply 切换助手报告 applied(等待退出→原子换目录→重启)",
+      "ok": true
+    },
+    {
+      "name": "切换后正式目录版本为 0.39.2 且含内置 mcp-adapter 插件",
+      "ok": true
+    },
+    {
+      "name": "原 0.39.1 主目录已完整备份到 agentworkshop.prev(可回滚)",
+      "ok": true
+    },
+    {
+      "name": "暂存目录已消费(不存在残留 staging 目录)",
+      "ok": true
+    },
+    {
+      "name": "卸载注册表 DisplayName 更新为 AgentWorkShop 0.39.2 且路径指向正式目录",
+      "ok": true
+    },
+    {
+      "name": "升级重启后桌面后端在原持久端口恢复服务(/api/health 200)",
+      "ok": true
+    },
+    {
+      "name": "识别到升级后重启的桌面主进程(非 --type 子进程)",
+      "ok": true
+    }
+  ]
+}
