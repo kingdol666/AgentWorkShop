@@ -17,7 +17,7 @@ class SimulatedClient extends OmpRpcClient {
   starts = 0
   kills = 0
 
-  protected override spawnChild() {
+  override spawnChild() {
     this.starts++
     return this.process as unknown as ChildProcessWithoutNullStreams
   }
@@ -127,4 +127,18 @@ test('OMP 在握手中止时立即终止本次进程并移除监听器', async (
   assert.equal(client.kills, 1)
   assert.equal(client.listeners, 0)
   assert.equal(client.alive, false)
+})
+
+test('OMP 缺少 pid 和 stdio 时保留下一轮上报的原始 EMFILE', async (t) => {
+  const client = fixture(t)
+  const error = Object.assign(new Error('spawn omp EMFILE'), { code: 'EMFILE' })
+  const child = new EventEmitter()
+  t.mock.method(client, 'spawnChild', () => child as unknown as ChildProcessWithoutNullStreams)
+  const pending = client.start()
+  process.nextTick(() => child.emit('error', error))
+  await assert.rejects(pending, reason => reason === error)
+  t.mock.timers.tick(30_000)
+  assert.equal(client.alive, false)
+  assert.equal(client.listeners, 0)
+  assert.equal(child.listenerCount('exit'), 0)
 })

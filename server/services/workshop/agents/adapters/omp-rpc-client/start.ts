@@ -41,15 +41,6 @@ export abstract class OmpRpcClientStart extends OmpRpcClientUsage {
   private async spawnAndWait(signal?: AbortSignal): Promise<void> {
     const child = this.spawnChild()
     this.child = child
-    child.stdout.setEncoding('utf-8')
-    child.stderr.setEncoding('utf-8')
-    // stdio 流级 error 兜底监听:进程被强杀(terminate/进程树 kill)后写 stdin 会
-    // 触发流 'error'(EPIPE);无监听者会升级为 uncaughtException。真实失败语义
-    // 由 send 回调 / exit 事件传导,这里仅吞流级噪声。
-    child.stdin.on('error', () => {})
-    child.stdout.on('error', () => {})
-    child.stderr.on('error', () => {})
-
     return new Promise<void>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(readyTimer)
@@ -62,8 +53,8 @@ export abstract class OmpRpcClientStart extends OmpRpcClientUsage {
         cleanup()
         this.exited = true
         this.child = null
-        child.stdout.off('data', onStdout)
-        child.stderr.off('data', onStderr)
+        child.stdout?.off('data', onStdout)
+        child.stderr?.off('data', onStderr)
         child.off('exit', onExit)
         if (terminate && child.pid && !child.killed) {
           try {
@@ -97,13 +88,22 @@ export abstract class OmpRpcClientStart extends OmpRpcClientUsage {
       const readyTimer = setTimeout(() => fail(new Error(`omp RPC ready 超时(${READY_TIMEOUT_MS / 1000}s)`)), READY_TIMEOUT_MS)
       this.eventListeners.add(onReady)
       signal?.addEventListener('abort', onAbort, { once: true })
-      child.stdout.on('data', onStdout)
-      child.stderr.on('data', onStderr)
-      child.once('exit', onExit)
+      // EMFILE / ENFILE 时 spawn 可能没有 pid 和 stdio，原始错误在 nextTick 上报。
       child.on('error', (err) => {
         if (this.ready) this.notifyError(err)
         else fail(err)
       })
+      child.stdout?.setEncoding('utf-8')
+      child.stderr?.setEncoding('utf-8')
+      // stdio 流级 error 兜底监听:进程被强杀(terminate/进程树 kill)后写 stdin 会
+      // 触发流 'error'(EPIPE);无监听者会升级为 uncaughtException。真实失败语义
+      // 由 send 回调 / exit 事件传导,这里仅吞流级噪声。
+      child.stdin?.on('error', () => {})
+      child.stdout?.on('error', () => {})
+      child.stderr?.on('error', () => {})
+      child.stdout?.on('data', onStdout)
+      child.stderr?.on('data', onStderr)
+      child.once('exit', onExit)
     })
   }
 }
