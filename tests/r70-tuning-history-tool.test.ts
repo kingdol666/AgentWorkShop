@@ -109,6 +109,55 @@ test('工具默认只查当前工况并输出带回执的不可信参考文本',
   assert.match(other.text, /其它工况/)
 })
 
+test('项目会话无产品快照时仅以可信会话归属复用配方历史，不能借参数跨会话引用', async (t) => {
+  const { dispatchIndustrialTool } = await import('../server/services/workshop/agents/host-tool-bridge/tools/industrial')
+  const { getDcwController } = await import('../server/services/workshop/dcw/dcw-controller')
+  const { setActiveLineRun, clearActiveLineRun } = await import('../server/services/workshop/dcw/line-run')
+  const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+  const run = recipeRepo.createRun(recipe)
+  setActiveLineRun({ lineId: line.id, runId: run.id, recipeId: recipe.id, recipeName: recipe.name, productId: product.id, productName: product.name, startedAt: run.startedAt, taggedSamples: 0 })
+  t.after(() => {
+    clearActiveLineRun(line.id)
+    recipeRepo.closeRun(run.id)
+    getToolApprovals().cancelAllForAgent(agentId, 'test cleanup')
+  })
+  const scope = { sessionId: 'cs-project', productId: '', lineId: '', bindingSnapshotHash: '', bindingSnapshotRevision: 0, recipes: [] }
+  const lookup = await toolTuningHistoryQuery(agentId, { recipe_id: recipe.id }, { channelId: channel.id, sessionScope: scope })
+  assert.equal(lookup.isError, undefined, lookup.text)
+  assert.ok(lookup.lookupId)
+  const args = {
+    recipe_id: recipe.id, hypothesis: '检查调控历史归属', params: [{ node_id: node.id, value: 51 }],
+    history_lookup_id: lookup.lookupId, history_record_ids: [currentId], session_id: scope.sessionId,
+  }
+  for (const otherSessionId of ['cs-other', undefined]) {
+    const rejected = resolveRecipeHistoryRefs(agentId, args, recipe, undefined, otherSessionId)
+    assert.deepEqual(rejected.refs, [])
+    assert.match(rejected.warning, /其它会话/)
+  }
+  // 独立工具测试不加载 Nitro，频道归属由不含 sessionId 的服务端执行上下文提供。
+  t.mock.method(mockManager.deps.repos.channelAgents, 'findById', () => undefined)
+  const turn = { agentId, channelId: channel.id, signal: new AbortController().signal, assertActive() {} }
+  const apply = t.mock.method(getDcwController(), 'applyRecipe', async () => {
+    throw new Error('test stopped before write')
+  })
+  const frozen = await dispatchIndustrialTool(agentId, 'recipe_trial', args, channel.id, { ...scope, lineId: line.id, productId: product.id })
+  assert.match(frozen.text, /配方快照/)
+  assert.equal(getToolApprovals().listPending(agentId).length, 0)
+  const pending = runWithExecutionScope(turn, () => dispatchIndustrialTool(agentId, 'recipe_trial', args, channel.id, scope))
+  const approvals = getToolApprovals()
+  for (let i = 0; i < 50 && !approvals.listPending(agentId).length; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  const card = approvals.listPending(agentId)[0]
+  assert.ok(card)
+  approvals.decide(card.id, true, 'test', 'owner')
+  const result = await pending
+  assert.match(result.text, /test stopped before write/)
+  const meta = apply.mock.calls[0]!.arguments[1]!
+  assert.equal(meta.agentTrialMeta?.sessionId, scope.sessionId)
+  assert.deepEqual(meta.tuningMeta?.historyRefs, [{ lookupId: lookup.lookupId, recordId: currentId }])
+})
+
 test('调控档案只经带回执的查询工具读取，提示词不自动注入 th-* 破坏 L4 因果', () => {
   const otherChannel = channelRepo.create({ name: 'Foreign prompt channel' })
   const foreignId = seedRecord({ label: 'foreign', runId: 'rr-tool-foreign', channelId: otherChannel.id })

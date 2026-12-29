@@ -27,6 +27,11 @@ import { toolCustomApiQuery } from '../../industrial/custom-api-tools'
 
 type IndustrialToolHandler = (agentId: string, args: Record<string, unknown>, channelId?: string, sessionScope?: ChannelSessionExecutionScope, workspaceRoot?: string) => Promise<HostToolResult>
 
+/** 无产品快照的项目会话沿用配方绑定与审批，仅保留可信会话 ID 用于历史回执及写账。 */
+function recipeSessionArgs(scope?: ChannelSessionExecutionScope): [snapshot: ChannelSessionExecutionScope | undefined, historySessionId: string | undefined] {
+  return [scope?.productId === '' ? undefined : scope, scope?.sessionId]
+}
+
 /** 工具名 → 转发处理器(顺序与原 dispatch 首个 switch 的分支顺序一致) */
 const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['my_industrial_nodes', agentId => toolMyIndustrialNodes(agentId)],
@@ -84,13 +89,13 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['line_log', (agentId, args) => toolOpsLog(agentId, args as Parameters<typeof toolOpsLog>[1])],
   ['recipe_log', (agentId, args) => toolRecipeLog(agentId, args as Parameters<typeof toolRecipeLog>[1])],
   ['recipe_catalog', (agentId, args) => toolRecipeCatalog(agentId, args as Parameters<typeof toolRecipeCatalog>[1])],
-  ['recipe_create', (agentId, args, _channelId, sessionScope) => toolRecipeCreate(agentId, args as Parameters<typeof toolRecipeCreate>[1], sessionScope)],
+  ['recipe_create', (agentId, args, _channelId, sessionScope) => toolRecipeCreate(agentId, args as Parameters<typeof toolRecipeCreate>[1], recipeSessionArgs(sessionScope)[0])],
   ['line_context', (agentId, args) => toolLineContext(agentId, args as { line_id?: string })],
   ['recipe_versions', (agentId, args) => toolRecipeVersions(agentId, args as { recipe_id?: string, limit?: number | string })],
-  ['recipe_update', (agentId, args, _channelId, sessionScope) => toolRecipeUpdate(agentId, args as Parameters<typeof toolRecipeUpdate>[1], sessionScope)],
-  ['recipe_rollback', (agentId, args, _channelId, sessionScope) => toolRecipeRollback(agentId, args as Parameters<typeof toolRecipeRollback>[1], sessionScope)],
-  ['recipe_trial', (agentId, args, _channelId, sessionScope) => toolRecipeTrial(agentId, args as Parameters<typeof toolRecipeTrial>[1], sessionScope)],
-  ['recipe_apply', (agentId, args, _channelId, sessionScope) => toolRecipeApply(agentId, args as Parameters<typeof toolRecipeApply>[1], sessionScope)],
+  ['recipe_update', (agentId, args, _channelId, sessionScope) => toolRecipeUpdate(agentId, args as Parameters<typeof toolRecipeUpdate>[1], ...recipeSessionArgs(sessionScope))],
+  ['recipe_rollback', (agentId, args, _channelId, sessionScope) => toolRecipeRollback(agentId, args as Parameters<typeof toolRecipeRollback>[1], ...recipeSessionArgs(sessionScope))],
+  ['recipe_trial', (agentId, args, _channelId, sessionScope) => toolRecipeTrial(agentId, args as Parameters<typeof toolRecipeTrial>[1], ...recipeSessionArgs(sessionScope))],
+  ['recipe_apply', (agentId, args, _channelId, sessionScope) => toolRecipeApply(agentId, args as Parameters<typeof toolRecipeApply>[1], ...recipeSessionArgs(sessionScope))],
   ['mes_catalog', (agentId, args) => toolMesCatalog(agentId, args as Parameters<typeof toolMesCatalog>[1])],
   ['mes_fetch', (agentId, args) => toolMesFetch(agentId, args as Parameters<typeof toolMesFetch>[1])],
   ['mes_bridge', (agentId, args) => toolMesBridge(agentId, args as Parameters<typeof toolMesBridge>[1])],
@@ -99,7 +104,7 @@ const INDUSTRIAL_HANDLERS = new Map<string, IndustrialToolHandler>([
   ['mes_datasets', (agentId, args) => toolMesDatasets(agentId, args as Parameters<typeof toolMesDatasets>[1])],
   ['exp_collect', (agentId, args, _channelId, sessionScope) => toolExpCollect(agentId, args as { line_id?: string, lineId?: string }, sessionScope ? { sessionId: sessionScope.sessionId } : undefined)],
   // 产线 Co-Pilot P2(诊断工程师下发面):整包方案审批 + AML 活动硬闸自查
-  ['recipe_propose', (agentId, args, _channelId, sessionScope) => toolRecipePropose(agentId, args as Parameters<typeof toolRecipePropose>[1], sessionScope)],
+  ['recipe_propose', (agentId, args, _channelId, sessionScope) => toolRecipePropose(agentId, args as Parameters<typeof toolRecipePropose>[1], ...recipeSessionArgs(sessionScope))],
   ['line_start', (agentId, args, channelId) => toolLineStart(agentId, args as Parameters<typeof toolLineStart>[1], channelId)],
   ['line_stop', (agentId, args, channelId) => toolLineStop(agentId, args as Parameters<typeof toolLineStop>[1], channelId)],
   ['line_status', (agentId, args, channelId) => toolLineStatus(agentId, args as Parameters<typeof toolLineStatus>[1], channelId)],

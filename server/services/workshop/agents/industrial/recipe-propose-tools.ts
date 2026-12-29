@@ -15,7 +15,6 @@
  */
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { agentBadgeLabel } from '../agent-badge'
-import { currentToolInvocation } from '../governance-harness-audit'
 import { executionModeOfAgent } from '../execution-mode'
 import { getToolApprovals } from '../tool-approvals'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
@@ -30,7 +29,7 @@ import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
-import { agentOpsScope, channelIdOfAgent, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError, trustedTaskIdOf } from './ops-tools'
+import { agentOpsScope, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError, trustedTuningAttribution } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
 import { currentProcessValue } from './readout'
@@ -102,7 +101,7 @@ export async function toolRecipePropose(agentId: string, args: {
   emergency?: boolean | string
   history_lookup_id?: string
   history_record_ids?: string[] | string
-}, sessionScope?: ChannelSessionExecutionScope): Promise<{ text: string, isError?: boolean }> {
+}, sessionScope?: ChannelSessionExecutionScope, historySessionId = sessionScope?.sessionId): Promise<{ text: string, isError?: boolean }> {
   // ---------- ① 参数校验(packages 1..3;每参数 node_id/to/basis/exp_ref 必填) ----------
   const recipeId = String(args.recipe_id ?? '').trim()
   if (!recipeId) return { text: 'recipe_id 必填(line_context 可看到当前配方 id)。', isError: true }
@@ -377,14 +376,12 @@ export async function toolRecipePropose(agentId: string, args: {
   }
 
   // ---------- ⑦b 仅下发审批选定包中的节点 ----------
-  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope)
+  const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope, historySessionId)
   let run
   try {
     // mirror toolRecipeApply 实际下发路径:trial 语义(整批候选、不写配方版本),overrides 限配方内节点;
     // Agent 下发族标记 + 审批单 id 透传(recipe 级下发间隔执行兜底与成功计锚);
     // 身份元数据与 recipe_trial 对齐(写账归因 + Agent 互斥/回退冷却方向性)。
-    const invocation = currentToolInvocation()
-    const taskId = trustedTaskIdOf(agentId)
     run = await getDcwController().applyRecipe(recipeId, {
       overrides,
       trial: true,
@@ -402,9 +399,7 @@ export async function toolRecipePropose(agentId: string, args: {
         actor: agentId,
         actorName: agentBadgeLabel(agentId),
         hypothesis: chosen.name,
-        channelId: invocation?.channelId || channelIdOfAgent(agentId),
-        ...(taskId ? { taskId } : {}),
-        ...(currentExecutionScope()?.sessionId ? { sessionId: currentExecutionScope()!.sessionId } : {}),
+        ...trustedTuningAttribution(agentId, historySessionId),
         executionMode: executionModeOfAgent(agentId),
       },
     })
