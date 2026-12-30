@@ -102,6 +102,8 @@ const industryOpen = ref(false)
 const industryLoading = ref(false)
 let industrySeq = 0
 let accessSeq = 0
+let fileSeq = 0
+const savingAccess = ref(false)
 const proposing = ref(false)
 const industryChannels = ref<Array<{ id: string, name: string, lineId?: string, ownerUserId?: string | null }>>([])
 const industryChannelId = ref('')
@@ -173,6 +175,7 @@ async function loadIndustryData() {
     if (seq !== industrySeq) return
     fabricBlocks.value = blocks.items ?? []
     fabricFiles.value = files.items ?? []
+    fileSeq++
     openFile.value = null
   }
   catch (err) {
@@ -195,6 +198,11 @@ const operationColumns = computed(() => [
 watch(industryChannelId, () => {
   industrySeq++
   accessSeq++
+  fileSeq++
+  newBlockLabel.value = ''
+  newBlockValue.value = ''
+  newFilePath.value = ''
+  newFileContent.value = ''
   industryLoading.value = false
   operationRows.value = []
   operationAttempts.value = []
@@ -245,7 +253,8 @@ const onAccessSessionChange = async () => {
 }
 
 const updateAccessMode = async (mode: string) => {
-  if (!accessReady.value || industryLoading.value || !accessMode.value) return
+  if (savingAccess.value || !accessReady.value || industryLoading.value || !accessMode.value) return
+  savingAccess.value = true
   const seq = ++accessSeq
   const sessionId = accessScope.value === 'session' ? accessSessionId.value : ''
   try {
@@ -253,12 +262,19 @@ const updateAccessMode = async (mode: string) => {
       method: 'PATCH',
       body: { mode, ...(sessionId ? { sessionId } : {}) },
     })
-    if (seq !== accessSeq) return
-    accessMode.value = mode
-    message.success(t('memoryCenter.industry.accessUpdated'))
+    if (seq === accessSeq) message.success(t('memoryCenter.industry.accessUpdated'))
   }
   catch (err) {
     if (seq === accessSeq) message.error(apiErrorMessage(err))
+  }
+  finally {
+    // 服务端可能已在网络中断前应用 PATCH。只展示当前作用域的回读结果。
+    try {
+      await loadAccessMode()
+    }
+    finally {
+      savingAccess.value = false
+    }
   }
 }
 
@@ -283,9 +299,9 @@ const generateProposals = async () => {
     const targets = new Set(recipe.params.map(p => p.nodeId))
     const now = Date.now()
     for (const node of dcw.nodes) {
-      if (node.lineId !== lineId || !targets.has(node.id) || !node.enabled || node.state === 'writing' || node.lastReadError) continue
+      if (node.lineId !== lineId || !targets.has(node.id) || !node.enabled || node.state === 'writing' || node.state === 'error' || node.state === 'offline' || node.lastReadError) continue
       const at = Date.parse(node.lastReadAt ?? '')
-      const after = node.lastWriteAt ? Math.max(startedAt, Date.parse(node.lastWriteAt)) : startedAt
+      const after = Math.max(startedAt, ...[node.lastWriteAt, node.lastAttemptAt].map(ts => ts ? Date.parse(ts) : 0))
       if (!(at >= after && at <= now && now - at <= 60_000)) continue
       if (node.readValue != null && Number.isFinite(node.readValue)) currentValues[node.id] = node.readValue
     }
@@ -313,11 +329,13 @@ const generateProposals = async () => {
 }
 
 const saveBlock = async () => {
+  const seq = industrySeq
   if (!industryChannelId.value || !newBlockLabel.value.trim()) return
   await api(`/api/workshop/channels/${industryChannelId.value}/memory-blocks`, {
     method: 'POST',
     body: { action: 'replace', label: newBlockLabel.value.trim(), value: newBlockValue.value },
   })
+  if (seq !== industrySeq) return
   newBlockLabel.value = ''
   newBlockValue.value = ''
   await loadIndustryData()
@@ -334,11 +352,13 @@ const lockBlock = async (block: Record<string, unknown>) => {
 }
 
 const saveFile = async () => {
+  const seq = industrySeq
   if (!industryChannelId.value || !newFilePath.value.trim()) return
   await api(`/api/workshop/channels/${industryChannelId.value}/memory-files`, {
     method: 'POST',
     body: { command: 'create', path: newFilePath.value.trim(), content: newFileContent.value },
   })
+  if (seq !== industrySeq) return
   newFilePath.value = ''
   newFileContent.value = ''
   await loadIndustryData()
@@ -347,8 +367,16 @@ const saveFile = async () => {
 
 const viewFile = async (file: Record<string, unknown>) => {
   if (!industryChannelId.value) return
-  const res = await api<{ document: Record<string, unknown> }>(`/api/workshop/channels/${industryChannelId.value}/memory-files?path=${encodeURIComponent(String(file.path))}`)
-  openFile.value = res.document
+  const seq = ++fileSeq
+  const channelId = industryChannelId.value
+  openFile.value = null
+  try {
+    const res = await api<{ document: Record<string, unknown> }>(`/api/workshop/channels/${channelId}/memory-files?path=${encodeURIComponent(String(file.path))}`)
+    if (seq === fileSeq && channelId === industryChannelId.value) openFile.value = res.document
+  }
+  catch (err) {
+    if (seq === fileSeq) message.error(apiErrorMessage(err))
+  }
 }
 
 const deleteFile = async (file: Record<string, unknown>) => {
@@ -656,6 +684,7 @@ async function loadProviderHint(): Promise<void> {
           <a-space wrap>
             <a-select
               v-model:value="industryChannelId"
+              :disabled="savingAccess"
               :placeholder="t('memoryCenter.industry.selectChannel')"
               style="width: 320px"
             >
@@ -676,6 +705,7 @@ async function loadProviderHint(): Promise<void> {
             </a-button>
             <a-select
               :value="accessScope"
+              :disabled="savingAccess"
               style="width: 110px"
               data-testid="memory-access-scope"
               @change="onAccessScopeChange"
@@ -690,6 +720,7 @@ async function loadProviderHint(): Promise<void> {
             <a-select
               v-if="accessScope === 'session'"
               :value="accessSessionId"
+              :disabled="savingAccess"
               style="width: 190px"
               data-testid="memory-access-session"
               @change="(v: unknown) => { accessSessionId = String(v); onAccessSessionChange() }"
@@ -704,7 +735,7 @@ async function loadProviderHint(): Promise<void> {
             </a-select>
             <a-select
               :value="accessMode"
-              :disabled="industryLoading || !accessReady || !accessMode"
+              :disabled="savingAccess || industryLoading || !accessReady || !accessMode"
               style="width: 150px"
               data-testid="memory-access-mode"
               @change="(v: unknown) => updateAccessMode(String(v))"

@@ -41,6 +41,11 @@ test('channel operations scope is mandatory, including when no line filter is su
 interface Controls {
   industryChannels: Vue.Ref<{ id: string, lineId: string }[]>
   industryChannelId: Vue.Ref<string>
+  openFile: Vue.Ref<unknown>
+  newFileContent: Vue.Ref<string>
+  newBlockValue: Vue.Ref<string>
+  viewFile: (file: { path: string }) => Promise<void>
+  accessMode: Vue.Ref<string>
   operationRows: Vue.Ref<{ nodeId: string, toValue: number }[]>
   industrySessions: Vue.Ref<{ id: string }[]>
   accessSessionId: Vue.Ref<string>
@@ -49,18 +54,21 @@ interface Controls {
   generateProposals: () => Promise<void>
 }
 
-async function page() {
+async function page(file?: Promise<unknown>) {
   const actions: Array<{ path: string, body: unknown }> = []
   const messages: string[] = []
   const now = Date.now()
   const time = (age: number) => new Date(now - age).toISOString()
   const run = { lineId: 'a', runId: 'batch', active: true, startedAt: time(90_000), recipeId: 'r', productId: 'p' }
   const node = { lineId: 'a', id: 'width', enabled: true, readValue: 4180, lastReadAt: time(1000), lastWriteAt: time(3000) }
-  const nodes = [node, { ...node, id: 'stale', lastReadAt: time(70_000) }, { ...node, id: 'other', lineId: 'b' },
+  const nodes = [node,
+    { ...node, id: 'uncertain', lastAttemptAt: time(300) },
+    { ...node, id: 'failed-write', state: 'error' }, { ...node, id: 'stale', lastReadAt: time(70_000) }, { ...node, id: 'other', lineId: 'b' },
     { ...node, id: 'before-write', lastReadAt: time(5000) }, { ...node, id: 'failed', lastReadError: 'timeout' }]
   const dcw = { nodes, lineStates: [run], recipes: [{ id: 'r', productId: 'p', lineId: 'a', version: 2, params: nodes.map(n => ({ nodeId: n.id })) }] }
   const apiFetch = async ({ path, init }: { path: string, init?: RequestInit }) => {
     if (path === '/api/workshop/dcw') return dcw
+    if (path.includes('memory-files?')) return file
     if (init?.body) {
       actions.push({ path, body: JSON.parse(String(init.body)) })
       return { mode: 'cold_start', suggestions: [] }
@@ -113,4 +121,28 @@ test('an absent or mismatched session never updates the whole channel', async ()
   await ui.onAccessScopeChange('session')
   await ui.updateAccessMode('readonly')
   assert.deepEqual(actions, [{ path: '/api/workshop/channels/channel/memory-access-mode', body: { mode: 'readonly', sessionId: 'own' } }])
+})
+
+test('a delayed document and drafts do not follow the user to another channel', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  const { ui } = await page(pending.promise)
+  ui.newFileContent.value = 'old document'
+  ui.newBlockValue.value = 'old block'
+  const late = ui.viewFile({ path: 'old' })
+  ui.industryChannelId.value = 'other'
+  await Vue.nextTick()
+  pending.resolve({ document: { path: 'old' } })
+  await late
+  assert.equal(ui.openFile.value, null)
+  assert.equal(ui.newFileContent.value, '')
+  assert.equal(ui.newBlockValue.value, '')
+})
+
+test('access mode writes serialize and the server readback wins', async () => {
+  const { ui, actions } = await page()
+  await ui.onAccessScopeChange('channel')
+  await Promise.all([ui.updateAccessMode('readonly'), ui.updateAccessMode('disabled')])
+  assert.equal(actions.length, 1)
+  assert.deepEqual(actions[0]?.body, { mode: 'readonly' })
+  assert.equal(ui.accessMode.value, 'inherit')
 })

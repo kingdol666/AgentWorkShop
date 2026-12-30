@@ -35,11 +35,11 @@ function buildRouteIndex(): RouteEntry[] {
     if (rel.includes('[...path]')) continue // 兜底 404 / 插件转发 catch-all 不算具体业务路由
     const withoutExt = rel.replace(/\.ts$/, '')
     const parts = withoutExt.split('/')
-    const last = parts[parts.length - 1]
+    const last = parts[parts.length - 1]!
     const m = last.match(/^(.*?)\.(get|post|patch|put|delete)$/)
     if (m) {
       const segs = m[1] && m[1] !== 'index' ? [...parts.slice(0, -1), m[1]] : parts.slice(0, -1)
-      entries.push({ method: m[2].toUpperCase(), segs, source: rel })
+      entries.push({ method: m[2]!.toUpperCase(), segs, source: rel })
       continue
     }
     // 无方法后缀 .ts 为 defineApiHandler 多方法处理器(常见 fall-through POST 无字面量):
@@ -53,8 +53,8 @@ function buildRouteIndex(): RouteEntry[] {
 function segsMatch(routeSegs: string[], toolSegs: string[]): boolean {
   if (routeSegs.length !== toolSegs.length) return false
   for (let i = 0; i < routeSegs.length; i++) {
-    const r = routeSegs[i]
-    const t = toolSegs[i]
+    const r = routeSegs[i]!
+    const t = toolSegs[i]!
     const rParam = r.startsWith('[') && r.endsWith(']')
     const tParam = t.startsWith(':') || (t.startsWith('[') && t.endsWith(']'))
     if (rParam || tParam) {
@@ -71,7 +71,7 @@ const LOCAL_FILE_TOOLS = new Set(['aw_plugin_scaffold', 'aw_plugin_write_file', 
 test('catalog 工具命名/schema/routes 元数据基础合法性', () => {
   const tools = buildCatalogTools()
   assert.ok(tools.length >= 120, `工具总数 ${tools.length} 应 ≥120`)
-  const names = tools.map(t => t.name)
+  const names = tools.map((t: { name: string }) => t.name)
   assert.equal(new Set(names).size, names.length, '工具名必须唯一')
   for (const t of tools) {
     assert.match(t.name, /^(aw|ontology)_[a-z_]+$/, `工具名非法(禁数字/非 snake_case): ${t.name}`)
@@ -98,7 +98,7 @@ test('每个工具的 routes 均命中真实 Nitro 路由文件(排除 catch-all
       continue
     }
     for (const r of routes) {
-      const p = String(r.path || '').split('?')[0]
+      const p = String(r.path || '').split('?')[0]!
       assert.ok(p.startsWith('/api/'), `${t.name} 非法路由路径 ${r.path}`)
       assert.ok(!p.includes('${'), `${t.name} 路由路径含未模板化占位: ${p}`)
       const toolSegs = p.replace(/^\/api\//, '').split('/').filter(Boolean)
@@ -121,7 +121,7 @@ test('删除类与 destructive 风险工具必须强制 confirm 参数', () => {
 })
 
 test('aw_request 逃生舱守卫:拒绝外网与远程 shutdown,不发平台请求', async () => {
-  const def = buildCatalogTools().find(t => t.name === 'aw_request')!
+  const def = buildCatalogTools().find((t: { name: string }) => t.name === 'aw_request')!
   let called = 0
   const rt = {
     callPlatform: async () => {
@@ -142,8 +142,8 @@ test('aw_request 逃生舱守卫:拒绝外网与远程 shutdown,不发平台请�
 
 test('stdio buildToolDefs 与插件共享 catalog 工具面完全一致;tool_groups 过滤有效', () => {
   const all = buildCatalogTools()
-  const stdioNames = buildToolDefs().map(t => t.name).sort()
-  assert.deepEqual(stdioNames, all.map(t => t.name).sort())
+  const stdioNames = buildToolDefs().map((t: { name: string }) => t.name).sort()
+  assert.deepEqual(stdioNames, all.map((t: { name: string }) => t.name).sort())
   const core = filterToolsByGroups(all, 'core')
   assert.ok(core.length >= 50 && core.length < all.length)
   assert.equal(filterToolsByGroups(all, 'all').length, all.length)
@@ -194,6 +194,7 @@ test('MCP 任务提交网络超时仅在原实例以同键重试，不重放无�
   })
   const plugin = createSessionRuntime({
     ctx: {}, getSetting: (name: string) => name === 'self_origin' ? origin : '',
+    hostBag: {}, isMcpEnabledFn: () => true, verifiedUser: null,
     auth: { bearer: 'test' }, mcpMeta: { selfOriginCache: { base: origin, at: Date.now() } },
   })
   const stdio = { callPlatform: (method: string, url: string, body: unknown) => apiCall({ base: origin, token: 'test', _fixedBase: true }, method, url, body) }
@@ -226,6 +227,75 @@ test('MCP 任务提交网络超时仅在原实例以同键重试，不重放无�
     assert.ok(uncertain.content[0].text.includes('clientTaskId=' + calls[0].key))
     unavailable = false
   }
+})
+
+test('MCP 服务账号 401 在原实例重登并仅重发一次，重发超时明确提示结果未确认', async (t) => {
+  const origin = 'http://127.0.0.1:39001'
+  const other = 'http://127.0.0.1:39002'
+  const selfOriginCache = { base: origin, at: Date.now() }
+  const settings: Record<string, string> = { self_origin: origin, service_email: 'test', service_password: 'test' }
+  const create = buildCatalogTools().find((tool: { name: string }) => tool.name === 'aw_task_create')!
+  const args = { channelId: 'c', title: '验收', parts: [{ text: '检查' }], clientTaskId: 'same-key' }
+  const calls: string[] = []
+  let loginCount = 0
+  let timeout = false
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    if (url.endsWith('/api/health')) {
+      calls.push('discover')
+      return Response.json({ status: 'ok' })
+    }
+    if (url.endsWith('/api/users/login')) {
+      calls.push('login ' + new URL(url).origin)
+      return Response.json({ data: { token: 'token-' + ++loginCount } })
+    }
+    const auth = new Headers(options.headers).get('authorization')
+    calls.push([auth, new URL(url).origin, JSON.parse(String(options.body)).clientTaskId].join(' '))
+    if (auth === 'Bearer token-1') {
+      selfOriginCache.base = other
+      return Response.json({ message: 'expired' }, { status: 401 })
+    }
+    if (timeout) throw new DOMException('test timeout', 'TimeoutError')
+    return Response.json({ id: 'task' })
+  })
+  for (const shouldTimeout of [false, true]) {
+    timeout = shouldTimeout
+    calls.length = 0
+    selfOriginCache.base = origin
+    loginCount = 0
+    const plugin = createSessionRuntime({
+      ctx: {}, getSetting: (name: string) => settings[name], hostBag: {}, isMcpEnabledFn: () => true,
+      verifiedUser: null, auth: { viaAccessKey: true }, mcpMeta: { selfOriginCache },
+    })
+    const result = await create.run(args, plugin)
+    if (timeout) {
+      assert.equal(result.isError, true)
+      assert.match(result.content[0].text, /结果未确认.*clientTaskId=same-key/)
+    }
+    else assert.equal(JSON.parse(result.content[0].text).id, 'task')
+    assert.deepEqual(calls, [
+      'discover', 'login ' + origin, 'Bearer token-1 ' + origin + ' same-key',
+      'login ' + origin, 'Bearer token-2 ' + origin + ' same-key',
+    ])
+    selfOriginCache.base = other
+    timeout = false
+    await create.run({ ...args, clientTaskId: 'next' }, plugin)
+    assert.equal(calls.at(-1), 'Bearer token-2 ' + origin + ' next')
+  }
+})
+
+test('stdio 正在提交时发现地址变化，旧 401 不会触发跨实例重登和重发', async (t) => {
+  const state = { base: 'http://127.0.0.1:39001', token: 'test', env: { AW_EMAIL: 'test', AW_PASSWORD: 'test' } }
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url)
+    state.base = 'http://127.0.0.1:39002'
+    if (url.endsWith('/api/users/login')) return Response.json({ data: { token: 'other' } })
+    return Response.json({ message: 'expired' }, { status: 401 })
+  })
+  const result = await apiCall(state, 'POST', '/api/workshop/channels/c/tasks', { clientTaskId: 'same-key' })
+  assert.equal(result.status, 401)
+  await assert.rejects(apiCall(state, 'GET', '/api/workshop/channels'), /平台地址已变化/)
+  assert.deepEqual(calls, ['http://127.0.0.1:39001/api/workshop/channels/c/tasks'])
 })
 
 const taskList = buildCatalogTools().find((t: { name: string }) => t.name === 'aw_task_list')!
@@ -316,7 +386,7 @@ test('MCP 工具公布真实 JSON 参数类型，拒绝把字符串 false 当成
       assert.equal(Object.hasOwn(schema as object, '0'), false, t.name + '.' + key)
     }
   }
-  const tool = (name: string) => tools.find(t => t.name === name)!
+  const tool = (name: string) => tools.find((t: { name: string }) => t.name === name)!
   for (const [name, key, type] of [
     ['aw_plugin_toggle', 'enabled', 'boolean'],
     ['aw_daq_create', 'driverConfig', 'object'],

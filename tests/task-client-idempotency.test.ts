@@ -106,6 +106,63 @@ test('直接调用 completeTask 不能越过同一派发中的数控审批', asy
   assert.equal(getToolApprovals().hasUnsettledDcwForTask(task), false)
 })
 
+for (const action of ['complete', 'terminate'] as const) {
+  test(`人工收口不能抢占本任务及后代的数控审批与回执，允许 ${action}`, { timeout: 10_000 }, async (t) => {
+    const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
+    const { runWithDeferredIndustrialApproval } = await import('../server/services/workshop/agents/industrial/deferred-approval')
+    const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+    const { SessionLoops } = await import('../server/services/workshop/runtime/session-loop')
+    const f = fixture()
+    const runtime = new AbortController()
+    const finish = Promise.withResolvers<undefined>()
+    t.after(async () => {
+      finish.resolve(undefined)
+      runtime.abort()
+      await f.manager.shutdown()
+      f.db.close()
+    })
+    const actor = { id: 'user-1', role: 'user' }
+    const channelId = f.channel.id
+    const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+    const assigneeId = members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+    const base = { channelId, sessionId, assigneeId, state: 'WORKING' }
+    const root = f.repos.tasks.create({ ...base, title: '根任务' })
+    const child = f.repos.tasks.create({ ...base, title: '子任务', parentId: root.id })
+    const leaf = f.repos.tasks.create({ ...base, title: '下发', parentId: child.id, executionLeaseId: 'lease' })
+    const approvals = getToolApprovals()
+    const stop = t.mock.method(SessionLoops.prototype, 'stopTask')
+    const request = await runWithExecutionScope({
+      channelId, taskId: leaf.id, agentId: assigneeId, assignmentGeneration: leaf.assignmentGeneration,
+      executionLeaseId: 'lease', signal: runtime.signal, runtimeSignal: runtime.signal, assertActive: () => {},
+    }, () => runWithDeferredIndustrialApproval({ tool: 'recipe_trial', sessionId, assertActive: () => {} }, async () => {
+      const decision = await approvals.request(assigneeId, 'recipe:trial', 'dcw', 'test')
+      if (decision.approved) await finish.promise
+      return { text: decision.comment, isError: !decision.approved }
+    }))
+    const id = JSON.parse(request.text).approval_id
+    const resolve = (taskId: string, kind: 'complete' | 'terminate') =>
+      f.manager.resolveSessionTask(channelId, sessionId, taskId, { action: kind, note: '人工验收' }, actor)
+    const checkBlocked = async () => {
+      for (const target of [leaf, root]) {
+        await assert.rejects(resolve(target.id, 'complete'), { status: 409, code: 'DCW_RECEIPT_PENDING' })
+      }
+      assert.equal(stop.mock.callCount(), 0)
+      for (const item of [root, child, leaf]) assert.equal(f.repos.tasks.findById(item.id)?.state, 'WORKING')
+    }
+    await checkBlocked()
+    assert.equal(approvals.findPending(id)?.status, 'pending')
+    if (action === 'complete') {
+      approvals.decide(id, true, 'ok')
+      await checkBlocked()
+      finish.resolve(undefined)
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    assert.equal((await resolve(root.id, action)).state, action === 'complete' ? 'COMPLETED' : 'CANCELED')
+    assert.equal(approvals.findPending(id), undefined)
+    for (const item of [child, leaf]) assert.equal(f.repos.tasks.findById(item.id)?.state, 'CANCELED')
+  })
+}
+
 test('对话链路:同会话同 clientTaskId 重复提交返回同一任务', async (t) => {
   const f = fixture()
   t.after(async () => {

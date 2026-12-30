@@ -45,8 +45,10 @@ export async function ensureBase(state) {
 
 export async function doLogin(state, email, password) {
   const base = await ensureBase(state)
+  if (base !== state.base) throw new LoginError('平台地址已变化，请重新登录。')
   const res = await fetch(`${base}/api/users/login`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password }),
     signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
@@ -55,6 +57,8 @@ export async function doLogin(state, email, password) {
   if (!res.ok || !json?.data?.token) {
     throw new LoginError(`登录失败(HTTP ${res.status}): ${json?.message ?? res.statusText}`)
   }
+  if (base !== state.base) throw new LoginError('登录期间平台地址已变化，请重新登录。')
+  state._tokenBase = base
   state.token = json.data.token
   state.user = json.data.user ?? null
   state.loginError = null
@@ -75,13 +79,20 @@ export async function ensureToken(state) {
 /** 与旧 aw-mcp-server.mjs apiCall 完全一致的语义(HTTP 非 2xx 返回 {ok:false},网络/登录失败抛异常) */
 export async function apiCall(state, method, path, body, opts = {}) {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = opts
-  let base
+  let base, token
   const doFetch = async () => {
     base ??= await ensureBase(state)
     const headers = { 'content-type': 'application/json' }
-    if (auth) headers.authorization = `Bearer ${await ensureToken(state)}`
+    if (auth) {
+      // aw_status 或并发读请求可能更新 state.base，已签发的凭据只能用于原实例。
+      state._tokenBase ??= base
+      if (base !== state.base || base !== state._tokenBase) throw new LoginError('平台地址已变化，请重新登录。')
+      token = await ensureToken(state)
+      headers.authorization = `Bearer ${token}`
+    }
     return fetch(`${base}${path}`, {
       method,
+      redirect: 'error',
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -110,6 +121,9 @@ export async function apiCall(state, method, path, body, opts = {}) {
     }
   }
   if (res.status === 401 && auth) {
+    if (base !== state.base || token !== state.token) {
+      return { ok: false, status: 401, data: null, message: '平台地址或会话凭据已变化，未重登或重发请求。' }
+    }
     if (state.token && state._externalTokenOnly) {
       // 外部显式传入的 token 过期/无效时不拿旧 env 密码盲目覆盖,直接返回 401 让调用方重新登录
       return { ok: false, status: 401, data: null, message: '鉴权失败(401):当前会话 token 无效或已过期,请用 aw_login 重新登录或在 MCP 配置中更新 Bearer token。' }

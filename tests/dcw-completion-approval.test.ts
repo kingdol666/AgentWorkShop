@@ -15,7 +15,7 @@ test('complete_task waits for its DCW approval without closing the card or block
     agentId, channelId: 'p25', taskId: 'trial', assignmentGeneration: 2, executionLeaseId: 'current',
     signal: runtime.signal, runtimeSignal: runtime.signal, assertActive: () => {},
   }
-  const state = { currentTaskId: 'trial', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null }
+  const state = { currentTaskId: 'trial', sessionId: 'session-p25', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null }
   const completed: string[] = []
   let lease = scope.executionLeaseId
   const ws = {
@@ -66,7 +66,7 @@ for (const outcome of ['success', 'error', 'throw', 'cancel'] as const) {
       agentId: 'worker', channelId: 'line', taskId: 'task', assignmentGeneration: 3, executionLeaseId: 'lease',
       signal: runtime.signal, runtimeSignal: runtime.signal, assertActive: () => {},
     }
-    const state = { currentTaskId: 'task', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null }
+    const state = { currentTaskId: 'task', sessionId: 'p25', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null }
     const task = { id: 'task', state: 'WORKING', assigneeId: 'worker', assignmentGeneration: 3, executionLeaseId: 'lease' }
     let completed = 0
     const ws = {
