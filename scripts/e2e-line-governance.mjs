@@ -16,7 +16,8 @@
  *
  * 运行:node scripts/e2e-line-governance.mjs（优先使用 pnpm run build 产物，缺失时使用 dev）
  * 默认使用独立临时目录、mock 驱动和回环快照源。AW_E2E_BASE 指定已有测试实例时，
- * 由调用方提供实际快照源、AW_E2E_HOME 和 AW_E2E_TOKEN，不注入模拟快照。
+ * 仅限专用隔离测试服务，须提供 AW_E2E_HOME 和 AW_E2E_TOKEN，并能为 API 动态创建的
+ * 产线 ID 配置独立快照源。外部模式不注入模拟快照，仅预配固定 ID 的映射不适用。
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -47,6 +48,7 @@ let BASE = EXTERNAL_BASE
 let child = null
 let snapshotServer = null
 let snapshotServerB = null
+let snapshotRequestsB = 0
 let plcOnline = true
 
 async function listenLocal(server) {
@@ -76,7 +78,8 @@ async function startIsolated() {
   const args = built ? [entry] : [join(REPO, 'bin', 'aw.mjs'), 'dev', '--port', String(port), '--host', HOST]
   // Windows 启动子进程时环境变量名不区分大小写，先移除所有同名覆写再赋隔离值。
   const exclude = new Set([
-    'DAQ_TSDB_URL', 'DAQ_MQTT_URL', 'AW_DAQ_MODE', 'AW_HOST_BASE_URL', 'AW_LINE_HOST_BASE_URLS',
+    'DAQ_TSDB_URL', 'DAQ_MQTT_URL', 'DAQ_OS_URL', 'AW_DAQ_MODE', 'AW_HOST_BASE_URL', 'AW_LINE_HOST_BASE_URLS',
+    'AW_AML_DIR', 'AW_DESKTOP_HOME', 'AW_PACKAGE_ROOT',
     'AW_LINE_SETTLING_POLICIES', 'AW_LINE_SETTLING_FILE', 'AW_DATA_DIR', 'AW_HOME', 'AW_MODE',
     'AW_STOP_TOKEN', 'AW_PARENT_PID', 'AW_BENCH_MODE', 'AGENTWORKSHOP_TEST', 'AW_AML_WARMUP',
     'HOST', 'PORT', 'NITRO_HOST', 'NITRO_PORT', 'NUXT_SESSION_PASSWORD',
@@ -85,9 +88,15 @@ async function startIsolated() {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !exclude.has(key.toUpperCase()))),
     AW_MODE: 'home',
     AW_HOME: HOME,
+    AW_DATA_DIR: join(HOME, 'data'),
+    // 显式为空以防 dev-guard 从检出目录 .env 再次载入外部后端。
+    DAQ_TSDB_URL: '',
+    DAQ_MQTT_URL: '',
+    DAQ_OS_URL: '',
     AW_LINE_HOST_BASE_URLS: '{}', // 初次启动尚无产线 ID，禁止回落到默认快照。
     AW_DAQ_MODE: 'embedded',
     AW_AML_WARMUP: '0',
+    AW_AML_DIR: join(HOME, 'aml'),
     AW_RATE_LIMIT_OFF: '1',
     BACKUP_DISABLED: '1',
     HOST,
@@ -102,7 +111,10 @@ async function startIsolated() {
   // B 线的独立快照源固定不可用，误用 B 线状态无法通过 A 线写前检查。
   return async (lineA, lineB) => {
     if (!lineA || !lineB || lineA === lineB) throw new Error('缺少独立的测试产线 ID')
-    snapshotServerB = createServer((_req, res) => res.writeHead(503).end())
+    snapshotServerB = createServer((req, res) => {
+      if (req.method === 'GET' && req.url === '/api/snapshot') snapshotRequestsB++
+      res.writeHead(503).end()
+    })
     const portB = await listenLocal(snapshotServerB)
     env.AW_LINE_HOST_BASE_URLS = JSON.stringify({
       [lineA]: `http://${HOST}:${snapshotPort}`,
@@ -258,6 +270,27 @@ try {
     ok('L3b', '批准后开线成功且参数设备证实', !invErr(r) && /已开跑/.test(txt) && /全部设备证实/.test(txt), txt.slice(0, 220))
     const st = await lineState(lineA)
     ok('L3c', 'line_status 显示运行中', !st.isError && /运行中/.test(st.text), st.text.slice(0, 160))
+  }
+
+  // 仅隔离实例：A 线在线时尝试开 B 线。B 的快照源返回 503，不能借用 A 的在线状态。
+  if (snapshotServerB) {
+    const nodeB = (await api('POST', '/api/workshop/dcw', {
+      templateRef: tpl, name: `B线隔离验证-${TAG}`, driver: 'mock', lineId: lineB, driverConfig: { key: `lm-b-${TAG}` },
+    }, H())).data?.node?.id
+    const productB = (await api('POST', '/api/workshop/dcw/products', { lineId: lineB, name: `B线产品-${TAG}` }, H())).data?.product?.id
+    const recipeB = (await api('POST', '/api/workshop/dcw/recipes', {
+      productId: productB, name: `B线隔离配方-${TAG}`, params: [{ nodeId: nodeB, value: 100, min: 0, max: 200 }],
+    }, H())).data?.recipe?.id
+    if (!nodeB || !productB || !recipeB) throw new Error('B 线隔离验证夹具创建失败')
+    const before = snapshotRequestsB
+    const rejected = await api('POST', `/api/workshop/dcw/lines/${lineB}/start`, { recipeId: recipeB }, H())
+    ok('L3d', 'B 线访问独立快照源且 503 拒绝开线', snapshotRequestsB > before && rejected.status === 409 && rejected.code === 'LINE_START_FAILED',
+      `requests=${snapshotRequestsB - before}, status=${rejected.status}, code=${rejected.code}`)
+    const rd = await api('POST', `/api/workshop/dcw/${nodeB}/read`, undefined, H())
+    const read = rd.data?.read
+    ok('L3e', 'B 线设备实读无设定记录', rd.status === 200 && read?.ok === false && read.value === null && /无设定记录/.test(read.message), read?.message)
+    const states = (await api('GET', '/api/workshop/dcw/lines', undefined, H())).data?.states ?? []
+    ok('L3f', 'B 线未启动且 A 线仍在运行', states.find(s => s.lineId === lineB)?.active === false && states.find(s => s.lineId === lineA)?.active === true)
   }
 
   // ── L4 line_stop ──
