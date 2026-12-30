@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../agent-interface'
 import type { A2AMessage } from '../../types/a2a'
+import { AWPI_OUTPUT_LIMIT } from '../../types/task'
 import { toolArgsPreview } from '../prompt-builder'
 import { isPlanTool, toolCallFields, toolResultFields, toolStartTodos } from '../tool-block-fields'
 import { toolFileEndFields, toolFileStartFields } from '../tool-block-files'
@@ -25,6 +26,8 @@ export interface TurnRunState {
   sentByIndex: Map<number, number>
   /** 内核报告本回合被中止 */
   aborted: boolean
+  /** 会话快照可能缺少刚结束的消息，以本回合最后一次助手 message_end 为准。 */
+  lastAssistantStopReason?: string
 }
 
 export function createTurnRunState(): TurnRunState {
@@ -46,6 +49,7 @@ export function mapPiEvent(
   switch (event.type) {
     case 'message_start': {
       if (event.message?.role === 'assistant') {
+        state.lastAssistantStopReason = undefined
         state.messageId = undefined
         state.sentByIndex.clear()
       }
@@ -99,6 +103,9 @@ export function mapPiEvent(
       const streamedMessageId = state.messageId
       state.messageId = undefined
       state.sentByIndex.clear()
+      // 流式片段仍可查看，但截断的消息不能被标记为完整的最终答复。
+      state.lastAssistantStopReason = 'stopReason' in msg && typeof msg.stopReason === 'string' ? msg.stopReason : undefined
+      if (state.lastAssistantStopReason === 'length') return []
       if (!Array.isArray(msg.content)) return []
       const text = (msg.content as Array<{ type?: string, text?: string }>)
         .filter(c => c.type === 'text')
@@ -227,6 +234,16 @@ export function finalizeTurn(input: {
       error: {
         code: 'AWPI_PROMPT_FAILED',
         message: err instanceof Error ? err.message : String(err),
+      },
+    }]
+  }
+  if ((input.state.lastAssistantStopReason ?? input.lastAssistant?.stopReason) === 'length') {
+    if (input.state.aborted) return [done]
+    return [{
+      kind: 'error',
+      error: {
+        code: AWPI_OUTPUT_LIMIT,
+        message: '已达到模型输出上限，回复被截断。请先核对已执行的操作和保存的文件，再决定是否继续。',
       },
     }]
   }

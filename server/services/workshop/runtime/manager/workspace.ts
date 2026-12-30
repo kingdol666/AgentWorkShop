@@ -6,6 +6,7 @@ import { ManagerRuntimeObserve } from './runtime-observe'
 import type { AgentInfo, AgentWorkspace } from '../../agents/agent-interface'
 import type { Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
+import { AWPI_OUTPUT_LIMIT } from '../../types/task'
 import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
@@ -32,7 +33,14 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
       myQueue: () => this.myQueue(channelId, agent.id),
       queueOverview: () => this.queueOverview(channelId, agent.id),
       updateTask: (taskId, patch) => this.updateTask(channelId, agent.id, taskId, patch),
-      reassignTask: (taskId, toAgentId) => this.reassignTask(channelId, agent.id, taskId, toAgentId),
+      reassignTask: async (taskId, toAgentId) => {
+        // 仅限制 Agent 工具，人工核实后的 retry / reassign 仍走 manager 原入口。
+        const task = this.requireTaskInScope(channelId, agent.id, taskId)
+        if (task.state === 'FAILED' && task.closeReason === AWPI_OUTPUT_LIMIT) {
+          throw new AppError(409, AWPI_OUTPUT_LIMIT, '模型输出被截断，请先由用户核对已执行的操作，再手动重派。')
+        }
+        return this.reassignTask(channelId, agent.id, taskId, toAgentId)
+      },
       sendMessage: input => this.sendA2A(channelId, agent.id, input),
       sendCrossChannelMessage: input => this.sendCrossChannelMessage(channelId, agent.id, input),
       listOtherTeams: () => this.listOtherTeamsOverview(channelId, agent.id),

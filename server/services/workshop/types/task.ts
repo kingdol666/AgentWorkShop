@@ -99,8 +99,12 @@ export const TERMINAL_TASK_STATES: Partial<Record<TaskState, true>> = {
  */
 export const FAILED_RETRY_BACKOFF_MS = 2000
 
+/** 本轮可能已执行写工具，输出被截断后须由用户确认，不能自动重放。 */
+export const AWPI_OUTPUT_LIMIT = 'AWPI_OUTPUT_LIMIT'
+
 /** FAILED 任务是否已过重派回退窗(updatedAt 不可解析时放行,避免历史数据永久卡死) */
-export function failedRetryReady(task: { updatedAt: string }, now = Date.now()): boolean {
+export function failedRetryReady(task: { updatedAt: string, closeReason?: string }, now = Date.now()): boolean {
+  if (task.closeReason === AWPI_OUTPUT_LIMIT) return false
   const at = Date.parse(task.updatedAt)
   return !Number.isFinite(at) || now - at >= FAILED_RETRY_BACKOFF_MS
 }

@@ -6,7 +6,7 @@ import { SchedulerLoopSnapshot } from './snapshot'
 import type { SchedulerDecision } from './types'
 import type { SupervisionDecision, SupervisionSnapshot } from '../../agents/agent-interface'
 import { getToolApprovals } from '../../agents/tool-approvals'
-import { failedRetryReady, TERMINAL_TASK_STATES } from '../../types/task'
+import { AWPI_OUTPUT_LIMIT, failedRetryReady, TERMINAL_TASK_STATES } from '../../types/task'
 import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
 
 export abstract class SchedulerLoopRules extends SchedulerLoopSnapshot {
@@ -65,7 +65,7 @@ export abstract class SchedulerLoopRules extends SchedulerLoopSnapshot {
       if (children.length === 0 || children.some(c => !TERMINAL_TASK_STATES[c.state])) continue
       const anyCompleted = children.some(c => c.state === 'COMPLETED')
       const allExhausted = children.every(c => c.state === 'CANCELED'
-        || (c.state === 'FAILED' && (c.retryCount ?? 0) >= 3))
+        || (c.state === 'FAILED' && (c.closeReason === AWPI_OUTPUT_LIMIT || (c.retryCount ?? 0) >= 3)))
       if (!anyCompleted && allExhausted) {
         decisions.push({ kind: 'cancel', taskId: task.id, reason: 'CHILD_RETRIES_EXHAUSTED' })
       }

@@ -209,6 +209,33 @@ function assertNoSettlement(f: ReturnType<typeof fixture>, state = 'WORKING') {
   assert.ok(!f.emitted.some(e => e.kind === 'message' && e.message.metadata?.['x-aw-relayed'] === 'true'))
 }
 
+for (const peer of [true, false]) {
+  test(`output limit in ${peer ? 'chat' : 'assignment'} relays one failure without retrying or delivering a partial`, { timeout: 5000 }, async () => {
+    const limit: AgentEvent = { kind: 'error', error: { code: 'AWPI_OUTPUT_LIMIT', message: '已达到模型输出上限' } }
+    const f = fixture({ peer, event: { kind: 'delta', delta: { text: '未完成片段' } }, extraEvent: limit })
+    try {
+      f.runtime.start()
+      await f.runStarted.promise
+      f.finishRun.resolve(undefined)
+      await f.runtime.processed.promise
+      assert.equal(f.runs, 1)
+      assert.equal(f.driverCalls, 1)
+      assert.equal(f.row().state, 'consumed')
+      assert.equal(f.replies.length, 1)
+      const { text } = f.replies[0] as { text: string }
+      assert.match(text, /输出上限/)
+      assert.doesNotMatch(text, /未完成片段/)
+      assert.equal(f.completions, 0)
+      assert.deepEqual(f.task.artifacts, [])
+      if (!peer) {
+        assert.equal(f.task.state, 'FAILED')
+        assert.deepEqual(f.applied.filter(e => e.kind === 'error'), [limit])
+      }
+    }
+    finally { await f.cleanup() }
+  })
+}
+
 test('preflight exception returns the exact processing claim without charging attempts', { timeout: 5000 }, async () => {
   const f = fixture({ preflightError: true })
   try {
