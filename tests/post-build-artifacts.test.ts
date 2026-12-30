@@ -54,10 +54,10 @@ test('postBuildArtifacts copies and validates all runtime assets', () => {
   finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-function boot(root: string, preload = '1') {
+function boot(root: string, preload = '1', kernel = '') {
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', 'import status from \'./index.mjs\'; console.log(status)'], {
     cwd: join(root, '.output', 'server'),
-    env: { AW_PRELOAD_MODULES: preload, SystemRoot: process.env.SystemRoot },
+    env: { AW_PRELOAD_MODULES: preload, AW_PI_KERNEL_MODULE: kernel, SystemRoot: process.env.SystemRoot },
     encoding: 'utf8',
     windowsHide: true,
     timeout: 10_000,
@@ -71,12 +71,21 @@ test('production entry waits for ESM and CJS before Nitro and reuses their cache
   try {
     const server = join(root, '.output', 'server')
     const pi = '@earendil-works/pi-coding-agent'
-    for (const name of [pi, 'node-opcua', 'modbus-serial', 'mqtt']) {
+    const ai = '@earendil-works/pi-ai'
+    for (const name of [pi, ai, 'node-opcua', 'modbus-serial', 'mqtt']) {
       const dir = join(server, 'node_modules', name)
       mkdirSync(dir, { recursive: true })
       if (name === pi) {
         writeFileSync(join(dir, 'package.json'), JSON.stringify({ exports: { import: './index.mjs' } }))
         writeFileSync(join(dir, 'index.mjs'), 'await new Promise(r => setTimeout(r, 30)); console.log(\'loaded pi\')')
+      }
+      else if (name === ai) {
+        writeFileSync(join(dir, 'package.json'), JSON.stringify({ exports: { './api/*': { import: './*.mjs' } } }))
+        writeFileSync(join(dir, 'openai-completions.mjs'), `
+          await new Promise(r => setTimeout(r, 30))
+          console.log('loaded provider')
+          export function stream() { throw new Error('preload must never invoke a provider') }
+        `)
       }
       else writeFileSync(join(dir, 'index.js'), `console.log('loaded ${name}')`)
     }
@@ -84,6 +93,7 @@ test('production entry waits for ESM and CJS before Nitro and reuses their cache
       import { createRequire } from 'node:module'
       console.log('Nitro startup')
       await import('${pi}')
+      await import('${ai}/api/openai-completions')
       for (const name of ['node-opcua', 'modbus-serial', 'mqtt']) createRequire(import.meta.url)(name)
     `)
     postBuildArtifacts(root)
@@ -92,11 +102,14 @@ test('production entry waits for ESM and CJS before Nitro and reuses their cache
     const result = boot(root)
     assert.equal(result.stderr, '')
     assert.deepEqual(result.stdout.trim().split(/\r?\n/).filter(line => !line.startsWith('[aw-preload]')), [
-      'loaded pi', 'loaded node-opcua', 'loaded modbus-serial', 'loaded mqtt', 'Nitro startup', 'ready',
+      'loaded pi', 'loaded provider', 'loaded node-opcua', 'loaded modbus-serial', 'loaded mqtt', 'Nitro startup', 'ready',
     ])
     const skipped = boot(root, '0')
     assert.match(skipped.stdout, /^Nitro startup/)
     assert.doesNotMatch(skipped.stdout, /aw-preload/)
+    const custom = boot(root, '1', 'custom-kernel')
+    assert.match(custom.stdout, /Nitro startup\r?\nloaded pi\r?\nloaded provider/)
+    assert.doesNotMatch(custom.stdout, /\[aw-preload\] (?:aw-pi|openai-completions)/)
     rmSync(join(server, 'aw-nitro.mjs'))
     assert.equal(outputAssetsReady(root), false)
     assert.throws(() => postBuildArtifacts(root), /aw-nitro.mjs/)
@@ -113,12 +126,16 @@ test('optional preloads failing never block startup or echo module errors', () =
       mkdirSync(join(modules, name), { recursive: true })
       writeFileSync(join(modules, name, 'package.json'), JSON.stringify({ exports: './absent.js' }))
     }
+    const ai = join(modules, '@earendil-works/pi-ai')
+    mkdirSync(ai, { recursive: true })
+    writeFileSync(join(ai, 'package.json'), JSON.stringify({ exports: { './api/*': './absent.js' } }))
     const dir = join(modules, 'node-opcua')
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'index.js'), 'throw new Error(\'private error details\')')
     postBuildArtifacts(root)
     const result = boot(root)
     assert.match(result.stderr, /aw-pi missing \d+ms/)
+    assert.match(result.stderr, /openai-completions missing \d+ms/)
     assert.match(result.stderr, /node-opcua load-failed \d+ms/)
     assert.match(result.stderr, /mqtt missing \d+ms/)
     assert.doesNotMatch(result.stderr, /private error details/)

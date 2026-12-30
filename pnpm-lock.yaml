@@ -44,6 +44,9 @@ importers:
       '@docx-editor.dev/vue':
         specifier: 2.45.1
         version: 2.45.1(@docx-editor.dev/core@2.45.1(@napi-rs/canvas@1.2.1)(pdf-lib@1.17.1))(vue@3.5.41(typescript@5.9.3))
+      '@earendil-works/pi-ai':
+        specifier: 1.7.0
+        version: 1.7.0(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.3)(zod@3.25.76)
       '@earendil-works/pi-coding-agent':
         specifier: 1.7.0
         version: 1.7.0(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.21.3)(zod@3.25.76)

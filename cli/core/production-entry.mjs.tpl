@@ -22,6 +22,8 @@ if (process.env.AW_PRELOAD_MODULES !== '0') {
   const req = createRequire(import.meta.url)
   if (!process.env.AW_PI_KERNEL_MODULE) {
     await preload('aw-pi', () => import('@earendil-works/pi-coding-agent'))
+    // PI 入口只注册惰性适配器。预载实际模块，避免首个兼容请求同步读取 OpenAI SDK。
+    await preload('openai-completions', () => import('@earendil-works/pi-ai/api/openai-completions'))
   }
   for (const name of ['node-opcua', 'modbus-serial', 'mqtt']) {
     await preload(name, () => req(name))
