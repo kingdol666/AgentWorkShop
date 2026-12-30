@@ -45,6 +45,12 @@ A Session does not replace a Channel. The Channel remains the source of team ide
 
 Stopping a turn preserves its partial output so you can continue. Pausing does not add a task lifecycle state. Resuming rotates the execution lease to invalidate stale deliveries and puts root tasks at the back of the queue. The reconciler runs every 30 seconds by default: it retries eligible stalled session tasks within a limit and does not replay dead-letter deliveries. The session recovery endpoint reports task and reconciliation status; it is not a complete history or approval snapshot.
 
+### When a response reaches the output limit
+
+Starting with the fix for truncated responses, the built-in AW Pi adapter reports `AWPI_OUTPUT_LIMIT` when the model stops with `length`. Check the working directory and the actual deliverables even if text has appeared in the chat. An empty file or an unchanged placeholder means the work is incomplete. Group chats in 0.39.11 may omit this notice.
+
+Check the last successful action before continuing. For a long document, save one section at a time. For software, save a minimal working version before adding features. If the turn involved writes, approvals or a recipe change, check the activity log and read the device state independently. Truncation does not undo actions that have already run.
+
 ### Check delegation and bounded loops
 
 Create a test channel with a `mock` lead and at least one `mock` worker. Open a session and submit `[mock:complex] Summarize two inspection results` in task mode. Expand the parent task to find a child task and its deliverable from a member of that session. A chat message does not start this test.

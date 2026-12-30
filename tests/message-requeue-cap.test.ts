@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 const { createMessageRepo, isRecoveryBlockedMessage } = await import('../server/services/workshop/db/message.repo')
 const { createTaskRepo } = await import('../server/services/workshop/db/task.repo')
 const { TaskEngine } = await import('../server/services/workshop/runtime/task-engine/facade')
+const { SchedulerLoop } = await import('../server/services/workshop/runtime/scheduler-loop')
 const { Mailbox } = await import('../server/services/workshop/runtime/mailbox')
 const { initWorkshopDb } = await import('../server/services/workshop/db/database/open')
 
@@ -21,6 +22,57 @@ function freshRepo() {
     .run('ch-fix', 'requeue-cap-test', new Date().toISOString(), new Date().toISOString())
   return { db, repo: createMessageRepo(db) }
 }
+
+test('输出截断不自动重派子任务，显式重派恢复正常重试，迟到错误不改已完成任务', async () => {
+  const { db, repo } = freshRepo()
+  try {
+    const tasks = createTaskRepo(db)
+    const engine = new TaskEngine({ tasks, messages: repo })
+    const base = { channelId: 'ch-fix', creatorId: 'user', assigneeId: 'lead', title: 'parent' }
+    const root = engine.create(base)
+    engine.transition(root.id, 'WORKING', 'lead')
+    const child = engine.create({ ...base, title: 'child', parentId: root.id, assigneeId: 'worker' })
+    engine.transition(child.id, 'WORKING', 'worker')
+    const limit = { kind: 'error' as const, error: { code: 'AWPI_OUTPUT_LIMIT', message: '模型输出上限' } }
+    engine.applyEvent(child.id, limit)
+    const failure = engine.get(child.id)!
+    assert.equal(failure.state, 'FAILED')
+    assert.equal(failure.closeReason, 'AWPI_OUTPUT_LIMIT')
+    assert.equal(failure.history.at(-1)?.metadata?.['x-aw-error-code'], 'AWPI_OUTPUT_LIMIT')
+    const members = [{ agentId: 'worker', role: 'worker', state: 'idle' }]
+    const scheduler = new SchedulerLoop(
+      { channelId: base.channelId, listChannelAgents: () => members, getAgents: () => [] } as never,
+      { agentId: 'lead', taskEngine: engine } as never,
+    ) as unknown as {
+      ruleEngine: (snapshot: unknown) => Array<{ kind: string, taskId?: string }>
+      execute: (decision: unknown) => void
+    }
+    const decisions = () => scheduler.ruleEngine({ now: Date.now() + 60_000, members, tasks: engine.list(base.channelId) })
+    assert.equal(decisions().some(d => d.kind === 'reassign'), false)
+    assert.ok(decisions().some(d => d.kind === 'cancel' && d.taskId === root.id))
+    scheduler.execute({ kind: 'reassign', taskId: child.id, toAgentId: 'worker' })
+    const { ManagerWorkspace } = await import('../server/services/workshop/runtime/manager/workspace')
+    const workspace = ManagerWorkspace.prototype['buildWorkspace'].call({
+      requireTaskInScope: () => engine.get(child.id),
+      reassignTask: () => engine.reassign(child.id, 'worker'),
+    } as never, { channelId: base.channelId, id: 'lead' } as never, {} as never)
+    await assert.rejects(workspace.reassignTask(child.id, 'worker'), { code: 'AWPI_OUTPUT_LIMIT' })
+    assert.equal(engine.get(child.id)?.state, 'FAILED')
+    assert.equal(repo.listPendingByChannelAgent(base.channelId, 'worker').length, 0)
+    engine.reassign(child.id, 'worker', 'operator review')
+    assert.equal(engine.get(child.id)?.closeReason, undefined)
+    assert.equal(repo.listPendingByChannelAgent(base.channelId, 'worker').length, 1)
+    engine.transition(child.id, 'WORKING', 'worker')
+    engine.applyEvent(child.id, { kind: 'error', error: { code: 'NETWORK', message: 'socket closed' } })
+    assert.ok(decisions().some(d => d.kind === 'reassign' && d.taskId === child.id))
+    const complete = engine.create(base)
+    engine.transition(complete.id, 'COMPLETED', 'lead')
+    engine.applyEvent(complete.id, limit)
+    assert.equal(engine.get(complete.id)?.state, 'COMPLETED')
+    assert.equal(engine.get(complete.id)?.closeReason, undefined)
+  }
+  finally { db.close() }
+})
 
 test('releaseClaim is conditional and preserves the retry budget', () => {
   const { db, repo } = freshRepo()

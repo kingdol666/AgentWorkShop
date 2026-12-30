@@ -8,7 +8,7 @@ import { withSessionAttachmentText } from '../../sessions/chat-attachments'
 import { withSessionWorkspaceContextText, withSessionWorkspaceMentionsText } from '../../sessions/workspace-context'
 import type { AgentContextStats, AgentStatusView } from '../../types/task'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
-import { TERMINAL_TASK_STATES } from '../../types/task'
+import { AWPI_OUTPUT_LIMIT, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
 import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
@@ -447,7 +447,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 作答"的回执被结构性丢弃(实测 omp lead 回执不落时间线)。
       // A keyed assistant final can revise the preview; older adapters keep the delta-first fallback.
       const deltaRelay = isPunctuationOnly(deltaText) ? '' : deltaText.trim()
-      let relayText = assistantFinalText || deltaRelay || replyText.trim()
+      // 达到输出上限时只回执明确原因，避免把未完成的流式片段当作最终答案。
+      let relayText = runErrorCode === AWPI_OUTPUT_LIMIT
+        ? runErrorMessage
+        : assistantFinalText || deltaRelay || replyText.trim()
       // 内容级去污:部分引擎的事件流会把 prompt 原文(整段或前缀)混进文本事件,
       // 角色字段拦不住 —— 此时文本**以 prompt 原文开头**,切除前言、保留其后的真正回复。
       //
@@ -619,7 +622,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
           if (task && TERMINAL_TASK_STATES[task.state]) {
             await this.deps.memory.recordTaskOutcome(task)
           }
-          else if (!taskId) {
+          else if (!taskId && runErrorCode !== AWPI_OUTPUT_LIMIT) {
             const fromAgentId = (msg.metadata?.['x-aw-from-agent'] as string | undefined) ?? null
             const fromUserId = (msg.metadata?.['x-aw-from-user-id'] as string | undefined) ?? null
             const systemNotice = Boolean(msg.metadata?.['x-aw-system'])
@@ -683,7 +686,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 当前 WORKING 任务按 HARNESS_UNAVAILABLE_* 收口(原因入 history)+ 停止重投,
       // 防"任务假活 + 无意义重试打供应商"。冷却窗(5min)后半开:放行探测回合,
       // 成功整串复位;再失败立即重新熔断。network 等可重试类别不参与熔断。
-      let stopRetry = false
+      let stopRetry = runErrorCode === AWPI_OUTPUT_LIMIT
       if (sawRunError && !interrupted) {
         const cls = classifyHarnessFailure(runErrorCode, runErrorMessage)
         const streak = recordHarnessFailure(this.harnessFailStreak, cls)

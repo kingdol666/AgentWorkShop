@@ -88,6 +88,35 @@ test('peer 回合：delta → status → output 工件 → done', async () => {
   if (artifact?.kind === 'artifact') assert.equal(artifact.artifact.name, 'output')
 })
 
+for (const text of ['', '不完整的回复']) {
+  test(`PI 输出受限（${text || '空回复'}）只发明确错误，不生成完成工件`, async () => {
+    const { impl, kernel } = makeImpl()
+    kernel.prompt = async () => {
+      if (text) kernel.emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: text } })
+      const message = { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'length' }
+      kernel.emit({ type: 'message_end', message })
+      kernel.setAssistant({ text, stopReason: 'length' })
+    }
+    const events = await collect(impl, peerRequest(), ctxOf())
+    const terminal = events.filter(event => event.kind !== 'delta')
+    assert.deepEqual(terminal.map(event => event.kind), ['error'])
+    const err = terminal[0]
+    assert.ok(err?.kind === 'error')
+    assert.equal(err.error.code, 'AWPI_OUTPUT_LIMIT')
+    assert.match(err.error.message, /输出上限/)
+  })
+}
+
+test('中止与输出受限同时发生时保留中止语义', async () => {
+  const { impl, kernel } = makeImpl()
+  kernel.prompt = async () => {
+    kernel.setAssistant({ text: '部分结果', stopReason: 'length' })
+    kernel.emit({ type: 'agent_settled', aborted: true })
+  }
+  const events = await collect(impl, peerRequest(), ctxOf())
+  assert.deepEqual(events.map(event => event.kind), ['done'])
+})
+
 test('依赖缺失：工厂抛 PI_NOT_INSTALLED → error HARNESS_NOT_CONFIGURED，不抛出', async () => {
   const impl = new AwPiAgentImpl(
     { agentId: AGENT, name: 'aw', role: 'worker', channelId: CH },
