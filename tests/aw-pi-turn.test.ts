@@ -93,9 +93,10 @@ for (const text of ['', '不完整的回复']) {
     const { impl, kernel } = makeImpl()
     kernel.prompt = async () => {
       if (text) kernel.emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: text } })
-      const message = { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'length' }
+      const message = { role: 'assistant', content: text ? [{ type: 'text', text }] : [], stopReason: 'length' }
       kernel.emit({ type: 'message_end', message })
-      kernel.setAssistant({ text, stopReason: 'length' })
+      // 真实内核可能已发出 message_end，但收口时会话快照里没有这条消息。
+      kernel.setAssistant(null)
     }
     const events = await collect(impl, peerRequest(), ctxOf())
     const terminal = events.filter(event => event.kind !== 'delta')
@@ -107,10 +108,44 @@ for (const text of ['', '不完整的回复']) {
   })
 }
 
+test('未收到 message_end 时仍用会话快照判断截断', async () => {
+  const { impl, kernel } = makeImpl()
+  kernel.setAssistant({ text: '部分结果', stopReason: 'length' })
+  kernel.prompt = async () => {}
+  const events = await collect(impl, peerRequest(), ctxOf())
+  assert.deepEqual(events.map(event => event.kind === 'error' && event.error.code), ['AWPI_OUTPUT_LIMIT'])
+})
+
+test('下一条助手消息缺少结束事件时，前一条工具状态不覆盖当前截断快照', async () => {
+  const { impl, kernel } = makeImpl()
+  kernel.prompt = async () => {
+    const previous = { role: 'assistant', content: [], stopReason: 'toolUse' }
+    kernel.emit({ type: 'message_end', message: previous })
+    kernel.emit({ type: 'message_start', message: { role: 'assistant', content: [] } })
+    kernel.setAssistant({ text: '尚未写完', stopReason: 'length' })
+  }
+  const events = await collect(impl, peerRequest(), ctxOf())
+  assert.deepEqual(events.map(event => event.kind === 'error' && event.error.code), ['AWPI_OUTPUT_LIMIT'])
+})
+
+test('同一回合后续助手正常结束时清除之前的截断状态', async () => {
+  const { impl, kernel } = makeImpl()
+  kernel.prompt = async () => {
+    const first = { role: 'assistant', content: [], stopReason: 'length' }
+    const last = { role: 'assistant', content: [{ type: 'text', text: '完整回复' }], stopReason: 'stop' }
+    kernel.emit({ type: 'message_end', message: first })
+    kernel.emit({ type: 'message_end', message: last })
+    kernel.setAssistant({ text: '完整回复', stopReason: 'stop' })
+  }
+  const events = await collect(impl, peerRequest(), ctxOf())
+  assert.deepEqual(events.map(event => event.kind), ['status', 'artifact', 'done'])
+})
+
 test('中止与输出受限同时发生时保留中止语义', async () => {
   const { impl, kernel } = makeImpl()
   kernel.prompt = async () => {
-    kernel.setAssistant({ text: '部分结果', stopReason: 'length' })
+    const message = { role: 'assistant', content: [], stopReason: 'length' }
+    kernel.emit({ type: 'message_end', message })
     kernel.emit({ type: 'agent_settled', aborted: true })
   }
   const events = await collect(impl, peerRequest(), ctxOf())
