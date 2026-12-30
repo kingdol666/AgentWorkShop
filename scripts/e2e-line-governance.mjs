@@ -46,6 +46,7 @@ let port = 0
 let BASE = EXTERNAL_BASE
 let child = null
 let snapshotServer = null
+let snapshotServerB = null
 let plcOnline = true
 
 async function listenLocal(server) {
@@ -73,11 +74,20 @@ async function startIsolated() {
   const entry = join(REPO, '.output', 'server', 'index.mjs')
   const built = existsSync(entry)
   const args = built ? [entry] : [join(REPO, 'bin', 'aw.mjs'), 'dev', '--port', String(port), '--host', HOST]
+  // Windows 启动子进程时环境变量名不区分大小写，先移除所有同名覆写再赋隔离值。
+  const exclude = new Set([
+    'DAQ_TSDB_URL', 'DAQ_MQTT_URL', 'AW_DAQ_MODE', 'AW_HOST_BASE_URL', 'AW_LINE_HOST_BASE_URLS',
+    'AW_LINE_SETTLING_POLICIES', 'AW_LINE_SETTLING_FILE', 'AW_DATA_DIR', 'AW_HOME', 'AW_MODE',
+    'AW_STOP_TOKEN', 'AW_PARENT_PID', 'AW_BENCH_MODE', 'AGENTWORKSHOP_TEST', 'AW_AML_WARMUP',
+    'HOST', 'PORT', 'NITRO_HOST', 'NITRO_PORT', 'NUXT_SESSION_PASSWORD',
+  ])
   const env = {
-    ...process.env,
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !exclude.has(key.toUpperCase()))),
     AW_MODE: 'home',
     AW_HOME: HOME,
-    AW_HOST_BASE_URL: `http://${HOST}:${snapshotPort}`,
+    AW_LINE_HOST_BASE_URLS: '{}', // 初次启动尚无产线 ID，禁止回落到默认快照。
+    AW_DAQ_MODE: 'embedded',
+    AW_AML_WARMUP: '0',
     AW_RATE_LIMIT_OFF: '1',
     BACKUP_DISABLED: '1',
     HOST,
@@ -87,7 +97,24 @@ async function startIsolated() {
     NODE_ENV: built ? 'production' : 'development',
     NUXT_SESSION_PASSWORD: randomBytes(32).toString('hex'),
   }
-  for (const key of ['DAQ_TSDB_URL', 'AW_DATA_DIR', 'AW_STOP_TOKEN', 'AW_PARENT_PID', 'AW_BENCH_MODE', 'AGENTWORKSHOP_TEST']) delete env[key]
+  await launchIsolated(args, env)
+  // 产线 ID 由 API 生成。建线后、首次写入前，使用同一隔离数据目录和会话重启自有子进程。
+  // B 线的独立快照源固定不可用，误用 B 线状态无法通过 A 线写前检查。
+  return async (lineA, lineB) => {
+    if (!lineA || !lineB || lineA === lineB) throw new Error('缺少独立的测试产线 ID')
+    snapshotServerB = createServer((_req, res) => res.writeHead(503).end())
+    const portB = await listenLocal(snapshotServerB)
+    env.AW_LINE_HOST_BASE_URLS = JSON.stringify({
+      [lineA]: `http://${HOST}:${snapshotPort}`,
+      [lineB]: `http://${HOST}:${portB}`,
+    })
+    await stopIsolated()
+    await launchIsolated(args, env)
+    if (!await waitForReady()) throw new Error('分线快照配置后实例未就绪')
+  }
+}
+
+async function launchIsolated(args, env) {
   const logFd = openSync(join(ROOT, 'server.log'), 'a')
   try {
     child = spawn(process.execPath, args, { cwd: REPO, env, stdio: ['ignore', logFd, logFd], windowsHide: true })
@@ -96,6 +123,32 @@ async function startIsolated() {
   finally {
     closeSync(logFd)
   }
+}
+
+async function stopIsolated() {
+  if (child?.pid && child.exitCode === null && child.signalCode === null) {
+    const closed = once(child, 'close')
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+    else child.kill('SIGTERM')
+    await Promise.race([closed, sleep(5000)])
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL')
+      await withTimeout(closed, 5000, '等待隔离实例退出')
+    }
+  }
+}
+
+async function waitForReady() {
+  for (let i = 0; i < 90; i++) {
+    await sleep(2000)
+    if (child && (child.exitCode !== null || child.signalCode !== null)) throw new Error('隔离实例提前退出')
+    try {
+      const h = await api('GET', '/api/health', undefined, undefined, 3000)
+      if (h?.data?.status === 'ok' && h?.data?.workshop === 'ready') return true
+    }
+    catch { /* 未就绪 */ }
+  }
+  return false
 }
 
 async function api(method, path, body, token, timeoutMs = 120_000) {
@@ -120,7 +173,8 @@ const timeoutError = (label, ms) => new Promise((_, reject) => {
 const withTimeout = (p, ms, label) => Promise.race([p, timeoutError(label, ms)])
 
 try {
-  if (ROOT) await startIsolated()
+  let configureSnapshots
+  if (ROOT) configureSnapshots = await startIsolated()
   else {
     if (!HOME || !externalToken) throw new Error('外部实例必须指定 AW_E2E_HOME 和 AW_E2E_TOKEN')
     // 写入前检查本机数据库和远端身份一致。只读打开，避免目录填错时生成空库。
@@ -141,19 +195,7 @@ try {
       users.close()
     }
   }
-  let healthy = false
-  for (let i = 0; i < 90; i++) {
-    await sleep(2000)
-    if (child && (child.exitCode !== null || child.signalCode !== null)) throw new Error('隔离实例提前退出')
-    try {
-      const h = await api('GET', '/api/health', undefined, undefined, 3000)
-      if (h?.data?.status === 'ok' && h?.data?.workshop === 'ready') {
-        healthy = true
-        break
-      }
-    }
-    catch { /* 未就绪 */ }
-  }
+  const healthy = await waitForReady()
   ok('L1', '隔离实例启动 + workshop ready', healthy, `port=${port}`)
   if (!healthy) throw new Error('实例未就绪')
 
@@ -170,6 +212,7 @@ try {
   // ── L2 场景 ──
   const lineA = (await api('POST', '/api/workshop/dcw/lines', { name: `管理线A-${TAG}` }, H())).data?.line?.id
   const lineB = (await api('POST', '/api/workshop/dcw/lines', { name: `管理线B-${TAG}` }, H())).data?.line?.id
+  if (configureSnapshots) await configureSnapshots(lineA, lineB)
   const tpl = (await api('POST', '/api/workshop/dcw/templates', { name: `管理参数-${TAG}`, ch: '温度', unit: '℃', min: 0, max: 200, decimals: 1 }, H())).data?.template?.key
   const nodeA = (await api('POST', '/api/workshop/dcw', { templateRef: tpl, name: `管理数控-${TAG}`, driver: 'mock', lineId: lineA, stepLimit: 20, driverConfig: { key: `lm-${TAG}` } }, H())).data?.node?.id
   const nodeBad = (await api('POST', '/api/workshop/dcw', { templateRef: tpl, name: `停用数控-${TAG}`, driver: 'mock', lineId: lineA, stepLimit: 20, driverConfig: { key: `lm-bad-${TAG}` } }, H())).data?.node?.id
@@ -414,13 +457,8 @@ catch (err) {
   ok('LX', '执行异常', false, err instanceof Error ? err.stack ?? err.message : String(err))
 }
 finally {
-  if (child?.pid && child.exitCode === null && child.signalCode === null) {
-    const closed = once(child, 'close')
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
-    else child.kill('SIGTERM')
-    await Promise.race([closed, sleep(5000)])
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
-  }
+  await stopIsolated()
+  snapshotServerB?.close()
   snapshotServer?.close()
   if (ROOT) {
     if (results.every(r => r.pass)) rmSync(ROOT, { recursive: true, force: true, maxRetries: 3 })
