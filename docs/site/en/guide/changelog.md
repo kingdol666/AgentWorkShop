@@ -1,3 +1,8 @@
+## v0.39.10 — Settling time and trial review (2026-12-30)
+
+- Configure a per-line wait, limits, range and half-window drift. Missing evidence and outstanding verdicts block the next trial.
+- Share timing across sessions and recheck at dispatch. Stop and trusted recovery remain available. [Configure settling checks](./settling.md).
+
 ## v0.39.9 — Closed-loop tuning and process evidence (2026-12-30)
 
 - Supply a target and tolerance when judging trials. Experience separates the assessment window from short snapshots. Rolled-back or unsupported changes cannot count as positive consolidation evidence.

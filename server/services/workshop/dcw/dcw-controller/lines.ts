@@ -3,6 +3,8 @@
  * (拆分层,承 DcwControllerRecipes;方法体与原文件逐行一致)
  */
 import { DcwControllerRecipes } from './recipes'
+import type { SettlingBatch } from './write'
+import { beginSettlingDispatch, checkSettlingInterval, recordSettlingAction, settlingEnabled } from '../settling-gate'
 import type { DcwWriteMeta, LineInput, LineQueryOpts, LineQueryResult, LineRunState, LineView, RecipeRunView, RecipeView } from '../../../../../shared/dcw-protocol'
 import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
@@ -102,6 +104,28 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
    */
   async lineStart(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope) {
     executionScope?.assertActive()
+    const batch: SettlingBatch | undefined = settlingEnabled(lineId)
+      ? { lineId, recipeId, guarded: false, started: false }
+      : undefined
+    let verified = false
+    const release = beginSettlingDispatch(lineId)
+    try {
+      // 首次开线还没有当前采集窗；Agent 停线后再开不得清零上一次动作的等待时间。
+      if (batch && writeMeta && writeMeta.source !== 'manual') {
+        const gate = checkSettlingInterval(lineId)
+        if (!gate.ok) throw new AppError(429, ErrorCodes.WRITE_FREQUENT, gate.reason)
+      }
+      const run = await this.lineStartLocked(lineId, recipeId, writeMeta, executionScope, batch)
+      verified = !run.endedAt && run.results.length > 0 && run.results.every(r => r.ok && r.verify?.verdict === 'verified')
+      return run
+    }
+    finally {
+      if (batch?.started) recordSettlingAction(lineId, undefined, verified)
+      release()
+    }
+  }
+
+  private async lineStartLocked(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
     this.ensureLoop()
     if (!this.running) {
       throw new AppError(409, ErrorCodes.CONFLICT, '控制网关已暂停(暂停全部控制):开跑需下发配方参数,请先「恢复全部控制」')
@@ -172,7 +196,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       taggedSamples: 0,
     })
     try {
-      await this.dispatchLineStart(recipe, run, writeMeta, executionScope)
+      await this.dispatchLineStart(recipe, run, writeMeta, executionScope, batch)
     }
     catch (err) {
       if (getActiveLineRun(lineId)?.runId === run.id) this.lineStop(lineId)
@@ -183,7 +207,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     return run
   }
 
-  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope) {
+  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
     const lineId = recipe.lineId
     const repo = getDcwRecipeRepo()
     // AW-01 幂等开跑:仅凭本次独立回读运行字=1 才跳过整批写；持久化/缓存的旧 value
@@ -211,7 +235,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
           actorName: 'line-start',
           hypothesis: '产线开跑:运行命令(MW0)写 1 启动 PLC',
           controlCommand: true,
-        }, executionScope)
+        }, executionScope, () => { if (batch) batch.started = true })
       }
       catch (err) {
         if (getActiveLineRun(lineId)?.runId === run.id) {
@@ -244,7 +268,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
         })
     if (!alreadyOnline) {
       try {
-        await this.writeRecipeParams(recipe, run, { requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope, tuningCapture })
+        await this.writeRecipeParams(recipe, run, { settlingBatch: batch, requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope, tuningCapture })
         captureDispatchFinish(tuningCapture, {
           run,
           hypothesis: writeMeta?.hypothesis ?? '',
@@ -291,6 +315,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       this.lineStop(lineId)
       return
     }
+    // 在线接管只开采集窗，冷却从 startedAt 起算；无设备动作不得覆盖先前中断或试调。
     delete active.starting
     setActiveLineRun(active)
   }

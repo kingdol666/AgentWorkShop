@@ -21,11 +21,12 @@ import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { securityRecipeDispatchTimeoutMs } from '../../settings'
 import { assertRecipeOperation } from './recipe-gate'
 import { getDcwController } from '../../dcw/dcw-controller'
+import { settlingEnabled } from '../../dcw/settling-gate'
 import { batchReceipt, verifiedWrite } from './recipe-ack'
 import { assertRecipeOpInterval } from '../../dcw/recipe-op-anchor'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { recordOps } from '../../ops/ops'
-import { evaluateRecipeParamLimits, type RecipeReadback } from '../../dcw/dcw-controller/write'
+import { evaluateRecipeParamLimits, type RecipeReadback, settlingApprovalError } from '../../dcw/dcw-controller/write'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
@@ -265,6 +266,7 @@ export async function toolRecipePropose(agentId: string, args: {
       p.paramName = node.name
       const readback = approvedReadbacks.get(p.nodeId)
       if (!readback) return fail('缺少本次设定前值，参数不可下发')
+      if (readback.value === p.to && settlingEnabled(recipe.lineId)) return fail('候选值与设备实读相同，请移除持平项')
       p.from = readback.value
       p.unit = node.unit ?? ''
       // 提案预检必须含当前活动配方窗口;执行仍走 recipe 批量路径,但不得把越窗值带入审批。
@@ -304,6 +306,15 @@ export async function toolRecipePropose(agentId: string, args: {
   }
 
   // ---------- ⑥ 提交结构化审批单(kind='dcw',nodeId=recipe-propose:<id>,payload.schemaVersion=1) ----------
+  if (settlingEnabled(recipe.lineId)) {
+    const settlingError = await settlingApprovalError(recipe.lineId, recipeId)
+    if (settlingError) return settlingError
+  }
+  // 稳态取数可能异步等待，挂卡前重验快照及在飞去重。
+  if (JSON.stringify(recipe) !== definition)
+    return { text: '稳态检查期间配方已变更，请重新提交 recipe_propose。', isError: true }
+  if (getToolApprovals().listPending().some(a => a.nodeId === `recipe-propose:${recipeId}`))
+    return { text: '已有在飞方案审批单，等待人类裁决。' }
   const payload: RecipeProposePayload = {
     schemaVersion: 1,
     recipeId,

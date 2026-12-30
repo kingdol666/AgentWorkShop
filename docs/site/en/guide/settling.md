@@ -1,0 +1,46 @@
+# Waiting for a process to settle
+
+Wait for the response to the last action, verify stability, then review the trial before adjusting again. An expired timer alone does not prove that a line has settled.
+
+## P25 software twin example
+
+The P25 experiment held the speed setpoint at 300 m/min and allowed width to vary. One five-minute window averaged 299.924 m/min, yet the mean absolute error was 0.406 m/min. A roll change also produced a brief tension surge.
+
+| Check | Example |
+| --- | --- |
+| Minimum wait | 300 seconds from line start or the last physical dispatch |
+| Stability | Over the last 120 seconds, speed range ≤ 0.4 m/min and absolute difference of the two half-window means ≤ 0.15 m/min |
+| Operating limits | Thickness 24.8–25.2 μm, tension 115–125 N, yield ≥ 97%. Also monitor line state, trip and alarm signals |
+| Coverage | Each signal covers ≥ 80% of one-second buckets. Leading gap ≤ 2 seconds, internal gaps and freshness delay ≤ 3 seconds |
+| Review | Judge the previous executed trial and retrieve its history, including counterevidence. Cite it in the next hypothesis |
+
+The observation window can overlap the minimum wait. If a roll change starts at second 290 and the line recovers at second 310, check again no earlier than second 430. A stable off-target signal can be a valid baseline. Once the target is met, hold and verify it in a separate window.
+
+## Configuration
+
+An operator sets `AW_LINE_SETTLING_FILE` to an absolute path to an operator-owned UTF-8 JSON file outside Agent-writable workspaces. Use atomic replacements. Alternatively set `AW_LINE_SETTLING_POLICIES` to inline JSON. Do not set both. Replace all IDs with actual identifiers from this line.
+
+```json
+{
+  "ln-example": {
+    "minIntervalSec": 300,
+    "windowSec": 120,
+    "signals": [
+      { "nodeId": "dn-speed", "maxRange": 0.4, "maxDrift": 0.15 },
+      { "nodeId": "dn-film", "min": 24.8, "max": 25.2 },
+      { "nodeId": "dn-tension", "min": 115, "max": 125 },
+      { "nodeId": "dn-yield", "min": 97 },
+      { "nodeId": "dn-trip", "min": 0, "max": 0 }
+    ]
+  }
+}
+```
+
+- Configure an integer wait of 30–86400 seconds and a window of 30–900 seconds. Specify 1–12 unique DAQ signals. At least one needs a range or drift limit. All numeric bounds are inclusive. Decode alarm words according to the device protocol. Use `allowedValues` for discrete values. For example, the P25 twin allows running words 64 and 80 but rejects roll-change words 72 and 88.
+- Checks read raw samples for the active line, product, recipe and production run. Missing or invalid data, truncated reads and more than 120000 points block dispatch. This example uses 200–500 ms sampling. Samples with good quality and a warning state still have to meet all explicit limits.
+- Confirm the result with `line_context`. Unlisted lines retain their existing cadence. The independent trial interval `AW_TRIAL_INTERVAL_MS` (default 300000 ms) and per-recipe `opIntervalMs` (default 60000 ms) still apply.
+- Check before approval and again at execution. The timer is shared across sessions. Do not retry writes in a loop. Review the previous action after an interrupted, partial or unverified dispatch. Stop and trusted recovery are independent of stability.
+
+## Scope
+
+Retrieve history with `tuning_history_query`, register the objective before dispatch, and judge the trial with `dcw_judge`. The guard only decides whether to allow another trial. The test procedure separately checks whole-window mean absolute error and subsequent verification. Validate process lag and limits per product. Hardware protection and latched alarms remain necessary.
