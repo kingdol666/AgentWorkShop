@@ -3,6 +3,7 @@
  * (拆分层,承 DcwControllerBindings;方法体与原文件逐行一致)
  */
 import { DcwControllerBindings } from './bindings'
+import { beginSettlingDispatch, checkSettlingGate, recordSettlingAction, settlingBusy, settlingEnabled, validateSettlingDecision } from '../settling-gate'
 import type { DcwDriverKind, DcwWriteMeta } from '../../../../../shared/dcw-protocol'
 import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
@@ -84,6 +85,23 @@ export function evaluateRecipeParamLimits(node: DcwNode, eng: number, opts?: { i
   }
 }
 
+// 仅由控制器按批次创建，不能从 Agent 参数、审批载荷或 DcwWriteMeta 传入。
+export interface SettlingBatch {
+  lineId: string
+  recipeId: string
+  guarded: boolean
+  definition?: string
+  trialId?: string
+  started: boolean
+}
+
+export async function settlingApprovalError(lineId: string, recipeId: string) {
+  if (!lineId) return null
+  if (settlingBusy(lineId)) return { isError: true as const, text: '该产线正在下发，请等待本批完成并复盘后再申请。' }
+  const gate = await checkSettlingGate(lineId, recipeId)
+  return gate.ok ? null : { isError: true as const, text: gate.reason }
+}
+
 export abstract class DcwControllerWrite extends DcwControllerBindings {
   /** 只信本次独立读。保写驻留值、历史读数和冻结配方基线均不能代替设定寄存器的实读。 */
   async readRecipeTargets(lineId: string, params: Array<{ nodeId: string }>, expected?: ReadonlyMap<string, RecipeReadback>) {
@@ -120,7 +138,28 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
    *  (节点全局量程之外的第二道约束 —— 换配方即换工艺窗口)。
    *  meta(F7):账本与优化记录的身份信息 —— 手动/配方/Agent/回退四路共用本入口,
    *  缺省按 manual/user 记账;调控闭环护栏(Agent 互斥/回退冷却)在 beforeWrite。 */
-  async write(id: string, eng: number, recipeRunId: string | null = null, meta?: DcwWriteMeta, executionScope?: ExecutionScope, onDriverStart?: () => void, approved?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null) {
+  async write(id: string, eng: number, recipeRunId: string | null = null, meta?: DcwWriteMeta, executionScope?: ExecutionScope, onDriverStart?: (attemptId?: string) => void, approved?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null, batch?: SettlingBatch) {
+    executionScope?.assertActive()
+    const lineId = this.repo.byId(id)?.lineId
+    if (batch || meta?.controlCommand || !lineId || (!settlingEnabled(lineId) && !settlingBusy(lineId)))
+      return this.writeLocked(id, eng, recipeRunId, meta, executionScope, onDriverStart, approved, expected, batch)
+
+    // 独立写与整批写共用产线锁。人工和安全恢复不等待稳态，但动作会重新计时。
+    const settling = { lineId, recipeId: getActiveLineRun(lineId)?.recipeId ?? '', guarded: meta?.source === 'agent', started: false }
+    let verified = false
+    const release = beginSettlingDispatch(lineId)
+    try {
+      const outcome = await this.writeLocked(id, eng, recipeRunId, meta, executionScope, onDriverStart, approved, expected, settling)
+      verified = outcome.ok && outcome.ack === 'readback-verified' && outcome.readback != null && Number.isFinite(outcome.readback)
+      return outcome
+    }
+    finally {
+      if (settling.started) recordSettlingAction(lineId, undefined, verified, 'single')
+      release()
+    }
+  }
+
+  private async writeLocked(id: string, eng: number, recipeRunId: string | null, meta?: DcwWriteMeta, executionScope?: ExecutionScope, onDriverStart?: (attemptId?: string) => void, approved?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null, batch?: SettlingBatch) {
     executionScope?.assertActive()
     this.ensureLoop()
     const rt = this.runtimes.get(id)
@@ -169,11 +208,17 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     }
     // 最后一次独立读可能耗时或与暂停、换绑、换批并发。读完再取最新 PLC 状态。
     const target = readTarget(node)
+    // 整窗取证可能有 I/O 延迟，必须先于末次实读与 PLC 现场联锁。整批仅在首个实际写前判稳。
+    const authorize = batch?.guarded && meta?.source === 'agent' ? (await import('../../agents/industrial/recipe-gate')).assertRecipeOperation : null
+    const decision = batch?.guarded && !batch.started ? await checkSettlingGate(batch.lineId, batch.recipeId) : null
+    if (decision && !decision.ok) reject(new AppError(429, ErrorCodes.WRITE_FREQUENT, decision.reason))
     let prevValue = typeof node.value === 'number' ? node.value : null
-    if (approved) {
+    let readAt: number | undefined
+    if (approved || batch?.guarded) {
       try {
         const current = await this.readRecipeTargets(node.lineId, [{ nodeId: id }], approved)
         prevValue = current.get(id)!.value
+        readAt = current.get(id)!.at
       }
       catch (err) {
         reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err)))
@@ -195,7 +240,7 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
           skipRecipe: recipeRunId != null,
           paramsSnapshot: meta?.exceptionParams,
           commitException: false,
-          refreshLive: !!approved,
+          refreshLive: !!approved || !!batch?.guarded,
         })
         if (!g.ok) reject(guardError(g.code, g.message, g.code === 'RECIPE_HARD_LIMIT' || g.code === 'EXCEPTION_REQUIRED' ? 400 : 409))
         else exceptionUsed = g.exceptionUsed
@@ -301,6 +346,22 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
       })
       if (!c.ok) reject(new AppError(409, ErrorCodes.EXCEPTION_INVALID, c.message))
     }
+    // 判稳后再发生的批次、配置、授权变化在设备写入前同步拒绝。
+    if (batch) {
+      if (batch.lineId !== node.lineId) reject(new AppError(409, ErrorCodes.CONFLICT, '稳态检查期间产线已变更，拒绝下发'))
+      if (decision && !validateSettlingDecision(batch.lineId, batch.recipeId, decision))
+        reject(new AppError(409, ErrorCodes.CONFLICT, '稳态证据失效，拒绝下发'))
+      if (batch.guarded && (readAt == null || readAt > Date.now() || Date.now() - readAt > READBACK_FRESH_MS))
+        reject(new AppError(409, ErrorCodes.CONFLICT, '稳态检查后设备实读过期，拒绝下发'))
+      const recipe = getDcwRecipeRepo().byId(batch.recipeId)
+      if (authorize && meta) {
+        const grant = recipe && authorize(meta.actor, recipe, batch.trialId ? 'trial' : 'dispatch', [id])
+        if (!grant?.ok || (grant.hitlRequired && !meta.approvalId))
+          reject(new AppError(409, ErrorCodes.CONFLICT, '稳态检查后操作权限或审批要求变化，拒绝下发'))
+      }
+      if (batch.definition && batch.definition !== JSON.stringify(recipe))
+        reject(new AppError(409, ErrorCodes.CONFLICT, '稳态检查期间配方已变更，拒绝下发'))
+    }
     // 所有异步校验结束后同步复核，不给读后停机、撤回建议或替换节点留下写入窗口。
     if (!this.running || !node.enabled || this.runtimes.get(id) !== rt || this.repo.byId(id) !== node || target !== readTarget(node))
       reject(new AppError(409, ErrorCodes.CONFLICT, '控制网关已暂停或写入目标、批次发生变化，拒绝下发'))
@@ -353,7 +414,14 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         })
       }
     }
-    const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onDriverStart, meta)
+    // 仅实际进入驱动后计时，超时/部分失败也按可能已动作处理。批次返回前保留在飞标记。
+    const onStart = batch
+      ? (attemptId?: string) => {
+          onDriverStart?.(attemptId)
+          batch.started = true
+        }
+      : onDriverStart
+    const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onStart, meta)
     // R42 写后独立新鲜回读鉴定：仅链路受理/回显/无回读 → readNow 新鲜回读，不通过不得标成功。
     if (!controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
       const fresh = await verifyWriteOutcome({

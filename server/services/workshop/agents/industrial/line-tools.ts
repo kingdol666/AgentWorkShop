@@ -14,6 +14,7 @@ import { currentExecutionScope } from '../execution-scope'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { batchReceipt, verifiedWrite } from './recipe-ack'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
+import { checkSettlingInterval, settlingBusy } from '../../dcw/settling-gate'
 import { recordOps } from '../../ops/ops'
 import { resolveRefFaces } from './tool-verify'
 import { trustedTaskIdOf } from './ops-tools'
@@ -66,6 +67,9 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
   if (recipe.access?.requireAuth && !(recipe.access.authorizedAgentIds ?? []).includes(agentId)) {
     return { text: `配方「${recipe.name}」已开启二级认证,你不在其授权 Agent 清单内,开线下发被拒。请让用户在配方编辑中把你的 Agent 加入授权清单(或关闭认证)后再开线。`, isError: true }
   }
+  const interval = checkSettlingInterval(lineId)
+  if (!interval.ok) return { text: interval.reason, isError: true }
+  if (settlingBusy(lineId)) return { text: '同产线已有下发执行中，请等待本批完成。', isError: true }
   // 审批快照:人工批准的是「这个版本 + 这组参数」;审批期间配方被改必须重新申请
   const approvedVersion = recipe.version ?? 1
   const approvedParams = JSON.stringify(recipe.params.map(p => ({ nodeId: p.nodeId, value: p.value })))

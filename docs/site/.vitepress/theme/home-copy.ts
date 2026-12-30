@@ -128,12 +128,12 @@ const zh: Copy = {
   releaseTitle: '源码更新与安装包',
   releases: [
     {
-      version: 'v0.39.9',
+      version: 'v0.39.10',
       date: '2026-12-30',
-      title: '闭环调参与现场回读',
+      title: '调节间隔与稳态检查',
       points: [
-        '核对本线快照与参数前值，保留回退判定。',
-        '按目标核对判定窗，查看实测峰值。',
+        '按产线设置调节间隔，检查末段漂移。',
+        '上轮未复盘、数据缺失或波动超限时暂停试调。',
       ],
     },
     {
@@ -239,7 +239,7 @@ const zh: Copy = {
     { title: '治理双闸门', detail: '频道/产线 controlMode 与绑定 mode 叠加生效，产线 manual 优先于绑定 auto；切 auto 必须显式 confirm:true。' },
     { title: '验收边界', detail: 'v0.39.1 R72 在真实 OpenPLC + PlantSim SIL 上完成闭环优化/历史记录/Agent 学习全链；统计 underpowered/uncertain 如实记录，桌面重启待批 HITL 为 fail-closed 清账边界；Mimosa 未执行，且非物理 HIL/生产准入。' },
   ],
-  distribution: '当前源码为 v0.39.9。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
+  distribution: '当前源码为 v0.39.10。安装时以 GitHub 发布页列出的资产与校验清单为准。npm 的版本可能与 GitHub 不同。',
   releaseNotes: '阅读更新日志',
   releaseAssets: '查看 GitHub 最新发布',
   evidenceTitle: '验收记录与回放',
@@ -329,12 +329,12 @@ const en: Copy = {
   releaseTitle: 'Source changes and downloads',
   releases: [
     {
-      version: 'v0.39.9',
+      version: 'v0.39.10',
       date: '2026-12-30',
-      title: 'Closed-loop trials and readback',
+      title: 'Settling time and trial review',
       points: [
-        'Check the line and live values before dispatch.',
-        'Compare the assessment window to the target and inspect sampled peaks.',
+        'Set a minimum wait and check signal drift per line.',
+        'Pause trials on missing data, instability or an outstanding verdict.',
       ],
     },
     {
@@ -449,7 +449,7 @@ const en: Copy = {
     { title: 'Dual governance gates', detail: 'Channel/line controlMode composes with per-binding mode; line manual outranks binding auto. Switching to auto requires explicit confirm:true.' },
     { title: 'Acceptance boundary', detail: 'v0.39.1 R72 completed the closed-loop optimization / tuning-history / agent-learning chain on real OpenPLC + PlantSim SIL; statistical underpowered/uncertain results are reported honestly, pending-HITL restart fail-closed cleanup is documented, Mimosa is not run, and this is not physical HIL or production admission.' },
   ],
-  distribution: 'The current source version is v0.39.9. Check GitHub for available assets and checksums. npm may offer a different version.',
+  distribution: 'The current source version is v0.39.10. Check GitHub for available assets and checksums. npm may offer a different version.',
   releaseNotes: 'Read the changelog',
   releaseAssets: 'Latest GitHub release',
   evidenceTitle: 'Acceptance records and replay',

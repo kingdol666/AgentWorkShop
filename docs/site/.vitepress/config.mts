@@ -4,7 +4,7 @@ import { defineConfig } from 'vitepress'
 const zhNav = [
   { text: '开始', link: '/guide/getting-started', activeMatch: '/guide/(getting-started|first-session|configuration)' },
   { text: '工作台', link: '/guide/harness-ui', activeMatch: '/guide/(harness-ui|channels-sessions|projects|memory-|multi-harness|agent-prefabs|rsi|governed-learning)' },
-  { text: '产线', link: '/guide/line-integration', activeMatch: '/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-|tuning-history)' },
+  { text: '产线', link: '/guide/line-integration', activeMatch: '/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-|tuning-history|settling)' },
   { text: '开发', items: [
     { text: 'CLI', link: '/cli/' }, { text: 'SDK', link: '/sdk/' }, { text: '插件', link: '/plugins/' },
     { text: '配置参考', link: '/guide/configuration' },
@@ -14,7 +14,7 @@ const zhNav = [
 const enNav = [
   { text: 'Start', link: '/en/guide/getting-started', activeMatch: '/en/guide/(getting-started|first-session|configuration)' },
   { text: 'Workbench', link: '/en/guide/harness-ui', activeMatch: '/en/guide/(harness-ui|channels-sessions|projects|memory-|multi-harness|agent-prefabs|rsi|governed-learning)' },
-  { text: 'Industrial', link: '/en/guide/line-integration', activeMatch: '/en/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-|tuning-history)' },
+  { text: 'Industrial', link: '/en/guide/line-integration', activeMatch: '/en/guide/(line-integration|daq-|dcw-|line-permissions|hitl|recipe-|tuning-history|settling)' },
   { text: 'Developers', items: [
     { text: 'CLI', link: '/en/cli/' }, { text: 'SDK', link: '/en/sdk/' }, { text: 'Plugins', link: '/en/plugins/' },
     { text: 'Configuration', link: '/en/guide/configuration' },
@@ -46,6 +46,7 @@ const zhGuide = [
   { text: '数据管理台与 EDA 工坊', link: '/guide/eda' },
   { text: '自定义 API 集成', link: '/guide/custom-api' },
   { text: '数据持久化与存储', link: '/guide/storage' },
+  { text: '调参间隔与稳态检查', link: '/guide/settling' },
   { text: '调控历史与 RSI 档案', link: '/guide/tuning-history' },
   { text: '产线级权限', link: '/guide/line-permissions' },
   { text: '第一次 Agent × 产线会话', link: '/guide/first-session' },
@@ -77,6 +78,7 @@ const enGuide = [
   { text: 'Data workbench & EDA studio', link: '/en/guide/eda' },
   { text: 'Custom API integration', link: '/en/guide/custom-api' },
   { text: 'Data persistence & storage', link: '/en/guide/storage' },
+  { text: 'Waiting for a process to settle', link: '/en/guide/settling' },
   { text: 'Tuning history & RSI archive', link: '/en/guide/tuning-history' },
   { text: 'Line-level permissions', link: '/en/guide/line-permissions' },
   { text: 'Your first agent × line session', link: '/en/guide/first-session' },
@@ -86,7 +88,7 @@ const enGuide = [
 const guideSections = [
   { zh: '快速开始', en: 'Get started', pages: ['getting-started', 'first-session', 'configuration'] },
   { zh: 'Agent 工作台', en: 'Agent Workbench', pages: ['harness-ui', 'channels-sessions', 'multi-harness', 'projects', 'agent-prefabs', 'memory-lifecycle', 'memory-graph', 'rsi', 'governed-learning', 'idd-rag-plugins'] },
-  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'connection-protocol', 'line-permissions', 'hitl', 'recipe-versions', 'tuning-history'] },
+  { zh: '产线运营', en: 'Industrial operations', pages: ['line-integration', 'daq-protocols', 'dcw-read-write', 'connection-protocol', 'line-permissions', 'hitl', 'recipe-versions', 'settling', 'tuning-history'] },
   { zh: '数据与建模', en: 'Data and modeling', pages: ['eda', 'custom-api', 'storage', 'analysis-reports', 'aml', 'ontology'] },
   { zh: '版本与许可', en: 'Releases and license', pages: ['changelog', 'license'] },
 ]

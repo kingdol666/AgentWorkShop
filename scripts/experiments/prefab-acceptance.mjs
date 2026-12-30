@@ -394,6 +394,8 @@ async function lifecycleCoverage(ctx, call, check, core) {
 }
 
 const PANEL = '#settings-panel-prefabs'
+// ConfirmPopover is teleported outside the settings panel and can stay mounted when hidden.
+const CONFIRM_SURFACE = '.ant-popconfirm:not(.ant-popover-hidden) .ant-popover-inner'
 /** zh and en builds label the binding card differently; either text is accepted. */
 const BINDING = Object.freeze({
   select: { channel: ['Channel'], member: ['Member', '成员'], prefab: ['Name', '名称'] },
@@ -409,7 +411,7 @@ const settle = promise => promise.then(value => value, error => error)
 
 /** Compact DOM facts of the binding card for a failed UI step. */
 async function bindingDomFacts(page) {
-  return page.evaluate((panelCss) => {
+  return page.evaluate((panelCss, confirmCss) => {
     const panel = document.querySelector(panelCss)
     if (!panel) return { panel: false }
     const box = (element) => {
@@ -430,11 +432,11 @@ async function bindingDomFacts(page) {
       dropdowns: [...document.querySelectorAll('.ant-select-dropdown')]
         .filter(dropdown => !dropdown.classList.contains('ant-select-dropdown-hidden'))
         .map(dropdown => ({ box: box(dropdown), options: [...dropdown.querySelectorAll('.ant-select-item-option-content')].map(option => (option.textContent || '').trim()) })),
-      confirm: [...document.querySelectorAll('.ant-modal-confirm')].map(modal => ({ box: box(modal), buttons: [...modal.querySelectorAll('.ant-modal-confirm-btns button')].map(button => (button.textContent || '').trim()) })),
+      confirm: [...document.querySelectorAll(confirmCss)].map(surface => ({ box: box(surface), buttons: [...surface.querySelectorAll('.ant-popconfirm-buttons button')].map(button => (button.textContent || '').trim()) })),
       viewport: [innerWidth, innerHeight],
       visibility: document.visibilityState,
     }
-  }, PANEL)
+  }, PANEL, CONFIRM_SURFACE)
 }
 
 /** Keep the latest client errors so a failed visible step can explain itself. */
@@ -558,15 +560,15 @@ function bindingDriver(ctx, page) {
       return box(card && [...card.querySelectorAll('button')].find(button => !button.disabled && exact(button, spec.names)))
     }
     if (spec.kind === 'confirm') {
-      const modal = [...document.querySelectorAll('.ant-modal-confirm')].find(item => item.getBoundingClientRect().width > 0)
-      return box(modal && [...modal.querySelectorAll('.ant-modal-confirm-btns button')].find(button => !button.disabled && exact(button, spec.names)))
+      const surface = [...document.querySelectorAll(spec.confirmCss)].find(item => item.getBoundingClientRect().width > 0)
+      return box(surface && [...surface.querySelectorAll('.ant-popconfirm-buttons button')].find(button => !button.disabled && exact(button, spec.names)))
     }
     if (spec.kind === 'theme') {
       return box(document.querySelector('button.icon-btn .i-tabler-sun-high')?.closest('button'))
     }
     if (spec.kind === 'element') return box(document.querySelector(spec.selector))
     return null
-  }, { panelCss: PANEL, ...spec })
+  }, { panelCss: PANEL, confirmCss: CONFIRM_SURFACE, ...spec })
 
   const click = async (spec, step) => {
     ctx.uiStep = step
@@ -774,10 +776,10 @@ async function visibleUnbind(ctx, call, check, core, workerId) {
   const before = await ui.state()
   requireThat(before.includes(core.rev2.contentHash.slice(0, 12)), 'member was not bound before the visible unbind')
 
-  const dialogSurface = () => page.evaluate(() => {
-    const modal = [...document.querySelectorAll('.ant-modal-confirm')].find(item => item.getBoundingClientRect().width > 0)
-    return modal ? getComputedStyle(modal.querySelector('.ant-modal-content')).backgroundColor : null
-  })
+  const dialogSurface = () => page.evaluate((confirmCss) => {
+    const surface = [...document.querySelectorAll(confirmCss)].find(item => item.getBoundingClientRect().width > 0)
+    return surface ? getComputedStyle(surface).backgroundColor : null
+  }, CONFIRM_SURFACE)
   const settledDialog = async () => {
     let previous = null
     return poll('unbind confirmation did not open', 15_000, async () => {
@@ -798,7 +800,7 @@ async function visibleUnbind(ctx, call, check, core, workerId) {
     await waitInPage(page, (value) => document.documentElement.classList.contains('dark') === value, 15_000, dark)
   }
 
-  // Static dialogs render outside the page tree, so prove one still follows the app theme,
+  // The confirmation popover renders outside the panel, so prove it follows the app theme,
   // and that cancelling it leaves the binding untouched.
   await setDark(true)
   await ui.click({ kind: 'button', names: BINDING.unbind }, 'click-unbind-in-dark')

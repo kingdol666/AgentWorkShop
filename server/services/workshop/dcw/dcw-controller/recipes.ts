@@ -3,7 +3,8 @@
  * (拆分层,承 DcwControllerParams;方法体与原文件逐行一致)
  */
 import { DcwControllerParams } from './params'
-import type { RecipeReadback } from './write'
+import type { RecipeReadback, SettlingBatch } from './write'
+import { beginSettlingDispatch, checkSettlingGate, recordSettlingAction, settlingBusy, settlingEnabled } from '../settling-gate'
 import type { DcwWriteHistoryEntry } from '../dcw-recipe.repo'
 import type { DcwWriteMeta, RecipeInput, RecipeRunView, RecipeView, WriteVerifyOutcome } from '../../../../../shared/dcw-protocol'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
@@ -30,6 +31,9 @@ import {
   type TuningOrigin,
 } from '../tuning-history'
 
+// 仅统一回退方法可传入；普通工具参数和调控档案里的 rollback 字段不构成稳态豁免。
+const trustedRecovery = Symbol('trustedRecovery')
+
 function cloneRecipe(review: RecipeView): RecipeView {
   return JSON.parse(JSON.stringify(review)) as RecipeView
 }
@@ -41,13 +45,13 @@ function cloneRecipe(review: RecipeView): RecipeView {
 export function resolveTrialIntervalMs(raw: string | undefined): number {
   if (raw == null || String(raw).trim() === '') return 5 * 60_000
   const n = Number(raw)
-  if (!Number.isFinite(n)) return 5 * 60_000
+  if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(n)) return 5 * 60_000
   if (n === 0) {
     // 显式关闭防震荡节拍:允许测试/基准,但生产误设 0 必须留下启动告警
     console.warn('[dcw] AW_TRIAL_INTERVAL_MS=0:试验防震荡节拍已关闭(仅用于测试/基准;生产环境请勿设置)')
     return 0
   }
-  return Math.max(0, n)
+  return n
 }
 
 export abstract class DcwControllerRecipes extends DcwControllerParams {
@@ -164,7 +168,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 2026-10-08 ACK 鉴定:每参数写后经 verifyRecipeWrite 补验(链路受理→独立回读
    * 证实),结果行携带 ack/verify —— 「ok」不再被当成「设备已生效」。
    */
-  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null, approvedReadbacks?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null } = {}): Promise<void> {
+  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { settlingBatch?: SettlingBatch, enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null, approvedReadbacks?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null } = {}): Promise<void> {
     const results: RecipeRunView['results'] = []
     // 本体运行时守卫在控制器层兜底(REST 人工应用/回退/开跑/Agent 共用):只增拒不放行,
     // 无已发布本体或无守卫时零开销。动态 import 避免 dcw-controller ↔ ontology.service 循环。
@@ -249,7 +253,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           driverStarted = true
           // Only mark an attempt started once the write has reached the driver boundary.
           captureAttemptStarted(opts.tuningCapture, { attemptId, nodeId: node.id, requestedValue: param.value })
-        }, opts.approvedReadbacks, opts.expected)
+        }, opts.approvedReadbacks, opts.expected, opts.settlingBatch)
         opts.executionScope?.assertActive()
         // ACK 鉴定:命令 ok 但仅链路受理(mqtt/http-no-echo/mock)→ 独立回读补验
         const v: WriteVerifyOutcome = await verifyRecipeWrite(this, node, param.value, outcome, { tolerance: writeTolerance(node) })
@@ -340,6 +344,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 四层限界在 write() 咽喉点照常拦截(量程∩参数∩产品)。
    */
   async applyRecipe(recipeId: string, opts: {
+    [trustedRecovery]?: boolean
     approvedReadbacks?: ReadonlyMap<string, RecipeReadback>
     overrides?: Array<{ nodeId: string, value: number }>
     trial?: boolean
@@ -386,24 +391,38 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     if (unknown.length) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `覆盖参数不在配方内: ${unknown.map(o => o.nodeId).join(', ')}(试验只能修改配方已有参数的值;新增参数请先 recipe_update)`)
     }
-    if (opts.trial) {
-      // B-P1-2(2026-10-28 审查):判定与占位必须同一次同步执行(中间无 await),
-      // 否则并发 trial 双双过检;写入完成前第二次会被节拍拦下。
-      this.assertTrialCadence(recipe.lineId)
-      this.claimTrialCadence(recipe.lineId)
-    }
-    // Recipe 级下发间隔卡控(执行时兜底):仅 Agent 路径;approvalId 自豁免防审批竞态
-    if (opts.agentDispatch) {
-      assertRecipeOpIntervalForExecution(recipe, { approvalId: opts.agentApprovalId, emergency: opts.emergency })
-      // 在飞占位:频控是"查-做-记"三段,首尾之间隔着整批写入(秒级)。两个并发下发
-      // 都会在"查"时看到旧锚。占位与判定同步完成,follow 到 finally 释放。
-      beginRecipeOp(recipeId, recipe.name)
-    }
+    let opLocked = false
+    let verified = false
+    const batch: SettlingBatch | undefined = settlingEnabled(recipe.lineId)
+      ? { lineId: recipe.lineId, recipeId, definition: JSON.stringify(recipe), guarded: !!(opts.agentDispatch || opts.trial) && !opts[trustedRecovery], started: false }
+      : undefined
+    const release = beginSettlingDispatch(recipe.lineId)
     try {
-      return await this.applyRecipeLocked(recipe, opts, overrides)
+      if (batch?.guarded) {
+        const gate = await checkSettlingGate(recipe.lineId, recipeId)
+        if (!gate.ok) throw new AppError(429, ErrorCodes.WRITE_FREQUENT, gate.reason)
+        if (batch.definition !== JSON.stringify(repo.byId(recipeId)))
+          throw new AppError(409, ErrorCodes.CONFLICT, '稳态检查期间配方已变更，拒绝下发')
+        opts.executionScope?.assertActive()
+      }
+      if (opts.trial) this.assertTrialCadence(recipe.lineId)
+      if (opts.agentDispatch) {
+        assertRecipeOpIntervalForExecution(recipe, { approvalId: opts.agentApprovalId, emergency: opts.emergency })
+        beginRecipeOp(recipeId, recipe.name)
+        opLocked = true
+      }
+      // 在所有早拒之后同步占位，在飞期间不允许第二条试调挤入。
+      if (opts.trial) this.claimTrialCadence(recipe.lineId)
+      const run = await this.applyRecipeLocked(recipe, opts, overrides, batch)
+      verified = run.results.length > 0 && run.results.every(r => r.ok && r.verify?.verdict === 'verified')
+      return run
     }
     finally {
-      if (opts.agentDispatch) endRecipeOp(recipeId)
+      if (opLocked) endRecipeOp(recipeId)
+      try {
+        if (batch?.started) recordSettlingAction(batch.lineId, batch.trialId, verified)
+      }
+      finally { release() }
     }
   }
 
@@ -435,6 +454,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       }
     },
     overrides: Array<{ nodeId: string, value: number }>,
+    settlingBatch?: SettlingBatch,
   ): Promise<RecipeRunView> {
     opts.executionScope?.assertActive()
     const repo = getDcwRecipeRepo()
@@ -477,9 +497,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       }
     }
     // 挂卡期间任何一项漂移，整批在首写前拒绝。逐项写入仍需再次核对，防止批内变更。
-    if (opts.approvedReadbacks) {
-      await this.readRecipeTargets(recipe.lineId, effective, opts.approvedReadbacks)
+    let approvedReadbacks = opts.approvedReadbacks
+    if (approvedReadbacks || (settlingBatch?.guarded && opts.trial)) {
+      const fresh = await this.readRecipeTargets(recipe.lineId, effective, approvedReadbacks)
       opts.executionScope?.assertActive()
+      if (settlingBatch?.guarded && opts.trial) {
+        if (effective.some(p => fresh.get(p.nodeId)?.value === p.value))
+          throw new AppError(409, ErrorCodes.CONFLICT, '试调含与设备实读相同的参数，无法逐项判定，请移除持平项后重新提交，未下发')
+        approvedReadbacks = fresh
+      }
     }
     const run = repo.createRun(recipe, effective, fullSnapshot)
     // Agent 下发族（trial 与非 trial 的 recipe_apply/propose）统一携带身份元数据：
@@ -521,8 +547,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       expected: opts.tuningMeta?.expected,
       origin: opts.tuningMeta?.origin,
     })
+    if (settlingBatch?.guarded && opts.trial) {
+      if (!tuningCapture?.actionId) {
+        repo.closeRun(run.id)
+        throw new AppError(503, ErrorCodes.CONFLICT, '无法登记本轮试调，已关闭批次，未下发')
+      }
+      settlingBatch.trialId = tuningCapture.actionId
+    }
     try {
-      await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}), tuningCapture, approvedReadbacks: opts.approvedReadbacks, expected: opts.tuningMeta?.expected })
+      await this.writeRecipeParams({ ...recipe, params: effective }, run, { settlingBatch, enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}), tuningCapture, approvedReadbacks, expected: opts.tuningMeta?.expected })
     }
     catch (err) {
       if (run.results?.length) {
@@ -553,7 +586,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       completedUnderLease = false
     }
     const initialAcks = run.ackSummary ?? summarizeAck(run.results)
-    if (opts.executionScope && (!completedUnderLease || initialAcks.failed > 0 || initialAcks.unverified > 0)) {
+    if ((opts.executionScope || settlingBatch) && (!completedUnderLease || initialAcks.failed > 0 || initialAcks.unverified > 0)) {
       // An incomplete batch must not replace the active recipe context.
       completedUnderLease = false
     }
@@ -677,6 +710,20 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
   }): Promise<{ recipe: RecipeView, run: RecipeRunView, definitionNoop?: boolean }> {
     opts.executionScope?.assertActive()
     const beforeRecipe = getDcwRecipeRepo().byId(recipeId)
+    // 仅人工/系统、独立审批或仓库验证通过的 lastGood 能立即恢复。
+    // 自动指定历史版本仍是一次主动调节，先判稳再改定义，执行层继续复核。
+    const trusted = !opts.agentDispatch || opts.toLastGood === true || !!opts.agentApprovalId
+    if (!trusted && beforeRecipe && settlingEnabled(beforeRecipe.lineId)) {
+      const definition = JSON.stringify(beforeRecipe)
+      const gate = await checkSettlingGate(beforeRecipe.lineId, recipeId)
+      if (!gate.ok) throw new AppError(429, ErrorCodes.WRITE_FREQUENT, gate.reason)
+      opts.executionScope?.assertActive()
+      if (definition !== JSON.stringify(getDcwRecipeRepo().byId(recipeId)))
+        throw new AppError(409, ErrorCodes.CONFLICT, '稳态检查期间配方已变更，未回退定义')
+    }
+    // 即便豁免等待，也不能在其他批次写入时先改配方定义。
+    if (beforeRecipe && settlingBusy(beforeRecipe.lineId))
+      throw new AppError(429, ErrorCodes.WRITE_FREQUENT, '同产线已有下发执行中，请待本批结束后恢复。')
     const beforeSnapshot = beforeRecipe ? cloneRecipe(beforeRecipe) : null
     const versionBefore = beforeRecipe?.version ?? 1
     const rollbackReason = opts.description ?? '统一回退(定义回退+PLC 整批恢复)'
@@ -715,6 +762,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     // 定义已在目标态(allowNoop)≠PLC 已在目标态:整批恢复照常执行
     const definitionNoop = (updated.version ?? 1) === versionBefore
     const run = await this.applyRecipe(recipeId, {
+      [trustedRecovery]: trusted,
       agentDispatch: opts.agentDispatch,
       agentApprovalId: opts.agentApprovalId,
       agentTrialMeta: opts.agentTrialMeta,

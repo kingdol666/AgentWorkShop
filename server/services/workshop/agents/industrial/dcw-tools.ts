@@ -14,6 +14,8 @@ import { scientificPayloadForWrite } from './identifiability-tools'
 import { DEFAULT_SETTLE_MS } from '../../aml/intervention-ledger'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
+import { settlingEnabled } from '../../dcw/settling-gate'
+import { settlingApprovalError } from '../../dcw/dcw-controller/write'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getRecipeRollBackManager } from '../../dcw/recipe-rollback-manager'
 import { limitsBreakdownOf } from '../../dcw/param-limits'
@@ -299,6 +301,10 @@ async function dcwControlGovernedLegacy(agentId: string, args: { node_id?: strin
   const hypothesisText = String(args.hypothesis ?? '').trim()
   if (!needsApproval && !hypothesisText) {
     return { text: '自动模式下发必须附带 hypothesis(本次假设与依据:数采证据/判定结论)。请先 daq_query 取数判读,再带依据下发。', isError: true }
+  }
+  if (settlingEnabled(node.lineId)) {
+    const settlingError = await settlingApprovalError(node.lineId, getActiveLineRun(node.lineId)?.recipeId ?? '')
+    if (settlingError) return settlingError
   }
   let manualFeedback = ''
   let approvalId = ''

@@ -14,7 +14,8 @@ import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { batchReceipt, verifiedWrite } from './recipe-ack'
-import { evaluateRecipeParamLimits, type RecipeReadback } from '../../dcw/dcw-controller/write'
+import { evaluateRecipeParamLimits, type RecipeReadback, settlingApprovalError } from '../../dcw/dcw-controller/write'
+import { describeSettlingGate, settlingEnabled } from '../../dcw/settling-gate'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getDcwProductRepo } from '../../dcw/dcw-product.repo'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
@@ -566,6 +567,11 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     const managedLineBindings = getAgentNodeBindingRepo().byAgent(agentId)
       .filter(b => b.kind === 'line-recipe' && b.nodeId === lid)
     const managedLine = managedLineBindings.length > 0
+    const canInspect = recipe
+      ? (managedLine || myRecipeIds.includes(recipe.id) || myDcw.some(n => recipe.params.some(p => p.nodeId === n?.id)))
+      && (!recipe.access?.requireAuth || recipe.access.authorizedAgentIds?.includes(agentId))
+      : !run && (managedLine || myRecipes.some(r => !r.access?.requireAuth || r.access.authorizedAgentIds?.includes(agentId)))
+    if (canInspect) parts.push('  ' + await describeSettlingGate(lid, recipe?.id ?? ''))
     // R10/P-11: 节点带 id 输出 —— 数采 dn-*/数控 dw-* 是 daq_identifiability / 受控写工具 /
     // daq_query 等工具的参数;只给名称会让 Agent 无法把 line_context 与这些工具对接起来。
     parts.push(`  我绑定的节点:数控 [${myDcw.map(n => `${n!.name}(${n!.id})`).join(', ') || '无'}];数采 [${myDaq.map(n => `${n!.name}(${n!.id})`).join(', ') || '无'}]`)
@@ -1178,6 +1184,7 @@ export async function toolRecipeRollback(agentId: string, args: {
   if (!toLastGood && Number.isFinite(version) && version >= (recipe.version ?? 1)) {
     return { text: `不能回退到 v${version}(当前已是 v${recipe.version ?? 1};回退目标是更早的版本)。`, isError: true }
   }
+  const recoverySnapshot = dispatch && gate.hitlRequired && settlingEnabled(recipe.lineId) ? JSON.stringify(recipe) : null
   // Recipe 级下发间隔卡控:仅统一回退(dispatch=true,含 PLC 整批重下发)受控;仅定义回退不触产线不卡
   if (dispatch) {
     const cadence = recipeOpIntervalGate(recipe, emergency)
@@ -1218,6 +1225,8 @@ export async function toolRecipeRollback(agentId: string, args: {
         const staleAtDispatch = approvedContextError(agentId, recipe, 'rollback', gate.activeContext)
         if (staleAtDispatch) return staleAtDispatch
       }
+      if (recoverySnapshot && recoverySnapshot !== JSON.stringify(getDcwRecipeRepo().byId(recipeId)))
+        return { text: '审批期间配方或回退基准变更，未执行回退，请重新核对。', isError: true }
       const { recipe: updated, run, definitionNoop } = await getDcwController().rollbackRecipeAndDispatch(recipeId, {
         version: toLastGood ? undefined : version,
         toLastGood,
@@ -1652,6 +1661,13 @@ export async function toolRecipeTrial(agentId: string, args: {
   // 跨频道优化锁预检：锁占用必须在人工审批前暴露，不能让审批通过后才 0/N 写入
   const lockPreflight = recipeOptimizationLockPreflight(agentId, list.map(p => p.nodeId))
   if (lockPreflight) return lockPreflight
+  if (settlingEnabled(recipe.lineId)) {
+    if (list.some(p => approvedReadbacks.get(p.nodeId)?.value === p.value))
+      return { text: '试调含与设备实读相同的参数，无法逐项判定，请移除持平项后重新提交，未挂卡。', isError: true }
+    const settlingError = await settlingApprovalError(recipe.lineId, recipe.id)
+    if (settlingError) return settlingError
+    if (recipeDefinitionSnapshot(recipe) !== expectedDefinition) return { text: '稳态检查期间配方已变更，未提交审批。', isError: true }
+  }
   try {
     // HITL 门:manual 绑定(或全局开关)时,整批试验前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
     let hitlNote = ''
@@ -1880,6 +1896,11 @@ export async function toolRecipeApply(agentId: string, args: {
     if ((err as { code?: string })?.code !== 'AML_NOT_READY') {
       return { text: `本体运行时守卫求值失败,本次下发未执行:${err instanceof Error ? err.message : String(err)}`, isError: true }
     }
+  }
+  if (settlingEnabled(recipe.lineId)) {
+    const settlingError = await settlingApprovalError(recipe.lineId, recipe.id)
+    if (settlingError) return settlingError
+    if (JSON.stringify(recipe) !== approvedDefinition) return { text: '稳态检查期间配方已变更，未提交审批。', isError: true }
   }
   try {
     // HITL 门:manual 绑定(或全局开关)时,正式下发前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
