@@ -28,6 +28,69 @@ const { queryLatest, queryTaggedLatest, freshnessOf } = await import('../server/
 
 const BASE = 1_700_000_000_000
 
+test('Timescale 历史与原始段拼接:同产线、源桶无重叠、同一展示桶合计极值和权重', async (t) => {
+  const { TimescaleRollupStore } = await import('../server/services/workshop/daq/storage/timescale-rollup')
+  const store = new TimescaleRollupStore('', { retentionH: 1, frameRetentionH: 1, minuteRetentionH: 720, hourRetentionH: 0 })
+  const start = Math.floor(BASE / 300_000) * 300_000
+  t.mock.method(Date, 'now', () => start + 3_600_000 + 75_000)
+  const bucket = new Date(start)
+  const boundary = new Date(start + 120_000).toISOString()
+  // SQL 契约替身:保留边界落在第 2 分钟中间,该分钟已完整聚合。
+  const query = async (sql: string, params: unknown[]) => {
+    if (sql.includes('FROM daq_rollup')) {
+      assert.match(sql, /line_id = \$10/)
+      assert.match(sql, /ts < \$5/)
+      assert.equal(params[9], 'ln-film')
+      assert.equal(params[4], boundary)
+      return { rows: [{ b_at: bucket, avg_v: 119.5, min_v: 12.7, max_v: 224.6, cnt_v: 3, last_ts: new Date(start + 60_000) }] }
+    }
+    assert.match(sql, /FROM daq_samples/)
+    assert.equal(params[8], 'ln-film')
+    assert.equal(params[2], boundary)
+    return { rows: [{ b_at: bucket, avg_v: 81.5, min_v: 81.5, max_v: 81.5, cnt_v: 1 }] }
+  }
+  Object.assign(store, { loaded: true, pool: { query } })
+  const result = await store.queryHistory('n-film', { lineId: 'ln-film', fromMs: start, toMs: start + 200_000, bucketMs: 300_000 })
+  assert.equal(result.resolution, 'mixed')
+  assert.deepEqual(result.points, [{ at: start, cnt: 4, avg: 110, min: 12.7, max: 224.6 }])
+})
+
+test('节点换线后,原始和末桶查询都仅使用指定产线,排除无标签样本', async () => {
+  const a = new SqliteTimeSeriesAdapter()
+  await a.init()
+  const nodeId = 'n-rebound'
+  await a.writeSamples(['new', 'old', null, 'new', 'old'].map((lineId, i) => ({
+    nodeId, lineId, tsMs: BASE + i * 500, value: i, state: 'ok',
+  })))
+  const opts = { fromMs: BASE, toMs: BASE + 3000, lineId: 'new' }
+  const raw = await queryLatest(a, nodeId, opts)
+  assert.deepEqual(raw.map(p => p.value), [0, 3])
+  const pts = await queryLatest(a, nodeId, { ...opts, bucketMs: 1000, limit: 1 })
+  assert.equal(pts.length, 1)
+  assert.equal(pts[0]!.cnt, 1)
+  assert.equal(pts[0]!.avg, 3)
+  assert.deepEqual(await queryLatest(a, nodeId, { ...opts, lineId: 'absent' }), [])
+  await assert.rejects(queryLatest(a, nodeId, { ...opts, lineId: '' }), /lineId/)
+})
+
+test('稀疏末段命中限额时,从完整桶起点保留较早的尖峰', async () => {
+  const a = new SqliteTimeSeriesAdapter()
+  await a.init()
+  const nodeId = 'n-edge'
+  await a.writeSamples([100, 800, 3500].map((ms, i) => ({
+    nodeId, lineId: 'ln-edge', tsMs: BASE + ms, value: i ? 120 : 224.6, state: 'ok',
+  })))
+  const opts = { fromMs: BASE - 2000, toMs: BASE + 4500, bucketMs: 1000, limit: 2 }
+  const pts = await queryLatest(a, nodeId, opts)
+  const tagged = await queryTaggedLatest(a, { ...opts, nodeIds: [nodeId], lineId: 'ln-edge' })
+  for (const result of [pts, tagged.get(nodeId)!]) {
+    assert.equal(result[0]!.cnt, 2)
+    assert.equal(result[0]!.max, 224.6)
+  }
+  const clipped = await queryLatest(a, nodeId, { ...opts, fromMs: BASE + 500 })
+  assert.equal(clipped[0]!.max, 120, '显式时间窗之外的尖峰不可引入')
+})
+
 test('tail:桶窗口超 limit 时返回末尾 limit 个桶(升序)', async () => {
   const a = new SqliteTimeSeriesAdapter()
   await a.init()

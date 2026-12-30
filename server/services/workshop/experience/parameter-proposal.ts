@@ -10,8 +10,12 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { appendEvidenceVersion, getVersion, headVersionId } from './versions'
-import type { EvidenceRef, ExperienceClaim } from './types'
+import type { EvidenceRef, ParameterClaim } from './types'
 import { queryParameterExperience, type ParameterExperienceItem } from './claims'
+import { directionOf, parameterPolarity, targetDirectionOf } from './parameter-effect'
+import { currentParameterEnvironment, interventionEnvironment } from './parameter-environment'
+import { collectInterventionFact } from '../runtime/memory/reflect-collector'
+import type { TuningExpected } from '../dcw/tuning-history/types'
 
 export interface ProposalInput {
   channelId: string
@@ -26,6 +30,7 @@ export interface ProposalInput {
 }
 
 export interface ProposalSuggestion {
+  expected: TuningExpected
   id: string
   nodeId: string
   nodeName: string
@@ -83,6 +88,30 @@ const SELECT_COLS = `id, channel_id AS channelId, line_id AS lineId, product_id 
   target_direction AS targetDirection, confidence, mode, evidence_json AS evidenceJson,
   constraints_json AS constraintsJson, status, applied_recipe_revision AS appliedRecipeRevision, feedback_json AS feedbackJson`
 
+function objective(node: string | undefined, metric: unknown, direction: string, center: unknown, tolerance: unknown): TuningExpected | null {
+  if (!node || (direction !== 'band' && direction !== 'increase' && direction !== 'decrease')) return null
+  const targetMetric = typeof metric === 'string' && metric ? metric : node
+  if (direction !== 'band') return { targetNodeId: node, targetMetric, direction }
+  if (typeof center !== 'number' || typeof tolerance !== 'number' || !(tolerance > 0)) return null
+  const lower = center - tolerance
+  const upper = center + tolerance
+  if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower >= upper) return null
+  return { targetNodeId: node, targetMetric, direction, lower, upper }
+}
+
+function sameObjective(a: TuningExpected | null | undefined, b: TuningExpected | null | undefined): boolean {
+  if (!a?.targetNodeId || !b?.targetNodeId || a.targetNodeId !== b.targetNodeId
+    || (a.targetMetric || a.targetNodeId) !== (b.targetMetric || b.targetNodeId) || a.direction !== b.direction) return false
+  if (a.direction !== 'band') return a.lower == null && a.upper == null && b.lower == null && b.upper == null
+  // 中心值和容差反算边界时允许浮点舍入，不采用执行器量程容差。
+  return (['lower', 'upper'] as const).every((key) => {
+    const x = a[key]
+    const y = b[key]
+    return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
+      && Math.abs(x - y) <= 4 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y))
+  })
+}
+
 function unitEvidence(item: ParameterExperienceItem): string {
   return item.runId ? `run:${item.runId}` : `event:${item.interventionId}`
 }
@@ -107,6 +136,7 @@ function groupEvidence(items: ParameterExperienceItem[]): ParameterExperienceIte
 export function proposeParameterAdjustment(db: DatabaseSync, input: ProposalInput): ProposalResult {
   const messages: string[] = []
   const items = queryParameterExperience(db, {
+    environment: currentParameterEnvironment(db, input.lineId),
     lineId: input.lineId,
     productId: input.productId || undefined,
     recipeRevision: input.recipeRevision || undefined,
@@ -117,19 +147,27 @@ export function proposeParameterAdjustment(db: DatabaseSync, input: ProposalInpu
     scopeLineIds: input.lineId ? [input.lineId] : [],
   }).filter(item => !input.nodeIds || input.nodeIds.length === 0 || input.nodeIds.includes(item.nodeId))
     .filter(item => item.claimStatus === 'structured' && (item.verdict === 'identifiable_effect' || item.verdict === 'no_resolvable_effect'))
+    .filter(item => !input.recipeId || item.recipeId === input.recipeId)
+    .filter(item => !input.targetMetric || item.targetMetric === input.targetMetric || item.targetNodeId === input.targetMetric)
 
   const byNode = new Map<string, ParameterExperienceItem[]>()
   for (const item of items) {
-    const list = byNode.get(item.nodeId) ?? []
+    // 同节点的相反动作、不同指标或不同配方不能互相凑足两次独立证据。
+    const key = JSON.stringify([item.nodeId, item.productId, item.recipeId, item.recipeRevision, item.direction,
+      item.targetNodeId, item.targetMetric, item.targetDirection, item.targetValue, item.tolerance,
+      item.targetDirection === 'band' ? [item.fromValue, item.toValue] : null])
+    const list = byNode.get(key) ?? []
     list.push(item)
-    byNode.set(item.nodeId, list)
+    byNode.set(key, list)
   }
   const suggestions: ProposalSuggestion[] = []
-  for (const [nodeId, list] of byNode) {
+  for (const list of byNode.values()) {
     const support = groupEvidence(list.filter(i => i.verdict === 'identifiable_effect' && i.effect != null && i.polarity === 'support'))
-    const refute = groupEvidence(list.filter(i => i.verdict === 'no_resolvable_effect'))
+    const refute = groupEvidence(list.filter(i => i.polarity === 'refute'))
     const first = support[0] ?? refute[0]
     if (!first) continue
+    const nodeId = first.nodeId
+    if (suggestions.some(s => s.nodeId === nodeId)) continue
     // 全 refute / 无支持 → 不重复该方向
     if (support.length === 0) {
       messages.push(`${first.nodeName || nodeId}：历史仅有负结论，不重复该方向。`)
@@ -145,22 +183,30 @@ export function proposeParameterAdjustment(db: DatabaseSync, input: ProposalInpu
     const ciHigh = support.map(s => s.ciHigh).filter((v): v is number => v != null).sort((a, b) => b - a)[0] ?? null
     const direction = first.direction === 'increase' || first.direction === 'decrease' ? first.direction : 'stable'
     if (direction === 'stable') continue
-    const delta = Math.abs(first.toValue - (first.fromValue ?? first.toValue)) || Math.max(1, Math.abs(first.toValue) * 0.02)
+    if (first.fromValue == null || first.toValue == null) continue
+    const delta = Math.abs(first.toValue - first.fromValue)
     const fromValue = input.currentValues?.[nodeId] ?? first.fromValue ?? null
-    if (fromValue == null) {
+    if (!Number.isFinite(fromValue)) {
       messages.push(`${first.nodeName || nodeId}：缺少当前值，无法给出 from→to；请在调用时提供 currentValues。`)
       continue
     }
+    // 区间目标只可复用在同一前值、同一步幅上复现过的动作，不外推到目标另一侧。
+    if (first.targetDirection === 'band' && first.fromValue !== fromValue) continue
     const toValue = direction === 'increase' ? fromValue + delta : fromValue - delta
+    if (!Number.isFinite(toValue) || refute.some(r => r.verdict === 'identifiable_effect' && r.fromValue === fromValue && r.toValue === toValue)) continue
     const confidence = Math.max(0.2, Math.min(0.95, support.length / (support.length + refute.length + 1)))
     const evidence = support.map(s => ({
       memoryId: s.memoryId, claimId: s.claimId, interventionId: s.interventionId, daqEvidenceId: s.daqEvidenceId,
     }))
+    const expected = objective(first.targetNodeId, first.targetMetric, first.targetDirection, first.targetValue, first.tolerance)
+    if (!expected) continue
     const id = `prop-${randomUUID().slice(0, 12)}`
     const constraints = {
-      recipeId: input.recipeId ?? first.recipeId,
-      recipeRevision: input.recipeRevision ?? first.recipeRevision,
+      expected,
+      recipeId: input.recipeId || first.recipeId,
+      recipeRevision: input.recipeRevision || first.recipeRevision,
       targetMetric: input.targetMetric ?? first.targetMetric,
+      refuteClaimIds: list.filter(i => i.polarity === 'refute').map(i => i.claimId),
       note: '只读建议；下发必须走 recipe_trial/update + HITL + 本体护栏',
     }
     db.prepare(
@@ -169,12 +215,12 @@ export function proposeParameterAdjustment(db: DatabaseSync, input: ProposalInpu
          from_value, to_value, expected_effect, ci_low, ci_high, target_direction, confidence, mode,
          evidence_json, constraints_json, status, applied_recipe_revision, proposal_id_origin, feedback_json, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'exploit', ?, ?, 'proposed', '', '', '{}', ?, ?, ?)`,
-    ).run(id, input.channelId, input.lineId, input.productId ?? '', input.recipeId ?? first.recipeId,
-      input.recipeRevision ?? first.recipeRevision, nodeId, first.nodeName, first.variable,
+    ).run(id, input.channelId, input.lineId, input.productId || first.productId, input.recipeId || first.recipeId,
+      input.recipeRevision || first.recipeRevision, nodeId, first.nodeName, first.variable,
       fromValue, toValue, effect, ciLow, ciHigh, first.targetDirection, confidence,
       JSON.stringify(evidence), JSON.stringify(constraints), input.actor, new Date().toISOString(), new Date().toISOString())
     suggestions.push({
-      id, nodeId, nodeName: first.nodeName, variable: first.variable, direction,
+      id, nodeId, nodeName: first.nodeName, variable: first.variable, direction, expected,
       fromValue, toValue, expectedEffect: effect, ciLow, ciHigh,
       targetDirection: first.targetDirection, confidence, mode: 'exploit',
       support: support.length, refute: refute.length, evidence,
@@ -202,21 +248,75 @@ export function proposeParameterAdjustment(db: DatabaseSync, input: ProposalInpu
   }
 }
 
-/** 校验 proposal 可用于本次下发（channel/line/节点集/状态/修订兼容） */
+/** 一条建议只归因一个动作，不能为另一配方、整批其它节点或反向动作背书。 */
 export function validateProposalForDispatch(
   db: DatabaseSync,
   proposalId: string,
-  ctx: { channelId: string, lineId: string, nodeIds: string[], recipeRevision?: string },
+  ctx: {
+    channelId: string
+    lineId: string
+    productId: string
+    recipeId: string
+    recipeRevision: string
+    nodeId: string
+    fromValue: number | null
+    toValue: number
+    expected?: TuningExpected | null
+  },
 ): { ok: true, proposal: ProposalRow } | { ok: false, reason: string } {
   const row = db.prepare(`SELECT ${SELECT_COLS} FROM parameter_proposals WHERE id = ?`).get(proposalId) as ProposalRow | undefined
   if (!row) return { ok: false, reason: '建议不存在' }
   if (row.channelId !== ctx.channelId) return { ok: false, reason: '建议不属于当前频道' }
   if (row.lineId !== ctx.lineId) return { ok: false, reason: '建议不属于当前产线' }
   if (row.status !== 'proposed' && row.status !== 'approved') return { ok: false, reason: `建议状态 ${row.status} 不可下发` }
-  if (ctx.nodeIds.length > 0 && !ctx.nodeIds.includes(row.nodeId)) return { ok: false, reason: `建议节点 ${row.nodeId} 不在本次下发节点集` }
-  if (ctx.recipeRevision && row.recipeRevision && ctx.recipeRevision !== row.recipeRevision) {
+  if (!row.recipeId || row.recipeId !== ctx.recipeId || row.productId !== ctx.productId)
+    return { ok: false, reason: '建议不属于当前配方或产品' }
+  if (ctx.nodeId !== row.nodeId) return { ok: false, reason: '建议节点与本次下发不符' }
+  if (!row.recipeRevision || ctx.recipeRevision !== row.recipeRevision) {
     return { ok: false, reason: `配方修订已变化（建议 ${row.recipeRevision}，当前 ${ctx.recipeRevision}），建议已过期` }
   }
+  if (!Number.isFinite(ctx.fromValue) || ctx.fromValue !== row.fromValue || !Number.isFinite(ctx.toValue) || ctx.toValue !== row.toValue)
+    return { ok: false, reason: '实读前值或下发目标与参数建议不一致，请按当前设定重新评估' }
+  // 过往已生成的建议也必须重新满足当前支持条件，避免回退/撤下部署后沿用旧建议编号。
+  let refs: ProposalSuggestion['evidence']
+  let priorRefutations: unknown
+  try {
+    refs = JSON.parse(row.evidenceJson)
+    const constraints = JSON.parse(row.constraintsJson)
+    priorRefutations = constraints?.refuteClaimIds
+    if (!sameObjective(ctx.expected, constraints?.expected))
+      return { ok: false, reason: '请按建议的 expected 登记相同的目标节点、指标、方向和区间；旧建议请重新生成' }
+  }
+  catch { return { ok: false, reason: '建议证据无法解析' } }
+  const filter = {
+    environment: currentParameterEnvironment(db, row.lineId),
+    lineId: row.lineId, productId: row.productId, nodeId: row.nodeId, recipeRevision: row.recipeRevision,
+    scopeChannelIds: [row.channelId], scopeLineIds: [row.lineId], limit: 200,
+  }
+  const eligible = queryParameterExperience(db, { ...filter, deployedOnly: true })
+  const support = eligible.filter(item => item.polarity === 'support' && item.claimStatus === 'structured'
+    && item.nodeId === row.nodeId && item.targetDirection === row.targetDirection && item.recipeId === row.recipeId
+    && Array.isArray(refs) && refs.some(ref => ref?.claimId === item.claimId && ref.interventionId === item.interventionId && ref.memoryId === item.memoryId))
+  if (!Array.isArray(refs) || support.length !== refs.length || groupEvidence(support).length < 2
+    || row.fromValue == null || row.toValue == null || row.fromValue === row.toValue
+    || support.some(s => s.direction !== directionOf(row.fromValue, row.toValue)
+      || s.targetNodeId !== support[0]!.targetNodeId || s.targetMetric !== support[0]!.targetMetric
+      || s.targetValue !== support[0]!.targetValue || s.tolerance !== support[0]!.tolerance
+      || s.recipeRevision !== support[0]!.recipeRevision || s.productId !== support[0]!.productId
+      || (row.targetDirection === 'band' && (s.fromValue !== row.fromValue || s.toValue !== row.toValue)))) {
+    return { ok: false, reason: '当前证据已不足以支持该建议，请重新评估' }
+  }
+  // 新的同工况反例即使仍在候选阶段也足以暂停旧建议；不把候选正例计为支持。
+  const first = support[0]!
+  if (!sameObjective(ctx.expected, objective(first.targetNodeId, first.targetMetric, first.targetDirection, first.targetValue, first.tolerance)))
+    return { ok: false, reason: '当前登记目标与支持证据的目标不一致' }
+  const refuted = queryParameterExperience(db, filter).some(r => r.claimStatus === 'structured' && r.polarity === 'refute'
+    && r.nodeId === row.nodeId && r.recipeId === row.recipeId && r.recipeRevision === first.recipeRevision
+    && r.productId === first.productId && r.fromValue === row.fromValue && r.toValue === row.toValue
+    && r.targetNodeId === first.targetNodeId && r.targetMetric === first.targetMetric
+    && r.targetDirection === first.targetDirection && r.targetValue === first.targetValue && r.tolerance === first.tolerance
+    && (r.verdict === 'identifiable_effect' || !Array.isArray(priorRefutations) || !priorRefutations.includes(r.claimId)))
+  if (refuted) return { ok: false, reason: '同一工况与动作已有否证，请重新评估' }
   return { ok: true, proposal: row }
 }
 
@@ -224,7 +324,7 @@ export function markProposalStatus(db: DatabaseSync, proposalId: string, status:
   try {
     db.prepare(
       `UPDATE parameter_proposals SET status = ?, applied_recipe_revision = COALESCE(?, applied_recipe_revision),
-         feedback_json = ?, updated_at = ? WHERE id = ?`,
+         feedback_json = ?, updated_at = ? WHERE id = ? AND status IN ('proposed', 'approved')`,
     ).run(status, patch.appliedRecipeRevision ?? null, JSON.stringify(patch.feedback ?? {}), new Date().toISOString(), proposalId)
   }
   catch { /* 建议状态失败不影响下发 */ }
@@ -232,7 +332,7 @@ export function markProposalStatus(db: DatabaseSync, proposalId: string, status:
 
 /**
  * 判定回写（M3）：proposal 状态 + 追加证据版本（继承 head 状态）。
- * support/refute 只按 verdict 语义；underpowered/confounded → needs_more_data。
+ * 使用与结构化主张相同的目标方向和处置语义。
  */
 export function attributeProposal(db: DatabaseSync, proposalId: string, event: {
   verdict: string
@@ -245,40 +345,37 @@ export function attributeProposal(db: DatabaseSync, proposalId: string, event: {
   try {
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM parameter_proposals WHERE id = ?`).get(proposalId) as ProposalRow | undefined
     if (!row) return { ok: false, updated: 0 }
-    const verdict = event.verdict
-    const effectValue = event.effect ?? null
-    const targetDir = row.targetDirection
-    const consistent = effectValue == null || targetDir === 'unknown'
-      ? true
-      : targetDir === 'increase'
-        ? effectValue > 0
-        : targetDir === 'decrease'
-          ? effectValue < 0
-          : true
-    const outcome = verdict === 'identifiable_effect'
-      ? (consistent ? 'support' : 'refute')
-      : verdict === 'no_resolvable_effect'
-        ? 'refute'
-        : 'needs_more_data'
+    const fact = collectInterventionFact(db, event.interventionId)
+    const environment = interventionEnvironment(db, event.interventionId, row.lineId)
+    if (environment === 'unknown' || !fact || fact.channelId !== row.channelId || fact.lineId !== row.lineId
+      || fact.nodeId !== row.nodeId || fact.recipeId !== row.recipeId || (fact.recipeRevision ?? '') !== row.recipeRevision
+      || (fact.productId ?? '') !== row.productId || fact.fromValue !== row.fromValue || fact.toValue !== row.toValue)
+      return { ok: false, updated: 0 }
+    const verdict = fact.verdict
+    const polarity = parameterPolarity(fact)
+    const judged = objective(fact.targetNodeId, fact.criterion?.metric, targetDirectionOf(fact.criterion), fact.criterion?.targetValue, fact.criterion?.tolerance)
+    if (!sameObjective(judged, JSON.parse(row.constraintsJson)?.expected)) return { ok: false, updated: 0 }
+    const outcome = polarity === 'unknown' ? 'needs_more_data' : polarity
     let evidence: Array<{ memoryId: string }> = []
     try {
       evidence = JSON.parse(row.evidenceJson) as Array<{ memoryId: string }>
     }
     catch { evidence = [] }
+    if (!Array.isArray(evidence) || !evidence.length) return { ok: false, updated: 0 }
+    const versions = evidence.map((ref) => {
+      const head = ref?.memoryId && headVersionId(db, ref.memoryId)
+      return head ? getVersion(db, head) : null
+    })
+    if (versions.some(v => !v || (v.claim as ParameterClaim).environment !== environment)) return { ok: false, updated: 0 }
     const now = new Date().toISOString()
     let updated = 0
-    for (const ref of evidence) {
-      if (!ref?.memoryId) continue
-      const head = headVersionId(db, ref.memoryId)
-      if (!head) continue
-      const version = getVersion(db, head)
-      if (!version) continue
-      const claim = version.claim as ExperienceClaim
-      const polarity: EvidenceRef['polarity'] = outcome === 'support' ? 'support' : outcome === 'refute' ? 'refute' : 'unknown'
+    for (const [i, ref] of evidence.entries()) {
+      const version = versions[i]!
+      const claim = version.claim as ParameterClaim
       const ev: EvidenceRef = {
         id: `intv:${event.interventionId}`,
         sourceKind: 'task',
-        environment: 'production',
+        environment,
         observedAt: now,
         supportUnitId: `event:${event.interventionId}`,
         polarity,
@@ -288,7 +385,7 @@ export function attributeProposal(db: DatabaseSync, proposalId: string, event: {
           experienceId: ref.memoryId,
           scope: version.scope,
           claim,
-          content: `判定回写：${verdict}${event.effect != null ? `，effect=${event.effect}` : ''}`,
+          content: `判定回写：${verdict}${fact.effect != null ? `，effect=${fact.effect}` : ''}`,
           observedAt: now,
           evidence: [ev],
           idempotencyKey: `proposal-feedback:${proposalId}:${event.interventionId}`,
@@ -297,15 +394,16 @@ export function attributeProposal(db: DatabaseSync, proposalId: string, event: {
       }
       catch { /* 单个经验更新失败不影响其余 */ }
     }
+    if (updated === 0) return { ok: false, updated: 0 }
     db.prepare(
       `UPDATE parameter_proposals SET status = ?, feedback_json = ?, updated_at = ? WHERE id = ?`,
     ).run('assessed', JSON.stringify({
       verdict,
       outcome,
-      effect: event.effect ?? null,
-      ciLow: event.ciLow ?? null,
-      ciHigh: event.ciHigh ?? null,
-      mde: event.mde ?? null,
+      effect: fact.effect ?? null,
+      ciLow: fact.ciLow ?? null,
+      ciHigh: fact.ciHigh ?? null,
+      mde: fact.mde ?? null,
       interventionId: event.interventionId,
       assessedAt: now,
     }), now, proposalId)

@@ -63,14 +63,18 @@ export async function toolParamExperienceQuery(agentId: string, args: {
       return { text: '没有匹配的参数经验主张（可能需要更多判定/部署，或先用 operation_provenance 查看事实）。' }
     }
     const lines = [`参数经验主张（${items.length} 条${lineId ? `，产线 ${lineId}` : ''}${productId ? `，产品 ${productId}` : ''}）：`]
+    lines.push('跨环境或 unknown 环境的经验只供审计，禁止用于下发或固化。')
     for (const item of items.slice(0, 50)) {
       const effect = item.effect != null
         ? ` effect=${item.effect.toPrecision(4)}${item.ciLow != null && item.ciHigh != null ? ` CI[${item.ciLow.toPrecision(3)},${item.ciHigh.toPrecision(3)}]` : ''}`
         : ''
-      const daq = item.daq
-        ? ` DAQ前=${fmt(item.daq.preMean)} 后=${fmt(item.daq.postMean)} n=${item.daq.sampleCount}${item.daq.rawAvailable ? '' : '(raw过期)'}`
-        : ' DAQ=未采集'
-      lines.push(`- ${item.observedAt} ${item.nodeName || item.nodeId}/${item.variable || '参数'} ${item.direction} ${fmt(item.fromValue)}→${fmt(item.toValue)} verdict=${item.verdict} polarity=${item.polarity}${effect}${daq}`)
+      const a = item.assessment
+      const target = item.targetDirection === 'band'
+        ? `目标 ${fmt(item.targetValue)} ± ${fmt(item.tolerance)}`
+        : item.targetDirection
+      lines.push(`- ${item.observedAt} ${item.nodeName || item.nodeId}/${item.variable || '参数'} ${item.direction} ${fmt(item.fromValue)}→${fmt(item.toValue)} environment=${item.environment} verdict=${item.verdict} judge=${item.judgeVerdict ?? '—'} polarity=${item.polarity}`)
+      lines.push(`  判读指标 ${item.targetMetric || '—'}（${target}）${effect}${a ? ` 判读窗 ${a.windowSeconds}s 前=${fmt(a.preMean)} n=${a.preSampleCount} 后=${fmt(a.postMean)} n=${a.postSampleCount}` : ' 判读窗均值不可用'}`)
+      if (item.daq) lines.push(`  独立操作快照（不可代替判读窗）${item.daq.windowSeconds}s DAQ前=${fmt(item.daq.preMean)} 后=${fmt(item.daq.postMean)} 总样本=${item.daq.sampleCount}${item.daq.rawAvailable ? '' : '(raw过期)'}`)
       lines.push(`  状态：${item.memoryStatus || '?'} / ${item.lifecycle || '?'} / deployment=${item.deployment || 'none'} / 主张=${item.claimStatus}；证据 intervention=${item.interventionId} daq=${item.daqEvidenceId || '—'} run=${item.runId || '—'} recipe=${item.recipeId || '—'}@v${item.recipeRevision || '?'}`)
     }
     return { text: lines.join('\n') }

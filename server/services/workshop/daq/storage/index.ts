@@ -25,6 +25,7 @@ import type {
 import { daqRuntimeSettings } from '../../settings'
 import { daqInfraStatus } from '../infra'
 import { rawCutoffMs } from './retention'
+import { queryLatest, queryTaggedLatest } from './latest-window'
 
 const log = createLogger('daq.tsdb')
 
@@ -244,7 +245,7 @@ export async function tsdbQueryHistory(nodeId: string, q: TsdbHistoryQuery): Pro
     if (typeof tsdb.queryTagged !== 'function') {
       throw new Error('TAGGED_HISTORY_UNAVAILABLE: 当前时序后端不支持打标历史查询,拒绝返回可能跨产品/产线的数据')
     }
-    const series = await tsdb.queryTagged({
+    const series = await queryTaggedLatest(tsdb, {
       lineId: q.lineId,
       productId: q.productId,
       recipeId: q.recipeId,
@@ -258,7 +259,7 @@ export async function tsdbQueryHistory(nodeId: string, q: TsdbHistoryQuery): Pro
     points = series.get(nodeId) ?? []
   }
   else {
-    points = await tsdb.query(nodeId, { fromMs: q.fromMs, toMs: q.toMs, bucketMs: q.bucketMs, limit })
+    points = await queryLatest(tsdb, nodeId, { fromMs: q.fromMs, toMs: q.toMs, bucketMs: q.bucketMs, limit })
   }
   const rawRetentionH = daqRuntimeSettings().tsRetentionH
   const cutoff = rawCutoffMs(Date.now(), rawRetentionH)

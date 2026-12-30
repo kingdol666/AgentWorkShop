@@ -141,7 +141,10 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       channelId: executionScope?.channelId,
       agentId: executionScope?.agentId,
       sessionId: executionScope?.sessionId,
-    }, { eng, tolerance: plcTolerance, min: node.min, max: node.max }, { eng, plcTolerance, recipeRunId })
+    }, {
+      eng, tolerance: plcTolerance, min: node.min, max: node.max,
+      simulated: process.env.AW_BENCH_MODE === '1' || node.driver === 'mock' ? true : line?.simulated,
+    }, { eng, plcTolerance, recipeRunId })
     try {
       ;(onDriverStart as ((attemptId?: string) => void) | undefined)?.(attemptLedger?.attemptId)
     }

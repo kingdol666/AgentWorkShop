@@ -42,10 +42,9 @@ bindOpsRepos({
   approvalRequests: createApprovalRequestRepo(db),
 })
 
-function fixture(id: string) {
-  const lineId = `ln-${id}`
+function fixture(id: string, lineId = `ln-${id}`, values = [50, 60]) {
   const agentId = `ag-${id}`
-  const nodes = [50, 60].map((value, i) => {
+  const nodes = values.map((value, i) => {
     const node = new DcwNode({
       id: `dw-${id}-${i}`, templateRef: 'dcw-temp-sp', driver: 'mock',
       driverConfig: { key: `${id}-${i}` }, min: 0, max: 100, unit: 'C', decimals: 1,
@@ -84,6 +83,225 @@ async function pendingCard(agentId: string) {
     await new Promise(resolve => setTimeout(resolve, 10))
   }
   assert.fail('recipe operation did not create a pending approval')
+}
+
+for (const change of ['pause', 'trip', 'batch'] as const) {
+  test(`final read cannot race a gateway or PLC state change: ${change}`, async (t) => {
+    const { __setLiveStateFetcherForTests, __resetLiveStateForTests, checkLiveGate } = await import('../server/services/workshop/dcw/recipe-write-guard')
+    const f = fixture(`during-read-${change}`)
+    const controller = getDcwController()
+    const node = f.nodes[0]!.node
+    const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+    t.after(() => {
+      controller.running = true
+      __resetLiveStateForTests()
+      f.cleanup()
+    })
+    let tripCode = 0
+    __setLiveStateFetcherForTests(async () => ({ snapshot: { ts: Date.now(), state: 3, link: { state: 'ok' }, tripCode } }))
+    assert.equal((await checkLiveGate(node.lineId)).ok, true)
+    mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 50)
+    const prior = await controller.readRecipeTargets(node.lineId, [{ nodeId: node.id }])
+    const read = controller.readNow.bind(controller)
+    t.mock.method(controller, 'readNow', async (id: string) => {
+      const result = await read(id)
+      if (change === 'pause') controller.running = false
+      if (change === 'trip') tripCode = 1
+      if (change === 'batch') clearActiveLineRun(node.lineId)
+      return result
+    })
+    await assert.rejects(controller.write(node.id, 50.5, 'batch', { source: 'agent', actor: f.agentId }, undefined, undefined, prior), /暂停|运行态|目标变化/)
+    assert.equal(write.mock.callCount(), 0)
+  })
+}
+
+for (const [route, stage] of [['trial', 'approval'], ['apply', 'approval'], ['trial', 'driver'], ['trial', 'confirmed']] as const) {
+  test(`recipe_${route} checks proposal and measured values at ${stage}`, async (t) => {
+    const { proposeParameterAdjustment } = await import('../server/services/workshop/experience/parameter-proposal')
+    const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
+    const { recordParameterClaim } = await import('../server/services/workshop/experience/claims')
+    const { setVersionState } = await import('../server/services/workshop/experience/versions')
+    const { collectInterventionFact } = await import('../server/services/workshop/runtime/memory/reflect-collector')
+    const { seedJudgedIntervention } = await import('./helpers/rsi-intervention')
+    const { recordWriteIntent } = await import('../server/services/workshop/dcw/write-attempt-ledger')
+    const lineId = getDcwLineRepo().create({ name: `Proposal ${route}`, simulated: true }).id
+    const f = fixture(`proposal-${route}-${stage}`, lineId, [50])
+    t.after(f.cleanup)
+    const node = f.nodes[0]!.node
+    const scope = { ...executionFence(f.agentId).scope, channelId: `channel-${route}-${stage}` }
+    const channelId = scope.channelId
+    const now = new Date().toISOString()
+    db.prepare(`INSERT OR IGNORE INTO channels (id, name, description, scenario_prompt, llm_json, workspace, enabled, version, line_id, created_at, updated_at)
+      VALUES (?, 'Proposal', '', '', '', '{}', 1, 1, ?, ?, ?)`).run(channelId, lineId, now, now)
+    const memories = createMemoryRepo(db)
+    for (const index of [1, 2]) {
+      const id = `test-${route}-${stage}-${index}`
+      seedJudgedIntervention(db, id, f.recipe.id, { fromValue: 50.5, toValue: 50, noSnapshot: true })
+      const attempt = recordWriteIntent(db, { nodeId: node.id, lineId, payloadHash: 'test', payload: { simulated: true } })
+      db.prepare('UPDATE intervention_events SET channel_id = ?, line_id = ?, node_id = ?, product_id = ?, recipe_revision = ?, attempt_id = ? WHERE id = ?')
+        .run(channelId, lineId, node.id, f.recipe.productId, '1', attempt, id)
+      const fact = collectInterventionFact(db, id)!
+      const memory = memories.upsertExperience({
+        channelId, agentId: f.agentId, kind: 'experience', title: id, titleFts: id, content: id, importance: 0.7,
+        dedupKey: id, evidence: { interventionEventId: id }, scopeKind: 'line', scopeKey: lineId, status: 'validated',
+      })
+      const claim = recordParameterClaim(db, { memoryId: memory.id, fact })!
+      setVersionState(db, claim.versionId, { lifecycle: 'validated', deployment: 'active' }, 'reviewer')
+    }
+    const suggestion = proposeParameterAdjustment(db, {
+      channelId, lineId, productId: f.recipe.productId, recipeId: f.recipe.id, recipeRevision: '1',
+      actor: f.agentId, currentValues: { [node.id]: 50.5 },
+    }).suggestions[0]
+    assert.ok(suggestion)
+    const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+    const before = getDcwRecipeRepo().listRuns().length
+    const args = { recipe_id: f.recipe.id, proposal_id: suggestion.id, expected: { ...suggestion.expected } }
+    const dispatch = () => runWithExecutionScope(scope, () => route === 'trial'
+      ? toolRecipeTrial(f.agentId, { ...args, hypothesis: 'Test withdrawal', params: [{ node_id: node.id, value: 50 }] })
+      : toolRecipeApply(f.agentId, { ...args, reason: 'Test withdrawal' }))
+    mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 51)
+    assert.match((await dispatch()).text, /实读前值/)
+    assert.equal(getToolApprovals().listPending(f.agentId).length, 0)
+    mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 50.5)
+    args.expected.targetNodeId = 'other-metric'
+    assert.match((await dispatch()).text, /目标节点/)
+    assert.equal(getToolApprovals().listPending(f.agentId).length, 0)
+    args.expected = { ...suggestion.expected }
+    const pending = dispatch()
+    const card = await pendingCard(f.agentId)
+    const withdraw = () => db.prepare('UPDATE parameter_proposals SET status = ? WHERE id = ?').run('rejected', suggestion.id)
+    if (stage === 'approval') withdraw()
+    if (stage === 'driver') {
+      const controller = getDcwController()
+      const read = controller.readNow.bind(controller)
+      let checks = 0
+      t.mock.method(controller, 'readNow', async (id: string) => {
+        const result = await read(id)
+        if (id === node.id && ++checks === 2) withdraw()
+        return result
+      })
+    }
+    getToolApprovals().decide(card.id, true, '', 'local-owner')
+    const out = await pending
+    const status = db.prepare('SELECT status FROM parameter_proposals WHERE id = ?').get(suggestion.id)?.status
+    if (stage === 'confirmed') {
+      assert.equal(out.isError, undefined, out.text)
+      assert.equal(write.mock.callCount(), 1)
+      assert.equal(status, 'dispatched')
+      return
+    }
+    assert.equal(out.isError, true)
+    assert.match(out.text, /rejected/)
+    assert.equal(write.mock.callCount(), 0)
+    assert.equal(status, 'rejected')
+    if (stage === 'approval') assert.equal(getDcwRecipeRepo().listRuns().length, before)
+  })
+}
+
+test('recipe_trial after rebinding uses the independent current setpoint for approval, step and rollback anchor', async (t) => {
+  const f = fixture('rebind-readback')
+  t.after(f.cleanup)
+  const node = f.nodes[0]!.node
+  node.value = 50
+  node.readValue = 45
+  node.stepLimit = 0.5
+  getDcwController().bind(node.id, null)
+  mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 50.4)
+  const result = toolRecipeTrial(f.agentId, {
+    recipe_id: f.recipe.id, params: [{ node_id: node.id, value: 50.9 }], hypothesis: 'Use the observed setpoint after rebinding',
+  })
+  const card = await pendingCard(f.agentId)
+  assert.match(card.detail, /50\.4→50\.9/)
+  assert.equal((card.payload as { params: Array<{ from: number }> }).params[0]!.from, 50.4)
+  assert.equal(node.value, null, 'reading the target must not resume hold writes')
+  getToolApprovals().decide(card.id, true, '', 'local-owner')
+  const out = await result
+  assert.equal(out.isError, undefined, out.text)
+  assert.equal(getRecipeRollBackManager().journal({ nodeId: node.id })[0]?.prevValue, 50.4)
+  assert.equal(f.recipe.params[0]!.value, 50, 'the stored recipe remains the frozen baseline')
+})
+
+for (const change of ['setpoint', 'device', 'register'] as const) {
+  test(`recipe_apply refuses the whole batch before the first write on ${change} drift`, async (t) => {
+    const f = fixture(`device-drift-${change}`)
+    t.after(f.cleanup)
+    const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+    const previous = getDcwRecipeRepo().listRuns().length
+    const node = f.nodes[1]!.node
+    mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 59.6)
+    const result = toolRecipeApply(f.agentId, { recipe_id: f.recipe.id, reason: 'Verify the physical target before dispatch' })
+    const card = await pendingCard(f.agentId)
+    assert.match(card.detail, /59\.6→60/)
+    if (change === 'setpoint') mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 59.9)
+    if (change === 'device') node.deviceIds = ['new-device']
+    if (change === 'register') node.driverConfig.key = 'new-register'
+    getToolApprovals().decide(card.id, true, '', 'local-owner')
+    const out = await result
+    assert.equal(out.isError, true)
+    assert.match(out.text, /漂移|变更/)
+    assert.equal(write.mock.callCount(), 0)
+    assert.equal(getDcwRecipeRepo().listRuns().length, previous)
+  })
+}
+
+test('recipe_propose ignores caller-supplied setpoint and unit, then rechecks the chosen target', async (t) => {
+  const f = fixture('propose-live-target')
+  t.after(f.cleanup)
+  const node = f.nodes[0]!.node
+  const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+  mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 50.4)
+  const result = toolRecipePropose(f.agentId, {
+    recipe_id: f.recipe.id,
+    packages: [{ name: 'Trial', params: [{ node_id: node.id, from: 99, unit: 'm', to: 50.9, basis: 'test', exp_ref: 'test' }] }],
+  })
+  const card = await pendingCard(f.agentId)
+  const param = (card.payload as { packages: Array<{ params: Array<{ from: number, unit: string }> }> }).packages[0]!.params[0]!
+  assert.equal(param.from, 50.4)
+  assert.equal(param.unit, node.unit)
+  mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 50.2)
+  getToolApprovals().decide(card.id, true, '', 'local-owner', '', 0)
+  const out = await result
+  assert.equal(out.isError, true)
+  assert.match(out.text, /漂移/)
+  assert.equal(write.mock.callCount(), 0)
+})
+
+test('recipe_trial cannot use a cached read or stored value after independent read failure', async (t) => {
+  const f = fixture('no-independent-read')
+  t.after(f.cleanup)
+  const node = f.nodes[0]!.node
+  node.value = 50
+  node.readValue = 50
+  node.lastReadAt = new Date().toISOString()
+  t.mock.method(getDcwController(), 'readNow', async () => ({ ok: false, value: null, raw: null, at: new Date().toISOString(), message: 'offline' }))
+  const out = await toolRecipeTrial(f.agentId, {
+    recipe_id: f.recipe.id, params: [{ node_id: node.id, value: 50.4 }], hypothesis: 'Fail closed with stale observations',
+  })
+  assert.equal(out.isError, true)
+  assert.match(out.text, /独立回读/)
+  assert.equal(getToolApprovals().listPending(f.agentId).length, 0)
+})
+
+for (const stale of [false, true]) {
+  test(`superseding an open rollback preserves its verdict and actor (stale=${stale})`, (t) => {
+    const f = fixture(`preserve-rollback-${stale}`)
+    t.after(f.cleanup)
+    const node = f.nodes[0]!.node
+    const manager = getRecipeRollBackManager()
+    const previous = manager.afterWrite(node, 50.9, 50.4, { source: 'agent', actor: f.agentId, channelId: 'trial' }, null)
+    assert.ok(previous?.recordId)
+    const judged = manager.judge(previous.recordId, 'rollback', 'Long-window deterioration', 'agent', f.agentId)
+    assert.equal(judged.status, 'open')
+    const verdict = { ...judged.judge }
+    if (stale) t.mock.method(manager, 'isStale', () => true)
+    const restore = { source: 'agent' as const, actor: 'restore', channelId: stale ? 'replacement' : 'trial' }
+    manager.beforeWrite(node, 50.4, restore)
+    assert.equal(manager.openRecordOfNode(node.id)?.id, previous.recordId)
+    manager.afterWrite(node, 50.4, 50.9, restore, null)
+    const closed = manager.records({ nodeId: node.id }).find(r => r.id === previous.recordId)!
+    assert.equal(closed.status, 'superseded')
+    assert.deepEqual(closed.judge, verdict)
+  })
 }
 
 for (const change of ['version-and-params', 'version-only', 'params-without-version'] as const) {
@@ -275,10 +493,12 @@ test('recipe_apply rejects an active-context change before the post-approval dis
     g.__workshopManager = previousManager
   })
   let rechecked = false
+  let approved = false
   g.__workshopManager = {
     deps: {
       repos: {
         channelAgents: { findById() {
+          if (!approved) return undefined
           rechecked = true
           queueMicrotask(() => {
             const active = getActiveLineRun(f.recipe.lineId)!
@@ -291,6 +511,7 @@ test('recipe_apply rejects an active-context change before the post-approval dis
   }
   const result = toolRecipeApply(f.agentId, { recipe_id: f.recipe.id, reason: 'Check the last await before dispatch' })
   const card = await pendingCard(f.agentId)
+  approved = true
   getToolApprovals().decide(card.id, true, '', 'local-owner')
   const out = await result
   assert.equal(rechecked, true)

@@ -54,6 +54,8 @@ export type ConsumeVerdict = 'late' | 'future' | 'ok' | 'unknown-node'
 export class DaqNodeRuntime {
   /** 采样时点(epoch ms;-Inf = 立即到期) */
   private lastSampleAt = Number.NEGATIVE_INFINITY
+  /** 仅显式快速标量节点的成功读数使用起点计时。完成时间仍用于公平排序。 */
+  private lastFastStart?: number
   /** WS 下发时点(0 = 立即可发) */
   private lastPublishAt = 0
   /** 已消费样本时间轴(乱序防御游标) */
@@ -80,6 +82,7 @@ export class DaqNodeRuntime {
     this.generation = randomUUID()
     this.errAt = 0
     this.lastSampleAt = Number.NEGATIVE_INFINITY
+    this.lastFastStart = undefined
     this.lastPublishAt = 0
     this.lastIngestAt = 0
   }
@@ -100,9 +103,13 @@ export class DaqNodeRuntime {
    * 否则表头节点会每拍吃满额度,把表尾节点永久挤在队列外(实测 282 节点时
    * 只有最先入表的 5 个节点在采)。
    */
-  isDue(now: number, defaults: { intervalMs: number, minIntervalMs: number }): boolean {
+  isDue(now: number, defaults: { intervalMs: number, minIntervalMs?: number }): boolean {
     if (this.sampling || !this.node.enabled) return false
-    return now >= this.lastSampleAt + this.node.effectiveInterval(defaults.intervalMs, defaults.minIntervalMs)
+    const interval = this.node.effectiveInterval(defaults.intervalMs, defaults.minIntervalMs)
+    // 250ms 扫描下,若从完成计时,250ms 节点即使只耗时 1ms 也会错过下一拍。
+    // 慢驱动耗时超过一周期则仍从完成计时,不补采、不追赶。
+    const fast = this.lastFastStart != null && interval < 1000 && this.lastSampleAt - this.lastFastStart < interval
+    return now >= (fast ? this.lastFastStart! : this.lastSampleAt) + interval
   }
 
   /**
@@ -111,9 +118,7 @@ export class DaqNodeRuntime {
    */
   async tick(now: number): Promise<void> {
     const node = this.node
-    if (this.sampling || !node.enabled) return
-    const defs = this.host.defaults()
-    if (now < this.lastSampleAt + node.effectiveInterval(defs.intervalMs, defs.minIntervalMs)) return
+    if (!this.isDue(now, this.host.defaults())) return
     const scope = this.captureScope()
     if (this.host.activeRunId && !scope) return
     this.sampling = true
@@ -124,6 +129,7 @@ export class DaqNodeRuntime {
       // 慢驱动返回时批次或配置可能已改变。旧结果（包括空读数）不得覆盖新节点状态。
       if (scope && !this.accepts(scope)) return
       this.lastSampleAt = Date.now()
+      this.lastFastStart = undefined
       // 多形态帧(v2):驱动已产出帧信封(vector 点列 / image 已落对象存储的引用);
       // 值语义 = avg 派生指标(无则 0),状态由网关按指标阈值告警链路派生
       if (v != null && typeof v === 'object' && 'frame' in v) {
@@ -143,7 +149,7 @@ export class DaqNodeRuntime {
         })
         return
       }
-      if (v == null || Number.isNaN(v)) {
+      if (v == null || !Number.isFinite(v)) {
         // R27-RES-1:驱动本轮拿不到读数(跳帧/不可用/非数值)时,不得保留旧 good 快照冒充新鲜值。
         // 与抛错路径同口径降级:state=offline、staleSince 入账、lastError 记录;旧缓存值保留展示但带
         // 降级质量,lastAt 不续新、不产新样本(视图/快照/TSDB 口径一致)。链路恢复由下一次新鲜读数自愈。
@@ -161,6 +167,7 @@ export class DaqNodeRuntime {
       // 数据语义标定钩子(decoder):PLC 采集值 → 真实物理参数。
       // 状态派生/入库/WS 下发全部使用物理值(节点元数据 transform 驱动)。
       const phys = applyTransform(v, node.transform)
+      if (node.intervalMs != null && node.intervalMs < 1000) this.lastFastStart = now
       this.host.publishSample({
         scope,
         nodeId: node.id,
@@ -174,6 +181,7 @@ export class DaqNodeRuntime {
       // 共享链路背压或旧批次的迟到故障不影响当前质量，也不延后下一拍。
       if (isDaqSampleBackpressure(err) || (scope && !this.accepts(scope))) return
       this.lastSampleAt = Date.now()
+      this.lastFastStart = undefined
       // 驱动故障(mock 不应发生;PLC 未接入走这里):置 offline + 分类错误落节点(lastError)
       // + 独立节流广播 —— API/前端/Agent 均可读到失败原因与处理提示
       node.state = 'offline'

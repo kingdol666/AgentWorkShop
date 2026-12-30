@@ -4,6 +4,7 @@
  */
 import { AppError, ErrorCodes } from '../../../utils/errors'
 import { limitLayersOf } from './param-limits'
+import { getDcwLineRepo } from './dcw-line.repo'
 import type { DcwNode } from './dcw-node'
 
 export type GuardCode = 'RECIPE_HARD_LIMIT' | 'ABSOLUTE_LIMIT' | 'LINE_NOT_RUNNING' | 'PLC_OFFLINE'
@@ -76,7 +77,7 @@ export function checkHardLimits(node: DcwNode, eng: number, opts: { skipRecipe?:
 }
 
 // ---------------- live-state（host 5080 /api/snapshot）----------------
-type Snapshot = { ts?: number | string, state?: number, tripCode?: number, link?: { state?: string }, boundaryPolicy?: { loaded?: boolean, version?: string | null, hash?: string | null } }
+type Snapshot = { lineId?: string, ts?: number | string, state?: number, tripCode?: number, link?: { state?: string }, boundaryPolicy?: { loaded?: boolean, version?: string | null, hash?: string | null } }
 export type LiveStateFetcher = (lineId: string) => Promise<{ snapshot: Snapshot }>
 
 const LIVE_TTL_MS = 1000
@@ -103,29 +104,67 @@ function tsMs(ts: unknown): number {
   return Number.NaN
 }
 
-async function defaultFetchSnapshot(): Promise<{ snapshot: Snapshot }> {
-  const base = (process.env.AW_HOST_BASE_URL || 'http://127.0.0.1:5080').replace(/\/$/, '')
-  const r = await fetch(`${base}/api/snapshot`, { signal: AbortSignal.timeout(1000) })
+// 快照来源只接受部署方配置，不信任节点、工具参数或请求头提供的 URL。
+function snapshotBase(lineId: string): string {
+  const raw = process.env.AW_LINE_HOST_BASE_URLS
+  if (raw == null) {
+    const lines = getDcwLineRepo().all()
+    if (lines.length > 1 || (lines.length === 1 && lineId && lines[0]!.id !== lineId))
+      throw new Error('无法唯一确定快照来源，请按产线配置 AW_LINE_HOST_BASE_URLS')
+    return (process.env.AW_HOST_BASE_URL || 'http://127.0.0.1:5080').replace(/\/+$/, '')
+  }
+  let config: unknown
+  try {
+    config = JSON.parse(raw)
+  }
+  catch { throw new Error('AW_LINE_HOST_BASE_URLS JSON 无效') }
+  if (!config || typeof config !== 'object' || Array.isArray(config))
+    throw new Error('AW_LINE_HOST_BASE_URLS 须为产线 ID 到快照服务地址的映射')
+  const seen = new Set<string>()
+  let base: string | undefined
+  for (const [id, value] of Object.entries(config)) {
+    if (!id.trim() || id.trim() !== id || typeof value !== 'string' || !URL.canParse(value))
+      throw new Error('AW_LINE_HOST_BASE_URLS 包含无效的产线或地址')
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+      throw new Error('快照地址仅支持无认证信息、查询和片段的 HTTP(S) 地址')
+    const endpoint = url.href.replace(/\/+$/, '')
+    if (seen.has(endpoint)) throw new Error('多条产线不能共用同一快照地址')
+    seen.add(endpoint)
+    if (id === lineId) base = endpoint
+  }
+  if (!base) throw new Error('AW_LINE_HOST_BASE_URLS 未配置当前产线')
+  return base
+}
+
+async function defaultFetchSnapshot(base: string, lineId: string): Promise<{ snapshot: Snapshot }> {
+  const r = await fetch(`${base}/api/snapshot`, { signal: AbortSignal.timeout(1000), redirect: 'error' })
   if (!r.ok) throw new Error(`host snapshot HTTP ${r.status}`)
   const body = await r.json() as { snapshot?: Snapshot } & Snapshot
   const snapshot = body.snapshot ?? body
+  if (body.lineId !== undefined && body.lineId !== lineId) throw new Error('快照响应产线与目标不符')
   if (!snapshot || typeof snapshot !== 'object' || typeof snapshot.state !== 'number') throw new Error('host snapshot 缺少 state 字段')
   return { snapshot }
 }
 
-function cacheKey(lineId: string): string {
-  return lineId || '_default'
-}
-
-async function fetchLiveSnapshot(lineId: string): Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> {
-  const key = cacheKey(lineId)
+async function fetchLiveSnapshot(lineId: string, refresh: boolean): Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> {
+  // 先判定映射再查缓存。新增第二条线或切换地址后不能复用旧的运行态。
+  let base: string
+  try {
+    base = liveFetcher ? '' : snapshotBase(lineId)
+  }
+  catch (err) {
+    return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: `实时产线状态不可用，拒绝写设备：${err instanceof Error ? err.message : String(err)}` }
+  }
+  const key = JSON.stringify([lineId, base])
   const now = Date.now()
   const hit = liveCache.get(key)
-  if (hit && now - hit.at < LIVE_TTL_MS) return hit.promise
-  const fetcher = liveFetcher ?? (() => defaultFetchSnapshot())
+  if (!refresh && hit && now - hit.at < LIVE_TTL_MS) return hit.promise
+  const fetcher = liveFetcher ?? (() => defaultFetchSnapshot(base, lineId))
   const promise = (async () => {
     try {
       const { snapshot } = await fetcher(lineId)
+      if (snapshot.lineId !== undefined && snapshot.lineId !== lineId) throw new Error('快照产线与目标不符')
       return { ok: true as const, snapshot }
     }
     catch (err) {
@@ -136,11 +175,11 @@ async function fetchLiveSnapshot(lineId: string): Promise<{ ok: true, snapshot: 
   return promise
 }
 
-export async function checkLiveGate(_lineId?: string): Promise<GuardSuccess | GuardFailure> {
+export async function checkLiveGate(_lineId?: string, refresh = false): Promise<GuardSuccess | GuardFailure> {
   if (process.env.AW_BENCH_MODE === '1') return { ok: true }
   // 既有单测环境无 host 进程：未显式开启 R42 live gate 且无测试注入 fetcher 时跳过，避免把历史单测全变成离线失败。
   if (process.env.AGENTWORKSHOP_TEST === '1' && !liveFetcher && process.env.AW_R42_LIVE_GATE !== '1') return { ok: true }
-  const res = await fetchLiveSnapshot(_lineId ?? '')
+  const res = await fetchLiveSnapshot(_lineId ?? '', refresh)
   if (!res.ok) return res
   const s = res.snapshot
   const now = Date.now()
@@ -200,13 +239,16 @@ export async function evaluateRecipeWrite(args: {
   exceptionActor?: string
   skipRecipe?: boolean
   checkLive?: boolean
+  refreshLive?: boolean
   paramsSnapshot?: Array<{ nodeId: string, value: number }>
   commitException?: boolean
 }): Promise<{ ok: true, exceptionUsed?: string } | GuardFailure> {
+  if (args.lineId !== undefined && args.node.lineId !== args.lineId)
+    return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: '目标节点与写入产线不符，拒绝写设备' }
   const hard0 = checkHardLimits(args.node, args.eng, { skipRecipe: args.skipRecipe, exceptionAllowed: false })
   if (hard0.ok) {
     if (args.checkLive !== false) {
-      const live = await checkLiveGate(args.lineId ?? args.node.lineId)
+      const live = await checkLiveGate(args.lineId ?? args.node.lineId, args.refreshLive)
       if (!live.ok) return live
     }
     return { ok: true }
@@ -233,7 +275,7 @@ export async function evaluateRecipeWrite(args: {
   const hard1 = checkHardLimits(args.node, args.eng, { skipRecipe: args.skipRecipe, exceptionAllowed: true })
   if (!hard1.ok) return hard1
   if (args.checkLive !== false) {
-    const live = await checkLiveGate(args.lineId ?? args.node.lineId)
+    const live = await checkLiveGate(args.lineId ?? args.node.lineId, args.refreshLive)
     if (!live.ok) return live
   }
   return { ok: true, exceptionUsed: args.exceptionId }

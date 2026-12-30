@@ -4,7 +4,6 @@
  */
 import { RecipeRollBackManagerViews } from './views'
 import type { OptimizationRecord } from '../../../../../shared/dcw-protocol'
-import { getActiveLineRun } from '../line-run'
 import { getAgentNodeBindingRepo } from '../../agents/node-bindings.repo'
 import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 
@@ -42,21 +41,14 @@ export abstract class RecipeRollBackManagerInternal extends RecipeRollBackManage
   }
 
   protected markGoodFromRecord(record: OptimizationRecord): void {
-    if (!record.recipeId)
+    if (!record.recipeId || !record.recipeRunId)
       return
     const repo = getDcwRecipeRepo()
-    // 配方试验批次记录在 OptimizationRecord.recipeRunId 上;标记良好必须指向该试验批次
-    // (其 paramsSnapshot 是合并后的完整配方快照),而不是开跑主线批次。
-    if (record.recipeRunId) {
-      const trial = repo.runById(record.recipeRunId)
-      if (trial && trial.recipeId === record.recipeId) {
-        repo.markGood(record.recipeId, record.recipeRunId)
-        return
-      }
-    }
-    const run = getActiveLineRun(record.lineId)
-    if (run && run.recipeId === record.recipeId)
-      repo.markGood(record.recipeId, run.runId)
+    // 缺少原始试验批次时不能把当前活动批次当作其替身。
+    const run = repo.runById(record.recipeRunId)
+    const recipe = repo.byId(record.recipeId)
+    if (run && recipe && run.recipeId === recipe.id && run.lineId === recipe.lineId)
+      repo.markGood(recipe.id, run.id, { automatic: true })
   }
 
   protected emit(event: 'opened' | 'judged' | 'closed' | 'rolled-back', record: OptimizationRecord): void {

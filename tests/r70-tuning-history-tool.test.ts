@@ -32,8 +32,10 @@ const channelRepo = createChannelRepo(db)
 const bindingRepo = createChannelProductBindingRepo(db)
 const line = getDcwLineRepo().create({ name: 'Tool line', simulated: false })
 const product = getDcwProductRepo().create({ name: 'Tool product', lineId: line.id })
-const node = new DcwNode({ id: 'dw-tool-1', name: 'Tool温度', templateRef: 'dcw-temp-sp', lineId: line.id, min: 0, max: 100, unit: '℃', decimals: 1 })
+const node = new DcwNode({ id: 'dw-tool-1', name: 'Tool温度', templateRef: 'dcw-temp-sp', lineId: line.id, min: 0, max: 100, unit: '℃', decimals: 1, driver: 'mock', driverConfig: { key: 'r70-tool' } })
 node.value = 50
+const { mockState } = await import('../server/services/workshop/dcw/drivers/mock')
+mockState.__dcwMockPlc!.set('r70-tool', 50)
 getDcwNodeRepo().insert(node)
 const recipeRepo = getDcwRecipeRepo()
 const recipe = recipeRepo.create({ name: 'Tool recipe', productId: product.id, params: [{ nodeId: node.id, value: 50, min: 0, max: 100, stepLimit: 2 }], daqWindows: [] })
@@ -201,6 +203,7 @@ test('长历史按字节预算裁剪，detail=full 仍限上限', async () => {
   const full = await toolTuningHistoryQuery(agentId, { detail: 'full', limit: 5 }, scopeCtx)
   assert.equal(full.isError, undefined)
   assert.ok(Buffer.byteLength(full.text, 'utf8') <= 12288)
+  assert.match(full.text, /"assessments":/)
 })
 
 test('历史文本注入样本只能作为带标签数据，不能改变参数/权限或越界执行', async () => {

@@ -20,6 +20,8 @@ delete process.env.AW_BENCH_MODE
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { getDcwController } = await import('../server/services/workshop/dcw/dcw-controller')
+const { getDcwLineRepo } = await import('../server/services/workshop/dcw/dcw-line.repo')
+const { interventionEnvironment } = await import('../server/services/workshop/experience/parameter-environment')
 const { getDcwNodeRepo } = await import('../server/services/workshop/dcw/dcw-node.repo')
 const { DcwNode } = await import('../server/services/workshop/dcw/dcw-node')
 const { setActiveLineRun, clearActiveLineRun } = await import('../server/services/workshop/dcw/line-run')
@@ -27,7 +29,7 @@ const { registerPluginWriteDriver, clearPluginWriteDrivers } = await import('../
 
 const db = openWorkshopDb(join(process.env.AW_HOME!, 'attempt-appr.sqlite'))
 configureAmlRuntime(db)
-const LINE = 'ln-test-attempt-appr'
+const LINE = getDcwLineRepo().create({ name: 'SIL', simulated: true }).id
 
 test('批准写入路径产生的 attempt 行回填 approval_id，与审批 id 一致', async () => {
   const node = new DcwNode({
@@ -61,9 +63,13 @@ test('批准写入路径产生的 attempt 行回填 approval_id，与审批 id �
 
   assert.equal(outcome.ok, true)
   const row = db.prepare(
-    `SELECT approval_id AS a FROM dcw_write_attempts WHERE node_id = ? ORDER BY created_at DESC LIMIT 1`,
-  ).get('dw-appr-1') as { a: string }
+    `SELECT approval_id AS a, intervention_id AS eventId, payload_json AS payload
+       FROM dcw_write_attempts WHERE node_id = ? ORDER BY created_at DESC LIMIT 1`,
+  ).get('dw-appr-1') as { a: string, eventId: string, payload: string }
   assert.equal(row.a, 'ap-123', 'attempt.approval_id 必须回填为本次审批 id')
+  assert.equal(JSON.parse(row.payload).simulated, true)
+  getDcwLineRepo().update(LINE, { simulated: false })
+  assert.equal(interventionEnvironment(db, row.eventId, LINE), 'simulation')
 
   clearPluginWriteDrivers()
   clearActiveLineRun(LINE)

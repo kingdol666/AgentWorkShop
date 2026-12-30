@@ -7,7 +7,7 @@ import type { DcwWriteMeta, OptimizationRecord } from '../../../../../shared/dcw
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { COOLDOWN_MS } from './helpers'
 import { getDcwNodeRepo } from '../dcw-node.repo'
-import { getDcwRecipeRepo } from '../dcw-recipe.repo'
+import { getDcwRecipeRepo, verifiedGoodRun } from '../dcw-recipe.repo'
 import { recordOps } from '../../ops/ops'
 import { captureRollbackExecuted, beginRollbackAction, captureDirectFinish } from '../tuning-history'
 import { getActiveLineRun } from '../line-run'
@@ -103,8 +103,10 @@ export abstract class RecipeRollBackManagerRollback extends RecipeRollBackManage
       throw new AppError(409, ErrorCodes.CONFLICT, `配方「${recipe.name}」未标记已知良好批次(先 mark-good)`)
     const run = getDcwRecipeRepo().runById(recipe.lastGoodRunId)
     const snapshot = run?.paramsSnapshot
-    if (!snapshot || snapshot.length === 0)
+    if (!run || !snapshot || snapshot.length === 0)
       throw new AppError(409, ErrorCodes.CONFLICT, '良好批次无参数快照(建批早于版本化),无法基准恢复')
+    if (!verifiedGoodRun(recipe, run))
+      throw new AppError(409, ErrorCodes.CONFLICT, '良好批次未通过整批回读和变更判定复核，已阻止下发，请人工复核')
     const outcomes: Array<{ nodeId: string, ok: boolean, message: string }> = []
     for (const p of snapshot) {
       try {

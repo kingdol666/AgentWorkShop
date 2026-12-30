@@ -32,15 +32,22 @@ export function identGateEnabled(): boolean {
  * 时序取数(与 readTargetMean 同源:daq samples,1s 桶,value/avg 兼容)。
  * 一次调用同时产出均值(台账旧链用)与序列(引擎判读用)—— 判读不增取数。
  */
-export async function readTargetWindow(nodeId: string, fromMs: number, toMs: number): Promise<{ mean: number | null, values: number[] }> {
+export async function readTargetWindow(nodeId: string, fromMs: number, toMs: number, tags?: { lineId: string, productId?: string, recipeId?: string, runId?: string }): Promise<{ mean: number | null, values: number[], times: number[] }> {
   try {
-    const pts = await getDaqController().samples(nodeId, { fromMs, toMs, bucketMs: 1000, limit: Math.max(60, Math.ceil((toMs - fromMs) / 1000) + 10) }) as Array<{ at?: number, value?: number, avg?: number }>
-    const values = pts.map(p => Number(p.value ?? p.avg)).filter(Number.isFinite)
-    if (values.length === 0) return { mean: null, values }
-    return { mean: values.reduce((a, b) => a + b, 0) / values.length, values }
+    const pts = await getDaqController().samples(nodeId, { fromMs, toMs, ...tags, bucketMs: 1000, limit: Math.max(60, Math.ceil((toMs - fromMs) / 1000) + 10) }) as Array<{ at?: number, value?: number, avg?: number }>
+    const times: number[] = []
+    const values: number[] = []
+    for (const point of pts) {
+      const value = point.value ?? point.avg
+      if (typeof value !== 'number' || !Number.isFinite(value)) continue
+      times.push(point.at ?? Number.NaN)
+      values.push(value)
+    }
+    if (values.length === 0) return { mean: null, values, times }
+    return { mean: values.reduce((a, b) => a + b, 0) / values.length, values, times }
   }
   catch {
-    return { mean: null, values: [] }
+    return { mean: null, values: [], times: [] }
   }
 }
 

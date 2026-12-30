@@ -40,6 +40,12 @@
         "target_node_id": {
           "description": "Target-metric DAQ node id (optional; enables statistical assessment and structured parameter experience; must be readable to you)"
         },
+        "target_value": {
+          "description": "Target in DAQ engineering units. Supply with target_tolerance and target_node_id. Never infer improvement solely from the sign of an effect."
+        },
+        "target_tolerance": {
+          "description": "Positive absolute tolerance. Keep requires the post mean strictly inside the band without a larger error. Verify secondary constraints and transients separately."
+        },
         "window_seconds": {
           "description": "Assessment window in seconds (10–300, default 60; pre-window = window before write, post-window = latest window before judgment)"
         }
@@ -187,6 +193,12 @@
     "description": "Dispatch the recipe's currently persisted parameters to the running line as one batch (use after recipe_update). You may target the running recipe with only line_id (resolved from the active batch) or pass recipe_id explicitly. Permission model (three tracks): a recipe binding (kind='recipe') or a line recipe-management grant (kind='line-recipe') covers the whole batch; alternatively every parameter node must be inside your DCW node binding face (kind='dcw'). With DCW bindings, dispatch narrows to those points; with none, a recipe-level grant allows all params (backward compatible). Both require secondary auth and the run gate (recipe must be executing). With a manual binding or manual line, dispatch suspends for human approval — reason is required and must explain why and on what evidence. After approval the batch goes through governance interlocks (range/step/rate) with per-parameter acknowledgements. A rejection may include guidance; revise and resubmit.",
     "parameters": {
       "properties": {
+        "proposal_id": {
+          "description": "Optional proposal ID. Supply its unchanged expected target, recipe and control values."
+        },
+        "expected": {
+          "description": "Register a DAQ objective before dispatch. A band requires lower and upper in the DAQ unit."
+        },
         "recipe_id": {
           "description": "Recipe id (mutually exclusive with line_id; explicit id wins)"
         },
@@ -206,6 +218,12 @@
     "description": "Dispatch a multi-parameter candidate batch without writing a recipe version. You may target the running recipe with only line_id or pass recipe_id explicitly. Permission model (three tracks): a recipe binding (kind='recipe') or a line recipe-management grant (kind='line-recipe') covers the whole batch; alternatively every candidate node must be inside your DCW node binding face (kind='dcw' point-level write grant that survives recipe switches). Note: an agent with DCW bindings can only dispatch to those points (partial coverage is rejected with the missing node list); with no DCW bindings at all, a recipe-level grant allows all recipe params (backward compatible). Both require secondary auth and the run gate; candidates may only cover parameters in the recipe. With a manual binding or manual line, the trial suspends for human approval — hypothesis is required (why this trial and on what evidence). The whole batch lands at once; after re-measurement, persist improvement with recipe_update or roll back with recipe_rollback(dispatch=true). Subject to the per-line trial interval (default >=5 minutes) and the four-layer limits.",
     "parameters": {
       "properties": {
+        "proposal_id": {
+          "description": "Optional proposal ID. Supply its unchanged expected target, recipe and control values."
+        },
+        "expected": {
+          "description": "Register a DAQ objective before dispatch. A band requires lower and upper in the DAQ unit."
+        },
         "recipe_id": {
           "description": "Recipe id (mutually exclusive with line_id; explicit id wins)"
         },

@@ -1,3 +1,9 @@
+## v0.39.9 — Closed-loop tuning and process evidence (2026-12-30)
+
+- Supply a target and tolerance when judging trials. Experience separates the assessment window from short snapshots. Rolled-back or unsupported changes cannot count as positive consolidation evidence.
+- Check the line-specific snapshot and live value before dispatch. Recipe restoration preserves the prior verdict. Configure `AW_LINE_HOST_BASE_URLS` for multiple lines.
+- Historical queries preserve bucket extrema and distinguish the last bucket from current readings. Use PLC latches or independent high-speed capture for faster transients.
+
 ## v0.39.8 — Task status and project visibility (2026-12-30)
 
 - `aw_task_create` now advertises `sessionId` for follow-up tasks in a writable session in the same channel. Blank IDs are rejected.

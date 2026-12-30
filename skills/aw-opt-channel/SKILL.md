@@ -55,6 +55,13 @@ description: AgentWorkShop 场景优化闭环 Channel 创建 skill。当需要�
 - 若未绑定模型却能直接跑 MPC 下发,说明 profile 档位或治理门异常,**停止后续作业**并回报;不要改参数绕过它。
 - 用 `aw_twin_profile_get({ channelId })` 记录初始 `optimizationMode='exploration'`、`controlPolicy` 与 `boundModelId=null` 基线。
 
+### 配方试验的证据要求
+
+1. 先读当前配方、现场回读、单位和报警。用 `tuning_history_query` 选择同线、同产品、同配方、同环境、同工况记录。传 `detail="full"`、`limit=5` 查看原始假设和判定窗。用 `param_experience_query` 辅助查证。负例用于排除重复动作，环境不明或不同的记录仅供审计。
+2. 试验前固定目标。目标范围型任务给 `recipe_trial` 传 `expected={target_node_id, direction:"band", lower, upper}`、假设及同会话的 `history_lookup_id` 和 `history_record_ids`。只变更工艺许可的参数，附上步长、回退条件与耦合指标。配方冻结基线和实际写前值分开核对。
+3. 等待过程稳定，对照短窗、足够长的独立复测和分段误差。查看张力峰值、换卷、膜厚、良率及报警，不拿平均值抵消瞬态风险。卷长用 m，张力用 N。覆盖不全就继续采集。短于采样周期的风险应在控制器锁存。
+4. 用 `dcw_judge` 提交原目标节点、同单位 `target_value` 与正的 `target_tolerance`、窗口及证据。开区间以原登记值为准。缺证据保持观察。任何约束失败停止试探，按授权恢复并独立回读。仅有显著变化、keep 或单次达标都不能证明可部署。不得从离散样本外推连续最优区间。
+
 ### 4. 探索闭环(exploration)与配方版本化固化
 
 1. **下目标型任务**:`aw_task_create({ channelId, title, parts: [{ text: 任务书 }], mode: 'goal', modeConfig: { goalCriteria: '<PV>连续两轮复测在目标带内,守卫零违例,判定已提交' } })`。任务书纪律:读设备实读值归因 → 机理决策 → 治理链写入(参数/配方窗内,激励步长 ≤ `stepLimit`)→ 等物理响应(τ 级 settle,长等待是工艺要求) → 复测 → 判定;禁止臆造数字。向频道追加工作消息或冷启动唤醒用 `aw_message_send`(向频道发消息),轮询终态用 `aw_task_list({ channelId })`(不把 `SUBMITTED`/在飞当完成)。

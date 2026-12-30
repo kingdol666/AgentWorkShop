@@ -11,6 +11,7 @@ import { getRecipeRollBackManager } from '../recipe-rollback-manager'
 import { requireDcwDriverKind, resolveDcwDriver } from '../drivers'
 import { recordDcwWriteOps } from './write-audit'
 import { captureDirectFinish, captureDispatchStart } from '../tuning-history'
+import type { TuningExpected } from '../tuning-history/types'
 import { tuningRecipeSnapshot } from '../tuning-history/assemble'
 import { setWriteLockUntil } from './gate-persist'
 import { recordOps } from '../../ops/ops'
@@ -21,6 +22,20 @@ import type { ExecutionScope } from '../../agents/execution-scope'
 import { currentProcessValue, READBACK_FRESH_MS } from '../../agents/industrial/readout'
 import { evaluateRecipeWrite, verifyWriteOutcome, guardError } from '../recipe-write-guard'
 import { writeTolerance } from '../dcw-runtime'
+import { getAmlRuntime } from '../../aml/runtime'
+import { validateProposalForDispatch } from '../../experience/parameter-proposal'
+
+// 只在本次调用栈中保存，不下发卡片或落盘（驱动配置可能含凭据）。
+export interface RecipeReadback { target: string, value: number | null, at: number }
+
+function readTarget(node: DcwNode): string {
+  const run = getActiveLineRun(node.lineId)
+  return JSON.stringify([
+    node.id, node.lineId, run?.runId, run?.recipeId, run?.productId, node.deviceBindingId, node.deviceIds,
+    node.driver, node.driverConfig, node.transform, node.unit, node.decimals,
+    ...(node.driver === 'mock' ? [] : [node.min, node.max]),
+  ])
+}
 
 /** 仅供调控档案使用。失败读保留旧值，旧时间戳和早于最近一次写入的读数均不能充作现场前值。 */
 function directWriteBaseline(node: DcwNode) {
@@ -70,12 +85,42 @@ export function evaluateRecipeParamLimits(node: DcwNode, eng: number, opts?: { i
 }
 
 export abstract class DcwControllerWrite extends DcwControllerBindings {
+  /** 只信本次独立读。保写驻留值、历史读数和冻结配方基线均不能代替设定寄存器的实读。 */
+  async readRecipeTargets(lineId: string, params: Array<{ nodeId: string }>, expected?: ReadonlyMap<string, RecipeReadback>) {
+    const result = new Map<string, RecipeReadback>()
+    for (const { nodeId } of params) {
+      const node = this.repo.byId(nodeId)
+      if (!node || !node.enabled || node.lineId !== lineId)
+        throw new AppError(409, ErrorCodes.CONFLICT, `节点 ${nodeId} 已停用、删除或改挂其他产线，请重新核实`)
+      const target = readTarget(node)
+      const prior = expected?.get(nodeId)
+      if (expected && prior?.target !== target)
+        throw new AppError(409, ErrorCodes.CONFLICT, `「${node.name}」审批期间设备绑定、寄存器或批次已变更，请重新提交`)
+      const r = await this.readNow(nodeId)
+      const at = Date.parse(r.at)
+      // 内置模拟器允许尚未初始化的寄存器明确显示未知；真实驱动缺失、失败、过期一律拒绝。
+      const initialMock = node.driver === 'mock' && !r.ok && node.value == null && node.readValue == null && r.value == null
+      if (!initialMock && (!r.ok || r.value == null || !Number.isFinite(r.value)))
+        throw new AppError(409, ErrorCodes.CONFLICT, `「${node.name}」无法独立回读设定前值，请检查回读通道后重新提交`)
+      if (prior && prior.value !== r.value)
+        throw new AppError(409, ErrorCodes.CONFLICT, `「${node.name}」审批前值已漂移（${prior.value ?? '?'}→${r.value ?? '?'}），请重新提交`)
+      result.set(nodeId, { target, value: r.value, at })
+    }
+    const now = Date.now()
+    for (const [id, read] of result) {
+      const node = this.repo.byId(id)
+      if (!node?.enabled || readTarget(node) !== read.target || !Number.isFinite(read.at) || read.at > now || now - read.at > READBACK_FRESH_MS)
+        throw new AppError(409, ErrorCodes.CONFLICT, `节点 ${id} 回读期间目标变化或读数过期，请重新提交`)
+    }
+    return result
+  }
+
   /** 手动设定:用户提交工程量,网关校验/换算/下发/回读校验。
    *  配方联锁:产线运行中,写入值还须落在活动配方对该参数的工艺窗口内
    *  (节点全局量程之外的第二道约束 —— 换配方即换工艺窗口)。
    *  meta(F7):账本与优化记录的身份信息 —— 手动/配方/Agent/回退四路共用本入口,
    *  缺省按 manual/user 记账;调控闭环护栏(Agent 互斥/回退冷却)在 beforeWrite。 */
-  async write(id: string, eng: number, recipeRunId: string | null = null, meta?: DcwWriteMeta, executionScope?: ExecutionScope, onDriverStart?: () => void) {
+  async write(id: string, eng: number, recipeRunId: string | null = null, meta?: DcwWriteMeta, executionScope?: ExecutionScope, onDriverStart?: () => void, approved?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null) {
     executionScope?.assertActive()
     this.ensureLoop()
     const rt = this.runtimes.get(id)
@@ -106,12 +151,6 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
       catch { /* 审计失败不改变拒绝语义 */ }
       throw err
     }
-    try {
-      getRecipeRollBackManager().beforeWrite(node, eng, meta)
-    }
-    catch (err) {
-      reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err instanceof Error ? err.message : err)))
-    }
     // 停线守卫(咽喉层兜底):Agent/人工的参数设定在产线停止(无活动批次窗口)后一律不再落设备写。
     // 工具层与配方批内已各有早拒;这里封住"停线已在飞/绕过工具"的竞态剩余口。
     // 控制命令(启停 controlCommand)除外:开/停线本身必须能在停线态发出。
@@ -127,6 +166,18 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
       && !benchModeEnabled()
     ) {
       reject(new AppError(409, ErrorCodes.CONFLICT, `产线 ${node.lineId} 未在运行,${srcForGuard === 'agent' ? 'Agent' : '人工'}参数设定被拒`))
+    }
+    // 最后一次独立读可能耗时或与暂停、换绑、换批并发。读完再取最新 PLC 状态。
+    const target = readTarget(node)
+    let prevValue = typeof node.value === 'number' ? node.value : null
+    if (approved) {
+      try {
+        const current = await this.readRecipeTargets(node.lineId, [{ nodeId: id }], approved)
+        prevValue = current.get(id)!.value
+      }
+      catch (err) {
+        reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err)))
+      }
     }
     // R42 统一写守卫（所有非控制命令写路径，含 source=recipe/rollback/manual/agent）：
     // 硬界限∩绝对上限∩寄存器范围 → 真实 host live gate → 仅人类例外可放宽软界限。
@@ -144,6 +195,7 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
           skipRecipe: recipeRunId != null,
           paramsSnapshot: meta?.exceptionParams,
           commitException: false,
+          refreshLive: !!approved,
         })
         if (!g.ok) reject(guardError(g.code, g.message, g.code === 'RECIPE_HARD_LIMIT' || g.code === 'EXCEPTION_REQUIRED' ? 400 : 409))
         else exceptionUsed = g.exceptionUsed
@@ -236,7 +288,6 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     // D8: no-readback / ungated 臂 → 容差置 MAX,回读差异不致败(假成功语义,供 I2 消融)
     const benchNoReadback = benchModeEnabled() && (meta?.benchArm === 'no-readback' || meta?.benchArm === 'ungated')
     const benchToleranceOverride = benchNoReadback ? Number.MAX_VALUE : undefined
-    const prevValue = typeof node.value === 'number' ? node.value : null
     // R42：例外 token 只在全部写前校验通过、即将驱动写入前原子消费（预检/步长/锁窗拒绝时不消费）。
     if (!controlCommand && meta?.exceptionId) {
       const mod = await import('../recipe-exceptions')
@@ -249,6 +300,28 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         target: { nodeId: node.id, value: eng },
       })
       if (!c.ok) reject(new AppError(409, ErrorCodes.EXCEPTION_INVALID, c.message))
+    }
+    // 所有异步校验结束后同步复核，不给读后停机、撤回建议或替换节点留下写入窗口。
+    if (!this.running || !node.enabled || this.runtimes.get(id) !== rt || this.repo.byId(id) !== node || target !== readTarget(node))
+      reject(new AppError(409, ErrorCodes.CONFLICT, '控制网关已暂停或写入目标、批次发生变化，拒绝下发'))
+    try {
+      executionScope?.assertActive()
+      if (approved) assertStepLimit(node, eng, { includeSoft: true, skipRecipe: false }, prevValue)
+      if (meta?.proposalId) {
+        const active = getActiveLineRun(node.lineId)
+        const recipe = active && getDcwRecipeRepo().byId(active.recipeId)
+        if (!approved || approved.size !== 1 || !recipe || !active || active.productId !== recipe.productId)
+          throw new AppError(409, ErrorCodes.CONFLICT, '参数建议缺少匹配的单项实读或运行配方')
+        const check = validateProposalForDispatch(getAmlRuntime().db, meta.proposalId, {
+          channelId: meta.channelId ?? '', lineId: node.lineId, recipeId: recipe.id, productId: recipe.productId,
+          recipeRevision: String(recipe.version ?? 1), nodeId: id, fromValue: prevValue, toValue: eng, expected,
+        })
+        if (!check.ok) throw new AppError(409, ErrorCodes.CONFLICT, `参数建议校验未通过：${check.reason}`)
+      }
+      getRecipeRollBackManager().beforeWrite(node, eng, meta)
+    }
+    catch (err) {
+      reject(err instanceof AppError ? err : new AppError(409, ErrorCodes.CONFLICT, String(err instanceof Error ? err.message : err)))
     }
     // 非配方批次的单点写入（Agent 探索/人工点控）也进入 R70 唯一档案；批次写由 applyRecipe
     // 在其统一入口捕获，不能在这里重复生成 direct 记录。

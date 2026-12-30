@@ -19,7 +19,7 @@ import type { ExperienceEvidence, MemoryRepo } from '../../db/memory.repo'
 import type { EmbeddingProvider } from '../embedding-provider'
 import { segmentCJK, vectorizeMemory } from './helpers'
 import { channelModeOf } from '../../channel-mode'
-import { hasStatisticalEstimate } from '../../aml/intervention-ledger'
+import { parameterPolarity, type Judgment } from '../../experience/parameter-effect'
 
 /** 任务终态事实（message.ts / supervise.ts / 调度器 bus 单点收口后采集） */
 export interface TaskFact {
@@ -65,7 +65,7 @@ export interface ReviewFact {
 }
 
 /** 干预 verdict 回填事实（intervention_events.attachAssessment 后采集） */
-export interface InterventionFact {
+export interface InterventionFact extends Judgment {
   source: 'intervention'
   channelId: string
   agentId: string
@@ -82,7 +82,6 @@ export interface InterventionFact {
   ciLow?: number | null
   ciHigh?: number | null
   mde?: number | null
-  criterion?: Record<string, unknown> | null
   lineId?: string
   productId?: string
   /** 批次 M/N：结构化参数主张所需的操作上下文 */
@@ -130,6 +129,7 @@ function criterionText(c: Record<string, unknown> | null | undefined): string {
   const op = typeof c['op'] === 'string' ? c['op'] : ''
   const threshold = num(typeof c['threshold'] === 'number' ? c['threshold'] : null)
   if (!metric) return ''
+  if (c.direction === 'band') return `${metric} 目标 ${num(typeof c.targetValue === 'number' ? c.targetValue : null) ?? '?'} ± ${num(typeof c.tolerance === 'number' ? c.tolerance : null) ?? '?'}`
   return `${metric}${op}${threshold ?? '?'}`
 }
 
@@ -247,6 +247,7 @@ export function distillInterventionFact(f: InterventionFact): DistilledExperienc
     ? `${num(f.fromValue)}→${num(f.toValue)}`
     : (f.hypothesis ?? '').slice(0, 80)
   const effectText = num(f.effect)
+  const polarity = parameterPolarity(f)
   const ciText = num(f.ciLow) !== null && num(f.ciHigh) !== null ? `CI[${num(f.ciLow)}, ${num(f.ciHigh)}]` : ''
   const parts = [
     `节点「${f.nodeName ?? '?'}」干预 ${change || '(无数值)'}`,
@@ -254,19 +255,15 @@ export function distillInterventionFact(f: InterventionFact): DistilledExperienc
     f.ack ? `ACK ${f.ack}` : '',
     criterionText(f.criterion) ? `判据 ${criterionText(f.criterion)}` : '',
     `判定 ${f.verdict}`,
+    f.judgeVerdict ? `处置 ${f.judgeVerdict}` : '',
+    f.assessment ? `判读窗 ${f.assessment.windowSeconds}s 均值 ${num(f.assessment.preMean)}→${num(f.assessment.postMean)}` : '',
+    polarity === 'support' ? '支持该调整' : polarity === 'refute' ? '不支持该调整' : '证据不足，不可据此固化',
     effectText !== null ? `effect=${effectText}` : '',
     ciText,
     num(f.mde) !== null ? `MDE=${num(f.mde)}` : '',
   ].filter(Boolean)
 
-  // §5.2:无统计估计量(effect/CI 任一空)的 identifiable_effect 不得蒸馏为正效应经验。
-  const estimatePresent = hasStatisticalEstimate(f)
-  const positive = f.verdict === 'identifiable_effect' && estimatePresent && (f.effect ?? 0) !== 0
-  const outcome = f.verdict === 'identifiable_effect'
-    ? (positive ? 'positive' as const : 'neutral' as const)
-    : f.verdict === 'no_resolvable_effect'
-      ? 'negative' as const
-      : 'unknown' as const
+  const outcome = polarity === 'support' ? 'positive' : polarity === 'refute' ? 'negative' : 'unknown'
   const metrics: Record<string, number> = {}
   if (effectText !== null && f.effect !== null && f.effect !== undefined) metrics.effect = f.effect
   if (typeof f.mde === 'number') metrics.mde = f.mde
@@ -278,7 +275,7 @@ export function distillInterventionFact(f: InterventionFact): DistilledExperienc
     supportUnits: [{
       id: f.recipeRunId ? `run:${f.recipeRunId}` : `event:${f.eventId}`,
       kind: f.recipeRunId ? 'run' : 'event',
-      verdict: f.verdict,
+      verdict: polarity === 'unknown' ? 'unassessed' : f.verdict,
     }],
     ...(f.recipeRunId ? { recipeRunId: f.recipeRunId } : {}),
     ...(Object.keys(metrics).length > 0 ? { metrics } : {}),

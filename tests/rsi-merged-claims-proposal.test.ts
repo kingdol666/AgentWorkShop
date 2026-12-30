@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { seedParameterAttempt } from './helpers/parameter-attempt'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -21,6 +22,7 @@ delete process.env.AW_BENCH_MODE
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
+const { getDcwLineRepo } = await import('../server/services/workshop/dcw/dcw-line.repo')
 const { recordParameterClaim } = await import('../server/services/workshop/experience/claims')
 const { mergeExperiences, promoteExperience } = await import('../server/services/workshop/experience/promote')
 const { deployExperience } = await import('../server/services/workshop/experience/deploy')
@@ -34,6 +36,7 @@ const now = new Date().toISOString()
 db.prepare(`INSERT INTO channels (id, name, description, scenario_prompt, llm_json, workspace, enabled, version, line_id, channel_mode, owner_user_id, created_at, updated_at)
   VALUES ('c1','C1','','','','{}',1,1,'L1','production_line_integrated','u1',?,?)`).run(now, now)
 const repo = createMemoryRepo(db)
+getDcwLineRepo().create({ name: 'Production', simulated: false }).id = 'L1'
 
 function seedExperience(eventId: string, effect: number) {
   const memoryId = repo.upsertExperience({
@@ -50,7 +53,7 @@ function seedExperience(eventId: string, effect: number) {
   }).id
   const out = recordParameterClaim(db, {
     memoryId,
-    fact: {
+    fact: seedParameterAttempt(db, {
       source: 'intervention', channelId: 'c1', agentId: 'system:ledger', eventId,
       verdict: 'identifiable_effect', nodeName: 'hold-pressure-sp', nodeId: 'dcw-hold',
       targetNodeId: 'daq-weight', fromValue: 64.8, toValue: 66.6, actualValue: 66.6,
@@ -58,7 +61,7 @@ function seedExperience(eventId: string, effect: number) {
       taskId: '', sessionId: '', attemptId: `wa-${eventId}`,
       effect, ciLow: effect - 0.03, ciHigh: effect + 0.03, mde: 0.02,
       criterion: { metric: 'part_weight', op: '>', threshold: 32.5, mde: 0.02 },
-    },
+    }, false),
   })
   assert.ok(out, 'structured claim should be recorded')
   return { memoryId, versionId: out!.versionId }

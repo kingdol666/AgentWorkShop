@@ -28,7 +28,7 @@ const { getDcwNodeRepo } = await import('../server/services/workshop/dcw/dcw-nod
 const { getDcwProductRepo } = await import('../server/services/workshop/dcw/dcw-product.repo')
 const { getDcwRecipeRepo } = await import('../server/services/workshop/dcw/dcw-recipe.repo')
 const { setActiveLineRun, clearActiveLineRun, getAllActiveLineRuns } = await import('../server/services/workshop/dcw/line-run')
-const { mockDcwDriver } = await import('../server/services/workshop/dcw/drivers/mock')
+const { mockDcwDriver, mockState } = await import('../server/services/workshop/dcw/drivers/mock')
 const { getAgentNodeBindingRepo } = await import('../server/services/workshop/agents/node-bindings.repo')
 const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
 const { toolRecipeTrial, recipeTrialValuePreflight } = await import('../server/services/workshop/agents/industrial/ops-tools')
@@ -218,6 +218,7 @@ test('单步上限也在挂卡前预检:超步长候选零审批卡,边界值放
   t.after(f.cleanup)
   const node = f.nodes[0]!.node
   node.value = 50
+  mockState.__dcwMockPlc!.set(String(node.driverConfig.key), 50)
   const over = recipeTrialValuePreflight([{ nodeId: node.id, value: 55 }])
   assert.ok(over, '超过节点/参数单步上限的候选必须挂卡前拒绝')
   assert.match(over.text, /单步限制|单步上限/)

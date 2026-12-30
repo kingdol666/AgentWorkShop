@@ -75,11 +75,15 @@ async function tailBuckets(
   }
 
   // ③ 取 [lo,to](至多 limit+1 个桶);若适配器上限截断了末尾,再合并 [lo+step,to]
-  const tail = await fetch(lo, probeLim)
-  if (tail.length <= limit) return tail
+  let tail = await fetch(lo, probeLim)
+  // 稀疏序列的探测下界可能落在首桶中部。按后端桶起点补齐,但不越过显式窗口。
+  if (tail.length && tail[0]!.at < lo && lo > fromMs) {
+    lo = Math.max(fromMs, tail[0]!.at)
+    tail = await fetch(lo, probeLim)
+  }
   if (tail.length < probeLim) return tail.slice(-limit) // 完整返回(limit+1 个桶),取末尾
   // 命中后端行数上限(多见于 limit 接近 5000):把更靠后的桶补进来后合并
-  const rest = await fetch(Math.min(toMs, lo + step), probeLim)
+  const rest = await fetch(Math.min(toMs, tail[0]!.at + step), probeLim)
   const merged = new Map<number, TsdbPoint>()
   for (const p of [...tail, ...rest]) merged.set(p.at, p)
   const all = [...merged.values()].sort((a, b) => a.at - b.at)
@@ -87,7 +91,15 @@ async function tailBuckets(
 }
 
 /** 单节点实时窗口查询(升序返回,末元素=窗口内最新样本)。 */
-export async function queryLatest(tsdb: TsdbPort, nodeId: string, opts: DaqQueryOpts = {}): Promise<TsdbPoint[]> {
+export async function queryLatest(tsdb: TsdbPort, nodeId: string, opts: DaqQueryOpts & { lineId?: string, productId?: string, recipeId?: string, runId?: string } = {}): Promise<TsdbPoint[]> {
+  // 节点换线后旧数据仍在库内。必须先按产线过滤再聚合,禁止回退到未打标查询。
+  if (opts.lineId !== undefined || opts.recipeId !== undefined || opts.productId !== undefined || opts.runId !== undefined) {
+    for (const key of ['lineId', 'recipeId', 'productId', 'runId'] as const) {
+      if (opts[key] !== undefined && !opts[key]?.trim()) throw new Error(`${key} 不能为空`)
+    }
+    const scoped = await queryTaggedLatest(tsdb, { ...opts, nodeIds: [nodeId], limit: opts.limit ?? 500 })
+    return scoped.get(nodeId) ?? []
+  }
   const limit = clampLimit(opts.limit, 500, 5000)
   const to = opts.toMs ?? Date.now()
   const from = opts.fromMs ?? 0

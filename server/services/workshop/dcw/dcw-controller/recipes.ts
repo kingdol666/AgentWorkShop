@@ -3,6 +3,7 @@
  * (拆分层,承 DcwControllerParams;方法体与原文件逐行一致)
  */
 import { DcwControllerParams } from './params'
+import type { RecipeReadback } from './write'
 import type { DcwWriteHistoryEntry } from '../dcw-recipe.repo'
 import type { DcwWriteMeta, RecipeInput, RecipeRunView, RecipeView, WriteVerifyOutcome } from '../../../../../shared/dcw-protocol'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
@@ -163,7 +164,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 2026-10-08 ACK 鉴定:每参数写后经 verifyRecipeWrite 补验(链路受理→独立回读
    * 证实),结果行携带 ack/verify —— 「ok」不再被当成「设备已生效」。
    */
-  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null } = {}): Promise<void> {
+  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null, approvedReadbacks?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null } = {}): Promise<void> {
     const results: RecipeRunView['results'] = []
     // 本体运行时守卫在控制器层兜底(REST 人工应用/回退/开跑/Agent 共用):只增拒不放行,
     // 无已发布本体或无守卫时零开销。动态 import 避免 dcw-controller ↔ ontology.service 循环。
@@ -209,7 +210,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       }
       if (evaluateOntologyGuards) {
         try {
-          const fromVal = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
+          const fromVal = opts.approvedReadbacks ? opts.approvedReadbacks.get(node.id)?.value ?? null : node.value ?? node.readValue
           const ont = evaluateOntologyGuards(recipe.lineId, [{ nodeId: node.id, from: fromVal, to: param.value }], { productId: recipe.productId, recipeId: recipe.id })
           if (ont.blocked) {
             const v = ont.violations[0]!
@@ -248,7 +249,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
           driverStarted = true
           // Only mark an attempt started once the write has reached the driver boundary.
           captureAttemptStarted(opts.tuningCapture, { attemptId, nodeId: node.id, requestedValue: param.value })
-        })
+        }, opts.approvedReadbacks, opts.expected)
         opts.executionScope?.assertActive()
         // ACK 鉴定:命令 ok 但仅链路受理(mqtt/http-no-echo/mock)→ 独立回读补验
         const v: WriteVerifyOutcome = await verifyRecipeWrite(this, node, param.value, outcome, { tolerance: writeTolerance(node) })
@@ -339,6 +340,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 四层限界在 write() 咽喉点照常拦截(量程∩参数∩产品)。
    */
   async applyRecipe(recipeId: string, opts: {
+    approvedReadbacks?: ReadonlyMap<string, RecipeReadback>
     overrides?: Array<{ nodeId: string, value: number }>
     trial?: boolean
     /** Agent 下发族标记:置真才受 recipe 级下发间隔卡控(人工 REST/系统路径豁免) */
@@ -409,6 +411,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
   private async applyRecipeLocked(
     recipe: RecipeView,
     opts: {
+      approvedReadbacks?: ReadonlyMap<string, RecipeReadback>
       overrides?: Array<{ nodeId: string, value: number }>
       trial?: boolean
       agentDispatch?: boolean
@@ -473,6 +476,11 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         if (!hard.ok) throw new AppError(400, hard.code, `例外不可突破设备绝对上限/寄存器范围：${hard.message}`)
       }
     }
+    // 挂卡期间任何一项漂移，整批在首写前拒绝。逐项写入仍需再次核对，防止批内变更。
+    if (opts.approvedReadbacks) {
+      await this.readRecipeTargets(recipe.lineId, effective, opts.approvedReadbacks)
+      opts.executionScope?.assertActive()
+    }
     const run = repo.createRun(recipe, effective, fullSnapshot)
     // Agent 下发族（trial 与非 trial 的 recipe_apply/propose）统一携带身份元数据：
     // 写账 source=agent → 审计归因 + Agent 互斥/回退冷却方向性对正式下发同样生效。
@@ -514,7 +522,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       origin: opts.tuningMeta?.origin,
     })
     try {
-      await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}), tuningCapture })
+      await this.writeRecipeParams({ ...recipe, params: effective }, run, { enforceRecipeWindow: overrides.length > 0 && !opts.exception, writeMeta, requireActiveLine: opts.trial === true || opts.agentDispatch === true, ...(opts.executionScope ? { executionScope: opts.executionScope } : {}), tuningCapture, approvedReadbacks: opts.approvedReadbacks, expected: opts.tuningMeta?.expected })
     }
     catch (err) {
       if (run.results?.length) {

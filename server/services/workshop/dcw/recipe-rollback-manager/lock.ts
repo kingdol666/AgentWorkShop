@@ -27,35 +27,14 @@ export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerSta
   }
 
   /** 写前护栏:Agent 互斥(open 记录他人持有)+ 回退冷却方向性检查。manual/recipe 不受限。
-   *  孤儿治理:被阻塞的 open 记录若已超时未判定(属主 Agent 已消失/挂起),自动关闭后放行。 */
+   *  孤儿治理:超时记录允许接管，实际关闭由 afterWrite 在写入成功后完成。 */
   beforeWrite(node: { id: string, name: string }, eng: number, meta?: DcwWriteMeta): void {
     if (!meta || meta.source !== 'agent')
       return
-    const open = this.repo.openRecordOf(node.id)
-    if (open && open.agentId && open.agentId !== meta.actor) {
-      const sameChannel = Boolean(open.channelId && meta.channelId && open.channelId === meta.channelId)
-      if (sameChannel) {
-        // 同频道/同配方的新试验是正常迭代:旧记录未判定不应把整条调优链锁死。
-        // 关闭旧记录并留审计,跨频道仍走 409 互斥。
-        this.closeRecord(open, 'superseded', {
-          by: 'system',
-          actor: 'system',
-          verdict: 'uncertain',
-          reason: `同频道新试验接管:${meta.actor} 顶替 ${open.agentId}(旧记录未判定)`,
-          at: new Date().toISOString(),
-        })
-        this.emit('closed', open)
-      }
-      else if (this.isStale(open)) {
-        this.closeRecord(open, 'superseded')
-        open.judge = { by: 'system', actor: 'system', verdict: 'uncertain', reason: `孤儿记录接管:${meta.actor} 于超时后顶替(原属主 ${open.agentId} 未判定)`, at: new Date().toISOString() }
-        this.repo.updateRecord(open.id, { judge: open.judge })
-        this.emit('closed', open)
-      }
-      else {
-        throw new AppError(409, ErrorCodes.CONFLICT, `节点「${node.name}」正在优化试验中(${open.id},由 ${open.agentId} 发起,未判定):可让属主/同配方绑定的 lead 用 dcw_judge 判定,或由同频道新试验自动 supersede,或等待超时接管;跨频道写入仍互斥`)
-      }
-    }
+    // 写前只校验。被联锁拦下或驱动失败的动作不应终止上一轮的观察。
+    const conflict = this.optimizationLockConflict(node, meta)
+    if (conflict)
+      throw new AppError(409, ErrorCodes.CONFLICT, `节点「${node.name}」正在优化试验中(${conflict.recordId},由 ${conflict.agentId} 发起):请先用 dcw_judge 判定,跨频道写入仍互斥`)
     const rb = this.repo.lastRollbackAnchor(node.id)
     if (rb && rb.prevValue != null) {
       const elapsed = Date.now() - Date.parse(rb.at)
@@ -90,8 +69,19 @@ export abstract class RecipeRollBackManagerLock extends RecipeRollBackManagerSta
         return null
       // 关闭同节点既有 open 记录(任何来源的后续写都会关闭;F4/F8)
       const open = this.repo.openRecordOf(node.id)
-      if (open)
-        this.closeRecord(open, meta.source === 'manual' ? 'superseded-manual' : 'superseded')
+      if (open) {
+        // rollback / uncertain 判定后仍可处于 open，接管只结束观察窗，不能改写原判定。
+        const takeover = meta.source === 'agent' && open.agentId && open.agentId !== meta.actor
+        const sameChannel = open.channelId && open.channelId === meta.channelId
+        const judge = open.judge ?? (takeover
+          ? {
+              by: 'system' as const, actor: 'system', verdict: 'uncertain' as const, at: new Date().toISOString(),
+              reason: `${sameChannel ? '同频道新试验' : '孤儿记录'}接管:${meta.actor} 顶替 ${open.agentId}(旧记录未判定)`,
+            }
+          : undefined)
+        this.closeRecord(open, meta.source === 'manual' ? 'superseded-manual' : 'superseded', judge)
+        if (takeover) this.emit('closed', open)
+      }
       // 首写之外,值未变化不记锚
       if (prevValue != null && prevValue === eng)
         return null

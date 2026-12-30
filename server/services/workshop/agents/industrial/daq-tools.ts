@@ -82,8 +82,9 @@ function epochOfArg(v: unknown): number | null {
   if (!s) return null
   if (/^\d+$/.test(s)) {
     const n = Number(s)
-    return Number.isFinite(n) && n > 0 ? n : null
+    return Number.isFinite(new Date(n).getTime()) && n > 0 ? n : null
   }
+  if (!/^\d{4}-\d{2}-\d{2}(?:[Tt ]|$)/.test(s)) return null
   const ms = Date.parse(s)
   return Number.isFinite(ms) ? ms : null
 }
@@ -203,17 +204,17 @@ export async function toolDaqQuery(agentId: string, args: {
       toMs = Math.min(toMs, runScope.toMs)
     }
   }
-  if (fromMs >= toMs) {
+  if (!Number.isFinite(new Date(fromMs).getTime()) || !Number.isFinite(new Date(toMs).getTime()) || fromMs >= toMs) {
     return { text: `时间窗非法或与批次 ${explicitRunEarly} 时段无交集:from(${fromMs})必须小于 to(${toMs})。`, isError: true }
   }
-  // 聚合口径:avg(缺省)/min/max 作用于降采样桶;最新值始终取库内最后一条原始样本
+  // agg 仅选择序列展示值,摘要始终按真实样本计数、加权及取极值。
   const aggRaw = String(args.agg ?? '').trim().toLowerCase()
   if (aggRaw && !['avg', 'min', 'max'].includes(aggRaw)) {
     return { text: `agg 只能是 avg|min|max(收到 ${String(args.agg)})。`, isError: true }
   }
   const agg = (aggRaw || 'avg') as 'avg' | 'min' | 'max'
   // 时间间隔参数(bucket_ms 降采样桶宽):缺省与下限来自 daq.query.*(live 配置,热重载)
-  const qCfg = daqRuntimeSettings().query
+  const { query: qCfg, sampling } = daqRuntimeSettings()
   if (provided(args.bucket_ms) && (!Number.isFinite(Number(args.bucket_ms)) || Number(args.bucket_ms) < 0)) {
     return { text: `bucket_ms 必须是非负数字(0=使用默认桶宽,收到 ${String(args.bucket_ms)})。`, isError: true }
   }
@@ -221,10 +222,11 @@ export async function toolDaqQuery(agentId: string, args: {
   const bucketMs = Number.isFinite(rawBucket) && rawBucket > 0
     ? Math.max(qCfg.minBucketMs, Math.min(3_600_000, Math.round(rawBucket)))
     : qCfg.defaultBucketMs
-  if (provided(args.limit) && (!Number.isFinite(Number(args.limit)) || Number(args.limit) <= 0)) {
+  if (provided(args.limit) && (!Number.isSafeInteger(Number(args.limit)) || Number(args.limit) <= 0)) {
     return { text: `limit 必须是正整数(收到 ${String(args.limit)})。`, isError: true }
   }
   const limit = Math.min(Math.max(Math.round(Number(args.limit)) || 500, 1), 2000)
+  const fetchLimit = limit + 1 // 多取一桶以区分恰好满窗与截断
 
   const requestedProduct = args.product_id ? String(args.product_id) : ''
   const explicitRecipe = args.recipe_id ? String(args.recipe_id) : ''
@@ -299,7 +301,7 @@ export async function toolDaqQuery(agentId: string, args: {
           fromMs,
           toMs,
           bucketMs,
-          limit,
+          limit: fetchLimit,
           lineId: nodeLine || undefined,
           productId: scopeRun.productId,
           recipeId: scopeRun.recipeId,
@@ -324,12 +326,12 @@ export async function toolDaqQuery(agentId: string, args: {
           fromMs,
           toMs,
           bucketMs,
-          limit,
+          limit: fetchLimit,
         })
         points = series.get(nodeId) ?? []
       }
       else {
-        points = await queryLatest(tsdb, nodeId, { fromMs, toMs, bucketMs, limit })
+        points = await queryLatest(tsdb, nodeId, { lineId: nodeLine || undefined, fromMs, toMs, bucketMs, limit: fetchLimit })
       }
       const runWindowNote = runScope?.resolvedByWindow
         ? ` (run_id=${explicitRun} 为配方试验/历史批次,样本按活动产线批次打标;已按批次时间窗 ${new Date(runScope.fromMs).toISOString().slice(11, 19)}~${new Date(runScope.toMs).toISOString().slice(11, 19)} + 线/产品/配方标签解析)`
@@ -346,38 +348,47 @@ export async function toolDaqQuery(agentId: string, args: {
       // 表头携带节点 id(2026-10-30):多节点查询时模型/人可把数值精确回指到节点
       const qualityNote = `质量 ${node.quality}: ${qualityPlausibility(node.quality)}`
       const head = `■ ${node.name}[id=${nodeId}](${ch})单位 ${node.unit},正常量程 ${node.min}~${node.max}${node.unit},当前状态 ${node.state},${qualityNote},时间窗 ${new Date(fromMs).toISOString().slice(0, 16)} ~ ${new Date(toMs).toISOString().slice(0, 16)}(降采样 ${bucketMs}ms,聚合 ${agg})${physicalMeaning ? `\n  物理意义: ${physicalMeaning}` : ''}\n  ${scopeTag}${historyNote ? `\n  ${historyNote}` : ''}`
-      // 工况判读容器(具体判读在 values 计算后追加)
       const readout: string[] = []
       if (points.length === 0) {
         sections.push(`${head}\n  窗口内无数据(产线未运行或过滤条件不匹配;仅产线运行中的样本被持久化打标)`)
         okNodes++
         continue
       }
-      // 聚合口径:桶上取 avg/min/max;原始点直接取值
-      const pick = (p: { value?: number, avg?: number, min?: number, max?: number }): number => {
-        if (agg === 'min') return p.min ?? p.value ?? p.avg ?? Number.NaN
-        if (agg === 'max') return p.max ?? p.value ?? p.avg ?? Number.NaN
-        return p.value ?? p.avg ?? Number.NaN
+      if (points.length > limit) {
+        readout.push(`结果截断,仅统计最新 ${limit} 桶,不能据此排除更早的越限`)
+        points = points.slice(-limit)
       }
-      const values = points.map(pick).filter(Number.isFinite)
-      if (values.length === 0) {
-        sections.push(`${head}\n  窗口内有桶但无可解析数值(数据异常)`)
+      const buckets = points.map(p => ({
+        at: p.at,
+        avg: p.avg ?? p.value ?? Number.NaN,
+        min: p.min ?? p.value ?? Number.NaN,
+        max: p.max ?? p.value ?? Number.NaN,
+        cnt: p.cnt ?? (p.value == null ? 0 : 1),
+      }))
+      if (buckets.some(p => ![p.avg, p.min, p.max].every(Number.isFinite) || p.min > p.max || !Number.isSafeInteger(p.cnt) || p.cnt < 1)) {
+        sections.push(`${head}\n  采样桶缺少有效计数或极值,无法判读`)
         failedNodes++
         continue
       }
-      // tail 取数保证 points 末元素 = 窗口内最新;最新值取末点(不是全局最新,窗口外不算)
-      const latest = values[values.length - 1]!
-      const lastAt = points[points.length - 1]!.at
-      const dbLatest = latestMap.get(nodeId)
+      const samples = buckets.reduce((sum, b) => sum + b.cnt, 0)
+      const avg = buckets.reduce((sum, b) => sum + b.avg * b.cnt, 0) / samples
+      const min = Math.min(...buckets.map(b => b.min))
+      const max = Math.max(...buckets.map(b => b.max))
+      const last = buckets[buckets.length - 1]!
+      const interval = node.effectiveInterval(sampling.defaultIntervalMs, sampling.minIntervalMs)
+      readout.push(`当前配置采样周期 ${interval}ms,极值仅覆盖已入库读数,无法排除采样间隔内的峰值`)
+      if (samples < 2 || buckets.some((b, i) => i > 0 && b.at - buckets[i - 1]!.at > bucketMs + interval)) {
+        readout.push('采样分辨率不足或存在空窗,请核对原始采样和报警记录')
+      }
+      // latest 按节点全局查询,不能把其他产品/批次的时间当成当前窗口的样本新鲜度。
+      const dbLatest = useTagged ? undefined : latestMap.get(nodeId)
       const dbAgeS = dbLatest == null ? null : Math.max(0, Math.round((Date.now() - dbLatest.tsMs) / 1000))
-      // 工况判读:最新值相对活动配方监控窗口/同线数控设定的位置(数据 → 语义)
-      const latestRaw = latest
       const rw = node.lineId ? getActiveLineRun(node.lineId) : null
       const recipeR = rw ? getDcwController().listRecipes().find(r => r.id === rw.recipeId) : undefined
       const rwin = recipeR?.daqWindows?.find(w2 => w2.nodeId === nodeId)
       if (rw && rwin) {
-        const inWin = (rwin.min == null || latestRaw >= rwin.min) && (rwin.max == null || latestRaw <= rwin.max)
-        readout.push(`活动配方「${rw.recipeName}」监控窗口 [${rwin.min ?? '-∞'}, ${rwin.max ?? '+∞'}]:当前 ${latestRaw}${node.unit} ${inWin ? '窗口内(正常)' : '**越限(该节点应已报警)**'}`)
+        const inWin = (rwin.min == null || min >= rwin.min) && (rwin.max == null || max <= rwin.max)
+        readout.push(`对照活动配方「${rw.recipeName}」监控窗口 [${rwin.min ?? '-∞'}, ${rwin.max ?? '+∞'}]:${inWin ? '已采样值均在窗口内' : '**查询段存在越限读数,请核对报警记录**'}`)
       }
       {
         const dcwAll = getDcwController().listViews().filter(d => d.lineId === node.lineId && d.value != null)
@@ -385,18 +396,15 @@ export async function toolDaqQuery(agentId: string, args: {
           readout.push(`同产线数控设定: ${dcwAll.map(d => `${d.name}=${d.value}${d.unit}`).join(';')}(判读时考虑设定↔实际量的耦合与滞后)`)
         }
       }
-      const avg = values.reduce((a, b) => a + b, 0) / values.length
-      const tail = points.slice(-12).map((p) => {
-        const v = pick(p)
-        const at = new Date(p.at).toISOString().slice(11, 19)
-        if (!bucketMs) return `${at}=${Number(v.toFixed(3))}`
-        return `${at}=${agg} ${Number(v.toFixed(2))}${p.cnt != null ? `(n=${p.cnt})` : ''}`
+      const tail = buckets.slice(-12).map((p) => {
+        const at = new Date(p.at).toISOString().slice(11, bucketMs < 1000 ? 23 : 19)
+        return `${at}=${agg} ${Number(p[agg].toFixed(3))}(n=${p.cnt},min=${p.min},max=${p.max})`
       })
       // 数据面声明:数值来自时序库(daq_samples),最新样本时间/滞后可核验 ——
       // Agent 不必(也不应)假设"刚发生的写入立刻可读",滞后秒数就是它的证据。
-      readout.push(`数据源=时序库(库内样本);窗口末样本 ${new Date(lastAt).toISOString().slice(11, 19)}${dbAgeS != null ? `,库内最新 ${new Date(dbLatest!.tsMs).toISOString().slice(11, 19)}(滞后 ${dbAgeS}s)` : ''}`)
+      readout.push(`数据源=时序库(库内样本);末桶起点 ${new Date(last.at).toISOString()}${dbAgeS != null ? `,节点全局库内最新 ${new Date(dbLatest!.tsMs).toISOString().slice(11, 19)}(滞后 ${dbAgeS}s)` : ''}`)
       sections.push(
-        `${head}\n  样本 ${values.length} 点 | 最新 ${latest}${node.unit} | 均值 ${Number(avg.toFixed(3))} | 最小 ${Math.min(...values)} | 最大 ${Math.max(...values)}\n  最近序列: ${tail.join('; ')}${readout.length > 0 ? `\n  工况判读: ${readout.join(' | ')}` : ''}`,
+        `${head}\n  样本 ${samples} 点(${buckets.length} 桶) | 末桶 ${agg} ${last[agg]}${node.unit} | 均值 ${Number(avg.toFixed(3))} | 最小 ${min} | 最大 ${max}\n  最近序列: ${tail.join('; ')}\n  工况判读: ${readout.join(' | ')}`,
       )
       okNodes++
     }

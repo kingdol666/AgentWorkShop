@@ -41,7 +41,7 @@ export interface ExperienceClaim {
   /** 工艺变量名(如 保压压力SP) */
   variable: string
   unit: string
-  direction: 'increase' | 'decrease' | 'stable' | 'nonmonotonic'
+  direction: 'increase' | 'decrease' | 'stable' | 'nonmonotonic' | 'unknown'
   condition: string
   polarity: 'support' | 'refute' | 'unknown'
 }
@@ -61,9 +61,9 @@ export interface ParameterClaim extends ExperienceClaim {
   nodeName: string
   recipeId: string
   fromValue: number | null
-  toValue: number
+  toValue: number | null
   targetMetric: string
-  targetDirection: 'increase' | 'decrease' | 'stable' | 'unknown'
+  targetDirection: 'increase' | 'decrease' | 'stable' | 'band' | 'unknown'
   targetNodeId: string
   interventionId: string
   daqEvidenceId: string

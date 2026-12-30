@@ -13,7 +13,17 @@ In the Workbench, follow **Workflow Workspace → Channel → Session**. The sel
 3. Workspaces open in Chat. Press 7 for Files & IDE or 2 to return to Chat. Shortcuts pause in text inputs. You can also open the workspace with `?view=ide` or `?view=chat`.
 4. Expand tool activity to inspect results. Check the journal and independent readback before taking further action on an unconfirmed write. Avoid automatic retries.
 
-For an OpenPLC demonstration, check that the service’s `AW_HOST_BASE_URL` points to your local process simulator. Inspect the timestamp, link, operating state and trip status in `/api/snapshot`. If a missing snapshot blocks a write, keep the denial record and diagnose the connection. Align sampling times when comparing Modbus and OPC UA values.
+### OpenPLC snapshots and recipe approval
+
+Single-line demonstrations can keep `AW_HOST_BASE_URL`, which defaults to `http://127.0.0.1:5080`. For multiple lines, set `AW_LINE_HOST_BASE_URLS` before starting the service. Replace the example IDs and addresses with the actual line IDs and matching simulator services.
+
+```powershell
+$env:AW_LINE_HOST_BASE_URLS='{"ln-aaaa1111":"http://127.0.0.1:15080","ln-bbbb2222":"http://127.0.0.1:25080"}'
+```
+
+Once configured, each write checks `/api/snapshot` on the mapped service only. Missing entries, duplicate endpoints, redirects and a conflicting `lineId` block writes without falling back to the default address. Inspect the timestamp, link, operating state and trip status for each line. Align sampling times when comparing Modbus and OPC UA values.
+
+`recipe_trial`, `recipe_apply` and proposals submitted for approval through `recipe_propose` read the current setpoint independently. Configure readback after rebinding a device. A change to a target or its setpoint during approval stops the batch before the first write. If an individual check fails during dispatch, inspect each result. Earlier writes are not automatically reversed. Rollback anchors record the observed setpoint, while tuning history retains the recipe baseline.
 
 ## The three-layer object model
 

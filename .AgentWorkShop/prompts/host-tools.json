@@ -995,6 +995,14 @@
           "type": "string",
           "description": "目标指标 DAQ 节点 id(可选;提供时做统计判读并回填参数经验,须在数采可见面内)"
         },
+        "target_value": {
+          "type": "number",
+          "description": "目标值，与 DAQ 工程单位一致。与 target_tolerance 和 target_node_id 同时提供。不得按效应正负推断改善。"
+        },
+        "target_tolerance": {
+          "type": "number",
+          "description": "绝对容差，必须为正。keep 要求后窗均值在开区间内且偏差不增大，另须核查约束指标与瞬态异常。"
+        },
         "window_seconds": {
           "type": "number",
           "description": "统计判读窗口秒数(10–300,缺省 60;前窗=写前 window,后窗=判定前最近 window)"
@@ -3172,6 +3180,43 @@
     "parameters": {
       "type": "object",
       "properties": {
+        "proposal_id": {
+          "type": "string",
+          "description": "可选的参数建议 ID。必须沿用建议的 expected、配方、实际前值和目标值。"
+        },
+        "expected": {
+          "type": "object",
+          "description": "写前登记判据。区间目标须给同单位上下限，不得在判定时修改。",
+          "properties": {
+            "target_node_id": {
+              "type": "string"
+            },
+            "target_metric": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "increase",
+                "decrease",
+                "band"
+              ]
+            },
+            "lower": {
+              "type": "number"
+            },
+            "upper": {
+              "type": "number"
+            },
+            "mde": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "target_node_id",
+            "direction"
+          ]
+        },
         "recipe_id": {
           "type": "string",
           "description": "配方 id(与 line_id 二选一;显式指定优先)"
@@ -3263,6 +3308,43 @@
     "parameters": {
       "type": "object",
       "properties": {
+        "proposal_id": {
+          "type": "string",
+          "description": "可选的参数建议 ID。必须沿用建议的 expected、配方、实际前值和目标值。"
+        },
+        "expected": {
+          "type": "object",
+          "description": "写前登记判据。区间目标须给同单位上下限，不得在判定时修改。",
+          "properties": {
+            "target_node_id": {
+              "type": "string"
+            },
+            "target_metric": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "increase",
+                "decrease",
+                "band"
+              ]
+            },
+            "lower": {
+              "type": "number"
+            },
+            "upper": {
+              "type": "number"
+            },
+            "mde": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "target_node_id",
+            "direction"
+          ]
+        },
         "recipe_id": {
           "type": "string",
           "description": "配方 id(与 line_id 二选一;显式指定优先)"

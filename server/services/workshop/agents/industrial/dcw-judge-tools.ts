@@ -7,6 +7,9 @@ import type { OptimizationRecord } from '../../../../../shared/dcw-protocol'
 import { getAmlRuntime } from '../../aml/runtime'
 import { agentBadgeLabel } from '../agent-badge'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
+import { findRecordIdsByRef, getRecordById } from '../../dcw/tuning-history/store'
+import { registeredBand, type TrialBand, windowCovered } from './trial-objective'
+import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { getRecipeRollBackManager } from '../../dcw/recipe-rollback-manager'
 import { attachAssessment, interventionById, verdictDetailOf } from '../../aml/intervention-ledger'
@@ -71,6 +74,16 @@ function resolveExplorationOptRecord(explorationId: string): OptimizationRecord 
   }
 }
 
+// 先固定前后窗，再据同一批观测核对目标和回填台账。写入时刻不计入前窗。
+async function measureWindows(node: string, tags: NonNullable<Parameters<typeof readTargetWindow>[3]>, writeAt: number, seconds: number) {
+  const nowMs = Date.now()
+  const windowMs = seconds * 1000
+  const pre = await readTargetWindow(node, writeAt - windowMs, writeAt - 1, tags)
+  const post = await readTargetWindow(node, nowMs - windowMs, nowMs, tags)
+  const covered = windowCovered(pre.times, writeAt - windowMs, writeAt - 1) && windowCovered(post.times, nowMs - windowMs, nowMs)
+  return { pre, post, nowMs, windowMs, covered, assessment: assessJudgeWindows(pre.values, post.values) }
+}
+
 /** 工具:dcw_judge —— 对自己的优化记录落判定(keep/rollback/uncertain)。
  *  判定与执行分离:rollback 判定只入册,执行必须再调 dcw_rollback。
  *  鉴权:属主、同配方/产线配方绑定的 lead、或超时接管;跨配方仍拒绝。
@@ -81,6 +94,8 @@ export async function toolDcwJudge(agentId: string, args: {
   reason?: string
   /** 目标指标 DAQ 节点(R64):提供时对判读窗做统计判定并回填台账/参数经验 */
   target_node_id?: string
+  target_value?: number
+  target_tolerance?: number
   /** 统计判读窗口秒数(10–300,缺省 60):前窗为写前 window,后窗为判定前最近 window */
   window_seconds?: number | string
 }): Promise<{ text: string, isError?: boolean }> {
@@ -120,6 +135,15 @@ export async function toolDcwJudge(agentId: string, args: {
   const auth = requireDcwBinding(agentId, record.nodeId, '判定该记录')
   if ('error' in auth && !recipeJudge && !owner) return auth.error
   const targetNodeId = String(args.target_node_id ?? '').trim()
+  const explicitTarget = args.target_value !== undefined || args.target_tolerance !== undefined
+  let criterion: TrialBand | undefined
+  if (explicitTarget) {
+    const { target_value: center, target_tolerance: tolerance } = args
+    if (!targetNodeId || typeof center !== 'number' || !Number.isFinite(center)
+      || typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0)
+      return { text: '请同时提供 target_node_id、有限数值 target_value 和正数 target_tolerance（与目标节点同单位）。', isError: true }
+    criterion = { metric: targetNodeId, direction: 'band', targetValue: center, tolerance, op: 'eq' }
+  }
   let windowSeconds = 60
   const rawWindow = args.window_seconds
   if (rawWindow !== undefined && rawWindow !== null && String(rawWindow).trim() !== '') {
@@ -129,6 +153,22 @@ export async function toolDcwJudge(agentId: string, args: {
     }
     windowSeconds = Math.round(n)
   }
+  const db = record.recipeRunId ? getAmlRuntime().db : null
+  const trials = db && record.recipeRunId
+    ? findRecordIdsByRef(db, 'run', record.recipeRunId).map(id => getRecordById(db, id))
+    : []
+  const trial = trials[0]
+  if (trials.length > 1 || (trials.length && (!trial || trial.lineId !== record.lineId || trial.recipeId !== record.recipeId)))
+    return { text: '本次调参与配方批次关联异常，请核对台账。', isError: true }
+  if (verdict === 'keep' || targetNodeId) {
+    try {
+      criterion = registeredBand(trial?.expected, criterion, targetNodeId)
+    }
+    catch (err) {
+      return { text: String(err), isError: true }
+    }
+  }
+  let measured: Awaited<ReturnType<typeof measureWindows>> | undefined
   if (targetNodeId) {
     const faces = resolveRefFaces(agentId)
     const readable = new Set([...faces.daqBoundNodes, ...faces.channelLineNodes])
@@ -138,12 +178,38 @@ export async function toolDcwJudge(agentId: string, args: {
         isError: true,
       }
     }
+    if (!record.lineId || getDaqNodeRepo().byId(targetNodeId)?.lineId !== record.lineId)
+      return { text: '目标指标必须属于该次调参的产线，记录保持 open。', isError: true }
+    if (criterion && !record.interventionId)
+      return { text: '无关联干预台账，不能核对目标区间。', isError: true }
     if ((verdict === 'keep' || verdict === 'rollback') && record.interventionId) {
       const existing = interventionById(record.interventionId)
+      if ((existing?.targetNodeId && existing.targetNodeId !== targetNodeId)
+        || (existing?.lineId && existing.lineId !== record.lineId))
+        return { text: '目标指标与原干预记录不一致，记录保持 open。', isError: true }
+      if (criterion && (!existing || (existing.criterion && (existing.criterion.direction !== 'band'
+        || existing.criterion.targetValue !== criterion.targetValue || existing.criterion.metric !== targetNodeId))))
+        return { text: '无法匹配原干预的目标，禁止在判定时替换。', isError: true }
       const writeAt = Date.parse(existing?.ts ?? record.setAt)
       if (Number.isFinite(writeAt) && Date.now() - writeAt < windowSeconds * 1000) {
         const elapsed = Math.max(0, Math.round((Date.now() - writeAt) / 1000))
         return { text: `判读窗未满：距写入仅 ${elapsed}s，需至少 window_seconds=${windowSeconds}s 后再带 target_node_id 调 dcw_judge（可先用 daq_wait_stable 等稳定）。本次未落判定，记录保持 open。`, isError: true }
+      }
+      if (Number.isFinite(writeAt)) {
+        measured = await measureWindows(targetNodeId, {
+          lineId: record.lineId,
+          productId: trial?.productId || undefined,
+          recipeId: trial?.recipeId || undefined,
+          runId: trial?.lineRunId || undefined,
+        }, writeAt, windowSeconds)
+      }
+      if (criterion && verdict === 'keep') {
+        if (!measured?.covered || !measured.assessment.ok || measured.pre.mean == null || measured.post.mean == null)
+          return { text: '目标区间缺少有效的前后窗统计（每秒一桶，覆盖至少 80%，连续漏采不超过 2 桶），记录保持 open。', isError: true }
+        const before = Math.abs(measured.pre.mean - criterion.targetValue)
+        const after = Math.abs(measured.post.mean - criterion.targetValue)
+        if (after >= criterion.tolerance || after > before)
+          return { text: `实测均值偏差 ${before} → ${after}，超出目标区间或发生劣化，不能 keep。请复测或判定 rollback，记录保持 open。`, isError: true }
       }
     }
   }
@@ -151,7 +217,7 @@ export async function toolDcwJudge(agentId: string, args: {
     const finalReason = takeover
       ? `[${staleTakeover ? '接管孤儿记录,原属主超时未判定' : '同配方绑定接管'}:原属主 ${record.agentId ?? '?'}] ${reason}`
       : reason
-    const updated = rb.judge(record.id, verdict, finalReason, 'agent', agentId, { takeover, actorName: agentBadgeLabel(agentId) })
+    const updated = rb.judge(record.id, verdict, finalReason, 'agent', agentId, { takeover, actorName: agentBadgeLabel(agentId), awaitAssessment: !!targetNodeId })
     let statNote = ''
     if (targetNodeId && (verdict === 'keep' || verdict === 'rollback')) {
       if (!record.interventionId) {
@@ -159,18 +225,15 @@ export async function toolDcwJudge(agentId: string, args: {
       }
       else {
         try {
-          const existing = interventionById(record.interventionId)
-          const writeAt = Date.parse(existing?.ts ?? record.setAt)
-          const windowMs = windowSeconds * 1000
-          const nowMs = Date.now()
-          if (!Number.isFinite(writeAt)) {
+          if (!measured) {
             statNote = '；优化记录缺少有效写入时间，未做统计判读（仅粗粒度判定）'
           }
           else {
-            const pre = await readTargetWindow(targetNodeId, writeAt - windowMs, writeAt)
-            const post = await readTargetWindow(targetNodeId, nowMs - windowMs, nowMs)
-            const assessment = assessJudgeWindows(pre.values, post.values)
-            if (!assessment.ok || !assessment.verdict || !assessment.code) {
+            const { pre, post, assessment, nowMs, windowMs } = measured
+            if (!measured.covered) {
+              statNote = '；前后窗覆盖不足或断采，仅记录处置，不生成改善证据'
+            }
+            else if (!assessment.ok || !assessment.verdict || !assessment.code) {
               statNote = `；统计判读未完成:${assessment.reason}（仅粗粒度判定，不生成结构化参数经验）`
             }
             else {
@@ -186,6 +249,7 @@ export async function toolDcwJudge(agentId: string, args: {
                   ...verdictDetailOf(v),
                   via: 'dcw-judge-stat',
                   judgeVerdict: verdict,
+                  ...(criterion ? { criterion, criterionSource: trial?.expected?.direction === 'band' ? 'registered' : 'judgment' } : {}),
                   recordId: record.id,
                   targetMetric: targetNodeId,
                   windowSeconds,
@@ -201,7 +265,8 @@ export async function toolDcwJudge(agentId: string, args: {
                   reason,
                 },
               })
-              statNote = `；统计判读${attached ? '已回填台账' : '回填失败'}:${formatJudgeStats(pre.mean, post.mean, v.effect, v.ciLow, v.ciHigh, v.mde, assessment.code)}${attached ? '（已进入参数经验/改进提案链，异步落库）' : ''}`
+              if (attached && !takeover && verdict === 'keep') rb.confirmAssessedKeep(record.id)
+              statNote = `；统计判读${attached ? '已回填台账' : '回填失败'}:${formatJudgeStats(pre.mean, post.mean, v.effect, v.ciLow, v.ciHigh, v.mde, assessment.code)}${attached ? '（判读已记录，正向固化仍须满足方向、效应和整批复核条件）' : ''}`
             }
           }
         }

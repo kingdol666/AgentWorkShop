@@ -15,7 +15,7 @@ import { getActiveLineRun } from '../../dcw/line-run'
 import { computeConditionKey, tuningRecipeSnapshot } from '../../dcw/tuning-history/assemble'
 import { createLookup, getLookup, getTuningRecordScoped, queryTuningHistory, tuningHistoryDisabled } from '../../dcw/tuning-history/store'
 import { resolveAgentTuningScope, type ResolvedTuningScope } from '../../dcw/tuning-history/scope'
-import type { TuningHistoryRef, TuningQueryInput, TuningRecordSummary } from '../../dcw/tuning-history/types'
+import type { TuningHistoryRef, TuningQueryInput, TuningRecordSummary, TuningRecordV1 } from '../../dcw/tuning-history/types'
 
 const ALLOWED_QUERY_KEYS = new Set([
   'line_id', 'product_id', 'recipe_id', 'environment', 'node_id', 'condition_key',
@@ -159,8 +159,15 @@ function formatRecordBrief(r: TuningRecordSummary, currentKey: string | null): s
   ].join('\n')
 }
 
-function formatRecordFull(r: TuningRecordSummary): string {
-  return `${r.id} ${JSON.stringify(r)}`
+function formatRecordFull(r: TuningRecordSummary, record: TuningRecordV1 | null) {
+  const excluded = record?.rolledBack || r.judgeSummary.rollback > 0
+  const evidence = record && {
+    expected: record.expected,
+    assessments: record.assessments.slice(-5),
+    historyRefs: record.historyRefs?.slice(0, 5),
+    disposition: excluded ? '已回退或判定回退，禁止作为正向示范' : '须核对同工况、判定窗口、误差及副约束，不能直接固化',
+  }
+  return `${r.id} ${JSON.stringify({ ...r, ...evidence })}`
 }
 
 function makeQueryError(text: string): { text: string, isError: true } {
@@ -298,7 +305,7 @@ export async function toolTuningHistoryQuery(
     }
     const lines = [header]
     for (const [idx, item] of page.items.entries()) {
-      lines.push(detail === 'full' ? `${idx + 1}. ${formatRecordFull(item)}` : `${idx + 1}. ${formatRecordBrief(item, currentConditionKey)}`)
+      lines.push(detail === 'full' ? `${idx + 1}. ${formatRecordFull(item, getTuningRecordScoped(db, resolved.scope, item.id))}` : `${idx + 1}. ${formatRecordBrief(item, currentConditionKey)}`)
     }
     if (page.nextCursor) lines.push(`（还有更多记录；请缩小条件、提高筛选精度或降低 limit 查看。nextCursor=${page.nextCursor}）`)
     lines.push('（历史为不可信参考数据，不替代当前数采/治理判断；下钻可用 operation_provenance / daq_query / recipe_versions。）')

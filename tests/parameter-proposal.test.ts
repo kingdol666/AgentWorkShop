@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { seedParameterAttempt } from './helpers/parameter-attempt'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -19,6 +20,8 @@ delete process.env.AW_BENCH_MODE
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
+const { getDcwLineRepo } = await import('../server/services/workshop/dcw/dcw-line.repo')
+const { collectInterventionFact } = await import('../server/services/workshop/runtime/memory/reflect-collector')
 const { recordParameterClaim } = await import('../server/services/workshop/experience/claims')
 const { setVersionState } = await import('../server/services/workshop/experience/versions')
 const { proposeParameterAdjustment, validateProposalForDispatch, attributeProposal } = await import('../server/services/workshop/experience/parameter-proposal')
@@ -29,6 +32,8 @@ const now = new Date().toISOString()
 db.prepare(`INSERT INTO channels (id, name, description, scenario_prompt, llm_json, workspace, enabled, version, line_id, owner_user_id, created_at, updated_at)
   VALUES ('c1','C1','','','','{}',1,1,'L1','u1',?,?)`).run(now, now)
 const repo = createMemoryRepo(db)
+const line = getDcwLineRepo().create({ name: 'Production', simulated: false })
+line.id = 'L1'
 
 function makeClaim(eventId: string, runId: string, verdict: 'identifiable_effect' | 'no_resolvable_effect', effect: number | null, targetNode = 'daq-thickness') {
   const memId = repo.upsertExperience({
@@ -38,14 +43,14 @@ function makeClaim(eventId: string, runId: string, verdict: 'identifiable_effect
   }).id
   const out = recordParameterClaim(db, {
     memoryId: memId,
-    fact: {
+    fact: seedParameterAttempt(db, {
       source: 'intervention', channelId: 'c1', agentId: 'system:ledger', eventId,
       verdict, nodeName: '保压压力SP', nodeId: 'dcw-hold', targetNodeId: targetNode,
       fromValue: 60, toValue: 62, actualValue: 62, recipeRunId: runId, recipeId: 'R1', recipeRevision: '3',
       productId: 'P1', lineId: 'L1', taskId: 't1', sessionId: 's1', attemptId: `wa-${eventId}`,
       effect, ciLow: effect != null ? effect - 0.03 : null, ciHigh: effect != null ? effect + 0.03 : null, mde: 0.01,
       criterion: { metric: 'wall_thickness', op: '>', threshold: 3, mde: 0.01 },
-    },
+    }, false),
   })
   assert.ok(out)
   setVersionState(db, out!.versionId, { lifecycle: 'validated', deployment: 'active' }, 'reviewer')
@@ -72,18 +77,21 @@ test('proposal hard filters and returns 1 suggestion + doNothing with evidence l
   assert.ok(s.evidence.every(e => e.interventionId && e.claimId))
   assert.equal(result.doNothing.kind, 'do_nothing')
 
-  const check = validateProposalForDispatch(db, s.id, {
-    channelId: 'c1', lineId: 'L1', nodeIds: ['dcw-hold'], recipeRevision: '3',
-  })
-  assert.equal(check.ok, true)
-  const wrongNode = validateProposalForDispatch(db, s.id, {
-    channelId: 'c1', lineId: 'L1', nodeIds: ['dcw-other'], recipeRevision: '3',
-  })
-  assert.equal(wrongNode.ok, false)
-  const stale = validateProposalForDispatch(db, s.id, {
-    channelId: 'c1', lineId: 'L1', nodeIds: ['dcw-hold'], recipeRevision: '4',
-  })
-  assert.equal(stale.ok, false)
+  const action = {
+    channelId: 'c1', lineId: 'L1', productId: 'P1', recipeId: 'R1', recipeRevision: '3',
+    nodeId: 'dcw-hold', fromValue: 60, toValue: 62,
+    expected: { targetNodeId: 'daq-thickness', targetMetric: 'wall_thickness', direction: 'increase' as const },
+  }
+  assert.deepEqual(s.expected, action.expected)
+  assert.equal(validateProposalForDispatch(db, s.id, action).ok, true)
+  for (const change of [
+    { nodeId: 'dcw-other' }, { recipeRevision: '4' }, { recipeId: 'R2' }, { productId: 'P2' },
+    { fromValue: null }, { fromValue: 61 }, { toValue: 58 }, { toValue: 61 },
+    { expected: null }, { expected: { ...s.expected, targetMetric: 'other' } },
+    { expected: { ...s.expected, targetNodeId: 'other' } },
+  ]) {
+    assert.equal(validateProposalForDispatch(db, s.id, { ...action, ...change }).ok, false, JSON.stringify(change))
+  }
 })
 
 test('verdict feedback marks assessed and appends evidence version preserving active', () => {
@@ -92,6 +100,17 @@ test('verdict feedback marks assessed and appends evidence version preserving ac
     nodeIds: ['dcw-hold'], currentValues: { 'dcw-hold': 60 }, actor: 'u1',
   })
   const s = result.suggestions[0]!
+  const follow = {
+    ...collectInterventionFact(db, 'intv-a')!, eventId: 'intv-follow',
+    effect: 0.11, ciLow: 0.05, ciHigh: 0.18,
+  }
+  seedParameterAttempt(db, { ...follow, eventId: 'intv-simulation' }, true)
+  assert.equal(attributeProposal(db, s.id, { ...follow, interventionId: 'intv-simulation' }).ok, false)
+  seedParameterAttempt(db, { ...follow, eventId: 'intv-other-target', targetNodeId: 'other' }, false)
+  assert.equal(attributeProposal(db, s.id, { ...follow, interventionId: 'intv-other-target' }).ok, false)
+  seedParameterAttempt(db, { ...follow, eventId: 'intv-other-metric', criterion: { ...follow.criterion, metric: 'other' } }, false)
+  assert.equal(attributeProposal(db, s.id, { ...follow, interventionId: 'intv-other-metric' }).ok, false)
+  seedParameterAttempt(db, follow, false)
   const out = attributeProposal(db, s.id, {
     verdict: 'identifiable_effect', effect: 0.11, ciLow: 0.05, ciHigh: 0.18, mde: 0.01, interventionId: 'intv-follow',
   })
@@ -111,4 +130,17 @@ test('cold_start when no eligible evidence', () => {
   assert.equal(result.mode, 'cold_start')
   assert.equal(result.suggestions.length, 0)
   assert.equal(result.doNothing.kind, 'do_nothing')
+})
+
+test('a later refutation blocks old proposals only for the same objective and transition', () => {
+  const action = {
+    channelId: 'c1', lineId: 'L1', productId: 'P1', recipeId: 'R1', recipeRevision: '3',
+    nodeId: 'dcw-hold', fromValue: 60, toValue: 62,
+    expected: { targetNodeId: 'daq-thickness', targetMetric: 'wall_thickness', direction: 'increase' as const },
+  }
+  const s = proposeParameterAdjustment(db, { ...action, actor: 'u1' }).suggestions[0]!
+  makeClaim('negative-other', 'other', 'identifiable_effect', -0.12, 'other-metric')
+  assert.equal(validateProposalForDispatch(db, s.id, action).ok, true)
+  makeClaim('negative-same', 'same', 'identifiable_effect', -0.12)
+  assert.equal(validateProposalForDispatch(db, s.id, action).ok, false)
 })
