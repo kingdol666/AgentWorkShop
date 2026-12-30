@@ -12,6 +12,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { apiErrorMessage } from '@/app/utils/api-error'
 import { apiFetch } from '~/composables/workshop/apiClient'
+import type { DcwNodeView, LineRunState, RecipeView } from '#shared/dcw-protocol'
 
 const { t } = useI18n()
 
@@ -99,19 +100,27 @@ interface OperationAttempt {
 }
 const industryOpen = ref(false)
 const industryLoading = ref(false)
+let industrySeq = 0
+let accessSeq = 0
+let fileSeq = 0
+const savingAccess = ref(false)
+const proposing = ref(false)
 const industryChannels = ref<Array<{ id: string, name: string, lineId?: string, ownerUserId?: string | null }>>([])
 const industryChannelId = ref('')
+const industryLineId = computed(() => industryChannels.value.find(c => c.id === industryChannelId.value)?.lineId)
 const operationRows = ref<OperationRow[]>([])
 const operationAttempts = ref<OperationAttempt[]>([])
 const operationCoverage = ref<Record<string, number> | null>(null)
 const handbookMarkdown = ref('')
 const handbookStats = ref<{ claimCount: number, sourceCount: number } | null>(null)
 const proposals = ref<Array<Record<string, unknown>>>([])
-const accessMode = ref('inherit')
+const accessMode = ref<string>()
 const accessModes = ['inherit', 'isolated', 'disabled', 'readonly']
 const accessScope = ref<'channel' | 'session'>('channel')
 const accessSessionId = ref('')
 const industrySessions = ref<Array<{ id: string, title: string, status?: string }>>([])
+const accessReady = computed(() => Boolean(industryChannelId.value) && (accessScope.value === 'channel'
+  || Boolean(accessSessionId.value.trim() && industrySessions.value.some(s => s.id === accessSessionId.value))))
 const fabricBlocks = ref<Array<Record<string, unknown>>>([])
 const fabricFiles = ref<Array<Record<string, unknown>>>([])
 const newBlockLabel = ref('')
@@ -133,14 +142,17 @@ async function loadIndustryChannels() {
 }
 
 async function loadIndustryData() {
-  if (!industryChannelId.value) return
+  const seq = ++industrySeq
+  const lineId = industryLineId.value
+  if (!industryChannelId.value || !lineId) return
   industryLoading.value = true
   try {
     const base = `/api/workshop/channels/${industryChannelId.value}`
     const [ops, book] = await Promise.all([
-      api<{ items: OperationRow[], attempts: OperationAttempt[], coverage: Record<string, number> }>(`${base}/operations?limit=50`),
+      api<{ items: OperationRow[], attempts: OperationAttempt[], coverage: Record<string, number> }>(`${base}/operations?limit=50&lineId=${encodeURIComponent(lineId)}`),
       api<{ markdown: string, claimCount: number, sourceCount: number }>(`${base}/parameter-handbook`),
     ])
+    if (seq !== industrySeq) return
     operationRows.value = ops.items ?? []
     operationAttempts.value = ops.attempts ?? []
     operationCoverage.value = ops.coverage ?? null
@@ -150,23 +162,27 @@ async function loadIndustryData() {
       api<{ items: Array<Record<string, unknown>> }>(`${base}/parameter-proposals?limit=20`).catch(() => ({ items: [] })),
       api<Array<{ id: string, title: string, status?: string }>>(`${base}/sessions`).catch(() => []),
     ])
-    proposals.value = props.items ?? []
+    if (seq !== industrySeq) return
+    proposals.value = props.items.filter(p => p.lineId === lineId)
     industrySessions.value = Array.isArray(sessions) ? sessions : []
     if (!industrySessions.value.some(s => s.id === accessSessionId.value)) accessSessionId.value = ''
     await loadAccessMode()
+    if (seq !== industrySeq) return
     const [blocks, files] = await Promise.all([
       api<{ items: Array<Record<string, unknown>> }>(`${base}/memory-blocks`).catch(() => ({ items: [] })),
       api<{ items: Array<Record<string, unknown>> }>(`${base}/memory-files`).catch(() => ({ items: [] })),
     ])
+    if (seq !== industrySeq) return
     fabricBlocks.value = blocks.items ?? []
     fabricFiles.value = files.items ?? []
+    fileSeq++
     openFile.value = null
   }
   catch (err) {
-    message.error(apiErrorMessage(err))
+    if (seq === industrySeq) message.error(apiErrorMessage(err))
   }
   finally {
-    industryLoading.value = false
+    if (seq === industrySeq) industryLoading.value = false
   }
 }
 
@@ -180,24 +196,50 @@ const operationColumns = computed(() => [
 ])
 
 watch(industryChannelId, () => {
+  industrySeq++
+  accessSeq++
+  fileSeq++
+  newBlockLabel.value = ''
+  newBlockValue.value = ''
+  newFilePath.value = ''
+  newFileContent.value = ''
+  industryLoading.value = false
+  operationRows.value = []
+  operationAttempts.value = []
+  operationCoverage.value = null
+  proposals.value = []
+  handbookMarkdown.value = ''
+  handbookStats.value = null
+  industrySessions.value = []
+  accessSessionId.value = ''
+  accessMode.value = undefined
+  fabricBlocks.value = []
+  fabricFiles.value = []
+  openFile.value = null
   if (industryOpen.value) void loadIndustryData()
 })
 
 const toggleIndustry = async () => {
   industryOpen.value = !industryOpen.value
   if (industryOpen.value) {
-    if (industryChannels.value.length === 0) await loadIndustryChannels()
-    await loadIndustryData()
+    if (!industryChannelId.value) await loadIndustryChannels()
+    else await loadIndustryData()
   }
 }
 
 const loadAccessMode = async () => {
-  if (!industryChannelId.value) return
+  const seq = ++accessSeq
+  accessMode.value = undefined
+  if (!accessReady.value) return
   const sessionId = accessScope.value === 'session' ? accessSessionId.value : ''
   const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''
-  const mode = await api<{ mode: string }>(`/api/workshop/channels/${industryChannelId.value}/memory-access-mode${query}`)
-    .catch(() => ({ mode: 'inherit' }))
-  accessMode.value = mode.mode ?? 'inherit'
+  try {
+    const mode = await api<{ mode: string }>(`/api/workshop/channels/${industryChannelId.value}/memory-access-mode${query}`)
+    if (seq === accessSeq) accessMode.value = mode.mode
+  }
+  catch (err) {
+    if (seq === accessSeq) message.error(apiErrorMessage(err))
+  }
 }
 
 const onAccessScopeChange = async (scope: unknown) => {
@@ -211,34 +253,89 @@ const onAccessSessionChange = async () => {
 }
 
 const updateAccessMode = async (mode: string) => {
-  if (!industryChannelId.value) return
+  if (savingAccess.value || !accessReady.value || industryLoading.value || !accessMode.value) return
+  savingAccess.value = true
+  const seq = ++accessSeq
   const sessionId = accessScope.value === 'session' ? accessSessionId.value : ''
-  await api(`/api/workshop/channels/${industryChannelId.value}/memory-access-mode`, {
-    method: 'PATCH',
-    body: { mode, ...(sessionId ? { sessionId } : {}) },
-  })
-  accessMode.value = mode
-  message.success(t('memoryCenter.industry.accessUpdated'))
+  try {
+    await api(`/api/workshop/channels/${industryChannelId.value}/memory-access-mode`, {
+      method: 'PATCH',
+      body: { mode, ...(sessionId ? { sessionId } : {}) },
+    })
+    if (seq === accessSeq) message.success(t('memoryCenter.industry.accessUpdated'))
+  }
+  catch (err) {
+    if (seq === accessSeq) message.error(apiErrorMessage(err))
+  }
+  finally {
+    // 服务端可能已在网络中断前应用 PATCH。只展示当前作用域的回读结果。
+    try {
+      await loadAccessMode()
+    }
+    finally {
+      savingAccess.value = false
+    }
+  }
 }
 
 const generateProposals = async () => {
-  if (!industryChannelId.value) return
-  const currentValues: Record<string, number> = {}
-  for (const row of operationRows.value) currentValues[row.nodeId] = row.toValue
-  await api(`/api/workshop/channels/${industryChannelId.value}/parameter-proposals`, {
-    method: 'POST',
-    body: { currentValues },
-  })
-  await loadIndustryData()
-  message.success(t('memoryCenter.industry.proposalGenerated'))
+  const channelId = industryChannelId.value
+  const lineId = industryLineId.value
+  if (!channelId || !lineId || industryLoading.value || proposing.value) return
+  const seq = industrySeq
+  proposing.value = true
+  try {
+    // 操作台账中的 toValue 是历史设定值。只用本批次、最近写入之后的独立回读。
+    const dcw = await api<{ nodes: DcwNodeView[], lineStates: LineRunState[], recipes: RecipeView[] }>('/api/workshop/dcw')
+    if (seq !== industrySeq) return
+    const run = dcw.lineStates.find(s => s.lineId === lineId && s.active)
+    const recipe = dcw.recipes.find(r => r.lineId === lineId && r.id === run?.recipeId && r.productId === run?.productId)
+    const startedAt = Date.parse(run?.startedAt ?? '')
+    if (!run?.runId || !recipe || !Number.isFinite(startedAt)) {
+      message.info(t('memoryCenter.industry.proposalNeedsRun'))
+      return
+    }
+    const currentValues: Record<string, number> = {}
+    const targets = new Set(recipe.params.map(p => p.nodeId))
+    const now = Date.now()
+    for (const node of dcw.nodes) {
+      if (node.lineId !== lineId || !targets.has(node.id) || !node.enabled || node.state === 'writing' || node.state === 'error' || node.state === 'offline' || node.lastReadError) continue
+      const at = Date.parse(node.lastReadAt ?? '')
+      const after = Math.max(startedAt, ...[node.lastWriteAt, node.lastAttemptAt].map(ts => ts ? Date.parse(ts) : 0))
+      if (!(at >= after && at <= now && now - at <= 60_000)) continue
+      if (node.readValue != null && Number.isFinite(node.readValue)) currentValues[node.id] = node.readValue
+    }
+    // 空 nodeIds 在服务端表示不限节点。必须显式限定，避免缺值时从旧经验推断起点。
+    const nodeIds = Object.keys(currentValues)
+    if (!nodeIds.length) {
+      message.warning(t('memoryCenter.industry.proposalNeedsRead'))
+      return
+    }
+    const result = await api<{ mode: string, suggestions: unknown[] }>(`/api/workshop/channels/${channelId}/parameter-proposals`, {
+      method: 'POST',
+      body: { lineId, productId: recipe.productId, recipeId: recipe.id, recipeRevision: String(recipe.version ?? 1), nodeIds, currentValues },
+    })
+    if (seq !== industrySeq) return
+    if (result.mode === 'exploit' && result.suggestions?.length) message.success(t('memoryCenter.industry.proposalGenerated'))
+    else message.info(t('memoryCenter.industry.proposalEmpty'))
+    await loadIndustryData()
+  }
+  catch (err) {
+    if (seq === industrySeq) message.error(apiErrorMessage(err))
+  }
+  finally {
+    proposing.value = false
+  }
 }
 
 const saveBlock = async () => {
+  const seq = industrySeq
   if (!industryChannelId.value || !newBlockLabel.value.trim()) return
   await api(`/api/workshop/channels/${industryChannelId.value}/memory-blocks`, {
     method: 'POST',
     body: { action: 'replace', label: newBlockLabel.value.trim(), value: newBlockValue.value },
   })
+  if (seq !== industrySeq) return
   newBlockLabel.value = ''
   newBlockValue.value = ''
   await loadIndustryData()
@@ -255,11 +352,13 @@ const lockBlock = async (block: Record<string, unknown>) => {
 }
 
 const saveFile = async () => {
+  const seq = industrySeq
   if (!industryChannelId.value || !newFilePath.value.trim()) return
   await api(`/api/workshop/channels/${industryChannelId.value}/memory-files`, {
     method: 'POST',
     body: { command: 'create', path: newFilePath.value.trim(), content: newFileContent.value },
   })
+  if (seq !== industrySeq) return
   newFilePath.value = ''
   newFileContent.value = ''
   await loadIndustryData()
@@ -268,8 +367,16 @@ const saveFile = async () => {
 
 const viewFile = async (file: Record<string, unknown>) => {
   if (!industryChannelId.value) return
-  const res = await api<{ document: Record<string, unknown> }>(`/api/workshop/channels/${industryChannelId.value}/memory-files?path=${encodeURIComponent(String(file.path))}`)
-  openFile.value = res.document
+  const seq = ++fileSeq
+  const channelId = industryChannelId.value
+  openFile.value = null
+  try {
+    const res = await api<{ document: Record<string, unknown> }>(`/api/workshop/channels/${channelId}/memory-files?path=${encodeURIComponent(String(file.path))}`)
+    if (seq === fileSeq && channelId === industryChannelId.value) openFile.value = res.document
+  }
+  catch (err) {
+    if (seq === fileSeq) message.error(apiErrorMessage(err))
+  }
 }
 
 const deleteFile = async (file: Record<string, unknown>) => {
@@ -577,6 +684,7 @@ async function loadProviderHint(): Promise<void> {
           <a-space wrap>
             <a-select
               v-model:value="industryChannelId"
+              :disabled="savingAccess"
               :placeholder="t('memoryCenter.industry.selectChannel')"
               style="width: 320px"
             >
@@ -597,6 +705,7 @@ async function loadProviderHint(): Promise<void> {
             </a-button>
             <a-select
               :value="accessScope"
+              :disabled="savingAccess"
               style="width: 110px"
               data-testid="memory-access-scope"
               @change="onAccessScopeChange"
@@ -611,6 +720,7 @@ async function loadProviderHint(): Promise<void> {
             <a-select
               v-if="accessScope === 'session'"
               :value="accessSessionId"
+              :disabled="savingAccess"
               style="width: 190px"
               data-testid="memory-access-session"
               @change="(v: unknown) => { accessSessionId = String(v); onAccessSessionChange() }"
@@ -625,6 +735,7 @@ async function loadProviderHint(): Promise<void> {
             </a-select>
             <a-select
               :value="accessMode"
+              :disabled="savingAccess || industryLoading || !accessReady || !accessMode"
               style="width: 150px"
               data-testid="memory-access-mode"
               @change="(v: unknown) => updateAccessMode(String(v))"
@@ -694,7 +805,8 @@ async function loadProviderHint(): Promise<void> {
                 size="small"
                 class="mt"
                 data-testid="memory-generate-proposals"
-                :loading="industryLoading"
+                :loading="industryLoading || proposing"
+                :disabled="!industryLineId"
                 @click="generateProposals"
               >
                 {{ t('memoryCenter.industry.generateProposals') }}

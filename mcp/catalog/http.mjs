@@ -19,26 +19,49 @@ export function isNetworkError(err) {
   return err instanceof TypeError || err?.name === 'AbortError' || err?.name === 'TimeoutError'
 }
 
+// 丢失响应不代表请求未落库。只有读请求可重新发现实例，有幂等键的任务也必须留在原实例。
+export function networkRetryPolicy(method, path, body) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return 'rediscover'
+  if (method === 'POST' && /^\/api\/workshop\/channels\/[^/?#]+\/tasks$/.test(path)
+    && typeof body?.clientTaskId === 'string' && body.clientTaskId.trim() && body.clientTaskId.length <= 128) return 'same-origin'
+  return 'none'
+}
+
 export function isEnvelope(json) {
   return json != null && typeof json === 'object' && !Array.isArray(json) && 'code' in json && 'data' in json
 }
 
+// 未显式指定实例时，首次发现即绑定。手工登录可换 token，但不能迁移环境变量中的账号密码。
+export function pinCredentials(state, base) {
+  if (!base) return
+  if (state.token) state._tokenBase ??= base
+  if (state.env?.AW_EMAIL || state.env?.AW_PASSWORD || state.env?.AW_PASS) state._envBase ??= base
+}
+
 export async function ensureBase(state) {
-  if (state.base) return state.base
+  if (state.base) {
+    pinCredentials(state, state.base)
+    return state.base
+  }
   const found = await discoverInstance({ cwd: state.cwd, env: state.env })
   if (!found) {
     throw new Error('未发现运行中的 AgentWorkShop 实例(已探测锁文件/惯例端口/config.yml)。请先 aw start,或为 MCP 进程设置 AW_BASE_URL / AW_PORT。')
   }
   state.base = found.base
+  pinCredentials(state, found.base)
   state.port = found.port
   state.source = found.source
   return state.base
 }
 
-export async function doLogin(state, email, password) {
+export async function doLogin(state, email, password, fromEnv = false) {
   const base = await ensureBase(state)
+  if (base !== state.base || (fromEnv && base !== state._envBase)) {
+    throw new LoginError('平台地址已变化，请在 aw_login 中显式提供新实例的用户名和密码。')
+  }
   const res = await fetch(`${base}/api/users/login`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password }),
     signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
@@ -47,6 +70,8 @@ export async function doLogin(state, email, password) {
   if (!res.ok || !json?.data?.token) {
     throw new LoginError(`登录失败(HTTP ${res.status}): ${json?.message ?? res.statusText}`)
   }
+  if (base !== state.base) throw new LoginError('登录期间平台地址已变化，请重新登录。')
+  state._tokenBase = base
   state.token = json.data.token
   state.user = json.data.user ?? null
   state.loginError = null
@@ -60,19 +85,26 @@ export async function ensureToken(state) {
   if (!email || !password) {
     throw new AuthRequiredError('未鉴权:请先调用 aw_login 工具,或设置环境变量 AW_EMAIL + AW_PASSWORD(或 AW_TOKEN);也可在 MCP 客户端 headers 直接配置 Authorization: Bearer <平台用户token>。实例若从未初始化管理员,先用 Web /setup 注册(首注册即 admin)。')
   }
-  await doLogin(state, email, password)
+  await doLogin(state, email, password, true)
   return state.token
 }
 
 /** 与旧 aw-mcp-server.mjs apiCall 完全一致的语义(HTTP 非 2xx 返回 {ok:false},网络/登录失败抛异常) */
 export async function apiCall(state, method, path, body, opts = {}) {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = opts
+  let base, token
   const doFetch = async () => {
-    const base = await ensureBase(state)
+    base ??= await ensureBase(state)
     const headers = { 'content-type': 'application/json' }
-    if (auth) headers.authorization = `Bearer ${await ensureToken(state)}`
+    if (auth) {
+      // aw_status 或并发读请求可能更新 state.base，已签发的凭据只能用于原实例。
+      token = await ensureToken(state)
+      if (base !== state.base || base !== state._tokenBase || token !== state.token) throw new LoginError('平台地址已变化，请重新登录。')
+      headers.authorization = `Bearer ${token}`
+    }
     return fetch(`${base}${path}`, {
       method,
+      redirect: 'error',
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -84,19 +116,26 @@ export async function apiCall(state, method, path, body, opts = {}) {
   }
   catch (err) {
     if (!isNetworkError(err)) throw err
-    if (state._fixedBase) throw new Error(`平台自环不可达(${state.base}): ${err?.message ?? err}`, { cause: err })
-    state.base = null
-    state.port = null
-    state.source = null
-    const base2 = await ensureBase(state)
+    const retry = networkRetryPolicy(method, path, body)
+    if (retry === 'none' || !base) throw err
+    if (retry === 'rediscover') {
+      if (state._fixedBase) throw new Error(`平台自环不可达(${state.base}): ${err?.message ?? err}`, { cause: err })
+      state.base = null
+      state.port = null
+      state.source = null
+      base = await ensureBase(state)
+    }
     try {
       res = await doFetch()
     }
     catch (err2) {
-      throw new Error(`平台不可达(重发现后 ${base2} 仍失败): ${err2?.message ?? err?.message}`, { cause: err2 })
+      throw new Error(`平台不可达(重试 ${base} 仍失败): ${err2?.message ?? err?.message}`, { cause: err2 })
     }
   }
   if (res.status === 401 && auth) {
+    if (base !== state.base || token !== state.token) {
+      return { ok: false, status: 401, data: null, message: '平台地址或会话凭据已变化，未重登或重发请求。' }
+    }
     if (state.token && state._externalTokenOnly) {
       // 外部显式传入的 token 过期/无效时不拿旧 env 密码盲目覆盖,直接返回 401 让调用方重新登录
       return { ok: false, status: 401, data: null, message: '鉴权失败(401):当前会话 token 无效或已过期,请用 aw_login 重新登录或在 MCP 配置中更新 Bearer token。' }
@@ -152,7 +191,7 @@ export function attachRuntime(state, extras = {}) {
     const p = password ?? state.env?.AW_PASSWORD ?? state.env?.AW_PASS
     if (!e || !p) return { ok: false, message: '缺少凭据:请传 email/password,或设置 AW_EMAIL/AW_PASSWORD 环境变量。' }
     try {
-      const { user } = await doLogin(state, e, p)
+      const { user } = await doLogin(state, e, p, email == null || password == null)
       state._externalTokenOnly = false
       return { ok: true, user }
     }

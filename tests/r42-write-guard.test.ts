@@ -66,6 +66,29 @@ test('live gate：仅 state=3 trip=0 link ok 且快照≤5s 放行', async () =>
   assert.equal((await checkLiveGate('ln-r42') as any).code, 'LIVE_STATE_UNAVAILABLE')
 })
 
+test('live gate：基准模式仅在双开关确认后才能跳过离线检查', async () => {
+  const mode = process.env.AW_BENCH_MODE
+  const ack = process.env.AW_BENCH_ACK
+  try {
+    __setLiveStateFetcherForTests(async () => ({ snapshot: { ts: Date.now(), state: 3, tripCode: 0, link: { state: 'offline' } } }))
+    process.env.AW_BENCH_MODE = '1'
+    delete process.env.AW_BENCH_ACK
+    const denied = await checkLiveGate('ln-r42')
+    assert.equal(denied.ok, false)
+    if (!denied.ok) assert.equal(denied.code, 'PLC_OFFLINE')
+    process.env.AW_BENCH_ACK = '1'
+    assert.equal((await checkLiveGate('ln-r42')).ok, true)
+    delete process.env.AW_BENCH_MODE
+    assert.equal((await checkLiveGate('ln-r42')).ok, false)
+  }
+  finally {
+    if (mode === undefined) delete process.env.AW_BENCH_MODE
+    else process.env.AW_BENCH_MODE = mode
+    if (ack === undefined) delete process.env.AW_BENCH_ACK
+    else process.env.AW_BENCH_ACK = ack
+  }
+})
+
 test('写后鉴定：无 ACK 或新鲜回读不一致 => ACK_UNVERIFIED', async () => {
   const n = mkNode()
   const bad = await verifyWriteOutcome({ node: n, eng: 200, outcome: { ok: true, ack: 'transport-ack', readback: null, message: 'ack' }, readFresh: async () => ({ ok: true, value: 199 }), tolerance: 0.05 })

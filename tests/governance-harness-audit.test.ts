@@ -47,12 +47,17 @@ function sink(label: string): string {
 function context(harness = 'omp'): HostToolBridgeContext {
   return {
     identity: { agentId: `${harness}-agent`, harness, role: 'worker', channelId: 'channel-test', name: 'operator' },
-    state: { currentTaskId: 'task-test', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null },
+    state: { currentTaskId: 'task-test', sessionId: null, sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null },
     getWorkspace: () => null,
   }
 }
 
-const rows = (path: string): Array<Record<string, unknown>> => readFileSync(path, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+function record(value: unknown): Record<string, unknown> {
+  assert.ok(value && typeof value === 'object' && !Array.isArray(value), '审计事件及其对象字段必须是 JSON 对象')
+  return value as Record<string, unknown>
+}
+
+const rows = (path: string) => readFileSync(path, 'utf8').trim().split('\n').map(line => record(JSON.parse(line)))
 
 test('captures both Harness identities with paired server invocations and redacts request/result credentials', async () => {
   const path = sink('pairing')
@@ -79,9 +84,10 @@ test('captures both Harness identities with paired server invocations and redact
     assert.equal(end?.actor_agent_id, `${start.harness}-agent`)
     assert.equal(end?.task_id, 'task-test')
     assert.equal(end?.is_error, false)
-    assert.equal(start.request.api_key, '[REDACTED]')
-    assert.ok(BigInt(end?.monotonic_ns) >= BigInt(start.monotonic_ns))
-    assert.ok(Number.isFinite(Date.parse(start.at_utc)))
+    assert.equal(record(start.request).api_key, '[REDACTED]')
+    assert.ok(typeof start.monotonic_ns === 'string' && typeof end?.monotonic_ns === 'string')
+    assert.ok(BigInt(end.monotonic_ns) >= BigInt(start.monotonic_ns))
+    assert.ok(typeof start.at_utc === 'string' && Number.isFinite(Date.parse(start.at_utc)))
   }
   assert.doesNotMatch(readFileSync(path, 'utf8'), /must-not-appear|private-token/)
   assert.equal(currentToolInvocation(), undefined)
@@ -108,9 +114,12 @@ test('correlates repeated actual mock-driver calls without deduplicating attempt
     min: 0, max: 100, decimals: 1, unit: 'bar',
   })
   const host = {
-    repo: { flushNow: () => true, flushDebounced() {} }, writesTotal: 0, writesFailed: 0,
+    repo: { byId: (id: string) => id === node.id ? node : undefined, flushNow: () => true, flushDebounced() {} },
+    writesTotal: 0, writesFailed: 0,
     broadcast: null, emitNodeChanged() {},
   }
+  // 使用生产 bindingGuard 校验当前仓库中的节点身份和绑定版本。
+  Object.setPrototypeOf(host, DcwControllerActuation.prototype)
   const executeWrite = (DcwControllerActuation.prototype as unknown as {
     executeWrite: (this: typeof host, n: typeof node, value: number, tolerance: number, runId: string | null) => Promise<{ ok: boolean }>
   }).executeWrite
@@ -127,10 +136,10 @@ test('correlates repeated actual mock-driver calls without deduplicating attempt
   assert.equal(driverEnds.length, 2)
   assert.notEqual(driverStarts[0]?.driver_call_id, driverStarts[1]?.driver_call_id)
   assert.ok(driverStarts.every(row => row.invocation_id === start.invocation_id && row.harness === 'opencode' && row.task_id === 'task-test'))
-  assert.ok(driverStarts.every(row => row.driver_config.password === '[REDACTED]'))
+  assert.ok(driverStarts.every(row => record(row.driver_config).password === '[REDACTED]'))
   // mock 驱动的诚实 ACK 语义(drivers/mock.ts):readback 是「指令值回显」不冒充独立读 →
   // readback=null + ack='transport-ack';重复调用不合并,每次调用独立 driver_call_id/outcome。
-  assert.ok(driverEnds.every(row => row.outcome.ok === true && row.outcome.readback === null && row.outcome.ack === 'transport-ack'),
+  assert.ok(driverEnds.map(row => record(row.outcome)).every(outcome => outcome.ok === true && outcome.readback === null && outcome.ack === 'transport-ack'),
     `outcome 实际=${JSON.stringify(driverEnds.map(row => row.outcome))}`)
   assert.ok(driverEnds.every(row => row.invocation_id === start.invocation_id && row.harness === 'opencode'))
   assert.doesNotMatch(readFileSync(path, 'utf-8'), /driver-secret/)

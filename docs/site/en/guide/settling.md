@@ -28,7 +28,7 @@ An operator sets `AW_LINE_SETTLING_FILE` to an absolute path to an operator-owne
     "signals": [
       { "nodeId": "dn-speed", "maxRange": 0.4, "maxDrift": 0.15 },
       { "nodeId": "dn-film", "min": 24.8, "max": 25.2 },
-      { "nodeId": "dn-tension", "min": 115, "max": 125 },
+      { "nodeId": "dn-tension", "min": 115, "max": 125, "maxGapMs": 1500 },
       { "nodeId": "dn-yield", "min": 97 },
       { "nodeId": "dn-trip", "min": 0, "max": 0 }
     ]
@@ -44,3 +44,11 @@ An operator sets `AW_LINE_SETTLING_FILE` to an absolute path to an operator-owne
 ## Scope
 
 Retrieve history with `tuning_history_query`, register the objective before dispatch, and judge the trial with `dcw_judge`. The guard only decides whether to allow another trial. The test procedure separately checks whole-window mean absolute error and subsequent verification. Validate process lag and limits per product. Hardware protection and latched alarms remain necessary.
+
+## Sample gaps and control receipts
+
+Set `maxGapMs` to an integer from 500 to 3000 milliseconds per signal. The default maximum gap is 3000 ms. The first sample must arrive within 2000 ms of the window start or the configured limit, whichever is shorter. Configure the polling interval separately. Allow for measured jitter and specify at least one process condition.
+
+For example, test a 1500 ms gap limit on a twin with a 200 ms tension signal. An excessive gap blocks a new trial even if both adjacent readings are good. Wait for a fresh, continuous window. Sample quality alone cannot prove coverage.
+
+Wait for both approval and the execution result. If equipment changes during a write, independently verify the old device and reauthorize the current binding. Compare whole-window MAE with the late-window mean. Local improvement can coexist with a rollback. Keep that counterexample. Closing the batch stops acquisition for the line. Confirm equipment shutdown independently.

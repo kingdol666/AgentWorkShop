@@ -1,13 +1,15 @@
 /**
  * Solver Worker 协议与故障面契约(真实 Python 进程)。
  *
- * 不直接 spawn:走 SolverWorkerPool 的槽位,复用生产同一条 spawnLineProcess 路径。
+ * 正常协议走 SolverWorkerPool 的槽位，另用隔离 Python 进程固定线程时序。
  * 断言 NDJSON 帧语义:ready/ping/协议版本/未知 op/坏 JSON/缺载荷/未知模板/单任务互斥,
  * 以及 stdout 全程无协议外污染(OSQP C 库横幅必须被静默)。
  */
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ProblemIR, SolverRequestFrame, SolverResponseFrame } from '../server/services/workshop/optimization/contracts'
@@ -21,6 +23,8 @@ process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
 process.env.AW_HOME = process.env.AW_HOME ?? mkdtempSync(join(tmpdir(), 'aw-solver-proto-'))
 process.env.AW_AML_DIR = process.env.AW_AML_DIR ?? join(homedir(), '.AgentWorkShop', 'aml')
+// 未显式指定打包目录时，测试本次 checkout，避免 .output 中旧的 worker 遮蔽改动。
+process.env.AW_OPTIMIZER_PYHOME ??= fileURLToPath(new URL('../server/services/workshop/optimization/python/', import.meta.url))
 process.env.NO_PROXY = '127.0.0.1,localhost'
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database/open')
@@ -161,6 +165,86 @@ test('协议:未知问题模板 → ok:true + result.status=unsupported(不伪�
   })
 })
 
+test('协议:终帧发出时即可接单，线程启动前到达的取消不会丢失', { skip }, () => {
+  // 在 emit 返回前强制提交后继任务，暂缓线程启动，固定两处与调度快慢有关的交错。
+  const output = execFileSync(venvPython, ['-B', '-c', `
+import worker
+
+pending = []
+worker.threading.Thread.start = lambda thread: pending.append(thread)
+worker.solve_linear_mpc = lambda ir, cancelled: {"status": "cancelled" if cancelled() else "optimal"}
+send = worker.emit
+
+def solve(req_id):
+    worker.handle({"protocolVersion": 1, "reqId": req_id, "op": "solve",
+                   "payload": {"problemIr": {"problem": {"template": "linear_mpc_quadratic@1"}}}})
+
+def emit(frame):
+    send(frame)
+    if frame["reqId"] == "first":
+        solve("next")
+
+worker.emit = emit
+solve("first")
+pending.pop().run()
+worker.handle({"protocolVersion": 1, "reqId": "cancel-next", "op": "cancel", "payload": {"reqId": "next"}})
+if pending:
+    pending.pop().run()
+solve("last")
+pending.pop().run()
+`], { cwd: optimizerPythonDir(), encoding: 'utf8', windowsHide: true, timeout: 20_000 })
+  const frames = output.trim().split('\n').map(line => JSON.parse(line) as SolverResponseFrame)
+  assert.deepEqual(frames.map(frame => frame.reqId), ['first', 'cancel-next', 'next', 'last'], output)
+  assert.ok(frames.every(frame => frame.ok), output)
+  assert.deepEqual(frames.map(frame => frame.result), [
+    { status: 'optimal' }, { cancelled: true, target: 'next' }, { status: 'cancelled' }, { status: 'optimal' },
+  ])
+})
+
+test('协议:求解线程静默 fd 1 时仍能以 UTF-8 应答 ping、cancel，且不会泄漏原生输出', { skip }, () => {
+  const output = execFileSync(venvPython, ['-B', '-c', `
+import json, os, sys, threading
+import worker
+from problems import _c_stdout_silenced
+
+silenced = threading.Event()
+resume = threading.Event()
+threads = []
+
+def solve(ir, cancelled):
+    threads.append(threading.current_thread())
+    with _c_stdout_silenced():
+        os.write(1, b"OSQP native output\\n")
+        silenced.set()
+        if not resume.wait(5):
+            raise RuntimeError("no cancel")
+    return {"status": "cancelled" if cancelled() else "optimal"}
+
+def commands():
+    yield json.dumps({"protocolVersion": 1, "reqId": "job", "op": "solve",
+                      "payload": {"problemIr": {"problem": {"template": "linear_mpc_quadratic@1"}}}})
+    if not silenced.wait(5):
+        raise RuntimeError("worker did not silence stdout")
+    yield json.dumps({"protocolVersion": 1, "reqId": "探测", "op": "ping"})
+    yield json.dumps({"protocolVersion": 1, "reqId": "取消", "op": "cancel", "payload": {"reqId": "job"}})
+    resume.set()
+    threads[0].join(5)
+
+worker.solve_linear_mpc = solve
+sys.stdin = commands()
+worker.main()
+`], {
+    cwd: optimizerPythonDir(), encoding: 'utf8', windowsHide: true, timeout: 20_000,
+    env: { ...process.env, PYTHONIOENCODING: 'gbk' },
+  })
+  const frames = output.trim().split('\n').map(line => JSON.parse(line) as SolverResponseFrame & { type?: string })
+  assert.equal(frames[0]?.type, 'ready')
+  assert.deepEqual(frames.slice(1).map(frame => frame.reqId), ['探测', '取消', 'job'], output)
+  assert.deepEqual(frames.slice(1).map(frame => frame.result), [
+    { pong: true, busy: true }, { cancelled: true, target: 'job' }, { status: 'cancelled' },
+  ])
+})
+
 test('协议:同一 worker 并发的第二个 solve → SOLVER_BUSY(单任务互斥)', { skip }, async () => {
   await withWorker(async (slot) => {
     const slow = slot.send({ protocolVersion: 1, reqId: 'slow', op: 'solve', payload: { problemIr: mpcIr('proto-slow', 1200) } }, 60_000)
@@ -168,10 +252,11 @@ test('协议:同一 worker 并发的第二个 solve → SOLVER_BUSY(单任务互
     assert.equal(busy.ok, false)
     assert.equal(busy.error?.code, 'SOLVER_BUSY')
     const first = await slow
-    assert.equal(first.ok, true)
-    assert.equal((first.result as { status: string }).status, 'optimal')
-    // 互斥解除后同一进程可继续服务
+    assert.equal(first.ok, true, JSON.stringify(first.error))
+    assert.equal((first.result as { status: string } | undefined)?.status, 'optimal')
+    // 终帧是可立即接单的承诺，不得靠 ping、等待或重试避开互斥竞态。
     const after = await slot.send({ protocolVersion: 1, reqId: 'after', op: 'solve', payload: { problemIr: mpcIr('proto-after') } }, 10_000)
-    assert.equal((after.result as { status: string }).status, 'optimal')
+    assert.equal(after.ok, true, JSON.stringify(after.error))
+    assert.equal((after.result as { status: string } | undefined)?.status, 'optimal')
   })
 })

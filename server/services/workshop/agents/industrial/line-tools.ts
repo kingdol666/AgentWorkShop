@@ -256,7 +256,7 @@ export async function toolLineStop(agentId: string, args: LineStopInput, channel
       agentId,
       `line-stop:${lineId}`,
       'dcw',
-      `产线停线审批:产线「${lineName}」将关闭当前批次窗口(批次 ${st.runId},配方 ${st.recipeName},已打标 ${st.taggedSamples} 样本)。理由:${reason} | 批准=停线(数采同步停止);拒绝可附指导。`,
+      `产线停线审批:产线「${lineName}」将关闭当前批次窗口(批次 ${st.runId},配方 ${st.recipeName},已打标 ${st.taggedSamples} 样本)。理由:${reason} | 批准=关闭批次并停采，不发送 PLC 停机指令，请独立核实设备状态;拒绝可附指导。`,
       { title: `产线停线:${lineName}`, payload: { schemaVersion: 1, kind: 'line-stop', lineId, runId: st.runId, reason } },
     )
   }

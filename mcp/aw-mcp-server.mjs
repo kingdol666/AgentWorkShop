@@ -30,6 +30,7 @@ import {
   attachRuntime,
   defaultIsMcpEnabled,
   doLogin,
+  pinCredentials,
 } from './catalog/http.mjs'
 import { fail, truncateToolResult } from './catalog/helpers.mjs'
 import { buildCatalogTools } from './catalog/index.mjs'
@@ -42,13 +43,15 @@ export function createState(opts = {}) {
   const state = {
     env,
     cwd: opts.cwd ?? process.cwd(),
-    base: env?.AW_BASE_URL ? String(env.AW_BASE_URL).replace(/\/$/, '') : null,
+    base: String(env.AW_BASE_URL ?? '').trim().replace(/\/$/, '') || null,
     port: null,
     source: null,
     token: env?.AW_TOKEN ?? null,
     user: null,
     loginError: null,
   }
+  const port = Number(env.AW_PORT)
+  pinCredentials(state, state.base || (Number.isInteger(port) && port > 0 ? `http://127.0.0.1:${port}` : null))
   return ensureRuntime(state)
 }
 

@@ -5,6 +5,7 @@
 import { SchedulerLoopSnapshot } from './snapshot'
 import type { SchedulerDecision } from './types'
 import type { SupervisionDecision, SupervisionSnapshot } from '../../agents/agent-interface'
+import { getToolApprovals } from '../../agents/tool-approvals'
 import { failedRetryReady, TERMINAL_TASK_STATES } from '../../types/task'
 import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
 
@@ -89,7 +90,8 @@ export abstract class SchedulerLoopRules extends SchedulerLoopSnapshot {
       // 交付物已含 CLOSEDLOOP-OK 却被Canceled)。真停滞(无工具活动+无进度)仍走 notify→cancel。
       const lastTool = this.toolActivityOf?.(task.assigneeId) ?? 0
       const toolActive = lastTool > 0 && now - lastTool <= this.stallMs
-      if (toolActive) {
+      // 异步审批释放了运行回合，成员可呈 idle，此时由审批自身的超时机制负责收敛。
+      if (toolActive || getToolApprovals().hasUnsettledDcwForTask(task)) {
         this.lastProgress.set(task.id, { progress: task.progress, at: now })
         this.progressSeen.set(task.id, { progress: task.progress, at: now })
         this.notified.delete(task.id)

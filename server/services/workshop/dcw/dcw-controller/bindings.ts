@@ -5,6 +5,7 @@
 import { DcwControllerCrud } from './crud'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import type { DcwNode } from '../dcw-node'
+import { invalidateDcwBinding } from '../dcw-runtime'
 import { getDeviceTwinRepo } from '../../assets/device-twin.repo'
 
 export abstract class DcwControllerBindings extends DcwControllerCrud {
@@ -12,8 +13,7 @@ export abstract class DcwControllerBindings extends DcwControllerCrud {
    *  须新写成功才复驻。否则换绑残留节点的保写心跳会把陈旧设定值周期写向新设备
    *  (10-07 五节点 66/75/60/185/215 污染事故根因①)。 */
   protected invalidateHoldValue(node: DcwNode): void {
-    if (node.value == null) return
-    node.value = null
+    invalidateDcwBinding(node)
     this.runtimes.get(node.id)?.rearm()
   }
 

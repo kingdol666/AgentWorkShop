@@ -66,13 +66,12 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
         n.lineId = ''
         // 2026-10-28:解绑产线必须清掉当前设定 —— 否则保写心跳会以"未分配产线"身份
         // 继续把该线最后的 setpoint 写给 PLC(旧逻辑 !lineId 默认豁免产线门)。
-        n.value = null
-        this.runtimes.get(n.id)?.rearm()
+        this.invalidateHoldValue(n)
         this.emitNodeChanged('updated', n)
       }
     }
+    this.repo.flushNow()
     if (opts?.purge) {
-      this.repo.flushNow()
       const productRepo = getDcwProductRepo()
       for (const p of productRepo.all()) {
         if (p.lineId === id) productRepo.remove(p.id)

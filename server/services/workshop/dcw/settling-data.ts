@@ -8,12 +8,17 @@ export type SettlingSignal = {
   max?: number
   maxRange?: number
   maxDrift?: number
+  maxGapMs?: number
   allowedValues?: number[]
 }
 
 // queryTagged 的 limit 按全部节点总量计算。多取一条探测截断，不能用半份历史解除联锁。
 const MAX_ROWS = 120_000
-const MAX_GAP_MS = 3000
+export const MAX_GAP_MS = 3000
+
+function gapLimit(signal: SettlingSignal): number {
+  return signal.maxGapMs ?? MAX_GAP_MS
+}
 
 function allowed(signal: SettlingSignal, value: number): boolean {
   return Number.isFinite(value)
@@ -31,7 +36,7 @@ export function liveSignalsOk(lineId: string, signals: SettlingSignal[]): boolea
     if (!signal.nodeId.trim() || !node?.enabled || node.lineId !== lineId || node.quality !== 'good'
       || (node.state !== 'ok' && node.state !== 'warn') || node.value == null || !node.lastAt) return false
     const age = now - Date.parse(node.lastAt)
-    return age >= 0 && age <= MAX_GAP_MS && allowed(signal, node.value)
+    return age >= 0 && age <= gapLimit(signal) && allowed(signal, node.value)
   })
 }
 
@@ -42,8 +47,9 @@ function exceedsDelta(a: number, b: number, limit: number): boolean {
 }
 
 function signalProblem(signal: SettlingSignal, points: TsdbPoint[], from: number, to: number): string | null {
-  if (!points.length || points[0]!.at - from > 2000 || to - points.at(-1)!.at > MAX_GAP_MS)
-    return '窗口首尾缺少新鲜样本'
+  const gap = gapLimit(signal)
+  if (!points.length || points[0]!.at - from > Math.min(2000, gap) || to - points.at(-1)!.at > gap)
+    return `窗口首尾缺少新鲜样本（首段上限 ${Math.min(2000, gap)}ms，末段上限 ${gap}ms）`
   let previous = from
   let covered = 0
   let lastBucket = -1
@@ -56,8 +62,8 @@ function signalProblem(signal: SettlingSignal, points: TsdbPoint[], from: number
   const middle = (from + to) / 2
   // (from, to]，每秒去重计覆盖率。质量、限值和极差按原始点检查，防止秒均值掩盖短时尖峰。
   for (const { at, value, state, quality } of points) {
-    if (!Number.isSafeInteger(at) || at <= previous || at > to || at - previous > MAX_GAP_MS)
-      return '采样时间异常或连续缺采'
+    if (!Number.isSafeInteger(at) || at <= previous || at > to) return '采样时间异常'
+    if (at - previous > gap) return `连续缺采，间隔 ${at - previous}ms 超过 ${gap}ms`
     if (typeof value !== 'number' || !Number.isFinite(value) || quality !== 'good' || (state !== 'ok' && state !== 'warn'))
       return '窗口内出现报警或不可信样本'
     if (!allowed(signal, value)) return '窗口内有样本超出允许值或工艺限值'
@@ -113,17 +119,18 @@ export async function checkSettlingData(
       return reject('取证期间活动批次或数据源变化')
     if (Array.from(rows.values()).reduce((n, list) => n + list.length, 0) > MAX_ROWS)
       return reject('原始采样量过大，无法验证完整窗口')
-    let newestCommon = to
+    let freshUntilMs = to + MAX_GAP_MS
     for (const [index, signal] of signals.entries()) {
       const points = rows.get(signal.nodeId) ?? []
       const problem = signalProblem(signal, points, from, to)
       if (problem) return reject(`稳态信号 #${index + 1}：${problem}`)
-      newestCommon = Math.min(newestCommon, points.at(-1)!.at)
+      // 不同节点有不同的时效上限，最新取样的快速节点也可能最先过期。
+      freshUntilMs = Math.min(freshUntilMs, points.at(-1)!.at + gapLimit(signal))
     }
     const now = Date.now()
-    if (now < to || now - newestCommon > MAX_GAP_MS) return reject('取证超时或系统时钟变化，请重新检查稳态')
+    if (now < to || now > freshUntilMs) return reject('取证超时或系统时钟变化，请重新检查稳态')
     if (!liveSignalsOk(lineId, signals)) return reject('取证期间节点归属或实时信号变化，请重新检查稳态')
-    return { ok: true, reason: '稳态窗口满足已配置约束', freshUntilMs: newestCommon + MAX_GAP_MS }
+    return { ok: true, reason: '稳态窗口满足已配置约束', freshUntilMs }
   }
   catch {
     return reject('稳态数据读取失败，需重新取证')

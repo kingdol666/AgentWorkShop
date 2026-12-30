@@ -797,12 +797,37 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     return !!session && session.channelId === channelId && !!activeSessionOfMember([session], callerAgentId)
   }
 
+  // 首次派发创建会话时会让出事件循环，此时任务表中还没有可供幂等查询的行。
+  private readonly pendingConversationTasks = new Map<string, Promise<WorkspaceTask>>()
+
   async submitChannelConversationTask(input: Omit<Parameters<ManagerA2A['submitSessionTask']>[0], 'sessionId'> & {
     sessionId?: string
     productId?: string
   }): Promise<WorkspaceTask> {
     if (input.sessionId) return this.submitSessionTask({ ...input, sessionId: input.sessionId })
-    return this.withNewConversation(input, created => this.submitSessionTask({ ...input, sessionId: created.sessionId }))
+    const create = () => this.withNewConversation(input, created => this.submitSessionTask({ ...input, sessionId: created.sessionId }))
+    if (!input.clientTaskId) return create()
+    const key = JSON.stringify([input.channelId, input.clientTaskId, input.actor.id])
+    const pending = this.pendingConversationTasks.get(key)
+    if (pending) await pending
+    const existing = this.deps.repos.tasks.findRootByClientTaskId(input.channelId, input.clientTaskId)
+    if (existing) {
+      const session = existing.sessionId && this.getChannelSession(existing.sessionId)
+      if (!session || session.channelId !== input.channelId || session.createdBy !== input.actor.id
+        || (input.productId && input.productId !== session.productId)) {
+        throw new AppError(409, 'PROJECT_SOURCE_CONFLICT', 'clientTaskId 已绑定其他会话,拒绝复用')
+      }
+      this.requireSessionPost(input.channelId, session.id, input.actor)
+      return rowToTask(existing)
+    }
+    const task = create()
+    this.pendingConversationTasks.set(key, task)
+    try {
+      return await task
+    }
+    finally {
+      this.pendingConversationTasks.delete(key)
+    }
   }
 
   /**

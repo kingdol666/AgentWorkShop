@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attachRuntime, isEnvelope } from '../../../../mcp/catalog/http.mjs'
+import { attachRuntime, isEnvelope, networkRetryPolicy } from '../../../../mcp/catalog/http.mjs'
 import { queryOf } from '../../../../mcp/catalog/helpers.mjs'
 import { buildCandidates } from '../../../../mcp/discovery.mjs'
 
@@ -101,13 +101,14 @@ export function makeMcpEnabledReader(ctx) {
 export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn, mcpMeta, auth, verifiedUser }) {
   const explicitOrigin = String(getSetting('self_origin') || '').trim()
   const selfCacheRef = mcpMeta.selfOriginCache
+  const initialBase = !explicitOrigin && Date.now() - selfCacheRef.at < 60_000 ? selfCacheRef.base : null
   const session = {
     env: { AW_MCP_ENABLED: process.env.AW_MCP_ENABLED, ...(explicitOrigin ? { AW_BASE_URL: explicitOrigin } : {}) },
     cwd: process.cwd(),
     configRoot: ctx.paths?.configRoot,
-    base: selfCacheRef.base ?? null,
-    port: selfCacheRef.base ? (Number(new URL(selfCacheRef.base).port) || null) : null,
-    source: selfCacheRef.base ? 'cache' : null,
+    base: initialBase,
+    port: initialBase ? (Number(new URL(initialBase).port) || null) : null,
+    source: initialBase ? 'cache' : null,
     token: auth?.viaAccessKey ? null : (auth?.bearer ?? null),
     user: auth?.viaAccessKey ? null : (verifiedUser ?? null),
     loginError: null,
@@ -118,15 +119,14 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
   }
 
   const ensureSelfBase = async (forceRefresh = false) => {
-    if (!forceRefresh && selfCacheRef.base && (Date.now() - selfCacheRef.at < 60_000)) {
-      session.base = selfCacheRef.base
-      session.port = Number(new URL(session.base).port) || null
-      return session.base
-    }
+    // 共享缓存只用于初始化。已有会话不得把本实例的凭据交给新发现的实例。
     if (!forceRefresh && session.base) return session.base
     const found = await resolveSelfOrigin({ explicitOrigin, cwd: process.cwd() })
     if (!found) {
       throw new Error('未找到当前宿主进程的自环监听地址(可检查插件设置 self_origin,或确认平台 HTTP 已就绪)。')
+    }
+    if (session.base && session.base !== found.base) {
+      throw new Error('宿主地址已变化，请重新建立 MCP 会话。')
     }
     selfCacheRef.base = found.base
     selfCacheRef.at = Date.now()
@@ -137,10 +137,11 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
     return found.base
   }
 
-  const doPasswordLogin = async (email, password) => {
-    const base = await ensureSelfBase(true)
+  const doPasswordLogin = async (email, password, base) => {
+    base ??= await ensureSelfBase(true)
     const res = await fetch(`${base}/api/users/login`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email, password }),
       signal: AbortSignal.timeout(20_000),
@@ -152,23 +153,23 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
     return json.data
   }
 
-  const ensureServiceAccountToken = async () => {
+  const ensureServiceAccountToken = async (base) => {
     const email = String(getSetting('service_email') || '').trim()
     const password = String(getSetting('service_password') || '')
     if (!email || !password) return null
-    const data = await doPasswordLogin(email, password)
+    const data = await doPasswordLogin(email, password, base)
     session.token = data.token
     session.user = data.user ?? null
     session._serviceToken = true
     return session.token
   }
 
-  const rawFetch = async (method, fullPath, body, token, timeoutMs) => {
-    const base = await ensureSelfBase()
+  const rawFetch = async (base, method, fullPath, body, token, timeoutMs) => {
     const headers = { 'content-type': 'application/json', 'accept': 'application/json' }
     if (token) headers.authorization = `Bearer ${token}`
     const res = await fetch(`${base}${fullPath}`, {
       method,
+      redirect: 'error',
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs ?? 30_000),
@@ -200,31 +201,36 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
     }
     if (needAuth && !token) return unauthorizedResult()
 
-    let round
+    let round, base
     try {
-      round = await rawFetch(method, path, body, token, timeoutMs)
+      base = await ensureSelfBase()
+      round = await rawFetch(base, method, path, body, token, timeoutMs)
     }
     catch (err) {
-      selfCacheRef.at = 0
-      session.base = null
+      const retry = networkRetryPolicy(method, path, body)
+      if (retry === 'none' || !base) {
+        return { ok: false, status: 0, data: null, message: `平台请求结果未知，未自动重试: ${err?.message ?? String(err)}` }
+      }
       try {
-        round = await rawFetch(method, path, body, token, timeoutMs)
+        if (retry === 'rediscover') base = await ensureSelfBase(true)
+        round = await rawFetch(base, method, path, body, token, timeoutMs)
       }
       catch (err2) {
         return { ok: false, status: 0, data: null, message: `平台自环不可达: ${err2?.message ?? err?.message ?? String(err)}` }
       }
     }
 
-    if (round.res.status === 401 && needAuth && session._serviceToken) {
-      try {
-        session.token = null
-        const retryToken = await ensureServiceAccountToken()
-        if (retryToken) {
-          const retry = await rawFetch(method, path, body, retryToken, timeoutMs)
-          if (retry.res.status !== 401) round = retry
+    if (round.res.status === 401 && needAuth && session._serviceToken && session.token === token) {
+      session.token = null
+      const retryToken = await ensureServiceAccountToken(base).catch(() => null)
+      if (retryToken) {
+        try {
+          round = await rawFetch(base, method, path, body, retryToken, timeoutMs)
+        }
+        catch (err) {
+          return { ok: false, status: 0, data: null, message: `重登后平台请求结果未确认: ${err?.message ?? String(err)}` }
         }
       }
-      catch { /* 保留原 401 结果 */ }
     }
 
     const { res, json } = round

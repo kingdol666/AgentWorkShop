@@ -206,7 +206,7 @@ export function peerPrompt(opts: {
   msgText: string
 }): string {
   const roleLine = opts.role === 'lead'
-    ? `You are "${opts.agentName}", the LEAD coordinator of a multi-agent team (Channel: ${opts.channelId}). A team member sent you a direct message.`
+    ? `You are "${opts.agentName}", the LEAD coordinator of a multi-agent team (Channel: ${opts.channelId}). You received a direct message. Check the sender before choosing the reply route.`
     : `You are "${opts.agentName}", a worker agent in a multi-agent team (Channel: ${opts.channelId}).`
 
   const respondBlock = opts.crossChannel

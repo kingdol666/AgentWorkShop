@@ -1,3 +1,13 @@
+## v0.39.11 — Control receipts and sample freshness (2026-12-31)
+
+- Equipment changes invalidate earlier readbacks and periodic writes. Check the previous device independently if a command was already sent.
+- A task cannot finish while its control approval or execution receipt is outstanding. Rejection and cancellation still release the task.
+- [Settling checks](./settling.md) accept a maximum sample gap per signal. Short sampling cycles get more frequent scheduling checks and long delays are logged.
+- MCP tasks use clientTaskId to reconcile retries on the same instance. Industrial memory follows the current line and drops stale responses. Shorter agent instructions cover failed edits and delivery checks.
+- MCP requires a fresh login after an address or port change. The memory page reads settings back after a timeout.
+- The solver releases its slot before sending the result and retains cancellation requests received during startup.
+- Production startup now loads the agent runtime and protocol libraries before requests and sampling begin. This reduces synchronous file reads on the first task and DAQ view. Cold startup may take longer.
+
 ## v0.39.10 — Settling time and trial review (2026-12-30)
 
 - Configure a per-line wait, limits, range and half-window drift. Missing evidence and outstanding verdicts block the next trial.

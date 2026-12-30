@@ -8,6 +8,7 @@ import type { A2AArtifact } from '../../../types/a2a'
 import type { GoalCompletionVerifier } from '../../../verify/goal-completion'
 import type { HostToolResult, HostToolSessionState } from '../types'
 import { currentExecutionScope } from '../../execution-scope'
+import { getToolApprovals } from '../../tool-approvals'
 
 export async function handleReportProgress(
   args: Record<string, unknown>,
@@ -93,6 +94,13 @@ export async function handleCompleteTask(
   if (role === 'worker' && current && (current.state === 'SUBMITTED' || current.state === 'ASSIGNED')) {
     return {
       text: `任务 ${taskId} 仍处于排队/待接取(${current.state})，尚未进入执行回合，不能从普通消息回合直接完成。请等待该任务的 assign 消息推进状态后再 complete_task。`,
+      isError: true,
+    }
+  }
+  // 终态会撤销本次派发的待批卡。Agent 应退出当前回合，等最终回执再收口。
+  if (current && getToolApprovals().hasUnsettledDcwForTask(current)) {
+    return {
+      text: '本任务的数控审批或执行尚未结束。请结束当前回合，等待平台返回最终回执，勿重复下发或调用 complete_task。',
       isError: true,
     }
   }

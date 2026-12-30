@@ -80,6 +80,89 @@ test('REST 直发:同 clientTaskId 重复提交返回同一任务,仅一行根',
   assert.equal(rootCount(f), 1, '不得新增根行')
 })
 
+test('直接调用 completeTask 不能越过同一派发中的数控审批', async (t) => {
+  const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+  const f = fixture()
+  const runtime = new AbortController()
+  t.after(async () => {
+    runtime.abort()
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const task = await f.manager.submitChannelTask({ channelId: f.channel.id, title: '审批中' })
+  const pending = getToolApprovals().request(task.assigneeId, 'recipe:pending', 'dcw', 'test', {
+    executionScope: {
+      taskId: task.id, channelId: f.channel.id, agentId: task.assigneeId,
+      assignmentGeneration: task.assignmentGeneration, executionLeaseId: task.executionLeaseId,
+      signal: runtime.signal, assertActive: () => {},
+    },
+  })
+  await assert.rejects(f.manager.completeTask(f.channel.id, task.assigneeId, { taskId: task.id }), {
+    status: 409, code: 'DCW_RECEIPT_PENDING',
+  })
+  assert.equal(getToolApprovals().hasUnsettledDcwForTask(task), true)
+  runtime.abort()
+  assert.equal((await pending).approved, false)
+  assert.equal(getToolApprovals().hasUnsettledDcwForTask(task), false)
+})
+
+for (const action of ['complete', 'terminate'] as const) {
+  test(`人工收口不能抢占本任务及后代的数控审批与回执，允许 ${action}`, { timeout: 10_000 }, async (t) => {
+    const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
+    const { runWithDeferredIndustrialApproval } = await import('../server/services/workshop/agents/industrial/deferred-approval')
+    const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+    const { SessionLoops } = await import('../server/services/workshop/runtime/session-loop')
+    const f = fixture()
+    const runtime = new AbortController()
+    const finish = Promise.withResolvers<undefined>()
+    t.after(async () => {
+      finish.resolve(undefined)
+      runtime.abort()
+      await f.manager.shutdown()
+      f.db.close()
+    })
+    const actor = { id: 'user-1', role: 'user' }
+    const channelId = f.channel.id
+    const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+    const assigneeId = members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+    const base = { channelId, sessionId, assigneeId, state: 'WORKING' }
+    const root = f.repos.tasks.create({ ...base, title: '根任务' })
+    const child = f.repos.tasks.create({ ...base, title: '子任务', parentId: root.id })
+    const leaf = f.repos.tasks.create({ ...base, title: '下发', parentId: child.id, executionLeaseId: 'lease' })
+    const approvals = getToolApprovals()
+    const stop = t.mock.method(SessionLoops.prototype, 'stopTask')
+    const request = await runWithExecutionScope({
+      channelId, taskId: leaf.id, agentId: assigneeId, assignmentGeneration: leaf.assignmentGeneration,
+      executionLeaseId: 'lease', signal: runtime.signal, runtimeSignal: runtime.signal, assertActive: () => {},
+    }, () => runWithDeferredIndustrialApproval({ tool: 'recipe_trial', sessionId, assertActive: () => {} }, async () => {
+      const decision = await approvals.request(assigneeId, 'recipe:trial', 'dcw', 'test')
+      if (decision.approved) await finish.promise
+      return { text: decision.comment, isError: !decision.approved }
+    }))
+    const id = JSON.parse(request.text).approval_id
+    const resolve = (taskId: string, kind: 'complete' | 'terminate') =>
+      f.manager.resolveSessionTask(channelId, sessionId, taskId, { action: kind, note: '人工验收' }, actor)
+    const checkBlocked = async () => {
+      for (const target of [leaf, root]) {
+        await assert.rejects(resolve(target.id, 'complete'), { status: 409, code: 'DCW_RECEIPT_PENDING' })
+      }
+      assert.equal(stop.mock.callCount(), 0)
+      for (const item of [root, child, leaf]) assert.equal(f.repos.tasks.findById(item.id)?.state, 'WORKING')
+    }
+    await checkBlocked()
+    assert.equal(approvals.findPending(id)?.status, 'pending')
+    if (action === 'complete') {
+      approvals.decide(id, true, 'ok')
+      await checkBlocked()
+      finish.resolve(undefined)
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    assert.equal((await resolve(root.id, action)).state, action === 'complete' ? 'COMPLETED' : 'CANCELED')
+    assert.equal(approvals.findPending(id), undefined)
+    for (const item of [child, leaf]) assert.equal(f.repos.tasks.findById(item.id)?.state, 'CANCELED')
+  })
+}
+
 test('对话链路:同会话同 clientTaskId 重复提交返回同一任务', async (t) => {
   const f = fixture()
   t.after(async () => {
@@ -99,6 +182,30 @@ test('对话链路:同会话同 clientTaskId 重复提交返回同一任务', as
   })
   assert.equal(second.id, first.id)
   assert.equal(rootCount(f), 1)
+})
+
+test('自动建会话的任务并发提交和丢包重试共用首个会话与根任务', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const request = {
+    channelId: f.channel.id, actor: { id: 'user-1', role: 'user' },
+    title: '自动建会话', clientTaskId: 'cli-auto',
+  }
+  const send = () => f.manager.submitChannelConversationTask(request)
+  const [first, concurrent] = await Promise.all([send(), send()])
+  assert.ok(first.sessionId)
+  assert.equal(concurrent.id, first.id)
+  const retry = await send()
+  assert.equal(retry.id, first.id)
+  assert.equal(retry.sessionId, first.sessionId)
+  await assert.rejects(f.manager.submitChannelConversationTask({
+    ...request, actor: { id: 'another-user', role: 'user' },
+  }))
+  assert.equal(rootCount(f), 1)
+  assert.equal(f.manager.listChannelSessions(f.channel.id).length, 1)
 })
 
 test('归属冲突:同 clientTaskId 落到不同会话 → 409', async (t) => {
@@ -235,8 +342,9 @@ for (const action of ['fail', 'cancel', 'pause-cancel-resume', 'human-complete',
     })
     const second = await f.manager.submitSessionTask({ ...request, title: '[mock:simple] 下一根' })
     const tasks = () => f.manager.listSessionTasks(channelId, sessionId)
-    const deadline = Date.now() + 8_000
     const waitUntil = async (predicate: () => boolean) => {
+      // 子任务创建与后继任务完成是两次独立等待。中间控制操作不占用后者的期限。
+      const deadline = Date.now() + 8_000
       while (!predicate() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
       assert.ok(predicate(), JSON.stringify(tasks().map(t => [t.title, t.state])))
     }

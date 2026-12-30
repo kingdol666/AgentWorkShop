@@ -19,6 +19,7 @@ import { assertRootBudgetActive, RootBudgetExhaustedError, rootEntryBudgetMs } f
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
 import { ExecutionTurnSettled, type ExecutionScope } from '../../agents/execution-scope'
+import { getToolApprovals } from '../../agents/tool-approvals'
 import { agentBlocksFromParts, normalizeToolLine } from '../../../../../shared/agent-blocks'
 import { createToolCallHeartbeat } from './message-watchdog'
 
@@ -518,7 +519,9 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         && taskId && this.role === 'worker' && taskKind === 'assign'
         && this.assignmentFenceOk(taskId, fence)) {
         const after = this.deps.taskEngine.get(taskId)
-        if (after && after.assigneeId === this.agentId && after.state === 'WORKING') {
+        // 异步数控工具可能等待审批或执行回执。此时文本不能代替交付，空回复也不代表失败。
+        if (after && after.assigneeId === this.agentId && after.state === 'WORKING'
+          && !getToolApprovals().hasUnsettledDcwForTask(after)) {
           const deliverable = after.artifacts.find(isSubstantiveTaskArtifact)
           // 工具面可靠的 harness 不把最终文本当交付物；只有显式声明兜底能力的引擎
           // （codex/dsh 的 MCP 桥不稳）才允许最终文本代录交付物。
@@ -665,7 +668,6 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 由调度器 reassign/新 assign 驱动,重投只会空转(启动即被终态检查消费)。
       if (interrupted && taskId && fence?.generation != null && fence.leaseId) {
         try {
-          const { getToolApprovals } = await import('../../agents/tool-approvals')
           getToolApprovals().cancelPendingForTask(taskId, '任务执行已中止,审批失效,指令未执行', {
             agentId: this.agentId,
             assignmentGeneration: fence.generation,

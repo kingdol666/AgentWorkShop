@@ -8,6 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SchedulerLoop } from '../server/services/workshop/runtime/scheduler-loop'
+import { getToolApprovals } from '../server/services/workshop/agents/tool-approvals'
 
 function makeLoop() {
   const lead = {
@@ -58,4 +59,28 @@ test('G006-9 停滞规则跳过暂停的 WORKING 任务（不 notify、不 compl
   assert.deepEqual(loop.ruleEngine(snapshot(t0)), [])
   assert.deepEqual(loop.ruleEngine(snapshot(t0 + 5000)), [])
   assert.deepEqual(loop.ruleEngine(snapshot(t0 + 10000)), [], '暂停任务不得被停滞规则自动收口')
+})
+
+test('等待数控审批的子任务不被停滞规则收回，拒绝后恢复正常计时', async () => {
+  const loop = makeLoop() as unknown as { ruleEngine: (s: unknown) => Array<{ kind: string }> }
+  const task = { ...pausedTask(), pausedAt: undefined, parentId: 'root', assignmentGeneration: 3, executionLeaseId: 'current' }
+  const snapshot = (now: number) => ({ tick: 1, now, tasks: [task], members: [], activeRootId: null })
+  const t0 = Date.now()
+  const runtime = new AbortController()
+  const pending = getToolApprovals().request(task.assigneeId, 'recipe:test', 'dcw', 'trial', {
+    executionScope: {
+      taskId: task.id, channelId: task.channelId, agentId: task.assigneeId,
+      assignmentGeneration: task.assignmentGeneration, executionLeaseId: task.executionLeaseId,
+      signal: runtime.signal, assertActive: () => {},
+    },
+  })
+  try {
+    for (const delta of [0, 5000, 10000]) assert.deepEqual(loop.ruleEngine(snapshot(t0 + delta)), [])
+  }
+  finally {
+    runtime.abort()
+    assert.equal((await pending).approved, false)
+  }
+  assert.equal(loop.ruleEngine(snapshot(t0 + 15000))[0]?.kind, 'notify')
+  assert.equal(loop.ruleEngine(snapshot(t0 + 20000))[0]?.kind, 'cancel')
 })

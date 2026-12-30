@@ -105,7 +105,7 @@ test('readLock: 正常解析,损坏与越界端口忽略', () => {
 test('buildCandidates: 锁文件 > PORT env > config.yml > 默认,AW_HOME 抑制全局 home 锁', async () => {
   const upstream = await startUpstream()
   const { proj } = makeProj(upstream.port)
-  const cands = buildCandidates({ cwd: proj, env: { AW_HOME: join(proj, 'no-such-home'), PORT: '3999' }, defaults: ['3000', '3001'] })
+  const cands = buildCandidates({ cwd: proj, env: { AW_HOME: join(proj, 'no-such-home'), PORT: '3999' } })
   const sources = cands.map(c => c.source)
   assert.ok(sources[0].startsWith('lock:'), `首候选应是 repo 锁: ${sources[0]}`)
   assert.ok(sources.some(s => s === 'env:PORT'))
@@ -117,7 +117,7 @@ test('buildCandidates: 锁文件 > PORT env > config.yml > 默认,AW_HOME 抑制
 
   // 无 config.yml 的裸目录:默认端口兜底必须出现
   const bare = mkdtempSync(join(tmpdir(), 'awmcp-bare-'))
-  const cands2 = buildCandidates({ cwd: bare, env: { AW_HOME: join(bare, 'no-such-home') }, defaults: ['3000', '3001'] })
+  const cands2 = buildCandidates({ cwd: bare, env: { AW_HOME: join(bare, 'no-such-home') } })
   assert.ok(cands2.map(c => c.source).includes('default:3000'))
   rmSync(bare, { recursive: true, force: true })
   await upstream.close()
@@ -166,7 +166,7 @@ test('tools/list: ≥30 个工具、名字唯一、schema 均为 object', async 
   assert.ok(names.length >= 30, `工具数 ${names.length} 应 ≥30`)
   assert.equal(new Set(names).size, names.length, '工具名必须唯一')
   for (const t of res.result.tools) assert.equal(t.inputSchema.type, 'object')
-  assert.ok(buildToolDefs().every(d => typeof d.run === 'function'))
+  assert.ok(buildToolDefs().every((d: { run: unknown }) => typeof d.run === 'function'))
 })
 
 test('initialize / ping / 通知 / 未知方法', async () => {
@@ -186,18 +186,18 @@ test('工具全链:懒登录 → 带鉴权调用 → 数据返回', async () => 
   const upstream = await startUpstream()
   const state = createState({ env: { AW_BASE_URL: `http://127.0.0.1:${upstream.port}`, AW_EMAIL: 'a@b.c', AW_PASSWORD: 'pw123', AW_MCP_ENABLED: 'true' } })
   const login = await handleMessage(state, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aw_login', arguments: {} } }) as { result: { content: Array<{ text: string }>, isError?: boolean } }
-  assert.ok(!login.result.isError, `登录应成功: ${login.result.content[0].text}`)
+  assert.ok(!login.result.isError, `登录应成功: ${login.result.content[0]!.text}`)
   assert.equal(state.token, 'tok-123')
 
   const create = await handleMessage(state, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'aw_line_create', arguments: { name: '测试线' } } }) as { result: { content: Array<{ text: string }>, isError?: boolean } }
-  assert.ok(!create.result.isError, `建线应成功: ${create.result.content[0].text}`)
-  const data = JSON.parse(create.result.content[0].text)
+  assert.ok(!create.result.isError, `建线应成功: ${create.result.content[0]!.text}`)
+  const data = JSON.parse(create.result.content[0]!.text)
   assert.equal(data.line.name, '测试线')
   assert.ok(upstream.sawAuth(), '上游应看到 Authorization 头')
 
   const list = await handleMessage(state, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'aw_line_list', arguments: {} } }) as { result: { content: Array<{ text: string }>, isError?: boolean } }
   assert.ok(!list.result.isError)
-  assert.ok(JSON.parse(list.result.content[0].text)[0].name.includes('测试'))
+  assert.ok(JSON.parse(list.result.content[0]!.text)[0].name.includes('测试'))
   await upstream.close()
 })
 
@@ -206,25 +206,32 @@ test('未鉴权:错误文本给出可执行的补救指引', async () => {
   const state = createState({ env: { AW_BASE_URL: `http://127.0.0.1:${upstream.port}`, AW_MCP_ENABLED: 'true' } })
   const res = await handleMessage(state, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aw_line_list', arguments: {} } }) as { result: { isError: boolean, content: Array<{ text: string }> } }
   assert.equal(res.result.isError, true)
-  assert.match(res.result.content[0].text, /aw_login|AW_EMAIL/)
+  assert.match(res.result.content[0]!.text, /aw_login|AW_EMAIL/)
   await upstream.close()
 })
 
-test('断线重发现:实例换端口后下一次调用自动接上', async () => {
+test('断线重发现:换端口后公开请求自动恢复，身份请求须显式重新登录', async (t) => {
   const u1 = await startUpstream()
   const { proj, lockPath } = makeProj(u1.port)
   const state = createState({ env: { AW_HOME: join(proj, 'no-such-home'), AW_EMAIL: 'a@b.c', AW_PASSWORD: 'pw123', AW_MCP_ENABLED: 'true' }, cwd: proj })
   const r1 = await handleMessage(state, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aw_status', arguments: {} } }) as { result: { isError?: boolean, content: Array<{ text: string }> } }
-  assert.ok(!r1.result.isError, `首次 aw_status 应命中: ${r1.result.content[0].text.slice(0, 300)}`)
+  assert.ok(!r1.result.isError, `首次 aw_status 应命中: ${r1.result.content[0]!.text.slice(0, 300)}`)
 
   await u1.close()
   const u2 = await startUpstream()
+  t.after(() => u2.close())
   writeFileSync(lockPath, JSON.stringify({ pid: process.pid, port: u2.port, mode: 'prod:repo' }))
 
-  const r2 = await handleMessage(state, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'aw_line_list', arguments: {} } }) as { result: { isError?: boolean, content: Array<{ text: string }> } }
-  assert.ok(!r2.result.isError, `换端口后应自动重连: ${r2.result.content[0].text.slice(0, 300)}`)
-  assert.ok(u2.hits.some(h => h.includes('/api/workshop/dcw/lines')), '请求应落到新实例')
-  await u2.close()
+  const setup = await apiCall(state, 'GET', '/api/users/setup-status', undefined, { auth: false })
+  assert.ok(setup.ok)
+  assert.ok(u2.hits.includes('GET /api/users/setup-status'))
+  await assert.rejects(apiCall(state, 'GET', '/api/workshop/dcw/lines'), /平台地址已变化/)
+  assert.equal((await state.login()).ok, false)
+  assert.equal(u2.sawAuth(), false)
+  assert.ok(!u2.hits.includes('POST /api/users/login'))
+  assert.ok((await state.login('a@b.c', 'pw123')).ok)
+  assert.ok((await apiCall(state, 'GET', '/api/workshop/dcw/lines')).ok)
+  assert.equal(u2.sawAuth(), true)
   rmSync(proj, { recursive: true, force: true })
 })
 
@@ -234,9 +241,9 @@ test('aw_request 逃生舱:仅放行 /api/ 前缀', async () => {
   const evil = await handleMessage(state, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aw_request', arguments: { method: 'GET', path: 'http://evil.example/api/x' } } }) as { result: { isError: boolean } }
   assert.equal(evil.result.isError, true)
   const good = await handleMessage(state, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'aw_request', arguments: { method: 'GET', path: '/api/workshop/plugins' } } }) as { result: { isError?: boolean, content: Array<{ text: string }> } }
-  assert.ok(!good.result.isError, `应放行 /api/ 路径: ${good.result.content[0].text.slice(0, 200)}`)
+  assert.ok(!good.result.isError, `应放行 /api/ 路径: ${good.result.content[0]!.text.slice(0, 200)}`)
   // 裸 defineEventHandler(无信封)端点的载荷须原样透出(信封嗅探)
-  const raw = JSON.parse(good.result.content[0].text)
+  const raw = JSON.parse(good.result.content[0]!.text)
   assert.equal(raw.plugins?.[0]?.name, 'demo')
   await upstream.close()
 })
@@ -257,10 +264,10 @@ test('MCP 集成开关:停用时除 aw_status 外全部工具被拒(指引去系
   const state = createState({ env: { AW_BASE_URL: `http://127.0.0.1:${upstream.port}`, AW_HOME: join(tmpdir(), `no-home-${Date.now()}`) } }) // AW_HOME 指向空配置根 → 停用
   const status = await handleMessage(state, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aw_status', arguments: {} } }) as { result: { isError?: boolean, content: Array<{ text: string }> } }
   assert.ok(!status.result.isError, 'aw_status 必须始终放行(自诊断)')
-  assert.equal(JSON.parse(status.result.content[0].text).mcpEnabled, false)
+  assert.equal(JSON.parse(status.result.content[0]!.text).mcpEnabled, false)
   const blocked = await handleMessage(state, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'aw_line_list', arguments: {} } }) as { result: { isError: boolean, content: Array<{ text: string }> } }
   assert.equal(blocked.result.isError, true)
-  assert.match(blocked.result.content[0].text, /系统设置|AW_MCP_ENABLED/)
+  assert.match(blocked.result.content[0]!.text, /系统设置|AW_MCP_ENABLED/)
   await upstream.close()
 })
 
@@ -270,7 +277,7 @@ test('MCP 集成开关:runtime-settings.json 文件路径生效(env AW_HOME=配�
   writeFileSync(join(proj, 'runtime-settings.json'), JSON.stringify({ version: 1, overrides: { 'mcp.enabled': true } }))
   const state = createState({ env: { AW_BASE_URL: `http://127.0.0.1:${upstream.port}`, AW_HOME: proj, AW_TOKEN: 'tok-123' }, cwd: proj })
   const st = await handleMessage(state, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aw_status', arguments: {} } }) as { result: { content: Array<{ text: string }> } }
-  assert.equal(JSON.parse(st.result.content[0].text).mcpEnabled, true, '文件配置应生效')
+  assert.equal(JSON.parse(st.result.content[0]!.text).mcpEnabled, true, '文件配置应生效')
   const list = await handleMessage(state, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'aw_line_list', arguments: {} } }) as { result: { isError?: boolean } }
   assert.ok(!list.result.isError, '启用后工具应放行')
   rmSync(proj, { recursive: true, force: true })

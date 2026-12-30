@@ -2,6 +2,7 @@
  * mcp/catalog/legacy-tools.mjs —— 既有 aw 工业 MCP 工具的无损迁移(原名/原参/原返回契约)。
  * 统一以 rt(会话 state 扩展)访问平台,与 stdio 和插件 Streamable HTTP 共用同一实现。
  */
+import { randomUUID } from 'node:crypto'
 import { queryOf, omit, pick, obj, s, b, n, i, arr, rec, en, ok, fail } from './helpers.mjs'
 import { INVOKE_TIMEOUT_MS } from './http.mjs'
 
@@ -89,16 +90,17 @@ function buildLegacyTools() {
           if (r.ok) setup = r.data
         }
         catch { setup = null }
+        const authed = Boolean(rt.token && (!rt._tokenBase || rt._tokenBase === report.hit.base))
         return ok({
           base: report.hit.base,
           port: rt.port,
           discoveredVia: report.hit.source,
           health: report.hit.health,
           needsSetup: setup?.needsSetup ?? null,
-          authed: Boolean(rt.token),
+          authed,
           mcpEnabled: rt.isMcpEnabled(),
           mcpEnableHint: '系统设置 → MCP 集成 → 启动 MCP 集成(或 MCP 适配插件面板开启,或 env AW_MCP_ENABLED=true)',
-          user: rt.user,
+          user: authed ? rt.user : null,
           candidates: report.candidates,
           ...rt.statusExtra(),
         })
@@ -113,10 +115,7 @@ function buildLegacyTools() {
       }),
       routes: [{ method: 'POST', path: '/api/users/login' }],
       run: async (args, rt) => {
-        const email = args?.email ?? rt.env?.AW_EMAIL
-        const password = args?.password ?? rt.env?.AW_PASSWORD ?? rt.env?.AW_PASS
-        if (!email || !password) return fail('缺少凭据:请传 email/password,或设置 AW_EMAIL/AW_PASSWORD 环境变量。')
-        const r = await rt.login(email, password)
+        const r = await rt.login(args?.email, args?.password)
         if (!r.ok) return fail(r.message)
         return ok({ user: r.user, authed: true })
       },
@@ -463,6 +462,7 @@ function buildLegacyTools() {
       description: '向频道下达任务。传 sessionId 复用本频道已有可写会话，省略则新建会话。goal 模式通过 modeConfig.goalCriteria 指定验收判据。',
       inputSchema: obj({
         channelId: s('频道 id'), title: s('任务标题'),
+        clientTaskId: s('任务幂等键。调用方重试同一任务时应复用原键，省略则为本次调用生成新键', { minLength: 1, maxLength: 128, pattern: '\\S' }),
         sessionId: s('可选：本频道已有可写会话 id，可从 aw_sessions_list 获取', { minLength: 1, pattern: '\\S' }),
         parts: arr('任务书分段 [{text}]', rec('任务分段')),
         mode: s('执行模式(如 goal)'),
@@ -471,8 +471,18 @@ function buildLegacyTools() {
       run: async (args, rt) => {
         const { channelId, ...body } = args
         if (body.sessionId !== undefined && (typeof body.sessionId !== 'string' || !body.sessionId.trim())) return fail('sessionId 必须为非空字符串')
-        const r = await rt.callPlatform('POST', `/api/workshop/channels/${channelId}/tasks`, body)
-        if (!r.ok) return fail(`下达失败 → HTTP ${r.status}: ${r.message}`)
+        if (body.clientTaskId === undefined) body.clientTaskId = randomUUID()
+        if (typeof body.clientTaskId !== 'string' || !body.clientTaskId.trim() || body.clientTaskId.length > 128) return fail('clientTaskId 必须为 1–128 字符的非空字符串')
+        const uncertain = `任务结果未确认，请先查任务列表，重试须复用 clientTaskId=${body.clientTaskId}`
+        let r
+        try {
+          r = await rt.callPlatform('POST', `/api/workshop/channels/${encodeURIComponent(channelId)}/tasks`, body)
+        }
+        catch (err) {
+          return fail(`${uncertain}：${err?.message ?? String(err)}`)
+        }
+        if (r.ok ? !r.data?.id : !r.status) return fail(uncertain)
+        if (!r.ok) return fail(`下达失败 → HTTP ${r.status}: ${r.message} (clientTaskId=${body.clientTaskId})`)
         return ok(r.data)
       },
     },

@@ -652,6 +652,34 @@ test('trusted clone session wins over stale message metadata', { timeout: 5000 }
   finally { await f.cleanup() }
 })
 
+for (const event of [undefined, deliverableEvent]) {
+  test(`a deferred DCW approval survives assign turn settlement with ${event ? 'an artifact' : 'no output'}`, { timeout: 5000 }, async () => {
+    const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
+    const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+    const { runWithDeferredIndustrialApproval } = await import('../server/services/workshop/agents/industrial/deferred-approval')
+    const f = fixture({ event })
+    try {
+      f.runtime.start()
+      const { executionScope, signal } = await f.runStarted.promise
+      assert.ok(executionScope)
+      const approval = await runWithExecutionScope({ ...executionScope, runtimeSignal: signal }, () => runWithDeferredIndustrialApproval({
+        tool: 'recipe_trial', sessionId: 'test', assertActive: () => {},
+      }, async () => {
+        const result = await getToolApprovals().request('worker', 'recipe:trial', 'dcw', 'test')
+        return { text: result.comment }
+      }))
+      const id = JSON.parse(approval.text).approval_id
+      f.finishRun.resolve(undefined)
+      await f.runtime.processed.promise
+      assert.equal(f.completions, 0)
+      assert.equal(f.task.state, 'WORKING')
+      assert.equal(getToolApprovals().findPending(id)?.status, 'pending')
+      getToolApprovals().decide(id, false, 'test cleanup')
+    }
+    finally { await f.cleanup() }
+  })
+}
+
 test('an uninterrupted output still completes, relays, harvests and consumes', { timeout: 5000 }, async () => {
   const f = fixture({ event: statusEvent, extraEvent: deliverableEvent })
   try {

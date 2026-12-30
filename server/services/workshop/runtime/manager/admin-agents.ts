@@ -13,6 +13,7 @@ import { AppError } from '../../../../utils/errors'
 import { DEFAULT_HARNESS_ID } from '../../../../../shared/harness-defaults'
 import { TEAM_AGENT_ID } from '../../db/memory.repo'
 import { assertHarnessUsable } from '../../agents/harness-availability'
+import { getToolApprovals } from '../../agents/tool-approvals'
 import { HARNESS_REGISTRY, harnessToolSurface } from '../../agents/registry'
 import { assertSpawnConfigAllowed, assertSpawnConfigPatchAllowed, type SpawnActor } from '../../agents/harness-spawn-policy'
 import { applyProfileToConfig, profileSelectionChanged } from '../../agent-prefabs/profile'
@@ -1615,12 +1616,11 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       throw new AppError(409, 'TASK_TERMINAL', 'FAILED 任务只能重试或终止，不能标记完成')
     }
 
-    const settle = async (canceled: WorkspaceTask[], reason: string): Promise<void> => {
+    const settle = (canceled: WorkspaceTask[], reason: string): void => {
       for (const item of canceled) {
         this.runtimeOf(channelId, item.assigneeId)?.abortTask(item.id)
         this.wakeAgent(channelId, item.assigneeId)
         try {
-          const { getToolApprovals } = await import('../../agents/tool-approvals')
           getToolApprovals().cancelPendingForTask(item.id, reason, {
             agentId: item.assigneeId,
             ...(item.assignmentGeneration != null ? { assignmentGeneration: item.assignmentGeneration } : {}),
@@ -1633,22 +1633,37 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
 
     if (input.action === 'terminate') {
       const canceled = ops.cancelTaskTreeInternal(taskId, user.id, 'HUMAN_TERMINATE')
-      await settle(canceled, '任务已被人工终止，审批失效，指令未执行')
+      settle(canceled, '任务已被人工终止，审批失效，指令未执行')
       ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 终止了任务「${task.title}」：${note}`)
       this.getSessionContextService().refresh(sessionId)
       return engine.get(taskId) ?? task
     }
 
-    // 人工收口不应触发下一轮自动执行。
+    // 先同步检查整个受影响子树，再停止循环和取消后代。审批通过至回读完成之间也不能人工完成。
+    const children = new Map<string, WorkspaceTask[]>()
+    for (const item of engine.list(channelId)) {
+      if (!item.parentId) continue
+      const siblings = children.get(item.parentId) ?? []
+      siblings.push(item)
+      children.set(item.parentId, siblings)
+    }
+    const active = (item: WorkspaceTask) => !['COMPLETED', 'FAILED', 'CANCELED'].includes(item.state)
+    const childRoots = (children.get(taskId) ?? []).filter(active)
+    const approvals = getToolApprovals()
+    const affected = [task, ...childRoots]
+    for (const item of affected) {
+      if (active(item) && approvals.hasUnsettledDcwForTask(item)) {
+        throw new AppError(409, 'DCW_RECEIPT_PENDING', '本任务或其子任务的数控审批或执行尚未结束，请等待最终回执后再完成任务。')
+      }
+      // 与 cancelTree 保持一致，到达已终态的中间节点仍需检查其后代。
+      if (item.id !== taskId) affected.push(...(children.get(item.id) ?? []))
+    }
     this.sessionLoops.stopTask(taskId)
-    // complete：取消未终态子树（逐层找直接子任务，cancelTree 处理各自后代）
-    const all = engine.list(channelId)
-    const childRoots = all.filter(t => t.parentId === taskId && !['COMPLETED', 'FAILED', 'CANCELED'].includes(t.state))
     const canceled: WorkspaceTask[] = []
     for (const child of childRoots) {
       canceled.push(...engine.cancelTree(child.id, user.id, 'HUMAN_COMPLETE_CASCADE'))
     }
-    await settle(canceled, '父任务已被人工完成，子任务取消，审批失效')
+    settle(canceled, '父任务已被人工完成，子任务取消，审批失效')
     this.runtimeOf(channelId, task.assigneeId)?.abortTask(taskId)
 
     const artifacts = [
@@ -1678,7 +1693,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
       progress: 100,
     })
     const completed = engine.transition(taskId, 'COMPLETED', user.id)
-    await settle([completed], '任务已被人工完成，审批失效')
+    settle([completed], '任务已被人工完成，审批失效')
     ops.appendSessionSystemMessage(channelId, sessionId, `${this.displayNameOf(user.id)} 标记任务「${task.title}」完成：${note}`)
     this.getSessionContextService().refresh(sessionId)
     return engine.get(taskId) ?? completed

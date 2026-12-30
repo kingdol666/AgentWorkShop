@@ -18,7 +18,7 @@ import { ensureDataDir } from '@/shared/config/home.mjs'
 import { AppError, ErrorCodes } from '../../../utils/errors'
 import { getDcwProductRepo } from './dcw-product.repo'
 import { getDcwNodeRepo } from './dcw-node.repo'
-import { writeTolerance } from './dcw-runtime'
+import { invalidateDcwBinding, writeTolerance } from './dcw-runtime'
 import { getRecipeRollBackRepo } from './recipe-rollback.repo'
 import { getAmlRuntime } from '../aml/runtime'
 import { getDaqNodeRepo } from '../daq/daq-node.repo'
@@ -73,7 +73,7 @@ export interface DcwWriteHistoryEntry {
  * (节点才是真实下发 PLC 的执行体;模板仅分类)。templateRef 为展示冗余,
  * 缺失时按节点自动补全。配方级窗口须 min <= value <= max。
  */
-const normParams = (params: RecipeParam[] | undefined, lineId = '', bindUnassigned = true): RecipeParam[] =>
+const normParams = (params: RecipeParam[] | undefined, lineId = ''): RecipeParam[] =>
   (params ?? [])
     .filter(p => p && Number.isFinite(Number(p.value)))
     .map((p) => {
@@ -90,14 +90,8 @@ const normParams = (params: RecipeParam[] | undefined, lineId = '', bindUnassign
       const node = getDcwNodeRepo().byId(nodeId)
       if (!node) throw new AppError(404, ErrorCodes.NOT_FOUND, `配方参数绑定的控制节点不存在: ${nodeId}`)
       // 产线隔离硬约束:参数节点必须属于配方产线;未分配节点自动收编,跨线节点拒绝
-      if (lineId) {
-        if (!node.lineId) {
-          if (bindUnassigned) node.lineId = lineId
-        }
-        else if (node.lineId !== lineId) {
-          throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `参数节点「${node.name}」属于其他产线,不可挂入本产线配方(产线隔离)`)
-        }
-      }
+      if (lineId && node.lineId && node.lineId !== lineId)
+        throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `参数节点「${node.name}」属于其他产线,不可挂入本产线配方(产线隔离)`)
       const label = node.name
       const out: RecipeParam = { nodeId, templateRef: node.templateRef, value: Number(p.value) }
       const min = p.min == null ? undefined : Number(p.min)
@@ -126,6 +120,20 @@ const normParams = (params: RecipeParam[] | undefined, lineId = '', bindUnassign
       }
       return out
     })
+
+/** 整份配方校验完再挂线。自动挂线同样使旧设定、在途读写和保写观测失效。 */
+function bindUnassignedControls(params: RecipeParam[], lineId: string) {
+  if (!lineId) return
+  let changed = false
+  for (const param of params) {
+    const node = getDcwNodeRepo().byId(param.nodeId)!
+    if (node.lineId) continue
+    node.lineId = lineId
+    invalidateDcwBinding(node)
+    changed = true
+  }
+  if (changed) getDcwNodeRepo().flushNow()
+}
 
 /**
  * 配方级数采监控窗口归一化:绑定数采节点(必填),产线隔离守卫
@@ -301,6 +309,7 @@ class DcwRecipeRepo {
       createdAt: now,
       updatedAt: now,
     }
+    bindUnassignedControls(params, product.lineId)
     this.recipes.push(recipe)
     this.flushRecipes()
     return recipe
@@ -323,21 +332,14 @@ class DcwRecipeRepo {
     }
     const switchingProduct = product !== undefined
     const params = patch.params === undefined
-      ? switchingProduct ? normParams(r.params, lineId, false) : undefined
-      : normParams(patch.params, lineId, false)
+      ? switchingProduct ? normParams(r.params, lineId) : undefined
+      : normParams(patch.params, lineId)
     const daqWindows = patch.daqWindows === undefined
       ? switchingProduct ? normDaqWindows(r.daqWindows, lineId, false) : undefined
       : normDaqWindows(patch.daqWindows, lineId, false)
     const opIntervalMs = patch.opIntervalMs === undefined ? undefined : normOpIntervalMs(patch.opIntervalMs)
 
-    let dcwBindingsChanged = false
-    for (const param of params ?? []) {
-      const node = getDcwNodeRepo().byId(param.nodeId)!
-      if (lineId && !node.lineId) {
-        node.lineId = lineId
-        dcwBindingsChanged = true
-      }
-    }
+    bindUnassignedControls(params ?? [], lineId)
     let daqBindingsChanged = false
     for (const window of daqWindows ?? []) {
       const node = getDaqNodeRepo().byId(window.nodeId)!
@@ -346,7 +348,6 @@ class DcwRecipeRepo {
         daqBindingsChanged = true
       }
     }
-    if (dcwBindingsChanged) getDcwNodeRepo().flushNow()
     if (daqBindingsChanged) getDaqNodeRepo().flushNow()
 
     if (product) {

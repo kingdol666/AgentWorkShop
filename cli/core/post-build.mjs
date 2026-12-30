@@ -10,11 +10,12 @@
 //   因此这里在 nuxt build **返回之后**再做一遍,并且**校验失败即报错**,
 //   把"静默失效"变成"构建失败"。
 //
-// 三件事:
+// 四件事:
 //   ① import-meta 占位符补丁(必须命中,否则产物不可启动)
 //   ② 随产物分发的外置资产:prompts / schema.json / AML python 资产
 //      (运行时经 fs 读取,nitro 不会打包它们)
-//   ③ 结果汇报(便于 CI 与排障)
+//   ③ 生产入口在启动 Nitro 之前预加载重依赖
+//   ④ 结果汇报(便于 CI 与排障)
 // ============================================================
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,6 +38,21 @@ function optimizerAssetsReady(dir) {
   return OPTIMIZER_PY_FILES.every(file => existsSync(join(dir, file)))
 }
 
+function installProductionEntry(outputRoot) {
+  const entry = join(outputRoot, 'server', 'index.mjs')
+  const original = join(outputRoot, 'server', 'aw-nitro.mjs')
+  // 入口模板的相对导入只在打包目录成立。不要把模板作为 CLI 模块执行。
+  const wrapper = readFileSync(new URL('./production-entry.mjs.tpl', import.meta.url), 'utf8')
+  const current = readFileSync(entry, 'utf8')
+  if (!current.startsWith('// AgentWorkShop production bootstrap')) {
+    copyFileSync(entry, original)
+  }
+  else if (!existsSync(original)) {
+    throw new Error('[build] 原始 Nitro 入口 aw-nitro.mjs 缺失，请重新构建')
+  }
+  if (current !== wrapper) writeFileSync(entry, wrapper)
+}
+
 /**
  * 产物完整性:入口 + 全部外置运行时资产都在。
  * `aw start` 用它判断能否跳过构建 —— 缺少 Python worker 时必须在启动前失败。
@@ -44,6 +60,7 @@ function optimizerAssetsReady(dir) {
 export function outputAssetsReady(root) {
   const asDir = join(root, '.output', '.AgentWorkShop')
   return existsSync(join(root, '.output', 'server', 'index.mjs'))
+    && existsSync(join(root, '.output', 'server', 'aw-nitro.mjs'))
     && existsSync(join(asDir, 'prompts', 'host-tools.json'))
     && existsSync(join(asDir, 'schema.json'))
     && AML_PY_FILES.every(file => existsSync(join(asDir, 'aml-python', file)))
@@ -132,5 +149,7 @@ export function postBuildArtifacts(root) {
       + '产物启动会抛 ERR_INVALID_FILE_URL_PATH。请检查 .output 是否被其他进程占用或只读。',
     )
   }
+  installProductionEntry(outputRoot)
+  assets.push('production-entry')
   return { patched, alreadyOk, missing, assets }
 }

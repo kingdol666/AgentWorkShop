@@ -26,6 +26,8 @@ export abstract class DaqControllerState extends DaqControllerContracts {
   protected repo = getDaqNodeRepo()
   protected broadcast: BroadcastFn | null = null
   protected timer: NodeJS.Timeout | null = null
+  private sweepPeriodMs = 0
+  private lastSweepWarningAt = Number.NEGATIVE_INFINITY
   /** 边缘运行时注册表(节点 id → 独立运行时;网关统一管理生命周期) */
   protected runtimes = new Map<string, DaqNodeRuntime>()
   /** TSDB 批量缓冲(consumer 攒批 → 定窗刷盘;上限背压,满丢最旧;产线窗口内逐样本打标) */
@@ -97,9 +99,26 @@ export abstract class DaqControllerState extends DaqControllerContracts {
       })()
       this.queueInit.catch(err => log.error('[daq] 管线初始化失败:', err instanceof Error ? err.message : err))
     }
-    if (this.timer) return
-    // 网关扫描周期 250ms(统一调度;节拍判定/互斥在各运行时内部自治)
-    this.timer = setInterval(() => this.sweep(), 250)
+    this.refreshSweepTimer()
+  }
+
+  protected refreshSweepTimer(): void {
+    // 允许 100/200ms 快采的网关以 100ms 扫描，兼顾 500ms 节点。慢驱动和背压不追补。
+    const period = this.minIntervalMs < 250 ? 100 : 250
+    if (this.timer && period === this.sweepPeriodMs) return
+    if (this.timer) clearInterval(this.timer)
+    this.sweepPeriodMs = period
+    let last = performance.now()
+    this.timer = setInterval(() => {
+      const now = performance.now()
+      const gap = Math.round(now - last)
+      last = now
+      if (this.running && this.pipelineReady && gap > 1000 && now - this.lastSweepWarningAt >= 30_000) {
+        this.lastSweepWarningAt = now
+        log.warn(`[daq] 巡检延迟：实际间隔 ${gap}ms，计划 ${period}ms，在途采样 ${this.samplingInFlight}`)
+      }
+      this.sweep()
+    }, period)
     this.timer.unref?.()
   }
 
@@ -144,6 +163,7 @@ export abstract class DaqControllerState extends DaqControllerContracts {
     catch { /* settings 未就绪 → 保持当前值 */ }
     // 节拍变化经 daq.controller 帧回流前端(前端据此重排「趋势图刷新/WS 展示」节拍)
     if (`${this.defaultIntervalMs}|${this.minIntervalMs}|${this.defaultPublishIntervalMs}|${this.minPublishIntervalMs}|${this.queryDisplayIntervalMs}|${this.minQueryDisplayIntervalMs}` !== before) {
+      if (this.timer) this.refreshSweepTimer()
       this.emitController()
     }
   }

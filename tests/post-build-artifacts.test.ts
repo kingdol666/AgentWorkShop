@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ function fixture() {
   const output = join(root, '.output')
   mkdirSync(join(output, 'server', 'chunks', '_'), { recursive: true })
   mkdirSync(join(output, 'server', 'chunks', 'virtual'), { recursive: true })
+  writeFileSync(join(output, 'server', 'index.mjs'), 'import \'./chunks/_/nitro.mjs\'; export default \'ready\'')
   mkdirSync(join(root, '.AgentWorkShop', 'prompts'), { recursive: true })
   mkdirSync(join(root, 'shared', 'config'), { recursive: true })
   mkdirSync(join(root, 'server', 'services', 'workshop', 'aml', 'python'), { recursive: true })
@@ -48,6 +50,96 @@ test('postBuildArtifacts copies and validates all runtime assets', () => {
     assert.match(readFileSync(join(root, '.output', 'server', 'node_modules', 'zod', 'index.js'), 'utf8'), /direct-zod/)
     assert.ok(existsSync(join(root, '.output', '.AgentWorkShop', 'prompts', 'host-tools.json')))
     assert.equal(readFileSync(join(root, '.output', '.AgentWorkShop', 'schema.json'), 'utf8'), '{}')
+  }
+  finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+function boot(root: string, preload = '1', kernel = '') {
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', 'import status from \'./index.mjs\'; console.log(status)'], {
+    cwd: join(root, '.output', 'server'),
+    env: { AW_PRELOAD_MODULES: preload, AW_PI_KERNEL_MODULE: kernel, SystemRoot: process.env.SystemRoot },
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 10_000,
+  })
+  assert.equal(result.status, 0, result.stderr)
+  return result
+}
+
+test('production entry waits for ESM and CJS before Nitro and reuses their caches', () => {
+  const root = fixture()
+  try {
+    const server = join(root, '.output', 'server')
+    const pi = '@earendil-works/pi-coding-agent'
+    const ai = '@earendil-works/pi-ai'
+    for (const name of [pi, ai, 'node-opcua', 'modbus-serial', 'mqtt']) {
+      const dir = join(server, 'node_modules', name)
+      mkdirSync(dir, { recursive: true })
+      if (name === pi) {
+        writeFileSync(join(dir, 'package.json'), JSON.stringify({ exports: { import: './index.mjs' } }))
+        writeFileSync(join(dir, 'index.mjs'), 'await new Promise(r => setTimeout(r, 30)); console.log(\'loaded pi\')')
+      }
+      else if (name === ai) {
+        writeFileSync(join(dir, 'package.json'), JSON.stringify({ exports: { './api/*': { import: './*.mjs' } } }))
+        writeFileSync(join(dir, 'openai-completions.mjs'), `
+          await new Promise(r => setTimeout(r, 30))
+          console.log('loaded provider')
+          export function stream() { throw new Error('preload must never invoke a provider') }
+        `)
+      }
+      else writeFileSync(join(dir, 'index.js'), `console.log('loaded ${name}')`)
+    }
+    writeFileSync(join(server, 'chunks', '_', 'nitro.mjs'), `
+      import { createRequire } from 'node:module'
+      console.log('Nitro startup')
+      await import('${pi}')
+      await import('${ai}/api/openai-completions')
+      for (const name of ['node-opcua', 'modbus-serial', 'mqtt']) createRequire(import.meta.url)(name)
+    `)
+    postBuildArtifacts(root)
+    postBuildArtifacts(root)
+    assert.equal(outputAssetsReady(root), true)
+    const result = boot(root)
+    assert.equal(result.stderr, '')
+    assert.deepEqual(result.stdout.trim().split(/\r?\n/).filter(line => !line.startsWith('[aw-preload]')), [
+      'loaded pi', 'loaded provider', 'loaded node-opcua', 'loaded modbus-serial', 'loaded mqtt', 'Nitro startup', 'ready',
+    ])
+    const skipped = boot(root, '0')
+    assert.match(skipped.stdout, /^Nitro startup/)
+    assert.doesNotMatch(skipped.stdout, /aw-preload/)
+    const custom = boot(root, '1', 'custom-kernel')
+    assert.match(custom.stdout, /Nitro startup\r?\nloaded pi\r?\nloaded provider/)
+    assert.doesNotMatch(custom.stdout, /\[aw-preload\] (?:aw-pi|openai-completions)/)
+    rmSync(join(server, 'aw-nitro.mjs'))
+    assert.equal(outputAssetsReady(root), false)
+    assert.throws(() => postBuildArtifacts(root), /aw-nitro.mjs/)
+  }
+  finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('optional preloads failing never block startup or echo module errors', () => {
+  const root = fixture()
+  try {
+    // Explicit broken exports avoid resolving a globally installed package higher up the path.
+    const modules = join(root, '.output', 'server', 'node_modules')
+    for (const name of ['@earendil-works/pi-coding-agent', 'mqtt', 'modbus-serial']) {
+      mkdirSync(join(modules, name), { recursive: true })
+      writeFileSync(join(modules, name, 'package.json'), JSON.stringify({ exports: './absent.js' }))
+    }
+    const ai = join(modules, '@earendil-works/pi-ai')
+    mkdirSync(ai, { recursive: true })
+    writeFileSync(join(ai, 'package.json'), JSON.stringify({ exports: { './api/*': './absent.js' } }))
+    const dir = join(modules, 'node-opcua')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'index.js'), 'throw new Error(\'private error details\')')
+    postBuildArtifacts(root)
+    const result = boot(root)
+    assert.match(result.stderr, /aw-pi missing \d+ms/)
+    assert.match(result.stderr, /openai-completions missing \d+ms/)
+    assert.match(result.stderr, /node-opcua load-failed \d+ms/)
+    assert.match(result.stderr, /mqtt missing \d+ms/)
+    assert.doesNotMatch(result.stderr, /private error details/)
+    assert.equal(result.stdout.trim(), 'ready')
   }
   finally { rmSync(root, { recursive: true, force: true }) }
 })
