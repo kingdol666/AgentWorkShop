@@ -47,7 +47,7 @@ function sink(label: string): string {
 function context(harness = 'omp'): HostToolBridgeContext {
   return {
     identity: { agentId: `${harness}-agent`, harness, role: 'worker', channelId: 'channel-test', name: 'operator' },
-    state: { currentTaskId: 'task-test', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null },
+    state: { currentTaskId: 'task-test', sessionId: null, sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null },
     getWorkspace: () => null,
   }
 }
@@ -108,9 +108,12 @@ test('correlates repeated actual mock-driver calls without deduplicating attempt
     min: 0, max: 100, decimals: 1, unit: 'bar',
   })
   const host = {
-    repo: { flushNow: () => true, flushDebounced() {} }, writesTotal: 0, writesFailed: 0,
+    repo: { byId: (id: string) => id === node.id ? node : undefined, flushNow: () => true, flushDebounced() {} },
+    writesTotal: 0, writesFailed: 0,
     broadcast: null, emitNodeChanged() {},
   }
+  // 使用生产 bindingGuard 校验当前仓库中的节点身份和绑定版本。
+  Object.setPrototypeOf(host, DcwControllerActuation.prototype)
   const executeWrite = (DcwControllerActuation.prototype as unknown as {
     executeWrite: (this: typeof host, n: typeof node, value: number, tolerance: number, runId: string | null) => Promise<{ ok: boolean }>
   }).executeWrite

@@ -168,10 +168,23 @@ test('协议:同一 worker 并发的第二个 solve → SOLVER_BUSY(单任务互
     assert.equal(busy.ok, false)
     assert.equal(busy.error?.code, 'SOLVER_BUSY')
     const first = await slow
-    assert.equal(first.ok, true)
-    assert.equal((first.result as { status: string }).status, 'optimal')
-    // 互斥解除后同一进程可继续服务
+    assert.equal(first.ok, true, JSON.stringify(first.error))
+    assert.equal((first.result as { status: string } | undefined)?.status, 'optimal')
+    // worker 先发结果帧，再在 finally 释放互斥。只用 ping 等待空闲，不重发求解请求。
+    const deadline = Date.now() + 5000
+    for (let i = 0; ; i++) {
+      const remaining = deadline - Date.now()
+      assert.ok(remaining > 0, '首个 solve 返回后 worker 持续忙碌超过 5 秒')
+      const ping = await slot.send({ protocolVersion: 1, reqId: `idle-${i}`, op: 'ping' }, remaining)
+      assert.equal(ping.ok, true, JSON.stringify(ping.error))
+      const state = ping.result as { pong: boolean, busy: boolean } | undefined
+      assert.equal(state?.pong, true)
+      if (state?.busy === false) break
+      assert.equal(state?.busy, true)
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
     const after = await slot.send({ protocolVersion: 1, reqId: 'after', op: 'solve', payload: { problemIr: mpcIr('proto-after') } }, 10_000)
-    assert.equal((after.result as { status: string }).status, 'optimal')
+    assert.equal(after.ok, true, JSON.stringify(after.error))
+    assert.equal((after.result as { status: string } | undefined)?.status, 'optimal')
   })
 })
