@@ -12,16 +12,18 @@ Optimizer Solver Worker(长驻子进程,NDJSON over stdin/stdout)。
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import traceback
-from typing import Any
+from typing import Any, TextIO
 
 from problems import check_finite, solve_linear_mpc, solve_steady_response
 
 PROTOCOL_VERSION = 1
 
 _emit_lock = threading.Lock()
+_protocol_out: TextIO | None = None
 _state_lock = threading.Lock()
 _cancel = threading.Event()
 _active_req: str | None = None
@@ -30,8 +32,9 @@ _active_req: str | None = None
 def emit(frame: dict[str, Any]) -> None:
     line = json.dumps(frame, ensure_ascii=False, separators=(",", ":")) + "\n"
     with _emit_lock:
-        sys.stdout.write(line)
-        sys.stdout.flush()
+        stream = _protocol_out if _protocol_out is not None else sys.stdout
+        stream.write(line)
+        stream.flush()
 
 
 def log(message: str) -> None:
@@ -120,8 +123,8 @@ def handle(req: dict[str, Any]) -> None:
     emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": False, "error": {"code": "UNKNOWN_OP", "message": f"unknown op: {op}"}})
 
 
-def main() -> None:
-    emit({"protocolVersion": PROTOCOL_VERSION, "type": "ready", "diag": {"pid": __import__("os").getpid(), "python": sys.version.split()[0]}})
+def serve() -> None:
+    emit({"protocolVersion": PROTOCOL_VERSION, "type": "ready", "diag": {"pid": os.getpid(), "python": sys.version.split()[0]}})
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -132,6 +135,19 @@ def main() -> None:
             emit({"protocolVersion": PROTOCOL_VERSION, "reqId": "", "ok": False, "error": {"code": "BAD_JSON", "message": "invalid JSON frame"}})
             continue
         handle(req)
+
+
+def main() -> None:
+    global _protocol_out
+    # OSQP 求解期间会临时将整个进程的 fd 1 指向空设备。在线程启动前复制管道，
+    # 让主线程的 ping/cancel 回执始终能送达；直接导入 handle 时仍使用 sys.stdout。
+    with os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n") as stream:
+        _protocol_out = stream
+        try:
+            serve()
+        finally:
+            with _emit_lock:
+                _protocol_out = None
 
 
 if __name__ == "__main__":

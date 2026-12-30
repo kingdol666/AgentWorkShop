@@ -201,6 +201,50 @@ pending.pop().run()
   ])
 })
 
+test('协议:求解线程静默 fd 1 时仍能以 UTF-8 应答 ping、cancel，且不会泄漏原生输出', { skip }, () => {
+  const output = execFileSync(venvPython, ['-B', '-c', `
+import json, os, sys, threading
+import worker
+from problems import _c_stdout_silenced
+
+silenced = threading.Event()
+resume = threading.Event()
+threads = []
+
+def solve(ir, cancelled):
+    threads.append(threading.current_thread())
+    with _c_stdout_silenced():
+        os.write(1, b"OSQP native output\\n")
+        silenced.set()
+        if not resume.wait(5):
+            raise RuntimeError("no cancel")
+    return {"status": "cancelled" if cancelled() else "optimal"}
+
+def commands():
+    yield json.dumps({"protocolVersion": 1, "reqId": "job", "op": "solve",
+                      "payload": {"problemIr": {"problem": {"template": "linear_mpc_quadratic@1"}}}})
+    if not silenced.wait(5):
+        raise RuntimeError("worker did not silence stdout")
+    yield json.dumps({"protocolVersion": 1, "reqId": "探测", "op": "ping"})
+    yield json.dumps({"protocolVersion": 1, "reqId": "取消", "op": "cancel", "payload": {"reqId": "job"}})
+    resume.set()
+    threads[0].join(5)
+
+worker.solve_linear_mpc = solve
+sys.stdin = commands()
+worker.main()
+`], {
+    cwd: optimizerPythonDir(), encoding: 'utf8', windowsHide: true, timeout: 20_000,
+    env: { ...process.env, PYTHONIOENCODING: 'gbk' },
+  })
+  const frames = output.trim().split('\n').map(line => JSON.parse(line) as SolverResponseFrame & { type?: string })
+  assert.equal(frames[0]?.type, 'ready')
+  assert.deepEqual(frames.slice(1).map(frame => frame.reqId), ['探测', '取消', 'job'], output)
+  assert.deepEqual(frames.slice(1).map(frame => frame.result), [
+    { pong: true, busy: true }, { cancelled: true, target: 'job' }, { status: 'cancelled' },
+  ])
+})
+
 test('协议:同一 worker 并发的第二个 solve → SOLVER_BUSY(单任务互斥)', { skip }, async () => {
   await withWorker(async (slot) => {
     const slow = slot.send({ protocolVersion: 1, reqId: 'slow', op: 'solve', payload: { problemIr: mpcIr('proto-slow', 1200) } }, 60_000)
