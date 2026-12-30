@@ -6,6 +6,7 @@
 - MCP tasks use clientTaskId to reconcile retries on the same instance. Industrial memory follows the current line and drops stale responses. Shorter agent instructions cover failed edits and delivery checks.
 - MCP requires a fresh login after an address or port change. The memory page reads settings back after a timeout.
 - The solver releases its slot before sending the result and retains cancellation requests received during startup.
+- Production startup now loads the agent runtime and protocol libraries before requests and sampling begin. This reduces synchronous file reads on the first task and DAQ view. Cold startup may take longer.
 
 ## v0.39.10 — Settling time and trial review (2026-12-30)
 

@@ -34,6 +34,8 @@ Current source version: **v0.39.11 (released 2026-12-31)**. [Download the Window
 
 **New in 0.39.11**  Device changes invalidate old receipts. Tasks stay open while control approvals or execution results are pending. Configure a [maximum sample gap](./docs/site/en/guide/settling.md) per signal. Closing a batch stops its acquisition. Confirm equipment shutdown separately. [Changelog](./docs/site/en/guide/changelog.md)
 
+Production builds load agent and protocol modules during startup. Allow extra time for a cold start and wait until the workshop is ready before assigning work.
+
 **The desktop app runs without Docker.** The Windows installer bundles Node.js and defaults to SQLite, an in-process queue and local files. Schedule a sampling interruption for upgrades, then check the active run, online count and latest sample times. Restore the original service if an external database goes offline. Switching stores does not migrate history. External models need their own provider. Python training requires its runtime and model files. [Choose a deployment mode](./docs/site/en/guide/getting-started.md)
 
 1. **Install and start.** The CLI needs Node.js 24.x (24.11.0 or later) or 26.0.0+, with FTS5 in `node:sqlite`. Download the tarball and `SHA256SUMS.txt` from the same release, then verify the SHA-256. Replace `X.Y.Z` with the version in the downloaded filename.
