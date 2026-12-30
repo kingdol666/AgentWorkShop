@@ -39,6 +39,7 @@ class Gateway extends DaqControllerCrud {
   }
 
   poll() { this.sweep() }
+  arm() { this.refreshSweepTimer() }
   protected override sampleNode() { return this.sample.promise }
   protected override publishSample(env: DaqSampleEnvelope) { this.queue.push(JSON.parse(JSON.stringify(env))) }
   protected override scheduleTsdbFlush() {}
@@ -48,6 +49,27 @@ class Gateway extends DaqControllerCrud {
   get rows() { return [...this.tsdbBuffer, ...this.frameBuffer] }
   get dropped() { return this.lateDropped }
 }
+
+test('快速采集网关按 100ms 巡检，200ms 节点准时且热切换不叠加定时器', async (t) => {
+  const start = Date.now()
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: start })
+  const g = new Gateway()
+  g.minIntervalMs = 200
+  g.node.intervalMs = 200
+  g.sample.resolve(42)
+  g.arm()
+  g.arm()
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(100)
+    await setImmediate()
+  }
+  assert.deepEqual(g.queue.map(row => Date.parse(row.at) - start), [100, 300, 500])
+  g.minIntervalMs = 1000
+  g.arm()
+  const sweep = t.mock.method(g, 'syncPushBindings')
+  t.mock.timers.tick(500)
+  assert.equal(sweep.mock.callCount(), 2)
+})
 
 for (const kind of ['scalar', 'vector'] as const) {
   for (const stage of ['driver', 'queue'] as const) {

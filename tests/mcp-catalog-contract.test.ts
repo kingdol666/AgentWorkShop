@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { buildCatalogTools, filterToolsByGroups } from '../mcp/catalog/index.mjs'
 import { ok, truncateToolResult } from '../mcp/catalog/helpers.mjs'
 import { buildToolDefs } from '../mcp/aw-mcp-server.mjs'
+import { apiCall } from '../mcp/catalog/http.mjs'
+import { createSessionRuntime } from '../server/plugins-builtin/mcp-adapter/lib/runtime.mjs'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const API_DIR = join(ROOT, 'server', 'api')
@@ -161,10 +163,13 @@ test('aw_task_create 可选复用会话，透传任务参数且不会把无效�
       return { ok: true, data: { id: 't', sessionId: body.sessionId ?? 'new' } }
     },
   }
-  const task = { title: '验收', parts: [{ text: '复用测试' }], mode: 'goal', modeConfig: { goalCriteria: '完成' } }
+  const task = { title: '验收', parts: [{ text: '复用测试' }], mode: 'goal', modeConfig: { goalCriteria: '完成' }, clientTaskId: 'caller-key' }
   const args = { channelId: 'c', ...task }
   for (const sessionId of ['', '  ', null, false, 1]) {
     assert.equal((await create.run({ ...args, sessionId }, rt)).isError, true)
+  }
+  for (const clientTaskId of ['', '  ', null, false, 1, 'a'.repeat(129)]) {
+    assert.equal((await create.run({ ...args, clientTaskId }, rt)).isError, true)
   }
   assert.equal(calls.length, 0)
   assert.equal(JSON.parse((await create.run(args, rt)).content[0].text).sessionId, 'new')
@@ -174,6 +179,53 @@ test('aw_task_create 可选复用会话，透传任务参数且不会把无效�
   assert.match(denied.content[0].text, /HTTP 404/)
   assert.deepEqual(calls, [task, { ...task, sessionId: 's' }, { ...task, sessionId: 'missing' }]
     .map(body => ({ method: 'POST', path: '/api/workshop/channels/c/tasks', body })))
+})
+
+test('MCP 任务提交网络超时仅在原实例以同键重试，不重放无键 POST', async (t) => {
+  const origin = 'http://127.0.0.1:39001'
+  const path = '/api/workshop/channels/c/tasks'
+  const calls: { url: string, key?: string }[] = []
+  let unavailable = false
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    if (url.endsWith('/api/health')) return Response.json({ status: 'ok' })
+    calls.push({ url, key: JSON.parse(String(options.body)).clientTaskId })
+    if (unavailable || calls.length % 2) throw new DOMException('test timeout', 'TimeoutError')
+    return Response.json({ id: 'task' })
+  })
+  const plugin = createSessionRuntime({
+    ctx: {}, getSetting: (name: string) => name === 'self_origin' ? origin : '',
+    auth: { bearer: 'test' }, mcpMeta: { selfOriginCache: { base: origin, at: Date.now() } },
+  })
+  const stdio = { callPlatform: (method: string, url: string, body: unknown) => apiCall({ base: origin, token: 'test', _fixedBase: true }, method, url, body) }
+  const create = buildCatalogTools().find((tool: { name: string }) => tool.name === 'aw_task_create')!
+  const args = { channelId: 'c', title: '验收', parts: [{ text: '检查' }] }
+  for (const rt of [plugin, stdio]) {
+    calls.length = 0
+    for (let i = 0; i < 2; i++) {
+      const result = await create.run(args, rt)
+      assert.equal(JSON.parse(result.content[0].text).id, 'task')
+      assert.equal(calls.length, 2 * (i + 1))
+      assert.equal(calls.at(-1)?.url, origin + path)
+      assert.ok(calls.at(-1)?.key)
+      assert.deepEqual(calls.at(-1), calls.at(-2))
+    }
+    assert.notEqual(calls[0]?.key, calls[2]?.key)
+    for (const target of [path, '/api/workshop/agent-tools/invoke']) {
+      calls.length = 0
+      const failed = await rt.callPlatform('POST', target, {}).catch(() => ({ ok: false }))
+      assert.equal(failed.ok, false)
+      assert.equal(calls.length, 1)
+    }
+    calls.length = 0
+    unavailable = true
+    const uncertain = await create.run(args, rt)
+    assert.equal(uncertain.isError, true)
+    assert.equal(calls.length, 2)
+    assert.ok(calls[0]?.key)
+    assert.deepEqual(calls[0], calls[1])
+    assert.ok(uncertain.content[0].text.includes('clientTaskId=' + calls[0].key))
+    unavailable = false
+  }
 })
 
 const taskList = buildCatalogTools().find((t: { name: string }) => t.name === 'aw_task_list')!

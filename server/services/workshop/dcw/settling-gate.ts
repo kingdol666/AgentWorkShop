@@ -8,7 +8,7 @@ import { saveJsonFileAtomic } from '../json-store.mjs'
 import { getSamplingLineRun } from './line-run'
 import type { TuningRecordV1 } from './tuning-history/types'
 import { isTuningHistoryDisabled, tuningDb } from './tuning-history'
-import { checkSettlingData, liveSignalsOk, type SettlingSignal } from './settling-data'
+import { checkSettlingData, liveSignalsOk, MAX_GAP_MS, type SettlingSignal } from './settling-data'
 
 interface Policy {
   minIntervalSec: number
@@ -30,7 +30,10 @@ function seconds(value: unknown, min: number, max: number): value is number {
 }
 function signal(value: unknown): value is SettlingSignal {
   if (!object(value) || typeof value.nodeId !== 'string' || !value.nodeId.trim()) return false
-  const fields = Object.keys(value).filter(k => k !== 'nodeId')
+  // 快采可以收紧缺采上限，不允许放宽默认的 3 秒上限或替代工艺约束。
+  if ('maxGapMs' in value && (typeof value.maxGapMs !== 'number' || !Number.isInteger(value.maxGapMs)
+    || value.maxGapMs < 500 || value.maxGapMs > MAX_GAP_MS)) return false
+  const fields = Object.keys(value).filter(k => k !== 'nodeId' && k !== 'maxGapMs')
   if (fields.includes('allowedValues') && (!Array.isArray(value.allowedValues) || !value.allowedValues.length
     || value.allowedValues.length > 64 || !value.allowedValues.every(x => Number.isFinite(x)))) return false
   if (!fields.length || fields.filter(k => k !== 'allowedValues').some(k => !['min', 'max', 'maxRange', 'maxDrift'].includes(k) || !Number.isFinite(value[k]))) return false

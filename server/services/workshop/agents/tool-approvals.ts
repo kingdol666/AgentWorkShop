@@ -18,6 +18,7 @@ import { getDcwController } from '../dcw/dcw-controller'
 import { recordRecipeOpAnchor } from '../dcw/recipe-op-anchor'
 import { assertRecipeOperation } from './industrial/recipe-gate'
 import { currentExecutionScope, type ExecutionScope } from './execution-scope'
+import type { WorkspaceTask } from '../types/task'
 
 export interface ToolApproval {
   id: string
@@ -69,8 +70,20 @@ interface PendingApproval {
   committed?: boolean
 }
 
+type TaskApprovalScope = Partial<Pick<ExecutionScope, 'agentId' | 'assignmentGeneration' | 'executionLeaseId'>>
+
+function matchesTask(entry: PendingApproval, taskId: string, scope?: TaskApprovalScope): boolean {
+  const execution = entry.executionScope
+  return execution?.taskId === taskId
+    && (scope?.agentId === undefined || execution.agentId === scope.agentId)
+    && (scope?.assignmentGeneration === undefined || execution.assignmentGeneration === scope.assignmentGeneration)
+    && (scope?.executionLeaseId === undefined || execution.executionLeaseId === scope.executionLeaseId)
+}
+
 class ToolApprovalService {
   private pending = new Map<string, PendingApproval>()
+  // 裁决后从待办移除。异步下发和回读期间，仍需保护原任务免于提前完成。
+  private awaitingReceipts = new Set<PendingApproval>()
 
   private history: ToolApproval[] = []
   private approvalListeners = new Map<string, Set<() => void>>()
@@ -326,7 +339,9 @@ class ToolApprovalService {
       }
       entry.timer = setTimeout(onTimeout, remaining())
       this.addPending(approval.id, entry)
-      if (kind === 'dcw' && this.pending.has(approval.id)) entry.deferred = signalDeferredIndustrialApproval(approval)
+      if (kind === 'dcw' && this.pending.has(approval.id)) {
+        entry.deferred = signalDeferredIndustrialApproval(approval, () => this.awaitingReceipts.delete(entry))
+      }
       if (this.pending.has(approval.id)) this.notifyApprovalChange(agentId)
     })
   }
@@ -403,6 +418,7 @@ class ToolApprovalService {
     entry.approval.decidedBy = decidedBy
     entry.approval.decidedName = decidedName
     this.remember(entry.approval)
+    if (approved && entry.deferred && entry.executionScope?.taskId) this.awaitingReceipts.add(entry)
     this.removePending(entry)
     // Recipe 下发频控锚:仅"已批准"的下发族审批落锚(审批=计时起点;未批准不计时)。
     // recipe_update 只写定义不触产线,排除;失败仅告警不反噬裁决主流程。
@@ -542,15 +558,27 @@ class ToolApprovalService {
     return notes
   }
 
+  hasUnsettledDcwForTask(task: Pick<WorkspaceTask, 'id' | 'assigneeId' | 'assignmentGeneration' | 'executionLeaseId'>): boolean {
+    if (!this.pending.size && !this.awaitingReceipts.size) return false
+    const scope = {
+      agentId: task.assigneeId,
+      assignmentGeneration: task.assignmentGeneration,
+      executionLeaseId: task.executionLeaseId || undefined,
+    }
+    for (const entry of this.pending.values()) {
+      if (entry.approval.kind === 'dcw' && matchesTask(entry, task.id, scope)) return true
+    }
+    for (const entry of this.awaitingReceipts) {
+      if (matchesTask(entry, task.id, scope)) return true
+    }
+    return false
+  }
+
   /** Cancel approvals belonging to one task, preserving unrelated approvals for the same agent. */
-  cancelPendingForTask(taskId: string, reason: string, scope?: { agentId?: string, assignmentGeneration?: number, executionLeaseId?: string }): number {
+  cancelPendingForTask(taskId: string, reason: string, scope?: TaskApprovalScope): number {
     let n = 0
     for (const [id, entry] of [...this.pending.entries()]) {
-      const execution = entry.executionScope
-      if (execution?.taskId !== taskId
-        || (scope?.agentId !== undefined && execution.agentId !== scope.agentId)
-        || (scope?.assignmentGeneration !== undefined && execution.assignmentGeneration !== scope.assignmentGeneration)
-        || (scope?.executionLeaseId !== undefined && execution.executionLeaseId !== scope.executionLeaseId)) continue
+      if (!matchesTask(entry, taskId, scope)) continue
       if (this.cancelEntry(id, reason)) n++
     }
     return n

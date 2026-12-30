@@ -19,6 +19,14 @@ export function isNetworkError(err) {
   return err instanceof TypeError || err?.name === 'AbortError' || err?.name === 'TimeoutError'
 }
 
+// 丢失响应不代表请求未落库。只有读请求可重新发现实例，有幂等键的任务也必须留在原实例。
+export function networkRetryPolicy(method, path, body) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return 'rediscover'
+  if (method === 'POST' && /^\/api\/workshop\/channels\/[^/?#]+\/tasks$/.test(path)
+    && typeof body?.clientTaskId === 'string' && body.clientTaskId.trim() && body.clientTaskId.length <= 128) return 'same-origin'
+  return 'none'
+}
+
 export function isEnvelope(json) {
   return json != null && typeof json === 'object' && !Array.isArray(json) && 'code' in json && 'data' in json
 }
@@ -67,8 +75,9 @@ export async function ensureToken(state) {
 /** 与旧 aw-mcp-server.mjs apiCall 完全一致的语义(HTTP 非 2xx 返回 {ok:false},网络/登录失败抛异常) */
 export async function apiCall(state, method, path, body, opts = {}) {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = opts
+  let base
   const doFetch = async () => {
-    const base = await ensureBase(state)
+    base ??= await ensureBase(state)
     const headers = { 'content-type': 'application/json' }
     if (auth) headers.authorization = `Bearer ${await ensureToken(state)}`
     return fetch(`${base}${path}`, {
@@ -84,16 +93,20 @@ export async function apiCall(state, method, path, body, opts = {}) {
   }
   catch (err) {
     if (!isNetworkError(err)) throw err
-    if (state._fixedBase) throw new Error(`平台自环不可达(${state.base}): ${err?.message ?? err}`, { cause: err })
-    state.base = null
-    state.port = null
-    state.source = null
-    const base2 = await ensureBase(state)
+    const retry = networkRetryPolicy(method, path, body)
+    if (retry === 'none' || !base) throw err
+    if (retry === 'rediscover') {
+      if (state._fixedBase) throw new Error(`平台自环不可达(${state.base}): ${err?.message ?? err}`, { cause: err })
+      state.base = null
+      state.port = null
+      state.source = null
+      base = await ensureBase(state)
+    }
     try {
       res = await doFetch()
     }
     catch (err2) {
-      throw new Error(`平台不可达(重发现后 ${base2} 仍失败): ${err2?.message ?? err?.message}`, { cause: err2 })
+      throw new Error(`平台不可达(重试 ${base} 仍失败): ${err2?.message ?? err?.message}`, { cause: err2 })
     }
   }
   if (res.status === 401 && auth) {

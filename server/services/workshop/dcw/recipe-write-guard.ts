@@ -3,6 +3,7 @@
  * 例外校验/消费 → 写后独立回读鉴定。所有设备写入口共用，source=recipe 不再豁免运行门。
  */
 import { AppError, ErrorCodes } from '../../../utils/errors'
+import { benchModeEnabled } from '../bench-mode'
 import { limitLayersOf } from './param-limits'
 import { getDcwLineRepo } from './dcw-line.repo'
 import type { DcwNode } from './dcw-node'
@@ -176,7 +177,7 @@ async function fetchLiveSnapshot(lineId: string, refresh: boolean): Promise<{ ok
 }
 
 export async function checkLiveGate(_lineId?: string, refresh = false): Promise<GuardSuccess | GuardFailure> {
-  if (process.env.AW_BENCH_MODE === '1') return { ok: true }
+  if (benchModeEnabled()) return { ok: true }
   // 既有单测环境无 host 进程：未显式开启 R42 live gate 且无测试注入 fetcher 时跳过，避免把历史单测全变成离线失败。
   if (process.env.AGENTWORKSHOP_TEST === '1' && !liveFetcher && process.env.AW_R42_LIVE_GATE !== '1') return { ok: true }
   const res = await fetchLiveSnapshot(_lineId ?? '', refresh)

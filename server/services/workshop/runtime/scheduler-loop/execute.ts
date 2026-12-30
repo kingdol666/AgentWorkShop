@@ -5,6 +5,7 @@
 import { SchedulerLoopRules } from './rules'
 import type { A2AMessage } from '../../types/a2a'
 import type { AgentWorkspace, SupervisionSnapshot } from '../../agents/agent-interface'
+import { getToolApprovals } from '../../agents/tool-approvals'
 import type { SchedulerDecision } from './types'
 import { AppError } from '../../../../utils/errors'
 import { LoopController, extractTaskMode, isGoalSummaryArtifact } from '../execution-mode'
@@ -194,7 +195,8 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
         // 幂等守卫:LLM lead 可能对已终态任务重复 complete(快照滞后/重复决策)——
         // 静默跳过而非报错,避免调度噪音(正确性不受影响:终态即目标状态)
         const existing = this.lead.taskEngine.get(decision.taskId)
-        if (!existing || TERMINAL_TASK_STATES[existing.state] || existing.closeReason === 'ROOT_TIMEOUT') {
+        if (!existing || TERMINAL_TASK_STATES[existing.state] || existing.closeReason === 'ROOT_TIMEOUT'
+          || getToolApprovals().hasUnsettledDcwForTask(existing)) {
           break
         }
         const completed = this.lead.taskEngine.complete(decision.taskId, decision.artifacts)

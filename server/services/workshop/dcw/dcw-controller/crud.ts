@@ -6,6 +6,7 @@ import { DcwControllerControl } from './control'
 import type { DcwCreateInput, DcwPatchInput } from './types'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { DcwNode } from '../dcw-node'
+import { invalidateDcwBinding } from '../dcw-runtime'
 import type { DcwHoldObserve } from '../dcw-node'
 import { dcwKeyFromRef, normalizeDataTransform } from '../../../../../shared/dcw-protocol'
 import { stripMaskedSecrets } from '../../../../../shared/daq-protocol'
@@ -98,15 +99,15 @@ export abstract class DcwControllerCrud extends DcwControllerControl {
   }
 
   patch(id: string, patch: DcwPatchInput): DcwNode {
-    const node = this.repo.byId(id)
-    if (!node) throw new AppError(404, ErrorCodes.NOT_FOUND, `控制节点不存在: ${id}`)
+    const current = this.repo.byId(id)
+    if (!current) throw new AppError(404, ErrorCodes.NOT_FOUND, `控制节点不存在: ${id}`)
+    // 运行时持有原节点。先校验整份草稿，嵌套配置只替换不原地修改，拒绝时保留原地址与保写值。
+    const node = { ...current }
     let rearm = false
     // P0-1 变更点清值:驱动/连接配置/产线变更后,旧 value 不再指向当前写目标 ——
     // 保写心跳若继续按旧值周期重下发,会把陈旧设定写向新目标(10-07 换绑残留事故根因①)。
     // 清值后心跳自动停驻,须新写成功才重新锚定。
     let invalidateValue = false
-    const prevDriver = node.driver
-    const prevDriverConfig = node.driverConfig
     if (patch.name !== undefined) node.name = patch.name
     if (patch.driver !== undefined) {
       node.driver = requireDcwDriverKind(patch.driver)
@@ -117,14 +118,12 @@ export abstract class DcwControllerCrud extends DcwControllerControl {
       node.driverConfig = { ...node.driverConfig, ...stripMaskedSecrets(patch.driverConfig) }
       invalidateValue = true
     }
-    // S15:配置期校验(失败回滚 driver/driverConfig,避免内存里留下半改状态)
+    // S15:配置期校验
     try {
       assertDriverRawRange(node.driver, node.driverConfig)
       if (node.driver === 'mqtt') validateMqttWriteConfig(node.driverConfig)
     }
     catch (err) {
-      node.driver = prevDriver
-      node.driverConfig = prevDriverConfig
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, err instanceof Error ? err.message : String(err))
     }
     if (patch.transform !== undefined) {
@@ -198,20 +197,22 @@ export abstract class DcwControllerCrud extends DcwControllerControl {
       node.writeLockSeconds = Math.round(v)
     }
     if (patch.stepLimit !== undefined) node.stepLimit = normalizeStepLimitInput(patch.stepLimit) ?? null
-    if (invalidateValue && node.value != null) {
-      node.value = null
-      rearm = true
-    }
-    if (rearm) this.runtimes.get(id)?.rearm()
+    invalidateValue ||= current.unit !== node.unit || current.decimals !== node.decimals
+      || (patch.holdObserve !== undefined && JSON.stringify(node.holdObserve) !== JSON.stringify(current.holdObserve))
+      || (!node.enabled && current.state === 'writing')
+    Object.assign(current, node)
+    if (invalidateValue) invalidateDcwBinding(current)
+    if (invalidateValue || rearm) this.runtimes.get(id)?.rearm()
     this.repo.flushNow()
-    this.emitNodeChanged('updated', node)
-    return node
+    this.emitNodeChanged('updated', current)
+    return current
   }
 
   remove(id: string): void {
     const node = this.repo.byId(id)
     if (!node) throw new AppError(404, ErrorCodes.NOT_FOUND, `控制节点不存在: ${id}`)
     this.repo.remove(id)
+    invalidateDcwBinding(node)
     this.runtimes.delete(id)
     // 级联清理:工艺参数映射面随执行节点删除(参数不存在悬空引用)
     getDcwParamRepo().removeForNode(id)

@@ -25,6 +25,7 @@ import { assertDispatchAllowed } from '../task-engine/policy'
 import { fenceToMetadata } from '../task-engine/lease'
 import { assertNotLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
 import { currentExecutionScope } from '../../agents/execution-scope'
+import { getToolApprovals } from '../../agents/tool-approvals'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { activeSessionOfMember } from '../../agents/session-clone'
 
@@ -631,6 +632,9 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     }
     // 完成是收口，不是新的派发/写入：预算已耗尽时仍允许提交完成（租约有效性照查）。
     currentExecutionScope()?.assertActive({ allowBudgetExhausted: true })
+    if (getToolApprovals().hasUnsettledDcwForTask(task)) {
+      throw new AppError(409, 'DCW_RECEIPT_PENDING', '本任务的数控审批或执行尚未结束，请等待最终回执后再完成任务。')
+    }
     const completed = this.getTaskEngine().complete(input.taskId, input.artifacts)
     // goal 保底合成产物广播(goal 模式父任务且 lead 未自带总结时,taskEngine 追加了
     // 平台合成的 goal-summary;以 goal-summary 语义 + artifactId 差集识别,幂等不重复广播)
@@ -703,7 +707,6 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       this.runtimeOf(channelId, canceled.assigneeId)?.abortTask(canceled.id)
       if (canceled.assignmentGeneration != null && canceled.executionLeaseId) {
         try {
-          const { getToolApprovals } = await import('../../agents/tool-approvals')
           getToolApprovals().cancelPendingForTask(canceled.id, '任务已取消,审批失效,指令未执行', {
             agentId: canceled.assigneeId,
             assignmentGeneration: canceled.assignmentGeneration,
@@ -866,7 +869,6 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       this.runtimeOf(channelId, previousAssigneeId)?.abortTask?.(taskId)
       if (current.assignmentGeneration != null && current.executionLeaseId) {
         try {
-          const { getToolApprovals } = await import('../../agents/tool-approvals')
           getToolApprovals().cancelPendingForTask(taskId, '任务已重派,旧审批失效,指令未执行', {
             agentId: previousAssigneeId,
             assignmentGeneration: current.assignmentGeneration,

@@ -12,6 +12,27 @@ import { assertWithinLimits } from './param-limits'
 import type { ExecutionScope } from '../agents/execution-scope'
 import type { WriteAckLevel, DcwWriteMeta } from '../../../../shared/dcw-protocol'
 
+// 代次只在当前进程内有效。删除后同 id 重建、换址后又切回原地址，均不可沿用旧响应。
+const bindings = new WeakMap<DcwNode, number>()
+let nextBinding = 0
+
+export function dcwBindingVersion(node: DcwNode): number {
+  if (!bindings.has(node)) bindings.set(node, ++nextBinding)
+  return bindings.get(node)!
+}
+
+export function invalidateDcwBinding(node: DcwNode): void {
+  bindings.set(node, ++nextBinding)
+  if (node.value != null || node.state === 'writing') node.holdBlocked = true
+  node.value = null
+  node.readValue = null
+  node.lastReadAt = null
+  node.lastReadError = null
+  node.lastAckAt = null
+  node.lastError = null
+  node.state = node.enabled ? 'idle' : 'offline'
+}
+
 /** 回读死区容差:max(0.5×10^-小数位, 量程 0.5%) */
 export function writeTolerance(node: DcwNode): number {
   return Math.max(0.5 * 10 ** -node.decimals, (node.max - node.min) * 0.005)
@@ -159,10 +180,16 @@ export class DcwNodeRuntime {
           this.lastHoldAt = now
           this.writing = true
           node.state = 'writing'
+          const binding = dcwBindingVersion(node)
+          const value = node.value
           // tick 是同步节拍(由 sweep 同步调用),这里 fire-and-forget 但**全程持锁**,
           // 保证与 write() 互斥;finally 里收敛状态并释放闸门。
           void Promise.resolve()
-            .then(() => this.host.executeWrite(node, node.value!, writeTolerance(node), null))
+            .then(() => {
+              if (binding !== dcwBindingVersion(node) || !this.host.running() || !node.enabled
+                || node.holdBlocked || node.value !== value || node.state !== 'writing') return
+              return this.host.executeWrite(node, value, writeTolerance(node), null)
+            })
             .catch(() => { /* 保写失败不抛出:下一拍重试 */ })
             .finally(() => {
               this.writing = false

@@ -50,6 +50,20 @@ test('bad policy or missing file blocks Agent instead of becoming unconfigured',
   delete process.env.AW_LINE_SETTLING_FILE
 })
 
+test('逐信号缺采上限只可收紧，且须与工艺约束共用', () => {
+  const speed = { nodeId: 'speed', maxRange: 0.5 }
+  for (const maxGapMs of [500, 1500, 3000]) {
+    set({ fast: { ...cfg, signals: [{ ...speed, maxGapMs }] } })
+    assert.equal(gate.checkSettlingInterval('fast').ok, true)
+  }
+  for (const maxGapMs of [null, -1, 499, 500.1, '1000', 3001]) {
+    set({ fast: { ...cfg, signals: [{ ...speed, maxGapMs }] } })
+    assert.equal(gate.checkSettlingInterval('fast').ok, false)
+  }
+  set({ fast: { ...cfg, signals: [speed, { nodeId: 'other', maxGapMs: 1500 }] } })
+  assert.equal(gate.checkSettlingInterval('fast').ok, false)
+})
+
 test('concurrent and cross-recipe dispatch, restart marker, timeout and clock rollback', async (t) => {
   const now = Date.now()
   t.mock.timers.enable({ apis: ['Date'], now })

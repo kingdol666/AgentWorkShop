@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attachRuntime, isEnvelope } from '../../../../mcp/catalog/http.mjs'
+import { attachRuntime, isEnvelope, networkRetryPolicy } from '../../../../mcp/catalog/http.mjs'
 import { queryOf } from '../../../../mcp/catalog/helpers.mjs'
 import { buildCandidates } from '../../../../mcp/discovery.mjs'
 
@@ -163,8 +163,7 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
     return session.token
   }
 
-  const rawFetch = async (method, fullPath, body, token, timeoutMs) => {
-    const base = await ensureSelfBase()
+  const rawFetch = async (base, method, fullPath, body, token, timeoutMs) => {
     const headers = { 'content-type': 'application/json', 'accept': 'application/json' }
     if (token) headers.authorization = `Bearer ${token}`
     const res = await fetch(`${base}${fullPath}`, {
@@ -200,15 +199,19 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
     }
     if (needAuth && !token) return unauthorizedResult()
 
-    let round
+    let round, base
     try {
-      round = await rawFetch(method, path, body, token, timeoutMs)
+      base = await ensureSelfBase()
+      round = await rawFetch(base, method, path, body, token, timeoutMs)
     }
     catch (err) {
-      selfCacheRef.at = 0
-      session.base = null
+      const retry = networkRetryPolicy(method, path, body)
+      if (retry === 'none' || !base) {
+        return { ok: false, status: 0, data: null, message: `平台请求结果未知，未自动重试: ${err?.message ?? String(err)}` }
+      }
       try {
-        round = await rawFetch(method, path, body, token, timeoutMs)
+        if (retry === 'rediscover') base = await ensureSelfBase(true)
+        round = await rawFetch(base, method, path, body, token, timeoutMs)
       }
       catch (err2) {
         return { ok: false, status: 0, data: null, message: `平台自环不可达: ${err2?.message ?? err?.message ?? String(err)}` }
@@ -220,7 +223,7 @@ export function createSessionRuntime({ ctx, getSetting, hostBag, isMcpEnabledFn,
         session.token = null
         const retryToken = await ensureServiceAccountToken()
         if (retryToken) {
-          const retry = await rawFetch(method, path, body, retryToken, timeoutMs)
+          const retry = await rawFetch(base, method, path, body, retryToken, timeoutMs)
           if (retry.res.status !== 401) round = retry
         }
       }

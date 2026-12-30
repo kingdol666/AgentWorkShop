@@ -247,6 +247,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         }
       }
       let driverStarted = false
+      const bindingCurrent = this.bindingGuard(node)
       try {
         opts.executionScope?.assertActive()
         const outcome = await this.write(node.id, param.value, run.id, opts.writeMeta ?? { source: 'recipe', actor: 'recipe' }, opts.executionScope, (attemptId?: string) => {
@@ -256,8 +257,18 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
         }, opts.approvedReadbacks, opts.expected, opts.settlingBatch)
         opts.executionScope?.assertActive()
         // ACK 鉴定:命令 ok 但仅链路受理(mqtt/http-no-echo/mock)→ 独立回读补验
-        const v: WriteVerifyOutcome = await verifyRecipeWrite(this, node, param.value, outcome, { tolerance: writeTolerance(node) })
+        const v: WriteVerifyOutcome = await verifyRecipeWrite({
+          readNow: id => bindingCurrent()
+            ? this.readNow(id)
+            : Promise.resolve({ ok: false, value: null, message: '绑定变化，不支持读取旧目标' }),
+        }, node, param.value, outcome, { tolerance: writeTolerance(node) })
         opts.executionScope?.assertActive()
+        if (!bindingCurrent()) {
+          const message = '配方写入或复核期间节点绑定变化，旧目标状态须独立核实'
+          this.resettleWriteAttempt(outcome.attemptId, 'unknown', message)
+          results.push({ templateRef: node.templateRef, nodeId: node.id, value: param.value, ok: false, message, ack: 'unverified', verify: { verdict: 'unverified', attempts: v.attempts }, attemptId: outcome.attemptId })
+          continue
+        }
         const ackTag = v.verdict === 'verified' ? '' : v.verdict === 'failed' ? '' : ` · ${v.message}`
         results.push({
           templateRef: node.templateRef,

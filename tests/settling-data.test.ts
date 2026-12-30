@@ -178,6 +178,44 @@ test('拒绝时序内部缺口、首尾不新鲜、密集局部样本伪造覆�
   }
 })
 
+test('快速点缺采即使秒覆盖达标也拒绝，窗口首尾、实时值和批次回执采用同一时效', async () => {
+  const base = node('base-gap')
+  await tsdb.writeSamples(series(base.id).slice(0, -2))
+  const fast = node('fast-gap')
+  await tsdb.writeSamples(series(fast.id))
+  const signals = [{ nodeId: base.id, maxRange: 1 }, { nodeId: fast.id, maxRange: 1, maxGapMs: 1500 }]
+  assert.equal((await check(signals)).freshUntilMs, now + 1500)
+  fast.lastAt = new Date(now - 1500).toISOString()
+  assert.equal(liveSignalsOk(lineId, signals), true)
+  fast.lastAt = new Date(now - 1501).toISOString()
+  assert.equal(liveSignalsOk(lineId, signals), false)
+  const keep = [
+    (i: number) => i < 20 || i >= 23,
+    (i: number) => i >= 3,
+    (i: number) => i < 56,
+  ]
+  for (const [index, predicate] of keep.entries()) {
+    const { id } = node('fast-gap-' + index)
+    await tsdb.writeSamples(series(id).filter((_, i) => predicate(i)))
+    assert.equal((await check([{ nodeId: id, maxRange: 1 }])).ok, true)
+    const result = await check([{ nodeId: id, maxRange: 1, maxGapMs: 1500 }])
+    assert.equal(result.ok, false)
+    assert.match(result.reason, index === 0 ? /2000ms 超过 1500ms/ : /首尾/)
+  }
+})
+
+test('离散状态白名单和上下限取交集，实时点与历史窗口都不能放行换卷位', async () => {
+  const n = node('word-mask', 80)
+  const signals = [{ nodeId: n.id, allowedValues: [64, 80], min: 64, max: 80, maxGapMs: 1500 }]
+  await tsdb.writeSamples(series(n.id, 80))
+  assert.equal((await check(signals)).ok, true)
+  assert.equal(liveSignalsOk(lineId, [{ ...signals[0]!, max: 64 }]), false)
+  n.applyReading(72, new Date(now).toISOString())
+  assert.equal(liveSignalsOk(lineId, signals), false)
+  n.applyReading(64, new Date(now).toISOString())
+  assert.equal((await check([{ ...signals[0]!, max: 64 }])).ok, false)
+})
+
 test('窗口任一点质量异常、离线或告警均不能用于解锁', async () => {
   const bad = [{ quality: 'uncertain' }, { quality: 'stale' }, { quality: 'bad' }, { state: 'offline' }, { state: 'alarm' }]
   for (const [index, change] of bad.entries()) {

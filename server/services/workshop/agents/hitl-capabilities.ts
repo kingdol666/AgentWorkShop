@@ -169,9 +169,9 @@ export const DECLARATIONS: Record<string, HitlDeclaration> = {
     providerKind: 'dcw-approval',
     facets: { approval: true, question: false, multiQuestion: false, structuredResponse: false, cancel: true },
     evidence: [
-      'server/services/workshop/agents/tool-approvals.ts:211 getHitlRegistry',
-      'server/services/workshop/agents/tool-approvals.ts:371 decide',
-      'server/services/workshop/agents/tool-approvals.ts:447 cancelPendingFor',
+      'server/services/workshop/agents/tool-approvals.ts:232 getHitlRegistry',
+      'server/services/workshop/agents/tool-approvals.ts:405 decide',
+      'server/services/workshop/agents/tool-approvals.ts:482 cancelPendingFor',
     ],
     unsupportedReason: '数控下发审批只有批准/拒绝二值,无提问通道(question=false)',
   },

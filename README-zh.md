@@ -30,9 +30,9 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.10（已发布 2026-12-30）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.10)。
+当前源码版本：**v0.39.11（已发布 2026-12-31）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.11)。
 
-**0.39.10 更新**　[闭环调参的等待与稳态检查](./docs/site/guide/settling.md)支持按产线配置。间隔到期后，系统仍会检查观测窗口、报警和上轮判定。未配置的产线沿用现有节拍。[变更记录](./changelog.md)
+**0.39.11 更新**　控制节点换绑后隔离旧回执。等待审批或设备执行结果时，任务保留在进行中。可按测点配置[最大采样间隔](./docs/site/guide/settling.md)。关闭批次会停止该线采集，设备是否停机须单独确认。[变更记录](./changelog.md)
 
 **桌面端无需 Docker。** Windows 安装包自带 Node.js，默认用 SQLite、进程内队列和磁盘文件存储数据。更新时请预留采集中断窗口，重启后核对运行批次、在线点数和最新采样时间。已有外置库断线时请先恢复原服务。切换存储不会迁移历史数据。外部模型仍需对应服务，Python 训练任务需另备运行环境和模型文件。[选择部署模式](./docs/site/guide/getting-started.md)
 

@@ -16,7 +16,7 @@ import { resolveDcwDriver } from '../drivers'
 import { beginGovernanceDriverCall, endGovernanceDriverCall } from '../../agents/governance-harness-audit'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import type { DcwWriteOutcome } from '../dcw-runtime'
-import { writeTolerance } from '../dcw-runtime'
+import { dcwBindingVersion, writeTolerance } from '../dcw-runtime'
 import { getTsdb } from '../../daq/storage'
 import { getAmlRuntime } from '../../aml/runtime'
 import { markWriteDispatched, payloadHashOf, recordWriteIntent, settleWriteAttempt } from '../write-attempt-ledger'
@@ -87,13 +87,24 @@ function settleWriteAttemptLedger(
   catch { /* 记账失败不影响已发生的物理结果 */ }
 }
 
+// 每次写都替换上次观测资格，包括后来超时或失败、未启动新观测的写。
+const latestWrites = new WeakMap<DcwNode, symbol>()
+
 export abstract class DcwControllerActuation extends DcwControllerState {
+  protected bindingGuard(node: DcwNode): () => boolean {
+    const generation = dcwBindingVersion(node)
+    const lineId = node.lineId
+    return () => dcwBindingVersion(node) === generation && node.lineId === lineId && this.repo.byId(node.id) === node
+  }
+
   /**
    * 核心写执行:驱动写(工程量→原始值换算 + 回读校验在驱动内)
    * → ACK 记账(节点状态/写历史)→ WS 直推。真实/模拟驱动同一路径。
    */
   protected async executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta): Promise<DcwWriteOutcome> {
     const at = new Date().toISOString()
+    const bindingCurrent = this.bindingGuard(node)
+    const { name: nodeName, decimals } = node
     // Capture provenance before asynchronous I/O. A later node rebind must not relabel a receipt.
     const lineId = node.lineId ?? null
     const line = lineId ? getDcwLineRepo().byId(lineId) : undefined
@@ -117,6 +128,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     // 留下无 end 的悬挂 driver_call),503 外抛不得被写 try 吞成失败 outcome。
     try {
       executionScope?.assertActive()
+      latestWrites.set(node, Symbol())
       node.holdBlocked = true
       if (!this.repo.flushNow()) {
         throw new AppError(503, ErrorCodes.CONFLICT, '无法持久化保写安全锁,拒绝驱动下发')
@@ -147,6 +159,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     }, { eng, plcTolerance, recipeRunId })
     try {
       ;(onDriverStart as ((attemptId?: string) => void) | undefined)?.(attemptLedger?.attemptId)
+      if (!bindingCurrent()) throw new AppError(409, ErrorCodes.CONFLICT, '驱动启动前写入目标已变化，请重新提交')
     }
     catch (hookError) {
       settleWriteAttemptLedger(attemptLedger, 'rejected', `驱动启动前回调失败,驱动未调用:${hookError instanceof Error ? hookError.message : String(hookError)}`)
@@ -167,7 +180,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       })
       // 回读换算回物理量(message 保留 PLC 域数值供排查)
       if (outcome.readback != null) outcome.readback = applyTransform(outcome.readback, t)
-      if (outcome.ok) outcome.message = `${outcome.message}(标定后物理值 ${Number((outcome.readback ?? eng).toFixed(node.decimals))})`
+      if (outcome.ok) outcome.message = `${outcome.message}(标定后物理值 ${Number((outcome.readback ?? eng).toFixed(decimals))})`
     }
     catch (err) {
       outcome = { ok: false, message: err instanceof Error ? err.message : String(err), raw: null, readback: null }
@@ -180,18 +193,23 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     catch {
       reported = { ...outcome, ok: false, ack: 'unverified', message: `执行租约失效:写入已进入驱动,设备状态不确定,须核实。驱动返回:${outcome.message}`, driverOutcome: { ...outcome } }
     }
+    const stale = !bindingCurrent()
+    if (stale) {
+      // 旧目标可能已动作，保留原驱动审计。禁止把成功、失败、回读或回退锚点关联到新绑定。
+      reported = { ok: false, ack: 'unverified', raw: null, readback: null, message: '写入期间节点或绑定发生变化，旧目标状态须独立核实，未将回执应用到当前节点' }
+    }
     if (attemptLedger) reported = { ...reported, attemptId: attemptLedger.attemptId }
     // 结果落账:readback-verified 才是「已验证」;transport-ack 只代表链路受理(未知),
     // 失败明确为 rejected；租约丢失后驱动可能已生效，必须置 unknown（不得伪装失败或成功）。
-    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !outcome.ok
+    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !stale && !outcome.ok
       ? 'rejected'
-      : (!reported.ok ? 'unknown' : outcome.ack === 'readback-verified' ? 'verified' : 'unknown')
+      : (reported.ok && outcome.ack === 'readback-verified' ? 'verified' : 'unknown')
     settleWriteAttemptLedger(attemptLedger, ledgerOutcome, reported.message)
     this.writesTotal++
     if (!reported.ok) this.writesFailed++
     // set 后 hook:节点暴露值 = PLC 回读经 decoder 解码的**真实物理值**(而非指令值);
     // 回读缺失(驱动不支持)才回退指令值。节点对外呈现的始终是处理后的工艺参数。
-    node.applyWriteResult(outcome.readback ?? eng, outcome.ok, outcome.message, at)
+    if (!stale) node.applyWriteResult(outcome.readback ?? eng, outcome.ok, outcome.message, at)
     // A transport acknowledgement is not evidence that the physical value is safe to hold.
     if (reported.ok && outcome.ok && outcome.ack === 'readback-verified' && outcome.readback != null && Number.isFinite(outcome.readback)
       && Math.abs(outcome.readback - eng) <= writeTolerance(node)) {
@@ -219,22 +237,22 @@ export abstract class DcwControllerActuation extends DcwControllerState {
         node.lastError = `写入已受理且写响应回显一致(echo-ack,非独立回读);节点未配置观测证实(holdObserve.daqId),保写挂起待设备生效证据`
       }
     }
-    else if (!outcome.ok) {
+    else if (!stale && !outcome.ok) {
       node.lastError = `${outcome.message};保写已暂停,需重新下发并由设备回读证实`
     }
     // 写值走防抖落盘:保写心跳按 holdIntervalMs 周期触发本方法,同步全量重写
     // dcws.json 会随节点数放大成周期性 fs 抖动;防抖窗内崩溃丢失的设定值可从 PLC 回读恢复
-    this.repo.flushDebounced()
+    if (!stale) this.repo.flushDebounced()
     const repo = getDcwRecipeRepo()
     // P0-1 审计保真:eng 记「本次尝试值」—— 失败写不再占位 node.value(P0-1),
     // 旧写法 `node.value ?? eng` 在失败行会记成旧确认值,丢失失败尝试的证据。
-    const attemptEng = outcome.ok ? (node.value ?? eng) : eng
+    const attemptEng = !stale && outcome.ok ? (node.value ?? eng) : eng
     const entry: DcwWriteHistoryEntry = {
       lineId,
       simulated,
       id: `wh-${randomUUID().slice(0, 8)}`,
       nodeId: node.id,
-      nodeName: node.name,
+      nodeName,
       param: findDcwTemplate(node.templateKey)?.ch ?? node.templateKey,
       eng: attemptEng,
       raw: outcome.raw,
@@ -245,6 +263,10 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       at,
     }
     repo.appendHistory(entry)
+    if (stale) {
+      endGovernanceDriverCall(driverAudit, outcome)
+      return reported
+    }
     this.broadcast?.('dcw.written', {
       nodeId: node.id,
       templateRef: node.templateRef,
@@ -283,13 +305,12 @@ export abstract class DcwControllerActuation extends DcwControllerState {
    * 锁;超时保持挂起并把原因写入 lastError。新写会用新目标取代在飞观测
    * (代际号失效旧轮询),已回读证实的写同样使观测自然退出。
    */
-  private readonly holdObserveSeq = new Map<string, number>()
-
   private beginHoldObserve(node: DcwNode, target: number, atMs: number): void {
     const observe = node.holdObserve
     if (!observe?.daqId) return
-    const seq = (this.holdObserveSeq.get(node.id) ?? 0) + 1
-    this.holdObserveSeq.set(node.id, seq)
+    const write = latestWrites.get(node)
+    const bindingCurrent = this.bindingGuard(node)
+    const observing = () => node.holdBlocked && latestWrites.get(node) === write && bindingCurrent()
     const timeoutMs = Math.max(250, observe.timeoutMs ?? 45_000)
     const pollMs = Math.min(3_000, Math.max(250, Math.floor(timeoutMs / 10)))
     const tolerance = Math.max(0, observe.tolerance ?? Math.max(0.5, Math.abs(target) * 0.02))
@@ -300,14 +321,14 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     let fromMs = atMs - 1_000
     const poll = async (): Promise<void> => {
       // 已被更新一次写取代(seq 变化)或保写锁已被回读证实解除:本次观测退出。
-      if (this.holdObserveSeq.get(node.id) !== seq || !node.holdBlocked) return
+      if (!observing()) return
       try {
         const points = await getTsdb().query(observe.daqId, { fromMs, toMs: Date.now(), limit: 50 })
         const latest = points[points.length - 1]
         if (latest?.at != null && latest.at > fromMs) fromMs = latest.at
         const value = latest?.avg ?? latest?.value
         if (latest && latest.at >= atMs && value != null && Number.isFinite(value) && Math.abs(value - target) <= tolerance) {
-          if (this.holdObserveSeq.get(node.id) !== seq || !node.holdBlocked) return
+          if (!observing()) return
           node.holdBlocked = false
           if (node.lastError?.startsWith('观测证实超时') || node.lastError?.startsWith('写入已受理')) node.lastError = null
           this.repo.flushDebounced()
@@ -316,7 +337,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
           return
         }
         if (Date.now() >= deadline) {
-          if (this.holdObserveSeq.get(node.id) !== seq) return
+          if (!observing()) return
           node.lastError = `观测证实超时:DAQ ${observe.daqId} ${timeoutMs}ms 内未跟随到 ${target}(±${tolerance});保写保持挂起`
           this.repo.flushDebounced()
           this.emitNodeChanged('updated', node)
@@ -324,7 +345,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
         }
       }
       catch { /* 单拍查询失败按未证实处理,下一拍重试;进程内观测状态不外抛 */ }
-      if (this.holdObserveSeq.get(node.id) === seq && node.holdBlocked && Date.now() < deadline) {
+      if (observing() && Date.now() < deadline) {
         const timer = setTimeout(() => void poll(), pollMs)
         // unref:观测不得阻止进程自然退出(测试/关机路径不被拖住)
         timer.unref?.()
@@ -353,11 +374,15 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       return { ok: false, value: null, raw: null, message: `驱动 ${node.driver} 未配置回读通道(${channel}),不支持读取回读`, at }
     }
     let r: { ok: boolean, message: string, eng: number | null, raw: number | null }
+    const bindingCurrent = this.bindingGuard(node)
     try {
       r = await driver.read({ domain: { min: node.min, max: node.max }, driverConfig: node.driverConfig })
     }
     catch (err) {
       r = { ok: false, eng: null, raw: null, message: err instanceof Error ? err.message : String(err) }
+    }
+    if (!bindingCurrent()) {
+      return { ok: false, value: null, raw: null, message: '读取期间节点或绑定发生变化，旧响应已丢弃，请重新读取', at }
     }
     // 读回的是 PLC 设定值域 → 经标定 decode 换算物理量(与写链路 inverse 互逆)
     const value = r.ok && r.eng != null ? applyTransform(r.eng, node.transform) : null

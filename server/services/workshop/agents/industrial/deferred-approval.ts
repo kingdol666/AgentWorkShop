@@ -4,10 +4,10 @@ import type { HostToolResult } from '../host-tool-bridge/types'
 import type { ToolApproval } from '../tool-approvals'
 import { sendToolResult } from '../../runtime/platform-notice'
 
-const approvals = new AsyncLocalStorage<(approval: ToolApproval) => boolean>()
+const approvals = new AsyncLocalStorage<(approval: ToolApproval, onSettled?: () => void) => boolean>()
 
-export function signalDeferredIndustrialApproval(approval: ToolApproval): boolean {
-  return approvals.getStore()?.(approval) ?? false
+export function signalDeferredIndustrialApproval(approval: ToolApproval, onSettled?: () => void): boolean {
+  return approvals.getStore()?.(approval, onSettled) ?? false
 }
 
 /** Release the harness once an approval exists. The same operation still owns execution. */
@@ -31,6 +31,7 @@ export async function runWithDeferredIndustrialApproval(
   if (original.signal.aborted) onTurnAbort()
 
   let approval: ToolApproval | undefined
+  let releaseReceipt: (() => void) | undefined
   const submitted = Promise.withResolvers<HostToolResult>()
   const scope = {
     ...original,
@@ -44,12 +45,13 @@ export async function runWithDeferredIndustrialApproval(
       }
     },
   }
-  const completion = approvals.run((item) => {
+  const completion = approvals.run((item, onSettled) => {
     if (approval || item.agentId !== original.agentId) return false
     approval = item
+    releaseReceipt = onSettled
     submitted.resolve({ text: JSON.stringify({
       status: 'awaiting_approval', approval_id: item.id, expires_at: item.expiresAt,
-      message: '审批待处理。当前调用尚未执行，不要重复提交或宣称操作成功。平台会将最终回执送回本会话。',
+      message: '审批待处理。当前调用尚未执行，不要重复提交或宣称操作成功。请结束当前回合，等待平台将最终回执送回本会话，收到回执前不要调用 complete_task。',
     }) })
     return true
   }, () => runWithExecutionScope(scope, run))
@@ -85,6 +87,7 @@ export async function runWithDeferredIndustrialApproval(
       return result
     },
   ).finally(() => {
+    releaseReceipt?.()
     runtimeSignal.removeEventListener('abort', onRuntimeAbort)
     original.signal.removeEventListener('abort', onTurnAbort)
   })

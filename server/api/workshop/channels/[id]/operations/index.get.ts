@@ -3,7 +3,7 @@
  *
  * 过滤：line/product/recipe/recipeRevision/run/node/from-to/actor/path/verdict/hasDaq/
  * attempt/proposal；返回设定+上下文+DAQ 前后值+判定+拒绝/未知尝试+覆盖率。
- * 权限：频道 owner/admin（用户 token）；Agent token 仅本频道且产线过滤必须等于频道绑定。
+ * 权限：频道 owner/admin（用户 token）；Agent token 仅本频道。查询始终限定频道绑定产线。
  */
 import { getQuery, getRouterParam } from 'h3'
 import { AppError } from '../../../../../utils/errors'
@@ -46,13 +46,14 @@ export default defineApiHandler(async (event) => {
     const n = Number(v)
     return Number.isFinite(n) ? n : undefined
   }
-  const lineId = str(q.line_id) ?? str(q.lineId)
-  if (who.kind === 'agent' && lineId && channel.lineId && lineId !== channel.lineId) {
+  const lineId = str(channel.lineId)
+  if (!lineId) throw new AppError(422, 'LINE_REQUIRED', '频道未绑定产线')
+  if ([str(q.line_id), str(q.lineId)].some(id => id && id !== lineId)) {
     throw new AppError(403, 'SCOPE_VIOLATION', '产线不在本频道绑定范围')
   }
   const hasDaqRaw = str(q.has_daq) ?? str(q.hasDaq)
   const page = queryOperationProvenance(manager.deps.db, {
-    lineId: lineId,
+    lineId,
     productId: str(q.product_id) ?? str(q.productId),
     recipeId: str(q.recipe_id) ?? str(q.recipeId),
     recipeRevision: str(q.recipe_revision) ?? str(q.recipeRevision),

@@ -22,7 +22,7 @@ import { benchModeEnabled } from '../../bench-mode'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { currentProcessValue, READBACK_FRESH_MS } from '../../agents/industrial/readout'
 import { evaluateRecipeWrite, verifyWriteOutcome, guardError } from '../recipe-write-guard'
-import { writeTolerance } from '../dcw-runtime'
+import { dcwBindingVersion, writeTolerance } from '../dcw-runtime'
 import { getAmlRuntime } from '../../aml/runtime'
 import { validateProposalForDispatch } from '../../experience/parameter-proposal'
 
@@ -32,7 +32,7 @@ export interface RecipeReadback { target: string, value: number | null, at: numb
 function readTarget(node: DcwNode): string {
   const run = getActiveLineRun(node.lineId)
   return JSON.stringify([
-    node.id, node.lineId, run?.runId, run?.recipeId, run?.productId, node.deviceBindingId, node.deviceIds,
+    node.id, dcwBindingVersion(node), node.lineId, run?.runId, run?.recipeId, run?.productId, node.deviceBindingId, node.deviceIds,
     node.driver, node.driverConfig, node.transform, node.unit, node.decimals,
     ...(node.driver === 'mock' ? [] : [node.min, node.max]),
   ])
@@ -421,9 +421,10 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
           batch.started = true
         }
       : onDriverStart
+    const bindingCurrent = this.bindingGuard(node)
     const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onStart, meta)
     // R42 写后独立新鲜回读鉴定：仅链路受理/回显/无回读 → readNow 新鲜回读，不通过不得标成功。
-    if (!controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
+    if (bindingCurrent() && !controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
       const fresh = await verifyWriteOutcome({
         node, eng, outcome,
         readFresh: async (nodeId) => {
@@ -432,7 +433,7 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         },
         tolerance: writeTolerance(node),
       })
-      if (!fresh.ok) {
+      if (bindingCurrent() && !fresh.ok) {
         outcome.ok = false
         outcome.ack = 'unverified'
         outcome.message = `${outcome.message}; ${fresh.message}`
@@ -442,11 +443,21 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         node.lastError = fresh.message
         this.resettleWriteAttempt(outcome.attemptId, 'rejected', outcome.message)
       }
-      else if (fresh.readback != null && Number.isFinite(Number(fresh.readback))) {
+      else if (bindingCurrent() && fresh.ok && fresh.readback != null && Number.isFinite(Number(fresh.readback))) {
         outcome.readback = Number(fresh.readback)
         outcome.ack = 'readback-verified'
         this.resettleWriteAttempt(outcome.attemptId, 'verified', outcome.message)
       }
+    }
+    // 驱动返回后仍有独立补验和异步切换点。失效回执不能生成新绑定的回退锚点或干预记录。
+    if (!bindingCurrent()) {
+      outcome.ok = false
+      outcome.ack = 'unverified'
+      outcome.message = '写入或复核期间节点绑定变化，旧目标状态须独立核实'
+      outcome.raw = null
+      outcome.readback = null
+      delete outcome.driverOutcome
+      this.resettleWriteAttempt(outcome.attemptId, 'unknown', outcome.message)
     }
     captureDirectFinish(directCapture, {
       nodeId: id,

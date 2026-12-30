@@ -30,9 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.10 (released 2026-12-30)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.10).
+Current source version: **v0.39.11 (released 2026-12-31)**. [Download the Windows installer, CLI package and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.11).
 
-**New in 0.39.10**  [Configure a settling window](./docs/site/en/guide/settling.md) per line. After the minimum wait, check signal stability and the previous trial verdict before the next action. Unconfigured lines retain their existing cadence. [Changelog](./docs/site/en/guide/changelog.md)
+**New in 0.39.11**  Device changes invalidate old receipts. Tasks stay open while control approvals or execution results are pending. Configure a [maximum sample gap](./docs/site/en/guide/settling.md) per signal. Closing a batch stops its acquisition. Confirm equipment shutdown separately. [Changelog](./docs/site/en/guide/changelog.md)
 
 **The desktop app runs without Docker.** The Windows installer bundles Node.js and defaults to SQLite, an in-process queue and local files. Schedule a sampling interruption for upgrades, then check the active run, online count and latest sample times. Restore the original service if an external database goes offline. Switching stores does not migrate history. External models need their own provider. Python training requires its runtime and model files. [Choose a deployment mode](./docs/site/en/guide/getting-started.md)
 
