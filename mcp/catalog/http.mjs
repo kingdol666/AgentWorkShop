@@ -31,21 +31,34 @@ export function isEnvelope(json) {
   return json != null && typeof json === 'object' && !Array.isArray(json) && 'code' in json && 'data' in json
 }
 
+// 未显式指定实例时，首次发现即绑定。手工登录可换 token，但不能迁移环境变量中的账号密码。
+export function pinCredentials(state, base) {
+  if (!base) return
+  if (state.token) state._tokenBase ??= base
+  if (state.env?.AW_EMAIL || state.env?.AW_PASSWORD || state.env?.AW_PASS) state._envBase ??= base
+}
+
 export async function ensureBase(state) {
-  if (state.base) return state.base
+  if (state.base) {
+    pinCredentials(state, state.base)
+    return state.base
+  }
   const found = await discoverInstance({ cwd: state.cwd, env: state.env })
   if (!found) {
     throw new Error('未发现运行中的 AgentWorkShop 实例(已探测锁文件/惯例端口/config.yml)。请先 aw start,或为 MCP 进程设置 AW_BASE_URL / AW_PORT。')
   }
   state.base = found.base
+  pinCredentials(state, found.base)
   state.port = found.port
   state.source = found.source
   return state.base
 }
 
-export async function doLogin(state, email, password) {
+export async function doLogin(state, email, password, fromEnv = false) {
   const base = await ensureBase(state)
-  if (base !== state.base) throw new LoginError('平台地址已变化，请重新登录。')
+  if (base !== state.base || (fromEnv && base !== state._envBase)) {
+    throw new LoginError('平台地址已变化，请在 aw_login 中显式提供新实例的用户名和密码。')
+  }
   const res = await fetch(`${base}/api/users/login`, {
     method: 'POST',
     redirect: 'error',
@@ -72,7 +85,7 @@ export async function ensureToken(state) {
   if (!email || !password) {
     throw new AuthRequiredError('未鉴权:请先调用 aw_login 工具,或设置环境变量 AW_EMAIL + AW_PASSWORD(或 AW_TOKEN);也可在 MCP 客户端 headers 直接配置 Authorization: Bearer <平台用户token>。实例若从未初始化管理员,先用 Web /setup 注册(首注册即 admin)。')
   }
-  await doLogin(state, email, password)
+  await doLogin(state, email, password, true)
   return state.token
 }
 
@@ -85,9 +98,8 @@ export async function apiCall(state, method, path, body, opts = {}) {
     const headers = { 'content-type': 'application/json' }
     if (auth) {
       // aw_status 或并发读请求可能更新 state.base，已签发的凭据只能用于原实例。
-      state._tokenBase ??= base
-      if (base !== state.base || base !== state._tokenBase) throw new LoginError('平台地址已变化，请重新登录。')
       token = await ensureToken(state)
+      if (base !== state.base || base !== state._tokenBase || token !== state.token) throw new LoginError('平台地址已变化，请重新登录。')
       headers.authorization = `Bearer ${token}`
     }
     return fetch(`${base}${path}`, {
@@ -179,7 +191,7 @@ export function attachRuntime(state, extras = {}) {
     const p = password ?? state.env?.AW_PASSWORD ?? state.env?.AW_PASS
     if (!e || !p) return { ok: false, message: '缺少凭据:请传 email/password,或设置 AW_EMAIL/AW_PASSWORD 环境变量。' }
     try {
-      const { user } = await doLogin(state, e, p)
+      const { user } = await doLogin(state, e, p, email == null || password == null)
       state._externalTokenOnly = false
       return { ok: true, user }
     }

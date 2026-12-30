@@ -4,15 +4,19 @@
 > platform's key REST methods as first-class MCP tools and **auto-discovers the port of the
 > running local instance** — mount it and it just works, no manual port wiring.
 
-See [docs/mcp.md](../mcp.md) (Chinese, authoritative) for the full reference. Summary:
+See [docs/mcp.md](./mcp.md) for the full reference in Chinese.
 
 - **Launch**: `aw mcp` (stdio) · `aw mcp --doctor` (diagnose) · `aw mcp --print-config`
 - **Port discovery priority**: `AW_BASE_URL` → `AW_PORT` → `.runtime/aw.lock` lock files
   (explicit `AW_HOME` wins over implicit cwd/home discovery) → `PORT`/`NUXT_PORT` →
   `config.yml` `server.dev.port`/`server.prod.port` → defaults 3000/3001.
   Health gate: `GET /api/health` must return `data.status === 'ok'`.
-- **Self-healing**: network failures invalidate the cached base and trigger one re-discovery +
-  retry; 401 clears the token and lazy-relogins once. Bad credentials fail fast (no re-discovery).
+- **Reconnection** Public status checks can rediscover an instance. Verify the address returned by
+  `aw_status` and log in explicitly if the host or port changes. A 401 can trigger one login
+  attempt on the original instance when credentials are available.
+- **Task submission** Keep a unique `clientTaskId` per task. If the response is lost, check
+  the original channel before retrying with the same ID and payload on the same instance.
+  Check approval records, logs and independent readback before any further device action.
 - **Auth**: `AW_TOKEN`, or `AW_EMAIL` + `AW_PASSWORD` (lazy login), or the `aw_login` tool.
 - **Built-in plugin `mcp-adapter` (recommended for external agent harnesses)**: ships in
   `server/plugins-builtin/mcp-adapter/` and starts an in-process Streamable HTTP MCP server

@@ -4,6 +4,8 @@
 - A task cannot finish while its control approval or execution receipt is outstanding. Rejection and cancellation still release the task.
 - [Settling checks](./settling.md) accept a maximum sample gap per signal. Short sampling cycles get more frequent scheduling checks and long delays are logged.
 - MCP tasks use clientTaskId to reconcile retries on the same instance. Industrial memory follows the current line and drops stale responses. Shorter agent instructions cover failed edits and delivery checks.
+- MCP requires a fresh login after an address or port change. The memory page reads settings back after a timeout.
+- The solver releases its slot before sending the result and retains cancellation requests received during startup.
 
 ## v0.39.10 — Settling time and trial review (2026-12-30)
 

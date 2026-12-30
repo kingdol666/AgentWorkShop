@@ -90,16 +90,17 @@ function buildLegacyTools() {
           if (r.ok) setup = r.data
         }
         catch { setup = null }
+        const authed = Boolean(rt.token && (!rt._tokenBase || rt._tokenBase === report.hit.base))
         return ok({
           base: report.hit.base,
           port: rt.port,
           discoveredVia: report.hit.source,
           health: report.hit.health,
           needsSetup: setup?.needsSetup ?? null,
-          authed: Boolean(rt.token),
+          authed,
           mcpEnabled: rt.isMcpEnabled(),
           mcpEnableHint: '系统设置 → MCP 集成 → 启动 MCP 集成(或 MCP 适配插件面板开启,或 env AW_MCP_ENABLED=true)',
-          user: rt.user,
+          user: authed ? rt.user : null,
           candidates: report.candidates,
           ...rt.statusExtra(),
         })
@@ -114,10 +115,7 @@ function buildLegacyTools() {
       }),
       routes: [{ method: 'POST', path: '/api/users/login' }],
       run: async (args, rt) => {
-        const email = args?.email ?? rt.env?.AW_EMAIL
-        const password = args?.password ?? rt.env?.AW_PASSWORD ?? rt.env?.AW_PASS
-        if (!email || !password) return fail('缺少凭据:请传 email/password,或设置 AW_EMAIL/AW_PASSWORD 环境变量。')
-        const r = await rt.login(email, password)
+        const r = await rt.login(args?.email, args?.password)
         if (!r.ok) return fail(r.message)
         return ok({ user: r.user, authed: true })
       },

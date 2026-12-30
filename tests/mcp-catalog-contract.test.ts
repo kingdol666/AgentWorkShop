@@ -9,7 +9,7 @@ import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildCatalogTools, filterToolsByGroups } from '../mcp/catalog/index.mjs'
 import { ok, truncateToolResult } from '../mcp/catalog/helpers.mjs'
-import { buildToolDefs } from '../mcp/aw-mcp-server.mjs'
+import { buildToolDefs, createState } from '../mcp/aw-mcp-server.mjs'
 import { apiCall } from '../mcp/catalog/http.mjs'
 import { createSessionRuntime } from '../server/plugins-builtin/mcp-adapter/lib/runtime.mjs'
 
@@ -280,6 +280,46 @@ test('MCP 服务账号 401 在原实例重登并仅重发一次，重发超时�
     timeout = false
     await create.run({ ...args, clientTaskId: 'next' }, plugin)
     assert.equal(calls.at(-1), 'Bearer token-2 ' + origin + ' next')
+  }
+})
+
+test('stdio 首次 aw_status 发现其他实例，不转发预设 token、密码或旧用户身份', async (t) => {
+  const origin = 'http://127.0.0.1:39001'
+  const other = 'http://127.0.0.1:39002'
+  const tools = buildToolDefs()
+  const status = tools.find((tool: { name: string }) => tool.name === 'aw_status')!
+  const login = tools.find((tool: { name: string }) => tool.name === 'aw_login')!
+  const privateCalls: string[] = []
+  let healthy = other
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    if (options.body || new Headers(options.headers).has('authorization')) privateCalls.push(url)
+    if (url.endsWith('/api/health')) return Response.json({ data: { status: url.startsWith(healthy + '/') ? 'ok' : 'down' } })
+    if (url.endsWith('/api/users/login')) return Response.json({ data: { token: 'new', user: { id: 'u' } } })
+    return Response.json({ data: {} })
+  })
+  for (const env of [
+    { AW_BASE_URL: origin + '/', AW_PORT: '39002', AW_TOKEN: 'old' },
+    { AW_BASE_URL: origin, AW_PORT: '39002', AW_EMAIL: 'u', AW_PASSWORD: 'old' },
+    { AW_PORT: '39001', PORT: '39002', AW_EMAIL: 'u', AW_PASS: 'old' },
+    { PORT: '39001', NUXT_PORT: '39002', AW_TOKEN: 'old' },
+    { PORT: '39001', NUXT_PORT: '39002', AW_EMAIL: 'u', AW_PASSWORD: 'old' },
+  ]) {
+    const state = createState({ env })
+    if (!env.AW_BASE_URL && !env.AW_PORT) {
+      healthy = origin
+      const initial = JSON.parse((await status.run({}, state)).content[0].text)
+      assert.equal(initial.base, origin)
+      assert.equal(initial.authed, Boolean(env.AW_TOKEN))
+      healthy = other
+    }
+    const result = JSON.parse((await status.run({}, state)).content[0].text)
+    assert.equal(result.base, other)
+    assert.equal(result.authed, false)
+    assert.equal(result.user, null)
+    await assert.rejects(apiCall(state, 'GET', '/api/workshop/dcw/lines'), /平台地址已变化/)
+    assert.equal((await login.run({}, state)).isError, true)
+    assert.equal((await login.run({ email: 'override' }, state)).isError, true)
+    assert.deepEqual(privateCalls, [])
   }
 })
 

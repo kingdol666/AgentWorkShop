@@ -21,15 +21,17 @@ from problems import check_finite, solve_linear_mpc, solve_steady_response
 
 PROTOCOL_VERSION = 1
 
-_event = threading.Event()
+_emit_lock = threading.Lock()
+_state_lock = threading.Lock()
 _cancel = threading.Event()
-_busy = threading.Event()
-_active_req: dict[str, Any] = {"reqId": None}
+_active_req: str | None = None
 
 
 def emit(frame: dict[str, Any]) -> None:
-    sys.stdout.write(json.dumps(frame, ensure_ascii=False, separators=(",", ":")) + "\n")
-    sys.stdout.flush()
+    line = json.dumps(frame, ensure_ascii=False, separators=(",", ":")) + "\n"
+    with _emit_lock:
+        sys.stdout.write(line)
+        sys.stdout.flush()
 
 
 def log(message: str) -> None:
@@ -37,13 +39,19 @@ def log(message: str) -> None:
     sys.stderr.flush()
 
 
+def finish_solve(frame: dict[str, Any]) -> None:
+    global _active_req
+    # 终帧可见后调用方可能立即派发下一请求。释放后旧线程不再改写任何请求状态。
+    with _state_lock:
+        _active_req = None
+    emit(frame)
+
+
 def run_solve(req: dict[str, Any]) -> None:
     req_id = str(req.get("reqId", ""))
-    _active_req["reqId"] = req_id
-    _cancel.clear()
-    payload = req.get("payload") or {}
-    ir = payload.get("problemIr")
     try:
+        payload = req.get("payload") or {}
+        ir = payload.get("problemIr")
         if not isinstance(ir, dict):
             raise ValueError("payload.problemIr 必须是对象")
         template = (ir.get("problem") or {}).get("template")
@@ -55,48 +63,59 @@ def run_solve(req: dict[str, Any]) -> None:
             result = {"status": "unsupported", "message": f"unsupported template: {template}"}
         if not check_finite(result):
             result = {"status": "numerical_error", "message": "solver produced NaN/Inf"}
-        emit({
+        frame = {
             "protocolVersion": PROTOCOL_VERSION,
             "reqId": req_id,
             "ok": True,
             "result": result,
             "diag": {"backend": result.get("backend"), "iterations": result.get("iterations")},
-        })
+        }
     except Exception as exc:  # noqa: BLE001 - 协议层必须把任何异常变成 error 帧
         log(traceback.format_exc())
-        emit({
+        frame = {
             "protocolVersion": PROTOCOL_VERSION,
             "reqId": req_id,
             "ok": False,
             "error": {"code": "SOLVER_ERROR", "message": str(exc)},
-        })
-    finally:
-        _busy.clear()
-        _active_req["reqId"] = None
+        }
+    finish_solve(frame)
 
 
 def handle(req: dict[str, Any]) -> None:
+    global _active_req
     op = req.get("op")
     req_id = str(req.get("reqId", ""))
     if req.get("protocolVersion") != PROTOCOL_VERSION:
         emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": False, "error": {"code": "PROTOCOL_MISMATCH", "message": "protocolVersion must be 1"}})
         return
     if op == "ping":
-        emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": True, "result": {"pong": True, "busy": _busy.is_set()}})
+        with _state_lock:
+            busy = _active_req is not None
+        emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": True, "result": {"pong": True, "busy": busy}})
         return
     if op == "cancel":
         target = (req.get("payload") or {}).get("reqId") or req_id
-        if _active_req.get("reqId") == target:
-            _cancel.set()
-        emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": True, "result": {"cancelled": _cancel.is_set(), "target": target}})
+        with _state_lock:
+            matched = _active_req == target
+            if matched:
+                _cancel.set()
+        emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": True, "result": {"cancelled": matched, "target": target}})
         return
     if op == "solve":
-        if _busy.is_set():
+        with _state_lock:
+            busy = _active_req is not None
+            if not busy:
+                # 在调度前登记请求，避免线程启动前收到的取消被覆盖。
+                _cancel.clear()
+                _active_req = req_id
+        if busy:
             emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": False, "error": {"code": "SOLVER_BUSY", "message": "worker 正在执行另一个 solve"}})
             return
-        _busy.set()
-        thread = threading.Thread(target=run_solve, args=(req,), daemon=True)
-        thread.start()
+        try:
+            threading.Thread(target=run_solve, args=(req,), daemon=True).start()
+        except RuntimeError as exc:
+            finish_solve({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": False,
+                          "error": {"code": "SOLVER_ERROR", "message": str(exc)}})
         return
     emit({"protocolVersion": PROTOCOL_VERSION, "reqId": req_id, "ok": False, "error": {"code": "UNKNOWN_OP", "message": f"unknown op: {op}"}})
 
