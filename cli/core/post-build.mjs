@@ -41,7 +41,8 @@ function optimizerAssetsReady(dir) {
 function installProductionEntry(outputRoot) {
   const entry = join(outputRoot, 'server', 'index.mjs')
   const original = join(outputRoot, 'server', 'aw-nitro.mjs')
-  const wrapper = readFileSync(new URL('./production-entry.mjs', import.meta.url), 'utf8')
+  // 入口模板的相对导入只在打包目录成立。不要把模板作为 CLI 模块执行。
+  const wrapper = readFileSync(new URL('./production-entry.mjs.tpl', import.meta.url), 'utf8')
   const current = readFileSync(entry, 'utf8')
   if (!current.startsWith('// AgentWorkShop production bootstrap')) {
     copyFileSync(entry, original)
