@@ -63,6 +63,7 @@ export async function toolParamProposal(agentId: string, args: {
       lines.push(`- [${s.id}] ${s.nodeName || s.nodeId}/${s.variable}：${s.direction === 'increase' ? '上调' : s.direction === 'decrease' ? '下调' : '保持'} ${s.fromValue ?? '?'} → ${s.toValue}`)
       lines.push(`  期望效应 ${s.expectedEffect?.toPrecision(4) ?? '?'}${s.ciLow != null && s.ciHigh != null ? ` CI[${s.ciLow.toPrecision(3)},${s.ciHigh.toPrecision(3)}]` : ''}；置信 ${(s.confidence * 100).toFixed(0)}%；支持 ${s.support}/否证 ${s.refute}`)
       lines.push(`  证据：${s.evidence.map(e => `intervention=${e.interventionId} daq=${e.daqEvidenceId || '—'} claim=${e.claimId}`).join('；')}`)
+      lines.push(`  引用 proposal_id 时须登记相同的 expected 参数 ${JSON.stringify(s.expected)}`)
       lines.push(`  下发：必须走 recipe_trial/recipe_update/recipe_apply + HITL + 本体护栏；本工具不写设备。`)
     }
     if (result.suggestions.length === 0) lines.push('- 无满足硬过滤的建议。')

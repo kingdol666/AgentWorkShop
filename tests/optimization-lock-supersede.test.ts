@@ -41,6 +41,8 @@ const meta = (actor: string, channelId?: string) => ({
 test('同频道新试验 supersede 旧 open 记录，不抛 409', () => {
   const id = openRecord('agent-A', 'rc-opt', 'ch-1')
   assert.doesNotThrow(() => rb.beforeWrite(node, 189, meta('agent-B', 'ch-1')))
+  assert.equal(repo.byId(id)?.status, 'open', '写前校验不能替失败的写入提前结束观察窗')
+  rb.afterWrite(node, 189, 187, meta('agent-B', 'ch-1'), null)
   const rec = repo.byId(id)
   assert.equal(rec?.status, 'superseded')
   assert.match(String(rec?.judge?.reason), /同频道新试验接管/)

@@ -14,7 +14,7 @@ import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
 import { getDcwController } from '../../dcw/dcw-controller'
 import { batchReceipt, verifiedWrite } from './recipe-ack'
-import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
+import { evaluateRecipeParamLimits, type RecipeReadback } from '../../dcw/dcw-controller/write'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { getDcwProductRepo } from '../../dcw/dcw-product.repo'
 import { getDcwRecipeRepo } from '../../dcw/dcw-recipe.repo'
@@ -980,8 +980,7 @@ function syncSessionRecipeScope(agentId: string, sessionScope: ChannelSessionExe
 }
 
 /** 候选值是否违反执行层同一单步上限(镜像 write() 的 assertStepLimit 语义) */
-export function recipeStepLimitViolation(node: NonNullable<ReturnType<ReturnType<typeof getDcwController>['byId']>>, target: number): string | null {
-  const previous = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
+export function recipeStepLimitViolation(node: NonNullable<ReturnType<ReturnType<typeof getDcwController>['byId']>>, target: number, previous: number | null = node.value ?? node.readValue): string | null {
   try {
     assertStepLimit(node, target, { includeSoft: true, skipRecipe: false }, previous)
     return null
@@ -1134,7 +1133,8 @@ export async function toolRecipeUpdate(agentId: string, args: {
       : ''
     // WP-D2:配方固化成功后,把该配方的 pending 改进提案收口为 accepted(提案≠写,只反映处理结果)
     try {
-      markRecipeProposalsAccepted(getAmlRuntime().db, recipeId, agentBadgeLabel(agentId))
+      markRecipeProposalsAccepted(getAmlRuntime().db, recipeId, agentBadgeLabel(agentId),
+        new Map(list.map(p => [String(p.node_id).trim(), Number(p.value)])))
     }
     catch { /* 提案收口失败不影响配方保存 */ }
     return {
@@ -1376,6 +1376,21 @@ function recipeDefinitionSnapshot(recipe: { version?: number, params?: Array<{ n
   })
 }
 
+function proposalDispatchError(
+  agentId: string, proposalId: string, recipe: RecipeView,
+  params: Array<{ nodeId: string, value: number }>, readbacks: ReadonlyMap<string, RecipeReadback>, expected: TuningExpected | null,
+): { text: string, isError: true } | null {
+  if (!proposalId) return null
+  if (params.length !== 1) return { text: '一条参数建议只能用于对应节点的单项下发，不能覆盖其它参数。', isError: true }
+  const param = params[0]!
+  const check = validateProposalForDispatch(getAmlRuntime().db, proposalId, {
+    channelId: trustedTuningAttribution(agentId).channelId, lineId: recipe.lineId,
+    productId: recipe.productId, recipeId: recipe.id, recipeRevision: String(recipe.version ?? 1),
+    nodeId: param.nodeId, fromValue: readbacks.get(param.nodeId)?.value ?? null, toValue: param.value, expected,
+  })
+  return check.ok ? null : { text: `参数建议校验未通过：${check.reason}`, isError: true }
+}
+
 function approvedContextError(
   agentId: string,
   recipe: { id: string, name: string, lineId?: string, params?: Array<{ nodeId: string }>, access?: { requireAuth?: boolean, authorizedAgentIds?: string[] } },
@@ -1483,7 +1498,7 @@ function recipeOpIntervalGate(recipe: { id: string, name: string, opIntervalMs?:
  * 做最终咽喉校验,防止审批等待期间上下文变化。软联锁层的 bench 消融臂只认 write() 的
  * meta.benchArm,工具路径不注入该标记,因此这里恒按生产 arm 预检,不会误拦也不会放宽。
  */
-export function recipeTrialValuePreflight(params: Array<{ nodeId: string, value: number }>): { text: string, isError: true } | null {
+export function recipeTrialValuePreflight(params: Array<{ nodeId: string, value: number }>, readbacks?: ReadonlyMap<string, RecipeReadback>): { text: string, isError: true } | null {
   const violations: string[] = []
   for (const p of params) {
     const node = getDcwController().byId(p.nodeId)
@@ -1493,7 +1508,7 @@ export function recipeTrialValuePreflight(params: Array<{ nodeId: string, value:
       violations.push(`「${node.name}」${p.value}${node.unit ?? ''}:${verdict.violations[0] ?? '写入限界校验失败'}`)
       continue
     }
-    const stepViolation = recipeStepLimitViolation(node, p.value)
+    const stepViolation = recipeStepLimitViolation(node, p.value, readbacks?.get(p.nodeId)?.value)
     if (stepViolation) violations.push(`「${node.name}」${p.value}${node.unit ?? ''}:${stepViolation}`)
   }
   if (violations.length === 0) return null
@@ -1574,15 +1589,7 @@ export async function toolRecipeTrial(agentId: string, args: {
   const sessionDenied = sessionRecipeError(sessionScope, recipe)
   if (sessionDenied) return sessionDenied
   const proposalId = String(args.proposal_id ?? '').trim()
-  if (proposalId) {
-    const check = validateProposalForDispatch(getAmlRuntime().db, proposalId, {
-      channelId: channelIdOfAgent(agentId),
-      lineId: recipe.lineId,
-      nodeIds: list.map(p => p.nodeId),
-      recipeRevision: String(recipe.version ?? 1),
-    })
-    if (!check.ok) return { text: `参数建议校验未通过：${check.reason}`, isError: true }
-  }
+  const expected = parseTuningExpected(args.expected)
   const toolInvocationId = currentToolInvocation()?.invocationId ?? randomUUID()
   // 权限模型 v2 + 2026-10-28 双轨:recipe 绑定 ∨ 本次候选覆盖集 ⊆ dcw 节点绑定面
   const gate = assertRecipeOperation(agentId, recipe, 'trial', list.map(p => p.nodeId))
@@ -1599,14 +1606,25 @@ export async function toolRecipeTrial(agentId: string, args: {
       return { text: `节点「${node.name}」不是配方「${recipe.name}」的参数节点;试验候选只能覆盖配方内参数。`, isError: true }
     }
   }
+  const expectedDefinition = recipeDefinitionSnapshot(recipe)
+  let approvedReadbacks: ReadonlyMap<string, RecipeReadback>
+  try {
+    approvedReadbacks = await getDcwController().readRecipeTargets(recipe.lineId, list)
+  }
+  catch (err) {
+    return { text: `试验前值校验失败，未挂卡或下发：${err instanceof Error ? err.message : String(err)}`, isError: true }
+  }
+  if (recipeDefinitionSnapshot(recipe) !== expectedDefinition)
+    return { text: '回读期间配方已变更，请重新提交 recipe_trial。', isError: true }
+  const proposalError = proposalDispatchError(agentId, proposalId, recipe, list, approvedReadbacks, expected)
+  if (proposalError) return proposalError
   // 本体运行时守卫(ONT):已发布本体的 block 级守卫对本次试验意图求值(与 optimizer 下发同源)。
   // 在挂 HITL 卡之前拒绝,避免批准后才被控制器阻断。本体运行时未装配时按无守卫处理(不阻断)。
   try {
     const trialOntology = evaluateOntologyGuardsForNodes(
       recipe.lineId,
       list.map((p) => {
-        const n = getDcwController().byId(p.nodeId)
-        const from = typeof n?.value === 'number' ? n.value : (typeof n?.readValue === 'number' ? n.readValue : null)
+        const from = approvedReadbacks.get(p.nodeId)!.value
         return { nodeId: p.nodeId, from, to: p.value }
       }),
       { productId: recipe.productId, recipeId: recipe.id },
@@ -1623,7 +1641,7 @@ export async function toolRecipeTrial(agentId: string, args: {
   }
   // 挂卡前限界预检:确定性非法候选(超量程/越参数/单步上限或产品限界)在 HITL 之前即拒,
   // 不消耗一次人工审批。顺序先于频控(与 write.ts「越界 400 优先于限频 429」同纪律)。
-  const preflight = recipeTrialValuePreflight(list)
+  const preflight = recipeTrialValuePreflight(list, approvedReadbacks)
   if (preflight) return preflight
   // Recipe 级下发间隔卡控(提案早拒):距上次已批准下发不足 opIntervalMs 即拒,不建卡
   const cadence = recipeOpIntervalGate(recipe, emergency)
@@ -1636,7 +1654,6 @@ export async function toolRecipeTrial(agentId: string, args: {
   if (lockPreflight) return lockPreflight
   try {
     // HITL 门:manual 绑定(或全局开关)时,整批试验前先挂起等人工裁决(拒绝附指导 → 回给 Agent 修订)
-    const expectedDefinition = recipeDefinitionSnapshot(recipe)
     let hitlNote = ''
     let gateApprovalId = ''
     let approvalBypassed = false
@@ -1647,7 +1664,7 @@ export async function toolRecipeTrial(agentId: string, args: {
         recipe.id,
         `${emergency ? '【应急豁免频控】' : ''}配方试验候选(整批 ${list.length} 参数):${list.map((p) => {
           const node = getDcwController().byId(p.nodeId)
-          const current = node?.value ?? null
+          const current = approvedReadbacks.get(p.nodeId)!.value
           return `${node?.name ?? p.nodeId} ${current ?? '?'}→${p.value}${node?.unit ?? ''}`
         }).join(';')} | 假设:${hypothesis} | 批准=整批下发试验(不写版本);拒绝可附指导`,
         `${emergency ? '【应急】' : ''}配方试验(整批候选)下发审批`,
@@ -1663,7 +1680,7 @@ export async function toolRecipeTrial(agentId: string, args: {
               params: list.map((p) => {
                 const node = getDcwController().byId(p.nodeId)
                 // from 必须是设备当前值（不是配方存档值）：HITL 卡要让审批人看到真实 diff
-                const current = node?.value ?? null
+                const current = approvedReadbacks.get(p.nodeId)!.value
                 return { nodeId: p.nodeId, name: node?.name ?? p.nodeId, from: current, to: p.value, unit: node?.unit, changed: current !== p.value }
               }),
               context: gate.activeContext,
@@ -1713,15 +1730,17 @@ export async function toolRecipeTrial(agentId: string, args: {
         return { text: 'Approval-only qualification changed or was consumed before dispatch; write was refused.', isError: true, approval_bypassed: true }
       }
     }
+    const staleProposal = proposalDispatchError(agentId, proposalId, recipe, list, approvedReadbacks, expected)
+    if (staleProposal) return staleProposal
     const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope, historySessionId)
     const run = await getDcwController().applyRecipe(recipeId, {
-      overrides: list, trial: true, agentDispatch: true, agentApprovalId: gateApprovalId, emergency,
+      overrides: list, trial: true, agentDispatch: true, agentApprovalId: gateApprovalId, emergency, approvedReadbacks,
       ...(currentExecutionScope() ? { executionScope: currentExecutionScope() } : {}),
       tuningMeta: {
         hypothesis,
         proposalId: proposalId || undefined,
         historyRefs: historyRefs.refs,
-        expected: parseTuningExpected(args.expected),
+        expected,
         origin: proposalId ? 'proposal' : 'normal',
       },
       agentTrialMeta: {
@@ -1731,14 +1750,14 @@ export async function toolRecipeTrial(agentId: string, args: {
         ...(proposalId ? { proposalId } : {}),
       },
     })
-    if (proposalId) {
+    // ACK 鉴定三段口径(2026-10-08):ok 只是命令受理,未证实/失败必须如实回给 Agent
+    const { acks, complete, simulationNote } = batchReceipt(run)
+    if (proposalId && complete) {
       markProposalStatus(getAmlRuntime().db, proposalId, 'dispatched', {
         appliedRecipeRevision: String(recipe.version ?? 1),
         feedback: { via: 'recipe_trial', runId: run.id, at: new Date().toISOString() },
       })
     }
-    // ACK 鉴定三段口径(2026-10-08):ok 只是命令受理,未证实/失败必须如实回给 Agent
-    const { acks, complete, simulationNote } = batchReceipt(run)
     // 批次级留痕:试验动作入审计(逐参数写已有 write-audit;这里是"一次试验"粒度)
     try {
       const { recordOps } = await import('../../ops/ops')
@@ -1808,15 +1827,7 @@ export async function toolRecipeApply(agentId: string, args: {
   const sessionDenied = sessionRecipeError(sessionScope, recipe)
   if (sessionDenied) return sessionDenied
   const proposalId = String(args.proposal_id ?? '').trim()
-  if (proposalId) {
-    const check = validateProposalForDispatch(getAmlRuntime().db, proposalId, {
-      channelId: channelIdOfAgent(agentId),
-      lineId: recipe.lineId,
-      nodeIds: recipe.params.map(p => p.nodeId),
-      recipeRevision: String(recipe.version ?? 1),
-    })
-    if (!check.ok) return { text: `参数建议校验未通过：${check.reason}`, isError: true }
-  }
+  const expected = parseTuningExpected(args.expected)
   // 理由强制:下发必须让人(产线专家)看懂为什么这样调 —— 无描述的下发不得进入审批/执行
   const reason = String(args.reason ?? '').trim()
   if (!reason) return { text: 'reason 必填:整批下发必须说明依据(如数采证据/试验结论/GOAL 差距分析),产线专家要在审批卡上看懂你为什么这样调。', isError: true }
@@ -1832,10 +1843,21 @@ export async function toolRecipeApply(agentId: string, args: {
   // 审批展示与执行共用值副本;仓库会原地更新 recipe,不能把其引用当作已批准快照。
   const approvedDefinition = JSON.stringify(recipe)
   const dispatch = { name: recipe.name, version: recipe.version ?? 1, params: recipe.params.map(p => ({ ...p })) }
+  let approvedReadbacks: ReadonlyMap<string, RecipeReadback>
+  try {
+    approvedReadbacks = await getDcwController().readRecipeTargets(recipe.lineId, dispatch.params)
+  }
+  catch (err) {
+    return { text: `下发前值校验失败，未挂卡或下发：${err instanceof Error ? err.message : String(err)}`, isError: true }
+  }
+  if (JSON.stringify(recipe) !== approvedDefinition)
+    return { text: '回读期间配方已变更，请重新提交 recipe_apply。', isError: true }
+  const proposalError = proposalDispatchError(agentId, proposalId, recipe, dispatch.params, approvedReadbacks, expected)
+  if (proposalError) return proposalError
   // 设备当前值与配方目标的差异：整批下发会把「漂移项」一并拉回，审批卡必须显式展示
   const deviceDiffs = dispatch.params.map((p) => {
     const node = getDcwController().byId(p.nodeId)
-    const current = node?.value ?? null
+    const current = approvedReadbacks.get(p.nodeId)!.value
     return { nodeId: p.nodeId, name: node?.name ?? p.nodeId, from: current, to: p.value, unit: node?.unit, changed: current !== p.value }
   })
   const changedDiffs = deviceDiffs.filter(d => d.changed)
@@ -1905,9 +1927,12 @@ export async function toolRecipeApply(agentId: string, args: {
     // 完整覆盖集让控制器复制每个已批准值,逐参数异步写期间也不再共享可变配方参数。
     // 身份元数据与 recipe_trial 对齐:非 trial 的 Agent 正式下发同样需要写账归因 +
     // Agent 互斥/回退冷却方向性(此前只传 agentDispatch → write() 记成 recipe)。
+    const staleProposal = proposalDispatchError(agentId, proposalId, currentRecipe, dispatch.params, approvedReadbacks, expected)
+    if (staleProposal) return staleProposal
     const historyRefs = resolveRecipeHistoryRefs(agentId, args, recipe, sessionScope, historySessionId)
     const run = await getDcwController().applyRecipe(recipeId, {
       overrides: dispatch.params,
+      approvedReadbacks,
       agentDispatch: true,
       agentApprovalId: gateApprovalId,
       emergency,
@@ -1916,7 +1941,7 @@ export async function toolRecipeApply(agentId: string, args: {
         rationale: reason,
         proposalId: proposalId || undefined,
         historyRefs: historyRefs.refs,
-        expected: parseTuningExpected(args.expected),
+        expected,
         origin: proposalId ? 'proposal' : 'normal',
       },
       agentTrialMeta: {
@@ -1927,14 +1952,14 @@ export async function toolRecipeApply(agentId: string, args: {
         ...(proposalId ? { proposalId } : {}),
       },
     })
-    if (proposalId) {
+    // ACK 鉴定三段口径(2026-10-08):ok 只是命令受理,未证实/失败必须如实回给 Agent
+    const { acks, complete, simulationNote } = batchReceipt(run)
+    if (proposalId && complete) {
       markProposalStatus(getAmlRuntime().db, proposalId, 'dispatched', {
         appliedRecipeRevision: String(recipe.version ?? 1),
         feedback: { via: 'recipe_apply', runId: run.id, at: new Date().toISOString() },
       })
     }
-    // ACK 鉴定三段口径(2026-10-08):ok 只是命令受理,未证实/失败必须如实回给 Agent
-    const { acks, complete, simulationNote } = batchReceipt(run)
     // 逐参数标注:被跳过/失败的参数(节点停用/已删除/限界拒绝)必须透出给 Agent,
     // 否则回包只见 N/N 成功数,无法定位哪些参数未生效(与 recipe_trial 的逐参数渲染同口径)。
     const skipped = run.results.filter(r => !r.ok && r.verify?.verdict !== 'unverified')

@@ -7,12 +7,20 @@
 
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import { currentParameterEnvironment, interventionEnvironment } from '../experience/parameter-environment'
+import { parameterPolarity } from '../experience/parameter-effect'
+import { collectInterventionFact } from '../runtime/memory/reflect-collector'
+import type { InterventionFact } from '../runtime/memory/reflector'
 import type { RecipeDaqWindow, RecipeInput, RecipeParam, RecipeRunView, RecipeView, WriteAckLevel } from '../../../../shared/dcw-protocol'
 import { dcwKeyFromRef } from '../../../../shared/dcw-protocol'
 import { ensureDataDir } from '@/shared/config/home.mjs'
 import { AppError, ErrorCodes } from '../../../utils/errors'
 import { getDcwProductRepo } from './dcw-product.repo'
 import { getDcwNodeRepo } from './dcw-node.repo'
+import { writeTolerance } from './dcw-runtime'
+import { getRecipeRollBackRepo } from './recipe-rollback.repo'
+import { getAmlRuntime } from '../aml/runtime'
 import { getDaqNodeRepo } from '../daq/daq-node.repo'
 import { getActiveLineRun } from './line-run'
 import { loadJsonFile, saveJsonFileAtomic } from '../json-store.mjs'
@@ -165,6 +173,71 @@ function normOpIntervalMs(v: unknown): number | undefined {
 /** 配方下发间隔读取器(老数据无字段 → 默认 60000;0 = 显式禁用) */
 export function recipeOpIntervalMs(r: Pick<RecipeView, 'opIntervalMs'> | undefined): number {
   return typeof r?.opIntervalMs === 'number' && r.opIntervalMs >= 0 ? r.opIntervalMs : OP_INTERVAL_DEFAULT_MS
+}
+
+/** results 包含驱动前拒绝、未执行和失败项。只有成功干预台账不能证明整批都已执行。 */
+export function verifiedRunFacts(db: DatabaseSync, run: RecipeRunView): Map<string, InterventionFact & { path: string }> | null {
+  const env = currentParameterEnvironment(db, run.lineId)
+  const ack = run.ackSummary
+  if (env === 'unknown' || !run.results?.length || !run.paramsSnapshot?.length
+    || !ack || ack.total !== run.results.length || ack.verified !== ack.total || ack.failed || ack.unverified) return null
+  const snapshot = new Map(run.paramsSnapshot.map(p => [p.nodeId, p.value]))
+  const rows = db.prepare('SELECT id, node_id, path FROM intervention_events WHERE recipe_run_id = ?').all(run.id)
+  const events = new Map(rows.map(row => [row.node_id, row]))
+  if (snapshot.size !== run.paramsSnapshot.length || events.size !== rows.length || rows.length !== run.results.length) return null
+  const facts = new Map<string, InterventionFact & { path: string }>()
+  for (const result of run.results) {
+    const id = result.nodeId
+    if (!id || facts.has(id) || !result.ok || result.ack !== 'readback-verified' || result.verify?.verdict !== 'verified'
+      || result.readback == null || !Number.isFinite(result.readback) || !Number.isFinite(result.value)
+      || snapshot.get(id) !== result.value) return null
+    const row = events.get(id)
+    const fact = row && collectInterventionFact(db, String(row.id))
+    if (!row || !fact || fact.lineId !== run.lineId || fact.recipeId !== run.recipeId || fact.productId !== run.productId
+      || fact.toValue !== result.value || fact.ack !== 'readback-verified' || fact.actualValue !== result.readback
+      || (result.attemptId && fact.attemptId !== result.attemptId)
+      || interventionEnvironment(db, fact.eventId, run.lineId) !== env) return null
+    facts.set(id, { ...fact, path: String(row.path) })
+  }
+  return facts
+}
+
+/** lastGood 恢复要求覆盖完整快照。人工复核仅适用于人工或配方正式下发，不替代 Agent 试调的判定。 */
+export function verifiedGoodRun(recipe: RecipeView, run: RecipeRunView, reviewing = false): boolean {
+  if (run.recipeId !== recipe.id || run.lineId !== recipe.lineId || run.productId !== recipe.productId) return false
+  const snapshot = run.paramsSnapshot
+  if (!snapshot?.length || snapshot.length !== run.results?.length || snapshot.length !== recipe.params.length) return false
+  let facts
+  try {
+    facts = verifiedRunFacts(getAmlRuntime().db, run)
+  }
+  catch {
+    return false
+  }
+  if (!facts || !recipe.params.every(p => facts.has(p.nodeId))) return false
+  const reviewed = reviewing || (recipe.lastGoodRunId === run.id && recipe.lastGoodReview?.runId === run.id && recipe.lastGoodReview.reviewer)
+  const records = getRecipeRollBackRepo().listRecords({ limit: Infinity }).filter(r => r.recipeRunId === run.id)
+  const changes = new Map(records.map(r => [r.nodeId, r]))
+  if (changes.size !== records.length) return false
+  for (const result of run.results) {
+    const id = result.nodeId!
+    const fact = facts.get(id)!
+    if (fact.judgeVerdict === 'rollback' || fact.judgeVerdict === 'uncertain' || fact.invalidAssessment
+      || parameterPolarity(fact) === 'refute') return false
+    const node = getDcwNodeRepo().byId(id)
+    if (!node || node.lineId !== recipe.lineId || Math.abs(result.readback! - result.value) > writeTolerance(node)) return false
+    const record = changes.get(id)
+    if (record) {
+      const step = record.params.find(p => p.nodeId === id)
+      if (record.interventionId !== fact.eventId || record.recipeId !== recipe.id || record.lineId !== recipe.lineId || record.status !== 'judged-keep'
+        || record.judge?.verdict !== 'keep' || !step || !Number.isFinite(step.from) || step.to !== result.value) return false
+      changes.delete(id)
+      continue
+    }
+    if (fact.fromValue === result.value) continue
+    if (!reviewed || (fact.path !== 'manual' && fact.path !== 'recipe') || fact.verdict !== 'unassessed') return false
+  }
+  return changes.size === 0
 }
 
 class DcwRecipeRepo {
@@ -362,6 +435,8 @@ class DcwRecipeRepo {
       if (!run?.paramsSnapshot?.length) {
         throw new AppError(409, ErrorCodes.CONFLICT, `配方「${r.name}」无可回退的良好批次(先标记 lastGood 或指定 version)`)
       }
+      if (!verifiedGoodRun(r, run))
+        throw new AppError(409, ErrorCodes.CONFLICT, '良好批次未通过整批回读和变更判定复核，请人工复核后选择已确认的历史版本')
       snapshot = run.paramsSnapshot
       desc = `回退到已知良好批次 ${run.id.slice(0, 8)} 的参数冻结`
     }
@@ -436,7 +511,7 @@ class DcwRecipeRepo {
   }
 
   /** 标记已知良好批次(基准恢复的目标;Trial keep / 手动均可调) */
-  markGood(recipeId: string, runId: string): RecipeView {
+  markGood(recipeId: string, runId: string, opts?: { automatic: boolean, reviewer?: string }): RecipeView {
     const r = this.byId(recipeId)
     if (!r) throw new AppError(404, ErrorCodes.NOT_FOUND, `Recipe 不存在: ${recipeId}`)
     const run = this.runById(runId)
@@ -449,7 +524,15 @@ class DcwRecipeRepo {
     if (run.lineId !== r.lineId) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `批次 ${runId} 属于产线 ${run.lineId},与配方产线 ${r.lineId} 不一致`)
     }
+    const reviewer = opts?.automatic === false ? opts.reviewer?.trim() : ''
+    if (!verifiedGoodRun(r, run, !!reviewer)) {
+      if (opts?.automatic) return r
+      throw new AppError(409, ErrorCodes.CONFLICT, '整批快照须全部写入、独立回读证实且每个变更均判为 keep，请人工复核')
+    }
+    getRecipeRollBackRepo().flushNow()
     r.lastGoodRunId = runId
+    if (reviewer) r.lastGoodReview = { runId, reviewer, at: new Date().toISOString() }
+    else if (r.lastGoodReview?.runId !== runId) delete r.lastGoodReview
     this.flushRecipes()
     return r
   }

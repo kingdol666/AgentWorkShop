@@ -9,6 +9,7 @@ import { OPEN_RECORD_STALE_MS } from './helpers'
 import { recordOps } from '../../ops/ops'
 import { attachAssessment, interventionById, mapRecipeJudgeVerdict } from '../../aml/intervention-ledger'
 import { backfillInterventionEvidence } from '../../aml/ontology-learning'
+import { judgmentOf, parameterPolarity } from '../../experience/parameter-effect'
 import { captureOptimizationJudge } from '../tuning-history'
 
 export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLock {
@@ -22,7 +23,18 @@ export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLo
     return this.repo.openRecordOf(nodeId)
   }
 
-  judge(recordId: string, verdict: OptimizationVerdict, reason: string, by: 'agent' | 'system' | 'user', actor: string, opts?: { takeover?: boolean, actorName?: string }): OptimizationRecord {
+  // A measured trial must not displace the previous fallback before its statistics arrive.
+  confirmAssessedKeep(recordId: string): void {
+    const record = this.repo.byId(recordId)
+    if (record?.status !== 'judged-keep' || !record.interventionId || record.judge?.verdict !== 'keep') return
+    const ev = interventionById(record.interventionId)
+    if (!ev || ev.verdictDetail?.via !== 'dcw-judge-stat' || ev.verdictDetail.criterionSource === 'judgment') return
+    const judgment = judgmentOf(ev.verdictDetail, ev.criterion, ev.targetNodeId)
+    if (judgment.judgeVerdict === 'keep' && parameterPolarity({ ...ev, ...judgment, criterion: judgment.criterion }) === 'support')
+      this.markGoodFromRecord(record)
+  }
+
+  judge(recordId: string, verdict: OptimizationVerdict, reason: string, by: 'agent' | 'system' | 'user', actor: string, opts?: { takeover?: boolean, actorName?: string, awaitAssessment?: boolean }): OptimizationRecord {
     const record = this.repo.byId(recordId)
     if (!record)
       throw new AppError(404, ErrorCodes.NOT_FOUND, `优化记录不存在: ${recordId}`)
@@ -32,11 +44,11 @@ export abstract class RecipeRollBackManagerJudge extends RecipeRollBackManagerLo
     if (verdict === 'keep') {
       this.closeRecord(record, 'judged', record.judge)
       record.status = 'judged-keep'
-      if (!opts?.takeover)
-        this.markGoodFromRecord(record)
     }
     // rollback:只落判定,不执行;uncertain:落判定,记录保持 open(判定与执行分离)
     this.repo.updateRecord(recordId, { judge: record.judge, status: record.status, closedAt: record.closedAt, closedBy: record.closedBy, windowAgg: record.windowAgg })
+    if (verdict === 'keep' && !opts?.takeover && !opts?.awaitAssessment)
+      this.markGoodFromRecord(record)
     // 配方/正式下发路径的判定同样回填干预台账 → 触发经验反射、建议归因与本体证据回灌
     // (此前 dcw_judge 只改 OptimizationRecord,判定结果进不了学习闭环)。
     if (record.interventionId) {

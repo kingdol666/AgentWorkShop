@@ -48,6 +48,26 @@ const BASELINE = new Date(Date.now() - 10_000).toISOString()
 const T1 = Date.now() - 5_000
 const T2 = Date.now()
 
+test('显式快速节点按扫描起点计时,普通节点与故障仍从完成时计时', async (t) => {
+  t.mock.method(Date, 'now', () => T1 + 5)
+  for (const [intervalMs, value, dueAfter] of [[250, 123, 250], [1000, 123, 1005], [250, null, 255]] as const) {
+    const node = makeNode(BASELINE)
+    node.intervalMs = intervalMs
+    const { host, published } = harness(() => value)
+    const defs = { intervalMs: 3000, minIntervalMs: 200, publishIntervalMs: 1000 }
+    host.defaults = () => defs
+    const rt = new DaqNodeRuntime(node, host)
+    await rt.tick(T1)
+    assert.equal(rt.lastSampleCompletedAt, T1 + 5)
+    assert.equal(rt.isDue(T1 + dueAfter - 1, defs), false)
+    assert.equal(rt.isDue(T1 + dueAfter, defs), true)
+    if (value != null) {
+      await rt.tick(T1 + dueAfter)
+      assert.equal(published.length, 2)
+    }
+  }
+})
+
 test('驱动返回 null(跳帧/不可用)→ 质量降级,不续新鲜时间戳,不产新样本', async () => {
   const node = makeNode(BASELINE)
   assert.equal(node.quality, 'good')

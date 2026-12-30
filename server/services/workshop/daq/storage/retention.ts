@@ -84,7 +84,7 @@ export interface HistoryPlan {
  * 历史查询路由:
  *  - 桶宽 < 1min 或窗口完全在原始保留期内 → raw(精确);
  *  - 窗口早于原始保留期 → 走 rollup;桶宽 ≥1h 优先 1h 聚合,否则 1m;
- *  - 跨边界 → mixed(老段 rollup、新段 raw,按桶起点合并,raw 优先)。
+ *  - 跨边界 → mixed(老段 rollup、新段 raw,按桶起点合并)。
  */
 export function planHistoryQuery(input: HistoryPlanInput): HistoryPlan {
   const nowMs = Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
@@ -124,8 +124,8 @@ export function planHistoryQuery(input: HistoryPlanInput): HistoryPlan {
 }
 
 /**
- * 合并 rollup 段与 raw 段:按桶起点升序,同 `at` 以 raw 为准
- * (raw 是精确值,rollup 只是聚合近似);超过 limit 时保留**最新**的 limit 个并标记截断。
+ * 合并互不重叠的 rollup 段与 raw 段。两段落入同一展示桶时按样本量加权并保留极值。
+ * 缺失统计字段的旧数据仍以 raw 为准。超限时保留最新段并标记截断。
  */
 export function mergeHistoryPoints(
   rollupPoints: Array<{ at: number, avg?: number, min?: number, max?: number, cnt?: number, value?: number }>,
@@ -134,7 +134,17 @@ export function mergeHistoryPoints(
 ): { points: Array<{ at: number, avg?: number, min?: number, max?: number, cnt?: number, value?: number }>, truncated: boolean } {
   const byAt = new Map<number, { at: number, avg?: number, min?: number, max?: number, cnt?: number, value?: number }>()
   for (const p of rollupPoints) byAt.set(p.at, p)
-  for (const p of rawPoints) byAt.set(p.at, p)
+  for (const p of rawPoints) {
+    const old = byAt.get(p.at)
+    if (old?.cnt && p.cnt && old.avg != null && p.avg != null && old.min != null && p.min != null && old.max != null && p.max != null) {
+      const cnt = old.cnt + p.cnt
+      byAt.set(p.at, {
+        at: p.at, cnt, avg: (old.avg * old.cnt + p.avg * p.cnt) / cnt,
+        min: Math.min(old.min, p.min), max: Math.max(old.max, p.max),
+      })
+    }
+    else byAt.set(p.at, p)
+  }
   const all = [...byAt.values()].sort((a, b) => a.at - b.at)
   const cap = Math.max(1, Math.round(limit) || all.length)
   if (all.length <= cap) return { points: all, truncated: false }

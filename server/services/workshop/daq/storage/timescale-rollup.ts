@@ -208,21 +208,26 @@ export class TimescaleRollupStore {
         },
       }
     }
-    const rollupPoints = await this.queryRollup(nodeId, plan.rollupResMs, plan.rollupFromMs!, plan.rollupToMs!, plan.bucketMs, limit, q)
+    // 聚合行记录源桶起点。仅读取完整落在请求窗口内的源桶,不得引入 toMs 之后的峰值。
+    // 跨边界时从最后一个已聚合源桶结束后续接 raw,以免重复计数。
+    const res = plan.rollupResMs
+    const rollupEnd = Math.min(Math.ceil(plan.rollupToMs! / res) * res, Math.floor((toMs + 1) / res) * res)
+    const rolled = await this.queryRollup(nodeId, res, fromMs, rollupEnd, plan.bucketMs, limit + 1, q)
+    const rawStart = Math.max(plan.rollupToMs!, rolled.untilMs ?? 0)
     const rawPoints = plan.mixed
-      ? await this.queryRaw(nodeId, plan.rollupToMs ?? 0, toMs, plan.bucketMs, limit, q)
+      ? await this.queryRaw(nodeId, rawStart, toMs, plan.bucketMs, limit + 1, q)
       : []
-    const merged = mergeHistoryPoints(rollupPoints, rawPoints, limit)
+    const merged = mergeHistoryPoints(rolled.points, rawPoints, limit)
     return {
       points: merged.points,
       resolution: plan.mixed ? 'mixed' : plan.source,
       coverage: {
         requestedFromMs: fromMs,
         requestedToMs: toMs,
-        availableFromMs: await this.rollupMinTs(nodeId, plan.rollupResMs),
+        availableFromMs: merged.points[0]?.at ?? null,
         rawFromMs: rawCutoffMs(now, policy.rawRetentionH),
         truncated: merged.truncated,
-        note: plan.note + (merged.truncated ? ';结果超过 limit,已保留最新段' : ''),
+        note: plan.note + ';历史仅计完整源桶,边缘可能不完整' + (merged.truncated ? ';结果超过 limit,已保留最新段' : ''),
       },
     }
   }
@@ -256,30 +261,24 @@ export class TimescaleRollupStore {
     nodeId: string,
     resMs: number,
     fromMs: number,
-    toMs: number,
+    endExclusive: number,
     bucketMs: number,
     limit: number,
-    q: Pick<TsdbHistoryQuery, 'productId' | 'recipeId' | 'runId'>,
-  ): Promise<TsdbPoint[]> {
+    q: Pick<TsdbHistoryQuery, 'lineId' | 'productId' | 'recipeId' | 'runId'>,
+  ): Promise<{ points: TsdbPoint[], untilMs: number | null }> {
     const { rows } = await this.pool!.query(
       `SELECT time_bucket(make_interval(secs => $1::float8 / 1000.0), ts) AS b_at,
               (sum(avg * cnt) / NULLIF(sum(cnt), 0))::double precision AS avg_v,
-              min(min) AS min_v, max(max) AS max_v, sum(cnt)::bigint AS cnt_v
-       FROM daq_rollup WHERE node_id = $2 AND res_ms = $3 AND ts >= $4 AND ts <= $5
+              min(min) AS min_v, max(max) AS max_v, sum(cnt)::bigint AS cnt_v, max(ts) AS last_ts
+       FROM daq_rollup WHERE node_id = $2 AND res_ms = $3 AND ts >= $4 AND ts < $5
          AND ($6::text = '' OR product_id = $6) AND ($7::text = '' OR recipe_id = $7) AND ($8::text = '' OR run_id = $8)
+         AND ($10::text = '' OR line_id = $10)
        GROUP BY b_at ORDER BY b_at DESC LIMIT $9`,
-      [Math.max(100, bucketMs), nodeId, resMs, new Date(fromMs).toISOString(), new Date(toMs).toISOString(), q.productId ?? '', q.recipeId ?? '', q.runId ?? '', limit],
-    ) as { rows: Array<{ b_at: string | Date, avg_v: number, min_v: number, max_v: number, cnt_v: string | number }> }
-    return rows.reverse().map(r => ({ at: tsToMs(r.b_at), avg: Number(r.avg_v), min: Number(r.min_v), max: Number(r.max_v), cnt: Number(r.cnt_v) }))
-  }
-
-  private async rollupMinTs(nodeId: string, resMs: number): Promise<number | null> {
-    const { rows } = await this.pool!.query(
-      'SELECT MIN(ts) AS t FROM daq_rollup WHERE node_id = $1 AND res_ms = $2',
-      [nodeId, resMs],
-    ) as { rows: Array<{ t: string | Date | null }> }
-    const v = rows[0]?.t
-    return v == null ? null : tsToMs(v)
+      [Math.max(100, bucketMs), nodeId, resMs, new Date(fromMs).toISOString(), new Date(endExclusive).toISOString(), q.productId ?? '', q.recipeId ?? '', q.runId ?? '', limit, q.lineId ?? ''],
+    ) as { rows: Array<{ b_at: string | Date, avg_v: number, min_v: number, max_v: number, cnt_v: string | number, last_ts: string | Date }> }
+    const untilMs = rows[0] ? tsToMs(rows[0].last_ts) + resMs : null
+    const points = rows.reverse().map(r => ({ at: tsToMs(r.b_at), avg: Number(r.avg_v), min: Number(r.min_v), max: Number(r.max_v), cnt: Number(r.cnt_v) }))
+    return { points, untilMs }
   }
 
   // ---------- 聚合 ----------

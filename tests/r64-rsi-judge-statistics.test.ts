@@ -90,7 +90,22 @@ test('R64-4: dcw_judge 带 target_node_id 做统计判读并回填台账（integ
     setAt: new Date(writeAt).toISOString(), status: 'open', judge: null, anchorId: 'anc-rsi', policy: 'observe_only',
   }).id
   rb.linkRecordIntervention(recId, intvId!)
+  const otherId = 'dn-other-line'
+  repoNode.insert(new DaqNode({ id: otherId, templateRef: 'daq-temp-tc', name: '异线', lineId: 'ln-other', driver: 'mock' }))
+  getAgentNodeBindingRepo().bind(agentId, otherId, 'daq', 'auto')
+  for (const args of [
+    { target_node_id: otherId },
+    { target_node_id: targetId, target_value: 84 },
+    { target_node_id: targetId, target_value: 84, target_tolerance: 0 },
+    { target_node_id: targetId, target_value: 83, target_tolerance: 1 },
+    { target_node_id: targetId, target_value: 80, target_tolerance: 5 },
+  ]) {
+    const denied = await toolDcwJudge(agentId, { record_id: recId, verdict: 'keep', reason: '不可用目标', ...args })
+    assert.equal(denied.isError, true, denied.text)
+    assert.equal(repo.byId(recId)?.status, 'open')
+  }
   const res = await toolDcwJudge(agentId, {
+    target_value: 84, target_tolerance: 0.5,
     record_id: recId, verdict: 'keep', reason: '稳定窗指数 84 高于写前 80', target_node_id: targetId, window_seconds: 60,
   })
   assert.equal(res.isError, undefined, res.text)
@@ -100,6 +115,7 @@ test('R64-4: dcw_judge 带 target_node_id 做统计判读并回填台账（integ
   assert.equal(row?.verdict, 'identifiable_effect')
   assert.ok(Math.abs((row?.effect ?? 0) - 4) < 0.2)
   assert.equal(row?.targetNodeId, targetId)
+  assert.deepEqual(row?.verdictDetail?.criterion, { metric: targetId, direction: 'band', targetValue: 84, tolerance: 0.5, op: 'eq' })
   assert.equal(repo.byId(recId)?.status, 'judged-keep')
 })
 

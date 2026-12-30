@@ -33,6 +33,7 @@ import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { AppError } from '../../../../utils/errors'
 import { reflectExperience } from '../memory/reflector'
 import { recordParameterClaim } from '../../experience/claims'
+import { canProposeRecipeRun, expireUnsupportedRecipeProposals } from '../../db/improvement.repo'
 import { backfillOperationEvidence } from '../../daq/provenance-evidence'
 import { startCuratorScheduler, type CuratorScheduler } from '../../memory/curator/scheduler'
 import { startMemoryGraphScheduler, type MemoryGraphScheduler } from '../../memory/graph/scheduler'
@@ -244,6 +245,12 @@ export abstract class ManagerState extends ManagerContracts {
   constructor(readonly deps: ManagerDeps) {
     super()
     this.wirePlatformNoticeSink()
+    try {
+      if (this.deps.repos.improvements) expireUnsupportedRecipeProposals(this.deps.db)
+    }
+    catch (err) {
+      log.warn('[memory] 历史配方固化候选复核失败:', err instanceof Error ? err.message : err)
+    }
     // RSI 经验反射(WP-A2):干预 verdict 回填 → 蒸馏经验(进程级单点注册;学习环故障只记日志)
     registerInterventionAssessmentHook((eventId) => {
       try {
@@ -776,23 +783,27 @@ export abstract class ManagerState extends ManagerContracts {
 
   /**
    * WP-D2：显著正效应 → 配方固化提案。
-   * 纪律：仅 `identifiable_effect` 且 effect≠0 才产提案；提案只是候选，
+   * 纪律：回读、keep 和目标方向一致的统计证据齐备才产提案；提案只是候选，
    * 执行仍必须走 recipe_update 的 HITL 审批链（本方法绝不直接写配方）。
    */
   protected maybeProposeImprovement(fact: ReturnType<typeof collectInterventionFact>): void {
     if (!fact || fact.source !== 'intervention') return
-    if (fact.verdict !== 'identifiable_effect' || (fact.effect ?? 0) === 0) return
     const repo = this.deps.repos.improvements
     if (!repo) return
     try {
-      // recipeId 由批次反查（干预台账只存 runId）；反查失败留空，提案仍可见但不会自动收口
-      let recipeId = ''
-      if (fact.recipeRunId) {
+      const sourceId = fact.recipeRunId ? `run:${fact.recipeRunId}` : fact.eventId
+      if (!canProposeRecipeRun(this.deps.db, fact)) {
+        expireUnsupportedRecipeProposals(this.deps.db, { sourceId })
+        return
+      }
+      let recipeId = fact.recipeId ?? ''
+      if (!recipeId && fact.recipeRunId) {
         try {
           recipeId = getDcwController().listRuns().find(r => r.id === fact.recipeRunId)?.recipeId ?? ''
         }
         catch { recipeId = '' }
       }
+      if (!recipeId) return
       repo.create({
         kind: 'recipe_update',
         channelId: fact.channelId,
@@ -800,7 +811,7 @@ export abstract class ManagerState extends ManagerContracts {
         recipeId,
         sourceKind: 'intervention',
         // 同一次配方试验/下发(run)多节点事件共用一个提案，避免一批 5 节点生成 5 条重复候选
-        sourceId: fact.recipeRunId ? `run:${fact.recipeRunId}` : fact.eventId,
+        sourceId,
         title: `配方固化候选：${fact.nodeName ?? '节点'} ${fact.fromValue ?? '?'}→${fact.toValue ?? '?'}`,
         detail: `判定 ${fact.verdict}，effect=${fact.effect ?? '?'}；建议用 recipe_update 固化（需 HITL 审批）`,
         evidence: {

@@ -9,6 +9,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite'
 import { parseJson } from '../../db/database'
+import { judgmentOf } from '../../experience/parameter-effect'
 import type { InterventionFact, ReviewFact, TaskFact } from './reflector'
 
 /** 任务行投影（只取必需列，避免宽表读取） */
@@ -53,6 +54,7 @@ interface InterventionRowLite {
   hypothesis: string
   recipe_run_id: string | null
   criterion_json: string | null
+  verdict_json: string | null
   verdict: string
   effect: number | null
   ci_low: number | null
@@ -176,7 +178,7 @@ export function collectReviewFact(
 export function collectInterventionFact(db: DatabaseSync, eventId: string): InterventionFact | null {
   const row = db.prepare(
     `SELECT id, channel_id, line_id, node_id, node_name, target_node_id, from_value, to_value, actual_value, ack, hypothesis,
-            recipe_run_id, criterion_json, verdict, effect, ci_low, ci_high, mde,
+            recipe_run_id, criterion_json, verdict_json, verdict, effect, ci_low, ci_high, mde,
             product_id, recipe_id, recipe_revision, attempt_id, task_id, session_id
        FROM intervention_events WHERE id = ?`,
   ).get(eventId) as InterventionRowLite | undefined
@@ -199,7 +201,7 @@ export function collectInterventionFact(db: DatabaseSync, eventId: string): Inte
     ciLow: row.ci_low,
     ciHigh: row.ci_high,
     mde: row.mde,
-    criterion: parseJson<Record<string, unknown> | null>(row.criterion_json ?? '', null),
+    ...judgmentOf(row.verdict_json, row.criterion_json, row.target_node_id),
     lineId: row.line_id || channelLineId(db, row.channel_id) || undefined,
     nodeId: row.node_id,
     targetNodeId: row.target_node_id ?? undefined,

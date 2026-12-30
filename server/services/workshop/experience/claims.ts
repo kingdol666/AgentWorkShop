@@ -14,7 +14,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { appendEvidenceVersion } from './versions'
 import type { EvidenceRef, ParameterClaim } from './types'
 import type { InterventionFact } from '../runtime/memory/reflector'
-import { hasStatisticalEstimate } from '../aml/intervention-ledger'
+import { directionOf, judgmentOf, parameterPolarity, targetDirectionOf, type Judgment } from './parameter-effect'
+import { currentParameterEnvironment, interventionEnvironment, interventionEnvironmentSql, type ParameterEnvironment } from './parameter-environment'
 
 export interface ParameterClaimInput {
   memoryId: string
@@ -33,31 +34,6 @@ interface MemoryLite {
   session_id: string
 }
 
-function directionOf(from: number | null | undefined, to: number | null | undefined): ParameterClaim['direction'] {
-  if (from == null || to == null) return 'stable'
-  if (to > from) return 'increase'
-  if (to < from) return 'decrease'
-  return 'stable'
-}
-
-function targetDirectionOf(criterion: Record<string, unknown> | null | undefined): ParameterClaim['targetDirection'] {
-  // §5.1 兼容读取:先按新键 direction(min/max/band),回落旧 op 枚举与历史比较符号。
-  const dir = typeof criterion?.direction === 'string' ? criterion.direction : ''
-  if (dir === 'max') return 'increase'
-  if (dir === 'min') return 'decrease'
-  if (dir === 'band') return 'unknown'
-  const op = typeof criterion?.op === 'string' ? criterion.op : ''
-  if (op === 'gt' || op === 'ge' || op === '>' || op === '>=') return 'increase'
-  if (op === 'lt' || op === 'le' || op === '<' || op === '<=') return 'decrease'
-  if (op === 'eq' || op === '=' || op === '==') return 'stable'
-  return 'unknown'
-}
-
-function polarityOf(verdict: string, estimatePresent: boolean): ParameterClaim['polarity'] {
-  if (verdict === 'no_resolvable_effect') return 'refute'
-  return verdict === 'identifiable_effect' && estimatePresent ? 'support' : 'unknown'
-}
-
 /**
  * 写入结构化主张 + 不可变经验版本 + 证据锚点。
  * 幂等：同一 (eventId, memoryId) 重复调用只更新同一行；版本层按 idempotencyKey replay 返回原版本。
@@ -71,15 +47,12 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
   if (!memory) return null
 
   const evidenceRow = db.prepare(
-    'SELECT id FROM operation_daq_evidence WHERE intervention_id = ? LIMIT 1',
-  ).get(fact.eventId) as { id?: string } | undefined
+    'SELECT id FROM operation_daq_evidence WHERE intervention_id = ? AND written_node_id = ? AND target_node_id = ? AND line_id = ?',
+  ).get(fact.eventId, fact.nodeId ?? '', fact.targetNodeId || fact.nodeId || '', fact.lineId ?? '') as { id?: string } | undefined
 
   const verdict = fact.verdict
-  // §5.2 口径:effect 或 CI 任一为空即视为无统计估计量 —— 即便台账 verdict 被
-  // 粗粒度 keep 标成 identifiable_effect,claim 也不得标 structured/support,降级 unverified/unknown。
-  const estimatePresent = hasStatisticalEstimate(fact)
-  const identifiableWithoutEstimate = verdict === 'identifiable_effect' && !estimatePresent
-  const claimStatus: ParameterClaim['claimStatus'] = verdict === 'unassessed' || identifiableWithoutEstimate
+  const polarity = parameterPolarity(fact)
+  const claimStatus: ParameterClaim['claimStatus'] = verdict === 'unassessed' || (verdict === 'identifiable_effect' && polarity === 'unknown')
     ? 'unverified'
     : 'structured'
   const scopeKind: ParameterClaim['domain'] = 'parameter'
@@ -99,14 +72,14 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
     unit: fact.unit ?? '',
     direction: directionOf(fact.fromValue, fact.toValue),
     condition: fact.hypothesis ?? '',
-    polarity: polarityOf(verdict, estimatePresent),
+    polarity,
     lineId,
     nodeId: fact.nodeId ?? '',
     nodeName: fact.nodeName ?? '',
     recipeId: fact.recipeId ?? '',
     fromValue: fact.fromValue ?? null,
-    toValue: fact.toValue ?? 0,
-    targetMetric: typeof fact.criterion?.metric === 'string' ? fact.criterion.metric : '',
+    toValue: fact.toValue ?? null,
+    targetMetric: typeof fact.criterion?.metric === 'string' ? fact.criterion.metric : fact.targetNodeId ?? '',
     targetDirection: targetDirectionOf(fact.criterion),
     targetNodeId: fact.targetNodeId ?? '',
     interventionId: fact.eventId,
@@ -118,7 +91,7 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
     ciHigh: fact.ciHigh ?? null,
     mde: fact.mde ?? null,
     verdict,
-    environment: process.env.AW_BENCH_MODE === '1' ? 'simulation' : 'production',
+    environment: interventionEnvironment(db, fact.eventId, lineId),
     observedAt: new Date().toISOString(),
     claimStatus,
   }
@@ -165,6 +138,8 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
      VALUES (?, ?, ?, ?, 'intervention', 'parameter', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
      ON CONFLICT(event_id, memory_id) DO UPDATE SET
        version_id = excluded.version_id, memory_id = excluded.memory_id, claim_status = excluded.claim_status,
+       from_value = excluded.from_value, to_value = excluded.to_value, direction = excluded.direction,
+       target_node_id = excluded.target_node_id, target_metric = excluded.target_metric, target_direction = excluded.target_direction,
        daq_evidence_id = excluded.daq_evidence_id, effect = excluded.effect, ci_low = excluded.ci_low,
        ci_high = excluded.ci_high, mde = excluded.mde, verdict = excluded.verdict, polarity = excluded.polarity,
        updated_at = excluded.updated_at`,
@@ -183,6 +158,8 @@ export function recordParameterClaim(db: DatabaseSync, input: ParameterClaimInpu
 
 export interface ParameterExperienceFilter {
   lineId?: string
+  /** 决策时必须提供当前环境。审计查询不指定时可查看历史和未知环境。 */
+  environment?: ParameterEnvironment
   productId?: string
   nodeId?: string
   variable?: string
@@ -207,6 +184,7 @@ export interface ParameterExperienceFilter {
 }
 
 export interface ParameterExperienceItem {
+  environment: ParameterEnvironment
   claimId: string
   memoryId: string
   /** 主张所属记忆行的频道（作用域白名单与工具侧二次校验用） */
@@ -223,7 +201,8 @@ export interface ParameterExperienceItem {
   recipeId: string
   recipeRevision: string
   fromValue: number | null
-  toValue: number
+  toValue: number | null
+  targetNodeId: string
   direction: string
   targetMetric: string
   targetDirection: string
@@ -241,7 +220,11 @@ export interface ParameterExperienceItem {
   daqEvidenceId: string
   runId: string
   observedAt: string
-  daq: { preMean: number | null, postMean: number | null, sampleCount: number, rawAvailable: boolean, joinQuality: string } | null
+  judgeVerdict: Judgment['judgeVerdict']
+  assessment: Judgment['assessment']
+  targetValue: number | null
+  tolerance: number | null
+  daq: { windowSeconds: number, preMean: number | null, postMean: number | null, sampleCount: number, rawAvailable: boolean, joinQuality: string } | null
 }
 
 export function queryParameterExperience(db: DatabaseSync, filter: ParameterExperienceFilter = {}): ParameterExperienceItem[] {
@@ -253,6 +236,11 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
   }
   if (!filter.includeLegacy) where.push(`c.claim_status != 'legacy-unverified'`)
   if (filter.lineId) add('c.line_id = ?', filter.lineId)
+  if (filter.environment !== undefined) {
+    if (filter.environment !== 'simulation' && filter.environment !== 'production') return []
+    // 旧版曾将模拟线经生产服务写入的证据标为 production。须与原始事实一致才可提议。
+    add('c.environment = ? AND resolved_environment = c.environment', filter.environment)
+  }
   if (filter.productId) add('(c.product_id = ? OR c.product_id = \'\')', filter.productId)
   if (filter.nodeId) add('(c.node_id = ? OR c.target_node_id = ?)', filter.nodeId, filter.nodeId)
   if (filter.variable) add('(c.variable = ? OR c.node_name = ?)', filter.variable, filter.variable)
@@ -314,12 +302,20 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
     `SELECT c.*, m.title, m.content, m.channel_id AS channelId, m.status AS memory_status,
             v.lifecycle, v.deployment,
             d.pre_stats_json, d.post_stats_json, d.sample_count, d.raw_available, d.join_quality,
-            d.id AS resolved_daq_evidence_id
+            d.id AS resolved_daq_evidence_id, d.pre_from_ms, d.pre_to_ms,
+            e.verdict_json, e.criterion_json, e.ack, e.actual_value, e.id AS ledger_id,
+            ${interventionEnvironmentSql} AS resolved_environment,
+            (e.verdict = c.verdict AND e.effect IS c.effect AND e.ci_low IS c.ci_low AND e.ci_high IS c.ci_high
+              AND e.from_value IS c.from_value AND e.to_value IS c.to_value AND e.node_id = c.node_id AND e.line_id = c.line_id
+              AND COALESCE(e.target_node_id, '') = c.target_node_id) AS same_assessment
        FROM experience_claims c
        JOIN agent_memories m ON m.id = c.memory_id AND m.deleted_at IS NULL
        LEFT JOIN experience_heads h ON h.experience_id = c.memory_id
        LEFT JOIN experience_versions v ON v.version_id = h.version_id
+       LEFT JOIN intervention_events e ON e.id = c.intervention_id
        LEFT JOIN operation_daq_evidence d ON d.intervention_id = c.intervention_id
+         AND d.written_node_id = c.node_id AND d.line_id = c.line_id
+         AND d.target_node_id = COALESCE(NULLIF(c.target_node_id, ''), c.node_id)
        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY c.observed_at DESC LIMIT ?`,
   ).all(...args, limit) as Array<Record<string, unknown>>
@@ -327,7 +323,7 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
     const parse = (v: unknown): Record<string, unknown> => {
       if (typeof v !== 'string' || !v) return {}
       try {
-        return JSON.parse(v) as Record<string, unknown>
+        return (JSON.parse(v) ?? {}) as Record<string, unknown>
       }
       catch {
         return {}
@@ -341,13 +337,28 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
       ciLow: typeof r.ci_low === 'number' ? r.ci_low : null,
       ciHigh: typeof r.ci_high === 'number' ? r.ci_high : null,
     }
-    // 旧记录可能把欠功效或混杂标为支持。只降级冲突的投影，保留原始不可变版本。
-    const estimatePresent = hasStatisticalEstimate(estimate)
-    const expected = polarityOf(verdict, estimatePresent)
+    const fromValue = typeof r.from_value === 'number' ? r.from_value : null
+    const toValue = typeof r.to_value === 'number' ? r.to_value : null
+    const targetNodeId = String(r.target_node_id ?? '')
+    const judgment = judgmentOf(r.verdict_json, r.criterion_json, targetNodeId)
+    const stale = !!r.ledger_id && !r.same_assessment
+    // 仅孤立的结构化主张可依赖已存的目标方向。有台账时以原始判据为准。
+    const criterion: Judgment['criterion'] = r.ledger_id ? judgment.criterion : { direction: String(r.target_direction ?? '') }
+    const expected = stale
+      ? 'unknown'
+      : parameterPolarity({
+          ...judgment, ...estimate, verdict, criterion, fromValue, toValue, ack: String(r.ack ?? ''),
+          actualValue: typeof r.actual_value === 'number' ? r.actual_value : null,
+        })
+    // 原始版本留存；历史冲突可降级或否证，检索不自动把旧记录升级为支持。
+    const polarity = expected === 'support' && r.polarity !== 'support' ? 'unknown' : expected
     const status = String(r.claim_status ?? 'unverified')
-    const unverified = verdict === 'unassessed' || (verdict === 'identifiable_effect' && !estimatePresent)
+    const unverified = stale || verdict === 'unassessed' || (verdict === 'identifiable_effect' && polarity === 'unknown')
     return {
       claimId: String(r.claim_id ?? ''),
+      environment: r.environment === r.resolved_environment && (r.environment === 'production' || r.environment === 'simulation')
+        ? r.environment
+        : 'unknown',
       memoryId: String(r.memory_id ?? ''),
       channelId: String(r.channelId ?? ''),
       versionId: String(r.version_id ?? ''),
@@ -361,25 +372,31 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
       unit: String(r.unit ?? ''),
       recipeId: String(r.recipe_id ?? ''),
       recipeRevision: String(r.recipe_revision ?? ''),
-      fromValue: typeof r.from_value === 'number' ? r.from_value : null,
-      toValue: Number(r.to_value ?? 0),
-      direction: String(r.direction ?? 'stable'),
-      targetMetric: String(r.target_metric ?? ''),
-      targetDirection: String(r.target_direction ?? 'unknown'),
+      fromValue,
+      toValue,
+      direction: directionOf(fromValue, toValue),
+      targetNodeId,
+      targetMetric: String(r.target_metric || targetNodeId),
+      targetDirection: targetDirectionOf(criterion),
+      targetValue: typeof criterion?.targetValue === 'number' ? criterion.targetValue : null,
+      tolerance: typeof criterion?.tolerance === 'number' ? criterion.tolerance : null,
+      judgeVerdict: judgment.judgeVerdict,
+      assessment: stale ? null : judgment.assessment ?? null,
       ...estimate,
       mde: typeof r.mde === 'number' ? r.mde : null,
       verdict,
-      polarity: r.polarity === expected ? expected : 'unknown',
+      polarity,
       claimStatus: unverified && status === 'structured' ? 'unverified' : status,
       memoryStatus: String(r.memory_status ?? ''),
       lifecycle: String(r.lifecycle ?? ''),
       deployment: String(r.deployment ?? 'none'),
       interventionId: String(r.intervention_id ?? ''),
-      daqEvidenceId: String(r.daq_evidence_id || r.resolved_daq_evidence_id || ''),
+      daqEvidenceId: String(r.resolved_daq_evidence_id || ''),
       runId: String(r.run_id ?? ''),
       observedAt: String(r.observed_at ?? ''),
       daq: r.resolved_daq_evidence_id
         ? {
+            windowSeconds: (Number(r.pre_to_ms) - Number(r.pre_from_ms)) / 1000,
             preMean: typeof pre.mean === 'number' ? pre.mean : null,
             postMean: typeof post.mean === 'number' ? post.mean : null,
             sampleCount: Number(r.sample_count ?? 0),
@@ -398,9 +415,11 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
 export function buildParameterHandbook(db: DatabaseSync, filter: ParameterExperienceFilter = {}): { markdown: string, claimCount: number, sourceCount: number } {
   const items = queryParameterExperience(db, { ...filter, limit: filter.limit ?? 200 })
   const structured = items.filter(i => i.claimStatus === 'structured')
+  const eligible = (item: ParameterExperienceItem) => item.environment !== 'unknown'
+    && item.environment === currentParameterEnvironment(db, item.lineId)
   const byVar = new Map<string, ParameterExperienceItem[]>()
   for (const item of structured) {
-    const key = `${item.nodeName || item.nodeId}/${item.variable || '参数'}`
+    const key = `${item.lineId || '?'} / ${item.environment} / ${item.nodeName || item.nodeId}/${item.variable || '参数'}`
     const list = byVar.get(key) ?? []
     list.push(item)
     byVar.set(key, list)
@@ -409,15 +428,16 @@ export function buildParameterHandbook(db: DatabaseSync, filter: ParameterExperi
   lines.push('## 1. 当前推荐')
   if (byVar.size === 0) lines.push('暂无可验证的结构化参数主张。')
   for (const [key, list] of byVar) {
-    const support = list.filter(i => i.polarity === 'support' && i.verdict === 'identifiable_effect')
-    const refute = list.filter(i => i.polarity === 'refute')
+    const support = list.filter(i => eligible(i) && i.polarity === 'support' && i.verdict === 'identifiable_effect'
+      && i.memoryStatus === 'validated' && ['active', 'canary'].includes(i.deployment))
+    const refute = list.filter(i => eligible(i) && i.polarity === 'refute')
     const best = support[0]
     lines.push(`- **${key}**：${best ? `${best.direction === 'increase' ? '上调' : best.direction === 'decrease' ? '下调' : '保持'}（期望 ${best.effect != null ? best.effect.toPrecision(4) : '?'}${best.ciLow != null && best.ciHigh != null ? `，CI[${best.ciLow.toPrecision(3)}, ${best.ciHigh.toPrecision(3)}]` : ''}）` : '暂无正效应证据'}；支持 ${support.length} / 否证 ${refute.length}`)
   }
   lines.push('', '## 2. 有效区间与禁忌')
-  const refuted = structured.filter(i => i.verdict === 'no_resolvable_effect')
+  const refuted = structured.filter(i => eligible(i) && i.polarity === 'refute')
   if (refuted.length === 0) lines.push('暂无可分辨的负结论。')
-  for (const item of refuted.slice(0, 20)) lines.push(`- 禁忌方向：${item.nodeName || item.nodeId} ${item.direction}（${item.fromValue ?? '?'}→${item.toValue}），该步幅下无可分辨效应`)
+  for (const item of refuted.slice(0, 20)) lines.push(`- 禁忌方向：${item.nodeName || item.nodeId} ${item.direction}（${item.fromValue ?? '?'}→${item.toValue}），${item.verdict === 'no_resolvable_effect' ? '该步幅下无可分辨效应' : '回退或偏离目标，不重复该调整'}`)
   lines.push('', '## 3. 配方修订历史')
   const byRev = new Map<string, number>()
   for (const item of structured) byRev.set(item.recipeRevision || '(未限定)', (byRev.get(item.recipeRevision || '(未限定)') ?? 0) + 1)

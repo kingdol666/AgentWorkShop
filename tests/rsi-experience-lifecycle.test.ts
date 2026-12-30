@@ -10,6 +10,7 @@
  *    把该配方**所有** pending 一把收 accepted(内容无关的提案也记"已采纳")。
  */
 import { test } from 'node:test'
+import { seedJudgedIntervention } from './helpers/rsi-intervention'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,6 +22,8 @@ process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-rsi-lifecycle-'))
 delete process.env.AW_BENCH_MODE
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
+const { getDcwLineRepo } = await import('../server/services/workshop/dcw/dcw-line.repo')
+getDcwLineRepo().create({ name: 'SIL', simulated: true }).id = 'line-1'
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
 const { createTaskRepo } = await import('../server/services/workshop/db/task.repo')
 const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
@@ -125,7 +128,7 @@ test('提案生命周期:按源收口只动 recipe_update + 过期清理可写 e
   const { db } = fixture()
   try {
     const repo = createImprovementRepo(db)
-    repo.create({ kind: 'recipe_update', channelId: 'ch-1', lineId: 'line-1', recipeId: 'r-1', sourceKind: 'intervention', sourceId: 's1', title: 'a', evidence: { taskIds: ['t-1'] } })
+    repo.create({ kind: 'recipe_update', channelId: 'ch-1', lineId: 'line-1', recipeId: 'r-1', sourceKind: 'intervention', sourceId: 's1', title: 'a', evidence: seedJudgedIntervention(db, 's1', 'r-1') })
     repo.create({ kind: 'kb_ingest', channelId: 'ch-1', lineId: 'line-1', recipeId: 'r-1', sourceKind: 'review', sourceId: 's2', title: 'b', evidence: { taskIds: ['t-2'] } })
     const n = markRecipeProposalsAccepted(db, 'r-1', 'u-1')
     assert.equal(n, 1, '只收口 recipe_update 类提案')

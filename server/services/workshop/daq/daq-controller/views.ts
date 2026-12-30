@@ -119,7 +119,7 @@ export abstract class DaqControllerViews extends DaqControllerTsdbTwin {
   /** 节点历史(时序库查询透传;raw 或 bucket 聚合形态)。
    *  实时面固定取**窗口末尾** limit 段(tail):样本/趋势/Agent 都按「末元素=最新」消费,
    *  窗口超 limit 时不能拿最旧段冒充最新(2026-10-27 MQTT 审计实测的静默说谎)。 */
-  async samples(id: string, opts: { fromMs?: number, toMs?: number, bucketMs?: number, limit?: number }) {
+  async samples(id: string, opts: { fromMs?: number, toMs?: number, bucketMs?: number, limit?: number, lineId?: string, productId?: string, recipeId?: string, runId?: string }) {
     this.ensureLoop()
     await waitForTsdb()
     const node = this.repo.byId(id)

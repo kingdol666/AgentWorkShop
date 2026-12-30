@@ -102,3 +102,41 @@ test('起止时间倒置拒绝', async () => {
   assert.equal(r.isError, true)
   assert.match(r.text, /时间窗非法/)
 })
+
+test('换卷尖峰:均值桶保留实测极值,按样本数加权且跨产品不串值', async () => {
+  const start = Math.floor((NOW - 60_000) / 5000) * 5000
+  const nodeId = 'dn-tension'
+  const lineId = 'ln-1'
+  repo.insert(new DaqNode({ id: nodeId, templateRef: 'daq-pressure-tx', name: '收卷张力', unit: 'N', lineId, driver: 'mock' }))
+  getAgentNodeBindingRepo().bind(AGENT, nodeId, 'daq', 'auto')
+  await tsdb.writeSamples([12.7, 224.6, 121.2, 81.5, 500].map((value, i) => ({
+    nodeId, lineId, productId: i === 4 ? 'other' : 'film', value, state: 'ok',
+    tsMs: start + [100, 350, 600, 5500, 5750][i]!,
+  })))
+  const args = { node_id: nodeId, product_id: 'film', from: start, to: start + 9999, bucket_ms: 5000 }
+  for (const agg of ['avg', 'min', 'max']) {
+    const r = await toolDaqQuery(AGENT, { ...args, agg })
+    assert.equal(r.isError, undefined, r.text)
+    assert.match(r.text, /样本 4 点.*2 桶/)
+    assert.match(r.text, /均值 110 .*最小 12\.7 .*最大 224\.6/)
+    assert.match(r.text, /n=3,min=12\.7,max=224\.6/)
+    assert.doesNotMatch(r.text, /窗口末样本|最大 500/)
+    assert.match(r.text, /采样间隔内的峰值/)
+  }
+  const limited = await toolDaqQuery(AGENT, { ...args, limit: 1 })
+  assert.match(limited.text, /仅统计最新 1 桶/)
+  assert.match(limited.text, /最小 81\.5 .*最大 81\.5/)
+  assert.match(limited.text, /采样分辨率不足/)
+  await tsdb.writeSamples([{ nodeId, lineId, productId: 'film', value: 191, state: 'ok', tsMs: start + 10_010 }])
+  const history = await toolDaqQuery(AGENT, { ...args, from: 1, to: start + 15_000, limit: 1 })
+  assert.match(history.text, /仅统计最新 1 桶/)
+  assert.match(history.text, /最小 191 .*最大 191/)
+})
+
+test('时间窗与行数边界非法时返回参数错误', async () => {
+  for (const args of [{ from: -1 }, { to: 1e19 }, { last_minutes: 1e300 }, { limit: 0.5 }]) {
+    const r = await toolDaqQuery(AGENT, { node_id: 'dn-a', scope: 'all', ...args })
+    assert.equal(r.isError, true, r.text)
+    assert.doesNotMatch(r.text, /查询失败|Invalid time value/)
+  }
+})

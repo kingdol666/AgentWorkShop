@@ -19,7 +19,7 @@ export default defineApiHandler(async (event) => {
   const body = await readBody<{ runId?: string }>(event) ?? {}
   if (!body.runId)
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'runId 必填')
-  const updated = getDcwRecipeRepo().markGood(id, String(body.runId))
+  const updated = getDcwRecipeRepo().markGood(id, String(body.runId), { automatic: false, reviewer: user.id })
   recordOps({
     actor: user.id,
     actorName: user.name,

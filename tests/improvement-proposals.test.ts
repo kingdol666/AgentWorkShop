@@ -3,6 +3,7 @@
  * 纯内存库；验证「提案只描述，不产生任何写动作」与 dedup 幂等。
  */
 import { test } from 'node:test'
+import { seedJudgedIntervention } from './helpers/rsi-intervention'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,6 +15,8 @@ process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-rsi-d2-'))
 delete process.env.AW_BENCH_MODE
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
+const { getDcwLineRepo } = await import('../server/services/workshop/dcw/dcw-line.repo')
+getDcwLineRepo().create({ name: 'SIL', simulated: true }).id = 'line-1'
 const { createImprovementRepo, markRecipeProposalsAccepted } = await import('../server/services/workshop/db/improvement.repo')
 const { handleImprovementList } = await import('../server/services/workshop/agents/host-tool-bridge/tools/improvement')
 
@@ -58,8 +61,8 @@ test('建提案：幂等（同 source 重复事件不新增）+ 证据 JSON 落�
 test('状态收口：markStatus 与配方固化批量收口（只影响该配方的 pending）', () => {
   const { db, repo } = fixture()
   try {
-    const a = repo.create({ ...base, sourceId: 'ie-a', recipeId: 'rc-1' })
-    const b = repo.create({ ...base, sourceId: 'ie-b', recipeId: 'rc-1' })
+    const a = repo.create({ ...base, sourceId: 'ie-a', recipeId: 'rc-1', evidence: seedJudgedIntervention(db, 'ie-a', 'rc-1') })
+    const b = repo.create({ ...base, sourceId: 'ie-b', recipeId: 'rc-1', evidence: seedJudgedIntervention(db, 'ie-b', 'rc-1') })
     const c = repo.create({ ...base, sourceId: 'ie-c', recipeId: 'rc-2' })
     const n = markRecipeProposalsAccepted(db, 'rc-1', 'agent-a')
     assert.equal(n, 2, '仅 rc-1 的两条 pending 被收口')
@@ -83,8 +86,8 @@ test('读面：status 过滤 / limit / 空集文案', async () => {
   const { db, repo } = fixture()
   try {
     repo.create({ ...base, sourceId: 'ie-1' })
-    const acc = repo.create({ ...base, sourceId: 'ie-2' })
-    repo.markStatus(acc.id, 'accepted', 'owner')
+    const acc = repo.create({ ...base, sourceId: 'ie-2', evidence: seedJudgedIntervention(db, 'ie-2', 'rc-1') })
+    assert.equal(repo.markStatus(acc.id, 'accepted', 'owner'), true)
 
     const ws = {
       listImprovementProposals: async (input: { status?: 'pending' | 'accepted' | 'rejected' | 'expired', limit?: number }) =>
@@ -105,4 +108,16 @@ test('读面：status 过滤 / limit / 空集文案', async () => {
   finally {
     db.close()
   }
+})
+
+test('保存一个候选参数不能一并采纳同配方的不同目标值', () => {
+  const { db, repo } = fixture()
+  try {
+    const a = repo.create({ ...base, sourceId: 'ie-a', recipeId: 'rc-1', evidence: seedJudgedIntervention(db, 'ie-a', 'rc-1', { toValue: 221 }) })
+    const b = repo.create({ ...base, sourceId: 'ie-b', recipeId: 'rc-1', evidence: seedJudgedIntervention(db, 'ie-b', 'rc-1', { toValue: 222 }) })
+    assert.equal(markRecipeProposalsAccepted(db, 'rc-1', 'agent-a', new Map([['dcw-sp', 221]])), 1)
+    assert.equal(repo.get(a.id)!.status, 'accepted')
+    assert.equal(repo.get(b.id)!.status, 'pending')
+  }
+  finally { db.close() }
 })

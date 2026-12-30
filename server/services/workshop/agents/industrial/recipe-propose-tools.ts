@@ -25,19 +25,18 @@ import { batchReceipt, verifiedWrite } from './recipe-ack'
 import { assertRecipeOpInterval } from '../../dcw/recipe-op-anchor'
 import { getDcwLineRepo } from '../../dcw/dcw-line.repo'
 import { recordOps } from '../../ops/ops'
-import { evaluateRecipeParamLimits } from '../../dcw/dcw-controller/write'
+import { evaluateRecipeParamLimits, type RecipeReadback } from '../../dcw/dcw-controller/write'
 import { evaluateOntologyGuardsForNodes } from '../../ontology/ontology.service'
 import { GOVERNED_DISPATCH_HINT, RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from './fallback-hints'
 import { amlActivityForLine } from './aml-activity'
 import { agentOpsScope, recipeStepLimitViolation, resolveRecipeHistoryRefs, revalidateApprovedAction, sessionRecipeError, trustedTuningAttribution } from './ops-tools'
 import { recipeEvidenceText } from '../../dcw/recipe-evidence'
 import { currentExecutionScope } from '../execution-scope'
-import { currentProcessValue } from './readout'
 
 /** 候选包上限(防审批卡被刷屏;1~3 套) */
 const MAX_PACKAGES = 3
 
-/** 入参:单参数声明(snake_case;from 允许缺省 = 服务端自取节点当前值) */
+/** 入参:单参数声明。兼容旧 from/unit 字段，审批展示以独立读数和节点单位为准。 */
 export interface RecipeProposeParamInput {
   node_id?: string
   from?: number | string
@@ -139,9 +138,9 @@ export async function toolRecipePropose(agentId: string, args: {
       params.push({
         nodeId,
         paramName: nodeId,
-        from: p.from === undefined || p.from === null || String(p.from).trim() === '' ? null : Number(p.from),
+        from: null,
         to,
-        unit: String(p.unit ?? '').trim(),
+        unit: '',
         basis,
         exp_ref: expRef,
         preflight: { ok: true },
@@ -224,6 +223,24 @@ export async function toolRecipePropose(agentId: string, args: {
   const trialCadenceError = getDcwController().trialCadenceError(recipe.lineId)
   if (trialCadenceError) return { text: trialCadenceError, isError: true }
 
+  // 仅对即将入审的已授权配方节点取值。只读建议分支在上方直接返回。
+  const targets = recipe.params.filter((p) => {
+    const node = getDcwController().byId(p.nodeId)
+    return proposedNodeIds.includes(p.nodeId) && node?.enabled && node.lineId === recipe.lineId
+  })
+  const definition = JSON.stringify(recipe)
+  let approvedReadbacks: ReadonlyMap<string, RecipeReadback>
+  try {
+    approvedReadbacks = await getDcwController().readRecipeTargets(recipe.lineId, targets)
+  }
+  catch (err) {
+    return { text: `方案前值校验失败，未挂卡或下发：${err instanceof Error ? err.message : String(err)}`, isError: true }
+  }
+  if (JSON.stringify(recipe) !== definition)
+    return { text: '回读期间配方已变更，请重新提交 recipe_propose。', isError: true }
+  if (getToolApprovals().listPending().some(a => a.nodeId === `recipe-propose:${recipeId}`))
+    return { text: '已有在飞方案审批单，等待人类裁决。' }
+
   // ---------- ⑤ 预检(量程∩参数∩产品∩**当前活动配方窗口**∩单步上限) ----------
   // 配方窗口是当前批次的安全工艺窗:提案不能借 recipe 下发路径绕过它(否则 48 上限可被写到 49)。
   // Agent 配方下发在 write() 咽喉点按 source='agent' 执行单步上限,预检必须镜像同一判定。
@@ -246,15 +263,14 @@ export async function toolRecipePropose(agentId: string, args: {
       if (!node.enabled) return fail('节点已停用,参数不可下发')
       if (!recipe.params.some(rp => rp.nodeId === p.nodeId)) return fail('参数不在配方内(整包下发只能覆盖配方已有参数;新增参数请先走 recipe_update)')
       p.paramName = node.name
-      if (p.from == null) {
-        // R39 I-01: 新鲜回读优先；回读缺失/过期才退回 AWS 下发值缓存
-        p.from = currentProcessValue(node).value
-      }
-      if (!p.unit) p.unit = node.unit ?? ''
+      const readback = approvedReadbacks.get(p.nodeId)
+      if (!readback) return fail('缺少本次设定前值，参数不可下发')
+      p.from = readback.value
+      p.unit = node.unit ?? ''
       // 提案预检必须含当前活动配方窗口;执行仍走 recipe 批量路径,但不得把越窗值带入审批。
       const pf = evaluateRecipeParamLimits(node, p.to, { skipRecipe: false })
       if (!pf.ok) return fail(pf.violations[0] ?? '写入限界校验失败')
-      const stepViolation = recipeStepLimitViolation(node, p.to)
+      const stepViolation = recipeStepLimitViolation(node, p.to, p.from)
       if (stepViolation) return fail(stepViolation)
       try {
         const ontGuard = evaluateOntologyGuardsForNodes(
@@ -384,6 +400,7 @@ export async function toolRecipePropose(agentId: string, args: {
     // 身份元数据与 recipe_trial 对齐(写账归因 + Agent 互斥/回退冷却方向性)。
     run = await getDcwController().applyRecipe(recipeId, {
       overrides,
+      approvedReadbacks,
       trial: true,
       agentDispatch: true,
       agentApprovalId: decision.id,
