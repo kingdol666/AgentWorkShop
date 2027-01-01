@@ -563,7 +563,7 @@ for (const outcome of ['success', 'revoked-before', 'revoked-after', 'partial', 
     const f = fixture(`rollback-override-${outcome}`)
     t.after(f.cleanup)
     const write = mockDcwDriver.write
-    const driverWrite = t.mock.method(mockDcwDriver, 'write', async (input) => {
+    const driverWrite = t.mock.method(mockDcwDriver, 'write', async (input: Parameters<typeof write>[0]) => {
       if (outcome === 'failed' || (outcome === 'partial' && input.eng === 60))
         return { ok: false, message: 'write failed', raw: input.eng, readback: null }
       if (outcome === 'missing-ack')
