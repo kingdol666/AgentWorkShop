@@ -14,13 +14,14 @@ ACP v1) are both **persistent ACP sessions**, not part of the headless CLI famil
 are the same shape as `dsh`, with approvals over `session/request_permission` /
 `requestToolCallConfirmation`.
 
-Unreleased, unmerged source compatibility boundary (under review): the agent-token MCP bridge cannot establish trusted
-turn provenance, so hazardous tools and authorization/dispatch operations are filtered and
-rejected. Plugin tools must explicitly declare `riskClass: 'read'` to pass this layer; other
-governance checks still apply. When a native omp work or supervision turn is aborted, its
+An agent token identifies a member. During a formal task turn, an extra short-lived credential lets authorized members report progress and submit results, and lets the session lead delegate work. Stale turns cannot complete a task. This credential grants no equipment control, node grants or team administration rights. Plugin tools must explicitly declare `riskClass: 'read'` and pass all other governance checks. When a native omp work or supervision turn is aborted, its
 subprocess is retired and a later turn needs a new process. After normal completion, reliable
 per-turn provenance for late frames on a reused process remains unresolved; this is not a
 claim that the problem is solved. See the [MCP reference](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/mcp.en.md).
+
+### Gemini CLI environment checks
+
+If a trusted workspace reports a missing `AW_AGENT_TOKEN`, check the CLI's filtering policy. In a dedicated, trusted environment an administrator can add the variable name `AW_AGENT_TOKEN` to `security.environmentVariableRedaction.allowed`. Preserve existing filters and blocks. This can affect other subprocesses. Never store the token value or relax filtering across a shared workspace. See [Gemini CLI configuration](https://geminicli.com/docs/get-started/configuration-v1/). Select an adapter compatible with the requested model gateway.
 
 ## aw-pi kernel distribution & offline install
 

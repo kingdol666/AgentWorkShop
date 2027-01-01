@@ -551,6 +551,75 @@ for (const mode of ['empty', 'transport', 'legacy', 'readback', 'conflict'] as c
   })
 }
 
+for (const outcome of ['success', 'revoked-before', 'revoked-after', 'partial', 'failed', 'missing-ack'] as const) {
+  test(`approved rollback with an existing session override checks the new definition before PLC dispatch (${outcome})`, async (t) => {
+    const { createChannelRepo } = await import('../server/services/workshop/db/channel.repo')
+    const { createChannelSessionRepo } = await import('../server/services/workshop/db/channel-session.repo')
+    const { createSessionBindingOverrideRepo } = await import('../server/services/workshop/db/session-binding.repo')
+    const { canonicalJson, canonicalHash } = await import('../shared/context/hash')
+    const { recipeDefinitionHash } = await import('../server/services/workshop/agents/industrial/recipe-snapshot')
+    const { runWithDeferredIndustrialApproval } = await import('../server/services/workshop/agents/industrial/deferred-approval')
+    const { setPlatformNoticeSink } = await import('../server/services/workshop/runtime/platform-notice')
+    const f = fixture(`rollback-override-${outcome}`)
+    t.after(f.cleanup)
+    const write = mockDcwDriver.write
+    const driverWrite = t.mock.method(mockDcwDriver, 'write', async (input: Parameters<typeof write>[0]) => {
+      if (outcome === 'failed' || (outcome === 'partial' && input.eng === 60))
+        return { ok: false, message: 'write failed', raw: input.eng, readback: null }
+      if (outcome === 'missing-ack')
+        return { ok: true, message: 'accepted without readback', raw: input.eng, readback: null, ack: 'transport-ack' as const }
+      return write(input)
+    })
+    getDcwRecipeRepo().update(f.recipe.id, { params: f.recipe.params.map(p => ({ ...p, value: p.value + 5 })) })
+    const channelId = createChannelRepo(db).create({ name: f.agentId }).id
+    const sessionId = createChannelSessionRepo(db).create({ channelId, memberMap: {} }).id
+    const productId = f.recipe.productId!
+    const lineId = f.recipe.lineId!
+    const binding = { schemaVersion: 1, channelId, productId, lineId, revision: 1, recipeIds: [f.recipe.id] }
+    const repo = createSessionBindingOverrideRepo(db)
+    assert.ok(repo.save({ sessionId, revision: 1, expectedRevision: 0, bindingJson: canonicalJson(binding), bindingHash: canonicalHash(binding), updatedBy: 'initial' }))
+    const sessionScope = {
+      sessionId, productId, lineId, bindingSnapshotRevision: 1, bindingSnapshotHash: canonicalHash(binding),
+      recipes: [{ id: f.recipe.id, version: 2, contentHash: recipeDefinitionHash(f.recipe) }],
+    }
+    const receipt = Promise.withResolvers<import('../server/services/workshop/runtime/platform-notice').PlatformNotice>()
+    setPlatformNoticeSink({
+      claim: () => false,
+      deliver(notice) {
+        receipt.resolve(notice)
+        return true
+      },
+    })
+    t.after(() => setPlatformNoticeSink(undefined as never))
+    const signal = new AbortController().signal
+    const scope = { channelId, agentId: f.agentId, taskId: 'task', assignmentGeneration: 1, executionLeaseId: 'lease', signal, runtimeSignal: signal, assertActive: () => {} }
+    const result = await runWithExecutionScope(scope, () => runWithDeferredIndustrialApproval({
+      tool: 'recipe_rollback', sessionId, assertActive: (id) => {
+        if (f.recipe.version === 2) return assert.equal(id, undefined)
+        if (outcome === 'revoked-before' || (outcome === 'revoked-after' && driverWrite.mock.callCount())) throw new Error('lease revoked')
+        assert.equal(id, f.recipe.id)
+        assert.equal(repo.get(sessionId)?.revision, 2)
+        assert.equal(sessionScope.recipes[0]!.version, 3)
+      },
+    }, () => toolRecipeRollback(f.agentId, { recipe_id: f.recipe.id, version: 1, dispatch: true, reason: 'Restore v1' }, sessionScope)))
+    assert.match(result.text, /awaiting_approval/)
+    const card = await pendingCard(f.agentId)
+    assert.equal(driverWrite.mock.callCount(), 0)
+    getToolApprovals().decide(card.id, true, 'Restore the original parameters', 'local-owner')
+    const notice = await receipt.promise
+    assert.equal(notice.kind, 'tool-result')
+    assert.equal(notice.ok, outcome === 'success', notice.summary)
+    assert.equal(notice.dcwContinuation?.active, !outcome.startsWith('revoked'), notice.summary)
+    assert.equal(f.recipe.version, 3)
+    assert.deepEqual(driverWrite.mock.calls.map(c => c.arguments[0].eng), outcome === 'revoked-before' ? [] : outcome === 'revoked-after' ? [50] : [50, 60])
+    if (outcome === 'revoked-before') assert.match(notice.summary, /回退定义已保存.*lease revoked/)
+    if (outcome === 'revoked-after') assert.match(notice.summary, /设备可能已变化|未取得完整设备回执/)
+    if (outcome === 'failed') assert.match(notice.summary, /0\/2 参数成功/)
+    if (outcome === 'partial') assert.match(notice.summary, /设备证实 1\/2/)
+    if (outcome === 'missing-ack') assert.match(notice.summary, /未证实 2/)
+  })
+}
+
 test('recipe_apply dispatches the unchanged approved batch through the mock driver and readback', async (t) => {
   const f = fixture('unchanged')
   t.after(f.cleanup)

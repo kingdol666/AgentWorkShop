@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SchedulerLoopTick } from '../server/services/workshop/runtime/scheduler-loop/tick'
+import { channelSupervision } from '../server/services/workshop/runtime/scheduler-loop/snapshot'
 import type { SupervisionSnapshot } from '../server/services/workshop/agents/agent-interface'
 import type { SchedulerDecision } from '../server/services/workshop/runtime/scheduler-loop/types'
 
@@ -39,6 +40,24 @@ const snapshot = (state: string, mail: string[] = []): SupervisionSnapshot => ({
   members: [],
   mail: mail.map(messageId => ({ messageId })),
 } as never)
+
+test('会话任务、刚结束的忙碌实例和排队项不会唤醒频道基础 Lead；仍保留规则恢复视图', () => {
+  const original = snapshot('WORKING')
+  original.tasks[0]!.sessionId = 's1'
+  original.members = [{ agentId: 'clone', sessionId: 's1', state: 'busy', queued: 1 } as never]
+  assert.equal(channelSupervision(original), null)
+  original.activeRootId = null
+  original.tasks[0]!.state = 'COMPLETED'
+  assert.equal(channelSupervision(original), null)
+  const base = snapshot('WORKING')
+  base.tasks[0]!.id = 'base'
+  original.tasks.push(...base.tasks)
+  original.activeRootId = 'base'
+  assert.deepEqual(channelSupervision(original)?.tasks.map(t => t.id), ['base'])
+  assert.equal(channelSupervision(original)?.members.length, 0)
+  assert.equal(original.members.length, 1)
+  assert.equal(original.tasks.length, 2)
+})
 
 test('terminal-task-only snapshot does not restart lead supervision; new mail and active roots still do', () => {
   const scheduler = new TestSchedulerLoop()

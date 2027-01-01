@@ -157,6 +157,9 @@ export function createMessageRepo(db: DatabaseSync) {
   const selectRecent = db.prepare(
     `SELECT ${COLS} FROM messages WHERE channel_id = ? ORDER BY createdAt DESC LIMIT ?`,
   )
+  const selectRecentBase = db.prepare(
+    `SELECT ${COLS} FROM messages WHERE channel_id = ? AND session_id IS NULL ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
+  )
   const selectPendingTargets = db.prepare(
     `SELECT DISTINCT channel_id AS channelId, to_agent_id AS toAgentId
      FROM messages WHERE to_agent_id IS NOT NULL AND state = 'pending'`,
@@ -347,8 +350,8 @@ export function createMessageRepo(db: DatabaseSync) {
     },
 
     /** 按 channel 倒序列出最近消息 */
-    listRecentByChannel(channelId: string, limit: number): MessageRow[] {
-      return selectRecent.all(channelId, limit) as unknown as MessageRow[]
+    listRecentByChannel(channelId: string, limit: number, baseOnly = false): MessageRow[] {
+      return (baseOnly ? selectRecentBase : selectRecent).all(channelId, limit) as unknown as MessageRow[]
     },
 
     /**

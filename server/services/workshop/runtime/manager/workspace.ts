@@ -6,7 +6,7 @@ import { ManagerRuntimeObserve } from './runtime-observe'
 import type { AgentInfo, AgentWorkspace } from '../../agents/agent-interface'
 import type { Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
-import { AWPI_OUTPUT_LIMIT } from '../../types/task'
+import { AWPI_OUTPUT_LIMIT, AWPI_REPEATED_TOOL_FAILURE } from '../../types/task'
 import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { workshopSettings } from '../../settings'
@@ -14,6 +14,8 @@ import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-d
 import { declaredRootBudgetMs } from '../task-engine/root-budget'
 import { activeSessionIdOfMember } from '../../agents/session-clone'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
+import { buildMessage } from './helpers'
+import { fenceToMetadata } from '../task-engine/lease'
 
 export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
   /** Agent 自主作业能力面(绑定本实例身份与 channel,委托 manager 作业方法) */
@@ -21,7 +23,7 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
     const channelId = agent.channelId
     return {
       listAgents: () => this.listChannelAgents(channelId),
-      listBroadcastTargets: senderAgentId => this.listBroadcastTargets(channelId, senderAgentId),
+      listBroadcastTargets: () => this.listBroadcastTargets(channelId, agent.id),
       dispatchTask: input => this.dispatchTask(channelId, agent.id, input),
       listTasks: () => this.listTasks(channelId, agent.id),
       getTask: taskId => this.getTask(channelId, agent.id, taskId),
@@ -39,9 +41,20 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
         if (task.state === 'FAILED' && task.closeReason === AWPI_OUTPUT_LIMIT) {
           throw new AppError(409, AWPI_OUTPUT_LIMIT, '模型输出被截断，请先由用户核对已执行的操作，再手动重派。')
         }
+        if (task.state === 'FAILED' && task.closeReason === AWPI_REPEATED_TOOL_FAILURE) {
+          throw new AppError(409, AWPI_REPEATED_TOOL_FAILURE, '工具重复失败，请先由用户核对执行结果和调用条件，再手动重派。')
+        }
         return this.reassignTask(channelId, agent.id, taskId, toAgentId)
       },
-      sendMessage: input => this.sendA2A(channelId, agent.id, input),
+      sendMessage: (input) => {
+        const priority = input.metadata?.['x-aw-msg-priority']
+        const reply = input.metadata?.['x-aw-in-reply-to']
+        return this.sendA2A(channelId, agent.id, input, {
+          priority: priority === 'immediate' || priority === 'task' ? priority : undefined,
+          requireReply: input.metadata?.['x-aw-require-reply'] === 'true',
+          inReplyTo: typeof reply === 'string' ? reply : undefined,
+        })
+      },
       sendCrossChannelMessage: input => this.sendCrossChannelMessage(channelId, agent.id, input),
       listOtherTeams: () => this.listOtherTeamsOverview(channelId, agent.id),
       searchOtherTeamsMemory: input => this.recallOtherTeamsMemory(channelId, agent.id, input),
@@ -103,19 +116,23 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
     }
   }
 
-  /**
-   * Lead 把一次人类请求升级为**可追踪的根任务**(归属 Lead 自己)。
-   *
-   * 与 `submitChannelTask` 的差别(为什么不能复用):
-   *  - `submitChannelTask` 是**人类入口**:router 层已鉴权,且会向 assignee 投递 assign 消息、
-   *    做重复标题拦截;它的 assignee 缺省是 lead,但也可被显式指定为 worker(人类直发)。
-   *  - 本方法是**Agent 入口**:调用方必须是本 channel 的 lead,任务归属 lead 自己,
-   *    且**不投递 assign 消息** —— lead 此刻就在回合里,自我唤醒只会造成一次空转回合;
-   *    分解/作答由调度器随后按"lead 名下未规划根任务"触发 supervise 继续(见
-   *    SchedulerLoop.shouldSupervise 的 hasUnplannedLeadRoot)。
-   *
-   * 幂等:同标题未终态根任务已存在时直接返回既有任务(Lead 重试/重复思考不产生重复作业)。
-   */
+  /** 人类直派和会话 Lead 自建根共用投递链路，进入同一个 FIFO 和租约校验。 */
+  protected routeAssignedRoot(task: WorkspaceTask, parts: Part[], metadata?: Record<string, unknown>): void {
+    const message = buildMessage(task.channelId, 'ROLE_USER', parts, {
+      ...metadata,
+      'x-aw-task-kind': 'assign',
+      'x-aw-task-id': task.id,
+      ...(task.sessionId ? { 'x-aw-session-id': task.sessionId } : {}),
+      ...fenceToMetadata(task),
+    })
+    message.taskId = task.id
+    if (!this.route(task.channelId, message).includes(task.assigneeId)) {
+      this.getTaskEngine().transition(task.id, 'CANCELED', 'system')
+      throw new AppError(502, 'DELIVERY_FAILED', `任务指派未能投递到 ${task.assigneeId.slice(0, 8)} 的信箱,请重试`)
+    }
+  }
+
+  /** Lead 把人类请求升级为可追踪的根任务。基础 Lead 由调度器驱动，clone 由会话信箱驱动。 */
   protected async submitLeadRootTask(
     channelId: string,
     callerAgentId: string,
@@ -124,6 +141,12 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
     const caller = this.requireMember(channelId, callerAgentId)
     if (caller.role !== 'lead') {
       throw new AppError(403, 'ROLE_FORBIDDEN', '仅 lead 可将请求登记为根任务(submit_task)')
+    }
+    const sessionId = caller.sessionId ?? undefined
+    if (caller.enabled !== 1 || (sessionId && activeSessionIdOfMember(
+      createChannelSessionRepo(this.deps.db).listByChannel(channelId), callerAgentId,
+    ) !== sessionId)) {
+      throw new AppError(409, 'SESSION_MEMBER_UNAVAILABLE', '调用方已停用或不属于活跃会话')
     }
     const title = String(input.title ?? '').trim()
     if (!title) throw new AppError(400, 'BAD_REQUEST', 'submit_task 需要非空 title')
@@ -152,39 +175,43 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
       ? new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()
       : undefined
 
-    // sourceChatMessageId 是 canonical root identity。createOrGetRoot 在 repo 层以
-    // partial unique index 做最终并发闸门；即使 Lead 改标题或重复 submit，仍返回原 root。
-    if (input.sourceChatMessageId) {
-      const result = this.getTaskEngine().createOrGetRoot({
-        channelId,
-        creatorId: callerAgentId,
-        assigneeId: callerAgentId,
-        title,
-        description: input.description,
-        parts: input.parts,
-        sourceChatMessageId: input.sourceChatMessageId,
-        sourceChatDeliveryId: input.sourceChatDeliveryId,
-        deadlineAt,
-      })
-      this.ensureChannelRuntime(channelId).wakeScheduler()
-      return result.task
-    }
-
-    // 兼容无来源 ID 的历史入口：仅拦截同标题在途 root。新的 chat 入口不应缺失 source ID。
-    const existing = this.getTaskEngine().list(channelId).find(t =>
-      !t.parentId
-      && t.title === title
-      && t.state !== 'COMPLETED' && t.state !== 'FAILED' && t.state !== 'CANCELED')
-    if (existing) return existing
-    const task = this.getTaskEngine().create({
+    const root = {
       channelId,
+      sessionId,
       creatorId: callerAgentId,
       assigneeId: callerAgentId,
       title,
       description: input.description,
       parts: input.parts,
       deadlineAt,
-    })
+    }
+    const engine = this.getTaskEngine()
+    let task: WorkspaceTask
+    if (input.sourceChatMessageId) {
+      // 聊天重投只按来源消息键幂等。不能把其他会话内已有的根返回给调用方。
+      const result = engine.createOrGetRoot({
+        ...root,
+        sourceChatMessageId: input.sourceChatMessageId,
+        sourceChatDeliveryId: input.sourceChatDeliveryId,
+      })
+      if (!result.created) return this.requireTaskInScope(channelId, callerAgentId, result.task.id)
+      task = result.task
+    }
+    else {
+      // 无来源键的历史入口仅复用同一成员、同一会话、内容完全相同的在途请求。
+      const existing = engine.list(channelId).find(t =>
+        !t.parentId && !t.sourceChatMessageId && t.sessionId === sessionId
+        && t.creatorId === callerAgentId && t.assigneeId === callerAgentId
+        && t.title === title && t.description === input.description
+        && JSON.stringify(t.artifacts.find(a => a.name === 'input')?.parts ?? []) === JSON.stringify(input.parts ?? [])
+        && t.state !== 'COMPLETED' && t.state !== 'FAILED' && t.state !== 'CANCELED')
+      if (existing) return existing
+      task = engine.create(root)
+    }
+    if (sessionId) {
+      this.routeAssignedRoot(task, input.parts?.length ? input.parts : [{ text: [title, input.description].filter(Boolean).join('\n') }])
+      this.wakeAgent(channelId, callerAgentId)
+    }
     this.ensureChannelRuntime(channelId).wakeScheduler()
     return task
   }

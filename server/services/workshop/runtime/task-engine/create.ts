@@ -6,13 +6,29 @@ import { TaskEngineUpdate } from './update'
 import type { Part } from '../../types/a2a'
 import { TERMINAL_TASK_STATES, type WorkspaceTask } from '../../types/task'
 import { AppError } from '../../../../utils/errors'
-import { rowToTask } from './helpers'
+import { isSubstantiveTaskArtifact, rowToTask } from './helpers'
+import { extractTaskMode, type PipelineStage } from '../execution-mode'
 import { assertDispatchAllowed, rootLineage } from './policy'
 import { issueLeaseFields } from './lease'
 import { rootQueueEnabled } from '../../settings'
 import { assertNotLegacyRecoveryHeld } from './legacy-recovery'
 
 export abstract class TaskEngineCreate extends TaskEngineUpdate {
+  /** A stage advances only on its own assignee's delivery. Both dispatch and acceptance use this cursor. */
+  protected pendingStages(parent: WorkspaceTask, stages: PipelineStage[], delivered: Iterable<WorkspaceTask>): PipelineStage[] {
+    let index = 0
+    for (const child of delivered) {
+      const stage = stages[index]
+      if (!stage) break
+      if (child.state !== 'COMPLETED' || child.sessionId !== parent.sessionId || child.assigneeId === parent.assigneeId
+        || child.supersededByTaskId || child.closeReason === 'HUMAN_COMPLETE') continue
+      if (stage.assigneeId && child.assigneeId !== stage.assigneeId) continue
+      if (!child.title.includes(stage.name)) continue
+      if (child.artifacts.some(a => a.name !== 'human-completion' && isSubstantiveTaskArtifact(a))) index++
+    }
+    return stages.slice(index)
+  }
+
   /** 创建任务(落库);若 parentId 存在且父任务 WORKING 则父转 WAITING */
   create(input: {
     channelId: string
@@ -166,11 +182,22 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
     // 同父同标题在途子任务 → 409,快照滞后引发的重复派发在此收口(省 token 不重跑)。
     // 子任务直查(listChildrenMeta;idx_tasks_parent 支撑),免全 channel 扫描。
     const norm = (t: string): string => t.replace(/\s+/g, ' ').trim().toLowerCase()
-    const siblingRow = this.repos.tasks.listChildrenMeta(parent.channelId, parent.id)
-      .find(r => norm(r.title) === norm(input.title)
-        && r.state !== 'COMPLETED' && r.state !== 'CANCELED' && r.state !== 'FAILED')
+    const siblings = this.repos.tasks.listChildrenMeta(parent.channelId, parent.id)
+    const siblingRow = siblings.find(r => norm(r.title) === norm(input.title)
+      && r.state !== 'COMPLETED' && r.state !== 'CANCELED' && r.state !== 'FAILED')
     if (siblingRow) {
       throw new AppError(409, 'DUPLICATE_DISPATCH', `子任务 "${input.title}" 已在执行中(状态 ${siblingRow.state},指派 ${siblingRow.assigneeId?.slice(0, 8) ?? '?'}),不要重复派发`)
+    }
+    const stages = extractTaskMode(this.requireTask(parent.id))?.config.stages
+    if (stages?.some(stage => stage.assigneeId)) {
+      if (siblings.some(row => !row.supersededByTaskId && !TERMINAL_TASK_STATES[row.state as WorkspaceTask['state']])) {
+        throw new AppError(409, 'PIPELINE_STAGE_ACTIVE', '上一阶段尚未交付，不能提前派发下一阶段')
+      }
+      const accepted = siblings.filter(row => row.state === 'COMPLETED').map(row => this.requireTask(row.id))
+      const next = this.pendingStages(parent, stages, accepted)[0]
+      if (next && (!input.title.includes(next.name) || (next.assigneeId && next.assigneeId !== assigneeId))) {
+        throw new AppError(409, 'PIPELINE_STAGE_ORDER', `当前阶段为「${next.name}」，标题须含阶段名，执行人：${next.assigneeId ?? '可用 worker'}`)
+      }
     }
     if (parent.state === 'SUBMITTED' || parent.state === 'ASSIGNED') {
       this.transition(parent.id, 'WORKING', parent.assigneeId)

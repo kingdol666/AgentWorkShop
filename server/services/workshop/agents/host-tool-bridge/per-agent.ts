@@ -9,7 +9,7 @@
  * 只读装配:不改变工具集合(角色/插件/档位过滤仍由 hostToolsForRole 决定),
  * 仅在描述尾部追加可见资源清单。无绑定 → 原样返回,零行为变化。
  */
-import { hostToolsForRole, OPTIMIZER_TOOL_NAMES } from './catalog'
+import { activationTool, hostToolsForRole, OPTIMIZER_TOOL_NAMES } from './catalog'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqController } from '../../daq/daq-controller'
 import { getDcwController } from '../../dcw/dcw-controller'
@@ -200,7 +200,10 @@ function approvedMcpToolDefs(): RpcHostToolDefinition[] {
 export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', channelId?: string, localeInput?: PromptLocale) {
   const locale = localeInput ?? promptLocaleOf(agentId, channelId)
   const mode = channelModeForAgent(agentId)
-  const tools = hostToolsForRole(role, channelId, locale, mode)
+  const prefabRuntime = resolveRuntimeForAgentGlobal(agentId)
+  const member = prefabRuntime?.member
+  const scopedRole = prefabRuntime?.resolution.mode === 'prefab' && member?.sessionId && member.sessionRole ? member.sessionRole : role
+  const tools = hostToolsForRole(scopedRole, channelId, locale, mode)
   // Project 层（PR8）：leader 走项目工具白名单；成员按 channel lead/worker 裁剪；
   // 非项目 Channel 的 project 工具为 0。执行层 dispatch 同源再判一次。
   const projectMode = projectToolModeOfAgent(agentId)
@@ -208,21 +211,9 @@ export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', chan
     ? filterLeaderToolSurface(tools)
     : filterProjectToolSurface(tools, projectMode)
   // AgentPrefab：有绑定才注入已审 MCP 工具并按 allowlist 收窄；无绑定保持 legacy。
-  const prefabRuntime = resolveRuntimeForAgentGlobal(agentId)
   if (prefabRuntime?.resolution.mode === 'prefab') {
     const extra: RpcHostToolDefinition[] = prefabRuntime.resolution.toolIds.length > 0 ? approvedMcpToolDefs() : []
-    if (prefabRuntime.resolution.skillIds.length > 0) {
-      extra.push({
-        name: 'activate_skill',
-        label: 'Activate Skill',
-        description: 'Activate one of the AgentPrefab-assigned Skills. Returns low-trust SKILL.md instructions and its managed directory; relative resources are read on demand.',
-        parameters: {
-          type: 'object',
-          properties: { skillId: { type: 'string', description: 'Managed Skill revision id from the prefab' } },
-          required: ['skillId'],
-        },
-      })
-    }
+    if (prefabRuntime.resolution.skillIds.length > 0) extra.push(activationTool(prefabRuntime.resolution.skillIds))
     scoped = [...scoped, ...extra].filter(tool => prefabAllowsTool(prefabRuntime.resolution, tool.name))
   }
   // Agent 个性化(R33):disabledTools / knowledge=false 在所有其它过滤之后最后收敛(只减不加;

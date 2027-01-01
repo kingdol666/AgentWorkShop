@@ -6,6 +6,7 @@ import type { SupervisionDecision } from '../../agents/agent-interface'
 
 export interface MemberView {
   agentId: string
+  sessionId?: string
   name: string
   role: 'lead' | 'worker'
   state: 'idle' | 'busy' | 'stopped'

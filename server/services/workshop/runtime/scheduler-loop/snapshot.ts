@@ -9,6 +9,22 @@ import { filterDecisionObjects } from '../../agents/supervision-guard'
 import { MAIL_SNAPSHOT_LIMIT, log } from './helpers'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 
+/** The base lead must not compete with a session lead. Keep the full snapshot for deadlines and recovery. */
+export function channelSupervision(snapshot: SupervisionSnapshot): SupervisionSnapshot | null {
+  if (snapshot.activeRootId && snapshot.tasks.some(t => t.id === snapshot.activeRootId && t.sessionId)) return null
+  const tasks = snapshot.tasks.filter(t => !t.sessionId)
+  const members = snapshot.members.filter(m => !m.sessionId)
+  if (tasks.length === snapshot.tasks.length && members.length === snapshot.members.length) return snapshot
+  if (!tasks.some(t => !TERMINAL_TASK_STATES[t.state]) && !snapshot.mail?.length
+    && !members.some(m => m.state === 'busy' || m.queued)) return null
+  const ids = new Set(tasks.map(t => t.id))
+  return {
+    ...snapshot, tasks, members,
+    queuedRootIds: snapshot.queuedRootIds?.filter(id => ids.has(id)),
+    pendingChildren: Object.fromEntries(Object.entries(snapshot.pendingChildren ?? {}).filter(([id]) => ids.has(id))),
+  }
+}
+
 export abstract class SchedulerLoopSnapshot extends SchedulerLoopTick {
   /**
    * Lead 决策唯一拥有正常任务分流、派单和验收权。规则引擎仅处理失败重试/停滞恢复；
@@ -26,11 +42,12 @@ export abstract class SchedulerLoopSnapshot extends SchedulerLoopTick {
     }
     try {
       if (!stillCurrent()) return []
-      if (!this.shouldSupervise(snapshot)) return sane(this.ruleEngine(snapshot))
+      const channel = channelSupervision(snapshot)
+      if (!channel || !this.shouldSupervise(channel)) return sane(this.ruleEngine(snapshot))
       this.lastSuperviseAt = Date.now()
-      this.lastFingerprint = this.superviseFingerprint(snapshot)
+      this.lastFingerprint = this.superviseFingerprint(channel)
       previousAttemptId = this.lead.getSupervisionStatus?.().attemptId
-      const decisions = await this.lead.supervise(snapshot)
+      const decisions = await this.lead.supervise(channel)
       if (!stillCurrent() || aborted() || decisions === null) return []
       if (decisions.length > 0) return sane(decisions)
       // 空决策表示 Lead 本轮决定不采取行动；只允许非破坏性/故障恢复规则补充，
@@ -78,6 +95,7 @@ export abstract class SchedulerLoopSnapshot extends SchedulerLoopTick {
         && now - seen.at > this.stallMs
       return {
         agentId: m.agentId,
+        ...(m.sessionId ? { sessionId: m.sessionId } : {}),
         name: m.name,
         role: m.role,
         state: wired.get(m.agentId) ?? 'idle',

@@ -82,7 +82,7 @@ export const piOneShotSpec: OneShotEngineSpec = {
     const file = toolsFilePath(config)
     const tools = hostToolsForAgent(
       typeof config.agentId === 'string' ? config.agentId : '',
-      config.role === 'lead' ? 'lead' : 'worker',
+      (config.sessionRole ?? config.role) === 'lead' ? 'lead' : 'worker',
       typeof config.channelId === 'string' ? config.channelId : undefined,
     )
     mkdirSync(dirname(file) + sep, { recursive: true })

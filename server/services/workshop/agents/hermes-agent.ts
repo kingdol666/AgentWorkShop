@@ -13,8 +13,7 @@
  *  - HITL:session/request_permission → hitl-registry(kind 'hermes-permission') →
  *    respondHitl(allow/reject 选项,fail-closed)
  *  - steer:ACP 单飞无同轮注入 → 恒 'deferred'
- *  - 工具:hermes 自身 MCP 体系(`hermes mcp add aw ...` 用户级配置一次;aw 桥身份经
- *    hermes 进程 env 继承到桥子进程)
+ *  - 工具:按 ACP 会话挂载 stdio MCP 桥，身份仅传递给本次会话的服务器。
  */
 import { randomUUID } from 'node:crypto'
 import { createLogger } from '../logger'
@@ -27,7 +26,8 @@ import { resolveAcpPermissionReply } from './acp-hitl-mapping'
 import { harnessSettings } from '../settings'
 import { StdioJsonRpcClient, type JsonRpcRequestIncoming } from './adapters/stdio-jsonrpc'
 import { BaseAgentImpl } from './base-agent'
-import { generateMcpBridgeEnv } from './harness-env'
+import { acpBridgeServer, openAcpSession } from './acp-session'
+import { missingMcpDeliveryTool } from './mcp-dispatch-turn'
 
 const log = createLogger('workshop.hermes')
 
@@ -65,9 +65,6 @@ export interface HermesAgentConfig {
 export class HermesAgentImpl extends BaseAgentImpl implements AgentInterface {
   private readonly config: HermesAgentConfig
 
-  // agentRole 由 BaseAgentImpl 持有(protected);同名私有声明会遮蔽基类 identity 角色。
-  // 仅收窄可见性声明,运行时代码不变(ensureClient 仍按 ctx.role 同步)。
-  protected override agentRole: 'lead' | 'worker' = 'worker'
   private client: StdioJsonRpcClient | null = null
   private clientStarting: Promise<void> | null = null
   private sessionId: string | null = null
@@ -184,6 +181,7 @@ export class HermesAgentImpl extends BaseAgentImpl implements AgentInterface {
         return ''
       }).join('\n')
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,
@@ -344,6 +342,9 @@ export class HermesAgentImpl extends BaseAgentImpl implements AgentInterface {
         if (stopReason === 'refusal') {
           enqueue({ kind: 'error', error: { code: 'HERMES_REFUSAL', message: 'hermes 回合被引擎拒绝(refusal)' } })
         }
+        else if (taskId && !signal?.aborted && stopReason === 'end_turn' && missingMcpDeliveryTool(this.selfAgentId)) {
+          enqueue({ kind: 'error', error: { code: 'HERMES_MCP_UNAVAILABLE', message: 'hermes 未发现本轮 complete_task。请检查 ACP 会话级 MCP 支持、平台地址及频道工具授权。' } })
+        }
         else {
           enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
         }
@@ -421,14 +422,13 @@ export class HermesAgentImpl extends BaseAgentImpl implements AgentInterface {
 
   private async startClient(): Promise<void> {
     const command = this.config.command ?? harnessSettings().hermes_command
-    const bridge = generateMcpBridgeEnv({
+    const server = acpBridgeServer({
       agentId: this.selfAgentId,
       token: this.config.token,
       baseUrl: this.config.baseUrl,
       bridgePath: this.config.mcpBridgePath,
     })
     const env = {
-      ...bridge.bridgeEnv,
       ...(this.config.apiKey ? { GLM_API_KEY: this.config.apiKey } : {}),
       ...(this.config.provider ? { HERMES_PROVIDER: this.config.provider } : {}),
       ...(this.config.model ? { HERMES_MODEL: this.config.model } : {}),
@@ -463,21 +463,7 @@ export class HermesAgentImpl extends BaseAgentImpl implements AgentInterface {
       client.respondError(req.id, -32601, `方法不存在: ${req.method}`)
     })
 
-    await client.request(HERMES_ACP_METHODS.initialize, {
-      protocolVersion: 1,
-      clientCapabilities: {},
-    }, 30_000).catch(async (err: Error) => {
-      await client.request(HERMES_ACP_METHODS.initialize, { protocolVersion: '2025-06-01', clientCapabilities: {} }, 30_000)
-        .catch(() => { throw err })
-    })
-
-    const created = await client.request(HERMES_ACP_METHODS.sessionNew, {
-      cwd: this.config.cwd ?? process.cwd(),
-      mcpServers: [],
-    }, 60_000) as Record<string, unknown>
-    const sid = created?.sessionId ?? created?.id
-    this.sessionId = typeof sid === 'string' ? sid : null
-    if (!this.sessionId) throw new Error('hermes session/new 未返回 sessionId')
+    this.sessionId = await openAcpSession(client, 'hermes', HERMES_ACP_METHODS, this.config.cwd ?? process.cwd(), server)
 
     this.client = client
   }

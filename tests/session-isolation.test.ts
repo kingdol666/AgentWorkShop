@@ -11,11 +11,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { selectBroadcastTargets } from '../server/services/workshop/runtime/manager/broadcast-targets'
 import { createChannelSession, SESSION_MARKER, type SessionCloneDeps } from '../server/services/workshop/agents/session-clone'
+import type { ChannelSessionRow } from '../server/services/workshop/db/channel-session.repo'
 import { handleSendMessageToAgent, handleBroadcastMessage } from '../server/services/workshop/agents/host-tool-bridge/tools/messaging'
 
 const agent = (id: string, name: string) => ({ id, name })
 
-test('C2:会话 clone 广播只到基础成员 + 本会话 clone,基础成员广播保持全量', () => {
+test('C2:会话 clone 广播只投本会话最终实例，基础成员广播保持全量', () => {
   const all = [
     agent('lead', 'Lead'),
     agent('s1-a', `A${SESSION_MARKER}1`),
@@ -23,17 +24,17 @@ test('C2:会话 clone 广播只到基础成员 + 本会话 clone,基础成员广
     agent('s2-a', `A${SESSION_MARKER}2`),
     agent('s2-b', `B${SESSION_MARKER}2`),
   ]
-  // 会话 1 的 clone 发起:基础成员 + 本会话两个 clone
+  // 会话 1 的 clone 发起：基础成员不会直接接收会话广播
   const fromS1 = selectBroadcastTargets(all, 's1-a', new Set(['s1-a', 's1-b']))
-  assert.deepEqual(fromS1.map(a => a.id).sort(), ['lead', 's1-b'])
+  assert.deepEqual(fromS1.map(a => a.id), ['s1-b'])
 
   // 基础成员(lead)发起:频道级全量(既有语义)
   const fromLead = selectBroadcastTargets(all, 'lead', null)
   assert.deepEqual(fromLead.map(a => a.id).sort(), ['s1-a', 's1-b', 's2-a', 's2-b'])
 
-  // clone 发起但会话已关闭/解析不到成员表:只到基础成员(fail-closed,不跨会话)
+  // clone 发起但会话已关闭/解析不到成员表:无目标，不能回落至基础成员
   const orphan = selectBroadcastTargets(all, 's2-a', null)
-  assert.deepEqual(orphan.map(a => a.id), ['lead'])
+  assert.deepEqual(orphan, [])
 })
 
 test('C3:两个会话的 clone 名跨会话唯一(不再从 1 重计)', () => {
@@ -54,7 +55,7 @@ test('C3:两个会话的 clone 名跨会话唯一(不再从 1 重计)', () => {
     notify: () => {},
   }
   store.push({ id: 'base-a', name: 'Alice', harness: 'mock', role: 'worker', enabled: 1, agentKind: null, configJson: '{}' })
-  const sessionRepo = { create: () => ({ id: `cs-${store.length}` }) }
+  const sessionRepo = { create: () => ({ id: `cs-${store.length}` }) as ChannelSessionRow }
 
   createChannelSession(deps, { channelId: 'ch1', actorId: 'u1', sessionRepo })
   createChannelSession(deps, { channelId: 'ch1', actorId: 'u1', sessionRepo })

@@ -9,7 +9,7 @@ import type { AgentSessionEvent, CompactionResult } from '../adapters/omp-rpc-cl
 import { log } from './helpers'
 import { randomUUID } from 'node:crypto'
 import { toolArgsPreview } from '../prompt-builder'
-import { isPlanTool, toolCallFields, toolResultFields, toolStartTodos } from '../tool-block-fields'
+import { isPlanTool, toolCallFields, toolEndFields, toolStartTodos } from '../tool-block-fields'
 import { toolFileEndFields, toolFileStartFields } from '../tool-block-files'
 import { recordOmpAgentTeamToolEvent } from './agentteam-audit'
 import { toolBlockDataPart } from '@/shared/agent-blocks'
@@ -131,11 +131,10 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
         const endToolName = event.toolName ?? 'tool'
         const isError = event.isError === true
         const fields = {
-          ...toolResultFields(endToolName, event.result ?? event.output, isError),
+          ...toolEndFields(endToolName, event.result ?? event.output, isError),
           ...toolFileEndFields(endToolName, event.args, event.result ?? event.output, isError),
         }
-        const summary = fields.resultPreview
-        const endLine = `🔧 ${endToolName} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`
+        const endLine = fields.text
         return [{
           kind: 'status',
           status: {
@@ -150,11 +149,8 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
                 toolBlockDataPart({
                   kind: 'agent.tool', v: 1, harness: 'omp',
                   tool: endToolName, phase: 'end',
-                  status: isError ? 'error' : 'ok',
                   ...toolCallFields(event.toolCallId),
                   ...fields,
-                  errorText: null,
-                  text: endLine,
                 }),
               ],
             },

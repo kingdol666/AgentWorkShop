@@ -7,7 +7,7 @@
  *     全部经 assertHarnessUsable,不可用直接 409,任务不再进入「起跑后失败」路径。
  *
  * 探测规则(与真实拉起同源,见 line-spawn.resolveExecutable):
- *   - 进程内引擎(mock/claude SDK):无外部 CLI,恒可用;
+ *   - Claude SDK 需当前平台原生包，mock 不依赖外部 CLI。
  *   - 进程型引擎(omp/opencode/codex/dsh):经 HarnessDef.probe 解析命令
  *     (实例 config.command 覆盖 → 运行时设置缺省),再按 PATH/PATHEXT(unix 加 X_OK)
  *     探测磁盘上的真实可执行文件;找不到 = 未安装。
@@ -15,6 +15,7 @@
  */
 import { AppError } from '../../../utils/errors'
 import { resolveOnPath } from './adapters/line-spawn'
+import { claudeSdkExecutable } from './claude-executable'
 import { HARNESS_REGISTRY, harnessToolSurface, knownHarnesses, type HarnessToolSurface } from './registry'
 
 export interface HarnessAvailability {
@@ -36,20 +37,22 @@ export interface HarnessAvailability {
   toolSurfaceHint: string | null
 }
 
-/**
- * 工具面状态(D5;2026-11-11 对齐装配事实):manual 仅 dsh/hermes —— 工具由仓库外/用户级
- * 配置提供,平台无法机器校验,只给出可展示指引。crush 已归 bridge(ensureCrushConfig 会在
- * .crushrc 缺失时自动整份写入 aw 桥,幂等),走 bridge 分支恒 ready。
- */
+/** 命令存在不能证明 ACP 客户端已发现本次任务的协作工具。 */
 function toolSurfaceState(harnessId: string): Pick<HarnessAvailability, 'toolSurface' | 'toolSurfaceReady' | 'toolSurfaceHint'> {
   const toolSurface = harnessToolSurface(harnessId)
+  if (harnessId === 'hermes' || harnessId === 'dsh') {
+    return {
+      toolSurface, toolSurfaceReady: null,
+      toolSurfaceHint: '平台通过 session/new 自动挂载工具。请使用支持 ACP 会话级 stdio mcpServers 的 CLI，任务执行时会核对工具发现结果。',
+    }
+  }
   if (toolSurface === 'none') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'native') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'bridge') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
-  if (harnessId === 'hermes') {
-    return { toolSurface, toolSurfaceReady: null, toolSurfaceHint: 'hermes 需由用户执行一次 `hermes mcp add aw ...`(用户级配置);平台无法自动校验' }
+  return {
+    toolSurface, toolSurfaceReady: null,
+    toolSurfaceHint: '请手工挂载平台工具桥后验证工具发现。不要保存固定凭证。',
   }
-  return { toolSurface, toolSurfaceReady: null, toolSurfaceHint: 'dsh 需在 profile 中挂载 aw mcp-client;平台无法自动校验' }
 }
 
 /** PATH 探测可执行文件;探测永不抛(坏 PATH 环境按未安装处理) */
@@ -81,6 +84,14 @@ export function checkHarnessAvailability(
     }
   }
   const probe = def.probe
+  if (harnessId === 'claude') {
+    const executable = claudeSdkExecutable()
+    return {
+      id: harnessId, available: !!executable, inprocess: true, command: null, resolvedPath: executable ?? null,
+      error: executable ? null : 'Claude SDK 缺少匹配平台的原生程序，请重新安装包含可选依赖的完整包。',
+      ...toolSurfaceState(harnessId),
+    }
+  }
   if (!probe || probe.inprocess || !probe.command) {
     return { id: harnessId, available: true, inprocess: true, command: null, resolvedPath: null, error: null, ...toolSurfaceState(harnessId) }
   }

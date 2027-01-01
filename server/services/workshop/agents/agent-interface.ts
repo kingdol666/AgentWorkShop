@@ -86,7 +86,7 @@ export interface AgentWorkspace {
   /** 列出本 Channel 同事 */
   listAgents(): Promise<AgentInfo[]>
   /**
-   * (可选)广播目标面:基础成员 + 发起者所属会话的 clone。
+   * (可选)广播目标面:会话成员只投本会话最终实例，基础成员可作频道级广播。
    * 未实现时调用方回退 `listAgents()`(测试替身/单实现不破)。
    */
   listBroadcastTargets?(senderAgentId: string): Promise<AgentInfo[]>
@@ -174,8 +174,8 @@ export interface AgentWorkspace {
   refuseTask(taskId: string, reason: string): Promise<{ task: WorkspaceTask, notifiedTo: string | null }>
   /** 拉取自己 mailbox 未消费消息 */
   pollMailbox(limit?: number): Promise<A2AMessage[]>
-  /** 阻塞长轮询未消费消息(到信即时唤醒 + 250ms 兜底;poll_messages 用) */
-  waitMailbox(limit?: number, waitMs?: number): Promise<A2AMessage[]>
+  /** 长轮询只读快照。运行时附带不可序列化的同步认领函数，调用者仅可展示成功认领的消息。 */
+  waitMailbox(limit?: number, waitMs?: number): Promise<A2AMessage[] & { claimForTurn?: () => A2AMessage[] }>
   /** 确认消费自己 mailbox 的协作消息(读即取;任务指派不经此确认,由执行循环处理) */
   ackMailbox(messageIds: string[]): Promise<void>
   /** (lead)Channel 邮件全览:全部 agent 间消息(含已消费),按时间倒序;可选按参与方过滤 */
@@ -332,6 +332,7 @@ export interface SupervisionSnapshot {
   /** 成员状态(含队列上下文与实时进度,供 lead 做最优调配与停滞识别) */
   members: {
     agentId: string
+    sessionId?: string
     name: string
     role: 'lead' | 'worker'
     state: 'idle' | 'busy' | 'stopped'

@@ -98,9 +98,11 @@ Project 全生命周期与工作项依赖链、HITL/审批/权限/审计、AML �
 
 `aw_agent_tool_invoke` 使用用户鉴权调用频道成员实例的宿主工具；工具是否可执行仍取决于用户权限、角色、Channel 策略及相应治理门，不能假定全部工具均可用。
 
-**agent-token 回程桥兼容性（未发布、未合并，待审查）**：`aw-mcp-bridge.mjs` 使用的 agent token 只能标识 agent，不能证明调用来自可信回合。因而其列表过滤且执行时拒绝观察模式阻断的危险工具，以及 `team_grant_nodes`、`team_revoke_nodes`、`dispatch_task`、`create_team_agent`、`update_team_agent`、`remove_team_agent`。插件工具仅在显式声明 `riskClass: 'read'` 时通过这一层；缺省、`write`、`admin` 被过滤和拒绝。`read` 不是绕过其他权限检查的许可，也不应标注给有副作用的工具。此限制不等同于用户 token 的工业 MCP 路径，但该路径仍受自身权限和治理约束。
+**成员回程桥权限**
 
-以下派发与 omp 限制同属未发布、未合并且待审查的源码，不代表已发布的 0.11.3：受支持的 lead 调度路径中，需要授权时先单独调用 `team_grant_nodes`，确认成功后再调用不带 `grant_node_ids`（或 `grantNodeIds`）的 `dispatch_task`；随任务携带非 `null` 的授权值会被拒绝。两步不是原子操作，派发失败后已授予的权限不会自动回滚，应检查并按需撤销。`team_grant_nodes` 默认 `manual`，显式授予 `auto` 需 `confirm: true`。
+成员令牌只能标识成员。执行正式任务时，平台会额外提供随本回合失效的凭证，允许获准的成员汇报进度、提交结果，并让当前会话负责人派发子任务。旧回合不能继续交付。该凭证不授予设备写入、节点授权或团队管理权限。 仅携带成员令牌时，`dispatch_task`、`report_progress` 和 `complete_task` 都会被过滤并拒绝。插件工具仅在显式声明 `riskClass: 'read'` 时通过这一层；缺省、`write`、`admin` 被过滤和拒绝。`read` 不是绕过其他权限检查的许可，也不应标注给有副作用的工具。此限制不等同于用户 token 的工业 MCP 路径，但该路径仍受自身权限和治理约束。
+
+受支持的 lead 调度路径中，需要授权时先单独调用 `team_grant_nodes`，确认成功后再调用不带 `grant_node_ids`（或 `grantNodeIds`）的 `dispatch_task`；随任务携带非 `null` 的授权值会被拒绝。两步不是原子操作，派发失败后已授予的权限不会自动回滚，应检查并按需撤销。`team_grant_nodes` 默认 `manual`，显式授予 `auto` 需 `confirm: true`。
 
 原生 omp 的工作或监督回合中止后会退役对应进程；正常完成回合后，同一进程迟到帧的逐回合来源仍未解决。以上为当前源码行为，不构成物理 HIL 或安全通过的证明。
 

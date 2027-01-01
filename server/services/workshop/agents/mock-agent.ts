@@ -322,6 +322,23 @@ export class MockAgentImpl implements AgentInterface {
     decisions: SupervisionDecision[],
   ): void {
     const children = snapshot.tasks.filter(t => t.parentId === task.id)
+    const required = extractTaskMode(task)?.config.requiredWorkerIds
+    if (required?.length && !TERMINAL.has(task.state)) {
+      if (children.some(child => child.state !== 'COMPLETED')) return
+      const next = required.find(id => !children.some(child => child.assigneeId === id))
+      if (next) {
+        const index = pool.findIndex(m => m.agentId === next)
+        if (index >= 0) {
+          pool.splice(index, 1)
+          decisions.push({
+            kind: 'dispatch', parentTaskId: task.id, assigneeId: next,
+            title: `${task.title} - 指定协作 ${required.indexOf(next) + 1}`,
+            description: '请独立完成分配的工作并提交验收成果。',
+          })
+        }
+        return
+      }
+    }
     if ((task.state === 'SUBMITTED' || task.state === 'WORKING') && children.length === 0) {
       const worker = this.pickWorker(pool, now)
       if (worker) {
@@ -362,7 +379,9 @@ export class MockAgentImpl implements AgentInterface {
     // 目标满足判定后必须产出总结性输出(goal-summary),lead 的"收口"交付物
     // (共享 synthesizeGoalSummary —— 与 omp lead prompt 模板 / 平台保底合成同构)
     const criteria = extractTaskMode(task)?.config.goalCriteria ?? '任务描述中的需求'
-    decisions.push({ kind: 'complete', taskId: task.id, artifacts: [synthesizeGoalSummary(task, children, criteria)] })
+    const artifacts = [synthesizeGoalSummary(task, children, criteria)]
+    if (required?.length) artifacts.push(this.summarize(task, children))
+    decisions.push({ kind: 'complete', taskId: task.id, artifacts })
   }
 
   /**
@@ -404,22 +423,8 @@ export class MockAgentImpl implements AgentInterface {
       return
     }
 
-    if (children.length === 0) {
-      const stage = stages[0]!
-      const worker = this.pickWorker(pool, now)
-      if (worker) {
-        decisions.push({
-          kind: 'dispatch',
-          parentTaskId: task.id,
-          assigneeId: worker.agentId,
-          title: `Stage 1: ${stage.name}`,
-          description: `[pipeline 阶段 1/${stages.length}] ${stage.description || stage.name}`,
-        })
-      }
-      return
-    }
     // 有失败子任务 → FAILED 重试路径接管,不推进阶段
-    if (!allCompleted) return
+    if (children.length && !allCompleted) return
     if (children.length >= stages.length) {
       // 所有阶段完成 → 汇总交付,之后 idle
       decisions.push({ kind: 'complete', taskId: task.id, artifacts: [this.summarize(task, children)] })
@@ -428,7 +433,10 @@ export class MockAgentImpl implements AgentInterface {
     // 顺序执行保证:children 全完成且按序创建 → children.length 即已完成阶段数
     const next = stages[children.length]!
     const prevParts = children.flatMap(c => c.artifacts.flatMap(a => a.parts))
-    const worker = this.pickWorker(pool, now)
+    const index = next.assigneeId ? pool.findIndex(m => m.agentId === next.assigneeId) : -1
+    const worker = next.assigneeId
+      ? (index < 0 ? undefined : pool.splice(index, 1)[0])
+      : this.pickWorker(pool, now)
     if (worker) {
       decisions.push({
         kind: 'dispatch',

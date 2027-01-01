@@ -30,6 +30,7 @@ import { RECOVERY_RETRY_HINT, RECOVERY_TRACE_HINT, RECOVERY_VERIFY_HINT } from '
 import { approvalOnlyTrialReceipt, sameApprovalOnlyTrialReceipt, type ApprovalOnlyTrialReceipt } from './bench-approval-only'
 import { currentToolInvocation } from '../governance-harness-audit'
 import { currentExecutionScope } from '../execution-scope'
+import { confirmDeferredRollbackCommit } from './deferred-approval'
 import { executionModeOfAgent } from '../execution-mode'
 import { getAmlRuntime } from '../../aml/runtime'
 import { markProposalStatus, validateProposalForDispatch } from '../../experience/parameter-proposal'
@@ -1215,6 +1216,7 @@ export async function toolRecipeRollback(agentId: string, args: {
     const latestSessionRecipe = sessionRecipeError(sessionScope, getDcwRecipeRepo().byId(recipeId) ?? recipe)
     if (latestSessionRecipe) return latestSessionRecipe
   }
+  let rollbackVersion: number | undefined
   try {
     currentExecutionScope()?.assertActive()
     const finalSessionRecipe = sessionRecipeError(sessionScope, getDcwRecipeRepo().byId(recipeId) ?? recipe)
@@ -1228,6 +1230,18 @@ export async function toolRecipeRollback(agentId: string, args: {
       if (recoverySnapshot && recoverySnapshot !== JSON.stringify(getDcwRecipeRepo().byId(recipeId)))
         return { text: '审批期间配方或回退基准变更，未执行回退，请重新核对。', isError: true }
       const { recipe: updated, run, definitionNoop } = await getDcwController().rollbackRecipeAndDispatch(recipeId, {
+        onDefinitionCommitted: (committed) => {
+          rollbackVersion = committed.version ?? 1
+          try {
+            if (committed.id !== recipeId || !syncSessionRecipeScope(agentId, sessionScope, recipeId)) {
+              throw new Error('会话配方范围同步失败')
+            }
+            if (gateApprovalId) confirmDeferredRollbackCommit(gateApprovalId, recipeId)
+          }
+          catch (error) {
+            throw new Error(`回退定义已保存为 v${committed.version ?? 1}，本次尚未进入设备下发。请核实当前配方、权限和设备状态：${error instanceof Error ? error.message : String(error)}`, { cause: error })
+          }
+        },
         version: toLastGood ? undefined : version,
         toLastGood,
         by: 'agent',
@@ -1246,7 +1260,6 @@ export async function toolRecipeRollback(agentId: string, args: {
           executionMode: executionModeOfAgent(agentId),
         },
       })
-      syncSessionRecipeScope(agentId, sessionScope, recipeId)
       try {
         currentExecutionScope()?.assertActive()
       }
@@ -1296,7 +1309,11 @@ export async function toolRecipeRollback(agentId: string, args: {
     }
   }
   catch (err) {
-    return { text: `回退失败:${err instanceof Error ? err.message : String(err)}`, isError: true }
+    const detail = err instanceof Error ? err.message : String(err)
+    if (rollbackVersion !== undefined) {
+      return { text: `回退定义已保存为 v${rollbackVersion}，未取得完整设备回执，请先核实设备状态，勿自动重发。${detail}`, isError: true }
+    }
+    return { text: `回退失败:${detail}`, isError: true }
   }
 }
 

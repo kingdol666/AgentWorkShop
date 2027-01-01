@@ -132,8 +132,8 @@ export const DECLARATIONS: Record<string, HitlDeclaration> = {
     providerKind: 'dsh-permission',
     facets: { approval: true, question: false, multiQuestion: false, structuredResponse: true, cancel: true },
     evidence: [
-      'server/services/workshop/agents/dsh-agent.ts:552 registry.register',
-      'server/services/workshop/agents/dsh-agent.ts:162 respondHitl',
+      'server/services/workshop/agents/dsh-agent.ts:518 registry.register',
+      'server/services/workshop/agents/dsh-agent.ts:165 respondHitl',
     ],
     unsupportedReason: 'ACP 只有权限请求,无自由提问通道(question=false)',
   },
@@ -160,8 +160,8 @@ export const DECLARATIONS: Record<string, HitlDeclaration> = {
     providerKind: 'hermes-permission',
     facets: { approval: true, question: false, multiQuestion: false, structuredResponse: true, cancel: true },
     evidence: [
-      'server/services/workshop/agents/hermes-agent.ts:508 getHitlRegistry',
-      'server/services/workshop/agents/hermes-agent.ts:143 respondHitl',
+      'server/services/workshop/agents/hermes-agent.ts:478 getHitlRegistry',
+      'server/services/workshop/agents/hermes-agent.ts:142 respondHitl',
     ],
     unsupportedReason: 'ACP 只有权限确认,无提问通道(question=false)',
   },

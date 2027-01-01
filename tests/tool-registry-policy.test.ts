@@ -59,7 +59,10 @@ const names = (tools: Array<{ name: string }>) => new Set(tools.map(t => t.name)
 
 test('registry sync:内置全量入库,插件工具登记后可见', () => {
   const first = syncToolRegistry('test-initial')
-  assert.equal(first.builtin, HOST_TOOLS.length, '内置工具数应与 host-tools.json 一致')
+  assert.equal(first.builtin, HOST_TOOLS.length + 1, '内置工具还包含按成员绑定注入的 activate_skill')
+  assert.equal(repo.get('activate_skill')?.source, 'builtin')
+  assert.ok(!names(hostToolsForRole('lead', chLegacy)).has('activate_skill'))
+  assert.ok(!names(hostToolsForRole('worker', chLegacy)).has('activate_skill'))
   assert.ok(repo.counts().total >= HOST_TOOLS.length, '目录总数至少覆盖内置工具')
 
   registerPluginTool('trp-test-plugin', {
@@ -174,7 +177,7 @@ test('硬规则:worker 的 lead-only 工具记录 ROLE_DENIED,lead 正常', () =
 test('透明化视图:全局目录含内置与插件工具,统计一致', () => {
   const view = buildGlobalToolView()
   assert.ok(view.stats.total >= HOST_TOOLS.length)
-  assert.equal(view.stats.builtin, HOST_TOOLS.length)
+  assert.equal(view.stats.builtin, HOST_TOOLS.length + 1)
   assert.ok(view.stats.plugin >= 1)
   assert.ok(view.tools.some(t => t.name === 'daq_query' && t.source === 'builtin'))
   assert.ok(view.tools.some(t => t.name === 'trp_plugin_echo' && t.source === 'plugin'))

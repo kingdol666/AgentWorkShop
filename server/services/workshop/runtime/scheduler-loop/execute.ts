@@ -14,7 +14,7 @@ import { isLegacyRecoveryHeld } from '../task-engine/legacy-recovery'
 import { assertRootBudgetActive, rootEntryBudgetMs } from '../task-engine/root-budget'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { randomUUID } from 'node:crypto'
-import { AWPI_OUTPUT_LIMIT, TERMINAL_TASK_STATES } from '../../types/task'
+import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { rootQueueEnabled, workshopSettings } from '../../settings'
 
 /** 项目 root 的 cancel 拦截提示节流(每 task 5 分钟一次);小模型周期性 cancel 不得刷屏 */
@@ -131,7 +131,7 @@ export abstract class SchedulerLoopExecute extends SchedulerLoopRules {
       case 'reassign': {
         const current = this.lead.taskEngine.get(decision.taskId)
         if (!current || current.state === 'COMPLETED' || current.state === 'CANCELED' || current.closeReason === 'ROOT_TIMEOUT') break
-        if (current.state === 'FAILED' && current.closeReason === AWPI_OUTPUT_LIMIT) break
+        if (current.state === 'FAILED' && requiresManualRetry(current.closeReason)) break
         if (current.sessionId && current.parentId) {
           // 决策与执行之间会话根可能已收口，禁止重新唤醒孤立子任务。
           const parent = this.lead.taskEngine.get(current.parentId)

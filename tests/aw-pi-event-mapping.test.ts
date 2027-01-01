@@ -72,7 +72,7 @@ test('websocket maps assistant identity and preserves unkeyed legacy payloads', 
   t.after(() => {
     if (stream.dbFlushTimer) clearTimeout(stream.dbFlushTimer)
   })
-  const manager = { sessionIdOfAgent: () => 'session-1' } as Parameters<typeof mapAgentEvent>[0]
+  const manager = { sessionIdOfAgent: () => 'session-1' } as unknown as Parameters<typeof mapAgentEvent>[0]
   const source: Parameters<typeof mapAgentEvent>[3] = {
     messageId: 'inbound', contextId: CH, role: 'ROLE_USER', parts: [], taskId: 'task-1',
   }
@@ -175,6 +175,28 @@ for (const [harness, map] of [['aw-pi', run], ['omp', (event: PiKernelEvent) => 
     assert.equal(failure.errorText, null)
     assert.equal(failure.resultPreview, '文本结果（16 字符）')
     assert.doesNotMatch(JSON.stringify(failure), /password|hunter2/)
+  })
+
+  test(`${harness} distinguishes settling rejection and deferred approval from a successful control write`, () => {
+    const end = (text: string, isError = false) => toolFrame(map({
+      type: 'tool_execution_end', toolName: 'recipe_trial', isError,
+      result: { content: [{ type: 'text', text }], details: { token: 'private-value' } },
+    }))
+    const denied = end('稳态保护：稳态信号 #1：全窗极差超限', true)
+    assert.equal(denied.status, 'error')
+    assert.equal(denied.errorText, '稳态保护：全窗极差超限')
+    assert.equal(denied.resultPreview, denied.errorText)
+    const secret = end('稳态保护：token=private-value', true)
+    assert.equal(secret.errorText, '稳态保护：下发条件未满足')
+    const raw = JSON.stringify({ status: 'awaiting_approval', approval_id: 'ap-private', message: 'token=private-value' })
+    const pending = end(raw)
+    assert.equal(pending.status, 'unknown')
+    assert.equal(pending.resultPreview, '待审批，尚未执行')
+    assert.equal(pending.resultSummary, undefined)
+    assert.doesNotMatch(pending.text, /完成/)
+    assert.doesNotMatch(JSON.stringify([denied, secret, pending]), /private|token/)
+    assert.equal(end(raw + ' '.repeat(4096)).resultPreview, '结果条目：1 项')
+    assert.equal(end('{bad json').resultPreview, '结果条目：1 项')
   })
 
   test(`${harness} projects only bounded checklist fields and ignores failed or unrelated plans`, () => {

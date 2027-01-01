@@ -16,7 +16,7 @@ import { assertHarnessUsable } from '../../agents/harness-availability'
 import { buildMessage, rowToTask, resolveSessionClone } from './helpers'
 import { assertRootBudgetActive, declaredRootBudgetMs, resolveRootTask, ROOT_APPROVAL_GRACE_MS, ROOT_BUDGET_MAX_MS } from '../task-engine/root-budget'
 import { audit } from '../../ops/ops'
-import { encodeTaskMode, isGoalSummaryArtifact } from '../execution-mode'
+import { collaborationInstructions, encodeTaskMode, extractTaskMode, isGoalSummaryArtifact } from '../execution-mode'
 import { parseJson } from '../../db/database'
 import { randomUUID } from 'node:crypto'
 import { workshopSettings } from '../../settings'
@@ -30,6 +30,41 @@ import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { activeSessionOfMember } from '../../agents/session-clone'
 
 export abstract class ManagerTasks extends ManagerChannelTemplates {
+  /** 任务配置只能引用执行单元内的 worker。将基础 id 固定到本会话实例，禁止改投其他会话。 */
+  private resolveModeWorkers(
+    channelId: string, sessionId: string | null, memberMap: Record<string, string>,
+    assigneeId: string, mode: ExecutionMode | undefined, config: ModeConfig,
+  ): ModeConfig {
+    const resolveWorker = (id: string): string => {
+      const target = sessionId ? resolveSessionClone(memberMap, id) : id
+      const row = typeof target === 'string' && target ? this.deps.repos.channelAgents.findByChannelAgent(channelId, target) : null
+      if (!row || row.id === assigneeId || row.enabled !== 1 || (row.sessionId ?? null) !== sessionId
+        || (row.sessionRole ?? row.role) !== 'worker') {
+        throw new AppError(409, 'TASK_WORKER_UNAVAILABLE', `任务所需成员不是本执行单元中可用的独立 worker: ${id}`)
+      }
+      assertHarnessUsable(row.harness, parseJson<Record<string, unknown>>(row.configJson, {}))
+      return row.id
+    }
+    if (config.requiredWorkerIds) {
+      const owner = this.requireMember(channelId, assigneeId)
+      if (mode !== 'goal' || !sessionId || owner.sessionRole !== 'lead' || owner.sessionId !== sessionId
+        || owner.enabled !== 1 || !config.requiredWorkerIds.length || config.completionPolicy === 'no-deliverable') {
+        throw new AppError(400, 'INVALID_WORKER_REQUIREMENT', '指定成员交付仅适用于会话 Lead 负责、需要交付物的 goal 根任务')
+      }
+      return { ...config, requiredWorkerIds: [...new Set(config.requiredWorkerIds.map(resolveWorker))] }
+    }
+    if (mode === 'pipeline' && config.stages) {
+      if (config.stages.some(s => s.assigneeId)) {
+        const owner = this.requireMember(channelId, assigneeId)
+        if (owner.enabled !== 1 || owner.role !== 'lead' || (owner.sessionId ?? null) !== sessionId) {
+          throw new AppError(400, 'INVALID_PIPELINE_OWNER', '指定成员的流水线须由本执行单元的 Lead 负责')
+        }
+      }
+      return { ...config, stages: config.stages.map(s => s.assigneeId ? { ...s, assigneeId: resolveWorker(s.assigneeId) } : s) }
+    }
+    return config
+  }
+
   /**
    * 人类向 channel 提交任务(HITL 控制面入口):
    *  - 缺省 assigneeId → 自动路由 lead(原行为);
@@ -89,11 +124,12 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     // 历史任务与成员变更后会出现归属丢失（2026-12-02 会话驱动改造）。
     const sessionRows = createChannelSessionRepo(this.deps.db).listByChannel(input.channelId)
     let sessionId = input.sessionId ?? null
+    let memberMap: Record<string, string> = {}
     if (sessionId) {
       const sessionRow = sessionRows.find(row => row.id === sessionId)
       if (!sessionRow) throw new AppError(404, 'NOT_FOUND', `会话不存在或不属于当前 Channel: ${sessionId}`)
       if (sessionRow.status !== 'active') throw new AppError(409, 'SESSION_CLOSED', '会话已关闭，不能继续下发任务')
-      const memberMap = parseJson<Record<string, string>>(sessionRow.memberMapJson, {})
+      memberMap = parseJson<Record<string, string>>(sessionRow.memberMapJson, {})
       const cloneIds = new Set(Object.values(memberMap))
       // 基础成员 → 本会话 clone；clone 原样保留；其余成员拒绝（防止跨会话串线）
       if (!cloneIds.has(assigneeId)) {
@@ -105,7 +141,9 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       }
     }
     else {
-      sessionId = activeSessionOfMember(sessionRows, assigneeId)?.id ?? null
+      const session = activeSessionOfMember(sessionRows, assigneeId)
+      sessionId = session?.id ?? null
+      if (session) memberMap = parseJson<Record<string, string>>(session.memberMapJson, {})
     }
     // R34-09 clientTaskId 幂等:同频道+同会话+同键 → 复用既有根;键被别的会话占用 → 409 归属冲突。
     if (input.clientTaskId) {
@@ -129,8 +167,10 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         throw new AppError(400, 'LOOP_BUDGET_REQUIRED', 'loop 模式必须提供有限的 maxIterations 或 maxDurationMs')
       }
     }
-    const description = input.mode
-      ? encodeTaskMode(input.mode, input.modeConfig ?? {}, input.description ?? '')
+    const mode = input.mode ?? (input.modeConfig?.requiredWorkerIds ? 'goal' : undefined)
+    const config = this.resolveModeWorkers(input.channelId, sessionId, memberMap, assigneeId, mode, input.modeConfig ?? {})
+    const description = mode
+      ? encodeTaskMode(mode, config, input.description ?? '')
       : input.description
     // 预算:人类入口可显式声明 budget_minutes —— 多阶段/HITL 工业链路在 15min
     // 默认预算下会被处决(2026-11-29 实测:90min 种子任务因 zod strip 仍按默认执行)。
@@ -142,17 +182,14 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const deadlineAt = !input.mode || input.budgetMinutes != null
       ? new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()
       : undefined
-    // 活动根判重(2026-10-04 场景C实录:同一工作包被重复派成多个根,靠 prompt「减噪约定」
-    // 收口 —— 机制缺位)。规则:同频道+同收件人存在**非终态**根且归一化标题一致 → 复用该根,
-    // 不再造重复行(终态任务不参与判重,保留「同标题并排重跑」的既有语义)。
-    const normTitle = (s: string) => s.replace(/\s+/g, '')
-    const dupRoot = this.deps.repos.tasks.listRoots(input.channelId).find(r =>
-      !TERMINAL_TASK_STATES[r.state as TaskState]
-      && r.assigneeId === assigneeId
-      && normTitle(r.title) === normTitle(input.title))
-    if (dupRoot) {
-      if (loop?.replay) throw new AppError(409, 'LOOP_ROOT_CONFLICT', '循环重放不能复用同名活动任务')
-      return rowToTask(dupRoot)
+    // 仅自动循环重放需拒绝同名在途根，人工新请求按 clientTaskId 幂等。
+    if (loop?.replay) {
+      const normTitle = (s: string) => s.replace(/\s+/g, '')
+      if (this.deps.repos.tasks.listRoots(input.channelId).some(r =>
+        !TERMINAL_TASK_STATES[r.state as TaskState] && r.assigneeId === assigneeId
+        && normTitle(r.title) === normTitle(input.title))) {
+        throw new AppError(409, 'LOOP_ROOT_CONFLICT', '循环重放不能复用同名活动任务')
+      }
     }
     let task = this.getTaskEngine().create({
       channelId: input.channelId,
@@ -185,35 +222,16 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       return task
     }
 
-    const messageMetadata: Record<string, unknown> = {
-      ...(input.messageMetadata ?? {}),
-      'x-aw-task-kind': 'assign',
-      'x-aw-task-id': task.id,
-      ...fenceToMetadata(task),
-    }
-    if (input.fromLabel) messageMetadata['x-aw-from-label'] = input.fromLabel
-    // 会话归属:显式 session 优先；缺省时直派目标是会话 clone 按持久化成员关系盖章
-    // (服务端事实,与 sendA2A 同源;消息行/回合记忆据此落 session,REST 直派不再产生
-    // 无会话戳的对话痕迹)。
-    if (sessionId) messageMetadata['x-aw-session-id'] = sessionId
-    // 简报兜底:人类直派常只填 title/description(不带 parts)——assign 消息若只有空
-    // parts,worker 的回合提示词里任务正文为空,LLM worker 只能对着任务名瞎猜
-    // (实测 codex worker 完成任务却答"未提供任务目标")。
+    // 不能只在任务表保存阶段/协作约束。会话 Lead 的首次模型回合从 assign 的 parts 取正文。
     const brief = [input.title, input.description ?? ''].filter(Boolean).join('\n')
-    const message = buildMessage(
-      input.channelId,
-      'ROLE_USER',
-      [...(input.parts ?? []), ...(brief && !(input.parts ?? []).length ? [{ text: brief }] : [])],
-      messageMetadata,
-    )
-    message.taskId = task.id
-    const delivered = this.route(input.channelId, message)
-    if (!delivered.includes(assigneeId)) {
-      // 投递失败补偿:任务回收终态(不留幽灵任务,用户重试不再累积重复任务)
-      this.getTaskEngine().transition(task.id, 'CANCELED', 'system')
-      throw new AppError(502, 'DELIVERY_FAILED', `任务指派未能投递到 ${assigneeId.slice(0, 8)} 的信箱,请重试`)
-    }
-    // 仅为已成功投递的新根登记循环，幂等命中、同名复用、文本中的模式标记都不能启动循环。
+    const parts = input.parts?.length ? [...input.parts] : [{ text: brief }]
+    const instructions = collaborationInstructions(mode === 'pipeline' ? { stages: config.stages } : { requiredWorkerIds: config.requiredWorkerIds })
+    if (instructions) parts.push({ text: instructions })
+    this.routeAssignedRoot(task, parts, {
+      ...input.messageMetadata,
+      ...(input.fromLabel ? { 'x-aw-from-label': input.fromLabel } : {}),
+    })
+    // 仅为已成功投递的新根登记循环，幂等命中、文本中的模式标记都不能启动循环。
     if (sessionId && input.mode === 'loop' && !input.creatorAgentId && loop && !loop.replay) {
       this.sessionLoops.register(task, input.modeConfig ?? {}, loop.submitNext)
     }
@@ -361,8 +379,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       }
       // 父任务接取:dispatch 的合法前置状态是 WORKING/WAITING。
       //  - 人类任务入口提交的根任务初态 ASSIGNED,由运行时消费 assign 投递时接取 → WORKING;
-      //  - lead 经 submit_task 登记的根任务**不投递 assign**(自我唤醒只会空转),初态停在 SUBMITTED,
-      //    由调度器按"lead 名下未规划根任务"请 lead 继续。
+      //  - lead 经 submit_task 登记的根任务初态停在 SUBMITTED，等调度器或会话信箱接取。
       // 于是 lead 在同一回合里 submit_task → dispatch_task 时父任务仍是 SUBMITTED,
       // 旧实现会走到 TaskEngine.dispatch 的后半段才 transition(WAITING):
       // 非法迁移 SUBMITTED → WAITING 抛出,而**子任务此时已落库**(dispatch 先建子后迁父),
@@ -803,20 +820,20 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
 
   /** 全员实时状态 + 队列总览(lead 统一调度/最优调配的观察面) */
   async queueOverview(channelId: string, callerAgentId: string): Promise<AgentStatusView[]> {
-    this.requireMember(channelId, callerAgentId)
+    const caller = this.requireMember(channelId, callerAgentId)
     const cr = this.channels.get(channelId)
     const wired = new Map((cr?.getAgents() ?? []).map(a => [a.agentId, a]))
     return this.deps.repos.channelAgents.listByChannel(channelId)
-      .filter(m => m.enabled === 1)
+      .filter(m => m.enabled === 1 && (!caller.sessionId || caller.sessionId === m.sessionId))
       .map((m) => {
         const runtime = wired.get(m.id)
-        if (runtime) return runtime.getStatus()
+        if (runtime) return { ...runtime.getStatus(), role: m.sessionRole ?? runtime.role }
         // 未装配(懒加载)成员:状态按 idle,队列视图仍来自 tasks 表
         const view = this.getTaskEngine().queueViewOf(channelId, m.id)
         return {
           agentId: m.id,
           channelId,
-          role: m.role as 'lead' | 'worker',
+          role: (m.sessionRole ?? m.role) as 'lead' | 'worker',
           name: m.name,
           state: 'idle' as const,
           currentTaskId: view.current?.id ?? null,
@@ -839,6 +856,12 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const caller = this.requireMember(channelId, callerAgentId)
     if (caller.role !== 'lead' && task.creatorId !== callerAgentId) {
       throw new AppError(403, 'SCOPE_VIOLATION', '仅 lead/创建者可修改任务')
+    }
+    if (patch.description !== undefined && patch.description !== task.description) {
+      const mode = extractTaskMode(task)
+      if (mode?.config.requiredWorkerIds?.length || mode?.config.stages?.length) {
+        throw new AppError(409, 'TASK_MODE_LOCKED', '不能通过改写任务描述移除交付要求或阶段安排')
+      }
     }
     const updated = this.getTaskEngine().updateTask(taskId, patch, callerAgentId)
     this.wakeAgent(channelId, updated.assigneeId)

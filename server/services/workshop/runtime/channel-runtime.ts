@@ -48,11 +48,11 @@ export class ChannelRuntime {
   }
 
   /** channel 全部 enabled 实例元信息(含未装配;供快照/调度看到完整团队) */
-  listChannelAgents(): Array<{ agentId: string, name: string, role: 'lead' | 'worker' }> {
+  listChannelAgents(): Array<{ agentId: string, name: string, role: 'lead' | 'worker', sessionId?: string }> {
     return this.deps.channelAgents
       .listByChannel(this.channelId)
       .filter(m => m.enabled === 1)
-      .map(m => ({ agentId: m.id, name: m.name, role: m.role as 'lead' | 'worker' }))
+      .map(m => ({ agentId: m.id, name: m.name, role: m.role as 'lead' | 'worker', ...(m.sessionId ? { sessionId: m.sessionId } : {}) }))
   }
 
   /** Live enablement check used immediately before executing a stale scheduler decision. */

@@ -34,6 +34,7 @@ import { harnessSettings } from '../settings'
 import { generateMcpBridgeEnv } from './harness-env'
 import { scrubPlatformSecrets } from './adapters/line-spawn'
 import { BaseAgentImpl } from './base-agent'
+import { claudeSdkExecutable } from './claude-executable'
 
 const log = createLogger('workshop.claude')
 
@@ -76,9 +77,6 @@ type PermissionVerdict
 export class ClaudeSdkAgentImpl extends BaseAgentImpl implements AgentInterface {
   private readonly config: ClaudeAgentConfig
 
-  // agentRole 由 BaseAgentImpl 持有(protected):子类再声明同名私有字段会以字段初始化器
-  // 覆盖基类 identity 装配的角色(lead 身份丢失)。此处仅收窄可见性声明,运行时代码不变。
-  protected override agentRole: 'lead' | 'worker' = 'worker'
   /** SDK 会话句柄(动态类型:依赖包可能未安装) */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private session: any = null
@@ -214,6 +212,7 @@ export class ClaudeSdkAgentImpl extends BaseAgentImpl implements AgentInterface 
         return ''
       }).join('\n')
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,
@@ -498,6 +497,7 @@ export class ClaudeSdkAgentImpl extends BaseAgentImpl implements AgentInterface 
 
     this.abortCtrl = new AbortController()
     const options: Record<string, unknown> = {
+      pathToClaudeCodeExecutable: claudeSdkExecutable(),
       cwd: this.config.cwd ?? process.cwd(),
       env,
       permissionMode: this.config.permissionMode ?? 'default',

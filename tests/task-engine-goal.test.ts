@@ -14,7 +14,7 @@ import { openWorkshopDb } from '../server/services/workshop/db/database'
 import { createTaskRepo } from '../server/services/workshop/db/task.repo'
 import { createMessageRepo } from '../server/services/workshop/db/message.repo'
 import { TaskEngine } from '../server/services/workshop/runtime/task-engine'
-import { synthesizeGoalSummary } from '../server/services/workshop/runtime/execution-mode'
+import { encodeTaskMode, synthesizeGoalSummary } from '../server/services/workshop/runtime/execution-mode'
 import type { A2AArtifact } from '../server/services/workshop/types/a2a'
 
 function harness() {
@@ -28,6 +28,77 @@ function harness() {
 }
 
 const evidence = (text: string): A2AArtifact[] => [{ artifactId: randomUUID(), name: 'report', parts: [{ text }] }]
+
+test('基础负责人邮件在分页前隔离会话，保留较早的频道请求', () => {
+  const { repos } = harness()
+  const msg = { channelId: 'ch-1', fromAgentId: 'dev', toAgentId: 'lead', role: 'ROLE_USER' as const, parts: [{ text: '请验收' }] }
+  const base = repos.messages.create(msg)
+  repos.messages.create({ ...msg, sessionId: 's1' })
+  repos.messages.create({ ...msg, sessionId: 's2' })
+  assert.deepEqual(repos.messages.listRecentByChannel('ch-1', 1, true).map(m => m.id), [base.id])
+  assert.equal(repos.messages.listRecentByChannel('ch-1', 5).length, 3)
+})
+
+test('指定阶段拒绝错人、错序和单份交付替代多阶段，同一人可承担两个阶段', () => {
+  const { engine } = harness()
+  const stages = [
+    { name: '准备', description: '整理数据', assigneeId: 'dev' },
+    { name: '验收', description: '验证数据', assigneeId: 'dev' },
+  ]
+  const root = engine.create({
+    channelId: 'ch-1', sessionId: 's1', creatorId: 'user', assigneeId: 'lead',
+    title: '流水线', description: encodeTaskMode('pipeline', { stages }, '执行'),
+  })
+  engine.transition(root.id, 'WORKING', 'user')
+  const attempt = () => engine.complete(root.id, evidence('负责人验收'))
+  const deliver = (assigneeId: string, title: string) => {
+    const child = engine.dispatch(engine.get(root.id)!, { assigneeId, title })
+    engine.transition(child.id, 'WORKING', 'system')
+    engine.onChildCompleted(engine.complete(child.id, evidence('已核对并交付')))
+  }
+  assert.throws(attempt, { code: 'PIPELINE_STAGE_DELIVERY_MISSING' })
+  assert.throws(() => deliver('qa', '准备'), { code: 'PIPELINE_STAGE_ORDER' })
+  assert.throws(() => deliver('dev', '验收'), { code: 'PIPELINE_STAGE_ORDER' })
+  assert.throws(attempt, /准备.*验收/)
+  const first = engine.dispatch(root, { assigneeId: 'dev', title: '准备和验收（返工）' })
+  assert.throws(() => deliver('dev', '验收'), { code: 'PIPELINE_STAGE_ACTIVE' })
+  engine.transition(first.id, 'WORKING', 'system')
+  engine.onChildCompleted(engine.complete(first.id, evidence('第一阶段已完成')))
+  assert.throws(attempt, /验收 \(dev\)/)
+  deliver('dev', '验收（第 2 轮）')
+  assert.equal(attempt().state, 'COMPLETED')
+})
+
+test('指定会话成员交付并由负责人验收，最后一个并行成员交付时按原目标接续一次', () => {
+  const { engine, repos } = harness()
+  const root = engine.create({
+    channelId: 'ch-1', sessionId: 's1', creatorId: 'user', assigneeId: 'lead',
+    title: '订单核算', description: encodeTaskMode('goal', { requiredWorkerIds: ['qa', 'dev'] }, '原始需求'),
+  })
+  engine.transition(root.id, 'WORKING', 'user')
+  const attempt = () => engine.complete(root.id, evidence('收到私信，准备结清'))
+  assert.throws(attempt, { code: 'REQUIRED_WORKER_DELIVERY_MISSING' })
+  const first = engine.dispatch(root, { assigneeId: 'dev', title: '开发' })
+  const second = engine.dispatch(engine.get(root.id)!, { assigneeId: 'qa', title: '复核' })
+  const deliver = (id: string, text: string) => {
+    engine.transition(id, 'WORKING', 'system')
+    engine.onChildCompleted(engine.complete(id, evidence(text)))
+  }
+  const notices = () => repos.messages.listPendingByChannelAgent('ch-1', 'lead')
+    .filter(m => m.metadataJson?.includes('child-completed'))
+  deliver(first.id, '开发证据')
+  assert.equal(notices().length, 0)
+  assert.throws(attempt, { code: 'REQUIRED_WORKER_DELIVERY_MISSING' })
+  deliver(second.id, '复核证据')
+  engine.onChildCompleted(engine.get(second.id)!)
+  assert.equal(notices().length, 1)
+  assert.match(notices()[0]!.partsJson, /原始需求[\s\S]*开发证据[\s\S]*复核证据/)
+  assert.throws(() => engine.complete(root.id), { code: 'LEAD_ACCEPTANCE_REQUIRED' })
+  repos.tasks.update(second.id, { closeReason: 'HUMAN_COMPLETE' })
+  assert.throws(attempt, { code: 'REQUIRED_WORKER_DELIVERY_MISSING' })
+  repos.tasks.update(second.id, { closeReason: null })
+  assert.equal(engine.complete(root.id, evidence('已比对两个成员交付')).state, 'COMPLETED')
+})
 
 function makeGoal(engine: InstanceType<typeof TaskEngine>, opts: { policy?: string } = {}) {
   const policy = opts.policy ? ` [policy:${opts.policy}]` : ''

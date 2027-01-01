@@ -1,3 +1,8 @@
+## v0.39.12 — Session collaboration and acceptance (unreleased)
+
+- Session leads keep authorized delegation tools with a prefab. Goals can require formal contributions from selected members. Fixed task ownership, receipts and duplicate broadcasts.
+- Pipeline stages retain descriptions and assignees. AW Pi stops automatic replay after repeated identical tool failures or truncated model output.
+
 ## v0.39.11 — Control receipts and sample freshness (2026-12-31)
 
 - Equipment changes invalidate earlier readbacks and periodic writes. Check the previous device independently if a command was already sent.

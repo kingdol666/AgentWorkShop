@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { ManagerSessionSharing } from './session-sharing'
+import type { A2ACollaboration } from './contracts'
 import type { A2AMessage, Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
 import type { ChannelRow } from '../../db/database'
@@ -48,13 +49,16 @@ const INTERNAL_A2A_METADATA_KEYS = new Set([
   'x-aw-related-task', 'x-aw-tool', 'x-aw-from-channel', 'x-aw-chat-attachments',
   'x-aw-workspace-context', 'x-aw-workspace-mentions', 'x-aw-session-skill',
   'x-aw-session-skill-path-request-hash', 'x-aw-assistant-final', 'x-aw-relayed',
+  'x-aw-cross-channel', 'x-aw-thread-root', 'x-aw-from-label', 'x-aw-to-label',
+  'x-aw-exec-mode', 'x-aw-mode-config', 'x-aw-resume-of', 'x-aw-job-id',
+  'x-aw-error-code', 'x-aw-producing-agent', 'x-aw-mcp-server', WORKSHOP_PERMISSION_SCOPE_HEADER,
 ])
 
 /** Caller-supplied metadata cannot forge task/lease/priority/framework control markers. */
 function sanitizeCallerA2AMetadata(input: Record<string, unknown> | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input ?? {})) {
-    if (INTERNAL_A2A_METADATA_KEYS.has(key)) continue
+    if (INTERNAL_A2A_METADATA_KEYS.has(key.toLowerCase()) || key === '__proto__') continue
     out[key] = value
   }
   return out
@@ -65,6 +69,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     channelId: string,
     callerAgentId: string,
     input: { toAgentId: string, parts: Part[], metadata?: Record<string, unknown> },
+    collaboration?: A2ACollaboration,
   ): Promise<A2AMessage> {
     const caller = this.requireMember(channelId, callerAgentId)
     // 容错寻址:id/模板 id/名字/唯一前缀;失败错误携带当前名册(LLM 自我纠正)
@@ -93,9 +98,23 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       || (senderSession && targetSession && senderSession.id !== targetSession.id)) {
       throw new AppError(403, 'SESSION_MEMBER_SCOPE_MISMATCH', '成员不在同一可用会话，不能投递该消息')
     }
-    // 归属由目标会话成员关系决定；基础成员仍收频道级邮件。调用方不能带入任务/租约/优先级等内部控制元数据。
+    // 所有入口统一过滤控制字段。仅内部协作入口可要求回执，线程由真实来信派生。
     const metadata = sanitizeCallerA2AMetadata(input.metadata)
     if (targetSession) metadata['x-aw-session-id'] = targetSession.id
+    if (collaboration?.priority === 'task' || collaboration?.priority === 'immediate') {
+      metadata['x-aw-msg-priority'] = collaboration.priority
+    }
+    if (collaboration?.requireReply === true) metadata['x-aw-require-reply'] = 'true'
+    if (collaboration?.inReplyTo) {
+      const original = this.deps.db.prepare(`
+        SELECT 1 FROM messages WHERE id = ? AND channel_id = ? AND session_id IS ?
+          AND from_agent_id = ? AND to_agent_id = ?
+      `).get(collaboration.inReplyTo, channelId, senderSession?.id ?? null, target.id, caller.id)
+      if (!original) throw new AppError(400, 'BAD_REPLY_TARGET', '引用的消息不属于当前会话双方')
+      metadata['x-aw-in-reply-to'] = collaboration.inReplyTo
+      metadata['x-aw-thread-root'] = collaboration.inReplyTo
+      metadata['x-aw-msg-priority'] = 'immediate'
+    }
     // ── 委派链传播(§13.3「子任务和 Agent 间委派必须传播 permissionScope」)─────────
     // 调用者若正在服务一次人类发起的调用,其委派必须继承**同一个**(并只收紧)作用域:
     // 否则普通成员 @Agent 后,该 Agent 再委派给兄弟 Agent,被委派者就变回"无人类上下文",
@@ -286,11 +305,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         ? await this.sendA2A(channelId, fromAgentId, {
             toAgentId,
             parts,
-            metadata: {
-              'x-aw-msg-priority': priority,
-              ...(input.requireReply ? { 'x-aw-require-reply': 'true' } : {}),
-            },
-          })
+          }, { priority, requireReply: input.requireReply })
         : await this.sendImmediateMessage({
             channelId, fromAgentId, toAgentId, parts, sessionId, priority,
             fromLabel: input.fromLabel, actorUserId: actor.id, requireReply: input.requireReply ?? !fromAgentId,
@@ -1168,8 +1183,7 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
    *  - 同主约束:两个 channel 必须属于同一 owner(用户级隔离不破);
    *  - 守卫通行:x-aw-cross-channel 标记由服务端在发送时盖章(REST/工具入参不可伪造),
    *    目标 channel 信箱守卫据此放行非成员发送方的跨 channel 消息;
-   *  - 回执:目标 lead 经同一机制回信(其 send_message_to_agent / 本方法均可,
-   *    in_reply_to 关联触发实时推送)。
+   *  - 回执:目标 lead 经 send_cross_channel_message 回信，in_reply_to 校验双方及来源会话。
    */
   async sendCrossChannelMessage(
     fromChannelId: string,
@@ -1267,7 +1281,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         'x-aw-cross-channel': 'true',
         'x-aw-from-label': `跨Channel:${sourceChannel.name} / ${sender.name}`,
         ...(input.requireReply ? { 'x-aw-require-reply': 'true' } : {}),
-        ...(input.inReplyTo ? { 'x-aw-in-reply-to': input.inReplyTo } : {}),
+        ...(input.inReplyTo
+          ? { 'x-aw-in-reply-to': input.inReplyTo, 'x-aw-thread-root': input.inReplyTo, 'x-aw-msg-priority': 'immediate' }
+          : {}),
       })
       if (!this.route(target.id, message).includes(leadId)) {
         throw new AppError(502, 'DELIVERY_FAILED', `跨 Channel 消息未能投递到「${target.name}」的会话信箱,请重试`)
@@ -1296,10 +1312,12 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     recentCompleted: Array<{ title: string }>
   }> {
     const sender = this.requireMember(channelId, agentId)
-    if (sender.role !== 'lead') {
+    if (sender.role !== 'lead' || sender.enabled !== 1) {
       throw new AppError(403, 'ROLE_FORBIDDEN', `团队任务概览仅限 Leader(${sender.name} 是 ${sender.role})`)
     }
+    if (this.isWorkProjectSessionId(sender.sessionId)) return []
     const terminal = new Set(['COMPLETED', 'FAILED', 'CANCELED'])
+    const memoryGate = this.crossChannelMemoryGate(channelId, agentId)
     return this.otherSameOwnerChannels(channelId).map((c) => {
       const tasks = this.deps.repos.tasks.listByChannel(c.id)
       const leadRow = c.leadAgentId ? this.deps.repos.channelAgents.findById(c.leadAgentId) : undefined
@@ -1309,7 +1327,9 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         description: c.description ?? '',
         leadName: leadRow?.name ?? null,
         /** 团队共享域知识量:>0 说明该队有可检索的作业结论(search_other_teams_memory) */
-        sharedMemories: this.deps.repos.memories.countTeamShared(c.id),
+        sharedMemories: memoryGate && (!memoryGate.wsMountedIds || memoryGate.wsMountedIds.has(c.id))
+          ? this.deps.repos.memories.countTeamShared(c.id)
+          : 0,
         activeTasks: tasks
           .filter(t => !terminal.has(t.state))
           .map(t => ({ id: t.id, title: t.title, state: t.state })),
@@ -1337,11 +1357,11 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     rootId: string | null
     visibility: MemoryVisibility
   }> {
-    this.requireMember(channelId, agentId)
-    const sender = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
-    if (!sender || sender.role !== 'lead') {
+    const sender = this.requireMember(channelId, agentId)
+    if (sender.role !== 'lead' || sender.enabled !== 1) {
       throw new AppError(403, 'ROLE_FORBIDDEN', '跨 Channel 共享记忆仅限 Leader 查询')
     }
+    if (this.isWorkProjectSessionId(sender.sessionId)) return []
     const q = input.query.trim()
     if (!q) return []
     // 显式跨频道检索同样过访问模式闸 + 工作区记忆作用域(与 searchSharedExperience 同一个前置闸)

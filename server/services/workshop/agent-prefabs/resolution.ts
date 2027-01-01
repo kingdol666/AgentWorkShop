@@ -8,7 +8,7 @@
  *  - 平台基础协作/任务工具始终保留（但仍受 Channel/Project 策略约束）；
  *  - slot 只按发布定义校验/限长，不允许覆盖系统指令或授权。
  */
-import { LEAD_ONLY_TOOL_NAMES } from '../agents/tool-classes'
+import { LEAD_ONLY_TOOL_NAMES, memberToolRole } from '../agents/tool-classes'
 import { BindingSlotError, validateBindingSlots } from './service'
 import type {
   AgentCapabilityInput,
@@ -72,7 +72,7 @@ function harnessSupports(input: AgentCapabilityInput, kind: PrefabCapabilityRef[
 }
 
 function roleAllows(input: AgentCapabilityInput, id: string, entry?: PrefabCapabilityRegistryEntry): boolean {
-  const { role } = input.member
+  const role = memberToolRole(input.member, id)
   return (role === 'lead' || !LEAD_ONLY_TOOL_NAMES.has(id)) && (entry?.roles?.includes(role) ?? true)
 }
 
@@ -156,15 +156,15 @@ export function resolveAgentCapabilitySet(input: AgentCapabilityInput): AgentCap
       denied.push(state(ref, '成员角色不允许'))
       reasons[key] = '成员角色不允许'
     }
-    else if (TOOL_KINDS.has(ref.kind) && !channelAllows(input, ref.id)) {
+    else if (!channelAllows(input, ref.kind === 'skill' ? 'activate_skill' : ref.id)) {
       denied.push(state(ref, 'Channel 工具策略不允许'))
       reasons[key] = 'Channel 工具策略不允许'
     }
-    else if (TOOL_KINDS.has(ref.kind) && !projectAllows(input, ref.id)) {
+    else if (!projectAllows(input, ref.kind === 'skill' ? 'activate_skill' : ref.id)) {
       denied.push(state(ref, 'Project 作用域不允许'))
       reasons[key] = 'Project 作用域不允许'
     }
-    else if (!harnessSupports(input, ref.kind, id)) {
+    else if (!harnessSupports(input, ref.kind, id) || (ref.kind === 'skill' && !harnessSupports(input, 'tool', 'activate_skill'))) {
       unsupported.push(state(ref, '当前 harness 未声明受管支持'))
       reasons[key] = '当前 harness 未声明受管支持'
     }

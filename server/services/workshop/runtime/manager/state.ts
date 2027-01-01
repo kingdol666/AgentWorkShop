@@ -21,12 +21,13 @@ import { SessionLoops } from '../session-loop'
 import { MOCK_SESSION_DISPATCH } from '../../agents/mock-agent'
 import { TaskEngine as TaskEngineImpl } from '../task-engine'
 import { getEmbeddingProvider } from '../embedding-provider'
-import { log, buildMessage, resolveSessionClone } from './helpers'
+import { log, buildMessage, resolveSessionClone, runtimeKey } from './helpers'
 import { toolActivityAt } from '../../agents/host-tool-bridge'
 import { settleInvocationScope } from '../permission-scope'
 
 import { rowToMessage } from '../mailbox'
 import { platformNoticeKey, newPlatformNoticeId, setPlatformNoticeSink, type PlatformNotice, type PlatformNoticeSink } from '../platform-notice'
+import { fenceToMetadata } from '../task-engine/lease'
 import { memorySettings, retentionSettings, channelMemoryDigestEnabled } from '../../settings'
 import { parseJson } from '../../db/database'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
@@ -407,10 +408,33 @@ export abstract class ManagerState extends ManagerContracts {
           const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
           if (member.sessionId !== sessionId || session?.channelId !== channelId || session.status !== 'active' || session.archivedAt) return false
         }
+        const continuation = notice.kind === 'tool-result' ? notice.dcwContinuation : undefined
+        const task = continuation?.active && sessionId && notice.kind === 'tool-result' && notice.taskId
+          ? this.getTaskEngine().get(notice.taskId)
+          : undefined
+        const resume = task && continuation && task.channelId === channelId && task.sessionId === sessionId
+          && task.state === 'WORKING' && !task.pausedAt && !task.supersededByTaskId
+          && member.role === 'worker' && task.assigneeId === member.id && task.executionLeaseAgentId === member.id
+          && !task.executionLeaseRevokedAt && !!task.executionLeaseId
+          && task.executionLeaseId === continuation.executionLeaseId
+          && Number.isSafeInteger(continuation.assignmentGeneration) && task.assignmentGeneration === continuation.assignmentGeneration
+          ? task
+          : undefined
         const header = notice.kind === 'tool-result'
           ? `[异步回执] ${notice.title}(tool=${notice.tool}, job=${notice.jobId}, 结果=${notice.ok ? '完成' : '未成功'})`
           : `[平台通告] ${notice.title}`
-        const message = buildMessage(channelId, 'ROLE_USER', [{ text: `${header}\n${notice.summary}` }], {
+        const context = resume
+          ? `继续原任务「${resume.title}」(ID=${resume.id})。原目标：${resume.description ?? ''}\n下方是上一次操作的最终审批回执。请核实实际结果，勿重复下发；按原目标继续汇报进度或提交交付物。\n`
+          : ''
+        const message = buildMessage(channelId, 'ROLE_USER', [{ text: `${context}${header}\n${notice.summary}` }], {
+          ...(resume
+            ? {
+                'x-aw-task-kind': 'assign',
+                'x-aw-task-id': resume.id,
+                'x-aw-task-continuation': 'dcw-receipt',
+                ...fenceToMetadata(resume),
+              }
+            : {}),
           'x-aw-target-agent': notice.agentId,
           'x-aw-from-label': '平台',
           'x-aw-msg-kind': notice.kind,
@@ -430,7 +454,9 @@ export abstract class ManagerState extends ManagerContracts {
           id: sessionId && notice.kind === 'tool-result' ? `pn-${notice.jobId}` : newPlatformNoticeId(),
           channelId,
           sessionId: sessionId ?? null,
-          taskId: null,
+          taskId: resume?.id ?? null,
+          // Never turn a stale receipt into a new peer instruction. Retain its audit trail.
+          ...(continuation && !resume ? { state: 'consumed' as const } : {}),
           fromAgentId: null,
           toAgentId: notice.agentId,
           role: 'ROLE_USER',
@@ -446,7 +472,7 @@ export abstract class ManagerState extends ManagerContracts {
           this.buses.get(channelId)?.notifyMessage(rowToMessage(row))
         }
         catch { /* 广播失败不影响投递 */ }
-        this.wakeAgent(channelId, notice.agentId)
+        if (!continuation || resume) this.wakeAgent(channelId, notice.agentId)
         return true
       },
     }
@@ -554,16 +580,33 @@ export abstract class ManagerState extends ManagerContracts {
    */
   protected abstract publishSessionTaskResult(channelId: string, taskId: string): { messageId: string } | null
 
-  /** 会话模拟领队走信箱，没有基础 lead 的失败重试回合。等待兄弟任务收口，避免误停人工增派的任务。 */
-  private settleMockSessionParent(channelId: string, sessionId: string, parentId: string, humanCompletion?: WorkspaceTask): void {
+  protected abstract appendSessionSystemMessage(channelId: string, sessionId: string, text: string): void
+
+  /** 会话领队走信箱。先等所有兄弟任务落定，再处理没有正常交付回执的最后一项。 */
+  private settleSessionParent(channelId: string, sessionId: string, parentId: string, humanCompletion?: WorkspaceTask): void {
     const engine = this.getTaskEngine()
     const parent = engine.get(parentId)
     if (!parent || parent.parentId || parent.channelId !== channelId || parent.sessionId !== sessionId
       || parent.source === 'project' || parent.pausedAt || (parent.state !== 'WAITING' && parent.state !== 'WORKING')) return
     const lead = this.deps.repos.channelAgents.findByChannelAgent(channelId, parent.assigneeId)
-    if (lead?.harness !== 'mock' || lead.sessionId !== sessionId || lead.sessionRole !== 'lead') return
+    if (!lead || lead.sessionId !== sessionId || lead.sessionRole !== 'lead') return
     const children = this.deps.repos.tasks.listChildrenMeta(channelId, parentId).filter(child => !child.supersededByTaskId)
     if (children.some(child => !TERMINAL_TASK_STATES[child.state as TaskState] || child.closeReason === 'HUMAN_COMPLETE_CASCADE')) return
+    if (lead.harness !== 'mock') {
+      // Session roots are owned by a clone, so the base scheduler cannot retry a failed child.
+      const blocked = children.find(c => c.sessionId === sessionId && (c.state === 'CANCELED' || c.state === 'FAILED'))
+      if (blocked) {
+        if (blocked.state === 'CANCELED') engine.cancelTree(parentId, 'system', 'SESSION_CHILD_CANCELED')
+        else engine.timeoutTree(parentId, 'system', blocked.closeReason || 'SESSION_CHILD_FAILED')
+        this.appendSessionSystemMessage(channelId, sessionId,
+          `子任务「${blocked.title}」未能交付（${blocked.closeReason || blocked.state}），已停止父任务「${parent.title}」。请核对已执行的操作后再决定是否重派。`)
+      }
+      else if (humanCompletion && parent.state === 'WAITING') {
+        engine.onChildCompleted(humanCompletion)
+        this.wakeAgent(channelId, parent.assigneeId)
+      }
+      return
+    }
     const rejected = children.find(child => child.routeReason === MOCK_SESSION_DISPATCH
       && child.sessionId === sessionId && child.creatorId === parent.assigneeId
       && (child.state === 'FAILED' || child.state === 'CANCELED'))
@@ -578,15 +621,25 @@ export abstract class ManagerState extends ManagerContracts {
     const worker = this.deps.repos.channelAgents.findByChannelAgent(channelId, rejected.assigneeId)
     if (worker?.harness !== 'mock' || worker.sessionId !== sessionId || worker.sessionRole !== 'worker') return
     if (rejected.state === 'FAILED') engine.timeoutTree(parentId, 'system', 'MOCK_CHILD_FAILED')
-    else engine.cancel(parentId, 'system', 'MOCK_CHILD_CANCELED')
+    else engine.cancelTree(parentId, 'system', 'MOCK_CHILD_CANCELED')
   }
 
   protected getTaskEngine(): TaskEngine {
     if (!this.taskEngine) {
       const factory = this.deps.taskEngineFactory ?? (r => new TaskEngineImpl(r, {
         onTaskChange: (e) => {
-        // 全字段转发(含 progress):TaskEngine 内部进度变化(applyEvent 分块折算 /
-        // complete 置 100)须经总线 → WS task.progress 实时同步,否则前端实体进度滞后
+          // TaskEngine revokes the database lease on every negative terminal transition,
+          // including recursive settlement. Stop exactly that lease before publishing it.
+          // A successful complete_task must still return its receipt to the current turn.
+          if ((e.state === 'FAILED' || e.state === 'CANCELED') && e.task?.executionLeaseId
+            && e.task.assignmentGeneration != null && e.task.executionLeaseAgentId === e.task.assigneeId) {
+            this.agentIndex.get(runtimeKey(e.channelId, e.task.assigneeId))?.abortTask(e.taskId, {
+              generation: e.task.assignmentGeneration,
+              leaseId: e.task.executionLeaseId,
+            })
+          }
+          // 全字段转发(含 progress):TaskEngine 内部进度变化(applyEvent 分块折算 /
+          // complete 置 100)须经总线 → WS task.progress 实时同步,否则前端实体进度滞后
           this.buses.get(e.channelId)?.notifyTask({
             taskId: e.taskId,
             state: e.state,
@@ -630,13 +683,17 @@ export abstract class ManagerState extends ManagerContracts {
             : e.state && TERMINAL_TASK_STATES[e.state] ? e.task?.parentId : undefined
           if (parentId && e.task?.sessionId && e.task.source !== 'project' && e.task.closeReason !== 'HUMAN_COMPLETE_CASCADE') {
             const { sessionId } = e.task
+            const owner = this.getTaskEngine().get(parentId)
             const humanCompletion = e.task.parentId && e.state === 'COMPLETED' && e.task.closeReason === 'HUMAN_COMPLETE' ? e.task : undefined
             queueMicrotask(() => {
               try {
-                this.settleMockSessionParent(e.channelId, sessionId, parentId, humanCompletion)
+                const current = this.getTaskEngine().get(parentId)
+                if (!owner || !current || current.assigneeId !== owner.assigneeId
+                  || current.assignmentGeneration !== owner.assignmentGeneration || current.executionLeaseId !== owner.executionLeaseId) return
+                this.settleSessionParent(e.channelId, sessionId, parentId, humanCompletion)
               }
               catch (err) {
-                log.error('[session] 模拟子任务收口失败:', err)
+                log.error('[session] 子任务收口失败:', err)
               }
             })
           }

@@ -205,9 +205,12 @@ export class Mailbox {
     if (this.processingMessages.get(token) === messageId) this.processingMessages.delete(token)
   }
 
-  /** 只读查看未消费消息(不改变状态) */
-  async peek(limit: number): Promise<A2AMessage[]> {
-    return this.messageRepo.listPendingByChannelAgent(this.channelId, this.agentId, limit, this.isBlocked).map(rowToMessage)
+  /** 先筛选再限量，避免队首保留给调度器的投递挡住后面的协作消息。 */
+  async peek(limit: number, accept?: (message: A2AMessage) => boolean): Promise<A2AMessage[]> {
+    const blocked = accept
+      ? (row: MessageRow) => this.isBlocked?.(row) || !accept(rowToMessage(row))
+      : this.isBlocked
+    return this.messageRepo.listPendingByChannelAgent(this.channelId, this.agentId, limit, blocked).map(rowToMessage)
   }
 
   /** Settle only the exact claim held by this mailbox. */

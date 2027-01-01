@@ -20,6 +20,19 @@ export const LEAD_ONLY_TOOL_NAMES = new Set([
   'team_revoke_nodes',
 ])
 
+/** 会话 Lead 克隆在频道内仍是 worker。仅会话内的任务编排和信箱按会话身份授权。 */
+const SESSION_LEAD_TOOLS = new Set([
+  'submit_task', 'dispatch_task', 'reassign_task', 'update_task', 'read_channel_mail',
+])
+
+export function memberToolRole(
+  member: { role: string, sessionId?: string | null, sessionRole?: 'lead' | 'worker' | null },
+  toolName: string,
+): 'lead' | 'worker' {
+  if (member.sessionId && member.sessionRole && SESSION_LEAD_TOOLS.has(toolName)) return member.sessionRole
+  return member.role === 'lead' ? 'lead' : 'worker'
+}
+
 /** Hybrid Twin 的直接写入工具:权限面(permission-scope)与目录注入面(host-tool-bridge/catalog)fail-closed 同源于本集合;dispatch 分发层的同款守卫为并行在飞改动,待其收敛后接入(勿在此重复第三份清单)。 */
 export const HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES = new Set([
   'dcw_control',
@@ -45,8 +58,10 @@ export const OBSERVE_BLOCKED_TOOL_NAMES: ReadonlySet<string> = new Set([
   'team_grant_nodes',
 ])
 
-// These tools can change node grants or the channel's authorized membership.
+// Agent tokens cannot prove task ownership in this turn or authorize membership and node grants.
 const TOKEN_PROVENANCE_AUTHORIZATION_TOOLS: ReadonlySet<string> = new Set([
+  'report_progress',
+  'complete_task',
   'team_grant_nodes',
   'team_revoke_nodes',
   'dispatch_task',

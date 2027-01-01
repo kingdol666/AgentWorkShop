@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { createInterface } from 'node:readline'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { register } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { createApp, createRouter, toWebHandler } from 'h3'
+import { createApp, createRouter, toNodeListener, toWebHandler } from 'h3'
+import type { AgentRunContext, AgentRunRequest } from '../server/services/workshop/agents/agent-interface'
+import type { ExecutionScope } from '../server/services/workshop/agents/execution-scope'
 
 register(new URL('../scripts/_audit/ts-resolve-hook.mjs', import.meta.url))
 process.env.AGENTWORKSHOP_TEST = '1'
@@ -13,6 +18,14 @@ process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-agent-tools-list-'))
 
 const { userRepository } = await import('../server/repositories/user.repository')
 const { ManagerHostTools } = await import('../server/services/workshop/runtime/manager/host-tools')
+const { BaseAgentImpl } = await import('../server/services/workshop/agents/base-agent')
+const { CodexAgentImpl } = await import('../server/services/workshop/agents/codex-agent')
+const { createAgentImpl } = await import('../server/services/workshop/agents/factory')
+const { resolveMcpDispatch } = await import('../server/services/workshop/agents/mcp-dispatch-turn')
+const { generateMcpBridgeEnv } = await import('../server/services/workshop/agents/harness-env')
+const { currentExecutionScope, runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
+const { handleDispatchTask } = await import('../server/services/workshop/agents/host-tool-bridge/tools/tasks')
+const { handleReportProgress, handleCompleteTask } = await import('../server/services/workshop/agents/host-tool-bridge/tools/progress')
 const { HOST_TOOLS } = await import('../server/services/workshop/agents/host-tool-bridge')
 const { OBSERVE_BLOCKED_TOOL_NAMES, allowedWithoutTurnProvenance } = await import('../server/services/workshop/agents/tool-classes')
 const { registerPluginTool, unregisterPluginTools } = await import('../server/services/workshop/agents/plugin-tools')
@@ -74,6 +87,205 @@ router.post('/api/workshop/agent-tools/invoke', invokeTool as never)
 app.use(router)
 const web = toWebHandler(app)
 const listUrl = 'http://localhost/api/workshop/agent-tools/list?agentId=agent-1'
+
+for (const harness of ['claude', 'codex', 'qwen', 'dsh', 'hermes', 'opencode']) {
+  test(`${harness}: two leased lead turns retire external clients without losing identity or workspace`, async () => {
+    const member = { ...row, role: 'worker', sessionId: 's1', sessionRole: 'lead', harness, config: {} }
+    const impl = createAgentImpl(member as never)
+    await impl.init?.({ agent: member as never, channelId: member.channelId })
+    const workspace = {} as AgentRunContext['workspace']
+    const keys = new Set<string>()
+    const probe = impl as unknown as {
+      workerTurn: () => AsyncGenerator<{ kind: 'done' }>
+      workspace: unknown
+      currentTurnScope: ExecutionScope
+      identityRole: () => string
+    }
+    probe.workerTurn = async function* () {
+      const key = generateMcpBridgeEnv({ agentId: member.id }).bridgeEnv.AW_MCP_DISPATCH_TURN
+      assert.ok(key && resolveMcpDispatch(key, member))
+      keys.add(key)
+      assert.equal(probe.identityRole(), 'lead')
+      assert.equal(probe.workspace, workspace)
+      probe.currentTurnScope.assertActive()
+      yield { kind: 'done' }
+    }
+    for (const kind of ['assign', 'child-completed']) {
+      const signal = new AbortController().signal
+      const identity = { agentId: member.id, channelId: member.channelId, signal }
+      const ctx: AgentRunContext = {
+        ...identity, role: 'worker', workspace, session: { id: 's1', block: '' },
+        executionScope: { ...identity, taskId: 'root', assignmentGeneration: 1, executionLeaseId: 'lease', assertActive: () => {} },
+      }
+      const request: AgentRunRequest = {
+        message: { messageId: kind, contextId: member.channelId, role: 'ROLE_USER', parts: [], metadata: { 'x-aw-task-kind': kind } },
+        session: ctx.session, taskId: 'root', contextId: member.channelId, fromAgentId: null, toAgentId: member.id,
+      }
+      for await (const event of impl.run(request, ctx)) assert.equal(event.kind, 'done')
+      for (const key of keys) assert.equal(resolveMcpDispatch(key, member), undefined)
+      assert.equal(probe.currentTurnScope, undefined)
+    }
+    assert.equal(keys.size, 2)
+  })
+}
+
+test('real stdio: scoped delegation, progress and completion resist stale and mismatched turns', { timeout: 20000 }, async (t) => {
+  const server = createServer(toNodeListener(app))
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const baseUrl = `http://127.0.0.1:${address.port}`
+  const member = { ...row, role: 'worker', sessionId: 's1' as string | null, sessionRole: 'lead' as string | null }
+  const members = (manager.deps as { repos: { channelAgents: { findById: (id: string) => typeof row | null } } }).repos.channelAgents
+  const original = members.findById
+  members.findById = id => id === row.id ? member : null
+  t.after(() => {
+    members.findById = original
+    server.closeAllConnections()
+    server.close()
+  })
+  const auth = { 'x-aw-agent-token': 'agent-token' }
+  const signal = new AbortController().signal
+  const scope: ExecutionScope = {
+    taskId: 'root', agentId: member.id, channelId: member.channelId,
+    assignmentGeneration: 1, executionLeaseId: 'lease', signal, assertActive: () => {},
+  }
+  const delegated: string[] = []
+  const progress: string[] = []
+  const completed: string[] = []
+  const ctx: AgentRunContext = {
+    agentId: member.id, channelId: member.channelId, role: 'worker', signal,
+    session: { id: 's1', block: '' }, executionScope: scope,
+    workspace: {
+      getTask: async (id: string) => ({ id, state: 'WORKING', assigneeId: member.id }),
+      listTasks: async () => [],
+      myQueue: async () => ({ queued: [] }),
+      reportTask: async (input: { taskId: string }) => {
+        currentExecutionScope()!.assertActive()
+        progress.push(input.taskId)
+      },
+      completeTask: async (id: string) => {
+        currentExecutionScope()!.assertActive()
+        completed.push(id)
+      },
+      dispatchTask: async (input: { parentTaskId: string }) => {
+        currentExecutionScope()!.assertActive()
+        delegated.push(input.parentTaskId)
+        return { id: 'child' }
+      },
+    } as never,
+  }
+  const request: AgentRunRequest = {
+    message: {
+      messageId: 'msg', contextId: member.channelId, role: 'ROLE_USER',
+      parts: [{ text: 'test task' }], metadata: { 'x-aw-task-kind': 'assign' },
+    },
+    session: ctx.session, taskId: 'root', contextId: member.channelId, fromAgentId: null, toAgentId: member.id,
+  }
+  const keys: string[] = []
+  const codexHome = mkdtempSync(join(tmpdir(), 'aw-test-codex-bridge-'))
+  class CodexProbe extends CodexAgentImpl {
+    configure() { this.writeCodexHomeConfig() }
+  }
+  const codex = new CodexProbe({ agentId: member.id, codexHome, baseUrl, token: 'agent-token' })
+  class Probe extends BaseAgentImpl {
+    constructor(sessionRole: 'lead' | 'worker' | null) { super({ agentId: member.id, channelId: member.channelId, role: 'worker', sessionRole }) }
+    protected get harnessId() { return 'codex' }
+    protected configRecord() { return {} }
+    protected async collectTurnEvents() { return [] }
+    protected async* peerTurn() { yield { kind: 'error' as const, error: { code: 'UNEXPECTED', message: 'wrong turn' } } }
+    protected async* workerTurn() {
+      const { bridgeEnv, bridgePath } = generateMcpBridgeEnv({ agentId: member.id, baseUrl, token: 'agent-token' })
+      const key = bridgeEnv.AW_MCP_DISPATCH_TURN
+      assert.ok(key)
+      assert.equal(generateMcpBridgeEnv({ agentId: 'other' }).bridgeEnv.AW_MCP_DISPATCH_TURN, undefined)
+      codex.configure()
+      const config = readFileSync(join(codexHome, 'config.toml'), 'utf8')
+      assert.equal(config.split('AW_MCP_DISPATCH_TURN').length, 2)
+      assert.ok(!config.includes(key))
+      for (const stale of keys) {
+        const denied = await invoke('dispatch_task', { ...auth, 'x-aw-dispatch-turn': stale })
+        assert.match(denied.body.data?.result?.text ?? '', /turn provenance/)
+      }
+      keys.push(key)
+      const child = spawn(process.execPath, [bridgePath], { env: { ...process.env, ...bridgeEnv }, windowsHide: true })
+      const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+      let id = 0
+      async function rpc(method: string, params: Record<string, unknown>) {
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
+        const data = JSON.parse((await lines.next()).value!)
+        assert.equal(data.id, id)
+        assert.equal(data.error, undefined)
+        return data.result
+      }
+      try {
+        await rpc('initialize', {})
+        const tools = (await rpc('tools/list', {})).tools.map((x: { name: string }) => x.name)
+        assert.equal(tools.includes('dispatch_task'), this.identityRole() === 'lead')
+        assert.ok(tools.includes('report_progress') && tools.includes('complete_task'))
+        assert.ok(!tools.includes('team_grant_nodes') && !tools.includes('dcw_control'))
+        const call = (extra: Record<string, unknown>) => rpc('tools/call', { name: 'dispatch_task', arguments: { assignee_id: 'qa', title: 'audit', ...extra } })
+        assert.equal((await call({ parent_task_id: 'unrelated' })).isError, true)
+        assert.equal((await call({ grant_node_ids: ['x'] })).isError, true)
+        const sessionId = member.sessionId
+        member.sessionId = 's2'
+        assert.equal((await call({})).isError, true)
+        member.sessionId = sessionId
+        if (this.identityRole() === 'lead') {
+          member.sessionRole = 'worker'
+          assert.equal((await call({})).isError, true)
+          member.sessionRole = 'lead'
+          assert.match((await call({})).content[0].text, /child/)
+        }
+        else assert.equal((await call({})).isError, true)
+        for (const name of ['report_progress', 'complete_task']) {
+          const args = name === 'report_progress' ? { progress: 60 } : { summary: 'verified' }
+          const wrong = await rpc('tools/call', { name, arguments: { ...args, task_id: 'other' } })
+          assert.equal(wrong.isError, true)
+          const result = await rpc('tools/call', { name, arguments: args })
+          assert.match(result.content[0].text, name === 'report_progress' ? /60%/ : /COMPLETED/)
+        }
+      }
+      finally {
+        child.stdin.end()
+        child.kill()
+      }
+      yield { kind: 'done' as const }
+    }
+
+    protected override dispatchTurnHostTool(tool: string, args: Record<string, unknown>, turn: ExecutionScope, root?: string) {
+      return runWithExecutionScope(turn, () => {
+        if (tool === 'report_progress') return handleReportProgress(args, this.bridgeCtx.state, ctx.workspace, root)
+        if (tool === 'complete_task') return handleCompleteTask(args, this.bridgeCtx.state, ctx.workspace, root, undefined, this.identityRole())
+        assert.equal(tool, 'dispatch_task')
+        return handleDispatchTask(args, ctx.workspace, this.bridgeCtx.identity, root)
+      })
+    }
+  }
+  const lead = new Probe('lead')
+  for (let i = 1; i <= 2; i++) {
+    for await (const event of lead.run(request, ctx)) assert.equal(event.kind, 'done')
+    assert.equal(keys.length, i)
+    const stale = { ...auth, 'x-aw-dispatch-turn': keys.at(-1)! }
+    assert.equal((await list(stale)).status, 403)
+    for (const name of ['dispatch_task', 'report_progress', 'complete_task', 'search_memory']) {
+      assert.match((await invoke(name, stale)).body.data?.result?.text ?? '', /turn provenance/)
+    }
+  }
+  for (const role of ['worker', null] as const) {
+    member.sessionRole = role
+    member.sessionId = role ? 's1' : null
+    const taskId = role ? 'child' : 'standalone'
+    const session = role ? ctx.session : undefined
+    const worker = new Probe(role)
+    for await (const event of worker.run({ ...request, session, taskId }, { ...ctx, session, executionScope: { ...scope, taskId } })) {
+      assert.equal(event.kind, 'done')
+    }
+  }
+  assert.deepEqual(delegated, ['root', 'root'])
+  assert.deepEqual(progress, ['root', 'root', 'child', 'standalone'])
+  assert.deepEqual(completed, progress)
+})
 
 async function list(headers: Record<string, string>, url = listUrl) {
   return web(new Request(url, { headers }))

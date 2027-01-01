@@ -21,6 +21,8 @@ import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-d
 import { TERMINAL_TASK_STATES, type TaskState, type WorkspaceTask } from '../../types/task'
 import { composeChannelSystemPrompt } from '../../aml/twin/prompt-composer'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
+import { createSessionBindingOverrideRepo } from '../../db/session-binding.repo'
+import { canonicalHash } from '@/shared/context/hash'
 import { activeSessionOfMember } from '../../agents/session-clone'
 import type { ChannelSessionExecutionScope } from '../../agents/host-tool-bridge'
 import { resolveTrustedSessionBinding } from '../../agents/session-snapshot'
@@ -454,20 +456,40 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
   }
 
   /** A deferred approval preserves its original session scope and, if present, task lease. */
-  industrialApprovalGuard(scope: ExecutionScope, sessionId: string): () => void {
+  industrialApprovalGuard(scope: ExecutionScope, sessionId: string, editScope?: ChannelSessionExecutionScope | null): (committedRecipeId?: string) => void {
     const { channelId, agentId, taskId } = scope
     const sessions = createChannelSessionRepo(this.deps.db)
     const fingerprint = this.sessionScopeFingerprintOf(channelId, agentId)
     const original = sessions.findById(sessionId)
-    return () => {
+    const overrides = editScope ? createSessionBindingOverrideRepo(this.deps.db) : null
+    const beforeRevision = overrides?.get(sessionId)?.revision ?? 0
+    const before = editScope && original
+      ? resolveTrustedSessionBinding(this.deps.db, original, { recipeLookup: id => getDcwRecipeRepo().byId(id) })
+      : null
+    const matchesOwnCommit = (recipeId: string, current: string) => {
+      if (!editScope || !before || !fingerprint || !current || before.fingerprint !== fingerprint
+        || editScope.sessionId !== sessionId || before.productId !== editScope.productId || before.lineId !== editScope.lineId) return false
+      const saved = overrides?.get(sessionId)
+      if (saved?.updatedBy !== agentId || saved.revision !== beforeRevision + 1) return false
+      const previous = before.recipes.find(item => item.id === recipeId)
+      // syncSessionRecipeScope mutates this exact in-memory entry after the trusted write.
+      const committed = editScope.recipes.find(item => item.id === recipeId)
+      if (!previous || !committed || committed.version !== previous.version + 1) return false
+      const recipes = before.recipes.map(item => item.id === recipeId ? committed : item).sort((a, b) => a.id.localeCompare(b.id))
+      return canonicalHash({ productId: before.productId, lineId: before.lineId, recipes }) === current
+    }
+    return (committedRecipeId) => {
       const session = sessions.findById(sessionId)
       const member = this.deps.repos.channelAgents.findByChannelAgent(channelId, agentId)
       const channel = this.deps.repos.channels.findById(channelId)
+      const current = this.sessionScopeFingerprintOf(channelId, agentId)
+      const advanced = committedRecipeId && editScope && before
+        && editScope.recipes.find(item => item.id === committedRecipeId)?.version !== before.recipes.find(item => item.id === committedRecipeId)?.version
       if (this.shutdownStarted || member?.enabled !== 1 || channel?.enabled !== 1
         || session?.channelId !== channelId || session.status !== 'active' || session.archivedAt
         || member.sessionId !== sessionId || !memberMapContains(session.memberMapJson, agentId)
         || session.channelMode !== original?.channelMode
-        || this.sessionScopeFingerprintOf(channelId, agentId) !== fingerprint) {
+        || ((advanced || current !== fingerprint) && !(committedRecipeId && matchesOwnCommit(committedRecipeId, current)))) {
         throw new Error('审批期间会话、成员或工业绑定已变更，本次未继续执行。')
       }
       const engine = this.getTaskEngine()
@@ -613,7 +635,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       toolActivityOf: (agentId: string) => this.toolActivityOf(agentId),
       // 调度快照的邮件上下文(lead 观察 worker 间通信的唯一来源;DB 为事实源)
       supervisionMail: limit => this.deps.repos.messages
-        .listRecentByChannel(channelId, limit)
+        .listRecentByChannel(channelId, limit, true)
         .map(rowToChannelMail),
       // Lead 决策留痕(§7.1 lead.wait/guide/reassign/cancel → Channel shared memory)
       onLeadDecision: e => this.recordLeadDecision(channelId, e),

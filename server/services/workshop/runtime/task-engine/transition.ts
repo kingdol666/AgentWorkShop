@@ -8,7 +8,7 @@ import type { AgentEvent } from '../../agents/agent-interface'
 import type { TaskState, WorkspaceTask } from '../../types/task'
 import { AppError } from '../../../../utils/errors'
 import { TASK_HISTORY_CAP, TRANSITIONS, log, rowToTask, rowToTaskLite } from './helpers'
-import { AWPI_OUTPUT_LIMIT, TERMINAL_TASK_STATES } from '../../types/task'
+import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { deriveProgressMap } from './derived-progress'
 import type { ExecutionFence } from './lease'
 import { fenceMatches } from './lease'
@@ -59,7 +59,7 @@ export abstract class TaskEngineTransition extends TaskEngineCreate {
       // 终态即结束执行:撤销租约(§2.1/§11 active_execution_leases),旧 worker 的
       // 任何后续事件都会因 generation/lease 不再匹配而被丢弃。
       ? { state, executionLeaseRevokedAt: new Date().toISOString() }
-      : { state, ...(current === 'FAILED' && row.closeReason === AWPI_OUTPUT_LIMIT ? { closeReason: null } : {}) })
+      : { state, ...(current === 'FAILED' && requiresManualRetry(row.closeReason) ? { closeReason: null } : {}) })
     if (!updated) throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
     void by // 操作者预留(历史/审计);当前行模型无独立字段,暂不持久化
     const view = rowToTask(updated)
@@ -161,7 +161,7 @@ export abstract class TaskEngineTransition extends TaskEngineCreate {
           if (history.length > TASK_HISTORY_CAP) history.splice(0, history.length - TASK_HISTORY_CAP)
           this.repos.tasks.update(taskId, {
             history,
-            ...(event.error.code === AWPI_OUTPUT_LIMIT ? { closeReason: AWPI_OUTPUT_LIMIT } : {}),
+            ...(requiresManualRetry(event.error.code) ? { closeReason: event.error.code } : {}),
           })
         }
         this.transition(taskId, 'FAILED', task.assigneeId)

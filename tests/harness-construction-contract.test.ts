@@ -17,6 +17,26 @@ const { HARNESS_REGISTRY, harnessMetas } = await import('../server/services/work
 const { createAgentImpl } = await import('../server/services/workshop/agents/factory.ts')
 const { checkAllHarnessAvailability } = await import('../server/services/workshop/agents/harness-availability.ts')
 
+it('Claude SDK 启动与可用性必须共享平台程序路径，缺失依赖不得报告可用', async () => {
+  const { claudeSdkExecutable } = await import('../server/services/workshop/agents/claude-executable')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = mkdtempSync(join(tmpdir(), 'aw-no-sdk-'))
+  const saved = process.env.AW_PACKAGE_ROOT
+  try {
+    process.env.AW_PACKAGE_ROOT = root
+    const { checkHarnessAvailability } = await import('../server/services/workshop/agents/harness-availability.ts')
+    assert.equal(claudeSdkExecutable(), undefined)
+    assert.equal(checkHarnessAvailability('claude').available, false)
+  }
+  finally {
+    if (saved === undefined) delete process.env.AW_PACKAGE_ROOT
+    else process.env.AW_PACKAGE_ROOT = saved
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 /** HARNESS_REGISTRY 是 Record<id, HarnessDef>(非数组) */
 const ALL = Object.keys(HARNESS_REGISTRY)
 
@@ -70,10 +90,10 @@ describe('引擎构造契约 · registry 全集', () => {
     }
   })
 
-  it('D5:工具面需手工接入的引擎被如实标注(并给出配置指引)', () => {
+  it('D5:ACP 会话自动挂载工具，命令探测不冒充真实工具发现', () => {
     const metas = harnessMetas()
     const manual = metas.filter(m => m.toolSurface === 'manual').map(m => m.id).sort()
-    assert.deepEqual(manual, ['dsh', 'hermes'], '手工接入引擎必须显式标注,否则"没有平台工具"无从判断')
+    assert.deepEqual(manual, [])
     assert.equal(metas.find(m => m.id === 'omp')!.toolSurface, 'bridge')
     assert.equal(metas.find(m => m.id === 'mock')!.toolSurface, 'none')
     // crush 由平台自动装配(ensureCrushConfig 在 .crushrc 缺失时整份写入 aw 桥)——标 bridge
@@ -81,10 +101,11 @@ describe('引擎构造契约 · registry 全集', () => {
     assert.equal(metas.find(m => m.id === 'crush')!.toolSurface, 'bridge')
 
     const rows = checkAllHarnessAvailability()
-    for (const id of manual) {
+    for (const id of ['dsh', 'hermes']) {
       const row = rows.find(r => r.id === id)!
-      assert.equal(row.toolSurface, 'manual')
-      assert.ok(row.toolSurfaceHint, `${id} 必须给出配置指引`)
+      assert.equal(row.toolSurface, 'bridge')
+      assert.equal(row.toolSurfaceReady, null)
+      assert.match(row.toolSurfaceHint ?? '', /session\/new/)
     }
   })
 })

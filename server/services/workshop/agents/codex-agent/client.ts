@@ -6,10 +6,10 @@ import { CodexAgentImplHitl } from './hitl'
 import type { AgentRunContext } from '../agent-interface'
 import { StdioJsonRpcClient } from '../adapters/stdio-jsonrpc'
 import { bindHarnessProcess, markHarnessProcessExit, registerHarnessProcess } from '../harness-process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { generateMcpBridgeEnv } from '../harness-env'
 import { harnessSettings } from '../../settings'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { log } from './helpers'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -35,136 +35,153 @@ export abstract class CodexAgentImplClient extends CodexAgentImplHitl {
 
   protected async startClient(): Promise<void> {
     const command = this.config.command ?? harnessSettings().codex_command
+    // CODEX_HOME and the MCP definition must exist before app-server reads its startup config.
+    let env: Record<string, string>
+    try {
+      env = this.writeCodexHomeConfig()
+    }
+    catch (error) {
+      this.releaseIsolatedHome(this.isolatedHome)
+      throw error
+    }
     const client = new StdioJsonRpcClient({
       name: 'codex',
       command,
       args: [...(this.config.args ?? []), 'app-server'],
       cwd: this.config.cwd ?? process.cwd(),
-      env: generateMcpBridgeEnv({
-        agentId: this.selfAgentId,
-        token: this.config.token,
-        baseUrl: this.config.baseUrl,
-        bridgePath: this.config.mcpBridgePath,
-        extra: this.config.codexHome ? { CODEX_HOME: this.config.codexHome } : {},
-      }).engineEnv,
+      env,
       requestTimeoutMs: 60_000,
     })
     const pidRef = { pid: undefined as number | undefined }
     client.onExit((code) => {
       if (pidRef.pid) markHarnessProcessExit(pidRef.pid, code)
+      if (this.client !== client) return
+      this.client = null
       this.threadId = null
+      this.releaseIsolatedHome(this.isolatedHome)
       log.warn(`[CodexAgent:${this.selfAgentId}] codex app-server 退出(code=${code});下回合自动重生`)
     })
-    await client.start()
-    pidRef.pid = client.pid
-    if (client.pid) {
-      registerHarnessProcess(client.pid, { harness: 'codex', command, args: ['app-server'] })
-      bindHarnessProcess(client.pid, { agentId: this.selfAgentId, channelId: this.channelId, name: this.agentName, role: this.agentRole })
-    }
-
-    // 握手
-    await client.request('initialize', {
-      clientInfo: { name: 'agentworkshop', title: 'AgentWorkShop', version: '0.8.0' },
-    }, 30_000)
-    client.notify('initialized', {})
-
-    // MCP 桥装配(per-agent CODEX_HOME 的 config.toml [mcp_servers.aw])
-    this.writeCodexHomeConfig()
-
-    // 建会话
-    const result = await client.request('thread/start', {
-      ...(this.config.model ? { model: this.config.model } : {}),
-      cwd: this.config.cwd ?? process.cwd(),
-      approvalPolicy: this.config.approvalPolicy ?? 'on-request',
-      sandbox: this.config.sandbox ?? 'workspace-write',
-    }, 60_000) as Record<string, unknown>
-    const thread = (result?.thread ?? result) as Record<string, unknown>
-    this.threadId = typeof thread?.id === 'string' ? thread.id : null
-    if (!this.threadId) throw new Error('codex thread/start 未返回 thread id')
-
-    // 事件监听挂接(通知在 streamTurn 内按回合订阅;此处仅挂请求处理器)
-    client.onRequest((req) => {
-      if (req.method === 'item/commandExecution/requestApproval' || req.method === 'item/fileChange/requestApproval') {
-        const p = (req.params ?? {}) as Record<string, unknown>
-        this.registerApprovalHitl(req.id, String(p.itemId ?? randomUUID()), req.method === 'item/fileChange/requestApproval' ? 'file' : 'command', p)
-      }
-      else if (req.method === 'tool/requestUserInput') {
-        const p = (req.params ?? {}) as Record<string, unknown>
-        this.registerUserInputHitl(req.id, p)
-      }
-      else {
-        client.respondError(req.id, -32601, `方法不存在: ${req.method}`)
-      }
-    })
-
+    // Make a partially initialized client reachable by cancellation during the handshake.
     this.client = client
+    try {
+      await client.start()
+      pidRef.pid = client.pid
+      if (client.pid) {
+        registerHarnessProcess(client.pid, { harness: 'codex', command, args: ['app-server'] })
+        bindHarnessProcess(client.pid, { agentId: this.selfAgentId, channelId: this.channelId, name: this.agentName, role: this.agentRole })
+      }
+
+      // 握手
+      await client.request('initialize', {
+        clientInfo: { name: 'agentworkshop', title: 'AgentWorkShop', version: '0.8.0' },
+      }, 30_000)
+      client.notify('initialized', {})
+
+      // 建会话
+      const result = await client.request('thread/start', {
+        ...(this.config.model ? { model: this.config.model } : {}),
+        cwd: this.config.cwd ?? process.cwd(),
+        approvalPolicy: this.config.approvalPolicy ?? 'on-request',
+        sandbox: this.config.sandbox ?? 'workspace-write',
+      }, 60_000) as Record<string, unknown>
+      const thread = (result?.thread ?? result) as Record<string, unknown>
+      if (this.client !== client || !client.alive) throw new Error('codex app-server 在握手期间已停止')
+      this.threadId = typeof thread?.id === 'string' ? thread.id : null
+      if (!this.threadId) throw new Error('codex thread/start 未返回 thread id')
+
+      // 事件监听挂接(通知在 streamTurn 内按回合订阅;此处仅挂请求处理器)
+      client.onRequest((req) => {
+        if (req.method === 'item/commandExecution/requestApproval' || req.method === 'item/fileChange/requestApproval') {
+          const p = (req.params ?? {}) as Record<string, unknown>
+          this.registerApprovalHitl(req.id, String(p.itemId ?? randomUUID()), req.method === 'item/fileChange/requestApproval' ? 'file' : 'command', p)
+        }
+        else if (req.method === 'tool/requestUserInput') {
+          const p = (req.params ?? {}) as Record<string, unknown>
+          this.registerUserInputHitl(req.id, p)
+        }
+        else {
+          client.respondError(req.id, -32601, `方法不存在: ${req.method}`)
+        }
+      })
+    }
+    catch (error) {
+      if (this.client === client) await this.dispose()
+      else await client.dispose()
+      throw error
+    }
   }
 
-  /**
-   * per-agent CODEX_HOME config.toml:注册 MCP 桥(required=true,桥挂了宁可失败)。
-   * 已有 config.toml(从全局目录种子化复制)→ 追加本段(保留用户的 provider/model
-   * 配置,自定义网关/密钥不丢失);全新目录 → 独立写入。
-   *
-   * 无条件种子化(不再仅当 effort 配置时才挂桥):MCP 桥是 codex worker 的 host
-   * 工具面(complete_task/ops_log/…)唯一入口;不挂桥的实例模型只能拿自带 shell
-   * 乱翻工作区,永远调不到 complete_task → 任务停滞被看门狗回收
-   * (实测 codex 任务终态 CANCELED、交付物却只落在频道消息里的根因)。
-   */
-  protected writeCodexHomeConfig(): void {
-    let home = this.config.codexHome
-    if (!home) {
-      // 自动种子化 per-agent CODEX_HOME(拷贝全局凭据/网关配置,保登录与自定义
-      // provider;追加 MCP 段 + 顶部 effort)
-      home = join(tmpdir(), `aw-codex-${this.selfAgentId.slice(0, 8)}`)
-      this.config.codexHome = home
-      for (const f of ['auth.json', 'config.toml', 'cc-switch-model-catalog.json']) {
-        try {
-          const src = join(process.env.HOME ?? process.env.USERPROFILE ?? '', '.codex', f)
-          if (existsSync(src)) copyFileSync(src, join(home, f))
-        }
-        catch { /* 单文件缺失忽略 */ }
-      }
-    }
+  private isolatedHome?: string
+
+  override async dispose(): Promise<void> {
+    const home = this.isolatedHome
+    this.isolatedHome = undefined
     try {
-      mkdirSync(home, { recursive: true })
-      const configFile = join(home, 'config.toml')
-      const env = generateMcpBridgeEnv({ agentId: this.selfAgentId, token: this.config.token, baseUrl: this.config.baseUrl, bridgePath: this.config.mcpBridgePath })
-      const envLines = Object.entries(env.bridgeEnv).map(([k, v]) => `      ${k} = "${v}"`).join('\n')
-      const section = [
-        ``,
-        `[mcp_servers.aw]`,
-        `command = ${JSON.stringify(process.execPath)}`,
-        `args = [${JSON.stringify(join(process.env.AW_PACKAGE_ROOT ?? process.cwd(), 'server', 'harness', 'aw-mcp-bridge.mjs'))}]`,
-        `required = true`,
-        ``,
-        `[mcp_servers.aw.env]`,
-        envLines,
-        ``,
-      ].join('\n')
-      // effort 走 TOML 顶层键(model_reasoning_effort):必须位于任何 [table] 之前 → 顶部插入
-      const effortLine = this.config.effort
-        ? `model_reasoning_effort = ${JSON.stringify(this.config.effort)}
-`
-        : ''
-      if (existsSync(configFile)) {
-        const existing = readFileSync(configFile, 'utf-8')
-        const withoutDup = this.config.effort
-          ? existing.replace(/^model_reasoning_effort = .*\n?/m, '')
-          : existing
-        if (withoutDup.includes('[mcp_servers.aw]')) {
-          if (effortLine && !withoutDup.startsWith(effortLine.trim())) {
-            writeFileSync(configFile, effortLine + withoutDup, 'utf-8')
-          }
-          return
-        }
-        writeFileSync(configFile, effortLine + withoutDup + section, 'utf-8')
-      }
-      else {
-        writeFileSync(configFile, effortLine + section, 'utf-8')
+      await super.dispose()
+    }
+    finally {
+      this.releaseIsolatedHome(home)
+    }
+  }
+
+  private releaseIsolatedHome(home: string | undefined): void {
+    if (!home) return
+    if (this.isolatedHome === home) this.isolatedHome = undefined
+    const target = resolve(home)
+    if (dirname(target) !== resolve(tmpdir()) || !/^aw-codex-[A-Za-z0-9]{6}$/.test(basename(target))) return
+    try {
+      rmSync(target, { recursive: true, force: true, maxRetries: 3 })
+    }
+    catch (error) {
+      log.warn(`[CodexAgent:${this.selfAgentId}] 临时 CODEX_HOME 清理失败`, error)
+    }
+  }
+
+  /** Codex reads MCP settings at app-server startup. Persist names only, never agent or turn credentials. */
+  protected writeCodexHomeConfig(): Record<string, string> {
+    const home = this.config.codexHome || (this.isolatedHome ??= mkdtempSync(join(tmpdir(), 'aw-codex-')))
+    mkdirSync(home, { recursive: true, mode: 0o700 })
+    const configFile = join(home, 'config.toml')
+    const seed = join(process.env.HOME ?? process.env.USERPROFILE ?? '', '.codex')
+    if (!this.config.codexHome) {
+      for (const file of ['auth.json', 'cc-switch-model-catalog.json']) {
+        const src = join(seed, file)
+        if (existsSync(src) && !existsSync(join(home, file))) copyFileSync(src, join(home, file))
       }
     }
-    catch (err) {
-      log.warn(`[CodexAgent:${this.selfAgentId}] CODEX_HOME config 写入失败(信任全局配置):`, err instanceof Error ? err.message : err)
+    const existing = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null
+    const seedConfig = join(seed, 'config.toml')
+    const source = existing ?? (!this.config.codexHome && existsSync(seedConfig) ? readFileSync(seedConfig, 'utf8') : '')
+    const bridge = generateMcpBridgeEnv({
+      agentId: this.selfAgentId,
+      token: this.config.token,
+      baseUrl: this.config.baseUrl,
+      bridgePath: this.config.mcpBridgePath,
+    })
+    // Replace our own sections (including legacy static .env) only. Never forward credentials
+    // to an unrelated server which happens to be called "aw".
+    const marker = '[mcp_servers.aw] # AgentWorkShop'
+    const sections = source.split(/(?=^\[)/m)
+    const header = /^\[mcp_servers\.aw\][ \t]*(?:#[^\r\n]*)?\r?$/m
+    const old = sections.find(section => header.test(section))
+    if (old && !old.startsWith(marker) && !/^args\s*=\s*\[.*aw-mcp-bridge\.mjs["']\s*\]/m.test(old)) {
+      throw new Error('CODEX_HOME 含其他名为 aw 的 MCP 服务，请为该 Agent 指定独立目录。')
     }
+    let retained = sections.filter(section => section !== old && !(old && section.startsWith('[mcp_servers.aw.env]'))).join('')
+    if (this.config.effort) {
+      retained = `model_reasoning_effort = ${JSON.stringify(this.config.effort)}\n`
+        + retained.replace(/^model_reasoning_effort[ \t]*=[^\r\n]*\r?\n?/m, '')
+    }
+    const section = [
+      marker,
+      'env_vars = ["AW_BASE_URL", "AW_AGENT_ID", "AW_AGENT_TOKEN", "AW_MCP_TOOL_TIMEOUT_MS", "AW_MCP_DISPATCH_TURN"]',
+      `command = ${JSON.stringify(process.execPath)}`,
+      `args = [${JSON.stringify(bridge.bridgePath)}]`,
+      'required = true',
+      '',
+    ].join('\n')
+    const next = retained + (retained && !retained.endsWith('\n') ? '\n' : '') + section
+    if (existing !== next) writeFileSync(configFile, next, { encoding: 'utf8', mode: 0o600 })
+    return { CODEX_HOME: home, ...bridge.bridgeEnv }
   }
 }

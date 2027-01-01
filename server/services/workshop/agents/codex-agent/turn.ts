@@ -99,6 +99,7 @@ export abstract class CodexAgentImplTurn extends CodexAgentImplCore {
         return ''
       }).join('\n')
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,

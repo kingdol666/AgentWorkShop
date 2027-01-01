@@ -13,6 +13,7 @@ export default function (pi) {
   const base = process.env.AW_BASE_URL
   const agentId = process.env.AW_AGENT_ID
   const token = process.env.AW_AGENT_TOKEN
+  const dispatchTurn = process.env.AW_MCP_DISPATCH_TURN
   if (!file || !base || !agentId) return
   let tools
   try {
@@ -24,6 +25,7 @@ export default function (pi) {
   if (!Array.isArray(tools)) return
   for (const t of tools) {
     if (!t || typeof t.name !== 'string') continue
+    if (['dispatch_task', 'report_progress', 'complete_task'].includes(t.name) && !dispatchTurn) continue
     pi.registerTool({
       name: t.name,
       label: t.label ?? t.name,
@@ -34,16 +36,22 @@ export default function (pi) {
         try {
           const r = await fetch(`${base}/api/workshop/agent-tools/invoke`, {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-aw-agent-token': token ?? '' },
+            redirect: 'error',
+            headers: {
+              'content-type': 'application/json',
+              'x-aw-agent-token': token ?? '',
+              ...(dispatchTurn ? { 'x-aw-dispatch-turn': dispatchTurn } : {}),
+            },
             body: JSON.stringify({ agentId, tool: t.name, args: params ?? {} }),
           })
           const j = await r.json().catch(() => ({}))
           const result = j?.data?.result
           const text = result?.text ?? (j?.message ? `错误: ${j.message}` : JSON.stringify(j).slice(0, 2000))
+          if (!r.ok || !result || result.isError) throw new Error(text)
           return { content: [{ type: 'text', text }], details: {} }
         }
         catch (err) {
-          return { content: [{ type: 'text', text: `工具调用失败: ${err instanceof Error ? err.message : String(err)}` }], details: {} }
+          throw new Error(`工具调用失败: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
         }
       },
     })

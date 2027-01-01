@@ -71,6 +71,7 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
       && Number.isSafeInteger(rootGeneration) && (rootGeneration ?? -1) >= 0 && rootLeaseId)
     const controller = new AbortController()
     this.superviseController = controller
+    this.supervisionFence = rootSnapshotValid ? { generation: rootGeneration, leaseId: rootLeaseId } : undefined
     const attemptId = randomUUID()
     const startedAt = new Date().toISOString()
     this.supervisionAttempt = {
@@ -131,7 +132,10 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
       log.error(`[AgentRuntime:${this.agentId}] supervise 记忆召回失败:`, err)
     }
     if (controller.signal.aborted || this.getState() === 'stopped') {
-      if (this.superviseController === controller) this.superviseController = null
+      if (this.superviseController === controller) {
+        this.superviseController = null
+        this.supervisionFence = undefined
+      }
       this.supervisionAttempt = { ...this.supervisionAttempt, state: 'IDLE', completedAt: new Date().toISOString(), lastDecisionKind: 'aborted' }
       if (restoreIdleOnSettle && this.state === 'busy' && this.currentTaskId == null) this.state = 'idle'
       this.refreshStatus()
@@ -256,7 +260,10 @@ export abstract class AgentRuntimeSupervise extends AgentRuntimeLifecycle {
     finally {
       if (watchdogTimer) clearTimeout(watchdogTimer)
       if (hardTimer) clearTimeout(hardTimer)
-      if (this.superviseController === controller) this.superviseController = null
+      if (this.superviseController === controller) {
+        this.superviseController = null
+        this.supervisionFence = undefined
+      }
       const aborted = controller.signal.aborted
       const settled = aborted ? 'ABORTED' : 'DECISION_APPLIED'
       if (!aborted) controller.abort(new ExecutionTurnSettled('supervision settled'))

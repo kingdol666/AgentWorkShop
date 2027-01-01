@@ -12,6 +12,7 @@
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { loadPi } from './load'
 import { scrubSpawnContext } from './scrub'
+import { currentExecutionScope } from '../../execution-scope'
 import type {
   PiKernelAssistant,
   PiKernelCompaction,
@@ -24,6 +25,11 @@ import type {
 } from '../types'
 
 type Pi = Awaited<ReturnType<typeof loadPi>>
+
+function boundedRetrySetting(value: string | undefined, fallback: number, min: number, max: number): number {
+  const n = Number(value)
+  return value?.trim() && Number.isSafeInteger(n) ? Math.min(max, Math.max(min, n)) : fallback
+}
 
 function credentialStore(apiKey: string | undefined): unknown {
   // 只回放 per-agent 密钥；其余一律 undefined（阻止 auth.json / 环境变量回落）
@@ -64,17 +70,23 @@ function emptyResourceLoader(pi: Pi, systemPrompt: string, skills: PiKernelSkill
 }
 
 /** 权限门：包装 execute，阻断时抛错（pi 会把错误作为工具结果回给模型） */
-function gated<T extends { name: string, execute: (...args: never[]) => Promise<unknown> }>(
+export function guardNativeTool<T extends { name: string, execute: (...args: never[]) => Promise<unknown> }>(
   tool: T,
-  input: PiKernelCreateInput,
+  host: Pick<PiKernelCreateInput['host'], 'authorizeToolCall'>,
 ): T {
   const original = tool.execute.bind(tool)
   return {
     ...tool,
     execute: async (...args: never[]) => {
+      // Native file and shell tools bypass dispatchHostTool. A parallel worker can
+      // fail and close the root while the lead is still streaming a tool call.
+      const scope = currentExecutionScope()
+      if (!scope) throw new Error('aw-pi 原生工具缺少执行回合。')
+      scope.assertActive()
       const params = (args[1] ?? {}) as Record<string, unknown>
-      const verdict = await input.host.authorizeToolCall({ toolName: tool.name, input: params })
+      const verdict = await host.authorizeToolCall({ toolName: tool.name, input: params })
       if (verdict?.block) throw new Error(verdict.reason)
+      scope.assertActive()
       return original(...args)
     },
   } as T
@@ -129,7 +141,7 @@ function createNativeTools(pi: Pi, input: PiKernelCreateInput) {
     if (!allowed.has(name)) continue
     tools.push(make() as never)
   }
-  return tools.map(tool => gated(tool, input))
+  return tools.map(tool => guardNativeTool(tool, input.host))
 }
 
 function lastAssistantOf(session: {
@@ -166,7 +178,18 @@ export const createPiKernel: PiKernelFactory = async (input) => {
     }
   }
 
-  const settingsManager = pi.SettingsManager.inMemory({ compaction: { enabled: true } })
+  const retryBaseDelayMs = boundedRetrySetting(process.env.AW_AWPI_RETRY_BASE_DELAY_MS, 10_000, 1000, 15_000)
+  const retryMaxRetries = boundedRetrySetting(process.env.AW_AWPI_RETRY_MAX_RETRIES, 3, 0, 5)
+  const settingsManager = pi.SettingsManager.inMemory({
+    compaction: { enabled: true },
+    // 10s + 20s + 40s spans a minute-window throttle without an unbounded retry loop.
+    retry: {
+      enabled: retryMaxRetries > 0,
+      maxRetries: retryMaxRetries,
+      baseDelayMs: retryBaseDelayMs,
+      maxAgentDelayMs: 40_000,
+    },
+  })
   const resourceLoader = emptyResourceLoader(pi, input.systemPrompt, input.skills) as never
   const sessionManager = input.persist
     ? (input.resumeFile
