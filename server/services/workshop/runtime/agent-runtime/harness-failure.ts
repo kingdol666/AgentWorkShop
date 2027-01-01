@@ -20,7 +20,7 @@ export function quotaFailure(code: string, message: string) {
   const source = code + ' ' + message
   const status = /(?:^|\D)429(?!\d)/.test(source)
   const balance = source.match(/余额不足(?:或无可用资源包)?[，,]?\s*(?:请充值)?[。.]?/)?.[0]
-  const insufficient = /\binsufficient_quota\b/i.test(source)
+  const insufficient = /(?:^|[^a-z0-9])insufficient_quota\b/i.test(source)
   const billingCode = /\bcode["']?\s*[:=]\s*["']?1113\b/i.test(source) || code === '1113'
   if (!insufficient && !(status && (billingCode || balance)) && !(billingCode && balance)) return
   // SDK 异常文本可能夹带请求头、URL 或密钥。仅保留可核对的错误码和供应商额度原文。
@@ -33,6 +33,16 @@ export function quotaFailure(code: string, message: string) {
     code: HARNESS_INSUFFICIENT_QUOTA,
     message: parts.filter(Boolean).join(' ') + '。模型供应商可用额度不足，已停止本次自动重试。请核对账户余额或资源包，额度恢复后手动重试。',
   }
+}
+
+/** SDK 异常的 HTTP 状态和业务码常不在 message 里。只取已知标量，不序列化请求或响应。 */
+export function quotaFailureFromError(err: unknown) {
+  const obj = err && typeof err === 'object' ? err as Record<string, unknown> : {}
+  const nested = obj.error && typeof obj.error === 'object' ? obj.error as Record<string, unknown> : {}
+  const scalar = (v: unknown) => typeof v === 'string' || typeof v === 'number' ? String(v) : ''
+  const status = [obj.status, obj.statusCode].some(v => scalar(v) === '429') ? '429' : ''
+  const codes = [obj.code, nested.code].map(v => 'code=' + scalar(v)).join(' ')
+  return quotaFailure('RUN_ERROR', [status, codes, scalar(obj.message), scalar(nested.message), scalar(err)].join(' '))
 }
 
 /** 人工干预才可能恢复的类别(预算/凭据/模型配置)——重试无意义,触发熔断 */

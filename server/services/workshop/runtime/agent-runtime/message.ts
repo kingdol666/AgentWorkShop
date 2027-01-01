@@ -12,7 +12,7 @@ import { extractTaskMode } from '../execution-mode'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
-import { classifyHarnessFailure, harnessBreakerActive, quotaFailure, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
+import { classifyHarnessFailure, harnessBreakerActive, quotaFailure, quotaFailureFromError, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
 import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
@@ -490,11 +490,11 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         // run 生成器抛错(如 omp 子进程 spawn 失败):按回合失败走重投,不外抛断循环
         sawRunError = true
         runErrorCode = 'RUN_ERROR'
-        runErrorMessage = err instanceof Error ? err.message : String(err)
-        quotaError ??= quotaFailure(runErrorCode, runErrorMessage)
+        quotaError ??= quotaFailureFromError(err)
         if (!quotaError) {
+          runErrorMessage = err instanceof Error ? err.message : typeof err === 'string' ? err : 'harness 回合异常'
           this.pendingHarnessFailure = 'RPC_BROKEN'
-          log.error(`[AgentRuntime:${this.agentId}] 回合异常:`, err)
+          log.error(`[AgentRuntime:${this.agentId}] harness 回合异常`)
         }
       }
       if (this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) return
@@ -505,10 +505,32 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         runErrorMessage = quotaError.message
         const failure = { kind: 'error' as const, error: quotaError }
         this.deps.bus.emit(failure, enrichedSource)
-        const current = taskId && !teamPeer && this.deps.taskEngine.get(taskId)
-        if (taskId && current && current.state === 'WORKING' && !current.pausedAt && current.assigneeId === this.agentId
-          && this.assignmentFenceOk(taskId, fence) && !getToolApprovals().hasUnsettledDcwForTask(current)) {
-          this.deps.taskEngine.applyEvent(taskId, failure, fence)
+        if (taskId && executionScope && (taskKind === 'assign' || taskKind === 'child-completed')) {
+          let authorized = true
+          try {
+            executionScope.assertActive({ allowBudgetExhausted: true })
+          }
+          catch {
+            authorized = false
+          }
+          const current = authorized && this.deps.taskEngine.get(taskId)
+          if (current && !getToolApprovals().hasUnsettledDcwForTask(current)) {
+            if (current.state === 'WORKING') this.deps.taskEngine.applyEvent(taskId, failure, fence)
+            else if (current.state === 'WAITING' && !current.parentId) {
+              // 保留并行分支和子任务的正式回调，不能因 Lead 额度耗尽再次派工。
+              this.deps.taskEngine.applyEvent(taskId, {
+                kind: 'status',
+                status: {
+                  state: 'WAITING', timestamp: new Date().toISOString(),
+                  message: {
+                    messageId: randomUUID(), contextId: this.channelId, role: 'ROLE_AGENT',
+                    parts: [{ text: quotaError.message + ' 已派发的子任务继续执行，请勿重复派发。' }],
+                    metadata: { 'x-aw-system': 'task-waiting', 'x-aw-error-code': quotaError.code },
+                  },
+                },
+              }, fence)
+            }
+          }
         }
       }
       // 人类 requireReply 的平台兜底回执:实测部分引擎/模型不遵从 send_message_to_agent

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../agent-interface'
 import type { A2AMessage } from '../../types/a2a'
 import { AWPI_OUTPUT_LIMIT } from '../../types/task'
+import { quotaFailureFromError } from '../../runtime/agent-runtime/harness-failure'
 import { toolArgsPreview } from '../prompt-builder'
 import { isPlanTool, toolCallFields, toolEndFields, toolStartTodos } from '../tool-block-fields'
 import { toolFileEndFields, toolFileStartFields } from '../tool-block-files'
@@ -227,7 +228,7 @@ export function finalizeTurn(input: {
     const err = input.promptError
     return [{
       kind: 'error',
-      error: {
+      error: quotaFailureFromError(err) ?? {
         code: 'AWPI_PROMPT_FAILED',
         message: err instanceof Error ? err.message : String(err),
       },
