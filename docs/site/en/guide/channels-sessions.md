@@ -10,7 +10,9 @@ In the Workbench, follow **Workflow Workspace → Channel → Session**. The sel
 
 The session role controls access to permitted delegation tools. Channel administration still follows the base role. A prefab cannot override channel policies. Check the tools available through the native or MCP path and run a small handoff through acceptance before relying on a team.
 
-The MCP dispatch credential is valid only during the current lead task turn. DSH and Hermes need a user-configured bridge that inherits `AW_BASE_URL`, `AW_AGENT_ID`, `AW_AGENT_TOKEN` and the temporary `AW_MCP_DISPATCH_TURN` during delegation. Never save a fixed credential. Finding a CLI executable alone does not verify collaboration.
+An agent token identifies a member. During a formal task turn, an extra short-lived credential lets authorized members report progress and submit results, and lets the session lead delegate work. Stale turns cannot complete a task. This credential grants no equipment control, node grants or team administration rights.
+
+DSH and Hermes receive a session-scoped stdio MCP server over ACP `session/new`. Use a client version that supports `mcpServers`. Keep credentials out of global configuration. Codex reads the current bridge path and environment on startup. Check actual tool discovery and delivery before relying on an installed client.
 
 For a session goal, submit `mode: "goal"` and `modeConfig: { "requiredWorkerIds": ["member-a", "member-b"] }`. Use base IDs or IDs of workers in this session. The lead needs delegation, inspection and completion tools. Each worker needs `complete_task`. Omit the field for independent work.
 

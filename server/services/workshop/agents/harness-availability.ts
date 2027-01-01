@@ -37,22 +37,21 @@ export interface HarnessAvailability {
   toolSurfaceHint: string | null
 }
 
-/**
- * 工具面状态(D5;2026-11-11 对齐装配事实):manual 仅 dsh/hermes —— 工具由仓库外/用户级
- * 配置提供,平台无法机器校验,只给出可展示指引。crush 已归 bridge(ensureCrushConfig 会在
- * .crushrc 缺失时自动整份写入 aw 桥,幂等),走 bridge 分支恒 ready。
- */
+/** 命令存在不能证明 ACP 客户端已发现本次任务的协作工具。 */
 function toolSurfaceState(harnessId: string): Pick<HarnessAvailability, 'toolSurface' | 'toolSurfaceReady' | 'toolSurfaceHint'> {
   const toolSurface = harnessToolSurface(harnessId)
+  if (harnessId === 'hermes' || harnessId === 'dsh') {
+    return {
+      toolSurface, toolSurfaceReady: null,
+      toolSurfaceHint: '平台通过 session/new 自动挂载工具。请使用支持 ACP 会话级 stdio mcpServers 的 CLI，任务执行时会核对工具发现结果。',
+    }
+  }
   if (toolSurface === 'none') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'native') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'bridge') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
-  const setup = harnessId === 'hermes'
-    ? 'Hermes 需用 `hermes mcp add aw ...` 配置用户级桥'
-    : 'DSH 需在 profile 中挂载 aw mcp-client'
   return {
     toolSurface, toolSurfaceReady: null,
-    toolSurfaceHint: `${setup}。桥进程须继承 AW_BASE_URL、AW_AGENT_ID、AW_AGENT_TOKEN 及任务执行时的 AW_MCP_DISPATCH_TURN。不要固定凭证值。平台无法自动校验。`,
+    toolSurfaceHint: '请手工挂载平台工具桥后验证工具发现。不要保存固定凭证。',
   }
 }
 

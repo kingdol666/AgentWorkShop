@@ -66,6 +66,7 @@ export default defineApiHandler(async (event) => {
     ? definitions.filter(tool => turn?.allows(tool.name) || allowedForAgentToken(tool.name))
     : definitions
   const etag = weakEtagOf(tools)
+  if (turn) turn.noteListed(tools)
   setHeader(event, 'ETag', etag)
   setHeader(event, 'Cache-Control', 'no-cache')
   const inm = String(getHeader(event, 'if-none-match') ?? '')

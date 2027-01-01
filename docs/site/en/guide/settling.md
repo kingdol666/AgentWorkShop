@@ -52,3 +52,7 @@ Set `maxGapMs` to an integer from 500 to 3000 milliseconds per signal. The defau
 For example, test a 1500 ms gap limit on a twin with a 200 ms tension signal. An excessive gap blocks a new trial even if both adjacent readings are good. Wait for a fresh, continuous window. Sample quality alone cannot prove coverage.
 
 Wait for both approval and the execution result. If equipment changes during a write, independently verify the old device and reauthorize the current binding. Compare whole-window MAE with the late-window mean. Local improvement can coexist with a rollback. Keep that counterexample. Closing the batch stops acquisition for the line. Confirm equipment shutdown independently.
+
+## Reserve enough time before a roll change
+
+With a 6000 m roll, the previous 120 seconds could be stable at 5982 m, seconds before the next change. At an upper bound of 310 m/min, a 300-second observation plus 60 seconds of margin gives a length limit of 6000 − 310 × 360 / 60 = 4140 m. Add a length signal such as `{ "nodeId": "dn-roll-length", "min": 0, "max": 4140 }` to the example and recheck after approval. Wait for a fresh stable window after the change. These numbers apply only to this software twin. Adapt the calculation to the roll, speed, approval delay and process. For variable lengths, prefer an explicit remaining-time signal from the PLC.

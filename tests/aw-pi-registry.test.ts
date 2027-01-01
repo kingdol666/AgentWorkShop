@@ -27,11 +27,11 @@ test('aw-pi 已注册且能力面如实', () => {
   assert.equal(harnessContinuityMode('aw-pi'), 'persistent')
 })
 
-test('工具面：native + 原生热更；manual 集合不变', () => {
+test('内置引擎原生热更，当前外部引擎均由平台挂载工具', () => {
   assert.equal(harnessToolSurface('aw-pi'), 'native')
   assert.equal(toolRefreshOf('aw-pi'), 'native')
   const manual = harnessMetas().filter(m => m.toolSurface === 'manual').map(m => m.id).sort()
-  assert.deepEqual(manual, ['dsh', 'hermes'])
+  assert.deepEqual(manual, [])
 })
 
 test('进程内引擎不接受命令覆盖', () => {

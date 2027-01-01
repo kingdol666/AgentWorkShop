@@ -151,7 +151,7 @@ test('dispatch rechecks the session Lead for the assigned root and rejects stale
   const worker = clone('worker')
   const dispatchTask = t.mock.fn(async () => ({ id: 'child' }))
   const ws = {
-    submitTask: async () => ({ id: 'root', state: 'WORKING' }),
+    submitTask: t.mock.fn(async () => ({ id: 'root', state: 'WORKING' })),
     listTasks: async () => [],
     getTask: async () => ({ id: 'root', state: 'WORKING', assigneeId: lead.id }),
     dispatchTask,
@@ -162,7 +162,10 @@ test('dispatch rechecks the session Lead for the assigned root and rejects stale
     getWorkspace: () => ws as unknown as ReturnType<HostToolBridgeContext['getWorkspace']>,
   }
   const call = (toolName: string) => dispatchHostTool(ctx, { toolName, arguments: { title: 'audit', assignee_id: worker.id } }, 'root')
-  assert.match((await call('submit_task')).text, /根任务 root/)
+  const duplicate = await call('submit_task')
+  assert.equal(duplicate.isError, true)
+  assert.match(duplicate.text, /dispatch_task\(parent_task_id=root\)/)
+  assert.equal(ws.submitTask.mock.callCount(), 0)
   assert.match((await call('dispatch_task')).text, /子任务 child/)
   assert.equal(ctx.identity.role, 'worker')
   assert.match((await call('create_team_agent')).text, /FORBIDDEN:.*AgentPrefab/)

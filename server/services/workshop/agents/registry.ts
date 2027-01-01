@@ -316,16 +316,13 @@ export function isKnownHarness(harness: string): boolean {
  * 工具面接入方式(审计 D5;2026-11-11 对齐自动装配事实):
  *   - bridge:平台自动挂 aw 桥(MCP 配置/in-process 注册),开箱有工具;
  *     crush 属此类 —— ensureCrushConfig 在 .crushrc 缺失时自动整份写入(幂等,删后重建);
- *   - manual:依赖仓库外/用户级手工配置(dsh 的 profile patch、hermes 的
- *     `hermes mcp add aw`),平台不做校验时 Agent 会"没有工具也不知情";
+ *   - manual:依赖用户手工配置，保留给不能自动装配的引擎;
  *   - none:进程内测试引擎(无工具面)。
  */
 export type HarnessToolSurface = 'bridge' | 'manual' | 'none' | 'native'
 
 const TOOL_SURFACE: Record<string, HarnessToolSurface> = {
   'mock': 'none',
-  'dsh': 'manual',
-  'hermes': 'manual',
   'aw-pi': 'native',
 }
 

@@ -28,7 +28,8 @@ import { resolveAcpPermissionReply } from './acp-hitl-mapping'
 import { harnessSettings } from '../settings'
 import { StdioJsonRpcClient, type JsonRpcRequestIncoming } from './adapters/stdio-jsonrpc'
 import { BaseAgentImpl, type BaseAgentConfigView } from './base-agent'
-import { generateMcpBridgeEnv } from './harness-env'
+import { acpBridgeServer, openAcpSession } from './acp-session'
+import { missingMcpDeliveryTool } from './mcp-dispatch-turn'
 
 const log = createLogger('workshop.dsh')
 
@@ -376,6 +377,9 @@ export class DshAgentImpl extends BaseAgentImpl implements AgentInterface {
         if (stopReason === 'refusal') {
           enqueue({ kind: 'error', error: { code: 'DSH_REFUSAL', message: 'dsh 回合被引擎拒绝(refusal)' } })
         }
+        else if (taskId && !signal?.aborted && stopReason === 'end_turn' && missingMcpDeliveryTool(this.selfAgentId)) {
+          enqueue({ kind: 'error', error: { code: 'DSH_MCP_UNAVAILABLE', message: 'dsh 未发现本轮 complete_task。请检查 ACP 会话级 MCP 支持、平台地址及频道工具授权。' } })
+        }
         else {
           // end_turn / cancelled / 其他:中断按 done 收口(消息按已处理落账)
           enqueue({ kind: 'done', final: taskId ? { taskId } : undefined })
@@ -455,29 +459,24 @@ export class DshAgentImpl extends BaseAgentImpl implements AgentInterface {
 
   private async startClient(): Promise<void> {
     const command = this.config.command ?? harnessSettings().dsh_command
-    const env = generateMcpBridgeEnv({
+    const server = acpBridgeServer({
       agentId: this.selfAgentId,
       token: this.config.token,
       baseUrl: this.config.baseUrl,
       bridgePath: this.config.mcpBridgePath,
-      extra: {
-        // 桥身份随进程环境注入:profile 级 mcp-client(patch 层)经 !!js 读取;
-        // 此 dsh 版本 session/new 不支持 mcpServers 参数,挂载走 profile 配置。
-        ...generateMcpBridgeEnv({ agentId: this.selfAgentId, token: this.config.token, baseUrl: this.config.baseUrl, bridgePath: this.config.mcpBridgePath }).bridgeEnv,
-        AW_BRIDGE_PATH: generateMcpBridgeEnv({ agentId: this.selfAgentId, token: this.config.token, baseUrl: this.config.baseUrl, bridgePath: this.config.mcpBridgePath }).bridgePath,
-        // provider/model 经环境传给 profile patch(!!js 读取):channel/agent config 驱动
+    })
+    const args = this.config.args ?? ['--profile', 'acp']
+    const client = new StdioJsonRpcClient({
+      name: 'dsh',
+      command,
+      args,
+      cwd: this.config.cwd ?? process.cwd(),
+      env: {
         ...(this.config.provider ? { AW_ACP_PROVIDER: this.config.provider } : {}),
         ...(this.config.model ? { AW_ACP_MODEL: this.config.model } : {}),
         ...(this.config.dshHome ? { DSH_HOME: this.config.dshHome } : {}),
         ...(this.config.apiKey ? { DEEPSEEK_API_KEY: this.config.apiKey } : {}),
       },
-    })
-    const client = new StdioJsonRpcClient({
-      name: 'dsh',
-      command,
-      args: this.config.args ?? ['--profile', 'acp'],
-      cwd: this.config.cwd ?? process.cwd(),
-      env: env.engineEnv,
       requestTimeoutMs: 60_000,
     })
     const pidRef = { pid: undefined as number | undefined }
@@ -503,24 +502,7 @@ export class DshAgentImpl extends BaseAgentImpl implements AgentInterface {
     })
 
     // ACP 握手
-    await client.request(DSH_ACP_METHODS.initialize, {
-      protocolVersion: 1,
-      clientCapabilities: {},
-    }, 30_000).catch(async (err: Error) => {
-      // 协议版本协商失败 → 显式版本重试一次
-      await client.request(DSH_ACP_METHODS.initialize, { protocolVersion: '2025-06-01', clientCapabilities: {} }, 30_000)
-        .catch(() => { throw err })
-    })
-
-    // 建会话(此版本不接受自定义 mcpServers;工具经 profile 级 mcp-client 挂载;
-    // ACP schema 要求 mcpServers 字段存在,传空数组)
-    const created = await client.request(DSH_ACP_METHODS.sessionNew, {
-      cwd: this.config.cwd ?? process.cwd(),
-      mcpServers: [],
-    }, 60_000) as Record<string, unknown>
-    const sid = created?.sessionId ?? created?.id
-    this.sessionId = typeof sid === 'string' ? sid : null
-    if (!this.sessionId) throw new Error('dsh session/new 未返回 sessionId')
+    this.sessionId = await openAcpSession(client, 'dsh', DSH_ACP_METHODS, this.config.cwd ?? process.cwd(), server)
 
     this.client = client
   }

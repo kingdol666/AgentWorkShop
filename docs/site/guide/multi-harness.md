@@ -13,7 +13,11 @@
 都是**常驻 ACP 会话**,不是无头 CLI 家族 —— 它们与 `dsh` 同型,审批走
 `session/request_permission` / `requestToolCallConfirmation`。
 
-当前未发布、未合并且待审查源码的兼容性边界：agent-token MCP 回程桥无法证明可信回合来源，危险工具及授权/派发等操作会被过滤并拒绝；插件工具须显式声明 `riskClass: 'read'` 才可通过这一层，其他治理检查仍适用。原生 omp 的工作或监督回合中止时会退役对应子进程，后续需要新进程。正常完成回合后，同一长活进程的迟到帧仍缺少可靠的逐回合来源，不能声称此问题已解决。详见 [MCP 参考](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/mcp.md)。
+成员令牌只能标识成员。执行正式任务时，平台会额外提供随本回合失效的凭证，允许获准的成员汇报进度、提交结果，并让当前会话负责人派发子任务。旧回合不能继续交付。该凭证不授予设备写入、节点授权或团队管理权限。 插件工具还必须声明 `riskClass: 'read'` 并通过其他治理检查。原生 omp 的工作或监督回合中止时会退役对应子进程，后续需要新进程。正常完成回合后，同一长活进程的迟到帧仍缺少可靠的逐回合来源，不能声称此问题已解决。详见 [MCP 参考](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/mcp.md)。
+
+### Gemini CLI 的环境检查
+
+如工作区已信任且桥启动时报缺少 `AW_AGENT_TOKEN`，先核对 CLI 对敏感变量的过滤策略。仅在专用、受信的执行环境中，由管理员在 `security.environmentVariableRedaction.allowed` 中加入变量名 `AW_AGENT_TOKEN`，保留原有过滤和禁止列表。该设置可能影响引擎的其他子进程，不要写入令牌值，也不要在共享工作区全局放行。详见 [Gemini CLI 配置](https://geminicli.com/docs/get-started/configuration-v1/)。若本机引擎不支持指定模型，应先换用支持该网关的适配器。
 
 ## aw-pi 内核的分发与离线安装
 

@@ -4,6 +4,7 @@ import { currentExecutionScope, type ExecutionScope } from './execution-scope'
 type Dispatch = (tool: string, args: Record<string, unknown>) => Promise<{ text: string, isError?: boolean }>
 interface DispatchTurn {
   scope: ExecutionScope
+  deliveryListed?: boolean
   sessionId: string | null
   role: 'lead' | 'worker'
   dispatch: Dispatch
@@ -33,6 +34,15 @@ export function mcpDispatchEnv(agentId: string): Record<string, string> {
   return key ? { AW_MCP_DISPATCH_TURN: key } : {}
 }
 
+// Some ACP clients discover servers only on the first prompt. Check at the
+// end of the turn, and only for a live assignment, never for chat or abort.
+export function missingMcpDeliveryTool(agentId: string): boolean {
+  const scope = currentExecutionScope()
+  const key = scope?.agentId === agentId && keys.get(scope)
+  const turn = key && turns.get(key)
+  return !!turn && !turn.deliveryListed
+}
+
 export function resolveMcpDispatch(key: string | undefined, member: {
   id: string
   channelId: string
@@ -54,6 +64,9 @@ export function resolveMcpDispatch(key: string | undefined, member: {
     || (tool === 'dispatch_task' && turn.role === 'lead' && !!turn.sessionId)
   return {
     allows,
+    noteListed(tools: readonly { name: string }[]) {
+      turn.deliveryListed = tools.some(tool => tool.name === 'complete_task')
+    },
     async invoke(tool: string, args: Record<string, unknown>) {
       if (!allows(tool)) return { text: '当前执行回合无权使用该工具。', isError: true }
       turn.scope.assertActive({ allowBudgetExhausted: tool === 'complete_task' })
