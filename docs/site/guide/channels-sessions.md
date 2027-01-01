@@ -193,3 +193,7 @@ Work item B ──▶ instance channel B (克隆 base lead) ──▶ session B 
 | 证据 | [`channel-multisession.json`](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-08-multisession-opt/channel-multisession.json) · [`harness-isolation.json`](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-08-full-acceptance/harness-isolation.json) · [`2026-11-09-full-acceptance`](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-09-full-acceptance/REPORT.md) |
 
 > 相关阅读：[Harness 控制台](/guide/harness-ui) · [Project 模式](/guide/projects) · [多 Harness Agent 团队](/guide/multi-harness)
+
+## 强制交接确认
+
+给会话负责人提交 goal 时，在 `modeConfig` 设置 `requiredWorkerIds: ["worker-id"]` 和 `requireHandoffAck: true`。成员先调用 `send_message_to_agent`，将 `require_reply` 设为 true，发送成果和核对依据，再正式交付。负责人用 `in_reply_to` 回复该条消息并验收。系统检查会话、收发双方、子任务及执行代次。额外成员不受此要求约束。正式回执只能证明发生了交接，质量须另行验收。

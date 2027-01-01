@@ -97,7 +97,7 @@ export function parameterPolarity(f: Judgment & {
       const before = Math.abs(assessment.preMean - target)
       const after = Math.abs(assessment.postMean - target)
       if (after >= before) return 'refute'
-      return after < tolerance ? 'support' : 'unknown'
+      return assessment.postMean > target - tolerance && assessment.postMean < target + tolerance ? 'support' : 'unknown'
     }
     default: return 'unknown'
   }

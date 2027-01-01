@@ -351,14 +351,21 @@ export function deriveOutcome(record: Pick<TuningRecordV1, 'assessments' | 'expe
   if (typeof effect !== 'number' || !Number.isFinite(effect)) return 'inconclusive'
   const dir = record.expected?.direction
   if (dir === 'band') {
+    if (!record.expected?.targetNodeId || a.targetNodeId !== record.expected.targetNodeId) return 'inconclusive'
     const lower = record.expected?.lower
     const upper = record.expected?.upper
-    const post = a.postMean
-    if (lower != null && upper != null && typeof post === 'number' && Number.isFinite(post)) {
-      if (post < lower || post > upper) return 'degraded'
-      return 'improved'
-    }
-    return 'inconclusive'
+    const { baselineMean: pre, postMean: post, ciLow, ciHigh } = a
+    if (lower == null || upper == null || pre == null || post == null || ciLow == null || ciHigh == null
+      || ![lower, upper, pre, post, ciLow, ciHigh].every(Number.isFinite) || lower >= upper || ciLow > ciHigh
+      || !((effect > 0 && ciLow > 0) || (effect < 0 && ciHigh < 0))
+      || Math.abs(post - pre - effect) > 1e-8 * Math.max(1, Math.abs(effect))) return 'inconclusive'
+    // 与参数经验判据一致：带内远离中心不可计作改善；接近但尚未进入目标带也不算达标。
+    const center = lower / 2 + upper / 2
+    const before = Math.abs(pre - center)
+    const after = Math.abs(post - center)
+    if (after > before) return 'degraded'
+    if (after === before || post <= lower || post >= upper) return 'inconclusive'
+    return 'improved'
   }
   if (dir !== 'increase' && dir !== 'decrease') return 'inconclusive'
   const mde = a.mde ?? record.expected?.mde

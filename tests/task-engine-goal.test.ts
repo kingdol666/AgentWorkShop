@@ -100,6 +100,50 @@ test('指定会话成员交付并由负责人验收，最后一个并行成员�
   assert.equal(engine.complete(root.id, evidence('已比对两个成员交付')).state, 'COMPLETED')
 })
 
+test('显式交接隔离代次、成员、会话、线程，不能凭消费状态、无关回复或失败消息验收', () => {
+  const { engine, repos } = harness()
+  const root = engine.create({
+    channelId: 'ch-1', sessionId: 's1', creatorId: 'user', assigneeId: 'lead',
+    title: '正式交接', description: encodeTaskMode('goal', { requiredWorkerIds: ['qa'], requireHandoffAck: true }, '核对'),
+  })
+  engine.transition(root.id, 'WORKING', 'user')
+  // Lead 可自行增派未列入交接约束的协作者，不能让其替代 QA 或阻断根任务结案。
+  const optional = engine.dispatch(root, { assigneeId: 'extra', title: '额外辅助' })
+  const child = engine.dispatch(engine.get(root.id)!, { assigneeId: 'qa', title: '核对' })
+  engine.transition(optional.id, 'WORKING', 'system')
+  engine.onChildCompleted(engine.complete(optional.id, evidence('辅助成果，无单独交接')))
+  assert.throws(() => engine.complete(root.id, evidence('仅有辅助成果')), { code: 'REQUIRED_WORKER_DELIVERY_MISSING' })
+  engine.transition(child.id, 'WORKING', 'system')
+  const deliver = () => engine.complete(child.id, evidence('核对交付'))
+  const attempt = () => engine.complete(root.id, evidence('收齐结果'))
+  const handoff = {
+    channelId: 'ch-1', fromAgentId: 'qa', toAgentId: 'lead', role: 'ROLE_AGENT', sessionId: 's1',
+    parts: [{ text: '已完成核对' }], metadata: { 'x-aw-handoff': child.id + '@0' },
+  }
+  repos.messages.create({ ...handoff, fromAgentId: 'dev' })
+  repos.messages.create({ ...handoff, sessionId: 'other' })
+  repos.messages.create({ ...handoff, metadata: { 'x-aw-handoff': child.id + '@1' } })
+  repos.messages.create({ ...handoff, state: 'dead' })
+  assert.throws(deliver, { code: 'WORKER_HANDOFF_MISSING' })
+  const msg = repos.messages.create({ ...handoff, state: 'consumed' })
+  engine.onChildCompleted(deliver())
+  const ack = { ...handoff, toAgentId: 'qa', fromAgentId: 'lead', metadata: { 'x-aw-in-reply-to': msg.id } }
+  repos.messages.create({ ...ack, fromAgentId: 'dev' })
+  repos.messages.create({ ...ack, sessionId: 'other' })
+  repos.messages.create({ ...ack, metadata: { 'x-aw-in-reply-to': randomUUID() } })
+  repos.messages.create({ ...ack, state: 'dead' })
+  repos.messages.create({ ...ack, parts: [{ text: ' ' }] })
+  assert.throws(attempt, { code: 'HANDOFF_ACK_MISSING' })
+  assert.throws(attempt, new RegExp(msg.id))
+  repos.messages.create(ack)
+  repos.messages.create({ ...handoff, state: 'dead' })
+  assert.throws(attempt, { code: 'WORKER_HANDOFF_MISSING' })
+  const last = repos.messages.create({ ...handoff, state: 'consumed' })
+  repos.messages.create({ ...ack, metadata: { 'x-aw-in-reply-to': last.id } })
+  assert.equal(attempt().state, 'COMPLETED')
+  assert.equal(attempt().state, 'COMPLETED')
+})
+
 function makeGoal(engine: InstanceType<typeof TaskEngine>, opts: { policy?: string } = {}) {
   const policy = opts.policy ? ` [policy:${opts.policy}]` : ''
   return engine.create({

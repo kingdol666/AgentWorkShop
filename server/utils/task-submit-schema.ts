@@ -6,6 +6,7 @@
  * z.object 默认 strip，导致 90 分钟种子任务仍按 15 分钟默认预算执行并被 ROOT_TIMEOUT。
  */
 import { z } from 'zod'
+import { handoverSchema } from '../services/workshop/verify/industrial-handover'
 import type { Part } from '../services/workshop/types/a2a'
 import { workspaceMentionsInputSchema } from '../services/workshop/sessions/workspace-context'
 import { requiredWorkerIdsSchema, stagesSchema } from '../services/workshop/runtime/execution-mode'
@@ -42,6 +43,7 @@ export const submitTaskSchema = z.object({
   parts: z.array(partSchema).optional(),
   mode: z.enum(['goal', 'loop', 'pipeline']).optional(),
   modeConfig: z.object({
+    industrialHandover: handoverSchema.optional(),
     intervalMs: z.number().int().min(100).max(86_400_000).optional(),
     maxIterations: z.number().int().min(1).max(10_000).optional(),
     maxDurationMs: z.number().int().min(1_000).max(86_400_000).optional(),
@@ -49,6 +51,7 @@ export const submitTaskSchema = z.object({
     /** goal:显式声明无交付目标(缺省 default=收口必须有真实交付物) */
     completionPolicy: z.enum(['default', 'no-deliverable']).optional(),
     requiredWorkerIds: requiredWorkerIdsSchema.optional(),
+    requireHandoffAck: z.boolean().optional(),
     stages: stagesSchema.optional(),
   }).optional(),
   /** HITL 直发目标(缺省自动路由 lead);@ 某成员下发任务 */

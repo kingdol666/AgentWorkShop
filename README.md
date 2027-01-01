@@ -30,9 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.12 (unreleased)**. [Download the previous release (0.39.11)](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.11).
+Current source version: **v0.39.13 (released 2027-01-01)**. [Download the Windows installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.13).
 
-**0.39.12**  Session leads keep permitted delegation tools when a prefab is bound. [Require formal contributions](./docs/site/en/guide/channels-sessions.md) from selected teammates before accepting a goal.
+**0.39.13**  Enable [team acknowledgements](./docs/site/en/guide/channels-sessions.md) per task. [Industrial handovers](./docs/site/en/guide/settling.md) separate trial history, current readings and settling checks.
 
 **New in 0.39.11**  Device changes invalidate old receipts. Tasks stay open while control approvals or execution results are pending. Configure a [maximum sample gap](./docs/site/en/guide/settling.md) per signal. Closing a batch stops its acquisition. Confirm equipment shutdown separately. [Changelog](./docs/site/en/guide/changelog.md)
 

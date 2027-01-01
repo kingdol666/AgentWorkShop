@@ -222,6 +222,28 @@ export function createMessageRepo(db: DatabaseSync) {
   }
 
   return {
+    /** 最新交接及反向实际投递的回执。不能以「已消费」推断确认，或复用重派前的旧消息。 */
+    handoff(channelId: string, sessionId: string, worker: string, lead: string, key: string) {
+      const row = db.prepare(`
+        SELECT id, state FROM messages
+        WHERE channel_id = ? AND session_id = ? AND from_agent_id = ? AND to_agent_id = ?
+          AND role = 'ROLE_AGENT' AND json_valid(metadata_json)
+          AND json_extract(metadata_json, '$."x-aw-handoff"') = ?
+        ORDER BY rowid DESC LIMIT 1
+      `).get(channelId, sessionId, worker, lead, key) as { id: string, state: string } | undefined
+      if (!row || row.state === 'dead') return
+      const ack = db.prepare(`
+        SELECT id FROM messages
+        WHERE channel_id = ? AND session_id = ? AND from_agent_id = ? AND to_agent_id = ?
+          AND role = 'ROLE_AGENT' AND state <> 'dead' AND json_valid(metadata_json)
+          AND json_extract(metadata_json, '$."x-aw-in-reply-to"') = ?
+          AND rowid > (SELECT rowid FROM messages WHERE id = ?)
+          AND json_valid(parts_json) AND length(trim(json_extract(parts_json, '$[0].text'))) > 0
+        LIMIT 1
+      `).get(channelId, sessionId, lead, worker, row.id, row.id) as { id: string } | undefined
+      return { id: row.id, ackId: ack?.id }
+    },
+
     /** 创建消息(state=pending,parts/metadata 序列化存储) */
     create(input: MessageCreateInput): MessageRow {
       const row = buildRow(input)

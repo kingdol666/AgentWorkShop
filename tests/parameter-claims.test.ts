@@ -19,7 +19,7 @@ delete process.env.AW_BENCH_MODE
 const { openWorkshopDb } = await import('../server/services/workshop/db/database')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
 const { createMemoryRepo } = await import('../server/services/workshop/db/memory.repo')
-const { recordParameterClaim, queryParameterExperience, buildParameterHandbook } = await import('../server/services/workshop/experience/claims')
+const { recordParameterClaim, queryParameterExperience, buildParameterHandbook, groupParameterEvidence } = await import('../server/services/workshop/experience/claims')
 const { getVersion, setVersionState } = await import('../server/services/workshop/experience/versions')
 
 const db = openWorkshopDb(join(process.env.AW_HOME!, 'param.sqlite'))
@@ -114,6 +114,23 @@ test('appending evidence preserves validated/active head state', () => {
   const deployed = queryParameterExperience(db, { lineId: 'L1', deployedOnly: true, scopeChannelIds: ['c1'], scopeLineIds: ['L1'] })
   assert.ok(deployed.length >= 1)
   assert.ok(deployed.every(i => i.deployment === 'active' || i.deployment === 'canary'))
+})
+
+test('经验按干预去重，候选、回退、跨修订和跨环境记录不能支持推荐', () => {
+  const [claim] = queryParameterExperience(db, { lineId: 'L1', scopeChannelIds: ['c1'], scopeLineIds: ['L1'] })
+  assert.ok(claim)
+  const a = { ...claim, environment: 'production' as const, judgeVerdict: 'keep' as const, lifecycle: 'validated', memoryStatus: 'validated', deployment: 'active', claimStatus: 'structured', polarity: 'support' }
+  const b = { ...a, interventionId: 'second-independent' }
+  const group = (items: typeof a[]) => groupParameterEvidence(items, () => 'production')
+  assert.equal(group([a, b])[0]?.best?.interventionId, a.interventionId)
+  assert.equal(group([a, { ...a }])[0]?.best, undefined)
+  assert.equal(group([a, { ...b, memoryStatus: 'candidate' }])[0]?.best, undefined)
+  assert.equal(group([a, { ...b, recipeRevision: '92' }]).length, 2)
+  assert.equal(groupParameterEvidence([a, b], () => 'simulation')[0]?.best, undefined)
+  const mixed = groupParameterEvidence([a, b, { ...b, judgeVerdict: 'rollback' }], () => 'production')[0]!
+  assert.equal(mixed.best, undefined)
+  assert.equal(mixed.negative.size, 1)
+  assert.equal(mixed.positive.size, 1)
 })
 
 test('parameter handbook is structured and cites interventions', () => {

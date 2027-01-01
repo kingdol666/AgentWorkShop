@@ -42,7 +42,7 @@ export interface GoalCompletionInput {
   /** 调用者与任务接收者可见的 DAQ 节点（绑定面并集） */
   allowedNodeIds: Set<string>
   nowMs?: number
-  /** 读数最大年龄（默认 60s；工业闭环复测通常 ≤ 数秒） */
+  /** 读数最大年龄（默认 3s；工业闭环复测通常 ≤ 数秒） */
   freshnessMs?: number
 }
 
@@ -140,7 +140,7 @@ function readReading(
     return { ok: false, reason: `节点 ${nodeId} 的独立读数缺少时间戳，无法判断新鲜度` }
   }
   const age = nowMs - reading.atMs
-  if (age < -5_000) {
+  if (age < 0) {
     return { ok: false, reason: `节点 ${nodeId} 的独立读数时间在未来（时钟异常），按未证实处理` }
   }
   if (age > freshnessMs) {
@@ -170,7 +170,7 @@ export function evaluateGoalCompletion(input: GoalCompletionInput): GoalCompleti
     }
   }
   const nowMs = input.nowMs ?? Date.now()
-  const freshnessMs = input.freshnessMs ?? 60_000
+  const freshnessMs = input.freshnessMs ?? 3000
   const target = readReading(verification.nodeId, input, nowMs, freshnessMs)
   if (!target.ok) return target
   if (Math.abs(target.value - band.target) > band.tol) {

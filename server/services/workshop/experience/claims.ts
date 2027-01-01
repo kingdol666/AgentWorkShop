@@ -408,6 +408,39 @@ export function queryParameterExperience(db: DatabaseSync, filter: ParameterExpe
   })
 }
 
+/** One count per intervention within one exact action, product, recipe revision and objective. */
+export function groupParameterEvidence(items: ParameterExperienceItem[], environmentFor: (lineId: string) => ParameterEnvironment) {
+  const groups = new Map<string, ParameterExperienceItem[]>()
+  for (const item of items) {
+    const key = JSON.stringify([
+      item.lineId, item.environment, item.productId, item.recipeId, item.recipeRevision,
+      item.nodeId, item.variable, item.unit, item.fromValue, item.toValue, item.targetNodeId,
+      item.targetMetric, item.targetDirection, item.targetValue, item.tolerance,
+    ])
+    const list = groups.get(key) ?? []
+    list.push(item)
+    groups.set(key, list)
+  }
+  const environments = new Map<string, ParameterEnvironment>()
+  return [...groups.values()].map((group) => {
+    const first = group[0]!
+    if (!environments.has(first.lineId)) environments.set(first.lineId, environmentFor(first.lineId))
+    const current = first.environment !== 'unknown' && first.environment === environments.get(first.lineId)
+    const sources = new Set(group.map(i => i.interventionId).filter(Boolean))
+    const negative = new Set(group.filter(i => i.polarity === 'refute' || i.judgeVerdict === 'rollback').map(i => i.interventionId))
+    const support = group.filter(i => i.interventionId && i.claimStatus === 'structured' && i.polarity === 'support'
+      && i.verdict === 'identifiable_effect' && i.judgeVerdict === 'keep' && i.memoryStatus === 'validated'
+      && i.lifecycle === 'validated' && ['active', 'canary'].includes(i.deployment) && !negative.has(i.interventionId))
+    const positive = new Set(support.map(i => i.interventionId))
+    let reason = ''
+    if (!current) reason = '环境不符，仅审计'
+    else if (negative.size) reason = '有回退或反例，禁止直接复用'
+    else if (!first.recipeId || !first.recipeRevision || !first.productId) reason = '缺少配方修订或产品，仅供参考'
+    else if (positive.size < 2 || positive.size !== sources.size) reason = '缺少一致的独立已部署支持，须复核'
+    return { first, structured: group.some(i => i.claimStatus === 'structured'), sources, negative, positive, decision: reason || '同条件重复支持，可复核', best: reason ? undefined : support[0] }
+  })
+}
+
 /**
  * 参数手册（确定性模板；Curator 的领域模板）。
  * 只汇总结构化主张；candidate 单独列为「待验证线索」，不可注入。
@@ -417,25 +450,20 @@ export function buildParameterHandbook(db: DatabaseSync, filter: ParameterExperi
   const structured = items.filter(i => i.claimStatus === 'structured')
   const eligible = (item: ParameterExperienceItem) => item.environment !== 'unknown'
     && item.environment === currentParameterEnvironment(db, item.lineId)
-  const byVar = new Map<string, ParameterExperienceItem[]>()
-  for (const item of structured) {
-    const key = `${item.lineId || '?'} / ${item.environment} / ${item.nodeName || item.nodeId}/${item.variable || '参数'}`
-    const list = byVar.get(key) ?? []
-    list.push(item)
-    byVar.set(key, list)
-  }
+  // A downgraded assessment can still carry a veto. Never discard it before grouping.
+  const groups = groupParameterEvidence(items, lineId => currentParameterEnvironment(db, lineId))
+    .filter(group => group.structured || group.negative.size)
   const lines: string[] = ['# 参数经验手册', '', `生成时间：${new Date().toISOString()}`, `主张 ${structured.length} 条 / 来源 ${new Set(structured.map(i => i.interventionId)).size} 个`, '']
   lines.push('## 1. 当前推荐')
-  if (byVar.size === 0) lines.push('暂无可验证的结构化参数主张。')
-  for (const [key, list] of byVar) {
-    const support = list.filter(i => eligible(i) && i.polarity === 'support' && i.verdict === 'identifiable_effect'
-      && i.memoryStatus === 'validated' && ['active', 'canary'].includes(i.deployment))
-    const refute = list.filter(i => eligible(i) && i.polarity === 'refute')
-    const best = support[0]
-    lines.push(`- **${key}**：${best ? `${best.direction === 'increase' ? '上调' : best.direction === 'decrease' ? '下调' : '保持'}（期望 ${best.effect != null ? best.effect.toPrecision(4) : '?'}${best.ciLow != null && best.ciHigh != null ? `，CI[${best.ciLow.toPrecision(3)}, ${best.ciHigh.toPrecision(3)}]` : ''}）` : '暂无正效应证据'}；支持 ${support.length} / 否证 ${refute.length}`)
+  if (!groups.length) lines.push('暂无可验证的结构化参数主张。')
+  lines.push('按筛选结果及返回上限汇总，须复核当前目标、工况和未筛选反例，不能直接下发。')
+  for (const { first: i, best, decision, positive, negative } of groups) {
+    const label = `${i.lineId || '?'} / ${i.environment} / ${i.productId || '?'} / ${i.recipeId || '?'}@v${i.recipeRevision || '?'} / ${i.nodeName || i.nodeId} ${i.fromValue ?? '?'}→${i.toValue ?? '?'} / ${i.targetMetric || i.targetNodeId}`
+    const advice = best ? `可复核历史干预 ${best.interventionId}，未判断调整方向` : '暂无正效应证据可推荐'
+    lines.push(`- **${label}**：${advice}；${decision}；已部署支持 ${positive.size} / 否证 ${negative.size}`)
   }
   lines.push('', '## 2. 有效区间与禁忌')
-  const refuted = structured.filter(i => eligible(i) && i.polarity === 'refute')
+  const refuted = items.filter(i => eligible(i) && (i.polarity === 'refute' || i.judgeVerdict === 'rollback'))
   if (refuted.length === 0) lines.push('暂无可分辨的负结论。')
   for (const item of refuted.slice(0, 20)) lines.push(`- 禁忌方向：${item.nodeName || item.nodeId} ${item.direction}（${item.fromValue ?? '?'}→${item.toValue}），${item.verdict === 'no_resolvable_effect' ? '该步幅下无可分辨效应' : '回退或偏离目标，不重复该调整'}`)
   lines.push('', '## 3. 配方修订历史')

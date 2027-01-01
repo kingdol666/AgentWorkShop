@@ -154,6 +154,15 @@ function interval(cfg: Policy, last: number): Decision {
     ? deny(`稳态保护：调节间隔至少 ${cfg.minIntervalSec}s，还需等待 ${wait}s。到时须重新检查稳态，不要连续提交。`)
     : pass()
 }
+// A missing/ambiguous write receipt cannot prove that a cached sample is post-write.
+export function settlingObservationStart(lineId: string, startedAt: string): number {
+  try {
+    if (busy.has(lineId)) return Number.POSITIVE_INFINITY
+    return Math.max(Date.parse(startedAt), anchor(lineId)) + 1
+  }
+  catch { return Number.POSITIVE_INFINITY }
+}
+
 export function checkSettlingInterval(lineId: string): Decision {
   try {
     const cfg = policy(lineId)

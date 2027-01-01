@@ -1,4 +1,11 @@
-## v0.39.12 — Session collaboration and acceptance (unreleased)
+## v0.39.13 — Live handovers and team acknowledgements (2027-01-01)
+
+- Industrial handovers recheck access, the active run, sample time and settling policy at completion. Platform observations and model commentary remain separate. Target verification rejects future readings and samples older than three seconds.
+- Trial counts use unique source IDs. Rollbacks veto positive recommendations. Moving farther from the target within a band no longer counts as improvement.
+- Session leads can require a handoff from each named worker and a matching reply before closure. This is opt-in.
+- The Windows x64 installer is unsigned. Verify it against the SHA-256 manifest.
+
+## v0.39.12 — Session collaboration and acceptance (2027-01-01)
 
 - Session leads keep authorized delegation tools with a prefab. Goals can require formal contributions from selected members. Fixed task ownership, receipts and duplicate broadcasts.
 - Pipeline stages retain descriptions and assignees. AW Pi stops automatic replay after repeated identical tool failures or truncated model output.

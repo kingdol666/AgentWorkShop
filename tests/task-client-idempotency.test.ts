@@ -244,6 +244,35 @@ test('指定 worker 必须属于本会话，基础成员映射到 clone，流水
   assert.ok(tasks().every(task => task.state === 'COMPLETED'), JSON.stringify(tasks().map(task => [task.title, task.state])))
 })
 
+test('交接确认仅在指定成员的目标任务启用，实际 A2A 回执可追溯', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const channelId = f.channel.id
+  const actor = { id: 'user-1', role: 'user' }
+  const workers = ['dev', 'qa'].map(name => f.repos.channelAgents.create({
+    channelId, templateId: null, name, harness: 'mock', role: 'worker', config: { delayMs: 5 },
+  }).id)
+  const { sessionId } = await f.manager.createChannelSession({ channelId, actor })
+  const common = { channelId, sessionId, actor, title: '双人交接' }
+  const modeConfig = { requiredWorkerIds: workers, requireHandoffAck: true }
+  assert.deepEqual(submitTaskSchema.parse({ ...common, modeConfig }).modeConfig, modeConfig)
+  await assert.rejects(f.manager.submitSessionTask({ ...common, modeConfig: { requireHandoffAck: true } }), { code: 'INVALID_WORKER_REQUIREMENT' })
+  const goal = await f.manager.submitSessionTask({ ...common, modeConfig })
+  assert.equal(extractTaskMode(goal)?.config.requireHandoffAck, true)
+  const tasks = () => f.manager.listSessionTasks(channelId, sessionId)
+  const until = Date.now() + 8_000
+  while (Date.now() < until && tasks().some(task => task.state !== 'COMPLETED')) await new Promise(resolve => setTimeout(resolve, 20))
+  assert.ok(tasks().every(task => task.state === 'COMPLETED'), JSON.stringify(tasks().map(task => [task.title, task.state, task.closeReason])))
+  const children = tasks().filter(task => task.parentId === goal.id)
+  assert.equal(children.length, 2)
+  for (const child of children) {
+    assert.ok(f.repos.messages.handoff(channelId, sessionId, child.assigneeId, goal.assigneeId, child.id + '@0')?.ackId)
+  }
+})
+
 test('REST 直发:同 clientTaskId 重复提交返回同一任务,仅一行根', async (t) => {
   const f = fixture()
   t.after(async () => {
