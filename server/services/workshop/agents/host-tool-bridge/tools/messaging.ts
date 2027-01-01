@@ -51,6 +51,9 @@ export async function handleSendMessageToAgent(
   try {
     const sent = await ws.sendMessage({ toAgentId, parts: [{ text: message }], metadata })
     if (inReplyTo === replyCtx?.messageId) state.replyContext = null
+    if (sent.metadata?.['x-aw-team-archived'] === 'true') {
+      return { text: `消息 ${sent.messageId} 已归档。未触发对方执行或确认已读。若需返工，请由负责人重新派发正式任务。` }
+    }
     const triggerNote = inReplyTo
       ? `(回复 ${inReplyTo.slice(0, 8)}…,已投递至对方信箱)`
       : metadata['x-aw-require-reply'] === 'true' ? '(已要求对方回复)' : ''
@@ -223,7 +226,9 @@ export async function handleReadChannelMail(args: Record<string, unknown>, ws: A
     const label = m.metadata?.['x-aw-task-kind'] === 'assign'
       ? '[任务指派]'
       : m.metadata?.['x-aw-msg-priority'] === 'immediate' ? '[实时]' : '[协作]'
-    const state = { pending: '待消费', consuming: '处理中', consumed: '已消费', dead: '投递失败' }[m.state]
+    const state = m.metadata?.['x-aw-team-archived'] === 'true'
+      ? '仅归档，未执行'
+      : { pending: '待消费', consuming: '处理中', consumed: '已消费', dead: '投递失败' }[m.state]
     const receipt = m.metadata?.['x-aw-require-reply'] === 'true'
       ? replied.has(m.messageId) ? '，已回复' : '，本页未见回复'
       : ''
@@ -253,10 +258,11 @@ export async function handleBroadcastMessage(
   // 收到而 LLM 见错重试 → 重复投递。改为逐个收集结果,如实回报送达/失败名单,
   // 失败者建议单点补发而非全量重试。
   const delivered: string[] = []
+  const archived: string[] = []
   const failed: string[] = []
   for (const agent of others) {
     try {
-      await ws.sendMessage({
+      const sent = await ws.sendMessage({
         toAgentId: agent.id,
         parts: [{ text: message }],
         metadata: {
@@ -264,15 +270,17 @@ export async function handleBroadcastMessage(
           ...(state.sessionId ? { 'x-aw-session-id': state.sessionId } : {}),
         },
       })
-      delivered.push(agent.id)
+      if (sent.metadata?.['x-aw-team-archived'] === 'true') archived.push(agent.id)
+      else delivered.push(agent.id)
     }
     catch {
       failed.push(agent.id)
     }
   }
   const parts = [`广播完成:送达 ${delivered.length}/${others.length} 个 agent(priority=${priority})`]
+  if (archived.length) parts.push(`仅归档、未触发执行 ${archived.length} 个：${archived.map(id => id.slice(0, 8)).join('、')}`)
   if (failed.length) {
     parts.push(`失败 ${failed.length} 个:${failed.map(id => id.slice(0, 8)).join('、')} —— 请用 send_message_to_agent 对失败者单点补发,不要重复全量广播`)
   }
-  return { text: parts.join('\n'), isError: delivered.length === 0 && others.length > 0 }
+  return { text: parts.join('\n'), isError: delivered.length === 0 && failed.length > 0 }
 }

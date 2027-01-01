@@ -244,6 +244,8 @@ export abstract class BaseAgentImpl implements AgentInterface {
     if (this.turnScope?.scope !== scope) return
     const { controller } = this.turnScope
     this.turnScope = undefined
+    // 自动回执票据只属于本回合，不能把下个任务发给同一人的新消息挂到旧线程。
+    this.toolState.replyContext = null
     controller.abort(new ExecutionTurnSettled('agent turn ended'))
   }
 
@@ -296,7 +298,8 @@ export abstract class BaseAgentImpl implements AgentInterface {
     const kind = request.message.metadata?.['x-aw-task-kind']
     const taskId = request.taskId ?? request.message.metadata?.['x-aw-task-id']
     const execute = kind === 'assign' || (kind === 'child-completed' && !!ctx.session && !!ctx.executionScope)
-    if (execute && ctx.role === 'worker'
+    const teamPeer = !kind && !!request.message.metadata?.['x-aw-team-goal']
+    if ((teamPeer || (execute && ctx.role === 'worker'))
       && (!ctx.executionScope || !taskId || ctx.executionScope.taskId !== taskId)) {
       throw new Error('assigned task requires a matching execution lease')
     }
@@ -312,28 +315,30 @@ export abstract class BaseAgentImpl implements AgentInterface {
     this.toolState.sourceChatDeliveryId = sourceChatDeliveryId
     // session 作用域贯通:memory 工具(save/search)在回合内使用当前 session id
     this.toolState.sessionId = request.session?.id ?? null
-    const externalAssignment = execute && ctx.role === 'worker' && this.harnessId !== 'aw-pi' && this.harnessId !== 'omp'
+    const externalAssignment = (execute || teamPeer) && ctx.role === 'worker' && this.harnessId !== 'aw-pi' && this.harnessId !== 'omp'
     const retire = externalAssignment && ['claude', 'opencode', 'codex', 'dsh', 'hermes', 'qwen'].includes(this.harnessId)
       ? (this as AgentInterface).dispose?.bind(this)
       : undefined
     try {
       scope.assertActive()
+      if (externalAssignment) {
+        // A task-bound review gets its own MCP grant, never a previous turn's authority.
+        await retire?.()
+        openMcpDispatchTurn(scope, ctx.session?.id ?? null, this.identityRole(), (tool, args) =>
+          this.dispatchTurnHostTool(tool, args, scope, scope.taskId))
+      }
       if (execute && ctx.role === 'worker') {
-        if (externalAssignment) {
-          // Never give a reused process the next turn's authority. The handoff carries the root task.
-          await retire?.()
-          openMcpDispatchTurn(scope, ctx.session?.id ?? null, this.identityRole(), (tool, args) =>
-            this.dispatchTurnHostTool(tool, args, scope, scope.taskId))
-        }
         yield* this.scopedTurn(this.workerTurn(request, ctx), scope)
         return
       }
       if (!kind && (request.fromAgentId || request.message.metadata?.['x-aw-from-label'])) {
+        if (teamPeer) this.toolState.currentTaskId = scope.taskId!
         yield* this.scopedTurn(this.peerTurn(request, ctx), scope)
         return
       }
     }
     finally {
+      if (teamPeer) this.toolState.currentTaskId = null
       this.toolState.sourceChatMessageId = null
       this.toolState.sourceChatDeliveryId = null
       this.toolState.sessionId = null
