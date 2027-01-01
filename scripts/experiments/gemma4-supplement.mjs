@@ -119,7 +119,10 @@ const step = (id, name, pass, detail) => {
 
 // ---------- 主流程 ----------
 async function main() {
-  const token = readFileSync('C:/Users/87287/AppData/Local/Temp/aw-gemma4-pipeline/token.txt', 'utf8').trim()
+  const root = process.env.AW_GEMMA4_RUN_ROOT?.trim()
+  if (!root) throw new Error('请将 AW_GEMMA4_RUN_ROOT 指向本次 gemma4-pipeline 的 --root 目录')
+  const token = readFileSync(join(root, 'token.txt'), 'utf8').trim()
+  if (!token) throw new Error('本轮验收凭据为空')
   const t0 = Date.now()
   const CH = 'ce1bfe22-91d8-4f44-ac66-24bb1f1acbda' // 通用频道(lead+worker)
   const LINE_CH = '09868f2a-6efb-4e41-90cc-22f912610798' // 绑线频道
