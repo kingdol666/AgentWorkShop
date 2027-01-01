@@ -161,6 +161,28 @@ for (const failedLast of [true, false]) {
   })
 }
 
+test('失败后直接重派原任务会重新等待，交付后给会话负责人一条验收通知', async (t) => {
+  const f = await setup(t)
+  const a = await f.dispatch(f.dev, '开发')
+  f.finish((await f.dispatch(f.qa, '测试')).id)
+  f.fail(a.id)
+  await Promise.resolve()
+  assert.equal(f.engine.get(f.root.id)?.state, 'WORKING')
+  const pending = () => f.repos.messages.listPendingByChannelAgent(f.channelId, f.leader).filter(m => m.taskId === f.root.id)
+  assert.equal(pending().length, 1)
+  f.repos.messages.consumePendingByTask(f.root.id)
+  const retried = await f.manager.reassignTask(f.channelId, f.leader, a.id, f.dev)
+  assert.equal(retried.retryCount, 1)
+  assert.equal(f.engine.get(f.root.id)?.state, 'WAITING')
+  assert.equal(pending().length, 0)
+  f.finish(a.id)
+  await Promise.resolve()
+  assert.equal(f.engine.get(f.root.id)?.state, 'WORKING')
+  assert.equal(pending().length, 1)
+  assert.equal(JSON.parse(pending()[0]!.metadataJson!)['x-aw-child-task-id'], a.id)
+  assert.equal(f.engine.complete(f.root.id, evidence).state, 'COMPLETED')
+})
+
 test('同一执行者运行中重派不打断在途任务或发出第二次唤醒', async (t) => {
   const f = await setup(t)
   const a = await f.dispatch(f.dev, '开发')

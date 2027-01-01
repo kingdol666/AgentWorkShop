@@ -240,7 +240,16 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
       }
       catch { /* 极简替身缺 update 时忽略:最坏回到旧行为 */ }
     }
-    if (isRetry) this.transition(taskId, 'ASSIGNED', previousAssigneeId)
+    if (isRetry) {
+      this.transition(taskId, 'ASSIGNED', previousAssigneeId)
+      // 负责人已消费失败通知时，原分支重试也要恢复等待，交付后才能再次唤醒验收。
+      const parent = task.sessionId && task.parentId ? this.get(task.parentId) : undefined
+      if (parent?.state === 'WORKING' && !parent.parentId && parent.source !== 'project'
+        && parent.sessionId === task.sessionId && parent.channelId === task.channelId
+        && extractTaskMode(parent)?.config.requiredWorkerIds?.includes(previousAssigneeId)) {
+        this.transition(parent.id, 'WAITING', parent.assigneeId)
+      }
+    }
     // 旧 assignee 队列中的 assign 投递已过期:作废后仅向新 assignee 投递
     this.repos.messages.consumePendingByTask(taskId)
     this.deliverTaskMessage({
