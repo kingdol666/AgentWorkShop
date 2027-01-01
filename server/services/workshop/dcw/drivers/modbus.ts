@@ -60,6 +60,7 @@ export async function modbusWrite(input: DcwWriteInput): Promise<DcwWriteResult>
   conn.lastUsed = Date.now()
   // 连接级排队:等当前数采读/其它事务完成后执行(采/控共用链路,写不再因忙被 409 拒绝)
   return withModbusConn(conn, async (): Promise<DcwWriteResult> => {
+    input.beforeSend?.()
     try {
       await conn.client.writeRegisters(offset, words)
       // 回读校验:同址读回 → 解码 → 换算回工程量 → 容差比较

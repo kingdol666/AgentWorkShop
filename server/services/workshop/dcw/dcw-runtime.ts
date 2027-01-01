@@ -9,6 +9,9 @@
 import { AppError, ErrorCodes } from '../../../utils/errors'
 import type { DcwNode } from './dcw-node'
 import { assertWithinLimits } from './param-limits'
+import { canHoldNode } from './line-run-command'
+import { getActiveLineRun } from './line-run'
+import { checkHardLimits, checkLiveGate } from './recipe-write-guard'
 import type { ExecutionScope } from '../agents/execution-scope'
 import type { WriteAckLevel, DcwWriteMeta } from '../../../../shared/dcw-protocol'
 
@@ -84,6 +87,8 @@ export interface DcwReadOutcome {
 export class DcwNodeRuntime {
   private writing = false
   private lastHoldAt = 0
+  // 仅本次进程内成功下发后授权。批次对象、设备绑定和目标值不能从历史快照恢复。
+  private hold: { run: ReturnType<typeof getActiveLineRun>, target: string, value: number } | null = null
   /** 保写被限界拒绝的最近告警时刻(节流,避免每拍刷日志) */
   private holdBlockedAt = 0
   /** 周期读节拍 + 在飞互斥(读事务不与写事务互斥,但同节点读不重入) */
@@ -97,8 +102,20 @@ export class DcwNodeRuntime {
     private readonly host: DcwRuntimeHost,
   ) {}
 
+  private holdTarget(): string {
+    const node = this.node
+    const run = getActiveLineRun(node.lineId)
+    return JSON.stringify([dcwBindingVersion(node), node.lineId, run?.runId, run?.recipeId, run?.productId,
+      node.driver, node.driverConfig, node.deviceBindingId, node.deviceIds, node.transform, node.min, node.max, node.holdIntervalMs])
+  }
+
+  revokeHold(): void {
+    this.hold = null
+  }
+
   /** 元数据变更后重置保写/周期读节拍 */
   rearm(): void {
+    this.revokeHold()
     this.lastHoldAt = 0
     this.lastReadTick = 0
   }
@@ -123,13 +140,24 @@ export class DcwNodeRuntime {
     if (this.writing || node.state === 'writing') {
       throw new AppError(409, ErrorCodes.CONFLICT, `通道「${node.name}」写入进行中,请稍后重试`)
     }
+    const run = getActiveLineRun(node.lineId)
+    const target = this.holdTarget()
+    this.revokeHold()
     this.writing = true
     node.state = 'writing'
     // 只记「尝试」;成功时间由 applyWriteResult 在设备证实后写入
     node.lastAttemptAt = new Date().toISOString()
     try {
       // D8 基准消融:no-readback/ungated 臂由 write() 传入 MAX 容差 → 回读差异不再致败(假成功语义)
-      return await this.host.executeWrite(node, eng, toleranceOverride ?? writeTolerance(node), recipeRunId, executionScope, onDriverStart, meta)
+      const result = await this.host.executeWrite(node, eng, toleranceOverride ?? writeTolerance(node), recipeRunId, executionScope, onDriverStart, meta)
+      // transport/echo 仍由 holdBlocked 等待独立观测证实；控制命令永不保写。
+      if (result.ok && !meta?.controlCommand && node.value != null && this.host.running() && node.enabled
+        && (node.lineId ? run && run === getActiveLineRun(node.lineId) : process.env.AW_HOLD_UNASSIGNED === '1')
+        && this.holdTarget() === target) {
+        this.hold = { run, target, value: node.value }
+        this.lastHoldAt = Date.now()
+      }
+      return result
     }
     catch (err) {
       // 执行链抛错(异常不流向 outcome):状态机必须离开 writing,否则通道永久 409
@@ -147,55 +175,44 @@ export class DcwNodeRuntime {
    *  (仅与在飞读互斥),failures 只记 lastReadError 不改写状态机。 */
   tick(now: number): void {
     const node = this.node
-    // 保写心跳:仅对已设定过的节点生效(尚无设定值无可保持)。
-    // 必须与手动/配方写共享同一在飞闸门 —— 早先此处直调 host.executeWrite 绕过了 write() 的
-    // writing 互斥,心跳可与用户下发并发落到同一通道:驱动层交错、后到者覆盖先到者,
-    // 且 dcw-controller 的 prevValue 采样跨 await,会把过期值记进回滚账本导致回滚点错位。
-    // 语义:写冲突时心跳**跳过本拍**(不排队、不补发),下一拍自然重试 —— 保写是幂等重下发。
-    if (!this.writing && node.enabled && !node.holdBlocked && node.value != null && node.state !== 'writing') {
-      const hold = node.holdIntervalMs ?? this.host.defaults().holdIntervalMs
-      // P0-1 保写产线门:绑定产线的节点仅在产线活动(有运行批次窗口)时保写,停线即挂起,
-      // 开线后下一拍自然恢复(10-07 事故根因④:停线不挂起心跳,残留节点持续直写)。
-      // 2026-10-28:未分配产线的节点不再默认豁免 —— 删线(purge=false)会把 lineId 置空,
-      // 旧逻辑因此让已下线产线的设定值被永久重写。现在必须显式 AW_HOLD_UNASSIGNED=1 才保写。
-      const lineGate = node.lineId ? this.host.lineActive(node.lineId) : process.env.AW_HOLD_UNASSIGNED === '1'
-      if (hold && hold > 0 && now - this.lastHoldAt >= hold && lineGate) {
-        // 2026-10-28:保写心跳也过四层限界(含配方窗)。此前只查在飞闸门,操作员收窄量程/
-        // 换配方后可写被拒、心跳却按旧值持续重写 PLC。
-        let withinLimits = true
-        try {
-          assertWithinLimits(node, node.value!, { includeSoft: true, skipRecipe: false })
+    const hold = this.hold
+    const interval = node.holdIntervalMs ?? this.host.defaults().holdIntervalMs
+    if (hold && !hold.run?.starting && interval > 0 && now - this.lastHoldAt >= interval && !this.writing && !node.holdBlocked
+      && node.enabled && node.state !== 'writing' && node.value != null) {
+      const current = () => this.hold === hold && this.host.running() && node.enabled
+        && node.value === hold.value && this.holdTarget() === hold.target && canHoldNode(node)
+        && (node.lineId ? hold.run === getActiveLineRun(node.lineId) && this.host.lineActive(node.lineId) : process.env.AW_HOLD_UNASSIGNED === '1')
+      if (!current()) this.revokeHold()
+      else {
+        this.lastHoldAt = now
+        this.writing = true
+        const previousState = node.state
+        node.state = 'writing'
+        const check = () => {
+          if (!current() || node.state !== 'writing') throw new Error('保写授权、批次或设备绑定已变更')
+          const limits = checkHardLimits(node, hold.value)
+          if (!limits.ok) throw new Error(limits.message)
+          assertWithinLimits(node, hold.value, { includeSoft: true, skipRecipe: false })
         }
-        catch (err) {
-          withinLimits = false
-          if (now - this.holdBlockedAt > 60_000) {
-            this.holdBlockedAt = now
-            console.warn(`[dcw] 保写心跳被限界拒绝(跳过本拍):${node.name}(${node.id}) ${err instanceof Error ? err.message : String(err)}`)
-          }
-        }
-        if (!withinLimits) {
-          // 不写,但周期读继续(下方读路径与本块独立)
-        }
-        else {
-          this.lastHoldAt = now
-          this.writing = true
-          node.state = 'writing'
-          const binding = dcwBindingVersion(node)
-          const value = node.value
-          // tick 是同步节拍(由 sweep 同步调用),这里 fire-and-forget 但**全程持锁**,
-          // 保证与 write() 互斥;finally 里收敛状态并释放闸门。
-          void Promise.resolve()
-            .then(() => {
-              if (binding !== dcwBindingVersion(node) || !this.host.running() || !node.enabled
-                || node.holdBlocked || node.value !== value || node.state !== 'writing') return
-              return this.host.executeWrite(node, value, writeTolerance(node), null)
-            })
-            .catch(() => { /* 保写失败不抛出:下一拍重试 */ })
-            .finally(() => {
-              this.writing = false
-              if (node.state === 'writing') node.state = 'error'
-            })
-        }
+        // 心跳与显式设定共用在飞锁，现场检查返回后和进入驱动时均重新核对。
+        void checkLiveGate(node.lineId, true)
+          .then((gate) => {
+            if (!gate.ok) throw new Error(gate.message)
+            if (node.holdBlocked) throw new Error('保写已暂停')
+            check()
+            // executeWrite 进入驱动前会先设置本次尝试的保写锁。
+            return this.host.executeWrite(node, hold.value, writeTolerance(node), null, undefined, check)
+          })
+          .catch((err) => {
+            if (now - this.holdBlockedAt > 60_000) {
+              this.holdBlockedAt = now
+              console.warn(`[dcw] 保写心跳已跳过:${node.name}(${node.id}) ${err instanceof Error ? err.message : String(err)}`)
+            }
+          })
+          .finally(() => {
+            this.writing = false
+            if (node.state === 'writing') node.state = previousState
+          })
       }
     }
     // 周期读:被动观测,不依赖写过、不与写在飞互斥(仅同节点读串行)。

@@ -9,6 +9,7 @@ import { recipeDefinitionHash } from './recipe-snapshot'
 import { describeDcwReading } from './readout'
 import type { ChannelSessionExecutionScope } from '../host-tool-bridge/types'
 import { countPersistedRunSamples, getActiveLineRun } from '../../dcw/line-run'
+import { readLineFieldHealth } from '../../dcw/recipe-write-guard'
 import { getLineDriftState } from '../../dcw/drift-watchdog'
 import { getAgentNodeBindingRepo } from '../node-bindings.repo'
 import { getDaqNodeRepo } from '../../daq/daq-node.repo'
@@ -533,15 +534,20 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
   const sections: string[] = []
   for (const lid of lineIds) {
     const line = getDcwLineRepo().byId(lid)
+    const health = await readLineFieldHealth(lid)
     const run = getActiveLineRun(lid)
     const recipe = run?.recipeId ? getDcwController().listRecipes().find(r => r.id === run.recipeId) : undefined
     const parts: string[] = []
-    parts.push(`■ 产线 ${line?.name ?? lid}(${lid})${lineTag(lid, scope)} · 状态:${run ? '运行中' : '待机/停线'}`)
+    parts.push(`■ 产线 ${line?.name ?? lid}(${lid})${lineTag(lid, scope)} · ${run?.starting ? '批次开启中' : run ? '有活动批次' : '无活动批次'}`)
+    const codes = health.status === 'unknown' ? '' : `（state=${health.state ?? '未知'}, tripCode=${health.tripCode ?? '未知'}）`
+    const warning = health.status === 'fault' ? '。⚠ 受监测过程值无效，可能已冻结，禁止据此判读或调参。' : ''
+    parts.push(`  设备实测工况：${health.message}${codes}${warning}`)
     // 场景描述(产线/产品的本体说明;不透出则 Agent 不知道这条线是干什么的)
     if (line?.description?.trim()) parts.push(`  场景说明: ${line.description.trim().slice(0, 220)}`)
     if (run) {
-      const tagged = countPersistedRunSamples(run.runId) ?? run.taggedSamples
-      parts.push(`  活动批次 ${run.runId.slice(0, 8)} · 产品「${run.productName}」(${run.productId}) · 开跑 ${run.startedAt.slice(11, 19)} · 已打标 ${tagged} 样本`)
+      const persisted = countPersistedRunSamples(run.runId)
+      const count = persisted == null ? `暂计打标 ${run.taggedSamples}` : `已入库 ${persisted}`
+      parts.push(`  ${run.starting ? '待开启批次' : '活动批次'} ${run.runId.slice(0, 8)} · 产品「${run.productName}」(${run.productId}) · 开批 ${run.startedAt.slice(11, 19)} · ${count} 样本`)
       const drift = getLineDriftState(lid)
       if (drift?.status === 'drifted') {
         const list = drift.drifted.slice(0, 6).map(d => `${d.nodeName} ${d.expected}→${d.actual ?? '?'}`).join('; ')
@@ -602,11 +608,14 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
       const good = recipe.lastGoodRunId ? getDcwRecipeRepo().runById(recipe.lastGoodRunId) : undefined
       parts.push(`  已知良好批次:${good ? `${good.id.slice(0, 8)}(${good.startedAt.slice(0, 19).replace('T', ' ')})` : '未标记'};当前参数版本 v${recipe.version ?? 1}`)
     }
+    else if (run) {
+      parts.push('  当前批次的配方定义不可用，请核对配方记录。')
+    }
     else {
       // 无活动批次:列出该产线的配方定义(产线未开跑也有配方上下文)
       const lineRecipes = getDcwController().listRecipes().filter(r => r.lineId === lid).slice(0, 3)
       if (lineRecipes.length === 0) {
-        parts.push('  当前无活动配方(产线未开跑;该产线也暂无配方定义)')
+        parts.push('  该产线暂无配方定义。')
       }
       else {
         parts.push(`  当前无活动批次;产线已有 ${lineRecipes.length} 个配方定义(开跑时绑定):`)
@@ -626,7 +635,7 @@ export async function toolLineContext(agentId: string, args: { line_id?: string 
     sections.push(parts.join('\n'))
   }
   return {
-    text: `你控制的产线全景(${sections.length} 条):\n\n${sections.join('\n\n')}\n\n说明:配方目标=开跑批次冻结的工艺窗口;PLC 回读=新鲜的独立设备读数;下发值=平台设定值(不是回读);(频道绑定,只读)= 该线来自频道绑定的只读授权,可看日志/配方/状态,参数下发仍需节点授权;产线配方管理权= 已授予该线全部配方操作权(下发范围受数控节点绑定约束)。把验证过的最佳参数固化到配方用 recipe_update;回退配方到稳定版本用 recipe_rollback;逐节点参数变更史用 dcw_journal;配方版本史用 recipe_versions。`,
+    text: `你控制的产线全景(${sections.length} 条):\n\n${sections.join('\n\n')}\n\n说明:配方目标=开跑批次冻结的工艺窗口;PLC 回读仅说明控制器读值，不能单独证明设备运行或现场测量有效;下发值=平台设定值(不是回读);(频道绑定,只读)= 该线来自频道绑定的只读授权,可看日志/配方/状态,参数下发仍需节点授权;产线配方管理权= 已授予该线全部配方操作权(下发范围受数控节点绑定约束)。把验证过的最佳参数固化到配方用 recipe_update;回退配方到稳定版本用 recipe_rollback;逐节点参数变更史用 dcw_journal;配方版本史用 recipe_versions。`,
   }
 }
 

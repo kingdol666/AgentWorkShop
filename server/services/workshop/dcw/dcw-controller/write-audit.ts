@@ -68,6 +68,7 @@ export function recordDcwWriteOps(args: {
   })
   // 插件钩子:写控 ACK 观察(与运维入册同点同去重节流)
   emitDcwWrite({ nodeId: args.id, name: args.node.name, eng: args.eng, prevValue: args.prevValue, ok: args.outcome.ok, source: args.src, lineId: args.node.lineId ?? '', at: new Date().toISOString() })
+  if (args.meta?.controlCommand) return null // 设备运行命令不属于工艺调参干预。
   // v34 干预台账(科学探索计划 P2):全路径单点入册(与运维日志同点同去重节流)。
   // 只记已受理下发;拒绝路径沿上方 recordOps 的 dcw.write.rejected 审计,不入台账。
   // recordIntervention 内部自吞异常(台账失败绝不改变写结果语义)。

@@ -110,6 +110,10 @@ for (const interrupted of [false, true]) {
       driverConfig: { key }, min: 0, max: 1, readIntervalMs: 0,
     }))
     mockState.__dcwMockPlc!.set(key, 1)
+    process.env.AW_LINE_RUN_COMMANDS = JSON.stringify({ [lineId]: 'dw-' + key })
+    t.after(() => {
+      delete process.env.AW_LINE_RUN_COMMANDS
+    })
     if (interrupted) recordSettlingAction(lineId, undefined, false)
     const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
     const run = await ctrl.lineStart(lineId, recipe.id, { source: 'manual', actor: 'operator' })

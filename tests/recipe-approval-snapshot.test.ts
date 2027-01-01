@@ -1019,7 +1019,7 @@ test('uncertain in-flight transport failure blocks heartbeat through restart unt
   })
   recoveredRuntime.tick(Date.now())
   await new Promise(resolve => setTimeout(resolve, 0))
-  assert.equal(holdWrite.mock.callCount(), 1, 'physically verified recovery permits hold again')
+  assert.equal(holdWrite.mock.callCount(), 0, 'a restart must not replay a previously verified setpoint')
 })
 
 test('transport-ack write releases the hold only after the observed DAQ follows the target', async (t) => {
@@ -1038,7 +1038,7 @@ test('transport-ack write releases the hold only after the observed DAQ follows 
   assert.equal(node.holdBlocked, false, 'observed DAQ following the target must release the hold')
   assert.equal(node.lastError, null)
   assert.equal(DcwNode.fromRow(node.toRow()).holdBlocked, false, 'the release must persist in the snapshot')
-  // 保写心跳恢复:解除后按 holdIntervalMs 重下发
+  // 观测证据可恢复当前进程的保写，重启不得继承该资格。
   const holdWrite = t.mock.fn(async () => ({ ok: true, message: 'hold write', raw: null, readback: null }))
   const runtime = new DcwNodeRuntime(DcwNode.fromRow(node.toRow()), {
     running: () => true,
@@ -1049,7 +1049,7 @@ test('transport-ack write releases the hold only after the observed DAQ follows 
   })
   runtime.tick(Date.now())
   await new Promise(resolve => setTimeout(resolve, 0))
-  assert.equal(holdWrite.mock.callCount(), 1, 'observation-verified recovery permits hold again')
+  assert.equal(holdWrite.mock.callCount(), 0, 'observation evidence cannot restore hold authority across restart')
 })
 
 test('transport-ack hold stays blocked with a surfaced reason when the observation never follows', async (t) => {

@@ -97,6 +97,19 @@ test('整批已回读且每个改动节点判定 keep 后才能成为 lastGood',
   assert.equal(recipes.markGood(recipe.id, run.id).lastGoodRunId, run.id)
 })
 
+test('判读回执按整批实际 lastGood 标记报告，区分配方定义固化', async () => {
+  const { toolDcwJudge } = await import('../server/services/workshop/agents/industrial/dcw-judge-tools')
+  const { a, b, recipe, run } = fixture('judge-receipt')
+  const judge = (id: string) => toolDcwJudge(actor, { record_id: id, verdict: 'keep', reason: '已复测' })
+  const first = await judge(a)
+  assert.match(first.text, /本批次未标记 lastGood/)
+  assert.equal(recipe.lastGoodRunId, null)
+  const second = await judge(b)
+  assert.match(second.text, /本批次已标记 lastGood/)
+  assert.equal(recipe.lastGoodRunId, run.id)
+  assert.match(second.text, /未固化配方/)
+})
+
 test('已写、同值并独立回读的节点无需新增优化记录', () => {
   const { a, recipe, run } = fixture('same', true)
   keep(a)

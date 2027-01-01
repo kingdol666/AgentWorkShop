@@ -3,10 +3,9 @@
  * (拆分层,承 DcwControllerRecipes;方法体与原文件逐行一致)
  */
 import { DcwControllerRecipes } from './recipes'
-import type { SettlingBatch } from './write'
+import type { RunCommandSnapshot, SettlingBatch } from './write'
 import { beginSettlingDispatch, checkSettlingInterval, recordSettlingAction, settlingEnabled } from '../settling-gate'
 import type { DcwWriteMeta, LineInput, LineQueryOpts, LineQueryResult, LineRunState, LineView, RecipeRunView, RecipeView } from '../../../../../shared/dcw-protocol'
-import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { clearActiveLineRun, countPersistedRunSamples, getActiveLineRun, getAllActiveLineRuns, setActiveLineRun } from '../line-run'
 import { daqRuntimeSettings } from '../../settings'
@@ -22,26 +21,6 @@ import { clearDriftState, getLineDriftState } from '../drift-watchdog'
 export abstract class DcwControllerLines extends DcwControllerRecipes {
   listLines(): LineView[] {
     return getDcwLineRepo().all()
-  }
-
-  /**
-   * 解析产线的「运行命令」控制节点(MW0 运行字;1=运行 / 0=停机)。
-   * 不硬编码节点 id:按节点名称/语义备注关键字在本产线节点内解析
-   * (运行命令 / run cmd / run_cmd / cmd_run)。找不到返回 null(调用方按无命令节点降级)。
-   */
-  protected resolveRunCommandNode(lineId: string): DcwNode | null {
-    const re = /运行命令|run[ _-]?cmd|cmd_run|cmd-run/i
-    for (const n of this.repo.all()) {
-      if (n.lineId !== lineId) continue
-      if (re.test(n.name) || (n.semantics && re.test(n.semantics))) return n
-    }
-    return null
-  }
-
-  /** 运行字当前是否为「运行」(节点设定值优先,回读值兜底) */
-  protected runCommandOnline(node: DcwNode): boolean {
-    const current = typeof node.value === 'number' ? node.value : (typeof node.readValue === 'number' ? node.readValue : null)
-    return current === 1
   }
 
   createLine(input: LineInput): LineView {
@@ -101,7 +80,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
    * 产线开跑:选定产品+配方 → 下发配方参数 → 创建批次并激活**该产线**窗口。
    * 门控:配方必归属本产线的产品且含工艺参数 —— 未设定配方不可开跑数据采集。
    */
-  async lineStart(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope) {
+  async lineStart(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, approvedCommand?: RunCommandSnapshot | null) {
     executionScope?.assertActive()
     const batch: SettlingBatch | undefined = settlingEnabled(lineId)
       ? { lineId, recipeId, guarded: false, started: false }
@@ -114,7 +93,10 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
         const gate = checkSettlingInterval(lineId)
         if (!gate.ok) throw new AppError(429, ErrorCodes.WRITE_FREQUENT, gate.reason)
       }
-      const run = await this.lineStartLocked(lineId, recipeId, writeMeta, executionScope, batch)
+      const command = this.runCommandSnapshot(lineId)
+      if (approvedCommand !== undefined && command?.identity !== approvedCommand?.identity)
+        throw new AppError(409, ErrorCodes.CONFLICT, '审批期间运行命令绑定变更，请重新提交')
+      const run = await this.lineStartLocked(lineId, recipeId, command, writeMeta, executionScope, batch)
       verified = !run.endedAt && run.results.length > 0 && run.results.every(r => r.ok && r.verify?.verdict === 'verified')
       return run
     }
@@ -124,7 +106,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     }
   }
 
-  private async lineStartLocked(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
+  private async lineStartLocked(lineId: string, recipeId: string, command: RunCommandSnapshot | null, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
     this.ensureLoop()
     if (!this.running) {
       throw new AppError(409, ErrorCodes.CONFLICT, '控制网关已暂停(暂停全部控制):开跑需下发配方参数,请先「恢复全部控制」')
@@ -150,6 +132,8 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     if (recipe.params.length === 0) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '开跑前必须先设定配方:当前 Recipe 无工艺参数')
     }
+    if (command && recipe.params.some(p => p.nodeId === command.nodeId))
+      throw new AppError(409, ErrorCodes.CONFLICT, '运行命令不能作为配方参数，请核实配方')
     const product = getDcwProductRepo().byId(recipe.productId)
     if (!product) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '开跑前必须先设定配方:Recipe 未归属有效产品,请先补全产品信息')
@@ -195,7 +179,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       taggedSamples: 0,
     })
     try {
-      await this.dispatchLineStart(recipe, run, writeMeta, executionScope, batch)
+      await this.dispatchLineStart(recipe, run, command, writeMeta, executionScope, batch)
     }
     catch (err) {
       if (getActiveLineRun(lineId)?.runId === run.id) this.lineStop(lineId)
@@ -206,66 +190,28 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     return run
   }
 
-  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
+  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, command: RunCommandSnapshot | null, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
     const lineId = recipe.lineId
     const repo = getDcwRecipeRepo()
-    // AW-01 幂等开跑:仅凭本次独立回读运行字=1 才跳过整批写；持久化/缓存的旧 value
-    // 不能证明 PLC 仍在线（控制器重启后常见假在线）。读失败按未知处理并走受治理下发。
-    const runCmd = this.resolveRunCommandNode(lineId)
-    let alreadyOnline = false
-    if (runCmd) {
-      try {
-        const freshRun = await this.readNow(runCmd.id)
-        alreadyOnline = freshRun.ok && Number(freshRun.value) === 1
-      }
-      catch { alreadyOnline = false }
+    // 明确绑定时只做采集接管。现场未启动或回读未知时不启机，也不补发配方。
+    if (this.runCommandSnapshot(lineId)?.identity !== command?.identity)
+      throw new AppError(409, ErrorCodes.CONFLICT, '开批期间运行命令绑定已变更')
+    if (command) {
+      await this.readRunCommand(lineId, command, 1)
+      executionScope?.assertActive()
+      if (!this.running || this.runCommandSnapshot(lineId)?.identity !== command.identity)
+        throw new AppError(409, ErrorCodes.CONFLICT, '控制已暂停或运行命令绑定已变更')
     }
-    // 运行命令未在线：先经写咽喉下发 MW0=1（controlCommand 允许在停线/升温态发出），
-    // 再等待 PLC 进入 state=3 才写配方参数。否则冷启动 PLC 时开跑会被 live gate 的
-    // state=3 要求反向卡死（recipe 参数永远到不了设备）。
-    if (runCmd && !alreadyOnline) {
-      if (getActiveLineRun(lineId)?.runId !== run.id) {
-        throw new AppError(409, ErrorCodes.CONFLICT, '开线期间批次已结束或被替换')
-      }
-      try {
-        await this.write(runCmd.id, 1, null, {
-          source: 'manual',
-          actor: 'system',
-          actorName: 'line-start',
-          hypothesis: '产线开跑:运行命令(MW0)写 1 启动 PLC',
-          controlCommand: true,
-        }, executionScope, () => { if (batch) batch.started = true })
-      }
-      catch (err) {
-        if (getActiveLineRun(lineId)?.runId === run.id) {
-          clearActiveLineRun(lineId)
-          repo.closeRun(run.id)
-          clearDriftState(lineId)
-        }
-        throw err
-      }
-      const { checkLiveGate } = await import('../recipe-write-guard')
-      const deadline = Date.now() + Number(process.env.AW_LINE_START_READY_TIMEOUT_MS ?? 60_000)
-      for (;;) {
-        const gate = await checkLiveGate(lineId)
-        if (gate.ok) break
-        if (Date.now() >= deadline) break
-        if (gate.code !== 'LINE_NOT_RUNNING' && gate.code !== 'PLC_OFFLINE' && gate.code !== 'LIVE_STATE_UNAVAILABLE') break
-        await new Promise(r => setTimeout(r, 300))
-      }
-    }
-    const tuningCapture = alreadyOnline
-      ? null
-      : captureDispatchStart({
-          recipe,
-          baselineSnapshot: recipe.params,
-          baselineVersion: recipe.version ?? null,
-          actor: writeMeta ?? { source: 'recipe', actor: 'system' },
-          hypothesis: writeMeta?.hypothesis ?? '',
-          rationale: writeMeta?.hypothesis ?? '产线开跑下发活动配方',
-          origin: 'normal',
-        })
-    if (!alreadyOnline) {
+    else {
+      const tuningCapture = captureDispatchStart({
+        recipe,
+        baselineSnapshot: recipe.params,
+        baselineVersion: recipe.version ?? null,
+        actor: writeMeta ?? { source: 'recipe', actor: 'system' },
+        hypothesis: writeMeta?.hypothesis ?? '',
+        rationale: writeMeta?.hypothesis ?? '开批下发活动配方',
+        origin: 'normal',
+      })
       try {
         await this.writeRecipeParams(recipe, run, { settlingBatch: batch, requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope, tuningCapture })
         captureDispatchFinish(tuningCapture, {
@@ -309,8 +255,8 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     }
     const active = getActiveLineRun(lineId)
     if (active?.runId !== run.id || run.endedAt) return
-    // 沿用开线策略：独立回读到运行字，或至少一个配方参数已受理。全部失败时主动收窗。
-    if (!alreadyOnline && !run.results.some(r => r.ok)) {
+    // 未接管时至少一个配方参数已受理才开窗，全部失败则仅封批。
+    if (!command && !run.results.some(r => r.ok)) {
       this.lineStop(lineId)
       return
     }
@@ -324,7 +270,10 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     const line = getDcwLineRepo().byId(lineId)
     if (!line) throw new AppError(404, ErrorCodes.NOT_FOUND, `产线不存在: ${lineId}`)
     const prev = clearActiveLineRun(lineId)
-    if (!prev) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `产线「${line.name}」未在运行`)
+    if (!prev) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `产线「${line.name}」无活动批次`)
+    for (const rt of this.runtimes.values()) {
+      if (rt.node.lineId === lineId) rt.revokeHold()
+    }
     clearDriftState(lineId)
     const run = getDcwRecipeRepo().closeRun(prev.runId)
     // 谱系关段(时间窗闭合;失败不阻断停线)
@@ -341,38 +290,20 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     }
     // 调控闭环封窗:该线 open 优化记录随批次窗口关闭(防跨批次污染)
     getRecipeRollBackManager().closeForLine(lineId)
-    // AW-01 停线必须落设备:向「运行命令」节点(MW0)写 0 停机命令(走 DCW 写入咽喉,
-    // 限界联锁/审计留痕同其余下发;无命令节点则按旧行为仅收窗)。写为异步驱动事务,
-    // 与数采离线联动同口径 detached;失败只记日志,不回滚批次收窗。
-    void this.stopRunCommand(lineId)
     this.broadcast?.('dcw.controller', this.controllerState())
     // 数采门控联动:该产线无活动配方即停止其节点采集,置 offline 并广播收敛
     void import('../../daq/daq-controller').then(({ getDaqController }) => {
-      getDaqController().markLineOffline(lineId)
+      if (!getActiveLineRun(lineId)) getDaqController().markLineOffline(lineId)
     }).catch(() => {})
-    return run
-  }
-
-  /**
-   * 停线设备命令:运行字(MW0)写 0。经 write() 咽喉走限界/审计/授权同口径校验;
-   * 命令节点缺失或写入被联锁拒绝时返回 false 并留错误日志(不抛,避免阻断批次收窗)。
-   */
-  protected async stopRunCommand(lineId: string): Promise<boolean> {
-    const node = this.resolveRunCommandNode(lineId)
-    if (!node) return false
-    try {
-      await this.write(node.id, 0, null, {
-        source: 'manual',
-        actor: 'system',
-        actorName: 'line-stop',
-        hypothesis: `产线停线:运行命令(MW0)写 0 停机`,
-        controlCommand: true,
-      })
-      return true
-    }
-    catch (err) {
-      console.error(`[dcw] 停线命令写入失败(节点 ${node.id}):`, err instanceof Error ? err.message : err)
-      return false
+    // 尾批可能仍在 DAQ 入库队列；封批回执只提供当下暂计，不回写历史批次。
+    const persistedSamplesAtClose = countPersistedRunSamples(run.id)
+    return {
+      ...run,
+      taggedSamples: Math.max(prev.taggedSamples, persistedSamplesAtClose ?? 0),
+      persistedSamplesAtClose,
+      sampleCountStatus: 'provisional' as const,
+      deviceCommandSent: false as const,
+      deviceState: 'unknown' as const,
     }
   }
 
