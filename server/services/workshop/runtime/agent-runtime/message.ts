@@ -587,20 +587,26 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             // 取消/超时可能在 harness 收尾期间先把任务推进到终态;终态任务不得隐式完成。
             const current = this.deps.taskEngine.get(taskId)
             if (current && current.assigneeId === this.agentId && current.state === 'WORKING') {
-              // Include fallback text in the same completion attempt. A rejected attempt must not
-              // leave a deliverable behind or strand a consumed assignment in WORKING.
+              // A file-gated attempt must not persist fallback text before verification.
+              // For existing tasks retain the normal artifact event and its progress notification.
+              const checkFiles = extractTaskMode(current)?.config.deliveryFiles
+              const fallback = deliverable ? undefined : {
+                artifactId: randomUUID(),
+                name: 'deliverable',
+                parts: [{ text: fallbackText.slice(0, 20_000) }],
+              }
+              if (fallback && !checkFiles) {
+                this.deps.taskEngine.applyEvent(taskId, { kind: 'artifact', artifact: fallback, lastChunk: true, totalChunks: 1 }, fence)
+              }
               let completed: WorkspaceTask | undefined
               try {
-                completed = this.deps.taskEngine.complete(taskId, deliverable
-                  ? undefined
-                  : [{
-                      artifactId: randomUUID(),
-                      name: 'deliverable',
-                      parts: [{ text: fallbackText.slice(0, 20_000) }],
-                    }])
+                const latest = this.deps.taskEngine.get(taskId)
+                if (latest?.state === 'WORKING' && latest.assigneeId === this.agentId && this.assignmentFenceOk(taskId, fence)) {
+                  completed = this.deps.taskEngine.complete(taskId, checkFiles && fallback ? [fallback] : undefined)
+                }
               }
               catch (err) {
-                if (!(err instanceof AppError) || !extractTaskMode(current)?.config.deliveryFiles) throw err
+                if (!(err instanceof AppError) || !checkFiles) throw err
                 const event = { kind: 'error' as const, error: { code: err.code, message: err.message } }
                 this.deps.taskEngine.applyEvent(taskId, event, fence)
                 this.emitExternal(event)
