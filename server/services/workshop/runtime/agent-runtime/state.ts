@@ -11,6 +11,7 @@ import type { AgentStatusView, AgentTaskQueueView, HarnessContinuityView, Superv
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import type { ChannelBus, TaskEngine } from './types'
 import type { Mailbox } from '../mailbox'
+import type { ExecutionFence } from '../task-engine/lease'
 import { log } from './helpers'
 import { randomUUID } from 'node:crypto'
 import { harnessContinuityMode } from '../../agents/registry'
@@ -30,6 +31,8 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   protected harnessFailStreak: import('./harness-failure').HarnessFailStreak | null = null
   /** 正在执行的任务 id(run 期间;空闲时 null) */
   protected currentTaskId: string | null = null
+  protected currentTaskFence?: ExecutionFence
+  protected supervisionFence?: ExecutionFence
   /** 成员实例配置快照(provider/model 用于供应商预算冷却键;不参与治理判定) */
   protected agentConfig: Record<string, unknown> = {}
   /** poll_messages 阻塞等待数(waitPending 活动计数;>0 = 有轮询在等,实时消息留信箱由其取走) */
@@ -380,10 +383,13 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   }
 
   /** 仅中止仍在执行指定任务的当前 run;不影响其它任务或 supervise 回合 */
-  abortTask(taskId: string): boolean {
-    const abortingRun = this.currentTaskId === taskId
+  abortTask(taskId: string, expected?: ExecutionFence): boolean {
+    // A delayed terminal notification must not abort a retry of the same task.
+    const matches = (active?: ExecutionFence) => !expected || (expected.generation != null
+      && !!expected.leaseId && expected.generation === active?.generation && expected.leaseId === active.leaseId)
+    const abortingRun = this.currentTaskId === taskId && matches(this.currentTaskFence)
     const abortingSupervision = this.supervisionAttempt.activeRootId === taskId
-      && this.hasActiveSupervisionAttempt()
+      && this.hasActiveSupervisionAttempt() && matches(this.supervisionFence)
     if (!abortingRun && !abortingSupervision) return false
     log.warn(`[AgentRuntime:${this.agentId}] abortTask 调用(task=${taskId},state=${this.state})`)
     if (abortingRun) this.abortController?.abort(new Error('task abort'))

@@ -153,11 +153,12 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     }
     this.state = 'busy'
     this.currentTaskId = taskId ?? null
+    this.currentTaskFence = taskKind === 'assign' || taskKind === 'child-completed' ? fence : undefined
     this.currentTurnMessageId = msg.messageId
     this.turnInterruptReason = null
-    this.deps.bus.notifyAgent({ agentId: this.agentId, state: 'busy', ...this.queueContext() })
     // 回合失败标记(须在 try 外声明,finally 依据它决定重投还是消费)
     let sawRunError = false
+    let failedDuringErrorEvent = false
     /** C-P1-2:本回合是否产生过平台回执(决定人类调用作用域是否还需由 settle 兜底收口) */
     let repliedToRequester = false
     /** 失败原因(事件 error / 生成器抛错):写入任务 history,供事后诊断 */
@@ -171,6 +172,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     let deltaText = ''
     let assistantFinalText = ''
     try {
+      this.deps.bus.notifyAgent({ agentId: this.agentId, state: 'busy', ...this.queueContext() })
+      if (interruptedWithoutSettlement(runSignal)) return
       // 任务消息联动:assign → WORKING(自动接取;状态事件由 TaskEngine transition hooks 广播)
       // 仅 SUBMITTED/ASSIGNED 自动接取:WAITING(已有子任务)的任务由 SchedulerLoop/子任务汇总推进,
       // 此处不得把父任务从 WAITING 翻回 WORKING(否则父任务在子任务执行期间虚挂 WORKING,
@@ -402,7 +405,15 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
               const cur = this.deps.taskEngine.get(taskId)
               if (cur && cur.state === 'WORKING') continue
             }
-            if (taskId) await this.deps.taskEngine.applyEvent(taskId, event, fence)
+            if (taskId) {
+              const reportingError = event.kind === 'error' && !activeRunSignal.aborted
+              await this.deps.taskEngine.applyEvent(taskId, event, fence)
+              // Our own error may synchronously revoke the lease. Count it for
+              // the harness breaker without classifying a user cancel as a fault.
+              if (reportingError && activeRunSignal.aborted && this.deps.taskEngine.get(taskId)?.state === 'FAILED') {
+                failedDuringErrorEvent = true
+              }
+            }
             if (event.kind === 'message') {
             // 只聚合 assistant/agent 输出:ROLE_USER 是 prompt 回显,聚进去会把整段
             // 提示词当成"回复"代投到时间线(实测回执变成 prompt 前缀)。
@@ -655,6 +666,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       }
       this.abortController = null
       this.currentTaskId = null
+      this.currentTaskFence = undefined
       // C-P1-2:回合落定即通知 manager。回执成功时 manager 已在 platformReply 里按
       // invocationId 精确清除;失败/无回执路径必须由这里兜底清除,否则 scope 永久驻留。
       if (this.deps.onInvocationSettled) {
@@ -695,7 +707,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 防"任务假活 + 无意义重试打供应商"。冷却窗(5min)后半开:放行探测回合,
       // 成功整串复位;再失败立即重新熔断。network 等可重试类别不参与熔断。
       let stopRetry = requiresManualRetry(runErrorCode)
-      if (sawRunError && !interrupted) {
+      if (sawRunError && (!interrupted || failedDuringErrorEvent)) {
         const cls = classifyHarnessFailure(runErrorCode, runErrorMessage)
         const streak = recordHarnessFailure(this.harnessFailStreak, cls)
         this.harnessFailStreak = streak

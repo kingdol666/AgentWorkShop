@@ -12,6 +12,7 @@
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { loadPi } from './load'
 import { scrubSpawnContext } from './scrub'
+import { currentExecutionScope } from '../../execution-scope'
 import type {
   PiKernelAssistant,
   PiKernelCompaction,
@@ -69,17 +70,23 @@ function emptyResourceLoader(pi: Pi, systemPrompt: string, skills: PiKernelSkill
 }
 
 /** 权限门：包装 execute，阻断时抛错（pi 会把错误作为工具结果回给模型） */
-function gated<T extends { name: string, execute: (...args: never[]) => Promise<unknown> }>(
+export function guardNativeTool<T extends { name: string, execute: (...args: never[]) => Promise<unknown> }>(
   tool: T,
-  input: PiKernelCreateInput,
+  host: Pick<PiKernelCreateInput['host'], 'authorizeToolCall'>,
 ): T {
   const original = tool.execute.bind(tool)
   return {
     ...tool,
     execute: async (...args: never[]) => {
+      // Native file and shell tools bypass dispatchHostTool. A parallel worker can
+      // fail and close the root while the lead is still streaming a tool call.
+      const scope = currentExecutionScope()
+      if (!scope) throw new Error('aw-pi 原生工具缺少执行回合。')
+      scope.assertActive()
       const params = (args[1] ?? {}) as Record<string, unknown>
-      const verdict = await input.host.authorizeToolCall({ toolName: tool.name, input: params })
+      const verdict = await host.authorizeToolCall({ toolName: tool.name, input: params })
       if (verdict?.block) throw new Error(verdict.reason)
+      scope.assertActive()
       return original(...args)
     },
   } as T
@@ -134,7 +141,7 @@ function createNativeTools(pi: Pi, input: PiKernelCreateInput) {
     if (!allowed.has(name)) continue
     tools.push(make() as never)
   }
-  return tools.map(tool => gated(tool, input))
+  return tools.map(tool => guardNativeTool(tool, input.host))
 }
 
 function lastAssistantOf(session: {

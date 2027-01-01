@@ -21,7 +21,7 @@ import { SessionLoops } from '../session-loop'
 import { MOCK_SESSION_DISPATCH } from '../../agents/mock-agent'
 import { TaskEngine as TaskEngineImpl } from '../task-engine'
 import { getEmbeddingProvider } from '../embedding-provider'
-import { log, buildMessage, resolveSessionClone } from './helpers'
+import { log, buildMessage, resolveSessionClone, runtimeKey } from './helpers'
 import { toolActivityAt } from '../../agents/host-tool-bridge'
 import { settleInvocationScope } from '../permission-scope'
 
@@ -596,7 +596,7 @@ export abstract class ManagerState extends ManagerContracts {
       // Session roots are owned by a clone, so the base scheduler cannot retry a failed child.
       const blocked = children.find(c => c.sessionId === sessionId && (c.state === 'CANCELED' || c.state === 'FAILED'))
       if (blocked) {
-        if (blocked.state === 'CANCELED') engine.cancel(parentId, 'system', 'SESSION_CHILD_CANCELED')
+        if (blocked.state === 'CANCELED') engine.cancelTree(parentId, 'system', 'SESSION_CHILD_CANCELED')
         else engine.timeoutTree(parentId, 'system', blocked.closeReason || 'SESSION_CHILD_FAILED')
         this.appendSessionSystemMessage(channelId, sessionId,
           `子任务「${blocked.title}」未能交付（${blocked.closeReason || blocked.state}），已停止父任务「${parent.title}」。请核对已执行的操作后再决定是否重派。`)
@@ -621,15 +621,25 @@ export abstract class ManagerState extends ManagerContracts {
     const worker = this.deps.repos.channelAgents.findByChannelAgent(channelId, rejected.assigneeId)
     if (worker?.harness !== 'mock' || worker.sessionId !== sessionId || worker.sessionRole !== 'worker') return
     if (rejected.state === 'FAILED') engine.timeoutTree(parentId, 'system', 'MOCK_CHILD_FAILED')
-    else engine.cancel(parentId, 'system', 'MOCK_CHILD_CANCELED')
+    else engine.cancelTree(parentId, 'system', 'MOCK_CHILD_CANCELED')
   }
 
   protected getTaskEngine(): TaskEngine {
     if (!this.taskEngine) {
       const factory = this.deps.taskEngineFactory ?? (r => new TaskEngineImpl(r, {
         onTaskChange: (e) => {
-        // 全字段转发(含 progress):TaskEngine 内部进度变化(applyEvent 分块折算 /
-        // complete 置 100)须经总线 → WS task.progress 实时同步,否则前端实体进度滞后
+          // TaskEngine revokes the database lease on every negative terminal transition,
+          // including recursive settlement. Stop exactly that lease before publishing it.
+          // A successful complete_task must still return its receipt to the current turn.
+          if ((e.state === 'FAILED' || e.state === 'CANCELED') && e.task?.executionLeaseId
+            && e.task.assignmentGeneration != null && e.task.executionLeaseAgentId === e.task.assigneeId) {
+            this.agentIndex.get(runtimeKey(e.channelId, e.task.assigneeId))?.abortTask(e.taskId, {
+              generation: e.task.assignmentGeneration,
+              leaseId: e.task.executionLeaseId,
+            })
+          }
+          // 全字段转发(含 progress):TaskEngine 内部进度变化(applyEvent 分块折算 /
+          // complete 置 100)须经总线 → WS task.progress 实时同步,否则前端实体进度滞后
           this.buses.get(e.channelId)?.notifyTask({
             taskId: e.taskId,
             state: e.state,
@@ -673,9 +683,13 @@ export abstract class ManagerState extends ManagerContracts {
             : e.state && TERMINAL_TASK_STATES[e.state] ? e.task?.parentId : undefined
           if (parentId && e.task?.sessionId && e.task.source !== 'project' && e.task.closeReason !== 'HUMAN_COMPLETE_CASCADE') {
             const { sessionId } = e.task
+            const owner = this.getTaskEngine().get(parentId)
             const humanCompletion = e.task.parentId && e.state === 'COMPLETED' && e.task.closeReason === 'HUMAN_COMPLETE' ? e.task : undefined
             queueMicrotask(() => {
               try {
+                const current = this.getTaskEngine().get(parentId)
+                if (!owner || !current || current.assigneeId !== owner.assigneeId
+                  || current.assignmentGeneration !== owner.assignmentGeneration || current.executionLeaseId !== owner.executionLeaseId) return
                 this.settleSessionParent(e.channelId, sessionId, parentId, humanCompletion)
               }
               catch (err) {
