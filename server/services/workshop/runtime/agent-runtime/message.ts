@@ -117,6 +117,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     if (taskKind === 'assign') {
       const task = taskId ? this.deps.taskEngine.get(taskId) : undefined
       if (!taskId || msg.contextId !== this.channelId || !task || task.channelId !== this.channelId
+        || (msg.metadata?.['x-aw-task-continuation'] === 'dcw-receipt'
+          && (task.state !== 'WORKING' || task.sessionId !== messageSessionId || task.supersededByTaskId))
         || task.assigneeId !== this.agentId || TERMINAL_TASK_STATES[task.state]
         || !Number.isSafeInteger(fence?.generation) || (fence?.generation ?? -1) < 0
         || !fence?.leaseId || task.assignmentGeneration !== fence.generation

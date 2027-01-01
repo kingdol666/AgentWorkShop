@@ -17,6 +17,26 @@ const { HARNESS_REGISTRY, harnessMetas } = await import('../server/services/work
 const { createAgentImpl } = await import('../server/services/workshop/agents/factory.ts')
 const { checkAllHarnessAvailability } = await import('../server/services/workshop/agents/harness-availability.ts')
 
+it('Claude SDK 启动与可用性必须共享平台程序路径，缺失依赖不得报告可用', async () => {
+  const { claudeSdkExecutable } = await import('../server/services/workshop/agents/claude-executable')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = mkdtempSync(join(tmpdir(), 'aw-no-sdk-'))
+  const saved = process.env.AW_PACKAGE_ROOT
+  try {
+    process.env.AW_PACKAGE_ROOT = root
+    const { checkHarnessAvailability } = await import('../server/services/workshop/agents/harness-availability.ts')
+    assert.equal(claudeSdkExecutable(), undefined)
+    assert.equal(checkHarnessAvailability('claude').available, false)
+  }
+  finally {
+    if (saved === undefined) delete process.env.AW_PACKAGE_ROOT
+    else process.env.AW_PACKAGE_ROOT = saved
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 /** HARNESS_REGISTRY 是 Record<id, HarnessDef>(非数组) */
 const ALL = Object.keys(HARNESS_REGISTRY)
 

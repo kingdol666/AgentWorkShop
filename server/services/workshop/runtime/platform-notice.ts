@@ -30,6 +30,8 @@ export interface PlatformToolResultNotice {
   sessionId?: string
   sourceMessageId?: string
   taskId?: string
+  /** Only the deferred DCW executor can request continuation. A task reference alone is informational. */
+  dcwContinuation?: { assignmentGeneration?: number, executionLeaseId?: string, active: boolean }
   ok: boolean
   title: string
   summary: string

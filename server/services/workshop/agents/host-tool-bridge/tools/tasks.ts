@@ -11,6 +11,10 @@ import { currentExecutionScope } from '../../execution-scope'
 import type { HostToolBridgeContext, HostToolResult, HostToolSessionState } from '../types'
 
 export async function handleSubmitTask(args: Record<string, unknown>, state: HostToolSessionState, ws: AgentWorkspace): Promise<HostToolResult> {
+  const active = currentExecutionScope()?.taskId ?? state.currentTaskId
+  if (active) {
+    return { text: `当前已在执行任务 ${active}，无需重复登记根任务。分工请用 dispatch_task(parent_task_id=${active})，交付请用 complete_task。`, isError: true }
+  }
   const title = String(args.title ?? '').trim()
   const description = args.description as string | undefined
   if (!title) return { text: 'submit_task 需要非空 title', isError: true }

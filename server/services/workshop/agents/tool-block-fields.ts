@@ -113,3 +113,44 @@ export function toolResultFields(tool: string, result: unknown, isError: boolean
   if (Array.isArray(content)) return { resultPreview: `结果条目：${content.length} 项`, resultSummary: { kind: 'items', count: content.length } }
   return result != null ? { resultPreview: '已返回结构化结果', resultSummary: { kind: 'structured' } } : {}
 }
+
+// Only project known platform outcomes. Neither the arbitrary model-visible message
+// nor any approval identifiers, arguments or nested details are safe for the timeline.
+const CONTROL_TOOLS = new Set([
+  'recipe_create', 'recipe_update', 'recipe_apply', 'recipe_trial', 'recipe_rollback', 'recipe_propose',
+  'line_start', 'line_stop', 'dcw_judge', 'optimization_explore',
+])
+
+export function toolEndFields(tool: string, result: unknown, isError: boolean) {
+  if (CONTROL_TOOLS.has(tool)) {
+    const body = objectOf(result)
+    const content = Array.isArray(result) ? result : body?.content
+    const part = Array.isArray(content) && content.length === 1 ? objectOf(content[0]) : undefined
+    const raw = typeof result === 'string' ? result : part?.type === 'text' ? part.text : undefined
+    const text = typeof raw === 'string' && raw.length <= 4096 ? raw.trim() : ''
+    if (isError && text.startsWith('稳态保护：')) {
+      const reason = /^稳态保护：稳态信号 #\d{1,4}：全窗极差超限$/.test(text)
+        ? '稳态保护：全窗极差超限'
+        : text.startsWith('稳态保护：调节间隔至少') ? '稳态保护：调节间隔未满足' : '稳态保护：下发条件未满足'
+      return { status: 'error' as const, errorText: reason, resultPreview: reason, text: `🔧 ${tool} ❌ 失败: ${reason}` }
+    }
+    if (!isError) {
+      let receipt = body
+      if (text.startsWith('{')) {
+        try {
+          receipt = objectOf(JSON.parse(text))
+        }
+        catch { /* Keep unrecognized output opaque. */ }
+      }
+      if (receipt?.status === 'awaiting_approval' && typeof receipt.approval_id === 'string' && receipt.approval_id) {
+        return { status: 'unknown' as const, errorText: null, resultPreview: '待审批，尚未执行', text: `🔧 ${tool} ⏳ 待审批，尚未执行` }
+      }
+    }
+  }
+  const fields = toolResultFields(tool, result, isError)
+  const summary = fields.resultPreview
+  return {
+    ...fields, status: isError ? 'error' as const : 'ok' as const, errorText: null,
+    text: `🔧 ${tool} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`,
+  }
+}

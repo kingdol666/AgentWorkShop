@@ -706,6 +706,8 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 下发走 write() 咽喉点,四层限界照常(回退值是历史已固化参数,量程/参数/产品层兜底)。
    */
   async rollbackRecipeAndDispatch(recipeId: string, opts: {
+    /** Trusted in-process observer. Reconcile this definition before any device write. */
+    onDefinitionCommitted?: (recipe: RecipeView) => void
     version?: number
     toLastGood?: boolean
     by?: 'user' | 'agent' | 'system'
@@ -772,6 +774,8 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     }
     // 定义已在目标态(allowNoop)≠PLC 已在目标态:整批恢复照常执行
     const definitionNoop = (updated.version ?? 1) === versionBefore
+    if (!definitionNoop) opts.onDefinitionCommitted?.(updated)
+    opts.executionScope?.assertActive()
     const run = await this.applyRecipe(recipeId, {
       [trustedRecovery]: trusted,
       agentDispatch: opts.agentDispatch,

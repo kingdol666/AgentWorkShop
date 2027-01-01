@@ -520,13 +520,14 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
     const manager = globalThis.__workshopManager
     const sessionId = ctx.channelSessionScope?.sessionId ?? ctx.trustedSessionId
     if (!scope?.runtimeSignal || !sessionId || !manager || !DEFERRED_INDUSTRIAL_TOOLS.has(req.toolName)) return await run()
-    const assertSession = manager.industrialApprovalGuard(scope, sessionId)
+    const editScope = req.toolName === 'recipe_update' || req.toolName === 'recipe_rollback' ? ctx.channelSessionScope : null
+    const assertSession = manager.industrialApprovalGuard(scope, sessionId, editScope)
     return await runWithDeferredIndustrialApproval({
       tool: req.toolName,
       sessionId,
       sourceMessageId: scope.sourceMessageId,
-      assertActive: () => {
-        assertSession()
+      assertActive: (committedRecipeId) => {
+        assertSession(committedRecipeId)
         if (observeActive()) throw new Error(observeWriteRejectedText(req.toolName))
         if (HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES.has(req.toolName)) {
           const guard = twinWriteGuard(identity.channelId, getChannelTwinProfile(identity.channelId))

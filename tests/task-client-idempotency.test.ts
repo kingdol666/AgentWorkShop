@@ -103,6 +103,22 @@ test('会话并行子任务一成功一不可重试，任意先后次序均明�
   }
 })
 
+test('正式回合不允许 submit_task 再登记根任务，普通会话仍保留登记入口', async () => {
+  const { handleSubmitTask } = await import('../server/services/workshop/agents/host-tool-bridge/tools/tasks')
+  const { createSessionState } = await import('../server/services/workshop/agents/host-tool-bridge')
+  let calls = 0
+  const ws = { submitTask: async () => ({ id: 't' + ++calls, state: 'SUBMITTED' }) } as never
+  const state = createSessionState()
+  state.currentTaskId = 'active'
+  const blocked = await handleSubmitTask({ title: '重复' }, state, ws)
+  assert.equal(blocked.isError, true)
+  assert.match(blocked.text, /dispatch_task/)
+  assert.equal(calls, 0)
+  state.currentTaskId = null
+  await handleSubmitTask({ title: '新任务' }, state, ws)
+  assert.equal(calls, 1)
+})
+
 function rootCount(f: ReturnType<typeof fixture>): number {
   return (f.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE parent_id IS NULL').get() as { n: number }).n
 }
@@ -268,6 +284,137 @@ test('直接调用 completeTask 不能越过同一派发中的数控审批', asy
   runtime.abort()
   assert.equal((await pending).approved, false)
   assert.equal(getToolApprovals().hasUnsettledDcwForTask(task), false)
+})
+
+test('配方审批回执只允许本次成功更新或回退产生的唯一版本变化，不放松写前、其他配方或租约检查', async (t) => {
+  const { runWithExecutionScope, currentExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
+  const { runWithDeferredIndustrialApproval, signalDeferredIndustrialApproval, confirmDeferredRollbackCommit } = await import('../server/services/workshop/agents/industrial/deferred-approval')
+  const { createSessionBindingOverrideRepo } = await import('../server/services/workshop/db/session-binding.repo')
+  const { getDcwRecipeRepo } = await import('../server/services/workshop/dcw/dcw-recipe.repo')
+  const { canonicalJson, canonicalHash } = await import('../shared/context/hash')
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const actor = { id: 'user-1', role: 'user' }
+  const channelId = f.channel.id
+  const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+  const agentId = members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+  t.mock.method(f.manager as unknown as { wakeAgent(): void }, 'wakeAgent', () => {})
+  f.db.prepare('UPDATE channel_sessions SET channel_mode=? WHERE id=?').run('production_line_integrated', sessionId)
+  const task = f.repos.tasks.create({
+    channelId, sessionId, assigneeId: agentId, state: 'WORKING', title: '版本复核',
+    executionLeaseId: 'lease', executionLeaseAgentId: agentId, assignmentGeneration: 3,
+  })
+  const repo = createSessionBindingOverrideRepo(f.db)
+  const versions = { target: 1, other: 1 }
+  t.mock.method(getDcwRecipeRepo(), 'byId', (id: keyof typeof versions) => ({
+    id, productId: 'p', lineId: 'line', version: versions[id], params: [{ nodeId: 'n', value: versions[id] }],
+  }))
+  let revision = 0
+  const save = (updatedBy: string) => {
+    const binding = { schemaVersion: 1, revision: ++revision, channelId, productId: 'p', lineId: 'line', recipeIds: ['target', 'other'] }
+    assert.ok(repo.save({ sessionId, revision, expectedRevision: revision - 1, bindingJson: canonicalJson(binding), bindingHash: canonicalHash(binding), updatedBy }))
+  }
+  save('initial')
+  const signal = new AbortController().signal
+  const scope = { channelId, taskId: task.id, agentId, assignmentGeneration: 3, executionLeaseId: 'lease', signal, runtimeSignal: signal, assertActive: () => {} }
+  for (const scenario of ['update', 'rollback', 'failed', 'denied', 'foreign', 'other', 'expired']) {
+    const op = scenario === 'rollback' ? 'rollback' : 'update'
+    const editScope = f.manager.channelSessionScopeOfAgent(channelId, agentId)!
+    const guard = f.manager.industrialApprovalGuard(scope, sessionId, editScope)
+    const finish = Promise.withResolvers<undefined>()
+    await runWithExecutionScope(scope, () => runWithDeferredIndustrialApproval({
+      tool: 'recipe_' + op, sessionId, assertActive: guard,
+    }, async () => {
+      assert.ok(signalDeferredIndustrialApproval({
+        id: scenario, agentId, nodeId: 'recipe:target', kind: 'dcw', detail: 'test',
+        status: scenario === 'denied' ? 'denied' : 'approved', payload: { kind: 'recipe-gate', op, recipeId: 'target' },
+        createdAt: '', expiresAt: '', comment: '', choice: null, decidedAt: null, decidedBy: '', decidedName: '',
+      }))
+      await finish.promise
+      currentExecutionScope()!.assertActive()
+      versions.target++
+      if (scenario === 'other') versions.other++
+      save(scenario === 'foreign' ? 'another' : agentId)
+      const refreshed = f.manager.channelSessionScopeOfAgent(channelId, agentId)!
+      Object.assign(editScope.recipes.find(r => r.id === 'target')!, refreshed.recipes.find(r => r.id === 'target'))
+      if (scenario === 'rollback') {
+        confirmDeferredRollbackCommit(scenario, 'target')
+        currentExecutionScope()!.assertActive()
+      }
+      if (scenario === 'expired') f.repos.tasks.update(task.id, { executionLeaseId: 'expired' })
+      return { text: 'done', isError: scenario === 'failed' }
+    }))
+    finish.resolve(undefined)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.throws(() => guard(), /绑定已变更/)
+    const row = f.db.prepare('SELECT task_id, state FROM messages WHERE id=?').get('pn-' + scenario)
+    const accepted = scenario === 'update' || scenario === 'rollback'
+    assert.equal(row?.state, accepted ? 'pending' : 'consumed', scenario)
+    assert.equal(row?.task_id, accepted ? task.id : null, scenario)
+  }
+})
+
+test('已审批 DCW 回执只在原租约内携带原目标接续，旧回执只留审计，普通通知不能提升', async (t) => {
+  const { runWithExecutionScope } = await import('../server/services/workshop/agents/execution-scope')
+  const { runWithDeferredIndustrialApproval } = await import('../server/services/workshop/agents/industrial/deferred-approval')
+  const { getToolApprovals } = await import('../server/services/workshop/agents/tool-approvals')
+  const { sendToolResult } = await import('../server/services/workshop/runtime/platform-notice')
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const actor = { id: 'user-1', role: 'user' }
+  const channelId = f.channel.id
+  const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+  const agentId = members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+  const wake = t.mock.method(f.manager as unknown as { wakeAgent(): void }, 'wakeAgent', () => {})
+  const task = f.repos.tasks.create({
+    channelId, sessionId, assigneeId: agentId, state: 'WORKING', title: '线速', description: '复测原目标',
+    executionLeaseId: 'lease', executionLeaseAgentId: agentId, assignmentGeneration: 3,
+  })
+  const signal = new AbortController().signal
+  const approvals = getToolApprovals()
+  const request = await runWithExecutionScope({
+    channelId, taskId: task.id, agentId, assignmentGeneration: 3,
+    executionLeaseId: 'lease', signal, runtimeSignal: signal, assertActive: () => {},
+  }, () => runWithDeferredIndustrialApproval({ tool: 'recipe_trial', sessionId, assertActive: () => {} }, async () => {
+    const decision = await approvals.request(agentId, 'recipe:trial', 'dcw', 'test')
+    return { text: decision.approved ? '实测反馈' : '拒绝' }
+  }))
+  const id = JSON.parse(request.text).approval_id
+  approvals.decide(id, true, 'ok')
+  await new Promise(resolve => setImmediate(resolve))
+  const read = (job: string) => f.db.prepare('SELECT task_id, state, parts_json, metadata_json FROM messages WHERE id=?')
+    .get('pn-' + job) as { task_id: string | null, state: string, parts_json: string, metadata_json: string }
+  const delivered = read(id)
+  assert.equal(delivered.task_id, task.id)
+  assert.equal(delivered.state, 'pending')
+  assert.match(delivered.parts_json, /复测原目标.*实测反馈/)
+  const meta = JSON.parse(delivered.metadata_json)
+  assert.equal(meta['x-aw-task-kind'], 'assign')
+  assert.equal(meta['x-aw-assignment-generation'], 3)
+  assert.equal(meta['x-aw-execution-lease-id'], 'lease')
+  const notice = { agentId, channelId, taskId: task.id, sessionId, ok: true, tool: 'recipe_trial', title: '结果', summary: '非任务' }
+  sendToolResult({ ...notice, jobId: 'ordinary' })
+  assert.equal(read('ordinary').task_id, null)
+  assert.equal(JSON.parse(read('ordinary').metadata_json)['x-aw-task-kind'], undefined)
+  const calls = wake.mock.callCount()
+  for (const [jobId, patch] of [
+    ['rotated', { assignmentGeneration: 4, executionLeaseId: 'rotated' }],
+    ['reassigned', { assignmentGeneration: 3, executionLeaseId: 'lease', assigneeId: 'another' }],
+    ['revoked', { assigneeId: agentId, executionLeaseRevokedAt: new Date().toISOString() }],
+    ['completed', { executionLeaseRevokedAt: null, state: 'COMPLETED' }],
+  ] as const) {
+    f.repos.tasks.update(task.id, patch)
+    sendToolResult({ ...notice, jobId, dcwContinuation: { assignmentGeneration: 3, executionLeaseId: 'lease', active: true } })
+    assert.equal(read(jobId).state, 'consumed')
+    assert.equal(read(jobId).task_id, null)
+  }
+  assert.equal(wake.mock.callCount(), calls)
 })
 
 for (const action of ['complete', 'terminate'] as const) {

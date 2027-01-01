@@ -34,6 +34,7 @@ import { harnessSettings } from '../settings'
 import { generateMcpBridgeEnv } from './harness-env'
 import { scrubPlatformSecrets } from './adapters/line-spawn'
 import { BaseAgentImpl } from './base-agent'
+import { claudeSdkExecutable } from './claude-executable'
 
 const log = createLogger('workshop.claude')
 
@@ -496,6 +497,7 @@ export class ClaudeSdkAgentImpl extends BaseAgentImpl implements AgentInterface 
 
     this.abortCtrl = new AbortController()
     const options: Record<string, unknown> = {
+      pathToClaudeCodeExecutable: claudeSdkExecutable(),
       cwd: this.config.cwd ?? process.cwd(),
       env,
       permissionMode: this.config.permissionMode ?? 'default',

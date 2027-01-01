@@ -7,7 +7,7 @@
  *     全部经 assertHarnessUsable,不可用直接 409,任务不再进入「起跑后失败」路径。
  *
  * 探测规则(与真实拉起同源,见 line-spawn.resolveExecutable):
- *   - 进程内引擎(mock/claude SDK):无外部 CLI,恒可用;
+ *   - Claude SDK 需当前平台原生包，mock 不依赖外部 CLI。
  *   - 进程型引擎(omp/opencode/codex/dsh):经 HarnessDef.probe 解析命令
  *     (实例 config.command 覆盖 → 运行时设置缺省),再按 PATH/PATHEXT(unix 加 X_OK)
  *     探测磁盘上的真实可执行文件;找不到 = 未安装。
@@ -15,6 +15,7 @@
  */
 import { AppError } from '../../../utils/errors'
 import { resolveOnPath } from './adapters/line-spawn'
+import { claudeSdkExecutable } from './claude-executable'
 import { HARNESS_REGISTRY, harnessToolSurface, knownHarnesses, type HarnessToolSurface } from './registry'
 
 export interface HarnessAvailability {
@@ -84,6 +85,14 @@ export function checkHarnessAvailability(
     }
   }
   const probe = def.probe
+  if (harnessId === 'claude') {
+    const executable = claudeSdkExecutable()
+    return {
+      id: harnessId, available: !!executable, inprocess: true, command: null, resolvedPath: executable ?? null,
+      error: executable ? null : 'Claude SDK 缺少匹配平台的原生程序，请重新安装包含可选依赖的完整包。',
+      ...toolSurfaceState(harnessId),
+    }
+  }
   if (!probe || probe.inprocess || !probe.command) {
     return { id: harnessId, available: true, inprocess: true, command: null, resolvedPath: null, error: null, ...toolSurfaceState(harnessId) }
   }

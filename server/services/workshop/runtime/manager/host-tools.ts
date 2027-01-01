@@ -115,6 +115,9 @@ export abstract class ManagerHostTools extends ManagerA2A {
     if (input.dispatchTurn !== undefined && !turn) {
       return { text: 'MCP 执行回合已结束或身份不匹配 (turn provenance)。', isError: true }
     }
+    if (turn && input.tool === 'submit_task') {
+      return { text: '当前已有正式任务。分工请用 dispatch_task，交付请用 complete_task。', isError: true }
+    }
     if (input.token !== undefined && !turn?.allows(input.tool)) {
       const isBuiltin = HOST_TOOLS.some(t => t.name === input.tool)
       if (!allowedWithoutTurnProvenance(input.tool, isBuiltin, isBuiltin ? undefined : listPluginTools().get(input.tool))) {

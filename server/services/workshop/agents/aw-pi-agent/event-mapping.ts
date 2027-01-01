@@ -10,7 +10,7 @@ import type { AgentEvent } from '../agent-interface'
 import type { A2AMessage } from '../../types/a2a'
 import { AWPI_OUTPUT_LIMIT } from '../../types/task'
 import { toolArgsPreview } from '../prompt-builder'
-import { isPlanTool, toolCallFields, toolResultFields, toolStartTodos } from '../tool-block-fields'
+import { isPlanTool, toolCallFields, toolEndFields, toolStartTodos } from '../tool-block-fields'
 import { toolFileEndFields, toolFileStartFields } from '../tool-block-files'
 import { toolBlockDataPart } from '@/shared/agent-blocks'
 import type { PiKernelAssistant, PiKernelEvent } from './types'
@@ -160,11 +160,10 @@ export function mapPiEvent(
       const toolName = event.toolName ?? 'tool'
       const isError = event.isError === true
       const fields = {
-        ...toolResultFields(toolName, event.result ?? event.output, isError),
+        ...toolEndFields(toolName, event.result ?? event.output, isError),
         ...toolFileEndFields(toolName, event.args, event.result ?? event.output, isError),
       }
-      const summary = fields.resultPreview
-      const endLine = `🔧 ${toolName} ${isError ? '❌ 失败' : '✅ 完成'}${summary ? ': ' + summary : ''}`
+      const endLine = fields.text
       return [{
         kind: 'status',
         status: {
@@ -181,11 +180,8 @@ export function mapPiEvent(
                 harness: 'aw-pi',
                 tool: toolName,
                 phase: 'end',
-                status: isError ? 'error' : 'ok',
                 ...toolCallFields(event.toolCallId),
                 ...fields,
-                errorText: null,
-                text: endLine,
               }),
             ],
           },

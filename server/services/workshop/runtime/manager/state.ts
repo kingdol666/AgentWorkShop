@@ -27,6 +27,7 @@ import { settleInvocationScope } from '../permission-scope'
 
 import { rowToMessage } from '../mailbox'
 import { platformNoticeKey, newPlatformNoticeId, setPlatformNoticeSink, type PlatformNotice, type PlatformNoticeSink } from '../platform-notice'
+import { fenceToMetadata } from '../task-engine/lease'
 import { memorySettings, retentionSettings, channelMemoryDigestEnabled } from '../../settings'
 import { parseJson } from '../../db/database'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
@@ -407,10 +408,33 @@ export abstract class ManagerState extends ManagerContracts {
           const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
           if (member.sessionId !== sessionId || session?.channelId !== channelId || session.status !== 'active' || session.archivedAt) return false
         }
+        const continuation = notice.kind === 'tool-result' ? notice.dcwContinuation : undefined
+        const task = continuation?.active && sessionId && notice.kind === 'tool-result' && notice.taskId
+          ? this.getTaskEngine().get(notice.taskId)
+          : undefined
+        const resume = task && continuation && task.channelId === channelId && task.sessionId === sessionId
+          && task.state === 'WORKING' && !task.pausedAt && !task.supersededByTaskId
+          && member.role === 'worker' && task.assigneeId === member.id && task.executionLeaseAgentId === member.id
+          && !task.executionLeaseRevokedAt && !!task.executionLeaseId
+          && task.executionLeaseId === continuation.executionLeaseId
+          && Number.isSafeInteger(continuation.assignmentGeneration) && task.assignmentGeneration === continuation.assignmentGeneration
+          ? task
+          : undefined
         const header = notice.kind === 'tool-result'
           ? `[异步回执] ${notice.title}(tool=${notice.tool}, job=${notice.jobId}, 结果=${notice.ok ? '完成' : '未成功'})`
           : `[平台通告] ${notice.title}`
-        const message = buildMessage(channelId, 'ROLE_USER', [{ text: `${header}\n${notice.summary}` }], {
+        const context = resume
+          ? `继续原任务「${resume.title}」(ID=${resume.id})。原目标：${resume.description ?? ''}\n下方是上一次操作的最终审批回执。请核实实际结果，勿重复下发；按原目标继续汇报进度或提交交付物。\n`
+          : ''
+        const message = buildMessage(channelId, 'ROLE_USER', [{ text: `${context}${header}\n${notice.summary}` }], {
+          ...(resume
+            ? {
+                'x-aw-task-kind': 'assign',
+                'x-aw-task-id': resume.id,
+                'x-aw-task-continuation': 'dcw-receipt',
+                ...fenceToMetadata(resume),
+              }
+            : {}),
           'x-aw-target-agent': notice.agentId,
           'x-aw-from-label': '平台',
           'x-aw-msg-kind': notice.kind,
@@ -430,7 +454,9 @@ export abstract class ManagerState extends ManagerContracts {
           id: sessionId && notice.kind === 'tool-result' ? `pn-${notice.jobId}` : newPlatformNoticeId(),
           channelId,
           sessionId: sessionId ?? null,
-          taskId: null,
+          taskId: resume?.id ?? null,
+          // Never turn a stale receipt into a new peer instruction. Retain its audit trail.
+          ...(continuation && !resume ? { state: 'consumed' as const } : {}),
           fromAgentId: null,
           toAgentId: notice.agentId,
           role: 'ROLE_USER',
@@ -446,7 +472,7 @@ export abstract class ManagerState extends ManagerContracts {
           this.buses.get(channelId)?.notifyMessage(rowToMessage(row))
         }
         catch { /* 广播失败不影响投递 */ }
-        this.wakeAgent(channelId, notice.agentId)
+        if (!continuation || resume) this.wakeAgent(channelId, notice.agentId)
         return true
       },
     }
