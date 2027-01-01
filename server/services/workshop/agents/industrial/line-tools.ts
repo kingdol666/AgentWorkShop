@@ -12,7 +12,6 @@ import { getToolApprovals } from '../tool-approvals'
 import { agentBadgeLabel } from '../agent-badge'
 import { currentExecutionScope } from '../execution-scope'
 import { getDcwController } from '../../dcw/dcw-controller'
-import { dcwBindingVersion } from '../../dcw/dcw-runtime'
 import { requestDeviceStop } from './device-stop'
 import { executionModeOfChannel } from '../execution-mode'
 import { batchReceipt, verifiedWrite } from './recipe-ack'
@@ -78,11 +77,7 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
   if (settlingBusy(lineId)) return { text: '同产线已有下发执行中，请等待本批完成。', isError: true }
   // 审批快照:人工批准的是「这个版本 + 这组参数」;审批期间配方被改必须重新申请
   const approvedVersion = recipe.version ?? 1
-  const snapshot = (r: typeof recipe) => JSON.stringify(r.params.map((p) => {
-    const node = ctrl.byId(p.nodeId)
-    return [p.nodeId, p.value, node && dcwBindingVersion(node), node?.lineId, node?.driver, node?.driverConfig, node?.transform]
-  }))
-  const approvedParams = snapshot(recipe)
+  const approvedParams = ctrl.lineStartSnapshot(recipe)
   if (ctrl.lineState(lineId).active) {
     const cur = ctrl.lineState(lineId)
     return { text: `产线「${lineName}」已有活动批次(批次 ${cur.runId},配方 ${cur.recipeName});重复开线被拒。如需换配方,先 line_stop 再开。`, isError: true }
@@ -132,7 +127,7 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
     return { text: `审批通过后复核失败:配方「${recipeNow.name}」在审批期间开启了二级认证且你不在授权清单内,本次未开线。`, isError: true }
   }
   const versionNow = recipeNow.version ?? 1
-  const paramsNow = snapshot(recipeNow)
+  const paramsNow = ctrl.lineStartSnapshot(recipeNow)
   if (versionNow !== approvedVersion || paramsNow !== approvedParams) {
     return {
       text: `审批通过后复核失败:配方「${recipe.name}」在审批期间已变更(批准 v${approvedVersion},当前 v${versionNow};参数${paramsNow === approvedParams ? '一致' : '已变更'}),本次未开线。请按当前配方重新提交开线申请。`,
@@ -154,7 +149,7 @@ export async function toolLineStart(agentId: string, args: LineStartInput, chann
       channelId: channelId ?? '',
       approvalId: decision.id,
       ...(taskId ? { taskId } : {}),
-    }, currentExecutionScope(), command)
+    }, currentExecutionScope(), command, approvedParams)
     try {
       currentExecutionScope()?.assertActive()
     }

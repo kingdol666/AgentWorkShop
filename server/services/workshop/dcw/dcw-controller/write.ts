@@ -22,8 +22,8 @@ import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { benchModeEnabled } from '../../bench-mode'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { currentProcessValue, READBACK_FRESH_MS } from '../../agents/industrial/readout'
-import { checkHardLimits, evaluateRecipeWrite, verifyWriteOutcome, guardError } from '../recipe-write-guard'
-import { dcwBindingVersion, writeTolerance } from '../dcw-runtime'
+import { checkHardLimits, evaluateRecipeWrite, guardError } from '../recipe-write-guard'
+import { dcwBindingVersion } from '../dcw-runtime'
 import { getAmlRuntime } from '../../aml/runtime'
 import { validateProposalForDispatch } from '../../experience/parameter-proposal'
 
@@ -482,32 +482,6 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         throw new AppError(409, ErrorCodes.CONFLICT, '运行命令绑定已变更，拒绝普通写入')
       onStart?.(attemptId)
     }, meta)
-    // R42 写后独立新鲜回读鉴定：仅链路受理/回显/无回读 → readNow 新鲜回读，不通过不得标成功。
-    if (bindingCurrent() && !controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
-      const fresh = await verifyWriteOutcome({
-        node, eng, outcome,
-        readFresh: async (nodeId) => {
-          const r = await this.readNow(nodeId)
-          return { ok: r.ok, value: r.value, message: r.message }
-        },
-        tolerance: writeTolerance(node),
-      })
-      if (bindingCurrent() && !fresh.ok) {
-        outcome.ok = false
-        outcome.ack = 'unverified'
-        outcome.message = `${outcome.message}; ${fresh.message}`
-        // 写响应回显不是独立回读；fresh 验证失败后不得把 echo 留在 readback 字段。
-        outcome.readback = null
-        node.state = 'error'
-        node.lastError = fresh.message
-        this.resettleWriteAttempt(outcome.attemptId, 'rejected', outcome.message)
-      }
-      else if (bindingCurrent() && fresh.ok && fresh.readback != null && Number.isFinite(Number(fresh.readback))) {
-        outcome.readback = Number(fresh.readback)
-        outcome.ack = 'readback-verified'
-        this.resettleWriteAttempt(outcome.attemptId, 'verified', outcome.message)
-      }
-    }
     // 驱动返回后仍有独立补验和异步切换点。失效回执不能生成新绑定的回退锚点或干预记录。
     if (!bindingCurrent()) {
       outcome.ok = false

@@ -80,7 +80,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
    * 产线开跑:选定产品+配方 → 下发配方参数 → 创建批次并激活**该产线**窗口。
    * 门控:配方必归属本产线的产品且含工艺参数 —— 未设定配方不可开跑数据采集。
    */
-  async lineStart(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, approvedCommand?: RunCommandSnapshot | null) {
+  async lineStart(lineId: string, recipeId: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, approvedCommand?: RunCommandSnapshot | null, approvedParams?: string) {
     executionScope?.assertActive()
     const batch: SettlingBatch | undefined = settlingEnabled(lineId)
       ? { lineId, recipeId, guarded: false, started: false }
@@ -96,7 +96,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       const command = this.runCommandSnapshot(lineId)
       if (approvedCommand !== undefined && command?.identity !== approvedCommand?.identity)
         throw new AppError(409, ErrorCodes.CONFLICT, '审批期间运行命令绑定变更，请重新提交')
-      const run = await this.lineStartLocked(lineId, recipeId, command, writeMeta, executionScope, batch)
+      const run = await this.lineStartLocked(lineId, recipeId, command, writeMeta, executionScope, batch, approvedParams)
       verified = !run.endedAt && run.results.length > 0 && run.results.every(r => r.ok && r.verify?.verdict === 'verified')
       return run
     }
@@ -106,7 +106,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     }
   }
 
-  private async lineStartLocked(lineId: string, recipeId: string, command: RunCommandSnapshot | null, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
+  private async lineStartLocked(lineId: string, recipeId: string, command: RunCommandSnapshot | null, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch, approvedParams?: string) {
     this.ensureLoop()
     if (!this.running) {
       throw new AppError(409, ErrorCodes.CONFLICT, '控制网关已暂停(暂停全部控制):开跑需下发配方参数,请先「恢复全部控制」')
@@ -124,8 +124,11 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       }
       clearActiveLineRun(lineId)
     }
-    const recipe = repo.byId(recipeId)
-    if (!recipe) throw new AppError(404, ErrorCodes.NOT_FOUND, `Recipe 不存在: ${recipeId}`)
+    const currentRecipe = repo.byId(recipeId)
+    if (!currentRecipe) throw new AppError(404, ErrorCodes.NOT_FOUND, `Recipe 不存在: ${recipeId}`)
+    // 仓库原地更新配方。首次异步操作前固定本批参数及所有写目标，人工开批同样保护。
+    const recipe = structuredClone(currentRecipe)
+    const snapshot = approvedParams ?? this.lineStartSnapshot(recipe)
     if (recipe.lineId !== lineId) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, `配方「${recipe.name}」不属于产线「${line.name}」,请先将其产品挂载到本产线`)
     }
@@ -179,7 +182,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
       taggedSamples: 0,
     })
     try {
-      await this.dispatchLineStart(recipe, run, command, writeMeta, executionScope, batch)
+      await this.dispatchLineStart(recipe, run, command, snapshot, writeMeta, executionScope, batch)
     }
     catch (err) {
       if (getActiveLineRun(lineId)?.runId === run.id) this.lineStop(lineId)
@@ -190,7 +193,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
     return run
   }
 
-  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, command: RunCommandSnapshot | null, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
+  private async dispatchLineStart(recipe: RecipeView, run: RecipeRunView, command: RunCommandSnapshot | null, snapshot: string, writeMeta?: DcwWriteMeta, executionScope?: ExecutionScope, batch?: SettlingBatch) {
     const lineId = recipe.lineId
     const repo = getDcwRecipeRepo()
     // 明确绑定时只做采集接管。现场未启动或回读未知时不启机，也不补发配方。
@@ -213,7 +216,7 @@ export abstract class DcwControllerLines extends DcwControllerRecipes {
         origin: 'normal',
       })
       try {
-        await this.writeRecipeParams(recipe, run, { settlingBatch: batch, requireActiveRun: true, ...(writeMeta ? { writeMeta } : {}), executionScope, tuningCapture })
+        await this.writeRecipeParams(recipe, run, { settlingBatch: batch, requireActiveRun: true, startSnapshot: snapshot, ...(writeMeta ? { writeMeta } : {}), executionScope, tuningCapture })
         captureDispatchFinish(tuningCapture, {
           run,
           hypothesis: writeMeta?.hypothesis ?? '',

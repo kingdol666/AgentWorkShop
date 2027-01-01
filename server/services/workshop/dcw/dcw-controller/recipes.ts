@@ -13,7 +13,7 @@ import { assertRecipeOpIntervalForExecution, beginRecipeOp, endRecipeOp, recordR
 import { hydrateTrialLastAt, setTrialLastAt } from './gate-persist'
 import { recordOps } from '../../ops/ops'
 import { summarizeAck, verifyRecipeWrite } from './write-verify'
-import { writeTolerance } from '../dcw-runtime'
+import { dcwBindingVersion, writeTolerance } from '../dcw-runtime'
 import { notifyLineOperators } from '../../runtime/line-notify'
 import { assertWithinLimits } from '../param-limits'
 import { getActiveLineRun } from '../line-run'
@@ -160,6 +160,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
     return getDcwRecipeRepo().historyList(limit)
   }
 
+  /** 开批审批及逐点下发共用。包含驱动配置，仅在内存比较，禁止写入日志或卡片。 */
+  lineStartSnapshot(recipe: RecipeView): string {
+    return JSON.stringify([recipe.lineId, recipe.productId, recipe.version, recipe.access, recipe.params.map((p) => {
+      const node = this.repo.byId(p.nodeId)
+      return [p, node && dcwBindingVersion(node), node?.lineId, node?.enabled, node?.deviceBindingId, node?.deviceIds,
+        node?.driver, node?.driverConfig, node?.transform, node?.unit, node?.decimals, node?.min, node?.max]
+    })])
+  }
+
   /**
    * 逐参数写核心(apply 与产线开跑共用):**节点级寻址** —— 每个参数显式指向
    * 控制节点(节点才是真实控制 PLC 工艺参数的执行体)→ 逐参数写命令
@@ -168,7 +177,7 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
    * 2026-10-08 ACK 鉴定:每参数写后经 verifyRecipeWrite 补验(链路受理→独立回读
    * 证实),结果行携带 ack/verify —— 「ok」不再被当成「设备已生效」。
    */
-  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { settlingBatch?: SettlingBatch, enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null, approvedReadbacks?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null } = {}): Promise<void> {
+  protected async writeRecipeParams(recipe: RecipeView, run: RecipeRunView, opts: { settlingBatch?: SettlingBatch, enforceRecipeWindow?: boolean, writeMeta?: DcwWriteMeta, requireActiveRun?: boolean, startSnapshot?: string, requireActiveLine?: boolean, executionScope?: ExecutionScope, tuningCapture?: TuningCaptureHandle | null, approvedReadbacks?: ReadonlyMap<string, RecipeReadback>, expected?: TuningExpected | null } = {}): Promise<void> {
     const results: RecipeRunView['results'] = []
     // 本体运行时守卫在控制器层兜底(REST 人工应用/回退/开跑/Agent 共用):只增拒不放行,
     // 无已发布本体或无守卫时零开销。动态 import 避免 dcw-controller ↔ ontology.service 循环。
@@ -200,6 +209,15 @@ export abstract class DcwControllerRecipes extends DcwControllerParams {
       if (opts.requireActiveRun === true && (!active || active.runId !== run.id)) {
         results.push({ templateRef: param.templateRef ?? param.nodeId, nodeId: param.nodeId, ok: false, message: '已中止:产线批次已停止或被替换,剩余参数未下发', value: param.value })
         continue
+      }
+      if (opts.startSnapshot !== undefined) {
+        const current = getDcwRecipeRepo().byId(recipe.id)
+        if (!current || this.lineStartSnapshot(current) !== opts.startSnapshot) {
+          for (const rest of recipe.params.slice(index)) {
+            results.push({ templateRef: rest.templateRef ?? rest.nodeId, nodeId: rest.nodeId, ok: false, message: '开批参数或节点绑定已变更，剩余参数未下发，请重新审批', value: rest.value })
+          }
+          break
+        }
       }
       const node = param.nodeId ? this.repo.byId(param.nodeId) : undefined
       if (!node) {

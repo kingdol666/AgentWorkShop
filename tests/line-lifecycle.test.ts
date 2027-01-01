@@ -254,8 +254,9 @@ test('ordinary writes cannot use a Modbus alias or adjacent double-word to reach
   assert.equal(driver.mock.callCount(), 0)
 })
 
-for (const revoke of [false, true]) {
-  test('Modbus TCP driver rechecks authorization after queuing on an in-memory connection: ' + revoke, async (t) => {
+for (const mode of ['accepted', 'revoke', 'read timeout']) {
+  test('Modbus TCP in-memory connection records delivery evidence after queuing: ' + mode, async (t) => {
+    const revoke = mode === 'revoke'
     const { command, lineId, lead } = fixture(t)
     command.driver = 'modbus-tcp'
     command.driverConfig = { host: lineId + '.invalid', register: 40065, dataType: 'uint16' }
@@ -268,7 +269,10 @@ for (const revoke of [false, true]) {
       assert.deepEqual(words, [0])
       value = words[0]!
     })
-    const read = t.mock.fn(async () => ({ data: [value] }))
+    const read = t.mock.fn(async () => {
+      if (mode === 'read timeout' && value === 0) throw new Error('timeout after writeRegisters')
+      return { data: [value] }
+    })
     const conn = { client: { isOpen: true, writeRegisters: send, readHoldingRegisters: read }, tail: Promise.resolve(), pending: 0, errors: 0, lastUsed: Date.now() } as unknown as ModbusConn
     modbusPool.set(key, conn)
     t.after(() => {
@@ -286,11 +290,48 @@ for (const revoke of [false, true]) {
     const card = await cardFor(pending)
     approvals.decide(card.id, true, '', owner.id)
     const result = await pending
-    assert.equal(!!result.isError, revoke, result.text)
+    assert.equal(!!result.isError, mode !== 'accepted', result.text)
     assert.equal(send.mock.callCount(), revoke ? 0 : 1)
-    assert.equal(read.mock.callCount(), revoke ? 2 : 4)
-    assert.equal(db.prepare('SELECT state FROM dcw_write_attempts WHERE approval_id=?').get(card.id)?.state, revoke ? 'not_sent' : 'verified')
+    assert.equal(read.mock.callCount(), revoke ? 2 : mode === 'read timeout' ? 3 : 4)
+    assert.equal(db.prepare('SELECT state FROM dcw_write_attempts WHERE approval_id=?').get(card.id)?.state, revoke ? 'not_sent' : mode === 'read timeout' ? 'unknown' : 'verified')
     assert.equal(ctrl.lineState(lineId).active, true)
+  })
+}
+
+for (const matches of [true, false]) {
+  test('hold waits for independent verification after a driver ACK, matching read: ' + matches, async (t) => {
+    const { sp, run } = fixture(t)
+    sp.driver = 'modbus-tcp'
+    sp.driverConfig = { host: sp.id + '.invalid', register: 40091, dataType: 'uint16' }
+    sp.holdIntervalMs = 3_600_000
+    const { modbusTcpDcwDriver } = await import('../server/services/workshop/dcw/drivers')
+    const write = t.mock.method(modbusTcpDcwDriver, 'write', async () => ({
+      ok: true, raw: 50, readback: 50, ack: 'readback-verified' as const, message: 'driver ACK',
+    }))
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    t.mock.method(modbusTcpDcwDriver, 'read', async () => {
+      entered.resolve(undefined)
+      await release.promise
+      return { ok: true, raw: matches ? 50 : 51, eng: matches ? 50 : 51, message: 'independent read' }
+    })
+    const pending = ctrl.write(sp.id, 50, run.id, { source: 'recipe', actor: 'operator' })
+    await Promise.race([entered.promise, pending.then(() => assert.fail('expected independent read'))])
+    const rt = (ctrl as unknown as { runtimes: Map<string, DcwNodeRuntime> }).runtimes.get(sp.id)!
+    try {
+      rt.tick(Date.now() + 3_600_001)
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(write.mock.callCount(), 1, 'heartbeat sent a write during independent verification')
+      assert.equal(sp.holdBlocked, true)
+    }
+    finally { release.resolve(undefined) }
+    const result = await pending
+    assert.equal(result.ok, matches)
+    assert.equal(sp.holdBlocked, !matches)
+    assert.equal(sp.state, matches ? 'ok' : 'error')
+    rt.tick(Date.now() + 7_200_002)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(write.mock.callCount(), matches ? 2 : 1, 'heartbeat must require successful independent verification')
   })
 }
 
@@ -323,6 +364,37 @@ for (const change of ['none', 'trip', 'swap', 'close', 'takeover', 'new command'
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(check.mock.callCount(), change === 'takeover' ? 0 : 1)
     assert.equal(write.mock.callCount(), change === 'none' ? 2 : 1)
+  })
+}
+
+for (const change of ['register', 'parameter', 'none']) {
+  test(`opening a batch keeps the approved targets while the first parameter is in flight: ${change}`, async (t) => {
+    const { lineId, recipe, sp, command } = fixture(t)
+    ctrl.lineStop(lineId)
+    delete process.env.AW_LINE_RUN_COMMANDS
+    const multi = getDcwRecipeRepo().create({
+      name: 'Multi', productId: recipe.productId,
+      params: [{ nodeId: sp.id, value: 50 }, { nodeId: command.id, value: 0 }],
+    })
+    const original = mockDcwDriver.write
+    const write = t.mock.method(mockDcwDriver, 'write', async (input: Parameters<typeof original>[0]) => {
+      const sent = original(input)
+      if (input.driverConfig.key === sp.id) {
+        if (change === 'register') ctrl.patch(command.id, { driverConfig: { key: 'unapproved-' + lineId } })
+        if (change === 'parameter') multi.params[1]!.value = 1
+      }
+      return sent
+    })
+    const pending = toolLineStart(agent, { reason: 'approved targets', recipe_id: multi.id }, channel)
+    const card = await cardFor(pending)
+    approvals.decide(card.id, true, '', owner.id)
+    const result = await pending
+    assert.deepEqual(write.mock.calls.map(c => c.arguments[0].eng), change === 'none' ? [50, 0] : [50], result.text)
+    assert.equal(mockState.__dcwMockPlc!.has('unapproved-' + lineId), false)
+    if (change !== 'none') {
+      assert.equal(result.isError, true)
+      assert.match(result.text, /开批参数或节点绑定已变更/)
+    }
   })
 }
 

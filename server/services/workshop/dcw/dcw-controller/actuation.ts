@@ -22,6 +22,8 @@ import { getAmlRuntime } from '../../aml/runtime'
 import { markWriteDispatched, payloadHashOf, recordWriteIntent, settleWriteAttempt } from '../write-attempt-ledger'
 import { getActiveLineRun } from '../line-run'
 import { isRunCommandTarget } from '../line-run-command'
+import { verifyWriteOutcome } from '../recipe-write-guard'
+import { benchModeEnabled } from '../../bench-mode'
 
 /** 驱动未显式上报 ack 时的旧口径归一(ok+回读→设备证实;ok 无回读→链路受理;失败→未证实) */
 function normalizeAck(outcome: { ok: boolean, readback: number | null, ack?: WriteAckLevel }): WriteAckLevel {
@@ -216,6 +218,20 @@ export abstract class DcwControllerActuation extends DcwControllerState {
         outcome = { ...outcome, ok: false, ack: 'unverified', readback: null, message: err instanceof Error ? err.message : String(err) }
       }
     }
+    // 独立回读属于同一笔在飞写。先核验再解除保写锁、发布历史和授予本批保写资格。
+    else if (bindingCurrent() && !meta?.controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
+      const fresh = await verifyWriteOutcome({
+        node, eng, outcome,
+        readFresh: nodeId => this.readNow(nodeId),
+        tolerance: writeTolerance(node),
+      })
+      if (!fresh.ok) {
+        outcome = { ...outcome, ok: false, ack: 'unverified', readback: null, message: `${outcome.message}; ${fresh.message}` }
+      }
+      else {
+        outcome = { ...outcome, ack: 'readback-verified', readback: fresh.readback ?? null }
+      }
+    }
     outcome.ack = normalizeAck(outcome)
     let reported: DcwWriteOutcome = outcome
     try {
@@ -232,7 +248,8 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     if (attemptLedger) reported = { ...reported, attemptId: attemptLedger.attemptId }
     // 结果落账:readback-verified 才是「已验证」;transport-ack 只代表链路受理(未知),
     // 失败明确为 rejected；租约丢失后驱动可能已生效，必须置 unknown（不得伪装失败或成功）。
-    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !stale && !outcome.ok && !verifyStop
+    // Modbus 写入可能已生效，随后驱动内回读超时也会返回 ok=false。
+    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !stale && !outcome.ok && !meta?.controlCommand
       ? 'rejected'
       : (reported.ok && outcome.ack === 'readback-verified' ? 'verified' : 'unknown')
     settleWriteAttemptLedger(attemptLedger, queueRejected ? 'not_sent' : ledgerOutcome, reported.message)

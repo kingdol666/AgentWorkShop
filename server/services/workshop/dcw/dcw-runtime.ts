@@ -178,7 +178,7 @@ export class DcwNodeRuntime {
     const hold = this.hold
     const interval = node.holdIntervalMs ?? this.host.defaults().holdIntervalMs
     if (hold && !hold.run?.starting && interval > 0 && now - this.lastHoldAt >= interval && !this.writing && !node.holdBlocked
-      && node.enabled && node.state !== 'writing' && node.value != null) {
+      && node.enabled && node.state === 'ok' && node.value != null) {
       const current = () => this.hold === hold && this.host.running() && node.enabled
         && node.value === hold.value && this.holdTarget() === hold.target && canHoldNode(node)
         && (node.lineId ? hold.run === getActiveLineRun(node.lineId) && this.host.lineActive(node.lineId) : process.env.AW_HOLD_UNASSIGNED === '1')
@@ -201,7 +201,9 @@ export class DcwNodeRuntime {
             if (node.holdBlocked) throw new Error('保写已暂停')
             check()
             // executeWrite 进入驱动前会先设置本次尝试的保写锁。
-            return this.host.executeWrite(node, hold.value, writeTolerance(node), null, undefined, check)
+            return this.host.executeWrite(node, hold.value, writeTolerance(node), null, undefined, check).then((result) => {
+              if (!result.ok && this.hold === hold) this.revokeHold()
+            })
           })
           .catch((err) => {
             if (now - this.holdBlockedAt > 60_000) {

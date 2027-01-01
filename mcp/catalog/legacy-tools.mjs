@@ -136,7 +136,7 @@ function buildLegacyTools() {
     },
     {
       name: 'aw_line_start',
-      description: '开批并激活打标采集窗。显式绑定的运行点已在线时仅接管采集，否则按配方下发。不会自动启机。{ lineId, recipeId }(recipe 须属本产线产品)。',
+      description: '开批并激活打标采集窗。未配置运行点时按配方下发。已绑定运行点时仅在实读为 1 时接管采集，其余情况拒绝开批。不会自动启机。{ lineId, recipeId }(recipe 须属本产线产品)。',
       inputSchema: obj({ lineId: s('产线 id'), recipeId: s('配方 id') }, ['lineId', 'recipeId']),
       run: async (args, rt) => {
         const r = await rt.callPlatform('POST', `/api/workshop/dcw/lines/${args.lineId}/start`, { recipeId: args.recipeId })
