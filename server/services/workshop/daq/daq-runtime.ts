@@ -49,7 +49,7 @@ export interface DaqRuntimeHost {
 }
 
 /** onSample 结果(网关据此计指标) */
-export type ConsumeVerdict = 'late' | 'future' | 'ok' | 'unknown-node'
+export type ConsumeVerdict = 'late' | 'future' | 'ok' | 'unknown-node' | 'invalid'
 
 export class DaqNodeRuntime {
   /** 采样时点(epoch ms;-Inf = 立即到期) */
@@ -203,7 +203,7 @@ export class DaqNodeRuntime {
    * 消费面:队列样本 → 乱序防御 → 状态派生 → WS 下发节拍门控 → 交网关管线。
    * 入库与遥测回写不受门控(每帧必达);仅实时展示按 publishIntervalMs 限频。
    */
-  onSample(env: DaqSampleEnvelope): ConsumeVerdict {
+  onSample(env: DaqSampleEnvelope, fieldIssue?: string | null): ConsumeVerdict {
     // 队列可能延迟投递，校验必须先于乱序游标、质量变更、告警和所有回写。
     if (env.scope && !this.accepts(env.scope)) return 'late'
     const node = this.node
@@ -214,6 +214,16 @@ export class DaqNodeRuntime {
     // 乱序防御(broker 多投递者场景):迟到帧直接丢弃
     if (tsMs && tsMs <= this.lastIngestAt) return 'late'
     this.lastIngestAt = tsMs
+
+    // PLC 仍可能正常返回冻结值。只推进乱序游标，保留最后有效值和时点，
+    // 不触发告警恢复、遥测回写、批次计数或入库。
+    if (fieldIssue) {
+      node.state = 'offline'
+      node.quality = 'bad'
+      node.staleSince ??= new Date().toISOString()
+      node.lastError = fieldIssue
+      return 'invalid'
+    }
 
     // 多形态帧(v2):不走标量量程状态派生(向量/图像无单点值语义);
     // 指标阈值告警在网关 ingestFrame 按模板 metrics 规则边沿判定,这里只做

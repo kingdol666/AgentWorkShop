@@ -6,7 +6,7 @@
  *  L3 line_start:审批 → 开跑成功,参数全部设备证实
  *  L4 line_stop:审批 → 收窗,line_status 显示未运行
  *  L5 审批期换线:line_start 挂起后把频道换到 B 线 → 审批单取消,未开线
- *  L6 全部参数不可下发(节点停用):line_start 批准后如实报错并自动停线
+ *  L6 全部参数不可下发(节点停用):line_start 批准后如实报错并自动封批
  *  L7 DAQ 非法参数反馈 + 频道绑线只读导出
  *  L8 停线审批期间人工换批次:旧单被拒,新批次不被误停
  *  L9 开线审批期间配方改版:旧快照被拒
@@ -267,9 +267,9 @@ try {
     if (card) await approve(card)
     const r = await withTimeout(p, 60_000, 'line_start')
     const txt = invText(r)
-    ok('L3b', '批准后开线成功且参数设备证实', !invErr(r) && /已开跑/.test(txt) && /全部设备证实/.test(txt), txt.slice(0, 220))
+    ok('L3b', '批准后开线成功且参数设备证实', !invErr(r) && /已开始采集/.test(txt) && /全部设备证实/.test(txt), txt.slice(0, 220))
     const st = await lineState(lineA)
-    ok('L3c', 'line_status 显示运行中', !st.isError && /运行中/.test(st.text), st.text.slice(0, 160))
+    ok('L3c', 'line_status 显示采集中', !st.isError && /采集中/.test(st.text), st.text.slice(0, 160))
   }
 
   // 仅隔离实例：A 线在线时尝试开 B 线。B 的快照源返回 503，不能借用 A 的在线状态。
@@ -301,9 +301,9 @@ try {
     ok('L4a', 'line_stop 生成审批卡(line-stop:*)', Boolean(card), card?.id ?? '未出现')
     if (card) await approve(card)
     const r = await withTimeout(p, 60_000, 'line_stop')
-    ok('L4b', '批准后停线成功', !invErr(r) && /已停线/.test(invText(r)), invText(r).slice(0, 200))
+    ok('L4b', '批准后停线成功', !invErr(r) && /已封批/.test(invText(r)) && /未发送设备指令/.test(invText(r)), invText(r).slice(0, 200))
     const st = await lineState(lineA)
-    ok('L4c', '停线后 line_status 未运行', !st.isError && /未运行/.test(st.text), st.text.slice(0, 160))
+    ok('L4c', '停线后 line_status 未运行', !st.isError && /无活动批次/.test(st.text), st.text.slice(0, 160))
   }
 
   // ── L5 审批期换线 → 审批取消,不开线 ──
@@ -323,20 +323,20 @@ try {
     await api('PUT', `/api/workshop/channels/${channelId}/line`, { lineId: lineA }, H())
   }
 
-  // ── L6 全部参数不可下发 → 如实报错并自动停线 ──
+  // ── L6 全部参数不可下发 → 如实报错并自动封批 ──
   {
     await api('PATCH', `/api/workshop/dcw/${nodeBad}`, { enabled: false }, H())
     const known = await pendingIds()
-    const p = invokeAsync(lead, 'line_start', { recipe_id: recipeBad, reason: 'L6 全失败自动停线' })
+    const p = invokeAsync(lead, 'line_start', { recipe_id: recipeBad, reason: 'L6 全失败自动封批' })
     const card = await waitCard(known, `line-start:${lineA}`)
     ok('L6a', '不可下发配方仍生成审批卡(预检在批准后执行)', Boolean(card), card?.id ?? '未出现')
     if (card) await approve(card)
     const r = await withTimeout(p, 90_000, 'line_start all-failed')
     const txt = invText(r)
     console.log('    L6 raw:', JSON.stringify(r).slice(0, 500))
-    ok('L6b', '全部参数失败 → isError + 已自动停线', invErr(r) && /全部 .*参数均未下发成功/.test(txt) && /已自动停线/.test(txt), txt.slice(0, 260))
+    ok('L6b', '全部参数失败 → isError + 已自动封批', invErr(r) && /全部 .*参数均未下发成功/.test(txt) && /已自动封批/.test(txt), txt.slice(0, 260))
     const st = await lineState(lineA)
-    ok('L6c', '自动停线后 line_status 未运行', /未运行/.test(st.text), st.text.slice(0, 160))
+    ok('L6c', '自动封批后 line_status 未运行', /无活动批次/.test(st.text), st.text.slice(0, 160))
   }
 
   // ── L7 DAQ 参数错误反馈 + 频道绑线导出面 ──

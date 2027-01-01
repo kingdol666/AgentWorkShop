@@ -29,6 +29,7 @@ interface DaqNodeOptions {
   max?: number
   warnLow?: number | null
   warnHigh?: number | null
+  normalValues?: number[] | null
   /** 节点级派生指标阈值覆盖（模板 metrics 为缺省；键必须在模板 metrics 内） */
   metricRules?: Record<string, DaqMetricRuleOverride>
   deviceBindingId?: string | null
@@ -67,6 +68,7 @@ export class DaqNode {
   max: number
   warnLow: number | null
   warnHigh: number | null
+  normalValues?: number[]
   /** 节点级派生指标阈值覆盖（模板 metrics 为缺省） */
   metricRules?: Record<string, DaqMetricRuleOverride>
   deviceBindingId: string | null
@@ -109,9 +111,11 @@ export class DaqNode {
     this.decimals = o.decimals ?? tpl?.decimals ?? 2
     this.min = o.min ?? tpl?.min ?? 0
     this.max = o.max ?? tpl?.max ?? 100
-    // 预警带缺省 = 量程两端各收 8%(越带即 warn,越硬限即 alarm)
-    this.warnLow = o.warnLow !== undefined ? o.warnLow : this.min !== undefined && tpl ? +(this.min + (this.max - this.min) * 0.08).toFixed(this.decimals) : null
-    this.warnHigh = o.warnHigh !== undefined ? o.warnHigh : tpl ? +(this.max - (this.max - this.min) * 0.08).toFixed(this.decimals) : null
+    // 仅未指定任何规则的模拟量沿用默认预警带。单侧阈值不能补出另一侧的误报。
+    this.normalValues = o.normalValues?.slice()
+    const autoBand = !this.normalValues && o.warnLow === undefined && o.warnHigh === undefined && tpl
+    this.warnLow = o.warnLow !== undefined ? o.warnLow : autoBand ? +(this.min + (this.max - this.min) * 0.08).toFixed(this.decimals) : null
+    this.warnHigh = o.warnHigh !== undefined ? o.warnHigh : autoBand ? +(this.max - (this.max - this.min) * 0.08).toFixed(this.decimals) : null
     // 多对多迁移:legacy deviceBindingId(单绑)→ deviceIds 首位;去重保序
     const legacy = o.deviceBindingId ?? null
     this.deviceIds = [...new Set([...(o.deviceIds ?? []), ...(legacy ? [legacy] : [])])].filter(Boolean)
@@ -144,6 +148,7 @@ export class DaqNode {
   deriveState(v: number): DaqNodeState {
     if (!this.enabled) return 'offline'
     if (v < this.min || v > this.max) return 'alarm'
+    if (this.normalValues) return this.normalValues.includes(v) ? 'ok' : 'warn'
     if (this.state === 'warn') {
       // 报警字可能只有 0 是正常值。将滞回限制在可恢复区内，
       // 保留硬限立即告警与三帧去抖。窄带保留原区间，避免整数测点必须到达小数中点。
@@ -224,6 +229,7 @@ export class DaqNode {
       max: this.max,
       warnLow: this.warnLow,
       warnHigh: this.warnHigh,
+      normalValues: this.normalValues?.slice(),
       metricRules: this.metricRules,
       deviceBindingId: this.deviceBindingId,
       deviceIds: this.deviceIds,
@@ -259,6 +265,7 @@ export class DaqNode {
       decimals: row.decimals != null ? Number(row.decimals) : undefined,
       min: row.min != null ? Number(row.min) : undefined,
       max: row.max != null ? Number(row.max) : undefined,
+      normalValues: Array.isArray(row.normalValues) ? row.normalValues.slice() : undefined,
       warnLow: row.warnLow === undefined ? undefined : (row.warnLow == null ? null : Number(row.warnLow)),
       warnHigh: row.warnHigh === undefined ? undefined : (row.warnHigh == null ? null : Number(row.warnHigh)),
       metricRules: (row.metricRules as Record<string, DaqMetricRuleOverride> | undefined) ?? undefined,
@@ -302,6 +309,7 @@ export class DaqNode {
       max: this.max,
       warnLow: this.warnLow,
       warnHigh: this.warnHigh,
+      normalValues: this.normalValues?.slice(),
       metricRules: this.metricRules,
       deviceBindingId: this.deviceBindingId,
       deviceIds: this.deviceIds,

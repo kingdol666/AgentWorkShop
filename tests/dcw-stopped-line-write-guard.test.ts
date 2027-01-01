@@ -1,6 +1,6 @@
 /**
  * 停线守卫(2026-12-22 R27 验收):产线停止(无活动批次窗口)后,Agent/人工的参数设定
- * 一律不再落设备写;控制命令(启停 controlCommand)除外。
+ * 一律不再落设备写，调用方提供 controlCommand 也不例外。
  *
  * 背景:咽喉层 write.ts 此前只拦截 meta.source==='agent' 的停线写,manual 来源漏守 ——
  * 停线后手动 REST 写仍 200 受理、readback-verified 并落有效台账(场景 A 实证)。
@@ -71,11 +71,11 @@ test('停线后手动参数设定被拒(409,不落设备写/不产有效台账)'
   )
 })
 
-test('控制命令(启停)在停线状态不被停线守卫拦截', async () => {
+test('controlCommand 元数据不能授权停线后写入', async () => {
   seedNode()
   const controller = getDcwController()
-  // controlCommand 旁路停线守卫;mock 驱动 in-process 内存态,无副作用
-  await assert.doesNotReject(
+  await assert.rejects(
     () => controller.write('dw-guard-1', 1, null, { source: 'manual', actor: 'u1', controlCommand: true }),
+    /运行命令|独立审批/,
   )
 })

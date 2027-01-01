@@ -92,6 +92,7 @@ const INDEXES = [
   'CREATE INDEX IF NOT EXISTS idx_write_attempts_product ON dcw_write_attempts(product_id, created_at DESC)',
   'CREATE INDEX IF NOT EXISTS idx_write_attempts_run ON dcw_write_attempts(run_id, created_at)',
   'CREATE INDEX IF NOT EXISTS idx_write_attempts_intervention ON dcw_write_attempts(intervention_id)',
+  'CREATE INDEX IF NOT EXISTS idx_write_attempts_line_dispatch ON dcw_write_attempts(line_id, COALESCE(dispatched_at, created_at))',
   'CREATE INDEX IF NOT EXISTS idx_daq_evidence_scope ON operation_daq_evidence(line_id, product_id, event_ts DESC)',
   'CREATE INDEX IF NOT EXISTS idx_daq_evidence_run ON operation_daq_evidence(run_id, event_ts)',
   'CREATE INDEX IF NOT EXISTS idx_daq_evidence_target ON operation_daq_evidence(target_node_id, event_ts DESC)',
@@ -125,6 +126,8 @@ export function migrateOperationProvenance(db: DatabaseSync): void {
   migrateAddColumn(db, 'dcw_write_attempts', 'agent_id', 'TEXT NOT NULL DEFAULT \'\'')
   migrateAddColumn(db, 'dcw_write_attempts', 'session_id', 'TEXT NOT NULL DEFAULT \'\'')
   migrateAddColumn(db, 'dcw_write_attempts', 'intervention_id', 'TEXT NOT NULL DEFAULT \'\'')
+  // 旧尝试没有派发时刻，不能用回执或事后对账更新的时间回填。
+  migrateAddColumn(db, 'dcw_write_attempts', 'dispatched_at', 'TEXT')
 
   db.prepare(EVIDENCE_DDL).run()
   db.prepare(CLAIMS_DDL).run()

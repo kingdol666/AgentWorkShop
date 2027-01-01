@@ -970,7 +970,7 @@
   {
     "name": "dcw_judge",
     "label": "DCW Judge",
-    "description": "对你发起的观察型优化记录(opt-*)落处置判定，不执行设备写。keep=粗粒度处置保持/达标（配方可标 lastGood），不等于统计改善；rollback=处置应回退，但判定入册后必须再走配方治理链（recipe_rollback(dispatch=true) 做配方整批回退；节点级 dcw_rollback 已停用），判定不自动改 PLC；uncertain=证据不足继续观察。判定必须引用数采证据（daq_query 窗口数据），禁止无证据判定。R64：提供 target_node_id（目标指标 DAQ 节点，须在数采可见面内）与 window_seconds（10–300，缺省 60）且距写入已满一个窗时，平台做写前/判定前稳定窗的统计判读并把 effect/CI/MDE/统计 verdict 单列回填台账，进而触发结构化参数经验/改进提案；不提供只做粗粒度判定。keep/rollback 处置与统计效果分开，no_resolvable_effect 不等于零变化或等效；recipe_update 只改定义、不写设备。",
+    "description": "对你发起的观察型优化记录(opt-*)落处置判定，不执行设备写。keep=粗粒度处置保持/达标（是否标记 lastGood 以实际回执为准），不等于统计改善；rollback=处置应回退，但判定入册后必须再走配方治理链（recipe_rollback(dispatch=true) 做配方整批回退；节点级 dcw_rollback 已停用），判定不自动改 PLC；uncertain=证据不足继续观察。判定必须引用数采证据（daq_query 窗口数据），禁止无证据判定。R64：提供 target_node_id（目标指标 DAQ 节点，须在数采可见面内）与 window_seconds（10–300，缺省 60）且距写入已满一个窗时，平台做写入时刻前后固定等长窗的统计判读并把 effect/CI/MDE/统计 verdict 单列回填台账，进而触发结构化参数经验/改进提案；不提供只做粗粒度判定。keep/rollback 处置与统计效果分开，no_resolvable_effect 不等于零变化或等效；recipe_update 只改定义、不写设备。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -1001,11 +1001,11 @@
         },
         "target_tolerance": {
           "type": "number",
-          "description": "绝对容差，必须为正。keep 要求后窗均值在开区间内且偏差不增大，另须核查约束指标与瞬态异常。"
+          "description": "绝对容差，必须为正。keep 要求后窗均值严格在带内且均值偏差和平均绝对误差均达标、未增大，另须核查约束指标与瞬态异常。"
         },
         "window_seconds": {
           "type": "number",
-          "description": "统计判读窗口秒数(10–300,缺省 60;前窗=写前 window,后窗=判定前最近 window)"
+          "description": "统计判读窗口秒数(10–300,缺省 60;以写入时刻为界取固定等长前后窗，延迟判定不后移)"
         }
       },
       "required": [
@@ -1021,7 +1021,7 @@
           "params": [
             "record_id"
           ],
-          "hint": "record_id 必填(优化记录 id,opt-*);配方面链路判定不用 dcw_judge,达标用 recipe_update 固化、劣化用 recipe_rollback。"
+          "hint": "record_id 必填(优化记录 id,opt-*);配方试调请使用对应的 opt-* 记录，处置与固化分别审批。"
         }
       ]
     },
@@ -3564,7 +3564,7 @@
   {
     "name": "line_start",
     "label": "Line Start",
-    "description": "产线开跑(仅频道 lead):以指定配方开线并下发参数,激活该产线的批次窗口与数采打标。恒为 HITL —— 必须人工批准才执行;运行门/配方归属校验照常。reason 必填(工单/排产/实验依据)。",
+    "description": "仅频道 lead 申请开批，须人工批准。未绑定运行命令时按审批下发配方并开窗。已绑定时只在独立回读为 1 后接管采集，不重发参数。开批不发送启机命令，现场启动由独立流程负责。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -3597,13 +3597,17 @@
   {
     "name": "line_stop",
     "label": "Line Stop",
-    "description": "产线停线(仅频道 lead):关闭当前批次窗口(防跨批次污染)并停止该线数采。恒为 HITL —— 必须人工批准;reason 必填。停后数据保留可查。",
+    "description": "仅频道 lead 操作，每次须人工批准。默认只封批并停止采集打标，不发设备指令。仅明确要求设备停车时传 request_device_stop=true，另行审批撤销运行请求，继续采集。实际停稳须独立反馈；如需封批须另行申请。",
     "parameters": {
       "type": "object",
       "properties": {
         "reason": {
           "type": "string",
-          "description": "停线理由(必填):完工/检修/异常"
+          "description": "说明封批或请求设备停车的原因"
+        },
+        "request_device_stop": {
+          "type": "boolean",
+          "description": "缺省或 false 仅封批。true 只申请将管理员绑定的运行命令写为 0，保留当前批次。"
         }
       },
       "required": [
@@ -3617,7 +3621,7 @@
   {
     "name": "line_status",
     "label": "Line Status",
-    "description": "产线运行状态(只读):本频道绑定产线的活动批次/配方/打标样本数;未运行返回未运行态。",
+    "description": "只读查询可见产线的活动批次、配方及暂计样本数。设备状态请独立核实，不能据此推定设备运行或停稳。",
     "parameters": {
       "type": "object",
       "properties": {

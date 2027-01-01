@@ -18,7 +18,7 @@ export const LEGACY_VERIFY_SPECS: Record<string, ToolVerifySpec> = {
   daq_query: { refs: [{ param: 'node_id', kind: 'node', mode: 'read' }, { param: 'line_id', kind: 'line', mode: 'read' }] },
   daq_frames: { refs: [{ param: 'node_id', kind: 'node', mode: 'read' }, { param: 'line_id', kind: 'line', mode: 'read' }] },
   daq_export: { refs: [{ param: 'line_id', kind: 'line', mode: 'read' }], nodeLists: ['node_ids'] },
-  dcw_judge: { atLeastOne: [{ params: ['record_id'], hint: 'record_id 必填(优化记录 id,opt-*);配方面链路判定不用 dcw_judge,达标用 recipe_update 固化、劣化用 recipe_rollback。' }] },
+  dcw_judge: { atLeastOne: [{ params: ['record_id'], hint: 'record_id 必填(优化记录 id,opt-*);配方试调请使用对应的 opt-* 记录，处置与固化分别审批。' }] },
   dcw_journal: {
     atLeastOne: [{ params: ['node_id', 'recipe_id'], hint: 'node_id 或 recipe_id 至少提供一个:查某节点的参数变更史传 node_id;查配方面优化记录传 recipe_id(全节点不落权限面,不提供)。' }],
     refs: [{ param: 'node_id', kind: 'node', mode: 'read' }, { param: 'recipe_id', kind: 'recipe', mode: 'read' }],

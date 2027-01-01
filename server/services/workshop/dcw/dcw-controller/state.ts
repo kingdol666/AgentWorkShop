@@ -8,8 +8,10 @@ import { DEFAULT_READ_INTERVAL_MS, SWEEP_MS } from './helpers'
 import type { DcwNode } from '../dcw-node'
 import { DcwNodeRuntime } from '../dcw-runtime'
 import { getDcwNodeRepo } from '../dcw-node.repo'
+import { getDcwLineRepo } from '../dcw-line.repo'
+import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { getRecipeRollBackManager } from '../recipe-rollback-manager'
-import { getActiveLineRun } from '../line-run'
+import { getSamplingLineRun } from '../line-run'
 import { hydrateWriteLocks } from './gate-persist'
 import { createLogger } from '../../logger'
 import type { ExecutionScope } from '../../agents/execution-scope'
@@ -106,7 +108,11 @@ export abstract class DcwControllerState extends DcwControllerContracts {
   protected host = {
     running: () => this.running,
     defaults: () => ({ holdIntervalMs: 0, readIntervalMs: DEFAULT_READ_INTERVAL_MS }),
-    lineActive: (lineId: string) => Boolean(getActiveLineRun(lineId)),
+    lineActive: (lineId: string) => {
+      const active = getSamplingLineRun(lineId)
+      const run = active && getDcwRecipeRepo().runById(active.runId)
+      return !!run && !run.endedAt && run.lineId === lineId && getDcwLineRepo().controlModeOf(lineId) !== 'observe'
+    },
     executeWrite: async (node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta) =>
       this.executeWrite(node, eng, tolerance, recipeRunId, executionScope, onDriverStart, meta),
     executeRead: async (node: DcwNode) => this.executeRead(node),

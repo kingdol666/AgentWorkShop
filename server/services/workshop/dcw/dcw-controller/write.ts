@@ -9,7 +9,8 @@ import type { DcwNode } from '../dcw-node'
 import { AppError, ErrorCodes } from '../../../../utils/errors'
 import { assertWithinLimits, assertStepLimit } from '../param-limits'
 import { getRecipeRollBackManager } from '../recipe-rollback-manager'
-import { requireDcwDriverKind, resolveDcwDriver } from '../drivers'
+import { engToRaw, requireDcwDriverKind, resolveDcwDriver } from '../drivers'
+import { isRunCommandTarget, lineRunCommands, overlapsRunCommand } from '../line-run-command'
 import { recordDcwWriteOps } from './write-audit'
 import { captureDirectFinish, captureDispatchStart } from '../tuning-history'
 import type { TuningExpected } from '../tuning-history/types'
@@ -21,13 +22,14 @@ import { getDcwRecipeRepo } from '../dcw-recipe.repo'
 import { benchModeEnabled } from '../../bench-mode'
 import type { ExecutionScope } from '../../agents/execution-scope'
 import { currentProcessValue, READBACK_FRESH_MS } from '../../agents/industrial/readout'
-import { evaluateRecipeWrite, verifyWriteOutcome, guardError } from '../recipe-write-guard'
-import { dcwBindingVersion, writeTolerance } from '../dcw-runtime'
+import { checkHardLimits, evaluateRecipeWrite, guardError } from '../recipe-write-guard'
+import { dcwBindingVersion } from '../dcw-runtime'
 import { getAmlRuntime } from '../../aml/runtime'
 import { validateProposalForDispatch } from '../../experience/parameter-proposal'
 
 // 只在本次调用栈中保存，不下发卡片或落盘（驱动配置可能含凭据）。
 export interface RecipeReadback { target: string, value: number | null, at: number }
+export interface RunCommandSnapshot { nodeId: string, nodeName: string, simulated: boolean, identity: string }
 
 function readTarget(node: DcwNode): string {
   const run = getActiveLineRun(node.lineId)
@@ -103,6 +105,53 @@ export async function settlingApprovalError(lineId: string, recipeId: string) {
 }
 
 export abstract class DcwControllerWrite extends DcwControllerBindings {
+  /** identity 含驱动私有配置，仅供进程内比对，绝不进入审批载荷和日志。 */
+  runCommandSnapshot(lineId: string): RunCommandSnapshot | null {
+    const id = lineRunCommands().get(lineId)
+    if (!id) return null
+    const node = this.repo.byId(id)
+    if (!this.running || !node?.enabled || node.lineId !== lineId || node.deviceIds.length > 1)
+      throw new AppError(409, ErrorCodes.CONFLICT, '运行命令节点不存在、跨线、绑定不唯一或控制已暂停')
+    if (node.driver !== 'modbus-tcp' && !(node.driver === 'mock' && process.env.AGENTWORKSHOP_TEST === '1'))
+      throw new AppError(409, ErrorCodes.CONFLICT, '运行命令仅支持按需独立实读的 Modbus TCP 驱动')
+    if (this.repo.all().some(n => n !== node && overlapsRunCommand(n, node)))
+      throw new AppError(409, ErrorCodes.CONFLICT, '运行命令地址与其他控制节点重叠，须消除地址冲突')
+    const driver = resolveDcwDriver(requireDcwDriverKind(node.driver))
+    const domain = { min: node.min, max: node.max }
+    if (node.driver === 'modbus-tcp') {
+      const { dataType, register, host, unitId = 1, port = 502 } = node.driverConfig
+      if ((dataType !== 'uint16' && dataType !== 'int16') || typeof host !== 'string' || !host.trim() || host.trim() !== host
+        || !/^\d+$/.test(String(unitId)) || Number(unitId) < 1 || Number(unitId) > 255
+        || !/^\d+$/.test(String(port)) || Number(port) < 1 || Number(port) > 65535
+        || !/^\d+$/.test(String(register)) || Number(register) > 65535)
+        throw new AppError(409, ErrorCodes.CONFLICT, 'Modbus 运行命令需要明确的主机、单个保持寄存器和 uint16 或 int16 类型')
+    }
+    if (node.min !== 0 || node.max !== 1 || Number(node.driverConfig.scale ?? 1) !== 1 || Number(node.driverConfig.offset ?? 0) !== 0
+      || [0, 1].some(eng => !checkHardLimits(node, eng, { exceptionAllowed: true }).ok)
+      || (node.transform?.kind === 'linear' && (node.transform.scale !== 1 || (node.transform.offset ?? 0) !== 0))
+      || [0, 1].some(eng => engToRaw(eng, { eng, domain, driverConfig: node.driverConfig, tolerance: 0 }) !== eng)
+      || !driver.read || (driver.canRead && !driver.canRead(node.driverConfig)))
+      throw new AppError(409, ErrorCodes.CONFLICT, '运行命令必须是可独立回读且无缩放的 0/1 命令点')
+    return {
+      nodeId: id, nodeName: node.name, simulated: node.driver === 'mock',
+      identity: JSON.stringify([id, dcwBindingVersion(node), node.name, node.lineId, node.deviceBindingId, node.deviceIds,
+        node.driver, node.driverConfig, node.transform, node.templateRef, node.min, node.max, node.absoluteMin, node.absoluteMax]),
+    }
+  }
+
+  async readRunCommand(lineId: string, command: RunCommandSnapshot, expected: 0 | 1): Promise<void> {
+    const start = Date.now()
+    if (this.runCommandSnapshot(lineId)?.identity !== command.identity)
+      throw new AppError(409, ErrorCodes.CONFLICT, '运行命令绑定已变更')
+    const read = await this.readNow(command.nodeId)
+    const at = Date.parse(read.at)
+    const now = Date.now()
+    if (this.runCommandSnapshot(lineId)?.identity !== command.identity
+      || !read.ok || !Number.isFinite(at) || at < start || at > now || now - at > READBACK_FRESH_MS
+      || read.value !== expected || read.raw !== expected)
+      throw new AppError(409, ErrorCodes.CONFLICT, `运行命令新鲜独立回读未证实为 ${expected}，请现场核实`)
+  }
+
   /** 只信本次独立读。保写驻留值、历史读数和冻结配方基线均不能代替设定寄存器的实读。 */
   async readRecipeTargets(lineId: string, params: Array<{ nodeId: string }>, expected?: ReadonlyMap<string, RecipeReadback>) {
     const result = new Map<string, RecipeReadback>()
@@ -192,15 +241,20 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
     }
     // 停线守卫(咽喉层兜底):Agent/人工的参数设定在产线停止(无活动批次窗口)后一律不再落设备写。
     // 工具层与配方批内已各有早拒;这里封住"停线已在飞/绕过工具"的竞态剩余口。
-    // 控制命令(启停 controlCommand)除外:开/停线本身必须能在停线态发出。
+    // 受管运行点只接受持有本次独立审批的撤销请求，元数据本身不能授予写权。
     // recipe/rollback 路径由其专用批次上下文管辖,不在本守卫拦截范围。
     // AW_BENCH_MODE=1 基准臂使用无 LineRun 的合成产线夹具,与其余联锁同口径旁路。
     const controlCommand = meta?.controlCommand === true
+    const assertStop = controlCommand
+      ? (await import('../../agents/industrial/device-stop')).consumeApprovedStop(meta, id, eng, recipeRunId)
+      : null
+    if (!controlCommand && isRunCommandTarget(node))
+      reject(new AppError(409, ErrorCodes.CONFLICT, '运行命令节点禁止普通设定、配方或回退写入，请单独申请停车审批'))
+    assertStop?.()
     const stoppedLine = Boolean(node.lineId) && !getActiveLineRun(node.lineId)
     const srcForGuard = meta?.source ?? (recipeRunId ? 'recipe' : 'manual')
     if (
-      !controlCommand
-      && (srcForGuard === 'agent' || srcForGuard === 'manual')
+      (srcForGuard === 'agent' || srcForGuard === 'manual')
       && stoppedLine
       && !benchModeEnabled()
     ) {
@@ -422,33 +476,12 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         }
       : onDriverStart
     const bindingCurrent = this.bindingGuard(node)
-    const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, onStart, meta)
-    // R42 写后独立新鲜回读鉴定：仅链路受理/回显/无回读 → readNow 新鲜回读，不通过不得标成功。
-    if (bindingCurrent() && !controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
-      const fresh = await verifyWriteOutcome({
-        node, eng, outcome,
-        readFresh: async (nodeId) => {
-          const r = await this.readNow(nodeId)
-          return { ok: r.ok, value: r.value, message: r.message }
-        },
-        tolerance: writeTolerance(node),
-      })
-      if (bindingCurrent() && !fresh.ok) {
-        outcome.ok = false
-        outcome.ack = 'unverified'
-        outcome.message = `${outcome.message}; ${fresh.message}`
-        // 写响应回显不是独立回读；fresh 验证失败后不得把 echo 留在 readback 字段。
-        outcome.readback = null
-        node.state = 'error'
-        node.lastError = fresh.message
-        this.resettleWriteAttempt(outcome.attemptId, 'rejected', outcome.message)
-      }
-      else if (bindingCurrent() && fresh.ok && fresh.readback != null && Number.isFinite(Number(fresh.readback))) {
-        outcome.readback = Number(fresh.readback)
-        outcome.ack = 'readback-verified'
-        this.resettleWriteAttempt(outcome.attemptId, 'verified', outcome.message)
-      }
-    }
+    const outcome = await rt.write(eng, recipeRunId, benchToleranceOverride, executionScope, (attemptId?: string) => {
+      if (assertStop) assertStop()
+      else if (isRunCommandTarget(node) || (recipeRunId && getActiveLineRun(node.lineId)?.starting && lineRunCommands().has(node.lineId)))
+        throw new AppError(409, ErrorCodes.CONFLICT, '运行命令绑定已变更，拒绝普通写入')
+      onStart?.(attemptId)
+    }, meta)
     // 驱动返回后仍有独立补验和异步切换点。失效回执不能生成新绑定的回退锚点或干预记录。
     if (!bindingCurrent()) {
       outcome.ok = false
@@ -478,13 +511,16 @@ export abstract class DcwControllerWrite extends DcwControllerBindings {
         setWriteLockUntil(id, Date.now() + lockMs) // P1-5 落盘:重启窗口延续
       }
       try {
-        const rbInfo = getRecipeRollBackManager().afterWrite(
-          node,
-          eng,
-          prevValue,
-          meta ?? { source: recipeRunId ? 'recipe' : 'manual', actor: 'user' },
-          recipeRunId,
-        )
+        // 运行请求不可生成可回退到 1 的调参锚点。
+        const rbInfo = controlCommand
+          ? null
+          : getRecipeRollBackManager().afterWrite(
+              node,
+              eng,
+              prevValue,
+              meta ?? { source: recipeRunId ? 'recipe' : 'manual', actor: 'user' },
+              recipeRunId,
+            )
         if (rbInfo) {
           outcome.recordId = rbInfo.recordId
           outcome.anchorId = rbInfo.anchorId

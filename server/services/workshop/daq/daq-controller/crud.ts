@@ -17,6 +17,15 @@ import { requireDriverKind } from '../drivers'
 import { getObjectStore } from '../objectstore'
 import { randomUUID } from 'node:crypto'
 
+// Codes are explicit protocol values. Never infer their meaning from labels, units or ranges.
+function validateDiscrete(values: unknown, min: number, max: number, low?: number | null, high?: number | null) {
+  if (values == null) return
+  if (low != null || high != null || !Array.isArray(values) || values.length < 1 || values.length > 64
+    || values.some(x => !Number.isSafeInteger(x) || x < min || x > max) || new Set(values).size !== values.length) {
+    throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'normalValues 必须为量程内 1–64 个互异整数，不可与模拟量预警带同时设置')
+  }
+}
+
 export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
   create(input: DaqCreateInput): DaqNode {
     this.ensureLoop()
@@ -34,6 +43,7 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     const sinkErr = validateSinkOverrides(input.driverConfig as Record<string, unknown> | undefined)
     if (sinkErr) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, sinkErr)
     const seq = this.repo.all().filter(n => n.templateKey === daqKeyFromRef(input.templateRef!)).length + 1
+    validateDiscrete(input.normalValues, input.min ?? tpl.min, input.max ?? tpl.max, input.warnLow, input.warnHigh)
     const node = new DaqNode({
       id: `dn-${randomUUID().slice(0, 8)}`,
       templateRef: input.templateRef,
@@ -52,6 +62,7 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
       max: input.max,
       warnLow: input.warnLow,
       warnHigh: input.warnHigh,
+      normalValues: input.normalValues,
       deviceBindingId: input.deviceBindingId ?? null,
       posX: input.posX,
       posZ: input.posZ,
@@ -92,6 +103,10 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
   patch(id: string, patch: DaqPatchInput): DaqNode {
     const node = this.repo.byId(id)
     if (!node) throw new AppError(404, 'NOT_FOUND', `数采节点不存在: ${id}`)
+    const normalValues = patch.normalValues === undefined ? node.normalValues : patch.normalValues
+    const low = patch.warnLow !== undefined ? patch.warnLow : patch.normalValues ? null : node.warnLow
+    const high = patch.warnHigh !== undefined ? patch.warnHigh : patch.normalValues ? null : node.warnHigh
+    validateDiscrete(normalValues, patch.min ?? node.min, patch.max ?? node.max, low, high)
     // 元数据自洽性在**落库前**按合并后的有效值校验:半套 patch(只改 min)也不能
     // 让节点进入 min>=max / warn 带反转的带病状态。
     const metaErrors = validateNodeMetadata({
@@ -100,8 +115,8 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
       decimals: patch.decimals !== undefined ? patch.decimals : node.decimals,
       min: patch.min !== undefined ? patch.min : node.min,
       max: patch.max !== undefined ? patch.max : node.max,
-      warnLow: patch.warnLow !== undefined ? patch.warnLow : node.warnLow,
-      warnHigh: patch.warnHigh !== undefined ? patch.warnHigh : node.warnHigh,
+      warnLow: low,
+      warnHigh: high,
       semantics: patch.semantics !== undefined ? patch.semantics : node.semantics,
     })
     if (metaErrors.length > 0) {
@@ -151,11 +166,12 @@ export abstract class DaqControllerCrud extends DaqControllerRuntimeControl {
     if (patch.decimals !== undefined) node.decimals = patch.decimals
     if (patch.min !== undefined) node.min = patch.min
     if (patch.max !== undefined) node.max = patch.max
-    if (patch.warnLow !== undefined) node.warnLow = patch.warnLow
-    if (patch.warnHigh !== undefined) node.warnHigh = patch.warnHigh
+    node.warnLow = low
+    node.warnHigh = high
+    if (patch.normalValues !== undefined) node.normalValues = normalValues?.slice()
     let rearm = driverConfigChanged || patch.transform !== undefined
       || patch.unit !== undefined || patch.decimals !== undefined || patch.min !== undefined || patch.max !== undefined
-      || patch.warnLow !== undefined || patch.warnHigh !== undefined || patch.metricRules !== undefined
+      || patch.warnLow !== undefined || patch.warnHigh !== undefined || patch.normalValues !== undefined || patch.metricRules !== undefined
     if (patch.intervalMs !== undefined) {
       node.intervalMs = patch.intervalMs == null ? null : Math.max(this.minIntervalMs, Math.min(60_000, Math.round(patch.intervalMs)))
       rearm = true

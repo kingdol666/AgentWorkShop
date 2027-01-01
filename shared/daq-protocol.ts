@@ -476,6 +476,8 @@ export interface DaqNodeView {
   /** 预警带(越带 = warn;null = 不预警) */
   warnLow: number | null
   warnHigh: number | null
+  /** Valid discrete codes. Exact comparison including zero, no analog hysteresis. */
+  normalValues?: number[]
   /** 节点级派生指标阈值覆盖（模板 metrics 为缺省） */
   metricRules?: Record<string, DaqMetricRuleOverride>
   /** 绑定的设备孪生 id(null = 未绑定) */

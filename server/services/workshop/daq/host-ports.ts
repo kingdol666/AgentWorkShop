@@ -35,6 +35,8 @@ export interface DaqTelemetryPort {
 
 /** 产线批次端口:活动 LineRun 门控 + 配方 daq 窗口 + 打标计数(中心实现 = dcw/line-run + recipe/line repo) */
 export interface DaqLineRunPort {
+  /** 仅为显式受监测过程值请求场侧健康。返回 null 表示不依赖该检查。 */
+  fieldSampleIssue?(lineId: string, nodeId: string): Promise<string | null> | null
   /** 产线当前活动批次(严格语义:lineId 空 → null,不受其他产线运行影响) */
   activeRun(lineId: string | null): ActiveRunSnapshot | null
   /** 是否存在任意活动批次(sweep 总门控) */

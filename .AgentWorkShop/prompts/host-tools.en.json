@@ -1,4 +1,22 @@
 {
+  "line_start": {
+    "description": "Channel lead only. Request human approval to open a batch and dispatch the selected recipe. With a bound run command, only take over sampling after a fresh read of 1, without writing parameters. Never start equipment.",
+    "parameters": { "properties": {
+      "recipe_id": { "description": "Recipe ID on the channel's line" },
+      "reason": { "description": "Reason for opening the batch" }
+    } }
+  },
+  "line_stop": {
+    "description": "Channel lead only. Each action requires separate approval. By default close the batch and stop tagging without writing to equipment. Only when explicitly requested, use request_device_stop=true to withdraw the run command while sampling continues. Confirm standstill independently.",
+    "parameters": { "properties": {
+      "reason": { "description": "Reason for closing the batch or requesting equipment stop" },
+      "request_device_stop": { "description": "Omit or set false to close only. True requests a single write of 0 to the bound run command and keeps the batch open." }
+    } }
+  },
+  "line_status": {
+    "description": "Read the active batch, recipe and provisional sample count. Equipment motion requires separate feedback.",
+    "parameters": { "properties": { "line_id": { "description": "Optional line ID. Defaults to the channel's bound line." } } }
+  },
   "kb_space_search": {
     "description": "Search the user's attached Knowledge Spaces (user-uploaded documents for THIS session). Call this when the user refers to uploaded/attached materials, names a document or space, or asks material-specific questions (summarize, compare, find a clause, cite a passage, does it mention X). Do NOT call for greetings, chit-chat, capability questions, code/ops commands, or general world knowledge unless the user explicitly asks to check the materials. Scope is resolved server-side; space_ids may only narrow to attached spaces. Cite every used fact as [space:<spaceId>/doc:<docId>#c<chunkIndex>] and never invent citations. If status is not_ready/unavailable/space_unavailable, disclose what was covered instead of guessing.",
     "parameters": {
@@ -34,7 +52,7 @@
     }
   },
   "dcw_judge": {
-    "description": "Record a disposition verdict on your observation optimization record (opt-*) without executing any device write. keep is a coarse hold/pass disposition (the recipe may be marked lastGood) and is not statistical improvement; rollback means the disposition should roll back, but after recording you must use the governed recipe path recipe_rollback(dispatch=true) for a batch rollback (node-level dcw_rollback is disabled) — a verdict never edits the PLC; uncertain means keep observing. Cite concrete DAQ evidence; no evidence-free verdicts. With target_node_id (a readable target-metric DAQ node), window_seconds (10–300, default 60) and at least one window since the write, the platform runs an identifiability assessment on pre-write and pre-judgment stable windows and separately records effect/CI/MDE/statistical verdict in the ledger, feeding structured parameter experience and improvement proposals. Without target_node_id the verdict stays coarse. Keep disposition and statistical effect are separate; no_resolvable_effect is not zero change or equivalence; recipe_update changes only the definition, not the device.",
+    "description": "Record a disposition verdict on your observation optimization record (opt-*) without executing any device write. keep is a coarse hold/pass disposition (check the actual lastGood result separately) and is not statistical improvement; rollback means the disposition should roll back, but after recording you must use the governed recipe path recipe_rollback(dispatch=true) for a batch rollback (node-level dcw_rollback is disabled) — a verdict never edits the PLC; uncertain means keep observing. Cite concrete DAQ evidence; no evidence-free verdicts. With target_node_id (a readable target-metric DAQ node), window_seconds (10–300, default 60) and at least one window since the write, the platform runs an identifiability assessment on fixed windows immediately before and after the write and separately records effect/CI/MDE/statistical verdict in the ledger, feeding structured parameter experience and improvement proposals. Without target_node_id the verdict stays coarse. Keep disposition and statistical effect are separate; no_resolvable_effect is not zero change or equivalence; recipe_update changes only the definition, not the device.",
     "parameters": {
       "properties": {
         "target_node_id": {
@@ -44,10 +62,10 @@
           "description": "Target in DAQ engineering units. Supply with target_tolerance and target_node_id. Never infer improvement solely from the sign of an effect."
         },
         "target_tolerance": {
-          "description": "Positive absolute tolerance. Keep requires the post mean strictly inside the band without a larger error. Verify secondary constraints and transients separately."
+          "description": "Positive absolute tolerance. Keep requires both mean deviation and mean absolute error strictly within tolerance without regression. Verify secondary constraints and transients separately."
         },
         "window_seconds": {
-          "description": "Assessment window in seconds (10–300, default 60; pre-window = window before write, post-window = latest window before judgment)"
+          "description": "Assessment window in seconds (10–300, default 60; fixed adjacent windows anchored to the write time, even when judged later)"
         }
       }
     }

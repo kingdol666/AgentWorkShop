@@ -21,6 +21,9 @@ import { getTsdb } from '../../daq/storage'
 import { getAmlRuntime } from '../../aml/runtime'
 import { markWriteDispatched, payloadHashOf, recordWriteIntent, settleWriteAttempt } from '../write-attempt-ledger'
 import { getActiveLineRun } from '../line-run'
+import { isRunCommandTarget } from '../line-run-command'
+import { verifyWriteOutcome } from '../recipe-write-guard'
+import { benchModeEnabled } from '../../bench-mode'
 
 /** 驱动未显式上报 ack 时的旧口径归一(ok+回读→设备证实;ok 无回读→链路受理;失败→未证实) */
 function normalizeAck(outcome: { ok: boolean, readback: number | null, ack?: WriteAckLevel }): WriteAckLevel {
@@ -77,7 +80,7 @@ function beginWriteAttemptLedger(
 
 function settleWriteAttemptLedger(
   handle: { attemptId: string, db: import('node:sqlite').DatabaseSync } | null,
-  outcome: 'verified' | 'rejected' | 'unknown',
+  outcome: 'verified' | 'rejected' | 'unknown' | 'not_sent',
   detail: string,
 ): void {
   if (!handle) return
@@ -104,6 +107,7 @@ export abstract class DcwControllerActuation extends DcwControllerState {
   protected async executeWrite(node: DcwNode, eng: number, tolerance: number, recipeRunId: string | null, executionScope?: ExecutionScope, onDriverStart?: () => void, meta?: DcwWriteMeta): Promise<DcwWriteOutcome> {
     const at = new Date().toISOString()
     const bindingCurrent = this.bindingGuard(node)
+    const active = getActiveLineRun(node.lineId)
     const { name: nodeName, decimals } = node
     // Capture provenance before asynchronous I/O. A later node rebind must not relabel a receipt.
     const lineId = node.lineId ?? null
@@ -150,19 +154,21 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       taskId: executionScope?.taskId ?? undefined,
       approvalId: meta?.approvalId,
       executionLeaseId: executionScope?.executionLeaseId ?? undefined,
-      channelId: executionScope?.channelId,
-      agentId: executionScope?.agentId,
+      channelId: executionScope?.channelId ?? meta?.channelId,
+      agentId: executionScope?.agentId ?? (meta?.source === 'agent' ? meta.actor : undefined),
       sessionId: executionScope?.sessionId,
     }, {
       eng, tolerance: plcTolerance, min: node.min, max: node.max,
+      ...(meta?.controlCommand ? { controlCommand: true } : {}),
       simulated: process.env.AW_BENCH_MODE === '1' || node.driver === 'mock' ? true : line?.simulated,
     }, { eng, plcTolerance, recipeRunId })
     try {
+      if (meta?.controlCommand && !attemptLedger) throw new AppError(503, ErrorCodes.CONFLICT, '无法记录运行命令尝试，拒绝下发')
       ;(onDriverStart as ((attemptId?: string) => void) | undefined)?.(attemptLedger?.attemptId)
       if (!bindingCurrent()) throw new AppError(409, ErrorCodes.CONFLICT, '驱动启动前写入目标已变化，请重新提交')
     }
     catch (hookError) {
-      settleWriteAttemptLedger(attemptLedger, 'rejected', `驱动启动前回调失败,驱动未调用:${hookError instanceof Error ? hookError.message : String(hookError)}`)
+      settleWriteAttemptLedger(attemptLedger, meta?.controlCommand ? 'not_sent' : 'rejected', `驱动启动前回调失败,驱动未调用:${hookError instanceof Error ? hookError.message : String(hookError)}`)
       endGovernanceDriverCall(driverAudit, {
         ok: false,
         message: `驱动启动前回调失败,驱动未调用:${hookError instanceof Error ? hookError.message : String(hookError)}`,
@@ -171,8 +177,19 @@ export abstract class DcwControllerActuation extends DcwControllerState {
       })
       throw hookError
     }
+    let queueRejected = false
     try {
+      const checkStop = meta?.controlCommand ? (await import('../../agents/industrial/device-stop')).verifyQueuedStop : null
       outcome = await driver.write({
+        ...(node.driver === 'modbus-tcp' && { beforeSend: () => {
+          queueRejected = true
+          executionScope?.assertActive()
+          if (!bindingCurrent() || !this.running || !node.enabled || getActiveLineRun(node.lineId) !== active)
+            throw new AppError(409, ErrorCodes.CONFLICT, '连接排队期间控制暂停、绑定或批次变更，拒绝发送')
+          if (checkStop && meta) checkStop(meta)
+          else if (isRunCommandTarget(node)) throw new AppError(409, ErrorCodes.CONFLICT, '排队期间运行命令绑定已变更，拒绝普通写入')
+          queueRejected = false
+        } }),
         eng: plcValue,
         tolerance: plcTolerance,
         domain: { min: node.min, max: node.max },
@@ -184,6 +201,36 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     }
     catch (err) {
       outcome = { ok: false, message: err instanceof Error ? err.message : String(err), raw: null, readback: null }
+    }
+    // 驱动自身的 ACK 不能先写成成功再异步修正。独立读取完成前不更新节点、历史和 WS。
+    const verifyStop = meta?.controlCommand && outcome.ok
+    if (verifyStop) {
+      try {
+        if (!outcome.ack || outcome.ack === 'unverified' || outcome.raw !== 0
+          || (outcome.readback != null && outcome.readback !== 0)
+          || (node.driver === 'modbus-tcp' && (outcome.ack !== 'readback-verified' || outcome.readback !== 0)))
+          throw new Error('运行命令驱动应答未确认或与目标不符')
+        const { verifyStopReadback } = await import('../../agents/industrial/device-stop')
+        await verifyStopReadback(meta, node.lineId, node.id)
+        outcome = { ...outcome, ack: 'readback-verified', readback: 0, message: '运行命令已独立回读为 0，设备停稳须另行确认' }
+      }
+      catch (err) {
+        outcome = { ...outcome, ok: false, ack: 'unverified', readback: null, message: err instanceof Error ? err.message : String(err) }
+      }
+    }
+    // 独立回读属于同一笔在飞写。先核验再解除保写锁、发布历史和授予本批保写资格。
+    else if (bindingCurrent() && !meta?.controlCommand && !benchModeEnabled() && node.driver !== 'mock' && outcome.ok) {
+      const fresh = await verifyWriteOutcome({
+        node, eng, outcome,
+        readFresh: nodeId => this.readNow(nodeId),
+        tolerance: writeTolerance(node),
+      })
+      if (!fresh.ok) {
+        outcome = { ...outcome, ok: false, ack: 'unverified', readback: null, message: `${outcome.message}; ${fresh.message}` }
+      }
+      else {
+        outcome = { ...outcome, ack: 'readback-verified', readback: fresh.readback ?? null }
+      }
     }
     outcome.ack = normalizeAck(outcome)
     let reported: DcwWriteOutcome = outcome
@@ -201,17 +248,22 @@ export abstract class DcwControllerActuation extends DcwControllerState {
     if (attemptLedger) reported = { ...reported, attemptId: attemptLedger.attemptId }
     // 结果落账:readback-verified 才是「已验证」;transport-ack 只代表链路受理(未知),
     // 失败明确为 rejected；租约丢失后驱动可能已生效，必须置 unknown（不得伪装失败或成功）。
-    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !stale && !outcome.ok
+    // Modbus 写入可能已生效，随后驱动内回读超时也会返回 ok=false。
+    const ledgerOutcome: 'verified' | 'unknown' | 'rejected' = !stale && !outcome.ok && !meta?.controlCommand
       ? 'rejected'
       : (reported.ok && outcome.ack === 'readback-verified' ? 'verified' : 'unknown')
-    settleWriteAttemptLedger(attemptLedger, ledgerOutcome, reported.message)
+    settleWriteAttemptLedger(attemptLedger, queueRejected ? 'not_sent' : ledgerOutcome, reported.message)
     this.writesTotal++
     if (!reported.ok) this.writesFailed++
     // set 后 hook:节点暴露值 = PLC 回读经 decoder 解码的**真实物理值**(而非指令值);
     // 回读缺失(驱动不支持)才回退指令值。节点对外呈现的始终是处理后的工艺参数。
     if (!stale) node.applyWriteResult(outcome.readback ?? eng, outcome.ok, outcome.message, at)
     // A transport acknowledgement is not evidence that the physical value is safe to hold.
-    if (reported.ok && outcome.ok && outcome.ack === 'readback-verified' && outcome.readback != null && Number.isFinite(outcome.readback)
+    if (meta?.controlCommand) {
+      // 撤销运行请求是一次性命令，始终禁止恢复保写。
+      node.holdBlocked = true
+    }
+    else if (reported.ok && outcome.ok && outcome.ack === 'readback-verified' && outcome.readback != null && Number.isFinite(outcome.readback)
       && Math.abs(outcome.readback - eng) <= writeTolerance(node)) {
       node.holdBlocked = false
     }

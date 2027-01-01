@@ -27,7 +27,7 @@ export default defineApiHandler(async (event) => {
   if (run.results.length > 0 && failed.length === run.results.length) {
     const active = getDcwController().lineState(id)
     if (active.active && active.runId === run.id) getDcwController().lineStop(id)
-    throw new AppError(409, 'LINE_START_FAILED', `产线开跑失败:全部 ${failed.length} 个配方参数未下发成功,已自动停线收窗`)
+    throw new AppError(409, 'LINE_START_FAILED', `产线开跑失败:全部 ${failed.length} 个配方参数未下发成功,已结束本次开批，未发送设备停车指令`)
   }
   const active = getActiveLineRun(id)
   if (!active || active.starting || active.runId !== run.id) {
@@ -41,7 +41,9 @@ export default defineApiHandler(async (event) => {
     kind: 'line',
     targetKind: 'line',
     targetId: id,
-    summary: `产线开跑:批次 ${run.id} · 配方「${active?.recipeName ?? body.recipeId ?? ''}」已下发`,
+    summary: run.results.length === 0
+      ? `开批 ${run.id} · 接管采集，未下发配方`
+      : `开批 ${run.id} · 配方下发成功 ${run.results.length - failed.length}/${run.results.length}`,
     lineId: id,
     productId: active?.productId ?? '',
     recipeId: active?.recipeId ?? String(body.recipeId ?? ''),

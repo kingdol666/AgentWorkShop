@@ -2,8 +2,11 @@
  * R42 配方/参数写守卫（单点编排）：硬界限（四层∩绝对上限∩寄存器物理范围）→ live gate →
  * 例外校验/消费 → 写后独立回读鉴定。所有设备写入口共用，source=recipe 不再豁免运行门。
  */
+import { readFileSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { AppError, ErrorCodes } from '../../../utils/errors'
 import { benchModeEnabled } from '../bench-mode'
+import { getDaqNodeRepo } from '../daq/daq-node.repo'
 import { limitLayersOf } from './param-limits'
 import { getDcwLineRepo } from './dcw-line.repo'
 import type { DcwNode } from './dcw-node'
@@ -78,12 +81,20 @@ export function checkHardLimits(node: DcwNode, eng: number, opts: { skipRecipe?:
 }
 
 // ---------------- live-state（host 5080 /api/snapshot）----------------
-type Snapshot = { lineId?: string, ts?: number | string, state?: number, tripCode?: number, link?: { state?: string }, boundaryPolicy?: { loaded?: boolean, version?: string | null, hash?: string | null } }
+type Snapshot = {
+  lineId?: string
+  ts?: number | string
+  state?: number
+  tripCode?: number
+  link?: { state?: string }
+  fieldBits?: { flags?: Array<{ name?: string, on?: boolean }> }
+  boundaryPolicy?: { loaded?: boolean, version?: string | null, hash?: string | null }
+}
 export type LiveStateFetcher = (lineId: string) => Promise<{ snapshot: Snapshot }>
 
 const LIVE_TTL_MS = 1000
 const LIVE_FRESH_MS = 5000
-type LiveCacheEntry = { at: number, promise: Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> }
+type LiveCacheEntry = { at: number, pending: boolean, promise: Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> }
 const liveCache = new Map<string, LiveCacheEntry>()
 let liveFetcher: LiveStateFetcher | null = null
 
@@ -148,7 +159,7 @@ async function defaultFetchSnapshot(base: string, lineId: string): Promise<{ sna
   return { snapshot }
 }
 
-async function fetchLiveSnapshot(lineId: string, refresh: boolean): Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> {
+async function fetchLiveSnapshot(lineId: string, refresh: boolean | 'monitor'): Promise<{ ok: true, snapshot: Snapshot } | GuardFailure> {
   // 先判定映射再查缓存。新增第二条线或切换地址后不能复用旧的运行态。
   let base: string
   try {
@@ -160,7 +171,8 @@ async function fetchLiveSnapshot(lineId: string, refresh: boolean): Promise<{ ok
   const key = JSON.stringify([lineId, base])
   const now = Date.now()
   const hit = liveCache.get(key)
-  if (!refresh && hit && now - hit.at < LIVE_TTL_MS) return hit.promise
+  // 监测点只合并同一时刻在途的请求，不让下一轮采样复用上一轮的正常状态。
+  if (hit && now - hit.at < LIVE_TTL_MS && (!refresh || (refresh === 'monitor' && hit.pending))) return hit.promise
   const fetcher = liveFetcher ?? (() => defaultFetchSnapshot(base, lineId))
   const promise = (async () => {
     try {
@@ -172,27 +184,116 @@ async function fetchLiveSnapshot(lineId: string, refresh: boolean): Promise<{ ok
       return { ok: false as const, code: 'LIVE_STATE_UNAVAILABLE' as const, message: `实时产线状态不可用（host /api/snapshot 不可达/超时），拒绝写设备：${err instanceof Error ? err.message : String(err)}` }
     }
   })()
-  liveCache.set(key, { at: now, promise })
-  return promise
+  const entry = { at: now, promise, pending: true }
+  liveCache.set(key, entry)
+  try {
+    return await promise
+  }
+  finally { entry.pending = false }
 }
 
-export async function checkLiveGate(_lineId?: string, refresh = false): Promise<GuardSuccess | GuardFailure> {
-  if (benchModeEnabled()) return { ok: true }
-  // 既有单测环境无 host 进程：未显式开启 R42 live gate 且无测试注入 fetcher 时跳过，避免把历史单测全变成离线失败。
-  if (process.env.AGENTWORKSHOP_TEST === '1' && !liveFetcher && process.env.AW_R42_LIVE_GATE !== '1') return { ok: true }
-  const res = await fetchLiveSnapshot(_lineId ?? '', refresh)
-  if (!res.ok) return res
-  const s = res.snapshot
-  const now = Date.now()
-  const ts = tsMs(s.ts)
-  if (!Number.isFinite(ts)) return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: '实时快照缺少有效时间戳，拒绝写设备' }
-  const age = now - ts
-  if (age > LIVE_FRESH_MS || age < -60_000) return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: `实时快照过期（age=${age}ms > ${LIVE_FRESH_MS}ms），拒绝写设备`, details: { age } }
-  const linkState = String(s.link?.state ?? '').toLowerCase()
-  if (!['ok', 'online', 'connected'].includes(linkState)) return { ok: false, code: 'PLC_OFFLINE', message: `PLC 链路不可用（link.state=${s.link?.state ?? 'missing'}），拒绝写设备`, details: { linkState: s.link?.state ?? null } }
-  if (s.state !== 3 || Number(s.tripCode ?? 0) !== 0) {
-    return { ok: false, code: 'LINE_NOT_RUNNING', message: `产线不在运行态（state=${s.state}, tripCode=${s.tripCode ?? 0}；要求 state=3 且 tripCode=0），拒绝写设备`, details: { state: s.state, tripCode: s.tripCode ?? 0 } }
+const invalidPolicy = '场侧监测配置无效，请核对 AW_LINE_FIELD_PVS 或 AW_LINE_FIELD_PVS_FILE 及节点归属'
+
+/** 部署方显式列出依赖场侧通信的 DAQ 节点。禁止从名称、备注猜测诊断字或过程值。 */
+function fieldPvs(lineId: string): string[] | null | 'invalid' {
+  const path = process.env.AW_LINE_FIELD_PVS_FILE
+  const inline = process.env.AW_LINE_FIELD_PVS
+  if (path === undefined && inline === undefined) return null
+  if (path !== undefined && (!isAbsolute(path) || inline !== undefined)) return 'invalid'
+  try {
+    const lines: unknown = JSON.parse(path === undefined ? inline! : readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
+    if (!lines || typeof lines !== 'object' || Array.isArray(lines)
+      || Object.keys(lines).some(id => !id || id.trim() !== id)) return 'invalid'
+    if (!Object.hasOwn(lines, lineId)) return null
+    const ids = (lines as Record<string, unknown>)[lineId]
+    if (!lineId || !Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length
+      || !ids.every(id => typeof id === 'string' && id && id.trim() === id)) return 'invalid'
+    return ids
   }
+  catch { return 'invalid' }
+}
+
+/** 观测不要求运行态，启动、升温和待机仍可采集。调参另要求 state=3。 */
+function snapshotIssue(s: Snapshot, monitored: boolean): GuardFailure | null {
+  const age = Date.now() - tsMs(s.ts)
+  if (!Number.isFinite(age) || Math.abs(age) > LIVE_FRESH_MS)
+    return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: '实时快照时间戳无效或过期', details: { age } }
+  if (typeof s.link?.state !== 'string' || !['ok', 'online', 'connected'].includes(s.link.state.toLowerCase()))
+    return { ok: false, code: 'PLC_OFFLINE', message: 'PLC 链路不可用' }
+  if (monitored || s.fieldBits !== undefined) {
+    const flags = s.fieldBits?.flags
+    const comm = Array.isArray(flags) ? flags.filter(f => f?.name === 'comm_ok') : []
+    if (comm.length !== 1 || comm[0]?.on !== true)
+      return { ok: false, code: 'PLC_OFFLINE', message: comm.length === 1 && comm[0]?.on === false ? '场侧通信中断（comm_ok=false）' : '场侧通信状态缺失或无效（须有唯一的 comm_ok=true）' }
+  }
+  if (!Number.isSafeInteger(s.state) || !Number.isSafeInteger(s.tripCode) || s.state! < 0 || s.tripCode! < 0)
+    return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: '实时快照缺少有效的 state 或 tripCode' }
+  if (s.state === 4 || s.tripCode !== 0)
+    return { ok: false, code: 'LINE_NOT_RUNNING', message: '设备跳车，产线不在正常运行态', details: { state: s.state, tripCode: s.tripCode } }
+  return null
+}
+
+function validBindings(lineId: string, ids: string[]): boolean {
+  const repo = getDaqNodeRepo()
+  return ids.every((id) => {
+    const node = repo.byId(id)
+    return node?.enabled && node.lineId === lineId
+  })
+}
+
+export interface LineFieldHealth {
+  status: 'unknown' | 'healthy' | 'fault'
+  state: number | null
+  tripCode: number | null
+  message: string
+}
+
+async function observeField(lineId: string, ids: ReturnType<typeof fieldPvs>): Promise<LineFieldHealth> {
+  const unavailable = { state: null, tripCode: null } as const
+  if (!ids) return { ...unavailable, status: 'unknown', message: '未知（未配置场侧监测）' }
+  if (ids === 'invalid' || !validBindings(lineId, ids)) return { ...unavailable, status: 'fault', message: invalidPolicy }
+  const res = await fetchLiveSnapshot(lineId, 'monitor')
+  if (!res.ok) return { ...unavailable, status: 'fault', message: '场侧实时快照不可用，请检查链路及产线映射' }
+  const s = res.snapshot
+  const issue = snapshotIssue(s, true)
+  const state = Number.isSafeInteger(s.state) ? s.state! : null
+  const tripCode = Number.isSafeInteger(s.tripCode) ? s.tripCode! : null
+  let message = issue?.message ?? (state === 3 ? '运行中，场侧通信正常' : '非运行态，场侧通信正常')
+  if (issue?.code === 'PLC_OFFLINE' && (state === 4 || (tripCode != null && tripCode > 0))) message += '，快照同时报告跳车'
+  return { status: issue ? 'fault' : 'healthy', state, tripCode, message }
+}
+
+export function readLineFieldHealth(lineId: string): Promise<LineFieldHealth> {
+  return observeField(lineId, fieldPvs(lineId))
+}
+
+/** 无监测或独立诊断点保持同步消费；同线过程值共享在途快照。 */
+export function fieldSampleIssue(lineId: string, nodeId: string): Promise<string | null> | null {
+  const ids = fieldPvs(lineId)
+  if (!ids || (ids !== 'invalid' && !ids.includes(nodeId))) return null
+  return observeField(lineId, ids).then(health => health.status === 'healthy' ? null : health.message)
+}
+
+export async function checkLiveGate(lineId = '', refresh = false): Promise<GuardSuccess | GuardFailure> {
+  const ids = fieldPvs(lineId)
+  if (ids === 'invalid' || (ids && !validBindings(lineId, ids)))
+    return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: invalidPolicy + '，拒绝写设备' }
+  // 兼容未启用场侧监测的隔离测试。已配置的产线不能通过基准开关绕开现场检查。
+  if (!ids && (benchModeEnabled() || (process.env.AGENTWORKSHOP_TEST === '1' && !liveFetcher && process.env.AW_R42_LIVE_GATE !== '1'))) return { ok: true }
+  const res = await fetchLiveSnapshot(lineId, refresh || !!ids)
+  if (!res.ok) return res
+  // 等待快照时允许管理员原子更新配置。旧策略下的检查不能给新配置授权。
+  const current = fieldPvs(lineId)
+  if (current === 'invalid' || JSON.stringify(current) !== JSON.stringify(ids) || (current && !validBindings(lineId, current)))
+    return { ok: false, code: 'LIVE_STATE_UNAVAILABLE', message: '场侧监测配置或节点归属已变更，拒绝写设备' }
+  const s = res.snapshot
+  const issue = snapshotIssue(s, !!ids)
+  if (issue) {
+    const codes = issue.code === 'LINE_NOT_RUNNING' ? `（state=${s.state}, tripCode=${s.tripCode}）` : ''
+    return { ...issue, message: issue.message + codes + '，拒绝写设备' }
+  }
+  if (s.state !== 3)
+    return { ok: false, code: 'LINE_NOT_RUNNING', message: `产线不在运行态（state=${s.state}, tripCode=${s.tripCode}；要求 state=3 且 tripCode=0），拒绝写设备`, details: { state: s.state, tripCode: s.tripCode } }
   return { ok: true }
 }
 

@@ -59,11 +59,12 @@ export function linkWriteAttemptIntervention(db: DatabaseSync, attemptId: string
 }
 
 export function markWriteDispatched(db: DatabaseSync, attemptId: string): void {
-  db.prepare(`UPDATE dcw_write_attempts SET state = 'dispatched', updated_at = ? WHERE id = ? AND state = 'prepared'`)
-    .run(new Date().toISOString(), attemptId)
+  const now = new Date().toISOString()
+  db.prepare(`UPDATE dcw_write_attempts SET state = 'dispatched', dispatched_at = ?, updated_at = ? WHERE id = ? AND state = 'prepared'`)
+    .run(now, now, attemptId)
 }
 
-export function settleWriteAttempt(db: DatabaseSync, attemptId: string, outcome: 'verified' | 'rejected' | 'unknown', detail = ''): void {
+export function settleWriteAttempt(db: DatabaseSync, attemptId: string, outcome: 'verified' | 'rejected' | 'unknown' | 'not_sent', detail = ''): void {
   db.prepare(`UPDATE dcw_write_attempts SET state = ?, detail = ?, updated_at = ? WHERE id = ?`)
     .run(outcome, detail.slice(0, 400), new Date().toISOString(), attemptId)
 }

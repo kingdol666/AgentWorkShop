@@ -3,7 +3,7 @@
  * 产线运行控制 —— 开跑必设配方;窗口内数采逐样本打标。
  * 运行态 ls 由页面(server 权威)下发;产品/配方选择经 v-model 就地读写页面状态。
  */
-import { computed, getCurrentInstance, ref } from 'vue'
+import { computed, getCurrentInstance, onMounted, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import type { LineRunState, ProductView, RecipeView } from '#shared/dcw-protocol'
 import { apiFetch } from '@/app/composables/workshop/apiClient'
@@ -27,6 +27,37 @@ function t(key: string): string {
 }
 
 const snapshotUnknown = computed(() => props.snapshotStatus === 'refreshing' || props.snapshotStatus === 'stale')
+type Field = { status: 'unknown' | 'healthy' | 'fault', state: number | null, tripCode: number | null }
+const field = ref<Field | null>(null)
+// Batch state comes from the stream. Never use it as a fallback for PLC feedback.
+onMounted(() => {
+  watch(() => props.ls.lineId, (id, _, onCleanup) => {
+    field.value = null
+    if (!id) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    onCleanup(() => {
+      controller.abort()
+      clearTimeout(timer)
+    })
+    async function refreshField() {
+      try {
+        const data = await apiFetch<{ field: Field }>({
+          base: `/api/workshop/dcw/lines/${encodeURIComponent(id)}?field=1`,
+          init: { signal: controller.signal, cache: 'no-store' },
+          retries: 0,
+          timeoutMs: 3000,
+        })
+        if (!controller.signal.aborted) field.value = data.field
+      }
+      catch {
+        if (!controller.signal.aborted) field.value = null
+      }
+      if (!controller.signal.aborted) timer = setTimeout(refreshField, field.value?.status === 'unknown' ? 15000 : 2000)
+    }
+    void refreshField()
+  }, { immediate: true })
+})
 
 const emit = defineEmits<{ start: [], stop: [], refresh: [] }>()
 
@@ -104,6 +135,14 @@ function confirmDriftRecovery(): void {
       />
       <div class="line-info">
         <b>{{ ls.active ? $t('dcwDetail.k1pxrhx0154') : $t('dcwDetail.k1b2hxmx170') }}</b>
+        <small
+          v-if="!field || field.status === 'unknown' || snapshotUnknown"
+          class="dim"
+        >{{ $t('dcwDetail.fieldUnknown') }}</small>
+        <small
+          v-else
+          :class="field.status === 'fault' ? 'field-fault' : 'dim'"
+        >{{ $t(field.status === 'fault' ? 'dcwDetail.fieldFault' : field.state === 3 ? 'dcwDetail.fieldRun' : 'dcwDetail.fieldIdle', { state: field.state ?? '—', trip: field.tripCode ?? '—' }) }}</small>
         <small
           v-if="ls.active"
           class="mono dim"
@@ -254,6 +293,7 @@ function confirmDriftRecovery(): void {
 .line-info b { font-size: 16px; }
 .setup-link { display: flex; gap: 6px; align-items: center; color: var(--accent); font-size: 14px; font-weight: 550; }
 .line-info small { display: block; margin-top: 4px; font-size: 13px; }
+.line-info .field-fault { color: var(--tone-danger-dot); font-weight: 600; }
 .line-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .drift-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--tone-warning-dot) 40%, transparent); background: color-mix(in srgb, var(--tone-warning-dot) 8%, transparent); font-size: 12px; }
 .drift-banner.bad { border-color: color-mix(in srgb, var(--tone-danger-dot) 45%, transparent); background: color-mix(in srgb, var(--tone-danger-dot) 8%, transparent); }

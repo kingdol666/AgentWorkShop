@@ -110,6 +110,10 @@ for (const interrupted of [false, true]) {
       driverConfig: { key }, min: 0, max: 1, readIntervalMs: 0,
     }))
     mockState.__dcwMockPlc!.set(key, 1)
+    process.env.AW_LINE_RUN_COMMANDS = JSON.stringify({ [lineId]: 'dw-' + key })
+    t.after(() => {
+      delete process.env.AW_LINE_RUN_COMMANDS
+    })
     if (interrupted) recordSettlingAction(lineId, undefined, false)
     const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
     const run = await ctrl.lineStart(lineId, recipe.id, { source: 'manual', actor: 'operator' })
@@ -325,9 +329,15 @@ for (const change of ['trip', 'setpoint', 'permission'] as const) {
       return result
     })
     const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
-    const run = await ctrl.applyRecipe(recipe.id, { ...opts, approvedReadbacks })
+    // 采样期间快照过期时，整批预检就能看到跳车。缓存仍有效时逐点实读拦截。
+    const run = await ctrl.applyRecipe(recipe.id, { ...opts, approvedReadbacks }).catch((err) => {
+      assert.equal(change, 'trip')
+      assert.equal(err.code, 'LINE_NOT_RUNNING')
+      assert.match(err.message, /tripCode=7/)
+      return null
+    })
     assert.ok(calls >= 2)
-    assert.ok(run.results.length && run.results.every(r => !r.ok), JSON.stringify(run.results))
+    if (run) assert.ok(run.results.length && run.results.every(r => !r.ok), JSON.stringify(run.results))
     assert.equal(write.mock.callCount(), 0)
     assert.equal(checkSettlingInterval(lineId).ok, true)
   })

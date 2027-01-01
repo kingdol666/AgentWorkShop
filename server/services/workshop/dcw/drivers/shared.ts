@@ -22,6 +22,8 @@ import { createRequire } from 'node:module'
 export const reqNative = createRequire(import.meta.url)
 
 export interface DcwWriteInput {
+  /** 内置 Modbus TCP 驱动连接排队后，在发送前同步复核本次授权。 */
+  beforeSend?: () => void
   /** 工程值(用户语义,已过工艺量程校验) */
   eng: number
   /** 回读容差(工程量;runtime 按量程/精度推导) */
