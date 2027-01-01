@@ -2,31 +2,12 @@
  * Worker 池真实进程集成:并发槽位 / 超时杀进程 / 崩溃后退避补位 / 连续失败降级。
  * 走 SolverWorkerPool 公共 API(生产同一条 spawn 路径),不直接 spawn。
  */
-import { existsSync, mkdtempSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ProblemIR } from '../server/services/workshop/optimization/contracts'
+import { skip, solverFixture } from './helpers/solver-fixture'
 
-const venvPython = process.platform === 'win32'
-  ? join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'Scripts', 'python.exe')
-  : join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'bin', 'python')
-const skip = !existsSync(venvPython) && 'AML venv 不存在'
-
-process.env.AGENTWORKSHOP_TEST = '1'
-process.env.AW_MODE = 'home'
-process.env.AW_HOME = process.env.AW_HOME ?? mkdtempSync(join(tmpdir(), 'aw-worker-pool-'))
-process.env.AW_AML_DIR = process.env.AW_AML_DIR ?? join(homedir(), '.AgentWorkShop', 'aml')
-process.env.NO_PROXY = '127.0.0.1,localhost'
-
-const { openWorkshopDb } = await import('../server/services/workshop/db/database/open')
-const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
-const { SolverWorkerPool } = await import('../server/services/workshop/optimization/worker-client')
-
-function initRuntime() {
-  configureAmlRuntime(openWorkshopDb(join(process.env.AW_HOME!, `worker-pool-${process.pid}.sqlite`)))
-}
+const { SolverWorkerPool } = await solverFixture()
 
 function mpcIr(hash: string, horizon = 2, setpoint = 3): ProblemIR {
   return {
@@ -50,7 +31,6 @@ function mpcIr(hash: string, horizon = 2, setpoint = 3): ProblemIR {
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 test('池能力探针:osqp + scipy 在同一解释器可用', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 30_000, threads: 1 })
   try {
     const probe = await pool.probe()
@@ -63,7 +43,6 @@ test('池能力探针:osqp + scipy 在同一解释器可用', { skip }, async ()
 })
 
 test('池并发:poolSize=2 两个 solve 真并行(不同 workerPid)', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 2, requestTimeoutMs: 60_000, threads: 1 })
   try {
     const [a, b] = await Promise.all([
@@ -85,7 +64,6 @@ test('池并发:poolSize=2 两个 solve 真并行(不同 workerPid)', { skip }, 
 })
 
 test('池超时:慢问题 SOLVE_TIMEOUT → 进程回收 → 新 pid 恢复服务', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 60_000, threads: 1 })
   try {
     const first = await pool.solve(mpcIr('pool-warm'), { timeoutMs: 30_000 })
@@ -105,7 +83,6 @@ test('池超时:慢问题 SOLVE_TIMEOUT → 进程回收 → 新 pid 恢复服�
 })
 
 test('池降级:连续 3 次超时 → degraded → SOLVER_UNAVAILABLE;shutdown 清空 pid', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 60_000, threads: 1 })
   try {
     for (let attempt = 0; attempt < 3; attempt++) {

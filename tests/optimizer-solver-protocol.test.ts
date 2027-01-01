@@ -6,30 +6,12 @@
  * 以及 stdout 全程无协议外污染(OSQP C 库横幅必须被静默)。
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ProblemIR, SolverRequestFrame, SolverResponseFrame } from '../server/services/workshop/optimization/contracts'
+import { skip, solverFixture, venvPython } from './helpers/solver-fixture'
 
-const venvPython = process.platform === 'win32'
-  ? join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'Scripts', 'python.exe')
-  : join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'bin', 'python')
-const skip = !existsSync(venvPython) && 'AML venv 不存在'
-
-process.env.AGENTWORKSHOP_TEST = '1'
-process.env.AW_MODE = 'home'
-process.env.AW_HOME = process.env.AW_HOME ?? mkdtempSync(join(tmpdir(), 'aw-solver-proto-'))
-process.env.AW_AML_DIR = process.env.AW_AML_DIR ?? join(homedir(), '.AgentWorkShop', 'aml')
-// 未显式指定打包目录时，测试本次 checkout，避免 .output 中旧的 worker 遮蔽改动。
-process.env.AW_OPTIMIZER_PYHOME ??= fileURLToPath(new URL('../server/services/workshop/optimization/python/', import.meta.url))
-process.env.NO_PROXY = '127.0.0.1,localhost'
-
-const { openWorkshopDb } = await import('../server/services/workshop/db/database/open')
-const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
-const { SolverWorkerPool, optimizerPythonDir } = await import('../server/services/workshop/optimization/worker-client')
+const { SolverWorkerPool, optimizerPythonDir } = await solverFixture()
 
 interface RawWorker {
   child: unknown
@@ -44,11 +26,6 @@ interface RawWorker {
 interface PoolInternals {
   workers: RawWorker[]
   acquireSlot(): Promise<RawWorker>
-}
-
-function initRuntime() {
-  const db = openWorkshopDb(join(process.env.AW_HOME!, `solver-protocol-${process.pid}.sqlite`))
-  configureAmlRuntime(db)
 }
 
 function mpcIr(hash: string, horizon = 2): ProblemIR {
@@ -71,7 +48,6 @@ function mpcIr(hash: string, horizon = 2): ProblemIR {
 }
 
 async function withWorker(fn: (slot: RawWorker, lines: string[]) => Promise<void>) {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 60_000, threads: 1 })
   const internal = pool as unknown as PoolInternals
   try {
