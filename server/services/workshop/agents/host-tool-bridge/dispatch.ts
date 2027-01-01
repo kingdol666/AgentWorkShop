@@ -560,7 +560,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
       case 'complete_task':
         return await handleCompleteTask(args, state, ws, activeRootTaskId, buildGoalCompletionVerifier(identity.agentId), identity.role)
       case 'supersede_task':
-        return await handleSupersedeTask(args, state, ws)
+        return await handleSupersedeTask(args, state, ws, activeRootTaskId)
       case 'submit_task':
         return await handleSubmitTask(args, state, ws)
       case 'dispatch_task':

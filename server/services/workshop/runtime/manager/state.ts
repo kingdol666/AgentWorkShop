@@ -16,7 +16,7 @@ import { AgentMemory, runMemoryMaintenance, unsegmentCJK } from '../memory'
 import { ChannelRuntime } from '../channel-runtime'
 import type { ScheduleRuntime } from '../schedule-runtime'
 import { TEAM_AGENT_ID } from '../../db/memory.repo'
-import { TERMINAL_TASK_STATES } from '../../types/task'
+import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { SessionLoops } from '../session-loop'
 import { MOCK_SESSION_DISPATCH } from '../../agents/mock-agent'
 import { TaskEngine as TaskEngineImpl } from '../task-engine'
@@ -45,6 +45,10 @@ import { getDcwController } from '../../dcw/dcw-controller'
 import { verifyAllPending, verifyPendingInterventions } from '../../verify/blind-verifier'
 import { harvestTerminalTaskMemory } from './terminal-harvest'
 import { scheduleCuratorAfterTask } from '../../memory/curator/after-task'
+import { extractTaskMode } from '../execution-mode'
+import { budgetFor, unassignedWorkers } from '../task-engine/policy'
+import { rootBudgetError } from '../task-engine/root-budget'
+import { recoveryBlocker } from './worker-recovery'
 
 /** §7.1 事件名 → 展示标签(tasks 状态机 → 设计文档事件契约) */
 const EVENT_LABELS: Record<string, string> = {
@@ -596,6 +600,28 @@ export abstract class ManagerState extends ManagerContracts {
       // Session roots are owned by a clone, so the base scheduler cannot retry a failed child.
       const blocked = children.find(c => c.sessionId === sessionId && (c.state === 'CANCELED' || c.state === 'FAILED'))
       if (blocked) {
+        const config = extractTaskMode(parent)?.config
+        const required = config?.requiredWorkerIds
+        if (required?.length && !config?.industrialHandover
+          && children.every(c => c.sessionId === sessionId && c.state !== 'CANCELED'
+            && (c.state !== 'FAILED' || (required.includes(c.assigneeId) && !requiresManualRetry(c.closeReason))))
+          && !recoveryBlocker(this.deps.db, lead)) {
+          const budget = budgetFor(this.deps.repos.tasks, parent)
+          const needed = unassignedWorkers(required, sessionId, children)
+          // 已有替代交付时即使名额用尽也允许显式关联；不重置根预算，不自动重试任何动作。
+          if (!rootBudgetError(parent) && (!needed.length || (budget.descendants + needed.length <= budget.limits.descendants
+            && budget.depth < budget.limits.depth && budget.canceled < budget.limits.canceled))) {
+            if (parent.state === 'WAITING') {
+              const failed = engine.get(blocked.id)
+              if (failed) {
+                engine.onChildCompleted(failed)
+                this.wakeAgent(channelId, parent.assigneeId)
+              }
+            }
+            // 最后一席成功时 onChildCompleted 已投递验收回合，不重复唤醒。
+            return
+          }
+        }
         if (blocked.state === 'CANCELED') engine.cancelTree(parentId, 'system', 'SESSION_CHILD_CANCELED')
         else engine.timeoutTree(parentId, 'system', blocked.closeReason || 'SESSION_CHILD_FAILED')
         this.appendSessionSystemMessage(channelId, sessionId,

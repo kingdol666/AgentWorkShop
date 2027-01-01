@@ -8,6 +8,7 @@
 export const LEAD_ONLY_TOOL_NAMES = new Set([
   'submit_task',
   'dispatch_task',
+  'supersede_task',
   'get_queue_overview',
   'read_channel_mail',
   'reassign_task',
@@ -22,7 +23,7 @@ export const LEAD_ONLY_TOOL_NAMES = new Set([
 
 /** 会话 Lead 克隆在频道内仍是 worker。仅会话内的任务编排和信箱按会话身份授权。 */
 const SESSION_LEAD_TOOLS = new Set([
-  'submit_task', 'dispatch_task', 'reassign_task', 'update_task', 'read_channel_mail',
+  'submit_task', 'dispatch_task', 'supersede_task', 'reassign_task', 'update_task', 'read_channel_mail',
 ])
 
 export function memberToolRole(

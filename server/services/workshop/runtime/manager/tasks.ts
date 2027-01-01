@@ -31,6 +31,7 @@ import { currentExecutionScope } from '../../agents/execution-scope'
 import { getToolApprovals } from '../../agents/tool-approvals'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { activeSessionOfMember } from '../../agents/session-clone'
+import { RECOVERY_BRIEF, recoveryBlocker } from './worker-recovery'
 
 export abstract class ManagerTasks extends ManagerChannelTemplates {
   /** 任务配置只能引用执行单元内的 worker。将基础 id 固定到本会话实例，禁止改投其他会话。 */
@@ -57,7 +58,12 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         || owner.enabled !== 1 || !config.requiredWorkerIds.length || config.completionPolicy === 'no-deliverable') {
         throw new AppError(400, 'INVALID_WORKER_REQUIREMENT', '指定成员交付仅适用于会话 Lead 负责、需要交付物的 goal 根任务')
       }
-      return { ...config, requiredWorkerIds: [...new Set(config.requiredWorkerIds.map(resolveWorker))] }
+      const requiredWorkerIds = [...new Set(config.requiredWorkerIds.map(resolveWorker))]
+      const limit = Math.max(1, Number(workshopSettings().max_descendants_per_root ?? 6))
+      if (requiredWorkerIds.length > limit) {
+        throw new AppError(409, 'TASK_QUOTA_EXCEEDED', `指定 ${requiredWorkerIds.length} 名成员至少需要同等数量的子任务，当前总预算为 ${limit}。请缩减成员数或调整子任务预算。`)
+      }
+      return { ...config, requiredWorkerIds }
     }
     if (mode === 'pipeline' && config.stages) {
       if (config.stages.some(s => s.assigneeId)) {
@@ -246,6 +252,10 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const parts = input.parts?.length ? [...input.parts] : [{ text: brief }]
     const instructions = collaborationInstructions(mode === 'pipeline' ? { stages: config.stages } : { requiredWorkerIds: config.requiredWorkerIds, requireHandoffAck: config.requireHandoffAck })
     if (instructions) parts.push({ text: instructions })
+    if (config.requiredWorkerIds?.length && assigneeRow) {
+      const blocker = recoveryBlocker(this.deps.db, assigneeRow)
+      parts.push({ text: blocker ? `${blocker}可正常首次派发。若成员失败请报告阻塞，不要改标题重派。` : RECOVERY_BRIEF })
+    }
     if (handover) parts.push({ text: handoverInstructions(handover) })
     this.routeAssignedRoot(task, parts, {
       ...input.messageMetadata,
@@ -382,6 +392,17 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       //  - 已完成且有交付 → 拒绝,直接附上既有成果预览(lead 可引用,不必重做)
       const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase()
       const siblings = this.getTaskEngine().list(channelId).filter(t => t.parentId === input.parentTaskId)
+      const required = extractTaskMode(parent)?.config.requiredWorkerIds
+      if (required?.length && parent.sessionId) {
+        if (parent.assigneeId !== callerAgentId || caller.sessionId !== parent.sessionId) {
+          throw new AppError(403, 'SCOPE_VIOLATION', '仅本会话根任务 Lead 可派发指定成员任务')
+        }
+        const failed = siblings.some(t => t.state === 'FAILED' && required.includes(t.assigneeId) && !t.supersededByTaskId)
+        if (failed) {
+          const blocker = recoveryBlocker(this.deps.db, caller)
+          if (blocker) throw new AppError(409, 'RECOVERY_TOOL_UNAVAILABLE', `${blocker}请报告失败分支，勿重复派发。`)
+        }
+      }
       const dupTitle = (t: WorkspaceTask): boolean => norm(t.title) === norm(input.title)
       const inFlight = siblings.find(t => dupTitle(t) && !['COMPLETED', 'CANCELED', 'FAILED'].includes(t.state))
       if (inFlight) {
@@ -723,6 +744,11 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     if (parent.assigneeId !== callerAgentId) {
       throw new AppError(403, 'SCOPE_VIOLATION', '仅父任务 assignee(lead)可标记替代')
     }
+    const scope = currentExecutionScope()
+    scope?.assertActive()
+    if (scope && scope.taskId !== parent.id) {
+      throw new AppError(403, 'SCOPE_VIOLATION', '失败分支不属于当前执行租约')
+    }
     const replacement = this.requireTaskInScope(channelId, callerAgentId, input.replacementTaskId)
     if (replacement.channelId !== channelId) {
       throw new AppError(403, 'SCOPE_VIOLATION', '替代任务不在本频道作用域内')
@@ -925,6 +951,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const current = this.getTaskEngine().get(taskId)
     if (current && (current.state === 'WORKING' || current.state === 'WAITING')) {
       const { task, previousAssigneeId } = this.getTaskEngine().reassignRunning(taskId, target.id, callerAgentId, 'LEAD_REASSIGN')
+      if (task.assignmentGeneration === current.assignmentGeneration) return task
       this.runtimeOf(channelId, previousAssigneeId)?.abortTask?.(taskId)
       if (current.assignmentGeneration != null && current.executionLeaseId) {
         try {
