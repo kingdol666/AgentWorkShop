@@ -221,9 +221,36 @@ async function bootDesktop({ browser, home }) {
   return { base, page, switches }
 }
 
-async function launchBrowser(target, { env, home, userHome, own }) {
+// Chromium can stop rendering yet keep the browser process alive on Windows.
+// Only the process object returned by this launch, with our disposable profile,
+// is eligible for forced cleanup. Never resolve a process by name or port.
+async function closeOwnedBrowser(browser, profile, evidence) {
+  const child = browser.process()
+  const exited = () => child.exitCode !== null || child.signalCode !== null
+  const done = !child || exited() ? Promise.resolve() : new Promise(resolve => child.once('exit', resolve))
+  evidence.close = await Promise.race([
+    Promise.all([Promise.resolve().then(() => browser.close()), done]).then(() => 'closed', () => 'rejected'),
+    wait(15_000, 'timeout', { ref: false }),
+  ])
+  if (evidence.close === 'closed') return
+  evidence.fallback = 'ownership-unverified'
+  requireThat(child?.pid && child.spawnargs?.includes(`--user-data-dir=${profile}`), 'unexpected browser profile')
+  evidence.fallback = 'already-exited'
+  if (!exited()) {
+    evidence.fallback = 'exit-unconfirmed'
+    child.kill('SIGKILL')
+    await Promise.race([done, wait(5_000, undefined, { ref: false })])
+    requireThat(exited(), 'owned browser process failed to exit')
+    evidence.fallback = 'forced-exit'
+  }
+  console.warn(`Browser close: ${evidence.close}, cleanup: ${evidence.fallback}`)
+}
+
+async function launchBrowser(target, ctx) {
+  const { env, home, userHome, own } = ctx
   const { default: puppeteer } = await import('puppeteer-core')
   const desktop = target === 'desktop'
+  const profile = join(home, desktop ? 'electron' : 'chrome-ui')
   const executablePath = desktop
     ? (flags.electron ?? join(repo, 'desktop', 'node_modules', 'electron', 'dist', 'electron.exe'))
     : flags.chrome ?? ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
@@ -238,8 +265,8 @@ async function launchBrowser(target, { env, home, userHome, own }) {
     waitForInitialPage: !desktop, defaultViewport: desktop ? null : { width: 1440, height: 1000 },
     ...(desktop
       ? { env, pipe: true, ignoreDefaultArgs: true, args: ['--remote-debugging-pipe', ...chromiumSafety, ...desktopVisibility,
-          `--user-data-dir=${join(home, 'electron')}`, join(repo, 'desktop')] }
-      : { env: browserEnv, userDataDir: join(home, 'chrome-ui'), args: [...chromiumSafety, '--no-first-run', '--no-default-browser-check'] }),
+          `--user-data-dir=${profile}`, join(repo, 'desktop')] }
+      : { env: browserEnv, userDataDir: profile, args: [...chromiumSafety, '--no-first-run', '--no-default-browser-check'] }),
   }
   let browser
   try {
@@ -248,14 +275,13 @@ async function launchBrowser(target, { env, home, userHome, own }) {
   catch (error) {
     // A dead first attempt can leave a singleton lock in the disposable profile.
     if (!desktop && /already running/i.test(String(error?.message))) {
-      rmSync(join(home, 'chrome-ui'), { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
       browser = await puppeteer.launch(options)
     }
     else throw error
   }
-  own(async () => {
-    try { await browser.close() } catch { /* Windows may keep the disposable profile lock briefly */ }
-  })
+  ctx.browserCleanup = {}
+  own(() => closeOwnedBrowser(browser, profile, ctx.browserCleanup))
   return browser
 }
 
@@ -1136,6 +1162,7 @@ async function run(target) {
       try { rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }) } catch { cleaned = false }
     }
     result.cleanup = cleaned ? 'PASS' : 'FAIL'
+    result.browserCleanup = ctx?.browserCleanup
     result.pageErrors = ctx?.pageErrors ?? []
     result.visibility = ctx?.visibility ?? null
     result.visibilityAtStart = ctx?.visibilityAtStart ?? []

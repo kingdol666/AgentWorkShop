@@ -7,6 +7,7 @@
  *
  * Usage: node scripts/_accept-real-conversation.mjs
  * Env: AW_ACCEPT_EVIDENCE_DIR (default docs/audit/evidence/2026-12-15-real-conversation)
+ *      AW_USTC_MODELS_JSON (required path to the test provider registry)
  *      AW_ACCEPT_HOME (optional isolated home; otherwise temp)
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -30,8 +31,8 @@ let summaryExtra = {}
 
 function loadUstcConfig() {
   // Read from the local aw-pi registry (private credential file); never echoes key.
-  const p = process.env.AW_USTC_MODELS_JSON || 'C:/Users/87287/.AgentWorkShop/harness/aw-pi/models.json'
-  if (!existsSync(p)) return null
+  const p = process.env.AW_USTC_MODELS_JSON?.trim()
+  if (!p || !existsSync(p)) return null
   const j = JSON.parse(readFileSync(p, 'utf8'))
   const prov = j?.providers?.ustc
   if (!prov?.apiKey || !prov?.baseUrl) return null
@@ -278,7 +279,7 @@ async function scenario(port, { kind, lineId, productId, memberConfig }) {
 let exitCode = 0
 const qwen = loadUstcConfig()
 if (!qwen) {
-  console.error('SKIP: 无 ustc/qwen-flash 私有凭据')
+  console.error('SKIP: 请通过 AW_USTC_MODELS_JSON 指定含 ustc/qwen-flash 凭据的测试配置')
   process.exit(2)
 }
 const home = process.env.AW_ACCEPT_HOME ? resolve(process.env.AW_ACCEPT_HOME) : mkdtempSync(join(tmpdir(), 'aw-real-chat-'))
