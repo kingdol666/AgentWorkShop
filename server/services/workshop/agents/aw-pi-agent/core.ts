@@ -5,8 +5,6 @@
  * init() 不是运行时必经路径。内核在首个回合惰性创建（构造期零副作用）。
  */
 import { BaseAgentImpl, type BaseAgentConfigView, type BaseAgentIdentity } from '../base-agent'
-import type { AgentInfo } from '../agent-interface'
-import { createRosterCache } from '../prompt-builder'
 import type { AwPiAgentConfig, AwPiAgentDeps, PiKernelPort, PiKernelUsage } from './types'
 
 export interface AwPiCoreFields {
@@ -49,21 +47,6 @@ export abstract class AwPiAgentImplCore extends BaseAgentImpl {
     if (!this.config.thinkingLevel && typeof config.effort === 'string' && config.effort) {
       this.config.thinkingLevel = config.effort
     }
-    this.selfAgentId = this.config.agentId ?? ''
-    this.agentName = this.config.name ?? 'agent'
-    this.agentRole = this.config.role ?? 'worker'
-    this.channelId = this.config.channelId ?? ''
-    this.bridgeCtx.identity = {
-      agentId: this.selfAgentId,
-      channelId: this.channelId,
-      role: this.agentRole,
-      name: this.agentName,
-      harness: this.harnessId,
-    }
-    this.roster = createRosterCache({
-      selfAgentId: this.selfAgentId,
-      listAgents: () => this.workspace!.listAgents(),
-    })
   }
 
   protected get harnessId(): string {
@@ -72,24 +55,6 @@ export abstract class AwPiAgentImplCore extends BaseAgentImpl {
 
   protected configRecord(): BaseAgentConfigView {
     return this.config
-  }
-
-  override async init(input: { agent: AgentInfo, channelId: string }): Promise<void> {
-    this.channelId = input.channelId
-    this.agentName = input.agent.name
-    this.agentRole = input.agent.role
-    this.selfAgentId = input.agent.id
-    this.bridgeCtx.identity = {
-      agentId: this.selfAgentId,
-      channelId: this.channelId,
-      role: this.agentRole,
-      name: this.agentName,
-      harness: this.harnessId,
-    }
-    this.roster = createRosterCache({
-      selfAgentId: this.selfAgentId,
-      listAgents: () => this.workspace!.listAgents(),
-    })
   }
 
   getSessionId(): string | null {

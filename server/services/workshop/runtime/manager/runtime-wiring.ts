@@ -613,7 +613,7 @@ export abstract class ManagerRuntimeWiring extends ManagerBus {
       toolActivityOf: (agentId: string) => this.toolActivityOf(agentId),
       // 调度快照的邮件上下文(lead 观察 worker 间通信的唯一来源;DB 为事实源)
       supervisionMail: limit => this.deps.repos.messages
-        .listRecentByChannel(channelId, limit)
+        .listRecentByChannel(channelId, limit, true)
         .map(rowToChannelMail),
       // Lead 决策留痕(§7.1 lead.wait/guide/reassign/cancel → Channel shared memory)
       onLeadDecision: e => this.recordLeadDecision(channelId, e),

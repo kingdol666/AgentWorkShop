@@ -206,6 +206,7 @@ export class DshAgentImpl extends BaseAgentImpl implements AgentInterface {
         return ''
       }).join('\n')
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,

@@ -10,7 +10,6 @@ import type { AgentSessionEvent, OmpRpcClient } from '../adapters/omp-rpc-client
 import type { ExecutionScope } from '../execution-scope'
 import type { BaseAgentConfigView } from '../base-agent'
 import type { OmpAgentConfig } from './types'
-import { createRosterCache } from '../prompt-builder'
 import { liveAgents } from './helpers'
 import { randomUUID } from 'node:crypto'
 
@@ -132,10 +131,6 @@ export abstract class OmpRpcAgentImplCore extends BaseAgentImpl {
   protected turnActive = false
   /** 当前回合产生的 assistant 文本(供诊断) */
   protected turnText = ''
-  /** agent 身份信息(factory 注入;无需等待 init()) */
-  // agentRole 由 BaseAgentImpl 持有(protected);同名私有声明会遮蔽基类 identity 角色。
-  // 仅收窄可见性声明,运行时代码不变(构造函数与 ensureClient 仍显式同步)。
-  protected override agentRole: 'lead' | 'worker' = 'worker'
 
   // ===== 上下文治理(70% 无中断压缩环)=====
   constructor(config: Record<string, unknown> = {}) {
@@ -152,16 +147,6 @@ export abstract class OmpRpcAgentImplCore extends BaseAgentImpl {
     if (!this.config.thinkingLevel && typeof config.effort === 'string' && config.effort) {
       this.config.thinkingLevel = config.effort
     }
-    // factory 注入的 agent 身份(无需等待 init())
-    this.selfAgentId = this.config.agentId ?? ''
-    this.agentName = this.config.name ?? 'agent'
-    this.agentRole = this.config.role ?? 'worker'
-    this.channelId = this.config.channelId ?? ''
-    this.bridgeCtx.identity = { agentId: this.selfAgentId, channelId: this.channelId, role: this.agentRole, name: this.agentName, harness: this.harnessId }
-    this.roster = createRosterCache({
-      selfAgentId: this.selfAgentId,
-      listAgents: () => this.workspace!.listAgents(),
-    })
     liveAgents().add(this) // 在跑实例表:插件工具热注入的目标集
   }
 
@@ -169,14 +154,6 @@ export abstract class OmpRpcAgentImplCore extends BaseAgentImpl {
 
   override async init(input: { agent: AgentInfo, channelId: string }): Promise<void> {
     this.agentInfo = input.agent
-    this.channelId = input.channelId
-    this.agentName = input.agent.name
-    this.agentRole = input.agent.role
-    this.selfAgentId = input.agent.id
-    this.bridgeCtx.identity = { agentId: this.selfAgentId, channelId: this.channelId, role: this.agentRole, name: this.agentName, harness: this.harnessId }
-    this.roster = createRosterCache({
-      selfAgentId: this.selfAgentId,
-      listAgents: () => this.workspace!.listAgents(),
-    })
+    await super.init(input)
   }
 }

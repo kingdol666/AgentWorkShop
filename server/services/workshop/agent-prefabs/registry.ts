@@ -3,7 +3,7 @@
  * 只读投影；真正授权仍由 resolver + dispatch + broker 再次判定。
  */
 import { resolveRunMode } from '@/shared/config/home.mjs'
-import { HOST_TOOLS } from '../agents/host-tool-bridge/catalog'
+import { ACTIVATE_SKILL_TOOL, HOST_TOOLS } from '../agents/host-tool-bridge/catalog'
 import { LEAD_ONLY_TOOL_NAMES } from '../agents/tool-classes'
 import { listPluginTools, pluginOfTool } from '../agents/plugin-tools'
 import { getChannelPluginsRepo } from '../db/channel-plugins.repo'
@@ -20,7 +20,8 @@ export interface CapabilityRegistryBundle {
 export function buildCapabilityRegistry(channelId: string, configRoot?: string): CapabilityRegistryBundle {
   const root = configRoot ?? resolveRunMode().configRoot
   const registry: Record<string, PrefabCapabilityRegistryEntry> = {}
-  const toolIds = new Set<string>()
+  // 受管 Skill 的激活工具可被策略关闭，不是独立的预制体能力。
+  const toolIds = new Set<string>([ACTIVATE_SKILL_TOOL.name])
   const skillIds = new Set<string>()
 
   for (const tool of HOST_TOOLS) {
@@ -40,7 +41,7 @@ export function buildCapabilityRegistry(channelId: string, configRoot?: string):
     for (const [name, tool] of listPluginTools()) {
       const owner = pluginOfTool(name)
       // 同名内置工具优先，不能将插件的能力声明用于内置 handler。
-      if (registry[`tool:${name}`]?.kind === 'tool') continue
+      if (name === ACTIVATE_SKILL_TOOL.name || registry[`tool:${name}`]?.kind === 'tool') continue
       const enabled = !owner || channelPlugins?.get(owner) !== false
       const definition = { id: name, enabled, label: tool.description?.slice(0, 80), roles: tool.roles }
       registry[`plugin-tool:${name}`] = { kind: 'plugin-tool', ...definition }

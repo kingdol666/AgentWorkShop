@@ -39,7 +39,7 @@ import { toolMemoryBlocks as handleMemoryBlocks, toolMemoryFiles as handleMemory
 import { handleImprovementList } from './tools/improvement'
 import { handleCreateTeamAgent, handleGetQueueOverview, handleListTeamAgents, handleRemoveTeamAgent, handleUpdateTeamAgent } from './tools/team'
 import { handleScheduleCreate, handleScheduleDelete, handleScheduleList, handleSchedulePause, handleScheduleResume, handleScheduleRunNow, handleScheduleUpdate } from './tools/schedules'
-import { HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, LEAD_ONLY_TOOL_NAMES, OBSERVE_BLOCKED_TOOL_NAMES } from '../tool-classes'
+import { HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, LEAD_ONLY_TOOL_NAMES, memberToolRole, OBSERVE_BLOCKED_TOOL_NAMES } from '../tool-classes'
 import { GovernanceHarnessAuditError, withGovernanceHarnessToolAudit } from '../governance-harness-audit'
 import { PROJECT_GATED_WRITE_TOOL_NAMES, PROJECT_TOOL_NAMES } from '../../projects/tool-surface'
 import { dispatchProjectTool } from '../../projects/tools'
@@ -245,7 +245,11 @@ function truncateToolResult(result: HostToolResult, toolName: string): HostToolR
 }
 
 async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCall, db: DatabaseSync, member: ChannelAgentRow, activeRootTaskId?: string): Promise<HostToolResult> {
-  const identity = ctx.identity
+  // HTTP/mock 兜底带的是频道角色。只为绑定会话的协作工具重建会话身份，
+  // 不提升插件、授权或管理操作，也不改变非会话调用的原始身份。
+  const identity = member.sessionId && member.sessionRole && LEAD_ONLY_TOOL_NAMES.has(req.toolName)
+    ? { ...ctx.identity, role: memberToolRole(member, req.toolName) }
+    : ctx.identity
   const state = ctx.state
   // Agent 个性化(R33):注入面过滤不是安全边界 —— disabledTools / knowledge=false / 记忆开关
   // 在分发面按当前成员设置复核(缓存目录或手工直调一律拦截;会话 clone 解析到基础成员)。

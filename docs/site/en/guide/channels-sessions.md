@@ -6,6 +6,20 @@
 
 In the Workbench, follow **Workflow Workspace → Channel → Session**. The selected Channel’s sidebar groups sessions by registered working directory and appends another page only when you select **Load more sessions**. The Workspace is a navigation layer; it does not change the runtime model or permissions below. See the [Workbench guide](./harness-ui.md).
 
+## Require named contributors
+
+The session role controls access to permitted delegation tools. Channel administration still follows the base role. A prefab cannot override channel policies. Check the tools available through the native or MCP path and run a small handoff through acceptance before relying on a team.
+
+The MCP dispatch credential is valid only during the current lead task turn. DSH and Hermes need a user-configured bridge that inherits `AW_BASE_URL`, `AW_AGENT_ID`, `AW_AGENT_TOKEN` and the temporary `AW_MCP_DISPATCH_TURN` during delegation. Never save a fixed credential. Finding a CLI executable alone does not verify collaboration.
+
+For a session goal, submit `mode: "goal"` and `modeConfig: { "requiredWorkerIds": ["member-a", "member-b"] }`. Use base IDs or IDs of workers in this session. The lead needs delegation, inspection and completion tools. Each worker needs `complete_task`. Omit the field for independent work.
+
+1. The lead assigns formal subtasks under the same root. Every required worker must complete a subtask with a substantive deliverable. For pipelines with assigned workers, dispatch in stage order and include the stage name in each subtask title.
+2. Once the branches finish, the session lead can resume the original goal from the mailbox, inspect the outputs and submit an acceptance report. Messages, progress updates and manual closure do not establish worker delivery.
+3. The check covers attribution and presence. Verify correctness against the actual outputs. Manual closure of the root is recorded separately.
+
+Use distinct `clientTaskId` values for distinct requests and reuse the same value for a retry. Configure `nativeTools` separately for read-only reviewers. A managed skill in a selected tool policy needs both a valid skill binding and permission to use `activate_skill`. Four consecutive identical tool errors with the same arguments in an AW Pi turn trigger `AWPI_REPEATED_TOOL_FAILURE` and stop automatic replay. Check previous writes before reassigning.
+
 ## Inspect a production line from Chat
 
 1. Create a channel in integrated mode and select a line you can access. Leave it blank to link one later in channel settings.

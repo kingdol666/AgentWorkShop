@@ -25,6 +25,11 @@ import type {
 
 type Pi = Awaited<ReturnType<typeof loadPi>>
 
+function boundedRetrySetting(value: string | undefined, fallback: number, min: number, max: number): number {
+  const n = Number(value)
+  return value?.trim() && Number.isSafeInteger(n) ? Math.min(max, Math.max(min, n)) : fallback
+}
+
 function credentialStore(apiKey: string | undefined): unknown {
   // 只回放 per-agent 密钥；其余一律 undefined（阻止 auth.json / 环境变量回落）
   return {
@@ -166,7 +171,18 @@ export const createPiKernel: PiKernelFactory = async (input) => {
     }
   }
 
-  const settingsManager = pi.SettingsManager.inMemory({ compaction: { enabled: true } })
+  const retryBaseDelayMs = boundedRetrySetting(process.env.AW_AWPI_RETRY_BASE_DELAY_MS, 10_000, 1000, 15_000)
+  const retryMaxRetries = boundedRetrySetting(process.env.AW_AWPI_RETRY_MAX_RETRIES, 3, 0, 5)
+  const settingsManager = pi.SettingsManager.inMemory({
+    compaction: { enabled: true },
+    // 10s + 20s + 40s spans a minute-window throttle without an unbounded retry loop.
+    retry: {
+      enabled: retryMaxRetries > 0,
+      maxRetries: retryMaxRetries,
+      baseDelayMs: retryBaseDelayMs,
+      maxAgentDelayMs: 40_000,
+    },
+  })
   const resourceLoader = emptyResourceLoader(pi, input.systemPrompt, input.skills) as never
   const sessionManager = input.persist
     ? (input.resumeFile

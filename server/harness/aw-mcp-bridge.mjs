@@ -23,6 +23,11 @@ import { toolSignature as bridgeSignature } from './aw-mcp-signature.mjs'
 const BASE_URL = (process.env.AW_BASE_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '')
 const AGENT_ID = process.env.AW_AGENT_ID ?? ''
 const AGENT_TOKEN = process.env.AW_AGENT_TOKEN ?? ''
+const dispatchTurn = process.env.AW_MCP_DISPATCH_TURN
+const authHeaders = {
+  'x-aw-agent-token': AGENT_TOKEN,
+  ...(dispatchTurn ? { 'x-aw-dispatch-turn': dispatchTurn } : {}),
+}
 const TOOL_TIMEOUT_MS = Number(process.env.AW_MCP_TOOL_TIMEOUT_MS ?? 200_000)
 const LIST_TTL_MS = 10_000
 
@@ -47,10 +52,11 @@ function toolSignature(tools) {
 
 async function fetchTools(force = false) {
   if (!force && baselineReady && Date.now() - toolCache.at < LIST_TTL_MS) return toolCache.tools
-  const headers = { 'x-aw-agent-token': AGENT_TOKEN }
+  const headers = { ...authHeaders }
   if (lastEtag) headers['if-none-match'] = lastEtag
   const res = await fetch(`${BASE_URL}/api/workshop/agent-tools/list?agentId=${encodeURIComponent(AGENT_ID)}`, {
     headers,
+    redirect: 'error',
     signal: AbortSignal.timeout(15_000),
   })
   // 304:工具面未变化,沿用缓存(仍需刷新 at,避免每轮都打网络)
@@ -91,16 +97,17 @@ listChangedTimer.unref?.()
 async function callTool(name, args) {
   const res = await fetch(`${BASE_URL}/api/workshop/agent-tools/invoke`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-aw-agent-token': AGENT_TOKEN },
+    redirect: 'error',
+    headers: { 'content-type': 'application/json', ...authHeaders },
     body: JSON.stringify({ agentId: AGENT_ID, tool: name, args: args ?? {} }),
     signal: AbortSignal.timeout(TOOL_TIMEOUT_MS),
   })
   const body = await res.json().catch(() => null)
-  if (!res.ok) {
-    const detail = body?.message ?? body?.statusMessage ?? `HTTP ${res.status}`
+  if (!res.ok || !body?.data?.result) {
+    const detail = body?.error?.message ?? body?.message ?? body?.statusMessage ?? `HTTP ${res.status} 未返回工具结果`
     return { content: [{ type: 'text', text: `工具调用失败(${name}): ${detail}` }], isError: true }
   }
-  const result = body?.data?.result ?? { text: '(空结果)' }
+  const result = body.data.result
   return {
     content: [{ type: 'text', text: String(result.text ?? '') }],
     ...(result.isError ? { isError: true } : {}),

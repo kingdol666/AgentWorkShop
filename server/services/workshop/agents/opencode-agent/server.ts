@@ -9,6 +9,7 @@ import { bindHarnessProcess, killHarnessProcess, markHarnessProcessExit, registe
 import { harnessSettings } from '../../settings'
 import { randomUUID } from 'node:crypto'
 import { resolveBridgePath, resolvePlatformBaseUrl } from '../harness-env'
+import { mcpDispatchEnv } from '../mcp-dispatch-turn'
 import { spawnLineProcess } from '../adapters/line-spawn'
 
 export abstract class OpenCodeAgentImplServer extends OpenCodeAgentImplHitl {
@@ -84,6 +85,7 @@ export abstract class OpenCodeAgentImplServer extends OpenCodeAgentImplHitl {
           type: 'local',
           command: [process.execPath, resolveBridgePath(this.config.mcpBridgePath)],
           environment: {
+            ...mcpDispatchEnv(this.selfAgentId),
             AW_BASE_URL: resolvePlatformBaseUrl(this.config.baseUrl),
             AW_AGENT_ID: this.selfAgentId,
             AW_AGENT_TOKEN: this.config.token ?? '',

@@ -13,7 +13,7 @@ export async function handleSendMessageToAgent(
   state: HostToolSessionState,
   ws: AgentWorkspace,
 ): Promise<HostToolResult> {
-  const toAgentId = args.to_agent_id as string
+  const toAgentId = typeof args.to_agent_id === 'string' ? args.to_agent_id.trim() : ''
   const message = args.message as string
   // 2026-10-30 修复:参数完全来自 LLM,缺省/空 message 会把 parts 序列化成 [{}] 静默
   // 送达空消息(白烧对端一个回合,发送方还收到「已发送」)。fail-closed 校验。
@@ -22,10 +22,10 @@ export async function handleSendMessageToAgent(
   }
   // 回执自动实时:回复(in_reply_to)默认提升为 immediate——
   // 接收方正等待该结果,realtime 路由会把回复直接注入其运行中的会话
-  let priority = (args.priority as string | undefined) ?? 'task'
+  let priority = args.priority === 'immediate' ? 'immediate' : 'task'
   const metadata: Record<string, unknown> = {}
   if (args.require_reply === true) metadata['x-aw-require-reply'] = 'true'
-  let inReplyTo = args.in_reply_to as string | undefined
+  let inReplyTo = typeof args.in_reply_to === 'string' ? args.in_reply_to.trim() : ''
   // 自动关联兜底:LLM 省略 in_reply_to 时,按待回执上下文盖章。
   // 2026-10-30 修复:replyContext 是「发送成功」才消费的票据 —— 原实现先清后发,
   // 发送失败即永久丢失线程关联与 immediate 提升;现在成功才清,失败保留供重试盖章。
@@ -50,11 +50,11 @@ export async function handleSendMessageToAgent(
   if (state.sessionId) metadata['x-aw-session-id'] = state.sessionId
   try {
     const sent = await ws.sendMessage({ toAgentId, parts: [{ text: message }], metadata })
-    state.replyContext = null
+    if (inReplyTo === replyCtx?.messageId) state.replyContext = null
     const triggerNote = inReplyTo
-      ? `(回复 ${inReplyTo.slice(0, 8)}…,已实时推送给对方)`
+      ? `(回复 ${inReplyTo.slice(0, 8)}…,已投递至对方信箱)`
       : metadata['x-aw-require-reply'] === 'true' ? '(已要求对方回复)' : ''
-    return { text: `消息 ${sent.messageId.slice(0, 8)}… 已发送给 ${toAgentId}(priority=${priority})${triggerNote}` }
+    return { text: `消息 ${sent.messageId} 已发送给 ${toAgentId}(priority=${priority})${triggerNote}` }
   }
   catch (err) {
     // 发送失败:保留待回执票据,重试仍可自动盖 in_reply_to
@@ -64,18 +64,18 @@ export async function handleSendMessageToAgent(
 }
 
 export async function handleSendCrossChannelMessage(args: Record<string, unknown>, ws: AgentWorkspace): Promise<HostToolResult> {
-  const toChannelId = args.to_channel_id as string
+  const toChannelId = typeof args.to_channel_id === 'string' ? args.to_channel_id.trim() : ''
   const message = args.message as string
-  if (!toChannelId || !message) return { text: '缺少 to_channel_id 或 message', isError: true }
+  if (!toChannelId || typeof message !== 'string' || !message.trim()) return { text: '缺少 to_channel_id 或 message', isError: true }
   try {
     const r = await ws.sendCrossChannelMessage({
       toChannelId,
       parts: [{ text: message }],
       requireReply: args.require_reply === true,
-      inReplyTo: args.in_reply_to as string | undefined,
+      inReplyTo: typeof args.in_reply_to === 'string' ? args.in_reply_to.trim() : undefined,
     })
     const note = args.require_reply === true ? '(已要求对方 Leader 回复)' : ''
-    return { text: `跨 Channel 消息 ${r.messageId.slice(0, 8)}… 已送达 channel「${r.toChannelName}」的 Leader(${r.toLeadAgentId.slice(0, 8)}…)${note}。对方将按你的信息需求处理;其回复会经 mailbox 到达你这里。` }
+    return { text: `跨 Channel 消息 ${r.messageId} 已投递至 channel「${r.toChannelName}」的 Leader 信箱(${r.toLeadAgentId.slice(0, 8)}…)${note}。若对方回复，将通过信箱送达。` }
   }
   catch (err) {
     return { text: `跨 Channel 发送失败: ${err instanceof Error ? err.message : String(err)}(仅 Leader 可跨 Channel 通信)`, isError: true }
@@ -142,6 +142,7 @@ export async function handlePollMessages(
   if (ackIds.length > 0) await ws.ackMailbox(ackIds)
   const trigger = msgs.find(m =>
     m.metadata?.['x-aw-require-reply'] === 'true'
+    && m.metadata?.['x-aw-cross-channel'] !== 'true'
     && typeof m.metadata?.['x-aw-from-agent'] === 'string')
   if (trigger) {
     state.replyContext = {
@@ -159,9 +160,13 @@ export async function handlePollMessages(
     }
     const groups = new Map<string, Fold[]>()
     msgs.forEach((m, i) => {
-      const from = String(m.metadata?.['x-aw-from-agent'] ?? '?')
+      const fromChannel = m.metadata?.['x-aw-cross-channel'] === 'true' && m.metadata['x-aw-from-channel']
+      const sender = String(m.metadata?.['x-aw-from-agent'] ?? '?')
+      const from = fromChannel ? `${sender} (channel=${fromChannel})` : sender
       const needReply = m.metadata?.['x-aw-require-reply'] === 'true'
-        ? ` [需回复:用 send_message_to_agent 回 ${from},in_reply_to=${m.messageId}]`
+        ? fromChannel
+          ? ` [需回复:用 send_cross_channel_message to_channel_id=${fromChannel},in_reply_to=${m.messageId}]`
+          : ` [需回复:用 send_message_to_agent 回 ${from},in_reply_to=${m.messageId}]`
         : ''
       const reply = m.metadata?.['x-aw-in-reply-to']
         ? ` (回复 ${String(m.metadata['x-aw-in-reply-to']).slice(0, 8)}…)`
@@ -202,6 +207,7 @@ export async function handleReadChannelMail(args: Record<string, unknown>, ws: A
   const agentId = args.agent_id as string | undefined
   const mails = await ws.listMail({ limit, agentId })
   if (mails.length === 0) return { text: 'Channel 无邮件记录(或该成员无往来)' }
+  const replied = new Set(mails.map(m => m.metadata?.['x-aw-in-reply-to']).filter(id => typeof id === 'string'))
   const text = mails.map((m) => {
     const from = m.fromAgentId ?? '(系统)'
     const to = m.toAgentId ?? '(广播)'
@@ -212,8 +218,11 @@ export async function handleReadChannelMail(args: Record<string, unknown>, ws: A
     const label = m.metadata?.['x-aw-task-kind'] === 'assign'
       ? '[任务指派]'
       : m.metadata?.['x-aw-msg-priority'] === 'immediate' ? '[实时]' : '[协作]'
-    const state = m.state === 'pending' ? '未读' : m.state === 'consuming' ? '处理中' : '已读'
-    return `  ${m.createdAt.slice(11, 19)} ${label} ${from} → ${to} (${state})${reply}: ${body || '(空)'}`
+    const state = { pending: '待消费', consuming: '处理中', consumed: '已消费', dead: '投递失败' }[m.state]
+    const receipt = m.metadata?.['x-aw-require-reply'] === 'true'
+      ? replied.has(m.messageId) ? '，已回复' : '，本页未见回复'
+      : ''
+    return `  ${m.createdAt.slice(11, 19)} ${label} ${from} → ${to} (${state}${receipt})${reply}: ${body || '(空)'}`
   }).join('\n')
   return { text: `Channel 邮件(${mails.length},倒序;可传 agent_id 查看指定成员信箱):\n${text}` }
 }
@@ -229,9 +238,8 @@ export async function handleBroadcastMessage(
   if (typeof message !== 'string' || !message.trim()) {
     return { text: 'message 为空 —— 广播内容不能为空串', isError: true }
   }
-  const priority = (args.priority as string | undefined) ?? 'task'
-  // 会话隔离:发起者是会话 clone 时只到「基础成员 + 本会话 clone」(manager 按
-  // memberMap 收窄);未实现该能力面的 workspace(测试替身/单实现)回退全量。
+  const priority = args.priority === 'immediate' ? 'immediate' : 'task'
+  // manager 按会话最终实例收窄，不能同时投给基础成员和它的 clone。
   const agents = ws.listBroadcastTargets
     ? await ws.listBroadcastTargets(identity.agentId)
     : await ws.listAgents()

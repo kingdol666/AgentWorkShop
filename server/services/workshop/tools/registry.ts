@@ -9,7 +9,7 @@
  * 同步幂等:插件注册/卸载、宿主重载、进程启动、手动 API 均可重复调用。
  */
 import { createHash } from 'node:crypto'
-import { HOST_TOOLS } from '../agents/host-tool-bridge/catalog'
+import { ACTIVATE_SKILL_TOOL, HOST_TOOLS } from '../agents/host-tool-bridge/catalog'
 import { HYBRID_TWIN_DIRECT_WRITE_TOOL_NAMES, LEAD_ONLY_TOOL_NAMES } from '../agents/tool-classes'
 import { listPluginTools, onPluginToolsChange, pluginOfTool } from '../agents/plugin-tools'
 import { pluginManifest } from '../plugins/host.mjs'
@@ -152,7 +152,7 @@ function hashOf(row: Omit<ToolRegistryUpsert, 'definitionHash'>): string {
 /** 当前运行时快照(不写库;单测可直接断言)。 */
 export function buildToolRegistrySnapshot(): ToolRegistryUpsert[] {
   const out = new Map<string, ToolRegistryUpsert>()
-  for (const tool of HOST_TOOLS) {
+  for (const tool of [...HOST_TOOLS, ACTIVATE_SKILL_TOOL]) {
     // WP5 登记制:写族未声明引用面 → 不登记(unavailable → 注入/执行双关)
     const verdict = declarationVerdictOf(tool)
     if (verdict === 'undeclared-write') {

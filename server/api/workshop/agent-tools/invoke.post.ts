@@ -51,6 +51,8 @@ function reposOf(manager: AgentChannelManager): AgentChannelManager['deps']['rep
 
 export default defineApiHandler(async (event) => {
   const agentToken = getHeader(event, 'x-aw-agent-token')
+  const dispatchTurn = getHeader(event, 'x-aw-dispatch-turn')
+  if (dispatchTurn !== undefined && !agentToken) throw new AppError(401, 'UNAUTHORIZED', 'MCP 执行回合缺少成员凭证')
   // 用户路径:必须校验「该用户可支配该 agent」(桥路径由 token 自证兜底)
   let user = null
   if (!agentToken) user = resolveUser(event)
@@ -79,7 +81,7 @@ export default defineApiHandler(async (event) => {
       }
     }
   }
-  const run = () => manager.invokeHostTool({ agentId, tool, args, token: agentToken || undefined })
+  const run = () => manager.invokeHostTool({ agentId, tool, args, token: agentToken || undefined, dispatchTurn })
   if (asyncMode === true) {
     // 审批/长任务在后台挂起等待（审批超时由平台自动取消），HTTP 立即返回 invocation_id
     const invocation = startAsyncInvocation({ agentId, tool }, run)

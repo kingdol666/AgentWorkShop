@@ -12,7 +12,11 @@ import { hashSchema, newManifest, writeManifest } from '../server/services/works
 import { openWorkshopDb } from '../server/services/workshop/db/database/open'
 import { createChannelRepo } from '../server/services/workshop/db/channel.repo'
 import { createChannelAgentRepo } from '../server/services/workshop/db/channel-agent.repo'
-import { initToolRegistryDb } from '../server/services/workshop/db/tool-registry.repo'
+import { getToolRegistryRepo, initToolRegistryDb } from '../server/services/workshop/db/tool-registry.repo'
+import { initChannelPluginsDb } from '../server/services/workshop/db/channel-plugins.repo'
+import { hostToolsForAgent } from '../server/services/workshop/agents/host-tool-bridge/per-agent'
+import { buildChannelToolView } from '../server/services/workshop/tools/catalog-view'
+import { listPrefabTemplates } from '../server/services/workshop/agent-prefabs/templates'
 import { createAgentPrefabService } from '../server/services/workshop/agent-prefabs/service'
 import { prefabAllowsTool, prefabBlockedReason, resolveRuntimeForAgent } from '../server/services/workshop/agent-prefabs/runtime'
 import { createChannelSession } from '../server/services/workshop/agents/session-clone'
@@ -62,6 +66,62 @@ test('legacy member has no prefab restrictions; bound member resolves active too
   }
   finally {
     db.close()
+  }
+})
+
+test('session Lead keeps pinned task powers without acquiring Channel administration', (t) => {
+  const db = openWorkshopDb(':memory:')
+  const globals = globalThis as { __workshopManager?: unknown }
+  const previousManager = globals.__workshopManager
+  t.after(() => {
+    globals.__workshopManager = previousManager
+    db.close()
+  })
+  globals.__workshopManager = { deps: { db } }
+  initToolRegistryDb(db)
+  initChannelPluginsDb(db)
+  const owner = { id: 'owner' }
+  const channel = createChannelRepo(db).create({ name: 'session test', ownerUserId: owner.id })
+  const prefabs = createAgentPrefabService(db)
+  const agents = createChannelAgentRepo(db)
+  const builtin = listPrefabTemplates().find(item => item.templateId === 'rsi-closed-loop-lead')!.draft
+  const explicit = draft({
+    capabilities: ['dispatch_task', 'reassign_task', 'update_task', 'create_team_agent', 'team_grant_nodes', 'aml_model_promote']
+      .map(id => ({ kind: 'tool', id, required: id === 'dispatch_task' })),
+  })
+  for (const [i, spec] of [builtin, explicit].entries()) {
+    const prefab = prefabs.create(owner, spec)
+    const revision = prefabs.publish(owner, prefab.id, 0)
+    const binding = prefabs.buildBinding(owner, prefab.id, revision.revision, {})
+    const clone = (sessionRole: 'lead' | 'worker') => agents.create({
+      channelId: channel.id, templateId: null, name: `${sessionRole}-${i}`, harness: 'aw-pi', role: 'worker',
+      sessionId: `s-${i}`, sessionRole, prefabBindingJson: JSON.stringify(binding),
+    })
+    const lead = clone('lead')
+    const worker = clone('worker')
+    const leadRuntime = resolveRuntimeForAgent(db, lead.id)!
+    assert.equal(leadRuntime.member.role, 'worker')
+    assert.equal(leadRuntime.binding?.contentHash, revision.contentHash)
+    const tools = (id: string, role: 'lead' | 'worker') => hostToolsForAgent(id, role, channel.id).map(tool => tool.name)
+    for (const role of ['lead', 'worker'] as const) {
+      const leadTools = tools(lead.id, role)
+      const workerTools = tools(worker.id, role)
+      for (const tool of ['dispatch_task', 'submit_task', 'read_channel_mail']) {
+        assert.ok(leadTools.includes(tool), `lead missing ${tool}`)
+        assert.ok(!workerTools.includes(tool), `worker got ${tool}`)
+      }
+      for (const tool of ['create_team_agent', 'team_grant_nodes', 'aml_model_promote', 'activate_skill']) {
+        assert.ok(!leadRuntime.resolution.toolIds.includes(tool), tool)
+        assert.ok(!leadTools.includes(tool), tool)
+      }
+    }
+    if (spec === explicit) {
+      assert.deepEqual(leadRuntime.resolution.requiredMissing, [])
+      assert.deepEqual(resolveRuntimeForAgent(db, worker.id)?.resolution.requiredMissing, ['tool:dispatch_task'])
+      getToolRegistryRepo().savePolicy(channel.id, 'selected', [{ name: 'submit_task', enabled: true }], owner.id)
+      assert.deepEqual(tools(lead.id, 'lead'), ['submit_task'])
+      assert.deepEqual(resolveRuntimeForAgent(db, lead.id)?.resolution.requiredMissing, ['tool:dispatch_task'])
+    }
   }
 })
 
@@ -206,6 +266,7 @@ test('a unique pinned Skill alias authorizes activation by canonical revision id
   process.env.AW_HOME = root
   globals.__workshopManager = { deps: { db } }
   initToolRegistryDb(db)
+  initChannelPluginsDb(db)
 
   const name = 'alias-skill'
   const hash = 'a'.repeat(64)
@@ -233,7 +294,24 @@ test('a unique pinned Skill alias authorizes activation by canonical revision id
   assert.match((await activate(revisionId)).text, /Read-only calibration checklist/)
   assert.equal((await activate(name)).isError, true)
 
+  const registry = getToolRegistryRepo()
+  const visible = () => hostToolsForAgent(member.id, 'worker', channel.id).filter(tool => tool.name === 'activate_skill')
+  registry.savePolicy(channel.id, 'selected', [], owner.id)
+  assert.equal(visible().length, 0)
+  assert.deepEqual(resolveRuntimeForAgent(db, member.id)?.resolution.requiredMissing, [`skill:${name}`])
+  assert.equal((await activate(revisionId)).isError, true)
+  const activation = buildChannelToolView(channel.id).tools.find(tool => tool.name === 'activate_skill')
+  assert.equal(activation?.available, true)
+  assert.equal(activation?.eligibility.worker.eligible, true)
+  assert.equal(activation?.channelEnabled, false)
+  registry.savePolicy(channel.id, 'selected', [{ name: 'activate_skill', enabled: true }], owner.id)
+  assert.equal(visible().length, 1)
+  const fields = visible()[0]!.parameters.properties as { skillId: { enum: string[] } }
+  assert.deepEqual(fields.skillId.enum, [revisionId])
+  assert.match((await activate(revisionId)).text, /Read-only calibration checklist/)
+
   addSkillRevision('b'.repeat(64))
+  assert.equal(visible().length, 0)
   assert.deepEqual(resolveRuntimeForAgent(db, member.id)?.resolution.requiredMissing, [`skill:${name}`])
   assert.equal((await activate(revisionId)).isError, true)
 })

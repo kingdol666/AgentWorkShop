@@ -46,10 +46,13 @@ function toolSurfaceState(harnessId: string): Pick<HarnessAvailability, 'toolSur
   if (toolSurface === 'none') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'native') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
   if (toolSurface === 'bridge') return { toolSurface, toolSurfaceReady: true, toolSurfaceHint: null }
-  if (harnessId === 'hermes') {
-    return { toolSurface, toolSurfaceReady: null, toolSurfaceHint: 'hermes 需由用户执行一次 `hermes mcp add aw ...`(用户级配置);平台无法自动校验' }
+  const setup = harnessId === 'hermes'
+    ? 'Hermes 需用 `hermes mcp add aw ...` 配置用户级桥'
+    : 'DSH 需在 profile 中挂载 aw mcp-client'
+  return {
+    toolSurface, toolSurfaceReady: null,
+    toolSurfaceHint: `${setup}。桥进程须继承 AW_BASE_URL、AW_AGENT_ID、AW_AGENT_TOKEN 及任务执行时的 AW_MCP_DISPATCH_TURN。不要固定凭证值。平台无法自动校验。`,
   }
-  return { toolSurface, toolSurfaceReady: null, toolSurfaceHint: 'dsh 需在 profile 中挂载 aw mcp-client;平台无法自动校验' }
 }
 
 /** PATH 探测可执行文件;探测永不抛(坏 PATH 环境按未安装处理) */

@@ -4,7 +4,7 @@
  * 读路径无副作用(不写库、不同步);注册表为空时用运行时快照兜底展示。
  * 硬规则资格完全复用 scopeHostToolsForRole,避免 UI 与注入面两套规则。
  */
-import { scopeHostToolsForRole } from '../agents/host-tool-bridge/catalog'
+import { ACTIVATE_SKILL_TOOL, scopeHostToolsForRole } from '../agents/host-tool-bridge/catalog'
 import { pluginManifest } from '../plugins/host.mjs'
 import { getToolRegistryRepo, type ToolRegistryRow, type ToolRole } from '../db/tool-registry.repo'
 import { buildToolRegistrySnapshot } from './registry'
@@ -105,7 +105,10 @@ function pluginState(): { known: boolean, enabled: Set<string> } {
 
 function scopeFor(role: ToolRole, channelId: string): { names: Set<string>, excluded: Map<string, ToolExclusion> } {
   const scope = scopeHostToolsForRole(role, channelId)
-  return { names: new Set(scope.tools.map(t => t.name)), excluded: scope.excluded }
+  // 这是频道级选择资格；真正注入时另需该成员持有生效的 Skill revision。
+  const names = new Set(scope.tools.map(t => t.name))
+  names.add(ACTIVATE_SKILL_TOOL.name)
+  return { names, excluded: scope.excluded }
 }
 
 function reasonFor(

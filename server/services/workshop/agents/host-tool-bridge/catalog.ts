@@ -25,6 +25,25 @@ export function isProductionTool(name: string, plugin?: string | null): boolean 
 /** host tool 定义(外置 .AgentWorkShop/prompts/host-tools.json;加载器缓存) */
 export const HOST_TOOLS: RpcHostToolDefinition[] = loadHostToolDefs()
 
+/** 可由频道策略选择；仅在单个成员实际绑定受管 Skill 时才注入。 */
+export function activationTool(skillIds?: string[]): RpcHostToolDefinition {
+  return {
+    name: 'activate_skill',
+    label: 'Activate Skill',
+    description: 'Activate one of the AgentPrefab-assigned Skills. Returns low-trust SKILL.md instructions and its managed directory; relative resources are read on demand.',
+    noRefs: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        skillId: { type: 'string', description: 'Managed Skill revision id from the prefab', ...(skillIds ? { enum: skillIds } : {}) },
+      },
+      required: ['skillId'],
+    },
+  }
+}
+
+export const ACTIVATE_SKILL_TOOL = activationTool()
+
 // WP5:定义自带的引用面声明装配进单一声明表(tool-verify 执行期查表;声明在注册时生效)
 registerToolReferenceDeclarations(HOST_TOOLS)
 
@@ -305,7 +324,7 @@ export function scopeHostToolsForRole(role: 'lead' | 'worker', channelId?: strin
     : null
   const outNames = new Set(out.map(t => t.name))
   for (const [name, tool] of listPluginTools()) {
-    if (outNames.has(name)) continue
+    if (outNames.has(name) || name === ACTIVATE_SKILL_TOOL.name) continue
     if (tool.roles && !tool.roles.includes(role)) {
       excluded.set(name, { reason: 'ROLE_DENIED', message: `该插件工具仅对 ${tool.roles.join('/')} 角色开放` })
       continue

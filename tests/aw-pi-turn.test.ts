@@ -66,6 +66,46 @@ function makeImpl() {
   return { impl, kernel, calls: () => factoryCalls }
 }
 
+test('会话交付回合以有效根租约接续，无租约通知不启动内核', async () => {
+  const { impl, kernel } = makeImpl()
+  const request = assignRequest()
+  request.message.metadata!['x-aw-task-kind'] = 'child-completed'
+  const ctx = ctxOf()
+  ctx.session = { id: 's1', block: '会话' }
+  await collect(impl, request, ctx)
+  assert.equal(kernel.prompts.length, 0)
+  ctx.executionScope = {
+    agentId: AGENT, channelId: CH, taskId: 'T-1', assignmentGeneration: 0,
+    executionLeaseId: 'lease-1', signal: ctx.signal, assertActive: () => {},
+  }
+  const events = collect(impl, request, ctx)
+  await new Promise(r => setTimeout(r, 30))
+  kernel.settle()
+  await events
+  assert.equal(kernel.prompts.length, 1)
+})
+
+test('工具连续同参同错才停止，成功、换参或换错误均打断计数', async () => {
+  const { impl, kernel } = makeImpl()
+  const events = collect(impl, peerRequest(), ctxOf())
+  await new Promise(r => setTimeout(r, 30))
+  let id = 0
+  function tool(path: string, result: string, isError = true) {
+    const call = { toolCallId: String(++id), toolName: 'read' }
+    kernel.emit({ type: 'tool_execution_start', ...call, args: { path } } as never)
+    kernel.emit({ type: 'tool_execution_end', ...call, result, isError } as never)
+  }
+  for (let i = 0; i < 3; i++) tool('A', 'missing')
+  tool('B', 'missing')
+  for (let i = 0; i < 3; i++) tool('B', 'denied')
+  tool('B', 'ok', false)
+  for (let i = 0; i < 3; i++) tool('B', 'denied')
+  assert.equal(kernel.aborts, 0)
+  tool('B', 'denied')
+  kernel.settle()
+  assert.equal((await events).filter(e => e.kind === 'error' && e.error.code === 'AWPI_REPEATED_TOOL_FAILURE').length, 1)
+})
+
 test('构造期不创建内核（零副作用）', () => {
   const { calls } = makeImpl()
   assert.equal(calls(), 0)

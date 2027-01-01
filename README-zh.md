@@ -30,7 +30,9 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.11（已发布 2026-12-31）**。[下载 Windows 安装程序、CLI 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.11)。
+当前源码版本：**v0.39.12（未发布）**。[下载上一版 0.39.11 安装包与校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.11)。
+
+**0.39.12 更新**　绑定 AgentPrefab 后，会话负责人保留获准的派单工具。可为目标任务[指定必须交付的成员](./docs/site/guide/channels-sessions.md)，在成员提交正式结果后由负责人验收。
 
 **0.39.11 更新**　控制节点换绑后隔离旧回执。等待审批或设备执行结果时，任务保留在进行中。可按测点配置[最大采样间隔](./docs/site/guide/settling.md)。关闭批次会停止该线采集，设备是否停机须单独确认。[变更记录](./changelog.md)
 

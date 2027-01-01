@@ -4,12 +4,14 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
+process.env.AW_PROMPTS_DIR = join(import.meta.dirname, '../.AgentWorkShop/prompts')
 
 const { OmpRpcAgentImpl } = await import('../server/services/workshop/agents/omp-agent')
-const { peerPrompt } = await import('../server/services/workshop/agents/prompt-builder')
+const { peerPrompt, workerPrompt } = await import('../server/services/workshop/agents/prompt-builder')
 
 test('omp agent identityRole prefers sessionRole over channel role', () => {
   const leadClone = new OmpRpcAgentImpl({
@@ -48,6 +50,16 @@ test('peer prompt role line follows the in-session identity (lead clone must rea
   assert.doesNotMatch(workerLine, /LEAD coordinator/)
 })
 
+test('assignment workflow keeps session identity and task content separate', () => {
+  const task = { agentName: 'A', taskId: 'T1', taskText: 'Check order $1.', channelId: 'C1', ctxPrefix: 'ctx', manual: 'manual' }
+  const lead = workerPrompt({ ...task, role: 'lead' })
+  assert.match(lead, /the LEAD coordinator/)
+  assert.doesNotMatch(lead, /a worker agent/)
+  assert.match(lead, /dispatch_task/)
+  assert.ok(lead.includes(task.taskText))
+  assert.match(workerPrompt({ ...task, role: 'worker' }), /a worker agent/)
+})
+
 test('registry factories forward AgentInfo.sessionRole into harness config', async () => {
   // R23 实机:lead clone 经 registry 工厂构造后 sessionRole 丢失 → 会话回合仍以 worker 自居
   // (R22 只修了构造函数读取端,15 个工厂都没透传)。工厂必须透传 AgentInfo.sessionRole。
@@ -57,11 +69,10 @@ test('registry factories forward AgentInfo.sessionRole into harness config', asy
   assert.equal(identity.identityRole(), 'lead')
 })
 
-test('every peerPrompt call site passes the in-session identity, never the channel role', async () => {
+test('every peer and assignment prompt uses the in-session identity', async () => {
   // R23 reviewer 复核抓到的漏网之鱼:omp peerTurn(tools-steer.ts)是第 9 个调用点。
   // 守卫:agents 目录下所有 peerPrompt({ ... }) 调用块内不得再出现 role: this.agentRole。
   const { readdirSync, readFileSync } = await import('node:fs')
-  const { join } = await import('node:path')
   const root = join(import.meta.dirname ?? '.', '../server/services/workshop/agents')
   const offenders: string[] = []
   const walk = (dir: string): void => {
@@ -70,8 +81,8 @@ test('every peerPrompt call site passes the in-session identity, never the chann
       if (entry.isDirectory()) walk(p)
       else if (entry.name.endsWith('.ts')) {
         const src = readFileSync(p, 'utf8')
-        for (const m of src.matchAll(/peerPrompt\(\{[\s\S]{0,200}?\}\)/g)) {
-          if (/role: this\.agentRole/.test(m[0])) offenders.push(`${p}: ${m[0].slice(0, 80)}`)
+        for (const m of src.matchAll(/(?:peer|worker)Prompt\(\{[\s\S]{0,200}/g)) {
+          if (!/role: this\.identityRole\(\)/.test(m[0])) offenders.push(`${p}: ${m[0].slice(0, 80)}`)
         }
       }
     }

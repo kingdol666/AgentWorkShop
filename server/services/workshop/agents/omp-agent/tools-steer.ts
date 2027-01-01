@@ -372,8 +372,6 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
       ?? (request.message.metadata?.['x-aw-task-id'] as string | undefined)
     if (!taskId) return
 
-    this.toolState.currentTaskId = taskId
-
     try {
       await this.ensureClient(ctx)
     }
@@ -402,6 +400,7 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
       return ''
     }).join('\n')
     const prompt = workerPrompt({
+      role: this.identityRole(),
       agentName: this.agentName,
       channelId: this.channelId,
       taskId,
@@ -411,8 +410,14 @@ export abstract class OmpRpcAgentImplToolsSteer extends OmpRpcAgentImplLifecycle
       manual: this.systemManual(),
     })
 
-    // 流式执行 + 事件映射
-    yield* this.promptAndStream(prompt, taskId, ctx.signal)
+    // 只在已就绪的任务回合持有根 ID，防止启动失败或提前中止后把派发范围带入下一封信。
+    this.toolState.currentTaskId = taskId
+    try {
+      yield* this.promptAndStream(prompt, taskId, ctx.signal)
+    }
+    finally {
+      this.toolState.currentTaskId = null
+    }
   }
 
   /**

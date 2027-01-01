@@ -19,10 +19,12 @@ import { rowToMessage } from '../mailbox'
 import { isRecoveryBlockedMessage } from '../../db/message.repo'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
 import { allowedWithoutTurnProvenance } from '../../agents/tool-classes'
+import { resolveMcpDispatch } from '../../agents/mcp-dispatch-turn'
 import type { DeviceAccessScope } from '../../../../mcp/ingress-auth'
 
 /** WP4:token 路径需要留痕的协作面工具(可作数据二次外传的通道) */
 const COLLAB_AUDIT_TOOLS = new Set([
+  'dispatch_task',
   'send_cross_channel_message',
   'send_message_to_agent',
   'broadcast_message',
@@ -98,7 +100,7 @@ export abstract class ManagerHostTools extends ManagerA2A {
    * 工具面的成员经 REST invoke 同样可用);其余 impl.dispatchHostTool 优先,未实现
    * 回退协作工具族。
    */
-  async invokeHostTool(input: { agentId: string, token?: string, tool: string, args?: Record<string, unknown> }): Promise<{ text: string, isError?: boolean }> {
+  async invokeHostTool(input: { agentId: string, token?: string, tool: string, args?: Record<string, unknown>, dispatchTurn?: string }): Promise<{ text: string, isError?: boolean }> {
     const row = this.deps.repos.channelAgents.findById(input.agentId)
     if (!row || row.enabled !== 1) throw new AppError(404, 'NOT_FOUND', `agent 不存在或已停用: ${input.agentId}`)
     // token 鉴权(MCP 桥路径必带;缺省视为服务端内部调用,走 REST 已有用户鉴权)
@@ -107,7 +109,13 @@ export abstract class ManagerHostTools extends ManagerA2A {
       throw new AppError(401, 'UNAUTHORIZED', 'agent token 校验失败')
     }
     // An agent token identifies an agent, not the turn that authorized a call.
-    if (input.token !== undefined) {
+    const turn = input.token !== undefined && input.dispatchTurn !== undefined
+      ? resolveMcpDispatch(input.dispatchTurn, row)
+      : undefined
+    if (input.dispatchTurn !== undefined && !turn) {
+      return { text: 'MCP 执行回合已结束或身份不匹配 (turn provenance)。', isError: true }
+    }
+    if (input.token !== undefined && !turn?.allows(input.tool)) {
       const isBuiltin = HOST_TOOLS.some(t => t.name === input.tool)
       if (!allowedWithoutTurnProvenance(input.tool, isBuiltin, isBuiltin ? undefined : listPluginTools().get(input.tool))) {
         return { text: `工具「${input.tool}」拒绝执行: agent token 缺少可信回合来源 (turn provenance),无法授权此操作。`, isError: true }
@@ -139,6 +147,7 @@ export abstract class ManagerHostTools extends ManagerA2A {
       }
       // Plugin shortcuts still have visibility/role checks above, but execution
       // goes through the same dispatch gates as native harness calls.
+      if (turn?.allows(input.tool)) return finish(input, await turn.invoke(input.tool, input.args ?? {}))
       const pluginTool = HOST_TOOLS.some(t => t.name === input.tool) ? undefined : listPluginTools().get(input.tool)
       if (pluginTool) {
         const channelOff = getChannelPluginsRepo().explicitFor(row.channelId)

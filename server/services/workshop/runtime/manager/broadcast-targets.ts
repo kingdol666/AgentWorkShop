@@ -8,22 +8,23 @@
  *
  * 语义(与产品口径一致):
  *   - 发起者是基础成员(频道 lead / 未克隆成员)→ 频道级全量广播(保持既有行为);
- *   - 发起者是会话 clone → 基础成员 + **本会话**的 clone,不跨会话;
- *   - 发起者是 clone 但会话已关闭/未解析出成员表 → 只到基础成员(fail-closed:
- *     宁可少送,也不把会话内消息投给未知会话)。
+ *   - 发起者是会话 clone → 只选本会话的最终 clone ID。基础成员在 sendA2A 中
+ *     会重映射到同一 clone，重复选择会造成自发和重复投递。
+ *   - 发起者是 clone 但会话已关闭/未解析出成员表 → 无目标。
  */
 import { SESSION_MARKER } from '../../agents/session-clone'
 
-const isSessionClone = (agent: { name: string }): boolean => String(agent.name ?? '').includes(SESSION_MARKER)
-
-export function selectBroadcastTargets<T extends { id: string, name: string }>(
+export function selectBroadcastTargets<T extends { id: string, name: string, sessionId?: string | null, enabled?: number }>(
   all: readonly T[],
   senderAgentId: string,
   sessionMemberIds: ReadonlySet<string> | null,
 ): T[] {
-  const others = all.filter(a => a.id !== senderAgentId)
   const sender = all.find(a => a.id === senderAgentId)
-  if (!sender || !isSessionClone(sender)) return others
-  if (!sessionMemberIds) return others.filter(a => !isSessionClone(a))
-  return others.filter(a => !isSessionClone(a) || sessionMemberIds.has(a.id))
+  if (!sender || sender.enabled === 0) return []
+  const others = all.filter(a => a.id !== senderAgentId && a.enabled !== 0)
+  if (sessionMemberIds) {
+    if (!sessionMemberIds.has(sender.id)) return []
+    return others.filter(a => sessionMemberIds.has(a.id))
+  }
+  return sender.sessionId || sender.name.includes(SESSION_MARKER) ? [] : others
 }

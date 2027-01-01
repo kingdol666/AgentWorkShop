@@ -30,6 +30,7 @@ import type {
 } from './agent-interface'
 import { createSessionState, dispatchHostTool, type HostToolBridgeContext, type HostToolSessionState } from './host-tool-bridge'
 import { ExecutionTurnSettled, runWithExecutionScope, type ExecutionScope } from './execution-scope'
+import { openMcpDispatchTurn } from './mcp-dispatch-turn'
 import { channelOverlayText } from '../experience/overlay'
 import { workshopSettings } from '../settings'
 import {
@@ -226,9 +227,9 @@ export abstract class BaseAgentImpl implements AgentInterface {
       ...(hasLease ? { taskId, assignmentGeneration: generation, executionLeaseId: leaseId } : {}),
       signal,
       runtimeSignal: ctx.signal,
-      assertActive: () => {
+      assertActive: (opts?: { allowBudgetExhausted?: boolean }) => {
         if (signal.aborted || this.turnScope?.scope !== scope) throw new Error('agent turn is no longer active')
-        validate?.()
+        validate?.(opts)
       },
     })
     this.turnScope = { scope, controller }
@@ -248,7 +249,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
 
   protected dispatchTurnHostTool(toolName: string, args: Record<string, unknown>, scope: ExecutionScope, activeRootTaskId?: string): Promise<{ text: string, isError?: boolean }> {
     try {
-      scope.assertActive()
+      scope.assertActive({ allowBudgetExhausted: toolName === 'complete_task' })
       if (this.currentTurnScope !== scope) throw new Error('stale agent turn')
     }
     catch (error) {
@@ -294,7 +295,8 @@ export abstract class BaseAgentImpl implements AgentInterface {
     if (!this.workspace) this.workspace = ctx.workspace
     const kind = request.message.metadata?.['x-aw-task-kind']
     const taskId = request.taskId ?? request.message.metadata?.['x-aw-task-id']
-    if (kind === 'assign' && ctx.role === 'worker'
+    const execute = kind === 'assign' || (kind === 'child-completed' && !!ctx.session && !!ctx.executionScope)
+    if (execute && ctx.role === 'worker'
       && (!ctx.executionScope || !taskId || ctx.executionScope.taskId !== taskId)) {
       throw new Error('assigned task requires a matching execution lease')
     }
@@ -310,9 +312,19 @@ export abstract class BaseAgentImpl implements AgentInterface {
     this.toolState.sourceChatDeliveryId = sourceChatDeliveryId
     // session 作用域贯通:memory 工具(save/search)在回合内使用当前 session id
     this.toolState.sessionId = request.session?.id ?? null
+    const externalAssignment = execute && ctx.role === 'worker' && this.harnessId !== 'aw-pi' && this.harnessId !== 'omp'
+    const retire = externalAssignment && ['claude', 'opencode', 'codex', 'dsh', 'hermes', 'qwen'].includes(this.harnessId)
+      ? (this as AgentInterface).dispose?.bind(this)
+      : undefined
     try {
       scope.assertActive()
-      if (kind === 'assign' && ctx.role === 'worker') {
+      if (execute && ctx.role === 'worker') {
+        if (externalAssignment) {
+          // Never give a reused process the next turn's authority. The handoff carries the root task.
+          await retire?.()
+          openMcpDispatchTurn(scope, ctx.session?.id ?? null, this.identityRole(), (tool, args) =>
+            this.dispatchTurnHostTool(tool, args, scope, scope.taskId))
+        }
         yield* this.scopedTurn(this.workerTurn(request, ctx), scope)
         return
       }
@@ -327,6 +339,7 @@ export abstract class BaseAgentImpl implements AgentInterface {
       this.toolState.sessionId = null
       this.endTurnScope(scope)
       this.currentSessionBlock = null
+      await retire?.()
     }
   }
 

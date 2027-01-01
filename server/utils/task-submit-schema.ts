@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import type { Part } from '../services/workshop/types/a2a'
 import { workspaceMentionsInputSchema } from '../services/workshop/sessions/workspace-context'
+import { requiredWorkerIdsSchema, stagesSchema } from '../services/workshop/runtime/execution-mode'
 
 /** A2A 消息片段(Part):四种变体(text/data/url/raw) */
 export const partSchema = z.union([
@@ -47,11 +48,8 @@ export const submitTaskSchema = z.object({
     goalCriteria: z.string().optional(),
     /** goal:显式声明无交付目标(缺省 default=收口必须有真实交付物) */
     completionPolicy: z.enum(['default', 'no-deliverable']).optional(),
-    stages: z.array(z.object({
-      name: z.string(),
-      description: z.string(),
-      assigneeId: z.string().optional(),
-    })).optional(),
+    requiredWorkerIds: requiredWorkerIdsSchema.optional(),
+    stages: stagesSchema.optional(),
   }).optional(),
   /** HITL 直发目标(缺省自动路由 lead);@ 某成员下发任务 */
   assigneeId: z.string().optional(),

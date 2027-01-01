@@ -119,6 +119,60 @@ test('ordinary and Project tools reject invalid prefab bindings before handlers 
   }
 })
 
+test('dispatch rechecks the session Lead for the assigned root and rejects stale worker and admin calls', async (t) => {
+  const db = openWorkshopDb(':memory:')
+  const globals = globalThis as { __workshopManager?: unknown }
+  const previous = globals.__workshopManager
+  t.after(() => {
+    globals.__workshopManager = previous
+    db.close()
+  })
+  const channels = createChannelRepo(db)
+  const agents = createChannelAgentRepo(db)
+  globals.__workshopManager = { deps: { db, repos: { channels, channelAgents: agents } } }
+  initToolRegistryDb(db)
+  initChannelPluginsDb(db)
+  const channel = channels.create({ name: 'dispatch session' })
+  const projects = initProjectService({} as Parameters<typeof initProjectService>[0], db)
+  t.mock.method(projects, 'agentProjectContext', () => null)
+  const prefabs = createAgentPrefabService(db)
+  const owner = { id: 'u1' }
+  const prefab = prefabs.create(owner, {
+    name: 'coordinator',
+    capabilities: ['dispatch_task', 'create_team_agent', 'team_grant_nodes'].map(id => ({ kind: 'tool', id })),
+  })
+  const revision = prefabs.publish(owner, prefab.id, 0)
+  const binding = prefabs.buildBinding(owner, prefab.id, revision.revision, {})
+  const clone = (sessionRole: 'lead' | 'worker') => agents.create({
+    channelId: channel.id, templateId: null, name: sessionRole, harness: 'mock', role: 'worker',
+    sessionRole, sessionId: 's1', prefabBindingJson: JSON.stringify(binding),
+  })
+  const lead = clone('lead')
+  const worker = clone('worker')
+  const dispatchTask = t.mock.fn(async () => ({ id: 'child' }))
+  const ws = {
+    submitTask: async () => ({ id: 'root', state: 'WORKING' }),
+    listTasks: async () => [],
+    getTask: async () => ({ id: 'root', state: 'WORKING', assigneeId: lead.id }),
+    dispatchTask,
+  }
+  const ctx: HostToolBridgeContext = {
+    identity: { agentId: lead.id, channelId: channel.id, name: lead.name, role: 'worker' },
+    state: { currentTaskId: 'root', sessionId: 's1', sourceChatMessageId: null, sourceChatDeliveryId: null, replyContext: null },
+    getWorkspace: () => ws as unknown as ReturnType<HostToolBridgeContext['getWorkspace']>,
+  }
+  const call = (toolName: string) => dispatchHostTool(ctx, { toolName, arguments: { title: 'audit', assignee_id: worker.id } }, 'root')
+  assert.match((await call('submit_task')).text, /根任务 root/)
+  assert.match((await call('dispatch_task')).text, /子任务 child/)
+  assert.equal(ctx.identity.role, 'worker')
+  assert.match((await call('create_team_agent')).text, /FORBIDDEN:.*AgentPrefab/)
+  ctx.identity = { ...ctx.identity, agentId: worker.id, role: 'lead' }
+  for (const tool of ['submit_task', 'dispatch_task', 'create_team_agent']) {
+    assert.match((await call(tool)).text, /FORBIDDEN:.*AgentPrefab/)
+  }
+  assert.equal(dispatchTask.mock.callCount(), 1)
+})
+
 test('native dispatch requires a live member in its claimed Channel before ordinary or Project tools run', async (t) => {
   const db = openWorkshopDb(':memory:')
   const channels = createChannelRepo(db)

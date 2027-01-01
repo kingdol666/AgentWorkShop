@@ -554,16 +554,33 @@ export abstract class ManagerState extends ManagerContracts {
    */
   protected abstract publishSessionTaskResult(channelId: string, taskId: string): { messageId: string } | null
 
-  /** 会话模拟领队走信箱，没有基础 lead 的失败重试回合。等待兄弟任务收口，避免误停人工增派的任务。 */
-  private settleMockSessionParent(channelId: string, sessionId: string, parentId: string, humanCompletion?: WorkspaceTask): void {
+  protected abstract appendSessionSystemMessage(channelId: string, sessionId: string, text: string): void
+
+  /** 会话领队走信箱。先等所有兄弟任务落定，再处理没有正常交付回执的最后一项。 */
+  private settleSessionParent(channelId: string, sessionId: string, parentId: string, humanCompletion?: WorkspaceTask): void {
     const engine = this.getTaskEngine()
     const parent = engine.get(parentId)
     if (!parent || parent.parentId || parent.channelId !== channelId || parent.sessionId !== sessionId
       || parent.source === 'project' || parent.pausedAt || (parent.state !== 'WAITING' && parent.state !== 'WORKING')) return
     const lead = this.deps.repos.channelAgents.findByChannelAgent(channelId, parent.assigneeId)
-    if (lead?.harness !== 'mock' || lead.sessionId !== sessionId || lead.sessionRole !== 'lead') return
+    if (!lead || lead.sessionId !== sessionId || lead.sessionRole !== 'lead') return
     const children = this.deps.repos.tasks.listChildrenMeta(channelId, parentId).filter(child => !child.supersededByTaskId)
     if (children.some(child => !TERMINAL_TASK_STATES[child.state as TaskState] || child.closeReason === 'HUMAN_COMPLETE_CASCADE')) return
+    if (lead.harness !== 'mock') {
+      // Session roots are owned by a clone, so the base scheduler cannot retry a failed child.
+      const blocked = children.find(c => c.sessionId === sessionId && (c.state === 'CANCELED' || c.state === 'FAILED'))
+      if (blocked) {
+        if (blocked.state === 'CANCELED') engine.cancel(parentId, 'system', 'SESSION_CHILD_CANCELED')
+        else engine.timeoutTree(parentId, 'system', blocked.closeReason || 'SESSION_CHILD_FAILED')
+        this.appendSessionSystemMessage(channelId, sessionId,
+          `子任务「${blocked.title}」未能交付（${blocked.closeReason || blocked.state}），已停止父任务「${parent.title}」。请核对已执行的操作后再决定是否重派。`)
+      }
+      else if (humanCompletion && parent.state === 'WAITING') {
+        engine.onChildCompleted(humanCompletion)
+        this.wakeAgent(channelId, parent.assigneeId)
+      }
+      return
+    }
     const rejected = children.find(child => child.routeReason === MOCK_SESSION_DISPATCH
       && child.sessionId === sessionId && child.creatorId === parent.assigneeId
       && (child.state === 'FAILED' || child.state === 'CANCELED'))
@@ -633,10 +650,10 @@ export abstract class ManagerState extends ManagerContracts {
             const humanCompletion = e.task.parentId && e.state === 'COMPLETED' && e.task.closeReason === 'HUMAN_COMPLETE' ? e.task : undefined
             queueMicrotask(() => {
               try {
-                this.settleMockSessionParent(e.channelId, sessionId, parentId, humanCompletion)
+                this.settleSessionParent(e.channelId, sessionId, parentId, humanCompletion)
               }
               catch (err) {
-                log.error('[session] 模拟子任务收口失败:', err)
+                log.error('[session] 子任务收口失败:', err)
               }
             })
           }

@@ -9,15 +9,16 @@
  *  - pipeline: lead 将任务分解为有序阶段(stages),每个阶段依赖前一阶段产出;
  *              阶段 N 完成后 lead 将产出传递给阶段 N+1。核心:顺序依赖流。
  *
- * 模式信息存储:任务 metadata['x-aw-exec-mode'] + metadata['x-aw-mode-config']。
+ * 模式信息存储:任务 description 的结构化前缀，兼容早期阶段名称列表。
  * SchedulerLoop 每轮 tick 时,ModeOrchestrator 根据 channel 当前任务的模式调整 lead 决策 prompt。
  */
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
 import type { ExecutionMode } from '../agents/agent-interface'
 import type { WorkspaceTask } from '../types/task'
 import type { A2AArtifact } from '../types/a2a'
 
-/** 模式配置(存储在任务 metadata['x-aw-mode-config']) */
+/** 模式配置 */
 export interface ModeConfig {
   /** loop: 循环间隔 ms(默认 60000;前端秒输入 ×1000,zod 下限 100) */
   intervalMs?: number
@@ -29,29 +30,39 @@ export interface ModeConfig {
   stages?: PipelineStage[]
   /** goal: 满意度判断提示(注入 lead prompt) */
   goalCriteria?: string
+  /** goal: 必须通过子任务提交交付物的会话 worker，入库时已解析为 clone id */
+  requiredWorkerIds?: string[]
   /** goal: 完成策略(缺省 default=必须有真实交付物;no-deliverable=显式声明无交付目标) */
   completionPolicy?: 'default' | 'no-deliverable'
 }
 
-/** pipeline 阶段定义 */
-export interface PipelineStage {
-  name: string
-  description: string
-  /** 分配给哪个 worker(agentId);省略则自动选空闲 worker */
-  assigneeId?: string
-}
+export const requiredWorkerIdsSchema = z.array(z.string().trim().min(1)).min(1)
+export const stagesSchema = z.array(z.object({
+  name: z.string().trim().min(1),
+  description: z.string(),
+  assigneeId: z.string().trim().min(1).optional(),
+}))
+export type PipelineStage = z.infer<typeof stagesSchema>[number]
 
-/** 模式元信息(从任务 metadata 提取) */
+/** 模式元信息 */
 export interface TaskModeInfo {
   mode: ExecutionMode
   config: ModeConfig
 }
 
-/** 从任务 metadata 提取模式信息 */
-export function extractTaskMode(task: WorkspaceTask): TaskModeInfo | null {
-  // 尝试从 history(初始 parts)或 description 中提取模式
-  // 模式信息存储在 metadata['x-aw-exec-mode'],但 WorkspaceTask 不直接暴露 metadata
-  // 这里通过任务 artifacts(初始 input)或 description 前缀来推断
+/** 会话根经信箱入场，频道根由调度器读取。两条路径使用相同的分工说明。 */
+export function collaborationInstructions(config: ModeConfig): string {
+  if (config.requiredWorkerIds?.length) {
+    return `必须用 dispatch_task 向以下每名成员分别派发该根任务的正式子任务，使用不同的任务标题。等待各自交付并验收，私信不能替代交付。成员 ID：${config.requiredWorkerIds.join('、')}`
+  }
+  const stages = config.stages?.map((stage, index) =>
+    `Stage ${index + 1}: ${stage.name}${stage.assigneeId ? ` (assignee_id=${stage.assigneeId})` : ''} ${stage.description}`.trim(),
+  ).join('\n') ?? ''
+  return stages ? `按顺序派发，每阶段必须单独创建正式子任务，标题包含该阶段名。上阶段交付后再派下一阶段。\n${stages}` : ''
+}
+
+/** 从任务 description 提取模式信息 */
+export function extractTaskMode(task: Pick<WorkspaceTask, 'description'>): TaskModeInfo | null {
   const desc = task.description ?? ''
   // 约定:description 以 [mode:xxx] 开头
   const match = desc.match(/^\[mode:(goal|loop|pipeline)\]/)
@@ -61,6 +72,19 @@ export function extractTaskMode(task: WorkspaceTask): TaskModeInfo | null {
     return { mode, config }
   }
   return null
+}
+
+// 保持可读的 JSON 列表。外层方括号由任务前缀提供，字段中的方括号按 JSON 转义，
+// 以免阶段名称中的 "->"、"]" 或正文中的类似标签截断配置。
+function encodeList(list: unknown[]): string {
+  return JSON.stringify(list).slice(1, -1).replaceAll('[', '\\u005b').replaceAll(']', '\\u005d')
+}
+
+function parseList(value: string): unknown {
+  try {
+    return JSON.parse('[' + value + ']')
+  }
+  catch { return null }
 }
 
 /** 从 description 解析模式配置 */
@@ -75,6 +99,11 @@ function parseModeConfig(desc: string, mode: ExecutionMode): ModeConfig {
     if (durationMatch) config.maxDurationMs = parseInt(durationMatch[1]!, 10)
   }
   if (mode === 'goal') {
+    const required = desc.match(/^\[mode:goal\]\[required-workers:([^\]]*)\]/)
+    if (required) {
+      const workers = requiredWorkerIdsSchema.safeParse(parseList(required[1]!))
+      if (workers.success) config.requiredWorkerIds = workers.data
+    }
     // goalCriteria 从 description 中 [criteria:...] 提取
     const criteriaMatch = desc.match(/\[criteria:([^\]]+)\]/)
     config.goalCriteria = criteriaMatch?.[1]?.trim()
@@ -83,7 +112,13 @@ function parseModeConfig(desc: string, mode: ExecutionMode): ModeConfig {
     config.completionPolicy = (policyMatch?.[1] as ModeConfig['completionPolicy']) ?? 'default'
   }
   if (mode === 'pipeline') {
-    // 阶段名从 [stages:name1->name2] 提取(与 encodeTaskMode 编码格式对称)
+    const structured = desc.match(/^\[mode:pipeline\]\[stages-json:([^\]]*)\]/)
+    if (structured) {
+      const stages = stagesSchema.safeParse(parseList(structured[1]!))
+      if (stages.success) config.stages = stages.data
+      return config
+    }
+    // 兼容历史 [stages:name1->name2] 格式
     const stagesMatch = desc.match(/\[stages:([^\]]+)\]/)
     if (stagesMatch) {
       config.stages = stagesMatch[1]!
@@ -111,6 +146,9 @@ export function encodeTaskMode(mode: ExecutionMode, config: ModeConfig, descript
       parts.push(`[duration:${maxDurationMs}]`)
     }
   }
+  if (mode === 'goal' && config.requiredWorkerIds?.length) {
+    parts.push('[required-workers:' + encodeList(config.requiredWorkerIds) + ']')
+  }
   if (mode === 'goal' && config.goalCriteria) {
     parts.push(`[criteria:${config.goalCriteria}]`)
   }
@@ -118,7 +156,7 @@ export function encodeTaskMode(mode: ExecutionMode, config: ModeConfig, descript
     parts.push('[policy:no-deliverable]')
   }
   if (mode === 'pipeline' && config.stages) {
-    parts.push(`[stages:${config.stages.map(s => s.name).join('->')}]`)
+    parts.push('[stages-json:' + encodeList(config.stages) + ']')
   }
   return `${parts.join('')} ${description}`
 }

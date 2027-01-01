@@ -299,6 +299,7 @@ export class OneShotCliAgentImpl extends BaseAgentImpl implements AgentInterface
     this.toolState.currentTaskId = taskId
     try {
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,

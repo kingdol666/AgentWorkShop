@@ -90,6 +90,8 @@ export function resolveRuntimeForMember(
       id: memberRow.id,
       channelId: memberRow.channelId,
       role: memberRow.role === 'lead' ? 'lead' : 'worker',
+      sessionId: memberRow.sessionId,
+      sessionRole: memberRow.sessionRole,
       harness: effectiveMember.harness,
     },
     channelPolicy,

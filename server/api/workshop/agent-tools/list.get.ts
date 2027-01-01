@@ -17,6 +17,7 @@ import { getWorkshopManager } from '@/server/plugins/workshop'
 import { HOST_TOOLS } from '@/server/services/workshop/agents/host-tool-bridge'
 import { listPluginTools } from '@/server/services/workshop/agents/plugin-tools'
 import { allowedWithoutTurnProvenance } from '@/server/services/workshop/agents/tool-classes'
+import { resolveMcpDispatch } from '@/server/services/workshop/agents/mcp-dispatch-turn'
 
 function allowedForAgentToken(name: string): boolean {
   const isBuiltin = HOST_TOOLS.some(tool => tool.name === name)
@@ -36,6 +37,8 @@ function weakEtagOf(tools: unknown): string {
 
 export default defineApiHandler(async (event) => {
   const agentToken = getHeader(event, 'x-aw-agent-token')
+  const key = getHeader(event, 'x-aw-dispatch-turn')
+  if (key !== undefined && !agentToken) throw new AppError(401, 'UNAUTHORIZED', 'MCP 执行回合缺少成员凭证')
   const user = agentToken ? null : resolveUser(event)
   const q = getQuery(event)
   const agentId = String(q.agentId ?? '')
@@ -56,7 +59,12 @@ export default defineApiHandler(async (event) => {
     }
   }
   const definitions = manager.hostToolDefsFor(agentId)
-  const tools = agentToken ? definitions.filter(tool => allowedForAgentToken(tool.name)) : definitions
+  const member = key !== undefined ? manager.deps.repos.channelAgents.findById(agentId) : null
+  const turn = member && resolveMcpDispatch(key, member)
+  if (key !== undefined && !turn) throw new AppError(403, 'SCOPE_VIOLATION', 'MCP 执行回合已结束或身份不匹配')
+  const tools = agentToken
+    ? definitions.filter(tool => turn?.allows(tool.name) || allowedForAgentToken(tool.name))
+    : definitions
   const etag = weakEtagOf(tools)
   setHeader(event, 'ETag', etag)
   setHeader(event, 'Cache-Control', 'no-cache')

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { MemoryStatus } from '../server/services/workshop/db/database'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
@@ -51,7 +52,7 @@ function seedExp(repo: ReturnType<typeof fixture>['repo'], opts: {
   channelId: string
   scopeKind: 'line' | 'product' | 'global'
   scopeKey?: string
-  status?: 'active' | 'candidate' | 'validated'
+  status?: MemoryStatus
   dedupKey?: string
   agentId?: string
 }): void {
@@ -194,8 +195,9 @@ function shim(db: ReturnType<typeof fixture>['db'], repo: ReturnType<typeof fixt
   }
   ;(inst as unknown as { requireMember: (channelId: string, agentId: string) => unknown }).requireMember = (channelId, agentId) => {
     const list = members[channelId] ?? []
-    if (!list.some(x => x.id === agentId)) throw new Error(`not a member: ${agentId}@${channelId}`)
-    return {}
+    const member = list.find(x => x.id === agentId)
+    if (!member) throw new Error(`not a member: ${agentId}@${channelId}`)
+    return { ...member, enabled: 1, channelId }
   }
   ;(inst as unknown as { channelSessionScopeOfAgent: () => { sessionId: string, productId: string, lineId: string, bindingSnapshotHash: string, bindingSnapshotRevision: number } }).channelSessionScopeOfAgent = () => ({ sessionId: 'session-a', productId: 'prod-9', lineId: 'line-1', bindingSnapshotHash: 'hash', bindingSnapshotRevision: 1 })
   Object.assign(inst, { channelModeForAgent: () => 'production_line_integrated', channelModeOf: () => 'production_line_integrated' })

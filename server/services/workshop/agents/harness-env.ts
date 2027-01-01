@@ -6,6 +6,7 @@
  * 本模块统一解析,避免三个 impl 各写一套路径/端口推断。
  */
 import { join } from 'node:path'
+import { mcpDispatchEnv } from './mcp-dispatch-turn'
 
 export function resolveBridgePath(config?: string): string {
   if (config) return config
@@ -40,7 +41,9 @@ export interface McpBridgeEnv {
 
 export function generateMcpBridgeEnv(input: McpBridgeEnvInput): McpBridgeEnv {
   const bridgePath = resolveBridgePath(input.bridgePath)
+  const dispatch = mcpDispatchEnv(input.agentId)
   const bridgeEnv = {
+    ...dispatch,
     AW_BASE_URL: resolvePlatformBaseUrl(input.baseUrl),
     AW_AGENT_ID: input.agentId,
     AW_AGENT_TOKEN: input.token ?? '',
@@ -49,6 +52,6 @@ export function generateMcpBridgeEnv(input: McpBridgeEnvInput): McpBridgeEnv {
   return {
     bridgePath,
     bridgeEnv,
-    engineEnv: { ...input.extra },
+    engineEnv: { ...input.extra, ...dispatch },
   }
 }

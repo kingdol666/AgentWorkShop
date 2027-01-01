@@ -181,7 +181,7 @@ export abstract class ManagerAdminAgents extends ManagerAdminChannel {
   }
 
   /**
-   * 广播目标面(会话隔离):基础成员 + 发起者所属会话的 clone。
+   * 广播目标面(会话隔离):会话成员只投本会话的最终实例。
    * 发起者是基础成员(频道 lead)→ 频道级全量,保持既有语义;是会话 clone →
    * 按 session memberMap 收窄,不把会话内广播扇出到别的会话。
    */

@@ -215,6 +215,7 @@ export abstract class OpenCodeAgentImplEngineAgnostic extends OpenCodeAgentImplL
         return ''
       }).join('\n')
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,

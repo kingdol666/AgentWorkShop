@@ -8,7 +8,7 @@ import { withSessionAttachmentText } from '../../sessions/chat-attachments'
 import { withSessionWorkspaceContextText, withSessionWorkspaceMentionsText } from '../../sessions/workspace-context'
 import type { AgentContextStats, AgentStatusView } from '../../types/task'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
-import { AWPI_OUTPUT_LIMIT, TERMINAL_TASK_STATES } from '../../types/task'
+import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
 import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
@@ -127,9 +127,14 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         return
       }
     }
-    else if (taskKind === 'child-completed' && taskId) {
-      const task = this.deps.taskEngine.get(taskId)
-      if (!task || TERMINAL_TASK_STATES[task.state] || !this.assignmentFenceOk(taskId, fence)) {
+    else if (taskKind === 'child-completed') {
+      const task = taskId && this.deps.taskEngine.get(taskId)
+      const childId = msg.metadata?.['x-aw-child-task-id']
+      const child = typeof childId === 'string' && this.deps.taskEngine.get(childId)
+      if (!taskId || !task || !child || task.channelId !== this.channelId || msg.contextId !== this.channelId
+        || child.parentId !== taskId || child.channelId !== task.channelId || child.sessionId !== task.sessionId
+        || child.state !== 'COMPLETED' || task.assigneeId !== this.agentId
+        || task.state !== 'WORKING' || !fence?.leaseId || !this.assignmentFenceOk(taskId, fence)) {
         this.deps.mailbox.markConsumed(msg.messageId, claimToken)
         return
       }
@@ -243,7 +248,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       const activeRunSignal = runSignal
       const generation = fence?.generation
       const leaseId = fence?.leaseId
-      const executionScope: ExecutionScope | undefined = taskKind === 'assign' && taskId && generation != null && leaseId
+      const executing = taskKind === 'assign' || (taskKind === 'child-completed' && !!taskSessionId && this.role === 'worker')
+      const executionScope: ExecutionScope | undefined = executing && taskId && generation != null && leaseId
         ? {
             taskId,
             agentId: this.agentId,
@@ -448,7 +454,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // A keyed assistant final can revise the preview; older adapters keep the delta-first fallback.
       const deltaRelay = isPunctuationOnly(deltaText) ? '' : deltaText.trim()
       // 达到输出上限时只回执明确原因，避免把未完成的流式片段当作最终答案。
-      let relayText = runErrorCode === AWPI_OUTPUT_LIMIT
+      let relayText = requiresManualRetry(runErrorCode)
         ? runErrorMessage
         : assistantFinalText || deltaRelay || replyText.trim()
       // 内容级去污:部分引擎的事件流会把 prompt 原文(整段或前缀)混进文本事件,
@@ -622,7 +628,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
           if (task && TERMINAL_TASK_STATES[task.state]) {
             await this.deps.memory.recordTaskOutcome(task)
           }
-          else if (!taskId && runErrorCode !== AWPI_OUTPUT_LIMIT) {
+          else if (!taskId && !requiresManualRetry(runErrorCode)) {
             const fromAgentId = (msg.metadata?.['x-aw-from-agent'] as string | undefined) ?? null
             const fromUserId = (msg.metadata?.['x-aw-from-user-id'] as string | undefined) ?? null
             const systemNotice = Boolean(msg.metadata?.['x-aw-system'])
@@ -686,7 +692,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 当前 WORKING 任务按 HARNESS_UNAVAILABLE_* 收口(原因入 history)+ 停止重投,
       // 防"任务假活 + 无意义重试打供应商"。冷却窗(5min)后半开:放行探测回合,
       // 成功整串复位;再失败立即重新熔断。network 等可重试类别不参与熔断。
-      let stopRetry = runErrorCode === AWPI_OUTPUT_LIMIT
+      let stopRetry = requiresManualRetry(runErrorCode)
       if (sawRunError && !interrupted) {
         const cls = classifyHarnessFailure(runErrorCode, runErrorMessage)
         const streak = recordHarnessFailure(this.harnessFailStreak, cls)

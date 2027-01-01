@@ -86,7 +86,7 @@ export interface AgentWorkspace {
   /** 列出本 Channel 同事 */
   listAgents(): Promise<AgentInfo[]>
   /**
-   * (可选)广播目标面:基础成员 + 发起者所属会话的 clone。
+   * (可选)广播目标面:会话成员只投本会话最终实例，基础成员可作频道级广播。
    * 未实现时调用方回退 `listAgents()`(测试替身/单实现不破)。
    */
   listBroadcastTargets?(senderAgentId: string): Promise<AgentInfo[]>
@@ -332,6 +332,7 @@ export interface SupervisionSnapshot {
   /** 成员状态(含队列上下文与实时进度,供 lead 做最优调配与停滞识别) */
   members: {
     agentId: string
+    sessionId?: string
     name: string
     role: 'lead' | 'worker'
     state: 'idle' | 'busy' | 'stopped'

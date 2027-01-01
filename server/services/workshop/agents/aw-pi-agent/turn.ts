@@ -14,6 +14,8 @@ import { recordSupervisionToolHistory } from '../omp-agent/supervision-history'
 import { createTurnRunState, finalizeTurn, mapPiEvent } from './event-mapping'
 import { AwPiAgentImplContext } from './context-governance'
 import type { PiKernelEvent } from './types'
+import { isDeepStrictEqual } from 'node:util'
+import { AWPI_REPEATED_TOOL_FAILURE } from '../../types/task'
 
 type Delta = Extract<AgentEvent, { kind: 'delta' }>['delta']
 
@@ -49,6 +51,7 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
         return
       }
       const prompt = workerPrompt({
+        role: this.identityRole(),
         agentName: this.agentName,
         channelId: this.channelId,
         taskId,
@@ -228,13 +231,13 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
       idleTimer = setTimeout(onStall, idleMs)
       idleTimer.unref?.()
     }
-    const onStall = (): void => {
+    const stopTurn = (failure?: { code: string, message: string }): void => {
       if (settled || stalled) return
       stalled = true
       this.harnessRestartReason = 'TURN_STALLED'
       enqueue({
         kind: 'error',
-        error: {
+        error: failure ?? {
           code: 'AWPI_TURN_STALLED',
           message: `回合停滞 ${Math.round(idleMs / 1000)}s 无内核事件，已中止并重建会话`,
         },
@@ -251,15 +254,33 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
       abortGuard.unref?.()
     }
 
+    const onStall = (): void => stopTurn()
+    const pendingArgs = new Map<unknown, unknown>()
+    let previousFailure: unknown
+    let repeats = 0
     const unsub = kernel.subscribe((event: PiKernelEvent) => {
+      if (stalled) return
       armIdle()
       if (event.type === 'tool_execution_start') {
+        pendingArgs.set(event.toolCallId, event.args)
         this.toolCallsInFlight += 1
         this.noteToolEvent(event, taskId)
       }
       else if (event.type === 'tool_execution_end') {
         this.toolCallsInFlight = Math.max(0, this.toolCallsInFlight - 1)
         this.noteToolEvent(event, taskId)
+        const args = event.args ?? pendingArgs.get(event.toolCallId)
+        pendingArgs.delete(event.toolCallId)
+        // Scope to consecutive failures in this turn. A new argument, outcome or success resets it.
+        if (event.isError === true && args != null && event.toolName && (event.result ?? event.output) != null) {
+          const failure = [event.toolName, args, event.result ?? event.output]
+          repeats = isDeepStrictEqual(previousFailure, failure) ? repeats + 1 : 1
+          previousFailure = failure
+        }
+        else {
+          repeats = 0
+          previousFailure = undefined
+        }
       }
       const mapped = mapPiEvent(event, { state, channelId: this.channelId, taskId })
       this.streaming = state.streaming
@@ -270,6 +291,9 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
           flushDelta()
           enqueue(e)
         }
+      }
+      if (repeats >= 4) {
+        stopTurn({ code: AWPI_REPEATED_TOOL_FAILURE, message: `工具 ${event.toolName} 使用相同参数连续失败 4 次，已停止自动重试。请核对之前操作的结果及调用条件。` })
       }
     })
 

@@ -101,10 +101,16 @@ export const FAILED_RETRY_BACKOFF_MS = 2000
 
 /** 本轮可能已执行写工具，输出被截断后须由用户确认，不能自动重放。 */
 export const AWPI_OUTPUT_LIMIT = 'AWPI_OUTPUT_LIMIT'
+export const AWPI_REPEATED_TOOL_FAILURE = 'AWPI_REPEATED_TOOL_FAILURE'
+
+/** 这些失败的前序动作可能已经生效，自动重放既无益也可能重复写入。 */
+export function requiresManualRetry(reason: unknown): boolean {
+  return reason === AWPI_OUTPUT_LIMIT || reason === AWPI_REPEATED_TOOL_FAILURE
+}
 
 /** FAILED 任务是否已过重派回退窗(updatedAt 不可解析时放行,避免历史数据永久卡死) */
 export function failedRetryReady(task: { updatedAt: string, closeReason?: string }, now = Date.now()): boolean {
-  if (task.closeReason === AWPI_OUTPUT_LIMIT) return false
+  if (requiresManualRetry(task.closeReason)) return false
   const at = Date.parse(task.updatedAt)
   return !Number.isFinite(at) || now - at >= FAILED_RETRY_BACKOFF_MS
 }

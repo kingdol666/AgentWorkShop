@@ -61,6 +61,13 @@ import type { NotificationRepo } from '../../db/notification.repo'
 import type { OutboxRepo } from '../../db/outbox.repo'
 import type { AgentMemory } from '../memory'
 
+/** Internal peer-delivery options. External message metadata never confers these flags. */
+export interface A2ACollaboration {
+  priority?: 'immediate' | 'task'
+  requireReply?: boolean
+  inReplyTo?: string
+}
+
 export abstract class ManagerContracts {
   abstract ackMailbox(channelId: string, callerAgentId: string, messageIds: string[]): void
   abstract agentReplyToChat(input: {
@@ -212,6 +219,7 @@ export abstract class ManagerContracts {
     channelId: string,
     callerAgentId: string,
     input: { toAgentId: string, parts: Part[], metadata?: Record<string, unknown> },
+    collaboration?: A2ACollaboration,
   ): Promise<A2AMessage>
   abstract sendCrossChannelMessage(
     fromChannelId: string,

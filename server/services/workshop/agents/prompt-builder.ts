@@ -14,6 +14,7 @@ import type {
 import { renderPrompt } from '../prompts/loader'
 import { buildIndustrialContext, industrialLoopGuide } from './industrial-context'
 import { projectPromptSection } from '../projects/prompt-context'
+import { collaborationInstructions, extractTaskMode, type TaskModeInfo } from '../runtime/execution-mode'
 
 /** 工具参数预览(Codex 式紧凑工具行):`name(path)` / `name(a=1, b=2)` */
 export function toolArgsPreview(args: unknown): string {
@@ -140,14 +141,18 @@ export function createRosterCache(opts: {
       if (cache !== null && Date.now() - at < 30_000) return cache
       try {
         const agents = await opts.listAgents()
+        // Channel inventory contains both base members and every session's clones.
+        // A model must only address the members of its own execution context.
+        const sessionId = agents.find(a => a.id === opts.selfAgentId)?.sessionId ?? null
         const condense = (s: unknown): string =>
           String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 110)
         const lines = agents
-          .filter(a => a.enabled !== 0)
+          .filter(a => a.enabled !== 0 && (a.sessionId ?? null) === sessionId)
           .map((a) => {
             const specialty = condense(a.config?.systemPromptPrefix)
             const self = a.id === opts.selfAgentId ? ' ← 你' : ''
-            return `- id: ${a.id} | ${a.name}${self} | role=${a.role} | harness=${a.harness}${specialty ? ` | 擅长: ${specialty}` : ''}`
+            const role = sessionId ? a.sessionRole ?? a.role : a.role
+            return `- id: ${a.id} | ${a.name}${self} | role=${role} | harness=${a.harness}${specialty ? ` | 擅长: ${specialty}` : ''}`
           })
           .join('\n')
         cache = renderPrompt('team-roster', { rosterLines: lines })
@@ -168,6 +173,7 @@ export function createRosterCache(opts: {
 
 /** worker 任务回合 prompt(与原 omp 组装逐段一致) */
 export function workerPrompt(opts: {
+  role?: 'lead' | 'worker'
   agentName: string
   channelId: string
   taskId: string
@@ -180,7 +186,7 @@ export function workerPrompt(opts: {
   if (opts.ctxPrefix) parts.push(opts.ctxPrefix)
   if (opts.memory) parts.push(opts.memory)
   parts.push(opts.manual)
-  parts.push(renderPrompt('worker-workflow', {
+  parts.push(renderPrompt(opts.role === 'lead' ? 'lead-assignment' : 'worker-workflow', {
     agentName: opts.agentName,
     channelId: opts.channelId,
     taskId: opts.taskId,
@@ -270,39 +276,17 @@ function capabilityProfiles(snapshot: SupervisionSnapshot): Map<string, { total:
   return out
 }
 
-/** 从 description 前缀检测执行模式 */
-function detectMode(desc: string): { mode: string, criteria?: string, stages?: string[], interval?: number } | null {
-  const match = desc.match(/^\[mode:(goal|loop|pipeline)\]/)
-  if (!match) return null
-  const mode = match[1]!
-  const result: { mode: string, criteria?: string, stages?: string[], interval?: number } = { mode }
-  if (mode === 'goal') {
-    const crit = desc.match(/\[criteria:([^\]]+)\]/)
-    if (crit) result.criteria = crit[1]
-  }
-  if (mode === 'loop') {
-    const intv = desc.match(/\[interval:(\d+)\]/)
-    if (intv) result.interval = parseInt(intv[1]!, 10)
-  }
-  if (mode === 'pipeline') {
-    const stg = desc.match(/\[stages:([^\]]+)\]/)
-    if (stg) result.stages = stg[1]!.split('->')
-  }
-  return result
-}
-
 /** 构建模式特定指令(外置 mode-goal/loop/pipeline.md) */
-function buildModeInstructions(modeInfo: { mode: string, criteria?: string, stages?: string[], interval?: number }): string[] {
+function buildModeInstructions(modeInfo: TaskModeInfo): string[] {
   if (modeInfo.mode === 'goal') {
-    return [renderPrompt('mode-goal', { criteria: modeInfo.criteria ?? '任务描述中的需求已全部完成' })]
+    return [renderPrompt('mode-goal', { criteria: modeInfo.config.goalCriteria ?? '任务描述中的需求已全部完成' }),
+      collaborationInstructions(modeInfo.config)].filter(Boolean)
   }
   if (modeInfo.mode === 'loop') {
-    return [renderPrompt('mode-loop', { interval: (modeInfo.interval ?? 60000) / 1000 })]
+    return [renderPrompt('mode-loop', { interval: (modeInfo.config.intervalMs ?? 60000) / 1000 })]
   }
   if (modeInfo.mode === 'pipeline') {
-    const stageList = modeInfo.stages?.length
-      ? modeInfo.stages.map((s, i) => `  Stage ${i + 1}: ${s}`).join('\n')
-      : '  Decompose the task into sequential stages yourself.'
+    const stageList = collaborationInstructions(modeInfo.config) || '  Decompose the task into sequential stages yourself.'
     return [renderPrompt('mode-pipeline', { stageList })]
   }
   return []
@@ -367,7 +351,7 @@ export function supervisePrompt(opts: {
     t.assigneeId === snapshot.members.find(m => m.role === 'lead')?.agentId
     && (t.state === 'SUBMITTED' || t.state === 'WORKING' || t.state === 'WAITING'),
   )
-  const modeInfo = leadTask ? detectMode(leadTask.description ?? '') : null
+  const modeInfo = leadTask ? extractTaskMode(leadTask) : null
 
   parts.push(
     `You are "${opts.agentName}", the lead coordinator of a multi-agent team (Channel: ${opts.channelId}).`,

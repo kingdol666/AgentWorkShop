@@ -35,6 +35,8 @@ export abstract class CodexAgentImplClient extends CodexAgentImplHitl {
 
   protected async startClient(): Promise<void> {
     const command = this.config.command ?? harnessSettings().codex_command
+    // CODEX_HOME and the MCP definition must exist before app-server reads its startup config.
+    this.writeCodexHomeConfig()
     const client = new StdioJsonRpcClient({
       name: 'codex',
       command,
@@ -67,9 +69,6 @@ export abstract class CodexAgentImplClient extends CodexAgentImplHitl {
       clientInfo: { name: 'agentworkshop', title: 'AgentWorkShop', version: '0.8.0' },
     }, 30_000)
     client.notify('initialized', {})
-
-    // MCP 桥装配(per-agent CODEX_HOME 的 config.toml [mcp_servers.aw])
-    this.writeCodexHomeConfig()
 
     // 建会话
     const result = await client.request('thread/start', {
@@ -117,10 +116,11 @@ export abstract class CodexAgentImplClient extends CodexAgentImplHitl {
       // provider;追加 MCP 段 + 顶部 effort)
       home = join(tmpdir(), `aw-codex-${this.selfAgentId.slice(0, 8)}`)
       this.config.codexHome = home
+      mkdirSync(home, { recursive: true })
       for (const f of ['auth.json', 'config.toml', 'cc-switch-model-catalog.json']) {
         try {
           const src = join(process.env.HOME ?? process.env.USERPROFILE ?? '', '.codex', f)
-          if (existsSync(src)) copyFileSync(src, join(home, f))
+          if (existsSync(src) && !existsSync(join(home, f))) copyFileSync(src, join(home, f))
         }
         catch { /* 单文件缺失忽略 */ }
       }
@@ -129,10 +129,13 @@ export abstract class CodexAgentImplClient extends CodexAgentImplHitl {
       mkdirSync(home, { recursive: true })
       const configFile = join(home, 'config.toml')
       const env = generateMcpBridgeEnv({ agentId: this.selfAgentId, token: this.config.token, baseUrl: this.config.baseUrl, bridgePath: this.config.mcpBridgePath })
-      const envLines = Object.entries(env.bridgeEnv).map(([k, v]) => `      ${k} = "${v}"`).join('\n')
+      const envLines = Object.entries(env.bridgeEnv)
+        .filter(([k]) => k !== 'AW_MCP_DISPATCH_TURN')
+        .map(([k, v]) => `      ${k} = ${JSON.stringify(v)}`).join('\n')
       const section = [
         ``,
         `[mcp_servers.aw]`,
+        'env_vars = ["AW_MCP_DISPATCH_TURN"]',
         `command = ${JSON.stringify(process.execPath)}`,
         `args = [${JSON.stringify(join(process.env.AW_PACKAGE_ROOT ?? process.cwd(), 'server', 'harness', 'aw-mcp-bridge.mjs'))}]`,
         `required = true`,
@@ -152,8 +155,11 @@ export abstract class CodexAgentImplClient extends CodexAgentImplHitl {
           ? existing.replace(/^model_reasoning_effort = .*\n?/m, '')
           : existing
         if (withoutDup.includes('[mcp_servers.aw]')) {
-          if (effortLine && !withoutDup.startsWith(effortLine.trim())) {
-            writeFileSync(configFile, effortLine + withoutDup, 'utf-8')
+          const configured = withoutDup.includes('aw-mcp-bridge.mjs') && !/\[mcp_servers\.aw\][^[]*env_vars\s*=/.test(withoutDup)
+            ? withoutDup.replace('[mcp_servers.aw]', '[mcp_servers.aw]\nenv_vars = ["AW_MCP_DISPATCH_TURN"]')
+            : withoutDup
+          if (configured !== withoutDup || (effortLine && !withoutDup.startsWith(effortLine.trim()))) {
+            writeFileSync(configFile, effortLine + configured, 'utf-8')
           }
           return
         }

@@ -33,6 +33,8 @@ const { createChatMessageRepo } = await import('../server/services/workshop/db/c
 const { createOutboxRepo } = await import('../server/services/workshop/db/outbox.repo')
 const { createAgentChannelManager } = await import('../server/services/workshop/runtime/manager')
 const { createAgentImpl } = await import('../server/services/workshop/agents/factory')
+const { encodeTaskMode, extractTaskMode } = await import('../server/services/workshop/runtime/execution-mode')
+const { submitTaskSchema } = await import('../server/utils/task-submit-schema')
 
 function fixture(ownerUserId = 'user-1') {
   const db = openWorkshopDb(':memory:')
@@ -60,9 +62,171 @@ function fixture(ownerUserId = 'user-1') {
   return { db, repos, manager, channel, lead }
 }
 
+test('会话并行子任务一成功一不可重试，任意先后次序均明确结束父任务', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const channelId = f.channel.id
+  const actor = { id: 'user-1', role: 'user' }
+  const add = (name: string) => f.repos.channelAgents.create({
+    channelId, templateId: null, name, role: 'worker', harness: 'mock',
+  }).id
+  const dev = add('dev')
+  const qa = add('qa')
+  const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+  const leader = members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+  // Isolate the task transition hook without bringing up a live model.
+  t.mock.method(f.manager as unknown as { ensureChannelActive(): void }, 'ensureChannelActive', () => {})
+  f.db.prepare('UPDATE channel_agents SET harness=\'aw-pi\' WHERE id=?').run(leader)
+  const engine = (f.manager as unknown as { getTaskEngine(): import('../server/services/workshop/runtime/task-engine').TaskEngine }).getTaskEngine()
+  for (const [okFirst, reason] of [[true, 'AWPI_REPEATED_TOOL_FAILURE'], [false, 'AWPI_OUTPUT_LIMIT'], [true, null], [false, null]] as const) {
+    const root = engine.create({ channelId, sessionId, assigneeId: leader, creatorId: actor.id, title: '验收' })
+    engine.transition(root.id, 'WORKING', leader)
+    const ok = engine.dispatch(root, { assigneeId: dev, title: '已交付分支' })
+    const bad = engine.dispatch(root, { assigneeId: qa, title: '不可重试分支' })
+    engine.transition(ok.id, 'WORKING', 'dev')
+    engine.transition(bad.id, 'WORKING', 'qa')
+    const success = () => engine.onChildCompleted(engine.complete(ok.id, [
+      { artifactId: 'report', name: 'report', parts: [{ text: '通过' }] },
+    ]))
+    const fail = () => reason ? engine.timeoutTree(bad.id, 'qa', reason) : engine.transition(bad.id, 'FAILED', 'qa')
+    const [first, last] = okFirst ? [success, fail] as const : [fail, success] as const
+    first()
+    await Promise.resolve()
+    assert.equal(engine.get(root.id)?.state, 'WAITING')
+    last()
+    await Promise.resolve()
+    assert.equal(engine.get(root.id)?.state, 'FAILED')
+    assert.equal(engine.get(root.id)?.closeReason, reason ?? 'SESSION_CHILD_FAILED')
+  }
+})
+
 function rootCount(f: ReturnType<typeof fixture>): number {
   return (f.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE parent_id IS NULL').get() as { n: number }).n
 }
+
+test('不同请求同标题按 FIFO 并排入队，原键重试仍返回原单', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const channelId = f.channel.id
+  const actor = { id: 'user-1', role: 'user' }
+  const { sessionId } = await f.manager.createChannelSession({ channelId, actor })
+  const common = { channelId, sessionId, actor, title: '核对订单' }
+  const a = await f.manager.submitSessionTask({ ...common, clientTaskId: 'a', description: '订单 1' })
+  const b = await f.manager.submitSessionTask({ ...common, clientTaskId: 'b', description: '订单 2' })
+  assert.notEqual(a.id, b.id)
+  assert.equal((await f.manager.submitSessionTask({ ...common, clientTaskId: 'b' })).id, b.id)
+  assert.equal(rootCount(f), 2)
+  assert.ok(b.rootQueueSeq! > a.rootQueueSeq!)
+})
+
+test('会话 submit_task 的普通与聊天根均可查询、入场和完成，其他会话不能复用来源', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const actor = { id: 'user-1', role: 'user' }
+  const channelId = f.channel.id
+  const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+  const other = await f.manager.createChannelSession({ channelId, actor })
+  const lead = members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+  const otherLead = other.members.find(m => m.baseAgentId === f.lead.id)!.cloneId
+  const queue = await f.manager.queueOverview(channelId, lead)
+  assert.deepEqual(queue.map(m => [m.agentId, m.role]), [[lead, 'lead']])
+  const submit = (id: string, sourceChatMessageId?: string, description = '订单 1') =>
+    f.manager['submitLeadRootTask'](channelId, id, { title: '[mock:simple] 核对', description, sourceChatMessageId })
+  const a = await submit(lead)
+  const retry = await submit(lead)
+  const b = await submit(lead, undefined, '订单 2')
+  const c = await submit(lead, 'chat:1')
+  assert.equal(a.id, retry.id)
+  assert.notEqual(a.id, b.id)
+  assert.equal((await submit(lead, 'chat:1')).id, c.id)
+  await assert.rejects(submit(otherLead, 'chat:1'), { code: 'SCOPE_VIOLATION' })
+  for (const row of [a, b, c]) {
+    assert.equal((await f.manager.getTask(channelId, lead, row.id)).sessionId, sessionId)
+    await assert.rejects(f.manager.getTask(channelId, otherLead, row.id), { code: 'SCOPE_VIOLATION' })
+  }
+  assert.equal(rootCount(f), 3)
+  const roots = () => f.manager.listSessionTasks(channelId, sessionId)
+  const until = Date.now() + 8_000
+  while (Date.now() < until && roots().some(task => task.state !== 'COMPLETED')) {
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  assert.deepEqual(roots().map(task => task.state), ['COMPLETED', 'COMPLETED', 'COMPLETED'])
+})
+
+test('结构化阶段说明、指定人、特殊字符均可回读，历史 stages 前缀仍可解析', () => {
+  const stages = [{ name: '拆分 ] -> [', description: 'a [b] c\n下一行', assigneeId: 'worker' }]
+  const description = encodeTaskMode('pipeline', { stages }, '正文 [stages:错误]')
+  assert.deepEqual(extractTaskMode({ description })?.config.stages, stages)
+  assert.deepEqual(extractTaskMode({ description: '[mode:pipeline][stages:准备->收工] x' })?.config.stages,
+    [{ name: '准备', description: '' }, { name: '收工', description: '' }])
+})
+
+test('指定 worker 必须属于本会话，基础成员映射到 clone，流水线严格按阶段分发', async (t) => {
+  const f = fixture()
+  t.after(async () => {
+    await f.manager.shutdown()
+    f.db.close()
+  })
+  const channelId = f.channel.id
+  const actor = { id: 'user-1', role: 'user' }
+  const addWorker = (name: string) => f.repos.channelAgents.create({
+    channelId, templateId: null, name, harness: 'mock', role: 'worker', config: { delayMs: 5 },
+  }).id
+  const engineer = addWorker('engineer')
+  const auditor = addWorker('auditor')
+  const other = await f.manager.createChannelSession({ channelId, actor })
+  const { sessionId, members } = await f.manager.createChannelSession({ channelId, actor })
+  const clone = (id: string) => members.find(m => m.baseAgentId === id)!.cloneId
+  const common = { channelId, sessionId, actor, title: '双阶段验收' }
+  const requiredWorkerIds = [engineer, clone(auditor)]
+  const request = { title: common.title, modeConfig: { requiredWorkerIds } }
+  assert.deepEqual(submitTaskSchema.parse(request).modeConfig, request.modeConfig)
+  assert.throws(() => submitTaskSchema.parse({ ...request, modeConfig: { requiredWorkerIds: [] } }))
+  for (const id of [f.lead.id, clone(f.lead.id), other.members.find(m => m.baseAgentId === engineer)!.cloneId, 'missing']) {
+    await assert.rejects(f.manager.submitSessionTask({ ...common, modeConfig: { requiredWorkerIds: [id] } }), { code: 'TASK_WORKER_UNAVAILABLE' })
+    await assert.rejects(f.manager.submitSessionTask({
+      ...common, mode: 'pipeline', modeConfig: { stages: [{ name: '错误', description: '', assigneeId: id }] },
+    }), { code: 'TASK_WORKER_UNAVAILABLE' })
+  }
+  await assert.rejects(f.manager.submitSessionTask({
+    ...common, modeConfig: { requiredWorkerIds }, assigneeId: engineer,
+  }), { code: 'INVALID_WORKER_REQUIREMENT' })
+  await assert.rejects(f.manager.submitSessionTask({
+    ...common, modeConfig: { requiredWorkerIds, completionPolicy: 'no-deliverable' },
+  }), { code: 'INVALID_WORKER_REQUIREMENT' })
+  assert.equal(rootCount(f), 0)
+  const stages = [
+    { name: '初审', description: 'STAGE41', assigneeId: auditor },
+    { name: '复验', description: 'STAGE72', assigneeId: clone(engineer) },
+  ]
+  await assert.rejects(f.manager.submitSessionTask({
+    ...common, assigneeId: engineer, mode: 'pipeline', modeConfig: { stages },
+  }), { code: 'INVALID_PIPELINE_OWNER' })
+  const root = await f.manager.submitSessionTask({ ...common, mode: 'pipeline', modeConfig: { stages } })
+  const goal = await f.manager.submitSessionTask({ ...common, ...request, title: '正式协作' })
+  assert.deepEqual(extractTaskMode(goal)?.config.requiredWorkerIds, [clone(engineer), clone(auditor)])
+  await assert.rejects(f.manager.updateTask(channelId, goal.assigneeId, goal.id, { description: '取消验收' }), { code: 'TASK_MODE_LOCKED' })
+  const tasks = () => f.manager.listSessionTasks(channelId, sessionId)
+  const until = Date.now() + 8_000
+  while (Date.now() < until && tasks().some(task => task.state !== 'COMPLETED')) {
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  const children = tasks().filter(task => task.parentId === root.id)
+  assert.deepEqual(children.map(child => child.assigneeId), [clone(auditor), clone(engineer)])
+  assert.match(children[0]!.description!, /STAGE41/)
+  assert.match(children[1]!.description!, /STAGE72/)
+  assert.deepEqual(tasks().filter(task => task.parentId === goal.id).map(child => child.assigneeId), [clone(engineer), clone(auditor)])
+  assert.ok(tasks().every(task => task.state === 'COMPLETED'), JSON.stringify(tasks().map(task => [task.title, task.state])))
+})
 
 test('REST 直发:同 clientTaskId 重复提交返回同一任务,仅一行根', async (t) => {
   const f = fixture()
