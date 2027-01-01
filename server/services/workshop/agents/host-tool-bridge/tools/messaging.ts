@@ -122,12 +122,15 @@ export async function handlePollMessages(
   state: HostToolSessionState,
   ws: AgentWorkspace,
 ): Promise<HostToolResult> {
-  const limit = (args.limit as number | undefined) ?? 10
+  const limit = Math.max(1, Math.trunc(Number(args.limit) || 10))
   const waitSec = Math.min(180, Math.max(0, Number(args.wait_seconds ?? 0) || 0))
   // 双保险:运行时 waitPending 已排除人类需回执消息(群聊投递/会话 require-reply);
   // 此处再滤一次,防止旧元数据/回退路径把需要 platformReply 回写的消息读走。
-  const msgs = (await ws.waitMailbox(limit, waitSec * 1000))
-    .filter(m => !isHumanReplyRequest(m))
+  const snapshot = await ws.waitMailbox(limit, waitSec * 1000)
+  // 运行时同步复验原回合并认领普通消息。到 replyContext 更新为止不再让出执行权。
+  const msgs = (snapshot.claimForTurn?.() ?? snapshot)
+    .filter(m => !isHumanReplyRequest(m) && (!m.metadata?.['x-aw-task-kind']
+      || (snapshot.claimForTurn && m.metadata['x-aw-task-kind'] === 'child-completed')))
   if (msgs.length === 0) {
     return {
       text: waitSec > 0
@@ -135,11 +138,11 @@ export async function handlePollMessages(
         : '收件箱为空(无未消费消息)。等待回复请用 wait_seconds 参数阻塞等待,不要反复空轮询。',
     }
   }
-  // 读即取:协作消息(非任务投递)取出即确认;任务指派(assign)不确认
+  // 只确认普通协作消息。子任务仅提示一次，原始交付仍由调度器正式处理。
   const ackIds = msgs
     .filter(m => !m.metadata?.['x-aw-task-kind'])
     .map(m => m.messageId)
-  if (ackIds.length > 0) await ws.ackMailbox(ackIds)
+  if (!snapshot.claimForTurn && ackIds.length > 0) await ws.ackMailbox(ackIds)
   const trigger = msgs.find(m =>
     m.metadata?.['x-aw-require-reply'] === 'true'
     && m.metadata?.['x-aw-cross-channel'] !== 'true'
@@ -171,7 +174,9 @@ export async function handlePollMessages(
       const reply = m.metadata?.['x-aw-in-reply-to']
         ? ` (回复 ${String(m.metadata['x-aw-in-reply-to']).slice(0, 8)}…)`
         : ''
-      const body = m.parts.map(p => 'text' in p ? p.text : '').join(' ')
+      const body = m.metadata?.['x-aw-task-kind'] === 'child-completed'
+        ? `子任务 ${m.metadata['x-aw-child-task-id']} 已交付。可用 get_task_details 验收。正式通知已保留，无需重复轮询。`
+        : m.parts.map(p => 'text' in p ? p.text : '').join(' ')
       const fold: Fold = { idx: i + 1, from, needReply, reply, body }
       const key = rootOf(m)
       const arr = groups.get(key) ?? []
@@ -195,7 +200,7 @@ export async function handlePollMessages(
   })()
   return {
     text:
-      `未消费消息(${msgs.length},已读即取):\n${text}`
+      (ackIds.length === msgs.length ? `未消费消息(${msgs.length},已读即取):\n` : `新消息(${msgs.length}，协作消息已确认，任务通知保留):\n`) + text
       + (msgs.length > 1
         ? '\n(收到多条:请按编号逐条处理并逐条回复,不要只回应最后一条或合并敷衍)'
         : ''),

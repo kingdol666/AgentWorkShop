@@ -334,9 +334,9 @@ export abstract class ManagerHostTools extends ManagerA2A {
   async waitMailbox(channelId: string, callerAgentId: string, limit: number, waitMs: number): Promise<A2AMessage[]> {
     this.requireMember(channelId, callerAgentId)
     const runtime = this.ensureAgentRuntime(channelId, callerAgentId)
-    if (runtime) return runtime.waitPending(limit, waitMs)
-    // 运行时未装配(极端时序):退化为一次性快照查询
-    return this.pollMailbox(channelId, callerAgentId, limit)
+    // 停机/重载期间没有可复验的回合，保留所有来信给后续调度。
+    if (!runtime) return []
+    return runtime.waitPending(limit, waitMs, () => this.requireMember(channelId, callerAgentId))
   }
 
   async pollMailbox(channelId: string, callerAgentId: string, limit = 100): Promise<A2AMessage[]> {

@@ -11,7 +11,7 @@ import type { AgentStatusView, AgentTaskQueueView, HarnessContinuityView, Superv
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import type { ChannelBus, TaskEngine } from './types'
 import type { Mailbox } from '../mailbox'
-import type { ExecutionFence } from '../task-engine/lease'
+import { fenceFromMetadata, type ExecutionFence } from '../task-engine/lease'
 import { log } from './helpers'
 import { randomUUID } from 'node:crypto'
 import { harnessContinuityMode } from '../../agents/registry'
@@ -37,6 +37,7 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   protected agentConfig: Record<string, unknown> = {}
   /** poll_messages 阻塞等待数(waitPending 活动计数;>0 = 有轮询在等,实时消息留信箱由其取走) */
   protected pollWaiters = 0
+  private readonly polledByTurn = new WeakMap<AbortSignal, Set<string>>()
   /** run 与 supervise 互斥锁(promise 链) */
   protected execLock: Promise<void> = Promise.resolve()
   protected execLockDepth = 0
@@ -533,27 +534,61 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
   /**
    * 长轮询未消费消息(poll_messages host 工具用):
    * 250ms 兜底重查 + Mailbox 到信回调即时唤醒——消息到达后毫秒级返回,
-   * 不再每秒盲查。不改消息状态(peek 只读);消费语义由调用方(poll 读即取)决定。
+   * peek 只读。跨过最后一个 await 后，由工具同步调用快照的 claimForTurn 确认消费。
    * pollWaiters 计数暴露"轮询等待中"状态:injectSteer 据此把实时消息留在信箱
    * 由本方法取走(不打断会话、与主动轮询兼容)。
    */
-  async waitPending(limit: number, waitMs: number): Promise<A2AMessage[]> {
+  async waitPending(limit: number, waitMs: number, assertMember?: () => void): ReturnType<AgentWorkspace['waitMailbox']> {
     this.pollWaiters += 1
     try {
       const deadline = Date.now() + Math.max(0, waitMs)
+      const currentSignal = () => this.abortController?.signal ?? this.superviseController?.signal
+      const signal = currentSignal()
+      const generation = this.turnGeneration
+      // 监督回合可能在两次检查间开始又结束，此时前后都没有活动 signal。
+      const supervisionId = this.supervisionAttempt.attemptId
+      const activePoll = () => currentSignal() === signal && generation === this.turnGeneration
+        && supervisionId === this.supervisionAttempt.attemptId
+        && !signal?.aborted && this.getState() !== 'stopped' && !this.deps.runtimeReloadRequested?.()
+      const seen = (signal && this.polledByTurn.get(signal)) ?? new Set<string>()
+      if (signal) this.polledByTurn.set(signal, seen)
+      const accepts = (message: A2AMessage) => {
+        if (seen.has(message.messageId) || isHumanReplyRequest(message)) return false
+        const kind = message.metadata?.['x-aw-task-kind']
+        if (!kind) return true
+        // 正式调度消息不归 poll 消费。仅本次委派的子任务交付能唤醒等待中的领队一次。
+        if (!signal || kind !== 'child-completed' || !message.metadata?.['x-aw-child-task-id']) return false
+        const taskId = this.abortController ? this.currentTaskId : this.supervisionAttempt.activeRootId
+        const active = this.abortController ? this.currentTaskFence : this.supervisionFence
+        const fence = fenceFromMetadata(message.metadata)
+        return !!taskId && message.taskId === taskId && !!fence?.leaseId
+          && active?.leaseId === fence.leaseId && active.generation === fence.generation
+      }
       for (;;) {
-        if (this.deps.runtimeReloadRequested?.()) return []
-        // 人类群聊投递不交给 poll 认领:必须留给消息回合收尾的 platformReply 回写群聊。
-        // (poll 取走后文本只留在 Agent 会话里,用户永远收不到答复——实测故障。
-        //  R66: 手工会话 require-reply 追问同理,不能在同一轮被 poll 读走。)
-        const msgs = (await this.deps.mailbox.peek(Math.max(limit, 10)))
-          .filter(m => !isHumanReplyRequest(m))
-          .slice(0, limit)
-        if (this.deps.runtimeReloadRequested?.()) return []
-        if (msgs.length > 0 || Date.now() >= deadline) return msgs
+        if (!activePoll()) return []
+        const msgs = (await this.deps.mailbox.peek(limit, accepts)).filter(accepts)
+        if (!activePoll()) return []
+        if (msgs.length > 0) {
+          // 直到工具收到快照后才同步复验并认领。期间可能取消、换回合或被 steer 抢先认领。
+          const claimForTurn = () => {
+            if (!activePoll()) return []
+            assertMember?.()
+            return msgs.filter((message) => {
+              if (!accepts(message)) return false
+              if (message.metadata?.['x-aw-task-kind'] === 'child-completed') {
+                seen.add(message.messageId)
+                return true
+              }
+              const token = this.deps.mailbox.claim(message.messageId)
+              return !!token && this.deps.mailbox.markConsumed(message.messageId, token)
+            })
+          }
+          return Object.defineProperty(msgs, 'claimForTurn', { value: claimForTurn })
+        }
+        if (Date.now() >= deadline) return []
         const { promise, resolve } = Promise.withResolvers<unknown>()
         const off = this.deps.mailbox.onArrival(() => resolve(undefined))
-        const timer = setTimeout(() => resolve(undefined), 250)
+        const timer = setTimeout(() => resolve(undefined), Math.min(250, deadline - Date.now()))
         await promise
         clearTimeout(timer)
         off()
