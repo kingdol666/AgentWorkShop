@@ -30,7 +30,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.14**. [Download the latest published installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/latest).
+Current source version: **v0.39.14 (released 2027-01-01)**. [Download the latest published installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.14).
 
 **0.39.14**  [Team task recovery and file verification](./docs/site/en/guide/channels-sessions.md) cover explicit replacement of failed work, task-scoped messages and optional file checks after completion.
 
