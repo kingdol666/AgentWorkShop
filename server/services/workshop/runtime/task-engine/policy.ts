@@ -9,6 +9,17 @@ import { workshopSettings } from '../../settings'
 
 const TERMINAL = new Set<TaskState>(['COMPLETED', 'FAILED', 'CANCELED'])
 
+/** listChildrenMeta 按创建时间和 rowid 升序。先前交付不能覆盖后续失败的新要求。 */
+export function unassignedWorkers(required: string[], sessionId: string, siblings: TaskMetaRow[]): string[] {
+  const covered = new Set<string>()
+  for (const task of siblings) {
+    if (task.sessionId !== sessionId || task.supersededByTaskId) continue
+    if (task.state === 'FAILED') covered.delete(task.assigneeId)
+    else if (task.state !== 'CANCELED' && task.closeReason !== 'HUMAN_COMPLETE') covered.add(task.assigneeId)
+  }
+  return required.filter(id => !covered.has(id))
+}
+
 export interface TaskBudget {
   rootId: string
   depth: number

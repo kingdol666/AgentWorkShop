@@ -61,10 +61,10 @@ export async function handleCompleteTask(
   if (incompleteChildren.length > 0) {
     const unresolved = incompleteChildren.filter(t => t.state === 'FAILED' || t.state === 'CANCELED')
     const hint = unresolved.length > 0
-      ? '失败/取消分支请先派发替代任务并用 supersede 工具(或 REST POST /tasks/:id/supersede)显式处置'
+      ? '核对已有工作，使用 supersede_task(task_id=失败或取消的 ID, replacement_task_id=替代任务 ID) 显式关联。工具或预算不足时报告阻塞，勿改标题重复派发'
       : '等待子任务交付后再收口'
     return {
-      text: `任务 ${taskId} 有 ${incompleteChildren.length} 个未收口的子任务: ${incompleteChildren.map(t => `「${t.title}」(${t.state})`).join(', ')}。${hint}，再由 Lead 检查交付物并提交验收总结。`,
+      text: `任务 ${taskId} 有 ${incompleteChildren.length} 个未收口的子任务: ${incompleteChildren.map(t => `${t.id}「${t.title}」(${t.state})`).join(', ')}。${hint}，再由 Lead 检查交付物并提交验收总结。`,
       isError: true,
     }
   }
@@ -168,8 +168,9 @@ export async function handleCompleteTask(
 /** (lead)显式替代:把 FAILED/CANCELED 子任务分支标记为被替代任务覆盖(整改计划 2026-10-30 F1) */
 export async function handleSupersedeTask(
   args: Record<string, unknown>,
-  _state: HostToolSessionState,
+  state: HostToolSessionState,
   ws: AgentWorkspace,
+  activeRootTaskId?: string,
 ): Promise<HostToolResult> {
   const taskId = (args.task_id as string | undefined) ?? (args.taskId as string | undefined)
   const replacementTaskId = (args.replacement_task_id as string | undefined) ?? (args.replacementTaskId as string | undefined)
@@ -177,9 +178,13 @@ export async function handleSupersedeTask(
   if (!taskId || !replacementTaskId) {
     return { text: '参数缺失:需要 task_id(失败/取消的分支任务)与 replacement_task_id(覆盖其工作的替代任务)', isError: true }
   }
+  const root = activeRootTaskId ?? currentExecutionScope()?.taskId ?? state.currentTaskId
+  if (root && (await ws.getTask(taskId))?.parentId !== root) {
+    return { text: '失败分支不属于当前根任务。', isError: true }
+  }
   currentExecutionScope()?.assertActive()
   const superseded = await ws.supersedeTask(taskId, replacementTaskId, reason)
   return {
-    text: `分支「${superseded.title}」(${superseded.state})已标记为被 ${replacementTaskId.slice(0, 8)} 替代,不再阻塞父任务收口。失败事实保留在任务记录中;现在可对父任务检查交付并 complete_task。`,
+    text: `分支「${superseded.title}」(${superseded.state})已由 ${replacementTaskId} 替代，原失败记录保留。待替代任务正式交付后再验收父任务。`,
   }
 }

@@ -101,7 +101,7 @@ export async function handleRefuseTask(args: Record<string, unknown>, ws: AgentW
 export async function handleListChannelTasks(ws: AgentWorkspace): Promise<HostToolResult> {
   const tasks = await ws.listTasks()
   const text = tasks.map(t =>
-    `  ${t.id} [${t.state}] "${t.title}" assignee=${t.assigneeId} progress=${t.progress}%`,
+    `  ${t.id} [${t.state}] "${t.title}" assignee=${t.assigneeId} progress=${t.progress}%${t.supersededByTaskId ? ` superseded_by=${t.supersededByTaskId}` : ''}`,
   ).join('\n')
   return { text: `Channel 任务(${tasks.length}):\n${text || '(空)'}` }
 }
@@ -156,7 +156,12 @@ export async function handleGetTaskDetails(args: Record<string, unknown>, ws: Ag
   const artifactText = task.artifacts.map(a =>
     `  artifact ${a.artifactId}: ${a.parts.map(p => 'text' in p ? p.text.slice(0, 100) : '').join('; ')}`,
   ).join('\n')
+  const resolution = [
+    task.parentId && `  父任务: ${task.parentId}`,
+    task.closeReason && `  结束原因: ${task.closeReason}`,
+    task.supersededByTaskId && `  已被替代: ${task.supersededByTaskId}`,
+  ].filter(Boolean).join('\n')
   return {
-    text: `任务 ${task.id}\n  状态: ${task.state}\n  标题: ${task.title}\n  描述: ${task.description ?? '-'}\n  指派: ${task.assigneeId}\n  进度: ${task.progress}%\n  成果:\n${artifactText || '  (无)'}`,
+    text: `任务 ${task.id}\n  状态: ${task.state}\n${resolution ? resolution + '\n' : ''}  标题: ${task.title}\n  描述: ${task.description ?? '-'}\n  指派: ${task.assigneeId}\n  进度: ${task.progress}%\n  成果:\n${artifactText || '  (无)'}`,
   }
 }

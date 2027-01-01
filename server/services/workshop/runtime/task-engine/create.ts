@@ -4,11 +4,11 @@
  */
 import { TaskEngineUpdate } from './update'
 import type { Part } from '../../types/a2a'
-import { TERMINAL_TASK_STATES, type WorkspaceTask } from '../../types/task'
+import { requiresManualRetry, TERMINAL_TASK_STATES, type WorkspaceTask } from '../../types/task'
 import { AppError } from '../../../../utils/errors'
 import { isSubstantiveTaskArtifact, rowToTask } from './helpers'
 import { extractTaskMode, type PipelineStage } from '../execution-mode'
-import { assertDispatchAllowed, rootLineage } from './policy'
+import { assertDispatchAllowed, rootLineage, unassignedWorkers } from './policy'
 import { issueLeaseFields } from './lease'
 import { rootQueueEnabled } from '../../settings'
 import { assertNotLegacyRecoveryHeld } from './legacy-recovery'
@@ -149,16 +149,17 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
     input: { assigneeId: string, title: string, description?: string, parts?: Part[], routeReason?: string },
   ): WorkspaceTask {
     // TaskEngine is the common dispatch boundary for recovery holds.
-    assertNotLegacyRecoveryHeld(this.requireTask(parent.id))
+    parent = this.requireTask(parent.id)
+    assertNotLegacyRecoveryHeld(parent)
     if (this.isLegacyRecoveryBlocked(parent.id)) {
       throw new AppError(409, 'LEGACY_EXECUTION_RECOVERY_REQUIRED', `Task ${parent.id} is blocked by an earlier recovery hold`)
     }
     // 暂停叠加层：暂停树内不得继续拆解派发。
-    if (this.requireTask(parent.id).pausedAt) {
+    if (parent.pausedAt) {
       throw new AppError(409, 'TASK_PAUSED', `父任务 ${parent.id.slice(0, 8)} 已暂停，不能派发子任务`)
     }
     // TaskEngine 是所有派发入口的最终预算闸门；Manager/host tool 的提示不能替代它。
-    assertDispatchAllowed(this.repos.tasks, parent)
+    const budget = assertDispatchAllowed(this.repos.tasks, parent)
     // 2026-10-30 修复(引擎直调路径的状态前置):manager.dispatchTask 有「终态先拒 +
     // SUBMITTED/ASSIGNED 先接取」前置(manager/tasks.ts:199-210),但调度器
     // execute('dispatch') 直调引擎时绕过它 —— 父任务为 ASSIGNED(人类直发 worker 的
@@ -188,7 +189,21 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
     if (siblingRow) {
       throw new AppError(409, 'DUPLICATE_DISPATCH', `子任务 "${input.title}" 已在执行中(状态 ${siblingRow.state},指派 ${siblingRow.assigneeId?.slice(0, 8) ?? '?'}),不要重复派发`)
     }
-    const stages = extractTaskMode(this.requireTask(parent.id))?.config.stages
+    const { stages, requiredWorkerIds } = extractTaskMode(parent)?.config ?? {}
+    if (parent.sessionId && requiredWorkerIds?.length) {
+      if (siblings.some(t => !t.supersededByTaskId && t.state === 'FAILED' && requiresManualRetry(t.closeReason))) {
+        throw new AppError(409, 'MANUAL_RETRY_REQUIRED', '失败分支须由人工核对已执行的操作，请停止派发并报告阻塞。')
+      }
+      const missing = unassignedWorkers(requiredWorkerIds, parent.sessionId, siblings)
+      const retry = requiredWorkerIds.includes(assigneeId)
+        && siblings.find(t => t.assigneeId === assigneeId && t.state === 'FAILED' && !t.supersededByTaskId)
+      if (retry && !missing.includes(assigneeId)) {
+        throw new AppError(409, 'REPLACEMENT_PENDING', `该成员已有在途任务或正式交付，请核实覆盖关系后用 supersede_task 处置 ${retry.id}，不要改标题重复派发。`)
+      }
+      if (budget.descendants + 1 + missing.filter(id => id !== assigneeId).length > budget.limits.descendants) {
+        throw new AppError(409, 'TASK_QUOTA_EXCEEDED', '须为每个尚未交付且无在途任务的指定成员保留一个名额，当前预算不足。请先核对失败分支与剩余额度。')
+      }
+    }
     if (stages?.some(stage => stage.assigneeId)) {
       if (siblings.some(row => !row.supersededByTaskId && !TERMINAL_TASK_STATES[row.state as WorkspaceTask['state']])) {
         throw new AppError(409, 'PIPELINE_STAGE_ACTIVE', '上一阶段尚未交付，不能提前派发下一阶段')
