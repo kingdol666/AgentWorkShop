@@ -1,3 +1,9 @@
+## v0.39.14 — Team task recovery and file verification (2027-01-01)
+
+- Session leads can link a failed branch to a new assignment for the same required worker within the remaining budget. The original failure stays on record. Failures requiring human review still need an operator.
+- Team messages follow the recipient's task and assignment generation. Messages without a unique active assignment are archived to prevent unrelated work from starting.
+- Session goals can request a file manifest. Normal completion records sizes and SHA-256 digests. Users with session management access can check for changes while the session remains active.
+
 ## v0.39.13 — Live handovers and team acknowledgements (2027-01-01)
 
 - Industrial handovers recheck access, the active run, sample time and settling policy at completion. Platform observations and model commentary remain separate. Target verification rejects future readings and samples older than three seconds.

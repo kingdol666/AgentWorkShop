@@ -22,6 +22,43 @@ For a session goal, submit `mode: "goal"` and `modeConfig: { "requiredWorkerIds"
 
 Use distinct `clientTaskId` values for distinct requests and reuse the same value for a retry. Configure `nativeTools` separately for read-only reviewers. A managed skill in a selected tool policy needs both a valid skill binding and permission to use `activate_skill`. Four consecutive identical tool errors with the same arguments in an AW Pi turn trigger `AWPI_REPEATED_TOOL_FAILURE` and stop automatic replay. Check previous writes before reassigning.
 
+## Recover a team task and verify its files
+
+Give the lead access to `dispatch_task`, `supersede_task` and `complete_task` in a test session. Allow both workers to submit results and all participants to use `send_message_to_agent`. Check the actual tool lists for native and MCP clients. Older allowlists that omit the replacement tool still permit initial assignments. If recovery is blocked, report it and check permissions.
+
+### Submit a goal with a file manifest
+
+Choose an active session with a dedicated working directory. Replace the channel, session and worker IDs with real values and submit the following body to `POST /api/workshop/channels/:id/sessions/:sid/tasks`.
+
+```json
+{
+  "title": "Build an offline scorekeeper and test increment, undo and reset",
+  "description": "The developer builds index.html. The reviewer tries the controls and records the results in checks.json. The lead checks both files and the results.",
+  "mode": "goal",
+  "modeConfig": {
+    "requiredWorkerIds": ["developer-id", "reviewer-id"],
+    "requireHandoffAck": true,
+    "deliveryFiles": ["index.html", "checks.json"]
+  }
+}
+```
+
+`modeConfig.deliveryFiles` is optional. Use it on a session `goal` root that requires deliverables. It cannot be combined with `industrialHandover` or `no-deliverable`. List 1 to 24 unique paths relative to the working directory, each up to 240 characters. Files must be nonempty, regular and stable during reads. The limits are 1 MiB per file and 8 MiB total. Text must contain more than whitespace and JSON must parse.
+
+### Recover from a failed assignment
+
+1. Check `get_task_details`, previous writes and the activity log. Stop automatic retries on `AWPI_OUTPUT_LIMIT` or `AWPI_REPEATED_TOOL_FAILURE` and have an operator review completed actions.
+2. If recovery is available, check the remaining budget. If no suitable follow-up exists, use `dispatch_task` once to assign the missing work to the same worker under the same root. An earlier delivery cannot cover a later failure.
+3. As the lead, link the branches with `supersede_task(task_id=failed_id, replacement_task_id=revision_id)`. The failed task stays on record and the attempt still counts toward the budget. Wait for formal delivery and check the handoff replies before closing the root. Report a blocker if no suitable replacement exists and the budget is exhausted.
+
+Team goal messages can trigger work only on a unique, valid assignment for the recipient. Messages for workers who have finished or have multiple candidate assignments are archived. Create a formal task if more work is needed. Ordinary session chat remains available separately.
+
+### Acceptance checklist
+
+1. In an isolated test directory, omit `checks.json` or supply invalid JSON. Verify that normal completion is blocked. Supply the real report, check formal delivery by both workers and confirm the lead replied to each handoff. Send a confirmation to a worker who has finished and check that it did not start a new turn.
+2. After normal completion, inspect paths, byte counts and SHA-256 digests in the `file-delivery` artifact. As a user with session management access, request `GET /api/workshop/tasks/:id?channelId=...&verifyDelivery=1` while the session is still active. Replace `:id` with the root task ID and `...` with the channel ID.
+3. Expect `deliveryCheck.matches` to be `true` initially. Keep a copy, edit `index.html` in the test directory and check again. Expect `matches` to be `false` and `changed` to include that path. Verification preserves the original completion record. Restore the file, open the scorekeeper and test increment, undo and reset separately. Matching files alone cannot establish functional correctness.
+
 ## Inspect a production line from Chat
 
 1. Create a channel in integrated mode and select a line you can access. Leave it blank to link one later in channel settings.

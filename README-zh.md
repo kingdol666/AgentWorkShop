@@ -30,7 +30,9 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.13（已发布 2027-01-01）**。[下载 Windows 安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.13).
+当前源码版本：**v0.39.14（已发布 2027-01-01）**。[下载最近公开发行的安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.14)。
+
+**0.39.14 更新**　[团队任务恢复与文件验收](./docs/site/guide/channels-sessions.md)支持显式替代失败分支，按任务隔离协作消息，并可在结案后复核指定文件。
 
 **0.39.13 更新**　[团队交接确认](./docs/site/guide/channels-sessions.md)可按任务启用。工业交班区分历史统计、实时读数与稳态策略。详见[产线交班](./docs/site/guide/settling.md)。
 

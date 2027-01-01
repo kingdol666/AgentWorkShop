@@ -21,6 +21,43 @@ DSH 和 Hermes 通过 ACP 的 `session/new` 接收会话级 stdio MCP 配置。�
 
 为不同请求使用不同的 `clientTaskId`，重试同一请求时保持不变。为只读复核员单独配置 `nativeTools`。选定工具策略下，受管手册需同时绑定有效 Skill 并允许 `activate_skill`。AW Pi 在一次回合中连续四次以相同参数得到相同工具错误时，报告 `AWPI_REPEATED_TOOL_FAILURE` 并停止自动重放。重新派发前请确认已经产生的写入。
 
+## 团队任务恢复与文件验收
+
+在测试会话中为负责人配置 `dispatch_task`、`supersede_task` 和 `complete_task`。为两名成员配置交付权限，双方都要能使用 `send_message_to_agent`。分别检查原生工具和 MCP 实际可用的清单。若旧白名单缺少替代工具，首次正常派单仍可进行，但失败后请先报告阻塞并检查授权。
+
+### 提交一个可复核的目标
+
+选择有独立工作目录的活动会话。用实际频道、会话和成员 ID 替换示例值，通过 `POST /api/workshop/channels/:id/sessions/:sid/tasks` 提交目标。工作目录下的文件名可按项目需要修改。
+
+```json
+{
+  "title": "制作离线计分器并测试加分、撤销和重置",
+  "description": "开发成员负责 index.html，复核成员实际操作并把结果写入 checks.json。负责人核对文件和测试结果。",
+  "mode": "goal",
+  "modeConfig": {
+    "requiredWorkerIds": ["developer-id", "reviewer-id"],
+    "requireHandoffAck": true,
+    "deliveryFiles": ["index.html", "checks.json"]
+  }
+}
+```
+
+`modeConfig.deliveryFiles` 可省略。它适用于需要交付物的会话 `goal` 根任务，不能与 `industrialHandover` 或 `no-deliverable` 同用。指定 1 至 24 条不重复的工作目录相对路径，每条最多 240 个字符。文件须为可稳定读取的非空普通文件，单个最多 1 MiB，合计最多 8 MiB。文本不能只有空白，JSON 必须能解析。
+
+### 失败后如何继续
+
+1. 先用 `get_task_details` 查失败原因，核对已写文件与执行记录。遇到 `AWPI_OUTPUT_LIMIT` 或 `AWPI_REPEATED_TOOL_FAILURE` 时停止自动重试，由人工检查已执行的操作。
+2. 在允许恢复的情况下，负责人检查剩余名额。没有现成的修订任务时，在同一根任务下用 `dispatch_task` 向原成员补派一次，说明缺口。先前完成的旧任务不能覆盖后续失败。
+3. 负责人用 `supersede_task(task_id=失败任务ID, replacement_task_id=修订任务ID)` 明确关联。原任务保持失败，替代不会返还名额。等待修订任务正式交付，核对交接回复后再验收。预算耗尽且没有合格替代任务时报告阻塞，避免改标题重派。
+
+团队目标中的协作消息只在接收方有唯一匹配且有效的任务时触发执行。成员已交付或有多项候选任务时，消息只归档。看到归档提示后，如确需返工，请创建正式任务。会话里的普通聊天仍可独立使用。
+
+### 验收步骤
+
+1. 在隔离的测试目录中暂时缺少 `checks.json` 或写入无效 JSON，确认正常结案受阻。补齐实际报告，确认每名指定成员都正式交付且负责人回复了各自的交接消息。向已交付成员发送确认，检查记录中没有因此出现新的执行回合。
+2. 正常完成后，查看 `file-delivery` 成果中的路径、字节数和 SHA-256。用有会话管理权限的用户身份，在会话仍活跃时请求 `GET /api/workshop/tasks/:id?channelId=...&verifyDelivery=1`。将 `:id` 替换为根任务 ID，`...` 替换为频道 ID。
+3. 首次复核应得到 `deliveryCheck.matches` 为 `true`。保留一份副本，修改测试目录中的 `index.html` 再复核，预期 `matches` 为 `false`，`changed` 包含该路径。复核不会覆盖结案记录。恢复原文件后，另行打开计分器测试加分、撤销和重置。文件一致性本身无法证明功能正确。
+
 ## 从对话进入工业巡检
 
 1. 在工作区选择「新建 Channel」，切换到「产线集成」。搜索并选择有访问权限的产线。留空时可稍后在频道设置里绑定。
