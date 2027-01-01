@@ -40,5 +40,8 @@ export default defineApiHandler(async (event) => {
   if (!manager.canReadWorkProjectTask(task.channelId, task, user)) {
     throw new AppError(404, 'NOT_FOUND', `任务不存在: ${taskId}`)
   }
+  if (getQuery(event).verifyDelivery === '1') {
+    return { ...task, deliveryCheck: manager.verifyTaskDelivery(task, user) }
+  }
   return task
 })

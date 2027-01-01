@@ -216,6 +216,15 @@ function parsePath(value: unknown, acceptRoot: boolean): string[] {
   return segments
 }
 
+/** Submission must apply the same exclusions as the workspace reader, even before the file exists. */
+export function isWorkspaceFilePath(value: string): boolean {
+  try {
+    parsePath(value, false)
+    return true
+  }
+  catch { return false }
+}
+
 function lookupEntry(root: string, segments: string[], kind: 'file' | 'directory'): { absolute: string, stats: Stats } {
   try {
     let absolute = root
@@ -574,6 +583,19 @@ function decodeBase64Document(value: unknown): Buffer {
   }
   if (bytes.length > MAX_WORKSPACE_BINARY_BYTES) throw unsupported()
   return bytes
+}
+
+/** Read a bounded, stable version without exposing file contents in the task ledger. */
+export function workspaceDeliveryRevision(root: string, path: string, maxBytes: number) {
+  const segments = parsePath(path, false)
+  const raw = readStableRaw(root, segments, maxBytes)
+  if (!raw.bytes.length) throw unsupported()
+  if (editableName(segments.at(-1)!) || PREVIEW_EXTENSIONS.has(extname(path).toLowerCase())) {
+    const text = decodeText(raw.bytes)
+    if (!text.trim()) throw unsupported()
+    if (extname(path).toLowerCase() === '.json') JSON.parse(text)
+  }
+  return { path, bytes: raw.bytes.length, sha256: raw.revision }
 }
 
 export interface WorkspaceFileResult {

@@ -150,6 +150,9 @@ export abstract class TaskEngineCreate extends TaskEngineUpdate {
   ): WorkspaceTask {
     // TaskEngine is the common dispatch boundary for recovery holds.
     parent = this.requireTask(parent.id)
+    if (extractTaskMode(input)?.config.deliveryFiles) {
+      throw new AppError(400, 'INVALID_DELIVERY_SCOPE', '子任务不能声明根任务的交付文件清单。')
+    }
     assertNotLegacyRecoveryHeld(parent)
     if (this.isLegacyRecoveryBlocked(parent.id)) {
       throw new AppError(409, 'LEGACY_EXECUTION_RECOVERY_REQUIRED', `Task ${parent.id} is blocked by an earlier recovery hold`)

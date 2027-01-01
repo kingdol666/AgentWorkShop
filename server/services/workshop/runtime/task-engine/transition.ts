@@ -89,6 +89,8 @@ export abstract class TaskEngineTransition extends TaskEngineCreate {
     switch (event.kind) {
       case 'artifact': {
         const { artifact, append, totalChunks } = event
+        // Only the completion gate can create a workspace verification record.
+        if (artifact.name === 'file-delivery') return
         const artifacts = [...task.artifacts]
         let progress = task.progress
         if (append) {
