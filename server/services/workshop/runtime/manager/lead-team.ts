@@ -6,7 +6,7 @@ import { ManagerAdminAgents, assertPrefabBindingActiveAtWrite } from './admin-ag
 import type { AgentInfo, CreateTeamMemberInput, TeamMemberView, UpdateTeamMemberPatch } from '../../agents/agent-interface'
 import { AppError } from '../../../../utils/errors'
 import { DEFAULT_HARNESS_ID } from '../../../../../shared/harness-defaults'
-import { instanceToAgentInfo, KNOWN_HARNESSES, log, rowToTask } from './helpers'
+import { instanceToAgentInfo, KNOWN_HARNESSES, log, resolveSessionClone, rowToTask } from './helpers'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import { workshopSettings } from '../../settings'
 import { createAgentPrefabService, parseAgentPrefabBinding } from '../../agent-prefabs/service'
@@ -14,8 +14,8 @@ import { prefabBlockedReason, resolveRuntimeForAgent } from '../../agent-prefabs
 import type { ChannelAgentRow, ChannelRow } from '../../db/database/rows'
 import { withTransaction } from '../../db/transaction'
 import { checkToolAgainstScope } from '../permission-scope'
-import { createChannelSessionRepo } from '../../db/channel-session.repo'
-import { isUnclosedSessionClone } from '../../agents/session-clone'
+import { parseJson } from '../../db/database'
+import { activeSessionOfMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
 import { prefabBindingVersionOf } from '../../db/channel-agent.repo'
 
 function isCurrentLead(channel: ChannelRow, caller: ChannelAgentRow): boolean {
@@ -66,9 +66,27 @@ export abstract class ManagerLeadTeam extends ManagerAdminAgents {
   async listTeamMembers(channelId: string, callerAgentId: string): Promise<TeamMemberView[]> {
     const caller = this.requireMember(channelId, callerAgentId)
     const channel = this.requireChannelRow(channelId)
-    const canManage = isCurrentLead(channel, caller) && checkToolAgainstScope(this.activeScopeOf(callerAgentId), 'update_team_agent').allowed
-    const sessions = canManage ? createChannelSessionRepo(this.deps.db).listByChannel(channelId) : []
-    return this.deps.repos.channelAgents.listByChannel(channelId).map((row) => {
+    const sessions = this.listChannelSessions(channelId)
+    const scoped = !!(caller.sessionId || caller.cloneOfAgentId || caller.sessionRole)
+      || caller.name.includes(SESSION_MARKER) || isUnclosedSessionClone(sessions, caller.id)
+    const canManage = !scoped && isCurrentLead(channel, caller) && checkToolAgainstScope(this.activeScopeOf(callerAgentId), 'update_team_agent').allowed
+    let members = this.deps.repos.channelAgents.listByChannel(channelId)
+    if (scoped) {
+      // Match A2A's unique active membership. Never fall back to the channel on a stale clone.
+      const session = activeSessionOfMember(sessions, caller.id)
+      if (!session || session.archivedAt || channel.enabled !== 1 || caller.enabled !== 1 || caller.sessionId !== session.id) {
+        throw new AppError(403, 'SESSION_MEMBER_SCOPE_MISMATCH', '当前成员不在可用会话中，无法读取团队名单')
+      }
+      const map = parseJson<Record<string, string>>(session.memberMapJson, {})
+      members = members.filter(row => row.enabled === 1 && row.sessionId === session.id
+        && (row.sessionRole === 'lead' || row.sessionRole === 'worker')
+        && (!row.cloneOfAgentId || map[row.cloneOfAgentId] === row.id)
+        && resolveSessionClone(map, row.id) === row.id && activeSessionOfMember(sessions, row.id)?.id === session.id)
+      if (!members.some(row => row.id === caller.id)) {
+        throw new AppError(403, 'SESSION_MEMBER_SCOPE_MISMATCH', '当前成员已不在会话名单中')
+      }
+    }
+    return members.map((row) => {
       const manageable = canManage && isCreatedWorker(row, callerAgentId) && !isUnclosedSessionClone(sessions, row.id)
       let prefabBinding: TeamMemberView['prefabBinding'] = null
       try {
@@ -76,7 +94,8 @@ export abstract class ManagerLeadTeam extends ManagerAdminAgents {
         if (binding) prefabBinding = { prefabId: binding.prefabId, revision: binding.revision, contentHash: binding.contentHash }
       }
       catch { /* 损坏的绑定由执行面拒绝，不应导致全员名单不可读。 */ }
-      return { id: row.id, name: row.name, role: row.role as AgentInfo['role'], harness: row.harness, enabled: row.enabled, prefabBinding, prefabBindingVersion: prefabBindingVersionOf(row.prefabBindingJson), manageable, protected: !manageable }
+      const role = (scoped ? row.sessionRole : row.role) as AgentInfo['role']
+      return { id: row.id, name: row.name, role, harness: row.harness, enabled: row.enabled, prefabBinding, prefabBindingVersion: prefabBindingVersionOf(row.prefabBindingJson), manageable, protected: !manageable }
     })
   }
 
