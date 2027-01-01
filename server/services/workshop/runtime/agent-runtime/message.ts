@@ -590,11 +590,13 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
               // A file-gated attempt must not persist fallback text before verification.
               // For existing tasks retain the normal artifact event and its progress notification.
               const checkFiles = extractTaskMode(current)?.config.deliveryFiles
-              const fallback = deliverable ? undefined : {
-                artifactId: randomUUID(),
-                name: 'deliverable',
-                parts: [{ text: fallbackText.slice(0, 20_000) }],
-              }
+              const fallback = deliverable
+                ? undefined
+                : {
+                    artifactId: randomUUID(),
+                    name: 'deliverable',
+                    parts: [{ text: fallbackText.slice(0, 20_000) }],
+                  }
               if (fallback && !checkFiles) {
                 this.deps.taskEngine.applyEvent(taskId, { kind: 'artifact', artifact: fallback, lastChunk: true, totalChunks: 1 }, fence)
               }
