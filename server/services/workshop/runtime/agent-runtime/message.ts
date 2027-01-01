@@ -7,6 +7,8 @@ import type { A2AMessage } from '../../types/a2a'
 import { withSessionAttachmentText } from '../../sessions/chat-attachments'
 import { withSessionWorkspaceContextText, withSessionWorkspaceMentionsText } from '../../sessions/workspace-context'
 import type { AgentContextStats, AgentStatusView, WorkspaceTask } from '../../types/task'
+import { AppError } from '../../../../utils/errors'
+import { extractTaskMode } from '../execution-mode'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
@@ -585,22 +587,33 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             // 取消/超时可能在 harness 收尾期间先把任务推进到终态;终态任务不得隐式完成。
             const current = this.deps.taskEngine.get(taskId)
             if (current && current.assigneeId === this.agentId && current.state === 'WORKING') {
-              if (!deliverable) {
-                // 回合最终文本 → 平台代录交付物(与 complete_task 的 deliverable 同构)
-                this.deps.taskEngine.applyEvent(taskId, {
-                  kind: 'artifact',
-                  artifact: {
+              // A file-gated attempt must not persist fallback text before verification.
+              // For existing tasks retain the normal artifact event and its progress notification.
+              const checkFiles = extractTaskMode(current)?.config.deliveryFiles
+              const fallback = deliverable
+                ? undefined
+                : {
                     artifactId: randomUUID(),
                     name: 'deliverable',
                     parts: [{ text: fallbackText.slice(0, 20_000) }],
-                  },
-                  lastChunk: true,
-                  totalChunks: 1,
-                }, fence)
+                  }
+              if (fallback && !checkFiles) {
+                this.deps.taskEngine.applyEvent(taskId, { kind: 'artifact', artifact: fallback, lastChunk: true, totalChunks: 1 }, fence)
               }
-              const latest = this.deps.taskEngine.get(taskId)
-              if (latest && latest.assigneeId === this.agentId && latest.state === 'WORKING') {
-                const completed = this.deps.taskEngine.complete(taskId)
+              let completed: WorkspaceTask | undefined
+              try {
+                const latest = this.deps.taskEngine.get(taskId)
+                if (latest?.state === 'WORKING' && latest.assigneeId === this.agentId && this.assignmentFenceOk(taskId, fence)) {
+                  completed = this.deps.taskEngine.complete(taskId, checkFiles && fallback ? [fallback] : undefined)
+                }
+              }
+              catch (err) {
+                if (!(err instanceof AppError) || !checkFiles) throw err
+                const event = { kind: 'error' as const, error: { code: err.code, message: err.message } }
+                this.deps.taskEngine.applyEvent(taskId, event, fence)
+                this.emitExternal(event)
+              }
+              if (completed) {
                 this.emitExternal({
                   kind: 'status',
                   status: {

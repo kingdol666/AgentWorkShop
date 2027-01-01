@@ -5,6 +5,7 @@
 import { ManagerChannelTemplates } from './channel-templates'
 import { parseTargetBand } from '../../verify/goal-completion'
 import { handoverInstructions } from '../../verify/industrial-handover'
+import { deliveryFilesSchema, verifyDelivery } from '../../verify/file-delivery'
 import { resolveObservation, prepareHandover } from '../../verify/industrial-handover-runtime'
 import type { A2AArtifact, Part } from '../../types/a2a'
 import { TERMINAL_TASK_STATES } from '../../types/task'
@@ -34,6 +35,15 @@ import { activeSessionOfMember } from '../../agents/session-clone'
 import { RECOVERY_BRIEF, recoveryBlocker } from './worker-recovery'
 
 export abstract class ManagerTasks extends ManagerChannelTemplates {
+  verifyTaskDelivery(task: WorkspaceTask, actor: { id: string, role: string }) {
+    const paths = extractTaskMode(task)?.config.deliveryFiles
+    if (!task.sessionId || task.parentId || !paths) {
+      throw new AppError(409, 'DELIVERY_NOT_RECORDED', '此任务没有指定需要复核的文件。')
+    }
+    this.requireSessionManageable(task.channelId, task.sessionId, actor)
+    return verifyDelivery(this.taskDeliveryRoot(task.channelId, task.sessionId), task, paths)
+  }
+
   /** 任务配置只能引用执行单元内的 worker。将基础 id 固定到本会话实例，禁止改投其他会话。 */
   private resolveModeWorkers(
     channelId: string, sessionId: string | null, memberMap: Record<string, string>,
@@ -183,7 +193,15 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       throw new AppError(400, 'INVALID_HANDOVER', '请通过 modeConfig.industrialHandover 提交工况交班配置。')
     }
     const handover = input.modeConfig?.industrialHandover
-    const mode = input.mode ?? (input.modeConfig?.requiredWorkerIds || handover ? 'goal' : undefined)
+    const files = input.modeConfig?.deliveryFiles
+    const mode = input.mode ?? (input.modeConfig?.requiredWorkerIds || handover || files ? 'goal' : undefined)
+    if (files !== undefined) {
+      if (!sessionId || mode !== 'goal' || handover || input.modeConfig?.completionPolicy === 'no-deliverable'
+        || !deliveryFilesSchema.safeParse(files).success) {
+        throw new AppError(400, 'INVALID_DELIVERY_SCOPE', '请在独立的会话 goal 任务中指定有效的交付文件清单。')
+      }
+      this.taskDeliveryRoot(input.channelId, sessionId)
+    }
     if (handover) {
       if (mode !== 'goal' || input.modeConfig?.completionPolicy === 'no-deliverable') {
         throw new AppError(400, 'INVALID_HANDOVER', '工况交班只支持需交付的 goal 根任务。')
@@ -197,6 +215,9 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const description = mode
       ? encodeTaskMode(mode, config, input.description ?? '')
       : input.description
+    if (!files && extractTaskMode({ description })?.config.deliveryFiles) {
+      throw new AppError(400, 'INVALID_DELIVERY_SCOPE', '请使用 modeConfig.deliveryFiles 指定交付文件。')
+    }
     // 预算:人类入口可显式声明 budget_minutes —— 多阶段/HITL 工业链路在 15min
     // 默认预算下会被处决(2026-11-29 实测:90min 种子任务因 zod strip 仍按默认执行)。
     // 未声明沿用 root_timeout_ms;上限 6h 防滥用。
@@ -252,6 +273,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     const parts = input.parts?.length ? [...input.parts] : [{ text: brief }]
     const instructions = collaborationInstructions(mode === 'pipeline' ? { stages: config.stages } : { requiredWorkerIds: config.requiredWorkerIds, requireHandoffAck: config.requireHandoffAck })
     if (instructions) parts.push({ text: instructions })
+    if (files) parts.push({ text: `完成前逐项核对会话工作区内的文件：${JSON.stringify(files)}。提交后由平台核验并记录文件摘要。如需修订请使用正式任务。` })
     if (config.requiredWorkerIds?.length && assigneeRow) {
       const blocker = recoveryBlocker(this.deps.db, assigneeRow)
       parts.push({ text: blocker ? `${blocker}可正常首次派发。若成员失败请报告阻塞，不要改标题重派。` : RECOVERY_BRIEF })
@@ -717,7 +739,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       ...(input.artifacts ?? []).map(a => a.artifactId),
     ])
     for (const artifact of completed.artifacts) {
-      if ((isGoalSummaryArtifact(artifact) || (handover && artifact.metadata?.['x-aw-handover'])) && !knownIds.has(artifact.artifactId)) {
+      if ((isGoalSummaryArtifact(artifact) || artifact.name === 'file-delivery' || (handover && artifact.metadata?.['x-aw-handover'])) && !knownIds.has(artifact.artifactId)) {
         this.runtimeOf(channelId, callerAgentId)?.emitExternal({ kind: 'artifact', artifact }, callerAgentId)
       }
     }

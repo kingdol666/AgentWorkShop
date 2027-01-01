@@ -9,6 +9,7 @@ import type { WorkspaceTask } from '../../types/task'
 import { AWPI_OUTPUT_LIMIT, AWPI_REPEATED_TOOL_FAILURE } from '../../types/task'
 import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
+import { extractTaskMode } from '../execution-mode'
 import { workshopSettings } from '../../settings'
 import { DEFAULT_ROOT_TIMEOUT_MS } from '../../../../../shared/config/workshop-defaults'
 import { declaredRootBudgetMs } from '../task-engine/root-budget'
@@ -170,6 +171,9 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
     // 预算被丢弃;改为「声明了预算就给 deadline」,未声明保持原语义。
     const budgetMs = declaredRootBudgetMs(input.budgetMinutes)
       ?? Math.max(10_000, Number(workshopSettings().root_timeout_ms ?? DEFAULT_ROOT_TIMEOUT_MS))
+    if (extractTaskMode(input)?.config.deliveryFiles) {
+      throw new AppError(400, 'INVALID_DELIVERY_SCOPE', '交付文件清单只能由会话用户通过 modeConfig 指定。')
+    }
     const isModeDescription = /^\[mode:(goal|loop|pipeline)\]/.test(input.description ?? '')
     const deadlineAt = !isModeDescription || input.budgetMinutes != null
       ? new Date(Date.now() + Math.max(10_000, budgetMs)).toISOString()

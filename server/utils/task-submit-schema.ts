@@ -7,6 +7,7 @@
  */
 import { z } from 'zod'
 import { handoverSchema } from '../services/workshop/verify/industrial-handover'
+import { deliveryFilesSchema } from '../services/workshop/verify/file-delivery'
 import type { Part } from '../services/workshop/types/a2a'
 import { workspaceMentionsInputSchema } from '../services/workshop/sessions/workspace-context'
 import { requiredWorkerIdsSchema, stagesSchema } from '../services/workshop/runtime/execution-mode'
@@ -43,6 +44,7 @@ export const submitTaskSchema = z.object({
   parts: z.array(partSchema).optional(),
   mode: z.enum(['goal', 'loop', 'pipeline']).optional(),
   modeConfig: z.object({
+    deliveryFiles: deliveryFilesSchema.optional(),
     industrialHandover: handoverSchema.optional(),
     intervalMs: z.number().int().min(100).max(86_400_000).optional(),
     maxIterations: z.number().int().min(1).max(10_000).optional(),

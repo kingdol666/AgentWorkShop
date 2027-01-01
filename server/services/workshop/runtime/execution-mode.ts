@@ -15,12 +15,15 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { handoverSchema, type IndustrialHandover } from '../verify/industrial-handover'
+import { deliveryFilesSchema } from '../verify/file-delivery'
 import type { ExecutionMode } from '../agents/agent-interface'
 import type { WorkspaceTask } from '../types/task'
 import type { A2AArtifact } from '../types/a2a'
 
 /** 模式配置 */
 export interface ModeConfig {
+  /** Session goal: workspace-relative files to verify at completion. */
+  deliveryFiles?: string[]
   industrialHandover?: IndustrialHandover
   /** loop: 循环间隔 ms(默认 60000;前端秒输入 ×1000,zod 下限 100) */
   intervalMs?: number
@@ -124,6 +127,11 @@ function parseModeConfig(desc: string, mode: ExecutionMode): ModeConfig {
       }
       catch { /* Legacy free text has no authority to grant a handover. */ }
     }
+    const delivery = desc.match(/^\[mode:goal\](?:\[required-workers:[^\]]*\](?:\[handoff-ack\])?)?\[delivery-files:([^\]]*)\]/)
+    if (delivery) {
+      const result = deliveryFilesSchema.safeParse(parseList(delivery[1]!))
+      if (result.success) config.deliveryFiles = result.data
+    }
     // goalCriteria 从 description 中 [criteria:...] 提取
     const criteriaMatch = desc.match(/\[criteria:([^\]]+)\]/)
     config.goalCriteria = criteriaMatch?.[1]?.trim()
@@ -169,6 +177,9 @@ export function encodeTaskMode(mode: ExecutionMode, config: ModeConfig, descript
   if (mode === 'goal' && config.requiredWorkerIds?.length) {
     parts.push('[required-workers:' + encodeList(config.requiredWorkerIds) + ']')
     if (config.requireHandoffAck) parts.push('[handoff-ack]')
+  }
+  if (mode === 'goal' && config.deliveryFiles) {
+    parts.push('[delivery-files:' + encodeList(deliveryFilesSchema.parse(config.deliveryFiles)) + ']')
   }
   if (mode === 'goal' && config.industrialHandover) {
     parts.push('[handover:' + Buffer.from(JSON.stringify(handoverSchema.parse(config.industrialHandover))).toString('base64url') + ']')

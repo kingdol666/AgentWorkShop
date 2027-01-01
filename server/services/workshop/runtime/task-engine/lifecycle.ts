@@ -4,6 +4,7 @@
  */
 import { TaskEngineTransition } from './transition'
 import { hasHandover } from '../../verify/industrial-handover'
+import { fileDeliveryArtifact } from '../../verify/file-delivery'
 import { randomUUID } from 'node:crypto'
 import type { A2AArtifact } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
@@ -53,6 +54,9 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
     const children = this.repos.tasks.listChildrenMeta(task.channelId, task.id)
     const allArtifacts = [...task.artifacts, ...(artifacts ?? [])]
     const modeInfo = extractTaskMode(task)
+    if (allArtifacts.some(item => item.name === 'file-delivery')) {
+      throw new AppError(409, 'RESERVED_DELIVERY_ARTIFACT', '文件清单由平台在结案时自动生成。')
+    }
     if (modeInfo?.config.industrialHandover && !hasHandover(task.id, artifacts)) {
       throw new AppError(409, 'HANDOVER_REQUIRED', '工况交班须由受信会话通过 complete_task 获取当前样本与台账。')
     }
@@ -144,6 +148,12 @@ export abstract class TaskEngineLifecycle extends TaskEngineTransition {
           modeInfo.config.goalCriteria ?? '任务描述中的需求已全部完成',
         )]
       }
+    }
+    // All completion paths converge here. Check after evidence gates, before changing progress or state.
+    if (modeInfo?.config.deliveryFiles) {
+      if (task.parentId || !task.sessionId) throw new AppError(409, 'INVALID_DELIVERY_SCOPE', '仅会话根任务可以验收文件。')
+      const receipt = fileDeliveryArtifact(this.hooks?.deliveryRoot?.(task), modeInfo.config.deliveryFiles)
+      artifacts = [...(artifacts ?? []), receipt]
     }
     // 先置进度 100 再迁移:transition 广播的 task.status 帧直接携带 100,前端实体一次对齐
     // (若先迁移后补进度,状态帧读到的是完成前进度,补写又无广播 → 前端进度滞后)

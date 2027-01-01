@@ -31,6 +31,9 @@ import { fenceToMetadata } from '../task-engine/lease'
 import { memorySettings, retentionSettings, channelMemoryDigestEnabled } from '../../settings'
 import { parseJson } from '../../db/database'
 import { createChannelSessionRepo } from '../../db/channel-session.repo'
+import { isWorkProjectSession, requireBoundWorkProjectRoot } from '../../sessions/work-project-policy'
+import { isAbsolute, parse, resolve } from 'node:path'
+import { requireManagedSessionWorkDirectory, requireSessionWorkProjectRoot } from '../../sessions/work-directory'
 import { AppError } from '../../../../utils/errors'
 import { reflectExperience } from '../memory/reflector'
 import { recordParameterClaim } from '../../experience/claims'
@@ -102,6 +105,20 @@ const OUTBOX_COMPENSATION_MS = 30_000
 const CHAT_DELIVERY_RECOVERY_MS = 15_000
 
 export abstract class ManagerState extends ManagerContracts {
+  /** Resolve the same trusted workspace as runtime-wiring. A missing session never falls back to cwd. */
+  protected taskDeliveryRoot(channelId: string, sessionId: string): string {
+    const session = createChannelSessionRepo(this.deps.db).findById(sessionId)
+    if (!session || session.channelId !== channelId || session.status !== 'active' || session.archivedAt) {
+      throw new AppError(409, 'DELIVERY_WORKSPACE_REQUIRED', '文件验收需要活动中的本频道会话。')
+    }
+    if (isWorkProjectSession(session)) return requireBoundWorkProjectRoot(this.deps.db, session, this.deps.dataDir)
+    if (session.workDirectoryMode === 'managed') return requireManagedSessionWorkDirectory(this.deps.dataDir, session)
+    const dir = this.channelWorkspace(channelId)
+    const root = requireSessionWorkProjectRoot(isAbsolute(dir) ? resolve(dir) : undefined)
+    if (parse(root).root === root) throw new AppError(409, 'DELIVERY_WORKSPACE_REQUIRED', '请为交付指定独立工作目录。')
+    return root
+  }
+
   protected channels = new Map<string, ChannelRuntime>()
   /** 键 = runtimeKey(channelId, 实例 id);每个实例一个独立运行时 */
   protected agentIndex = new Map<string, AgentRuntime>()
@@ -767,6 +784,7 @@ export abstract class ManagerState extends ManagerContracts {
           if (cr?.scheduler) cr.scheduler.wake()
           else if (e.state === 'SUBMITTED' || e.state === 'ASSIGNED') ((this as unknown) as { ensureChannelActive: (channelId: string) => void }).ensureChannelActive(e.channelId)
         },
+        deliveryRoot: task => task.sessionId ? this.taskDeliveryRoot(task.channelId, task.sessionId) : undefined,
         resolveSessionAssignee: (task, agentId) => {
           if (!task.sessionId) return agentId
           const session = createChannelSessionRepo(this.deps.db).findById(task.sessionId)

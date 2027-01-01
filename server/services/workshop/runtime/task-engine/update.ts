@@ -44,6 +44,10 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
       if (typeof patch.description !== 'string') throw new AppError(400, 'VALIDATION_ERROR', 'description 必须是字符串')
       if (patch.description.length > 20_000) throw new AppError(400, 'VALIDATION_ERROR', 'description 超过 20000 字符上限')
     }
+    if (patch.description !== undefined && patch.description !== task.description
+      && (extractTaskMode(task)?.config.deliveryFiles || extractTaskMode(patch)?.config.deliveryFiles)) {
+      throw new AppError(409, 'TASK_MODE_LOCKED', '已指定的文件交付清单不能通过修改正文替换。')
+    }
     if ((extractTaskMode(task)?.config.industrialHandover || extractTaskMode(patch)?.config.industrialHandover)
       && ((patch.description !== undefined && patch.description !== task.description)
         || (patch.title !== undefined && patch.title !== task.title))) {
