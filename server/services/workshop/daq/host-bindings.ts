@@ -12,6 +12,7 @@ import { deviceScenePayload, getDeviceTwinRepo } from '../assets/device-twin.rep
 import { bumpTaggedSamples, getAllActiveLineRuns, getSamplingLineRun } from '../dcw/line-run'
 import { getDcwLineRepo } from '../dcw/dcw-line.repo'
 import { getDcwRecipeRepo } from '../dcw/dcw-recipe.repo'
+import { fieldSampleIssue } from '../dcw/recipe-write-guard'
 import { bindDaqBroadcast } from './daq-controller'
 import { bindDaqHostPorts, type ActiveRunSnapshot, type DaqHostPorts } from './host-ports'
 
@@ -42,6 +43,7 @@ const telemetryImpl: DaqHostPorts['telemetry'] = {
 }
 
 const lineRunImpl: DaqHostPorts['lineRun'] = {
+  fieldSampleIssue,
   activeRun(lineId): ActiveRunSnapshot | null {
     const run = getSamplingLineRun(lineId ?? undefined)
     return run ? { lineId: run.lineId, runId: run.runId, recipeId: run.recipeId, productId: run.productId } : null

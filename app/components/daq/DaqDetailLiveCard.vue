@@ -74,8 +74,13 @@ function publishLabel(v: number | null): string {
           <dd>{{ publishLabel(node.publishIntervalMs) }}</dd>
         </div>
         <div>
-          <dt>{{ $t('daqDetail.k3x5tpx006') }}</dt>
-          <dd>{{ node.warnLow ?? '-∞' }} ~ {{ node.warnHigh ?? '+∞' }}</dd>
+          <dt>{{ node.normalValues?.length ? $t('daqDetail.discreteCodes') : $t('daqDetail.k3x5tpx006') }}</dt>
+          <dd v-if="node.normalValues?.length">
+            {{ node.normalValues.join(' · ') }}
+          </dd>
+          <dd v-else>
+            {{ node.warnLow ?? '-∞' }} ~ {{ node.warnHigh ?? '+∞' }}
+          </dd>
         </div>
         <div>
           <dt>{{ $t('daqDetail.k1hjj0jf007') }}</dt>

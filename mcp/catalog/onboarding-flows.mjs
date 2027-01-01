@@ -256,6 +256,7 @@ async function runProvision(rawArgs, rt) {
         if (nd.holdIntervalMs !== undefined && found.holdIntervalMs !== nd.holdIntervalMs) patch.holdIntervalMs = nd.holdIntervalMs
       }
       else {
+        if (nd.normalValues !== undefined && JSON.stringify(found.normalValues) !== JSON.stringify(nd.normalValues)) patch.normalValues = nd.normalValues
         if (nd.warnLow !== undefined && found.warnLow !== nd.warnLow) patch.warnLow = nd.warnLow
         if (nd.warnHigh !== undefined && found.warnHigh !== nd.warnHigh) patch.warnHigh = nd.warnHigh
         if (nd.intervalMs !== undefined && found.intervalMs !== nd.intervalMs) patch.intervalMs = nd.intervalMs
@@ -276,7 +277,7 @@ async function runProvision(rawArgs, rt) {
       ? cleanObj({
           name: nd.name, lineId, driver: nd.driver, driverConfig, templateRef,
           unit: nd.unit, decimals: nd.decimals ?? 1, min: nd.min, max: nd.max,
-          warnLow: nd.warnLow, warnHigh: nd.warnHigh, intervalMs: nd.intervalMs,
+          normalValues: nd.normalValues, warnLow: nd.warnLow, warnHigh: nd.warnHigh, intervalMs: nd.intervalMs,
           metricRules: nd.metricRules, semantics: nd.semantics, transform: nd.transform,
         })
       : cleanObj({
@@ -1536,6 +1537,7 @@ export function buildOnboardingFlowTools() {
           decimals: i('小数位数(默认 1)'),
           stepLimit: n('DCW 单步限幅(工艺探索/下发安全步长门需要)'),
           holdIntervalMs: n('DCW 保写周期 ms(新建缺省 120000 对齐供给脚本)'),
+          normalValues: { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: 64, uniqueItems: true, description: '离散量正常值列表，例如状态 [3]、跳车码 [0]，不可与预警带并用' },
           warnLow: n('DAQ 预警下限'),
           warnHigh: n('DAQ 预警上限'),
           intervalMs: n('DAQ 采样间隔 ms'),

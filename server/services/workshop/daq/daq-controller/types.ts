@@ -16,6 +16,7 @@ export interface DaqCreateInput {
   max?: number
   warnLow?: number | null
   warnHigh?: number | null
+  normalValues?: number[] | null
   /** 节点级派生指标阈值覆盖（键必须在模板 metrics 内、值必须在节点量程内） */
   metricRules?: Record<string, DaqMetricRuleOverride>
   intervalMs?: number | null
@@ -48,6 +49,7 @@ export interface DaqPatchInput {
   max?: number
   warnLow?: number | null
   warnHigh?: number | null
+  normalValues?: number[] | null
   /** 节点级派生指标阈值覆盖（键必须在模板 metrics 内、值必须在节点量程内） */
   metricRules?: Record<string, DaqMetricRuleOverride>
   intervalMs?: number | null

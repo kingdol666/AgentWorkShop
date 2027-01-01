@@ -70,3 +70,34 @@ test('patch 拒绝把预警带改到量程外', () => {
   const node = ctrl.create({ templateRef: 'daq-temp-tc', driver: 'mock', min: 0, max: 100 })
   assert.throws(() => ctrl.patch(node.id, { warnHigh: 101 }), /不能高于量程上限/)
 })
+
+test('离散码按协议精确匹配，硬限优先，配置重载不丢失', async () => {
+  const { DaqNode } = await import('../server/services/workshop/daq/daq-node')
+  const create = (normalValues: number[]) => ctrl.create({
+    templateRef: 'daq-temp-tc', driver: 'mock', min: 0, max: 65535, normalValues,
+  })
+  const trip = create([0])
+  assert.equal(trip.deriveState(0), 'ok')
+  assert.equal(trip.deriveState(6), 'warn')
+  assert.equal(trip.deriveState(-1), 'alarm')
+  const word = DaqNode.fromRow(create([64, 80]).toRow())
+  assert.equal(word.deriveState(64), 'ok')
+  assert.equal(word.deriveState(72), 'warn')
+  assert.equal(word.deriveState(80), 'ok')
+  for (const codes of [[], [0, 0], [-1], [1.5], [65536]]) assert.throws(() => create(codes), /normalValues/)
+  assert.throws(() => ctrl.patch(trip.id, { warnLow: 5 }), /normalValues/)
+  assert.deepEqual(trip.normalValues, [0])
+  ctrl.patch(trip.id, { normalValues: [3] })
+  assert.equal(trip.deriveState(4), 'warn')
+  assert.equal(trip.deriveState(3), 'ok')
+  assert.throws(() => ctrl.patch(trip.id, { max: 2 }), /normalValues/)
+  assert.equal(trip.max, 65535)
+})
+
+test('单侧良率预警不补出另一侧预警，未配置的模拟量保留原预警带', () => {
+  const input = { templateRef: 'daq-temp-tc', min: 0, max: 100 }
+  const node = ctrl.create({ ...input, warnLow: 97 })
+  assert.equal(node.deriveState(98.8), 'ok')
+  assert.equal(node.deriveState(96.9), 'warn')
+  assert.equal(ctrl.create(input).warnHigh, 92)
+})

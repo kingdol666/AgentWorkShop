@@ -7,7 +7,7 @@ import type { DaqSampleEnvelope } from '../bus/queue-port'
 import type { LruLike } from './types'
 import type { DaqNode } from '../daq-node'
 import { LruMap } from '@/shared/lru.mjs'
-import { TSDB_WRITE_RETRIES } from './helpers'
+import { log, TSDB_WRITE_RETRIES } from './helpers'
 import { markDaqRuntimeFailure } from '../infra'
 import { findDaqTemplate } from '../daq-templates'
 import { getDaqHostPorts } from '../host-ports'
@@ -17,12 +17,33 @@ import { getDcwNodeRepo } from '../../dcw/dcw-node.repo'
 export abstract class DaqControllerTsdbTwin extends DaqControllerSweepAlarms {
   /** 网关消费泵:队列帧按节点分发回其运行时(乱序防御/状态派生/下发门控在 runtime)。
    *  内部采样由运行时复核发起时的归属，外部 /ingest 仍按路由契约接收无批次样本。 */
-  protected onSampleFromQueue(env: DaqSampleEnvelope): void {
+  protected onSampleFromQueue(env: DaqSampleEnvelope): void | Promise<void> {
     this.consumedCount++
     if (!this.running) return
     const rt = this.runtimes.get(env.nodeId)
     if (!rt) return
-    if (rt.onSample(env) === 'late') this.lateDropped++
+    const issue = !env.frame && getDaqHostPorts()?.lineRun.fieldSampleIssue?.(rt.node.lineId, rt.node.id)
+    if (!issue) {
+      if (rt.onSample(env) === 'late') this.lateDropped++
+      return
+    }
+    // 轮询、订阅、外部推送共用此处。快照返回时复核批次及节点代次。
+    const scope = env.scope ?? rt.captureScope()
+    const lineId = rt.node.lineId
+    return issue.catch(() => '场侧通信状态检查失败').then((reason) => {
+      if (!this.running || this.runtimes.get(env.nodeId) !== rt || rt.node.lineId !== lineId
+        || (scope ? !rt.accepts(scope) : rt.captureScope())) {
+        this.lateDropped++
+        return
+      }
+      const changed = rt.node.quality !== 'bad' || rt.node.lastError !== reason
+      const verdict = rt.onSample(env, reason)
+      if (verdict === 'late') this.lateDropped++
+      if (verdict === 'invalid' && changed) this.emitNodeChanged('updated', rt.node)
+    }).catch((err) => {
+      // 队列消费泵仅同步捕获异常，异步检查后的消费错误在此隔离。
+      log.error('[daq] 场侧监测样本消费失败', err)
+    })
   }
 
   /** 单 in-flight 写 + 有限重试:写库中攒批继续,失败保留批退避重试,耗尽丢弃并计数 */

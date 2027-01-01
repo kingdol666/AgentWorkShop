@@ -5,7 +5,8 @@
  * 主资源路径可改不可读 —— 读侧只能拉 /dcw/lines 全量列表再前端筛。
  * 授权与列表同源:产线级读授权(visibleLineIds;admin/editor 全量,普通用户仅授权产线)。
  */
-import { getRouterParam } from 'h3'
+import { getQuery, getRouterParam } from 'h3'
+import { readLineFieldHealth } from '@/server/services/workshop/dcw/recipe-write-guard'
 import { defineApiHandler } from '@/server/utils/response'
 import { resolveUser } from '@/server/api/workshop/caller'
 import { AppError } from '@/server/utils/errors'
@@ -23,5 +24,9 @@ export default defineApiHandler(async (event) => {
   const visible = visibleLineIds(user)
   // 不可见与不存在同码(不泄露未授权产线的存在性)
   if (visible && !visible.has(id)) throw new AppError(404, 'NOT_FOUND', `产线不存在: ${id}`)
+  if (getQuery(event).field === '1') {
+    const { status, state, tripCode } = await readLineFieldHealth(id)
+    return { field: { status, state, tripCode } }
+  }
   return { line, state: ctrl.allLineStates().find(s => s.lineId === id) ?? null }
 })

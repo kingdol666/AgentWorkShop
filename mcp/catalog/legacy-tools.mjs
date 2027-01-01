@@ -136,7 +136,7 @@ function buildLegacyTools() {
     },
     {
       name: 'aw_line_start',
-      description: '产线开跑:按配方逐参数下发并激活打标采集窗。{ lineId, recipeId }(recipe 须属本产线产品)。',
+      description: '开批并激活打标采集窗。显式绑定的运行点已在线时仅接管采集，否则按配方下发。不会自动启机。{ lineId, recipeId }(recipe 须属本产线产品)。',
       inputSchema: obj({ lineId: s('产线 id'), recipeId: s('配方 id') }, ['lineId', 'recipeId']),
       run: async (args, rt) => {
         const r = await rt.callPlatform('POST', `/api/workshop/dcw/lines/${args.lineId}/start`, { recipeId: args.recipeId })
@@ -146,7 +146,7 @@ function buildLegacyTools() {
     },
     {
       name: 'aw_line_stop',
-      description: '停线(停止采集/关闭打标窗)。{ lineId }。',
+      description: '结束批次并停止采集。不会向设备发送停车指令，须独立确认现场状态。{ lineId }。',
       inputSchema: obj({ lineId: s('产线 id') }, ['lineId']),
       run: async (args, rt) => {
         const r = await rt.callPlatform('POST', `/api/workshop/dcw/lines/${args.lineId}/stop`, {})
@@ -301,6 +301,7 @@ function buildLegacyTools() {
         name: s('节点名'), lineId: s('所属产线 id'),
         driver: s('驱动'), driverConfig: rec('驱动配置对象'),
         unit: s('单位'), min: n('量程下限'), max: n('量程上限'), decimals: n('小数位'),
+        normalValues: { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: 64, uniqueItems: true, description: '离散量正常值列表，例如状态 [3]、跳车码 [0]，不可与预警带并用' },
         warnLow: n('低警线'), warnHigh: n('高警线'), intervalMs: n('采样周期 ms'),
         semantics: s('语义标注(场景编译 target 词表推断依据,建议写明"…质量输出")'),
       }, ['templateRef']),
