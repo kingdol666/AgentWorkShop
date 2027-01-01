@@ -34,10 +34,13 @@ export function assessHandover(spec: IndustrialHandover, reading: LiveObservatio
   const band = !fresh ? 'unknown' : inside ? 'inside' : 'outside'
   // Stability policy can cover different signals. It never proves sustained conformance of this target.
   const stable = fresh && gate.ok
-  const next = !fresh ? '重新采样并检查质量，暂缓调参'
-    : !stable ? '等待复测，暂缓调参'
-      : band === 'inside' ? '维持设定，继续核实完整窗口'
-        : '复核偏差、历史和联锁，再由操作员审核下一步'
+  const next = !fresh
+    ? '重新采样并检查质量，暂缓调参'
+    : !stable
+        ? '等待复测，暂缓调参'
+        : band === 'inside'
+          ? '维持设定，继续核实完整窗口'
+          : '复核偏差、历史和联锁，再由操作员审核下一步'
   return {
     checkedAt: new Date(checkedAt).toISOString(),
     nodeId: spec.nodeId,
@@ -56,7 +59,8 @@ export function assessHandover(spec: IndustrialHandover, reading: LiveObservatio
 
 export type HandoverEvidence = ReturnType<typeof assessHandover>
 export function formatHandover(e: HandoverEvidence, spec: IndustrialHandover): string {
-  const live = e.band === 'unknown' ? '未证实（质量、时间或写后样本不足）'
+  const live = e.band === 'unknown'
+    ? '未证实（质量、时间或写后样本不足）'
     : `${e.value} ${e.unit}，瞬时${e.band === 'inside' ? '入带' : '越带'}`
   return [
     `平台交班核验 · ${e.checkedAt} · ${e.nodeId} 目标 ${e.target}，容差 <${e.tolerance}`,

@@ -45,8 +45,8 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
       if (patch.description.length > 20_000) throw new AppError(400, 'VALIDATION_ERROR', 'description 超过 20000 字符上限')
     }
     if ((extractTaskMode(task)?.config.industrialHandover || extractTaskMode(patch)?.config.industrialHandover)
-      && (patch.description !== undefined && patch.description !== task.description
-        || patch.title !== undefined && patch.title !== task.title)) {
+      && ((patch.description !== undefined && patch.description !== task.description)
+        || (patch.title !== undefined && patch.title !== task.title))) {
       throw new AppError(409, 'TASK_MODE_LOCKED', '交班任务请撤销后按正确的测点和目标重新提交。')
     }
     const updated = this.repos.tasks.update(taskId, {
@@ -148,9 +148,9 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
   }
 
   protected handoffLead(parentId: string, worker: string): string | undefined {
-    const parent = this.get(parentId)
-    const config = parent && extractTaskMode(parent)?.config
-    if (config?.requireHandoffAck && config.requiredWorkerIds?.includes(worker)) return parent?.assigneeId
+    const parent = this.requireTask(parentId)
+    const config = extractTaskMode(parent)?.config
+    if (config?.requireHandoffAck && config.requiredWorkerIds?.includes(worker)) return parent.assigneeId
   }
 
   protected handoffInstruction(lead: string) {

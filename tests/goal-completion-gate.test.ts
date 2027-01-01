@@ -63,6 +63,9 @@ test('达标 → 通过并返回独立证据', () => {
 })
 
 test('读数过期 / quality 非 good → 拒绝', () => {
+  for (const age of [-1, 3001, 30711]) {
+    assert.equal(evaluateGoalCompletion(baseline({ readLatest: () => reading(32.5, age) })).ok, false)
+  }
   const stale = evaluateGoalCompletion(baseline({ readLatest: () => reading(32.5, 120_000) }))
   assert.equal(stale.ok, false)
   if (!stale.ok) assert.match(stale.reason, /已过期/)
