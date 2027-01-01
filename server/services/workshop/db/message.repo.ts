@@ -126,6 +126,11 @@ export function createMessageRepo(db: DatabaseSync) {
   const markConsumedStmt = db.prepare(
     `UPDATE messages SET state = 'consumed', consumed_at = ?, claim_token = NULL WHERE id = ? AND state = 'consuming' AND claim_token = ?`,
   )
+  const archiveClaimStmt = db.prepare(
+    `UPDATE messages SET state = 'consumed', consumed_at = ?, claim_token = NULL,
+       metadata_json = json_set(metadata_json, '$."x-aw-team-archived"', 'true')
+     WHERE id = ? AND state = 'consuming' AND claim_token = ?`,
+  )
   const deadLetterLegacyRecoveryClaimStmt = db.prepare(
     `UPDATE messages SET state = 'dead', claim_token = NULL
      WHERE id = ? AND state = 'consuming' AND claim_token = ?
@@ -152,7 +157,10 @@ export function createMessageRepo(db: DatabaseSync) {
      WHERE id = ? AND state = 'consuming' AND claim_token = ?`,
   )
   const consumePendingByTaskStmt = db.prepare(
-    `UPDATE messages SET state = 'consumed', consumed_at = ? WHERE task_id = ? AND state = 'pending'`,
+    `UPDATE messages SET state = 'consumed', consumed_at = ?,
+       metadata_json = CASE WHEN json_valid(metadata_json) AND json_extract(metadata_json, '$."x-aw-team-goal"') IS NOT NULL
+         THEN json_set(metadata_json, '$."x-aw-team-archived"', 'true') ELSE metadata_json END
+     WHERE task_id = ? AND state = 'pending'`,
   )
   const selectRecent = db.prepare(
     `SELECT ${COLS} FROM messages WHERE channel_id = ? ORDER BY createdAt DESC LIMIT ?`,
@@ -351,8 +359,9 @@ export function createMessageRepo(db: DatabaseSync) {
     },
 
     /** consuming → consumed, only for the current owner. */
-    markConsumed(id: string, token: string): boolean {
-      return typeof token === 'string' && token.length > 0 && markConsumedStmt.run(new Date().toISOString(), id, token).changes > 0
+    markConsumed(id: string, token: string, archived = false): boolean {
+      const stmt = archived ? archiveClaimStmt : markConsumedStmt
+      return typeof token === 'string' && token.length > 0 && stmt.run(new Date().toISOString(), id, token).changes > 0
     },
 
     /** Quarantine only while both the exact claim and recovery hold are current. */

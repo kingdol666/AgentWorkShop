@@ -61,16 +61,19 @@ export function resolveMcpDispatch(key: string | undefined, member: {
   }
   catch { return undefined }
   const allows = (tool: string) => tool === 'report_progress' || tool === 'complete_task'
-    || (tool === 'dispatch_task' && turn.role === 'lead' && !!turn.sessionId)
+    || tool === 'send_message_to_agent' || tool === 'broadcast_message' || tool === 'poll_messages'
+    || ((tool === 'dispatch_task' || tool === 'supersede_task') && turn.role === 'lead' && !!turn.sessionId)
   return {
     allows,
     noteListed(tools: readonly { name: string }[]) {
       turn.deliveryListed = tools.some(tool => tool.name === 'complete_task')
     },
     async invoke(tool: string, args: Record<string, unknown>) {
-      if (!allows(tool)) return { text: '当前执行回合无权使用该工具。', isError: true }
+      if (!allows(tool) || turn.scope.signal.aborted) return { text: '当前执行回合无权使用该工具。', isError: true }
       turn.scope.assertActive({ allowBudgetExhausted: tool === 'complete_task' })
-      const ids = tool === 'dispatch_task' ? [args.parent_task_id, args.parentTaskId] : [args.task_id, args.taskId]
+      const ids = tool === 'dispatch_task' || tool === 'supersede_task'
+        ? [args.parent_task_id, args.parentTaskId]
+        : tool === 'report_progress' || tool === 'complete_task' ? [args.task_id, args.taskId] : []
       if (ids.some(id => id != null && id !== turn.scope.taskId)) {
         return { text: '目标任务与当前执行租约不一致。', isError: true }
       }

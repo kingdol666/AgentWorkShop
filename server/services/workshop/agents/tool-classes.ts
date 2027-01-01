@@ -66,6 +66,7 @@ const TOKEN_PROVENANCE_AUTHORIZATION_TOOLS: ReadonlySet<string> = new Set([
   'team_grant_nodes',
   'team_revoke_nodes',
   'dispatch_task',
+  'supersede_task',
   'create_team_agent',
   'update_team_agent',
   'remove_team_agent',

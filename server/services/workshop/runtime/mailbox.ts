@@ -98,6 +98,10 @@ export class Mailbox {
       role: message.role,
       parts: message.parts,
       metadata: message.metadata,
+      // 仅记录已结案收件人的交接回信，不触发新的模型回合。
+      ...(message.role === 'ROLE_AGENT' && message.metadata?.['x-aw-team-archived'] === 'true'
+        ? { state: 'consumed' as const }
+        : {}),
     }
     const result = sessionId && actorUserId && clientMessageId
       ? this.messageRepo.createSessionIdempotent(input)
@@ -214,9 +218,9 @@ export class Mailbox {
   }
 
   /** Settle only the exact claim held by this mailbox. */
-  markConsumed(messageId: string, token: string): boolean {
+  markConsumed(messageId: string, token: string, archived = false): boolean {
     if (!this.hasLocalClaim(messageId, token)) return false
-    const consumed = this.messageRepo.markConsumed(messageId, token)
+    const consumed = this.messageRepo.markConsumed(messageId, token, archived)
     this.forgetClaim(messageId, token)
     return consumed
   }

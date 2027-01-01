@@ -6,7 +6,7 @@ import { AgentRuntimeSupervise } from './supervise'
 import type { A2AMessage } from '../../types/a2a'
 import { withSessionAttachmentText } from '../../sessions/chat-attachments'
 import { withSessionWorkspaceContextText, withSessionWorkspaceMentionsText } from '../../sessions/workspace-context'
-import type { AgentContextStats, AgentStatusView } from '../../types/task'
+import type { AgentContextStats, AgentStatusView, WorkspaceTask } from '../../types/task'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
@@ -75,6 +75,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
   protected async processMessage(msg: A2AMessage, claimToken: string): Promise<void> {
     const taskId = this.taskIdOf(msg)
     const taskKind = msg.metadata?.['x-aw-task-kind']
+    const teamPeer = !taskKind && !!msg.metadata?.['x-aw-team-goal']
     if (this.deps.mailbox.deadLetterLegacyRecoveryClaim(msg.messageId, claimToken)) return
     if (!this.deps.mailbox.ownsClaim(msg.messageId, claimToken)) return
     if (this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) {
@@ -107,6 +108,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     const taskSessionId = taskId ? this.deps.taskEngine.get(taskId)?.sessionId : undefined
     const messageSessionId = msg.metadata?.['x-aw-session-id']
     const trustedSessionId = this.deps.trustedSessionId
+    if (teamPeer && !this.teamPeerActive(msg)) {
+      this.deps.mailbox.markConsumed(msg.messageId, claimToken, true)
+      return
+    }
     if (trustedSessionId && taskSessionId && taskSessionId !== trustedSessionId) {
       this.deps.mailbox.markConsumed(msg.messageId, claimToken)
       log.warn(`[AgentRuntime:${this.agentId}] 拒绝与运行会话不一致的投递 task=${taskId ?? '-'}`)
@@ -114,12 +119,31 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     }
     // 过期任务投递检查:任务已终态(cancel/reassign 后残留的旧 assign/child-completed)→ 跳过执行,
     // 否则 worker/lead 会对着已终态任务的旧投递真的再跑一轮 harness。
+    const recoveryChildId = taskKind === 'assign' ? msg.metadata?.['x-aw-child-task-id'] : undefined
+    const parentOpen = (task: WorkspaceTask) => {
+      if (!task.parentId || !task.sessionId || task.source === 'project') return true
+      const parent = this.deps.taskEngine.get(task.parentId)
+      return !!parent && parent.channelId === this.channelId && parent.sessionId === task.sessionId
+        && !parent.pausedAt && !parent.executionLeaseRevokedAt && !TERMINAL_TASK_STATES[parent.state]
+    }
+    const recoveryStillNeeded = () => {
+      if (recoveryChildId === undefined) return true
+      const root = taskId && this.deps.taskEngine.get(taskId)
+      const child = typeof recoveryChildId === 'string' && this.deps.taskEngine.get(recoveryChildId)
+      return !!root && !root.parentId && root.state === 'WORKING' && !!root.sessionId && root.sessionId === messageSessionId
+        && !!child && child.parentId === root.id && child.channelId === root.channelId && child.sessionId === root.sessionId
+        && child.state === 'FAILED' && !child.supersededByTaskId
+    }
     if (taskKind === 'assign') {
+      if (!recoveryStillNeeded()) {
+        this.deps.mailbox.markConsumed(msg.messageId, claimToken)
+        return
+      }
       const task = taskId ? this.deps.taskEngine.get(taskId) : undefined
       if (!taskId || msg.contextId !== this.channelId || !task || task.channelId !== this.channelId
         || (msg.metadata?.['x-aw-task-continuation'] === 'dcw-receipt'
           && (task.state !== 'WORKING' || task.sessionId !== messageSessionId || task.supersededByTaskId))
-        || task.assigneeId !== this.agentId || TERMINAL_TASK_STATES[task.state]
+        || task.assigneeId !== this.agentId || TERMINAL_TASK_STATES[task.state] || !parentOpen(task)
         || !Number.isSafeInteger(fence?.generation) || (fence?.generation ?? -1) < 0
         || !fence?.leaseId || task.assignmentGeneration !== fence.generation
         || task.executionLeaseId !== fence.leaseId || task.executionLeaseAgentId !== this.agentId
@@ -153,7 +177,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     }
     this.state = 'busy'
     this.currentTaskId = taskId ?? null
-    this.currentTaskFence = taskKind === 'assign' || taskKind === 'child-completed' ? fence : undefined
+    this.currentTaskFence = taskKind === 'assign' || taskKind === 'child-completed' || teamPeer ? fence : undefined
     this.currentTurnMessageId = msg.messageId
     this.turnInterruptReason = null
     // 回合失败标记(须在 try 外声明,finally 依据它决定重投还是消费)
@@ -161,6 +185,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     let failedDuringErrorEvent = false
     /** C-P1-2:本回合是否产生过平台回执(决定人类调用作用域是否还需由 settle 兜底收口) */
     let repliedToRequester = false
+    let archivePeer = false
     /** 失败原因(事件 error / 生成器抛错):写入任务 history,供事后诊断 */
     let runErrorMessage = ''
     let runErrorCode = ''
@@ -253,7 +278,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       const activeRunSignal = runSignal
       const generation = fence?.generation
       const leaseId = fence?.leaseId
-      const executing = taskKind === 'assign' || (taskKind === 'child-completed' && !!taskSessionId && this.role === 'worker')
+      const executing = teamPeer || taskKind === 'assign' || (taskKind === 'child-completed' && !!taskSessionId && this.role === 'worker')
       const executionScope: ExecutionScope | undefined = executing && taskId && generation != null && leaseId
         ? {
             taskId,
@@ -264,9 +289,11 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             signal: activeRunSignal,
             assertActive: (opts?: { allowBudgetExhausted?: boolean }) => {
               if (activeRunSignal.aborted) throw new Error('task execution aborted')
+              if (teamPeer && !this.teamPeerActive(msg)) throw new Error('stale team feedback turn')
               if (this.deps.taskEngine.isLegacyRecoveryBlocked?.(taskId)) throw new Error('task blocked by legacy recovery hold')
               const current = this.deps.taskEngine.get(taskId)
-              if (!current || current.channelId !== this.channelId || TERMINAL_TASK_STATES[current.state]
+              if (!current || current.channelId !== this.channelId || TERMINAL_TASK_STATES[current.state] || current.pausedAt
+                || (!teamPeer && (!parentOpen(current) || this.deps.runtimeCanStartDelivery?.() === false))
                 || current.assigneeId !== this.agentId
                 || current.assignmentGeneration !== generation
                 || current.executionLeaseId !== leaseId
@@ -291,12 +318,15 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       }
       if (interruptedWithoutSettlement(runSignal)) return
       if (this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) return
+      // 召回期间 Lead 或人工可能已派发替代分支或处置原失败。
+      if (!recoveryStillNeeded()) return
       if (executionScope) {
         try {
           executionScope.assertActive()
         }
         catch (err) {
           log.warn(`[AgentRuntime:${this.agentId}] 回合启动前执行租约失效:`, err)
+          archivePeer = teamPeer
           const scopedTaskId = executionScope.taskId
           if (scopedTaskId) this.settleExhaustedBeforeTurn(scopedTaskId, err, fence)
           return
@@ -405,7 +435,8 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
               const cur = this.deps.taskEngine.get(taskId)
               if (cur && cur.state === 'WORKING') continue
             }
-            if (taskId) {
+            // 审查回合可通过带租约的工具提交进展。其文本、异常不自动替代原指派的交付或失败。
+            if (taskId && !teamPeer) {
               const reportingError = event.kind === 'error' && !activeRunSignal.aborted
               await this.deps.taskEngine.applyEvent(taskId, event, fence)
               // Our own error may synchronously revoke the lease. Count it for
@@ -700,7 +731,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         catch { /* 审批面未装配时仍保留中止语义 */ }
       }
       const taskNow = taskId ? this.deps.taskEngine.get(taskId) : undefined
-      const taskDone = !!taskNow && TERMINAL_TASK_STATES[taskNow.state]
+      const taskDone = (!!taskNow && TERMINAL_TASK_STATES[taskNow.state]) || (teamPeer && !this.teamPeerActive(msg))
       // ── 缺陷2修复:harness 回合失败分类熔断(2026-10-30)──
       // 预算/凭据/模型缺失这类"重试不可能成功"的失败,连续达阈值即:
       // 当前 WORKING 任务按 HARNESS_UNAVAILABLE_* 收口(原因入 history)+ 停止重投,
@@ -713,7 +744,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         this.harnessFailStreak = streak
         if (harnessBreakerActive(streak)) {
           stopRetry = true
-          if (taskNow && taskNow.state === 'WORKING' && taskId) {
+          if (taskNow && taskNow.state === 'WORKING' && taskId && !teamPeer) {
             this.deps.taskEngine.applyEvent(taskId, {
               kind: 'error',
               error: {
@@ -734,6 +765,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       const recoveryBlocked = this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken) ?? false
       if (recoveryBlocked) {
         this.deps.mailbox.releaseClaim(msg.messageId, claimToken)
+      }
+      else if (archivePeer) {
+        this.runErrorRetries.delete(msg.messageId)
+        this.deps.mailbox.markConsumed(msg.messageId, claimToken, true)
       }
       else if (interrupted) {
         const reason = runSignal.reason instanceof Error ? runSignal.reason.message : String(runSignal.reason ?? '')
@@ -773,7 +808,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
           this.deps.mailbox.markConsumed(msg.messageId, claimToken)
           this.turnInterruptReason = null
         }
-        else if (reason === 'message watchdog') {
+        else if (reason === 'message watchdog' && !taskDone) {
           if (this.deps.mailbox.requeue(msg.messageId, claimToken)) this.deps.mailbox.wake()
         }
         else if (reason === 'runtime stop' && !taskDone) {
@@ -808,7 +843,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       this.currentTurnMessageId = null
       this.turnInterruptReason = null
       // 回合落定:信箱空 → 后台压缩检查(post-settle 路径;impl 自守卫不阻塞)
-      this.maybePostSettle()
+      if (!archivePeer) this.maybePostSettle()
     }
   }
 

@@ -531,6 +531,28 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
     }
   }
 
+  /** 收件任务仍受当前根任务和执行租约约束。发送人交付后，负责人仍可审查来信。 */
+  protected teamPeerActive(message: A2AMessage): boolean {
+    const meta = message.metadata
+    const rootId = meta?.['x-aw-team-goal']
+    const sessionId = this.deps.trustedSessionId
+    if (typeof rootId !== 'string' || !sessionId || sessionId !== meta?.['x-aw-session-id']
+      || message.role !== 'ROLE_AGENT' || message.contextId !== this.channelId || !message.taskId
+      || meta['x-aw-target-agent'] !== this.agentId || meta['x-aw-team-archived']
+      || this.deps.runtimeCanStartDelivery?.() === false) return false
+    const root = this.deps.taskEngine.get(rootId)
+    const task = rootId === message.taskId ? root : this.deps.taskEngine.get(message.taskId)
+    const fence = fenceFromMetadata(meta)
+    return !!root && !root.parentId && root.sessionId === sessionId && root.channelId === this.channelId
+      && root.assignmentGeneration === meta['x-aw-team-generation'] && !root.pausedAt && !root.executionLeaseRevokedAt
+      && (root.state === 'WORKING' || root.state === 'WAITING')
+      && !!task && (task.id === rootId || task.parentId === rootId) && task.sessionId === sessionId
+      && task.channelId === this.channelId && task.assigneeId === this.agentId && !task.supersededByTaskId
+      && !task.pausedAt && !task.executionLeaseRevokedAt && (task.state === 'WORKING' || task.state === 'WAITING')
+      && !!fence?.leaseId && task.executionLeaseAgentId === this.agentId
+      && task.assignmentGeneration === fence.generation && task.executionLeaseId === fence.leaseId
+  }
+
   /**
    * 长轮询未消费消息(poll_messages host 工具用):
    * 250ms 兜底重查 + Mailbox 到信回调即时唤醒——消息到达后毫秒级返回,
@@ -554,6 +576,13 @@ export abstract class AgentRuntimeState extends AgentRuntimeContracts {
       if (signal) this.polledByTurn.set(signal, seen)
       const accepts = (message: A2AMessage) => {
         if (seen.has(message.messageId) || isHumanReplyRequest(message)) return false
+        if (message.metadata?.['x-aw-team-goal']) {
+          const active = this.abortController ? this.currentTaskFence : this.supervisionFence
+          const taskId = this.abortController ? this.currentTaskId : this.supervisionAttempt.activeRootId
+          const fence = fenceFromMetadata(message.metadata)
+          return !!signal && message.taskId === taskId && !!fence?.leaseId
+            && active?.leaseId === fence.leaseId && active.generation === fence.generation && this.teamPeerActive(message)
+        }
         const kind = message.metadata?.['x-aw-task-kind']
         if (!kind) return true
         // 正式调度消息不归 poll 消费。仅本次委派的子任务交付能唤醒等待中的领队一次。

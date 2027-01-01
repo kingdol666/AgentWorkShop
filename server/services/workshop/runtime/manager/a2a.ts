@@ -24,6 +24,7 @@ import { mentionsSessionHuman, pickSessionMentionTarget, pickSessionMentionTarge
 import type { ExecutionMode } from '../../agents/agent-interface'
 import { extractTaskMode, type ModeConfig } from '../execution-mode'
 import { currentExecutionScope } from '../../agents/execution-scope'
+import { fenceToMetadata } from '../task-engine/lease'
 import { isSessionSkillReference, parseSessionSkillCommand, SESSION_SKILL_METADATA, SESSION_SKILL_PATH_REQUEST_HASH } from '../../skills/invocation'
 import { sessionSkillResolver } from './session-skills'
 import { sessionAttachmentMetadata } from '../../sessions/chat-attachments'
@@ -51,6 +52,7 @@ const INTERNAL_A2A_METADATA_KEYS = new Set([
   'x-aw-workspace-context', 'x-aw-workspace-mentions', 'x-aw-session-skill',
   'x-aw-session-skill-path-request-hash', 'x-aw-assistant-final', 'x-aw-relayed',
   'x-aw-handoff', 'x-aw-handoff-lead', 'x-aw-pending-handoffs', 'x-aw-cross-channel', 'x-aw-thread-root', 'x-aw-from-label', 'x-aw-to-label',
+  'x-aw-team-goal', 'x-aw-team-generation', 'x-aw-team-source', 'x-aw-team-archived',
   'x-aw-exec-mode', 'x-aw-mode-config', 'x-aw-resume-of', 'x-aw-job-id',
   'x-aw-error-code', 'x-aw-producing-agent', 'x-aw-mcp-server', WORKSHOP_PERMISSION_SCOPE_HEADER,
 ])
@@ -90,7 +92,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     const targetSession = activeSessionOfMember(sessions, target.id)
     const senderSessionId = caller.sessionId ?? senderSession?.id
     const targetSessionId = target.sessionId ?? targetSession?.id
-    if ((this.isWorkProjectSessionId(senderSessionId) || this.isWorkProjectSessionId(targetSessionId))
+    const projectSession = this.isWorkProjectSessionId(senderSessionId) || this.isWorkProjectSessionId(targetSessionId)
+    if (projectSession
       && (!senderSession || !targetSession || senderSession.id !== targetSession.id)) {
       throw new AppError(403, 'SESSION_MEMBER_SCOPE_MISMATCH', 'A work project agent can only message agents in its own session')
     }
@@ -105,10 +108,43 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     if (collaboration?.priority === 'task' || collaboration?.priority === 'immediate') {
       metadata['x-aw-msg-priority'] = collaboration.priority
     }
+    const scope = currentExecutionScope()
+    let recipientTaskId: string | undefined
+    // 团队任务中的协作消息不是新指派。发送时固定收件人原有租约，
+    // 收件人已交付或没有唯一在办任务时仅留档，绝不借下一张任务单开工。
+    if (scope?.taskId && scope.agentId === caller.id && scope.channelId === channelId && senderSession && !projectSession) {
+      scope.assertActive()
+      const source = this.deps.repos.tasks.findById(scope.taskId)
+      const root = source?.parentId ? this.deps.repos.tasks.findById(source.parentId) : source
+      const mode = root && extractTaskMode({ description: root.description ?? undefined })
+      // 普通 submit_task 根没有 mode 前缀，已有正式子任务即属于团队执行。
+      const children = root && !root.parentId && root.source !== 'project' && !root.projectId
+        ? this.deps.repos.tasks.listChildrenMeta(channelId, root.id)
+        : undefined
+      if (source && root && children && (children.length || mode?.config.requiredWorkerIds?.length || mode?.config.stages?.length)) {
+        if (root.sessionId !== senderSession.id || source.sessionId !== senderSession.id || root.channelId !== channelId
+          || source.channelId !== channelId || source.assigneeId !== caller.id || source.assignmentGeneration !== scope.assignmentGeneration
+          || !scope.executionLeaseId || source.executionLeaseId !== scope.executionLeaseId) {
+          throw new AppError(409, 'STALE_TEAM_TURN', '团队协作消息与当前会话或任务租约不匹配')
+        }
+        metadata['x-aw-team-goal'] = root.id
+        metadata['x-aw-team-generation'] = root.assignmentGeneration
+        metadata['x-aw-team-source'] = source.id + '@' + source.assignmentGeneration
+        const candidates = root.assigneeId === target.id ? [root] : children
+        const tasks = candidates.filter(t => t.assigneeId === target.id && t.sessionId === senderSession.id
+          && !t.supersededByTaskId && !t.pausedAt && !t.executionLeaseRevokedAt && t.executionLeaseId
+          && t.executionLeaseAgentId === target.id && ['ASSIGNED', 'SUBMITTED', 'WORKING', 'WAITING'].includes(t.state))
+        const task = tasks.length === 1 ? tasks[0] : undefined
+        if (task && !root.pausedAt && !root.executionLeaseRevokedAt && ['WORKING', 'WAITING'].includes(root.state)) {
+          recipientTaskId = task.id
+          Object.assign(metadata, fenceToMetadata({ assignmentGeneration: task.assignmentGeneration, executionLeaseId: task.executionLeaseId! }))
+        }
+        else metadata['x-aw-team-archived'] = 'true'
+      }
+    }
     if (collaboration?.requireReply === true) {
       metadata['x-aw-require-reply'] = 'true'
       // 由宿主依据当前执行租约标记交接，消息正文或调用方自填的 metadata 不可冒充。
-      const scope = currentExecutionScope()
       if (scope?.taskId && scope.channelId === channelId && scope.agentId === caller.id && senderSession) {
         const child = this.deps.repos.tasks.findById(scope.taskId)
         const parent = child?.parentId && this.deps.repos.tasks.findById(child.parentId)
@@ -126,10 +162,20 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     }
     if (collaboration?.inReplyTo) {
       const original = this.deps.db.prepare(`
-        SELECT 1 FROM messages WHERE id = ? AND channel_id = ? AND session_id IS ?
+        SELECT task_id AS taskId, metadata_json AS meta FROM messages WHERE id = ? AND channel_id = ? AND session_id IS ?
           AND from_agent_id = ? AND to_agent_id = ?
-      `).get(collaboration.inReplyTo, channelId, senderSession?.id ?? null, target.id, caller.id)
+      `).get(collaboration.inReplyTo, channelId, senderSession?.id ?? null, target.id, caller.id) as { taskId: string | null, meta: string } | undefined
       if (!original) throw new AppError(400, 'BAD_REPLY_TARGET', '引用的消息不属于当前会话双方')
+      // 双方均须仍处于原任务代次。旧桥接的交接只带有 x-aw-handoff。
+      const previous = parseJson<Record<string, unknown>>(original.meta, {})
+      const previousSource = previous?.['x-aw-team-source'] ?? previous?.['x-aw-handoff']
+      if ((previousSource && (!recipientTaskId || previousSource !== recipientTaskId + '@' + metadata['x-aw-assignment-generation']))
+        || (previous?.['x-aw-team-goal'] && (previous['x-aw-team-goal'] !== metadata['x-aw-team-goal']
+          || previous['x-aw-team-generation'] !== metadata['x-aw-team-generation']
+          || original.taskId !== scope?.taskId || previous['x-aw-assignment-generation'] !== scope?.assignmentGeneration))) {
+        metadata['x-aw-team-archived'] = 'true'
+        recipientTaskId = undefined
+      }
       metadata['x-aw-in-reply-to'] = collaboration.inReplyTo
       metadata['x-aw-thread-root'] = collaboration.inReplyTo
       metadata['x-aw-msg-priority'] = 'immediate'
@@ -151,7 +197,8 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
       'x-aw-target-agent': target.id,
       'x-aw-from-agent': callerAgentId,
     })
-    if (delegatedScope) this.setInvocationScope(target.id, delegatedScope)
+    if (recipientTaskId) message.taskId = recipientTaskId
+    if (delegatedScope && !metadata['x-aw-team-archived']) this.setInvocationScope(target.id, delegatedScope)
     // 真送达契约:route 回执必须包含目标(落库 enqueue 同步完成),否则向上抛错 ——
     // 消息绝不允许"报告已发送"却没进对方信箱
     const delivered = this.route(channelId, message)
