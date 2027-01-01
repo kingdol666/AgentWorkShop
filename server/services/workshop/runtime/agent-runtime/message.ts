@@ -12,7 +12,7 @@ import { extractTaskMode } from '../execution-mode'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
-import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
+import { classifyHarnessFailure, harnessBreakerActive, quotaFailure, quotaFailureFromError, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
 import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
@@ -191,6 +191,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     /** 失败原因(事件 error / 生成器抛错):写入任务 history,供事后诊断 */
     let runErrorMessage = ''
     let runErrorCode = ''
+    let quotaError: ReturnType<typeof quotaFailure>
     const controller = new AbortController()
     this.abortController = controller
     const runSignal = controller.signal
@@ -414,6 +415,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             }
             flushThinking(true)
             trackToolCalls(event)
+            if (event.kind === 'error') {
+              quotaError = quotaFailure(event.error.code, event.error.message)
+              if (quotaError) break
+            }
             this.deps.bus.emit(event, enrichedSource)
             // LLM 流式增量:只走事件流(AEP agent.delta),不进任务引擎/交付兜底管道;
             // 但要单独留底 —— 纯文本回合(模型以最终输出作答,不调工具)的回执全靠它
@@ -485,12 +490,49 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         // run 生成器抛错(如 omp 子进程 spawn 失败):按回合失败走重投,不外抛断循环
         sawRunError = true
         runErrorCode = 'RUN_ERROR'
-        runErrorMessage = err instanceof Error ? err.message : String(err)
-        // Harness 重建归因(§6.2):下回合若换了 client/进程,原因取自此处
-        this.pendingHarnessFailure = 'RPC_BROKEN'
-        log.error(`[AgentRuntime:${this.agentId}] 回合异常:`, err)
+        quotaError ??= quotaFailureFromError(err)
+        if (!quotaError) {
+          runErrorMessage = err instanceof Error ? err.message : typeof err === 'string' ? err : 'harness 回合异常'
+          this.pendingHarnessFailure = 'RPC_BROKEN'
+          log.error(`[AgentRuntime:${this.agentId}] harness 回合异常`)
+        }
       }
       if (this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) return
+      // 统一处理流式 error 和异常退出。先记录真实原因，避免空输出兜底或隐式完成覆盖。
+      if (quotaError && !interruptedWithoutSettlement(runSignal)) {
+        sawRunError = true
+        runErrorCode = quotaError.code
+        runErrorMessage = quotaError.message
+        const failure = { kind: 'error' as const, error: quotaError }
+        this.deps.bus.emit(failure, enrichedSource)
+        if (taskId && executionScope && (taskKind === 'assign' || taskKind === 'child-completed')) {
+          let authorized = true
+          try {
+            executionScope.assertActive({ allowBudgetExhausted: true })
+          }
+          catch {
+            authorized = false
+          }
+          const current = authorized && this.deps.taskEngine.get(taskId)
+          if (current && !getToolApprovals().hasUnsettledDcwForTask(current)) {
+            if (current.state === 'WORKING') this.deps.taskEngine.applyEvent(taskId, failure, fence)
+            else if (current.state === 'WAITING' && !current.parentId) {
+              // 保留并行分支和子任务的正式回调，不能因 Lead 额度耗尽再次派工。
+              this.deps.taskEngine.applyEvent(taskId, {
+                kind: 'status',
+                status: {
+                  state: 'WAITING', timestamp: new Date().toISOString(),
+                  message: {
+                    messageId: randomUUID(), contextId: this.channelId, role: 'ROLE_AGENT',
+                    parts: [{ text: quotaError.message + ' 已派发的子任务继续执行，请勿重复派发。' }],
+                    metadata: { 'x-aw-system': 'task-waiting', 'x-aw-error-code': quotaError.code },
+                  },
+                },
+              }, fence)
+            }
+          }
+        }
+      }
       // 人类 requireReply 的平台兜底回执:实测部分引擎/模型不遵从 send_message_to_agent
       // (回合只产 artifact 文本),请求方将收不到任何应答。平台把回合聚合文本代投回
       // 时间线(in_reply_to 关联 + x-aw-relayed 标记),保证"要求回复"必有确定应答;
@@ -570,7 +612,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       //    complete_task 或后续回合收口（中间状态说明不是交付物,R63-3 实机缺陷）。
       //  - 两者皆无(LLM 空转)→ FAILED 交给调度器 retry/reassign。
       // 仅 worker 的 assign 执行消息生效:lead 由 supervise 协调;WAITING 父任务不属此列。
-      if (!interruptedWithoutSettlement(runSignal)
+      if (!quotaError && !interruptedWithoutSettlement(runSignal)
         && taskId && this.role === 'worker' && taskKind === 'assign'
         && this.assignmentFenceOk(taskId, fence)) {
         const after = this.deps.taskEngine.get(taskId)
@@ -751,7 +793,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 防"任务假活 + 无意义重试打供应商"。冷却窗(5min)后半开:放行探测回合,
       // 成功整串复位;再失败立即重新熔断。network 等可重试类别不参与熔断。
       let stopRetry = requiresManualRetry(runErrorCode)
-      if (sawRunError && (!interrupted || failedDuringErrorEvent)) {
+      if (!quotaError && sawRunError && (!interrupted || failedDuringErrorEvent)) {
         const cls = classifyHarnessFailure(runErrorCode, runErrorMessage)
         const streak = recordHarnessFailure(this.harnessFailStreak, cls)
         this.harnessFailStreak = streak

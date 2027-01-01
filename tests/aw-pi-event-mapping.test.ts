@@ -302,6 +302,14 @@ test('finalizeTurn：供应商失败只产出 error', () => {
   if (out[0]!.kind === 'error') assert.equal(out[0]!.error.code, 'AWPI_LLM_401')
 })
 
+test('finalizeTurn：结构化余额错误保留供应商状态和业务码，丢弃敏感请求头', () => {
+  const err = Object.assign(new Error('余额不足或无可用资源包，请充值。'), { status: 429, error: { code: '1113' }, headers: { Authorization: 'fake-private-value' } })
+  const out = finalizeTurn({ state: createTurnRunState(), lastAssistant: null, promptError: err })
+  assert.equal(out.length, 1)
+  assert.match(JSON.stringify(out), /HARNESS_INSUFFICIENT_QUOTA.*429.*余额不足.*1113/)
+  assert.doesNotMatch(JSON.stringify(out), /fake-private-value/)
+})
+
 test('finalizeTurn：promptError 映射为 AWPI_PROMPT_FAILED', () => {
   const out = finalizeTurn({ state: createTurnRunState(), lastAssistant: null, promptError: new Error('socket closed') })
   assert.equal(out[0]!.kind, 'error')

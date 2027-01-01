@@ -6,7 +6,7 @@ import { ManagerRuntimeObserve } from './runtime-observe'
 import type { AgentInfo, AgentWorkspace } from '../../agents/agent-interface'
 import type { Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
-import { AWPI_OUTPUT_LIMIT, AWPI_REPEATED_TOOL_FAILURE } from '../../types/task'
+import { AWPI_OUTPUT_LIMIT, AWPI_REPEATED_TOOL_FAILURE, HARNESS_INSUFFICIENT_QUOTA } from '../../types/task'
 import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { extractTaskMode } from '../execution-mode'
@@ -44,6 +44,9 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
         }
         if (task.state === 'FAILED' && task.closeReason === AWPI_REPEATED_TOOL_FAILURE) {
           throw new AppError(409, AWPI_REPEATED_TOOL_FAILURE, '工具重复失败，请先由用户核对执行结果和调用条件，再手动重派。')
+        }
+        if (task.state === 'FAILED' && task.closeReason === HARNESS_INSUFFICIENT_QUOTA) {
+          throw new AppError(409, HARNESS_INSUFFICIENT_QUOTA, '模型供应商可用额度不足，请在额度恢复后由用户手动重派。')
         }
         return this.reassignTask(channelId, agent.id, taskId, toAgentId)
       },
