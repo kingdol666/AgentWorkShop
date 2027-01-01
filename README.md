@@ -30,9 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.14 (released 2027-01-01)**. [Download the latest published installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.14).
+Current source version: **v0.39.15 (released 2027-01-02)**. [Download the latest published installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.15).
 
-**0.39.14**  [Team task recovery and file verification](./docs/site/en/guide/channels-sessions.md) cover explicit replacement of failed work, task-scoped messages and optional file checks after completion.
+**0.39.15**  [Line control migration](./docs/site/en/guide/settling.md) covers separate batch closure and device stop approvals, field signal quality and fixed trial windows. Review existing start and stop workflows before upgrading.
 
 **0.39.13**  Enable [team acknowledgements](./docs/site/en/guide/channels-sessions.md) per task. [Industrial handovers](./docs/site/en/guide/settling.md) separate trial history, current readings and settling checks.
 

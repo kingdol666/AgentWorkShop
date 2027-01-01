@@ -1,3 +1,9 @@
+## v0.39.15 — Batch lifecycle and trial evidence (2027-01-02)
+
+- Closing a batch ends tagging. It no longer sends a stop command. Review start and stop automation before upgrading. A separate, approved request can clear an explicitly mapped run command. Operators must verify standstill independently.
+- Monitored lines distinguish field signal loss from a working PLC link. Enumerated DAQ values support an explicit list of normal states.
+- Trial review compares fixed windows around the action and reports both absolute error and sample coverage. Uncertain or overlapping trials cannot establish an improvement.
+
 ## v0.39.14 — Team task recovery and file verification (2027-01-01)
 
 - Session leads can link a failed branch to a new assignment for the same required worker within the remaining budget. The original failure stays on record. Failures requiring human review still need an operator.

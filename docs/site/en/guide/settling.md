@@ -2,6 +2,14 @@
 
 Wait for the response to the last action, verify stability, then review the trial before adjusting again. An expired timer alone does not prove that a line has settled.
 
+## Migrating line control to 0.39.15
+
+1. Inventory run registers, recipes, scheduled jobs and cleanup callers before upgrading. Remove run bits from ordinary recipes. The system no longer guesses a start or stop address from a label. Starting a batch without a mapped run bit can still apply the approved recipe. With a mapping, start the simulator locally first. A fresh read of 1 permits sampling takeover only. Reopening a batch or restarting the server does not reactivate a previous hold.
+2. To use a dedicated run command, an administrator can set `AW_LINE_RUN_COMMANDS` to `{"ln-demo":"dw-run"}`. Alternatively, set `AW_LINE_RUN_COMMANDS_FILE` to the absolute path of a UTF-8 JSON file with the same contents. Replace example IDs, restrict the file to administrators and replace it atomically. Reserve a unique 0–1 Modbus TCP holding register for the line and bind the enabled control node directly to the lead in manual mode. Keep addresses unique across aliases and gateways.
+3. The lead can request `line_stop` with `request_device_stop: true` and a reason. Check the line, batch, node and 1 → 0 transition on the approval. Readback of 0 confirms the command only. Keep monitoring until independent feedback confirms standstill. Close the batch separately with the default `line_stop`. The REST stop endpoint and `aw_line_stop` also close the batch only. Reconcile the final sample count after ingestion drains. Retain local interlocks and emergency stops.
+4. Set `AW_LINE_FIELD_PVS` to e.g. `{"ln-demo":["dn-speed","dn-film"]}` or specify its absolute JSON path via `AW_LINE_FIELD_PVS_FILE`. Use only one source per mapping. List dependent scalar readings and keep diagnostics separate. Configure `AW_LINE_HOST_BASE_URLS` per line for multiple lines. Monitor fresh state, tripCode and the unique comm_ok flag. Field loss invalidates dependent readings even when the PLC responds. An unmonitored line has unknown field status. For integer states, `normalValues: [3]` is an example only. Use the equipment contract for actual codes.
+5. Compare equal windows before and after dispatch. Review coverage, absolute error and concurrent interventions. A favorable review does not deploy a recipe.
+
 ## P25 software twin example
 
 The P25 experiment held the speed setpoint at 300 m/min and allowed width to vary. One five-minute window averaged 299.924 m/min, yet the mean absolute error was 0.406 m/min. A roll change also produced a brief tension surge.
