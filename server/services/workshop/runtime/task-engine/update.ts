@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { rowToTask } from './helpers'
 import { fenceToMetadata, issueLeaseFields } from './lease'
 import { assertNotLegacyRecoveryHeld } from './legacy-recovery'
+import { extractTaskMode } from '../execution-mode'
 
 export abstract class TaskEngineUpdate extends TaskEngineViews {
   /**
@@ -42,6 +43,11 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
     if (patch.description !== undefined) {
       if (typeof patch.description !== 'string') throw new AppError(400, 'VALIDATION_ERROR', 'description 必须是字符串')
       if (patch.description.length > 20_000) throw new AppError(400, 'VALIDATION_ERROR', 'description 超过 20000 字符上限')
+    }
+    if ((extractTaskMode(task)?.config.industrialHandover || extractTaskMode(patch)?.config.industrialHandover)
+      && (patch.description !== undefined && patch.description !== task.description
+        || patch.title !== undefined && patch.title !== task.title)) {
+      throw new AppError(409, 'TASK_MODE_LOCKED', '交班任务请撤销后按正确的测点和目标重新提交。')
     }
     const updated = this.repos.tasks.update(taskId, {
       title: patch.title ?? task.title,
@@ -141,6 +147,16 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
     return parts
   }
 
+  protected handoffLead(parentId: string, worker: string): string | undefined {
+    const parent = this.get(parentId)
+    const config = parent && extractTaskMode(parent)?.config
+    if (config?.requireHandoffAck && config.requiredWorkerIds?.includes(worker)) return parent?.assigneeId
+  }
+
+  protected handoffInstruction(lead: string) {
+    return `交付前必须调用 send_message_to_agent(to_agent_id=${lead}, require_reply=true, message=本次结果和核对依据)。发送成功后直接 complete_task，不必等待回复。`
+  }
+
   /** 向指定 agent 投递任务语义消息(assign/cancel/child-completed 统一入口) */
   protected deliverTaskMessage(input: {
     channelId: string
@@ -151,6 +167,7 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
     description?: string
     kind: 'assign' | 'cancel' | 'child-completed'
     childTaskId?: string
+    pendingHandoffs?: { worker: string, id: string }[]
     /** 追加 parts（如 resume brief），置于 title/description 之后 */
     extraParts?: Part[]
   }): void {
@@ -158,12 +175,21 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
       'x-aw-task-kind': input.kind,
       'x-aw-task-id': input.taskId,
     }
+    if (input.pendingHandoffs?.length) metadata['x-aw-pending-handoffs'] = input.pendingHandoffs
     if (input.childTaskId) metadata['x-aw-child-task-id'] = input.childTaskId
     // §5.1:任务消息携带 generation/lease,worker 回合原样回传;运行时据此丢弃
     // 重新分配之后到达的旧 worker 事件( fencing)。
     const task = this.repos.tasks.findById(input.taskId)
     if (task) Object.assign(metadata, fenceToMetadata(rowToTask(task)))
     if (task?.sessionId) metadata['x-aw-session-id'] = task.sessionId
+    const parts = [...this.taskParts(input.title, input.description), ...(input.extraParts ?? [])]
+    if (input.kind === 'assign' && task?.parentId) {
+      const lead = this.handoffLead(task.parentId, input.toAgentId)
+      if (lead) {
+        parts.push({ text: this.handoffInstruction(lead) })
+        metadata['x-aw-handoff-lead'] = lead
+      }
+    }
     this.repos.messages.create({
       channelId: input.channelId,
       taskId: input.taskId,
@@ -171,7 +197,7 @@ export abstract class TaskEngineUpdate extends TaskEngineViews {
       fromAgentId: input.fromAgentId,
       toAgentId: input.toAgentId,
       role: 'ROLE_USER',
-      parts: [...this.taskParts(input.title, input.description), ...(input.extraParts ?? [])],
+      parts,
       metadata,
     })
   }

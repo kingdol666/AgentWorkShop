@@ -3,6 +3,9 @@
  * (拆分层,承 ManagerChannelTemplates)
  */
 import { ManagerChannelTemplates } from './channel-templates'
+import { parseTargetBand } from '../../verify/goal-completion'
+import { handoverInstructions } from '../../verify/industrial-handover'
+import { resolveObservation, prepareHandover } from '../../verify/industrial-handover-runtime'
 import type { A2AArtifact, Part } from '../../types/a2a'
 import { TERMINAL_TASK_STATES } from '../../types/task'
 import type { AgentStatusView, AgentTaskQueueView, WorkspaceTask, TaskState } from '../../types/task'
@@ -44,6 +47,9 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       }
       assertHarnessUsable(row.harness, parseJson<Record<string, unknown>>(row.configJson, {}))
       return row.id
+    }
+    if (config.requireHandoffAck && !config.requiredWorkerIds?.length) {
+      throw new AppError(400, 'INVALID_WORKER_REQUIREMENT', '要求交接确认时须显式指定 requiredWorkerIds')
     }
     if (config.requiredWorkerIds) {
       const owner = this.requireMember(channelId, assigneeId)
@@ -167,7 +173,20 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
         throw new AppError(400, 'LOOP_BUDGET_REQUIRED', 'loop 模式必须提供有限的 maxIterations 或 maxDurationMs')
       }
     }
-    const mode = input.mode ?? (input.modeConfig?.requiredWorkerIds ? 'goal' : undefined)
+    if (/^\[mode:goal\](?:\[required-workers:[^\]]*\](?:\[handoff-ack\])?)?\[handover:/.test(input.description ?? '')) {
+      throw new AppError(400, 'INVALID_HANDOVER', '请通过 modeConfig.industrialHandover 提交工况交班配置。')
+    }
+    const handover = input.modeConfig?.industrialHandover
+    const mode = input.mode ?? (input.modeConfig?.requiredWorkerIds || handover ? 'goal' : undefined)
+    if (handover) {
+      if (mode !== 'goal' || input.modeConfig?.completionPolicy === 'no-deliverable') {
+        throw new AppError(400, 'INVALID_HANDOVER', '工况交班只支持需交付的 goal 根任务。')
+      }
+      if (parseTargetBand([input.title, input.description, input.modeConfig?.goalCriteria].join('\n'))) {
+        throw new AppError(400, 'INVALID_HANDOVER', '请分开提交工况交班和目标±容差的达标验收任务，交班目标仅通过配置传入。')
+      }
+      resolveObservation(assigneeId, sessionId, handover, this.channelSessionScopeOfAgent(input.channelId, assigneeId), channel.ownerUserId)
+    }
     const config = this.resolveModeWorkers(input.channelId, sessionId, memberMap, assigneeId, mode, input.modeConfig ?? {})
     const description = mode
       ? encodeTaskMode(mode, config, input.description ?? '')
@@ -225,8 +244,9 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     // 不能只在任务表保存阶段/协作约束。会话 Lead 的首次模型回合从 assign 的 parts 取正文。
     const brief = [input.title, input.description ?? ''].filter(Boolean).join('\n')
     const parts = input.parts?.length ? [...input.parts] : [{ text: brief }]
-    const instructions = collaborationInstructions(mode === 'pipeline' ? { stages: config.stages } : { requiredWorkerIds: config.requiredWorkerIds })
+    const instructions = collaborationInstructions(mode === 'pipeline' ? { stages: config.stages } : { requiredWorkerIds: config.requiredWorkerIds, requireHandoffAck: config.requireHandoffAck })
     if (instructions) parts.push({ text: instructions })
+    if (handover) parts.push({ text: handoverInstructions(handover) })
     this.routeAssignedRoot(task, parts, {
       ...input.messageMetadata,
       ...(input.fromLabel ? { 'x-aw-from-label': input.fromLabel } : {}),
@@ -652,7 +672,23 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     if (getToolApprovals().hasUnsettledDcwForTask(task)) {
       throw new AppError(409, 'DCW_RECEIPT_PENDING', '本任务的数控审批或执行尚未结束，请等待最终回执后再完成任务。')
     }
-    const completed = this.getTaskEngine().complete(input.taskId, input.artifacts)
+    const handover = extractTaskMode(task)?.config.industrialHandover
+    let artifacts = input.artifacts
+    if (handover) {
+      if (parseTargetBand([task.title, task.description].join('\n'))) {
+        throw new AppError(409, 'INVALID_HANDOVER', '工况交班不可替代目标达标验收。')
+      }
+      artifacts = await prepareHandover(task.id, handover,
+        () => resolveObservation(callerAgentId, task.sessionId ?? null, handover, this.channelSessionScopeOfAgent(channelId, callerAgentId),
+          this.deps.repos.channels.findById(channelId)?.ownerUserId),
+        artifacts)
+      currentExecutionScope()?.assertActive({ allowBudgetExhausted: true })
+      const live = this.requireTaskInScope(channelId, callerAgentId, task.id)
+      if (live.assigneeId !== callerAgentId || live.description !== task.description || getToolApprovals().hasUnsettledDcwForTask(live)) {
+        throw new AppError(409, 'HANDOVER_CHANGED', '交班期间任务或数控审批已变化，请复核。')
+      }
+    }
+    const completed = this.getTaskEngine().complete(input.taskId, artifacts)
     // goal 保底合成产物广播(goal 模式父任务且 lead 未自带总结时,taskEngine 追加了
     // 平台合成的 goal-summary;以 goal-summary 语义 + artifactId 差集识别,幂等不重复广播)
     const knownIds = new Set([
@@ -660,7 +696,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
       ...(input.artifacts ?? []).map(a => a.artifactId),
     ])
     for (const artifact of completed.artifacts) {
-      if (isGoalSummaryArtifact(artifact) && !knownIds.has(artifact.artifactId)) {
+      if ((isGoalSummaryArtifact(artifact) || (handover && artifact.metadata?.['x-aw-handover'])) && !knownIds.has(artifact.artifactId)) {
         this.runtimeOf(channelId, callerAgentId)?.emitExternal({ kind: 'artifact', artifact }, callerAgentId)
       }
     }
@@ -859,7 +895,7 @@ export abstract class ManagerTasks extends ManagerChannelTemplates {
     }
     if (patch.description !== undefined && patch.description !== task.description) {
       const mode = extractTaskMode(task)
-      if (mode?.config.requiredWorkerIds?.length || mode?.config.stages?.length) {
+      if (mode?.config.industrialHandover || mode?.config.requiredWorkerIds?.length || mode?.config.stages?.length) {
         throw new AppError(409, 'TASK_MODE_LOCKED', '不能通过改写任务描述移除交付要求或阶段安排')
       }
     }

@@ -1,0 +1,57 @@
+name: Windows release candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release-candidate/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      HUSKY: '0'
+      NUXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - name: Configure checkout
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Pack the built application without publishing
+        run: |
+          npm.cmd pack --ignore-scripts --silent
+          if ($LASTEXITCODE) { throw 'npm pack failed' }
+          $tgz = Get-Item agentworkshop-*.tgz
+          if (@($tgz).Count -ne 1) { throw 'expected a single archive' }
+          git rev-parse HEAD | Set-Content candidate.txt -Encoding ascii
+          git rev-parse 'HEAD^{tree}' | Add-Content candidate.txt -Encoding ascii
+          (Get-FileHash -LiteralPath $tgz.FullName -Algorithm SHA256).Hash | Add-Content candidate.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-candidate
+          path: |
+            agentworkshop-*.tgz
+            candidate.txt
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

@@ -14,12 +14,14 @@
  */
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { handoverSchema, type IndustrialHandover } from '../verify/industrial-handover'
 import type { ExecutionMode } from '../agents/agent-interface'
 import type { WorkspaceTask } from '../types/task'
 import type { A2AArtifact } from '../types/a2a'
 
 /** 模式配置 */
 export interface ModeConfig {
+  industrialHandover?: IndustrialHandover
   /** loop: 循环间隔 ms(默认 60000;前端秒输入 ×1000,zod 下限 100) */
   intervalMs?: number
   /** loop: 最大循环次数(必须与 maxDurationMs 至少提供一个) */
@@ -32,6 +34,8 @@ export interface ModeConfig {
   goalCriteria?: string
   /** goal: 必须通过子任务提交交付物的会话 worker，入库时已解析为 clone id */
   requiredWorkerIds?: string[]
+  /** 指定成员交付前发送交接消息，Lead 在根任务结案前确认。 */
+  requireHandoffAck?: boolean
   /** goal: 完成策略(缺省 default=必须有真实交付物;no-deliverable=显式声明无交付目标) */
   completionPolicy?: 'default' | 'no-deliverable'
 }
@@ -53,7 +57,10 @@ export interface TaskModeInfo {
 /** 会话根经信箱入场，频道根由调度器读取。两条路径使用相同的分工说明。 */
 export function collaborationInstructions(config: ModeConfig): string {
   if (config.requiredWorkerIds?.length) {
-    return `必须用 dispatch_task 向以下每名成员分别派发该根任务的正式子任务，使用不同的任务标题。等待各自交付并验收，私信不能替代交付。成员 ID：${config.requiredWorkerIds.join('、')}`
+    const handoff = config.requireHandoffAck
+      ? '\n每名指定成员会主动发送交接消息。用 send_message_to_agent(to_agent_id=该成员, in_reply_to=交接消息完整ID, message=核对结果) 逐条回复后才能完成根任务。不要要求对方再次回复。'
+      : ''
+    return `必须用 dispatch_task 向以下每名成员分别派发该根任务的正式子任务，使用不同的任务标题。等待各自交付并验收，私信不能替代交付。成员 ID：${config.requiredWorkerIds.join('、')}${handoff}`
   }
   const stages = config.stages?.map((stage, index) =>
     `Stage ${index + 1}: ${stage.name}${stage.assigneeId ? ` (assignee_id=${stage.assigneeId})` : ''} ${stage.description}`.trim(),
@@ -102,7 +109,20 @@ function parseModeConfig(desc: string, mode: ExecutionMode): ModeConfig {
     const required = desc.match(/^\[mode:goal\]\[required-workers:([^\]]*)\]/)
     if (required) {
       const workers = requiredWorkerIdsSchema.safeParse(parseList(required[1]!))
-      if (workers.success) config.requiredWorkerIds = workers.data
+      if (workers.success) {
+        config.requiredWorkerIds = workers.data
+        if (desc.startsWith('[handoff-ack]', required[0].length)) config.requireHandoffAck = true
+      }
+    }
+    const handover = desc.match(/^\[mode:goal\](?:\[required-workers:[^\]]*\](?:\[handoff-ack\])?)?\[handover:([^\]]*)\]/)
+    if (handover) {
+      try {
+        // The archive itself contains a JSON array, so the flat stage-list codec is unsuitable.
+        const decoded: unknown = JSON.parse(Buffer.from(handover[1]!, 'base64url').toString('utf8'))
+        const result = handoverSchema.safeParse(decoded)
+        if (result.success) config.industrialHandover = result.data
+      }
+      catch { /* Legacy free text has no authority to grant a handover. */ }
     }
     // goalCriteria 从 description 中 [criteria:...] 提取
     const criteriaMatch = desc.match(/\[criteria:([^\]]+)\]/)
@@ -148,6 +168,10 @@ export function encodeTaskMode(mode: ExecutionMode, config: ModeConfig, descript
   }
   if (mode === 'goal' && config.requiredWorkerIds?.length) {
     parts.push('[required-workers:' + encodeList(config.requiredWorkerIds) + ']')
+    if (config.requireHandoffAck) parts.push('[handoff-ack]')
+  }
+  if (mode === 'goal' && config.industrialHandover) {
+    parts.push('[handover:' + Buffer.from(JSON.stringify(handoverSchema.parse(config.industrialHandover))).toString('base64url') + ']')
   }
   if (mode === 'goal' && config.goalCriteria) {
     parts.push(`[criteria:${config.goalCriteria}]`)

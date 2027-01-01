@@ -56,3 +56,20 @@ Wait for both approval and the execution result. If equipment changes during a w
 ## Reserve enough time before a roll change
 
 With a 6000 m roll, the previous 120 seconds could be stable at 5982 m, seconds before the next change. At an upper bound of 310 m/min, a 300-second observation plus 60 seconds of margin gives a length limit of 6000 − 310 × 360 / 60 = 4140 m. Add a length signal such as `{ "nodeId": "dn-roll-length", "min": 0, "max": 4140 }` to the example and recheck after approval. Wait for a fresh stable window after the change. These numbers apply only to this software twin. Adapt the calculation to the roll, speed, approval delay and process. For variable lengths, prefer an explicit remaining-time signal from the PLC.
+
+## Industrial handover
+
+Submit a goal in a session bound to an active line, product and recipe. This example shows the `modeConfig` fields. The optional archive holds up to 50 external trials for a single parameter in common units, with unique source IDs and keep, rollback or uncertain decisions. It grants no access and does not replace the line ledger.
+
+```json
+{
+  "industrialHandover": {
+    "nodeId": "dn-speed",
+    "target": 300,
+    "tolerance": 0.3,
+    "archive": [{ "id": "prior-1", "value": 4181, "verdict": "rollback" }]
+  }
+}
+```
+
+Use separate tasks for observation and target acceptance. Avoid numeric ± tolerance syntax in the handover body. Completion means a report was delivered. Readings must follow the active batch and recorded write, be at most three seconds old, and lie strictly inside both limits to count as in-band. Settling, instantaneous conformance, sustained performance and approval are distinct. Disabled policy cannot attest stability. Recheck line, environment, product, recipe revision, action and objective before reuse. A filtered history is insufficient to authorize adjustment.

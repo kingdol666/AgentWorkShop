@@ -143,8 +143,12 @@ export async function handleCompleteTask(
   }
   // 完成是收口，不是新的派发/写入：预算已耗尽时仍允许提交完成（租约有效性照查）。
   currentExecutionScope()?.assertActive({ allowBudgetExhausted: true })
-  await ws.completeTask(taskId, artifacts)
+  const completed = await ws.completeTask(taskId, artifacts)
   state.currentTaskId = null
+  const verified = completed?.artifacts?.find(a => a.metadata?.['x-aw-handover'])?.parts[0]
+  if (verified && 'text' in verified) {
+    return { text: '交班任务已完成，请以以下平台核验为准，勿另行推断工况或重新下发。\n' + verified.text }
+  }
   // 完成即衔接:报告队列余量与下一项(状态同步 + 驱动继续处理)
   try {
     const q = await ws.myQueue()

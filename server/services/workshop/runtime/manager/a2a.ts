@@ -22,7 +22,8 @@ import { createChannelProductBindingRepo } from '../../db/channel-product-bindin
 import { activeSessionOfBaseMember, activeSessionOfMember, isSessionCloneBaseMember, isUnclosedSessionClone, SESSION_MARKER } from '../../agents/session-clone'
 import { mentionsSessionHuman, pickSessionMentionTarget, pickSessionMentionTargets, sessionMentionCandidates } from './session-target'
 import type { ExecutionMode } from '../../agents/agent-interface'
-import type { ModeConfig } from '../execution-mode'
+import { extractTaskMode, type ModeConfig } from '../execution-mode'
+import { currentExecutionScope } from '../../agents/execution-scope'
 import { isSessionSkillReference, parseSessionSkillCommand, SESSION_SKILL_METADATA, SESSION_SKILL_PATH_REQUEST_HASH } from '../../skills/invocation'
 import { sessionSkillResolver } from './session-skills'
 import { sessionAttachmentMetadata } from '../../sessions/chat-attachments'
@@ -49,7 +50,7 @@ const INTERNAL_A2A_METADATA_KEYS = new Set([
   'x-aw-related-task', 'x-aw-tool', 'x-aw-from-channel', 'x-aw-chat-attachments',
   'x-aw-workspace-context', 'x-aw-workspace-mentions', 'x-aw-session-skill',
   'x-aw-session-skill-path-request-hash', 'x-aw-assistant-final', 'x-aw-relayed',
-  'x-aw-cross-channel', 'x-aw-thread-root', 'x-aw-from-label', 'x-aw-to-label',
+  'x-aw-handoff', 'x-aw-handoff-lead', 'x-aw-pending-handoffs', 'x-aw-cross-channel', 'x-aw-thread-root', 'x-aw-from-label', 'x-aw-to-label',
   'x-aw-exec-mode', 'x-aw-mode-config', 'x-aw-resume-of', 'x-aw-job-id',
   'x-aw-error-code', 'x-aw-producing-agent', 'x-aw-mcp-server', WORKSHOP_PERMISSION_SCOPE_HEADER,
 ])
@@ -104,7 +105,25 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     if (collaboration?.priority === 'task' || collaboration?.priority === 'immediate') {
       metadata['x-aw-msg-priority'] = collaboration.priority
     }
-    if (collaboration?.requireReply === true) metadata['x-aw-require-reply'] = 'true'
+    if (collaboration?.requireReply === true) {
+      metadata['x-aw-require-reply'] = 'true'
+      // 由宿主依据当前执行租约标记交接，消息正文或调用方自填的 metadata 不可冒充。
+      const scope = currentExecutionScope()
+      if (scope?.taskId && scope.channelId === channelId && scope.agentId === caller.id && senderSession) {
+        const child = this.deps.repos.tasks.findById(scope.taskId)
+        const parent = child?.parentId && this.deps.repos.tasks.findById(child.parentId)
+        if (child && parent && parent.assigneeId === target.id && child.assigneeId === caller.id
+          && child.sessionId === senderSession.id && parent.sessionId === senderSession.id
+          && child.assignmentGeneration === scope.assignmentGeneration && child.executionLeaseId === scope.executionLeaseId
+          && input.parts.some(p => 'text' in p && p.text.trim())) {
+          const config = extractTaskMode(rowToTask(parent))?.config
+          if (config?.requireHandoffAck && config.requiredWorkerIds?.includes(caller.id)) {
+            scope.assertActive()
+            metadata['x-aw-handoff'] = child.id + '@' + child.assignmentGeneration
+          }
+        }
+      }
+    }
     if (collaboration?.inReplyTo) {
       const original = this.deps.db.prepare(`
         SELECT 1 FROM messages WHERE id = ? AND channel_id = ? AND session_id IS ?

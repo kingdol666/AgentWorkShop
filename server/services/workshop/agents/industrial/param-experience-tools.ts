@@ -9,7 +9,8 @@
  */
 import { getAmlRuntime } from '../../aml/runtime'
 import { createMemoryRepo } from '../../db/memory.repo'
-import { queryParameterExperience } from '../../experience/claims'
+import { groupParameterEvidence, queryParameterExperience } from '../../experience/claims'
+import { currentParameterEnvironment } from '../../experience/parameter-environment'
 import { resolveRefFaces } from './tool-verify'
 import { channelIdOfAgent } from './ops-tools'
 import type { DaqQueryExecutionScope } from './daq-tools'
@@ -62,9 +63,15 @@ export async function toolParamExperienceQuery(agentId: string, args: {
     if (items.length === 0) {
       return { text: '没有匹配的参数经验主张（可能需要更多判定/部署，或先用 operation_provenance 查看事实）。' }
     }
-    const lines = [`参数经验主张（${items.length} 条${lineId ? `，产线 ${lineId}` : ''}${productId ? `，产品 ${productId}` : ''}）：`]
-    lines.push('跨环境或 unknown 环境的经验只供审计，禁止用于下发或固化。')
-    for (const item of items.slice(0, 50)) {
+    const shown = items.slice(0, 50)
+    const lines = [`参数经验主张（本次筛选展示 ${shown.length} 条${lineId ? `，产线 ${lineId}` : ''}${productId ? `，产品 ${productId}` : ''}）：`]
+    lines.push('仅汇总展示项，非全量。跨环境或 unknown 环境只供审计。候选非部署，不可直接下发或固化。')
+    const groups = groupParameterEvidence(shown, id => currentParameterEnvironment(getAmlRuntime().db, id))
+    for (const { first: i, sources, negative, positive, decision } of groups.slice(0, 6)) {
+      lines.push(`  ${i.lineId}/${i.productId}/${i.recipeId}@v${i.recipeRevision || '?'} ${i.nodeId} ${i.fromValue ?? '?'}→${i.toValue ?? '?'} 目标 ${i.targetMetric || i.targetNodeId}：干预 ${sources.size} 次（已部署支持 ${positive.size}、回退或反例 ${negative.size}），${decision}。`)
+    }
+    if (groups.length > 6) lines.push(`共 ${groups.length} 组，仅列前 6 组汇总。`)
+    for (const item of shown) {
       const effect = item.effect != null
         ? ` effect=${item.effect.toPrecision(4)}${item.ciLow != null && item.ciHigh != null ? ` CI[${item.ciLow.toPrecision(3)},${item.ciHigh.toPrecision(3)}]` : ''}`
         : ''

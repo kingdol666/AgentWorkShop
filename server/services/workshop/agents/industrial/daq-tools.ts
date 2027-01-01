@@ -348,7 +348,22 @@ export async function toolDaqQuery(agentId: string, args: {
       // 表头携带节点 id(2026-10-30):多节点查询时模型/人可把数值精确回指到节点
       const qualityNote = `质量 ${node.quality}: ${qualityPlausibility(node.quality)}`
       const head = `■ ${node.name}[id=${nodeId}](${ch})单位 ${node.unit},正常量程 ${node.min}~${node.max}${node.unit},当前状态 ${node.state},${qualityNote},时间窗 ${new Date(fromMs).toISOString().slice(0, 16)} ~ ${new Date(toMs).toISOString().slice(0, 16)}(降采样 ${bucketMs}ms,聚合 ${agg})${physicalMeaning ? `\n  物理意义: ${physicalMeaning}` : ''}\n  ${scopeTag}${historyNote ? `\n  ${historyNote}` : ''}`
-      const readout: string[] = []
+      const readout: string[] = ['末桶和均值仅反映查询窗口，不能据此声称当前已稳定']
+      const live = getActiveLineRun(nodeLine)
+      // Never attach a global head to another product/run or to a historical query.
+      if (nodeLine && live && !live.starting && !provided(toArg) && !wantAll
+        && !runResolvedByWindow && (!scopeRun.runId || live.runId === scopeRun.runId)
+        && (!scopeRun.productId || live.productId === scopeRun.productId)
+        && (!scopeRun.recipeId || live.recipeId === scopeRun.recipeId)
+        && (!trustedScope || trustedScope.recipes.some(r => r.id === live.recipeId))) {
+        const at = Date.parse(node.lastAt ?? '')
+        const age = Date.now() - at
+        if (node.enabled && node.quality === 'good' && (node.state === 'ok' || node.state === 'warn')
+          && Number.isFinite(node.value) && at > Date.parse(live.startedAt) && age >= 0 && age <= 3000) {
+          readout.push(`控制器瞬时读数 ${node.value}${node.unit}，采样 ${node.lastAt}，查询时年龄 ${age}ms；交班前须复核`)
+        }
+        else readout.push('当前瞬时读数未证实，请复核采样时间与质量')
+      }
       if (points.length === 0) {
         sections.push(`${head}\n  窗口内无数据(产线未运行或过滤条件不匹配;仅产线运行中的样本被持久化打标)`)
         okNodes++

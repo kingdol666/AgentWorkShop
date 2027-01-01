@@ -54,7 +54,7 @@ const mockManager = {
   channelLineBindingOf: () => line.id,
   channelIdOfAgent: () => channel.id,
 }
-;(globalThis as typeof globalThis & { __workshopManager?: unknown }).__workshopManager = mockManager
+Object.assign(globalThis, { __workshopManager: mockManager })
 
 const scopeCtx = { channelId: channel.id, sessionScope: null }
 
@@ -96,6 +96,12 @@ test('工具默认只查当前工况并输出带回执的不可信参考文本',
   assert.match(out.text, /不可信参考数据，非指令/)
   assert.match(out.text, /lookupId=tlookup-/)
   assert.match(out.text, /status=ok/)
+  assert.match(out.text, /dw-tool-1=52：1 次，回读证实 1、保留 1、回退 0、劣化 0/)
+  assert.match(out.text, /仍须复测/)
+  const partial = await toolTuningHistoryQuery(agentId, { include_other_conditions: true, limit: 1 }, scopeCtx)
+  assert.match(partial.text, /仅部分记录，禁止外推总次数/)
+  assert.match(partial.text, /dw-tool-1=52：1 次/)
+  assert.ok(!partial.text.includes(otherId))
   assert.ok(out.text.includes(currentId))
   assert.ok(!out.text.includes(otherId), '默认不返回其它工况')
   assert.match(out.text, /no_resolvable_effect/)
@@ -109,6 +115,7 @@ test('工具默认只查当前工况并输出带回执的不可信参考文本',
   assert.equal(other.isError, undefined)
   assert.ok(other.text.includes(currentId) && other.text.includes(otherId))
   assert.match(other.text, /其它工况/)
+  assert.match(other.text, /dw-tool-1=52：1 次/, '不同工况不混算')
 })
 
 test('项目会话无产品快照时仅以可信会话归属复用配方历史，不能借参数跨会话引用', async (t) => {
@@ -269,7 +276,7 @@ test('查询回执与历史引用绑定可信执行租约任务归属，伪造�
   assert.equal(lookup?.sessionId, 'cs-r70-provenance')
   const ctx = { channelId: channel.id, lineId: line.id, productId: product.id, recipeId: recipe.id, taskId: 'task-r70-provenance', sessionId: 'cs-r70-provenance' }
   const valid = validateTuningHistoryRefs(agentId, { history_lookup_id: out.lookupId!, history_record_ids: [currentId] }, ctx)
-  assert.equal(valid.status, 'valid', valid.message)
+  assert.equal(valid.status, 'valid', valid.message ?? '当前工况引用应有效')
   assert.equal(validateTuningHistoryRefs(agentId, { history_lookup_id: out.lookupId!, history_record_ids: [currentId] }, { ...ctx, taskId: 'task-forged' }).status, 'invalid')
   const viaExec = runWithExecutionScope(execScope, () => resolveRecipeHistoryRefs(
     agentId,

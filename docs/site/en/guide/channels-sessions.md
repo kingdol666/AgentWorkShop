@@ -196,3 +196,7 @@ Work item B ──▶ instance channel B (clone of base lead) ──▶ session 
 | Evidence | [`channel-multisession.json`](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-08-multisession-opt/channel-multisession.json) · [`harness-isolation.json`](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-08-full-acceptance/harness-isolation.json) · [`2026-11-09-full-acceptance`](https://github.com/kingdol666/AgentWorkShop/blob/main/docs/audit/evidence/2026-11-09-full-acceptance/REPORT.md) |
 
 > Related: [Harness console](/en/guide/harness-ui) · [Project mode](/en/guide/projects) · [Multi-harness agent teams](/en/guide/multi-harness)
+
+## Required handoff acknowledgements
+
+For a session lead's goal, set `requiredWorkerIds: ["worker-id"]` and `requireHandoffAck: true` in `modeConfig`. Each named worker sends results via `send_message_to_agent` with `require_reply: true` before submitting the formal delivery. The lead replies using `in_reply_to` and verifies the work. The session, participants, child task and dispatch attempt must match. Extra workers remain optional. A matching reply proves communication only.

@@ -13,6 +13,7 @@
  * 权威契约见 docs/superpowers/plans/2026-08-13-agent-workshop-multi-agent.md 核心契约块 T5。
  */
 import { randomUUID } from 'node:crypto'
+import { runWithExecutionScope } from './execution-scope'
 import type {
   AgentEvent,
   AgentInterface,
@@ -102,6 +103,16 @@ export class MockAgentImpl implements AgentInterface {
     // 会话 lead 在频道内仍为 worker，其根任务和子任务回执走信箱，不由基础 lead 代管。
     if (ctx.role === 'worker' && ctx.session && (kind === 'assign' || kind === 'child-completed')) {
       const taskId = request.taskId ?? request.message.taskId
+      const pending = request.message.metadata?.['x-aw-pending-handoffs']
+      if (kind === 'child-completed' && Array.isArray(pending)) {
+        for (const { worker, id } of pending) {
+          await ctx.workspace.sendMessage({
+            toAgentId: worker,
+            parts: [{ text: '已核对子任务交接。' }],
+            metadata: { 'x-aw-in-reply-to': id },
+          })
+        }
+      }
       if (taskId && await this.sessionLeadTurn(taskId, ctx)) return
     }
     // worker: assign 消息 → 执行任务剧本;lead: 主任务由 supervise 调度循环处理,assign 消息 no-op
@@ -111,7 +122,7 @@ export class MockAgentImpl implements AgentInterface {
     }
     // worker/lead: 同事点对点消息（或人类 session 消息，仅有 from-label）→ 按触发器语义回复
     if (!kind && (request.fromAgentId || typeof request.message.metadata?.['x-aw-from-label'] === 'string')) {
-      yield* this.peerScript(request, ctx)
+      if (!request.message.metadata?.['x-aw-handoff']) yield* this.peerScript(request, ctx)
       return
     }
     // v17 人类群聊请求:入站 metadata 盖有 x-aw-requester-user-id(群聊 @Agent)。
@@ -636,6 +647,12 @@ export class MockAgentImpl implements AgentInterface {
       parts: [{ text: `mock 成果(${ctx.agentId})` }],
     }
     yield { kind: 'artifact', artifact }
+    const lead = request.message.metadata?.['x-aw-handoff-lead']
+    if (typeof lead === 'string') {
+      await runWithExecutionScope(ctx.executionScope, () => ctx.workspace.sendMessage({
+        toAgentId: lead, parts: artifact.parts, metadata: { 'x-aw-require-reply': 'true' },
+      }))
+    }
     await ctx.workspace.completeTask(taskId, [artifact])
     yield { kind: 'done', final: { taskId } }
   }
