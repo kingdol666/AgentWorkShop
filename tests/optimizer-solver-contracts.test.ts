@@ -2,28 +2,13 @@
  * 平台侧求解契约:IR 结构 hash 不变式、Worker 与 TS 独立重算的代价/轨迹/约束一致性、
  * 静态响应面特征展开一致性、solverRef×template 分派矩阵。
  */
-import { existsSync, mkdtempSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { assertProfileSolverCompatible, computeProblemIrHash, type ProblemIR, type SolveCandidate } from '../server/services/workshop/optimization/contracts'
 import { constraintReport, evaluateCandidateCost, evaluateStatic, simulateLinear } from '../server/services/workshop/optimization/problem-builder'
+import { skip, solverFixture } from './helpers/solver-fixture'
 
-const venvPython = process.platform === 'win32'
-  ? join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'Scripts', 'python.exe')
-  : join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'bin', 'python')
-const skip = !existsSync(venvPython) && 'AML venv 不存在'
-
-process.env.AGENTWORKSHOP_TEST = '1'
-process.env.AW_MODE = 'home'
-process.env.AW_HOME = process.env.AW_HOME ?? mkdtempSync(join(tmpdir(), 'aw-solver-contracts-'))
-process.env.AW_AML_DIR = process.env.AW_AML_DIR ?? join(homedir(), '.AgentWorkShop', 'aml')
-process.env.NO_PROXY = '127.0.0.1,localhost'
-
-const { openWorkshopDb } = await import('../server/services/workshop/db/database/open')
-const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
-const { SolverWorkerPool } = await import('../server/services/workshop/optimization/worker-client')
+const { SolverWorkerPool } = await solverFixture()
 
 function mpcIr(): ProblemIR {
   return {
@@ -78,10 +63,6 @@ function relativeDiff(a: number, b: number): number {
   return Math.abs(a - b) / Math.max(1, Math.abs(a), Math.abs(b))
 }
 
-function initRuntime() {
-  configureAmlRuntime(openWorkshopDb(join(process.env.AW_HOME!, `solver-contracts-${process.pid}.sqlite`)))
-}
-
 test('IR 结构 hash:context/x0/uPrev 不参与;weights/horizon/约束参与;键序稳定', () => {
   const base = mpcIr()
   const h = computeProblemIrHash(base)
@@ -92,6 +73,7 @@ test('IR 结构 hash:context/x0/uPrev 不参与;weights/horizon/约束参与;键
   runtimeOnly.context.capturedAt = '2030-01-01T00:00:00.000Z'
   runtimeOnly.context.eventAsOf = 999
   runtimeOnly.context.availabilityWatermark = 1
+  assert.ok(runtimeOnly.problem.template === 'linear_mpc_quadratic@1')
   runtimeOnly.problem.dynamics.x0 = [123]
   runtimeOnly.problem.uPrev = [9]
   assert.equal(computeProblemIrHash(runtimeOnly), h)
@@ -116,7 +98,6 @@ test('IR 结构 hash:context/x0/uPrev 不参与;weights/horizon/约束参与;键
 
 test('runtimeMvBounds 收紧物理步限:solver 首步不得越过运行时限界(声明限界不放宽)', async (t) => {
   if (skip) return t.skip(skip)
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 120_000, threads: 1 })
   try {
     const ir = withHash(mpcIr())
@@ -158,7 +139,6 @@ test('solverRef×template 分派矩阵:仅允许 osqp×linear 与 scipy×static'
 })
 
 test('MPC:Worker 结果与 TS 独立重算代价/轨迹/约束一致(≤1e-6)', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 60_000, threads: 1 })
   try {
     const ir = withHash(mpcIr())
@@ -183,7 +163,6 @@ test('MPC:Worker 结果与 TS 独立重算代价/轨迹/约束一致(≤1e-6)', 
 })
 
 test('Static:Worker 预测/代价与 evaluateStatic/独立代价一致(≤1e-6)', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 60_000, threads: 1 })
   try {
     const ir = withHash(staticIr())
@@ -205,7 +184,6 @@ test('Static:Worker 预测/代价与 evaluateStatic/独立代价一致(≤1e-6)'
 })
 
 test('Worker 对非法 IR 返回 422 SOLVER_ERROR(不崩溃、不伪造解)', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 30_000, threads: 1 })
   try {
     const ir = withHash(mpcIr())
@@ -219,7 +197,6 @@ test('Worker 对非法 IR 返回 422 SOLVER_ERROR(不崩溃、不伪造解)', { 
 })
 
 test('静态特征展开:evaluateStatic 与 Python 响应面逐特征一致(bias/mv/mv^2/a*b)', { skip }, async () => {
-  initRuntime()
   const pool = new SolverWorkerPool({ poolSize: 1, requestTimeoutMs: 60_000, threads: 1 })
   try {
     // 用同一组特征但让求解器落在已知操作点:经济权重把解推到上界,逐特征核对预测

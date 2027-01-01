@@ -3,23 +3,19 @@
  * G3 真实 Python 求解(A4):SciPy 解析解 ≤1e-4;OSQP 凸 QP 与参考解 ≤1e-5、约束残差 ≤1e-5。
  * 直接拉起 worker.py(NDJSON),不走 server;缺 venv 时跳过并明确报告。
  */
-import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ProblemIR } from '../server/services/workshop/optimization/contracts'
+import { skip, venvPython } from './helpers/solver-fixture'
 
-const python = process.platform === 'win32'
-  ? join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'Scripts', 'python.exe')
-  : join(homedir(), '.AgentWorkShop', 'aml', '.venv', 'bin', 'python')
 const pythonDir = join(process.cwd(), 'server', 'services', 'workshop', 'optimization', 'python')
 
 function runWorker(ir: ProblemIR, timeoutMs = 30_000): Promise<{ status: string, controls?: number[][], predicted?: number[][], cost?: number, message?: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(python, [join(pythonDir, 'worker.py')], {
+    const child = spawn(venvPython, ['-B', join(pythonDir, 'worker.py')], {
       cwd: pythonDir, shell: false,
       env: { ...process.env, PYTHONPATH: pythonDir, PYTHONIOENCODING: 'utf-8', OMP_NUM_THREADS: '1' },
     })
@@ -55,7 +51,14 @@ function runWorker(ir: ProblemIR, timeoutMs = 30_000): Promise<{ status: string,
       child.kill()
       resolve(frame.result as never)
     })
-    child.once('error', reject)
+    child.once('error', (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+    child.once('close', (code, signal) => {
+      clearTimeout(timer)
+      reject(new Error(`worker 未返回求解结果即退出(code=${code}, signal=${signal})`))
+    })
   })
 }
 
@@ -97,7 +100,7 @@ function mpcIr(): ProblemIR {
   }
 }
 
-test('SciPy 静态求解:解析解 u*=3,目标差 ≤1e-4', { skip: !existsSync(python) && 'AML venv 不存在' }, async () => {
+test('SciPy 静态求解:解析解 u*=3,目标差 ≤1e-4', { skip }, async () => {
   const result = await runWorker(steadyIr())
   assert.equal(result.status, 'optimal')
   const u = result.controls?.[0]?.[0] ?? Number.NaN
@@ -105,7 +108,7 @@ test('SciPy 静态求解:解析解 u*=3,目标差 ≤1e-4', { skip: !existsSync(
   assert.ok(Math.abs((result.cost ?? 0) - 0) <= 1e-4)
 })
 
-test('OSQP 线性 MPC:达到设定值、约束残差 ≤1e-5、候选非恒值', { skip: !existsSync(python) && 'AML venv 不存在' }, async () => {
+test('OSQP 线性 MPC:达到设定值、约束残差 ≤1e-5、候选非恒值', { skip }, async () => {
   const result = await runWorker(mpcIr())
   assert.equal(result.status, 'optimal')
   const controls = result.controls ?? []
