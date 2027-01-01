@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.14（未发布）**。[下载最近公开发行的安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/latest)。
+当前源码版本：**v0.39.14**。[下载最近公开发行的安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/latest)。
 
 **0.39.14 更新**　[团队任务恢复与文件验收](./docs/site/guide/channels-sessions.md)支持显式替代失败分支，按任务隔离协作消息，并可在结案后复核指定文件。
 
