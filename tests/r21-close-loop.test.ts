@@ -1,6 +1,6 @@
 /**
  * R21 收口修复单测(AW-01/02/03/04/08):
- *  - AW-01 产线启停:lineStop 经 DCW 咽喉向「运行命令」节点写 0(审计/限界同口径);
+ *  - AW-01 批次生命周期:不从名称、备注猜测运行命令，开批只写配方，封批不写设备。
  *  - AW-02 RSI 到期自动判定:到窗 pending 回填;无 DAQ 保持 unassessed 留原因;
  *    同节点后续干预取代旧记录(superseded);调度器默认关闭;
  *  - AW-03 AML 数据集:清洗 MAD=0 稳健兜底(恒常序列不误杀;全 0 序列不抛);
@@ -20,6 +20,7 @@ process.env.AGENTWORKSHOP_TEST = '1'
 process.env.AW_MODE = 'home'
 process.env.AW_HOME = mkdtempSync(join(tmpdir(), 'aw-r21-'))
 delete process.env.AW_BENCH_MODE
+delete process.env.AW_LINE_RUN_COMMANDS
 
 const { openWorkshopDb } = await import('../server/services/workshop/db/database/open')
 const { configureAmlRuntime } = await import('../server/services/workshop/aml/runtime')
@@ -202,21 +203,24 @@ const { getDcwProductRepo } = await import('../server/services/workshop/dcw/dcw-
 const { getDcwRecipeRepo } = await import('../server/services/workshop/dcw/dcw-recipe.repo')
 const { getDcwNodeRepo } = await import('../server/services/workshop/dcw/dcw-node.repo')
 const { DcwNode } = await import('../server/services/workshop/dcw/dcw-node')
+const { mockDcwDriver } = await import('../server/services/workshop/dcw/drivers/mock')
 
 describe('AW-01 产线启停', () => {
-  it('lineStop 经 DCW 咽喉向运行命令节点写 0(离线收窗后命令落地)', async () => {
+  it('开批只写配方，名称、备注中的运行命令不触发启停或跳过配方', async (t) => {
     const lineRepo = getDcwLineRepo()
     const productRepo = getDcwProductRepo()
     const recipeRepo = getDcwRecipeRepo()
     const line = lineRepo.create({ name: 'R21 测试线' })
     const product = productRepo.create({ name: 'R21 产品', lineId: line.id })
 
-    // 运行命令节点(MW0):1=运行 / 0=停机;按名称/语义解析,不硬编码 id
+    // 故意让名称与备注看起来都像运行点，但没有管理员绑定。
     const cmdNode = new DcwNode({
       id: 'dw-r21-cmd',
       templateRef: 'dcw-temp-sp',
       lineId: line.id,
       name: 'R21 OpenPLC·运行命令',
+      driverConfig: { key: 'decoy' },
+      readIntervalMs: 0,
       min: 0,
       max: 1,
       semantics: 'PLC运行命令 cmd_run MW0: 1=运行 / 0=停机',
@@ -239,27 +243,17 @@ describe('AW-01 产线启停', () => {
     })
 
     const ctrl = getDcwController()
-    // 先开跑(命令节点初值 0 → 未在线,走配方下发)
-    await ctrl.lineStart(line.id, recipe.id, { source: 'recipe', actor: 'system', actorName: 'r21-test' })
+    const write = t.mock.method(mockDcwDriver, 'write', mockDcwDriver.write)
+    const run = await ctrl.lineStart(line.id, recipe.id, { source: 'recipe', actor: 'system', actorName: 'r21-test' })
+    assert.deepEqual(run.results.map(r => r.nodeId), [spNode.id])
     assert.equal(ctrl.lineState(line.id).active, true)
-
-    // 停线:运行命令节点应被写 0
-    ctrl.lineStop(line.id)
-    // stopRunCommand 是 detached 异步驱动事务(治理审计/台账/防抖落盘分属不同异步段),
-    // 给足落盘时间后再断言命令字
-    await new Promise(r => setTimeout(r, 500))
-    const after = ctrl.byId(cmdNode.id)
-    assert.ok(after, '运行命令节点仍在库中')
-    const cmdValue = typeof after!.value === 'number' ? after!.value : after!.readValue
-    assert.equal(cmdValue, 0, '停线后运行命令(MW0)必须为 0')
+    const closed = ctrl.lineStop(line.id)
+    assert.equal(closed.deviceCommandSent, false)
+    assert.equal(closed.deviceState, 'unknown')
+    assert.equal(closed.sampleCountStatus, 'provisional')
+    assert.deepEqual(write.mock.calls.map(c => c.arguments[0].eng), [50])
+    assert.equal(cmdNode.lastAttemptAt, null)
     assert.equal(ctrl.lineState(line.id).active, false)
-  })
-
-  it('lineStart 源码:命令字已在线时跳过整批配方重写(幂等)', () => {
-    const src = readFileSync(join(testDir, '../server/services/workshop/dcw/dcw-controller/lines.ts'), 'utf8')
-    assert.match(src, /resolveRunCommandNode/)
-    assert.match(src, /alreadyOnline/)
-    assert.match(src, /if \(!alreadyOnline\)/, '已在线分支不得重复写配方参数')
   })
 })
 
