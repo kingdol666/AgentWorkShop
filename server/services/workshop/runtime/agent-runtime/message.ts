@@ -12,7 +12,7 @@ import { extractTaskMode } from '../execution-mode'
 import type { AgentEvent, AgentRunContext, AgentRunRequest } from '../../agents/agent-interface'
 import { requiresManualRetry, TERMINAL_TASK_STATES } from '../../types/task'
 import { log, partsToText } from './helpers'
-import { classifyHarnessFailure, harnessBreakerActive, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
+import { classifyHarnessFailure, harnessBreakerActive, quotaFailure, recordHarnessFailure, HARNESS_FAIL_COOLDOWN_MS, HARNESS_FAIL_STREAK_LIMIT } from './harness-failure'
 import { fenceFromMetadata } from '../task-engine/lease'
 import type { ExecutionFence } from '../task-engine/lease'
 import { isSubstantiveTaskArtifact } from '../task-engine/helpers'
@@ -191,6 +191,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
     /** 失败原因(事件 error / 生成器抛错):写入任务 history,供事后诊断 */
     let runErrorMessage = ''
     let runErrorCode = ''
+    let quotaError: ReturnType<typeof quotaFailure>
     const controller = new AbortController()
     this.abortController = controller
     const runSignal = controller.signal
@@ -414,6 +415,10 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
             }
             flushThinking(true)
             trackToolCalls(event)
+            if (event.kind === 'error') {
+              quotaError = quotaFailure(event.error.code, event.error.message)
+              if (quotaError) break
+            }
             this.deps.bus.emit(event, enrichedSource)
             // LLM 流式增量:只走事件流(AEP agent.delta),不进任务引擎/交付兜底管道;
             // 但要单独留底 —— 纯文本回合(模型以最终输出作答,不调工具)的回执全靠它
@@ -486,11 +491,26 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
         sawRunError = true
         runErrorCode = 'RUN_ERROR'
         runErrorMessage = err instanceof Error ? err.message : String(err)
-        // Harness 重建归因(§6.2):下回合若换了 client/进程,原因取自此处
-        this.pendingHarnessFailure = 'RPC_BROKEN'
-        log.error(`[AgentRuntime:${this.agentId}] 回合异常:`, err)
+        quotaError ??= quotaFailure(runErrorCode, runErrorMessage)
+        if (!quotaError) {
+          this.pendingHarnessFailure = 'RPC_BROKEN'
+          log.error(`[AgentRuntime:${this.agentId}] 回合异常:`, err)
+        }
       }
       if (this.deps.mailbox.isClaimBlocked?.(msg.messageId, claimToken)) return
+      // 统一处理流式 error 和异常退出。先记录真实原因，避免空输出兜底或隐式完成覆盖。
+      if (quotaError && !interruptedWithoutSettlement(runSignal)) {
+        sawRunError = true
+        runErrorCode = quotaError.code
+        runErrorMessage = quotaError.message
+        const failure = { kind: 'error' as const, error: quotaError }
+        this.deps.bus.emit(failure, enrichedSource)
+        const current = taskId && !teamPeer && this.deps.taskEngine.get(taskId)
+        if (taskId && current && current.state === 'WORKING' && !current.pausedAt && current.assigneeId === this.agentId
+          && this.assignmentFenceOk(taskId, fence) && !getToolApprovals().hasUnsettledDcwForTask(current)) {
+          this.deps.taskEngine.applyEvent(taskId, failure, fence)
+        }
+      }
       // 人类 requireReply 的平台兜底回执:实测部分引擎/模型不遵从 send_message_to_agent
       // (回合只产 artifact 文本),请求方将收不到任何应答。平台把回合聚合文本代投回
       // 时间线(in_reply_to 关联 + x-aw-relayed 标记),保证"要求回复"必有确定应答;
@@ -570,7 +590,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       //    complete_task 或后续回合收口（中间状态说明不是交付物,R63-3 实机缺陷）。
       //  - 两者皆无(LLM 空转)→ FAILED 交给调度器 retry/reassign。
       // 仅 worker 的 assign 执行消息生效:lead 由 supervise 协调;WAITING 父任务不属此列。
-      if (!interruptedWithoutSettlement(runSignal)
+      if (!quotaError && !interruptedWithoutSettlement(runSignal)
         && taskId && this.role === 'worker' && taskKind === 'assign'
         && this.assignmentFenceOk(taskId, fence)) {
         const after = this.deps.taskEngine.get(taskId)
@@ -590,11 +610,13 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
               // A file-gated attempt must not persist fallback text before verification.
               // For existing tasks retain the normal artifact event and its progress notification.
               const checkFiles = extractTaskMode(current)?.config.deliveryFiles
-              const fallback = deliverable ? undefined : {
-                artifactId: randomUUID(),
-                name: 'deliverable',
-                parts: [{ text: fallbackText.slice(0, 20_000) }],
-              }
+              const fallback = deliverable
+                ? undefined
+                : {
+                    artifactId: randomUUID(),
+                    name: 'deliverable',
+                    parts: [{ text: fallbackText.slice(0, 20_000) }],
+                  }
               if (fallback && !checkFiles) {
                 this.deps.taskEngine.applyEvent(taskId, { kind: 'artifact', artifact: fallback, lastChunk: true, totalChunks: 1 }, fence)
               }
@@ -749,7 +771,7 @@ export abstract class AgentRuntimeMessage extends AgentRuntimeSupervise {
       // 防"任务假活 + 无意义重试打供应商"。冷却窗(5min)后半开:放行探测回合,
       // 成功整串复位;再失败立即重新熔断。network 等可重试类别不参与熔断。
       let stopRetry = requiresManualRetry(runErrorCode)
-      if (sawRunError && (!interrupted || failedDuringErrorEvent)) {
+      if (!quotaError && sawRunError && (!interrupted || failedDuringErrorEvent)) {
         const cls = classifyHarnessFailure(runErrorCode, runErrorMessage)
         const streak = recordHarnessFailure(this.harnessFailStreak, cls)
         this.harnessFailStreak = streak

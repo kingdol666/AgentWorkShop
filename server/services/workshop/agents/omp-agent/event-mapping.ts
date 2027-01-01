@@ -3,6 +3,7 @@
  * (拆分层,承 OmpRpcAgentImplToolsSteer;方法体与原文件逐行一致)
  */
 import { OmpRpcAgentImplToolsSteer } from './tools-steer'
+import { quotaFailure } from '../../runtime/agent-runtime/harness-failure'
 import type { A2AMessage } from '../../types/a2a'
 import type { AgentEvent } from '../agent-interface'
 import type { AgentSessionEvent, CompactionResult } from '../adapters/omp-rpc-client'
@@ -177,7 +178,8 @@ export abstract class OmpRpcAgentImplEventMapping extends OmpRpcAgentImplToolsSt
         }) as { errorStatus?: number, errorMessage?: string } | undefined
         if (failure) {
           const code = failure.errorStatus != null ? `OMP_LLM_${failure.errorStatus}` : 'OMP_LLM_ERROR'
-          const detail = failure.errorMessage ?? 'harness 回合以错误结束(无错误详情)'
+          const raw = failure.errorMessage ?? 'harness 回合以错误结束(无错误详情)'
+          const detail = quotaFailure(code, raw)?.message ?? raw
           log.error(`[OmpRpcAgent:${this.selfAgentId}] harness 回合失败 ${code}: ${detail}`)
           // error 事件即回合终点(队列侧据此收口),不再追加 done
           return [{ kind: 'error', error: { code, message: detail } }]
