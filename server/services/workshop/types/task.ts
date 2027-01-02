@@ -101,12 +101,38 @@ export const FAILED_RETRY_BACKOFF_MS = 2000
 
 /** 本轮可能已执行写工具，输出被截断后须由用户确认，不能自动重放。 */
 export const AWPI_OUTPUT_LIMIT = 'AWPI_OUTPUT_LIMIT'
+/**
+ * 模型上下文窗口耗尽（2027-01-02 实机：提示词 + 工具定义 + 一个规划回合顶满 64k 窗口，
+ * 供应商以 length 结束而输出仅 1 token）。与输出截断同样须人工核对后重试，不自动重放。
+ */
+export const AWPI_CONTEXT_EXHAUSTED = 'AWPI_CONTEXT_EXHAUSTED'
 export const AWPI_REPEATED_TOOL_FAILURE = 'AWPI_REPEATED_TOOL_FAILURE'
 export const HARNESS_INSUFFICIENT_QUOTA = 'HARNESS_INSUFFICIENT_QUOTA'
 
 /** 这些失败的前序动作可能已经生效，自动重放既无益也可能重复写入。 */
 export function requiresManualRetry(reason: unknown): boolean {
-  return reason === AWPI_OUTPUT_LIMIT || reason === AWPI_REPEATED_TOOL_FAILURE || reason === HARNESS_INSUFFICIENT_QUOTA
+  return reason === AWPI_OUTPUT_LIMIT || reason === AWPI_CONTEXT_EXHAUSTED || reason === AWPI_REPEATED_TOOL_FAILURE || reason === HARNESS_INSUFFICIENT_QUOTA
+}
+
+/**
+ * 供应商速率限制（普通 429 / too many requests / throttling）：可按退避重试，与额度耗尽
+ * （insufficient_quota，由 quotaFailure 收口）和鉴权失败（401/403）严格区分。
+ * 修复前限流原文含 "api_key: …" 会被 auth 正则命中，连续三次即触发熔断。
+ */
+export function isRateLimitFailure(status: number | null | undefined, message: string): boolean {
+  if (status === 429) return true
+  return /(?:^|\D)429(?!\d)|rate[_ ]?limit|too many requests|throttl/i.test(message)
+}
+
+const CREDENTIAL_PAIR = /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|authorization|bearer)\s*[:=]\s*["']?[A-Za-z0-9._-]{8,}/gi
+const BEARER_SCHEME = /\bBearer\s+[A-Za-z0-9._-]{8,}/gi
+
+/**
+ * 供应商错误文本去标识：限流/鉴权错误常回显密钥标识、token 或 Authorization 头。
+ * 只替换凭据值本身，保留可核对的错误类别与原文其余部分（任务 history / 事件 / 日志共用）。
+ */
+export function redactProviderError(text: string): string {
+  return text.replace(CREDENTIAL_PAIR, '$1:[redacted]').replace(BEARER_SCHEME, 'Bearer [redacted]')
 }
 
 /** FAILED 任务是否已过重派回退窗(updatedAt 不可解析时放行,避免历史数据永久卡死) */

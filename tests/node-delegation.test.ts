@@ -44,6 +44,65 @@ test('delegation refused for non-lead caller and for lead-to-self', () => {
   )
 })
 
+// 2027-01-02 实机缺陷：会话 Lead 克隆频道 role 仍是 worker，team_grant_nodes 三次全被 DELEGATION_NOT_LEAD 拒绝。
+test('session lead clone delegates within its own session only; worker clones and cross-session targets are refused', () => {
+  cleanup()
+  const repo = getAgentNodeBindingRepo()
+  const sessionA = 'sess-a', sessionB = 'sess-b'
+  const leadClone = `nbtest-leadclone-${tag}`, workerClone = `nbtest-workerclone-${tag}`, otherLeadClone = `nbtest-leadclone2-${tag}`, otherWorkerClone = `nbtest-workerclone2-${tag}`
+  const sessionMembers = [
+    ...members,
+    { id: leadClone, role: 'worker' as const, sessionRole: 'lead' as const, sessionId: sessionA, enabled: 1 },
+    { id: workerClone, role: 'worker' as const, sessionRole: 'worker' as const, sessionId: sessionA, enabled: 1 },
+    { id: otherLeadClone, role: 'worker' as const, sessionRole: 'lead' as const, sessionId: sessionB, enabled: 1 },
+    { id: otherWorkerClone, role: 'worker' as const, sessionRole: 'worker' as const, sessionId: sessionB, enabled: 1 },
+  ]
+  const cloneIds = [leadClone, workerClone, otherLeadClone, otherWorkerClone]
+  const repoCleanup = () => {
+    for (const id of cloneIds) repo.removeAgent(id)
+  }
+  try {
+    repoCleanup()
+    repo.bind(leadClone, 'node-s', 'dcw', 'manual')
+    const plan = planDelegation({ leaderAgentId: leadClone, channelId: 'c1', targetAgentId: workerClone, nodeIds: ['node-s'], members: sessionMembers })
+    const bindings = applyDelegation(plan, leadClone)
+    assert.equal(bindings.length, 1)
+    assert.equal(bindings[0]?.grantedByAgentId, leadClone)
+    // 同会话内收回
+    assert.equal(revokeDelegation({ leaderAgentId: leadClone, targetAgentId: workerClone, nodeIds: ['node-s'], members: sessionMembers })[0]?.revoked, true)
+    assert.equal(repo.find(workerClone, 'node-s', 'dcw'), undefined)
+    // 不能授给其它会话的 clone / 频道基础成员 / 另一会话的 lead clone
+    for (const target of [otherWorkerClone, otherLeadClone, workerId]) {
+      assert.throws(
+        () => planDelegation({ leaderAgentId: leadClone, channelId: 'c1', targetAgentId: target, nodeIds: ['node-s'], members: sessionMembers }),
+        (err: unknown) => (err as { code?: string }).code === 'DELEGATION_CROSS_SESSION',
+      )
+      assert.equal(repo.find(target, 'node-s', 'dcw'), undefined)
+    }
+    assert.throws(
+      () => revokeDelegation({ leaderAgentId: leadClone, targetAgentId: otherWorkerClone, nodeIds: ['node-s'], members: sessionMembers }),
+      (err: unknown) => (err as { code?: string }).code === 'DELEGATION_CROSS_SESSION',
+    )
+    // 会话 worker clone 仍然不是 lead
+    assert.throws(
+      () => planDelegation({ leaderAgentId: workerClone, channelId: 'c1', targetAgentId: leadClone, nodeIds: ['node-s'], members: sessionMembers }),
+      (err: unknown) => (err as { code?: string }).code === 'DELEGATION_NOT_LEAD',
+    )
+    // 频道基础 lead 的行为不变：可授给频道内任意 worker（含会话 clone）
+    repo.bind(leadId, 'node-base', 'daq', 'manual')
+    assert.equal(applyDelegation(planDelegation({ leaderAgentId: leadId, channelId: 'c1', targetAgentId: workerClone, nodeIds: ['node-base'], members: sessionMembers }), leadId).length, 1)
+    // 会话 lead clone 不能授给自己
+    assert.throws(
+      () => planDelegation({ leaderAgentId: leadClone, channelId: 'c1', targetAgentId: leadClone, nodeIds: ['node-s'], members: sessionMembers }),
+      (err: unknown) => (err as { code?: string }).code === 'VALIDATION_ERROR',
+    )
+  }
+  finally {
+    repoCleanup()
+    cleanup()
+  }
+})
+
 test('grant copies kind/tuning with provenance; mode defaults to manual (never inherits auto)', () => {
   cleanup()
   const repo = getAgentNodeBindingRepo()

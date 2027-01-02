@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../agent-interface'
 import type { A2AMessage } from '../../types/a2a'
-import { AWPI_OUTPUT_LIMIT } from '../../types/task'
+import { AWPI_CONTEXT_EXHAUSTED, AWPI_OUTPUT_LIMIT, isRateLimitFailure, redactProviderError } from '../../types/task'
 import { quotaFailureFromError } from '../../runtime/agent-runtime/harness-failure'
 import { toolArgsPreview } from '../prompt-builder'
 import { isPlanTool, toolCallFields, toolEndFields, toolStartTodos } from '../tool-block-fields'
@@ -212,8 +212,13 @@ export function llmFailureOf(assistant: PiKernelAssistant | null): { code: strin
   if (!assistant) return null
   const hasError = assistant.stopReason === 'error' || typeof assistant.errorMessage === 'string'
   if (!hasError) return null
+  // 限流/鉴权错误常回显凭据标识：进入事件、任务 history 与日志之前先去标识。
+  const raw = assistant.errorMessage ?? 'harness 回合以错误结束(无错误详情)'
+  const message = redactProviderError(raw)
+  // pi 不带 HTTP 状态时按原文判别普通限流（额度耗尽仍由运行时 quotaFailure 收口为预算类）。
+  if (assistant.errorStatus == null && isRateLimitFailure(null, raw)) return { code: 'AWPI_LLM_429', message }
   const code = assistant.errorStatus != null ? `AWPI_LLM_${assistant.errorStatus}` : 'AWPI_LLM_ERROR'
-  return { code, message: assistant.errorMessage ?? 'harness 回合以错误结束(无错误详情)' }
+  return { code, message }
 }
 
 /** 回合收口：promptError → error；供应商失败 → error；否则 output 工件（有文本时）+ done */
@@ -222,6 +227,8 @@ export function finalizeTurn(input: {
   state: TurnRunState
   lastAssistant: PiKernelAssistant | null
   promptError?: unknown
+  /** 收口时的上下文用量（用于区分窗口耗尽与真正的输出截断） */
+  contextUsage?: { percent: number | null } | null
 }): AgentEvent[] {
   const done: AgentEvent = { kind: 'done', final: input.taskId ? { taskId: input.taskId } : undefined }
   if (input.promptError !== undefined) {
@@ -230,12 +237,24 @@ export function finalizeTurn(input: {
       kind: 'error',
       error: quotaFailureFromError(err) ?? {
         code: 'AWPI_PROMPT_FAILED',
-        message: err instanceof Error ? err.message : String(err),
+        message: redactProviderError(err instanceof Error ? err.message : String(err)),
       },
     }]
   }
   if ((input.state.lastAssistantStopReason ?? input.lastAssistant?.stopReason) === 'length') {
     if (input.state.aborted) return [done]
+    // 窗口已近满（≥90%）时的 length 不是模型话多，而是提示词+工具定义挤占了输出空间：
+    // 单独归类，但仍与输出截断同样须人工核对后重试，不自动重放。
+    const percent = input.contextUsage?.percent
+    if (typeof percent === 'number' && percent >= 0.9) {
+      return [{
+        kind: 'error',
+        error: {
+          code: AWPI_CONTEXT_EXHAUSTED,
+          message: `模型上下文窗口已耗尽（占用 ${Math.round(percent * 100)}%），本回合无可用输出空间而被截断。该回合可能已执行部分操作，未自动重放；请精简绑定/工具或压缩上下文，或改用更大窗口的模型后手动重试。`,
+        },
+      }]
+    }
     return [{
       kind: 'error',
       error: {

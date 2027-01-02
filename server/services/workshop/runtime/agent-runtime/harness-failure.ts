@@ -11,9 +11,9 @@
  *   冷却窗(默认 5min)过后自动半开,允许一次探测回合——成功即复位,再失败立即重新熔断。
  */
 
-import { HARNESS_INSUFFICIENT_QUOTA } from '../../types/task'
+import { HARNESS_INSUFFICIENT_QUOTA, isRateLimitFailure } from '../../types/task'
 
-export type HarnessFailureClass = 'budget' | 'auth' | 'model' | 'network' | 'other'
+export type HarnessFailureClass = 'budget' | 'auth' | 'model' | 'network' | 'ratelimit' | 'other'
 
 /** 硬额度错误只停止本次执行。普通 429、并发限制或短期流量配额仍按原策略重试。 */
 export function quotaFailure(code: string, message: string) {
@@ -65,6 +65,11 @@ export function classifyHarnessFailure(code: string, message: string): HarnessFa
   const m = `${code} ${message}`.toLowerCase()
   // 422 也可能是参数错误;只有同时出现预算/配额特征才归 budget(2026-11-29 修复)
   if (/422/.test(m) && /budget|quota|exceeded|spend=|limit=/.test(m)) return 'budget'
+  // 普通限流可退避重试，不是终态类：必须先于 auth 判定——供应商限流原文常回显
+  // "api_key: <标识>"，此前被 auth 正则命中，连续三次即熔断 5 分钟（2027-01-02 实机）。
+  // 错误码自带 HTTP 状态时以状态为准（401/403 仍是 auth），只有 429 或无状态时按原文判别。
+  const codedStatus = code.match(/_(\d{3})$/)?.[1]
+  if (codedStatus ? codedStatus === '429' : isRateLimitFailure(null, message)) return 'ratelimit'
   if (/401|403|unauthorized|forbidden|invalid[ _-]?api[ _-]?key|api[ _-]?key/.test(m)) return 'auth'
   if (/404|model not found|no such model|not_found/.test(m)) return 'model'
   if (/econn|etimedout|timeout|rpc_broken|spawn|fetch failed|network/.test(m)) return 'network'

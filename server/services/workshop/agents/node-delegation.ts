@@ -4,6 +4,8 @@
  * 语义:lead 把**自己已绑定**的 DAQ/DCW 节点授权给同 Channel 的 worker:
  *   - 节点必须是 leader 本人已有绑定的节点(权限不可超越授予者,hard rule);
  *   - 目标必须是同 Channel 的启用 worker(不能授给 lead 自己/其他频道成员);
+ *   - 授予者可以是频道 lead，也可以是会话 lead 代表（sessionRole=lead 的 clone）；会话 lead 代表
+ *     只能在本会话内委派（目标必须是同一会话的 clone），绑定面仍以其自身绑定为准;
  *   - 绑定逐 (nodeId, kind) 复制 leader 的 kind/tuning;mode 缺省 **manual**
  *     (不继承 leader 的 auto);显式 mode=auto 等于摘掉该 worker 的逐次人工审批闸门,
  *     必须同时携带 confirm:true,并落审计(2026-10-28 审查 B-P1-3:此前委派可无
@@ -20,7 +22,27 @@ import { recordOps } from '../ops/ops'
 export interface DelegationMember {
   id: string
   role: 'lead' | 'worker'
+  /** 会话内身份（session clone 非空）：lead clone 的频道 role 仍是 worker，但会话内是 lead */
+  sessionRole?: 'lead' | 'worker' | null
+  /** 平台会话归属（session clone 非空） */
+  sessionId?: string | null
   enabled?: number
+}
+
+/** 有效身份：会话内身份优先于频道角色（与 base-agent.identityRole / mcp-dispatch-turn 同口径）。 */
+function effectiveRole(member: DelegationMember): 'lead' | 'worker' {
+  return member.sessionRole ?? member.role
+}
+
+/**
+ * 会话 lead clone 只能在本会话内委派：目标必须是同一会话的 clone，不能授给频道基础成员、
+ * 其它会话的 clone 或其它会话的 lead clone（会话作用域不串线）。
+ */
+function assertSameSession(leader: DelegationMember, target: DelegationMember): void {
+  const leaderSession = leader.sessionId ?? null
+  if (leaderSession && (target.sessionId ?? null) !== leaderSession) {
+    throw new AppError(403, 'DELEGATION_CROSS_SESSION', '会话 lead 只能把节点权限授予/收回同一会话的成员')
+  }
 }
 
 export interface DelegationGrantInput {
@@ -56,8 +78,10 @@ export function planDelegation(input: DelegationGrantInput): DelegationPlan {
 
   const members = Array.isArray(input.members) ? input.members : []
   const leader = members.find(m => m.id === leaderAgentId)
-  if (!leader || leader.role !== 'lead') {
-    throw new AppError(403, 'DELEGATION_NOT_LEAD', '只有频道 lead 可以分发节点权限')
+  // 会话 Lead 代表（sessionRole=lead）与频道 lead 同权：身份门以有效身份为准（2027-01-02 实机：
+  // 会话 lead clone 三次 team_grant_nodes 全被拒，根因是只看频道 role）。
+  if (!leader || effectiveRole(leader) !== 'lead') {
+    throw new AppError(403, 'DELEGATION_NOT_LEAD', '只有频道 lead 或会话 lead 代表可以分发节点权限')
   }
   const target = members.find(m => m.id === targetAgentId)
   if (!target) {
@@ -66,7 +90,8 @@ export function planDelegation(input: DelegationGrantInput): DelegationPlan {
   if (target.id === leaderAgentId) {
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '不能把节点权限授予 lead 自己(绑定面在 lead 名下已存在)')
   }
-  if (target.role !== 'worker') {
+  assertSameSession(leader, target)
+  if (effectiveRole(target) !== 'worker') {
     throw new AppError(400, ErrorCodes.VALIDATION_ERROR, '只能向 worker 分发节点权限')
   }
   if (target.enabled === 0) {
@@ -167,12 +192,14 @@ export function revokeDelegation(input: DelegationRevokeInput): Array<{ nodeId: 
   }
   const members = Array.isArray(input.members) ? input.members : []
   const leader = members.find(m => m.id === leaderAgentId)
-  if (!leader || leader.role !== 'lead') {
-    throw new AppError(403, 'DELEGATION_NOT_LEAD', '只有频道 lead 可以撤销节点权限')
+  if (!leader || effectiveRole(leader) !== 'lead') {
+    throw new AppError(403, 'DELEGATION_NOT_LEAD', '只有频道 lead 或会话 lead 代表可以撤销节点权限')
   }
-  if (!members.some(m => m.id === targetAgentId)) {
+  const target = members.find(m => m.id === targetAgentId)
+  if (!target) {
     throw new AppError(404, ErrorCodes.NOT_FOUND, `目标成员不在本频道: ${targetAgentId}`)
   }
+  assertSameSession(leader, target)
 
   const repo = getAgentNodeBindingRepo()
   const leaderNodes = new Set(repo.byAgent(leaderAgentId).map(b => b.nodeId))
