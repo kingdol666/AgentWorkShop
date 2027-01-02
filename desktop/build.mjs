@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const desktop = dirname(fileURLToPath(import.meta.url))
-const shellModules = ['boot.mjs', 'main.mjs', 'sidecar.mjs', 'recovery.mjs', 'update.mjs', 'update-network.mjs', 'install-update.mjs', 'install-wait.mjs', 'update-stage.mjs']
+const shellModules = ['boot.mjs', 'main.mjs', 'sidecar.mjs', 'recovery.mjs', 'update.mjs', 'update-network.mjs', 'install-update.mjs', 'install-wait.mjs', 'update-stage.mjs', 'repair-shortcuts.vbs']
 const help = `Usage: npm run build -- --backend <installed agentworkshop directory> [options]
 
 Run on the target OS with Node.js 24 and npm ci in desktop/. Supply a clean npm
@@ -383,6 +383,7 @@ async function run() {
             uninstallerIcon: 'build/icon.ico',
             oneClick: true,
             perMachine: false,
+            createDesktopShortcut: 'always',
             packElevateHelper: false,
             runAfterFinish: false,
             differentialPackage: false,

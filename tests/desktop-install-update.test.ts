@@ -52,7 +52,7 @@ test('staging helper: NSIS /D staging, old-uninstaller suppression, registry res
   assert.match(STAGE_HELPER_SCRIPT, /sh\.Run\("""" & env\("AW_STAGE_INSTALLER"\) & """ \/S \/D=" & env\("AW_STAGE_DIR"\), 0, True\)/)
   assert.match(STAGE_HELPER_SCRIPT, /If uninstallString <> "" Then sh\.RegDelete env\("AW_REG_UNINSTALL"\) & "\\UninstallString"/)
   assert.match(STAGE_HELPER_SCRIPT, /If installLocation <> "" Then sh\.RegWrite/)
-  assert.match(STAGE_HELPER_SCRIPT, /RetargetShortcuts sh\.SpecialFolders\("Desktop"\)/)
+  assert.match(STAGE_HELPER_SCRIPT, /RepairAwShortcuts sh\.SpecialFolders\("Desktop"\)/)
   assert.match(STAGE_HELPER_SCRIPT, /output\.WriteLine "stage-exit=" & exitCode/)
 })
 
@@ -63,7 +63,7 @@ test('apply helper: PID-wait, staged verification before rename, rollback, regis
   assert.match(APPLY_HELPER_SCRIPT, /fs\.MoveFolder env\("AW_MAIN_DIR"\), env\("AW_PREV_DIR"\)/)
   assert.match(APPLY_HELPER_SCRIPT, /fs\.MoveFolder env\("AW_PREV_DIR"\), env\("AW_MAIN_DIR"\)/)
   assert.match(APPLY_HELPER_SCRIPT, /Finish "staged-rename-failed", 1/)
-  assert.match(APPLY_HELPER_SCRIPT, /FixShortcuts sh\.SpecialFolders\("Desktop"\)/)
+  assert.match(APPLY_HELPER_SCRIPT, /RepairAwShortcuts sh\.SpecialFolders\("Desktop"\)/)
   assert.match(APPLY_HELPER_SCRIPT, /sh\.Run """" & env\("AW_MAIN_DIR"\) & "\\AgentWorkShop\.exe""", 1, False/)
 })
 
