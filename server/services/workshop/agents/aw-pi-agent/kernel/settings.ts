@@ -3,7 +3,9 @@
  *  - 压缩参数按模型上下文窗口缩放。pi 默认 reserveTokens=16384 / keepRecentTokens=20000 面向
  *    128k+ 窗口；在 64k 窗口上，本平台"消息条数少、工具结果大"的会话消息总量常低于 20k，
  *    prepareCompaction 找不到切点 → 压缩恒为空操作 → pi 的 length 自恢复必然失败
- *    （2026-01-02 OpenPLC SIL 实机：会话 Lead 首次调用 45.3k token，一个规划回合后 62.9k 触顶）。
+ *    （2027-01-02 OpenPLC SIL 实机：会话 Lead 首次调用 45.3k token，一个规划回合后 62.9k。
+ *    该轮受管 models.json 把窗口配成 65536，pi 的 clampMaxTokensToContext 随即把 max_tokens 夹到 1；
+ *    模型真实窗口 ≥345k，但这套保护对真实的小窗口模型同样必要）。
  *  - 重试耐心覆盖供应商按分钟的限流窗口。pi 默认 3 次、2s 起步（本适配器此前 10s）共 70s，
  *    不足以等出 30 请求/分钟的窗口；默认 5 次、15s 起步、40s 封顶共约 165s。
  */
