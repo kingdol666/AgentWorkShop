@@ -1,34 +1,27 @@
 /**
  * aw-pi 技能解析：把平台技能目录装配成 pi 原生 Skill 列表。
  *
- * 来源与门控与平台会话技能（skills/invocation.ts）保持一致：
- *  - 受管 revision：仅当 AgentPrefab 绑定且 enabled（按 id 命中）；
- *  - 内置技能：随包 skills/ 目录，恒可用；
- *  - 全局技能：沿用 isLocalDesktop / AW_ENABLE_GLOBAL_SKILLS=1 门控（buildNativeSkillRoots）；
- *  - 配置导入根（AW_SKILL_ROOTS）保持仅管理面，不下发给模型。
+ * 受管、内置与本机安装的 Skill 统一使用成员有效授权，适用于有/无预制体的成员。
+ * 全局来源还需要本地桌面或 AW_ENABLE_GLOBAL_SKILLS=1；管理面导入目录不会下发。
  * 解析失败不阻断回合；任何来源都只提供只读文件根（由权限门另判写禁）。
  */
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { resolveRunMode } from '@/shared/config/home.mjs'
-import { buildNativeSkillRoots, DEFAULT_SKILL_LIMITS, discoverSkills } from '../../skills/discovery'
 import { parseSkillMarkdown } from '../../skills/frontmatter'
-import { isLocalDesktop } from '../../skills/invocation'
+import { listNativeSkills, readNativeSkill, runtimeSkillOptions } from '../../skills/native'
 import { createSkillService } from '../../skills/service'
-import { readManagedRevisionResource } from '../../skills/store'
-import type { SkillRecord, SkillRoot } from '../../skills/types'
+import { readKnownRevisionResource } from '../../skills/store'
 import type { PiKernelSkill } from './types'
-
-const AWPI_SKILL_SCAN_LIMITS = { ...DEFAULT_SKILL_LIMITS, maxSkills: 600, maxSkillsPerRoot: 300 }
-const MAX_SKILLS = 200
 
 export interface AwPiSkillResolveOptions {
   configRoot?: string
   homeDir?: string
   packageRoot?: string
   env?: NodeJS.ProcessEnv
-  /** AgentPrefab 生效的受管技能 revision id（与 sessionSkillResolver 同源） */
   managedSkillIds?: readonly string[]
+  /** 生产入口传入生效的原生技能 id + 完整哈希。空集合表示全部关闭。 */
+  nativeSkillVersions?: ReadonlyMap<string, string>
+  preferredSkillIds?: ReadonlySet<string>
 }
 
 export interface AwPiSkillResolution {
@@ -41,39 +34,30 @@ export interface AwPiSkillResolution {
 export async function resolveAwPiSkills(opts: AwPiSkillResolveOptions = {}): Promise<AwPiSkillResolution> {
   const env = opts.env ?? process.env
   const configRoot = opts.configRoot ?? resolveRunMode({ env }).configRoot
-  const home = opts.homeDir ?? homedir()
-  const packageRoot = opts.packageRoot ?? env.AW_PACKAGE_ROOT ?? process.cwd()
-  const skills: PiKernelSkill[] = []
-  const roots: string[] = []
-  const seenNames = new Set<string>()
-  const seenRoots = new Set<string>()
-
-  const addSkill = (skill: PiKernelSkill): void => {
-    if (!skill.name || seenNames.has(skill.name) || skills.length >= MAX_SKILLS) return
-    seenNames.add(skill.name)
-    skills.push(skill)
-    if (!seenRoots.has(skill.baseDir)) {
-      seenRoots.add(skill.baseDir)
-      roots.push(skill.baseDir)
-    }
+  const pinned: PiKernelSkill[] = []
+  const inherited: PiKernelSkill[] = []
+  const addSkill = (id: string, skill: PiKernelSkill): void => {
+    if (opts.preferredSkillIds?.has(id)) pinned.push(skill)
+    else inherited.push(skill)
   }
 
-  // 1) 受管 revision（仅 AgentPrefab 绑定且 enabled；与 session 技能优先级一致，压过内置/全局）
+  // 1) 受管 revision（与 session 技能优先级一致，压过内置/全局）
   const managedIds = new Set(opts.managedSkillIds ?? [])
   if (managedIds.size > 0) {
     try {
-      const service = createSkillService({ configRoot, homeDir: home, packageRoot, env })
-      for (const revision of service.listManaged().filter(r => r.enabled && managedIds.has(r.id)).reverse()) {
+      const service = createSkillService({ ...opts, configRoot, env })
+      for (const revision of service.listManaged().filter(r => r.enabled && !r.disableModelInvocation && managedIds.has(r.id)).reverse()) {
         try {
-          const file = readManagedRevisionResource(configRoot, revision.id, 'SKILL.md')
+          const file = readKnownRevisionResource(configRoot, revision, 'SKILL.md')
           const parsed = parseSkillMarkdown(file.text, revision.name)
-          if (parsed.contentHash !== revision.contentHash) continue
-          addSkill({
+          if (parsed.disableModelInvocation || parsed.contentHash !== revision.contentHash) continue
+          addSkill(revision.id, {
             name: revision.name,
             description: parsed.description,
             filePath: file.path,
             baseDir: dirname(file.path),
             source: 'managed',
+            contentHash: revision.contentHash,
           })
         }
         catch {
@@ -86,49 +70,47 @@ export async function resolveAwPiSkills(opts: AwPiSkillResolveOptions = {}): Pro
     }
   }
 
-  // 2) 内置 + 受控全局目录（门控与会话技能一致）
-  const scanRoots: SkillRoot[] = [
-    { id: 'builtin', path: join(packageRoot, 'skills'), source: 'builtin', managed: false },
-  ]
-  const globalEnabled = env.AW_ENABLE_GLOBAL_SKILLS === undefined
-    ? isLocalDesktop(env)
-    : env.AW_ENABLE_GLOBAL_SKILLS === '1'
-  if (globalEnabled) {
-    scanRoots.push(...buildNativeSkillRoots(home, env))
-  }
-  try {
-    const records: SkillRecord[] = await discoverSkills(scanRoots, AWPI_SKILL_SCAN_LIMITS)
-    for (const record of records) {
-      if (record.diagnostics.some(d => d.level === 'error')) continue
-      const baseDir = dirname(record.sourcePath)
-      addSkill({
-        name: record.name,
-        description: record.description,
-        filePath: record.sourcePath,
-        baseDir,
-        source: record.source,
-      })
-    }
-  }
-  catch {
-    // 发现失败：保留受管技能结果
+  // 2) 名称去重前先按来源 ID 和哈希过滤，避免同名副本挤掉显式选中的版本。
+  for (const record of listNativeSkills(opts)) {
+    if (record.disableModelInvocation) continue
+    if (opts.nativeSkillVersions && opts.nativeSkillVersions.get(record.id) !== record.contentHash) continue
+    addSkill(record.id, {
+      name: record.name,
+      description: record.description,
+      filePath: record.sourcePath,
+      baseDir: dirname(record.sourcePath),
+      source: record.source,
+      contentHash: record.contentHash,
+    })
   }
 
-  return { skills, roots }
+  const byName = new Map<string, PiKernelSkill>()
+  for (const skill of [...pinned, ...inherited]) {
+    if (!byName.has(skill.name)) byName.set(skill.name, skill)
+  }
+  const skills = [...byName.values()]
+  return { skills, roots: [...new Set(skills.map(skill => skill.baseDir))] }
 }
 
-/** 生产入口：解析 AgentPrefab 绑定技能（DB 未就绪时安全降级为无受管技能） */
+/** 成员未解析或运行时不可用时，不能回退到不受限的本机目录。 */
 export async function resolveAwPiSkillsForAgent(agentId: string): Promise<AwPiSkillResolution> {
-  let managedSkillIds: string[] = []
   try {
     const { resolveRuntimeForAgentGlobal } = await import('../../agent-prefabs/runtime')
     const runtime = resolveRuntimeForAgentGlobal(agentId)
-    if (runtime?.resolution.mode === 'prefab') {
-      managedSkillIds = runtime.resolution.skillIds ?? []
-    }
+    if (runtime) return await resolveAwPiSkills(runtimeSkillOptions(runtime))
   }
-  catch {
-    // 单测/启动早期：AgentPrefab 运行时未装配
-  }
-  return resolveAwPiSkills({ managedSkillIds })
+  catch { /* manager has not started or could not resolve the member */ }
+  return { skills: [], roots: [] }
+}
+
+/** Recheck the live grant and entry point before exposing a non-workspace read root. */
+export async function revalidateAwPiSkillForAgent(agentId: string, skill: PiKernelSkill): Promise<boolean> {
+  if (!skill.contentHash || skill.baseDir !== dirname(skill.filePath)) return false
+  const current = await resolveAwPiSkillsForAgent(agentId)
+  if (!current.skills.some(item => item.filePath === skill.filePath && item.name === skill.name
+    && item.contentHash === skill.contentHash && item.source === skill.source)) return false
+  // Managed entry points have already been re-read, confined and hashed by resolveAwPiSkills.
+  if (skill.source === 'managed') return true
+  const entry = listNativeSkills().find(item => item.sourcePath === skill.filePath)
+  return !!entry && readNativeSkill(entry.id, skill.contentHash)?.path === skill.filePath
 }

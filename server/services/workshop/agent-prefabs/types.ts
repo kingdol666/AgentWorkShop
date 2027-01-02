@@ -51,6 +51,9 @@ export interface AgentPrefabDraft {
   visibility: PrefabVisibility
   prompt: PrefabPrompt
   profile: PrefabRuntimeProfile
+  /** 缺省代表旧版显式选择。新建空白草稿用 all，capabilities 只固定必需项或版本。 */
+  capabilityMode?: 'all' | 'selected'
+  excludedCapabilities?: Array<Pick<PrefabCapabilityRef, 'kind' | 'id'>>
   capabilities: PrefabCapabilityRef[]
 }
 
@@ -101,6 +104,9 @@ export interface PrefabCapabilityRegistryEntry {
   kind: PrefabCapabilityKind
   id: string
   enabled: boolean
+  disableModelInvocation?: boolean
+  origin?: string
+  description?: string
   /** 权威版本：Skill content hash / MCP schema hash；未提供版本的条目不能匹配固定版本引用 */
   version?: string
   roles?: readonly AgentCapabilityInput['member']['role'][]
@@ -110,6 +116,7 @@ export interface PrefabCapabilityRegistryEntry {
 }
 
 export interface AgentCapabilityInput {
+  userInvocation?: boolean
   binding: AgentPrefabBinding | null
   member: { id: string, channelId: string, role: 'lead' | 'worker', sessionId?: string | null, sessionRole?: 'lead' | 'worker' | null, harness: string }
   channelPolicy: { mode: 'all' | 'selected', enabledToolIds?: string[] | null, disabledToolIds?: string[] | null }
@@ -126,6 +133,9 @@ export interface CapabilityState {
   id: string
   label?: string
   reason?: string
+  origin?: string
+  description?: string
+  version?: string
 }
 
 export interface AgentCapabilityResolution {
@@ -133,7 +143,7 @@ export interface AgentCapabilityResolution {
   bindingHash: string | null
   /** 生效的工具名（含平台基础协作工具；仅 prefab 模式有约束） */
   toolIds: string[]
-  /** 生效的 Skill revision id */
+  /** 生效的受管 revision / 原生目录条目 id */
   skillIds: string[]
   active: CapabilityState[]
   disabled: CapabilityState[]

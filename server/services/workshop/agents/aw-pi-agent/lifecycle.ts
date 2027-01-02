@@ -4,6 +4,7 @@
  * 真内核（kernel/session.ts）只在首个回合按需加载：构造期不触碰 pi、文件或凭据，
  * 与 `harness-construction-contract` 的约束一致。测试注入 `deps.kernelFactory`。
  */
+import { isDeepStrictEqual } from 'node:util'
 import type { AgentEvent, AgentRunContext } from '../agent-interface'
 import { awPiAgentDir } from './kernel/paths'
 import { AwPiAgentImplCore } from './core'
@@ -12,7 +13,7 @@ import type { PiKernelCreateInput, PiKernelHost, PiKernelSkill } from './types'
 export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
   /** 内核创建时实际下发的 host tool 名字集合（用于检测插件工具面变化后重建内核） */
   protected kernelHostToolNames: Set<string> = new Set()
-  protected syncingKernelTools = false
+  protected kernelSkills: PiKernelSkill[] = []
 
   /** 内核宿主回调：Task 5 起由工具层覆盖；这里给出可失败的最小实现 */
   protected kernelHost(): PiKernelHost {
@@ -40,25 +41,17 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
     }
   }
 
-  /** 首回合惰性创建；并发安全（同一实例只建一次） */
+  /** 同一实例只装配一次；后续回合重新核对权限和技能版本。 */
   protected async ensureSession(ctx: AgentRunContext): Promise<void> {
     if (!this.workspace) this.workspace = ctx.workspace
-    if (!this.kernel) {
-      this.kernelStarting ??= this.startKernel(ctx).finally(() => {
-        this.kernelStarting = null
-      })
-      await this.kernelStarting
-    }
-    // 插件工具在宿主机重启后可能晚于内核就绪；工具层在此处检测并重建内核，
-    // 否则模型只能看到创建瞬间的 hostTools，插件工具会以 "not found" 失败。
-    if (!this.syncingKernelTools) await this.afterSessionEnsured(ctx)
+    this.kernelStarting ??= this.syncKernel(ctx).finally(() => {
+      this.kernelStarting = null
+    })
+    await this.kernelStarting
   }
 
-  /** 工具层覆盖：内核已就绪后同步 host tool 面（缺省无操作） */
-  protected async afterSessionEnsured(_ctx: AgentRunContext): Promise<void> {}
-
   /** 技能解析：失败只降级为空技能；测试注入 kernelFactory 且无 skillResolver 时不触碰文件系统 */
-  private async resolveSkills(): Promise<{ skills: PiKernelSkill[], roots: string[] }> {
+  protected async resolveSkills(): Promise<{ skills: PiKernelSkill[], roots: string[] }> {
     const resolver = this.deps.skillResolver
       ?? (this.deps.kernelFactory
         ? null
@@ -80,11 +73,24 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
     }
   }
 
-  private async startKernel(ctx: AgentRunContext): Promise<void> {
+  private async syncKernel(ctx: AgentRunContext): Promise<void> {
+    const resolvedSkills = await this.resolveSkills()
+    const input = this.buildKernelInput(ctx)
+    const names = new Set(input.hostTools.map(def => def.name))
+    if (this.kernel) {
+      // setActiveTools 只能切换已有工具。新插件或技能列表变化时必须用当前会话文件重建。
+      if (names.size === this.kernelHostToolNames.size && [...names].every(name => this.kernelHostToolNames.has(name))
+        && isDeepStrictEqual(this.kernelSkills, resolvedSkills.skills)
+        && isDeepStrictEqual(this.kernelSkillRoots, resolvedSkills.roots)) return
+      try {
+        this.kernel.dispose()
+      }
+      catch { /* 已释放的内核不影响重建 */ }
+      this.kernel = null
+    }
     const factory = this.deps.kernelFactory
       ?? (await import('./kernel/session')).createPiKernel
-    const input = this.buildKernelInput(ctx)
-    const resolvedSkills = await this.resolveSkills()
+    this.kernelSkills = resolvedSkills.skills
     this.kernelSkillRoots = resolvedSkills.roots
     input.skills = resolvedSkills.skills
     if (!this.deps.kernelFactory) {
@@ -100,12 +106,10 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
         input.resumeFile = undefined
         this.kernel = await factory(input)
       }
-      this.kernelHostToolNames = new Set(input.hostTools.map(def => def.name))
       if (this.kernel.sessionFile) store.recordCurrentSessionFile(this.selfAgentId, this.kernel.sessionFile)
-      return
     }
-    this.kernel = await factory(input)
-    this.kernelHostToolNames = new Set(input.hostTools.map(def => def.name))
+    else this.kernel = await factory(input)
+    this.kernelHostToolNames = names
   }
 
   /** 内核创建失败 → 显式 error（依赖缺失时 HARNESS_NOT_CONFIGURED，与 claude 同口径） */
@@ -124,6 +128,7 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
     const kernel = this.kernel
     this.kernel = null
     this.kernelSkillRoots = []
+    this.kernelSkills = []
     this.turnActive = false
     this.streaming = false
     this.toolCallsInFlight = 0
@@ -139,6 +144,8 @@ export abstract class AwPiAgentImplLifecycle extends AwPiAgentImplCore {
     const interrupted = this.toolCallsInFlight > 0
     const kernel = this.kernel
     this.kernel = null
+    this.kernelSkillRoots = []
+    this.kernelSkills = []
     this.toolCallsInFlight = 0
     if (!kernel) return
     void kernel.abort().catch(() => {})

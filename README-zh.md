@@ -30,7 +30,9 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.15（已发布 2027-01-02）**。[下载最近公开发行的安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.15)。
+当前源码版本：**v0.39.16（未发布）**。[下载最近公开发行的安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.15)。
+
+**0.39.16 更新**　[技能与工具继承](./docs/site/guide/agent-prefabs.md)支持未绑定成员按需使用本机技能，频道按来源停用，预制件按角色排除或锁定版本。
 
 **0.39.15 更新**　[产线控制迁移说明](./docs/site/guide/settling.md)涵盖批次与设备分开操作、场侧信号质量和固定窗口判读。升级前请核对原有启停流程。
 

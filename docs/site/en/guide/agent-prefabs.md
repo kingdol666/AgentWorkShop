@@ -2,13 +2,23 @@
 
 AgentPrefabs package role/scenario prompts, multi-dimensional slots, supported model settings and tool/Skill/MCP capability switches into reusable expert configurations. They are bound to Channel members as immutable revisions and can only **narrow** capability; they never grant platform, Project or industrial write permission.
 
+## Default behavior in 0.39.16
+
+A Channel member without a prefab inherits all eligible host and plugin tools, approved shared read-only MCP tools, enabled managed revisions, packaged skills and permitted user skills. No import is needed to use a local installation. System, role, Channel, Project and industrial checks still apply.
+
+- Local Desktop scans the service account's standard Agent Skills and harness directories automatically. Set `AW_ENABLE_GLOBAL_SKILLS=0` to disable this discovery. A shared server needs `AW_ENABLE_GLOBAL_SKILLS=1`. Only enable this if the account's skills can be shared with users of that instance. `AW_SKILL_ROOTS` remains an admin import source.
+- In **Channel settings → Tools**, disable a specific installation by name and source, or turn off `activate_skill` to remove all platform-delivered skills. Saving applies to members with and without a prefab. Reset restores inheritance.
+- A new blank prefab inherits by default (`capabilityMode: "all"`). Store exceptions in `excludedCapabilities` and fixed or required references in `capabilities`. In selected mode only the chosen items and default collaboration tools remain. Explicit exclusions also remove collaboration tools, which may prevent task completion. Existing revisions and templates without a mode retain selection semantics. Publish a new revision to change a member's policy.
+- Use `activate_skill` with `{"query":"frontend-design"}` and then with `{"skillId":"<id>"}`. Search returns up to 16 matches per page. Pass the next offset to continue searching or reading. A slash command such as `/skill frontend-design` addresses a name. If installations disagree, choose an exact installation or pin its hash. A changed pin cannot silently follow a new version.
+- Use `/skill id:<id>` to select one installation directly. Entries with `disable-model-invocation: true` require explicit user invocation. The model cannot search or activate them through AgentWorkShop.
+- The runtime scans up to 1,024 folders per root and 4,096 entries in total. Metadata is cached for five seconds. Activation rechecks the file and content hash. Catalog entries expose metadata, never filesystem grants. External CLIs may independently read their own files under their operating system permissions.
+
 ## 1. Settings › Skills
 
 - **Discovery roots**: built-in `skills/`, managed `<configRoot>/skills`, `~/.agent/skills` (compatibility), `~/.agents/skills`, `$XDG_CONFIG_HOME/agents/skills`, plus explicit `AW_SKILL_ROOTS`.
 - Discovery reads `SKILL.md` metadata only; it never executes `scripts/` or eagerly reads `references/`/`assets/`.
 - Skills installed by npm tooling into `~/.agent/skills` or `~/.agents/skills` are discoverable. If a global npm package keeps Skills inside the package, add its Skill directory to `AW_SKILL_ROOTS` and import it from Settings. AgentWorkShop does not scan the entire global `node_modules` tree.
-- In a session, use `/skill <name> [arguments]`. A managed Skill must be enabled and granted to the target Agent's prefab. Local Desktop allows direct invocation from global roots by default; Web deployments must set `AW_ENABLE_GLOBAL_SKILLS=1`. Invocation gives the Harness `SKILL.md` as guidance. It does not run bundled scripts or grant tool permissions.
-- Import creates an immutable managed copy (`<configRoot>/skills/<name>/<hash>/`), **disabled by default**. Enabling only makes it selectable by AgentPrefabs.
+- Import creates an immutable managed copy (`<configRoot>/skills/<name>/<hash>/`), **disabled by default**. Enabled revisions participate in inheritance.
 - `allowed-tools` is experimental metadata and grants no platform permission.
 - Name collisions keep every source and report a diagnostic; nothing is silently shadowed.
 
@@ -17,7 +27,7 @@ AgentPrefabs package role/scenario prompts, multi-dimensional slots, supported m
 - Streamable HTTP only; endpoints must be `https://` with no inline credentials or query string.
 - Credential references must be `AW_MCP_*` environment names; the server resolves values from the environment and never persists them in files, UI or logs.
 - “Discover tools” only creates **pending** entries. An admin must explicitly mark:
-  - `dataSharing=shared-safe` (data safe to share with every eligible bound member);
+  - `dataSharing=shared-safe` (data safe to share with every eligible member);
   - tool `classification=read`.
   Only both together can be approved; write tools are not enabled in this release.
 - Endpoint, credential reference/generation, protocol, tool name/schema changes, or age beyond `maxDiscoveryAgeMs` return approvals to pending.
@@ -31,7 +41,7 @@ AgentPrefabs package role/scenario prompts, multi-dimensional slots, supported m
 3. Save the draft, then separately publish an immutable revision. Publishing never changes a member's existing binding. Unpublished drafts can be deleted; archiving hides a published prefab from new bindings without changing existing pins or historical snapshots.
 4. In **Bind to Channel member**, select the Channel, member, and published revision. Each member instance can have one binding. Another bind returns `409 PREFAB_ALREADY_BOUND`; explicitly unbind before switching. An unbound member runs with its ordinary Agent configuration and platform permissions.
 
-Effective capability = prefab selection ∩ system enabled/review ∩ Channel/Project policy ∩ role/industrial gates ∩ harness support. Platform collaboration/task tools remain available (still subject to Channel/Project policy).
+Effective capability = prefab selection ∩ system enabled/review ∩ Channel/Project policy ∩ role/industrial gates ∩ harness support. Collaboration tools are included by default and follow explicit exclusions and Channel/Project policy.
 
 ## 4. Versions, clones and retries
 
@@ -43,8 +53,6 @@ Effective capability = prefab selection ∩ system enabled/review ∩ Channel/Pr
 
 ## 5. Boundaries and known limits
 
-- The first complete end-to-end path is verified with **OMP**; other harnesses declare their managed scope in the capability registry incrementally. Cached or native tools are adapter-dependent; a catalog filter alone is not proof of containment.
-- Managed Skills are injected as low-trust text through `activate_skill`; scripts inside Skills are never executed.
 - OMP runs under the same OS account as the service: credentials never enter harness config/environment, but this feature does not claim an OS/filesystem sandbox against a compromised same-identity harness.
 - Simulator/shadow-twin evidence is not physical HIL, site admission or production approval.
 - Existing MCP HTTP/REST/bridge authorization was hardened in this round; industrial HITL/DCW remains authoritative.

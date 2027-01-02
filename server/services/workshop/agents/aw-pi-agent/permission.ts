@@ -10,8 +10,9 @@
  *  - 未知原生工具一律拒绝；
  *  - 阻断以抛错形式交给模型（pi 会把工具错误作为工具结果回传），不是静默忽略。
  */
-import { AwPiAgentImplTools, isNativeTool, isPathInsideReal, isWriteOrExecTool } from './tools'
-import type { PiKernelToolCall } from './types'
+import { resolve } from 'node:path'
+import { AwPiAgentImplTools, isNativeTool, isPathInside, isPathInsideReal, isWriteOrExecTool } from './tools'
+import type { PiKernelSkill, PiKernelToolCall } from './types'
 
 const PATH_KEYS = ['path', 'file', 'filePath', 'directory', 'dir'] as const
 
@@ -24,6 +25,17 @@ function pathOf(input: Record<string, unknown>): string | null {
 }
 
 export abstract class AwPiAgentImplPermission extends AwPiAgentImplTools {
+  private async stillMounted(skill: PiKernelSkill): Promise<boolean> {
+    if (!this.kernelSkillRoots.includes(skill.baseDir)) return false
+    if (this.deps.skillResolver) {
+      const current = await this.resolveSkills()
+      return current.roots.includes(skill.baseDir) && current.skills.some(s =>
+        s.filePath === skill.filePath && s.baseDir === skill.baseDir && s.contentHash === skill.contentHash)
+    }
+    const { revalidateAwPiSkillForAgent } = await import('./skills')
+    return revalidateAwPiSkillForAgent(this.selfAgentId, skill)
+  }
+
   protected override async authorizeToolCall(call: PiKernelToolCall): Promise<{ block: true, reason: string } | undefined> {
     const name = call.toolName
 
@@ -56,11 +68,15 @@ export abstract class AwPiAgentImplPermission extends AwPiAgentImplTools {
     }
 
     const target = pathOf(call.input ?? {})
-    if (target) {
-      const readRoots = this.readableRoots()
-      if (!isPathInsideReal(readRoots, target)) {
-        return { block: true, reason: `拒绝访问允许范围之外的路径: ${target}` }
+    if (target && !isPathInsideReal(workspaceRoots, target)) {
+      // 原生 read 等不经过 activate_skill。只在访问已装配的技能目录时重新核对，
+      // 防止同回合停用技能、替换正文或撤销权限后继续借旧根目录读取。
+      const absolute = resolve(workspaceRoots[0]!, target)
+      for (const skill of this.kernelSkills) {
+        if (isPathInside([skill.baseDir], absolute) && await this.stillMounted(skill)
+          && isPathInsideReal([skill.baseDir], absolute)) return undefined
       }
+      return { block: true, reason: `拒绝访问允许范围之外的路径: ${target}` }
     }
     return undefined
   }

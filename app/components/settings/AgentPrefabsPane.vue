@@ -3,6 +3,8 @@ import { message, Modal } from 'ant-design-vue'
 import { ApiError, apiFetch } from '@/app/composables/workshop/apiClient'
 import { formatLocalStamp } from '@/app/composables/workshop/useLocalTime'
 import { useUserStore } from '@/app/stores/workshop/user'
+import PrefabCapabilities from './PrefabCapabilities.vue'
+import { initialSelection, type CapabilitySelection } from '@/app/utils/prefab-capabilities'
 
 defineProps<{ activeTab: string }>()
 
@@ -12,15 +14,12 @@ const prefabApi = '/api/workshop/agent-prefabs'
 const channelApi = '/api/workshop/channels'
 
 interface Slot { key: string, label: string, description?: string, defaultValue?: string, required?: boolean, allowMemberOverride?: boolean, maxLength?: number }
-interface Capability { kind: 'tool' | 'plugin-tool' | 'skill' | 'mcp-tool', id: string, version?: string, required?: boolean, label?: string }
-interface CatalogEntry { kind: Capability['kind'], id: string, label?: string, enabled: boolean, reviewStatus?: 'approved' | 'pending' | 'rejected', key?: string }
-interface Draft {
+interface Draft extends Partial<CapabilitySelection> {
   name: string
   description: string
   visibility: 'private' | 'public'
   prompt: { role: string, scenario: string, slots: Slot[] }
   profile: { provider?: string, model?: string, effort?: string, settings?: Record<string, string | number | boolean> }
-  capabilities: Capability[]
 }
 interface PrefabRow {
   id: string
@@ -54,7 +53,6 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 const conflict = ref(false)
-const catalog = ref<CatalogEntry[]>([])
 interface TemplateItem { templateId: string, title: { zh: string, en: string }, description: { zh: string, en: string }, draft: Draft }
 const templates = ref<TemplateItem[]>([])
 const templateId = ref<string>()
@@ -76,7 +74,7 @@ function formFromDraft(draft?: Draft) {
     model: draft?.profile.model ?? '',
     effort: draft?.profile.effort ?? '',
     settingsJson: JSON.stringify(draft?.profile.settings ?? {}, null, 2),
-    capabilities: (draft?.capabilities ?? []).map(c => ({ ...c })),
+    selection: initialSelection(draft),
   }
 }
 const form = reactive(formFromDraft())
@@ -146,7 +144,7 @@ function buildDraft(): Draft {
       ...(form.effort ? { effort: form.effort } : {}),
       ...(settings ? { settings } : {}),
     },
-    capabilities: form.capabilities,
+    ...form.selection,
   }
 }
 
@@ -507,47 +505,6 @@ async function unbind(): Promise<void> {
   await writeBinding(channelId, member.id, { clear: true, expectedBindingVersion }, true)
 }
 
-async function loadCatalog(): Promise<void> {
-  try {
-    const res = await apiFetch<{ entries: CatalogEntry[] }>({ base: '/api/workshop/agent-prefabs/catalog' })
-    catalog.value = (res.entries ?? []).map(entry => ({ ...entry, key: `${entry.kind}:${entry.id}` }))
-  }
-  catch {
-    catalog.value = []
-  }
-}
-
-const displayedCapabilities = computed(() => [
-  ...catalog.value,
-  ...form.capabilities
-    .filter(cap => !catalog.value.some(entry => entry.kind === cap.kind && entry.id === cap.id))
-    .map(cap => ({ ...cap, enabled: false, key: `${cap.kind}:${cap.id}` })),
-].filter(entry => editorMode.value !== 'view' || capSelected(entry.kind, entry.id)))
-
-function capSelected(kind: Capability['kind'], id: string): boolean {
-  return form.capabilities.some(c => c.kind === kind && c.id === id)
-}
-
-function capRequired(kind: Capability['kind'], id: string): boolean {
-  return form.capabilities.find(c => c.kind === kind && c.id === id)?.required === true
-}
-
-function toggleCap(entry: CatalogEntry, checked: boolean): void {
-  if (formDisabled.value) return
-  if (checked) {
-    if (!capSelected(entry.kind, entry.id)) form.capabilities.push({ kind: entry.kind, id: entry.id, required: false })
-  }
-  else {
-    form.capabilities = form.capabilities.filter(c => !(c.kind === entry.kind && c.id === entry.id))
-  }
-}
-
-function setCapRequired(entry: CatalogEntry, checked: boolean): void {
-  if (formDisabled.value) return
-  const item = form.capabilities.find(c => c.kind === entry.kind && c.id === entry.id)
-  if (item) item.required = checked
-}
-
 const slotRowKeys = new WeakMap<Slot, number>()
 let nextSlotRowKey = 0
 function slotRowKey(slot: Slot): number {
@@ -567,7 +524,7 @@ watch(locale, () => {
   if (!editorMode.value || (editorMode.value === 'view') || !dirty.value) void loadTemplates()
 })
 onMounted(async () => {
-  await Promise.all([load(), loadChannels(), loadCatalog(), loadTemplates()])
+  await Promise.all([load(), loadChannels(), loadTemplates()])
 })
 </script>
 
@@ -897,65 +854,11 @@ onMounted(async () => {
       <h4 class="pf-subtitle">
         {{ t('settings.prefabs.capabilities') }}
       </h4>
-      <div
-        class="pf-table-scroll"
-        role="region"
-        :aria-label="t('settings.prefabs.capabilities')"
-        tabindex="0"
-      >
-        <a-table
-          :data-source="displayedCapabilities"
-          :pagination="{ pageSize: 12, size: 'small' }"
-          row-key="key"
-          size="small"
-        >
-          <a-table-column
-            :title="t('settings.prefabs.capKind')"
-            data-index="kind"
-            width="110px"
-          />
-          <a-table-column
-            :title="t('settings.prefabs.capId')"
-            data-index="id"
-          />
-          <a-table-column
-            :title="t('settings.prefabs.capStatus')"
-            width="120px"
-          >
-            <template #default="{ record }">
-              <a-tag :color="record.enabled && record.reviewStatus !== 'rejected' ? (record.reviewStatus === 'pending' ? 'orange' : 'green') : 'default'">
-                {{ t(`settings.prefabs.capState.${record.enabled ? (record.reviewStatus ?? 'enabled') : 'disabled'}`) }}
-              </a-tag>
-            </template>
-          </a-table-column>
-          <a-table-column
-            :title="t('settings.prefabs.capSelected')"
-            width="90px"
-          >
-            <template #default="{ record }">
-              <a-checkbox
-                :checked="capSelected(record.kind, record.id)"
-                :disabled="formDisabled"
-                :aria-label="`${t('settings.prefabs.capSelected')}: ${record.id}`"
-                @update:checked="(checked: boolean) => toggleCap(record, checked)"
-              />
-            </template>
-          </a-table-column>
-          <a-table-column
-            :title="t('settings.prefabs.slotRequired')"
-            width="80px"
-          >
-            <template #default="{ record }">
-              <a-checkbox
-                :checked="capRequired(record.kind, record.id)"
-                :disabled="formDisabled || !capSelected(record.kind, record.id)"
-                :aria-label="`${t('settings.prefabs.slotRequired')}: ${record.id}`"
-                @update:checked="(checked: boolean) => setCapRequired(record, checked)"
-              />
-            </template>
-          </a-table-column>
-        </a-table>
-      </div>
+      <PrefabCapabilities
+        :key="selected?.id ?? 'new'"
+        v-model="form.selection"
+        :disabled="formDisabled"
+      />
 
       <p
         v-if="editableForm && dirty && editorMode === 'edit'"
@@ -1054,7 +957,7 @@ onMounted(async () => {
           {{ t('settings.prefabs.invalidBinding') }}
         </template>
         <template v-else-if="bindMember.prefabBindingVersion === null">
-          {{ t('settings.prefabs.noBinding') }}
+          {{ t('settings.prefabs.noBinding') }} · {{ t('settings.prefabs.inheritAll') }}
         </template>
         <template v-else>
           {{ t('settings.prefabs.unknownBinding') }}
@@ -1112,6 +1015,16 @@ onMounted(async () => {
           :message="revisionError"
           class="pf-block"
         />
+        <p
+          v-if="activeBindDraft"
+          class="pf-meta"
+        >
+          {{ t(activeBindDraft.capabilityMode === 'all' ? 'settings.prefabs.inheritAll' : 'settings.prefabs.allowlist') }}
+          · {{ t('settings.prefabs.capSummary', {
+            excluded: activeBindDraft.excludedCapabilities?.length ?? 0,
+            required: activeBindDraft.capabilities?.filter(c => c.required).length ?? 0,
+          }) }}
+        </p>
         <label
           v-for="slot in activeBindDraft?.prompt.slots ?? []"
           :key="slot.key"

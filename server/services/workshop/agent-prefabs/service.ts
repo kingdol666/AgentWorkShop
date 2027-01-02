@@ -124,7 +124,7 @@ function validateProfile(raw: unknown): PrefabRuntimeProfile {
 
 function validateCapabilities(raw: unknown): PrefabCapabilityRef[] {
   if (!Array.isArray(raw)) throw new AppError(400, 'VALIDATION_ERROR', 'capabilities 必须是数组')
-  if (raw.length > 100) throw new AppError(400, 'VALIDATION_ERROR', 'capabilities 最多 100 项')
+  if (raw.length > 4096) throw new AppError(400, 'VALIDATION_ERROR', 'capabilities 最多 4096 项')
   const seen = new Set<string>()
   return raw.map((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new AppError(400, 'VALIDATION_ERROR', `capabilities[${index}] 必须是对象`)
@@ -148,6 +148,15 @@ function validateCapabilities(raw: unknown): PrefabCapabilityRef[] {
 export function validatePrefabDraft(raw: unknown): AgentPrefabDraft {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AppError(400, 'VALIDATION_ERROR', 'draft 必须是对象')
   const input = raw as Record<string, unknown>
+  if (input.capabilityMode !== undefined && input.capabilityMode !== 'all' && input.capabilityMode !== 'selected') {
+    throw new AppError(400, 'VALIDATION_ERROR', 'capabilityMode 必须是 all 或 selected')
+  }
+  const capabilities = validateCapabilities(input.capabilities ?? [])
+  const excluded = validateCapabilities(input.excludedCapabilities ?? []).map(({ kind, id }) => ({ kind, id }))
+  const selected = new Set(capabilities.map(c => c.kind + ':' + c.id))
+  if (excluded.some(c => selected.has(c.kind + ':' + c.id))) {
+    throw new AppError(400, 'VALIDATION_ERROR', '同一能力不能同时选择并排除')
+  }
   const visibility = input.visibility === 'public' ? 'public' : 'private'
   const prompt = input.prompt && typeof input.prompt === 'object' && !Array.isArray(input.prompt)
     ? input.prompt as Record<string, unknown>
@@ -162,7 +171,10 @@ export function validatePrefabDraft(raw: unknown): AgentPrefabDraft {
       slots: validateSlots(prompt.slots ?? []),
     },
     profile: validateProfile(input.profile),
-    capabilities: validateCapabilities(input.capabilities ?? []),
+    // 不给旧版不可变快照补默认字段，以保持原 contentHash。
+    ...(input.capabilityMode ? { capabilityMode: input.capabilityMode } : {}),
+    ...(excluded.length ? { excludedCapabilities: excluded } : {}),
+    capabilities,
   }
 }
 
@@ -239,7 +251,10 @@ export function createAgentPrefabService(db: DatabaseSync) {
   }
 
   function create(actor: PrefabActor, rawDraft: unknown): AgentPrefabRow {
-    const draft = validatePrefabDraft(rawDraft)
+    // 旧客户端显式提交 capabilities（包括空数组）仍按旧版白名单语义。
+    const empty = rawDraft && typeof rawDraft === 'object' && !Array.isArray(rawDraft)
+      && !('capabilities' in rawDraft) && !('capabilityMode' in rawDraft)
+    const draft = validatePrefabDraft(empty ? { ...rawDraft, capabilityMode: 'all' } : rawDraft)
     return repo.create({ name: draft.name, description: draft.description, visibility: draft.visibility, ownerUserId: actor.id, draft })
   }
 

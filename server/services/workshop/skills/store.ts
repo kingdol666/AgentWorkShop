@@ -21,13 +21,15 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { parseSkillMarkdown } from './frontmatter'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { parseSkillMarkdown, SKILL_NAME_MAX, SKILL_NAME_RE } from './frontmatter'
 import type { ManagedSkillRevision, SkillDiagnostic, SkillImportResult, SkillRecord, SkillScanLimits } from './types'
 import { DEFAULT_SKILL_LIMITS } from './discovery'
 import { AppError } from '../../../utils/errors'
 
 interface StoredManifest {
+  description?: string
+  disableModelInvocation?: boolean
   name: string
   contentHash: string
   source: string
@@ -95,13 +97,40 @@ function readManifest(revisionDir: string): StoredManifest | null {
   const file = join(revisionDir, MANIFEST)
   if (!existsSync(file)) return null
   try {
+    const stat = lstatSync(file)
+    if (!stat.isFile() || stat.size > DEFAULT_SKILL_LIMITS.maxFileBytes) return null
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as StoredManifest
-    if (!parsed || typeof parsed !== 'object' || !parsed.name || !parsed.contentHash) return null
-    return parsed
+    if (!parsed || typeof parsed !== 'object'
+      || typeof parsed.name !== 'string' || parsed.name.length > SKILL_NAME_MAX || !SKILL_NAME_RE.test(parsed.name)
+      || typeof parsed.contentHash !== 'string' || !/^[a-f0-9]{64}$/.test(parsed.contentHash)
+      || parsed.name !== basename(dirname(revisionDir)) || parsed.contentHash !== basename(revisionDir)
+      || (parsed.description !== undefined && typeof parsed.description !== 'string')
+      || (parsed.importedAt !== undefined && typeof parsed.importedAt !== 'string')) return null
+    return { ...parsed, importedAt: parsed.importedAt ?? '' }
   }
   catch {
     return null
   }
+}
+
+// Old manifests predate the opt-out bit. Resolve it once per verified immutable content hash,
+// without rewriting existing revisions or recursively scanning the store.
+const legacyInvocationFlags = new Map<string, boolean>()
+
+function modelInvocationDisabled(configRoot: string, manifest: StoredManifest): boolean {
+  if (typeof manifest.disableModelInvocation === 'boolean') return manifest.disableModelInvocation
+  const cached = legacyInvocationFlags.get(manifest.contentHash)
+  if (cached !== undefined) return cached
+  try {
+    const { text } = readKnownRevisionResource(configRoot, manifest, 'SKILL.md')
+    if (createHash('sha256').update(text).digest('hex') !== manifest.contentHash) return true
+    // Early revisions could be plain text. Malformed YAML must not silently opt a skill in.
+    const disabled = /^\uFEFF?---\r?\n/.test(text) && parseSkillMarkdown(text, manifest.name).disableModelInvocation === true
+    if (legacyInvocationFlags.size >= 1024) legacyInvocationFlags.clear()
+    legacyInvocationFlags.set(manifest.contentHash, disabled)
+    return disabled
+  }
+  catch { return true }
 }
 
 /** 列出受管 revision（目录扫描 + manifest；损坏条目跳过） */
@@ -122,6 +151,8 @@ export function listManagedRevisions(configRoot: string): ManagedSkillRevision[]
       out.push({
         id,
         name: manifest.name,
+        description: manifest.description,
+        disableModelInvocation: modelInvocationDisabled(configRoot, manifest),
         revision: manifest.contentHash,
         contentHash: manifest.contentHash,
         source: manifest.source as ManagedSkillRevision['source'],
@@ -228,6 +259,8 @@ export function importManagedRevision(input: {
       revision: {
         id,
         name: existing.name,
+        description: existing.description,
+        disableModelInvocation: modelInvocationDisabled(input.configRoot, existing),
         revision: existing.contentHash,
         contentHash: existing.contentHash,
         source: existing.source as ManagedSkillRevision['source'],
@@ -246,6 +279,8 @@ export function importManagedRevision(input: {
   try {
     const stats = copySkillTree(sourceDir, staging, limits)
     const manifest: StoredManifest = {
+      description: parsed.description,
+      disableModelInvocation: parsed.disableModelInvocation,
       name: parsed.name,
       contentHash,
       source: input.record.source,
@@ -305,7 +340,18 @@ export function readManagedRevisionFile(configRoot: string, id: string, relative
 }
 
 export function readManagedRevisionResource(configRoot: string, id: string, relativePath: string): { text: string, path: string } {
-  const revision = findManagedRevision(configRoot, id)
+  return readKnownRevisionResource(configRoot, findManagedRevision(configRoot, id), relativePath)
+}
+
+/** Internal batch read. Pass only revisions from the trusted store, never client-supplied objects. */
+export function readKnownRevisionResource(
+  configRoot: string,
+  revision: Pick<ManagedSkillRevision, 'name' | 'contentHash'>,
+  relativePath: string,
+): { text: string, path: string } {
+  if (!SKILL_NAME_RE.test(revision.name) || !/^[a-f0-9]{64}$/.test(revision.contentHash)) {
+    throw new AppError(400, 'INVALID_SKILL_FILE', 'Skill revision 无效')
+  }
   const skillsRoot = realpathSync.native(managedSkillsRoot(configRoot))
   const root = resolve(skillsRoot, revision.name, revision.contentHash)
   const target = resolve(root, relativePath)

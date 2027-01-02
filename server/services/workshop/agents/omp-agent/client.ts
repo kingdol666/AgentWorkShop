@@ -2,12 +2,39 @@
  * OmpRpcAgentImplClient —— omp 客户端管理(ensureClient / probeContext)
  * (拆分层,承 OmpRpcAgentImplEventMapping;方法体与原文件逐行一致)
  */
+import { execFile } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { OmpRpcAgentImplEventMapping } from './event-mapping'
 import type { AgentRunContext } from '../agent-interface'
 import { OmpRpcClient } from '../adapters/omp-rpc-client'
+import { scrubPlatformSecrets } from '../adapters/line-spawn'
+import { resolveBridgePath } from '../harness-env'
 import { attachTerminalTap, markTerminalSessionExit } from '../harness-terminal'
 import { bindHarnessProcess, markHarnessProcessExit, registerHarnessProcess } from '../harness-process'
 import { log } from './helpers'
+
+// OMP 19.9 can hide all host tool schemas behind bash command discovery.
+// Probe the CLI's actual support for a read-only session overlay. Don't change
+// user settings or pass new flags to an older CLI or an explicit configuration.
+async function supportsToolOverlay(command: string, overlay: string, signal: AbortSignal): Promise<boolean> {
+  const { stdout } = await promisify(execFile)(command, ['config', 'get', 'tools.commands', '--json', '--config', overlay], {
+    cwd: dirname(overlay), env: scrubPlatformSecrets(process.env), signal,
+    windowsHide: true, timeout: 4000, maxBuffer: 16_384,
+  })
+  const data = JSON.parse(stdout)
+  return data?.key === 'tools.commands' && data.value === false
+}
+
+export async function ompToolArgs(command: string, args: string[] = [], signal: AbortSignal, probe = supportsToolOverlay): Promise<string[]> {
+  if (args.some(arg => arg === '--no-tools' || arg === '--config' || arg.startsWith('--config='))) return args
+  const overlay = join(dirname(resolveBridgePath()), 'omp-direct-tools.yml')
+  try {
+    if (await probe(command, overlay, signal)) return ['--config', overlay, ...args]
+  }
+  catch { /* older or custom CLI retains its original arguments */ }
+  return args
+}
 
 export abstract class OmpRpcAgentImplClient extends OmpRpcAgentImplEventMapping {
   protected async ensureClient(ctx: AgentRunContext): Promise<void> {
@@ -34,10 +61,11 @@ export abstract class OmpRpcAgentImplClient extends OmpRpcAgentImplEventMapping 
       // 置空后由下方 probeContext 从新进程 get_state 重新取回。
       this.sessionId = null
       const command = this.config.command ?? 'omp'
+      const args = await ompToolArgs(command, this.config.args, ctx.signal)
       const client = new OmpRpcClient({
         command,
         mode: this.rpcMode,
-        args: this.config.args,
+        args,
         cwd: this.config.cwd ?? process.cwd(),
         // 进程退出 → 注册表标记(供运行时资源监控);pid=-1 表示无法取得,忽略
         onExit: (pid, code) => {
@@ -55,7 +83,7 @@ export abstract class OmpRpcAgentImplClient extends OmpRpcAgentImplEventMapping 
         registerHarnessProcess(pid, {
           harness: 'omp',
           command,
-          args: ['--mode', this.rpcMode, ...(this.config.args ?? [])],
+          args: ['--mode', this.rpcMode, ...args],
         })
         bindHarnessProcess(pid, {
           agentId: this.selfAgentId,

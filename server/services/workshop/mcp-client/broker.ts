@@ -73,7 +73,8 @@ export function createMcpBroker(opts: McpBrokerOptions) {
   }
 
   function findTool(manifest: McpServerManifest, ref: string): McpToolRecord | undefined {
-    return manifest.tools.find(t => t.id === ref || t.exposedName === ref || t.upstreamName === ref)
+    if (!Array.isArray(manifest.tools)) return
+    return manifest.tools.find(t => t && (t.id === ref || t.exposedName === ref || t.upstreamName === ref))
   }
 
   function isFresh(manifest: McpServerManifest): boolean {

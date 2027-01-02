@@ -2,13 +2,23 @@
 
 AgentPrefab 把「角色/场景提示词 + 多维插槽 + 受支持模型配置 + 工具/Skill/MCP 能力选择」封装成可复用专家配置，并以不可变 revision 绑定到 Channel 成员。它只**缩小**能力范围，不授予平台、Project 或工业写权限。
 
+## 0.39.16 默认行为
+
+未绑定预制件的频道成员继承符合现有权限的宿主工具、插件工具、已审共享只读 MCP 工具、已启用受管技能、内置技能和允许访问的本机技能。桌面用户可直接使用本机已有安装，无须先导入。
+
+- 本机桌面默认扫描运行账号的全局及各引擎技能目录。`AW_ENABLE_GLOBAL_SKILLS=0` 可关闭本机发现。共享服务器须显式设为 `1`，启用前应确认该账号的技能允许共享给本实例的用户。`AW_SKILL_ROOTS` 仍只供管理员导入。
+- 在「频道设置 → 工具」按名称、来源选择要停用的安装项，或关闭 `activate_skill` 禁用平台投放的全部技能。保存后对已绑定和未绑定成员都生效。重置恢复默认继承。
+- 新建空白预制件默认继承（`capabilityMode: "all"`）。`excludedCapabilities` 保存排除项，`capabilities` 保存指定版本或必需项。仅选中模式保留所选项和默认协作工具。显式排除也能关闭协作工具，可能导致任务无法结案。无模式字段的旧版本、模板延续原选择规则，迁移时应另发新版本。
+- 例如让 Agent 用 `activate_skill` 查询 `{"query":"frontend-design"}`，再用 `{"skillId":"<返回的 ID>"}` 加载。每页最多 16 项，可按返回的偏移量继续检索或读取长正文。用户也能发 `/skill frontend-design`。同名异版请按来源选择或固定内容哈希，已固定的版本变更后不会自动替换。
+- 可通过 `/skill id:<ID>` 精确选择某个安装项。标注 `disable-model-invocation: true` 的技能只接受用户主动调用，模型无法通过平台检索或自主激活。
+- 运行时每个根最多检查 1,024 个目录，总计最多 4,096 项。元信息缓存 5 秒，读取时重新校验文件与内容哈希。外部 CLI 自行发现文件的能力仍取决于其配置和操作系统权限。
+
 ## 1. 系统设置 › 技能管理
 
 - **发现目录**：内置 `skills/`、平台受管 `<configRoot>/skills`、`~/.agent/skills`（兼容）、`~/.agents/skills`、`$XDG_CONFIG_HOME/agents/skills`，以及 `AW_SKILL_ROOTS` 显式追加目录。
 - 发现只读取 `SKILL.md` 元数据；不执行 `scripts/`，不读取 `references/`/`assets/`。
 - npm 安装器写入 `~/.agent/skills` 或 `~/.agents/skills` 的技能可直接发现。如果技能留在某个全局 npm 包内，把该包的技能目录加入 `AW_SKILL_ROOTS`，再从管理页导入；平台不扫描整个全局 `node_modules`。
-- 会话中可用 `/skill <名称> [参数]`。受管技能需要启用并授权给目标 Agent 的预制件。桌面本机默认允许直接调用全局目录中的技能；Web 部署需显式设置 `AW_ENABLE_GLOBAL_SKILLS=1`。调用会向 Harness 提供 `SKILL.md` 指引，不会自动执行包内脚本或放宽工具权限。
-- 导入会创建不可变受管副本（`<configRoot>/skills/<name>/<hash>/`），**默认未启用**；启用只影响后续 AgentPrefab 选择。
+- 导入会创建不可变受管副本（`<configRoot>/skills/<name>/<hash>/`），**默认未启用**；启用后参与继承。
 - `allowed-tools` 是实验性 metadata，不会授予工具权限。
 - 同名 Skill 保留全部来源并提示冲突，不静默覆盖。
 
@@ -17,7 +27,7 @@ AgentPrefab 把「角色/场景提示词 + 多维插槽 + 受支持模型配置 
 - 只支持 **Streamable HTTP**，endpoint 必须为 `https://`，不能内联凭据或查询参数。
 - 凭据引用必须是 `AW_MCP_*` 环境变量名；服务端从环境变量解析，文件/界面/日志不保存值。
 - 「发现工具」只生成 **pending** 列表。管理员必须显式标记：
-  - `dataSharing=shared-safe`（数据可安全共享给所有获准绑定成员）；
+  - `dataSharing=shared-safe`（数据可安全共享给所有符合条件的成员）；
   - 工具 `classification=read`。
   只有两者同时满足才可批准；首版不开放写工具。
 - endpoint、凭据引用/代际、协议、工具名或 schema 变化，以及超过 `maxDiscoveryAgeMs`，都会使批准回到 pending。
@@ -31,7 +41,7 @@ AgentPrefab 把「角色/场景提示词 + 多维插槽 + 受支持模型配置 
 3. 保存草稿，再单独发布不可变 revision。发布不会改变任何现有绑定。未发布的草稿可以删除；已发布的预制件归档后不再供新绑定，已有成员及历史快照仍按原版本运行。
 4. 在「绑定到 Channel 成员」选择 Channel、成员和已发布 revision。每个成员实例只能绑定一份；再次提交会遇到 `409 PREFAB_ALREADY_BOUND`，更换须先明确解绑。未绑定的成员使用原有 Agent 配置与平台权限，照常工作。
 
-运行时有效能力 = Prefab 选择 ∩ 系统启用/审阅 ∩ Channel/Project 策略 ∩ 角色/工业门 ∩ harness 受管能力。平台基础协作/任务工具始终保留（仍受 Channel/Project 策略约束）。
+运行时有效能力 = Prefab 选择 ∩ 系统启用/审阅 ∩ Channel/Project 策略 ∩ 角色/工业门 ∩ harness 受管能力。基础协作工具默认保留，仍受显式排除及频道和项目策略约束。
 
 ## 4. 版本、克隆与重试
 
@@ -43,8 +53,6 @@ AgentPrefab 把「角色/场景提示词 + 多维插槽 + 受支持模型配置 
 
 ## 5. 边界与已知限制
 
-- 首发完整端到端路径以 **OMP** 验证；其他 harness 在能力注册表中逐步声明受管范围。缓存/原生工具是否完全受控取决于 adapter，不能由一次目录过滤推断。
-- 受管 Skill 只通过 `activate_skill` 以低信任文本注入；不会执行 Skill 内脚本。
 - OMP 与服务进程同账号运行：凭据不进 harness 配置/环境，但本功能不宣称 OS/文件系统沙箱，不防同权限下已失陷的 harness。
 - 模拟器/影子孪生证据不是物理 HIL、现场准入或生产批准。
 - 旧 MCP HTTP/REST/bridge 入口的授权差异已在本轮加固；新功能不改变既有工业 HITL/DCW 权威。

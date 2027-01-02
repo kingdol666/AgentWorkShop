@@ -46,6 +46,8 @@ export interface SkillScanLimits {
 export interface ParsedSkill {
   name: string
   description: string
+  /** User can invoke this Skill explicitly, but the model must not discover or select it. */
+  disableModelInvocation?: boolean
   body: string
   metadata: Record<string, string>
   compatibility?: string
@@ -74,6 +76,8 @@ export interface SkillRecord {
 
 /** 平台受管不可变 revision */
 export interface ManagedSkillRevision {
+  description?: string
+  disableModelInvocation?: boolean
   /** `${name}@${hash.slice(0,12)}` */
   id: string
   name: string

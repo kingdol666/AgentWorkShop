@@ -317,7 +317,7 @@ export class ToolRegistryRepo {
   }
 
   /** 全量替换 Channel 策略。all 模式只落 enabled=0;selected 模式落全部提交行。 */
-  savePolicy(channelId: string, mode: ToolPolicyMode, entries: ChannelToolPolicyEntry[], updatedBy: string): void {
+  savePolicy(channelId: string, mode: ToolPolicyMode, entries: ChannelToolPolicyEntry[], updatedBy: string, disabledSkillIds?: string[]): void {
     const d = getDb()
     const now = new Date().toISOString()
     const rows = mode === 'all'
@@ -328,9 +328,14 @@ export class ToolRegistryRepo {
         VALUES (?, ?, ?, ?)
         ON CONFLICT(channel_id) DO UPDATE SET mode = excluded.mode, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
         .run(channelId, mode, updatedBy, now)
-      d.prepare('DELETE FROM channel_tool_settings WHERE channel_id = ?').run(channelId)
+      // 老客户端只更新工具时，保留已有的技能例外；显式传 [] 才清空。
+      const clear = disabledSkillIds === undefined
+        ? 'DELETE FROM channel_tool_settings WHERE channel_id = ? AND tool_name NOT GLOB \'skill:*\''
+        : 'DELETE FROM channel_tool_settings WHERE channel_id = ?'
+      d.prepare(clear).run(channelId)
       const ins = d.prepare(`INSERT INTO channel_tool_settings (channel_id, tool_name, enabled, updated_by, updated_at)
         VALUES (?, ?, ?, ?, ?)`)
+      for (const id of new Set(disabledSkillIds)) ins.run(channelId, 'skill:' + id, 0, updatedBy, now)
       for (const entry of rows) {
         ins.run(channelId, entry.name, entry.enabled ? 1 : 0, updatedBy, now)
       }

@@ -6,9 +6,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { H3Event } from 'h3'
+import { skillMessage } from '../app/utils/session-commands'
 import type { AgentRunRequest } from '../server/services/workshop/agents/agent-interface'
 import { createSessionSkillResolver, parseSessionSkillCommand, SESSION_SKILL_METADATA } from '../server/services/workshop/skills/invocation'
 import { createSkillService } from '../server/services/workshop/skills/service'
+import { listNativeSkills } from '../server/services/workshop/skills/native'
 
 process.env.AGENTWORKSHOP_TEST = '1'
 
@@ -38,6 +40,16 @@ test('quoted canonical path syntax accepts JSON escapes and separates literal mu
   assert.deepEqual(parseSessionSkillCommand(`/skill ${JSON.stringify(path)}\n`), { path, args: '' })
   for (const text of [`/skill ${JSON.stringify(path)} inline`, '/skill "relative/SKILL.md"\nargs', '/skill "unterminated']) {
     assert.throws(() => parseSessionSkillCommand(text), { code: 'INVALID_SKILL_COMMAND' })
+  }
+})
+
+test('composer prefers a validated catalog id and preserves old path and name inputs', () => {
+  const skill = { name: 'design', source: 'managed', id: 'design@abababababab', path: join(tmpdir(), 'old', 'SKILL.md') }
+  assert.deepEqual(parseSessionSkillCommand(skillMessage(skill, 'some work')), { id: skill.id, args: 'some work' })
+  assert.deepEqual(parseSessionSkillCommand(skillMessage({ ...skill, id: undefined }, 'do it')), { path: skill.path, args: 'do it' })
+  assert.equal(skillMessage({ name: skill.name, source: 'global' }, ''), '/skill design')
+  for (const id of ['id:', 'id:../../file', 'id:native_12', 'id:design@xx']) {
+    assert.throws(() => parseSessionSkillCommand('/skill ' + id), { code: 'INVALID_SKILL_COMMAND' })
   }
 })
 
@@ -208,7 +220,7 @@ async function sessionFixture() {
 
 test('session auth, target routing, attachment context, and durable slash-skill retries', async () => {
   const root = mkdtempSync(join(tmpdir(), 'aw-slash-session-'))
-  const env = { AW_ENABLE_GLOBAL_SKILLS: '1', AW_MODE: 'home', AW_HOME: join(root, 'aw'), AW_DATA_DIR: join(root, 'data'), HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: join(root, 'xdg'), AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1', HOST: '127.0.0.1', NITRO_UNIX_SOCKET: '' }
+  const env = { AW_ENABLE_GLOBAL_SKILLS: '1', AW_PACKAGE_ROOT: join(root, 'pkg'), AW_MODE: 'home', AW_HOME: join(root, 'aw'), AW_DATA_DIR: join(root, 'data'), HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: join(root, 'xdg'), AW_DESKTOP_INSTANCE: 'a'.repeat(64), NITRO_HOST: '127.0.0.1', HOST: '127.0.0.1', NITRO_UNIX_SOCKET: '' }
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
   Object.assign(process.env, env)
   try {
@@ -309,6 +321,34 @@ test('session auth, target routing, attachment context, and durable slash-skill 
       writeSkill(skills, 'draft-notes', 'Updated fixture', 'New revision')
       assert.equal((await f.manager.sendSessionMessage(input)).messageId, sent.messageId)
       await assert.rejects(f.manager.sendSessionMessage({ ...input, text: '/skill draft-notes changed args' }), { code: 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT' })
+
+      // A second installation with the same public name must be addressable on Web without a host path.
+      writeSkill(join(root, '.dsh', 'skills'), 'draft-notes', 'Other install', 'Dsh-specific directions')
+      listNativeSkills({ refresh: true })
+      const desktopOptions = await f.manager.listFirstMessageSkills(firstMessage)
+      assert.equal(desktopOptions.length, 2)
+      assert.ok(desktopOptions.every(s => s.path))
+      process.env.AW_DESKTOP_INSTANCE = ''
+      const options = await f.manager.listSessionSkills(f.input)
+      assert.equal(options.length, 2)
+      assert.ok(options.every(s => !s.path))
+      const other = options.find(s => s.origin === 'native-dsh')
+      assert.ok(other)
+      await assert.rejects(f.manager.sendSessionMessage({ ...f.input, text: '/skill draft-notes' }), { code: 'AMBIGUOUS_SKILL' })
+      const exact = { ...f.input, text: skillMessage(other, 'test this'), clientMessageId: 'choose-dsh' }
+      const chosen = await f.manager.sendSessionMessage(exact)
+      const canonical = f.manager.listSessionMessages(f.input.channelId, f.input.sessionId, { limit: 20 }).find(r => r.id === chosen.messageId)
+      assert.ok(canonical)
+      assert.deepEqual(canonical.parts, [{ text: '/skill draft-notes\ntest this' }])
+      assert.equal((canonical.metadata[SESSION_SKILL_METADATA] as { id: string }).id, other.id)
+      assert.ok(!JSON.stringify(canonical).includes(root))
+      const injected = await resolveSessionSkillPrompt(f.db, target, {
+        messageId: canonical.id, contextId: canonical.channelId, role: 'ROLE_USER', parts: canonical.parts, metadata: canonical.metadata,
+      })
+      assert.match(injected ?? '', /Dsh-specific directions/)
+      assert.equal((await f.manager.sendSessionMessage(exact)).messageId, chosen.messageId)
+      await assert.rejects(f.manager.sendSessionMessage({ ...exact, text: skillMessage(item!, 'test this') }), { code: 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT' })
+      await assert.rejects(f.manager.sendSessionMessage({ ...exact, text: '/skill draft-notes\ntest this' }), { code: 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT' })
       process.env.AW_ENABLE_GLOBAL_SKILLS = '0'
       assert.deepEqual(await f.manager.listSessionSkills(f.input), [])
       await assert.rejects(f.manager.sendSessionMessage({ ...f.input, text: '/skill draft-notes' }), { code: 'SKILL_NOT_AVAILABLE' })

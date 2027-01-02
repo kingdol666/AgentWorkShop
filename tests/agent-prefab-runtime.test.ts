@@ -3,6 +3,7 @@
  * Session clone 与 Project task instance 复制 binding 并固定快照。
  */
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -269,13 +270,14 @@ test('a unique pinned Skill alias authorizes activation by canonical revision id
   initChannelPluginsDb(db)
 
   const name = 'alias-skill'
-  const hash = 'a'.repeat(64)
+  const content = 'Read-only calibration checklist.'
+  const hash = createHash('sha256').update(content).digest('hex')
   const revisionId = `${name}@${hash.slice(0, 12)}`
   function addSkillRevision(contentHash: string): void {
     const revisionDir = join(root, 'skills', name, contentHash)
     mkdirSync(revisionDir, { recursive: true })
     writeFileSync(join(revisionDir, 'manifest.json'), JSON.stringify({ name, contentHash, importedAt: '2026-11-21' }))
-    writeFileSync(join(revisionDir, 'SKILL.md'), 'Read-only calibration checklist.')
+    writeFileSync(join(revisionDir, 'SKILL.md'), content)
   }
   addSkillRevision(hash)
   writeFileSync(join(root, 'skills', 'skills-state.json'), JSON.stringify({ [revisionId]: { enabled: true } }))

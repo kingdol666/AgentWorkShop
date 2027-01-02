@@ -20,10 +20,15 @@ const view = ref<ChannelToolViewDto | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const query = ref('')
-const sourceFilter = ref<'all' | 'builtin' | 'plugin'>('all')
+const sourceFilter = ref<'all' | 'builtin' | 'plugin' | 'mcp'>('all')
 const statusFilter = ref<'all' | 'effective' | 'disabled' | 'blocked'>('all')
 const mode = ref<'all' | 'selected'>('all')
 const checked = reactive<Record<string, boolean>>({})
+const disabledSkillIds = ref<string[]>([])
+const skillOptions = computed(() => (view.value?.skills ?? []).map(skill => ({
+  label: [skill.name, skill.origin, skill.id.slice(-8)].filter(Boolean).join(' · '),
+  value: skill.id,
+})))
 let initialSignature = ''
 
 function hardBlocked(tool: ChannelToolDto): boolean {
@@ -48,7 +53,7 @@ function effectiveDraft(tool: ChannelToolDto): { lead: boolean, worker: boolean 
 
 function signature(): string {
   const tools = view.value?.tools.map(tool => [tool.name, rowChecked(tool)]) ?? []
-  return JSON.stringify({ mode: mode.value, tools })
+  return JSON.stringify({ mode: mode.value, tools, disabledSkillIds: [...disabledSkillIds.value].sort() })
 }
 
 const dirty = computed(() => Boolean(view.value) && signature() !== initialSignature)
@@ -89,6 +94,7 @@ const filtered = computed(() => {
 function applyDraft(next: ChannelToolViewDto): void {
   view.value = next
   mode.value = next.mode
+  disabledSkillIds.value = [...(next.disabledSkillIds ?? [])]
   for (const tool of next.tools) {
     // selected 模式下硬规则阻止的工具不勾选(显式 allow-list 不能含永不合格项)
     checked[tool.name] = next.mode === 'selected'
@@ -150,7 +156,7 @@ async function save(): Promise<void> {
         ? rowChecked(tool) && tool.available && !hardBlocked(tool)
         : rowChecked(tool),
     }))
-    const res = await api.putChannelTools(props.channelId, { mode: mode.value, tools: payload })
+    const res = await api.putChannelTools(props.channelId, { mode: mode.value, tools: payload, disabledSkillIds: disabledSkillIds.value })
     if (res?.data) applyDraft(res.data)
     message.success(t('channelTools.saved'))
   }
@@ -233,6 +239,25 @@ watch(() => props.channelId, () => {
         }) }}
       </div>
 
+      <div
+        v-if="skillOptions.length || disabledSkillIds.length"
+        class="ch-tools-mode"
+      >
+        <span>{{ t('channelTools.skillExceptions') }}</span>
+        <a-select
+          v-model:value="disabledSkillIds"
+          mode="multiple"
+          show-search
+          allow-clear
+          option-filter-prop="label"
+          :max-tag-count="3"
+          :options="skillOptions"
+          :aria-label="t('channelTools.skillExceptions')"
+          :placeholder="t('channelTools.skillPlaceholder')"
+        />
+        <span class="ws-hint">{{ t(checked.activate_skill ? 'channelTools.skillHint' : 'channelTools.skillsOff') }}</span>
+      </div>
+
       <div class="ch-tools-filters">
         <a-input-search
           v-model:value="query"
@@ -248,6 +273,7 @@ watch(() => props.channelId, () => {
             { value: 'all', label: $t('channelTools.sourceAll') },
             { value: 'builtin', label: $t('channelTools.sourceBuiltin') },
             { value: 'plugin', label: $t('channelTools.sourcePlugin') },
+            { value: 'mcp', label: 'MCP' },
           ]"
         />
         <a-select
@@ -309,7 +335,7 @@ watch(() => props.channelId, () => {
             </div>
             <div class="ch-tool-meta">
               <a-tag :color="tool.source === 'plugin' ? 'purple' : 'default'">
-                {{ tool.source === 'plugin' ? $t('channelTools.sourcePlugin') : $t('channelTools.sourceBuiltin') }}
+                {{ tool.source === 'mcp' ? 'MCP' : tool.source === 'plugin' ? $t('channelTools.sourcePlugin') : $t('channelTools.sourceBuiltin') }}
               </a-tag>
               <a-tag
                 v-if="tool.plugin"

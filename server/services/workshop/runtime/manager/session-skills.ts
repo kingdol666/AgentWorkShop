@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChannelAgentRow } from '../../db/database/rows'
 import { resolveRuntimeForAgent, resolveRuntimeForMember } from '../../agent-prefabs/runtime'
+import { runtimeSkillOptions } from '../../skills/native'
 import {
   createSessionSkillResolver,
   formatSessionSkillPrompt,
@@ -13,9 +14,9 @@ import type { A2AMessage } from '../../types/a2a'
 
 export function sessionSkillResolver(db: DatabaseSync, agent: string | ChannelAgentRow) {
   const runtime = typeof agent === 'string'
-    ? resolveRuntimeForAgent(db, agent)
-    : resolveRuntimeForMember(db, agent, { ignoreStoredOverrides: true })
-  return createSessionSkillResolver({ managedSkillIds: runtime?.resolution.skillIds ?? [] })
+    ? resolveRuntimeForAgent(db, agent, { userInvocation: true })
+    : resolveRuntimeForMember(db, agent, { ignoreStoredOverrides: true, userInvocation: true })
+  return createSessionSkillResolver(runtimeSkillOptions(runtime))
 }
 
 export async function resolveSessionSkillPrompt(
@@ -31,9 +32,9 @@ export async function resolveSessionSkillPrompt(
 
   for (const part of msg.parts) {
     if (!('text' in part)) continue
-    const pathInvocation = typeof metadata[SESSION_SKILL_PATH_REQUEST_HASH] === 'string'
+    const exactInvocation = typeof metadata[SESSION_SKILL_PATH_REQUEST_HASH] === 'string'
     const safePrefix = `/skill ${ref.name}\n`
-    const command = pathInvocation && part.text.startsWith(safePrefix)
+    const command = exactInvocation && part.text.startsWith(safePrefix)
       ? { name: ref.name, args: part.text.slice(safePrefix.length) }
       : parseSessionSkillCommand(part.text)
     if (!command || !('name' in command) || command.name !== ref.name) continue

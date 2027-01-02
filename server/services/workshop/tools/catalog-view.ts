@@ -4,6 +4,7 @@
  * 读路径无副作用(不写库、不同步);注册表为空时用运行时快照兜底展示。
  * 硬规则资格完全复用 scopeHostToolsForRole,避免 UI 与注入面两套规则。
  */
+import { buildCapabilityRegistry } from '../agent-prefabs/registry'
 import { ACTIVATE_SKILL_TOOL, scopeHostToolsForRole } from '../agents/host-tool-bridge/catalog'
 import { pluginManifest } from '../plugins/host.mjs'
 import { getToolRegistryRepo, type ToolRegistryRow, type ToolRole } from '../db/tool-registry.repo'
@@ -21,7 +22,7 @@ export interface ToolCatalogRow {
   name: string
   label: string
   description: string
-  source: 'builtin' | 'plugin'
+  source: 'builtin' | 'plugin' | 'mcp'
   plugin: string | null
   pluginScope: string | null
   group: string
@@ -34,6 +35,8 @@ export interface ToolCatalogRow {
 }
 
 export interface ChannelToolView {
+  disabledSkillIds: string[]
+  skills: Array<{ id: string, name: string, origin?: string }>
   channelId: string
   mode: 'all' | 'selected'
   /** WP7:degraded/cached = 数据库读取失败后的降级来源(前端可提示「策略为最近快照」) */
@@ -137,6 +140,11 @@ function reasonFor(
 export function buildChannelToolView(channelId: string): ChannelToolView {
   const rows = availableRows()
   const policy = getPolicySnapshot(channelId)
+  const bundle = buildCapabilityRegistry(channelId)
+  const skills = bundle.managedSkillIds.flatMap((id) => {
+    const entry = bundle.registry['skill:' + id]
+    return entry?.enabled ? [{ id, name: entry.label ?? id, origin: entry.origin }] : []
+  }).sort((a, b) => a.name.localeCompare(b.name))
   const leadScope = scopeFor('lead', channelId)
   const workerScope = scopeFor('worker', channelId)
   const plugins = pluginState()
@@ -170,9 +178,28 @@ export function buildChannelToolView(channelId: string): ChannelToolView {
     return g !== 0 ? g : a.name.localeCompare(b.name)
   })
 
+  const existing = new Set(tools.map(row => row.name))
+  for (const entry of Object.values(bundle.registry)) {
+    if (entry.kind !== 'mcp-tool' || existing.has(entry.id)) continue
+    existing.add(entry.id)
+    const channelEnabled = isChannelToolEnabled(policy, entry.id)
+    const eligibility: ToolEligibilityView = {
+      eligible: entry.enabled, reason: entry.enabled ? 'OK' : 'UNAVAILABLE', message: '',
+    }
+    tools.push({
+      name: entry.id, label: entry.label ?? entry.id, description: entry.description ?? '',
+      source: 'mcp', plugin: null, pluginScope: null, group: 'MCP', roles: ['lead', 'worker'], parameters: {},
+      available: entry.enabled, channelEnabled, eligibility: { lead: eligibility, worker: eligibility },
+      effective: { lead: entry.enabled && channelEnabled, worker: entry.enabled && channelEnabled },
+    })
+  }
+
   return {
     channelId,
     mode: policy.mode,
+    skills,
+    disabledSkillIds: [...policy.settings].flatMap(([key, enabled]) =>
+      !enabled && key.startsWith('skill:') ? [key.slice(6)] : []),
     source: policy.source,
     ...(policy.stale ? { stale: true } : {}),
     updatedBy: policy.updatedBy,

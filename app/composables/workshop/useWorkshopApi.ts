@@ -861,7 +861,7 @@ export function useWorkshopApi() {
     getTool: (name: string) => http.get<{ data?: GlobalToolDto }>(`/workshop/tools/${name}`),
     syncTools: () => http.post<{ data?: { builtin: number, plugin: number, total: number, unavailable: number, at: string } }>('/workshop/tools/sync', {}),
     listChannelTools: (id: string) => http.get<{ data?: ChannelToolViewDto }>(`/workshop/channels/${id}/tools`),
-    putChannelTools: (id: string, body: { mode: 'all' | 'selected', tools: Array<{ name: string, enabled: boolean }> }) =>
+    putChannelTools: (id: string, body: { disabledSkillIds?: string[], mode: 'all' | 'selected', tools: Array<{ name: string, enabled: boolean }> }) =>
       http.put<{ data?: ChannelToolViewDto }>(`/workshop/channels/${id}/tools`, body),
     resetChannelTools: (id: string) =>
       http.post<{ data?: ChannelToolViewDto }>(`/workshop/channels/${id}/tools/reset`, {}),
@@ -880,7 +880,7 @@ export interface ChannelToolDto {
   name: string
   label: string
   description: string
-  source: 'builtin' | 'plugin'
+  source: 'builtin' | 'plugin' | 'mcp'
   plugin: string | null
   pluginScope: string | null
   group: string
@@ -893,6 +893,8 @@ export interface ChannelToolDto {
 }
 
 export interface ChannelToolViewDto {
+  disabledSkillIds?: string[]
+  skills?: Array<{ id: string, name: string, origin?: string }>
   channelId: string
   mode: 'all' | 'selected'
   source: 'default' | 'explicit'
