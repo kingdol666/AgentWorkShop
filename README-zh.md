@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-当前源码版本：**v0.39.16（未发布）**。[下载最近公开发行的安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.15)。
+当前源码版本：**v0.39.16（已发布 2027-01-02）**。[下载安装包和校验清单](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.16)。
 
 **0.39.16 更新**　[技能与工具继承](./docs/site/guide/agent-prefabs.md)支持未绑定成员按需使用本机技能，频道按来源停用，预制件按角色排除或锁定版本。
 

@@ -1,4 +1,4 @@
-## v0.39.16 — Channel skills and tool inheritance (development)
+## v0.39.16 — Channel skills and tool inheritance (2027-01-02)
 
 - Local Desktop discovers global and harness skill directories by default. Unbound members can search, read in pages, and use enabled managed skills and approved shared read-only MCP tools.
 - Channels can exclude individual skills by source. New blank prefabs inherit by default and support exclusions, version pins and allowlists. Existing revisions retain their original selection.

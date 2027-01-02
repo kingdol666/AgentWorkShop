@@ -30,7 +30,7 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.16 (unreleased)**. [Download the latest published installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.15).
+Current source version: **v0.39.16 (released 2027-01-02)**. [Download the installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.16).
 
 **0.39.16**  [Skill and tool inheritance](./docs/site/en/guide/agent-prefabs.md) lets unbound members discover local skills, channels disable individual sources and prefabs pin revisions or exclude capabilities.
 
