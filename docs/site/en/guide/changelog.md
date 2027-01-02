@@ -1,3 +1,8 @@
+## v0.39.17 — Windows shortcut fixes (2027-01-02)
+
+- Fixed an issue where Windows shortcut icons pointed to the staging directory after the updater removed it. Shortcuts now use the icon from the installation directory.
+- A normal reinstall restores a missing desktop shortcut.
+
 ## v0.39.16 — Channel skills and tool inheritance (2027-01-02)
 
 - Local Desktop discovers global and harness skill directories by default. Unbound members can search, read in pages, and use enabled managed skills and approved shared read-only MCP tools.

@@ -229,7 +229,10 @@ test('an explicit installation or validation failure cannot promote a leftover t
 test('production NSIS only extracts a validated staging request before normal installation', () => {
   const build = readFileSync(new URL('../desktop/build.mjs', import.meta.url), 'utf8')
   assert.match(build, /!variant && \{ include: join\(desktop, 'stage-only\.nsh'\)/)
-  const script = readFileSync(new URL('../desktop/stage-only.nsh', import.meta.url), 'utf8')
+  const installerInclude = readFileSync(new URL('../desktop/stage-only.nsh', import.meta.url), 'utf8')
+  assert.match(build, /createDesktopShortcut: 'always'/)
+  assert.match(installerInclude, /!macro customInstall[\s\S]*ExecWait[^\r\n]*aw-repair-shortcuts\.vbs[\s\S]*!macroend/)
+  const script = installerInclude.replace(/!macro customInstall[\s\S]*?!macroend/, '')
   assert.match(script, /!macro customInit/)
   assert.match(script, /ReadEnvStr \$R0 "AW_STAGE_DIR"[\s\S]*ReadEnvStr \$R1 "AW_MAIN_DIR"[\s\S]*ReadEnvStr \$R2 "AW_STAGE_INSTALLER"/)
   for (const guard of [
@@ -261,9 +264,10 @@ test('stage helper script installs into /D staging and never runs the old uninst
   assert.match(script, /If uninstallString <> "" Then sh\.RegWrite env\("AW_REG_UNINSTALL"\) & "\\UninstallString", uninstallString, "REG_SZ"/)
   // 暂存期间快捷方式/卸载图标必须继续指向主目录（否则从桌面打开的是未验证的新树）
   assert.match(script, /sh\.RegWrite env\("AW_REG_UNINSTALL"\) & "\\DisplayIcon", installLocation & "\\uninstallerIcon\.ico"/)
-  assert.match(script, /RetargetShortcuts sh\.SpecialFolders\("Desktop"\)/)
-  assert.match(script, /RetargetShortcuts sh\.SpecialFolders\("StartMenu"\) & "\\Programs"/)
-  assert.match(script, /lnk\.TargetPath = env\("AW_MAIN_DIR"\) & Mid\(target, Len\(env\("AW_STAGE_DIR"\)\) \+ 1\)/)
+  assert.match(script, /RepairAwShortcuts sh\.SpecialFolders\("Desktop"\)/)
+  assert.match(script, /RepairAwShortcuts sh\.SpecialFolders\("StartMenu"\) & "\\Programs"/)
+  assert.match(script, /If stagedTarget Then lnk\.TargetPath = mainExe/)
+  assert.match(script, /lnk\.IconLocation = mainExe & Mid\(icon, separator\)/)
   assert.match(script, /output\.WriteLine "stage-exit=" & exitCode/)
 })
 
@@ -282,7 +286,7 @@ test('apply helper verifies the staged version before any rename, and rolls back
   assert.match(script, /Finish "staged-rename-failed", 1/)
   // 切换完成后修正注册表与快捷方式，并清掉阶段状态文件
   assert.match(script, /sh\.RegWrite env\("AW_REG_INSTALL"\) & "\\InstallLocation", env\("AW_MAIN_DIR"\), "REG_SZ"/)
-  assert.match(script, /FixShortcuts sh\.SpecialFolders\("Desktop"\)/)
+  assert.match(script, /RepairAwShortcuts sh\.SpecialFolders\("Desktop"\)/)
   assert.match(script, /fs\.DeleteFile env\("AW_STAGE_STATE"\), True/)
   assert.match(script, /sh\.Run """" & env\("AW_MAIN_DIR"\) & "\\AgentWorkShop\.exe""", 1, False/)
 })

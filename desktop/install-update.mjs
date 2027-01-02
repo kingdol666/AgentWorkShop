@@ -13,10 +13,18 @@
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import { verifyDownloadedUpdate } from './update.mjs'
 import { prepareStageTarget } from './update-stage.mjs'
+
+export const SHORTCUT_REPAIR_SCRIPT = readFileSync(new URL('./repair-shortcuts.vbs', import.meta.url), 'ascii').trim().replace(/\r?\n/g, '\r\n')
+const REPAIR_SHORTCUTS = [
+  'RepairAwShortcuts sh.SpecialFolders("Desktop"), env("AW_MAIN_DIR"), env("AW_STAGE_DIR"), False',
+  'RepairAwShortcuts sh.SpecialFolders("StartMenu") & "\\Programs", env("AW_MAIN_DIR"), env("AW_STAGE_DIR"), True',
+  SHORTCUT_REPAIR_SCRIPT,
+]
 
 const WAIT_PARENT_EXIT = [
   'On Error Resume Next',
@@ -76,23 +84,7 @@ export const STAGE_HELPER_SCRIPT = [
   // 安装器会把快捷方式与卸载图标指到暂存目录；暂存期间必须继续指向正在服务的主目录，
   // 否则用户从桌面打开的是「尚未验证的新树」而不是旧版本。
   'If installLocation <> "" Then sh.RegWrite env("AW_REG_UNINSTALL") & "\\DisplayIcon", installLocation & "\\uninstallerIcon.ico", "REG_SZ"',
-  'RetargetShortcuts sh.SpecialFolders("Desktop")',
-  'RetargetShortcuts sh.SpecialFolders("StartMenu") & "\\Programs"',
-  'Sub RetargetShortcuts(folderPath)',
-  '  On Error Resume Next',
-  '  Set folder = fs.GetFolder(folderPath)',
-  '  If Err.Number <> 0 Then Exit Sub',
-  '  For Each f In folder.Files',
-  '    If LCase(fs.GetExtensionName(f.Name)) = "lnk" Then',
-  '      Set lnk = sh.CreateShortcut(folderPath & "\\" & f.Name)',
-  '      target = lnk.TargetPath',
-  '      If InStr(1, target, env("AW_STAGE_DIR"), vbTextCompare) = 1 Then',
-  '        lnk.TargetPath = env("AW_MAIN_DIR") & Mid(target, Len(env("AW_STAGE_DIR")) + 1)',
-  '        lnk.Save',
-  '      End If',
-  '    End If',
-  '  Next',
-  'End Sub',
+  ...REPAIR_SHORTCUTS,
   'Set output = fs.CreateTextFile(env("AW_STAGE_EXIT"), True)',
   'output.WriteLine "stage-exit=" & exitCode',
   'output.Close',
@@ -151,26 +143,7 @@ export const APPLY_HELPER_SCRIPT = [
   'sh.RegWrite env("AW_REG_UNINSTALL") & "\\UninstallString", """" & env("AW_MAIN_DIR") & "\\Uninstall AgentWorkShop.exe"" /currentuser", "REG_SZ"',
   'sh.RegWrite env("AW_REG_UNINSTALL") & "\\QuietUninstallString", """" & env("AW_MAIN_DIR") & "\\Uninstall AgentWorkShop.exe"" /currentuser /S", "REG_SZ"',
   'sh.RegWrite env("AW_REG_UNINSTALL") & "\\DisplayIcon", env("AW_MAIN_DIR") & "\\uninstallerIcon.ico", "REG_SZ"',
-  'FixShortcuts sh.SpecialFolders("Desktop")',
-  'FixShortcuts sh.SpecialFolders("StartMenu") & "\\Programs"',
-  'Sub FixShortcuts(folderPath)',
-  '  On Error Resume Next',
-  '  Set folder = fs.GetFolder(folderPath)',
-  '  If Err.Number <> 0 Then Exit Sub',
-  '  For Each f In folder.Files',
-  '    If LCase(fs.GetExtensionName(f.Name)) = "lnk" Then',
-  '      Set lnk = sh.CreateShortcut(folderPath & "\\" & f.Name)',
-  '      target = lnk.TargetPath',
-  '      If InStr(1, target, env("AW_STAGE_DIR"), vbTextCompare) = 1 Then',
-  '        lnk.TargetPath = env("AW_MAIN_DIR") & Mid(target, Len(env("AW_STAGE_DIR")) + 1)',
-  '        lnk.Save',
-  '      End If',
-  '    End If',
-  '  Next',
-  '  For Each subFolder In folder.SubFolders',
-  '    FixShortcuts subFolder.Path',
-  '  Next',
-  'End Sub',
+  ...REPAIR_SHORTCUTS,
   'On Error Resume Next',
   'fs.DeleteFile env("AW_STAGE_STATE"), True',
   'On Error Resume Next',

@@ -2,6 +2,16 @@
 ; helper already passes these variables with /S /D=... . Return from .onInit
 ; before the normal installation section can close a running app by image name.
 ; Ordinary installs and uninstalls keep electron-builder's process checks.
+!define AW_SHORTCUT_REPAIR_VBS "${__FILEDIR__}\repair-shortcuts.vbs"
+
+; Run only for the full install, after the normal shortcut creation step.
+!macro customInstall
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\aw-repair-shortcuts.vbs" "${AW_SHORTCUT_REPAIR_VBS}"
+  ExecWait '"$SYSDIR\wscript.exe" //B //NoLogo "$PLUGINSDIR\aw-repair-shortcuts.vbs" "$INSTDIR"'
+  System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
+  ClearErrors
+!macroend
 !macro awRequireDirectory path
   System::Call 'kernel32::GetFileAttributesW(w "${path}") i .r0'
   ; Directory (0x10), no reparse point (0x400). INVALID_FILE_ATTRIBUTES fails too.
