@@ -30,9 +30,9 @@ Self-hosted · session-scoped · evidence before conclusions · plant-side contr
 
 ## Quick start
 
-Current source version: **v0.39.17 (released 2027-01-02)**. [Download the installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.17).
+Current source version: **v0.39.18 (released 2027-01-03)**. [Download the installer and checksums](https://github.com/kingdol666/AgentWorkShop/releases/tag/v0.39.18).
 
-**0.39.17**  Windows updates fix shortcut icons that pointed to a removed staging directory. A normal reinstall restores a missing desktop shortcut.
+**0.39.18**  aw-pi treats plain rate limits as retryable with longer default patience, strips credential identifiers from provider errors, reports context-window exhaustion separately with window-scaled compaction, and lets session lead representatives delegate node permissions within their session.
 
 **0.39.15**  [Line control migration](./docs/site/en/guide/settling.md) covers separate batch closure and device stop approvals, field signal quality and fixed trial windows. Review existing start and stop workflows before upgrading.
 
