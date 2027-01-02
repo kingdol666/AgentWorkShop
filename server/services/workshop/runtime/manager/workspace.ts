@@ -6,7 +6,7 @@ import { ManagerRuntimeObserve } from './runtime-observe'
 import type { AgentInfo, AgentWorkspace } from '../../agents/agent-interface'
 import type { Part } from '../../types/a2a'
 import type { WorkspaceTask } from '../../types/task'
-import { AWPI_OUTPUT_LIMIT, AWPI_REPEATED_TOOL_FAILURE, HARNESS_INSUFFICIENT_QUOTA } from '../../types/task'
+import { AWPI_CONTEXT_EXHAUSTED, AWPI_OUTPUT_LIMIT, AWPI_REPEATED_TOOL_FAILURE, HARNESS_INSUFFICIENT_QUOTA } from '../../types/task'
 import type { AgentMemory } from '../memory'
 import { AppError } from '../../../../utils/errors'
 import { extractTaskMode } from '../execution-mode'
@@ -41,6 +41,9 @@ export abstract class ManagerWorkspace extends ManagerRuntimeObserve {
         const task = this.requireTaskInScope(channelId, agent.id, taskId)
         if (task.state === 'FAILED' && task.closeReason === AWPI_OUTPUT_LIMIT) {
           throw new AppError(409, AWPI_OUTPUT_LIMIT, '模型输出被截断，请先由用户核对已执行的操作，再手动重派。')
+        }
+        if (task.state === 'FAILED' && task.closeReason === AWPI_CONTEXT_EXHAUSTED) {
+          throw new AppError(409, AWPI_CONTEXT_EXHAUSTED, '模型上下文窗口已耗尽，请先由用户核对已执行的操作并精简上下文，再手动重派。')
         }
         if (task.state === 'FAILED' && task.closeReason === AWPI_REPEATED_TOOL_FAILURE) {
           throw new AppError(409, AWPI_REPEATED_TOOL_FAILURE, '工具重复失败，请先由用户核对执行结果和调用条件，再手动重派。')

@@ -1,3 +1,11 @@
+## v0.39.18 — aw-pi rate-limit and context resilience, session lead delegation (2027-01-03)
+
+- Plain rate limits (HTTP 429 / throttling) are a retryable failure class. They no longer match the terminal auth pattern that tripped the harness breaker. aw-pi retry patience defaults to about 165 s (5 retries, 15 s base, 40 s cap); override with `AW_AWPI_RETRY_MAX_RETRIES` / `AW_AWPI_RETRY_BASE_DELAY_MS`.
+- Provider error text is stripped of API key, token and authorization identifiers before it reaches task history, events or logs. The rest of the message is kept for diagnosis.
+- Context-window exhaustion is reported separately from output truncation: a truncated turn at ≥90 % window use is recorded as `AWPI_CONTEXT_EXHAUSTED` with guidance to trim bindings/tools or use a larger-window model. Neither is replayed automatically.
+- pi compaction settings scale with the model window. On 64k-class windows the previous keep-recent size made compaction a no-op; between-turn compaction and truncation recovery can now take effect.
+- A session lead representative (a clone with sessionRole=lead) can delegate node permissions with `team_grant_nodes` / `team_revoke_nodes` like a channel lead, limited to members of its own session.
+
 ## v0.39.17 — Windows shortcut fixes (2027-01-02)
 
 - Fixed an issue where Windows shortcut icons pointed to the staging directory after the updater removed it. Shortcuts now use the icon from the installation directory.

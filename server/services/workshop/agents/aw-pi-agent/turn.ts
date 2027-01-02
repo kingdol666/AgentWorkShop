@@ -341,7 +341,7 @@ export abstract class AwPiAgentImplTurn extends AwPiAgentImplContext {
         yield { kind: 'done', final: taskId ? { taskId } : undefined }
         return
       }
-      for (const event of finalizeTurn({ taskId, state, lastAssistant: kernel.lastAssistant(), promptError })) {
+      for (const event of finalizeTurn({ taskId, state, lastAssistant: kernel.lastAssistant(), promptError, contextUsage: kernel.getContextUsage() })) {
         yield event
       }
     }

@@ -1,3 +1,11 @@
+## v0.39.18 — aw-pi 限流与上下文韧性、会话 Lead 委派（2027-01-03）
+
+- 普通限流（HTTP 429 / throttling）单独归类为可重试失败，不再因原文含 "api_key" 被当成鉴权终态类而触发熔断。aw-pi 默认重试耐心延长到约 165 秒（5 次、15 秒起步、40 秒封顶），可用 `AW_AWPI_RETRY_MAX_RETRIES` / `AW_AWPI_RETRY_BASE_DELAY_MS` 覆盖。
+- 供应商错误文本进入任务历史、事件与日志之前去除 API key、token、Authorization 等凭据标识，其余原文保留以便核对。
+- 模型上下文窗口耗尽与输出截断分开报告：窗口占用 ≥90% 时被截断的回合记为 `AWPI_CONTEXT_EXHAUSTED`，提示精简绑定/工具或改用更大窗口模型。两者都不自动重放。
+- pi 压缩参数按模型窗口缩放。64k 级窗口上此前的保留量让压缩恒为空操作，回合间压缩与截断自恢复现在能够真正生效。
+- 会话 Lead 代表（sessionRole=lead 的克隆）可以像频道 Lead 一样用 `team_grant_nodes` / `team_revoke_nodes` 分发节点权限，但仅限同一会话的成员。
+
 ## v0.39.17 — Windows 快捷方式修复（2027-01-02）
 
 - 修复 Windows 应用更新后快捷方式图标仍指向已删除的临时目录的问题。图标现在来自安装目录。
