@@ -3,7 +3,7 @@ export interface CommandItem {
   label: string
   description: string
   group: 'commands' | 'skills'
-  skill?: { name: string, path?: string, source: string }
+  skill?: { id?: string, name: string, path?: string, source: string, origin?: string }
 }
 
 const commandIcons = new Map([
@@ -29,12 +29,13 @@ export function filterCommands(items: CommandItem[], search: ReturnType<typeof s
   if (!search) return []
   const { query, skillsOnly } = search
   return items.filter(item => (!skillsOnly || item.group === 'skills')
-    && (!query || [item.label, item.description, item.skill?.source].some(value => value?.toLowerCase().includes(query))))
+    && (!query || [item.label, item.description, item.skill?.source, item.skill?.origin,
+      item.skill?.id && 'id:' + item.skill.id].some(value => value?.toLowerCase().includes(query))))
     .sort((a, b) => Number(b.label.slice(1).toLowerCase() === query) - Number(a.label.slice(1).toLowerCase() === query)
       || Number(a.group === 'skills') - Number(b.group === 'skills'))
 }
 
 export function skillMessage(skill: NonNullable<CommandItem['skill']>, args: string): string {
-  const reference = skill.path ? JSON.stringify(skill.path) : skill.name
+  const reference = skill.id ? 'id:' + skill.id : skill.path ? JSON.stringify(skill.path) : skill.name
   return ['/skill ' + reference, args].filter(Boolean).join('\n')
 }

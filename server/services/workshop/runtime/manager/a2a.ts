@@ -618,17 +618,18 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
         input.channelId, input.sessionId, input.actor.id, input.clientMessageId,
       )
       const previousMetadata = previous ? parseJson<Record<string, unknown>>(previous.metadataJson, {}) : undefined
-      if ('path' in skillCommand) {
-        // Keep payload identity for durable retries without putting the host path in the mailbox or bus.
+      if (!('name' in skillCommand)) {
+        // Exact IDs and paths are canonicalized for display. Keep the original payload
+        // fingerprint so a retry cannot silently switch to another source with the same name.
         skillRequestHash = createHash('sha256').update(messageText).digest('hex')
-        if (previousMetadata && previousMetadata[SESSION_SKILL_PATH_REQUEST_HASH] !== skillRequestHash) {
-          throw new AppError(409, 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT', 'clientMessageId 已被同一 actor 用于不同 payload')
-        }
+      }
+      if (previousMetadata && previousMetadata[SESSION_SKILL_PATH_REQUEST_HASH] !== skillRequestHash) {
+        throw new AppError(409, 'SESSION_MESSAGE_IDEMPOTENCY_CONFLICT', 'clientMessageId 已被同一 actor 用于不同 payload')
       }
       skillRef = previousMetadata
         ? previousMetadata[SESSION_SKILL_METADATA]
         : await sessionSkillResolver(this.deps.db, target).resolve(skillCommand)
-      if ('path' in skillCommand) {
+      if (!('name' in skillCommand)) {
         if (!isSessionSkillReference(skillRef)) throw new AppError(404, 'SKILL_NOT_AVAILABLE', 'Skill is unavailable in this session')
         messageText = `/skill ${skillRef.name}${skillCommand.args ? `\n${skillCommand.args}` : ''}`
       }
@@ -1040,11 +1041,11 @@ export abstract class ManagerA2A extends ManagerSessionSharing {
     }
     const firstLine = text.split('\n')[0] ?? ''
     const explicitTitle = input.title?.trim()
-    // Clients can also send a title derived from the first line. Never save a quoted skill selector as a title.
-    const pathInvocation = /^\/skill\s+"/i.test(text)
+    // Clients can also send a title derived from the first line. Keep raw selectors out of titles.
+    const exactSelector = /^\/skill\s+(?:"|id:)/i
     const title = input.kind === 'task'
       ? explicitTitle || input.task?.title
-      : pathInvocation && (!explicitTitle || firstLine.startsWith(explicitTitle) || /^\/skill\s+"/i.test(explicitTitle))
+      : exactSelector.test(text) && (!explicitTitle || firstLine.startsWith(explicitTitle) || exactSelector.test(explicitTitle))
         ? '/skill'
         : explicitTitle || firstLine
     return this.withNewConversation({ ...input, title }, async (created) => {

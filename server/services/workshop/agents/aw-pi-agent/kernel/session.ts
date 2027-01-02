@@ -13,6 +13,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { loadPi } from './load'
 import { scrubSpawnContext } from './scrub'
 import { currentExecutionScope } from '../../execution-scope'
+import { isLocalDesktop } from '../../../skills/native'
 import type {
   PiKernelAssistant,
   PiKernelCompaction,
@@ -42,18 +43,31 @@ function credentialStore(apiKey: string | undefined): unknown {
   }
 }
 
-function emptyResourceLoader(pi: Pi, systemPrompt: string, skills: PiKernelSkill[]) {
+/** Pi emits XML with absolute paths for every advertised skill. Keep all entries
+ * registered, but use activate_skill for overflow, shared hosts or no native read. */
+export function kernelSkillIndex(pi: Pi, skills: PiKernelSkill[], exposePaths: boolean) {
   const mapped = skills.map(s => ({
-    name: s.name,
-    description: s.description,
-    filePath: s.filePath,
-    baseDir: s.baseDir,
-    sourceInfo: pi.createSyntheticSourceInfo(s.filePath, {
-      source: s.source ?? 'aw-pi',
-      baseDir: s.baseDir,
-    }),
+    name: s.name, description: s.description.slice(0, 160), filePath: s.filePath, baseDir: s.baseDir,
+    sourceInfo: pi.createSyntheticSourceInfo(s.filePath, { source: s.source ?? 'aw-pi', baseDir: s.baseDir }),
     disableModelInvocation: false,
   }))
+  let visible = 0
+  if (exposePaths) {
+    // Count the actual escaped XML, including the SDK's header and usage instructions.
+    let upper = Math.min(64, mapped.length)
+    while (visible < upper) {
+      const middle = Math.ceil((visible + upper) / 2)
+      if (pi.formatSkillsForPrompt(mapped.slice(0, middle)).length <= 8192) visible = middle
+      else upper = middle - 1
+    }
+  }
+  for (const skill of mapped.slice(visible)) skill.disableModelInvocation = true
+  return mapped
+}
+
+function emptyResourceLoader(pi: Pi, input: PiKernelCreateInput) {
+  const { systemPrompt, skills } = input
+  const mapped = kernelSkillIndex(pi, skills, input.nativeToolNames.includes('read') && isLocalDesktop(process.env))
   return {
     getExtensions: () => ({ extensions: [], errors: [], runtime: pi.createExtensionRuntime() }),
     getSkills: () => ({ skills: mapped, diagnostics: [] }),
@@ -190,7 +204,7 @@ export const createPiKernel: PiKernelFactory = async (input) => {
       maxAgentDelayMs: 40_000,
     },
   })
-  const resourceLoader = emptyResourceLoader(pi, input.systemPrompt, input.skills) as never
+  const resourceLoader = emptyResourceLoader(pi, input) as never
   const sessionManager = input.persist
     ? (input.resumeFile
         ? pi.SessionManager.open(input.resumeFile, input.sessionDir, input.cwd)
@@ -227,7 +241,10 @@ export const createPiKernel: PiKernelFactory = async (input) => {
     },
     prompt(text, signal) {
       aborted = false
-      if (!signal) return session.prompt(text)
+      // AW resolves explicit /skill commands under the member's current grant.
+      // SDK expansion reads files directly, outside the runtime and native read guards.
+      const options = { expandPromptTemplates: false }
+      if (!signal) return session.prompt(text, options)
       if (signal.aborted) {
         void session.abort()
         return Promise.reject(new Error('aborted'))
@@ -237,10 +254,11 @@ export const createPiKernel: PiKernelFactory = async (input) => {
         void session.abort()
       }
       signal.addEventListener('abort', onAbort, { once: true })
-      return session.prompt(text).finally(() => signal.removeEventListener('abort', onAbort))
+      return session.prompt(text, options).finally(() => signal.removeEventListener('abort', onAbort))
     },
     steer(text) {
-      return session.steer(text)
+      // Pi 1.7 steer() always expands a leading /skill:name, even for hidden skills.
+      return session.steer(text.startsWith('/skill:') ? `User message:\n${text}` : text)
     },
     async abort() {
       aborted = true

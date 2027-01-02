@@ -57,6 +57,8 @@ export interface PiKernelSkill {
   description: string
   filePath: string
   baseDir: string
+  /** 用于检测同名同路径的技能正文变更，不下发给模型。 */
+  contentHash?: string
   /** 技能来源（builtin/managed/global/configured）；仅用于 pi sourceInfo 诊断 */
   source?: 'builtin' | 'managed' | 'global' | 'configured'
 }

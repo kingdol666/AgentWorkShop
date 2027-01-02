@@ -19,10 +19,10 @@ import { recordOps } from '@/server/services/workshop/ops/ops'
 import { AppError } from '@/server/utils/errors'
 
 const TOOL_NAME_RE = /^[a-z][a-z0-9_]{1,63}$/
-const MAX_TOOLS = 500
+const MAX_TOOLS = 4096
 
 interface ToolInput { name?: unknown, enabled?: unknown }
-interface Body { mode?: unknown, tools?: unknown }
+interface Body { mode?: unknown, tools?: unknown, disabledSkillIds?: unknown }
 
 export default defineApiHandler(async (event) => {
   const user = resolveUser(event)
@@ -44,6 +44,15 @@ export default defineApiHandler(async (event) => {
   }
 
   const view = buildChannelToolView(id)
+  let disabledSkillIds: string[] | undefined
+  if (body.disabledSkillIds !== undefined) {
+    const known = new Set([...view.skills.map(item => item.id), ...view.disabledSkillIds])
+    const ids = body.disabledSkillIds
+    if (!Array.isArray(ids) || ids.length > 8192 || ids.some(id => typeof id !== 'string' || !known.has(id))) {
+      throw new AppError(400, 'INVALID_SKILL_SELECTION', '技能目录已变更，请刷新后重新选择')
+    }
+    disabledSkillIds = [...new Set<string>(ids)]
+  }
   const byName = new Map(view.tools.map(t => [t.name, t]))
   const seen = new Set<string>()
   const entries: ChannelToolPolicyEntry[] = []
@@ -90,7 +99,7 @@ export default defineApiHandler(async (event) => {
   }
 
   try {
-    getToolRegistryRepo().savePolicy(id, mode, entries, user.id)
+    getToolRegistryRepo().savePolicy(id, mode, entries, user.id, disabledSkillIds)
   }
   catch (err) {
     console.error('[channel-tools] 保存工具策略失败:', err)
@@ -111,7 +120,7 @@ export default defineApiHandler(async (event) => {
     kind: 'system',
     scope: 'system',
     summary: `Channel 工具策略已更新: mode=${mode}, 启用=${entries.length - disabled}, 停用=${disabled}`,
-    detail: { mode, tools: entries },
+    detail: { mode, tools: entries, disabledSkillIds },
   })
 
   return buildChannelToolView(id)

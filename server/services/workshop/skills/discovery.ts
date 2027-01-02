@@ -88,7 +88,7 @@ export function buildNativeSkillRoots(home: string, env: NodeJS.ProcessEnv): Ski
   add(home, 'global-agents', '.agents')
   add(home, 'global-agent-compat', '.agent')
   add(xdgBase, 'global-xdg', ...xdgPrefix, 'agents')
-  for (const harness of ['claude', 'codex', 'copilot', 'cursor', 'gemini', 'hermes', 'qwen', 'zcode']) {
+  for (const harness of ['claude', 'codex', 'copilot', 'cursor', 'dsh', 'gemini', 'hermes', 'qwen', 'zcode']) {
     add(home, `native-${harness}`, `.${harness}`)
   }
   add(home, 'native-pi', '.pi', 'agent')
@@ -97,6 +97,20 @@ export function buildNativeSkillRoots(home: string, env: NodeJS.ProcessEnv): Ski
     add(xdgBase, `native-${harness}`, ...xdgPrefix, harness)
   }
   return roots
+}
+
+/** Shared by import and runtime discovery. A junction in a native root's parents is also a redirect. */
+export function validatedSkillRoot(root: SkillRoot): string | undefined {
+  if (!existsSync(root.path)) return
+  try {
+    const realRoot = realpathSync.native(root.path)
+    if (root.boundary) {
+      const expected = join(realpathSync.native(root.boundary), relative(root.boundary, root.path))
+      if (relative(expected, realRoot) !== '') return
+    }
+    if (statSync(realRoot).isDirectory()) return realRoot
+  }
+  catch { /* unreadable roots are unavailable */ }
 }
 
 interface TreeStats {
@@ -198,20 +212,8 @@ export async function discoverSkills(
 
   for (const root of roots) {
     if (records.length >= limits.maxSkills) break
-    if (!existsSync(root.path)) continue
-    let realRoot: string
-    try {
-      realRoot = realpathSync.native(root.path)
-      if (root.boundary) {
-        const expected = join(realpathSync.native(root.boundary), relative(root.boundary, root.path))
-        // Reject a redirected native root, including symlinks in intermediate components.
-        if (relative(expected, realRoot) !== '') continue
-      }
-      if (!statSync(realRoot).isDirectory()) continue
-    }
-    catch {
-      continue
-    }
+    const realRoot = validatedSkillRoot(root)
+    if (!realRoot) continue
 
     let entries
     try {

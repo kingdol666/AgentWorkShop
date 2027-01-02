@@ -47,11 +47,10 @@ import { getProjectService } from '../../projects/service'
 import { projectExecutionGate } from '../../projects/execution-gate'
 import { currentExecutionScope, runWithExecutionScope, type ExecutionScope } from '../execution-scope'
 import { createMcpBroker } from '../../mcp-client/broker'
-import { listManifests } from '../../mcp-client/config'
 import { resolveRunMode } from '@/shared/config/home.mjs'
 import { recordOps } from '../../ops/ops'
 import type { DatabaseSync } from 'node:sqlite'
-import { prefabAllowsTool, resolveRuntimeForMember } from '../../agent-prefabs/runtime'
+import { prefabAllowsTool, resolveRuntimeForAgent, resolveRuntimeForMember } from '../../agent-prefabs/runtime'
 import type { ChannelAgentRow } from '../../db/database/rows'
 import { agentPersonalizationToolGate } from '../personalization/resolve'
 import { handleActivateSkill } from './tools/skills'
@@ -285,7 +284,7 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
   // 必须先于 Project 工具的提前返回；Project、Channel 的既有闸门仍独立生效。
   let prefabRuntime: ReturnType<typeof resolveRuntimeForMember>
   try {
-    prefabRuntime = resolveRuntimeForMember(db, member)
+    prefabRuntime = resolveRuntimeForMember(db, member, { dispatchTool: req.toolName })
   }
   catch {
     return { text: 'FORBIDDEN: 无法验证当前 AgentPrefab 能力范围', isError: true }
@@ -305,32 +304,26 @@ async function dispatchHostToolInner(ctx: HostToolBridgeContext, req: HostToolCa
     const gate = channelToolGate(identity.channelId, req.toolName)
     if (gate.blocked) return { text: gate.message ?? `工具 ${req.toolName} 不可用`, isError: true }
   }
-  // 无绑定保留 legacy，但未绑定成员不得调用受管 MCP 工具。
+  // Only the approved MCP identity may authorize the call. Recheck the server
+  // and the reviewed schema after any asynchronous broker refresh.
   {
-    const isManagedMcp = (() => {
-      try {
-        return listManifests(resolveRunMode().configRoot).some(m => m.tools.some(t => t.exposedName === req.toolName))
-      }
-      catch {
-        return false
-      }
-    })()
-    if (isManagedMcp) {
-      if (!prefabResolution || !prefabRuntime?.draft) {
-        return { text: 'FORBIDDEN: MCP 工具仅对绑定 AgentPrefab 的成员开放', isError: true }
-      }
-      // 名称相同的内置/插件工具授权不能替代 MCP 授权。
-      const refs = prefabRuntime.draft.capabilities.filter(ref => ref.kind === 'mcp-tool'
-        && prefabResolution.active.some(cap => cap.kind === ref.kind && cap.id === ref.id))
-      if (!refs.some(ref => ref.id === req.toolName)) {
-        return { text: `FORBIDDEN: MCP 工具 ${req.toolName} 不在当前 AgentPrefab 能力范围`, isError: true }
-      }
+    const approved = prefabRuntime.resolution.active.find(cap => cap.kind === 'mcp-tool' && cap.id === req.toolName)
+    if (!approved && req.toolName.startsWith('mcp_') && !listPluginTools().has(req.toolName)) {
+      return { text: 'FORBIDDEN: MCP 工具未通过审阅或不在当前有效能力范围', isError: true }
+    }
+    if (approved) {
       const broker = createMcpBroker({ configRoot: resolveRunMode().configRoot })
       const result = await broker.call(identity.agentId, req.toolName, req.arguments ?? {}, {
         channelId: identity.channelId,
         // 发现刷新可能发生在两次检查之间；固定版本必须匹配 broker 实际调用的 schema。
-        authorize: ({ tool }) => tool.exposedName === req.toolName && refs.some(ref => ref.id === tool.exposedName
-          && (ref.version === undefined || ref.version === tool.schemaHash)),
+        authorize: ({ serverId, tool }) => {
+          if (serverId !== approved.origin || tool.exposedName !== req.toolName || tool.schemaHash !== approved.version) return false
+          const current = resolveRuntimeForAgent(db, identity.agentId)
+          return current?.member.enabled === 1 && current.member.channelId === identity.channelId
+            && globalThis.__workshopManager?.deps.repos.channels.findById(identity.channelId)?.enabled === 1
+            && current.resolution.active.some(cap => cap.kind === 'mcp-tool' && cap.id === req.toolName
+              && cap.origin === serverId && cap.version === tool.schemaHash)
+        },
         audit: entry => recordOps({
           actor: identity.agentId,
           actorName: identity.name,

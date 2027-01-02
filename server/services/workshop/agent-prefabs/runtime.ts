@@ -9,6 +9,8 @@ import { createChannelAgentRepo } from '../db/channel-agent.repo'
 import { createAgentPrefabService, parseAgentPrefabBinding } from './service'
 import { buildCapabilityRegistry } from './registry'
 import { resolveAgentCapabilitySet } from './resolution'
+import { PROJECT_LEADER_TOOL_NAMES } from '../projects/tool-surface'
+import { agentPersonalizationOf } from '../agents/personalization/resolve'
 import { getPolicySnapshot } from '../tools/policy'
 import type { AgentCapabilityResolution, AgentPrefabBinding, AgentPrefabDraft } from './types'
 import { readSessionRuntimeOverrides, type SessionRuntimeOverrides } from '../sessions/runtime-overrides'
@@ -41,16 +43,16 @@ function emptyPrefabResolution(reason: string): AgentCapabilityResolution {
   }
 }
 
-export function resolveRuntimeForAgent(db: DatabaseSync, agentId: string): ResolvedAgentRuntime | null {
+export function resolveRuntimeForAgent(db: DatabaseSync, agentId: string, options?: { userInvocation?: boolean }): ResolvedAgentRuntime | null {
   const member = createChannelAgentRepo(db).findById(agentId)
-  return member ? resolveRuntimeForMember(db, member) : null
+  return member ? resolveRuntimeForMember(db, member, options) : null
 }
 
 /** Resolve capabilities from a member already read from the workshop DB. */
 export function resolveRuntimeForMember(
   db: DatabaseSync,
   memberRow: ChannelAgentRow,
-  options?: { ignoreStoredOverrides?: boolean },
+  options?: { ignoreStoredOverrides?: boolean, userInvocation?: boolean, dispatchTool?: string },
 ): ResolvedAgentRuntime {
   const overrides = options?.ignoreStoredOverrides ? {} : readSessionRuntimeOverrides(db, memberRow.id)
   const effectiveMember: ChannelAgentRow = {
@@ -75,16 +77,24 @@ export function resolveRuntimeForMember(
     const bindingError = 'AgentPrefab 绑定 contentHash 与发布 revision 不匹配'
     return { member: effectiveMember, binding, resolution: emptyPrefabResolution(bindingError), draft: null, bindingError, overrides }
   }
-  const bundle = binding && loaded ? buildCapabilityRegistry(memberRow.channelId) : null
+  // Unbound ordinary host calls already pass all role, project, channel and
+  // personalization gates. Avoid scanning skill roots on every progress event.
+  const tool = options?.dispatchTool
+  const ordinary = tool && tool !== 'activate_skill' && !tool.startsWith('mcp_')
+  const bundle = (binding ? loaded : !ordinary) ? buildCapabilityRegistry(memberRow.channelId) : null
   const policy = bundle ? getPolicySnapshot(memberRow.channelId) : null
   const channelPolicy = {
     mode: policy?.mode ?? 'all',
     enabledToolIds: policy?.mode === 'selected'
       ? [...policy.settings.entries()].filter(([, enabled]) => enabled === true).map(([name]) => name)
       : null,
-    disabledToolIds: policy ? [...policy.settings.entries()].filter(([, enabled]) => enabled === false).map(([name]) => name) : null,
+    disabledToolIds: [
+      ...[...(policy?.settings ?? [])].filter(([, enabled]) => enabled === false).map(([name]) => name),
+      ...agentPersonalizationOf(db, effectiveMember).disabledTools,
+    ],
   }
   const resolution = resolveAgentCapabilitySet({
+    userInvocation: options?.userInvocation,
     binding,
     member: {
       id: memberRow.id,
@@ -95,7 +105,9 @@ export function resolveRuntimeForMember(
       harness: effectiveMember.harness,
     },
     channelPolicy,
-    projectScope: null,
+    projectScope: memberRow.agentKind === 'project_leader'
+      ? { allowedToolIds: [...PROJECT_LEADER_TOOL_NAMES], leader: true }
+      : null,
     harness: { managedToolIds: bundle?.managedToolIds ?? null, managedSkillIds: bundle?.managedSkillIds ?? null },
     registry: bundle?.registry ?? {},
     prefab: loaded?.draft ?? null,

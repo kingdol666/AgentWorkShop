@@ -68,7 +68,7 @@ function asString(value: unknown): string | undefined {
 export function parseSkillMarkdown(
   markdown: string,
   directoryName: string,
-  opts: { strictDirectory?: boolean } = {},
+  opts: { strictDirectory?: boolean, truncateDescription?: boolean } = {},
 ): ParsedSkill {
   const strictDirectory = opts.strictDirectory !== false
   const contentHash = createHash('sha256').update(markdown, 'utf8').digest('hex')
@@ -109,7 +109,7 @@ export function parseSkillMarkdown(
   }
   const data = raw as Record<string, unknown>
   const name = asString(data.name)?.trim() ?? ''
-  const description = asString(data.description)?.trim() ?? ''
+  let description = asString(data.description)?.trim() ?? ''
 
   if (!name) {
     throw new SkillValidationError('SKILL.md 缺少 name', [
@@ -137,6 +137,12 @@ export function parseSkillMarkdown(
       { level: 'error', code: 'DESCRIPTION_MISSING', message: 'description 必填且非空' },
     ])
   }
+  // Some native harnesses ship longer descriptions. Only catalog display opts
+  // into truncation; import validation and the hash of the source stay strict.
+  if (description.length > SKILL_DESCRIPTION_MAX && opts.truncateDescription) {
+    description = description.slice(0, SKILL_DESCRIPTION_MAX - 1) + '…'
+    diagnostics.push({ level: 'warn', code: 'DESCRIPTION_TRUNCATED', message: '原生 Skill 描述已截断' })
+  }
   if (description.length > SKILL_DESCRIPTION_MAX) {
     throw new SkillValidationError('SKILL.md description 过长', [
       { level: 'error', code: 'DESCRIPTION_TOO_LONG', message: `description 最多 ${SKILL_DESCRIPTION_MAX} 字符` },
@@ -159,6 +165,9 @@ export function parseSkillMarkdown(
 
   const compatibility = asString(data.compatibility)
   const license = asString(data.license)
+  const optOut = data['disable-model-invocation']
+  // Accept boolean or quoted flags. An invalid explicit value never grants automatic use.
+  const disableModelInvocation = optOut !== undefined && optOut !== false && asString(optOut)?.trim().toLowerCase() !== 'false'
   const allowedTools = asString(data['allowed-tools'])
   if (allowedTools) {
     diagnostics.push({
@@ -171,6 +180,7 @@ export function parseSkillMarkdown(
   return {
     name,
     description,
+    disableModelInvocation,
     body: split.body.trim(),
     metadata,
     compatibility,

@@ -375,7 +375,11 @@ test('tool toggle at injection: disabled tool removed, others unchanged, knowled
     // 重置为基础状态后再断言默认行为
     channelAgents.update(baseMember.id, { personalizationJson: '' })
     // 默认个性化:与无设置成员完全一致(零变化)
-    assert.deepEqual(hostToolsForAgent(baseMember.id, 'lead', channel.id), hostToolsForAgent(`${baseMember.id}-no-settings`, 'lead', channel.id))
+    // Skills require a real member identity. Compare two persisted members, and
+    // independently ensure a fabricated identity never receives the skill tool.
+    const defaults = channelAgents.create({ channelId: channel.id, templateId: null, name: 'no-settings', harness: 'mock', role: 'worker' })
+    assert.deepEqual(hostToolsForAgent(baseMember.id, 'lead', channel.id), hostToolsForAgent(defaults.id, 'lead', channel.id))
+    assert.ok(!hostToolsForAgent(`${baseMember.id}-no-settings`, 'lead', channel.id).some(t => t.name === 'activate_skill'))
     const names = () => new Set(hostToolsForAgent(baseMember.id, 'lead', channel.id).map(t => t.name))
     assert.ok(names().has('kb_doc_search'))
     assert.ok(names().has('gen_pers_probe'))

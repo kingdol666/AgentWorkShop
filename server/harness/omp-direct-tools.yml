@@ -1,0 +1,3 @@
+# Keep AgentWorkShop turn aliases callable as tools when the native bash tool is present.
+tools:
+  commands: false

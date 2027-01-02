@@ -175,14 +175,14 @@ export function agentToolResources(agentId: string): AgentToolResourceView {
  */
 const foldList = (prefix: string, items: string[]): string => foldListImpl(prefix, items)
 
-/** 已审阅、shared-safe、只读的 MCP 工具定义（仅 prefab 模式注入，再由 allowlist 过滤） */
+/** 已审阅、shared-safe、只读的 MCP 工具定义（由成员当前生效范围过滤） */
 function approvedMcpToolDefs(): RpcHostToolDefinition[] {
   try {
     const manifests = listManifests(resolveRunMode().configRoot)
     return manifests.flatMap((manifest) => {
-      if (!manifest.enabled || manifest.dataSharing !== 'shared-safe') return []
+      if (!manifest.enabled || manifest.dataSharing !== 'shared-safe' || !Array.isArray(manifest.tools)) return []
       return manifest.tools
-        .filter(tool => tool.reviewStatus === 'approved' && tool.classification === 'read')
+        .filter(tool => tool?.reviewStatus === 'approved' && tool.classification === 'read')
         .map(tool => ({
           name: tool.exposedName,
           label: `MCP ${manifest.label}`,
@@ -210,11 +210,16 @@ export function hostToolsForAgent(agentId: string, role: 'lead' | 'worker', chan
   let scoped = projectMode === 'leader'
     ? filterLeaderToolSurface(tools)
     : filterProjectToolSurface(tools, projectMode)
-  // AgentPrefab：有绑定才注入已审 MCP 工具并按 allowlist 收窄；无绑定保持 legacy。
-  if (prefabRuntime?.resolution.mode === 'prefab') {
-    const extra: RpcHostToolDefinition[] = prefabRuntime.resolution.toolIds.length > 0 ? approvedMcpToolDefs() : []
-    if (prefabRuntime.resolution.skillIds.length > 0) extra.push(activationTool(prefabRuntime.resolution.skillIds))
-    scoped = [...scoped, ...extra].filter(tool => prefabAllowsTool(prefabRuntime.resolution, tool.name))
+  // Native, extension and MCP bridges share the same additional tool surface.
+  if (prefabRuntime) {
+    const { resolution } = prefabRuntime
+    const extra: RpcHostToolDefinition[] = []
+    if (projectMode !== 'leader') {
+      const approved = new Set(resolution.active.filter(item => item.kind === 'mcp-tool').map(item => item.id))
+      if (approved.size) extra.push(...approvedMcpToolDefs().filter(tool => approved.has(tool.name)))
+      if (resolution.skillIds.length && resolution.toolIds.includes('activate_skill')) extra.push(activationTool(resolution.skillIds))
+    }
+    scoped = [...scoped, ...extra].filter(tool => prefabAllowsTool(resolution, tool.name))
   }
   // Agent 个性化(R33):disabledTools / knowledge=false 在所有其它过滤之后最后收敛(只减不加;
   // 分发面 dispatch.ts 同口径复核 —— 注入面过滤不是安全边界。默认个性化零变化)。

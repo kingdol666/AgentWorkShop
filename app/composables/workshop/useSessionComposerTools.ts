@@ -19,6 +19,7 @@ export interface SessionSkill {
   name: string
   description: string
   source: string
+  origin?: string
   path?: string
 }
 
@@ -26,7 +27,7 @@ export function sessionSkillItems(skills: SessionSkill[]): CommandItem[] {
   return skills.map(skill => ({
     id: `skill:${skill.id}`,
     label: `/${skill.name}`,
-    description: skill.description,
+    description: skill.origin ? `${skill.origin} · ${skill.id.slice(-8)} · ${skill.description}` : skill.description,
     group: 'skills',
     skill,
   }))
