@@ -102,8 +102,9 @@ export const FAILED_RETRY_BACKOFF_MS = 2000
 /** 本轮可能已执行写工具，输出被截断后须由用户确认，不能自动重放。 */
 export const AWPI_OUTPUT_LIMIT = 'AWPI_OUTPUT_LIMIT'
 /**
- * 模型上下文窗口耗尽（2027-01-02 实机：提示词 + 工具定义 + 一个规划回合顶满 64k 窗口，
- * 供应商以 length 结束而输出仅 1 token）。与输出截断同样须人工核对后重试，不自动重放。
+ * 模型上下文窗口耗尽（2027-01-02 实机：提示词 + 工具定义 + 一个规划回合到达配置窗口的 96%，
+ * pi 按窗口夹紧 max_tokens 到 1，供应商以 length 结束而输出仅 1 token）。与输出截断同样须人工
+ * 核对后重试，不自动重放。
  */
 export const AWPI_CONTEXT_EXHAUSTED = 'AWPI_CONTEXT_EXHAUSTED'
 export const AWPI_REPEATED_TOOL_FAILURE = 'AWPI_REPEATED_TOOL_FAILURE'
